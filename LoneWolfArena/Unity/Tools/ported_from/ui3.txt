@@ -22,9 +22,21 @@ A team is filled without a window (not in the Godot game):
       IN YOUR TEAM, or DECLINED for 3 s; several friends are asked side by side.
   Tests: Tests/UI/SentInvitesTests.cs, SocialGroupTests.cs, SocialPanelTests.cs.
 
-The friends' dock (not in the Godot game, whose ADD stood alone over the strip and whose arrow had a box of its own):
-  scripts/lobby_chat.gd ADD_*, scripts/lobby_friends.gd TAB_*      LobbyChatRules.DOCK_*, ADD_*, Lobby.Chat.cs FitDock: one plate at
-      the right edge, 80 x 90 units, its upper half ADD, its lower half the arrow that opens the friends.
-  scripts/lobby_friends.gd                                         LobbyChatRules.FACES, SocialPanel.Online.cs: over it up to three
-      friends who are online and not in the team, 54 units each; a tap asks one. Nothing stands there when nobody is online.
+The friends' dock (scripts/lobby.gd's ADD stood alone over the strip; the arrow of the friends had a box of its own):
+  scripts/lobby.gd _build_chat_strip (lobby.txt)      LobbyChatRules.DOCK_*, ADD_*, Lobby.Chat.cs FitDock: one plate at the right
+      edge, 80 x 90 units, its upper half ADD, its lower half the arrow that opens the friends.
+  not in the Godot game                               LobbyChatRules.FACES, SocialPanel.Online.cs: over it up to three friends who
+      are online and not in the team, 54 units each; a tap asks one. Nothing stands there when nobody is online.
   Tests: Tests/Core.Rules/LobbyChatRulesTests.cs, Tests/UI/LobbyChatTests.cs, SocialPanelTests.cs.
+
+READY (not in the Godot game, where a member's phone only said for whom it waited and every plate had the same tick):
+  the wire                                            Net.Protocol/Cloud/Cloud.Ready.cs: a member's beat says "rd": 0 while he is
+      not ready, the leader's roster "nr": who is not; without them (an older app) he is ready. The bell is a message "gbell" to
+      those it is for, one in 10 s from each player.
+  scripts/lobby_team.gd start_gate_text, GroupWaitLeader      Lobby.Ready.cs, LobbyRules (READY): in PLAY's place a member has
+      READY (teal) or NOT READY (cream) with a small line under it; a tap changes it. Who joins is ready; WARDROBE, PROFILE,
+      SETTINGS and another app in front pause it.
+  scripts/lobby_plate.gd's tick                       LobbyPlate.Ready, Waited, Bell: a teal tick, else an empty marigold ring; the
+      bell (56 units) at the plate of whoever the team waits for.
+  scripts/lobby.gd press_start                        PLAY asks its leader once for the same ones: RING THE BELL, START ANYWAY.
+  Tests: Tests/Net.Protocol/Social/CloudReadyTests.cs, Tests/UI/LobbyReadyTests.cs.

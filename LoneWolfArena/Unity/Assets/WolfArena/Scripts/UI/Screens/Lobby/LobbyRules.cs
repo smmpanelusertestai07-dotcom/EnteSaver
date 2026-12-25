@@ -418,6 +418,63 @@ namespace WolfArena.UI
             return (float)GMath.Wrapf(yaw + dx / Math.Max(screenW, 1.0) * 6.0, -Math.PI, Math.PI);
         }
 
+        // ---------------------------------------------------------------- READY (not in Godot; Cloud.Ready.cs)
+
+        public const string NOT_READY_TITLE = "NOT EVERYBODY IS READY";
+
+        /// <summary>A member's own plate in PLAY's place, and the small line on it.</summary>
+        public static string ReadyWord(bool on) => on ? "READY" : "NOT READY";
+        public static string ReadyLine(bool on, string leaderName) => on ? StartGateText(true, false, leaderName) : "TAP WHEN YOU ARE READY";
+
+        /// <summary>This member (Cloud.GroupMembers) is ready: he does not say no, and is not in another app.</summary>
+        public static bool IsReady(GDict m) => !(m.Get("ready") is bool on && !on) && !GV.Truthy(m.Get("away", false));
+
+        /// <summary>Whom the team waits for (`into`: ids): those who are not ready and can hear a bell; when everybody is ready, a
+        /// member waits for the leader. Never this player himself.</summary>
+        public static void WaitedFor(IReadOnlyList<object> members, List<string> into)
+        {
+            into.Clear();
+            string leader = "";
+            bool leads = false, all = true;
+            for (int i = 0; members != null && i < members.Count; i++)
+            {
+                if (!(members[i] is GDict m))
+                    continue;
+                bool me = GV.Truthy(m.Get("me", false)), away = GV.Truthy(m.Get("away", false));
+                if (GV.Truthy(m.Get("leader", false)))
+                {
+                    leads = me;
+                    leader = away ? "" : GV.Str(m.Get("id", ""));
+                    continue;
+                }
+                if (IsReady(m))
+                    continue;
+                all = false;
+                if (!me && !away)
+                    into.Add(GV.Str(m.Get("id", "")));
+            }
+            if (all && !leads && leader.Length != 0)
+                into.Add(leader);
+        }
+
+        /// <summary>What PLAY asks its leader ("" when all are ready), and who is not (`ids`).</summary>
+        public static string NotReadyText(IReadOnlyList<object> members, List<string> ids)
+        {
+            ids.Clear();
+            string names = "", last = "";
+            for (int i = 0; members != null && i < members.Count; i++)
+            {
+                if (!(members[i] is GDict m) || GV.Truthy(m.Get("me", false)) || GV.Truthy(m.Get("leader", false)) || IsReady(m))
+                    continue;
+                ids.Add(GV.Str(m.Get("id", "")));
+                if (last.Length != 0)
+                    names += (names.Length != 0 ? ", " : "") + last;
+                last = GV.Str(m.Get("name", "PLAYER"));
+            }
+            return ids.Count == 0 ? "" : names.Length == 0 ? GStr.Format("%s is not ready yet.", last)
+                : GStr.Format("%s and %s are not ready yet.", names, last);
+        }
+
         /// <summary>What lies under a tap (`at`, null: nothing of `page`) keeps it for itself: a button, or a player's plate. Else it
         /// goes to the man behind it.</summary>
         public static bool TakesTaps(UnityEngine.UIElements.VisualElement at, UnityEngine.UIElements.VisualElement page)

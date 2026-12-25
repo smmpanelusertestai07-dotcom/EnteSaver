@@ -659,6 +659,17 @@ namespace WolfArena.UI
                 s.Toast(GStr.Format("%s DECLINED", who), "", null);
         }
 
+        /// <summary>Member `id` rings (not in Godot; Cloud.Ready.cs): his name in a toast, the invite's sound and a short buzz.</summary>
+        public void OnBell(string id)
+        {
+            string who = "";
+            foreach (object o in Members())
+                if (o is GDict m && string.Equals(GV.Str(m.Get("id", "")), id, StringComparison.Ordinal))
+                    who = GV.Str(m.Get("name", ""));
+            s.Toast(GStr.Format("%s IS WAITING FOR YOU", who.Length != 0 ? who : "YOUR TEAM"), "", null);
+            s.Alert(true);
+        }
+
         // ---------------------------------------------------------------- TEAMS
 
         /// <summary>open_teams: TEAMS (GroupTeams): the BLUE / ORANGE slot panel. The leader taps a member, then a slot

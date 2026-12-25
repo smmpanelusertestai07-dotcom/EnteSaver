@@ -304,14 +304,16 @@ namespace WolfArena.UI
             StartButton.Pressed += PressStart;
             // A member's phone shows who starts in PLAY's place.
             WaitLeader = new UiPanel { name = "GroupWaitLeader" };
-            WaitLeader.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiKit.PANEL, 12, 2, UiColor.WithAlpha(UiKit.ACCENT, 0.7f), 10f));
+            WaitLeader.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
             UiLayout.SetMouseFilter(WaitLeader, UiLayout.MOUSE_FILTER_STOP);
             UiLayout.SetVisible(WaitLeader, false);
-            WaitLabel = UiKit.Label("", 18, UiKit.ACCENT_LINE, "heavy");
+            // (not as Godot, whose plate only said for whom he waits: he says here whether he is ready, Lobby.Ready.cs)
+            WaitLabel = UiKit.Ellipsis(UiKit.Label("", 15, UiKit.INK, "heavy"));
             WaitLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
-            WaitLabel.style.whiteSpace = WhiteSpace.Normal;
-            WaitLabel.style.flexGrow = 1f;
+            WaitLabel.pickingMode = PickingMode.Ignore;
+            UiKit.Anchor(WaitLabel, 0f, 1f, 1f, 1f, 8f, -30f, -8f, -8f);
             WaitLeader.Add(WaitLabel);
+            BuildReady();
             PutInFoot(WaitLeader);
             // While a search runs, PLAY is a greyed plate (the search tab at the top cancels it).
             MatchingPlate = UiKit.HeroButton("MATCHING...", 36, least);
@@ -668,7 +670,8 @@ namespace WolfArena.UI
                     LoadMatch();
                     break;
                 default:
-                    StartOnline(route, size, groupN);
+                    if (!AsksAboutReady(groupN, () => StartOnline(route, size, groupN)))
+                        StartOnline(route, size, groupN);
                     break;
             }
         }
@@ -837,7 +840,8 @@ namespace WolfArena.UI
             bool member = IsMember();
             string text = "";
             if (member && !searching && !room)
-                text = LobbyRules.StartGateText(true, false, LobbyHooks.Online?.LeaderName() ?? "");
+                text = LobbyRules.ReadyLine(SaysReady(), LobbyHooks.Online?.LeaderName() ?? "");
+            StepReady();
             if (!string.Equals(WaitLabel.text, text, StringComparison.Ordinal))
                 WaitLabel.text = text;
             UiLayout.SetVisible(WaitLeader, text.Length != 0);
