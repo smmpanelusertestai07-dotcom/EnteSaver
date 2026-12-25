@@ -48,7 +48,8 @@ The page after a match:
       phone's animations off it stands from the start. Godot only fades the page in and swells the medal.
   scripts/results_screen.gd _build_hero_view          ResultsTeam, HeroPlace, ModelHeroView.ShowTeam: after a DUO or SQUAD the mates
       stand 0.75 m beside the player and 0.4 m behind him with their names over them, in a film of 1280 x 720, each made a frame after
-      the one before; the best of the team has the win's pose. On LOW and with 4 GB one mate. Godot shows the player alone. ScoreboardRows says
-      what each one wears ("bundle").
+      the one before; the best of the team has the win's pose. On LOW and with 4 GB one mate. Godot shows the player alone.
+  not in the Godot game                               ResultsScreen.Friends.cs: a plus on every other real player's row sends the friend
+      request (REPORT beside it is a flag of the same size); ScoreboardRows says what each one wears ("bundle").
   Tests: Tests/Core.Rules/ResultsTimesTests.cs, ResultsTeamTests.cs, Tests/UI/ResultsMovesTests.cs, ResultsFriendTests.cs,
-  Tests/App/Arena/ResultsSceneTests.cs.
+  ResultsReportTests.cs, Tests/App/Arena/ResultsSceneTests.cs.

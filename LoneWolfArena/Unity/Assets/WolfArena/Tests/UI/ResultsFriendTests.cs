@@ -1,5 +1,5 @@
 // After a DUO or a SQUAD (not in the Godot game): the mates stand beside the player with their names over them (HeroPlace,
-// ModelHeroView.ShowTeam).
+// ModelHeroView.ShowTeam), and every other real player's row has a plus that asks him to be a friend (ResultsScreen.Friends.cs).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -10,6 +10,7 @@ using WolfArena.Core;
 using WolfArena.Core.Rules;
 using WolfArena.Game;
 using WolfArena.Net.Protocol;
+using WolfArena.Net.Protocol.Tests.Social;
 using WolfArena.Save;
 using WolfArena.Server;
 
@@ -86,6 +87,8 @@ namespace WolfArena.UI.Tests
             return s;
         }
 
+        static UiButton Plus(ResultsScreen s, int row) => s.Q("TeamRow_" + row).Q<UiButton>("AddRow");
+
         // ---------------------------------------------------------------- the team stands there
 
         [Test]
@@ -156,6 +159,51 @@ namespace WolfArena.UI.Tests
             Assert.That(left.x + right.x, Is.EqualTo(1f).Within(1e-4f));
             Assert.That(left.x, Is.InRange(0.3f, 0.4f));
             Assert.That(left.y, Is.LessThan(HeroPlace.PointOf(0f, 0f, 0f, WIDE).y), "who stands behind stands higher in the picture");
+        }
+
+        // ---------------------------------------------------------------- a friend out of the match
+
+        [Test]
+        public void EveryOtherRealPlayerHasAPlusButAFriendABlockedOneABotAndHeHimself()
+        {
+            ResultsScreen.HeroFactory = () => null;
+            List<object> rows = Rows(4);
+            ((GDict)rows[3])["bot"] = true;
+            ((GDict)rows[4])["id"] = "";
+            services.Game.AddFriend(Id(1), "MATE");
+            services.Game.Block(Id(5), "FOE2");
+            ResultsScreen s = Open(Result(true, 4, rows));
+            for (int i = 0; i < 8; i++)
+                Assert.That(Plus(s, i) != null, Is.EqualTo(i == 2 || i >= 6), "seat " + i);
+            Assert.That(s.Q("TeamRow_1").Q<UiButton>("Report"), Is.Not.Null, "a friend can still be reported");
+            Assert.That(Plus(s, 2).style.width.value.value, Is.GreaterThanOrEqualTo(64f));
+        }
+
+        [Test]
+        public void ATapAsksHimAndThePlusBecomesATick()
+        {
+            ResultsScreen.HeroFactory = () => null;
+            (MemRelay relay, MemRelay.Phone a, MemRelay.Phone b) = ChallengePhones.TwoPhones();
+            Services.Register<IClock>(relay.Clock);
+            Services.Register(a.Game);
+            Services.Register(a.C);
+            List<object> rows = Rows(2);
+            ((GDict)rows[1])["id"] = b.Id;
+            ResultsScreen s = Open(Result(true, 2, rows));
+            s.ShowPage(2);
+            UiButton plus = Plus(s, 1);
+            Assert.That(plus, Is.Not.Null);
+            Assert.That(plus.Disabled, Is.False);
+            plus.EmitPressed();
+            Assert.That(plus.Disabled, Is.True, "a tick, no second request");
+            Assert.That(a.C.FriendAsked(b.Id), Is.True);
+            relay.Until(() => b.C.FriendRequests.Has(a.Id), 0.016, 200);
+            Assert.That(b.C.FriendRequests.Has(a.Id), Is.True, "his phone has the request");
+            Assert.That(Plus(Open(Result(true, 2, rows)), 1).Disabled, Is.True, "asked already: the tick from the start");
+
+            Plus(s, 2).EmitPressed();
+            Assert.That(Plus(s, 2).Disabled, Is.False, "a player nobody can reach: the plus stays");
+            Assert.That(s.StatusLabel.text, Is.EqualTo("COULD NOT SEND THE FRIEND REQUEST: TRY AGAIN"));
         }
     }
 }

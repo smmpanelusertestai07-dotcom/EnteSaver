@@ -704,8 +704,9 @@ namespace WolfArena.UI
         static readonly float[] TEAM_SHARES = { 0.9f, 1f, 1f, 1f, 1.2f };
 
         /// <summary>DUO / SQUAD: both teams' tables side by side (TeamRows), BEST on the best of each. Where a player on
-        /// them can be reported (ReportIdOf) every row, the headings' too, has a place for REPORT at its end, so the numbers stay
-        /// under their headings, and is high enough for a finger.</summary>
+        /// them can be reported (ReportIdOf) every row, the headings' too, has a place for REPORT at its end, and where one can be asked to
+        /// be a friend (FriendIdOf) a place for the plus before it, so the numbers stay under their headings, and is high enough for a
+        /// finger.</summary>
         void BuildTeamTables()
         {
             var rows = TeamRows();
@@ -713,6 +714,8 @@ namespace WolfArena.UI
             {
                 string id = ReportIdOf(rows[i]);
                 if (id != "") rowReports.Add(id);
+                id = FriendIdOf(rows[i]);
+                if (id != "") rowFriends[id] = null;        // (its button comes with its row)
             }
             var box = new UiBox(false) { name = "TeamTables", Separation = 20 };
             box.pickingMode = PickingMode.Ignore;
@@ -720,7 +723,7 @@ namespace WolfArena.UI
             page2.Add(box);
             tableBox = box;
             long n = Math.Max(GV.Int(result.Get("team_size", 0L)), 1L);
-            int high = RowReports ? (int)UiKit.TOUCH_MIN : n <= 2 ? 50 : 46;
+            int high = RowReports || RowFriends ? (int)UiKit.TOUCH_MIN : n <= 2 ? 50 : 46;
             for (int sideIx = 0; sideIx < 2; sideIx++)
             {
                 bool mine = sideIx == 0;
@@ -745,13 +748,13 @@ namespace WolfArena.UI
                     };
                     Color bas = mine ? new Color(0f, 0.32f, 0.55f, 0.92f) : new Color(0.36f, 0.15f, 0.06f, 0.9f);
                     if (me) bas = new Color(0.02f, 0.42f, 0.68f, 0.96f);
-                    col.AddChild(TeamCells("TeamRow_" + i, GStr.ToUpper(GV.Str(d.Get("name", "?"))), sub, vals, bas, UiKit.TEXT, 22, high, ReportButtonOf(d), i == best));
+                    col.AddChild(TeamCells("TeamRow_" + i, GStr.ToUpper(GV.Str(d.Get("name", "?"))), sub, vals, bas, UiKit.TEXT, 22, high, ReportButtonOf(d), i == best, FriendButtonOf(d)));
                 }
                 if (shown == 0) col.AddChild(UiKit.Label("NO PLAYERS", 15, UiKit.TEXT_DIM, "bold"));
             }
         }
 
-        UiPanel TeamCells(string nodeName, string who, string sub, string[] values, Color bg, Color ink, int fs, int h, UiButton report = null, bool best = false)
+        UiPanel TeamCells(string nodeName, string who, string sub, string[] values, Color bg, Color ink, int fs, int h, UiButton report = null, bool best = false, UiButton add = null)
         {
             var row = new UiPanel { name = nodeName };
             row.Panel = UiKit.Box(bg, 0, 0, Color.clear, 4f);
@@ -783,7 +786,8 @@ namespace WolfArena.UI
                 l.style.overflow = Overflow.Hidden;
                 rh.Add(Share(l, TEAM_SHARES[i], 0f));
             }
-            if (RowReports) rh.Add(ReportPlace(report));
+            if (RowFriends) rh.Add(RowPlace(add));
+            if (RowReports) rh.Add(RowPlace(report));
             return row;
         }
 
