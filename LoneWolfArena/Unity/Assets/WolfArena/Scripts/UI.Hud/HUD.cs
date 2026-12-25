@@ -184,6 +184,7 @@ namespace WolfArena.UI.Hud
         }
 
         CenterText center = new CenterText { Text = "", Sub = "", Dur = 1.0, Col = Color.white, Size = 96, TextUpper = "", SubUpper = "" };
+        bool wasUp = true;                 // the player was in the round in the last frame
         RoundBand roundBanner = new RoundBand { Round = 1, Area = "", Sub = "" };
         BreakState breakState;
         string lastSub = "";                           // the line under the next round's number, and that round
@@ -995,6 +996,10 @@ namespace WolfArena.UI.Hud
             if (arena != null && arena.Phase <= 1)
                 roundClock = arena.Phase == 1 ? arena.StageLeft() : -1.0;
             center.T = Math.Max(center.T - real, 0.0);
+            bool up = player == null || player.Alive;
+            if (wasUp && !up && string.IsNullOrEmpty(center.Sub))
+                center.T = 0.0;            // (the fight's words would stand over his own fall; what has a second line is about the match)
+            wasUp = up;
             roundBanner.T = Math.Max(roundBanner.T - real, 0.0);
             if (breakState.On)
             {

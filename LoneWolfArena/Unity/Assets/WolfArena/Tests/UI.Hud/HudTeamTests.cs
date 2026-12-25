@@ -373,6 +373,31 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(hud.BannerKind(), Is.EqualTo(""));
         }
 
+        /// The words of the fight do not stay over the picture of my own fall; what is told about the match, with its second line, does.
+        [Test]
+        public void MyFallTakesTheFightsWordsFromTheMiddle()
+        {
+            const string FLOOD = "THE FLOOD IS COMING";
+            void Alive(bool now)
+            {
+                slots[0].AliveNow = player.AliveNow = now;
+                Frame(0.1f);
+            }
+            Alive(true);
+            hud.ShowCenter(FLOOD, 1.6f, null, 64);
+            Frame(0.1f);
+            Assert.That(Texts(hud.DrawOn), Has.Member(FLOOD));
+            Alive(false);
+            Assert.That(Texts(hud.DrawOn), Has.No.Member(FLOOD));
+            hud.ShowCenter(FLOOD, 1.6f, null, 64);
+            Frame(0.1f);
+            Assert.That(Texts(hud.DrawOn), Has.Member(FLOOD), "while he watches a mate it is news to him too");
+            Alive(true);
+            hud.ShowCenter("OPPONENT LEFT", 2.5f, null, 80, "YOU WIN");
+            Alive(false);
+            Assert.That(Texts(hud.DrawOn), Has.Member("OPPONENT LEFT").And.Member("YOU WIN"));
+        }
+
         /// Where nobody did it the kill line has the words of the rest of the game: the flood, a fall. (The arena names the cause in the
         /// killer's place, without a gun.) A player who calls himself so keeps his name.
         [TestCase("ZONE", "", "", "THE FLOOD  Eliminated  Kite")]
