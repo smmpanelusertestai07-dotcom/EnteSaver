@@ -627,8 +627,9 @@ namespace WolfArena.UI.Tests
 
         // ----------------------------------------------------------------------------------------------- art
 
-        /// The icons that are ours (Tools/look/make_look.py, and the kill badge: Tools/look/make_pictures.py).
-        static readonly string[] OurIcons = { "v_fire", "badge_elim", "v_zone" };
+        /// The icons that are ours (Tools/look/make_look.py, and the kill badge: Tools/look/make_pictures.py; what the body does:
+        /// Tools/look/make_stances.py).
+        static readonly string[] OurIcons = { "v_fire", "badge_elim", "v_zone", "stance_sprint", "stance_jump", "stance_crouch", "stance_prone" };
 
         /// The pictures of the emotes on their wheel: only this game has them (tools/character/emotes_look.py), OWN_SIZE wide and high.
         static readonly string[] EmoteIcons =

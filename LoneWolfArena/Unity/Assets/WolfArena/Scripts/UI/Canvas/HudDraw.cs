@@ -474,17 +474,17 @@ namespace WolfArena.UI
             ci.DrawPolyline(Six, col, (float)width, true);
         }
 
-        /// Weapon slot background with its top-right corner cut off.
-        public static void SlotRect(ICanvas2D ci, Rect r, double chamfer, Color col)
+        /// Weapon slot background with its top-right corner cut off; with `foot` its lower left one (the match's panel).
+        public static void SlotRect(ICanvas2D ci, Rect r, double chamfer, Color col, bool foot = false)
         {
             if (col.a <= 0.003)
                 return;
             double c = Minf(chamfer, Minf(r.width, r.height) * 0.5);
             Five[0] = r.position;
-            Five[1] = new Vector2((float)(r.xMax - c), r.y);
-            Five[2] = new Vector2(r.xMax, (float)(r.y + c));
-            Five[3] = new Vector2(r.xMax, r.yMax);
-            Five[4] = new Vector2(r.x, r.yMax);
+            Five[1] = new Vector2((float)(foot ? r.xMax : r.xMax - c), r.y);
+            Five[2] = new Vector2(r.xMax, (float)(foot ? r.yMax : r.y + c));
+            Five[3] = new Vector2((float)(foot ? r.x + c : r.xMax), r.yMax);
+            Five[4] = new Vector2(r.x, (float)(foot ? r.yMax - c : r.yMax));
             ci.DrawColoredPolygon(Five, col);
         }
 

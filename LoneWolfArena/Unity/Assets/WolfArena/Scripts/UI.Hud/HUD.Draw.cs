@@ -20,9 +20,7 @@ namespace WolfArena.UI.Hud
 
         readonly Vector2[] tri = new Vector2[3];
         readonly Vector2[] chevron = new Vector2[3];
-        readonly Vector2[] lemniscate = new Vector2[33];
         static readonly string[] Nums = new string[1000];
-        static readonly string[] Slashes = new string[1000];
         static readonly string[] PickingDots = { "Picking.", "Picking..", "Picking..." };
 
         /// A piece of hud.gd's _draw that changes by itself, on a canvas of its own (AddParts): so a round fired paints the gun's
@@ -494,14 +492,15 @@ namespace WolfArena.UI.Hud
                         {
                             Rect main = R(HudLayout.WeaponMain(w, vs));
                             main.position += origin;
-                            HudDraw.SlotRect(ci, main, main.height * 0.25, new Color(0f, 0f, 0f, (float)(0.5 * o)));
+                            double cut = SLOT_CUT * HudLayout.Unit(vs);
+                            HudDraw.SlotRect(ci, main, cut, new Color(0f, 0f, 0f, (float)(0.5 * o)), true);
                             HudDraw.Icon(ci, HudDraw.Tex("weapon_ar"), main.center, new Vector2(main.width * 0.5f, main.height * 0.7f),
                                 new Color(1f, 1f, 1f, (float)(0.9 * o)));
                             for (int k = 0; k < 3; k++)                 // HudLayout.weapon_slots(w, vs)
                             {
                                 Rect sr = R(HudLayout.WeaponSlot(w, vs, k));
                                 sr.position += origin;
-                                HudDraw.SlotRect(ci, sr, sr.height * 0.25, new Color(0f, 0f, 0f, (float)(0.42 * o)));
+                                HudDraw.SlotRect(ci, sr, cut, new Color(0f, 0f, 0f, (float)(0.42 * o)), true);
                             }
                             break;
                         }
@@ -866,9 +865,10 @@ namespace WolfArena.UI.Hud
                 held = player.Current;
             }
             bool pressed = IsPressed(WEAPONS_MAIN);
-            // Dark slots, the main one with its top-right corner cut.
-            HudDraw.SlotRect(ci, R(main), s * 0.2, SlotInk(pressed, o));
-            HudDraw.Vband(ci, R(new GRect2(main.position, new GVec2((float)(main.size.x - s * 0.2), (float)(main.size.y * 0.4)))),
+            double u = HudLayout.Unit(vs), cut = SLOT_CUT * u;
+            // Dark slots, each with its lower left corner cut.
+            HudDraw.SlotRect(ci, R(main), cut, SlotInk(pressed, o), true);
+            HudDraw.Vband(ci, R(new GRect2(main.position, new GVec2(main.size.x, (float)(main.size.y * 0.4)))),
                 new Color(1f, 1f, 1f, (float)(0.05 * o)), new Color(1f, 1f, 1f, 0f));
             string picking = WeaponPicking();
             if (picking != "")
@@ -876,70 +876,51 @@ namespace WolfArena.UI.Hud
                 DrawPickingSlots(ci, w, vs, main, s, o, picking);
                 return;
             }
-            // The main slot shows the weapon IN HAND: a gun's big magazine number + small "/reserve", under it the hint,
-            // its silhouette large on the right and the thin bar of what is left of the magazine (AmmoBar); the fists:
-            // the infinity sign where the rounds go and the fist, no bar.
+            // The main slot shows the weapon IN HAND: the rounds in the gun large at the left, those in the bag small under them, its
+            // silhouette at the right and along the foot a tick for each round (Ticks); beside the bag's rounds a word when there is
+            // something to say. The fists: the fist alone, in the middle.
             double ax = main.position.x + s * 0.13;
-            double ay = main.position.y + s * 0.34;
             GVec2 mainEnd = End(main);
             if (HudKit.IsMelee(id))
             {
-                Infinity(ci, new GVec2((float)(ax + s * 0.34), (float)(ay + s * 0.04)), s * 0.3, new Color(1f, 1f, 1f, (float)(0.98 * o)));
-                HudDraw.Icon(ci, HudDraw.Tex("v_fist"), new Vector2((float)(mainEnd.x - main.size.x * 0.3), (float)(main.position.y + s * 0.46)),
-                    new Vector2((float)(main.size.x * 0.4), (float)(s * 0.62)), new Color(1f, 1f, 1f, (float)(0.97 * o)));
+                HudDraw.Icon(ci, HudDraw.Tex("v_fist"), V(Mid(main)), new Vector2((float)(main.size.x * 0.4), (float)(s * 0.62)), A(UiKit.TEXT, 0.97 * o));
             }
             else
             {
-                Color magCol = ammo > 0 ? new Color(1f, 1f, 1f, (float)(0.98 * o)) : new Color(1.0f, 0.36f, 0.3f, (float)o);
-                double aw = HudDraw.Text(ci, Num(ammo), new Vector2((float)ax, (float)ay), (int)(s * 0.52), magCol, 0, 2, ROUNDS_FACE);
-                HudDraw.Text(ci, Slash(reserve), new Vector2((float)(ax + aw + s * 0.03), (float)(ay + s * 0.08)), (int)(s * 0.3),
-                    new Color(1f, 1f, 1f, (float)(0.85 * o)), 0, 2, ROUNDS_FACE);
-                string status = "Reload";
-                var stCol = new Color(1f, 1f, 1f, (float)(0.98 * o));
-                if (reloading)
-                {
-                    status = "Reloading";
-                    stCol = A(HudDraw.YELLOW, o);
-                }
-                else if (ammo == 0 && mag > 0)
-                {
-                    stCol = new Color(1.0f, 0.33f, 0.28f, (float)o);
-                }
-                HudDraw.Text(ci, status, new Vector2((float)ax, (float)(main.position.y + s * 0.68)), (int)(s * 0.24), stCol, 0, 2, "semi");
-                HudDraw.Icon(ci, HudDraw.WeaponTex(HudKit.Def(id)), new Vector2((float)(mainEnd.x - main.size.x * 0.3), (float)(main.position.y + s * 0.4)),
-                    new Vector2((float)(main.size.x * 0.54), (float)(s * 0.7)), new Color(1f, 1f, 1f, (float)(0.97 * o)));
-                GRect2 ul = PanelBar(main, s);
-                ci.DrawRect(R(ul), new Color(0f, 0f, 0f, (float)(0.34 * o)));
-                if (reloading)
-                {
-                    ci.DrawRect(new Rect(ul.position.x, ul.position.y, (float)(ul.size.x * progress), ul.size.y), A(HudDraw.YELLOW, o));
-                }
-                else
-                {
-                    var (frac, low) = AmmoBar(ammo, mag);
-                    ci.DrawRect(new Rect(ul.position.x, ul.position.y, (float)(ul.size.x * frac), ul.size.y),
-                        low ? A(AMMO_LOW, o) : new Color(1f, 1f, 1f, (float)(0.92 * o)));
-                }
+                bool empty = ammo <= 0 && mag > 0;
+                HudDraw.Text(ci, Num(ammo), new Vector2((float)ax, (float)(main.position.y + s * 0.34)), (int)(s * 0.52),
+                    A(empty ? UiKit.DANGER : UiKit.TEXT, 0.98 * o), 0, 2, ROUNDS_FACE);
+                HudDraw.Text(ci, Num(reserve), new Vector2((float)ax, (float)(main.position.y + s * 0.71)), (int)(s * 0.28), A(UiKit.AMBER, o), 0, 2, ROUNDS_FACE);
+                string says = reloading ? "RELOADING" : empty ? "EMPTY" : "";
+                if (says != "")
+                    HudDraw.Text(ci, says, new Vector2((float)(mainEnd.x - s * 0.13), (float)(main.position.y + s * 0.71)), (int)(s * 0.24),
+                        A(reloading ? UiKit.GOLD : UiKit.DANGER, o), 2, 2, "bold");
+                HudDraw.Icon(ci, HudDraw.WeaponTex(HudKit.Def(id)), new Vector2((float)(mainEnd.x - main.size.x * 0.3), (float)(main.position.y + s * 0.36)),
+                    new Vector2((float)(main.size.x * 0.54), (float)(s * 0.62)), new Color(1f, 1f, 1f, (float)(0.97 * o)));
+                Rect foot = PanelBar(main, s, u);
+                ci.DrawRect(foot, new Color(0f, 0f, 0f, (float)(0.34 * o)));
+                (int of, int left, bool low) = Ticks(reloading ? (int)(mag * GMath.Clampf(progress, 0.0, 1.0)) : ammo, mag);
+                DrawTicks(ci, foot, of, left, TICK_GAP * u, A(reloading || low ? UiKit.GOLD : UiKit.TEXT, o));
             }
             // The small tiles in their order (HudKit.CYCLE: the gun, the sidearm, the fists), a tap takes that weapon.
-            // Each shows its silhouette: a gun with its rounds left (magazine and reserve) over a thin line, the fists with
-            // the infinity sign; the one in hand has its rounds in the big panel, and here a teal line at its foot. Who came from
-            // the counter without a gun has the sidearm in the gun's place too: it is shown once.
+            // Each shows its silhouette: a gun with its rounds left (magazine and reserve), the fists alone; the one in hand has its
+            // rounds in the big panel, and here a teal line at its foot. Who came from the counter without a gun has the sidearm in
+            // the gun's place too: it is shown once.
             bool twice = player != null && !editorMode && player.KitSize > HudKit.SIDE && player.WeaponId(HudKit.GUN) == HudKit.SIDEARM
                 && player.WeaponId(HudKit.SIDE) == HudKit.SIDEARM;
             for (int i = 0; i < 3; i++)
             {
                 GRect2 r = HudLayout.WeaponSlot(w, vs, i);
                 int wi = HudKit.CYCLE[i];
-                SlotCell(ci, r, IsPressed(WEAPON_SLOTS[i]), o);
+                SlotCell(ci, r, IsPressed(WEAPON_SLOTS[i]), o, cut);
                 if (wi == held)
                 {
-                    HeldTile(ci, r, s, id, o);
+                    HeldTile(ci, r, s, id, o, cut);
                     continue;
                 }
                 if (wi == HudKit.FISTS)
                 {
-                    FistTile(ci, r, s, 0.92 * o);
+                    FistTile(ci, r, 0.92 * o);
                     continue;
                 }
                 if (twice && wi != (held == HudKit.SIDE ? HudKit.SIDE : HudKit.GUN))
@@ -958,10 +939,7 @@ namespace WolfArena.UI.Hud
                 HudDraw.Icon(ci, HudDraw.WeaponTex(HudKit.Def(sid)), V(Mid(r) + new GVec2(0f, (float)(-s * 0.1))),
                     new Vector2((float)(r.size.x * (wi == HudKit.GUN ? 0.8 : 0.62)), (float)(r.size.y * 0.5)), new Color(1f, 1f, 1f, (float)(0.92 * o)));
                 HudDraw.Text(ci, Num(left), new Vector2((float)(r.position.x + s * 0.09), (float)(rEnd.y - s * 0.24)), (int)(s * 0.3),
-                    left > 0 ? new Color(1f, 1f, 1f, (float)(0.92 * o)) : new Color(1.0f, 0.36f, 0.3f, (float)o), 0, 2, ROUNDS_FACE);
-                // (a line under a tile's rounds)
-                ci.DrawRect(new Rect((float)(r.position.x + s * 0.09), (float)(rEnd.y - s * 0.09), (float)(r.size.x - s * 0.18),
-                    (float)Math.Max(1.5, s * 0.035)), new Color(1f, 1f, 1f, (float)(0.85 * o)));
+                    left > 0 ? A(UiKit.TEXT, 0.92 * o) : A(UiKit.DANGER, o), 0, 2, ROUNDS_FACE);
             }
         }
 
@@ -969,21 +947,35 @@ namespace WolfArena.UI.Hud
         /// clock keeps that.
         const string ROUNDS_FACE = "number";
 
-        /// The magazine bar's state (the thin bar under the rounds): `frac` of the magazine left, `low` (drawn orange,
-        /// AMMO_LOW) from half a magazine down; an empty or a magless weapon: 0.
-        public static (double frac, bool low) AmmoBar(int ammo, int mag)
+        /// The magazine along the foot of the panel: a tick for each round, for every two of a magazine over TICKS_MOST; `left` of them
+        /// are there, `low` (marigold) in the magazine's last quarter. A magless weapon has none.
+        public static (int of, int left, bool low) Ticks(int ammo, int mag)
         {
-            double frac = mag > 0 ? GMath.Clampf((double)ammo / mag, 0.0, 1.0) : 0.0;
-            return (frac, frac <= LOW_MAG);
+            if (mag <= 0)
+                return (0, 0, false);
+            int each = mag <= TICKS_MOST ? 1 : 2, held = Math.Max(Math.Min(ammo, mag), 0);
+            return ((mag + each - 1) / each, (held + each - 1) / each, held <= mag * LOW_MAG);
         }
 
-        /// The thin bar across the bottom of the weapon panel's main slot.
-        static GRect2 PanelBar(GRect2 main, double s) =>
-            new GRect2((float)(main.position.x + s * 0.13), (float)(End(main).y - s * 0.13), (float)(main.size.x - s * 0.26),
-                (float)Math.Max(2.5, s * 0.05));
+        /// The cut of a slot's corner, the ticks' height and the gap between two (of u).
+        const double SLOT_CUT = 12.0 / 960.0, TICK_H = 7.0 / 960.0, TICK_GAP = 2.0 / 960.0;
+        public const int TICKS_MOST = 30;
+
+        /// Where the magazine's ticks stand in the main slot.
+        static Rect PanelBar(GRect2 main, double s, double u) =>
+            Rc(main.position.x + s * 0.13, End(main).y - s * 0.13, main.size.x - s * 0.26, Math.Max(TICK_H * u, 2.0));
+
+        static void DrawTicks(ICanvas2D ci, Rect foot, int of, int left, double gap, Color col)
+        {
+            if (of <= 0)
+                return;
+            double wide = (foot.width - gap * (of - 1)) / of;
+            for (int i = 0; i < left; i++)
+                ci.DrawRect(Rc(foot.x + i * (wide + gap), foot.y, wide, foot.height), col);
+        }
 
         /// The tile of the weapon in hand (`id`): its silhouette in the middle, a teal line across its foot.
-        static void HeldTile(ICanvas2D ci, GRect2 r, double s, string id, double o)
+        static void HeldTile(ICanvas2D ci, GRect2 r, double s, string id, double o, double cut)
         {
             var white = new Color(1f, 1f, 1f, (float)(0.92 * o));
             if (HudKit.IsMelee(id))
@@ -991,7 +983,7 @@ namespace WolfArena.UI.Hud
             else
                 TileGun(ci, r, id, Mid(r), white);
             double lh = Math.Max(2.0, s * 0.045);
-            ci.DrawRect(new Rect(r.position.x, (float)(End(r).y - lh), r.size.x, (float)lh), A(HudDraw.FIRE_LINE, o));
+            ci.DrawRect(Rc(r.position.x + cut, End(r).y - lh, r.size.x - cut, lh), A(HudDraw.FIRE_LINE, o));      // (from beside the cut corner)
         }
 
         /// A gun's silhouette in a tile, round `at` (a sidearm smaller than a long gun).
@@ -1001,32 +993,23 @@ namespace WolfArena.UI.Hud
             HudDraw.Icon(ci, HudDraw.WeaponTex(HudKit.Def(id)), V(at), new Vector2((float)(r.size.x * part), (float)(r.size.y * 0.5)), col);
         }
 
-        /// The fists' tile: the fist a little right of the middle, the infinity sign at the lower left where a gun's
-        /// rounds left go.
-        void FistTile(ICanvas2D ci, GRect2 r, double s, double a)
-        {
-            HudDraw.Icon(ci, HudDraw.Tex("v_fist"), V(Mid(r) + new GVec2((float)(r.size.x * 0.06), (float)(-s * 0.12))),
-                V(new GVec2(r.size.y, r.size.y) * 0.5f), new Color(1f, 1f, 1f, (float)a));
-            Infinity(ci, new GVec2((float)(r.position.x + s * 0.22), (float)(End(r).y - s * 0.24)), s * 0.13,
-                new Color(1f, 1f, 1f, (float)(0.96 * a)));
-        }
+        /// The fists' tile: the fist alone, in the middle.
+        static void FistTile(ICanvas2D ci, GRect2 r, double a) =>
+            HudDraw.Icon(ci, HudDraw.Tex("v_fist"), V(Mid(r)), V(new GVec2(r.size.y, r.size.y) * 0.5f), new Color(1f, 1f, 1f, (float)a));
 
         /// A slot's ground, as solid as the layout lets the panel be (its numbers stay readable before a bright window), a
         /// little lighter under a finger.
         static Color SlotInk(bool pressed, double o) => A(pressed ? UiColor.Lerp(HudDraw.SLOT_BG, Color.white, 0.14f) : HudDraw.SLOT_BG, o);
 
-        /// A small slot's cell: dark like the main slot and with the same cut corner, smaller.
-        static void SlotCell(ICanvas2D ci, GRect2 r, bool pressed, double o)
-        {
-            HudDraw.SlotRect(ci, R(r), r.size.y * 0.14, SlotInk(pressed, o));
-        }
+        /// A small slot's cell: dark like the main slot and with the same cut corner.
+        static void SlotCell(ICanvas2D ci, GRect2 r, bool pressed, double o, double cut) => HudDraw.SlotRect(ci, R(r), cut, SlotInk(pressed, o), true);
 
         /// The main slot in its picking state: no ammo, "Picking..." (the chosen gun's silhouette dimmed for the
         /// picker); the gun's small slot shows the same, or "--" until one is chosen, the sidearm's (it comes with the gun)
         /// its silhouette dimmed, the fists' is as ever.
         void DrawPickingSlots(ICanvas2D ci, GDict w, GVec2 vs, GRect2 main, double s, double o, string picking)
         {
-            double ax = main.position.x + s * 0.13;
+            double ax = main.position.x + s * 0.13, u = HudLayout.Unit(vs);
             HudDraw.Text(ci, "--", new Vector2((float)ax, (float)(main.position.y + s * 0.34)), (int)(s * 0.5),
                 new Color(1f, 1f, 1f, (float)(0.4 * o)), 0, 2, "number");
             HudDraw.Text(ci, PickingDots[(int)(time * 2.0) % 3], new Vector2((float)ax, (float)(main.position.y + s * 0.68)), (int)(s * 0.24),
@@ -1037,32 +1020,20 @@ namespace WolfArena.UI.Hud
                 HudDraw.Icon(ci, HudDraw.WeaponTex(HudKit.Def(picking)), new Vector2((float)(mainEnd.x - main.size.x * 0.3), (float)(main.position.y + s * 0.4)),
                     new Vector2((float)(main.size.x * 0.54), (float)(s * 0.7)), new Color(1f, 1f, 1f, (float)(0.32 * o)));
             }
-            ci.DrawRect(R(PanelBar(main, s)), new Color(1f, 1f, 1f, (float)(0.22 * o)));
+            ci.DrawRect(PanelBar(main, s, u), new Color(1f, 1f, 1f, (float)(0.22 * o)));
             for (int i = 0; i < 3; i++)
             {
                 GRect2 r = HudLayout.WeaponSlot(w, vs, i);
-                SlotCell(ci, r, false, o);
+                SlotCell(ci, r, false, o, SLOT_CUT * u);
                 int wi = HudKit.CYCLE[i];
                 var dim = new Color(1f, 1f, 1f, (float)(0.4 * o));
                 if (wi == HudKit.FISTS)
-                    FistTile(ci, r, s, o);
+                    FistTile(ci, r, o);
                 else if (wi == HudKit.SIDE || picking != "picking")
                     TileGun(ci, r, wi == HudKit.SIDE ? HudKit.SIDEARM : picking, Mid(r), dim);
                 else
                     HudDraw.Text(ci, "--", V(Mid(r)), (int)(s * 0.34), dim, 1, 2, "number");
             }
-        }
-
-        /// "∞" drawn as a lemniscate (the UI fonts are latin subsets).
-        void Infinity(ICanvas2D ci, GVec2 c, double halfW, Color col)
-        {
-            for (int i = 0; i < 33; i++)
-            {
-                double t = TAU * i / 32.0;
-                double d = 1.0 + Math.Sin(t) * Math.Sin(t);
-                lemniscate[i] = V(c + new GVec2((float)(Math.Cos(t) / d), (float)(Math.Sin(t) * Math.Cos(t) / d * 1.25)) * (float)halfW);
-            }
-            ci.DrawPolyline(lemniscate, col, (float)Math.Max(1.6, halfW * 0.2), true);
         }
 
         /// str(n) without a new string each frame.
@@ -1071,14 +1042,6 @@ namespace WolfArena.UI.Hud
             if (n < 0 || n >= Nums.Length)
                 return n.ToString(CultureInfo.InvariantCulture);
             return Nums[n] ??= n.ToString(CultureInfo.InvariantCulture);
-        }
-
-        /// "/%d" % n
-        static string Slash(int n)
-        {
-            if (n < 0 || n >= Slashes.Length)
-                return "/" + n.ToString(CultureInfo.InvariantCulture);
-            return Slashes[n] ??= "/" + n.ToString(CultureInfo.InvariantCulture);
         }
     }
 }

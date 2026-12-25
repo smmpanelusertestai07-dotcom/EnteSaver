@@ -490,3 +490,7 @@ Resources/Art/character/anims_extra2.glb, the clip lobby_easy - how a man stands
 Resources/Art/Look/practice_shed.jpg - the hall COACH SHED in the evening, the picture of TRAINING GROUND there
   A view of the game itself, taken in its own hall and coloured by our own script, December 2026. No photo and no picture of
   others goes in: ours.
+
+Resources/Art/Hud/stance_sprint.png, stance_jump.png, stance_crouch.png, stance_prone.png - what the body does, on the match's buttons
+  Drawn for this game by Unity/Tools/look/make_stances.py from shapes and numbers, December 2026: a man in a hooded raincoat with
+  empty hands. No photo and no picture of others goes in: ours.

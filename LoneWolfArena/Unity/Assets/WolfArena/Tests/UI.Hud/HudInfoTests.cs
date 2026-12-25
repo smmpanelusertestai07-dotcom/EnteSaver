@@ -820,10 +820,63 @@ namespace WolfArena.UI.Hud.Tests
             player.ReserveNow = 180;
             List<CanvasCall> calls = Drawn();
             CanvasCall mag = calls.Find(c => c.Op == "draw_string" && (string)c["text"] == "27");
-            CanvasCall rest = calls.Find(c => c.Op == "draw_string" && (string)c["text"] == "/180");
+            CanvasCall rest = calls.Find(c => c.Op == "draw_string" && (string)c["text"] == "180");
             Assert.That(new[] { mag["font"], rest["font"] }, Is.EqualTo(new object[] { "number", "number" }));
             Assert.That(calls.FindAll(c => c.Op == "draw_string" && (string)c["font"] == "light").Count, Is.EqualTo(0), "no number is in the light cut");
+            Assert.That(((Vector2)rest["pos"]).x, Is.EqualTo(((Vector2)mag["pos"]).x), "the bag's under the gun's own");
+            Assert.That(((Vector2)rest["pos"]).y, Is.GreaterThan(((Vector2)mag["pos"]).y + 15f));
+            Assert.That(Same((Color)rest["modulate"], UiKit.AMBER), "in old cream");
         }
+
+        /// The panel of the gun in hand: a tick for each round, a word only while there is something to say, and nothing on it that
+        /// repeats what the hand knows; the fists are the fist alone. The numbers stay at the left, where the eye comes from.
+        [Test]
+        public void TheGunsPanelCountsItsRoundsInTicksAndSpeaksOnlyWhenItMust()
+        {
+            var vs = new GVec2(hud.Size.x, hud.Size.y);
+            GRect2 m = HudLayout.WeaponMain((GDict)hud.Layout["weapons"], vs);
+            Rect main = new Rect(m.position.x, m.position.y, m.size.x, m.size.y);
+            float u = hud.Size.y / 960f;
+            List<CanvasCall> Ticks(List<CanvasCall> calls) => calls.FindAll(c => c.Op == "draw_rect" && (bool)c["filled"] && main.Contains(((Rect)c["rect"]).center)
+                && Mathf.Abs(((Rect)c["rect"]).height - 7f * u) < 0.01f && (Same((Color)c["color"], UiKit.TEXT) || Same((Color)c["color"], UiKit.GOLD)));
+            bool Says(List<CanvasCall> calls, string word) => calls.Exists(c => c.Op == "draw_string" && string.Equals((string)c["text"], word, System.StringComparison.OrdinalIgnoreCase));
+            List<CanvasCall> now = Drawn(), ticks = Ticks(now);
+            Assert.That(ticks.Count, Is.EqualTo(30), "30 of 30");
+            Assert.That(ticks.TrueForAll(c => Same((Color)c["color"], UiKit.TEXT)), "cream");
+            for (int i = 1; i < ticks.Count; i++)
+                Assert.That(((Rect)ticks[i]["rect"]).x - ((Rect)ticks[i - 1]["rect"]).xMax, Is.EqualTo(2f * u).Within(0.02f), "2 of 960 apart");
+            Assert.That(((Rect)ticks[29]["rect"]).xMax, Is.LessThanOrEqualTo(main.xMax - 5f).And.GreaterThan(main.xMax - 0.1f * main.width), "a full magazine fills the row");
+            foreach (string word in new[] { "Reload", "Reloading", "Empty", "/120" })
+                Assert.That(Says(now, word), Is.False, word + " says nothing new");
+            Assert.That(now.Exists(c => c.Op == "draw_polyline" && main.Contains(((Vector2[])c["points"])[0])), Is.False, "no sign for endless rounds");
+            CanvasCall plate = now.Find(c => c.Op == "draw_colored_polygon" && ((Vector2[])c["points"]).Length == 5 && main.Contains(((Vector2[])c["points"])[0] + Vector2.one));
+            Assert.That(Close(((Vector2[])plate["points"])[3], new Vector2(main.x + 12f * u, main.yMax)), "its lower left corner is cut");
+
+            player.AmmoNow = 5;
+            ticks = Ticks(now = Drawn());
+            Assert.That(ticks.Count, Is.EqualTo(5));
+            Assert.That(ticks.TrueForAll(c => Same((Color)c["color"], UiKit.GOLD)), "marigold in the last quarter");
+            player.AmmoNow = 0;
+            now = Drawn();
+            Assert.That(Ticks(now), Is.Empty);
+            Assert.That(Says(now, "EMPTY"), Is.True);
+            player.ReloadingNow = true;
+            player.ReloadNow = 0.5f;
+            now = Drawn();
+            Assert.That((Says(now, "RELOADING"), Says(now, "EMPTY")), Is.EqualTo((true, false)));
+            Assert.That(Ticks(now).Count, Is.EqualTo(15), "half of it is in");
+            player.ReloadingNow = false;
+            player.AmmoNow = 30;
+
+            player.CurrentNow = 1;                               // the fists
+            now = Drawn();
+            CanvasCall fist = now.Find(c => Shows(c, "v_fist") && main.Contains(((Rect)c["rect"]).center));
+            Assert.That(Close(((Rect)fist["rect"]).center, main.center), "in the middle of the panel");
+            Assert.That(Ticks(now), Is.Empty);
+            Assert.That(now.Exists(c => c.Op == "draw_polyline" && main.Contains(((Vector2[])c["points"])[0])), Is.False);
+        }
+
+        static bool Close(Vector2 a, Vector2 b) => (a - b).magnitude < 0.05f;
 
         // ------------------------------------------------------------------ the stick
 
