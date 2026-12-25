@@ -467,7 +467,10 @@ namespace WolfArena.UI
             else if (kind == "training")
                 lobby.StartPractice();
             else if (kind == "cups")
-                CupsPage.Open(lobby);
+            {
+                if (CupsPage.Open(lobby) != null)
+                    OnBack = BackToModes;
+            }
             else if (kind == "bay")
                 lobby.StartBay();
             else
@@ -506,6 +509,16 @@ namespace WolfArena.UI
             }
             words.text = n > 0 ? GStr.Format("%d OPEN", (long)Math.Min(n, 99)) : "";
             UiLayout.SetVisible(tag, n > 0);
+        }
+
+        /// <summary>The way back of a page opened from SELECT MODE (CUPS, CUSTOM ROOM): that page again; the lobby for a player who came
+        /// into a group meanwhile (its leader picks the mode).</summary>
+        public void BackToModes()
+        {
+            if (IsMember())
+                CloseModal();
+            else
+                SelectMode();
         }
 
         /// <summary>how_to_play: "HOW TO PLAY from the mode page: the help (HowToPlay.page()) as a full page; its X and

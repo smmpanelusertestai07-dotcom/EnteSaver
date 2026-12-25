@@ -76,3 +76,10 @@ The start:
       the page was built (and how long the lobby's yard and its page took of that) and when it was seen, in seconds.
   Tests: Tests/UI/LoadingWayTests.cs, LoadingTests.cs, Tests/App/StartWatchTests.cs, LobbySceneTests.cs,
       Tests/Game/World/ShaderWarmupTests.Gentle.cs, ShaderWarmupFightersTests.cs.
+
+What six players of a test app saw (25 December):
+  BACK  scripts/lobby.gd go_back                      UiKit.CloseTooltip: an open "?" closes first, and nothing else with it. The list of
+      CUSTOM ROOM and CUPS, opened from SELECT MODE, go back to SELECT MODE (RoomsHost, RoomsEnv.GoBack, LobbyDialogs.BackToModes), and
+      the button editor to SETTINGS, which opens on its HUD rows (LobbyHooks.SettingsNext). Godot closes the page under the tip, and
+      from all three it goes to the bare lobby.
+  Tests: Tests/UI/UiKitControlsTests.cs, RoomsHostTests.cs, CupsPageTests.cs, HudEditorTests.cs.

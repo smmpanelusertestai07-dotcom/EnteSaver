@@ -99,6 +99,7 @@ namespace WolfArena.UI.Tests
             HudLayout.Inset = insetWas;
             ((GDict)HudLayout.DEFAULTS["medkit"])["x"] = medkitWas;
             HudLayout.MOVED["medkit"] = medkitMovedWas;
+            LobbyHooks.ResetForTests();
             services.Dispose();
         }
 
@@ -481,6 +482,28 @@ namespace WolfArena.UI.Tests
             Assert.That(ed.Dirty, Is.False);
             ed.BackButton.EmitPressed();
             Assert.That(flow.Calls, Is.EqualTo(new[] { "goto_lobby" }), "saved: no question");
+        }
+
+        /// <summary>The editor is opened on SETTINGS' page HUD, and its BACK leads there: the next lobby stands with SETTINGS open on that
+        /// page, only that one; a BACK that asks about unsaved changes leads nowhere yet.</summary>
+        [Test]
+        public void BackLeadsToThePageOfTheSettingsItWasOpenedFrom()
+        {
+            var ed = new HudEditor();
+            ed.Ready(VIEW);
+            ed.Nudge(GVec2.RIGHT);
+            ed.GoBack();
+            Assert.That(LobbyHooks.SettingsNext, Is.False, "asked first");
+            ed.GoBack();
+            var first = new Lobby();
+            first.Ready(VIEW);
+            Assert.That(first.FindSettings(), Is.Not.Null, "SETTINGS over the lobby");
+            Assert.That(SettingsPanel.TABS[first.FindSettings().Current], Is.EqualTo("HUD"));
+            first.GoBack();
+            Assert.That(first.FindSettings(), Is.Null, "and back again: the lobby");
+            var second = new Lobby();
+            second.Ready(VIEW);
+            Assert.That(second.FindSettings(), Is.Null, "only the lobby after the editor");
         }
 
         /// <summary>The touches reach the editor as Godot's _input sees them, before the GUI: a press on a widget is the

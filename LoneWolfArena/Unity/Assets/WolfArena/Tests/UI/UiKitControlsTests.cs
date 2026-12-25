@@ -605,6 +605,15 @@ namespace WolfArena.UI.Tests
                 Assert.That(again, Is.Not.Null);
                 b.RemoveFromHierarchy();
                 Assert.That(again.panel, Is.Null, "gone with its button");
+                // the phone's back closes it, and says that there was one
+                Assert.That(UiKit.CloseTooltip(root.panel), Is.False, "none is open");
+                root.Add(b);
+                b.EmitPressed();
+                var third = top.Q<VisualElement>("HelpTip");
+                Assert.That(UiKit.CloseTooltip(root.panel), Is.True);
+                Assert.That(third.panel, Is.Null, "closed");
+                Assert.That(UiKit.CloseTooltip(root.panel), Is.False);
+                Assert.That(UiKit.CloseTooltip(null), Is.False, "a page on no panel");
             }
             finally
             {

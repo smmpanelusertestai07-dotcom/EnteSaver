@@ -161,6 +161,9 @@ namespace WolfArena.UI
             LobbyHooks.WearAura?.Invoke(this);
             Server?.UnbindPaid();                   // G1: a lobby again: no match is the paid challenge's now
             BuildUi();
+            if (LobbyHooks.SettingsNext)
+                OpenSettings();                     // (back from the button editor; under what has to be said first)
+            LobbyHooks.SettingsNext = false;
             if (game != null && !GV.Truthy(game.Profile.Get("name_set", false)))
                 Dialogs.EditName(true);             // (Godot: call_deferred, after the build)
             var notice = GameScenes.TakePendingNotice();    // (taken: shown once, and emptied)
@@ -1172,14 +1175,14 @@ namespace WolfArena.UI
         }
 
         /// <summary>
-        /// Android back (NOTIFICATION_WM_GO_BACK_REQUEST): "closes the top-most layer (settings, the TEAM box, a popup:
+        /// Android back (NOTIFICATION_WM_GO_BACK_REQUEST): a "?"'s open tooltip first, then "closes the top-most layer (settings, the TEAM box, a popup:
         /// its own way back, PROFILE, the wardrobe); with nothing open it cancels a running search (the search tab's X),
         /// else asks before quitting; while START's match loading runs it does nothing." The port's own: a ban notice
         /// (BanNotice, over the lobby's UI document) is the top-most layer and closes first.
         /// </summary>
         public void GoBack()
         {
-            if (BanNotice.Back())
+            if (UiKit.CloseTooltip(panel) || BanNotice.Back())
                 return;
             if (StartButton == null || StartButton.Disabled)
                 return;                     // the match is loading
