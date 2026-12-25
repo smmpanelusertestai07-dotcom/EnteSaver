@@ -364,7 +364,7 @@ function cornered() {
 }
 
 /**
- * "kit": phone 0 in a room of the sniper alone (its interval 1.8 s over its equip 0.7 s), its fight scripted by the
+ * "kit": phone 0 in a room of the sniper alone (its interval 1.8 s over its equip 0.6 s), its fight scripted by the
  * fight's input tick (ft, from the first it sent in the fight): FIRE held to ft 112 (a shot at once, one at 1.8 s),
  * the side arm from 112 to 132 (the sniper put away on its cooldown) and the sniper again, FIRE held from 132 to 250
  * (its next shot on that cooldown, not on its equip), RELOAD at 270, HEAL at 310 (the reload stops), FIRE from 380 to

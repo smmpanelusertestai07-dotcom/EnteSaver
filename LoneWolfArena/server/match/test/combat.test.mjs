@@ -573,6 +573,25 @@ test('friendly fire is off; a fighter\'s own frag still hurts it', () => {
   assert.equal(a.hp, 167);
 });
 
+test('a gun shoots when its change is over, by its kind: a pistol after 0.3 s, a rifle 0.45, the longest 0.6', () => {
+  const TAKES = { PISTOL: 0.3, SMG: 0.38, SG: 0.45, AR: 0.45, DMR: 0.5, SNIPER: 0.6 };
+  for (const def of WEAPONS) {
+    if (def.id === 'fists') continue;
+    assert.equal(def.equip, TAKES[def.class], `${def.id} (${def.class})`);
+    const match = makeMatch();
+    const a = addFighter(match, 0, 0, 0, 0, def.id === 'sidearm' ? 'ar' : def.id);
+    assert.ok(C.switchWeapon(a, C.FISTS));
+    ticks(match, 60, a);
+    assert.ok(C.switchWeapon(a, def.id === 'sidearm' ? C.SIDE : C.GUN));
+    let n = 0;
+    while (!C.tryFire(match, a, -1, false)) {
+      ticks(match, 1, a);
+      assert.ok(++n < 60, def.id);
+    }
+    assert.ok(n >= def.equip * 60 - 1e-6 && n <= def.equip * 60 + 1.001, `${def.id}: ${n} ticks`);
+  }
+});
+
 test('the fists reach 2 m from the eye along the aim, and no farther', () => {
   const match = makeMatch();
   const a = addFighter(match, 0, 0, 0, 0);

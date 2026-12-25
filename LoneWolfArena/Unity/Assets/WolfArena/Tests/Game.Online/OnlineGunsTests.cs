@@ -132,19 +132,19 @@ namespace WolfArena.Game.Online.Tests
         // weapons.gd DEFS on main: id, model, equip (seconds), in the protocol's order
         static readonly object[][] ModelsGd =
         {
-            new object[] { "ar", "weapon_ar", 0.75 },
-            new object[] { "smg", "weapon_smg", 0.55 },
-            new object[] { "lever", "weapon_lever", 0.75 },
-            new object[] { "sg", "weapon_sg", 0.75 },
-            new object[] { "pistol", "weapon_pistol", 0.6 },
-            new object[] { "sniper", "weapon_sniper", 0.7 },
-            new object[] { "ak", "weapon_ak", 0.75 },
-            new object[] { "groza", "weapon_groza", 0.75 },
-            new object[] { "bizon", "weapon_bizon", 0.55 },
-            new object[] { "m1917", "weapon_m1917", 0.6 },
-            new object[] { "sks", "weapon_sks", 0.75 },
-            new object[] { "kar98k", "weapon_kar98k", 0.7 },
-            new object[] { "sidearm", "weapon_sidearm", 0.5 },
+            new object[] { "ar", "weapon_ar", 0.45 },
+            new object[] { "smg", "weapon_smg", 0.38 },
+            new object[] { "lever", "weapon_lever", 0.45 },
+            new object[] { "sg", "weapon_sg", 0.45 },
+            new object[] { "pistol", "weapon_pistol", 0.3 },
+            new object[] { "sniper", "weapon_sniper", 0.6 },
+            new object[] { "ak", "weapon_ak", 0.45 },
+            new object[] { "groza", "weapon_groza", 0.45 },
+            new object[] { "bizon", "weapon_bizon", 0.38 },
+            new object[] { "m1917", "weapon_m1917", 0.3 },
+            new object[] { "sks", "weapon_sks", 0.5 },
+            new object[] { "kar98k", "weapon_kar98k", 0.6 },
+            new object[] { "sidearm", "weapon_sidearm", 0.3 },
             new object[] { "fists", "", 0.2 },
         };
 

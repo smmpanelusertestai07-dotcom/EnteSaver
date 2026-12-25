@@ -52,8 +52,8 @@ test('every snapshot of a SQUAD match is the codec\'s bytes: all event kinds, th
   const seen = compareEach(host, room);
   const phones = join(room, 8);
   phones.forEach((p) => p.send({ type: CT.READY, ready: 1 }));
-  // (the seed: a brawl that brings every kind of event up; of the seeds 3 to 10 three have no revive)
-  const fight = brawler(room, new Rng(3));
+  // (the seed: a brawl that brings every kind of event up; with some seeds, 3 among them now, nobody gets revived)
+  const fight = brawler(room, new Rng(4));
   const gone = [phones[5]];
   for (let s = 0; s < 150 && room.match.phase !== PHASE.END; s++) {
     if (s === 40) {                                // one phone drops and comes back: a fresh snapshot
