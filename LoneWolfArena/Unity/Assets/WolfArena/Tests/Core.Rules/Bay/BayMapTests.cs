@@ -298,6 +298,44 @@ namespace WolfArena.Core.Rules.Bay.Tests
             Assert.GreaterOrEqual(smoke, 5);
         }
 
+        [Test]
+        public void FromEveryLandingTheStairsAndWhatRisesBehindThemStayInSight()
+        {
+            BayMap m = Map();
+            foreach (BaySpot l in m.Landings)
+            {
+                double sx = Math.Sin(l.Yaw), sz = Math.Cos(l.Yaw);
+                foreach (BayShape s in m.Shapes)
+                    if (s.Form == BayForm.Tree || s.Form == BayForm.Palm)
+                    {
+                        double x = s.Cx - l.X, z = s.Cz - l.Z, far = x * sx + z * sz, aside = Math.Abs(x * sz - z * sx);
+                        Assert.IsFalse(far > 0.0 && far < 60.0 && aside < 2.3 + far * .07, "a tree stands before the stairs of the landing at " + l.X + ", " + l.Z);
+                    }
+            }
+        }
+
+        [Test]
+        public void TheCanalWallsKnowTheirWaterAndTheHousesWallsTheirRoof()
+        {
+            BayMap m = Map();
+            int slime = 0, under = 0;
+            foreach (BayShape s in m.Shapes)
+            {
+                if ((s.Flags & BayShape.SLIME) != 0)
+                {
+                    slime++;
+                    Assert.IsTrue((s.Flags & BayShape.GROUND) != 0 && s.Cy - s.Hy < 5f && s.Cy + s.Hy > 5f, "only the ground's walls stand in a canal");
+                }
+                if ((s.Flags & BayShape.EAVE) == 0)
+                    continue;
+                under++;
+                Assert.IsTrue(s.Solid && s.Form == BayForm.Box);
+                Assert.IsTrue(Array.Exists(m.Houses, h => Math.Abs(h.X - s.Cx) < 12f && Math.Abs(h.Z - s.Cz) < 12f), "a wall without a house at " + s.Cx + ", " + s.Cz);
+            }
+            Assert.GreaterOrEqual(slime, 40);
+            Assert.GreaterOrEqual(under, m.Houses.Length * 4);
+        }
+
         static readonly GVec2 KILN_ROAD = new GVec2(125.58f, -144.05f);        // on the ring road before the eastern of the two ways into BRICK FIELD
         const double KILN_YAW = Math.PI - 0.2526;
 

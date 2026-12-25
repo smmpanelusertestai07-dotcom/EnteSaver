@@ -83,6 +83,20 @@ namespace WolfArena.App.Tests
         }
 
         [Test]
+        public void TheTownIsFewPiecesAndSmallInTheMemory()
+        {
+            BayWorld world = match.World;
+            Assert.LessOrEqual(world.Pieces, 160);
+            Assert.Less(world.Corners * 28L, 24L << 20, "the town's corners fill more than 24 MB");
+            foreach (MeshFilter f in world.Root.GetComponentsInChildren<MeshFilter>())
+            {
+                Assert.IsFalse(f.name.StartsWith("Small -"), "what a flood takes away is one piece a group: " + f.name);
+                if (f.name.StartsWith("Piece ") || f.name.StartsWith("Small "))
+                    Assert.AreEqual(28, f.sharedMesh.GetVertexBufferStride(0), f.name);
+            }
+        }
+
+        [Test]
         public void TheRainFallsFromMediumUpAndOnlyFartherOffUnderARoof()
         {
             Transform rain = match.World.Root.transform.Find("Rain");

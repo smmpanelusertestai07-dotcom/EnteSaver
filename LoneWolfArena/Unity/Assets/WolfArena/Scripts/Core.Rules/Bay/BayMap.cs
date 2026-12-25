@@ -12,7 +12,7 @@ namespace WolfArena.Core.Rules.Bay
 
     public struct BayShape
     {
-        public const int SOLID = 1, DETAIL = 2, GROUND = 4, LEAF = 8, HIDDEN = 16, LAMP = 32;      // LAMP: it shines by itself
+        public const int SOLID = 1, DETAIL = 2, GROUND = 4, LEAF = 8, HIDDEN = 16, LAMP = 32, SLIME = 64, EAVE = 128;      // for the picture: it shines by itself | its foot stands in a canal | a roof hangs over it
         public BayForm Form;
         public byte Flags, Layer, Group, R, G, B;
         public float Cx, Cy, Cz, Hx, Hy, Hz, Yaw, Pitch;

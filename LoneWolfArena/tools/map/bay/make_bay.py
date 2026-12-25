@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw
 
 R = random.Random(27)
 H = dict(floor=2.0, t1=3.2, t2=4.4, t3=5.6, berm=6.8, path=8.0, bank1=9.0, bank=10.0, bridge=10.6, bed=4.4, keep=7.8, land=4.8)
-SOLID, DETAIL, GROUND, LEAF, HIDDEN, LAMP = 1, 2, 4, 8, 16, 32
+SOLID, DETAIL, GROUND, LEAF, HIDDEN, LAMP, SLIME, EAVE = 1, 2, 4, 8, 16, 32, 64, 128
 BOX, PRISM, POST, PALM, TREE, BANANA, BAMBOO, TUFT, WIRE, SIGN, SMOKE, BIRDS = range(12)
 PLASTER, BRICK, PLANK, IRON, TILE, CONCRETE, EARTH, GRASS, ROAD, THATCH, STONE, CRATE, LEAVES, BARK, SACK, PANEL = range(16)
 C = dict(lamp=0xFFC46A, bulb=0xFFDF9E, neon=0xFF3018, fire=0xFF6414, green=0x2AE07A, black=0x33363A, clay=0x8F8069, river=0x6B7F70, cream=0xCFC4AB, slate=0x6E787C, brick=0x96685A, bottle=0x55695C, wood=0x8A6E50, dark=0x4B4038,
@@ -97,7 +97,7 @@ def house(u, v, w, d, y, a, col, roof, rcol, floors=1, wall=PLASTER, trim='dark'
         def b(x0, z0, x1, z1, y0, y1, **kw): slab(x0, z0, x1, z1, y + y1, y + y0, **kw)
         def run(along, p, q, at, y0, ops, c):                          # one wall with its openings
             def piece(a0, a1, h0, h1):
-                if a1 - a0 > 0.01 and h1 - h0 > 0.01: b(*((a0, at, a1, at + t) if along else (at, a0, at + t, a1)), y0 + h0, y0 + h1, col=c, layer=wall)
+                if a1 - a0 > 0.01 and h1 - h0 > 0.01: b(*((a0, at, a1, at + t) if along else (at, a0, at + t, a1)), y0 + h0, y0 + h1, col=c, layer=wall, flags=SOLID | EAVE)
             e = p
             for a0, a1, h0, h1 in sorted(ops): piece(e, a0, 0, hh); piece(a0, a1, 0, h0); piece(a0, a1, h1, hh); e = a1
             piece(e, q, 0, hh)
@@ -199,7 +199,62 @@ def dress(w, d, y, floors, col, roof, wall, plain=False):
         post(tu, tv, top, top + 1.25, .6, 'dark', IRON, DETAIL); post(tu, tv, top + 1.25, top + 1.4, .3, 'dark', IRON, DETAIL)
         for s in (-1, 1): post(s * (w / 2 - .2), d / 2 - .3, top, top + 1.9, .04, 'dark', IRON, DETAIL)
         for i in range(4): panel(-w / 2 + .9 + i * (w - 1.8) / 3.2, top + 1.35, d / 2 - .3, .7, .75, q.choice(('white', 'teal', 'marigold', 'red', 'blue')), SACK); panel_back(-w / 2 + .9 + i * (w - 1.8) / 3.2, top + 1.35, d / 2 - .31, .7, .75, 'cream', SACK)
+    worn(w, d, y, floors, col, roof, wall, trim)
 def long_wall(k): return k < 2
+def shade(c, k): c = C.get(c, c); return sum(min(255, int((c >> b & 255) * k)) << b for b in (16, 8, 0))
+def worn(w, d, y, floors, col, roof, wall, trim):
+    """what rain and years leave on a house and what its people add: stains, bare bricks, a pipe, flowers at the windows, a cloth over the roof"""
+    e = random.Random(dressed[0] * 131 + 9); top = floors * 3.05 - .25; r = d / 2 + .6; rise = .52 * r; n = place_now()
+    for k, (u, v, a, L) in enumerate(((0, d / 2, 0, w), (0, -d / 2, math.pi, w), (-w / 2, 0, -math.pi / 2, d), (w / 2, 0, math.pi / 2, d))):
+        with frame(u, v, a):
+            if wall == PLASTER:
+                for i in range(e.randint(3, 6)): h = e.uniform(.3, 1.3); panel(e.uniform(-.47, .47) * L, y + top - .06 - h / 2, .012, e.uniform(.1, .42), h, shade(col, e.uniform(.80, .9)))
+                for i in range(e.randint(2, 4)): h = e.uniform(.12, .5); panel(e.uniform(-.42, .42) * L, y + .86 + h / 2, .013, e.uniform(.5, 1.6), h, shade(col, e.uniform(.76, .87)))
+                if e.random() < .42:                                    # the plaster has come off
+                    s = e.choice((-1, 1)); c = s * (L / 2 - e.uniform(.55, .95)); b = y + e.uniform(.95, 1.9)
+                    for i in range(4): panel(c + e.uniform(-.3, .3), b + (i - 1.5) * .21, .017 + .001 * i, e.uniform(.45, 1.0), .26, ('brick', 'rust', 'brick', 'clay')[i], BRICK)
+            if wall != IRON and (k == 0 or e.random() < .3):            # a pipe down the corner, a box with a wheel that counts
+                post(L / 2 - .16, .07, y, y + top - .1, .045, e.choice(('dark', 'grey', trim)), IRON, DETAIL)
+                if k == 0: slab(-L / 2 + .16, 0, -L / 2 + .5, .13, y + 1.85, y + 1.4, 'grey', IRON, DETAIL); post(-L / 2 + .33, .07, y + 1.85, y + top - .1, .018, 'dark', IRON, DETAIL)
+            if k == 0 and w / 4 > 1.75: x = -w / 4 - .98 - .42; panel(x, y + 1.08, .05, .84, 2.1, trim, PLANK); panel(x, y + 1.08, .056, .62, .07, shade(trim, .7), PLANK); panel(x - .28, y + 1.1, .06, .05, .16, 'dark', IRON)       # the door leaf
+            for f in range(1, floors):                                  # a box of flowers under an upper window
+                if k == 0:
+                    x = w / 4; wx = min(1.4, w / 4) + .1; yy = y + f * 3.05 + .86; slab(x - wx / 2, .13, x + wx / 2, .36, yy, yy - .2, 'brick', PLANK, DETAIL); c = e.choice(('marigold', 'red', 'white'))
+                    for i in range(5): post(x - wx / 2 + .15 + i * (wx - .3) / 4, .245, yy - .02, yy + e.uniform(.16, .3), .16, 'leaf', LEAVES, DETAIL, .05); post(x - wx / 2 + .15 + i * (wx - .3) / 4 + .03, .28, yy + .1, yy + .27, .06, c, PLASTER, DETAIL, .03)
+    for f in range(floors):                                             # on the walls inside: shelves with pots, a picture of the month, clothes on hooks
+        for k in (2, 3):
+            s0 = -1 if k == 2 else 1
+            with frame(s0 * (w / 2 - .25), 0, -s0 * math.pi / 2):
+                for s in (-1, 1):
+                    x, L, yy = s * (d / 4 + .28), d / 2 - 1.2, y + f * 3.05; kind = e.randrange(5)
+                    if f and k == 3 or L < .7: continue
+                    if kind < 2:
+                        for h in (1.25, 1.75)[:1 + kind]:
+                            slab(x - L / 2, .01, x + L / 2, .27, yy + h, yy + h - .05, 'wood', PLANK, DETAIL)
+                            for i in range(3): q = x - L / 2 + (i + .5) * L / 3; c = e.choice(('brick', 'marigold', 'teal', 'grey', 'white', 'rust')); (post(q, .14, yy + h, yy + h + e.uniform(.16, .3), .09, c, PLASTER, DETAIL, .07) if e.random() < .6 else slab(q - .13, .04, q + .13, .24, yy + h + .2, yy + h, c, PANEL, DETAIL))
+                    elif kind == 2: panel(x, yy + 1.65, .02, .5, .7, 'white'); panel(x, yy + 1.84, .026, .44, .26, e.choice(('teal', 'marigold', 'red', 'blue'))); [panel(x - .15 + .1 * (i % 4), yy + 1.62 - .09 * (i // 4), .026, .05, .045, 'dark') for i in range(12)]
+                    elif kind == 3:
+                        slab(x - L / 2, .01, x + L / 2, .05, yy + 1.86, yy + 1.8, 'dark', PLANK, DETAIL)
+                        for i in range(3): panel(x - L / 3 + i * L / 3, yy + 1.42, .06, .34, .8, e.choice(('red', 'white', 'teal', 'blue', 'marigold')), SACK, e.uniform(-.05, .05))
+    if y < 3 and n in (0, 3, 5, 7) or y > 4:                            # grass where the wall meets the ground
+        for i in range(5):
+            s = e.choice((-1, 1)); long = e.random() < .5; x = e.uniform(-.48, .48)
+            if not (long and abs(x * w + s * w / 4) < 1.5): kept = R.getstate(); plant(TUFT, *((x * w, s * (d / 2 + .12)) if long else (s * (w / 2 + .12), x * d)), y - .04, e.uniform(.5, .9), e.choice(('grass', 'leaf', 'rice'))); R.setstate(kept)
+    if roof == 'gable' and e.random() < .5 or roof == 'shed' and e.random() < .7:         # a cloth over a leaking roof, held down with bricks; a patch of moss or new iron
+        s = 1 if roof == 'shed' else e.choice((-1, 1)); u = e.uniform(-.24, .24) * w; f0, f1 = e.uniform(.12, .25), e.uniform(.62, .8); hw = e.uniform(1.0, 1.5)
+        at = (lambda f: (s * r * (1 - f), y + top - .25 + f * (rise + .05) + .03)) if roof == 'gable' else (lambda f: (d / 2 + .7 - f * (d + 1.2), y + top + .1 + 1.2 * f + .03))
+        (v0, y0), (v1, y1) = at(f0), at(f1); ramp(u, v0, y0, u, v1, y1, 2 * hw, e.choice(('blue', 'teal', 'blue', 'marigold')), SACK, thick=.05, flags=DETAIL)
+        for f in (f0 + .03, f1 - .03):
+            for q in (-.86, .1, .88): v, yy = at(f); slab(u + q * hw - .12, v - .06, u + q * hw + .12, v + .06, yy + .16, yy - .02, 'brick', BRICK, DETAIL)
+        for i in range(2):
+            u2 = u + (2.2 + hw) * (1 if i else -1); f0 = e.uniform(.1, .5)
+            if abs(u2) < w / 2 - .4: (v0, y0), (v1, y1) = at(f0), at(f0 + .3); ramp(u2, v0, y0 - .02, u2, v1, y1 - .02, e.uniform(.8, 1.4), 'moss' if i else 'rust', EARTH if i else IRON, thick=.04, flags=DETAIL)
+    if roof == 'flat':                                                  # a bed of ropes under the sky, a box that cools the room
+        t = y + floors * 3.05; u, v = e.uniform(-.15, .15) * w, -d / 2 + 1.5
+        slab(u - .95, v - .45, u + .95, v + .45, t + .46, t + .38, 'jute', SACK, DETAIL)
+        for p in (-.9, .9):
+            for q in (-.4, .4): post(u + p, v + q, t, t + .5, .035, 'wood', PLANK, DETAIL)
+        slab(w / 2 + .02, d / 4 - .4, w / 2 + .36, d / 4 + .4, y + 2.75, y + 2.25, 'white', IRON, DETAIL); slab(w / 2 + .36, d / 4 - .3, w / 2 + .37, d / 4 + .3, y + 2.7, y + 2.3, 'dark', IRON, DETAIL)
 def panel_back(u, y, v, w, h, col, layer):
     with frame(u, v, math.pi): panel(0, y, 0, w, h, col, layer)
 def lamp(u, y, v, w=.22, h=.2, d=None, far=3.4, power=.5, col='lamp', flags=DETAIL):
@@ -321,7 +376,7 @@ for n in range(9):
             else:                                                       # a slope of grass or earth
                 u0, u1 = S.ends(-16.4, -2.0)
                 with frame((u0 + u1) / 2, 0): ramp(0, -16.4, 1.85, 0, -2.0, H['path'] - .02, u1 - u0, 'grass' if S.kind == 'bank' else 'clay', GRASS if S.kind == 'bank' else EARTH, thick=1.2, flags=G, paint=GRASSY if S.kind == 'bank' else STEP[n])
-            strip(-2.2, 3.8, H['path'] + e, 4.0, cut=True, paint=PATHWAY)
+            strip(-2.2, 3.8, H['path'] + e, 4.0, cut=True, paint=PATHWAY, flags=G if S.outer else G | SLIME)
             if S.gate is not None: slab(S.gate - 3, -7.8, S.gate + 3, 4.8, H['bed'], 1.7, 'slate', STONE, flags=G, paint=BED)
             wide = (-7.5, 7.5) if S.kind == 'cart' else None; cuts = [S.ends(-1.4, 1.4)[0]] + ([-7.5, 7.5] if wide else S.ramps) + [S.ends(-1.4, 1.4)[1]]
             for i, (p, q) in enumerate(zip(cuts, cuts[1:])):            # the wall on the crest: sacks, old stone, bricks, in turns
@@ -453,7 +508,7 @@ for line in edge:
         with world((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, yaw[i]):
             c = [min(deep, 10) * math.tan(max(-t, 0) / 2) for t in (t0, t1)]; e = [(BANK + 1) * math.tan(max(t, 0) / 2) for t in (t0, t1)]
             slab(-L / 2 - c[0], -deep, L / 2 + c[1], .1, H['land'] + .003 * (i % 3), 3.4, 'clay', EARTH, flags=G, paint=LANDC)
-            with frame((e[1] - e[0]) / 2, 0): ramp(0, BANK + 1.6, -.3, 0, -.05, H['land'] - .01, L + e[0] + e[1] + .1, 'clay', EARTH, thick=1.4, flags=G, paint=MUD); tops.append((3.2, [W(p, q) for p, q in ((-L / 2 - e[0], 0), (L / 2 + e[1], 0), (L / 2 + e[1], 5.5), (-L / 2 - e[0], 5.5))], (112, 124, 74)))
+            with frame((e[1] - e[0]) / 2, 0): ramp(0, BANK + 1.6, -.3, 0, -.05, H['land'] - .01, L + e[0] + e[1] + .1, 'clay', EARTH, thick=1.4, flags=G, paint=MUD)
 with world(0, 0):
     for (x0, z0), (x1, z1) in zip(RP, RP[1:] + RP[:1]):
         k0, k1 = 600 / math.hypot(x0, z0), 600 / math.hypot(x1, z1); sheet(1, [(x0, z0, 0), (x1, z1, 0), (x1 * k1, z1 * k1, 0), (x0 * k0, z0 * k0, 0)])
@@ -900,7 +955,50 @@ for n in (TEA, TIMBER, CHILLI, PUMP, BUS, COACH, MARKET):
             j = P.randrange(4); f = P.uniform(.06, .94); (x0, z0), (x1, z1) = t[j], t[(j + 1) % 4]; x, z = x0 + (x1 - x0) * f, z0 + (z1 - z0) * f; d = math.hypot(x - s[5][0], z - s[5][2]); e = P.choice((.35, .5, 1.15)) / d; x, z = x + (s[5][0] - x) * e, z + (s[5][2] - z) * e
             with world(x, z): plant(TUFT, 0, 0, y - .05, P.uniform(.55, .95), P.choice(('grass', 'leaf', 'rice')))
 R.setstate(KEPT)
+
+# ---- what helps one on the way: at every way down and at both ends of every bridge a board with the name of the place behind it, each place in its own colour
+OWN = {TEA: 'bottle', COACH: 'slate', KILN: 'brick', TIMBER: 'wood', MARKET: 'red', CHILLI: 'rust', CINEMA: 'teal', PUMP: 'blue', BUS: 'marigold'}
+def finger(u, v, y, n, g=0):
+    first = len(shapes); w = .29 * len(NAMES[n]) + .42
+    with frame(u + w / 2, v):
+        post(0, -.05, y, y + 2.55, .05, 'white', PLASTER, DETAIL); bit(0, y + 2.2, 0, w, .5, .05, OWN[n], PLANK); panel(0, y + 2.42, .031, w, .05, 'cream'); panel(0, y + 1.98, .031, w, .05, 'cream'); write_(NAMES[n], 0, y + 2.2, .04, .29, 'cream' if OWN[n] != 'marigold' else 'dark', w - .3)
+    for i in range(first, len(shapes)): shapes[i] = (*shapes[i][:3], g, *shapes[i][4:])      # (what stands on a wall goes with the wall)
+for n in range(9):
+    for k in range(4):
+        S = SIDE[n][k]
+        if S.outer:
+            with S.frame(): [finger(u + 2.2, 5.2, H['path'], n) for u in S.ramps]
+for A, ua, B, ub in bridges:
+    for S, u in ((A, ua), (B, ub)):
+        with S.frame(): finger(u + 1.8, .3, H['bank'], S.n, group('bank%d' % (1 + S.k % 2), S.n))
+
+# cloths over the bazaar, from roof to roof, and lines of lamps from the picture house over its yard
+with place(MARKET):
+    with frame(20, 0, D(6)):
+        for i, (v, a, b) in enumerate(((-23.4, 5.0, 6.9), (-17.0, 5.2, 6.7), (-11.2, 5.1, 6.8), (9.4, 5.2, 6.8), (16.2, 5.9, 6.6), (21.6, 6.9, 5.0))):
+            low = min(a, b) - .25; c = ('marigold', 'red', 'cream', 'teal', 'marigold', 'red')[i]; ramp(-2.75, v, a, -.1, v + .2, low, 2.0, c, SACK, thick=.04, flags=0); ramp(-.1, v + .2, low, 2.75, v, b, 2.0, c, SACK, thick=.04, flags=0)
+with place(CINEMA): yard = [W(u, v) for u, v in ((4.4, 9.2), (14.6, 9.6), (4.6, -9.6), (14.8, -9.4))]
+with SIDE[CINEMA][WEST].frame():
+    with frame(0, -10.2, math.pi): front = [W(s * 5.2, 5.6) for s in (-1, 1)]
+with world(0, 0):
+    for x, z in yard:
+        a, b = min(front, key=lambda q: math.dist(q, (x, z))); m = [(a + x) / 2, (b + z) / 2]; bulbs(a, K + 9.4, b, m[0], (K + 9.4 + 6.5) / 2 - .5, m[1], 8, 0); bulbs(m[0], (K + 9.4 + 6.5) / 2 - .5, m[1], x, 6.5, z, 8, .3)
+def egret(u, v, y, a):
+    """a white bird that stands in shallow water"""
+    with frame(u, v, a):
+        for s in (-.03, .03): post(0, s, y, y + .34, .012, 'dark', PLASTER, DETAIL)
+        add(POST, (-.03, y + .43, 0), (.05, .24, .11), 'white', PLASTER, DETAIL, 0, 1.25); post(.17, 0, y + .5, y + .78, .035, 'white', PLASTER, DETAIL, .022); bit(.2, y + .8, 0, .1, .06, .05, 'white', PLASTER); bit(.31, y + .79, 0, .14, .018, .018, 'marigold', PLASTER)
 # ---- what stands about: cover on the floors, green, lamps with their wires
+poles = []
+FIRST = [[(*W_, *MID[n][:2]) for S in SIDE[n] for W_ in [(S.x + r * math.cos(S.yaw), S.z - r * math.sin(S.yaw)) for r in S.ramps]] for n in range(9)]
+with SIDE[CINEMA][WEST].frame(): STAGE = W(0, -14)
+for S in SIDE[CINEMA]: FIRST[CINEMA] += [(S.x + r * math.cos(S.yaw), S.z - r * math.sin(S.yaw), *STAGE) for r in S.ramps if S.k != WEST]
+def clear_view(n):
+    """the tree just planted goes again when it stands in the first look from the top of a way down to the place's middle"""
+    x, _, z = shapes[-1][5]
+    for a, b, c, d in FIRST[n]:
+        L = math.hypot(c - a, d - b); far = ((x - a) * (c - a) + (z - b) * (d - b)) / L; aside = abs((x - a) * (d - b) - (z - b) * (c - a)) / L
+        if -2 < far < (34 if (c, d) == MID[n][:2] else L - 3) and aside < max(2.6, min(far * .34, 6 if (c, d) != MID[n][:2] else 99)): shapes.pop(); return
 FEET = {CINEMA: (118, 112, 100), COACH: (134, 128, 116), BUS: (112, 112, 108), MARKET: (142, 132, 110)}
 for n in range(9):
     a = MID[n][2]; q = floor_of(n, -1.5); feet = [(x, z) for x, z, y in WAY if y == 2.0 and inside(q, x, z)]; near = [p for p in feet if math.hypot(p[0] - MID[n][0], p[1] - MID[n][1]) < 25]
@@ -915,7 +1013,7 @@ for n in range(9):
     for x, z in some(n, 7, 1.5, .8):
         with world(x, z): plant(R.choice([BANANA, BANANA, BAMBOO if n == TIMBER else BANANA, TUFT]), 0, 0, 2.0, .95)
     for x, z in some(n, 3 if n in (TEA, PUMP, TIMBER) else 1, 3.4, 3): 
-        with world(x, z): tree(0, 0, 2.0, R.uniform(.9, 1.2)); take(0, 0, .5, .5)
+        with world(x, z): tree(0, 0, 2.0, R.uniform(.9, 1.2)); take(0, 0, .5, .5); clear_view(n)
     for k in range(4):
         S = SIDE[n][k]; free_u = lambda u: min([abs(u - r) for r in S.ramps] + [abs(u - S.gate) if S.gate is not None else 99, 99 if S.kind != 'cart' else abs(u) - 6]) > 3.6
         with S.frame():
@@ -925,7 +1023,7 @@ for n in range(9):
             u = -half + R.uniform(0, 5)
             while y and u < half:
                 v = R.choice(list(y)[:2])
-                if free_u(u): (palm if R.random() < .55 else tree)(u, v, y[v])
+                if free_u(u): (palm if R.random() < .55 else tree)(u, v, y[v]); clear_view(n)
                 u += R.choice([7, 9, 13, 17])
             for _ in range(20 if y else 0):
                 u, v = R.uniform(-half - 2, half + 2), R.choice(list(y))
@@ -936,7 +1034,7 @@ for n in range(9):
             if k in (SOUTH, EAST) and not S.outer:                      # lamps with two wires along the inner dykes
                 last = None
                 for f in (-.96, -.4, .22, .96):
-                    u = f * (S.L / 2 - 3); u += 3.4 if min(abs(u - r) for r in S.ramps) < 2.6 else 0
+                    u = f * (S.L / 2 - 3); u += 3.4 if min(abs(u - r) for r in S.ramps) < 2.6 else 0; poles.append((*W(u, 2.4), 14.0))
                     post(u, 3.2, 8, 14.4, .11, 'dark', PLANK); slab(u - .06, 2.3, u + .06, 4.1, 14.05, 13.9, 'dark', PLANK, DETAIL)
                     if f in (-.4, .96): slab(u - .04, .9, u + .04, 3.2, 13.1, 13.0, 'dark', PLANK, DETAIL); lamp(u, 12.94, .9, .34, .16, .5, 7.0, .6)
                     if last is not None:
@@ -951,7 +1049,7 @@ with world(0, 0):                                                       # the ri
     for i, (x, z, ox, oz) in enumerate(resample(ring_line(0), 21.0)):
         if all(math.hypot(x - m[0][0], z - m[0][1]) > 16 for m in MOUTHS.values()):
             with world(x, z, math.atan2(ox, oz)):
-                post(0, 10.5, 8, 14.2, .11, 'dark', PLANK); slab(-.05, 8.7, .05, 10.6, 14.1, 13.98, 'dark', PLANK, DETAIL); lamp(0, 13.88, 8.8, .4, .18, .6, 7.5, .62)
+                poles.append((*W(0, 10.5), 14.05)); post(0, 10.5, 8, 14.2, .11, 'dark', PLANK); slab(-.05, 8.7, .05, 10.6, 14.1, 13.98, 'dark', PLANK, DETAIL); lamp(0, 13.88, 8.8, .4, .18, .6, 7.5, .62)
                 if i % 3 != 1: (palm if i % 2 else tree)(8.5, 14.2, 6.2)
                 if i % 4 == 2: crate(5.5, R.choice([4.6, 9.4]), 8.0, 1.2, R.choice(['wood', 'grey', 'wood']))
                 way((0, 7.2, 8.0), (10.5, 7.2, 8.0))
@@ -1036,6 +1134,12 @@ for i, (x, z, ox, oz, deep) in enumerate(spots):
             s = P.choice((-1, 1)); u, v = s * P.uniform(3.2, 15), P.uniform(3.6, 10.6)
             if q % 4 == 3: post(u, v, bank_y(v) - .25, bank_y(v) + P.uniform(.12, .4), P.uniform(.25, .6), P.choice(('grey', 'moss', 'clay')), STONE, DETAIL, P.uniform(.12, .22))
             else: kept_ = R.getstate(); plant(TUFT, u, v, bank_y(v) - .08, P.uniform(1.0, 1.9), P.choice(('rice', 'grass', 'leaf', 'palm'))); R.setstate(kept_)
+        n = min(range(9), key=lambda n: math.dist(W(0, -26), MID[n][:2])); w = 1.02 * .62 * len(NAMES[n]) + .9                    # over the stairs' head the name of the place that lies nearest
+        with frame(0, -deep - 5.4):
+            for s in (-1, 1): post(s * 2.0, 0, 10.6, 12.5, .09, 'dark', PLANK, 0)
+            slab(-w / 2, -.06, w / 2, .06, 12.5, 11.35, OWN[n], PLANK, 0)
+            for e in (11.42, 12.43): panel(0, e, .065, w, .07, 'cream', flags=0)
+            write_(NAMES[n], 0, 11.925, .075, .64, 'cream' if OWN[n] != 'marigold' else 'dark', w - .4, 0)
         X, Z = W(0, at); landings.append((X, 1.35, Z, math.atan2(-ox, -oz))); take(0, 4, 2.4, 14 + deep / 2)
         way((0, at, 1.35), (0, 4, bank_y(4)), (0, -1.5, 4.87), (0, -deep + .8, 4.87), (0, -deep - 7.2, 8.0)); boat(R.choice([-4.2, 4.2]), end - 2.5, .62, Q + R.uniform(-.3, .3), R.choice(['teal', 'brick', 'wood']))
         if i in villages:
@@ -1043,12 +1147,21 @@ for i, (x, z, ox, oz, deep) in enumerate(spots):
             house(-9.5, -4.6, 7, 5.8, 4.8, D(3), col, 'gable', rcol, wall=wl); house(9.8, -4.9, 7, 5.8, 4.8, D(-4), 'cream' if col != 'cream' else 'clay', 'gable', rcol); house(-19.5, -4.4, 6, 5.2, 4.8, D(8), 'wood', 'shed', 'river', wall=PLANK)
             for u, v in ((-5.2, -9), (5, -1.4), (15.4, -6), (-14.6, -7.4)): crate(u, v, 4.8, 1.15, R.choice(['wood', 'jute']))
             village(name, end); boat(6.6, end - 1.4, .62, Q, 'teal'); way((-14, -8.4, 4.8), (-5, -1.6, 4.8), (5, -8.6, 4.8), (15, -2, 4.8), (3.4, -4, 4.8), (-4.4, -5, 4.8), (-23.6, -5, 4.8))
+with world(0, 0):                                                       # a wire from the nearest pole to each house
+    for X, y, Z, w, d, _, floors, a in houses:
+        x, z, h = min(poles, key=lambda p: math.dist(p[:2], (X, Z)))
+        with world(X, Z, a): u, v = min(((s * (w / 2 - .1), t * (d / 2 - .1)) for s in (-1, 1) for t in (-1, 1)), key=lambda q: math.dist(W(*q), (x, z))); X1, Z1 = W(u, v)
+        if math.dist((x, z), (X1, Z1)) < 42: rope(x, h, z, X1, y + floors * 3.05 - .3, Z1, 'dark', .014)
 PL = places; places = []
 for n in range(9):
     S = SIDE[n][GATE[n]]
     with S.frame(): gx, gz = W(S.gate, 0)
     places.append((NAMES[n], MID[n][0], MID[n][1], 'SWNE'[GATE[n]], n, tuple(c for p in CREST[n] for c in p), MID[n][2], (gx, gz, S.yaw)))
 places += PL
+for line in edge:                                                       # white birds at the water's edge
+    for x, z, ox, oz, deep in resample(line, 23.0, False)[1:-1]:
+        with world(x, z, math.atan2(ox, oz)):
+            for _ in range(P.choice((0, 1, 1, 2)) if min(math.dist((x, z), (p[0], p[2])) for p in landings) > 15 else 0): v = P.uniform(8.6, 11.4); egret(P.uniform(-6, 6), v, max(bank_y(v), .62), P.uniform(0, 6.3))
 # the river land's green: palms, trees and reeds, mud flats before the bank, sand bars in the river arm
 for line in edge:
     for x, z, ox, oz, deep in resample(line, 7.0, False)[1:-1]:
@@ -1070,6 +1183,14 @@ for a, b, zz in ((TEA, COACH, -108), (TIMBER, MARKET, -6), (CINEMA, PUMP, 112)):
         for i, (w, d, y) in enumerate(((5.6, 13, 5.12), (4.2, 9.6, 5.32), (2.6, 6, 5.5))): slab(-w / 2 + i * .2, -d / 2, w / 2 + i * .2, d / 2, y, 4.2, 'sand', EARTH, G, paint=SAND)
         for u, v in ((-1.2, -4), (1.4, 3.6), (.4, -5.4), (-1.6, 4.6), (1, -3)): plant(TUFT, u, v, 5.2, 1.5, 'rice')
         boat(.6, 1, 5.5, D(78), 'brick')
+# ---- from every landing the stone stairs, the lamps at their top and what rises behind them stay in sight: trees that stand before them go
+for X, _, Z, w in landings:
+    for i in reversed(range(len(shapes))):
+        if shapes[i][0] in (PALM, TREE):
+            x, _, z = shapes[i][5]; far = (x - X) * math.sin(w) + (z - Z) * math.cos(w); aside = abs((x - X) * math.cos(w) - (z - Z) * math.sin(w))
+            if 0 < far < 62 and aside < 2.4 + far * .07:
+                del shapes[i]
+                for k in KNOWN: k[5] -= k[5] > i
 # ---- the ways of the bots: points a body can stand on, joined where the straight way between two of them is free
 def axes(yaw, p):
     cy, sy, cp, sp = math.cos(yaw), math.sin(yaw), math.cos(p), math.sin(p)
@@ -1213,9 +1334,12 @@ for s in shapes:                                                        # the cr
         if x1 > x0 and z1 > z0: yy_, xx_ = np.mgrid[z0:z1, x0:x1]; q = np.hypot(xx_ - X, yy_ - Z) / R_; shadow[z0:z1, x0:x1] = np.maximum(shadow[z0:z1, x0:x1], np.clip((1 - q) * 2.4, 0, .82))
 shadow = blur(shadow, .55).clip(0, 1)[..., None]
 n1, n2, n3 = noise(S, 160, 1), noise(S, 44, 2), noise(S, 330, 3)
+zz_, xx_ = np.mgrid[0:S, 0:S] / PX - 200; shore = np.maximum(np.abs(xx_), np.abs(zz_)) > 158
+bank = np.clip((gm - 2.1) / 2.3 + (n2 * .5 + n1 * .3 + n3 * .2 - .5) * 2.8, 0, 1) * shore * (np.abs(A - np.array(MUD)).sum(2) < 24)      # the river's bank: mud at the water, grass above, the one in tongues into the other
+A = A + (np.array([104, 124, 66]) + (n3[..., None] - .5) * 36 - A) * blur(bank, .5).clip(0, 1)[..., None]
 mix = np.clip((n2 * .6 + n1 * .4 - .5) * 3.0, 0, 1)[..., None]; A = A * (1 - mix * .35) + np.array([106, 98, 72]) * mix * .35
 # water stands in the small hollows of all that is level, most in the lanes and on the road; round it the ground is damp. The picture's fourth number says how wet
-zz_, xx_ = np.mgrid[0:S, 0:S] / PX - 200; shore = np.maximum(np.abs(xx_), np.abs(zz_)) > 158; gz_, gx_ = np.gradient(gm); level = blur(((np.hypot(gx_, gz_) * PX < .06) & ((np.abs(gm - 2) < .1) | (np.abs(gm - 8) < .1) | ((gm > 4.6) & (gm < 5.0)))).astype(float), .8); lanes_ = blur(heights([(1, p) for t, p, c, al in strokes if 200 < sum(c) < 560 and al > 150]).clip(0, 1), 1.2)
+gz_, gx_ = np.gradient(gm); level = blur(((np.hypot(gx_, gz_) * PX < .06) & ((np.abs(gm - 2) < .1) | (np.abs(gm - 8) < .1) | ((gm > 4.6) & (gm < 5.0)))).astype(float), .8); lanes_ = blur(heights([(1, p) for t, p, c, al in strokes if 200 < sum(c) < 560 and al > 150]).clip(0, 1), 1.2)
 hollow = noise(S, 96, 7) * .42 + noise(S, 210, 8) * .30 + noise(S, 38, 9) * .28; line = np.percentile(hollow, 94.5); over = hollow - line + .035 * lanes_
 wet = np.clip(over * 13 + .5, 0, 1) * np.clip(level * 3 - 2, 0, 1); wet = np.maximum(wet, np.clip((3.9 - gm) * .5, 0, .40) * (gm > .3) * (gm < 3.9) * shore); damp = np.clip(blur(np.clip(over * 7 + .75, 0, 1), 2.2) * 1.5, 0, 1) * np.clip(level * 3 - 2, 0, 1)
 A = A * (1 - .34 * damp[..., None])

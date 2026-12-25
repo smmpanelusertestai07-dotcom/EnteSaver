@@ -1,10 +1,12 @@
-// MONSOON BAY as the player sees it: the map file's shapes (about 16,000) joined into pieces of 50 x 50 m, one mesh a piece, and
+// MONSOON BAY as the player sees it: the map file's shapes (about 25,000) joined into pieces of 50 x 50 m, one mesh a piece, and
 // pieces of 80 m with the small things (grass, wires, rails, goods), which are drawn only near by. The haze ends the view by the
 // graphics level; behind it stand the tops of the nine landmarks and a far shore of low hills, so one always knows the way. The
 // evening sun, its shadows, the wet and the lamps' light are painted into the ground's picture; clouds pass over it. From MEDIUM up
 // it rains lightly and the leaves move. Solid shapes are one collider a piece; what a flood takes away has its own.
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;
 using WolfArena.Core;
@@ -30,7 +32,34 @@ namespace WolfArena.Game.Bay
             public readonly List<Color32> Paint = new List<Color32>();
             public readonly List<Vector4> Uv = new List<Vector4>();
             public readonly List<int> Tri = new List<int>();
+
+            public void Clear()
+            {
+                At.Clear();
+                Normal.Clear();
+                Paint.Clear();
+                Uv.Clear();
+                Tri.Clear();
+            }
         }
+
+        // a corner as the graphics chip gets it: 28 bytes, where the plain lists would make 44
+        [StructLayout(LayoutKind.Sequential)]
+        struct Corner
+        {
+            public Vector3 At;
+            public sbyte Nx, Ny, Nz, Nw;
+            public Color32 Paint;
+            public ushort U, V, Layer, Kind;
+        }
+
+        static readonly VertexAttributeDescriptor[] CORNER =
+        {
+            new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
+            new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float16, 4)
+        };
 
         public readonly BayMap Map;
         public readonly int[] Slots;                 // each shape's box in the movement's world (-1: none)
@@ -72,6 +101,7 @@ namespace WolfArena.Game.Bay
         public IReadOnlyList<Collider> BarrierBodies() => Array.Empty<Collider>();
         public int Pieces { get; private set; }
         public int Triangles { get; private set; }
+        public int Corners { get; private set; }
 
         public static Vector3 Spot(BaySpot s) => new Vector3(s.X, s.Y + 0.05f, -s.Z);
         static Vector3 U(GVec3 v) => new Vector3(v.x, v.y, -v.z);
@@ -110,8 +140,8 @@ namespace WolfArena.Game.Bay
             land.SetVector("_SunWay", -sun.transform.forward);
             water = Made(new Material(Resources.Load<Shader>("BayWater")) { name = "Bay water" });
             water.SetTexture("_Ripple", Resources.Load<Texture2D>("WaterRipple"));
-            water.SetVector("_Mud", new Vector4(0.20f, 0.19f, 0.125f));
-            water.SetVector("_Sky", ((Color)Haze).linear * 0.85f);
+            water.SetVector("_Mud", new Vector4(0.235f, 0.215f, 0.125f));
+            water.SetVector("_Deep", new Vector4(0.085f, 0.105f, 0.062f));
             var clouds = new Texture2D(256, 256, TextureFormat.R8, true, true) { name = "Bay clouds", wrapMode = TextureWrapMode.Repeat };
             clouds.SetPixelData(px, 0, 16 * 65536);              // (the picture after the sixteen grains)
             clouds.Apply(true, true);
@@ -126,11 +156,16 @@ namespace WolfArena.Game.Bay
             toward.y = 0f;
             sky.SetVector("_SunWay", toward.normalized);
             RenderSettings.skybox = sky;
-            land.SetTexture("_Clouds", clouds);
-            land.SetVector("_WetHigh", SkyTop.linear * 0.8f);                    // (the sky as a puddle shows it: overhead, low down, its clouds)
-            land.SetVector("_WetLow", Haze.linear * 1.12f);
-            land.SetVector("_WetCloud", CloudLight.linear * 1.05f);
-            land.SetVector("_Glint", new Vector4(0.62f, 0.42f, 0.18f));
+            foreach (Material wet in new[] { land, water })                      // the sky as a puddle, a canal and the river show it: overhead, low down, its clouds, the sun
+            {
+                wet.SetTexture("_Clouds", clouds);
+                float much = wet == land ? 1f : 0.76f;                           // (moving water breaks the picture: it is darker than the sky)
+                wet.SetVector("_WetHigh", SkyTop.linear * (0.8f * much));
+                wet.SetVector("_WetLow", Haze.linear * (1.12f * much));
+                wet.SetVector("_WetCloud", CloudLight.linear * (1.05f * much));
+                wet.SetVector("_Glint", new Vector4(0.62f, 0.42f, 0.18f) * much);
+            }
+            water.SetVector("_SunWay", toward.normalized);
             BuildPieces();
             BuildWater();
             BuildFar();
@@ -147,15 +182,23 @@ namespace WolfArena.Game.Bay
 
         // ------------------------------------------------------------------ the pieces
 
+        // Two rounds: first which shapes each piece holds, then one piece after the other is put into the same lists. So a phone never
+        // holds the whole town twice while it loads.
         void BuildPieces()
         {
             int n = (int)(2f * BayMap.HALF / PIECE) + 2;
-            var big = new Dictionary<int, Piece>();
-            var little = new Dictionary<int, Piece>();
-            var solid = new Dictionary<int, Piece>();
+            var big = new Dictionary<int, List<int>>();
+            var little = new Dictionary<int, List<int>>();
+            var solid = new Dictionary<int, List<int>>();
             int Wide(float x, float z) => 5000 + (int)((x + 400f) / SMALL_PIECE) + 100 * (int)((z + 400f) / SMALL_PIECE);
             int Key(float x, float z) => Mathf.Clamp((int)((x + BayMap.HALF) / PIECE + 1f), 0, n - 1) + 100 * Mathf.Clamp((int)((z + BayMap.HALF) / PIECE + 1f), 0, n - 1);
-            Piece Of(Dictionary<int, Piece> d, int key) => d.TryGetValue(key, out var p) ? p : d[key] = new Piece();
+            void Note(Dictionary<int, List<int>> d, int key, int i)
+            {
+                if (!d.TryGetValue(key, out var list))
+                    d[key] = list = new List<int>();
+                if (list.Count == 0 || list[list.Count - 1] != i)
+                    list.Add(i);
+            }
             var order = new int[Map.Shapes.Length];
             var top = new float[order.Length];
             for (int i = 0; i < order.Length; i++)
@@ -167,17 +210,35 @@ namespace WolfArena.Game.Bay
             foreach (int i in order)
             {
                 BayShape s = Map.Shapes[i];
-                int key = Key(s.Cx, s.Cz), kept = s.Group > 0 ? -s.Group : key;      // what a flood takes away: one piece a group
-                if (s.Body(out var c, out var h, out var x, out var y, out var z))
-                    Box(Of(solid, kept), s, U(c), h, U(x), U(y), U(z), false);
-                if ((s.Flags & BayShape.HIDDEN) != 0)
+                int kept = s.Group > 0 ? -s.Group : Key(s.Cx, s.Cz);                    // what a flood takes away: one piece a group
+                if (s.Body(out _, out _, out _, out _, out _))
+                    Note(solid, kept, i);
+                if ((s.Flags & BayShape.HIDDEN) != 0 || s.Form >= BayForm.Smoke)
                     continue;
-                bool detail = (s.Flags & BayShape.DETAIL) != 0;
                 if ((s.Flags & BayShape.GROUND) != 0)
-                    Ground(s, (px, pz) => Of(big, s.Group > 0 ? -s.Group : Key(px, pz)));
-                else if (s.Form < BayForm.Smoke)
+                    Ground(s, (x, z) =>
+                    {
+                        Note(big, s.Group > 0 ? -s.Group : Key(x, z), i);
+                        return null;
+                    });
+                else if ((s.Flags & BayShape.DETAIL) != 0 && s.Group == 0)                // (the small parts of what a flood takes go with it: one draw less for each)
+                    Note(little, Wide(s.Cx, s.Cz), i);
+                else
+                    Note(big, kept, i);
+            }
+            rooms = new Rooms(Map.Houses);
+            var p = new Piece();
+            void Fill(int key, List<int> shapes)
+            {
+                p.Clear();
+                foreach (int i in shapes)
                 {
-                    Piece p = Of(detail ? little : big, detail && s.Group == 0 ? Wide(s.Cx, s.Cz) : kept);
+                    BayShape s = Map.Shapes[i];
+                    if ((s.Flags & BayShape.GROUND) != 0)
+                    {
+                        Ground(s, (x, z) => s.Group > 0 || Key(x, z) == key ? p : null);
+                        continue;
+                    }
                     int from = p.Uv.Count;
                     Draw(p, s);
                     if ((s.Flags & BayShape.LAMP) != 0)
@@ -185,20 +246,28 @@ namespace WolfArena.Game.Bay
                             p.Uv[k] += new Vector4(0f, 0f, 0f, 2f);
                 }
             }
-            foreach (var p in big)
-                Show("Piece ", p.Key, p.Value);
-            foreach (var p in little)
+            foreach (var part in big)
             {
-                MeshRenderer r = Show("Small ", p.Key, p.Value);
+                Fill(part.Key, part.Value);
+                Show("Piece ", part.Key, p);
+            }
+            foreach (var part in little)
+            {
+                Fill(part.Key, part.Value);
+                MeshRenderer r = Show("Small ", part.Key, p);
                 small.Add((r, r.bounds.center));
             }
-            foreach (var p in solid)
+            rooms = null;
+            foreach (var part in solid)
             {
-                Mesh m = Made(new Mesh { name = "Bay body " + p.Key, indexFormat = IndexFormat.UInt32 });
-                m.SetVertices(p.Value.At);
-                m.SetTriangles(p.Value.Tri, 0);
-                var c = Child("Body " + p.Key).AddComponent<MeshCollider>();
-                c.sharedMesh = m;
+                p.Clear();
+                foreach (int i in part.Value)
+                    if (Map.Shapes[i].Body(out var c, out var h, out var x, out var y, out var z))
+                        Box(p, Map.Shapes[i], U(c), h, U(x), U(y), U(z), false);
+                Mesh m = Made(new Mesh { name = "Bay body " + part.Key, indexFormat = IndexFormat.UInt32 });
+                m.SetVertices(p.At);
+                m.SetTriangles(p.Tri, 0);
+                Child("Body " + part.Key).AddComponent<MeshCollider>().sharedMesh = m;
             }
         }
 
@@ -212,12 +281,24 @@ namespace WolfArena.Game.Bay
         MeshRenderer Show(string name, int key, Piece p)
         {
             Mesh m = Made(new Mesh { name = "Bay " + name + key, indexFormat = p.At.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 });
-            m.SetVertices(p.At);
-            m.SetNormals(p.Normal);
-            m.SetColors(p.Paint);
-            m.SetUVs(0, p.Uv);
+            int n = p.At.Count;
+            var corners = new NativeArray<Corner>(n, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            for (int i = 0; i < n; i++)
+            {
+                Vector3 normal = p.Normal[i];
+                Vector4 uv = p.Uv[i];
+                corners[i] = new Corner
+                {
+                    At = p.At[i], Nx = (sbyte)(normal.x * 127f), Ny = (sbyte)(normal.y * 127f), Nz = (sbyte)(normal.z * 127f), Paint = p.Paint[i],
+                    U = Mathf.FloatToHalf(uv.x), V = Mathf.FloatToHalf(uv.y), Layer = Mathf.FloatToHalf(uv.z), Kind = Mathf.FloatToHalf(uv.w)
+                };
+            }
+            m.SetVertexBufferParams(n, CORNER);
+            m.SetVertexBufferData(corners, 0, 0, n);
+            corners.Dispose();
             m.SetTriangles(p.Tri, 0);
             m.UploadMeshData(true);
+            Corners += n;
             GameObject go = Child(name + key);
             go.AddComponent<MeshFilter>().sharedMesh = m;
             var r = go.AddComponent<MeshRenderer>();
@@ -231,8 +312,50 @@ namespace WolfArena.Game.Bay
             return r;
         }
 
-        static void Face(Piece p, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n, Color32 paint, float low, float high, int layer, float u, float v, float ground = 0f)
+        // which faces look into a room: they are lit by its lamp, warm above and dark at the foot, so a window shines from afar
+        sealed class Rooms
         {
+            const float CELL = 10f;
+            readonly Dictionary<int, List<BayHouse>> near = new Dictionary<int, List<BayHouse>>();
+            static int Key(float x, float z) => (int)((x + 400f) / CELL) + 100 * (int)((z + 400f) / CELL);
+
+            public Rooms(BayHouse[] houses)
+            {
+                foreach (BayHouse h in houses)
+                    for (int i = -1; i <= 1; i++)
+                        for (int j = -1; j <= 1; j++)
+                        {
+                            int key = Key(h.X + i * CELL, h.Z + j * CELL);
+                            if (!near.TryGetValue(key, out var list))
+                                near[key] = list = new List<BayHouse>();
+                            list.Add(h);
+                        }
+            }
+
+            public bool Has(Vector3 p, float up)
+            {
+                if (!near.TryGetValue(Key(p.x, -p.z), out var list))
+                    return false;
+                foreach (BayHouse h in list)
+                {
+                    float x = p.x - h.X, z = -p.z - h.Z, c = Mathf.Cos(h.Yaw), s = Mathf.Sin(h.Yaw), y = p.y - h.Y, high = 3.05f * h.Floors;
+                    if (y > -0.1f && y < high + (up < -0.2f ? 1.6f : -0.2f) && Mathf.Abs(x * c - z * s) < h.W * 0.5f - 0.1f && Mathf.Abs(x * s + z * c) < h.D * 0.5f - 0.1f)
+                        return true;
+                }
+                return false;
+            }
+        }
+
+        static Rooms rooms;
+
+        static void Face(Piece p, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n, Color32 paint, float low, float high, int layer, float u, float v, float ground = 0f, float from = 0f)
+        {
+            if (rooms != null && ground == 0f && rooms.Has((a + b + c + d) * 0.25f + n * 0.06f, n.y))
+            {
+                paint = new Color32(paint.r, (byte)(paint.g * 0.83f), (byte)(paint.b * 0.60f), 255);
+                low *= 0.62f;
+                high *= 0.86f;
+            }
             int k = p.At.Count;                                  // a, b below, c, d above (b beside a, d beside c)
             p.At.Add(a); p.At.Add(b); p.At.Add(c); p.At.Add(d);
             byte lo = (byte)(low * 255f), hi = (byte)(high * 255f);
@@ -240,7 +363,7 @@ namespace WolfArena.Game.Bay
             {
                 p.Normal.Add(n);
                 p.Paint.Add(new Color32(paint.r, paint.g, paint.b, i < 2 ? lo : hi));
-                p.Uv.Add(new Vector4((i & 1) == 0 ? 0f : u, i < 2 ? 0f : v, layer, ground));
+                p.Uv.Add(new Vector4((i & 1) == 0 ? 0f : u, i < 2 ? from : v, layer, ground));
             }
             bool right = Vector3.Dot(Vector3.Cross(b - a, c - a), n) > 0f;
             p.Tri.Add(k); p.Tri.Add(right ? k + 1 : k + 2); p.Tri.Add(right ? k + 2 : k + 1);
@@ -251,13 +374,29 @@ namespace WolfArena.Game.Bay
         {
             Vector3 X = x * h.x, Y = y * h.y, Z = z * h.z;
             var paint = new Color32(s.R, s.G, s.B, 255);
-            float t = TILE[s.Layer], lo = shade && h.y > 0.35f ? 0.62f : 0.9f;
-            Face(p, c - X - Y - Z, c + X - Y - Z, c - X + Y - Z, c + X + Y - Z, -z, paint, lo, 1f, s.Layer, 2f * h.x / t, 2f * h.y / t);
-            Face(p, c - X - Y + Z, c + X - Y + Z, c - X + Y + Z, c + X + Y + Z, z, paint, lo, 1f, s.Layer, 2f * h.x / t, 2f * h.y / t);
-            Face(p, c - Z - Y - X, c + Z - Y - X, c - Z + Y - X, c + Z + Y - X, -x, paint, lo, 1f, s.Layer, 2f * h.z / t, 2f * h.y / t);
-            Face(p, c - Z - Y + X, c + Z - Y + X, c - Z + Y + X, c + Z + Y + X, x, paint, lo, 1f, s.Layer, 2f * h.z / t, 2f * h.y / t);
-            Face(p, c - X + Y - Z, c + X + Y - Z, c - X + Y + Z, c + X + Y + Z, y, paint, 1f, 1f, s.Layer, 2f * h.x / t, 2f * h.z / t);
-            Face(p, c - X - Y - Z, c + X - Y - Z, c - X - Y + Z, c + X - Y + Z, -y, paint, 0.8f, 0.8f, s.Layer, 2f * h.x / t, 2f * h.z / t);
+            int layer = s.Layer;
+            float t = TILE[layer], lo = shade && h.y > 0.35f ? 0.62f : 0.9f, v = 2f * h.y / t;
+            bool wall = shade && (s.Flags & BayShape.EAVE) != 0, foot = wall && h.y > 0.45f, head = wall && (h.y > 1f || !foot);      // (a wall's piece: its foot stands on the floor, its head carries the roof: those faces nobody sees)
+            float cut = head ? 1f - Mathf.Min(0.55f / (2f * h.y), 0.9f) : 1f;                    // (the shadow of the roof: the last half metre darkens upward)
+            void Side(Vector3 o, Vector3 w, Vector3 n, float wide)
+            {
+                Vector3 a = c + o - w, b = c + o + w, m = Y * (2f * cut - 1f);
+                if (!head || wide < 0.2f)
+                {
+                    Face(p, a - Y, b - Y, a + Y, b + Y, n, paint, lo, head ? 0.7f : 1f, layer, 2f * wide / t, v);
+                    return;
+                }
+                Face(p, a - Y, b - Y, a + m, b + m, n, paint, lo, 1f, layer, 2f * wide / t, v * cut);
+                Face(p, a + m, b + m, a + Y, b + Y, n, paint, 1f, 0.58f, layer, 2f * wide / t, v, 0f, v * cut);
+            }
+            Side(-Z, X, -z, h.x);
+            Side(Z, X, z, h.x);
+            Side(-X, Z, -x, h.z);
+            Side(X, Z, x, h.z);
+            if (!head)
+                Face(p, c - X + Y - Z, c + X + Y - Z, c - X + Y + Z, c + X + Y + Z, y, paint, 1f, 1f, layer, 2f * h.x / t, 2f * h.z / t);
+            if (!foot)
+                Face(p, c - X - Y - Z, c + X - Y - Z, c - X - Y + Z, c + X - Y + Z, -y, paint, 0.8f, 0.8f, layer, 2f * h.x / t, 2f * h.z / t);
         }
 
         // a piece of the ground, turned or sloping, cut into lengths of a piece; its top takes the picture of the map from above
@@ -276,15 +415,50 @@ namespace WolfArena.Game.Bay
             {
                 Vector3 c = new Vector3(s.Cx, s.Cy, -s.Cz) + x * (h * (2 * i + 1 - parts)), X = x * h;
                 Piece p = of(c.x, -c.z);
+                if (p == null)
+                    continue;
                 Face(p, c - X + y - z, c + X + y - z, c - X + y + z, c + X + y + z, n, paint, 1f, 1f, top, 2f * h / 2.2f, 2f * s.Hz / 2.2f, 1f);
                 if (flat)
                     continue;
                 Face(p, c - X - y - z, c + X - y - z, c - X + y - z, c + X + y - z, -U(gz), paint, 0.6f, 1f, s.Layer, 2f * h / t, v);
-                Face(p, c - X - y + z, c + X - y + z, c - X + y + z, c + X + y + z, U(gz), paint, 0.6f, 1f, s.Layer, 2f * h / t, v);
+                if ((s.Flags & BayShape.SLIME) != 0)
+                    Slime(p, c - X - y + z, c + X - y + z, 2f * s.Hy, U(gz), paint, s.Layer, t);
+                else
+                    Face(p, c - X - y + z, c + X - y + z, c - X + y + z, c + X + y + z, U(gz), paint, 0.6f, 1f, s.Layer, 2f * h / t, v);
                 if (i == 0)
                     Face(p, c - X - y - z, c - X - y + z, c - X + y - z, c - X + y + z, -x, paint, 0.6f, 1f, s.Layer, 2f * s.Hz / t, v);
                 if (i == parts - 1)
                     Face(p, c + X - y - z, c + X - y + z, c + X + y - z, c + X + y + z, x, paint, 0.6f, 1f, s.Layer, 2f * s.Hz / t, v);
+            }
+        }
+
+        // the side of a dyke that stands in a canal: green slime up to the water's edge and a little over it, in waves along the wall
+        static void Slime(Piece p, Vector3 a, Vector3 b, float high, Vector3 n, Color32 paint, int layer, float t)
+        {
+            var green = new Color32((byte)(paint.r * 0.16f + 38f), (byte)(paint.g * 0.16f + 50f), (byte)(paint.b * 0.16f + 26f), 255);
+            var damp = new Color32((byte)(paint.r * 0.66f), (byte)(paint.g * 0.68f), (byte)(paint.b * 0.62f), 255);
+            float length = Vector3.Distance(a, b);
+            int m = Mathf.CeilToInt(length / 2.9f), k = p.At.Count;
+            bool right = Vector3.Dot(Vector3.Cross(b - a, Vector3.up), n) > 0f;
+            for (int i = 0; i <= m; i++)
+            {
+                Vector3 q = Vector3.Lerp(a, b, i / (float)m);
+                float e = 1.22f + 0.2f * Mathf.Sin(q.x * 1.1f + q.z * 0.8f) + 0.14f * Mathf.Sin(q.x * 0.5f - q.z * 0.7f), f = e + 0.5f + 0.4f * Mathf.Sin(q.x * 0.33f + q.z * 0.41f);
+                for (int row = 0; row < 5; row++)
+                {
+                    float y = row == 0 ? 0f : row == 1 ? e : row == 2 ? e + 0.22f : row == 3 ? f + 0.22f : high;
+                    p.At.Add(q + Vector3.up * y);
+                    p.Normal.Add(n);
+                    Color32 c = row < 2 ? green : row == 2 ? damp : paint;
+                    c.a = (byte)(255f * Mathf.Lerp(0.62f, 1f, y / high));
+                    p.Paint.Add(c);
+                    p.Uv.Add(new Vector4(length * i / m / t, y / t, layer, 0f));
+                    if (i == m || row == 4)
+                        continue;
+                    int o = k + i * 5 + row;
+                    p.Tri.Add(o); p.Tri.Add(right ? o + 5 : o + 1); p.Tri.Add(right ? o + 1 : o + 5);
+                    p.Tri.Add(o + 1); p.Tri.Add(right ? o + 5 : o + 6); p.Tri.Add(right ? o + 6 : o + 5);
+                }
             }
         }
 
