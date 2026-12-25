@@ -270,6 +270,34 @@ namespace WolfArena.Core.Rules.Bay.Tests
             Assert.AreEqual(2f, over.Position.y, .3f, "the way into the place is blocked at " + over.Position.x + ", " + over.Position.z);
         }
 
+        [Test]
+        public void EachPlaceIsLitHasBirdsOverItAndTellsHowHighTheWaterStood()
+        {
+            BayMap m = Map();
+            for (int n = 0; n < 9; n++)
+            {
+                BayPlace p = m.Places[n];
+                int lamps = 0, birds = 0;
+                foreach (BayShape s in m.Shapes)
+                    if (m.FieldAt(s.Cx, s.Cz) == p.Field)
+                    {
+                        lamps += (s.Flags & BayShape.LAMP) != 0 ? 1 : 0;
+                        birds += s.Form == BayForm.Birds ? 1 : 0;
+                    }
+                TestContext.WriteLine(p.Name + ": " + lamps + " lamps");
+                Assert.GreaterOrEqual(lamps, 12, p.Name + " lies in the dark");
+                Assert.AreEqual(1, birds, p.Name);
+            }
+            int smoke = 0;
+            foreach (BayShape s in m.Shapes)
+            {
+                smoke += s.Form == BayForm.Smoke ? 1 : 0;
+                if (s.Form >= BayForm.Smoke || (s.Flags & BayShape.LAMP) != 0)
+                    Assert.AreEqual(0, s.Flags & BayShape.SOLID, "a lamp, a bird and smoke stop nobody");
+            }
+            Assert.GreaterOrEqual(smoke, 5);
+        }
+
         static readonly GVec2 KILN_ROAD = new GVec2(125.58f, -144.05f);        // on the ring road before the eastern of the two ways into BRICK FIELD
         const double KILN_YAW = Math.PI - 0.2526;
 

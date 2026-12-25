@@ -1,7 +1,8 @@
-// MONSOON BAY as the player sees it: the map file's 7,700 shapes joined into pieces of 50 x 50 m, one mesh a piece, and pieces of
-// 80 m with the small things (grass, wires, rails), which are drawn only near by. The haze ends the view by the graphics level;
-// behind it stand the tops of the nine landmarks and a far shore of low hills, so one always knows the way. Solid shapes are one
-// collider a piece; what a flood takes away has its own.
+// MONSOON BAY as the player sees it: the map file's shapes (about 16,000) joined into pieces of 50 x 50 m, one mesh a piece, and
+// pieces of 80 m with the small things (grass, wires, rails, goods), which are drawn only near by. The haze ends the view by the
+// graphics level; behind it stand the tops of the nine landmarks and a far shore of low hills, so one always knows the way. The
+// evening sun, its shadows, the wet and the lamps' light are painted into the ground's picture; clouds pass over it. From MEDIUM up
+// it rains lightly and the leaves move. Solid shapes are one collider a piece; what a flood takes away has its own.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -19,7 +20,9 @@ namespace WolfArena.Game.Bay
         public static readonly float[] FAR = { 120f, 180f, 260f, 260f };      // how far one sees on LOW, MEDIUM, HIGH, EXTREME
         public static readonly float[] SMALL = { 42f, 62f, 95f, 125f };       // how far the small things are drawn
         static readonly float[] TILE = { 2.4f, 1.1f, 1.4f, 1.8f, 1.7f, 2.6f, 2.4f, 2.2f, 2.6f, 1.8f, 1.7f, 1.15f, 1.6f, 1.2f, 1.2f, 2f };
-        static readonly Color Haze = new Color32(0xB9, 0xC0, 0xBB, 255), SkyTop = new Color32(0x7F, 0x8D, 0x95, 255), Band = new Color32(0xE3, 0xD9, 0xBE, 255);
+        // the monsoon's evening: warm mist, slate-blue clouds, one bright band where the low sun stands behind the rain
+        static readonly Color Haze = new Color32(0xC3, 0xC4, 0xB6, 255), SkyTop = new Color32(0x70, 0x80, 0x8B, 255), Band = new Color32(0xB4, 0x92, 0x58, 255),
+            CloudLight = new Color32(0xC4, 0xC7, 0xC0, 255), CloudDark = new Color32(0x62, 0x70, 0x7B, 255);
 
         sealed class Piece
         {
@@ -34,11 +37,13 @@ namespace WolfArena.Game.Bay
         readonly List<UnityEngine.Object> made = new List<UnityEngine.Object>();
         readonly List<(MeshRenderer small, Vector3 middle)> small = new List<(MeshRenderer, Vector3)>();
         readonly float[] cull = new float[32];
-        Material land, water, distant;
+        Material land, water, distant, sky, drops;
+        MeshRenderer rain;
         Camera camera;
         float smallFar = SMALL[2], turn;
         int level = 2;
-        bool look;
+        bool look, indoors;
+        static readonly int NearId = Shader.PropertyToID("_Near");
 
         public BayWorld(BayMap map = null)
         {
@@ -99,18 +104,39 @@ namespace WolfArena.Game.Bay
             land = Made(new Material(Resources.Load<Shader>("BayWorld")) { name = "Bay land" });
             land.SetTexture("_Detail", Made(grain));
             land.SetTexture("_Ground", Picture);
-            land.SetVector("_Up", new Vector4(0.80f, 0.85f, 0.88f));
-            land.SetVector("_Side", new Vector4(0.50f, 0.53f, 0.54f));
-            land.SetVector("_Down", new Vector4(0.30f, 0.28f, 0.24f));
-            land.SetVector("_Sun", new Vector4(0.62f, 0.52f, 0.38f));
+            land.SetVector("_Up", new Vector4(0.66f, 0.74f, 0.81f));             // (the ground picture's shadows hold the same numbers: make_bay.py, SHADE)
+            land.SetVector("_Side", new Vector4(0.43f, 0.48f, 0.53f));
+            land.SetVector("_Down", new Vector4(0.30f, 0.28f, 0.25f));
+            land.SetVector("_Sun", new Vector4(1.00f, 0.82f, 0.54f));
             land.SetVector("_SunWay", -sun.transform.forward);
             water = Made(new Material(Resources.Load<Shader>("BayWater")) { name = "Bay water" });
             water.SetTexture("_Ripple", Resources.Load<Texture2D>("WaterRipple"));
             water.SetVector("_Mud", new Vector4(0.20f, 0.19f, 0.125f));
             water.SetVector("_Sky", ((Color)Haze).linear * 0.85f);
+            var clouds = new Texture2D(256, 256, TextureFormat.R8, true, true) { name = "Bay clouds", wrapMode = TextureWrapMode.Repeat };
+            clouds.SetPixelData(px, 0, 16 * 65536);              // (the picture after the sixteen grains)
+            clouds.Apply(true, true);
+            sky = Made(new Material(Resources.Load<Shader>("BaySky")) { name = "Bay sky" });
+            sky.SetTexture("_Clouds", Made(clouds));
+            sky.SetVector("_Haze", Haze.linear);
+            sky.SetVector("_Top", SkyTop.linear);
+            sky.SetVector("_Band", Band.linear);
+            sky.SetVector("_Light", CloudLight.linear);
+            sky.SetVector("_Dark", CloudDark.linear);
+            Vector3 toward = -sun.transform.forward;
+            toward.y = 0f;
+            sky.SetVector("_SunWay", toward.normalized);
+            RenderSettings.skybox = sky;
+            land.SetTexture("_Clouds", clouds);
+            land.SetVector("_WetHigh", SkyTop.linear * 0.8f);                    // (the sky as a puddle shows it: overhead, low down, its clouds)
+            land.SetVector("_WetLow", Haze.linear * 1.12f);
+            land.SetVector("_WetCloud", CloudLight.linear * 1.05f);
+            land.SetVector("_Glint", new Vector4(0.62f, 0.42f, 0.18f));
             BuildPieces();
             BuildWater();
             BuildFar();
+            BuildAir(clouds);
+            BuildRain();
             Paint();
         }
 
@@ -150,8 +176,15 @@ namespace WolfArena.Game.Bay
                 bool detail = (s.Flags & BayShape.DETAIL) != 0;
                 if ((s.Flags & BayShape.GROUND) != 0)
                     Ground(s, (px, pz) => Of(big, s.Group > 0 ? -s.Group : Key(px, pz)));
-                else
-                    Draw(Of(detail ? little : big, detail && s.Group == 0 ? Wide(s.Cx, s.Cz) : kept), s);
+                else if (s.Form < BayForm.Smoke)
+                {
+                    Piece p = Of(detail ? little : big, detail && s.Group == 0 ? Wide(s.Cx, s.Cz) : kept);
+                    int from = p.Uv.Count;
+                    Draw(p, s);
+                    if ((s.Flags & BayShape.LAMP) != 0)
+                        for (int k = from; k < p.Uv.Count; k++)
+                            p.Uv[k] += new Vector4(0f, 0f, 0f, 2f);
+                }
             }
             foreach (var p in big)
                 Show("Piece ", p.Key, p.Value);
@@ -237,7 +270,7 @@ namespace WolfArena.Game.Bay
             Vector3 x = U(gx), y = U(gy) * s.Hy, z = U(gz) * s.Hz, n = U(gy);
             int parts = Mathf.CeilToInt(2f * s.Hx / PIECE - 0.01f);
             float h = s.Hx / parts, t = TILE[s.Layer], v = 2f * s.Hy / t;
-            int top = s.Layer == 2 || s.Layer == 5 || s.Layer == 10 ? s.Layer : 7;       // planks, concrete and stone keep their grain, the rest is earth and grass
+            int top = s.Layer == 6 || s.Layer == 9 ? 7 : s.Layer;        // (earth and straw are grass from above, all else keeps its grain)
             var paint = new Color32(s.R, s.G, s.B, 255);
             bool flat = s.Hx > 19f && s.Hz > 19f;                // the floor under the town: its sides are nowhere seen
             for (int i = 0; i < parts; i++)
@@ -275,7 +308,7 @@ namespace WolfArena.Game.Bay
                     break;
                 case BayForm.Wire:
                 {
-                    Vector3 b = new Vector3(s.Hx, s.Hy, -s.Hz), last = c, w = Vector3.up * 0.035f;
+                    Vector3 b = new Vector3(s.Hx, s.Hy, -s.Hz), last = c, w = Vector3.up * (s.Pitch > 0f ? s.Pitch : 0.035f);
                     for (int i = 1; i <= 4; i++)
                     {
                         float f = i / 4f;
@@ -286,6 +319,9 @@ namespace WolfArena.Game.Bay
                     }
                     break;
                 }
+                case BayForm.Sign:                               // a sheet with one side: a panel, a stroke of a letter
+                    Face(p, c - x * s.Hx - y * s.Hy, c + x * s.Hx - y * s.Hy, c - x * s.Hx + y * s.Hy, c + x * s.Hx + y * s.Hy, z, paint, 1f, 1f, s.Layer, 2f * s.Hx / TILE[s.Layer], 2f * s.Hy / TILE[s.Layer]);
+                    break;
                 case BayForm.Palm: Palm(p, s, c); break;
                 case BayForm.Tree: Tree(p, s, c); break;
                 case BayForm.Banana:
@@ -298,13 +334,19 @@ namespace WolfArena.Game.Bay
         static void Post(Piece p, in BayShape s, Vector3 a, Vector3 b, float r0, float r1, Vector3 x, Vector3 z, int n, Color32 paint, int layer)
         {
             float t = TILE[layer], long_ = Vector3.Distance(a, b) / t;
+            bool lying = Mathf.Abs(s.Pitch) > 1f;                 // (a log, a wheel: both ends are seen, a log's are lighter)
+            Color32 end = layer == 13 ? new Color32(0xB4, 0x94, 0x68, 255) : paint;
             for (int i = 0; i < n; i++)
             {
                 float f = i * Mathf.PI * 2f / n, g = (i + 1) * Mathf.PI * 2f / n;
                 Vector3 d = x * Mathf.Cos(f) + z * Mathf.Sin(f), e = x * Mathf.Cos(g) + z * Mathf.Sin(g), m = (d + e).normalized;
                 Face(p, a + d * r0, a + e * r0, b + d * r1, b + e * r1, m, paint, r0 > 0.3f ? 0.72f : 0.85f, 1f, layer, 6.28f * r0 / n / t, long_);
                 if (r1 > 0.25f)
-                    Face(p, b + d * r1, b + e * r1, b, b, (b - a).normalized, paint, 1f, 1f, layer, 1f, 1f);
+                    Face(p, b + d * r1, b + e * r1, b, b, (b - a).normalized, lying ? end : paint, 1f, 1f, layer, 1f, 1f);
+                if (layer == 14 && r1 < 0.05f && r0 > 0.5f)       // (an umbrella, seen from below)
+                    Face(p, a + d * r0, a + e * r0, b + d * r1, b + e * r1, -m, paint, 0.6f, 0.5f, layer, 1f, 1f);
+                if (lying && r0 > 0.25f)
+                    Face(p, a + d * r0, a + e * r0, a, a, (a - b).normalized, end, 1f, 1f, layer, 1f, 1f);
             }
         }
 
@@ -312,7 +354,7 @@ namespace WolfArena.Game.Bay
 
         static float Random(ref uint seed) => ((seed = seed * 1664525u + 1013904223u) >> 8) / 16777216f;
 
-        static void Leaf(Piece p, Vector3 a, Vector3 b, Vector3 across, float w0, float w1, Color32 paint, float low, float high)
+        static void Leaf(Piece p, Vector3 a, Vector3 b, Vector3 across, float w0, float w1, Color32 paint, float low, float high, float sway0, float sway1)
         {
             Vector3 n = Vector3.Cross(across, b - a).normalized;
             if (n.y < 0f)
@@ -323,7 +365,10 @@ namespace WolfArena.Game.Bay
                 int k = p.Normal.Count;
                 Face(p, a - across * w0, a + across * w0, b - across * w1, b + across * w1, n * e, paint, e > 0 ? low : low * 0.72f, e > 0 ? high : high * 0.72f, 12, 0.6f, 1.4f);
                 for (int i = k; i < k + 4; i++)
+                {
                     p.Normal[i] = lit;
+                    p.Uv[i] += new Vector4(0f, 0f, 0f, i < k + 2 ? -sway0 : -sway1);
+                }
             }
         }
 
@@ -338,8 +383,8 @@ namespace WolfArena.Game.Bay
             {
                 float a = i * 0.698f + Random(ref seed) * 0.4f, up = 0.25f + 0.55f * Random(ref seed);
                 Vector3 d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)), across = new Vector3(-d.z, 0f, d.x), k = top + d * (s.Hx * 0.5f) + Vector3.up * (s.Hx * up * 0.6f);
-                Leaf(p, top, k, across, 0.10f, 0.42f, paint, 0.6f, 0.95f);
-                Leaf(p, k, top + d * s.Hx + Vector3.down * (s.Hx * (0.75f - up)), across, 0.42f, 0.06f, paint, 0.95f, 1f);
+                Leaf(p, top, k, across, 0.10f, 0.42f, paint, 0.6f, 0.95f, 0.25f, 0.6f);
+                Leaf(p, k, top + d * s.Hx + Vector3.down * (s.Hx * (0.75f - up)), across, 0.42f, 0.06f, paint, 0.95f, 1f, 0.6f, 1.3f);
             }
         }
 
@@ -353,6 +398,7 @@ namespace WolfArena.Game.Bay
                 float a = b * 2.1f + s.Yaw, r = s.Hx * (b == 0 ? 0.72f : 0.5f + 0.12f * Random(ref seed));
                 Vector3 m = at + Vector3.up * (s.Hy * (b == 0 ? 0.86f : 0.66f + 0.1f * Random(ref seed))) + (b == 0 ? Vector3.zero : new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * (s.Hx * 0.55f));
                 const int N = 7;
+                int from = p.Uv.Count;
                 for (int ring = 0; ring < 4; ring++)
                     for (int i = 0; i < N; i++)
                     {
@@ -364,6 +410,8 @@ namespace WolfArena.Game.Bay
                         Vector3 v0 = At(ring, i), v1 = At(ring, i + 1), v2 = At(ring + 1, i), v3 = At(ring + 1, i + 1);
                         Face(p, m + v0, m + v1, m + v2, m + v3, (v0 + v1 + v2 + v3).normalized, paint, 0.64f + ring * 0.1f, 0.74f + ring * 0.09f, 12, 1f, 1f);
                     }
+                for (int i = from; i < p.Uv.Count; i++)
+                    p.Uv[i] += new Vector4(0f, 0f, 0f, -0.5f);
             }
         }
 
@@ -377,19 +425,19 @@ namespace WolfArena.Game.Bay
                 float a = i * 6.283f / n + Random(ref seed), r = s.Hx * (0.7f + 0.5f * Random(ref seed)), h = s.Hy * (0.7f + 0.4f * Random(ref seed));
                 Vector3 d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)), across = new Vector3(-d.z, 0f, d.x);
                 if (s.Form == BayForm.Tuft)
-                    Leaf(p, at + d * (r * 0.35f), at + d * r + Vector3.up * h, across, 0.16f, 0.03f, paint, 0.55f, 1f);
+                    Leaf(p, at + d * (r * 0.35f), at + d * r + Vector3.up * h, across, 0.16f, 0.03f, paint, 0.55f, 1f, 0f, 0.7f);
                 else if (s.Form == BayForm.Banana)
                 {
                     Vector3 k = at + d * (r * 0.55f) + Vector3.up * h;
-                    Leaf(p, at + Vector3.up * (h * 0.35f), k, across, 0.08f, 0.34f, paint, 0.6f, 1f);
-                    Leaf(p, k, at + d * (r * 1.25f) + Vector3.up * (h * 0.72f), across, 0.34f, 0.05f, paint, 1f, 0.9f);
+                    Leaf(p, at + Vector3.up * (h * 0.35f), k, across, 0.08f, 0.34f, paint, 0.6f, 1f, 0f, 0.5f);
+                    Leaf(p, k, at + d * (r * 1.25f) + Vector3.up * (h * 0.72f), across, 0.34f, 0.05f, paint, 1f, 0.9f, 0.5f, 1f);
                 }
                 else
                 {
                     Vector3 foot = at + d * (r * 0.4f), k = foot + d * (r * 0.3f) + Vector3.up * h;
                     Post(p, s, foot, k, 0.05f, 0.035f, Vector3.right, Vector3.forward, 3, new Color32(0x9A, 0x9C, 0x5C, 255), 13);
                     for (int j = 0; j < 3; j++)
-                        Leaf(p, Vector3.Lerp(foot, k, 0.55f + j * 0.2f), Vector3.Lerp(foot, k, 0.55f + j * 0.2f) + d * 1.1f + across * (j - 1) * 0.6f + Vector3.up * 0.25f, across, 0.2f, 0.04f, paint, 0.8f, 1f);
+                        Leaf(p, Vector3.Lerp(foot, k, 0.55f + j * 0.2f), Vector3.Lerp(foot, k, 0.55f + j * 0.2f) + d * 1.1f + across * (j - 1) * 0.6f + Vector3.up * 0.25f, across, 0.2f, 0.04f, paint, 0.8f, 1f, 0.4f, 1f);
                 }
             }
         }
@@ -465,6 +513,112 @@ namespace WolfArena.Game.Bay
             m.gameObject.layer = Layers.Roof;                    // (drawn only, never hit; its own layer: the camera sees it farther than the rest)
         }
 
+        // ------------------------------------------------------------------ what moves by itself
+
+        MeshRenderer Moving(string name, Mesh mesh, Material material)
+        {
+            mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 2000f);         // (the vertex program moves it: always in view)
+            Made(mesh);
+            GameObject go = Child(name);
+            go.layer = Layers.Roof;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = material;
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            return r;
+        }
+
+        // smoke over the chimneys and kitchens (nine puffs each), birds over the roofs
+        void BuildAir(Texture2D clouds)
+        {
+            var at = new List<Vector3>();
+            var what = new List<Vector4>();
+            var how = new List<Vector4>();
+            var paint = new List<Color32>();
+            var tri = new List<int>();
+            uint seed = 4711;
+            foreach (BayShape s in Map.Shapes)
+            {
+                bool bird = s.Form == BayForm.Birds;
+                if (s.Form != BayForm.Smoke && !bird)
+                    continue;
+                int n = bird ? Mathf.RoundToInt(s.Hz) : 9;
+                for (int i = 0; i < n; i++)
+                {
+                    float turn = bird ? Random(ref seed) : (i + 0.3f * Random(ref seed)) / n;
+                    int k = at.Count;
+                    for (int c = 0; c < 4; c++)
+                    {
+                        at.Add(new Vector3(s.Cx, s.Cy, -s.Cz));
+                        paint.Add(new Color32(s.R, s.G, s.B, 255));
+                        what.Add(bird ? new Vector4(c == 1 ? -1f : c == 2 ? 1f : 0f, c == 0 ? 1f : c == 3 ? -1f : 0.2f, turn, 1f) : new Vector4((c & 1) * 2f - 1f, (c >> 1) * 2f - 1f, turn, 0f));
+                        how.Add(bird ? new Vector4(s.Hx, 0f, 0.9f, 7f / s.Hx) : new Vector4(s.Hx, s.Hy, s.Hz, 0.065f));
+                    }
+                    tri.AddRange(new[] { k, k + 1, k + 3, k, k + 3, k + 2 });
+                }
+            }
+            if (at.Count == 0)
+                return;
+            var m = new Mesh { name = "Bay air" };
+            m.SetVertices(at);
+            m.SetColors(paint);
+            m.SetUVs(0, what);
+            m.SetUVs(1, how);
+            m.SetTriangles(tri, 0);
+            var air = Made(new Material(Resources.Load<Shader>("BayAir")) { name = "Bay air" });
+            air.SetTexture("_Clouds", clouds);
+            Moving("Smoke and birds", m, air);
+        }
+
+        void BuildRain()
+        {
+            const int N = 620;
+            var at = new Vector3[N * 4];
+            var how = new Vector4[N * 4];
+            var tri = new int[N * 6];
+            uint seed = 901;
+            for (int i = 0; i < N; i++)
+            {
+                var cell = new Vector3(Random(ref seed), Random(ref seed), Random(ref seed));
+                float speed = Random(ref seed), strength = 0.5f + 0.5f * Random(ref seed);
+                int k = i * 4, t = i * 6;
+                for (int c = 0; c < 4; c++)
+                {
+                    at[k + c] = cell;
+                    how[k + c] = new Vector4((c & 1) * 2f - 1f, c >> 1, speed, strength);
+                }
+                tri[t] = k;
+                tri[t + 1] = k + 1;
+                tri[t + 2] = k + 3;
+                tri[t + 3] = k;
+                tri[t + 4] = k + 3;
+                tri[t + 5] = k + 2;
+            }
+            var m = new Mesh { name = "Bay rain" };
+            m.SetVertices(at);
+            m.SetUVs(0, how);
+            m.SetTriangles(tri, 0);
+            drops = Made(new Material(Resources.Load<Shader>("BayRain")) { name = "Bay rain" });
+            drops.SetVector("_Colour", new Vector4(0.62f, 0.66f, 0.66f, 0.34f));
+            drops.SetVector("_Fall", new Vector4(1.7f, -10.5f, 1.1f));
+            drops.SetFloat("_Near", 1.2f);
+            rain = Moving("Rain", m, drops);
+            rain.enabled = level > 0;
+        }
+
+        // is this point under a house's roof?
+        bool Indoors(Vector3 p)
+        {
+            foreach (BayHouse h in Map.Houses)
+            {
+                float x = p.x - h.X, z = -p.z - h.Z, c = Mathf.Cos(h.Yaw), s = Mathf.Sin(h.Yaw);
+                if (Mathf.Abs(x * c - z * s) < h.W * 0.5f + 0.4f && Mathf.Abs(x * s + z * c) < h.D * 0.5f + 0.4f && p.y > h.Y && p.y < h.Y + 3.05f * h.Floors)
+                    return true;
+            }
+            return false;
+        }
+
         void Plane(string name, float level, Mesh mesh)
         {
             GameObject go = Child(name);
@@ -486,6 +640,9 @@ namespace WolfArena.Game.Bay
             level = Mathf.Clamp(g, 0, 3);
             MapLook.SetLevel(g);
             smallFar = SMALL[level];
+            Shader.SetGlobalVector("_BayWind", level == 0 ? Vector4.zero : new Vector4(0.12f, 2.1f, 0f, 0f));       // (LOW: the leaves are still)
+            if (rain != null)
+                rain.enabled = level > 0;
             Paint();
             Near(true);
         }
@@ -497,14 +654,6 @@ namespace WolfArena.Game.Bay
             Color h = Haze.linear;
             Shader.SetGlobalVector(MapLook.FogColorId, new Vector4(h.r, h.g, h.b, 0f));
             Shader.SetGlobalVector(MapLook.FogParamsId, new Vector4(far * 0.16f, 1f / (far * 0.80f), 1f, 1f));
-            Material sky = MapLook.SkyMaterial;
-            if (sky != null)
-            {
-                sky.SetVector("_SkyTop", (Vector4)SkyTop);
-                sky.SetVector("_SkyHorizon", (Vector4)Haze);
-                sky.SetVector("_GroundHorizon", (Vector4)Haze);
-                sky.SetVector("_GroundBottom", (Vector4)Haze);
-            }
             if (camera == null)
                 return;
             camera.farClipPlane = SIGHT;
@@ -534,10 +683,17 @@ namespace WolfArena.Game.Bay
                 if (small[i].small.enabled != on || all)
                     small[i].small.enabled = on;
             }
+            bool under = Indoors(at);
+            if (under == indoors)
+                return;
+            indoors = under;
+            drops.SetFloat(NearId, under ? 7f : 1.2f);
         }
 
         public void Dispose()
         {
+            if (look && RenderSettings.skybox == sky)
+                RenderSettings.skybox = MapLook.SkyMaterial;     // (MapLook puts the sky back that was there before its own)
             if (look)
                 MapLook.Clear();
             look = false;

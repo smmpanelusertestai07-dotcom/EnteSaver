@@ -8,11 +8,11 @@ using WolfArena.Core.Rules.Motion;
 
 namespace WolfArena.Core.Rules.Bay
 {
-    public enum BayForm : byte { Box, Prism, Post, Palm, Tree, Banana, Bamboo, Tuft, Wire, Sign }
+    public enum BayForm : byte { Box, Prism, Post, Palm, Tree, Banana, Bamboo, Tuft, Wire, Sign, Smoke, Birds }
 
     public struct BayShape
     {
-        public const int SOLID = 1, DETAIL = 2, GROUND = 4, LEAF = 8, HIDDEN = 16;
+        public const int SOLID = 1, DETAIL = 2, GROUND = 4, LEAF = 8, HIDDEN = 16, LAMP = 32;      // LAMP: it shines by itself
         public BayForm Form;
         public byte Flags, Layer, Group, R, G, B;
         public float Cx, Cy, Cz, Hx, Hy, Hz, Yaw, Pitch;
