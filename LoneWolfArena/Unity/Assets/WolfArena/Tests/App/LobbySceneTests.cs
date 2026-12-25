@@ -749,6 +749,9 @@ namespace WolfArena.App.Tests
             Action<Camera, RenderTexture> renderWas = ShaderWarmup.Render;
             Action<Action> warmWas = StartWatch.WarmUp;
             var keptWas = new List<Material>(ShaderWarmup.Kept);
+            var lines = new TestLines();
+            Services.Register<ILog>(lines);
+            GameMarks.ResetForTests();
             Scene boot = SceneManager.CreateScene("LobbySceneTests.Boot");
             try
             {
@@ -774,6 +777,9 @@ namespace WolfArena.App.Tests
                 Assert.That(after, Is.EqualTo(yard), "and went at once");
                 Assert.That(ShaderWarmup.IsPrepared(), Is.True, "the next match finds its programs");
                 Assert.That(entry.Stage.Hero, Is.Not.Null, "the lobby went on meanwhile");
+                string line = lines.Lines.Find(l => l.StartsWith("print: [LoneWolf] start: files in at ", StringComparison.Ordinal));
+                Assert.That(line, Does.Match(@", lobby built at \d+\.\d s \(yard \d+\.\d\d s, page \d+\.\d\d s\), seen at \d+\.\d s$"), "the start's line");
+                Assert.That(entry.Took.yard > 0.0 && entry.Took.page > 0.0, Is.True);
             }
             finally
             {

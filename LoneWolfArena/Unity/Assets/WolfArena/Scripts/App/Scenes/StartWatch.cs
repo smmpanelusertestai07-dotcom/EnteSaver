@@ -12,7 +12,8 @@ namespace WolfArena.App
     /// Tools/ported_from/ui3.txt). The arena's shader warm-up takes a phone a second or two, and no page can come meanwhile: so it waits
     /// for the next page's first picture and runs behind that page, its work spread over the page's frames (ShaderWarmup.CreateGently).
     /// The lobby's yard has its own look again as soon as the hall is built (LobbyStage.TakeTheLook). And one line in the log says when
-    /// the files were in, when the page was built and when it was seen first, in seconds since the app's start.
+    /// the files were in, when the page was built (the lobby's: how long its yard and its page took) and when it was seen first, in
+    /// seconds since the app's start.
     /// </summary>
     public sealed class StartWatch : MonoBehaviour
     {
@@ -52,8 +53,8 @@ namespace WolfArena.App
             if (frames == 0)
                 built = Now();
             else if (frames == 1)
-                GameMarks.Mark(GStr.Format("start: files in at %.1f s, %s built at %.1f s, seen at %.1f s", files,
-                    GStr.ToLower(page.name), built, Now()));
+                GameMarks.Mark(GStr.Format("start: files in at %.1f s, %s built at %.1f s%s, seen at %.1f s", files,
+                    GStr.ToLower(page.name), built, LobbysParts(), Now()));
             if (frames++ < FRAMES)
                 return;
             if (ShaderWarmup.IsMissing())                   // (a match's card, faster than this, makes them itself)
@@ -62,6 +63,13 @@ namespace WolfArena.App
                 WarmUp(lobby != null && lobby.Stage != null ? lobby.Stage.TakeTheLook : (Action)null);
             }
             Destroy(gameObject);
+        }
+
+        // how long the lobby's yard and its page took of that (the login is one small page)
+        static string LobbysParts()
+        {
+            var lobby = FindAnyObjectByType<LobbyEntry>();
+            return lobby != null ? GStr.Format(" (yard %.2f s, page %.2f s)", lobby.Took.yard, lobby.Took.page) : "";
         }
     }
 }

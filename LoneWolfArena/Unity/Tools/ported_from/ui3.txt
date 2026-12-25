@@ -73,6 +73,6 @@ The start:
       hall, one for each fighter, then one for each thing with a material of its own, seen from the third of the twelve views; the
       twelve pictures come last, as Godot's. A match's card does what is left at once. The hall puts its look on when it is built: the
       lobby's yard takes its own back in the same frame (LobbyStage.TakeTheLook). A line in the log says when the files were in, when
-      the page was built and when it was seen (seconds since the app's start).
+      the page was built (and how long the lobby's yard and its page took of that) and when it was seen, in seconds.
   Tests: Tests/UI/LoadingWayTests.cs, LoadingTests.cs, Tests/App/StartWatchTests.cs, LobbySceneTests.cs,
       Tests/Game/World/ShaderWarmupTests.Gentle.cs, ShaderWarmupFightersTests.cs.
