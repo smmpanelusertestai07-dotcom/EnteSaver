@@ -121,7 +121,7 @@ namespace WolfArena.Game.Online
         double reloadFull;
         int lastWalls, lastFrags, lastMedkits;
         GDict kitAtDeath = new GDict();
-        bool onTarget;
+        bool onTarget, scopeRed;
         // the grenade's arc: one array per length, made once
         readonly Vector3[][] arcs = new Vector3[ArcSteps + 2][];
         readonly Vector3[] arcWork = new Vector3[ArcSteps + 2];
@@ -1079,8 +1079,9 @@ namespace WolfArena.Game.Online
         public int Shields => HasMe ? Me.Walls : 0;
         public int Grenades => HasMe ? Me.Frags : 0;
         public string ReadyItem => readyItem;
-        /// The HUD's red crosshair: on an enemy, or FIRE would catch one now (the help: MatchControls.Assist.cs).
-        public bool CrosshairOnTarget => onTarget || (!Feel.OldHelp && help.PullReady);
+        /// The HUD's red crosshair: on an enemy, or FIRE would catch one now (the help: MatchControls.Assist.cs). In a sniper's
+        /// scope: the bullet hits (AimHelp.ScopeRed; the room gives a scoped shot no help).
+        public bool CrosshairOnTarget => IsScoped() ? scopeRed : onTarget || (!Feel.OldHelp && help.PullReady);
         public bool CrosshairBlocked => cover.Blocked && Alive;
         public Vector3 CrosshairBlockedAt => cover.At;
 
