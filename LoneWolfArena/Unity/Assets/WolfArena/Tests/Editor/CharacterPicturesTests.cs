@@ -131,6 +131,62 @@ namespace WolfArena.EditorTools.Tests
             }
         }
 
+        /// SHADOW OPS wears dark cloth, not a hole in the picture: where his clothes show their pictures (each triangle of the model's
+        /// piece as much as it is large), the cloth is a dark grey-green with its folds, seams and pocket; and the hair is brown. The
+        /// Godot game's were near black (middles of 7 to 23 of 255).
+        [Test]
+        public void TheDarkClothesShowTheirFolds()
+        {
+            GameObject model = Resources.Load<GameObject>(CharacterModel.GlbPath);
+            foreach ((string mesh, string picture, float from, float to) in new[]
+            {
+                ("Outfit_shadow_Top", "shadow_Top", 58f, 68f), ("Outfit_shadow_Pants", "shadow_Pants", 50f, 64f), ("Outfit_shadow_Helmet", "shadow_Helmet", 60f, 74f),
+                ("Outfit_shadow_Gloves", "shadow_Gloves", 43f, 55f), ("Hair_Default", "hair", 30f, 42f),
+            })
+            {
+                Mesh shape = Array.Find(model.GetComponentsInChildren<SkinnedMeshRenderer>(true), r => r.name == mesh).sharedMesh;
+                var t = new Texture2D(2, 2);
+                try
+                {
+                    Assert.That(ImageConversion.LoadImage(t, File.ReadAllBytes(Folder + "character_" + picture + ".jpg")), Is.True);
+                    var seen = new List<(float light, float size)>();
+                    Vector3[] v = shape.vertices;
+                    Vector2[] uv = shape.uv;
+                    int[] of = shape.triangles;
+                    for (int i = 0; i < of.Length; i += 3)
+                    {
+                        int a = of[i], b = of[i + 1], c = of[i + 2];
+                        float size = Vector3.Cross(v[b] - v[a], v[c] - v[a]).magnitude;
+                        foreach (Vector3 w in new[] { new Vector3(4f, 1f, 1f) / 6f, new Vector3(1f, 4f, 1f) / 6f, new Vector3(1f, 1f, 4f) / 6f })
+                        {
+                            Vector2 at = uv[a] * w.x + uv[b] * w.y + uv[c] * w.z;
+                            Color p = t.GetPixelBilinear(at.x, at.y);
+                            seen.Add((255f * (0.299f * p.r + 0.587f * p.g + 0.114f * p.b), size));
+                        }
+                    }
+                    seen.Sort((x, y) => x.light.CompareTo(y.light));
+                    float all = seen.Sum(s => s.size);
+                    float At(float share)
+                    {
+                        float left = all * share;
+                        foreach ((float light, float size) in seen)
+                            if ((left -= size) <= 0f)
+                                return light;
+                        return seen[seen.Count - 1].light;
+                    }
+                    string what = FormattableString.Invariant($"{picture}: darkest twentieth {At(0.05f):F0}, middle {At(0.5f):F0}, lightest twentieth {At(0.95f):F0}");
+                    TestContext.WriteLine(what);
+                    Assert.That(At(0.5f), Is.InRange(from, to), what);
+                    Assert.That(At(0.05f), Is.GreaterThan(24f), what);
+                    Assert.That(At(0.95f) - At(0.05f), Is.InRange(12f, 55f), what + " (folds, not a flat patch)");
+                }
+                finally
+                {
+                    UnityEngine.Object.DestroyImmediate(t);
+                }
+            }
+        }
+
         [Test]
         public void TakingThePicturesOutLeavesTheRestAsItWas()
         {

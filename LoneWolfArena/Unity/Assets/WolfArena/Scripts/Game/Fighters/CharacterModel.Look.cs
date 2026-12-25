@@ -49,8 +49,13 @@ namespace WolfArena.Game
         // The edge light of a match (Character.shader CharacterEdge), on one's own side alone: its colour (sRGB: teal), how much of
         // a fighter's rim it takes near and far, and from where to where it grows (m).
         public static readonly Color EDGE_OWN = new Color(0x0F / 255f, 0xA6 / 255f, 0x9B / 255f);
-        public const float EDGE_NEAR = 0.25f, EDGE_FAR = 0.6f;
+        public const float EDGE_NEAR = 0.08f, EDGE_FAR = 0.6f;
         public const float EDGE_FROM_M = 5f, EDGE_TO_M = 25f;
+
+        /// <summary>The darkest that anything on a fighter is painted (linear): of a darker paint half its own steps are left above it
+        /// (Character.shader; Unity only).</summary>
+        public static readonly Vector3 DARKEST = new Vector3(0.018f, 0.020f, 0.022f);
+        public static Vector3 Cloth(Vector3 paint) => Vector3.Max(paint, paint * 0.5f + DARKEST);
 
         /// <summary>The light in a look's clothes in a match: this part of what it is in the lobby, and nothing this far off (m).
         /// The same for every look and for both sides, and under the edge light: nobody is easier or harder to see for what he

@@ -143,11 +143,11 @@ namespace WolfArena.Game.Tests
         }
 
         /// The edge light lies on the rim alone, more on the shoulders than under the arms, and it takes more of a fighter the
-        /// farther he is: a quarter of the rim near, 0.6 at 25 m and beyond.
+        /// farther he is: a twelfth of the rim near, where the clothes' own folds show, 0.6 at 25 m and beyond.
         [Test]
         public void TheEdgeLight_GrowsWithTheDistance()
         {
-            Assert.That(CharacterModel.EdgeCover(0f, 1f, 3f), Is.EqualTo(0.25f).Within(1e-5f), "a near fighter's shoulder");
+            Assert.That(CharacterModel.EdgeCover(0f, 1f, 3f), Is.EqualTo(0.08f).Within(1e-5f), "a near fighter's shoulder");
             Assert.That(CharacterModel.EdgeCover(0f, 1f, 25f), Is.EqualTo(0.6f).Within(1e-5f), "a far one's");
             Assert.That(CharacterModel.EdgeCover(0f, 1f, 60f), Is.EqualTo(0.6f).Within(1e-5f), "and no more");
             foreach (float up in new[] { -1f, 0f, 1f })

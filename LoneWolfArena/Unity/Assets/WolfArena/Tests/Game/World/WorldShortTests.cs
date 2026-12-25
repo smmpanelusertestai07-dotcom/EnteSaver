@@ -561,6 +561,8 @@ namespace WolfArena.Game.Tests.World
             Assert.That(glow, Does.Contain("_GlowEncoded > 0.5 ? c : WorldShortLinear(c)"));
             Assert.That(look, Does.Contain("return max((x * half(3.33885) + s * half(1.42982) - half(0.041466)) / (x * half(0.215418) + s * half(3.51005) + half(1.0)), half(0.0));"));
             Assert.That(character, Does.Contain("return e * lerp(e * e, half(0.62) + half(0.38) * e, farther)"));
+            Assert.That(character, Does.Contain("albedo.rgb = max(albedo.rgb, albedo.rgb * half(0.5) + half3(0.018, 0.020, 0.022));"));
+            Assert.That(CharacterModel.DARKEST, Is.EqualTo(new Vector3(0.018f, 0.020f, 0.022f)));
             Assert.That(character, Does.Contain("* (pow(away, half(16.0) - half(16.0) * roughness) * (half(1.0) - metallic) * (_Rim * half(PI)));"));
             Assert.That(character, Does.Contain("sunLight += rim * (_MainLightColor.rgb * ((half(1.0) - cover) * (half(1.0) - WorldHaze)));"),
                 "the haze takes its part of the sun's rim, as WorldBuffer does the long way");

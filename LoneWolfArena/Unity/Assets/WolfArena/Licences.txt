@@ -192,6 +192,10 @@ Resources/Art/character/*.glb - the character's base body, skin, hair and clothe
   character.glb with its pictures beside it and the first outfit's shirt laid anew by our own script
   (tools/character/tee_shape.py). Credited in the notice as the Godot game does.
 
+Resources/Art/character/character_shadow_Top.jpg, _shadow_Pants.jpg, _shadow_Helmet.jpg, _shadow_Gloves.jpg, _hair.jpg -
+the dark outfit's cloth and the brown hair
+  Painted by our own script (tools/character/cloth_pictures.py; December 2026) from the clothes' own shapes: ours.
+
 Resources/Art/character/character_default_Top.jpg - the first outfit's shirt: its folds, seams and stripe
   Painted by our own script (tools/character/cloth_pictures.py; December 2026) from the shirt's own shape: ours.
 
