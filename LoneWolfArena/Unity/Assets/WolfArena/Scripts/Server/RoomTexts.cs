@@ -119,7 +119,7 @@ namespace WolfArena.Server
 
         /// <summary>FREE_HELP up to its last sentence: the free list's guide while the paid rooms are hidden (PaidShown false: the
         /// PAID CUSTOM tab that sentence names is not there).</summary>
-        public const string FREE_HELP_ROOMS = "The free rooms open right now, live: a new room shows at once, a closed one goes. Tap one to join it (a password is asked only when it has a padlock), type a room ID, or QUICK JOIN a room with a free place and no password. The tabs on the left show one team size.";
+        public const string FREE_HELP_ROOMS = "The free rooms open right now, live: a new room shows at once, a closed one goes. Tap one to join it (a password is asked only when it has a padlock), type a room ID, or tap ANY OPEN ROOM for one with a free place and no password. The tabs on the left show one team size.";
 
         /// <summary>The free list's guide: FREE_HELP, without its PAID CUSTOM sentence while the paid rooms are hidden.</summary>
         public static string FreeHelp(bool paidShown) => paidShown ? FREE_HELP : FREE_HELP_ROOMS;

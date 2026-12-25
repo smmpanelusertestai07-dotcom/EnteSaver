@@ -1,0 +1,3 @@
+# A player's first evenings (lane growth, 25 Dec): "<path> <pin> <the file's last commit at the pin>", then what of it differs here
+# on purpose and where. UNITY ONLY marks what the Godot game never had.
+scripts/room_list.gd e54f2ce2 65f9cbc1   draw_row's plate, bands and join mark, PLAYING_GOLD, QUICK JOIN: Scripts/UI/Screens/Rooms/RoomsScreen.RowArt.cs, RoomsScreen.List.cs. UNITY ONLY: one dark teal plate (PLATE: a card's 0E3B43 at 0.96) where a ramp went from brown to gold under three slanted white bands; JOIN in ink on a teal button's plate where a flag with a plus stood; PLAYING is marigold; QUICK JOIN says what it does: ANY OPEN ROOM. Places, sizes and what a tap does are the Godot game's. Tests: Tests/UI/RoomRowArtTests.cs.
