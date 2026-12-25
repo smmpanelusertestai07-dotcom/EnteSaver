@@ -410,6 +410,21 @@ namespace WolfArena.UI
             return layer;
         }
 
+        /// <summary>Android back while a "?"'s tooltip is open: it closes, as with a tap (true: there was one, and nothing under it
+        /// is asked).</summary>
+        public static bool CloseTooltip(IPanel panel)
+        {
+            var top = panel?.visualTree;
+            for (int i = top == null ? -1 : top.childCount - 1; i >= 0; i--)
+            {
+                if (!string.Equals(top[i].name, "HelpTip", StringComparison.Ordinal))
+                    continue;
+                top[i].RemoveFromHierarchy();
+                return true;
+            }
+            return false;
+        }
+
         static void PlaceTooltip(VisualElement at, UiPanel tip)
         {
             var root = tip.panel?.visualTree;

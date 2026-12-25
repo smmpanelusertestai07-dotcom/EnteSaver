@@ -28,6 +28,8 @@ namespace WolfArena.Server
         public const string VALID_FOR = "QR VALID FOR";
         public const string DOWNLOAD = "DOWNLOAD QR";
         public const string WAITING = "WAITING FOR YOUR PAYMENT...";
+        /// PayNote's words back in the game after the QR's end, until the server answered (PayWatch.Checking).
+        public const string CHECKING = "CHECKING YOUR PAYMENT...";
         public const string SAVED = "QR SAVED TO GALLERY - open your UPI app > Scan > upload from gallery";
         public const string SCREENSHOT = "TAKE A SCREENSHOT INSTEAD";
         public const string RECEIVED_FMT = "PAYMENT RECEIVED  +%d COINS";

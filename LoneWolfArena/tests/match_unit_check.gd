@@ -117,7 +117,8 @@ func _bot_levels() -> void:
 		"the bot's levels go EASY < NORMAL < HARD %s" % bad)
 	var near_easy := true
 	for k: String in ["reaction", "error"]:
-		near_easy = near_easy and absf(float(Bot.DIFF[1][k]) - float(Bot.DIFF[0][k])) < absf(float(Bot.DIFF[2][k]) - float(Bot.DIFF[1][k]))
+		# (how many times as slow, how many times as wide: a cone's width is felt by its share, not by its degrees)
+		near_easy = near_easy and float(Bot.DIFF[0][k]) / float(Bot.DIFF[1][k]) < float(Bot.DIFF[1][k]) / float(Bot.DIFF[2][k])
 	_check(near_easy, "NORMAL is nearer EASY than HARD in reaction and aim")
 
 

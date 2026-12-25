@@ -54,6 +54,7 @@ namespace WolfArena.Game.Online
                 return false;
             if ((MatchStance)Session.Wish.Stance == MatchStance.Crouch)
                 ToggleCrouch();
+            stay.Drop();
             emoteNext = e;
             emoteAsked = emoteClock;
             EmoteTick(0f);

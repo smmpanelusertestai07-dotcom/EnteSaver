@@ -237,6 +237,15 @@ test('NO_HELLO after 5 s; IDLE after 10 s silent; the slot is held 30 s and a re
   assert.equal(host.results[0].players[1].account, 'acct-1');
 });
 
+test('the row for wa-api says the rounds each side won, not only who was out; a match of many sides has no such pair', () => {
+  const { host, room } = makeRoom();
+  ready(join(room, 2));
+  const row = (match) => room._resultRow.call({ ...room, players: room.players, measures: room.measures, match: { ...room.match, result: { winner: 1, reason: 0, tick: 1, players: [] }, ...match } });
+  assert.deepEqual(row({ teams: 2, scores: [3, 5] }).scores, [3, 5]);
+  assert.equal('scores' in row({ teams: 12, scores: new Array(12).fill(0) }), false);
+  assert.equal(host.results.length, 0);
+});
+
 test('the lobby: everyone ready starts it; else 20 s after the first join with every team there; else VOID at 60 s', () => {
   const r1 = makeRoom();
   const [a, b] = join(r1.room, 2);

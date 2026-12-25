@@ -72,6 +72,7 @@ namespace WolfArena.Net.Protocol.Match
         public ushort ZoneOut;      // +68 ms16: the time outside the zone (its damage grows with it)
         public byte Partner;        // +70 the revive partner's slot: the one you revive, or who revives you (255 none)
         public byte Extra;          // +71 bit 0 (MeFlags.ExtraMovedByRoom): moved by the room, do not smooth
+        public ushort Eye;          // +72 mm: how high you look and shoot from (FighterMotion.EaseEye)
     }
 
     /// Another fighter in a SNAPSHOT (14 bytes, codec.js OTHER): every teammate, and every enemy you may see.
@@ -131,7 +132,7 @@ namespace WolfArena.Net.Protocol.Match
         public ushort Hp;
     }
 
-    /// SNAPSHOT 0x82 (11 + 72 + 1 + 14 x others + 1 + 7 x frags + 1 + events): every snap_every ticks.
+    /// SNAPSHOT 0x82 (11 + 74 + 1 + 14 x others + 1 + 7 x frags + 1 + events): every snap_every ticks.
     public sealed class MatchSnapshot
     {
         public uint Tick;           // the state below is the end of this tick
@@ -256,6 +257,58 @@ namespace WolfArena.Net.Protocol.Match
         }
     }
 
+    /// BAY 0x8a (6 + order + places): the state of a match on the big map, on join and on every change.
+    public sealed class MatchBay
+    {
+        public byte Alive;          // how many are still in
+        public byte Place;          // your own place, counted from the end; 0 while you are still in
+        public byte Kills;          // how many you put out
+        public byte Side = MatchProtocol.None;     // the gun in your second hand (None: none; its rounds: YOUR STATE)
+        public byte Vest, Helmet;   // what you wear: 0 none, level 1 or 2
+        public int OrderCount;      // the places under water or told to go, in their order; the later ones are nobody's to know
+        public readonly byte[] Order = new byte[MatchProtocol.BayFields];
+        public int PlaceCount;      // once the match is over: every slot's place (0: no such slot); before, none
+        public readonly byte[] Places = new byte[MatchProtocol.MaxItems];
+
+        /// Back to nothing decoded.
+        public void Clear()
+        {
+            Alive = 0;
+            Place = 0;
+            Kills = 0;
+            Side = MatchProtocol.None;
+            Vest = Helmet = 0;
+            OrderCount = 0;
+            PlaceCount = 0;
+        }
+    }
+
+    /// One thing on the ground, as a THINGS gives it.
+    public struct MatchThing
+    {
+        public ushort Id;           // its number in this match, for TAKE 0x08
+        public byte Kind;           // MatchThingKind
+        public byte Gun;            // which gun (MatchProtocol.WeaponIds); 255 when it is none
+        public byte Count;          // a gun's rounds in the magazine; how many of the others lie there together
+        public short X, Y, Z;       // pos16, on the ground
+    }
+
+    /// THINGS 0x8b (3 + 2 x gone + 11 x here): what came into reach of your eyes or changed, and what is there no more.
+    public sealed class MatchThings
+    {
+        public int GoneCount;
+        public readonly ushort[] Gone = new ushort[MatchProtocol.MaxItems];
+        public int HereCount;
+        public readonly MatchThing[] Here = new MatchThing[MatchProtocol.MaxItems];
+
+        /// Back to nothing decoded.
+        public void Clear()
+        {
+            GoneCount = 0;
+            HereCount = 0;
+        }
+    }
+
     /// A message of the room's (ROOM -> CLIENT), decoded: Type says which part holds it (codec.js decodeServer's
     /// object, by its names). A decode first clears every part, so only Type's part holds anything; a refused
     /// message leaves it all cleared (Type 0).
@@ -293,6 +346,12 @@ namespace WolfArena.Net.Protocol.Match
         /// RESULT 0x89.
         public readonly MatchResult Result = new MatchResult();
 
+        /// BAY 0x8a and THINGS 0x8b: the big map's match alone.
+        public readonly MatchBay Bay = new MatchBay();
+        public readonly MatchThings Things = new MatchThings();
+        /// SHOP 0x8c.
+        public readonly MatchShop Shop = new MatchShop();
+
         /// Back to nothing decoded.
         public void Clear()
         {
@@ -307,6 +366,9 @@ namespace WolfArena.Net.Protocol.Match
             Code = 0;
             About = 0;
             Result.Clear();
+            Bay.Clear();
+            Things.Clear();
+            Shop.Clear();
         }
     }
 }

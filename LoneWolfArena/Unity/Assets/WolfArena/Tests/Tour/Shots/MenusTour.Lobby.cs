@@ -131,12 +131,12 @@ namespace WolfArena.Tour.Tests
                 "the coin pill sits right of the player card, a full touch target");
             VisualElement bar = lobby.Q("BottomBar");
             Button ward = lobby.Q<Button>("BundlesButton");
-            Button profBtn = lobby.Q<Button>("ProfileButton");
+            Button gunsBtn = lobby.Q<Button>("GunsButton");
             // (on purpose: no ONLINE 1 VS 1 there; LONE WOLF's team types are on the mode card and the players online
             // are FRIENDS' PLAYERS tab)
-            Check(bar != null && ward != null && profBtn != null && ward.text == "WARDROBE" && profBtn.text == "PROFILE"
-                && bar.Contains(ward) && bar.Contains(profBtn) && lobby.Q("OnlineButton") == null
-                && bar.Query<Button>().ToList().Count == 2, "the bottom bar: WARDROBE and PROFILE, no ONLINE 1 VS 1");
+            Check(bar != null && ward != null && gunsBtn != null && ward.text == "WARDROBE" && gunsBtn.text == "GUNS"
+                && bar.Contains(ward) && bar.Contains(gunsBtn) && lobby.Q("OnlineButton") == null
+                && bar.Query<Button>().ToList().Count == 2, "the bottom bar: WARDROBE and GUNS, no ONLINE 1 VS 1");
             VisualElement strip = lobby.Q("ChatStrip");
             VisualElement addBtn = lobby.Q("AddFriendButton");
             Vector2 vs0 = Canvas();
@@ -161,7 +161,7 @@ namespace WolfArena.Tour.Tests
                 Check(lum >= MenusRules.CAPTION_LUM, GStr.Format("the bar's captions are drawn bright (WARDROBE max lum %.0f)", lum));
             }
             TouchTarget(ward, "BundlesButton");
-            TouchTarget(profBtn, "ProfileButton");
+            TouchTarget(gunsBtn, "GunsButton");
             TouchTarget(pals, "FriendsButton");
             TouchTarget(gear, "SettingsButton");
             TouchTarget(strip, "ChatStrip");

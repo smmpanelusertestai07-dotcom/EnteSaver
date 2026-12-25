@@ -114,12 +114,21 @@ namespace WolfArena.Game
         /// the arena's too: CharacterBundles.PickBotBundle, worn by the bot's character model from Bot.Create on
         /// (Arena.SpawnFighters, the team arena's FighterFor).
         /// </summary>
-        public void Configure(long diff, FighterBase enemy)
+        public void Configure(long diff, FighterBase enemy, bool first = false)
         {
-            Difficulty = BotRules.Difficulty(diff);
-            Level = BotRules.DIFF[(int)Difficulty];
+            SetLevel(diff, first);
             Target = enemy;
             StrafeDir = rng.Randf() < 0.5 ? 1.0 : -1.0;
+        }
+
+        /// <summary>
+        /// The level alone (configure's half without the draw of the strafe's side): `diff`, or, for the first bot of a new
+        /// player (`first`, with EASY), BotRules.FIRST. The arena asks again before each round.
+        /// </summary>
+        public void SetLevel(long diff, bool first)
+        {
+            Difficulty = BotRules.Difficulty(diff);
+            Level = BotRules.Level(Difficulty, first);
         }
 
         /// <summary>
@@ -154,6 +163,7 @@ namespace WolfArena.Game
             Reaction = 0.0;
             TrackTime = 0.0;
             ResetFight();
+            ResetHunt();
             CoverPoint = GVec3.INF;
             WanderPoint = GVec3.INF;
             ResetMoves();
@@ -214,6 +224,7 @@ namespace WolfArena.Game
                     TeamArena.CancelRevive(this);
                 return;
             }
+            Hunt.Tick(delta);
             PerceiveTimer -= delta;
             if (PerceiveTimer <= 0.0)
             {
@@ -234,9 +245,14 @@ namespace WolfArena.Game
                 return;
             }
             Decide(delta);
+            // (it lay or crouched for a fight that is over: it would crawl through the hall until the next)
+            if (!SeeTarget && State != BotRules.S.HEAL && motion.Stance != MotionStance.Stand && Now() - LastSeenTime > BotRules.UP_AGAIN_S)
+                TakeStance(MotionStance.Stand);
             if (ZonePressure(delta))
             {
                 // Get inside the safe zone first; keep shooting on the way if the enemy is in sight.
+                Hunt.StopLooking();
+                throwLeft = 0.0;
                 if (motion.Healing)
                     CancelHeal();
                 if (State == BotRules.S.HEAL || State == BotRules.S.COVER)
@@ -258,11 +274,19 @@ namespace WolfArena.Game
                 else
                     FacePoint(Zone.Goal + GVec3.UP * 1.5f, delta, 0.6);
                 ArmUp();
-                ReloadEmpty();
+                LoadUp();
                 CheckStuck(delta);
                 return;
             }
+            if (TurnToThrow(delta))
+                return;
             MaybeGrenade();
+            if (LooksRound(delta))
+            {
+                ArmUp();
+                LoadUp();
+                return;
+            }
             if ((State == BotRules.S.SEARCH || State == BotRules.S.CHASE) && Allies.Count > 0)
             {
                 bool moved = false;
@@ -270,7 +294,7 @@ namespace WolfArena.Game
                 if (moved)
                 {
                     ArmUp();
-                    ReloadEmpty();
+                    LoadUp();
                     CheckStuck(delta);
                     return;
                 }
@@ -282,6 +306,7 @@ namespace WolfArena.Game
                     break;
                 case BotRules.S.CHASE:
                     MoveTo(LastSeenPos, delta);
+                    GoSoftly();
                     FacePoint(LastSeenPos + GVec3.UP * 1.4f, delta, 0.6);
                     break;
                 case BotRules.S.COVER:
@@ -304,17 +329,9 @@ namespace WolfArena.Game
                     break;
             }
             ArmUp();
-            ReloadEmpty();
+            LoadUp();
             ZoneClampMove();
             CheckStuck(delta);
-        }
-
-        // if weapon().ammo <= 0 and not weapon().reloading: start_reload()
-        void ReloadEmpty()
-        {
-            WeaponState w = Weapon();
-            if (w.Ammo <= 0 && !w.Reloading)
-                StartReload();
         }
 
         // --- perception -------------------------------------------------------------------------------------------
@@ -341,6 +358,7 @@ namespace WolfArena.Game
                 LastSeenPos = Pos(Target);
                 LastSeenTime = Now();
                 HasInfo = true;
+                Hunt.Saw(LastSeenPos);
                 if (!was)
                 {
                     BotLevel p = P;
@@ -368,6 +386,7 @@ namespace WolfArena.Game
                 {
                     LastSeenPos = pos;
                     HasInfo = true;
+                    Hunt.Heard(pos);
                     if (Now() - LastSeenTime > 1.0)
                         LastSeenTime = Now() - 1.0;
                 }
@@ -437,6 +456,7 @@ namespace WolfArena.Game
                 {
                     HasInfo = false;
                     State = BotRules.S.SEARCH;
+                    Hunt.LookRound(motion.AimYaw, BotHunt.LAST_MIN_S, BotHunt.LAST_MAX_S, rng);
                 }
             }
             else
@@ -547,31 +567,29 @@ namespace WolfArena.Game
         double searchStood;
 
         /// <summary>
-        /// _search(delta): wander to a random navigation point (a new one once within 1.5 m), more than half the time
-        /// one near the target instead (within 12 m each way: bots hunt in Lone Wolf), looking ahead. Another one too
-        /// (not in the Godot game) when it stands: right over or under its point, or where the mesh leads no nearer.
+        /// _search(delta): to one place after the other (NextPlace), looking ahead; at each it stands for a moment and looks to both
+        /// sides (LooksRound). Another place too (not in the Godot game) when it stands: right over or under its point, or where
+        /// the mesh leads no nearer.
         /// </summary>
         public void Search(double delta)
         {
             Arena a = BrainArena();
             searchStood = motion.MoveDir.Length() < 0.2 ? searchStood + delta : 0.0;
-            if (WanderPoint == GVec3.INF || motion.Position.DistanceTo(WanderPoint) < 1.5 || searchStood > SEARCH_STAND_S)
+            bool none = WanderPoint == GVec3.INF;
+            if (none || motion.Position.DistanceTo(WanderPoint) < 1.5 || searchStood > SEARCH_STAND_S)
             {
                 searchStood = 0.0;
-                WanderPoint = a != null ? RandomNavPoint(a) : motion.Position;
-                if (Target != null && rng.Randf() < 0.55)
+                WanderPoint = a != null ? NextPlace(a) : motion.Position;
+                if (!none)
                 {
-                    // Drift toward the opponent's general area (bots "hunt" in Lone Wolf).
-                    if (a != null)
-                    {
-                        GVec3 at = Pos(Target);
-                        float jx = (float)rng.RandfRange(-12, 12);
-                        float jz = (float)rng.RandfRange(-12, 12);
-                        WanderPoint = NavPoint(at + new GVec3(jx, 0f, jz));
-                    }
+                    Hunt.LookRound(motion.AimYaw, BotHunt.PLACE_MIN_S, BotHunt.PLACE_MAX_S, rng);
+                    motion.MoveDir = GVec2.ZERO;
+                    motion.Sprinting = false;
+                    return;
                 }
             }
             MoveTo(WanderPoint, delta);
+            GoSoftly();
             GVec3 look = WanderPoint + GVec3.UP * 1.5f;
             FacePoint(look, delta, 0.5);
         }

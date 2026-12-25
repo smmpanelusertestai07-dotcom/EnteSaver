@@ -7,16 +7,9 @@ namespace WolfArena.Core.Rules.Bay
     public static class BayPlaces
     {
         public const int FIELDS = 9, CANALS = 9, RIVER = 10;      // a region: a place 0..8, the canals between them, the river
-        const float HALF = 42.2f;                                 // the crest of a place's wall, m from its middle
 
         /// <summary>The place 0..8 whose walls a point lies in, else -1.</summary>
-        public static int FieldAt(BayMap m, float x, float z)
-        {
-            for (int i = 0; i < m.Places.Length; i++)
-                if (m.Places[i].Field >= 0 && Math.Abs(x - m.Places[i].X) < HALF && Math.Abs(z - m.Places[i].Z) < HALF)
-                    return m.Places[i].Field;
-            return -1;
-        }
+        public static int FieldAt(BayMap m, float x, float z) => m.FieldAt(x, z);
 
         public static BayPlace Of(BayMap m, int field)
         {
@@ -26,19 +19,14 @@ namespace WolfArena.Core.Rules.Bay
             throw new ArgumentOutOfRangeException(nameof(field));
         }
 
-        /// <summary>Its four corners (x, z), clockwise from the north-west.</summary>
-        public static GVec2[] Corners(BayMap m, int field)
-        {
-            BayPlace p = Of(m, field);
-            return new[] { new GVec2(p.X - HALF, p.Z - HALF), new GVec2(p.X + HALF, p.Z - HALF), new GVec2(p.X + HALF, p.Z + HALF), new GVec2(p.X - HALF, p.Z + HALF) };
-        }
+        /// <summary>Its four corners on the crest of its wall (x, z), clockwise from the north-west.</summary>
+        public static GVec2[] Corners(BayMap m, int field) => Of(m, field).Corners;
 
         /// <summary>The middle of its gate (x, z).</summary>
         public static GVec2 Gate(BayMap m, int field)
         {
             BayPlace p = Of(m, field);
-            char side = string.IsNullOrEmpty(p.Gate) ? 'N' : p.Gate[0];
-            return new GVec2(p.X + (side == 'E' ? HALF : side == 'W' ? -HALF : 0f), p.Z + (side == 'S' ? HALF : side == 'N' ? -HALF : 0f));
+            return new GVec2(p.GateX, p.GateZ);
         }
 
         // round all nine: field and corner (0 north-west, 1 north-east, 2 south-east, 3 south-west), clockwise

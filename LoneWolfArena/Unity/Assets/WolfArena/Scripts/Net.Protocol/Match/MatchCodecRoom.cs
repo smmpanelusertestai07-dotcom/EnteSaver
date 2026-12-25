@@ -81,8 +81,17 @@ namespace WolfArena.Net.Protocol.Match
                     m.Code = r.U8();
                     m.About = r.U8();
                     break;
-                default:
+                case RoomMsg.Shop:
+                    ReadShop(ref r, m.Shop);
+                    break;
+                case RoomMsg.Result:
                     ReadResult(ref r, m.Result);
+                    break;
+                case RoomMsg.Bay:
+                    read = ReadBay(ref r, m.Bay);
+                    break;
+                default:
+                    ReadThings(ref r, m.Things);
                     break;
             }
             // Past the end anywhere (every read gave 0 from there on), or bytes left over: not this layout.
@@ -193,6 +202,7 @@ namespace WolfArena.Net.Protocol.Match
             me.ZoneOut = r.U16();
             me.Partner = r.U8();
             me.Extra = r.U8();
+            me.Eye = r.U16();
         }
 
         /// One event: its kind byte, then its kind's fields (every other field 0). False on a kind v1 does not have.
@@ -350,6 +360,45 @@ namespace WolfArena.Net.Protocol.Match
             d.Count = count;
         }
 
+        /// More places in the order than the water can take: not this layout.
+        static bool ReadBay(ref MatchReader r, MatchBay d)
+        {
+            d.Alive = r.U8();
+            d.Place = r.U8();
+            d.Kills = r.U8();
+            d.Side = r.U8();
+            d.Vest = r.U8();
+            d.Helmet = r.U8();
+            int order = r.U8();
+            if (order > MatchProtocol.BayFields) return false;
+            for (int i = 0; i < order; i++) d.Order[i] = r.U8();
+            d.OrderCount = order;
+            int places = r.U8();
+            for (int i = 0; i < places; i++) d.Places[i] = r.U8();
+            d.PlaceCount = places;
+            return true;
+        }
+
+        static void ReadThings(ref MatchReader r, MatchThings d)
+        {
+            int gone = r.U8();
+            for (int i = 0; i < gone; i++) d.Gone[i] = r.U16();
+            d.GoneCount = gone;
+            int here = r.U8();
+            for (int i = 0; i < here; i++)
+            {
+                ref MatchThing t = ref d.Here[i];
+                t.Id = r.U16();
+                t.Kind = r.U8();
+                t.Gun = r.U8();
+                t.Count = r.U8();
+                t.X = r.I16();
+                t.Y = r.I16();
+                t.Z = r.I16();
+            }
+            d.HereCount = here;
+        }
+
         // ------------------------------------------------------------------------------------- a room writes
 
         /// The bytes m takes on the wire (its type's layout with its lists and texts), after checking m as codec.js's
@@ -392,6 +441,17 @@ namespace WolfArena.Net.Protocol.Match
                 case RoomMsg.Result:
                     CheckCount(m.Result.Count, "RESULT: players");
                     return MatchProtocol.ResultBytes(m.Result.Count);
+                case RoomMsg.Bay:
+                    if (m.Bay.OrderCount < 0 || m.Bay.OrderCount > MatchProtocol.BayFields) throw Refused("BAY: order: " + Num(m.Bay.OrderCount) + ", not 0 .. 9");
+                    CheckCount(m.Bay.PlaceCount, "BAY: places");
+                    return MatchProtocol.BayBytes(m.Bay.OrderCount, m.Bay.PlaceCount);
+                case RoomMsg.Things:
+                    CheckCount(m.Things.GoneCount, "THINGS: gone");
+                    CheckCount(m.Things.HereCount, "THINGS: here");
+                    return MatchProtocol.ThingsBytes(m.Things.GoneCount, m.Things.HereCount);
+                case RoomMsg.Shop:
+                    CheckCount(m.Shop.Count, "SHOP: men");
+                    return MatchShop.Bytes(m.Shop.Count);
                 case RoomMsg.Welcome:
                 case RoomMsg.Ping:
                 case RoomMsg.Pong:
@@ -438,8 +498,17 @@ namespace WolfArena.Net.Protocol.Match
                     w.U8(m.Code);
                     w.U8(m.About);
                     break;
-                default:
+                case RoomMsg.Shop:
+                    WriteShop(ref w, m.Shop);
+                    break;
+                case RoomMsg.Result:
                     WriteResult(ref w, m.Result);
+                    break;
+                case RoomMsg.Bay:
+                    WriteBay(ref w, m.Bay);
+                    break;
+                default:
+                    WriteThings(ref w, m.Things);
                     break;
             }
             return w.At;
@@ -549,6 +618,7 @@ namespace WolfArena.Net.Protocol.Match
             w.U16(me.ZoneOut);
             w.U8(me.Partner);
             w.U8(me.Extra);
+            w.U16(me.Eye);
         }
 
         /// The kind byte, then the kind's fields (RoomBytes has refused a kind v1 does not have).
@@ -681,6 +751,38 @@ namespace WolfArena.Net.Protocol.Match
                 w.U16(p.Damage);
                 w.U8(p.Headshots);
                 w.U8(p.Flags);
+            }
+        }
+
+        static void WriteBay(ref MatchWriter w, MatchBay d)
+        {
+            w.U8(d.Alive);
+            w.U8(d.Place);
+            w.U8(d.Kills);
+            w.U8(d.Side);
+            w.U8(d.Vest);
+            w.U8(d.Helmet);
+            w.U8((byte)d.OrderCount);
+            for (int i = 0; i < d.OrderCount; i++) w.U8(d.Order[i]);
+            w.U8((byte)d.PlaceCount);
+            for (int i = 0; i < d.PlaceCount; i++) w.U8(d.Places[i]);
+        }
+
+        static void WriteThings(ref MatchWriter w, MatchThings d)
+        {
+            w.U8((byte)d.GoneCount);
+            for (int i = 0; i < d.GoneCount; i++) w.U16(d.Gone[i]);
+            w.U8((byte)d.HereCount);
+            for (int i = 0; i < d.HereCount; i++)
+            {
+                ref readonly MatchThing t = ref d.Here[i];
+                w.U16(t.Id);
+                w.U8(t.Kind);
+                w.U8(t.Gun);
+                w.U8(t.Count);
+                w.I16(t.X);
+                w.I16(t.Y);
+                w.I16(t.Z);
             }
         }
 

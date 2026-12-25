@@ -38,6 +38,9 @@ namespace WolfArena.Game
         void AddKillFeed(string killer, string victim, string weaponName, string weaponIcon, bool headshot, bool mine, string verb = "");
         void AddTeamFeed(string killer, bool killerAlly, string victim, bool victimAlly, string weaponName,
             string weaponIcon, bool headshot, bool mine, string verb = "");
+        /// [Unity only] The fighters of the line AddTeamFeed has just written, in its order (null: nobody): the HUD puts a mate's
+        /// number before his name.
+        void FeedFighters(IFighterView killer, IFighterView victim) { }
         void KnockBanner(string victimName);
         void KillBanner(string victimName, bool headshot);
         void OutBanner(string victimName, string cause);     // cause "zone" | "fall" | "self"
@@ -62,5 +65,15 @@ namespace WolfArena.Game
         string SelectedId { get; set; }
         GDict Layout { get; }
         Rect EditorPanel { get; set; }
+    }
+
+    /// The hints at the buttons (IHud.TipsTime): when an arena shows them, and for how long somebody can read them.
+    public static class HudTips
+    {
+        /// A profile's first matches, and a match's first rounds.
+        public const int MATCHES = 2, ROUNDS = 2;
+        public const float SECONDS = 12f;
+
+        public static bool Due(long round, long matches) => round >= 1 && round <= ROUNDS && matches < MATCHES;
     }
 }

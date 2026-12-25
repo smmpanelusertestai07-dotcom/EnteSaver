@@ -46,6 +46,7 @@
 import { MODE, PROTO } from './codec.js';
 import { NUMBERS_V } from './gen/weapons.js';
 import { FIRST_MAP, MAPS_OF_MODE, mapFor, mapList } from './maps.js';
+import { BAY_MAP } from './bay/map.js';
 
 export const MM = {
   POLL_MS: 2000,             // retry_ms: a waiting phone asks again this often
@@ -62,6 +63,8 @@ export const MM = {
   BLOCKED_MAX: 200,          // accounts in an ask's block list (the game keeps so many blocks at most; wa-api reads this)
   FRIENDS_MAX: 50,           // accounts in an ask's friends-only list (the games keep 50 friends at most)
   STARTS: 8,                 // with lists in a bucket: the oldest groups a room is tried around, each ask
+  LOOKED: 24,                // DUO, SQUAD: the groups two full sides are looked for among, going back over the choices ...
+  STEPS: 400,                // ... in so many steps at most around each of them
 };
 
 // players a side and sides of the quick modes (BR: every group its own side)
@@ -197,7 +200,8 @@ export class Matchmaker {
    */
   constructor(host) {
     this.host = host;
-    this.open = host.open ?? [FIRST_MAP];
+    this.open = (host.open ?? [FIRST_MAP]).filter((id) => id !== BAY_MAP);   // (the big map is no custom room's)
+    this.bay = host.bay ?? null;     // {full, least, most}: BR is the big map's match, everybody alone (_formBay)
     this.buckets = new Map();        // bucket key -> Map account -> waiting entry
     this.where = new Map();          // account -> the bucket key it waits in
     this.seats = new Map();          // account -> {room, slot, team, mode, map, q, until}
@@ -291,7 +295,9 @@ export class Matchmaker {
     const shape = SHAPE[a.mode];
     if (!shape && a.mode !== MODE.BR) return { ok: false, err: 'bad' };
     const group = Array.isArray(a.group) && a.group.length > 1 ? [...new Set(a.group)].sort() : [a.account];
-    if (!group.includes(a.account) || group.length > (shape ?? MM.TEAM_MAX)) return { ok: false, err: 'group' };
+    const bay = a.mode === MODE.BR && this.bay;
+    if (!group.includes(a.account) || group.length > (shape ?? (bay ? 1 : MM.TEAM_MAX))) return { ok: false, err: 'group' };
+    if (bay && !a.maps.includes(BAY_MAP)) return { ok: false, err: 'version' };
     const key = this._bucket(a);
     if (this.where.get(a.account) !== key) this._unwait(a.account);
     let b = this.buckets.get(key);
@@ -314,6 +320,11 @@ export class Matchmaker {
     this._form(key, b, a, now);
     const seat = this.seats.get(a.account);
     if (seat) return this._answer(seat);
+    if (bay && now - b.get(a.account)?.since >= MM.BR_WAIT_MS && b.size < this.bay.least) {
+      this._unwait(a.account);                     // too few came in his minute: friendly words, and he is free again
+      this._search(MODE.BR, 'gone');
+      return { ok: false, err: 'few' };
+    }
     return { ok: true, wait: true, retry_ms: MM.POLL_MS, waiting: b.size };
   }
 
@@ -391,10 +402,14 @@ export class Matchmaker {
   _form(key, b, a, now) {
     const units = this._units(b, now);
     if (units.length === 0) return;
-    if (a.mode === MODE.BR) return this._formBr(key, b, units, a, now);
+    if (a.mode === MODE.BR) return this.bay ? this._formBay(key, b, units, a, now) : this._formBr(key, b, units, a, now);
     const size = SHAPE[a.mode];
-    for (const first of this._starts(units, a)) {
-      const sides = this._sides(units, first, size);
+    const starts = this._starts(units, a);
+    const looked = size > 1 ? this._looked(units, size) : [];
+    const around = size > 1 ? [...new Set([...looked.map((u) => u.at), ...starts])].sort((x, y) => x - y) : starts;
+    for (const first of around) {
+      const sides = (starts.includes(first) ? this._sides(units, first, size) : null)
+        ?? (size > 1 ? this._sidesOf(looked, units[first], size) : null);
       if (!sides) continue;
       if (this._noRoom(a.mode, 2 * size)) return;                    // (they wait on, in their order)
       const players = seatsOf(sides.map((s) => s.map((e) => ({ account: e.account, q: e.q }))));
@@ -440,6 +455,53 @@ export class Matchmaker {
     return null;
   }
 
+  /**
+   * The groups _sidesOf looks among, oldest first, MM.LOOKED at most: of those without a list the oldest of each
+   * size, as many as one room can hold (more of them never help), then the oldest of the others.
+   */
+  _looked(units, size) {
+    const n = [0, 0, 0, 0, 0];
+    const out = units.filter((u) => !u.picky && ++n[u.size] <= Math.floor((2 * size) / u.size));
+    for (const u of units) {
+      if (out.length >= MM.LOOKED) break;
+      if (u.picky) out.push(u);
+    }
+    return out.sort((x, y) => x.at - y.at);
+  }
+
+  /**
+   * Two full sides with the group first and groups that came after it, or null: where _sides keeps every choice,
+   * this one goes back over them (a group on the other side, or left out), the older groups first. Every group stays
+   * whole, and none is put with one it may not meet.
+   */
+  _sidesOf(looked, first, size) {
+    const rest = looked.filter((u) => u.at > first.at);
+    const sides = [[first], []];
+    const n = [first.size, 0];
+    const taken = [first];
+    let steps = MM.STEPS;
+    const fill = (i, left) => {
+      if (n[0] === size && n[1] === size) return true;
+      if (i >= rest.length || n[0] + n[1] + left < 2 * size || --steps < 0) return false;
+      const u = rest[i];
+      if (this._fits(u, taken, taken.some((x) => x.picky))) {
+        for (let t = 0; t < 2; t++) {
+          if (n[t] + u.size > size || (t === 1 && n[0] === n[1])) continue;   // (two sides as full as each other: one try)
+          sides[t].push(u);
+          n[t] += u.size;
+          taken.push(u);
+          if (fill(i + 1, left - u.size)) return true;
+          sides[t].pop();
+          n[t] -= u.size;
+          taken.pop();
+        }
+      }
+      return fill(i + 1, left - u.size);
+    };
+    if (!fill(0, rest.reduce((s, u) => s + u.size, 0))) return null;
+    return sides.map((s) => s.flatMap((x) => x.members));
+  }
+
   _formBr(key, b, units, a, now) {
     for (const first of this._starts(units, a)) {
       let total = 0;
@@ -461,12 +523,30 @@ export class Matchmaker {
     }
   }
 
-  _startBr(key, b, take, a, now) {
+  /**
+   * The big map's match: everybody alone. It begins at once with `full` people in the line (up to `most` of them), and with
+   * `least` once the oldest has waited BR_WAIT_MS.
+   */
+  _formBay(key, b, units, a, now) {
+    for (const first of this._starts(units, a)) {
+      const take = [];
+      for (let i = -1; i < units.length && take.length < this.bay.most; i++) {
+        const u = units[i < 0 ? first : i];
+        if (i !== first && this._fits(u, take, take.some((o) => o.picky))) take.push(u);
+      }
+      take.sort((x, y) => x.at - y.at);
+      if (take.length < this.bay.full && (take.length < this.bay.least || now - take[0].since < MM.BR_WAIT_MS)) continue;
+      if (!this._noRoom(MODE.BR, take.length)) this._startBr(key, b, take, a, now, BAY_MAP);
+      return;
+    }
+  }
+
+  _startBr(key, b, take, a, now, on = 0) {
     const players = [];
     take.forEach((u, team) => { for (const e of u.members) players.push({ account: e.account, q: e.q, team }); });
     players.forEach((p, slot) => { p.slot = slot; });
     const room = this.host.roomId(PREFIX.quick);
-    const map = this._mapOf(MODE.BR, take.flatMap((u) => u.members.map((e) => e.maps)));
+    const map = on || this._mapOf(MODE.BR, take.flatMap((u) => u.members.map((e) => e.maps)));
     this._make({ id: room, mode: MODE.BR, map, teams: take.length, maxPlayers: players.length, numbers: a.numbers, players, rules: null });
     this._seatAll(key, b, players, room, MODE.BR, map, now);
   }

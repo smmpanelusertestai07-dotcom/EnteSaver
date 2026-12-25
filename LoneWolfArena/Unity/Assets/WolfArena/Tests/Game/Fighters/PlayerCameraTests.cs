@@ -201,6 +201,38 @@ namespace WolfArena.Game.Tests
             Assert.That(rig.UpdateFade(head, true), Is.True, "in the scope (first person): hidden");
         }
 
+        /// Through a 2x sight the picture is taken at the gun, with its first frame, and the man is not in it; the line of the aim and its
+        /// length are the same as through every other sight, and after it the camera swings out again.
+        [Test]
+        public void ATwoTimesSightMovesThePictureAndNotTheAim()
+        {
+            var rig = NewRig();
+            Vector3 feet = new Vector3(3f, 0f, 4f), head = feet + Vector3.up * 1.62f;
+            for (int i = 0; i < 60; i++)
+                rig.Follow(feet, 1.82, 0.7, -0.2, false, true, Dt);
+            rig.CameraRay(out Vector3 from, out Vector3 along);
+            float length = rig.HitLength;
+            Assert.That(rig.DrawnLength, Is.EqualTo(length).Within(1e-3f));
+            Assert.That(rig.UpdateFade(head, true), Is.False);
+            rig.Sighted = true;
+            rig.Follow(feet, 1.82, 0.7, -0.2, false, true, Dt);
+            rig.CameraRay(out Vector3 from2, out Vector3 along2);
+            Assert.That(rig.DrawnLength, Is.EqualTo(PlayerCamera.SCOPE_DIST).Within(1e-3f), "with the first picture");
+            Assert.That(rig.UpdateFade(head, true), Is.True, "one's own man is not in it");
+            Assert.That(rig.UpdateFade(head + Vector3.back * 5f, true), Is.True);
+            Assert.That(rig.HitLength, Is.EqualTo(length).Within(1e-3f), "the aim's arm");
+            Assert.That(Vector3.Distance(from2, from), Is.LessThan(1e-3f), "the line of a shot begins where it began");
+            Assert.That(Vector3.Distance(along2, along), Is.LessThan(1e-5f));
+            Vector3 eye = rig.Camera.transform.position;
+            Assert.That(Vector3.Cross(eye - from, along).magnitude, Is.LessThan(1e-3f), "and the picture is taken on it");
+            rig.Sighted = false;
+            rig.Follow(feet, 1.82, 0.7, -0.2, false, true, Dt);
+            Assert.That(rig.DrawnLength, Is.InRange(0.06f, 0.5f), "out again softly");
+            for (int i = 0; i < 30; i++)
+                rig.Follow(feet, 1.82, 0.7, -0.2, false, true, Dt);
+            Assert.That(rig.DrawnLength, Is.EqualTo(length).Within(0.02f));
+        }
+
         // A wall 2 m to the left of the origin (its face at x = -2, Unity space), on the world's layer: looking along +Z
         // (Godot's yaw 0) it stands beside the camera; turned to +X (Godot's yaw -PI/2) the spring arm reaches into it.
         static GameObject LeftWall()

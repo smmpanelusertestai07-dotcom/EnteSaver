@@ -455,10 +455,67 @@ namespace WolfArena.Server.Tests
             Assert.That(asked.Oids.Count, Is.EqualTo(2), "paid: no more questions");
             // after BUY_LATE_S: no more questions
             var late = new PayWatch(new GDict { ["oid"] = OID, ["until_ms"] = until }, asked.Ask);
-            late.Step(until + 60_001, 10.0, out _);
-            Assert.That(asked.Oids.Count, Is.EqualTo(2));
-            late.Step(until + 59_999, 10.0, out _);
+            late.Step(until, 0.0, out _);
+            late.Step(until + 1_000, 10.0, out _);
             Assert.That(asked.Oids.Count, Is.EqualTo(3), "within BUY_LATE_S: asked");
+            asked.Answers[2](true, "expired", "");
+            for (long t = 2_000; t <= 60_000; t += 1_000)
+                late.Step(until + t, 0.0, out _);
+            late.Step(until + 60_001, 10.0, out _);
+            Assert.That(asked.Oids.Count, Is.EqualTo(3), "a page left open: nothing after BUY_LATE_S");
+        }
+
+        /// Back from the UPI app long after the QR's end (a page opened then as well): one question first, and its answer is the
+        /// end. (The case above held until now that such a return asks nothing.)
+        [TestCase("paid", "paid")]
+        [TestCase("failed", "failed")]
+        [TestCase("expired", "expired")]
+        [TestCase("pending", "expired")]
+        public void BackAfterTheQrsEndTheServerIsAskedFirst(string answer, string end)
+        {
+            foreach (bool open in new[] { true, false })
+            {
+                var asked = new Asked();
+                const long until = 1_000_000;
+                var watch = new PayWatch(new GDict { ["oid"] = OID, ["until_ms"] = until }, asked.Ask);
+                var ends = new List<string>();
+                watch.Ends += ends.Add;
+                if (open)
+                    watch.Step(until - 100_000, 0.01, out _);
+                Assert.That(watch.Checking, Is.False);
+                watch.Step(until + 90_000, 0.01, out _);
+                Assert.That((asked.Oids.Count, watch.Checking, ends.Count), Is.EqualTo((1, true, 0)), "asked at once, no end told yet");
+                watch.Step(until + 90_016, 0.016, out _);
+                asked.Answers[0](false, "", "net");
+                Assert.That((watch.Checking, ends.Count), Is.EqualTo((true, 0)), "no network is no answer");
+                watch.Step(until + 90_032, ServerApi.BUY_POLL_S, out _);
+                Assert.That(asked.Oids.Count, Is.EqualTo(2), "asked again");
+                asked.Answers[1](true, answer, "");
+                Assert.That(ends, Is.EqualTo(new[] { end }));
+                Assert.That(watch.Checking, Is.False);
+                watch.Step(until + 90_048, 10.0, out _);
+                Assert.That(asked.Oids.Count, Is.EqualTo(2), "answered: BUY_LATE_S is over");
+            }
+        }
+
+        /// A question on its way as the game went to the back does not count: its answer may be from before the payment.
+        [Test]
+        public void AQuestionFromBeforeTheQrsEndIsNotTheAnswer()
+        {
+            var asked = new Asked();
+            const long until = 1_000_000;
+            var watch = new PayWatch(new GDict { ["oid"] = OID, ["until_ms"] = until }, asked.Ask);
+            var ends = new List<string>();
+            watch.Ends += ends.Add;
+            watch.Step(until - 100_000, ServerApi.BUY_POLL_S, out _);
+            watch.Step(until + 90_000, 0.01, out _);
+            Assert.That(asked.Oids.Count, Is.EqualTo(1), "one question at a time");
+            asked.Answers[0](true, "pending", "");
+            Assert.That((watch.Checking, ends.Count), Is.EqualTo((true, 0)));
+            watch.Step(until + 90_016, 0.016, out _);
+            Assert.That(asked.Oids.Count, Is.EqualTo(2));
+            asked.Answers[1](true, "paid", "");
+            Assert.That(ends, Is.EqualTo(new[] { "paid" }));
         }
 
         /// PAYMENT RECEIVED says the coins the payment brought (the answer's), not the pack's of the order; an answer that does not

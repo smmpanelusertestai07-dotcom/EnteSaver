@@ -23,6 +23,11 @@ const MAX_RESULTS = 256;
 
 const F = Math.fround;
 
+// The boxes and the grid of a map with thousands of them, made once for all the rooms on it (they are the same numbers in
+// each; what a room switches off, _set and setBox, is in its own copy).
+const made = new WeakMap();
+const BIG = 2000;
+
 /**
  * The three box shapes of a shield wall at (px, py, pz) facing (fx, 0, fz), all single precision, as
  * Godot's nodes hold them (shield_wall.gd _ready; Node3D.look_at, whose basis goes through its Euler
@@ -77,13 +82,24 @@ export class World {
     this.wallSlots = wallSlots;
     this.total = this.wallFirst + wallSlots * 3;
     this.data = new Float64Array(this.total * B);
-    for (let i = 0; i < this.boxCount; i++) this._set(i, map.boxes[i], LAYER_WORLD, true);
-    for (let i = 0; i < this.barrierCount; i++) this._set(this.barrierFirst + i, map.barriers[i], LAYER_WORLD, false);
-    for (let i = 0; i < steps.length; i++) this._set(this.stepFirst + i, steps[i], LAYER_STEP, true);
     this.wallUsed = new Uint8Array(wallSlots);
     // the boxes of the walls standing now, ascending: every ray and query looks only at these
     this.wallBoxes = new Int32Array(wallSlots * 3);
     this.wallBoxCount = 0;
+    this._stamp = new Uint32Array(this.total);
+    this._stampNow = 0;
+    this.results = new Int32Array(MAX_RESULTS);
+    this.rect = map.map_rect;
+    this.contacts = map.contacts ?? null;       // (the big map's own capsuleBoxContacts: bay/contacts.js)
+    const base = made.get(map);
+    if (base) {
+      this.data.set(base.data);
+      ({ gx0: this.gx0, gz0: this.gz0, gw: this.gw, gh: this.gh, cellStart: this.cellStart, cellBoxes: this.cellBoxes } = base);
+      return;
+    }
+    for (let i = 0; i < this.boxCount; i++) this._set(i, map.boxes[i], LAYER_WORLD, true);
+    for (let i = 0; i < this.barrierCount; i++) this._set(this.barrierFirst + i, map.barriers[i], LAYER_WORLD, false);
+    for (let i = 0; i < steps.length; i++) this._set(this.stepFirst + i, steps[i], LAYER_STEP, true);
 
     // The grid holds the map's boxes, the barriers and the steps (they never move); the walls are looked at
     // one by one (few, short-lived).
@@ -112,10 +128,15 @@ export class World {
     this.cellBoxes = new Int32Array(n);
     n = 0;
     for (const l of lists) for (const i of l) this.cellBoxes[n++] = i;
-    this._stamp = new Uint32Array(this.total);
-    this._stampNow = 0;
-    this.results = new Int32Array(MAX_RESULTS);
-    this.rect = map.map_rect;
+    if (this.boxCount >= BIG) {
+      const { gx0, gz0, gw, gh, cellStart, cellBoxes } = this;
+      made.set(map, { data: d.slice(0, this.wallFirst * B), gx0, gz0, gw, gh, cellStart, cellBoxes });
+    }
+  }
+
+  /** One of the map's own boxes there, or gone (a gate, a bank or a bridge the water took). */
+  setBox(i, on) {
+    this.data[i * B + ON] = on ? 1 : 0;
   }
 
   _set(i, box, layer, on) {
@@ -449,6 +470,7 @@ function testNormalized(x, y, z) {
  * the normal pointing from the first to the second. Returns true when the shapes overlap.
  */
 export function capsuleBoxContacts(world, i, cx, cy, cz, r, h, m, out) {
+  if (world.contacts) return world.contacts(world, i, cx, cy, cz, r, h, m, out);
   const d = world.data, o = i * B;
   sat.d = d; sat.o = o; sat.best = 1e15; sat.bx = 0; sat.by = 0; sat.bz = 0;
   sat.cx = cx; sat.cy = cy; sat.cz = cz; sat.r = r; sat.hh = h * 0.5 - r; sat.m = m;

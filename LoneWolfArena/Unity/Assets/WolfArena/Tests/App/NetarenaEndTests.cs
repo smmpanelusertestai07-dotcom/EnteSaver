@@ -761,6 +761,54 @@ namespace WolfArena.App.Tests
         }
 
         [Test]
+        public void ARoomClosedWhileThisPhoneWasAwayIsAnEndAndNoDefeat()
+        {
+            NetarenaHooksTests.MemoryStore files = SeatFiles();
+            ScriptedPeer first = InRoundOnesFight();
+            Close(first, Kick(MatchKick.Idle));
+            Frame();
+            Assert.That(match.Rejoining, Is.True);
+            ScriptedPeer back = net.Last;
+            back.Open();
+            Frame();
+            Close(back, Kick(MatchKick.RoomClosed));
+            Frame();
+            Frame();
+            Assert.That(end.Kind, Is.EqualTo(OnlineEndKind.EndedAway));
+            Assert.That(hud.Words, Has.Member("ShowCenter THE MATCH ENDED|WHILE YOU WERE AWAY"));
+            Assert.That(hud.Words, Has.No.Member("ShowCenter CONNECTION LOST|THE MATCH COUNTS AS LEFT"));
+            Assert.That(History().Count, Is.EqualTo(1));
+            Assert.That(((GDict)History()[0]).Get("result"), Is.EqualTo("ended"), "no win, no loss: this phone was not told who won");
+            Assert.That(Notice(), Is.EqualTo("THE MATCH ENDED / " + OnlineEnd.ENDED_AWAY_NOTICE));
+            Assert.That(files.Exists(MatchResume.PATH), Is.False, "the seat's file goes with the record");
+            Run(2700);
+            Assert.That(end.WentBack, Is.True);
+            Assert.That(History().Count, Is.EqualTo(1), "once");
+        }
+
+        [Test]
+        public void APickMadeWhileTheLineWasDownGoesWithTheWayBackOnce()
+        {
+            Seat();
+            Frame();
+            ScriptedPeer first = net.Last;
+            Join(first, MatchPhase.Lobby, 0, 0, 0);
+            Round(first, MatchPhase.Prep, 1, 0, 1200);
+            Frame();
+            Close(first, 1006);
+            Frame();
+            Assert.That(arena.SendPick("smg"), Is.False, "the line is down");
+            ScriptedPeer back = net.Last;
+            Join(back, MatchPhase.Prep, 1, 0, 1200);
+            List<byte[]> Picks() => back.Out.FindAll(b => b[0] == ClientMsg.Pick);
+            Assert.That(Picks().Count, Is.EqualTo(1), "back in the same PREP: it goes");
+            Assert.That(Picks()[0][1], Is.EqualTo((byte)OnlineGuns.IndexOf("smg")));
+            Round(back, MatchPhase.Prep, 1, 0, 1200);
+            Run(500);
+            Assert.That(Picks().Count, Is.EqualTo(1), "once");
+        }
+
+        [Test]
         public void KickBadVersionSaysUpdateNeededAndRecordsNothing()
         {
             Seat();

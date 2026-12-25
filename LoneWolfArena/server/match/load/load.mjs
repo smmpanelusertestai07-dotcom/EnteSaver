@@ -256,7 +256,7 @@ export function rssOf(pid) {
 // ---------------------------------------------------------------- the hosts
 
 /** The Node host as a child process (load/node_host.mjs). */
-async function nodeHost(keys, reports) {
+export async function nodeHost(keys, reports) {
   const child = fork(fileURLToPath(new URL('./node_host.mjs', import.meta.url)), [], {
     env: { ...process.env, LOAD_TICKET_KEY: keys.ticket, LOAD_SERVER_KEY: keys.server },
     execArgv: ['--disable-warning=ExperimentalWarning'],

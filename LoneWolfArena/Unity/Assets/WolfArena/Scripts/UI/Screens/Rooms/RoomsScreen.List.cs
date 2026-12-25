@@ -1,6 +1,6 @@
 // The CUSTOM ROOM list page, ported from scripts/room_list.gd: the kind tabs (CUSTOM ROOM / PAID CUSTOM), the team-size side tabs with
 // their live counts, the head's count and OPEN ONLY, the free rooms' rows (PublicRoom_<code>), their empty state and the bottom bar
-// (REFRESH, the room ID field, PASTE, which joins what an invitation says, JOIN, QUICK JOIN, CREATE); the PAID cards are RoomsScreen.PaidCards.cs. The words are
+// (REFRESH, the room ID field, PASTE, which joins what an invitation says, JOIN, ANY OPEN ROOM, CREATE); the PAID cards are RoomsScreen.PaidCards.cs. The words are
 // Server/RoomTexts.cs's; a tap on a row's join mark joins (RoomsFlow.RoomTapped), on the rest of the row opens VIEW DETAILS.
 // Node names: RoomsKind_free|paid, RoomsTab_<0|1|2|4>, RoomsOpenOnly, RoomsCount, RoomsList, PublicRoom_<code> (PublicJoin_<code>),
 // RoomsMore, RoomsClock, RoomsEmpty (RoomsEmptyCreate), RoomsBar, RoomsRefresh, RoomsIdField, RoomsPaste, RoomsJoin, RoomsQuick,
@@ -18,7 +18,8 @@ namespace WolfArena.UI
     {
         public const float ROW_H = 88f;
         public const float JOIN_W = 104f;
-        public static readonly Color PLAYING_GOLD = new Color(1f, 0.8f, 0.28f);
+        /// <summary>PLAYING, on its row and in its sheet: marigold.</summary>
+        public static readonly Color PLAYING_GOLD = UiKit.GOLD;
 
         static long refreshUntil;                  // (the countdown outlives the page being built again)
         long refreshLeft;                          // the seconds REFRESH shows (0: its mark)
@@ -166,7 +167,7 @@ namespace WolfArena.UI
             bar.AddChild(Gap());
             if (!Flow.RoomsPaid)
             {
-                var quick = UiKit.Button("QUICK JOIN", 19, "light", new Vector2(200f, UiKit.TOUCH_MIN));
+                var quick = UiKit.Button("ANY OPEN ROOM", 19, "light", new Vector2(200f, UiKit.TOUCH_MIN));
                 quick.name = "RoomsQuick";
                 quick.Pressed += Flow.QuickJoin;
                 bar.AddChild(quick);

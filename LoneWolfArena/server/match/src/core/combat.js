@@ -13,7 +13,7 @@
 import { WEAPONS, WEAPON_IDS, KIT, ARMOUR, FIGHTER, PLAYER, GRENADE, SHIELD } from './gen/weapons.js';
 import HIT from './gen/hit_shapes.js';
 import { LAYER_WORLD, LAYER_SHIELD, MASK_SIGHT } from './world.js';
-import { MoveState, STAND, CROUCH, PRONE, setStance, fighterNumbers, resetMove } from './motion.js';
+import { MoveState, STAND, CROUCH, PRONE, setStance, easeEye, fighterNumbers, resetMove } from './motion.js';
 import { partsOf, tiltFor, PRONE_FIRE_CONE } from './bodies.js';
 import { RECOIL_KEEP, q } from './codec.js';
 
@@ -39,6 +39,8 @@ const HELMET = ARMOUR.HELMET_REDUCTION;
 const VEST = ARMOUR.VEST_REDUCTION;
 /** weapons.gd blast_mult: an explosion's factor before the armour, so the vest stops only VEST_EXPLOSION of it. */
 export const BLAST_MULT = (1 - ARMOUR.VEST_EXPLOSION) / (1 - VEST);
+/** ... for a vest that stops `vest` of a bullet's hit: less of an explosion in the same share. */
+const blastMult = (vest) => (vest === VEST ? BLAST_MULT : (1 - (ARMOUR.VEST_EXPLOSION * vest) / VEST) / (1 - vest));
 export const PITCH_MIN = PLAYER.PITCH_MIN * DEG;
 export const PITCH_MAX = PLAYER.PITCH_MAX * DEG;
 const MASK_SHOT = LAYER_WORLD | LAYER_SHIELD; // (fighters' hit shapes are tested apart)
@@ -147,22 +149,22 @@ export function zoneMult(d, zone, dist = 0) {
   return d.head_mult * lerp(1, d.head_far_mult, far);
 }
 
-export function penMult(d, zone) {
+export function penMult(d, zone, vest = VEST, helmet = HELMET) {
   const pen = clamp(d.pen, 0, 1);
   if (pen <= 0 || zone === ZONE.STORM || zone === ZONE.FALL) return 1;
-  const r = zone === ZONE.HEAD ? HELMET : VEST;
+  const r = zone === ZONE.HEAD ? helmet : vest;
   return (1 - r * (1 - pen)) / Math.max(1 - r, 0.01);
 }
 
-/** The share of a hit that gets through the armour every fighter wears (level 2 helmet and vest). */
-export function armorMult(zone) {
+/** The share of a hit that gets through his armour (a fighter comes with a level 2 helmet and vest: f.vest, f.helmet). */
+export function armorMult(zone, vest = VEST, helmet = HELMET) {
   if (zone === ZONE.STORM || zone === ZONE.FALL) return 1;
-  return 1 - (zone === ZONE.HEAD ? HELMET : VEST);
+  return 1 - (zone === ZONE.HEAD ? helmet : vest);
 }
 
 /** fighter.gd hit_points: after the armour; bullets, punches and frags in whole points. */
-export function hitPoints(amount, zone) {
-  const dmg = amount * armorMult(zone);
+export function hitPoints(amount, zone, vest = VEST, helmet = HELMET) {
+  const dmg = amount * armorMult(zone, vest, helmet);
   return zone === ZONE.STORM || zone === ZONE.FALL ? dmg : Math.round(dmg);
 }
 
@@ -428,6 +430,7 @@ export class Fighter {
     this.knocked = false;
     this.knockHp = 0;
     this.knockedBy = -1;
+    this.vest = VEST; this.helmet = HELMET;   // the share of a hit his armour stops
     this.gone = false;                 // left the match for good (out until it ends)
     this.weapons = [new WeaponState(DEFAULT_PICK), new WeaponState(FISTS_ID), new WeaponState(SIDEARM_ID)];
     this.current = FISTS;
@@ -546,9 +549,10 @@ export function syncMove(f) {
   m.firing = f.firing;
 }
 
-/** fighter.gd _physics_process's start: the stance change runs out (no shot until it has). */
+/** fighter.gd _physics_process's start: the stance change runs out (no shot until it has), and the eye follows it. */
 export function beginStep(f, dt) {
   f.m.stanceLock = Math.max(f.m.stanceLock - dt, 0);
+  easeEye(f.m, N);
 }
 
 /** set_loadout: the kit (the gun, the fists, the sidearm), all full, the gun in hand. */
@@ -679,14 +683,14 @@ export function newRig() {
 }
 
 /**
- * player.gd's rig at rest for this fighter now: the view (the aim plus the room's recoil), the
- * camera's pivot (eye + 0.02, CAM_SHOULDER right and CAM_RAISE up in the view's axes; 0.42 / 0.1
+ * player.gd's rig for this fighter now: the view (the aim plus the room's recoil), the
+ * camera's pivot (the eye, on its way to its stance's height as the camera is, + 0.02, CAM_SHOULDER right and CAM_RAISE up in the view's axes; 0.42 / 0.1
  * aiming; none in a sniper scope; kept out of walls), the camera (the spring arm straight back:
  * CAM_DIST, ADS_DIST aiming, x 0.9 prone, 0.05 scoped, short of a wall), the shot's start (on the
  * view's line, level with the eye) and the eye. Into rig.
  */
 export function aimRig(world, f, rig) {
-  const b = f.m.body, pose = POSES[f.m.stance];
+  const b = f.m.body, eye = f.m.eye;
   const yaw = f.m.yaw + f.recoilYaw * DEG;
   const pitch = clamp(f.pitch, PITCH_MIN, PITCH_MAX) + f.recoilPitch * DEG;
   const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
@@ -696,7 +700,7 @@ export function aimRig(world, f, rig) {
   const su = scoped ? 0 : f.ads ? PLAYER.CAM_RAISE * 0.5 : PLAYER.CAM_RAISE;
   // right (cos y, 0, -sin y) and the view's up (sin y sin p, cos p, cos y sin p)
   let px = cy * sx + sy * sp * su, py = cp * su, pz = -sy * sx + cy * sp * su;
-  const rx = b.x, ry = b.y + pose.eye + 0.02, rz = b.z;
+  const rx = b.x, ry = b.y + eye + 0.02, rz = b.z;
   const pl = Math.hypot(px, py, pz);
   if (pl > 1e-6 && world.raycast(rx, ry, rz, px / pl, py / pl, pz / pl, pl + PLAYER.CAM_RADIUS, MASK_SIGHT, _hit)) {
     const k = clamp((_hit.t - PLAYER.CAM_RADIUS) / pl, 0, 1);
@@ -709,10 +713,10 @@ export function aimRig(world, f, rig) {
     arm = clamp(_hit.t - PLAYER.CAM_RADIUS - SPRING_MARGIN, 0, arm);
   }
   rig.cx = ox - vx * arm; rig.cy = oy - vy * arm; rig.cz = oz - vz * arm;
-  const along = Math.max((b.x - rig.cx) * vx + (b.y + pose.eye - rig.cy) * vy + (b.z - rig.cz) * vz, 0);
+  const along = Math.max((b.x - rig.cx) * vx + (b.y + eye - rig.cy) * vy + (b.z - rig.cz) * vz, 0);
   rig.ox = rig.cx + vx * along; rig.oy = rig.cy + vy * along; rig.oz = rig.cz + vz * along;
   rig.dx = vx; rig.dy = vy; rig.dz = vz;
-  rig.ex = b.x; rig.ey = b.y + pose.eye; rig.ez = b.z;
+  rig.ex = b.x; rig.ey = b.y + eye; rig.ez = b.z;
   rig.scoped = scoped;
   return rig;
 }
@@ -1046,8 +1050,9 @@ export function tryFire(match, f, view, assist) {
     }
     const dist = Math.hypot(ex - rig.ox, ey - rig.oy, ez - rig.oz);
     if (tr.what === WHAT.FIGHTER) {
-      const dmg = damageAt(d, d.damage, dist) * zoneMult(d, tr.zone, dist) * penMult(d, tr.zone);
-      land(match, f, match.fighters[tr.victim], tr.zone, dmg, CAUSE.GUN);
+      const v = match.fighters[tr.victim];
+      const dmg = damageAt(d, d.damage, dist) * zoneMult(d, tr.zone, dist) * penMult(d, tr.zone, v.vest, v.helmet);
+      land(match, f, v, tr.zone, dmg, CAUSE.GUN);
     } else if (tr.what === WHAT.WALL) {
       match.damageWall(tr.wall, damageAt(d, d.damage, dist), f);
     }
@@ -1205,7 +1210,7 @@ export function takeDamage(match, f, amount, zone, attacker, cause) {
   if (attacker && attacker !== f && attacker.team === f.team) return 0;
   if (f.knocked) {
     if (f.knockHp <= 0) return 0;
-    const dmg = clamp(hitPoints(amount, zone), 0, f.knockHp);
+    const dmg = clamp(hitPoints(amount, zone, f.vest, f.helmet), 0, f.knockHp);
     f.knockHp -= dmg;
     f.stats.taken += dmg;
     match.onHurt(f, attacker, cause, zone, dmg);
@@ -1215,7 +1220,7 @@ export function takeDamage(match, f, amount, zone, attacker, cause) {
     }
     return dmg;
   }
-  const dmg = clamp(hitPoints(amount, zone), 0, f.hp);
+  const dmg = clamp(hitPoints(amount, zone, f.vest, f.helmet), 0, f.hp);
   f.hp -= dmg;
   f.stats.taken += dmg;
   if (f.healing && zone !== ZONE.STORM) cancelHeal(f);
@@ -1358,9 +1363,9 @@ export function flyFrag(world, g, dt) {
  * to RADIUS, x BLAST_MULT (a body hit: the vest then leaves 1 - VEST_EXPLOSION of the blast); 0 past
  * RADIUS.
  */
-export function blastAt(d) {
+export function blastAt(d, vest = VEST) {
   if (d > GRENADE.RADIUS) return 0;
-  return lerp(GRENADE.MAX_DAMAGE, GRENADE.MIN_DAMAGE, clamp(d / 5, 0, 1)) * BLAST_MULT;
+  return lerp(GRENADE.MAX_DAMAGE, GRENADE.MIN_DAMAGE, clamp(d / 5, 0, 1)) * blastMult(vest);
 }
 
 /**
@@ -1378,7 +1383,7 @@ export function explodeFrag(match, g) {
     const d = Math.hypot(_ch.x - px, _ch.y - py, _ch.z - pz);
     if (d > GRENADE.RADIUS) continue;
     if (!match.world.clear(px, py, pz, _ch.x, _ch.y, _ch.z, MASK_SIGHT, 0)) continue;
-    const dmg = blastAt(d);
+    const dmg = blastAt(d, f.vest);
     const wasStanding = f.standing(), wasKnocked = f.knocked;
     const dealt = takeDamage(match, f, dmg, ZONE.BODY, thrower, CAUSE.FRAG);
     if (thrower && f !== thrower && dealt > 0) {

@@ -108,7 +108,7 @@ test('a host\'s report: who won, the rounds, a player who never came, a match th
 test('a cup as the owner makes it: what is allowed', () => {
   const now = T0;
   const good = { name: ' NIGHT CUP ', kind: 'league', start: now + HOUR, ends: now + 3 * HOUR, entry: 0, house: 10, least: 4, most: 24 };
-  assert.deepEqual(cupOf(good, now), { ...good, name: 'NIGHT CUP' });
+  assert.deepEqual(cupOf(good, now), { ...good, name: 'NIGHT CUP', award: '' });
   assert.equal(cupOf({ ...good, kind: 'knockout', most: 8, ends: 5 }, now).ends, 0);
   for (const [k, o] of [['name', { name: '' }], ['kind', { kind: 'x' }], ['start', { start: now }], ['start', { start: 'soon' }], ['entry', { entry: 15 }], ['house', { house: 31 }],
     ['most', { most: 65 }], ['most', { kind: 'knockout', most: 12 }], ['least', { least: 25 }], ['least', { least: 1 }], ['ends', { ends: now + HOUR }]]) {
@@ -422,6 +422,24 @@ test('on the waiting list with a check-in and still no place, or banned before t
   w.sound();
 });
 
+test('the place of a player who is banned before the start goes to who waits first, not to who signs up later', async (t) => {
+  fresh(t);
+  const w = cupWorld();
+  const ps = await players(w.env, 8);
+  for (const p of ps) give(w.env, p, 10, 0);
+  const cid = w.make({ entry: 10, least: 2, most: 4 });
+  await w.join(cid, ...ps.slice(0, 7));
+  assert.deepEqual(w.players(cid).map((p) => p.st), ['in', 'in', 'in', 'in', 'wait', 'wait', 'wait']);
+  const ban = w.env.DB.db.prepare("INSERT INTO player_bans (account, at, until, reason, admin, op) VALUES (?, ?, 0, 'cheat', 'owner', ?)");
+  for (const i of [1, 2]) ban.run(ps[i].id, Date.now(), `op-${i}`);
+  assert.deepEqual(await w.push(cid), ['out']);
+  assert.deepEqual(ps.slice(0, 7).map((p) => w.of(cid, p).st), ['in', 'out', 'out', 'in', 'in', 'in', 'wait'], 'two places, the first two who waited');
+  await w.join(cid, ps[7]);
+  assert.equal(w.of(cid, ps[7]).st, 'wait', 'behind the one who waits still');
+  assert.deepEqual([1, 2].map((i) => wallet(w.env, ps[i]).coins), [10, 10]);
+  w.sound();
+});
+
 test('too few at the start: everybody gets everything back, once, whatever pushes it and however often', async (t) => {
   fresh(t);
   const w = cupWorld();
@@ -476,6 +494,8 @@ test('a step that is cut off in the middle did not happen: the next push does al
   left = 1;
   const before = ps.map((p) => wallet(w.env, p));
   await w.report(g.gid, { win: 0 });
+  assert.equal(await w.owner(cid2, 'pay', w.cup(cid2).rev), true);
+  await assert.rejects(w.tick(cid2));
   assert.equal(left, 0, 'one batch broke');
   assert.deepEqual(ps.map((p) => wallet(w.env, p)), before);
   w.sound();
@@ -608,6 +628,7 @@ test('RESTORE COINS in the middle of a cup: the entry comes back, and a prize go
   const [d] = await players(w.env, 1);
   await move(b, d);
   await w.report(g.gid, { win: g.a === b.id ? 0 : 1 });
+  await w.pay(two);
   assert.equal(w.cup(two).state, 'paid');
   assert.deepEqual([wallet(w.env, b).coins, wallet(w.env, d)], [0, { coins: 28, win_coins: 28, deposit: 0 }]);
   assert.deepEqual(q(w.env, "SELECT pid, d, bal FROM ledger WHERE kind = 'prize'").map((x) => [x.pid, x.d, x.bal]), [[d.id, 18, 28]]);
@@ -644,6 +665,7 @@ test('a league with an entry: 12 players, four matches each at most, never the s
     clock.set(w.cup(cid).ends);
     await w.push(cid);
   }
+  if (w.cup(cid).state === 'done') await w.pay(cid);
   assert.equal(w.cup(cid).state, 'paid');
   const page = await w.page(ps[0], cid);
   assert.deepEqual([page.players[0].name, page.players[0].place, page.players[0].prize, page.me.place, page.left], [ps[0].name, 1, page.me.prize, 1, 0]);

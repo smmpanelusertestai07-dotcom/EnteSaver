@@ -39,7 +39,8 @@ namespace WolfArena.UI.Hud
 
         readonly IPlayerControls p;
         readonly IKitView kit;
-        readonly IHudFighterView body;
+        // (asked for each time: online the room gives the player his body after the HUD is bound, and a new one after a comeback)
+        IHudFighterView body => p as IHudFighterView ?? SafeFighter(p) as IHudFighterView;
         readonly IHudPlayerView view;
         readonly Player concrete;
         ulong missing;
@@ -48,7 +49,6 @@ namespace WolfArena.UI.Hud
         {
             p = controls ?? throw new ArgumentNullException(nameof(controls));
             kit = controls as IKitView;
-            body = controls as IHudFighterView ?? SafeFighter(controls) as IHudFighterView;
             view = controls as IHudPlayerView;
             concrete = controls as Player;
         }

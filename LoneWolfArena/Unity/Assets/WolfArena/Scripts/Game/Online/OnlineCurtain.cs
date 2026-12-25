@@ -2,8 +2,8 @@
 // The cover over an online match until there is something to see. The match's scene is up before the match is: the socket is
 // still being made, the room's first messages are on their way, the player's model is not there. Without a cover that was half
 // a second of an empty gate, then a picture in which he stood with spread arms and no gun. The page before it (the match card,
-// UI's Loading) goes with its scene, so the cover belongs to the match: that page's picture under the same dark, LOADING...,
-// over the HUD too (the app draws it: Show, App's OnlineScreens.Cover).
+// UI's Loading) goes with its scene, so the cover belongs to the match: that same page again, its percent going on with what has
+// come (Reached), over the HUD too (the app draws it: Show, App's OnlineScreens.Cover).
 // THE SCENE'S OWN SEARCH (no seat was handed to it: OnlineMatch.Begin) is under it too, for as long as the player wants it: what
 // the lobby's search shows (MATCHING..., the time, an X that leaves it), and with the seat the join.
 // WHEN THE JOIN'S GOES, by itself:
@@ -66,6 +66,10 @@ namespace WolfArena.Game.Online
         /// The cover has gone for good.
         public bool Gone => gone;
 
+        /// How far the join is: 0 the seat, 1 the server said who the player is (WELCOME), 2 the room's first words are all read, 3 his
+        /// own body stands there too. The cover's page shows it (Loading.COVER_STEPS).
+        public int Reached { get; private set; }
+
         void Update() => Step(Time.unscaledDeltaTime);
 
         /// One frame of `delta` s of real time (Update's; as the scene opens once by hand, so that the cover is in its first
@@ -102,6 +106,7 @@ namespace WolfArena.Game.Online
             sinceSeat = sinceSeat < 0 ? 0 : sinceSeat + delta;
             if (Heard())
                 sinceWords = sinceWords < 0 ? 0 : sinceWords + delta;
+            Reached = sinceWords < 0 ? Client?.View != null && Client.View.HasWelcome ? 1 : 0 : Fighters == null || Fighters.OwnReady ? 3 : 2;
             if (Seen() || sinceWords >= DRESS_S || sinceSeat >= LIMIT_S)
                 Drop();
         }

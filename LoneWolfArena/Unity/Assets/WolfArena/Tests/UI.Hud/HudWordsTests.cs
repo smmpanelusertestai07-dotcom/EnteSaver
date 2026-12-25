@@ -390,7 +390,7 @@ namespace WolfArena.UI.Hud.Tests
             side.Me.HealLeftNow = 2.5f;
             side.Hud.OutBanner(THEIRS, "zone");
             Wait(0.4);
-            Clear("outside the zone", false, THEIRS, "TAKEN BY THE FLOOD", "IN THE FLOOD: GET TO DRY GROUND!", "THE FLOOD IS COMING");
+            Clear("outside the zone", false, THEIRS, "TAKEN BY THE FLOOD", "GET OUT OF THE WATER!", "THE FLOOD IS COMING");
             side.Arena.InZoneNow = true;
             side.Arena.ZoneWarningNow = "";
             side.Hud.KnockBanner(THEIRS);
@@ -441,9 +441,9 @@ namespace WolfArena.UI.Hud.Tests
             Clear("a kill under the zone's warning", false, "HEADSHOT", who + ": ");
             side.Arena.PhaseNow = 3;
             side.Hud.MatchOver = true;
-            side.Hud.ShowBreak("VICTORY", 2, 1, 1, 4, "CARGO CAGE", "MATCH POINT!");
+            side.Hud.ShowBreak("ROUND WON", 2, 1, 1, 4, "CARGO CAGE", "MATCH POINT!");
             Wait(RoundRules.BREAK_RESULT_AT + 0.7);
-            Clear("the result", false, "VICTORY", who + ": ");
+            Clear("the result", false, "ROUND WON", who + ": ");
         }
 
         /// DUO and SQUAD: a mate's name over his head is away while words of the match stand there, and back when they are gone; so
@@ -465,12 +465,16 @@ namespace WolfArena.UI.Hud.Tests
             }
             Assert.That(Named(), "the mate in front has his name");
             Assert.That(words.Exists(w => w.Text == away), away);
-            Rect name = tags.Find(t => t.Text.ToUpperInvariant() == mate).Box;
+            Rect name = tags.Find(t => t.Text.ToUpperInvariant() == mate).Box, sign = name;
+            foreach (Word t in tags)                             // (under it his number and the metres, on a plate)
+                if (Mathf.Abs(t.Box.center.x - name.center.x) < 60f && Mathf.Abs(t.Box.center.y - name.center.y) < 40f)
+                    sign = Rect.MinMaxRect(Mathf.Min(sign.xMin, t.Box.xMin - 8f), Mathf.Min(sign.yMin, t.Box.yMin - 8f),
+                        Mathf.Max(sign.xMax, t.Box.xMax + 8f), Mathf.Max(sign.yMax, t.Box.yMax + 8f));
             side.Arena.ZoneWarningNow = "FLOOD IN 7s";
             side.Hud.KillBanner(THEIRS, true);
             Wait(0.4);
             Assert.That(Named(), Is.False, "under the badge");
-            Assert.That(words.Exists(w => w.Text == THEIRS && Meet(w.Box, name)), "the badge's name stands there now");
+            Assert.That(words.Exists(w => w.Text == THEIRS) && side.Hud.OnWords(sign), "the badge stands there now");
             Assert.That(words.Exists(w => w.Text == away), Is.False, away);
             Clear("a kill while one is away", false, "HEADSHOT", THEIRS);
             Wait(HUD.KILL_BANNER_TIME);
@@ -485,7 +489,7 @@ namespace WolfArena.UI.Hud.Tests
         {
             Begin(squad, 1);
             HUD hud = side.Hud;
-            string word = fallen ? "DEFEAT" : "VICTORY";
+            string word = fallen ? "ROUND LOST" : "ROUND WON";
             if (fallen)
             {
                 side.Player.AliveNow = side.Me.AliveNow = false;
@@ -508,7 +512,7 @@ namespace WolfArena.UI.Hud.Tests
             hud.MatchOver = true;
             hud.ShowBreak(word, 2, 1, fallen ? -1 : 1, 4, "CARGO CAGE", "MATCH POINT!");
             Wait(0.6);
-            Clear("the round's last picture", false, !fallen ? "HEADSHOT" : squad ? HUD.BEATEN_BY : "SPECTATING");
+            Clear("the round's last picture", false, !fallen ? "HEADSHOT" : squad ? HUD.BEATEN_BY : "WATCHING ");
             Assert.That(controls.Exists(c => c.Id == "fire_r"), Is.EqualTo(!fallen), "FIRE");
             Assert.That(!fallen || controls.Count == 0 && !panels.Exists(p => p.Id == "the gun's panel"), "nothing to press for a fallen man");
             Wait(RoundRules.BREAK_RESULT_AT + 0.7 - 0.6);        // (between two steps: nothing fades in or out)
@@ -586,7 +590,7 @@ namespace WolfArena.UI.Hud.Tests
             side.Player.HpNow = side.Me.HpNow = 0f;
             side.Team.SpectatedNow = side.Mate;
             Wait(0.1);
-            Clear("out of the round", false, "SPECTATING", "RAVI", "NEXT", "OUT");
+            Clear("out of the round", false, "WATCHING", "RAVI", "NEXT", "OUT");
         }
 
         // ------------------------------------------------------------------------------------------- the gun's panel
@@ -612,6 +616,34 @@ namespace WolfArena.UI.Hud.Tests
             side.Hud.OpenWeaponPick(HudKit.PICKABLE, "ar", 3f, id => { });
             Wait(0.1);
             Tiles("this phone picks", -1);
+        }
+
+        /// Who bought no gun at the counter has the side arm in the gun's place too: it is shown once, in hand or not.
+        [Test]
+        public void WithoutAGunTheSideArmIsShownOnce()
+        {
+            Begin(false, 1);
+            side.Player.Kit = new[] { HudKit.SIDEARM, "fists", HudKit.SIDEARM };
+            var vs = new GVec2(1600f, 720f);
+            side.Hud.Size = new Vector2(1600f, 720f);
+            for (int held = 0; held < 3; held++)
+            {
+                side.Player.CurrentNow = held;
+                Wait(0.1);
+                Tiles("weapon " + held + " in hand", HudKit.CYCLE.ToList().IndexOf(held));
+                Canvas2D gun = HudRedrawTests.Canvases(side.Hud).Find(c => c.name == "Hud Gun");
+                var ci = new RecordingCanvas(gun.Metrics);
+                gun.DrawTo(ci);
+                Texture2D arm = HudDraw.WeaponTex(HudKit.Def(HudKit.SIDEARM));
+                int shown = 0;
+                for (int i = 0; i < 3; i++)
+                {
+                    Rect tile = Of(HudLayout.WeaponSlot((GDict)side.Hud.Layout["weapons"], vs, i));
+                    if (ci.Calls.Exists(k => k.Op == "draw_texture_rect" && ReferenceEquals(k["texture"], arm) && tile.Contains(((Rect)k["rect"]).center)))
+                        shown++;
+                }
+                Assert.That(shown, Is.EqualTo(1), "weapon " + held + " in hand");
+            }
         }
 
         /// Each tile has a picture or a word in it, and `held` alone the line of the weapon in hand.
@@ -653,8 +685,8 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(Glyph("Hud fire_r") / full, Is.InRange(0.55f, 0.8f), "FIRE before the round");
         }
 
-        /// Knocked down no button of the fight works: each is as pale as an empty one, and as bright as before when the man
-        /// is up again. The gear and the free look are not of the fight.
+        /// Knocked down no button of the fight works: what he crawls with is as pale as an empty one, the scope, the items, RELOAD and
+        /// SWITCH are away, and all are as bright as before when the man is up again. The gear and the free look are not of the fight.
         [Test]
         public void AKnockedMansButtonsArePale()
         {
@@ -670,7 +702,10 @@ namespace WolfArena.UI.Hud.Tests
             side.Me.KnockedNow = true;
             Wait(0.1);
             foreach (string id in fight)
-                Assert.That(Glyph("Hud " + id) / up[id], Is.InRange(0.55f, 0.8f), id + " of a knocked man");
+                if (Array.IndexOf(new[] { "scope", "medkit", "wall", "grenade", "reload", "swap" }, id) >= 0)
+                    Assert.That(Glyph("Hud " + id), Is.EqualTo(0f), id + " of a knocked man is away");
+                else
+                    Assert.That(Glyph("Hud " + id) / up[id], Is.InRange(0.55f, 0.8f), id + " of a knocked man");
             Assert.That(Glyph("Hud settings"), Is.EqualTo(gear).Within(1e-4f), "the gear works as ever");
             side.Me.KnockedNow = false;
             Wait(0.1);

@@ -86,6 +86,13 @@ namespace WolfArena.UI.Hud.Tests
         }
 
         [Test]
+        public void AWallWithNoPlaceSaysNoRoom()
+        {
+            player.RefuseWall();
+            AssertNoRoom("WALL refused");
+        }
+
+        [Test]
         public void ACrouchTheBodyHasNoRoomForSaysNoRoom()
         {
             player.RoomForStance = false;

@@ -31,6 +31,7 @@ namespace WolfArena.UI
         string netNote = "";
         double netRefreshT;
         string friendQuery = "";
+        bool askedNothing;              // the search was pressed with nothing in its field
         bool dirOn;
         string placeKind = "";
         float placeScroll;
@@ -86,6 +87,7 @@ namespace WolfArena.UI
             if (kind != "friends" && kind != "requests")
                 kind = "online";
             netKind = kind;
+            askedNothing = false;
             scrollBack = back && placeKind == kind ? placeScroll : -1f;
             scrollWait = 2;
             Link.StartLobby();
@@ -183,6 +185,7 @@ namespace WolfArena.UI
             Action search = () =>
             {
                 friendQuery = SocialTexts.FriendQuery(le.Text, Game);
+                askedNothing = friendQuery == "";
                 AskWholeId();
                 netSig = "-";
                 Refresh();
@@ -508,6 +511,13 @@ namespace WolfArena.UI
                     netList.AddChild(hl);
                 }
             }
+            else if (askedNothing)
+            {
+                var type = SocialKit.Wrapped(SocialTexts.TYPE_FIRST, 18, UiKit.TEXT, "semi");
+                type.name = "SearchEmpty";
+                UiLayout.SetSizeFlagsHorizontal(type, UiLayout.SIZE_EXPAND_FILL);
+                netList.AddChild(type);
+            }
             GDict friends = FriendsMap();
             if (friends.IsEmpty())
             {
@@ -598,8 +608,8 @@ namespace WolfArena.UI
             }
         }
 
-        /// <summary>_on_net_invited: a challenge came in: the popup at once, unless the open one is busy (a question
-        /// waiting for its answer, a text being typed): then it shows as soon as that one closes.</summary>
+        /// <summary>_on_net_invited: a challenge came in: the popup at once. Not as Godot (Tools/ported_from/pages.txt): an open
+        /// window is not taken away; a notice says who challenges, and the popup shows when that window closes.</summary>
         void OnInvited(string who)
         {
             if (!InviteTeam().IsEmpty() && !GameState.TEAMS_ONLINE)
@@ -610,18 +620,28 @@ namespace WolfArena.UI
             s.Play("ui_select", 0.0);
             if (GV.Truthy(Game.Settings.Get("vibration", true)))
                 s.Vibrate(250);
-            if (PopupBusy())
-                return;
-            ShowChallenge(who);
+            if (Dialogs.Modal == null)
+                ShowChallenge(who);
+            else
+                s.Toast(SocialTexts.ChallengeText(who, InviteTeam())[1], "TAP TO ANSWER", FromTheNotice, "v_friend_add");
         }
 
-        /// <summary>_popup_busy: the open popup must not be replaced (a confirmation, a text field in use).</summary>
+        /// <summary>The notice over an open window, tapped: the window makes room for the challenge (not a busy one: the challenge
+        /// waits for it).</summary>
+        void FromTheNotice()
+        {
+            if (Link.HasInvite() && !PopupBusy())
+                ShowChallenge(GV.Str(Link.InviteFrom().Get("name", "PLAYER")));
+        }
+
+        /// <summary>_popup_busy: the open popup must not be replaced (a confirmation, a text field in use; a coins page: an order may be
+        /// on it).</summary>
         public bool PopupBusy()
         {
             var m = Dialogs.Modal;
             if (m == null)
                 return false;
-            if (m.Q<UiButton>("ConfirmOk") != null)
+            if (m.Q<UiButton>("ConfirmOk") != null || PopupFrames.IsCoins(m))
                 return true;
             bool busy = false;
             m.Query<UiLineEdit>().ForEach(le =>
@@ -658,9 +678,13 @@ namespace WolfArena.UI
             netList = null;
             string[] words = SocialTexts.ChallengeText(who, InviteTeam());
             UiBox v = Dialogs.OpenModal(words[0], 680f);
+            bool accepted = false;
             Action decline = () =>
             {
-                Link.Answer(false);
+                if (accepted)
+                    Link.CallOffAccepted();      // (CONNECTING: the duel is still on its way)
+                else
+                    Link.Answer(false);
                 Dialogs.CloseModal();
             };
             Dialogs.OnBack = decline;
@@ -685,7 +709,9 @@ namespace WolfArena.UI
                     s.Env.ShowUpdatePanel?.Invoke();
                     return;
                 }
+                accepted = true;
                 yes.Disabled = true;
+                block.Disabled = true;           // (the challenge is answered: DECLINE or X ends it now)
                 UiKit.SetCaption(yes, "CONNECTING");
                 Link.Answer(true);
             };

@@ -76,11 +76,12 @@ namespace WolfArena.UI
         }
 
         /// <summary>_layout_table's width: min(vw - 80, 1120), vw the screen's width once over 10 px (none yet: NaN), else
-        /// the canvas's (get_viewport_rect().size.x); `more`: what its rows have over Godot's (ReportRoom).</summary>
+        /// the canvas's (get_viewport_rect().size.x); `more`: what its rows have over Godot's (ReportRoom). With two signs at a row's
+        /// end a narrow screen gives it all but 12 at each side.</summary>
         public static float TableWidthFor(float screenWidth, float canvasWidth, float more = 0f)
         {
             float vw = screenWidth > 10f ? screenWidth : canvasWidth;
-            return Mathf.Min(vw - 80f, 1120f + more);
+            return Mathf.Min(vw - (more > 2f * REPORT_W ? 24f : 80f), 1120f + more);
         }
 
         // ---------------------------------------------------------------------------------------- _desaturate

@@ -237,7 +237,7 @@ namespace WolfArena.UI.Tests
         {
             BGoesIntoATeam(room.Third());
             PhoneLobby b = BTypesTheId();
-            Assert.That(b.Title, Is.EqualTo("LEAVE YOUR GROUP?"));
+            Assert.That(b.Title, Is.EqualTo("LEAVE YOUR TEAM?"));
             b.Tap("ConfirmOk");
             Pass(12.0);
             Assert.That((Seen(b, "JoinQuiet"), Seen(b, "JoinCancel"), room.B.C.InGroup()), Is.EqualTo((true, true, true)));
@@ -252,7 +252,7 @@ namespace WolfArena.UI.Tests
         {
             BGoesIntoATeam(room.Third());
             PhoneLobby b = BTypesTheId(RoomPhones.PIN);
-            Assert.That(b.Title, Is.EqualTo("LEAVE YOUR GROUP?"));
+            Assert.That(b.Title, Is.EqualTo("LEAVE YOUR TEAM?"));
             b.Tap("ConfirmOk");
             room.Relay.Return(room.A);
             room.Until(() => room.B.C.JoinState == "wrong", "the room says that it has a password");

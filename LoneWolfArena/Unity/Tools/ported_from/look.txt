@@ -167,7 +167,7 @@ NEW IN UNITY, no Godot source (the game's own look): THE LOADING PAGE
   no hatching, no spark. The words stand at the lower left over it, 48 px from the side: at boot one line of 30 px (it
   was 16 px in the middle); before a match the arena's name (46 px), the match's own card with the mode under it (it
   was at the upper left) and the percent (38 px) with LOADING beside it, in place of "LOADING <mode> (<arena>)...".
-  One tip at the right of the percent, on two lines where it needs them. The topic's drawing stands more to the right
+  One short tip at the right of the percent, on one line (Tools/ported_from/ui3.txt). The topic's drawing stands more to the right
   (from 42 to 79 % of the width), on a plate with the house cut in place of a white frame; the one about the rounds
   shows the match's own score strip with its drops. The picture grows dark from 60 % of its height down (it was 86 %),
   for the words.

@@ -315,7 +315,16 @@ namespace WolfArena.Game.Online
         /// fighter.gd eye_height(): the stance's eye height over the feet.
         public float EyeHeight => (float)FighterMotion.EyeHeight((MotionStance)(int)stance);
 
-        // the stance's eye height against the standing one's (the hit boxes come down with the body)
-        float StanceShare() => (float)(FighterMotion.EyeHeight((MotionStance)(int)stance) / FighterMotion.EYE_HEIGHT);
+        // how much of its standing height the stance leaves the head (the hit boxes come down with the body)
+        float StanceShare() => HeadShare[(int)stance];
+
+        static readonly float[] HeadShare = { 1f, Head(MotionStance.Crouch), Head(MotionStance.Prone) };
+
+        static float Head(MotionStance s)
+        {
+            StandInSkeleton.Zone(s, HitZone.HeadIndex, out GVec3 at, out _, out _, out _);
+            StandInSkeleton.Zone(MotionStance.Stand, HitZone.HeadIndex, out GVec3 stands, out _, out _, out _);
+            return at.y / stands.y;
+        }
     }
 }

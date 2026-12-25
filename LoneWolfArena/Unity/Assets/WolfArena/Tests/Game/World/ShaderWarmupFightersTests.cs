@@ -115,6 +115,38 @@ namespace WolfArena.Game.Tests.World
             return false;
         }
 
+        /// The warm-up behind a page that is seen (ShaderWarmup.Gentle.cs): after the hall's frame each fighter has one of his own, then
+        /// the stage opens; the same ones at the same places.
+        [Test]
+        public void Gently_AFighterAFrame()
+        {
+            static List<string> Who(ShaderWarmup w)
+            {
+                var who = new List<string>();
+                foreach (CharacterModel m in w.Models)
+                    who.Add(m.Bundle + (m.Outlined ? " outlined " : " ") + m.transform.localPosition.ToString("F4"));
+                return who;
+            }
+
+            warm = ShaderWarmup.Create();
+            warm.Ready();
+            List<string> atOnce = Who(warm);
+            Assert.That(atOnce.Count, Is.GreaterThanOrEqualTo(4));
+            warm.Free();
+            Object.DestroyImmediate(warm.gameObject);
+            warm = ShaderWarmup.CreateGently();
+            warm.Tick();
+            Assert.That((warm.Map != null, warm.Models.Count), Is.EqualTo((true, 0)), "the hall first");
+            for (int i = 1; i <= atOnce.Count; i++)
+            {
+                warm.Tick();
+                Assert.That((warm.Models.Count, warm.Camera == null), Is.EqualTo((i, true)), "frame " + i);
+            }
+            warm.Tick();
+            Assert.That(warm.Camera != null && warm.Stage.gameObject.activeInHierarchy, Is.True, "then the stage opens");
+            Assert.That(Who(warm), Is.EqualTo(atOnce));
+        }
+
         /// _ready's fighters for a profile in each outfit: the player's twice (the enemy outlined), then NIGHT ALPHA's and
         /// BLAZE RUNNER's bodies twice each (the second outlined) but the one the player wears (bundle_info: an unknown id
         /// is ROOKIE's). At the golden's pin (19eeff1, before WARM_OPEN_BODY) Godot built the first four of a ROOKIE
