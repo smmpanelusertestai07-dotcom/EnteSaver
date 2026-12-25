@@ -737,6 +737,7 @@ export async function run(argv, {
     tell(`   the day ${row.day}, as it was at ${when} UTC: ${v.over ? 'its part is used up, closed until 00:00 UTC' : v.open ? 'open' : 'the matches under way hold the rest of it'}; ${v.matches} matches begun, ${v.under} under way${v.most ? `, one of ${v.most} still fits` : v.over ? '' : ', no other one fits'}`);
     for (const u of Object.keys(UNITS)) tell(`      ${UNITS[u].padEnd(30)} ${number(used[u]).padStart(10)} of ${number(v.share[u])}`);
     if (v.ratio !== 1) tell(`      (${v.ratio} messages at a socket counted as one request)`);
+    if (v.turned > 0) tell(`      (besides, ${number(v.turned)} request${v.turned > 1 ? 's were' : ' was'} turned away at the front: no right way in, or too many from one caller. They close nothing)`);
   };
 
   /** How many matches of 1 v 1 still fit today, in plain words. */

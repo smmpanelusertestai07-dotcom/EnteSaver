@@ -10,6 +10,7 @@ import http from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { Log, LogLevel, Miniflare, convertV4MiniflareOptions } from 'miniflare';
+import { CALLS_A_MINUTE, Callers } from '../cf_count.js';
 import { ALLOWANCE, SHARE, cronDue, makeDay, matchCost, nextDue, nothing, usedOf } from '../cf_day.js';
 import { wrongWays } from '../check.mjs';
 import { cronDue as machineDue } from '../world.mjs';
@@ -42,11 +43,13 @@ export default { fetch: (req, env) => env.O.get(env.O.idFromName('one')).fetch(r
 export class O extends DurableObject {
   fetch(req) {
     if (req.headers.get('upgrade') !== 'websocket') return new Response('websocket only', { status: 426 });
+    if (new URL(req.url).pathname === '/v1/match/nobody') return new Response(null, { status: 404 });
     const [here, there] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(there);
     there.send(JSON.stringify({ path: new URL(req.url).pathname, headers: Object.fromEntries(req.headers), cf: req.cf ?? null }));
     const mqtt = (req.headers.get('sec-websocket-protocol') ?? '').includes('mqtt');
-    return new Response(null, { status: 101, webSocket: here, headers: mqtt ? { 'sec-websocket-protocol': 'mqtt' } : {} });
+    const away = new URL(req.url).pathname === '/v1/match/gone' ? { 'x-world-away': '1' } : {};
+    return new Response(null, { status: 101, webSocket: here, headers: mqtt ? { 'sec-websocket-protocol': 'mqtt' } : away });
   }
   webSocketMessage(ws, msg) {
     if (msg === 'close me') ws.close(4001, 'as asked');
@@ -300,6 +303,56 @@ test('the requests are counted in batches, and past the share the world is close
   for (const path of ['/', '/v1/status', `/${GATE}x/v1/status`]) assert.equal((await ask(w.front, 'GET', path)).status, 404, path);
   assert.equal(await w.asked(), before, 'nothing behind the front is asked any more');
   assert.ok((await w.day('look')).asks - d.asks <= 1, 'and the day is not asked again and again');
+});
+
+test('one caller has so many requests a minute; an IPv6 network is one caller, and no address is kept', () => {
+  let t = 60000 * 1000 + 5000;
+  const c = new Callers(() => t);
+  const times = (n, ip) => Array.from({ length: n }, () => c.tooMany(ip));
+  assert.ok(!times(CALLS_A_MINUTE, '203.0.113.5').some(Boolean));
+  assert.deepEqual([c.tooMany('203.0.113.5'), c.tooMany('203.0.113.6'), c.tooMany('198.51.100.5')], [true, false, false]);
+  assert.ok(!times(CALLS_A_MINUTE / 2, '2001:db8:1:2:aaaa::1').some(Boolean));
+  assert.ok(!times(CALLS_A_MINUTE / 2, '2001:db8:1:2::7').some(Boolean));
+  assert.deepEqual([c.tooMany('2001:db8:1:2:3:4:5:6'), c.tooMany('2001:db8:1:3::7'), c.tooMany('2001:db8::7'), c.tooMany('::1')], [true, false, false, false]);
+  assert.ok([...c.seen.keys()].every((k) => Number.isInteger(k)), 'numbers, and nothing that reads like an address');
+  const before = [...c.seen.keys()];
+  t += 60000;
+  assert.equal(c.tooMany('203.0.113.5'), false, 'the next minute is a new one');
+  assert.deepEqual([c.seen.size, before.includes([...c.seen.keys()][0])], [1, false], 'and nothing of the last one is there, nor is he the same number');
+  // (from very many addresses: the memory stays small)
+  for (let i = 0; i < 20000; i++) c.tooMany(`10.${i >> 16}.${i >> 8 & 255}.${i & 255}`);
+  assert.ok(c.seen.size <= 5000);
+});
+
+test('who has no right way in, or comes too often, closes the world for nobody', async (t) => {
+  const w = await start(t, { allowance: small({ requests: 1000 }) });              // (so its share is 400)
+  const from = (ip, path) => w.edge(path, { headers: { 'x-caller': ip } });
+  const right = `/${GATE}/v1/status`;
+  let wrong = 0;
+  for (let last = 404; last === 404 && wrong < 1400; wrong += 20) {
+    const r = await Promise.all(Array.from({ length: 20 }, (_, i) => from('203.0.113.5', i % 2 ? '/' : `/${GATE}x/v1/status`)));
+    last = Math.max(...r.map((x) => x.status));
+  }
+  assert.ok(wrong >= CALLS_A_MINUTE, `429 after ${wrong}`);
+  // (the first request that counts tells the day about all of them)
+  assert.equal((await from('203.0.113.6', right)).status, 200, 'another caller does not notice');
+  const d = await w.day('look');
+  assert.deepEqual([d.n.requests, d.over, d.turned], [1, false, wrong]);
+  // (nor does somebody who knocks at rooms in which he has no seat: a room's address has no gate)
+  for (const [name, status] of [['nobody', 404], ['gone', 101], ['nobody', 404], ['gone', 101], ['gone', 101]]) {
+    assert.equal((await ask(w.front, 'GET', `/v1/match/${name}`, { headers: UPGRADE() })).status, status);
+  }
+  for (let i = 0; i < 6; i++) await Promise.all(Array.from({ length: 20 }, () => from('203.0.113.6', right)));
+  for (const end = Date.now() + 60000; (await w.day('look')).turned < wrong + 5 && Date.now() < end; await sleep(200));
+  assert.equal((await w.day('look')).turned, wrong + 5);
+  const before = await w.asked();
+  for (let i = 0; i < 1300; i++) {
+    const r = await from('203.0.113.5', right);
+    if (r.status !== 429) continue;                         // (a new minute has begun: he comes too often again)
+    assert.deepEqual([(await r.json()).err, Number(r.headers.get('retry-after')) <= 60, i === 0 ? await w.asked() - before : 0], ['slow', true, 0], 'nobody behind the front is asked for him');
+    return;
+  }
+  assert.fail('he was never too many');
 });
 
 test('while the matches under way hold the rest of the day, their sockets get in and nothing else does', async (t) => {

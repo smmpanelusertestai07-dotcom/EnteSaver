@@ -904,9 +904,10 @@ test('status: the parts, the database and the day', async (t) => {
   assert.match(r.text, /requests of Workers {17}1,204 of 40,000\n/);
   assert.match(r.text, /requests of their objects {10}19,090 of 40,000\n/);
   assert.match(r.text, /GB-seconds of the objects {14}44 of 5,200\n/);
+  assert.doesNotMatch(r.text, /turned away/);
   assert.match(r.text, /TODAY: no match of 1 v 1 fits any more \(/, 'one was played, and the one under way is counted to its end');
-  wrote(d, { ratio: 20 });
-  assert.match((await d.tool('status')).text, /\n {3}TODAY: 36 more matches of 1 v 1 fit, when nothing else is played \(/, 'twenty messages as one');
+  wrote(d, { ratio: 20, turned: 1204 });
+  assert.match((await d.tool('status')).text, /\n {6}\(besides, 1,204 requests were turned away at the front: [^\n]*They close nothing\)\n {3}TODAY: 36 more matches of 1 v 1 fit, when nothing else is played \(/, 'twenty messages as one');
   wrote(d, { under: 0, sizes: [], n: nothing() });
   assert.match((await d.tool('status')).text, /\n {3}TODAY: 2 more matches of 1 v 1 fit, /);
   wrote(d, { over: true, open: false, most: 0, under: 0, sizes: [], ratio: 20 });

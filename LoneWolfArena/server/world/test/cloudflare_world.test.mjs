@@ -128,15 +128,16 @@ test('check.mjs plays its match on it, and the day knows what it cost', async (t
   // (a room stays open for a while after its result, and the front tells what it counted a while after it came)
   await until('all of it is counted', async () => {
     const x = await dayOf(w);
-    return x.under === 0 && x.n.requests >= 40;
+    return x.under === 0 && x.n.requests + x.turned >= 40;
   }, 60000);
   const d = await dayOf(w);
-  t.diagnostic(`${JSON.stringify(d.n)} in ${went.toFixed(0)} s, ${d.matches} match(es)`);
+  t.diagnostic(`${JSON.stringify(d.n)} and ${d.turned} turned away in ${went.toFixed(0)} s, ${d.matches} match(es)`);
   assert.ok(d.matches >= 1 && d.under === 0, 'the match is counted, and it is over');
   // (what the phones sent while they played, and a little before and after it: how much that is, the machine's pace says)
   assert.ok(r.sent > 0 && d.n.messages >= r.sent && d.n.messages < 2 * 60 * 80 * d.matches, `${d.n.messages} messages, ${r.sent} of them in the 12 s`);
   assert.ok(d.n.ms > 12000 && d.n.ms < 1000 * 200 * d.matches, `${d.n.ms} ms awake`);
-  assert.ok(d.n.requests >= 40 && d.n.shelfWritten >= 5 && d.n.dbRead > 0 && d.n.dbWritten >= 2, JSON.stringify(d.n));
+  // (the check knocks at every wrong way as well: those are a sum of their own)
+  assert.ok(d.n.requests >= 10 && d.turned >= 10 && d.n.shelfWritten >= 5 && d.n.dbRead > 0 && d.n.dbWritten >= 2, JSON.stringify(d.n));
   assert.deepEqual([d.open, d.over], [true, false]);
   assert.deepEqual([...new Set(w.outside)], ['GET https://www.cloudflare.com/cdn-cgi/trace'], 'the matchmaker looks where it stands; no Worker called anything else outside');
   // the clock: wa-api's sweep ran without any cron trigger
