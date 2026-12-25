@@ -266,8 +266,8 @@ export const SAMPLES = [
       ],
     },
   ],
-  ['bay', 's2c', { type: S.BAY, alive: 17, place: 0, kills: 2, order: [3, 8, 5], places: [] }],
-  ['bay_over', 's2c', { type: S.BAY, alive: 1, place: 3, kills: 0, order: [3, 8, 5, 6, 2, 0, 7, 4, 1], places: [3, 1, 0, 2] }],
+  ['bay', 's2c', { type: S.BAY, alive: 17, place: 0, kills: 2, side: 6, vest: 1, helmet: 2, order: [3, 8, 5], places: [] }],
+  ['bay_over', 's2c', { type: S.BAY, alive: 1, place: 3, kills: 0, side: 255, vest: 0, helmet: 0, order: [3, 8, 5, 6, 2, 0, 7, 4, 1], places: [3, 1, 0, 2] }],
   [
     'things',
     's2c',
@@ -296,7 +296,7 @@ function badOnes(good) {
   raw('unknown_type', 'c2s', [0x7f], 'UNKNOWN_TYPE');
   raw('server_type_from_client', 'c2s', [S.KICK, 1], 'UNKNOWN_TYPE');
   raw('unknown_type_s2c', 's2c', [0x9f, 0], 'UNKNOWN_TYPE');
-  raw('bay_ten_places', 's2c', [S.BAY, 9, 0, 0, 10, 0, 1, 2, 3, 4, 5, 6, 7, 8, 0, 0], 'MALFORMED');
+  raw('bay_ten_places', 's2c', [S.BAY, 9, 0, 0, 255, 0, 0, 10, 0, 1, 2, 3, 4, 5, 6, 7, 8, 0, 0], 'MALFORMED');
   raw('hello_proto_2', 'c2s', [C.HELLO, 2, 2, 0, 1, 0, 0x41], 'BAD_VERSION');
   raw('hello_proto_0_short', 'c2s', [C.HELLO, 0], 'BAD_VERSION');
   raw('welcome_proto_2', 's2c', [S.WELCOME, 2, ...new Array(26).fill(0)], 'BAD_VERSION');

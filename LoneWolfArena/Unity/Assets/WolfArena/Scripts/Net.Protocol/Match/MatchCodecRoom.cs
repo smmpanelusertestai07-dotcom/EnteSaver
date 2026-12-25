@@ -362,6 +362,9 @@ namespace WolfArena.Net.Protocol.Match
             d.Alive = r.U8();
             d.Place = r.U8();
             d.Kills = r.U8();
+            d.Side = r.U8();
+            d.Vest = r.U8();
+            d.Helmet = r.U8();
             int order = r.U8();
             if (order > MatchProtocol.BayFields) return false;
             for (int i = 0; i < order; i++) d.Order[i] = r.U8();
@@ -745,6 +748,9 @@ namespace WolfArena.Net.Protocol.Match
             w.U8(d.Alive);
             w.U8(d.Place);
             w.U8(d.Kills);
+            w.U8(d.Side);
+            w.U8(d.Vest);
+            w.U8(d.Helmet);
             w.U8((byte)d.OrderCount);
             for (int i = 0; i < d.OrderCount; i++) w.U8(d.Order[i]);
             w.U8((byte)d.PlaceCount);

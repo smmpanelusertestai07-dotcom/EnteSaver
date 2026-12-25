@@ -4,11 +4,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { C, KICK, PHASE, S, encodeClient, decodeClient, encodeServer, decodeServer, q } from '../src/core/codec.js';
 import { BAY_WORLD, fieldAt } from '../src/core/bay/map.js';
-import { KIND } from '../src/core/bay/loot.js';
+import { BayLoot, KIND } from '../src/core/bay/loot.js';
 import { LOOK_S } from '../src/core/bay/match.js';
 import { LAST_S } from '../src/core/bay/water.js';
 import { CROWD, SIGHT_M, THINGS_M } from '../src/core/bay/told.js';
-import { WEAPONS } from '../src/core/gen/weapons.js';
+import * as CB from '../src/core/combat.js';
+import { ARMOUR, WEAPONS } from '../src/core/gen/weapons.js';
 import { LIMITS } from '../src/core/room.js';
 import { allIn, bayRoom, village, walker } from './bay_kit.mjs';
 import { Phone, join, makeRoom, play, restart } from './room_harness.mjs';
@@ -34,7 +35,8 @@ test('each lands at a place of his own, with empty hands, looks inland for ten s
     const l = BAY_WORLD.landings.findIndex((o) => Math.hypot(o.x - f.m.body.x, o.z - f.m.body.z) < 0.1);
     at.add(l);
     assert.ok(-Math.sin(f.m.yaw) * -f.m.body.x + -Math.cos(f.m.yaw) * -f.m.body.z > 0, 'he looks inland');
-    assert.deepEqual([f.gunId, f.current, f.medkits, f.walls, f.frags], [255, 1, 1, 0, 0]);
+    assert.deepEqual([f.gunId, f.side, f.current, f.medkits, f.walls, f.frags], [255, 255, 1, 0, 0, 0]);
+    assert.deepEqual([f.vestLevel, f.helmetLevel, f.vest, f.helmet], [0, 0, 0, 0]);
   }
   assert.equal(at.size, 20);
   assert.ok(!at.has(-1));
@@ -53,11 +55,13 @@ test('each lands at a place of his own, with empty hands, looks inland for ten s
 
 test('out is out: the places count from the end, the bundle lies there, the last one has won and the room closes', () => {
   const x = fight(4), { m, phones } = x;
-  m.fighters[2].gunId = 1;
+  Object.assign(m.fighters[2], { gunId: 1, side: 6, medkits: 1, vestLevel: 2, helmetLevel: 1 });
+  m.fighters[2].weapons[0].set(1); m.fighters[2].weapons[2].set(6);
   down(x, 2, 0);
   assert.deepEqual([m.fighters[2].place, m.fighters[2].alive, m.fighters[2].knocked], [4, false, false]);
   const b = m.fighters[2].m.body, near = m.loot.things.filter((t) => t && Math.hypot(t.x - b.x, t.z - b.z) < 1);
-  assert.deepEqual(near.map((t) => t.kind).sort(), [KIND.GUN, KIND.MEDKIT]);
+  assert.deepEqual(near.map((t) => t.kind).sort(), [KIND.GUN, KIND.GUN, KIND.MEDKIT, KIND.VEST, KIND.HELMET]);
+  assert.deepEqual(near.filter((t) => t.kind >= KIND.VEST).map((t) => t.count).sort(), [1, 2], 'each as good as he wore it');
   play(x.host, x.room, phones, 6);
   assert.deepEqual([phones[2].last(S.BAY).place, phones[0].last(S.BAY).alive, phones[0].last(S.BAY).kills], [4, 3, 1]);
   phones[0].send({ type: C.LEAVE });                       // out at that moment
@@ -151,15 +155,37 @@ test('things: walked over and had, a gun changed only when asked for, dropped, n
   play(host, room, phones, 8, () => ({ hand: 1 }));
   assert.equal(a.gunId, 5, 'his own gun stays');
   assert.equal(a.weapons[0].reserve, 5 + 2 * WEAPONS[5].mag);
-  assert.deepEqual([a.medkits, L.things.find((t) => t?.kind === KIND.MEDKIT && t.x === at.x && t.z === at.z).count], [3, 3]);
+  assert.deepEqual([a.medkits, L.things.find((t) => t?.kind === KIND.MEDKIT && t.x === at.x && t.z === at.z).count], [3, 2]);
   phones[1].send({ type: C.TAKE, id: ar });
   assert.deepEqual([b.gunId, phones[1].last(S.ERROR).about], [255, C.TAKE], 'who does not stand there has nothing');
+  // the second gun into the free hand, a third in place of the one he holds; which hand he holds is his to say
+  const lies = (gun) => L.things.filter((t) => t?.gun === gun && Math.hypot(t.x - at.x, t.z - at.z) < 1).length;
+  const holds = () => [a.gunId, a.side, a.current, phones[0].last(S.BAY).side];
   phones[0].send({ type: C.TAKE, id: ar });
-  assert.equal(a.gunId, 0);
-  assert.equal(L.things.filter((t) => t?.gun === 5 && Math.hypot(t.x - at.x, t.z - at.z) < 1).length, 1, 'the other one lies there');
+  play(host, room, phones, 6, () => ({ hand: 1 }));
+  assert.deepEqual(holds(), [5, 0, 0, 0]);
+  play(host, room, phones, 6, () => ({ hand: 2 }));
+  const ak = L.put({ kind: KIND.GUN, gun: 6, ammo: 11, reserve: 30, ...at });
+  phones[0].send({ type: C.TAKE, id: ak });
+  play(host, room, phones, 6, () => ({ hand: 2 }));
+  assert.deepEqual([...holds(), a.weapons[2].ammo, lies(0), lies(5)], [5, 6, 2, 6, 11, 1, 0]);
+  L.put({ kind: KIND.ROUNDS, ...at });
+  play(host, room, phones, 40, () => ({ hand: 0 }));
+  assert.deepEqual([...holds(), a.weapons[0].reserve, a.weapons[2].reserve], [5, 6, 0, 6, WEAPONS[5].reserve, 30 + 2 * WEAPONS[6].mag], 'a box fills both');
+  assert.equal(phones[0].last(S.SNAPSHOT).me.sideReserve, 90);
+  L.put({ kind: KIND.ROUNDS, ...at });
+  play(host, room, phones, 8, () => ({ hand: 0 }));
+  L.put({ kind: KIND.ROUNDS, ...at });
+  play(host, room, phones, 8, () => ({ hand: 0 }));
+  assert.equal(L.things.filter((t) => t?.kind === KIND.ROUNDS && t.x === at.x).length, 1, 'who carries all he can leaves it');
   phones[0].send({ type: C.DROP, what: 0 });
-  play(host, room, phones, 12, () => ({ hand: 1 }));
-  assert.equal(a.gunId === 5 || a.gunId === 255, true);
+  play(host, room, phones, 8, () => ({ hand: 0 }));
+  assert.deepEqual([...holds(), lies(5)], [6, 255, 0, 255, 1], 'the other one comes into the first hand');
+  play(host, room, phones, 8, () => ({ hand: 2 }));
+  assert.equal(a.current, 0, 'nothing is in the second');
+  phones[0].send({ type: C.DROP, what: 0 });
+  play(host, room, phones, 8, () => ({ hand: 0 }));
+  assert.deepEqual([...holds(), lies(6)], [255, 255, 1, 255, 1]);
   put(a, at.x, at.y, at.z); put(b, at.x + 0.9, at.y, at.z);
   a.medkits = b.medkits = 0;
   L.put({ kind: KIND.MEDKIT, ...at });
@@ -167,6 +193,40 @@ test('things: walked over and had, a gun changed only when asked for, dropped, n
   assert.equal(a.medkits + b.medkits >= 1, true);
   phones[1].send({ type: C.DROP, what: 9 });
   assert.equal(phones[1].code, null, 'a word it does not know is no fault of the line');
+});
+
+test('a vest and a helmet: the better one is put on, the old one lies there, and a hit costs what they let through', () => {
+  const x = fight(3), { m, phones, host, room } = x, [a, b] = m.fighters, L = m.loot, at = { x: 0, y: 8.05, z: 148 };
+  put(a, at.x, at.y, at.z);
+  const wears = () => [a.vestLevel, a.helmetLevel, phones[0].last(S.BAY).vest, phones[0].last(S.BAY).helmet];
+  const hit = (zone) => { const was = a.hp; CB.takeDamage(m, a, 60, zone, b, CB.CAUSE.GUN); const cost = was - a.hp; a.hp = a.hpMax; return cost; };
+  const bare = [hit(CB.ZONE.BODY), hit(CB.ZONE.HEAD)];
+  const lay = (kind, count) => { L.put({ kind, count, ...at }); play(host, room, phones, 8); };
+  const lies = (kind) => L.things.filter((t) => t?.kind === kind && Math.hypot(t.x - at.x, t.z - at.z) < 1).map((t) => t.count);
+  lay(KIND.VEST, 1); lay(KIND.HELMET, 2);
+  assert.deepEqual(wears(), [1, 2, 1, 2]);
+  assert.deepEqual([a.vest, a.helmet], [0.18, ARMOUR.HELMET_REDUCTION], 'the shares the phone counts with');
+  for (const [i, zone] of [CB.ZONE.BODY, CB.ZONE.HEAD].entries()) {
+    const cost = hit(zone);
+    assert.equal(cost, CB.hitPoints(60, zone, a.vest, a.helmet));
+    assert.ok(cost <= bare[i]);
+  }
+  lay(KIND.HELMET, 1);
+  assert.deepEqual([...wears(), ...lies(KIND.HELMET)], [1, 2, 1, 2, 1], 'nobody puts on a worse one');
+  lay(KIND.VEST, 2);
+  assert.deepEqual([...wears(), ...lies(KIND.VEST)], [2, 2, 2, 2, 1]);
+  assert.equal(a.vest, ARMOUR.VEST_REDUCTION);
+});
+
+test('what lies there: each place\'s share, more of it and better in the middle and upstairs', () => {
+  const n = new Array(7).fill(0), good = [0, 0];
+  for (let seed = 1; seed <= 20; seed++) for (const t of new BayLoot(new CB.Rng(seed)).things) {
+    n[t.kind]++;
+    if (t.kind >= KIND.VEST) good[t.count - 1]++;
+  }
+  const keeps = BAY_WORLD.loot.filter((l) => l.worth === 3).length > 0 ? new Set(BAY_WORLD.loot.filter((l) => l.worth === 3).map((l) => fieldAt(l.x, l.z))).size : 0;
+  assert.deepEqual(n.map((k) => k / 20), [32 + keeps, 60 + keeps, 30, 15, 15, 22, 22]);
+  assert.ok(good[1] > 0.2 * (good[0] + good[1]) && good[1] < 0.6 * (good[0] + good[1]), `${good}`);
 });
 
 test('a phone learns of a man only when it could see him, the nearest ten, and of things only near by', () => {
@@ -246,7 +306,7 @@ test('a frag, a boom and a wall far off are nothing to a phone; a wall that stil
 
 test('the new words both ways, and in a hall they are only "not now"', () => {
   for (const msg of [{ type: C.TAKE, id: 639 }, { type: C.DROP, what: 3 }]) assert.deepEqual(decodeClient(encodeClient(msg)), msg);
-  const bay = { type: S.BAY, alive: 12, place: 0, kills: 2, order: [3, 8], places: [] };
+  const bay = { type: S.BAY, alive: 12, place: 0, kills: 2, side: 255, vest: 2, helmet: 0, order: [3, 8], places: [] };
   const things = { type: S.THINGS, gone: [{ id: 5 }], here: [{ id: 7, kind: 0, gun: 11, count: 5, x: q.pos16(-150), y: q.pos16(8), z: q.pos16(193.5) }] };
   for (const msg of [bay, things]) assert.deepEqual(decodeServer(encodeServer(msg)), msg);
   const [ph] = join(makeRoom().room, 2);

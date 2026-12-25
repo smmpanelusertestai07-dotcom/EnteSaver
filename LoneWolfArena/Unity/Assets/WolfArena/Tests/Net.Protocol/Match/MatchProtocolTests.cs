@@ -269,8 +269,8 @@ namespace WolfArena.Net.Protocol.Tests.Match
                     return b.Length > 7 ? MatchProtocol.ResultBytes(b[7]) : -1;
                 case RoomMsg.Bay:
                 {
-                    if (b.Length < 5 || b[4] > MatchProtocol.BayFields || b.Length <= 5 + b[4]) return -1;
-                    return MatchProtocol.BayBytes(b[4], b[5 + b[4]]);
+                    if (b.Length < 8 || b[7] > MatchProtocol.BayFields || b.Length <= 8 + b[7]) return -1;
+                    return MatchProtocol.BayBytes(b[7], b[8 + b[7]]);
                 }
                 case RoomMsg.Things:
                 {

@@ -81,10 +81,11 @@ export class BayTold {
     for (const o of m.fighters) if (o && o.status === 0) alive++;
     const over = m.phase === PHASE.END;
     const msg = {
-      type: S.BAY, alive, place: f.place, kills: Math.min(255, f.stats.kills), order: m.water ? m.water.order.slice(0, m.told) : [],
+      type: S.BAY, alive, place: f.place, kills: Math.min(255, f.stats.kills), side: f.side, vest: f.vestLevel, helmet: f.helmetLevel,
+      order: m.water ? m.water.order.slice(0, m.told) : [],
       places: over ? Array.from(m.fighters, (o) => o?.place ?? 0) : [],
     };
-    const word = `${alive},${f.place},${msg.kills},${m.told},${over}`;
+    const word = `${alive},${f.place},${msg.kills},${f.side},${f.vestLevel},${f.helmetLevel},${m.told},${over}`;
     if (word !== this.word[slot]) {
       this.word[slot] = word;
       this.send(slot, msg);

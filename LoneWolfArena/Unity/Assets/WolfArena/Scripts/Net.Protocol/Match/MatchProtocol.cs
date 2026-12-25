@@ -48,7 +48,7 @@ namespace WolfArena.Net.Protocol.Match
     public enum MatchDrop : byte { Gun = 0, Medkit = 1, Wall = 2, Grenade = 3 }
 
     /// What a thing on the ground of the big map is (THINGS 0x8b).
-    public enum MatchThingKind : byte { Gun = 0, Rounds = 1, Medkit = 2, Wall = 3, Grenade = 4 }
+    public enum MatchThingKind : byte { Gun = 0, Rounds = 1, Medkit = 2, Wall = 3, Grenade = 4, Vest = 5, Helmet = 6 }
 
     /// INPUT's buttons: one tick's u16. Bits 10-15 are 0 (a phone that sets one sends an impossible value).
     public static class MatchButtons
@@ -380,7 +380,7 @@ namespace WolfArena.Net.Protocol.Match
         public const int ErrorBytes = 3;
         public const int ResultHeadBytes = 8;           // + ResultPlayerBytes x count
         public const int ResultPlayerBytes = 8;
-        public const int BayHeadBytes = 6;              // + a byte for each place of the water's order told, one for each slot's place
+        public const int BayHeadBytes = 9;              // + a byte for each place of the water's order told, one for each slot's place
         public const int ThingsHeadBytes = 3;           // + ThingGoneBytes x gone + ThingBytes x here
         public const int ThingGoneBytes = 2;
         public const int ThingBytes = 11;               // id u16, kind, gun, count, pos16 x3

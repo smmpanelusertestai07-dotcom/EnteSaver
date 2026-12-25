@@ -42,11 +42,13 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 if (v.Name != "bay") continue;
                 Assert.That(view.Bay.Told, Is.True);
                 Assert.That((view.Bay.Alive, view.Bay.Place, view.Bay.Kills), Is.EqualTo((17, 0, 2)));
+                Assert.That((view.Bay.Side, view.Bay.Vest, view.Bay.Helmet), Is.EqualTo(((byte)6, 1, 2)));
                 Assert.That(view.Bay.Order.ToArray(), Is.EqualTo(new byte[] { 3, 8, 5 }));
                 Assert.That(view.Bay.Places.Length, Is.EqualTo(0));
             }
             Assert.That(n, Is.EqualTo(3));
             Assert.That(view.Bay.Places.ToArray(), Is.EqualTo(new byte[] { 3, 1, 0, 2 }));
+            Assert.That((view.Bay.Side, view.Bay.Vest, view.Bay.Helmet), Is.EqualTo((MatchProtocol.None, 0, 0)));
             Assert.That(view.Bay.ThingCount, Is.EqualTo(2));
             Assert.That(view.Bay.Has(7) && view.Bay.Has(300), Is.True);
         }

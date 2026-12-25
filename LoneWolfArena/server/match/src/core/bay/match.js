@@ -7,13 +7,12 @@ import * as C from '../combat.js';
 import { LAYER_WORLD } from '../world.js';
 import { DT, MAPS, Match, RESULT_REASON, STATUS, ticksOf } from '../rules.js';
 import { BAY_MAP, BAY_WORLD, regionAt } from './map.js';
-import { BayLoot, CARRY, KIND, LIST, REACH, ROUNDS_MAGS } from './loot.js';
+import { BayLoot, CARRY, HELMET, KIND, LIST, REACH, ROUNDS_MAGS, VEST } from './loot.js';
 import { BayWater, LAST_S, costOf, mayRun, wade, wetAfter } from './water.js';
 
 MAPS[BAY_MAP] = BAY_WORLD;
 export const PLACES = BAY_WORLD.landings.length;
 export const LOOK_S = 10;                          // everybody is there and looks round, nobody moves
-export const START_MEDKITS = 1;
 const TAKE_EVERY = 6;                              // ticks: a man walking over a thing has it within a tenth of a second
 const _hit = { t: 0, nx: 0, ny: 0, nz: 0, box: -1 };
 const LAG_M = 0.6;                                 // m more for one who asked for a gun: what his phone showed him is a moment old
@@ -33,7 +32,7 @@ export class BayMatch extends Match {
     this.goes = [];
     this.told = 0;                                 // so many of the water's order have been told
     this.placed = [];                              // the slots that went out, the first one first
-    for (const f of this.fighters) if (f) { f.place = 0; f.outAt = -1; f.wet = 0; f.depth = 0; }
+    for (const f of this.fighters) if (f) { f.place = 0; f.outAt = -1; f.wet = 0; f.depth = 0; this._bare(f); }
   }
 
   /** A place to land for each slot, by lot: never two on one. */
@@ -50,14 +49,27 @@ export class BayMatch extends Match {
     return out;
   }
 
-  /** With empty hands. */
+  /** With empty hands, no kit and no armour: as everybody steps out of his boat. */
   _place(f) {
     super._place(f);
-    f.gunId = C.NO_WEAPON;
-    f.current = C.FISTS;
     f.wantHand = C.FISTS;
-    f.medkits = START_MEDKITS; f.walls = 0; f.frags = 0;
+    this._bare(f);
     C.syncMove(f);
+  }
+
+  /** f with nothing. Its guns: f.gunId in the first hand (C.GUN), f.side in the second (C.SIDE), never only there. */
+  _bare(f) {
+    f.gunId = f.side = C.NO_WEAPON;
+    f.weapons[C.SIDE].set(C.FISTS_ID);
+    f.current = C.FISTS;
+    f.medkits = f.walls = f.frags = 0;
+    this._wear(f, KIND.VEST, 0);
+    this._wear(f, KIND.HELMET, 0);
+  }
+
+  /** f.vest and f.helmet: the share of a hit they keep off (combat.js), beside them the level that lies there and is told. */
+  _wear(f, kind, level) {
+    if (kind === KIND.VEST) { f.vestLevel = level; f.vest = VEST[level]; } else { f.helmetLevel = level; f.helmet = HELMET[level]; }
   }
 
   _kit() {}                                        // (nothing comes by itself)
@@ -143,7 +155,7 @@ export class BayMatch extends Match {
 
   _fighterStep(f, inp) {
     if (inp) {
-      if (inp.hand === C.SIDE) inp.hand = f.wantHand;                          // (nobody has a second gun)
+      if (inp.hand === C.SIDE && f.side === C.NO_WEAPON) inp.hand = f.wantHand;
       if (!mayRun(f.depth)) { inp.buttons &= ~BTN.SPRINT; f.m.sprinting = false; }
     }
     super._fighterStep(f, inp);
@@ -180,11 +192,14 @@ export class BayMatch extends Match {
 
   _bundle(f) {
     const b = f.m.body, put = (k, t) => this.loot.put({ ...t, ...this._spot(b, Math.cos(k * 1.3) * 0.7, Math.sin(k * 1.3) * 0.7) });
-    if (f.gunId !== C.NO_WEAPON) put(0, { kind: KIND.GUN, gun: f.gunId, ammo: f.weapons[C.GUN].ammo, reserve: f.weapons[C.GUN].reserve });
+    if (f.gunId !== C.NO_WEAPON) put(0, gunOf(f, C.GUN));
+    if (f.side !== C.NO_WEAPON) put(4, gunOf(f, C.SIDE));
     if (f.medkits > 0) put(1, { kind: KIND.MEDKIT, count: f.medkits });
     if (f.walls > 0) put(2, { kind: KIND.WALL, count: f.walls });
     if (f.frags > 0) put(3, { kind: KIND.GRENADE, count: f.frags });
-    f.gunId = C.NO_WEAPON; f.current = C.FISTS; f.medkits = f.walls = f.frags = 0;
+    if (f.vestLevel > 0) put(2.4, { kind: KIND.VEST, count: f.vestLevel });
+    if (f.helmetLevel > 0) put(3.4, { kind: KIND.HELMET, count: f.helmetLevel });
+    this._bare(f);
   }
 
   /** LEAVE, or away for too long: out at that moment. */
@@ -229,50 +244,80 @@ export class BayMatch extends Match {
     if (t.kind === KIND.WALL) return some('walls', CARRY.walls);
     if (t.kind === KIND.GRENADE) return some('frags', CARRY.frags);
     if (t.kind === KIND.GUN) { if (f.gunId === C.NO_WEAPON) this._arm(f, t); return; }
-    const w = f.weapons[C.GUN], most = CARRY.mags * w.def.mag;
-    if (f.gunId === C.NO_WEAPON || w.reserve >= most) return;
-    w.reserve = Math.min(most, w.reserve + ROUNDS_MAGS * w.def.mag);
-    this.loot.take(t);
+    if (t.kind === KIND.VEST || t.kind === KIND.HELMET) {                      // (the better one; his old one lies there then)
+      const had = t.kind === KIND.VEST ? f.vestLevel : f.helmetLevel;
+      if (t.count <= had) return;
+      this.loot.take(t);
+      this._wear(f, t.kind, t.count);
+      if (had > 0) this.loot.put({ kind: t.kind, count: had, ...this._before(f) });
+      return;
+    }
+    let had = false;                                                           // a box of rounds: for each gun, up to its reserve
+    for (const hand of [C.GUN, C.SIDE]) {
+      const w = f.weapons[hand];
+      if ((hand === C.GUN ? f.gunId : f.side) === C.NO_WEAPON || w.reserve >= w.def.reserve) continue;
+      w.reserve = Math.min(w.def.reserve, w.reserve + ROUNDS_MAGS * w.def.mag);
+      had = true;
+    }
+    if (had) this.loot.take(t);
   }
 
-  /** The gun t into f's hands (what its phone last asked for stays asked: rules.js _input). */
+  /** The gun t into a free hand, else in place of the one he holds, which lies there then; drawn at once when that hand is out
+   *  or he has no gun in it (what his phone last asked for stays asked: rules.js _input). */
   _arm(f, t) {
+    const hand = f.gunId === C.NO_WEAPON ? C.GUN : f.side === C.NO_WEAPON || f.current === C.SIDE ? C.SIDE : C.GUN, w = f.weapons[hand];
     this.loot.take(t);
     C.cancelHeal(f);
-    C.setLoadout(f, t.gun);
-    const w = f.weapons[C.GUN];
-    w.ammo = t.ammo; w.reserve = t.reserve; w.cooldown = w.def.equip;
+    if ((hand === C.GUN ? f.gunId : f.side) !== C.NO_WEAPON) this.loot.put({ ...gunOf(f, hand), ...this._before(f) });
+    w.set(t.gun);
+    w.ammo = t.ammo; w.reserve = t.reserve;
+    if (hand === C.GUN) f.gunId = t.gun; else f.side = t.gun;
+    if (f.current === hand || f.current === C.FISTS) this._draw(f, hand);
   }
 
-  /** TAKE: the gun he stands at for the one he has, which lies there then. 0 when done, else the ERROR code (NOT_NOW). */
+  _draw(f, hand) {
+    f.weapon().cancelReload();
+    f.current = hand;
+    f.weapon().cooldown = f.weapon().def.equip;
+    f.ads = false;
+    C.syncMove(f);
+  }
+
+  /** TAKE: the gun he stands at (_arm), or anything else he needs. 0 when done, else the ERROR code (NOT_NOW). */
   take(slot, id) {
     const f = this.fighter(slot), t = this.loot?.things[id];
     if (this.phase !== PHASE.FIGHT || !f || f.status !== STATUS.UP || f.throwLeft > 0) return 3;
     if (!t || !BayLoot.within(t, f.m.body, LIST + LAG_M)) return 3;
-    if (t.kind !== KIND.GUN) { this._have(f, t); return 0; }
-    if (f.gunId !== C.NO_WEAPON) this._putDown(f, 0);
-    this._arm(f, t);
+    if (t.kind === KIND.GUN) this._arm(f, t); else this._have(f, t);
     return 0;
   }
 
-  /** DROP: 0 the gun, 1 a med kit, 2 a wall, 3 a grenade. */
+  /** DROP: 0 the gun he holds (with bare fists: his first), 1 a med kit, 2 a wall, 3 a grenade. */
   drop(slot, what) {
     const f = this.fighter(slot);
     if (this.phase !== PHASE.FIGHT || !f || f.status !== STATUS.UP || f.throwLeft > 0) return 3;
     return this._putDown(f, what) ? 0 : 3;
   }
 
+  /** On the ground before him; he himself has it again only once he went away from it. */
+  _before(f) {
+    return { ...this._spot(f.m.body, -Math.sin(f.m.yaw) * 0.6, -Math.cos(f.m.yaw) * 0.6), not: f.slot };
+  }
+
   _putDown(f, what) {
-    const b = f.m.body, at = { ...this._spot(b, -Math.sin(f.m.yaw) * 0.6, -Math.cos(f.m.yaw) * 0.6), not: f.slot };
+    const at = this._before(f);
     if (what === 0) {
       if (f.gunId === C.NO_WEAPON) return false;
-      const w = f.weapons[C.GUN];
-      if (this.loot.put({ kind: KIND.GUN, gun: f.gunId, ammo: w.ammo, reserve: w.reserve, ...at }) < 0) return false;
-      w.cancelReload();
-      f.gunId = C.NO_WEAPON;
-      f.current = C.FISTS;
-      f.ads = false;
-      C.syncMove(f);
+      const hand = f.current === C.SIDE ? C.SIDE : C.GUN;
+      if (this.loot.put({ ...gunOf(f, hand), ...at }) < 0) return false;
+      f.weapon().cancelReload();
+      if (hand === C.GUN) {                                                    // (the other one comes into the first hand)
+        [f.weapons[C.GUN], f.weapons[C.SIDE]] = [f.weapons[C.SIDE], f.weapons[C.GUN]];
+        f.gunId = f.side;
+      }
+      f.side = C.NO_WEAPON;
+      f.weapons[C.SIDE].set(C.FISTS_ID);
+      if (f.current !== C.FISTS) this._draw(f, f.gunId === C.NO_WEAPON ? C.FISTS : C.GUN);
       return true;
     }
     const [name, kind] = [null, ['medkits', KIND.MEDKIT], ['walls', KIND.WALL], ['frags', KIND.GRENADE]][what] ?? [];
@@ -282,3 +327,6 @@ export class BayMatch extends Match {
     return true;
   }
 }
+
+/** The gun in f's hand as a thing. */
+const gunOf = (f, hand) => ({ kind: KIND.GUN, gun: f.weapons[hand].id, ammo: f.weapons[hand].ammo, reserve: f.weapons[hand].reserve });

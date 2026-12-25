@@ -310,6 +310,8 @@ const SERVER = {
     ['alive', 'u8'],
     ['place', 'u8'],                    // this phone's own: 0 while it is still in
     ['kills', 'u8'],
+    ['side', 'u8'],                     // the gun in its second hand, 255: none (YOUR STATE has its rounds: sideMag, sideReserve)
+    ['vest', 'u8'], ['helmet', 'u8'],   // what it wears: 0 none, level 1 or 2
     ['order', ['u8list', 9]],           // the places that went under or were told to go, in their order
     ['places', ['u8list', 255]],        // every slot's place, once the match is over
   ],
