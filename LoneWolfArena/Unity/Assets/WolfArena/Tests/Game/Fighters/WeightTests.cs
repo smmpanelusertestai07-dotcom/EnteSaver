@@ -144,6 +144,59 @@ namespace WolfArena.Game.Tests
             Assert.That(chestOff, Is.LessThan(chest), way + ": cm the chest is off its zone's middle");
         }
 
+        /// <summary>
+        /// A man who crouches is two thirds of his standing height: his hips go down with his hit zones (CharacterWeight.CROUCH_LOW),
+        /// his feet stay on the floor where they stand and his knees over it.
+        /// </summary>
+        [Test]
+        public void ACrouchingManKneelsLowWithHisFeetOnTheFloor()
+        {
+            Frames(0.5);
+            float stood = Own(Bone("head")).y, hips = Own(Bone("pelvis")).y;
+            stance = Stance.Crouch;
+            float knee = float.MaxValue, foot = float.MaxValue;
+            void Low()
+            {
+                knee = Mathf.Min(knee, Mathf.Min(Own(Bone("calf_l")).y, Own(Bone("calf_r")).y));
+                foot = Mathf.Min(foot, Mathf.Min(Mathf.Min(Own(Bone("foot_l")).y, Own(Bone("foot_r")).y) - Ankle,
+                    Mathf.Min(Own(Bone("ball_l")).y, Own(Bone("ball_r")).y) - Ball));
+            }
+            Frames(1.0, Low);
+            float head = Own(Bone("head")).y, share = (head + HeadTop) / (stood + HeadTop);
+            Debug.Log("WolfArena test: WEIGHT crouched " + Cm(head) + " of " + Cm(stood) + " cm, " + (share * 100f).ToString("F0", CultureInfo.InvariantCulture)
+                + " %, hips " + Cm(Own(Bone("pelvis")).y) + " of " + Cm(hips) + ", the lower knee " + Cm(knee) + ", the lowest foot " + Cm(foot) + " over the floor");
+            Assert.That(share, Is.InRange(0.64f, 0.69f), "the share of his standing height");
+            for (int i = 0; i < Legs.Length; i++)
+            {
+                StandInSkeleton.Zone(Stance.Crouch, 10 + i, out GVec3 at, out GVec3 axis, out float r, out float h);
+                GVec3 start = at - axis * (h * 0.5f - r);
+                Assert.That(Vector3.Distance(Own(Bone(Legs[i])), GodotSpace.ToUnity(start)), Is.LessThan(0.03f), Legs[i] + ": m the drawn leg is off where it can be hit");
+            }
+            Assert.That(knee, Is.GreaterThan(0.05f), "his knees do not go through the floor");
+            Assert.That(foot, Is.GreaterThan(-0.005f), "nor his feet");
+            // walking so, every way, he goes over his knees (the one he knelt on comes up with his first step)
+            string worst = "";
+            for (int k = 0; k < 8; k++)
+            {
+                want = Vector3.zero;
+                Frames(0.8);
+                want = Quaternion.Euler(0f, k * 45f, 0f) * new Vector3(0f, 0f, Crouched);
+                knee = foot = float.MaxValue;
+                Frames(0.5, Low);
+                float first = knee;
+                knee = float.MaxValue;
+                Frames(1.0, Low);
+                worst += " " + (k * 45) + ": " + Cm(first) + ", " + Cm(knee) + " / " + Cm(foot);
+                Assert.That(first, Is.GreaterThan(-0.01f), "his knees as he goes off, " + k * 45 + " degrees to his right");
+                Assert.That(knee, Is.GreaterThan(0.06f), "his knees, walking " + k * 45 + " degrees to his right");
+                Assert.That(foot, Is.GreaterThan(-0.005f), "his feet, walking " + k * 45 + " degrees to his right");
+            }
+            Debug.Log("WolfArena test: WEIGHT walking in a crouch, the lower knee as he goes off and on his way / the lowest foot (cm) by his way:" + worst);
+        }
+
+        const float HeadTop = 0.145f;                   // the top of his head over the head's bone
+        static readonly string[] Legs = { "thigh_l", "thigh_r", "calf_l", "calf_r", "foot_l", "foot_r" };
+
         /// <summary>Another of an online match who runs another way than he aims (CharacterModel.ZonesTurn): the room has his hit
         /// zones along his aim, their head up to 30 cm from where he would be drawn. The body goes that way and its trunk stays
         /// upright: a shot at the middle of the head that is seen, from where he aims, is a headshot. (A sprint goes ahead.)</summary>

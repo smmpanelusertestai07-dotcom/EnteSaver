@@ -31,7 +31,7 @@ function compareEach(host, room) {
     }
     seen.snapshots++;
     for (const e of head.events) seen.kinds.add(e.kind);
-    seen.others = Math.max(seen.others, got[11 + 72]);
+    seen.others = Math.max(seen.others, got[11 + 74]);
     if (!room.match.fighters[p.slot].alive) seen.dead++;
     if (fresh) seen.fresh++;
     return got;
@@ -52,8 +52,8 @@ test('every snapshot of a SQUAD match is the codec\'s bytes: all event kinds, th
   const seen = compareEach(host, room);
   const phones = join(room, 8);
   phones.forEach((p) => p.send({ type: CT.READY, ready: 1 }));
-  // (the seed: a brawl that brings every kind of event up; of the seeds 3 to 10 three have no revive)
-  const fight = brawler(room, new Rng(3));
+  // (the seed: a brawl that brings every kind of event up; with some seeds, 3 among them now, nobody gets revived)
+  const fight = brawler(room, new Rng(4));
   const gone = [phones[5]];
   for (let s = 0; s < 150 && room.match.phase !== PHASE.END; s++) {
     if (s === 40) {                                // one phone drops and comes back: a fresh snapshot
@@ -96,7 +96,7 @@ const ME_KINDS = [
   ['hand', 'u8'], ['gun', 'u8'], ['gunMag', 'u8'], ['gunReserve', 'u16'], ['sideMag', 'u8'], ['sideReserve', 'u16'],
   ['cooldown', 'u16'], ['reload', 'u16'], ['bloom', 'u16'], ['burst', 'u8'],
   ['medkits', 'u8'], ['walls', 'u8'], ['frags', 'u8'], ['heal', 'u16'], ['throw', 'u16'], ['revive', 'u16'],
-  ['recoilPitch', 'i16'], ['recoilYaw', 'i16'], ['zoneOut', 'u16'], ['partner', 'u8'], ['extra', 'u8'],
+  ['recoilPitch', 'i16'], ['recoilYaw', 'i16'], ['zoneOut', 'u16'], ['partner', 'u8'], ['extra', 'u8'], ['eye', 'u16'],
 ];
 const RANGE = { u8: [0, 255], u16: [0, 65535], i16: [-32768, 32767] };
 
@@ -153,7 +153,7 @@ test('the writer at its limits: every field\'s whole range, 255 others, frags an
     const air = frags.filter((g) => g.on).slice(0, 255).map((g) => ({ id: g.id, x: q.pos16(g.x), y: q.pos16(g.y), z: q.pos16(g.z) }));
     const want = Buffer.from(encodeServer({ type: S.SNAPSHOT, tick, ackSeq: ack, queue, phase, me, others, frags: air, events: events.slice(0, 255) }));
     assert.ok(got.equals(want), `round ${round}: ${nOthers} others, ${nEvents} events`);
-    assert.equal(got[11 + 72], Math.min(nOthers, 255));
+    assert.equal(got[11 + 74], Math.min(nOthers, 255));
   }
   // a position that is not a number: the codec refuses it, and so does the writer
   const bad = { ...Object.fromEntries(ME_KINDS.map(([n]) => [n, 0])), y: NaN };

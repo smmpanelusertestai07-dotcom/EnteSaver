@@ -102,3 +102,22 @@ test('hit zones: the three stances, a head on each, every shape a head, body or 
   const heads = ['STAND', 'CROUCH', 'PRONE'].map((k) => HIT.stances[k].head[1]);
   assert.ok(heads[0] > heads[1] && heads[1] > heads[2], 'the head drops with the stance');
 });
+
+test('a crouching man kneels: all of him from the hips up is low, his legs reach his feet', () => {
+  const s = HIT.stances.CROUCH, up = HIT.stances.STAND, of = (key, from = s) => from.shapes.find((h) => h.key === key);
+  const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const top = s.head[1] + of('head').r, standing = up.head[1] + of('head').r;
+  assert.ok(top / standing > 0.64 && top / standing < 0.69, `his head's top ${top.toFixed(3)} m, two thirds of standing`);
+  assert.ok(Math.abs(of('hips').a[1] - 0.365) < 0.002, 'the hips');
+  for (const side of ['l', 'r']) {
+    const thigh = of(`thigh_${side}`), calf = of(`calf_${side}`), foot = of(`foot_${side}`);
+    assert.ok(far(thigh.a, of('hips')[side === 'l' ? 'a' : 'b']) < 0.001 && far(thigh.b, calf.a) < 0.001 && far(calf.b, foot.a) < 0.001,
+      `the ${side} leg hangs together`);
+    for (const bone of [thigh, calf]) {
+      const same = of(bone.key, up);
+      assert.ok(Math.abs(far(bone.a, bone.b) - far(same.a, same.b)) < 0.001, `${bone.key} is as long as standing`);
+    }
+    assert.ok(calf.a[1] > calf.r, `the ${side} knee is over the floor`);
+  }
+  assert.ok(s.eye_height > top - 0.1, 'the eye stays: he looks over what he looked over');
+});

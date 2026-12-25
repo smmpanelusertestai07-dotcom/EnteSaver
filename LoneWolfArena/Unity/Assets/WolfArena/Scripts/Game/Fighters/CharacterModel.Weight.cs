@@ -38,6 +38,11 @@ namespace WolfArena.Game
         // another phone's man faces is his room's.
         internal const float ComesRound = 20f;                  // rad/s (a run's own turns: at most 14)
 
+        // Low in a crouch, and on the way into one and out of it, a leg the floor lets go has a long way up past him: its thigh turns
+        // no faster than this and the shin goes after it (else it threw a knee 22 cm in one picture).
+        const float ThighTurns = 16f;                           // rad/s
+
+        Vector3 pointsL, pointsR;                               // where each pointed at the last skeleton update, from the way he faced (0: he stood)
         float behind;                                           // how far he is still behind the way he was turned (degrees, + = to his right)
         double twisted;                                         // how far his chest and his head look round (Twist) as drawn
         Vector3 stoodAt;                                        // where he was at the last skeleton update
@@ -96,13 +101,15 @@ namespace WolfArena.Game
             if (!loco.TreeActive || w.Off || up <= 0f || pelvis == null)
             {
                 feet.Let();
+                pointsL = pointsR = Vector3.zero;
                 return;
             }
             Quaternion face = Quaternion.AngleAxis(yaw, Vector3.up);
             Vector3 origin = transform.position, middle = pelvis.position;
             // (as he lies down the feet let go of their places softly)
             bool stands = up > 0.98f && !loco.StandingUp(Now());
-            bool legs = (stands || !(feet.Still || (Clear(0) && Clear(1)))) && LegsNear();
+            // (with his hips lowered for a crouch his legs are bent to it however far he is: else his feet were in the floor)
+            bool kneels = w.Low > 0.0, legs = kneels || ((stands || !(feet.Still || (Clear(0) && Clear(1)))) && LegsNear());
             Leg l = default, r = default;
             if (legs)
                 legs = ReadLeg(RThighL, RBallL, ref l) && ReadLeg(RThighR, RBallR, ref r);
@@ -137,6 +144,7 @@ namespace WolfArena.Game
             if (!legs)
             {
                 feet.Let();
+                NoFaster(face, ThighTurns * delta, kneels);
                 return;
             }
 
@@ -145,17 +153,28 @@ namespace WolfArena.Game
             var low = new Vector3(0f, AnkleRest, 0f);
             Vector3 along = about + lay * (low - about) - low + shift;
             along.y = 0f;
-            along = face * along + middle;
-            Vector3 wide = face * new Vector3((float)w.Wide, 0f, 0f);
+            // (walking low in a crouch they are before him, farther apart and hardly lifted: his knees go over the floor)
+            along = face * (along + new Vector3((float)w.StepRight, 0f, (float)w.StepForward)) + middle;
+            Vector3 wide = face * new Vector3((float)w.Wide, 0f, 0f) + round * (face * new Vector3((float)w.StepWide, 0f, 0f));
             FootAt(l, middle, round, along - wide, out Vector3 ankleL, out Vector3 ballL);
             FootAt(r, middle, round, along + wide, out Vector3 ankleR, out Vector3 ballR);
             feet.Move(InClip(ankleL, ballL, origin.y), InClip(ankleR, ballR, origin.y), along.x, along.z, loco.Speed, turn,
-                loco.OnFloor && stands, delta);
+                loco.OnFloor && stands, delta, w.Stoop);
             if (!bent && shift.sqrMagnitude < 1e-8f && wide.sqrMagnitude < 1e-8f && Clear(0) && Clear(1))
+            {
+                NoFaster(face, ThighTurns * delta, kneels);
                 return;
+            }
+            float less = 1f - (float)w.StepLift;
+            if (less > 0f)
+            {
+                Lower(ref ankleL, ref ballL, origin.y, less);
+                Lower(ref ankleR, ref ballR, origin.y, less);
+            }
             float floor = stands ? origin.y : float.NegativeInfinity;       // (else KeepOffFloor)
             SetLeg(RThighL, 0, l, ankleL, ballL, round, floor);
             SetLeg(RThighR, 1, r, ankleR, ballR, round, floor);
+            NoFaster(face, ThighTurns * delta, kneels);
         }
 
         const float KneeRest = 0.064f;                          // a knee on the floor (m)
@@ -344,6 +363,14 @@ namespace WolfArena.Game
             ball = to + round * (leg.Ball - middle);
         }
 
+        // a lifted foot, so much of its lift lower
+        static void Lower(ref Vector3 ankle, ref Vector3 ball, float floor, float share)
+        {
+            float lift = Mathf.Max(Mathf.Min(ball.y - BallRest, ankle.y - AnkleRest) - floor, 0f) * share;
+            ankle.y -= lift;
+            ball.y -= lift;
+        }
+
         static FootInClip InClip(Vector3 ankle, Vector3 ball, float floor) => new FootInClip
         {
             X = ball.x, Z = ball.z, Yaw = System.Math.Atan2(ball.x - ankle.x, ball.z - ankle.z),
@@ -364,6 +391,35 @@ namespace WolfArena.Game
                 heel.y -= under;
             LegTo(roleBone[thigh], roleBone[thigh + 1], roleBone[thigh + 2], leg, heel, turned * round * leg.Foot,
                 Quaternion.AngleAxis(own * 0.5f, Vector3.up) * round);
+        }
+
+        void NoFaster(Quaternion face, float most, bool low)
+        {
+            NoFaster(RThighL, face, most, low, ref pointsL);
+            NoFaster(RThighR, face, most, low, ref pointsR);
+        }
+
+        // its thigh no more than `most` (rad) from where it pointed the last time: the shin goes from there to where the ankle was to be.
+        // So it is while he is low, and after it until the leg has come up with where it should be
+        void NoFaster(int thigh, Quaternion face, float most, bool low, ref Vector3 pointed)
+        {
+            Transform hip = roleBone[thigh], knee = roleBone[thigh + 1], end = roleBone[thigh + 2];
+            if ((!low && pointed == Vector3.zero) || hip == null || knee == null || end == null)
+                return;
+            Vector3 now = knee.position - hip.position, before = face * pointed, axis = Vector3.Cross(before, now);
+            float over = Mathf.Atan2(axis.magnitude, Vector3.Dot(before, now)) - most;
+            if (over > 0f && axis.sqrMagnitude > 1e-9f)
+            {
+                Vector3 ankle = end.position;
+                Quaternion foot = end.rotation, back = Quaternion.AngleAxis(-over * Mathf.Rad2Deg, axis);
+                now = back * now;
+                hip.rotation = back * hip.rotation;
+                knee.rotation = Quaternion.FromToRotation(end.position - knee.position, ankle - knee.position) * knee.rotation;
+                end.rotation = foot;
+            }
+            else if (!low)
+                now = Vector3.zero;
+            pointed = Quaternion.Inverse(face) * now;
         }
 
         // a leg bent in its own plane, turned by `turn`, so that the ankle is at `ankle` (as near as the leg reaches), the foot

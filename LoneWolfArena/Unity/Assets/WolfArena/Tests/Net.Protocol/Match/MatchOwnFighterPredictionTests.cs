@@ -15,6 +15,7 @@
 // the last snapshot saw him, and no longer than that; nothing allocated.
 // Where the prediction and the room's own code agree is MatchPredictionGoldenTests' and MatchPredictionBodiesGoldenTests'.
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using NUnit.Framework;
 using WolfArena.Core;
@@ -600,6 +601,56 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(cargo.OnTheMap, Is.True);
         }
 
+        /// FIRE held while he crouches and gets up again: a shot on every tick it would have had standing, each looking along
+        /// the line from the eye's height of its own tick; and the room's word for that height, whole mm, moves nothing.
+        [Test]
+        public void FireHeldThroughACrouchLosesNoShotAndEachLeavesFromTheEyesHeight()
+        {
+            List<uint> At(bool crouches)
+            {
+                MatchOwnFighter own = Predicting(Floor(), out MatchPrediction p);
+                var at = new List<uint>();
+                double last = FighterMotion.EYE_HEIGHT;
+                for (uint seq = 10; seq < 70; seq++)
+                {
+                    bool low = crouches && seq >= 20 && seq < 45;
+                    own.Sent(seq, Tick(0, 0, MatchButtons.Fire, low ? MatchStance.Crouch : MatchStance.Stand), seq);
+                    last += (FighterMotion.EyeHeight(low ? Stance.Crouch : Stance.Stand) - last) * (1.0 - Math.Exp(-22.0 / 60.0));
+                    Assert.That(p.Eye, Is.EqualTo(last).Within(1e-9), "tick " + seq);
+                    if (!p.ShotAt(seq, out MatchShotLine line)) continue;
+                    at.Add(seq);
+                    Assert.That(line.Eye, Is.EqualTo(last).Within(1e-9), "the shot of tick " + seq);
+                }
+                return at;
+            }
+            List<uint> stood = At(false), crouched = At(true);
+            Assert.That(stood.Count, Is.GreaterThan(4));
+            Assert.That(crouched, Is.EqualTo(stood));
+        }
+
+        [Test]
+        public void TheEyeAsTheRoomTellsItGoesOnSmoothlyAndACorrectionIsNoJump()
+        {
+            MatchOwnFighter own = Predicting(Floor(), out MatchPrediction p);
+            for (uint seq = 10; seq < 16; seq++) own.Sent(seq, Tick(0, 0, 0, MatchStance.Crouch), 100 + seq * 16);
+            double shown = own.Eye, exact = p.Eye;
+            Assert.That(shown, Is.InRange(1.13, 1.25));
+            // the room refused the crouch: from the height the screen shows, back up over a tenth of a second
+            MatchSelf me = Me(0, 0);
+            me.EyeM = FighterMotion.EYE_HEIGHT;
+            double now = 100 + 15 * 16;
+            own.OnSnapshot(in me, 15, MatchPhase.Fight, now);
+            Assert.That(own.Eye, Is.EqualTo(shown).Within(1e-6), "the picture does not jump");
+            double was = own.Eye;
+            for (int i = 1; i <= 12; i++)
+            {
+                own.Advance(now + i * 10);
+                Assert.That(own.Eye, Is.InRange(was - 1e-9, was + 0.06), "up smoothly");
+                was = own.Eye;
+            }
+            Assert.That(own.Eye, Is.GreaterThan(1.55));
+        }
+
         [Test]
         public void AJumpAndACrouchShowAtOnceAndAFrozenFighterHoldsStill()
         {
@@ -613,8 +664,17 @@ namespace WolfArena.Net.Protocol.Tests.Match
             MatchOwnFighter low = Predicting(w, out MatchPrediction p);
             low.Sent(10, Tick(0, 0, 0, MatchStance.Crouch), 1);
             Assert.That(low.Stance, Is.EqualTo(MatchStance.Crouch), "crouched at once");
-            Assert.That(p.State.StanceLock, Is.GreaterThan(0.0), "the stance change's lock");
+            Assert.That(p.State.StanceLock, Is.EqualTo(0.0), "a crouch holds up no shot");
             Assert.That(low.Me.Stance, Is.EqualTo(MatchStance.Stand));
+            Assert.That(low.Eye, Is.EqualTo(p.Eye).And.LessThan(FighterMotion.EYE_HEIGHT), "the eye is on its way down at once");
+            double high = low.Eye;
+            for (uint seq = 11; seq < 40; seq++)
+            {
+                low.Sent(seq, Tick(0, 0, 0, MatchStance.Crouch), 1);
+                Assert.That(low.Eye, Is.InRange(FighterMotion.CROUCH_EYE, high), "down, never back up");
+                high = low.Eye;
+            }
+            Assert.That(low.Eye, Is.EqualTo(FighterMotion.CROUCH_EYE).Within(0.001));
 
             // frozen (the prep's countdown, a match's end): the stick does nothing
             var still = new MatchOwnFighter(new MatchPrediction(w));

@@ -284,6 +284,9 @@ namespace WolfArena.Net.Protocol.Match
         /// The one you revive or who revives you; MatchProtocol.None.
         public byte Partner;
         public byte Extra;              // MeFlags.ExtraMovedByRoom, ExtraFlickSpent
+        public double EyeM;             // how high you look and shoot from (FighterMotion.EaseEye)
+        /// EyeM, or its stance's own height where the state does not say it (0).
+        public double EyeUp => EyeM > 0 ? EyeM : Core.Rules.Motion.FighterMotion.EyeHeight((Core.Rules.Motion.Stance)(int)Stance);
 
         public bool OnFloor => (Flags & MeFlags.OnFloor) != 0;
         public bool Sprinting => (Flags & MeFlags.Sprinting) != 0;
@@ -333,6 +336,7 @@ namespace WolfArena.Net.Protocol.Match
             ZoneOutS = MatchQuant.SecondsOf16(m.ZoneOut),
             Partner = m.Partner,
             Extra = m.Extra,
+            EyeM = m.Eye / 1000.0,
         };
     }
 }

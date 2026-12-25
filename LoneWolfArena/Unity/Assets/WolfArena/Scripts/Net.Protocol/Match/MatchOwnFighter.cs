@@ -69,6 +69,8 @@ namespace WolfArena.Net.Protocol.Match
         double easeX, easeZ;        // what is left of it in X and Z (_ease_off)
         // the recoil the room adds to the aim, degrees: after the newest tick, before it, and its own offset
         double rp, ry, rpBefore, ryBefore, rpOff, ryOff, recoilAt;
+        // how high it looks and shoots from: after the newest tick, before it, and its own offset
+        double eye, eyeBefore, eyeOff, eyeAt;
         readonly MatchPrediction prediction;
 
         /// The room's YOUR STATE as the truth (no prediction).
@@ -105,6 +107,11 @@ namespace WolfArena.Net.Protocol.Match
         /// smoothed over RecoilSmoothMs.
         public double RecoilPitchDeg { get; private set; }
         public double RecoilYawDeg { get; private set; }
+
+        /// How high over its feet it looks and shoots from, as the screen shows it now (Advance): the camera's height is this
+        /// + 0.02 m, eased already (FighterMotion.EaseEye). Between two ticks as the recoil; a correction (a stance the room
+        /// refused) smoothed over SmoothMs.
+        public double Eye { get; private set; }
 
         /// The room's part of the recoil when the gun's next shot can go, degrees (up; `yaw` to the left): the truth's now,
         /// settled over the shot's cooldown (MatchPrediction.RecoilLeftAtNextShot). Between two shots it stands still.
@@ -173,6 +180,8 @@ namespace WolfArena.Net.Protocol.Match
             LargestSmoothed = 0;
             rp = ry = rpBefore = ryBefore = rpOff = ryOff = recoilAt = 0;
             RecoilPitchDeg = RecoilYawDeg = 0;
+            eye = eyeBefore = Eye = Core.Rules.Motion.FighterMotion.EYE_HEIGHT;
+            eyeOff = eyeAt = 0;
             Predicted = false;
             prediction?.Reset();
         }
@@ -200,6 +209,7 @@ namespace WolfArena.Net.Protocol.Match
         {
             Predicted = false;
             TakeRecoil(in s, s.RecoilPitchDeg, s.RecoilYawDeg, s.RecoilPitchDeg, s.RecoilYawDeg, nowMs);
+            TakeEye(in s, s.EyeUp, s.EyeUp, nowMs);
             Take(in s, s.X, s.Y, s.Z, nowMs);
         }
 
@@ -217,6 +227,7 @@ namespace WolfArena.Net.Protocol.Match
             ref readonly FighterMotionState p = ref prediction.State;
             TakeRecoil(in s, prediction.RecoilPitchDeg, prediction.RecoilYawDeg, prediction.RecoilPitchBeforeDeg,
                 prediction.RecoilYawBeforeDeg, nowMs);
+            TakeEye(in s, prediction.Eye, prediction.EyeBefore, nowMs);
             Take(in s, p.Position.x, p.Position.y, p.Position.z, nowMs);
         }
 
@@ -253,6 +264,8 @@ namespace WolfArena.Net.Protocol.Match
             ry = prediction.RecoilYawDeg;
             rpBefore = prediction.RecoilPitchBeforeDeg;
             ryBefore = prediction.RecoilYawBeforeDeg;
+            eye = prediction.Eye;
+            eyeBefore = prediction.EyeBefore;
             Advance(nowMs);
         }
 
@@ -277,6 +290,27 @@ namespace WolfArena.Net.Protocol.Match
             rpOff = rpOff * k + dp;
             ryOff = ryOff * k + dy;
             recoilAt = nowMs;
+        }
+
+        // the eye's truth is `to` now, `from` before its newest input tick: what the screen shows goes on from where it is
+        void TakeEye(in MatchSelf s, double to, double from, double nowMs)
+        {
+            double was = EyeNow + eyeOff * EyeKept(nowMs);
+            eye = to;
+            eyeBefore = from;
+            double d = has && !s.MovedByRoom ? was - EyeNow : 0;
+            eyeOff = Math.Abs(d) <= EyeSame ? 0 : d;
+            eyeAt = nowMs;
+        }
+
+        const double EyeSame = 0.0005;      // m (YOUR STATE's is in whole mm)
+
+        double EyeNow => eye - (eye - eyeBefore) * RecoilBack;
+
+        double EyeKept(double nowMs)
+        {
+            double k = 1 - (nowMs - eyeAt) / SmoothMs;
+            return k > 0 ? Math.Min(k, 1) : 0;
         }
 
         const double RecoilSame = 0.011;
@@ -380,6 +414,7 @@ namespace WolfArena.Net.Protocol.Match
             double kept = RecoilKept(nowMs);
             RecoilPitchDeg = rp - (rp - rpBefore) * RecoilBack + rpOff * kept;
             RecoilYawDeg = ry - (ry - ryBefore) * RecoilBack + ryOff * kept;
+            Eye = EyeNow + eyeOff * EyeKept(nowMs);
             Base(out double bx, out double by, out double bz);
             double dx = x - bx, dy = y - by, dz = z - bz;
             OffsetNow = Math.Sqrt(dx * dx + dy * dy + dz * dz);

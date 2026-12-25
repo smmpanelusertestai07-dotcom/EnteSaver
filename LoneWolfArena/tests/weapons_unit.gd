@@ -327,7 +327,7 @@ func _kits() -> void:
 			_check(real, "%s's %s has its line and lies in numbers the gun has" % [id, att])
 	_check(Weapons.attach_effect("MAGAZINE", "sniper") == "5 -> 7 ROUNDS" and Weapons.attach_effect("FOREGRIP", "ar") == "STEADIER LONG BURSTS",
 		"the chips' lines: MAGAZINE 5 -> 7 ROUNDS, FOREGRIP STEADIER LONG BURSTS")
-	_check(Weapons.NUMBERS_V == 3, "these numbers are the hit numbers' version 3 (the online guard)")
+	_check(Weapons.NUMBERS_V == 4, "these numbers are the hit numbers' version 4 (the online guard)")
 
 
 func _round_kit() -> void:
@@ -543,13 +543,13 @@ func _online_guard() -> void:
 	# The local network and the QUICK MATCH search: the older build's never meet this one's.
 	var lan := Lan.new()
 	lan.my_id = "lan-phone"
-	_check(Lan.PROTOCOL == 5 and lan.is_seek(JSON.stringify({"lw": 5, "t": "seek", "n": "0123456789abcdef"}).to_utf8_buffer())
+	_check(Lan.PROTOCOL == 6 and lan.is_seek(JSON.stringify({"lw": 6, "t": "seek", "n": "0123456789abcdef"}).to_utf8_buffer())
 		and not lan.is_seek(JSON.stringify({"lw": 2, "t": "seek", "id": "someone"}).to_utf8_buffer())
-		and not lan.is_seek(JSON.stringify({"lw": 4, "t": "seek", "id": "someone"}).to_utf8_buffer()),
-		"PLAY WITHOUT INTERNET: protocol 5, a protocol 2 or 4 phone (the numbers before) is not answered")
+		and not lan.is_seek(JSON.stringify({"lw": 5, "t": "seek", "id": "someone"}).to_utf8_buffer()),
+		"PLAY WITHOUT INTERNET: protocol 6, a protocol 2 or 5 phone (the numbers before) is not answered")
 	lan.free()
-	_check(Cloud.SEEK_KIND == "seek4" and Cloud.GSEEK_KIND == "gseek4",
-		"QUICK MATCH searches under kinds the builds with the numbers before (seek3 / gseek3) do not hear")
+	_check(Cloud.SEEK_KIND == "seek5" and Cloud.GSEEK_KIND == "gseek5",
+		"QUICK MATCH searches under kinds the builds with the numbers before (seek4 / gseek4) do not hear")
 
 
 ## The custom rooms (review, critical: the version was checked only in the match's handshake, after a

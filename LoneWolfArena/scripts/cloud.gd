@@ -480,12 +480,12 @@ const QUICK_TIMEOUT_MS := 5000
 ## The signed search messages' kinds ("t"). Builds up to 1.11.0 say "seek" / "gseek" unsigned and
 ## would take this build's ones for their own kind (count their players as found, challenge them,
 ## and never get a match with them): under another name they do not hear them at all, as this
-## build does not hear theirs. The two kinds search side by side. The 4 is the gun numbers'
-## (Weapons.NUMBERS_V 3): builds with the numbers before search as "seek3" / "gseek3",
+## build does not hear theirs. The two kinds search side by side. The 5 is the gun numbers'
+## (Weapons.NUMBERS_V 4): builds with the numbers before search as "seek4" / "gseek4",
 ## and as a hit is worked out on the shooter's phone and its armour on the target's, a match
 ## between the two would play neither's numbers: they never find each other.
-const SEEK_KIND := "seek4"
-const GSEEK_KIND := "gseek4"
+const SEEK_KIND := "seek5"
+const GSEEK_KIND := "gseek5"
 var invite_unanswered := false # the last challenge that failed got no answer at all (false: it was declined)
 var numbers_clash := ""        # who has a build with other gun numbers (same_numbers): no match; the lobby says it once
 var _seek_c := ""              # this search's word (as "gseek"'s "c": MM_NONCE_S), the one before, when it changed
@@ -6208,7 +6208,7 @@ func group_duel_tag(sender: String) -> String:
 
 # ---------------------------------------------------------------- matchmaking (gseek / gmatch)
 # Every searching LEADER (a solo searcher leads a unit of one) says "gseek" on ROOT/mm/g<size>
-# every MM_SEEK_S (never retained): {"t": "gseek4" (GSEEK_KIND), "id", "pk", "m": [[id, name, bundle], ...] (its
+# every MM_SEEK_S (never retained): {"t": "gseek5" (GSEEK_KIND), "id", "pk", "m": [[id, name, bundle], ...] (its
 # unit, leader first), "saw": [leader ids it heard]}. Units are never split. The leader with the
 # lowest id among itself and the units that see it is the MATCH HOST: once the units it hears fill
 # two teams exactly (NetGroup.pick_units) it sends each other unit's leader a signed "gmatch" to the

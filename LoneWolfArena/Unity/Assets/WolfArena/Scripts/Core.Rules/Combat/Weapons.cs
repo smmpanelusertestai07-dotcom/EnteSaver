@@ -84,7 +84,7 @@ namespace WolfArena.Core.Rules.Combat
     public static class Weapons
     {
         /// <summary>The version of the numbers that decide a hit (phones play each other only with the same one).</summary>
-        public const int NUMBERS_V = 3;
+        public const int NUMBERS_V = 4;
 
         public const string DEFAULT_PICK = "ar";
         /// <summary>The kit (Fighter.set_loadout): the weapon indexes every fighter carries, in every mode.</summary>
@@ -163,7 +163,7 @@ namespace WolfArena.Core.Rules.Combat
                     Reload = 1.6, Pellets = 1, SpreadHip = 0.35, SpreadAds = 0.25, SpreadMove = 0.35, SpreadAir = 0.4,
                     SpreadPerShot = 0.25, SpreadMax = 0.5, SpreadFree = 8, SpreadRecover = 8.5,
                     RecoilV = 0.0, RecoilH = 0.0, RecoilRamp = 0.0, Scope = "reddot", AdsFov = 50.0,
-                    FireMove = 0.76, Equip = 0.75, Assist = 1.0, Crosshair = "ring", Move = 1.0,
+                    FireMove = 0.76, Equip = 0.45, Assist = 1.0, Crosshair = "ring", Move = 1.0,
                     Attach = new[] { "MUZZLE", "FOREGRIP", "STOCK" },
                 },
                 new WeaponDef
@@ -175,7 +175,7 @@ namespace WolfArena.Core.Rules.Combat
                     Reload = 1.6, Pellets = 1, SpreadHip = 0.7, SpreadAds = 0.504, SpreadMove = 0.3, SpreadAir = 0.4,
                     SpreadPerShot = 0.309, SpreadMax = 0.9, SpreadFree = 10, SpreadRecover = 9.0,
                     RecoilV = 0.0, RecoilH = 0.0, RecoilRamp = 0.0, Scope = "reddot", AdsFov = 56.0,
-                    FireMove = 0.85, Equip = 0.55, Assist = 1.15, Crosshair = "ring", Move = 1.16,
+                    FireMove = 0.85, Equip = 0.38, Assist = 1.15, Crosshair = "ring", Move = 1.16,
                 },
                 new WeaponDef
                 {
@@ -186,7 +186,7 @@ namespace WolfArena.Core.Rules.Combat
                     Reload = 1.7, Pellets = 8, SpreadHip = 2.8, SpreadAds = 2.2, SpreadMove = 1.0, SpreadAir = 1.4,
                     SpreadPerShot = 0.0, SpreadMax = 0.0, SpreadFree = 0, SpreadRecover = 8.0,
                     RecoilV = 2.2, RecoilH = 0.0, RecoilRamp = 0.0, Scope = "none", AdsFov = 58.0,
-                    FireMove = 0.8, Equip = 0.75, Assist = 1.2, Crosshair = "wide", Move = 1.052,
+                    FireMove = 0.8, Equip = 0.45, Assist = 1.2, Crosshair = "wide", Move = 1.052,
                 },
                 new WeaponDef
                 {
@@ -197,7 +197,7 @@ namespace WolfArena.Core.Rules.Combat
                     Reload = 2.4, Pellets = 8, SpreadHip = 2.8, SpreadAds = 2.2, SpreadMove = 0.9, SpreadAir = 1.4,
                     SpreadPerShot = 0.0, SpreadMax = 0.0, SpreadFree = 0, SpreadRecover = 8.0,
                     RecoilV = 1.8, RecoilH = 0.0, RecoilRamp = 0.0, Scope = "none", AdsFov = 58.0,
-                    FireMove = 0.8, Equip = 0.75, Assist = 1.2, Crosshair = "wide", Move = 1.031,
+                    FireMove = 0.8, Equip = 0.45, Assist = 1.2, Crosshair = "wide", Move = 1.031,
                     Attach = new[] { "STOCK" },
                 },
                 new WeaponDef
@@ -209,7 +209,7 @@ namespace WolfArena.Core.Rules.Combat
                     Reload = 1.43, Pellets = 1, SpreadHip = 0.5, SpreadAds = 0.368, SpreadMove = 0.35, SpreadAir = 0.4,
                     SpreadPerShot = 0.564, SpreadMax = 0.6, SpreadFree = 0, SpreadRecover = 7.0,
                     RecoilV = 0.0, RecoilH = 0.0, RecoilRamp = 0.0, Scope = "reddot", AdsFov = 58.0,
-                    FireMove = 0.85, Equip = 0.6, Assist = 1.0, Crosshair = "ring", Move = 1.103,
+                    FireMove = 0.85, Equip = 0.3, Assist = 1.0, Crosshair = "ring", Move = 1.103,
                 },
                 new WeaponDef
                 {
@@ -220,7 +220,7 @@ namespace WolfArena.Core.Rules.Combat
                     Reload = 2.7, Pellets = 1, SpreadHip = 6.0, SpreadAds = 0.0, SpreadMove = 3.0, SpreadAir = 8.0,
                     SpreadPerShot = 0.0, SpreadMax = 0.0, SpreadFree = 0, SpreadRecover = 8.0,
                     RecoilV = 3.0, RecoilH = 0.0, RecoilRamp = 0.0, Scope = "sniper", AdsFov = 14.0,
-                    FireMove = 0.55, Equip = 0.7, Assist = 0.5, Crosshair = "dot", Move = 0.923,
+                    FireMove = 0.55, Equip = 0.6, Assist = 0.5, Crosshair = "dot", Move = 0.923,
                     Attach = new[] { "SCOPE 8X", "MAGAZINE" },
                 },
                 new WeaponDef
@@ -232,7 +232,7 @@ namespace WolfArena.Core.Rules.Combat
                     Reload = 1.8, Pellets = 1, SpreadHip = 0.4, SpreadAds = 0.299, SpreadMove = 0.4, SpreadAir = 0.5,
                     SpreadPerShot = 0.426, SpreadMax = 0.85, SpreadFree = 6, SpreadRecover = 7.5,
                     RecoilV = 0.0, RecoilH = 0.0, RecoilRamp = 0.0, Scope = "reddot", AdsFov = 50.0,
-                    FireMove = 0.76, Equip = 0.75, Assist = 1.0, Crosshair = "ring", Move = 1.0,
+                    FireMove = 0.76, Equip = 0.45, Assist = 1.0, Crosshair = "ring", Move = 1.0,
                     Attach = new[] { "MUZZLE", "FOREGRIP" },
                 },
                 new WeaponDef
@@ -244,7 +244,7 @@ namespace WolfArena.Core.Rules.Combat
                     Reload = 1.6, Pellets = 1, SpreadHip = 0.35, SpreadAds = 0.08, SpreadMove = 0.4, SpreadAir = 0.5,
                     SpreadPerShot = 0.085, SpreadMax = 0.4, SpreadFree = 8, SpreadRecover = 8.0,
                     RecoilV = 0.6, RecoilH = 0.0, RecoilRamp = 0.0, Scope = "reddot", AdsFov = 37.27,
-                    FireMove = 0.76, Equip = 0.75, Assist = 1.0, Crosshair = "ring", Move = 1.0,
+                    FireMove = 0.76, Equip = 0.45, Assist = 1.0, Crosshair = "ring", Move = 1.0,
                     Attach = new[] { "MUZZLE", "FOREGRIP", "SCOPE 2X" },
                 },
                 new WeaponDef
@@ -256,7 +256,7 @@ namespace WolfArena.Core.Rules.Combat
                     Reload = 1.8, Pellets = 1, SpreadHip = 0.6, SpreadAds = 0.302, SpreadMove = 0.3, SpreadAir = 0.4,
                     SpreadPerShot = 0.228, SpreadMax = 0.7, SpreadFree = 10, SpreadRecover = 9.0,
                     RecoilV = 0.0, RecoilH = 0.0, RecoilRamp = 0.0, Scope = "reddot", AdsFov = 56.0,
-                    FireMove = 0.85, Equip = 0.55, Assist = 1.15, Crosshair = "ring", Move = 1.16,
+                    FireMove = 0.85, Equip = 0.38, Assist = 1.15, Crosshair = "ring", Move = 1.16,
                     Attach = new[] { "MUZZLE", "STOCK" },
                 },
                 new WeaponDef
@@ -268,7 +268,7 @@ namespace WolfArena.Core.Rules.Combat
                     Reload = 2.25, Pellets = 1, SpreadHip = 0.55, SpreadAds = 0.431, SpreadMove = 0.35, SpreadAir = 0.4,
                     SpreadPerShot = 0.337, SpreadMax = 0.7, SpreadFree = 4, SpreadRecover = 7.5,
                     RecoilV = 0.9, RecoilH = 0.0, RecoilRamp = 0.0, Scope = "reddot", AdsFov = 58.0,
-                    FireMove = 0.85, Equip = 0.6, Assist = 1.0, Crosshair = "ring", Move = 1.103,
+                    FireMove = 0.85, Equip = 0.3, Assist = 1.0, Crosshair = "ring", Move = 1.103,
                     Attach = new[] { "FOREGRIP", "STOCK" },
                 },
                 new WeaponDef
@@ -280,7 +280,7 @@ namespace WolfArena.Core.Rules.Combat
                     Reload = 2.15, Pellets = 1, SpreadHip = 0.5, SpreadAds = 0.014, SpreadMove = 0.5, SpreadAir = 0.8,
                     SpreadPerShot = 0.046, SpreadMax = 0.3, SpreadFree = 0, SpreadRecover = 7.0,
                     RecoilV = 0.0, RecoilH = 0.0, RecoilRamp = 0.0, Scope = "reddot", AdsFov = 37.27,
-                    FireMove = 0.62, Equip = 0.75, Assist = 0.8, Crosshair = "ring", Move = 0.948,
+                    FireMove = 0.62, Equip = 0.5, Assist = 0.8, Crosshair = "ring", Move = 0.948,
                     Attach = new[] { "SCOPE 2X", "MUZZLE" },
                 },
                 new WeaponDef
@@ -292,7 +292,7 @@ namespace WolfArena.Core.Rules.Combat
                     Reload = 3.0, Pellets = 1, SpreadHip = 5.5, SpreadAds = 0.0, SpreadMove = 3.0, SpreadAir = 8.0,
                     SpreadPerShot = 0.0, SpreadMax = 0.0, SpreadFree = 0, SpreadRecover = 8.0,
                     RecoilV = 2.6, RecoilH = 0.0, RecoilRamp = 0.0, Scope = "sniper", AdsFov = 14.0,
-                    FireMove = 0.55, Equip = 0.7, Assist = 0.5, Crosshair = "dot", Move = 0.923,
+                    FireMove = 0.55, Equip = 0.6, Assist = 0.5, Crosshair = "dot", Move = 0.923,
                     Attach = new[] { "SCOPE 8X" },
                 },
                 // The kit's sidearm (SIDEARM): every fighter carries it besides the round's gun and the fists, whatever
@@ -306,7 +306,7 @@ namespace WolfArena.Core.Rules.Combat
                     Reload = 1.15, Pellets = 1, SpreadHip = 0.5, SpreadAds = 0.385, SpreadMove = 0.3, SpreadAir = 0.4,
                     SpreadPerShot = 0.3, SpreadMax = 0.6, SpreadFree = 4, SpreadRecover = 8.0,
                     RecoilV = 0.8, RecoilH = 0.0, RecoilRamp = 0.0, Scope = "reddot", AdsFov = 58.0,
-                    FireMove = 0.9, Equip = 0.5, Assist = 1.0, Crosshair = "ring", Move = 1.103,
+                    FireMove = 0.9, Equip = 0.3, Assist = 1.0, Crosshair = "ring", Move = 1.103,
                 },
                 // The fists: 31 a punch before the armour (the vest leaves 65 %: the 20 a body punch always did).
                 new WeaponDef
