@@ -43,7 +43,7 @@ namespace WolfArena.App
         public const string BODIES = "BODIES - the bodies of eight outfits (NIGHT ALPHA, BLAZE RUNNER, VOID PHANTOM, GOLD STRIKE, JUGNU, KOEL, GARAJ, CHEEL) "
             + "were made for this game with Meshy AI (meshy.ai), a paid tool, then fitted onto the character's skeleton and painted over with our own scripts. "
             + "JUGNU, KOEL, GARAJ and CHEEL are made up from our own words: no person of the real world.";
-        public const string THINGS = "THINGS - twenty-one small things of the big map (boats, stalls, carts, pumps, bricks) were made for this game with "
+        public const string THINGS = "THINGS - twenty small things of the big map (boats, stalls, carts, pumps, bricks) were made for this game with "
             + "the same tool from our own grey blocks and drawings, then cut and coloured anew by our own scripts.";
         public const string PICTURES = "PICTURES - the logo, the outfits' portraits, the profile pictures, the name cards, the icons and the settings' "
             + "pictures were drawn by the scripts in its source, or rendered from the game's own models and arena. Painted with an AI image model "

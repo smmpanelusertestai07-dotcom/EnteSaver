@@ -3,7 +3,7 @@ pictures of the thing taken straight from the front, the side and above. They sh
 import numpy as np
 
 PX = 50                                                                      # picture elements a metre
-BOX = ('crate', 'sacks', 'sack_wall', 'brick_stack', 'brick_stack_b', 'brick_row', 'brick_row_b', 'jute_heap')      # whole blocks; the others are cards
+BOX = ('crate', 'sacks', 'sack_wall', 'brick_stack', 'brick_stack_b', 'brick_row', 'jute_heap')      # whole blocks; the others are cards
 
 
 def view(p, u, t, pic, way, k=PX, fine=3):

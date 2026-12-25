@@ -4,7 +4,8 @@ right, v towards its front, turned with it) and place.py finds the nearest free 
 form at their own spot. It writes stands.bytes (for the app, BayPropList.cs) and puts
 the solid boxes of the things into bay.bytes, the one file that the app, the match server and the bots read, and a soft shade under each
 into the ground's picture (bay_ground.png): run it after ../make_bay.py.
-python3 place.py <folder with bay.bytes and props/> [check]      check: only looks whether the list still fits the map"""
+python3 place.py <folder with bay.bytes and props/> [check]      check: only looks whether the list still fits the map
+                 ... was <old things.bytes>: after a change of the things themselves (new names, another order), on a map that has them already"""
 import json, os, struct, sys, zlib
 import numpy as np
 from PIL import Image, PngImagePlugin
@@ -16,8 +17,8 @@ WISH = {
         ('barrel_group', -13, -9, 0), ('trolley_wood', 19, -8, 70), ('tractor', -14, 8, 100), ('trailer', -14, 13, 95, -20, 20, 95, 20, 22, 10, 8, 26, 80), ('hand_pump', 24, 12, 0), ('banyan', 30, 26, 30)],
     'COACH YARD': [('signal', -33, 2, 0), ('trailer', -17, -4, 15), ('trolley_wood', -4, 17, 90), ('trolley_wood', 25, -5, 20), ('barrel_group', -18, -15, 0), ('barrel_group', 15, 21, 0), ('cement_pipes', 29, 6, 10),
         ('water_pump', -18, 9, 90), ('hand_cart', 0, -15, 60), ('bus', 33, -14, 96), ('wall_corner', -36, -16, 0), ('jute_heap', 16, -20, 0)],
-    'BRICK FIELD': [('brick_stack', -10, -15, 8), ('brick_stack_b', -12.5, -18, 98), ('brick_stack', 16, -11, 0), ('brick_stack_b', 20, 22, 90), ('brick_stack', -8, 23, 0), ('brick_row', -17, -3, 6), ('brick_row_b', -17, 1, 6),
-        ('brick_row', 25, -5, 90), ('brick_row_b', 27, -6, 90), ('clay_mixer', -13, 6, 40), ('hand_cart', -9, 10, 70), ('hand_cart', 18, 12, -30), ('tractor', 22, -17, 170), ('trailer', 26, -17, 172), ('water_pump', -27, 5, 0),
+    'BRICK FIELD': [('brick_stack', -10, -15, 8), ('brick_stack_b', -12.5, -18, 98), ('brick_stack', 16, -11, 0), ('brick_stack_b', 20, 22, 90), ('brick_stack', -8, 23, 0), ('brick_row', -17, -3, 6), ('brick_row', -17, 1, 6),
+        ('brick_row', 25, -5, 90), ('brick_row', 27, -6, -90), ('clay_mixer', -13, 6, 40), ('hand_cart', -9, 10, 70), ('hand_cart', 18, 12, -30), ('tractor', 22, -17, 170), ('trailer', 26, -17, 172), ('water_pump', -27, 5, 0),
         ('hand_pump', 33, 20, 0), ('tea_stall', -28, 18, 90), ('trolley_wood', 12, 20, 0)],
     'TIMBER YARD': [('rack', 22, -2, 90), ('rack', 22, 4, 90), ('rack', -15, -20, 0), ('rack', 12, 20, 0), ('trolley_wood', 12, 11, 30), ('trolley_wood', -18, 4, 80), ('hand_cart', 12, -20, 0), ('tractor', 31, 8, 90),
         ('trailer', 31, 13, 92), ('barrel_group', -20, 21, 0), ('water_pump', -14, 22, 20), ('tea_stall', 32, -12, -90), ('jute_heap', -30, 4, 0)],
@@ -169,15 +170,17 @@ def wishes(m, T, say):
     return out
 
 
-def stood(folder, m, T):
+def stood(folder, m, T, was):
     """the big things of an earlier run on this very map: they stay where their bodies are (its ways are cut for them already), so that
-    a second run changes nothing but looks. None for a map fresh from ../make_bay.py"""
+    a second run changes nothing but looks. None for a map fresh from ../make_bay.py. `was`: the names of the things when that list was made"""
     path = os.path.join(folder, 'props', 'stands.bytes')
     if not m.body.any() or not os.path.exists(path): return None
     d = open(path, 'rb').read(); k, n, _ = struct.unpack_from('<Iii', d, 4)
     if k != key(m): return None
-    was = [struct.unpack_from('<HbB7f', d, 16 + 32 * q) for q in range(n)]
-    return [(i, p, *v, 0, 0) for i, p, f, *v in was if not f & 1 and T.names[i] not in ('reeds', 'grass', 'flowers')]
+    all_ = [struct.unpack_from('<HbB7f', d, 16 + 32 * q) for q in range(n)]; big = [(T.no.get(was[i], T.no.get(was[i][:-2], -1)), p, *v, 0, 0) for i, p, f, *v in all_ if i < len(was) and not f & 1 and was[i] not in ('reeds', 'grass', 'flowers')]
+    lost = [s for s in big if s[0] < 0 or any(not (m.body & (np.abs(m.box[:, :3] - b[:3]) < .02).all(1)).any() for b in bodies(T, s))]
+    if lost: raise SystemExit('the things have other numbers than in the last list (%d of them do not stand in their bodies): give the old things.bytes with "was", or make the map anew' % len(lost))
+    return big
 
 
 def own_forms(m, T, out, taken):
@@ -190,9 +193,10 @@ def own_forms(m, T, out, taken):
     def around(x, z, r): return np.hypot(box[:, 0] - x, box[:, 2] - z) < r
     # ---- plants: each on its own foot, as high and as turned as the map says; none grows through a thing
     feet = [(np.array((q[2], q[4])) + A[0] * (lo[0] + hi[0]) / 2 - A[1] * (lo[2] + hi[2]) / 2, (hi[0] - lo[0]) / 2 + .3, (hi[2] - lo[2]) / 2 + .3, A) for q in out if not T.names[q[0]].startswith('banyan') for A, lo, hi in [(axes(q[5]), T.lo[q[0]] * q[6:9], T.hi[q[0]] * q[6:9])]]
+    def on_foot(x, z): return any(abs(u) < a and abs(v) < b for c, a, b, A in feet for u, v in [A @ (np.array((x, z)) - c)])
     def in_thing(x, y, z, wide):
         """does a plant's foot stand in one of the big things or in a solid shape of the map itself (a crate, a wall, a heap)?"""
-        if any(abs(u) < a and abs(v) < b for c, a, b, A in feet for u, v in [A @ (np.array((x, z)) - c)]): return True
+        if on_foot(x, z): return True
         q = m.come(x, z, 3).s; b = box[q]; e = np.abs(np.einsum('nij,nj->ni', m.AX[q], np.array((x, z)) - b[:, [0, 2]])) - b[:, [3, 5]]
         return bool(((e < wide).all(1) & (b[:, 1] + b[:, 4] > y + .3) & (b[:, 1] - b[:, 4] < y + .5)).any())
     fields = place('RICE STEPS'); rice, inside = [], []
@@ -206,15 +210,19 @@ def own_forms(m, T, out, taken):
         elif f == 5: put('banana_plant', x, y - .05, z, R.uniform(0, 6.28), hy / 2.35)
         elif f == 6: put('bamboo', x, y - .05, z, R.uniform(0, 6.28), hy / 6.4)
         elif rgb[i] == 0x8AA455 and abs(y - 4.8) < .02 and math.hypot(x - fields['x'], z - fields['z']) < 45: rice.append((x, y, z))
-        else: put('reeds' if y < 1.9 else 'grass', x, y - .05, z, R.uniform(0, 6.28), hx / 1.1, hy / (1.5 if y < 1.9 else .8), hx / 1.1)
+        elif y < 1.9: put('reeds', x, max(y - .15, -.45), z, R.uniform(0, 6.28), hx / 1.9, hy / 1.45, hx / 1.9)       # (a clump of five, 2.6 m broad)
+        else: put('grass', x, y - .05, z, R.uniform(0, 6.28), hx / 1.1, hy / .8, hx / 1.1)
         taken.add(int(i))
+    own_r = np.random.default_rng(11)
+    for i in np.nonzero((m.form == 2) & (L == 10) & (F == 2) & (K[:, 3] == 0) & (box[:, 3] < .65) & (box[:, 4] < .4))[0]:          # the stones in the mud: the map drives them .25 m into the bank
+        x, y, z, r, h = box[i, :5]; put('stone', x, y - h + .24, z, own_r.uniform(0, 6.28), r / .45, max(.62, (2 * h - .12) / .46), r / .40); taken.add(int(i))
     kept = []
     for x, y, z in rice:
         if all(math.hypot(x - a, z - b) > 1.75 for a, b in kept): kept.append((x, z)); put('rice', x, y - .02, z, R.integers(4) * math.pi / 2 + R.uniform(-.1, .1), R.uniform(.8, .95))
     kept = []; pads = (m.form == 2) & (L == 12) & (F & DETAIL > 0) & (box[:, 4] < .05) & free
     for i in np.nonzero(pads)[0]:
         x, y, z = box[i, :3]
-        if all(math.hypot(x - a, z - b) > 1.5 for a, b in kept): kept.append((x, z)); put('lotus', x, y - .01, z, R.uniform(0, 6.28), R.uniform(.75, 1.05))
+        if not on_foot(x, z) and all(math.hypot(x - a, z - b) > 1.5 for a, b in kept): kept.append((x, z)); put('lotus', x, y - .01, z, R.uniform(0, 6.28), R.uniform(.75, 1.05))
         take(pads & around(x, z, .3) | (m.form == 2) & (F & DETAIL > 0) & around(x, z, .3) & (box[:, 1] < 5.5) & (box[:, 1] > 4.9))
     print('plants that stood inside a thing or a wall, left out: %d' % len(inside))
     # ---- the landmarks, in their own measure (the walls behind the cinema's front stay)
@@ -242,6 +250,11 @@ def own_forms(m, T, out, taken):
         x, y, z, yaw = *box[i, :3], box[i, 6]; a = yaw + math.pi / 2; q = around(x, z, 2.3) & (box[:, 1] + box[:, 4] < 4.9) & (box[:, 1] - box[:, 4] > 1.9) & (np.maximum(box[:, 3], box[:, 5]) < 2.1) & (F & GROUND == 0) & free & (m.form <= 2); put('market_stall', x, 2.0, z, a, 1.15); take(q)
     for i in np.nonzero((m.form == 0) & (F == 0) & free & (L == 2) & (np.abs(box[:, 3] - 2.7) < .02) & (np.abs(box[:, 5] - .72) < .02))[0]:
         x, y, z, yaw = *box[i, :3], box[i, 6]; put('boat', x, y - .2, z, yaw + int(R.integers(2)) * math.pi, 1.2); take(around(x, z, 3.6) & (F == 0) & free & (m.form == 0) & (np.abs(box[:, 1] - y) < 2) & ((L == 2) | (L == 9)))
+    # ---- the great pipes over the wall at the pumps: lengths of pipe end to end; each is made for one slope and bends a little to the map's
+    for i in np.nonzero((m.form == 0) & (F == SOLID) & free & (L == 15) & (np.abs(box[:, 4] - .65) < .01) & (np.abs(box[:, 5] - .65) < .01) & (box[:, 3] > 4) & (np.abs(box[:, 7]) > .25) & (np.abs(box[:, 7]) < .65))[0]:
+        x, y, z, hx, yaw, pitch = box[i, [0, 1, 2, 3, 6, 7]]; name = min(PIPES, key=lambda n: abs(PIPES[n] - abs(pitch))); n = round(2 * hx / LENGTH); part = 2 * hx / n; a = axes(yaw)[0] * math.cos(pitch); high = part * abs(math.sin(pitch)) / (LENGTH * math.sin(PIPES[name]))
+        for f in (np.arange(n) - (n - 1) / 2) * part: put(name, x + a[0] * f, y + math.sin(pitch) * f - LIFT[name] * high, z + a[1] * f, yaw + (math.pi if pitch < 0 else 0), part * math.cos(pitch) / (LENGTH * math.cos(PIPES[name])), high, 1.0)
+        taken.add(int(i))
     # ---- reeds where the land goes into the river
     for i in np.nonzero((F & GROUND > 0) & (np.abs(box[:, 7]) > .1) & (box[:, 1] - np.abs(np.sin(box[:, 7])) * box[:, 3] < .9) & (box[:, 1] < 6) & (box[:, 5] > 2.5))[0]:
         x, y, z, hx, hy, hz, yaw, pitch = box[i]; s = math.sin(pitch); f = (1.0 - (y + hy * math.cos(pitch))) / s
@@ -251,7 +264,7 @@ def own_forms(m, T, out, taken):
             if R.random() < .55: continue
             p = np.array((x, z)) + A[0] * (f * math.cos(pitch) + R.uniform(-.5, .5)) + A[1] * (w + R.uniform(-.6, .6)); g = m.come(*p, 3).floor(*p)
             if g is None or not .45 < g < 1.6 or np.hypot(m.landings[:, 0] - p[0], m.landings[:, 2] - p[1]).min() < 6 or m.way_gap([(p, np.array((.3, .3)), A)], g) < 1.5: continue
-            put('reeds', p[0], g - .12, p[1], R.uniform(0, 6.28), R.uniform(.9, 1.35), R.uniform(.75, 1.15), None, 0)
+            put('reeds', p[0], max(g - .2, -.45), p[1], R.uniform(0, 6.28), R.uniform(.55, .8), R.uniform(.75, 1.15), None, 0)
 
 
 def meadow(folder, m, T, out):
@@ -371,7 +384,7 @@ def main(folder, check=False):
                 if not (m.body & (np.abs(m.box[:, :3] - b[:3]) < .02).all(1)).any(): w = w or 'the map does not hold its body'
             if w: say.append('%s at %.1f, %.1f: %s' % (T.names[i], v[0], v[2], w))
         print('%d stand, %d of the map\'s shapes get a new form, %d faults' % (n, t, len(say))); print('\n'.join(say)); sys.exit(1 if say else 0)
-    taken, there = set(), []; given(m, T, there, taken, say); big = stood(folder, m, T); out = (wishes(m, T, say) if big is None else big) + there; own_forms(m, T, out, taken); green = meadow(folder, m, T, out); size = write(folder, m, T, out, taken, big is None); ground = os.path.join(folder, 'bay_ground.png'); n = shade(ground, T, out) if os.path.exists(ground) else 0; print('\n'.join(say)); print('shade under', n); c = {}
+    taken, there = set(), []; given(m, T, there, taken, say); big = stood(folder, m, T, Things(sys.argv[sys.argv.index('was') + 1]).names if 'was' in sys.argv else T.names); out = (wishes(m, T, say) if big is None else big) + there; own_forms(m, T, out, taken); green = meadow(folder, m, T, out); size = write(folder, m, T, out, taken, big is None); ground = os.path.join(folder, 'bay_ground.png'); n = shade(ground, T, out) if os.path.exists(ground) else 0; print('\n'.join(say)); print('shade under', n); c = {}
     for s in out: c.setdefault(m.places[s[1]]['name'] if s[1] >= 0 else 'SHORE', {}).setdefault(T.names[s[0]], []).append(1)
     for n, q in c.items(): print('%-15s %s' % (n, ', '.join('%s %d' % (k, len(v)) for k, v in q.items())))
     print('grass and flowers on the open green: %d' % green)

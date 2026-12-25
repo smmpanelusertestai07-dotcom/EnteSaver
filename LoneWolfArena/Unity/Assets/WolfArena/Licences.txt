@@ -455,8 +455,8 @@ the sound of a new level)
 Resources/Art/map/bay/props/ (the things and the plants of MONSOON BAY: props.jpg, plants.png, things.bytes)
   MODELS AND PICTURES. Made for this game, December 2026, by the scripts in LoneWolfArena/tools/map/bay/props (Python, numpy,
   Pillow). The cinema front, the chimney, the water tank, the signal tower, the clock tower, the old bus, the bus stand, the pump
-  house, the tea shed, the timber rack, the chilli yard, the banyan, the crate, the sacks and all plants come from those scripts
-  alone: shapes from numbers, colours from arithmetic, words painted with the game's own fonts (Resources/Fonts): ours.
+  house, the tea shed, the timber rack, the chilli yard, the banyan, the crate, the sacks, the great pipes, the stones and all plants
+  come from those scripts alone: shapes from numbers, colours from arithmetic, words painted with the game's own fonts (Resources/Fonts): ours.
   The boat, the tea stall, the rickshaw, the hand pump, the market stall, the wall corner, the nets, the trailer, the tractor, the
   water pump, the clay mixer, the hand cart, the wall of sacks, the barrels, the trolley, the jute heap, the bricks and the cement
   pipes were made for this game in Meshy (an AI tool that makes a 3D body from a picture) from our own grey blocks and drawings,
