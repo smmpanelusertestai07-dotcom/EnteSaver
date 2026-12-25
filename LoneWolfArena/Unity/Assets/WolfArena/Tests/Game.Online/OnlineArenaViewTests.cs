@@ -510,7 +510,10 @@ namespace WolfArena.Game.Online.Tests
             tick = 2700;
             Round(MatchPhase.Break, 2, 2700, 3000, winner: 1, gun: 10, score0: 1, score1: 1, fightStart: 2100);
             Assert.That(hud.Calls, Has.Member("ShowBreak DEFEAT|1|1|-1|3||FINAL ROUND"));
-            Assert.That(audio.Calls, Has.Member("Play defeat_sting 0"));
+            arena.Step(0.6f);
+            Assert.That(audio.Calls, Has.Member("Play round_lost -2.5"));
+            arena.Step(4.7f);
+            Assert.That(audio.Calls, Has.Member("Play match_point -3"), "with FINAL ROUND on the break's band");
 
             // round 3, the second pair's first round, and the room names the player its picker: the strip marks round 3
             // alone as the player's, the SKS of rounds 1-2 is on cooldown and the room's mask leaves it out
@@ -654,7 +657,9 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(hud.Calls, Has.Member("ReloadLayout"));
             Assert.That(hud.MatchOver, Is.True, "the HUD stops");
             Assert.That(hud.Calls, Has.Member("ShowBreak VICTORY|1|0|1|2||"));
-            Assert.That(audio.Calls, Has.Member("Play victory_sting 0"));
+            arena.Step(0.6f);
+            Assert.That(audio.Calls, Has.Member("Play round_won -2.5"));
+            Assert.That(audio.Calls, Has.No.Member("Play victory_sting 0"), "the sting is the match's");
 
             // a PREP: it opens; the match's end closes it, and it never opens at the end
             tick = 1500;
@@ -691,7 +696,8 @@ namespace WolfArena.Game.Online.Tests
             tick = 2700;
             Round(MatchPhase.Break, 2, 2700, 3000, winner: 1, score1: 1, fightStart: 2100);
             Assert.That(hud.Calls, Has.Member("ShowBreak DEFEAT|0|1|-1|3||"));
-            Assert.That(audio.Calls, Has.Member("Play defeat_sting 0"));
+            arena.Step(0.6f);
+            Assert.That(audio.Calls, Has.Member("Play round_lost -2.5"));
         }
 
         [Test]

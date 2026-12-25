@@ -602,6 +602,7 @@ namespace WolfArena.Game
         {
             if (standsStill)
                 return;                                 // (StandStill: Arena.Round.cs)
+            sounds.Tick(delta);
             if (Player != null)
                 EmotesTick(delta);                      // (Arena.Emotes.cs)
             CheckBeforeTheMatch();

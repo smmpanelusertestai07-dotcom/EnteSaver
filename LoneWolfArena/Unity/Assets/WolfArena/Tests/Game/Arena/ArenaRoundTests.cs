@@ -183,7 +183,8 @@ namespace WolfArena.Game.Tests
             Assert.That(log.Lines, Is.EqualTo(new[] { "[LoneWolf] time up", "[LoneWolf] round over" }));
             Assert.That(hud.Calls, Is.EqualTo(new[] { "MatchOver true", "ReleaseAll", "ShowBreak VICTORY|1|0|1|2|" + a.MapName + "|" }));
             Assert.That(a.Player.Frozen && a.Bot.Frozen, Is.True, "_freeze_all");
-            Assert.That(audio.Calls.Last(), Is.EqualTo("Play victory_sting 0"));
+            TickFor(a, 0.6);
+            Assert.That(audio.Calls.Last(), Is.EqualTo("Play round_won -2.5"), "a round's own sound: the sting is the match's");
         }
 
         [Test]
@@ -193,7 +194,8 @@ namespace WolfArena.Game.Tests
             a.Timeout(100.0, 100.5);
             Assert.That(a.ScoreBot, Is.EqualTo(1));
             Assert.That(hud.Calls.Last(), Is.EqualTo("ShowBreak DEFEAT|0|1|-1|2|" + a.MapName + "|"));
-            Assert.That(audio.Calls.Last(), Is.EqualTo("Play defeat_sting 0"));
+            TickFor(a, 0.6);
+            Assert.That(audio.Calls.Last(), Is.EqualTo("Play round_lost -2.5"));
             var b = Fighting();
             hud.Calls.Clear();
             b.Timeout(100.0, 100.4);

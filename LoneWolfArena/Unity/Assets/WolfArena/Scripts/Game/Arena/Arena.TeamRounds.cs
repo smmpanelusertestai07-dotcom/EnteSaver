@@ -134,10 +134,10 @@ namespace WolfArena.Game
             {
                 ShowMatchEnd();
             }
-            if (winTeam == MyTeam)
-                Play("victory_sting", 0.0);
-            else if (winTeam >= 0)
-                Play("defeat_sting", 0.0);
+            if (decided)
+                sounds.RoundOver(draw ? 0 : IsPlayer(winner) ? 1 : -1, true, false);
+            else
+                sounds.RoundOver(winTeam < 0 ? 0 : winTeam == MyTeam ? 1 : -1, false, RoundSub(RoundIndex + 1) != "");
             CountBotRound(winTeam == MyTeam);
             keptPick.Write();                   // (everyone stands still now)
         }
@@ -380,7 +380,10 @@ namespace WolfArena.Game
             {
                 by.Knocks++;
                 if (by == Player)
+                {
                     Hud?.KnockBanner(NameOf(f));
+                    sounds.Knock();
+                }
             }
             Feed(by, f, cause, hs, "KNOCKED");
             Mark(GStr.Format("knocked: slot %d", (long)f.Slot));
@@ -411,7 +414,10 @@ namespace WolfArena.Game
             {
                 by.Stats.Kills++;
                 if (by == Player)
+                {
                     Hud?.KillBanner(NameOf(f), hs);
+                    sounds.Kill(RoundIndex);
+                }
             }
             Feed(by, f, cause, hs, "");
             Mark(GStr.Format("out: slot %d", (long)f.Slot));

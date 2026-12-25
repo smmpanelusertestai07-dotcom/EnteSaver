@@ -862,3 +862,11 @@ NEW IN UNITY, no Godot source: a soft dark place under everybody's feet (Scripts
   wider and thinner as he jumps and is gone a man's height up, and in the flood, where the water has its own ring round his legs. One
   mesh and one material for all, a draw call each at most, nothing allocated in a frame; who is out or not drawn has none.
   Tests: Tests/Game/Fighters/FighterFootShadeTests.cs, BotCheckSceneTests, OnlineFightersTests.
+NEW IN UNITY, no Godot source: a match's big moments have a sound each (Scripts/Game/Arena/RoundSounds.cs; the arena that runs on
+  the phone and the one a server runs both tell it what happened). A round won: round_won, lost: round_lost (-2.5 dB, 0.5 s after the
+  last kill), a draw: round_lost at -6 dB; Godot played the match's stings after every round, they are the match's alone now, and the
+  round that decides it has no other. match_point (-3 dB) as the break's band says MATCH POINT! or FINAL ROUND. knock (-3 dB) with the
+  knock's badge. kill_2 and kill_3 (-2.5 dB, 0.12 s after kill_confirm) with the badges DOUBLE and TRIPLE, not with the badges off.
+  ui_click is a new one too (a soft tap on wood, 6 dB louder; as loud as ui_select and ui_back as they are played). All seven are made by
+  tools/media/make_match_sounds.py; assets/audio stays as it is and its ui_click is never copied over this one again.
+  Tests: Tests/Game/Arena/RoundSoundsTests.cs, ArenaRoundTests, ArenaTeamRoundsTests, OnlineArenaViewTests, AudioTests.

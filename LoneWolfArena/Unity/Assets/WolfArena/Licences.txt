@@ -443,6 +443,11 @@ hall.jpg)
   corners. hall.jpg is a view of the finished hall in the game. Nothing in them was made by others: ours. Its floor is the
   first hall's concrete (Resources/Art/Textures/).
 
+Resources/Audio/: round_won, round_lost, match_point, knock, kill_2, kill_3 and ui_click (a round won and lost, the match
+point, an enemy knocked down, the second and the third kill of a round, the menus' tap)
+  Calculated by our own script (LoneWolfArena/tools/media/make_match_sounds.py; December 2026), without any recording or
+  sample: ours.
+
 NOT SHIPPED (the Editor and the tests only; the goldens APK, the golden runner's test app that only the
 integrator's test phones get (PLAN 3.6), also holds the Test Framework's UnityEngine.TestRunner and NUnit)
 
