@@ -33,8 +33,8 @@ ITS LIFE
   off      called off: too few, nobody played, our own fault, or the owner. Everybody gets everything back, every part to
            the coins it came from, once
 
-TEAMS   a cup of 4 against 4 (cups.team). Nobody can make one before the game and the panel show it (TEAMS in cups.js). The team is
-  what a player is in a cup 1 against 1
+TEAMS   a cup of 4 against 4 (cups.team), made with SIDES in the panel's NEW CUP. An app from before it shows such a cup as one of single
+  players: make the first one once the app with teams is out. The team is what a player is in a cup 1 against 1
   the code   the first of a team signs up and gets its code (6 digits), three friends come with it, each with his own entry. Only
              its own four see the code; everybody else knows a team by its first player
   a place    has a team with its four: the one that has had them longest comes first. least, most and the waiting list count teams

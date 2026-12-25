@@ -232,10 +232,10 @@ test('a team is one of those who play: where its members stand it stands', () =>
 
 test('a cup is of 1 against 1 or of 4 against 4; in a cup of teams the places are teams', () => {
   const good = { name: 'NIGHT CUP', kind: 'knockout', start: T0 + 60 * MIN, entry: 0, house: 10, least: 2, most: 8, team: 4 };
-  assert.deepEqual([TEAMS, cupOf(good, T0).err?.[0], cupOf({ ...good, team: undefined }, T0).team], [[1], 'team', 1]);
-  assert.equal(cupOf(good, T0, [1, 4]).team, 4);
-  assert.equal(cupOf({ ...good, kind: 'league', ends: T0 + 120 * MIN, most: 17 }, T0, [1, 4]).err?.[0], 'most');
-  for (const team of [2, '4', 0]) assert.equal(cupOf({ ...good, team }, T0, [1, 4]).err?.[0], 'team');
+  assert.deepEqual([TEAMS, cupOf(good, T0).team, cupOf({ ...good, team: undefined }, T0).team], [[1, 4], 4, 1]);
+  assert.equal(cupOf(good, T0, [1]).err?.[0], 'team');
+  assert.equal(cupOf({ ...good, kind: 'league', ends: T0 + 120 * MIN, most: 17 }, T0).err?.[0], 'most');
+  for (const team of [2, '4', 0]) assert.equal(cupOf({ ...good, team }, T0).err?.[0], 'team');
 });
 
 test('a called match of teams waits while one of its eight is still in a match of another cup', async (t) => {

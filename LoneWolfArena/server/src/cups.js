@@ -65,8 +65,8 @@ export const CUP = Object.freeze({
 const RULES = Object.freeze({ check: CUP.CHECK_MS / MINUTE, close: CUP.CLOSE_MS / MINUTE, late: CUP.LATE_MS / MINUTE, games: CUP.GAMES });
 /** What the winner of a cup gets besides coins ('': for honour). A new one stands here once the game shows it. */
 export const AWARDS = Object.freeze(['']);
-/** How many may play on one side. A 4 stands here once the game and the panel can show teams. */
-export const TEAMS = Object.freeze([1]);
+/** How many may play on one side. */
+export const TEAMS = Object.freeze([1, 4]);
 const KNOCKOUT = 'knockout';
 const LEAGUE = 'league';
 const VOID = 2;                                   // a report's reason: the room ended without a match

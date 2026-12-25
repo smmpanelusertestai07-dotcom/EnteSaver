@@ -166,6 +166,31 @@ describe('the pages', () => {
     assert.deepEqual(q(w.env, 'SELECT start, name FROM cups ORDER BY start').map((x) => [x.start - c.start, x.name]), [[0, 'NIGHT CUP'], [7 * 24 * HOUR, 'NIGHT CUP']]);
   });
 
+  test('NEW CUP, 4 against 4: chosen in the form; the list and the page speak of teams, a row says whose team it is', async (t) => {
+    const w = await world(t);
+    const page = await openPage(w.env, w.b, '#/cups');
+    await page.press('NEW CUP');
+    page.choose('4');
+    page.choose('knockout');
+    page.type('NAME', 'TEAM CUP');
+    page.type('LEAST', '2');
+    page.type('PLACES', '8');
+    await page.press('REVIEW');
+    assert.match(page.text(page.sheet()), /4 AGAINST 4[^]*TEAMS\s*2 to 8/);
+    await page.press('YES, MAKE THE CUP');
+    const c = q1(w.env, 'SELECT * FROM cups');
+    assert.deepEqual([c.name, c.team, c.least, c.most], ['TEAM CUP', 4, 2, 8]);
+    const ps = await players(w.env, 5);
+    await w.team(c.cid, ps.slice(0, 4));
+    await w.join(c.cid, ps[4]);
+    assert.match((await openPage(w.env, w.b, '#/cups')).text(), /TEAMS\s*1 of 8/);
+    const one = await openPage(w.env, w.b, `#/cup/${c.cid}`);
+    assert.match(one.text(), /SIDES\s*4 AGAINST 4/);
+    assert.match(one.text(), /TEAMS\s*1 of 8, at least 2, 1 waiting/);
+    assert.equal(one.text().split(`team of ${ps[0].name}`).length - 1, 4);
+    assert.ok(one.text().includes(`team of ${ps[4].name}`));
+  });
+
   test('the switches: off, the page says it; a cup with an entry while only free ones are on too', async (t) => {
     const w = await world(t, { cups: false, cups_paid: false });
     w.make({ entry: 10 });
@@ -231,7 +256,8 @@ test('a cup of teams: the list counts teams, a team goes by its first player, an
   const ps = await players(w.env, 12);
   const by = byId(ps);
   for (const p of ps) give(w.env, p, 10, 0);
-  assert.equal((await w.send('make', form({ team: 4 }))).field, 'team', 'not before the game shows teams');
+  assert.equal((await w.send('make', form({ team: 3 }))).field, 'team');
+  assert.equal(w.cup((await w.send('make', form({ team: 4 }))).cid).team, 4);
   const cid = w.make({ entry: 10, team: 4, least: 2, most: 4, start: T0 + 60 * MIN });
   for (const i of [0, 4, 8]) await w.team(cid, ps.slice(i, i + 4));
   const [row] = (await w.b.get('cups')).body.list;
