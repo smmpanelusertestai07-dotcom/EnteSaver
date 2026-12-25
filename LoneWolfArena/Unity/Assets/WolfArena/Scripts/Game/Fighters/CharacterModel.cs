@@ -569,6 +569,7 @@ namespace WolfArena.Game
             if (Locomotion.TreeActive || falling)
                 PlaceHolster();
             TakeOutKit();
+            HandgunInHand();
             ShowAttachments();
             Posed?.Invoke();                // [sp-zones] the fighter's hit zones go on this pose (fighter.gd _process)
             if (!onPage)

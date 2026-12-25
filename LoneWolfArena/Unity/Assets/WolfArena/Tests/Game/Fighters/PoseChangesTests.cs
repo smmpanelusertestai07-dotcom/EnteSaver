@@ -664,6 +664,41 @@ namespace WolfArena.Game.Tests
             Assert.That(rests.z, Is.InRange(-0.30f, -0.08f), "it lies on the back");
         }
 
+        /// <summary>
+        /// No holster holds a handgun at his hip: it is seen while his hand has it and never hangs there alone, on the way from another
+        /// gun, from the fists or into a heal and out of it.
+        /// </summary>
+        [Test]
+        public void AHandgunIsSeenOnlyWhileHisHandHasIt([Values("from the rifle", "from the fists", "a heal", "a heal's end")] string change,
+            [Values(Stance.Stand, Stance.Crouch)] Stance as_)
+        {
+            stance = as_;
+            m.SetLoadout(change == "from the rifle" ? "weapon_ar" : "weapon_pistol");
+            if (change == "from the fists")
+                m.PlaySwap("", 0.2f);
+            if (change == "a heal's end")
+                m.PlayHeal(true);
+            Frames(2.0);
+            if (change.StartsWith("from", StringComparison.Ordinal))
+                m.PlaySwap("weapon_pistol", 0.3f);
+            else
+                m.PlayHeal(change == "a heal");
+            int seen = 0;
+            float most = 0f;
+            for (int i = 0; i < 60; i++)
+            {
+                Frame();
+                if (m.WeaponId != "weapon_pistol" || !m.WeaponShown)
+                    continue;
+                Assert.That(m.Weapon.gameObject.activeSelf, Is.True);
+                seen++;
+                most = Mathf.Max(most, Vector3.Distance(m.Bone("hand_r").position, m.Weapon.position));
+            }
+            Assert.That(most, Is.LessThan(0.24f), "m from his wrist to its grip, whenever it is seen");
+            Assert.That(seen, Is.GreaterThan(change == "a heal" ? 3 : 25), "pictures of the sixty it is seen in");
+            Assert.That(m.WeaponShown, Is.EqualTo(change != "a heal"), "at the end");
+        }
+
         /// <summary>He gives way to the shot that hits him: from before him, from behind, from a side; nobody seen: to his front.</summary>
         [TestCase(0f, 12f, 0f, -1f)]
         [TestCase(0f, -12f, 0f, 1f)]
