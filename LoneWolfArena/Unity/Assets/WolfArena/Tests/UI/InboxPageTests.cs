@@ -295,6 +295,26 @@ namespace WolfArena.UI.Tests
             AssertComplaintsFoot();
         }
 
+        /// <summary>The test-world build with money: nobody answers there, so the page says whom to tell when coins do not come.</summary>
+        [Test]
+        public void ATestAppWithMoneySaysWhomToTell()
+        {
+            link.SupportUnread = -1;
+            link.ListSaid = NoList("off", 404);
+            CoinsTexts.TestMoney = true;
+            try
+            {
+                screen.Open(InboxPage.SUPPORT);
+                Assert.That(screen.Text("EmptyText"), Is.EqualTo("TEST APP: TELL THE PERSON WHO GAVE YOU THE APP."));
+                Assert.That(screen.Text("EmptySub"), Is.EqualTo("Did you pay? Keep the UTR number."));
+                AssertComplaintsFoot();
+            }
+            finally
+            {
+                CoinsTexts.TestMoney = false;
+            }
+        }
+
         /// <summary>The foot of SUPPORT says who answers complaints, as the PRIVACY POLICY names him; it lies inside the page and below
         /// everything else of it. Its words: SupportRules.Complaints.</summary>
         void AssertComplaintsFoot()

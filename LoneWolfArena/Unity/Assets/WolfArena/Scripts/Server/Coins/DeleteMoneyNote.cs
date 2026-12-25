@@ -23,6 +23,8 @@ namespace WolfArena.Server
         /// Not in Godot, which says nothing then (gap_doors.txt): the coins went to another phone (RESTORE COINS there).
         public static readonly string MONEY_MOVED = GStr.Format("The coins of this player are on another phone. Not you? Do not delete: write to us first (%s).",
             GStr.ToLower(CoinsTexts.WRITE_TO));
+        /// .. in the test-world build with money (CoinsTexts.TestMoney), which has no address.
+        public const string MONEY_MOVED_TEST = "The coins of this player are on another phone. Not you? Do not delete: tell the person who gave you the app first.";
 
         /// money_now: DELETE MY DATA's word on the money now (Note over the game's server's wallets): none when this
         /// phone has no player ID (`myId` "": Game.cloud's) or the server holds no account for it (ServerApi.NoAccount); once a
@@ -36,7 +38,7 @@ namespace WolfArena.Server
             if (server == null || string.IsNullOrEmpty(myId) || server.NoAccount)
                 return "";
             if (server.Closed && !server.AccountBlocked)
-                return MONEY_MOVED;
+                return CoinsTexts.TestMoney ? MONEY_MOVED_TEST : MONEY_MOVED;
             if (server.WalletsKnown() && server.DepositCoins <= 0 && server.WinCoins <= 0 && (server.Bought > 0 || server.OpenOrders().Count > 0))
                 return CoinsTexts.Said(server, Note(false, 0, 0, codeKept));
             return CoinsTexts.Said(server, Note(server.WalletsKnown(), server.DepositCoins, server.WinCoins, codeKept,

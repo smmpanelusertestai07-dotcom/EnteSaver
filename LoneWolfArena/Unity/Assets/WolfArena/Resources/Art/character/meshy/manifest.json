@@ -1,5 +1,4 @@
 {
- "about": "Characters made in Meshy, fitted onto our skeleton by tools/character/meshy_fit.py: the bones of character.glb as they are (names, hierarchy, rest pose), each body re-posed and re-proportioned onto them. The clips of character.glb, anims_extra.glb and anims_extra2.glb play on them unchanged, on an unchanged skeleton.",
  "characters": [
   {
    "key": "hero_75",

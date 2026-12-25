@@ -306,7 +306,8 @@ namespace WolfArena.Server
         /// Asks the server about every kept order not finished (one GET /v1/buy/<oid> each, CHECK_GAP_S apart; one
         /// run at a time; none on a closed account): a finished one is kept so (MarkOrder); a paid one raises
         /// CoinsAdded(the coins it brought) (the coin burst and "+N COINS ADDED"). done(paid_n) after the last (while a run is
-        /// already asking: at that run's end, the newest caller's alone; never when the account is closed).
+        /// already asking: at that run's end, the newest caller's alone; never when the account is closed); OrdersUnheard then says how
+        /// many of them the server said nothing about.
         public void CheckOrders(Action<long> done = null)
         {
             if (Checking)
@@ -314,6 +315,7 @@ namespace WolfArena.Server
             if (Checking || Closed)
                 return;
             List<object> todo = OpenOrders();
+            OrdersUnheard = 0;
             if (todo.Count == 0)
             {
                 done?.Invoke(0);
@@ -324,6 +326,26 @@ namespace WolfArena.Server
         }
 
         Action<long> checkWaits;                     // CheckOrders' done of a caller that came while a run was asking
+
+        /// The last CheckOrders: how many orders the server said nothing about (NoWord).
+        public long OrdersUnheard { get; private set; }
+
+        /// An answer that says nothing about what was asked: no network, or a server that is busy, at work or has a fault (not in
+        /// Godot). What was asked is still open then, and asked again.
+        public static bool NoWord(string err) =>
+            string.IsNullOrEmpty(err) || err == "net" || err == "server" || err == "slow" || err == "maintenance" || err == DAY_CAP_ERR;
+
+        readonly HashSet<string> addedTold = new HashSet<string>(StringComparer.Ordinal);   // the orders CoinsAdded told
+
+        /// A payment came through and no page says it (CheckOrders found it, or its PAY page was left while the question was on its way:
+        /// PayWatch.PaidLater): CoinsAdded(`coins`), once an order.
+        public void TellAdded(string oid, long coins)
+        {
+            if (!addedTold.Add(oid ?? ""))
+                return;
+            boughtMs = clock.TicksMs;                // (its words stand over the lobby from now on: CodeWaits)
+            CoinsAdded?.Invoke(coins);
+        }
 
         /// (_check_next)
         void CheckNext(List<object> todo, long paidN, Action<long> done)
@@ -340,17 +362,18 @@ namespace WolfArena.Server
             var o = (GDict)todo[0];
             todo.RemoveAt(0);
             string oid = (string)o["oid"];
-            BuyState(oid, (ok, state, _, coins) =>
+            BuyState(oid, (ok, state, err, coins) =>
             {
                 long n = paidN;
+                if (!ok && NoWord(err))
+                    OrdersUnheard += 1;
                 if (ok && Has(ORDER_DONE, state) && state != "expired")
                 {
                     MarkOrder(oid, state);
                     if (state == "paid")
                     {
                         n += 1;
-                        boughtMs = clock.TicksMs;    // (its words stand over the lobby from now on: CodeWaits)
-                        CoinsAdded?.Invoke(coins >= 0 ? coins : GV.Int(o["coins"]));
+                        TellAdded(oid, coins >= 0 ? coins : GV.Int(o["coins"]));
                     }
                 }
                 if (todo.Count == 0 || !InTree)
@@ -456,6 +479,58 @@ namespace WolfArena.Server
 
         /// The withdrawals confirmed and not said to be made yet: the UPI ID and the amount, each with its request's ID.
         readonly Dictionary<string, string> wdOps = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        // ------------------------------------------------------------------ SEND COINS (not in Godot)
+
+        /// Whether SEND COINS shows on a friend's card: the server has gifts on, with them coins or rooms with an entry fee (only coins
+        /// a player added can be sent: with the money off nothing speaks of it), and this build may ask it for one.
+        public bool GiftShown() => Feature("gift") && (Feature("buy") || Feature("paid")) && ServerConfig.MaySend("POST", "/v1/gift", BaseUrl());
+
+        /// How many coins one gift can have (the server's settings: "gift_amounts").
+        public List<long> GiftAmounts()
+        {
+            var amounts = new List<long>();
+            if (Cfg.Get("gift_amounts") is List<object> all)
+            {
+                foreach (object n in all)
+                {
+                    if (IsNum(n))
+                        amounts.Add(GV.Int(n));
+                }
+            }
+            return amounts;
+        }
+
+        /// GET /v1/gift/limits: how many coins may be sent ("sendable"), what is left of the day ("left"), and why none can go now
+        /// ("why", "until").
+        public void GiftLimits(Action<ServerReply> done) => Request("GET", "/v1/gift/limits", null, r => done?.Invoke(r));
+
+        /// POST /v1/gift: `amount` coins to the player `to`. As a withdrawal (Withdraw): the gift the player confirmed has its own ID
+        /// ("op"), and the same one (this player, this amount) confirmed again carries the same ID until the server says that it made it:
+        /// one ID makes one gift at most.
+        public void Gift(string to, long amount, Action<ServerReply> done = null)
+        {
+            string what = to + "|" + GStr.Format("%d", amount);
+            if (!giftOps.TryGetValue(what, out string op))
+                giftOps[what] = op = MatchSearch.NewQ();
+            Request("POST", "/v1/gift", new GDict { ["to"] = to, ["amount"] = amount, ["op"] = op }, r =>
+            {
+                if ((r.Ok || r.Err == "op") && giftOps.TryGetValue(what, out string now) && now == op)
+                    giftOps.Remove(what);            // (made: the next one confirmed is another gift)
+                if (r.Ok)
+                {
+                    TakeCoins(r.Data);
+                    TxMs = -1;
+                    AccountChanged?.Invoke();
+                }
+                done?.Invoke(r);
+                if (!r.Ok && Unheard(r) && !SaysClosed(r.Err, r.Data))
+                    FetchMe();
+            });
+        }
+
+        /// The gifts confirmed and not said to be made yet: the player and the amount, each with its request's ID.
+        readonly Dictionary<string, string> giftOps = new Dictionary<string, string>(StringComparer.Ordinal);
 
         // ------------------------------------------------------------------ TRANSACTIONS
 

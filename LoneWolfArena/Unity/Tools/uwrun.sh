@@ -138,6 +138,8 @@
 # the version name BuildInfo.UnityVersionName with "-TESTWORLD", the test-world define, and the address as a text asset
 # written into the slot for that build only. The slot's build files (Library) hold it until the next build there: they
 # never leave the machine, and Tools/build_apk.sh delivers no APK of another kind that holds such a text.
+# Its second kind, with money (build_apk.sh's --test-money): WA_TEST_WORLD_WITH_MONEY=1 beside that path, passed on to that
+# build's Editor alone; without a test world it reaches no Editor.
 # THE COMMIT. `uwrun apk` gives the build's Editor the commit the APK is built from as WA_COMMIT (never a caller's): the
 # short sha of the worktree's HEAD, with "+changes" when the project's folder holds a file that is not as in that commit (a
 # new one too; not one git ignores), nothing for a project in no git work tree. BuildTools' BuildStampSetup writes it, with
@@ -270,7 +272,8 @@ unset UW_LIVE_TEST_ACCOUNTS WA_LIVE_TEST_ACCOUNTS
 # as WA_TEST_WORLD_FILE from uwrun, never from a caller)
 TEST_WORLD_FILE="${UW_TEST_WORLD_FILE-}"
 TEST_WORLD_GIVEN="${UW_TEST_WORLD_FILE+x}"
-unset UW_TEST_WORLD_FILE WA_TEST_WORLD_FILE
+TEST_WORLD_MONEY="${WA_TEST_WORLD_WITH_MONEY-}"
+unset UW_TEST_WORLD_FILE WA_TEST_WORLD_FILE WA_TEST_WORLD_WITH_MONEY
 RELEASE_PACKAGE="com.lonewolf.arena"
 TEST_PACKAGE="com.lonewolf.arena.unity"   # (the package of every project, the release's too: ProjectSetup.AndroidId)
 KEYS_FILE="Assets/WolfArena/Scripts/App/BuildKeys.Release.cs"   # (in a slot only, for a release build)
@@ -2112,6 +2115,10 @@ PY
         say "UW_TEST_WORLD_FILE: a test-world build is never the live-test build (UW_LIVE_TEST_ACCOUNTS): nothing built"
         exit 2
       fi
+      case "$TEST_WORLD_MONEY" in
+        "" | 1) ;;
+        *) say "WA_TEST_WORLD_WITH_MONEY is 1 or not set (Tools/build_apk.sh --test-world <file> --test-money)"; exit 2 ;;
+      esac
       read_test_world || exit 2
       KIND=testworld
     fi
@@ -2199,6 +2206,7 @@ PY
     # (the test-world build's file with its address, to this build's Editor alone, as a path: Unity and Gradle print
     # environment values when a build fails)
     [ -z "$TEST_WORLD_GIVEN" ] || export WA_TEST_WORLD_FILE="$TEST_WORLD_FILE"
+    if [ -n "$TEST_WORLD_GIVEN" ] && [ "$TEST_WORLD_MONEY" = 1 ]; then export WA_TEST_WORLD_WITH_MONEY=1; fi
     # (THE COMMIT, for the app's first line in the phone's log: BuildTools' BuildStampSetup)
     export WA_COMMIT="$COMMIT"
     say "commit: ${COMMIT:-none (the project is in no git work tree)}"
@@ -2261,7 +2269,7 @@ PY
       say "apk FAILED: the release build's files in slot $SLOT could not all be wiped (above): no APK delivered"
       exit 1
     fi
-    say "apk OK: $out ($(stat -c %s "$out") bytes, ${secs}s$([ "$kind" = goldens ] && echo ', goldens: com.lonewolf.arena.unity.goldens')$fastnote$([ "$RELEASE_RUN" = 1 ] && echo ", release build: its keys and build files wiped in slot $SLOT")$([ -n "$LIVE_TEST_GIVEN" ] && echo ", live-test build: TEST BUILD - NOT FOR PLAYERS")$([ -n "$TEST_WORLD_GIVEN" ] && echo ", test-world build: TEST WORLD - NOT FOR PLAYERS")); log: $KEPT"
+    say "apk OK: $out ($(stat -c %s "$out") bytes, ${secs}s$([ "$kind" = goldens ] && echo ', goldens: com.lonewolf.arena.unity.goldens')$fastnote$([ "$RELEASE_RUN" = 1 ] && echo ", release build: its keys and build files wiped in slot $SLOT")$([ -n "$LIVE_TEST_GIVEN" ] && echo ", live-test build: TEST BUILD - NOT FOR PLAYERS")$([ -n "$TEST_WORLD_GIVEN" ] && echo ", test-world build$([ "$TEST_WORLD_MONEY" != 1 ] || echo " WITH MONEY"): TEST WORLD - NOT FOR PLAYERS")); log: $KEPT"
     exit 0
     ;;
   shot)

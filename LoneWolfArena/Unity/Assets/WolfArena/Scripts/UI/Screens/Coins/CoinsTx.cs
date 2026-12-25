@@ -89,8 +89,11 @@ namespace WolfArena.UI
                 api.ConfigChanged -= follow.Later;
                 follow.Gone = true;
             });
-            api.FetchTx();
+            follow.Read();
         }
+
+        /// <summary>The rows are read again this long after the last time at the earliest (not in Godot, which reads them once a page).</summary>
+        internal const long READ_GAP_MS = 3000;
 
         const string CHIP = "TxFilter_", WITHDRAWALS = "withdrawals";
 
@@ -127,12 +130,15 @@ namespace WolfArena.UI
         static bool On(VisualElement b) => UiLayout.GetMeta(b, "on", false) is bool on && on;
 
         /// <summary>TxFollow: keeps the list in step with GET /v1/tx and the filter (built again, once a frame at most);
-        /// it goes with the page.</summary>
+        /// it goes with the page. Not as Godot: the wallets changed while the page is open (a withdrawal came back, a prize, a gift):
+        /// the rows are read again, one question at a time, so that a row never says REQUESTED over diamonds that are back.</summary>
         sealed class Follow
         {
             readonly UiBox list, chips, balance, gems;
             readonly UiScroll scroll;
             bool asked;
+            bool reading, again, waiting;              // GET /v1/tx is on its way; the wallets changed since; it waits for READ_GAP_MS
+            long readCoins, readWins, readMs;          // the wallets as the rows were last asked for, and when
             public bool Gone;
 
             public Follow(UiBox list, UiScroll scroll, UiBox chips, UiBox balance, UiBox gems)
@@ -174,7 +180,52 @@ namespace WolfArena.UI
                 CoinsPage.Defer(list, Fill);
             }
 
-            public void LaterN(long _) => Later();
+            public void LaterN(long _)
+            {
+                Later();
+                ServerApi api = Api;
+                if (Gone || api == null || (api.Coins == readCoins && api.WinCoins == readWins))
+                    return;
+                again = true;
+                ReadAgain();
+            }
+
+            /// <summary>GET /v1/tx (its answer fills the list: AccountChanged).</summary>
+            public void Read()
+            {
+                ServerApi api = Api;
+                if (Gone || api == null)
+                    return;
+                reading = true;
+                again = false;
+                readCoins = api.Coins;
+                readWins = api.WinCoins;
+                readMs = UiTime.TicksMs;
+                api.FetchTx((_, __) =>
+                {
+                    reading = false;
+                    ReadAgain();
+                });
+            }
+
+            void ReadAgain()
+            {
+                if (!again || reading || waiting || Gone)
+                    return;
+                long wait = readMs + READ_GAP_MS - UiTime.TicksMs;
+                if (wait <= 0 || list.panel == null)   // (no panel: a test's)
+                {
+                    Read();
+                    return;
+                }
+                waiting = true;
+                list.schedule.Execute(() =>
+                {
+                    waiting = false;
+                    if (again && !reading)
+                        Read();
+                }).StartingIn(wait);
+            }
 
             public void Fill()
             {

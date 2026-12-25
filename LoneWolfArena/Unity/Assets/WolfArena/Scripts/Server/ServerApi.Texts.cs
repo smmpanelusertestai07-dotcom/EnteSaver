@@ -33,7 +33,7 @@ namespace WolfArena.Server
 
         /// A pack card's text: "100 COINS ₹100" ("₹10.50" for a price with paise).
         public static string PackText(GDict p) =>
-            GStr.StripEdges(GStr.Format("%d COINS %s", GV.Int(p.Get("coins", 0L)), InrText(p.Get("inr", 0L))));
+            GStr.StripEdges(CoinsTexts.Coins(GV.Int(p.Get("coins", 0L))) + " " + InrText(p.Get("inr", 0L)));
 
         /// What BUY COINS says for an error code; data: the whole answer (its own reason: AnswerText).
         public static string BuyErrText(string err, GDict data = null)

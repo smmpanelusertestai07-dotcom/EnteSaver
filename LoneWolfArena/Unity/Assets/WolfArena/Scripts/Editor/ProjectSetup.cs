@@ -730,6 +730,10 @@ namespace WolfArena.EditorTools
                 Expect(!ReleaseMode.HoldsDefine(PlayerSettings.GetScriptingDefineSymbols(target), BuildInfo.TestWorldDefine),
                     "the scripting define symbols (" + target.TargetName + ") must not hold " + BuildInfo.TestWorldDefine
                     + ": only the release mode sets it, for the one test-world build (ServerConfig.TestWorld)");
+                // (nor its kind with money's: ServerConfig.TestWorldMoney)
+                Expect(!ReleaseMode.HoldsDefine(PlayerSettings.GetScriptingDefineSymbols(target), BuildInfo.TestWorldMoneyDefine),
+                    "the scripting define symbols (" + target.TargetName + ") must not hold " + BuildInfo.TestWorldMoneyDefine
+                    + ": only the release mode sets it, for the one test-world build with money (ServerConfig.TestWorldMoney)");
             }
             Expect(PlayerSettings.GetScriptingBackend(NamedBuildTarget.Android) == ScriptingImplementation.IL2CPP, "Android scripting backend must be IL2CPP");
             Expect(PlayerSettings.Android.targetArchitectures == (AndroidArchitecture.ARM64 | AndroidArchitecture.ARMv7), "Android architectures must be ARM64 + ARMv7");

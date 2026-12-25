@@ -224,15 +224,16 @@ namespace WolfArena.Server
             ["bonus"] = "WELCOME BONUS", ["admin_bonus"] = "BONUS", ["gift"] = "GIFT", ["writeoff"] = "REMOVED",
         };
         /// TRANSACTIONS (GET /v1/tx): the kinds each filter chip shows ("all": every row; "withdrawals" also every
-        /// row that carries a withdrawal, whatever its kind: tx_filter). ADDED lists a bonus row only when it added
+        /// row that carries a withdrawal, whatever its kind: tx_filter). ADDED has the server's start and daily coins too (Godot
+        /// lists those under ALL alone). ADDED lists a bonus row only when it added
         /// coins (TX_ADDED_ONLY, d > 0): a welcome bonus taken back (one per player) shows under ALL with the
         /// server's words, never under ADDED.
         public static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> TX_FILTERS = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
         {
-            ["all"] = new string[0], ["added"] = new[] { "buy", "test", "bonus", "admin_bonus" },
+            ["all"] = new string[0], ["added"] = new[] { "buy", "test", "bonus", "admin_bonus", "start", "daily" },
             ["matches"] = new[] { "fee", "prize", "refund" }, ["withdrawals"] = new[] { "withdraw", "withdraw_back" },
         };
-        public static readonly IReadOnlyList<string> TX_ADDED_ONLY = new[] { "bonus", "admin_bonus" };
+        public static readonly IReadOnlyList<string> TX_ADDED_ONLY = new[] { "bonus", "admin_bonus", "start", "daily" };
         /// WITHDRAW: the amounts a request may ask, in diamonds (the WINNING wallet: only these are withdrawn,
         /// 1 diamond = Rs 1): the built-in default (WithdrawAmounts() is what the server takes now).
         public static readonly IReadOnlyList<long> WITHDRAW_AMOUNTS = new long[] { 100 };

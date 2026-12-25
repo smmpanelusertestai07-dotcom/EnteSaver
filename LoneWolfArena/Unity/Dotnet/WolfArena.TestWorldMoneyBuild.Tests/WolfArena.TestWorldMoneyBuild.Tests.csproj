@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- THE TEST-WORLD BUILD WITH MONEY (Scripts/Server/TestWorldBuild.cs, MoneyOn): the second kind of that build, with the
+       define BuildInfo.TestWorldMoneyDefine (WA_TEST_WORLD_MONEY) beside BuildInfo.TestWorldDefine, as the release mode sets
+       them for Tools/build_apk.sh's test-world option with its test-money one. The one project that sets both (Tools/check_project.py
+       refuses the second define anywhere but here and in the release mode); all else is as in Dotnet/WolfArena.TestWorldBuild.Tests,
+       whose kind is without money. Nothing is sent: the tests' fakes stand where the network is. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>WolfArena.TestWorldMoneyBuild.Tests</AssemblyName>
+    <RootNamespace>WolfArena.TestWorldMoneyBuild.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <DefineConstants>$(DefineConstants);UNITY_5_3_OR_NEWER;WA_TEST_WORLD;WA_TEST_WORLD_MONEY</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(WolfArenaAssets)Scripts/Server/**/*.cs" />
+    <Compile Include="$(WolfArenaAssets)Scripts/Net.Protocol/**/*.cs" />
+    <Compile Include="TestWorldMoneyBuildTests.cs" />
+    <Compile Include="$(WolfArenaAssets)Tests/Server/Golden.cs" Link="Fakes/Golden.cs" />
+    <Compile Include="$(WolfArenaAssets)Tests/Server/ServerFakes.cs" Link="Fakes/ServerFakes.cs" />
+    <Compile Include="$(WolfArenaAssets)Tests/Net.Protocol/Relay/RelayFakes.cs" Link="Fakes/RelayFakes.cs" />
+    <!-- Tests/Core/CultureFixture.cs (the foundation lane's): the whole test assembly runs under
+         WA_TEST_CULTURE, de-DE in Tools/dotnet_test.sh's second run. -->
+    <Compile Include="$(WolfArenaAssets)Tests/Core/CultureFixture.cs" Link="CultureFixture.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- NUnit 3 (Unity's Test Framework is NUnit 3 too): Assert.That and the classic asserts work in both. -->
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../WolfArena.Core/WolfArena.Core.csproj" />
+    <ProjectReference Include="../WolfArena.Core.Crypto/WolfArena.Core.Crypto.csproj" />
+    <ProjectReference Include="../WolfArena.Core.Rules/WolfArena.Core.Rules.csproj" />
+    <ProjectReference Include="../WolfArena.Save/WolfArena.Save.csproj" />
+  </ItemGroup>
+</Project>

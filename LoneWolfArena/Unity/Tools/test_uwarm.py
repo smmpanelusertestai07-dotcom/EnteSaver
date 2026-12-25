@@ -422,13 +422,13 @@ class UwarmTest(unittest.TestCase):
     def test_the_environment_is_the_runs_and_never_holds_a_key(self):
         self.ok(self.uwarm("test", self.a, "editmode", "N.C", LW_LOCAL_MONEY="47897", LW_SERVER_URL="http://127.0.0.1:8787", WA_KEY_PASS_FILE="/k", LW_SAVE_SECRET="s1",
                            VSP_AK="s2", CLOUDFLARE_API_TOKEN="s3", GH_TOKEN="s4", SOME_PASSWORD="s5", LW_ADMIN_TOKEN="s6", WA_DB_PASSWORD="s7",
-                           UW_LIVE_TEST_ACCOUNTS="s8", WA_TEST_WORLD_FILE="/w1", UW_TEST_WORLD_FILE="/w2"))
+                           UW_LIVE_TEST_ACCOUNTS="s8", WA_TEST_WORLD_FILE="/w1", UW_TEST_WORLD_FILE="/w2", WA_TEST_WORLD_WITH_MONEY="/w3"))
         asked = json.loads(self.get(self.a, "Logs", "uwarm.log").split("REQUEST ", 1)[1].split(" in /")[0])["env"]
         self.assertIn("LW_LOCAL_MONEY=47897", asked)
         self.assertIn("LW_SERVER_URL=http://127.0.0.1:8787", asked)
         self.assertIn("LW_MQTT_URL=ws://127.0.0.1:9", asked)
         self.assertIn("LW_SERVER_CODE=" + os.path.realpath(os.path.join(self.a, "..", "server")), asked)
-        self.assertEqual([l.split("=")[0] for l in asked if l.split("=", 1)[1] in ("s1", "s6", "s7", "/k", "/w1", "/w2")], [])
+        self.assertEqual([l.split("=")[0] for l in asked if l.split("=", 1)[1] in ("s1", "s6", "s7", "/k", "/w1", "/w2", "/w3")], [])
         editor = json.loads(self.get(self.warm, "editor.env"))
         self.assertEqual((editor["LW_SERVER_URL"], editor["LW_MQTT_URL"]), ("http://127.0.0.1:9", "ws://127.0.0.1:9"))
         # (names only: a failure never prints a value)

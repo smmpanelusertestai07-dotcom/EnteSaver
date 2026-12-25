@@ -372,6 +372,15 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 22 Dec: online matches of two test p
   Tests/App/MatchNetOverlayTests.cs, Tests/Net.Protocol/Match/MatchNetMeterTests.cs, Tests/Editor/ReleaseModeTests.cs,
   FramePacingOffTests.cs and ShotTests.cs, Tools/test_build_apk_args.sh, test_build_apk.sh, test_uwrun.sh, test_uwarm.py and
   test_check_project.py (TestWorldSwitch).
+NEW IN UNITY, no Godot source (OWNER CHANGE 25 Dec: the money parts tried on that private world): the test-world build with money
+  Its second kind (Tools/AGENTS.txt, TEST-WORLD BUILD, the last paragraph): BuildInfo.TestWorldMoneyDefine beside the first
+  define, ServerConfig.TestWorldMoney, TestWorldBuild.MoneyOn with MoneyCalls and MoneyCall (the exact list of the money's calls
+  it sends its own world) and the ..In methods (each rule for either kind, for the tests); BuildInfo.TestWorldMoneyMark in the
+  version name and TestWorldMoneyBanner; ReleaseMode.TestMoneyVariable and Plan.TestMoney; Tools/build_apk.sh --test-money,
+  Tools/uwrun.sh. On the pages (CoinsTexts.TestMoney): CoinsRealMoney over the packs and PayRealMoney beside the QR (buying takes
+  real money), WithdrawTest on top of WITHDRAW and its three texts (nothing is paid out); no link to a web page
+  (CoinsPage.SellerUrl). Tests: those above, Dotnet/WolfArena.TestWorldMoneyBuild.Tests, Tests/Server/Coins/CoinsTextsTests.cs,
+  Tests/UI/Coins/CoinsPageTests.cs and CoinsPagesTests.cs.
 NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec: no problem from any phone setting or system service): the phone's life
   Lane sp-mobile. Scripts/Core/Mobile/PhoneLife.cs (engine-free: IPhoneLife, the app paused and back with the time
   away by the phone's clock since boot, the focus, the network as NetSample, a phone call, the heat, a new audio

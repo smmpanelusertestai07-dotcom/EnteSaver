@@ -520,7 +520,7 @@ namespace WolfArena.UI
             }
             if (list.Off)
             {
-                v.AddChild(Nothing(SupportRules.OFF_TEXT, SupportRules.OFF_SUB));
+                v.AddChild(Nothing(SupportRules.OffText(), SupportRules.OffSub()));
                 v.AddChild(Complaints());
                 return;
             }

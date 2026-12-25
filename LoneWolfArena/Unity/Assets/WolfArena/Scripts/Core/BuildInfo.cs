@@ -93,7 +93,7 @@ namespace WolfArena.Core
         /// test world its build names (TestWorldUrl) and nothing else, never a live server. Only the release mode sets it,
         /// for the one build Tools/build_apk.sh --test-world asks for, never with the release keys, the live-writes or the
         /// live-test define; Tools/check_project.py refuses it anywhere else (as LiveTestDefine: the project's defines, a
-        /// .rsp file, an asmdef, a #define, a Dotnet project but WolfArena.TestWorldBuild.Tests).
+        /// .rsp file, an asmdef, a #define, a Dotnet project but WolfArena.TestWorldBuild.Tests and the money kind's).
         /// </summary>
         public const string TestWorldDefine = "WA_TEST_WORLD";
 
@@ -105,6 +105,20 @@ namespace WolfArena.Core
         /// (WolfArena.Server.TestWorldBuild.Banner).
         /// </summary>
         public const string TestWorldBanner = "TEST WORLD - NOT FOR PLAYERS";
+
+        /// <summary>
+        /// The scripting define that turns WolfArena.Server.ServerConfig.TestWorldMoney on (its #if): THE TEST-WORLD BUILD WITH
+        /// MONEY, the second kind of that build, which makes the game's money calls to its own world too (that world's own test
+        /// coins; TestWorldBuild has the list). Only the release mode sets it, beside TestWorldDefine and never without it, for the
+        /// one build Tools/build_apk.sh --test-world with --test-money asks for; Tools/check_project.py refuses it anywhere else.
+        /// </summary>
+        public const string TestWorldMoneyDefine = "WA_TEST_WORLD_MONEY";
+
+        /// <summary>What stands before TestWorldSuffix in the version name of a test-world build with money.</summary>
+        public const string TestWorldMoneyMark = "-MONEY";
+
+        /// <summary>TestWorldBanner's words in a test-world build with money.</summary>
+        public const string TestWorldMoneyBanner = "TEST WORLD: TEST COINS";
 
         /// <summary>
         /// The test-world build's own Android package and its name on the phone: an app of its own beside the test app and
