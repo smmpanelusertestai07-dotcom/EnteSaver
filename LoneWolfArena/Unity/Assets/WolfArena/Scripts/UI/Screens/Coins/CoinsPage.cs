@@ -116,7 +116,7 @@ namespace WolfArena.UI
                 CheckNote = CoinsTexts.CheckingNote(openN);
                 api.CheckOrders(paidN =>
                 {
-                    CheckNote = CoinsTexts.CheckedNote(paidN);
+                    CheckNote = CoinsTexts.CheckedNote(paidN, api.OrdersUnheard);
                     Api?.TellAccountChanged();                       // (the page says it)
                 });
             }
@@ -399,9 +399,11 @@ namespace WolfArena.UI
             nv.AddChild(n);
             string what = gem ? "withdraw" : "buy";
             string why = button ? api.ClosedWhy(what) : "";         // [sp-zones] W03
-            var sub = UiKit.Label(why == "" ? (gem ? "YOU CAN WITHDRAW THESE" : money ? "FOR ENTRY FEES" : CoinsTexts.COINS_SAFE) : ServerApi.CLOSED_TEXT, 15,
+            var sub = UiKit.Label(why == "" ? (gem ? CoinsTexts.WinSub() : money ? "FOR ENTRY FEES" : CoinsTexts.COINS_SAFE) : ServerApi.CLOSED_TEXT, 15,
                 why == "" ? UiKit.TEXT_DIM : UiKit.ACCENT, "bold");
             sub.name = gem ? "CoinsWinSub" : "CoinsDepositSub";
+            if (gem && CoinsTexts.TestMoney)
+                sub.style.whiteSpace = WhiteSpace.Normal;           // (its line there is longer: two lines beside WITHDRAW)
             nv.AddChild(sub);
             if (!button)
                 return p;                                           // [sp-zones] W03: no ADD COINS while it does not show
@@ -478,7 +480,8 @@ namespace WolfArena.UI
             var t = UiKit.Label(CoinsTexts.WIN_HINT, 21, CoinsDraw.GEM_BLUE, "heavy");
             t.name = "CoinsWinHintText";
             v.AddChild(t);
-            var s = UiKit.Label(CoinsTexts.WIN_HINT_SUB, 15, UiKit.TEXT, "semi");
+            var s = UiKit.Label(CoinsTexts.WinHintSub(), 15, UiKit.TEXT, "semi");
+            s.name = "CoinsWinHintSub";
             s.style.whiteSpace = WhiteSpace.Normal;
             v.AddChild(s);
             UiButton go = UiKit.Button("PAID CUSTOM", 20, "light", new Vector2(210f, UiKit.TOUCH_MIN));
@@ -532,7 +535,7 @@ namespace WolfArena.UI
                         CoinsBuy.Start(frame, id);
                 };
             }
-            var said = UiKit.Label(CheckNote != "" ? CheckNote : CoinsTexts.PAY_NOTE, 15, CheckNote != "" ? UiKit.ACCENT : UiKit.TEXT_DIM, "bold");
+            var said = UiKit.Label(CheckNote != "" ? CheckNote : CoinsTexts.PayNote(), 15, CheckNote != "" ? UiKit.ACCENT : UiKit.TEXT_DIM, "bold");
             said.name = "CoinsCheckNote";
             said.style.whiteSpace = WhiteSpace.Normal;
             col.AddChild(said);

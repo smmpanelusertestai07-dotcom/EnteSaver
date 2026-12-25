@@ -224,6 +224,11 @@ namespace WolfArena.UI
                     UiKit.Play("ui_click", -2.0);
                 ShowEnd(frame, root, order, state);
             };
+            watch.PaidLater += coins =>
+            {
+                if (frame.Modal?.Q("PayPage") == null)   // (STAY: the page is there again, and says it itself)
+                    Api?.TellAdded(GV.Str(order.Get("oid", "")), coins);
+            };
             Action gone = null;
             gone = () =>
             {
@@ -298,14 +303,14 @@ namespace WolfArena.UI
             row.AddChild(t);
             if (paid && Api != null)
             {
-                var sub = UiKit.Label(GStr.Format(CoinsTexts.HAVE_FMT, CoinsTexts.DepositText(Api)), 18, UiKit.TEXT_DIM, "bold");
+                var sub = UiKit.Label(CoinsTexts.HaveText(Api), 18, UiKit.TEXT_DIM, "bold");
                 sub.name = "PayEndSub";
                 sub.style.unityTextAlign = TextAnchor.UpperCenter;
                 v.AddChild(sub);
             }
             if (!paid)
             {
-                var sure = UiKit.Label(CoinsTexts.LEAVE_TEXT, 17, UiKit.TEXT, "semi");
+                var sure = UiKit.Label(CoinsTexts.SureText(), 17, UiKit.TEXT, "semi");
                 sure.name = "PayEndSure";
                 sure.style.whiteSpace = WhiteSpace.Normal;
                 sure.style.unityTextAlign = TextAnchor.UpperCenter;

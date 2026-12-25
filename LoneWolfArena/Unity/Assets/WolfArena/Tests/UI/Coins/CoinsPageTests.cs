@@ -374,6 +374,55 @@ namespace WolfArena.UI.Tests
             Assert.That(Find<Label>("PayRealMoney").layout.width, Is.LessThanOrEqualTo(471f), "the right column is as wide as before");
         }
 
+        /// <summary>.. and nothing on the COINS page there promises a payment: the DIAMONDS card, the hint and the packs' note say that
+        /// nothing is paid out, each inside its place, WITHDRAW beside the card's line; every other build says what it said.</summary>
+        [Test]
+        public void ATestAppsCoinsPagePromisesNoPayment()
+        {
+            CoinsPage.Open(host, "win");
+            Assert.That(Text("CoinsWinSub"), Is.EqualTo("YOU CAN WITHDRAW THESE"));
+            Assert.That(Text("CoinsWinHintSub"), Is.EqualTo(CoinsTexts.WIN_HINT_SUB));
+            Assert.That(Text("CoinsCheckNote"), Is.EqualTo(CoinsTexts.PAY_NOTE));
+            CoinsTexts.TestMoney = true;
+            using var window = new GodotWindow(fonts);
+            window.Show(host);
+            CoinsPage.Open(host, "win");
+            window.LayOut();
+            Assert.That(Text("CoinsWinSub"), Is.EqualTo("TEST APP: NOTHING IS PAID OUT"));
+            Assert.That(Text("CoinsWinHintSub"), Is.EqualTo("The winners of a paid match share its prize pool as diamonds. In this test app nothing is paid out."));
+            Assert.That(Text("CoinsCheckNote"), Is.EqualTo("PAY WITH ANY UPI APP. COINS ARE FOR ENTRY FEES. IN THIS TEST APP NOTHING IS PAID OUT."));
+            var card = Find<VisualElement>("CoinsWallet_diamonds");
+            var sub = Find<Label>("CoinsWinSub");
+            var go = Find<UiButton>("CoinsWithdraw");
+            Assert.That(sub.worldBound.xMax, Is.LessThanOrEqualTo(go.worldBound.xMin + 0.5f), "left of WITHDRAW");
+            Assert.That(go.worldBound.xMax, Is.LessThanOrEqualTo(card.worldBound.xMax + 0.5f), "WITHDRAW in its card");
+            Assert.That(sub.worldBound.yMax, Is.LessThanOrEqualTo(card.worldBound.yMax + 0.5f), "the line in its card");
+            Assert.That(new PageTexts(host).Faults(), Is.Empty);
+        }
+
+        /// <summary>The payment is told under LEAVE PAYMENT? too: the PAY page is gone, its last question brings the coins (+N COINS
+        /// ADDED); with the page open again (STAY) that page says it.</summary>
+        [Test]
+        public void APaymentThatComesUnderLeavePaymentIsTold()
+        {
+            api.Cloud = new KeyedPhone();
+            var added = new List<long>();
+            api.CoinsAdded += added.Add;
+            var paid = new GDict { ["ok"] = true, ["state"] = "paid", ["coins"] = 1L, ["balance"] = 201L, ["win_coins"] = 0L };
+            foreach (bool stay in new[] { true, false })
+            {
+                GDict order = Order();
+                PayWatch watch = CoinsBuy.OpenPay(frame, order);
+                watch.Step(0, ServerApi.BUY_POLL_S, out _);
+                CoinsBuy.AskLeave(frame, order);
+                if (stay)
+                    Find<UiButton>("ConfirmCancel").EmitPressed();
+                http.Answer(paid);
+                Assert.That(added, Is.EqualTo(stay ? new long[0] : new[] { 1L }), stay ? "STAY: the page itself says it" : "LEAVE PAYMENT?");
+                http.Answer(new GDict { ["ok"] = true, ["coins"] = 201L, ["win_coins"] = 0L, ["ledger"] = new List<object>() });      // (/v1/me)
+            }
+        }
+
         [Test]
         public void TheQrsPictureIsTheRightWayUp()
         {

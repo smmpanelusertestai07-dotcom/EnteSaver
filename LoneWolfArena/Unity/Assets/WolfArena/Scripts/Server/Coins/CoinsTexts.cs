@@ -32,7 +32,7 @@ namespace WolfArena.Server
         public const string CHECKING = "CHECKING YOUR PAYMENT...";
         public const string SAVED = "QR SAVED TO GALLERY - open your UPI app > Scan > upload from gallery";
         public const string SCREENSHOT = "TAKE A SCREENSHOT INSTEAD";
-        public const string RECEIVED_FMT = "PAYMENT RECEIVED  +%d COINS";
+        public const string RECEIVED_FMT = "PAYMENT RECEIVED  +%s";
         public const string FAILED = "PAYMENT FAILED";
         public const string EXPIRED = "QR EXPIRED";
         public const string HAVE_FMT = "YOU HAVE %s COINS";
@@ -47,9 +47,19 @@ namespace WolfArena.Server
             return GStr.Format("%02d:%02d", s / 60, s % 60);
         }
 
+        /// A number of coins: "1 COIN", "100 COINS" (not in Godot, whose smallest pack has many).
+        public static string Coins(long n) => GStr.Format(n == 1 ? "%d COIN" : "%d COINS", n);
+
         /// price_line: "₹100.00 · 100 COINS".
         public static string PriceLine(GDict order) =>
-            GStr.Format("₹%s · %d COINS", GV.Str(order.Get("inr", "")), GV.Int(order.Get("coins", 0L)));
+            GStr.Format("₹%s · %s", GV.Str(order.Get("inr", "")), Coins(GV.Int(order.Get("coins", 0L))));
+
+        /// PayEndSub, under PAYMENT RECEIVED: "YOU HAVE 210 COINS".
+        public static string HaveText(ServerApi api)
+        {
+            string n = DepositText(api);
+            return n == "1" ? "YOU HAVE 1 COIN" : GStr.Format(HAVE_FMT, n);
+        }
 
         /// ask_leave's question: BACK's (LEAVE PAYMENT?, LEAVE) or CANCEL's (CANCEL PAYMENT?, CANCEL PAYMENT).
         public static string LeaveTitle(bool cancel) => cancel ? "CANCEL PAYMENT?" : "LEAVE PAYMENT?";
@@ -60,7 +70,7 @@ namespace WolfArena.Server
         public static string EndText(string state, GDict order)
         {
             if (state == "paid")
-                return GStr.Format(RECEIVED_FMT, GV.Int(order.Get("coins", 0L)));
+                return GStr.Format(RECEIVED_FMT, Coins(GV.Int(order.Get("coins", 0L))));
             return state == "failed" ? FAILED : EXPIRED;
         }
 
@@ -107,6 +117,29 @@ namespace WolfArena.Server
         public const string TEST_NEXT = "Test app: no money is sent. Soon this request is REJECTED and your diamonds come back. TRANSACTIONS shows it.";
         public const string TEST_ASK_FMT = "₹%d to %s. Test app: no money is sent, and your diamonds come back soon.";
 
+        /// The DIAMONDS card's line, the packs' note and the hint about diamonds, which promise a payment in every other build.
+        public static string WinSub() => TestMoney ? "TEST APP: NOTHING IS PAID OUT" : "YOU CAN WITHDRAW THESE";
+
+        public static string PayNote() => TestMoney ? TEST_PAY_NOTE : PAY_NOTE;
+
+        public const string TEST_PAY_NOTE = "PAY WITH ANY UPI APP. COINS ARE FOR ENTRY FEES. IN THIS TEST APP NOTHING IS PAID OUT.";
+
+        public static string WinHintSub() => TestMoney ? TEST_WIN_HINT_SUB : WIN_HINT_SUB;
+
+        public const string TEST_WIN_HINT_SUB = "The winners of a paid match share its prize pool as diamonds. In this test app nothing is paid out.";
+
+        /// TRANSACTIONS' note of a request that waits (the server's says that it waits to be paid).
+        public const string TEST_WAITS = "Test app: no money is sent. Your diamonds come back soon.";
+
+        /// Whom a player tells when his coins do not come: nobody answers SUPPORT in the test world, and it has no address to write to.
+        public const string TEST_TELL = "TEST APP: TELL THE PERSON WHO GAVE YOU THE APP.";
+        public const string TEST_UTR = "Did you pay? Keep the UTR number.";
+
+        /// PayEndSure, under PAYMENT FAILED and QR EXPIRED: LEAVE_TEXT, and there also whom he tells.
+        public static string SureText() => TestMoney ? LEAVE_TEXT + "\n" + TEST_SURE : LEAVE_TEXT;
+
+        public const string TEST_SURE = "Paid, but no coins after 10 minutes? Tell the person who gave you the app. Keep the UTR number.";
+
         // ------------------------------------------------------------------ while no money part shows (not in Godot)
 
         /// `text` as it stands while some money part shows (ServerApi.MoneyShown); while none does, the same sentence about the coins
@@ -145,6 +178,7 @@ namespace WolfArena.Server
         public const string PAY_NOTE = "PAY WITH ANY UPI APP. COINS ARE FOR ENTRY FEES: ONLY DIAMONDS CAN BE WITHDRAWN.";
         public const string FOUND = "PAYMENT FOUND: COINS ADDED";
         public const string NOT_FOUND = "NO NEW PAYMENT YET: IF YOU PAID, YOUR COINS COME AUTOMATICALLY";
+        public const string NOT_CHECKED = "COULD NOT CHECK YOUR PAYMENT: SERVER NOT REACHABLE";
         public const string TOTAL_HOW = "COINS + DIAMONDS. ENTRY FEES USE YOUR COINS FIRST, THEN YOUR DIAMONDS.";
         public const string TX_TITLE = "TRANSACTIONS";
         public const string TX_SUB = "COINS AND DIAMONDS, IN AND OUT";
@@ -155,8 +189,9 @@ namespace WolfArena.Server
         /// open_page's note while the orders not finished are asked about: "CHECKING 2 UNFINISHED PAYMENTS...".
         public static string CheckingNote(long n) => GStr.Format("CHECKING %d UNFINISHED PAYMENT%s...", n, n == 1 ? "" : "S");
 
-        /// .. and once check_orders answered: how many of them it found paid.
-        public static string CheckedNote(long paidN) => paidN > 0 ? FOUND : NOT_FOUND;
+        /// .. and once check_orders answered: how many of them it found paid (`unheard`, not in Godot: how many the server said nothing
+        /// about, ServerApi.OrdersUnheard: nobody knows then whether a payment came).
+        public static string CheckedNote(long paidN, long unheard = 0) => paidN > 0 ? FOUND : unheard > 0 ? NOT_CHECKED : NOT_FOUND;
 
         /// deposit_text / win_text: what a wallet holds as the pages write it ("--" until the server said both).
         public static string DepositText(ServerApi api) => api.WalletText(api.DepositCoins);
@@ -179,6 +214,9 @@ namespace WolfArena.Server
             + "NOT YOU? DELETE NOTHING HERE. WRITE TO " + WRITE_TO + " TODAY, WITH YOUR PLAYER ID (SETTINGS, ACCOUNT).\n"
             + "WAS IT YOU? DELETE MY DATA, ON THE SAME PAGE, STARTS NEW HERE.";
 
+        /// .. and in the test-world build with money, which has no address: whom he tells (TEST_TELL).
+        public static string MovedText() => TestMoney ? MOVED_TEXT.Replace("WRITE TO " + WRITE_TO, "TELL THE PERSON WHO GAVE YOU THE APP") : MOVED_TEXT;
+
         /// Why the server cannot be used from this page (CoinsOffline; "" when it can).
         public static string OfflineNote(ServerApi api)
         {
@@ -187,7 +225,7 @@ namespace WolfArena.Server
             if (api.AccountBlocked)
                 return GStr.Format("%s: ITS COINS AND ONLINE PLAY ARE OFF UNTIL IT IS UNBLOCKED", ServerApi.ErrText("blocked"));
             if (api.Closed)
-                return MOVED_TEXT;
+                return MovedText();
             if (api.Coins < 0 && api.HelloWhy != "")
                 return api.HelloWhy;                     // (not in Godot: a name or a date the player puts right)
             if (api.Coins < 0)
@@ -233,7 +271,7 @@ namespace WolfArena.Server
         public static int PileOf(int i, int n) => n > 1 ? (int)GMath.Clampi(i * 4 / Math.Max(n, 1), 0, 3) : 1;
 
         /// A pack card's coins: "100 COINS".
-        public static string PackCoins(GDict pack) => GStr.Format("%d COINS", GV.Int(pack.Get("coins", 0L)));
+        public static string PackCoins(GDict pack) => Coins(GV.Int(pack.Get("coins", 0L)));
 
         /// The packs' grid: 4 in a row, more on a second row.
         public static int PackColumns(int n) => (int)GMath.Clampi(n, 1, 4);
@@ -247,7 +285,7 @@ namespace WolfArena.Server
         }
 
         /// PillFx._on_added's toast (a payment found paid: ServerApi.CoinsAdded): "+N COINS ADDED" ..
-        public static string AddedText(long n) => GStr.Format("+%d COINS ADDED", n);
+        public static string AddedText(long n) => "+" + Coins(n) + " ADDED";
 
         /// .. over this line (the toast's tap opens the COINS page). The toast itself is the lobby lane's (LobbyNet.toast).
         public const string ADDED_CAPTION = "YOUR PAYMENT CAME THROUGH";
@@ -309,12 +347,13 @@ namespace WolfArena.Server
             return string.Join("  ·  ", bits);
         }
 
-        /// tx_row's withdrawal note (TxNote): "NOTE: <the operator's note>" ("" none).
+        /// tx_row's withdrawal note (TxNote): "NOTE: <the operator's note>" ("" none; a request that waits in the test-world build
+        /// with money: TEST_WAITS).
         public static string TxNote(GDict e)
         {
             if (!(e.Get("withdrawal") is GDict wd) || wd.IsEmpty() || GV.Str(wd.Get("note", "")) == "")
                 return "";
-            return GStr.Format("NOTE: %s", GV.Str(wd["note"]));
+            return GStr.Format("NOTE: %s", TestMoney && GV.Str(wd.Get("state", "")) == "requested" ? TEST_WAITS : GV.Str(wd["note"]));
         }
 
         /// Whether a row is a rejected withdrawal (its note is red).
@@ -487,11 +526,11 @@ namespace WolfArena.Server
         public const string RESTORED_TITLE = "COINS RESTORED";
 
         /// What RESTORE COINS says before the code is typed: RESTORE_TEXT and (not in Godot) which of the parts that are switched on wait
-        /// three days after it. While no money part shows it names none (Said).
+        /// three days after it. While no money part shows it names none (Said); in the test-world build with money nothing waits.
         public static string RestoreText(ServerApi api)
         {
             string text = Said(api, RESTORE_TEXT);
-            if (!api.MoneyShown())
+            if (!api.MoneyShown() || TestMoney)
                 return text;
             var waits = new List<string>();
             if (api.Feature("withdraw"))
@@ -610,7 +649,7 @@ namespace WolfArena.Server
         public const string BONUS_RULE = "One welcome bonus per player: if you RESTORE COINS from an old phone that had one, you keep that phone's bonus and this one goes back.";
 
         /// The WELCOME BONUS's amount (BonusAmount): "+10 COINS".
-        public static string BonusAmount(long n) => GStr.Format("+%d COINS", n);
+        public static string BonusAmount(long n) => "+" + Coins(n);
 
         /// check_text: what CHECK LAST PAYMENT says of the last order's state.
         public static string CheckText(bool ok, string state, string err, long n)
@@ -620,7 +659,7 @@ namespace WolfArena.Server
             switch (state)
             {
                 case "paid":
-                    return GStr.Format("PAYMENT RECEIVED: +%d COINS", n);
+                    return "PAYMENT RECEIVED: +" + Coins(n);
                 case "failed":
                     return "PAYMENT FAILED";
                 case "expired":

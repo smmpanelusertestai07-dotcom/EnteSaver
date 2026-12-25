@@ -306,7 +306,8 @@ namespace WolfArena.Server
         /// Asks the server about every kept order not finished (one GET /v1/buy/<oid> each, CHECK_GAP_S apart; one
         /// run at a time; none on a closed account): a finished one is kept so (MarkOrder); a paid one raises
         /// CoinsAdded(the coins it brought) (the coin burst and "+N COINS ADDED"). done(paid_n) after the last (while a run is
-        /// already asking: at that run's end, the newest caller's alone; never when the account is closed).
+        /// already asking: at that run's end, the newest caller's alone; never when the account is closed); OrdersUnheard then says how
+        /// many of them the server said nothing about.
         public void CheckOrders(Action<long> done = null)
         {
             if (Checking)
@@ -314,6 +315,7 @@ namespace WolfArena.Server
             if (Checking || Closed)
                 return;
             List<object> todo = OpenOrders();
+            OrdersUnheard = 0;
             if (todo.Count == 0)
             {
                 done?.Invoke(0);
@@ -324,6 +326,26 @@ namespace WolfArena.Server
         }
 
         Action<long> checkWaits;                     // CheckOrders' done of a caller that came while a run was asking
+
+        /// The last CheckOrders: how many orders the server said nothing about (NoWord).
+        public long OrdersUnheard { get; private set; }
+
+        /// An answer that says nothing about what was asked: no network, or a server that is busy, at work or has a fault (not in
+        /// Godot). What was asked is still open then, and asked again.
+        public static bool NoWord(string err) =>
+            string.IsNullOrEmpty(err) || err == "net" || err == "server" || err == "slow" || err == "maintenance" || err == DAY_CAP_ERR;
+
+        readonly HashSet<string> addedTold = new HashSet<string>(StringComparer.Ordinal);   // the orders CoinsAdded told
+
+        /// A payment came through and no page says it (CheckOrders found it, or its PAY page was left while the question was on its way:
+        /// PayWatch.PaidLater): CoinsAdded(`coins`), once an order.
+        public void TellAdded(string oid, long coins)
+        {
+            if (!addedTold.Add(oid ?? ""))
+                return;
+            boughtMs = clock.TicksMs;                // (its words stand over the lobby from now on: CodeWaits)
+            CoinsAdded?.Invoke(coins);
+        }
 
         /// (_check_next)
         void CheckNext(List<object> todo, long paidN, Action<long> done)
@@ -340,17 +362,18 @@ namespace WolfArena.Server
             var o = (GDict)todo[0];
             todo.RemoveAt(0);
             string oid = (string)o["oid"];
-            BuyState(oid, (ok, state, _, coins) =>
+            BuyState(oid, (ok, state, err, coins) =>
             {
                 long n = paidN;
+                if (!ok && NoWord(err))
+                    OrdersUnheard += 1;
                 if (ok && Has(ORDER_DONE, state) && state != "expired")
                 {
                     MarkOrder(oid, state);
                     if (state == "paid")
                     {
                         n += 1;
-                        boughtMs = clock.TicksMs;    // (its words stand over the lobby from now on: CodeWaits)
-                        CoinsAdded?.Invoke(coins >= 0 ? coins : GV.Int(o["coins"]));
+                        TellAdded(oid, coins >= 0 ? coins : GV.Int(o["coins"]));
                     }
                 }
                 if (todo.Count == 0 || !InTree)
