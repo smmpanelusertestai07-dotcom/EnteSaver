@@ -829,7 +829,7 @@ namespace WolfArena.UI.Hud
         // number and how far he is; on a knocked one the marker; at the screen's edge toward who is out of view.
         const int MOST = 8;
         const double TAG_BOX = 26.0 / 960.0, TAG_FS = 24.0 / 960.0, TAG_M_FS = 22.0 / 960.0, TAG_H = 0.031, TAG_PAD = 0.0055, TAG_TIP = 0.008;
-        const double TAG_LIFT = 30.0 / 960.0;
+        const double TAG_LIFT = 30.0 / 960.0, TAG_GAP = 8.0 / 960.0;
         /// How low a sign at the edge may stand (of the height): over the HP block.
         const double EDGE_LOW = 0.82;
         /// A knocked mate's ring, its line, the letters round it (of the unit).
@@ -837,6 +837,7 @@ namespace WolfArena.UI.Hud
 
         readonly TeamSign[] signs = new TeamSign[MOST];
         readonly int[] signOf = new int[MOST], metres = { -1, -1, -1, -1, -1, -1, -1, -1 };
+        readonly SignHold[] holds = new SignHold[MOST];
         readonly bool[] signEdge = new bool[MOST];
         readonly Vector2[] signAt = new Vector2[MOST];
         readonly SignBox[] taken = new SignBox[4];
@@ -868,6 +869,7 @@ namespace WolfArena.UI.Hud
                 if (!down && (st != "up" || f == watched || !names))      // (who is watched is named by SPECTATING)
                 {
                     metres[i] = -1;
+                    holds[i].Clear();
                     continue;
                 }
                 Vector3 w = f.Position + Vector3.up * (float)(down ? TAG_UP_KNOCKED : TAG_UP);
@@ -876,7 +878,8 @@ namespace WolfArena.UI.Hud
                     at.y = Math.Min(at.y, (float)(vs.y * EDGE_LOW));
                 double dist = Vector3.Distance(from, f.Position);
                 metres[i] = TeamSigns.Metres(metres[i], dist);
-                var s = new TeamSign { X = at.x, Metres = dist };
+                dist = holds[i].Metres(dist);
+                var s = new TeamSign { X = at.x, Metres = dist, Row = holds[i].Row };
                 if (down)
                 {
                     s.Fixed = true;
@@ -904,7 +907,9 @@ namespace WolfArena.UI.Hud
                 signAt[signN] = at;
                 signN++;
             }
-            TeamSigns.Settle(signs, signN, TAG_LIFT * u);
+            TeamSigns.Settle(signs, signN, TAG_LIFT * u, TAG_GAP * u);
+            for (int k = 0; k < signN; k++)
+                holds[signOf[k]].Took(signs[k].Row, time);
         }
 
         static SignBox BoxOf(Rect r, double grow) => new SignBox(r.x - grow, r.y - grow, r.xMax + grow, r.yMax + grow);
