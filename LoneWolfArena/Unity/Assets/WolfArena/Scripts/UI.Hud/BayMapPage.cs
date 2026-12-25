@@ -10,6 +10,7 @@ namespace WolfArena.UI.Hud
     public sealed class BayMapPage
     {
         static readonly Color Ink = new Color32(0x0E, 0x23, 0x29, 240), Cream = new Color32(0xF3, 0xEB, 0xD8, 255), Teal = new Color32(0x0F, 0xA6, 0x9B, 255);
+        static readonly Color Plate = new Color(0.055f, 0.137f, 0.161f, 0.74f);
         readonly HUD hud;
         readonly BayMatch match;
         readonly Canvas2D page;
@@ -56,13 +57,15 @@ namespace WolfArena.UI.Hud
             float side = s.y * 0.94f, k = side / (2f * BayMap.HALF);
             var at = new Vector2(s.x * 0.5f - side * 0.5f, s.y * 0.03f);
             Vector2 mid = at + new Vector2(side, side) * 0.5f;
-            ci.DrawTextureRectRegion(match.World.Picture, new Rect(at, new Vector2(side, side)), new Rect(0f, 0f, match.World.Picture.width, match.World.Picture.height), Color.white);
+            ci.DrawTextureRectRegion(match.World.MapPicture, new Rect(at, new Vector2(side, side)), new Rect(0f, 0f, match.World.MapPicture.width, match.World.MapPicture.height), Color.white);
             foreach (BayPlace p in match.World.Map.Places)
             {
                 bool big = p.Field >= 0;
-                Vector2 to = mid + new Vector2(p.X, p.Z) * k + new Vector2(1.5f, 1.5f);
-                HudDraw.Text(ci, p.Name, to, big ? 21 : 14, new Color(0f, 0f, 0f, 0.75f), 1, 0, "heavy");
-                HudDraw.Text(ci, p.Name, to - new Vector2(1.5f, 1.5f), big ? 21 : 14, Cream, 1, 0, "heavy");
+                int size = big ? 21 : 14;
+                Vector2 to = mid + new Vector2(p.X, p.Z) * k;
+                float w = (float)HudDraw.TextWidth(ci, p.Name, size, "heavy") + (big ? 12f : 8f), h = size + 4f;
+                ci.DrawRect(new Rect(to.x - w * 0.5f, to.y - h * 0.5f, w, h), Plate);      // (roofs and pale ramps lie under the names)
+                HudDraw.Text(ci, p.Name, to, size, Cream, 1, 0, "heavy");
             }
             Vector3 you = match.You.transform.localPosition;
             Vector2 here = mid + new Vector2(you.x, -you.z) * k;

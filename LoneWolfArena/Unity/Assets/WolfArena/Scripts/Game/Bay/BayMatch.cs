@@ -146,7 +146,7 @@ namespace WolfArena.Game.Bay
         public IFighterView Bot => null;
         public string MapName => World.MapName;
         public Rect MapRect => World.MapRect;
-        public Texture MinimapTexture => World.Picture;
+        public Texture MinimapTexture => World.MapPicture;
         public IReadOnlyList<Rect> Obstacles => World.Obstacles;
         public IReadOnlyList<GDict> ScoreboardRows() => Array.Empty<GDict>();
         public void RecordLeft() { }

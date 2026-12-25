@@ -80,6 +80,8 @@ namespace WolfArena.App.Tests
             Assert.AreEqual(1.35f, match.You.transform.localPosition.y, 0.1f);
             Assert.IsTrue(Physics.Raycast(match.You.transform.position + Vector3.up, Vector3.down, out RaycastHit hit, 3f, 1 << Layers.World));
             Assert.AreEqual(1.35f, hit.point.y, 0.05f);
+            Assert.AreEqual("bay_map", match.MinimapTexture.name, "the small map shows the bare ground");
+            Assert.AreEqual(1024, match.MinimapTexture.width);
             Vector3 from = match.You.transform.localPosition;
             match.You.MoveDir = new Vector2(0f, 1f);
             match.You.SetSprint(true);

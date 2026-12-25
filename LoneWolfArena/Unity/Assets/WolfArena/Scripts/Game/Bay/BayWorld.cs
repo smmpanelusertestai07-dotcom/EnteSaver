@@ -50,6 +50,7 @@ namespace WolfArena.Game.Bay
         public GameObject Root { get; private set; }
         public Light Sun { get; private set; }
         public Texture2D Picture { get; private set; }           // the map from above, north up
+        public Texture2D MapPicture { get; private set; }        // the same with all that stands on it: the small map and the map page
         public string MapName => "MONSOON BAY";
         public Rect MapRect => new Rect(-BayMap.HALF, -BayMap.HALF, 2f * BayMap.HALF, 2f * BayMap.HALF);
         public Vector3 SpawnA => Spot(Map.Landings[7]);
@@ -85,6 +86,8 @@ namespace WolfArena.Game.Bay
             Sun.intensity = 0.9f;
             Sun.shadows = LightShadows.None;
             Picture = Resources.Load<Texture2D>("Art/map/bay/bay_ground");
+            MapPicture = Resources.Load<Texture2D>("Art/map/bay/bay_map");
+            MapPicture.wrapMode = TextureWrapMode.Clamp;             // (past the edge its last colour, never the other bank)
             var grain = new Texture2DArray(256, 256, 16, TextureFormat.R8, true, true) { name = "Bay grain", wrapMode = TextureWrapMode.Repeat, anisoLevel = 2 };
             byte[] px = File("bay_detail").bytes;
             for (int i = 0; i < 16; i++)

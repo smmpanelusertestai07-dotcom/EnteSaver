@@ -71,6 +71,38 @@ namespace WolfArena.Core.Rules.Bay.Tests
         }
 
         [Test]
+        public void NobodyStandsInsideAThingHeSees()
+        {
+            BayMap m = Map();
+            var at = new System.Collections.Generic.List<GVec3>(m.Ways);
+            foreach (BaySpot l in m.Landings)
+                at.Add(new GVec3(l.X, l.Y, l.Z));
+            foreach (BaySpot l in m.Loot)
+                at.Add(new GVec3(l.X, l.Y, l.Z));
+            foreach (BayHouse h in m.Houses)
+                at.Add(new GVec3(h.X, h.Y, h.Z));
+            int inside = 0;
+            string first = "";
+            foreach (BayShape b in m.Shapes)
+            {
+                if (b.Solid || b.Form != BayForm.Box || (b.Flags & (BayShape.LEAF | BayShape.HIDDEN)) != 0)
+                    continue;                                                 // (a solid one keeps him out, leaves he walks through)
+                b.Axes(out GVec3 x, out GVec3 y, out GVec3 z);
+                foreach (GVec3 p in at)
+                {
+                    float dx = p.x - b.Cx, dy = p.y + .25f - b.Cy, dz = p.z - b.Cz;      // his shin
+                    if (Math.Abs(dx * x.x + dy * x.y + dz * x.z) >= b.Hx || Math.Abs(dx * y.x + dy * y.y + dz * y.z) >= b.Hy
+                        || Math.Abs(dx * z.x + dy * z.y + dz * z.z) >= b.Hz)
+                        continue;
+                    if (inside++ == 0)
+                        first = "at " + p.x + ", " + p.y + ", " + p.z + " in a box of " + 2f * b.Hx + " x " + 2f * b.Hy + " x " + 2f * b.Hz + " m";
+                    break;
+                }
+            }
+            Assert.AreEqual(0, inside, "things one wades through, the first " + first);
+        }
+
+        [Test]
         public void TheCellsGiveTheSameStepsAsAskingEveryBox()
         {
             BayMap m = Map();

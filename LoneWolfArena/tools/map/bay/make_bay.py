@@ -59,7 +59,11 @@ def house(cx, cz, w, d, y, k, col, roof, rcol, floors=1, wall=PLASTER, trim='dar
         ramp(cx + p[0], cz + p[1], y, cx + q[0], cz + q[1], y + hh + 0.25, 1.5, 'cream', CONCRETE)
         b(w / 2, -d / 2 + 0.3, w / 2 + 1.6, -d / 2 + 2.35, hh + 0.05, hh + 0.25, col='cream', layer=CONCRETE)
     top = floors * (hh + 0.25) - 0.25
-    b(-w / 2 - 0.02, -d / 2 - 0.02, w / 2 + 0.02, d / 2 + 0.02, 0, 0.45, col=trim, layer=wall, flags=DETAIL)
+    o, dw = 0.02, 0.9                                                   # the skirting: a band outside, open at the doors
+    for s, at in ((1, -w / 4), (-1, w / 4)):
+        for a0, a1 in ((-w / 2 - o, at - dw), (at + dw, w / 2 + o)): b(a0, s * d / 2 - o, a1, s * d / 2 + o, 0, 0.45, col=trim, layer=wall, flags=DETAIL)
+    for s in (1, -1): b(s * w / 2 - o, -d / 2, s * w / 2 + o, d / 2, 0, 0.45, col=trim, layer=wall, flags=DETAIL)
+    b(-w / 2 + t, -d / 2 + t, w / 2 - t, d / 2 - t, 0, 0.02, col='wood' if roof == 'gable' else 'cream', layer=PLANK if roof == 'gable' else CONCRETE, flags=DETAIL)
     if roof == 'gable':
         r = d / 2 + 0.6; rise = 0.52 * r
         for s in (1, -1):
@@ -440,6 +444,20 @@ mix = np.clip((n2 * .6 + n1 * .4 - .5) * 3.0, 0, 1)[..., None]; A = A * (1 - mix
 wet = np.clip((noise(S, 60, 7) * .55 + noise(S, 25, 8) * .45 - .60) * 14, 0, 1) * ((np.abs(gm - 2) < .1) | (np.abs(gm - 8) < .1) | (gm < 3.7)); A = A * (1 - wet[..., None] * .5) + np.array([100, 108, 104]) * wet[..., None] * .5
 A = A * (.86 + .28 * n3[..., None]) * shade[..., None]
 Image.fromarray(np.clip(A, 0, 255).astype('uint8')).save(os.path.join(OUT, 'bay_ground.png'), optimize=True)
+# the map picture: the ground in flat colours and on it all that stands, seen from above, the light from the north-west
+M = np.asarray(img).copy(); M[(M == (96, 92, 78)).all(-1)] = (86, 126, 126); M = Image.fromarray(M); dm = ImageDraw.Draw(M, 'RGBA'); INK = (14, 35, 41)
+def tint(col, k): return tuple(int(min(255, max(0, (col >> b & 255) * k))) for b in (16, 8, 0))
+for t, fl, la, g, col, c, h, yaw, p in sorted(shapes, key=lambda q: q[5][1] + (q[6][1] if q[0] == BOX else 4.0)):
+    X, Z = c[0] * PX + S / 2, c[2] * PX + S / 2
+    if t in (TREE, PALM, BANANA, BAMBOO):
+        r = h[0] * PX * (.8 if t == TREE else .75); dm.ellipse([X - r + 2, Z - r + 2, X + r + 2, Z + r + 2], fill=INK + (60,)); dm.ellipse([X - r, Z - r, X + r, Z + r], fill=tint(col, .74 if t == TREE else .9) + (255,))
+        if t == TREE: dm.ellipse([X - r * .75, Z - r * .8, X + r * .35, Z + r * .3], fill=tint(col, .9) + (255,))
+    elif t == BOX and not fl & (GROUND | DETAIL | 16) and min(h[0], h[2]) > .1:
+        ca, sa, cp, sp = math.cos(yaw), math.sin(yaw), math.cos(p), math.sin(p); big = h[0] * h[2] * 4 > 14 and h[0] < 60
+        q = [(X + (i * h[0] * ca * cp + j * h[2] * sa) * PX, Z + (-i * h[0] * sa * cp + j * h[2] * ca) * PX) for i, j in ((1, 1), (1, -1), (-1, -1), (-1, 1))]
+        if big: dm.polygon([(a + 3, b + 3) for a, b in q], fill=INK + (70,))
+        dm.polygon(q, fill=tint(col, 1.04 + .42 * sp * (ca - sa)) + (255,), outline=INK + (150,) if big else None)
+M.quantize(200, dither=Image.Dither.NONE).save(os.path.join(OUT, 'bay_map.png'), optimize=True)
 T = 256; yy, xx = np.mgrid[0:T, 0:T]; layers = []
 def n_(c, s): return noise(T, c, 100 + s)
 def lay(a): layers.append(np.clip(a * 255, 0, 255).astype('uint8'))
