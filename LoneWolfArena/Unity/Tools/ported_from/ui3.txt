@@ -86,3 +86,6 @@ What six players of a test app saw (25 December):
   WORDS scripts/rooms_flow.gd quick_join              RoomsFlow.QuickJoin: a phone that is offline says the page's own offline line, not that
       no room is free. scripts/social_friends.gd's search with an empty field (SocialFriends.cs) says TYPE A NAME OR ID; Godot does nothing.
   Tests: Tests/UI/RoomsFlowTests.cs, SocialFriendsTests.cs.
+  ROOM  scripts/lobby_social.gd build                 SocialPanel.INSET: the search field, the rows and the words of an empty list stand 14 units
+      off the panel's two edges, on every list of it; Godot's touch them.
+  Tests: Tests/UI/SocialPanelTests.cs.

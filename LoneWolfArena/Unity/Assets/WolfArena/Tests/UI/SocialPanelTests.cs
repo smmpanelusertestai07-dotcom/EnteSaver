@@ -186,6 +186,36 @@ namespace WolfArena.UI.Tests
             Assert.That(Plus(Id("alfa")).Disabled, Is.False, "a place is free");
         }
 
+        /// <summary>Nothing under the tabs is glued to an edge of the panel: the tools, the search field, a row and the empty line
+        /// keep SocialPanel.INSET from both, on both tabs, on the narrowest screen and on a wide one.</summary>
+        [TestCase(1280)]
+        [TestCase(1600)]
+        public void WordsAndFieldsKeepOffThePanelsEdges(int screen)
+        {
+            using var window = new GodotWindow(kit.Fonts, screen, 720);
+            window.Show(root);
+            foreach (string tab in new[] { "friends", "recent" })
+            {
+                social.Panel.Open(tab);
+                window.LayOut();
+                foreach (string part in new[] { "SocialStatus", "SocialGroupCode", "SocialSearch", "SocialEmpty" })
+                    KeepsOff(InPanel<VisualElement>(part), tab);
+            }
+            Friend("alfa", "ALFA");
+            social.Panel.Open("friends");
+            window.LayOut();
+            KeepsOff(InPanel<VisualElement>("SocialRow_" + Code(Id("alfa"))), "a friend's row");
+            Assert.That(InPanel<Label>("SocialName").layout.width, Is.GreaterThan(80f), "his name has its room");
+        }
+
+        void KeepsOff(VisualElement e, string where)
+        {
+            Rect panel = InPanel<VisualElement>("SocialPanel").worldBound, r = e.worldBound;
+            Assert.That(r.width, Is.GreaterThan(0f), where + ": " + e.name);
+            Assert.That(r.xMin, Is.GreaterThanOrEqualTo(panel.xMin + SocialPanel.INSET - 0.5f), where + ": " + e.name + ", left");
+            Assert.That(r.xMax, Is.LessThanOrEqualTo(panel.xMax - SocialPanel.INSET + 0.5f), where + ": " + e.name + ", right");
+        }
+
         [Test]
         public void Search_ByNameOrIdStart_TheEmptyLines_AddFriends()
         {
