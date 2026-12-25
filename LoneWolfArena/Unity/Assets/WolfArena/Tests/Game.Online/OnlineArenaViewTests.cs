@@ -1647,7 +1647,7 @@ namespace WolfArena.Game.Online.Tests
                 var ends = new List<Vector3>();
                 foreach (Transform t in r.transform)
                     if (t.name == "Tracer" && t.gameObject.activeSelf)
-                        ends.Add(muzzle + (t.position - muzzle) / 0.55f);       // (Effects.Tracer: its middle at 0.55 of the way)
+                        ends.Add(muzzle + (t.position - muzzle) / ((Effects.TRAIL_FROM + Effects.TRAIL_TO) * 0.5f));       // (its middle, as new)
                 Assert.That(ends.Count, Is.EqualTo(3));
                 foreach (Vector3 end in ends)
                     Assert.That(end.z, Is.EqualTo(12f).Within(0.02f), "on the wall");

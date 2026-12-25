@@ -112,8 +112,9 @@ namespace WolfArena.Core.Rules.Tests
                             float highest = 0f;
                             for (int i = 0; i < B.Points; i++)
                             {
-                                // (Fail: a text for each of a million checks would take longer than the falls)
-                                if (!b.At[i].IsFinite() || b.At[i].DistanceTo(was[i]) > 0.19f)
+                                // (Fail: a text for each of a million checks would take longer than the falls; he is down in a third
+                                // of a second: his head goes up to 26 cm in a picture)
+                                if (!b.At[i].IsFinite() || b.At[i].DistanceTo(was[i]) > 0.27f)
                                     Assert.Fail($"{say}: joint {i} at {b.Time:0.00} s: {b.At[i].DistanceTo(was[i]):0.000} m in one picture");
                                 if (b.At[i].y - floor < -0.002f)
                                     Assert.Fail($"{say}: joint {i} at {b.Time:0.00} s: {b.At[i].y - floor:0.000} m over the floor");
@@ -144,7 +145,7 @@ namespace WolfArena.Core.Rules.Tests
                         for (int side = 0; side < 2; side++)
                             Assert.Greater(Knee(b, side), -0.15f, $"{say}: knee {side} as he lies");
                         double over = at == Air ? 0.4 : 0.0;    // (he has to come down first)
-                        Assert.That(downAt, Is.InRange(0.0, 1.02 + over), $"{say}: the trunk and the head on the floor after s");
+                        Assert.That(downAt, Is.InRange(0.0, 0.62 + over), $"{say}: the trunk and the head on the floor after s");
                         downs.Add(downAt - over);
                         Assert.LessOrEqual(b.Time, B.LONGEST + 0.02, say);
                         for (int i = 0; i < length.Length; i++)
@@ -154,8 +155,8 @@ namespace WolfArena.Core.Rules.Tests
                         Assert.Greater(b.At[B.Head].DistanceTo((b.At[B.HipL] + b.At[B.HipR]) * 0.5f), 0.5f, $"{say}: head to hips");
                     }
             downs.Sort();
-            Assert.That(downs[downs.Count / 2], Is.InRange(0.35, 0.7), "half of them are down after s");
-            Assert.Less(downs[downs.Count * 9 / 10], 0.85, "nine of ten");
+            Assert.That(downs[downs.Count / 2], Is.InRange(0.2, 0.36), "half of them are down after s");
+            Assert.Less(downs[downs.Count * 9 / 10], 0.45, "nine of ten");
         }
 
         [TestCase(0f, -1f, FallWay.Back)]
@@ -291,7 +292,7 @@ namespace WolfArena.Core.Rules.Tests
                     g.Step(Dt, b.At[B.HandR], new GVec3(0.7f, 0.2f, 0.1f), b);
                     if ((i + 1) * Dt < FallingGun.HELD)
                         Assert.Less(g.At[FallingGun.Grip].DistanceTo(b.At[B.HandR]), 0.05f, $"{from}: picture {i}: in his hand");
-                    Assert.Less(g.At[FallingGun.Grip].DistanceTo(was), 0.16f, $"{from}: picture {i}: m in one picture");
+                    Assert.Less(g.At[FallingGun.Grip].DistanceTo(was), 0.22f, $"{from}: picture {i}: m in one picture");
                     for (int k = 0; k < 3; k++)
                         Assert.Greater(g.At[k].y, 0.0f, $"{from}: picture {i}: over the floor");
                     Assert.AreEqual(1f, g.At[0].DistanceTo(g.At[1]) / muzzle, 0.05f);

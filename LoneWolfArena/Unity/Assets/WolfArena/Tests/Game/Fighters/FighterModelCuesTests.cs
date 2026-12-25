@@ -116,7 +116,7 @@ namespace WolfArena.Game.Tests
             p.HoldFire = false;
             CharacterModel m = ModelOf(p);
             Assert.That(m.GunUp(), Is.True, "up as the round starts");
-            now += Gait.READY_HOLD + 0.01;
+            now += 0.51;                                    // (the first half second)
             Assert.That(m.GunUp(), Is.False, "carried low");
             p.Weapon().Cooldown = 0.0;
             Assert.That(p.PerformShot(p.EyePosition(), p.AimForward()), Is.True, "a shot");

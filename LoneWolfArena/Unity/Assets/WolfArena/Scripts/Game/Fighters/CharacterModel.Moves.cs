@@ -132,9 +132,12 @@ namespace WolfArena.Game
                 Vector3 lowAt = from + body * At(p);
                 Quaternion low = body * Turned(p);
                 at = Vector3.Lerp(lowAt, at, raised);
-                rot = Quaternion.Slerp(low, aimed, raised);
+                // (as he goes down to the floor the barrel comes into his aim before the gun is at the shoulder: it would stand in it)
+                rot = Quaternion.Slerp(low, aimed, Mathf.Max(raised, 0.8f * (float)loco.ProneAmount));
             }
             pos = at - rot * butt;
+            if (raised < 1f && loco.ProneAmount > 0.0)          // (on his way down or up: over the floor, not through it)
+                pos.y += Mathf.Max(transform.position.y - pos.y - LowestOfGun(rot), 0f);
             if (loads > 0f)
             {
                 LoadingPlace(loco.Loading, body, aimed, from, butt, out Vector3 there, out Quaternion turned);
@@ -289,10 +292,29 @@ namespace WolfArena.Game
             pole = Vector3.Lerp(Vector3.Lerp(new Vector3(-0.5f, -0.85f, -0.1f), new Vector3(-0.3f, -0.95f, 0f), raised),
                 new Vector3(-0.85f, -0.45f, 0f), prone);
             atWork = LoadLeft(gp, gr, 1f - (float)GunWork.Smooth(Locomotion.Work.Throwing), ref wrist, ref hand, ref pole);
+            float down = (float)Locomotion.HandDown;
+            if (down > 0f)
+            {
+                HandOnFloor(body, down, ref wrist, ref hand, ref pole);
+                atWork = true;
+            }
             pole = body * pole;
             FromGunToGun(ref overL, body, ref wrist, ref hand);
             ArmTo(roleBone[RUpperL], roleBone[RLowerL], roleBone[RHandL], holdL, wrist, hand, pole, support);
             HoldErrorLeft = support >= 1f && stow <= 0f && overL.Left <= 0f && !atWork ? Vector3.Distance(roleBone[RHandL].position + roleBone[RHandL].rotation * PalmSurface(), mark) : 0f;
+        }
+
+        // the left hand of a man on his way down to the floor, or up from it: flat on it before his left shoulder (off the shoulder, m;
+        // the wrist over the floor), or the arm stretched toward it as long as it is too far
+        static readonly Vector3 PropsAt = new Vector3(-0.08f, 0.065f, 0.20f);
+
+        void HandOnFloor(Quaternion body, float down, ref Vector3 wrist, ref Quaternion hand, ref Vector3 pole)
+        {
+            Vector3 at = RolePosOr(RUpperL) + body * new Vector3(PropsAt.x, 0f, PropsAt.z);
+            at.y = transform.position.y + PropsAt.y;
+            wrist = Vector3.Lerp(wrist, at, down);
+            hand = Quaternion.Slerp(hand, body * HandTurned(true, new Vector3(0.2f, 0f, 0.98f), Vector3.down), down);
+            pole = Vector3.Lerp(pole, new Vector3(-0.85f, 0.2f, -0.5f), down);
         }
 
         // a hand bone's rotation with its fingers pointing along `fingers` and its palm facing `palm`

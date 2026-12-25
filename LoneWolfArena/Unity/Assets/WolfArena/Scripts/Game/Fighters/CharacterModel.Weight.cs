@@ -42,6 +42,10 @@ namespace WolfArena.Game
         double twisted;                                         // how far his chest and his head look round (Twist) as drawn
         Vector3 stoodAt;                                        // where he was at the last skeleton update
 
+        /// <summary>How far he is drawn turned off the way his hit zones face (rad, + = to his left): another of an online match who
+        /// runs another way than he aims, whose zones the room has along his aim. 0: they face as he does.</summary>
+        public double ZonesTurn;
+
         /// <summary>The feet's hold on the floor.</summary>
         public FeetOnFloor Feet => feet;
 
@@ -112,7 +116,9 @@ namespace WolfArena.Game
             rootScene.SetLocalPositionAndRotation(own * (about - lay * about + shift), own * lay);
 
             // the trunk from the hips up; the head level again, looking to the front
-            Vector3 leanAxis = face * new Vector3((float)w.LeanForward, 0f, -(float)w.LeanRight);
+            // (drawn turned away from his hit zones he runs upright: they have his head on the other side)
+            float ahead = 1f - Mathf.Min(Mathf.Abs((float)ZonesTurn) / (Mathf.PI / 3f), 1f);
+            Vector3 leanAxis = face * new Vector3((float)w.LeanForward * ahead, 0f, -(float)w.LeanRight);
             float lean = leanAxis.magnitude * Mathf.Rad2Deg, hips = (float)w.HipsYaw * Mathf.Rad2Deg, chest = (float)w.ChestYaw * Mathf.Rad2Deg;
             bool bent = lean > 0.01f || tilted > 0.01f || Mathf.Abs(hips) > 0.01f || Mathf.Abs(chest) > 0.01f;
             if (bent)
@@ -299,7 +305,7 @@ namespace WolfArena.Game
                 return;
             Quaternion inv = Quaternion.Inverse(face);
             Vector3 h = inv * (head.position - origin) - shift, c = inv * ((a.position + b.position) * 0.5f - origin) - shift;
-            CharacterWeight.Zones(crouch, out double headForward, out double headRight, out double chestForward, out double chestRight);
+            CharacterWeight.Zones(crouch, ZonesTurn, out double headForward, out double headRight, out double chestForward, out double chestRight);
             w.Centre((h.z - headForward) * up, (h.x - headRight) * up, (c.z - chestForward) * up, (c.x - chestRight) * up, delta);
         }
 

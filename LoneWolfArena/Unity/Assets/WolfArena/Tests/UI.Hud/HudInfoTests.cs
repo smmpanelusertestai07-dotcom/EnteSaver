@@ -937,6 +937,26 @@ namespace WolfArena.UI.Hud.Tests
             }
         }
 
+        /// Between two rounds the hall is seen behind the score, a little darker; nearly black it is only while the graphics level
+        /// goes down behind it (PerfGovernorTests says when).
+        [Test]
+        public void TheHallIsSeenBehindTheBreaksScore()
+        {
+            arena.PhaseNow = 3;
+            hud.ShowBreak("ROUND WON", 3, 1, 1, 5, "NORTH");
+            float darkest = 0f;
+            for (double at = 0.0; at < RoundRules.BREAK_S; at += 0.1)
+            {
+                hud.Process(0.1f);
+                foreach (CanvasCall c in Drawn())
+                    if (c.Op == "draw_rect" && ((Rect)c["rect"]).width >= 1279f && ((Rect)c["rect"]).height >= 719f)
+                        darkest = Mathf.Max(darkest, ((Color)c["color"]).a);
+            }
+            Assert.That(darkest, Is.EqualTo((float)HUD.BreakShade(false)).Within(0.001f));
+            Assert.That(HUD.BreakShade(false), Is.LessThanOrEqualTo(0.3));
+            Assert.That(HUD.BreakShade(true), Is.GreaterThan(0.9), "while the level goes down");
+        }
+
         /// The round counts in the picture it ends: its drop fills from then on and is full long before VICTORY stands there.
         [Test]
         public void TheRoundJustWonFillsItsDropFromTheRoundsEndOn()

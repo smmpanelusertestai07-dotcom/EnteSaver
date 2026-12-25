@@ -129,22 +129,25 @@ namespace WolfArena.Game.Tests
             new Change { Name = "the fists", Go = t => t.m.PlaySwap("", 0.2f), Takes = 0.2, Gun = false },
             new Change { Name = "from the fists", Before = t => t.m.PlaySwap("", 0.2f), Go = t => t.m.PlaySwap(t.gun, 0.35f), Takes = 0.2 },
             new Change { Name = "a reload", Go = t => t.m.PlayReload(2.4f) },
-            new Change { Name = "crouching", Go = t => t.stance = Stance.Crouch, Head = 6f, Knee = 6f },
-            new Change { Name = "up from the crouch", Before = t => t.stance = Stance.Crouch, Go = t => t.stance = Stance.Stand, Head = 6f, Knee = 6f },
+            // (a crouch takes a seventh of a second, not a fifth: 7 cm of the 41 in a picture)
+            new Change { Name = "crouching", Go = t => t.stance = Stance.Crouch, Head = 8f, Knee = 7f },
+            new Change { Name = "up from the crouch", Before = t => t.stance = Stance.Crouch, Go = t => t.stance = Stance.Stand, Head = 8f, Knee = 7f, Foot = 5f },
             new Change { Name = "lying down", Go = t => t.stance = Stance.Prone, Head = 11f, Knee = 13f, Foot = 15f, Takes = 0.25 },
-            new Change { Name = "getting up", Before = t => t.stance = Stance.Prone, Go = t => t.stance = Stance.Stand, Head = 11f, Knee = 22f, Foot = 24f, Takes = 0.4 },
+            // (his gun goes low as he gets up, and his chest turns along)
+            new Change { Name = "getting up", Before = t => t.stance = Stance.Prone, Go = t => t.stance = Stance.Stand, Head = 11.5f, Knee = 22f, Foot = 24f, Takes = 0.4 },
             new Change { Name = "from lying to the crouch", Before = t => t.stance = Stance.Prone, Go = t => t.stance = Stance.Crouch, Head = 11f, Knee = 15f, Foot = 16f, Takes = 0.25 },
             new Change { Name = "from the crouch to the floor", Before = t => t.stance = Stance.Crouch, Go = t => t.stance = Stance.Prone, Head = 11f, Knee = 13f, Foot = 15f, Takes = 0.25 },
             new Change { Name = "lying down at a run", Before = t => t.want = new Vector3(0f, 0f, Run), Head = 12f, Knee = 16f, Foot = 18f, Takes = 0.25,
                 Go = t => { t.stance = Stance.Prone; t.want = new Vector3(0f, 0f, (float)FighterMotion.PRONE_SPEED); } },
             new Change { Name = "lying down as he backs off to a side", Before = t => t.want = new Vector3(0.6f, 0f, -0.8f) * Run, Head = 12f, Knee = 16f, Foot = 17f, Takes = 0.25,
                 Go = t => { t.stance = Stance.Prone; t.want = new Vector3(0.6f, 0f, -0.8f) * Crawl; } },
-            new Change { Name = "to the floor from a walk in the crouch", Before = t => { t.stance = Stance.Crouch; t.want = new Vector3(0f, 0f, Stoop); }, Head = 11f, Knee = 16f, Foot = 17f, Takes = 0.25, Go = Crawls },
+            new Change { Name = "to the floor from a walk in the crouch", Before = t => { t.stance = Stance.Crouch; t.want = new Vector3(0f, 0f, Stoop); }, Head = 11f, Knee = 17f, Foot = 17f, Takes = 0.25, Go = Crawls },
             new Change { Name = "getting up into a run", Before = t => t.stance = Stance.Prone, Head = 12.5f, Knee = 18f, Foot = 15f, Takes = 0.25,
                 Go = t => { t.stance = Stance.Stand; t.want = new Vector3(0f, 0f, Run); } },
             new Change { Name = "up again on the way down", Go = Lies, Then = Stands, After = 0.13, Head = 11f, Knee = 13f, Foot = 15f, Takes = 0.2 },
             new Change { Name = "FIRE with the tap that gets him up", Before = Lies, Go = Stands, Then = Fires, After = 0.017, Head = 11f, Knee = 13f, Foot = 16f, Takes = 0.2 },
-            new Change { Name = "FIRE as he gets up", Before = Lies, Go = Stands, Then = Fires, After = 0.083, Head = 11f, Knee = 16f, Foot = 17f, Takes = 0.2 },
+            // (his left hand comes up from the floor to the gun at his shoulder: nearly a metre)
+            new Change { Name = "FIRE as he gets up", Before = Lies, Go = Stands, Then = Fires, After = 0.083, Head = 11f, Knee = 16f, Foot = 17f, Hand = 26f, Takes = 0.2 },
             new Change { Name = "FIRE as he gets up from a crawl", Before = Crawls, Go = Stands, Then = Fires, After = 0.017, Head = 11f, Knee = 13f, Foot = 16f, Takes = 0.2 },
             new Change { Name = "down again as he gets up", Before = Lies, Go = Stands, Then = Lies, After = 0.117, Head = 12f, Knee = 16f, Foot = 20f, Takes = 0.2 },
             new Change { Name = "a jump as he gets up", Before = Lies, Go = Stands, Then = Jumps, After = 0.1, Head = 11f, Knee = 22f, Foot = 24f, Takes = 0.2 },
@@ -345,7 +348,34 @@ namespace WolfArena.Game.Tests
                 }
             string said = string.Format(CultureInfo.InvariantCulture, "the elbow {0:F1} cm in one picture at most ({1})", most, where);
             Debug.Log("WolfArena test: OUT OF A PUNCH " + as_ + ": " + said);
-            Assert.That(most, Is.LessThan(as_ == Stance.Prone ? 30f : 24f), said);
+            // (the gun he takes goes low in 0.18 s, not 0.45, and his elbow with it)
+            Assert.That(most, Is.LessThan(as_ == Stance.Prone ? 30f : 25f), said);
+        }
+
+        /// <summary>Down to the floor and up from it his left hand is on the floor before him, not in it, and no gun goes through it.</summary>
+        [Test]
+        public void HisLeftHandIsOnTheFloorOnHisWayDownAndUp([Values("weapon_ar", "weapon_smg", "weapon_sniper", "weapon_pistol")] string gun, [Values(false, true)] bool up)
+        {
+            m.SetLoadout(gun);
+            if (up)
+                stance = Stance.Prone;
+            Frames(2.0);
+            stance = up ? Stance.Stand : Stance.Prone;
+            float hand = 9f, muzzle = 9f;
+            int down = 0;
+            for (int i = 0; i < 40; i++)
+            {
+                Frame();
+                float at = m.Bone("hand_l").position.y - parent.transform.position.y;
+                hand = Mathf.Min(hand, at);
+                if (at < 0.12f && m.Locomotion.HandDown > 0.5)
+                    down++;
+                muzzle = Mathf.Min(muzzle, m.MuzzlePosition().y - parent.transform.position.y);
+            }
+            Debug.Log("WolfArena test: HAND ON THE FLOOR " + gun + (up ? " up" : " down") + ": the wrist down to " + (hand * 100f).ToString("0.0") + " cm, there for " + down + " pictures; the muzzle down to " + (muzzle * 100f).ToString("0.0") + " cm");
+            Assert.That(down, Is.GreaterThanOrEqualTo(3), "pictures with the hand on the floor");
+            Assert.That(hand, Is.GreaterThan(0.02f), "on it, not in it");
+            Assert.That(muzzle, Is.GreaterThan(-0.005f), "the gun over it");
         }
 
         /// <summary>

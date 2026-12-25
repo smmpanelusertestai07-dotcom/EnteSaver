@@ -153,13 +153,14 @@ namespace WolfArena.Game.Tests
                     float down = (how == "running" ? lowest : stands) - Head();
                     if (down > under)
                         under = down;
-                    if (t - landed > 0.27 && how != "running")
+                    if (t - landed > 0.2 && how != "running")
                         after = Mathf.Max(after, Mathf.Abs(down));
                 }
+                bool low = landed >= 0f && t - landed > 0.15;       // (the gun goes down after it, in 0.18 s)
                 for (int k = 0; k < joints.Length; k++)
                 {
                     Vector3 p = joints[k].position - root;
-                    float moved = Vector3.Distance(p, was[k]), most = k < 4 ? gun == "" ? 0.12f : 0.09f : k < 6 ? 0.08f : i == 1 && how == "running" ? 0.16f : 0.13f;
+                    float moved = Vector3.Distance(p, was[k]), most = k < 4 ? gun == "" ? 0.12f : low ? 0.14f : 0.09f : k < 6 ? 0.08f : i == 1 && how == "running" ? 0.16f : 0.13f;
                     Assert.That(moved, Is.LessThan(most), when + Joints[k] + " moves " + (moved * 100f).ToString("0.0") + " cm in one picture");
                     was[k] = p;
                 }
@@ -171,8 +172,8 @@ namespace WolfArena.Game.Tests
                 }
             }
             Assert.That(landed, Is.InRange(0.6f, 0.75f), who + ": the rules' time in the air");
-            Assert.That(under, how == "running" ? Is.InRange(0.04f, 0.13f) : Is.InRange(0.10f, 0.17f), who + ": how far he gives as he lands (m)");
-            Assert.That(after, Is.LessThan(0.03f), who + ": up again after a quarter of a second");
+            Assert.That(under, how == "running" ? Is.InRange(0.04f, 0.13f) : Is.InRange(0.07f, 0.13f), who + ": how far he gives as he lands (m)");
+            Assert.That(after, Is.LessThan(0.03f), who + ": up again after a fifth of a second");
         }
 
         /// The tap comes at any point of his stride: no foot is thrown (half of the jump's clip in the first picture threw one
