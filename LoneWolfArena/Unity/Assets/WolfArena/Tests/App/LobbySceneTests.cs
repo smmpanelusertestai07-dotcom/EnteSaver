@@ -884,9 +884,9 @@ namespace WolfArena.App.Tests
             Assert.That(stage.Root.transform.Find("Hero/HeroStandIn"), Is.Null, "no capsule stand-in");
             Assert.That(model.Bundle, Is.EqualTo(CharacterModel.BundleId("")), "no profile: a new install's outfit");
             Assert.That(model.Locomotion.ShowWeapon, Is.False, "setup(bundle, false): no gun");
-            Assert.That(model.PoseChoice, Is.EqualTo(CharacterClips.STANCE), "lobby_pose \"\": STAND TALL");
+            Assert.That(model.PoseChoice, Is.EqualTo(CharacterClips.EASY), "lobby_pose \"\": the game's own, at ease");
             Assert.That(model.Playback.InLobby, Is.True, "play_lobby(true)");
-            Assert.That(model.Playback.Current, Is.EqualTo(CharacterClips.LobbyStance), "the lobby's loop: the stance");
+            Assert.That(model.Playback.Current, Is.EqualTo(CharacterClips.LobbyEasy), "the lobby's loop: he stands at ease");
             Assert.That(IntegrationHooks.LobbyPoseClip("random"), Is.EqualTo(""), "a random gesture now and then");
             Assert.That(IntegrationHooks.LobbyPoseClip("lobby_hip"), Is.EqualTo("lobby_hip"));
             for (int i = 0; i < 5; i++)

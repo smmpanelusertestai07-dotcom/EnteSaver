@@ -1,0 +1,17 @@
+Lane ui3 (25 December 2026): the lobby's man lives. Not in the Godot game, or not as there:
+
+  scripts/game.gd LOBBY_POSES, lobby_pose_clip      GameState.LOBBY_POSES, WardrobeRules.LobbyPoseClip: "" is AT EASE (the loop
+      lobby_easy, 6 s, tools/character/lobby_easy.py), Godot's is STAND TALL; STAND TALL has the id of its clip, "lobby_stance",
+      as the sixth of the list. Under an outfit with an aura "" stays STAND TALL (LobbyStage.PoseIn), for its outline.
+  assets/character/anims_extra2.glb                 Unity's file holds one clip more than Godot's: lobby_easy.
+  scripts/lobby.gd's acts of the hero               CharacterClips: his big acts by turns RAIN DANCE, the hand on the hip,
+      CHAMPION, DHOL, the cheer; a tap: WAVE, SALUTE, LAUGH, COME ON; under an aura and for a friend beside him WAVE, SALUTE, the
+      hand on the hip. In a row two acts begin 2.5 s apart at least (ActTurns.GAP).
+  scripts/lobby.gd _add_member                      a friend who comes waves after 0.35 s, the player's man looks at him for
+      1.2 s; a tap on a friend is answered by him (LobbyStage.Acts.cs, LobbyStage.Touch.cs).
+  scripts/lobby.gd _input's drag                    HeroSpin: he goes on turning when the finger lifts: the mean speed of its last
+      0.08 s, at most 4 rad/s, times exp(-10 t), until 0.05 rad/s.
+  scripts/lobby.gd _equip                           Wardrobe.GrowTick: the ticks grow from 0.4 to 1 in 0.18 s; the plate 30 %
+      brighter for 0.5 s, one nod of 0.45 s.
+  Tests: Tests/Core.Rules/Character/CharacterClipsTests.cs, Tests/UI/HeroSpinTests.cs, WardrobeTests.cs, WardrobeRulesTests.cs,
+  Tests/App/LobbyActsStageTests.cs.

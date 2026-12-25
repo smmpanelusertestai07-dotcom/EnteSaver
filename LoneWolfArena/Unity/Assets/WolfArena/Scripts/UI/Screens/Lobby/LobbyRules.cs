@@ -418,6 +418,22 @@ namespace WolfArena.UI
             return (float)GMath.Wrapf(yaw + dx / Math.Max(screenW, 1.0) * 6.0, -Math.PI, Math.PI);
         }
 
+        /// <summary>What lies under a tap (`at`, null: nothing of `page`) keeps it for itself: a button, or a player's plate. Else it
+        /// goes to the man behind it.</summary>
+        public static bool TakesTaps(UnityEngine.UIElements.VisualElement at, UnityEngine.UIElements.VisualElement page)
+        {
+            for (; at != null && at != page; at = at.parent)
+                if (at is UiButton || at is LobbyPlate)
+                    return true;
+            return false;
+        }
+
+        /// <summary>How far (rad) TurnYaw turns him for `dx` pixels.</summary>
+        public static float TurnOf(float dx, float screenW) => (float)(dx / Math.Max(screenW, 1.0) * 6.0);
+
+        /// <summary>`yaw` turned on by `by` (rad).</summary>
+        public static float Turned(float yaw, float by) => (float)GMath.Wrapf(yaw + by, -Math.PI, Math.PI);
+
         /// <summary>
         /// team_arena.gd offline_match: a DUO / SQUAD match on this phone as Game.team_match: `playersATeam` a team, the
         /// player in slot 0 on team 0 (their name and outfit), every other slot a bot of level `diff` (0..2); {"size",
@@ -494,6 +510,76 @@ namespace WolfArena.UI
             }
             finger = pointer;
             return tapped;
+        }
+    }
+
+    /// <summary>Not in Godot, where he stands still the moment the finger lifts: the hero goes on turning as fast as the finger turned him
+    /// over its last MEAN_S, and slower and slower (a share exp(-FADE t) of it), until he stands. A new touch on him, a tap and a page that
+    /// opens stop him. The same turn at 30 and at 60 pictures a second. Allocates nothing.</summary>
+    public sealed class HeroSpin
+    {
+        public const float MEAN_S = 0.08f, FADE = 10f, MAX_SPEED = 4f, STOP_SPEED = 0.05f;
+
+        const int ROOM = 16;            // (more frames than MEAN_S has, up to 180 a second)
+        readonly float[] turned = new float[ROOM], took = new float[ROOM];
+        int next, kept;
+        bool held;
+
+        /// <summary>How fast he turns by himself now (rad/s, 0: he does not).</summary>
+        public float Speed { get; private set; }
+
+        /// <summary>He stands still, and what the finger did is forgotten.</summary>
+        public void Stop()
+        {
+            Speed = 0f;
+            kept = 0;
+        }
+
+        /// <summary>One frame of `delta` s: whether a finger is on him, and how far it turned him in this frame (rad). Returns how far he
+        /// turns by himself in it (rad).</summary>
+        public float Step(bool finger, float by, float delta)
+        {
+            if (!(delta > 0f))
+                return 0f;
+            if (finger)
+            {
+                if (!held)
+                    Stop();
+                held = true;
+                turned[next] = by;
+                took[next] = delta;
+                next = (next + 1) % ROOM;
+                kept = Math.Min(kept + 1, ROOM);
+                return 0f;
+            }
+            if (held)
+            {
+                held = false;
+                Speed = Mean();
+                kept = 0;
+            }
+            if (Speed == 0f)
+                return 0f;
+            float left = (float)Math.Exp(-FADE * delta), way = Speed * (1f - left) / FADE;
+            Speed *= left;
+            if (Math.Abs(Speed) < STOP_SPEED)
+                Speed = 0f;
+            return way;
+        }
+
+        // the finger's speed over its last MEAN_S
+        float Mean()
+        {
+            float way = 0f, time = 0f;
+            for (int i = 0; i < kept && time < MEAN_S; i++)
+            {
+                int k = (next - 1 - i + ROOM) % ROOM;
+                float share = Math.Min(1f, (MEAN_S - time) / took[k]);
+                way += turned[k] * share;
+                time += took[k] * share;
+            }
+            float speed = time > 0f ? way / MEAN_S : 0f;
+            return Math.Abs(speed) < STOP_SPEED ? 0f : Math.Min(Math.Max(speed, -MAX_SPEED), MAX_SPEED);
         }
     }
 }

@@ -84,6 +84,8 @@ namespace WolfArena.App
         (int level, bool effects)? qualityOn;      // the graphics level and VISUAL EFFECTS ApplyQuality last set
         readonly HeroDrag drag = new HeroDrag();    // lobby.gd _input's drag (the lobby's and WARDROBE's)
         readonly LobbyTap tap = new LobbyTap();     // ... and a tap on the hero
+        readonly LobbyTap mates = new LobbyTap();   // ... or on a friend of the row (not in Godot)
+        readonly HeroSpin spin = new HeroSpin();    // how he goes on turning when the finger has left him (not in Godot)
         int screenW, screenH;       // the screen's size the camera last followed (_on_viewport_resized)
 
         // In Start, not Awake: SceneEntry adds this component in its own Awake, when the scene's camera may not be
@@ -136,6 +138,7 @@ namespace WolfArena.App
             Drag();
             Stage?.StepCamera(Time.unscaledDeltaTime);  // lobby.gd _process's camera move
             Stage?.StepYard(Time.unscaledDeltaTime);
+            Stage?.StepActs(Time.unscaledDeltaTime);
             View.Process(Time.unscaledDeltaTime);
         }
 
@@ -153,6 +156,11 @@ namespace WolfArena.App
             page = now;
             Cover();
             var over = (View.childCount, Document.rootVisualElement.childCount, View.Dialogs.Modal);
+            if (over != open)
+            {
+                spin.Stop();                        // (a page opened, or closed: he stands still and stops what he did by himself)
+                Stage?.EndOwnAct();
+            }
             calmFor = over == open && Input.touchCount == 0 && !Input.anyKey ? calmFor + delta : 0f;
             open = over;
             EverySecondFrame(may && calmFor >= RESTS_AFTER_S && View.Match == null);
@@ -346,13 +354,34 @@ namespace WolfArena.App
             float dx = drag.Poll(View);
             int finger = drag.Pointer;
             float canvasPx = UiRoot.Scale(new Vector2(Screen.width, Screen.height));
+            TapAFriend(finger, canvasPx);
             if (tap.Step(finger, FingerAt(finger), canvasPx, Time.unscaledDeltaTime))
             {
                 Stage?.CutEntrance();
+                spin.Stop();
                 if (!Wardrobe.IsOpenOn(View))
                     Stage?.TouchHero(tap.At);
             }
             Turn(dx);
+            float on = spin.Step(finger != HeroDrag.NONE, dx == 0f ? 0f : LobbyRules.TurnOf(dx, Screen.width), Time.unscaledDeltaTime);
+            if (on != 0f && Stage != null)
+                Stage.TurnHero(LobbyRules.Turned(LobbyStage.HeroYaw, on));
+        }
+
+        // a tap on a friend of the row, where nothing of the interface lies over him (his plate has its own)
+        void TapAFriend(int heroFinger, float canvasPx)
+        {
+            int finger = HeroDrag.NONE;
+            if (heroFinger == HeroDrag.NONE && Stage != null && Stage.MemberCount > 0 && View.Bare())
+                finger = Input.touchCount > 0 ? Input.GetTouch(0).fingerId : Input.GetMouseButton(0) ? HeroDrag.MOUSE : HeroDrag.NONE;
+            if (mates.Step(finger, FingerAt(finger), canvasPx, Time.unscaledDeltaTime) && View.Bare() && !OverSomething(mates.At))
+                Stage.TouchMember(mates.At);
+        }
+
+        bool OverSomething(Vector2 screen)
+        {
+            VisualElement at = View.panel?.Pick(RuntimePanelUtils.ScreenToPanel(View.panel, new Vector2(screen.x, Screen.height - screen.y)));
+            return LobbyRules.TakesTaps(at, View);
         }
 
         // where a finger, or the mouse, is now (screen pixels, y up)
@@ -377,6 +406,7 @@ namespace WolfArena.App
             if (dx != 0f && Stage != null)
             {
                 Stage.CutEntrance();
+                Stage.EndOwnAct();
                 Stage.TurnHero(LobbyRules.TurnYaw(LobbyStage.HeroYaw, dx, Screen.width));
             }
         }

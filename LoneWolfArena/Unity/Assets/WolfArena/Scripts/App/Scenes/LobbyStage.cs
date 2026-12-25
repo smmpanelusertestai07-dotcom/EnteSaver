@@ -853,6 +853,8 @@ namespace WolfArena.App
                 Std("HeroStandIn", new Color(0.86f, 0.86f, 0.9f), 0.7f, 0f), Std("HeroVisor", new Color(0.1f, 0.1f, 0.12f), 0.4f, 0f));
             TurnHero(HeroYaw);
             Hero.Setup(bundle ?? "", false);
+            if (Hero is CharacterModel man)
+                man.PoseChoice = PoseIn(man.PoseChoice, man.Bundle);
             Hero.PlayLobby(true);
         }
 
