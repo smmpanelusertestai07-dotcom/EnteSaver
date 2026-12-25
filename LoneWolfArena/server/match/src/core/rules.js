@@ -947,8 +947,11 @@ export class Match {
     C.cancelHeal(f);
     const s = C.wallSpot(this.world, f, _spot, this.solids);
     if (!s) return false;
-    const slot = this.world.addWall(s.x, s.y, s.z, s.yaw, SHIELD);
-    if (slot < 0) return false;
+    let slot = this.world.addWall(s.x, s.y, s.z, s.yaw, SHIELD);
+    if (slot < 0) {
+      this._removeWall(this._wallToGo(f), true);
+      slot = this.world.addWall(s.x, s.y, s.z, s.yaw, SHIELD);
+    }
     const w = this.walls[slot];
     w.on = true; w.id = this.wallIds = (this.wallIds + 1) & 0xff; w.team = f.team; w.by = f.slot;
     w.x = s.x; w.y = s.y; w.z = s.z; w.yaw = s.yaw; w.hp = SHIELD.MAX_HP; w.life = SHIELD.LIFETIME;
@@ -957,6 +960,17 @@ export class Match {
     if (this.rules.walls) this._kit(f);
     this._event({ kind: EV.WALL, id: w.id, team: w.team, by: f.slot, x: w.x, y: w.y, z: w.z, yaw: w.yaw, hp: w.hp });
     return true;
+  }
+
+  /** Every place is taken: the wall that makes room for f's new one, the one with the least time left of its own, else of its team's, else of all. */
+  _wallToGo(f) {
+    let go = null, near = -1;
+    for (const w of this.walls) {
+      if (!w.on) continue;
+      const n = w.by === f.slot ? 2 : w.team === f.team ? 1 : 0;
+      if (n > near || (n === near && w.life < go.life)) { go = w; near = n; }
+    }
+    return go;
   }
 
   _removeWall(w, tell) {
