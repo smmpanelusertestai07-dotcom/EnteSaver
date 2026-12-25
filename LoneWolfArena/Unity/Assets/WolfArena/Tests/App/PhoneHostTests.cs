@@ -349,6 +349,46 @@ namespace WolfArena.App.Tests
             Assert.That(host.LinesWaiting, Is.Zero);
         }
 
+        /// On LOW there is no level left to take: from the match's next break on it runs at 30 pictures a second, and the lobby says so.
+        [Test]
+        public void AHotPhoneOnLowRunsTheRestOfTheMatchAtThirtyAndTheMenuSaysSo()
+        {
+            int rate = Application.targetFrameRate;
+            GameState game = GameWithGraphics(0);
+            game.Settings["fps"] = 60L;
+            Application.targetFrameRate = 60;
+            bool fight = true;
+            PhoneHost.Fighting = () => fight;
+            try
+            {
+                host.EnterScene(SceneNames.Arena);
+                phone.Thermal = HeatSteps.SEVERE;
+                for (int i = 0; i < 4; i++)
+                    host.Step(PhoneHost.HEAT_CHECK_S);
+                Assert.That(Application.targetFrameRate, Is.EqualTo(60), "never in the middle of a fight");
+                fight = false;
+                host.Step(PhoneHost.HEAT_CHECK_S);
+                Assert.That(Application.targetFrameRate, Is.EqualTo(HeatCap.FPS), "the round is over");
+                fight = true;
+                DataServices.ApplySettings(game);                    // (a save of the settings in the match)
+                host.Step(PhoneHost.HEAT_CHECK_S);
+                Assert.That(Application.targetFrameRate, Is.EqualTo(HeatCap.FPS), "it stands for the rest of the match");
+                Assert.That(host.LastNote, Is.Null, "nothing over the match's HUD");
+                Assert.That(GV.Int(game.Settings.Get("fps")), Is.EqualTo(60L), "the player's own row stays as he set it");
+                phone.Thermal = 0;
+                host.EnterScene(SceneNames.Login);
+                Assert.That(Application.targetFrameRate, Is.EqualTo(60), "the player's own rate again");
+                Assert.That(host.LastNote, Is.EqualTo(HeatCap.NOTE));
+                host.EnterScene(SceneNames.Arena);
+                host.Step(PhoneHost.HEAT_CHECK_S);
+                Assert.That(Application.targetFrameRate, Is.EqualTo(60), "the next match is as always");
+            }
+            finally
+            {
+                Application.targetFrameRate = rate;
+            }
+        }
+
         /// A level that would draw the same on this phone (EXTREME and HIGH on a small screen without the big shadow) cools nothing: the
         /// step goes past it.
         [Test]

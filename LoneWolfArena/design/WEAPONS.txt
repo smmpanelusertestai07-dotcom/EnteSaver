@@ -82,9 +82,10 @@ quickest at 8, 12 and 20 m, and none is the slowest at all three.
 
   The fists: 31 a punch, x 1.9 on the head, 0.45 s apart; with them in hand x 1.2 (GUN_MOVE_MAX for a
   gun: 1.16, the MP40 and the BIZON). A rifle's speeds (Fighter): run 4.05 m/s, sprint 5.65, crouching
-  2.35, lying 1.17, with the sight up x 0.4. BOTS (scripts/bot.gd DIFF): their aim is wider (9.1, 7.6
-  and 5.0 degrees for EASY, NORMAL, HARD) and fewer bursts go for the head (0.06, 0.3, 0.45), so that
-  a duel with one takes as long as one with a player.
+  2.35, lying 1.17, with the sight up x 0.4. BOTS (scripts/bot.gd DIFF): their aim is wider (11.0,
+  7.6 and 5.0 degrees for EASY, NORMAL, HARD) and fewer bursts go for the head (0.06, 0.3, 0.45), so
+  that a duel with NORMAL takes as long as one with a player and EASY takes twice as long (about 12 s
+  with a rifle at 8 m: it answers after 1.0 s and fires 2 to 4 shots, then waits a second).
 
 ## 1. The stat panel's scales (Weapons.stat_bars(id) / stats_of(def): one scale for every gun)
 A longer bar is always the better number. The pick shows the chosen gun's eight stats under the

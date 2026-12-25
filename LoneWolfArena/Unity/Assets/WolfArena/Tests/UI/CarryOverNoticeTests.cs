@@ -255,9 +255,9 @@ namespace WolfArena.UI.Tests
             var view = Boot();
             var n = view.Notice;
             Assert.That(n, Is.Not.Null);
-            Run(view, 600);                      // 10 s: far past the load (1.1 s) and STATUS_S
+            Run(view, 600);                      // 10 s: far past the load (1.1 s)
             Assert.That(view.Done, Is.True, "the load is complete under it");
-            Assert.That(view.Text.text, Is.EqualTo(Loading.LAST_STATUS));
+            Assert.That(view.Text.text, Is.EqualTo(Loading.PctText(view.Stand)));
             Assert.That(flow.Calls, Is.Empty, "the cut waits for the player");
             Assert.That(view.Leaving, Is.False);
             Assert.That(view.Notice, Is.SameAs(n), "still up");
@@ -381,7 +381,7 @@ namespace WolfArena.UI.Tests
             Assert.That(n.IsClosed, Is.False, "and leaves the notice, seen now");
             Assert.That(view.Notice, Is.SameAs(n));
             Assert.That(audio.Played, Is.Empty, "back makes no sound");
-            RunClocked(view, 600);               // 10 s: far past the load and STATUS_S
+            RunClocked(view, 600);               // 10 s: far past the load
             Assert.That(view.Done, Is.True);
             Assert.That(flow.Calls, Is.Empty, "the cut waits for the notice");
             view.GoBack();

@@ -32,7 +32,7 @@ using WolfArena.Core.Rules.Character;
 
 namespace WolfArena.Save
 {
-    public sealed class GameState
+    public sealed partial class GameState
     {
         public const string SETTINGS_PATH = "user://settings.json";
         public const string PROFILE_PATH = "user://profile.json";
@@ -190,9 +190,9 @@ namespace WolfArena.Save
         /// value types (MergeInto), so every key a save may hold is listed here; the HMAC signature covers the whole
         /// dictionary. Player ids are the 32 hex characters of Cloud.my_id. The profile page (LobbyProfile) shows them:
         /// CAREER the counters, HISTORY "history", NAME CARD the avatar, banner and signature, BLOCKED "blocked". Ints
-        /// are long, as Godot's; Profile starts as a copy (DefaultProfile()). One key more is this game's own (MUTED_KEY):
-        /// it is not here, as a profile has it only while somebody is muted; every other one is the Godot game's, byte for
-        /// byte.
+        /// are long, as Godot's; Profile starts as a copy (DefaultProfile()). Three keys more are this game's own
+        /// (MUTED_KEY, EMOTES_KEY, BOT_ROUNDS_KEY): they are not here, as a profile has each only while it says something;
+        /// every other one is the Godot game's, byte for byte.
         public static readonly ReadOnlyDictionary<string, object> DEFAULT_PROFILE = Values(
             "profile_version", (long)PROFILE_VERSION,
             "name", "ROOKIE", "bundle", "default", "matches", 0L, "wins", 0L, "kills", 0L, "xp", 0L,
@@ -202,7 +202,7 @@ namespace WolfArena.Save
             "avatar", "emblem",            // profile picture: the emblem, a drawn one or an outfit's portrait (AvatarIds)
             "banner", "default",           // name card background (BANNERS)
             "signature", "",               // a line under the name: CleanName characters, SIGNATURE_MAX at most
-            "lobby_pose", "",              // WARDROBE > LOBBY POSE: a LOBBY_POSES value, "" = the game's own (STAND TALL) [sp-coins]
+            "lobby_pose", "",              // WARDROBE > LOBBY POSE: a LOBBY_POSES value, "" = the game's own (AT EASE) [sp-coins]
             "victory_pose", "",            // WARDROBE > VICTORY POSE: a VICTORY_POSES clip, "" = the game's own choice
             // Lifetime numbers of counted matches, like Fighter.stats: shots and hits per trigger pull, headshots = hits
             // with a head pellet, damage dealt in HP, time_played in seconds.
@@ -229,13 +229,13 @@ namespace WolfArena.Save
             // (rounds), "kills", "damage", "headshots", "t" (unix time)}]; a DUO / SQUAD match also keeps "size" (2 |
             // 4), "bots" (how many fighters were bots) and "with" (the friend on this player's team, "" when none).
             "history", NoItems());
-        /// The poses WARDROBE offers. LOBBY POSE: "" the game's own, STAND TALL (CharacterModel.STANCE; up to 1.13 "" was a
-        /// random gesture now and then, so every player who never chose stands tall now), "random" a random gesture now
-        /// and then, else a gesture clip (WardrobeRules.LobbyPoseClip: game.gd lobby_pose_clip). VICTORY POSE: "" the
+        /// The poses WARDROBE offers. LOBBY POSE: "" the game's own (AT EASE: CharacterClips.EASY; in the Godot game STAND TALL, up
+        /// to its 1.13 a random gesture now and then), "random" a random gesture now and then, "lobby_stance" STAND TALL (not in
+        /// the Godot game, whose own it was), else a gesture clip (WardrobeRules.LobbyPoseClip: game.gd lobby_pose_clip). VICTORY POSE: "" the
         /// game's own choice, else a clip. An unknown value reads as "" (an older game reads "random" so). game.gd
         /// LOBBY_POSES past the pin (RANDOM, 1.14): Goldens/Save/wardrobe_save.json (make_wardrobe_save.gd) holds it, and
         /// _sanitize_profile and a signed profile that keep it; game_constants.json keeps the pin's list.
-        public static readonly ReadOnlyCollection<string> LOBBY_POSES = Array.AsReadOnly(new[] { "", "random", "lobby_hip", "lobby_shift", "lobby_look" });
+        public static readonly ReadOnlyCollection<string> LOBBY_POSES = Array.AsReadOnly(new[] { "", "random", "lobby_hip", "lobby_shift", "lobby_look", "lobby_stance" });
         public static readonly ReadOnlyCollection<string> VICTORY_POSES = Array.AsReadOnly(new[] { "", "victory", "victory_pose" });
         /// Lifetime counters (whole numbers, 0..COUNTER_MAX) and the ones kept per mode (in "modes").
         public static readonly ReadOnlyCollection<string> PROFILE_COUNTERS = Array.AsReadOnly(new[] {
@@ -258,6 +258,9 @@ namespace WolfArena.Save
         /// [Unity only] The profile's "emotes": which emote lies in which field of the wheel (Core.Rules' EmoteWheel.Write: the
         /// eight ids in the fields' order). It is there only when the player laid them otherwise than the game does.
         internal const string EMOTES_KEY = "emotes";
+        /// [Unity only] The profile's "bot_rounds": the rounds won against bots as far as BotLadder counts them, or
+        /// BotLadder.PICKED once the player has picked a bot's level himself. It is there only while it is not 0.
+        internal const string BOT_ROUNDS_KEY = "bot_rounds";
         public const int MAX_MUTED = 200;
         public const int MAX_HISTORY = 20;
         public static readonly ReadOnlyCollection<string> HISTORY_RESULTS = Array.AsReadOnly(new[] { "won", "lost", "draw", "left", "ended" });
@@ -488,6 +491,15 @@ namespace WolfArena.Save
             set => Settings["practice"] = value;
         }
 
+        /// The gun the next training starts with in hand (the page GUNS' TRY IT), "" for the gun pick as ever: the match takes
+        /// it once, and no file has it.
+        public string TryGun
+        {
+            get => tryGun;
+            set => tryGun = value ?? "";
+        }
+        string tryGun = "";
+
         /// LONE WOLF's team type DUEL (with team_size 1, START plays the 1 vs 1 against the friend in the group), kept
         /// as the setting "duel" (missing in older saves: SOLO).
         public bool Duel
@@ -654,6 +666,43 @@ namespace WolfArena.Save
             Profile[EMOTES_KEY] = EmoteWheel.Write(wheel);
             SaveProfile();
             return true;
+        }
+
+        // [Unity only] The first steps against bots (Core.Rules' BotLadder), from the setting difficulty, the profile's
+        // counter and the matches won.
+        long BotRounds => BotLadder.Clean(IntOr(Profile.Get(BOT_ROUNDS_KEY), 0));
+        long BotSetting => IntOr(Settings.Get("difficulty"), BotLadder.UNTOUCHED);
+        long MatchesWon => IntOr(Profile.Get("wins"), 0);
+
+        /// [Unity only] The level of the bots he meets, 0 EASY to 2 HARD: EASY on his first steps, else his setting.
+        public long BotLevel() => BotLadder.Level(BotSetting, BotRounds, MatchesWon);
+
+        /// [Unity only] He is on his first steps: the other side's bots follow BotLevel(), not his setting.
+        public bool OnFirstSteps() => BotLadder.On(BotSetting, BotRounds, MatchesWon);
+
+        /// [Unity only] The bots he meets are the first bot (BotRules.FIRST).
+        public bool FirstBot() => BotLadder.First(BotSetting, BotRounds, MatchesWon);
+
+        /// [Unity only] A round won against bots, counted at its end while he is on his first steps (a warm-up has no other
+        /// record), at most BotLadder.FIRST_ROUNDS times in a profile's life; saved at once: nobody moves then.
+        public void CountBotRound()
+        {
+            long now = BotLadder.Won(BotRounds);
+            if (!OnFirstSteps() || now == BotRounds)
+                return;
+            Profile[BOT_ROUNDS_KEY] = now;
+            SaveProfile();
+        }
+
+        /// [Unity only] The player picks a bot's level himself: the setting (the caller saves it), and his first steps are
+        /// over: from now on what he picks counts.
+        public void PickBotLevel(long level)
+        {
+            Settings["difficulty"] = BotRules.Difficulty(level);
+            if (MatchesWon > 0 || BotRounds == BotLadder.PICKED)
+                return;
+            Profile[BOT_ROUNDS_KEY] = BotLadder.PICKED;
+            SaveProfile();
         }
 
         /// save_profile: the profile signed (Guard.SignDict) and written (WriteJson), the file's unknown keys signed and
@@ -1029,6 +1078,8 @@ namespace WolfArena.Save
             bool won = GV.Truthy(result.Get("won", false)) && !left && !ended;
             if (won)
             {
+                if (IntOr(p.Get("wins"), 0) == 0)
+                    KeepFirstWin(result);
                 p["wins"] = IntOr(p.Get("wins"), 0) + 1;
                 c["wins"] = IntOr(c.Get("wins"), 0) + 1;
             }
@@ -1075,6 +1126,8 @@ namespace WolfArena.Save
                     recent.RemoveRange(MAX_RECENT, recent.Count - MAX_RECENT);
                 p["recent"] = recent;
             }
+            if (!left && !ended)
+                CountDay(result);
             SaveProfile();
         }
 
@@ -1495,10 +1548,11 @@ namespace WolfArena.Save
             bool ok = Verified(check);
             GDict data = check.Get("data") as GDict ?? new GDict();
             MigrateProfile(data);
+            TakeFirsts(data);                               // (GameState.First.cs)
             var unknown = new GDict();
             foreach (KeyValuePair<string, object> e in data)
             {
-                if (e.Key != MUTED_KEY && e.Key != EMOTES_KEY && !DEFAULT_PROFILE.ContainsKey(e.Key))
+                if (e.Key != MUTED_KEY && e.Key != EMOTES_KEY && e.Key != BOT_ROUNDS_KEY && !DEFAULT_PROFILE.ContainsKey(e.Key))
                     unknown[e.Key] = e.Value;
             }
             profileUnknown = unknown;
@@ -1507,6 +1561,8 @@ namespace WolfArena.Save
                 Profile[MUTED_KEY] = data[MUTED_KEY];      // (SanitizeProfile cleans it, or takes it away again)
             if (data.Has(EMOTES_KEY))
                 Profile[EMOTES_KEY] = data[EMOTES_KEY];    // (and this one)
+            if (data.Has(BOT_ROUNDS_KEY))
+                Profile[BOT_ROUNDS_KEY] = data[BOT_ROUNDS_KEY];    // (and this one)
             if (!ok)
                 guard.Flag("save");
             SanitizeProfile();
@@ -1617,6 +1673,11 @@ namespace WolfArena.Save
                 p[EMOTES_KEY] = wheel;
             else
                 p.Erase(EMOTES_KEY);
+            long botRounds = BotLadder.Clean(Count(p.Get(BOT_ROUNDS_KEY)));
+            if (botRounds > 0)
+                p[BOT_ROUNDS_KEY] = botRounds;
+            else
+                p.Erase(BOT_ROUNDS_KEY);
             var history = new List<object>();
             IList savedHistory = ArrayOf(p.Get("history"));
             if (savedHistory != null)
@@ -1629,6 +1690,7 @@ namespace WolfArena.Save
                 }
             }
             p["history"] = history;
+            CleanFirsts(p);
         }
 
         /// _history_entry: one HISTORY entry from saved or untrusted data (see DEFAULT_PROFILE "history"): every value

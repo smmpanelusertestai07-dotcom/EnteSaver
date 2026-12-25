@@ -238,6 +238,7 @@ namespace WolfArena.Game.Online
                 delta = CutS;
             }
             rig.Scoped = ads && gun != null && gun.Scope == "sniper";
+            rig.Sighted = ads && gun != null && gun.Scope2x;
             rig.AdsFov = (float)(gun != null ? PlayerCamera.SightFov(gun.AdsFov) : PlayerCamera.HipFov);
             rig.PitchAdd = recoilPitch;
             rig.Follow(GodotSpace.ToUnity(feet), eye + 0.02,

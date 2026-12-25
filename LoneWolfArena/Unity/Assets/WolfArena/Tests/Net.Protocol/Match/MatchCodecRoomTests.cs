@@ -43,7 +43,8 @@ namespace WolfArena.Net.Protocol.Tests.Match
             MatchCodec.DecodeRoom(bytes, into ?? new MatchRoomMessage());
 
         static readonly byte[] RoomTypes = {
-            RoomMsg.Welcome, RoomMsg.Snapshot, RoomMsg.Roster, RoomMsg.Ping, RoomMsg.Pong, RoomMsg.Round, RoomMsg.Kick, RoomMsg.Error, RoomMsg.Result };
+            RoomMsg.Welcome, RoomMsg.Snapshot, RoomMsg.Roster, RoomMsg.Ping, RoomMsg.Pong, RoomMsg.Round, RoomMsg.Kick, RoomMsg.Error, RoomMsg.Result,
+            RoomMsg.Bay, RoomMsg.Things, RoomMsg.Shop };
 
         // --- the vectors' fields <-> MatchRoomMessage ----------------------------------------------------------
 
@@ -60,6 +61,9 @@ namespace WolfArena.Net.Protocol.Tests.Match
             [RoomMsg.Kick] = new[] { "type", "reason" },
             [RoomMsg.Error] = new[] { "type", "code", "about" },
             [RoomMsg.Result] = new[] { "type", "winner", "reason", "tick", "players" },
+            [RoomMsg.Bay] = new[] { "type", "alive", "place", "kills", "side", "vest", "helmet", "order", "places" },
+            [RoomMsg.Things] = new[] { "type", "gone", "here" },
+            [RoomMsg.Shop] = new[] { "type", "flags", "gotRound", "gotKills", "men" },
         };
 
         static readonly string[] MeNames = { "x", "y", "z", "vx", "vy", "vz", "fnx", "fny", "fnz", "stance", "flags", "stanceLock", "sinceShot", "hp",
@@ -68,7 +72,10 @@ namespace WolfArena.Net.Protocol.Tests.Match
 
         static readonly string[] OtherNames = { "slot", "x", "y", "z", "yaw", "pitch", "flags", "weapon", "hp" };
         static readonly string[] FragNames = { "id", "x", "y", "z" };
+        static readonly string[] GoneNames = { "id" };
+        static readonly string[] ThingNames = { "id", "kind", "gun", "count", "x", "y", "z" };
         static readonly string[] RosterNames = { "slot", "team", "flags", "name", "outfit" };
+        static readonly string[] ShopNames = { "slot", "points", "gun", "gunOld", "gunPaid", "vest", "vestPaid", "flags" };
         static readonly string[] ResultNames = { "slot", "team", "kills", "deaths", "damage", "headshots", "flags" };
 
         static readonly Dictionary<byte, string[]> EventNames = new Dictionary<byte, string[]> {
@@ -302,6 +309,44 @@ namespace WolfArena.Net.Protocol.Tests.Match
                     r.FightStart = U32(f, "fightStart");
                     break;
                 }
+                case RoomMsg.Bay:
+                {
+                    MatchBay b = m.Bay;
+                    b.Alive = U8(f, "alive");
+                    b.Place = U8(f, "place");
+                    b.Kills = U8(f, "kills");
+                    b.Side = U8(f, "side");
+                    b.Vest = U8(f, "vest");
+                    b.Helmet = U8(f, "helmet");
+                    var order = Arr(f["order"]);
+                    b.OrderCount = order.Count;
+                    for (int i = 0; i < order.Count; i++) b.Order[i] = checked((byte)L(order[i]));
+                    var places = Arr(f["places"]);
+                    b.PlaceCount = places.Count;
+                    for (int i = 0; i < places.Count; i++) b.Places[i] = checked((byte)L(places[i]));
+                    break;
+                }
+                case RoomMsg.Things:
+                {
+                    var gone = Arr(f["gone"]);
+                    m.Things.GoneCount = gone.Count;
+                    for (int i = 0; i < gone.Count; i++)
+                    {
+                        SameNames(Obj(gone[i]), GoneNames, what + " gone " + S(i));
+                        m.Things.Gone[i] = U16(Obj(gone[i]), "id");
+                    }
+                    var here = Arr(f["here"]);
+                    m.Things.HereCount = here.Count;
+                    for (int i = 0; i < here.Count; i++)
+                    {
+                        var t = Obj(here[i]);
+                        SameNames(t, ThingNames, what + " here " + S(i));
+                        m.Things.Here[i] = new MatchThing {
+                            Id = U16(t, "id"), Kind = U8(t, "kind"), Gun = U8(t, "gun"), Count = U8(t, "count"), X = I16(t, "x"), Y = I16(t, "y"), Z = I16(t, "z"),
+                        };
+                    }
+                    break;
+                }
                 case RoomMsg.Kick:
                     m.Reason = U8(f, "reason");
                     break;
@@ -309,6 +354,25 @@ namespace WolfArena.Net.Protocol.Tests.Match
                     m.Code = U8(f, "code");
                     m.About = U8(f, "about");
                     break;
+                case RoomMsg.Shop:
+                {
+                    MatchShop d = m.Shop;
+                    d.Flags = U8(f, "flags");
+                    d.GotRound = U16(f, "gotRound");
+                    d.GotKills = U16(f, "gotKills");
+                    var men = Arr(f["men"]);
+                    d.Count = men.Count;
+                    for (int i = 0; i < men.Count; i++)
+                    {
+                        var p = Obj(men[i]);
+                        SameNames(p, ShopNames, what + " man " + S(i));
+                        d.Men[i] = new MatchShopMan {
+                            Slot = U8(p, "slot"), Points = U16(p, "points"), Gun = U8(p, "gun"), GunOld = U8(p, "gunOld"), GunPaid = U16(p, "gunPaid"),
+                            Vest = U8(p, "vest"), VestPaid = U16(p, "vestPaid"), Flags = U8(p, "flags"),
+                        };
+                    }
+                    break;
+                }
                 case RoomMsg.Result:
                 {
                     MatchResult r = m.Result;
@@ -453,6 +517,50 @@ namespace WolfArena.Net.Protocol.Tests.Match
                     f["fightStart"] = (long)r.FightStart;
                     break;
                 }
+                case RoomMsg.Bay:
+                {
+                    MatchBay b = m.Bay;
+                    f["alive"] = (long)b.Alive;
+                    f["place"] = (long)b.Place;
+                    f["kills"] = (long)b.Kills;
+                    f["side"] = (long)b.Side;
+                    f["vest"] = (long)b.Vest;
+                    f["helmet"] = (long)b.Helmet;
+                    var order = new List<object>();
+                    for (int i = 0; i < b.OrderCount; i++) order.Add((long)b.Order[i]);
+                    f["order"] = order;
+                    var places = new List<object>();
+                    for (int i = 0; i < b.PlaceCount; i++) places.Add((long)b.Places[i]);
+                    f["places"] = places;
+                    break;
+                }
+                case RoomMsg.Things:
+                {
+                    var gone = new List<object>();
+                    for (int i = 0; i < m.Things.GoneCount; i++)
+                    {
+                        var gf = NewFields();
+                        gf["id"] = (long)m.Things.Gone[i];
+                        gone.Add(gf);
+                    }
+                    f["gone"] = gone;
+                    var here = new List<object>();
+                    for (int i = 0; i < m.Things.HereCount; i++)
+                    {
+                        MatchThing t = m.Things.Here[i];
+                        var tf = NewFields();
+                        tf["id"] = (long)t.Id;
+                        tf["kind"] = (long)t.Kind;
+                        tf["gun"] = (long)t.Gun;
+                        tf["count"] = (long)t.Count;
+                        tf["x"] = (long)t.X;
+                        tf["y"] = (long)t.Y;
+                        tf["z"] = (long)t.Z;
+                        here.Add(tf);
+                    }
+                    f["here"] = here;
+                    break;
+                }
                 case RoomMsg.Kick:
                     f["reason"] = (long)m.Reason;
                     break;
@@ -460,6 +568,30 @@ namespace WolfArena.Net.Protocol.Tests.Match
                     f["code"] = (long)m.Code;
                     f["about"] = (long)m.About;
                     break;
+                case RoomMsg.Shop:
+                {
+                    MatchShop d = m.Shop;
+                    f["flags"] = (long)d.Flags;
+                    f["gotRound"] = (long)d.GotRound;
+                    f["gotKills"] = (long)d.GotKills;
+                    var men = new List<object>();
+                    for (int i = 0; i < d.Count; i++)
+                    {
+                        MatchShopMan p = d.Men[i];
+                        var pf = NewFields();
+                        pf["slot"] = (long)p.Slot;
+                        pf["points"] = (long)p.Points;
+                        pf["gun"] = (long)p.Gun;
+                        pf["gunOld"] = (long)p.GunOld;
+                        pf["gunPaid"] = (long)p.GunPaid;
+                        pf["vest"] = (long)p.Vest;
+                        pf["vestPaid"] = (long)p.VestPaid;
+                        pf["flags"] = (long)p.Flags;
+                        men.Add(pf);
+                    }
+                    f["men"] = men;
+                    break;
+                }
                 case RoomMsg.Result:
                 {
                     MatchResult r = m.Result;
@@ -497,7 +629,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
         /// Nothing of a message is left to read: no type, every list empty.
         static bool Cleared(MatchRoomMessage m) =>
             m.Type == 0 && m.Snapshot.OtherCount == 0 && m.Snapshot.FragCount == 0 && m.Snapshot.EventCount == 0 && m.Roster.Count == 0
-            && m.Round.Teams == 0 && m.Result.Count == 0;
+            && m.Round.Teams == 0 && m.Result.Count == 0 && m.Shop.Count == 0;
 
         // --- the vectors ---------------------------------------------------------------------------------------
 
@@ -525,8 +657,8 @@ namespace WolfArena.Net.Protocol.Tests.Match
                     for (int i = 0; i < m.Snapshot.EventCount; i++) kinds.Add(m.Snapshot.Events[i].Kind);
                 n++;
             }
-            // The file's ten messages of the room's (two SNAPSHOTs), every type the room sends, every event kind.
-            Assert.That(n, Is.EqualTo(10));
+            // The file's fourteen messages of the room's (two SNAPSHOTs, two BAYs), every type the room sends, every event kind.
+            Assert.That(n, Is.EqualTo(14));
             foreach (byte t in RoomTypes) Assert.That(types.Contains(t), Is.True, "no vector of type " + S(t));
             for (byte k = 1; k <= 11; k++) Assert.That(kinds.Contains(k), Is.True, "no vector of event kind " + S(k));
             Assert.Catch<ArgumentNullException>(() => MatchCodec.DecodeRoom(Message("kick").Bytes, null));
@@ -556,7 +688,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 foreach (byte b in small) Assert.That(b, Is.EqualTo(0xA5), v.Name + ": nothing written into a buffer too small");
                 n++;
             }
-            Assert.That(n, Is.EqualTo(10));
+            Assert.That(n, Is.EqualTo(14));
         }
 
         [Test]
@@ -578,8 +710,8 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 n++;
             }
             Assert.That(wrong, Is.Empty);
-            // The file's 24: each of the 10 one byte short and one long, and 4 more; every reason at least once.
-            Assert.That(n, Is.EqualTo(24));
+            // The file's 33: each of the 14 one byte short and one long, and 5 more; every reason at least once.
+            Assert.That(n, Is.EqualTo(33));
             Assert.That(reasons.Count, Is.EqualTo(3));
         }
 
@@ -706,8 +838,11 @@ namespace WolfArena.Net.Protocol.Tests.Match
             // written when a message is refused.
             Assert.Catch<ArgumentNullException>(() => MatchCodec.EncodeRoom(null));
             Assert.Catch<ArgumentNullException>(() => MatchCodec.RoomBytes(null));
-            foreach (byte type in new byte[] { 0, ClientMsg.Hello, ClientMsg.Input, 0x80, 0x8a, 0xff })
+            foreach (byte type in new byte[] { 0, ClientMsg.Hello, ClientMsg.Input, 0x80, 0x8d, 0xff })
                 Assert.Catch<ArgumentException>(() => MatchCodec.EncodeRoom(new MatchRoomMessage { Type = type }), "type " + S(type));
+            var tooMany = new MatchRoomMessage { Type = RoomMsg.Bay };
+            tooMany.Bay.OrderCount = MatchProtocol.BayFields + 1;           // (the water can take nine places)
+            Assert.Catch<ArgumentException>(() => MatchCodec.EncodeRoom(tooMany), "BAY: ten places in the order");
             MatchRoomMessage Good(string name)
             {
                 var g = new MatchRoomMessage();
@@ -1503,6 +1638,27 @@ namespace WolfArena.Net.Protocol.Tests.Match
                     d.FightStart = r.Next();
                     break;
                 }
+                case RoomMsg.Bay:
+                    m.Bay.Alive = r.Byte();
+                    m.Bay.Place = r.Byte();
+                    m.Bay.Kills = r.Byte();
+                    m.Bay.Side = r.Byte();
+                    m.Bay.Vest = r.Byte();
+                    m.Bay.Helmet = r.Byte();
+                    m.Bay.OrderCount = (int)(r.Next() % (MatchProtocol.BayFields + 1));
+                    for (int i = 0; i < m.Bay.OrderCount; i++) m.Bay.Order[i] = r.Byte();
+                    m.Bay.PlaceCount = r.Count();
+                    for (int i = 0; i < m.Bay.PlaceCount; i++) m.Bay.Places[i] = r.Byte();
+                    break;
+                case RoomMsg.Things:
+                    m.Things.GoneCount = r.Count();
+                    for (int i = 0; i < m.Things.GoneCount; i++) m.Things.Gone[i] = r.UShort();
+                    m.Things.HereCount = r.Count();
+                    for (int i = 0; i < m.Things.HereCount; i++)
+                        m.Things.Here[i] = new MatchThing {
+                            Id = r.UShort(), Kind = r.Byte(), Gun = r.Byte(), Count = r.Byte(), X = r.Short(), Y = r.Short(), Z = r.Short(),
+                        };
+                    break;
                 case RoomMsg.Kick:
                     m.Reason = r.Byte();
                     break;

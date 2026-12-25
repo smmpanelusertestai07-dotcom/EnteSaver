@@ -206,10 +206,13 @@ namespace WolfArena.Game.Tests
             Assert.That(a.ScorePlayer, Is.EqualTo(1), "score mirrors team_score");
             Assert.That(a.ScoreBot, Is.EqualTo(0));
             Assert.That(a.RoundsToWin, Is.EqualTo(TeamRules.TEAM_ROUNDS_TO_WIN));
-            Assert.That(hud.Calls, Does.Contain("ShowBreak VICTORY|1|0|1|2|" + a.MapName + "|" + a.RoundSub(2)));
+            Assert.That(hud.Calls, Does.Contain("ShowBreak ROUND WON|1|0|1|2|" + a.MapName + "|" + a.RoundSub(2)));
             Assert.That(hud.Calls, Does.Contain("MatchOver true"));
             Assert.That(hud.Calls, Does.Contain("ReleaseAll"));
-            Assert.That(audio.Calls, Does.Contain("Play victory_sting 0"));
+            TickFor(a, 0.6);
+            Assert.That(audio.Calls, Does.Contain("Play knock -3"), "the player knocked one down");
+            Assert.That(audio.Calls, Does.Contain("Play round_won -2.5"), "a round's own sound");
+            Assert.That(audio.Calls.Exists(c => c.Contains("_sting")), Is.False, "the sting is the match's");
             for (int s = 0; s < 4; s++)
             {
                 FighterBase f = a.SlotFighter(s);
@@ -333,6 +336,7 @@ namespace WolfArena.Game.Tests
             Assert.That(audio.Calls, Does.Contain("Play victory_sting 0"));
 
             TickFor(a, a.ResultsDelay() + 3 * Dt);
+            Assert.That(audio.Calls.Exists(c => c.Contains("round_")), Is.False, "the round that decides the match has no sound of its own");
             Assert.That(a.ResultsOpen, Is.True);
             Assert.That(a.ResultShown, Is.True);
             Assert.That(screens.Shown, Is.SameAs(a.Result), "IMatchScreens.ShowResults");
@@ -358,8 +362,9 @@ namespace WolfArena.Game.Tests
             var rows = (List<object>)r["rows"];
             Assert.That(rows, Has.Count.EqualTo(4));
             var me = (GDict)rows[0];
+            // (bundle is not Godot's: the look each one wears, for the team that stands on the page after the match)
             Assert.That(me.Keys(), Is.EqualTo(new[] { "name", "me", "alive", "hp", "kills", "damage", "headshots", "accuracy", "rounds",
-                "weapon", "team", "ally", "slot", "status", "knocks", "revives", "bot", "deaths" }));
+                "weapon", "team", "ally", "slot", "status", "knocks", "revives", "bot", "deaths", "bundle" }));
             Assert.That(me["name"], Is.EqualTo("ME"));
             Assert.That(me["me"], Is.EqualTo(true));
             Assert.That(me["alive"], Is.EqualTo(true));
@@ -418,6 +423,8 @@ namespace WolfArena.Game.Tests
             Assert.That(a.Phase, Is.EqualTo(ArenaPhase.Break), "first to TEAM_ROUNDS_TO_WIN: a break");
             Assert.That(a.TeamScore, Is.EqualTo(new[] { 0, 0 }));
             Assert.That(hud.Calls, Does.Contain("ShowBreak DRAW|0|0|0|2|" + a.MapName + "|" + a.RoundSub(2)));
+            TickFor(a, 0.6);
+            Assert.That(audio.Calls, Does.Contain("Play round_lost -6"), "a draw: the lost round's bell, softly");
             Assert.That(audio.Calls.Exists(c => c.Contains("_sting")), Is.False, "no sting for a draw");
         }
 
@@ -482,6 +489,32 @@ namespace WolfArena.Game.Tests
             Assert.That(hud.Lines[0].Victim, Is.EqualTo(""));
             Assert.That(hud.Lines[0].Verb, Is.EqualTo("BLED OUT"));
             Assert.That(a.Player.Stats.Kills + foe.Stats.Kills, Is.EqualTo(1), "nobody's kill");
+        }
+
+        /// The player's card of a team's round: who took him down and who finished him, each with the damage since the row before.
+        [Test]
+        public void TheCardOfAFallHasItsTwoRows()
+        {
+            Arena a = NewTeam(2);
+            ToTheFight(a);
+            Player p = a.Player;
+            var foe = (Bot)a.SlotFighter(2);
+            var foe2 = (Bot)a.SlotFighter(3);
+            Assert.That(a.EliminatedBy.IsEmpty(), Is.True);
+            p.TakeDamage(5.0, "limb", foe2, foe2.Position, "gun");
+            double scratch = p.RoundTaken[foe2];
+            for (int i = 0; i < 50 && !p.Knocked; i++)
+                p.TakeDamage(40.0, "body", foe, foe.Position, "gun");
+            Assert.That(a.EliminatedBy.IsEmpty(), Is.True, "down is not out");
+            for (int i = 0; i < 50 && p.IsAlive; i++)
+                p.TakeDamage(40.0, "body", foe2, foe2.Position, "gun");
+            Assert.That(p.IsAlive, Is.False);
+            GDict fall = a.EliminatedBy;
+            Assert.That(fall.Get("name"), Is.EqualTo(NameOf(foe2)));
+            Assert.That(fall.Get("damage"), Is.EqualTo((long)TeamRules.KNOCK_HP), "all he had while he was down");
+            var knock = (GDict)fall.Get("knock");
+            Assert.That(knock.Get("name"), Is.EqualTo(NameOf(foe)));
+            Assert.That(knock.Get("damage"), Is.EqualTo(GMath.Roundi(FighterRules.MAX_HP - scratch)));
         }
 
         [Test]
@@ -571,6 +604,19 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
+        public void QuitInTheLastMomentOfThePrepCountsNothing()
+        {
+            Arena a = NewTeam(2);
+            a.PrepLeft = 0.1;
+            a.RecordLeft();
+            a.HoldForLeave();
+            TickFor(a, 1.0);                // (the lobby loads)
+            Assert.That(a.Phase, Is.EqualTo(ArenaPhase.Prep), "no fight begins behind the page");
+            Assert.That(a.Counted, Is.False);
+            Assert.That(GV.Int(game.Profile.Get("matches", 0L)), Is.EqualTo(0L), "nothing counted, as the page said");
+        }
+
+        [Test]
         public void TheDecisionsAreTakenForThisRoundOnly()
         {
             Arena a = NewTeam(2);
@@ -603,8 +649,9 @@ namespace WolfArena.Game.Tests
             Assert.That(a.Phase, Is.EqualTo(ArenaPhase.Break), "this round's word");
             Assert.That(a.TeamScore, Is.EqualTo(new[] { 0, 1 }));
             Assert.That(a.ScoreBot, Is.EqualTo(1));
-            Assert.That(hud.Calls, Does.Contain("ShowBreak DEFEAT|0|1|-1|2|" + a.MapName + "|" + a.RoundSub(2)));
-            Assert.That(audio.Calls, Does.Contain("Play defeat_sting 0"));
+            Assert.That(hud.Calls, Does.Contain("ShowBreak ROUND LOST|0|1|-1|2|" + a.MapName + "|" + a.RoundSub(2)));
+            TickFor(a, 0.6);
+            Assert.That(audio.Calls, Does.Contain("Play round_lost -2.5"));
             a.ApplyDecision("round", new List<object> { 3L, 2L, 1L });
             Assert.That(a.RoundIndex, Is.EqualTo(3), "a later round's word");
             Assert.That(a.TeamScore, Is.EqualTo(new[] { 2, 1 }));
@@ -663,6 +710,31 @@ namespace WolfArena.Game.Tests
             Assert.That(FireUp((Bot)foe), Is.True, "the enemy's shot went off");
             Assert.That(hud.Calls, Does.Contain("Reveal"));
             Assert.That(hud.Calls, Does.Contain("ShotHeard"), "an enemy's own shot: shown and marked");
+        }
+
+        /// A bot hears the other team alone. A shot or a step of its own side is no enemy: it would run at its own mates, throw its frag at
+        /// them, and leave one who is knocked lying while another runs past.
+        [Test]
+        public void ABotHearsTheOtherTeamOnly([Values] bool shot)
+        {
+            Arena a = NewTeam(4);
+            foreach (int slot in new[] { 1, 5 })
+            {
+                var b = (Bot)a.SlotFighter(slot);
+                for (int by = 0; by < 8; by++)
+                {
+                    if (by == slot)
+                        continue;
+                    FighterBase f = a.SlotFighter(by);
+                    b.Place(f.transform.position + new Vector3(3f, 0f, 0f));
+                    b.HasInfo = false;
+                    b.LastSeenTime = -999.0;
+                    Assert.That(shot ? a.TeamOnGunshot(f) : a.TeamOnFootstep(f), Is.True);
+                    bool foe = by / 4 != slot / 4;
+                    Assert.That(b.HasInfo, Is.EqualTo(foe), "slot " + slot + " and one of slot " + by + ", three metres off");
+                    Assert.That(b.LastSeenTime, foe ? Is.GreaterThan(-999.0) : Is.EqualTo(-999.0), "when it saw an enemy last");
+                }
+            }
         }
 
         // A shot of the bot's gun straight up from its eyes (it meets nobody)
@@ -789,6 +861,9 @@ namespace WolfArena.Game.Tests
                 });
                 inner.AddTeamFeed(killer, killerAlly, victim, victimAlly, weaponName, weaponIcon, headshot, mine, verb);
             }
+
+            public (IFighterView by, IFighterView victim) Who;
+            public void FeedFighters(IFighterView killer, IFighterView victim) => Who = (killer, victim);
 
             public void KnockBanner(string victimName) => inner.KnockBanner(victimName);
             public void KillBanner(string victimName, bool headshot) => inner.KillBanner(victimName, headshot);

@@ -626,7 +626,8 @@ namespace WolfArena.UI.Tests
         /// crosshair is no ring), in the order they are looked for.</summary>
         static readonly (string godots, string ours)[] WORDS =
         {
-            ("ASSISTED", "ASSIST"), ("MANUAL IN SCOPE", "SCOPE MANUAL"), ("FULL MANUAL", "MANUAL"), ("WHEN AIMING", "AIMING"),
+            ("ASSISTED", "ON"), ("MANUAL IN SCOPE", "OFF IN SCOPE"), ("FULL MANUAL", "OFF"), ("WHEN AIMING", "IN SCOPE"), ("Aim precision", "Aim help"),
+            ("Hold fire to scope", "Hold fire to scope (snipers)"),
             ("The ring widens while you move, jump or spray", "Opens while you move, jump or spray"), ("The ring keeps one size", "Keeps one size"),
             ("The aim sticks to an enemy and holds the head or body you drag to",
                 "Crosshair red? Press FIRE: the aim goes to the enemy. Sniper rifles aim by hand."),

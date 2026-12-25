@@ -15,7 +15,7 @@ namespace WolfArena.Core.Rules.Tests
     {
         /// match_unit_check.gd _bot_levels: every number keeps EASY &lt;= NORMAL &lt;= HARD in strength (lower is harder
         /// for reaction, error and pause), strictly for reaction, error and head; NORMAL nearer EASY than HARD in
-        /// reaction and aim.
+        /// reaction and aim: how many times as slow, how many times as wide (a cone's width is felt by its share).
         [Test]
         public void BotLevels()
         {
@@ -38,8 +38,8 @@ namespace WolfArena.Core.Rules.Tests
             bool nearEasy = true;
             foreach (string k in new[] { "reaction", "error" })
             {
-                nearEasy = nearEasy && Math.Abs(Number(BotRules.DIFF[1].Get(k)) - Number(BotRules.DIFF[0].Get(k)))
-                    < Math.Abs(Number(BotRules.DIFF[2].Get(k)) - Number(BotRules.DIFF[1].Get(k)));
+                nearEasy = nearEasy && Number(BotRules.DIFF[0].Get(k)) / Number(BotRules.DIFF[1].Get(k))
+                    < Number(BotRules.DIFF[1].Get(k)) / Number(BotRules.DIFF[2].Get(k));
             }
             Assert.That(nearEasy, Is.True, "NORMAL is nearer EASY than HARD in reaction and aim");
         }

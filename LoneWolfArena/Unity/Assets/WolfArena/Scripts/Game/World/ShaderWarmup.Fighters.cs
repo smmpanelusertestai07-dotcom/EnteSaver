@@ -93,21 +93,32 @@ namespace WolfArena.Game.World
         // their places; a model that cannot be made (no character GLB) is left out, the others keep their places
         void BuildFighters()
         {
-            if (!Services.TryGet<GameState>(out GameState game))
-                return;
-            List<(string bundle, bool outlined)> looks = FighterLooks(GV.Str(game.Profile.Get("bundle", "default")));
-            Vector3[] places = FighterPlaces(GodotVec.ToGodot(map.SpawnA), GodotVec.ToGodot(map.ZoneCenter), looks.Count);
+            PlanFighters();
             for (int i = 0; i < looks.Count; i++)
-            {
-                CharacterModel m = CharacterModel.Create(stage, looks[i].bundle, true);
-                if (m == null)
-                    continue;
-                m.SetOutline(looks[i].outlined);
-                if (looks[i].outlined)
-                    m.KeepLine();           // (the setting may be off now: its program is ready when it is switched on)
-                m.transform.localPosition = GodotVec.ToUnity(places[i]);
-                models.Add(m);
-            }
+                BuildFighter(i);
+        }
+
+        // who is to be built, and where they stand
+        List<(string bundle, bool outlined)> looks;
+        Vector3[] places;
+
+        void PlanFighters()
+        {
+            looks = Services.TryGet<GameState>(out GameState game) ? FighterLooks(GV.Str(game.Profile.Get("bundle", "default")))
+                : new List<(string bundle, bool outlined)>();
+            places = FighterPlaces(GodotVec.ToGodot(map.SpawnA), GodotVec.ToGodot(map.ZoneCenter), looks.Count);
+        }
+
+        void BuildFighter(int i)
+        {
+            CharacterModel m = CharacterModel.Create(stage, looks[i].bundle, true);
+            if (m == null)
+                return;
+            m.SetOutline(looks[i].outlined);
+            if (looks[i].outlined)
+                m.KeepLine();               // (the setting may be off now: its program is ready when it is switched on)
+            m.transform.localPosition = GodotVec.ToUnity(places[i]);
+            models.Add(m);
         }
 
         // the last frame of the first view: the player's fighter as the drawing one looks through that he is with a wall at his

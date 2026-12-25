@@ -272,7 +272,10 @@ namespace WolfArena.Game.Tests
             p.AimPitch = -0.6;
             int walls = ShieldWall.InPlay.Count;
             Assert.That(p.ShieldSpot(p.AimForward(), (float)p.WallDistance(), out _, out _), Is.False, "no ghost either");
+            int refused = 0;
+            p.WallRefused += () => refused++;
             Assert.That(p.QuickWall(), Is.False);
+            Assert.That(refused, Is.EqualTo(1), "the HUD is told");
             Assert.That(ShieldWall.InPlay.Count, Is.EqualTo(walls), "no wall");
             Assert.That(p.Shields, Is.EqualTo(3), "none spent");
             for (int t = 0; t < 10; t++)

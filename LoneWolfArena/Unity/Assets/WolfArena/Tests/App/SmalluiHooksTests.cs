@@ -33,7 +33,6 @@ namespace WolfArena.App.Tests
             fonts = new UiFonts();
             Services.Register<IUiFonts>(fonts);
             keepWarmUp = Effects.WarmUpExtra;
-            keepTag = Effects.EliminatedTag;
             keepHelp = LobbyHooks.HelpContent;
             keepNewHud = HudEditor.NewHud;
             keepHudShown = PauseMenu.HudShown;
@@ -45,7 +44,6 @@ namespace WolfArena.App.Tests
         public void DropTheFonts()
         {
             Effects.WarmUpExtra = keepWarmUp;
-            Effects.EliminatedTag = keepTag;
             LobbyHooks.HelpContent = keepHelp;
             HudEditor.NewHud = keepNewHud;
             PauseMenu.HudShown = keepHudShown;
@@ -56,14 +54,10 @@ namespace WolfArena.App.Tests
         }
 
         [Test]
-        public void TheEffectsGetTheTagAndTheWall()
+        public void TheEffectsGetTheWall()
         {
             Effects.WarmUpExtra = null;
-            Effects.EliminatedTag = null;
             SmalluiHooks.Install();
-            Assert.That(Effects.EliminatedTag, Is.Not.Null, "eliminated()'s ELIMINATED tag");
-            Assert.That(Effects.EliminatedTag.Method.DeclaringType, Is.EqualTo(typeof(EliminatedTags)));
-            Assert.That(Effects.EliminatedTag.Method.Name, Is.EqualTo(nameof(EliminatedTags.Show)));
             Assert.That(Effects.WarmUpExtra, Is.Not.Null, "warm_up()'s shield wall");
             GameObject wall = Effects.WarmUpExtra();
             try

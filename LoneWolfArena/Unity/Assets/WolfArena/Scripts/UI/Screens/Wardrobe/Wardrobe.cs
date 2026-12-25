@@ -331,6 +331,9 @@ namespace WolfArena.UI
         public void Equip()
         {
             var g = Game;
+            bool changes = string.Equals(Kind, "outfit", StringComparison.Ordinal)
+                ? !string.Equals(PreviewBundle, WornCard(), StringComparison.Ordinal)
+                : !string.Equals(Previewed(Kind), Equipped(Kind), StringComparison.Ordinal);
             switch (Kind)
             {
                 case "outfit":
@@ -349,7 +352,38 @@ namespace WolfArena.UI
             }
             g?.SaveProfile();
             UpdateInfo();
+            if (changes)
+            {
+                tickFor = 0f;
+                GrowTick(0.0);
+                Stage?.Confirm();
+            }
             RedrawItems();
+        }
+
+        /// <summary>EQUIP that changed something is seen to be done (not in Godot): the ticks on the card and before EQUIPPED grow to their
+        /// size, from this share of it, in this time (s).</summary>
+        public const float TICK_FROM = 0.4f, TICK_GROWS_S = 0.18f;
+
+        float tickFor = -1f;            // since EQUIP changed something (s), below 0: long ago
+
+        /// <summary>How large the ticks are now, 1: their own size.</summary>
+        public float TickScale { get; private set; } = 1f;
+
+        void GrowTick(double delta)
+        {
+            if (tickFor < 0f)
+                return;
+            tickFor += (float)delta;
+            float t = Mathf.Min(tickFor / TICK_GROWS_S, 1f), back = t - 1f;
+            TickScale = t >= 1f ? 1f : TICK_FROM + (1f - TICK_FROM) * (1f + 2.70158f * back * back * back + 1.70158f * back * back);     // (TRANS_BACK out)
+            if (t >= 1f)
+                tickFor = -1f;
+            if (wornTick != null)
+                wornTick.style.scale = new Scale(new Vector2(TickScale, TickScale));
+            for (int i = 0; i < items.Count; i++)
+                if (items[i].ButtonPressed)
+                    lobby.RedrawOf(items[i]);
         }
 
         /// <summary>leave: "X, BACK and Android back: closes; what was not equipped goes back to the saved
@@ -415,6 +449,7 @@ namespace WolfArena.UI
             if (Layer == null || st == null)
                 return;
             delta = Math.Min(delta, LONGEST_S);
+            GrowTick(delta);
             st.Step(delta);
             if (!string.Equals(Kind, "outfit", StringComparison.Ordinal) || lobby.ModalOpen())
             {
@@ -544,7 +579,7 @@ namespace WolfArena.UI
         {
             var info = WardrobeRules.PoseInfo(k, clip);
             var t = lobby.DrawnButton(WardrobeRules.PoseNode(k, clip), (ci, b) =>
-                DrawTile(ci, info.name, info.line, string.Equals(clip, Equipped(k), StringComparison.Ordinal), b.ButtonPressed));
+                DrawTile(ci, info.name, info.line, string.Equals(clip, Equipped(k), StringComparison.Ordinal), b.ButtonPressed, TickScale));
             t.ToggleMode = true;
             t.ButtonGroup = group;
             t.ButtonPressed = string.Equals(clip, Previewed(k), StringComparison.Ordinal);
@@ -563,7 +598,7 @@ namespace WolfArena.UI
 
         /// <summary>A pose tile's drawing on a canvas of its size: the chamfered ground, the name and line; the
         /// equipped one framed yellow with the tick, the shown one white, any other a faint edge.</summary>
-        public static void DrawTile(ICanvas2D ci, string name, string line, bool equipped, bool pressed)
+        public static void DrawTile(ICanvas2D ci, string name, string line, bool equipped, bool pressed, float tick = 1f)
         {
             var sz = ci.Size;
             ci.DrawColoredPolygon(UiKit.ChamferPoints(new Rect(Vector2.zero, sz), 10f, BR), WardrobeRules.ITEM_BG);
@@ -572,7 +607,7 @@ namespace WolfArena.UI
             if (equipped)
             {
                 ci.DrawRect(new Rect(new Vector2(1.5f, 1.5f), sz - new Vector2(3f, 3f)), UiKit.ACCENT, false, 3f);
-                LobbyDialogs.DrawTickCorner(ci, sz, WardrobeRules.TILE_TICK);
+                LobbyDialogs.DrawTickCorner(ci, sz, WardrobeRules.TILE_TICK * tick);
             }
             else if (pressed)
             {
@@ -613,7 +648,7 @@ namespace WolfArena.UI
             var card = lobby.DrawnButton(WardrobeRules.CardNode(id), (ci, b) =>
             {
                 bool worn = string.Equals(id, WornCard(), StringComparison.Ordinal);
-                DrawCard(ci, rc, portrait, glow, worn, b.ButtonPressed, b.IsHovered());
+                DrawCard(ci, rc, portrait, glow, worn, b.ButtonPressed, b.IsHovered(), TickScale);
                 DrawSigns(ci, effect, !worn && NewLooks.Is(id));
             });
             card.ToggleMode = true;
@@ -650,7 +685,7 @@ namespace WolfArena.UI
         /// chest, the upper half of its picture over the whole card (CARD_PART: the clothes are seen, not a small figure), the name
         /// strip on its foot and the colour's bar; the equipped one framed in teal with the tick, the shown one white, a hovered
         /// one half white, any other a faint edge.</summary>
-        public static void DrawCard(ICanvas2D ci, Color rc, Texture portrait, Texture glow, bool worn, bool pressed, bool hovered)
+        public static void DrawCard(ICanvas2D ci, Color rc, Texture portrait, Texture glow, bool worn, bool pressed, bool hovered, float tick = 1f)
         {
             var s = ci.Size;
             ci.DrawRect(new Rect(Vector2.zero, s), WardrobeRules.ITEM_BG);
@@ -669,7 +704,7 @@ namespace WolfArena.UI
             if (worn)
             {
                 ci.DrawRect(new Rect(new Vector2(1.5f, 1.5f), s - new Vector2(3f, 3f)), UiKit.ACCENT, false, 3f);
-                LobbyDialogs.DrawTickCorner(ci, new Vector2(s.x, s.y - WardrobeRules.BAR_H), WardrobeRules.CARD_TICK);
+                LobbyDialogs.DrawTickCorner(ci, new Vector2(s.x, s.y - WardrobeRules.BAR_H), WardrobeRules.CARD_TICK * tick);
             }
             if (pressed && !worn)
                 ci.DrawRect(new Rect(new Vector2(1.5f, 1.5f), s - new Vector2(3f, 3f)), new Color(1f, 1f, 1f, 0.95f), false, 3f);

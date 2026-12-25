@@ -23,7 +23,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Services.Reset();
             CarryOver.ResetForTests();
             Cloud.KeyTextsStrict = true;
-            var link = new TestSocialLink();
+            var link = new TestSocialLink { Autotest = "unit" };      // (a friend's card keeps their key: chat.json is not written)
             NetRooms.Link = link;
             NetGroup.Link = link;
             NetChat.Link = link;

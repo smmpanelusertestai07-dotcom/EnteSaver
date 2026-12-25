@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Text;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -49,13 +50,24 @@ namespace WolfArena.UI.Tests
                 string at = what + " item " + SmalluiGolden.N(i);
                 Assert.That(group.Items[i].Icon, Is.EqualTo((string)it[0]), at + " icon");
                 Assert.That(group.Items[i].Title, Is.EqualTo((string)it[1]), at + " title");
-                Assert.That(group.Items[i].Text, Is.EqualTo((string)it[2]), at + " text");
+                AssertShort(group.Items[i].Text, (string)it[2], at + " text");
             }
         }
 
-        /// <summary>MODES and GROUPS: Godot's texts exactly ({rounds} kept), in Godot's order.</summary>
+        /// <summary>A card's words are this game's own and short: at most 90 letters, and no number that Godot's card does not say too
+        /// ({rounds} where he has it).</summary>
+        static void AssertShort(string ours, string his, string at)
+        {
+            Assert.That(HowToPlay.RoundsText(ours).Length, Is.InRange(20, HowToPlay.CARD_LETTERS), at + ": " + ours);
+            Assert.That(ours.Contains("{rounds}"), Is.EqualTo(his.Contains("{rounds}")), at);
+            foreach (Match number in Regex.Matches(ours, "[0-9]+"))
+                Assert.That(Regex.IsMatch(his, "(?<![0-9])" + number.Value + "(?![0-9])"), Is.True, at + ": " + number.Value);
+        }
+
+        /// <summary>MODES and GROUPS: Godot's pictures and titles exactly ({rounds} kept), in Godot's order, each with its short
+        /// text.</summary>
         [Test]
-        public void TheTextsAreGodots()
+        public void TheCardsAreGodotsInShort()
         {
             AssertGroup(HowToPlay.MODES, G()["MODES"], "MODES");
             var groups = Golden.List(G()["GROUPS"]);
@@ -64,7 +76,7 @@ namespace WolfArena.UI.Tests
                 AssertGroup(HowToPlay.GROUPS[i], groups[i], "GROUPS " + SmalluiGolden.N(i));
         }
 
-        /// <summary>rounds_text of every title and text, as Godot filled them (Game.ROUNDS_TO_WIN).</summary>
+        /// <summary>rounds_text of every title and of each of Godot's texts, as Godot filled them (Game.ROUNDS_TO_WIN).</summary>
         [Test]
         public void RoundsTextIsGodots()
         {
@@ -73,18 +85,20 @@ namespace WolfArena.UI.Tests
             void Add(HowToPlay.Group g)
             {
                 foreach (var it in g.Items)
-                {
                     asked.Add(it.Title);
-                    asked.Add(it.Text);
-                }
             }
             Add(HowToPlay.MODES);
             foreach (var g in HowToPlay.GROUPS)
                 Add(g);
-            Assert.That(asked, Is.EquivalentTo(filled.Keys), "every title and text");
+            Assert.That(asked, Is.SubsetOf(filled.Keys), "every title");
             foreach (var pair in filled)
                 Assert.That(HowToPlay.RoundsText(pair.Key), Is.EqualTo((string)pair.Value), pair.Key);
             Assert.That(HowToPlay.RoundsText("first to {rounds}, {rounds} rounds"), Is.EqualTo("first to 5, 5 rounds"), "each one");
+            // a team's match is played to its own number, and each card that says one of the two says both
+            Assert.That(HowToPlay.RoundsText("{rounds} or {team}"), Is.EqualTo(SmalluiGolden.N(GameState.ROUNDS_TO_WIN) + " or " + SmalluiGolden.N(TeamRules.TEAM_ROUNDS_TO_WIN)));
+            foreach (var g in new List<HowToPlay.Group>(HowToPlay.GROUPS) { HowToPlay.MODES })
+                foreach (var it in g.Items)
+                    Assert.That(it.Text.Contains("{team}"), Is.EqualTo(it.Text.Contains("{rounds}")), it.Title);
         }
 
         /// <summary>page(): the scroll box, MODES across the top, MOVE &amp; LOOK beside ITEMS and THE MATCH, as Godot
@@ -93,8 +107,51 @@ namespace WolfArena.UI.Tests
         public void ThePageIsGodots()
         {
             var page = HowToPlay.Page();
-            ScreenTree.AssertNode(page, Golden.Obj(G()["tree"]), "how_to_play.gd page()");
+            var tree = Golden.Obj(G()["tree"]);
+            var shorter = new Dictionary<string, string>();
+            void Say(HowToPlay.Group ours, object his)
+            {
+                var items = Golden.List(Golden.List(his)[1]);
+                for (int i = 0; i < items.Count; i++)
+                    shorter[HowToPlay.RoundsText((string)Golden.List(items[i])[2])] = HowToPlay.RoundsText(ours.Items[i].Text);
+            }
+            Say(HowToPlay.MODES, G()["MODES"]);
+            var groups = Golden.List(G()["GROUPS"]);
+            for (int i = 0; i < groups.Count; i++)
+                Say(HowToPlay.GROUPS[i], groups[i]);
+            int said = 0;
+            tree = Golden.Obj(Words(tree, shorter, ref said));
+            Assert.That(said, Is.EqualTo(16), "each card's text stands once on Godot's page");
+            ScreenTree.AssertNode(page, tree, "how_to_play.gd page()");
             Assert.That(page.Q("HowToModes").childCount, Is.EqualTo(HowToPlay.MODES.Items.Count));
+        }
+
+        /// <summary>Godot's page with this game's words: the golden `node` with each string of `words` as the other one (a copy:
+        /// the golden is read once for all tests); `n` counts them.</summary>
+        static object Words(object node, Dictionary<string, string> words, ref int n)
+        {
+            switch (node)
+            {
+                case string said when words.TryGetValue(said, out string ours):
+                    n++;
+                    return ours;
+                case Dictionary<string, object> d:
+                {
+                    var copy = new Dictionary<string, object>();
+                    foreach (var pair in d)
+                        copy[pair.Key] = Words(pair.Value, words, ref n);
+                    return copy;
+                }
+                case List<object> l:
+                {
+                    var copy = new List<object>();
+                    foreach (object under in l)
+                        copy.Add(Words(under, words, ref n));
+                    return copy;
+                }
+                default:
+                    return node;
+            }
         }
 
         /// <summary>weapons_unit.gd: "HOW TO PLAY counts the round's med kits, shield walls and frags" (Fighter's
@@ -178,7 +235,26 @@ namespace WolfArena.UI.Tests
             });
             Assert.That(texts, Is.EqualTo(16), "2 modes, 7 lines of MOVE & LOOK, 3 of ITEMS, 4 of THE MATCH");
             var training = (Label)modes[0][0][1][1];
-            Assert.That(training.layout.height, Is.GreaterThan(5f * training.resolvedStyle.fontSize), "TRAINING GROUND's text on its 6 lines");
+            Assert.That(training.layout.height, Is.InRange(1.5f * training.resolvedStyle.fontSize, 3.2f * training.resolvedStyle.fontSize), "two lines, not Godot's six");
+        }
+
+        /// <summary>The cards and SHOW stand clear of the scroll bar, at the page's top and at its end.</summary>
+        [Test]
+        public void NothingOfThePageTouchesItsBar()
+        {
+            HowToPlay.Notices = Texts;
+            using var window = new GodotWindow(services.Fonts);
+            var p = new SettingsPanel();
+            p.Ready(VIEW);
+            window.Show(p);
+            p.OpenHelp();
+            window.LayOut();
+            var page = (UiScroll)p.Sheet.Q("HowToScroll");
+            UiScrollBar bar = page.GetVScrollBar();
+            Assert.That(bar.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex), "the help is longer than its page");
+            Assert.That(page.Q("HowToLicencesShow"), Is.Not.Null);
+            foreach (var part in new[] { page.Q("HowToModes")[1], page.Q("HowToLicencesShow"), page.Q("HowToLicences") })
+                Assert.That(bar.worldBound.xMin - part.worldBound.xMax, Is.InRange(16f, 40f), part.name);
         }
 
         // ------------------------------------------------------------------ LICENCES

@@ -192,7 +192,7 @@ namespace WolfArena.UI.Tests
             Assert.That(ticker.style.unityTextAlign.value, Is.EqualTo(TextAnchor.MiddleLeft), "centred down the strip");
             Assert.That(ticker.pickingMode, Is.EqualTo(PickingMode.Ignore), "a tap is the strip's");
             Assert.That(Ticker(), Is.EqualTo("BRING A FRIEND"));
-            // ADD: 70 x 70 from the right edge's middle
+            // ADD: the upper half of the dock at the right edge, whose plate is as high as what stands on it
             UiButton add = view.AddButton;
             Assert.That(add, Is.Not.Null);
             Assert.That(add.name, Is.EqualTo("AddFriendButton"));
@@ -200,15 +200,27 @@ namespace WolfArena.UI.Tests
             Assert.That(view.CanvasOf(add), Is.Not.Null);
             Assert.That(add.style.left.value, Is.EqualTo(Length.Percent(100f)));
             Assert.That(add.style.top.value, Is.EqualTo(Length.Percent(50f)));
-            Assert.That(add.style.marginLeft.value.value, Is.EqualTo(-84f));
-            Assert.That(add.style.marginTop.value.value, Is.EqualTo(-10f));
-            Assert.That(add.style.width.value.value, Is.EqualTo(70f));
-            Assert.That(add.style.height.value.value, Is.EqualTo(70f));
+            Assert.That(add.style.marginLeft.value.value, Is.EqualTo(-80f));
+            Assert.That(add.style.marginTop.value.value, Is.EqualTo(-60f));
+            Assert.That(add.style.width.value.value, Is.EqualTo(80f));
+            Assert.That(add.style.height.value.value, Is.EqualTo(90f));
+            VisualElement dock = view.MainUi.Q("FriendDock");
+            Assert.That(dock.style.marginTop.value.value, Is.EqualTo(-60f));
+            Assert.That(dock.style.height.value.value, Is.EqualTo(180f), "ADD, and the social screens' arrow under it");
+            Assert.That(UiLayout.IsVisible(view.MainUi.Q("FriendDockLine")), Is.True, "a line between the two");
+            Assert.That(view.MainUi.IndexOf(dock) < view.MainUi.IndexOf(add), Is.True);
             Assert.That(UiLayout.IsVisible(add), Is.True, "alone ADD shows");
             // _build_ui's order: the bottom bar, the strip, ADD, then the hero's plate over them
             VisualElement ui = view.MainUi;
             int bar = ui.IndexOf(view.Q("BottomBar")), s = ui.IndexOf(strip), a = ui.IndexOf(add), plate = ui.IndexOf(view.HeroPlate);
             Assert.That(bar < s && s < a && a < plate, Is.True, "BottomBar " + bar + ", ChatStrip " + s + ", ADD " + a + ", HeroPlate " + plate);
+            // without the social screens ADD stands on the dock alone
+            SocialOnLobby.Leave(social);
+            social = null;
+            view.Process(FRAME);
+            Assert.That(dock.style.marginTop.value.value, Is.EqualTo(-60f));
+            Assert.That(dock.style.height.value.value, Is.EqualTo(90f));
+            Assert.That(UiLayout.IsVisible(view.MainUi.Q("FriendDockLine")), Is.False);
         }
 
         [Test]
@@ -228,7 +240,7 @@ namespace WolfArena.UI.Tests
                     dots++;
             Assert.That(dots, Is.EqualTo(3), "three dots");
             Assert.That(Badge(), Is.EqualTo(""), "nothing unread: no badge");
-            var ai = new RecordingCanvas { Size = new Vector2(70f, 70f) };
+            var ai = new RecordingCanvas { Size = new Vector2(80f, 90f) };
             view.PaintAddButton(ai);
             CanvasCall outline = ai.Calls.Find(c => c.Op == "draw_string_outline");
             CanvasCall caption = ai.Calls.Find(c => c.Op == "draw_string");
@@ -237,7 +249,7 @@ namespace WolfArena.UI.Tests
             Assert.That((string)caption["text"], Is.EqualTo("ADD"));
             Assert.That((string)caption["font"], Is.EqualTo("heavy"));
             Assert.That((int)caption["font_size"], Is.EqualTo(18));
-            Assert.That((Vector2)caption["pos"], Is.EqualTo(new Vector2(0f, 60f)));
+            Assert.That((Vector2)caption["pos"], Is.EqualTo(new Vector2(0f, 74f)));
             Assert.That((Color)caption["modulate"], Is.EqualTo(UiKit.TEXT), "white until held");
             Assert.That((int)outline["size"], Is.EqualTo(4));
         }

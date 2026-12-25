@@ -504,6 +504,7 @@ describe('retained messages', () => {
     await s.send(publish(R(`fr/${to(0)}/${a.id}`), 'req again', true)); // replacing one is fine
     assert.equal(hub.ctx.storage.sql.exec('SELECT payload FROM retained WHERE topic = ?', R(`fr/${to(0)}/${a.id}`)).one().payload.length, 9);
     // in all: the store full of others' messages
+    assert.ok(MAX_RETAINED >= 10 * 2000, 'the cards of far more players than the first player limit');
     const sql = hub.ctx.storage.sql;
     const have = sql.exec('SELECT COUNT(*) AS n FROM retained').one().n;
     for (let i = 0; i < MAX_RETAINED - have; i++) {

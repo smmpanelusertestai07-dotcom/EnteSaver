@@ -151,14 +151,14 @@ namespace WolfArena.UI
         const int VIBRATION_OF_ENEMIES = 2;
 
         /// <summary>"The choices of the settings aim_precision and left_fire, by value, with aim precision's notes."</summary>
-        public static readonly ReadOnlyCollection<string> PRECISION_NAMES = Array.AsReadOnly(new[] { "ASSIST", "SCOPE MANUAL", "MANUAL" });
+        public static readonly ReadOnlyCollection<string> PRECISION_NAMES = Array.AsReadOnly(new[] { "ON", "OFF IN SCOPE", "OFF" });
         public static readonly ReadOnlyCollection<string> PRECISION_NOTES = Array.AsReadOnly(new[]
         {
             "Crosshair red? Press FIRE: the aim goes to the enemy. Sniper rifles aim by hand.",
             "No aim assist while aiming down a sight; assisted from the hip",
             "No aim assist: shots go exactly where you aim",
         });
-        public static readonly ReadOnlyCollection<string> LEFT_FIRE_NAMES = Array.AsReadOnly(new[] { "OFF", "ALWAYS", "AIMING" });
+        public static readonly ReadOnlyCollection<string> LEFT_FIRE_NAMES = Array.AsReadOnly(new[] { "OFF", "ALWAYS", "IN SCOPE" });
 
         /// <summary>"What each left fire choice does (left to right as LEFT_FIRE_NAMES)."</summary>
         public static readonly ReadOnlyCollection<string> LEFT_FIRE_NOTES = Array.AsReadOnly(new[]
@@ -1220,7 +1220,7 @@ namespace WolfArena.UI
             int precision = Clampi(GV.Int(s.Get("aim_precision")), 0, PRECISION_NAMES.Count - 1);
             var aimSeg = Choices(PRECISION_NAMES, precision, SetPrecision);
             aimSeg.name = "AimPrecision";
-            Prow("aim", "Aim precision", aimSeg, () =>
+            Prow("aim", "Aim help", aimSeg, () =>
             {
                 int v = Clampi(GV.Int(Game.Settings.Get("aim_precision")), 0, PRECISION_NAMES.Count - 1);
                 return PreviewInfo.At("fire_r", PRECISION_NAMES[v], PRECISION_NOTES[v]);
@@ -1232,7 +1232,7 @@ namespace WolfArena.UI
                 int at = LeftFireAt();
                 return PreviewInfo.At("fire_l", LEFT_FIRE_NAMES[at], LEFT_FIRE_NOTES[at]);
             });
-            SwitchProw("hold_fire_scope", "Hold fire to scope", "fire_r",
+            SwitchProw("hold_fire_scope", "Hold fire to scope (snipers)", "fire_r",
                 "Sniper rifles: hold FIRE to look through the scope, let go to shoot", "Sniper rifles: FIRE shoots at once, SCOPE aims");
             body.AddChild(UiKit.Spacer(2f));
             body.AddChild(UiKit.Section("QUICK BUTTONS"));

@@ -378,8 +378,8 @@ namespace WolfArena.Game.World
                 Std("red_paint", s.FireBox, 0.45f, 0.25f),
                 Std("glass_small", new Color(0.55f, 0.68f, 0.78f), 0.1f, 0.3f),
                 Uv(SetTex(Std("shutter", s.Shutter, 0.5f, 0.35f), "metal_painted"), 0.5f, 0.5f),
-                Uv(SetTex(Std("diamond", s.RampPlate, 0.42f, 0.6f), "diamond_plate", "diamond_plate_n", 1f),
-                    1.6f, 1.6f),
+                Uv(SetTex(Std("diamond", s.RampPlate, 0.42f, 0.6f), "diamond_plate", "diamond_plate_n", s.RampBump),
+                    s.RampTile, s.RampTile),
                 // the ramps' side plates and, over a start's mouth and on the floor, the river gauge boards (the Godot game's
                 // safety stripes); geometry UVs are in metres, the 1024 x 256 texture covers 4 m x 1 m (square texels)
                 Uv(SetTex(Std("ramp_side", s.RampSide, 0.6f, 0.05f), s.RampSidePicture), 1f / s.RampSideTile.x, 1f / s.RampSideTile.y),
@@ -460,9 +460,10 @@ namespace WolfArena.Game.World
             m.Transparency = 1;
             m.DepthDrawMode = 2;
             m.CullMode = 0;
-            // the picture is two, side by side: the frame, and the hall's number, which takes its paint from its vertices
+            // the picture is two, side by side: the frame, and the hall's number, which takes its paint from its vertices (as what is
+            // painted on the ramps does: MapBuilder.RampPaint)
             m = Uv(m, s.HatchPart.x, s.HatchPart.y);
-            m.VertexColorAsAlbedo = s.NumberPaint.HasValue;
+            m.VertexColorAsAlbedo = s.MarksArePainted;
             return m;
         }
 

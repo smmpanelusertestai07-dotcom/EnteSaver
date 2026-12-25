@@ -119,10 +119,15 @@ export class SnapshotWriter {
   /** Every fighter's record as others see it (seen clear) and the frags in the air, now. */
   prepare(match) {
     for (const o of match.fighters) if (o) writeOther(this.recDv, o.slot * OTHER_SIZE, otherOf(o, false));
+    this.frags(match);
+  }
+
+  /** The frags in the air that the snapshots written from now on carry: all, or those `told` says yes to. */
+  frags(match, told = null) {
     let k = 0;
     const dv = this.fragDv;
     for (const g of match.frags) {
-      if (!g.on || k >= MAX_LIST) continue;
+      if (!g.on || k >= MAX_LIST || (told && !told(g))) continue;
       const at = k * FRAG_SIZE;
       dv.setUint8(at, g.id);
       dv.setInt16(at + 1, q.pos16(g.x), true); dv.setInt16(at + 3, q.pos16(g.y), true); dv.setInt16(at + 5, q.pos16(g.z), true);

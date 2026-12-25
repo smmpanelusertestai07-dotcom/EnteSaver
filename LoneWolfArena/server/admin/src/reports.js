@@ -28,10 +28,10 @@ const VIEWS = {
   all: '1',
 };
 
-// A ban that holds now (?1 now in unix s): the automatic one (the newest, as the ticket reads it)
-// and the owner's longest.
+// A ban that holds now (?1 now in unix s): the longest automatic one (as the ticket reads it) and
+// the owner's longest.
 const AUTO_HOLDS = (acct) => `(SELECT until FROM match_actions WHERE account = ${acct} AND level > 0 AND lifted = 0 AND (until = 0 OR until > ?1)
-  ORDER BY id DESC LIMIT 1)`;
+  ORDER BY until = 0 DESC, until DESC LIMIT 1)`;
 const OWNER_HOLDS = (acct) => `(SELECT until FROM player_bans WHERE account = ${acct} AND lifted = 0 AND (until = 0 OR until > ?1)
   ORDER BY until = 0 DESC, until DESC LIMIT 1)`;
 
@@ -234,7 +234,8 @@ export async function banPlayer(cx) {
 
 // POST bans/lift {target, kind: auto | owner, id, tell, note?, op} -> {again, told}: lifts one of
 // his bans (an automatic one, match_actions: lifted = 1, it then counts for nothing, as the
-// breaker's lifts; the owner's, player_bans: lifted, lifted_at, lifted_by), held now or ended.
+// breaker's lifts; the owner's, player_bans: lifted, lifted_at, lifted_by), held now or ended. With an
+// automatic ban for AIM the score behind it (match_trust) goes to zero, as with the breaker's lifts.
 // tell: the reports THIS ban decided (they read ACTION TAKEN) become 'clear' (their reporters read
 // NO VIOLATION FOUND); a report another ban decided stays as it is. A ban writes its reports'
 // decider and decided in the batch that gives it: the owner's ban its admin and its at (banPlayer),
@@ -272,6 +273,10 @@ export async function liftBan(cx) {
         ? stmt(db, `UPDATE match_actions SET lifted = 1 WHERE id = ?6 AND account = ?5 AND level > 0 AND lifted = 0 AND ${GATED}`, P)
         : stmt(db, `UPDATE player_bans SET lifted = 1, lifted_at = ?3, lifted_by = ?4 WHERE id = ?6 AND account = ?5 AND lifted = 0 AND ${GATED}`, P),
       stmt(db, `UPDATE reports SET state = 'clear', decider = ?4, decided = ?3, shown = ?3 WHERE ${decided} AND ?7 = 1 AND ${GATED}`, P),
+      ...(auto
+        ? [stmt(db, `UPDATE match_trust SET t = 0, k = 0, low = 0 WHERE account = ?5
+            AND EXISTS (SELECT 1 FROM match_actions WHERE id = ?6 AND account = ?5 AND reason = 'AIM') AND ${GATED}`, P)]
+        : []),
     ],
     op, tok, 'bans_lift', target,
   );

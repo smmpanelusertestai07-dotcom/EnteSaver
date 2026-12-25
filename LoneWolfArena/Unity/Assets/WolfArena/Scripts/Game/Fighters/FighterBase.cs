@@ -23,6 +23,7 @@ using WolfArena.Core;
 using WolfArena.Core.Rules;
 using WolfArena.Core.Rules.Character;
 using WolfArena.Core.Rules.Combat;
+using WolfArena.Core.Rules.Shop;
 using WolfArena.Core.Rules.Motion;
 using MotionStance = WolfArena.Core.Rules.Motion.Stance;
 
@@ -506,9 +507,23 @@ namespace WolfArena.Game
         public int Grenades => (int)grenades.Value();
 
         /// <summary>
-        /// armor_mult(zone): the share of a hit that gets through the level 2 helmet and vest every fighter wears.
+        /// armor_mult(zone): the share of a hit that gets through the level 2 helmet and vest every fighter wears (at the GUN
+        /// COUNTER through what he bought: VestStops, HelmetStops).
         /// </summary>
-        public virtual double ArmorMult(string zone) => FighterRules.ArmorMult(zone);
+        public virtual double ArmorMult(string zone) => Weapons.AfterArmor(1.0, zone, VestStops, HelmetStops);
+
+        /// <summary>The share of a hit his vest and his helmet stop: level 2's, but at the GUN COUNTER (Arena.Shop.cs).</summary>
+        public double VestStops { get; private set; } = Weapons.VEST_REDUCTION;
+        public double HelmetStops { get; private set; } = Weapons.HELMET_REDUCTION;
+
+        public void SetArmor(double vest, double helmet)
+        {
+            VestStops = vest;
+            HelmetStops = helmet;
+        }
+
+        /// <summary>Weapons.PenMult for a hit on this fighter: what a gun's bullet goes through is his own armour.</summary>
+        double PenMult(WeaponDef d, string zone) => ShopRules.PenMult(d, zone, VestStops, HelmetStops);
 
         /// <summary>hit_points(amount, zone): whole points through the armour (the zone and falls keep fractions).</summary>
         public double HitPoints(double amount, string zone) => FighterRules.HitPoints(amount, zone, ArmorMult(zone));
@@ -743,6 +758,9 @@ namespace WolfArena.Game
 
         /// <summary>_throwing: a grenade is on its way out of the hand (THROW_RELEASE s after the throw).</summary>
         public bool Throwing => throwing;
+
+        /// <summary>The med kits the fighter has (the round starts with START_MEDKITS; at the GUN COUNTER with those he bought).</summary>
+        public void SetMedkits(int n) => medkits.SetValue(n);
 
         /// <summary>The shields the fighter has (the round starts with START_SHIELDS); tests and the online copy set it.</summary>
         public void SetShields(int n) => shields.SetValue(n);
@@ -1261,7 +1279,7 @@ namespace WolfArena.Game
                 if (zone != null && zone.Owner != null)
                 {
                     float dist = Vector3.Distance(rayOrigin, endPos);
-                    double dmg = Weapons.DamageAt(d, d.Damage, dist) * Weapons.ZoneMult(d, zone.Zone, dist) * Weapons.PenMult(d, zone.Zone);
+                    double dmg = Weapons.DamageAt(d, d.Damage, dist) * Weapons.ZoneMult(d, zone.Zone, dist) * zone.Owner.PenMult(d, zone.Zone);
                     Land(ref tally, zone.Owner, zone.Zone, dmg, endPos);
                     Effects.HitSpark(this, endPos, -dir, zone.Zone == "head");
                 }
@@ -1272,7 +1290,7 @@ namespace WolfArena.Game
                 }
                 else
                 {
-                    Effects.Impact(this, endPos, res.normal);
+                    Effects.Impact(this, endPos, res.normal, muzzle);
                     if (i == 0)
                         Effects.ImpactSound(this, endPos, col);
                 }
@@ -1281,7 +1299,7 @@ namespace WolfArena.Game
                 NearMiss(me, rayOrigin, baseDir, tally);
             AfterShot(w, ref tally);
             Drawn?.OnFire();                // model.on_fire(): the gun's kick
-            if (!(this is Player self && self.IsScoped()))      // (through a scope one looks past the muzzle: no fire in the picture's middle)
+            if (!(this is Player self && self.LooksThrough))    // (through a scope one looks past the muzzle: no fire in the picture's middle)
                 Effects.MuzzleFlash(this, muzzle, AimForward(), Effects.FlashOf(d.Class), Drawn, !IsPlayerSelf);
             if (IsPlayerSelf)
                 Play(d.Sound, -1.0, d.Pitch * rng.RandfRange(0.96, 1.04));
@@ -1382,7 +1400,7 @@ namespace WolfArena.Game
             if (landed)
             {
                 WeaponDef d = w.Def;
-                Land(ref tally, zone.Owner, zone.Zone, d.Damage * Weapons.ZoneMult(d, zone.Zone) * Weapons.PenMult(d, zone.Zone), res.point);
+                Land(ref tally, zone.Owner, zone.Zone, d.Damage * Weapons.ZoneMult(d, zone.Zone) * zone.Owner.PenMult(d, zone.Zone), res.point);
                 Effects.HitSpark(this, res.point, -baseDir, zone.Zone == "head");
             }
             Drawn?.OnPunch();               // model.on_punch(): a jab, the right and the left hand in turn

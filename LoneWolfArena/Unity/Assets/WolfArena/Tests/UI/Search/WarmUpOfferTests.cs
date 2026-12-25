@@ -235,7 +235,7 @@ namespace WolfArena.UI.Tests
         [Test]
         public void ItsTapLoadsTheWarmUpWhichSaysWhatItIs([Values(0, 1, 2)] int difficulty)
         {
-            game.Settings["difficulty"] = (long)difficulty;
+            game.PickBotLevel(difficulty);
             Open();
             Search();
             Run(3.0);

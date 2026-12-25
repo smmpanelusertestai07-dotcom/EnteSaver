@@ -137,6 +137,32 @@ namespace WolfArena.UI.Tests
             Assert.That(Px(s.style.left), Is.Zero, "is_inside_tree() false: nothing");
         }
 
+        /// <summary>The match's three lines (mode, hall, VS) stand on a dark plate on both pages: under them in order, round all three, off
+        /// the word in the middle, whatever the mode's name.</summary>
+        [TestCase("TRAINING GROUND", 1280)]
+        [TestCase("TRAINING GROUND \u00B7 SQUAD", 1280)]
+        [TestCase("TRAINING GROUND \u00B7 SQUAD", 1600)]
+        public void TheMatchsLinesStandOnADarkPlate(string mode, int width)
+        {
+            using var window = new GodotWindow(fonts, width, 720);
+            GDict r = Result(false);
+            r["mode"] = mode;
+            var screen = new ResultsScreen { Scoreboard = () => null };
+            screen.Setup(r, null, new Vector2(width, 720f));
+            window.Show(screen);
+            window.LayOut();
+            VisualElement head = screen.Q("Head"), plate = screen.Q("HeadPlate");
+            Assert.That(screen.IndexOf(plate), Is.LessThan(screen.IndexOf(head)), "behind the words");
+            Rect at = plate.worldBound;
+            head.Query<Label>().ForEach(l =>
+            {
+                Rect line = l.worldBound;
+                Assert.That(at.xMin <= line.xMin - 20f && at.xMax >= line.xMax + 20f && at.yMin <= line.yMin && at.yMax >= line.yMax, Is.True,
+                    l.text + " " + line + " on " + at);
+            });
+            Assert.That(at.xMax, Is.LessThan(width * 0.5f - 130f), "the word in the middle has its own place");
+        }
+
         [Test]
         public void TheTableIsAsWideAsTheScreenAllows()
         {

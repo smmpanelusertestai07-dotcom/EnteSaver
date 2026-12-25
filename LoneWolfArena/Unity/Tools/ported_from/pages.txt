@@ -60,6 +60,7 @@ NEW IN UNITY, no Godot source: AN INVITATION IS A CARD AT THE LOBBY'S EDGE
                      this run of the app; nobody is told.
   OVER A WINDOW      it is a notice at the top (its tap lets the card in); a GROUP INVITE's card comes when the window closes. A window
                      opened while the card is up has the screen as well. The Godot game took the window away.
+  A DUEL CHALLENGE   over an open window is that notice too, and its popup comes when the window closes; no tap closes a coins page.
   A ROOM'S CARD      is not shown to a player who is BUSY, beside a GROUP INVITE, or for a room that is full, playing or his own: then it
                      is the notice of every message.
   Tests: Tests/UI/SocialGroupTests.cs, EveryPage.cs (GROUP INVITE, ROOM INVITE).

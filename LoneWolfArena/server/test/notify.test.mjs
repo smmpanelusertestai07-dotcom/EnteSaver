@@ -118,13 +118,14 @@ describe('notes on', () => {
 });
 
 describe('the texts and the builder', () => {
-  test('every kind: a title and a text within the limits, {n} the only placeholder, no link, UPI ID, price or game name', () => {
+  test('every kind: a title and a text within the limits, {n} or {t} the only placeholders, no link, UPI ID, price or game name', () => {
     for (const [k, [title, body, go, alert]] of Object.entries(KINDS)) {
-      assert.ok(title.length >= 3 && title.length <= TITLE_MAX, k);
+      assert.ok(title.length >= 3 && render(title, 1000000).length <= TITLE_MAX, k);
+      assert.ok(!/[{}]/.test(render(title, 1)), k);
       assert.ok(render(body, 1000000).length <= BODY_MAX, k);
       assert.ok(!/[{}]/.test(render(body, 1)), k);
       assert.ok(!/@|https?:|www\.|[a-z0-9-]\.[a-z]{2,}|₹|\bRs\b|rupee|paise|wolf|arena|upi/i.test(title + body), k);
-      assert.ok(['coins', 'tx', 'room', 'inbox', 'update', ''].includes(go), k);
+      assert.ok(['coins', 'tx', 'room', 'cup', 'inbox', 'update', ''].includes(go), k);
       assert.equal(typeof alert, 'boolean', k);
     }
   });
@@ -139,6 +140,13 @@ describe('the texts and the builder', () => {
     assert.match(s.sql, /^INSERT INTO notes \(pid, kind, ref, num, title, body, go, at, push, next_at\)\s+SELECT id, \?3, '', COALESCE\(\?2, 0\), \?4, \?5, \?6, \?7, CASE WHEN EXISTS/);
     assert.match(s.sql, /FROM accounts WHERE id = \?1$/);
     assert.deepEqual(s.params, ['X', 7, 'gift', ...KINDS.gift.slice(0, 3), 5, 5]);
+  });
+
+  test('{t}: India\'s clock at the minute the note\'s number says, {t-5} five minutes before', () => {
+    const at = (h, m) => Date.UTC(2026, 11, 27, h, m) / 60000 - IST_OFFSET / 60000;
+    for (const [h, m, text] of [[20, 0, '8:00 PM'], [0, 5, '12:05 AM'], [12, 30, '12:30 PM'], [9, 9, '9:09 AM']]) assert.equal(render('{t}', at(h, m)), text);
+    assert.equal(render('until {t-5}, at {t}', at(20, 0)), 'until 7:55 PM, at 8:00 PM');
+    assert.equal(render('{t-5}', at(0, 2)), '11:57 PM');
   });
 
   test('verOf: a version code from 1 to the most, else 0', () => {

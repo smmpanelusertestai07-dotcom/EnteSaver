@@ -176,6 +176,7 @@ namespace WolfArena.UI
                 if (add)
                     Packs(frame, col);              // [sp-zones] W03: no ADD COINS packs (BUY) while they do not show
                 CoinsAccount.Fill(frame, col);
+                UiKit.DragScroll(scroll, col);      // (a finger that moves on a pack or a wallet scrolls the page, and taps nothing)
                 if (at > 0f)
                     col.schedule.Execute(() => scroll.ScrollVertical = at);
             }

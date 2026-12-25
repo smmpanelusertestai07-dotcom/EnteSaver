@@ -174,6 +174,87 @@ test('DUO: groups play as one team, the oldest first (even a group complete only
   assert.deepEqual(host.made[0].players.map((p) => p.slot), [0, 1, 2, 3]);
 });
 
+// the groups of these sizes ask in this order, again and again for `rounds` polls: the setup, and each group's accounts
+function queue(mode, sizes, rounds = 3, extra = () => ({})) {
+  const s = setup();
+  let next = 1;
+  const groups = sizes.map((n) => Array.from({ length: n }, () => next++));
+  for (let r = 0; r < rounds; r++) {
+    groups.forEach((g, k) => {
+      for (const i of g) s.ask(i, { mode, group: g.length > 1 ? g.map(acc) : null, ...extra(i, k) });
+      s.host.t += 10;
+    });
+    s.host.t += MM.POLL_MS;
+  }
+  return { ...s, groups };
+}
+
+/** The sizes of each side's groups of a room, every group found whole on one side. */
+function sidesOf(room, groups) {
+  assert.equal(room.maxPlayers, room.players.length);
+  const team = new Map(room.players.map((p) => [p.account, p.team]));
+  const sides = [[], []];
+  for (const g of groups) {
+    const on = new Set(g.map((i) => team.get(acc(i))));
+    assert.equal(on.size, 1, 'a group stays whole');
+    const [t] = on;
+    if (t !== undefined) sides[t].push(g.length);
+  }
+  return sides;
+}
+
+test('DUO / SQUAD: whoever waits longest never holds up two full sides behind him', () => {
+  for (const [mode, sizes, want] of [
+    [MODE.DUO, [1, 2, 2], [[2], [2]]],
+    [MODE.DUO, [1, 2, 2, 2, 2], [[2], [2]]],
+    [MODE.SQUAD, [1, 4, 4], [[4], [4]]],
+    [MODE.SQUAD, [2, 4, 4], [[4], [4]]],
+    [MODE.SQUAD, [1, 1, 4, 4], [[4], [4]]],
+    [MODE.SQUAD, [1, 1, 3, 3], [[1, 3], [1, 3]]],
+    [MODE.SQUAD, [1, 2, 3, 2], [[1, 3], [2, 2]]],
+    [MODE.SQUAD, [...Array(30).fill(3), 4, 4], [[4], [4]]],
+    [MODE.SQUAD, [2, ...Array(10).fill(3), 2, 2, ...Array(10).fill(3), 2], [[2, 2], [2, 2]]],
+  ]) {
+    const { host, groups } = queue(mode, sizes);
+    assert.ok(host.made.length > 0, `${sizes}: a room`);
+    assert.deepEqual(sidesOf(host.made[0], groups), want, `${sizes}`);
+  }
+  assert.equal(queue(MODE.DUO, [1, 2, 2, 2, 2]).host.made.length, 2, 'all four pairs play');
+  assert.equal(queue(MODE.SQUAD, [3, 3, 2]).host.made.length, 0, 'eight that make no two sides');
+  // a block still counts: the first four never meet the second, the third they may
+  const b = queue(MODE.SQUAD, [1, 4, 4, 4], 3, (i) => (i === 2 ? { blocked: [acc(6)] } : {}));
+  assert.equal(b.host.made.length, 1);
+  assert.deepEqual(b.host.made[0].players.map((p) => p.account).sort(), [2, 3, 4, 5, 10, 11, 12, 13].map(acc).sort());
+});
+
+test('DUO / SQUAD: whenever the waiting groups hold two full sides, a room is made', () => {
+  const holds = (sizes, size) => {                          // (every way to put them, on one side, the other, or none)
+    let at = new Set(['0,0']);
+    for (const n of sizes) {
+      const to = new Set(at);
+      for (const k of at) {
+        const [x, y] = k.split(',').map(Number);
+        if (x + n <= size) to.add(`${x + n},${y}`);
+        if (y + n <= size) to.add(`${x},${y + n}`);
+      }
+      at = to;
+    }
+    return at.has(`${size},${size}`);
+  };
+  let seen = 0;
+  const all = (mode, size, sizes, left) => {
+    if (sizes.length) {
+      const { host } = queue(mode, sizes, 2);
+      assert.equal(host.made.length > 0, holds(sizes, size), `${sizes}`);
+      seen++;
+    }
+    if (left > 0) for (let n = 1; n <= size; n++) all(mode, size, [...sizes, n], left - 1);
+  };
+  all(MODE.DUO, 2, [], 7);
+  all(MODE.SQUAD, 4, [], 5);
+  assert.equal(seen, 254 + 1364);
+});
+
 test('groups: a member must be in its own list, the list must fit a side, the lists must agree', () => {
   const { host, ask } = setup();
   assert.deepEqual(ask(1, { mode: MODE.DUO, group: [acc(2), acc(3)] }), { ok: false, err: 'group' });

@@ -23,6 +23,7 @@ import { HttpError, bad, ok, parseJson } from './http.js';
 import { loadSnap, refereedSql, settleTid } from './settle.js';
 import { cfgOf, settings } from './settings.js';
 import { ID_RE, TID_RE, isInt, randomHex } from './util.js';
+import { MOVED_BAN } from './config.js';
 import { REASONS, banHolds, breakerTrips, flagsOf, nextBan, scoreMatch } from '../match/src/core/anticheat.js';
 import { acOf } from './limits.js';
 import { MODE } from '../match/src/core/codec.js';
@@ -204,7 +205,7 @@ async function asked(env, host, other, body, now) {
 // the matchmaker's refusals as this API's errors
 const REFUSED = {
   bad: [400, 'bad'], group: [400, 'group'], version: [409, 'version'], full: [503, 'full'], code: [404, 'code'],
-  owner: [403, 'owner'], sides: [409, 'sides'], player: [403, 'player'],
+  owner: [403, 'owner'], sides: [409, 'sides'], player: [403, 'player'], few: [409, 'few'],
 };
 
 // DUEL CHALLENGES FROM, as both games keep it (the setting challenges_from)
@@ -322,13 +323,13 @@ function askOfBody(b) {
   return a;
 }
 
-// The account's ban that holds now (the latest; lifted ones count for nothing) and whether it or
+// The account's ban that holds now (the one that lasts longest; lifted ones count for nothing) and whether it or
 // any member of its group is in the low-trust pool: one read.
 const STANDING_SQL = `SELECT
-  (SELECT level FROM match_actions WHERE account = ?1 AND level > 0 AND lifted = 0 AND (until = 0 OR until > ?2) ORDER BY id DESC LIMIT 1) AS level,
-  (SELECT until FROM match_actions WHERE account = ?1 AND level > 0 AND lifted = 0 AND (until = 0 OR until > ?2) ORDER BY id DESC LIMIT 1) AS until,
-  (SELECT reason FROM match_actions WHERE account = ?1 AND level > 0 AND lifted = 0 AND (until = 0 OR until > ?2) ORDER BY id DESC LIMIT 1) AS reason,
-  (SELECT at FROM match_actions WHERE account = ?1 AND level > 0 AND lifted = 0 AND (until = 0 OR until > ?2) ORDER BY id DESC LIMIT 1) AS at,
+  (SELECT level FROM match_actions WHERE account = ?1 AND level > 0 AND lifted = 0 AND (until = 0 OR until > ?2) ORDER BY until = 0 DESC, until DESC, id DESC LIMIT 1) AS level,
+  (SELECT until FROM match_actions WHERE account = ?1 AND level > 0 AND lifted = 0 AND (until = 0 OR until > ?2) ORDER BY until = 0 DESC, until DESC, id DESC LIMIT 1) AS until,
+  (SELECT reason FROM match_actions WHERE account = ?1 AND level > 0 AND lifted = 0 AND (until = 0 OR until > ?2) ORDER BY until = 0 DESC, until DESC, id DESC LIMIT 1) AS reason,
+  (SELECT at FROM match_actions WHERE account = ?1 AND level > 0 AND lifted = 0 AND (until = 0 OR until > ?2) ORDER BY until = 0 DESC, until DESC, id DESC LIMIT 1) AS at,
   (SELECT MAX(low) FROM match_trust WHERE account IN (SELECT value FROM json_each(?3))) AS low`;
 // The owner's ban that holds now (REPORTS in the admin panel, migration 0014: player_bans), the
 // longest: read in the same batch.
@@ -461,8 +462,9 @@ function meetingOf(a, cfg) {
 // -> a seat {room, slot, team, mode, url, ticket[, vs, with: an opponent's and a teammate's name, of a quick match]} | {wait, retry_ms, ...} | {left}.
 // 403 "banned" {until, level, reason} (standingOf) and 403 "integrity" (sig=mismatch while
 // match_integrity_refuse is on), neither ever for a paid room's seat; 403 "off" {what: "match", msg}
-// and 503 "maintenance" {msg} (ONLINE MATCHES CLOSED); 403 "nobody" (meetingOf); 503 "match_off" (no
-// host, or it cannot be reached).
+// and 503 "maintenance" {msg} (ONLINE MATCHES CLOSED); 403 "nobody" (meetingOf); 409 "few" (too few
+// players came for a match that needs many: he may ask again); 503 "match_off" (no host, or it cannot
+// be reached).
 export async function ticket(cx) {
   const a = askOfBody(parseJson(cx.raw));
   if (!a) throw bad();
@@ -587,8 +589,10 @@ export async function breakerOn(env, reason, now) {
 
 // The breaker (anticheat.js BAN): more than BREAKER.ACCOUNTS established accounts (made MIN_AGE_D
 // days ago or more, with MIN_MATCHES refereed matches or more: match_trust.matches), or more than
-// ANY_ACCOUNTS accounts of any age, banned for one reason within WINDOW_S: lift those bans, and that
-// reason only kicks for OFF_S (a broken build, not cheaters). MIN_AGE_D and MIN_MATCHES both 0: every
+// ANY_ACCOUNTS accounts of any age, banned for one reason within WINDOW_S: lift those bans (for AIM the
+// scores behind them go to zero too), and that reason only kicks for OFF_S (a broken build, not
+// cheaters). A ban that came along with RESTORE COINS (MOVED_BAN) is lifted with them, never counted.
+// MIN_AGE_D and MIN_MATCHES both 0: every
 // account is an established one.
 export async function checkBreaker(env, reason, now) {
   const db = env.DB;
@@ -598,12 +602,16 @@ export async function checkBreaker(env, reason, now) {
     .prepare(`SELECT COUNT(DISTINCT m.account) AS n,
         COUNT(DISTINCT CASE WHEN a.created <= ?3 AND COALESCE(t.matches, 0) >= ?4 THEN m.account END) AS est
       FROM match_actions m LEFT JOIN accounts a ON a.id = m.account LEFT JOIN match_trust t ON t.account = m.account
-      WHERE m.reason = ?1 AND m.level > 0 AND m.lifted = 0 AND m.at >= ?2`)
+      WHERE m.reason = ?1 AND m.level > 0 AND m.lifted = 0 AND m.at >= ?2 AND m.report NOT LIKE '${MOVED_BAN}%'`)
     .bind(reason, since, now - Math.round(b.MIN_AGE_D * 86400000), b.MIN_MATCHES)
     .first();
   const est = b.MIN_AGE_D === 0 && b.MIN_MATCHES === 0 ? r.n : r.est;
   if (!breakerTrips(est, r.n, b)) return false;
   await db.batch([
+    ...(reason === 'AIM'
+      ? [db.prepare(`UPDATE match_trust SET t = 0, k = 0, low = 0 WHERE account IN
+          (SELECT account FROM match_actions WHERE reason = ?1 AND level > 0 AND lifted = 0 AND at >= ?2)`).bind(reason, since)]
+      : []),
     db.prepare('UPDATE match_actions SET lifted = 1 WHERE reason = ?1 AND level > 0 AND lifted = 0 AND at >= ?2').bind(reason, since),
     db
       .prepare('INSERT INTO match_breaker (reason, until, at) VALUES (?1, ?2, ?3) ON CONFLICT (reason) DO UPDATE SET until = excluded.until, at = excluded.at')
