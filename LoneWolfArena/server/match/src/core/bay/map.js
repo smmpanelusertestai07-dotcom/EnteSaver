@@ -26,15 +26,20 @@ function boxesOf(text, count) {
   return boxes;
 }
 
-const groups = BAY.groups.map(([kind, a, b]) => ({ kind, a, b }));
+// (unpacked when the first match asks for them: a server that only starts pays nothing for this map)
+let unpacked = null;
+const boxes = () => (unpacked ??= boxesOf(BAY.boxes, BAY.count));
+
+// every group with its boxes, for the moment it goes away
+const groups = BAY.groups.map(([kind, a, b], g) => {
+  let own = null;
+  return { kind, a, b, get boxes() { return (own ??= boxes().flatMap((o, i) => (g > 0 && o.group === g ? [i] : []))); } };
+});
 const places = BAY.places.map(([name, ...c]) => ({ name, corners: [[c[0], c[1]], [c[2], c[3]], [c[4], c[5]], [c[6], c[7]]] }));
-const boxes = boxesOf(BAY.boxes, BAY.count);
-// every box of a group, for the moment it goes away
-for (const [g, o] of groups.entries()) o.boxes = boxes.flatMap((b, i) => (g > 0 && b.group === g ? [i] : []));
 
 /** What world.js and rules.js read of a map; the hall's own words (its two starts, its circle) have no meaning here. */
 export const BAY_WORLD = {
-  map: BAY.map, map_name: BAY.map_name, of: BAY.of, boxes, barriers: [], steps: [], map_rect: [-200, -200, 400, 400],
+  map: BAY.map, map_name: BAY.map_name, of: BAY.of, get boxes() { return boxes(); }, barriers: [], steps: [], map_rect: [-200, -200, 400, 400],
   zone_center: [0, 0, 0], zone_start_radius: 600, obstacles: [], constants: { HX: 200, HZ: 200 },
   places, groups,
   landings: BAY.landings.map(([x, y, z, yaw]) => ({ x, y, z, yaw })),
