@@ -105,7 +105,7 @@ namespace WolfArena.UI
         {
             var ink = new (float, Color)[stops.Length];
             for (int i = 0; i < stops.Length; i++)
-                ink[i] = (stops[i].at, new Color(0.03f, 0.03f, 0.04f, stops[i].dark));
+                ink[i] = (stops[i].at, UiColor.WithAlpha(UiKit.INK, stops[i].dark));
             var ground = UiKit.GradientRect(ink, true);
             UiKit.FullRect(ground);
             return ground;
@@ -881,7 +881,7 @@ namespace WolfArena.UI
             t.generateVisualContent += mgc =>
             {
                 var r = new Rect(Vector2.zero, t.layout.size);
-                canvas.DrawRect(r, new Color(0.075f, 0.072f, 0.07f, 0.97f));
+                canvas.DrawRect(r, WardrobeRules.ITEM_BG);
                 canvas.DrawTextureRectRegion(glow.Texture, new Rect(0f, 0f, r.width, r.height - 4f), new Rect(0f, 0f, 1f, 1f), Color.white);
                 if (pic != null)
                 {

@@ -15,6 +15,8 @@ namespace WolfArena.UI
         // --- the loud ones
         /// <summary>Flood teal: the main button, what is chosen, what is ours. Words on it are Ink.</summary>
         public static readonly Color Accent = Rgb(0x0F, 0xA6, 0x9B);
+        /// <summary>The main teal in the light: the top of the big button.</summary>
+        public static readonly Color AccentTop = Rgb(0x1C, 0xC7, 0xB8);
         /// <summary>Its darker foot: the lower edge of a teal plate.</summary>
         public static readonly Color AccentEdge = Rgb(0x0A, 0x6F, 0x68);
         /// <summary>The same teal in light: thin lines and small words on dark (Accent is too dark for words on a card).</summary>

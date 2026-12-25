@@ -440,8 +440,24 @@ namespace WolfArena.UI
             b.AddThemeConstantOverride("h_separation", 12);
             foreach (string c in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color" })
                 b.AddThemeColorOverride(c, UiKit.TEXT);
+            if (kind == "bay")
+                b.Add(WayNote(LobbyRules.BAY_NOTE));
             b.Pressed += () => OnWay(kind);
             return b;
+        }
+
+        // a quiet word at a row's right end, where CUSTOM ROOM has its count
+        static Label WayNote(string text)
+        {
+            var l = UiKit.Label(text, 14, UiKit.TEXT_DIM, "semi");
+            l.name = "WayNote";
+            l.pickingMode = PickingMode.Ignore;
+            l.style.position = Position.Absolute;
+            l.style.right = 14f;
+            l.style.top = 0f;
+            l.style.bottom = 0f;
+            l.style.unityTextAlign = TextAnchor.MiddleRight;
+            return l;
         }
 
         void OnWay(string kind)
@@ -452,6 +468,8 @@ namespace WolfArena.UI
                 lobby.StartPractice();
             else if (kind == "cups")
                 CupsPage.Open(lobby);
+            else if (kind == "bay")
+                lobby.StartBay();
             else
                 lobby.OpenFriends(kind);
         }
@@ -752,7 +770,7 @@ namespace WolfArena.UI
 
         /// <summary>_type_tile: "One team-type tile of the TEAM box (SizeTile_&lt;1|2|4|duel&gt;): its figure icon
         /// (v_team_&lt;t&gt;) over its caps word, the chosen one framed teal. `may` false (a group member): shown
-        /// only."</summary>
+        /// only." Under the word how many play, or who (LobbyRules.TypeSides).</summary>
         internal UiButton TypeTile(string m, string t, bool lit, bool may)
         {
             var b = lobby.DrawnButton(LobbyRules.TileNode(t), (ci, btn) =>
@@ -760,8 +778,9 @@ namespace WolfArena.UI
                 float a = may ? 1f : 0.5f;
                 DrawTile(ci, btn, lit, a);
                 var sz = ci.Size;
-                HudDraw.Icon(ci, HudDraw.Tex("v_team_" + t), new Vector2(sz.x * 0.5f, sz.y * 0.38f), new Vector2(44f, 44f), new Color(1f, 1f, 1f, 0.95f * a));
-                HudDraw.Text(ci, LobbyRules.TypeName(t), new Vector2(sz.x * 0.5f, sz.y * 0.8f), 17, UiColor.WithAlpha(UiKit.TEXT, a), 1, 0, "heavy");
+                HudDraw.Icon(ci, HudDraw.Tex("v_team_" + t), new Vector2(sz.x * 0.5f, sz.y * 0.29f), new Vector2(36f, 36f), new Color(1f, 1f, 1f, 0.95f * a));
+                HudDraw.Text(ci, LobbyRules.TypeName(t), new Vector2(sz.x * 0.5f, sz.y * 0.61f), 17, UiColor.WithAlpha(UiKit.TEXT, a), 1, 0, "heavy");
+                HudDraw.Text(ci, LobbyRules.TypeSides(t), new Vector2(sz.x * 0.5f, sz.y * 0.805f), 14, UiColor.WithAlpha(UiKit.TEXT_DIM, a), 1, 0, "semi");
             });
             b.CustomMinimumSize = new Vector2(0f, LobbyRules.TILE_H);
             UiLayout.SetSizeFlagsHorizontal(b, UiLayout.SIZE_EXPAND_FILL);

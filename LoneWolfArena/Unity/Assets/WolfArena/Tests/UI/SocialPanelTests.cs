@@ -115,6 +115,7 @@ namespace WolfArena.UI.Tests
             var arrow = Find<UiButton>("SocialArrow");
             Assert.That(arrow, Is.Not.Null, "the arrow at the right edge");
             Assert.That(arrow.text, Is.EqualTo("<"));
+            Assert.That(arrow.GetThemeColor("font_color"), Is.EqualTo(UiKit.TEXT), "quiet: teal is PLAY's");
             social.Process(0.016);
             Assert.That(UiLayout.IsVisible(arrow), Is.True);
             kit.Link.Room = true;

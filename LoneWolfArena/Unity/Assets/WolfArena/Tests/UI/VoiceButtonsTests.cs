@@ -135,6 +135,7 @@ namespace WolfArena.UI.Tests
         {
             Assert.That(Pill, Is.Not.Null);
             Assert.That(root.Q<VisualElement>("VoicePill"), Is.SameAs(Pill));
+            voice.Chan = "group";
             Pill.Process(0.016);
             Assert.That(UiLayout.IsVisible(Pill), Is.True);
             Assert.That(Pill.style.left.value.value, Is.EqualTo(640f - VoiceButtons.PILL.x * 0.5f), "centred under the hero");
@@ -160,6 +161,7 @@ namespace WolfArena.UI.Tests
         public void Pill_NotDrawnUntilTheLobbyKnowsItsPlace()
         {
             // the lobby's first picture, before Unity has laid it out: not at the hero's feet for one picture, then elsewhere
+            voice.Chan = "group";
             kit.Env.PillWaits = true;
             Pill.Process(0.016);
             Assert.That(UiLayout.IsVisible(Pill), Is.False, "its place is not known yet");
@@ -305,6 +307,39 @@ namespace WolfArena.UI.Tests
             SpeakingMark.Draw(ci, ci.Size, false);
             Assert.That(ci.Calls.Select(c => ((Rect)c["rect"]).height), Is.EqualTo(new[] { 4f, 4f, 4f }));
             Assert.That(ci.Calls.All(c => (Color)c["color"] == new Color(1f, 1f, 1f, 0.25f)), Is.True);
+        }
+
+        /// A player alone has nobody to talk to: no pill in the lobby. It comes with a group or a custom room and goes with it, softly;
+        /// a page over the lobby takes it away at once. The note of a refused microphone is always seen.
+        [Test]
+        public void Pill_OnlyWithSomebodyToTalkTo_ComesAndGoesSoftly()
+        {
+            Pill.Process(0.016);
+            Assert.That(UiLayout.IsVisible(Pill), Is.False, "alone");
+            voice.Chan = "group";
+            Pill.Process(VoiceButtons.FADE_S * 0.5);
+            Assert.That(UiLayout.IsVisible(Pill), Is.True, "a friend is there");
+            Assert.That(Pill.style.opacity.value, Is.EqualTo(0.5f).Within(1e-3f), "half way in after half the time");
+            Pill.Process(VoiceButtons.FADE_S);
+            Assert.That(Pill.style.opacity.value, Is.EqualTo(1f), "all there");
+            voice.Chan = "";
+            Pill.Process(VoiceButtons.FADE_S * 0.5);
+            Assert.That(UiLayout.IsVisible(Pill), Is.True, "the group is gone: it fades where it stands");
+            Assert.That(Pill.style.opacity.value, Is.EqualTo(0.5f).Within(1e-3f));
+            Pill.Process(VoiceButtons.FADE_S);
+            Assert.That(UiLayout.IsVisible(Pill), Is.False, "gone");
+            voice.Refuse();
+            Pill.Process(0.016);
+            Assert.That(UiLayout.IsVisible(Pill), Is.True, "the microphone was refused: its note is seen");
+            Pill.Process(6.0);
+            Pill.Process(VoiceButtons.FADE_S);
+            Assert.That(UiLayout.IsVisible(Pill), Is.False, "and goes with it");
+            voice.Chan = "group";
+            Pill.Process(1.0);
+            kit.Env.Wardrobe = true;
+            Pill.Process(0.016);
+            Assert.That(UiLayout.IsVisible(Pill), Is.False, "a page over the lobby: at once");
+            QuietFrame.AllocatesNothing(() => Pill.Process(0.016), "a frame of it");
         }
 
         // ---------------------------------------------------------------- TALK

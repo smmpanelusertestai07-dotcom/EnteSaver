@@ -65,7 +65,8 @@ namespace WolfArena.App.Tests
         {
             Assert.That(LobbyStage.PODIUM_TOP, Is.EqualTo(F(Value("PODIUM_TOP"))), "PODIUM_TOP");
             Assert.That(LobbyStage.PODIUM_BACK, Is.EqualTo(F(Value("PODIUM_BACK"))), "PODIUM_BACK");
-            Assert.That(LobbyStage.PODIUM_EDGE, Is.EqualTo(UiKit.ACCENT), "PODIUM_EDGE: ours, the menus' teal");
+            Color.RGBToHSV(LobbyStage.PODIUM_EDGE, out _, out float loud, out _);
+            Assert.That(loud, Is.LessThan(0.2f), "PODIUM_EDGE: ours, worn slate");
             Assert.That(LobbyStage.PODIUM_POOL.a, Is.LessThan(C(Value("PODIUM_POOL")).a * 0.5f), "PODIUM_POOL: ours, less than half as strong");
             Assert.That(LobbyStage.CAM_DIST, Is.EqualTo(F(Value("CAM_DIST"))), "CAM_DIST");
             Assert.That(LobbyStage.CAM_Y, Is.EqualTo(F(Value("CAM_Y"))), "CAM_Y");

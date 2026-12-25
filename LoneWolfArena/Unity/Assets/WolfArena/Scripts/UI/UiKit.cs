@@ -21,6 +21,7 @@ namespace WolfArena.UI
     {
         // The colours (design/STYLE_SPEC.txt, Palette): ui.gd's names, and the ones it never had.
         public static readonly Color ACCENT = Palette.Accent;            // teal: the main button, what is chosen (INK on it)
+        public static readonly Color ACCENT_TOP = Palette.AccentTop;     // the same in the light: the big button's upper edge
         public static readonly Color ACCENT_EDGE = Palette.AccentEdge;   // its darker foot
         public static readonly Color ACCENT_LINE = Palette.AccentLine;   // light teal: thin lines, small words on a card
         public static readonly Color GOLD = Palette.Gold;                // marigold: a small mark of a reward

@@ -83,6 +83,7 @@ namespace WolfArena.UI.Tests
         /// <summary>The pictures that only this game has, and what paints them.</summary>
         static readonly Dictionary<string, string> Ours = new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            ["Resources/Art/Look/practice_small.jpg"] = "practice.jpg, small: TRAINING GROUND's row on the mode page",
             ["Resources/Art/UI/bundle_w_jugnu.png"] = "the portrait of a look of our own, as the others' (tests/portrait_bundle.gd with her body)",
             ["Resources/Art/UI/bundle_w_koel.png"] = "the same",
             ["Resources/Art/UI/bundle_m_garaj.png"] = "the same",

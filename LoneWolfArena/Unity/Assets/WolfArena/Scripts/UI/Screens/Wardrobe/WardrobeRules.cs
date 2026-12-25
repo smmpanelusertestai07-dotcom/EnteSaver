@@ -21,7 +21,7 @@ namespace WolfArena.UI
     public static class WardrobeRules
     {
         /// <summary>CARD_SIZE: an outfit card.</summary>
-        public static readonly Vector2 CARD_SIZE = new Vector2(168f, 222f);
+        public static readonly Vector2 CARD_SIZE = new Vector2(168f, 156f);
 
         /// <summary>POSE_SIZE: a pose tile.</summary>
         public static readonly Vector2 POSE_SIZE = new Vector2(258f, 96f);
@@ -42,7 +42,6 @@ namespace WolfArena.UI
         /// <summary>EQUIP and what it turns into on the equipped item; the info strip's mark of the equipped item.</summary>
         public const string EQUIP = "EQUIP";
         public const string EQUIPPED = "EQUIPPED";
-        public const string BACK = "BACK";
 
         // ---------------------------------------------------------------- the layout (open)
 
@@ -84,43 +83,36 @@ namespace WolfArena.UI
         /// <summary>What the others see of an outfit's light in a match, one true line; "": nothing to say (Looks: InMatch).</summary>
         public static string InMatch(string id) => id != null ? Looks.Find(id)?.InMatch ?? "" : "";
 
-        /// <summary>The row of BACK and EQUIP bottom right: its offsets from the bottom-right corner, 14 px apart; BACK
-        /// light 170 x 64 (26 px), EQUIP the hero button 240 x 64 (38 px).</summary>
-        public static readonly Rect ROW_OFFSETS = Rect.MinMaxRect(-460f, -80f, -20f, -14f);
-        public const int ROW_GAP = 14;
-        public static readonly Vector2 BACK_SIZE = new Vector2(170f, 64f);
-        public const int BACK_FONT = 26;
+        /// <summary>EQUIP, bottom right: its place from the screen's corner, its size (240 x 64) and its caption's (38 px). No BACK
+        /// beside it: the X in the corner and Android's back leave.</summary>
+        public static readonly Rect ROW_OFFSETS = Rect.MinMaxRect(-260f, -80f, -20f, -14f);
         public static readonly Vector2 EQUIP_SIZE = new Vector2(240f, 64f);
         public const int EQUIP_FONT = 38;
 
-        /// <summary>WardrobeTag: 300 x 44 under the hero (anchors WARD_X and the bottom; offsets -150 / -140 / 150 / -96),
-        /// 20 px heavy, on a dark chamfered plate with a 3 px lower edge in the item's colour.</summary>
-        public static readonly Rect TAG_OFFSETS = Rect.MinMaxRect(-150f, -140f, 150f, -96f);
-        public const int TAG_FONT = 20;
-        public static readonly Color TAG_BG = new Color(0.03f, 0.03f, 0.035f, 0.78f);
-        public const int TAG_EDGE = 3;
+        /// <summary>The tick before EQUIPPED: its size and the gap to the word (px).</summary>
+        public const float WORN_TICK = 26f, WORN_GAP = 10f;
 
         /// <summary>The shade over the left of the screen (gradient_rect across: dark to 0.66 of the width, clear
         /// beyond), so the items read over the stage.</summary>
         public static readonly ReadOnlyCollection<(float offset, Color color)> SHADE = Array.AsReadOnly(new[]
         {
-            (0f, new Color(0.03f, 0.03f, 0.04f, 0.94f)),
-            (0.5f, new Color(0.03f, 0.03f, 0.04f, 0.88f)),
-            (0.66f, new Color(0f, 0f, 0f, 0f)),
-            (1f, new Color(0f, 0f, 0f, 0f)),
+            (0f, UiColor.WithAlpha(UiKit.INK, 0.94f)),
+            (0.5f, UiColor.WithAlpha(UiKit.INK, 0.86f)),
+            (0.66f, UiColor.WithAlpha(UiKit.INK, 0f)),
+            (1f, UiColor.WithAlpha(UiKit.INK, 0f)),
         });
 
         // ---------------------------------------------------------------- the items' drawing
 
         /// <summary>A card's and a tile's ground.</summary>
-        public static readonly Color ITEM_BG = new Color(0.075f, 0.072f, 0.07f, 0.97f);
+        public static readonly Color ITEM_BG = new Color(0x12 / 255f, 0x30 / 255f, 0x3A / 255f, 0.97f);
 
-        /// <summary>A card: its glow's alpha (Color(rc, 0.62)), the floor glow's (rc lightened 0.15 at 0.5), the name
-        /// strip's black (0.6), the colour bar's height (5) and the strip's (48, from 52 px over the bottom).</summary>
+        /// <summary>A card: the part of the outfit's picture that is over the whole card, from the cap to the belt (shares of it:
+        /// x 25 to 275, y 0 to 232 of 300 x 400), the alpha of the outfit's colour as a glow behind it, the name strip at its foot (how high, how dark) and the colour's
+        /// bar under it.</summary>
+        public static readonly Rect CARD_PART = new Rect(25f / 300f, 0f, 250f / 300f, 232f / 400f);
         public const float GLOW_A = 0.62f;
-        public const float FLOOR_LIGHTEN = 0.15f;
-        public const float FLOOR_A = 0.5f;
-        public const float STRIP_A = 0.6f;
+        public const float STRIP_H = 36f, STRIP_A = 0.72f, BAR_H = 5f;
 
         /// <summary>The tick corner's size on a card (34) and on a tile (30).</summary>
         public const float CARD_TICK = 34f;
@@ -285,12 +277,12 @@ namespace WolfArena.UI
         // ---------------------------------------------------------------- the drag (lobby.gd _in_drag_zone)
 
         /// <summary>lobby.gd _in_drag_zone with the wardrobe open: "Where a drag turns the character": right of the items,
-        /// clear of the top bar and of EQUIP / BACK and the tag (`p` in pixels of a `vs` screen, from its top left).</summary>
+        /// clear of the top bar and of EQUIP (`p` in pixels of a `vs` screen, from its top left).</summary>
         public static bool InDragZone(Vector2 p, Vector2 vs)
         {
             float x = p.x / vs.x;
             float y = p.y / vs.y;
-            return x > 0.62f && y > 0.1f && y < 0.68f;
+            return x > 0.62f && y > 0.1f && y < 0.86f;
         }
     }
 }

@@ -128,11 +128,29 @@ NEW IN UNITY, no Godot source (the game's own look): THE LOBBY'S FOOT AND THE MO
   The mode page (ModePage.cs, in place of a page of cards): the modes as big words in a list at its left (27 %), the
   chosen one under a teal bar; at its right one large picture of the arena with its name, who plays and how many rounds
   win; under it the team's size (a duel, two or four a side), the bot's level where there is a bot, and PLAY. A tap on a
-  mode picks it and the page stays; X and back return to the lobby. Between the team and PLAY is the place where FREE
+  mode picks it and the page stays; X and back return to the lobby. Each mode's row shows the mode's own picture on its right
+  45 % (ModePage.RowArtOf: small copies, Resources/Art/UI/mode_lonewolf.jpg and Resources/Art/Look/practice_small.jpg, 512 x
+  256), strong in the chosen row, at 55 % in another; its word is always cream. Every other way to play is a row under them,
+  the walk through MONSOON BAY first (LobbyRules.BAY_WAY, "IN WORK" at its end; it was a tile on the picture): no tile lies on
+  the picture. A team's tile says under its word who plays: 1 VS 1, 2 VS 2, 4 VS 4, WITH A FRIEND. A DUEL without a friend turns
+  PLAY into INVITE A FRIEND, bright, here and in the lobby: it opens the page to invite one (it was a dim PLAY with the reason
+  under it). Between the team and PLAY is the place where FREE
   and PAID will stand side by side: it is built and not shown (LobbyRules.ENTRY_SHOWN). What a group, a running search
   or a missing connection allows is as it was, and the page says why PLAY cannot be pressed.
   Tests: Tests/UI/LobbyTests.cs (TheLobbyEndsInOneJoinedBarTheModeAtItsLeftAndPlayAtItsRight and the seven of the mode
   page), Tests/UI/LobbyRulesTests.cs, Tests/UI/LobbyGoldenTests.cs, Tests/Tour/Shots/MenusTour.Modes.cs.
+NEW IN UNITY, no Godot source (the game's own look): WARDROBE'S CARDS AND ITS ONE BUTTON
+  A card is 168 x 156 (it was 168 x 222), so that three whole rows are seen on a phone; it shows the clothes: the outfit's
+  picture from the cap to the belt over the whole card (WardrobeRules.CARD_PART), one glow of the outfit's colour behind the
+  chest, the name on a strip 36 high at its foot, the colour's bar under it. It showed the whole figure, small, with a second
+  light at the feet. EQUIP is the page's one button: BACK beside it is gone (the X and the phone's back leave), and so is the
+  tag with the outfit's name that lay over his shoes; the name stands in the strip under the cards. The outfit he wears: a
+  quiet plate without water, a tick in light teal before EQUIPPED (UiKit's style "worn"), said once on the page. A card that is
+  not the worn one takes the camera back from his face before he moves, so that the new clothes are seen whole. A drag turns him
+  down to his shoes (.86 of the height, clear of EQUIP). The grounds behind the lists of WARDROBE and PROFILE are the menus' ink,
+  also where they end (they were black there: a dirty edge), a card's ground its lighter tone 12303A; the lobby's lower bar and
+  the voice buttons' plate are the page's dark tone at 70 %.
+  Tests: Tests/UI/WardrobeTests.cs, Tests/UI/WardrobeRulesTests.cs, Tests/App/WardrobeSceneTests.cs.
 NEW IN UNITY, no Godot source (the game's own look): THE LOGO
   On the boot page and on the log-in the logo stands large in the middle of the sky, between the two pairs of people of
   the picture (Loading.cs MakeBigLogo, PlaceBigLogo): .32 of the page's width at most and .26 of its height, .022 from the
@@ -157,22 +175,32 @@ NEW IN UNITY, no Godot source (the game's own look): THE LOADING PAGE
   TheRisingWaterAllocatesNothing, OurBoot), Tests/UI/MatchCardTests.cs.
 NEW IN UNITY, no Godot source (the game's own look): THE LOBBY'S YARD
   The lobby's stage is a goods yard on an evening of the monsoon (LobbyStage.cs). Sky .12 .04 .32 -> slate .357 .404
-  .427 over one warm band .94 .75 .56 (SKY_CURVE .11 -> .06), sun 1 .62 .38 -> 1 .74 .48, ambient colour .58 .5 .62 ->
+  .427 over one warm band 1 .72 .42 (SKY_CURVE .11 -> .06), sun 1 .62 .38 -> 1 .74 .48, ambient colour .58 .5 .62 ->
   .54 .62 .64 at the same strength, haze .86 .58 .5 -> .60 .67 .67 (Core.Rules/LobbyLookRules.cs). The hero's cool edge
-  .3 .72 1 -> .55 .80 .86, his warm one 1 .55 .25 -> 1 .70 .42, the fill .75 .8 1 -> .76 .88 .90; the key and the face
-  light are as they were, and so are all places, strengths and ranges. The ground is wet: grey .25 .27 .27, roughness
-  .3. The stacks of containers wear worn, quiet paints and stand on soft shadows of their own; one lamp on a post with
-  its light on the wet ground replaces two floodlight masts. The podium is dark steel (.42 .42 .44 -> .16 .18 .19) with
-  a soft shadow round its foot; its edge is a thin line (.04 -> .016 m) in the menus' teal, its light on the ground less
-  than half as strong. A member's platform has one line round its upper edge, one thin ring and little light
-  on the ground (LobbyStage.Lineup.cs).
+  .3 .72 1 -> .55 .80 .86, his warm one 1 .55 .25 -> 1 .70 .42, the fill .75 .8 1 -> .76 .88 .90; the key light 2.5
+  -> 2.75 and the fill .42 -> .65 strong, so that he is seen before the yard and his white shirt keeps its folds; all places and ranges and the face light are as they
+  were. The ground is wet: grey .25 .27 .27, roughness .3. Five containers, none on another (there were seven, two high
+  either side: a grey wall), in worn paints that have a colour in the rain too (river green, turmeric, brick), stand on
+  soft shadows of their own; the long one is plain (an emblem lay behind his hand); one lamp on a post with
+  its light on the wet ground replaces two floodlight masts. The podium is worn, dull steel (.42 .42 .44 -> .30 .32 .31,
+  metallic .75 -> .35, roughness .38 -> .5) with a soft shadow round its foot; its edge is a thin line (.04 -> .016 m) of
+  slate, its light on the ground less than half as strong. A member's platform has one line round its upper edge, one
+  thin ring and little light on the ground (LobbyStage.Lineup.cs). Under each shoe of everybody on the stage lies a soft
+  shade, 34 x 16 cm, on every level (LobbyStage.Feet.cs).
+  Teal is what goes: PLAY, lit from above (1CC7B8 at its upper edge, 0FA69B at its water: UiKit.DrawHero), on a dark bed
+  over the wet ground, dark from the bar's upper edge on (Lobby.cs DrawFootBed): its plate is three times as bright as
+  what lies round it. The pluses over the empty places are cream, the arrow of FRIENDS and RECENT
+  is cream. The voice pill is there only with somebody to talk to: in a lobby group or a custom room, or while the note
+  that the microphone was refused runs (VoiceButtons.cs Wanted); it comes and goes in .15 s.
   The far card is a picture of workshops, brick stacks, rain trees and palms under slate clouds
   (Resources/Art/UI/lobby_skyline.png, rendered by Tools/look/monsoon_hall.py, view "yard"): no cranes. The sky's
   reflection (Resources/Art/Sky/lobby_sky.bytes) is baked from the new sky.
   The pictures of the stage's light in the goldens were made in the first game's colours: the tests prove the formulas
   with those (Tests/Editor/StageLightTests.cs) and hold ours to their own rules.
   Tests: Tests/App/LobbyStageLookTests.cs (TheYardIsAMonsoonsYard, EveryStackOnTheGroundLiesOnItsShadow,
-  ThePodiumIsADarkPlateWithAThinLineOnItsShadow, TheLampsLightRunsTowardTheCameraOnTheWetGround),
+  ThePodiumIsADullPlateWithAThinLineOnItsShadow, ASoftShadeLiesUnderEveryShoeAndGoesWithTheFoot,
+  TheLampsLightRunsTowardTheCameraOnTheWetGround), Tests/UI/LobbyTests.cs (ADarkBedLiesBehindPlay),
+  Tests/UI/VoiceButtonsTests.cs (Pill_OnlyWithSomebodyToTalkTo_ComesAndGoesSoftly),
   Tests/App/LobbySceneTests.cs, Tests/Editor/StageLightTests.cs
   (TheLampsColoursAreAMonsoonEvenings, TheSkysFileIsWhatTheSkyGives), Tests/Game/World/LobbyLookTests.cs.
 NEW IN UNITY, no Godot source (the game's own look): THE HEALTH LINE

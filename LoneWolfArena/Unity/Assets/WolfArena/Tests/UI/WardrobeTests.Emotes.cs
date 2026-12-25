@@ -38,7 +38,7 @@ namespace WolfArena.UI.Tests
             w.Items[Emotes.Dhol].EmitPressed();
             Assert.That(stage.Emotes, Is.EqualTo(new[] { Emotes.Dhol }));
             Assert.That(w.ShownEmote, Is.EqualTo(Emotes.Dhol));
-            Assert.That(w.Tag.text, Is.EqualTo("DHOL"));
+            Assert.That(w.Layer.Q<Label>("EmoteShown").text, Is.EqualTo("DHOL"), "its name beside the wheel");
             Assert.That(w.EmotePlaces.Marked, Is.EqualTo(5), "where it lies on the wheel");
             w.ShowKind("lobby");
             Assert.That(stage.Emotes.Last(), Is.EqualTo(Emotes.None), "he stops as another list opens");

@@ -133,11 +133,22 @@ namespace WolfArena.UI.Tests
             UiKit.DrawHero(b, ci, new Vector2(w, h));
             Assert.That(ci.Ops.Count, Is.EqualTo(4), "the plate, its water, the wave line, the outline: no gloss, no arrows");
             var plate = ci.Ops[0];
-            Assert.That(plate.Kind, Is.EqualTo(PolyCanvas.OpKind.ColoredPolygon));
+            Assert.That(plate.Kind, Is.EqualTo(style == "primary" ? PolyCanvas.OpKind.Polygon : PolyCanvas.OpKind.ColoredPolygon));
             AssertPoints(OpPoints(ci, plate), UiKit.HeroPoints(new Rect(0f, 0f, w, h), UiKit.HeroCut(h)), "the plate");
             var tone = style == "light" ? UiKit.LIGHT : style == "dark" ? UiColor.WithAlpha(UiKit.CARD, 0.95f) : UiKit.ACCENT;
             float darker = state == "pressed" ? style == "primary" ? UiKit.TEAL_PRESSED : 0.12f : state == "disabled" ? 0.35f : 0f;
-            AssertColor(plate.Color, UiColor.Darkened(tone, darker), "the plate, one colour");
+            if (style != "primary")
+                AssertColor(plate.Color, UiColor.Darkened(tone, darker), "the plate, one colour");
+            else
+            {
+                // lit from above: the light teal at its upper edge, the main teal where the water stands, one slope
+                Color top = UiColor.Darkened(UiKit.ACCENT_TOP, darker), low = UiColor.Darkened(tone, darker), foot = ci.PointColors[plate.Start + 3];
+                AssertColor(ci.PointColors[plate.Start + 1], top, "its upper edge");
+                AssertColor(ci.PointColors[plate.Start + 2], top, "its upper edge");
+                AssertColor(ci.PointColors[plate.Start + 4], foot, "its foot");
+                AssertColor(Color.Lerp(top, foot, 1f - (float)UiKit.HERO_WATER), low, "where the water stands");
+                AssertColor(ci.PointColors[plate.Start], Color.Lerp(top, foot, UiKit.HeroCut(h) / h), "under its cut");
+            }
             var water = OpPoints(ci, ci.Ops[1]);
             Assert.That(ci.Ops[1].Kind, Is.EqualTo(PolyCanvas.OpKind.ColoredPolygon));
             Assert.That(water[water.Count - 2], Is.EqualTo(new Vector2(w, h)), "down to the plate's foot");

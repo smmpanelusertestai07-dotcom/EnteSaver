@@ -121,6 +121,9 @@ namespace WolfArena.UI
         public const string WAIT_DUEL_FIRST = "WAIT FOR THE DUEL'S ANSWER FIRST";
         public const string PRACTICE_MEMBER_TEXT = "EXIT GROUP to practise on the target dummy: your group's leader picks what it plays.";
 
+        /// <summary>The same for a group member at MONSOON BAY's row.</summary>
+        public const string BAY_MEMBER_TEXT = "EXIT GROUP to walk through the big map: your group's leader picks what it plays.";
+
         /// <summary>confirm_quit's text.</summary>
         public const string QUIT_TEXT = "Your name, outfits, settings and progress stay saved on this phone.";
 
@@ -128,6 +131,13 @@ namespace WolfArena.UI
 
         /// <summary>The word on the button that plays, in the lobby's foot and on the mode page.</summary>
         public const string PLAY = "PLAY";
+
+        /// <summary>The word on it for a DUEL while no friend is in the group: the same button opens the page to invite one.</summary>
+        public const string INVITE = "INVITE A FRIEND";
+
+        /// <summary>Whether a start's reason (StartGate) is only that a friend is missing for the DUEL: PLAY then is bright and says
+        /// INVITE.</summary>
+        public static bool IsInvite(string why) => string.Equals(why, GATE_REASONS["duel_invite"], StringComparison.Ordinal);
 
         /// <summary>The lobby's foot (the game's own arrangement: Tools/ported_from/look.txt): one joined bar at the lower
         /// right, from FOOT_LEFT to FOOT_RIGHT of the width, FOOT_H tall and FOOT_GAP over the lower edge (84 to 96 % of a
@@ -169,10 +179,22 @@ namespace WolfArena.UI
         /// </summary>
         public static readonly bool LAN_SHOWN = false;
 
+        /// <summary>The big map's row among the other ways to play: a walk through it, no mode (its match is in work: BAY_NOTE says so
+        /// at the row's right end).</summary>
+        public static readonly (string kind, string text, string icon) BAY_WAY = ("bay", "MONSOON BAY", "v_zone");
+        public const string BAY_NOTE = "IN WORK";
+
         /// <summary>lobby_dialogs.gd MODE_WAYS: the mode page's other ways to play [kind, caption, icon], under its modes. Not as
-        /// Godot (OWNER CHANGE 15 Dec): PLAY WITHOUT INTERNET ("local") only while LAN_SHOWN, so they are CUSTOM ROOM,
-        /// TRAINING and HOW TO PLAY.</summary>
-        public static readonly ReadOnlyCollection<(string kind, string text, string icon)> MODE_WAYS = ModeWays(LAN_SHOWN);
+        /// Godot: MONSOON BAY first (BAY_WAY), and (OWNER CHANGE 15 Dec) PLAY WITHOUT INTERNET ("local") only while LAN_SHOWN,
+        /// so they are MONSOON BAY, CUSTOM ROOM, TRAINING and HOW TO PLAY.</summary>
+        public static readonly ReadOnlyCollection<(string kind, string text, string icon)> MODE_WAYS = WithTheBay(ModeWays(LAN_SHOWN));
+
+        static ReadOnlyCollection<(string kind, string text, string icon)> WithTheBay(IReadOnlyList<(string kind, string text, string icon)> ways)
+        {
+            var all = new List<(string kind, string text, string icon)>(ways.Count + 1) { BAY_WAY };
+            all.AddRange(ways);
+            return all.AsReadOnly();
+        }
 
         /// <summary>lobby_dialogs.gd MODE_WAYS in Godot's order, without its "local" way (PLAY WITHOUT INTERNET) unless
         /// `lanShown`. (The list is made here, not read from another static field: MODE_WAYS calls this while the
@@ -270,6 +292,18 @@ namespace WolfArena.UI
         public static string TypeName(string t)
         {
             return t != null && GameState.TEAM_TYPE_NAMES.TryGetValue(t, out string word) ? word : "SOLO";
+        }
+
+        /// <summary>The small line under a team type's word on its tile: how many play, or who.</summary>
+        public static string TypeSides(string t)
+        {
+            switch (t)
+            {
+                case "duo": return "2 VS 2";
+                case "squad": return "4 VS 4";
+                case "duel": return "WITH A FRIEND";
+                default: return "1 VS 1";
+            }
         }
 
         /// <summary>tile_node: "A tile's node name: SizeTile_&lt;1|2|4&gt; for the sizes, SizeTile_duel."</summary>
