@@ -74,6 +74,12 @@ namespace WolfArena.Server.Tests
                     Assert.That(mine[kv.Key], Is.EqualTo(change.ours), kv.Key + ": not as Godot on purpose");
                     continue;
                 }
+                if (LISTS_NOT_AS_GODOT.TryGetValue(kv.Key, out var lists))
+                {
+                    Assert.That(Golden.Str(kv.Value), Is.EqualTo(lists.godot), kv.Key + ": Godot's, at the pin");
+                    Assert.That(GodotText(mine[kv.Key]), Is.EqualTo(lists.ours), kv.Key + ": not as Godot on purpose");
+                    continue;
+                }
                 Assert.That(GodotText(mine[kv.Key]), Is.EqualTo(Golden.Str(kv.Value)), kv.Key);
             }
         }
@@ -91,6 +97,15 @@ namespace WolfArena.Server.Tests
             // (it names no diamonds: it also shows while no money part does, gap_doors.txt)
             ["UPDATE_TEXT"] = ("A NEW VERSION OF THE GAME IS OUT. UPDATE IT TO PLAY ONLINE AND USE YOUR COINS AND DIAMONDS: THEY ARE SAFE ON THE SERVER.",
                 "A NEW VERSION OF THE GAME IS OUT. UPDATE IT TO PLAY ONLINE AND USE YOUR COINS: EVERYTHING YOU HAVE IS SAFE ON THE SERVER."),
+        };
+
+        /// The same for lists, as text. TRANSACTIONS > ADDED shows the coins the server gives a new player and every day as well:
+        /// they are coins that were added.
+        static readonly Dictionary<string, (string godot, string ours)> LISTS_NOT_AS_GODOT = new Dictionary<string, (string godot, string ours)>(StringComparer.Ordinal)
+        {
+            ["TX_ADDED_ONLY"] = ("[\"bonus\",\"admin_bonus\"]", "[\"bonus\",\"admin_bonus\",\"start\",\"daily\"]"),
+            ["TX_FILTERS"] = ("{\"added\":[\"buy\",\"test\",\"bonus\",\"admin_bonus\"],\"all\":[],\"matches\":[\"fee\",\"prize\",\"refund\"],\"withdrawals\":[\"withdraw\",\"withdraw_back\"]}",
+                "{\"added\":[\"buy\",\"test\",\"bonus\",\"admin_bonus\",\"start\",\"daily\"],\"all\":[],\"matches\":[\"fee\",\"prize\",\"refund\"],\"withdrawals\":[\"withdraw\",\"withdraw_back\"]}"),
         };
 
         [Test]
