@@ -313,7 +313,7 @@ namespace WolfArena.UI.Tests
             lobby.Dialogs.CloseModal();
             online.Process(0.25);
             Assert.That(desk.Searches, Is.EqualTo(asks + 1), "asked again");
-            desk.Seat(0);
+            desk.Seat((int)MatchMode.Solo);
             Assert.That(lobby.Loads, Is.EqualTo(new[] { true }));
         }
 
