@@ -577,6 +577,8 @@ namespace WolfArena.Game.Tests.World
             Assert.That(container, Does.Contain("half over = top ? half(2.56) * flat : least * least, under = top ? all : flat;"));
             Assert.That(container, Does.Contain("half slope = over * rsqrt(max(over * under, half(0.0001)));"));
             Assert.That(container, Does.Contain("half t = saturate(slope * half(3.7037) - half(0.111111));"));
+            Assert.That(container, Does.Contain("float ceilIn = step(0.4, -side.y) * step(1.0, p.y) * step(p.y, 2.53) * step(abs(p.z), 1.167);"),
+                "the walk-through container's dark is inside its walls (their outer side lies at 1.167 m or beyond)");
         }
     }
 }
