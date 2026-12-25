@@ -14,7 +14,7 @@ namespace WolfArena.Core.Rules.Character
 
         /// A gun change is drawn in the new weapon's own equip time, but never quicker or slower than this (s). The old gun is
         /// on the back at CHANGE_AT of it, and the new one leaves it at DRAW_AT; from the fists the hand has it at TAKE_AT.
-        public const double CHANGE_MIN = 0.25, CHANGE_MAX = 0.8, CHANGE_AT = 0.42, DRAW_AT = 0.52, TAKE_AT = 0.3;
+        public const double CHANGE_MIN = 0.30, CHANGE_MAX = 0.8, CHANGE_AT = 0.44, DRAW_AT = 0.52, TAKE_AT = 0.3;
 
         /// Into the left hand for a throw, and back into both (s).
         public const double THROW_IN = 0.10, THROW_OUT = 0.18;
