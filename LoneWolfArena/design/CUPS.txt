@@ -1,0 +1,24 @@
+CUPS: tournaments that run by themselves (server/src/prize.js, server/src/cups.js)
+===================================================================================
+Everything here is off until the owner turns it on: `cups` (the page and its calls) and, besides, `cups_paid` (a cup
+with an entry). A cup is 1 against 1. Coins are whole rupees of a player's wallet.
+
+HOW IT PAYS (server/src/prize.js; test/prize.test.mjs)
+  in       the entries that were really taken
+  house    10 % of it, rounded down; a cup's own number from 0 to 30
+  places   all the rest, by the number of players:
+             up to 6      100
+             7 to 12      65 / 35
+             13 to 24     50 / 30 / 20
+             25 and more  40 / 25 / 15 / 12 / 8
+           each share rounded down; the rupees that rounding leaves go to place 1
+  same place   those players share what their places bring together, in equal parts
+  outs     only for a mode whose places are for good: an OUT pays 60 % of one entry. A 1 against 1 cup has none
+  THE LAW  house + prizes = in, in every cup, to the coin
+  Entry 10, 10 % for the game:
+    players   in    game   places
+       8       80     8    47, 25
+      12      120    12    71, 37
+      16      160    16    73, 43, 28
+      24      240    24    109, 64, 43
+      32      320    32    117, 72, 43, 34, 22
