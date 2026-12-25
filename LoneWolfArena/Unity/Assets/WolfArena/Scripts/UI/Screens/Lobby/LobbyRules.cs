@@ -122,7 +122,7 @@ namespace WolfArena.UI
         public const string PRACTICE_MEMBER_TEXT = "EXIT GROUP to practise on the target dummy: your group's leader picks what it plays.";
 
         /// <summary>The same for a group member at MONSOON BAY's row.</summary>
-        public const string BAY_MEMBER_TEXT = "EXIT GROUP to walk through the big map: your group's leader picks what it plays.";
+        public const string BAY_MEMBER_TEXT = "EXIT GROUP to play MONSOON BAY: your group's leader picks what it plays.";
 
         /// <summary>confirm_quit's text.</summary>
         public const string QUIT_TEXT = "Your name, outfits, settings and progress stay saved on this phone.";
@@ -179,10 +179,10 @@ namespace WolfArena.UI
         /// </summary>
         public static readonly bool LAN_SHOWN = false;
 
-        /// <summary>The big map's row among the other ways to play: a walk through it, no mode (its match is in work: BAY_NOTE says so
-        /// at the row's right end).</summary>
+        /// <summary>The big map's row among the other ways to play: its match against bots, no mode of the hall (BAY_NOTE at the
+        /// row's right end says what it is).</summary>
         public static readonly (string kind, string text, string icon) BAY_WAY = ("bay", "MONSOON BAY", "v_zone");
-        public const string BAY_NOTE = "IN WORK";
+        public const string BAY_NOTE = "20 PLAYERS, 9 MINUTES,\nAGAINST BOTS";
 
         /// <summary>lobby_dialogs.gd MODE_WAYS: the mode page's other ways to play [kind, caption, icon], under its modes. Not as
         /// Godot: MONSOON BAY first (BAY_WAY), and (OWNER CHANGE 15 Dec) PLAY WITHOUT INTERNET ("local") only while LAN_SHOWN,

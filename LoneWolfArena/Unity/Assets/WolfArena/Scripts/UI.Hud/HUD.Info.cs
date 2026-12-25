@@ -838,6 +838,8 @@ namespace WolfArena.UI.Hud
         /// needs, filled from the clock outwards as rounds are won, and at the plate's foot a thin line for each side's HP.
         void DrawScoreBar(ICanvas2D ci, Vector2 vs, double u)
         {
+            if (arena is Game.Bay.BayMatch)
+                return;                                 // (no rounds and no two sides on the big map: BayHud)
             double cx = vs.x * 0.5;
             int mine = 0, theirs = 0, goal = GameState.ROUNDS_TO_WIN;
             double t = 90.0;

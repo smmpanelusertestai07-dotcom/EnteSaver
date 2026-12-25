@@ -789,7 +789,7 @@ namespace WolfArena.UI.Tests
             Assert.That(Names(ways), Is.EqualTo(new[] { "ModeWay_bay", "ModeWay_rooms", "ModeWay_training", "ModeWay_help" }), "one list for every way to play");
             Assert.That(new[] { ((UiButton)ways[0]).text, ((UiButton)ways[1]).text, ((UiButton)ways[2]).text, ((UiButton)ways[3]).text },
                 Is.EqualTo(new[] { "MONSOON BAY", "CUSTOM ROOM", "TRAINING", "HOW TO PLAY" }));
-            Assert.That(ways[0].Q<Label>("WayNote").text, Is.EqualTo("IN WORK"), "no match there yet: a walk");
+            Assert.That(ways[0].Q<Label>("WayNote").text, Is.EqualTo("20 PLAYERS, 9 MINUTES,\nAGAINST BOTS"), "what a tap starts");
             Assert.That(page.Q("ModePicture").Query<UiButton>().ToList().ConvertAll(b => b.name), Is.EqualTo(new[] { "Help_training", "HallTile_1", "HallTile_2" }),
                 "the picture help and the two halls to pick, no other tile lies on the picture");
             foreach (VisualElement row in rows.Children())
@@ -904,7 +904,7 @@ namespace WolfArena.UI.Tests
             Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo(ServerApi.CLOSED_TEXT));
         }
 
-        /// MONSOON BAY is a row of the list, not a tile on the picture: a tap starts the walk, under TRAINING's conditions.
+        /// MONSOON BAY is a row of the list, not a tile on the picture: a tap starts its match, under TRAINING's conditions.
         [Test]
         public void TheBigMapStartsFromItsRowOfTheList()
         {
@@ -922,7 +922,7 @@ namespace WolfArena.UI.Tests
                 online.Searching = "";
                 view.Dialogs.SelectMode();
                 Button(view.Dialogs.Modal, "ModeWay_bay").EmitPressed();
-                Assert.That(WolfArena.Game.Bay.BayStart.Wanted, Is.True, "the walk");
+                Assert.That(WolfArena.Game.Bay.BayStart.Wanted, Is.True, "the big map");
                 Assert.That(view.Dialogs.Modal, Is.Null, "the page goes");
                 Assert.That(game.Mode, Is.EqualTo("training"), "no mode of its own is kept");
             }

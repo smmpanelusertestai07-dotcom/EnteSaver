@@ -856,3 +856,18 @@ NEW IN UNITY, no Godot source: who answers for the game and who sells its coins,
     IPlatform.OpenUrl, so a test-world build opens nothing (Tests/Server/OpenPlacesTests.cs).
   Tests: SupportRulesTests (The_Foot_Names_Who_Answers_Complaints), InboxPageTests, CoinsPageTests
   (TheLinkToTheSellerShowsWhileCoinsAreSold).
+NEW IN UNITY, no Godot source: MONSOON BAY's match, twenty men on the big map against its water (offline, against bots)
+  THE WATER   Core.Rules/Bay/BayWater.cs: nine places behind dykes break one after the other in an order drawn from the match's
+    number, each told 45 s before; the river rises in four steps, and from 600 s on until no roof is dry. The same numbers as the
+    match server's (Goldens/Match/bay_water.json); in a match on the phone alone the side farthest from the last ones goes first
+    (BayWater.Fair). Water over the knee slows, deep water takes HP (BayWater.Wade, Cost).
+  THE MEN   Core.Rules/Bay/BayRules.cs (BayTown, BayMan): what each knows and wants, his way (BayWays.cs: over the map's way
+    points, one way looked for in a tick), and how two who are far from the player settle a fight (Strength). Game/Bay/BayBots.cs
+    and BayMatchBots.cs: the four to six nearest have their whole bodies with the hall bots' eyes, aim and mistakes, those within
+    120 m are drawn and moved, the others are not drawn.
+  THE THINGS   Core.Rules/Bay/BayLoot.cs: what lies there by the worth of its place, two levels of vests (VEST) and helmets
+    (HELMET); everybody begins with fists. Game/Bay/BayMatchLoot.cs, BayLootView.cs (one mesh, one draw), UI.Hud/BayHudLoot.cs.
+  THE SCREEN   UI.Hud/BayHud.cs, BayMapPage.cs, BayEndPage.cs (the place, WATCH, LAST ONE DRY, LEAVE THE MATCH?); the pause
+    button opens the hall's settings page (App/Scenes/BayEntry.cs), the match waits meanwhile.
+  Tests: Tests/Core.Rules/Bay (BayWaterTests, BayWaterGoldenTests, BayTownTests), Tests/App/Bay (BayWaterViewTests, BayMatchTests,
+  BayEntryTests; BayTableTests prints the table of many whole matches when it is asked for by name).
