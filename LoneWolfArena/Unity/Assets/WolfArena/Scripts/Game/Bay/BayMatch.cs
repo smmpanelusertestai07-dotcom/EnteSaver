@@ -17,6 +17,8 @@ namespace WolfArena.Game.Bay
     public static class BayStart
     {
         public static bool Wanted { get; set; }
+        /// <summary>The next match's seed (0: any), once: the speed test plays always the same one.</summary>
+        public static ulong Seed { get; set; }
 
         public static void Go()
         {
@@ -32,6 +34,13 @@ namespace WolfArena.Game.Bay
             bool was = Wanted;
             Wanted = false;
             return was;
+        }
+
+        public static ulong TakeSeed()
+        {
+            ulong seed = Seed;
+            Seed = 0;
+            return seed;
         }
     }
 
@@ -108,6 +117,7 @@ namespace WolfArena.Game.Bay
             MenTick(FighterMotion.Dt);
             WaterTick(FighterMotion.Dt);
             LootTick(FighterMotion.Dt);
+            MarkTick();
             HitTick();
             WatchTick();
             OverTick();

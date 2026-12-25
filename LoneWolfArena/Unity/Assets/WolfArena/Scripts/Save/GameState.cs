@@ -121,6 +121,7 @@ namespace WolfArena.Save
             "team_names", true,            // TEAM-MATE NAMES: the tags over team-mates in DUO / SQUAD (HudTeam)
             "kill_feed_full", true,        // KILL MESSAGES: FULL (who, how, whom, the gun) / SHORT (who and whom) (HUD.FeedParts)
             "scoreboard_hold", false,      // SCOREBOARD: a TAP on the score opens and closes it / it stands while the score is held (HUD)
+            "bay_landing", -1L,            // MONSOON BAY: the landing chosen last (BayMatch.Choose; -1: none yet)
             "vibrate_enemy_shots", false); // ENEMY GUN SHOTS: a light buzz when an enemy fires within 60 m (HUD.ShotHeard)
         /// Round 8's on / off settings (checked like BOOL_SETTINGS).
         public static readonly ReadOnlyCollection<string> BOOL_SETTINGS_R8 = Array.AsReadOnly(new[] {

@@ -25,6 +25,13 @@ using WolfArena.Game;
 
 namespace WolfArena.UI.Hud
 {
+    /// What the match of a big map has to show on the small map (BayMapPage.cs).
+    public interface IMapPlaces
+    {
+        /// The player's own pin (world x, z), or null.
+        Vector2? Mark { get; }
+    }
+
     public sealed class HudMinimap : IDisposable
     {
         public const double VIEW_M = MapWindow.NEAR;                       // metres shown on a map too big to show whole (view_m)
@@ -115,6 +122,9 @@ namespace WolfArena.UI.Hud
         }
 
         public void QueueRedraw() => canvas.QueueRedraw();
+
+        /// What a big map's match shows on the small map besides (null in the hall).
+        public IMapPlaces Places { get; set; }
 
         readonly MapWindow window = new MapWindow();
 
@@ -382,6 +392,26 @@ namespace WolfArena.UI.Hud
             }
         }
 
+        /// The player's own pin on a big map; beyond the window its head alone, held at the frame.
+        void DrawPin(ICanvas2D ci, Transform2D xf, Vector2 s, bool window, double o)
+        {
+            if (!(Places?.Mark is Vector2 at) || o < 0.05)
+                return;
+            Vector2 p = xf.Xform(at);
+            double x = p.x, y = p.y;
+            if (window)
+                MapWindow.Clamp(ref x, ref y, s.x, EDGE_IN);
+            var to = new Vector2((float)x, (float)y);
+            if ((to - p).sqrMagnitude < 1f)
+            {
+                BayMapPage.Pin(ci, p, 36f, four);
+                return;
+            }
+            ci.DrawCircle(to, 11f, A(UiKit.INK, o));
+            ci.DrawCircle(to, 9f, A(BayMapPage.Marigold, o));
+            ci.DrawCircle(to, 3.6f, A(UiKit.INK, o));
+        }
+
         /// The place that stays dry to the end: a dashed teal ring, from ten seconds before the flood moves until it is closed.
         void DrawGoal(ICanvas2D ci, Transform2D xf, double k, Vector2 s, bool window, double o)
         {
@@ -581,6 +611,7 @@ namespace WolfArena.UI.Hud
             // Teammates (DUO / SQUAD): dots numbered and coloured as the team list's boxes, always.
             HudTeam team = hud.Team;
             DrawMarks(ci, xf, s, part, o);
+            DrawPin(ci, xf, s, part, o);
             AllyMarks(team, xf, allies);
             for (int i = 0; i < allies.Count; i++)
                 Mate(ci, allies[i], s, part, o);

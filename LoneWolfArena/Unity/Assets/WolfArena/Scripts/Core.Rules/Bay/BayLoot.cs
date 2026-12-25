@@ -32,6 +32,9 @@ namespace WolfArena.Core.Rules.Bay
         static readonly string[] GOOD = { "ak", "ar", "sks", "lever", "pistol", "bizon" };
         static readonly string[] BEST = { "groza", "sniper", "kar98k", "ak" };
 
+        /// <summary>How good the guns of a place 0..8 are: 3 the middle one, 2 one beside it, 1 a corner.</summary>
+        public static int Riches(int field) => field == 4 ? 3 : field % 2 == 1 ? 2 : 1;
+
         public readonly BayItem[] Things = new BayItem[MAX];
         public int Count { get; private set; }
         /// <summary>One up with each change: who draws them looks again.</summary>
@@ -56,7 +59,7 @@ namespace WolfArena.Core.Rules.Bay
                     int j = (int)(rng.Randi() % (uint)(i + 1));
                     (free[i], free[j]) = (free[j], free[i]);
                 }
-                int[] share = SHARE[f == BayPlaces.FIELDS ? 3 : f == 4 ? 0 : f % 2 == 1 ? 1 : 2];
+                int[] share = SHARE[f == BayPlaces.FIELDS ? 3 : 3 - Riches(f)];
                 int keep = free.FindIndex(s => s.Worth == 3);
                 if (keep >= 0)                                   // the crate on the keep: a gun of the best, its rounds beside it
                 {

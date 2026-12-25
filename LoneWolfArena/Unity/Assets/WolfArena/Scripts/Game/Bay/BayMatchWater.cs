@@ -179,6 +179,7 @@ namespace WolfArena.Game.Bay
         /// <summary>A test's: the clock stands at t, and all that was to go before is gone.</summary>
         public void ClockTo(double t)
         {
+            Choosing = false;
             if (InBoats && t >= BayTown.BOATS_S)
             {
                 Town.ClockTo(BayTown.BOATS_S - 0.001);

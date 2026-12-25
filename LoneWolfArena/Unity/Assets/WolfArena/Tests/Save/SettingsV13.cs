@@ -14,7 +14,7 @@ namespace WolfArena.Save.Tests
         /// The settings version 13 added, with their defaults.
         public static readonly (string key, object value)[] Added = 
         {
-            ("enemy_outline", true), ("team_names", true), ("kill_feed_full", true), ("scoreboard_hold", false), ("vibrate_enemy_shots", false),
+            ("enemy_outline", true), ("team_names", true), ("kill_feed_full", true), ("scoreboard_hold", false), ("bay_landing", -1L), ("vibrate_enemy_shots", false),
         };
 
         /// This game's settings as version 12 holds them. `file`: the phone's file they were read from, which may name an added key
