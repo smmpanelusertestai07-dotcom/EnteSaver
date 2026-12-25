@@ -293,6 +293,33 @@ namespace WolfArena.Core.Rules.Tests
         }
 
         [Test]
+        public void ANewRoundBeginsWithoutTheFallOfTheOneBefore()
+        {
+            MotionWorld world = Stage();
+            var floor = new GVec3(0f, 0f, 0f);
+            var s = FighterMotion.Spawn(floor, 0f, world);
+            double Falls(ref FighterMotionState f, int ticks)
+            {
+                double most = 0.0;
+                for (int i = 0; i < ticks; i++)
+                {
+                    f = FighterMotion.Step(f, world);
+                    most = Math.Max(most, f.LandDrop);
+                }
+                return most;
+            }
+            s.Position = new GVec3(0f, 6f, 0f);
+            Assert.That(Falls(ref s, 10), Is.Zero);
+            Assert.That(s.OnFloor, Is.False, "he falls");
+            FighterMotion.ResetForRound(ref s, floor, 0.0, world);
+            Assert.That(Falls(ref s, 60), Is.LessThan(0.05), "he stands on his spawn, not fallen from anywhere");
+            Assert.That(s.OnFloor, Is.True);
+            s.Position = new GVec3(0f, 6f, 0f);
+            Assert.That(Falls(ref s, 90), Is.EqualTo(6.0).Within(0.05), "a fall of the new round counts as ever");
+            Assert.That(s.OnFloor, Is.True);
+        }
+
+        [Test]
         public void AStepIsPureAndTheWorldReusable()
         {
             MotionWorld world = Stage();

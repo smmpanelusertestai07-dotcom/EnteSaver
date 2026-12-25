@@ -218,8 +218,8 @@ namespace WolfArena.Core.Rules.Motion
         /// <summary>
         /// reset_for_round(pos, yaw)'s movement part: alive, not knocked, healing or reviving, no ADS or sprint, the
         /// stick at rest, no jump waiting, still, at `position` facing `yaw`, lying (when it lies down) that way and
-        /// level, the drawn body on it, standing at once wherever it fits (set_stance(STAND, true, true)). The body's
-        /// floor state carries on, as Godot's does.
+        /// level, the drawn body on it, standing at once wherever it fits (set_stance(STAND, true, true)). A fall of the
+        /// round before is over; the body's floor state carries on, as Godot's does.
         /// </summary>
         public static void ResetForRound(ref FighterMotionState s, GVec3 position, double yaw, MotionWorld world)
         {
@@ -246,6 +246,8 @@ namespace WolfArena.Core.Rules.Motion
             s.WantJump = false; // CATCH-UP guns
             s.Velocity = new GVec3(0f, 0f, 0f); // CATCH-UP guns
             s.Position = position; // CATCH-UP guns
+            s.WasAir = false;       // (no fall of the round before goes on)
+            s.PeakY = position.y;
             s.AimYaw = yaw; // CATCH-UP guns
             SetStance(ref s, Stance.Stand, world, true, true);
             world.Bodies.Publish(s);

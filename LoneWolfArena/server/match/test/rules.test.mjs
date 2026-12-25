@@ -160,6 +160,24 @@ test('both down within DEATH_SETTLE_S: a draw; later, the first one down loses',
   assert.ok(m.fighters[1].alive, 'nothing hurts once the round is decided');
 });
 
+test('who was put out in the air begins the next round on his spawn with all his HP', () => {
+  const m = makeMatch(MODE.SOLO, 1);
+  m.begin(0);
+  until(m, PHASE.FIGHT);
+  const f = m.fighters[0], b = f.m.body;
+  b.place(b.x, b.y + 6, b.z);
+  run(m, 3);
+  assert.ok(!b.floor && f.alive, 'he falls');
+  kill(m, 0, 1);
+  until(m, PHASE.PREP);
+  run(m, 30);
+  assert.ok(b.floor, 'he stands on his spawn');
+  assert.deepEqual(m.fighters.map((o) => o.hp), [m.rules.hp, m.rules.hp]);
+  b.place(b.x + 3, b.y + 6, b.z);          // (a fall of the new round counts as ever)
+  run(m, ticksOf(2));
+  assert.ok(b.floor && f.hp < m.rules.hp, `${f.hp} HP after a fall of 6 m`);
+});
+
 test('time up: the higher HP wins; under 0.5 apart, a draw', () => {
   const m = makeMatch(MODE.SOLO, 1, { zone: false });
   m.begin(0);

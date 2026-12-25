@@ -8,3 +8,4 @@ scripts/round_rules.gd e54f2ce2 cffc6943   the break's marks (6 s in all): Scrip
 scripts/weapons.gd ead26469 ead26469   NUMBERS_V 4: Scripts/Core.Rules/Combat/Weapons.cs; Goldens/Combat/combat.json and Goldens/Social/rooms_main.txt (made again there) hold it
 scripts/lan.gd ead26469 ead26469   PROTOCOL 6: Scripts/Net.Protocol/Lan/Lan.cs, whose own count goes on from 100: 102; Goldens/Lan (both made again there)
 scripts/cloud.gd ead26469 ead26469   SEEK_KIND "seek5", GSEEK_KIND "gseek5": nothing here (the Unity game searches through the match server, which asks for the same NUMBERS_V)
+scripts/fighter.gd 30115b9b 30115b9b   reset_for_round: a fall of the round before is over, he begins the next one with all his HP (Core.Rules/Motion/FighterMotion.cs ResetForRound, the room's motion.js resetMove; Godot's went on from where he was)

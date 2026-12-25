@@ -642,6 +642,7 @@ export class MoveState {
 export function resetMove(m, N, x, y, z, yaw) {
   m.body.place(x, y, z);
   m.body.vx = 0; m.body.vy = 0; m.body.vz = 0;
+  m.wasAir = false; m.peakY = m.body.y;       // (no fall of the round before goes on)
   m.yaw = yaw;
   m.sprinting = false;
   m.wantJump = false;
