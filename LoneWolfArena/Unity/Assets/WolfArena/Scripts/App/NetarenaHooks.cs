@@ -300,6 +300,8 @@ namespace WolfArena.App
             OnlineMatch match = end != null ? end.Match : null;
             if (end != null)
                 end.Leaving = true;
+            if (end != null && end.Arena != null)
+                end.Arena.Hush();                // (no sting over the lobby that loads)
             OnlineTalk talk = match != null ? match.GetComponent<OnlineTalk>() : null;
             if (talk != null)
                 talk.Leave();                    // (arena.gd leave_session: out of the talk room for good)

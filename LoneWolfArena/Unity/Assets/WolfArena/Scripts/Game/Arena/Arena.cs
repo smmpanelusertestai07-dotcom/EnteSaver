@@ -715,6 +715,7 @@ namespace WolfArena.Game
             }
             bool quiet = QuietStageChange();
             ZoneWarning = ZoneWarningAt(Elapsed, quiet);
+            sounds.Flood(ZoneWarning.Length != 0, RoundRules.STAGE1_S - Elapsed);
             if (Elapsed >= RoundRules.STAGE1_S)
             {
                 if (ZoneState == "stationary")
