@@ -200,15 +200,32 @@ namespace WolfArena.Game
                     if (motion.OnFloor && (Zone.Goal != GVec3.INF || rng.Randf() < 0.3))
                         motion.WantJump = true;
                     Zone.GoalTimer = 0.0;       // and pick a fresh spot inside the zone
+                    if (State == BotRules.S.COVER)
+                        CoverOutOfReach();
                 }
                 stuckTimer = 0.0;
                 lastPos = motion.Position;
             }
         }
 
+        // The game's own (Tools/ported_from/brain.txt): held up a second time on its way to the same cover, it heals where it stands.
+        void CoverOutOfReach()
+        {
+            bool again = heldFrom == CoverPoint;
+            heldFrom = again ? GVec3.INF : CoverPoint;
+            if (!again)
+                return;
+            CoverPoint = GVec3.INF;
+            State = BotRules.S.HEAL;
+            motion.MoveDir = GVec2.ZERO;
+        }
+
+        GVec3 heldFrom = GVec3.INF;     // the cover it was held up on its way to
+
         // reset_for_round: _stuck_timer = 0.0, _last_pos = pos, _detour_t = 0.0 (the motion's reset placed it)
         partial void ResetMoves()
         {
+            heldFrom = GVec3.INF;
             stuckTimer = 0.0;
             lastPos = motion.Position;
             detourT = 0.0;

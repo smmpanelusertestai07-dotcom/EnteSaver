@@ -408,6 +408,38 @@ namespace WolfArena.Game.Tests
             Assert.That(detoured, Is.True, "stuck at the wall: a detour within 5 s");
         }
 
+        [Test]
+        public void ABotThatDoesNotGetToItsCoverHealsWhereItStands()
+        {
+            Bot b = arena.Bot;
+            b.Frozen = false;
+            b.Target = null;
+            b.Place(W(new GVec3(19.5f, 0f, 10f)));
+            b.AimYaw = -Math.PI * 0.5;
+            b.SetHp(b.HpMax * 0.3);
+            Physics.SyncTransforms();
+            b.State = BotRules.S.COVER;
+            b.CoverPoint = new GVec3(30f, 0f, 10f);       // past the hall's east wall
+            int detours = 0;
+            for (int i = 0; i < 900 && b.State == BotRules.S.COVER; i++)   // 15 s
+            {
+                double was = b.DetourT;
+                now += Dt;
+                b.Tick();
+                if (was <= 0.0 && b.DetourT > 0.0)
+                    detours++;
+            }
+            Assert.That(detours, Is.GreaterThanOrEqualTo(1), "held up once, it steps aside and tries again");
+            Assert.That(b.State, Is.EqualTo(BotRules.S.HEAL), "held up once more, it heals there");
+            Assert.That(b.CoverPoint, Is.EqualTo(GVec3.INF));
+            for (int i = 0; i < 30; i++)
+            {
+                now += Dt;
+                b.Tick();
+            }
+            Assert.That(b.Motion.Healing, Is.True, "it heals");
+        }
+
         // A bot 12 m from the player that heard him there and sees nobody, and a shield wall 3 m ahead of it, so far to its side.
         Bot BeforeAWall(float off, out ShieldWall wall, out GVec3 way, long level = 1)
         {
