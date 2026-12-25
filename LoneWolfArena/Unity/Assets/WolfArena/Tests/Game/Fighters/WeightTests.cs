@@ -144,6 +144,40 @@ namespace WolfArena.Game.Tests
             Assert.That(chestOff, Is.LessThan(chest), way + ": cm the chest is off its zone's middle");
         }
 
+        /// <summary>Another of an online match who runs another way than he aims (CharacterModel.ZonesTurn): the room has his hit
+        /// zones along his aim, their head up to 30 cm from where he would be drawn. The body goes that way and its trunk stays
+        /// upright: a shot at the middle of the head that is seen, from where he aims, is a headshot. (A sprint goes ahead.)</summary>
+        [TestCase(-180f, false)]
+        [TestCase(-135f, false)]
+        [TestCase(-90f, false)]
+        [TestCase(-45f, false)]
+        [TestCase(45f, false)]
+        [TestCase(90f, false)]
+        [TestCase(135f, false)]
+        [TestCase(-45f, true)]
+        [TestCase(45f, true)]
+        public void RunningAnotherWayThanHeAimsHisHeadIsDrawnInItsZone(float off, bool sprints)
+        {
+            sprint = sprints;
+            m.ZonesTurn = off * Mathf.Deg2Rad;
+            want = new Vector3(0f, 0f, sprints ? Sprint : Run);
+            Frames(2.5);
+            Vector3 h = Vector3.zero, c = Vector3.zero;
+            Frames(1.2, () =>
+            {
+                h += (Own(Bone("head")) + Vector3.up * 0.025f) / 72f;
+                c += Own((Bone("spine_02") + Bone("spine_03")) * 0.5f) / 72f;
+            });
+            Quaternion back = Quaternion.Euler(0f, -off, 0f);   // (he is turned to his left: his aim is that much to his right)
+            Vector3 head = back * h - Zone(Stance.Stand, 0), chest = back * c - Zone(Stance.Stand, 2);
+            Debug.Log("WolfArena test: WEIGHT turned " + off + (sprints ? " sprinting" : " running") + ": the drawn head " + Cm(head.magnitude) + " cm (" +
+                Cm(new Vector2(head.x, head.y).magnitude) + " across his aim), the chest " + Cm(chest.magnitude) + " cm (" + Cm(new Vector2(chest.x, chest.y).magnitude) +
+                ") off the server's");
+            Assert.That(new Vector2(head.x, head.y).magnitude * 100f, Is.LessThan(12f), "seen from where he aims the head's middle is in its zone (a ball of 12 cm)");
+            Assert.That(head.magnitude * 100f, Is.LessThan(14f), "and next to it from everywhere");
+            Assert.That(chest.magnitude * 100f, Is.LessThan(18f), "the chest is in its zone (18 cm round its middle line)");
+        }
+
         // ------------------------------------------------------------------ the feet
 
         struct Foot

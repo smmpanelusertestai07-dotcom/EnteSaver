@@ -180,13 +180,22 @@ namespace WolfArena.Core.Rules.Character
             Rise = ChestYaw = ShiftForward = ShiftRight = 0.0;
         }
 
-        /// Where the head (its zone's middle) and the chest are for the hit zones: forward and to his right of his feet (m).
-        public static void Zones(double crouch, out double headForward, out double headRight, out double chestForward, out double chestRight)
+        /// Where the head (its zone's middle) and the chest are for the hit zones: forward and to his right of his feet (m), as
+        /// he is drawn: `turn` is how far he is drawn turned off the way his zones face (rad, + = to his left).
+        public static void Zones(double crouch, double turn, out double headForward, out double headRight, out double chestForward,
+            out double chestRight)
         {
-            headForward = GMath.Lerp(-StandHead.z, -CrouchHead.z, crouch);
-            headRight = GMath.Lerp(StandHead.x, CrouchHead.x, crouch);
-            chestForward = GMath.Lerp(-StandChest.z, -CrouchChest.z, crouch);
-            chestRight = GMath.Lerp(StandChest.x, CrouchChest.x, crouch);
+            Turned(GMath.Lerp(-StandHead.z, -CrouchHead.z, crouch), GMath.Lerp(StandHead.x, CrouchHead.x, crouch), turn, out headForward,
+                out headRight);
+            Turned(GMath.Lerp(-StandChest.z, -CrouchChest.z, crouch), GMath.Lerp(StandChest.x, CrouchChest.x, crouch), turn, out chestForward,
+                out chestRight);
+        }
+
+        static void Turned(double forward, double right, double turn, out double ahead, out double aside)
+        {
+            double c = Math.Cos(turn), s = Math.Sin(turn);
+            ahead = forward * c - right * s;
+            aside = right * c + forward * s;
         }
 
         static readonly GVec3 StandHead = Zone(Stance.Stand, 0), CrouchHead = Zone(Stance.Crouch, 0), StandChest = Zone(Stance.Stand, 2),

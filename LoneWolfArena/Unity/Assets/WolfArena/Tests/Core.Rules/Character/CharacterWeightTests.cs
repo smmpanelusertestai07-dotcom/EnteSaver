@@ -307,11 +307,18 @@ namespace WolfArena.Core.Rules.Tests
             {
                 StandInSkeleton.Zone(s, 0, out GVec3 head, out _, out _, out _);
                 StandInSkeleton.Zone(s, 2, out GVec3 chest, out _, out _, out _);
-                W.Zones(s == Stance.Crouch ? 1.0 : 0.0, out double hf, out double hr, out double cf, out double cr);
+                double crouch = s == Stance.Crouch ? 1.0 : 0.0;
+                W.Zones(crouch, 0.0, out double hf, out double hr, out double cf, out double cr);
                 Assert.That(hf, Is.EqualTo(-head.z).Within(1e-6));
                 Assert.That(hr, Is.EqualTo(head.x).Within(1e-6));
                 Assert.That(cf, Is.EqualTo(-chest.z).Within(1e-6));
                 Assert.That(cr, Is.EqualTo(chest.x).Within(1e-6));
+                // drawn a quarter turn to his left: what is ahead of the zones is to his right, what is to their right behind him
+                W.Zones(crouch, Math.PI / 2.0, out hf, out hr, out cf, out cr);
+                Assert.That(hr, Is.EqualTo(-head.z).Within(1e-6));
+                Assert.That(hf, Is.EqualTo(-head.x).Within(1e-6));
+                Assert.That(cr, Is.EqualTo(-chest.z).Within(1e-6));
+                Assert.That(cf, Is.EqualTo(-chest.x).Within(1e-6));
             }
         }
 

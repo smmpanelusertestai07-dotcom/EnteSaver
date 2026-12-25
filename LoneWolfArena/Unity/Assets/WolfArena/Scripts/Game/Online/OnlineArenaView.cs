@@ -1094,6 +1094,7 @@ namespace WolfArena.Game.Online
             if (!f.Alive)
                 return;
             Vector3 muzzle = f.MuzzlePosition;
+            f.Shots++;                      // (OnlineFighters: his drawn body comes to his aim)
             f.Model?.OnFire();              // (remote_shot: the model's kick, OnlineFighters' puppet)
             if (d.Melee)
                 return;                      // (remote_shot: the fists show nothing more)

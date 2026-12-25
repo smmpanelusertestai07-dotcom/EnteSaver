@@ -971,6 +971,137 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(mate.LastMove, Is.EqualTo(Vector2.zero), "a move the room made: no run");
         }
 
+        // `n` frames of 0.05 s in which MATE (slot 1; his aim along -Z) goes on by `dx`, `dz` m a frame from where he is
+        void Go(int n, double dx, double dz, ushort flags = Up, double yaw = 0, double pitch = 0)
+        {
+            for (int k = 0; k < n; k++)
+            {
+                goX += dx;
+                goZ += dz;
+                others[0] = O(1, goX, goZ, flags, yaw: yaw, pitch: pitch);
+                Frame(0.05f);
+            }
+        }
+
+        double goX, goZ;
+
+        // how far MATE's drawn body is turned off his aim (degrees, + = to his left)
+        float OffAim(int slot = 1)
+        {
+            Assert.That(View.Others.TryGet((byte)slot, out MatchShownFighter shown), Is.True);
+            return Mathf.DeltaAngle(fighters.PlaceOf(slot).eulerAngles.y, GodotSpace.YawToUnityDeg((float)shown.Yaw));
+        }
+
+        // The room sends no turn of the body, so another who backed off or ran to the side was drawn gliding backward with his face
+        // and his gun along his aim, while on his own phone he turned round and ran.
+        [TestCase(0.0, 0.2, 180.0)]
+        [TestCase(-0.2, 0.0, 90.0)]
+        [TestCase(0.2, 0.0, -90.0)]
+        [TestCase(0.14, 0.14, -135.0)]
+        [TestCase(0.0, -0.2, 0.0)]
+        public void AnotherTurnsIntoTheWayHeRuns(double dx, double dz, double off)
+        {
+            DuoFighting();
+            goX = goZ = 0;
+            others.Add(O(1, 0, 0));
+            Frame();
+            Go(8, dx, dz, pitch: 0.4);
+            FakeModel mate = Model(1);
+            Assert.That(Mathf.Abs(Mathf.DeltaAngle(OffAim(), (float)off)), Is.LessThan(3f), "0.4 s later he faces the way he runs");
+            Assert.That(mate.LastMove.y, Is.EqualTo((float)(Math.Sqrt(dx * dx + dz * dz) / 0.05)).Within(0.05f), "he runs ahead");
+            Assert.That(mate.LastMove.x, Is.EqualTo(0f).Within(0.25f), "not to the side");
+            Assert.That(Vector3.Angle(mate.LastAimDir, fighters.PlaceOf(1).forward), Is.LessThan(off == 0.0 ? 24f : 3f),
+                "his gun goes round with him, his chest no longer up or down after the aim");
+            Assert.That(arena.FighterAt(1).AimYawGodot, Is.EqualTo(0f).Within(1e-3f), "his aim is where it was");
+        }
+
+        [Test]
+        public void AnotherWhoAimsOrHasJustShotFacesHisAimWhileHeBacksOff()
+        {
+            DuoFighting();
+            goX = goZ = 0;
+            others.Add(O(1, 0, 0));
+            Frame();
+            Go(8, 0, 0.2, Up | OtherFlags.Ads);
+            Assert.That(OffAim(), Is.EqualTo(0f).Within(0.5f), "in the sight he backs off");
+            Assert.That(Model(1).LastMove.y, Is.EqualTo(-4f).Within(0.05f));
+            Go(12, 0, 0.2);
+            Assert.That(Mathf.Abs(OffAim()), Is.GreaterThan(170f), "out of the sight he turns round and runs");
+            arena.TellShot(new MatchShot { Shooter = 1, Weapon = 0, X = 0, Y = 1, Z = -9, What = ShotWhat.Nothing });
+            Go(4, 0, 0.2);
+            Assert.That(OffAim(), Is.EqualTo(0f).Within(0.5f), "a shot turns him to his aim, a half turn in two tenths of a second");
+            Go(4, 0, 0.2);
+            Assert.That(OffAim(), Is.EqualTo(0f).Within(0.5f), "where he stays for a moment");
+            Go(12, 0, 0.2);
+            Assert.That(Mathf.Abs(OffAim()), Is.GreaterThan(170f), "then he runs on");
+            Go(6, 0, 0.2, Up | OtherFlags.Throwing);
+            Assert.That(OffAim(), Is.EqualTo(0f).Within(0.5f), "a throw goes along the aim");
+        }
+
+        [Test]
+        public void AnotherWhoStandsKeepsHisFacingButNeverFarOffHisAim()
+        {
+            DuoFighting();
+            goX = goZ = 0;
+            others.Add(O(1, 0, 0));
+            Frame();
+            Go(3, 0, 0, yaw: 0.5);
+            Assert.That(OffAim(), Is.EqualTo(-0.5f * Mathf.Rad2Deg).Within(0.5f), "he looks round: his feet stay");
+            Assert.That(Model(1).LastMove, Is.EqualTo(Vector2.zero));
+            Go(8, 0, 0, yaw: 1.6);
+            Assert.That(OffAim(), Is.EqualTo(-60f).Within(1f), "farther than that he comes along");
+            Go(8, 0, 0.2);
+            Go(8, 0, 0);
+            Assert.That(Mathf.Abs(OffAim()), Is.EqualTo(60f).Within(1f), "stopped after a run away from his aim he turns back toward it");
+        }
+
+        [Test]
+        public void OutHeFallsTheWayHeRanAndTheNextRoundHasHimOnHisAim()
+        {
+            DuoFighting();
+            goX = goZ = 0;
+            others.Add(O(1, 0, 0));
+            Frame();
+            Go(8, 0, 0.2);
+            Quaternion ran = fighters.PlaceOf(1).rotation;
+            others[0] = O(1, goX, goZ, OtherFlags.Dead | OtherFlags.OnFloor | OtherFlags.Seen, hp: 0);
+            Frame();
+            Assert.That(Model(1).Calls, Has.Member("PlayDeath"));
+            Assert.That(Quaternion.Angle(fighters.PlaceOf(1).rotation, ran), Is.LessThan(0.5f), "he does not spin round as he falls");
+            Round(MatchPhase.Prep, 2, (uint)tick, (uint)tick + 600);
+            others[0] = O(1, 0, 0, Up | OtherFlags.MovedByRoom);
+            Frame();
+            Assert.That(OffAim(), Is.EqualTo(0f).Within(0.5f));
+        }
+
+        [Test]
+        public void WhoComesIntoSightRunningAwayIsDrawnRunningAtOnce()
+        {
+            DuoFighting();
+            goX = goZ = 0;
+            others.Add(O(1, 0, 0));
+            Frame();
+            Go(1, 0, 0.2);
+            Go(1, 0, 0.2);
+            Assert.That(Mathf.Abs(OffAim()), Is.GreaterThan(170f), "no swing round in front of whoever sees him");
+        }
+
+        // A shot is told before the picture has the man on his aim: it leaves from there all the same.
+        [Test]
+        public void AShotOfOneWhoStillTurnsLeavesFromHisAim()
+        {
+            DuoFighting();
+            goX = goZ = 0;
+            others.Add(O(1, 0, 0));
+            Frame();
+            OnlineFighterView mate = arena.FighterAt(1);
+            Assert.That(mate.MuzzlePosition, Is.EqualTo(FakeModel.Muzzle), "on his aim: the model's muzzle");
+            Go(8, 0, 0.2);
+            Vector3 off = mate.MuzzlePosition - GodotSpace.ToUnity(new GVec3((float)goX, 0f, (float)goZ));
+            Assert.That(off.z, Is.GreaterThan(0.2f), "ahead of him along the aim (-Z is Unity's +Z), not behind his back");
+            Assert.That(off.y, Is.EqualTo(OnlineFighterView.MUZZLE_Y).Within(0.05f));
+        }
+
         // the footsteps heard since the calls were cleared, as their dB (each one of footstep_1 .. footstep_4)
         List<string> StepsHeard()
         {
