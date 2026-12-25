@@ -64,6 +64,12 @@ namespace WolfArena.App
         // enabled yet (Camera.main would miss it); Start still runs before the scene's first frame is drawn.
         void Start()
         {
+            if (WolfArena.Game.Bay.BayStart.Take())             // MONSOON BAY was asked for: its own match in this scene
+            {
+                gameObject.AddComponent<BayEntry>();
+                enabled = false;
+                return;
+            }
             var camera = Camera.main;
             if (camera == null)
                 camera = new GameObject("Main Camera", typeof(Camera)) { tag = "MainCamera" }.GetComponent<Camera>();

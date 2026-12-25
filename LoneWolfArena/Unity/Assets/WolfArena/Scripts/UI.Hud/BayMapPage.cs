@@ -1,0 +1,80 @@
+// MONSOON BAY's map as a page: a tap on the small map opens it, a tap anywhere closes it. North is up; the places have their
+// names, the arrow is you.
+using UnityEngine;
+using UnityEngine.UIElements;
+using WolfArena.Core.Rules.Bay;
+using WolfArena.Game.Bay;
+
+namespace WolfArena.UI.Hud
+{
+    public sealed class BayMapPage
+    {
+        static readonly Color Ink = new Color32(0x0E, 0x23, 0x29, 240), Cream = new Color32(0xF3, 0xEB, 0xD8, 255), Teal = new Color32(0x0F, 0xA6, 0x9B, 255);
+        readonly HUD hud;
+        readonly BayMatch match;
+        readonly Canvas2D page;
+        readonly Vector2[] arrow = new Vector2[3];
+
+        public bool Open => page.style.display == DisplayStyle.Flex;
+
+        BayMapPage(HUD hud, BayMatch match)
+        {
+            this.hud = hud;
+            this.match = match;
+            VisualElement small = hud.Minimap.Element;
+            page = new Canvas2D { name = "BayMapPage", pickingMode = PickingMode.Position };
+            page.style.position = Position.Absolute;
+            page.style.left = page.style.top = page.style.right = page.style.bottom = 0f;
+            page.Draw += Draw;
+            page.RegisterCallback<PointerDownEvent>(e => Show(false));
+            page.schedule.Execute(() => { if (Open) page.QueueRedraw(); }).Every(100);
+            small.parent.Add(page);
+            var tap = new VisualElement { name = "BayMapTap", pickingMode = PickingMode.Position };
+            tap.style.position = Position.Absolute;
+            tap.style.left = tap.style.top = tap.style.right = tap.style.bottom = 0f;
+            tap.RegisterCallback<PointerDownEvent>(e => Show(true));
+            small.Add(tap);
+            Show(false);
+        }
+
+        public static BayMapPage Attach(HUD hud, BayMatch match) => hud == null || hud.Minimap == null ? null : new BayMapPage(hud, match);
+
+        public void Show(bool on)
+        {
+            page.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!on)
+                return;
+            hud.ReleaseAll();
+            page.BringToFront();
+            page.QueueRedraw();
+        }
+
+        void Draw(ICanvas2D ci)
+        {
+            Vector2 s = ci.Size;
+            ci.DrawRect(new Rect(Vector2.zero, s), Ink);
+            float side = s.y * 0.94f, k = side / (2f * BayMap.HALF);
+            var at = new Vector2(s.x * 0.5f - side * 0.5f, s.y * 0.03f);
+            Vector2 mid = at + new Vector2(side, side) * 0.5f;
+            ci.DrawTextureRectRegion(match.World.Picture, new Rect(at, new Vector2(side, side)), new Rect(0f, 0f, match.World.Picture.width, match.World.Picture.height), Color.white);
+            foreach (BayPlace p in match.World.Map.Places)
+            {
+                bool big = p.Field >= 0;
+                Vector2 to = mid + new Vector2(p.X, p.Z) * k + new Vector2(1.5f, 1.5f);
+                HudDraw.Text(ci, p.Name, to, big ? 21 : 14, new Color(0f, 0f, 0f, 0.75f), 1, 0, "heavy");
+                HudDraw.Text(ci, p.Name, to - new Vector2(1.5f, 1.5f), big ? 21 : 14, Cream, 1, 0, "heavy");
+            }
+            Vector3 you = match.You.transform.localPosition;
+            Vector2 here = mid + new Vector2(you.x, -you.z) * k;
+            float yaw = (float)match.You.AimYaw;
+            var f = new Vector2(-Mathf.Sin(yaw), -Mathf.Cos(yaw));
+            var r = new Vector2(-f.y, f.x);
+            arrow[0] = here + f * 15f;
+            arrow[1] = here - f * 9f + r * 10f;
+            arrow[2] = here - f * 9f - r * 10f;
+            ci.DrawColoredPolygon(arrow, Teal);
+            HudDraw.Text(ci, "MONSOON BAY", new Vector2(at.x * 0.5f, s.y * 0.10f), 30, Cream, 1, 0, "heavy");
+            HudDraw.Text(ci, "TAP TO CLOSE", new Vector2(at.x * 0.5f, s.y * 0.92f), 20, Cream, 1, 0, "semi");
+        }
+    }
+}
