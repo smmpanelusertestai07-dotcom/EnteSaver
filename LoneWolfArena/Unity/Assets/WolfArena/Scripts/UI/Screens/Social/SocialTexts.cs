@@ -156,6 +156,9 @@ namespace WolfArena.UI
         public static string PanelEmpty(bool searching, string tab) =>
             searching ? "NO PLAYERS MATCH" : (tab == "recent" ? "NO MATCHES PLAYED WITH OTHERS YET" : "NO FRIENDS YET");
 
+        /// <summary>A question that stands, and a "no" (the friends' panel).</summary>
+        public static readonly Color ASKED_MARIGOLD = UiKit.GOLD;
+
         /// <summary>_row's "where": IN YOUR TEAM, IN A MATCH, ONLINE or OFFLINE.</summary>
         public static string Where(bool mate, bool playing, bool on) =>
             mate ? "IN YOUR TEAM" : (playing ? "IN A MATCH" : (on ? "ONLINE" : "OFFLINE"));

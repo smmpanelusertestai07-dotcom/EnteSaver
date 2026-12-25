@@ -37,7 +37,8 @@ namespace WolfArena.UI
         public const string ROW_ID_KEY = "id";
         /// <summary>The place at the end of a team table's row for its REPORT, and the button in it.</summary>
         public const float REPORT_W = 72f;
-        static readonly Vector2 REPORT_ON_ROW = new Vector2(68f, 44f);
+        const float ROW_W = REPORT_W;           // (the plus beside it has the same: ResultsScreen.Friends.cs)
+        static readonly Vector2 ON_ROW = new Vector2(68f, 44f);
 
         UiButton rematch, friend, reportButton;
         long reportT;                   // when the screen came up: the match's end for a report
@@ -78,8 +79,8 @@ namespace WolfArena.UI
         /// <summary>The team tables' rows have a place for REPORT (a "Report" on each TeamRow_i whose player can be reported).</summary>
         bool RowReports => rowReports.Count > 0;
 
-        /// <summary>What the two tables need beside Godot's 1120 for it (as much of it as the screen has).</summary>
-        float ReportRoom => RowReports ? 2f * REPORT_W : 0f;
+        /// <summary>What the two tables need beside Godot's 1120 for it and for the plus (as much of it as the screen has).</summary>
+        float ReportRoom => (RowReports ? 2f * REPORT_W : 0f) + (RowFriends ? 2f * ROW_W : 0f);
 
         void MakeStatus()
         {
@@ -194,19 +195,9 @@ namespace WolfArena.UI
         {
             string id = ReportIdOf(row), who = GV.Str(row.Get("name", ""));
             if (id == "") return null;
-            var b = UiKit.Button(ReportRules.REPORT, 14, "dark", REPORT_ON_ROW);
-            b.name = "Report";
+            UiButton b = RowButton("Report", "dark", DrawFlag);
             b.Pressed += () => Report(id, who);
             return b;
-        }
-
-        /// <summary>The place for it at the row's end (null: nobody to report there, the place stays empty).</summary>
-        static VisualElement ReportPlace(UiButton report)
-        {
-            var place = new VisualElement { pickingMode = PickingMode.Ignore };
-            place.style.alignItems = Align.FlexEnd;
-            if (report != null) place.Add(report);
-            return Share(place, 0f, REPORT_W);
         }
 
         /// <summary>REPORT for `id` (another real player: ReportHooks.CanReport) without a row of his own that has it, left of ADD FRIEND on
@@ -524,11 +515,7 @@ namespace WolfArena.UI
         {
             if (friend == null || friend.Disabled) return;
             var cl = Cl();
-            if (cl != null && cl.RequestFriend(enemyId))
-            {
-                friend.text = "REQUEST SENT";
-                friend.Disabled = true;
-            }
+            if (cl != null && cl.RequestFriend(enemyId)) Asked(enemyId);
             else Say("COULD NOT SEND THE FRIEND REQUEST: TRY AGAIN", UiKit.BAD);
         }
 

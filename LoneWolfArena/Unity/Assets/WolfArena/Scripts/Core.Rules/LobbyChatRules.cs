@@ -68,15 +68,27 @@ namespace WolfArena.Core.Rules
         public const string ROUTE_INVITE = "invite";
         public const string ROUTE_TEAM = "team";
 
-        /// <summary>ADD's place (PRESET_CENTER_RIGHT, offsets -84 / -10 / -14 / 60: 70 x 70 from the right edge's
-        /// middle), its glyph's middle (22 down, 36 px) and its caption's baseline (60 down, heavy 18, outline 4).</summary>
-        public const float ADD_LEFT = -84f;
-        public const float ADD_TOP = -10f;
-        public const float ADD_RIGHT = -14f;
-        public const float ADD_BOTTOM = 60f;
-        public const float ADD_ICON_Y = 22f;
+        /// <summary>The dock at the right edge (not as Godot, where ADD and the social panel's arrow were two small marks far from each
+        /// other): one plate, DOCK_TOP from the edge's middle, ADD its upper half and the arrow its lower one.</summary>
+        public const float DOCK_W = 80f;
+        public const float DOCK_TOP = -60f;
+        public const float DOCK_HALF = 90f;
+
+        /// <summary>Over it the friends who are online, this many at most: their pictures' side, and how far one stands over the
+        /// other.</summary>
+        public const int FACES = 3;
+        public const float FACE = 54f;
+        public const float FACE_STEP = 62f;
+
+        /// <summary>ADD's place, the dock's upper half (Godot: 70 x 70, offsets -84 / -10 / -14 / 60 from the right edge's middle), its
+        /// glyph's middle and size (Godot 22 down, 36 px) and its caption's baseline (Godot 60 down, heavy 18, outline 4).</summary>
+        public const float ADD_LEFT = -DOCK_W;
+        public const float ADD_TOP = DOCK_TOP;
+        public const float ADD_RIGHT = 0f;
+        public const float ADD_BOTTOM = DOCK_TOP + DOCK_HALF;
+        public const float ADD_ICON_Y = 33f;
         public const float ADD_ICON = 36f;
-        public const float ADD_CAPTION_Y = 60f;
+        public const float ADD_CAPTION_Y = 74f;
         public const int ADD_CAPTION_SIZE = 18;
         public const int ADD_CAPTION_OUTLINE = 4;
         public const string ADD_CAPTION = "ADD";

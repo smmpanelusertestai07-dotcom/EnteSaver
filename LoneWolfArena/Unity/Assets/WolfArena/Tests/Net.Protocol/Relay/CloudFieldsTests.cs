@@ -73,6 +73,9 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             ["away"] = "THE HOST IN ANOTHER APP (Rooms/GroupAway.cs, Unity only): who of the group is away, and whether this phone was (gap_away.txt)",
             ["emoteOutMs"] = "EMOTES (Cloud.Emotes.cs, Unity only): when this phone's last one went into the match",
             ["groupEmoteOutMs"] = "EMOTES (Cloud.Emotes.cs, Unity only): when this phone's last one went to the team",
+            ["notReadyIn"] = "READY (Cloud.Ready.cs, Unity only): the team this player says he is not ready in",
+            ["readyPaused"] = "READY (Cloud.Ready.cs, Unity only): he is on another page of the lobby",
+            ["bellOutMs"] = "READY (Cloud.Ready.cs, Unity only): when this phone last rang",
         };
 
         /// The port's own constants, none public, and why each is there.
@@ -82,6 +85,11 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             ["GROUP_EMOTE_KIND"] = "EMOTES (Cloud.Emotes.cs, Unity only): the kind of the line that names an emote in the lobby's team",
             ["EMOTE_RATE"] = "EMOTES (Cloud.Emotes.cs, Unity only): how many a second one player's bucket lets through",
             ["EMOTE_BURST"] = "EMOTES (Cloud.Emotes.cs, Unity only): how many that bucket holds",
+            ["BELL_KIND"] = "READY (Cloud.Ready.cs, Unity only): the kind of the line that rings for a member",
+            ["BELL_S"] = "READY (Cloud.Ready.cs, Unity only): one ring in so many seconds from a player",
+            ["READY_SOON_S"] = "READY (Cloud.Ready.cs, Unity only): a change of one's own word goes out so soon",
+            ["READY_RATE"] = "READY (Cloud.Ready.cs, Unity only): how many changes of a member a second the leader passes on at once",
+            ["READY_BURST"] = "READY (Cloud.Ready.cs, Unity only): how many that bucket holds",
         };
 
         /// The port's own events (public, as the pages listen to them), and why each is there.
@@ -89,6 +97,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         {
             ["EmoteFrom"] = "EMOTES (Cloud.Emotes.cs, Unity only): a player of this match makes one, or stops it",
             ["GroupEmoteFrom"] = "EMOTES (Cloud.Emotes.cs, Unity only): a member of the team makes one in the lobby",
+            ["BellRung"] = "READY (Cloud.Ready.cs, Unity only): a member of the team rings for this player",
         };
 
         /// The mirror naming rule (PLAN 2.9): snake_case, a leading "_" dropped, to PascalCase; consts keep their name.

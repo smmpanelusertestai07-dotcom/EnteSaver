@@ -271,7 +271,8 @@ namespace WolfArena.UI.Tests
             kit.Env.Env.ShowLobby = null;
             VisualElement window = view.Dialogs.Host(new VisualElement { name = "RoomPage" });
             social = SocialOnLobby.Build(view, kit.Game, kit.Link, kit.Env.Env);
-            var plates = new VisualElement[] { social.Panel.Arrow, social.Team.Bar, social.Voice };
+            Assert.That(social.Panel.Arrow.parent, Is.SameAs(social.Panel.Edge), "the arrow stands at the edge, on the lobby's dock");
+            var plates = new VisualElement[] { social.Panel.Edge, social.Team.Bar, social.Voice };
             foreach (VisualElement plate in plates)
             {
                 Assert.That(plate.parent, Is.SameAs(view), plate.name);

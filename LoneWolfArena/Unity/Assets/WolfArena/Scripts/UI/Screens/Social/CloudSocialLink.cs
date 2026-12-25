@@ -93,6 +93,12 @@ namespace WolfArena.UI
         public string SendFriendChat(string id, string text) => cloud.SendFriendChat(id, text);
         public string SendGroupChat(string text) => cloud.SendGroupChat(text);
         public string SendGroupEmote(long emote) => cloud.SendGroupEmote(emote);
+        public bool ReadyWord() => cloud.ReadyWord();
+        public void SetReady(bool on) => cloud.SetReady(on);
+        public void PauseReady(bool on) => cloud.PauseReady(on);
+        public double BellIn() => cloud.BellIn();
+        public string RingBell(IReadOnlyList<string> ids) => cloud.RingBell(ids);
+        public event Action<string> BellRung { add => cloud.BellRung += value; remove => cloud.BellRung -= value; }
         public void MarkRead(string id) => NetChat.MarkRead(id);
         public List<object> GroupMessages(string gid) => NetChat.GroupMessages(gid);
         public long GroupUnread(string gid) => NetChat.GroupUnread(gid);

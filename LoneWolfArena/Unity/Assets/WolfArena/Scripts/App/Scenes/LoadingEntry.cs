@@ -11,7 +11,8 @@ namespace WolfArena.App
     /// Loading) in the scene's UIDocument, with the studio mark on top (IntroSting: a tap on it reaches it through
     /// the document's panel), starts the boot loads (BootLoads) and runs the screen each frame (the mark's frame
     /// with it), with Android back; the screen goes on through ISceneFlow (SceneFlow.GotoLogin: the login or the
-    /// lobby), once the carry-over error, if one is up, is closed. The scene's Main Camera clears to the project's
+    /// lobby), once the carry-over error, if one is up, is closed; what the start does behind it is StartWatch's. The scene's Main
+    /// Camera clears to the project's
     /// near-black clear colour (the screen covers it).
     /// </summary>
     public sealed class LoadingEntry : MonoBehaviour
@@ -36,7 +37,7 @@ namespace WolfArena.App
                 camera.backgroundColor = Palette.ClearColor;
             }
             Document = UiRoot.Create(this);
-            View = new Loading();
+            View = new Loading { WarmUp = StartWatch.Begin };
             Document.rootVisualElement.Add(View);
             View.Ready(new BootLoads(), UiRoot.CanvasSize(new Vector2(Screen.width, Screen.height)));
         }

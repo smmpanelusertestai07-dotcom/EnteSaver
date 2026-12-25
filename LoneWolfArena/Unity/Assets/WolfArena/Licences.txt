@@ -466,3 +466,7 @@ com.unity.ext.nunit 2.0.5 (Unity's build of NUnit)
   Unity Package Distribution License.
 Dotnet/ (dotnet test, from NuGet): NUnit 3.14.0, NUnit3TestAdapter 4.6.0, Microsoft.NET.Test.Sdk 17.14.1
   MIT.
+
+Resources/Art/character/anims_extra2.glb, the clip lobby_easy - how a man stands in the lobby
+  Made for this game with our own script (tools/character/lobby_easy.py; December 2026): written there as keyframes, nothing
+  recorded and nothing copied. Ours (CC0, like the character); the other clips of the file are the Godot game's, as before.

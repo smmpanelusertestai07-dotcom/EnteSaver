@@ -765,7 +765,11 @@ namespace WolfArena.UI.Tests
                     });
                     Assert.That(dialogs.Modal?.Q("AcceptFriendButton"), Is.Not.Null, "the request of " + who);
                 }
-                At("GROUP INVITE sent", () => social.Team.AskFriend(a, WIDE));
+                At("GROUP INVITE sent", () =>
+                {
+                    social.Panel.Open();
+                    social.Team.AskFriend(a, WIDE);
+                });
                 At("GROUP INVITE", () =>
                 {
                     dialogs.CloseModal();
