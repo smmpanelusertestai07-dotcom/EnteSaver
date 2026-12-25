@@ -1193,6 +1193,75 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(HUD.BreakShade(true), Is.GreaterThan(0.9), "while the level goes down");
         }
 
+        /// How a round or the match ended is told by the band's own colour (won, lost, neither), its words read on it before a white
+        /// wall and a black one, and its lower edge is a line of waves.
+        [TestCase("ROUND WON", "won")]
+        [TestCase("VICTORY!", "won")]
+        [TestCase("ROUND LOST", "lost")]
+        [TestCase("DEFEAT", "lost")]
+        [TestCase("DRAW", "level")]
+        [TestCase("TIME UP", "level")]
+        public void TheBandsColourTellsHowItEnded(string title, string how)
+        {
+            arena.PhaseNow = 3;
+            hud.ShowBreak(title, 3, 1, 1, 5, "NORTH");
+            hud.Process((float)RoundRules.BREAK_RESULT_AT + 0.6f);
+            (Color plate, Color ink) = HUD.ResultColors(title);
+            Assert.That(Same(plate, HUD.ResultColors(how == "won" ? "ROUND WON" : how == "lost" ? "ROUND LOST" : "DRAW").plate));
+            foreach (string other in new[] { "ROUND WON", "ROUND LOST", "DRAW" })
+                if (!Same(plate, HUD.ResultColors(other).plate))
+                    Assert.That(HudTeamTests.Apart(plate, HUD.ResultColors(other).plate), Is.GreaterThan(0.12), "told from " + other + "'s at a glance");
+            List<CanvasCall> calls = Drawn();
+            CanvasCall band = calls.Find(c => c.Op == "draw_rect" && Same((Color)c["color"], plate) && ((Rect)c["rect"]).height > 60f);
+            Assert.That(band, Is.Not.Null);
+            Assert.That(((Color)band["color"]).a, Is.EqualTo(plate.a).Within(0.001f), "whole by then");
+            var r = (Rect)band["rect"];
+            Assert.That(r.center.x, Is.EqualTo(hud.Size.x * 0.5f).Within(0.5f));
+            CanvasCall word = calls.Find(c => c.Op == "draw_string" && (string)c["text"] == title);
+            Assert.That(Same((Color)word["modulate"], ink));
+            Assert.That(HudTeamTests.Contrast(ink, HudTeamTests.BeforeTheWorld(plate, Color.white)), Is.GreaterThan(3.0));
+            Assert.That(HudTeamTests.Contrast(ink, HudTeamTests.BeforeTheWorld(plate, Color.black)), Is.GreaterThan(3.0));
+            float[] under = calls.Where(c => c.Op == "draw_polygon").SelectMany(c => (Vector2[])c["points"])
+                .Where(p => p.y > r.yMax + 0.05f && p.y < r.yMax + 20f && p.x > r.xMin && p.x < r.xMax).Select(p => p.y - r.yMax).ToArray();
+            Assert.That(under.Max(), Is.EqualTo(720f * 6f / 960f).Within(0.01f), "the waves hang this deep");
+            Assert.That(under.Length, Is.InRange(40, 200));
+        }
+
+        /// The next round's band: our colour and theirs meet in the middle, the round stands on both, and what is written smaller has
+        /// a dark plate of its own.
+        [TestCase("", "AREA: NORTH")]
+        [TestCase("FINAL ROUND", "FINAL ROUND")]
+        public void TheNextRoundsBandHasBothSidesColours(string sub, string under)
+        {
+            arena.PhaseNow = 3;
+            hud.ShowBreak("ROUND WON", 3, 1, 1, 5, "NORTH", sub);
+            hud.Process((float)RoundRules.BREAK_BAND_AT + 0.05f);
+            Rect Side(Color side)
+            {
+                CanvasCall c = Drawn().Find(k => k.Op == "draw_rect" && Same((Color)k["color"], side) && ((Rect)k["rect"]).height > 80f);
+                Assert.That(c, Is.Not.Null, "the band");
+                return (Rect)c["rect"];
+            }
+            Assert.That(Side(HudDraw.BLUE).xMax, Is.LessThan(hud.Size.x * 0.5f - 5f), "it comes from the left");
+            hud.Process(0.15f);
+            Rect ours = Side(HudDraw.BLUE), theirs = Side(HudDraw.ORANGE);
+            Assert.That(ours.xMax, Is.EqualTo(hud.Size.x * 0.5f).Within(0.1f), "and is there after 0.18 s");
+            Assert.That(theirs.xMin, Is.EqualTo(ours.xMax).Within(0.1f));
+            Assert.That(theirs.width, Is.EqualTo(ours.width).Within(0.1f));
+            Assert.That(ours.yMin, Is.EqualTo(720f * 0.17f).Within(0.1f));
+            List<CanvasCall> calls = Drawn();
+            CanvasCall round = calls.Find(c => c.Op == "draw_string" && (string)c["text"] == "ROUND 5");
+            Assert.That(Same((Color)round["modulate"], Color.white));
+            CanvasCall rim = calls.Find(c => c.Op == "draw_string_outline" && (string)c["text"] == "ROUND 5");
+            Assert.That((int)rim["size"] * Canvas2D.OUTLINE_RADIUS, Is.GreaterThanOrEqualTo(2f), "3 of 960: a strong edge");
+            Assert.That(Same((Color)rim["modulate"], UiKit.INK));
+            CanvasCall small = calls.Find(c => c.Op == "draw_string" && (string)c["text"] == under);
+            Assert.That(Same((Color)small["modulate"], UiKit.TEXT));
+            float half = 0.25f * (int)small["font_size"] * under.Length;
+            Assert.That(calls.Exists(c => c.Op == "draw_rect" && Same((Color)c["color"], HUD.PLATE_INK) && ((Rect)c["rect"]).width >= half * 2f
+                && ((Rect)c["rect"]).width < half * 2f + 20f && ((Rect)c["rect"]).yMax <= ours.yMax + 0.1f), "its plate");
+        }
+
         /// The round counts in the picture it ends: its drop fills from then on and is full long before VICTORY stands there.
         [Test]
         public void TheRoundJustWonFillsItsDropFromTheRoundsEndOn()

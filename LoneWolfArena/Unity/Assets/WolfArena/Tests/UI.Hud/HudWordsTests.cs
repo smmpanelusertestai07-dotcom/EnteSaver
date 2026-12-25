@@ -364,11 +364,11 @@ namespace WolfArena.UI.Hud.Tests
             const string NOTE = "ALLOW THE MIC IN THE LOBBY FIRST";
             side.Voice.Note(NOTE);
             Wait(0.6);
-            Clear("the first round", false, "ROUND ", "1", "FIRST TO 5", "MOVE", "HOLD TO FIRE", "DRAG TO AIM", "TAP: SHIELD WALL", NOTE);
+            Clear("the first round", false, "ROUND 1", "FIRST TO 5", "MOVE", "HOLD TO FIRE", "DRAG TO AIM", "TAP: SHIELD WALL", NOTE);
             Assert.That(Contrast(words.Find(w => w.Text == NOTE)), Is.GreaterThanOrEqualTo(4.5), "small letters");
             side.Hud.NetLink = null;
             Wait(0.1);
-            Clear("the first round against bots", false, "ROUND ", "1", "FIRST TO 5");
+            Clear("the first round against bots", false, "ROUND 1", "FIRST TO 5");
         }
 
         [Test]
@@ -566,7 +566,8 @@ namespace WolfArena.UI.Hud.Tests
             hud.MatchOver = true;
             hud.ShowBreak(word, 2, 1, fallen ? -1 : 1, 4, "CARGO CAGE", "MATCH POINT!");
             Wait(0.6);
-            Clear("the round's last picture", false, !fallen ? "HEADSHOT" : squad ? HUD.BEATEN_BY : "WATCHING ");
+            Clear("the round's last picture", false, !fallen ? "HEADSHOT" : squad ? "FINISHED" : "WATCHING ");
+            Assert.That(words.Exists(w => w.Text == HUD.BEATEN_BY), Is.False, "the card at the lower left has said it");
             Assert.That(controls.Exists(c => c.Id == "fire_r"), Is.EqualTo(!fallen), "FIRE");
             Assert.That(!fallen || controls.Count == 0 && !panels.Exists(p => p.Id == "the gun's panel"), "nothing to press for a fallen man");
             Wait(RoundRules.BREAK_RESULT_AT + 0.7 - 0.6);        // (between two steps: nothing fades in or out)
@@ -575,7 +576,7 @@ namespace WolfArena.UI.Hud.Tests
             // (the hall is seen behind it, and the buttons: it stands clear of them as the bands before and after it do)
             Clear("the score", false, word, squad ? "YOUR TEAM" : MINE, squad ? "THE OTHER TEAM" : THEIRS);
             Wait(RoundRules.BREAK_BAND_AT - RoundRules.BREAK_TICK_AT);
-            Clear("the next round's band", false, "ROUND ", "4", "MATCH POINT!");
+            Clear("the next round's band", false, "ROUND 4", "MATCH POINT!");
             Assert.That(!fallen || controls.Count == 0, "his buttons wait for the next prep");
 
             side.Player.AliveNow = side.Me.AliveNow = true;

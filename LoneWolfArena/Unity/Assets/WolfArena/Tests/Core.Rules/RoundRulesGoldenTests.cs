@@ -101,6 +101,14 @@ namespace WolfArena.Core.Rules.Tests
                     Assert.That(RoundRules.ZONE_START_DIAG, Is.EqualTo(0.457));
                     continue;
                 }
+                int mark = Array.IndexOf(BreakMarks, name);
+                if (mark >= 0)
+                {
+                    // (the marks inside the break are the app's own: RoundRules, Tools/ported_from/numbers.txt)
+                    Assert.That((double)RulesGolden.Value(row[1]), Is.EqualTo(GodotsBreak[mark + 1]), name);
+                    Assert.That((double)ours[name], Is.EqualTo(new[] { 0.9, 2.2, 2.9, 4.2 }[mark]), name);
+                    continue;
+                }
                 m.Value(name, "value", RulesGolden.Value(row[1]), ours[name]);
             }
             Assert.That(rows.Count, Is.EqualTo(ours.Count));
@@ -242,6 +250,22 @@ namespace WolfArena.Core.Rules.Tests
             m.AssertNone(n, all);
         }
 
+        static readonly string[] BreakMarks = { "BREAK_RESULT_AT", "BREAK_SCORE_AT", "BREAK_TICK_AT", "BREAK_BAND_AT" };
+        static readonly double[] GodotsBreak = { 0.0, 1.2, 2.6, 3.3, 4.7, 6.0 };
+        static readonly double[] OursBreak = { 0.0, RoundRules.BREAK_RESULT_AT, RoundRules.BREAK_SCORE_AT, RoundRules.BREAK_TICK_AT,
+            RoundRules.BREAK_BAND_AT, RoundRules.BREAK_S };
+
+        /// The moment of our break that is as far between its two marks as `t` is between Godot's: the marks are ours, what happens
+        /// between them is Godot's.
+        static double InOurs(double t)
+        {
+            for (int i = 0; i + 1 < GodotsBreak.Length; i++)
+                if (t >= GodotsBreak[i] && t < GodotsBreak[i + 1])
+                    return Math.Min(OursBreak[i] + (t - GodotsBreak[i]) * (OursBreak[i + 1] - OursBreak[i]) / (GodotsBreak[i + 1] - GodotsBreak[i]),
+                                    OursBreak[i + 1] - 1e-12);
+            return t;
+        }
+
         [Test]
         public void TheBreakIsGodots()
         {
@@ -253,7 +277,7 @@ namespace WolfArena.Core.Rules.Tests
             {
                 double t = (double)RulesGolden.Value(row[0]);
                 string label = "break_step(" + RulesGolden.Show(t) + ")";
-                m.Value(label, "out", RulesGolden.Text(row[1]), RoundRules.BreakStep(t));
+                m.Value(label, "out", RulesGolden.Text(row[1]), RoundRules.BreakStep(InOurs(t)));
                 m.Log(label, RulesGolden.Log(row[2], SCRIPT), log.Take());
                 n++;
             }
@@ -264,7 +288,7 @@ namespace WolfArena.Core.Rules.Tests
                 double t = (double)RulesGolden.Value(row[0]);
                 long before = (long)RulesGolden.Value(row[1]), after = (long)RulesGolden.Value(row[2]);
                 string label = "break_score(" + RulesGolden.Show(t) + ", " + RulesGolden.Show(before) + ", " + RulesGolden.Show(after) + ")";
-                m.Value(label, "out", RulesGolden.Value(row[3]), RoundRules.BreakScore(t, before, after));
+                m.Value(label, "out", RulesGolden.Value(row[3]), RoundRules.BreakScore(InOurs(t), before, after));
                 m.Log(label, RulesGolden.Log(row[4], SCRIPT), log.Take());
                 n++;
             }
