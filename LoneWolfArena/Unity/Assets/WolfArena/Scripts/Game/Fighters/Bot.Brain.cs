@@ -164,6 +164,7 @@ namespace WolfArena.Game
             TrackTime = 0.0;
             ResetFight();
             ResetHunt();
+            Peek.ResetForRound();
             CoverPoint = GVec3.INF;
             WanderPoint = GVec3.INF;
             ResetMoves();
@@ -243,8 +244,10 @@ namespace WolfArena.Game
                 return;
             }
             Decide(delta);
+            if (State != BotRules.S.ENGAGE)
+                Peek.Stop();
             // (it lay or crouched for a fight that is over: it would crawl through the hall until the next)
-            if (!SeeTarget && State != BotRules.S.HEAL && motion.Stance != MotionStance.Stand && Now() - LastSeenTime > BotRules.UP_AGAIN_S)
+            if (!SeeTarget && State != BotRules.S.HEAL && !Peek.On && motion.Stance != MotionStance.Stand && Now() - LastSeenTime > BotRules.UP_AGAIN_S)
                 TakeStance(MotionStance.Stand);
             if (BreaksTheWall(delta))
             {
@@ -255,6 +258,7 @@ namespace WolfArena.Game
             if (ZonePressure(delta))
             {
                 // Get inside the safe zone first; keep shooting on the way if the enemy is in sight.
+                Peek.Stop();
                 Hunt.StopLooking();
                 throwLeft = 0.0;
                 if (motion.Healing)
@@ -406,7 +410,8 @@ namespace WolfArena.Game
         /// _decide(delta): low (under 42 % HP) with a medkit, every 3 s at most: a shield wall toward the target in sight
         /// and the heal behind it (the level's shield chance), else to cover (_find_cover) to heal there; under fire in
         /// the open (hit in the last 0.25 s, the target over 5 m away) a wall toward the shooter a third as often; then
-        /// ENGAGE the target in sight, CHASE where it was last seen or heard (12 s; SEARCH once there), else SEARCH.
+        /// ENGAGE the target in sight (or from behind a cover: Bot.Peek.cs), CHASE where it was last seen or heard (12 s; SEARCH once
+        /// there), else SEARCH.
         /// HEAL ends when shot at with the target in sight.
         /// </summary>
         public void Decide(double delta)
@@ -425,6 +430,11 @@ namespace WolfArena.Game
             if (low && Medkits > 0 && State != BotRules.S.COVER && decisionTimer <= 0.0)
             {
                 decisionTimer = 3.0;
+                if (Peek.Hidden)
+                {
+                    State = BotRules.S.HEAL;        // behind a cover already: there
+                    return;
+                }
                 if (SeeTarget && Shields > 0 && shieldCooldown <= 0.0 && rng.Randf() < P.Shield)
                 {
                     shieldCooldown = 8.0;
@@ -442,6 +452,11 @@ namespace WolfArena.Game
             }
             if (State == BotRules.S.COVER)
                 return;
+            if (Peek.On)
+            {
+                State = BotRules.S.ENGAGE;          // (from behind its cover, in sight of him or not: Bot.Peek.cs)
+                return;
+            }
             if (SeeTarget && Shields > 0 && shieldCooldown <= 0.0 && Now() - LastAttackedTime < 0.25
                 && motion.Position.DistanceTo(Pos(Target)) > 5.0 && rng.Randf() < P.Shield * 0.3)
             {
