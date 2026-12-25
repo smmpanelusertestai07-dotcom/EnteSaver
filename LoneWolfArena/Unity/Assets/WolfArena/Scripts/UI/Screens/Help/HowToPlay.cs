@@ -148,7 +148,7 @@ namespace WolfArena.UI
         }
 
         /// <summary>What PLAY THE LESSON is, beside its button.</summary>
-        public const string LESSON_LINE = "One round that shows you every button. It ends in a win.";
+        public const string LESSON_LINE = "One short round: move, aim, fire, wall. It ends in a win.";
 
         /// <summary>PLAY THE LESSON over the page `body` where it is open in a lobby: the led first round again (not Godot's). Over a
         /// match, and in no lobby, there is none.</summary>

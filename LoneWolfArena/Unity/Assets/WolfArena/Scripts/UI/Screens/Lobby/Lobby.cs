@@ -681,7 +681,7 @@ namespace WolfArena.UI
                     Dialogs.Notice(LobbyRules.TEAM_LATER_TITLE, LobbyRules.TEAM_LATER_TEXT);
                     break;
                 case "training_team":
-                    var team = LobbyRules.OfflineMatch(size, "training", LobbyRules.Difficulty(game),
+                    var team = LobbyRules.OfflineMatch(size, "training", easyOnce ? 0 : LobbyRules.Difficulty(game),
                         GV.Str(game.Profile.Get("name", "")), GV.Str(game.Profile.Get("bundle", "")));
                     if (!GameScenes.ArenaIn(team))
                     {
@@ -801,14 +801,27 @@ namespace WolfArena.UI
                 LessonStart.Take();             // (a paid challenge holds this phone: LoadMatch said so)
         }
 
-        // PLAY presses itself once the lobby stands with nothing open over it: as the mode card says, or for a real player whatever it says.
+        bool easyOnce;                  // the match PLAY starts now has its bots on EASY, whatever BOT LEVEL says
+
+        // PLAY presses itself once the lobby stands with nothing open over it: as the mode card says, or for a real player whatever it
+        // says, or for the first team fight against bots: they are on EASY this once, his BOT LEVEL stays as it is.
         void PlayAfterLesson()
         {
-            bool real = afterLesson == LessonAfter.RealPlayer;
+            bool real = afterLesson == LessonAfter.RealPlayer, squad = afterLesson == LessonAfter.Squad;
             afterLesson = LessonAfter.Nothing;
             var game = Game;
             if (game == null)
                 return;
+            if (squad)
+            {
+                game.TeamSize = 4;
+                game.Duel = false;
+                Dialogs.Choose("training");
+                easyOnce = true;
+                PressStart();
+                easyOnce = false;
+                return;
+            }
             if (real && !LobbyRules.FindsAPlayer(LobbyRules.StartRoute(game.Mode, game.TeamSize, GameState.TEAMS_ONLINE, GroupPlayers(), game.Duel)))
             {
                 game.TeamSize = 1;

@@ -1,6 +1,6 @@
 // EditMode tests of the way into the led first round and out of it (Lobby.StartLesson, LobbyRules.IsLessonRoute, HowToPlay.AddLesson,
 // LessonScene): a new player's first PLAY is the lesson on every way that would begin a match, who has played or left it never gets
-// it again by itself, PLAY A REAL PLAYER at its end presses PLAY in the lobby, HOW TO PLAY has its button, and SKIP and the last page
+// it again by itself, PLAY A REAL PLAYER and 4 VS 4 WITH BOTS at its end press PLAY in the lobby, HOW TO PLAY has its button, and SKIP and the last page
 // stand where a thumb finds them.
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -233,6 +233,34 @@ namespace WolfArena.UI.Tests
             Assert.That(LessonStart.Asked, Is.False, "and not the lesson again");
         }
 
+        /// 4 VS 4 WITH BOTS: the team's match on this phone, its bots on EASY this once; the BOT LEVEL he chose stays his.
+        [Test]
+        public void FourAgainstFourWithBotsStartsByItself_OnEasyThisOnce([Values("lonewolf", "training")] string mode, [Values(0L, 1L, 2L)] long level)
+        {
+            game.FinishLesson();
+            Choose(mode, 1, true);
+            game.Settings["difficulty"] = level;
+            long was = game.BotLevel();
+            LessonStart.Next(LessonAfter.Squad);
+            var view = Make();
+            for (int f = 0; f < 60 && view.Match == null; f++)
+                view.Process(1.0 / 60.0);
+            Assert.That(view.Match, Is.Not.Null, "it loads");
+            Assert.That(online.Starts, Is.Empty, "nobody is searched for");
+            Assert.That((game.Mode, game.TeamSize, game.Duel), Is.EqualTo(("training", 4, false)));
+            var roster = (List<object>)game.TeamMatch["roster"];
+            Assert.That(roster, Has.Count.EqualTo(8));
+            foreach (GDict who in roster)
+                Assert.That(who["diff"], Is.EqualTo(0L), "EASY");
+            Assert.That((game.Settings["difficulty"], game.BotLevel()), Is.EqualTo(((object)level, was)), "his BOT LEVEL");
+            Assert.That(LessonStart.Asked, Is.False, "and not the lesson again");
+
+            // the next one he starts himself has the level he chose
+            view = Make();
+            view.StartButton.EmitPressed();
+            Assert.That(((GDict)((List<object>)game.TeamMatch["roster"])[7])["diff"], Is.EqualTo((long)LobbyRules.Difficulty(game)));
+        }
+
         [Test]
         public void ADuoSearchHeHadChosenStaysOne()
         {
@@ -322,22 +350,30 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
-        public void TheLastPageHasTwoWaysOn()
+        public void TheLastPageHasThreeWaysOn([Values(960f, 1280f, 1600f)] float wide)
         {
-            int played = 0, later = 0;
-            var page = LessonScene.WonPage(() => played++, () => later++);
+            int played = 0, team = 0, later = 0;
+            var page = LessonScene.WonPage(() => played++, () => team++, () => later++);
             Assert.That(page.Q<Label>("LessonWonTitle").text, Is.EqualTo("VICTORY"));
             var play = page.Q<UiButton>("LessonPlay");
+            var four = page.Q<UiButton>("LessonSquad");
             var wait = page.Q<UiButton>("LessonLater");
+            Assert.That(four.text, Is.EqualTo("4 VS 4 WITH BOTS"));
             play.EmitPressed();
+            four.EmitPressed();
             wait.EmitPressed();
-            Assert.That((played, later), Is.EqualTo((1, 1)));
-            using var window = new GodotWindow(fonts, 1280, 720);
+            Assert.That((played, team, later), Is.EqualTo((1, 1, 1)));
+            using var window = new GodotWindow(fonts, (int)wide, 720);
             window.Show(page);
             window.LayOut();
-            Assert.That(play.worldBound.height, Is.GreaterThan(wait.worldBound.height), "one is the way, the other is small");
-            Assert.That(play.worldBound.width, Is.GreaterThan(2f * wait.worldBound.width));
-            Assert.That(window.Root.worldBound.Contains(play.worldBound.max) && window.Root.worldBound.Contains(wait.worldBound.max), Is.True);
+            Rect a = play.worldBound, b = four.worldBound, c = wait.worldBound;
+            Assert.That(b.size, Is.EqualTo(new Vector2(440f, 72f)));
+            Assert.That((b.yMin - a.yMax, c.yMin - b.yMax), Is.EqualTo((8f, 8f)), "one under the other, a gap between them");
+            Assert.That(a.height, Is.GreaterThan(b.height), "one is the way ...");
+            Assert.That(b.height, Is.GreaterThan(c.height), "... and LATER is small");
+            Assert.That(a.width, Is.GreaterThan(2f * c.width));
+            Assert.That(page.Q<Label>("LessonWonTitle").worldBound.yMin, Is.GreaterThanOrEqualTo(0f));
+            Assert.That(window.Root.worldBound.Contains(a.max) && window.Root.worldBound.Contains(c.max), Is.True);
         }
     }
 }
