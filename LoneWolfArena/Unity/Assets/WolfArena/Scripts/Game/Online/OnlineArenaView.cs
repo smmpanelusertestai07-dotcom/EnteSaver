@@ -334,6 +334,7 @@ namespace WolfArena.Game.Online
         public void Step(float delta)
         {
             Bind();
+            sounds.Tick(delta);
             for (int i = 0; i < fighters.Count; i++)
                 ((OnlineFighterView)fighters[i]).Refresh();
             DrawOwnShots();
@@ -772,7 +773,9 @@ namespace WolfArena.Game.Online
             Play("countdown_go", 0.0);
         }
 
-        // _end_round / _end_team_round: the pause closes, the HUD lets go and stops, the break's show and stings (the
+        readonly RoundSounds sounds = new RoundSounds();
+
+        // _end_round / _end_team_round: the pause closes, the HUD lets go and stops, the break's show and sounds (the
         // match's end: its band and stings come with the RESULT, right after: TellEnded), the 1 vs 1's banner.
         void EndRound(in MatchRoundInfo r, bool decided)
         {
@@ -801,12 +804,8 @@ namespace WolfArena.Game.Online
             roundWon = won;
             SoloBanner();
             keptPick.Write();               // (nobody moves now)
-            if (decided)
-                return;
-            if (won)
-                Play("victory_sting", 0.0);
-            else if (!draw)
-                Play("defeat_sting", 0.0);
+            if (!decided)
+                sounds.RoundOver(draw ? 0 : won ? 1 : -1, false, RoundSub(r.Round + 1) != "");
         }
 
         // arena.gd _end_round's banner (the 1 vs 1): the player's kill of the opponent, or the line of an opponent gone by
@@ -872,7 +871,7 @@ namespace WolfArena.Game.Online
                 if (!TeamMode)
                 {
                     Hud?.ShowResult("VICTORY!", line);
-                    Play("victory_sting", 0.0);
+                    sounds.RoundOver(1, true, false);
                 }
                 Hud?.ShowCenter("OPPONENT LEFT", 2.5f, Color.white, 80, "YOU WIN");
                 return;
@@ -897,10 +896,7 @@ namespace WolfArena.Game.Online
                 Hud?.ShowResult("VICTORY!", line);
             else
                 Hud?.ShowResult("DEFEAT", line);
-            if (roundMine)
-                Play("victory_sting", 0.0);
-            else if (!roundDraw)
-                Play("defeat_sting", 0.0);
+            sounds.RoundOver(draw ? 0 : won ? 1 : -1, true, false);
         }
 
         // the deciding round ended on the fight's clock (_timeout): its time ran out and two sides or more still had
@@ -1123,7 +1119,7 @@ namespace WolfArena.Game.Online
             if (e.What == ShotWhat.Map || e.What == ShotWhat.Wall)
             {
                 Vector3 normal = SurfaceAt(muzzle, end, out Collider col);
-                Effects.Impact(this, end, normal);
+                Effects.Impact(this, end, normal, muzzle);
                 Effects.ImpactSound(this, end, col);
             }
             NearMiss(f, end, e.What == ShotWhat.Fighter);
@@ -1293,7 +1289,7 @@ namespace WolfArena.Game.Online
                     break;
                 case ShotWhat.Map:
                     Vector3 normal = SurfaceAt(muzzle, end, out Collider col);
-                    Effects.Impact(this, end, normal);
+                    Effects.Impact(this, end, normal, muzzle);
                     Effects.ImpactSound(this, end, col);
                     break;
             }
@@ -1335,7 +1331,7 @@ namespace WolfArena.Game.Online
                 else if (met && at.collider.GetComponentInParent<ShieldWall>() != null)
                     Effects.ShieldHit(this, end, at.normal);
                 else if (met)
-                    Effects.Impact(this, end, at.normal);
+                    Effects.Impact(this, end, at.normal, muzzle);
             }
         }
 
@@ -1563,7 +1559,10 @@ namespace WolfArena.Game.Online
                 {
                     knocksOf[by.Slot]++;
                     if (by.IsPlayer)
+                    {
                         Hud?.KnockBanner(victim.DisplayName);
+                        sounds.Knock();
+                    }
                 }
                 TeamFeed(by, victim, cause, e.Headshot, "KNOCKED", e.Weapon);
                 Mark(GStr.Format("knocked: slot %d", (long)e.Victim));
@@ -1579,7 +1578,10 @@ namespace WolfArena.Game.Online
                 if (by == victim)
                     by = null;
                 if (enemy && by.IsPlayer)
+                {
                     Hud?.KillBanner(victim.DisplayName, e.Headshot);
+                    sounds.Kill(RoundIndex);
+                }
                 TeamFeed(by, victim, cause, e.Headshot, "", e.Weapon);
                 Mark(GStr.Format("out: slot %d", (long)e.Victim));
                 return;

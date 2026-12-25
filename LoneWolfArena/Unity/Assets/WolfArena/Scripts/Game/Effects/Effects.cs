@@ -64,8 +64,12 @@ namespace WolfArena.Game
         /// HIDDEN_HOLE: an empty slot, no size, far below (Transform3D(ZERO, ZERO, ZERO, (0, -1000, 0))).
         public static readonly Vector3 HIDDEN_HOLE_ORIGIN = new Vector3(0f, -1000f, 0f);
         /// The player's hit splash (round 8): a few red splat sprites reused in turn, never made per hit.
-        public const int SPLASH_POOL = 4;
-        public const double SPLASH_LIFE = 0.25;
+        /// The player's own hit: a soft round glow where the bullet landed, for SPLASH_LIFE s, so wide at its first and its last (m); as
+        /// many at once as a shotgun has pellets on somebody (OWN: the Godot game's is a small red blot, four at once, for 0.25 s).
+        public const int SPLASH_POOL = 8;
+        public const double SPLASH_LIFE = 0.12;
+        public const float SPLASH_FROM = 0.25f, SPLASH_TO = 0.55f;
+        const float SPLASH_QUAD = 0.3f;
         public const int IMPACT_GAP_MS = 70;
 
         /// What the shield wall's bags throw about, the game's own (Tools/ported_from/own_look.txt; the Godot game's wall threw
@@ -84,19 +88,15 @@ namespace WolfArena.Game
         public static readonly Color SAWDUST = new Color(0.76f, 0.64f, 0.48f, 0.55f);
         public static readonly Color SPARK = new Color(1.0f, 0.75f, 0.35f, 1f);
 
-        /// An explosion's smoke, the game's own too: brown and grey, drawn over what is behind it (the Godot game added light, and
-        /// its smoke was white).
-        public static readonly Color SMOKE = new Color(0.54f, 0.49f, 0.42f, 0.5f);
         public const double ELIMINATED_S = 1.6;
 
         /// Resources names: the muzzle and glow sprites (world: Art/Textures) and the splat (the hud lane's copy of
         /// assets/ui/icons/v_splat.png, which hud.gd draws too: Art/Hud). The shader of _mat's materials.
         public const string MuzzleTexture = "Art/Textures/muzzle_flash";
         public const string GlowTexture = "Art/Textures/glow";
-        public const string SplashTexture = "Art/Hud/v_splat";
         public const string EffectShader = "WorldEffect";
 
-        public static Texture2D MuzzleTex, GlowTex, SplashTex;
+        public static Texture2D MuzzleTex, GlowTex;
         public static bool LightsEnabled = true;
         /// Share of each burst's particles that are made (they are CPU-simulated), see Configure().
         public static double ParticleShare = 1.0;
@@ -124,6 +124,7 @@ namespace WolfArena.Game
         // the same materials by what a call of Mat gives (its key text is new strings: made once a material, not at each spark)
         static readonly Dictionary<Look, Material> looks = new Dictionary<Look, Material>();
         static readonly Dictionary<Look, Material> puffLooks = new Dictionary<Look, Material>();
+        static readonly Dictionary<Look, Material> streakLooks = new Dictionary<Look, Material>();
         static readonly Dictionary<Vector3, Mesh> boxes = new Dictionary<Vector3, Mesh>();
         static readonly Dictionary<Vector2, Mesh> quads = new Dictionary<Vector2, Mesh>();
         static readonly List<EffectsRunner> runners = new List<EffectsRunner>();
@@ -131,8 +132,8 @@ namespace WolfArena.Game
         static Material holeMat, splashMat, flashMat, flashLate, trailMat, trailFoe;
         static readonly Mesh[] flashQuads = new Mesh[4];
         static Texture2D holeTex;
-        static Mesh ballMesh, splashQuad, trailStrip;
-        static long impactMs;
+        static Mesh lightSpot, burnSpots, splashQuad, trailStrip;
+        static long impactMs, splashMs;
         static MaterialPropertyBlock block;
         static readonly int ModulateId = UnityEngine.Shader.PropertyToID("_Modulate");
 
@@ -214,6 +215,28 @@ namespace WolfArena.Game
 
         public const string PUFFS = "|puffs";
 
+        /// The material of a burst of streaks (EffectBurst.Streaks), one for each colour of their edge: drawn over the picture, as a trail.
+        public static Material StreakMat(Color edge)
+        {
+            var look = new Look(edge, false, null, false);
+            if (!streakLooks.TryGetValue(look, out Material m) || m == null)
+            {
+                streakLooks[look] = m = NewMaterial(MatKey(edge, false, null, false) + STREAKS, STREAK_CORE, false, null, 5f);
+                m.SetVector(ModulateId, new Vector4(edge.r, edge.g, edge.b, 1f));
+            }
+            return m;
+        }
+
+        public const string STREAKS = "|streaks";
+
+        /// The one material of the dark places under everybody's feet (FighterFootShade): black, drawn before all else one sees through.
+        public static Material ShadeMat()
+        {
+            Material m = NewMaterial("shade", Color.black, false, null, 6f);
+            m.renderQueue = (int)RenderQueue.Transparent - 10;
+            return m;
+        }
+
         /// Metres before the camera: a puff nearer than the first is not drawn, one farther than the second is whole
         /// (WorldEffect.shader): dust that flies past the camera never covers the picture.
         public const float PUFF_NEAR_NONE = 0.6f, PUFF_NEAR_ALL = 1.5f;
@@ -255,8 +278,6 @@ namespace WolfArena.Game
                 return "res://assets/textures/muzzle_flash.png";
             if (tex == GlowTex)
                 return "res://assets/textures/glow.png";
-            if (tex == SplashTex)
-                return "res://assets/ui/icons/v_splat.png";
             return tex.name;
         }
 
@@ -374,8 +395,6 @@ namespace WolfArena.Game
                 MuzzleTex = Resources.Load<Texture2D>(MuzzleTexture);
             if (GlowTex == null)
                 GlowTex = Resources.Load<Texture2D>(GlowTexture);
-            if (SplashTex == null)
-                SplashTex = Resources.Load<Texture2D>(SplashTexture);
         }
 
         /// A child of the runner with a mesh and a material (a MeshInstance3D: Godot's default visual layer 1, no shadow).
@@ -410,16 +429,20 @@ namespace WolfArena.Game
                 case EffectsRunner.Kind.MuzzleLight:
                     p.Node = PointLight(parent, "MuzzleLight", new Color(1.0f, 0.75f, 0.4f), 4.0f, out p.Light);
                     break;
-                case EffectsRunner.Kind.Fireball:
-                    GameObject ball = p.Node = MeshNode(parent, "Fireball", Ball(), Mat(new Color(1.0f, 0.7f, 0.3f, 0.7f)), out _);
+                case EffectsRunner.Kind.BlastLight:
+                    GameObject lit = p.Node = MeshNode(parent, "BlastLight", LightSpot(), FlatMat(ref blastLight, "blast light", BLAST_LIGHT, true), out _);
                     p.Tween = new EffectsRunner.Tween
                     {
-                        Node = ball, Length = 0.25,
-                        Apply = t =>
-                        {
-                            ball.transform.localScale = Vector3.one * (1f + 6f * t);
-                            SetModulate(ball, new Color(1f, 1f, 1f, 1f - t));      // the alpha 0.7 x (1 - t)
-                        },
+                        Node = lit, Length = BLAST_LIGHT_S,
+                        Apply = t => SetModulate(lit, new Color(1f, 1f, 1f, 1f - 0.7f * t)),
+                    };
+                    break;
+                case EffectsRunner.Kind.Burn:
+                    GameObject burn = p.Node = MeshNode(parent, "Burn", BurnSpots(), FlatMat(ref burnMat, "burn", BURN, false), out _);
+                    p.Tween = new EffectsRunner.Tween
+                    {
+                        Node = burn, Length = BURN_S,
+                        Apply = t => SetModulate(burn, new Color(1f, 1f, 1f, Mathf.Clamp01((1f - t) * BURN_GOES))),
                     };
                     break;
                 case EffectsRunner.Kind.ExplosionLight:
@@ -644,19 +667,24 @@ namespace WolfArena.Game
         /// size x size x 3 size, life seconds (a double, as GDScript's float: the burst's end compares its age with
         /// it), freed 0.2 s after. pos and normal in Unity space. adds: the colour is light added to the picture, as all of
         /// Godot's; else it is drawn over it. puffs: soft round puffs as big as the boxes are long (dust, smoke, fire). wide:
-        /// they start all over an upright plane of this half size and not at pos (EffectBurst.GodotWide, in Unity space).
+        /// they start all over an upright plane of this half size and not at pos (EffectBurst.GodotWide, in Unity space). length: streaks
+        /// so long along their way and size thick, bright in their middle and of this colour at their edge (EffectBurst.Streaks). least:
+        /// so many of them on LOW too. after: so many seconds from now.
         public static EffectBurst Burst(EffectsRunner parent, Vector3 pos, Vector3 normal, Color color, int amount,
-            float speed, float size, double life, float gravity = -9.0f, bool adds = true, bool puffs = false, Vector3 wide = default)
+            float speed, float size, double life, float gravity = -9.0f, bool adds = true, bool puffs = false, Vector3 wide = default,
+            float length = 0f, int least = 2, double after = 0.0)
         {
-            int n = Math.Max((int)Math.Round(amount * ParticleShare, MidpointRounding.AwayFromZero), 2);
-            Vector3 at = GodotVec.ToGodot(pos), dir = GodotVec.ToGodot(normal), box = new Vector3(size, size, size * 3.0f);
-            Material mat = puffs ? PuffMat(color, adds) : Mat(color, adds);
+            int n = Math.Max((int)Math.Round(amount * ParticleShare, MidpointRounding.AwayFromZero), least);
+            bool streaks = length > 0f;
+            Vector3 at = GodotVec.ToGodot(pos), dir = GodotVec.ToGodot(normal), box = streaks ? new Vector3(size, length, size) : new Vector3(size, size, size * 3.0f);
+            Material mat = streaks ? StreakMat(color) : puffs ? PuffMat(color, adds) : Mat(color, adds);
             Vector3 from = GodotVec.ToGodot(wide);
             EffectBurst b = parent.TakeBurst(n);
             if (b != null)
-                b.Again(at, dir, mat, n, speed * 0.5f, speed, box, life, gravity, at, puffs, from);
+                b.Again(at, dir, mat, n, speed * 0.5f, speed, box, life, gravity, at, puffs, from, streaks);
             else
-                b = new EffectBurst(parent.transform, at, dir, mat, n, speed * 0.5f, speed, box, life, gravity, at, puffs, from);
+                b = new EffectBurst(parent.transform, at, dir, mat, n, speed * 0.5f, speed, box, life, gravity, at, puffs, from, streaks);
+            b.Wait = after;
             AddBurst(parent, b);
             return b;
         }
@@ -672,22 +700,30 @@ namespace WolfArena.Game
         public static void AddBurst(EffectsRunner parent, EffectBurst b)
         {
             parent.Add(b);
+            double over = b.Wait + b.Lifetime + 0.2;
             bool physics = InPhysics();
             b.Step(physics || !Application.isPlaying ? parent.ProcessDelta : Time.deltaTime, Randf);
             b.SkipTick = !physics;
             if (b.Rest != null)
-                parent.After(b.Lifetime + 0.2, b.Rest);
+                parent.After(over, b.Rest);
             else
-                parent.FreeAfter(b.Node, b.Lifetime + 0.2);
+                parent.FreeAfter(b.Node, over);
         }
 
         /// impact(): what the bullet throws up off the surface, by what it hit (the numbers, speeds and times are the Godot
-        /// game's; steel gives no dust), and a bullet hole in the scene's ring of MAX_HOLES.
-        public static void Impact(Component ctx, Vector3 pos, Vector3 normal)
+        /// game's; steel gives no dust), and a bullet hole in the scene's ring of MAX_HOLES. In the flood it is the water that is hit,
+        /// where the shot from `from` goes into it.
+        public static void Impact(Component ctx, Vector3 pos, Vector3 normal, Vector3 from = default)
         {
             EffectsRunner parent = Scene(ctx);
             if (parent == null)
                 return;
+            WaterSurface water = WaterSurface.Now;
+            if (water != null && water.Covers(pos))
+            {
+                IntoTheWater(parent, water, pos, from);
+                return;
+            }
             string hit = ImpactName(parent, At(pos, normal));
             bool steel = string.Equals(hit, METAL, StringComparison.Ordinal), wood = string.Equals(hit, WOOD, StringComparison.Ordinal);
             Burst(parent, pos + normal * 0.02f, normal, steel ? SPARK : wood ? SPLINTER : CHIP, 7, 5.0f, 0.025f, 0.22, adds: steel);
@@ -699,6 +735,29 @@ namespace WolfArena.Game
             SetHole(parent, parent.HoleNext, GodotBasis.LookingAt(-gn, up), gp + gn * 0.012f);
             parent.HoleBorn[parent.HoleNext] = TicksMsec();
             parent.HoleNext = (parent.HoleNext + 1) % MAX_HOLES;
+        }
+
+        /// A bullet into the flood (the game's own: Tools/ported_from/own_look.txt): a few drops, and at most every so many ms a splash of
+        /// this size (a step's is 1), so that the shots of a fast gun do not take the splashes of those who walk in it.
+        public const int SPLASH_GAP_MS = 70;
+        public const float SHOT_SPLASH = 0.7f;
+
+        static void IntoTheWater(EffectsRunner parent, WaterSurface water, Vector3 pos, Vector3 from)
+        {
+            // (back along the shot to the surface; straight up when nobody knows where it came from, or it came in over dry ground)
+            Vector3 way = from - pos, at = new Vector3(pos.x, water.Height, pos.z);
+            if (from != default && way.y > 0.01f)
+            {
+                Vector3 into = pos + way * Mathf.Clamp01((water.Height - pos.y) / way.y);
+                if (water.LevelAt(into) > 0f)
+                    at = new Vector3(into.x, water.Height, into.z);
+            }
+            Burst(parent, at, Vector3.up, WATER, 5, 2.6f, 0.05f, 0.35, adds: false, puffs: true, least: 3);
+            long now = TicksMsec();
+            if (now >= splashMs && now - splashMs < SPLASH_GAP_MS)
+                return;
+            splashMs = now;
+            water.Splash(at, SHOT_SPLASH);
         }
 
         const string METAL = "impact_metal", WOOD = "impact_wood";
@@ -989,8 +1048,19 @@ namespace WolfArena.Game
 
         // ------------------------------------------------------------------ hits, shields, explosions
 
-        /// hit_spark(): red sparks off a body, yellow off a head; when the player shot (ctx is the Player) also its hit
-        /// splash.
+        /// A hit on somebody throws streaks of light: how many off a body and off a head, and at least so many on LOW, which draws
+        /// half of a burst; how thick (never thinner than so many lines of a picture 960 lines high: WorldEffect.shader) and how long one
+        /// is (m), how fast the fastest flies (m/s), and how long they are seen (s).
+        public const int HIT_STREAKS = 8, HEAD_STREAKS = 12, HIT_LEAST = 5;
+        public const float STREAK_WIDE = 0.012f, STREAK_LEAST_PX = 2f, STREAK_LONG = 0.16f, STREAK_SPEED = 5f;
+        public const double STREAK_S = 0.18;
+        /// Their bright middle, and their edge off a body and off a head; a hit's glow has the edge's colour.
+        public static readonly Color STREAK_CORE = new Color(1f, 241f / 255f, 208f / 255f), HIT_EDGE = new Color(240f / 255f, 162f / 255f, 28f / 255f),
+            HEAD_EDGE = new Color(232f / 255f, 69f / 255f, 44f / 255f);
+
+        /// hit_spark(): streaks off a body, marigold, and more of them off a head, vermilion, drawn over the picture so that they show on
+        /// a pale shirt as on a dark container; when the player shot (ctx is the Player) also its hit splash. (The Godot game: six
+        /// small red boxes, ten yellow ones off a head, light added to the picture: Tools/ported_from/own_look.txt.)
         public static void HitSpark(Component ctx, Vector3 pos, Vector3 normal, bool headshot) =>
             HitSpark(ctx, pos, normal, headshot, ctx is Player);
 
@@ -1001,14 +1071,14 @@ namespace WolfArena.Game
             EffectsRunner parent = Scene(ctx);
             if (parent == null)
                 return;
-            Color c = !headshot ? new Color(1.0f, 0.25f, 0.2f, 1f) : new Color(1.0f, 0.9f, 0.3f, 1f);
-            Burst(parent, pos, normal, c, headshot ? 10 : 6, 3.5f, 0.03f, 0.25);
+            Burst(parent, pos, normal, headshot ? HEAD_EDGE : HIT_EDGE, headshot ? HEAD_STREAKS : HIT_STREAKS, STREAK_SPEED, STREAK_WIDE, STREAK_S,
+                adds: false, length: STREAK_LONG, least: HIT_LEAST);
             if (byPlayer)
                 HitSplash(ctx, pos, headshot);
         }
 
-        /// hit_splash(): the player's hit, a small red splash where the bullet landed (one of SPLASH_POOL sprites in
-        /// turn: grows and fades in SPLASH_LIFE s, drawn over the body so it reads at range). Godot's tween on a sprite
+        /// hit_splash(): the player's hit, a glow where the bullet landed, marigold on a body and vermilion on a head (one of SPLASH_POOL
+        /// sprites in turn: grows and fades in SPLASH_LIFE s, drawn over the body so it reads at range). Godot's tween on a sprite
         /// takes its start scale and alpha at its first step and sets only the scale and the modulate's alpha
         /// ("modulate:a"). A splash on a sprite whose tween still runs (more than SPLASH_POOL splashes within
         /// SPLASH_LIFE: the pellets of a blast) first kills that tween (effects.gd hit_splash, cba9c5a and 16bbdca: "A
@@ -1021,7 +1091,7 @@ namespace WolfArena.Game
             if (parent == null)
                 return;
             LoadTextures();
-            if (SplashTex == null)
+            if (GlowTex == null)
                 return;
             parent.Splash.RemoveAll(s => s == null);
             GameObject sp;
@@ -1036,11 +1106,10 @@ namespace WolfArena.Game
             // rotation.z = randf() * TAU (the billboard draws no roll)
             sp.transform.localRotation = Quaternion.AngleAxis(-Randf() * 360f, Vector3.forward);
             sp.SetActive(true);
-            float k = headshot ? 1.25f : 1f;
-            sp.transform.localScale = Vector3.one * (0.5f * k);
-            SetModulate(sp, headshot ? new Color(1.0f, 0.12f, 0.08f, 0.95f) : new Color(0.92f, 0.1f, 0.08f, 0.9f));
+            sp.transform.localScale = Vector3.one * (SPLASH_FROM / SPLASH_QUAD);
+            SetModulate(sp, headshot ? HEAD_EDGE : HIT_EDGE);
             EffectsRunner.Tween grow = parent.SplashTweens[sp];
-            grow.To = 1.15f * k;
+            grow.To = SPLASH_TO / SPLASH_QUAD;
             parent.Run(grow);
         }
 
@@ -1073,7 +1142,7 @@ namespace WolfArena.Game
         static Mesh SplashQuad()
         {
             if (splashQuad == null)
-                splashQuad = QuadMesh(new Vector2(0.3f, 0.3f));       // 192 px x pixel_size 0.3 / 192
+                splashQuad = QuadMesh(new Vector2(SPLASH_QUAD, SPLASH_QUAD));
             return splashQuad;
         }
 
@@ -1090,8 +1159,8 @@ namespace WolfArena.Game
                 splashMat.SetFloat("_ZTest", (float)CompareFunction.Always);
                 splashMat.renderQueue = (int)RenderQueue.Transparent + 2;
             }
-            if (splashMat.GetTexture("_BaseMap") != SplashTex)
-                splashMat.SetTexture("_BaseMap", SplashTex);
+            if (splashMat.GetTexture("_BaseMap") != GlowTex)
+                splashMat.SetTexture("_BaseMap", GlowTex);
             return splashMat;
         }
 
@@ -1192,26 +1261,57 @@ namespace WolfArena.Game
                 DUST, 12, 1.5f, 0.35f, 0.9, 0.5f, adds: false, puffs: true, wide: rotation * WALL_WIDE);
         }
 
-        /// explosion(): a fireball (three bursts of puffs: embers, flames and smoke; and a ball growing to 7 times in 0.25 s) and
-        /// from HIGH up a light fading in 0.4 s. The ball fades with its growth by the alpha of its own copy of the effects' material, 0.7 to 0
-        /// (effects.gd explosion, 7305756: "GeometryInstance3D.transparency is not drawn by the Compatibility renderer
-        /// (the phones')", which its tween ran before: Goldens/World/fx_dump.json's frame shows it). Here the ball's own
-        /// modulate (Godot's albedo_color:a over the shared material's 0.7: the same alpha drawn, 0.7 x (1 - t), with no
-        /// material to copy and free).
+        // ------------------------------------------------------------------ an explosion (the game's own: Tools/ported_from/own_look.txt)
+
+        /// The light it throws on the floor, its ball, the fire's inside and outside, its smoke, its mark on the floor.
+        public static readonly Color BLAST_LIGHT = new Color(1f, 217f / 255f, 160f / 255f, 0.6f), BLAST_BALL = new Color(1f, 244f / 255f, 220f / 255f),
+            BLAST_FIRE = HIT_EDGE, BLAST_FLAME = HEAD_EDGE, BLAST_SMOKE = new Color(90f / 255f, 79f / 255f, 67f / 255f, 0.7f),
+            BURN = new Color(0.07f, 0.055f, 0.045f, 0.8f);
+        /// How wide the light on the floor and the mark are (m).
+        public const float BLAST_LIGHT_M = 6f, BURN_M = 1.6f;
+        /// How long each is seen (s): the light, the ball, the fire, the smoke from its beginning on; the mark, which goes in its last second.
+        public const double BLAST_LIGHT_S = 0.07, BLAST_BALL_S = 0.15, BLAST_FIRE_S = 0.45, BLAST_SMOKE_AFTER = 0.15, BLAST_SMOKE_S = 1.2, BURN_S = 12.0;
+        const float BURN_GOES = 12f;
+        /// So far over the floor (m) it still lights it, and still marks it.
+        const float LIGHTS_FROM = 3f, BURNS_FROM = 1f;
+
+        static Material blastLight, burnMat;
+
+        /// explosion(): a flash (its light on the floor and a white ball), then fire and sparks, and smoke as the fire goes; a dark mark
+        /// stays on the floor for a while. In the flood it throws up water and leaves no mark. From HIGH up a light fading in 0.4 s (the
+        /// Godot game's). LOW has half of the fire and the sparks.
         public static void Explosion(Component ctx, Vector3 pos)
         {
             EffectsRunner parent = Scene(ctx);
             if (parent == null)
                 return;
             FrameMarks.Set(FrameMarks.Blast);
-            Burst(parent, pos, Vector3.up, new Color(1.0f, 0.6f, 0.15f, 1f), 40, 11.0f, 0.12f, 0.55, -4.0f, puffs: true);
-            Burst(parent, pos, Vector3.up, new Color(1.0f, 0.85f, 0.4f, 1f), 20, 6.0f, 0.25f, 0.3, 0.0f, puffs: true);
-            Burst(parent, pos + Vector3.up * 0.3f, Vector3.up, SMOKE, 18, 2.5f, 0.6f, 1.6, 1.0f, adds: false, puffs: true);
-            EffectsRunner.Piece ball = parent.Take(EffectsRunner.Kind.Fireball);
-            ball.At.localPosition = pos;
-            ball.At.localScale = Vector3.one;
-            SetModulate(ball.Node, Color.white);
-            parent.Run(ball.Tween);
+            WaterSurface water = WaterSurface.Now;
+            bool wet = water != null && water.Covers(pos);
+            if (wet)
+            {
+                pos.y = water.Height;
+                water.Splash(pos, BLAST_SPLASH);
+                Burst(parent, pos, Vector3.up, WATER, 16, 8f, 0.2f, 0.7, adds: false, puffs: true);
+                Lay(parent, EffectsRunner.Kind.BlastLight, pos, Vector3.up, BLAST_LIGHT_M);
+            }
+            else if (Physics.Raycast(pos + Vector3.up * 0.2f, Vector3.down, out RaycastHit floor, 0.2f + LIGHTS_FROM, 1 << Layers.World,
+                QueryTriggerInteraction.Ignore))
+            {
+                Lay(parent, EffectsRunner.Kind.BlastLight, floor.point, floor.normal, BLAST_LIGHT_M);
+                // (no wider than what it lies on: a crate's top)
+                Bounds on = floor.collider.bounds;
+                float wide = 2f * Mathf.Min(BURN_M * 0.5f, Mathf.Min(Mathf.Min(floor.point.x - on.min.x, on.max.x - floor.point.x),
+                    Mathf.Min(floor.point.z - on.min.z, on.max.z - floor.point.z)));
+                if (floor.distance < 0.2f + BURNS_FROM && wide > BURN_M * 0.35f)
+                    Lay(parent, EffectsRunner.Kind.Burn, floor.point, floor.normal, wide);
+            }
+            Burst(parent, pos, Vector3.up, BLAST_BALL, 1, 0.01f, 1.0f, BLAST_BALL_S, 0f, adds: false, puffs: true, least: 1);
+            Burst(parent, pos, Vector3.up, BLAST_FLAME, 14, 7.0f, 0.3f, BLAST_FIRE_S, 0f, adds: false, puffs: true);
+            Burst(parent, pos, Vector3.up, BLAST_FIRE, wet ? 8 : 14, 4.5f, 0.27f, BLAST_FIRE_S * 0.8, 0f, adds: false, puffs: true);
+            Burst(parent, pos + Vector3.up * 0.4f, Vector3.up, BLAST_SMOKE, 12, 2.4f, 0.5f, BLAST_SMOKE_S, 0.6f, adds: false, puffs: true, least: 8,
+                after: BLAST_SMOKE_AFTER);
+            Burst(parent, pos, Vector3.up, BLAST_FIRE, 8, 12.0f, STREAK_WIDE, 0.5, -6.0f, adds: false, length: 0.4f);
             if (LightsEnabled)
             {
                 EffectsRunner.Piece l = parent.Take(EffectsRunner.Kind.ExplosionLight);
@@ -1221,26 +1321,58 @@ namespace WolfArena.Game
             }
         }
 
-        /// The fireball: Godot's SphereMesh (radius 0.5, height 1, 64 segments, 32 rings).
-        static Mesh Ball()
+        /// How big a splash an explosion in the flood makes (a step's is 1).
+        public const float BLAST_SPLASH = 3f;
+
+        // something flat on the floor for a while: `wide` metres, turned by chance
+        static EffectsRunner.Piece Lay(EffectsRunner parent, EffectsRunner.Kind kind, Vector3 at, Vector3 up, float wide)
         {
-            if (ballMesh != null)
-                return ballMesh;
-            new GodotSphere { Radius = 0.5f, Height = 1f, RadialSegments = 64, Rings = 32 }.Arrays(out List<Vector3> points,
-                out List<Vector3> normals, out List<Vector2> uvs, out List<int> indices);
-            for (int i = 0; i < points.Count; i++)
+            EffectsRunner.Piece p = parent.Take(kind);
+            p.At.localPosition = at + up * 0.012f;
+            p.At.localRotation = Quaternion.FromToRotation(Vector3.up, up) * Quaternion.Euler(0f, Randf() * 360f, 0f);
+            p.At.localScale = new Vector3(wide, 1f, wide);
+            SetModulate(p.Node, Color.white);
+            parent.Run(p.Tween);
+            return p;
+        }
+
+        /// The material of what lies flat on the floor (WorldEffect.shader's flat shades), under all else one sees through.
+        static Material FlatMat(ref Material m, string name, Color color, bool adds)
+        {
+            if (m == null)
             {
-                points[i] = GodotVec.ToUnity(points[i]);
-                normals[i] = GodotVec.ToUnity(normals[i]);
-                uvs[i] = new Vector2(uvs[i].x, 1f - uvs[i].y);
+                m = NewMaterial(name, color, adds, null, 6f);
+                m.renderQueue = (int)RenderQueue.Transparent - 10;
             }
-            ballMesh = new Mesh { name = "Fireball" };
-            ballMesh.SetVertices(points);
-            ballMesh.SetNormals(normals);
-            ballMesh.SetUVs(0, uvs);
-            ballMesh.SetTriangles(indices, 0);
-            ballMesh.RecalculateBounds();
-            return ballMesh;
+            return m;
+        }
+
+        static Mesh LightSpot() => lightSpot != null ? lightSpot : lightSpot = Spots("blast light", new Vector4(0f, 0f, 1f, 1f));
+
+        // a mark that is no circle: one spot, and smaller ones round it
+        static Mesh BurnSpots() => burnSpots != null ? burnSpots : burnSpots = Spots("burn", new Vector4(0f, 0f, 0.86f, 1f), new Vector4(0.27f, 0.06f, 0.44f, 0.8f),
+            new Vector4(0.08f, 0.29f, 0.36f, 0.7f), new Vector4(-0.2f, 0.2f, 0.46f, 0.75f), new Vector4(-0.29f, -0.07f, 0.34f, 0.8f),
+            new Vector4(-0.1f, -0.26f, 0.42f, 0.7f), new Vector4(0.2f, -0.22f, 0.38f, 0.75f));
+
+        // flat round spots in one mesh, a metre wide in all: each at x and z, z metres wide, w of its dark
+        static Mesh Spots(string name, params Vector4[] spots)
+        {
+            var at = new Vector3[spots.Length * 4];
+            var uv = new Vector2[at.Length];
+            var left = new Vector2[at.Length];
+            var tris = new int[spots.Length * 6];
+            for (int i = 0; i < at.Length; i++)
+            {
+                Vector4 s = spots[i / 4];
+                uv[i] = new Vector2(i % 4 < 2 ? 0f : 1f, i % 4 == 1 || i % 4 == 2 ? 1f : 0f);
+                at[i] = new Vector3(s.x + (uv[i].x - 0.5f) * s.z, 0f, s.y + (uv[i].y - 0.5f) * s.z);
+                left[i] = new Vector2(0f, s.w);
+            }
+            for (int i = 0; i < tris.Length; i++)
+                tris[i] = i / 6 * 4 + (i % 6 < 3 ? i % 6 : i % 6 == 3 ? 0 : i % 6 - 2);
+            var m = new Mesh { name = name, vertices = at, uv = uv, uv2 = left, triangles = tris };
+            m.RecalculateBounds();
+            return m;
         }
 
         // ------------------------------------------------------------------ warm_up
@@ -1280,6 +1412,8 @@ namespace WolfArena.Game
             ShieldBreak(ctx, p);
             ShieldForm(ctx, p, Quaternion.identity);
             Explosion(ctx, p);
+            Lay(parent, EffectsRunner.Kind.BlastLight, p, Vector3.up, 1f);
+            Lay(parent, EffectsRunner.Kind.Burn, p, Vector3.up, 1f).Tween.Elapsed = BURN_S - 0.6;     // (it goes with the rest)
             if (WarmUpExtra != null)
             {
                 GameObject wall = WarmUpExtra();

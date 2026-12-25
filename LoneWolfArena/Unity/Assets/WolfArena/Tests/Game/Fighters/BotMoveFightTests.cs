@@ -321,11 +321,22 @@ namespace WolfArena.Game.Tests
             b.ResetForRound(map.SpawnB, map.SpawnBYaw);
             b = BotThatLostThePlayer(12f);
             b.SeedRng(SeedWhoseFirstDraw(true, chance));
+            b.AimYaw = Math.PI * 0.5 - 1.2;              // (69 degrees off)
             b.Think(Dt);
-            Assert.That(b.Throwing, Is.True, "the level's chance says yes: the throw's wind-up");
+            Assert.That(b.TurnsToThrow, Is.True, "the level's chance says yes");
+            Assert.That(b.Throwing, Is.False, "but it has to turn there first");
+            double yaw = b.AimYaw, rate = BotRules.DIFF[1].Turn * Math.PI / 180.0 * Dt;
+            int turned = 0;
+            for (; !b.Throwing && turned < 60; turned++)
+            {
+                b.Think(Dt);
+                Assert.That(Math.Abs(b.AimYaw - yaw), Is.LessThanOrEqualTo(rate * 1.001), "no faster than it turns in a fight");
+                yaw = b.AimYaw;
+            }
+            Assert.That(b.Throwing, Is.True, "it faces there: the throw's wind-up");
+            Assert.That(turned * Dt, Is.InRange(0.25, BotHunt.THROW_TURN_S));
             Assert.That(b.Grenades, Is.EqualTo(FighterRules.START_GRENADES - 1), "its frag spent");
-            Assert.That(BotSteer.Facing(b.AimYaw).Dot(new GVec3(-1f, 0f, 0f)), Is.GreaterThan(0.99f),
-                "the aim snapped round to where it saw the player");
+            Assert.That(BotSteer.Facing(b.AimYaw).Dot(new GVec3(-1f, 0f, 0f)), Is.GreaterThan(0.99f), "where it saw the player");
             b.Think(Dt);
             Assert.That(b.Motion.MoveDir.Length(), Is.EqualTo(0f), "its next thought: it stands for the wind-up");
             Assert.That(b.Motion.Sprinting, Is.False);
@@ -341,6 +352,25 @@ namespace WolfArena.Game.Tests
             toPlayer.y = 0f;
             v.y = 0f;
             Assert.That(Vector3.Dot(v.normalized, toPlayer.normalized), Is.GreaterThan(0.95f), "thrown toward where it saw the player");
+        }
+
+        /// The player comes in sight as it turns to throw, or it would have to turn too far: it keeps its frag.
+        [Test]
+        public void ItKeepsItsFragWhenItCannotThrowItInTime([Values] bool seen)
+        {
+            Bot b = BotThatLostThePlayer(12f);           // (its back to where it saw him: half a turn takes a NORMAL bot 0.97 s)
+            b.SeedRng(SeedWhoseFirstDraw(true, BotRules.DIFF[1].Grenade));
+            b.Think(Dt);
+            Assert.That(b.TurnsToThrow, Is.True);
+            b.PerceiveTimer = 100.0;
+            if (seen)
+                b.SeeTarget = true;
+            int ticks = 0;
+            for (; b.TurnsToThrow && ticks < 120; ticks++)
+                b.Think(Dt);
+            Assert.That(b.Throwing, Is.False);
+            Assert.That(b.Grenades, Is.EqualTo(FighterRules.START_GRENADES));
+            Assert.That(ticks * Dt, seen ? Is.LessThan(0.05) : Is.EqualTo(BotHunt.THROW_TURN_S).Within(0.05));
         }
 
         // --- _check_stuck -----------------------------------------------------------------------------------------
@@ -376,6 +406,62 @@ namespace WolfArena.Game.Tests
                 Assert.That(before.x, Is.LessThan(20.92f), "(the wall held it)");
             }
             Assert.That(detoured, Is.True, "stuck at the wall: a detour within 5 s");
+        }
+
+        /// Not in the Godot game, whose bot steps to one side and to the other before it: a shield wall in its way is walked round,
+        /// wherever the bot meets it and whichever side it would step to.
+        [Test]
+        public void AShieldWallInItsWayIsWalkedRound([Values(-1.2f, 0f, 1.2f)] float off, [Values(-1.0, 1.0)] double strafe)
+        {
+            Bot b = BotAhead(12f);
+            arena.PrepLeft = 0.5 * Dt;
+            arena.Tick(Dt);
+            Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Fight));
+            b.SetGrenades(0);
+            b.PerceiveTimer = 1000.0;                   // (it looks for nobody)
+            b.SeeTarget = false;
+            b.HasInfo = true;
+            b.LastSeenPos = G(arena.Player.transform.position);
+            b.LastSeenTime = now;
+            b.StrafeDir = strafe;
+            GVec3 way = (b.LastSeenPos - b.Motion.Position).Normalized(), side = new GVec3(-way.z, 0f, way.x);
+            ShieldWall.Place(arena.transform, arena.World, GodotSpace.ToUnity(b.Motion.Position + way * 2.5f + side * off), GodotSpace.ToUnity(way * -1f));
+            Physics.SyncTransforms();
+            double took = 0.0;
+            for (; took < 7.0 && b.Motion.Position.DistanceTo(b.LastSeenPos) > 1.6; took += Dt)
+            {
+                now += Dt;
+                b.Tick();
+            }
+            Assert.That(took, Is.LessThan(6.0), "it came to where it heard him");
+        }
+
+        /// Between two walls there is no side to step to: it goes back a bit, and whoever stands before it can come out.
+        [Test]
+        public void InANarrowPlaceItStepsBack()
+        {
+            Bot b = arena.Bot;
+            b.Frozen = false;
+            b.Target = null;
+            b.Place(W(new GVec3(19.5f, 0f, 10f)));
+            b.AimYaw = -Math.PI * 0.5;                   // the hall's east wall 1.4 m ahead, and a wall at each hand
+            foreach (float z in new[] { 9f, 11f })
+            {
+                var wall = new GameObject("wall") { layer = Layers.World };
+                wall.transform.SetParent(parent.transform, false);
+                wall.transform.position = W(new GVec3(19.5f, 1f, z));
+                wall.AddComponent<BoxCollider>().size = new Vector3(4f, 2f, 0.4f);
+            }
+            Physics.SyncTransforms();
+            b.WanderPoint = new GVec3(30f, 0f, 10f);
+            for (int i = 0; i < 300 && b.DetourT <= 0.0; i++)
+            {
+                now += Dt;
+                b.Tick();
+            }
+            Assert.That(b.DetourT, Is.GreaterThan(0.0));
+            Assert.That(b.Detour.x, Is.EqualTo(b.Motion.Position.x - 2.0f).Within(0.1f), "2 m back");
+            Assert.That(b.Detour.z, Is.EqualTo(b.Motion.Position.z).Within(0.1f), "and to no side");
         }
 
         // --- _team_errand and _crawl ------------------------------------------------------------------------------

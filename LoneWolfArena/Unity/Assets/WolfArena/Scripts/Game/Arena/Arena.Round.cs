@@ -30,6 +30,7 @@ namespace WolfArena.Game
 
         double endT;                    // _end_t
         double breakT;                  // _break_t
+        readonly RoundSounds sounds = new RoundSounds();
         bool resultsOpen;               // _results_open: the results are up
         bool resultShown;               // _result_shown: the result is in (counts as shown)
         bool invalid;                   // _invalid: the integrity check voided the match
@@ -294,10 +295,9 @@ namespace WolfArena.Game
                         Hud?.OutBanner(Bot.DisplayName, cause);
                 }
             }
-            if (IsPlayer(won))
-                Play("victory_sting", 0.0);
-            else if (won != null)
-                Play("defeat_sting", 0.0);
+            IFighterView heard = decided ? winner : won;
+            sounds.RoundOver(heard == null ? 0 : IsPlayer(heard) ? 1 : -1, decided, !decided && RoundSub(RoundIndex + 1) != "");
+            CountBotRound(IsPlayer(won));
             keptPick.Write();                   // (both stand still now)
         }
 
@@ -357,6 +357,8 @@ namespace WolfArena.Game
                 Effects.Free(frag.gameObject);  // (_next_round: c is ShieldWall or c is Grenade: a frag still out too)
             Player.ResetForRound(Map.SpawnA, Map.SpawnAYaw);
             Bot.ResetForRound(Map.SpawnB, Map.SpawnBYaw);
+            if (!Online)
+                Bot.SetLevel(BotLevel(), FirstBot());
             NetSpawnSwap();                     // online the guest starts at the other end
             combat.SetRoundOver(Player, false);
             combat.SetRoundOver(Bot, false);

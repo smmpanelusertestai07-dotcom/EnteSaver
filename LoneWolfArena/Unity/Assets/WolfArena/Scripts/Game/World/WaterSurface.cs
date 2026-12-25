@@ -71,6 +71,9 @@ namespace WolfArena.Game.World
         Vector3 middle;
         float radius;
 
+        /// The water of the match now, null without one: whoever wants to know whether a place lies under it asks here.
+        public static WaterSurface Now { get; private set; }
+
         /// The water ("Water") under the Transform Build was given; null once disposed.
         public GameObject Root { get; private set; }
 
@@ -103,6 +106,7 @@ namespace WolfArena.Game.World
             w.Foam = Draw(foam, w.air, w.white);
             w.SetLight(Vector3.one);
             w.Drawn = false;
+            Now = w;
             return w;
         }
 
@@ -219,6 +223,12 @@ namespace WolfArena.Game.World
             float dx = at.x - middle.x, dz = at.z - middle.z;
             return dx * dx + dz * dz > radius * radius ? LEVEL : 0f;
         }
+
+        /// How high its surface lies (Unity's y).
+        public float Height => middle.y + LEVEL;
+
+        /// Whether this place lies under it, while there is any (not what stands higher than it does: a crate's top).
+        public bool Covers(Vector3 at) => Drawn && LevelAt(at) > 0f && at.y < Height;
 
         // ---------------------------------------------------------------- who is in it
 
@@ -407,6 +417,8 @@ namespace WolfArena.Game.World
                     UnityEngine.Object.DestroyImmediate(o);
             Root = null;
             Surface = Foam = null;
+            if (ReferenceEquals(Now, this))
+                Now = null;
             ground.Dispose();
         }
     }

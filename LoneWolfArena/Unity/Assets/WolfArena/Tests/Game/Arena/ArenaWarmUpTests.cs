@@ -132,6 +132,7 @@ namespace WolfArena.Game.Tests
         [Test]
         public void AWarmUpCountsForNothing([Values(true, false)] bool win)
         {
+            game.PickBotLevel(1);           // (past his first steps: those count a round won, ArenaFirstBotTests)
             string before = Everything();
             Arena a = NewArena();
             Assert.That(a.WarmUp, Is.True);
@@ -170,6 +171,7 @@ namespace WolfArena.Game.Tests
         [Test]
         public void AWarmUpDecidedAsTheAppGoesToTheBackgroundIsNotRecordedEither()
         {
+            game.PickBotLevel(1);
             string before = Everything();
             Arena a = NewArena();
             for (int i = 0; i < 20 && a.Phase != ArenaPhase.End; i++)
@@ -188,7 +190,7 @@ namespace WolfArena.Game.Tests
         [Test]
         public void ItsBotIsNormalAtTheMost([Values(0, 1, 2)] int setting)
         {
-            game.Settings["difficulty"] = (long)setting;
+            game.PickBotLevel(setting);
             Arena a = NewArena();
             Assert.That(a.Bot.Difficulty, Is.EqualTo((long)Math.Min(setting, 1)));
             ToTheFight(a);

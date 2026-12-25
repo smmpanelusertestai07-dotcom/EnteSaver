@@ -22,7 +22,7 @@ namespace WolfArena.Tour.Tests
         public static IEnumerator Run(AutoTour at)
         {
             GameState game = at.Game;
-            game.Settings["difficulty"] = 0L;
+            game.PickBotLevel(0);
             yield return at.Wait(3.0);
             VisualElement lobby = TourGaps.Lobby();
             if (lobby != null)
