@@ -42,9 +42,138 @@ namespace WolfArena.Core.Rules.Bay.Tests
             Assert.AreEqual(20, m.Landings.Length);
             Assert.GreaterOrEqual(m.Houses.Length, 80);
             Assert.GreaterOrEqual(m.Loot.Length, 200);
-            Assert.AreEqual("MAIN MARKET", m.PlaceAt(3f, -20f));
-            Assert.AreEqual("BOAT STEPS", m.PlaceAt(178f, 5f));
-            Assert.AreEqual("", m.PlaceAt(50f, 50f));
+            foreach (BayPlace p in m.Places)
+                Assert.AreEqual(p.Name, m.PlaceAt(p.X, p.Z));
+            Assert.AreEqual("", m.PlaceAt(56f, -58f), "the crossing of two canals");
+        }
+
+        [Test]
+        public void EachPlaceIsAFourSidedGroundOfItsOwnAndKnowsWhatLiesInIt()
+        {
+            BayMap m = Map();
+            foreach (BayPlace p in m.Places)
+            {
+                if (p.Field < 0)
+                {
+                    Assert.AreEqual(0, p.Corners.Length);
+                    Assert.AreEqual(-1, m.FieldAt(p.X, p.Z), p.Name);
+                    continue;
+                }
+                Assert.AreEqual(4, p.Corners.Length);
+                double area = 0, round = 0;
+                for (int i = 0; i < 4; i++)
+                {
+                    GVec2 a = p.Corners[(i + 3) & 3], b = p.Corners[i], c = p.Corners[(i + 1) & 3];
+                    double ax = a.x - b.x, ay = a.y - b.y, cx = c.x - b.x, cy = c.y - b.y, la = Math.Sqrt(ax * ax + ay * ay), lc = Math.Sqrt(cx * cx + cy * cy);
+                    double angle = Math.Acos((ax * cx + ay * cy) / (la * lc)) * 180.0 / Math.PI;
+                    Assert.That(angle, Is.InRange(69.5, 112.0), p.Name + ", corner " + i);
+                    Assert.Greater(ay * cx - ax * cy, 0.0, "the corners run with the clock");
+                    area += (b.x * c.y - c.x * b.y) / 2.0;
+                    round += lc;
+                }
+                Assert.That(area - 12.2 * round + 4.0 * 12.2 * 12.2, Is.InRange(2900.0, 4400.0), "the floor of " + p.Name);
+                Assert.AreEqual(p.Field, m.FieldAt(p.X, p.Z), p.Name);
+                float ox = MathF.Sin(p.GateYaw), oz = MathF.Cos(p.GateYaw);
+                Assert.AreEqual(p.Field, m.FieldAt(p.GateX - ox, p.GateZ - oz), p.Name + ", inside its gate");
+                Assert.AreEqual(-1, m.FieldAt(p.GateX + ox, p.GateZ + oz), p.Name + ", outside its gate");
+            }
+            foreach (BaySpot l in m.Landings)
+                Assert.AreEqual(-1, m.FieldAt(l.X, l.Z));
+        }
+
+        [Test]
+        public void NoCanalRunsStraightThroughTheTown()
+        {
+            BayPlace[] p = Array.FindAll(Map().Places, q => q.Field >= 0);
+            for (int row = 0; row < 2; row++)                                  // the foot of a place and of its neighbour, on both sides of the middle
+                for (int side = 0; side < 2; side++)
+                {
+                    float outer = p[row * 3 + side * 2].Corners[side == 0 ? 2 : 3].y, middle = p[row * 3 + 1].Corners[side == 0 ? 3 : 2].y;
+                    Assert.Greater(Math.Abs(outer - middle), 11f, p[row * 3 + 1].Name + (side == 0 ? ", west" : ", east"));
+                }
+            for (int i = 0; i < 9; i++)
+            {
+                GVec2 a = p[i].Corners[0], b = p[i].Corners[1], c = p[i].Corners[3];
+                Assert.Greater(Math.Abs(b.y - a.y) + Math.Abs(c.x - a.x), 8f, p[i].Name + " lies straight on the grid");
+            }
+        }
+
+        [Test]
+        public void FromEveryLandingOneIsOnTheNearestHillInAboutTwentySeconds()
+        {
+            BayMap m = Map();
+            var line = new System.Text.StringBuilder();
+            int odd = 0;
+            foreach (BaySpot l in m.Landings)
+            {
+                var way = new double[m.Ways.Length];
+                Array.Fill(way, double.MaxValue);
+                int start = 0;
+                double D(GVec3 a, float x, float y, float z) => Math.Sqrt((a.x - x) * (a.x - x) + (a.y - y) * (a.y - y) + (a.z - z) * (a.z - z));
+                for (int i = 0; i < m.Ways.Length; i++)
+                    if (D(m.Ways[i], l.X, l.Y, l.Z) < D(m.Ways[start], l.X, l.Y, l.Z))
+                        start = i;
+                Assert.Less(D(m.Ways[start], l.X, l.Y, l.Z), 1.5);
+                var open = new System.Collections.Generic.SortedSet<(double, int)> { (0.0, start) };
+                way[start] = 0;
+                double best = double.MaxValue;
+                while (open.Count > 0 && best == double.MaxValue)
+                {
+                    (double d, int i) = open.Min;
+                    open.Remove((d, i));
+                    if (Math.Abs(m.Ways[i].y - 7.8f) < .06f && m.FieldAt(m.Ways[i].x, m.Ways[i].z) >= 0)
+                        best = d;
+                    for (int k = m.WayFrom[i]; k < m.WayFrom[i + 1]; k++)
+                    {
+                        int j = m.WayTo[k];
+                        double e = d + D(m.Ways[i], m.Ways[j].x, m.Ways[j].y, m.Ways[j].z);
+                        if (e < way[j])
+                        {
+                            open.Remove((way[j], j));
+                            open.Add((way[j] = e, j));
+                        }
+                    }
+                }
+                double seconds = best / FighterMotion.SPRINT_SPEED;
+                line.Append((int)l.X).Append('/').Append((int)l.Z).Append(": ").Append(seconds.ToString("0.0")).Append("  ");
+                if (seconds < 14.0 || seconds > 25.0)
+                    odd++;
+            }
+            TestContext.WriteLine("seconds from the boats to the nearest hill: " + line);
+            Assert.AreEqual(0, odd, line.ToString());
+        }
+
+        [Test]
+        public void EveryHillHasTheSameRoomOnItsTop()
+        {
+            BayMap m = Map();
+            var room = new double[9];
+            for (float x = -160f; x < 160f; x += .5f)
+                for (float z = -160f; z < 160f; z += .5f)
+                {
+                    int f = m.FieldAt(x, z);
+                    if (f >= 0 && Math.Abs(Ground(m, x, z) - 7.8f) < .04f)
+                        room[f] += .25;
+                }
+            TestContext.WriteLine("m2 on the hills: " + string.Join(" ", Array.ConvertAll(room, r => r.ToString("0"))));
+            for (int i = 0; i < 9; i++)
+                Assert.That(room[i], Is.InRange(236.0, 275.0), "place " + i);
+        }
+
+        static BayShape[] ground;
+
+        /// <summary>The height of the bare ground (no house, wall or crate) at a point.</summary>
+        static float Ground(BayMap m, float x, float z)
+        {
+            ground ??= Array.FindAll(m.Shapes, s => (s.Flags & BayShape.GROUND) != 0 && s.Pitch == 0f && s.Cy + s.Hy > 7f);
+            float top = 0f;
+            foreach (BayShape s in ground)
+            {
+                float dx = x - s.Cx, dz = z - s.Cz, c = MathF.Cos(s.Yaw), n = MathF.Sin(s.Yaw);
+                if (Math.Abs(dx * c - dz * n) < s.Hx && Math.Abs(dx * n + dz * c) < s.Hz)
+                    top = Math.Max(top, s.Cy + s.Hy);
+            }
+            return top;
         }
 
         [Test]
@@ -113,21 +242,36 @@ namespace WolfArena.Core.Rules.Bay.Tests
                 var a = Run(with, l.X, l.Y + .05f, l.Z, i * .7, 90);
                 var b = Run(without, l.X, l.Y + .05f, l.Z, i * .7, 90);
                 Assert.AreEqual(b.Position, a.Position, "way " + i);
-                Assert.Greater(a.Position.y, .9f, "fell through at " + i);
+                Assert.Greater(a.Position.y, -.1f, "fell through at " + i);
             }
         }
 
         [Test]
         public void ARunLeadsFromALandingUpToTheRingRoadAndDownIntoAPlace()
         {
-            MotionWorld w = Map().NewWorld();
-            var s = Run(w, 0f, 1.4f, 193f, 0.0, 60 * 9);                      // north, from the southern boats
-            Assert.Less(s.Position.z, 155f, "the way up from the boats is blocked at " + s.Position);
-            Assert.AreEqual(8f, s.Position.y, .3f);
-            s = Run(w, 84f, 8.05f, -148f, Math.PI, 60 * 5);                   // south, over the wall into BRICK FIELD
-            Assert.Greater(s.Position.z, -124f, "the way into the place is blocked at " + s.Position);
-            Assert.AreEqual(2f, s.Position.y, .3f);
+            BayMap m = Map();
+            MotionWorld w = m.NewWorld();
+            var blocked = new System.Text.StringBuilder();
+            foreach (BaySpot l in m.Landings)                                 // straight inland, up the stairs, to the wall behind the road
+            {
+                var s = Run(w, l.X, l.Y + .05f, l.Z, l.Yaw + Math.PI, 60 * 7);
+                float up = s.Position.y;
+                for (int i = 0; i < 60 * 3 && up < 7.9f; i++)
+                {
+                    s = FighterMotion.Step(s, w);
+                    up = s.Position.y;
+                }
+                if (up < 7.9f)
+                    blocked.Append(l.X).Append(", ").Append(l.Z).Append(" ends at ").Append(s.Position.x).Append(", ").Append(s.Position.y).Append(", ").Append(s.Position.z).Append("; ");
+            }
+            Assert.AreEqual("", blocked.ToString(), "the ways up from the boats");
+            var over = Run(w, KILN_ROAD.x, 8.05f, KILN_ROAD.y, KILN_YAW, 60 * 5);     // over the wall into BRICK FIELD
+            Assert.AreEqual("BRICK FIELD", m.PlaceAt(over.Position.x, over.Position.z));
+            Assert.AreEqual(2f, over.Position.y, .3f, "the way into the place is blocked at " + over.Position.x + ", " + over.Position.z);
         }
+
+        static readonly GVec2 KILN_ROAD = new GVec2(125.58f, -144.05f);        // on the ring road before the eastern of the two ways into BRICK FIELD
+        const double KILN_YAW = Math.PI - 0.2526;
 
         [Test]
         public void AStepInTheBayCostsNoMoreThanTwiceTheHalls()
@@ -145,8 +289,8 @@ namespace WolfArena.Core.Rules.Bay.Tests
             }
             MotionWorld hall = MapWorld.Build(), bay = Map().NewWorld();
             Time(hall, 0f, .1f, 0f);
-            Time(bay, 17.6f, 2.05f, 17.6f);
-            double h = Time(hall, 0f, .1f, 0f), b = Math.Max(Time(bay, 17.6f, 2.05f, 17.6f), Time(bay, 100f, 8.05f, 148f));
+            Time(bay, 30f, 2.05f, -14f);
+            double h = Time(hall, 0f, .1f, 0f), b = Math.Max(Time(bay, 30f, 2.05f, -14f), Time(bay, 156f, 8.05f, 6f));
             TestContext.WriteLine("400 steps: hall " + h.ToString("0.00") + " ms, bay " + b.ToString("0.00") + " ms");
             Assert.Less(b, h * 2.0 + .5);
         }
