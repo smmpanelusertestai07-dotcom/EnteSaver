@@ -559,14 +559,17 @@ namespace WolfArena.Game
         public enum Flash { Small, Middle, Big }
 
         /// A flash's width in metres: a pistol's and an SMG's, a rifle's, a shotgun's and a sniper's rifle's.
-        public const float FLASH_SMALL = 0.36f, FLASH_MIDDLE = 0.48f, FLASH_BIG = 0.68f;
+        public const float FLASH_SMALL = 0.46f, FLASH_MIDDLE = 0.60f, FLASH_BIG = 0.80f;
         /// Never more of the picture's height than this, however near the camera is to the gun (WorldEffect.shader).
         public const float FLASH_MOST = 0.2f;
         /// It goes when it has been seen for this long and in so many pictures: 4 of them at 60 a second, 2 at 30 (some 67 ms at any
         /// rate); its second half is smaller and thinner. The next shot of the same gun takes its place.
         public const double FLASH_S = 0.06;
         public const int FLASH_PICTURES = 2;
-        public const float FLASH_LATE_SIZE = 0.75f, FLASH_LATE_ALPHA = 0.6f;
+        public const float FLASH_LATE_SIZE = 0.85f, FLASH_LATE_ALPHA = 0.85f;
+        /// Its long tongue is up to so much off the barrel, by chance; a barrel that is less than this off the line one sees it along
+        /// has no way of its own in the picture (degrees).
+        public const float FLASH_LOOSE = 15f, FLASH_END_ON = 20f;
         /// How far before the muzzle its middle is.
         const float FLASH_AHEAD = 0.08f;
 
@@ -587,8 +590,23 @@ namespace WolfArena.Game
         /// height at 1 m: the tangent of half its field of view), WorldEffect.shader's C# twin.
         public static float FlashDrawn(float size, float ahead, float halfHeight) => Mathf.Min(size, FLASH_MOST * 2f * halfHeight * Mathf.Max(ahead, 0f));
 
-        /// muzzle_flash(): one of the four single flashes of the picture, chosen and turned by chance, 8 cm before the muzzle; it stays
-        /// at the muzzle of `gun` (whoever holds it; none: where it was made) while it is seen (EffectsRunner.StepFlashes): another's
+        /// How the flash of a muzzle at `at` is turned in the picture (degrees from the right, against the clock): its long tongue
+        /// lies along the barrel `dir` as `eye` sees it there, a little off it by its luck (0 to 1); any way round where the barrel
+        /// points toward the eye or away from it, as one's own does, and without an eye.
+        public static float FlashTurn(Vector3 dir, Vector3 at, Transform eye, float luck)
+        {
+            if (eye != null)
+            {
+                Vector3 d = eye.InverseTransformDirection(dir), p = eye.InverseTransformPoint(at);
+                float off = Vector3.Angle(d, p);
+                if (p.z > 0f && off > FLASH_END_ON && off < 180f - FLASH_END_ON)
+                    return Mathf.Atan2(d.y * p.z - p.y * d.z, d.x * p.z - p.x * d.z) * Mathf.Rad2Deg + (luck * 2f - 1f) * FLASH_LOOSE;
+            }
+            return luck * 360f;
+        }
+
+        /// muzzle_flash(): one of the four single flashes of the picture, chosen by chance and turned (FlashTurn), 8 cm before the muzzle; it
+        /// stays at the muzzle of `gun` (whoever holds it; none: where it was made) while it is seen (EffectsRunner.StepFlashes): another's
         /// where his gun is drawn (`seen`), one's own where the shots leave from, for his back hides a gun that still comes up; on EXTREME
         /// a short orange light with it. The Godot game drew all four of its picture at once, small, for 50 ms (one picture on a
         /// phone that shows 30 a second), and its billboard took the turn back (Tools/ported_from/own_look.txt).
@@ -602,7 +620,7 @@ namespace WolfArena.Game
             f.Seen = seen;
             f.Size = FlashSize(kind);
             f.Filter.sharedMesh = FlashQuad(Mathf.Min((int)(Randf() * 4f), 3));
-            f.At.localRotation = Quaternion.AngleAxis(Randf() * 360f, Vector3.forward);
+            f.Luck = Randf();
             DrawFlash(f, f.Place = pos);
             if (LightsEnabled)
             {
@@ -618,6 +636,11 @@ namespace WolfArena.Game
         {
             bool late = f.Age >= FLASH_S * 0.5;
             f.At.localPosition = muzzle + f.Dir * FLASH_AHEAD;
+            if (f.Pictures < 2)                 // (as it is seen first: it keeps that turn)
+            {
+                Camera camera = CharacterModel.DetailCamera != null ? CharacterModel.DetailCamera : Camera.main;
+                f.At.localRotation = Quaternion.AngleAxis(FlashTurn(f.Dir, muzzle, camera != null ? camera.transform : null, f.Luck), Vector3.forward);
+            }
             f.At.localScale = Vector3.one * (late ? f.Size * FLASH_LATE_SIZE : f.Size);
             Material mat = FlashMat(late);
             if (!ReferenceEquals(f.Renderer.sharedMaterial, mat))
