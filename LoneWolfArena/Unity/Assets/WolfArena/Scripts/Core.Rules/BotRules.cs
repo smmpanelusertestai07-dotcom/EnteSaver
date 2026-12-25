@@ -92,6 +92,19 @@ namespace WolfArena.Core.Rules
         public const double WAY_S = 6.0;
         public const int CROWD = 2;
         public const double CROWD_M = 8.0;
+        /// Who helps a knocked PLAYER of its team up: one bot and no other, the one with the shortest way to him, chosen again every HELPER_S s
+        /// among those who have seen and felt nobody for HUMAN_QUIET_S s (a shot it only hears does not hold it back). It comes from as far as
+        /// HUMAN_SEEK_M m when it gets there in time: its way at HELP_MPS m/s and HELP_LEFT_S s to spare before he has bled out.
+        public const double HUMAN_QUIET_S = 0.8, HUMAN_SEEK_M = 25.0, HELPER_S = 0.5, HELP_MPS = 4.5, HELP_LEFT_S = 5.0;
+        /// Beside him it first sets up a shield wall toward an enemy it knew of in the last HELP_WALL_S s, as often as its level says (EASY,
+        /// NORMAL, HARD; a level that builds no wall in a fight builds none here), and not again for HELP_WALL_REST_S s.
+        public const double HELP_WALL_S = 5.0, HELP_WALL_REST_S = 8.0;
+        public static readonly ReadOnlyCollection<double> HELP_WALL = Array.AsReadOnly(new[] { 0.3, 0.6, 0.9 });
+
+        /// Whether a bot with `way` m to go helps a player up who bleeds for `bleed` s more and lies `off` m from the centre of the circle,
+        /// `radius` m wide, that the zone will be ZONE_AHEAD_S from now (outside of it the zone would drive the bot away again).
+        public static bool HelpsInTime(double way, double bleed, double off, double radius) =>
+            way <= HUMAN_SEEK_M && way / HELP_MPS + HELP_LEFT_S < bleed && off < radius - Math.Min(ZONE_MARGIN, radius * 0.3);
 
         // --- the level -------------------------------------------------------------------------------------------
 

@@ -16,7 +16,7 @@ namespace WolfArena.UI.Hud.Tests
     {
         static readonly Vector2 Wide = new Vector2(1280f, 720f);
         static readonly CanvasSpace Space = new CanvasSpace(1f, 720f);
-        static readonly string[] First = { "joystick", "fire_r", "wall" }, Later = { "jump", "scope" };
+        static readonly string[] First = { "joystick", "fire_r", "wall", "medkit" }, Later = { "jump", "scope", "medkit" };
 
         UiFonts fonts;
         HudFight fight;
@@ -182,6 +182,63 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(Shown(), Is.Empty, "with the fists out there is no SCOPE");
         }
 
+        /// The med kit's comes when it would help, in any round of such a match and after the others' twelve seconds too.
+        [Test]
+        public void TheMedkitsHintComesWhenHeIsHurtAndGoesWithItsUse([Values(1, 2, 5)] int round)
+        {
+            Begin(false, Math.Min(round, 2));
+            side.Arena.RoundNow = round;
+            Wait(HudTips.SECONDS + 1.0);
+            Assert.That(Shown(), Is.Empty);
+            float full = side.Player.HpNow;
+            side.Player.HpNow = full * 0.6f;
+            Wait(0.6);
+            Assert.That(Shown(), Is.Empty, "not for a scratch");
+            side.Player.HpNow = full * 0.4f;
+            Wait(0.6);
+            Assert.That(Shown(), Is.EqualTo(new[] { "TAP: MEDKIT" }));
+            side.Player.MedkitsNow = 0;
+            Wait(0.1);
+            Assert.That(Shown(), Is.Empty, "no kit left");
+            side.Player.MedkitsNow = 2;
+            Wait(0.6);
+            Assert.That(Shown(), Is.EqualTo(new[] { "TAP: MEDKIT" }));
+            side.Player.HpNow = full;
+            Wait(0.1);
+            Assert.That(Shown(), Is.Empty, "whole again");
+            side.Player.HpNow = full * 0.4f;
+            Wait(0.6);
+            side.Fingers.Down(1, Space.ToScreen(CenterOf("medkit")));
+            Wait(0.1);
+            side.Fingers.Up(1);
+            side.Player.HealingNow = false;
+            Wait(0.5);
+            Assert.That(Shown(), Is.Empty, "he knows it now");
+            side.Player.HpNow = full * 0.2f;
+            Wait(3.0);
+            Assert.That(Shown(), Is.Empty);
+        }
+
+        [Test]
+        public void TheMedkitsHintIsReadForTwelveSecondsAtMost_AndNotAtAllInALaterMatch()
+        {
+            Begin();
+            side.Player.HpNow *= 0.3f;
+            Wait(HudTips.SECONDS - 1.5);
+            Assert.That(Shown(), Does.Contain("TAP: MEDKIT"));
+            Wait(2.0);
+            Assert.That(Shown(), Is.Empty);
+            fight.Dispose();
+
+            fight = new HudFight(fonts, false, 1);
+            side = fight.Sides[0];
+            side.Arena.PhaseNow = 1;
+            Hud.Size = Wide;
+            side.Player.HpNow *= 0.3f;
+            Wait(2.0);
+            Assert.That(Shown(), Is.Empty, "a match without hints (HudTips.Due) has none for the med kit");
+        }
+
         [Test]
         public void AProfilesFirstTwoMatchesShowThemInTheirFirstTwoRounds()
         {
@@ -199,6 +256,7 @@ namespace WolfArena.UI.Hud.Tests
         public void EachStandsBesideItsButtonAndCoversNothingElse([Values(false, true)] bool squad, [Values(1, 2)] int round, [Values(false, true)] bool online)
         {
             Begin(squad, round);
+            side.Player.HpNow *= 0.4f;                         // (he is hurt: the med kit's hint too)
             if (!online)
                 Hud.NetLink = null;
             var wrong = new List<string>();

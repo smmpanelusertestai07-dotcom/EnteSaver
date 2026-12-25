@@ -173,6 +173,7 @@ namespace WolfArena.Game
             decisionTimer = 0.0;
             grenadeTimer = 0.0;
             StartsIn = 0.0;
+            wait.End();
             Zone.ResetForRound();           // _zone_goal, _zone_goal_timer, _zone_best, _zone_progress_t, _zone_turn
         }
 
@@ -188,7 +189,9 @@ namespace WolfArena.Game
             if (!motion.Alive)
                 return;
             motion.StanceLock = Math.Max(motion.StanceLock - delta, 0.0);
-            if (!motion.Frozen && StartsIn > 0.0)
+            if (!motion.Frozen && wait.On)
+                WaitTick(delta);                // (before the doors open: Bot.Wait.cs)
+            else if (!motion.Frozen && StartsIn > 0.0)
                 StartsIn = Math.Max(StartsIn - delta, 0.0);
             else if (!motion.Frozen && Head != null)
                 Head(this, delta);              // (MONSOON BAY's own: Bay/BayBots.cs)
@@ -293,7 +296,7 @@ namespace WolfArena.Game
             if (TurnToThrow(delta))
                 return;
             MaybeGrenade();
-            if (LooksRound(delta))
+            if (HelpsNow() == null && LooksRound(delta))
             {
                 ArmUp();
                 LoadUp();
@@ -388,10 +391,12 @@ namespace WolfArena.Game
 
         /// <summary>
         /// hear(pos, loudness): a sound at `pos` (Godot space) within the level's hearing x `loudness` tells the bot where to
-        /// look while it does not see its target (last seen a second ago at least: it goes there).
+        /// look while it does not see its target (last seen a second ago at least: it goes there). Nothing before the doors open.
         /// </summary>
         public void Hear(GVec3 pos, double loudness)
         {
+            if (wait.On)
+                return;
             if (BotSteer.Hears(motion.Position, pos, Level != null ? Level.Hear : BotSteer.HEAR_DEFAULT_M, loudness))
             {
                 if (!SeeTarget)
