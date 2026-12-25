@@ -1,4 +1,4 @@
-// CUPS: tournaments that run by themselves, 1 against 1 (design/CUPS.txt; the tables: migration 0026; the prizes:
+// CUPS: tournaments that run by themselves, 1 against 1 (design/CUPS.txt; the tables: migrations 0026 and 0027; the prizes:
 // prize.js). Off until the owner turns the runtime setting `cups` on; a cup with an entry besides needs `cups_paid`.
 //
 //   GET  /v1/cups                 the cups to come, the running ones and those of the last two days, as cards
