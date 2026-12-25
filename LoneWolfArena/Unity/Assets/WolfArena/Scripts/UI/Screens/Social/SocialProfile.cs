@@ -494,7 +494,8 @@ namespace WolfArena.UI
             var sv = SocialKit.VBox(-5);
             sv.Alignment = UiBox.AlignmentMode.Center;
             slab.Add(sv);
-            var word = UiKit.Label(SocialTexts.RESULT_WORDS.TryGetValue(r, out string w) ? w : "DEFEAT", 23, col, "heavy");
+            bool bay = GV.Str(e.Get("mode", "")) == GameState.BAY_MODE;
+            var word = UiKit.Label(bay && r == "lost" ? "OUT" : SocialTexts.RESULT_WORDS.TryGetValue(r, out string w) ? w : "DEFEAT", 23, col, "heavy");
             word.name = "Result";
             sv.AddChild(word);
             if (e.Get("left_by_them", false) is bool gone && gone)
@@ -506,7 +507,8 @@ namespace WolfArena.UI
             }
             else
             {
-                var score = UiKit.Label(GStr.Format("%d - %d", SocialTexts.Num(e.Get("score", 0L), 0), SocialTexts.Num(e.Get("enemy_score", 0L), 0)),
+                var score = UiKit.Label(bay ? SocialTexts.PlaceText(e)
+                    : GStr.Format("%d - %d", SocialTexts.Num(e.Get("score", 0L), 0), SocialTexts.Num(e.Get("enemy_score", 0L), 0)),
                     20, UiKit.TEXT, "number");
                 score.name = "Score";
                 sv.AddChild(score);

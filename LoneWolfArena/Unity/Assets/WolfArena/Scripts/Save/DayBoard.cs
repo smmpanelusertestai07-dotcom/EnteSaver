@@ -160,7 +160,8 @@ namespace WolfArena.Save
         }
 
         // A match played to its end counts for today (RecordMatch, before it saves), once the player has seen the board:
-        // result["day_xp"] and ["week_xp"] say what it gave.
+        // result["day_xp"] and ["week_xp"] say what it gave, ["today"] how far the task came ("words", "before", "have", "goal")
+        // and on how many days of this week there was a match ("days").
         void CountDay(GDict result)
         {
             GDict p = Profile;
@@ -168,7 +169,7 @@ namespace WolfArena.Save
                 return;
             GDict b = DayNow();
             DayTask task = DayBoard.Named(AsText(b["task"])) ?? DayBoard.FIRST;
-            long have = IntOr(b["have"], 0);
+            long before = IntOr(b["have"], 0), have = before;
             if (have < task.Goal)
             {
                 have = Math.Min(have + DayGain(task.Id, result, b), task.Goal);
@@ -181,7 +182,7 @@ namespace WolfArena.Save
                 return;
             b["mask"] = (long)(mask | bit);
             long week = IntOr(b["week"], 0);
-            if (DayBoard.DaysIn(mask | bit) < DayBoard.WEEK_GOAL || IntOr(b["full"], -1) == week)
+            if (days < DayBoard.WEEK_GOAL || IntOr(b["full"], -1) == week)
                 return;
             b["full"] = week;
             DayGives(p, result, "week_xp", DayBoard.WEEK_XP);
@@ -208,12 +209,12 @@ namespace WolfArena.Save
                     return Count(result.Get("headshots"));
                 case "round":
                 case "rounds":
-                    return Count(result.Get("score_player"));
+                    return Count(result.Get("score_player")) + (AsText(result.Get("mode_id")) == BAY_MODE && GV.Truthy(result.Get("won", false)) ? 1 : 0);
                 case "friend":
                     return PlayedWithAFriend(result) ? 1 : 0;
                 case "modes":
                     string mode = AsText(result.Get("mode_id", DEFAULT_MODE)), seen = AsText(b["seen"]);
-                    if (!RECORD_MODES.ContainsKey(mode) || Array.IndexOf(seen.Split(','), mode) >= 0)
+                    if (!IsRecordMode(mode) || Array.IndexOf(seen.Split(','), mode) >= 0)
                         return 0;
                     b["seen"] = seen.Length == 0 ? mode : seen + "," + mode;
                     return 1;
@@ -237,6 +238,8 @@ namespace WolfArena.Save
         static void CleanDay(GDict p)
         {
             if (!p.Has(DAY_KEY))
+            int days = DayBoard.DaysIn(mask | bit);
+            result["today"] = Dict("words", task.Words, "before", before, "have", have, "goal", task.Goal, "days", (long)days);
                 return;
             GDict b = p.Get(DAY_KEY) as GDict;
             if (b == null || !GV.IsNum(b.Get("day")) || !(b.Get("task") is string id) || !(DayBoard.Named(id) is DayTask task))
@@ -247,7 +250,7 @@ namespace WolfArena.Save
             long day = Count(b.Get("day"), DAY_MAX), week = DayBoard.WeekOf(day);
             var seen = new List<string>();
             foreach (string mode in AsText(b.Get("seen")).Split(','))
-                if (RECORD_MODES.ContainsKey(mode) && !seen.Contains(mode))
+                if (IsRecordMode(mode) && !seen.Contains(mode))
                     seen.Add(mode);
             p[DAY_KEY] = Dict("day", day, "task", id, "have", Count(b.Get("have"), task.Goal), "seen", string.Join(",", seen), "week", week,
                 "mask", GV.IsNum(b.Get("week")) && GV.Int(b.Get("week")) == week ? Count(b.Get("mask"), (1 << DayBoard.WEEK) - 1) : 0L,

@@ -551,6 +551,8 @@ namespace WolfArena.UI
             long size = Num(e.Get("size", 1L), 1);
             if (size != 2 && size != 4)
                 return new[] { "VS  " + GV.Str(e.Get("enemy", "PLAYER")), ModeName(game, m) };
+            if (m == GameState.BAY_MODE)
+                return new[] { BayText(e), ModeName(game, m) };
             string word = size == 2 ? "DUO" : "SQUAD";
             string mate = GV.Str(e.Get("with", ""));
             string who = "VS BOTS";
@@ -562,7 +564,17 @@ namespace WolfArena.UI
         }
 
         static string ModeName(GameState game, string m) =>
-            game != null ? game.ModeName(m) : (GameState.RECORD_MODES.TryGetValue(m, out string n) ? n : GameState.MODE_NAMES[GameState.DEFAULT_MODE]);
+            game != null ? game.ModeName(m) : GameState.RecordModeName(m);
+
+        /// <summary>[Unity only] A match on MONSOON BAY in HISTORY: where he ended, in place of the rounds.</summary>
+        public static string PlaceText(GDict e) => GStr.Format("#%d OF %d", Num(e.Get("place", 1L), 1), Num(e.Get("men", 1L), 1));
+
+        /// <summary>[Unity only] And how: who or what put him out.</summary>
+        static string BayText(GDict e)
+        {
+            string r = GV.Str(e.Get("result", "lost"));
+            return r == "won" ? "LAST ONE DRY" : r == "left" ? "LEFT BEFORE THE END" : "OUT BY  " + GV.Str(e.Get("enemy", "PLAYER"));
+        }
 
         /// <summary>_result_color: VICTORY gold, DRAW white, the rest grey.</summary>
         public static Color ResultColor(string r)

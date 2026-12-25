@@ -48,6 +48,12 @@ namespace WolfArena.Save
         /// above, then LONE WOLF's DUO and SQUAD. TRAINING GROUND's DUO and SQUAD count as TRAINING GROUND.
         public static readonly ReadOnlyDictionary<string, string> RECORD_MODES = Texts(
             "training", "TRAINING GROUND", "lonewolf", "LONE WOLF", "duo", "LONE WOLF DUO", "squad", "LONE WOLF SQUAD");
+        /// [Unity only] The big map (Game/Bay): counted beside RECORD_MODES, the Godot game's own four; it is in a profile's "modes"
+        /// once a match there was counted. HISTORY keeps the place and how many they were.
+        public const string BAY_MODE = "bay", BAY_NAME = "MONSOON BAY";
+        public static bool IsRecordMode(string m) => m != null && (m == BAY_MODE || RECORD_MODES.ContainsKey(m));
+        /// CAREER's rows, in their order.
+        public static readonly ReadOnlyCollection<string> CAREER_MODES = Array.AsReadOnly(new[] { "training", "lonewolf", "duo", "squad", BAY_MODE });
         /// DUO / SQUAD between two phones: the release's off switch (false hides the TEAM bar).
         public const bool TEAMS_ONLINE = true;
         /// A match is first to ROUNDS_TO_WIN rounds; a custom room sets its own (RoundsToWin).
@@ -821,8 +827,10 @@ namespace WolfArena.Save
 
         /// The player-facing name of mode `m` (a key of RECORD_MODES; the current mode by default): an unknown mode
         /// is TRAINING GROUND's.
-        public string ModeName(string m = "") =>
-            RECORD_MODES.TryGetValue(string.IsNullOrEmpty(m) ? Mode : m, out string name) ? name : MODE_NAMES[DEFAULT_MODE];
+        public string ModeName(string m = "") => RecordModeName(string.IsNullOrEmpty(m) ? Mode : m);
+
+        public static string RecordModeName(string m) =>
+            m == BAY_MODE ? BAY_NAME : m != null && RECORD_MODES.TryGetValue(m, out string name) ? name : MODE_NAMES[DEFAULT_MODE];
 
         /// The rounds a match is played to ("FIRST TO n"): ROUNDS_TO_WIN, online a custom room's own number
         /// (RoomRules "rounds", 1 to 7: a value int() cannot read, where game.gd stops with a script error, counts as
@@ -1101,6 +1109,8 @@ namespace WolfArena.Save
                 raw.Merge(Dict("size", result.Get("team_size", TeamMatch.Get("size", 0L)), "bots", result.Get("bots", 0L),
                     "with", result.Get("with", TeamMateName(TeamMatch))));
             }
+            if (AsText(result.Get("mode_id")) == BAY_MODE)
+                raw.Merge(Dict("place", result.Get("place"), "men", result.Get("men")));
             GDict entry = HistoryEntry(raw);
             List<object> history = Items("history");
             history.Insert(0, entry);
@@ -1640,6 +1650,14 @@ namespace WolfArena.Save
                 c["wins"] = Math.Min((long)c["wins"], (long)c["matches"]);
                 modes[m] = c;
             }
+            if (savedModes?.Get(BAY_MODE) is GDict bay && Count(bay.Get("matches")) > 0)
+            {
+                GDict c = ZeroCounts();
+                foreach (string k in MODE_COUNTERS)
+                    c[k] = Count(bay.Get(k));
+                c["wins"] = Math.Min((long)c["wins"], (long)c["matches"]);
+                modes[BAY_MODE] = c;
+            }
             p["modes"] = modes;
             p["friends"] = PlayerMap(p.Get("friends"), MAX_FRIENDS, false);
             p["friend_in"] = PlayerMap(p.Get("friend_in"), MAX_REQUESTS, true);
@@ -1705,7 +1723,7 @@ namespace WolfArena.Save
             string who = d.Get("enemy") is string enemy ? Clean(enemy, NAME_MAX) : "";
             object id = d.Get("id");
             GDict entry = Dict("result", result,
-                "mode", d.Get("mode") is string mode && RECORD_MODES.ContainsKey(mode) ? mode : DEFAULT_MODE,
+                "mode", d.Get("mode") is string mode && IsRecordMode(mode) ? mode : DEFAULT_MODE,
                 "enemy", who != "" ? who : "PLAYER", "id", IsId(id) ? (string)id : "",
                 "score", Count(d.Get("score"), 99), "enemy_score", Count(d.Get("enemy_score"), 99),
                 "kills", Count(d.Get("kills"), 999), "damage", Count(d.Get("damage"), 999999),
@@ -1720,6 +1738,12 @@ namespace WolfArena.Save
                 entry["size"] = size;
                 entry["bots"] = Count(d.Get("bots"), size * 2 - 1);
                 entry["with"] = d.Get("with") is string mate ? Clean(mate, NAME_MAX) : "";
+            }
+            if ((string)entry["mode"] == BAY_MODE)     // [Unity only] "#4 OF 20"
+            {
+                long men = Math.Max(Count(d.Get("men"), 99), 2);
+                entry["men"] = men;
+                entry["place"] = GMath.Clampi(Count(d.Get("place"), 99), 1, men);
             }
             return entry;
         }
@@ -1796,7 +1820,7 @@ namespace WolfArena.Save
             GDict modes = Map("modes");
             if (!modes.Has(DEFAULT_MODE))
                 modes[DEFAULT_MODE] = ZeroCounts();
-            bool known = m != null && RECORD_MODES.ContainsKey(m);
+            bool known = IsRecordMode(m);
             if (known && !modes.Has(m))
                 modes[m] = ZeroCounts();
             string key = known ? m : DEFAULT_MODE;
