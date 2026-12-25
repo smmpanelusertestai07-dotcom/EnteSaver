@@ -24,6 +24,10 @@ namespace WolfArena.UI
         /// <summary>model.play_victory(clip).</summary>
         void PlayVictory(string clip);
 
+        /// <summary>Not in the Godot game: he makes emote `emote` (Core.Rules' Emotes) once, or till it is ended; Emotes.None ends
+        /// the one he makes. False: he cannot.</summary>
+        bool PlayEmote(int emote) => false;
+
         /// <summary>model.anim.play(clip, blend) when the model has the clip (anim.has_animation); false when it has
         /// not.</summary>
         bool PlayClip(string clip, double blend);

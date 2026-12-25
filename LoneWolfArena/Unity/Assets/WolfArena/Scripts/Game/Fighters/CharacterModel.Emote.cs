@@ -70,6 +70,7 @@ namespace WolfArena.Game
                 emotePose = new Quaternion[emoteBones.Length];
                 emoteBefore = new Quaternion[emoteBones.Length];
             }
+            emote.Rounds = Locomotion.TreeActive ? 0 : EmotePlay.MENU_ROUNDS;
             return emote.Play(e);
         }
 

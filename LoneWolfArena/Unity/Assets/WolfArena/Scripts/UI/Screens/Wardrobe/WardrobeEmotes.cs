@@ -1,0 +1,135 @@
+// WARDROBE > EMOTES (Unity only): the eight emotes, each a small picture with its name (a tap: he makes it, on the podium),
+// and under them the wheel of a match and the lobby with its eight places. The emote shown lies in the teal place; a tap on
+// another place lays it there, and the one that lay there changes places with it. Saved at once, so this page has no EQUIP.
+// All eight are everybody's from the start. The page's frame, its tabs and the stage are Wardrobe.cs.
+using System;
+using UnityEngine;
+using UnityEngine.UIElements;
+using WolfArena.Core;
+using WolfArena.Core.Rules.Character;
+using WolfArena.Save;
+
+namespace WolfArena.UI
+{
+    internal sealed class WardrobeEmotes
+    {
+        public const string KIND = "emotes", CAPTION = "EMOTES";
+        public const string HINT = "TAP A PLACE ON THE WHEEL TO PUT IT THERE.", HELD = "In a match and in the lobby: hold the face button, slide, let go.";
+        public const int COLUMNS = 4;
+        public const float WHEEL = 158f;                          // the wheel's radius
+        public static readonly Vector2 TILE = new Vector2(123f, 126f);
+        static readonly string[] BR = { "br" };
+
+        readonly Lobby lobby;
+        readonly Func<IWardrobeStage> stage;
+        EmoteWheelView wheel;
+        Label shownName;
+
+        public WardrobeEmotes(Lobby owner, Func<IWardrobeStage> on)
+        {
+            lobby = owner;
+            stage = on;
+        }
+
+        /// The emote shown (the last one tapped).
+        public int Shown { get; private set; } = Emotes.Wave;
+
+        /// The page's lower part while it is open (else null).
+        public VisualElement Box { get; private set; }
+
+        /// The wheel on it.
+        public EmoteWheelView Wheel => wheel;
+
+        static GameState Game => Services.TryGet<GameState>(out var g) ? g : null;
+
+        public static string TileNode(int emote) => "Emote_" + Emotes.Id(emote);
+
+        /// The lower part: the wheel, and what to do with it beside it.
+        public VisualElement Make()
+        {
+            var row = new UiBox(false) { name = "EmotePlaces", Separation = 18 };
+            wheel = new EmoteWheelView(WHEEL, 13);
+            wheel.Picked += Lay;
+            row.AddChild(wheel);
+            var words = new UiBox(true) { Separation = 8, Alignment = UiBox.AlignmentMode.Center };
+            UiLayout.SetSizeFlagsHorizontal(words, UiLayout.SIZE_EXPAND_FILL);
+            shownName = UiKit.Label("", 26, UiKit.ACCENT_LINE, "heavy");
+            shownName.name = "EmoteShown";
+            words.AddChild(shownName);
+            words.AddChild(Line(HINT, 17, UiKit.TEXT, "bold"));
+            words.AddChild(Line(HELD, 15, UiKit.TEXT_DIM, "semi"));
+            row.AddChild(words);
+            Box = row;
+            Follow();
+            return row;
+        }
+
+        static Label Line(string text, int size, Color col, string face)
+        {
+            var l = UiKit.Label(text, size, col, face);
+            l.style.whiteSpace = WhiteSpace.Normal;
+            return l;
+        }
+
+        public void Forget()
+        {
+            Box = null;
+            wheel = null;
+            shownName = null;
+        }
+
+        /// One emote's tile.
+        public UiButton Tile(int e, UiButtonGroup group, Action changed)
+        {
+            var t = lobby.DrawnButton(TileNode(e), (ci, b) => DrawTile(ci, e, b.ButtonPressed));
+            t.ToggleMode = true;
+            t.ButtonGroup = group;
+            t.ButtonPressed = e == Shown;
+            t.CustomMinimumSize = TILE;
+            t.Toggled += _ => lobby.RedrawOf(t);
+            t.Pressed += () =>
+            {
+                UiKit.Play("ui_select", -6.0);
+                Shown = e;
+                Follow();
+                changed();
+                stage()?.PlayEmote(e);
+            };
+            return t;
+        }
+
+        public static void DrawTile(ICanvas2D ci, int e, bool shown)
+        {
+            Vector2 s = ci.Size;
+            ci.DrawColoredPolygon(UiKit.ChamferPoints(new Rect(Vector2.zero, s), 10f, BR), shown ? UiKit.CARD : WardrobeRules.ITEM_BG);
+            HudDraw.Icon(ci, EmoteWheelDraw.Picture(e), new Vector2(s.x * 0.5f, s.y * 0.42f), new Vector2(s.y * 0.72f, s.y * 0.72f), UiKit.TEXT);
+            HudDraw.Text(ci, Emotes.Name(e), new Vector2(s.x * 0.5f, s.y - 17f), 16, shown ? UiKit.ACCENT_LINE : UiKit.TEXT, 1, 0, "heavy");
+            if (shown)
+                ci.DrawRect(new Rect(1.5f, 1.5f, s.x - 3f, s.y - 3f), UiKit.ACCENT, false, 3f);
+            else
+                ci.DrawRect(new Rect(0.5f, 0.5f, s.x - 1f, s.y - 1f), new Color(1f, 1f, 1f, 0.1f), false, 1f);
+        }
+
+        /// The shown emote goes into place `field`.
+        void Lay(int field)
+        {
+            var g = Game;
+            if (g == null)
+                return;
+            UiKit.Play("ui_select", -6.0);
+            g.LayEmote(field, Shown);
+            Follow();
+        }
+
+        void Follow()
+        {
+            if (wheel == null)
+                return;
+            var g = Game;
+            if (g != null)
+                wheel.Wheel = g.EmoteWheelNow();
+            wheel.Marked = Array.IndexOf(wheel.Wheel, Shown);
+            shownName.text = Emotes.Name(Shown);
+        }
+    }
+}

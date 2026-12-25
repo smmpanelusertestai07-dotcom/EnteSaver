@@ -332,6 +332,11 @@ namespace WolfArena.Game.Tests
             Assert.That(page.EmoteShown, Is.False, "it ends by itself");
             Assert.That(Vector3.Distance(page.Bone("hand_r").position, hand), Is.LessThan(0.03f), "and he stands as before");
             Assert.That(page.WeaponShown, Is.False, "no gun comes out");
+            Assert.That(page.PlayEmote(Emotes.Dhol), Is.True);
+            Go(EmotePlay.MENU_ROUNDS * Emotes.Seconds(Emotes.Dhol) - 1.0);
+            Assert.That(page.Emote, Is.EqualTo(Emotes.Dhol), "a dance goes round");
+            Go(1.2);
+            Assert.That(page.EmoteShown, Is.False, "and is over by itself after its rounds");
         }
 
         [Test]

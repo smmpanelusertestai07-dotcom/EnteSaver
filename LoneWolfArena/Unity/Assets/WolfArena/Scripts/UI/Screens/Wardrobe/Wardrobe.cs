@@ -58,11 +58,20 @@ namespace WolfArena.UI
         Label infoState;
         Label infoDesc;
         UiButton equipButton;
+        VisualElement itemInfo;                                 // the info strip (EMOTES has its wheel there)
+        readonly WardrobeEmotes emotes;                         // EMOTES, this game's own page
 
         Wardrobe(Lobby owner)
         {
             lobby = owner;
+            emotes = new WardrobeEmotes(owner, () => Stage);
         }
+
+        /// <summary>EMOTES: the emote shown there, and its wheel while the page is open (else null).</summary>
+        public int ShownEmote => emotes.Shown;
+        public EmoteWheelView EmotePlaces => emotes.Wheel;
+
+        bool OnEmotes => string.Equals(Kind, WardrobeEmotes.KIND, StringComparison.Ordinal);
 
         /// <summary>The lobby's WARDROBE (lobby.wardrobe_ui), made at the first call.</summary>
         public static Wardrobe Of(Lobby lobby)
@@ -195,13 +204,16 @@ namespace WolfArena.UI
             tabs.style.top = WardrobeRules.TABS_AT.y;
             tabs.Separation = WardrobeRules.TABS_GAP;
             layer.Add(tabs);
-            foreach (var (k, caption) in WardrobeRules.KINDS)
+            void Tab(string k, string caption)
             {
                 var tb = UiKit.SideTab(caption, string.Equals(k, Kind, StringComparison.Ordinal), WardrobeRules.TAB_FONT, WardrobeRules.TAB_SIZE);
                 tb.name = WardrobeRules.TabNode(k);
                 tb.Pressed += () => ShowKind(k);
                 tabs.AddChild(tb);
             }
+            foreach (var (k, caption) in WardrobeRules.KINDS)
+                Tab(k, caption);
+            Tab(WardrobeEmotes.KIND, WardrobeEmotes.CAPTION);
             // Item grid with the item info strip under it.
             var col = new UiBox(true);
             UiKit.Anchor(col, 0f, 0f, 0f, 1f, WardrobeRules.COL_LEFT, WardrobeRules.COL_TOP, WardrobeRules.COL_RIGHT, WardrobeRules.COL_BOTTOM);
@@ -215,6 +227,8 @@ namespace WolfArena.UI
             scroll.Add(grid);
             var info = new UiBox(true) { Separation = 0 };
             col.AddChild(info);
+            itemInfo = info;
+            col.AddChild(emotes.Make());
             var ih = new UiPanel();
             ih.AddThemeStyleboxOverride("panel", UiKit.Chamfer(WardrobeRules.INFO_HEAD, 8, 0, Color.clear, 14f, TL));
             var ihh = new UiBox(false) { Separation = 12 };
@@ -324,6 +338,7 @@ namespace WolfArena.UI
             if (!string.Equals(was, Kind, StringComparison.Ordinal))
             {
                 LookFrom(false);
+                Stage?.PlayEmote(Emotes.None);
                 if (outfits)
                     Stage?.Stand(WardrobeActs.BLEND_S);         // (from a pose of the other lists)
             }
@@ -370,6 +385,7 @@ namespace WolfArena.UI
             if (Layer != null)
             {
                 EndInMatch();
+                var st0 = Stage;
                 var l = Layer;
                 Layer = null;
                 grid = null;
@@ -380,6 +396,9 @@ namespace WolfArena.UI
                 inMatch = null;
                 inMatchLine = null;
                 equipButton = null;
+                itemInfo = null;
+                emotes.Forget();
+                st0?.PlayEmote(Emotes.None);
                 tabs = null;
                 tag = null;
                 items.Clear();
@@ -495,6 +514,12 @@ namespace WolfArena.UI
                 grid.Columns = 3;
                 foreach (var o in WardrobeRules.CARDS)
                     items.Add(grid.AddChild(Card(o.id, o.name, group)));
+            }
+            else if (OnEmotes)
+            {
+                grid.Columns = WardrobeEmotes.COLUMNS;
+                for (int e = 0; e < Emotes.Count; e++)
+                    items.Add(grid.AddChild(emotes.Tile(e, group, UpdateInfo)));
             }
             else
             {
@@ -724,6 +749,15 @@ namespace WolfArena.UI
         {
             if (infoName == null)
                 return;
+            UiLayout.SetVisible(itemInfo, !OnEmotes);
+            UiLayout.SetVisible(emotes.Box, OnEmotes);
+            UiLayout.SetVisible(equipButton, !OnEmotes);        // (a place on the wheel is saved as it is laid)
+            if (OnEmotes)
+            {
+                tag.text = Emotes.Name(emotes.Shown);
+                tag.BorderColor = UiKit.ACCENT;
+                return;
+            }
             string shown = Previewed(Kind);
             string title, desc;
             bool outfit = string.Equals(Kind, "outfit", StringComparison.Ordinal);

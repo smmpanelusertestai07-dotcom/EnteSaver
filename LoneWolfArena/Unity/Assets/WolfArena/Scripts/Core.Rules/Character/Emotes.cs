@@ -78,6 +78,14 @@ namespace WolfArena.Core.Rules.Character
         /// This one's share against the pose the one before it left.
         public double Mix => GunWork.Smooth(mix);
 
+        /// How many times one that goes on goes round before he stops by himself; 0: until something ends it.
+        public int Rounds;
+
+        /// In the menus nothing else would end it, on the friends' phones neither.
+        public const int MENU_ROUNDS = 2;
+
+        int round;
+
         /// Begins one (false: there is no such emote, and nothing changes).
         public bool Play(int emote)
         {
@@ -86,6 +94,7 @@ namespace WolfArena.Core.Rules.Character
             mix = weight > 0.0 ? 0.0 : 1.0;
             Emote = emote;
             Time = 0.0;
+            round = 0;
             Running = true;
             Begun++;
             return true;
@@ -109,7 +118,12 @@ namespace WolfArena.Core.Rules.Character
             double length = Emotes.Seconds(Emote);
             Time += delta;
             if (Emotes.Loops(Emote))
-                Time -= Math.Floor(Time / length) * length;
+            {
+                int more = (int)(Time / length);
+                Time -= more * length;
+                round += more;
+                Running &= Rounds == 0 || round * length + Time < Rounds * length - OUT;
+            }
             else
             {
                 Running &= Time < length - OUT;             // (its last moments are its way out)

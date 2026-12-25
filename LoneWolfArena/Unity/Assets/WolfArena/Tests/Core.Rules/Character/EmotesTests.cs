@@ -318,6 +318,26 @@ namespace WolfArena.Core.Rules.Tests
         }
 
         [Test]
+        public void InTheMenusADanceIsOverAfterItsRounds()
+        {
+            var p = new EmotePlay { Rounds = EmotePlay.MENU_ROUNDS };
+            p.Play(Emotes.Dhol);
+            double t = 0.0, length = Emotes.Seconds(Emotes.Dhol);
+            while (p.Shown || t < 1.0)
+            {
+                p.Step(Dt);
+                t += Dt;
+                Assert.That(t, Is.LessThan(60.0));
+            }
+            Assert.That(t, Is.EqualTo(EmotePlay.MENU_ROUNDS * length).Within(2.0 * Dt), "out of the body with the last round");
+            Assert.That(p.Emote, Is.EqualTo(Emotes.None));
+            p.Play(Emotes.Dhol);
+            for (int i = 0; i < 10; i++)
+                p.Step(length / 8.0);
+            Assert.That(p.Running, Is.True, "the next one has its own rounds");
+        }
+
+        [Test]
         public void AnotherOneComesOutOfThePoseOfTheOneBefore()
         {
             var p = new EmotePlay();

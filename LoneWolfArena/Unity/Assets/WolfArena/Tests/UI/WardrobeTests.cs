@@ -69,6 +69,15 @@ namespace WolfArena.UI.Tests
             public void PlayLobby(bool cheer) => Calls.Add("lobby:" + (cheer ? "cheer" : "quiet"));
             public void PlayVictory(string clip) => Calls.Add("victory:" + clip);
 
+            /// <summary>The emotes he was asked for (Emotes.None: to end one; WardrobeTests.Emotes.cs).</summary>
+            public readonly List<int> Emotes = new List<int>();
+
+            public bool PlayEmote(int emote)
+            {
+                Emotes.Add(emote);
+                return true;
+            }
+
             public bool PlayClip(string clip, double blend)
             {
                 Calls.Add("clip:" + clip + "@" + blend.ToString(CultureInfo.InvariantCulture));
@@ -216,7 +225,9 @@ namespace WolfArena.UI.Tests
             Assert.That(layer.Q<Label>("WardrobeTag"), Is.SameAs(w.Tag));
             // the categories down the left, OUTFIT open
             var tabs = layer.Q("WardTabs");
-            Assert.That(tabs.childCount, Is.EqualTo(3));
+            Assert.That(tabs.childCount, Is.EqualTo(4), "what he wears, and his emotes (this game's own list: WardrobeEmotes.cs)");
+            Assert.That(((UiButton)tabs[3]).name, Is.EqualTo("WardTab_emotes"));
+            Assert.That(((UiButton)tabs[3]).text, Is.EqualTo("EMOTES"));
             for (int i = 0; i < 3; i++)
             {
                 var tab = (UiButton)tabs[i];
