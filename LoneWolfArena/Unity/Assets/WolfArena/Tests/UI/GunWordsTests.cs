@@ -111,7 +111,7 @@ namespace WolfArena.UI.Tests
             var page = new Rect(0f, 0f, w, h);
             var places = new List<(string name, Rect r)>
             {
-                ("name", at.Name), ("advice", at.Advice), ("window", at.Window), ("bars", at.Bars), ("facts", at.Facts), ("try", at.Try),
+                ("name", at.Name), ("advice", at.Advice), ("window", at.Window), ("bars", at.Bars), ("facts", at.Facts), ("mine", at.Mine), ("try", at.Try),
             };
             for (int k = 0; k < GunWords.CLASSES.Count; k++)
                 places.Add(("tab " + k, GunsLayout.Tab(k)));
@@ -130,6 +130,9 @@ namespace WolfArena.UI.Tests
             Assert.That(at.Facts.height, Is.GreaterThanOrEqualTo(GunFactsDraw.TABLE_H + GunFactsDraw.LINE_LEAST), "the table and the line fit");
             Assert.That(at.Bars.width / at.Columns, Is.GreaterThanOrEqualTo(320f), "a bar's words, line and number have room");
             Assert.That(at.Try.height, Is.GreaterThanOrEqualTo(UiKit.TOUCH_MIN));
+            Assert.That(at.Mine.width, Is.InRange(GunsLayout.MINE_LEAST, GunsLayout.MINE_W), "its words have room");
+            Assert.That(at.Try.width, Is.GreaterThanOrEqualTo(GunsLayout.TRY_LEAST));
+            Assert.That((at.Mine.xMin, at.Try.xMax), Is.EqualTo((at.Facts.xMin, at.Facts.xMax)), "the two buttons stand under the facts, edge on edge");
         }
 
         // ------------------------------------------------------------------ the turn

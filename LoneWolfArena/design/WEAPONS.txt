@@ -32,30 +32,35 @@ These decide every hit. Sections 1 to 6 keep what numbers 2 were and where each 
 armoury's bars); where a number there differs from this table, this table holds. What changed on
 purpose, and the armoury's order between the guns stays: a fight is longer (a rifle wants 7 to 9
 body shots at 6 a second, before 5 to 7 at 10), a hit on the head is worth more, the vest stops 35 %
-(before 50 %; the helmet 45 % as before), a reload takes 1.2 to 3 s, a gun is up in 0.3 to 0.6 s by
-its kind (numbers 3: 0.5 to 0.75 s) and shoots as soon as it is in both hands, and the first rounds of a burst go where the sight points (the cone opens only after `spread_free`
-of them). The view climbs by itself (recoil_v) with the shotguns and the two bolt rifles, a little
-with the GROZA, the M1917 and the WREN 9; with the others it stays where the thumb holds it.
+(before 50 %; the helmet 45 % as before), a reload takes 1.2 to 3 s with an empty gun and three
+quarters of that with rounds left in a magazine, a gun is up in 0.3 to 0.6 s by its kind (numbers 3:
+0.5 to 0.75 s) and shoots as soon as it is in both hands, and the first rounds of a burst go where
+the sight points (the cone opens only after `spread_free` of them). The view climbs by itself
+(recoil_v) with the shotguns and the two bolt rifles, a little with the GROZA, the M1917 and the
+WREN 9; with the others it stays where the thumb holds it.
 Since numbers 4 each of these four has a job: the M1887 is for one room (two shells up to 10 m, three
 from 11 m on), the MP40 comes with a MAGAZINE, so that one load is enough at 25 m, the M4A1 is the
 light rifle, quick on foot and while it fires, and the WREN 9 carries across a hall. No gun is the
 quickest at 8, 12 and 20 m, and none is the slowest at all three.
 
-             damage     at its      falloff       head  between rounds/ reload up    speed  while
-  gun        (HP)       least       (m)                shots  spare   (s)    in    in hand firing
-  M4A1       36         21.6       45.1-112.9    3.6   0.166  30/120  1.6   0.45  1.05   0.86
-  AK47       44         26.4       41.7-104.3    3.5   0.183  30/120  1.8   0.45  1      0.76
-  GROZA      38         22.8       44-110        3.4   0.166  30/120  1.6   0.45  1      0.76
-  MP40       24         9.6        10.9-27.1     3.8   0.066  28/160  1.6   0.38  1.16   0.85
-  BIZON      31         16         11.4-33       3.2   0.099  25/150  1.8   0.38  1.16   0.85
-  M1887      8 x 23.75  8 x 7.125  8-16          2.2   0.332  2/24    1.7   0.45  1.052  0.8
-  M1014      8 x 21.3   8 x 6.39   5.7-14.3      2     0.399  6/30    2.4   0.45  1.031  0.8
-  BRUTE .50  90         45         46.29-115.71  4.1   0.533  7/35    1.43  0.3   1.103  0.85
-  FALCON SR  241        192.8      55.94-139.86  2.5   1.799  7/21    2.7   0.6   0.923  0.55
-  KAR98K     157.5      126        48-120        2.5   1.449  5/20    3     0.6   0.923  0.55
-  SKS        95         71.25      53.89-134.71  3.8   0.449  10/40   2.15  0.5   0.948  0.62
-  M1917      41.5       20.75      6-30          3.5   0.166  12/60   2.25  0.3   1.103  0.85
-  WREN 9     23         13         10-44         3.2   0.199  17/34   1.15  0.3   1.103  0.9
+             damage     at its      falloff       head  between rounds/ reload     up    speed  while
+  gun        (HP)       least       (m)                shots  spare   (s)        in    in hand firing
+  M4A1       36         21.6       45.1-112.9    3.6   0.166  30/120  1.6/1.22   0.45  1.05   0.86
+  AK47       44         26.4       41.7-104.3    3.5   0.183  30/120  1.8/1.37   0.45  1      0.76
+  GROZA      38         22.8       44-110        3.4   0.166  30/120  1.6/1.22   0.45  1      0.76
+  MP40       24         9.6        10.9-27.1     3.8   0.066  28/160  1.6/1.22   0.38  1.16   0.85
+  BIZON      31         16         11.4-33       3.2   0.099  25/150  1.8/1.37   0.38  1.16   0.85
+  M1887      8 x 23.75  8 x 7.125  8-16          2.2   0.332  2/24    1.7        0.45  1.052  0.8
+  M1014      8 x 21.3   8 x 6.39   5.7-14.3      2     0.399  6/30    2.4        0.45  1.031  0.8
+  BRUTE .50  90         45         46.29-115.71  4.1   0.533  7/35    1.43/1.09  0.3   1.103  0.85
+  FALCON SR  241        192.8      55.94-139.86  2.5   1.799  7/21    2.7/2.05   0.6   0.923  0.55
+  KAR98K     157.5      126        48-120        2.5   1.449  5/20    3          0.6   0.923  0.55
+  SKS        95         71.25      53.89-134.71  3.8   0.449  10/40   2.15       0.5   0.948  0.62
+  M1917      41.5       20.75      6-30          3.5   0.166  12/60   2.25       0.3   1.103  0.85
+  WREN 9     23         13         10-44         3.2   0.199  17/34   1.15/0.87  0.3   1.103  0.9
+
+  A reload with two times: the first with an empty gun, the second (0.76 of it) with a round or more left:
+  the magazine is in, no bolt to pull (Weapons `reload_short`; a gun loaded by hand, clip or shell has one).
 
   SHOTS TO KILL (body/head, 200 HP, helmet and vest of level 2), the time to kill with body shots,
   one shot's body / head hit at 5 m, the cone from the hip / with the sight up (degrees) and what a
@@ -373,7 +378,8 @@ THE ROUND'S KIT (every round, every mode), the reference's Lone Wolf against our
   wall            2 a round, 600 HP          -> 2 SHIELD WALLS, was 3 (Fighter.START_SHIELDS);
                                                 600 HP (ShieldWall.MAX_HP, unchanged)
   med kit         75 HP in 4 s, 2 a round    -> 2 x 75 HP in 4 s (START_MEDKITS, HEAL_AMOUNT,
-                                                HEAL_TIME, unchanged)
+                                                HEAL_TIME, unchanged); none in the flood (the
+                                                Unity game and its match server, numbers 4)
   grenade         1 a round, at least 60     -> 1 FRAG (START_GRENADES, unchanged)
 Decisions:
 - The armour takes the level 2 shares. The FRAG (Grenade.blast_at): 130 at the centre down to 60

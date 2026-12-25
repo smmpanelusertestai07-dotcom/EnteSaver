@@ -1045,7 +1045,7 @@ namespace WolfArena.UI
 
         void PlayAgain()
         {
-            if (again == null || again.Disabled) return;
+            if (again == null || again.Disabled || CupFirst()) return;
             again.Disabled = true;
             // [sp-e2e] a match on the match server (TakeServerRematch) searches its next one on a new ticket even though the
             // lobby loaded it as an online match (Lobby.LoadMatch(true): game.Online); only a match over a session (a

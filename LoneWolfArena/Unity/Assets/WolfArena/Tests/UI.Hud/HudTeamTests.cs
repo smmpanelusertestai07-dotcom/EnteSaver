@@ -363,7 +363,11 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(hud.BannerKind(), Is.EqualTo(""), "a mate falls");
             slots[0].AliveNow = player.AliveNow = false;
             hud.AddTeamFeed(killer, false, "Asha", true, gun, "", false, false);
-            Assert.That(hud.BannerKind(), Is.EqualTo("beaten"));
+            Assert.That(hud.KillFeed[0].Life, Is.EqualTo(HUD.FEED_LIFE), "its line stays no longer than the others");
+            hud.Process(0.25f);
+            Assert.That(hud.BannerKind(), Is.EqualTo(""), "the card at the lower left may still come");
+            hud.Process(0.1f);
+            Assert.That(hud.BannerKind(), Is.EqualTo("beaten"), "it did not");
             hud.Process(0.3f);
             List<string> texts = Texts(hud.DrawOn);
             CollectionAssert.IsSubsetOf(new[] { HUD.BEATEN_BY, named }, texts);
@@ -373,25 +377,56 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(hud.BannerKind(), Is.EqualTo(""));
         }
 
+        /// Where the card of my fall comes, it alone tells who did it: it slides in from the left, and the row with the name is lit at
+        /// first. The plate at the top does not say it again.
+        [Test]
+        public void MyFallIsToldOnceByItsCard()
+        {
+            slots[0].Name = "Asha";
+            slots[0].AliveNow = player.AliveNow = false;
+            hud.AddTeamFeed("Rex", false, "Asha", true, "AR", "", false, false);
+            arena.EliminatedByNow = new GDict { ["cause"] = "gun", ["name"] = "Rex", ["gun"] = "AR", ["gun_id"] = "ar", ["damage"] = 120L };
+            var lefts = new List<float>();
+            var lit = new List<bool>();
+            for (int i = 0; i < 60; i++)
+            {
+                hud.Process(1f / 60f);
+                var canvas = new RecordingCanvas(new HalfEm());
+                hud.DrawOn(canvas);
+                Assert.That(Texts(hud.DrawOn), Has.No.Member(HUD.BEATEN_BY), "picture " + i);
+                Rect card = hud.FallCardRect(canvas, hud.Size, 720.0, false);
+                CanvasCall plate = canvas.Calls.Find(c => c.Op == "draw_rect" && Mathf.Abs(((Rect)c["rect"]).width - card.width) < 0.1f
+                    && Mathf.Abs(((Rect)c["rect"]).height - card.height) < 0.1f);
+                Assert.That(plate, Is.Not.Null, "the card, picture " + i);
+                lefts.Add(((Rect)plate["rect"]).x - card.x);
+                lit.Add(canvas.Calls.Exists(c => c.Op == "draw_rect" && ((Color)c["color"]).a > 0.3f && ((Color)c["color"]).a < 0.4f
+                    && Mathf.Abs(((Color)c["color"]).r - UiKit.DANGER.r) < 0.01f && Mathf.Abs(((Rect)c["rect"]).width - card.width) < 0.1f));
+            }
+            Assert.That(lefts[0], Is.InRange(-30f, -5f), "it comes from the left");
+            Assert.That(lefts[12], Is.EqualTo(0f).Within(0.01f), "in 0.18 s");
+            Assert.That(lit[0] && lit[28], "the row of who did it");
+            Assert.That(lit[40] || lit[59], Is.False, "no longer than 0.6 s");
+        }
+
         /// The words of the fight do not stay over the picture of my own fall; what is told about the match, with its second line, does.
         [Test]
         public void MyFallTakesTheFightsWordsFromTheMiddle()
         {
-            const string FLOOD = "THE FLOOD IS COMING";
+            const string LEFT = "RAVI LEFT";
             void Alive(bool now)
             {
                 slots[0].AliveNow = player.AliveNow = now;
                 Frame(0.1f);
             }
             Alive(true);
-            hud.ShowCenter(FLOOD, 1.6f, null, 64);
+            hud.ShowCenter(LEFT, 1.6f, null, 64);
             Frame(0.1f);
-            Assert.That(Texts(hud.DrawOn), Has.Member(FLOOD));
+            Assert.That(Texts(hud.DrawOn), Has.Member(LEFT));
             Alive(false);
-            Assert.That(Texts(hud.DrawOn), Has.No.Member(FLOOD));
-            hud.ShowCenter(FLOOD, 1.6f, null, 64);
+            Assert.That(Texts(hud.DrawOn), Has.No.Member(LEFT));
+            hud.ShowCenter(LEFT, 1.6f, null, 64);
             Frame(0.1f);
-            Assert.That(Texts(hud.DrawOn), Has.Member(FLOOD), "while he watches a mate it is news to him too");
+            Assert.That(Texts(hud.DrawOn), Has.Member(LEFT), "while he watches a mate it is news to him too");
             Alive(true);
             hud.ShowCenter("OPPONENT LEFT", 2.5f, null, 80, "YOU WIN");
             Alive(false);
@@ -649,14 +684,14 @@ namespace WolfArena.UI.Hud.Tests
         [Test]
         public void DownOneBoxAtTheFootHasHisLifeAndTheButtonsThatDoNothingAreAway()
         {
-            var away = new[] { "medkit", "wall", "grenade", "reload", "swap", "scope" };
+            var away = new[] { "fire_r", "jump", "crouch", "prone", "sprint", "medkit", "wall", "grenade", "reload", "swap", "scope" };
             foreach (string id in away)
                 Assert.That(hud.ButtonVisible(id), Is.True, id);
             slots[0].KnockedNow = true;
             slots[0].KnockHpNow = 49.2f;
             foreach (string id in away)
                 Assert.That(hud.ButtonVisible(id), Is.False, id);
-            Assert.That(hud.ButtonVisible("fire"), Is.True);
+            Assert.That(hud.ButtonVisible("freelook") && hud.ButtonVisible("settings"), Is.True, "he looks round, and the gear works");
             // Where the health line was, under the kill line: neither on his own body nor before what comes at him.
             foreach (float w in new[] { 1280f, 1600f, 960f })
             {
@@ -682,9 +717,9 @@ namespace WolfArena.UI.Hud.Tests
                 Assert.That(hud.ButtonVisible(id), Is.True, id + ": back");
         }
 
-        /// Down, FIRE does nothing: its bright ring is pale like the rest of it.
+        /// Before a round FIRE does nothing: its bright ring is pale like the rest of it.
         [Test]
-        public void DownTheRingOfFireIsPaleToo()
+        public void TheRingOfAFireThatDoesNothingIsPaleToo()
         {
             float Ring()
             {
@@ -699,10 +734,10 @@ namespace WolfArena.UI.Hud.Tests
             bool Same(Color a, Color b) => Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) < 0.01f;
             Frame();
             float bright = Ring();
-            slots[0].KnockedNow = true;
+            player.HoldFireNow = true;
             Frame();
             Assert.That(Ring(), Is.LessThan(bright * 0.5f));
-            slots[0].KnockedNow = false;
+            player.HoldFireNow = false;
             Frame();
             Assert.That(Ring(), Is.EqualTo(bright).Within(0.001f));
         }

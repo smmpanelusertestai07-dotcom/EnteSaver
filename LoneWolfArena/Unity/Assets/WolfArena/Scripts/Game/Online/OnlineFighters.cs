@@ -25,9 +25,10 @@
 //                   take_damage's play_hit on your HIT
 //   its steps       fighter.gd _footsteps (remote_fighter.gd: its phone sends no steps, they follow its movement here), with
 //                   or without a model, never while out or away: on the floor, a step at the pace of its horizontal speed
-//                   (every 0.3 s of a run's pace standing, 0.5 s lower; none under 1.4 m/s), a run's loud (1 dB, heard to
-//                   48 m) and showing it (on_footstep: OnlineArenaView.Footstep), a walk's or a crouch's only close by
-//                   (-11 dB, to 16 m); a jump of more than 4 m or a move the room made is no step
+//                   (every 0.3 s of a run's pace standing, 0.5 s lower; none under 1.4 m/s), a run's showing it (on_footstep:
+//                   OnlineArenaView.Footstep); what is heard falls with the feet of the drawn legs instead (FighterSteps.Heard:
+//                   0.37 s of a run's pace, 0.43 at a sprint), a run's loud (1 dB, heard to 48 m), a walk's or a crouch's only
+//                   close by (-11 dB, to 16 m); a jump of more than 4 m or a move the room made is no step
 //   the outline     arena.gd apply_outlines on main: every enemy is told so, never a teammate (the line: CharacterModel.Line.cs)
 //                   (team_arena.gd is_enemy: another team; the 1 vs 1's: anyone but the player). TODO(brain): the brain
 //                   lane's ApplyOutlines / IsEnemy is the rule; this follows it until there is one to call.
@@ -99,10 +100,6 @@ namespace WolfArena.Game.Online
         public const double TAKE_OFF_M = 0.02;
         /// The landing's sound (apply_state) and a hand switched (switch_weapon, another fighter's), dB.
         public const double LAND_DB = -9.0, DRAW_DB = -10.0;
-        /// fighter.gd RUN_SPEED and WALK_SPEED (m/s): the steps' pace, and a walk's quiet step under WALK_SPEED + 0.3.
-        public const double RUN_SPEED = 4.05, WALK_SPEED = 1.85;
-        /// _footsteps: no step under this horizontal speed (m/s); a step after this much of a run's pace (s), standing or lower.
-        public const double STEP_SPEED = 1.4, STEP_STAND_S = 0.3, STEP_LOW_S = 0.5;
         /// _footsteps for anyone but the player: a run's step (dB, heard to m) and a walk's or a crouch's.
         public const double STEP_LOUD_DB = 1.0, STEP_LOUD_M = 48.0, STEP_QUIET_DB = -11.0, STEP_QUIET_M = 16.0;
 
@@ -224,7 +221,7 @@ namespace WolfArena.Game.Online
             public int Drawn;
             public bool Has;
             public double X, Y, Z;
-            public double Timer;
+            public double Timer, Heard;                 // the count of the game's steps, and of those that are heard
         }
 
         readonly Pace[] paces = new Pace[Ids];
@@ -596,7 +593,7 @@ namespace WolfArena.Game.Online
             {
                 OnlineGun held = OnlineGuns.Of(w);
                 if (held != null && !held.Infinite)
-                    m.PlayReload((float)held.Reload);
+                    m.PlayReload((float)held.Reload, held.ReloadOver((f.Flags & OtherFlags.RoundsLeft) != 0));
             }
             else if (p.Reload && !reload && f.Knocked)
                 m.StopReload();                 // (knocked down while he loaded: FighterBase.Knock)
@@ -857,7 +854,7 @@ namespace WolfArena.Game.Online
             {
                 OnlineGun held = OnlineGuns.Of(p.Weapon);
                 if (held != null && !held.Infinite)
-                    m.PlayReload((float)held.Reload);
+                    m.PlayReload((float)held.Reload, held.ReloadOver((me.Hand == MatchKit.Side ? me.SideMag : me.GunMag) > 0));
             }
             else if (p.Reload && !reload && me.Knocked)
                 m.StopReload();
@@ -1067,24 +1064,14 @@ namespace WolfArena.Game.Online
         // fighter.gd _footsteps for the player's own fighter (its speed as drawn): soft, never shown to anyone
         void OwnSteps(MatchOwnFighter me, Vector3 feet, float delta)
         {
-            if (!me.OnFloor)
-                return;
-            double hs = Math.Sqrt(me.Vx * me.Vx + me.Vz * me.Vz);
-            if (hs < STEP_SPEED)
-            {
-                ownStepTimer = 0;
-                return;
-            }
-            ownStepTimer += delta * (hs / RUN_SPEED);
-            if (ownStepTimer < (me.Stance == MatchStance.Stand ? STEP_STAND_S : STEP_LOW_S))
-                return;
-            ownStepTimer = 0;
-            PlayAt(StepSounds[UnityEngine.Random.Range(0, StepSounds.Length)], feet, OWN_STEP_DB, UnityEngine.Random.Range(0.9f, 1.1f),
-                OWN_STEP_M);
+            if (FighterSteps.Heard(ref ownStepTimer, delta, me.OnFloor, Math.Sqrt(me.Vx * me.Vx + me.Vz * me.Vz), (Stance)(int)me.Stance,
+                    me.Sprinting, out _))
+                PlayAt(StepSounds[UnityEngine.Random.Range(0, StepSounds.Length)], feet, OWN_STEP_DB, UnityEngine.Random.Range(0.9f, 1.1f),
+                    OWN_STEP_M);
         }
 
         // fighter.gd _footsteps for another fighter drawn now (see the file's head): not while out or away (remote_fighter.gd
-        // _physics_process returns first); in the air the pace is kept, under STEP_SPEED it starts again
+        // _physics_process returns first)
         void Steps(MatchView view, in MatchShownFighter f, float delta)
         {
             int slot = f.Slot;
@@ -1109,23 +1096,13 @@ namespace WolfArena.Game.Online
             p.X = f.X;
             p.Y = f.Y;
             p.Z = f.Z;
-            if ((f.Flags & OtherFlags.OnFloor) == 0)
-                return;
-            if (hs < STEP_SPEED)
-            {
-                p.Timer = 0;
-                return;
-            }
-            p.Timer += delta * (hs / RUN_SPEED);
-            bool stand = f.Stance == MatchStance.Stand;
-            if (p.Timer < (stand ? STEP_STAND_S : STEP_LOW_S))
-                return;
-            p.Timer = 0;
-            bool quiet = !stand || hs < WALK_SPEED + 0.3;
-            Vector3 feet = GodotSpace.ToUnity(new GVec3((float)f.X, (float)f.Y, (float)f.Z));
-            PlayAt(StepSounds[UnityEngine.Random.Range(0, StepSounds.Length)], feet, quiet ? STEP_QUIET_DB : STEP_LOUD_DB,
-                UnityEngine.Random.Range(0.9f, 1.1f), quiet ? STEP_QUIET_M : STEP_LOUD_M);
-            if (!quiet && who != null)
+            bool onFloor = (f.Flags & OtherFlags.OnFloor) != 0;
+            var stance = (Stance)(int)f.Stance;
+            if (FighterSteps.Heard(ref p.Heard, delta, onFloor, hs, stance, (f.Flags & OtherFlags.Sprinting) != 0, out bool quiet))
+                PlayAt(StepSounds[UnityEngine.Random.Range(0, StepSounds.Length)],
+                    GodotSpace.ToUnity(new GVec3((float)f.X, (float)f.Y, (float)f.Z)), quiet ? STEP_QUIET_DB : STEP_LOUD_DB,
+                    UnityEngine.Random.Range(0.9f, 1.1f), quiet ? STEP_QUIET_M : STEP_LOUD_M);
+            if (FighterSteps.Step(ref p.Timer, delta, onFloor, hs, stance, out quiet) && !quiet && who != null)
                 Arena.Footstep(who);
         }
 

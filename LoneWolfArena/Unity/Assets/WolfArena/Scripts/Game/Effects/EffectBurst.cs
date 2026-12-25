@@ -28,7 +28,7 @@
 // PUFF_TO times half its box's length, fast at first, and thins out until nothing is left when the burst's time is over. One mesh
 // and one draw as before (Tools/ported_from/own_look.txt).
 // STREAKS (Streaks: a hit's sparks; the game's own too): such a burst's pieces fly as the others, but each is a strip along its way,
-// turned to the camera about it by the program (WorldEffect.shader's fifth way) and never thinner there than two lines of a picture,
+// turned to the camera about it by the program (WorldEffect.shader's fifth way) and never thinner there than four lines of a picture,
 // bright in its middle: a corner stands on its strip's middle line, as far along as its height of the eight says (CornerUvs), with the
 // strip's direction in two numbers (Way) where a puff has its size. It burns down: its length goes to nothing with the burst's time.
 // WIDE (GodotWide: what a shield wall throws about; the game's own too): the particles start all over an upright plane and not at one
@@ -56,7 +56,7 @@ namespace WolfArena.Game
         public const float PUFF_FROM = 0.6f;
         public const float PUFF_TO = 1.15f;
         /// How far a streak may be drawn beside its middle line (m): how wide it is there is the program's to say.
-        public const float STREAK_REACH = 0.05f;
+        public const float STREAK_REACH = 0.1f;
         /// The indices of a box's twelve triangles, and of a puff's six.
         const int BOX = 36, PUFF = 18;
 
@@ -76,6 +76,8 @@ namespace WolfArena.Game
         public Material Material { get; private set; }
         /// Its particles are soft puffs and no boxes (PUFFS).
         public bool Puffs { get; private set; }
+        /// Puffs that are thick at first and soon thin (a cloud's: LeftOf).
+        public bool Thins { get; internal set; }
         /// Its particles are streaks along their way, as long as the box is high (STREAKS).
         public bool Streaks { get; private set; }
         /// How far from GodotEmittedAt they start (WIDE; Godot space): x and z half the plane's width along it, y half its height;
@@ -106,6 +108,10 @@ namespace WolfArena.Game
 
         /// It begins so long after it was made, s (an explosion's smoke, after its fire).
         public double Wait { get; internal set; }
+
+        /// How much less than it would each of its pieces flies along the burst's own direction (0: as it does, 1: not at all): they go
+        /// out to its sides (OWN).
+        public float Fan { get; internal set; }
 
         /// Made outside the physics step (Godot: during the process, which passes by a node added while it runs):
         /// the runner's next tick leaves it out once (EffectsRunner.Tick).
@@ -212,6 +218,7 @@ namespace WolfArena.Game
             Amount = amount;
             Puffs = puffs;
             Streaks = streaks;
+            Thins = false;
             GodotWide = godotWide;
             Lifetime = life;
             Size = box;
@@ -224,6 +231,7 @@ namespace WolfArena.Game
             Material = material;
             time = 0.0;
             Wait = 0.0;
+            Fan = 0f;
             emitted = false;
             SkipTick = false;
             Draw(amount, puffs || streaks);
@@ -247,6 +255,8 @@ namespace WolfArena.Game
                 float a2 = (rng() * 2f - 1f) * SPREAD * Mathf.Deg2Rad;      // flatness 0
                 var spread = new Vector3(Mathf.Sin(a1) * Mathf.Cos(a2), Mathf.Sin(a2), Mathf.Cos(a1) * Mathf.Cos(a2));
                 Vector3 d = binormal * spread.x + normal * spread.y + dir * spread.z;
+                if (Fan > 0f)
+                    d = (d - dir * (Vector3.Dot(d, dir) * Fan)).normalized;
                 vel[i] = d * Mathf.Lerp(VelocityMin, VelocityMax, rng());
                 pos[i] = GodotEmittedAt;
                 if (wide)
@@ -334,12 +344,15 @@ namespace WolfArena.Game
             renderer.enabled = true;
         }
 
+        /// How much of a puff is left at `age` of its time (0 .. 1).
+        public static float LeftOf(float age, bool thins) => thins ? (1f - age) * (1f - age) : 1f - age * age;
+
         // the puffs of this frame (PUFFS)
         void StepPuffs(float d, Vector3 gravity, ref Vector3 low, ref Vector3 high)
         {
             float age = (float)(time / Lifetime), left = 1f - age;
             float radius = Size.z * 0.5f * Mathf.Lerp(PUFF_FROM, PUFF_TO, 1f - left * left);
-            var corner = new Corner { Puff = new Vector2(0f, 1f - age * age) };
+            var corner = new Corner { Puff = new Vector2(0f, LeftOf(age, Thins)) };
             for (int i = 0; i < Amount; i++)
             {
                 vel[i] += gravity;

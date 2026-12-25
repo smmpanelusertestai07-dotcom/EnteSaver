@@ -97,6 +97,7 @@ namespace WolfArena.UI.Hud
                     Ask(false);
                 hud.ReleaseAll();
                 hud.SetProcessInput(false);
+                Rest(true);
                 Show(won, true);
             }
             if (On(won) && (since < WON_AFTER_S + 1.5f))
@@ -128,10 +129,26 @@ namespace WolfArena.UI.Hud
                 Ask(false);
             Show(page, on);
             Show(bar, !on);
+            Rest(on);
             hud.ReleaseAll();
             hud.SetProcessInput(false);
             Lay();
             page.QueueRedraw();
+        }
+
+        // he is out: the fight's buttons and signs go; what tells of the one he watches (his health, his name, the small map) stays while
+        // no page lies over it
+        void Rest(bool all)
+        {
+            VisualElement root = page.parent;
+            for (int i = 0; i < root.childCount; i++)
+            {
+                VisualElement e = root[i];
+                if (e == page || e == won || e == bar || e == ask || e.name == "BayMapPage")
+                    continue;
+                bool tells = e == hud.Minimap.Element || e.name == "Hud Info" || e.name == "Hud Over" || e.name == "BayTop";
+                e.style.visibility = tells && !all ? Visibility.Visible : Visibility.Hidden;
+            }
         }
 
         /// <summary>WATCH: the page goes, the camera stands behind the one who beat the player.</summary>
@@ -174,9 +191,9 @@ namespace WolfArena.UI.Hud
             }
             At(again, x, y, w, h, u);
             At(lobby, x + w + gap, y, w * 0.72f, h, u);
-            float b = vs.x * 0.5f - (w * 1.5f + gap) * 0.5f;
-            At(next, b, vs.y - h * 1.25f, w * 0.75f, h, u);
-            At(away, b + w * 0.75f + gap, vs.y - h * 1.25f, w * 0.75f, h, u);
+            float b = vs.x - Left(vs) - w * 0.75f;              // (at the right, over the line of the watched man)
+            At(away, b, vs.y * 0.68f, w * 0.75f, h, u);
+            At(next, b - w * 0.75f - gap, vs.y * 0.68f, w * 0.75f, h, u);
             Vector2 c = vs * 0.5f;
             At(stay, c.x - w - gap * 0.5f, c.y + 0.045f * u, w, h, u);
             At(leave, c.x + gap * 0.5f, c.y + 0.045f * u, w, h, u);

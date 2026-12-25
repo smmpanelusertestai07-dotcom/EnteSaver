@@ -88,9 +88,9 @@ namespace WolfArena.Core.Rules.Tests
         {
             Assert.That(Break(After(8.0)), Is.EqualTo((-1.0, -1.0)), "8 s: not yet");
             (double say, double lower) = Break(After(10.0));
-            Assert.That(say, Is.EqualTo(0.4).Within(T60 + 1e-9), "the line comes right after the round is decided");
+            Assert.That(say, Is.EqualTo(0.2).Within(T60 + 1e-9), "the line comes right after the round is decided");
             Assert.That(SlowPictures.SAY_S, Is.GreaterThanOrEqualTo(2.0), "time to read its two lines");
-            Assert.That(lower, Is.EqualTo(3.0).Within(T60 + 1e-9), "the level goes behind the dark screen with the scores");
+            Assert.That(lower, Is.EqualTo(2.6).Within(T60 + 1e-9), "the level goes behind the dark screen with the scores");
             Assert.That(say + SlowPictures.SAY_S, Is.LessThanOrEqualTo(RoundRules.BREAK_SCORE_AT + T60 + 1e-9), "the line is gone by then");
             Assert.That(lower, Is.LessThan(RoundRules.BREAK_BAND_AT), "well before the next round");
         }
@@ -147,7 +147,7 @@ namespace WolfArena.Core.Rules.Tests
         public void ABreakCutShortKeepsWordAndStep()
         {
             SlowPictures slow = After(10.0);
-            Assert.That(Break(slow, 0.3), Is.EqualTo((-1.0, -1.0)));
+            Assert.That(Break(slow, SlowPictures.SAY_AT * 0.5), Is.EqualTo((-1.0, -1.0)));
             Assert.That(slow.BeforeTheRound(), Is.EqualTo(SlowPictures.Act.Nothing), "nothing was said");
             Assert.That(Break(slow, 2.0), Is.EqualTo((SlowPictures.SAY_AT, -1.0)).Using<(double, double)>(
                 (a, b) => System.Math.Abs(a.Item1 - b.Item1) < T60 + 1e-9 && a.Item2 == b.Item2 ? 0 : 1));

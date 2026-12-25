@@ -10,6 +10,7 @@ namespace WolfArena.Game.Online
     public sealed partial class OnlineArenaView : IShopTable
     {
         ShopCounter shop;                       // this phone's own team; null: no word of a counter yet
+        int shopMine;                           // this player's line as the room told it last, in one number
         Action onShop;
 
         /// The room's first word of a counter: the app hangs its page over the HUD (NetarenaHooks).
@@ -28,6 +29,8 @@ namespace WolfArena.Game.Online
         public ShopCounter Shop => shop;
         public bool ShopOpen => shop != null && shop.Open && phase == MatchPhase.Prep && !covered && HasCounter;
         public double ShopLeft => View != null ? Math.Max(View.PhaseLeftS(RoomTick()), 0.0) : 0.0;
+        public int ShopYes { get; private set; }
+        public int ShopNo { get; private set; }
         public int ShopMe => View != null ? View.Slot : -1;
         public int ShopRound => round;
         public string ShopName(int slot) => View != null ? View.NameOf(slot) : "";
@@ -71,6 +74,12 @@ namespace WolfArena.Game.Online
                 m.Left = (t.Flags & ShopFlags.Left) != 0;
                 if (t.Slot != v.Slot)
                     continue;
+                int mine = HashCode.Combine(t.Points, t.Gun, t.GunPaid, t.Vest, t.VestPaid, t.Flags);
+                if (mine != shopMine)
+                {
+                    shopMine = mine;
+                    ShopYes++;                  // (another line than before: what he asked for is his)
+                }
                 m.GotRound = v.Shop.GotRound;
                 m.GotKills = v.Shop.GotKills;
             }
@@ -96,6 +105,7 @@ namespace WolfArena.Game.Online
         {
             if (!HasCounter)
                 return false;
+            ShopNo++;
             TellShop();
             return true;
         }

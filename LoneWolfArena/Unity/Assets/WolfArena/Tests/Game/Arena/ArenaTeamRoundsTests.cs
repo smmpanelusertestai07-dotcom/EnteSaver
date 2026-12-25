@@ -309,7 +309,7 @@ namespace WolfArena.Game.Tests
             Assert.That(p.Stance, Is.EqualTo((int)MotionStance.Stand));
             Assert.That(mate.Motion.Stance, Is.EqualTo(MotionStance.Stand), "the knocked one standing");
             Assert.That(Frozen(p), Is.False, "the prep: the player free");
-            Assert.That(Frozen(mate), Is.True, "the bots frozen");
+            Assert.That(((Bot)mate).Waiting && mate.HoldFire, Is.True, "the bots wait for the doors");
             Assert.That(hud.Calls, Does.Contain("MatchOver false"));
             Assert.That(Marked("round 2"), Is.True);
             Assert.That(foe.Deaths, Is.EqualTo(1), "the stats carry over");
@@ -333,9 +333,12 @@ namespace WolfArena.Game.Tests
             Assert.That(p.VictoryCam, Is.True, "the winner still UP: the victory camera");
             Assert.That(Marked("match over: won"), Is.True);
             Assert.That(hud.Calls, Does.Contain("ShowResult VICTORY!|1  -  0|-1"));
-            Assert.That(audio.Calls, Does.Contain("Play victory_sting 0"));
+            Assert.That(audio.Calls.Exists(c => c.Contains("_sting")), Is.False, "the sting's chord waits for the golden word");
+            TickFor(a, RoundRules.VICTORY_WORD_AT - RoundSounds.STING_CHORD);
+            Assert.That(audio.Calls.FindAll(c => c == "Play victory_sting 0"), Has.Count.EqualTo(1));
 
             TickFor(a, a.ResultsDelay() + 3 * Dt);
+            Assert.That(audio.Calls.FindAll(c => c.Contains("_sting")), Has.Count.EqualTo(1), "once");
             Assert.That(audio.Calls.Exists(c => c.Contains("round_")), Is.False, "the round that decides the match has no sound of its own");
             Assert.That(a.ResultsOpen, Is.True);
             Assert.That(a.ResultShown, Is.True);
@@ -437,9 +440,11 @@ namespace WolfArena.Game.Tests
             var mate = (Bot)a.SlotFighter(1);
             FighterBase foe = a.SlotFighter(2);
             mate.Knock(foe);
+            Assert.That(audio.Calls.FindAll(c => c.Contains("down")), Is.EqualTo(new[] { "Play mate_down -5" }), "a mate's call");
             NextToPlayer(a, mate, 1.5f);
             Assert.That(a.StartRevive(p, mate), Is.True);
             TickFor(a, TeamRules.REVIVE_S + 2 * Dt);
+            Assert.That(audio.Calls.FindAll(c => c == "Play revived -4"), Has.Count.EqualTo(1), "for the one who helped");
             Assert.That(mate.Knocked, Is.False, "up again");
             Assert.That(mate.HpValue, Is.EqualTo(TeamRules.REVIVE_HP));
             Assert.That(a.StatusOf(mate), Is.EqualTo("up"));
@@ -456,6 +461,30 @@ namespace WolfArena.Game.Tests
             a.RefereeRevive(0, 1);
             Assert.That(hud.Lines, Has.Count.EqualTo(lines), "a revive of a fighter UP: no word");
             Assert.That(p.Revives, Is.EqualTo(1));
+        }
+
+        /// The player's own fall has its own sound, an enemy's fall that is not his has none, and who leaves hears no sting.
+        [Test]
+        public void HisOwnFallIsHeardAnEnemysIsNotAndWhoLeavesHearsNoSting()
+        {
+            Arena a = NewTeam(2);
+            a.SetRoundsToWin(1);
+            ToTheFight(a);
+            Player p = a.Player;
+            FighterBase mate = a.SlotFighter(1), foe = a.SlotFighter(2), foe2 = a.SlotFighter(3);
+            audio.Calls.Clear();
+            foe.Knock(mate);
+            Assert.That(audio.Calls.Exists(c => c.Contains("down") || c.Contains("knock")), Is.False, "a mate's knock: his own feed line");
+            p.Knock(foe2);
+            Assert.That(audio.Calls.FindAll(c => c.Contains("down")), Is.EqualTo(new[] { "Play down_self -2" }));
+            a.RefereeRevive(1, 0);
+            Assert.That(audio.Calls.FindAll(c => c == "Play revived -4"), Has.Count.EqualTo(1), "helped up by a mate");
+            foe2.Knock(p);
+            Settle(a);
+            Assert.That(a.Phase, Is.EqualTo(ArenaPhase.End));
+            a.HoldForLeave();
+            TickFor(a, 6.0);
+            Assert.That(audio.Calls.Exists(c => c.Contains("_sting")), Is.False);
         }
 
         [Test]

@@ -2667,7 +2667,7 @@
     const first = await api('GET', 'cups', { view: v });
     if (!view.live()) return;
     if (!first.tables) {
-      view.show(emptyBox('cup', 'NOT READY YET', 'Apply migration 0026 first: it makes the tables of the cups.'));
+      view.show(emptyBox('cup', 'NOT READY YET', 'Apply the migrations 0026 and 0027 first: they make the tables of the cups.'));
       return;
     }
     const [list, more] = pager({
@@ -2819,7 +2819,7 @@
       check() {
         const t = reason ? reason.value.trim() : '';
         if (reason && !t) throw new Problem('Write the reason.', fReason);
-        return { payload: { cid: d.cup.cid, state: d.cup.state, reason: t, ...(o.rev === undefined ? {} : { rev: o.rev }), ...(o.pid ? { pid: o.pid } : {}), ...(o.on === undefined ? {} : { on: o.on }) }, sig: t };
+        return { payload: { cid: d.cup.cid, state: d.cup.state, reason: t, ...(o.rev === undefined ? {} : { rev: o.rev }), ...(o.pid ? { pid: o.pid } : {}), ...(o.on === undefined ? {} : { on: o.on }) }, sig: o.rev === undefined ? t : `${o.rev}:${t}` };
       },
       run: (p, op) => api('POST', o.call, { ...p, op }),
       fieldOf: { reason: fReason },
@@ -2834,6 +2834,8 @@
         // (a hold is let go, or the other way round: what was pressed before that is over, also when its answer got lost)
         if (o.on !== undefined) opDone(`cup:${o.call}:${d.cup.cid}:${o.pid || ''}:${!o.on}`);
         route(true);
+        // (o.is: the state the cup must have after it. It is said only when it is so)
+        if (o.is && res.cup.state !== o.is) return o.not;
         return res.again ? 'Done already: nothing more changed.' : o.said;
       },
     });
@@ -2886,6 +2888,7 @@
     const pay = () =>
       cupChange(d, {
         call: 'cups/pay', rev: c.rev, reason: false, title: 'PAY PRIZES', yes: `YES, PAY ${num(sum)}`, said: 'Paid.',
+        is: 'paid', not: 'Nobody is paid yet: look at the places, then press once more.',
         top: [
           h('p', null, `${num(sum)} DIAMONDS to ${plural(winners.length, 'player', 'players')}, all at once. It cannot be taken back here.`),
           kv(winners.map((p) => [`PLACE ${p.place}`, `${p.name}: ${num(p.prize)}`])),
@@ -3395,7 +3398,7 @@
 
   // ---------------------------------------------------------------- SETTINGS
   const GROUPS = [
-    ['THE GAME', ['maintenance', 'notice', 'features', 'match_open', 'match_host', 'match_friends_only', 'paid_same_app', 'match_integrity_refuse']],
+    ['THE GAME', ['maintenance', 'notice', 'features', 'match_open', 'bay_open', 'match_host', 'match_friends_only', 'paid_same_app', 'match_integrity_refuse']],
     ['MONEY', ['packs', 'fees', 'paid_sizes', 'paid_rooms_day_max', 'withdraw_amounts', 'withdraw_min_bought', 'gift_amounts', 'gift_daily_max', 'signup_bonus']],
     ['GIFT RULES', ['gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max']],
     ['MONEY SAFETY', ['withdraw_restore_wait_h', 'paid_restore_wait_h', 'recovery_keyed']],
@@ -3632,6 +3635,12 @@
       type: 'flag',
       what: 'OFF: no new match in the new game, free or paid: NOT AVAILABLE RIGHT NOW. Running ones go on.',
       old: 'The Godot versions play phone to phone: nothing changes for them.',
+    },
+    bay_open: {
+      title: 'MONSOON BAY ONLINE',
+      type: 'flag',
+      what: 'MONSOON BAY looks for real players first and offers the match against bots after 20 seconds.',
+      old: 'Turn on only once our own match server has the map open (MATCH_MAPS with 3). Off: bots at once.',
     },
     match_friends_only: {
       title: 'FRIENDS ONLY IN MATCHMAKING',

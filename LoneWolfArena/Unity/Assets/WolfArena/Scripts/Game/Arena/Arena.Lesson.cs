@@ -29,8 +29,9 @@ namespace WolfArena.Game
     }
 
     /// What the lobby does by itself after the led round: nothing, PLAY as its mode card stands (SKIP, when PLAY led here: the player
-    /// asked for a match), or PLAY for a player nobody named (PLAY A REAL PLAYER).
-    public enum LessonAfter { Nothing, Play, RealPlayer }
+    /// asked for a match), PLAY for a player nobody named (PLAY A REAL PLAYER), or a first fight of four against four with bots on this
+    /// phone (4 VS 4 WITH BOTS).
+    public enum LessonAfter { Nothing, Play, RealPlayer, Squad }
 
     /// What the lobby asks of the Arena scene, and what the round leaves to the lobby (as BayStart: a scene knows no other one).
     public static class LessonStart

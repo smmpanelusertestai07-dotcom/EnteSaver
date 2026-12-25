@@ -49,6 +49,9 @@ namespace WolfArena.TestWorldBuild.Tests
             Assert.That(RelayConfig.TestWorld, Is.EqualTo(ServerConfig.TestWorld), "the relay's switch is the same one");
             Assert.That(ServerConfig.LiveWrites, Is.False);
             Assert.That(ServerConfig.LiveTest, Is.False);
+            Assert.That(ServerConfig.TestWorldMoney || Build.MoneyOn || CoinsTexts.TestMoney, Is.False,
+                "without money (its kind with money: Dotnet/WolfArena.TestWorldMoneyBuild.Tests)");
+            Assert.That(CoinsTexts.RealMoneyLine() + CoinsTexts.NothingPaidLine(), Is.EqualTo(""));
         }
 
         [Test]

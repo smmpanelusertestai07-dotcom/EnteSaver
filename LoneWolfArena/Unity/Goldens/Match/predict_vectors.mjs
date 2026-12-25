@@ -29,7 +29,7 @@
 //   node LoneWolfArena/Unity/Goldens/Match/predict_vectors.mjs > LoneWolfArena/Unity/Goldens/Match/predict_vectors.json
 //
 // THE FILE. weapons[]: the room's numbers of each weapon index (gen/weapons.js: combat.js moveMult, fire_move, equip,
-// interval, reload, mag, melee 1/0), which it steps by. runs[]: {name, welcome: {you, map, speed, jump}, first_seq, ticks,
+// interval, reload, mag, melee 1/0, reload with rounds left), which it steps by. runs[]: {name, welcome: {you, map, speed, jump}, first_seq, ticks,
 // snapshots, pairs}:
 //   ticks       every input tick phone 0 sent, seq first_seq + i: [mx, my, yaw, pitch, buttons, hand, stance] (wire)
 //   snapshots   every SNAPSHOT it read from the first of the prep on: [tick, phase, ack_seq, queue, then YOUR STATE's
@@ -646,7 +646,7 @@ function bodyRun(name, seed, kind, scenes) {
   };
 }
 
-const weapons = WEAPONS.map((d) => [C.moveMult(d), d.fire_move, d.equip, d.interval, d.reload, d.mag, d.melee ? 1 : 0]);
+const weapons = WEAPONS.map((d) => [C.moveMult(d), d.fire_move, d.equip, d.interval, d.reload, d.mag, d.melee ? 1 : 0, d.reload_short]);
 
 if (process.argv[2] === 'bodies') {
   process.stdout.write(JSON.stringify({
@@ -672,7 +672,7 @@ const out = {
   made: 'node LoneWolfArena/Unity/Goldens/Match/predict_vectors.mjs (server/match: test/room_harness.mjs, src/core/motion.js, bodies.js, combat.js)',
   me_fields: ME_FIELDS,
   pair_fields: ['k', 'pushed', 'touched', 'timed', 'x', 'y', 'z', 'vx', 'vy', 'vz', 'stance', 'floor', 'sprint'],
-  weapon_fields: ['move_mult', 'fire_move', 'equip', 'interval', 'reload', 'mag', 'melee'],
+  weapon_fields: ['move_mult', 'fire_move', 'equip', 'interval', 'reload', 'mag', 'melee', 'reload_short'],
   weapons,
   runs: [run('move', 32, false), run('shoot', 22, true), run('corner', 23, false),
     run('kit', 26, false, { seconds: 42, rules: { gun: 'fixed', gun_id: 'sniper' }, script: kitScript })],

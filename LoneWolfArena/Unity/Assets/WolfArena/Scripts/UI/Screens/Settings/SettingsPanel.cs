@@ -102,7 +102,7 @@ namespace WolfArena.UI
             Array.AsReadOnly(new[]
             {
                 "damage_numbers", "dynamic_crosshair", "enemy_outline", "gunshot_alerts", "kill_badges",
-                "team_names", "kill_feed_full", "scoreboard_hold",
+                "team_names", "auto_calls", "kill_feed_full", "scoreboard_hold",
             }),
         });
 
@@ -1336,6 +1336,8 @@ namespace WolfArena.UI
             body.AddChild(UiKit.Section("MESSAGES"));
             ChoiceProw("team_names", "Team-mate names", "center", new[] { "HIDE", "SHOW" }, true,
                 "Their names stand over your team-mates in DUO and SQUAD", "No names over team-mates; a knocked one keeps his marker");
+            InfoProw("auto_calls", "Auto calls", "quickchat",
+                "NEED BACKUP when you are knocked down, THANKS for a revive and ONE DOWN go to your team by themselves", "Your team hears only what you tap");
             ChoiceProw("kill_feed_full", "Kill messages", "feed", new[] { "FULL", "SHORT" }, false,
                 "Who, how, whom and with which gun", "Only the two names; red for a headshot");
             ChoiceProw("scoreboard_hold", "Scoreboard", "score", new[] { "TAP", "HOLD" }, true,

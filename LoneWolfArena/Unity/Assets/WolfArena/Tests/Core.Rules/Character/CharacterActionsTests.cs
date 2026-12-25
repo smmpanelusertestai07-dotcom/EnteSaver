@@ -169,9 +169,9 @@ namespace WolfArena.Core.Rules.Tests
 
         /// The old gun goes to the back and the new one comes from there, in the time the weapon needs to be ready.
         [TestCase("weapon_ar", "weapon_pistol", 0.3, 0.3)]
-        [TestCase("weapon_ar", "weapon_sidearm", 0.15, 0.25)]
+        [TestCase("weapon_ar", "weapon_sidearm", 0.15, 0.3)]
         [TestCase("weapon_pistol", "weapon_sniper", 0.6, 0.6)]
-        [TestCase("weapon_smg", "", 0.2, 0.25)]
+        [TestCase("weapon_smg", "", 0.2, 0.3)]
         [TestCase("", "weapon_ar", 0.35, 0.35)]
         public void AChangeOfGunsIsOneWayToTheBackAndOneFromThere(string from, string to, double equip, double takes)
         {

@@ -278,7 +278,7 @@ namespace WolfArena.Game.Tests
             for (int s = 1; s < 4; s++)
             {
                 FighterBase b = a.SlotFighter(s);
-                Assert.That(Frozen(b) && b.HoldFire, Is.True, "bot " + s + " frozen, holding fire");
+                Assert.That(((Bot)b).Waiting && !Frozen(b) && b.HoldFire, Is.True, "bot " + s + " waits for the doors, holding fire");
                 Assert.That(a.PickTimer(s), Is.InRange(1.5, 3.5), "bot " + s + " picks in 1.5 to 3.5 s");
             }
             TickFor(a, 3.6);
@@ -291,6 +291,63 @@ namespace WolfArena.Game.Tests
             }
             Assert.That(a.PickedBySlot.ContainsKey(0), Is.False, "the player has not picked");
             Assert.That(a.Phase, Is.EqualTo(ArenaPhase.Prep));
+        }
+
+        [Test]
+        public void TheBotsOfATeamAreNoDollsBeforeTheDoorsOpen_AndStandAtTheirPlacesAsTheyDo()
+        {
+            Arena a = NewTeam(4);
+            var bots = new List<Bot>();
+            var home = new List<Vector3>();
+            var yaw = new List<double>();
+            for (int s = 1; s < 8; s++)
+            {
+                bots.Add((Bot)a.SlotFighter(s));
+                home.Add(a.SlotFighter(s).transform.localPosition);
+                yaw.Add(a.SlotFighter(s).AimYawNow);
+            }
+            int looked = 0, walked = 0;
+            var far = new double[bots.Count];
+            var turned = new double[bots.Count];
+            while (a.Phase == ArenaPhase.Prep)
+            {
+                bool last = a.PrepLeft < 1.3;
+                a.Tick(Dt);
+                for (int i = 0; i < bots.Count && a.Phase == ArenaPhase.Prep; i++)
+                {
+                    Bot b = bots[i];
+                    b.Hear(a.Player.transform.localPosition, 1.0);
+                    b.Tick();
+                    Vector3 off = b.transform.localPosition - home[i];
+                    off.y = 0f;
+                    double turn = Math.Abs(GMath.Wrapf(b.AimYaw - yaw[i], -Math.PI, Math.PI)) * 180.0 / Math.PI;
+                    far[i] = Math.Max(far[i], off.magnitude);
+                    turned[i] = Math.Max(turned[i], turn);
+                    Assert.That(b.Waiting && b.HoldFire && !b.HasInfo, Is.True, "bot " + (i + 1) + " waits, holds its fire and hears nothing");
+                    if (last)
+                        Assert.That(off.magnitude < 0.08 && turn < 1.0 && b.Motion.Stance == Stance.Stand, Is.True,
+                            "bot " + (i + 1) + " stands at its place and faces the way out");
+                }
+            }
+            for (int i = 0; i < bots.Count; i++)
+            {
+                Assert.That(far[i], Is.LessThan(BotWait.FAR_M), "bot " + (i + 1) + " stays near its place");
+                Assert.That(bots[i].Wait.Acts, Is.GreaterThan(0), "bot " + (i + 1) + " does something");
+                Assert.That(bots[i].Waiting || Frozen(bots[i]) || bots[i].HoldFire, Is.False, "bot " + (i + 1) + " is let go");
+                walked += far[i] > 0.7 ? 1 : 0;
+                looked += turned[i] > 39.0 ? 1 : 0;
+            }
+            Assert.That(walked, Is.GreaterThan(0), "one of the seven walked a step or two");
+            Assert.That(looked, Is.GreaterThan(1), "and some looked to a side");
+
+            // the round's end holds them still, and the next one's wait begins anew
+            Bot one = bots[0];
+            one.WaitForTheDoors(1.0, 5UL);
+            one.Frozen = true;
+            Assert.That(one.Waiting, Is.False);
+            one.WaitForTheDoors(1.0, 5UL);
+            one.ResetForRound(home[0], yaw[0]);
+            Assert.That(one.Waiting, Is.False);
         }
 
         [Test]
@@ -376,6 +433,101 @@ namespace WolfArena.Game.Tests
             Assert.That(audio.Calls.FindAll(c => c == "Play countdown_beep -2"), Has.Count.EqualTo(3), "beeps at 3, 2 and 1");
             Assert.That(a.Counted, Is.True);
             Assert.That(game.Profile["matches"], Is.EqualTo(1L), "round 1's fight counts the match");
+        }
+
+        [Test]
+        public void OneBotAloneHelpsAKnockedPlayerUp_TheNearestThatHasPeace()
+        {
+            Arena a = NewTeam(4);
+            ToTheFight(a);
+            Player p = a.Player;
+            var m = new[] { (Bot)a.SlotFighter(1), (Bot)a.SlotFighter(2), (Bot)a.SlotFighter(3) };
+            for (int i = 0; i < 3; i++)
+                NextToPlayer(a, m[i], 4f + 4f * i);
+            Assert.That(a.HelperOf(p), Is.Null, "he is up");
+            Assert.That(a.HelperOf(null), Is.Null);
+            p.Knock((Bot)a.SlotFighter(4));
+            Assert.That(a.HelperOf(p), Is.SameAs(m[0]), "4 m from him");
+            for (int i = 0; i < 3; i++)
+                Assert.That(m[i].HelpsNow() == p, Is.EqualTo(i == 0), "bot " + (i + 1));
+
+            // somebody comes into its sight: half a second later at the latest the next one goes
+            m[0].LastSeenTime = 100.0 - 0.7;
+            Assert.That(m[0].CanHelp, Is.False);
+            TickFor(a, BotRules.HELPER_S + 2 * Dt);
+            Assert.That(a.HelperOf(p), Is.SameAs(m[1]), "8 m from him");
+            m[1].LastAttackedTime = 100.0 - 0.7;
+            m[0].LastSeenTime = 100.0 - 0.9;
+            m[0].State = BotRules.S.HEAL;
+            TickFor(a, BotRules.HELPER_S + 2 * Dt);
+            Assert.That(a.HelperOf(p), Is.SameAs(m[2]), "one is shot at, one heals: 12 m from him");
+            m[2].Knock((Bot)a.SlotFighter(4));
+            TickFor(a, BotRules.HELPER_S + 2 * Dt);
+            Assert.That(a.HelperOf(p), Is.Null, "nobody");
+
+            // a shot it hears does not hold it back (its enemy counts as seen a second ago then)
+            m[0].State = BotRules.S.SEARCH;
+            m[0].LastSeenTime = -999.0;
+            m[0].Hear(p.transform.localPosition, 1.0);
+            Assert.That(m[0].LastSeenTime, Is.EqualTo(99.0));
+            TickFor(a, BotRules.HELPER_S + 2 * Dt);
+            Assert.That(a.HelperOf(p), Is.SameAs(m[0]));
+
+            // too late: he has bled out before it could help him
+            p.KnockHp = 5.5 * TeamRules.KNOCK_HP / TeamRules.BLEED_S;
+            TickFor(a, BotRules.HELPER_S + 2 * Dt);
+            Assert.That(a.HelperOf(p), Is.Null, "5.5 s left, 4 m to go");
+            p.KnockHp = TeamRules.KNOCK_HP;
+            NextToPlayer(a, m[0], 26f);
+            TickFor(a, BotRules.HELPER_S + 2 * Dt);
+            Assert.That(a.HelperOf(p), Is.Null, "26 m off");
+
+            // whoever is at it already goes on
+            NextToPlayer(a, m[0], 1.4f);
+            Assert.That(a.StartRevive(m[0], p), Is.True);
+            Assert.That(a.HelperOf(p), Is.SameAs(m[0]));
+        }
+
+        [Test]
+        public void BesideHimItSetsUpAWallTowardTheEnemyItKnowsOf_ThenHelpsHimUp()
+        {
+            double now = 100.0;
+            FighterBase.Clock = () => now;
+            Arena a = NewTeam(2, 2);
+            ToTheFight(a);
+            Player p = a.Player;
+            var b = (Bot)a.SlotFighter(1);
+            NextToPlayer(a, b, 1.4f);
+            p.Knock((Bot)a.SlotFighter(2));
+            Assert.That(b.Shields, Is.GreaterThan(0));
+            Assert.That(b.RunTeamErrand(Dt, false), Is.True);
+            Assert.That(p.RevivedBy, Is.SameAs(b), "it kneels down to him");
+            Assert.That(parent.GetComponentsInChildren<ShieldWall>(), Is.Empty, "it knows of nobody: no wall");
+
+            int walls = 0;
+            const int Times = 40;
+            for (int i = 0; i < Times; i++)
+            {
+                now += 20.0;
+                a.CancelRevive(b);
+                b.SetShields(3);
+                b.SeedRng((ulong)(i + 1));
+                b.HasInfo = true;
+                b.LastSeenPos = b.Motion.Position + new GVec3(9f, 0f, 0f);
+                b.LastSeenTime = now - 3.0;
+                Physics.SyncTransforms();
+                int had = b.Shields;
+                Assert.That(b.RunTeamErrand(Dt, false), Is.True);
+                Assert.That(p.RevivedBy, Is.SameAs(b));
+                walls += had - b.Shields;
+                int left = b.Shields;
+                a.CancelRevive(b);
+                Assert.That(b.RunTeamErrand(Dt, false), Is.True);
+                Assert.That(b.Shields, Is.EqualTo(left), "one wall, not one after the other");
+                foreach (ShieldWall w in parent.GetComponentsInChildren<ShieldWall>())
+                    Object.DestroyImmediate(w.gameObject);
+            }
+            Assert.That(walls, Is.InRange(Times * 0.75, Times), "HARD: nine times of ten");
         }
 
         [Test]

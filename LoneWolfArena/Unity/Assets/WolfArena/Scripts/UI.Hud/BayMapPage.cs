@@ -1,5 +1,5 @@
 // MONSOON BAY's map as a page: a tap on the small map opens it, a tap anywhere closes it. North is up; the places have their
-// names, the arrow is you. A place whose flood is told has a frame and its seconds; a flooded one lies under water.
+// names, the white arrow is you. A place whose flood is told has a frame and its seconds; a flooded one lies under water.
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
@@ -10,12 +10,13 @@ namespace WolfArena.UI.Hud
 {
     public sealed class BayMapPage
     {
-        static readonly Color Ink = new Color32(0x0E, 0x23, 0x29, 240), Cream = new Color32(0xF3, 0xEB, 0xD8, 255), Teal = new Color32(0x0F, 0xA6, 0x9B, 255);
+        static readonly Color Ink = new Color32(0x0E, 0x23, 0x29, 240), Cream = new Color32(0xF3, 0xEB, 0xD8, 255), Dark = new Color32(0x0E, 0x23, 0x29, 255);
         static readonly Color Plate = new Color(0.055f, 0.137f, 0.161f, 0.74f);
         readonly HUD hud;
         readonly BayMatch match;
         readonly Canvas2D page;
         readonly Vector2[] arrow = new Vector2[3], corner = new Vector2[4];
+        const float ARROW = 25f, RIM = 5f;                      // from its middle to its point, and the dark edge round it
         static readonly Color Marigold = new Color32(0xF0, 0xA2, 0x1C, 255), Mud = new Color32(0x3C, 0x5A, 0x5E, 214);
 
         public bool Open => page.style.display == DisplayStyle.Flex;
@@ -73,6 +74,23 @@ namespace WolfArena.UI.Hud
                     ci.DrawLine(corner[i], corner[(i + 1) % 4], Marigold, 5f, true);
         }
 
+        /// <summary>Where one's arrow stands on the page: never beyond the map's edge, whoever swims out of it.</summary>
+        public static Vector2 Stands(Vector3 you, Rect map)
+        {
+            float k = map.width / (2f * BayMap.HALF), edge = ARROW + RIM;
+            Vector2 at = map.center + new Vector2(you.x, -you.z) * k;
+            return new Vector2(Mathf.Clamp(at.x, map.xMin + edge, map.xMax - edge), Mathf.Clamp(at.y, map.yMin + edge, map.yMax - edge));
+        }
+
+        void Arrow(ICanvas2D ci, Vector2 at, Vector2 f, float tip, float back, float wide, Color color)
+        {
+            var r = new Vector2(-f.y, f.x);
+            arrow[0] = at + f * tip;
+            arrow[1] = at - f * back + r * wide;
+            arrow[2] = at - f * back - r * wide;
+            ci.DrawColoredPolygon(arrow, color);
+        }
+
         void Draw(ICanvas2D ci)
         {
             Vector2 s = ci.Size;
@@ -98,15 +116,11 @@ namespace WolfArena.UI.Hud
                     BayPlace p = BayPlaces.Of(match.World.Map, i);
                     HudDraw.Text(ci, HUD.Num(Mathf.CeilToInt((float)(match.Water.BreakAt(i) - match.Clock))), mid + new Vector2(p.X, p.Z) * k + new Vector2(0f, 34f), 34, Marigold, 1, 4, "heavy");
                 }
-            Vector3 you = match.You.transform.localPosition;
-            Vector2 here = mid + new Vector2(you.x, -you.z) * k;
+            Vector2 here = Stands(match.You.transform.localPosition, new Rect(at, new Vector2(side, side)));
             float yaw = (float)match.You.AimYaw;
             var f = new Vector2(-Mathf.Sin(yaw), -Mathf.Cos(yaw));
-            var r = new Vector2(-f.y, f.x);
-            arrow[0] = here + f * 15f;
-            arrow[1] = here - f * 9f + r * 10f;
-            arrow[2] = here - f * 9f - r * 10f;
-            ci.DrawColoredPolygon(arrow, Teal);
+            Arrow(ci, here, f, ARROW + RIM * 1.9f, ARROW * 0.62f + RIM, ARROW * 0.72f + RIM * 1.5f, Dark);
+            Arrow(ci, here, f, ARROW, ARROW * 0.62f, ARROW * 0.72f, Color.white);
             HudDraw.Text(ci, "MONSOON BAY", new Vector2(at.x * 0.5f, s.y * 0.10f), 30, Cream, 1, 0, "heavy");
             HudDraw.Text(ci, "TAP TO CLOSE", new Vector2(at.x * 0.5f, s.y * 0.92f), 20, Cream, 1, 0, "semi");
         }
