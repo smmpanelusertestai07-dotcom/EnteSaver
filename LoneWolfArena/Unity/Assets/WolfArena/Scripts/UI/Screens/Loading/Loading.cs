@@ -5,6 +5,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Bay;
 using WolfArena.Core.Rules.Map;
 using WolfArena.Game;
 using WolfArena.Game.Online;
@@ -456,12 +457,18 @@ namespace WolfArena.UI
             else if (team)
                 rounds = seat && game.RoomRules.Count > 0 ? game.RoundsToWin(true) : TeamRoundsToWin();   // (a room's own number)
             bool first = LessonStart.Asked && !online && !team;                // (the led first round)
-            var info = first ? LessonInfo() : team ? TeamInfo(tm, rounds)
+            bool bay = duel && BayOnline.Is(tm);                               // (the big map against real players)
+            var info = first ? LessonInfo() : bay ? BayInfo() : team ? TeamInfo(tm, rounds)
                 : MatchInfo(online || duel, opponent.Length != 0 ? opponent : "PLAYER", game != null && game.Practice && !online && !duel,
                     difficulty, rounds, !duel && online && session.Value.local);
             string d0 = warmUp ? WARM_UP_DESC : GV.Str(info["desc"]);
             long n = Math.Max(0L, game != null ? GV.Int(game.Profile.Get("matches", 0L)) : 0L);
-            if (lesson == "")
+            if (bay)
+            {
+                n = lesson == "" ? TakeTurn(n) * LESSONS.Count : 0L;
+                lesson = BAY_LESSON;
+            }
+            else if (lesson == "")
                 lesson = LessonOf(n = TakeTurn(n));
             if (TOPICS.ContainsKey(TopicForTest ?? ""))
                 lesson = TopicForTest;
@@ -470,7 +477,7 @@ namespace WolfArena.UI
                 Match = tm,
                 Topic = lesson,
                 Tip = TipOf(lesson, n),
-                Arena = Halls.Name(warmUp || first ? Maps.First : GameMaps.ToPlay(game, tm)),
+                Arena = bay ? LobbyRules.BAY_WAY.text : Halls.Name(warmUp || first ? Maps.First : GameMaps.ToPlay(game, tm)),
                 Info = info,
                 Desc = d0,
                 Rounds = (int)rounds,
@@ -744,6 +751,14 @@ namespace WolfArena.UI
             ["mode"] = "YOUR FIRST ROUND", ["badge"] = "LEARN",
             ["chips"] = new List<object> { "5 STEPS", "1 EASY BOT", "NOTHING COUNTS" },
             ["desc"] = "Learn the buttons, then win your first fight.",
+        };
+
+        /// <summary>The card of MONSOON BAY against real players (this game's own).</summary>
+        public static GDict BayInfo() => new GDict
+        {
+            ["mode"] = "THE LAST ONE WINS", ["badge"] = "ALONE",
+            ["chips"] = new List<object> { GStr.Format("UP TO %d PLAYERS", (long)BayOnline.PLACES), "REAL PLAYERS", "9 MINUTES" },
+            ["desc"] = "Find a gun, stay on dry ground, outlive the others.",
         };
 
         /// <summary>team_rounds_to_win: "The rounds a DUO / SQUAD match is played to: TeamArena.TEAM_ROUNDS_TO_WIN, or

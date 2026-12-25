@@ -441,7 +441,7 @@ namespace WolfArena.UI
             foreach (string c in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color" })
                 b.AddThemeColorOverride(c, UiKit.TEXT);
             if (kind == "bay")
-                b.Add(WayNote(LobbyRules.BAY_NOTE));
+                b.Add(WayNote(LobbyHooks.Online is IBayOnline { BayOpen: true } ? LobbyRules.BAY_NOTE_ONLINE : LobbyRules.BAY_NOTE));
             else if (kind == "counter")
                 b.Add(WayNote(LobbyRules.COUNTER_NOTE));
             b.Pressed += () => OnWay(kind);

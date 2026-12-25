@@ -194,6 +194,8 @@ namespace WolfArena.UI
         /// row's right end says what it is).</summary>
         public static readonly (string kind, string text, string icon) BAY_WAY = ("bay", "MONSOON BAY", "v_zone");
         public const string BAY_NOTE = "20 PLAYERS, 9 MINUTES,\nAGAINST BOTS";
+        /// <summary>The same while it looks for real players (IBayOnline.BayOpen).</summary>
+        public const string BAY_NOTE_ONLINE = "UP TO 20 REAL PLAYERS,\n9 MINUTES";
 
         /// <summary>GUN COUNTER's row: four against four with a counter before every round (Core.Rules/Shop), against bots on this
         /// phone; with friends it is a custom room's.</summary>
@@ -426,12 +428,13 @@ namespace WolfArena.UI
             return GStr.Format("%d:%02d", t / 60, t % 60);
         }
 
-        /// <summary>SearchTab players_text: "PLAYERS n/N" (n clamped to N) while a group search counts, else "".</summary>
+        /// <summary>SearchTab players_text: "PLAYERS n/N" (n clamped to N) while a group search counts, else "". Of more than two
+        /// teams can be, everybody is on his own (MONSOON BAY): "n OF N PLAYERS".</summary>
         public static string PlayersText(int found, int needed)
         {
             if (needed <= 0)
                 return "";
-            return GStr.Format("PLAYERS %d/%d", (long)Math.Clamp(found, 0, needed), (long)needed);
+            return GStr.Format(needed > 8 ? "%d OF %d PLAYERS" : "PLAYERS %d/%d", (long)Math.Clamp(found, 0, needed), (long)needed);
         }
 
         // ---------------------------------------------------------------- the offline team match (team_arena.gd)

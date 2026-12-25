@@ -814,7 +814,8 @@ namespace WolfArena.UI
             PressStart();
         }
 
-        /// <summary>The mode page's MONSOON BAY: the match on the big map against bots at once, under the same conditions as TRAINING.</summary>
+        /// <summary>The mode page's MONSOON BAY, under the same conditions as TRAINING: real players are looked for while the server says
+        /// that it is open (LobbyOnline.Bay.cs), else the match on the big map against bots at once.</summary>
         public void StartBay()
         {
             if (!MayGo(LobbyRules.BAY_WAY.text, LobbyRules.BAY_MEMBER_TEXT))
@@ -826,7 +827,10 @@ namespace WolfArena.UI
                 return;
             }
             Dialogs.CloseModal();
-            WolfArena.Game.Bay.BayStart.Go();
+            if (LobbyHooks.Online is IBayOnline { BayOpen: true } online)
+                online.StartBay(this);
+            else
+                WolfArena.Game.Bay.BayStart.Go();
         }
 
         /// <summary>The mode page's GUN COUNTER: four against four with bots and a counter before every round (Arena.Shop.cs).</summary>
