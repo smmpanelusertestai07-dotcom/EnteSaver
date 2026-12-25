@@ -218,6 +218,7 @@ namespace WolfArena.App
             SetLineupQuality(graphics);
             if (lookOn)
                 LobbyLook.SetLevel(graphics);
+            KeepTheShade();
             if (Lights != null && Lights.Length > 0 && Lights[0] != null)
                 Lights[0].shadows = LobbyLookRules.KeyShadow(graphics) ? LightShadows.Soft : LightShadows.None;
             SetRain(graphics, effects);
@@ -255,6 +256,7 @@ namespace WolfArena.App
                 return;
             LobbyLook.Apply(LobbyLook.Level, LobbyLook.KeyLight, LobbyLook.Ambient);       // (the last one that comes on draws)
             LobbyLook.Clear();
+            KeepTheShade();
             RenderSettings.skybox = Sky;
             RenderSettings.fog = false;
         }

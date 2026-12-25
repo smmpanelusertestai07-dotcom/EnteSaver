@@ -59,5 +59,9 @@ namespace WolfArena.UI
         /// <summary>From WARDROBE's view the camera comes to his head and chest when `closer`, else it goes back to the whole of him,
         /// over the same time.</summary>
         void MoveCloser(bool closer);
+
+        /// <summary>From where it is in WARDROBE the camera comes down to his shoes, over the same time; MoveCloser leads away from
+        /// there.</summary>
+        void MoveToShoes() { }
     }
 }

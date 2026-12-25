@@ -109,9 +109,11 @@ namespace WolfArena.App
 
         /// <summary>_process's camera: `delta` seconds further along the way (k = 1 - (1 - t)^3), the camera between its
         /// start and the view, looking between where it looked and the view's point. There it makes room for an arm he raises
-        /// (LobbyStage.Front.cs). Allocates nothing.</summary>
+        /// (LobbyStage.Front.cs). The yard goes into WARDROBE's shade, or out of it, with it (LobbyStage.InMatch.cs). Allocates
+        /// nothing.</summary>
         public void StepCamera(double delta)
         {
+            StepShade(delta);
             if (camT >= 1.0)
             {
                 StepRoom(delta);

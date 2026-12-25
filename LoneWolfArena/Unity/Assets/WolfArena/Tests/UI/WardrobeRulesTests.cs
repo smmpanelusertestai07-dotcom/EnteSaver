@@ -193,6 +193,13 @@ namespace WolfArena.UI.Tests
             Assert.That(WardrobeRules.InDragZone(new Vector2(1000f, 720f + WardrobeRules.ROW_OFFSETS.yMin), vs), Is.False, "clear of EQUIP");
             Assert.That(WardrobeRules.InDragZone(new Vector2(400f, 360f), vs), Is.False, "the items scroll");
             Assert.That(WardrobeRules.InDragZone(new Vector2(1500f, 400f), new Vector2(2000f, 1000f)), Is.True, "a share of any screen");
+            // the magnifier's touch is its own, on every screen: 76 px from the right, 240 px from the bottom
+            Assert.That(WardrobeRules.InDragZone(new Vector2(1204f, 480f), vs), Is.False, "the magnifier");
+            Assert.That(WardrobeRules.InDragZone(new Vector2(1160f, 480f), vs), Is.True, "beside it");
+            Assert.That(WardrobeRules.InDragZone(new Vector2(1204f, 430f), vs), Is.True, "over it");
+            Assert.That(WardrobeRules.InDragZone(new Vector2(2142f - 76f * 4f / 3f, 640f), new Vector2(2142f, 960f)), Is.False, "the magnifier on a long phone");
+            Assert.That(WardrobeRules.VIEW_OFFSETS.width, Is.GreaterThanOrEqualTo(48f), "a finger finds it");
+            Assert.That(WardrobeRules.VIEW_OFFSETS.yMax, Is.LessThan(WardrobeRules.ROW_OFFSETS.yMin - 48f), "clear of EQUIP");
         }
     }
 }

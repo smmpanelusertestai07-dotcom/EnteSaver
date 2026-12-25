@@ -262,7 +262,8 @@ namespace WolfArena.App
         /// <summary>He turns round once in a dark hall (LobbyStage.InMatch.cs).</summary>
         public void ShowInMatch(bool on) => Stage.ShowInMatch(on);
 
-        /// <summary>WARDROBE's closer view (LobbyStage.Closer.cs).</summary>
+        /// <summary>WARDROBE's nearer views (LobbyStage.Closer.cs).</summary>
         public void MoveCloser(bool closer) => Stage.MoveCloser(closer);
+        public void MoveToShoes() => Stage.MoveToShoes();
     }
 }

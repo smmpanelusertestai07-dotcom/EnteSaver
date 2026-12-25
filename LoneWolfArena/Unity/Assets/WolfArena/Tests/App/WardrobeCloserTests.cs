@@ -174,6 +174,44 @@ namespace WolfArena.App.Tests
         }
 
         [Test]
+        public void HisShoesStandWholeAndClearOfTheCardsAndTheButton([Values(16f / 9f, 20f / 9f)] float aspect)
+        {
+            float canvasW = CANVAS_H * aspect;
+            cam.aspect = aspect;
+            w.MoveCamera(true);
+            Way(out _, out _);
+            w.MoveCloser(true);
+            Way(out _, out _);
+            w.MoveToShoes();
+            Assert.That((stage.CameraCloser, stage.CameraAtShoes), Is.EqualTo((false, true)));
+            Assert.That(Way(out _, out _), Is.EqualTo(LobbyStage.CAM_MOVE_S).Within(1.5 * FRAME));
+            foreach (string look in new[] { "default", "wolf", "w_koel" })
+            {
+                w.Wear(look);
+                w.Stand(0.0);
+                Stands(0.5);
+                foreach (string bone in new[] { "ball_l", "ball_r", "calf_l", "calf_r" })
+                {
+                    Vector3 p = cam.WorldToViewportPoint(Bone(bone).position);
+                    string where = FormattableString.Invariant($"{look}'s {bone} at {aspect:0.00}: {p.x * canvasW:0} across, {(1f - p.y) * CANVAS_H:0} down");
+                    Debug.Log("SHOES " + where);
+                    Assert.That(p.z, Is.GreaterThan(0f), where);
+                    Assert.That(p.x * canvasW, Is.InRange(WardrobeRules.COL_RIGHT + 60f, canvasW + WardrobeRules.VIEW_OFFSETS.xMin), where + ": beside the cards and the magnifier");
+                    Assert.That((1f - p.y) * CANVAS_H, Is.InRange(TITLE_BOTTOM + 20f, CANVAS_H + WardrobeRules.ROW_OFFSETS.yMin - 20f), where + ": over EQUIP");
+                }
+            }
+            Vector3 there = cam.transform.position;
+            stage.FollowViewport();
+            Assert.That(Vector3.Distance(there, cam.transform.position), Is.LessThan(1e-4f), "the screen's size asked for again: he stays there");
+            w.MoveCamera(false);
+            Assert.That(stage.CameraAtShoes, Is.False);
+            Way(out _, out _);
+            w.MoveCamera(true);
+            Way(out _, out _);
+            Assert.That(cam.transform.position.y, Is.EqualTo(LobbyStage.CAM_WARD_Y).Within(1e-3f), "WARDROBE opened again: the whole of him");
+        }
+
+        [Test]
         public void TheWayThereAndBackIsShortAndEndsSoftly()
         {
             w.MoveCamera(true);

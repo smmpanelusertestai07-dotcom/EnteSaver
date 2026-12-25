@@ -56,6 +56,7 @@ namespace WolfArena.UI.Tests
 
             public void ShowInMatch(bool on) => Calls.Add(on ? "inmatch:on" : "inmatch:off");
             public void MoveCloser(bool closer) => Calls.Add(closer ? "camera:closer" : "camera:whole");
+            public void MoveToShoes() => Calls.Add("camera:shoes");
             public void Stand(double blend) => Did("stand", blend);
             public void Act(string clip, double blend) => Did(clip, blend);
             public void LookAtHimself(double blend) => Did("look", blend);

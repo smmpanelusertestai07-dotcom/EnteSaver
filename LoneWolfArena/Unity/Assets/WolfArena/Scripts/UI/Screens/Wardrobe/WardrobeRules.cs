@@ -89,6 +89,11 @@ namespace WolfArena.UI
         public static readonly Vector2 EQUIP_SIZE = new Vector2(240f, 64f);
         public const int EQUIP_FONT = 38;
 
+        /// <summary>The magnifier beside him, this game's own (Wardrobe.NextView): its place from the screen's lower right corner, over
+        /// EQUIP and clear of it, and how dark its ground is.</summary>
+        public static readonly Rect VIEW_OFFSETS = Rect.MinMaxRect(-104f, -268f, -48f, -212f);
+        public const float VIEW_BG_A = 0.7f;
+
         /// <summary>The tick before EQUIPPED: its size and the gap to the word (px).</summary>
         public const float WORN_TICK = 26f, WORN_GAP = 10f;
 
@@ -279,12 +284,20 @@ namespace WolfArena.UI
         // ---------------------------------------------------------------- the drag (lobby.gd _in_drag_zone)
 
         /// <summary>lobby.gd _in_drag_zone with the wardrobe open: "Where a drag turns the character": right of the items,
-        /// clear of the top bar and of EQUIP (`p` in pixels of a `vs` screen, from its top left).</summary>
+        /// clear of the top bar and of EQUIP (`p` in pixels of a `vs` screen, from its top left). And not on the magnifier, whose
+        /// touch is its own.</summary>
         public static bool InDragZone(Vector2 p, Vector2 vs)
         {
             float x = p.x / vs.x;
             float y = p.y / vs.y;
-            return x > 0.62f && y > 0.1f && y < 0.86f;
+            return x > 0.62f && y > 0.1f && y < 0.86f && !OnTheMagnifier(p, vs);
+        }
+
+        /// <summary>`p` is on the magnifier, or within a finger's error of it (6 px).</summary>
+        static bool OnTheMagnifier(Vector2 p, Vector2 vs)
+        {
+            float k = UiRoot.Scale(vs), right = (p.x - vs.x) / k, down = (p.y - vs.y) / k;
+            return right > VIEW_OFFSETS.xMin - 6f && right < VIEW_OFFSETS.xMax + 6f && down > VIEW_OFFSETS.yMin - 6f && down < VIEW_OFFSETS.yMax + 6f;
         }
     }
 }

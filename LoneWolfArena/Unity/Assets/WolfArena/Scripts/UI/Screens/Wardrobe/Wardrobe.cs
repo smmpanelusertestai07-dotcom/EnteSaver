@@ -257,6 +257,7 @@ namespace WolfArena.UI
             Lobby.Place(wornTick, (WardrobeRules.EQUIP_SIZE.x - words) * 0.5f, (WardrobeRules.EQUIP_SIZE.y - WardrobeRules.WORN_TICK) * 0.5f,
                 WardrobeRules.WORN_TICK, WardrobeRules.WORN_TICK);
             equipButton.Add(wornTick);
+            layer.Add(Magnifier());
             Fill();
             UiKit.FadeIn(layer, WardrobeRules.FADE_S);
         }
@@ -289,6 +290,33 @@ namespace WolfArena.UI
             inMatch.Add(row);
             inMatch.Pressed += LookInMatch;
             return inMatch;
+        }
+
+        /// <summary>The magnifier beside him: each tap shows the next view of him (NextView).</summary>
+        UiButton Magnifier()
+        {
+            var b = new UiButton { name = "WardView", focusable = false };
+            Color ground = UiColor.WithAlpha(UiKit.INK, WardrobeRules.VIEW_BG_A);
+            b.AddThemeStyleboxOverride("normal", UiKit.Chamfer(ground, 10, 0, Color.clear, 0f, BR));
+            b.AddThemeStyleboxOverride("hover", UiKit.Chamfer(ground, 10, 0, Color.clear, 0f, BR));
+            var down = UiKit.Chamfer(UiColor.WithAlpha(UiKit.ACCENT, 0.5f), 10, 0, Color.clear, 0f, BR);
+            b.AddThemeStyleboxOverride("pressed", down);
+            b.AddThemeStyleboxOverride("hover_pressed", down);
+            b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+            var at = WardrobeRules.VIEW_OFFSETS;
+            UiKit.Anchor(b, 1f, 1f, 1f, 1f, at.xMin, at.yMin, at.xMax, at.yMax);
+            var glass = new Canvas2D { pickingMode = PickingMode.Ignore };
+            UiKit.FullRect(glass);
+            glass.Draw += DrawMagnifier;
+            b.Add(glass);
+            b.Pressed += NextView;
+            return b;
+        }
+
+        static void DrawMagnifier(ICanvas2D ci)
+        {
+            ci.DrawLine(new Vector2(33f, 33f), new Vector2(42f, 42f), UiKit.TEXT, 6f, true);
+            ci.DrawCircle(new Vector2(25f, 25f), 10.5f, UiKit.TEXT, false, 3.5f, true);
         }
 
         /// <summary>The eye: he turns round once in a darker hall.</summary>
@@ -430,7 +458,7 @@ namespace WolfArena.UI
                 }
                 PreviewBundle = saved;
                 Kind = "outfit";
-                Closer = false;                                 // (the way home below ends the closer view)
+                Closer = AtShoes = false;                       // (the way home below ends the nearer views)
             }
             if (lobby.MainUi != null)
                 UiLayout.SetVisible(lobby.MainUi, true);
@@ -495,19 +523,41 @@ namespace WolfArena.UI
         /// <summary>The camera is at his head and chest, or on its way there (this game's own: the Godot game's wardrobe has one view).</summary>
         public bool Closer { get; private set; }
 
+        /// <summary>The camera is at his shoes, or on its way there.</summary>
+        public bool AtShoes { get; private set; }
+
         /// <summary>A tap on him (HeroDrag): the camera comes to his head and chest, or goes back to the whole of him.</summary>
         public void TapHero()
         {
             if (DragAllowed())
-                LookFrom(!Closer);
+                LookFrom(!Closer && !AtShoes);
+        }
+
+        /// <summary>The magnifier: from the whole of him to his head and chest, from there to his shoes, and back to the whole of
+        /// him.</summary>
+        public void NextView()
+        {
+            if (!DragAllowed())
+                return;
+            UiKit.Play("ui_click", -4.0);
+            Touched();
+            if (!Closer)
+            {
+                LookFrom(!AtShoes);
+                return;
+            }
+            Closer = false;
+            AtShoes = true;
+            Stage?.MoveToShoes();
         }
 
         /// <summary>The camera goes to his head and chest, or back to the whole of him.</summary>
         public void LookFrom(bool closer)
         {
-            if (Closer == closer)
+            if (Closer == closer && !AtShoes)
                 return;
             Closer = closer;
+            AtShoes = false;
             Stage?.MoveCloser(closer);
         }
 

@@ -1,5 +1,6 @@
-// WARDROBE's eye (App/Scenes/LobbyStage.InMatch.cs) on the lobby's own stage with the app's own hero: he turns round once in a
-// dark hall without the lobby's aura, and afterwards, or cut short, every light is what it was.
+// WARDROBE's shade and its eye (App/Scenes/LobbyStage.InMatch.cs) on the lobby's own stage with the app's own hero: while WARDROBE is
+// open the yard has a part of its light and his lamps all of theirs; for the eye he turns round once in a dark hall without the
+// lobby's aura; afterwards, or cut short, every light is what it was.
 using System;
 using NUnit.Framework;
 using UnityEngine;
@@ -98,6 +99,117 @@ namespace WolfArena.App.Tests
             of[of.Length - 2] = stage.Sky.GetVector("_Curves").z;
             of[of.Length - 1] = stage.Backdrop.transform.Find("Skyline").GetComponent<Renderer>().sharedMaterial.GetVector("_BaseColor").x;
             return of;
+        }
+
+        /// <summary>The camera's frames, as LobbyEntry runs them, for so long; WARDROBE's own with them while it is open.</summary>
+        void CameraFrames(double seconds)
+        {
+            for (double t = 0.0; t < seconds - 1e-9; t += FRAME)
+            {
+                stage.StepCamera(FRAME);
+                if (stage.CameraOnWardrobe)
+                    w.Step(FRAME);
+            }
+        }
+
+        /// <summary>The yard's part of Light() is `share` of what it was, his lamps are all as they were.</summary>
+        void Shaded(float[] was, float share, string what)
+        {
+            float[] now = Light();
+            for (int i = 0; i < stage.Lights.Length; i++)
+                Assert.That(now[i], Is.EqualTo(was[i]), what + ": his lamp " + i);
+            for (int i = stage.Lights.Length; i < was.Length - PAINTED; i++)
+                Assert.That(now[i], Is.EqualTo(share * was[i]).Within(1e-4f), what + ": the yard's light " + (i - stage.Lights.Length));
+            for (int i = was.Length - PAINTED; i < was.Length; i++)
+                Assert.That(now[i], Is.EqualTo(Mathf.Pow(share, 1f / 2.2f) * was[i]).Within(1e-4f), what + ": the sky, the card behind the yard");
+        }
+
+        [Test]
+        public void WhileWardrobeIsOpenTheYardLiesInShadeAndHeInHisLight()
+        {
+            float[] was = Light();
+            w.MoveCamera(true);
+            Assert.That(Light(), Is.EqualTo(was), "no jump");
+            CameraFrames(0.2);
+            Assert.That(Light()[stage.Lights.Length], Is.InRange(LobbyStage.WARD_YARD * was[stage.Lights.Length], 0.97f * was[stage.Lights.Length]), "softly");
+            CameraFrames(LobbyStage.CAM_MOVE_S - 0.2 + FRAME);
+            Assert.That(stage.CameraMoving, Is.False);
+            Shaded(was, LobbyStage.WARD_YARD, "there with the camera");
+            Assert.That(stage.Aura.Shown, Is.True, "NIGHT ALPHA's aura is there");
+            Assert.That(stage.InMatchOn, Is.False, "an outfit's effect too (LookFx)");
+            // the nearer views change nothing of it
+            w.MoveCloser(true);
+            CameraFrames(0.2);
+            Shaded(was, LobbyStage.WARD_YARD, "on the way to the closer view");
+            w.MoveToShoes();
+            CameraFrames(0.6);
+            Shaded(was, LobbyStage.WARD_YARD, "at his shoes");
+            // another graphics level writes the lobby's look again: still in the shade
+            stage.SetQuality(0, true);
+            Shaded(was, LobbyStage.WARD_YARD, "on LOW");
+            stage.SetQuality(2, true);
+            stage.TakeTheLook();
+            Shaded(was, LobbyStage.WARD_YARD, "the look taken again");
+            // home: all of it
+            w.MoveCamera(false);
+            CameraFrames(LobbyStage.CAM_MOVE_S + FRAME);
+            Assert.That(Light(), Is.EqualTo(was), "every light as it was");
+            Assert.That(stage.YardShade, Is.EqualTo(0.0));
+            CameraFrames(0.5);
+            Assert.That(Light(), Is.EqualTo(was));
+        }
+
+        [Test]
+        public void TheEyeGoesFromTheShadeIntoTheDarkAndBackIntoTheShade()
+        {
+            float[] was = Light();
+            w.MoveCamera(true);
+            CameraFrames(0.6);
+            w.ShowInMatch(true);
+            CameraFrames(1.5);
+            float[] dark = Light();
+            for (int i = 0; i < stage.Lights.Length; i++)
+                Assert.That(dark[i], Is.EqualTo(LobbyStage.DARK_LAMPS * was[i]).Within(1e-4f), "lamp " + i);
+            Assert.That(dark[stage.Lights.Length], Is.EqualTo(LobbyStage.DARK_YARD * was[stage.Lights.Length]).Within(1e-4f), "the yard");
+            Assert.That(stage.Aura.Shown, Is.False);
+            CameraFrames(1.6);
+            Assert.That(stage.InMatchOn, Is.False);
+            Shaded(was, LobbyStage.WARD_YARD, "after the turn");
+            Assert.That(stage.Aura.Shown, Is.True);
+            // cut short by a finger: the shade at once
+            w.ShowInMatch(true);
+            CameraFrames(1.0);
+            w.ShowInMatch(false);
+            Shaded(was, LobbyStage.WARD_YARD, "cut short");
+            w.MoveCamera(false);
+            CameraFrames(0.6);
+            Assert.That(Light(), Is.EqualTo(was), "home");
+        }
+
+        [Test]
+        public void WhoLeavesHalfWayFindsTheLobbysLight([Values(0.1, 0.3)] double after)
+        {
+            float[] was = Light();
+            // on the way in, and in again on the way out
+            w.MoveCamera(true);
+            CameraFrames(after);
+            w.MoveCamera(false);
+            CameraFrames(0.15);
+            w.MoveCamera(true);
+            CameraFrames(after);
+            w.MoveCamera(false);
+            CameraFrames(0.6);
+            Assert.That(Light(), Is.EqualTo(was), "left on the way in");
+            // in the middle of the turn (Wardrobe.Close: the eye ends, the camera goes home)
+            w.MoveCamera(true);
+            CameraFrames(after);
+            w.ShowInMatch(true);
+            CameraFrames(after);
+            w.ShowInMatch(false);
+            w.MoveCamera(false);
+            CameraFrames(0.6);
+            Assert.That(Light(), Is.EqualTo(was), "left in the turn");
+            Assert.That(stage.Aura.Shown, Is.True);
         }
 
         [Test]

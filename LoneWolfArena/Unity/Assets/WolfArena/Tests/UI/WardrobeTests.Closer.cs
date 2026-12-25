@@ -3,6 +3,7 @@
 using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace WolfArena.UI.Tests
 {
@@ -45,6 +46,53 @@ namespace WolfArena.UI.Tests
             view.Dialogs.CloseModal();
             Tap(drag, view, At(0.8f, 0.4f));
             Assert.That(w.Closer, Is.True);
+        }
+
+        /// <summary>The magnifier beside him goes through the three views of him, one a tap, and a touch on it is no touch on him.</summary>
+        [Test]
+        public void TheMagnifierShowsHimWholeThenNearThenHisShoes()
+        {
+            var (view, w) = Open();
+            var button = w.Layer.Q<UiButton>("WardView");
+            Assert.That(button, Is.Not.Null);
+            button.EmitPressed();
+            Assert.That((w.Closer, w.AtShoes), Is.EqualTo((true, false)), "his head and chest");
+            button.EmitPressed();
+            Assert.That((w.Closer, w.AtShoes), Is.EqualTo((false, true)), "his shoes");
+            button.EmitPressed();
+            Assert.That((w.Closer, w.AtShoes), Is.EqualTo((false, false)), "the whole of him");
+            Assert.That(Ways(), Is.EqualTo(new[] { "camera:wardrobe", "camera:closer", "camera:shoes", "camera:whole" }));
+            // a finger on it is not one on him: HeroDrag, which reads the screen's touches itself, leaves it alone
+            var on = new Vector2(VIEW.x + WardrobeRules.VIEW_OFFSETS.center.x * VIEW.y / 720f, VIEW.y + WardrobeRules.VIEW_OFFSETS.center.y * VIEW.y / 720f);
+            var drag = new HeroDrag();
+            Assert.That(drag.Down(view, 1, new Vector2(on.x, VIEW.y - on.y), VIEW), Is.False);
+            // a tap on him from the view of his shoes, another outfit and another list lead back to the whole of him
+            button.EmitPressed();
+            button.EmitPressed();
+            stage.Calls.Clear();
+            Tap(drag, view, At(0.8f, 0.4f));
+            Assert.That((w.Closer, w.AtShoes), Is.EqualTo((false, false)));
+            Assert.That(Ways(), Is.EqualTo(new[] { "camera:whole" }));
+            button.EmitPressed();
+            button.EmitPressed();
+            Item(w, "Bundle_blaze").EmitPressed();
+            Assert.That(w.AtShoes, Is.False, "another outfit is seen from head to foot");
+            button.EmitPressed();
+            button.EmitPressed();
+            w.ShowKind("lobby");
+            Assert.That(w.AtShoes, Is.False, "a pose is the whole of him");
+            // not through a popup
+            view.Dialogs.Confirm("QUIT?", "Leave the game?", "QUIT", () => { });
+            stage.Calls.Clear();
+            button.EmitPressed();
+            Assert.That(Ways(), Is.Empty);
+            view.Dialogs.CloseModal();
+            button.EmitPressed();
+            button.EmitPressed();
+            stage.Calls.Clear();
+            w.Leave();
+            Assert.That((w.Closer, w.AtShoes), Is.EqualTo((false, false)));
+            Assert.That(Ways(), Is.EqualTo(new[] { "camera:main" }), "home in one way");
         }
 
         [Test]
