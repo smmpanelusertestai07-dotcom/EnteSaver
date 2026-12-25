@@ -246,6 +246,12 @@ namespace WolfArena.Game
             // (it lay or crouched for a fight that is over: it would crawl through the hall until the next)
             if (!SeeTarget && State != BotRules.S.HEAL && motion.Stance != MotionStance.Stand && Now() - LastSeenTime > BotRules.UP_AGAIN_S)
                 TakeStance(MotionStance.Stand);
+            if (BreaksTheWall(delta))
+            {
+                ArmUp();
+                LoadUp();
+                return;
+            }
             if (ZonePressure(delta))
             {
                 // Get inside the safe zone first; keep shooting on the way if the enemy is in sight.
