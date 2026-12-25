@@ -5,6 +5,7 @@ using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Bay;
 using WolfArena.Core.Rules.Combat;
+using WolfArena.Save;
 
 namespace WolfArena.Game.Bay
 {
@@ -36,6 +37,7 @@ namespace WolfArena.Game.Bay
                 return;
             Ended = Me.Alive ? BayEnd.Won : BayEnd.Out;
             EndedAt = Time.unscaledTime;
+            Record(false);
             if (Ended != BayEnd.Won)
                 return;
             You.Frozen = true;
@@ -56,6 +58,60 @@ namespace WolfArena.Game.Bay
             if (Ended == BayEnd.Out)
                 Hud?.ShowCenter(Town.Winner.Name, 3.2f, Marigold, 56, "LAST ONE DRY");
         }
+
+        // ------------------------------------------------------------------ what stays of it in the profile
+
+        bool counts;
+
+        /// <summary>The match as the profile keeps it, once it is over for the player or left: GameState.RecordMatch's result (null before,
+        /// and for a walk alone).</summary>
+        public GDict Result { get; private set; }
+
+        // a match counts from a few seconds ashore on: who leaves then has played it
+        void CountTick()
+        {
+            if (!counts && Many && Clock >= BayTown.BOATS_S + BayXp.COUNTS_S)
+                Counts();
+        }
+
+        void Counts()
+        {
+            if (counts)
+                return;
+            counts = true;
+            if (Services.TryGet<GameState>(out var game))
+                game.CountMatch(GameState.BAY_MODE);
+        }
+
+        // once: he won, he is out (whether he watches on or goes), or he left while he was in it
+        void Record(bool left)
+        {
+            if (Result != null || !Many || left && !counts)
+                return;
+            Counts();
+            bool won = Ended == BayEnd.Won;
+            int place = won ? 1 : left ? Town.Alive : Me.Place;
+            FighterStats st = You.Stats;
+            Result = new GDict
+            {
+                { "won", won }, { "place", (long)place }, { "men", (long)BayTown.MEN }, { "kills", (long)Me.Kills }, { "damage", (long)YourDamage },
+                { "headshots", (long)st.Headshots }, { "shots", (long)st.Shots }, { "hits", (long)st.Hits }, { "taken", (long)st.Taken },
+                { "accuracy", st.Shots > 0 ? 100.0 * st.Hits / st.Shots : 0.0 }, { "deaths", won || left ? 0L : 1L }, { "time", (double)YourTime }, { "enemy", OutWords(won || left) },
+                { "enemy_id", "" }, { "mode", GameState.BAY_NAME }, { "mode_id", GameState.BAY_MODE }, { "map", MapName },
+                { "weapon", You.Weapon().Def.Name }, { "score_player", 0L }, { "score_bot", 0L }, { "local", false },
+                { "xp", left ? 0L : BayXp.Of(place, BayTown.MEN, Me.Kills, st.Damage, YourTime) },
+            };
+            if (left)
+                Result["left"] = true;
+            if (Services.TryGet<GameState>(out var game))
+                game.RecordMatch(Result);
+        }
+
+        // who or what put him out, as HISTORY says it after OUT BY
+        string OutWords(bool standing) =>
+            standing ? "" : Me.OutBy != null ? Me.OutBy.Name : Me.OutCause == "self" ? "OWN GRENADE" : Me.OutCause == "zone" ? "THE WATER" : "A LONG FALL";
+
+        public void RecordLeft() => Record(true);
 
         void HitTick()
         {
@@ -107,6 +163,7 @@ namespace WolfArena.Game.Bay
 
         public void ToLobby()
         {
+            RecordLeft();
             Hold(false);
             if (Services.TryGet<ISceneFlow>(out var flow))
                 flow.GotoLobby();

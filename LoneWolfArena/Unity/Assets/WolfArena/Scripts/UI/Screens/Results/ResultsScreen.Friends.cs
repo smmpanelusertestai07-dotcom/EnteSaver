@@ -76,7 +76,7 @@ namespace WolfArena.UI
         // a button at the end of a row: a sign, no word
         static UiButton RowButton(string node, string style, Action<ICanvas2D> sign)
         {
-            UiButton b = UiKit.Button("", 14, style, ON_ROW);
+            UiButton b = UiKit.Button("", 17, style, ON_ROW);
             b.name = node;
             var on = new Canvas2D { name = node + "Draw", pickingMode = PickingMode.Ignore };
             UiKit.FullRect(on);

@@ -30,7 +30,7 @@ namespace WolfArena.UI
             if (!chosen || held)
                 ci.DrawRect(r, new Color(0f, 0f, 0f, held ? 0.45f : 0.3f));
             ci.DrawRect(new Rect(0f, r.yMax - 24f, r.width, 24f), new Color(0f, 0f, 0f, 0.62f));
-            HudDraw.Text(ci, Name(map), new Vector2(r.center.x, r.yMax - 12f), 15, chosen ? UiKit.TEXT : UiKit.TEXT_DIM, 1, 0, "heavy");
+            HudDraw.Text(ci, Name(map), new Vector2(r.center.x, r.yMax - 12f), 17, chosen ? UiKit.TEXT : UiKit.TEXT_DIM, 1, 0, "heavy");
             if (chosen)
             {
                 ci.DrawRect(new Rect(1.5f, 1.5f, r.width - 3f, r.height - 3f), UiKit.ACCENT, false, 3f);

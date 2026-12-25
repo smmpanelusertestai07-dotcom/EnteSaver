@@ -29,8 +29,8 @@ namespace WolfArena.UI
             return x - pos.x + tw;
         }
 
-        /// <summary>wifi: the dot and the three arcs (Godot's order: the dot, its shade over it, the arcs' shades,
-        /// the arcs); returns its width.</summary>
+        /// <summary>wifi: the dot and the three arcs, each over its shade (Godot lays the dot's shade over the dot, which darkens it:
+        /// Tools/ported_from/growth.txt); returns its width.</summary>
         public static float Wifi(ICanvas2D ci, Vector2 b, float h, int lit, Color col, float alpha = 1f)
         {
             var on = new Color(col.r, col.g, col.b, col.a * alpha);
@@ -38,10 +38,10 @@ namespace WolfArena.UI
             var off = new Color(unlit.r, unlit.g, unlit.b, unlit.a * alpha);
             float dot = Mathf.Max(h * 0.09f, 1.5f);
             var c = b - new Vector2(0f, dot);
-            ci.DrawCircle(c, dot, lit >= 0 ? on : off);
             float lw = Mathf.Max(h * 0.12f, 1.6f);
             var shade = new Color(0f, 0f, 0f, 0.45f * alpha);     // (readable on a bright sky)
             ci.DrawCircle(c, dot + 1f, shade);
+            ci.DrawCircle(c, dot, lit >= 0 ? on : off);
             for (int i = 0; i < 3; i++)
                 ci.DrawArc(c, h * (0.34f + 0.29f * i), -Mathf.PI * 0.75f, -Mathf.PI * 0.25f, 14, shade, lw + 2f, true);
             for (int i = 0; i < 3; i++)

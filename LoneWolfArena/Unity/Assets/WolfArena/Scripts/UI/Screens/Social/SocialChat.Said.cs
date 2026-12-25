@@ -96,7 +96,7 @@ namespace WolfArena.UI
         {
             Color c = UiKit.ACCENT_LINE;
             c.a = SAID_ALPHA;
-            Label l = SocialKit.Wrapped(text, 15, c, "semi");
+            Label l = SocialKit.Wrapped(text, 17, c, "semi");
             l.name = "ChatSaid";
             l.style.unityTextAlign = TextAnchor.MiddleCenter;
             list.AddChild(l);

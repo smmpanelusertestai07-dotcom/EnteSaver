@@ -306,6 +306,8 @@ namespace WolfArena.UI.Tests
             foreach (string state in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color" })
                 Put(d, "props/theme_override_colors:" + state, open ? Palette.Ink : UiColor.WithAlpha(Palette.Text, UiKit.TAB_WORD));
             var props = (Dictionary<string, object>)d["props"];
+            if (props.TryGetValue("theme_override_fonts/font", out var letters))
+                ((Dictionary<string, object>)letters)["kind"] = UiKit.TAB_FONT;        // (the one letter of a page's title and its tabs)
             void Box(string state, Color bg)
             {
                 var box = (Dictionary<string, object>)props["theme_override_styles/" + state];

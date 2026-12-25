@@ -28,7 +28,7 @@ namespace WolfArena.UI
             float x = r.x + PAD, right = r.xMax - PAD, w = right - x, y = r.y + 26f;
             HudDraw.Text(ci, TITLE, new Vector2(x, y), 19, UiKit.TEXT, 0, 0, "heavy");
             if (f.Scatters)
-                HudDraw.Text(ci, PELLETS, new Vector2(right, y), 16, UiKit.AMBER, 2);
+                HudDraw.Text(ci, PELLETS, new Vector2(right, y), 17, UiKit.AMBER, 2);
             y += 34f;
             for (int i = 0; i < GunFacts.DISTANCES.Count; i++)
                 HudDraw.Text(ci, Metres(GunFacts.DISTANCES[i]), new Vector2(Column(x, w, i), y), 17, DIM, 2);
@@ -63,7 +63,7 @@ namespace WolfArena.UI
         // The damage of one pull at the body, metre by metre: teal, and marigold from where a fight takes 1.5 times the hits.
         static void Line(ICanvas2D ci, Rect r, WeaponDef gun)
         {
-            HudDraw.Text(ci, LINE, new Vector2(r.x, r.y + 8f), 16, DIM, 0);
+            HudDraw.Text(ci, LINE, new Vector2(r.x, r.y + 8f), 17, DIM, 0);
             float top = r.y + 26f, foot = r.yMax - 20f, most = 1f;
             for (int m = 0; m < line.Length; m++)
                 most = Mathf.Max(most, (float)GunFacts.DamageAt(gun, "body", m));
@@ -84,7 +84,7 @@ namespace WolfArena.UI
             }
             ci.DrawRect(new Rect(r.x, foot, r.width, 1f), UiColor.WithAlpha(UiKit.TEXT, 0.3f));
             for (int m = 0; m <= GunFacts.LINE_TO; m += 20)
-                HudDraw.Text(ci, m == 0 ? "0" : Metres(m), new Vector2(r.x + r.width * m / (float)GunFacts.LINE_TO, foot + 12f), 15, DIM,
+                HudDraw.Text(ci, m == 0 ? "0" : Metres(m), new Vector2(r.x + r.width * m / (float)GunFacts.LINE_TO, foot + 12f), 17, DIM,
                     m == 0 ? 0 : m >= GunFacts.LINE_TO ? 2 : 1);
         }
     }

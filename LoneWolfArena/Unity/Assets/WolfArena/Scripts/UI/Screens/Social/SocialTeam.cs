@@ -279,7 +279,7 @@ namespace WolfArena.UI
             ci.DrawRect(new Rect(0f, y + h - 2f, sz.x - 10f, 2f), UiColor.WithAlpha(UiKit.ACCENT, 0.9f));
             int n = Math.Max(Members().Count, 1);
             HudDraw.Text(ci, "TEAM", new Vector2(12f, sz.y * 0.5f), 19, UiKit.TEXT, 0, 0, "heavy");
-            HudDraw.Text(ci, GStr.Format("%d/%d", n, GroupMax()), new Vector2(80f, sz.y * 0.5f), 15, UiColor.WithAlpha(UiKit.TEXT, 0.85f), 0, 0, "bold");
+            HudDraw.Text(ci, GStr.Format("%d/%d", n, GroupMax()), new Vector2(80f, sz.y * 0.5f), 17, UiColor.WithAlpha(UiKit.TEXT, 0.85f), 0, 0, "bold");
             var fc = new Vector2(sz.x - 30f, sz.y * 0.5f);
             ci.DrawCircle(fc, 13f, new Color(0f, 0f, 0f, 0.45f), true, -1f, true);
             DrawFlag(ci, fc, 15f, UiKit.ACCENT);
@@ -379,7 +379,7 @@ namespace WolfArena.UI
             {
                 panelV.AddChild(CodeRow(code, leader));
                 bool open = Link.CodeOpen();
-                var state = UiKit.Label(open ? CODE_OPEN : CODE_ASKS, 15, open ? UiKit.ACCENT_LINE : UiKit.TEXT_DIM, "bold");
+                var state = UiKit.Label(open ? CODE_OPEN : CODE_ASKS, 17, open ? UiKit.ACCENT_LINE : UiKit.TEXT_DIM, "bold");
                 state.name = "GroupCodeState";
                 panelV.AddChild(state);
             }
@@ -415,7 +415,7 @@ namespace WolfArena.UI
             return st;
         }
 
-        /// <summary>_level_badge: the member's level in a small square (the member row's first mark): "LV" over the number.</summary>
+        /// <summary>_level_badge: the member's level in a small square (the member row's first mark).</summary>
         static UiPanel LevelBadge(int lv)
         {
             var p = new UiPanel();
@@ -427,12 +427,9 @@ namespace WolfArena.UI
             v.Alignment = UiBox.AlignmentMode.Center;
             v.pickingMode = PickingMode.Ignore;
             p.AddChild(v);
-            foreach (var (text, size, col) in new[] { ("LV", 10, UiKit.TEXT_DIM), (lv > 0 ? GStr.Num(lv, 0) : "-", 17, UiKit.ACCENT) })
-            {
-                var l = UiKit.Label(text, size, col, "heavy");
-                l.style.unityTextAlign = TextAnchor.MiddleCenter;
-                v.AddChild(l);
-            }
+            var l = UiKit.Label("LV " + (lv > 0 ? GStr.Num(lv, 0) : "-"), 17, UiKit.ACCENT, "heavy");
+            l.style.unityTextAlign = TextAnchor.MiddleCenter;
+            v.AddChild(l);
             return p;
         }
 
@@ -443,7 +440,7 @@ namespace WolfArena.UI
             UiLayout.SetSizeFlagsHorizontal(v, UiLayout.SIZE_EXPAND_FILL);
             v.pickingMode = PickingMode.Ignore;
             v.AddChild(UiKit.Ellipsis(UiKit.Label(title, 20, titleColor, "heavy")));
-            v.AddChild(UiKit.Ellipsis(UiKit.Label(sub, 12, subColor, "bold")));
+            v.AddChild(UiKit.Ellipsis(UiKit.Label(sub, 17, subColor, "bold")));
             return v;
         }
 
@@ -510,7 +507,7 @@ namespace WolfArena.UI
             }
             else if (canRemove && !me)
             {
-                var rm = UiKit.Button("REMOVE", 13, "dark", new Vector2(84f, UiKit.TOUCH_MIN));
+                var rm = UiKit.Button("REMOVE", 17, "dark", new Vector2(92f, UiKit.TOUCH_MIN));
                 rm.name = "GroupRemove_" + n;
                 string id = GV.Str(m.Get("id", ""));
                 string who = GV.Str(m.Get("name", "PLAYER"));
@@ -540,12 +537,12 @@ namespace WolfArena.UI
             v.Alignment = UiBox.AlignmentMode.Center;
             UiLayout.SetSizeFlagsHorizontal(v, UiLayout.SIZE_EXPAND_FILL);
             v.pickingMode = PickingMode.Ignore;
-            v.AddChild(UiKit.Label("TEAM CODE", 14, UiKit.TEXT_DIM, "bold"));
+            v.AddChild(UiKit.Label("TEAM CODE", 17, UiKit.TEXT_DIM, "bold"));
             var l = UiKit.Label(Cloud.CodeDisplay(code), 20, UiKit.ACCENT, "heavy");
             l.name = "GroupCode";
             v.AddChild(l);
             h.AddChild(v);
-            var copy = UiKit.Button("COPY", 16, "dark", new Vector2(UiKit.TOUCH_MIN + 16f, UiKit.TOUCH_MIN));
+            var copy = UiKit.Button("COPY", 17, "dark", new Vector2(UiKit.TOUCH_MIN + 16f, UiKit.TOUCH_MIN));
             copy.name = "GroupCodeCopy";
             void Copy(string text)
             {
@@ -558,7 +555,7 @@ namespace WolfArena.UI
             h.AddChild(copy);
             if (ShareText == null)
                 return p;
-            var share = UiKit.Button(RoomTexts.SHARE, 16, "light", new Vector2(100f, UiKit.TOUCH_MIN));
+            var share = UiKit.Button(RoomTexts.SHARE, 17, "light", new Vector2(100f, UiKit.TOUCH_MIN));
             share.name = "GroupCodeShare";
             share.Pressed += () =>
             {
@@ -580,7 +577,7 @@ namespace WolfArena.UI
             p.Panel = TileStyle(new Color(0.02f, 0.02f, 0.025f, 0.5f), new Color(1f, 1f, 1f, 0.1f));
             UiLayout.SetCustomMinimumSize(p, new Vector2(0f, 40f));
             p.pickingMode = PickingMode.Ignore;
-            var l = UiKit.Label(CODE_NOTE, 13, UiKit.TEXT_DIM, "bold");
+            var l = UiKit.Label(CODE_NOTE, 17, UiKit.TEXT_DIM, "bold");
             l.style.unityTextAlign = TextAnchor.MiddleLeft;
             UiLayout.SetSizeFlagsVertical(l, UiLayout.SIZE_FILL);
             p.AddChild(UiKit.Ellipsis(l));
