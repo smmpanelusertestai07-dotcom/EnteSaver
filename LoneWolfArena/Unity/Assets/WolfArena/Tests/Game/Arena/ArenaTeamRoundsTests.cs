@@ -358,8 +358,9 @@ namespace WolfArena.Game.Tests
             var rows = (List<object>)r["rows"];
             Assert.That(rows, Has.Count.EqualTo(4));
             var me = (GDict)rows[0];
+            // (bundle is not Godot's: the look each one wears, for the team that stands on the page after the match)
             Assert.That(me.Keys(), Is.EqualTo(new[] { "name", "me", "alive", "hp", "kills", "damage", "headshots", "accuracy", "rounds",
-                "weapon", "team", "ally", "slot", "status", "knocks", "revives", "bot", "deaths" }));
+                "weapon", "team", "ally", "slot", "status", "knocks", "revives", "bot", "deaths", "bundle" }));
             Assert.That(me["name"], Is.EqualTo("ME"));
             Assert.That(me["me"], Is.EqualTo(true));
             Assert.That(me["alive"], Is.EqualTo(true));

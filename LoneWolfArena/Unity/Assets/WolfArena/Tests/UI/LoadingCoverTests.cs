@@ -2,6 +2,7 @@
 // scene, which goes on from there with what the join has reached (App's NetarenaHooksTests show it over a match).
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -42,6 +43,14 @@ namespace WolfArena.UI.Tests
             return card;
         }
 
+        /// The pictures in the memory, but for the fonts' own pages: those grow with the letters a page writes.
+        static List<Texture2D> Pictures()
+        {
+            var letters = new HashSet<Texture2D>(Resources.FindObjectsOfTypeAll<UnityEngine.TextCore.Text.FontAsset>()
+                .SelectMany(f => f.atlasTextures ?? Array.Empty<Texture2D>()));
+            return Resources.FindObjectsOfTypeAll<Texture2D>().Where(t => !letters.Contains(t)).ToList();
+        }
+
         static List<string> Words(VisualElement page) => page.Query<Label>().ToList().ConvertAll(l => l.name + ": " + l.text);
 
         [Test]
@@ -72,9 +81,10 @@ namespace WolfArena.UI.Tests
                 {
                     Loading.TopicForTest = "";
                 }
-                int asked = flow.Calls.Count, pictures = Resources.FindObjectsOfTypeAll<Texture2D>().Length;
+                int asked = flow.Calls.Count;
+                List<Texture2D> pictures = Pictures();
                 Loading cover = Loading.StartCover(new VisualElement(), SCREEN);
-                Assert.That(Resources.FindObjectsOfTypeAll<Texture2D>().Length, Is.EqualTo(pictures), "no picture is made for it");
+                Assert.That(Pictures().Except(pictures).Select(t => t.name + ", " + t.width + " x " + t.height), Is.Empty, "no picture is made for it");
                 Assert.That(Words(cover), Is.EqualTo(Words(card)), lesson + ": word for word");
                 Assert.That(cover.Topic, Is.EqualTo(lesson));
                 double was = card.Progress;
