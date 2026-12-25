@@ -31,8 +31,8 @@ namespace WolfArena.EditorTools
         /// The ui lane's copies of assets/ui (Resources.Load name "Art/UI/<path without extension>").
         public const string Folder = "Assets/WolfArena/Resources/Art/UI/";
 
-        /// The game's own pictures, painted by the scripts of Tools/look (Resources.Load name "Art/Look/<name>"): photos that fill
-        /// a page, so packed on the phone and without mipmaps, as the key art.
+        /// The game's own pictures (Tools/ported_from/look.txt; Resources.Load name "Art/Look/<name>"): photos that fill a page, so
+        /// packed on the phone and without mipmaps, as the key art.
         public const string Own = "Assets/WolfArena/Resources/Art/Look/";
         const string OwnRule = "look/";
 

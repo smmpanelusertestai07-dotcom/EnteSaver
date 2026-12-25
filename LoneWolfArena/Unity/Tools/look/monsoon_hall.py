@@ -6,11 +6,9 @@
 #           camera (Screens/Results/HeroView.cs), so that he stands on its floor
 #   yard    the card behind the lobby's stage (Resources/Art/UI/lobby_skyline.png, 2048, 20), seen by the lobby's camera; its
 #           upper edge and its sides fade into the stage's own sky
-#   key     the game's one large picture, behind the boot page, the loading page and the log-in (Resources/Art/UI/keyart_clean.jpg,
-#           1920, 20): the same hall from deeper inside, a player on its wet floor looking out into the light. He stands between the
-#           words at the lower left and what the loading page teaches; the upper right is the dark roof under the logo
-#   duel    two players facing each other in that hall, the picture of the 1 VS 1 (Resources/Art/Look/duel.jpg, 1600, 20; and
-#           640 wide as Resources/Art/UI/mode_lonewolf.jpg)
+#   key     the same hall from deeper inside, a player on its wet floor looking out into the light (1920, 20): the first picture
+#           of the log-in. The app shows our four people there now, painted (Tools/ported_from/look.txt, THE PICTURES OF THE MODES)
+#   duel    two players facing each other in that hall (1600, 20): the first picture of the 1 VS 1, painted anew likewise
 import json
 import math
 import os

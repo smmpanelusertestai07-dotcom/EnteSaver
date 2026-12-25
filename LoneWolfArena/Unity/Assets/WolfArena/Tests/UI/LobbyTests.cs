@@ -257,19 +257,46 @@ namespace WolfArena.UI.Tests
         [Test]
         public void EveryModeHasItsArtAndItsPartFitsTheTexture()
         {
-            // MODE_ART: LONE WOLF's two fighters facing off, our own picture (Art/Look); TRAINING GROUND's key art (Art/UI)
-            foreach (var m in new[] { "lonewolf", "training" })
+            // our own pictures (Art/Look): two of our people facing off, all four for a team, one of them at the target
+            var pictures = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var (m, type, file) in new[] { ("lonewolf", "solo", "duel.jpg"), ("lonewolf", "duel", "duel.jpg"), ("lonewolf", "duo", "squad.jpg"),
+                ("lonewolf", "squad", "squad.jpg"), ("training", "solo", "practice.jpg"), ("training", "squad", "practice.jpg") })
             {
-                var art = Lobby.MODE_ART[m];
+                var art = Lobby.ArtOf(m, type);
+                Assert.That(art.path, Is.EqualTo(UiKit.LOOK_DIR + file), m + ", " + type);
                 var tex = UiKit.Texture(art.path);
                 Assert.That(tex, Is.Not.Null, m + ": " + art.path + " is in the art folders");
                 Assert.That(art.part.xMax, Is.LessThanOrEqualTo(tex.width), m + ": the part is inside the texture");
                 Assert.That(art.part.yMax, Is.LessThanOrEqualTo(tex.height), m);
+                // the mode page shows it over two thirds of the page: as many points as a phone's screen has there
+                Assert.That(art.part.width, Is.GreaterThanOrEqualTo(1500f), "large enough for the mode page");
+                pictures.Add(art.path);
             }
-            Assert.That(Lobby.MODE_ART["lonewolf"].path, Is.EqualTo(UiKit.LOOK_DIR + "duel.jpg"));
-            Assert.That(Lobby.MODE_ART["lonewolf"].part, Is.EqualTo(new Rect(0f, 75f, 1600f, 800f)));
-            // the mode page shows it over two thirds of the page: as many points as a phone's screen has there
-            Assert.That(Lobby.MODE_ART["lonewolf"].part.width, Is.GreaterThanOrEqualTo(1500f), "large enough for the mode page");
+            Assert.That(pictures.Count, Is.EqualTo(3));
+            Assert.That(Lobby.ArtOf(null, null), Is.EqualTo(Lobby.MODE_ART[GameState.DEFAULT_MODE]), "a mode nobody knows");
+        }
+
+        /// <summary>A place that is lower than the picture keeps its people's heads: a fifth of what is cut away goes at the upper edge.</summary>
+        [Test]
+        public void AModesPictureIsCutAtTheFeetMoreThanAtTheHeads()
+        {
+            foreach (var (m, type) in new[] { ("lonewolf", "solo"), ("lonewolf", "squad"), ("training", "solo") })
+            {
+                var part = Lobby.ArtOf(m, type).part;
+                Rect Cut(float w, float h)
+                {
+                    var ci = new RecordingCanvas { Size = new Vector2(w, h) };
+                    Lobby.DrawModeArt(ci, m, new Rect(0f, 0f, w, h), type);
+                    return (Rect)ci.Calls.Find(c => c.Op == "draw_texture_rect_region")["src_rect"];
+                }
+                Rect cut = Cut(640f, 200f);
+                Assert.That(cut.width, Is.EqualTo(part.width).Within(0.01f), m + ": its whole width");
+                Assert.That(cut.height, Is.EqualTo(500f).Within(0.01f));
+                Assert.That(cut.y - part.y, Is.EqualTo((part.height - 500f) * Lobby.ART_UP).Within(0.01f), m + ": the upper edge");
+                Assert.That(cut.yMax, Is.LessThan(part.yMax));
+                cut = Cut(200f, 200f);
+                Assert.That((cut.width, cut.height, cut.center.x), Is.EqualTo((800f, 800f, part.center.x)), m + ": a narrow place shows the middle");
+            }
         }
 
         [Test]

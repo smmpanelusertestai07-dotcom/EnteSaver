@@ -43,8 +43,10 @@ namespace WolfArena.App
         public const string BODIES = "BODIES - the bodies of eight outfits (NIGHT ALPHA, BLAZE RUNNER, VOID PHANTOM, GOLD STRIKE, JUGNU, KOEL, GARAJ, CHEEL) "
             + "were made for this game with Meshy AI (meshy.ai), a paid tool, then fitted onto the character's skeleton and painted over with our own scripts. "
             + "JUGNU, KOEL, GARAJ and CHEEL are made up from our own words: no person of the real world.";
-        public const string PICTURES = "PICTURES - the logo, the key art, the outfits' portraits, the profile pictures, the name cards, the icons "
-            + "and the settings' pictures were drawn by the scripts in its source, or rendered from the game's own models and arena.";
+        public const string PICTURES = "PICTURES - the logo, the outfits' portraits, the profile pictures, the name cards, the icons and the settings' "
+            + "pictures were drawn by the scripts in its source, or rendered from the game's own models and arena. The large pictures of the "
+            + "first page, the loading page and the modes show the game's own people in its own hall: painted with an AI image model through "
+            + "Meshy AI (meshy.ai), a paid tool, over our own drawings of them, then mended by us. No person of the real world.";
         /// <summary>The recordings under the game's sounds, as their entry in Licences.txt says it (CC0: named as thanks).</summary>
         public const string SOUNDS = "SOUNDS - the gunshots, the steps, the water, the bullet hits, the blast and the punch were made from free recordings, CC0 1.0 "
             + "(public domain dedication): Still North Media's library of firearm sound effects and the USC Sound Effect Archive. All the other "
