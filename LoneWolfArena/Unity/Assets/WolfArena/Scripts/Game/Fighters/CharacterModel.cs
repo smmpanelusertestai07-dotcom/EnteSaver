@@ -692,6 +692,7 @@ namespace WolfArena.Game
         {
             if (graph.IsValid())
                 graph.Destroy();
+            ForgetThinned();
             TakeOffBody();
         }
 
@@ -700,6 +701,7 @@ namespace WolfArena.Game
         {
             if (graph.IsValid())
                 graph.Destroy();
+            ForgetThinned();
             TakeOffBody();
         }
 

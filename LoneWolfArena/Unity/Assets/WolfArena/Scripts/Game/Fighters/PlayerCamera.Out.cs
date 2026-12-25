@@ -155,6 +155,8 @@ namespace WolfArena.Game
                 ProcessSpring();
             swept = false;
             HangAsSwept();
+            frameS = delta;
+            cutNow = cut;
             Camera.transform.SetPositionAndRotation(springOrigin + springBack * hitLength, view);
         }
     }

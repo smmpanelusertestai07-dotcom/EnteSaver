@@ -13,8 +13,8 @@
 //  - WHAT STANDS BESIDE THE LINE does not pull it either, as long as the lens itself is free (LENS_CLEAR: the corners of the
 //    near plane, and a little more). Pulled in once, it goes out only when the line is free by that much: a man who fires
 //    beside a crate has an edge that trembles in and out of the line with each shot.
-// One's own man, the nearer the camera: whole, then a chalk drawing one looks through (CHALK_FROM), and not at all only with
-// the camera in his head (HEAD_CLEAR): UpdateFade says which, CharacterModel.Chalk.cs draws it.
+// One's own man, the nearer the camera: whole, then with ever more pixels of what is near left out (Thinning); not at all only in
+// the scope and behind a 2x sight: UpdateFade says how much, CharacterModel.Thin.cs draws it.
 // Casts: in a picture at most four more than the arm's own sweep (a walk on open ground: two). Nothing is allocated. Tests: Tests/Game/Fighters/CameraAtWallsTests.cs walks the places where the man used to be gone.
 using System;
 using UnityEngine;
@@ -50,9 +50,6 @@ namespace WolfArena.Game
         /// <summary>How far ahead (s) the arm looks for a wall that comes between.</summary>
         public const float COMES_S = 0.1f;
 
-        /// <summary>One's own man is a chalk drawing with the camera nearer to his head than CHALK_FROM (m), whole again from CHALK_TO.</summary>
-        public const float CHALK_FROM = 1.3f, CHALK_TO = 1.4f;
-
         const float SHOULDER_IN = 0.9f;
         const float FREE_BY = 1e-3f;               // (m) nearer to the whole length than this: nothing is in the way
         // a frame this long (s), a step this wide (m), a turn this far (rad, 45 degrees) in one picture: another view altogether,
@@ -74,16 +71,14 @@ namespace WolfArena.Game
         bool sweptFree = true;                     // the arm's last sweep met nothing
         float sweptBall, sweptLine;                // how far its sphere and its ray came (m)
         float frameS;                              // the frame Follow draws (s)
-        bool chalkClose;
+        bool cutNow;                               // the picture is another view altogether (Moved): nothing eases into it
+        Thinning own;
 
         /// <summary>How far behind the pivot the camera hangs in the picture (m).</summary>
         public float DrawnLength { get; private set; } = CAM_DIST;
 
-        /// <summary>One's own man is a chalk drawing now: the camera is close to him, or he stands on the crosshair's line.</summary>
-        public bool OwnChalk { get; private set; }
-
-        /// <summary>How near the camera is to him, 0 (CHALK_FROM and further) to 1 (HEAD_CLEAR): the nearer, the fainter he is.</summary>
-        public float OwnNear { get; private set; }
+        /// <summary>What is left out of one's own man in the picture: the camera is close to him, or he stands on the crosshair's line.</summary>
+        public ref readonly Thinning Own => ref own;
 
         /// <summary>
         /// Whether a wall cuts the step to the shoulder short of SHOULDER_IN of its way (or it is not back out yet): only then
@@ -110,7 +105,7 @@ namespace WolfArena.Game
                 if (line < free)
                     ball = Mathf.Min(ball, line + ROOM_MARGIN);
             }
-            bool cut = !Moved(frameS);
+            bool cut = cutNow = !Moved(frameS);
             if (Sighted)
             {
                 // through a 2x sight: at the gun with the first picture (after it the arm swings out as from a wall), nearer where a

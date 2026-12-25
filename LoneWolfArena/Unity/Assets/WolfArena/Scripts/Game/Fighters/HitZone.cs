@@ -132,5 +132,21 @@ namespace WolfArena.Game
             }
             return FighterBase.SegmentDistance(from, to, model.BonePosition("hand_r"), model.MuzzlePosition()) < 0.05f + gap;
         }
+
+        /// <summary>How far `from` is from the nearest of a model's zones (m; 0 inside one): how near the lens is to him.</summary>
+        public static float NearestOnModel(ICharacterModel model, Vector3 from)
+        {
+            float nearest = float.MaxValue;
+            for (int i = 0; i < FighterRules.HITBOX_DEFS.Count; i++)
+            {
+                HitboxDef h = FighterRules.HITBOX_DEFS[i];
+                float r = (float)h.Radius;
+                OnModel(model, i, out Vector3 centre, out Vector3 axis);
+                float half = h.Sphere ? 0f : Mathf.Max(BuiltHeight(model, i) * 0.5f - r, 0f);
+                Vector3 on = centre + axis * Mathf.Clamp(Vector3.Dot(from - centre, axis), -half, half);
+                nearest = Mathf.Min(nearest, Vector3.Distance(from, on) - r);
+            }
+            return Mathf.Max(nearest, 0f);
+        }
     }
 }

@@ -121,12 +121,12 @@ namespace WolfArena.Game.World
             models.Add(m);
         }
 
-        // the last frame of the first view: the player's fighter as the drawing one looks through that he is with a wall at his
-        // back (CharacterModel.Chalk.cs), in the outfit and with the gun he plays in, so that the first wall costs nothing
-        void ChalkFrame(bool on)
+        // the last frame of the first view: the player's fighter as he is with a wall at his back, pixels of him left out
+        // (CharacterModel.Thin.cs), in the outfit and with the gun he plays in, so that the first wall costs nothing
+        void ThinFrame(bool on)
         {
-            if (models.Count > 0 && models[0] != null && models[0].IsChalk != on)
-                models[0].SetChalk(on, 0f);
+            if (models.Count > 0 && models[0] != null && models[0].IsThinned != on)
+                models[0].SetThinned(Thinning.At(on ? Thinning.FULL_M : Thinning.REST_M));
         }
 
         // finish()'s fighters, as the stage is freed: no frame of them after it, a body's materials out of Kept (but the
