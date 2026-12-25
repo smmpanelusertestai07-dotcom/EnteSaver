@@ -18,6 +18,7 @@
 // report is the vote of every roster player it seated and the challenge is then settled by the usual
 // rule (settle.js).
 import { authenticate } from './auth.js';
+import { cupDoor, cupHost, cupReported } from './cups.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
 import { loadSnap, refereedSql, settleTid } from './settle.js';
 import { cfgOf, settings } from './settings.js';
@@ -489,7 +490,12 @@ export async function ticket(cx) {
   let host;
   let mode = a.mode;
   let paid = null;
-  if (a.tid) ({ host, mode, paid } = await paidRoom(cx, acct, a.tid, hosts));
+  if (a.tid) {
+    // (a cup's match comes through the same door: src/cups.js cupDoor)
+    const cup = await cupDoor(cx, acct, a.tid, hosts, ban);
+    if (cup?.wait) return ok(cup, now);
+    ({ host, mode, paid } = cup ?? (await paidRoom(cx, acct, a.tid, hosts)));
+  }
   else host = hostFor(hosts, a.mode, cfg.match_host);
   if (!host) throw new HttpError(503, 'match_off');
   const other = now - (switched?.results[0]?.at ?? -Infinity) < SWITCH_MS ? hosts[host.name === 'cf' ? 'node' : 'cf'] : null;
@@ -633,7 +639,7 @@ async function applyResult(env, id, host, r, now) {
   // another host writes nothing, so it can neither take the room's one result nor give its votes
   const tid = PAID_ROOM_RE.exec(r.room)?.[1] ?? null;
   if (tid) {
-    const bound = await db.prepare('SELECT host FROM match_paid WHERE tid = ?1 AND room = ?2').bind(tid, r.room).first('host');
+    const bound = (await db.prepare('SELECT host FROM match_paid WHERE tid = ?1 AND room = ?2').bind(tid, r.room).first('host')) ?? (await cupHost(env, r.room));
     if (bound !== null && bound !== host) {
       console.warn(`wa-api: report from a host the room is not bound to (room ${r.room})`);
       return false;
@@ -716,6 +722,7 @@ async function applyResult(env, id, host, r, now) {
   if (actions.some((x) => x.l > 0)) await checkBreaker(env, 'AIM', now);
   // (the report, or a vote it gave: what can be decided now is decided at once)
   if (tid && (res.at(-3).meta.changes > 0 || res.at(-2).meta.changes > 0)) await settleTid(env, tid, now);
+  else if (tid) await cupReported(env, tid, now);
   return true;
 }
 

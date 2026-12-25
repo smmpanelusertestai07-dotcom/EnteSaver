@@ -2,6 +2,7 @@
 // house + prizes = in over 200,000 drawn cups.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { ENTRIES, HOUSE_MAX, SHARES, checkHouse, houseOf, outOf, payTable, prizesOf, sharesOf } from '../src/prize.js';
 
 // n players in the places 1..n; outs: what the first of them have
@@ -43,6 +44,14 @@ for (const [entry, n, house, taken, kept, places] of TABLES) {
     assert.deepEqual(payTable(entry, n, house), { players: n, in: taken, house: kept, places });
   });
 }
+
+test('the table of design/CUPS.txt is what the server pays', () => {
+  const rows = [...readFileSync(new URL('../../design/CUPS.txt', import.meta.url), 'utf8').matchAll(/^ {4,}(\d+) {3,}(\d+) {3,}(\d+) {3,}(\d+(?:, \d+)*)$/gm)];
+  assert.equal(rows.length, 5);
+  for (const [, n, taken, kept, places] of rows) {
+    assert.deepEqual(payTable(10, Number(n)), { players: Number(n), in: Number(taken), house: Number(kept), places: places.split(', ').map(Number) }, `${n} players`);
+  }
+});
 
 // [players, outs in all, coins of all outs, what each of the first gets] at 10 an entry, 10 % for the game, 6 an OUT
 const WITH_OUTS = [

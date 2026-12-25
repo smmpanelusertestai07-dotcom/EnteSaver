@@ -458,7 +458,11 @@ export function audit(env) {
   const made = q1(env, `SELECT COALESCE(SUM(d), 0) AS s FROM ledger WHERE kind IN (${MADE.map((k) => `'${k}'`).join(', ')})`).s;
   const balances = q1(env, 'SELECT COALESCE(SUM(coins), 0) AS s FROM accounts').s;
   const escrow = q1(env, "SELECT COALESCE(SUM(amt * held), 0) AS s FROM entries WHERE st IN ('paid', 'in')").s;
-  assert.equal(balances + escrow, made, 'balances + escrow = coins ever given');
+  // what the cups hold or the game kept of them (migration 0026: their book; tools/check_cups.sql)
+  const inCups = q(env, "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'cup_book'").length
+    ? q1(env, "SELECT COALESCE(SUM(CASE WHEN kind = 'in' THEN amount WHEN kind = 'house' THEN 0 ELSE -amount END), 0) AS s FROM cup_book").s
+    : 0;
+  assert.equal(balances + escrow + inCups, made, 'balances + escrow = coins ever given');
   const kinds = q(env, `SELECT DISTINCT kind FROM ledger WHERE kind NOT IN (${MADE.map((k) => `'${k}'`).join(', ')})`).map((r) => r.kind);
   for (const k of kinds) assert.ok(['fee', 'refund', 'prize', 'recover_in', 'recover_out', 'gift'].includes(k), `a kind the audit knows: ${k}`);
 
@@ -581,6 +585,7 @@ export function audit(env) {
     assert.deepEqual(off, [], 'BOUGHT: every bought_paise = its paid orders and those of the accounts restored into it');
   }
   const wrong = moneyOff(env) ?? {};
+  if (inCups && wrong.coins_off === -inCups) delete wrong.coins_off; // (tools/check_cups.sql counts them)
   delete wrong.orders_off; // (tests write paid orders in by hand; test/check_money.test.mjs holds this one)
   assert.deepEqual(wrong, {}, 'tools/check_money.sql finds nothing wrong either');
   return { made, balances, escrow };

@@ -53,6 +53,11 @@ export const notesTables = (db) => hasTables(db, NOTES_TABLES);
 const SUPPORT_TABLE_MSG = 'Apply migration 0022 (the SUPPORT tables) first: without them every lobby would fail.';
 export const supportTables = (db) => hasTables(db, SUPPORT_TABLES);
 
+// The same for `cups`: the page of the game and the panel read the tables of 0026.
+export const CUP_TABLES = Object.freeze(['cups', 'cup_players', 'cup_games', 'cup_book']);
+const CUP_TABLE_MSG = 'Apply migration 0026 (the CUPS tables) first: without them the game has no cup to show.';
+export const cupTables = (db) => hasTables(db, CUP_TABLES);
+
 // COIN PACKS: a coin costs at least COIN_INR rupees, what one diamond pays out (the owner's rule: 1 coin
 // = 1 diamond = Rs 1). While a pack sells one for less every phone turns its WITHDRAW off by itself
 // (Unity ServerApi.Config.cs PricedRight, scripts/server_api.gd priced_right), so no such list is
@@ -88,6 +93,7 @@ export async function setSetting(cx) {
   const db = cx.env.DB;
   if (key === 'notes' && r.value === true && !(await notesTables(db))) throw new HttpError(409, 'notes_table', { msg: NOTES_TABLE_MSG });
   if (key === 'support' && r.value === true && !(await supportTables(db))) throw new HttpError(409, 'support_table', { msg: SUPPORT_TABLE_MSG });
+  if (key === 'cups' && r.value === true && !(await cupTables(db))) throw new HttpError(409, 'cups_table', { msg: CUP_TABLE_MSG });
   const before = fromRows(cx.env, await rows(db))[key];
   const tok = newTok();
   // ?5 key, ?6 the value (JSON), ?7 before (JSON), ?8 reason

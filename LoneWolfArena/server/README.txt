@@ -16,7 +16,7 @@ FILES
   wrangler.toml              Worker "wa-api": D1 binding DB (database "wolf-arena"), [vars] TEST_MODE
                              and MAX_ACCOUNTS, the two crons: the sweep every 5 minutes, and the notes
                              cron at minutes 3, 8, .. 58 (THE INBOX below; src/notify.js NOTES_CRON)
-  migrations/0001..0025      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
+  migrations/0001..0026      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
                              0014_reports.sql the tables of REPORT A PLAYER (REPORTS below),
                              0015_gift_rules.sql the gift rules' column, table and indexes
                              (MONEY SAFETY below), 0016_money_v3.sql the columns of MONEY V3
@@ -35,7 +35,8 @@ FILES
                              per day (SITE.txt; only wa-site writes them), 0024_searches.sql how
                              many searched for a quick match and what came of it (src/match.js
                              SEARCHES COUNTED), 0025_phones.sql which accounts a phone has had
-                             (src/restore.js).
+                             (src/restore.js), 0026_cups.sql the cups, their players, matches and
+                             book (src/cups.js, ../design/CUPS.txt).
                              Each number once, from 0001 with no gap: a
                              lane's new file gets the next free number when it is merged
                              (test/migration_numbers.test.mjs)
