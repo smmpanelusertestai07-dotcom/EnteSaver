@@ -107,3 +107,6 @@ What six players of a test app saw (25 December):
       it lifts; a finger on its title moves the panel itself, and HIDE / SHOW keep the place. Its first place is Godot's, where it lies over
       two small buttons for good. scripts/hud.gd _draw_editor's sample line names a gun of the game (HudKit.Name), not one it does not have.
   Tests: Tests/UI/HudEditorTests.cs, Tests/UI.Hud/HudInfoTests.cs.
+  HELP  scripts/how_to_play.gd page                   HowToPlay.BAR_GAP: 16 units stay free between the page and its scroll bar; in Godot the cards of
+      the right column touch it.
+  Tests: Tests/UI/HowToPlayTests.cs (NothingOfThePageTouchesItsBar).

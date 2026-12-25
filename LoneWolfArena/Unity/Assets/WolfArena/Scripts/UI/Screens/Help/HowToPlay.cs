@@ -86,6 +86,9 @@ namespace WolfArena.UI
         public const string LICENCES = "LICENCES", LICENCES_LINE = "What the game is made of, who made its parts, and their licences.",
             LICENCES_SHOW = "SHOW", LICENCES_HIDE = "HIDE";
 
+        /// <summary>So much stays free between the page and its scroll bar (not in Godot, where the cards and SHOW touch it).</summary>
+        public const float BAR_GAP = 16f;
+
         /// <summary>how_to_play.gd page: "The whole page in a scroll box that fills the height it is given (a finger drag
         /// that starts on an item scrolls it)."</summary>
         public static UiScroll Page()
@@ -95,6 +98,7 @@ namespace WolfArena.UI
             // horizontal_scroll_mode SCROLL_MODE_DISABLED: UiScroll's only mode
             UiKit.StyleScroll(scroll);
             var body = new UiBox(true);
+            body.style.marginRight = BAR_GAP;
             UiLayout.SetSizeFlagsHorizontal(body, UiLayout.SIZE_EXPAND_FILL);
             body.Separation = 6;
             scroll.Add(body);
