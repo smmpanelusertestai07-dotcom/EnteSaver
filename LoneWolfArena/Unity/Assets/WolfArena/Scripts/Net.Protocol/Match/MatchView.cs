@@ -152,6 +152,9 @@ namespace WolfArena.Net.Protocol.Match
         /// The others and the frags in the air, drawn a little in the past (STEP 2b); its RenderTick is the INPUT's view.
         public MatchOthers Others { get; } = new MatchOthers();
 
+        /// A match on the big map: what the room told of it (Told is false in every other match).
+        public readonly MatchBayTold Bay = new MatchBayTold();
+
         /// WELCOME: the newest (a reconnect's gives the same slot, team and rules).
         public bool HasWelcome => hasWelcome;
         public ref readonly MatchWelcome Welcome => ref welcome;
@@ -285,6 +288,7 @@ namespace WolfArena.Net.Protocol.Match
             back = false;
             DownsAgain = 0;
             MyDamage = 0;
+            Bay.Clear();
             hasEnded = false;
             end = default;
             kick = MatchKick.None;
@@ -319,6 +323,12 @@ namespace WolfArena.Net.Protocol.Match
                 case RoomMsg.Result:
                     OnResult(m.Result);
                     return true;
+                case RoomMsg.Bay:
+                    Bay.OnBay(m.Bay);
+                    return true;
+                case RoomMsg.Things:
+                    Bay.OnThings(m.Things);
+                    return true;
                 default:
                     return false;
             }
@@ -341,6 +351,7 @@ namespace WolfArena.Net.Protocol.Match
             bool again = hasWelcome;
             hasWelcome = true;
             welcome = w;
+            Bay.Clear();                        // (the big map's room tells a phone that comes back everything again)
             Welcomes++;
             // the drawing starts again (a new timeline): it will not pass what waited for it where it was
             if (had && Others.KeptCount == 0) forced = drawnCount;

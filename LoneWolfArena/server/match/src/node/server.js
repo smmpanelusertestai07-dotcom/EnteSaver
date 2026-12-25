@@ -26,7 +26,7 @@ import { isPaidRoom } from '../core/netcheck.js';
 import { MODE, S, KICK, encodeServer } from '../core/codec.js';
 import { KEY_MIN, ticketAdmit } from '../host/ticket.js';
 import { HOST_KEY, SHARED_KEY, checkSigned, hostKey } from '../host/sign.js';
-import { HostMatchmaker, MAX_ASK, MM_PATH, duelGunOf, openMapsOf } from '../host/mm.js';
+import { HostMatchmaker, MAX_ASK, MM_PATH, bayStartOf, duelGunOf, openMapsOf } from '../host/mm.js';
 import { OUTBOX } from '../host/report.js';
 import { clock } from './desk.js';
 import { Meter, choose, costOf, heard, newPlace } from './place.js';
@@ -284,7 +284,7 @@ async function answerAsk(req, res, key, now, ask, told) {
 export class NodeHost {
   constructor({
     ticketKey, serverKey, store, now = () => Date.now(), steady = clock, log = (line) => console.error(line), limits = NODE, ws = WS,
-    roomLimits = ROOM_DEFAULTS, fullAt = null, measure = fullAt !== null, duelGun = 'pick', open,
+    roomLimits = ROOM_DEFAULTS, fullAt = null, measure = fullAt !== null, duelGun = 'pick', open, bay,
   }) {
     this.roomLimits = roomLimits;
     this.store = store;
@@ -304,7 +304,7 @@ export class NodeHost {
     this.duelGun = duelGun;
     this.open = open;                           // (MATCH_MAPS; none: the first arena alone)
     this.mm = new HostMatchmaker((config) => this.make(config), steady, {
-      duelGun, open, ...(fullAt === null ? {} : { fits, full: (mode, n) => !fits(mode, n) }),
+      duelGun, open, bay, ...(fullAt === null ? {} : { fits, full: (mode, n) => !fits(mode, n) }),
     });
     this.stopping = false;
     const way = { key: serverKey, now, log, ask: (v) => this.mm.ask(v), told: () => this.mm.told() };
@@ -511,7 +511,8 @@ const LOCAL_RE = /^http:\/\/(127\.0\.0\.1|localhost)(:[0-9]{1,5})?$/;
  * no new room past this many % of a core (place.js); none: never full. MATCH_PROCS (1 to 32, or
  * auto: three quarters of the cores): so many processes (machine.js). DUEL_GUN (pick or deal): who
  * says the gun of a quick 1 v 1 (host/mm.js duelGunOf). MATCH_MAPS ("1,2"): the maps a custom room's
- * host may pick (openMapsOf). Throws on a value that cannot be right;
+ * host may pick (openMapsOf). BAY_START ("12,6"): when a match on the big map begins, where MATCH_MAPS
+ * opens it (bayStartOf). Throws on a value that cannot be right;
  * warnings for what is missing (the host runs, refusing what needs it, as the Cloudflare host does).
  * An optional setting is in the answer only when it is set.
  */
@@ -541,6 +542,8 @@ export function configOf(env) {
   }
   if (env.DUEL_GUN) config.duelGun = duelGunOf(env.DUEL_GUN);
   if (env.MATCH_MAPS) config.open = openMapsOf(env.MATCH_MAPS);
+  const bay = env.BAY_START ? bayStartOf(env.BAY_START, config.open) : null;
+  if (bay) config.bay = bay;
   const procs = env.MATCH_PROCS ?? '';
   if (procs !== '') {
     config.procs = /^[0-9]{1,2}$/.test(procs) ? Number(procs) : 0;
@@ -566,7 +569,7 @@ export async function startNodeHost(cfg, log = (line) => console.error(line)) {
   const store = new NodeStore({ file: cfg.db, post: cfg.api ? postTo(cfg.api) : null, key: cfg.serverKey, log });
   const host = new NodeHost({
     ticketKey: cfg.ticketKey, serverKey: cfg.serverKey, store, log, roomLimits: cfg.roomLimits ?? ROOM_DEFAULTS, fullAt: cfg.fullAt ?? null,
-    duelGun: cfg.duelGun, open: cfg.open,
+    duelGun: cfg.duelGun, open: cfg.open, bay: cfg.bay,
   });
   host.restore();
   try {

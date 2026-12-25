@@ -110,10 +110,11 @@ namespace WolfArena.Net.Protocol.Tests.Match
         public void EveryCodeIsTheRooms()
         {
             SameCodes("client_types", ("HELLO", ClientMsg.Hello), ("INPUT", ClientMsg.Input), ("PING", ClientMsg.Ping),
-                ("PONG", ClientMsg.Pong), ("PICK", ClientMsg.Pick), ("READY", ClientMsg.Ready), ("LEAVE", ClientMsg.Leave));
+                ("PONG", ClientMsg.Pong), ("PICK", ClientMsg.Pick), ("READY", ClientMsg.Ready), ("LEAVE", ClientMsg.Leave),
+                ("TAKE", ClientMsg.Take), ("DROP", ClientMsg.Drop));
             SameCodes("server_types", ("WELCOME", RoomMsg.Welcome), ("SNAPSHOT", RoomMsg.Snapshot), ("ROSTER", RoomMsg.Roster),
                 ("PING", RoomMsg.Ping), ("PONG", RoomMsg.Pong), ("ROUND", RoomMsg.Round), ("KICK", RoomMsg.Kick),
-                ("ERROR", RoomMsg.Error), ("RESULT", RoomMsg.Result));
+                ("ERROR", RoomMsg.Error), ("RESULT", RoomMsg.Result), ("BAY", RoomMsg.Bay), ("THINGS", RoomMsg.Things));
             SameCodes("buttons", ("FIRE", MatchButtons.Fire), ("ADS", MatchButtons.Ads), ("JUMP", MatchButtons.Jump),
                 ("SPRINT", MatchButtons.Sprint), ("RELOAD", MatchButtons.Reload), ("HEAL", MatchButtons.Heal),
                 ("THROW", MatchButtons.Throw), ("WALL", MatchButtons.Wall), ("REVIVE", MatchButtons.Revive),
@@ -266,6 +267,16 @@ namespace WolfArena.Net.Protocol.Tests.Match
                     return b.Length > 11 ? MatchProtocol.RoundBytes(b[11]) : -1;
                 case RoomMsg.Result:
                     return b.Length > 7 ? MatchProtocol.ResultBytes(b[7]) : -1;
+                case RoomMsg.Bay:
+                {
+                    if (b.Length < 5 || b[4] > MatchProtocol.BayFields || b.Length <= 5 + b[4]) return -1;
+                    return MatchProtocol.BayBytes(b[4], b[5 + b[4]]);
+                }
+                case RoomMsg.Things:
+                {
+                    if (b.Length < 2 || b.Length <= 2 + MatchProtocol.ThingGoneBytes * b[1]) return -1;
+                    return MatchProtocol.ThingsBytes(b[1], b[2 + MatchProtocol.ThingGoneBytes * b[1]]);
+                }
             }
             throw new InvalidOperationException("type 0x" + type.ToString("x2", CultureInfo.InvariantCulture) + " has no size rule");
         }
@@ -424,7 +435,8 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(size["hello"], Is.EqualTo(6 + "eyJyIjoiYWJjIn0.c2ln".Length).And.EqualTo(MatchProtocol.HelloBytes(20)));
             Assert.That(size["roster"], Is.EqualTo(MatchProtocol.RosterBytes(2, Encoding.UTF8.GetByteCount("PLAYER ONEdefault\u00c6SIR \u03a9outfit_2"))));
             // FixedBytes: the messages without a count or a string, and nothing else.
-            foreach (byte t in new[] { ClientMsg.Hello, ClientMsg.Input, RoomMsg.Snapshot, RoomMsg.Roster, RoomMsg.Round, RoomMsg.Result, (byte)0, (byte)0x08, (byte)0x80, (byte)0x8a, (byte)0xff })
+            foreach (byte t in new[] { ClientMsg.Hello, ClientMsg.Input, RoomMsg.Snapshot, RoomMsg.Roster, RoomMsg.Round, RoomMsg.Result, RoomMsg.Bay, RoomMsg.Things,
+                (byte)0, (byte)0x0a, (byte)0x80, (byte)0x8c, (byte)0xff })
                 Assert.That(MatchProtocol.FixedBytes(t), Is.EqualTo(0), "type " + S(t));
         }
 
