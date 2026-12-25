@@ -194,7 +194,7 @@ namespace WolfArena.Server.Tests
             Assert.That(CupsRules.FactsText(list[1], START), Is.EqualTo("TODAY 8:00 PM IST   1 VS 1   KNOCK-OUT"));
             List<CupCard> over = CupsData.ListOf(Said("list_over"));
             Assert.That(over.Select(c => c.Over), Is.All.True);
-            Assert.That(over.Select(CupsRules.PlacesText), Is.EqualTo(new[] { "4 PLAYERS", "7 PLAYERS", "CALLED OFF" }));
+            Assert.That(over.Select(CupsRules.PlacesText), Is.EqualTo(new[] { "CALLED OFF", "4 PLAYERS", "7 PLAYERS" }), "the newest first");
         }
 
         [Test]
@@ -208,7 +208,7 @@ namespace WolfArena.Server.Tests
             Assert.That((run.Name, run.Phase, run.Checked), Is.EqualTo(("NIGHT CUP", "run", true)));
             Assert.That((run.Next.Vs, run.Next.Playing, run.Next.Late - run.Next.At), Is.EqualTo(("P7", false, 3 * MIN)));
             Assert.That(CupsData.ListOf(Said("list_run"), s => s + "!").Single(c => c.Next != null).Next.Vs, Is.EqualTo("P7!"), "a name goes through the word list");
-            Assert.That(CupsData.ListOf(Said("list_over")).Select(c => c.Place), Is.EqualTo(new[] { 1, 1, 0 }));
+            Assert.That(CupsData.ListOf(Said("list_over")).Select(c => c.Place), Is.EqualTo(new[] { 0, 1, 1 }));
         }
 
         [Test]
