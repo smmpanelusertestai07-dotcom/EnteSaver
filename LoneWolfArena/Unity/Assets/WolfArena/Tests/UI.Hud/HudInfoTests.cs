@@ -4,6 +4,7 @@
 // Godot 4.7.2 makes them, checked against its own output). The HUD has no canvas: it draws on a RecordingCanvas whose
 // text is half an em wide per character.
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
@@ -1413,6 +1414,29 @@ namespace WolfArena.UI.Hud.Tests
                 new Color32(160, 160, 160, 255), new Color32(0, 0, 0, 255) };
             for (int i = 0; i < px.Length; i++)
                 Assert.AreEqual(want[i], px[i], "pixel " + i);
+        }
+
+        /// Round the scope's tube the picture is darkened, not covered: a man who comes from the side is seen. Its middle is a marigold
+        /// bead, with an enemy in it a vermilion diamond.
+        [Test]
+        public void ThePictureGoesOnOutsideTheScope()
+        {
+            player.ScopedNow = true;
+            List<CanvasCall> calls = Drawn();
+            List<CanvasCall> shade = calls.FindAll(c => c.Op == "draw_polygon" && ((IReadOnlyList<Vector2>)c["points"]).Count == 4
+                && ((IReadOnlyList<Color>)c["colors"]).Count == 4 && Mathf.Abs(((IReadOnlyList<Color>)c["colors"])[0].a - 0.55f) < 1e-3f);
+            Assert.That(shade.Count, Is.EqualTo(48));
+            Assert.That(((IReadOnlyList<Color>)shade[0]["colors"]).Max(x => x.a), Is.EqualTo(0.80f).Within(1e-3f));
+            Vector2 mid = hud.Size * 0.5f;
+            foreach (CanvasCall c in shade)
+                foreach (Vector2 p in (IReadOnlyList<Vector2>)c["points"])
+                    Assert.That(Vector2.Distance(p, mid), Is.GreaterThan(0.42f * 720f), "the lens itself is clear");
+            bool Bead(Color col) => Drawn().Exists(c => c.Op == "draw_colored_polygon" && Same((Color)c["color"], col)
+                && ((IReadOnlyList<Vector2>)c["points"]).All(p => Vector2.Distance(p, mid) < 12f));
+            Assert.That(Bead(UiKit.GOLD), Is.True);
+            player.OnTargetNow = true;
+            Assert.That(Bead(HudCross.HOT), Is.True);
+            Assert.That(Bead(UiKit.GOLD), Is.False);
         }
 
         [Test]

@@ -88,6 +88,7 @@ namespace WolfArena.Game
             shotWait = -1.0;
             scopeHold = false;
             motion.Ads = false;
+            stay.Drop();
             motion.Sprinting = false;
             Play("ui_select", -10.0);
         }
@@ -97,6 +98,7 @@ namespace WolfArena.Game
         {
             ReadyItem = "";
             itemHeld = false;
+            EndStay();
             if (ghostRenderer != null)
                 ghostRenderer.enabled = false;
         }

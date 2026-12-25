@@ -32,6 +32,7 @@ namespace WolfArena.Game
                 return false;
             if (motion.Stance == MotionStance.Crouch && !ToggleCrouch())
                 return false;                       // (no room to stand)
+            stay.Drop();
             emoteNext = e;
             emoteAsked = Clock();
             EmoteTick();

@@ -710,8 +710,38 @@ namespace WolfArena.Game.Tests
             Assert.That(p.Ammo, Is.EqualTo(7), "no shot while it is held");
             p.SetFiring(false);
             Assert.That(p.Ammo, Is.EqualTo(6), "letting go fires");
-            Assert.That(p.Ads, Is.False, "the bolt: the scope drops after the shot");
+            Assert.That(p.Ads, Is.True, "a moment more: the shot's end is seen in the lens");
             Assert.That(p.Weapon().Cooldown, Is.EqualTo(Weapons.Def("sniper").Interval));
+            void Pass(double s)
+            {
+                for (int i = 0; i < (int)(s / FighterMotion.Dt) + 1; i++)
+                    p.Tick();
+            }
+            Pass(0.71);
+            Assert.That(p.Ads, Is.False, "the bolt: the scope comes down");
+            Pass(1.5);
+            Assert.That(p.Ads, Is.False, "FIRE had opened it: it stays down");
+
+            // opened with SCOPE it goes up again as the gun gets ready; RUN ends that
+            p.ToggleAds();
+            p.SetFiring(true);
+            p.Tick();
+            p.SetFiring(false);
+            Assert.That(p.Ammo, Is.EqualTo(5), "through the open scope FIRE shoots at once");
+            Pass(0.75);
+            Assert.That(p.Ads, Is.False);
+            Pass(0.76);
+            Assert.That(p.Ads, Is.True);
+            Pass(0.4);
+            p.SetFiring(true);
+            p.Tick();
+            p.SetFiring(false);
+            Assert.That(p.Ammo, Is.EqualTo(4));
+            p.SetSprint(true);
+            Assert.That(p.Ads, Is.False, "RUN: at once");
+            p.SetSprint(false);
+            Pass(2.0);
+            Assert.That(p.Ads, Is.False, "and it does not come back");
 
             // cancel_input closes a held scope without the shot
             p.Weapon().Cooldown = 0.0;
@@ -720,7 +750,7 @@ namespace WolfArena.Game.Tests
             p.CancelInput();
             Assert.That(p.Ads, Is.False);
             p.SetFiring(false);
-            Assert.That(p.Ammo, Is.EqualTo(6));
+            Assert.That(p.Ammo, Is.EqualTo(4));
         }
 
         [Test]

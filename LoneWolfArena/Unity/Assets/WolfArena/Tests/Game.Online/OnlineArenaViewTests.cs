@@ -1555,7 +1555,7 @@ namespace WolfArena.Game.Online.Tests
             controls.ToggleAds();
             Assert.That(controls.IsScoped(), Is.True, "through the scope");
             Pull(armed);
-            Assert.That(controls.IsScoped(), Is.False, "a bolt action: the scope is down before the shot is drawn");
+            Assert.That(controls.IsScoped(), Is.True, "a bolt action: the scope is still up when the shot is drawn");
             arena.Step(1f / 60);
             Assert.That(Active(Drawn(), "Tracer"), Is.EqualTo(1), "the shot is shown");
             Assert.That(Active(Drawn(), "MuzzleFlash"), Is.EqualTo(0), "with no fire in the picture's middle");

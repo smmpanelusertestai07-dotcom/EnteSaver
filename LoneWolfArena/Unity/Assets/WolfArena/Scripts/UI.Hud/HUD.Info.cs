@@ -101,27 +101,38 @@ namespace WolfArena.UI.Hud
                 clear, col, col, clear);
         }
 
-        /// Sniper scope: black housing around a round lens, edge shading and a stadia reticle.
+        /// The sniper scope's lens (its radius of the screen's height) and tube (of 960), and how dark the picture is outside it: at the
+        /// tube and at the screen's edge. It is seen there, so that a man who comes from the side is noticed.
+        const double SCOPE_LENS = 0.42, SCOPE_TUBE = 44.0 / 960.0;
+        const float SCOPE_NEAR = 0.55f, SCOPE_FAR = 0.80f;
+
+        /// Sniper scope: a round lens with edge shading in a solid tube, a stadia reticle, and the darkened picture round it.
         void DrawScope(ICanvas2D ci, Vector2 c, Vector2 vs)
         {
-            double rad = vs.y * 0.47;
-            double far = vs.magnitude;
-            ci.DrawArc(c, (float)(rad + far * 0.5), 0f, (float)TAU, 96, new Color(0.015f, 0.015f, 0.018f), (float)far, false);
+            double rad = vs.y * SCOPE_LENS, px = vs.y / 960.0, tube = vs.y * SCOPE_TUBE;
+            float inner = (float)(rad + tube * 0.5), outer = vs.magnitude * 0.5f + 2f;
+            Color near = A(UiKit.INK, SCOPE_NEAR), far = A(UiKit.INK, SCOPE_FAR);
+            const int PARTS = 48;
+            for (int i = 0; i < PARTS; i++)
+            {
+                Vector2 a = P(Math.Cos(TAU * i / PARTS), Math.Sin(TAU * i / PARTS)), b = P(Math.Cos(TAU * (i + 1) / PARTS), Math.Sin(TAU * (i + 1) / PARTS));
+                Quad(ci, c + a * inner, c + b * inner, c + b * outer, c + a * outer, near, near, far, far);
+            }
             Texture2D t = LensTexture();
             if (t != null)
                 ci.DrawTextureRect(t, Rc(c.x - rad, c.y - rad, rad * 2.0, rad * 2.0), Color.white);
-            HudDraw.Ring(ci, c, rad + vs.y * 0.022, new Color(0.1f, 0.1f, 0.11f), vs.y * 0.045);
-            HudDraw.Ring(ci, c, rad + vs.y * 0.002, new Color(0.42f, 0.14f, 0.1f, 0.9f), 2.0);
-            HudDraw.Ring(ci, c, rad + vs.y * 0.044, new Color(1f, 1f, 1f, 0.08f), 1.5);
+            HudDraw.Ring(ci, c, rad + tube * 0.5, new Color(0.07f, 0.075f, 0.08f), tube);
+            HudDraw.Ring(ci, c, rad + 1.0 * px, new Color(0f, 0f, 0f, 0.85f), 3.0 * px);
+            HudDraw.Ring(ci, c, rad + tube - 1.5 * px, new Color(1f, 1f, 1f, 0.10f), 2.0 * px);
             var ink = new Color(0.02f, 0.02f, 0.02f, 0.92f);
             double gap = rad * 0.05;
-            ci.DrawLine(c + P(-rad, 0.0), c + P(-gap, 0.0), ink, 1.6f, true);
-            ci.DrawLine(c + P(gap, 0.0), c + P(rad, 0.0), ink, 1.6f, true);
-            ci.DrawLine(c + P(0.0, -rad), c + P(0.0, -gap), ink, 1.4f, true);
+            Hair(ci, c + P(-rad * 0.58, 0.0), c + P(-gap, 0.0), ink, 1.6f, px);
+            Hair(ci, c + P(gap, 0.0), c + P(rad * 0.58, 0.0), ink, 1.6f, px);
+            Hair(ci, c + P(0.0, -rad), c + P(0.0, -gap), ink, 1.4f, px);
+            Hair(ci, c + P(0.0, gap), c + P(0.0, rad * SCOPE_POST), ink, 1.4f, px);
             ci.DrawRect(Rc(c.x - rad, c.y - 3.0, rad * 0.42, 6.0), ink);
             ci.DrawRect(Rc(c.x + rad * 0.58, c.y - 3.0, rad * 0.42, 6.0), ink);
-            ci.DrawRect(Rc(c.x - 3.5, c.y + rad * 0.14, 7.0, rad * 0.86), ink);
-            ci.DrawLine(c + P(0.0, gap), c + P(0.0, rad * 0.14), ink, 1.4f, true);
+            ci.DrawRect(Rc(c.x - 3.5, c.y + rad * SCOPE_POST, 7.0, rad * (1.0 - SCOPE_POST)), ink);
             for (int i = 1; i < 6; i++)
             {
                 double x = gap + (rad * 0.58 - gap) * i / 6.0;
@@ -131,6 +142,16 @@ namespace WolfArena.UI.Hud
             }
             // (as the crosshair's: a hit has marks of its own. A bolt gun is aimed by hand, so this sign is all that is said of him)
             HudCross.DrawSight(ci, c, HudLayout.Unit(Vs), player.CrosshairOnTarget || (Feel.OldCross && hitT > 0.0));
+        }
+
+        /// Where the reticle's thick lower post begins (of the lens's radius): a man is seen between it and the middle.
+        const double SCOPE_POST = 0.45;
+
+        /// A thin line of the reticle with a pale edge of one pixel, so that it is found on a dark wall too.
+        static void Hair(ICanvas2D ci, Vector2 a, Vector2 b, Color ink, float wide, double px)
+        {
+            ci.DrawLine(a, b, A(UiKit.TEXT, 0.35), (float)(wide + 2.0 * px), true);
+            ci.DrawLine(a, b, ink, wide, true);
         }
 
         /// hud.gd _make_lens_texture: a GradientTexture2D (the ui kit's port of Godot's), 256 px, radial from the centre
