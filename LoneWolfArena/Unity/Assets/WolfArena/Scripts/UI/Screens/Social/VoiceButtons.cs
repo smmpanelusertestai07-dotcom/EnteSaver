@@ -196,7 +196,7 @@ namespace WolfArena.UI
             pickingMode = PickingMode.Position;       // MOUSE_FILTER_STOP
             // _draw: the dark pill (the game's StyleBoxFlat), then its divider and icons over it
             var box = new UiPanel { name = "VoicePillBox", pickingMode = PickingMode.Ignore };
-            box.Panel = UiKit.Box(new Color(0.02f, 0.02f, 0.025f, 0.66f), 22, 1, new Color(1f, 1f, 1f, 0.16f), 0f);
+            box.Panel = UiKit.Box(UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.7f), 22, 1, new Color(1f, 1f, 1f, 0.16f), 0f);
             box.style.position = Position.Absolute;
             box.style.left = 0f;
             box.style.top = 0f;

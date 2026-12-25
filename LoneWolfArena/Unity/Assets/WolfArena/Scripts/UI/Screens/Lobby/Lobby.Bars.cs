@@ -214,7 +214,7 @@ namespace WolfArena.UI
         void BuildBottomBar(VisualElement root)
         {
             BottomBar = new UiPanel { name = "BottomBar" };
-            var st = UiKit.Chamfer(new Color(0.02f, 0.02f, 0.025f, 0.62f), 12, 1, new Color(1f, 1f, 1f, 0.14f), 0f, new[] { "tr" });
+            var st = UiKit.Chamfer(UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.7f), 12, 1, new Color(1f, 1f, 1f, 0.14f), 0f, new[] { "tr" });
             st.ContentMarginLeft = 6f;
             st.ContentMarginRight = 16f;
             BottomBar.AddThemeStyleboxOverride("panel", st);

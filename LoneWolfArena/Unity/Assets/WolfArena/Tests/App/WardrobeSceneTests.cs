@@ -18,7 +18,7 @@ namespace WolfArena.App.Tests
     /// _move_camera, _process's camera move, _close_wardrobe) through LobbyHooks.OpenWardrobe as App/WardrobeHooks.cs
     /// sets it: the wardrobe's screen on the scene's stage (LobbyWardrobeStage), the lobby's own frame (LobbyEntry, from
     /// the lobby's start) moving the camera over 0.45 s to the view that puts the hero at WARD_X of the screen's width,
-    /// a card dressing the hero (the capsule stand-in here: no chars hook), and BACK putting the saved outfit back and
+    /// a card dressing the hero (the capsule stand-in here: no chars hook), and the X putting the saved outfit back and
     /// the camera on the main view. As LobbySceneTests: the tests' services only, an empty scene active when each test
     /// ends.
     /// </summary>
@@ -213,8 +213,8 @@ namespace WolfArena.App.Tests
             for (int i = 0; i < 3; i++)
                 yield return null;
 
-            // BACK: the saved outfit back (none), the lobby's loop again, the camera back on the main view
-            w.Layer.Q<UiButton>("BackButton").EmitPressed();
+            // the X: the saved outfit back (none), the lobby's loop again, the camera back on the main view
+            w.Layer.Q<UiButton>("WardrobeClose").EmitPressed();
             Assert.That(w.IsOpen, Is.False);
             Assert.That(hero.Bundle, Is.EqualTo(""), "the saved outfit (none without a profile)");
             Assert.That(hero.LobbyPlays, Is.EqualTo(plays + 1), "play_lobby(true)");

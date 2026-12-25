@@ -147,6 +147,11 @@ namespace WolfArena.UI
         public static void DrawHero(UiButton b, PolyCanvas ci, Vector2 size)
         {
             string style = b.HeroStyle ?? "primary";
+            if (style == "worn")
+            {
+                DrawWorn(ci, size);
+                return;
+            }
             Color plate = style == "light" ? LIGHT : style == "dark" ? UiColor.WithAlpha(CARD, 0.95f) : ACCENT;
             Color water = style == "light" ? UiColor.Darkened(LIGHT, 0.16f) : style == "dark" ? UiColor.WithAlpha(INK, 0.95f) : ACCENT_EDGE;
             Color line = style == "light" ? UiColor.WithAlpha(INK, 0.35f) : ACCENT_LINE;
@@ -189,6 +194,16 @@ namespace WolfArena.UI
             for (int i = 0; i < 5; i++) heroOutline[i] = heroPts[i];
             heroOutline[5] = heroPts[0];
             ci.DrawPolyline(heroOutline, style != "dark" ? UiColor.WithAlpha(INK, 0.45f) : new Color(1f, 1f, 1f, 0.2f), 1.5f, true);
+        }
+
+        // "worn": a plate that only says how things are (WARDROBE's EQUIPPED): the dark card alone, no water moves on it
+        static void DrawWorn(PolyCanvas ci, Vector2 size)
+        {
+            HeroPoints(new Rect(Vector2.zero, size), HeroCut(size.y), heroPts);
+            ci.DrawColoredPolygon(heroPts, UiColor.WithAlpha(CARD, 0.95f));
+            for (int i = 0; i < 5; i++) heroOutline[i] = heroPts[i];
+            heroOutline[5] = heroPts[0];
+            ci.DrawPolyline(heroOutline, new Color(1f, 1f, 1f, 0.2f), 1.5f, true);
         }
 
         /// <summary>The big button's cut for its height.</summary>

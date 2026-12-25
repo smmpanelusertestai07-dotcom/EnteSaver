@@ -105,6 +105,18 @@ NEW IN UNITY, no Godot source (the game's own look): THE LOBBY'S FOOT AND THE MO
   or a missing connection allows is as it was, and the page says why PLAY cannot be pressed.
   Tests: Tests/UI/LobbyTests.cs (TheLobbyEndsInOneJoinedBarTheModeAtItsLeftAndPlayAtItsRight and the seven of the mode
   page), Tests/UI/LobbyRulesTests.cs, Tests/UI/LobbyGoldenTests.cs, Tests/Tour/Shots/MenusTour.Modes.cs.
+NEW IN UNITY, no Godot source (the game's own look): WARDROBE'S CARDS AND ITS ONE BUTTON
+  A card is 168 x 156 (it was 168 x 222), so that three whole rows are seen on a phone; it shows the clothes: the outfit's
+  picture from the cap to the belt over the whole card (WardrobeRules.CARD_PART), one glow of the outfit's colour behind the
+  chest, the name on a strip 36 high at its foot, the colour's bar under it. It showed the whole figure, small, with a second
+  light at the feet. EQUIP is the page's one button: BACK beside it is gone (the X and the phone's back leave), and so is the
+  tag with the outfit's name that lay over his shoes; the name stands in the strip under the cards. The outfit he wears: a
+  quiet plate without water, a tick in light teal before EQUIPPED (UiKit's style "worn"), said once on the page. A card that is
+  not the worn one takes the camera back from his face before he moves, so that the new clothes are seen whole. A drag turns him
+  down to his shoes (.86 of the height, clear of EQUIP). The grounds behind the lists of WARDROBE and PROFILE are the menus' ink,
+  also where they end (they were black there: a dirty edge), a card's ground its lighter tone 12303A; the lobby's lower bar and
+  the voice buttons' plate are the page's dark tone at 70 %.
+  Tests: Tests/UI/WardrobeTests.cs, Tests/UI/WardrobeRulesTests.cs, Tests/App/WardrobeSceneTests.cs.
 NEW IN UNITY, no Godot source (the game's own look): THE LOGO
   On the boot page and on the log-in the logo stands large in the middle of the sky, between the two pairs of people of
   the picture (Loading.cs MakeBigLogo, PlaceBigLogo): .32 of the page's width at most and .26 of its height, .022 from the
