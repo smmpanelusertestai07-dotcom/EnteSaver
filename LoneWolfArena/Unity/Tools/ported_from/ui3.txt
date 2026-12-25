@@ -40,3 +40,10 @@ READY (not in the Godot game, where a member's phone only said for whom it waite
       bell (56 units) at the plate of whoever the team waits for.
   scripts/lobby.gd press_start                        PLAY asks its leader once for the same ones: RING THE BELL, START ANYWAY.
   Tests: Tests/Net.Protocol/Social/CloudReadyTests.cs, Tests/UI/LobbyReadyTests.cs.
+
+The page after a match:
+  scripts/results_screen.gd _animate_in               ResultsTimes, ResultsScreen.Moves.cs: the title comes from the left (at 0.10 s, in
+      0.22 s, 45 units), the medal swells (at 0.25 s), the numbers come from the right (at 0.45 s, in 0.30 s, 60 units) and count up in
+      0.6 s with the level's bar (Godot's bar: 0.9 s), one light passes over a win's medal. A tap shows the end at once; with the
+      phone's animations off it stands from the start. Godot only fades the page in and swells the medal.
+  Tests: Tests/Core.Rules/ResultsTimesTests.cs, Tests/UI/ResultsMovesTests.cs.

@@ -101,7 +101,6 @@ namespace WolfArena.UI
         float xpFill, xpFrom, xpTo;
         bool levelled;
         int lvBefore = 1;
-        long xpT0, introT0;
         VisualElement page1, page2, friendSlot, tableBox;
         List<GDict> teamRows;
         UiButton continueButton, lobbyButton, again;
@@ -856,7 +855,6 @@ namespace WolfArena.UI
             xpFill = xpFrom;
             levelled = lvA != lvB;
             lvBefore = (int)lvB;
-            xpT0 = UiTime.TicksMs + 450;
             if (levelled) page1.Add(LevelBand(lvA));
             // Buttons in the reference band.
             if (online) BuildOnline();
@@ -1150,47 +1148,8 @@ namespace WolfArena.UI
                 Color tint = kind == "victory" ? Color.white : (kind != "invalid" ? new Color(0.75f, 0.75f, 0.78f) : new Color(1f, 0.5f, 0.45f));
                 ci.DrawTextureRectRegion(em, new Rect(c - new Vector2(56f, 56f), new Vector2(112f, 112f)), new Rect(0f, 0f, 1f, 1f), tint);
             }
+            DrawLight(ci, c);
             ci.DrawPolyline(medalOutline, new Color(1f, 1f, 1f, 0.5f), 2f, true);
-        }
-
-        void AnimateIn()
-        {
-            introT0 = UiTime.TicksMs;
-            style.opacity = 0f;
-            StepIntro();
-        }
-
-        void StepIntro()
-        {
-            if (introT0 == 0) return;
-            double e = (UiTime.TicksMs - introT0) / 1000.0;
-            style.opacity = Mathf.Clamp01((float)(e / 0.25));
-            float k = Mathf.Clamp01((float)(e / 0.5)) - 1f;
-            float pop = 1f + 2.70158f * k * k * k + 1.70158f * k * k;           // back ease-out
-            float sc = Mathf.LerpUnclamped(0.4f, 1f, pop) * ResultsRules.MEDAL_SCALE;
-            medal.style.scale = new Scale(new Vector3(sc, sc, 1f));
-            // (results_screen.gd _animate_in: get_node_or_null("Title") is null, the title is under Page1: it never slides or fades)
-            if (e >= 0.6)
-                introT0 = 0;
-        }
-
-        void StepXp()
-        {
-            if (xpBar == null || xpT0 == 0) return;
-            float k = Mathf.Clamp01((float)((UiTime.TicksMs - xpT0) / 900.0));
-            if (k <= 0f) return;
-            float x = Mathf.Lerp(xpFrom, xpTo, 1f - Mathf.Pow(1f - k, 2f));
-            int lv = lvBefore + Mathf.FloorToInt(x);
-            xpFill = x - Mathf.Floor(x);
-            if (lv != lvBefore && lv != shownLv)
-            {
-                shownLv = lv;
-                levelLabel.text = "LV " + lv;
-                UiKit.Play("kill_confirm", -8.0);
-                if (levelBand != null) ShowLevelBand();
-            }
-            xpBar.MarkDirtyRepaint();
-            if (k >= 1f) xpT0 = 0;
         }
 
         /// <summary>_process: the intro, the XP bar, the rematch timers, the medal's rays and the paid line's burst, once a frame.</summary>
@@ -1204,8 +1163,7 @@ namespace WolfArena.UI
                 paidAge += delta;
                 paidFx.QueueRedraw();
             }
-            StepIntro();
-            StepXp();
+            StepIntro(delta);                  // (and the XP bar: ResultsScreen.Moves.cs)
             StepRematch();
             if (medal != null && (kind == "victory" || kind == "draw")) medal.MarkDirtyRepaint();
             again?.MarkDirtyRepaint();
