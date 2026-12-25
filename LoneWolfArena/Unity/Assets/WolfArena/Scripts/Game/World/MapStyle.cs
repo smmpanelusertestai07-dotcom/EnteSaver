@@ -66,6 +66,9 @@ namespace WolfArena.Game.World
         /// The columns, the doors' rails and the walls' ironwork; the windows' frames; the dark iron of the containers, the
         /// forklift and the tank; the plates one walks up the ramps on.
         public Color Steel, Frame, Iron, RampPlate;
+        /// The seals of the containers' doors and the tyres; the small dark things (a forklift's seat, the feet of the posts): dark, never
+        /// a black hole.
+        public Color Rubber, Black;
         /// The roof's sheets from below, and the light of their own that keeps them from being a dark lid.
         public Color Roof, RoofGlow;
         /// The roll-up doors; the tubes under the roof: their colour and how strong they shine.
@@ -157,14 +160,14 @@ namespace WolfArena.Game.World
         static readonly MapStyle CargoCage = new MapStyle
         {
             BoxRiver = Hex("6b7f70"),
-            BoxRiver2 = Hex("788b7d"),
+            BoxRiver2 = Hex("56788c"),                           // river blue: the one cool box
             BoxBottle = Hex("5f7466"),
             BoxBrick = Hex("96685a"),
             BoxClay = Hex("8f8069"),
             BoxClay2 = Hex("998a73"),
             BoxCream = Hex("a89e88"),
             Barrels = new[] { Hex("6e787c"), Hex("96685a"), Hex("a89e88"), Hex("6e787c"), Hex("5f7466") },
-            Floor = new Color(0.82f, 0.79f, 0.74f),
+            Floor = new Color(0.74f, 0.73f, 0.71f),
             WallLower = Hex("728777"),
             WallUpper = Hex("b5ab95"),
             Header = Hex("b5ab95"),
@@ -174,13 +177,15 @@ namespace WolfArena.Game.World
             Frame = Hex("5f6e67"),
             Iron = Hex("6e7d76"),
             RampPlate = new Color(1.23f, 1.28f, 1.26f),          // slate, 8a9396
+            Rubber = Hex("2e3533"),
+            Black = Hex("2a302f"),
             Roof = new Color(0.62f, 0.66f, 0.66f),
             RoofGlow = new Color(0.24f, 0.26f, 0.26f),
-            Shutter = new Color(0.64f, 0.67f, 0.66f),
+            Shutter = new Color(0.50f, 0.66f, 0.78f),            // the river's blue
             Lamp = new Color(1f, 0.93f, 0.80f),
             LampEnergy = 1.6f,
             WindowPicture = "window_view",
-            WindowLight = new Color(1.2f, 1.2f, 1.2f),
+            WindowLight = new Color(1.1f, 1.1f, 1.1f),
             Crate = new Color(1.05f, 1.20f, 1.40f),
             CrateDark = new Color(0.63f, 0.72f, 0.83f),          // the panels inside the crates' light frames
             Pallet = new Color(1.11f, 1.29f, 1.52f),
@@ -192,7 +197,7 @@ namespace WolfArena.Game.World
             FireBox = Hex("985446"),
             Forklift = Hex("5f7164"),
             Post = Hex("c4b9a1"),
-            DoorBand = "black",
+            DoorBand = "frame",
             GateBeam = "hazard_box",
             RampSidePicture = "metal_painted",
             RampSideTile = new Vector2(2f, 2f),
@@ -221,19 +226,20 @@ namespace WolfArena.Game.World
             FillSpecular = 0f,
             Sky = SkyLight.From(new Vector3(0.72f, 0.79f, 0.84f), new Vector3(0.60f, 0.65f, 0.65f), new Vector3(0.43f, 0.40f, 0.34f)),
             SkyLow = 1.2f,
-            Haze = Hex("b9bfae"),
+            Haze = Hex("b4c4c8"),
             HazeBegin = 20f,
             HazeEnd = 60f,
-            HazeMost = 0.45f,
-            SkyTop = Hex("7c878c"),
-            SkyHorizon = Hex("c9c8b8"),
+            HazeMost = 0.35f,
+            SkyTop = Hex("6690ae"),
+            SkyHorizon = Hex("d6ded8"),
             GroundHorizon = Hex("8f8b7c"),
             GroundBottom = Hex("6b675b"),
             Saturation = 0.95f,          // (the depth makes every colour stronger than this)
         };
 
-        /// COACH SHED: the first hall's row but for its light and its air. The coaches bring their own paint (CoachShedArt);
-        /// late in the day, the sun warmer and from the other side, and the hall a little darker, so nobody takes one for the other.
+        /// COACH SHED: the first hall's row but for its light, its air and its grey doors. The coaches bring their own paint
+        /// (CoachShedArt); late in the day, the sun warmer and from the other side, gold in the air and over the river, and the hall a
+        /// little darker, so nobody takes one for the other.
         static readonly MapStyle CoachShed = CargoCage.With(s =>
         {
             s.SunDegrees = new Vector3(-33f, 38f, 0f);
@@ -243,9 +249,12 @@ namespace WolfArena.Game.World
             s.FillColor = new Color(0.90f, 0.90f, 0.92f);
             s.FillEnergy = 0.26f;
             s.Sky = SkyLight.From(new Vector3(0.68f, 0.69f, 0.67f), new Vector3(0.58f, 0.57f, 0.51f), new Vector3(0.43f, 0.37f, 0.29f));
-            s.Haze = Hex("c3b69b");
-            s.SkyTop = Hex("94a09e");
-            s.SkyHorizon = Hex("e8d9b6");
+            s.Shutter = new Color(0.64f, 0.67f, 0.66f);
+            s.WindowLight = new Color(1.25f, 1.10f, 0.85f);
+            s.Haze = Hex("d2bc92");
+            s.HazeMost = 0.34f;
+            s.SkyTop = Hex("7f9cb0");
+            s.SkyHorizon = Hex("f2d7a0");
             s.GroundHorizon = Hex("94866f");
             s.GroundBottom = Hex("6f6352");
         });

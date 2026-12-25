@@ -29,6 +29,8 @@ namespace WolfArena.Game.Tests.World
             Frame = new Color(0.22f, 0.24f, 0.27f),
             Iron = new Color(0.22f, 0.23f, 0.25f),
             RampPlate = new Color(0.88f, 0.9f, 0.94f),
+            Rubber = new Color(0.05f, 0.05f, 0.05f),
+            Black = new Color(0.06f, 0.06f, 0.065f),
             Roof = new Color(0.86f, 0.87f, 0.9f),
             RoofGlow = new Color(0.36f, 0.37f, 0.39f),
             Shutter = new Color(0.74f, 0.77f, 0.8f),

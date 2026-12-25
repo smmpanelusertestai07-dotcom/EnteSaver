@@ -220,8 +220,8 @@ namespace WolfArena.Game.Tests.World
                 return (Lab(Shown(b.Map, Vector3.one * 0.7f, Vector3.up, 0)), Lab(Shown(b.Map, Vector3.one * 0.7f, Vector3.up, 2)));
         }
 
-        /// COACH SHED has a light of its own: a little darker and clearly warmer than the first hall's, on every way of
-        /// drawing; no other value of its row is another one than the first hall's.
+        /// COACH SHED has a light and an air of its own: a little darker and clearly warmer than the first hall's, on every way of
+        /// drawing; no other value of its row is another one than the first hall's, but for its doors, which are grey.
         [Test]
         public void CoachShed_IsWarmerAndALittleDarkerThanTheFirstHall()
         {
@@ -237,7 +237,7 @@ namespace WolfArena.Game.Tests.World
             Assert.That(b.low.z - a.low.z, Is.InRange(2f, 12f), "warmer on LOW: " + seen);
             Assert.That(b.sun.z - a.sun.z, Is.InRange(2f, 12f), "warmer with the sun's own pass: " + seen);
             var light = new HashSet<string>(StringComparer.Ordinal) { "SunDegrees", "SunColor", "SunEnergy", "FillDegrees", "FillColor", "FillEnergy",
-                "Sky", "Haze", "SkyTop", "SkyHorizon", "GroundHorizon", "GroundBottom" };
+                "Sky", "Haze", "HazeMost", "WindowLight", "Shutter", "SkyTop", "SkyHorizon", "GroundHorizon", "GroundBottom" };
             foreach (System.Reflection.FieldInfo f in typeof(MapStyle).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
                 if (!light.Contains(f.Name))
                     Assert.That(f.GetValue(shed), Is.EqualTo(f.GetValue(first)), f.Name);
@@ -675,8 +675,43 @@ namespace WolfArena.Game.Tests.World
             }
         }
 
+        /// The first hall has one cool colour among its clay, green and cream, the river's: its doors and one long container are blue,
+        /// quietly and on every side of them. COACH SHED stands in gold, and its doors are grey.
+        [Test]
+        public void TheFirstHall_HasTheRiversBlue()
+        {
+            MapStyle first = MapStyle.Of(MapStyle.CARGO_CAGE), shed = MapStyle.Of(MapStyle.COACH_SHED);
+            using (var b = new Built(first))
+                foreach ((string name, Vector3 paint) in new[]
+                    { ("the doors", Vector3.Scale(Mean("metal_painted"), Rgb(first.Shutter))), ("the river blue box", Vector3.Scale(Mean("container_paint"), Rgb(first.BoxRiver2))) })
+                    foreach (int level in new[] { 0, 2 })
+                        foreach (Vector3 n in Sides)
+                        {
+                            Vector3 lab = Lab(Shown(b.Map, paint, n, level));
+                            float hue = Mathf.Repeat(Mathf.Atan2(lab.z, lab.y) * Mathf.Rad2Deg, 360f);
+                            string what = name + " on level " + level + ", side " + n + ": chroma " + S(Chroma(lab)) + ", hue " + S(hue);
+                            Assert.That(Chroma(lab), Is.InRange(10f, 25f), what);
+                            Assert.That(hue, Is.InRange(210f, 260f), what);
+                        }
+            using (var b = new Built(shed))
+                foreach (Vector3 n in Sides)
+                    Assert.That(Chroma(Lab(Shown(b.Map, Vector3.Scale(Mean("metal_painted"), Rgb(shed.Shutter)), n, 2))), Is.LessThan(18f), "its doors, side " + n);
+        }
+
+        /// The tyres, the seals of the doors and the small dark things are dark, not holes in the picture: where the light falls, 20 of
+        /// 255 or more, in both halls and on both ways of drawing. (The Godot game's showed nothing at all.)
+        [Test]
+        public void DarkThings_AreNoHoles()
+        {
+            foreach ((MapStyle style, float least, float most) in new[] { (MapStyle.Of(MapStyle.CARGO_CAGE), 20f, 60f), (MapStyle.Of(MapStyle.COACH_SHED), 20f, 60f), (GodotRow.Row, 0f, 19f) })
+                using (var b = new Built(style))
+                    foreach (string key in new[] { "rubber", "black" })
+                        foreach (int level in new[] { 0, 2 })
+                            Assert.That(Sides.Max(n => Bright(Shown(b.Map, Rgb(MapMaterials.Def(key).Albedo), n, level))), Is.InRange(least, most), key + " on level " + level);
+        }
+
         /// The windows show a place, not a white hole: a river, its far bank with palms, rain clouds, by its own daylight. It is the
-        /// lightest thing of the walls and nothing in it glares or shouts; the palms stand out from the sky.
+        /// lightest thing of the walls and nothing in it glares or shouts; the sky is blue and the palms stand out from it.
         [Test]
         public void Windows_ShowTheRiver()
         {
@@ -705,6 +740,7 @@ namespace WolfArena.Game.Tests.World
                 Assert.That(loudest, Is.LessThan(25f), "the strongest colour");
                 float sky = rows.Skip(height * 7 / 10).Average();
                 Assert.That(sky, Is.InRange(60f, 78f), "the sky");
+                Assert.That(px.Skip(width * (height * 7 / 10)).Average(p => p.b - p.r), Is.GreaterThan(30f), "and blue");
                 Assert.That(sky - palm, Is.GreaterThan(12f), "a palm before it");
             }
             using (GodotRow.Use())
