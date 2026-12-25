@@ -40,6 +40,7 @@ namespace WolfArena.UI
         readonly VisualElement picture, tiles;
         readonly Canvas2D art;
         readonly PlayPlate play;
+        readonly UiButton bay;
         UiButton help;
         string helpOf = "";
 
@@ -85,7 +86,8 @@ namespace WolfArena.UI
             picture.Add(art);
             Arena = OnPicture("ModeArena", GStr.ToUpper(LobbyRules.ARENA), 36, "heavy", 40f);
             Facts = OnPicture("ModeFacts", "", 18, "semi", 14f);
-            picture.Add(BayTile());
+            bay = BayTile();
+            picture.Add(bay);
             show.AddChild(picture);
 
             var foot = new VisualElement { name = "ModeFoot", pickingMode = PickingMode.Ignore };
@@ -122,7 +124,7 @@ namespace WolfArena.UI
             });
             b.style.position = Position.Absolute;
             b.style.right = 18f;
-            b.style.bottom = 18f;
+            b.style.top = 18f;
             b.style.width = 270f;
             b.style.height = 82f;
             b.Pressed += () =>
@@ -298,6 +300,7 @@ namespace WolfArena.UI
                 helpOf = m;
                 help = dialogs.HelpButton(m);
                 picture.Add(help);
+                bay.BringToFront();                     // (the help's button may lie under it, never over it)
             }
             art.QueueRedraw();
             FillTiles(m, type);

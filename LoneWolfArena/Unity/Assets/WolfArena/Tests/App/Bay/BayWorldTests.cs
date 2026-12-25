@@ -73,13 +73,19 @@ namespace WolfArena.App.Tests
         }
 
         [UnityTest]
-        public IEnumerator ThePlayerStandsAtTheBoatsAndTheGroundUnderHimStopsABullet()
+        public IEnumerator ThePlayerStandsAtTheBoatsRunsInlandAndTheGroundStopsABullet()
         {
             for (int i = 0; i < 30; i++)
                 yield return new WaitForFixedUpdate();
             Assert.AreEqual(1.35f, match.You.transform.localPosition.y, 0.1f);
             Assert.IsTrue(Physics.Raycast(match.You.transform.position + Vector3.up, Vector3.down, out RaycastHit hit, 3f, 1 << Layers.World));
             Assert.AreEqual(1.35f, hit.point.y, 0.05f);
+            Vector3 from = match.You.transform.localPosition;
+            match.You.MoveDir = new Vector2(0f, 1f);
+            match.You.SetSprint(true);
+            for (int i = 0; i < 60; i++)
+                yield return new WaitForFixedUpdate();
+            Assert.Less(match.You.transform.localPosition.magnitude, from.magnitude - 3f, "he does not run inland from the boats");
             foreach (BayPlace p in match.World.Map.Places)
                 if (p.Field >= 0)
                     Assert.IsTrue(Physics.Raycast(new Vector3(p.X + 17.6f, 9f, -p.Z - 17.6f), Vector3.down, 8f, 1 << Layers.World), p.Name);

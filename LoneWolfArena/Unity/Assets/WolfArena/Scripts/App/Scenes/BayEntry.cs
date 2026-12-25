@@ -10,6 +10,7 @@ namespace WolfArena.App
     {
         public BayMatch Match { get; private set; }
         public BayMapPage Map { get; private set; }
+        HUD hud;
 
         void Start()
         {
@@ -17,10 +18,17 @@ namespace WolfArena.App
             if (camera == null)
                 camera = new GameObject("Main Camera", typeof(Camera)) { tag = "MainCamera" }.GetComponent<Camera>();
             camera.clearFlags = CameraClearFlags.Skybox;
-            IHud hud = ArenaEntry.NewHud?.Invoke(transform);
-            Match = BayMatch.Create(transform, camera, hud);
-            Map = BayMapPage.Attach(hud as HUD, Match);
+            IHud view = ArenaEntry.NewHud?.Invoke(transform);
+            hud = view as HUD;
+            Match = BayMatch.Create(transform, camera, view);
+            Map = BayMapPage.Attach(hud, Match);
             Debug.Log("WolfArena: the walk on " + Match.MapName + ", " + Match.World.Pieces + " pieces, " + Match.World.Triangles + " triangles");
+        }
+
+        void Update()
+        {
+            if (Map == null && hud != null)
+                Map = BayMapPage.Attach(hud, Match);            // (its small map comes with its canvas)
         }
     }
 }
