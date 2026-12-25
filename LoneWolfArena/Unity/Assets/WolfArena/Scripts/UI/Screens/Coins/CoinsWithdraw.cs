@@ -20,7 +20,7 @@ namespace WolfArena.UI
     /// the DIAMONDS the player has (WithdrawHave), the rate (WithdrawRate) and how it works (WithdrawHow). Switched off
     /// (or a maintenance): NOT AVAILABLE RIGHT NOW and why on top (WithdrawClosed), WITHDRAW greyed. All of it but the
     /// UPI ID and the note follows the wallets and the settings while the page is open. Done: the request's panel
-    /// (WithdrawDone).
+    /// (WithdrawDone). In the test-world build with money: TEST APP: NOTHING IS PAID OUT. on top (WithdrawTest).
     /// </summary>
     public static class CoinsWithdraw
     {
@@ -172,6 +172,13 @@ namespace WolfArena.UI
             string why = api.ClosedWhy("withdraw");
             var top = root.Q<UiBox>("WithdrawTop");
             top.Clear();
+            string test = CoinsTexts.NothingPaidLine();
+            if (test != "")                                          // (the test-world build with money alone)
+            {
+                Label nothing = UiKit.Label(test, 22, UiKit.BAD, "heavy");
+                nothing.name = "WithdrawTest";
+                top.AddChild(nothing);
+            }
             if (why != "")
                 top.AddChild(CoinsPage.ClosedStrip(why, "WithdrawClosed"));
             long have = api.WalletsKnown() ? api.WinCoins : -1;

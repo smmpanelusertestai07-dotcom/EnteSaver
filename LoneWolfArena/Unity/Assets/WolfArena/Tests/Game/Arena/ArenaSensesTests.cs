@@ -224,34 +224,44 @@ namespace WolfArena.Game.Tests
             p.SeedRng(Seed);
             var twin = new Pcg32 { Seed = Seed };
             p.MoveDir = new Vector2(0f, 1f);             // forward: along the hall toward the bot
-            double shadow = p.StepTimer;
-            int steps = 0;
+            double shadow = p.StepTimer, feet = p.HeardTimer, pitch = 0.0;
+            string sound = "";
+            int told = 0, steps = 0;
             for (int i = 0; i < 90; i++)
             {
                 now += Dt;
                 p.Tick();
-                bool step = FighterSteps.Step(ref shadow, Dt, p.Motion.OnFloor, FighterRules.HorizontalSpeed(p.Motion.Velocity),
-                    p.Motion.Stance, out bool quiet);
+                double speed = FighterRules.HorizontalSpeed(p.Motion.Velocity);
+                if (FighterSteps.Step(ref shadow, Dt, p.Motion.OnFloor, speed, p.Motion.Stance, out bool quiet))
+                {
+                    // the game's step: the bot's ears, and the draws of the fighter's own generator
+                    Assert.That(quiet, Is.False, "a run");
+                    sound = FighterSteps.Sound(twin.Randi());            // the sound first (rng.randi() % 4 + 1),
+                    pitch = twin.RandfRange(0.9, 1.1);                   // then the pitch (rng.randf_range(0.9, 1.1))
+                    if (++told == 1)
+                    {
+                        Assert.That(b.HasInfo, Is.True, "a run gives the player away: the bot 10 m off heard it");
+                        Assert.That((b.LastSeenPos - G(p.transform.position)).Length(), Is.LessThan(1e-4f));
+                    }
+                }
                 Assert.That(p.StepTimer, Is.EqualTo(shadow), "tick " + i + ": _step_timer");
+                Assert.That(told > 0 || !b.HasInfo, Is.True, "tick " + i + ": the bot hears nothing before the first of them");
+                bool step = FighterSteps.Heard(ref feet, Dt, p.Motion.OnFloor, speed, p.Motion.Stance, p.Motion.Sprinting, out quiet);
+                Assert.That(p.HeardTimer, Is.EqualTo(feet), "tick " + i + ": the count of what is heard");
                 List<SoundLog.Sound> heard = audio.Steps();
-                Assert.That(heard.Count, Is.EqualTo(steps + (step ? 1 : 0)), "tick " + i + ": a step's sound only when one falls");
+                Assert.That(heard.Count, Is.EqualTo(steps + (step ? 1 : 0)), "tick " + i + ": a step's sound only when a foot lands");
                 if (!step)
                     continue;
                 steps++;
                 SoundLog.Sound s = heard[heard.Count - 1];
-                Assert.That(quiet, Is.False, "a run");
-                Assert.That(s.Name, Is.EqualTo(FighterSteps.Sound(twin.Randi())), "the sound first (rng.randi() % 4 + 1)");
-                Assert.That(s.Pitch, Is.EqualTo(twin.RandfRange(0.9, 1.1)), "then the pitch (rng.randf_range(0.9, 1.1))");
+                Assert.That(s.Name, Is.EqualTo(sound), "the last one drawn");
+                Assert.That(s.Pitch, Is.EqualTo(pitch));
                 Assert.That(s.Db, Is.EqualTo(-12.0), "the player's own steps stay soft");
                 Assert.That(s.Reach, Is.EqualTo(40.0));
                 Assert.That((s.At - G(p.transform.position)).Length(), Is.LessThan(1e-4f), "where it stands");
-                if (steps == 1)
-                {
-                    Assert.That(b.HasInfo, Is.True, "a run gives the player away: the bot 10 m off heard it");
-                    Assert.That((b.LastSeenPos - G(p.transform.position)).Length(), Is.LessThan(1e-4f));
-                }
             }
-            Assert.That(steps, Is.InRange(3, 5), "about every 18 ticks at RUN_SPEED (4.05)");
+            Assert.That(told, Is.InRange(4, 5), "about every 18 ticks at RUN_SPEED (4.05)");
+            Assert.That(steps, Is.InRange(3, 4), "about every 22 ticks");
             Assert.That(hud.Calls, Is.Empty, "the player's own steps show nothing");
         }
 
@@ -263,19 +273,22 @@ namespace WolfArena.Game.Tests
             p.ToggleCrouch();
             Assert.That(p.Motion.Stance, Is.EqualTo(MotionStance.Crouch));
             p.MoveDir = new Vector2(0f, 1f);             // forward, crouched: toward the bot 9 m off (4 m in 150 ticks)
-            double shadow = p.StepTimer;
+            double shadow = p.StepTimer, feet = p.HeardTimer;
             int steps = 0;
             for (int i = 0; i < 150; i++)
             {
                 now += Dt;
                 p.Tick();
-                if (FighterSteps.Step(ref shadow, Dt, p.Motion.OnFloor, FighterRules.HorizontalSpeed(p.Motion.Velocity),
-                        p.Motion.Stance, out bool quiet))
+                double speed = FighterRules.HorizontalSpeed(p.Motion.Velocity);
+                if (FighterSteps.Step(ref shadow, Dt, p.Motion.OnFloor, speed, p.Motion.Stance, out bool quiet))
+                    Assert.That(quiet, Is.True, "crouched");
+                if (FighterSteps.Heard(ref feet, Dt, p.Motion.OnFloor, speed, p.Motion.Stance, p.Motion.Sprinting, out quiet))
                 {
                     steps++;
                     Assert.That(quiet, Is.True, "crouched");
                 }
                 Assert.That(p.StepTimer, Is.EqualTo(shadow), "tick " + i);
+                Assert.That(p.HeardTimer, Is.EqualTo(feet), "tick " + i);
             }
             Assert.That(steps, Is.InRange(2, 3), "every 0.5 s at the pace of 2.35 m/s: about once in 52 ticks");
             Assert.That(audio.Steps().Count, Is.EqualTo(steps));
@@ -296,13 +309,14 @@ namespace WolfArena.Game.Tests
             int air = 0;
             for (int i = 0; i < 60; i++)
             {
-                double before = p.StepTimer;
+                double before = p.StepTimer, feetBefore = p.HeardTimer;
                 now += Dt;
                 p.Tick();
                 if (p.Motion.OnFloor)
                     break;
                 air++;
                 Assert.That(p.StepTimer, Is.EqualTo(before), "in the air: _footsteps returns at once");
+                Assert.That(p.HeardTimer, Is.EqualTo(feetBefore), "and no foot lands");
             }
             Assert.That(air, Is.GreaterThan(5), "the jump left the floor");
         }
@@ -318,16 +332,23 @@ namespace WolfArena.Game.Tests
             b.HasInfo = false;
             Physics.SyncTransforms();
             b.WanderPoint = new GVec3(-15f, 0f, 0f);     // 25 m ahead: no navigation on the greybox, a straight sprint
-            double shadow = b.StepTimer;
+            double shadow = b.StepTimer, feet = b.HeardTimer;
             int steps = 0, loud = 0;
             var expected = new List<string>();
             for (int i = 0; i < 180; i++)
             {
                 now += Dt;
                 b.Tick();
-                bool step = FighterSteps.Step(ref shadow, Dt, b.Motion.OnFloor, FighterRules.HorizontalSpeed(b.Motion.Velocity),
-                    b.Motion.Stance, out bool quiet);
+                double speed = FighterRules.HorizontalSpeed(b.Motion.Velocity);
+                if (FighterSteps.Step(ref shadow, Dt, b.Motion.OnFloor, speed, b.Motion.Stance, out bool quiet) && !quiet)
+                {
+                    loud++;
+                    expected.Add("Reveal " + b.DisplayName + " 1");
+                    expected.Add("Footstep " + b.DisplayName);
+                }
                 Assert.That(b.StepTimer, Is.EqualTo(shadow), "tick " + i + ": _step_timer");
+                bool step = FighterSteps.Heard(ref feet, Dt, b.Motion.OnFloor, speed, b.Motion.Stance, b.Motion.Sprinting, out quiet);
+                Assert.That(b.HeardTimer, Is.EqualTo(feet), "tick " + i + ": the count of what is heard");
                 List<SoundLog.Sound> heard = audio.Steps();
                 Assert.That(heard.Count, Is.EqualTo(steps + (step ? 1 : 0)), "tick " + i);
                 if (!step)
@@ -337,14 +358,9 @@ namespace WolfArena.Game.Tests
                 Assert.That(s.Db, Is.EqualTo(quiet ? -11.0 : 1.0), "another's run is loud, a walk or a crouch quiet");
                 Assert.That(s.Reach, Is.EqualTo(quiet ? 16.0 : 48.0));
                 Assert.That(s.Pitch, Is.InRange(0.9f, 1.1f));
-                if (!quiet)
-                {
-                    loud++;
-                    expected.Add("Reveal " + b.DisplayName + " 1");
-                    expected.Add("Footstep " + b.DisplayName);
-                }
             }
             Assert.That(loud, Is.GreaterThanOrEqualTo(5), "3 s of its run");
+            Assert.That(steps, Is.InRange(5, loud), "heard as its feet land: no more often than the small map shows it");
             Assert.That(hud.Calls, Is.EqualTo(expected), "each loud step: hud.reveal(f, 1.0), hud.footstep(f)");
             Assert.That(b.HasInfo, Is.False, "its own steps tell it nothing");
         }

@@ -105,8 +105,8 @@ namespace WolfArena.UI.Hud
         {
             onHitLanded ??= OnHitLanded;
             onDamaged ??= OnDamaged;
-            onStanceRefused ??= _ => NoRoom();        // (JUMP from prone or a crouch)
-            onWallRefused ??= NoRoom;
+            onStanceRefused ??= _ => NoRoom("jump");  // (from prone or a crouch)
+            onWallRefused ??= () => NoRoom("wall");
             try
             {
                 p.HitLanded += onHitLanded;
@@ -217,9 +217,12 @@ namespace WolfArena.UI.Hud
         /// Whether a damage number is still shown (FLOAT: its last hit is younger than HudHits.FLOAT_LIFE).
         public static bool DmgAlive(DmgNumber n) => n.T < HudHits.FLOAT_LIFE;
 
-        /// A number's place on screen relative to the point it hit, in px: its lane and its rise.
-        public static Vector2 DmgOffset(DmgNumber n, double u) =>
-            HudHits.FloatLane(n.Lane, u) - new Vector2(0f, (float)HudHits.FloatRise(n.Age, u));
+        /// A number's place on screen relative to the point it hit, in px: over it and a little to the right, its lane and its rise.
+        public static Vector2 DmgOffset(DmgNumber n, double u)
+        {
+            double up = (n.Head ? HudHits.FLOAT_UP_HEAD_U : HudHits.FLOAT_UP_U) * u + HudHits.FloatRise(n.Age, u);
+            return HudHits.FloatLane(n.Lane, u) + new Vector2((float)(HudHits.FLOAT_RIGHT_U * u), (float)-up);
+        }
 
         /// hud.gd confirm_kill: the player's own kill (a shot or a frag; online the other phone reports it as its death):
         /// the red X there, the kill's marker, the kill sound and a short buzz.

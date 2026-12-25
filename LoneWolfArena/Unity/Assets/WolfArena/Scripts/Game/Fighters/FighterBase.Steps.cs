@@ -4,6 +4,9 @@
 // A step plays footstep_1..4 where the fighter stands, its sound and pitch drawn from the fighter's own generator in
 // fighter.gd's order (the sound, then the pitch); a loud one (someone's run, not a walk or a crouch) tells the arena
 // (arena.on_footstep(self): Footstep, which Arena.OnFootstep takes: the bots hear it, the HUD shows another's).
+// Unity only: the sound falls when a foot of the drawn legs lands (FighterSteps.Heard, a count of its own); what the arena is
+// told, and the draws of the sound and the pitch, stay at fighter.gd's count, so that no bot hears more or less and no shot
+// after a step flies otherwise.
 // TODO(duelnet): remote_fighter.gd calls _footsteps(delta, _net_floor) from its own tick: RemoteFighter calls Footsteps.
 // Two seams the checks use as Godot's set the fighter's own fields: SeedRng (f.rng.seed) and SetHp (the hp setter).
 using System;
@@ -15,6 +18,9 @@ namespace WolfArena.Game
     public abstract partial class FighterBase
     {
         double stepTimer;               // _step_timer (reset_for_round leaves it, as fighter.gd's)
+        double heardTimer;              // the same for what is heard
+        string stepSound = FighterSteps.Sound(0u);      // the last one drawn
+        double stepPitch = 1.0;
 
         /// <summary>
         /// arena.on_footstep(self): a step that gives the fighter away (not quiet: a run, standing). Arena.OnFootstep takes
@@ -25,23 +31,32 @@ namespace WolfArena.Game
         /// <summary>_step_timer: the count toward the next step (tests).</summary>
         public double StepTimer => stepTimer;
 
+        /// <summary>The count toward the next step that is heard: it falls back as one sounds (WaterSounds splashes with it).</summary>
+        public double HeardTimer => heardTimer;
+
         /// <summary>
-        /// fighter.gd _footsteps(delta, on_floor): the step sounds (and, for anyone but this phone's player, the minimap's
-        /// footprints) at the pace of the horizontal speed; `onFloor`: the fighter stands on something. A step falling in
-        /// this tick (FighterSteps.Step) plays one of footstep_1..4 where the fighter stands, as loud and as far as
-        /// FighterSteps says (this phone's player's soft, another's run loud, a walk or a crouch only close by), its pitch
-        /// 0.9 to 1.1; a loud one tells the arena (Footstep).
+        /// fighter.gd _footsteps(delta, on_floor) at the pace of the horizontal speed; `onFloor`: the fighter stands on something.
+        /// A step of the game falling in this tick (FighterSteps.Step) draws the next sound and pitch, and a loud one tells the
+        /// arena (Footstep: the bots' ears; for anyone but this phone's player the minimap's footprints). A foot that lands in it
+        /// (FighterSteps.Heard) plays that sound, one of footstep_1..4 at 0.9 to 1.1, where the fighter stands, as loud and as far
+        /// as FighterSteps says (this phone's player's soft, another's run loud, a walk or a crouch only close by).
         /// </summary>
         protected void Footsteps(double delta, bool onFloor)
         {
-            if (!FighterSteps.Step(ref stepTimer, delta, onFloor, FighterRules.HorizontalSpeed(motion.Velocity), motion.Stance,
-                    out bool quiet))
-                return;
-            bool me = IsPlayerSelf;
-            string sound = FighterSteps.Sound(rng.Randi());
-            PlayAt(sound, FighterSteps.Volume(me, quiet), rng.RandfRange(FighterSteps.PITCH_MIN, FighterSteps.PITCH_MAX),
-                FighterSteps.Reach(me, quiet));
-            if (!quiet)
+            double speed = FighterRules.HorizontalSpeed(motion.Velocity);
+            bool loud = false;
+            if (FighterSteps.Step(ref stepTimer, delta, onFloor, speed, motion.Stance, out bool quiet))
+            {
+                stepSound = FighterSteps.Sound(rng.Randi());
+                stepPitch = rng.RandfRange(FighterSteps.PITCH_MIN, FighterSteps.PITCH_MAX);
+                loud = !quiet;
+            }
+            if (FighterSteps.Heard(ref heardTimer, delta, onFloor, speed, motion.Stance, motion.Sprinting, out quiet))
+            {
+                bool me = IsPlayerSelf;
+                PlayAt(stepSound, FighterSteps.Volume(me, quiet), stepPitch, FighterSteps.Reach(me, quiet));
+            }
+            if (loud)
                 Footstep?.Invoke(this);
         }
 

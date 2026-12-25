@@ -22,8 +22,6 @@ namespace WolfArena.UI.Hud
         static readonly string[] KitIcons = { "v_wall", "item_grenade", "v_medkit" };
         static readonly string[] KitKeys = { "walls", "frags", "medkits" };
         readonly TextPart[] matchup = new TextPart[3];
-        readonly TextPart[] roundParts = new TextPart[2];
-        readonly TextPart[] areaParts = new TextPart[2];
         readonly TextPart[] elimParts = new TextPart[2];
         readonly TextPart[] dmgParts = new TextPart[2];
         readonly Vector2[] diamond = new Vector2[5];
@@ -65,11 +63,12 @@ namespace WolfArena.UI.Hud
         string PlayerName() => player?.Fighter?.DisplayName ?? "";
 
         /// A dark plate that is whole under its words, `half` to each side of `cx`, and fades out over `fade` beyond them
-        /// (HudDraw.Plate is dark in its middle only: a name's first and last letters stood on the hall).
-        internal void WordPlate(ICanvas2D ci, double cx, double half, double y, double h, double fade, double alpha)
+        /// (HudDraw.Plate is dark in its middle only: a name's first and last letters stood on the hall). `fill`: a plate in a
+        /// colour that says something by itself.
+        internal void WordPlate(ICanvas2D ci, double cx, double half, double y, double h, double fade, double alpha, Color? fill = null)
         {
             Said(Rc(cx - half, y, half * 2.0, h));
-            Color ink = A(PLATE_INK, alpha), none = A(PLATE_INK, 0.0);
+            Color ink = A(fill ?? PLATE_INK, alpha), none = A(ink, 0.0);
             ci.DrawRect(Rc(cx - half, y, half * 2.0, h), ink);
             Quad(ci, P(cx - half - fade, y), P(cx - half, y), P(cx - half, y + h), P(cx - half - fade, y + h), none, ink, ink, none);
             Quad(ci, P(cx + half, y), P(cx + half + fade, y), P(cx + half + fade, y + h), P(cx + half, y + h), ink, none, none, ink);
@@ -371,6 +370,10 @@ namespace WolfArena.UI.Hud
         const double FALL_ROW = 0.046, FALL_PAD = 0.0095;
         /// Its plate, darker than most: a red word is read on it before a pale floor.
         const double FALL_PLATE = 0.97;
+        /// It comes from the left, FALL_SLIDE (of u) in FALL_SLIDE_S, and the row of who did it is lit red for FALL_LIT_S: the eye
+        /// goes to it by itself.
+        const double FALL_SLIDE = 40.0 / 960.0, FALL_SLIDE_S = 0.18, FALL_LIT = 0.35, FALL_LIT_S = 0.6;
+        double fallAge;                                // s since the card came
 
         /// DUO / SQUAD: the player is out of the round: until the next one a small card at the bottom left tells how it came: who
         /// knocked him down and who finished him, each with the gun and the damage. One row where he went at once.
@@ -378,7 +381,11 @@ namespace WolfArena.UI.Hud
         {
             var knock = e.Get("knock") as GDict;
             Rect r = FallCardRect(ci, vs, u, knock != null);
+            r.x -= (float)((1.0 - GMath.Ease(GMath.Clampf(fallAge / FALL_SLIDE_S, 0.0, 1.0), 0.35)) * FALL_SLIDE * u);
             ci.DrawRect(r, A(PLATE_INK, FALL_PLATE));
+            double lit = FALL_LIT * GMath.Clampf((FALL_LIT_S - fallAge) / 0.1, 0.0, 1.0);       // (the row that names who did it)
+            if (lit > 0.0)
+                ci.DrawRect(Rc(r.x, r.yMax - (FALL_ROW + FALL_PAD * 0.5) * u, r.width, FALL_ROW * u), A(UiKit.DANGER, lit));
             ci.DrawRect(Rc(r.x, r.y, r.width, TOP_LINE * u), A(UiKit.TEXT, 0.92));
             double y = r.y + (FALL_PAD + FALL_ROW * 0.5) * u;
             if (knock != null)
@@ -458,11 +465,30 @@ namespace WolfArena.UI.Hud
             DrawRoundBand(ci, vs, u, roundBanner.Round, roundBanner.Area, roundBanner.Sub, age, t);
         }
 
+        /// The water's line under a plate (WordPlate's `half` and `fade`): long, still waves `deep` high, which hang from its lower
+        /// edge `y`.
+        void WavyEdge(ICanvas2D ci, double cx, double half, double fade, double y, double deep, Color col, double alpha)
+        {
+            double x0 = cx - half - fade, step = (half + fade) * 2.0 / WAVE_PARTS;
+            Color was = A(col, 0.0);
+            double low = 0.0;
+            for (int i = 1; i <= WAVE_PARTS; i++)
+            {
+                double x = x0 + step * i;
+                double foot = deep * (0.5 - 0.5 * Math.Cos(TAU * i / WAVE_PART));
+                Color c = A(col, alpha * GMath.Clampf((half + fade - Math.Abs(x - cx)) / fade, 0.0, 1.0));
+                Quad(ci, P(x - step, y), P(x, y), P(x, y + foot), P(x - step, y + low), was, c, c, was);
+                (was, low) = (c, foot);
+            }
+        }
+
+        const int WAVE_PARTS = 48, WAVE_PART = 6;          // (eight waves, six straight parts each)
+
         /// Where the round's band begins (of the height): under the score strip, over the chat's and the marker's buttons. It and
         /// the result's band are BAND_W wide: between the voice's column and the gun's panel at 16:9.
         const double ROUND_BAND_Y = 0.17, BAND_W = 0.97;
 
-        /// A thin line in the two sides' colours, as the score strip has them: blue (yours) left of `cx`, orange right of it,
+        /// A band in the two sides' colours, as the score strip has them: blue (yours) left of `cx`, orange right of it,
         /// `half` long to each side and fading out over its last `fade`.
         void SidesLine(ICanvas2D ci, double cx, double half, double fade, double y, double h, double a)
         {
@@ -511,7 +537,7 @@ namespace WolfArena.UI.Hud
             lastParts[1] = alone ? new TextPart(ScorePlate.AgainstText(theirMen.Standing), UiKit.BAD) : new TextPart(ScorePlate.ONE_LEFT, ORANGE_TEXT);
             int fs = (int)(0.042 * u);
             double wide = HudDraw.PartsWidth(ci, lastParts, fs), h = 0.056 * u;
-            double top = 0.105 * vs.y + (ZoneWords(out _) != "" ? 0.06 * u : 0.0);
+            double top = PlatesFoot > 0.0 ? PlatesFoot + 0.01 * u : 0.105 * vs.y;
             WordPlate(ci, vs.x * 0.5, wide * 0.5 + 0.01 * u, top, h, 0.05 * u, PLATE * a);
             HudDraw.TextParts(ci, lastParts, P(vs.x * 0.5, top + h * 0.5), fs, 1, 2, "bold", a);
             Said(Rc(vs.x * 0.5 - wide * 0.5, top, wide, h));
@@ -519,43 +545,42 @@ namespace WolfArena.UI.Hud
 
         readonly TextPart[] lastParts = new TextPart[2];
 
-        /// "ROUND n / AREA: name" (or the sub-line: MATCH POINT! / FINAL ROUND) on a dark band between two lines in the
-        /// sides' colours, `age` s after it came and `left` s before it goes (it slides in and fades out).
+        /// "ROUND n / AREA: name" (or MATCH POINT / FINAL ROUND, on a small dark plate) on a band of the two sides' colours that
+        /// meet under our sign, `age` s after it came and `left` s before it goes (it slides in and fades out).
         void DrawRoundBand(ICanvas2D ci, Vector2 vs, double u, int roundN, string area, string sub, double age, double left)
         {
             double a = GMath.Clampf(age / 0.18, 0.0, 1.0) * GMath.Clampf(left / 0.4, 0.0, 1.0);
-            double slide = (1.0 - GMath.Ease(GMath.Clampf(age / 0.28, 0.0, 1.0), 0.35)) * vs.x * 0.12;
+            double slide = (1.0 - GMath.Ease(GMath.Clampf(age / BAND_SLIDE_S, 0.0, 1.0), 0.35)) * vs.x * 0.12;
             double h = 0.13 * u;
             double y0 = vs.y * ROUND_BAND_Y;
             double w = BAND_W * u;
             double x0 = (vs.x - w) * 0.5 - slide;
             double xm = x0 + w * 0.5;
-            double fade = w * 0.22, lh = Math.Max(2.0, 0.005 * u);
-            WordPlate(ci, xm, w * 0.5 - fade, y0, h, fade, PLATE * a);
-            SidesLine(ci, xm, w * 0.5, fade, y0, lh, a);
-            SidesLine(ci, xm, w * 0.5, fade, y0 + h - lh, lh, a);
-            Vector2 tc = P(xm, y0 + h * 0.4);
-            roundParts[0] = new TextPart("ROUND ", Color.white);
-            roundParts[1] = new TextPart(Num(roundN), HudDraw.YELLOW);
-            HudDraw.TextParts(ci, roundParts, tc, (int)(0.078 * u), 1, 3, "bold", a);
-            Color pointCol = HudDraw.YELLOW;
-            string point = !string.IsNullOrEmpty(sub) && arena != null
-                ? PointText(breakState.On ? breakState.Mine : arena.ScorePlayer, breakState.On ? breakState.Theirs : arena.ScoreBot, out pointCol) : "";
-            if (point != "")
-            {
-                HudDraw.Text(ci, point, P(xm, y0 + h * 0.79), FitFs(ci, point, (int)(POINT_FS * u), POINT_W * u), A(pointCol, a), 1, 2, "bold");
-            }
-            else if (!string.IsNullOrEmpty(sub))
-            {
-                HudDraw.Text(ci, sub, P(xm, y0 + h * 0.8), (int)(0.032 * u), A(HudDraw.YELLOW, a), 1, 2, "bold");
-            }
-            else
-            {
-                areaParts[0] = new TextPart("AREA: ", new Color(1f, 1f, 1f, 0.95f));
-                areaParts[1] = new TextPart(area ?? "", HudDraw.YELLOW);
-                HudDraw.TextParts(ci, areaParts, P(xm, y0 + h * 0.8), (int)(0.03 * u), 1, 2, "bold", a);
-            }
+            double fade = w * 0.22;
+            Said(Rc(xm - w * 0.5 + fade, y0, w - fade * 2.0, h));
+            SidesLine(ci, xm, w * 0.5, fade, y0, h, BAND_FULL * a);
+            MiddleSign(ci, xm, y0 - BAND_SIGN * u * 0.2, BAND_SIGN * u, 0.0027 * u, 0.0027 * u, a);
+            HudDraw.Text(ci, RoundText(roundN), P(xm, y0 + h * 0.4), (int)(0.078 * u), A(Color.white, a), 1, (int)(0.0125 * u), "bold", UiKit.INK);
+            string under = !string.IsNullOrEmpty(sub) && arena != null
+                ? PointText(breakState.On ? breakState.Mine : arena.ScorePlayer, breakState.On ? breakState.Theirs : arena.ScoreBot, out _) : "";
+            int fs = under != "" ? FitFs(ci, under, (int)(POINT_FS * u), POINT_W * u) : (int)(0.0315 * u);
+            if (under == "")
+                under = !string.IsNullOrEmpty(sub) ? sub : AreaText(area);
+            // (before a pale wall the colours let too much of it through for smaller letters)
+            WordPlate(ci, xm, HudDraw.TextWidth(ci, under, fs, "bold") * 0.5 + 0.006 * u, y0 + h * 0.8 - fs * 0.5, fs, 0.014 * u, PLATE * a);
+            HudDraw.Text(ci, under, P(xm, y0 + h * 0.8), fs, A(UiKit.TEXT, a), 1, 0, "bold");
         }
+
+        string AreaText(string area)
+        {
+            if (!ReferenceEquals(area, areaOf))
+                (areaOf, areaText) = (area, "AREA: " + area);
+            return areaText;
+        }
+
+        string areaOf, areaText = "AREA: ";
+
+        const double BAND_SLIDE_S = 0.18, BAND_FULL = 0.8, BAND_SIGN = 0.0235;
 
         /// The break between rounds, step by step (show_break): the result band near the top, the score there, the next round's
         /// band.
@@ -653,28 +678,31 @@ namespace WolfArena.UI.Hud
             DrawSplitScore(ci, vs.x * 0.5, r, r.width * 0.12, u, a, mine, theirs, 0, -1.0);
         }
 
-        /// VICTORY (yellow) / DEFEAT (grey) / DRAW, TIME UP (white) on a dark band at y 0.15 that fades at both ends,
-        /// `sub` ("ROUND n", or the match's end line) under the word; it fades in, no pop.
+        /// How it ended, told by the band's own colour: won marigold, lost the old cream, a draw or the time up grey; at y 0.15,
+        /// fading at both ends, with waves for a lower edge. `sub` ("ROUND n", or the match's end line) stands under the word; it
+        /// fades in, no pop.
         void DrawResultBand(ICanvas2D ci, Vector2 vs, double u, string title, string sub, double age, double left)
         {
             double a = GMath.Clampf(age / 0.25, 0.0, 1.0) * GMath.Clampf(left / 0.35, 0.0, 1.0);
-            Color col = title.StartsWith("VICTORY", StringComparison.Ordinal) ? HudDraw.YELLOW
-                : title == "DEFEAT" ? new Color(0.8f, 0.82f, 0.85f) : Color.white;
-            double cy = vs.y * 0.15;
-            double h = 0.12 * u;
-            double w = BAND_W * u;
-            double x0 = (vs.x - w) * 0.5;
-            double fade = w * 0.2;
-            double y0 = cy - h * 0.5;
-            WordPlate(ci, vs.x * 0.5, w * 0.5 - fade, y0, h, fade, PLATE * a);
-            Color line = A(col, 0.55 * a);
-            ci.DrawLine(P(x0 + fade * 0.5, y0), P(x0 + w - fade * 0.5, y0), line, 1.5f);
-            ci.DrawLine(P(x0 + fade * 0.5, y0 + h), P(x0 + w - fade * 0.5, y0 + h), line, 1.5f);
-            HudDraw.Text(ci, title, P(vs.x * 0.5, cy - h * 0.1), (int)(0.075 * u), A(col, a), 1, 4, "title");
+            (Color plate, Color words) = ResultColors(title);
+            double cx = vs.x * 0.5, cy = vs.y * 0.15, h = 0.12 * u, w = BAND_W * u, fade = w * 0.2;
+            WordPlate(ci, cx, w * 0.5 - fade, cy - h * 0.5, h, fade, plate.a * a, plate);
+            WavyEdge(ci, cx, w * 0.5 - fade, fade, cy + h * 0.5, 0.00625 * u, plate, plate.a * a);
+            int rim = words == UiKit.INK ? 0 : (int)(0.0065 * u);             // (light words on the grey: a dark edge helps them)
+            HudDraw.Text(ci, title, P(cx, cy - h * 0.1), (int)(0.075 * u), A(words, a), 1, rim, "title", UiKit.INK);
             if (!string.IsNullOrEmpty(sub))
-                HudDraw.Text(ci, sub, P(vs.x * 0.5, cy + h * 0.34), FitFs(ci, sub, (int)(0.024 * u), w * 0.6),
-                    new Color(1f, 1f, 1f, (float)(0.8 * a)), 1, 2, "bold");
+                HudDraw.Text(ci, sub, P(cx, cy + h * 0.34), FitFs(ci, sub, (int)(0.0265 * u), w * 0.6), A(words, a), 1, rim, "bold", UiKit.INK);
         }
+
+        /// The result band's plate (with how solid it is) and the colour of the words on it, by its word.
+        public static (Color plate, Color words) ResultColors(string title)
+        {
+            if (title.StartsWith("VICTORY", StringComparison.Ordinal) || title == "ROUND WON")
+                return (A(UiKit.GOLD, 0.95), UiKit.INK);
+            return title == "DEFEAT" || title == "ROUND LOST" ? (A(UiKit.AMBER, 0.90), UiKit.INK) : (LEVEL, UiKit.TEXT);
+        }
+
+        static readonly Color LEVEL = new Color32(0x6E, 0x78, 0x7C, 0xF2);
 
         /// How dark the hall is behind the break's score: a little, so that nobody waits before a black screen. Only while the
         /// graphics level goes down behind it (PerfGovernor.LowersInThisBreak) nearly black: a picture or two take long then.
@@ -733,23 +761,8 @@ namespace WolfArena.UI.Hud
             Quad(ci, P(r.xMax - fade, r.y), P(r.xMax, r.y), P(r.xMax, r.yMax), P(r.xMax - fade, r.yMax), orange, A(orange, 0.0),
                 A(orange, 0.0), orange);
             ci.DrawRect(Rc(r.x + fade, r.y, r.width - fade * 2.0, r.height * 0.4), new Color(1f, 1f, 1f, (float)(0.1 * a)));
-            // Our centre glyph: a dark diamond with a white rim and three claw marks.
             double g = r.height * 0.62;
-            diamond[0] = P(cx, cy - g);
-            diamond[1] = P(cx + g * 0.8, cy);
-            diamond[2] = P(cx, cy + g);
-            diamond[3] = P(cx - g * 0.8, cy);
-            for (int i = 0; i < 4; i++)
-                quad[i] = diamond[i];
-            ci.DrawColoredPolygon(quad, new Color(0.06f, 0.07f, 0.09f, (float)(0.95 * a)));
-            diamond[4] = diamond[0];
-            ci.DrawPolyline(diamond, new Color(1f, 1f, 1f, (float)(0.85 * a)), (float)Math.Max(2.0, 0.004 * u), true);
-            for (int k = 0; k < 3; k++)
-            {
-                double dx = (k - 1) * g * 0.22;
-                ci.DrawLine(P(cx + dx + g * 0.1, cy - g * 0.38), P(cx + dx - g * 0.1, cy + g * 0.38), new Color(1f, 1f, 1f, (float)(0.9 * a)),
-                    (float)Math.Max(2.0, 0.005 * u), true);
-            }
+            MiddleSign(ci, cx, cy, g, 0.004 * u, 0.005 * u, a);
             for (int side = 0; side < 2; side++)
             {
                 bool mineSide = side == 0;
@@ -769,6 +782,27 @@ namespace WolfArena.UI.Hud
                 double room = Math.Abs(nc.x - nx) - 0.045 * u;              // (up to the number)
                 HudDraw.Text(ci, nm, P(nx, cy), FitFs(ci, nm, (int)(0.028 * u), room), new Color(1f, 1f, 1f, (float)(0.95 * a)),
                     mineSide ? 0 : 2, 3, "bold");
+            }
+        }
+
+        /// Our centre glyph, where the two sides' colours meet: a dark diamond, `g` high to each side, with a white rim and three
+        /// marks (`rim` and `mark` wide).
+        void MiddleSign(ICanvas2D ci, double cx, double cy, double g, double rim, double mark, double a)
+        {
+            diamond[0] = P(cx, cy - g);
+            diamond[1] = P(cx + g * 0.8, cy);
+            diamond[2] = P(cx, cy + g);
+            diamond[3] = P(cx - g * 0.8, cy);
+            for (int i = 0; i < 4; i++)
+                quad[i] = diamond[i];
+            ci.DrawColoredPolygon(quad, new Color(0.06f, 0.07f, 0.09f, (float)(0.95 * a)));
+            diamond[4] = diamond[0];
+            ci.DrawPolyline(diamond, new Color(1f, 1f, 1f, (float)(0.85 * a)), (float)Math.Max(2.0, rim), true);
+            for (int k = 0; k < 3; k++)
+            {
+                double dx = (k - 1) * g * 0.22;
+                ci.DrawLine(P(cx + dx + g * 0.1, cy - g * 0.38), P(cx + dx - g * 0.1, cy + g * 0.38), new Color(1f, 1f, 1f, (float)(0.9 * a)),
+                    (float)Math.Max(2.0, mark), true);
             }
         }
 
@@ -812,11 +846,11 @@ namespace WolfArena.UI.Hud
                 return;                    // (the result band takes over from the badge)
             double age = killBanner.Life - t;
             double a = BadgePop.Alpha(age, t), pop = BadgePop.Scale(age);
-            Vector2 c = P(vs.x * 0.5, vs.y * (ZoneWords(out _) != "" ? BADGE_Y_ZONE : BADGE_Y));
             bool head = killBanner.Head;
             double bs = 0.12 * u;
             if (BannerKind() == "kill")
                 bs = (killBanner.Streak > 0 ? BADGE_STREAK : head ? BADGE_HEAD : BADGE) * u / 960.0;
+            Vector2 c = P(vs.x * 0.5, PlatesFoot > 0.0 ? Math.Max(vs.y * BADGE_Y_ZONE, PlatesFoot + bs * 0.5) : vs.y * BADGE_Y);
             Said(Rc(c.x - bs * 0.5, c.y - bs * 0.5, bs, bs));      // (its emblem)
             if (killBanner.Knock)
             {
@@ -945,7 +979,7 @@ namespace WolfArena.UI.Hud
             double wide = HudDraw.TextWidth(ci, center.TextUpper, fsize, "title"), y = vs.y * CENTER_Y, low = fsize * 0.62;
             if (sub != "" && !matchOver)
             {
-                if (wide <= CENTER_NARROW * u && (killBanner.T <= 0.0 || ZoneWords(out _) == ""))
+                if (wide <= CENTER_NARROW * u && (killBanner.T <= 0.0 || PlatesFoot <= 0.0))
                 {
                     y = vs.y * CENTER_HIGH_Y;
                 }

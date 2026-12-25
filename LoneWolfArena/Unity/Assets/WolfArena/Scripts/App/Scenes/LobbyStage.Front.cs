@@ -4,6 +4,7 @@
 // Tests: Tests/App/LobbyStageFrontTests.cs.
 using System;
 using UnityEngine;
+using WolfArena.Game;
 
 namespace WolfArena.App
 {
@@ -67,12 +68,20 @@ namespace WolfArena.App
             return pos.y + away * Mathf.Tan(Mathf.Atan2(look.y - pos.y, away) + 0.5f * CAM_FOV * Mathf.Deg2Rad);
         }
 
+        // how high the wrist is in the picture (m). An emote moves his arms after BonePosition's pose (CharacterModel.Emote.cs): the bone
+        // itself stands where it is drawn
+        float HandUp(int side)
+        {
+            Transform hand = Hero is CharacterModel man ? man.Bone(HANDS[side]) : null;
+            return hand != null ? hand.position.y : Hero.BonePosition(HANDS[side]).y;
+        }
+
         // the camera at rest (StepCamera), but not in WARDROBE, whose view has the room
         void StepRoom(double delta)
         {
             if (CameraOnWardrobe || Camera == null || Hero == null)
                 return;
-            float high = Mathf.Max(Hero.BonePosition(HANDS[0]).y, Hero.BonePosition(HANDS[1]).y) + HAND + OVER_HAND;
+            float high = Mathf.Max(HandUp(0), HandUp(1)) + HAND + OVER_HAND;
             Vector3 up = new Vector3(0f, ROOM_UP, 0f);
             Vector3 back = camToLook + (camToPos - camToLook) * (1f + ROOM_BACK) + up;
             float top = TopOfView(camToPos, camToLook);

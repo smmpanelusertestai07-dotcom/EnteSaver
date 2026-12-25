@@ -87,6 +87,8 @@ namespace WolfArena.Game.Tests
 
             public bool Knocked(FighterBase f) => Down.Contains(f);
             public FighterBase RevivedBy(FighterBase f) => Reviver.TryGetValue(f, out FighterBase by) ? by : null;
+            public FighterBase Helper;
+            public FighterBase HelperOf(FighterBase down) => Knocked(down) ? RevivedBy(down) ?? Helper : null;
             public int SlotOf(FighterBase f) => Slot;
         }
 
@@ -408,12 +410,43 @@ namespace WolfArena.Game.Tests
             Assert.That(detoured, Is.True, "stuck at the wall: a detour within 5 s");
         }
 
-        /// Not in the Godot game, whose bot steps to one side and to the other before it: a shield wall in its way is walked round,
-        /// wherever the bot meets it and whichever side it would step to.
         [Test]
-        public void AShieldWallInItsWayIsWalkedRound([Values(-1.2f, 0f, 1.2f)] float off, [Values(-1.0, 1.0)] double strafe)
+        public void ABotThatDoesNotGetToItsCoverHealsWhereItStands()
+        {
+            Bot b = arena.Bot;
+            b.Frozen = false;
+            b.Target = null;
+            b.Place(W(new GVec3(19.5f, 0f, 10f)));
+            b.AimYaw = -Math.PI * 0.5;
+            b.SetHp(b.HpMax * 0.3);
+            Physics.SyncTransforms();
+            b.State = BotRules.S.COVER;
+            b.CoverPoint = new GVec3(30f, 0f, 10f);       // past the hall's east wall
+            int detours = 0;
+            for (int i = 0; i < 900 && b.State == BotRules.S.COVER; i++)   // 15 s
+            {
+                double was = b.DetourT;
+                now += Dt;
+                b.Tick();
+                if (was <= 0.0 && b.DetourT > 0.0)
+                    detours++;
+            }
+            Assert.That(detours, Is.GreaterThanOrEqualTo(1), "held up once, it steps aside and tries again");
+            Assert.That(b.State, Is.EqualTo(BotRules.S.HEAL), "held up once more, it heals there");
+            Assert.That(b.CoverPoint, Is.EqualTo(GVec3.INF));
+            for (int i = 0; i < 30; i++)
+            {
+                now += Dt;
+                b.Tick();
+            }
+            Assert.That(b.Motion.Healing, Is.True, "it heals");
+        }
+
+        // A bot 12 m from the player that heard him there and sees nobody, and a shield wall 3 m ahead of it, so far to its side.
+        Bot BeforeAWall(float off, out ShieldWall wall, out GVec3 way, long level = 1)
         {
             Bot b = BotAhead(12f);
+            b.Configure(level, arena.Player);
             arena.PrepLeft = 0.5 * Dt;
             arena.Tick(Dt);
             Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Fight));
@@ -423,17 +456,134 @@ namespace WolfArena.Game.Tests
             b.HasInfo = true;
             b.LastSeenPos = G(arena.Player.transform.position);
             b.LastSeenTime = now;
-            b.StrafeDir = strafe;
-            GVec3 way = (b.LastSeenPos - b.Motion.Position).Normalized(), side = new GVec3(-way.z, 0f, way.x);
-            ShieldWall.Place(arena.transform, arena.World, GodotSpace.ToUnity(b.Motion.Position + way * 2.5f + side * off), GodotSpace.ToUnity(way * -1f));
+            way = (b.LastSeenPos - b.Motion.Position).Normalized();
+            wall = ShieldWall.Place(arena.transform, arena.World, GodotSpace.ToUnity(b.Motion.Position + way * 3f + Beside(way) * off), GodotSpace.ToUnity(way * -1f));
             Physics.SyncTransforms();
+            return b;
+        }
+
+        static GVec3 Beside(GVec3 way) => new GVec3(-way.z, 0f, way.x);
+
+        // s until this, or `most`
+        double Until(Bot b, double most, Func<bool> over)
+        {
             double took = 0.0;
-            for (; took < 7.0 && b.Motion.Position.DistanceTo(b.LastSeenPos) > 1.6; took += Dt)
+            for (; took < most && !over(); took += Dt)
             {
                 now += Dt;
                 b.Tick();
             }
-            Assert.That(took, Is.LessThan(6.0), "it came to where it heard him");
+            return took;
+        }
+
+        // the map's own walls at both hands of the way there, as on a ramp or in a door
+        void ShutBothSides(GVec3 at, GVec3 way)
+        {
+            for (int i = -1; i <= 1; i += 2)
+            {
+                var side = new GameObject("side") { layer = Layers.World };
+                side.transform.SetParent(parent.transform, false);
+                side.transform.position = W(at + Beside(way) * (i * 1.6f) + GVec3.UP);
+                side.transform.rotation = Quaternion.LookRotation(W(at + way) - W(at));
+                side.AddComponent<BoxCollider>().size = new Vector3(0.4f, 2f, 5f);
+            }
+            Physics.SyncTransforms();
+        }
+
+        /// Not in the Godot game, whose bot pushes at it and steps to one side and to the other before it: a shield wall in its way is
+        /// walked round in one go, wherever the bot meets it and whichever side it would step to.
+        [Test]
+        public void AShieldWallInItsWayIsWalkedRound([Values(-1.2f, 0f, 1.2f)] float off, [Values(-1.0, 1.0)] double strafe)
+        {
+            Bot b = BeforeAWall(off, out ShieldWall wall, out GVec3 _);
+            b.StrafeDir = strafe;
+            GVec3 before = b.Motion.Position;
+            double stood = 0.0;
+            double took = Until(b, 7.0, () =>
+            {
+                if (b.Motion.Position.DistanceTo(before) < 0.5 * Dt && now > 1.0)
+                    stood += Dt;
+                before = b.Motion.Position;
+                return b.Motion.Position.DistanceTo(b.LastSeenPos) <= 1.6;
+            });
+            Assert.That(took, Is.LessThan(4.5), "it came to where it heard him");
+            Assert.That(stood, Is.LessThan(0.5), "and did not stand before the wall");
+            Assert.That(wall.Hp, Is.EqualTo(ShieldWall.MAX_HP), "nor shot at it");
+        }
+
+        /// Its way round a wall is over when a fight came between.
+        [Test]
+        public void AFightLaterItsWayRoundAWallIsOver()
+        {
+            Bot b = BeforeAWall(0f, out ShieldWall _, out GVec3 way);
+            Until(b, 3.0, () => b.DetourT > 0.0);
+            Assert.That(b.DetourT, Is.GreaterThan(0.0), "it walks round it");
+            now += 5.0;                                 // (a fight: it does not walk by its way)
+            b.LastSeenTime = now;
+            b.Place(W(b.LastSeenPos - way * 5f));
+            now += Dt;
+            b.Tick();
+            Assert.That(b.DetourT, Is.EqualTo(0.0));
+        }
+
+        /// An easy bot does not look ahead for a wall: it walks into it first, and then round it.
+        [Test]
+        public void AnEasyBotFindsAShieldWallByWalkingIntoIt()
+        {
+            Bot b = BeforeAWall(0f, out ShieldWall wall, out GVec3 way, 0);
+            GVec3 start = b.Motion.Position;
+            double took = Until(b, 5.0, () => b.DetourT > 0.0);
+            Assert.That(took, Is.LessThan(4.0), "it goes round it");
+            Assert.That((b.Motion.Position - start).Dot(way), Is.GreaterThan(2f), "from right before it");
+            took += Until(b, 6.0, () => b.Motion.Position.DistanceTo(b.LastSeenPos) <= 1.6);
+            Assert.That(took, Is.LessThan(7.0), "and comes to where it heard him");
+            Assert.That(wall.Hp, Is.EqualTo(ShieldWall.MAX_HP));
+        }
+
+        /// On a ramp or in a door there is no way round it: it shoots the wall down and goes on.
+        [Test]
+        public void AShieldWallThatShutsItsWayIsShotDown()
+        {
+            Bot b = BeforeAWall(0f, out ShieldWall wall, out GVec3 way);
+            ShutBothSides(b.Motion.Position + way * 3f, way);
+            double took = Until(b, 6.0, () => wall == null || wall.Hp <= 0.0);
+            Assert.That(took, Is.LessThan(5.0), "the wall is down");
+            Assert.That(b.Stats.Shots, Is.GreaterThan(3));
+            took += Until(b, 6.0, () => b.Motion.Position.DistanceTo(b.LastSeenPos) <= 1.6);
+            Assert.That(took, Is.LessThan(9.0), "and it came to where it heard him");
+        }
+
+        /// One that a player of its own side stands at may be his: that one it lets stand.
+        [Test]
+        public void TheShieldWallOfAPlayerOfItsSideStands()
+        {
+            Bot b = BeforeAWall(0f, out ShieldWall wall, out GVec3 way);
+            ShutBothSides(b.Motion.Position + way * 3f, way);
+            arena.Player.Place(W(b.Motion.Position + way * 5f));
+            b.Allies.Add(arena.Player);
+            Until(b, 3.0, () => false);
+            Assert.That(b.ShootsAWallDown, Is.False);
+            Assert.That(wall.Hp, Is.EqualTo(ShieldWall.MAX_HP));
+        }
+
+        /// The same wall holds it up once more: it is tired of it. And with somebody in sight a wall is no matter.
+        [Test]
+        public void HeldUpByTheSameWallOnceMoreItShootsItDown()
+        {
+            Bot b = BeforeAWall(0f, out ShieldWall wall, out GVec3 way);
+            GVec3 start = b.Motion.Position;
+            Until(b, 3.0, () => b.DetourT > 0.0);
+            Assert.That(b.DetourT, Is.GreaterThan(0.0), "it walks round it");
+            Until(b, 4.0, () => (b.Motion.Position - start).Dot(way) > 4f && b.DetourT <= 0.0);
+            Assert.That(b.ShootsAWallDown, Is.False);
+            b.Place(W(start));
+            Until(b, 2.0, () => b.ShootsAWallDown);
+            Assert.That(b.ShootsAWallDown, Is.True, "the second time it shoots");
+            Assert.That(wall != null, Is.True);
+            b.SeeTarget = true;
+            now += Dt;
+            b.Tick();
+            Assert.That(b.ShootsAWallDown, Is.False, "it has somebody to fight");
         }
 
         /// Between two walls there is no side to step to: it goes back a bit, and whoever stands before it can come out.
@@ -467,27 +617,34 @@ namespace WolfArena.Game.Tests
         // --- _team_errand and _crawl ------------------------------------------------------------------------------
 
         [Test]
-        public void WithNoEnemyAboutTheBotGoesToReviveAKnockedTeammate()
+        public void TheBotGoesToHelpAKnockedPlayerUp_WhenTheTeamsArenaNamesIt()
         {
+            // (who is named and when: ArenaTeamTests; a knocked bot of its team: the same place)
             Player p = arena.Player;
             Bot b = BotAhead(10f);
-            var team = new Mates(b, p);
+            var team = new Mates(b, p) { Helper = b };
             b.JoinTeam(team);
             Assert.That(b.Allies, Is.EqualTo(new List<FighterBase> { p }));
             Assert.That(b.RunTeamErrand(Dt, false), Is.False, "nobody knocked, may not follow: no errand");
+            Assert.That(b.HelpsNow(), Is.Null);
 
             team.Down.Add(p);
-            Assert.That(b.RunTeamErrand(Dt, false), Is.True, "its teammate knocked 10 m off");
+            Assert.That(b.HelpsNow(), Is.SameAs(p));
+            Assert.That(b.RunTeamErrand(Dt, false), Is.True, "the player knocked 10 m off");
             Assert.That(b.Motion.MoveDir.y, Is.GreaterThan(0.99f), "it walks there (straight ahead)");
+            Assert.That(b.Motion.Sprinting, Is.True, "at a run");
             Assert.That(team.Revives, Is.Empty, "not there yet");
 
-            b.LastSeenTime = now - 1.0;
-            Assert.That(b.RunTeamErrand(Dt, false), Is.False, "an enemy seen a second ago: not now");
-            b.LastSeenTime = -999.0;
+            team.Helper = null;
+            Assert.That(b.RunTeamErrand(Dt, false), Is.False, "another one is named, or nobody: it stays at its work");
+            team.Helper = b;
             team.Reviver[p] = p;
             Assert.That(b.RunTeamErrand(Dt, false), Is.False, "someone else revives it");
             team.Reviver.Clear();
             Assert.That(b.RunTeamErrand(Dt, false), Is.True);
+            b.State = BotRules.S.COVER;
+            Assert.That(b.HelpsNow(), Is.Null, "on its way behind a cover: it needs help itself");
+            b.State = BotRules.S.SEARCH;
 
             b = BotAhead((float)(FighterRules.REVIVE_RANGE - 0.5));
             Assert.That(b.RunTeamErrand(Dt, false), Is.True);
@@ -504,7 +661,7 @@ namespace WolfArena.Game.Tests
             // lying legs farther than REVIVE_RANGE - 0.4 in 3-D, where the bot used to press into the legs for good
             Player p = arena.Player;
             Bot b = BotAhead(10f);
-            var team = new Mates(b, p);
+            var team = new Mates(b, p) { Helper = b };
             b.JoinTeam(team);
             team.Down.Add(p);
             GVec3 at = G(p.transform.position);
@@ -533,10 +690,10 @@ namespace WolfArena.Game.Tests
         public void TheBotKeepsNearItsHumanTeammate()
         {
             Player p = arena.Player;
-            Bot b = BotAhead(10f);
+            Bot b = BotAhead(12f);
             var team = new Mates(b, p);
             b.JoinTeam(team);
-            Assert.That(b.RunTeamErrand(Dt, true), Is.True, "10 m from the player (past FOLLOW_M): it goes to it");
+            Assert.That(b.RunTeamErrand(Dt, true), Is.True, "12 m from the player (past FOLLOW_M): it goes to it");
             Assert.That(b.Following, Is.True);
             Assert.That(b.Motion.MoveDir.y, Is.GreaterThan(0.9f), "toward the spot behind the player");
 
@@ -545,12 +702,11 @@ namespace WolfArena.Game.Tests
             b = BotAhead(3f);
             Assert.That(b.RunTeamErrand(Dt, true), Is.False, "3 m off: there");
             Assert.That(b.Following, Is.False);
-            b = BotAhead(5f);
-            Assert.That(b.RunTeamErrand(Dt, true), Is.False, "5 m off, not on its way: it stays (within FOLLOW_M)");
+            b = BotAhead(9.5f);
+            Assert.That(b.RunTeamErrand(Dt, true), Is.False, "9.5 m off, not on its way: it stays (within FOLLOW_M)");
 
             team.Down.Add(p);
-            b = BotAhead(10f);
-            b.LastSeenTime = now - 1.0;                  // (no revive: an enemy seen a second ago)
+            b = BotAhead(12f);
             Assert.That(b.RunTeamErrand(Dt, true), Is.False, "a knocked teammate is not followed");
         }
 

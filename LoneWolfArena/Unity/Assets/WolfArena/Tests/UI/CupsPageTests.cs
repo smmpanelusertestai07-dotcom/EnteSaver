@@ -237,6 +237,19 @@ namespace WolfArena.UI.Tests
             Assert.That(screen.Words(), Does.Contain("QUARTER-FINALS").And.Contain("SEMI-FINALS").And.Contain("FINAL").And.Contain("PLACE 3").And.Contain("FREE PASS"));
         }
 
+        [TestCase("paid_lost", "SEE THE TREE")]
+        [TestCase("paid_over", "SEE RESULT")]
+        [TestCase("free_over", "SEE RESULT")]
+        public void TheButtonToTheTableOrTheTreeIsThereOnlyWhileAnotherTabIsOpen(string sample, string word)
+        {
+            screen.Open(sample);
+            Assert.That((screen.Page.Tab, screen.Shown("CupAct")), Is.EqualTo((CupsPage.WHO, false)), "what it opens is open: a press would do nothing");
+            screen.Page.ShowTab(CupsPage.RULES);
+            Assert.That((screen.Shown("CupAct"), screen.Caption("CupAct")), Is.EqualTo((true, word)));
+            screen.Tap("CupAct");
+            Assert.That((screen.Page.Tab, screen.Shown("CupAct")), Is.EqualTo((CupsPage.WHO, false)));
+        }
+
         [Test]
         public void TheTwelveRulesAreNumbered()
         {
@@ -365,6 +378,24 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void APageThatShowsACupKeepsItWhenTheListDoesNotCome()
+        {
+            link.ListSaid = No("net");
+            screen.Open("paid_in");
+            Assert.That((screen.Page.Cid, screen.Text("CupHead")), Is.EqualTo((PAID, "YOU ARE IN")));
+            Assert.That(screen.Words(), Does.Not.Contain(CupsRules.NO_NET));
+            Assert.That(link.Asked, Does.Not.Contain("leave the door"));
+            link.ListSaid = Cups("list");
+            link.Asked.Clear();
+            screen.After(6);
+            Assert.That(link.Asked, Does.Contain("list"), "it is asked for again by itself");
+            Assert.That(screen.Page.Cid, Is.EqualTo(PAID));
+            link.ListSaid = No("off", true);
+            screen.After(31);
+            Assert.That(screen.Words(), Does.Contain(CupsRules.NO_CUPS), "the cups are off: that is said");
+        }
+
+        [Test]
         public void AfterItsMatchTheCupsPageComesBack()
         {
             CupsHooks.Played = PAID;
@@ -376,6 +407,21 @@ namespace WolfArena.UI.Tests
             screen.Lobby.Dialogs.Notice("A", "B");
             CupsHooks.Reopen(screen.Lobby, PAID);
             Assert.That(screen.Page, Is.Null, "not over a window that is open");
+            VisualElement notice = screen.Modal;
+            Assert.That((CupsHooks.AfterNotice(screen.Lobby, PAID, notice), screen.Page), Is.EqualTo((false, (CupsPage)null)), "he reads the notice of his match first");
+            screen.Lobby.Dialogs.CloseModal();
+            Assert.That(CupsHooks.AfterNotice(screen.Lobby, PAID, notice), Is.True);
+            screen.Settle();
+            Assert.That(screen.Page?.Cid, Is.EqualTo(PAID), "and then his cup");
+            screen.Lobby.Dialogs.OpenPage("ANOTHER PAGE", false);
+            Assert.That(CupsHooks.AfterNotice(screen.Lobby, PAID, notice), Is.True);
+            Assert.That(screen.Page, Is.Null, "he went on to another page: his stays");
+            screen.Lobby.Dialogs.CloseModal();
+            CupsHooks.Played = CupsHooks.FOUND;
+            CupsHooks.Back(screen.Lobby);
+            CupsHooks.Reopen(screen.Lobby, "");         // (a match found again after the app was closed: its cup is the one he is in)
+            screen.Settle();
+            Assert.That(link.ListSaid.List.Find(c => c.Cid == screen.Page?.Cid)?.Mine, Is.True);
         }
 
         // ------------------------------------------------------------------ by itself, and still

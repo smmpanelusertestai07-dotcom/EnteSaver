@@ -46,6 +46,8 @@ export const SHOP_READY_S = 3;
 const STATUS = { UP: 0, KNOCKED: 1, OUT: 2 };
 const ZONE_DPS = [5, 10, 20];            // arena.gd _update_zone: < 10 s outside, < 20 s, after
 const ZONE_TELL_S = 1;                   // zone damage is told (HURT) once a second
+const START_DEEP = 6, START_HALF = 3;    // m: a start room behind the hall's end wall, its depth and half its width (map_builder.gd AL_D, AL_HW)
+const ZONE_BEYOND = 1.8;                 // m: the zone starts this far beyond the farthest floor of the hall (RoundRules.ZONE_BEYOND)
 const STEP_S = 0.45;                     // a running fighter's footstep (NOISE)
 const STEP_SPEED = 2.2;                  // m/s: slower is quiet
 const MAX_FRAGS = 64;
@@ -54,6 +56,17 @@ const N = C.N;
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const lerp = (a, b, t) => a + (b - a) * t;
+
+/**
+ * The zone's radius at the start of a round: just beyond the farthest floor (a corner of the hall, or of a start room), so that it
+ * is on its way as soon as stage 2 begins; never more than the map's own number, and that alone for a map without start rooms.
+ */
+export function zoneStartFor(map) {
+  if (!map.spawn_a) return map.zone_start_radius;
+  const K = map.constants;
+  const farthest = Math.max(Math.hypot(K.HX, K.HZ), Math.hypot(K.HX + START_DEEP, Math.abs(map.spawn_a[2]) + START_HALF));
+  return Math.min(map.zone_start_radius, farthest + ZONE_BEYOND);
+}
 
 // ---------------------------------------------------------------- the room's rules (room_rules.gd)
 
@@ -221,7 +234,7 @@ export class Match {
     this.picks = new Map();                       // pick round -> weapon index (the cooldowns)
     this.zoneFrom = { x: this.map.zone_center[0], z: this.map.zone_center[2] };
     this.zoneTo = { x: this.zoneFrom.x, z: this.zoneFrom.z };
-    this.zoneStartR = this.map.zone_start_radius;
+    this.zoneStartR = zoneStartFor(this.map);
     this.zoneR = this.zoneStartR;
     this.zoneX = this.zoneFrom.x; this.zoneZ = this.zoneFrom.z;
     this.fightStart = 0;
@@ -641,7 +654,8 @@ export class Match {
     for (const f of this.fighters) {
       if (!f || !f.alive) continue;
       const b = f.m.body;
-      if (Math.hypot(b.x - this.zoneX, b.z - this.zoneZ) <= this.zoneR) continue;
+      f.inFlood = Math.hypot(b.x - this.zoneX, b.z - this.zoneZ) > this.zoneR;
+      if (!f.inFlood) continue;
       f.outside += DT;
       const dps = ZONE_DPS[f.outside < 10 ? 0 : f.outside < 20 ? 1 : 2];
       const dealt = C.takeDamage(this, f, dps * DT, C.ZONE.STORM, null, C.CAUSE.ZONE);

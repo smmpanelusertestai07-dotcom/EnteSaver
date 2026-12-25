@@ -93,7 +93,7 @@ namespace WolfArena.Net.Protocol.Tests
         // the settings' rows that came after the Godot game's version 12
         static readonly Dictionary<string, object> NewRows = new Dictionary<string, object>
         {
-            { "enemy_outline", true }, { "team_names", true }, { "kill_feed_full", true }, { "scoreboard_hold", false }, { "vibrate_enemy_shots", false },
+            { "enemy_outline", true }, { "team_names", true }, { "auto_calls", true }, { "kill_feed_full", true }, { "scoreboard_hold", false }, { "vibrate_enemy_shots", false },
         };
 
         // the lines of a settings file but the new rows (the last line's missing comma does not count)

@@ -83,8 +83,13 @@ namespace WolfArena.Net.Protocol
             "GOOD LUCK!", "GOOD GAME", "SEE YOU TOMORROW");
         /// The match's quick-chat bubble (round 8, HudNet): a DUO / SQUAD's own team set (ids from TEAM_BASE),
         /// and the stickers (ids 0..5); both travel as ids, never as text: each phone shows its own copy.
-        public static readonly ReadOnlyCollection<string> TEAM_QUICK = Texts("NEED BACKUP", "ENEMY HERE", "ON MY WAY", "FALL BACK", "COVER ME", "NICE ONE", "HOLD", "PUSH NOW");
+        public static readonly ReadOnlyCollection<string> TEAM_QUICK = Texts("NEED BACKUP", "ENEMY HERE", "ON MY WAY", "FALL BACK", "COVER ME", "NICE ONE", "HOLD", "PUSH NOW",
+            "THANKS", "SORRY", "ONE DOWN", "LOW HP");     // [Unity] from THANKS on this game's own: a game that does not know a number drops it
         public const long TEAM_BASE = 100;
+        /// [Unity] What a player who lies knocked down calls to his side: CALL in the match says it, no button of the bubble. A game
+        /// that does not know the number drops it.
+        public const long DOWN_HERE = 112;
+        const string DownHereText = "DOWN HERE";
         public static readonly ReadOnlyCollection<string> STICKERS = Texts("THUMBS UP", "LAUGH", "ANGRY", "CRY", "WAVE", "GG");
         public const string CHAT_PATH = "user://chat.json";
         public const long MAX_AGE_S = 30 * 86400;       // a waiting message older than this is dropped (Cloud.REQUEST_MAX_AGE_S)
@@ -123,7 +128,7 @@ namespace WolfArena.Net.Protocol
 
         // --- the match chat's words -------------------------------------------------------------------------------
 
-        /// A quick phrase's text by its id (QUICK, or TEAM_QUICK from TEAM_BASE); "" for any other id.
+        /// A quick phrase's text by its id (QUICK, TEAM_QUICK from TEAM_BASE, or DOWN_HERE); "" for any other id.
         public static string QuickText(object id)
         {
             if (!Whole(id))
@@ -133,7 +138,7 @@ namespace WolfArena.Net.Protocol
                 return QUICK[(int)i];
             if (i >= TEAM_BASE && i < TEAM_BASE + TEAM_QUICK.Count)
                 return TEAM_QUICK[(int)(i - TEAM_BASE)];
-            return "";
+            return i == DOWN_HERE ? DownHereText : "";
         }
 
         /// Whether a sticker id is one this game has.

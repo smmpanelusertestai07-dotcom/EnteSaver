@@ -66,16 +66,20 @@ namespace WolfArena.Game
             if (detourT > 0.0)
             {
                 detourT -= delta;
-                point = detour;
+                if (OnItsDetour())
+                    point = detour;
             }
             // Sprint when the destination is far and nothing is in sight (like players running in).
             motion.Sprinting = !SeeTarget && motion.Position.DistanceTo(point) > SPRINT_FAR_M && motion.Stance == MotionStance.Stand
                                && !motion.Healing;
-            if (!NavReady)
+            bool round = walksRound && detourT > 0.0;
+            if (!NavReady || round && Flat(motion.Position, point) < WALL_NEAR_M)
             {
                 GVec3 dir = point - motion.Position;
                 dir.y = 0f;
                 SetMoveWorld(dir);
+                if (detourT <= 0.0)
+                    MindTheWall(dir, delta);
                 return;
             }
             BotNavAgent a = Agent;
@@ -90,6 +94,8 @@ namespace WolfArena.Game
             GVec3 dir2 = next - motion.Position;
             dir2.y = 0f;
             SetMoveWorld(dir2);
+            if (detourT <= 0.0)
+                MindTheWall(dir2, delta);
         }
 
         /// <summary>
@@ -128,7 +134,7 @@ namespace WolfArena.Game
         /// _start_detour(): a detour point about 2.5 m to the side of the way the bot was going (its next waypoint, else
         /// its facing) and 0.5 m back, on the navigation mesh, to the side the strafe holds (it flips at each snag), walked
         /// to for DETOUR_S before the path is asked again. Nothing without an arena. Not in the Godot game: a shield wall is walked
-        /// round (RoundTheWall), and a side that the map shuts (between the walls of a coach) is none: the other one, or back.
+        /// round or shot down (Bot.Walls.cs), and a side that the map shuts (between the walls of a coach) is none: the other one, or back.
         /// </summary>
         void StartDetour()
         {
@@ -142,7 +148,9 @@ namespace WolfArena.Game
             if (ahead.Length() < 0.1)
                 ahead = BotSteer.RotY(motion.AimYaw, GVec3.FORWARD);
             ahead = ahead.Normalized();
-            if (RoundTheWall(ahead))
+            walksRound = false;
+            past = GVec3.INF;
+            if (MeetsAWall(ahead, WALL_AHEAD_M, WALL_TOUCH_M))
                 return;
             GVec3 side = new GVec3(-ahead.z, 0f, ahead.x) * (StrafeDir >= 0.0 ? 1f : -1f);
             Vector3 from = W(motion.Position + GVec3.UP * 0.6f);
@@ -154,44 +162,8 @@ namespace WolfArena.Game
 
         GVec3 goesTo = GVec3.INF;       // where it goes, past any detour
 
-        // The game's own (Tools/ported_from/brain.txt): so far a side must be free of the map for a detour (m); so near ahead a shield wall
-        // is what holds it up, half its length, how far beside its middle and how far before or behind it a bot comes past (m); and how
-        // fast it is at least on its way there (m/s), and the longest that takes (s).
-        const float SIDE_FREE_M = 1.5f, WALL_AHEAD_M = 1.6f, WALL_HALF_M = 1.6f, WALL_PAST_M = 2.5f, WALL_OFF_M = 0.6f;
-        const double WALL_SPEED = 4.0, WALL_MOST_S = 1.6;
-
-        // A shield wall in its way, which the mesh does not know: to its end that is the shorter way, on the side it stands on, and once
-        // it stands beside it past it; an end that the map shuts is none. False: no wall is there, or no way round it.
-        bool RoundTheWall(GVec3 ahead)
-        {
-            Vector3 from = W(motion.Position + GVec3.UP * 0.6f);
-            if (!Trace(from, WDir(ahead), WALL_AHEAD_M, 1 << Layers.Shield, out RaycastHit hit))
-                return false;
-            ShieldWall wall = hit.collider.GetComponentInParent<ShieldWall>();
-            if (wall == null)
-                return false;
-            Transform t = wall.transform;
-            GVec3 mid = G(t.position), along = G(t.position + t.right) - mid, over = G(t.position + t.forward) - mid;
-            GVec3 me = motion.Position - mid, goal = goesTo != GVec3.INF ? goesTo - mid : me + ahead * 5f, best = GVec3.INF;
-            bool beside = GMath.Absf(me.Dot(along)) > WALL_HALF_M;
-            float off = me.Dot(over) >= 0f != beside ? WALL_OFF_M : -WALL_OFF_M;
-            double least = double.PositiveInfinity;
-            for (int i = -1; i <= 1; i += 2)
-            {
-                GVec3 end = along * (i * WALL_PAST_M) + over * off, way = end - me;
-                way.y = 0f;
-                double all = Flat(end, me) + Flat(goal, end);
-                if (all >= least || Trace(from, WDir(way), (float)way.Length() + 0.4f, 1 << Layers.World, out _))
-                    continue;
-                least = all;
-                best = end;
-            }
-            if (best == GVec3.INF)
-                return false;
-            detour = NavPoint(mid + best);
-            detourT = GMath.Clampf(Flat(best, me) / WALL_SPEED + 0.2, BotRules.DETOUR_S, WALL_MOST_S);
-            return true;
-        }
+        // The game's own (Tools/ported_from/brain.txt): so far a side must be free of the map for a detour (m).
+        const float SIDE_FREE_M = 1.5f;
 
         // how far apart two places are over the floor (m)
         static double Flat(GVec3 a, GVec3 b)
@@ -228,18 +200,36 @@ namespace WolfArena.Game
                     if (motion.OnFloor && (Zone.Goal != GVec3.INF || rng.Randf() < 0.3))
                         motion.WantJump = true;
                     Zone.GoalTimer = 0.0;       // and pick a fresh spot inside the zone
+                    if (State == BotRules.S.COVER)
+                        CoverOutOfReach();
                 }
                 stuckTimer = 0.0;
                 lastPos = motion.Position;
             }
         }
 
+        // The game's own (Tools/ported_from/brain.txt): held up a second time on its way to the same cover, it heals where it stands.
+        void CoverOutOfReach()
+        {
+            bool again = heldFrom == CoverPoint;
+            heldFrom = again ? GVec3.INF : CoverPoint;
+            if (!again)
+                return;
+            CoverPoint = GVec3.INF;
+            State = BotRules.S.HEAL;
+            motion.MoveDir = GVec2.ZERO;
+        }
+
+        GVec3 heldFrom = GVec3.INF;     // the cover it was held up on its way to
+
         // reset_for_round: _stuck_timer = 0.0, _last_pos = pos, _detour_t = 0.0 (the motion's reset placed it)
         partial void ResetMoves()
         {
+            heldFrom = GVec3.INF;
             stuckTimer = 0.0;
             lastPos = motion.Position;
             detourT = 0.0;
+            ResetWalls();
         }
 
         // --- the navigation mesh ----------------------------------------------------------------------------------

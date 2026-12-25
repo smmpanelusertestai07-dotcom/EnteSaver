@@ -1,5 +1,5 @@
-// A shot's fire at the muzzle, the game's own (Tools/ported_from/own_look.txt): one star of the picture and not all four of it, chosen
-// and turned by chance, as big as the gun's kind asks, seen in two pictures at least at every picture rate and some 67 ms long,
+// A shot's fire at the muzzle, the game's own (Tools/ported_from/own_look.txt): one full burst of the picture and not all four of it,
+// chosen by chance, its long tongue along the barrel as one sees it, as big as the gun's kind asks, seen in two pictures at least at every picture rate and some 67 ms long,
 // at the muzzle of a gun that moves, never large in the picture however near the camera is, one a gun at a time, and nothing
 // allocated for it. What of it is still Godot's: EffectsTests (its place, its light).
 using System;
@@ -19,6 +19,7 @@ namespace WolfArena.Game.Tests.World
         GameObject ctx;
         Func<float> keepRandf;
         bool keepLights;
+        Camera keepCamera;
 
         [SetUp]
         public void SetUp()
@@ -26,6 +27,7 @@ namespace WolfArena.Game.Tests.World
             DropRunners();
             keepRandf = Effects.Randf;
             keepLights = Effects.LightsEnabled;
+            keepCamera = CharacterModel.DetailCamera;
             var random = new System.Random(7);
             Effects.Randf = () => (float)random.NextDouble();
             Effects.LightsEnabled = false;
@@ -39,6 +41,7 @@ namespace WolfArena.Game.Tests.World
             UnityEngine.Object.DestroyImmediate(ctx);
             Effects.Randf = keepRandf;
             Effects.LightsEnabled = keepLights;
+            CharacterModel.DetailCamera = keepCamera;
         }
 
         static void DropRunners()
@@ -95,7 +98,106 @@ namespace WolfArena.Game.Tests.World
             Material whole = Effects.FlashMat(false), late = Effects.FlashMat(true);
             Assert.That((whole.GetFloat("_Billboard"), late.GetFloat("_Billboard")), Is.EqualTo((3f, 3f)), "the program that keeps its turn");
             Assert.That((Effects.Adds(whole), Effects.Adds(late)), Is.EqualTo((false, false)), "drawn over a bright wall, not added to it");
-            Assert.That(late.GetVector("_BaseColor").w, Is.LessThan(0.7f), "thinner in its later half");
+            Assert.That((whole.GetVector("_BaseColor").w, late.GetVector("_BaseColor").w), Is.EqualTo((1f, Effects.FLASH_LATE_ALPHA)), "a little thinner in its later half");
+        }
+
+        /// The way on the screen from the muzzle along its barrel, by the camera's own projection (degrees from the right, against the clock).
+        static float OnTheScreen(Camera cam, Vector3 at, Vector3 dir)
+        {
+            Vector3 a = cam.WorldToViewportPoint(at), b = cam.WorldToViewportPoint(at + dir * 0.01f);
+            return Mathf.Atan2(b.y - a.y, (b.x - a.x) * cam.aspect) * Mathf.Rad2Deg;
+        }
+
+        [Test]
+        public void ItsLongTongueLiesAlongTheBarrelAsOneSeesIt()
+        {
+            EffectsRunner r = Runner();
+            var go = new GameObject("Eye");
+            Camera cam = go.AddComponent<Camera>();
+            cam.fieldOfView = 60f;
+            cam.aspect = 20f / 9f;
+            CharacterModel.DetailCamera = cam;
+            int along = 0, free = 0;
+            var anyWay = new List<float>();
+            foreach (Vector3 look in new[] { Vector3.zero, new Vector3(12f, 70f, 0f), new Vector3(-20f, 200f, 0f) })
+            {
+                go.transform.SetPositionAndRotation(new Vector3(3f, 1.6f, -2f), Quaternion.Euler(look));
+                foreach (Vector3 seen in new[] { new Vector3(-0.45f, -0.22f, 4f), new Vector3(0f, 0f, 8f), new Vector3(7f, -1f, 12f), new Vector3(-9f, 2f, 20f) })
+                    for (int yaw = 0; yaw < 360; yaw += 15)
+                    {
+                        Vector3 muzzle = go.transform.TransformPoint(seen), dir = Quaternion.Euler(-8f, yaw, 0f) * Vector3.forward;
+                        Effects.MuzzleFlash(ctx.transform, muzzle, dir);
+                        r.Tick(1.0 / 60.0);
+                        Transform f = Seen(r)[0].transform;
+                        float turn = f.localEulerAngles.z, off = Vector3.Angle(dir, muzzle - go.transform.position);
+                        if (off > Effects.FLASH_END_ON + 0.01f && off < 180f - Effects.FLASH_END_ON - 0.01f)
+                        {
+                            along++;
+                            Assert.That(Mathf.Abs(Mathf.DeltaAngle(turn, OnTheScreen(cam, muzzle, dir))), Is.LessThan(Effects.FLASH_LOOSE + 1.5f),
+                                look + ", a gun at " + seen + " that points " + yaw);
+                        }
+                        else if (off < Effects.FLASH_END_ON - 0.01f || off > 180f - Effects.FLASH_END_ON + 0.01f)
+                        {
+                            free++;
+                            anyWay.Add(turn);
+                        }
+                        go.transform.Rotate(0f, 0f, 40f);          // (it keeps the turn it was first seen with)
+                        r.Tick(1.0 / 60.0);
+                        Assert.That(Mathf.DeltaAngle(f.localEulerAngles.z, turn), Is.EqualTo(0f).Within(0.01f));
+                        go.transform.Rotate(0f, 0f, -40f);
+                        r.Tick(1.0);
+                        r.Tick(1.0);
+                    }
+            }
+            TestContext.WriteLine(along + " along their barrels, " + free + " toward the eye or away from it");
+            Assert.That(along, Is.GreaterThan(150));
+            Assert.That(free, Is.GreaterThan(15));
+            anyWay.Sort();
+            Assert.That(anyWay[0] < 60f && anyWay[anyWay.Count - 1] > 300f, Is.True, "end on: any way round");
+            UnityEngine.Object.DestroyImmediate(go);
+        }
+
+        /// The picture itself: every quarter one burst that fills it, nearly white over half its width, with its longest reach to the
+        /// right, and nothing at the quarter's rim, where the next one begins.
+        [Test]
+        public void ThePictureIsFourFullBursts_EachWithItsTongueToTheRight()
+        {
+            var t = new Texture2D(2, 2);
+            Assert.That(t.LoadImage(System.IO.File.ReadAllBytes(System.IO.Path.Combine(Application.dataPath, "WolfArena/Resources/Art/Textures/muzzle_flash.png"))), Is.True);
+            Color32[] px = t.GetPixels32();
+            int cell = t.width / 2;
+            Assert.That((t.width, t.height), Is.EqualTo((256, 256)));
+            for (int k = 0; k < 4; k++)
+            {
+                int left = cell, right = 0, hotLeft = cell, hotRight = 0, low = cell, high = 0;
+                double sx = 0.0, sy = 0.0, n = 0.0;
+                for (int y = 0; y < cell; y++)
+                    for (int x = 0; x < cell; x++)
+                    {
+                        Color32 c = px[(k / 2 * cell + y) * t.width + k % 2 * cell + x];
+                        if (x == 0 || y == 0 || x == cell - 1 || y == cell - 1)
+                            Assert.That(c.a, Is.LessThan(6), k + ": its rim");
+                        if (c.a < 128)
+                            continue;
+                        (left, right) = (Mathf.Min(left, x), Mathf.Max(right, x));
+                        (low, high) = (Mathf.Min(low, y), Mathf.Max(high, y));
+                        if (c.a > 240 && c.r > 250 && c.g > 230 && c.b > 190)
+                        {
+                            (hotLeft, hotRight) = (Mathf.Min(hotLeft, x), Mathf.Max(hotRight, x));
+                            sx += x;
+                            sy += y;
+                            n++;
+                        }
+                    }
+                TestContext.WriteLine("burst " + k + ": " + (right - left + 1) + " x " + (high - low + 1) + " of " + cell + ", hot " + (hotRight - hotLeft + 1) + " wide, " + n + " pixels");
+                Assert.That(right - left + 1, Is.GreaterThanOrEqualTo(0.85f * cell), k + ": it fills its quarter");
+                Assert.That(high - low + 1, Is.GreaterThanOrEqualTo(0.65f * cell), k + ": it fills its quarter");
+                Assert.That(hotRight - hotLeft + 1, Is.GreaterThanOrEqualTo(0.45f * cell), k + ": hot");
+                Assert.That(n, Is.GreaterThanOrEqualTo(0.09 * cell * cell), k + ": hot");
+                double mx = sx / n, my = sy / n;
+                Assert.That(right - mx, Is.GreaterThan(1.05 * Math.Max(mx - left, Math.Max(high - my, my - low))), k + ": the tongue is to the right");
+            }
+            UnityEngine.Object.DestroyImmediate(t);
         }
 
         static Rect Extent(Vector2[] uv)
@@ -129,7 +231,7 @@ namespace WolfArena.Game.Tests.World
                     if (seen[0].GetComponent<MeshRenderer>().sharedMaterial == Effects.FlashMat(true))
                     {
                         late++;
-                        Assert.That(seen[0].transform.localScale.x, Is.LessThan(Effects.FLASH_MIDDLE * 0.8f), "smaller, too");
+                        Assert.That(seen[0].transform.localScale.x, Is.EqualTo(Effects.FLASH_MIDDLE * Effects.FLASH_LATE_SIZE).Within(1e-5f), "smaller, too");
                     }
                 }
                 double ms = pictures * frame * 1000.0;

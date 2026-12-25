@@ -78,8 +78,12 @@ NEW IN UNITY, no Godot source (the game's own look): THE FOUR MEMBERS
 NEW IN UNITY, no Godot source (the game's own look): THE MATCH SCREEN'S MARKS
   HudDraw's colours (their names stay): what is on or chosen, in place of three yellows -> light teal 3FE0C5 (GOLD,
   YELLOW, ON_INK); danger, a headshot's number and the last seconds -> E8452C (RED, DMG_HEAD); a headshot's line in
-  the list of eliminations and the last rounds in a magazine -> FF7D66 (FEED_HEAD, AMMO_LOW; the marks of a hit: cross.txt);
-  a body hit's number -> cream F3EBD8 (DMG_BODY); an elimination's verb in the feed -> marigold
+  the list of eliminations -> FF7D66 (FEED_HEAD; the marks of a hit: cross.txt); the panel of the gun in hand (HUD.Draw.cs): a tick for each
+  round along its foot, for every two over 30 (Godot: one bar), marigold in the last quarter of the magazine (Godot: orange from half of it),
+  the bag's rounds in old cream CFC4AB under the gun's own (Godot: "/180" beside them), RELOADING in marigold and EMPTY in vermilion only while
+  they say something (Godot: "Reload" all the time), the fist alone where Godot has an infinity sign beside it, no line under a tile's rounds,
+  the cut corner at the lower left (Godot: the upper right);
+  a body hit's number -> a light marigold FFCC33 (DMG_BODY: cream was the crosshair's own colour); an elimination's verb in the feed -> marigold
   F0A21C in the bold face (FEED_ELIM: a reward of its kind, the one gold of this screen), KNOCKED -> cream; the health line -> F2F6F5; the grounds over the match -> 0A1A1F and 0E3B43 (PANEL_BG, SLOT_BG, CARD_BG); a
   panel's X -> cream. Blue for us and orange for them stay.
   The pick between two rounds, its cards, SELECT and the scoreboard are the menus' plates with the house cut and without

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """The sounds of a match's big moments and the menus' tap, made by this script alone (no recording, no sample): a second and a
-third kill, a knock, a round won, a round lost, the match point and a tap on wood. Mono, 44.1 kHz, 16 bit, peak -1 dB, into the
-app's Resources/Audio.
+third kill, a knock, going down oneself, a mate down, a man back on his feet, a round won, a round lost, the match point, the last
+five seconds before the flood, the counter's yes and no, and a tap on wood. Mono, 44.1 kHz, 16 bit, peak -1 dB, into the app's
+Resources/Audio.
 
     python3 make_match_sounds.py            writes them all
     python3 make_match_sounds.py --check    says how long and how loud each is and whether the file is what the script makes;
                                             writes nothing
 
-Where each is played and how loud: Arena.Round.cs, Arena.TeamRounds.cs, OnlineArenaView.cs, RoundSounds.cs."""
+Where each is played and how loud: Arena.Round.cs, Arena.TeamRounds.cs, OnlineArenaView.cs, RoundSounds.cs, HudShop.cs."""
 import os
 import sys
 import wave
@@ -67,6 +68,33 @@ def drum(t, at, high, low, fall, seed, skin=0.25):
     return np.where(t < at, 0.0, body + second) + skin * click(t, at, 300, 0.006, seed) * 0.35
 
 
+def board(t, at, freq):
+    """A knuckle on a hollow board: four tones that are over at once."""
+    u = np.maximum(t - at, 0.0)
+    y = np.zeros(len(t))
+    for up, strong, fall in ((1.0, 1.0, 0.045), (2.3, 0.5, 0.022), (3.9, 0.28, 0.012), (6.1, 0.12, 0.006)):
+        y += strong * np.sin(2 * np.pi * freq * up * u) * np.exp(-u / fall)
+    return np.where(t < at, 0.0, y * np.minimum(u / 0.0006, 1.0))
+
+
+def sink(t, at, high, low, fast, fall, on=0.02, over=(0.34, 0.12)):
+    """A soft tone that sinks from `high` to `low` Hz (`fast` s: how soon) and dies away (`fall` s). `over`: how strong its octave
+    and the tones over it are (a phone's small speaker has nothing under 300 Hz: there the ear hears a low tone by these)."""
+    u = np.maximum(t - at, 0.0)
+    turn = 2 * np.pi * np.cumsum(np.where(t < at, 0.0, low + (high - low) * np.exp(-u / fast))) / RATE
+    y = np.sin(turn) + sum(strong * np.sin((k + 2) * turn + 0.4 + 0.7 * k) for k, strong in enumerate(over))
+    return np.where(t < at, 0.0, y * np.minimum(u / on, 1.0) * np.exp(-u / fall))
+
+
+def breath(t, at, come, go, low, high, seed):
+    """Air or cloth: noise between `low` and `high` Hz that comes in `come` s and goes in `go` s."""
+    n = np.random.default_rng(seed).standard_normal(len(t))
+    f = np.fft.rfftfreq(len(t), 1.0 / RATE)
+    n = np.fft.irfft(np.fft.rfft(n) / (1.0 + (low / np.maximum(f, 1.0)) ** 4) / (1.0 + (f / high) ** 4), len(t))
+    u = t - at
+    return n / np.abs(n).max() * np.where(u < 0, 0.0, np.where(u < come, np.sin(np.pi / 2 * np.clip(u / come, 0, 1)) ** 2, np.exp(-(u - come) / go)))
+
+
 def hall(x, seed, size=0.35, much=0.12):
     """A little of the hall: the sound thrown back many times, duller each time."""
     n = int(size * 2.2 * RATE)
@@ -108,6 +136,52 @@ def knock():
     return hall(warm(y, 1.5), 12, 0.2, 0.08)
 
 
+def down_self():
+    """You go down: a heavy thump, and a tone that sinks an octave."""
+    t = span(0.9)
+    y = drum(t, 0.0, 150, 70, 0.10, 24, 0.12) + 0.5 * sink(t, 0.04, 220, 110, 0.20, 0.30, 0.02, (0.8, 0.6, 0.45, 0.3))
+    return hall(warm(y, 1.3), 25, 0.4, 0.13)
+
+
+def mate_down():
+    """One of yours goes down: two knocks on wood, the second lower."""
+    t = span(0.45)
+    y = 0.95 * board(t, 0.0, 520) + 1.0 * board(t, 0.15, 390)
+    return hall(warm(y, 1.1), 26, 0.3, 0.12)
+
+
+def revived():
+    """Back on his feet: a breath, then two soft notes going up."""
+    t = span(0.7)
+    y = 0.40 * breath(t, 0.0, 0.15, 0.07, 600, 3200, 27) + 0.75 * struck(t, 0.17, 392.0, BELL, 0.15, 0.5) + 1.0 * struck(t, 0.32, 587.3, BELL, 0.17, 0.45)
+    return hall(warm(y, 1.0), 28, 0.35, 0.13)
+
+
+def shop_buy():
+    """Bought: cloth, metal set down on it, a small ring."""
+    t = span(0.38)
+    y = 0.55 * breath(t, 0.0, 0.012, 0.035, 900, 6000, 29) + 0.55 * board(t, 0.05, 240) + 0.60 * struck(t, 0.055, 2100, DISC, 0.085)
+    y += 0.25 * click(t, 0.05, 1800, 0.006, 30)
+    return hall(warm(y, 1.2), 31, 0.2, 0.08)
+
+
+def shop_no():
+    """Not enough: two dull taps, close together."""
+    t = span(0.18)
+    y = np.zeros(len(t))
+    for at, strong in ((0.0, 1.0), (0.07, 0.9)):
+        u = np.maximum(t - at, 0.0)
+        y += strong * np.where(t < at, 0.0, (np.sin(2 * np.pi * 170 * u) + np.sin(2 * np.pi * 391 * u) + 0.6 * np.sin(2 * np.pi * 663 * u)) * np.exp(-u / 0.022) * np.minimum(u / 0.001, 1.0))
+        y += 0.10 * strong * click(t, at, 500, 0.003, 32)
+    return warm(y, 1.5)
+
+
+def flood_tick():
+    """One of the last seconds before the flood: a drop."""
+    t = span(0.12)
+    return warm(sink(t, 0.0, 640, 430, 0.026, 0.034, 0.002), 0.9)
+
+
 def round_won():
     """The school's bell, struck twice, and two beats on the drum."""
     t = span(1.2)
@@ -143,7 +217,9 @@ def ui_click():
 
 
 SOUNDS = (("kill_2", kill_2, 0.25), ("kill_3", kill_3, 0.3), ("knock", knock, 0.08), ("round_won", round_won, 0.35),
-          ("round_lost", round_lost, 0.45), ("match_point", match_point, 0.25), ("ui_click", ui_click, 0.02))
+          ("round_lost", round_lost, 0.45), ("match_point", match_point, 0.25), ("ui_click", ui_click, 0.02),
+          ("down_self", down_self, 0.3), ("mate_down", mate_down, 0.12), ("revived", revived, 0.2), ("shop_buy", shop_buy, 0.1),
+          ("shop_no", shop_no, 0.04), ("flood_tick", flood_tick, 0.03))
 
 
 def finished(x, out_s):
