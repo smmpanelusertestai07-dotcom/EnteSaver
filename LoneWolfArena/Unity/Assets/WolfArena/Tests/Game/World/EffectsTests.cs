@@ -604,9 +604,10 @@ namespace WolfArena.Game.Tests.World
         // ---------------------------------------------------------------- bursts
 
         /// The bursts whose look is the game's own and not Godot's (Tools/ported_from/own_look.txt): what a shield wall of sand
-        /// bags throws about, what a bullet throws up off concrete (nothing stands in the test's scene) and an explosion's smoke, all
-        /// drawn over what is behind them; dust, smoke and fire are soft puffs where Godot's are boxes. By call, burst by burst,
-        /// the material: PUFFS is Godot's own, as puffs. Everything else of them is Godot's: how many, how fast, how big, how long.
+        /// bags throws about and what a bullet throws up off concrete (nothing stands in the test's scene), all drawn over what is behind
+        /// them; dust is soft puffs where Godot's is boxes. By call, burst by burst, the material: PUFFS is Godot's own, as puffs.
+        /// Everything else of them is Godot's: how many, how fast, how big, how long. (An explosion is the game's own as a whole:
+        /// AnExplosion_FlashesBurnsSmokesAndLeavesAMark.)
         static readonly Dictionary<string, string[]> OwnMaterials = new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
             ["impact"] = new[] { Boxes(Effects.CHIP), Puffs(Effects.DUST) },
@@ -614,7 +615,6 @@ namespace WolfArena.Game.Tests.World
             ["shield_hit"] = new[] { Boxes(Effects.SAND) },
             ["shield_break"] = new[] { Boxes(Effects.JUTE), Puffs(Effects.DUST) },
             ["shield_form"] = new[] { Boxes(Effects.WATER), Boxes(Effects.WATER), Boxes(Effects.WATER), Puffs(Effects.DUST) },
-            ["explosion"] = new[] { Effects.PUFFS, Effects.PUFFS, Puffs(Effects.SMOKE) },
         };
 
         static string Boxes(Color color, bool adds = false) => Effects.MatKey(color, adds, null, false);
@@ -869,6 +869,8 @@ namespace WolfArena.Game.Tests.World
                 {
                     Dictionary<string, object> call = Obj(e);
                     string name = Str(call["call"]);
+                    if (name == "explosion")
+                        continue;
                     int first = r.Bursts.Count;
                     Call(name);
                     List<EffectBurst> made = r.Bursts.Skip(first).ToList();
@@ -1302,39 +1304,202 @@ namespace WolfArena.Game.Tests.World
 
         // ---------------------------------------------------------------- explosion, impact_kind, warm_up
 
+        /// An explosion in its order: a flash (its light on the floor and a white ball), fire and sparks with it, smoke as the fire goes; a
+        /// dark mark stays on the floor and goes in its last second. Fewer pieces than the Godot game's 78, and on LOW half of the fire
+        /// and the sparks, with eight puffs of smoke.
         [Test]
-        public void Explosion_IsGodots([Values] bool kept)
+        public void AnExplosion_FlashesBurnsSmokesAndLeavesAMark([Values] bool kept)
+        {
+            EffectsRunner r = RunnerThat(kept);
+            GameObject floor = Slab(new Vector3(0f, -0.5f, 5f), new Vector3(20f, 1f, 20f));
+            try
+            {
+                All(() =>
+                {
+                    foreach (double share in new[] { 1.0, 0.5 })
+                    {
+                        Effects.ParticleShare = share;
+                        int first = r.Bursts.Count;
+                        List<GameObject> before = Nodes(r);
+                        Effects.Explosion(ctx.transform, new Vector3(1f, 0.1f, 5f));
+                        List<EffectBurst> b = r.Bursts.Skip(first).ToList();
+                        Check(b.Select(x => x.Amount).SequenceEqual(share == 1.0 ? new[] { 1, 14, 14, 12, 8 } : new[] { 1, 7, 7, 8, 4 }),
+                            "at " + S(share) + ": " + string.Join(", ", b.Select(x => x.Amount)) + " pieces");
+                        Check(b.Sum(x => x.Amount) < 78 * share, "fewer than there were");
+                        EffectBurst ball = b[0], flame = b[1], fire = b[2], smoke = b[3], sparks = b[4];
+                        Check(b.Take(4).All(x => x.Puffs) && sparks.Streaks && b.All(x => !Effects.Adds(x.Material)), "soft puffs and streaks, drawn over the picture");
+                        // what a phone has to paint for it: less than for the 40, 20 and 18 puffs it was
+                        double paint = b.Take(4).Sum(x => x.Amount * (double)x.Size.x * x.Size.x), was = (40 * 0.12 * 0.12 + 20 * 0.25 * 0.25 + 18 * 0.6 * 0.6) * share;
+                        Check(paint < was, "less to paint: " + S(Math.Round(paint, 2)) + ", it was " + S(Math.Round(was, 2)));
+                        List<GameObject> made = Added(r, before);
+                        GameObject lit = made.FirstOrDefault(g => g.name == "BlastLight"), burn = made.FirstOrDefault(g => g.name == "Burn");
+                        Check(lit != null && burn != null, "a light on the floor and a mark");
+                        if (lit == null || burn == null)
+                            return;
+                        foreach ((GameObject g, float wide) in new[] { (lit, Effects.BLAST_LIGHT_M), (burn, Effects.BURN_M) })
+                        {
+                            Bounds at = g.GetComponent<MeshRenderer>().bounds;
+                            Check(Mathf.Abs(at.center.y - 0.012f) < 1e-4f && at.size.y < 1e-3f && Mathf.Abs(at.center.x - 1f) < 0.1f * wide, g.name + ": flat on the floor under it");
+                            Check(g.transform.localScale.x == wide && at.size.x > 0.85f * wide && at.size.x < 1.5f * wide, g.name + ": " + S(at.size.x) + " m wide");
+                        }
+                        Check(Effects.Adds(lit.GetComponent<MeshRenderer>().sharedMaterial) && !Effects.Adds(burn.GetComponent<MeshRenderer>().sharedMaterial), "light, and dark");
+                        double t = 0.0;
+                        void To(double s)
+                        {
+                            while (t < s - 1e-9)
+                            {
+                                r.Tick(DT);
+                                t += DT;
+                            }
+                        }
+                        bool Seen(GameObject g) => g != null && g.activeSelf;
+                        To(0.05);
+                        Check(Seen(lit) && ball.Showing && flame.Showing && fire.Showing && sparks.Showing && !smoke.Showing, "first the flash and the fire, no smoke yet");
+                        To(0.09);
+                        Check(!Seen(lit) && ball.Showing, "the light on the floor is a flash");
+                        To(0.19);
+                        Check(!ball.Showing && flame.Showing && smoke.Showing, "then the ball is gone and the smoke comes");
+                        To(0.55);
+                        Check(!flame.Showing && !fire.Showing && !sparks.Showing && smoke.Showing, "then there is smoke alone");
+                        To(1.5);
+                        Check(!smoke.Showing && Seen(burn), "then the mark alone");
+                        while (t < 10.8)
+                        {
+                            r.Tick(0.05);
+                            t += 0.05;
+                        }
+                        Check(Seen(burn) && Effects.Modulate(burn).a > 0.99f, "for ten seconds and more");
+                        for (int i = 0; i < 14; i++, t += 0.05)
+                            r.Tick(0.05);
+                        Check(Seen(burn) && Effects.Modulate(burn).a < 0.7f, "and then it goes");
+                        for (int i = 0; i < 20; i++)
+                            r.Tick(0.05);
+                        Check(!Seen(burn) && r.Bursts.Count == first, "all of it is over");
+                    }
+                });
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(floor);
+            }
+        }
+
+        /// The mark is no wider than what it lies on, and there is none of an explosion in the air; that lights the floor under it all the
+        /// same, if it is not too high over it.
+        [Test]
+        public void ItsMark_StaysOnWhatItLiesOn()
+        {
+            EffectsRunner r = Runner;
+            GameObject floor = Slab(new Vector3(0f, -0.5f, 5f), new Vector3(20f, 1f, 20f)), crate = Slab(new Vector3(4f, 0.6f, 5f), Vector3.one * 1.2f),
+                rail = Slab(new Vector3(-4f, 0.6f, 5f), new Vector3(0.2f, 1.2f, 3f));
+            try
+            {
+                All(() =>
+                {
+                    foreach ((Vector3 at, float mark, bool lit, string what) in new[]
+                    {
+                        (new Vector3(4.2f, 1.3f, 5f), 0.8f, true, "on a crate"), (new Vector3(-4f, 1.3f, 5f), 0f, true, "on a rail"),
+                        (new Vector3(0f, 2f, 5f), 0f, true, "in the air"), (new Vector3(0f, 5f, 5f), 0f, false, "high in the air"),
+                    })
+                    {
+                        List<GameObject> before = Nodes(r);
+                        Effects.Explosion(ctx.transform, at);
+                        List<GameObject> made = Added(r, before);
+                        GameObject burn = made.FirstOrDefault(g => g.name == "Burn");
+                        Near(burn != null ? burn.transform.localScale.x : 0f, mark, what + ": how wide its mark is", 1e-3);
+                        Check(made.Any(g => g.name == "BlastLight") == lit, what + ": its light on the floor");
+                    }
+                });
+            }
+            finally
+            {
+                foreach (GameObject g in new[] { floor, crate, rail })
+                    UnityEngine.Object.DestroyImmediate(g);
+            }
+        }
+
+        /// The flood is water: a bullet into it throws up drops and a splash where it goes in, and no dust, and leaves no hole; the shots of
+        /// a fast gun make one splash in 70 ms. An explosion throws it up high and leaves no mark. On a crate over it all is as on dry
+        /// ground.
+        [Test]
+        public void TheFlood_IsHitAsWater()
+        {
+            EffectsRunner r = Runner;
+            GameObject floor = Slab(new Vector3(0f, -0.5f, 0f), new Vector3(40f, 1f, 30f));
+            WaterSurface water = WaterSurface.Build(r.transform, WaterGround.Of(null, WaterSurface.LEVEL, new Rect(-20f, -15f, 40f, 30f)));
+            try
+            {
+                water.Place(Vector3.zero, 3f);
+                water.Drawn = true;
+                float[] Splashes()
+                {
+                    water.Frame(0.001f);
+                    return Shader.GetGlobalVectorArray(WaterSurface.SpotsId).Skip(WaterSurface.PEOPLE).Where(s => s.w > 0f).Select(s => s.w / 0.3f).ToArray();
+                }
+                All(() =>
+                {
+                    int first = r.Bursts.Count, hole = r.NextHole;
+                    Effects.Impact(ctx.transform, new Vector3(1f, 0f, 0f), Vector3.up, new Vector3(-9f, 1.3f, 0f));
+                    Check(r.NextHole == hole + 1 && r.Bursts.Count == first + 2 && Splashes().Length == 0, "inside the dry circle: chips, dust and a hole");
+                    foreach (double share in new[] { 1.0, 0.5 })
+                    {
+                        Effects.ParticleShare = share;
+                        first = r.Bursts.Count;
+                        now += 1000;
+                        Effects.Impact(ctx.transform, new Vector3(10f, 0f, 0f), Vector3.up, new Vector3(-3f, 1.3f, 0f));
+                        Check(r.NextHole == hole + 1 && r.Bursts.Count == first + 1, "in the flood: no hole, no dust");
+                        EffectBurst drops = r.Bursts[first];
+                        Check(drops.Puffs && drops.Amount == (share == 1.0 ? 5 : 3) && drops.Material.name == Puffs(Effects.WATER), "drops: " + S(drops.Amount));
+                        NearV(GodotVec.ToUnity(drops.GodotEmittedAt), new Vector3(10f - 13f * WaterSurface.LEVEL / 1.3f, WaterSurface.LEVEL, 0f), "where the shot goes in", 1e-3);
+                    }
+                    Effects.ParticleShare = 1.0;
+                    float[] seen = Splashes();
+                    Check(seen.Length == 2 && seen.All(s => Mathf.Abs(s - Effects.SHOT_SPLASH) < 1e-3f), "a small splash for each of the two: " + string.Join(", ", seen));
+                    now += 1000;
+                    for (int i = 0; i < 4; i++, now += 35)
+                        Effects.Impact(ctx.transform, new Vector3(8f + i, 0f, 0f), Vector3.up);
+                    Check(Splashes().Length == 3 + 1, "four shots in a tenth of a second: two splashes more, " + S(Splashes().Length));
+                    NearV(GodotVec.ToUnity(r.Bursts[r.Bursts.Count - 1].GodotEmittedAt), new Vector3(11f, WaterSurface.LEVEL, 0f), "no shot known: straight up", 1e-4);
+
+                    first = r.Bursts.Count;
+                    List<GameObject> before = Nodes(r);
+                    Effects.Explosion(ctx.transform, new Vector3(12f, 0.05f, 4f));
+                    List<EffectBurst> b = r.Bursts.Skip(first).ToList();
+                    Check(b[0].Material.name == Puffs(Effects.WATER) && b.Sum(x => x.Amount) < 78, "it throws up water: " + S(b.Sum(x => x.Amount)) + " pieces in all");
+                    List<GameObject> made = Added(r, before);
+                    Check(made.All(g => g.name != "Burn") && made.Any(g => g.name == "BlastLight" && Mathf.Abs(g.transform.position.y - WaterSurface.LEVEL - 0.012f) < 1e-4f),
+                        "no mark, and its light on the water");
+                    Check(Splashes().Any(s => Mathf.Abs(s - Effects.BLAST_SPLASH) < 1e-3f), "and a big splash");
+                });
+            }
+            finally
+            {
+                water.Dispose();
+                UnityEngine.Object.DestroyImmediate(floor);
+            }
+        }
+
+        static GameObject Slab(Vector3 middle, Vector3 size)
+        {
+            var g = new GameObject("Slab") { layer = Layers.World };
+            g.transform.position = middle;
+            g.AddComponent<BoxCollider>().size = size;
+            Physics.SyncTransforms();
+            return g;
+        }
+
+        [Test]
+        public void ExplosionsLight_IsGodots([Values] bool kept)
         {
             Dictionary<string, object> x = Obj(Golden["explosion"]);
             EffectsRunner r = RunnerThat(kept);
             List<GameObject> first = Nodes(r);
             Effects.Explosion(ctx.transform, U(-3f, 0.2f, -8f));
-            List<GameObject> made = Added(r, first);
-            GameObject ball = made.FirstOrDefault(g => g.name == "Fireball"), light = made.FirstOrDefault(g => g.name == "ExplosionLight");
-            Assert.IsNotNull(ball, "the ball");
+            GameObject light = Added(r, first).FirstOrDefault(g => g.name == "ExplosionLight");
             Assert.IsNotNull(light, "the light (lights on)");
             All(() =>
             {
-                Dictionary<string, object> gb = Obj(x["ball"]), mesh = Obj(gb["mesh"]), gl = Obj(x["light"]);
-                // Godot's SphereMesh of radius 0.5, height 1, 64 segments, 32 rings
-                new GodotSphere { Radius = (float)Num(mesh["radius"]), Height = (float)Num(mesh["height"]),
-                    RadialSegments = (int)Num(mesh["radial_segments"]), Rings = (int)Num(mesh["rings"]) }
-                    .Arrays(out List<Vector3> points, out _, out _, out List<int> indices);
-                Mesh bm = ball.GetComponent<MeshFilter>().sharedMesh;
-                Check(!Bool(mesh["is_hemisphere"]) && bm.vertexCount == points.Count && bm.triangles.Length == indices.Count,
-                    "the ball: Godot's SphereMesh (" + S(bm.vertexCount) + " vertices, Godot's " + S(points.Count) + ")");
-                // Godot's AABB of its vertices: 32 rings make 33 bands, none on the equator, so 0.998867 m wide, 1 m tall
-                List<object> box = Arr(mesh["aabb"]);
-                NearV(bm.bounds.size, V3(box[1]), "the ball's size", 1e-5);
-                NearV(bm.bounds.center, GodotVec.ToUnity(V3(box[0]) + V3(box[1]) * 0.5f), "the ball's centre", 1e-5);
-                Material ballMat = ball.GetComponent<MeshRenderer>().sharedMaterial;
-                Check(ballMat.name == Str(gb["material"]), "the ball's material");
-                // Godot's ball has its own copy of that material, whose alpha fades (effects.gd 7305756); the port's
-                // keeps the shared one and fades its own modulate: the same alpha drawn
-                Check(Bool(gb["own_material"]), "Godot's ball fades by its own material");
-                Check(ball.GetComponent<MeshRenderer>().shadowCastingMode == ShadowCastingMode.Off, "the ball: no shadow");
-                NearV(ball.transform.position, U(gb["position"]), "the ball's place", 1e-5);
-                Check(ball.layer == LayerOf(gb["layers"]), "the ball's layer");
+                Dictionary<string, object> gl = Obj(x["light"]);
                 Light l = light.GetComponent<Light>();
                 Color lc = Col(gl["color"]);
                 Check(l.type == LightType.Point && Math.Abs(l.color.r - lc.r) < 1e-6 && Math.Abs(l.color.g - lc.g) < 1e-6
@@ -1343,7 +1508,7 @@ namespace WolfArena.Game.Tests.World
                 Check(l.shadows == LightShadows.None && !Bool(gl["shadow"]), "the light: no shadow");
                 NearV(light.transform.position, U(gl["position"]), "the light's place", 1e-5);
                 int frame = 0;
-                double ballLife = -1.0, lightLife = -1.0;
+                double lightLife = -1.0;
                 foreach (object e in Arr(x["samples"]))
                 {
                     List<object> a = Arr(e);
@@ -1352,26 +1517,14 @@ namespace WolfArena.Game.Tests.World
                     {
                         r.Tick(DT);
                         frame++;
-                        if (ballLife < 0.0 && !There(ball))
-                            ballLife = Math.Round(frame * 0.001, 6);
                         if (lightLife < 0.0 && !There(light))
                             lightLife = Math.Round(frame * 0.001, 6);
                     }
                     string what = "at " + S(t) + " s";
-                    Check(There(ball) == (a[1] != null), what + ": the ball " + (There(ball) ? "there" : "gone"));
-                    if (There(ball) && a[1] != null)
-                    {
-                        Near(ball.transform.localScale.x, V3(a[1]).x, what + ": the ball's scale", 1e-4);
-                        // its transparency stays 0 (the Compatibility renderer does not draw it); its material's alpha
-                        // fades: the port's material alpha x its own modulate
-                        Check(Num(a[2]) == 0.0, what + ": Godot's ball keeps its transparency 0");
-                        Near(ballMat.GetVector("_BaseColor").w * Effects.Modulate(ball).a, Num(a[4]), what + ": the ball's alpha", 1e-4);
-                    }
                     Check(There(light) == (a[3] != null), what + ": the light " + (There(light) ? "there" : "gone"));
                     if (There(light) && a[3] != null)
                         Near(light.GetComponent<Light>().intensity, Num(a[3]), what + ": the light's energy", 1e-4);
                 }
-                Freed(ballLife, Num(gb["life_s"]), "the ball");
                 Freed(lightLife, Num(gl["life_s"]), "the light");
             });
         }
@@ -1447,14 +1600,15 @@ namespace WolfArena.Game.Tests.World
                 GameObject cam = made.FirstOrDefault(g => g.GetComponent<Camera>() != null);
                 List<GameObject> effects = made.Where(g => g != cam).ToList();
                 int bursts = effects.Count(g => g.name == "Burst"), lights = effects.Count(g => g.GetComponent<Light>() != null);
-                int meshes = effects.Count(g => g.name == "Tracer" || g.name == "MuzzleFlash" || g.name == "Fireball");
-                Check(bursts == Godot("CPUParticles3D"), "bursts " + S(bursts) + ", Godot's " + S(Godot("CPUParticles3D")));
+                // (the explosion is the game's own: five bursts where Godot's is three, and two flat pieces on the floor for its ball)
+                int meshes = effects.Count(g => g.name == "Tracer" || g.name == "MuzzleFlash" || g.name == "BlastLight" || g.name == "Burn") - 1;
+                Check(bursts == Godot("CPUParticles3D") + 2, "bursts " + S(bursts) + ", Godot's " + S(Godot("CPUParticles3D")));
                 Check(lights == Godot("OmniLight3D"), "lights " + S(lights) + ", Godot's " + S(Godot("OmniLight3D")));
                 Check(meshes == Godot("MeshInstance3D") - wallNodes, "meshes " + S(meshes) + ", Godot's " + S(Godot("MeshInstance3D") - wallNodes)
                     + " (and the shield wall)");
                 Check(effects.Count(g => g.name == "BulletHoles") == Godot("MultiMeshInstance3D"), "the holes' layer");
                 Check(effects.Count(g => g.name == "HitSplash") == Godot("Sprite3D"), "the splash");
-                Check(effects.Count == bursts + lights + meshes + Godot("MultiMeshInstance3D") + Godot("Sprite3D"), "nothing else");
+                Check(effects.Count == bursts + lights + meshes + 1 + Godot("MultiMeshInstance3D") + Godot("Sprite3D"), "nothing else");
                 // every one on the actors' layer, which the minimap skips
                 foreach (GameObject g in effects)
                     foreach (Transform t in g.GetComponentsInChildren<Transform>(true))
@@ -1524,11 +1678,8 @@ namespace WolfArena.Game.Tests.World
             string splashPng = Path.Combine(Application.dataPath, "WolfArena/Resources/Art/Hud/v_splat.png");
             int sw = 0, sh = 0;
             Color32[] splash = File.Exists(splashPng) ? PngTexels(splashPng, out sw, out sh) : null;
-            // the port's ball at its start; the program's sums for a sprite with Godot's splash on it (the game's own hit is a glow)
+            // the program's sums for Godot's ball and for a sprite with Godot's splash on it (the game's own have another look)
             EffectsRunner r = Runner;
-            Effects.Explosion(ctx.transform, Vector3.zero);
-            GameObject ball = r.transform.Cast<Transform>().First(c => c.name == "Fireball").gameObject;
-            Color ballModulate = Effects.Modulate(ball);
             Effects.HitSplash(ctx.transform, Vector3.zero, false);
             GameObject sp = r.transform.Cast<Transform>().First(c => c.name == "HitSplash").gameObject;
             Material splashMat = sp.GetComponent<MeshRenderer>().sharedMaterial;
@@ -1540,7 +1691,7 @@ namespace WolfArena.Game.Tests.World
                 string key = Str(p["material"]);
                 bool sprite = key == "Sprite3D";
                 Material m = sprite ? splashMat : PortMaterial(key);
-                Color modulate = sprite ? Col(p["modulate"]) : name.StartsWith("fireball", StringComparison.Ordinal) ? ballModulate : Color.white;
+                Color modulate = sprite ? Col(p["modulate"]) : Color.white;
                 Color godotModulate = Col(p["modulate"]);
                 if (Math.Abs(modulate.r - godotModulate.r) > 1e-5 || Math.Abs(modulate.g - godotModulate.g) > 1e-5
                     || Math.Abs(modulate.b - godotModulate.b) > 1e-5 || Math.Abs(modulate.a - godotModulate.a) > 1e-5)

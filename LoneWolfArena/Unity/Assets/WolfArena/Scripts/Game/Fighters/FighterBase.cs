@@ -1260,7 +1260,7 @@ namespace WolfArena.Game
                 }
                 else
                 {
-                    Effects.Impact(this, endPos, res.normal);
+                    Effects.Impact(this, endPos, res.normal, muzzle);
                     if (i == 0)
                         Effects.ImpactSound(this, endPos, col);
                 }

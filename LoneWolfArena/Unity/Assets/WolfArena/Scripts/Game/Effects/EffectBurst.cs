@@ -104,6 +104,9 @@ namespace WolfArena.Game
         /// Put by for the next burst when its time is over (EffectsRunner.Keep), or null: freed then.
         internal Action Rest;
 
+        /// It begins so long after it was made, s (an explosion's smoke, after its fire).
+        public double Wait { get; internal set; }
+
         /// Made outside the physics step (Godot: during the process, which passes by a node added while it runs):
         /// the runner's next tick leaves it out once (EffectsRunner.Tick).
         internal bool SkipTick;
@@ -220,6 +223,7 @@ namespace WolfArena.Game
             GodotGravity = new Vector3(0f, gravity, 0f);
             Material = material;
             time = 0.0;
+            Wait = 0.0;
             emitted = false;
             SkipTick = false;
             Draw(amount, puffs || streaks);
@@ -267,6 +271,11 @@ namespace WolfArena.Game
         {
             if (renderer == null)
                 return;
+            if (Wait > 0.0)
+            {
+                Wait -= delta;
+                return;
+            }
             bool first = !emitted;
             if (first)
                 Emit(rng);

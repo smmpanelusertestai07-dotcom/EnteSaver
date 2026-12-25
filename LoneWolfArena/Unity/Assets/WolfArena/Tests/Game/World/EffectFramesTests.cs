@@ -297,6 +297,8 @@ namespace WolfArena.Game.Tests.World
                     {
                         Dictionary<string, object> call = Obj(e);
                         string name = Str(call["call"]), made = Str(call["made"]);
+                        if (name == "explosion")
+                            continue;                                          // (the game's own, but for its light: below, and EffectsTests)
                         string what = S(fps) + " fps, " + name + " made in the " + made;
                         EffectsRunner r = Fresh(fps, kept);
                         var things = new List<Thing>();
@@ -380,11 +382,9 @@ namespace WolfArena.Game.Tests.World
             TestContext.WriteLine("not ported, not checked: " + string.Join(", ", skipped));
         }
 
-        /// explosion() made in a physics step: the ball's scale, the light's energy and the ball's alpha (Godot's own
-        /// material's, effects.gd 7305756; the port's shared material's x its own modulate) frame by frame (null once
-        /// freed).
+        /// explosion() made in a physics step: its light's energy frame by frame (null once freed).
         [Test]
-        public void Explosion_FrameByFrame([Values] bool kept)
+        public void ExplosionsLight_FrameByFrame([Values] bool kept)
         {
             All(() =>
             {
@@ -393,7 +393,7 @@ namespace WolfArena.Game.Tests.World
                     Dictionary<string, object> x = Obj(Golden(fps)["explosion"]);
                     string what = S(fps) + " fps";
                     EffectsRunner r = Fresh(fps, kept);
-                    GameObject ball = null, light = null;
+                    GameObject light = null;
                     foreach (object row in Arr(x["frames"]))
                     {
                         List<object> a = Arr(row);
@@ -402,22 +402,9 @@ namespace WolfArena.Game.Tests.World
                         {
                             List<GameObject> before = Nodes(r);
                             Effects.Explosion(ctx.transform, U(0f, 0.2f, -8f));
-                            foreach (GameObject go in Nodes(r).Where(g => !before.Contains(g)))
-                            {
-                                if (go.name == "Fireball")
-                                    ball = go;
-                                else if (go.name == "ExplosionLight")
-                                    light = go;
-                            }
+                            light = Nodes(r).First(g => g.name == "ExplosionLight" && !before.Contains(g));
                         });
                         string at = what + ", frame " + S(f);
-                        Check(There(ball) == (a[1] != null), at + ": the ball " + (There(ball) ? "there" : "gone"));
-                        if (There(ball) && a[1] != null)
-                        {
-                            Near(ball.transform.localScale.x, Num(a[1]), at + ": the ball's scale", 1e-5);
-                            Near(ball.GetComponent<MeshRenderer>().sharedMaterial.GetVector("_BaseColor").w * Effects.Modulate(ball).a,
-                                Num(a[3]), at + ": the ball's alpha", 1e-5);
-                        }
                         Check(There(light) == (a[2] != null), at + ": the light " + (There(light) ? "there" : "gone"));
                         if (There(light) && a[2] != null)
                             Near(light.GetComponent<Light>().intensity, Num(a[2]), at + ": the light's energy", 1e-5);

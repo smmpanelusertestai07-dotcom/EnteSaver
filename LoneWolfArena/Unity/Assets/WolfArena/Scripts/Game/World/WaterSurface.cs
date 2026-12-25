@@ -224,8 +224,11 @@ namespace WolfArena.Game.World
             return dx * dx + dz * dz > radius * radius ? LEVEL : 0f;
         }
 
-        /// Whether this place lies under it (not what stands higher than it does: a crate's top).
-        public bool Covers(Vector3 at) => LevelAt(at) > 0f && at.y < middle.y + LEVEL;
+        /// How high its surface lies (Unity's y).
+        public float Height => middle.y + LEVEL;
+
+        /// Whether this place lies under it, while there is any (not what stands higher than it does: a crate's top).
+        public bool Covers(Vector3 at) => Drawn && LevelAt(at) > 0f && at.y < Height;
 
         // ---------------------------------------------------------------- who is in it
 

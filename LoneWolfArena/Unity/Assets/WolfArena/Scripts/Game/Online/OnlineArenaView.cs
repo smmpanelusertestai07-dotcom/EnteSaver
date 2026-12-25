@@ -1098,7 +1098,7 @@ namespace WolfArena.Game.Online
             if (e.What == ShotWhat.Map || e.What == ShotWhat.Wall)
             {
                 Vector3 normal = SurfaceAt(muzzle, end, out Collider col);
-                Effects.Impact(this, end, normal);
+                Effects.Impact(this, end, normal, muzzle);
                 Effects.ImpactSound(this, end, col);
             }
             NearMiss(f, end, e.What == ShotWhat.Fighter);
@@ -1268,7 +1268,7 @@ namespace WolfArena.Game.Online
                     break;
                 case ShotWhat.Map:
                     Vector3 normal = SurfaceAt(muzzle, end, out Collider col);
-                    Effects.Impact(this, end, normal);
+                    Effects.Impact(this, end, normal, muzzle);
                     Effects.ImpactSound(this, end, col);
                     break;
             }
@@ -1310,7 +1310,7 @@ namespace WolfArena.Game.Online
                 else if (met && at.collider.GetComponentInParent<ShieldWall>() != null)
                     Effects.ShieldHit(this, end, at.normal);
                 else if (met)
-                    Effects.Impact(this, end, at.normal);
+                    Effects.Impact(this, end, at.normal, muzzle);
             }
         }
 
