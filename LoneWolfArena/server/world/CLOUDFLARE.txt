@@ -25,7 +25,8 @@ WHAT IS PUT THERE
   looked at (only the modules that belong there, no id, no key), and then it is uploaded.
   The settings are those of the world on a machine (the head of world.mjs): buying, withdrawing, gifts, paid
   rooms and the test mode are off, no payment gateway, and as many accounts as there (NEW_ACCOUNTS; all of them
-  from one address, if need be: test phones share theirs). Its three keys are made at random at the
+  from one address, if need be: test phones share theirs). The relay gives a phone only the lines the game asks
+  for, as the live one does (relay_exact_subs). Its three keys are made at random at the
   first up and are nowhere but there, as secrets of these Workers: never printed, never kept here. An update
   leaves them as they are, by name. No log is kept there (the account's logs of a day are for the live game),
   and no cron trigger is taken: the object that counts the day also has a clock, which does the sweep of wa-api
@@ -97,6 +98,11 @@ THE BRAKE
   relay go on after that, it is proved. If not: update <commit> --messages 1 --go. The live game shares that
   day, so this is never done without the owner's yes. In an account of its own none of this is a risk for it.
 
+  Nobody closes the world for the others. One caller has 600 requests a minute and gets 429 for the rest of it
+  (a phone that searches or plays makes about 60). Those, and the requests of somebody without the gate or
+  without a seat in the room he asks for, are a sum of their own that takes nothing of the day: status says how
+  many the front turned away. Their addresses are kept nowhere (cf_count.js, Callers).
+
   What the brake does not hold. A request to a closed world is still a request of the account: a phone that is
   left open makes up to 300 an hour. So is every request of somebody without the gate: he gets the empty 404,
   and at a room's address the word that this room is not there. No room's object is asked for him and next to
@@ -152,7 +158,8 @@ THE TOOL
     node world/cloudflare.mjs usage                 what the account used today of each limit (reads only)
     node world/cloudflare.mjs plan <commit>         everything up would send, and nothing sent
     node world/cloudflare.mjs up <commit> --go      the whole way, until THE WORLD IS UP
-    node world/cloudflare.mjs status                each part, the database, the day and what is left of it
+    node world/cloudflare.mjs status                each part, the database, the day and what is left of it, and
+                                                    how many matches of 1 v 1 still fit TODAY
     node world/cloudflare.mjs health                a look from outside, without an account or a match
     node world/cloudflare.mjs update <commit> --go  another commit: the address, the database, the keys stay
     node world/cloudflare.mjs down --go             all of it away: the Workers, what they keep, the database
@@ -201,9 +208,12 @@ WITH MONEY FOR A TEST (--money test)
   - Cups. A robot (cf_operator.js) keeps the next three on the list while somebody plays: every ten minutes one
     for 2 to 8 players begins, one free, the next with an entry of 10 coins. It makes them with the panel's own
     code, pays a cup out as soon as its places stand, and takes those nobody came to off the list. After a pause
-    the first one begins ten minutes after the first phone looks at the list: the game wants that long.
+    the first one begins ten minutes after the first phone looks at the list: the game wants that long. A cup
+    that has not begun 3 minutes after its start, because everybody had closed the app, is called off, and every
+    entry is back.
   - Withdrawals, from 5 diamonds. NOTHING IS EVER PAID OUT. The robot turns each one down after a minute or two
     with the words TEST WORLD: NOTHING IS PAID OUT. YOUR DIAMONDS ARE BACK, and they are.
+  - The INBOX: a gift, a prize, a withdrawal that came back. And nobody can take a name of the game's team.
   - Buying. THIS TAKES REAL RUPEES, because the gateway has no test: 1 rupee for 1 coin or 10 for 10, and no
     other pack. The text on the lobby says so.
   Buying wants the gateway's key, which no program here ever has. The owner puts it in by hand in the dashboard:
@@ -216,6 +226,23 @@ WITH MONEY FOR A TEST (--money test)
   (server/src/pay.js, webhook; server/pay/src only hands it on). Here the phone that shows the code asks for its
   order until it is paid, and the sweep of this world asks for those that were left open. The page the gateway
   opens at the end is the live game's as well, a fixed text: this world's own address is never told to anybody.
+  A payment that is confirmed only after its order was closed (a day later) gives no coins, and there is no
+  panel here to give them by hand: the owner finds it in the gateway's list by its order id or its UTR, and
+  sends the rupees back by UPI. down names the orders that are paid and open, because all that is known of them
+  goes with the database; while one is open, down --go takes nothing away (--even-with-open-orders does it all
+  the same).
+  How one sees that everything is right, after an update with --money test:
+  - The update ends with THE WORLD IS UP, and every line of its check says PASS. Those about money: "money is
+    ON for a test", "both have test coins", "buying, withdrawing and gifts are open", "the INBOX is there", "a
+    paid room by its code", "the next cups are on the list", "a cup with an entry", "a free cup". In all of them
+    every coin that goes comes back.
+  - status says money: ON FOR A TEST, that the gateway's key is there, when the robot was last at work, the cups
+    by state, how many withdrawals wait for more than 3 minutes (0 is right) and the orders, and TODAY.
+  - Whether the key is the right one only a purchase shows: 1 rupee, once, before anybody else gets the app. If
+    the game says that the payment service is busy, the Worker's live log has the reason in one line, "TranzUPI
+    made no order" (the dashboard, Workers & Pages > wolf-world-api, opened before the tap: no log is kept).
+  - After the first cup with an entry status counts it as over and paid, and a withdrawal is back within two
+    minutes, with its words in the INBOX and in TRANSACTIONS.
   It takes its part of the day like all the rest: a match of a cup or of a paid room counts as a 1 v 1 in the
   table above, and the robot's minute some rows. The scripted players do not play in such a world: they refuse
   every server on which money is on.

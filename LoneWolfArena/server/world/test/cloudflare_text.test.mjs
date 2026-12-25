@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { DAILY_COINS, START_COINS } from '../../src/config.js';
 import { GATEWAY_KEY, MONEY_TEST_SETTINGS } from '../cf_build.mjs';
+import { CALLS_A_MINUTE } from '../cf_count.js';
 import { ALLOWANCE, SHARE, SIZES, matchCost, usedOf } from '../cf_day.js';
 import { ROBOT } from '../cf_operator.js';
 import { ROOM, callsOf, free, hold, run } from '../cloudflare.mjs';
@@ -49,6 +50,15 @@ test('money for a test: the numbers of the text are those of the settings, and i
     `one for ${ROBOT.least} to ${ROBOT.most} players begins, one free, the next with an entry of ${ROBOT.entry} coins`, ROBOT.note, GATEWAY_KEY,
   ]) assert.ok(flat.includes(words), words);
   assert.deepEqual([ROBOT.apart, ROBOT.first, ROBOT.ahead, ROBOT.waits], [600000, 600000, 3, 60000]);
+  assert.ok(flat.includes(`has not begun ${ROBOT.gone / 60000} minutes after its start`));
+  assert.ok(flat.includes(`One caller has ${CALLS_A_MINUTE} requests a minute and gets 429`));
+  // (the lines of the check that the text names are those it says)
+  const [, named] = /Those about money: (.*?)\. In all of them/.exec(flat);
+  const check = read('check.mjs');
+  const quoted = [...named.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(quoted.length, 8);
+  for (const words of quoted) assert.ok(check.includes(`'${words}`), words);
+  assert.ok(readFileSync(join(SERVER, 'src/pay.js'), 'utf8').includes('TranzUPI made no order'));
   assert.deepEqual(s.packs.map((p) => `${p.coins} for ${Number(p.inr)}`), ['1 for 1', '10 for 10']);
 });
 
