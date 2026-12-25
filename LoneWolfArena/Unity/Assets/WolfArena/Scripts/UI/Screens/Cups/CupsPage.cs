@@ -233,10 +233,10 @@ namespace WolfArena.UI
                 viewSaid = said;
                 ShowCup();
             }
-            CupAct now2 = CupsRules.ActOf(View, AtDoor, looking);
+            CupAct does = CupsRules.ActOf(View, AtDoor, looking);
             if (looking && View.Next != null)
                 Enter();
-            else if (go && (now2 == CupAct.Check || now2 == CupAct.Play))
+            else if (go && (does == CupAct.Check || does == CupAct.Play))
             {
                 go = false;
                 Press();

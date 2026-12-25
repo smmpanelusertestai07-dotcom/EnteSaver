@@ -288,6 +288,9 @@ namespace WolfArena.Server.Tests
                     Assert.That(CupsRules.Rules(v.Card).Count, Is.EqualTo(12));
                     Assert.That(CupsRules.Rules(v.Card).Concat(CupsRules.HowLines(v)).Select(s => s.Length), Is.All.LessThanOrEqualTo(126));
                     Assert.That(CupsRules.Rules(v.Card)[8].StartsWith("TIES", StringComparison.Ordinal), Is.EqualTo(kind == CupsRules.LEAGUE));
+                    string all = string.Join(" ", CupsRules.Rules(v.Card));
+                    foreach (string said in new[] { "18 YEARS", "YOUR ENTRY COMES BACK", "YOUR ENTRY STAYS IN", "ALL ENTRIES COME BACK", "INTO YOUR WALLET" })
+                        Assert.That(all.Contains(said), Is.EqualTo(!v.Card.Free), said);
                 }
             Assert.That(CupsRules.HowLines(View("paid_in")).Last(), Is.EqualTo("AT LEAST 4 PLAYERS, OR THE CUP IS CALLED OFF AND EVERY ENTRY COMES BACK."));
             Assert.That(new[] { 1, 2, 3, 4 }.Select(r => CupsRules.RoundText(r, 4)), Is.EqualTo(new[] { "ROUND 1", "QUARTER-FINALS", "SEMI-FINALS", "FINAL" }));
