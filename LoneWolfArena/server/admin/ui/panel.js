@@ -2805,7 +2805,7 @@
       check() {
         const t = reason ? reason.value.trim() : '';
         if (reason && !t) throw new Problem('Write the reason.', fReason);
-        return { payload: { cid: d.cup.cid, state: d.cup.state, reason: t, ...(o.pid ? { pid: o.pid } : {}), ...(o.on === undefined ? {} : { on: o.on }) }, sig: t };
+        return { payload: { cid: d.cup.cid, state: d.cup.state, reason: t, ...(o.rev === undefined ? {} : { rev: o.rev }), ...(o.pid ? { pid: o.pid } : {}), ...(o.on === undefined ? {} : { on: o.on }) }, sig: t };
       },
       run: (p, op) => api('POST', o.call, { ...p, op }),
       fieldOf: { reason: fReason },
@@ -2859,9 +2859,22 @@
     const free = (p) =>
       cupChange(d, {
         call: 'cups/hold', pid: p.pid, on: false, reason: false, title: 'LET THE PRIZE GO', yes: 'YES, LET IT GO', said: 'Let go.',
-        top: [h('p', null, h('b', { text: p.name }), ' gets what the place brings. When no prize is held any more, the whole cup is paid at once.')],
+        top: [h('p', null, h('b', { text: p.name }), ' gets what the place brings. The cup is paid once you press PAY PRIZES.')],
       });
     const canHold = paid && (c.state === 'run' || c.state === 'done');
+    // the places are fixed and nobody is paid before a person says yes
+    const waits = paid && c.state === 'done';
+    const winners = d.players.filter((p) => p.prize > 0).sort((a, b) => a.place - b.place);
+    const sum = winners.reduce((x, p) => x + p.prize, 0);
+    const heldNow = d.players.filter((p) => p.hold && p.st === 'in');
+    const pay = () =>
+      cupChange(d, {
+        call: 'cups/pay', rev: c.rev, reason: false, title: 'PAY PRIZES', yes: `YES, PAY ${num(sum)}`, said: 'Paid.',
+        top: [
+          h('p', null, `${num(sum)} DIAMONDS to ${plural(winners.length, 'player', 'players')}, all at once. It cannot be taken back here.`),
+          kv(winners.map((p) => [`PLACE ${p.place}`, `${p.name}: ${num(p.prize)}`])),
+        ],
+      });
     const placeText = (p) => (p.place ? `place ${p.place}${p.prize ? ` · ${c.state === 'paid' ? 'won' : 'waits for'} ${num(p.prize)} DIAMONDS` : ''}` : '');
     const playerRow = (p) =>
       h(
@@ -2912,6 +2925,16 @@
           live ? button('CALL OFF', 'refund', 'btn-soft-bad', off) : null,
         ),
       ),
+      waits
+        ? card(
+            'PRIZES WAIT FOR YOUR YES',
+            'cup',
+            h('div', null, badge(`${num(sum)} DIAMONDS`, 'warm')),
+            kv(winners.map((p) => [`PLACE ${p.place}`, `${p.name}: ${num(p.prize)}`])),
+            h('p.help', { text: heldNow.length ? `The prize of ${heldNow.map((p) => p.name).join(', ')} is held: let it go or take the player out first.` : 'Look at the matches below. A player who did not play fair: TAKE OUT, and everybody below moves up.' }),
+            heldNow.length ? null : h('div.btns', null, button('PAY PRIZES', 'receipt', 'btn-primary', pay)),
+          )
+        : null,
       paid
         ? card(
             'BOOK',
@@ -4218,6 +4241,7 @@
     ['cup_out', 'TAKEN OUT OF A CUP'],
     ['cup_hold', 'PRIZE HELD'],
     ['cup_free', 'PRIZE LET GO'],
+    ['cup_pay', 'CUP PRIZES PAID'],
     ['gift_back', 'GIFT REVERSED'],
     ['gift_block', 'GIFT SWITCHES'],
     ['setting', 'Setting changed'],
@@ -4261,6 +4285,7 @@
     cup_out: ['block', ''],
     cup_hold: ['lock', 'money'],
     cup_free: ['unlock', 'money'],
+    cup_pay: ['cup', 'money'],
     gift_back: ['refund', 'money'],
     gift_block: ['toggle', 'info'],
     setting: ['settings', 'info'],
@@ -4429,7 +4454,7 @@
     if (l.action === 'setting' || l.action === 'setting_reset') return h('a.ref', { href: hrefOf('settings', { key: Object.hasOwn(SET, l.target) ? l.target : '' }), text: (SET[l.target] || { title: l.target }).title });
     // (a room, a withdrawal: its coin moves; an order: its row in COIN ORDERS)
     if (l.action === 'room_refund' || l.action.startsWith('withdrawal_')) return h('a.mono.ref', { href: hrefOf('tx', { ref: l.target }), text: l.target });
-    if (l.action === 'cup_make' || l.action === 'cup_off') return h('a.mono.ref', { href: cupHref(l.target), text: l.target });
+    if (l.action === 'cup_make' || l.action === 'cup_off' || l.action === 'cup_pay') return h('a.mono.ref', { href: cupHref(l.target), text: l.target });
     if (l.action.startsWith('order_')) return h('a.mono.ref', { href: hrefOf('tx', { tab: 'orders', q: l.target }), text: l.target });
     if (l.action === 'crash_state' && HASH_RE.test(l.target)) return h('a.mono.ref', { href: crashHref(l.target), text: l.target });
     return h('span.mono.dim', { text: l.target });

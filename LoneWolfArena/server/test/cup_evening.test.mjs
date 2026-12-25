@@ -178,6 +178,7 @@ test('an evening of three cups: every match played in a real room, and the books
     }
     await playOut();
     await cron();
+    for (const cid of [evening, night]) if (w.cup(cid).state === 'done') await w.pay(cid);     // (a person looks at it and says yes)
   }
 
   // ---- how it ended

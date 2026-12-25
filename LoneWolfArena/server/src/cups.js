@@ -279,7 +279,8 @@ export function nextStep(s, now, { shut = false, draw = drawNumber } = {}) {
     if (!here.length) return { do: 'off', why: 'nobody' };
     // (a player taken out while the prizes wait: the others move up)
     if (players.some((p) => p.st === 'out' && p.place > 0)) return { do: 'finish', ranks: ranksOf(c, players, games) };
-    return here.some((p) => p.hold === 1) ? null : { do: 'pay' };
+    // (a cup with an entry is paid after a person looked at it and said yes: payPrizes; a free one has nothing to pay)
+    return here.some((p) => p.hold === 1) || (c.entry > 0 && !c.yes) ? null : { do: 'pay' };
   }
   if (c.state === 'open') {
     if (now < c.start - CUP.CLOSE_MS) return null;
@@ -444,6 +445,15 @@ export const holdPrize = (db, cid, state, pid, on, log, tok) => [
   statement(db, `UPDATE cup_players SET hold = ?4 WHERE cid = ?1 AND pid = ?3 AND ${GATE}`, [cid, tok, pid, on ? 1 : 0]),
 ];
 
+/**
+ * PAY PRIZES: a person looked at the places and says yes. `rev`: the cup's number as his page showed it, so that he says yes to
+ * these places only (a player taken out meanwhile makes new ones, and they ask again). The next step pays all of it at once.
+ */
+export const payPrizes = (db, cid, state, rev, log, tok, now) => [
+  ownGate(db, cid, tok, log, state, ', yes = ?5', ` AND state = 'done' AND entry > 0 AND yes = 0 AND rev = ?6
+    AND NOT EXISTS (SELECT 1 FROM cup_players WHERE cid = ?1 AND hold = 1 AND st = 'in')`, now, rev),
+];
+
 /** The batch of one step. */
 export function stepStatements(db, s, step, op, now) {
   const { c } = s;
@@ -487,7 +497,7 @@ export function stepStatements(db, s, step, op, now) {
       const rows = step.ranks.map((r) => ({ p: r.pid, n: r.place, c: p.prizes.get(r.pid) }));
       return [
         // (the prizes are worked out from as many entries as the cup holds: another number would not be this cup)
-        gateOf(db, c, op, 'state = CASE WHEN (SELECT COALESCE(SUM(amt), 0) FROM cup_players WHERE cid = ?1 AND held = 1) = ?6 THEN \'done\' ELSE state END, ended = ?5', now, p.in),
+        gateOf(db, c, op, 'state = CASE WHEN (SELECT COALESCE(SUM(amt), 0) FROM cup_players WHERE cid = ?1 AND held = 1) = ?6 THEN \'done\' ELSE state END, ended = ?5, yes = 0', now, p.in),
         st(`UPDATE cup_players SET place = (SELECT json_extract(j.value, '$.n') FROM json_each(?4) j WHERE json_extract(j.value, '$.p') = cup_players.pid),
             prize = (SELECT json_extract(j.value, '$.c') FROM json_each(?4) j WHERE json_extract(j.value, '$.p') = cup_players.pid)
           WHERE cid = ?1 AND seed > 0 AND ${GATE} AND (SELECT state FROM cups WHERE cid = ?1) = 'done'`, JSON.stringify(rows)),
@@ -496,7 +506,7 @@ export function stepStatements(db, s, step, op, now) {
     case 'pay': {
       const paid = `${GATE} AND (SELECT state FROM cups WHERE cid = ?1) = 'paid'`;
       return [
-        gateOf(db, c, op, `state = CASE WHEN EXISTS (SELECT 1 FROM cup_players WHERE cid = ?1 AND hold = 1 AND st = 'in')
+        gateOf(db, c, op, `state = CASE WHEN (entry > 0 AND yes = 0) OR EXISTS (SELECT 1 FROM cup_players WHERE cid = ?1 AND hold = 1 AND st = 'in')
           OR EXISTS (SELECT 1 FROM cup_players WHERE cid = ?1 GROUP BY cid HAVING SUM(prize) > SUM(amt * held) OR SUM(prize * (1 - held)) > 0) THEN state ELSE 'paid' END`),
         // the game's part: what the cup holds and nobody won
         st(`INSERT INTO cup_book (cid, kind, amount, at) SELECT ?1, 'house', h.n, ?3

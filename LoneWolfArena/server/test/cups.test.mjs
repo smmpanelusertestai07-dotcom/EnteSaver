@@ -476,6 +476,8 @@ test('a step that is cut off in the middle did not happen: the next push does al
   left = 1;
   const before = ps.map((p) => wallet(w.env, p));
   await w.report(g.gid, { win: 0 });
+  assert.equal(await w.owner(cid2, 'pay', w.cup(cid2).rev), true);
+  await assert.rejects(w.tick(cid2));
   assert.equal(left, 0, 'one batch broke');
   assert.deepEqual(ps.map((p) => wallet(w.env, p)), before);
   w.sound();
@@ -608,6 +610,7 @@ test('RESTORE COINS in the middle of a cup: the entry comes back, and a prize go
   const [d] = await players(w.env, 1);
   await move(b, d);
   await w.report(g.gid, { win: g.a === b.id ? 0 : 1 });
+  await w.pay(two);
   assert.equal(w.cup(two).state, 'paid');
   assert.deepEqual([wallet(w.env, b).coins, wallet(w.env, d)], [0, { coins: 28, win_coins: 28, deposit: 0 }]);
   assert.deepEqual(q(w.env, "SELECT pid, d, bal FROM ledger WHERE kind = 'prize'").map((x) => [x.pid, x.d, x.bal]), [[d.id, 18, 28]]);
@@ -644,6 +647,7 @@ test('a league with an entry: 12 players, four matches each at most, never the s
     clock.set(w.cup(cid).ends);
     await w.push(cid);
   }
+  if (w.cup(cid).state === 'done') await w.pay(cid);
   assert.equal(w.cup(cid).state, 'paid');
   const page = await w.page(ps[0], cid);
   assert.deepEqual([page.players[0].name, page.players[0].place, page.players[0].prize, page.me.place, page.left], [ps[0].name, 1, page.me.prize, 1, 0]);

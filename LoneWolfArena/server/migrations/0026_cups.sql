@@ -17,6 +17,7 @@ CREATE TABLE cups (
   award TEXT NOT NULL DEFAULT '' CHECK (award IN ('', 'plate')),   -- what the winner gets besides coins; '': for honour
   rev INTEGER NOT NULL DEFAULT 0,        -- one more with every change of the cup, its players or its matches
   op TEXT NOT NULL DEFAULT '',           -- the token of the last change (the guard of its other statements)
+  yes INTEGER NOT NULL DEFAULT 0,        -- unix ms a person said the prizes may be paid (with an entry: never before that)
   players INTEGER NOT NULL DEFAULT 0,    -- how many it began with: the prizes are shared by this number
   made INTEGER NOT NULL,
   began INTEGER NOT NULL DEFAULT 0,

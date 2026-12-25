@@ -1,13 +1,14 @@
 // CUPS: the tournaments that the server runs by itself (../../src/cups.js; the rules: ../../design/CUPS.txt). The list, a
 // new cup, and one cup's whole page: its players, its table or tree, its matches and its book. The owner's changes: CALL
-// OFF (everybody gets everything back), TAKE OUT a player, HOLD A PRIZE and LET IT GO. Each is one guarded change (db.js)
+// OFF (everybody gets everything back), TAKE OUT a player, HOLD A PRIZE and LET IT GO, and PAY PRIZES: a cup with an entry is
+// paid only after a person said yes to its places. Each is one guarded change (db.js)
 // that names the state the page showed: a cup that went on meanwhile is left alone (409 "state"), and the page shows it as
 // it is now. After a change every step of the cup that is due is done at once, as any call of a player's phone does it.
 import { HttpError, ok } from './http.js';
 import { GATED, ID_RE, NEW_OP, PAGE, TID_RE, bad, change, cursorOf, newTok, opOf, page, stmt, textOf } from './db.js';
 import { Where } from './books.js';
 import { cupTables } from './runtime.js';
-import { callOff, cupOf, holdPrize, loadCup, phaseOf, pushCup, tableOf, takeOut, viewOf } from '../../src/cups.js';
+import { callOff, cupOf, holdPrize, loadCup, payPrizes, phaseOf, pushCup, tableOf, takeOut, viewOf } from '../../src/cups.js';
 import { settings } from '../../src/settings.js';
 import { sha256Hex, utf8 } from '../../src/util.js';
 
@@ -81,7 +82,7 @@ async function pageOf(db, s, now) {
   book.off = book.in - book.back - book.house - book.prize - book.held;
   const name = new Map(players.map((p) => [p.pid, p.name]));
   const seen = viewOf(s, null, now);
-  const { op, rev, ...open } = c;
+  const { op, ...open } = c;
   return {
     cup: { ...open, n: seen.cup.n, waiting: seen.cup.waiting, phase: seen.cup.phase, check: seen.cup.check, close: seen.cup.close },
     pay: seen.pay ?? null,
@@ -127,13 +128,13 @@ export async function makeCup(cx) {
 }
 
 // One of the owner's changes of a cup: its audit row, where the cup is as the page showed it and `and` (SQL of c, ?5 cid,
-// ?6 state, ?8 pid) holds, then `list`. Then the steps that are due. Answers the cup's page.
-async function changeCup(cx, { cid, state, action, target, reason, detail, and = '', pid = null, list, no }) {
+// ?6 state, ?8 pid, ?9 rev) holds, then `list`. Then the steps that are due. Answers the cup's page.
+async function changeCup(cx, { cid, state, action, target, reason, detail, and = '', pid = null, rev = null, list, no }) {
   const db = cx.env.DB;
   await tables(db);
   const op = opOf(cx.body);
   const tok = newTok();
-  const P = [op, tok, cx.now, cx.session.user, cid, state, reason, pid];
+  const P = [op, tok, cx.now, cx.session.user, cid, state, reason, pid, ...(rev === null ? [] : [rev])];
   const res = await change(
     db,
     [
@@ -197,5 +198,19 @@ export const holdCup = (cx) => {
     and: ` AND c.state IN ('run', 'done') AND c.entry > 0 AND EXISTS (SELECT 1 FROM cup_players p WHERE p.cid = c.cid AND p.pid = ?8 AND p.st = 'in' AND p.hold = ${on ? 0 : 1})`,
     list: (db, op, tok) => holdPrize(db, cid, state, pid, on, op, tok),
     no: on ? 'This prize is held already, or the player is not in the cup.' : 'This prize is not held.',
+  });
+};
+
+// POST cups/pay {cid, state, rev, op}: the prizes of a cup with an entry, after a person looked at its places. rev: the page's own
+// number of the cup: places that changed meanwhile are not paid by this press. All of it is paid at once, or nothing.
+export const payCup = (cx) => {
+  const [cid, state, rev] = [cidOf(cx.body.cid), stateOf(cx.body.state), cx.body.rev];
+  if (!Number.isInteger(rev) || rev < 0) throw bad('rev', 'Reload the page and try again.');
+  return changeCup(cx, {
+    cid, state, rev, action: 'cup_pay', target: cid, reason: '',
+    detail: ", 'prizes', (SELECT SUM(p.prize) FROM cup_players p WHERE p.cid = c.cid), 'players', (SELECT COUNT(*) FROM cup_players p WHERE p.cid = c.cid AND p.prize > 0)",
+    and: ` AND c.state = 'done' AND c.entry > 0 AND c.yes = 0 AND c.rev = ?9 AND NOT EXISTS (SELECT 1 FROM cup_players p WHERE p.cid = c.cid AND p.st = 'in' AND p.hold = 1)`,
+    list: (db, op, tok) => payPrizes(db, cid, state, rev, op, tok, cx.now),
+    no: 'The places have changed, or a prize is held: look at them, then press once more.',
   });
 };

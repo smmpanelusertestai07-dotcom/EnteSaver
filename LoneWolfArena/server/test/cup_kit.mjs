@@ -9,7 +9,7 @@ import { handle } from '../match/src/cf/room_do.js';
 import { makeMatchmakerObject } from '../match/src/cf/mm_do.js';
 import { signedJson } from '../match/src/host/sign.js';
 import { Base, FakeCtx } from '../match/test/cf_fakes.mjs';
-import { callOff, holdPrize, loadCup, nextStep, pushCup, stepStatements, takeOut } from '../src/cups.js';
+import { callOff, holdPrize, loadCup, nextStep, payPrizes, pushCup, stepStatements, takeOut } from '../src/cups.js';
 import { MIN, SEC, audit, clock, get, makeEnv, post, q, q1 } from './helpers.mjs';
 
 export const TICKET_KEY = 'test-only-ticket-key-0123456789abcdef';
@@ -18,7 +18,8 @@ const CHECK_CUPS = readFileSync(new URL('../tools/check_cups.sql', import.meta.u
 let n = 0;
 
 export function cupWorld(cfg = {}, vars = {}) {
-  const w = { made: [], down: false };
+  // person: somebody looks at the places of a cup with an entry and presses PAY PRIZES as soon as they stand (false: he does not)
+  const w = { made: [], down: false, person: true };
   const hostEnv = {
     MATCH_SERVER_KEY_CF: HOST_KEY, MATCH_TICKET_KEY: TICKET_KEY,
     ROOM: { idFromName: (name) => ({ name }), get: () => ({ make: async (config) => (w.made.push(config), true) }) },
@@ -127,7 +128,11 @@ export function cupWorld(cfg = {}, vars = {}) {
     for (;;) {
       const s = await loadCup(env, cid, Date.now());
       const step = nextStep(s, Date.now(), o);
-      if (!step) return steps;
+      if (!step) {
+        const waits = s.c.state === 'done' && s.c.entry > 0 && !s.c.yes && !s.players.some((p) => p.hold === 1 && p.st === 'in');
+        if (!waits || !w.person || !(await w.owner(cid, 'pay', s.c.rev))) return steps;
+        continue;
+      }
       steps.push(step.do);
       const token = () => String(++n).padStart(32, 'f');
       const [one, two] = [stepStatements(env.DB, s, step, token(), Date.now()), stepStatements(env.DB, s, step, token(), Date.now())];
@@ -143,13 +148,19 @@ export function cupWorld(cfg = {}, vars = {}) {
   w.owner = async (cid, what, ...args) => {
     const [op, tok] = [`op-${++n}-owner`, String(++n).padStart(32, 'e')];
     const log = w.env.DB.prepare("INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok) VALUES (?, 'owner', 'cup', ?, '{}', '', ?, ?)").bind(Date.now(), cid, op, tok);
-    const list = () => ({ off: callOff, out: takeOut, hold: holdPrize })[what](w.env.DB, cid, w.cup(cid).state, ...args, op, tok, Date.now());
+    const list = () => ({ off: callOff, out: takeOut, hold: holdPrize, pay: payPrizes })[what](w.env.DB, cid, w.cup(cid).state, ...args, op, tok, Date.now());
     const once = list();
     const r = await w.env.DB.batch([log, ...once]);
     const after = w.dump();
     if (what === 'off') await w.env.DB.batch(list());
     assert.equal(w.dump(), after, `${what}: sent twice it is done once`);
     return r[1].meta.changes === 1;
+  };
+  /** A person looks at the places of a cup with an entry and presses PAY PRIZES; then the steps that are due. */
+  w.pay = async (cid) => {
+    assert.equal(w.cup(cid).state, 'done', 'the prizes wait for him');
+    assert.equal(await w.owner(cid, 'pay', w.cup(cid).rev), true);
+    return w.push(cid);
   };
   w.tick = (cid) => pushCup(env, cid, Date.now());
   /** Every coin is somewhere: the usual audit, and the cups' own check. */

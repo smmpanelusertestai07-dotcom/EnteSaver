@@ -101,7 +101,9 @@ describe('the calls', () => {
     const last = w.games(cid)[1];
     await w.play(last.gid, by, { winner: ps[0] });
     assert.equal(w.cup(cid).state, 'done');
-    const done = await w.send('hold', { cid, state: 'done', pid: ps[0].id, on: false });
+    const free = await w.send('hold', { cid, state: 'done', pid: ps[0].id, on: false });
+    assert.deepEqual([free.status, free.cup.state, free.book.held], [200, 'done', 30], 'let go: it waits for the press');
+    const done = await w.send('pay', { cid, state: 'done', rev: free.cup.rev });
     assert.deepEqual([done.status, done.cup.state, done.book], [200, 'paid', { in: 40, back: 10, house: 3, prize: 27, held: 0, off: 0 }]);
     assert.equal(wallet(w.env, ps[0]).win_coins, 20 + 27);
     w.sound();
@@ -193,6 +195,10 @@ describe('the pages', () => {
     assert.ok(page.text().includes('PRIZES WAIT') && page.text().includes('waits for 36 DIAMONDS'));
     await page.press('LET THE PRIZE GO', row(ps[0]));
     await page.press('YES, LET IT GO');
+    assert.deepEqual([w.cup(cid).state, wallet(w.env, ps[0]).win_coins], ['done', 0]);
+    assert.ok(page.text().includes('PRIZES WAIT FOR YOUR YES'));
+    await page.press('PAY PRIZES');
+    await page.press('YES, PAY 36');
     assert.deepEqual([w.cup(cid).state, wallet(w.env, ps[0]).win_coins], ['paid', 36]);
     page = await openPage(w.env, w.b, `#/cup/${cid}`);
     assert.ok(!page.names().includes('CALL OFF'), 'over: nothing to call off');
@@ -216,6 +222,65 @@ describe('the pages', () => {
     assert.ok(page.text().includes('CALLED OFF') && page.text().includes('given back'));
     const log = await openPage(w.env, w.b, '#/log');
     for (const x of ['CUP CALLED OFF', 'TAKEN OUT OF A CUP', 'PRIZE HELD', 'PRIZE LET GO']) assert.ok(log.text().toUpperCase().includes(x), x);
+    w.sound();
+  });
+});
+
+describe('PAY PRIZES', () => {
+  test('a cup with an entry waits for a person: one press pays all of it once; places that changed ask again', async (t) => {
+    const w = await world(t);
+    w.person = false;
+    const ps = await players(w.env, 8);
+    const by = byId(ps);
+    for (const p of ps) give(w.env, p, 10, 0);
+    const cid = w.make({ entry: 10, least: 4, most: 8, start: T0 + 10 * MIN });
+    await w.join(cid, ...ps);
+    clock.set(T0 + 10 * MIN);
+    await w.push(cid);
+    while (await w.playAll(cid, by, () => 0)) await w.push(cid);
+    clock.add(5 * MIN);
+    assert.deepEqual(await w.push(cid), [], 'nothing pays by itself, however long it takes');
+    const seen = await w.one(cid);
+    assert.deepEqual([seen.cup.state, seen.cup.yes, seen.players.reduce((n, p) => n + p.prize, 0), seen.book.held], ['done', 0, 72, 80]);
+    w.sound();
+    const of = (place) => w.players(cid).find((p) => p.place === place);
+    const [first, second] = [of(1), of(2)];
+    // who did not play fair is taken out: he is shown as such, his prize goes to the next, and the old page pays nobody
+    assert.equal((await w.send('out', { cid, state: 'done', pid: first.pid, reason: 'unfair play' })).status, 200);
+    const late = await w.send('pay', { cid, state: 'done', rev: seen.cup.rev });
+    assert.deepEqual([late.status, late.err], [409, 'state']);
+    assert.deepEqual([of(1).pid, of(1).prize, w.of(cid, by.get(first.pid)).st, w.of(cid, by.get(first.pid)).why, w.of(cid, by.get(first.pid)).prize], [second.pid, 47, 'out', 'admin', 0]);
+    // a held prize holds all of it
+    let now = await w.one(cid);
+    assert.equal((await w.send('hold', { cid, state: 'done', pid: second.pid, on: true, reason: 'a look' })).status, 200);
+    now = await w.one(cid);
+    assert.equal((await w.send('pay', { cid, state: 'done', rev: now.cup.rev })).status, 409);
+    assert.equal((await w.send('hold', { cid, state: 'done', pid: second.pid, on: false })).status, 200);
+    now = await w.one(cid);
+    assert.deepEqual([now.cup.state, wallet(w.env, by.get(second.pid)).coins], ['done', 0], 'let go, it still waits for the yes');
+    const op = newOp();
+    const both = await Promise.all([w.send('pay', { cid, state: 'done', rev: now.cup.rev }, op), w.send('pay', { cid, state: 'done', rev: now.cup.rev })]);
+    assert.deepEqual(both.map((r) => r.status).sort(), [200, 409], 'two presses at once: one pays');
+    const again = await w.send('pay', { cid, state: 'done', rev: now.cup.rev }, op);
+    assert.ok([200, 409].includes(again.status));
+    assert.deepEqual([w.cup(cid).state, wallet(w.env, by.get(second.pid)).coins, w.book(cid)], ['paid', 47, { in: 80, house: 8, prize: 72 }]);
+    const logs = logRows(w.env, 'cup_pay');
+    assert.deepEqual([logs.length, logs[0].target, logs[0].detail.prizes, logs[0].detail.players], [1, cid, 72, 2]);
+    w.sound();
+  });
+
+  test('a free cup has nothing to pay and is over at once; a wrong number is refused', async (t) => {
+    const w = await world(t);
+    const ps = await players(w.env, 2);
+    const by = byId(ps);
+    const cid = w.make({ entry: 0, least: 2, most: 4, start: T0 + 10 * MIN });
+    await w.join(cid, ...ps);
+    clock.set(T0 + 10 * MIN);
+    await w.push(cid);
+    while (await w.playAll(cid, by, () => 0)) await w.push(cid);
+    assert.equal(w.cup(cid).state, 'paid');
+    assert.equal((await w.send('pay', { cid, state: 'done', rev: 'x' })).status, 400);
+    assert.equal((await w.send('pay', { cid, state: 'paid', rev: w.cup(cid).rev })).status, 409);
     w.sound();
   });
 });
