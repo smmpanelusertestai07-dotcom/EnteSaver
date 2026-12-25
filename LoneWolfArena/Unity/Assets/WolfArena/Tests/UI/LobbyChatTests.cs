@@ -206,13 +206,21 @@ namespace WolfArena.UI.Tests
             Assert.That(add.style.height.value.value, Is.EqualTo(90f));
             VisualElement dock = view.MainUi.Q("FriendDock");
             Assert.That(dock.style.marginTop.value.value, Is.EqualTo(-60f));
-            Assert.That(dock.style.height.value.value, Is.EqualTo(90f), "without the social screens ADD stands on it alone");
+            Assert.That(dock.style.height.value.value, Is.EqualTo(180f), "ADD, and the social screens' arrow under it");
+            Assert.That(UiLayout.IsVisible(view.MainUi.Q("FriendDockLine")), Is.True, "a line between the two");
             Assert.That(view.MainUi.IndexOf(dock) < view.MainUi.IndexOf(add), Is.True);
             Assert.That(UiLayout.IsVisible(add), Is.True, "alone ADD shows");
             // _build_ui's order: the bottom bar, the strip, ADD, then the hero's plate over them
             VisualElement ui = view.MainUi;
             int bar = ui.IndexOf(view.Q("BottomBar")), s = ui.IndexOf(strip), a = ui.IndexOf(add), plate = ui.IndexOf(view.HeroPlate);
             Assert.That(bar < s && s < a && a < plate, Is.True, "BottomBar " + bar + ", ChatStrip " + s + ", ADD " + a + ", HeroPlate " + plate);
+            // without the social screens ADD stands on the dock alone
+            SocialOnLobby.Leave(social);
+            social = null;
+            view.Process(FRAME);
+            Assert.That(dock.style.marginTop.value.value, Is.EqualTo(-60f));
+            Assert.That(dock.style.height.value.value, Is.EqualTo(90f));
+            Assert.That(UiLayout.IsVisible(view.MainUi.Q("FriendDockLine")), Is.False);
         }
 
         [Test]

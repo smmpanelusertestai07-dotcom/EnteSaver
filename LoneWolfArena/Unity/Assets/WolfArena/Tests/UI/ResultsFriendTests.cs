@@ -176,7 +176,8 @@ namespace WolfArena.UI.Tests
             for (int i = 0; i < 8; i++)
                 Assert.That(Plus(s, i) != null, Is.EqualTo(i == 2 || i >= 6), "seat " + i);
             Assert.That(s.Q("TeamRow_1").Q<UiButton>("Report"), Is.Not.Null, "a friend can still be reported");
-            Assert.That(Plus(s, 2).style.width.value.value, Is.GreaterThanOrEqualTo(64f));
+            Assert.That(Plus(s, 2).CustomMinimumSize, Is.EqualTo(new Vector2(68f, 44f)), "as large as the flag beside it");
+            Assert.That(s.Q("TeamRow_2").Q<UiButton>("Report").CustomMinimumSize, Is.EqualTo(new Vector2(68f, 44f)));
         }
 
         [Test]

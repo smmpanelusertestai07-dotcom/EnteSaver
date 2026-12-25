@@ -66,7 +66,7 @@ namespace WolfArena.UI.Tests
             Services.Register<AutoGraphics>(new AutoGraphics(kit.Game, null, () => 1) { Autotest = "unit" });
             online = new Online { Link = kit.Link };
             LobbyHooks.Online = online;
-            view = new Lobby();
+            view = new Lobby { Lineup = new Stage() };
             view.Ready(new Vector2(1280f, 720f));
             kit.Env.Env.PillPlace = null;
             kit.Env.Env.WardrobeOpen = null;
@@ -83,6 +83,22 @@ namespace WolfArena.UI.Tests
             GameMarks.ResetForTests();
             Loading.TopicForTest = "";
             kit.Dispose();
+        }
+
+        /// <summary>The yard the mates stand in, without a picture (their plates find no place on it).</summary>
+        sealed class Stage : ILineupStage
+        {
+            public int MemberCount { get; private set; }
+            public void ShowMembers(IReadOnlyList<(string id, int slot, string bundle)> others) => MemberCount = others.Count;
+            public void SyncLineup(bool on, bool force) { }
+            public void StepLineup(double delta, bool groupShown) { }
+            public void FrameMainView() { }
+
+            public bool PlatePoints(string id, float r, IPanel panel, out Vector2 lifted, out Vector2 feet, out Vector2 rim)
+            {
+                lifted = feet = rim = Vector2.zero;
+                return false;
+            }
         }
 
         // A team, its first one leads; those of `not` are not ready, those of `away` in another app.
