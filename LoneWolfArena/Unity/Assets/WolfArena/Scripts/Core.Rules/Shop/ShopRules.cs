@@ -1,5 +1,5 @@
 // GUN COUNTER: four against four with a counter before every round. The same rules stand in the match server's
-// server/match/src/core/shop.js; both are held by Goldens/Rules/gun_counter.json (server/match/test/make_shop_golden.mjs).
+// server/match/src/core/shop.js; both are held by Goldens/Shop/gun_counter.json (server/match/test/make_shop_golden.mjs).
 // The Godot game has no such mode. The rules in five lines:
 //  1 round 1: everybody has the pistol WREN 9 and 500 POINTS;
 //  2 a won round gives 2,000, a lost one 1,900 and 300 more for each loss in a row (2,800 at most), a kill 200; nobody has

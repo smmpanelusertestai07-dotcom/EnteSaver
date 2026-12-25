@@ -91,6 +91,7 @@ namespace WolfArena.Game.Online.Tests
             int came = 0;
             arena.CounterCame = () => came++;
             Welcome(GunMode.Counter);
+            Assert.That(arena.ModeName, Is.EqualTo("GUN COUNTER"), "on the board and in the list of matches, as offline");
             Assert.That(arena.Shop, Is.Null, "no word of it yet");
             Assert.That(arena.ShopOpen, Is.False);
             Round(MatchPhase.Prep, 2, 0, 720);
@@ -134,6 +135,7 @@ namespace WolfArena.Game.Online.Tests
         public void ARoomWithoutOneHasNoTable()
         {
             Welcome(GunMode.Pick);
+            Assert.That(arena.ModeName, Is.Not.EqualTo("GUN COUNTER"));
             Round(MatchPhase.Prep, 1, 0, 600);
             Assert.That(arena.Shop, Is.Null);
             Assert.That(arena.ShopOpen, Is.False);
