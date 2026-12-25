@@ -156,7 +156,8 @@ namespace WolfArena.UI
         /// <summary>room_create.gd radio: a choice: a small notched tag (yellow and filled when chosen, else a grey outline) before its word.</summary>
         static UiButton Radio(string text, bool on, string nodeName)
         {
-            UiButton b = Option(nodeName, text, 16, new Vector2(0f, UiKit.TOUCH_MIN), on ? UiKit.TEXT : UiKit.TEXT_DIM, (ci, size) => DrawTag(ci, size, on));
+            // (as wide as a finger needs, however short its word)
+            UiButton b = Option(nodeName, text, 16, new Vector2(UiKit.TOUCH_MIN, UiKit.TOUCH_MIN), on ? UiKit.TEXT : UiKit.TEXT_DIM, (ci, size) => DrawTag(ci, size, on));
             var room = new StyleBoxEmpty { ContentMarginLeft = 26f, ContentMarginRight = 4f };
             foreach (string s in UiButton.STYLE_NAMES)
                 b.AddThemeStyleboxOverride(s, room);

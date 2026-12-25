@@ -534,6 +534,8 @@ namespace WolfArena.Core.Rules.Motion
             // fighter.gd's collision_mask: LAYER_WORLD | LAYER_BODY | LAYER_SHIELD; a dead body's LAYER_WORLD alone
             // (die(): "nothing collides with it any more"), so a corpse is never shoved by a fighter or a wall
             body.Mask = solid ? MotionWorld.BodyMask : MotionWorld.LayerWorld;
+            if (s.Stance != Stance.Prone)
+                body.Mask |= MotionWorld.LayerStep;     // (the pallets' low steps: MapSteps)
             // fighter.gd's move_and_slide meets the other fighters' capsules too (LAYER_BODY in its collision_mask), where
             // the engine has them (BodyRoster.EngineAt: where the last physics step left them, turned as it left them);
             // without bodies_on it is the match server's motion.js step, the capsule's against the map alone

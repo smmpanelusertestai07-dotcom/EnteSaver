@@ -294,6 +294,32 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
+        public void TheMenOfATeamSetOffOneAfterTheOther()
+        {
+            Arena a = NewTeam(4);
+            ToTheFight(a);
+            for (int t = 0; t < 2; t++)
+            {
+                var waits = new List<int>();
+                for (int s = 0; s < 8; s++)
+                    if (a.SlotFighter(s) is Bot b && b.Team == t)
+                    {
+                        Assert.That(Frozen(b) || b.HoldFire, Is.False, "bot " + s + " is let go with the others");
+                        waits.Add((int)Math.Round(b.StartsIn / Arena.START_GAP_S));
+                    }
+                waits.Sort();
+                Assert.That(waits, Has.Count.EqualTo(t == 0 ? 3 : 4));
+                Assert.That(waits, Is.Unique, "no two men of a team take their first step in one tick");
+                Assert.That(waits[waits.Count - 1], Is.LessThanOrEqualTo(3), "the last one after 0.6 s");
+            }
+            for (int i = 0; i < 42; i++)                // (0.7 s; in the game each bot's own FixedUpdate)
+                for (int s = 1; s < 8; s++)
+                    ((Bot)a.SlotFighter(s)).Tick();
+            for (int s = 1; s < 8; s++)
+                Assert.That(((Bot)a.SlotFighter(s)).StartsIn, Is.Zero, "bot " + s + " has set off");
+        }
+
+        [Test]
         public void ThePlayersPickIsKeptAsTheLastPick()
         {
             Arena a = NewTeam(2);

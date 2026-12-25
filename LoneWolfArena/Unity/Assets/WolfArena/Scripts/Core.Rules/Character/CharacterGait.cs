@@ -61,11 +61,13 @@ namespace WolfArena.Core.Rules.Character
             GMath.Clampf(speed / GaitSpeeds(stance, runAuthored).y, 0.0, 1.0);
 
         /// gait_scale(): the moving cycle's time scale. Weight x scale x authored speed = speed, so the feet neither
-        /// slide nor skate; close to standstill it eases back to 1 (the idle's own pace).
-        public static double GaitScale(double speed, Stance stance, double runAuthored)
+        /// slide nor skate; close to standstill it eases back to 1 (the idle's own pace). `lies`: how far he is down on the
+        /// floor (0 to 1): the crawl's legs come to their pace on the way down and lose it on the way up, and only who lies
+        /// there whole crawls faster than GAIT_SCALE_MAX.
+        public static double GaitScale(double speed, Stance stance, double runAuthored, double lies = 1.0)
         {
             GVec2 g = GaitSpeeds(stance, runAuthored);
-            double most = stance == Stance.Prone ? CRAWL_SCALE_MAX : GAIT_SCALE_MAX;
+            double most = stance != Stance.Prone ? GAIT_SCALE_MAX : lies >= 1.0 ? CRAWL_SCALE_MAX : GMath.Lerp(1.0, GAIT_SCALE_MAX, lies);
             return GMath.Lerp(1.0, GMath.Minf(GMath.Maxf(speed, g.y) / g.x, most), GMath.Clampf(speed / 0.4, 0.0, 1.0));
         }
 

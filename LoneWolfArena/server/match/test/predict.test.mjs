@@ -22,7 +22,7 @@ import { Mover, MoveState, setStance, setSprint, doJump, DT } from '../src/core/
 import { NEAR, SOFT_PUSH, initBody, fitStance, moveBody } from '../src/core/bodies.js';
 import * as C from '../src/core/combat.js';
 import { WEAPONS, ARMOUR } from '../src/core/gen/weapons.js';
-import MAP from '../src/core/gen/map_cargo.js';
+import { MAPS } from '../src/core/rules.js';
 import { makeRoom, join, play } from './room_harness.mjs';
 
 const N = C.N;
@@ -40,7 +40,7 @@ const PUSHED_MOST = FASTEST * DT + SOFT_PUSH;
  */
 class Prediction {
   constructor(welcome) {
-    this.world = new World(MAP, 8);
+    this.world = new World(MAPS[1], 8);
     this.mover = new Mover(this.world);
     this.m = initBody(new MoveState(), welcome.you);
     this.m.ruleSpeed = welcome.speed / 100;

@@ -217,6 +217,9 @@ namespace WolfArena.App.Tests
             {
                 Assert.That(arena.SlotFighter(s).Model, Is.Not.Null, "bot " + s + "'s character model");
                 Assert.That(outfits, Does.Contain(arena.SlotFighter(s).Model.Bundle), "bot " + s + " wears a bot outfit");
+                for (int other = 0; other < s; other++)
+                    Assert.That(arena.SlotFighter(s).Model.Bundle, Is.Not.EqualTo(arena.SlotFighter(other).Model.Bundle),
+                        "fighters " + s + " and " + other + ": there are looks enough for four, so no two are dressed alike");
             }
             // apply_outlines over team_arena.gd is_enemy (ENEMY OUTLINE on, as a new install has it): the other team only; the
             // line itself is there once he is near (CharacterLineTests)

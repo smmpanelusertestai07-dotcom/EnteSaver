@@ -11,6 +11,7 @@
 
 export const LAYER_WORLD = 1;
 export const LAYER_SHIELD = 8;
+export const LAYER_STEP = 16;               // the low steps round a pallet (steps.js): under a fighter's feet alone, no shot or view meets them
 export const MASK_SIGHT = LAYER_WORLD | LAYER_SHIELD;
 
 // A box: 24 numbers. Centre, half size, its three axes (unit, world space), its AABB, layer, on.
@@ -63,25 +64,28 @@ export function shieldPanels(px, py, pz, fx, fz, shield) {
 
 export class World {
   /**
-   * @param {object} map  the generated map (boxes, barriers, map_rect)
+   * @param {object} map  the generated map (boxes, barriers, map_rect), and its steps (steps.js withSteps)
    * @param {number} wallSlots  how many shield walls can stand at once (3 boxes each)
    */
   constructor(map, wallSlots = 32) {
     this.boxCount = map.boxes.length;
     this.barrierFirst = this.boxCount;
     this.barrierCount = map.barriers.length;
-    this.wallFirst = this.barrierFirst + this.barrierCount;
+    const steps = map.steps ?? [];
+    this.stepFirst = this.barrierFirst + this.barrierCount;
+    this.wallFirst = this.stepFirst + steps.length;
     this.wallSlots = wallSlots;
     this.total = this.wallFirst + wallSlots * 3;
     this.data = new Float64Array(this.total * B);
     for (let i = 0; i < this.boxCount; i++) this._set(i, map.boxes[i], LAYER_WORLD, true);
     for (let i = 0; i < this.barrierCount; i++) this._set(this.barrierFirst + i, map.barriers[i], LAYER_WORLD, false);
+    for (let i = 0; i < steps.length; i++) this._set(this.stepFirst + i, steps[i], LAYER_STEP, true);
     this.wallUsed = new Uint8Array(wallSlots);
     // the boxes of the walls standing now, ascending: every ray and query looks only at these
     this.wallBoxes = new Int32Array(wallSlots * 3);
     this.wallBoxCount = 0;
 
-    // The grid holds the map's boxes and the barriers (they never move); the walls are looked at
+    // The grid holds the map's boxes, the barriers and the steps (they never move); the walls are looked at
     // one by one (few, short-lived).
     let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
     const d = this.data;

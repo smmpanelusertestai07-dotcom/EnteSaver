@@ -904,7 +904,7 @@ namespace WolfArena.UI.Tests
             Assert.That(game.Practice, Is.True);
             Assert.That(view.Dialogs.Modal, Is.Null);
             Assert.That(view.Match, Is.Not.Null);
-            Assert.That(view.Match.Q<Label>("MatchBadge").text, Is.EqualTo(" TRAINING "), "the dummy's card");
+            Assert.That(view.Match.Q<Label>("MatchBadge").text, Is.EqualTo(" " + GV.Str(Loading.MatchInfo(false, "", true, 1, 5)["badge"]) + " "), "the dummy's card");
         }
 
         [Test]

@@ -22,7 +22,8 @@ namespace WolfArena.Core.Rules.Tests
         public void EveryBoxOfTheMapIsInTheWorldAtItsIndexWithGodotsFloats()
         {
             MotionWorld world = MapWorld.Build();
-            Assert.That(world.Count, Is.EqualTo(MapColliders.COUNT));
+            Assert.That(world.Count, Is.EqualTo(MapWorld.Count), "and the steps after them (MapStepsTests)");
+            Assert.That(MapWorld.Build(false, false).Count, Is.EqualTo(MapColliders.COUNT), "the map as Godot has it");
             ReadOnlySpan<MapBox> boxes = MapColliders.Boxes;
             int barriers = 0;
             for (int i = 0; i < boxes.Length; i++)

@@ -70,8 +70,9 @@ namespace WolfArena.Core.Rules.Character
 
         /// <summary>How far each of its shoulders goes in where it stands without a gun (m): in the lobby, a group, the
         /// WARDROBE and on the result page, never in a match. The skeleton is one man's for everybody, so with the arms
-        /// hanging down a woman's or a slim man's shoulders are too wide on it (CharacterModel.PagePose). 0: as the clips have
-        /// them, which the Godot game's nine were made for.</summary>
+        /// hanging down a woman's or a slim man's shoulders are too wide on it (CharacterModel.PagePose), and so are those of
+        /// the five looks that are made of the pieces of character.glb. 0: as the clips have them, which the four bodies of the
+        /// Godot game were made for.</summary>
         public readonly float ShouldersIn;
 
         /// <summary>The effect around it in the lobby and the WARDROBE, by its name (Looks.AURA); "": none.</summary>
@@ -141,11 +142,11 @@ namespace WolfArena.Core.Rules.Character
         public static readonly ReadOnlyCollection<LookInfo> All = Array.AsReadOnly(new[]
         {
             //           id         name            rarity       line                                               colour (red, green, blue)  sex  body       open   bots  shoulders in, effect, in a match, light
-            new LookInfo("default", "ROOKIE",       "common",    "The classic starter look.",                       Rgb(0.80f, 0.82f, 0.86f), MAN, "",        false, 5),
-            new LookInfo("desert",  "DESERT FOX",   "rare",      "Sun-baked tactical gear.",                        Rgb(0.88f, 0.67f, 0.38f), MAN, "",        false, 1),
-            new LookInfo("neon",    "NEON STRIKER", "epic",      "Street style with a cyan edge.",                  Rgb(0.22f, 0.86f, 0.96f), MAN, "",        false, 2),
-            new LookInfo("shadow",  "SHADOW OPS",   "epic",      "Silent black-ops kit.",                           Rgb(0.92f, 0.33f, 0.30f), MAN, "",        false, 3),
-            new LookInfo("royal",   "ROYAL GOLD",   "legendary", "White and gold. Pure flex.",                      Rgb(1f, 0.74f, 0.18f),    MAN, "",        false, 4),
+            new LookInfo("default", "ROOKIE",       "common",    "The classic starter look.",                       Rgb(0.80f, 0.82f, 0.86f), MAN, "",        false, 5,  0.036f),
+            new LookInfo("desert",  "DESERT FOX",   "rare",      "Sun-baked tactical gear.",                        Rgb(0.88f, 0.67f, 0.38f), MAN, "",        false, 1,  0.036f),
+            new LookInfo("neon",    "NEON STRIKER", "epic",      "Street style with a cyan edge.",                  Rgb(0.22f, 0.86f, 0.96f), MAN, "",        false, 2,  0.036f),
+            new LookInfo("shadow",  "SHADOW OPS",   "epic",      "Silent black-ops kit.",                           Rgb(0.92f, 0.33f, 0.30f), MAN, "",        false, 3,  0.036f),
+            new LookInfo("royal",   "ROYAL GOLD",   "legendary", "White and gold. Pure flex.",                      Rgb(1f, 0.74f, 0.18f),    MAN, "",        false, 4,  0.036f),
             new LookInfo("wolf",    "NIGHT ALPHA",  "legendary", "Black and neon blue. A spirit wolf at your back.", Rgb(0.20f, 0.56f, 1f),   MAN, "hero_75", false, 0,  effect: AURA,
                          inMatch: "The blue lines of the suit glow faintly."),
             new LookInfo("blaze",   "BLAZE RUNNER", "epic",      "White hood, orange fire. Always first in.",       Rgb(1f, 0.52f, 0.12f),    MAN, "orange",  true,  6),

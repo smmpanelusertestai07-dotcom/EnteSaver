@@ -2,8 +2,9 @@
 // no room for (player.toggle_crouch / toggle_prone false: Fighter.set_stance refused it), a JUMP from prone or a crouch
 // that found no room to stand up (the player's stance_refused) and SPRINT from a crouch or prone without head room each
 // show "NO ROOM" in the middle of the screen (hud.gd _no_room: show_center("NO ROOM", 0.9, Color(1.0, 0.82, 0.22), 48)),
-// and the refused SPRINT does not run; Unity only: never in the place of another message there. Scripted fingers on a
-// 1280 x 720 canvas with the default layout, as HudTouchTests.
+// and the refused SPRINT does not run; Unity only: never in the place of another message there, and a MEDKIT with nothing
+// to heal says HEALTH IS FULL in the same way. Scripted fingers on a 1280 x 720 canvas with the default layout, as
+// HudTouchTests.
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
@@ -101,6 +102,35 @@ namespace WolfArena.UI.Hud.Tests
             Tap(CenterOf("prone"));
             Assert.That(player.Log, Does.Contain("ToggleProne"));
             AssertNoRoom("PRONE refused (Fighter.set_stance)");
+        }
+
+        /// UNITY ONLY: MEDKIT with nothing to heal says so in the same short word; a wounded man's, an empty bag's and the
+        /// second tap (it stops the heal) say nothing, and no other message is taken off the screen.
+        [Test]
+        public void AMedkitAtFullHealthSaysThatHealthIsFull()
+        {
+            player.HpNow = 140f;
+            Tap(CenterOf("medkit"));
+            Assert.That(hud.Center.Text, Is.Not.EqualTo("HEALTH IS FULL"), "wounded: the kit starts");
+            player.HealingNow = true;
+            player.HpNow = 200f;
+            Tap(CenterOf("medkit"));
+            Assert.That(hud.Center.Text, Is.Not.EqualTo("HEALTH IS FULL"), "a second tap stops it");
+            player.HealingNow = false;
+            player.MedkitsNow = 0;
+            Tap(CenterOf("medkit"));
+            Assert.That(hud.Center.Text, Is.Not.EqualTo("HEALTH IS FULL"), "no kit left: the button's 0 says it");
+            player.MedkitsNow = 2;
+            hud.ShowCenter("RAVI LEFT", 2f, Color.white, 40);
+            Tap(CenterOf("medkit"));
+            Assert.That(hud.Center.Text, Is.EqualTo("RAVI LEFT"), "another message stands");
+            hud.Process(2.5f);
+            Tap(CenterOf("medkit"));
+            HUD.CenterText c = hud.Center;
+            Assert.That(c.Text, Is.EqualTo("HEALTH IS FULL"));
+            Assert.That(c.Size, Is.EqualTo(48));
+            Assert.That(c.Dur, Is.EqualTo(0.9).Within(1e-6));
+            Assert.That(player.Log.FindAll(call => call == "UseMedkit").Count, Is.EqualTo(5), "the player is asked each time, as ever");
         }
 
         [Test]
