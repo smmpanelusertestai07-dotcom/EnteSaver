@@ -181,6 +181,7 @@ namespace WolfArena.UI
             }
             LessonStart.Take();                     // (nor is the led first round anybody's but its own match's)
             WolfArena.Game.Bay.BayStart.Take();     // (nor the big map)
+            Loading.TakeBoot();                     // (a login after this lobby does not follow the start)
             afterLesson = LessonStart.TakeNext();
             LobbyHooks.BackInLobby?.Invoke(this);
             LobbyHooks.WearAura?.Invoke(this);

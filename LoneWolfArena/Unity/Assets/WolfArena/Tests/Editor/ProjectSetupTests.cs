@@ -161,11 +161,11 @@ namespace WolfArena.EditorTools.Tests
                     var camera = roots.First(r => r.name == "Main Camera");
                     Assert.That(camera.CompareTag("MainCamera") && camera.GetComponent<Camera>() != null, Is.True, name);
                     Assert.That(roots.First(r => r.name == "SceneEntry").GetComponent<SceneEntry>(), Is.Not.Null, name);
-                    // What Godot shows where a scene draws nothing: its default clear colour, not the boot splash's.
+                    // What stands behind a page that is coming: the start's own ground (Godot's default_clear_color is a near-black).
                     var lens = camera.GetComponent<Camera>();
                     Assert.That(lens.clearFlags, Is.EqualTo(CameraClearFlags.SolidColor), name);
-                    Assert.That(lens.backgroundColor == GodotClearColor, Is.True, name + " clears to " + lens.backgroundColor);
-                    Assert.That(ProjectSetup.SceneClearColor(name) == GodotClearColor, Is.True, name);
+                    Assert.That(lens.backgroundColor == Ground, Is.True, name + " clears to " + lens.backgroundColor);
+                    Assert.That(ProjectSetup.SceneClearColor(name) == Ground, Is.True, name);
                 }
                 finally
                 {
@@ -174,9 +174,32 @@ namespace WolfArena.EditorTools.Tests
             }
         }
 
-        // project.godot environment/defaults/default_clear_color and boot_splash/bg_color.
+        // The pages' own ink, from the tap on the icon to the first page (Godot has two near-blacks: project.godot boot_splash/bg_color and
+        // environment/defaults/default_clear_color).
+        static readonly Color Ground = new Color(14f / 255f, 35f / 255f, 41f / 255f, 1f);
         static readonly Color GodotClearColor = new Color(0.02f, 0.02f, 0.03f, 1f);
-        static readonly Color GodotBootColor = new Color(0.05f, 0.05f, 0.07f, 1f);
+
+        /// The phone's own first picture, the start's picture up to its edges and every scene behind its page have one colour: nothing
+        /// flashes up, and no square is seen round the sign.
+        [Test]
+        public void TheStartHasOneColourFromItsFirstPictureOn()
+        {
+            Assert.That(PlayerSettings.SplashScreen.backgroundColor == Ground, Is.True, "the phone's own picture: " + PlayerSettings.SplashScreen.backgroundColor);
+            var picture = new Texture2D(2, 2);
+            try
+            {
+                Assert.That(picture.LoadImage(System.IO.File.ReadAllBytes(Application.dataPath + "/WolfArena/Resources/Boot/boot_splash.png")), Is.True);
+                Assert.That((picture.width, picture.height), Is.EqualTo((512, 512)));
+                Color32 ink = Ground;
+                for (int i = 0; i < 512; i++)
+                    foreach (Color32 at in new Color32[] { picture.GetPixel(i, 0), picture.GetPixel(i, 511), picture.GetPixel(0, i), picture.GetPixel(511, i) })
+                        Assert.That((at.r, at.g, at.b), Is.EqualTo((ink.r, ink.g, ink.b)), "the picture's edge at " + i);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(picture);
+            }
+        }
 
         [Test]
         public void TheBootstrapClearsToTheBootSplashColour()
@@ -186,8 +209,8 @@ namespace WolfArena.EditorTools.Tests
             {
                 var lens = scene.GetRootGameObjects().First(r => r.name == "Main Camera").GetComponent<Camera>();
                 Assert.That(lens.clearFlags, Is.EqualTo(CameraClearFlags.SolidColor));
-                Assert.That(lens.backgroundColor == GodotBootColor, Is.True, "clears to " + lens.backgroundColor);
-                Assert.That(ProjectSetup.SceneClearColor(SceneNames.Bootstrap) == GodotBootColor, Is.True);
+                Assert.That(lens.backgroundColor == Ground, Is.True, "clears to " + lens.backgroundColor);
+                Assert.That(ProjectSetup.SceneClearColor(SceneNames.Bootstrap) == Ground, Is.True);
             }
             finally
             {

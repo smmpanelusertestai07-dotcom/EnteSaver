@@ -67,7 +67,7 @@ UNITY, SERVER = GAME + "/Unity/Assets/WolfArena/", GAME + "/server/"
 SITE = SERVER + "site/pictures/"
 
 LAYER, SAFE, SEEN = 432, 264, 288   # an icon's layer (108 dp), its safe zone (66 dp), what a phone shows of it (72 dp)
-BOOT = (13, 13, 18)                 # the start picture's ground (project.godot boot_splash/bg_color)
+BOOT = (14, 35, 41)                 # the start picture's ground: the pages' ink (Unity: Palette.BootBackground)
 DARK, LIGHT = BOOT, (243, 235, 216)  # the grounds the see-through sign has to stand out on
 LOGO = (900, 266)
 PAINTED_LOGO, SHOWN = (1024, 512), (768, 281)   # a painted logo has a form of its own: its file at most, and the first page's logo on

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.IO;
 using NUnit.Framework;
 using UnityEngine;
@@ -138,7 +139,7 @@ namespace WolfArena.UI.Tests
             var c = Golden.Obj(L()["constants"]);
             var numbers = new Dictionary<string, double>
             {
-                ["TIMEOUT_S"] = Loading.TIMEOUT_S, ["LOADING_S"] = Loading.LOADING_S, ["VISIBLE_MIN"] = Loading.VISIBLE_MIN,
+                ["TIMEOUT_S"] = Loading.TIMEOUT_S, ["LOADING_S"] = Loading.LOADING_S,
                 ["MATCH_MIN_S"] = Loading.MATCH_MIN_S, ["MATCH_MAX_S"] = Loading.MATCH_MAX_S,
                 ["SHOWN_MAX"] = Loading.SHOWN_MAX, ["BOOT_RATE"] = Loading.BOOT_RATE,
                 ["BOOT_DONE"] = Loading.BOOT_DONE, ["LOGO_W"] = Loading.LOGO_W, ["LOGO_MAX_H"] = Loading.LOGO_MAX_H,
@@ -166,6 +167,8 @@ namespace WolfArena.UI.Tests
             var known = new HashSet<string>(numbers.Keys, StringComparer.Ordinal) { "PROPS", "TIPS", "TOPICS" };
             // (loading.gd's last sentence and how long it stands: ours goes on in the moment the files are in, LoadingWayTests)
             known.UnionWith(new[] { "LAST_STATUS", "STATUS_S" });
+            // (ours is seen 0.8 s at least, loading.gd's 1.0: TheStartHasNoMarkAndGoesOnAfterEightTenths)
+            known.Add("VISIBLE_MIN");
             // (the place and size of loading.gd's line: ours is water, TheProgressIsWaterThatRises)
             known.UnionWith(new[] { "BAR_X", "BAR_W", "BAR_Y", "MATCH_BAR_Y", "MATCH_BAR_W", "TRACK", "FILL" });
             foreach (var key in c.Keys)
@@ -229,9 +232,13 @@ namespace WolfArena.UI.Tests
             Assert.That(Loading.StartMatch(new VisualElement(), new Vector2(1280f, 720f)).Topic, Is.EqualTo("wall"));
         }
 
+        /// loading.gd's own time floor, for what is compared with it frame by frame.
+        static double GodotsLeast() => Golden.Num(Golden.Obj(L()["constants"])["VISIBLE_MIN"]);
+
         [Test]
         public void ThePercentAndTheProgressStepsAreLoadingGds()
         {
+            double least = GodotsLeast();
             foreach (var o in Golden.List(L()["pct_text"]))
             {
                 var a = Golden.List(o);
@@ -246,13 +253,13 @@ namespace WolfArena.UI.Tests
             foreach (var o in Golden.List(L()["boot_step"]))
             {
                 var a = Golden.List(o);
-                Assert.That(Loading.BootStep(Golden.Num(a[0]), Golden.Num(a[1]), Golden.Num(a[2]), Golden.Num(a[3])),
+                Assert.That(Loading.BootStep(Golden.Num(a[0]), Golden.Num(a[1]), Golden.Num(a[2]), Golden.Num(a[3]), least),
                     Is.EqualTo(Golden.Num(a[4])), "boot_step" + Args(a, 4));
             }
             foreach (var o in Golden.List(L()["boot_complete"]))
             {
                 var a = Golden.List(o);
-                Assert.That(Loading.BootComplete(Golden.Num(a[0]), Golden.Num(a[1]), Golden.Num(a[2])), Is.EqualTo((bool)a[3]),
+                Assert.That(Loading.BootComplete(Golden.Num(a[0]), Golden.Num(a[1]), Golden.Num(a[2]), least), Is.EqualTo((bool)a[3]),
                     "boot_complete" + Args(a, 3));
             }
             foreach (var o in Golden.List(L()["boot_text"]))
@@ -317,7 +324,7 @@ namespace WolfArena.UI.Tests
             var loads = new FakeBootLoads { Pending = timedOut ? 5 : 0 };
             double t = 0.0;
             clock.Ms = 0;
-            var view = new Loading();
+            var view = new Loading { SeenAtLeast = GodotsLeast() };
             view.MarkPlaying = () => !(t >= markLen);
             view.Ready(loads, new Vector2(1280f, 720f));
             Assert.That(loads.Starts, Is.EqualTo(1), "the loads start with the screen");
@@ -442,6 +449,45 @@ namespace WolfArena.UI.Tests
             Assert.That(warm, Is.GreaterThan(markLen + Loading.VISIBLE_MIN), "and not before the mark and VISIBLE_MIN");
             double cold = LeaveSeconds(x => Math.Min(1.0, x / 2.6), markLen);
             Assert.That(cold, Is.LessThanOrEqualTo(OldBootSeconds(x => Math.Min(1.0, x / 2.6))), "a slower load leaves no later than 1.11.0's");
+        }
+
+        /// <summary>The app's start: the start's picture shows the sign already, so no mark plays over this page (Godot's: 1.3 s), and with
+        /// the files in at once it goes on as soon as it was seen 0.8 s and its water stands as high as the files' part. The next page
+        /// knows once that it follows the start.</summary>
+        [Test]
+        public void TheStartHasNoMarkAndGoesOnAfterEightTenths()
+        {
+            IntroSting.AutomatedRun = false;                    // the app
+            Action was = Loading.StartShaderWarmup;
+            Loading.StartShaderWarmup = () => { };
+            try
+            {
+                Assert.That(Loading.StudioMark, Is.False);
+                Assert.That(Loading.TakeBoot(), Is.False);
+                Loading view = Boot(new FakeBootLoads { Goal = 1.0 });
+                Assert.That(view.Sting, Is.Null);
+                Assert.That(view.hierarchy.Children().Select(c => c.name), Does.Not.Contain(IntroSting.LAYER_NAME));
+                double t = 0.0, shown = 0.0;
+                while (flow.Calls.Count == 0 && t < 3.0)
+                {
+                    t += 1.0 / 60.0;
+                    view.Process(1.0 / 60.0);
+                    if (t < Loading.LOADING_S - 0.01)
+                        Assert.That(view.Text.text, Is.EqualTo("LOADING..."));
+                    Assert.That(view.Stand, Is.GreaterThanOrEqualTo(shown), "never back");
+                    shown = view.Stand;
+                }
+                Assert.That(Loading.VISIBLE_MIN, Is.EqualTo(0.8));
+                Assert.That(t, Is.InRange(0.8, 1.15));
+                Assert.That(shown, Is.EqualTo(Loading.FILES_SHARE).Within(0.02));
+                Assert.That(Marks()[0], Is.EqualTo("[LoneWolf] boot screen"));
+                Assert.That(Marks(), Has.None.Contains("intro"));
+                Assert.That((Loading.TakeBoot(), Loading.TakeBoot()), Is.EqualTo((true, false)), "said once");
+            }
+            finally
+            {
+                Loading.StartShaderWarmup = was;
+            }
         }
 
         /// <summary>Seconds from launch until the screen goes on (GotoLogin), for loads that are `target(t)` in.</summary>

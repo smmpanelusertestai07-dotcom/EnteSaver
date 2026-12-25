@@ -143,3 +143,9 @@ One loading page into every match, step A to C (26 December):
       match has drawn 2 pictures, or after 1 s at the latest (the big map: 6 s). Android's back takes it away at once.
       A line in the log says when PLAY was tapped, when the card was there, the scene, the match and its first picture, in seconds (Loading.WayLine).
   Tests: Tests/UI/LoadingCoverTests.cs, LobbyTests.cs, Tests/App/MatchCoverTests.cs, Bay/BayEntryTests.cs, NetarenaHooksTests.cs.
+  START project.godot boot_splash/bg_color, default_clear_color   the ground of the start picture and of every scene's camera is the pages' ink (0E2329) and no near-black of its
+      own: from the tap on the icon to the first page no other colour shows. scripts/intro_sting.gd's mark is not played after it
+      (Loading.StudioMark false: the start's picture has the same sign at the same place already): the boot page is there at once, and its bar
+      needs 0.8 s at least (VISIBLE_MIN, Godot 1.0). scripts/login.gd _ready's fade: the login page has none after the boot page, which shows
+      the same picture (Loading.TakeBoot); from anywhere else 0.35 s.
+  Tests: Tests/UI/LoadingTests.cs, IntroStingTests.cs, LoginTests.cs, Tests/Editor/ProjectSetupTests.cs, tools/mark/test_mark.py.

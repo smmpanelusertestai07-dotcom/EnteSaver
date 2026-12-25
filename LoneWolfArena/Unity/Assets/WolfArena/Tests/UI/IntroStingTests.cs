@@ -48,6 +48,7 @@ namespace WolfArena.UI.Tests
             Loading.HoldForTest = false;
             UiKit.MarginsForTest = new Vector2(-1f, -1f);
             IntroSting.AutomatedRun = true;      // an automated run: the mark only where a test shows it
+            Loading.StudioMark = true;           // (Godot's start: the app's own has no mark, LoadingTests)
             IntroSting.ShowForTest = false;
             CarryOver.ResetForTests();          // no save this run could not read (a notice is not this test's)
             CarryOverNotice.ResetForTests();
@@ -57,6 +58,7 @@ namespace WolfArena.UI.Tests
         public void DropTheServices()
         {
             Loading.HoldForTest = false;
+            Loading.StudioMark = false;
             IntroSting.AutomatedRun = false;
             IntroSting.ShowForTest = false;
             Loading.ResetMarksForTests();

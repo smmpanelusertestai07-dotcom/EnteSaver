@@ -51,7 +51,7 @@ namespace WolfArena.UI
     {
         public const double TIMEOUT_S = 12.0;
         public const double LOADING_S = 0.3;           // boot: LOADING... with the bar empty, once the mark is gone
-        public const double VISIBLE_MIN = 1.0;         // boot: the bar's time floor (the screen is seen at least this long)
+        public const double VISIBLE_MIN = 0.8;         // boot: the bar's time floor (the screen is seen at least this long; Godot's 1.0)
         public const double MATCH_MIN_S = 1.2;
         public const double MATCH_MAX_S = 6.0;
 
@@ -139,6 +139,13 @@ namespace WolfArena.UI
         public double Progress;
         public bool Done;
 
+        /// <summary>Whether the studio mark plays over the boot screen first. Not in the app: the start's picture shows the same sign on
+        /// the same ground, and this page follows it at once (Godot's start has the mark: 1.3 s).</summary>
+        public static bool StudioMark;
+
+        /// <summary>Boot: how long the screen is seen at least, in s.</summary>
+        public double SeenAtLeast = VISIBLE_MIN;
+
         /// <summary>IntroSting.playing(self): whether the studio mark still plays over the screen (its times wait for
         /// it). Null: the screen's own mark (IntroSting.Playing); tests put a timeline's model of the mark here.</summary>
         public Func<bool> MarkPlaying;
@@ -209,7 +216,7 @@ namespace WolfArena.UI
         /// <summary>
         /// loading.gd _ready for the boot screen: full screen, taking the touches (mouse_filter STOP), "[LoneWolf]
         /// boot screen", the screen built for a canvas of `viewport` (get_viewport_rect().size: UiRoot.CanvasSize),
-        /// the studio mark on top (IntroSting.play_over: the loads below run under it), then the loads started
+        /// (with StudioMark) the studio mark on top (IntroSting.play_over: the loads below run under it), then the loads started
         /// (`bootLoads`; none: nothing to wait for). The carry-over error goes over the screen, under the mark, when
         /// GameState.Unreadable has a line.
         /// </summary>
@@ -225,7 +232,8 @@ namespace WolfArena.UI
             }
             Mark("boot screen");
             BuildBoot(viewport);
-            sting = IntroSting.PlayOver(this);      // the studio mark on top: the loads below run under it
+            if (StudioMark)
+                sting = IntroSting.PlayOver(this);  // the studio mark on top: the loads below run under it
             ShowCarryOverNotice();
             loads = bootLoads;
             loads?.Start();
@@ -684,18 +692,18 @@ namespace WolfArena.UI
 
         /// <summary>boot_step: one frame of the boot screen's bar: the shown progress `shown` toward the loads'
         /// `target`, under a time floor that keeps the bar empty for LOADING_S of the `visT` seconds shown and lets
-        /// it fill by VISIBLE_MIN at the earliest.</summary>
-        public static double BootStep(double shown, double target, double visT, double delta)
+        /// it fill by VISIBLE_MIN (`least`) at the earliest.</summary>
+        public static double BootStep(double shown, double target, double visT, double delta, double least = VISIBLE_MIN)
         {
-            double floorP = Clamp01((visT - LOADING_S) / (VISIBLE_MIN - LOADING_S));
+            double floorP = Clamp01((visT - LOADING_S) / (least - LOADING_S));
             return StepProgress(shown, Math.Min(target, floorP), delta, BOOT_RATE);
         }
 
         /// <summary>boot_complete: whether the boot load counts as complete: every file in, the screen seen
-        /// VISIBLE_MIN and the bar all but full.</summary>
-        public static bool BootComplete(double shown, double target, double visT)
+        /// VISIBLE_MIN (`least`) and the bar all but full.</summary>
+        public static bool BootComplete(double shown, double target, double visT, double least = VISIBLE_MIN)
         {
-            return target >= 1.0 && visT >= VISIBLE_MIN && shown >= BOOT_DONE;
+            return target >= 1.0 && visT >= least && shown >= BOOT_DONE;
         }
 
         /// <summary>boot_text: the boot screen's one line over the water: LOADING... while the water still stands low (the
@@ -893,8 +901,8 @@ namespace WolfArena.UI
             if (!Done)
             {
                 target = loads != null ? loads.Poll() : 1.0;   // _poll_boot (no files: all in)
-                Progress = BootStep(Progress, target, visT, delta);
-                if (BootComplete(Progress, target, visT))
+                Progress = BootStep(Progress, target, visT, delta, SeenAtLeast);
+                if (BootComplete(Progress, target, visT, SeenAtLeast))
                 {
                     Done = true;
                     FinishBoot();
@@ -915,9 +923,12 @@ namespace WolfArena.UI
             if (Done && !leaving && !HoldForTest && !markOn && notice == null)
             {
                 leaving = true;
-                // A cut: the next screen's first frame is drawn on the project's near-black clear colour.
+                // A cut: the next screen's first frame is drawn on the start's own ground (Palette.ClearColor).
                 if (Services.TryGet<ISceneFlow>(out var flow))
+                {
+                    wentOn = true;
                     flow.GotoLogin();
+                }
                 else
                     Debug.LogError("WolfArena: the boot screen is done, but no scene flow is registered (ISceneFlow): it stays");
             }
@@ -950,7 +961,11 @@ namespace WolfArena.UI
         internal static void Mark(string what) => GameMarks.Mark(what);
 
         /// <summary>Tests only: the marks already logged are forgotten (game.gd's _marks of a new run).</summary>
-        public static void ResetMarksForTests() => GameMarks.ResetForTests();
+        public static void ResetMarksForTests()
+        {
+            GameMarks.ResetForTests();
+            wentOn = false;
+        }
 
         /// <summary>
         /// TeachCard: "The teaching diagram (ours, drawn): ZONE the arena from above with the closing ring, SHIELD WALL
