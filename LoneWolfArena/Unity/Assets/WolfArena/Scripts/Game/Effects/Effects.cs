@@ -696,10 +696,11 @@ namespace WolfArena.Game
         /// Godot's; else it is drawn over it. puffs: soft round puffs as big as the boxes are long (dust, smoke, fire). wide:
         /// they start all over an upright plane of this half size and not at pos (EffectBurst.GodotWide, in Unity space). length: streaks
         /// so long along their way and size thick, bright in their middle and of this colour at their edge (EffectBurst.Streaks). least:
-        /// so many of them on LOW too. after: so many seconds from now. fan: EffectBurst.Fan. over: PuffMat's.
+        /// so many of them on LOW too. after: so many seconds from now. fan: EffectBurst.Fan. over: PuffMat's. thins: puffs that soon
+        /// let one see through (EffectBurst.Thins).
         public static EffectBurst Burst(EffectsRunner parent, Vector3 pos, Vector3 normal, Color color, int amount,
             float speed, float size, double life, float gravity = -9.0f, bool adds = true, bool puffs = false, Vector3 wide = default,
-            float length = 0f, int least = 2, double after = 0.0, float fan = 0f, int over = 0)
+            float length = 0f, int least = 2, double after = 0.0, float fan = 0f, int over = 0, bool thins = false)
         {
             int n = Math.Max((int)Math.Round(amount * ParticleShare, MidpointRounding.AwayFromZero), least);
             bool streaks = length > 0f;
@@ -713,6 +714,7 @@ namespace WolfArena.Game
                 b = new EffectBurst(parent.transform, at, dir, mat, n, speed * 0.5f, speed, box, life, gravity, at, puffs, from, streaks);
             b.Wait = after;
             b.Fan = fan;
+            b.Thins = thins;
             AddBurst(parent, b);
             return b;
         }
@@ -738,10 +740,17 @@ namespace WolfArena.Game
                 parent.FreeAfter(b.Node, over);
         }
 
-        /// impact(): what the bullet throws up off the surface, by what it hit (the numbers, speeds and times are the Godot
-        /// game's; steel gives no dust), and a bullet hole in the scene's ring of MAX_HOLES. In the flood it is the water that is hit,
-        /// where the shot from `from` goes into it.
-        public static void Impact(Component ctx, Vector3 pos, Vector3 normal, Vector3 from = default)
+        /// impact(): what the bullet throws up off the surface (ImpactDust) and its hole (ImpactHole). pellet: one of a blast's many.
+        public static void Impact(Component ctx, Vector3 pos, Vector3 normal, Vector3 from = default, bool pellet = false)
+        {
+            ImpactDust(ctx, pos, normal, from, pellet);
+            ImpactHole(ctx, pos, normal);
+        }
+
+        /// What a bullet throws up off a surface, by what it hit (the numbers, speeds and times are the Godot game's; steel gives no
+        /// dust); a blast's pellet a few chips alone, its dust is the blast's one cloud (BlastCloud). In the flood it is the water that
+        /// is hit, where the shot from `from` goes into it.
+        public static void ImpactDust(Component ctx, Vector3 pos, Vector3 normal, Vector3 from = default, bool pellet = false)
         {
             EffectsRunner parent = Scene(ctx);
             if (parent == null)
@@ -754,15 +763,79 @@ namespace WolfArena.Game
             }
             string hit = ImpactName(parent, At(pos, normal));
             bool steel = string.Equals(hit, METAL, StringComparison.Ordinal), wood = string.Equals(hit, WOOD, StringComparison.Ordinal);
-            Burst(parent, pos + normal * 0.02f, normal, steel ? SPARK : wood ? SPLINTER : CHIP, 7, 5.0f, 0.025f, 0.22, adds: steel);
-            if (!steel)
+            Burst(parent, pos + normal * 0.02f, normal, steel ? SPARK : wood ? SPLINTER : CHIP, pellet ? PELLET_CHIPS : 7, 5.0f, 0.025f, 0.22, adds: steel);
+            if (!steel && !pellet)
                 Burst(parent, pos + normal * 0.05f, normal, wood ? SAWDUST : DUST, 4, 1.2f, 0.09f, 0.45, 0.5f, adds: false, puffs: true);
+        }
+
+        /// A bullet's hole in the scene's ring of MAX_HOLES; none under the water of the flood.
+        public static void ImpactHole(Component ctx, Vector3 pos, Vector3 normal)
+        {
+            EffectsRunner parent = Scene(ctx);
+            WaterSurface water = WaterSurface.Now;
+            if (parent == null || (water != null && water.Covers(pos)))
+                return;
             Vector3 gn = GodotVec.ToGodot(normal), gp = GodotVec.ToGodot(pos);
             Vector3 up = Mathf.Abs(gn.y) < 0.95f ? Vector3.up : Vector3.right;
             HoleLayer(parent);
             SetHole(parent, parent.HoleNext, GodotBasis.LookingAt(-gn, up), gp + gn * 0.012f);
             parent.HoleBorn[parent.HoleNext] = TicksMsec();
             parent.HoleNext = (parent.HoleNext + 1) % MAX_HOLES;
+        }
+
+        /// The cloud of a blast (the game's own: Tools/ported_from/own_look.txt; the Godot game gave each pellet a bullet's puffs): so many
+        /// puffs, so fast (m/s), seen so long (s), each as large as a man's head at first and twice that at last; at most so many clouds at
+        /// once in a scene. It is thick for a moment and thins out at once: nobody behind it is hidden for a third of a second
+        /// (EffectsTests). Off steel a few grey puffs. A pellet of a blast throws so many chips.
+        public const int CLOUD_PUFFS = 10, CLOUD_STEEL = 4, CLOUDS = 2, PELLET_CHIPS = 3;
+        public const float CLOUD_SIZE = 0.22f, CLOUD_SPEED = 0.9f;
+        public const double CLOUD_S = 0.8;
+        public static readonly Color CLOUD_STONE = new Color(0.812f, 0.769f, 0.671f, 0.45f), CLOUD_WOOD = new Color(0.561f, 0.502f, 0.412f, 0.45f),
+            CLOUD_GREY = new Color(0.62f, 0.64f, 0.64f, 0.4f);
+
+        /// The pellets of one blast that met the map, for its cloud: the first of them and those that met the same side near it (the rest
+        /// went past its edge and met something behind).
+        public struct Blast
+        {
+            const float NEAR = 1.5f, SAME_SIDE = 0.7f;
+            Vector3 first, side, all;
+            int n;
+
+            public void Add(Vector3 pos, Vector3 normal)
+            {
+                if (n == 0)
+                    (first, side) = (pos, normal);
+                else if ((pos - first).sqrMagnitude > NEAR * NEAR || Vector3.Dot(normal, side) < SAME_SIDE)
+                    return;
+                all += pos;
+                n++;
+            }
+
+            /// Its cloud, in their middle; none when no pellet met the map.
+            public void Cloud(Component ctx)
+            {
+                if (n > 0)
+                    BlastCloud(ctx, all / n, side, first);
+            }
+        }
+
+        /// A blast's one cloud of dust at `middle` off a side of `normal`, by what stands at `on`, a place of that side.
+        public static void BlastCloud(Component ctx, Vector3 middle, Vector3 normal, Vector3 on)
+        {
+            EffectsRunner parent = Scene(ctx);
+            WaterSurface water = WaterSurface.Now;
+            if (parent == null || (water != null && water.Covers(on)))
+                return;
+            int free = -1;
+            for (int i = 0; i < CLOUDS && free < 0; i++)
+                if (parent.Clouds[i] == null || !parent.Clouds[i].Showing || !parent.Clouds[i].Thins)
+                    free = i;
+            if (free < 0)
+                return;
+            string hit = ImpactName(parent, At(on, normal));
+            bool steel = string.Equals(hit, METAL, StringComparison.Ordinal), wood = string.Equals(hit, WOOD, StringComparison.Ordinal);
+            parent.Clouds[free] = Burst(parent, middle + normal * 0.08f, normal, steel ? CLOUD_GREY : wood ? CLOUD_WOOD : CLOUD_STONE,
+                steel ? CLOUD_STEEL : CLOUD_PUFFS, CLOUD_SPEED, CLOUD_SIZE, CLOUD_S, 0.3f, adds: false, puffs: true, thins: true);
         }
 
         /// A bullet into the flood (the game's own: Tools/ported_from/own_look.txt): a few drops, and at most every so many ms a splash of
@@ -1433,6 +1506,9 @@ namespace WolfArena.Game
             Impact(ctx, p, Vector3.up);
             Mat(SPLINTER, false);                    // (what a bullet throws up off wood and steel: the same program as concrete's)
             PuffMat(SAWDUST, false);
+            BlastCloud(ctx, p, Vector3.up, p);
+            PuffMat(CLOUD_WOOD, false);
+            PuffMat(CLOUD_GREY, false);
             Mat(SPARK);
             HitSpark(ctx, p, Vector3.up, false);
             HitSpark(ctx, p, Vector3.up, true);

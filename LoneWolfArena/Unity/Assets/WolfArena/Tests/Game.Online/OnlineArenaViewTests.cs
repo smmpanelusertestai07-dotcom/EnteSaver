@@ -1529,6 +1529,29 @@ namespace WolfArena.Game.Online.Tests
             Tick = (uint)(s.Seq + session.Client.Clock.D), Shooter = 0, Weapon = s.Weapon, X = x, Y = y, Z = z, What = what, Mine = true,
         };
 
+        // what one's own shot throws up at a wall in the picture of its flash: a bullet's chips and dust, or the chips of the shotgun's
+        // three pellets that are drawn and the blast's one cloud
+        static int Answer(OnlineGun d) => d.Pellets > 1 ? 3 + 1 : 2;
+
+        // how many bullets were heard on a wall
+        int WallsHeard()
+        {
+            int n = 0;
+            foreach (string c in audio.Calls)
+                n += c.StartsWith("PlayAt impact_", StringComparison.Ordinal) ? 1 : 0;
+            return n;
+        }
+
+        static long sounds = 1L << 40;
+
+        // the impacts' clock is the test's until `real` is put back (two bullets on a wall within 0.07 s are heard as one)
+        void OnTheTestsClock(out Func<long> real)
+        {
+            real = Effects.TicksMsec;
+            long from = sounds += 1000000;
+            Effects.TicksMsec = () => from + (long)now;
+        }
+
         // a wall across the map, its face 12 m ahead of the player (Godot -Z)
         static GameObject WallAhead()
         {
@@ -1608,6 +1631,7 @@ namespace WolfArena.Game.Online.Tests
             var others = new OtherColliders();
             others.PutAside();
             GameObject wall = WallAhead();
+            OnTheTestsClock(out Func<long> real);
             try
             {
                 Duo();
@@ -1633,10 +1657,11 @@ namespace WolfArena.Game.Online.Tests
                 Assert.That(session.Client.Input.Pitch, Is.EqualTo(kicked - pitch).Within(1e-9), "and in what the next tick sends");
                 Assert.That(shaken, Is.EqualTo(d.Pellets > 1 ? 0.35 : 0.1).Within(1e-9), "the view's shake");
                 Assert.That(heard, Is.GreaterThan(-99.0), "the HUD's noise clock");
-                Assert.That(r.NextHole, Is.EqualTo(0), "no mark: what it met is the room's to say");
-                Assert.That(r.Bursts, Is.Empty, "no spark, no dust");
+                Assert.That(r.NextHole, Is.EqualTo(0), "no mark: where its bullet went is the room's to say");
+                Assert.That(r.Bursts.Count, Is.EqualTo(Answer(d)), "the wall's dust: nobody stands before it");
                 Assert.That(Splashes(r), Is.EqualTo(0));
-                Assert.That(audio.Calls.Count, Is.EqualTo(1), "nothing else is heard: " + string.Join(", ", audio.Calls));
+                Assert.That(WallsHeard(), Is.EqualTo(1), "and its sound");
+                Assert.That(audio.Calls.Count, Is.EqualTo(2), "nothing else is heard: " + string.Join(", ", audio.Calls));
 
                 for (int i = 0; i < 8; i++)             // the round trip
                 {
@@ -1645,12 +1670,15 @@ namespace WolfArena.Game.Online.Tests
                     arena.Step(1f / 60);
                 }
                 int flashes = Active(r, "MuzzleFlash"), tracers = Active(r, "Tracer");      // (a freed node goes with the engine's frame)
+                int dust = r.Bursts.Count;
                 arena.TellShot(Word(in shot, ShotWhat.Map));
                 arena.Step(1f / 60);
                 Assert.That(r.NextHole, Is.EqualTo(d.Pellets), "the marks, with the room's word");
                 Assert.That(((Vector3)r.HoleSlot(0).GetColumn(3)).x, Is.EqualTo(-10f).Within(0.01f), "the first where the room says");
                 Assert.That(Active(r, "MuzzleFlash"), Is.EqualTo(flashes), "no second flash");
                 Assert.That(Active(r, "Tracer"), Is.EqualTo(tracers), "no second tracer");
+                Assert.That(r.Bursts.Count, Is.EqualTo(dust), "no second dust");
+                Assert.That(WallsHeard(), Is.EqualTo(1), "and the wall is not heard again");
                 Assert.That(Count(audio.Calls, sound), Is.EqualTo(1), "no second sound");
                 Assert.That(session.Wish.Pitch, Is.EqualTo(kicked), "no second kick");
                 Assert.That(view.Shake, Is.EqualTo(shaken), "no second shake");
@@ -1660,8 +1688,142 @@ namespace WolfArena.Game.Online.Tests
                 arena.TellShot(Word(in shot, ShotWhat.Map));
                 Assert.That(Active(r, "MuzzleFlash"), Is.EqualTo(flashes + 1));
                 Assert.That(Active(r, "Tracer"), Is.GreaterThan(tracers));
+                Assert.That(r.Bursts.Count, Is.EqualTo(dust + (d.Pellets > 1 ? d.Pellets + 1 : 2)), "a few chips a pellet and one cloud");
+                Assert.That(WallsHeard(), Is.EqualTo(2));
                 Assert.That(Count(audio.Calls, sound), Is.EqualTo(2));
                 Assert.That(session.Wish.Pitch, Is.GreaterThan(kicked));
+            }
+            finally
+            {
+                Effects.TicksMsec = real;
+                UnityEngine.Object.DestroyImmediate(wall);
+                others.PutBack();
+            }
+        }
+
+        /// The wall answers in the picture of the flash however far away the room is, and once: one dust and one sound a shot.
+        [Test]
+        public void AWallAnswersInTheFlashsPictureHoweverLongTheRoomTakes([Values("ar", "sg")] string gun, [Values(0, 80, 300)] int awayMs)
+        {
+            var others = new OtherColliders();
+            others.PutAside();
+            GameObject wall = WallAhead();
+            OnTheTestsClock(out Func<long> real);
+            try
+            {
+                Duo();
+                ToRoundOnesFight();
+                arena.Step(1f / 60);
+                audio.Calls.Clear();
+                OnlineGun d = OnlineGuns.Of(OnlineGuns.IndexOf(gun));
+                MatchOwnShot shot = Pull(Armed(gun));
+                arena.Step(1f / 60);
+                EffectsRunner r = Drawn();
+                Assert.That(Active(r, "MuzzleFlash"), Is.EqualTo(1), "the flash");
+                Assert.That(r.Bursts.Count, Is.EqualTo(Answer(d)), "the dust in its picture");
+                Assert.That(WallsHeard(), Is.EqualTo(1), "and the sound");
+                for (double until = now + awayMs; now < until;)
+                {
+                    now += FrameMs;
+                    r.Tick(1.0 / 60);
+                    arena.Step(1f / 60);
+                }
+                int dust = r.Bursts.Count;
+                arena.TellShot(Word(in shot, ShotWhat.Map));
+                arena.Step(1f / 60);
+                Assert.That(r.NextHole, Is.EqualTo(d.Pellets), "the room's word brings the marks");
+                Assert.That(r.Bursts.Count, Is.EqualTo(dust), "and no dust");
+                Assert.That(WallsHeard(), Is.EqualTo(1), "nor a sound");
+            }
+            finally
+            {
+                Effects.TicksMsec = real;
+                UnityEngine.Object.DestroyImmediate(wall);
+                others.PutBack();
+            }
+        }
+
+        /// Somebody alive in the line, or a shield wall: what the bullet met is the room's to say, and the wall's dust and its sound wait
+        /// with it.
+        [Test]
+        public void WithSomebodyInTheLineTheWallWaitsForTheRoomsWord([Values("ar", "sg")] string gun)
+        {
+            var others = new OtherColliders();
+            others.PutAside();
+            GameObject wall = WallAhead();
+            OnTheTestsClock(out Func<long> real);
+            try
+            {
+                Duo();
+                ToRoundOnesFight();
+                arena.Step(1f / 60);
+                OnlineGun d = OnlineGuns.Of(OnlineGuns.IndexOf(gun));
+                var snap = new MatchSnapshot();
+                // the room sends FOE1, `aside` metres beside the line and 6 m before the wall, and the drawing has come to it
+                void Foe1(double aside, ushort flags)
+                {
+                    snap.Tick += 30;
+                    snap.OtherCount = 1;
+                    snap.Others[0] = new MatchOther { Slot = 2, X = MatchQuant.Pos16(-10 + aside), Z = MatchQuant.Pos16(-6), Flags = flags, Hp = 200 };
+                    Assert.That(session.Client.Others.OnSnapshot(snap, now), Is.True);
+                    now += 500;
+                    session.Client.Others.Advance(now);
+                }
+                // one shot in its first picture: how much dust it has, how often the wall is heard
+                (int dust, int heard) Shoots(out MatchOwnShot shot)
+                {
+                    EffectsRunner r = Effects.Scene(arena);
+                    for (int f = 0; f < 90; f++)
+                        r.Tick(1.0 / 60);                   // (the shot before is over)
+                    audio.Calls.Clear();
+                    shot = Pull(Armed(gun));
+                    arena.Step(1f / 60);
+                    Assert.That(Active(r, "MuzzleFlash"), Is.EqualTo(1), "the shot is shown");
+                    return (r.Bursts.Count, WallsHeard());
+                }
+                Foe1(0.0, OtherFlags.Seen);
+                Assert.That(Shoots(out MatchOwnShot past), Is.EqualTo((0, 0)), "FOE1 is in the way");
+                arena.TellShot(Word(in past, ShotWhat.Map));
+                EffectsRunner drawn = Drawn();
+                Assert.That(drawn.Bursts.Count, Is.EqualTo(d.Pellets > 1 ? d.Pellets + 1 : 2), "it went past FOE1: the dust with the room's word");
+                Assert.That(WallsHeard(), Is.EqualTo(1), "and the sound");
+                Assert.That(drawn.NextHole, Is.EqualTo(d.Pellets));
+
+                Foe1(2.5, OtherFlags.Seen);
+                Assert.That(Shoots(out _), Is.EqualTo((Answer(d), 1)), "FOE1 beside the line");
+                Foe1(0.0, OtherFlags.Seen | OtherFlags.Dead);
+                Assert.That(Shoots(out _), Is.EqualTo((Answer(d), 1)), "FOE1 out");
+                wall.AddComponent<ShieldWall>();
+                Assert.That(Shoots(out _), Is.EqualTo((0, 0)), "a shield wall");
+            }
+            finally
+            {
+                Effects.TicksMsec = real;
+                UnityEngine.Object.DestroyImmediate(wall);
+                others.PutBack();
+            }
+        }
+
+        // another's shotgun: the room tells its first pellet alone
+        [Test]
+        public void AnothersShellIsOneCloudToo()
+        {
+            var others = new OtherColliders();
+            others.PutAside();
+            GameObject wall = WallAhead();
+            try
+            {
+                Duo();
+                ToRoundOnesFight();
+                foreach ((string gun, bool cloud) in new[] { ("sg", true), ("ar", false) })
+                {
+                    EffectsRunner r = Effects.Scene(arena);
+                    for (int f = 0; f < 90; f++)
+                        r.Tick(1.0 / 60);
+                    arena.TellShot(new MatchShot { Shooter = 2, Weapon = (byte)OnlineGuns.IndexOf(gun), X = 3, Y = 1, Z = -12, What = ShotWhat.Map });
+                    Assert.That(r.Bursts.Count, Is.EqualTo(2), gun + ": chips and dust");
+                    Assert.That(r.Bursts[1].Thins, Is.EqualTo(cloud), gun + ": the dust is a blast's cloud");
+                }
             }
             finally
             {

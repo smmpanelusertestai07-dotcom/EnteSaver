@@ -692,6 +692,130 @@ namespace WolfArena.Game.Tests.World
             }
         }
 
+        /// A blast of pellets is one thing on a wall: a few chips and a hole for each pellet and, in the middle of them, one cloud of dust
+        /// for all (off steel a little grey smoke); half as much of it on LOW. What went past the wall's edge moves it nowhere, and no more
+        /// than two clouds are in the air at once.
+        [Test]
+        public void ABlast_IsOneCloudAndAFewChipsAPellet()
+        {
+            EffectsRunner r = Runner;
+            var props = new List<GameObject>();
+            try
+            {
+                foreach (string kind in new[] { "metal", "wood", "" })
+                {
+                    GameObject cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    props.Add(cube);
+                    cube.layer = Layers.World;
+                    cube.transform.position = new Vector3(4f * props.Count, 1f, 5f);
+                    if (kind != "")
+                        ImpactGroup.Add(cube, kind);
+                }
+                Physics.SyncTransforms();
+                var looks = new (string chips, string cloud, int puffs)[]
+                {
+                    (Boxes(Effects.SPARK, true), Puffs(Effects.CLOUD_GREY), 4), (Boxes(Effects.SPLINTER), Puffs(Effects.CLOUD_WOOD), 10),
+                    (Boxes(Effects.CHIP), Puffs(Effects.CLOUD_STONE), 10),
+                };
+                void Over()
+                {
+                    for (int f = 0; f < 90; f++)
+                        r.Tick(1.0 / 60.0);
+                }
+                All(() =>
+                {
+                    foreach (double share in new[] { 1.0, 0.5 })
+                    {
+                        Effects.ParticleShare = share;
+                        for (int i = 0; i < props.Count; i++)
+                        {
+                            string what = "cube " + S(i) + ", share " + S(share) + ": ";
+                            int first = r.Bursts.Count, hole = r.NextHole;
+                            Vector3 face = props[i].transform.position + Vector3.back * 0.5f, middle = Vector3.zero;
+                            var blast = new Effects.Blast();
+                            for (int k = 0; k < 8; k++)
+                            {
+                                Vector3 at = face + new Vector3(0.1f * (k % 3), 0.05f * k, 0f);
+                                Effects.Impact(ctx.transform, at, Vector3.back, default, true);
+                                blast.Add(at, Vector3.back);
+                                middle += at / 8f;
+                            }
+                            blast.Add(face + Vector3.forward * 6f, Vector3.back);           // (one that went past it)
+                            blast.Add(face + Vector3.up * 0.4f, Vector3.up);                // (one on its top)
+                            blast.Cloud(ctx.transform);
+                            List<EffectBurst> made = r.Bursts.Skip(first).ToList();
+                            Check(made.Count == 9 && r.NextHole == hole + 8, what + S(made.Count) + " bursts, " + S(r.NextHole - hole) + " holes");
+                            Check(made.Take(8).All(b => !b.Puffs && b.Amount == (share == 1.0 ? 3 : 2) && b.Material.name == looks[i].chips), what + "the chips");
+                            EffectBurst cloud = made[8];
+                            Check(cloud.Puffs && cloud.Thins && cloud.Amount == (int)(looks[i].puffs * share) && cloud.Material.name == looks[i].cloud,
+                                what + "the cloud: " + S(cloud.Amount) + " of " + cloud.Material.name);
+                            NearV(GodotVec.ToUnity(cloud.GodotEmittedAt), middle + Vector3.back * 0.08f, what + "in their middle", 1e-3);
+                            Over();
+                            Check(!cloud.Showing && r.Bursts.Count == first, what + "over");
+                        }
+                    }
+                    Effects.ParticleShare = 1.0;
+                    for (int again = 0; again < 2; again++)
+                    {
+                        int first = r.Bursts.Count;
+                        for (int k = 0; k < 4; k++)
+                            Effects.BlastCloud(ctx.transform, new Vector3(0.4f * k, 1f, 9f), Vector3.back, new Vector3(0.4f * k, 1f, 9f));
+                        Check(r.Bursts.Count == first + 2, "four blasts at once: " + S(r.Bursts.Count - first) + " clouds");
+                        Over();
+                    }
+                    Effects.Impact(ctx.transform, new Vector3(0f, 1f, 9f), Vector3.back);
+                    Check(r.Bursts.All(b => !b.Thins), "a rifle's dust is as it was");
+                });
+            }
+            finally
+            {
+                foreach (GameObject p in props)
+                    UnityEngine.Object.DestroyImmediate(p);
+            }
+        }
+
+        /// A blast's cloud is thick for a moment and soon lets one see through: after a third of a second its thickest place hides less than
+        /// two thirds of who stands behind it, after 0.45 s less than half (on the average of twenty clouds).
+        [Test]
+        public void ACloud_HidesNobodyForAThirdOfASecond()
+        {
+            EffectsRunner r = Runner;
+            const int Clouds = 20, Side = 13;
+            var puff = new List<Vector2>();
+            All(() =>
+            {
+                foreach ((int frames, float most) in new[] { (20, 0.667f), (27, 0.5f) })
+                {
+                    var hidden = new float[Side * Side];
+                    for (int c = 0; c < Clouds; c++)
+                    {
+                        int first = r.Bursts.Count;
+                        Effects.BlastCloud(ctx.transform, new Vector3(0f, 1f, 9f), Vector3.back, new Vector3(0f, 1f, 9f));
+                        EffectBurst b = r.Bursts[first];
+                        for (int f = 0; f < frames; f++)
+                            r.Tick(1.0 / 60.0);
+                        b.Mesh.GetUVs(1, puff);
+                        Vector3[] at = b.Mesh.vertices;
+                        for (int i = 0; i < hidden.Length; i++)
+                        {
+                            var place = new Vector2(0.1f * (i % Side - Side / 2), 1f + 0.1f * (i / Side - Side / 2));
+                            float through = 1f;
+                            for (int k = 0; k < b.Amount; k++)
+                            {
+                                // (as the program draws a puff: WorldEffect.shader)
+                                float soft = Mathf.Max(0f, 1f - ((Vector2)at[k * 8] - place).sqrMagnitude / (puff[k * 8].x * puff[k * 8].x));
+                                through *= 1f - Effects.CLOUD_STONE.a * puff[k * 8].y * soft * soft;
+                            }
+                            hidden[i] += (1f - through) / Clouds;
+                        }
+                        for (int f = 0; f < 90; f++)
+                            r.Tick(1.0 / 60.0);
+                    }
+                    Check(hidden.Max() < most && hidden.Max() > 0.05f, "after " + S(frames) + " pictures its thickest place hides " + S(hidden.Max()));
+                }
+            });
+        }
+
         /// Dust, smoke and fire have no edges: each piece is a round puff that faces the camera (the program moves its eight corners out
         /// from its middle), grows, and thins out until nothing of it is left when its time is over, where a box went from one
         /// picture to the next. Its corners stand close round it: none of it is cut off, and a phone draws little that is empty.
@@ -1614,9 +1738,10 @@ namespace WolfArena.Game.Tests.World
                 GameObject cam = made.FirstOrDefault(g => g.GetComponent<Camera>() != null);
                 List<GameObject> effects = made.Where(g => g != cam).ToList();
                 int bursts = effects.Count(g => g.name == "Burst"), lights = effects.Count(g => g.GetComponent<Light>() != null);
-                // (the explosion is the game's own: five bursts where Godot's is three, and two flat pieces on the floor for its ball)
+                // (the explosion is the game's own: five bursts where Godot's is three, and two flat pieces on the floor for its ball; and so
+                // is a blast's cloud)
                 int meshes = effects.Count(g => g.name == "Tracer" || g.name == "MuzzleFlash" || g.name == "BlastLight" || g.name == "Burn") - 1;
-                Check(bursts == Godot("CPUParticles3D") + 2, "bursts " + S(bursts) + ", Godot's " + S(Godot("CPUParticles3D")));
+                Check(bursts == Godot("CPUParticles3D") + 2 + 1, "bursts " + S(bursts) + ", Godot's " + S(Godot("CPUParticles3D")));
                 Check(lights == Godot("OmniLight3D"), "lights " + S(lights) + ", Godot's " + S(Godot("OmniLight3D")));
                 Check(meshes == Godot("MeshInstance3D") - wallNodes, "meshes " + S(meshes) + ", Godot's " + S(Godot("MeshInstance3D") - wallNodes)
                     + " (and the shield wall)");

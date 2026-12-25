@@ -91,10 +91,11 @@ namespace WolfArena.Game
             public int Pictures;
         }
 
-        /// The bursts kept: up to so many particles, and how many of each (an impact's two of 7 and 4, a hit's 6 or 10, a
-        /// wall's 8 .. 46, an explosion's 1 .. 16: whatever the graphics level leaves of them, so a level changed in a fight
-        /// makes nothing new). An impact's two are there for 0.42 and 0.65 s: a shotgun fired as fast as it goes has some 40 of
-        /// them on the wall at once, a rifle half a dozen, an MP40 sixteen; the eight guns of a SQUAD match at once some 100.
+        /// The bursts kept: up to so many particles, and how many of each (an impact's two of 7 and 4, a blast's cloud of 10, a hit's 6
+        /// or 10, a wall's 8 .. 46, an explosion's 1 .. 16: whatever the graphics level leaves of them, so a level changed in a fight
+        /// makes nothing new). An impact's two are there for 0.42 and 0.65 s, a shotgun's nine for 0.42 and its cloud for 1 s: a rifle
+        /// fired as fast as it goes has half a dozen of them on the wall at once, an MP40 or a shotgun sixteen; the eight guns of a
+        /// SQUAD match at once some 100.
         static readonly int[] BurstRoom = { 8, 16, 48 };
         static readonly int[] BurstsReady = { 112, 16, 2 };
         /// How many of each Kind are ready. (Flashes: one for each of a SQUAD match's eight guns, and one more for each of four
@@ -112,6 +113,8 @@ namespace WolfArena.Game
         readonly List<EffectBurst>[] restingBursts = NewLists<EffectBurst>(3);
         /// impact_sound()'s sound by what was hit (a collider's name is a new string each time it is asked for).
         internal readonly Dictionary<int, string> ImpactNames = new Dictionary<int, string>();
+        /// The shotguns' clouds in the air (Effects.BlastCloud): one that is over, or was taken for another effect, is a free place.
+        internal readonly EffectBurst[] Clouds = new EffectBurst[Effects.CLOUDS];
 
         // the bullet holes of this scene (effects.gd's static _hole_mmi, _hole_born, _hole_next: one layer per scene)
         internal GameObject HoleNode;
