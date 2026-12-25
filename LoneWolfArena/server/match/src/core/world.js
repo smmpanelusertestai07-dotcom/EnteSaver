@@ -90,6 +90,7 @@ export class World {
     this._stampNow = 0;
     this.results = new Int32Array(MAX_RESULTS);
     this.rect = map.map_rect;
+    this.contacts = map.contacts ?? null;       // (the big map's own capsuleBoxContacts: bay/contacts.js)
     const base = made.get(map);
     if (base) {
       this.data.set(base.data);
@@ -469,6 +470,7 @@ function testNormalized(x, y, z) {
  * the normal pointing from the first to the second. Returns true when the shapes overlap.
  */
 export function capsuleBoxContacts(world, i, cx, cy, cz, r, h, m, out) {
+  if (world.contacts) return world.contacts(world, i, cx, cy, cz, r, h, m, out);
   const d = world.data, o = i * B;
   sat.d = d; sat.o = o; sat.best = 1e15; sat.bx = 0; sat.by = 0; sat.bz = 0;
   sat.cx = cx; sat.cy = cy; sat.cz = cz; sat.r = r; sat.hh = h * 0.5 - r; sat.m = m;

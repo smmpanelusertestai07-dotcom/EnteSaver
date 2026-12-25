@@ -2,6 +2,7 @@
 // boxes for world.js, the nine places behind their walls, where people land and where things lie. The numbers are the
 // phone's own, to the last place: Unity Core.Rules/Bay/BayMap.cs (the boxes' axes), BayPlaces.cs (which place a point lies in).
 import BAY from '../gen/map_bay.js';
+import { contactsSingle } from './contacts.js';
 
 const F = Math.fround;
 
@@ -41,6 +42,7 @@ const places = BAY.places.map(([name, ...c]) => ({ name, corners: [[c[0], c[1]],
 export const BAY_WORLD = {
   map: BAY.map, map_name: BAY.map_name, of: BAY.of, get boxes() { return boxes(); }, barriers: [], steps: [], map_rect: [-200, -200, 400, 400],
   zone_center: [0, 0, 0], zone_start_radius: 600, obstacles: [], constants: { HX: 200, HZ: 200 },
+  contacts: contactsSingle,                                                    // (200 m from the middle single and double differ)
   places, groups,
   landings: BAY.landings.map(([x, y, z, yaw]) => ({ x, y, z, yaw })),
   loot: BAY.loot.map(([x, y, z, worth]) => ({ x, y, z, worth })),
