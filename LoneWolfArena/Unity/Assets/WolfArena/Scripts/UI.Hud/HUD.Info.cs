@@ -1159,29 +1159,8 @@ namespace WolfArena.UI.Hud
                 danger = true;
                 return "GET OUT OF THE WATER!";
             }
+            danger = arena.ZoneDanger;
             return arena.ZoneWarning ?? "";
-        }
-
-        /// The zone's warnings under the score bar ("FLOOD IN 7s" / "GET OUT OF THE WATER!").
-        void DrawZoneBanner(ICanvas2D ci, Vector2 vs, double u)
-        {
-            string msg = ZoneWords(out bool danger);
-            if (msg == "")
-                return;
-            int fs = (int)(0.028 * u);
-            double tw = HudDraw.TextWidth(ci, msg, fs, "bold");
-            double h = 0.05 * u;
-            Rect r = Rc(vs.x * 0.5 - tw * 0.5 - h * 1.1, 0.105 * vs.y, tw + h * 1.6, h);
-            WordPlate(ci, r.center.x, r.width * 0.5, r.y, h, 0.04 * u, PLATE);
-            Vector2 ic = P(r.x + h * 0.75, r.center.y);
-            tri[0] = ic + P(0.0, -h * 0.32);
-            tri[1] = ic + P(h * 0.32, h * 0.26);
-            tri[2] = ic + P(-h * 0.32, h * 0.26);
-            // (outside it the sign blinks, on and off: its canvas rests in between)
-            ci.DrawColoredPolygon(tri, !danger ? HudDraw.YELLOW : A(HudDraw.RED, Math.Sin(time * 9.0) >= 0.0 ? 1.0 : 0.55));
-            HudDraw.Text(ci, "!", ic + P(0.0, h * 0.04), (int)(h * 0.42), new Color(0.1f, 0.07f, 0.02f), 1, 0, "bold");
-            Color col = danger ? UiKit.BAD : Color.white;
-            HudDraw.Text(ci, msg, P(ic.x + h * 0.6, r.center.y), fs, col, 0, 2, "bold");
         }
 
         /// The FPS line under the minimap's zone strip (setting show_fps).

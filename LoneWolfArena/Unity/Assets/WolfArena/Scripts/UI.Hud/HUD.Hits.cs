@@ -105,8 +105,8 @@ namespace WolfArena.UI.Hud
         {
             onHitLanded ??= OnHitLanded;
             onDamaged ??= OnDamaged;
-            onStanceRefused ??= _ => NoRoom();        // (JUMP from prone or a crouch)
-            onWallRefused ??= NoRoom;
+            onStanceRefused ??= _ => NoRoom("jump");  // (from prone or a crouch)
+            onWallRefused ??= () => NoRoom("wall");
             try
             {
                 p.HitLanded += onHitLanded;

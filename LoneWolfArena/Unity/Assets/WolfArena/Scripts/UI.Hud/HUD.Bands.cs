@@ -511,7 +511,7 @@ namespace WolfArena.UI.Hud
             lastParts[1] = alone ? new TextPart(ScorePlate.AgainstText(theirMen.Standing), UiKit.BAD) : new TextPart(ScorePlate.ONE_LEFT, ORANGE_TEXT);
             int fs = (int)(0.042 * u);
             double wide = HudDraw.PartsWidth(ci, lastParts, fs), h = 0.056 * u;
-            double top = 0.105 * vs.y + (ZoneWords(out _) != "" ? 0.06 * u : 0.0);
+            double top = PlatesFoot > 0.0 ? PlatesFoot + 0.01 * u : 0.105 * vs.y;
             WordPlate(ci, vs.x * 0.5, wide * 0.5 + 0.01 * u, top, h, 0.05 * u, PLATE * a);
             HudDraw.TextParts(ci, lastParts, P(vs.x * 0.5, top + h * 0.5), fs, 1, 2, "bold", a);
             Said(Rc(vs.x * 0.5 - wide * 0.5, top, wide, h));
@@ -812,11 +812,11 @@ namespace WolfArena.UI.Hud
                 return;                    // (the result band takes over from the badge)
             double age = killBanner.Life - t;
             double a = BadgePop.Alpha(age, t), pop = BadgePop.Scale(age);
-            Vector2 c = P(vs.x * 0.5, vs.y * (ZoneWords(out _) != "" ? BADGE_Y_ZONE : BADGE_Y));
             bool head = killBanner.Head;
             double bs = 0.12 * u;
             if (BannerKind() == "kill")
                 bs = (killBanner.Streak > 0 ? BADGE_STREAK : head ? BADGE_HEAD : BADGE) * u / 960.0;
+            Vector2 c = P(vs.x * 0.5, PlatesFoot > 0.0 ? Math.Max(vs.y * BADGE_Y_ZONE, PlatesFoot + bs * 0.5) : vs.y * BADGE_Y);
             Said(Rc(c.x - bs * 0.5, c.y - bs * 0.5, bs, bs));      // (its emblem)
             if (killBanner.Knock)
             {
@@ -945,7 +945,7 @@ namespace WolfArena.UI.Hud
             double wide = HudDraw.TextWidth(ci, center.TextUpper, fsize, "title"), y = vs.y * CENTER_Y, low = fsize * 0.62;
             if (sub != "" && !matchOver)
             {
-                if (wide <= CENTER_NARROW * u && (killBanner.T <= 0.0 || ZoneWords(out _) == ""))
+                if (wide <= CENTER_NARROW * u && (killBanner.T <= 0.0 || PlatesFoot <= 0.0))
                 {
                     y = vs.y * CENTER_HIGH_Y;
                 }

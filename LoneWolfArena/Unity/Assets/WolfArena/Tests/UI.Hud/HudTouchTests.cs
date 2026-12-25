@@ -876,21 +876,21 @@ namespace WolfArena.UI.Hud.Tests
         // ------------------------------------------------------------------ the rest of hud.gd's API the arena calls
 
         [Test]
-        public void TheMagazineBarIsWhatIsLeftOrangeFromHalfAMagazineDown()
+        public void TheMagazinesTicksAreTheRoundsLeftLowInItsLastQuarter()
         {
-            // run_tests.gd _test_hud_close_up
-            var b1 = HUD.AmmoBar(30, 30);
-            var b2 = HUD.AmmoBar(18, 42);
-            var b3 = HUD.AmmoBar(16, 30);
-            var b4 = HUD.AmmoBar(0, 30);
-            Assert.That(b1.frac, Is.EqualTo(1.0));
-            Assert.That(b1.low, Is.False);
-            Assert.That(b2.low, Is.True);
-            Assert.That(b2.frac, Is.EqualTo(18.0 / 42.0).Within(0.001));
-            Assert.That(b3.low, Is.False);
-            Assert.That(b4.low, Is.True);
-            Assert.That(b4.frac, Is.EqualTo(0.0));
-            Assert.That(HUD.AmmoBar(3, 0).frac, Is.EqualTo(0.0));
+            // (run_tests.gd _test_hud_close_up has one bar here, orange from half a magazine down)
+            Assert.That(HUD.Ticks(30, 30), Is.EqualTo((30, 30, false)), "one for each round");
+            Assert.That(HUD.Ticks(5, 5), Is.EqualTo((5, 5, false)));
+            Assert.That(HUD.Ticks(8, 30), Is.EqualTo((30, 8, false)));
+            Assert.That(HUD.Ticks(7, 30), Is.EqualTo((30, 7, true)), "the last quarter");
+            Assert.That(HUD.Ticks(1, 5), Is.EqualTo((5, 1, true)));
+            Assert.That(HUD.Ticks(0, 30), Is.EqualTo((30, 0, true)));
+            Assert.That(HUD.Ticks(42, 42), Is.EqualTo((21, 21, false)), "over thirty: one for every two");
+            Assert.That(HUD.Ticks(41, 42), Is.EqualTo((21, 21, false)));
+            Assert.That(HUD.Ticks(1, 42), Is.EqualTo((21, 1, true)), "the last round has its tick");
+            Assert.That(HUD.Ticks(100, 100), Is.EqualTo((50, 50, false)));
+            Assert.That(HUD.Ticks(31, 30), Is.EqualTo((30, 30, false)), "never more than there are");
+            Assert.That(HUD.Ticks(3, 0), Is.EqualTo((0, 0, false)), "no magazine");
         }
 
         [Test]

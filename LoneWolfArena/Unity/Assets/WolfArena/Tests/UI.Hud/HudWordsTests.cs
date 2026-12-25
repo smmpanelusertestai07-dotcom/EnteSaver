@@ -376,21 +376,21 @@ namespace WolfArena.UI.Hud.Tests
         {
             Begin(squad, 1);
             side.Hud.KillBanner(THEIRS, true);
-            side.Hud.ShowCenter("THE FLOOD IS COMING", 2f, null, 64);
+            side.Hud.ShowCenter("RAVI LEFT", 2f, null, 64);
             side.Hud.Net.AddLine(THEIRS, "NICE SHOT!", false, squad ? 2 : 0);
             side.Hud.Net.AddLine("YOU", "THANKS", true, squad ? 1 : 0);
             Wait(0.4);
-            Clear("a kill", false, "HEADSHOT", THEIRS, "THE FLOOD IS COMING", "NICE SHOT!", "THANKS");
+            Clear("a kill", false, "HEADSHOT", THEIRS, "RAVI LEFT", "NICE SHOT!", "THANKS");
             side.Hud.Net.Feed[1].Stk = side.Hud.Net.Feed[0].Stk = 1;       // (a sticker in place of the words)
             side.Arena.ZoneWarningNow = "FLOOD IN 7s";
-            Clear("a kill under the zone's warning", false, "HEADSHOT", THEIRS, "THE FLOOD IS COMING", "FLOOD IN 7s");
+            Clear("a kill under the zone's warning", false, "HEADSHOT", THEIRS, "RAVI LEFT", "FLOOD IN 7s");
             side.Arena.ZoneRadiusNow = 30f;
             side.Arena.InZoneNow = false;
             side.Player.HealingNow = side.Me.HealingNow = true;
             side.Me.HealLeftNow = 2.5f;
             side.Hud.OutBanner(THEIRS, "zone");
             Wait(0.4);
-            Clear("outside the zone", false, THEIRS, "TAKEN BY THE FLOOD", "GET OUT OF THE WATER!", "THE FLOOD IS COMING");
+            Clear("outside the zone", false, THEIRS, "TAKEN BY THE FLOOD", "GET OUT OF THE WATER!", "RAVI LEFT");
             side.Arena.InZoneNow = true;
             side.Arena.ZoneWarningNow = "";
             side.Hud.KnockBanner(THEIRS);
@@ -408,6 +408,60 @@ namespace WolfArena.UI.Hud.Tests
             side.Hud.ShowCenter("OPPONENT LEFT", 2.5f, Color.white, 80, "YOU WIN");
             Wait(0.4);
             Clear("the other one left", false, "OPPONENT LEFT", "YOU WIN");
+        }
+
+        /// What is said while the fight goes on stays out of the middle of the screen, where the man is who is aimed at: 300 of 960 to
+        /// each side of it, from five sixteenths of the height to five eighths.
+        [Test]
+        public void TheWordsOfARunningFightLeaveTheMiddleFree([Values(false, true)] bool squad)
+        {
+            Begin(squad, 1);
+            HUD hud = side.Hud;
+            void Free(string moment, params string[] there)
+            {
+                Clear(moment, false, there);
+                foreach (Vector2 shape in Shapes)
+                {
+                    Look(shape);
+                    float half = shape.y * 300f / 960f;
+                    Rect middle = Rect.MinMaxRect(shape.x * 0.5f - half, shape.y * 0.3125f, shape.x * 0.5f + half, shape.y * 0.625f);
+                    foreach (Word w in words)
+                        Assert.That(Meet(w.Box, middle), Is.False, moment + " at " + shape + ": \"" + w.Text + "\"");
+                }
+            }
+            foreach (string flood in new[] { ArenaRules.ZoneWarning(15.5, false), ArenaRules.ZoneWarning(20.5, false), ArenaRules.ZoneWarning(20.5, true) })
+            {
+                Assert.That(flood, Is.Not.Empty);
+                side.Arena.ZoneWarningNow = flood;
+                Wait(0.3);
+                Free("the flood", flood);
+            }
+            side.Arena.ZoneWarningNow = "";
+            side.Arena.ZoneRadiusNow = 30f;
+            side.Arena.InZoneNow = false;
+            Wait(0.3);
+            Free("in the water", "GET OUT OF THE WATER!");
+            side.Arena.InZoneNow = true;
+            Wait(0.3);
+            foreach (string id in new[] { "wall", "crouch", "prone", "jump", "sprint" })
+            {
+                hud.NoRoom(id);
+                Wait(0.1);
+                Free("no room at " + id, "NO ROOM");
+            }
+            Wait(1.0);
+            double hall = hud.PlatesTop;
+            hud.PlatesTop = BayHud.PLATES_TOP;                   // (the big map's)
+            hud.ShowPlace("FERRY GHAT", 2.2f);
+            Wait(0.3);
+            Free("a place's name", "FERRY GHAT");
+            hud.ShowFlood("FERRY GHAT AND BRICK KILN", "FLOODS IN 45 S: LEAVE NOW", true, 3.4f);
+            Wait(0.3);
+            Free("the flood's call", "FERRY GHAT AND BRICK KILN", "FLOODS IN 45 S: LEAVE NOW");
+            side.Arena.ZoneWarningNow = "DEEP WATER: GET TO DRY GROUND!";
+            Wait(0.3);
+            Free("both at once", "DEEP WATER: GET TO DRY GROUND!", "FERRY GHAT AND BRICK KILN", "FLOODS IN 45 S: LEAVE NOW");
+            hud.PlatesTop = hall;
         }
 
         /// What somebody types in the chat may be long, and one word: it ends before the gun's panel and has four rows at most.

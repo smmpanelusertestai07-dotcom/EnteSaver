@@ -489,3 +489,7 @@ Dotnet/ (dotnet test, from NuGet): NUnit 3.14.0, NUnit3TestAdapter 4.6.0, Micros
 Resources/Art/character/anims_extra2.glb, the clip lobby_easy - how a man stands in the lobby
   Made for this game with our own script (tools/character/lobby_easy.py; December 2026): written there as keyframes, nothing
   recorded and nothing copied. Ours (CC0, like the character); the other clips of the file are the Godot game's, as before.
+
+Resources/Art/Hud/stance_sprint.png, stance_jump.png, stance_crouch.png, stance_prone.png - what the body does, on the match's buttons
+  Drawn for this game by Unity/Tools/look/make_stances.py from shapes and numbers, December 2026: a man in a hooded raincoat with
+  empty hands. No photo and no picture of others goes in: ours.

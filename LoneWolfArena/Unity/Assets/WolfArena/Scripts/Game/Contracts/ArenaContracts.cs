@@ -51,6 +51,8 @@ namespace WolfArena.Game
         /// [Unity only] The middle of the place that stays dry to this round's end; null: not known, or no flood.
         Vector3? ZoneGoal => null;
         string ZoneWarning { get; }                  // text or ""
+        /// [Unity only] ZoneWarning is for who stands in the water (the big map's; the halls' HUD sees it by InZone).
+        bool ZoneDanger => false;
         float ZoneNext();
         bool InZone(Vector3 pos);
         bool QuietStageChange();

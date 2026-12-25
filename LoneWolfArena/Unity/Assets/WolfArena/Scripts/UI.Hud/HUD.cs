@@ -59,9 +59,8 @@ namespace WolfArena.UI.Hud
         public const double ROUND_BANNER_TIME = 1.9;
         public const double KILL_BANNER_TIME = 2.3;
         public const double KILL_X_TIME = 0.45;
-        /// The weapon panel's magazine bar turns coral from this share of a magazine down.
-        public const double LOW_MAG = 0.5;
-        public static readonly Color AMMO_LOW = UiKit.BAD;
+        /// The weapon panel's rounds are marigold from this share of a magazine down.
+        public const double LOW_MAG = 0.25;
         public const double SPRINT_PUSH = 1.0;       // joystick deflection (in ring radii) that counts as past the ring
         public const double SPRINT_HOLD = 0.12;      // seconds past the ring before the sprint locks
         public const double JOY_ZONE_X = 0.4;        // floating joystick: the left 40 % of the screen
@@ -994,6 +993,7 @@ namespace WolfArena.UI.Hud
             if (arena != null && arena.Phase <= 1)
                 roundClock = arena.Phase == 1 ? arena.StageLeft() : -1.0;
             center.T = Math.Max(center.T - real, 0.0);
+            TickPlates(real);
             bool up = player == null || player.Alive;
             if (wasUp && !up && string.IsNullOrEmpty(center.Sub))
                 center.T = 0.0;            // (the fight's words would stand over his own fall; what has a second line is about the match)
