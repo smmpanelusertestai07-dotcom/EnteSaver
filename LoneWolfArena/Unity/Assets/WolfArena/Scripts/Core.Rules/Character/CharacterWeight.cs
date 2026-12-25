@@ -11,14 +11,14 @@ namespace WolfArena.Core.Rules.Character
 {
     public sealed class CharacterWeight
     {
-        public const double RUN_LEAN = 0.10;        // rad the trunk leans forward from the hips at RUN_SPEED, over the clip's own
-        public const double SPRINT_LEAN = 0.075;    // and at a sprint (its clip leans far already)
+        public const double RUN_LEAN = 0.14;        // rad the trunk leans forward from the hips at RUN_SPEED, over the clip's own
+        public const double SPRINT_LEAN = 0.13;     // and at a sprint (its clip leans far already)
         public const double AIM_LEAN = 0.6;         // the share of it left with the gun at the shoulder
         public const double CROUCH_LEAN = 0.04;     // walking in a crouch
         public const double SIDE_LEAN = 0.03;       // rad toward the side he runs to
         public const double PUSH_LAG = 0.12;        // s: what his speed was this long ago is what his body still has
         public const double PUSH_LEAN = 0.08;       // rad for each m/s between the two: a start, a stop, a change of side, a curve
-        public const double PUSH_MAX = 0.14;        // 8 degrees: the most they tilt him
+        public const double PUSH_MAX = 0.22;        // 13 degrees: the most they tilt him
         public const double PUSH_BACK = 0.75;       // the share of it when he stops (a short lean back)
         public const double SINK_MAX = 0.045;       // m the hips give when he starts, stops or changes side
         public const double SINK_AT = 3.0;          // m/s of push at which they give all of it
@@ -125,11 +125,11 @@ namespace WolfArena.Core.Rules.Character
             double tilt = push < 1e-6 ? 0.0 : Math.Min(push * PUSH_LEAN, PUSH_MAX) / push * upright * (1.0 - 0.5 * crouch) * (onFloor ? 1.0 : 0.3);
             Spring(ref tiltF, ref tiltFRate, pushF * tilt * (pushF < 0.0 ? PUSH_BACK : 1.0), Lean, delta);
             Spring(ref tiltR, ref tiltRRate, pushR * tilt, Lean, delta);
-            // the steady lean
+            // the steady lean (a walk has less of it than its speed's share)
             double run = GMath.Clampf(speed / FighterMotion.RUN_SPEED, 0.0, 1.0) * upright;
             double forward = GMath.Lerp(GMath.Lerp(RUN_LEAN, SPRINT_LEAN, sprint) * GMath.Lerp(1.0, AIM_LEAN, raised), CROUCH_LEAN, crouch);
             double air = onFloor ? 1.0 : 0.5;
-            Spring(ref leanF, ref leanFRate, forward * run * air, Lean, delta);
+            Spring(ref leanF, ref leanFRate, forward * run * (0.6 + 0.4 * run) * air, Lean, delta);
             Spring(ref leanR, ref leanRRate, speed < 1e-3 ? 0.0 : SIDE_LEAN * (v.x / speed) * run * air, Lean, delta);
             Spring(ref sink, ref sinkRate, onFloor ? SINK_MAX * Math.Min(push / SINK_AT, 1.0) * upright : 0.0, Lean, delta);
             // the hips, toward the way he runs; from behind when he backs up (with a margin, so that it does not flicker)

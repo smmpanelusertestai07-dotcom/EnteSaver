@@ -117,7 +117,7 @@ namespace WolfArena.Game
 
             // the trunk from the hips up; the head level again, looking to the front
             // (drawn turned away from his hit zones he runs upright: they have his head on the other side)
-            float ahead = 1f - Mathf.Min(Mathf.Abs((float)ZonesTurn) / (Mathf.PI * 0.5f), 1f);
+            float ahead = 1f - Mathf.Min(Mathf.Abs((float)ZonesTurn) / (Mathf.PI / 3f), 1f);
             Vector3 leanAxis = face * new Vector3((float)w.LeanForward * ahead, 0f, -(float)w.LeanRight);
             float lean = leanAxis.magnitude * Mathf.Rad2Deg, hips = (float)w.HipsYaw * Mathf.Rad2Deg, chest = (float)w.ChestYaw * Mathf.Rad2Deg;
             bool bent = lean > 0.01f || tilted > 0.01f || Mathf.Abs(hips) > 0.01f || Mathf.Abs(chest) > 0.01f;

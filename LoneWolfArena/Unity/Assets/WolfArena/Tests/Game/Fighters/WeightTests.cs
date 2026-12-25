@@ -331,8 +331,9 @@ namespace WolfArena.Game.Tests
             Frames(0.4, () => most = Mathf.Max(most, Trunk().y));
             Frames(1.5);
             Vector2 run = MeanTrunk(1.2);
-            Assert.That(run.y - still.y, Is.InRange(6f, 13f), "degrees farther forward at a run than standing");
-            Assert.That(most, Is.GreaterThan(run.y + 1.5f), "and more than that as he starts");
+            Debug.Log("WolfArena test: WEIGHT leans " + (run.y - still.y).ToString("0.0") + " degrees farther forward at a run than standing, " + (most - still.y).ToString("0.0") + " as he starts");
+            Assert.That(run.y - still.y, Is.InRange(9f, 13f), "degrees farther forward at a run than standing");
+            Assert.That(most, Is.GreaterThan(run.y + 3.5f), "and more than that as he starts");
             float least = 90f;
             want = Vector3.zero;
             Frames(0.4, () => least = Mathf.Min(least, Trunk().y));
@@ -340,7 +341,9 @@ namespace WolfArena.Game.Tests
             sprint = true;
             want = Vector3.forward * Sprint;
             Frames(2.0);
-            Assert.That(MeanTrunk(1.2).y - still.y, Is.InRange(10f, 17f), "a sprint");
+            float fast = MeanTrunk(1.2).y - still.y;
+            Debug.Log("WolfArena test: WEIGHT leans " + fast.ToString("0.0") + " degrees at a sprint");
+            Assert.That(fast, Is.InRange(14f, 17f), "a sprint");
             sprint = false;
             turn = 120f;
             for (int i = 0; i < 90; i++)
