@@ -2,7 +2,7 @@
 // the left, its picture, how it goes, what it pays, its players or table, its tree, the player's own matches and the rules. All
 // of it is built when an answer of the server brought something new, never in a frame.
 // Node names: CupName, CupWhen, CupEntry, CupPlaces, CupMine (a card); CupPicture, CupTitle, CupFacts; CupLine, CupPay, CupPayRow,
-// CupPayIn; CupRow, CupRowName, CupRowPoints; CupRound, CupNode; CupResult; CupRule.
+// CupPayIn; CupRow, CupRowName, CupRowPoints; CupRound, CupNode (his own: CupNodeMine); CupResult; CupRule.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -14,8 +14,8 @@ namespace WolfArena.UI
 {
     static class CupsDraw
     {
-        public const float CARD_H = 94f, PICTURE_H = 132f, NODE_W = 168f;
-        const float ROW_H = 36f;
+        public const float CARD_H = 94f, PICTURE_H = 132f, FACT_H = 84f;
+        const float ROW_H = 40f, MY_ROW_H = 48f;
 
         internal static readonly string[] BR = { "br" };
 
@@ -39,7 +39,7 @@ namespace WolfArena.UI
             string mine = CupsRules.MineText(c);
             if (mine.Length != 0)
             {
-                Label l = UiKit.Label(mine, 15, UiKit.ACCENT_LINE, "heavy");
+                Label l = UiKit.Label(mine, 15, c.Next != null || (c.Phase == CupsRules.CHECK && !c.Checked) ? UiKit.GOLD : UiKit.ACCENT_LINE, "heavy");
                 l.name = "CupMine";
                 l.pickingMode = PickingMode.Ignore;
                 l.style.position = Position.Absolute;
@@ -132,6 +132,87 @@ namespace WolfArena.UI
             return l;
         }
 
+        // ---------------------------------------------------------------- the four facts, and the match he is called to
+
+        /// <summary>ENTRY, PRIZE, SEATS and STARTS side by side, before the cup begins.</summary>
+        public static UiBox Facts(CupView v, long now)
+        {
+            var row = new UiBox(false) { name = "CupFactRow", pickingMode = PickingMode.Ignore };
+            row.Separation = 8;
+            foreach (CupFact f in CupsRules.Facts(v, now))
+            {
+                var box = new UiPanel { name = "CupFact" };
+                StyleBoxFlat st = UiKit.Chamfer(UiKit.TAB_DARK, 8, 0, Color.clear, 14f, BR);
+                st.ContentMarginTop = st.ContentMarginBottom = 6f;
+                box.AddThemeStyleboxOverride("panel", st);
+                UiLayout.SetCustomMinimumSize(box, new Vector2(0f, FACT_H));
+                var col = new UiBox(true) { pickingMode = PickingMode.Ignore };
+                col.Separation = 0;
+                box.AddChild(col);
+                col.AddChild(Quiet(f.Label, 16));
+                VisualElement value = f.Mark == 1 ? CoinsDraw.CoinLine(f.Value, 30, UiKit.TEXT) : f.Mark == 2 ? CoinsDraw.GemLine(f.Value, 30, UiKit.TEXT)
+                    : (VisualElement)UiKit.Ellipsis(UiKit.Label(f.Value, 30, UiKit.TEXT, "heavy"));
+                value.name = "CupFactValue";
+                value.pickingMode = PickingMode.Ignore;
+                col.AddChild(value);
+                Label sub = UiKit.Ellipsis(Quiet(f.Sub, 14, "semi"));
+                sub.name = "CupFactSub";
+                col.AddChild(sub);
+                row.AddChild(Wide(box));
+            }
+            return row;
+        }
+
+        /// <summary>YOU against him, big, with the round it is: what stands on the page while his match is called or on.</summary>
+        public static UiPanel Versus(CupView v)
+        {
+            var p = new UiPanel { name = "CupVersus" };
+            StyleBoxFlat st = UiKit.Chamfer(UiKit.CARD, 12, 0, Color.clear, 20f, BR);
+            st.BorderWidthLeft = 6;
+            st.BorderColor = UiKit.ACCENT;
+            st.ContentMarginTop = st.ContentMarginBottom = 8f;
+            p.AddThemeStyleboxOverride("panel", st);
+            UiLayout.SetCustomMinimumSize(p, new Vector2(0f, 104f));
+            var col = new UiBox(true) { Alignment = UiBox.AlignmentMode.Center, pickingMode = PickingMode.Ignore };
+            col.Separation = 2;
+            p.AddChild(col);
+            Label round = UiKit.Label(CupsRules.MatchText(v), 18, UiKit.ACCENT_LINE, "heavy");
+            round.style.unityTextAlign = TextAnchor.MiddleCenter;
+            col.AddChild(round);
+            var h = new UiBox(false) { pickingMode = PickingMode.Ignore };
+            h.Separation = 18;
+            col.AddChild(h);
+            h.AddChild(Big("YOU", TextAnchor.MiddleRight));
+            h.AddChild(UiKit.Label("VS", 24, UiKit.GOLD, "heavy"));
+            Label his = Big(v.Next.Vs, TextAnchor.MiddleLeft);
+            his.name = "CupVersusName";
+            h.AddChild(his);
+            return p;
+        }
+
+        static Label Big(string text, TextAnchor at)
+        {
+            Label l = Wide(UiKit.Ellipsis(UiKit.Label(text, 42, UiKit.TEXT, "heavy")));
+            l.style.unityTextAlign = at;
+            return l;
+        }
+
+        /// <summary>His own row of the table or the places, under the list, so that it is there however far he scrolled (null: he is not
+        /// in it, or it is so short that he sees it anyway).</summary>
+        public static UiPanel MyRow(CupView v, string myId)
+        {
+            if (v.Players.Count <= 5)
+                return null;
+            foreach (CupPlayer p in v.Players)
+                if (myId.Length != 0 && string.Equals(p.Id, myId, StringComparison.Ordinal))
+                {
+                    UiPanel row = PlayerRow(p, p.Place > 0 ? GStr.Format("%d", (long)p.Place) : "", v.Card.League, true);
+                    row.name = "CupMyRow";
+                    return row;
+                }
+            return null;
+        }
+
         // ---------------------------------------------------------------- lines
 
         /// <summary>One line of HOW IT GOES or of the rules (`n` over 0: its number).</summary>
@@ -163,16 +244,18 @@ namespace WolfArena.UI
             return l;
         }
 
+        // (his own row: teal over the whole width, with a bar at its left)
         static UiPanel Row(string node, bool bright, float h = ROW_H)
         {
             var p = new UiPanel { name = node };
-            StyleBoxFlat st = UiKit.Chamfer(bright ? UiKit.CARD : UiKit.ROW, 6, 0, Color.clear, 12f, BR);
+            StyleBoxFlat st = UiKit.Chamfer(bright ? UiColor.WithAlpha(UiKit.ACCENT, 0.35f) : UiKit.ROW, 6, 0, Color.clear, 12f, BR);
             st.ContentMarginTop = 2f;
             st.ContentMarginBottom = 2f;
             if (bright)
             {
-                st.BorderWidthLeft = 4;
+                st.BorderWidthLeft = 6;
                 st.BorderColor = UiKit.ACCENT;
+                h = Math.Max(h, MY_ROW_H);
             }
             p.AddThemeStyleboxOverride("panel", st);
             UiLayout.SetCustomMinimumSize(p, new Vector2(0f, h));
@@ -255,12 +338,17 @@ namespace WolfArena.UI
                 }
                 n++;
                 string place = began ? p.Place > 0 ? GStr.Format("%d", (long)p.Place) : "" : GStr.Format("%d", (long)n);
-                string prize = p.Prize > 0 ? GStr.Format("%d", (long)p.Prize) : "";
                 bool me = myId.Length != 0 && string.Equals(p.Id, myId, StringComparison.Ordinal);
-                col.AddChild(league
-                    ? TableRow("CupRow", place, p.Name, GStr.Format("%d", (long)p.Games), GStr.Format("%d", (long)p.Wins), CupsRules.PointsText(p.Points), prize, me, false)
-                    : TableRow("CupRow", place, p.Name, "", "", "", prize, me, false));
+                col.AddChild(PlayerRow(p, place, league, me));
             }
+        }
+
+        static UiPanel PlayerRow(CupPlayer p, string place, bool league, bool me)
+        {
+            string prize = p.Prize > 0 ? GStr.Format("%d", (long)p.Prize) : "";
+            return league
+                ? TableRow("CupRow", place, p.Name, GStr.Format("%d", (long)p.Games), GStr.Format("%d", (long)p.Wins), CupsRules.PointsText(p.Points), prize, me, false)
+                : TableRow("CupRow", place, p.Name, "", "", "", prize, me, false);
         }
 
         static UiPanel TableRow(string node, string place, string name, string games, string wins, string points, string prize, bool me, bool head)
@@ -315,42 +403,49 @@ namespace WolfArena.UI
                 col.Separation = 6;
                 h.AddChild(Wide(col));
                 col.AddChild(Quiet(CupsRules.RoundText(r + 1, rounds)));
-                foreach (CupNode n in v.Rounds[r])
+                for (int i = 0; i < v.Rounds[r].Count; i++)
                 {
                     var room = new UiBox(true) { Alignment = UiBox.AlignmentMode.Center };
                     UiLayout.SetSizeFlagsVertical(room, UiLayout.SIZE_EXPAND_FILL);
-                    room.AddChild(Node(n));
+                    room.AddChild(Node(v.Rounds[r][i], CupsRules.OpenText(v, r, i, 0), CupsRules.OpenText(v, r, i, 1)));
                     col.AddChild(room);
                 }
                 if (r == rounds - 1 && v.Third != null)
                 {
                     col.AddChild(Quiet("PLACE 3"));
-                    col.AddChild(Node(v.Third));
+                    col.AddChild(Node(v.Third, CupsRules.OpenText(v, r, 0, 0), CupsRules.OpenText(v, r, 0, 1)));
                 }
             }
             return h;
         }
 
-        static UiPanel Node(CupNode n)
+        // (his own box is the bright one with the bar, as his row in a table; an open side says who can come: `openA`, `openB`)
+        static UiPanel Node(CupNode n, string openA, string openB)
         {
-            var p = new UiPanel { name = "CupNode" };
-            StyleBoxFlat st = UiKit.Chamfer(UiKit.ROW, 6, 0, Color.clear, 10f, BR);
+            bool mine = n.Me >= 0;
+            var p = new UiPanel { name = mine ? "CupNodeMine" : "CupNode" };
+            StyleBoxFlat st = UiKit.Chamfer(mine ? UiKit.CARD : UiKit.ROW, 6, 0, Color.clear, 10f, BR);
             st.ContentMarginTop = st.ContentMarginBottom = 3f;
+            if (mine)
+            {
+                st.BorderWidthLeft = 5;
+                st.BorderColor = UiKit.ACCENT;
+            }
             p.AddThemeStyleboxOverride("panel", st);
             var c = new UiBox(true);
             c.Separation = 0;
             p.AddChild(c);
-            c.AddChild(Side(n.A, n.RoundsA, n, 0));
-            c.AddChild(Side(n.B, n.RoundsB, n, 1));
+            c.AddChild(Side(n.A, n.RoundsA, n, 0, openA));
+            c.AddChild(Side(n.B, n.RoundsB, n, 1, openB));
             return p;
         }
 
-        static UiBox Side(string name, int rounds, CupNode n, int side)
+        static UiBox Side(string name, int rounds, CupNode n, int side, string open)
         {
             var h = new UiBox(false) { pickingMode = PickingMode.Ignore };
             h.Separation = 6;
             bool won = n.Over && n.Win == side, lost = n.Over && n.Win != side;
-            Label l = UiKit.Ellipsis(UiKit.Label(name.Length != 0 ? name : n.Over ? "FREE PASS" : "...", 16, lost || name.Length == 0 ? UiKit.TEXT_DIM : UiKit.TEXT, won ? "heavy" : "semi"));
+            Label l = UiKit.Ellipsis(UiKit.Label(name.Length != 0 ? name : n.Over ? "FREE PASS" : open, 16, lost || name.Length == 0 ? UiKit.TEXT_DIM : UiKit.TEXT, won ? "heavy" : "semi"));
             h.AddChild(Wide(l));
             if (n.Over && n.A.Length != 0 && n.B.Length != 0)
                 h.AddChild(UiKit.Label(GStr.Format("%d", (long)rounds), 16, won ? UiKit.ACCENT_LINE : UiKit.TEXT_DIM, "heavy"));

@@ -859,7 +859,8 @@ namespace WolfArena.UI
             xpT0 = UiTime.TicksMs + 450;
             if (levelled) page1.Add(LevelBand(lvA));
             // Buttons in the reference band.
-            if (online) BuildOnline();
+            if (CupsHooks.Played.Length != 0) BuildBackToCup();         // (not in Godot: after a cup's match)
+            else if (online) BuildOnline();
             else if ((team && teamOnline) || roomMatch) BuildTeamOnline();
             else
             {

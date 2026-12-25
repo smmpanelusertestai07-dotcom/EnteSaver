@@ -23,7 +23,7 @@ namespace WolfArena.UI
         const long FOLLOW_MS = 250, LIST_MS = 60000, RETRY_MS = 5000, NOTE_MS = 7000, LONGEST_MS = 150000;
         /// <summary>The list's part of the page's width.</summary>
         const float LIST_W = 0.29f;
-        const float FOOT_H = 78f;
+        const float FOOT_H = 96f;
         /// <summary>A match that began is asked for this long (s): the server says when it is over.</summary>
         const double PLAYING_S = 1800.0, LATE_S = 10.0;
 
@@ -40,7 +40,7 @@ namespace WolfArena.UI
         bool listAsked, viewAsked, stepping;
         long listAt, viewAt, noteTill;
         string note = "";
-        bool looking, door, gone;
+        bool looking, door, gone, go;
         UiScroll content;
         Label head, sub;
         UiButton act, leave;
@@ -53,12 +53,12 @@ namespace WolfArena.UI
         public bool Looking => looking;
 
         /// <summary>Opens the page over `lobby` (one page or popup at a time: LobbyDialogs), at the cup `cid` ("": the first one he is
-        /// in, else the first).</summary>
-        public static CupsPage Open(Lobby lobby, string cid = "")
+        /// in, else the first). `go`: he tapped the call to it (CupBar): he is checked in, or goes to his match, at once.</summary>
+        public static CupsPage Open(Lobby lobby, string cid = "", bool go = false)
         {
             if (lobby == null)
                 return null;
-            var p = new CupsPage(lobby, CupsHooks.LinkNow());
+            var p = new CupsPage(lobby, CupsHooks.LinkNow()) { go = go };
             if (CupsData.IsId(cid))
                 p.Choose(cid);
             p.AskList();
@@ -176,6 +176,7 @@ namespace WolfArena.UI
                 return;
             }
             bool paid = link.PaidShown;
+            CupBar.Heard(a.List, link.NowMs);
             list = a.List.FindAll(c => c.Free || paid || c.Me.Length != 0);
             if (list.Count == 0 && View == null)
             {
@@ -232,10 +233,17 @@ namespace WolfArena.UI
                 viewSaid = said;
                 ShowCup();
             }
+            CupAct now2 = CupsRules.ActOf(View, AtDoor, looking);
             if (looking && View.Next != null)
                 Enter();
+            else if (go && (now2 == CupAct.Check || now2 == CupAct.Play))
+            {
+                go = false;
+                Press();
+            }
             else
                 ShowFoot();
+            go = false;
         }
 
         /// <summary>One step of his: CupsRules.JOIN, LEAVE, CHECK_IN or READY.</summary>
@@ -307,6 +315,9 @@ namespace WolfArena.UI
                     break;
                 case CupAct.Play:
                     Enter();
+                    break;
+                case CupAct.See:
+                    ShowCup(WHO);
                     break;
             }
         }
@@ -469,6 +480,13 @@ namespace WolfArena.UI
             }
         }
 
+        void ShowCup(string tab)
+        {
+            Tab = tab;
+            content = null;
+            ShowCup();
+        }
+
         /// <summary>The chosen cup, anew (where he had scrolled to stays).</summary>
         void ShowCup()
         {
@@ -480,6 +498,10 @@ namespace WolfArena.UI
                 Tab = c.Began ? WHO : HOW;
             side.Clear();
             side.AddChild(CupsDraw.Picture(c, link.NowMs));
+            if (View.Next != null)
+                side.AddChild(CupsDraw.Versus(View));
+            else if (!c.Began && c.Phase != CupsRules.OFF)
+                side.AddChild(CupsDraw.Facts(View, link.NowMs));
             string who = !c.Began ? "PLAYERS" : c.League ? "TABLE" : "TREE";
             UiBox tabs = UiKit.Segmented(new[] { "HOW IT GOES", who, "MY MATCHES", "RULES" }, Array.IndexOf(TAB_KEYS, Tab), i => ShowTab(TAB_KEYS[i]), 18, 150f);
             tabs.name = "CupTabs";
@@ -487,6 +509,8 @@ namespace WolfArena.UI
             content = SocialKit.Scroll("CupContent");
             UiLayout.SetSizeFlagsHorizontal(content, UiLayout.SIZE_EXPAND_FILL);
             side.AddChild(content);
+            if (c.Began && View.Rounds.Count == 0 && CupsDraw.MyRow(View, link.MyId) is VisualElement mine)
+                side.AddChild(mine);
             MakeFoot();
             ShowContent();
             if (at > 0f)
@@ -572,7 +596,7 @@ namespace WolfArena.UI
             UiLayout.SetSizeFlagsVertical(leave, UiLayout.SIZE_SHRINK_CENTER);
             leave.Pressed += PressLeave;
             h.AddChild(leave);
-            act = UiKit.HeroButton("", 30, new Vector2(280f, 66f));
+            act = UiKit.HeroButton("", 32, new Vector2(330f, 80f));
             act.name = "CupAct";
             UiLayout.SetSizeFlagsVertical(act, UiLayout.SIZE_SHRINK_CENTER);
             act.Pressed += Press;
@@ -594,7 +618,7 @@ namespace WolfArena.UI
             UiLayout.SetVisible(sub, sub.text.Length != 0);
             UiLayout.SetVisible(act, a != CupAct.None);
             UiKit.SetCaption(act, CupsRules.ActText(a, View));
-            act.Disabled = stepping || a == CupAct.Waiting;
+            act.Disabled = stepping || a == CupAct.Waiting || a == CupAct.Stand;
             bool stop = at || looking;
             UiLayout.SetVisible(leave, stop || CupsRules.CanLeave(View));
             leave.text = stop ? "STOP" : "LEAVE";

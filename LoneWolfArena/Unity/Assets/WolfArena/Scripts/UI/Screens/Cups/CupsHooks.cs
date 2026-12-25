@@ -115,12 +115,16 @@ namespace WolfArena.UI
         /// <summary>The row on the mode page is there now.</summary>
         public static bool Shown() => LinkNow().On;
 
-        /// <summary>LobbyHooks.BackInLobby: after a cup's match its page again, once the new lobby is on the screen.</summary>
+        /// <summary>LobbyHooks.BackInLobby: the bar that calls him to his cup (CupBar) comes into each lobby, and after a cup's match
+        /// the cup's page again, once the new lobby is on the screen.</summary>
         public static void Back(Lobby lobby)
         {
             string cid = Played;
             Played = "";
-            if (cid.Length == 0 || lobby == null || !Shown())
+            if (lobby == null)
+                return;
+            lobby.schedule.Execute(() => CupBar.Attach(lobby));
+            if (cid.Length == 0 || !Shown())
                 return;
             lobby.schedule.Execute(() => Reopen(lobby, cid));
         }
@@ -137,6 +141,7 @@ namespace WolfArena.UI
             Link = null;
             Played = "";
             LobbyOnline.CupEnded = null;
+            CupBar.ResetForTests();
         }
     }
 }
