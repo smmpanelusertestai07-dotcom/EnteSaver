@@ -14,7 +14,7 @@ R = random.Random(27)
 H = dict(floor=2.0, t1=3.2, t2=4.4, t3=5.6, berm=6.8, path=8.0, bank1=9.0, bank=10.0, bridge=10.6, bed=4.4, keep=7.8, land=4.8)
 SOLID, DETAIL, GROUND, LEAF, HIDDEN, LAMP, SLIME, EAVE = 1, 2, 4, 8, 16, 32, 64, 128
 BOX, PRISM, POST, PALM, TREE, BANANA, BAMBOO, TUFT, WIRE, SIGN, SMOKE, BIRDS = range(12)
-PLASTER, BRICK, PLANK, IRON, TILE, CONCRETE, EARTH, GRASS, ROAD, THATCH, STONE, CRATE, LEAVES, BARK, SACK, PANEL, STAIRS = range(17)
+PLASTER, BRICK, PLANK, IRON, TILE, CONCRETE, EARTH, GRASS, ROAD, THATCH, STONE, CRATE, LEAVES, BARK, SACK, PANEL, STAIRS, BAGS = range(18)
 C = dict(lamp=0xFFC46A, bulb=0xFFDF9E, neon=0xFF3018, fire=0xFF6414, green=0x2AE07A, black=0x33363A, clay=0x8F8069, river=0x6B7F70, cream=0xCFC4AB, slate=0x6E787C, brick=0x96685A, bottle=0x55695C, wood=0x8A6E50, dark=0x4B4038,
          teal=0x3E8C86, marigold=0xD29A3C, red=0xA5493A, white=0xDDD8C8, grey=0x8C8F8B, rust=0x8A5A44, grass=0x74864F, jute=0xA8946C, blue=0x5B7F92, bark=0x6A5745, palm=0x7A9A55, leaf=0x74955A, rice=0x8AA455, tea=0x5B8049, moss=0x6B7F70, sand=0xC2B08A, mud=0x7F6F58)
 shapes, groups, places, landings, loot, houses, signs, waters = [], [('none', -1, -1)], [], [], [], [], [], []
@@ -345,7 +345,7 @@ for n in range(9):
         if S.outer and S.kind != 'cart': S.ramps = [-18.6, 18.6] if (n, k) == (CINEMA, WEST) else [-S.L / 6, S.L / 6]        # (the stage of the cinema fills the middle)
         S.ramps.sort()
         if k == GATE[n]: S.gate = sum(S.ramps) / 2
-WALLS = [('jute', SACK), ('moss', STONE), ('jute', SACK), ('brick', BRICK), ('jute', SACK), ('cream', STONE)]
+WALLS = [('jute', BAGS), ('moss', STONE), ('jute', BAGS), ('brick', BRICK), ('jute', BAGS), ('cream', STONE)]; PIERS = []
 def way_up(u, y1, g, foot=-2.2, y0=2.0, w=4.0, slope=.479):
     """a stone way from the floor and a wooden one over the wall, which goes with the wall"""
     vm = -.6 - (y1 - H['berm']) / slope; vf = -.6 - (y1 - y0) / slope
@@ -381,7 +381,7 @@ for n in range(9):
             wide = (-7.5, 7.5) if S.kind == 'cart' else None; cuts = [S.ends(-1.4, 1.4)[0]] + ([-7.5, 7.5] if wide else S.ramps) + [S.ends(-1.4, 1.4)[1]]
             for i, (p, q) in enumerate(zip(cuts, cuts[1:])):            # the wall on the crest: sacks, old stone, bricks, in turns
                 if wide and i == 1: continue
-                wc, wl = WALLS[(n * 5 + k * 3 + i * 2) % len(WALLS)] if S.gate is None or i != 1 else ('jute', SACK)
+                wc, wl = WALLS[(n * 5 + k * 3 + i * 2) % len(WALLS)] if S.gate is None or i != 1 else ('jute', BAGS)
                 for v, y0, y1, d in ((1.4, H['path'], H['bank1'], 0), (.6, H['bank1'], H['bank'], .6)):
                     p1, q1 = p + (d if i == 0 else 0), q - (d if i == len(cuts) - 2 else 0)
                     if S.gate is not None and i == 1:
@@ -393,7 +393,9 @@ for n in range(9):
             for u in S.ramps:
                 way_up(u, H['bank'] if S.outer else H['bridge'], g)
                 if S.outer: ramp(u, 4.8, H['path'], u, .6, H['bank'], 4.0, 'wood', PLANK, g=g); way((u, 6.2, H['path']))
-            for u in cuts[:1] + cuts[-1:]: slab(u - .9, -1.5, u + .9, 1.5, H['bank'] + .35, H['path'], 'moss', STONE, g=g)
+            for i, u in enumerate((cuts[0], cuts[-1])):                 # a stone pier ends the wall, with a broad cap and now and then a lantern (part 5c)
+                pc, pl = (('grey', STONE), ('cream', STONE), ('brick', BRICK))[(n + k) % 3]; slab(u - .9, -1.5, u + .9, 1.5, H['bank'] + .35, H['path'], pc, pl, g=g); PIERS.append((*W(u, 0), S.yaw, (n + k + i) % 2, g))
+                slab(u - 1.05, -1.65, u + 1.05, 1.65, H['bank'] + .36, H['bank'] + .2, 'cream' if pc != 'cream' else 'grey', STONE, DETAIL, g=g)
 for A, ua, B, ub in bridges:
     with A.frame(): p = W(ua, -.6)
     with B.frame(): q = W(ub, -.6)
@@ -744,9 +746,17 @@ def shop(w, d, y, text, c1, c2, floors=1):
         elif text in ('POTS', 'MILK', 'LAMPS'): pot(u, d / 2 + .3, y + .88, .62, ('brick', 'marigold', 'grey')[i % 3] if text != 'MILK' else 'grey'); pot(u + .1, d / 2 + .54, y + .58, .5, 'rust' if text != 'MILK' else 'white')
         else: c = ('teal', 'red', 'marigold', 'blue', 'white', 'bottle'); [bit(u, y + .95 + j * .11, d / 2 + .3, .46, .1, .3, c[(i * 2 + j) % 6], SACK) for j in range(1 + i % 3)]; panel(u, y + 1.95, d / 2 + .06, .4, .9, c[(i + 3) % 6], SACK)
     sign(-w / 4 + (.35 if floors == 1 else .2), y + 2.62 if floors == 1 else y + 3.12, d / 2 + .1, 0, min(2.4, w * .34) if floors == 1 else w * .42, .46, text, P.choice(('teal', 'brick', 'bottle', 'blue')))
+def settle(u, v, a, w, d):
+    """as far towards the place's middle as it takes until all of a thing (half w by half d) stands on the floor, not in a step"""
+    X, Z = W(0, 0); q = floor_of(min(range(9), key=lambda n: math.dist((X, Z), MID[n][:2])), .3)
+    for k in range(16):
+        f = 1 - .04 * k
+        with frame(u * f, v * f, a): p = [W(s * w, t * d) for s in (-1, 1) for t in (-1, 1)]
+        if all((e[0] - b[0]) * (z - b[1]) - (e[1] - b[1]) * (x - b[0]) > 0 for x, z in p for b, e in zip(q, q[1:] + q[:1])): return u * f, v * f
+    return u, v
 @known('hand_cart')
 def handcart(u, v, a, load='jute'):
-    with frame(u, v, a):
+    with frame(*settle(u, v, a, 2.0, .9), a):
         bit(0, 2.74, 0, 2.3, .09, 1.15, 'wood'); wheel(.1, 2.5, .68, .5, .08, Q); wheel(.1, 2.5, -.68, .5, .08, -Q); bar(-1.9, 2.72, .38, 1.7, .035, 0, 'dark'); bar(-1.9, 2.72, -.38, 1.7, .035, 0, 'dark'); bit(-1.1, 2.3, 0, .07, .6, .07, 'dark')
         for i in range(3): bit(-.6 + i * .62, 2.98, 0, .56, .42, .84, load, SACK, P.uniform(-.08, .08))
         bit(-.25, 3.36, .05, .58, .38, .7, load, SACK, .2); body(-1.1, -.55, 1.1, .55, 2.0, 3.3); take(0, 0, 2, .9)
@@ -988,6 +998,14 @@ def egret(u, v, y, a):
     with frame(u, v, a):
         for s in (-.03, .03): post(0, s, y, y + .34, .012, 'dark', PLASTER, DETAIL)
         add(POST, (-.03, y + .43, 0), (.05, .24, .11), 'white', PLASTER, DETAIL, 0, 1.25); post(.17, 0, y + .5, y + .78, .035, 'white', PLASTER, DETAIL, .022); bit(.2, y + .8, 0, .1, .06, .05, 'white', PLASTER); bit(.31, y + .79, 0, .14, .018, .018, 'marigold', PLASTER)
+
+for x, z, yaw, lit, g in PIERS:                                          # lanterns on the stone piers at the ends of the walls
+    if lit:
+        with world(x, z, yaw):
+            slab(-.2, -.2, .2, .2, H['bank'] + .6, H['bank'] + .36, 'grey', STONE, DETAIL, g=g); slab(-.3, -.3, .3, .3, H['bank'] + 1.1, H['bank'] + 1.02, 'dark', IRON, DETAIL, g=g)
+            if g: slab(-.17, -.17, .17, .17, H['bank'] + 1.02, H['bank'] + .6, 'lamp', PANEL, LAMP, g=g)
+            else: lamp(0, H['bank'] + .81, 0, .34, .42, None, 4.5, .5, flags=0)
+print('piers', len(PIERS), 'of a group', sum(p[4] > 0 for p in PIERS))
 # ---- what stands about: cover on the floors, green, lamps with their wires
 poles = []
 FIRST = [[(*W_, *MID[n][:2]) for S in SIDE[n] for W_ in [(S.x + r * math.cos(S.yaw), S.z - r * math.sin(S.yaw)) for r in S.ramps]] for n in range(9)]
@@ -1065,6 +1083,26 @@ def boat(u, v, y, a, col='wood'):
 runs = []
 for line in edge:
     L = sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(line, line[1:])); runs.append((L, line))
+def lids(x, z, r=12.0):
+    """the ground round a point as a function: how high the highest box under a point lies, below `top`"""
+    near = [(c, h, math.cos(q), math.sin(q), math.cos(p), math.sin(p)) for t, fl, la, g, col, c, h, q, p in shapes if t == BOX and fl & SOLID and math.hypot(c[0] - x, c[2] - z) < r + math.hypot(h[0], h[2])]
+    def lid(X, Z, top):
+        best = -9.0
+        for c, h, cy, sy, cp, sp in near:
+            dx, dz = X - c[0] + h[1] * cy * sp, Z - c[2] - h[1] * sy * sp; a, b = (dx * cy - dz * sy) / cp, dx * sy + dz * cy
+            if abs(a) <= h[0] and abs(b) <= h[2] and best < c[1] + a * sp + h[1] * cp < top: best = c[1] + a * sp + h[1] * cp
+        return best
+    return lambda v, w=3.2, top=8.6: max(lid(*W(u, v), top) for u in (-w / 2, -w / 4, 0, w / 4, w / 2))
+def flight(v0, y0, v1, y1, w, ground):
+    """stone stairs from v0 up to v1 which lie on the ground everywhere: straight, or in two or three parts where the bank bulges"""
+    row = [(0, y0)] + [(f, ground(v0 + (v1 - v0) * f, w) + .03) for f in (i / 40 for i in range(3, 39))] + [(1, y1)]; hull = []; rise = lambda a, b: (b[1] - a[1]) / (b[0] - a[0])
+    for p in row:
+        while len(hull) > 1 and rise(hull[-2], hull[-1]) <= rise(hull[-2], p): hull.pop()
+        hull.append(p)
+    over = lambda i: hull[i][1] - hull[i - 1][1] - rise(hull[i - 1], hull[i + 1]) * (hull[i][0] - hull[i - 1][0])
+    while len(hull) > 2 and (len(hull) > 4 or min(over(i) for i in range(1, len(hull) - 1)) < .12): del hull[min(range(1, len(hull) - 1), key=over)]
+    line = lambda f: next(a[1] + rise(a, b) * (f - a[0]) for a, b in zip(hull, hull[1:]) if f <= b[0]); up = max(max(y - line(f) for f, y in row), 0)
+    for a, b in zip(hull, hull[1:]): ramp(0, v0 + (v1 - v0) * a[0], a[1] + up, 0, v0 + (v1 - v0) * b[0], b[1] + up, w, 'cream', STAIRS, flags=G, paint=STONES)
 total = sum(L for L, _ in runs); m0 = round(20 * runs[0][0] / total); spots = []
 for (L, line), m in zip(runs, (m0, 20 - m0)): r = resample(line, L / (2 * m), False); spots += [r[2 * i + 1] for i in range(m)]
 def bank_y(v): return 4.79 - .3729 * (v + .05)
@@ -1125,7 +1163,8 @@ HUTS = {'FERRY ROPE': ('teal', 'rust'), 'RICE STEPS': ('cream', 'rust'), 'BOAT S
 for i, (x, z, ox, oz, deep) in enumerate(spots):
     with world(x, z, math.atan2(ox, oz)):
         end = min(16.4, room(x, z, ox, oz)); at = min(12.6, end - 1.6); wide = 1.3
-        slab(-wide, 8.7, wide, end, 1.35, 1.1, 'wood', PLANK); ramp(0, 9.6, 1.2, 0, -.2, 4.87, 3.2, 'cream', STAIRS, flags=G, paint=STONES); slab(-1.6, -deep - .4, 1.6, 0, 4.87, 4.4, 'cream', STONE, G, paint=STONES); ramp(0, -deep + .5, 4.6, 0, -deep - 6.0, 8.06, 3.2, 'cream', STAIRS, flags=G, paint=STONES)
+        slab(-wide, 8.7, wide, end, 1.35, 1.1, 'wood', PLANK); ground = lids(x, z, 12 + deep); flight(9.6, 1.2, -.2, 4.87, 3.2, ground); foot = next(v for v in (-1 - .1 * j for j in range(400)) if ground(v) > 4.92); head = next(v for v in (foot - .1 * j for j in range(120)) if ground(v) > 7.96)
+        flight(foot + .5, 4.6, head - .1, 8.06, 3.2, ground); slab(-1.6, foot - .4, 1.6, 0, 4.87, 4.4, 'cream', STONE, G, paint=STONES)
         for v in (11.5, end - .3):
             for s in (-1, 1): post(s * (wide + .1), v, -.5, 2.3, .1, 'dark', PLANK, DETAIL)
         for s in (-1, 1): post(s * 2.0, -deep - 5.4, 7.6, 10.4, .12, 'dark', PLANK); slab(s * 2.0 - .22, -deep - 5.62, s * 2.0 + .22, -deep - 5.18, 10.8, 10.4, 'lamp', PANEL, LAMP); pools.append((*W(s * 2.0, -deep - 5.4), 10.6, 5.5, .7))
@@ -1183,6 +1222,32 @@ for a, b, zz in ((TEA, COACH, -108), (TIMBER, MARKET, -6), (CINEMA, PUMP, 112)):
         for i, (w, d, y) in enumerate(((5.6, 13, 5.12), (4.2, 9.6, 5.32), (2.6, 6, 5.5))): slab(-w / 2 + i * .2, -d / 2, w / 2 + i * .2, d / 2, y, 4.2, 'sand', EARTH, G, paint=SAND)
         for u, v in ((-1.2, -4), (1.4, 3.6), (.4, -5.4), (-1.6, 4.6), (1, -3)): plant(TUFT, u, v, 5.2, 1.5, 'rice')
         boat(.6, 1, 5.5, D(78), 'brick')
+# ---- life on the canals: on each side stone stairs down to the water (the way out for whoever fell in), a lantern at their head, a
+# boat between poles at their foot, lilies, and ferns in the old walls
+V = random.Random(641); ghats = 0
+def lilies(u, v, y, n, r):
+    for i in range(n):
+        a, d = V.uniform(0, 2 * math.pi), r * math.sqrt(V.random()); p, q, s = u + d * math.cos(a) * 1.9, v + d * math.sin(a), V.uniform(.26, .56); post(p, q, y - .03, y + .02 + .004 * i, s, V.choice(('leaf', 'rice', 'palm')), LEAVES, DETAIL)
+        if i % 4 == 0: post(p + s * .3, q, y + .02, y + .3, .05, V.choice(('white', 'white', 'red')), PLASTER, DETAIL, .17)
+for a, ka, b, kb in PAIRS:
+    for S, T in ((SIDE[a][ka], SIDE[b][kb]), (SIDE[b][kb], SIDE[a][ka])):
+        with S.frame():
+            wide = min(S.v_of(*T.a), S.v_of(*T.b)) - 7.6; busy = [q for A, ua, B, ub in bridges for Z, q in ((A, ua), (B, ub)) if Z is S] + ([S.gate] if S.gate is not None else [])
+            free = lambda u, r: abs(u) < S.L / 2 - 8 and all(abs(u - q) > r for q in busy)
+            spots_ = [V.uniform(-S.L / 2 + 9, S.L / 2 - 9) for _ in range(200)]
+            for u in spots_:                                            # the stairs: a platform before the path, a flight along the wall
+                way_ = V.choice((-1, 1))
+                if not all(free(u + way_ * d, 4.6) for d in range(0, 14, 2)): continue
+                slab(min(u, u - way_ * 1.8), 3.7, max(u, u - way_ * 1.8), 5.7, 8.012, 4.1, 'cream', STONE, flags=G, paint=STONES); ramp(u - way_ * .02, 4.7, 8.01, u + way_ * 7.4, 4.7, 4.36, 2.0, 'cream', STAIRS, flags=G, paint=STONES); ghats += 1
+                post(u - way_ * 1.6, 5.5, 8.0, 10.5, .06, 'dark', IRON, DETAIL); slab(u - way_ * 1.6 - .3, 5.44, u - way_ * 1.6 + .3, 5.56, 10.5, 10.44, 'dark', IRON, DETAIL); lamp(u - way_ * 1.6, 10.2, 5.2, .26, .34, None, 4.0, .5, flags=0)
+                p = u + way_ * 12.6; boat(p, 5.1, 4.87, D(V.uniform(-5, 5)) + (math.pi if way_ < 0 else 0), V.choice(('teal', 'brick', 'wood', 'marigold')))
+                for d in (-3.3, 3.3): post(p + d, 6.3, 4.2, V.uniform(6.2, 6.8), .07, 'dark', BARK, DETAIL)
+                busy += [u + way_ * 3, u + way_ * 7, u + way_ * 12]; break
+            for u in [q for q in spots_ if free(q, 5.0)][:2]:           # lilies along the wall, where no boat lies
+                lilies(u, 5.6 + V.uniform(0, max(wide - 5.5, .1)), 5.0, V.randint(9, 14), V.uniform(1.0, 1.7)); busy.append(u)
+            for u in spots_[100:100 + int(S.L / 7)]:                    # ferns in the joints of the wall
+                if free(u, 3.4): kept = R.getstate(); plant(TUFT, u, 3.84, V.uniform(5.2, 7.2), V.uniform(.5, .9), V.choice(('leaf', 'palm', 'rice'))); R.setstate(kept)
+print('stairs into the canals', ghats)
 # ---- from every landing the stone stairs, the lamps at their top and what rises behind them stay in sight: trees that stand before them go
 for X, _, Z, w in landings:
     for i in reversed(range(len(shapes))):
@@ -1378,6 +1443,8 @@ lay(.58 + .34 * np.asarray(Image.fromarray((n_(80, 22) * 255).astype('uint8')).r
 c = .46 * noise(T, 4, 131) + .27 * noise(T, 9, 132) + .16 * noise(T, 21, 133) + .11 * noise(T, 47, 134); lay((c - np.percentile(c, 2)) / (np.percentile(c, 98) - np.percentile(c, 2)))      # the clouds of the sky
 st, on = xx // 32, xx % 32; tone = np.random.default_rng(8).random((8, 4)); joint = (yy + st * 53 + (st % 3) * 17) % 86; q = tone[st, ((yy + st * 53 + (st % 3) * 17) // 86) % 3]
 lay(np.select([on < 2, on < 9, on < 12], [.40, .50, 1.0], .84 - .13 * np.clip(on - 24, 0, 8) / 8) * (.90 + .16 * q) + .09 * n_(60, 26) - .04 - .22 * (joint < 2) * (on >= 2))      # stone stairs, eight in 2.2 m, upward to the right: a dark riser, its light edge, the tread
+r = yy * 5 // 256; q = (xx + (r % 2) * 64 + (r % 5) * 11) % 256; py, qx = (yy * 5 / 256 - r) * 2 - 1, (q % 128) / 64 - 1; tone = np.random.default_rng(12).random((5, 2))[r, q // 128]
+h = np.sqrt(np.clip(1 - np.abs(qx) ** 7, 0, 1) * np.clip(1 - np.abs(py) ** 3.2, 0, 1)); lay(.24 + .50 * h + .14 * h * py + .12 * (tone - .5) + .10 * n_(120, 27) + .04 * n_(30, 28) - .10 * (np.abs(qx - .8) < .03) * h)      # full sacks in courses of a quarter metre: round, dark in the seams, tied at one end
 open(os.path.join(OUT, 'bay_detail.bytes'), 'wb').write(b''.join(a.tobytes() for a in layers))
 print('shapes', len(shapes), 'solid', len(SOL), 'groups', len(groups), 'houses', len(houses), 'loot', len(good), 'of', len(loot), 'ways', len(nodes), len(edges), 'cut off', len(lost), 'bytes', len(out),
       'landings in the ways', sum(any(math.hypot(l[0] - q[0], l[2] - q[2]) < 1.5 for q in nodes) for l in landings))

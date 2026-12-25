@@ -23,7 +23,7 @@ namespace WolfArena.Game.Bay
         public static readonly float[] FAR = { 120f, 180f, 260f, 260f };      // how far one sees on LOW, MEDIUM, HIGH, EXTREME
         public static readonly float[] SMALL = { 34f, 50f, 76f, 96f };        // how far the small things are drawn, to the nearest edge of their piece
         public static readonly float[] FINE = { 8f, 22f, 38f, 58f };          // and the finest, less than half a metre long (goods, handles, flowers)
-        static readonly float[] TILE = { 2.4f, 1.1f, 1.4f, 1.8f, 1.7f, 2.6f, 2.4f, 2.2f, 2.6f, 1.8f, 1.7f, 1.15f, 1.6f, 1.2f, 1.2f, 2f, 2.2f };
+        static readonly float[] TILE = { 2.4f, 1.1f, 1.4f, 1.8f, 1.7f, 2.6f, 2.4f, 2.2f, 2.6f, 1.8f, 1.7f, 1.15f, 1.6f, 1.2f, 1.2f, 2f, 2.2f, 1.25f };
         const int STAIRS = 16;                               // the grain of stone stairs: only on top of a way up, its sides are plain stone
         // the monsoon's evening: warm mist, slate-blue clouds, one bright band where the low sun stands behind the rain
         static readonly Color Haze = new Color32(0xC3, 0xC4, 0xB6, 255), SkyTop = new Color32(0x70, 0x80, 0x8B, 255), Band = new Color32(0xB4, 0x92, 0x58, 255),
@@ -130,10 +130,10 @@ namespace WolfArena.Game.Bay
             Picture = Resources.Load<Texture2D>("Art/map/bay/bay_ground");
             MapPicture = Resources.Load<Texture2D>("Art/map/bay/bay_map");
             MapPicture.wrapMode = TextureWrapMode.Clamp;             // (past the edge its last colour, never the other bank)
-            var grain = new Texture2DArray(256, 256, STAIRS + 1, TextureFormat.R8, true, true) { name = "Bay grain", wrapMode = TextureWrapMode.Repeat, anisoLevel = 2 };
+            var grain = new Texture2DArray(256, 256, TILE.Length, TextureFormat.R8, true, true) { name = "Bay grain", wrapMode = TextureWrapMode.Repeat, anisoLevel = 2 };
             byte[] px = File("bay_detail").bytes;
-            for (int i = 0; i <= STAIRS; i++)
-                grain.SetPixelData(px, 0, i, (i == STAIRS ? 17 : i) * 65536);
+            for (int i = 0; i < TILE.Length; i++)
+                grain.SetPixelData(px, 0, i, (i < STAIRS ? i : i + 1) * 65536);
             grain.Apply(true, true);
             land = Made(new Material(Resources.Load<Shader>("BayWorld")) { name = "Bay land" });
             land.SetTexture("_Detail", Made(grain));
