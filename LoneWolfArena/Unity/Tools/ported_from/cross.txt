@@ -33,8 +33,9 @@ NEW IN UNITY, no Godot source (the game's own look): THE CROSSHAIR
   nothing of it stands at the crosshair, where the next shot is aimed (before: a red disc beside the crosshair for 0.7 s).
   Tests: Tests/UI.Hud/HudCrossTests.cs, HudRedrawTests.cs (TheCrosshairIsPaintedWhileItOpensAndNotOnceMoreWhenItIsThere).
 NEW IN UNITY, no Godot source (the game's own look): THE MARKS OF A HIT
-  Four wedges that point inward, 2.7 outside the crosshair's forms, in place of four ticks (HudCross.DrawMark): a body hit's cream,
-  9.3 by 4.8, for 0.28 s; a headshot's vermilion, 17 by 7.2, for 0.34 s; a kill's as a headshot's for 0.5 s (HudHits.Life). Each
+  Four wedges that point inward, 4 outside the crosshair's forms but no more than 30 from the middle, in place of four ticks
+  (HudCross.DrawMark, MARK_GAP, MARK_MOST): a body hit's cream, 18 by 6.4, for 0.28 s; a headshot's vermilion, 28 by 9.2, for 0.34 s;
+  a kill's as a headshot's for 0.5 s (HudHits.Life). Each
   is whole until the last 35 % of that (MARK_FADE), so that a phone at 30 pictures a second shows it too. A hit no longer turns
   the crosshair red: red means an enemy in it and nothing else. The dot in the sniper's scope keeps to that rule too
   (HUD.DrawScope).
@@ -46,7 +47,8 @@ NEW IN UNITY, no Godot source (the game's own rules): WHAT THE MATCH SAYS, AND W
   the badge's place names who beat the player, once a round (HUD.AddTeamFeed, DrawBeatenBanner); the 1 vs 1 has its card.
   Where nobody beat him it says THE ZONE, A FALL or YOUR OWN FRAG, as that card does (HUD.Cause).
   The red X stands on the fallen man from the picture of the kill on, and where it stands at the crosshair the kill's marks stay
-  away (before the X waited 0.5 s for them: HUD.Info.cs DrawKillX).
+  away (before the X waited 0.5 s for them: HUD.Info.cs DrawKillX). It is no wider than the man: 0.35 m each way as it looks at his
+  distance, 20 to 40 of 960 (before 53 at every distance), and stays 0.45 s, the last 0.2 s of them going (before 0.9: KILL_X_TIME).
   Of two men with one name the red X stands on the one who fell, never on the player himself (HUD.KillBanner).
   A hit on the next man takes the marks of the kill before it away and shows its own at once (HUD.OnHitLanded).
   A knocked player has no crosshair and no item's aim: he fires and throws nothing (HUD.DrawAim). His hits keep their marks.
@@ -56,8 +58,10 @@ NEW IN UNITY, no Godot source (the game's own rules): WHAT THE MATCH SAYS, AND W
   never more than the round left on it (RoundRules.BREAK_S); at the match's end it stands still. The break's own big numbers tick
   as they did (RoundRules.BREAK_TICK_AT).
   The damage numbers: the hits of one kind on one man, each within 0.35 s of the last (FLOAT_RUN), are one number that grows,
-  goes with him, rises once and leaves 0.8 s after the last; a man has three at most (FLOAT_MAN), each in a lane of its own, and a
-  new one takes the oldest's place. Before: a number for every hit, ten on the screen.
+  goes with him, rises once and leaves 1.1 s after the last; a man has three at most (FLOAT_MAN), each in a lane of its own, and a
+  new one takes the oldest's place. Before: a number for every hit, ten on the screen. A number is born over the hit and a little to
+  the right of it, a headshot's higher (HudHits.FLOAT_UP_U, FLOAT_RIGHT_U): clear of the crosshair and of the marks of its own hit;
+  from there it rises 0.045 of the unit (before 0.075, out of the crosshair's middle).
   Taken out: the small warning triangle at the foot of the screen after every shot of one's own; nothing said what it meant.
   Tests: Tests/UI.Hud/HudInfoTests.cs (AShotsPartsAndABurstOnOneManAreOneNumberThatGrows and the two after it,
   TheRoundJustWonFillsItsDropFromTheRoundsEndOn and the six after it), HudTeamTests.cs

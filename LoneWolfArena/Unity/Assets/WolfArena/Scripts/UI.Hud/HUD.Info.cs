@@ -474,16 +474,20 @@ namespace WolfArena.UI.Hud
             return HealTexts[tenths] ??= GStr.Format("%.1fs", tenths / 10.0);
         }
 
-        /// Whether the red X of the last kill stands where the crosshair's marks would.
+        /// Whether the red X of the last kill stands (or stood: it goes a moment before they would) where the crosshair's marks would.
         bool KillXAtCross(double u)
         {
             Camera cam = player.Camera;
-            return killXT > 0.0 && cam != null && !Behind(cam, killXPos) &&
+            return cam != null && !Behind(cam, killXPos) &&
                 Vector2.Distance(Unproject(cam, killXPos), size * 0.5f) < 0.09 * u;
         }
 
-        /// The red X on an eliminated enemy (a kill marker, short and small), from the picture of the kill on. Where it stands
-        /// at the crosshair it is the only mark there (DrawHitMarker leaves the kill's out).
+        /// How long each half of the X's lines is: as long as this looks on the fallen man (m), within these (of u). How long it
+        /// takes to go (s).
+        const double KILL_X_M = 0.35, KILL_X_LEAST = 0.020, KILL_X_MOST = 0.040, KILL_X_GO = 0.20;
+
+        /// The red X on an eliminated enemy (a kill marker, short and small: no wider than he is), from the picture of the kill on.
+        /// Where it stands at the crosshair it is the only mark there (DrawHitMarker leaves the kill's out).
         void DrawKillX(ICanvas2D ci, double u)
         {
             Camera cam = player.Camera;
@@ -492,10 +496,10 @@ namespace WolfArena.UI.Hud
             Vector2 p = Unproject(cam, killXPos);
             if (Feel.OldCross && killMarkT > 0.0 && KillXAtCross(u))
                 return;             // (the first marker of a kill was an X itself: one X, not two)
-            double age = KILL_X_TIME - killXT;
-            double a = GMath.Clampf(killXT / 0.25, 0.0, 1.0);
-            double k = 0.055 * u * (1.0 + 0.2 * GMath.Clampf(1.0 - age / 0.1, 0.0, 1.0));
-            double wd = 0.012 * u;
+            double a = GMath.Clampf(killXT / KILL_X_GO, 0.0, 1.0);
+            double his = Vector2.Distance(p, Unproject(cam, killXPos + cam.transform.right * (float)KILL_X_M));
+            double k = GMath.Clampf(his, KILL_X_LEAST * u, KILL_X_MOST * u);
+            double wd = Math.Max(0.16 * k, 4.0 / 960.0 * u);
             for (int i = 0; i < 2; i++)
             {
                 Vector2 v = (i == 0 ? new Vector2(1f, 1f) : new Vector2(1f, -1f)).normalized * (float)k;

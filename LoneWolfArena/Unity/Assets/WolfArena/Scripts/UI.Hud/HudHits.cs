@@ -2,9 +2,9 @@
 // crosshair that pop in and fade: HudCross.DrawMark, ours; the first game's were ticks), the damage numbers (bold slanted
 // digits with a dark edge) and the incoming-damage marks (a tapered red arc round the crosshair with a pointer toward the
 // shooter). The HIT FEEDBACK settings page is going away in the Godot game, so the look here is FIXED: the marker cream, a
-// headshot's and a kill's vermilion; a body hit's number cream (HudDraw.DMG_BODY) and a headshot's vermilion
-// (HudDraw.DMG_HEAD): ours, the first game's were yellow (Tools/ported_from/look.txt); FLOAT numbers, which rise from where
-// the hit was (a burst's are one that grows: HUD.Hits.cs); no ring bloom; the marker, the hit sound and the damage direction
+// headshot's and a kill's vermilion; a body hit's number marigold (HudDraw.DMG_BODY) and a headshot's vermilion
+// (HudDraw.DMG_HEAD): ours, the first game's were yellow (Tools/ported_from/look.txt); FLOAT numbers, which rise from over
+// the hit (a burst's are one that grows: HUD.Hits.cs); no ring bloom; the marker, the hit sound and the damage direction
 // always on. Of those settings only "Damage numbers" (damage_numbers) stays: the HUD reads it. Per frame nothing is
 // allocated (a number's digits are made once per value).
 using System;
@@ -60,9 +60,12 @@ namespace WolfArena.UI.Hud
         public const double TICK_U = 0.018;
         public const double RING_GROW = 0.18;
 
-        /// FLOAT numbers: how far one rises (x u) over FLOAT_LIFE, and the lanes side by side of a quick run's numbers.
-        public const double FLOAT_LIFE = 0.8;
-        public const double FLOAT_RISE_U = 0.075;
+        /// FLOAT numbers: where one is born beside the point that was hit (x u, to the right and up; a headshot's, larger and with
+        /// longer marks at the crosshair, higher), clear of the crosshair and of that hit's marks; how far it rises then over
+        /// FLOAT_LIFE, and the lanes side by side of a quick run's numbers.
+        public const double FLOAT_RIGHT_U = 0.027, FLOAT_UP_U = 0.074, FLOAT_UP_HEAD_U = 0.092;
+        public const double FLOAT_LIFE = 1.1;
+        public const double FLOAT_RISE_U = 0.045;
         public static readonly double[] FLOAT_LANES = { 0.0, 1.0, -1.0, 2.0, -2.0 };
         public const double FLOAT_LANE_U = 0.046;
 

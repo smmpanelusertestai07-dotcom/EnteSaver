@@ -330,7 +330,7 @@ namespace WolfArena.UI.Hud.Tests
         }
 
         /// What a shot did is told by its mark (ours: Tools/ported_from/cross.txt): a hit's cream, a headshot's and a kill's
-        /// vermilion, a headshot's a little longer than a hit's and the kill's the longest; a body hit's number is cream, a
+        /// vermilion, a headshot's a little longer than a hit's and the kill's the longest; a body hit's number is marigold, a
         /// headshot's vermilion (look.txt).
         [Test]
         public void AHeadshotIsToldFromABodyHitAndFromAKill()
@@ -342,6 +342,53 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(HudHits.Life("head"), Is.EqualTo(0.34).Within(1e-9), "a headshot's");
             Assert.That(HudHits.Life("kill"), Is.EqualTo(0.5).Within(1e-9), "a kill's");
             Assert.That(HudTeamTests.Apart(HudHits.NumberColor(false), HudHits.NumberColor(true)), Is.GreaterThan(0.3), "the numbers");
+            Assert.That(HudTeamTests.Apart(HudHits.NumberColor(false), HudCross.REST), Is.GreaterThan(0.15), "a number and the crosshair under it");
+        }
+
+        /// The number of a hit in the middle of the screen is born over the crosshair and a little to its right: from its first
+        /// picture on nothing of it, its ink included, is nearer to the middle than 34 of 960, and once the marks of that hit have
+        /// their size they stand under it. It rises 43 of 960 in 1.1 s.
+        [Test]
+        public void ANumberIsBornClearOfTheCrosshairAndOfItsHitsMarks([Values(1f, 31f, 100f, 200f)] float amount, [Values(false, true)] bool head)
+        {
+            player.CameraNow = HudTeamTests.MakeCamera(new Vector3(0f, 1.6f, 0f), out RenderTexture film);
+            hud.Process(1f);                                                // (the crosshair as wide as the gun opens it)
+            Vector2 middle = hud.Size * 0.5f;
+            tick++;
+            var man = new FakeFighter { At = new Vector3(0f, 0f, 9f) };
+            player.Hit(man, amount, head, new Vector3(0f, 1.6f, 9f), false);
+            Assert.That(Vector2.Distance(Seen(hud.DamageNumbers[0].Pos), middle), Is.LessThan(0.5f));
+            Rect Box()
+            {
+                List<CanvasCall> calls = Drawn();
+                string text = HudHits.NumberText(amount);
+                int i = calls.FindLastIndex(c => c.Op == "draw_string_outline" && (string)c["text"] == text);
+                var how = (Transform2D)calls[calls.FindLastIndex(i, c => c.Op == "draw_set_transform_matrix")]["xform"];
+                int fs = (int)calls[i]["font_size"], edge = (int)calls[i]["size"];
+                // (a digit is 0.72 of its size high and at most 0.6 wide; they lean by 0.22)
+                Vector2 half = new Vector2(0.3f * text.Length * fs + 0.22f * 0.36f * fs + edge, 0.36f * fs + edge) * how.X.x;
+                return new Rect(how.Origin - half, half * 2f);
+            }
+
+            Rect born = Box();
+            var near = new Vector2(Mathf.Clamp(middle.x, born.xMin, born.xMax), Mathf.Clamp(middle.y, born.yMin, born.yMax));
+            Assert.That(Vector2.Distance(near, middle), Is.GreaterThan(34f * 0.75f), "in its first picture");
+            Assert.That(born.yMax, Is.LessThan(middle.y), "over it");
+            Assert.That(born.center.x, Is.GreaterThan(middle.x + 15f), "and to its right");
+            hud.Process((float)HudHits.POP_T);
+            Rect rest = Box();
+            Color mark = HudHits.MarkerColor(head ? "head" : "body");
+            float top = middle.y;
+            foreach (CanvasCall c in Drawn())
+                if (Wedge(c, mark))
+                    foreach (Vector2 p in (Vector2[])c["points"])
+                        top = Mathf.Min(top, p.y);
+            Assert.That(top, Is.LessThan(middle.y - 20f), "the marks of the hit are there");
+            Assert.That(rest.yMax, Is.LessThan(top), "they stand under it");
+            float from = rest.center.y;
+            hud.Process((float)HudHits.FLOAT_LIFE - 0.12f);
+            Assert.That(from - Box().center.y, Is.InRange(20f, 43f * 0.75f + 1f), "it rises");
+            HudTeamTests.Drop(player.CameraNow, film);
         }
 
         [Test]
@@ -1120,6 +1167,10 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(hud.Badge.Life, Is.EqualTo(HUD.KILL_BANNER_TIME), "alone against one it stands longer");
         }
 
+        /// One of a hit's wedges at the crosshair, in `mark`.
+        bool Wedge(CanvasCall c, Color mark) => c.Op == "draw_colored_polygon" && ((Vector2[])c["points"]).Length == 3 && Same((Color)c["color"], mark)
+            && Vector2.Distance(((Vector2[])c["points"])[0], hud.Size * 0.5f) < 90f;
+
         /// The red X's two lines (KILL_RED, over their dark ones).
         List<CanvasCall> KillX() => Drawn().FindAll(c => c.Op == "draw_line" && Same((Color)c["color"], HudDraw.KILL_RED));
 
@@ -1153,6 +1204,37 @@ namespace WolfArena.UI.Hud.Tests
                 Object.DestroyImmediate(eye);
                 Object.DestroyImmediate(glass);
             }
+        }
+
+        /// The X on a fallen man is no wider than his shoulders, but never under 20 of 960 each way, so that it is seen far off. It
+        /// is whole for a quarter of a second, goes in a fifth and brings no mark back at the crosshair behind it.
+        [Test]
+        public void TheRedXIsAsWideAsTheManItStandsOn([Values(2f, 5f, 15f, 40f)] float metres)
+        {
+            player.CameraNow = HudTeamTests.MakeCamera(new Vector3(0f, HudFighters.CHEST_Y, 0f), out RenderTexture film);
+            var man = new FakeFighter { At = new Vector3(0f, 0f, metres) };
+            tick++;
+            player.Hit(man, 80f, false, HudFighters.Chest(man), true);
+            List<CanvasCall> x = KillX();
+            Assert.That(x.Count, Is.EqualTo(2));
+            float shoulders = Seen(HudFighters.Chest(man) + new Vector3(0.25f, 0f, 0f)).x - Seen(HudFighters.Chest(man) - new Vector3(0.25f, 0f, 0f)).x;
+            foreach (CanvasCall line in x)
+            {
+                Vector2 from = (Vector2)line["from"], to = (Vector2)line["to"];
+                float half = Vector2.Distance(from, to) * 0.5f;
+                Assert.That(half, Is.InRange(0.020f * 720f - 0.01f, 0.040f * 720f + 0.01f));
+                Assert.That(Mathf.Abs(to.x - from.x) <= shoulders || half < 0.020f * 720f + 0.01f, Is.True, half + " on shoulders of " + shoulders);
+                Assert.That((float)line["width"], Is.GreaterThanOrEqualTo(2.99f), "4 of 960");
+            }
+            hud.Process(0.24f);
+            Assert.That(((Color)KillX()[0]["color"]).a, Is.EqualTo(1f).Within(1e-3f), "whole");
+            hud.Process(0.11f);
+            Assert.That(((Color)KillX()[0]["color"]).a, Is.InRange(0.4f, 0.6f), "going");
+            hud.Process(0.11f);
+            Assert.That(KillX(), Is.Empty);
+            Assert.That(hud.HitKind(), Is.EqualTo("kill"), "(its marks would still be there)");
+            Assert.That(Drawn().Exists(c => Wedge(c, HudCross.HOT)), Is.False);
+            HudTeamTests.Drop(player.CameraNow, film);
         }
 
         /// Two men may have one name, and mine: the X stands on the one who fell.

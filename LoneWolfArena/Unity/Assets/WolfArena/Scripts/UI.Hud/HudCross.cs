@@ -48,12 +48,12 @@ namespace WolfArena.UI.Hud
         /// How far the ink stands out round a form.
         const float E = 0.95f;
         const float DOT = 1.9f, DROP = 3f, DIAMOND = 4.4f;
-        /// How far outside the opening a hit's wedges begin.
-        public const double MARK_GAP = 2.7;
+        /// How far outside the opening a hit's wedges begin, and how far from the middle at most: they stay at the hit.
+        public const double MARK_GAP = 4.0, MARK_MOST = 30.0;
 
         static readonly Look nail = new Look(Nail(0f), Nail(E)), shot = new Look(Bar(5.4f, 1.1f, 0f), Bar(5.4f, 1.1f, E)),
             dot = new Look(Round(DOT), Round(DOT + E)), drop = new Look(Drop(0f), Drop(E)), diamond = new Look(Diamond(DIAMOND), Diamond(DIAMOND + 1.4f * E)),
-            wedge = new Look(Wedge(9.3f, 2.4f, 0f), Wedge(9.3f, 2.4f, E)), bigWedge = new Look(Wedge(17f, 3.6f, 0f), Wedge(17f, 3.6f, E));
+            wedge = new Look(Wedge(18f, 3.2f, 0f), Wedge(18f, 3.2f, E)), bigWedge = new Look(Wedge(28f, 4.6f, 0f), Wedge(28f, 4.6f, E));
         /// The mark of a scope: the crosshair's diamond, twice as large, and a round bead.
         static readonly Look scopeHot = new Look(Diamond(9f), Diamond(9f + 1.4f * E)), scopeRest = new Look(Round(3f), Round(3f + 1.4f * E));
         /// The middle of a red dot sight, and the bar of a blocked gun's sign, 26 by 6 of 960.
@@ -112,7 +112,7 @@ namespace WolfArena.UI.Hud
                 return;
             float a = (float)GMath.Clampf((life - age) / (life * HudHits.MARK_FADE), 0.0, 1.0);
             double k = u / UNIT;
-            (kind == "body" ? wedge : bigWedge).Draw(ci, c, MarkWays, r + MARK_GAP * k, k * HudHits.PopFactor(kind, age),
+            (kind == "body" ? wedge : bigWedge).Draw(ci, c, MarkWays, Math.Min(r + MARK_GAP * k, MARK_MOST * k), k * HudHits.PopFactor(kind, age),
                 UiColor.WithAlpha(EDGE, EDGE.a * a), UiColor.WithAlpha(HudHits.MarkerColor(kind), a));
         }
 
