@@ -117,6 +117,22 @@ namespace WolfArena.Core
     }
 
     /// <summary>
+    /// What a page says while no answer comes. NO INTERNET is true only when the phone itself has no network; with one it is our
+    /// server that does not answer, and the player need not look for a fault at home (nor write to SUPPORT about it).
+    /// </summary>
+    public static class NoAnswer
+    {
+        public const string NO_INTERNET = "NO INTERNET";
+        public const string NO_SERVER = "SERVER NOT REACHABLE";
+
+        /// <summary>A line that begins with NO INTERNET, as this phone knows it; any other line, and a phone that does not tell,
+        /// as it is.</summary>
+        public static string Line(string line) =>
+            line != null && line.StartsWith(NO_INTERNET, StringComparison.Ordinal) && Services.TryGet(out IPhoneLife phone) && phone.Net.Online
+                ? NO_SERVER + line.Substring(NO_INTERNET.Length) : line;
+    }
+
+    /// <summary>
     /// What a part of the game may ask of the phone (Services: IPhoneControls, registered by App's RegisterMobile; the
     /// engine half is App/Mobile/PhoneHost.cs).
     /// </summary>

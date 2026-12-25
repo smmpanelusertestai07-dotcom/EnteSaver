@@ -482,6 +482,14 @@ namespace WolfArena.Server.Tests
         }
     }
 
+    /// <summary>A phone that has a network, as the app registers it (IPhoneLife), for the length of a `using`.</summary>
+    public sealed class PhoneWithANetwork : IDisposable
+    {
+        public PhoneWithANetwork() => Services.Register<IPhoneLife>(new PhoneLife(new TestClock()));
+
+        public void Dispose() => Services.Reset();
+    }
+
     /// <summary>A clock the test sets (Time.get_ticks_msec / Cloud.unix_ms()).</summary>
     public sealed class TestClock : IClock
     {

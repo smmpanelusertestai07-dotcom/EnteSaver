@@ -481,7 +481,7 @@ namespace WolfArena.Server
             {
                 a.Off = NotesRules.IsOff(err, code);
                 a.Shut = err == "blocked" || err == "closed";
-                a.Text = a.Off ? OFF_TEXT : NotesRules.FailedText(err, code, NO_INTERNET, FAILED);
+                a.Text = a.Off ? OFF_TEXT : NotesRules.FailedText(err, code, NoAnswer.Line(NO_INTERNET), FAILED);
                 return a;
             }
             a.OpenMax = Said(data, "open_max", OPEN_MAX);
@@ -607,7 +607,7 @@ namespace WolfArena.Server
                 case "blocked": return NotesRules.BLOCKED;
                 case "closed": return MOVED;
                 case ServerApi.DAY_CAP_ERR: return NOT_SENT_BUSY;
-                case "net" when a.Code == 0: return NOT_SENT_NET;
+                case "net" when a.Code == 0: return NoAnswer.Line(NOT_SENT_NET);
                 default: return NOT_SENT;
             }
         }

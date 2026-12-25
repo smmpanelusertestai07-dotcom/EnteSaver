@@ -210,6 +210,8 @@ namespace WolfArena.Server.Tests
             http.Answer(404, Dict("ok", false, "err", "route"));
             Assert.That((Fetch(api).Off, api.InboxUnread), Is.EqualTo((true, -1)), "a server from before the INBOX has no such page");
             Assert.That(Fetch(api).Text, Is.EqualTo("NO INTERNET: YOUR MESSAGES COULD NOT BE LOADED."));
+            using (new PhoneWithANetwork())
+                Assert.That(Fetch(api).Text, Is.EqualTo("SERVER NOT REACHABLE: YOUR MESSAGES COULD NOT BE LOADED."));
             http.Answer(503, "error code: 1027");
             Assert.That(Fetch(api).Text, Is.EqualTo("SERVERS BUSY UNTIL 05:30 IST"));
             http.Answer(500, Dict("ok", false, "err", "server"));
