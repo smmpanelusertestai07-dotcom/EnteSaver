@@ -598,12 +598,6 @@ namespace WolfArena.Game
             return fallback;
         }
 
-        /// KILL STREAK BADGES is on: the player's own badge names whom he beat, so no word comes up over the man himself.
-        public static bool KillBadges => Setting("kill_badges", 1.0) > 0.5;
-
-        /// Against the target dummy nothing is counted and no badge comes.
-        public bool NoBadges;
-
         /// <summary>player.gd sens_gain(): how much a sensitivity (0..200) speeds the look up: 1 at 0, 2 at 200.</summary>
         public static double SensGain(double value) => 1.0 + Math.Min(Math.Max(value, 0.0), 200.0) / 100.0 * LOOK_PER_100;
 

@@ -286,7 +286,7 @@ namespace WolfArena.UI.Hud
         static readonly TextPart[] EditorFeed =
         {
             new TextPart("PLAYER  ", Color.white), new TextPart("Eliminated  ", HudDraw.FEED_ELIM), new TextPart("BOT", Color.white),
-            new TextPart("  (VIPER AR)", new Color(1f, 1f, 1f, 0.82f)),
+            new TextPart("  (" + HudKit.Name("ar") + ")", new Color(1f, 1f, 1f, 0.82f)),
         };
         static readonly FeedLine EditorLine = new FeedLine { Parts = EditorFeed };
         static readonly Dictionary<string, string> OffLabels = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -561,6 +561,8 @@ namespace WolfArena.UI.Hud
         /// A control with nothing to do now (RELOAD with a full magazine, no medkit left): its glyph's white, of the
         /// button's opacity. Paler than one that works, and still plain to see on a bright floor.
         public const double OFF_GLYPH = 0.62;
+        /// FIRE's ring while it does nothing (the player lies knocked down), of the button's opacity.
+        const double OFF_RING = 0.3;
 
         void DrawButton(ICanvas2D ci, string id, GVec2 vs)
         {
@@ -683,7 +685,7 @@ namespace WolfArena.UI.Hud
                 // FIRE: held, it grows (HudDraw.FIRE_BAND) instead of lighting up; the colours stay.
                 double k = !editorMode ? FireGrowth() : 1.0;
                 Disc(ci, V(c), r * k, glyph, o, false, act, en, gscale, V(goff), HudDraw.FIRE_BG);
-                HudDraw.FireFrame(ci, V(c), r, o, k);
+                HudDraw.FireFrame(ci, V(c), r, en ? o : o * OFF_RING, k);
                 return;
             }
             if (id == "scope" && act)
@@ -919,7 +921,10 @@ namespace WolfArena.UI.Hud
             }
             // The small tiles in their order (HudKit.CYCLE: the gun, the sidearm, the fists), a tap takes that weapon.
             // Each shows its silhouette: a gun with its rounds left (magazine and reserve) over a thin line, the fists with
-            // the infinity sign; the one in hand has its rounds in the big panel, and here a teal line at its foot.
+            // the infinity sign; the one in hand has its rounds in the big panel, and here a teal line at its foot. Who came from
+            // the counter without a gun has the sidearm in the gun's place too: it is shown once.
+            bool twice = player != null && !editorMode && player.KitSize > HudKit.SIDE && player.WeaponId(HudKit.GUN) == HudKit.SIDEARM
+                && player.WeaponId(HudKit.SIDE) == HudKit.SIDEARM;
             for (int i = 0; i < 3; i++)
             {
                 GRect2 r = HudLayout.WeaponSlot(w, vs, i);
@@ -933,6 +938,11 @@ namespace WolfArena.UI.Hud
                 if (wi == HudKit.FISTS)
                 {
                     FistTile(ci, r, s, 0.92 * o);
+                    continue;
+                }
+                if (twice && wi != (held == HudKit.SIDE ? HudKit.SIDE : HudKit.GUN))
+                {
+                    HudDraw.Text(ci, "--", V(Mid(r)), (int)(s * 0.34), new Color(1f, 1f, 1f, (float)(0.4 * o)), 1, 2, "number");
                     continue;
                 }
                 string sid = wi == HudKit.SIDE ? HudKit.SIDEARM : HudKit.DEFAULT_PICK;

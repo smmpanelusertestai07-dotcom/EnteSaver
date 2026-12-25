@@ -215,7 +215,8 @@ namespace WolfArena.UI
         /// <summary>
         /// _build_bottom_bar: "The bar of main buttons bottom-left, as the reference lobby's: WARDROBE and PROFILE, a
         /// glyph and a caption each with a thin divider between, on a dark translucent strip." (BottomBar: 12 px from
-        /// the left and the bottom, as big as its buttons.)
+        /// the left and the bottom, as big as its buttons.) Unity's own: GUNS stands where Godot has PROFILE, whose door is
+        /// the player's own card at the top left.
         /// </summary>
         void BuildBottomBar(VisualElement root)
         {
@@ -237,7 +238,7 @@ namespace WolfArena.UI
             UiLayout.SetCustomMinimumSize(line, new Vector2(1f, 26f));
             UiLayout.SetSizeFlagsVertical(line, UiLayout.SIZE_SHRINK_CENTER);
             row.AddChild(line);
-            row.AddChild(BarButton("PROFILE", "v_profile", "ProfileButton", OpenProfile));
+            row.AddChild(BarButton(GunsPage.TITLE, GunsPage.ICON, "GunsButton", OpenGuns));
         }
 
         /// <summary>_bar_button: a flat button of the bottom bar: its glyph (28 px at most) and caption (bold 22, an

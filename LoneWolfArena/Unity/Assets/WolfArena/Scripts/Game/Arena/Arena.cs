@@ -418,7 +418,6 @@ namespace WolfArena.Game
             if (!Weapons.DEFS.ContainsKey(pick))
                 pick = Weapons.DEFAULT_PICK;
             Player = Player.Create(transform, camera, World);
-            Player.NoBadges = Practice;
             Player.DisplayName = ProfileName();
             Player.ResetForRound(Map.SpawnA, Map.SpawnAYaw);
             Player.SetLoadout(pick);
@@ -455,13 +454,15 @@ namespace WolfArena.Game
         // new player's is EASY until his first match won (GameState.BotLevel: Core.Rules' BotLadder)
         long BotLevel()
         {
+            if (Lesson)
+                return 0L;                  // (the led round's page says 1 EASY BOT, also to who plays it again with HARD ones set)
             long level = Services.TryGet<GameState>(out var game) ? game.BotLevel() : GV.Int(Setting("difficulty"));
             return WarmUp ? WolfArena.Game.Online.SearchBehind.BotLevel(level) : level;
         }
 
-        // The bot across from a new player is the first bot (BotRules.FIRST) until he has won three rounds against bots. Asked
-        // when a match begins and before each of its rounds.
-        bool FirstBot() => !Online && Services.TryGet<GameState>(out var game) && game.FirstBot();
+        // The bot across from a new player is the first bot (BotRules.FIRST) until he has won three rounds against bots, and so is
+        // the led round's, whoever plays it. Asked when a match begins and before each of its rounds.
+        bool FirstBot() => Lesson || !Online && Services.TryGet<GameState>(out var game) && game.FirstBot();
 
         // A round against bots is over: won by the player's side it counts for his first steps (a warm-up's too; not the
         // dummy's, nor a match that is void).

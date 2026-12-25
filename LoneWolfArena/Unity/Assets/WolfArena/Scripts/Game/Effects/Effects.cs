@@ -22,11 +22,8 @@
 //                           loop is URP's; a flash lasts 50 ms)
 //   Sprite3D (hit_splash)   a 0.3 m quad (192 px x pixel_size 0.3 / 192) of the WorldEffect shader with the splash
 //                           texture, billboard, no depth test, after the other transparent surfaces (render_priority 2)
-// DRAWN BY WolfArena.UI THROUGH THE HOOKS: eliminated()'s "ELIMINATED" Label3D (its white burst is drawn here): a
-// billboard text of fixed screen size with an outline in the ui lane's "italic" font, which the Game assembly
-// cannot draw (the ui lane's fonts are in WolfArena.UI, above Game): Eliminated calls EliminatedTag, which App's
-// SmalluiHooks.Install sets to the UI's EliminatedTags.Show (UI/Screens/Pause/EliminatedTags.cs). warm_up()'s shield
-// wall (ShieldWall.warm_up_node: shield_wall.gd, the arena lane's) is added by WarmUpExtra (SmalluiHooks: WarmUpWall).
+// NOT HERE: eliminated()'s "ELIMINATED" Label3D (its white burst is drawn here): the feed and the card of who fell say it. warm_up()'s
+// shield wall (ShieldWall.warm_up_node: shield_wall.gd, the arena lane's) is added by WarmUpExtra (SmalluiHooks: WarmUpWall).
 // MADE BEFORE THE FIRST SHOT: a match's scene has the nodes of its effects ready (WarmUp: EffectsRunner.Keep, while the match
 // loads) and shows the same ones again and again; from then on a shot makes no object, no mesh, no material and no string
 // (one shotgun blast at a wall made 20 objects and 16 meshes). What shows, where, how long and how much of it at each
@@ -107,9 +104,6 @@ namespace WolfArena.Game
         public static Func<long> TicksMsec = DefaultTicks;
         /// warm_up()'s shield wall (ShieldWall.warm_up_node), set by the shield wall's port: a node to show once.
         public static Func<GameObject> WarmUpExtra;
-        /// eliminated()'s "ELIMINATED" Label3D, drawn by the UI assembly (the ui lane's fonts are above this one), which
-        /// sets it (App/SmalluiHooks.cs): the scene's runner and the tag's place (Godot's global_position, pos + UP * 1.9).
-        public static Action<EffectsRunner, Vector3> EliminatedTag;
         /// Whether the caller runs in a physics step (FixedUpdate: Godot's _physics_process) rather than in a frame's
         /// process (Update); tests put their own.
         public static Func<bool> InPhysics = () => Time.inFixedTimeStep;
@@ -1228,17 +1222,14 @@ namespace WolfArena.Game
         }
 
         /// eliminated(): a fighter eliminated (on every phone, whoever it is): one short white burst over the body
-        /// (the "ELIMINATED" tag over it is drawn by WolfArena.UI through EliminatedTag: this file's header says how). `word`: whether the
-        /// tag comes; not where the player's own badge says it (Player.KillBadges).
-        public static void Eliminated(Component ctx, Vector3 pos, bool word = true)
+        /// (Unity only: no "ELIMINATED" over it; the kill feed and the card of whoever is out say it: Tools/ported_from/growth.txt).
+        public static void Eliminated(Component ctx, Vector3 pos)
         {
             EffectsRunner parent = Scene(ctx);
             if (parent == null)
                 return;
             FrameMarks.Set(FrameMarks.Fall);
             Burst(parent, pos + Vector3.up * 1.0f, Vector3.up, new Color(1f, 1f, 1f, 0.85f), 12, 2.6f, 0.05f, 0.5, -4.0f);
-            if (word)
-                EliminatedTag?.Invoke(parent, pos + Vector3.up * 1.9f);   // the tag: the UI assembly draws it once it sets the hook
         }
 
         /// shield_form(): a wall coming up: water splashes off the wet floor along its base, with a puff of dust. wall: the

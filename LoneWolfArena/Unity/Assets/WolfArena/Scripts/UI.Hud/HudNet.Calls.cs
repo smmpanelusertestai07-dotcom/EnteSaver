@@ -22,12 +22,14 @@ namespace WolfArena.UI.Hud
         const double CALL_PUSH = 40.0, FOE_NEAR = 60.0, CALL_AWAY = 80.0;
         /// The words come after this long (a short tap does not show them), and stay so long once one is said (s).
         const double CALL_AFTER = 0.12, CALL_STAYS = 0.4;
-        /// Half the width of a man (m), and the staff's height.
-        const float MAN_HALF = 0.3f, STAFF_M = 1.8f;
+        /// Half the width of a man (m), the staff's height, and how much higher every second mark is put: who has not moved since the
+        /// last one is marked anew all the same (the message has no time, and a place to the centimetre).
+        const float MAN_HALF = 0.3f, STAFF_M = 1.8f, AGAIN_UP = 0.02f;
 
         readonly FoeMarks foes = new FoeMarks();
         static readonly string EnemyHere = HudNetRules.QuickText(ENEMY_HERE);
 
+        bool again;                            // the next mark of an enemy is a second one (AGAIN_UP)
         bool calling, called;                  // a finger is on QUICK CHAT; its call is out
         Vector2 callFrom;
         int callWay = -1;
@@ -47,7 +49,7 @@ namespace WolfArena.UI.Hud
             }
             link.LiveMarkers(markers);
             for (int i = 0; i < markers.Count; i++)
-                foes.Stands(markers[i].Key, markers[i].Value.x, markers[i].Value.z, time);
+                foes.Stands(markers[i].Key, markers[i].Value.x, markers[i].Value.y, markers[i].Value.z, time);
         }
 
         /// The enemy the crosshair is on, or who is at most FOE_NEAR beside it, in plain sight and not too far to be marked; null: none.
@@ -85,11 +87,12 @@ namespace WolfArena.UI.Hud
         // The mark at his feet and the phrase, to the team; whoever gets only one of them has a place's mark or a line of the chat
         void MarkFoe(IFighterView foe)
         {
-            string why = link != null ? link.SendMarker(foe.Position) : "OFF";
+            string why = link != null ? link.SendMarker(foe.Position + new Vector3(0f, again ? AGAIN_UP : 0f, 0f)) : "OFF";
             if (why == "WAIT")
                 Say(MarkerWaitNote);
             if (why != "")
                 return;
+            again = !again;
             if (link.SendQuick(ENEMY_HERE, TeamTabs()) == "")
             {
                 AddLine("YOU", EnemyHere, true);

@@ -104,6 +104,10 @@ namespace WolfArena.UI
         /// the rooms' paid match's way of voting goes back to the phones' (RoomsHooks.EndMatch).</summary>
         public static Action<Lobby> BackInLobby;
 
+        /// <summary>The next lobby opens with SETTINGS over it (Lobby.Ready, which takes it): the button editor's BACK leads to the page
+        /// it was opened from, IN-MATCH's HUD, which SETTINGS opens on.</summary>
+        public static bool SettingsNext;
+
         /// <summary>lobby_wardrobe.gd open: WARDROBE.</summary>
         public static Action<Lobby> OpenWardrobe;
 
@@ -166,6 +170,7 @@ namespace WolfArena.UI
             OpenFriends = null;
             OpenRooms = null;
             BackInLobby = null;
+            SettingsNext = false;
             OpenWardrobe = null;
             OpenProfile = null;
             ProfileOpen = null;
@@ -181,6 +186,7 @@ namespace WolfArena.UI
             OpenLocal = null;
             OpenInbox = null;
             Lobby.ownPick = null;
+            GunsPage.Tried = "";
         }
 
         /// <summary>The words of a stand-in page: what is not in this build yet.</summary>

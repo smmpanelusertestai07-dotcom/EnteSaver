@@ -247,9 +247,6 @@ so that the Unity game computes what the Godot game computes; compiled into the 
     back::out and linear::in (scene/animation/tween.cpp, easing_equations.h). The engine credits its easing
     equations as Robert Penner's Easing Functions, MIT: Copyright (c) 2001 Robert Penner, a copyright line
     that goes with the game too
-  - Scripts/UI/Screens/Pause/EliminatedTags.cs: a fixed-size billboard Label3D's place, size and outline on the
-    screen (scene/3d/label_3d.cpp; BaseMaterial3D's billboard and fixed_size code, scene/resources/material.cpp)
-    and a PropertyTweener's delayed fade (scene/animation/tween.cpp)
   - Scripts/UI/UiFocus.cs: the viewport's focus on a press (Viewport::_gui_input_event: the walk up from the
     control under the pointer to the first that takes the focus, ended by one that stops the mouse)
     (scene/main/viewport.cpp)
@@ -467,6 +464,12 @@ Resources/Art/map/bay/props/ (the things and the plants of MONSOON BAY: props.jp
   No photo, picture or model of others went in; nothing in them shows a person, a brand or a place of the real world.
   Credit: made with Meshy AI (meshy.ai).
 
+Resources/Art/guns/ (the thirteen guns of the page GUNS: a shape and two pictures each, .bytes, and pick_*.png, their
+pictures for the cards and the gun pick) and Resources/Art/Hud/v_guns.png (the page's glyph)
+  SHAPES AND PICTURES. Made for this game by LoneWolfArena/tools/guns, December 2026, from this game's own gun models
+  (tools/props): its scripts work out the wear of every edge, the grain of the wood and the dirt in the corners from the
+  shapes by their own rules, and draw the pictures. No picture and no model made by others is in them: ours.
+
 NOT SHIPPED (the Editor and the tests only; the goldens APK, the golden runner's test app that only the
 integrator's test phones get (PLAN 3.6), also holds the Test Framework's UnityEngine.TestRunner and NUnit)
 
@@ -483,3 +486,7 @@ Dotnet/ (dotnet test, from NuGet): NUnit 3.14.0, NUnit3TestAdapter 4.6.0, Micros
 Resources/Art/character/anims_extra2.glb, the clip lobby_easy - how a man stands in the lobby
   Made for this game with our own script (tools/character/lobby_easy.py; December 2026): written there as keyframes, nothing
   recorded and nothing copied. Ours (CC0, like the character); the other clips of the file are the Godot game's, as before.
+
+Resources/Art/Look/practice_shed.jpg - the hall COACH SHED in the evening, the picture of TRAINING GROUND there
+  A view of the game itself, taken in its own hall and coloured by our own script, December 2026. No photo and no picture of
+  others goes in: ours.

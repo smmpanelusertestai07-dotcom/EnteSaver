@@ -262,8 +262,8 @@ namespace WolfArena.UI.Hud
             matchupTwo[2] = matchupOrange[1];
         }
 
-        /// Eliminated and following the killer's view: SPECTATING and their name at the bottom right (the controls are
-        /// hidden then; the kill feed keeps the bottom centre), with a small row of what this player still carried when
+        /// Eliminated and following the killer's view: WATCHING and their name on one strip over the health line (Unity only; the Godot game
+        /// says SPECTATING at the bottom right), and beside it, on the right, a small row of what this player still carried when
         /// eliminated (walls, frags, medkits) and, against a player online, ADD FRIEND (SpectateFriendState): the same
         /// friend request as the results', greyed as REQUEST SENT once sent and FRIENDS when they already are.
         void DrawSpectating(ICanvas2D ci, Vector2 vs, double u)
@@ -274,39 +274,29 @@ namespace WolfArena.UI.Hud
             IFighterView who = player?.SpectatingNow();
             if (who == null)
                 return;
-            string nm = specName.Of(who.DisplayName);
-            int fs = (int)(0.03 * u);
-            int lfs = (int)(0.022 * u);
+            Rect strip = WatchStrip(vs, u);
+            DrawWatching(ci, strip, specName.Of(who.DisplayName), u);
             GDict kit = player.KitAtDeath;
             string friend = SpectateFriendState(who);
-            double w = Math.Max(Math.Max(HudDraw.TextWidth(ci, nm, fs, "bold"), HudDraw.TextWidth(ci, "SPECTATING", lfs, "bold")) + 0.12 * u,
-                !kit.IsEmpty() || friend != "" ? 0.36 * u : 0.0);
-            double h = 0.085 * u + (!kit.IsEmpty() ? 0.05 * u : 0.0) + (friend != "" ? 0.075 * u : 0.0);
-            Vector2 c = P(vs.x - w * 0.5 - 0.06 * u, vs.y * 0.8);
-            double top = Math.Min(c.y - 0.04 * u, vs.y - 0.02 * u - h);
-            WordPlate(ci, c.x, w * 0.5 - 0.04 * u, top, h, 0.04 * u, PLATE);
-            HudDraw.Text(ci, "SPECTATING", P(c.x, top + 0.025 * u), lfs, HudDraw.YELLOW, 1, 2, "bold");
-            HudDraw.Text(ci, nm, P(c.x, top + 0.062 * u), fs, Color.white, 1, 2, "bold");
-            double y = top + 0.085 * u;
+            double x = strip.xMax + 0.02 * u, y = strip.center.y;
             if (!kit.IsEmpty())
             {
-                // [wall] n   [frag] n   [medkit] n, centred under the name
-                double step = 0.1 * u;
-                double x0 = c.x - step * (KitIcons.Length - 1) * 0.5;
-                double iy = y + 0.024 * u;
+                // [wall] n   [frag] n   [medkit] n, on a plate of their own
+                double step = 0.1 * u, w = step * KitIcons.Length;
+                ci.DrawRect(Rc(x, strip.y, w, strip.height), A(PLATE_INK, PLATE));
                 for (int i = 0; i < KitIcons.Length; i++)
                 {
-                    double ix = x0 + step * i;
-                    int n = (int)GV.Int(kit.Get(KitKeys[i], 0L));
+                    double ix = x + step * (i + 0.5);
+                    int n = (int)GV.Int(kit.Get(KitKeys[i], ZERO));
                     Color col = n > 0 ? new Color(1f, 1f, 1f, 0.92f) : new Color(1f, 1f, 1f, 0.75f);
-                    HudDraw.Icon(ci, HudDraw.Tex(KitIcons[i]), P(ix - 0.018 * u, iy), P(0.034 * u, 0.034 * u), col);
-                    HudDraw.Text(ci, TimesText(n), P(ix + 0.004 * u, iy), (int)(0.02 * u), col, 0, 2, "bold");
+                    HudDraw.Icon(ci, HudDraw.Tex(KitIcons[i]), P(ix - 0.018 * u, y), P(0.034 * u, 0.034 * u), col);
+                    HudDraw.Text(ci, TimesText(n), P(ix + 0.004 * u, y), (int)(0.02 * u), col, 0, 2, "bold");
                 }
-                y += 0.05 * u;
+                x += w + 0.02 * u;
             }
             if (friend != "")
             {
-                Rect br = Rc(c.x - w * 0.5 + 0.03 * u, y + 0.008 * u, w - 0.06 * u, 0.06 * u);
+                Rect br = Rc(x, strip.center.y - 0.03 * u, 0.22 * u, 0.06 * u);
                 bool on = friend == "add";
                 ci.DrawRect(br, on ? A(UiKit.ACCENT, 0.95) : new Color(0.3f, 0.3f, 0.32f, 0.75f));
                 string caption = friend == "add" ? "ADD FRIEND" : friend == "sent" ? "REQUEST SENT" : friend == "friends" ? "FRIENDS" : "";
@@ -316,10 +306,10 @@ namespace WolfArena.UI.Hud
             }
         }
 
-        /// The 1 vs 1 player is out of the round: a small card at the bottom left while it spectates: "ELIMINATED BY
-        /// <NAME>" over a row with the killer's name, the gun (its silhouette and name) and the damage that player dealt
-        /// this one this round; the zone, a fall or the player's own frag read "ELIMINATED BY THE FLOOD" / "... A FALL"
-        /// / "... YOUR OWN FRAG".
+        /// The 1 vs 1 player is out of the round: a small card at the bottom left while it spectates: "TAKEN DOWN BY
+        /// <NAME>" over a row with the gun (its silhouette and name) and the damage that player dealt this one this round; the
+        /// zone, a fall or the player's own frag read "TAKEN DOWN BY THE FLOOD" / "... A FALL" / "... YOUR OWN FRAG". HIS HP LEFT
+        /// stands there where this phone counts the match itself (Arena.NoteEliminatedBy's "hp"); online it is not said.
         void DrawEliminatedBy(ICanvas2D ci, Vector2 vs, double u)
         {
             if (arena == null || player == null || player.Alive || arena.Phase < (HasTeam ? 1 : 2))
@@ -351,26 +341,25 @@ namespace WolfArena.UI.Hud
             int fs = (int)(0.026 * u * k);
             double h = r.height;
             ci.DrawRect(r, A(PLATE_INK, PLATE));
-            ci.DrawRect(Rc(r.x, r.y, 0.008 * u, r.height), HudDraw.RED);
-            double tx = r.x + 0.03 * u * k;
+            ci.DrawRect(Rc(r.x, r.y, r.width, TOP_LINE * u), A(UiKit.TEXT, 0.92));
+            double tx = r.x + 0.03 * u * k, right = r.xMax - 0.03 * u * k;
             double ty = r.y + 0.035 * u;
-            elimParts[0] = new TextPart("ELIMINATED BY ", new Color(0.78f, 0.8f, 0.84f));
+            elimParts[0] = new TextPart("TAKEN DOWN BY ", new Color(0.78f, 0.8f, 0.84f));
             elimParts[1] = new TextPart(what, ORANGE_TEXT);
+            double room = right - tx - (cause == "gun" || cause == "frag" ? DrawHpLeft(ci, e, P(right, ty), (int)(0.022 * u * k)) : 0.0);
+            fs = Math.Max(9, (int)(fs * Math.Min(1.0, room / Math.Max(HudDraw.PartsWidth(ci, elimParts, fs), 1.0))));
             HudDraw.TextParts(ci, elimParts, P(tx, ty), fs, 0, 2, "bold");
             ci.DrawLine(P(tx, ty + 0.025 * u), P(r.xMax - 0.03 * u * k, ty + 0.025 * u), new Color(1f, 1f, 1f, 0.14f), 1f);
             double ry = r.y + h * 0.68;
             if (cause == "gun" || cause == "frag")
             {
-                int nfs = (int)(0.028 * u * k);
-                double nw = Math.Min(HudDraw.TextWidth(ci, byName, nfs, "bold"), 0.17 * u * k);
-                HudDraw.Text(ci, byName, P(tx, ry), FitFs(ci, byName, nfs, 0.17 * u * k), Color.white, 0, 2, "bold");
-                double gx = tx + nw + 0.03 * u * k;
+                int nfs = (int)(0.024 * u * k);
                 Texture2D t = cause == "frag" ? HudDraw.Tex("item_grenade") : HudDraw.WeaponTex(HudKit.Def(GV.Str(e.Get("gun_id", ""))));
-                HudDraw.Icon(ci, t, P(gx + 0.04 * u * k, ry), P(0.08 * u * k, 0.04 * u * k), new Color(1f, 1f, 1f, 0.92f));
-                HudDraw.Text(ci, GV.Str(e.Get("gun", "")), P(gx + 0.09 * u * k, ry), (int)(0.022 * u * k), new Color(0.78f, 0.8f, 0.84f), 0, 2, "semi");
-                dmgParts[0] = new TextPart("DMG ", new Color(0.78f, 0.8f, 0.84f));
-                dmgParts[1] = new TextPart(Num((int)GV.Int(e.Get("damage", 0L))), HudDraw.YELLOW);
-                HudDraw.TextParts(ci, dmgParts, P(r.xMax - 0.03 * u * k, ry), nfs, 2, 2, "bold");
+                HudDraw.Icon(ci, t, P(tx + 0.05 * u * k, ry), P(0.1 * u * k, 0.05 * u * k), new Color(1f, 1f, 1f, 0.92f));
+                HudDraw.Text(ci, GV.Str(e.Get("gun", "")), P(tx + 0.115 * u * k, ry), nfs, new Color(0.78f, 0.8f, 0.84f), 0, 2, "semi");
+                dmgParts[0] = new TextPart("DAMAGE TAKEN ", new Color(0.78f, 0.8f, 0.84f));
+                dmgParts[1] = new TextPart(Num((int)GV.Int(e.Get("damage", ZERO))), HudDraw.YELLOW);
+                HudDraw.TextParts(ci, dmgParts, P(right, ry), nfs, 2, 2, "bold");
             }
             else if (line != "")
             {
@@ -390,7 +379,7 @@ namespace WolfArena.UI.Hud
             var knock = e.Get("knock") as GDict;
             Rect r = FallCardRect(ci, vs, u, knock != null);
             ci.DrawRect(r, A(PLATE_INK, FALL_PLATE));
-            ci.DrawRect(Rc(r.x, r.y, 0.0083 * u, r.height), UiKit.DANGER);
+            ci.DrawRect(Rc(r.x, r.y, r.width, TOP_LINE * u), A(UiKit.TEXT, 0.92));
             double y = r.y + (FALL_PAD + FALL_ROW * 0.5) * u;
             if (knock != null)
             {
@@ -400,7 +389,7 @@ namespace WolfArena.UI.Hud
             DrawFallRow(ci, r, y, u, GV.Str(e.Get("cause", "")) == "bleed" ? "BLED OUT" : "FINISHED", UiKit.BAD, e, elimName);
         }
 
-        /// Where that card stands: at the foot of the ELIMINATED BY card's place.
+        /// Where that card stands: at the foot of the TAKEN DOWN BY card's place.
         public Rect FallCardRect(ICanvas2D ci, Vector2 vs, double u, bool two)
         {
             Rect r = DeathCardRect(ci, vs, u);
@@ -443,7 +432,7 @@ namespace WolfArena.UI.Hud
             }
         }
 
-        /// The ELIMINATED BY card's rectangle: bottom left, at most 0.56u wide and ending at least 0.01u before the HP
+        /// The TAKEN DOWN BY card's rectangle: bottom left, at most 0.56u wide and ending at least 0.01u before the HP
         /// block's first armour icon (the block may show the watched fighter's HP).
         public Rect DeathCardRect(ICanvas2D ci, Vector2 vs, double u)
         {
@@ -707,7 +696,7 @@ namespace WolfArena.UI.Hud
             DrawSplitScore(ci, cx, r, fade, u, a, BreakScore(true), BreakScore(false), flashSide, tick);
             string title = breakState.Title ?? "";
             HudDraw.Text(ci, title, P(cx, vs.y * 0.15 - 0.026 * u), (int)(0.05 * u),
-                A(title.StartsWith("VICTORY", StringComparison.Ordinal) ? HudDraw.YELLOW : new Color(0.86f, 0.88f, 0.9f), a), 1, 3, "heavy");
+                A(breakState.Won > 0 ? HudDraw.YELLOW : new Color(0.86f, 0.88f, 0.9f), a), 1, 3, "heavy");
         }
 
         /// The break's split band: under the round's result, over QUICK CHAT and the marker. Its full part is as wide as CHAT and
@@ -887,7 +876,7 @@ namespace WolfArena.UI.Hud
         }
 
         /// The player is out of a DUO / SQUAD's round: the badge's plate without its emblem (that one is for a man beaten),
-        /// ELIMINATED BY in the feed's red over who did it.
+        /// TAKEN DOWN BY in the feed's red over who did it.
         void DrawBeatenBanner(ICanvas2D ci, Vector2 at, double u, double a)
         {
             string nm = killBanner.NameUpper ?? "";

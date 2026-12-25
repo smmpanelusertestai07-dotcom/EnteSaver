@@ -88,9 +88,7 @@ namespace WolfArena.UI.Hud
         double zoneHurt;
         double hurtSoundT;
         double visT;
-        double hpLag = HudPlayer.MAX_HP;
-        double hpLast = HudPlayer.MAX_HP;
-        double lagHold;
+        HealthLag hpLag;                   // to where the health line is drawn: what the last hits took stands a moment longer
         double fpsSmooth = 60.0;
         readonly System.Random rng = new System.Random();
         Action<IFighterView, float, bool, Vector3, bool> onHitLanded;
@@ -120,8 +118,7 @@ namespace WolfArena.UI.Hud
             {
                 Debug.Log("WolfArena: the HUD goes without the player's hits for now (" + e.Message + ")");
             }
-            hpLag = player.Hp;
-            hpLast = player.Hp;
+            hpLag.Set(player.Hp);
         }
 
         void DisconnectPlayer()
@@ -245,6 +242,7 @@ namespace WolfArena.UI.Hud
                 {
                     hurtSoundT = 0.8;
                     Play("hurt", -10.0, Range(0.95, 1.05));
+                    Vibrate(25, "damage");
                 }
                 return;
             }
@@ -424,18 +422,7 @@ namespace WolfArena.UI.Hud
         void TickHits(double delta, double real)
         {
             if (player != null)
-            {
-                double hp = player.Hp, hpMax = player.HpMax;
-                if (hp < hpLast)
-                    lagHold = 0.35;
-                hpLast = hp;
-                lagHold = Math.Max(lagHold - real, 0.0);
-                hpLag = Math.Min(hpLag, hpMax);
-                if (hpLag <= hp)
-                    hpLag = hp;
-                else if (lagHold <= 0.0)
-                    hpLag = Math.Max(hp, hpLag - hpMax * 0.6 * real);
-            }
+                hpLag.Step(player.Hp, player.HpMax, real);
             hitT = Math.Max(hitT - real, 0.0);
             flash = Math.Max(flash - real * 1.1, 0.0);
             zoneHurt = Math.Max(zoneHurt - real, 0.0);

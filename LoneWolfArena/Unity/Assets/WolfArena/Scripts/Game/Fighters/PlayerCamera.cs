@@ -221,7 +221,9 @@ namespace WolfArena.Game
             if (Middle > 0f && !ads)
                 whole = Vector3.LerpUnclamped(whole, MIDDLE_PIVOT, Middle);
             // lerpf in doubles, as GDScript's; the spring's length and the pivot keep Godot's float properties
-            camY += (camYTarget - camY) * (1.0 - Math.Exp(-(Feel.OldView ? CAM_Y_RATE_OLD : CAM_Y_RATE) * delta));
+            // (online the height comes eased, as the room's shots have it)
+            camY = RoomRig ? camYTarget
+                : camY + (camYTarget - camY) * (1.0 - Math.Exp(-(Feel.OldView ? CAM_Y_RATE_OLD : CAM_Y_RATE) * delta));
             rigPosition = drawnFeet + Vector3.up * (float)camY;
             var view = ViewRotation(yaw, pitch, PitchAdd);
             bool scoped = Scoped;

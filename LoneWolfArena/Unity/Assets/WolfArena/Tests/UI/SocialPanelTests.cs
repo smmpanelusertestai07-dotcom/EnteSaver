@@ -186,6 +186,36 @@ namespace WolfArena.UI.Tests
             Assert.That(Plus(Id("alfa")).Disabled, Is.False, "a place is free");
         }
 
+        /// <summary>Nothing under the tabs is glued to an edge of the panel: the tools, the search field, a row and the empty line
+        /// keep SocialPanel.INSET from both, on both tabs, on the narrowest screen and on a wide one.</summary>
+        [TestCase(1280)]
+        [TestCase(1600)]
+        public void WordsAndFieldsKeepOffThePanelsEdges(int screen)
+        {
+            using var window = new GodotWindow(kit.Fonts, screen, 720);
+            window.Show(root);
+            foreach (string tab in new[] { "friends", "recent" })
+            {
+                social.Panel.Open(tab);
+                window.LayOut();
+                foreach (string part in new[] { "SocialStatus", "SocialGroupCode", "SocialSearch", "SocialEmpty" })
+                    KeepsOff(InPanel<VisualElement>(part), tab);
+            }
+            Friend("alfa", "ALFA");
+            social.Panel.Open("friends");
+            window.LayOut();
+            KeepsOff(InPanel<VisualElement>("SocialRow_" + Code(Id("alfa"))), "a friend's row");
+            Assert.That(InPanel<Label>("SocialName").layout.width, Is.GreaterThan(80f), "his name has its room");
+        }
+
+        void KeepsOff(VisualElement e, string where)
+        {
+            Rect panel = InPanel<VisualElement>("SocialPanel").worldBound, r = e.worldBound;
+            Assert.That(r.width, Is.GreaterThan(0f), where + ": " + e.name);
+            Assert.That(r.xMin, Is.GreaterThanOrEqualTo(panel.xMin + SocialPanel.INSET - 0.5f), where + ": " + e.name + ", left");
+            Assert.That(r.xMax, Is.LessThanOrEqualTo(panel.xMax - SocialPanel.INSET + 0.5f), where + ": " + e.name + ", right");
+        }
+
         [Test]
         public void Search_ByNameOrIdStart_TheEmptyLines_AddFriends()
         {
@@ -219,7 +249,7 @@ namespace WolfArena.UI.Tests
             kit.Game.RemoveFriend(Id("alfa"));
             kit.Game.RemoveFriend(Id("bravo"));
             social.Panel.Open("recent");
-            Assert.That(InPanel<Label>("SocialEmpty").text, Is.EqualTo("NO MATCHES PLAYED WITH OTHERS YET"));
+            Assert.That(InPanel<Label>("SocialEmpty").text, Is.EqualTo("You have not played with others yet."));
             Assert.That(InPanel<UiButton>("SocialAddFriends"), Is.Null, "ADD FRIENDS is FRIENDS' own");
             social.Panel.Open("friends");
             Assert.That(InPanel<Label>("SocialEmpty").text, Is.EqualTo("NO FRIENDS YET"));
@@ -253,8 +283,8 @@ namespace WolfArena.UI.Tests
             Assert.That(add.text, Is.EqualTo("ASKED"), "the panel again: the request went out");
             Assert.That(add.Disabled, Is.True);
             Tap(Row(r2).Q<UiButton>("SocialAdd_" + Code(r2)), "ADD FRIEND for a player never seen");
-            Assert.That(Find<Label>("ToastText").text, Is.EqualTo("COULD NOT SEND THE REQUEST"));
-            Assert.That(Find<Label>("ToastCaption").text, Is.EqualTo("TRY AGAIN WHEN ONLINE"));
+            Assert.That(Find<Label>("ToastText").text, Is.EqualTo("REQUEST NOT SENT"));
+            Assert.That(Find<Label>("ToastCaption").text, Is.EqualTo("Try again when you are online."));
             Assert.That(Row(r2).Q<UiButton>("SocialAdd_" + Code(r2)).text, Is.EqualTo("ADD FRIEND"));
         }
 

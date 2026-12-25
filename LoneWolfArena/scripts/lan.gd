@@ -56,8 +56,9 @@ const GAME_PORT := 47791
 ## ACCEPT ("wait" before "ok"), the version ("v") and the optional features ("caps") in the beacon
 ## and the pairing, seeks without the player id ("n"), the wrong-code lock. From 4 on an optional
 ## feature goes through CAPS, not a new number; Godot keeps the numbers below 100 (the Unity game's
-## start at 100, so the two engines never pair). 5: the gun numbers of Weapons.NUMBERS_V 3.
-const PROTOCOL := 5
+## start at 100, so the two engines never pair). 5: the gun numbers of Weapons.NUMBERS_V 3,
+## 6: of 4.
+const PROTOCOL := 6
 const CODE_DIGITS := 4
 const MAX_TRIES := 5                   # wrong codes before the host shows a new one (and locks the tries)
 const HOST_TIMEOUT_MS := 4500          # a host not heard this long leaves the JOIN list

@@ -371,6 +371,49 @@ namespace WolfArena.Core.Rules.Bay.Tests
             return Math.Abs(dx * x.x + dy * x.y + dz * x.z) < s.Hx + 0.003f && Math.Abs(dx * y.x + dy * y.y + dz * y.z) < s.Hy + 0.003f && Math.Abs(dx * z.x + dy * z.y + dz * z.z) < s.Hz + 0.003f;
         }
 
+        const int STAIRS = 16;                                   // the grain of stone stairs
+
+        [Test]
+        public void StoneStairsLieOpenAndLeadOutOfEveryCanal()
+        {
+            BayMap m = Map();
+            MotionWorld w = m.NewWorld();
+            var solid = Array.FindAll(m.Shapes, s => s.Form == BayForm.Box && (s.Flags & (BayShape.SOLID | BayShape.HIDDEN)) == BayShape.SOLID);
+            var wrong = new System.Text.StringBuilder();
+            int river = 0, canal = 0;
+            foreach (BayShape s in solid)
+            {
+                if (s.Layer != STAIRS)
+                    continue;
+                s.Axes(out var x, out var y, out var z);
+                if (Math.Abs(s.Hz - 1.6f) < 0.01f)                 // up from a pier, up to the ring road: no earth and no grass of the bank lies on them
+                {
+                    river++;
+                    for (float a = -0.8f; a < 0.96f; a += 0.25f)
+                        for (float b = -0.9f; b < 1f; b += 0.45f)
+                        {
+                            var at = new GVec3(s.Cx + x.x * s.Hx * a + y.x * s.Hy + z.x * s.Hz * b, s.Cy + x.y * s.Hx * a + y.y * s.Hy + 0.012f, s.Cz + x.z * s.Hx * a + y.z * s.Hy + z.z * s.Hz * b);
+                            bool foot = at.y < 1.75f || at.y > 4.4f && at.y < 5.05f;       // (its first step comes out of the ground)
+                            if (!foot && Array.Exists(solid, o => (o.Layer == 6 || o.Layer == 7) && Holds(o, at)))
+                                wrong.Append("under the ground at ").Append(at.x).Append(", ").Append(at.z).Append("; ");
+                        }
+                }
+                else if (Math.Abs(s.Hz - 1f) < 0.01f)              // out of a canal: whoever stands in the water walks up to the path
+                {
+                    canal++;
+                    float up = x.y > 0f ? 1f : -1f, dx = x.x * up, dz = x.z * up, far = s.Hx + 0.8f;
+                    var man = Run(w, s.Cx - dx * far, 4.45f, s.Cz - dz * far, Math.Atan2(-dx, -dz), 30);
+                    for (int i = 0; i < 150 && man.Position.y < 7.9f; i++)
+                        man = FighterMotion.Step(man, w);
+                    if (man.Position.y < 7.9f)
+                        wrong.Append("nobody gets out at ").Append(s.Cx).Append(", ").Append(s.Cz).Append(" (").Append(man.Position.y).Append("); ");
+                }
+            }
+            Assert.AreEqual("", wrong.ToString());
+            Assert.GreaterOrEqual(river, 40);
+            Assert.GreaterOrEqual(canal, 22, "two a canal, and at most two sides without room for one");
+        }
+
         static readonly GVec2 KILN_ROAD = new GVec2(125.58f, -144.05f);        // on the ring road before the eastern of the two ways into BRICK FIELD
         const double KILN_YAW = Math.PI - 0.2526;
 

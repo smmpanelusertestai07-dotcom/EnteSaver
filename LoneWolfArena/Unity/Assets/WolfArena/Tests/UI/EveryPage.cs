@@ -296,6 +296,8 @@ namespace WolfArena.UI.Tests
                 }
                 Page("LOBBY", window, look, () => lobby);
                 Popup("CONFIRM", () => lobby.Dialogs.Confirm("QUIT THE GAME?", LONG, "QUIT", () => { }));
+                foreach (string gun in Core.Rules.Combat.Weapons.GunIds())
+                    Popup("GUNS " + gun, () => GunsPage.Open(lobby, gun));
                 Popup("NOTICE", () => lobby.Dialogs.Notice("NOTICE", LONG));
                 Popup("EDIT NAME", () => lobby.Dialogs.EditName());
                 Popup("EDIT NAME first", () => lobby.Dialogs.EditName(true));
@@ -835,8 +837,8 @@ namespace WolfArena.UI.Tests
                     foreach (var (text, line) in new[]
                     {
                         (who + ": " + NetChat.FirstWords(LONG), "TAP TO OPEN"),
-                        (who + " COULD NOT BE REACHED", "INVITE AGAIN WHEN THEY ARE ONLINE"),
-                        ("COULD NOT LET " + who + " IN", "YOU CANNOT TAKE PLAYERS IN RIGHT NOW"),
+                        (who + " COULD NOT BE REACHED", "Invite again when they are online."),
+                        ("COULD NOT LET " + who + " IN", "You cannot take players in right now."),
                         ("FRIEND REQUEST: " + who + "  #49915E0D", "TAP TO SEE"),
                     })
                         At("TOAST " + text, () =>

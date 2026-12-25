@@ -206,7 +206,7 @@ namespace WolfArena.Game.Tests
             Assert.That(a.ScorePlayer, Is.EqualTo(1), "score mirrors team_score");
             Assert.That(a.ScoreBot, Is.EqualTo(0));
             Assert.That(a.RoundsToWin, Is.EqualTo(TeamRules.TEAM_ROUNDS_TO_WIN));
-            Assert.That(hud.Calls, Does.Contain("ShowBreak VICTORY|1|0|1|2|" + a.MapName + "|" + a.RoundSub(2)));
+            Assert.That(hud.Calls, Does.Contain("ShowBreak ROUND WON|1|0|1|2|" + a.MapName + "|" + a.RoundSub(2)));
             Assert.That(hud.Calls, Does.Contain("MatchOver true"));
             Assert.That(hud.Calls, Does.Contain("ReleaseAll"));
             TickFor(a, 0.6);
@@ -362,8 +362,9 @@ namespace WolfArena.Game.Tests
             var rows = (List<object>)r["rows"];
             Assert.That(rows, Has.Count.EqualTo(4));
             var me = (GDict)rows[0];
+            // (bundle is not Godot's: the look each one wears, for the team that stands on the page after the match)
             Assert.That(me.Keys(), Is.EqualTo(new[] { "name", "me", "alive", "hp", "kills", "damage", "headshots", "accuracy", "rounds",
-                "weapon", "team", "ally", "slot", "status", "knocks", "revives", "bot", "deaths" }));
+                "weapon", "team", "ally", "slot", "status", "knocks", "revives", "bot", "deaths", "bundle" }));
             Assert.That(me["name"], Is.EqualTo("ME"));
             Assert.That(me["me"], Is.EqualTo(true));
             Assert.That(me["alive"], Is.EqualTo(true));
@@ -648,7 +649,7 @@ namespace WolfArena.Game.Tests
             Assert.That(a.Phase, Is.EqualTo(ArenaPhase.Break), "this round's word");
             Assert.That(a.TeamScore, Is.EqualTo(new[] { 0, 1 }));
             Assert.That(a.ScoreBot, Is.EqualTo(1));
-            Assert.That(hud.Calls, Does.Contain("ShowBreak DEFEAT|0|1|-1|2|" + a.MapName + "|" + a.RoundSub(2)));
+            Assert.That(hud.Calls, Does.Contain("ShowBreak ROUND LOST|0|1|-1|2|" + a.MapName + "|" + a.RoundSub(2)));
             TickFor(a, 0.6);
             Assert.That(audio.Calls, Does.Contain("Play round_lost -2.5"));
             a.ApplyDecision("round", new List<object> { 3L, 2L, 1L });

@@ -17,6 +17,8 @@
 //   hud.queue_redraw() is the HUD's own: in its editor mode it draws every frame.
 // - _place_panel.call_deferred() (at the start, after HIDE / SHOW) runs once the panel has been laid out at its new size
 //   (its GeometryChangedEvent); Godot's reset_size() is UI Toolkit's own (an absolute element fits its content).
+// - The panel makes room (not in Godot, where it lies over what is under it for good): it fades away while a finger drags a
+//   widget, and a finger on its title moves it.
 // Numbers as in GDScript: floats are doubles, a Vector2 or a Rect2 is float32 (GVec2, GRect2). Checked against Godot
 // 4.7.2 running hud_editor.gd itself (Goldens/UI/hud_editor.json, made by Goldens/UI/make_hud_editor.gd).
 using System;
@@ -49,6 +51,12 @@ namespace WolfArena.UI
         /// <summary>The panel's top and its least width (_build_panel: position y 66, custom_minimum_size 560 x 0).</summary>
         public const float PANEL_TOP = 66f;
         public const float PANEL_MIN_W = 560f;
+        /// <summary>A finger that has moved a control this far folds the panel away until it lets go (a tap only selects),
+        /// and so long it takes to go and to come.</summary>
+        public const float FOLD_PX = 8f;
+        public const float FOLD_S = 0.12f;
+        /// <summary>What the panel keeps to the screen's edges where the player puts it by its head.</summary>
+        public const float PANEL_EDGE = 8f;
 
         /// <summary>
         /// The HUD that shows the widgets (HUD.new() with editor_mode, its layout and HudNet.attach(hud, true, true): the
@@ -91,6 +99,12 @@ namespace WolfArena.UI
         Vector2 canvasSize;        // the editor's size (Godot's `size`)
         Vector2 panelAt;           // where _place_panel put the panel
         bool placePending;         // _place_panel.call_deferred(): once the panel is laid out
+        Vector2 dragFrom;          // where the finger that drags a control came down
+        bool folded;               // the panel is away while a control is dragged
+        VisualElement head;        // the panel's title: the finger that holds it moves the panel
+        int headIndex = -1;        // that finger
+        Vector2 headFrom;          // from it to the panel's corner
+        bool panelMoved;           // the player put the panel where it is: it stays there
         GameObject holder;         // the HUD's objects and the panel's document (Godot: the editor's children)
         UIDocument panelDocument;
         VisualElement touchRoot;   // the panel's visualTree while the editor is in one
@@ -115,6 +129,10 @@ namespace WolfArena.UI
 
         /// <summary>Changed since the last SAVE (or since it opened).</summary>
         public bool Dirty => dirty;
+        /// <summary>The panel is away while a control is dragged: nothing lies under it then.</summary>
+        public bool PanelFolded => folded;
+        /// <summary>The panel's title, which moves the panel.</summary>
+        public VisualElement PanelHead => head;
 
         /// <summary>A BACK asked about the unsaved changes: the next one leaves.</summary>
         public bool BackArmed
@@ -244,6 +262,8 @@ namespace WolfArena.UI
             UiLayout.SetCustomMinimumSize(editPanel, new Vector2(PANEL_MIN_W, 0f));
             editPanel.style.left = -280f;          // (set_anchors_and_offsets_preset(PRESET_CENTER_TOP), position: placed below)
             editPanel.style.top = PANEL_TOP;
+            editPanel.style.transitionProperty = new List<StylePropertyName> { new StylePropertyName("opacity") };
+            editPanel.style.transitionDuration = new List<TimeValue> { new TimeValue(FOLD_S, TimeUnit.Second) };
             editPanel.RegisterCallback<GeometryChangedEvent>(OnPanelResized);   // (HIDE / SHOW changes its height)
             PanelParent().Add(editPanel);
             var v = new UiBox(true);
@@ -259,6 +279,10 @@ namespace WolfArena.UI
             var title = UiKit.Outlined(UiKit.Label("CUSTOM HUD", 30, UiKit.TEXT, "title"), 4);
             UiLayout.SetSizeFlagsHorizontal(title, UiLayout.SIZE_EXPAND_FILL);
             title.style.unityTextAlign = TextAnchor.UpperCenter;     // horizontal_alignment CENTER
+            title.pickingMode = PickingMode.Position;
+            title.generateVisualContent += DrawGrip;
+            title.RegisterCallback<PointerDownEvent>(OnHeadDown);
+            head = title;
             top.AddChild(title);
             resetButton = UiKit.Button("RESET", 19, "ghost", new Vector2(100f, 56f));
             resetButton.name = "ResetButton";
@@ -330,10 +354,69 @@ namespace WolfArena.UI
                 return;
             Vector2 ps = PanelSize();
             GVec2 at = PanelPosition(widgetLayout, V(canvasSize), V(ps));
-            panelAt = new Vector2(at.x, at.y);
+            PutPanel(panelMoved ? OnScreen(panelAt, ps) : new Vector2(at.x, at.y), ps);
+        }
+
+        void PutPanel(Vector2 at, Vector2 ps)
+        {
+            panelAt = at;
             editPanel.style.left = at.x;
             editPanel.style.top = at.y;
-            SyncPanelRect(panelAt, ps);
+            SyncPanelRect(at, ps);
+        }
+
+        // `at` with the whole panel on the screen (one taller than the screen: its head is)
+        Vector2 OnScreen(Vector2 at, Vector2 ps) => new Vector2(
+            Mathf.Max(Mathf.Min(at.x, canvasSize.x - PANEL_EDGE - ps.x), PANEL_EDGE),
+            Mathf.Max(Mathf.Min(at.y, canvasSize.y - PANEL_EDGE - ps.y), PANEL_EDGE));
+
+        // The panel's head: the finger on it moves the panel, off the controls the player wants to see.
+        void OnHeadDown(PointerDownEvent e)
+        {
+            if (headIndex != -1 || widgetLayout.IsEmpty())
+                return;
+            headIndex = e.pointerId;
+            headFrom = PanelRect().position - (Vector2)e.position;
+            e.StopPropagation();
+        }
+
+        void MovePanel(Vector2 position)
+        {
+            panelMoved = true;
+            Vector2 ps = PanelSize();
+            PutPanel(OnScreen(position + headFrom, ps), ps);
+        }
+
+        // Six dots before the title's words: here one takes hold of the panel.
+        void DrawGrip(MeshGenerationContext context)
+        {
+            Rect r = head.contentRect;
+            if (float.IsNaN(r.width) || r.width < 40f)
+                return;
+            Painter2D paint = context.painter2D;
+            paint.fillColor = UiKit.TEXT_DIM;
+            for (int i = 0; i < 6; i++)
+            {
+                paint.BeginPath();
+                paint.Arc(new Vector2(r.x + 14f + 9f * (i & 1), r.center.y + 9f * ((i >> 1) - 1)), 2f, 0f, 360f);
+                paint.Fill();
+            }
+        }
+
+        // The panel goes while a control is dragged (what lies under it is seen, and takes the control) and comes back when the
+        // finger lets go. Its place stays, so the labels keep theirs.
+        void Fold(bool on)
+        {
+            if (folded == on || editPanel == null)
+                return;
+            folded = on;
+            editPanel.style.opacity = on ? 0f : 1f;
+        }
+
+        void EndDrag()
+        {
+            dragIndex = -1;
+            Fold(false);
         }
 
         /// <summary>
@@ -527,7 +610,8 @@ namespace WolfArena.UI
             UiKit.Play("ui_select", -4.0);
         }
 
-        /// <summary>_on_back: unsaved changes ask first (a second BACK discards them), then the lobby.</summary>
+        /// <summary>_on_back: unsaved changes ask first (a second BACK discards them), then the lobby; not as Godot, with SETTINGS open
+        /// on the page the editor was opened from.</summary>
         protected virtual void OnBack()
         {
             if (dirty && !backArmed)
@@ -536,6 +620,7 @@ namespace WolfArena.UI
                 selLabel.text = UNSAVED;
                 return;
             }
+            LobbyHooks.SettingsNext = true;
             if (Services.TryGet<ISceneFlow>(out var flow))
                 flow.GotoLobby();
         }
@@ -558,18 +643,19 @@ namespace WolfArena.UI
             if (pressed)
             {
                 if (PanelRect().Contains(position))
-                    return false;
+                    return folded;                 // (a second finger presses nothing on a panel that is away)
                 GVec2 p = V(position);
                 string id = WidgetAt(widgetLayout, p, vs);
                 if (id.Length == 0)
                     return false;
                 Select(id);
                 dragIndex = index;
+                dragFrom = position;
                 dragOffset = HudLayout.Center(W(widgetLayout, id), vs) - p;
                 return true;
             }
             if (index == dragIndex)
-                dragIndex = -1;
+                EndDrag();
             return false;
         }
 
@@ -581,6 +667,8 @@ namespace WolfArena.UI
             GVec2 vs = V(canvasSize);
             HudLayout.Place(W(widgetLayout, selectedId), V(position) + dragOffset, vs);
             Changed();
+            if (!folded && (position - dragFrom).sqrMagnitude > FOLD_PX * FOLD_PX)
+                Fold(true);
         }
 
         /// <summary>
@@ -667,15 +755,27 @@ namespace WolfArena.UI
             if (e.pointerId == PointerId.mousePointerId && e.pressedButtons == 0)
             {
                 if (dragIndex == e.pointerId)
-                    dragIndex = -1;
+                    EndDrag();
+                if (headIndex == e.pointerId)
+                    headIndex = -1;
                 return;
             }
-            Drag(e.pointerId, e.position);
+            if (headIndex == e.pointerId)
+                MovePanel(e.position);
+            else
+                Drag(e.pointerId, e.position);
         }
 
-        void OnPointerUp(PointerUpEvent e) => Touch(e.pointerId, false, e.position);
+        void OnPointerUp(PointerUpEvent e) => LetGo(e.pointerId, e.position);
 
-        void OnPointerCancel(PointerCancelEvent e) => Touch(e.pointerId, false, e.position);
+        void OnPointerCancel(PointerCancelEvent e) => LetGo(e.pointerId, e.position);
+
+        void LetGo(int index, Vector2 position)
+        {
+            if (index == headIndex)
+                headIndex = -1;
+            Touch(index, false, position);
+        }
 
         /// <summary>queue_free(): the editor leaves its parent, with its HUD and its panel.</summary>
         public void Free()

@@ -62,7 +62,12 @@ namespace WolfArena.UI.Hud
         static readonly double[] ReviveExtra = { 0.0, 0.6, 1.4 };
         static readonly double[] ReviveDeg = { -150.0, -165.0, -135.0, 180.0, -120.0, 165.0, -105.0, 150.0, -90.0 };
         static readonly double[] BarY = { 0.6, 0.53, 0.42, 0.66, 0.36 };
-        static readonly double[] SpectateY = { 0.63, 0.58, 0.68, 0.53 };
+        /// The top of a knocked player's own bar (of the height): where his health line was, under the kill line.
+        const double DOWN_Y = 0.852;
+        /// Whom the player watches stands at the foot of the screen (its middle, of the height): his own buttons are away then, and the
+        /// middle is the watched one's. Only where that is taken it goes up to one of the others.
+        const double SPECTATE_Y = 0.915;
+        static readonly double[] SpectateY = { 0.68, 0.63, 0.58, 0.53 };
         static readonly IReadOnlyList<IFighterView> NoMembers = Array.Empty<IFighterView>();
         static readonly string[] Metres = new string[1000];
         static readonly string[] Bleeds = new string[64];
@@ -370,9 +375,9 @@ namespace WolfArena.UI.Hud
 
         /// blocked_rects(): the screen rects the team layer keeps clear of: every round button the HUD shows (at its
         /// touch size), the stick's home, the minimap with its strip, the weapon panel, the score bar, and HudNet's
-        /// buttons, its ping chip and the strip right of the weapon panel at the top. The list is the layer's own, filled
-        /// again each call.
-        public IReadOnlyList<Rect> BlockedRects()
+        /// buttons, its ping chip and the strip right of the weapon panel at the top. Without `fight` only what is there out of the
+        /// round: no stick, no gun and of the buttons the gear. The list is the layer's own, filled again each call.
+        public IReadOnlyList<Rect> BlockedRects(bool fight = true)
         {
             blocked.Clear();
             if (hud.Layout.IsEmpty())
@@ -386,7 +391,7 @@ namespace WolfArena.UI.Hud
                 {
                     case "button":
                     {
-                        if (id != "settings" && !hud.ButtonVisible(id))
+                        if (id != "settings" && !(fight && hud.ButtonVisible(id)))
                             continue;
                         GVec2 c = HudLayout.Center(w, vs);
                         double r = HudLayout.TouchRadius(w, vs) * (id == "fire_r" ? 1.17 : 1.0);
@@ -395,6 +400,8 @@ namespace WolfArena.UI.Hud
                     }
                     case "joy":
                     {
+                        if (!fight)
+                            continue;
                         GVec2 jc = HudLayout.Center(w, vs);
                         double jr = HudLayout.Radius(w, vs);
                         blocked.Add(Rc(jc.x - jr, jc.y - jr, jr * 2.0, jr * 2.0));
@@ -412,7 +419,8 @@ namespace WolfArena.UI.Hud
                 }
             }
             Rect wp = WeaponRect();
-            blocked.Add(wp);
+            if (fight)
+                blocked.Add(wp);
             blocked.Add(hud.ScoreRect());
             HudNet net = hud.Net;
             if (net != null)
@@ -521,31 +529,45 @@ namespace WolfArena.UI.Hud
 
         public double ReviveRadius() => Math.Max(0.05 * U(), UiKit.TOUCH_MIN * 0.5 + 4.0);
 
-        /// spectate_rects(): SPECTATING <NAME> (plate) and NEXT (button) side by side, centred under the crosshair on the
-        /// first free height.
+        /// spectate_rects(): SPECTATING <NAME> (plate) and NEXT (button; nothing wide where there is nobody else) side by side in the
+        /// middle of the screen's foot, under the kill line; on a narrow screen beside the card of how the player fell.
         public void SpectateRects(out Rect plate, out Rect next)
         {
             Vector2 vs = Size;
             double u = U();
             IFighterView who = Spectated();
             string nm = who != null ? NameOf(who) : "PLAYER";
-            double pw = Math.Max(TextW(nm, (int)(0.03 * u)), TextW("SPECTATING", (int)(0.022 * u))) + 0.1 * u;
+            double pw = Math.Max(TextW(nm, (int)(0.03 * u)), TextW("WATCHING", (int)(0.022 * u))) + 0.1 * u;
             double h = Math.Max(0.085 * u, UiKit.TOUCH_MIN);
-            double nw = Math.Max(0.16 * u, UiKit.TOUCH_MIN * 2.0);
-            double gw = pw + 0.02 * u + nw;
-            BlockedRects();
+            double gap = 0.02 * u, nw = NextShown() ? Math.Max(0.16 * u, UiKit.TOUCH_MIN * 2.0) : 0.0;
+            double gw = nw > 0.0 ? pw + gap + nw : pw;
+            BlockedRects(false);
             cands.Clear();
+            cands.Add(Rc(vs.x * 0.5 - gw * 0.5, vs.y * SPECTATE_Y - h * 0.5, gw, h));
+            if (measure != null)
+            {
+                Rect card = hud.FallCardRect(measure, vs, u, true);
+                blocked.Add(card);
+                cands.Add(Rc(Math.Min(card.xMax + gap, vs.x - gap - gw), vs.y * SPECTATE_Y - h * 0.5, gw, h));
+            }
             for (int i = 0; i < SpectateY.Length; i++)
                 cands.Add(Rc(vs.x * 0.5 - gw * 0.5, vs.y * SpectateY[i] - h * 0.5, gw, h));
             Rect g = FreeSpot(cands, blocked);
             plate = Rc(g.x, g.y, pw, h);
-            next = Rc(g.x + pw + 0.02 * u, g.y, nw, h);
+            next = Rc(g.x + gw - nw, g.y, nw, h);
         }
 
+        /// NEXT, where it leads to somebody: another one of the team than the watched one stands.
         public bool NextShown()
         {
             IFighterView s = Spectated();
-            return s != null && s.Team == MyTeam() && !hud.MatchOver;
+            if (s == null || s.Team != MyTeam() || hud.MatchOver)
+                return false;
+            IReadOnlyList<IFighterView> mates = Members(MyTeam());
+            for (int i = 0; i < mates.Count; i++)
+                if (mates[i] != null && mates[i] != s && Status(mates[i]) == "up")
+                    return true;
+            return false;
         }
 
         // ------------------------------------------------------------------ input
@@ -809,7 +831,7 @@ namespace WolfArena.UI.Hud
         // number and how far he is; on a knocked one the marker; at the screen's edge toward who is out of view.
         const int MOST = 8;
         const double TAG_BOX = 26.0 / 960.0, TAG_FS = 24.0 / 960.0, TAG_M_FS = 22.0 / 960.0, TAG_H = 0.031, TAG_PAD = 0.0055, TAG_TIP = 0.008;
-        const double TAG_LIFT = 30.0 / 960.0;
+        const double TAG_LIFT = 30.0 / 960.0, TAG_GAP = 8.0 / 960.0;
         /// How low a sign at the edge may stand (of the height): over the HP block.
         const double EDGE_LOW = 0.82;
         /// A knocked mate's ring, its line, the letters round it (of the unit).
@@ -817,6 +839,7 @@ namespace WolfArena.UI.Hud
 
         readonly TeamSign[] signs = new TeamSign[MOST];
         readonly int[] signOf = new int[MOST], metres = { -1, -1, -1, -1, -1, -1, -1, -1 };
+        readonly SignHold[] holds = new SignHold[MOST];
         readonly bool[] signEdge = new bool[MOST];
         readonly Vector2[] signAt = new Vector2[MOST];
         readonly SignBox[] taken = new SignBox[4];
@@ -848,6 +871,7 @@ namespace WolfArena.UI.Hud
                 if (!down && (st != "up" || f == watched || !names))      // (who is watched is named by SPECTATING)
                 {
                     metres[i] = -1;
+                    holds[i].Clear();
                     continue;
                 }
                 Vector3 w = f.Position + Vector3.up * (float)(down ? TAG_UP_KNOCKED : TAG_UP);
@@ -856,7 +880,8 @@ namespace WolfArena.UI.Hud
                     at.y = Math.Min(at.y, (float)(vs.y * EDGE_LOW));
                 double dist = Vector3.Distance(from, f.Position);
                 metres[i] = TeamSigns.Metres(metres[i], dist);
-                var s = new TeamSign { X = at.x, Metres = dist };
+                dist = holds[i].Metres(dist);
+                var s = new TeamSign { X = at.x, Metres = dist, Row = holds[i].Row };
                 if (down)
                 {
                     s.Fixed = true;
@@ -884,7 +909,9 @@ namespace WolfArena.UI.Hud
                 signAt[signN] = at;
                 signN++;
             }
-            TeamSigns.Settle(signs, signN, TAG_LIFT * u);
+            TeamSigns.Settle(signs, signN, TAG_LIFT * u, TAG_GAP * u);
+            for (int k = 0; k < signN; k++)
+                holds[signOf[k]].Took(signs[k].Row, time);
         }
 
         static SignBox BoxOf(Rect r, double grow) => new SignBox(r.x - grow, r.y - grow, r.xMax + grow, r.yMax + grow);
@@ -947,9 +974,9 @@ namespace WolfArena.UI.Hud
             ci.DrawColoredPolygon(tri, col);
         }
 
-        /// A knocked mate: a raised hand over the water in a ring that runs out with his life, over it the seconds he has left,
-        /// under it his name, his number and how far he is. While he is helped the ring is green and fills, the seconds are the
-        /// help's, and the helper's number stands beside it.
+        /// A knocked mate: a raised hand over the water in a ring that runs out with his life, over it the seconds he has left (the
+        /// waves where he lies in the flood: it goes faster there than any number says), under it his name, his number and how far he
+        /// is. While he is helped the ring is green and fills, the seconds are the help's, and the helper's number stands beside it.
         void DrawMarker(ICanvas2D ci, double u, IFighterView f, int i, Vector2 c, bool edge)
         {
             double r = MARK_R * u, line = MARK_LINE * u, rv = ReviveProgress(f);
@@ -961,7 +988,10 @@ namespace WolfArena.UI.Hud
             HudDraw.Ring(ci, c, r, col, line, helped ? GMath.Clampf(rv, 0.0, 1.0) : life);
             Hand(ci, c, r, UiKit.TEXT, helped ? col : UiKit.ACCENT_LINE);
             int left = (int)GMath.Ceili(helped ? (1.0 - rv) * TeamRules.REVIVE_S : life * TeamRules.BLEED_S);
-            HudDraw.Text(ci, HUD.Num(Math.Max(left, 0)), P(c.x, c.y - r - 0.019 * u), (int)(MARK_S_FS * u), helped ? col : UiKit.TEXT, 1, 3, "number");
+            if (!helped && hud.FloodAt(f.Position))
+                HudDraw.Icon(ci, HudDraw.Tex("v_zone"), P(c.x, c.y - r - 0.022 * u), P(MARK_S_FS * 1.3 * u, MARK_S_FS * 1.3 * u), UiKit.TEXT);
+            else
+                HudDraw.Text(ci, HUD.Num(Math.Max(left, 0)), P(c.x, c.y - r - 0.019 * u), (int)(MARK_S_FS * u), helped ? col : UiKit.TEXT, 1, 3, "number");
             if (edge)
             {
                 Vector2 d = (c - Size * 0.5f).normalized;
@@ -1049,7 +1079,8 @@ namespace WolfArena.UI.Hud
         }
 
         /// bar_rect(title): the plate of a progress bar (REVIVING, BLEEDING OUT, BEING REVIVED) titled `title`: centred,
-        /// on the first height clear of the controls and of REVIVE.
+        /// on the first height clear of the controls and of REVIVE. The knocked player's own is all he has of a life: it takes the
+        /// health line's place at the foot of the screen, and lies neither on him nor on who comes.
         public Rect BarRect(string title)
         {
             Vector2 vs = Size;
@@ -1068,6 +1099,9 @@ namespace WolfArena.UI.Hud
             if (revive)
                 blocked.Add(rr);
             cands.Clear();
+            IFighterView p = Player();
+            if (p != null && p.Alive && Knocked(p))
+                cands.Add(Rc(vs.x * 0.5 - tw * 0.5, vs.y * DOWN_Y, tw, h));
             for (int i = 0; i < BarY.Length; i++)
                 cands.Add(Rc(vs.x * 0.5 - tw * 0.5, vs.y * BarY[i] - 0.05 * u, tw, h));
             return FreeSpot(cands, blocked);
@@ -1089,7 +1123,8 @@ namespace WolfArena.UI.Hud
         }
 
         /// The player's own KNOCKED overlay: a red edge, BLEEDING OUT (knock HP left, seconds) or BEING REVIVED BY
-        /// <NAME> with the revive's progress.
+        /// <NAME> with the revive's progress. In the flood it runs out several times as fast, and faster the longer he lies there: no
+        /// seconds then, but why, and where to go.
         void DrawKnockedSelf(ICanvas2D ci, Vector2 vs, double u)
         {
             IFighterView p = Player();
@@ -1106,8 +1141,9 @@ namespace WolfArena.UI.Hud
             else
             {
                 double frac = GMath.Clampf(KnockHp(p) / KNOCK_HP, 0.0, 1.0);
-                Bar(ci, u, "BLEEDING OUT", HUD.KNOCK_WORD, frac, A(HUD.KNOCK_RED, 0.8 + 0.2 * Math.Sin(time * 7.0)),
-                    BleedText((int)GMath.Ceili(frac * BLEED_S)));
+                bool flood = hud.FloodAt(p.Position);
+                Bar(ci, u, flood ? "THE FLOOD DRAINS YOU" : "BLEEDING OUT", HUD.KNOCK_WORD, frac, A(HUD.KNOCK_RED, 0.8 + 0.2 * Math.Sin(time * 7.0)),
+                    flood ? "CRAWL TO DRY GROUND" : BleedText((int)GMath.Ceili(frac * BLEED_S)));
             }
         }
 
@@ -1128,7 +1164,7 @@ namespace WolfArena.UI.Hud
             SpectateRects(out Rect plate, out Rect nr);
             hud.WordPlate(ci, plate.center.x, plate.width * 0.5 - 0.04 * u, plate.y, plate.height, 0.04 * u, HUD.PLATE);
             bool ally = who.Team == MyTeam() && who.Team >= 0;
-            HudDraw.Text(ci, "SPECTATING", P(plate.center.x, plate.y + plate.height * 0.3), (int)(0.022 * u), HudDraw.YELLOW, 1, 2, "bold");
+            HudDraw.Text(ci, "WATCHING", P(plate.center.x, plate.y + plate.height * 0.3), (int)(0.022 * u), HudDraw.YELLOW, 1, 2, "bold");
             HudDraw.Text(ci, NameOf(who), P(plate.center.x, plate.y + plate.height * 0.68), (int)(0.03 * u),
                 ally ? HUD.BLUE_TEXT : HUD.ORANGE_TEXT, 1, 2, "bold");
             if (!NextShown())

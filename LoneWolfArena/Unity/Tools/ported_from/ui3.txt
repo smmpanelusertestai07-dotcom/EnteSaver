@@ -73,6 +73,43 @@ The start:
       hall, one for each fighter, then one for each thing with a material of its own, seen from the third of the twelve views; the
       twelve pictures come last, as Godot's. A match's card does what is left at once. The hall puts its look on when it is built: the
       lobby's yard takes its own back in the same frame (LobbyStage.TakeTheLook). A line in the log says when the files were in, when
-      the page was built and when it was seen (seconds since the app's start).
+      the page was built (and how long the lobby's yard and its page took of that) and when it was seen, in seconds.
   Tests: Tests/UI/LoadingWayTests.cs, LoadingTests.cs, Tests/App/StartWatchTests.cs, LobbySceneTests.cs,
       Tests/Game/World/ShaderWarmupTests.Gentle.cs, ShaderWarmupFightersTests.cs.
+
+What six players of a test app saw (25 December):
+  BACK  scripts/lobby.gd go_back                      UiKit.CloseTooltip: an open "?" closes first, and nothing else with it. The list of
+      CUSTOM ROOM and CUPS, opened from SELECT MODE, go back to SELECT MODE (RoomsHost, RoomsEnv.GoBack, LobbyDialogs.BackToModes), and
+      the button editor to SETTINGS, which opens on its HUD rows (LobbyHooks.SettingsNext). Godot closes the page under the tip, and
+      from all three it goes to the bare lobby.
+  Tests: Tests/UI/UiKitControlsTests.cs, RoomsHostTests.cs, CupsPageTests.cs, HudEditorTests.cs.
+  WORDS scripts/rooms_flow.gd quick_join              RoomsFlow.QuickJoin: a phone that is offline says the page's own offline line, not that
+      no room is free. scripts/social_friends.gd's search with an empty field (SocialFriends.cs) says TYPE A NAME OR ID; Godot does nothing.
+  Tests: Tests/UI/RoomsFlowTests.cs, SocialFriendsTests.cs.
+  ROOM  scripts/lobby_social.gd build                 SocialPanel.INSET: the search field, the rows and the words of an empty list stand 14 units
+      off the panel's two edges, on every list of it; Godot's touch them.
+  Tests: Tests/UI/SocialPanelTests.cs.
+  PLATE scripts/results_screen.gd _build's head       ResultsScreen.HeadPlate: a soft dark plate behind the match's three lines (mode, hall, VS)
+      on both pages. Godot's stand bare on the picture of the hall.
+  Tests: Tests/UI/ResultsScreenFitTests.cs.
+  BAR   Godot's ScrollContainer                       UiScroll.Follow: a list's bar is measured in the frame its rows change, not in the next one: a
+      short page after a long one never shows the long one's bar.
+  Tests: Tests/UI/UiKitControlsTests.cs.
+  HEAD  scripts/lobby_coins.gd keep_tabs_clear        LobbyRules.SearchLeft: the search tab stands beside the player's head, where the warm-up's
+      plate under it begins too (WarmUpOffer.BESIDE), clear of the wallets and of the letters' button. Godot's hangs in the middle of a
+      wide screen, over his face.
+  Tests: Tests/UI/LobbyRulesTests.cs (TheSearchTabStandsBesideTheMansHead), LobbyTests.cs.
+  HAND  scripts/lobby.gd _main_view / _move_camera    LobbyStage.Front.cs: while he raises an arm in the lobby the camera goes a little back and
+      up, so that the hand stays in the picture, and comes home slowly; Godot's cuts it off. When WARDROBE closes he turns to the front
+      again in 0.6 s; in Godot he stays as he was turned there.
+  Tests: Tests/App/LobbyStageFrontTests.cs, WardrobeSceneTests.cs.
+  EDIT  scripts/hud_editor.gd _build_panel / _input   HudEditor: the panel fades away while a finger drags a button (over FOLD_PX) and comes back when
+      it lifts; a finger on its title moves the panel itself, and HIDE / SHOW keep the place. Its first place is Godot's, where it lies over
+      two small buttons for good. scripts/hud.gd _draw_editor's sample line names a gun of the game (HudKit.Name), not one it does not have.
+  Tests: Tests/UI/HudEditorTests.cs, Tests/UI.Hud/HudInfoTests.cs.
+  HELP  scripts/how_to_play.gd page                   HowToPlay.BAR_GAP: 16 units stay free between the page and its scroll bar; in Godot the cards of
+      the right column touch it.
+  Tests: Tests/UI/HowToPlayTests.cs (NothingOfThePageTouchesItsBar).
+  HALL  scripts/lobby.gd MODE_ART                     Lobby.SHED_ART: TRAINING GROUND in COACH SHED shows that hall on the mode page and on the lobby's
+      plate (Resources/Art/Look/practice_shed.jpg: a view of the game itself, coloured for the evening). Godot has one hall and one picture.
+  Tests: Tests/UI/LobbyTests.cs (TheHallOfTheTrainingGroundIsPickedOnThePage), UiArtTests.cs.

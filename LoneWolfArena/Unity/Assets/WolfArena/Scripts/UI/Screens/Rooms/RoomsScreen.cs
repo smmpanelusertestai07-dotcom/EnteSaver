@@ -118,7 +118,7 @@ namespace WolfArena.UI
         public bool Hearing => hearing;
 
         /// <summary>The page's X: a room page asks first (CLOSE THIS ROOM? / LEAVE THIS ROOM?); a popup closes first; the create
-        /// form's goes to the list; else the lobby (the list, a join that ended).</summary>
+        /// form's goes to the list; else the lobby (the list, a join that ended), or SELECT MODE when it was opened there.</summary>
         void OnClose()
         {
             if (popup != null)
@@ -137,7 +137,7 @@ namespace WolfArena.UI
                 Show("rooms");
                 return;
             }
-            env.Close();                        // (the list's X, and a join that ended's: its page sets no on_back, X closes it)
+            (env.GoBack ?? env.Close)();        // (the list's X, and a join that ended's: its page sets no on_back, X closes it)
         }
 
         /// <summary>Android back and X: an open REPORT sheet closes, the voice's modes do; the open popup's own back, else the page's X.</summary>
@@ -465,7 +465,7 @@ namespace WolfArena.UI
 
         /// <summary>_ask_leave_group: LEAVE YOUR GROUP? before a room is joined or created from a group.</summary>
         public void AskLeaveGroup(bool leads, Action then, Action back) =>
-            Ask(RoomTexts.LEAVE_GROUP_TITLE, RoomTexts.LeaveGroupText(leads), "LEAVE GROUP", then, back: back);
+            Ask(RoomTexts.LEAVE_GROUP_TITLE, RoomTexts.LeaveGroupText(leads), "LEAVE TEAM", then, back: back);
 
         /// <summary>RoomPage.ask_leave: the host CLOSE THIS ROOM?, a player LEAVE THIS ROOM?; leaving closes or leaves the room and goes back to the list.</summary>
         void AskLeave()

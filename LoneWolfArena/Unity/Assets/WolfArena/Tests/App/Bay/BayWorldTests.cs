@@ -1,9 +1,11 @@
 // MONSOON BAY as it is drawn: what is in view from its places and landings stays under the limits of the level, and the player stands.
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
+using WolfArena.Core;
 using WolfArena.Core.Rules.Bay;
 using WolfArena.Core.Rules.Map;
 using WolfArena.Game;
@@ -109,6 +111,35 @@ namespace WolfArena.App.Tests
                 if (f.name.StartsWith("Piece ") || f.name.StartsWith("Small ") || f.name.StartsWith("Fine "))
                     Assert.AreEqual(28, f.sharedMesh.GetVertexBufferStride(0), f.name);
             }
+        }
+
+        /// <summary>The engine leaves a piece out of the picture by its box alone: the box holds all that is drawn in it.</summary>
+        [Test]
+        public void TheBoxOfEveryPieceHoldsAllOfIt()
+        {
+            BayWorld world = match.World;
+            var boxes = new List<Bounds>();
+            foreach (MeshRenderer r in world.Root.GetComponentsInChildren<MeshRenderer>(true))
+                if (r.name.StartsWith("Piece ") || r.name.StartsWith("Small ") || r.name.StartsWith("Fine "))
+                {
+                    Assert.Greater(r.bounds.size.magnitude, 0.01f, r.name + " has an empty box");
+                    boxes.Add(new Bounds(r.bounds.center, r.bounds.size + Vector3.one * 0.02f));
+                }
+            BayProps finished = BayProps.Load(world.Map);
+            int seen = 0;
+            for (int i = 0; i < world.Map.Shapes.Length; i++)
+            {
+                BayShape s = world.Map.Shapes[i];
+                if (s.Form != BayForm.Box || (s.Flags & (BayShape.HIDDEN | BayShape.GROUND)) != 0 || (s.Hides & 16) != 0 || (finished != null && finished.Takes(i))
+                    || !s.Body(out var c, out var h, out var x, out var y, out var z))
+                    continue;
+                Vector3 top = At(c) + At(y) * h.y, side = At(x) * h.x, front = At(z) * h.z;
+                Assert.IsTrue(boxes.Exists(b => b.Contains(top + side + front) && b.Contains(top + side - front) && b.Contains(top - side + front) && b.Contains(top - side - front)), "no piece reaches to all of shape " + i + " at " + top);
+                seen++;
+            }
+            finished?.Dispose();
+            Assert.Greater(seen, 1000);
+            Vector3 At(GVec3 v) => new Vector3(v.x, v.y, -v.z);
         }
 
         [Test]

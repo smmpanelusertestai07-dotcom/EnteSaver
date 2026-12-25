@@ -143,6 +143,8 @@ namespace WolfArena.Game
         public const string NO_INPUT_NOTE = NetVoice.NO_INPUT_NOTE;
         public const string NO_INPUT_MARK = NetVoice.NO_INPUT_MARK;    // [lan21] Godot's NO_INPUT_NOTE: the mic's mark
         public static IReadOnlyList<string> MODE_NAMES => NetVoice.MODE_NAMES;
+        /// [Unity only] What the player reads for them: the friends of a match are his TEAM.
+        public static readonly IReadOnlyList<string> MODE_WORDS = new[] { "OFF", "ALL", "TEAM" };
         public static int MicMode(GameState g) => NetVoice.MicMode(g);
         public static int SpeakerMode(GameState g) => NetVoice.SpeakerMode(g);
         public static bool PushToTalk(GameState g) => NetVoice.PushToTalk(g);

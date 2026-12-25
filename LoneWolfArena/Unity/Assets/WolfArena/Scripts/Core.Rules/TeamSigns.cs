@@ -19,6 +19,9 @@ namespace WolfArena.Core.Rules
         }
 
         public bool Touches(in SignBox b) => X0 < b.X1 && b.X0 < X1 && Y0 < b.Y1 && b.Y0 < Y1;
+
+        /// The box `up` higher and larger by `gap` on each side.
+        public SignBox Moved(double up, double gap) => new SignBox(X0 - gap, Y0 - up - gap, X1 + gap, Y1 - up + gap);
     }
 
     /// One mate's sign: its plate (the number's box and the metres) `W` x `H` with its middle at `X` and its lower edge at `Foot`,
@@ -28,6 +31,9 @@ namespace WolfArena.Core.Rules
         public double X, Foot, W, H, NameW, NameH;
         public double Metres;           // (who is nearer keeps his place)
         public bool Named, Fixed;       // the name stands there; its place is not to be changed (a knocked mate's)
+        /// Its row: over its man (0), one higher (1), without its name over the others (2). Before Settle the one it is held in, after it
+        /// the one it needs.
+        public int Row;
 
         public SignBox Plate => new SignBox(X - W * 0.5, Foot - H, X + W * 0.5, Foot);
 
@@ -42,8 +48,41 @@ namespace WolfArena.Core.Rules
         }
     }
 
+    /// What a mate's sign had a moment ago. Two who run side by side are nearer in turns and their signs touch and part with every step:
+    /// without this both would jump.
+    public struct SignHold
+    {
+        double metres, needed;
+        bool known;
+
+        /// The row it is held in.
+        public int Row { get; private set; }
+
+        /// How far he is taken to be: what he was until he is HOLD_M from it.
+        public double Metres(double now)
+        {
+            if (!known || Math.Abs(now - metres) >= TeamSigns.HOLD_M)
+                metres = now;
+            known = true;
+            return metres;
+        }
+
+        /// Its sign needs `row` at `time` (s): it goes up at once, down when it has not needed the higher one for HOLD_S.
+        public void Took(int row, double time)
+        {
+            if (row < Row && time - needed < TeamSigns.HOLD_S)
+                return;
+            Row = row;
+            needed = time;
+        }
+
+        public void Clear() => this = default;
+    }
+
     public static class TeamSigns
     {
+        /// How long a sign stays in its higher row (s), and how far a mate goes before he counts as nearer or farther (m).
+        public const double HOLD_S = 0.5, HOLD_M = 1.0;
         /// Full size up to here, a little smaller beyond (m): one step, no growing and shrinking while someone walks.
         public const double FAR_M = 25.0, FAR_SIZE = 0.9;
         /// Nearer than this a mate is known without his name (m).
@@ -66,8 +105,9 @@ namespace WolfArena.Core.Rules
         }
 
         /// Puts the first `n` signs so that no two touch: the nearest keeps its place, a farther one that touches it is lifted by
-        /// `lift`; where that is not enough it loses its name and goes up over the other's plate.
-        public static void Settle(TeamSign[] signs, int n, double lift)
+        /// `lift`; where that is not enough it loses its name and goes up over the other's plate. One that is held in a higher row
+        /// stays there, and needs it until there is `gap` between it and the others.
+        public static void Settle(TeamSign[] signs, int n, double lift, double gap = 0.0)
         {
             int done = 0;                    // (a bit for each sign that has its place)
             for (int k = 0; k < n; k++)
@@ -78,9 +118,15 @@ namespace WolfArena.Core.Rules
                         i = j;
                 if (!signs[i].Fixed)
                 {
-                    if (Under(signs, n, done, signs[i].All) >= 0)
+                    int held = signs[i].Row;
+                    SignBox own = signs[i].All;
+                    int row = Under(signs, n, done, own.Moved(0.0, held > 0 ? gap : 0.0)) < 0 ? 0
+                        : Under(signs, n, done, own.Moved(lift, held > 1 ? gap : 0.0)) < 0 ? 1 : 2;
+                    signs[i].Row = row;
+                    row = Math.Max(row, held);
+                    if (row > 0)
                         signs[i].Foot -= lift;
-                    if (Under(signs, n, done, signs[i].All) >= 0)
+                    if (row > 1)
                         signs[i].Named = false;
                     for (int tries = 0; tries < n; tries++)
                     {

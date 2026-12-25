@@ -80,6 +80,7 @@ namespace WolfArena.Core.Rules.Bay.Tests
             {
                 m.Body = new Numbers(town);
                 m.Level = m.Index == 0 ? yours : level;
+                m.Beginner = m.Index == 0 && level == 0;
             }
             if (log != null)
                 town.Out += (m, by, cause) => log.Add(town.Clock.ToString("0") + "s #" + m.Place + " " + m.Index + (by != null ? " by " + by.Index : " " + cause) + " in " + town.Map.PlaceAt(m.At.x, m.At.z));
@@ -119,6 +120,41 @@ namespace WolfArena.Core.Rules.Bay.Tests
                 if (ways.Stands[i] > 0 && water.Gone(ways.Stands[i]))
                     Assert.IsFalse(ways.Open(i, water));
             TestContext.WriteLine("most points looked at " + most + ", points on what goes " + on);
+        }
+
+        [Test]
+        public void NoWayLeadsOverABridgeThatIsGoneBeforeOneIsThere()
+        {
+            var rng = new Pcg32();
+            var path = new int[200];
+            int found = 0, over = 0;
+            for (ulong seed = 1; seed <= 5; seed++)
+            {
+                var water = BayWater.Fair(Map, seed);
+                var ways = new BayWays(Map, water, Map.NewWorld());
+                rng.Seed = seed;
+                for (int t = 130; t < 440; t += 9)
+                {
+                    water.Set(t);
+                    for (int k = 0; k < 6; k++)
+                    {
+                        int n = ways.Find((int)(rng.Randi() % (uint)Map.Ways.Length), (int)(rng.Randi() % (uint)Map.Ways.Length), water, path);
+                        found += n > 0 ? 1 : 0;
+                        double far = 0.0;
+                        for (int i = 1; i < n; i++)
+                        {
+                            far += Map.Ways[path[i]].DistanceTo(Map.Ways[path[i - 1]]);
+                            int g = ways.Stands[path[i]];
+                            if (g == 0)
+                                continue;
+                            over++;
+                            Assert.Greater(water.GoneAt(g), t + Math.Min(far / 4.5, BayWater.WARN), "at " + t + " s a way of " + far.ToString("0") + " m leads over what goes at " + water.GoneAt(g));
+                        }
+                    }
+                }
+            }
+            Assert.Greater(found, 200);
+            Assert.Greater(over, 200);
         }
 
         [Test]
@@ -180,6 +216,24 @@ namespace WolfArena.Core.Rules.Bay.Tests
                     }
                     Assert.Greater(most, all * 0.93, "between " + BayPlaces.Of(Map, a).Name + " and " + BayPlaces.Of(Map, b).Name + " no dry way leads: " + most + " of " + all);
                 }
+        }
+
+        [Test]
+        public void OnEasyAManLikeTheOthersIsAmongTheFirstTenInMostMatches()
+        {
+            MotionWorld walls = Map.NewWorld();
+            int ten = 0, late = 0, places = 0;
+            for (ulong seed = 101; seed <= 116; seed++)
+            {
+                Numbers.Hits.Clear();
+                BayTown t = Play(seed, 0, 0, out _, null, walls);
+                ten += t.Men[0].Place <= 10 ? 1 : 0;
+                places += t.Men[0].Place;
+                late += Numbers.Hits.FindAll(h => h > t.Clock - 120.0).Count > 4 ? 1 : 0;
+            }
+            TestContext.WriteLine("on EASY within ten in " + ten + " of 16, on the average #" + (places / 16.0).ToString("0.0") + ", a fight in the last two minutes in " + late);
+            Assert.GreaterOrEqual(ten, 9);
+            Assert.AreEqual(16, late);
         }
 
         [Test]

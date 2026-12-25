@@ -205,7 +205,7 @@ async function asked(env, host, other, body, now) {
 // the matchmaker's refusals as this API's errors
 const REFUSED = {
   bad: [400, 'bad'], group: [400, 'group'], version: [409, 'version'], full: [503, 'full'], code: [404, 'code'],
-  owner: [403, 'owner'], sides: [409, 'sides'], player: [403, 'player'],
+  owner: [403, 'owner'], sides: [409, 'sides'], player: [403, 'player'], few: [409, 'few'],
 };
 
 // DUEL CHALLENGES FROM, as both games keep it (the setting challenges_from)
@@ -462,8 +462,9 @@ function meetingOf(a, cfg) {
 // -> a seat {room, slot, team, mode, url, ticket[, vs, with: an opponent's and a teammate's name, of a quick match]} | {wait, retry_ms, ...} | {left}.
 // 403 "banned" {until, level, reason} (standingOf) and 403 "integrity" (sig=mismatch while
 // match_integrity_refuse is on), neither ever for a paid room's seat; 403 "off" {what: "match", msg}
-// and 503 "maintenance" {msg} (ONLINE MATCHES CLOSED); 403 "nobody" (meetingOf); 503 "match_off" (no
-// host, or it cannot be reached).
+// and 503 "maintenance" {msg} (ONLINE MATCHES CLOSED); 403 "nobody" (meetingOf); 409 "few" (too few
+// players came for a match that needs many: he may ask again); 503 "match_off" (no host, or it cannot
+// be reached).
 export async function ticket(cx) {
   const a = askOfBody(parseJson(cx.raw));
   if (!a) throw bad();

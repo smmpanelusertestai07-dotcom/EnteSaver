@@ -406,7 +406,7 @@ namespace WolfArena.UI.Hud
             icon.style.left = ITEM.x * 0.5f - 18f;
             icon.style.top = 6f;
             b.Add(icon);
-            Label l = UiKit.Label(HudNetRules.MODE_NAMES[m], 15, ink, "bold");
+            Label l = UiKit.Label(HudNetRules.MODE_WORDS[m], 15, ink, "bold");
             l.pickingMode = PickingMode.Ignore;
             l.style.unityTextAlign = TextAnchor.MiddleCenter;
             l.style.position = Position.Absolute;

@@ -27,7 +27,7 @@ namespace WolfArena.UI
     /// <summary>PROFILE and the player card (LobbyProfile).</summary>
     public sealed class SocialProfile
     {
-        public const string ADD_FAILED = "COULD NOT SEND THE REQUEST (NO CONNECTION?): TRY AGAIN";
+        public const string ADD_FAILED = SocialTexts.NOT_SENT;
         public const string BLOCKED_LINE = "BLOCKED: THEIR CHALLENGES AND FRIEND REQUESTS ARE IGNORED";
         const float COPIED_S = 1.5f;
         const float FOCUS_S = 0.2f;

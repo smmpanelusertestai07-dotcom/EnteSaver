@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { S, C as CT, PHASE, ERR, decodeServer, encodeServer } from '../src/core/codec.js';
 import { SHOP, ORDER, NO_GUN, gunPrice } from '../src/core/shop.js';
 import { WEAPON_IDS, KIT } from '../src/core/gen/weapons.js';
+import * as CB from '../src/core/combat.js';
 import { makeRoom, join, play, restart } from './room_harness.mjs';
 
 const RULES = { gun: 'counter', rounds: 4 };
@@ -93,12 +94,15 @@ test('everybody READY: the fight begins 3 seconds later, and the counter is clos
 
 test('the armour of the counter is what stops a hit', () => {
   const { room, phones } = started();
-  const f = room.match.fighters[0];
-  const none = [f.vest, f.helmet];
-  room.match.counter.men[0].points = 9000;
+  const m = room.match, [f, foe] = m.fighters;
+  m.counter.men[0].points = 9000;
+  // what a hit of 100 costs him: on the body, on the head
+  const hits = () => [CB.ZONE.BODY, CB.ZONE.HEAD].map((zone) => { f.hp = f.hpMax; return CB.takeDamage(m, f, 100, zone, foe, CB.CAUSE.GUN); });
+  assert.deepEqual([f.vest, f.helmet, ...hits()], [0, 0, 100, 100]);
+  buy(phones[0], ORDER.VEST);
+  assert.deepEqual([f.vest, f.helmet, ...hits()], [0.2, 0, 80, 100]);
   buy(phones[0], ORDER.VEST_FULL, ORDER.HELMET);
-  assert.deepEqual(none, [0, 0]);
-  assert.deepEqual([f.vest, f.helmet], [0.35, 0.45]);
+  assert.deepEqual([f.vest, f.helmet, ...hits()], [0.35, 0.45, 65, 55]);
 });
 
 test('the round after: points for the round and the kills; who still stands keeps his gun', () => {

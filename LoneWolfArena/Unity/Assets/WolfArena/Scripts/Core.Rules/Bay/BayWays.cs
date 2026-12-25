@@ -11,6 +11,7 @@ namespace WolfArena.Core.Rules.Bay
         const float CELL = 10f;
         const float HOP_M = 12f;                                  // no two parts of a place are joined from farther away
         const int ALONE = 8;                                      // fewer points than this hang together: no land, one leaves it
+        const float PACE = 4.5f;                                  // m/s one comes on, corners and all
         readonly BayMap map;
         readonly GVec3[] at;
         readonly int[] from, to;
@@ -260,8 +261,9 @@ namespace WolfArena.Core.Rules.Bay
         }
 
         /// <summary>The way from a to b into `path`, a first; how many points it has, 0: there is none (or it is longer than `path`).
-        /// `own`: a man's own number: two men take different ways where two are as good.</summary>
-        public int Find(int a, int b, BayWater water, int[] path, int own = 0)
+        /// `own`: a man's own number: two men take different ways where two are as good. `inTime`: over nothing that is gone before he
+        /// is there, as far as one knows (what the water takes within 45 s is told).</summary>
+        public int Find(int a, int b, BayWater water, int[] path, int own = 0, bool inTime = true)
         {
             Looked = 0;
             if (a < 0 || b < 0 || !Open(b, water))
@@ -285,11 +287,9 @@ namespace WolfArena.Core.Rules.Bay
                 for (int e = from[i]; e < from[i + 1]; e++)
                 {
                     int j = to[e];
-                    if (!Open(j, water))
-                        continue;
                     float c = cost[i] + Far(i, j) * Wet(j) * (1f + 0.2f * (((j * 73856093) ^ (own * 19349663)) & 15) / 15f);
-                    if (mark[j] == run && c >= cost[j])
-                        continue;
+                    if ((mark[j] == run && c >= cost[j]) || (Stands[j] != 0 && water.GoneAt(Stands[j]) <= water.Time + 4.0 + (inTime ? Math.Min(c / PACE, BayWater.WARN) : 0.0)))
+                        continue;                                // (a bridge that goes before he is there is none)
                     mark[j] = run;
                     cost[j] = c;
                     came[j] = i;

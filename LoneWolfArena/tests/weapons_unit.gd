@@ -54,16 +54,21 @@ const ORDER_GAP := 3
 const AS_ARMORY := {"RELOAD SPEED": 1.0, "ACCURACY": 1.0, "MOVEMENT SPEED": 0.5, "ARMOR PENETRATION": 0.5}
 ## Bars apart from the armoury's on purpose (design/WEAPONS.txt), with the side they are on: aimed,
 ## the scoped bolt rifles have no spread (above); the shotguns keep their pellet cone (below).
-const APART := {"sniper": {"ACCURACY": 1}, "kar98k": {"ACCURACY": 1}, "lever": {"ACCURACY": -1}, "sg": {"ACCURACY": -1}}
+## The M4A1 is the light rifle: a little quicker on its feet than the others (numbers 4).
+const APART := {"sniper": {"ACCURACY": 1}, "kar98k": {"ACCURACY": 1}, "lever": {"ACCURACY": -1}, "sg": {"ACCURACY": -1}, "ar": {"MOVEMENT SPEED": 1}}
+## Two guns the other way round than in the armoury, on purpose, [the one behind, the one before it]: the marksman rifle's bullet
+## does more to a body than its bar says (numbers 3), the light rifle walks with the light shotgun and the sidearm carries across a
+## hall, not a room (numbers 4).
+const TURNED := {"DAMAGE": [["pistol", "sks"]], "MOVEMENT SPEED": [["sg", "ar"]], "RANGE": [["bizon", "sidearm"]]}
 ## Our DAMAGE, RATE OF FIRE and RANGE bars (our own units: damage and falloff are ours).
 ## (changed on purpose in 1.14.0, review, the armoury's order 3 px apart: the BIZON's DAMAGE 54 ->
 ## 53, the FALCON SR's RATE OF FIRE 26.67 -> 25.71 and the KAR98K's 26.67 -> 27.06 (1.13.0's
 ## tempos), the WREN 9's RANGE 29 -> 19)
 const PANEL := {
 	"ar": [39.40, 56.19, 79.00], "ak": [43.37, 52.93, 73.00], "groza": [40.39, 56.19, 77.00], "smg": [26.27, 88.99, 19.00],
-	"bizon": [33.93, 71.96, 22.20], "lever": [92.20, 38.40, 16.50], "sg": [87.10, 35.40, 10.00], "pistol": [66.20, 31.06, 81.00],
+	"bizon": [33.93, 71.96, 22.20], "lever": [92.20, 38.40, 12.00], "sg": [87.10, 35.40, 10.00], "pistol": [66.20, 31.06, 81.00],
 	"sniper": [100.00, 16.80, 97.90], "kar98k": [83.75, 18.25, 84.00], "sks": [67.50, 33.75, 94.30], "m1917": [42.13, 56.19, 18.00],
-	"sidearm": [25.17, 50.32, 19.00],
+	"sidearm": [25.17, 50.32, 27.00],
 }
 
 ## Shots to kill [body, head, limb] at 5, 15 and 30 m through level 2 armour (200 HP), and the time
@@ -74,28 +79,28 @@ const STK := {
 	"groza": [[7, 3, 7], [7, 3, 7], [7, 3, 7]],
 	"smg": [[13, 4, 13], [15, 5, 15], [29, 12, 29]],
 	"bizon": [[10, 4, 10], [11, 5, 11], [17, 8, 17]],
-	"lever": [[2, 1, 2], [3, 2, 3], [5, 4, 5]],
+	"lever": [[2, 1, 2], [5, 3, 5], [5, 4, 5]],
 	"sg": [[2, 2, 2], [7, 5, 7], [7, 5, 7]],
 	"pistol": [[4, 1, 4], [4, 1, 4], [4, 1, 4]],
 	"sniper": [[2, 1, 2], [2, 1, 2], [2, 1, 2]],
 	"kar98k": [[2, 1, 2], [2, 1, 2], [2, 1, 2]],
 	"sks": [[4, 1, 4], [4, 1, 4], [4, 1, 4]],
 	"m1917": [[7, 3, 7], [9, 3, 9], [14, 5, 14]],
-	"sidearm": [[14, 5, 14], [16, 6, 16], [29, 10, 29]],
+	"sidearm": [[14, 5, 14], [15, 6, 15], [19, 7, 19]],
 }
 ## (changed on purpose in 1.14.0, review: the FALCON SR 1.35 -> 1.40 s and the KAR98K 1.35 -> 1.30 s,
 ## 1.13.0's tempos in the armoury's order; the WREN 9 at 15 and 30 m was 1.50 and 2.34 s; the M1917
 ## at 15 and 30 m was 0.50 and 0.90 s, under the AK47's and the M4A1's at 15 m and the SMGs' at 30)
 const TTK := {
 	"ar": [1.33, 1.33, 1.33], "ak": [1.10, 1.10, 1.10], "groza": [1.00, 1.00, 1.00],
-	"smg": [0.79, 0.92, 3.45], "bizon": [0.89, 0.99, 1.58], "lever": [0.33, 2.36, 4.73],
+	"smg": [0.79, 0.92, 3.45], "bizon": [0.89, 0.99, 1.58], "lever": [0.33, 4.73, 4.73],
 	"sg": [0.40, 4.79, 4.79], "pistol": [1.60, 1.60, 1.60], "sniper": [1.80, 1.80, 1.80],
 	"kar98k": [1.45, 1.45, 1.45], "sks": [1.35, 1.35, 1.35], "m1917": [1.00, 1.33, 4.41],
-	"sidearm": [2.59, 2.99, 6.72],
+	"sidearm": [2.59, 2.79, 4.73],
 }
 const RANGES := [5.0, 15.0, 30.0]
 const KITS := {
-	"ar": ["MUZZLE", "FOREGRIP", "STOCK"], "smg": [], "lever": [], "sg": ["STOCK"], "pistol": [],
+	"ar": ["MUZZLE", "FOREGRIP", "STOCK"], "smg": ["MAGAZINE"], "lever": [], "sg": ["STOCK"], "pistol": [],
 	"sniper": ["SCOPE 8X", "MAGAZINE"], "ak": ["MUZZLE", "FOREGRIP"], "groza": ["MUZZLE", "FOREGRIP", "SCOPE 2X"],
 	"bizon": ["MUZZLE", "STOCK"], "m1917": ["FOREGRIP", "STOCK"], "sks": ["SCOPE 2X", "MUZZLE"],
 	"kar98k": ["SCOPE 8X"], "sidearm": [],
@@ -178,7 +183,7 @@ func _bars_from_numbers() -> void:
 	var base := Weapons.stats_of(ar)
 	var better := {"DAMAGE": {"damage": 60.0}, "RATE OF FIRE": {"interval": 0.09}, "RANGE": {"falloff_start": 50.0, "range": 120.0},
 		"RELOAD SPEED": {"reload": 1.4}, "MAGAZINE": {"mag": 40}, "ACCURACY": {"spread_ads": 0.1},
-		"MOVEMENT SPEED": {"move": 1.03}, "ARMOR PENETRATION": {"pen": 0.2}}
+		"MOVEMENT SPEED": {"move": 1.08}, "ARMOR PENETRATION": {"pen": 0.2}}
 	for key: String in better:
 		var d := ar.duplicate()
 		d.merge(better[key], true)
@@ -213,8 +218,8 @@ func _armory_order() -> void:
 			if panel >= 0 and absf(ours_a - float(PANEL[a][panel])) > 0.01:
 				bad.append("%s %.2f (PANEL %.2f)" % [a, ours_a, float(PANEL[a][panel])])
 			for b: String in guns:
-				if key == "DAMAGE" and a == "pistol" and b == "sks":
-					continue          # (on purpose since numbers 3: the marksman rifle's bullet does more to a body than its bar in the armoury says)
+				if [a, b] in (TURNED.get(key, []) as Array):
+					continue
 				if key != "MAGAZINE" and px_a - float(ARMORY[b][k]) >= ORDER_GAP and not ours_a > _ours(b, k):
 					bad.append("%s %.2f vs %s %.2f (the armoury %d vs %d px)" % [a, ours_a, b, _ours(b, k), int(px_a), int(ARMORY[b][k])])
 		_check(bad.is_empty(), "%s: the armoury's order between every two guns, its bars where they are ours (%s)" % [key, ", ".join(PackedStringArray(bad))])
@@ -236,12 +241,14 @@ func _ours(id: String, k: int) -> float:
 func _magazines() -> void:
 	# (changed on purpose in 1.14.0, the armoury's sizes: the SKS holds 10 since the reference's
 	# April 2026 update, the BRUTE .50 7 and the WREN 9 17; they held 16, 11 and 12)
-	var want := {"ar": 30, "ak": 30, "groza": 30, "smg": 20, "bizon": 25, "lever": 2, "sg": 6, "pistol": 7, "sniper": 7,
+	# (numbers 4: the MP40 comes with a MAGAZINE, 20 -> 28)
+	var want := {"ar": 30, "ak": 30, "groza": 30, "smg": 28, "bizon": 25, "lever": 2, "sg": 6, "pistol": 7, "sniper": 7,
 		"kar98k": 5, "sks": 10, "m1917": 12, "sidearm": 17}
 	for id: String in want:
 		_check(int(Weapons.DEFS[id].mag) == int(want[id]), "%s holds %d rounds (%d)" % [id, want[id], Weapons.DEFS[id].mag])
 		_check(int(Weapons.DEFS[id].reserve) >= int(Weapons.DEFS[id].mag) * 2, "%s carries at least two spare magazines" % id)
 	_check(Weapons.magazine_text("sniper") == "5 -> 7" and int(Weapons.DEFS.sniper.mag_base) == 5, "the FALCON SR's MAGAZINE: 5 -> 7")
+	_check(Weapons.magazine_text("smg") == "20 -> 28" and int(Weapons.DEFS.smg.mag_base) == 20, "the MP40's MAGAZINE: 20 -> 28")
 	_check(Weapons.magazine_text("ar") == "30" and Weapons.magazine_text("lever") == "2", "a gun without the MAGAZINE shows its rounds")
 	_check(int(Weapons.stat_bars("sniper").MAGAZINE) == 7, "the stat panel's MAGAZINE is the rounds the gun holds")
 
@@ -327,7 +334,7 @@ func _kits() -> void:
 			_check(real, "%s's %s has its line and lies in numbers the gun has" % [id, att])
 	_check(Weapons.attach_effect("MAGAZINE", "sniper") == "5 -> 7 ROUNDS" and Weapons.attach_effect("FOREGRIP", "ar") == "STEADIER LONG BURSTS",
 		"the chips' lines: MAGAZINE 5 -> 7 ROUNDS, FOREGRIP STEADIER LONG BURSTS")
-	_check(Weapons.NUMBERS_V == 3, "these numbers are the hit numbers' version 3 (the online guard)")
+	_check(Weapons.NUMBERS_V == 4, "these numbers are the hit numbers' version 4 (the online guard)")
 
 
 func _round_kit() -> void:
@@ -543,13 +550,13 @@ func _online_guard() -> void:
 	# The local network and the QUICK MATCH search: the older build's never meet this one's.
 	var lan := Lan.new()
 	lan.my_id = "lan-phone"
-	_check(Lan.PROTOCOL == 5 and lan.is_seek(JSON.stringify({"lw": 5, "t": "seek", "n": "0123456789abcdef"}).to_utf8_buffer())
+	_check(Lan.PROTOCOL == 6 and lan.is_seek(JSON.stringify({"lw": 6, "t": "seek", "n": "0123456789abcdef"}).to_utf8_buffer())
 		and not lan.is_seek(JSON.stringify({"lw": 2, "t": "seek", "id": "someone"}).to_utf8_buffer())
-		and not lan.is_seek(JSON.stringify({"lw": 4, "t": "seek", "id": "someone"}).to_utf8_buffer()),
-		"PLAY WITHOUT INTERNET: protocol 5, a protocol 2 or 4 phone (the numbers before) is not answered")
+		and not lan.is_seek(JSON.stringify({"lw": 5, "t": "seek", "id": "someone"}).to_utf8_buffer()),
+		"PLAY WITHOUT INTERNET: protocol 6, a protocol 2 or 5 phone (the numbers before) is not answered")
 	lan.free()
-	_check(Cloud.SEEK_KIND == "seek4" and Cloud.GSEEK_KIND == "gseek4",
-		"QUICK MATCH searches under kinds the builds with the numbers before (seek3 / gseek3) do not hear")
+	_check(Cloud.SEEK_KIND == "seek5" and Cloud.GSEEK_KIND == "gseek5",
+		"QUICK MATCH searches under kinds the builds with the numbers before (seek4 / gseek4) do not hear")
 
 
 ## The custom rooms (review, critical: the version was checked only in the match's handshake, after a

@@ -8,7 +8,7 @@
 import { Writer, EVENT_LAYOUTS, S, NONE, q } from './codec.js';
 import * as C from './combat.js';
 
-export const ME_SIZE = 72;
+export const ME_SIZE = 74;
 export const OTHER_SIZE = 14;
 const FRAG_SIZE = 7;
 const HEAD = 11;                                  // type, tick, ack_seq, queue, phase
@@ -49,6 +49,7 @@ export function meOf(m, f, fresh) {
     recoilPitch: i16(f.recoilPitch * 100), recoilYaw: i16(f.recoilYaw * 100),
     zoneOut: q.ms16(f.outside), partner,
     extra: (f.moved || fresh ? 1 : 0) | (f.flickSpent ? 2 : 0),
+    eye: u16(mv.eye * 1000),
   };
 }
 
@@ -71,7 +72,7 @@ function f32(dv, at, v, name) {
   dv.setFloat32(at, v, true);
 }
 
-/** YOUR STATE's 72 bytes at `at` (codec.js's ME layout, field by field). */
+/** YOUR STATE's 74 bytes at `at` (codec.js's ME layout, field by field). */
 function writeMe(dv, at, s) {
   f32(dv, at, s.x, 'x'); f32(dv, at + 4, s.y, 'y'); f32(dv, at + 8, s.z, 'z');
   f32(dv, at + 12, s.vx, 'vx'); f32(dv, at + 16, s.vy, 'vy'); f32(dv, at + 20, s.vz, 'vz');
@@ -87,6 +88,7 @@ function writeMe(dv, at, s) {
   dv.setUint16(at + 58, s.heal, true); dv.setUint16(at + 60, s.throw, true); dv.setUint16(at + 62, s.revive, true);
   dv.setInt16(at + 64, s.recoilPitch, true); dv.setInt16(at + 66, s.recoilYaw, true);
   dv.setUint16(at + 68, s.zoneOut, true); dv.setUint8(at + 70, s.partner); dv.setUint8(at + 71, s.extra);
+  dv.setUint16(at + 72, s.eye, true);
 }
 
 /** An OTHER record's 14 bytes at `at` (codec.js's OTHER layout). */

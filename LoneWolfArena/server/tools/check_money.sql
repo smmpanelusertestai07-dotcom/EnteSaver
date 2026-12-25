@@ -5,6 +5,8 @@
 --   rooms_off    paid rooms that hold, paid out or gave back another sum than their players paid in
 --   orders_off   paid coin orders without their coins, and coins of an order that is not paid (an order closed with
 --                SETTLED WITH ADD has none of its own: the ADD gave them)
+--                (before 5 December 2026, 00:00 UTC, a 'buy' row's pd counts too: on the first day bought coins
+--                were written to paid_coins, and an 'admin' row moved them to the balance)
 --   payouts_off  withdrawals whose diamonds were not taken once, or came back though it was not refused
 -- (players, coins and in_rooms are only to be read.) tools/check_bought.sql does the same for accounts.bought_paise.
 -- Once a cup with an entry was made (migration 0026), coins_off here is minus what the cups hold and what the game kept of
@@ -20,7 +22,7 @@ WITH book AS (
   moved AS (
     SELECT ref, SUM(CASE WHEN kind IN ('fee', 'refund', 'prize') THEN d ELSE 0 END) AS net,
       SUM(CASE WHEN kind = 'prize' THEN d ELSE 0 END) AS prizes,
-      SUM(CASE WHEN kind = 'buy' THEN d ELSE 0 END) AS bought,
+      SUM(CASE WHEN kind = 'buy' THEN d + CASE WHEN at < 1796428800000 THEN pd ELSE 0 END ELSE 0 END) AS bought,
       SUM(CASE WHEN kind = 'withdraw' THEN -d ELSE 0 END) AS taken,
       SUM(CASE WHEN kind = 'withdraw_back' THEN d ELSE 0 END) AS back
     FROM ledger WHERE kind IN ('fee', 'refund', 'prize', 'buy', 'withdraw', 'withdraw_back') GROUP BY ref),

@@ -236,12 +236,15 @@ namespace WolfArena.UI
             return true;
         }
 
-        /// <summary>_pick_sides: page 2's two names, the player's own side first (its bar is the blue one on every phone, the other's is
-        /// orange). Not as Godot, which calls a custom room's sides BLUE and ORANGE: a player of its orange side read ORANGE on the
-        /// blue bar. Here a room's match takes the names every online match has.</summary>
+        /// <summary>The two sides' names wherever the page names a side, the player's own first (its bar is the blue one on every phone,
+        /// the other's is orange): the two players' own names after a 1 vs 1, _pick_sides' two after a DUO or a SQUAD. Not as Godot,
+        /// which gave one player alone a team's name, and which calls a custom room's sides BLUE and ORANGE: a player of its orange
+        /// side read ORANGE on the blue bar. Here a room's match takes the names every online match has.</summary>
         string[] PickSides()
         {
-            var tm = team && game != null ? game.TeamMatch : new GDict();
+            if (!team)
+                return new[] { GStr.ToUpper(game != null ? GV.Str(game.Profile.Get("name", "PLAYER")) : "PLAYER"), GStr.ToUpper(GV.Str(result.Get("enemy", "THE OPPONENT"))) };
+            var tm = game != null ? game.TeamMatch : new GDict();
             bool swap = game != null && game.Online && !AmHost();
             int side = Server != null ? Server.Side : -1;      // (the match server's seat: its team_match has no roster)
             var pair = ResultsRules.SideNames(SeedValue());
@@ -288,10 +291,11 @@ namespace WolfArena.UI
             head.style.position = Position.Absolute;
             head.style.left = 40f;
             head.style.top = 24f;
+            HeadPlate(head);
             Add(head);
             head.AddChild(UiKit.Shadowed(UiKit.Label(GStr.ToUpper(GV.Str(r.Get("mode", game != null ? game.ModeName(GV.Str(r.Get("mode_id", ""))) : ""))), 36, UiKit.TEXT, "heavy")));
             head.AddChild(UiKit.Shadowed(UiKit.Label(GStr.ToUpper(GV.Str(r.Get("map", "CARGO CAGE"))), 28, new Color(0.72f, 0.72f, 0.74f), "heavy")));
-            var sub = UiKit.Outlined(UiKit.Label("VS " + GStr.ToUpper(GV.Str(r.Get("enemy", "BOT"))) + "  ·  " + GStr.ToUpper(GV.Str(r.Get("difficulty", ""))), 16, UiKit.TEXT, "bold"), 4);
+            var sub = UiKit.Outlined(UiKit.Label("VS " + sides[1] + "  ·  " + GStr.ToUpper(GV.Str(r.Get("difficulty", ""))), 16, UiKit.TEXT, "bold"), 4);
             head.AddChild(UiKit.Spacer(8f));
             head.AddChild(sub);
             // ---- page 1
@@ -322,7 +326,7 @@ namespace WolfArena.UI
             page1.Add(PageScore());
             string note = "";
             if (kind == "invalid") note = ResultsRules.INVALID_NOTE;
-            else if (GV.Truthy(r.Get("opponent_left", false))) note = GStr.ToUpper(GV.Str(r.Get("enemy", "THE OPPONENT"))) + " LEFT THE MATCH  -  THE WIN IS YOURS";
+            else if (GV.Truthy(r.Get("opponent_left", false))) note = sides[1] + " LEFT THE MATCH  -  THE WIN IS YOURS";
             if (note != "")
             {
                 var why = UiKit.Outlined(UiKit.Label(note, 17, kind == "invalid" ? new Color(1f, 0.6f, 0.55f) : new Color(1f, 0.86f, 0.45f), "bold"), 4);
@@ -342,6 +346,48 @@ namespace WolfArena.UI
             else BuildTable();
             FollowTable();                     // resized.connect(_layout_table): ResultsScreen.Fit.cs
             BuildFooter();
+        }
+
+        /// <summary>Behind the match's three lines, on both pages: a dark plate with soft edges, so that a lamp or a white wall of the hall
+        /// never swallows the small one. So dark it is in the middle, so far it reaches round them.</summary>
+        public const float HEAD_DARK = 0.5f, HEAD_ROOM = 24f;
+
+        void HeadPlate(VisualElement head)
+        {
+            var plate = new DrawnElement { name = "HeadPlate", OnDraw = DrawHeadPlate };
+            plate.style.position = Position.Absolute;
+            Add(plate);
+            head.RegisterCallback<GeometryChangedEvent>(_ =>
+            {
+                Rect r = head.layout;
+                plate.style.left = r.x - HEAD_ROOM;
+                plate.style.top = r.y - HEAD_ROOM;
+                plate.style.width = r.width + 2f * HEAD_ROOM;
+                plate.style.height = r.height + 2f * HEAD_ROOM;
+            });
+        }
+
+        static readonly Vector2[] plateAt = new Vector2[4];
+        static readonly Color[] plateInk = new Color[4];
+
+        /// <summary>The plate `size` large: full in the middle, gone at its edges.</summary>
+        public static void DrawHeadPlate(PolyCanvas ci, Vector2 size)
+        {
+            float Line(int i, float whole) => i == 0 ? 0f : i == 1 ? HEAD_ROOM : i == 2 ? whole - HEAD_ROOM : whole;
+            void Corner(int k, int x, int y)
+            {
+                plateAt[k] = new Vector2(Line(x, size.x), Line(y, size.y));
+                plateInk[k] = UiColor.WithAlpha(UiKit.PAGE_BOTTOM, x % 3 != 0 && y % 3 != 0 ? HEAD_DARK : 0f);
+            }
+            for (int y = 0; y < 3; y++)
+                for (int x = 0; x < 3; x++)
+                {
+                    Corner(0, x, y);
+                    Corner(1, x + 1, y);
+                    Corner(2, x + 1, y + 1);
+                    Corner(3, x, y + 1);
+                    ci.DrawPolygon(plateAt, plateInk);
+                }
         }
 
         /// <summary>The match's word in its own fade of colours, `fs` high (80 on page 1), from `top` on.</summary>
@@ -464,7 +510,7 @@ namespace WolfArena.UI
             v.AddChild(bar);
             var cells = new UiBox(false) { Separation = 10 };
             v.AddChild(cells);
-            foreach (var c in new[] { ("ELIMINATIONS", "kills", "HeroKills"), ("DAMAGE", "damage", "HeroDamage"), ("HEADSHOTS", "headshots", "HeroHeadshots") })
+            foreach (var c in new[] { ("KILLS", "kills", "HeroKills"), ("DAMAGE", "damage", "HeroDamage"), ("HEADSHOTS", "headshots", "HeroHeadshots") })
             {
                 // (each as wide as its own word, and the rest shared: the longest is twice the shortest)
                 var cell = new UiBox(true) { Separation = -6 };

@@ -666,7 +666,7 @@ namespace WolfArena.Game.Tests
             p.SelectWeapon(Weapons.SIDE);
             Assert.That(p.Current, Is.EqualTo(Weapons.SIDE));
             Assert.That(p.WeaponId(p.Current), Is.EqualTo("sidearm"));
-            Assert.That(p.Weapon().Cooldown, Is.EqualTo(0.5), "WREN 9's equip");
+            Assert.That(p.Weapon().Cooldown, Is.EqualTo(0.3), "WREN 9's equip");
             Assert.That(p.Mag, Is.EqualTo(17));
             Assert.That(p.Ammo, Is.EqualTo(17));
             Assert.That(p.Reserve, Is.EqualTo(34));

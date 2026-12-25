@@ -44,7 +44,7 @@ test('every message type both ways round trips through its bytes', () => {
 
 test('sizes are the design file\'s', () => {
   assert.equal(TICK_BYTES, 10);
-  assert.equal(ME_BYTES, 72);
+  assert.equal(ME_BYTES, 74);
   assert.equal(OTHER_BYTES, 14);
   const by = Object.fromEntries(SAMPLES.map(([name, dir, m]) => [name, enc(dir, m)]));
   assert.equal(by.welcome.length, 28);
@@ -58,9 +58,9 @@ test('sizes are the design file\'s', () => {
   assert.equal(by.error.length, 3);
   assert.equal(by.round.length, 34 + 2);
   assert.equal(by.result.length, 8 + 8 * 2);
-  assert.equal(by.snapshot_empty.length, 11 + 72 + 3);
+  assert.equal(by.snapshot_empty.length, 11 + 74 + 3);
   // the full sample: one other, one frag, events of 10+6+7+5+3+15+8+13+4+2+8 bytes
-  assert.equal(by.snapshot.length, 11 + 72 + 1 + 14 + 1 + 7 + 1 + (10 + 6 + 7 + 5 + 3 + 15 + 8 + 13 + 4 + 2 + 8));
+  assert.equal(by.snapshot.length, 11 + 74 + 1 + 14 + 1 + 7 + 1 + (10 + 6 + 7 + 5 + 3 + 15 + 8 + 13 + 4 + 2 + 8));
   assert.equal(by.hello.length, 6 + 'eyJyIjoiYWJjIn0.c2ln'.length);
 });
 
@@ -97,7 +97,7 @@ test('unknown types, other versions, bad counts and bad strings are refused', ()
   }
   refuses('c2s', Uint8Array.of(C.HELLO, 1, 2, 0, 0, 0), 'MALFORMED'); // no ticket
   refuses('c2s', Uint8Array.of(C.HELLO, 1, 2, 0, 1, 0, 0x0a), 'MALFORMED'); // a control character
-  refuses('s2c', Uint8Array.of(S.SNAPSHOT, ...new Array(10 + 72).fill(0), 0, 0, 1, 99), 'MALFORMED'); // event 99
+  refuses('s2c', Uint8Array.of(S.SNAPSHOT, ...new Array(10 + 74).fill(0), 0, 0, 1, 99), 'MALFORMED'); // event 99
   assert.throws(() => encodeClient({ type: C.HELLO, proto: 1, numbers: 2, ticket: 'x'.repeat(1025) }), TypeError);
   assert.throws(() => encodeClient({ type: C.PICK, gun: 256 }), TypeError);
   assert.throws(() => encodeServer({ type: S.KICK, reason: -1 }), TypeError);

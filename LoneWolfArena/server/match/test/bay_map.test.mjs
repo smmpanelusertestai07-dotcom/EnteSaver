@@ -1,8 +1,9 @@
 // The big map on the server (core/bay/map.js, gen/map_bay.js by tools/match/bay_map.mjs): it is the phones' own file, a
 // body goes where the phone's own movement takes it (Goldens/Match/bay_walks.json, walked by the phone's code), a room on it
-// is made at once, and twenty people walking cost a tick next to nothing. The phone works a touch out in single precision and
-// the server in double, 200 m from the middle a hundredth of a millimetre apart: so of the walks, each two and a half
-// seconds against walls, stairs and trees, a few end on the other side of an edge (a room sets such a fighter right at once).
+// is made at once, and twenty people walking cost a tick next to nothing. The phone works in single precision, and so does the
+// server where a body touches a box (bay/contacts.js); the rest it works out in double, 200 m from the middle a hundredth of a
+// millimetre apart: so of the walks, each two and a half seconds against walls, stairs and trees, a few end on the other side
+// of an edge (a room sets such a fighter right at once).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';

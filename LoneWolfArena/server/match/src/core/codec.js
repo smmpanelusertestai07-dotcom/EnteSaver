@@ -151,6 +151,7 @@ const ME = [
   ['zoneOut', 'u16'],
   ['partner', 'u8'],
   ['extra', 'u8'],
+  ['eye', 'u16'],
 ];
 
 const OTHER = [

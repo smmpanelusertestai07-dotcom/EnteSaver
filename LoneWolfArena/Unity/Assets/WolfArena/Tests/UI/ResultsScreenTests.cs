@@ -687,7 +687,7 @@ namespace WolfArena.UI.Tests
             Assert.That(s.RematchButton, Is.Null);
             Assert.That(s.LobbyButton.name, Is.EqualTo("BackToRoom"));
             Assert.That(s.LobbyButton.text, Is.EqualTo("BACK TO ROOM"));
-            Assert.That(s.Sides, Is.EqualTo(ResultsRules.SideNames(ResultsRules.SeedOf(Result(true)))), "the two names every match has");
+            Assert.That(s.Sides, Is.EqualTo(new[] { "NEO WOLF 7", "VIPER" }), "one against one: the two players");
             Assert.That(s.Sides, Has.None.EqualTo("BLUE").And.None.EqualTo("ORANGE"), "no colour words: the player's own bar is the blue one");
             s.ShowPage(2);
             s.LobbyButton.EmitPressed();

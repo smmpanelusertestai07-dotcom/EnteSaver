@@ -73,17 +73,21 @@ namespace WolfArena.UI.Hud.Tests
         {
             var guns = new[] { "ar", "smg" };
             hud.OpenWeaponPick(guns, "ar", 10f, _ => { });
-            Assert.That(PickHeader(), Is.EqualTo("PICK YOUR WEAPON"), "_last_round: an arena without last_round");
+            Assert.That(PickHeader(), Is.EqualTo("PICK YOUR GUN"), "_last_round: an arena without last_round");
             hud.CloseWeaponPick();
 
-            var rounds = new RoundsArena { RoundNow = 1 };          // (as the online match's: no Arena)
+            var rounds = new RoundsArena { RoundNow = 1, PhaseNow = 0 };          // (the prep, and as the online match's: no Arena)
             hud.Bind(player, rounds);
             hud.OpenWeaponPick(guns, "ar", 10f, _ => { });
             Assert.That(PickHeader(), Is.EqualTo("PICK FOR ROUNDS 1-2"));
             hud.CloseWeaponPick();
             rounds.RoundNow = 3;
             hud.WatchWeaponPick(guns, 10f, "Mate");
-            Assert.That(PickHeader(), Is.EqualTo("WAITING FOR MATE TO PICK FOR ROUNDS 3-4"));
+            hud.Process(0.3f);                                     // (it fades in)
+            var canvas = new RecordingCanvas(new HalfEm());
+            hud.Panels.DrawOn(canvas);
+            Assert.That(string.Concat(canvas.Calls.FindAll(c => c.Op == "draw_string").ConvertAll(c => (string)c["text"])), Does.Contain("MATE IS PICKING")
+                .And.Contain("ROUNDS 3-4"), "the other side's strip");
             hud.CloseWeaponPick();
             rounds.RoundNow = 5;
             hud.OpenWeaponPick(guns, "ar", 10f, _ => { });
@@ -91,7 +95,7 @@ namespace WolfArena.UI.Hud.Tests
             hud.CloseWeaponPick();
             rounds.PracticeNow = true;
             hud.OpenWeaponPick(guns, "ar", 10f, _ => { });
-            Assert.That(PickHeader(), Is.EqualTo("PICK YOUR WEAPON"), "the target dummy");
+            Assert.That(PickHeader(), Is.EqualTo("PICK YOUR GUN"), "the target dummy");
         }
 
         List<string> Texts()
@@ -103,6 +107,14 @@ namespace WolfArena.UI.Hud.Tests
                 if (c.Op == "draw_string")
                     texts.Add((string)c["text"]);
             return texts;
+        }
+
+        [Test]
+        public void TheLayoutEditorsSampleNamesAGunOfTheGame()
+        {
+            hud.EditorMode = true;
+            string gun = Texts().Single(t => t.StartsWith("  (", System.StringComparison.Ordinal)).Trim(' ', '(', ')');
+            Assert.That(WolfArena.Core.Rules.Combat.Weapons.DEFS.Values.Select(w => w.Name), Has.Member(gun));
         }
 
         // ------------------------------------------------------------------ hits
@@ -451,6 +463,31 @@ namespace WolfArena.UI.Hud.Tests
             }
         }
 
+        /// <summary>The water takes HP many times a second: with VIBRATION's row for damage on it is felt as often as it is heard.</summary>
+        [Test]
+        public void TheWaterIsFeltAsOftenAsItIsHeard()
+        {
+            var phone = new Phone();
+            Services.Register<IPlatform>(phone);
+            try
+            {
+                hud.OnDamaged(1f, Vector3.zero, false, null);
+                Assert.AreEqual(0, phone.Buzzes, "off for a new install");
+                game.Settings["vibrate_damage"] = true;
+                hud.Process(1f);
+                for (int k = 0; k < 10; k++)
+                {
+                    hud.OnDamaged(1f, Vector3.zero, false, null);
+                    hud.Process(0.1f);
+                }
+                Assert.AreEqual(2, phone.Buzzes, "ten times in a second: felt at once, and again after 0.8 s");
+            }
+            finally
+            {
+                Services.Reset();
+            }
+        }
+
         [Test]
         public void AGunshotAlertNeedsTheSettingAndAnotherShooterInRange()
         {
@@ -473,17 +510,41 @@ namespace WolfArena.UI.Hud.Tests
             var canvas = new RecordingCanvas(new HalfEm());
             hud.Process(0.016f);
             player.HpNow = 100f;
-            hud.Process(0.2f);
-            Assert.AreEqual(200.0, HpLagDrawn(canvas), 1e-3, "held for 0.35 s after the drop");
-            hud.Process(0.2f);
-            Assert.AreEqual(200.0 - 200.0 * 0.6 * 0.2, HpLagDrawn(canvas), 1e-3, "then falls hp_max x 0.6 per second");
-            hud.Process(0.5f);
-            Assert.AreEqual(200.0 - 200.0 * 0.6 * 0.7, HpLagDrawn(canvas), 1e-3);
+            hud.Process(0.25f);
+            Assert.AreEqual(200.0, HpLagDrawn(canvas), 1e-3, "it stands a moment");
+            hud.Process(0.05f);
+            double lag = HpLagDrawn(canvas);
+            Assert.That(lag, Is.InRange(110.0, 160.0), "then it goes, a long part fast");
+            hud.Process(0.05f);
+            Assert.That(HpLagDrawn(canvas), Is.LessThan(lag - 5.0));
             hud.Process(1f);
             Assert.AreEqual(100.0, HpLagDrawn(canvas), 1e-3, "never under the HP");
         }
 
-        // The end of what was just lost, in HP: the last light red block's right end on the health line.
+        /// Under steady fire the line says what is left: a hit each 0.3 s down to 9 of 200, and no more than a tenth of the line stands
+        /// over it for longer than half a second. What is gone has not the colour of what is left, in white or in light red.
+        [Test]
+        public void TheHealthLineKeepsUpWithHitAfterHit()
+        {
+            var canvas = new RecordingCanvas(new HalfEm());
+            hud.Process(0.016f);
+            double over = 0.0;
+            for (int i = 0; i < 90; i++)
+            {
+                if (i % 9 == 0)
+                    player.HpNow = Mathf.Max(player.HpNow - 35f, 9f);
+                hud.Process(1f / 30f);
+                over = HpLagDrawn(canvas) - player.HpNow > 20.0 ? over + 1.0 / 30.0 : 0.0;
+                Assert.That(over, Is.LessThan(0.5), "after " + i + " pictures");
+            }
+            Assert.That(player.HpNow, Is.EqualTo(9f));
+            Assert.AreEqual(9.0, HpLagDrawn(canvas), 1e-3);
+            float Light(Color c) => 0.2126f * Mathf.GammaToLinearSpace(c.r) + 0.7152f * Mathf.GammaToLinearSpace(c.g) + 0.0722f * Mathf.GammaToLinearSpace(c.b) + 0.05f;
+            Assert.That(Light(HUD.HP_LOW) / Light(HUD.HP_LOST), Is.GreaterThan(2.3f), "light red over dark red");
+            Assert.That(Light(HudDraw.HP_WHITE) / Light(HUD.HP_LOST), Is.GreaterThan(4f));
+        }
+
+        // The end of what was just lost, in HP: the last dark red block's right end on the health line.
         double HpLagDrawn(RecordingCanvas canvas)
         {
             List<Rect> track = HealthLine(canvas, HUD.HP_TRACK), lost = HealthLine(canvas, HUD.HP_LOST);
@@ -521,7 +582,7 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(HealthLine(canvas, HudDraw.HP_WHITE).Count, Is.EqualTo(10), "all full");
             Assert.That(HealthLine(canvas, HUD.HP_LOST), Is.Empty, "nothing was lost");
 
-            // a hit of 57: seven blocks and a part of the eighth are left, what is gone stands in light red for a moment
+            // a hit of 57: seven blocks and a part of the eighth are left, what is gone stands in dark red for a moment
             player.HpNow = 143f;
             hud.Process(0.1f);
             List<Rect> left = HealthLine(canvas, HudDraw.HP_WHITE), lost = HealthLine(canvas, HUD.HP_LOST);
@@ -756,7 +817,8 @@ namespace WolfArena.UI.Hud.Tests
             Assert.AreEqual("  (AR)", k.Parts[3].Text);
             hud.Process(0.6f);
             List<string> texts = Texts();
-            CollectionAssert.IsSubsetOf(new[] { "WOLF  ", "Headshot  ", "BOT REX", "  (AR)" }, texts);
+            CollectionAssert.IsSubsetOf(new[] { "WOLF", "BOT REX" }, texts, "drawn as two names with the gun's picture (HudFeedTests)");
+            CollectionAssert.DoesNotContain(texts, "Headshot  ");
             hud.AddTeamFeed("A", true, "B", false, "AR", "weapon_ar", false, false, "REVIVED");
             Assert.AreEqual(3, hud.KillFeed[0].Parts.Length, "REVIVED names no gun");
             Assert.AreEqual(HUD.BLUE_TEXT, hud.KillFeed[0].Parts[0].Color);
@@ -769,8 +831,8 @@ namespace WolfArena.UI.Hud.Tests
         [Test]
         public void TheVerbOfALineStandsOutAndMyOwnLinesHaveATealBar()
         {
-            hud.AddKillFeed("WOLF", "BOT REX", "AR", "weapon_ar", false, true);
-            hud.AddKillFeed("BOT REX", "WOLF", "AR", "weapon_ar", false, false);
+            hud.AddKillFeed("WOLF", "BOT REX", "AR", "", false, true);           // (a line in words: nothing to show for a gun)
+            hud.AddKillFeed("BOT REX", "WOLF", "AR", "", false, false);
             hud.Process(0.6f);
             List<CanvasCall> calls = Drawn();
             Assert.That(HudDraw.FEED_ELIM, Is.EqualTo(UiKit.GOLD));
@@ -1336,7 +1398,10 @@ namespace WolfArena.UI.Hud.Tests
             arena.PhaseNow = 2;
             arena.EliminatedByNow = new GDict { ["cause"] = "gun", ["name"] = "bot rex", ["gun"] = "AR", ["gun_id"] = "ar", ["damage"] = 180L };
             List<string> texts = Texts();
-            CollectionAssert.IsSubsetOf(new[] { "ELIMINATED BY ", "BOT REX", "AR", "DMG ", "180" }, texts);
+            CollectionAssert.IsSubsetOf(new[] { "TAKEN DOWN BY ", "BOT REX", "AR", "DAMAGE TAKEN ", "180" }, texts);
+            CollectionAssert.DoesNotContain(texts, "HIS HP LEFT ", "online nobody told this phone");
+            arena.EliminatedByNow["hp"] = 34L;
+            CollectionAssert.IsSubsetOf(new[] { "TAKEN DOWN BY ", "BOT REX", "HIS HP LEFT ", "34" }, Texts());
             CollectionAssert.DoesNotContain(texts, "HP 200/200", "no HP block out of the round");
         }
 
