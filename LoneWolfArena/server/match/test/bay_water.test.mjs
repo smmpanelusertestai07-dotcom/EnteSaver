@@ -38,6 +38,33 @@ test('one place after the other goes under, the last ones beside each other, and
   assert.equal(lasts.size, 9, 'any of the nine can be the last');
 });
 
+test('no dry place is cut off: those farthest from the last three go first, else in the order of the draw', () => {
+  const near = (a, b) => Math.abs((a % 3) - (b % 3)) + Math.abs(Math.floor(a / 3) - Math.floor(b / 3)) === 1;
+  const oneLand = (dry) => {                            // whether one comes from each dry place to each other over their bridges
+    const seen = [dry[0]];
+    for (const f of seen) for (const o of dry) if (near(f, o) && !seen.includes(o)) seen.push(o);
+    return seen.length === dry.length;
+  };
+  let cut = 0;
+  for (let seed = 1; seed <= 300; seed++) {
+    const drawn = W.orderOf(seed), { order } = W.BayWater.fair(seed);
+    assert.deepEqual(order.slice(6), drawn.slice(6), 'the last three are the draw\'s');
+    assert.deepEqual([...order].sort(), [...drawn].sort());
+    for (const gone of [2, 4, 6, 7, 8]) assert.ok(oneLand(order.slice(gone)), `seed ${seed}: ${order} after ${gone}`);
+    if (![2, 4].every((gone) => oneLand(drawn.slice(gone)))) cut++;
+    else if ([1, 4, 7].every((f) => order.slice(6).includes(f)) || [3, 4, 5].every((f) => order.slice(6).includes(f))) assert.deepEqual(order, drawn, 'in the middle: as drawn');
+  }
+  assert.ok(cut > 20, `${cut} of 300 draws as they are would cut one off`);
+});
+
+test('the last roof goes too: from ten minutes on the river rises until nobody stands dry', () => {
+  const w = W.BayWater.fair(7), roof = Math.max(...BAY_WORLD.loot.map((l) => l.y), 16);      // (16 m: the highest anybody can stand)
+  assert.equal(w.level(RIVER, 600), 14);
+  assert.ok(Math.abs(w.level(RIVER, 610) - 17) < 1e-9);
+  // (all his HP in deep water: 3 s free, 5 at 5, 5 at 10, 6.25 at 20 a second: not 20 s; the rest is for his med kits)
+  for (let f = 0; f < 9; f++) assert.ok(w.level(f, W.LAST_S - 40) > roof + W.HIP, `place ${f}`);
+});
+
 test('the river rises by the clock, the canals stand from the start, a break is told 45 seconds before', () => {
   const w = new W.BayWater(5);
   assert.equal(w.level(RIVER, 0), 0.75);

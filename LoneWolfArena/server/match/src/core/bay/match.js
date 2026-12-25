@@ -63,7 +63,7 @@ export class BayMatch extends Match {
   _kit() {}                                        // (nothing comes by itself)
 
   _nextRound() {
-    this.water = new BayWater(this.rng.u32());
+    this.water = BayWater.fair(this.rng.u32());
     this.loot = new BayLoot(this.rng);
     this.goes = this.water.goneAt.map((at, g) => ({ at, g })).filter((o) => o.at < Infinity).sort((a, b) => a.at - b.at);
     this.barriers = false;

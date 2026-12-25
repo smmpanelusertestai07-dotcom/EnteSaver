@@ -13,8 +13,9 @@ export const FLOOR = 2, CANAL = 5, DRY = -100;
 export const BREAKS = [180, 180, 255, 255, 315, 315, 375, 420, 465];
 const T = [0, 105, 135, 180, 210, 255, 280, 360, 390, 545, 565];
 const Y = [0.75, 0.75, 3.5, 3.5, 5.9, 5.9, 7.4, 7.4, 9.9, 9.9, 14];
-/** The fight is over by then at the latest: the whole map lies under water. */
-export const LAST_S = 600;
+export const ENDS = 600, RISE = 0.3;                              // s: from here on it rises, m a second, until nothing is left
+/** The fight is over by then at the latest: every roof has been under water for so long that nobody can live. */
+export const LAST_S = 660;
 
 /** The phones' random numbers (Core/Godot/Pcg32.cs: a generator seeded with `seed`), for what both sides must draw alike. */
 export function pcg32(seed) {
@@ -46,10 +47,21 @@ export function orderOf(seed) {
   return [...first, ...last];
 }
 
+/**
+ * The same draw, but where the last three lie at an edge those farthest from them go first: so every place that is still dry
+ * has a dry way to the last ones, and nobody sits on an island whose turn comes.
+ */
+export function fairOf(order) {
+  const row = Math.floor(order[6] / 3) === Math.floor(order[7] / 3), line = (f) => (row ? Math.floor(f / 3) : f % 3);
+  const far = 2 - line(order[8]), first = order.slice(0, 6);
+  if (far === 1) return order;
+  return [...first.filter((f) => line(f) === far), ...first.filter((f) => line(f) !== far), ...order.slice(6)];
+}
+
 /** The river's level at t. */
 export function river(t) {
   for (let i = 1; i < T.length; i++) if (t < T[i]) return Y[i - 1] + ((Y[i] - Y[i - 1]) * Math.max(0, t - T[i - 1])) / (T[i] - T[i - 1]);
-  return Y[Y.length - 1];
+  return Y[Y.length - 1] + Math.max(0, t - ENDS) * RISE;             // (the last roof goes too)
 }
 
 const looseAt = (() => {
@@ -58,9 +70,14 @@ const looseAt = (() => {
 })();
 
 export class BayWater {
-  /** @param {number|bigint} seed  @param {object[]} groups  what goes away ({kind, a, b}: map.js) */
-  constructor(seed, groups = BAY_WORLD.groups) {
-    this.order = orderOf(seed);
+  /** The water of a match: no dry place is ever cut off. */
+  static fair(seed) {
+    return new BayWater(seed, BAY_WORLD.groups, fairOf(orderOf(seed)));
+  }
+
+  /** @param {number|bigint} seed  @param {object[]} groups  what goes away ({kind, a, b}: map.js)  @param {number[]} order */
+  constructor(seed, groups = BAY_WORLD.groups, order = orderOf(seed)) {
+    this.order = order;
     this.breakAt = new Array(FIELDS).fill(0);
     this.order.forEach((f, i) => { this.breakAt[f] = BREAKS[i]; });
     /** When each group of the map goes; Infinity: never. */

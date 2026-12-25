@@ -6,6 +6,7 @@ import { C, KICK, PHASE, S, encodeClient, decodeClient, encodeServer, decodeServ
 import { BAY_WORLD, fieldAt } from '../src/core/bay/map.js';
 import { KIND } from '../src/core/bay/loot.js';
 import { LOOK_S } from '../src/core/bay/match.js';
+import { LAST_S } from '../src/core/bay/water.js';
 import { CROWD, SIGHT_M, THINGS_M } from '../src/core/bay/told.js';
 import { WEAPONS } from '../src/core/gen/weapons.js';
 import { LIMITS } from '../src/core/room.js';
@@ -126,9 +127,15 @@ test('the water: told 45 seconds before, slower in it, HP after three seconds, t
   play(host, room, phones, 150);
   assert.ok(m.fighters[0].hp < m.fighters[0].hpMax);
   assert.ok(phones[0].all(S.SNAPSHOT).some((s) => s.events.some((e) => e.kind === 3 && e.cause === 3)), 'he is told what hurts him');
-  jump(599);
-  play(host, room, phones, 120);
+  // in the last place, its water 2 m over the lowest floor: two stand there, one on the highest
+  const heights = BAY_WORLD.loot.filter((l) => fieldAt(l.x, l.z) === m.water.order[8]).sort((a, b) => a.y - b.y), [low, top] = [heights[0], heights.at(-1)];
+  assert.ok(top.y > low.y + 2);
+  for (const [i, f] of m.fighters.entries()) if (f) { const at = i === 1 ? top : low; f.hp = f.hpMax; put(f, at.x, at.y + 0.05, at.z); }
+  jump(m.water.breakAt[m.water.order[8]] + low.y * 10);
+  for (let i = 0; i < 40 && m.phase === PHASE.FIGHT; i++) play(host, room, phones, 60);
   assert.equal(m.phase, PHASE.END, 'nobody waits for ever');
+  assert.ok((m.tick - m.fightStart) / 60 < LAST_S - 60, 'the water ends it, not the clock');
+  assert.equal(phones[1].last(S.RESULT).winner, 1, 'the last one dry');
 });
 
 test('things: walked over and had, a gun changed only when asked for, dropped, never two for one', () => {
