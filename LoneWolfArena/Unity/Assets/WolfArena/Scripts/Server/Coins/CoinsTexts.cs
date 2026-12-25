@@ -85,6 +85,28 @@ namespace WolfArena.Server
             return cw >= 32 && ch >= 32;
         }
 
+        // ------------------------------------------------------------------ the test-world build with money (not in Godot)
+
+        /// This is the test app whose coins are test coins (TestWorldBuild.MoneyOn; a test may set it): its shop takes real rupees all
+        /// the same, for the payment service has no test payments, and its world pays nothing out. The pages say both.
+        public static bool TestMoney = TestWorldBuild.MoneyOn;
+
+        /// On the COINS page over the packs and on the PAY page beside the QR ("" in every other build).
+        public static string RealMoneyLine() => TestMoney ? REAL_MONEY : "";
+
+        public const string REAL_MONEY = "THIS IS A TEST APP, BUT BUYING TAKES REAL MONEY. 1 RUPEE IS ENOUGH TO TRY.";
+
+        /// On top of WITHDRAW ("" in every other build).
+        public static string NothingPaidLine() => TestMoney ? NOTHING_PAID : "";
+
+        public const string NOTHING_PAID = "TEST APP: NOTHING IS PAID OUT.";
+
+        /// What the pages of a withdrawal say there in the place of WITHDRAW_HOW, WITHDRAW_NEXT and the question's words, which
+        /// promise a payment.
+        public const string TEST_HOW = "Only diamonds (prizes of paid matches) can be withdrawn, not coins. In this test app no money is sent: soon after your request it is REJECTED and your diamonds come back. TRANSACTIONS shows it.";
+        public const string TEST_NEXT = "Test app: no money is sent. Soon this request is REJECTED and your diamonds come back. TRANSACTIONS shows it.";
+        public const string TEST_ASK_FMT = "₹%d to %s. Test app: no money is sent, and your diamonds come back soon.";
+
         // ------------------------------------------------------------------ while no money part shows (not in Godot)
 
         /// `text` as it stands while some money part shows (ServerApi.MoneyShown); while none does, the same sentence about the coins
@@ -338,7 +360,7 @@ namespace WolfArena.Server
         /// withdraw_done's last line: what happens now to the request (`wd`: ServerApi.CleanWithdrawal's); one that was answered before
         /// this phone read of it has the operator's note there (not in Godot: gap_money.txt ASKED TWICE).
         public static string WithdrawNext(GDict wd) =>
-            GV.Str(wd.Get("state", "")) == "requested" ? WITHDRAW_NEXT : TxNote(new GDict { ["withdrawal"] = wd });
+            GV.Str(wd.Get("state", "")) == "requested" ? (TestMoney ? TEST_NEXT : WITHDRAW_NEXT) : TxNote(new GDict { ["withdrawal"] = wd });
 
         /// pick_amount: the amount WITHDRAW starts on: the one picked before when the server still offers it and the
         /// diamonds cover it, else the first one they cover, else the smallest (have: the diamonds, -1 not known); 0
@@ -393,11 +415,12 @@ namespace WolfArena.Server
         /// number). Not in Godot.
         public static string WithdrawHow(long min)
         {
+            string how = TestMoney ? TEST_HOW : WITHDRAW_HOW;
             if (min == 0)
-                return WITHDRAW_HOW;
-            int first = WITHDRAW_HOW.IndexOf(". ", StringComparison.Ordinal) + 1;
-            return WITHDRAW_HOW.Substring(0, first)
-                + (min > 0 ? GStr.Format(WITHDRAW_BOUGHT_FMT, min) : WITHDRAW_BOUGHT) + WITHDRAW_HOW.Substring(first);
+                return how;
+            int first = how.IndexOf(". ", StringComparison.Ordinal) + 1;
+            return how.Substring(0, first)
+                + (min > 0 ? GStr.Format(WITHDRAW_BOUGHT_FMT, min) : WITHDRAW_BOUGHT) + how.Substring(first);
         }
 
         const string WITHDRAW_BOUGHT_FMT = " To withdraw, you must have bought coins for at least ₹%d in all.";
@@ -414,7 +437,7 @@ namespace WolfArena.Server
 
         /// .. and its text.
         public static string WithdrawAskText(long amount, string upi) =>
-            GStr.Format("₹%d to %s. We check your request and pay it by hand within 7 days; its state shows in TRANSACTIONS.",
+            GStr.Format(TestMoney ? TEST_ASK_FMT : "₹%d to %s. We check your request and pay it by hand within 7 days; its state shows in TRANSACTIONS.",
                 amount * ServerApi.DIAMOND_INR, upi);
 
         /// WithdrawRate: "100 DIAMONDS = ₹100" (the smallest amount offered).

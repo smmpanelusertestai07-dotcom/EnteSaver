@@ -189,7 +189,9 @@ namespace WolfArena.EditorTools.Tests
             Assert.That(ReleaseMode.HoldsDefine("WA_LIVE_TEST", null), Is.False);
             // (nor the test-world build's)
             Assert.That(ReleaseMode.HoldsDefine(PlayerSettings.GetScriptingDefineSymbols(NamedBuildTarget.Android), BuildInfo.TestWorldDefine), Is.False);
+            Assert.That(ReleaseMode.HoldsDefine(PlayerSettings.GetScriptingDefineSymbols(NamedBuildTarget.Android), BuildInfo.TestWorldMoneyDefine), Is.False);
             Assert.That(ReleaseMode.HoldsDefine(PlayerSettings.GetScriptingDefineSymbols(NamedBuildTarget.Standalone), BuildInfo.TestWorldDefine), Is.False);
+            Assert.That(ReleaseMode.HoldsDefine(PlayerSettings.GetScriptingDefineSymbols(NamedBuildTarget.Standalone), BuildInfo.TestWorldMoneyDefine), Is.False);
 #if WA_LIVE_WRITES
             const bool live = true;
 #else
@@ -354,6 +356,41 @@ namespace WolfArena.EditorTools.Tests
                 Assert.That(other.ToString(), Does.Not.Contain("test-world"));
             }
             Assert.That(ReleaseMode.TestWorldVariable, Is.EqualTo("WA_TEST_WORLD_FILE"), "what uwrun apk passes on (Tools/uwrun.sh): a file, never the address");
+        }
+
+        /// THE TEST-WORLD BUILD WITH MONEY (Tools/build_apk.sh --test-world <file> --test-money): the same app with one define and one
+        /// mark in its version name more, asked for by "1" alone and never without a test world.
+        [Test]
+        public void TheTestWorldBuildsKindWithMoneyHasBothDefinesAndNoOtherBuildHasThem()
+        {
+            ReleaseMode.Plan Asked(string money, string world = World) => ReleaseMode.Decide(false, false, false, false, null, null, null, world, testMoney: money);
+            var plan = Asked("1");
+            Assert.That(plan.TestWorld && plan.TestMoney, Is.True);
+            Assert.That(plan.Release || plan.LiveTest, Is.False);
+            Assert.That(plan.Package + " " + plan.Label, Is.EqualTo("com.lonewolf.arena.world WOLF WORLD TEST"), "the same app: it takes the other kind's place on the phone");
+            Assert.That(plan.VersionName, Is.EqualTo(BuildInfo.UnityVersionName + "-MONEY-TESTWORLD"));
+            Assert.That(plan.VersionCode, Is.EqualTo(BuildInfo.UnityVersionCode));
+            Assert.That(ReleaseMode.WithDefines(null, plan), Is.EqualTo(new[] { "WA_TEST_WORLD", "WA_TEST_WORLD_MONEY" }), "never one without the other");
+            Assert.That(ReleaseMode.WithDefines(new[] { "WA_TEST_WORLD_MONEY", "WA_TEST_WORLD" }, plan), Is.EqualTo(new[] { "WA_TEST_WORLD_MONEY", "WA_TEST_WORLD" }), "once");
+            Assert.That(plan.ToString(), Does.EndWith("test-world build (WA_TEST_WORLD): TEST WORLD: TEST COINS, WITH MONEY (WA_TEST_WORLD_MONEY), named WOLF WORLD TEST, "
+                + "its only server https://<host hidden>").And.Contain("live writes off").And.Not.Contain(Gate).And.Not.Contain(WorldHost));
+            // without the word the test-world build is what it was, and no other build ever has the define
+            Assert.That(Asked(null).ToString(), Is.EqualTo(TestWorld().ToString()));
+            foreach (var other in new[] { TestWorld(), Test(), Release(), LiveTest() })
+            {
+                Assert.That(other.TestMoney, Is.False);
+                Assert.That(other.VersionName, Does.Not.Contain("MONEY"));
+                Assert.Throws<InvalidOperationException>(() => ReleaseMode.WithDefines(new[] { "WA_TEST_WORLD_MONEY" }, other), other.ToString());
+                Assert.That(ReleaseMode.WithDefines(null, other) ?? new string[0], Does.Not.Contain("WA_TEST_WORLD_MONEY"));
+            }
+            foreach (string value in new[] { "", "0", "true", "11" })
+                Refused(() => Asked(value), "is \"1\" or not set");
+            Refused(() => Asked("1", null), "without a test world");
+            Refused(() => ReleaseMode.Decide(true, false, false, false, Code, Name, testMoney: "1"), "without a test world");
+            Refused(() => ReleaseMode.Decide(false, false, false, false, null, null, A, testMoney: "1"), "without a test world");
+            Refused(() => ReleaseMode.Decide(true, false, false, false, Code, Name, null, World, testMoney: "1"), "a test-world build is never a release");
+            Refused(() => ReleaseMode.Decide(false, true, false, true, null, null, null, World, testMoney: "1"), "the goldens APK, which is never a test-world build");
+            Assert.That(ReleaseMode.TestMoneyVariable, Is.EqualTo("WA_TEST_WORLD_WITH_MONEY"), "what uwrun apk passes on (Tools/build_apk.sh)");
         }
 
         [Test]

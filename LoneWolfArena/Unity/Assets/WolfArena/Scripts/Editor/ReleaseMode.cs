@@ -36,6 +36,9 @@
 // after). The address is a secret: it is in no line of a log, a message or a plan here, and the variable names a file
 // because Unity and Gradle print environment values when a build fails. Never with anything of the release or the
 // live-test build, never the goldens APK, a fast test APK or one without frame pacing.
+// ITS SECOND KIND, WITH MONEY: the same build with one define more, BuildInfo.TestWorldMoneyDefine, and BuildInfo.TestWorldMoneyMark
+// in its version name: only when Tools/build_apk.sh --test-world <file> --test-money asked for it (TestMoneyVariable), and never
+// without a test world: that build's money calls go to its own world's test coins, and there are no others.
 // Tests: Tests/Editor/ReleaseModeTests.cs (Unity), Tests/Core/BuildInfoTests.cs and Dotnet/WolfArena.PlayerBuild.Tests,
 // Dotnet/WolfArena.ReleaseBuild.Tests (dotnet); Tools/test_build_apk.sh, test_uwrun.sh and test_release_fence.sh (the fence).
 using System;
@@ -77,6 +80,12 @@ namespace WolfArena.EditorTools
         /// alone): set, the build is the test-world build (the file's head). A path, never the address itself.
         /// </summary>
         public const string TestWorldVariable = "WA_TEST_WORLD_FILE";
+
+        /// <summary>
+        /// "1": the test-world build is the kind with money, from Tools/build_apk.sh --test-world with --test-money (through
+        /// uwrun apk, for that build alone); not set: without. Refused for every other build.
+        /// </summary>
+        public const string TestMoneyVariable = "WA_TEST_WORLD_WITH_MONEY";
 
         /// <summary>
         /// The text the test-world build carries (BuildInfo.TestWorldResource under a Resources folder): its world's
@@ -123,6 +132,9 @@ namespace WolfArena.EditorTools
             /// <summary>The test-world build (an app of its own with the test-world define and its world's address).</summary>
             public readonly bool TestWorld;
 
+            /// <summary>The test-world build's second kind, with money (false for every other build).</summary>
+            public readonly bool TestMoney;
+
             /// <summary>The test-world build's address, one line (null for every other build). A secret: in no text of the plan.</summary>
             internal readonly string Address;
 
@@ -133,7 +145,7 @@ namespace WolfArena.EditorTools
             public string Label => TestWorld ? BuildInfo.TestWorldLabel : null;
 
             internal Plan(bool release, string package, string versionName, int versionCode, bool liveTest = false, string accounts = null,
-                string address = null, string officer = null)
+                string address = null, string officer = null, bool testMoney = false)
             {
                 Release = release;
                 Package = package;
@@ -142,6 +154,7 @@ namespace WolfArena.EditorTools
                 LiveTest = liveTest;
                 Accounts = accounts;
                 TestWorld = address != null;
+                TestMoney = TestWorld && testMoney;
                 Address = address;
                 Officer = officer;
             }
@@ -154,7 +167,8 @@ namespace WolfArena.EditorTools
                     + (Release ? ", live writes on (" + BuildInfo.LiveWritesDefine + ")" : ", live writes off")
                     + (LiveTest ? ", live-test build (" + BuildInfo.LiveTestDefine + "): " + BuildInfo.LiveTestBanner + ", "
                         + Accounts.Split(',').Length.ToString(CultureInfo.InvariantCulture) + " test account(s)" : "")
-                    + (TestWorld ? ", test-world build (" + BuildInfo.TestWorldDefine + "): " + BuildInfo.TestWorldBanner + ", named "
+                    + (TestWorld ? ", test-world build (" + BuildInfo.TestWorldDefine + "): " + (TestMoney ? BuildInfo.TestWorldMoneyBanner + ", WITH MONEY ("
+                        + BuildInfo.TestWorldMoneyDefine + ")" : BuildInfo.TestWorldBanner) + ", named "
                         + Label + ", its only server https://<host hidden>" : "");
             }
         }
@@ -166,14 +180,23 @@ namespace WolfArena.EditorTools
         /// empty, it asks for the live-test build), `testWorld` the text of TestWorldVariable's file (TestWorldText: null when
         /// not set, else it asks for the test-world build), `officer` the name OfficerVariable's file gives (OfficerName; only a
         /// release asks for it), `papersFault` what still stops a release because of its two texts (null: Login.ReleaseFault;
-        /// tests give their own). Throws, with what to do, for every build the file's head refuses.
+        /// tests give their own), `testMoney` TestMoneyVariable's (null when not set, "1" for the test-world build's kind with
+        /// money). Throws, with what to do, for every build the file's head refuses.
         /// </summary>
         public static Plan Decide(bool keysInProject, bool goldens, bool fast, bool development, string codeText, string name,
-            string liveTestAccounts = null, string testWorld = null, string officer = null, Func<string, string> papersFault = null)
+            string liveTestAccounts = null, string testWorld = null, string officer = null, Func<string, string> papersFault = null,
+            string testMoney = null)
         {
+            if (testMoney != null && testMoney != "1")
+                throw new InvalidOperationException(TestMoneyVariable + " is \"1\" or not set (only Tools/build_apk.sh --test-world <file> --test-money sets it): nothing built");
+            if (testMoney != null && testWorld == null)
+            {
+                throw new InvalidOperationException(TestMoneyVariable + " without a test world (" + TestWorldVariable + "): only a test-world "
+                    + "build has a kind with money: nothing built");
+            }
             bool asked = !string.IsNullOrEmpty(codeText) || !string.IsNullOrEmpty(name);
             if (testWorld != null)
-                return TestWorldPlan(keysInProject, goldens, fast, asked, liveTestAccounts != null, testWorld);
+                return TestWorldPlan(keysInProject, goldens, fast, asked, liveTestAccounts != null, testWorld, testMoney != null);
             if (liveTestAccounts != null)
                 return LiveTestPlan(keysInProject, goldens, fast, asked, liveTestAccounts);
             if (!keysInProject)
@@ -237,7 +260,7 @@ namespace WolfArena.EditorTools
         }
 
         // THE TEST-WORLD BUILD: an app of its own, the test builds' code, the version name with its marker, its world's address
-        static Plan TestWorldPlan(bool keysInProject, bool goldens, bool fast, bool releaseAsked, bool liveTestAsked, string address)
+        static Plan TestWorldPlan(bool keysInProject, bool goldens, bool fast, bool releaseAsked, bool liveTestAsked, string address, bool money)
         {
             string world = "a test world (" + TestWorldVariable + ")";
             if (keysInProject)
@@ -262,8 +285,8 @@ namespace WolfArena.EditorTools
                 throw new InvalidOperationException(TestWorldVariable + ": " + why + " (only Tools/build_apk.sh --test-world <file> "
                     + "makes a test-world build): nothing built");
             }
-            return new Plan(false, BuildInfo.TestWorldPackage, BuildInfo.UnityVersionName + BuildInfo.TestWorldSuffix, BuildInfo.UnityVersionCode,
-                address: "https://" + host + "/" + gate);
+            return new Plan(false, BuildInfo.TestWorldPackage, BuildInfo.UnityVersionName + (money ? BuildInfo.TestWorldMoneyMark : "") + BuildInfo.TestWorldSuffix,
+                BuildInfo.UnityVersionCode, address: "https://" + host + "/" + gate, testMoney: money);
         }
 
         /// <summary>
@@ -419,7 +442,8 @@ namespace WolfArena.EditorTools
 
         /// <summary>
         /// The build's scripting defines (`defines` may be null) with the live-writes define added for a release (once), the
-        /// live-test define for the live-test build, the test-world define for the test-world build (once), and as they are
+        /// live-test define for the live-test build, the test-world define for the test-world build (once; its kind with
+        /// money: that kind's define after it), and as they are
         /// for any other test build. A test build whose defines already hold the live-writes define, or a build whose defines
         /// hold the live-test or the test-world define of another, is refused (no other code adds them).
         /// </summary>
@@ -432,12 +456,16 @@ namespace WolfArena.EditorTools
                 throw new InvalidOperationException("the build's scripting defines hold " + BuildInfo.LiveTestDefine + " (only the live-test build has it): nothing built");
             if (Has(defines, BuildInfo.TestWorldDefine) && !plan.TestWorld)
                 throw new InvalidOperationException("the build's scripting defines hold " + BuildInfo.TestWorldDefine + " (only the test-world build has it): nothing built");
+            if (Has(defines, BuildInfo.TestWorldMoneyDefine) && !plan.TestMoney)
+                throw new InvalidOperationException("the build's scripting defines hold " + BuildInfo.TestWorldMoneyDefine + " (only the test-world build with money has it): nothing built");
             if (!plan.Release)
             {
                 if (has)
                     throw new InvalidOperationException("a test build's scripting defines hold " + BuildInfo.LiveWritesDefine + " (only a release has it): nothing built");
                 string own = plan.LiveTest ? BuildInfo.LiveTestDefine : plan.TestWorld ? BuildInfo.TestWorldDefine : null;
-                return own != null && !Has(defines, own) ? Added(defines, own) : defines;
+                if (own != null && !Has(defines, own))
+                    defines = Added(defines, own);
+                return plan.TestMoney && !Has(defines, BuildInfo.TestWorldMoneyDefine) ? Added(defines, BuildInfo.TestWorldMoneyDefine) : defines;
             }
             return has ? defines : Added(defines, BuildInfo.LiveWritesDefine);
         }
@@ -460,7 +488,7 @@ namespace WolfArena.EditorTools
 
         /// <summary>
         /// Whether a project's scripting define symbols hold `define` (exactly: ordinal, whole names); ProjectSetup.Check
-        /// asks it for the live-writes, the live-test and the test-world defines, which no project holds.
+        /// asks it for the live-writes, the live-test and the two test-world defines, which no project holds.
         /// </summary>
         public static bool HoldsDefine(string symbols, string define)
         {

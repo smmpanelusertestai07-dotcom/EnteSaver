@@ -47,7 +47,7 @@ RUNNER = "WarmRunner"                     # (Assets/WarmRunner: only in uwarm's 
 SEAL = "PackageManager.policy"            # (Unity's, per machine and per folder)
 URP = "URPProjectSettings.asset"          # (URP reads it as the Editor starts and never again)
 # never the tests', whoever set them: signing keys, a release's settings; and what a run may not ask for here
-KEYS = re.compile(r"^(WA_KEY\w*|LW_KEY\w*|LW_EXTRA_SIGNERS|LW_SAVE_SECRET|WA_RELEASE_\w+|WA_LIVE_TEST_ACCOUNTS|WA_TEST_WORLD_FILE|WA_FAST|WA_GRADLE_HEAP_MB)$")
+KEYS = re.compile(r"^(WA_KEY\w*|LW_KEY\w*|LW_EXTRA_SIGNERS|LW_SAVE_SECRET|WA_RELEASE_\w+|WA_LIVE_TEST_ACCOUNTS|WA_TEST_WORLD_FILE|WA_TEST_WORLD_WITH_MONEY|WA_FAST|WA_GRADLE_HEAP_MB)$")
 LIVE = ("LW_LIVE_STATUS", "LW_NEW_KEY", "LW_NEW_SAVE_SECRET")
 SECRET = re.compile(r"KEY|TOKEN|SECRET|PASS|CREDENTIAL|AUTH|COOKIE|SESSION", re.I)
 SECRET_OF = ("VSP_", "CF_", "CLOUDFLARE", "GH_", "GITHUB_", "ANTHROPIC", "CLAUDE", "AWS_", "LW_", "WA_", "UW_RUN_", "UW_RELEASE", "UW_LIVE", "UW_TEST_WORLD")

@@ -216,6 +216,32 @@ namespace WolfArena.Server.Tests
             return list;
         }
 
+        /// The test-world build with money (TestMoney): the words of a withdrawal there promise no payment, and the two plain lines
+        /// are there; in every other build they are "" and the texts are Godot's.
+        [Test]
+        public void ATestAppsMoneyTextsSayWhatIsRealAndWhatIsNot()
+        {
+            Assert.That(CoinsTexts.TestMoney, Is.False);
+            Assert.That(CoinsTexts.RealMoneyLine() + CoinsTexts.NothingPaidLine(), Is.EqualTo(""));
+            try
+            {
+                CoinsTexts.TestMoney = true;
+                Assert.That(CoinsTexts.RealMoneyLine(), Is.EqualTo("THIS IS A TEST APP, BUT BUYING TAKES REAL MONEY. 1 RUPEE IS ENOUGH TO TRY."));
+                Assert.That(CoinsTexts.NothingPaidLine(), Is.EqualTo("TEST APP: NOTHING IS PAID OUT."));
+                foreach (string text in new[] { CoinsTexts.WithdrawHow(0), CoinsTexts.WithdrawHow(10), CoinsTexts.WithdrawHow(-1), CoinsTexts.WithdrawAskText(100, "a@b"),
+                    CoinsTexts.WithdrawNext(new GDict { ["state"] = "requested" }) })
+                {
+                    Assert.That(text, Does.Contain("no money is sent").And.Contain("diamonds come back").And.Not.Contain("%"), text);
+                    Assert.That(text, Does.Not.Contain("7 days").And.Not.Contain("by hand"), text);
+                }
+                Assert.That(CoinsTexts.WithdrawHow(10), Does.StartWith("Only diamonds (prizes of paid matches) can be withdrawn, not coins. To withdraw, you must have bought coins for at least ₹10 in all. "));
+            }
+            finally
+            {
+                CoinsTexts.TestMoney = false;
+            }
+        }
+
         [Test]
         public void WithdrawsAmounts()
         {

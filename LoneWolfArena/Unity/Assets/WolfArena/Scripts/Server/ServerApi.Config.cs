@@ -353,7 +353,7 @@ namespace WolfArena.Server
 
         /// Whether a part is switched off, as the server or this build says it: a live-test build keeps the money parts off
         /// whatever the server says (LiveTestBuild.MoneyOff) [sp-release], and so does a test-world build
-        /// (TestWorldBuild.MoneyOff).
+        /// (TestWorldBuild.MoneyOff), but for its kind with money, where its own world's word counts.
         bool SwitchedOff(string what)
         {
             bool liveTest = ServerConfig.LiveTest, world = ServerConfig.TestWorld;
