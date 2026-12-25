@@ -296,6 +296,8 @@ namespace WolfArena.UI.Tests
                 }
                 Page("LOBBY", window, look, () => lobby);
                 Popup("CONFIRM", () => lobby.Dialogs.Confirm("QUIT THE GAME?", LONG, "QUIT", () => { }));
+                foreach (string gun in Core.Rules.Combat.Weapons.GunIds())
+                    Popup("GUNS " + gun, () => GunsPage.Open(lobby, gun));
                 Popup("NOTICE", () => lobby.Dialogs.Notice("NOTICE", LONG));
                 Popup("EDIT NAME", () => lobby.Dialogs.EditName());
                 Popup("EDIT NAME first", () => lobby.Dialogs.EditName(true));

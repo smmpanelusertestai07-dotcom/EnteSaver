@@ -152,8 +152,11 @@ namespace WolfArena.UI
             UiKit.FullRect(this);
             pickingMode = PickingMode.Ignore;
             var game = Game;
+            string tried = GunsPage.Tried;          // (the gun of the training this lobby comes from: back to its page, once)
+            GunsPage.Tried = "";
             if (game != null)
             {
+                game.TryGun = "";
                 game.TeamMatch = new GDict();       // a team match is set up by START or a team invite, never left over
                 game.Practice = false;              // the target dummy is the TRAINING button's match only (start_practice)
             }
@@ -167,6 +170,8 @@ namespace WolfArena.UI
             if (notice.HasValue)        // (over the name editor too: lobby_friends.gd's deferred notice opens in its place)
                 Dialogs.Notice(notice.Value.title, notice.Value.text);     // a match that could not start or ended early says why
             SayPaidEnd(notice);
+            if (tried.Length != 0 && Dialogs.Modal == null)
+                GunsPage.Open(this, tried);
             if (Services.TryGet<IAudio>(out var audio))
                 audio.PlayMusic(MUSIC, MUSIC_DB);
             GameMarks.Mark("lobby ready");
@@ -732,7 +737,11 @@ namespace WolfArena.UI
         /// endless HP, no zone, no clock, nothing counted), whatever the mode card holds; not while a search runs or
         /// for a group member (the leader's lobby)."
         /// </summary>
-        public void StartPractice()
+        public void StartPractice() => StartPractice("");
+
+        /// <summary>The same with the gun `gun` in hand, without the gun pick (the page GUNS' TRY IT; "": as ever), and the way back
+        /// to that page (Ready).</summary>
+        public void StartPractice(string gun)
         {
             if (!MayGo(LobbyRules.PRACTICE_TITLE, LobbyRules.PRACTICE_MEMBER_TEXT))
                 return;
@@ -742,7 +751,9 @@ namespace WolfArena.UI
                 return;
             game.Practice = true;
             game.TeamMatch = new GDict();
+            game.TryGun = gun;
             LoadMatch();
+            GunsPage.Tried = game.TryGun;           // ("" when it may not start: LoadMatch)
         }
 
         /// <summary>The mode page's MONSOON BAY: the walk through the big map at once, under the same conditions as TRAINING.</summary>
@@ -808,6 +819,7 @@ namespace WolfArena.UI
                 {
                     game.Practice = false;
                     game.TeamMatch = new GDict();
+                    game.TryGun = "";
                 }
                 Dialogs.Notice(ServerApi.PAID_MATCH_TITLE, why);
                 return;
@@ -1060,6 +1072,9 @@ namespace WolfArena.UI
             LobbyHooks.StubPage(this, "WARDROBE");
         }
 
+        /// <summary>GUNS: every gun of the game, big, with what it does (Unity's own: the Godot game has no such page).</summary>
+        public void OpenGuns() => GunsPage.Open(this);
+
         /// <summary>_open_profile: PROFILE (its lane's); a stand-in without it.</summary>
         public void OpenProfile()
         {
@@ -1161,6 +1176,7 @@ namespace WolfArena.UI
             }
             fullDue = false;
             Wardrobe.Find(this)?.Process();         // wardrobe_ui.process()
+            GunsPage.Of(this)?.Process(delta);
             FindSettings()?.Process(delta);
             Match?.Process(delta);
             KeepLayersOnTop();

@@ -43,6 +43,12 @@ namespace WolfArena.UI.Tests
             ["practice.jpg"] = "one of them shooting at a target, the picture of TRAINING GROUND",
         };
 
+        /// <summary>Godot's icons that nothing here draws, so the app does not carry them, and why.</summary>
+        static readonly Dictionary<string, string> Undrawn = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["v_profile"] = "the lobby's PROFILE button: the player's own card is that page's one door",
+        };
+
         /// <summary>The pictures and models of the game that are not Godot's file, and why.</summary>
         static readonly Dictionary<string, string> Differ = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -118,6 +124,20 @@ namespace WolfArena.UI.Tests
             ["Resources/Art/Hud/emote_dhol.png"] = "the same",
             ["Resources/Art/Hud/emote_rain.png"] = "the same",
             ["Resources/Art/Hud/emote_champion.png"] = "the same",
+            ["Resources/Art/Hud/v_guns.png"] = "the lobby's way to GUNS, our own pistol's outline (tools/guns/make_icon.py)",
+            ["Resources/Art/guns/pick_ar.png"] = "a gun of ours in colour, from its own model (tools/guns/show_guns.py)",
+            ["Resources/Art/guns/pick_smg.png"] = "the same",
+            ["Resources/Art/guns/pick_lever.png"] = "the same",
+            ["Resources/Art/guns/pick_sg.png"] = "the same",
+            ["Resources/Art/guns/pick_pistol.png"] = "the same",
+            ["Resources/Art/guns/pick_sniper.png"] = "the same",
+            ["Resources/Art/guns/pick_ak.png"] = "the same",
+            ["Resources/Art/guns/pick_groza.png"] = "the same",
+            ["Resources/Art/guns/pick_bizon.png"] = "the same",
+            ["Resources/Art/guns/pick_m1917.png"] = "the same",
+            ["Resources/Art/guns/pick_sks.png"] = "the same",
+            ["Resources/Art/guns/pick_kar98k.png"] = "the same",
+            ["Resources/Art/guns/pick_sidearm.png"] = "the same",
             ["Resources/Art/Textures/sandbags.png"] = "the shield wall's sand bags (Tools/art/make_pictures.py)",
             ["Resources/Art/Textures/window_view.png"] = "the river outside the hall's windows (the same script)",
         };
@@ -189,12 +209,18 @@ namespace WolfArena.UI.Tests
             Assert.That(copies, Does.Contain("logo.png"));
             Assert.That(copies, Does.Contain("emblem.png"));
             // ui.gd icon() and glyph_button(): any icon by name, from here or, when the HUD draws it, from Art/Hud
-            int icons = 0, huds = 0;
+            int icons = 0, huds = 0, undrawn = 0;
             foreach (var path in files.Keys)
             {
                 if (!path.StartsWith(ICONS, StringComparison.Ordinal)) continue;
                 icons++;
                 string rel = path.Substring(GODOT_FOLDER.Length), name = Path.GetFileNameWithoutExtension(path);
+                if (Undrawn.TryGetValue(name, out string why))
+                {
+                    undrawn++;
+                    Assert.That(copies.Contains(rel) || File.Exists(HUD_FOLDER + name + ".png"), Is.False, name + ": " + why);
+                    continue;
+                }
                 if (!copies.Contains(rel)) huds++;
                 // hud_draw.gd tex() and ui.gd icon_texture(): every icon, the guns' too, and Godot's file wherever it lies
                 Texture2D drawn = HudDraw.Tex(name);
@@ -206,6 +232,7 @@ namespace WolfArena.UI.Tests
                     Assert.That(Sha256(at), Is.EqualTo((string)Obj(files[path])["sha256"]), name + " as the HUD draws it");
             }
             Assert.That(icons, Is.EqualTo(60), "assets/ui/icons at the pin");
+            Assert.That(undrawn, Is.EqualTo(Undrawn.Count));
             // login.gd avatar_texture and banner_texture: every drawn profile picture, every name card and the
             // outfits' portraits (bundle_<id>.png, cropped)
             int art = 0;
@@ -237,7 +264,7 @@ namespace WolfArena.UI.Tests
                 Assert.That(OwnPortrait(portrait), Is.True, id + ": named in Ours");
             }
             Assert.That(own, Is.EqualTo(CharacterBundles.Ids.Length - 9), "the looks after the Godot game's nine");
-            Assert.That(copies.Count, Is.EqualTo(3 + (60 - huds) + 29 + lobby.Length + own),
+            Assert.That(copies.Count, Is.EqualTo(3 + (60 - huds - undrawn) + 29 + lobby.Length + own),
                 "only what the kit, LOADING, the studio mark, the login and the lobby draw (the other lanes copy theirs)");
         }
 
