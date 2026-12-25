@@ -382,6 +382,7 @@ one sees that it is on. The step that is named says how it is done; the order is
             4, 7 and 8 are c, b and d here). The Node host: its one command, its keys and ROOM_LIMITS in the
             machine's environment, and https in front of it; house/HOUSE.txt is the kit for a rented machine.
             On both, DUEL_GUN (no secret) says who picks the gun of a quick 1 v 1: README.txt MATCH SERVER.
+            And MATCH_MAPS (no secret) says which halls a custom room's host may pick: the same place.
          b. wa-api gets the same keys, and AC_RULES (wa-admin too). In its wrangler.toml the binding MATCH
             and MATCH_CF_URL for wa-match, MATCH_NODE_URL for the machine; then npx wrangler deploy. The
             change of wrangler.toml is on main first: a later deploy without it takes the host away again.
