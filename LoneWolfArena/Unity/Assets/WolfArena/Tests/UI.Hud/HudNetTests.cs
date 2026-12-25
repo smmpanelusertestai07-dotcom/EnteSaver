@@ -779,26 +779,22 @@ namespace WolfArena.UI.Hud.Tests
 
         static readonly string[] Nothing = new string[0];
 
+        /// Knocked himself he calls with CALL (HUD.Down.cs, HudDownTests): none of these besides, and one that waits is dropped for it.
         [Test]
-        public void NeedBackupGoesOutByItselfWhenHeIsKnocked_AndOnceMoreWhileHeLiesThereAlone()
+        public void KnockedHimselfHeHasCallAlone()
         {
             Squad();
+            Net.SendQuick(104);
+            link.Log.Clear();
+            hud.KnockBanner("Rex");
+            Pass(0.5);
             meInTeam.KnockedNow = true;
-            Pass(0.35);
-            Assert.That(link.Log, Is.EqualTo(Nothing), "not in the same moment");
-            Pass(0.15);
-            Assert.That(link.Log, Is.EqualTo(new[] { "SendQuick 100 TEAM" }));
-            Assert.That(Net.Feed[Net.Feed.Count - 1].Text, Is.EqualTo("NEED BACKUP"), "he sees what was said for him");
-            Pass(7.0);
-            Assert.That(link.Log.Count, Is.EqualTo(1), "once for one knock");
-            Pass(1.0);
-            Assert.That(link.Log, Is.EqualTo(new[] { "SendQuick 100 TEAM", "SendQuick 100 TEAM" }), "8 s later, and nobody is there");
             Pass(20.0);
-            Assert.That(link.Log.Count, Is.EqualTo(2), "and that is all");
+            Assert.That(link.Log, Is.EqualTo(Nothing));
         }
 
         [Test]
-        public void SomebodyWhoIsThereIsNotCalled_ButThanked()
+        public void WhoHelpedHimUpIsThanked()
         {
             Squad();
             meInTeam.KnockedNow = true;

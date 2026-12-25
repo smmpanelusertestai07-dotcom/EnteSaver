@@ -119,7 +119,7 @@ namespace WolfArena.Save
             // v13, this game's own rows (not in game.gd 1.14, which had dropped the first)
             "enemy_outline", true,         // ENEMY OUTLINE: the thin line round enemies in sight (CharacterModel.Line.cs)
             "team_names", true,            // TEAM-MATE NAMES: the tags over team-mates in DUO / SQUAD (HudTeam)
-            "auto_calls", true,            // AUTO CALLS: NEED BACKUP, THANKS and ONE DOWN go out by themselves online (HudNet.Auto.cs)
+            "auto_calls", true,            // AUTO CALLS: DOWN HERE, THANKS and ONE DOWN go out by themselves online (HUD.Down.cs, HudNet.Auto.cs)
             "kill_feed_full", true,        // KILL MESSAGES: FULL (who, how, whom, the gun) / SHORT (who and whom) (HUD.FeedParts)
             "scoreboard_hold", false,      // SCOREBOARD: a TAP on the score opens and closes it / it stands while the score is held (HUD)
             "vibrate_enemy_shots", false); // ENEMY GUN SHOTS: a light buzz when an enemy fires within 60 m (HUD.ShotHeard)
