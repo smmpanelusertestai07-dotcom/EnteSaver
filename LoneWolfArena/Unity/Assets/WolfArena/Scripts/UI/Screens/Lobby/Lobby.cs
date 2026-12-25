@@ -68,8 +68,9 @@ namespace WolfArena.UI
         /// <summary>What LONE WOLF shows when a team plays it: four of our people who run together, not two against each other.</summary>
         public static readonly (string path, Rect part) TEAM_ART = (UiKit.LOOK_DIR + "squad.jpg", new Rect(0f, 0f, 1600f, 800f));
 
-        /// <summary>What TRAINING GROUND shows when COACH SHED is the hall picked for it.</summary>
-        public static readonly (string path, Rect part) SHED_ART = (UiKit.LOOK_DIR + "practice_shed.jpg", new Rect(0f, 0f, 1600f, 800f));
+        /// <summary>What TRAINING GROUND shows when COACH SHED is the hall picked for it (it lies with its hall: a match elsewhere has no
+        /// part of it in memory).</summary>
+        public static readonly (string path, Rect part) SHED_ART = (UiKit.MAP_DIR + "coach_shed/practice.jpg", new Rect(0f, 0f, 1600f, 800f));
 
         /// <summary>Of what a low, wide place cuts away of a mode's picture, this share goes at its upper edge (Godot: half): the
         /// people's heads stand high in it, so the rest goes at their feet.</summary>

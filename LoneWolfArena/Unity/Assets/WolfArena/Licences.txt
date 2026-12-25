@@ -435,10 +435,11 @@ Resources/Art/map/bay/ (the big map MONSOON BAY: bay.bytes, bay_ground.png, bay_
   tiles ...) come from that script's numbers alone (Python, numpy, Pillow). Nothing in them was made by others: ours.
 
 Resources/Art/map/coach_shed/ (the hall COACH SHED: 31 GLB models, shed_atlas.png, shed_marks.png, shed_layout.json,
-hall.jpg)
+hall.jpg, practice.jpg)
   MODELS AND PICTURES. Made for this game by LoneWolfArena/tools/map/coach_shed, December 2026: the shapes and both
   pictures are drawn by its scripts from numbers alone (Python and numpy), and Blender works out the soft shade in their
-  corners. hall.jpg is a view of the finished hall in the game. Nothing in them was made by others: ours. Its floor is the
+  corners. hall.jpg is a view of the finished hall in the game, and so is practice.jpg, coloured for the evening by a script of
+  ours. Nothing in them was made by others: ours. Its floor is the
   first hall's concrete (Resources/Art/Textures/).
 
 Resources/Audio/: round_won, round_lost, match_point, knock, kill_2, kill_3 and ui_click (a round won and lost, the match
@@ -486,7 +487,3 @@ Dotnet/ (dotnet test, from NuGet): NUnit 3.14.0, NUnit3TestAdapter 4.6.0, Micros
 Resources/Art/character/anims_extra2.glb, the clip lobby_easy - how a man stands in the lobby
   Made for this game with our own script (tools/character/lobby_easy.py; December 2026): written there as keyframes, nothing
   recorded and nothing copied. Ours (CC0, like the character); the other clips of the file are the Godot game's, as before.
-
-Resources/Art/Look/practice_shed.jpg - the hall COACH SHED in the evening, the picture of TRAINING GROUND there
-  A view of the game itself, taken in its own hall and coloured by our own script, December 2026. No photo and no picture of
-  others goes in: ours.

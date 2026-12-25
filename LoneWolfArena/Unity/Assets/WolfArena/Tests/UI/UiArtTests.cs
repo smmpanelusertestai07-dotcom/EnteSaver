@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using NUnit.Framework;
@@ -41,7 +42,6 @@ namespace WolfArena.UI.Tests
             ["duel.jpg"] = "two of our people aiming at each other in that hall, the picture of the 1 VS 1",
             ["squad.jpg"] = "all four of them running, the picture of a team's match",
             ["practice.jpg"] = "one of them shooting at a target, the picture of TRAINING GROUND",
-            ["practice_shed.jpg"] = "our second hall in the evening, the picture of TRAINING GROUND there",
         };
 
         /// <summary>Godot's icons that nothing here draws, so the app does not carry them, and why.</summary>
@@ -474,14 +474,14 @@ namespace WolfArena.UI.Tests
             }
         }
 
-        /// <summary>The game's own pictures fill a page: imported as the key art is, packed on the phone, no mipmaps, never made
-        /// smaller.</summary>
+        /// <summary>The game's own pictures fill a page (and the one of the second hall, which lies with its hall): imported as the key art
+        /// is, packed on the phone, no mipmaps, never made smaller.</summary>
         [Test]
         public void TheGamesOwnPicturesAreImportedAsTheKeyArt()
         {
-            foreach (string file in Large.Keys)
+            foreach (string file in Large.Keys.Select(f => LOOK_FOLDER + f).Append("Resources/Art/map/coach_shed/practice.jpg"))
             {
-                string path = "Assets/WolfArena/" + LOOK_FOLDER + file;
+                string path = "Assets/WolfArena/" + file;
                 var ti = AssetImporter.GetAtPath(path) as TextureImporter;
                 Assert.That(ti, Is.Not.Null, file);
                 Assert.That((ti.sRGBTexture, ti.mipmapEnabled, ti.isReadable, ti.ignoreMipmapLimit), Is.EqualTo((true, false, false, true)), file);
