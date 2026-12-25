@@ -54,6 +54,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.Rendering;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Motion;
 using WolfArena.Game.World;
 using WolfArena.Net.Protocol.Match;
 using WolfArena.Net.Protocol.Tests.Match;
@@ -1166,48 +1167,60 @@ namespace WolfArena.Game.Online.Tests
             audio.Calls.Clear();
             hud.Calls.Clear();
 
-            // both run standing at 5 m/s (0.5 m a 0.1 s frame): 0.123 of a run's pace (4.05 m/s) a frame, a step past 0.3
-            for (int k = 1; k <= 3; k++)
+            // both run standing at 4.5 m/s (0.45 m a 0.1 s frame): 0.111 of a run's pace (4.05 m/s) a frame. The small map has them
+            // past 0.3 of it, as in the first game; the foot of the drawn legs lands, and is heard, past 0.37
+            for (int k = 1; k <= 4; k++)
             {
-                others[0] = O(1, 10, -0.5 * k);
-                others[1] = O(2, 0, -0.5 * k);
+                others[0] = O(1, 10, -0.45 * k);
+                others[1] = O(2, 0, -0.45 * k);
                 Frame(0.1f);
                 if (k < 3)
+                    Assert.That(hud.Calls, Has.No.Member("Footstep FOE1"), "not yet");
+                if (k == 3)
+                {
+                    Assert.That(hud.Calls, Has.Member("Reveal FOE1|1"), "on_footstep: the enemy shows for a second");
+                    Assert.That(hud.Calls, Has.Member("Footstep FOE1"), "its footprints on the minimap");
+                }
+                if (k < 4)
                     Assert.That(StepsHeard(), Is.Empty, "not yet");
             }
             Assert.That(StepsHeard(), Is.EqualTo(new[] { "1", "1" }), "a run's step for each, loud (1 dB)");
-            Assert.That(hud.Calls, Has.Member("Reveal FOE1|1"), "on_footstep: the enemy shows for a second");
-            Assert.That(hud.Calls, Has.Member("Footstep FOE1"), "its footprints on the minimap");
             Assert.That(hud.Calls, Has.No.Member("Reveal MATE|1"), "never a teammate");
             Assert.That(hud.Calls, Has.No.Member("Footstep MATE"));
 
-            // crouched, the same run: a quiet step (-11 dB) every 0.5 s of the pace, nobody shown
+            // (under 1.4 m/s both counts start again)
+            double z = Run(1, -1.8, 0.125);
+
+            // crouched, a run of 5 m/s: a quiet step (-11 dB) every 0.5 s of the pace, nobody shown
             audio.Calls.Clear();
             hud.Calls.Clear();
-            double z = Run(4, -1.5, 0.5, Up | (ushort)MatchStance.Crouch);
+            z = Run(4, z, 0.5, Up | (ushort)MatchStance.Crouch);
             Assert.That(StepsHeard(), Is.Empty, "0.49 of the pace");
             z = Run(1, z, 0.5, Up | (ushort)MatchStance.Crouch);
             Assert.That(StepsHeard(), Is.EqualTo(new[] { "-11" }));
             Assert.That(hud.Calls, Has.No.Member("Footstep FOE1"), "a quiet step shows nobody");
 
-            // a walk standing at 1.875 m/s (under WALK_SPEED + 0.3): quiet, every 0.3 s of the pace (7 frames)
+            // a walk standing at 1.875 m/s (under WALK_SPEED + 0.3): quiet, and as slow as his legs, which go no slower than at
+            // 2.43 m/s: 0.06 of the pace a frame
+            z = Run(1, z, 0.125);
             audio.Calls.Clear();
             hud.Calls.Clear();
             z = Run(6, z, 0.1875);
             Assert.That(StepsHeard(), Is.Empty);
             z = Run(9, z, 0.1875);
-            Assert.That(StepsHeard(), Is.EqualTo(new[] { "-11", "-11" }), "frames 7 and 14");
+            Assert.That(StepsHeard(), Is.EqualTo(new[] { "-11", "-11" }), "frames 7 and 13");
             Assert.That(hud.Calls, Has.No.Member("Footstep FOE1"));
 
             // under 1.4 m/s the pace starts again; in the air it is kept
-            audio.Calls.Clear();
-            z = Run(2, z, 0.5);
             z = Run(1, z, 0.125);
-            z = Run(2, z, 0.5);
+            audio.Calls.Clear();
+            z = Run(3, z, 0.45);
+            z = Run(1, z, 0.125);
+            z = Run(3, z, 0.45);
             Assert.That(StepsHeard(), Is.Empty, "the slow frame started the pace again");
-            z = Run(1, z, 0.5, OtherFlags.Seen);
+            z = Run(1, z, 0.45, OtherFlags.Seen);
             Assert.That(StepsHeard(), Is.Empty, "no step in the air");
-            z = Run(1, z, 0.5);
+            z = Run(1, z, 0.45);
             Assert.That(StepsHeard(), Is.EqualTo(new[] { "1" }), "the pace kept through the air");
 
             // a jump of more than 4 m is no step; out, or away (its line dropped), it makes none
@@ -1220,6 +1233,32 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(arena.FighterAt(2).Away, Is.True);
             Run(6, z, 0.5);
             Assert.That(StepsHeard(), Is.Empty, "away");
+        }
+
+        /// His steps are heard as often as his feet land, at a run and at a sprint; the small map has him as often as before.
+        [Test]
+        public void AnothersStepsAreHeardAsHisFeetLand()
+        {
+            OnlineFighters.NewModel = null;
+            var hud = new OnlineArenaViewTests.ArenaHud();
+            arena.BindHud(hud);
+            DuoFighting();
+            others.Add(O(1, 10, -1.5));
+            others.Add(O(2, 0, 0));
+            Frame(0.1f);
+            foreach ((string how, double perFrame, ushort flags, int least, int most) in new[]
+            {
+                ("a run", FighterMotion.RUN_SPEED * 0.1, Up, 8, 8), ("a sprint", FighterMotion.SPRINT_SPEED * 0.1, (ushort)(Up | OtherFlags.Sprinting), 9, 10),
+            })
+            {
+                Run(1, 0, 6);                                        // (a jump: both counts start again)
+                audio.Calls.Clear();
+                hud.Calls.Clear();
+                Run(30, -6, perFrame, flags);
+                Assert.That(StepsHeard().Count, Is.InRange(least, most), how + ": heard in 3 s");
+                Assert.That(StepsHeard(), Is.All.EqualTo("1"), how + ": loud");
+                Assert.That(hud.Calls.FindAll(c => c == "Footstep FOE1").Count, Is.InRange(8, 10), how + ": footprints on the small map in 3 s");
+            }
         }
 
         /// In the flood each of those steps, and each of the player's own, splashes too, in the same picture and as quiet: after a crouch,
@@ -1265,7 +1304,7 @@ namespace WolfArena.Game.Online.Tests
                 }
                 const ushort AIR = OtherFlags.Seen;
                 Go(1, 0);                                            // (in the game the flood is there before anybody runs)
-                Assert.That(Go(20, 0.35), Is.GreaterThan(4), "a run");
+                Assert.That(Go(25, 0.35), Is.GreaterThan(4), "a run");
                 Assert.That(Go(32, 0.2, Up | (ushort)MatchStance.Crouch), Is.GreaterThan(1), "crouched");
                 Go(1, 0.35, AIR, 0.06);                              // a jump: off the floor, and still as low as the water
                 Go(4, 0.35, AIR, 0.8);
