@@ -105,6 +105,7 @@ namespace WolfArena.UI.Tests
             ["Resources/Art/character/meshy/cheel_albedo.jpg"] = "his colours",
             ["Resources/Art/character/meshy/cheel_normal.png"] = "his relief",
             ["Resources/Art/character/meshy/cheel_orm.jpg"] = "how rough and how much of metal",
+            ["Resources/Art/Look/level_frames.png"] = "the frames that a level puts round a player's picture (Tools/art/level_frames.py)",
             ["Resources/Art/Aura/look_sheet.png"] = "the small pictures that fly round an outfit in the lobby (Tools/art/look_sheet.py)",
             ["Resources/Art/character/meshy/cheel_glow.png"] = "where the light in his clothes is (Tools/art/look_glow.py)",
             ["Resources/Art/character/meshy/garaj_glow.png"] = "the same",

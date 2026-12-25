@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Game;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
@@ -60,6 +61,9 @@ namespace WolfArena.UI
 
         /// <summary>A new level's band over the XP: how long it is there.</summary>
         public const double LEVEL_BAND_S = 1.5;
+        public const string LEVEL_SOUND = "Pages/level_up";
+        /// The line under VICTORY after the first match a player ever won.
+        public const string FIRST_WIN = "YOUR FIRST WIN";
 
         /// <summary>The hero of page 1: the player's own character model (ModelHeroView; tests put theirs in).</summary>
         public static Func<IHeroView> HeroFactory = () => new ModelHeroView();
@@ -303,7 +307,15 @@ namespace WolfArena.UI
             title = TitleLabel("Title", 80, pal, 52f);
             page1.Add(title);
             Tagline = ResultsRules.TaglineOf(result, kind, SeedValue());
-            var line = UiKit.Outlined(UiKit.Label(Tagline, 22, Color.Lerp(pal[0], Color.white, 0.4f), "bold"), 4);
+            bool first = kind == "victory" && GV.Truthy(r.Get("first_win", false));
+            if (first)
+                Tagline = FIRST_WIN;
+            else if (kind == "defeat" && game != null)
+            {
+                string better = ResultsRules.BetterThanLast(r, game.Profile.Get("history") as System.Collections.IList, ReferenceEquals(game.LastResult, r));
+                if (better != "") Tagline = better;
+            }
+            var line = UiKit.Outlined(UiKit.Label(Tagline, first ? 25 : 22, first ? UiKit.TEXT : Color.Lerp(pal[0], Color.white, 0.4f), first ? "heavy" : "bold"), 4);
             line.name = "Tagline";
             UiKit.Anchor(line, 0.25f, 0f, 0.75f, 0f, 0f, 140f, 0f, 168f);
             line.style.unityTextAlign = TextAnchor.MiddleCenter;
@@ -865,7 +877,7 @@ namespace WolfArena.UI
             levelled = lvA != lvB;
             lvBefore = (int)lvB;
             xpT0 = UiTime.TicksMs + 450;
-            if (levelled) page1.Add(LevelBand(lvA));
+            if (levelled) page1.Add(LevelBand(lvB, lvA));
             // Buttons in the reference band.
             if (online) BuildOnline();
             else if ((team && teamOnline) || roomMatch) BuildTeamOnline();
@@ -894,17 +906,45 @@ namespace WolfArena.UI
             ShowPage(1);
         }
 
-        /// <summary>LEVEL n in the reward's marigold, over the XP's row: made with the page, shown for LEVEL_BAND_S as the bar passes the
-        /// level, and gone by itself.</summary>
-        UiPanel LevelBand(long level)
+        /// <summary>LEVEL n over the XP's row, with the frame that level brings beside it: made with the page, shown for LEVEL_BAND_S as the
+        /// bar passes the level with its own rising sound, and gone by itself or with a tap anywhere.</summary>
+        UiPanel LevelBand(long before, long level)
         {
             levelBand = new UiPanel { name = "LevelBand", Panel = UiKit.Chamfer(UiColor.WithAlpha(UiKit.INK, 0.97f), 14, 0, Color.clear, 0f) };
             levelBand.pickingMode = PickingMode.Ignore;
             UiKit.Anchor(levelBand, 0.026f, 0.882f, 0.37f, 0.992f);
-            var l = UiKit.Label("LEVEL " + level, 48, UiKit.GOLD, "heavy");
+            string frame = LobbyHooks.LevelFrames ? LevelFrames.New(before, level) : "";
+            var l = UiKit.Label("LEVEL " + level, 48, UiKit.ACCENT_LINE, "heavy");
             l.name = "LevelBandText";
             l.style.unityTextAlign = TextAnchor.MiddleCenter;
-            levelBand.AddChild(l);
+            if (frame == "")
+                levelBand.AddChild(l);
+            else
+            {
+                var row = new UiBox(false) { Separation = 14, Alignment = UiBox.AlignmentMode.Center };
+                row.pickingMode = PickingMode.Ignore;
+                var pic = new DrawnElement { name = "LevelBandFrame" };
+                UiLayout.SetCustomMinimumSize(pic, new Vector2(66f, 66f));
+                UiLayout.SetSizeFlagsVertical(pic, UiLayout.SIZE_SHRINK_CENTER);
+                Sprite face = Login.AvatarTexture(GameState.ShownAvatar(game != null ? GV.Str(game.Profile.Get("avatar", "")) : null));
+                pic.OnDraw = (ci, s) =>
+                {
+                    var room = new Rect(Vector2.zero, s);
+                    if (face != null) ci.DrawTextureRectRegion(face.texture, LevelFrame.Opening(room), Login.UvOf(face, new Rect(Vector2.zero, face.rect.size)), Color.white);
+                    LevelFrame.Draw(ci, level, room);
+                };
+                row.AddChild(pic);
+                var words = new UiBox(true) { Separation = -8, Alignment = UiBox.AlignmentMode.Center };
+                words.pickingMode = PickingMode.Ignore;
+                l.style.fontSize = 40;
+                words.AddChild(l);
+                var says = UiKit.Label("NEW FRAME: " + frame, 18, UiKit.GOLD, "heavy");
+                says.name = "LevelBandNew";
+                says.style.unityTextAlign = TextAnchor.MiddleCenter;
+                words.AddChild(says);
+                row.AddChild(words);
+                levelBand.AddChild(row);
+            }
             UiLayout.SetVisible(levelBand, false);
             return levelBand;
         }
@@ -913,10 +953,14 @@ namespace WolfArena.UI
         {
             VisualElement band = levelBand, words = levelBand.Q<Label>("LevelBandText");
             UiLayout.SetVisible(band, true);
-            tweens.Create().Property(() => 1.3f, s => words.style.scale = new Scale(new Vector3(s, s, 1f)), 1f, 0.18, 0.0, UiTween.Ease.BackOut);
+            UiKit.Play(LEVEL_SOUND, -6.0);
+            tweens.Create().Property(() => 1.3f, s => words.style.scale = new Scale(new Vector3(s, s, 1f)), 1f, 0.25, 0.0, UiTween.Ease.BackOut);
             tweens.Create().Interval(LEVEL_BAND_S - 0.2).Property(() => 1f, a => band.style.opacity = a, 0f, 0.2)
                 .Callback(() => UiLayout.SetVisible(band, false));
+            RegisterCallback<PointerDownEvent>(_ => EndLevelBand(), TrickleDown.TrickleDown);
         }
+
+        public void EndLevelBand() => UiLayout.SetVisible(levelBand, false);
 
         /// <summary>_place: a button in the 0.88-0.96 H band between two shares of the width.</summary>
         static void Place(VisualElement c, float x0, float x1) => UiKit.Anchor(c, x0, 0.88f, x1, 0.96f);
@@ -1194,7 +1238,6 @@ namespace WolfArena.UI
             {
                 shownLv = lv;
                 levelLabel.text = "LV " + lv;
-                UiKit.Play("kill_confirm", -8.0);
                 if (levelBand != null) ShowLevelBand();
             }
             xpBar.MarkDirtyRepaint();

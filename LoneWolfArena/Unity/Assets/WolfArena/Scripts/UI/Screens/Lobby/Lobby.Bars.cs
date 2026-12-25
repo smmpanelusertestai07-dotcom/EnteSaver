@@ -112,9 +112,13 @@ namespace WolfArena.UI
             ci.DrawPolygon(cardPts, cardCols);
             ci.DrawRect(new Rect(0f, 60f, 286f, 2f), UiColor.WithAlpha(UiKit.ACCENT, 0.9f));
             // the picture's panel: (8, 5), 52 px, a 2 px yellow border; the picture inside it (3 px in)
+            // (a level's own frame stands where the border does, its opening on the picture)
             ci.DrawRect(new Rect(8f, 5f, 52f, 52f), new Color(0.1f, 0.1f, 0.12f));
             DrawAvatar(ci, game != null ? GV.Str(game.Profile.Get("avatar", "")) : "", new Rect(11f, 8f, 46f, 46f));
-            ci.DrawRect(new Rect(9f, 6f, 50f, 50f), UiKit.ACCENT, false, 2f);
+            if (game != null && LevelFrame.Has(game.Level()))
+                LevelFrame.Draw(ci, game.Level(), new Rect(3.4f, 0.4f, 61.2f, 61.2f));
+            else
+                ci.DrawRect(new Rect(9f, 6f, 50f, 50f), UiKit.ACCENT, false, 2f);
             // the level badge: the level in ink on a small yellow box at (42, 40), at least 22 x 18 (a PanelContainer
             // with UI.box(ACCENT, 0, 0, TRANSPARENT, 3.0): margins 3 beside and 1.8 over and under the 14 px label)
             string lv = UiKit.IntText(game != null ? game.Level() : 1);

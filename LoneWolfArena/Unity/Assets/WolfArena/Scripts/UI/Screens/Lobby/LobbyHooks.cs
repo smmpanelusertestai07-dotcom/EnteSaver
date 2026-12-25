@@ -128,6 +128,9 @@ namespace WolfArena.UI
         /// <summary>The TODAY card stands under the player card (LobbyToday; Save/DayBoard.cs counts from then on): the app says so.</summary>
         public static bool Today;
 
+        /// <summary>A level's frame stands round a player's picture (LevelFrame): the app says so.</summary>
+        public static bool LevelFrames;
+
         /// <summary>The online lane's lobby (null: offline, a solo with no group).</summary>
         public static ILobbyOnline Online;
 
@@ -170,6 +173,7 @@ namespace WolfArena.UI
             HelpContent = null;
             FirstLesson = false;
             Today = false;
+            LevelFrames = false;
             Online = null;
             BareLobby = null;
             ServerFull = null;

@@ -39,6 +39,7 @@ namespace WolfArena.App
             LobbyHooks.HelpContent = HelpContent;
             LobbyHooks.FirstLesson = true;
             LobbyHooks.Today = true;
+            LobbyHooks.LevelFrames = true;
             // The HUD lane's HUD (hud.gd) in the HUD editor (HUD.new() with editor_mode, and HudNet.attach(hud, true,
             // true): an online match's buttons at their places), and its visibility for the in-match menu.
             HudEditor.NewHud = parent =>

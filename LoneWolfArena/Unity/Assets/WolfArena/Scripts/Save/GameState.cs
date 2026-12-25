@@ -1029,6 +1029,8 @@ namespace WolfArena.Save
             bool won = GV.Truthy(result.Get("won", false)) && !left && !ended;
             if (won)
             {
+                if (IntOr(p.Get("wins"), 0) == 0)
+                    KeepFirstWin(result);
                 p["wins"] = IntOr(p.Get("wins"), 0) + 1;
                 c["wins"] = IntOr(c.Get("wins"), 0) + 1;
             }

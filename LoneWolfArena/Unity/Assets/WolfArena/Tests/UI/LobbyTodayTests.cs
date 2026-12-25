@@ -182,6 +182,33 @@ namespace WolfArena.UI.Tests
             Assert.That(view.Q("PlayerCard").worldBound.yMax, Is.LessThanOrEqualTo(card.yMin));
         }
 
+        /// The player card above it: the frame of his level stands round the picture where the teal border was.
+        [Test]
+        public void ThePlayerCardShowsTheFrameOfHisLevel()
+        {
+            List<CanvasCall> Drawn(Lobby view)
+            {
+                var ci = new RecordingCanvas(new PlainMetrics()) { Size = new Vector2(300f, 62f) };
+                view.PlayerCard.Q<Canvas2D>().DrawTo(ci);
+                return ci.Calls;
+            }
+            bool Border(List<CanvasCall> calls) => calls.Any(c => c.Op == "draw_rect" && !(bool)c["filled"]);
+            List<CanvasCall> Frame(List<CanvasCall> calls) =>
+                calls.Where(c => c.Has("texture") && ReferenceEquals(c["texture"], UiKit.Texture(LevelFrame.SHEET))).ToList();
+            LobbyHooks.LevelFrames = true;
+            Lobby young = Make();
+            Assert.That((Border(Drawn(young)), Frame(Drawn(young)).Count), Is.EqualTo((true, 0)), "level 1");
+            game.Profile["xp"] = 500L * 9;
+            young.RefreshPlayerCard();
+            List<CanvasCall> frame = Frame(Drawn(young));
+            Assert.That((Border(Drawn(young)), frame.Count), Is.EqualTo((false, 1)), "level 10");
+            var at = (Rect)frame[0]["rect"];
+            Assert.That(at.xMin >= 0f && at.yMin >= 0f && at.yMax <= 62f, Is.True, "inside the card: " + at);
+            Rect open = LevelFrame.Opening(at);
+            Assert.That(open.center.x, Is.EqualTo(34f).Within(0.2f), "round the picture");
+            Assert.That(open.width, Is.EqualTo(46f).Within(0.2f));
+        }
+
         [Test]
         public void LookingAtTheProfileAllocatesNothing()
         {

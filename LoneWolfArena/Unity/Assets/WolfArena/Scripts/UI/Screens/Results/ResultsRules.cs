@@ -193,6 +193,27 @@ namespace WolfArena.UI
             return Tagline(kind, seed);
         }
 
+        /// <summary>After a lost match: what was better than in the last one of the same kind (`history`: the profile's, this match first
+        /// when it is recorded), "" when nothing was.</summary>
+        public static string BetterThanLast(GDict r, System.Collections.IList history, bool recorded)
+        {
+            string mode = GV.Str(r.Get("mode_id", GameState.DEFAULT_MODE));
+            long size = GV.Truthy(r.Get("team", false)) ? Num(r, "team_size") : 0L;
+            for (int i = recorded ? 1 : 0; history != null && i < history.Count; i++)
+            {
+                if (!(history[i] is GDict last) || GV.Str(last.Get("mode", "")) != mode || Num(last, "size") != size) continue;
+                string way = GV.Str(last.Get("result", ""));
+                if (way != "won" && way != "lost" && way != "draw") continue;
+                return Better("ROUND", Num(last, "score"), Num(r, "score_player")) ?? Better("KILL", Num(last, "kills"), Num(r, "kills"))
+                    ?? Better("HEADSHOT", Num(last, "headshots"), Num(r, "headshots")) ?? Better("", Num(last, "damage"), Num(r, "damage")) ?? "";
+            }
+            return "";
+        }
+
+        static string Better(string what, long last, long now) => now <= last ? null
+            : what == "" ? GStr.Format("LAST TIME %d DAMAGE, NOW %d", last, now)
+            : GStr.Format("LAST TIME %d %s, NOW %d", last, last == 1 ? what : what + "S", now);
+
         /// <summary>sides_for(pair, team_match, swap): [this player's side name, the other side's].</summary>
         public static string[] SidesFor(string[] pair, GDict teamMatch, bool swap)
         {

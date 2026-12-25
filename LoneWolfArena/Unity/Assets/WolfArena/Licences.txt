@@ -443,6 +443,12 @@ hall.jpg)
   corners. hall.jpg is a view of the finished hall in the game. Nothing in them was made by others: ours. Its floor is the
   first hall's concrete (Resources/Art/Textures/).
 
+Resources/Art/Look/level_frames.png and Resources/Audio/Pages/level_up.wav (the frames round a player's picture by his level, and
+the sound of a new level)
+  PICTURE AND SOUND. Made for this game by our own scripts, December 2026: the eight frames are painted by
+  Unity/Tools/art/level_frames.py and the four struck bowls are worked out by Unity/Tools/art/level_sound.py, from
+  arithmetic alone (Python, numpy, Pillow), without any photo, picture, recording or sample: ours.
+
 NOT SHIPPED (the Editor and the tests only; the goldens APK, the golden runner's test app that only the
 integrator's test phones get (PLAN 3.6), also holds the Test Framework's UnityEngine.TestRunner and NUnit)
 
