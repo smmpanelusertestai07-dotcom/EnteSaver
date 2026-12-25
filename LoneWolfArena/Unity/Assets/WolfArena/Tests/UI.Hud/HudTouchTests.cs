@@ -100,17 +100,17 @@ namespace WolfArena.UI.Hud.Tests
             // the default joystick: 0.23 of the 720 px unit across (r 82.8), the dynamic stick of a new install
             double r = HudLayout.Radius((GDict)hud.Layout["joystick"], Vs);
             Assert.That(r, Is.EqualTo(82.8).Within(0.001));
-            Down(0, new Vector2(200f, 500f));
+            Down(0, new Vector2(200f, 560f));                   // (pushed up from here the thumb stays below RUN's sign)
             Frame();
             Assert.That(hud.StickHeld, Is.True, "a finger in the left 40 % below the top 34 % holds the stick");
-            Assert.That(hud.StickCenter, Is.EqualTo(new Vector2(200f, 500f)), "its base where the finger went down");
+            Assert.That(hud.StickCenter, Is.EqualTo(new Vector2(200f, 560f)), "its base where the finger went down");
             Assert.That(player.Move, Is.EqualTo(Vector2.zero), "still under 0.12 of the ring");
-            Move(0, new Vector2(200f, 500f - (float)r * 0.5f));
+            Move(0, new Vector2(200f, 560f - (float)r * 0.5f));
             Frame();
             Assert.That(player.Move.x, Is.EqualTo(0f).Within(1e-5f));
             Assert.That(player.Move.y, Is.EqualTo(0.5f).Within(1e-4f), "half a ring forward walks at half the push");
             Assert.That(Calls("SetSprint"), Is.Empty);
-            Move(0, new Vector2(200f, 500f - (float)r * 1.3f));
+            Move(0, new Vector2(200f, 560f - (float)r * 1.3f));
             Frame(0.05f);
             Frame(0.05f);
             Assert.That(hud.SprintLocked, Is.False, "past the ring for 0.10 s: not yet");
@@ -125,6 +125,118 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(player.Log[player.Log.Count - 1], Is.EqualTo("SetSprint False"), "and the sprint stops once");
             Frame();
             Assert.That(Calls("SetSprint False").Count, Is.EqualTo(1));
+        }
+
+        /// The thumb lets go on RUN's sign, or far above where it came down: he runs on by himself. Lower, or when the system takes the
+        /// touch away, he stops as before.
+        [Test]
+        public void AThumbLetGoOnTheRunSignKeepsHimRunning()
+        {
+            float r = (float)HudLayout.Radius((GDict)hud.Layout["joystick"], Vs);
+            Vector2 run = CenterOf("sprint");
+            void Push(Vector2 from, Vector2 to, bool stays, string why)
+            {
+                Down(0, from);
+                Frame();
+                Move(0, to);
+                for (int i = 0; i < 4; i++)
+                    Frame(0.05f);
+                Assert.That(hud.SprintLocked, Is.True, why);
+                Assert.That(hud.RunKept, Is.EqualTo(stays), why);
+            }
+
+            Vector2 below = run + new Vector2(0f, r * 1.2f + 60f);
+            Push(below, below - new Vector2(0f, r * 1.1f), false, "60 below the sign");
+            source.Up(0);
+            Frame();
+            Assert.That(hud.AutoSprint, Is.False, "he stops");
+            Assert.That(player.Move, Is.EqualTo(Vector2.zero));
+
+            Push(below, run + new Vector2(20f, 20f), true, "on the sign");
+            source.Cancel(0);
+            Frame();
+            Assert.That(hud.AutoSprint, Is.False, "taken away by the system: he stops");
+
+            Push(below, run + new Vector2(20f, 20f), true, "on the sign again");
+            source.Up(0);
+            Frame();
+            Assert.That(hud.AutoSprint, Is.True);
+            Assert.That(player.Move, Is.EqualTo(new Vector2(0f, 1f)), "he runs on by himself");
+            Assert.That(hud.RunKept, Is.False);
+            Tap(run);
+            Assert.That(hud.AutoSprint, Is.False, "a tap on RUN ends it");
+
+            game.Settings["run_mode"] = 1L;             // (DRAG: no sign to let go on)
+            var low = new Vector2(240f, 640f);
+            Push(low, low - new Vector2(0f, 170f), false, "170 of 172.5 above");
+            Move(0, low - new Vector2(0f, 175f));
+            Frame();
+            Assert.That(hud.RunKept, Is.True, "far above where it came down");
+            source.Up(0);
+            Frame();
+            Assert.That(hud.AutoSprint, Is.True);
+        }
+
+        /// Each of these acts when the finger comes down, as always. A thumb that then slides off turns the view with what it moves
+        /// from there on; a tap that trembles does not.
+        [TestCase("jump")]
+        [TestCase("crouch")]
+        [TestCase("prone")]
+        [TestCase("scope")]
+        [TestCase("reload")]
+        [TestCase("swap")]
+        public void AThumbThatSlidesOffAButtonTurnsTheView(string id)
+        {
+            Vector2 at = CenterOf(id);
+            Down(0, at);
+            Frame();
+            int acts = player.Log.Count;
+            Assert.That(acts, Is.EqualTo(1), "at once");
+            Move(0, at + new Vector2(7.5f, 0f));
+            Frame();
+            source.Up(0);
+            Frame();
+            Assert.That(player.Log.Count, Is.EqualTo(acts), "10 pixels: a tap");
+            player.Log.Clear();
+            Down(0, at);
+            Frame();
+            player.Log.Clear();
+            Move(0, at + new Vector2(-40f, 0f));
+            Frame();
+            Move(0, at + new Vector2(-75f, 4f));
+            Frame();
+            source.Up(0);
+            Frame();
+            Assert.That(player.Log, Is.EqualTo(new[] { "LookBegin", "AddLook -35 4", "LookEnd" }), "100 pixels: it turns, and acts once");
+        }
+
+        /// While another finger turns the view (or holds FIRE), and on what is used up by a press, a sliding thumb does nothing more.
+        [Test]
+        public void ASlidingThumbLeavesTheViewToTheFingerThatHasIt()
+        {
+            Down(1, new Vector2(640f, 330f));
+            Frame();
+            Vector2 at = CenterOf("jump");
+            Down(0, at);
+            Frame();
+            player.Log.Clear();
+            Move(0, at + new Vector2(-60f, 0f));
+            Frame();
+            Assert.That(player.Log, Is.Empty);
+            source.Up(1);
+            source.Up(0);
+            Frame();
+            foreach (string id in new[] { "medkit", "wall", "grenade" })
+            {
+                Down(0, CenterOf(id));
+                Frame();
+                player.Log.Clear();
+                Move(0, CenterOf(id) + new Vector2(-60f, -10f));
+                Frame();
+                Assert.That(player.Log, Is.Empty, id);
+                source.Up(0);
+                Frame();
+            }
         }
 
         /// Pushed past the ring in a crouch the stick keeps the run ready, but he only walks: RUN is lit once he stands.

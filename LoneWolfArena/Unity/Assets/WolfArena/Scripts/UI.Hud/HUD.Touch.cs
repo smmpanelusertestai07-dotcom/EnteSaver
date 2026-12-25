@@ -34,6 +34,11 @@ namespace WolfArena.UI.Hud
         GVec2 joyVec;                          // the finger from the base in ring radii (can exceed 1)
         double joyOutT;
         bool sprintLock;                       // run mode drag / mixed: pushed past the ring
+        bool keepRun;                          // ... and the thumb is where letting go keeps him running (RunStays)
+        GVec2 joyStart, joyFinger;             // where the stick's finger came down, and where it is
+        /// How near RUN's centre a lift counts as on it, how far above where the thumb came down it counts too, and how far a thumb
+        /// slides off a button before it turns the view (pixels of 960 a screen's height).
+        const double RUN_NEAR = 63.0, RUN_UP = 230.0, SLIDE = 18.0;
         bool autoSprint;                       // run mode tap / mixed: the sprint button
         bool sprintWanted;
         bool heldFireR, heldFireL, heldItem;   // _held: the fire buttons held down (and the left one of an item in hand)
@@ -370,12 +375,21 @@ namespace WolfArena.UI.Hud
             {
                 case KIND_JOY:
                     double jr = JoyRadius(Vs);
+                    joyFinger = pos;
                     joyVec = (pos - joyCenter) / (float)jr;
                     // Floating stick: the base follows a finger that runs far past the ring.
                     if (SettingOn("dynamic_joystick", false) && joyVec.Length() > 1.6)
                     {
                         joyCenter = pos - joyVec.Normalized() * (float)jr * 1.6f;
                         joyVec = (pos - joyCenter) / (float)jr;
+                    }
+                    break;
+                case KIND_UI:
+                    // A thumb that slides off a button it has pressed turns the view, from here on, instead of sticking to it.
+                    if (SlidesToLook(claim.Id) && pos.DistanceTo(G(claim.Start)) > SLIDE * HudLayout.Unit(Vs) / 960.0 && !OtherFingerLooks())
+                    {
+                        claim.Kind = KIND_LOOK;
+                        player.LookBegin();
                     }
                     break;
                 case KIND_LOOK:
@@ -389,6 +403,28 @@ namespace WolfArena.UI.Hud
                         player.AddLook(rel * pxPerUnit, true);
                     break;
             }
+        }
+
+        static bool SlidesToLook(string id) => id == "jump" || id == "crouch" || id == "prone" || id == "scope" || id == "reload" || id == "swap";
+
+        /// A finger turns the view already: one that looks, or FIRE (it turns the view as it is dragged).
+        bool OtherFingerLooks()
+        {
+            for (int i = 0; i < router.ClaimCount; i++)
+            {
+                TouchClaim t = router.ClaimAt(i);
+                if (ReferenceEquals(t.Owner, this) && (t.Kind == KIND_LOOK || t.Kind == KIND_FIRE))
+                    return true;
+            }
+            return false;
+        }
+
+        /// The thumb that holds the sprint is on RUN's sign, or far above where it came down: let go here, he runs on by himself.
+        bool RunStays()
+        {
+            double px = HudLayout.Unit(Vs) / 960.0;
+            return joyStart.y - joyFinger.y >= RUN_UP * px
+                || (ButtonVisible("sprint") && joyFinger.DistanceTo(HudLayout.Center(W("sprint"), Vs)) <= RUN_NEAR * px);
         }
 
         /// A held FIRE button moves with the finger like a joystick knob: in the drag's direction, at most FIRE_TRAVEL x
@@ -419,6 +455,9 @@ namespace WolfArena.UI.Hud
                     joyVec = GVec2.ZERO;
                     joyOutT = 0.0;
                     sprintLock = false;
+                    if (keepRun && !canceled)
+                        autoSprint = true;       // (let go on the sign: he runs on, until one of autoSprint's own ends)
+                    keepRun = false;
                     break;
                 case KIND_FREE:
                     player.EndFreeLook();
@@ -472,6 +511,8 @@ namespace WolfArena.UI.Hud
                 joyCenter = HudLayout.Center(W("joystick"), vs);
             joyVec = (pos - joyCenter) / (float)r;
             joyOutT = 0.0;
+            joyStart = joyFinger = pos;
+            keepRun = false;
             claim.Kind = KIND_JOY;
             claim.Id = "joystick";
             if (autoSprint && -joyVec.y < 0.3)
@@ -580,6 +621,7 @@ namespace WolfArena.UI.Hud
             joyVec = GVec2.ZERO;
             joyOutT = 0.0;
             sprintLock = false;
+            keepRun = false;
             autoSprint = false;
             if (player != null)
             {
@@ -601,6 +643,7 @@ namespace WolfArena.UI.Hud
                 player.MoveDir = Vector2.zero;
                 autoSprint = false;
                 sprintLock = false;
+                keepRun = false;
                 ApplySprint(false);
                 return;
             }
@@ -627,6 +670,7 @@ namespace WolfArena.UI.Hud
                 sprintLock = false;
                 joyOutT = 0.0;
             }
+            keepRun = sprintLock && RunStays();
             if (autoSprint)
             {
                 if (player.Ads || player.Healing || player.Firing || player.Stance != HudPlayer.STAND)
@@ -655,6 +699,7 @@ namespace WolfArena.UI.Hud
         public Vector2 StickVec => V(joyVec);
         public bool SprintLocked => sprintLock;
         public bool AutoSprint => autoSprint;
+        public bool RunKept => keepRun;
 
         void SetHeld(string id, bool on)
         {
