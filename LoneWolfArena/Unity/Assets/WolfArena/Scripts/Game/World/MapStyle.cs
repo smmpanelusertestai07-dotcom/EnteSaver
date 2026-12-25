@@ -204,12 +204,12 @@ namespace WolfArena.Game.World
             CrateBraces = false,
             NumberPaint = new Color(0.40f, 0.525f, 0.53f),       // bottle green
             SignsOnLow = true,
-            GateCurtain = Hex("e3efe8"),
-            GateCurtainAmount = new Vector4(0.10f, 0f, 0f, 0.42f),
-            GateDrift = 0.12f,
+            GateCurtain = Hex("9fe3db"),                         // (thin: a player looks at the hall through it, and plans)
+            GateCurtainAmount = new Vector4(0.02f, 0f, 0f, 0.42f),
+            GateDrift = 0.03f,
             GateLine = Hex("0fa69b"),
             GateLineAmount = new Vector4(0.25f, 0.75f, 0.12f, 0f),
-            GateAir = new Color(0.84f, 0.90f, 0.86f, 0.06f),
+            GateAir = new Color(0.84f, 0.90f, 0.86f, 0.02f),
             SunDegrees = new Vector3(-35f, -36f, 0f),
             SunColor = new Color(1f, 0.86f, 0.68f),
             SunEnergy = 0.5f,

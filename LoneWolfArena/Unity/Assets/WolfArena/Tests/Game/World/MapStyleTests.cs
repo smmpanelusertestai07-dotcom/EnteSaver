@@ -794,6 +794,9 @@ namespace WolfArena.Game.Tests.World
                 Mathf.Lerp(MapLook.SrgbToLinearExact(behind), MapLook.SrgbToLinearExact(inAir), air.a) + MapLook.SrgbToLinearExact(added)));
         }
 
+        /// How far a paint may be from its own colour behind a closed start (CIE76).
+        const float VEIL = 9f;
+
         static List<string> VeiledPaints(MapStyle style)
         {
             var veiled = new List<string>();
@@ -805,20 +808,23 @@ namespace WolfArena.Game.Tests.World
                             Vector3 shown = Shown(b.Map, paint, Vector3.right, level, wall);
                             Vector3 lab = Lab(ThroughTheGate(shown, 0.4f, time));
                             float away = (lab - Lab(shown)).magnitude;
-                            if (away > 15f || Chroma(lab) > LOUD)
+                            if (away > VEIL || Chroma(lab) > LOUD)
                                 veiled.Add(name + " on level " + level + ": " + S(away) + " from its own colour, chroma " + S(Chroma(lab)));
                         }
             return veiled;
         }
 
-        /// Before the fight a player stands in his start and looks at the hall: what closes it is a thin mist, and every paint
-        /// is seen through it nearly as it is. (The Godot game's red glow fails this.)
+        /// Before the fight a player stands in his start and looks at the hall: what closes it is a thin mist, every paint is seen
+        /// through it nearly as it is, and what is dark there is dark, not grey. (The Godot game's red glow fails this.)
         [Test]
         public void ClosedStart_LetsTheHallBeSeen()
         {
             List<string> veiled = VeiledPaints(MapStyle.Of(MapStyle.CARGO_CAGE));
             Assert.That(veiled, Is.Empty, string.Join("\n", veiled));
             Assert.That(VeiledPaints(GodotRow.Row), Is.Not.Empty, "the measure itself");
+            using (var b = new Built(MapStyle.Of(MapStyle.CARGO_CAGE)))
+                foreach (float time in new[] { 0f, 1.3f, 2.9f, 5.1f })
+                    Assert.That(Bright(ThroughTheGate(Vector3.zero, 0.4f, time)), Is.LessThan(40f), "black behind it at " + S(time) + " s");
         }
 
         /// The curtain can be seen all the same: over its foot it lifts even the light floor by 6 steps or more, and the line on
