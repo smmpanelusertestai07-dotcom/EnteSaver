@@ -645,7 +645,10 @@ notes, OFF by default; deployed only on the owner's go)
     paid player left out at START; room_kicked: a player the host took out of his open room); a
     room started (room_start: the roster but the host); a room won or lost (room_won with the
     prize, room_lost); a withdrawal the cron returned late (wd_late); a gift (gift: the receiver); a
-    recovery (moved_away: the old account). The admin panel's moves, the same way: CREDIT THIS
+    recovery (moved_away: the old account); a cup (cup_prize: every player whose place won diamonds,
+    with how many; cup_won: place 1 of a cup without a prize; cup_soon, no coin move: once a cup, as
+    its check-in opens, who has a place or waits and has not checked in). The admin panel's moves,
+    the same way: CREDIT THIS
     ORDER (paid), BONUS TO ALL (bonus_all: every open account), FORCE REFUND (room_refund), ADD and
     MINUS (coins_add; coins_minus, or diamonds_minus from the WINNING wallet), a withdrawal's PAID,
     REJECT and BOUNCED (wd_paid, wd_back, wd_bounced), and DELETE of a player whose withdrawal waits
