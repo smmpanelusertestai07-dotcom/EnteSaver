@@ -1439,21 +1439,20 @@ namespace WolfArena.UI.Tests
             var view = Make();
             Assert.That(view.NoticeLine.style.width.value.value, Is.EqualTo(LobbyRules.NoticeW(null)));
             view.Process(0.016);                    // (shown: placed on the canvas the lobby was built for, 16:9)
-            float shift = LobbyRules.TabShift(VIEW.x, SearchTab.TAB_W);
-            Assert.That(shift, Is.EqualTo(136f), "16:9: right of the wallet bar");
-            Assert.That(view.Search.style.marginLeft.value.value, Is.EqualTo(-170f + shift));
-            Assert.That(view.NoticeLine.style.width.value.value,
-                Is.EqualTo(LobbyRules.NoticeW(new[] { VIEW.x * 0.5f - 170f + shift })), "the notice line runs up to the tab");
+            float left = VIEW.x + InboxButton.LEFT - 8f - SearchTab.TAB_W;
+            Assert.That(left, Is.EqualTo(666f), "16:9: between the man's head and the letters' button");
+            Assert.That(view.Search.style.marginLeft.value.value, Is.EqualTo(left - 640f));
+            Assert.That(view.NoticeLine.style.width.value.value, Is.EqualTo(LobbyRules.NoticeW(new[] { left })), "the notice line runs up to the tab");
             online.Searching = "";
             view.Process(0.016);
             Assert.That(view.NoticeLine.style.width.value.value, Is.EqualTo(LobbyRules.NoticeW(null)));
-            // a 19.5:9 screen: the tab stays centred
+            // a 19.5:9 screen: beside his head, where the warm-up's plate under it begins too
             view.PlaceTopTabs(1560f);
-            Assert.That(view.Search.style.marginLeft.value.value, Is.EqualTo(-170f));
+            Assert.That(view.Search.style.marginLeft.value.value, Is.EqualTo(108f).Within(0.01f));
             online.Searching = "quick";
             view.Search.Begin(null);
             view.PlaceTopTabs(1560f);
-            Assert.That(view.Search.style.marginLeft.value.value, Is.EqualTo(-170f), "shown too");
+            Assert.That(view.Search.style.marginLeft.value.value, Is.EqualTo(108f).Within(0.01f), "shown too");
         }
 
         [Test]

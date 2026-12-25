@@ -95,3 +95,7 @@ What six players of a test app saw (25 December):
   BAR   Godot's ScrollContainer                       UiScroll.Follow: a list's bar is measured in the frame its rows change, not in the next one: a
       short page after a long one never shows the long one's bar.
   Tests: Tests/UI/UiKitControlsTests.cs.
+  HEAD  scripts/lobby_coins.gd keep_tabs_clear        LobbyRules.SearchLeft: the search tab stands beside the player's head, where the warm-up's
+      plate under it begins too (WarmUpOffer.BESIDE), clear of the wallets and of the letters' button. Godot's hangs in the middle of a
+      wide screen, over his face.
+  Tests: Tests/UI/LobbyRulesTests.cs (TheSearchTabStandsBesideTheMansHead), LobbyTests.cs.

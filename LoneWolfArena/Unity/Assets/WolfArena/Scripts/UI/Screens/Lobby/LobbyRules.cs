@@ -366,6 +366,15 @@ namespace WolfArena.UI
         /// wallet bar."</summary>
         public static float TabShift(float screenW, float w) => Math.Max(0f, BAR_X + BAR_W + 8f - (screenW - w) * 0.5f);
 
+        /// <summary>The search tab begins this far right of the player's man, as the plate that hangs under it (WarmUpOffer.BESIDE, of 720
+        /// units): his face stays in sight. Godot's stands in the middle, over his head.</summary>
+        public const float SEARCH_BESIDE = WarmUpOffer.BESIDE * 720f;
+
+        /// <summary>The left edge of the search tab `w` wide on a screen `screenW` wide, the man at `heroX` of it (LineupRules.HeroX): beside
+        /// his head, but clear of the wallets at its left and of the letters' button at its right.</summary>
+        public static float SearchLeft(float screenW, float w, float heroX)
+            => Math.Max(BAR_X + BAR_W + 8f, Math.Min(screenW * heroX + SEARCH_BESIDE, screenW + InboxButton.LEFT - 8f - w));
+
         /// <summary>notice_w: "The notice line's width: NOTICE_W, or up to 8 px short of the left edge of a top tab
         /// shown (`tab_lefts`), never narrower than the wallets."</summary>
         public static float NoticeW(IReadOnlyList<float> tabLefts)

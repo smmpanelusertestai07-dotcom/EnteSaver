@@ -203,8 +203,11 @@ namespace WolfArena.UI
         /// </summary>
         void SyncLineup(bool force)
         {
+            bool was = lineupOn;
             lineupOn = Lineup != null && Lineup.MemberCount > 0 && !Wardrobe.IsOpenOn(this);
             Lineup?.SyncLineup(lineupOn, force);
+            if (lineupOn != was)
+                PlaceTopTabs();             // (the search tab stands beside the man)
         }
 
         /// <summary>

@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Game.Online;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
@@ -227,8 +228,8 @@ namespace WolfArena.UI
         /// The search tab hangs over everything the lobby opens (WARDROBE, PROFILE, SETTINGS, popups), so the search
         /// stays in sight and its X in reach while the player looks around: SearchLayer (full rect, touches pass)
         /// holds a full-rect holder kept clear of a camera cutout with the tab in it. LobbyCoins.keep_tabs_clear:
-        /// the tab moves right on a screen too narrow for it to clear the wallet bar, and the notice line runs up to
-        /// the tab while it shows (PlaceTopTabs).
+        /// the tab stands clear of the wallet bar (the search tab beside the man's head: LobbyRules.SearchLeft), and the notice line runs up
+        /// to the tab while it shows (PlaceTopTabs).
         /// </summary>
         void BuildSearchLayer()
         {
@@ -247,9 +248,9 @@ namespace WolfArena.UI
             searchHolder.RegisterCallback<GeometryChangedEvent>(_ => PlaceTopTabs());     // (holder.resized)
         }
 
-        /// <summary>keep_tabs_clear's place: the search tab shifted right of the wallet bar (LobbyRules.TabShift) and
-        /// the notice line's width up to it while it shows (LobbyRules.NoticeW), on a holder laid out
-        /// (GeometryChangedEvent) or a tab shown or hidden.</summary>
+        /// <summary>keep_tabs_clear's place: the search tab beside the man's head (LobbyRules.SearchLeft), the room's right of the wallet
+        /// bar (TabShift), and the notice line's width up to the one that shows (LobbyRules.NoticeW), on a holder laid out
+        /// (GeometryChangedEvent), a tab shown or hidden, or the line-up come or gone (he stands further left in it).</summary>
         void PlaceTopTabs()
         {
             if (searchHolder == null)
@@ -265,10 +266,8 @@ namespace WolfArena.UI
         {
             if (Search == null)
                 return;
-            float tw = SearchTab.TAB_W;
-            float shift = LobbyRules.TabShift(holderW, tw);
-            Search.style.marginLeft = -tw * 0.5f + shift;
-            tabLeft[0] = holderW * 0.5f - tw * 0.5f + shift;
+            tabLeft[0] = LobbyRules.SearchLeft(holderW, SearchTab.TAB_W, LineupRules.HeroX(lineupOn));
+            Search.style.marginLeft = tabLeft[0] - holderW * 0.5f;      // (anchored to the middle)
             bool roomShown = false;
             if (RoomTab != null)
             {
