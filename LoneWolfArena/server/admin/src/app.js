@@ -18,7 +18,7 @@ import { answer, bounced, claim, withdrawals } from './withdrawals.js';
 import { block, coins, remove, unblock, user, users } from './users.js';
 import { creditOrder, ledger, orders, refundUpi, settleOrder } from './books.js';
 import { refundRoom, rooms } from './rooms.js';
-import { cup, cups, holdCup, makeCup, offCup, outOfCup } from './cups.js';
+import { cup, cups, holdCup, makeCup, offCup, outOfCup, payCup } from './cups.js';
 import { getSettings, resetSetting, setSetting } from './runtime.js';
 import { log } from './log.js';
 import { banPlayer, clearReports, liftBan, report, reports } from './reports.js';
@@ -75,6 +75,7 @@ const API = new Map([
   ['POST cups/off', [offCup]],
   ['POST cups/out', [outOfCup]],
   ['POST cups/hold', [holdCup]],
+  ['POST cups/pay', [payCup]],
   ['GET settings', [getSettings]],
   ['POST settings', [setSetting]],
   ['POST settings/reset', [resetSetting]],

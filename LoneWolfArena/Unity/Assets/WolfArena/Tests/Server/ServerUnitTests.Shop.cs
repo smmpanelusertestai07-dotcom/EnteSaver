@@ -202,6 +202,39 @@ namespace WolfArena.Server.Tests
             api.DropOrder();
         }
 
+        /// Not in Godot: the orders the server said nothing about are counted (the COINS page then says that nothing could be checked),
+        /// and a payment is told once, whoever hears of it first (its PAY page, left meanwhile, or this check).
+        [Test]
+        public void AnOrderNobodyAnsweredForIsCountedAndAPaymentIsToldOnce()
+        {
+            using var env = new ServerUrlEnv(TestServer);
+            ServerApi api = Api();
+            api.OrderPath = ORDER_TEST;
+            api.KeepOrder(Dict("oid", OID_A, "coins", 1L, "inr", "1.00", "pack", "p1"));
+            clock.UnixMs += 5;
+            api.KeepOrder(Dict("oid", OID_B, "coins", 10L, "inr", "10.00", "pack", "p10"));
+            var added = new List<long>();
+            api.CoinsAdded += added.Add;
+            long unheard = -1;
+            foreach ((int code, string err, long n) in new[] { (500, "server", 2L), (429, "slow", 2L), (404, "none", 0L) })
+            {
+                http.Answer(code, Dict("ok", false, "err", err));
+                http.Answer(code, Dict("ok", false, "err", err));
+                api.CheckOrders(_ => unheard = api.OrdersUnheard);
+                Assert.That(unheard, Is.EqualTo(n), err);
+            }
+            http.Answer(200, Dict("ok", true, "state", "pending"));
+            http.Answer(200, Dict("ok", true, "state", "paid", "coins", 1L, "balance", 201L));
+            http.Answer(200, Dict("ok", true, "coins", 201L, "ledger", List()));
+            api.TellAdded(OID_A, 1);
+            Assert.That(added, Is.EqualTo(new[] { 1L }), "the PAY page he left heard it first");
+            long paid = -1;
+            api.CheckOrders(n => paid = n);
+            Assert.That((paid, api.OrdersUnheard), Is.EqualTo((1L, 0L)));
+            Assert.That(added, Is.EqualTo(new[] { 1L }), "told once");
+            api.DropOrder();
+        }
+
         /// check_orders on a closed account (403 "closed" or "blocked"): nothing asked and done never said (the COINS
         /// page says the account is closed instead); the order stays open.
         [Test]

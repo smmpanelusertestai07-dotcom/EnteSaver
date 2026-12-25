@@ -23,6 +23,8 @@ namespace WolfArena.Server
         Room,
         /// The game's download page (ServerApi.UpdateUrl).
         Update,
+        /// A cup's page (its id).
+        Cup,
     }
 
     /// <summary>One message of the INBOX, cleaned.</summary>
@@ -139,22 +141,25 @@ namespace WolfArena.Server
             return rows;
         }
 
-        /// The page a message leads to, and the paid room's id for a room (`tid`, else ""). What this game does not know, the
-        /// owner's messages' "inbox" too, leads nowhere: no address ever opens from here.
-        public static NoteGo GoOf(string go, out string tid)
+        /// The page a message leads to, and which one: the paid room's or the cup's id (`id`, else ""). What this game does not know,
+        /// the owner's messages' "inbox" too, leads nowhere: no address ever opens from here.
+        public static NoteGo GoOf(string go, out string id)
         {
-            tid = "";
+            id = "";
             switch (go)
             {
                 case "coins": return NoteGo.Coins;
                 case "tx": return NoteGo.Transactions;
                 case "update": return NoteGo.Update;
             }
-            const string ROOM = "room:";
-            if (go == null || !go.StartsWith(ROOM, StringComparison.Ordinal) || !IsRoomId(go.Substring(ROOM.Length)))
+            // "room:" or "cup:", and an id of the same kind behind it
+            int at = go == null ? -1 : go.IndexOf(':');
+            if (at < 0 || !IsRoomId(go.Substring(at + 1)))
                 return NoteGo.None;
-            tid = go.Substring(ROOM.Length);
-            return NoteGo.Room;
+            NoteGo page = go.StartsWith("room:", StringComparison.Ordinal) ? NoteGo.Room : go.StartsWith("cup:", StringComparison.Ordinal) ? NoteGo.Cup : NoteGo.None;
+            if (page != NoteGo.None)
+                id = go.Substring(at + 1);
+            return page;
         }
 
         /// A paid room's id: 16 lower-case hex digits (server/src/util.js TID_RE).

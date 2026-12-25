@@ -185,6 +185,23 @@ namespace WolfArena.Server
             },
         };
 
+        // The same in the test-world build with money (CoinsTexts.TestMoney): its world pays nothing out, and has no team.
+        static readonly Dictionary<string, string[]> TEST_HELP = new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            ["payment"] = new[]
+            {
+                HELP["payment"][0],
+                HELP["payment"][1],
+                "Still no coins? Test app: tell the person who gave you the app. Keep the UTR number.",
+            },
+            ["withdraw"] = new[]
+            {
+                "Test app: no money is sent. Soon after your request it is REJECTED and your diamonds come back.",
+                "COINS, TRANSACTIONS shows REQUESTED, then REJECTED.",
+                HELP["withdraw"][2],
+            },
+        };
+
         public const int WORDS_MIN = 10;                // characters (code points) of a message as cleaned...
         public const int WORDS_MAX = 500;               // (src/support.js WORDS_MIN, WORDS_MAX)
         public const int DEVICE_MAX = 60;               // (its DEVICE_MAX)
@@ -203,11 +220,14 @@ namespace WolfArena.Server
         public const string LOADING = NotesRules.LOADING;
         public const string OFF_TEXT = "SUPPORT OPENS SOON.";
         public const string OFF_SUB = "Then you can write to us here and read our answer.";
+        /// .. and in the test-world build with money (CoinsTexts.TestMoney), where nobody answers here: whom he tells.
+        public static string OffText() => CoinsTexts.TestMoney ? CoinsTexts.TEST_TELL : OFF_TEXT;
+        public static string OffSub() => CoinsTexts.TestMoney ? CoinsTexts.TEST_UTR : OFF_SUB;
         public const string NO_INTERNET = "NO INTERNET: YOUR QUESTIONS COULD NOT BE LOADED.";
         public const string FAILED = "YOUR QUESTIONS COULD NOT BE LOADED. TRY AGAIN LATER.";
         /// An account whose coins moved to another phone (RESTORE COINS there): this phone's is closed, and nobody can write from
         /// here. What the COINS page says then: where to write, and what to do when it was somebody else.
-        public const string MOVED = CoinsTexts.MOVED_TEXT;
+        public static string MOVED => CoinsTexts.MovedText();
 
         /// The foot of SUPPORT's first page: who answers complaints about the game (`officer`: the PRIVACY POLICY's grievance officer)
         /// and the mail address for them, once there is one (`contact`: CoinsTexts.CONTACT).
@@ -277,8 +297,14 @@ namespace WolfArena.Server
         public static string WordsHeadOf(string topic) => topic == "privacy" ? WORDS_HEAD_PRIVACY : topic == "idea" ? WORDS_HEAD_IDEA : WORDS_HEAD;
 
         /// The lines that solve most cases of a topic at once (none for an unknown one).
-        public static IReadOnlyList<string> HelpOf(string topic) =>
-            topic != null && HELP.TryGetValue(topic, out string[] lines) ? lines : Array.Empty<string>();
+        public static IReadOnlyList<string> HelpOf(string topic)
+        {
+            if (topic == null)
+                return Array.Empty<string>();
+            if (CoinsTexts.TestMoney && TEST_HELP.TryGetValue(topic, out string[] test))
+                return test;
+            return HELP.TryGetValue(topic, out string[] lines) ? lines : Array.Empty<string>();
+        }
 
         // ------------------------------------------------------------------ the words
 
@@ -414,7 +440,7 @@ namespace WolfArena.Server
             {
                 case "payment" when kind == "buy" && id.StartsWith("WA", StringComparison.Ordinal):
                     string inr = e.Get("order") is GDict o ? o.Get("inr") as string ?? "" : "";
-                    string coins = GStr.Format("%d COINS", d);
+                    string coins = CoinsTexts.Coins(d);
                     return new SupportPick { Ref = id, Title = inr != "" ? inr + " FOR " + coins : coins, State = ServerApi.TxStatus(e.Get("state") as string), At = at };
                 case "withdraw" when (kind == "withdraw" || kind == "withdraw_back") && id.StartsWith("WD", StringComparison.Ordinal):
                     string state = e.Get("withdrawal") is GDict w ? w.Get("state") as string ?? "" : "";
@@ -481,7 +507,7 @@ namespace WolfArena.Server
             {
                 a.Off = NotesRules.IsOff(err, code);
                 a.Shut = err == "blocked" || err == "closed";
-                a.Text = a.Off ? OFF_TEXT : NotesRules.FailedText(err, code, NoAnswer.Line(NO_INTERNET), FAILED);
+                a.Text = a.Off ? OffText() : NotesRules.FailedText(err, code, NoAnswer.Line(NO_INTERNET), FAILED);
                 return a;
             }
             a.OpenMax = Said(data, "open_max", OPEN_MAX);

@@ -9,6 +9,8 @@
 --                were written to paid_coins, and an 'admin' row moved them to the balance)
 --   payouts_off  withdrawals whose diamonds were not taken once, or came back though it was not refused
 -- (players, coins and in_rooms are only to be read.) tools/check_bought.sql does the same for accounts.bought_paise.
+-- Once a cup with an entry was made (migration 0026), coins_off here is minus what the cups hold and what the game kept of
+-- them: tools/check_cups.sql counts these too, and there it must be 0.
 --   npx wrangler d1 execute wolf-arena --remote --command="$(cat tools/check_money.sql)"
 -- (--command and "=": why, says tools/check_bought.sql.) It works on every database from migration 0012 on: before
 -- 0017 pay_orders has no column settled, and the name below then means the 0 that now carries.
