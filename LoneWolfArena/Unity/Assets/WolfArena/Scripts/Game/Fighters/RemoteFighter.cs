@@ -42,11 +42,12 @@ namespace WolfArena.Game
         public const int HELD_GRACE_MS = RemotePack.HELD_GRACE_MS;
 
         /// <summary>
-        /// UNITY ONLY: two more flags of a state (RemotePack's, past the body's facing: a Godot phone reads them as nothing):
-        /// its player reloads, and throws a grenade (from the throw to the grenade leaving the hand). The match server tells
+        /// UNITY ONLY: three more flags of a state (RemotePack's, past the body's facing: a Godot phone reads them as nothing):
+        /// its player reloads, throws a grenade (from the throw to the grenade leaving the hand), and has rounds left in what he
+        /// reloads. The match server tells
         /// them of every fighter; the Godot game's phone-to-phone states do not, so its opponent never reloads.
         /// </summary>
-        public const long RELOADING = 1 << 17, THROWING = 1 << 18;
+        public const long RELOADING = 1 << 17, THROWING = 1 << 18, ROUNDS_LEFT = 1 << 19;
 
         const long NotHeld = -1000000;          // _held_ms.get(index, -1000000)
 
@@ -274,7 +275,10 @@ namespace WolfArena.Game
             // UNITY ONLY: its reload and its throw, as they begin (as the online match shows them)
             bool reload = (flags & RELOADING) != 0, thrown = (flags & THROWING) != 0;
             if (reload && (drew || !netReload))
-                Drawn?.PlayReload((float)Weapon().Def.Reload);
+            {
+                WeaponDef def = Weapon().Def;
+                Drawn?.PlayReload((float)def.Reload, (flags & ROUNDS_LEFT) != 0 && def.Reload > 0.0 ? (float)(def.ReloadShort / def.Reload) : 1f);
+            }
             if (thrown && !netThrow)
                 PlayThrow();
             netReload = reload;

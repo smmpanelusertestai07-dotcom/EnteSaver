@@ -164,7 +164,10 @@ namespace WolfArena.Core.Rules.Character
             pitchScale = (1.0 - 0.7 * proneAmt) * (1.0 - 0.8 * Math.Max(carry, sprintAmt));
             Work.Step(pendingEquip != null, Healing, delta, now);
             Flinch.Step(delta);
+            bool loading = Loading.On;
             Loading.Step(delta, now, Work.InHands);
+            if (loading && !Loading.On && Tree.ShotActive(CharacterAnimTree.ShotReload))
+                Tree.FadeOut(CharacterAnimTree.ShotReload);     // (rounds left: done before the clip is)
             // Both hands on the gun, low or up, standing, running or lying; not with no gun in them (between the one on his
             // back and his fists the hand has a long way).
             holdWeight = GMath.MoveToward(holdWeight, GunShown() ? 1.0 : 0.0, delta * (Work.Stow > 0.0 ? 6.0 : 8.0));
@@ -256,15 +259,16 @@ namespace WolfArena.Core.Rules.Character
         }
 
         /// play_reload(seconds): the upper-body reload stretched to the weapon's reload time. Its clip only keeps the time: the
-        /// hands load the gun in its own way (GunLoading; the model draws that and not the clip).
-        public void PlayReload(double seconds, double now)
+        /// hands load the gun in its own way (GunLoading; the model draws that and not the clip). `over`: the share of the seconds
+        /// at which it is done (rounds left in the magazine: nobody pulls the bolt).
+        public void PlayReload(double seconds, double now, double over = 1.0)
         {
             if (!treeActive)
                 return;
             double length = Tree.ClipLength(CharacterAnimTree.Reload);
             Tree.ShotScale[CharacterAnimTree.ShotReload] = GMath.Clampf(length / Math.Max(seconds, 0.3), 0.4, 3.0);
             Tree.Fire(CharacterAnimTree.ShotReload);
-            Loading.Begin(HasWeapon ? GunLoads.Of(WeaponId) : null, seconds, now);
+            Loading.Begin(HasWeapon ? GunLoads.Of(WeaponId) : null, seconds, now, over);
         }
 
         /// play_heal(on): the heal's loop on the upper body (the kit in the left hand: the model's), the gun on the back. A

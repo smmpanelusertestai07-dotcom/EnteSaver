@@ -69,6 +69,20 @@ namespace WolfArena.Core.Rules.Map
         public GVec3 ZoneCenter { get; }
         public float ZoneStartRadius { get; }
 
+        /// m: a start room behind the hall's end wall, its depth and half its width (map_builder.gd AL_D, AL_HW; alike in every hall).
+        const float START_DEEP = 6f, START_HALF = 3f;
+
+        /// m from the zone's first middle to the hall's farthest floor: a corner of the hall, or of a start room (rules.js
+        /// zoneStartFor's, RoundRules.ZoneStartFor).
+        public double FarthestFloor
+        {
+            get
+            {
+                double end = (double)HX + START_DEEP, side = Math.Abs((double)SpawnA.z) + START_HALF;
+                return Math.Max(Math.Sqrt((double)HX * HX + (double)HZ * HZ), Math.Sqrt(end * end + side * side));
+            }
+        }
+
         /// The ground it covers, Godot X / Z (the minimap's picture).
         public GRect2 Rect { get; }
 

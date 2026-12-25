@@ -582,7 +582,7 @@ namespace WolfArena.Game.Online
             {
                 OnlineGun held = OnlineGuns.Of(w);
                 if (held != null && !held.Infinite)
-                    m.PlayReload((float)held.Reload);
+                    m.PlayReload((float)held.Reload, held.ReloadOver((f.Flags & OtherFlags.RoundsLeft) != 0));
             }
             else if (p.Reload && !reload && f.Knocked)
                 m.StopReload();                 // (knocked down while he loaded: FighterBase.Knock)
@@ -843,7 +843,7 @@ namespace WolfArena.Game.Online
             {
                 OnlineGun held = OnlineGuns.Of(p.Weapon);
                 if (held != null && !held.Infinite)
-                    m.PlayReload((float)held.Reload);
+                    m.PlayReload((float)held.Reload, held.ReloadOver((me.Hand == MatchKit.Side ? me.SideMag : me.GunMag) > 0));
             }
             else if (p.Reload && !reload && me.Knocked)
                 m.StopReload();
