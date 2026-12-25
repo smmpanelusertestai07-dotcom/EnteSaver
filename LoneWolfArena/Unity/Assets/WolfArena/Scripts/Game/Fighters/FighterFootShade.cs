@@ -22,9 +22,9 @@ namespace WolfArena.Game
         /// A fighter's who is out goes in this time (s).
         public const float OUT_S = 0.25f;
         /// How dark its middle is, for each graphics level.
-        public static readonly float[] DARK = { 0.55f, 0.35f, 0.35f, 0.35f };
-        /// How wide it is across the body and along it (m), standing, crouched and lying.
-        public static readonly Vector2 STANDS = new Vector2(0.75f, 0.55f), CROUCHES = new Vector2(0.9f, 0.8f), LIES = new Vector2(0.7f, 1.8f);
+        public static readonly float[] DARK = { 0.65f, 0.4f, 0.4f, 0.4f };
+        /// How wide it is across the body and along it (m), standing, crouched and lying: half of that is dark, so both feet stand in it.
+        public static readonly Vector2 STANDS = new Vector2(1f, 0.75f), CROUCHES = new Vector2(1.15f, 1f), LIES = new Vector2(0.9f, 2.1f);
 
         // the ground under each is asked for every third picture, in turns, or once he is this far from where it was
         const int EVERY = 3;
