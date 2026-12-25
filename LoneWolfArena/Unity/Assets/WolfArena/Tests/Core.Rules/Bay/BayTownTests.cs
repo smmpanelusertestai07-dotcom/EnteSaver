@@ -1,0 +1,176 @@
+// The match on the big map played by numbers alone: the ways, what lies on the ground, and whole matches of twenty to their end.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Text;
+using NUnit.Framework;
+using WolfArena.Core.Rules.Combat;
+using WolfArena.Core.Rules.Motion;
+
+namespace WolfArena.Core.Rules.Bay.Tests
+{
+    public class BayTownTests
+    {
+        static BayMap Map => BayMapTests.Map();
+
+        /// <summary>A body of numbers: HP and things, no scene.</summary>
+        sealed class Numbers : IBayBody
+        {
+            readonly BayTown town;
+            public double Rounds;                                                 // magazines left
+            public double Water;
+            public Numbers(BayTown town) => this.town = town;
+            public void Read(BayMan m)
+            {
+                m.Fed = Rounds > 0.0;
+                m.Full = Rounds >= 5.0;
+            }
+            public void Hurt(BayMan m, double amount, BayMan by, bool head)
+            {
+                m.Hp -= by != null ? amount * BayLoot.Armour(m, head) : amount;
+                if (by == null)
+                    Water += amount;
+                else if (by.Body is Numbers n)
+                    n.Rounds -= 0.045;
+                if (m.Hp <= 0.0)
+                    town.Fall(m, by, by == null ? "zone" : "");
+            }
+            public void Take(BayMan m, int i)
+            {
+                BayThing t = town.Loot.Things[i];
+                town.Loot.Gone(i);
+                switch (t.Kind)
+                {
+                    case BayKind.Gun:
+                        Rounds += 2.0;
+                        if (m.GunA == "") m.GunA = t.Gun;
+                        else if (m.GunB == "") m.GunB = t.Gun;
+                        else if (BayLoot.GunWorth(m.GunA) < BayLoot.GunWorth(m.GunB)) m.GunA = t.Gun;
+                        else m.GunB = t.Gun;
+                        break;
+                    case BayKind.Rounds: Rounds += 2.0; break;
+                    case BayKind.Medkit: m.Medkits += t.Count; break;
+                    case BayKind.Vest: m.Vest = t.Level; break;
+                    case BayKind.Helmet: m.Helmet = t.Level; break;
+                    case BayKind.Wall: m.Walls += t.Count; break;
+                    default: m.Grenades += t.Count; break;
+                }
+            }
+            public void Heal(BayMan m)
+            {
+                m.Medkits--;
+                m.Hp = Math.Min(200.0, m.Hp + FighterRules.HEAL_AMOUNT);
+            }
+        }
+
+        internal static IBayBody New(BayTown town) => new Numbers(town);
+
+        internal static BayTown Play(ulong seed, int level, int yours, out double ms, List<string> log = null, MotionWorld walls = null)
+        {
+            var town = new BayTown(Map, seed);
+            if (walls != null)
+                town.Clear = (a, b) => !walls.RayHits(a, b, MotionWorld.LayerWorld);
+            town.Land();
+            foreach (BayMan m in town.Men)
+            {
+                m.Body = new Numbers(town);
+                m.Level = m.Index == 0 ? yours : level;
+            }
+            if (log != null)
+                town.Out += (m, by, cause) => log.Add(town.Clock.ToString("0") + "s #" + m.Place + " " + m.Index + (by != null ? " by " + by.Index : " " + cause) + " in " + town.Map.PlaceAt(m.At.x, m.At.z));
+            var t = Stopwatch.StartNew();
+            int n = 0;
+            for (; town.Winner == null && n < 60 * 700; n++)
+                town.Step(1 / 60.0);
+            ms = t.Elapsed.TotalMilliseconds / n;
+            return town;
+        }
+
+        [Test]
+        public void AWayLeadsFromEachLandingToEachPlaceAndRoundWhatIsGone()
+        {
+            var water = new BayWater(Map, 2);
+            var ways = new BayWays(Map, water);
+            var path = new int[200];
+            int on = 0, most = 0;
+            foreach (int g in ways.Stands)
+                on += g > 0 ? 1 : 0;
+            Assert.Greater(on, 20, "no point stands on a bridge or bank");
+            foreach (BaySpot l in Map.Landings)
+                for (int f = 0; f < 9; f++)
+                {
+                    BayPlace p = BayPlaces.Of(Map, f);
+                    int a = ways.Nearest(new GVec3(l.X, l.Y, l.Z), water), b = ways.Nearest(new GVec3(p.X, 7.8f, p.Z), water);
+                    int n = ways.Find(a, b, water, path);
+                    Assert.Greater(n, 3, "no way to " + p.Name);
+                    Assert.AreEqual(a, path[0]);
+                    Assert.AreEqual(b, path[n - 1]);
+                    for (int i = 1; i < n; i++)
+                        Assert.GreaterOrEqual(Array.IndexOf(Map.WayTo, path[i], Map.WayFrom[path[i - 1]], Map.WayFrom[path[i - 1] + 1] - Map.WayFrom[path[i - 1]]), 0);
+                    most = Math.Max(most, ways.Looked);
+                }
+            water.Set(300);
+            for (int i = 0; i < Map.Ways.Length; i++)
+                if (ways.Stands[i] > 0 && water.Gone(ways.Stands[i]))
+                    Assert.IsFalse(ways.Open(i, water));
+            TestContext.WriteLine("most points looked at " + most + ", points on what goes " + on);
+        }
+
+        [Test]
+        public void WhatLiesOnTheGroundIsDrawnBySharesAndTheKeepHasTheBest()
+        {
+            var water = new BayWater(Map, 2);
+            var a = new BayLoot(Map, water, 11);
+            var b = new BayLoot(Map, water, 11);
+            var count = new int[7];
+            int best = 0;
+            for (int i = 0; i < a.Count; i++)
+            {
+                Assert.AreEqual(b.Things[i].Gun, a.Things[i].Gun);
+                Assert.AreEqual(b.Things[i].X, a.Things[i].X);
+                count[(int)a.Things[i].Kind]++;
+                if (a.Things[i].Kind == BayKind.Gun)
+                {
+                    Assert.IsTrue(Weapons.DEFS.ContainsKey(a.Things[i].Gun));
+                    best += BayLoot.GunWorth(a.Things[i].Gun) == 3 ? 1 : 0;
+                }
+            }
+            Assert.That(count[0], Is.InRange(30, 48), "guns");
+            Assert.That(count[1], Is.InRange(60, 75), "rounds");
+            Assert.AreEqual(30, count[2], "med kits");
+            Assert.AreEqual(15, count[3], "walls");
+            Assert.AreEqual(15, count[4], "grenades");
+            Assert.That(best, Is.InRange(9, 20));
+        }
+
+        [Test]
+        public void TwelveWholeMatchesEndInTimeAndNobodyIsLeftStanding()
+        {
+            MotionWorld walls = Map.NewWorld();
+            var table = new StringBuilder("seed level | end | 15 left 10 left 5 left 2 left | by water | walked | you | searches | ms a step\n");
+            int ten = 0;
+            for (ulong seed = 1; seed <= 12; seed++)
+            {
+                int level = (int)((seed - 1) % 3);
+                var log = new List<string>();
+                BayTown t = Play(seed, level, 0, out double ms, log, walls);
+                Assert.IsNotNull(t.Winner, "nobody has won " + seed + ": " + t.Alive);
+                Assert.Less(t.Clock, 620.0);
+                double At(int left) => Array.Find(t.Men, m => m.Place == left + 1).OutAt;
+                int water = 0;
+                double walked = 0;
+                foreach (BayMan m in t.Men)
+                {
+                    water += m.OutCause == "zone" ? 1 : 0;
+                    walked += m.Walked;
+                }
+                ten += level == 0 && t.Men[0].Place <= 10 ? 1 : 0;
+                table.AppendLine(seed + " " + level + " | " + t.Clock.ToString("0") + " | " + At(15).ToString("0") + " " + At(10).ToString("0") + " " + At(5).ToString("0") + " " + At(2).ToString("0")
+                    + " | " + water + " | " + (walked / 20).ToString("0") + " | #" + t.Men[0].Place + " k" + t.Men[0].Kills + " | " + t.Searches + " | " + ms.ToString("0.000"));
+                if (seed <= 1 && Environment.GetEnvironmentVariable("WA_BAY_LOG") == "1")
+                    table.AppendLine(string.Join("\n", log));
+            }
+            TestContext.WriteLine(table.ToString());
+        }
+    }
+}
