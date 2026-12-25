@@ -451,6 +451,31 @@ namespace WolfArena.UI.Hud.Tests
             }
         }
 
+        /// <summary>The water takes HP many times a second: with VIBRATION's row for damage on it is felt as often as it is heard.</summary>
+        [Test]
+        public void TheWaterIsFeltAsOftenAsItIsHeard()
+        {
+            var phone = new Phone();
+            Services.Register<IPlatform>(phone);
+            try
+            {
+                hud.OnDamaged(1f, Vector3.zero, false, null);
+                Assert.AreEqual(0, phone.Buzzes, "off for a new install");
+                game.Settings["vibrate_damage"] = true;
+                hud.Process(1f);
+                for (int k = 0; k < 10; k++)
+                {
+                    hud.OnDamaged(1f, Vector3.zero, false, null);
+                    hud.Process(0.1f);
+                }
+                Assert.AreEqual(2, phone.Buzzes, "ten times in a second: felt at once, and again after 0.8 s");
+            }
+            finally
+            {
+                Services.Reset();
+            }
+        }
+
         [Test]
         public void AGunshotAlertNeedsTheSettingAndAnotherShooterInRange()
         {

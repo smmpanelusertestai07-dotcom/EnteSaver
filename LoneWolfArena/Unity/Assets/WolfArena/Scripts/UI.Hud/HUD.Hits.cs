@@ -245,6 +245,7 @@ namespace WolfArena.UI.Hud
                 {
                     hurtSoundT = 0.8;
                     Play("hurt", -10.0, Range(0.95, 1.05));
+                    Vibrate(25, "damage");
                 }
                 return;
             }
