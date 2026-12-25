@@ -134,11 +134,13 @@ namespace WolfArena.UI
 
         // DrawHero's scratch: the lobby draws them every frame and allocates nothing.
         static readonly Vector2[] heroPts = new Vector2[5];
+        static readonly Color[] heroCols = new Color[5];
         static readonly Vector2[] heroOutline = new Vector2[6];
         static readonly List<Vector2> wave = new List<Vector2>(WAVE_STEPS * WAVES_MAX + 1), heroWater = new List<Vector2>(WAVE_STEPS * WAVES_MAX + 3);
 
         /// <summary>
-        /// The big button's plate for a button of `size`, into `ci`: the plate in one colour, the water at its foot (the
+        /// The big button's plate for a button of `size`, into `ci`: the plate in one colour (the teal one is lit from above:
+        /// ACCENT_TOP at its upper edge, ACCENT where the water stands), the water at its foot (the
         /// plate's darker tone under a wave that wanders slowly to the right), the thin light line of the wave, the outline.
         /// Pressed it is darker, disabled darker still and its water stands.
         /// </summary>
@@ -148,20 +150,34 @@ namespace WolfArena.UI
             Color plate = style == "light" ? LIGHT : style == "dark" ? UiColor.WithAlpha(CARD, 0.95f) : ACCENT;
             Color water = style == "light" ? UiColor.Darkened(LIGHT, 0.16f) : style == "dark" ? UiColor.WithAlpha(INK, 0.95f) : ACCENT_EDGE;
             Color line = style == "light" ? UiColor.WithAlpha(INK, 0.35f) : ACCENT_LINE;
+            bool lit = style == "primary";
+            Color top = lit ? ACCENT_TOP : plate;
             if (b.Disabled)
             {
                 plate = UiColor.Darkened(plate, 0.35f);
+                top = UiColor.Darkened(top, 0.35f);
                 water = UiColor.Darkened(water, 0.35f);
                 line = UiColor.WithAlpha(line, line.a * 0.35f);
             }
             else if (b.ButtonPressed || b.LooksHeld)
             {
-                plate = UiColor.Darkened(plate, style == "primary" ? TEAL_PRESSED : 0.12f);
+                plate = UiColor.Darkened(plate, lit ? TEAL_PRESSED : 0.12f);
+                top = UiColor.Darkened(top, TEAL_PRESSED);
                 water = UiColor.Darkened(water, 0.12f);
             }
             var r = new Rect(Vector2.zero, size);
             HeroPoints(r, HeroCut(size.y), heroPts);
-            ci.DrawColoredPolygon(heroPts, plate);
+            if (lit)
+            {
+                // (one slope over the whole plate that is ACCENT at the water's height: the same colour in every triangle of it)
+                float level = size.y * (float)(1.0 - HERO_WATER);
+                for (int i = 0; i < 5; i++) heroCols[i] = Color.LerpUnclamped(top, plate, heroPts[i].y / level);
+                ci.DrawPolygon(heroPts, heroCols);
+            }
+            else
+            {
+                ci.DrawColoredPolygon(heroPts, plate);
+            }
             double t = b.Disabled ? 0.0 : (UiTime.TicksMs / 1000.0 - b.T0) / HERO_WAVE_S;
             WavePoints(wave, 0.0, size.x, size.y * (1.0 - HERO_WATER), size.y * 0.035, size.y * 1.6, t);
             heroWater.Clear();

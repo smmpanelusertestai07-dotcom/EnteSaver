@@ -83,21 +83,20 @@ namespace WolfArena.App.Tests
         }
 
         /// <summary>Of Light(): the last ones, on colours not yet linear.</summary>
-        const int PAINTED = 3;
+        const int PAINTED = 2;
 
         /// <summary>Every number the light in the hall has: the lamps', the sun's, the ambient light's, the haze's, the sky's, that of the
-        /// painted card behind the yard with its clouds, and of the wolf on the wall.</summary>
+        /// painted card behind the yard with its clouds.</summary>
         float[] Light()
         {
             var of = new float[stage.Lights.Length + 3 + PAINTED];
             for (int i = 0; i < stage.Lights.Length; i++)
                 of[i] = stage.Lights[i].intensity;
-            of[of.Length - 6] = stage.Sun.intensity;
-            of[of.Length - 5] = Shader.GetGlobalVector(MapLook.AmbientHorizonId).x;
-            of[of.Length - 4] = Shader.GetGlobalVector(MapLook.FogColorId).y;
-            of[of.Length - 3] = stage.Sky.GetVector("_Curves").z;
-            of[of.Length - 2] = stage.Backdrop.transform.Find("Skyline").GetComponent<Renderer>().sharedMaterial.GetVector("_BaseColor").x;
-            of[of.Length - 1] = stage.Backdrop.transform.Find("YardEmblem").GetComponent<Renderer>().sharedMaterial.GetVector("_BaseColor").x;
+            of[of.Length - 5] = stage.Sun.intensity;
+            of[of.Length - 4] = Shader.GetGlobalVector(MapLook.AmbientHorizonId).x;
+            of[of.Length - 3] = Shader.GetGlobalVector(MapLook.FogColorId).y;
+            of[of.Length - 2] = stage.Sky.GetVector("_Curves").z;
+            of[of.Length - 1] = stage.Backdrop.transform.Find("Skyline").GetComponent<Renderer>().sharedMaterial.GetVector("_BaseColor").x;
             return of;
         }
 
@@ -119,7 +118,7 @@ namespace WolfArena.App.Tests
             for (int i = stage.Lights.Length; i < was.Length - PAINTED; i++)
                 Assert.That(now[i], Is.EqualTo(LobbyStage.DARK_YARD * was[i]).Within(1e-4f), "the yard's light " + (i - stage.Lights.Length));
             for (int i = was.Length - PAINTED; i < was.Length; i++)
-                Assert.That(now[i], Is.GreaterThan(0f).And.LessThan(0.6f * was[i]), "the sky, the card behind the yard, the wolf on the wall");
+                Assert.That(now[i], Is.GreaterThan(0f).And.LessThan(0.6f * was[i]), "the sky, the card behind the yard");
             Assert.That(stage.Aura.Shown, Is.False, "nobody has the aura in a match");
             Assert.That(LobbyStage.HeroYaw, Is.EqualTo(1.25f + Mathf.PI).Within(0.05f), "half way round after half the time");
             Frames(1.6);

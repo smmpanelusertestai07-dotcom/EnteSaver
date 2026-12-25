@@ -152,10 +152,11 @@ namespace WolfArena.App
             RainNear?.SetActive(effects && graphics >= 1);
         }
 
-        /// <summary>The yard's own life, `delta` seconds further: the lamp flickers now and then, while it rains. Allocates
-        /// nothing.</summary>
+        /// <summary>The yard's own life, `delta` seconds further: the shade under the shoes follows the feet, and the lamp flickers
+        /// now and then, while it rains. Allocates nothing.</summary>
         public void StepYard(float delta)
         {
+            StepShoes();
             if (flickerFor < 0f)
             {
                 flickerIn -= delta;

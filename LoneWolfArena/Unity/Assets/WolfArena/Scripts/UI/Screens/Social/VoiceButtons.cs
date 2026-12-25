@@ -1,7 +1,8 @@
 // Social lane: the voice controls of the lobby, ported from scripts/voice_buttons.gd (NetVoice is net_voice.gd's port):
 //  - the lobby's pill (LobbyPill, "VoicePill"): a small dark pill [mic | speaker] where the lobby says (SocialEnv.PillPlace:
 //    in the group's line-up beside the player's name plate, alone at the left over the chat strip), else under the
-//    player's character (SocialEnv.HeroScreenPoint); hidden with the wardrobe or PROFILE open. A mic tap opens MIC MODE:
+//    player's character (SocialEnv.HeroScreenPoint); hidden with the wardrobe or PROFILE open, and while there is nobody to
+//    talk to (no lobby group, no custom room). A mic tap opens MIC MODE:
 //    OFF / ALL / GROUP and a PUSH TO TALK tick box (unticked by default); a speaker tap opens OFF / ALL / GROUP. The chosen
 //    item is yellow, a tap outside closes the popup. Under the modes: the players of the voice channel, each with a MUTE
 //    switch (kept until it is lifted; a blocked player is always muted) and a speaking mark. With PUSH TO TALK and the mic on
@@ -137,6 +138,8 @@ namespace WolfArena.UI
         public const float LIFT = 0.12f;                  // the pill's height over the character's feet (model units: the lobby's HeroScreenPoint)
         public static readonly Vector2 ITEM = new Vector2(78f, 70f);
         public static readonly Vector2 TALK = new Vector2(84f, 44f);    // the lobby's TALK beside the pill (PUSH TO TALK)
+        /// <summary>How long the pill takes to come and to go (s).</summary>
+        public const double FADE_S = 0.15;
         public const int OPEN_GRACE_MS = 300;             // a popup ignores the rest of the tap that opened it (phones send a tap twice)
 
         static readonly string[] FONT_STATES = { "font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color" };
@@ -278,6 +281,12 @@ namespace WolfArena.UI
         public static bool TalkWanted() =>
             Voice.PushToTalk() && Voice.MicMode() != NetVoice.OFF && Voice.Channel() == "group";
 
+        /// <summary>Whether the pill is wanted: somebody is there to talk to (a lobby group or a custom room), or the note that the
+        /// microphone was refused still runs. A player alone has nothing to do with it (not as in Godot).</summary>
+        bool Wanted() => noteT > 0.0 || !string.IsNullOrEmpty(Voice.Channel());
+
+        double seen, drawnSeen = 1.0;       // how much of the pill is there (0 .. 1)
+
         /// <summary>_set_talk: TALK held (on) or let go.</summary>
         public void SetTalk(bool on)
         {
@@ -307,6 +316,14 @@ namespace WolfArena.UI
             bool on = hero.HasValue && !(s.Env.WardrobeOpen != null && s.Env.WardrobeOpen());
             if (s.Profile.Layer != null)
                 on = false;
+            bool wanted = on && Wanted();
+            seen = !on ? 0.0 : wanted ? Math.Min(seen + delta / FADE_S, 1.0) : Math.Max(seen - delta / FADE_S, 0.0);
+            on = wanted || seen > 0.0;       // (alone again: it fades where it stands)
+            if (seen != drawnSeen)
+            {
+                drawnSeen = seen;
+                style.opacity = (float)seen;
+            }
             Vector2? beside = on ? s.Env.PillPlace?.Invoke() : null;       // (the group's line-up: beside the hero's name plate)
             if (on && !beside.HasValue && s.Env.PillWaits != null && s.Env.PillWaits())
                 on = false;                  // (the lobby's first picture: its place comes with the first layout)
@@ -327,7 +344,7 @@ namespace WolfArena.UI
             }
             if (UiLayout.IsVisible(this) != on)
                 UiLayout.SetVisible(this, on);
-            bool talkOn = on && TalkWanted();
+            bool talkOn = wanted && on && TalkWanted();
             if (UiLayout.IsVisible(Talk) != talkOn)
                 UiLayout.SetVisible(Talk, talkOn);
             if (talking && !talkOn)

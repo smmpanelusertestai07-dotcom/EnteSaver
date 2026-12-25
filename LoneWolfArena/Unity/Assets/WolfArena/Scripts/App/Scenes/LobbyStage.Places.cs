@@ -1,5 +1,5 @@
 // The empty places in the lobby (Unity's own: alone, the Godot game's hero stands in an empty yard): two pale round platforms
-// left and right behind him, half as bright as a friend's, each with a small teal plus over it, so one sees that somebody may
+// left and right behind him, half as bright as a friend's, each with a small cream plus over it, so one sees that somebody may
 // come. The lobby lays a button over each (Lobby.Lineup.cs) that does what ADD does. They are gone while a friend stands beside
 // him and under WARDROBE. One mesh a part for the two of them: three draws.
 using UnityEngine;
@@ -19,7 +19,7 @@ namespace WolfArena.App
         public static readonly Color PLACE_COLOR = new Color(0.86f, 0.93f, 0.9f, RING_ALPHA * 0.5f);
 
         /// <summary>The plus: its colour, its middle's height, its size and how thick its bars are (m).</summary>
-        public static readonly Color PLUS_COLOR = UiKit.ACCENT;
+        public static readonly Color PLUS_COLOR = UiColor.WithAlpha(UiKit.AMBER, 0.85f);
         public const float PLUS_Y = 0.42f, PLUS_SIZE = 0.2f, PLUS_BAR = 0.05f;
 
         // the ring on the plate and the light inside it, from its middle out (as RING_OFFSETS)

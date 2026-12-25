@@ -289,6 +289,10 @@ namespace WolfArena.UI
         /// member's GroupWaitLeader in PLAY's place and the greyed MatchingPlate during a search.</summary>
         void BuildRightColumn(VisualElement root)
         {
+            var bed = new Canvas2D { name = "FootBed", pickingMode = PickingMode.Ignore };
+            bed.Draw += DrawFootBed;
+            UiKit.Anchor(bed, LobbyRules.FOOT_LEFT, 1f, 1f, 1f, -FOOT_BED.x, -FOOT_BED.y, 0f, 0f);
+            root.Add(bed);
             FootBar = new VisualElement { name = "FootBar", pickingMode = PickingMode.Ignore };
             UiKit.Anchor(FootBar, LobbyRules.FOOT_LEFT, 1f, LobbyRules.FOOT_RIGHT, 1f, 0f, -LobbyRules.FOOT_GAP - LobbyRules.FOOT_H,
                 0f, -LobbyRules.FOOT_GAP);
@@ -316,6 +320,42 @@ namespace WolfArena.UI
             UiLayout.SetVisible(MatchingPlate, false);
             PutInFoot(MatchingPlate);
             RefreshMode();
+        }
+
+        /// <summary>The dark bed behind the bar: how far it begins left of it and how high it is (px), and how dark it is at the
+        /// screen's foot. PLAY and the mode's words stand out from the bright wet ground.</summary>
+        public static readonly Vector2 FOOT_BED = new Vector2(68f, 168f);
+        /// <summary>... it is this dark where the bar begins, FOOT_BED_RISE px under its own upper edge.</summary>
+        public const float FOOT_BED_BAR = 0.7f, FOOT_BED_RISE = 60f;
+        public const float FOOT_BED_DARK = 0.9f;        // (the screen mixes light, not numbers: a bright ground needs this much)
+
+        // nothing at its upper edge and at its left one, dark from the bar's upper edge to the screen's foot
+        public static void DrawFootBed(ICanvas2D ci)
+        {
+            var s = ci.Size;
+            Bed(ci, 0f, FOOT_BED_RISE, 0f, FOOT_BED_BAR, s.x);
+            Bed(ci, FOOT_BED_RISE, s.y, FOOT_BED_BAR, FOOT_BED_DARK, s.x);
+        }
+
+        // one strip of the bed from y0 to y1, `a0` and `a1` dark there: its left end fades out, the rest is even
+        static void Bed(ICanvas2D ci, float y0, float y1, float a0, float a1, float w)
+        {
+            Color none = UiColor.WithAlpha(UiKit.INK, 0f), up = UiColor.WithAlpha(UiKit.INK, a0), down = UiColor.WithAlpha(UiKit.INK, a1);
+            veilPts[0] = new Vector2(0f, y0);
+            veilPts[1] = new Vector2(FOOT_BED.x, y0);
+            veilPts[2] = new Vector2(FOOT_BED.x, y1);
+            veilPts[3] = new Vector2(0f, y1);
+            veilCols[0] = veilCols[3] = none;
+            veilCols[1] = up;
+            veilCols[2] = down;
+            ci.DrawPolygon(veilPts, veilCols);
+            veilPts[0] = new Vector2(FOOT_BED.x, y0);
+            veilPts[1] = new Vector2(w, y0);
+            veilPts[2] = new Vector2(w, y1);
+            veilPts[3] = new Vector2(FOOT_BED.x, y1);
+            veilCols[0] = veilCols[1] = up;
+            veilCols[2] = veilCols[3] = down;
+            ci.DrawPolygon(veilPts, veilCols);
         }
 
         /// <summary>PLAY's place, the bar's right part.</summary>
@@ -372,7 +412,7 @@ namespace WolfArena.UI
                 var c = ci.Size * 0.5f;
                 bool hot = b.IsHovered() || b.IsPressed() || Dialogs.SizeBox != null;
                 UiKit.HeroPoints(new Rect(c.x - 23f, c.y - 25f, 46f, 50f), 8f, modePts);
-                ci.DrawColoredPolygon(modePts, UiColor.WithAlpha(UiKit.INK, b.IsPressed() ? 0.95f : 0.78f));
+                ci.DrawColoredPolygon(modePts, UiColor.WithAlpha(UiKit.INK, b.IsPressed() ? 0.85f : 0.55f));
                 HudDraw.Icon(ci, HudDraw.Tex("v_team_" + TeamType()), c, new Vector2(40f, 40f), hot ? UiKit.ACCENT_LINE : UiKit.TEXT);
             });
             UiKit.Anchor(SizeBoxButton, 1f, 0f, 1f, 1f, -TEAM_ICON_W - FOOT_UNDER, 0f, -FOOT_UNDER, 0f);
@@ -390,6 +430,9 @@ namespace WolfArena.UI
 
         /// <summary>The mode's two lines end before this (px from the bar's left end; the longest: "Cargo Cage  ·  Bot: Normal").</summary>
         public const float MODE_WORDS = 204f;
+
+        /// <summary>How soon after the words the plate's colour is gone from the picture (px).</summary>
+        public const float SIGN_FALL = 60f;
 
         static readonly Vector2[] modePts = new Vector2[5], signLine = new Vector2[6], veilPts = new Vector2[4];
         static readonly Color[] veilCols = new Color[4];
@@ -413,7 +456,7 @@ namespace WolfArena.UI
             ci.DrawColoredPolygon(modePts, UiKit.CARD);
             DrawModeArt(ci, mode, new Rect(from, 0f, s.x - from, s.y), type);
             Veil(ci, from, words, s.y, 1f, 0.8f);
-            Veil(ci, words, s.x, s.y, 0.8f, 0.15f);
+            Veil(ci, words, Mathf.Min(words + SIGN_FALL, s.x), s.y, 0.8f, 0.05f);       // (then the picture is clear)
             if (held)
                 ci.DrawColoredPolygon(modePts, new Color(0f, 0f, 0f, 0.2f));
             UiKit.HeroPoints(new Rect(4f, 4f, s.x - FOOT_UNDER - 8f, s.y - 12f), cut - 2f, modePts);

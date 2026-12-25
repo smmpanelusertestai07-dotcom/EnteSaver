@@ -74,8 +74,8 @@ namespace WolfArena.UI
             UiKit.Anchor(Arrow, 1f, 0.30f, 1f, 0.30f, -40f, 0f, 0f, 72f);
             Arrow.AddThemeFontOverride("heavy");
             Arrow.AddThemeFontSizeOverride(26);
-            Arrow.AddThemeColorOverride("font_color", UiKit.ACCENT);
-            var st = UiKit.Chamfer(new Color(0.02f, 0.02f, 0.025f, 0.7f), 8, 1, UiColor.WithAlpha(UiKit.ACCENT, 0.6f), 0f, new[] { "tl", "bl" });
+            Arrow.AddThemeColorOverride("font_color", UiKit.TEXT);         // (teal is what goes: PLAY)
+            var st = UiKit.Chamfer(new Color(0.02f, 0.02f, 0.025f, 0.7f), 8, 1, UiColor.WithAlpha(UiKit.TEXT, 0.35f), 0f, new[] { "tl", "bl" });
             foreach (string k in new[] { "normal", "hover", "pressed", "hover_pressed", "focus" })
                 Arrow.AddThemeStyleboxOverride(k, st);
             Arrow.Pressed += () =>

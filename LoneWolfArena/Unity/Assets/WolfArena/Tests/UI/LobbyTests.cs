@@ -673,6 +673,41 @@ namespace WolfArena.UI.Tests
                 }
         }
 
+        /// PLAY and the mode's words lie on a dark bed over the bright wet ground: nothing at its upper edge and its left one, dark at the
+        /// screen's foot, under the bar and never in a finger's way.
+        [Test]
+        public void ADarkBedLiesBehindPlay()
+        {
+            using var window = new GodotWindow(fonts, 1600, 720);
+            var view = new Lobby();
+            view.Ready(new Vector2(1600f, 720f));
+            window.Show(view);
+            window.LayOut();
+            var bed = view.Q<Canvas2D>("FootBed");
+            Assert.That(bed, Is.Not.Null);
+            Assert.That(bed.pickingMode, Is.EqualTo(PickingMode.Ignore));
+            Assert.That(bed.parent.IndexOf(bed), Is.LessThan(bed.parent.IndexOf(view.FootBar)), "behind the bar");
+            Rect at = bed.worldBound, bar = view.FootBar.worldBound;
+            Assert.That(at.xMin, Is.EqualTo(bar.xMin - Lobby.FOOT_BED.x).Within(0.6f), "it begins left of it");
+            Assert.That(at.yMin, Is.LessThan(bar.yMin - 30f), "and over it");
+            Assert.That(at.xMax >= bar.xMax && at.yMax >= bar.yMax, Is.True, "to the screen's corner");
+            var ci = new RecordingCanvas { Size = at.size };
+            Lobby.DrawFootBed(ci);
+            Assert.That(ci.Calls.Count, Is.EqualTo(4));
+            foreach (CanvasCall v in ci.Calls)
+            {
+                var p = (Vector2[])v["points"];
+                var c = (Color[])v["colors"];
+                for (int i = 0; i < p.Length; i++)
+                {
+                    float dark = p[i].x <= 0f || p[i].y <= 0f ? 0f : p[i].y >= at.height ? Lobby.FOOT_BED_DARK : Lobby.FOOT_BED_BAR;
+                    Assert.That(c[i], Is.EqualTo(UiColor.WithAlpha(UiKit.INK, dark)), "at " + p[i]);
+                }
+            }
+            Assert.That(at.yMin + Lobby.FOOT_BED_RISE, Is.EqualTo(bar.yMin).Within(12f), "dark from the bar's upper edge on");
+            Assert.That(Lobby.FOOT_BED_BAR, Is.InRange(0.6f, Lobby.FOOT_BED_DARK), "PLAY stands out from the bright ground beside it too");
+        }
+
         [Test]
         public void TheModesWordsReadOverTheBrightestPicture([Values("training", "lonewolf")] string mode, [Values(278f, 342f)] float w)
         {
@@ -682,6 +717,8 @@ namespace WolfArena.UI.Tests
             Assert.That(art, Is.GreaterThan(0), "the map's picture on the plate");
             var veils = ci.Calls.FindAll(c => c.Op == "draw_polygon");
             Assert.That(veils.Count, Is.EqualTo(2));
+            Assert.That(((Vector2[])veils[1]["points"])[1].x, Is.EqualTo(((Vector2[])veils[1]["points"])[0].x + Lobby.SIGN_FALL).Within(1e-3f), "after the words the picture is soon clear");
+            Assert.That(((Color[])veils[1]["colors"])[1].a, Is.LessThanOrEqualTo(0.05f));
             for (float x = 20f; x <= Lobby.MODE_WORDS; x += 6f)
             {
                 float cover = 1f;           // (left of the picture: the plate itself)
