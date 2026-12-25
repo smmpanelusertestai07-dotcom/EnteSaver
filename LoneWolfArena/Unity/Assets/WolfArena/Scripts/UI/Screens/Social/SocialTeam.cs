@@ -51,9 +51,6 @@ namespace WolfArena.UI
         VisualElement panelFrame;
         double slideT = -1.0;
         string sig = "";                      // what the panel shows now (drawn again only when it changes)
-        string invitedId = "";                // the friend the last GROUP INVITE went to
-        string invitedName = "";
-        Label invitedLabel;
         SlotPanel slotPanel;                  // the open TEAMS popup's panel
         readonly Vector2[] barPts = new Vector2[4];
         readonly Color[] barCols = new Color[4];
@@ -625,8 +622,12 @@ namespace WolfArena.UI
 
         // ---------------------------------------------------------------- invites
 
-        /// <summary>ask_friend: the GROUP INVITE goes to this friend (Cloud.group_invite; the social panel's "+"); then a
-        /// popup says INVITED &lt;NAME&gt; and, when it comes, their answer. One that cannot go out says so (a toast).</summary>
+        /// <summary>Whom this player has asked, and how it stands with each (the rows of the friends' panel show it).</summary>
+        public readonly SentInvites Sent = new SentInvites();
+
+        /// <summary>ask_friend: the GROUP INVITE goes to this friend (Cloud.group_invite; the social panel's "+"). Not as Godot, which
+        /// closed the list for a window with OK: his own row says it (Sent), and the next friend can be asked at once. One that
+        /// cannot go out says so (a toast).</summary>
         public void AskFriend(string id, string who)
         {
             if (!Link.GroupInvite(id))
@@ -634,54 +635,28 @@ namespace WolfArena.UI
                 s.Toast(GStr.Format("%s COULD NOT BE REACHED", who), "INVITE AGAIN WHEN THEY ARE ONLINE", null);
                 return;
             }
-            invitedId = id;
-            invitedName = who;
-            ShowInvited();
+            Sent.Ask(id, who);
+            s.Panel?.Refresh();
         }
 
-        /// <summary>_show_invited: the popup after an invite went out: INVITED &lt;NAME&gt;, then JOINED / DECLINED.</summary>
-        void ShowInvited()
-        {
-            UiBox v = s.Dialogs.OpenModal("GROUP INVITE", 640f);
-            invitedLabel = SocialKit.Wrapped(GStr.Format("INVITED %s", invitedName), 28, UiKit.ACCENT, "heavy", 560f);
-            invitedLabel.name = "GroupInvited";
-            invitedLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
-            v.AddChild(invitedLabel);
-            var t = SocialKit.Wrapped("They join your group when they accept. Nothing starts until you press PLAY.", 17, UiKit.TEXT_DIM, "semi", 560f);
-            t.style.unityTextAlign = TextAnchor.MiddleCenter;
-            v.AddChild(t);
-            var ok = UiKit.Button("OK", 22, "primary", new Vector2(240f, 56f));
-            ok.name = "GroupInvitedOk";
-            UiLayout.SetSizeFlagsHorizontal(ok, UiLayout.SIZE_SHRINK_CENTER);
-            ok.Pressed += s.Dialogs.CloseModal;
-            v.AddChild(ok);
-            FollowInvited();
-        }
-
-        /// <summary>_follow_invited: the invite's popup follows the answer: the friend in the group = JOINED.</summary>
+        // who has come is asked no more
         void FollowInvited()
         {
-            if (invitedId == "" || invitedLabel == null || !Alive(invitedLabel))
-                return;
             foreach (object o in Members())
-            {
-                if (o is GDict m && GV.Str(m.Get("id", "")) == invitedId)
-                {
-                    invitedLabel.text = GStr.Format("%s JOINED YOUR GROUP", invitedName);
-                    invitedId = "";
-                    return;
-                }
-            }
+                if (o is GDict m)
+                    Sent.Forget(GV.Str(m.Get("id", "")));
         }
 
-        /// <summary>on_answered: a declined (or unanswered) invite (SocialFriends hands Cloud.invite_answered on).</summary>
+        /// <summary>on_answered: a declined (or unanswered) invite (SocialFriends hands Cloud.invite_answered on): his row says so for a
+        /// moment; where the friends' panel is closed, a toast does.</summary>
         public void OnAnswered(bool accepted, string who)
         {
-            if (accepted || invitedName == "" || who != invitedName)
+            if (accepted || !Sent.Decline(who))
                 return;
-            invitedId = "";
-            if (invitedLabel != null && Alive(invitedLabel))
-                invitedLabel.text = GStr.Format("%s DECLINED", who);
+            if (s.Panel != null && s.Panel.Shown)
+                s.Panel.Refresh();
+            else
+                s.Toast(GStr.Format("%s DECLINED", who), "", null);
         }
 
         // ---------------------------------------------------------------- TEAMS

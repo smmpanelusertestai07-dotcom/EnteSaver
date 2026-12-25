@@ -118,6 +118,7 @@ namespace WolfArena.UI
                 UiLayout.SetVisible(Arrow, GameState.TEAMS_ONLINE && !Link.InRoom() && !(s.Env.WardrobeOpen != null && s.Env.WardrobeOpen()));
             if (listening && !Alive(list))
                 Unlisten();
+            StepAsked(delta);
             if (slideT >= 0.0 && frame != null)
             {
                 slideT += delta;
@@ -263,6 +264,9 @@ namespace WolfArena.UI
 
         void OnChanged() => refillDue = true;
 
+        /// <summary>The panel is open with its rows.</summary>
+        public bool Shown => Alive(list);
+
         /// <summary>refresh: the open panel's rows again, where the list was scrolled to; nothing is rebuilt while what
         /// they show (_signature) is the same.</summary>
         public void Refresh()
@@ -310,6 +314,7 @@ namespace WolfArena.UI
                     : (friends.Get(id) is GDict f ? GV.Str(f.Get("name", "")) : "");
                 sb.Append("|[").Append(id).Append(',').Append(Game.IsBlocked(id)).Append(',').Append(Game.IsFriend(id)).Append(',').Append(on)
                     .Append(',').Append(on && Link.PeerInMatch(id)).Append(',').Append(mates.Contains(id)).Append(',')
+                    .Append(s.Team == null ? 0 : (int)s.Team.Sent.Of(id)).Append(',')
                     .Append(GV.Str(card.Get("avatar", ""))).Append(',').Append(SocialTexts.Num(card.Get("level", 0L), 0)).Append(',')
                     .Append(Link.FriendAsked(id)).Append(',').Append(shown).Append(']');
             }
@@ -320,6 +325,7 @@ namespace WolfArena.UI
         /// filtered by the search; under the friends PLAYERS ONLINE (each with ADD FRIEND; a tap opens their card).</summary>
         void Fill()
         {
+            asked.Clear();
             var ids = new List<string>();
             var names = new Dictionary<string, string>(StringComparer.Ordinal);
             if (tab == "recent")
@@ -397,6 +403,53 @@ namespace WolfArena.UI
             }
         }
 
+        // the rows of those who are asked (not in Godot): the line under the three dots gets shorter as the question's time goes by, a pixel at
+        // a time; a change of what a row shows fills the list again
+        readonly List<(string id, VisualElement line)> asked = new List<(string id, VisualElement line)>();
+        int askedSeen;
+
+        void StepAsked(double delta)
+        {
+            SentInvites sent = s.Team?.Sent;
+            if (sent == null)
+                return;
+            sent.Step(delta);
+            if (sent.Changes != askedSeen)
+            {
+                askedSeen = sent.Changes;
+                refillDue = true;
+            }
+            for (int i = 0; i < asked.Count; i++)
+            {
+                float w = Mathf.Ceil(PLUS * sent.Share(asked[i].id));
+                if (asked[i].line.style.width.value.value != w)
+                    asked[i].line.style.width = w;
+            }
+        }
+
+        /// <summary>The side of a row's "+", and of the plate with three dots that takes its place while the question stands.</summary>
+        public const float PLUS = 56f, ASKED_LINE = 4f;
+
+        VisualElement AskedPlate(string id, string code)
+        {
+            var plate = new Canvas2D { name = "SocialAsked_" + code, pickingMode = PickingMode.Ignore };
+            plate.style.width = plate.style.height = PLUS;
+            plate.Draw += ci =>
+            {
+                ci.DrawColoredPolygon(UiKit.ChamferPoints(new Rect(Vector2.zero, ci.Size), 8f), UiColor.WithAlpha(UiKit.TEXT, 0.10f));
+                for (int i = -1; i <= 1; i++)
+                    HudDraw.Disk(ci, ci.Size * 0.5f + new Vector2(i * 12f, -1f), 3.2f, UiKit.TEXT_DIM);
+            };
+            var line = new UiColorRect { Color = SocialTexts.ASKED_MARIGOLD, pickingMode = PickingMode.Ignore };
+            line.style.position = Position.Absolute;
+            line.style.left = line.style.bottom = 0f;
+            line.style.height = ASKED_LINE;
+            line.style.width = Mathf.Ceil(PLUS * s.Team.Sent.Share(id));
+            plate.Add(line);
+            asked.Add((id, line));
+            return plate;
+        }
+
         /// <summary>_row: one player: picture, name, where they are, and the invite "+" (ADD FRIEND for a stranger).</summary>
         VisualElement Row(string id, string who)
         {
@@ -415,8 +468,11 @@ namespace WolfArena.UI
             bool on = Link.Peers.Has(id);
             bool playing = on && Link.PeerInMatch(id);
             List<string> mates = Link.GroupMemberIds();
-            string where = SocialTexts.Where(mates.Contains(id), playing, on);
-            var wl = UiKit.Label(where, 13, where == "ONLINE" ? SocialTexts.ONLINE_GREEN : UiKit.TEXT_DIM, "bold");
+            bool mate = mates.Contains(id);
+            SentInvites.State sent = mate || s.Team == null ? SentInvites.State.None : s.Team.Sent.Of(id);
+            string where = sent == SentInvites.State.Asked ? "INVITED" : sent == SentInvites.State.Declined ? "DECLINED" : SocialTexts.Where(mate, playing, on);
+            var wl = UiKit.Label(where, 13, sent != SentInvites.State.None ? SocialTexts.ASKED_MARIGOLD : mate ? UiKit.ACCENT
+                : where == "ONLINE" ? SocialTexts.ONLINE_GREEN : UiKit.TEXT_DIM, "bold");
             wl.name = "SocialWhere";
             col.AddChild(wl);
             if (!Game.IsFriend(id))
@@ -440,6 +496,13 @@ namespace WolfArena.UI
                         s.Toast("COULD NOT SEND THE REQUEST", "TRY AGAIN WHEN ONLINE", null);
                 };
                 row.AddChild(add);
+                return row;
+            }
+            if (sent == SentInvites.State.Asked)
+            {
+                VisualElement plate = AskedPlate(id, code);
+                UiLayout.SetSizeFlagsVertical(plate, UiLayout.SIZE_SHRINK_CENTER);
+                row.AddChild(plate);
                 return row;
             }
             var plus = UiKit.Button("+", 26, "primary", new Vector2(56f, 56f));

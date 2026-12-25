@@ -346,25 +346,26 @@ namespace WolfArena.UI.Tests
         public void InviteOut_InvitedThenJoinedOrDeclined_UnreachableSaysSo()
         {
             kit.Link.SetGroup("g4", (Me, "NEO WOLF 7"));
+            // (not as Godot, whose window over the list said it for one friend at a time: each friend's own row says it)
+            SentInvites sent = social.Team.Sent;
             social.Team.AskFriend(Id("ann"), "ANN");
-            Assert.That(kit.Link.GroupInvites, Is.EqualTo(new[] { Id("ann") }));
-            Assert.That(ModalText("GroupInvited"), Is.EqualTo("INVITED ANN"));
+            social.Team.AskFriend(Id("bob"), "BOB");
+            Assert.That(kit.Link.GroupInvites, Is.EqualTo(new[] { Id("ann"), Id("bob") }), "two side by side, a tap each");
+            Assert.That(dialogs.Modal, Is.Null, "no window");
+            Assert.That(sent.Of(Id("ann")) == SentInvites.State.Asked && sent.Of(Id("bob")) == SentInvites.State.Asked, Is.True);
             kit.Link.SetGroup("g4", (Me, "NEO WOLF 7"), (Id("ann"), "ANN"));
             kit.Link.FireGroup();
-            Assert.That(ModalText("GroupInvited"), Is.EqualTo("ANN JOINED YOUR GROUP"));
-            Tap("GroupInvitedOk");
-            Assert.That(dialogs.Modal, Is.Null);
+            Assert.That(sent.Of(Id("ann")), Is.EqualTo(SentInvites.State.None), "she is in the team");
 
-            social.Team.AskFriend(Id("bob"), "BOB");
             social.Team.OnAnswered(false, "SOMEONE ELSE");
-            Assert.That(ModalText("GroupInvited"), Is.EqualTo("INVITED BOB"), "another player's answer");
+            Assert.That(sent.Of(Id("bob")), Is.EqualTo(SentInvites.State.Asked), "another player's answer");
             social.Team.OnAnswered(false, "BOB");
-            Assert.That(ModalText("GroupInvited"), Is.EqualTo("BOB DECLINED"));
+            Assert.That(sent.Of(Id("bob")), Is.EqualTo(SentInvites.State.Declined));
+            Assert.That(ToastText(), Is.EqualTo("BOB DECLINED"), "the friends' panel is closed: a toast says it");
 
-            dialogs.CloseModal();
             kit.Link.GroupInviteOk = false;
             social.Team.AskFriend(Id("cat"), "CAT");
-            Assert.That(dialogs.Modal, Is.Null, "no popup for an invite that did not go out");
+            Assert.That(sent.Of(Id("cat")), Is.EqualTo(SentInvites.State.None), "an invite that did not go out");
             Assert.That(ToastText(), Is.EqualTo("CAT COULD NOT BE REACHED"));
             Assert.That(ToastCaption(), Is.EqualTo("INVITE AGAIN WHEN THEY ARE ONLINE"));
         }
@@ -907,9 +908,9 @@ namespace WolfArena.UI.Tests
                 env.Env.OpenChat(Id("fay"), "FAY", "");
                 Assert.That(other.Chat.Id, Is.EqualTo(Id("fay")), "OpenChat: the chat panel");
                 env.Env.AskFriendToGroup(Id("ann"), "ANN");
-                Assert.That(dialogs2.Modal.Q<Label>("GroupInvited").text, Is.EqualTo("INVITED ANN"), "the GROUP INVITE out");
+                Assert.That(other.Team.Sent.Of(Id("ann")), Is.EqualTo(SentInvites.State.Asked), "the GROUP INVITE out");
                 env.Env.InviteAnswered(false, "ANN");
-                Assert.That(dialogs2.Modal.Q<Label>("GroupInvited").text, Is.EqualTo("ANN DECLINED"));
+                Assert.That(other.Team.Sent.Of(Id("ann")), Is.EqualTo(SentInvites.State.Declined));
                 env.Env.OpenGroupCode();
                 Assert.That(dialogs2.Modal.Q<VisualElement>("CodePad"), Is.Not.Null, "the keypad");
                 kit.Link.GroupInviteIn = new GDict { ["id"] = Id("ann"), ["name"] = "ANN" };

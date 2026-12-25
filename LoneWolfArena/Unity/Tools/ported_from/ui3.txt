@@ -15,3 +15,9 @@ Lane ui3 (25 December 2026): the lobby's man lives. Not in the Godot game, or no
       brighter for 0.5 s, one nod of 0.45 s.
   Tests: Tests/Core.Rules/Character/CharacterClipsTests.cs, Tests/UI/HeroSpinTests.cs, WardrobeTests.cs, WardrobeRulesTests.cs,
   Tests/App/LobbyActsStageTests.cs.
+
+A team is filled without a window (not in the Godot game):
+  scripts/lobby_team.gd ask_friend, _show_invited, _follow_invited, on_answered      SocialTeam.AskFriend, SentInvites: no window
+      GROUP INVITE; the friend's own row says INVITED with three dots and a line that is empty after 25 s (Cloud's own time), then
+      IN YOUR TEAM, or DECLINED for 3 s; several friends are asked side by side.
+  Tests: Tests/UI/SentInvitesTests.cs, SocialGroupTests.cs, SocialPanelTests.cs.
