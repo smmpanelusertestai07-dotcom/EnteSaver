@@ -1286,6 +1286,7 @@ namespace WolfArena.Game.Tests.World
                 Effects.ParticleShare = 1.0;
                 Effects.HitSpark(ctx.transform, U(0f, 1.3f, -5f), U(0f, 0f, 1f), false, true);
                 Check(r.SplashSprites.Count(s => s.activeSelf) == 1, "the player's own hit has its glow");
+                Check(r.Bursts[r.Bursts.Count - 1].Material.renderQueue > r.SplashSprites[0].GetComponent<MeshRenderer>().sharedMaterial.renderQueue, "and its streaks fly over it");
             });
         }
 
@@ -1337,6 +1338,8 @@ namespace WolfArena.Game.Tests.World
                         Check(b.Sum(x => x.Amount) < 78 * share, "fewer than there were");
                         EffectBurst ball = b[0], flame = b[1], fire = b[2], smoke = b[3], sparks = b[4];
                         Check(b.Take(4).All(x => x.Puffs) && sparks.Streaks && b.All(x => !Effects.Adds(x.Material)), "soft puffs and streaks, drawn over the picture");
+                        int[] drawn = new[] { smoke, flame, fire, ball, sparks }.Select(x => x.Material.renderQueue).ToArray();
+                        Check(drawn.Zip(drawn.Skip(1), (x, y) => x < y).All(x => x), "the white ball over the fire, the fire over the smoke, the sparks over all: " + string.Join(", ", drawn));
                         // what a phone has to paint for it: less than for the 40, 20 and 18 puffs it was
                         double paint = b.Take(4).Sum(x => x.Amount * (double)x.Size.x * x.Size.x), was = (40 * 0.12 * 0.12 + 20 * 0.25 * 0.25 + 18 * 0.6 * 0.6) * share;
                         Check(paint < was, "less to paint: " + S(Math.Round(paint, 2)) + ", it was " + S(Math.Round(was, 2)));
@@ -1458,7 +1461,8 @@ namespace WolfArena.Game.Tests.World
                         Effects.Impact(ctx.transform, new Vector3(10f, 0f, 0f), Vector3.up, new Vector3(-3f, 1.3f, 0f));
                         Check(r.NextHole == hole + 1 && r.Bursts.Count == first + 1, "in the flood: no hole, no dust");
                         EffectBurst drops = r.Bursts[first];
-                        Check(drops.Puffs && drops.Amount == (share == 1.0 ? 5 : 3) && drops.Material.name == Puffs(Effects.WATER), "drops: " + S(drops.Amount));
+                        Check(drops.Puffs && drops.Amount == (share == 1.0 ? 5 : 4) && drops.Material.name == Puffs(Effects.WATER), "drops: " + S(drops.Amount));
+                        Check(drops.Size.x >= 0.12f && drops.VelocityMax > 3f, "big and high enough to be seen from ten metres");
                         NearV(GodotVec.ToUnity(drops.GodotEmittedAt), new Vector3(10f - 13f * WaterSurface.LEVEL / 1.3f, WaterSurface.LEVEL, 0f), "where the shot goes in", 1e-3);
                     }
                     Effects.ParticleShare = 1.0;
@@ -1475,6 +1479,7 @@ namespace WolfArena.Game.Tests.World
                     Effects.Explosion(ctx.transform, new Vector3(12f, 0.05f, 4f));
                     List<EffectBurst> b = r.Bursts.Skip(first).ToList();
                     Check(b[0].Material.name == Puffs(Effects.WATER) && b.Sum(x => x.Amount) < 78, "it throws up water: " + S(b.Sum(x => x.Amount)) + " pieces in all");
+                    Check(b.Count(x => x.Material.renderQueue > b[0].Material.renderQueue) == 2, "over the fire, under the white ball and the sparks");
                     List<GameObject> made = Added(r, before);
                     Check(made.All(g => g.name != "Burn") && made.Any(g => g.name == "BlastLight" && Mathf.Abs(g.transform.position.y - WaterSurface.LEVEL - 0.012f) < 1e-4f),
                         "no mark, and its light on the water");

@@ -156,16 +156,18 @@ namespace WolfArena.Game
             readonly Color color;
             readonly bool additive, billboard;
             readonly Texture2D tex;
+            readonly int over;
 
-            public Look(Color color, bool additive, Texture2D tex, bool billboard)
+            public Look(Color color, bool additive, Texture2D tex, bool billboard, int over = 0)
             {
+                this.over = over;
                 this.color = color;
                 this.additive = additive;
                 this.tex = tex;
                 this.billboard = billboard;
             }
 
-            public bool Equals(Look o) => color.Equals(o.color) && additive == o.additive && billboard == o.billboard
+            public bool Equals(Look o) => color.Equals(o.color) && additive == o.additive && billboard == o.billboard && over == o.over
                 && ReferenceEquals(tex, o.tex);
 
             public override bool Equals(object o) => o is Look look && Equals(look);
@@ -205,18 +207,23 @@ namespace WolfArena.Game
             return m;
         }
 
-        /// Mat's material for a burst of soft puffs (EffectBurst.Puffs), one a colour: its name ends with PUFFS.
-        public static Material PuffMat(Color color, bool additive)
+        /// Mat's material for a burst of soft puffs (EffectBurst.Puffs), one a colour: its name ends with PUFFS. over: so many places
+        /// behind the other see-through things in the order they are drawn in, so it lies over them.
+        public static Material PuffMat(Color color, bool additive, int over = 0)
         {
-            var look = new Look(color, additive, null, false);
+            var look = new Look(color, additive, null, false, over);
             if (!puffLooks.TryGetValue(look, out Material m) || m == null)
+            {
                 puffLooks[look] = m = NewMaterial(MatKey(color, additive, null, false) + PUFFS, color, additive, null, 2f);
+                m.renderQueue += over;
+            }
             return m;
         }
 
         public const string PUFFS = "|puffs";
 
-        /// The material of a burst of streaks (EffectBurst.Streaks), one for each colour of their edge: drawn over the picture, as a trail.
+        /// The material of a burst of streaks (EffectBurst.Streaks), one for each colour of their edge: drawn over the picture, as a trail,
+        /// and after a hit's glow and a blast's ball.
         public static Material StreakMat(Color edge)
         {
             var look = new Look(edge, false, null, false);
@@ -224,11 +231,13 @@ namespace WolfArena.Game
             {
                 streakLooks[look] = m = NewMaterial(MatKey(edge, false, null, false) + STREAKS, STREAK_CORE, false, null, 5f);
                 m.SetVector(ModulateId, new Vector4(edge.r, edge.g, edge.b, 1f));
+                m.renderQueue += STREAKS_OVER;
             }
             return m;
         }
 
         public const string STREAKS = "|streaks";
+        const int STREAKS_OVER = 5;
 
         /// The one material of the dark places under everybody's feet (FighterFootShade): black, drawn before all else one sees through.
         public static Material ShadeMat()
@@ -670,15 +679,15 @@ namespace WolfArena.Game
         /// Godot's; else it is drawn over it. puffs: soft round puffs as big as the boxes are long (dust, smoke, fire). wide:
         /// they start all over an upright plane of this half size and not at pos (EffectBurst.GodotWide, in Unity space). length: streaks
         /// so long along their way and size thick, bright in their middle and of this colour at their edge (EffectBurst.Streaks). least:
-        /// so many of them on LOW too. after: so many seconds from now.
+        /// so many of them on LOW too. after: so many seconds from now. fan: EffectBurst.Fan. over: PuffMat's.
         public static EffectBurst Burst(EffectsRunner parent, Vector3 pos, Vector3 normal, Color color, int amount,
             float speed, float size, double life, float gravity = -9.0f, bool adds = true, bool puffs = false, Vector3 wide = default,
-            float length = 0f, int least = 2, double after = 0.0, float fan = 0f)
+            float length = 0f, int least = 2, double after = 0.0, float fan = 0f, int over = 0)
         {
             int n = Math.Max((int)Math.Round(amount * ParticleShare, MidpointRounding.AwayFromZero), least);
             bool streaks = length > 0f;
             Vector3 at = GodotVec.ToGodot(pos), dir = GodotVec.ToGodot(normal), box = streaks ? new Vector3(size, length, size) : new Vector3(size, size, size * 3.0f);
-            Material mat = streaks ? StreakMat(color) : puffs ? PuffMat(color, adds) : Mat(color, adds);
+            Material mat = streaks ? StreakMat(color) : puffs ? PuffMat(color, adds, over) : Mat(color, adds);
             Vector3 from = GodotVec.ToGodot(wide);
             EffectBurst b = parent.TakeBurst(n);
             if (b != null)
@@ -754,7 +763,7 @@ namespace WolfArena.Game
                 if (water.LevelAt(into) > 0f)
                     at = new Vector3(into.x, water.Height, into.z);
             }
-            Burst(parent, at, Vector3.up, WATER, 5, 2.6f, 0.05f, 0.35, adds: false, puffs: true, least: 3);
+            Burst(parent, at, Vector3.up, WATER, 5, 3.2f, 0.14f, 0.4, adds: false, puffs: true, least: 4);
             long now = TicksMsec();
             if (now >= splashMs && now - splashMs < SPLASH_GAP_MS)
                 return;
@@ -1295,7 +1304,7 @@ namespace WolfArena.Game
             {
                 pos.y = water.Height;
                 water.Splash(pos, BLAST_SPLASH);
-                Burst(parent, pos, Vector3.up, WATER, 16, 8f, 0.2f, 0.7, adds: false, puffs: true);
+                Burst(parent, pos, Vector3.up, WATER, 16, 8f, 0.2f, 0.7, adds: false, puffs: true, over: 3);
                 Lay(parent, EffectsRunner.Kind.BlastLight, pos, Vector3.up, BLAST_LIGHT_M);
             }
             else if (Physics.Raycast(pos + Vector3.up * 0.2f, Vector3.down, out RaycastHit floor, 0.2f + LIGHTS_FROM, 1 << Layers.World,
@@ -1309,9 +1318,10 @@ namespace WolfArena.Game
                 if (floor.distance < 0.2f + BURNS_FROM && wide > BURN_M * 0.35f)
                     Lay(parent, EffectsRunner.Kind.Burn, floor.point, floor.normal, wide);
             }
-            Burst(parent, pos, Vector3.up, BLAST_BALL, 1, 0.01f, 1.0f, BLAST_BALL_S, 0f, adds: false, puffs: true, least: 1);
-            Burst(parent, pos, Vector3.up, BLAST_FLAME, 14, 7.0f, 0.3f, BLAST_FIRE_S, 0f, adds: false, puffs: true);
-            Burst(parent, pos, Vector3.up, BLAST_FIRE, wet ? 8 : 14, 4.5f, 0.27f, BLAST_FIRE_S * 0.8, 0f, adds: false, puffs: true);
+            // (one over the other: the smoke, the fire's outside, its inside, the water it throws up, the ball; the sparks over them all)
+            Burst(parent, pos, Vector3.up, BLAST_BALL, 1, 0.01f, 1.0f, BLAST_BALL_S, 0f, adds: false, puffs: true, least: 1, over: 4);
+            Burst(parent, pos, Vector3.up, BLAST_FLAME, 14, 7.0f, 0.3f, BLAST_FIRE_S, 0f, adds: false, puffs: true, over: 1);
+            Burst(parent, pos, Vector3.up, BLAST_FIRE, wet ? 8 : 14, 4.5f, 0.27f, BLAST_FIRE_S * 0.8, 0f, adds: false, puffs: true, over: 2);
             Burst(parent, pos + Vector3.up * 0.4f, Vector3.up, BLAST_SMOKE, 12, 2.4f, 0.5f, BLAST_SMOKE_S, 0.6f, adds: false, puffs: true, least: 8,
                 after: BLAST_SMOKE_AFTER);
             Burst(parent, pos, Vector3.up, BLAST_FIRE, 8, 12.0f, STREAK_WIDE, 0.5, -6.0f, adds: false, length: 0.4f);
