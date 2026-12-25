@@ -45,7 +45,8 @@ namespace WolfArena.App
             camera.clearFlags = CameraClearFlags.Skybox;       // map_builder.gd _build_environment: the map's sky
             Hud = ArenaEntry.NewHud?.Invoke(transform);
             GDict match = MatchToPlay();
-            Arena = Arena.CreateTeam(transform, GameMaps.Create(Maps.OfMatch(match)), camera, match, Hud);
+            int map = GameMaps.ToPlay(Services.TryGet(out GameState game) ? game : null, match);
+            Arena = Arena.CreateTeam(transform, GameMaps.Create(map), camera, match, Hud);
             Screens = new MatchScreens(this);
             Arena.Screens = Screens;
             FirstMoment.InMatch(this, Hud, () => Screens.ResultsView);

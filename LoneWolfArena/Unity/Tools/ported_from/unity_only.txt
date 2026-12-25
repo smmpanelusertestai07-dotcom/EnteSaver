@@ -647,9 +647,16 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 23 Dec): a second arena, COACH SHED,
   The match server's list and movement file come from the game: Tests/Net.Protocol/Match/MapExport.cs writes
   server/match/src/core/gen/map_coach.js and server/match/test/goldens/coach_motion.json (MapExportTests with
   WA_WRITE_FROM_UNITY=1); CARGO CAGE's two stay the Godot game's own (tools/match/make_match_data.gd).
+  Choosing the hall: TRAINING GROUND's page (UI/Screens/Lobby/ModePage.Halls.cs; the pick is kept while the game runs) and
+  the free room's form (RoomsScreen.Create.cs, the row MAP) show each hall as a picture with its name
+  (UI/Screens/Rooms/Halls.cs); the room's list, its card and its loading page name the hall it is played in. A room's pick
+  is the rules' key "map" (RoomRules.MAP), the last value of their line of text, written only for another hall than the
+  first: a game that does not know it reads the line as before. A paid room is played in the first. The match server
+  plays the pick when its setting MATCH_MAPS has that hall open and every phone in the room has it, else its own list.
   Tests: Tests/Core.Rules/Map/CoachShedTests.cs, MapsTests.cs, Tests/Net.Protocol/Match/MapExportTests.cs,
   MatchPredictionMapTests.cs (dotnet and EditMode); Tests/Game/World/CoachShedMapTests.cs, GameMapsTests.cs (EditMode);
-  Tests/App/OnlineMapSceneTests.cs (PlayMode); server/match/test/coach_shed.test.mjs.
+  Tests/App/OnlineMapSceneTests.cs, Tests/App/Arena/OfflineMapSceneTests.cs (PlayMode); server/match/test/coach_shed.test.mjs,
+  maps.test.mjs.
 DIFFERENT FROM GODOT (settings_panel.gd's frame rates, game.gd fps_options_for): the rate they are offered by
   Godot's DisplayServer.screen_get_refresh_rate() is the rate the phone's screen runs at now, and the Godot game asks the
   screen for nothing, so there it is the screen's own. Here Android's frame pacing asks for a screen that fits the game's

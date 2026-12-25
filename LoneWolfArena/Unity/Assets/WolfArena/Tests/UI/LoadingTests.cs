@@ -733,7 +733,7 @@ namespace WolfArena.UI.Tests
                 Rect arena = Of("MatchArena"), card = Of("MatchCard"), pct = Of("ProgressPct"), word = Of("ProgressStatus"), tip = Of("ProgressTip"),
                     water = Of("ProgressLine"), head = Of("TeachHead"), drawing = Of("TeachCard"), logo = Of("MatchLogo");
                 string at = topic + " at " + w + " x " + h + ": ";
-                Assert.That(page.Q<Label>("MatchArena").text, Is.EqualTo("CARGO CAGE"), "LobbyRules.ARENA");
+                Assert.That(page.Q<Label>("MatchArena").text, Is.EqualTo("CARGO CAGE"), "the first hall, till another is picked");
                 foreach (Rect r in new[] { arena, card, pct })
                     Assert.That(r.x, Is.EqualTo(Loading.EDGE_X).Within(1f), at + "one left edge");
                 Assert.That(arena.y, Is.GreaterThan(h * 0.45f), at + "in the lower half");

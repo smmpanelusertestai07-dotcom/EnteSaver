@@ -7,6 +7,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Server;
 
 namespace WolfArena.UI.Tests
@@ -235,7 +236,8 @@ namespace WolfArena.UI.Tests
             At(page, "RoomPin", x, y + 56f, 520f, 48f);
             At(page, "RoomGameMode", x, y + 112f, 520f, 56f);
             At(page, "RoomHelp_mode", x + 532f, y + 112f, 56f, 56f);
-            At(page, "RoomMap", x, y + 176f, 190f, 96f);
+            At(page, "RoomMap_1", x, y + 176f, 190f, 96f);
+            At(page, "RoomMap_2", x + 200f, y + 176f, 190f, 96f);
             At(page, "RoomMode_1", x, y + 280f, page.Q("RoomMode_1").worldBound.width, 56f);
             At(page, "RoomPlayers", x, y + 344f, 520f, 48f);
             foreach (string n in new[] { "RoomMode_1", "RoomMode_2", "RoomMode_4", "RoomPublic_yes", "RoomPublic_no" })
@@ -285,6 +287,37 @@ namespace WolfArena.UI.Tests
             var c = new PolyCanvas();
             draw(c);
             return c.Ops.ToArray();
+        }
+
+        /// The host picks the hall by its picture: every hall of the game is there with its name, the room's own ticked; the room's
+        /// rules say it. A paid room is played in the first, which every version has.
+        [Test]
+        public void TheHostPicksTheHallByItsPicture()
+        {
+            Open("room");
+            string Word(string tile)
+            {
+                var art = page.Q(tile).Q<Canvas2D>("MapArt");
+                art.Size = new Vector2(190f, 96f);
+                art.Rebuild();
+                Assert.That(art.Geometry.Texts.Count, Is.EqualTo(1), tile);
+                return art.Geometry.Texts[0].Text;
+            }
+            (object, object) On() => (UiLayout.GetMeta(page.Q("RoomMap_1"), "on", false), UiLayout.GetMeta(page.Q("RoomMap_2"), "on", false));
+            Assert.That(Named("RoomMap_"), Is.EqualTo(new[] { "RoomMap_1", "RoomMap_2" }));
+            Assert.That((Word("RoomMap_1"), Word("RoomMap_2")), Is.EqualTo(("CARGO CAGE", "COACH SHED")));
+            Assert.That(On(), Is.EqualTo(((object)true, (object)false)), "the first, till another is picked");
+            Assert.That(page.Flow.Draft.RulesFor("ME").Has(RoomRules.MAP), Is.False);
+            page.Q<UiButton>("RoomMap_2").EmitPressed();
+            window.LayOut();
+            Assert.That(On(), Is.EqualTo(((object)false, (object)true)));
+            Assert.That(page.Flow.Draft.RulesFor("ME")[RoomRules.MAP], Is.EqualTo(2L), "said in the rules the room opens with");
+            foreach (string tile in new[] { "RoomMap_1", "RoomMap_2" })
+                Assert.That(page.Q(tile).worldBound.xMax, Is.LessThan(page.Q("RoomHelp_mode").worldBound.xMax + 1f), tile + " stands in the form");
+            page.Flow.CreatePage(true);
+            window.LayOut();
+            Assert.That(Named("RoomMap_"), Is.EqualTo(new[] { "RoomMap_1" }), "a paid room");
+            Assert.That(page.Flow.Draft.RulesFor("ME").Has(RoomRules.MAP), Is.False);
         }
 
         /// A choice is a notched tag before its word, yellow when it is the one chosen (room_create.gd radio); a dropdown has its caret

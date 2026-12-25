@@ -66,10 +66,12 @@ namespace WolfArena.UI
             new KeyValuePair<string, string>("res://assets/ui/", "Art/UI/"),               // the ui lane's copies
             new KeyValuePair<string, string>("res://assets/textures/", "Art/Textures/"),   // the world lane's
             new KeyValuePair<string, string>(LOOK_DIR, "Art/Look/"),                       // the game's own pictures
+            new KeyValuePair<string, string>(MAP_DIR, "Art/map/"),                         // a hall's own picture lies with its models
         };
 
         /// <summary>The folder of the pictures that only this game has (Tools/look paints them), as texture(path) names it.</summary>
         public const string LOOK_DIR = "res://look/";
+        public const string MAP_DIR = "res://map/";
 
         /// <summary>ICON_DIR's folder as Unity has it, and the pictures asked for so far, by the path they were asked by.</summary>
         const string ICONS = "Art/UI/icons/";

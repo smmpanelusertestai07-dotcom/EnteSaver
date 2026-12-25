@@ -3,6 +3,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 
 namespace WolfArena.UI.Tests
 {
@@ -155,6 +156,11 @@ namespace WolfArena.UI.Tests
             card = Room(true);
             art.Rebuild();
             Assert.That(Texts(art), Does.Contain("2 / 2"), "drawn again: the room as it is then");
+            GDict rules = RoomRules.Classic(1);
+            rules[RoomRules.MAP] = 2L;
+            card["full_rules"] = rules;
+            art.Rebuild();
+            Assert.That(Texts(art)[0], Is.EqualTo("COACH SHED"), "the hall its host picked");
         }
 
         /// <summary>While a finger holds either button the row is drawn a little lighter (draw_row's is_pressed); a full

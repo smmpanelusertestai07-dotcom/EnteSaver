@@ -90,6 +90,8 @@ namespace WolfArena.UI
 
         /// <summary>Cloud.group: {} | {"gid", "leader", "members", "status", "mode", "size"} (+ "room" in a room).</summary>
         GDict Group { get; }
+        /// <summary>The rules of the custom room this phone is in, its host's (Cloud.RoomRulesNow; {} without one).</summary>
+        GDict RoomRulesNow { get; }
 
         /// <summary>Cloud.group_members(): [{"id", "name", "bundle", "leader", "me", "team", "slot"}], leader first.</summary>
         List<object> GroupMembers();

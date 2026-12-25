@@ -11,7 +11,7 @@ import { MODE, PROTO, S } from '../src/core/codec.js';
 import { NUMBERS_V } from '../src/core/gen/weapons.js';
 import { MatchRoom } from '../src/core/room.js';
 import { stepsOf } from '../src/core/steps.js';
-import { HostMatchmaker } from '../src/host/mm.js';
+import { HostMatchmaker, openMapsOf } from '../src/host/mm.js';
 import { FakeHost, Phone, claims } from './room_harness.mjs';
 
 const acc = (i) => i.toString(16).padStart(32, '0');
@@ -30,9 +30,9 @@ MAPS[YARD] = {
 };
 after(() => { delete MAPS[YARD]; });
 
-/** A matchmaker whose host's list says `maps` ({mode: [map, ...]}), and one account's ask of it. */
-function setup(maps) {
-  const host = { t: 1_000_000, rooms: 0, made: [], maps };
+/** A matchmaker whose host's list says `maps` ({mode: [map, ...]}; open: what a custom room may pick), and one account's ask of it. */
+function setup(maps, open) {
+  const host = { t: 1_000_000, rooms: 0, made: [], maps, open };
   host.now = () => host.t;
   host.roomId = (prefix) => `${prefix}${++host.rooms}`;
   host.code = () => String(100000 + host.rooms + host.made.length);
@@ -111,6 +111,28 @@ test('a custom room plays on a map every member\'s phone has', () => {
   ask(4, { code: next, mode: 0, team: 1 });
   assert.equal('map' in ask(3, { code: next, mode: 0, start: true, maps: [1, YARD] }), false);
   assert.equal(host.made[1].map, 1);
+});
+
+test('a custom room is played on the map its host picked: when it is open here and every phone has it', () => {
+  const start = (open, pick, first, second) => {
+    const { host, ask } = setup(undefined, open);
+    const code = ask(1, { code: 'new', mode: 0, maps: first, rules: { rounds: 3, map: pick } }).code;
+    ask(2, { code, mode: 0, team: 1, maps: second });
+    ask(1, { code, mode: 0, start: true, maps: first });
+    return host.made[0].map;
+  };
+  const both = [1, YARD];
+  assert.equal(start([1, YARD], YARD, both, both), YARD, 'picked, open, and on both phones');
+  assert.equal(start(undefined, YARD, both, both), 1, 'a host that opens no other: the first arena');
+  assert.equal(start([1], YARD, both, both), 1);
+  assert.equal(start([1, YARD], YARD, both, undefined), 1, 'an older phone in the room: the arena both have');
+  assert.equal(start([1, YARD], undefined, both, both), 1, 'nothing picked: the mode\'s own list');
+  assert.equal(start([1, YARD], 77, both, both), 1, 'a map nobody has');
+});
+
+test('MATCH_MAPS: the numbers of this server\'s maps, the first arena always; anything else stops the host', () => {
+  assert.deepEqual([openMapsOf(undefined), openMapsOf(''), openMapsOf('1'), openMapsOf('2'), openMapsOf('1, 2')], [[1], [1], [1], [1, 2], [1, 2]]);
+  for (const bad of ['0', '77', '1,', 'two', '1;2', '-1', '1.5', 'constructor']) assert.throws(() => openMapsOf(bad), /^Error: MATCH_MAPS: /, bad);
 });
 
 test('a paid room keeps the map it was made on; a phone without it updates first', () => {

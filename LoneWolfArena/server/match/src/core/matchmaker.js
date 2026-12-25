@@ -23,7 +23,8 @@
 //
 // THE MAP (maps.js). An ask says which maps its phone has; a room is played on the first map of its
 // mode's list (the host's, else the code's own) that every phone in it has, and a seat on another
-// map than the first arena names it (map). A paid room keeps the map it was made on, by its first
+// map than the first arena names it (map). A custom room is played on the map its host picked (its
+// rules' map), when that map is open here (the host's `open`) and all its phones have it. A paid room keeps the map it was made on, by its first
 // player's phone: another player whose phone has not got it updates first ("version").
 //
 // A HOST THAT CAN BE FULL answers two more questions (the Node host with MATCH_FULL_AT: node/
@@ -187,7 +188,8 @@ export class Matchmaker {
   /**
    * host: { now() ms, roomId(prefix) a fresh unique room id, code() a fresh 6-digit code,
    * make(config) makes the room (core/room.js's config) }; maps: its own list of a mode's maps
-   * ({mode: [map, ...]}, maps.js MAPS_OF_MODE without it); and, for a host that can be full:
+   * ({mode: [map, ...]}, maps.js MAPS_OF_MODE without it); open: the maps the host of a custom room
+   * may pick here (the first arena alone without it); and, for a host that can be full:
    * fits(mode, n) whether a room of n players can be made now, full(mode, n) whether a new search
    * for one is turned away; and back: true for a host that says of every room good(id) or drop(id):
    * a lobby whose START got no room is then there again. duelGun: 'deal' and the guns of a quick
@@ -195,6 +197,7 @@ export class Matchmaker {
    */
   constructor(host) {
     this.host = host;
+    this.open = host.open ?? [FIRST_MAP];
     this.buckets = new Map();        // bucket key -> Map account -> waiting entry
     this.where = new Map();          // account -> the bucket key it waits in
     this.seats = new Map();          // account -> {room, slot, team, mode, map, q, until}
@@ -613,7 +616,8 @@ export class Matchmaker {
     const mode = modeOfSides(sides[0].length, sides[1].length);
     if (this._noRoom(mode, players.length)) return { ok: false, err: 'full' };       // (the lobby and its code stay)
     const room = this.host.roomId(PREFIX.custom);
-    const map = this._mapOf(mode, ordered.map((m) => m.maps));
+    const phones = ordered.map((m) => m.maps), picked = c.rules?.map;
+    const map = this.open.includes(picked) && phones.every((maps) => maps.includes(picked)) ? picked : this._mapOf(mode, phones);
     this._make({ id: room, mode, map, teams: 2, maxPlayers: players.length, numbers: c.numbers, players, rules: c.rules });
     this._dropCode(c);
     if (this.host.back) this.starting.set(room, c);

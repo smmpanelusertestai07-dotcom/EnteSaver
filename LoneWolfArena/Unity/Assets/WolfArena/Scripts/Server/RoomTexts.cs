@@ -452,7 +452,7 @@ namespace WolfArena.Server
 
         public const string HELP_PUBLIC = "PUBLIC: every player online sees the room's name, your name and its ID in CUSTOM ROOM while it is open (a password stays yours; with one, they need it to join). PRIVATE: it is not listed; only players you give the ID and password join.";
         public const string HELP_FEE = "Coins every player pays to play, you too: the winners share the pool as diamonds, which can be withdrawn; every fee comes back if the match does not start or has no winner. Add coins on the COINS page.";
-        public const string HELP_MODE = "Custom rooms play LONE WOLF on CARGO CAGE: rounds of one life each, the gun picked as the room's rules say.";
+        public const string HELP_MODE = "Custom rooms play LONE WOLF in the hall you pick: rounds of one life each, the gun picked as the room's rules say.";
         public const string HELP_GUN = "PICK: the pick panel as in every match (each side picks for two rounds). ONE GUN: everyone holds the chosen gun all match. RANDOM: a gun drawn for every two rounds, the same for everyone.";
 
         /// <summary>RoomCreate.create_caption.</summary>

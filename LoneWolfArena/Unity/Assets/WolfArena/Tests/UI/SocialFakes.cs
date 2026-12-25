@@ -202,6 +202,7 @@ namespace WolfArena.UI.Tests
         }
 
         public GDict Group => GroupDict;
+        public GDict RoomRulesNow { get; set; } = new GDict();
         public long SearchFound { get; set; }
         public long SearchNeeded { get; set; }
 

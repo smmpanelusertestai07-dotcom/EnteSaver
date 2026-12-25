@@ -16,7 +16,7 @@ namespace WolfArena.UI
     /// the team (TypeTiles), for TRAINING GROUND the bot's level (LevelTiles), and PLAY (ModePlay), the lobby's own PLAY with its
     /// rules. FREE and PAID have their place beside the team where the levels are not (EntryTiles, LobbyRules.ENTRY_SHOWN).
     /// </summary>
-    public sealed class ModePage : UiBox
+    public sealed partial class ModePage : UiBox
     {
         /// <summary>The list's share of the page's width.</summary>
         public const float LIST_W = 0.27f;
@@ -275,6 +275,7 @@ namespace WolfArena.UI
             }
             art.QueueRedraw();
             FillTiles(m, type);
+            FillHalls(m);
         }
 
         void Drop(VisualElement e)

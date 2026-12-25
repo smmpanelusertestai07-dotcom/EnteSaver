@@ -20,6 +20,7 @@ using System.Globalization;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Map;
 using WolfArena.Server;
 
 namespace WolfArena.UI
@@ -46,10 +47,13 @@ namespace WolfArena.UI
         {
             main.Flat = true;
             joinMark.Flat = true;
-            Texture2D map = UiKit.Texture("mode_lonewolf.jpg");
             Texture2D people = UiKit.IconTexture("v_player");
             var art = new Canvas2D { name = "RowArt" };
-            art.Draw += ci => DrawRow(ci, ci.Size, card(), map, people, paid(), main.IsPressed() || joinMark.IsPressed());
+            art.Draw += ci =>
+            {
+                GDict e = card(), pc = paid();
+                DrawRow(ci, ci.Size, e, Halls.Picture(HallOf(e, pc)), people, pc, main.IsPressed() || joinMark.IsPressed());
+            };
             RedrawOnPress(main, art);
             RedrawOnPress(joinMark, art);
             row.Add(art);
@@ -67,7 +71,7 @@ namespace WolfArena.UI
 
         /// <summary>LobbyProfile.draw_cover for the map's picture: filling `r`, cut evenly at the sides that are too long; the dark
         /// tile when there is none.</summary>
-        static void DrawMap(ICanvas2D ci, Texture map, Rect r)
+        internal static void DrawMap(ICanvas2D ci, Texture map, Rect r)
         {
             if (map == null)
             {
@@ -82,6 +86,9 @@ namespace WolfArena.UI
         static Vector2 V(double x, double y) => new Vector2((float)x, (float)y);
 
         static string N(long n) => n.ToString(CultureInfo.InvariantCulture);
+
+        /// <summary>The hall a listed room is played in, as its rules name it (a paid one: the first).</summary>
+        static int HallOf(GDict e, GDict pc) => pc == null || pc.IsEmpty() ? Maps.OfRoom(RoomTexts.RulesOf(e, false)) : Maps.First;
 
         /// <summary>room_list.gd draw_row: the row of card `e` on a canvas of `sz` (the row's size), its map and people
         /// pictures (null: not drawn, the map's dark tile instead), `pc` its PAID card (empty for a free room) and
@@ -131,7 +138,7 @@ namespace WolfArena.UI
                 ci.DrawRect(pic, new Color(0.1f, 0.1f, 0.12f));
             ci.DrawRect(new Rect(0f, (float)(pic.yMax - 22.0), pic.width, 22f), new Color(0f, 0f, 0f, 0.62f));
             if (pc == null || pc.IsEmpty())
-                HudDraw.Text(ci, RoomTexts.MAP_NAME, V(pic.center.x, pic.yMax - 11.0), 14, UiKit.TEXT, 1, 0, "heavy");
+                HudDraw.Text(ci, Halls.Name(HallOf(e, pc)), V(pic.center.x, pic.yMax - 11.0), 14, UiKit.TEXT, 1, 0, "heavy");
             else
             {
                 // a PAID room: our coin and ENTRY (coins) on a band over the picture's top, our gem and the PRIZE POOL

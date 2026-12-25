@@ -58,6 +58,10 @@ namespace WolfArena.Core.Rules.Map
             return GV.IsNum(id) && Has((int)GV.Int(id)) ? (int)GV.Int(id) : First;
         }
 
+        /// The map a custom room is played on, as its rules name it (RoomRules.MAP): the one its host picked, when this game
+        /// has it, else the first arena.
+        public static int OfRoom(GDict rules) => OfMatch(rules);
+
         /// Tests: this game has `map` too, until the result is disposed.
         public static IDisposable WithForTests(MapData map)
         {

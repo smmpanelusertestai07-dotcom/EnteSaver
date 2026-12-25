@@ -17,6 +17,7 @@ using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Map;
 using WolfArena.Server;
 
 namespace WolfArena.UI
@@ -156,7 +157,8 @@ namespace WolfArena.UI
             col.style.width = MAP_W;
             var pic = new VisualElement { name = "DetailsMap", pickingMode = PickingMode.Ignore };
             UiLayout.SetCustomMinimumSize(pic, new Vector2(MAP_W, MAP_H));
-            Texture2D map = UiKit.Texture("mode_lonewolf.jpg");
+            int hall = Maps.OfRoom(RoomTexts.RulesOf(dRoom, dPaid));
+            Texture2D map = Halls.Picture(hall);
             var art = new Canvas2D { name = "MapArt" };
             art.Draw += ci =>
             {
@@ -164,7 +166,7 @@ namespace WolfArena.UI
                 ci.DrawRect(new Rect(0f, ci.Size.y - 28f, ci.Size.x, 28f), new Color(0f, 0f, 0f, 0.66f));
             };
             pic.Add(art);
-            Label mapName = UiKit.Label(RoomTexts.MAP_NAME, 16, UiKit.TEXT, "heavy");
+            Label mapName = UiKit.Label(Halls.Name(hall), 16, UiKit.TEXT, "heavy");
             mapName.name = "DetailsMapName";
             mapName.style.unityTextAlign = TextAnchor.MiddleCenter;
             UiKit.Anchor(mapName, 0f, 1f, 1f, 1f, 0f, -28f, 0f, 0f);
