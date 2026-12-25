@@ -387,10 +387,11 @@ SCENES (no Editor-made assets in lanes: PLAN 2.3)
     "WolfArena: frame rate at the first frame: targetFrameRate 60, vSyncCount 0, screen 60.00 Hz
     (Android), 60.00 Hz (Unity), frame pacing on").
     WHAT IS SLOW ON A PHONE (the same builds; App/SpeedTest/): THE SPEED TEST, a tap on SETTINGS > DISPLAY >
-    SPEED TEST (1 MINUTE), or without a tap
+    SPEED TEST (4 MINUTES), or without a tap
         am start -S -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
             --ez wa_speedtest true com.lonewolf.arena.unity
     (it starts 3 s after the login or the lobby is there). It plays TRAINING GROUND, 4 against 4 with bots,
+    and after it the same match on MONSOON BAY (BIG MAP: LOW, MEDIUM and HIGH at four places). In the hall it
     turns the view the same way in every step, and measures the four graphics levels, then HIGH with one
     thing after another off, and last MEDIUM while the player runs round the hall for 12 s, fires, reloads,
     throws and puts up a wall; its page and the log say what is slow and the level to play on, and every

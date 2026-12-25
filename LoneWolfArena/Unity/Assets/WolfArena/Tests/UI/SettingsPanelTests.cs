@@ -2627,7 +2627,7 @@ namespace WolfArena.UI.Tests
                 p.ShowTab(0);
                 UiButton b = Button(p, "SpeedTest");
                 Assert.That(b, Is.Not.Null);
-                Assert.That(b.text, Is.EqualTo("SPEED TEST (1 MINUTE)"));
+                Assert.That(b.text, Is.EqualTo("SPEED TEST (4 MINUTES)"));
                 Assert.That(p.Scroll.Query<UiButton>().First(), Is.SameAs(b), "the first button of the page");
                 var texts = p.Scroll.Query<Label>().ToList().ConvertAll(l => l.text);
                 Assert.That(texts, Has.Member("Finds what is slow on this phone"));

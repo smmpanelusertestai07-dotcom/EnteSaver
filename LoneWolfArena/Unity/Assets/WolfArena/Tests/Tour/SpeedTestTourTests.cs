@@ -17,8 +17,10 @@ using UnityEngine.UIElements;
 using WolfArena.App;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Bay;
 using WolfArena.Core.Rules.Map;
 using WolfArena.Game;
+using WolfArena.Game.Bay;
 using WolfArena.Game.World;
 using WolfArena.Save;
 using WolfArena.UI;
@@ -262,12 +264,29 @@ namespace WolfArena.Tour.Tests
                 Check(!s.Run || arena.Player.Shields < walls && arena.Player.Grenades < grenades, name + "a wall and a grenade");
             }
             Check(yaws.Count == SpeedTestRules.VIEWS, "the view looks in eight directions (" + yaws.Count + ")");
+            yield return Until(() => test.BayStep >= 0, "the big map opens after the hall");
+            BayMatch bay = test.Bay;
+            Check(bay != null && bay.AliveCount == BayTown.MEN && !bay.InBoats, "twenty on the big map, all ashore");
+            Check(!BayStart.Wanted && BayStart.Seed == 0, "the next match is any match again");
+            var places = new List<Vector3>();
+            for (int i = 0; bay != null && i < SpeedTestRules.BAY_LEVELS.Count * BayMatch.SPEED_SPOTS; i++)
+            {
+                int k = i;
+                yield return Until(() => test.BayStep >= k || test.Page != null, "the big map's step " + k);
+                Check(test.BayStep == i, "the big map's step " + i + " is seen (it is " + test.BayStep + ")");
+                Check(QualitySettings.GetQualityLevel() == i / BayMatch.SPEED_SPOTS, "the big map's step " + i + ": the level");
+                Vector3 stands = bay.You.transform.localPosition;
+                Check(places.TrueForAll(p => i >= BayMatch.SPEED_SPOTS || Vector3.Distance(p, stands) > 20f), "the big map's step " + i + ": a place of its own");
+                places.Add(stands);
+                Check(i < BayMatch.SPEED_SPOTS || Vector3.Distance(places[i % BayMatch.SPEED_SPOTS], stands) < 3f, "the big map's step " + i + ": the same place on each level");
+                Check(bay.AliveCount == BayTown.MEN, "nobody goes out on the big map");
+            }
             yield return Until(() => test.Page != null, "the page shows");
             Check(!SpeedTest.Measuring, "the steps are over");
             Check(phone.Asked > 1, "the phone said meanwhile how hot it is (" + phone.Asked + " times), and no level went down for it");
             Same(before, false, "under the page");
             SpeedTestPage page = test.Page;
-            Check(page.Table.childCount == 1 + SpeedTestRules.STEPS.Count, "a line a step");
+            Check(page.Table.childCount == 1 + SpeedTestRules.STEPS.Count + SpeedTestRules.BAY_LEVELS.Count, "a line a step, and one for each level of the big map");
             Check(page.Facts.childCount == 9, "the phone's facts");
             Check(page.SlowLine.text.StartsWith("SLOW PART: ", StringComparison.Ordinal), page.SlowLine.text);
             Check(page.BestLine.text.StartsWith("BEST LEVEL FOR THIS PHONE: ", StringComparison.Ordinal), page.BestLine.text);
@@ -278,6 +297,9 @@ namespace WolfArena.Tour.Tests
                 Check(logged.Count(l => l.StartsWith(start, StringComparison.Ordinal)) == 1, "the log has step " + (i + 1));
             }
             Check(logged.Count(l => l.StartsWith("SPEEDTEST SLOW PART: ", StringComparison.Ordinal)) == 1, "the log has the words");
+            foreach (string level in SpeedTestRules.BAY_LEVELS)
+                Check(logged.Count(l => l.StartsWith("SPEEDTEST " + level + ": ", StringComparison.Ordinal)) == 1
+                    && logged.Count(l => l.Contains(level + ", PLACE ")) == BayMatch.SPEED_SPOTS, "the log has " + level + " and its places");
             yield return Fits(page);
             SpeedTest.FasterForTests = 20.0;
             page.AgainButton.EmitPressed();
@@ -321,7 +343,10 @@ namespace WolfArena.Tour.Tests
                 DriverMb = 488, MemoryLow = true, Width = 2400, Height = 1080, Hz = 120, LimitFps = 120, HeatBefore = 0, HeatAfter = 3,
                 Build = BuildInfo.UnityVersionName + " (" + BuildInfo.UnityVersionCode + ")",
             };
-            var page = new SpeedTestPage(doc, facts, rows, () => { }, () => { });
+            var bay = new SpeedRow[SpeedTestRules.BAY_LEVELS.Count];
+            for (int i = 0; i < bay.Length; i++)
+                bay[i] = new SpeedRow { Name = SpeedTestRules.BAY_LEVELS[i], Fps = 118.8, Ms = 108.4, WorstMs = 1888.0, Long = 288, Main = 108.8, Draw = 108.8, Gpu = 108.8, Garbage = 88 };
+            var page = new SpeedTestPage(doc, facts, rows, () => { }, () => { }, bay);
             for (int i = 0; i < 4; i++)
                 yield return null;
             var all = new Rect(0f, 0f, 1280f, 720f);
