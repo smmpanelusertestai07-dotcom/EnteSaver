@@ -295,11 +295,11 @@ namespace WolfArena.UI
             var over = SocialKit.HBox(8);           // (PASTE, and CANCEL beside it while a join goes on)
             UiLayout.SetSizeFlagsHorizontal(over, UiLayout.SIZE_SHRINK_CENTER);
             v.AddChild(over);
-            var paste = UiKit.Button("PASTE", 15, "dark", new Vector2(140f, 44f));
+            var paste = UiKit.Button("PASTE", 17, "dark", new Vector2(140f, 44f));
             paste.name = "CodeKeyPaste";
             paste.Pressed += () => PadKey("PASTE");
             over.AddChild(paste);
-            padCancel = UiKit.Button("CANCEL", 15, "light", new Vector2(140f, 44f));
+            padCancel = UiKit.Button("CANCEL", 17, "light", new Vector2(140f, 44f));
             padCancel.name = "CodePadCancel";
             padCancel.Pressed += CancelPad;
             UiLayout.SetVisible(padCancel, false);
@@ -333,7 +333,7 @@ namespace WolfArena.UI
                 grid.Add(b);
             }
             // (in a group already the code cannot be used: said at once, and the pad stays open)
-            padState = SocialKit.Wrapped(PadHint(), 16, UiKit.TEXT_DIM, "semi", 440f);
+            padState = SocialKit.Wrapped(PadHint(), 17, UiKit.TEXT_DIM, "semi", 440f);
             padState.name = "CodePadState";
             v.AddChild(padState);
             ShowPad();
@@ -471,11 +471,11 @@ namespace WolfArena.UI
             l.style.flexBasis = 0f;             // (a long text is cut, the buttons keep their place: SocialKit.Toast)
             row.AddChild(l);
             var ask = new Ask { Panel = p, Slot = slot, Left = seconds, Accept = onAccept, Decline = onDecline };
-            var acc = UiKit.Button("ACCEPT", 16, "primary", new Vector2(120f, 56f));
+            var acc = UiKit.Button("ACCEPT", 17, "primary", new Vector2(120f, 56f));
             acc.name = "AskAccept";
             acc.Pressed += () => Answer(ask, true);
             row.AddChild(acc);
-            var dec = UiKit.Button("DECLINE", 16, "dark", new Vector2(120f, 56f));
+            var dec = UiKit.Button("DECLINE", 17, "dark", new Vector2(120f, 56f));
             dec.name = "AskDecline";
             dec.Pressed += () => Answer(ask, false);
             row.AddChild(dec);

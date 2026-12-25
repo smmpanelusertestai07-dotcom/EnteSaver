@@ -247,13 +247,13 @@ namespace WolfArena.UI
             UiLayout.SetSizeFlagsHorizontal(nameL, UiLayout.SIZE_EXPAND_FILL);
             nameL.style.flexBasis = 0f;         // (an ellipsis label's minimum width is 0 in Godot: a wide name is cut, REPORT stays)
             head.AddChild(nameL);
-            status = UiKit.Label("", 16, UiKit.TEXT_DIM, "bold");
+            status = UiKit.Label("", 17, UiKit.TEXT_DIM, "bold");
             status.name = "ChatStatus";
             status.style.unityTextAlign = TextAnchor.MiddleRight;
             head.AddChild(status);
             if (!IsGroup() && ReportHooks.CanReport(id))       // [sp-zones] REPORT the friend, with their last lines
             {
-                var report = UiKit.Button(ReportRules.REPORT, 16, "dark", new Vector2(110f, 44f));
+                var report = UiKit.Button(ReportRules.REPORT, 17, "dark", new Vector2(110f, 44f));
                 report.name = "ChatReport";
                 UiLayout.SetSizeFlagsVertical(report, UiLayout.SIZE_SHRINK_CENTER);
                 report.Pressed += () => Report(id, who, null, -1);
@@ -266,14 +266,14 @@ namespace WolfArena.UI
             UiLayout.SetSizeFlagsHorizontal(list, UiLayout.SIZE_EXPAND_FILL);
             scroll.Add(list);
             note = SocialKit.Wrapped(IsGroup() ? GStr.Format("ENCRYPTED WITH YOUR %s'S OWN KEY.", who)
-                : "END-TO-END ENCRYPTED. WHILE YOUR FRIEND IS OFFLINE, YOUR LAST MESSAGE WAITS FOR THEM.", 14, UiKit.TEXT_DIM, "semi");
+                : "END-TO-END ENCRYPTED. WHILE YOUR FRIEND IS OFFLINE, YOUR LAST MESSAGE WAITS FOR THEM.", 17, UiKit.TEXT_DIM, "semi");
             note.name = "ChatNote";
             conv.AddChild(note);
             var row = SocialKit.HBox(8);
             conv.AddChild(row);
             // Our own ready sentences behind a square button left of SEND (ChatQuickButton): a tap opens them as a list above
             // it (ChatQuickList, Quick_<n>: a tap puts one into the field), a tap beside the list closes it.
-            var qbtn = UiKit.Button("", 15, "dark", new Vector2(56f, 56f));
+            var qbtn = UiKit.Button("", 17, "dark", new Vector2(56f, 56f));
             qbtn.name = "ChatQuickButton";
             var bubble = new Canvas2D { name = "ChatQuickIcon" };
             bubble.Draw += DrawQuickIcon;
@@ -388,7 +388,7 @@ namespace WolfArena.UI
                     v.AddChild(line);
                 }
                 string q = NetChat.CHAT_QUICK[i];
-                var qb = UiKit.Button(q, 16, "dark", new Vector2(QUICK_W, QUICK_H));
+                var qb = UiKit.Button(q, 17, "dark", new Vector2(QUICK_W, QUICK_H));
                 qb.name = "Quick_" + i;
                 qb.style.unityTextAlign = TextAnchor.MiddleLeft;
                 qb.Pressed += () =>
@@ -559,14 +559,14 @@ namespace WolfArena.UI
                 var gap = new VisualElement { pickingMode = PickingMode.Ignore };
                 UiLayout.SetCustomMinimumSize(gap, new Vector2(6f, 0f));
                 row.AddChild(gap);
-                var nm = UiKit.Ellipsis(UiKit.Label(GV.Str(m.Get("name", "PLAYER")), 16, GV.Truthy(m.Get("me", false)) ? UiKit.ACCENT : UiKit.TEXT, "bold"));
+                var nm = UiKit.Ellipsis(UiKit.Label(GV.Str(m.Get("name", "PLAYER")), 17, GV.Truthy(m.Get("me", false)) ? UiKit.ACCENT : UiKit.TEXT, "bold"));
                 UiLayout.SetSizeFlagsHorizontal(nm, UiLayout.SIZE_EXPAND_FILL);
                 nm.style.flexBasis = 0f;        // (a wide name is cut, as ChatWith)
                 nm.style.unityTextAlign = TextAnchor.MiddleLeft;
                 row.AddChild(nm);
                 if (GV.Truthy(m.Get("leader", false)))
                 {
-                    var tag = UiKit.Label(Link.InRoom() ? "HOST" : "LEAD", 11, UiKit.INK, "heavy");
+                    var tag = UiKit.Label(Link.InRoom() ? "HOST" : "LEAD", 17, UiKit.INK, "heavy");
                     SocialKit.LabelBox(tag, UiKit.Chamfer(UiKit.ACCENT, 3, 0, Color.clear, 4f, new[] { "br" }));
                     UiLayout.SetSizeFlagsVertical(tag, UiLayout.SIZE_SHRINK_CENTER);
                     row.AddChild(tag);
@@ -721,8 +721,8 @@ namespace WolfArena.UI
             row.AddChild(col);
             var head = SocialKit.HBox(10);
             col.AddChild(head);
-            head.AddChild(UiKit.Label(mine ? GV.Str(Game.Profile.Get("name", "")) : (sender != "" ? sender : who), 16, mine ? UiKit.ACCENT : UiKit.TEXT, "bold"));
-            head.AddChild(UiKit.Label(TimeText(ts, s.Env.Now(), s.Env.Bias()), 14, UiKit.TEXT_DIM, "semi"));
+            head.AddChild(UiKit.Label(mine ? GV.Str(Game.Profile.Get("name", "")) : (sender != "" ? sender : who), 17, mine ? UiKit.ACCENT : UiKit.TEXT, "bold"));
+            head.AddChild(UiKit.Label(TimeText(ts, s.Env.Now(), s.Env.Bias()), 17, UiKit.TEXT_DIM, "semi"));
             if (ticket)
             {
                 col.AddChild(TicketFor(code, pin, mine, ts));
