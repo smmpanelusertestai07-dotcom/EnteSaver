@@ -174,6 +174,7 @@ namespace WolfArena.UI
             UiLayout.SetCustomMinimumSize(col, new Vector2(470f, 0f));
             UiLayout.SetSizeFlagsVertical(col, UiLayout.SIZE_SHRINK_CENTER);
             root.AddChild(col);
+            CoinsPage.RealMoney(col, "PayRealMoney", 20);        // (the test-world build with money alone)
             var how = UiKit.Label(CoinsTexts.HOW, 20, UiKit.TEXT, "semi");
             how.name = "PayHow";
             how.style.whiteSpace = WhiteSpace.Normal;

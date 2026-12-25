@@ -120,6 +120,7 @@ namespace WolfArena.UI.Tests
             CoinsPopups.FullTold = false;
             CoinsPage.OpenPaidCustom = null;
             CoinsPage.PaidCustomShown = null;
+            CoinsTexts.TestMoney = false;
             Services.Reset();
             fonts.Dispose();
         }
@@ -626,6 +627,28 @@ namespace WolfArena.UI.Tests
             Assert.That(Text("WithdrawId"), Is.EqualTo("W1"));
             Assert.That(UiLayout.GetMeta(Find<VisualElement>("WithdrawState"), "text"), Is.EqualTo(pill));
             Assert.That(Text("WithdrawNext"), Is.EqualTo(next));
+        }
+
+        /// <summary>The test-world build with money: WITHDRAW says on top that nothing is paid out, and none of its texts promises a
+        /// payment, from the page to the panel of a request sent.</summary>
+        [Test]
+        public void ATestAppsWithdrawalPromisesNoPayment()
+        {
+            Wallets(1010, 250);
+            CoinsWithdraw.Open(frame, "name@bank");
+            Assert.That(Find<Label>("WithdrawTest"), Is.Null, "no other build says it");
+            CoinsTexts.TestMoney = true;
+            CoinsWithdraw.Open(frame, "name@bank");
+            api.SetCfg(ServerApi.CleanCfg(new GDict { ["withdraw_min_bought"] = 0L }));
+            Assert.That(host.Query<Label>("WithdrawTest").ToList().Count, Is.EqualTo(1), "once, however often the page follows the settings");
+            Assert.That(Text("WithdrawTest"), Is.EqualTo("TEST APP: NOTHING IS PAID OUT."));
+            Assert.That(Text("WithdrawHow"), Is.EqualTo(CoinsTexts.TEST_HOW));
+            Find<UiButton>("WithdrawGo").EmitPressed();
+            string ask = "₹100 to name@bank. Test app: no money is sent, and your diamonds come back soon.";
+            Assert.That(host.Query<Label>().ToList().Exists(l => l.text == ask), Is.True, ask);
+            http.Answer(200, new GDict { ["ok"] = true, ["wid"] = "W1", ["amount"] = 100L, ["state"] = "requested", ["note"] = "", ["coins"] = 910L, ["win_coins"] = 150L });
+            Find<UiButton>("ConfirmOk").EmitPressed();
+            Assert.That(Text("WithdrawNext"), Is.EqualTo(CoinsTexts.TEST_NEXT));
         }
 
         [Test]

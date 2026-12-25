@@ -96,6 +96,7 @@ namespace WolfArena.UI.Tests
             CoinsPage.PaidCustomShown = null;
             CoinsPage.SellerUrl = CoinsPage.SellerPage(LegalTexts.DOMAIN);
             CoinsFrame.LobbyFrame = null;
+            CoinsTexts.TestMoney = false;
             Services.Reset();
             fonts.Dispose();
         }
@@ -340,6 +341,37 @@ namespace WolfArena.UI.Tests
             Assert.That(Find<UiTextureRect>("PayQr").Texture, Is.Null);
             Assert.That(Find<UiButton>("PayDownload").Disabled, Is.True);
             Assert.That(watch.InTree, Is.False, "the first page went");
+        }
+
+        /// <summary>The test-world build with money (TestWorldBuild.MoneyOn): over the packs and beside the QR the pages say that this
+        /// test app takes real money, on lines inside the page; no other build has the line.</summary>
+        [Test]
+        public void ATestAppThatTakesRealMoneySaysSoBeforeThePacksAndBesideTheQr()
+        {
+            CoinsPage.Open(host);
+            Assert.That(Find<Label>("CoinsRealMoney"), Is.Null);
+            CoinsBuy.OpenPay(frame, Order());
+            Assert.That(Find<Label>("PayRealMoney"), Is.Null);
+            CoinsTexts.TestMoney = true;
+            using var window = new GodotWindow(fonts);
+            window.Show(host);
+            foreach (string page in new[] { "Coins", "Pay" })
+            {
+                if (page == "Coins")
+                    CoinsPage.Open(host);
+                else
+                    CoinsBuy.OpenPay(frame, Order());
+                window.LayOut();
+                var line = Find<Label>(page + "RealMoney");
+                Assert.That(line, Is.Not.Null, page);
+                Assert.That(line.text, Is.EqualTo("THIS IS A TEST APP, BUT BUYING TAKES REAL MONEY. 1 RUPEE IS ENOUGH TO TRY."));
+                VisualElement next = page == "Coins" ? Find<UiGrid>("CoinsPacks") : (VisualElement)Find<Label>("PayHow");
+                Assert.That(line.worldBound.yMax, Is.LessThanOrEqualTo(next.worldBound.y + 1f), page + ": read before what comes next");
+                Assert.That(line.worldBound.xMax, Is.LessThanOrEqualTo(window.Root.worldBound.xMax));
+                VisualElement last = page == "Coins" ? Find<UiGrid>("CoinsPacks") : (VisualElement)Find<Label>("PayNote");
+                Assert.That(last.worldBound.yMax, Is.LessThanOrEqualTo(window.Root.worldBound.yMax), page + ": everything still fits the page");
+            }
+            Assert.That(Find<Label>("PayRealMoney").layout.width, Is.LessThanOrEqualTo(471f), "the right column is as wide as before");
         }
 
         [Test]

@@ -503,6 +503,7 @@ namespace WolfArena.UI
             UiBox head = UiKit.Section(CoinsTexts.ADD_HEAD);
             head.name = "CoinsAddHead";
             col.AddChild(head);
+            RealMoney(col, "CoinsRealMoney", 18);
             string why = api.ClosedWhy("buy");
             List<object> list = api.Packs();
             var grid = new UiGrid { name = "CoinsPacks" };
@@ -543,16 +544,30 @@ namespace WolfArena.UI
             seller.Pressed += () =>
             {
                 if (Services.TryGet(out IPlatform phone))
-                    phone.OpenUrl(SellerUrl);       // (a test-world build opens no page: ServerConfig.MayOpenPage)
+                    phone.OpenUrl(SellerUrl);
             };
             col.AddChild(seller);
+        }
+
+        /// <summary>The test-world build with money alone: this is a test app, but a pack takes real money (CoinsTexts.RealMoneyLine),
+        /// before anything is bought; no line in every other build. The PAY page has it too (CoinsBuy).</summary>
+        internal static void RealMoney(UiBox col, string name, int size)
+        {
+            string line = CoinsTexts.RealMoneyLine();
+            if (line == "")
+                return;
+            var l = UiKit.Label(line, size, UiKit.BAD, "heavy");
+            l.name = name;
+            l.style.whiteSpace = WhiteSpace.Normal;
+            col.AddChild(l);
         }
 
         /// Who sells the coins, his address and hours, and when money comes back: the game's website says it (its page /support).
         public const string SELLER_LINK = "SELLER AND REFUNDS";
 
-        /// <summary>That page's address, "" while the game has no website (no link then). A test may set it.</summary>
-        public static string SellerUrl = SellerPage(LegalTexts.DOMAIN);
+        /// <summary>That page's address, "" while the game has no website and in a build that opens no page (no link then). A test may
+        /// set it.</summary>
+        public static string SellerUrl = ServerConfig.MayOpenPage ? SellerPage(LegalTexts.DOMAIN) : "";
 
         public static string SellerPage(string domain) => domain == "" ? "" : "https://" + domain + "/support";
 
