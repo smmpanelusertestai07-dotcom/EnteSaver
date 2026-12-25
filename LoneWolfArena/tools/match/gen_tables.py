@@ -71,7 +71,7 @@ WANT = {
 # The fields of a weapon the room uses (the rest is the phone's: names, icons, models, sounds, attachments).
 WEAPON_FIELDS = [
     "class", "damage", "min_damage", "falloff_start", "range", "head_mult", "head_far_mult", "limb_mult", "pen",
-    "interval", "auto", "mag", "reserve", "reload", "pellets", "spread_hip", "spread_ads", "spread_move",
+    "interval", "auto", "mag", "reserve", "reload", "reload_short", "pellets", "spread_hip", "spread_ads", "spread_move",
     "spread_air", "spread_per_shot", "spread_max", "spread_free", "spread_recover", "recoil_v", "recoil_h", "recoil_ramp",
     "scope", "ads_fov", "fire_move", "equip", "assist", "move", "melee",
 ]

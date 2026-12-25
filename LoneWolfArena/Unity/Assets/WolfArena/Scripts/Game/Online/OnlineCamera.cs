@@ -242,7 +242,7 @@ namespace WolfArena.Game.Online
             rig.AdsFov = (float)(gun != null ? PlayerCamera.SightFov(gun.AdsFov) : PlayerCamera.HipFov);
             rig.PitchAdd = recoilPitch;
             rig.Follow(GodotSpace.ToUnity(feet), eye + 0.02,
-                yaw + recoilYaw, pitch, stance == MatchStance.Prone, ads, delta);
+                yaw + recoilYaw, pitch, (MotionStance)(int)stance, ads, delta);
             rig.SweepNow();                 // (no physics tick sweeps for this view: from where it stands now)
         }
     }

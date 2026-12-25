@@ -100,7 +100,7 @@ namespace WolfArena.Game.World
                 // on this phone (FighterBase.Footsteps): his own count, which goes back to nothing as a step sounds, and when he stops
                 Vector3 run = ((IHudFighterView)own).Velocity;
                 double speed = Math.Sqrt((double)run.x * run.x + (double)run.z * run.z), was = p.Count;
-                p.Count = own.StepTimer;
+                p.Count = own.HeardTimer;
                 quiet = own.EyeHeightNow < FighterMotion.EYE_HEIGHT || speed < FighterMotion.WALK_SPEED + FighterSteps.WALK_MARGIN;
                 return p.Count < was && speed >= FighterSteps.MIN_SPEED;
             }
@@ -109,7 +109,8 @@ namespace WolfArena.Game.World
                 if (shown.IsPlayer)
                 {
                     MatchOwnFighter me = room.Own;                                                  // OnlineFighters.OwnSteps
-                    return Online(ref p.Count, dt, me.OnFloor, Math.Sqrt(me.Vx * me.Vx + me.Vz * me.Vz), me.Stance, out quiet);
+                    return FighterSteps.Heard(ref p.Count, dt, me.OnFloor, Math.Sqrt(me.Vx * me.Vx + me.Vz * me.Vz), (Stance)(int)me.Stance,
+                        me.Sprinting, out quiet);
                 }
                 if (!shown.Away && room.Others.TryGet(shown.Slot, out MatchShownFighter s))         // OnlineFighters.Steps
                 {
@@ -124,25 +125,12 @@ namespace WolfArena.Game.World
                     p.X = s.X;
                     p.Y = s.Y;
                     p.Z = s.Z;
-                    return Online(ref p.Count, dt, (s.Flags & OtherFlags.OnFloor) != 0, speed, s.Stance, out quiet);
+                    return FighterSteps.Heard(ref p.Count, dt, (s.Flags & OtherFlags.OnFloor) != 0, speed, (Stance)(int)s.Stance,
+                        (s.Flags & OtherFlags.Sprinting) != 0, out quiet);
                 }
             }
             p.Seen = false;
             return false;
-        }
-
-        // one picture of an online fighter's count, as OnlineFighters counts: in the air the pace is kept, too slow it starts again
-        static bool Online(ref double count, float dt, bool onFloor, double speed, MatchStance stance, out bool quiet)
-        {
-            bool stands = stance == MatchStance.Stand;
-            quiet = !stands || speed < OnlineFighters.WALK_SPEED + FighterSteps.WALK_MARGIN;
-            if (!onFloor)
-                return false;
-            count = speed < OnlineFighters.STEP_SPEED ? 0.0 : count + dt * (speed / OnlineFighters.RUN_SPEED);
-            if (count < (stands ? OnlineFighters.STEP_STAND_S : OnlineFighters.STEP_LOW_S))
-                return false;
-            count = 0.0;
-            return true;
         }
 
         /// A step in the water at `feet`: this phone's player's (`mine`) or another's, `quiet` at a walk or lower. Never the same twice.

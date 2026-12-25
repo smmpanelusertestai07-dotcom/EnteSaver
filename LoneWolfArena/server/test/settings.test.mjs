@@ -76,6 +76,7 @@ describe('checkSetting: every key', () => {
       'recovery_keyed',
       'room_pass',
       'match_open',
+      'bay_open',
       'match_friends_only',
       'paid_same_app',
       'match_integrity_refuse',
@@ -276,6 +277,14 @@ describe('checkSetting: every key', () => {
     }
     const d = defaults({});
     assert.deepEqual([d.withdraw_restore_wait_h, d.recovery_keyed, d.room_pass, d.match_friends_only, d.paid_same_app, d.match_integrity_refuse, d.relay_exact_subs, d.relay_replay_check, d.relay_signed_door], [0, false, false, false, false, false, false, false, false]);
+  });
+
+  test('bay_open: true or false; MONSOON BAY looks for real players only once the owner says so', () => {
+    good('bay_open', true);
+    good('bay_open', false);
+    for (const v of [1, 0, 'true', null, [], {}]) badValue('bay_open', v);
+    assert.equal(defaults({}).bay_open, false);
+    assert.equal(publicCfg(defaults({})).bay_open, false, 'the game asks it before it searches');
   });
 
   test('match_open: true or false; new online matches are on by default, and stay on when the stored value is none', () => {

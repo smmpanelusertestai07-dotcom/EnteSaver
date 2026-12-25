@@ -42,5 +42,9 @@ namespace WolfArena.Game
 
         /// f.slot: its roster slot (Game.team_match).
         int SlotOf(FighterBase f);
+
+        /// [Unity only] The one bot that helps the knocked player `down` up now: it goes to him, the others stay at their work. Null: he is
+        /// not down, or nobody could do it in time (BotRules.HelpsInTime).
+        FighterBase HelperOf(FighterBase down);
     }
 }

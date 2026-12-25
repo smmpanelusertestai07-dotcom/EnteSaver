@@ -37,6 +37,7 @@ namespace WolfArena.UI
                     "Stay on dry ground. Water hurts.",
                     "It stays dry for the first 20 seconds.",
                     "The farther in the water, the more it hurts.",
+                    "No medkit works in the water.",
                 }) },
             });
 

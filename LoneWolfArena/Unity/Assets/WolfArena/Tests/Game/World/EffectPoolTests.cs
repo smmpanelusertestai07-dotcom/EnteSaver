@@ -127,18 +127,22 @@ namespace WolfArena.Game.Tests.World
             Run(2.0);
         }
 
-        // perform_shot of a shotgun at a wall 12 m ahead: 8 impacts, the tracers of the first pellet and every third, one flash
+        // perform_shot of a shotgun at a wall 12 m ahead: 8 pellets' chips and holes and their one cloud, the tracers of the first pellet
+        // and every third, one flash
         void BlastAtTheWall()
         {
             var muzzle = new Vector3(0f, 1.4f, 0f);
+            var blast = new Effects.Blast();
             for (int i = 0; i < 8; i++)
             {
                 var end = new Vector3(-0.7f + 0.2f * i, 1f + 0.1f * (i % 4), 12f);
                 if (i % 3 == 0)
                     Effects.Tracer(ctx.transform, muzzle, end);
-                Effects.Impact(ctx.transform, end, Vector3.back);
+                Effects.Impact(ctx.transform, end, Vector3.back, muzzle, true);
+                blast.Add(end, Vector3.back);
                 Effects.ImpactSound(ctx.transform, end, wallCollider);
             }
+            blast.Cloud(ctx.transform);
             Effects.MuzzleFlash(ctx.transform, muzzle, Vector3.forward, Effects.Flash.Big);
         }
 
@@ -251,14 +255,14 @@ namespace WolfArena.Game.Tests.World
             Warmed();
             void Everybody()
             {
-                for (int i = 0; i < 10; i++)
+                for (int i = 0; i < 20; i++)
                     BlastAtTheWall();
                 AWallAndAFrag();
                 AWallAndAFrag();
             }
             int[] ready = Things();
             int[] most = ThingsInTheAir(Everybody);
-            Assert.That(most[1], Is.GreaterThan(ready[1]), "ten blasts in one frame: more than were ready");
+            Assert.That(most[1], Is.GreaterThan(ready[1]), "twenty blasts in one frame: more than were ready");
             Assert.That(Things(), Is.EqualTo(most), "none of them goes");
             Assert.That(ThingsInTheAir(Everybody), Is.EqualTo(most), "and as many again make nothing");
         }
@@ -359,7 +363,7 @@ namespace WolfArena.Game.Tests.World
                 if (t.name == "MuzzleLight")
                     Assert.That(t.GetComponent<Light>().intensity, Is.EqualTo(2.2f), "a shotgun's flash");
             }
-            Assert.That(seen, Is.EqualTo(3 + 2 + 16 + 5 + 3), "tracers, the flash and its light, the bursts, the frag's, its light, that on the floor, its mark");
+            Assert.That(seen, Is.EqualTo(3 + 2 + 9 + 5 + 3), "tracers, the flash and its light, the bursts, the frag's, its light, that on the floor, its mark");
             Run(Effects.BURN_S + 0.5);
             foreach (Transform t in r.transform)
                 Assert.That(t.gameObject.activeSelf, Is.EqualTo(t.gameObject == r.Holes), t.name + ": over");

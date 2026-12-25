@@ -401,7 +401,7 @@ namespace WolfArena.UI.Tests
                 if (t == 8)
                 {
                     expected.Insert(2, "enemy_outline");
-                    expected.AddRange(new[] { "team_names", "kill_feed_full", "scoreboard_hold" });
+                    expected.AddRange(new[] { "team_names", "auto_calls", "kill_feed_full", "scoreboard_hold" });
                 }
                 AssertStrings(SettingsPanel.TAB_KEYS[t], expected, "TAB_KEYS " + t);
             }
@@ -465,7 +465,7 @@ namespace WolfArena.UI.Tests
             foreach (string k in defaults.Keys)
                 if (Array.IndexOf(REMOVED_V12, k) < 0)
                     v12Keys.Add(k);
-            v12Keys.AddRange(new[] { "team_names", "kill_feed_full", "scoreboard_hold", "vibrate_enemy_shots" });    // (this game's own: v13)
+            v12Keys.AddRange(new[] { "team_names", "auto_calls", "kill_feed_full", "scoreboard_hold", "vibrate_enemy_shots" });    // (this game's own: v13)
             Assert.That(GameState.REMOVED_V12, Is.EquivalentTo(REMOVED_V12), "GameState.REMOVED_V12 is game.gd 1.14's");
             Assert.That(GameState.DEFAULT_SETTINGS.Keys, Is.EquivalentTo(v12Keys), "DEFAULT_SETTINGS' keys (v11's without REMOVED_V12)");
             AssertStrings(GameState.GRAPHICS_NAMES, ctx["GRAPHICS_NAMES"], "GRAPHICS_NAMES");
@@ -519,7 +519,7 @@ namespace WolfArena.UI.Tests
             pages.Sort();
             Assert.That(pages, Is.EqualTo(new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8 }), "every page is in the tab column once");
             Assert.That(SettingsPanel.TAB_KEYS[8], Is.EqualTo(new[] { "damage_numbers", "dynamic_crosshair", "enemy_outline", "gunshot_alerts", "kill_badges",
-                "team_names", "kill_feed_full", "scoreboard_hold" }),
+                "team_names", "auto_calls", "kill_feed_full", "scoreboard_hold" }),
                 "INFORMATION holds Damage numbers, then the crosshair, what shows enemies, and the messages");
             Assert.That(SettingsPanel.PREVIEW_TABS, Is.EqualTo(new[] { 1, 2, 8 }), "the preview pages: SENSITIVITY, CONTROLS, INFORMATION");
             Assert.That(SettingsPanel.TAB_KEYS[0], Is.EqualTo(new[] { "graphics_auto", "graphics", "fps", "visual_effects", "minimap_turns" }),
@@ -1131,7 +1131,7 @@ namespace WolfArena.UI.Tests
             rows.Add(messages);
             var kept = rows.Find(r => NameOf(Golden.Obj(r)) == "Row_gunshot_alerts");
             foreach (var (key, title, first, second, pressed) in new[] { ("team_names", "Team-mate names", "HIDE", "SHOW", 1),
-                ("kill_feed_full", "Kill messages", "FULL", "SHORT", 0), ("scoreboard_hold", "Scoreboard", "TAP", "HOLD", 0) })
+                ("auto_calls", "Auto calls", "OFF", "ON", 1), ("kill_feed_full", "Kill messages", "FULL", "SHORT", 0), ("scoreboard_hold", "Scoreboard", "TAP", "HOLD", 0) })
             {
                 var own = Golden.Obj(Copy(kept));
                 Rename(own, "Row_gunshot_alerts", "Row_" + key);
@@ -1161,7 +1161,7 @@ namespace WolfArena.UI.Tests
         [Test]
         public void TheInformationRowsPicturesAreGodots() => AssertPreviews(8,
             "damage_numbers", "dynamic_crosshair", "enemy_outline", "gunshot_alerts", "kill_badges",
-            "team_names", "kill_feed_full", "scoreboard_hold");
+            "team_names", "auto_calls", "kill_feed_full", "scoreboard_hold");
 
         /// <summary>The owner's decision of 4 Dec: Damage numbers is INFORMATION's one OFF / ON row of hits (HITS, first),
         /// with its line for each value (settings_panel.gd 1.14's, word for word: the ON line names the numbers' colours, the fixed look's).</summary>
@@ -1378,7 +1378,7 @@ namespace WolfArena.UI.Tests
                 "INFORMATION: the preview picture, the IN-MATCH sub-tabs, RESET");
             Assert.That(p.Hint.text, Is.Empty, "no hint");
             Assert.That(p.PreviewRows, Is.EqualTo(new[] { "damage_numbers", "dynamic_crosshair", "enemy_outline", "gunshot_alerts", "kill_badges",
-                "team_names", "kill_feed_full", "scoreboard_hold" }));
+                "team_names", "auto_calls", "kill_feed_full", "scoreboard_hold" }));
             Seg(p.Q("Toggle_damage_numbers"), 0).EmitPressed();
             Assert.That(game.Settings["damage_numbers"], Is.EqualTo(false), "Damage numbers OFF");
             Assert.That(p.Info().Value, Is.EqualTo("OFF"));
@@ -1397,7 +1397,7 @@ namespace WolfArena.UI.Tests
                 Assert.That(p.Selected, Is.EqualTo(k), k + "'s row selected");
                 Assert.That(p.Info().Value, Is.EqualTo("OFF"), k + "'s value under the picture");
             }
-            foreach (var (k, second, value, word) in new[] { ("team_names", 0, false, "HIDE"), ("kill_feed_full", 1, false, "SHORT"), ("scoreboard_hold", 1, true, "HOLD") })
+            foreach (var (k, second, value, word) in new[] { ("team_names", 0, false, "HIDE"), ("auto_calls", 0, false, "OFF"), ("kill_feed_full", 1, false, "SHORT"), ("scoreboard_hold", 1, true, "HOLD") })
             {
                 Seg(p.Q("Toggle_" + k), second).EmitPressed();
                 Assert.That(game.Settings[k], Is.EqualTo(value), k + " " + word);

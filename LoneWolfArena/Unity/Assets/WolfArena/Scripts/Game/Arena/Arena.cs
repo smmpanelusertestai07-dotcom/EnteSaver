@@ -129,10 +129,6 @@ namespace WolfArena.Game
         static readonly Color PracticeGold = new Color(1f, 0.82f, 0.22f);
         const string PracticeLine = "TARGET DUMMY: IT NEVER GOES DOWN";
 
-        // _update_zone's line where stage 2 is announced, 1.6 s, size 64: the flood's words in our thin teal, 3FE0C5 (Godot: ZONE
-        // SHRINKING in light blue).
-        internal static readonly Color FloodTeal = new Color32(0x3F, 0xE0, 0xC5, 0xFF);
-
         static readonly IReadOnlyDictionary<string, int> NoCooldowns = new ReadOnlyDictionary<string, int>(new Dictionary<string, int>());
 
         // Physics.RaycastNonAlloc's results (dummy_spot runs on the main thread, once a fight)
@@ -164,7 +160,6 @@ namespace WolfArena.Game
         bool barriersWanted;            // set_barriers' last state: the movement's world takes it at the next tick's start
         ArenaSetup setup;               // the match's set-up (the graphics, the sound, the minimap), the online match's too
         readonly double[] outside = new double[TeamRules.MAX_FIGHTERS];     // _outside: their seconds outside the zone, in fighters' order
-        long warnedSeconds;             // the seconds ZoneWarning's text names
 
         public IMapBuilder Map { get; private set; }
 
@@ -238,10 +233,13 @@ namespace WolfArena.Game
         /// <summary>pick_note: the prep's line under PREPARE (who picks the gun, or which it is).</summary>
         public string PickNote { get; private set; } = "";
 
-        /// <summary>zone_center (Godot space), zone_radius, zone_start_radius, zone_state and zone_warning.</summary>
+        /// <summary>
+        /// zone_center (Godot space), zone_radius, zone_start_radius, zone_state and zone_warning. (The start radius can be
+        /// set between rounds: a zone of its own size, as the tests want one.)
+        /// </summary>
         public GVec3 ZoneCenterGodot { get; private set; }
         public double ZoneRadius { get; private set; } = 999.0;
-        public double ZoneStartRadius { get; private set; } = 30.0;
+        public double ZoneStartRadius { get; set; } = 30.0;
         public string ZoneState { get; private set; } = "stationary";
         public string ZoneWarning { get; private set; } = "";
 
@@ -320,7 +318,7 @@ namespace WolfArena.Game
             arena.worldBarriers = mapWorld;
             map.Build(go.transform);
             arena.ZoneCenterGodot = GodotSpace.ToGodot(map.ZoneCenter);
-            arena.ZoneStartRadius = ZoneStartFor(map.MapRect, map.ZoneStartRadius, arena.Online);
+            arena.ZoneStartRadius = ZoneStartFor(map.MapRect, map.ZoneStartRadius, arena.Online, data?.FarthestFloor ?? 0.0);
             arena.Practice = practice && !arena.Online;
             arena.WarmUp = warmUp && !practice && !arena.Online;
             arena.Lesson = lesson && !practice && !warmUp && !arena.Online;     // (Arena.Lesson.cs)
@@ -499,11 +497,11 @@ namespace WolfArena.Game
         }
 
         /// <summary>
-        /// RoundRules.zone_start_for(map_rect, fallback, online): offline, 0.58 x the diagonal of the map's rect (outside
-        /// the walls); online, or for a map without a rect, the map's own (the foundation lane's RoundRules).
+        /// RoundRules.zone_start_for(map_rect, fallback, online): offline, just beyond the hall's `farthest` floor (0: not
+        /// known); online, or for a map without a rect, the map's own (the foundation lane's RoundRules).
         /// </summary>
-        public static double ZoneStartFor(Rect mapRect, double fallback, bool online) =>
-            RoundRules.ZoneStartFor(new GRect2(mapRect.x, mapRect.y, mapRect.width, mapRect.height), fallback, online);
+        public static double ZoneStartFor(Rect mapRect, double fallback, bool online, double farthest = 0.0) =>
+            RoundRules.ZoneStartFor(new GRect2(mapRect.x, mapRect.y, mapRect.width, mapRect.height), fallback, online, farthest);
 
         // _reset_zone: the zone as a round starts, over the whole hall and still, its wall placed on it. The prep resets it
         // too, so the strip and the map never show the round before's closing zone; the fight's start then draws the spot
@@ -701,12 +699,13 @@ namespace WolfArena.Game
                 w.Reserve = w.Def.Reserve;
         }
 
-        // _update_zone: the zone of a counted fight, each tick. Through stage 1 it holds over the whole hall (where stage 2
-        // is announced, a warning counts down its last 10 s: never in the 1 vs 1, quiet_stage_change()); from the first
-        // tick of stage 2 it shrinks (once: the horn, and THE FLOOD IS COMING where announced), its centre and radius
-        // zone_at(elapsed), closed once stage 2 has run out, the water placed round it. A custom room without the zone has
-        // neither warning nor closing. Then every fighter the zone hurts (zone_hurts: the living) counts its time outside
-        // and takes the zone's damage for it (ZoneDps a second, take_damage's "zone": no armour, the fractions kept).
+        // _update_zone: the zone of a counted fight, each tick. Through stage 1 it holds over the whole hall (a warning
+        // counts down its last 10 s, in the 1 vs 1, quiet_stage_change(), its last 5); from the first tick of stage 2 it
+        // shrinks (once: the horn, while the warning says WATER RISING), its
+        // centre and radius zone_at(elapsed), closed once stage 2 has run out, the water placed round it. A custom room
+        // without the zone has neither warning nor closing. Then every fighter the zone hurts (zone_hurts: the living)
+        // counts its time outside and takes the zone's damage for it (ZoneDps a second, take_damage's "zone": no armour,
+        // the fractions kept), and stands in the flood: no med kit there.
         void UpdateZone(double delta)
         {
             if (!Rules.Zone())
@@ -715,28 +714,14 @@ namespace WolfArena.Game
                 return;
             }
             bool quiet = QuietStageChange();
-            double toStart = RoundRules.STAGE1_S - Elapsed;
-            if (toStart > 0.0 && toStart < 10.0 && !quiet)
-            {
-                long n = GMath.Ceili(toStart);
-                if (n != warnedSeconds || ZoneWarning.Length == 0)
-                {
-                    warnedSeconds = n;           // (a new text only when its number changes: no string a tick)
-                    ZoneWarning = ZoneWarningAt(Elapsed, false);
-                }
-            }
-            else
-            {
-                ZoneWarning = "";
-            }
+            ZoneWarning = ZoneWarningAt(Elapsed, quiet);
+            sounds.Flood(ZoneWarning.Length != 0, RoundRules.STAGE1_S - Elapsed);
             if (Elapsed >= RoundRules.STAGE1_S)
             {
                 if (ZoneState == "stationary")
                 {
                     ZoneState = "shrinking";
                     Play(WaterSounds.HORN, WaterSounds.HORN_DB);
-                    if (!quiet)
-                        Hud?.ShowCenter(ArenaRules.FloodComes, 1.6f, FloodTeal, 64);
                 }
                 (GVec3 center, double radius) = ZoneAt(Elapsed);
                 ZoneCenterGodot = center;
@@ -748,24 +733,24 @@ namespace WolfArena.Game
             for (int i = 0; i < Fighters.Count; i++)
             {
                 IFighterView f = Fighters[i];
-                if (ZoneHurts(f) && !InZone(transform.InverseTransformPoint(f.Position)))
+                var fighter = f as FighterBase;
+                bool wet = ZoneHurts(f) && !InZone(transform.InverseTransformPoint(f.Position));
+                if (fighter != null)
+                    fighter.InFlood = wet;
+                if (wet)
                 {
                     outside[i] += delta;
-                    if (f is FighterBase fighter)
-                        fighter.TakeDamage(ZoneDps(outside[i]) * delta, "zone", null, f.Position, "zone");
+                    fighter?.TakeDamage(ZoneDps(outside[i]) * delta, "zone", null, f.Position, "zone");
                 }
             }
         }
 
         /// <summary>
-        /// _update_zone's warning `elapsed` s into the fight: "FLOOD IN n s" through the last 10 s of stage 1
-        /// where stage 2 is announced (n the whole seconds left, rounded up), "" otherwise and wherever it comes quietly.
+        /// _update_zone's warning `elapsed` s into the fight (ArenaRules.ZoneWarning: no string made in a tick): "FLOOD IN
+        /// n s" through the last 10 s of stage 1 where stage 2 is announced (n the whole seconds left, rounded up); where it
+        /// comes `quiet`ly, the 1 vs 1, its last 5 s, then WATER RISING for 2 s; "" otherwise.
         /// </summary>
-        public static string ZoneWarningAt(double elapsed, bool quiet)
-        {
-            double toStart = RoundRules.STAGE1_S - elapsed;
-            return toStart > 0.0 && toStart < 10.0 && !quiet ? GStr.Format(ArenaRules.FloodIn, GMath.Ceili(toStart)) : "";
-        }
+        public static string ZoneWarningAt(double elapsed, bool quiet) => ArenaRules.ZoneWarning(elapsed, quiet);
 
         /// <summary>
         /// The zone's damage a second to a fighter `outside` s outside it this round (_update_zone): 5 HP for the first

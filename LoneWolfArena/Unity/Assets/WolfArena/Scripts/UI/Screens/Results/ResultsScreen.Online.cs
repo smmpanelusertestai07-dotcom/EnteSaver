@@ -246,7 +246,7 @@ namespace WolfArena.UI
 
         void OnRematch()
         {
-            if (starting || rematch.Disabled || rematchOver) return;
+            if (starting || rematch.Disabled || rematchOver || CupFirst()) return;
             var cl = Cl();
             if (cl != null && cl.HasInvite() && ResultsRules.IsRematchInvite(cl.InviteFrom(), peerId, WantedTeam))
             {

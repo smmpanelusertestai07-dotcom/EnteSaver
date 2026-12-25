@@ -272,7 +272,7 @@ namespace WolfArena.Game.World
             if (!ready || finished)
                 return;
             frames++;
-            ChalkFrame(frames == FRAMES - 1);
+            ThinFrame(frames == FRAMES - 1);
             if (frames == FRAMES)
                 Look(map.SpawnB);
             else if (frames == FRAMES * 2)

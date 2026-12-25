@@ -330,7 +330,7 @@ done
 [ -n "${FAKE_LIVE_SEEN:-}" ] && echo "livetest=${WA_LIVE_TEST_ACCOUNTS-unset}" > "$FAKE_LIVE_SEEN"
 [ -n "${FAKE_COMMIT_SEEN:-}" ] && echo "commit=${WA_COMMIT-unset}" > "$FAKE_COMMIT_SEEN"
 if [ -n "${FAKE_WORLD_SEEN:-}" ]; then
-  { echo "testworld=${WA_TEST_WORLD_FILE-unset}"; env | grep -c "^WA_LIVE_TEST\|^UW_TEST_WORLD"; } > "$FAKE_WORLD_SEEN"
+  { echo "testworld=${WA_TEST_WORLD_FILE-unset}"; echo "money=${WA_TEST_WORLD_WITH_MONEY-unset}"; env | grep -c "^WA_LIVE_TEST\|^UW_TEST_WORLD"; } > "$FAKE_WORLD_SEEN"
   # (a build that writes the address into its log, whole and in parts: no build of ours does)
   if [ -n "${WA_TEST_WORLD_FILE:-}" ]; then
     cat "$WA_TEST_WORLD_FILE" >> "$FAKE_WORLD_SEEN"
@@ -1937,6 +1937,7 @@ rc=$?
 check "uwrun apk with UW_TEST_WORLD_FILE builds the test-world APK" bash -c '[ "$0" = 0 ] && test -s "$1"' "$rc" "$T/out/world.apk"
 check "  its Editor got the file's whole path as WA_TEST_WORLD_FILE" grep -qxF "testworld=$(cd "$T" && pwd -P)/world.txt" "$T/world.seen"
 check "  and neither uwrun's own variable nor a live-test build's" grep -qx 0 "$T/world.seen"
+check "  without money" grep -qxF "money=unset" "$T/world.seen"
 check "  with the address in that file" grep -qxF "https://$WHOST/$WGATE" "$T/world.seen"
 check "  and says it is one" grep -qF ", test-world build: TEST WORLD - NOT FOR PLAYERS); log: " "$T/world.out"
 check "  its kind in the run log" grep -qE " start pid=[0-9]+ cmd=apk kind=testworld slot=1 " "$RUNLOG"
@@ -1953,6 +1954,19 @@ check "a caller's WA_TEST_WORLD_FILE never reaches a build's Editor" \
 rm -f "$T/world.seen"
 out="$(WA_TEST_WORLD_FILE="$T/world.txt" FAKE_WORLD_SEEN="$T/world.seen" bash "$UWRUN" test "$T/wt" 2>&1)"
 check "  nor a test run's" grep -qxF "testworld=unset" "$T/world.seen"
+# (its kind with money: WA_TEST_WORLD_WITH_MONEY=1 beside the file, to that build's Editor alone)
+rm -f "$T/world.seen"
+out="$(UW_TEST_WORLD_FILE="$T/world.txt" WA_TEST_WORLD_WITH_MONEY=1 FAKE_WORLD_SEEN="$T/world.seen" bash "$UWRUN" apk "$T/wt" "$T/out/world.apk" 2>&1)"
+check "with WA_TEST_WORLD_WITH_MONEY=1 it is the kind with money" \
+  bash -c 'grep -qF ", test-world build WITH MONEY: " <<< "$0" && grep -qxF "money=1" "$1"' "$out" "$T/world.seen"
+rm -f "$T/world.seen"
+out="$(WA_TEST_WORLD_WITH_MONEY=1 FAKE_WORLD_SEEN="$T/world.seen" bash "$UWRUN" apk "$T/wt" "$T/out/game.apk" 2>&1)"
+check "  which without a test world reaches no Editor" \
+  bash -c 'grep -q "apk OK" <<< "$0" && grep -qxF "money=unset" "$1" && ! grep -q "MONEY" <<< "$0"' "$out" "$T/world.seen"
+rm -f "$T/world.seen"
+out="$(UW_TEST_WORLD_FILE="$T/world.txt" WA_TEST_WORLD_WITH_MONEY=yes FAKE_WORLD_SEEN="$T/world.seen" bash "$UWRUN" apk "$T/wt" "$T/out/world.apk" 2>&1)"
+check "  and any other value is refused before any build" \
+  bash -c 'grep -qF "WA_TEST_WORLD_WITH_MONEY is 1 or not set" <<< "$0" && [ ! -e "$1" ]' "$out" "$T/world.seen"
 refused_testworld() {  # <message> <file> <uwrun arguments...>: exit 2 with the message, no part of the address, no Editor, the slot free
   local msg="$1" file="$2" rc
   shift 2

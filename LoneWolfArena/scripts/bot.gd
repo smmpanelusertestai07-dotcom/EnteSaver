@@ -84,7 +84,7 @@ var allies: Array[Fighter] = []
 const RETARGET_S := 0.5
 const REVIVE_QUIET_S := 1.5
 const REVIVE_SEEK_M := 15.0
-const FOLLOW_M := 7.0
+const FOLLOW_M := 10.0
 var _retarget_t := 0.0
 var _following := false
 

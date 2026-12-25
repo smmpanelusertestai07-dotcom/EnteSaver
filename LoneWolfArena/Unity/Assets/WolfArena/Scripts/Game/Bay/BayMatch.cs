@@ -40,7 +40,7 @@ namespace WolfArena.Game.Bay
     {
         static readonly IReadOnlyDictionary<int, string> NoPicks = new Dictionary<int, string>();
         static readonly IReadOnlyDictionary<string, int> NoCooldowns = new Dictionary<string, int>();
-        static readonly Color Cream = new Color32(0xF3, 0xEB, 0xD8, 255), Teal = new Color32(0x4F, 0xD8, 0xCC, 255), Marigold = new Color32(0xF0, 0xA2, 0x1C, 255);
+        static readonly Color Cream = new Color32(0xF3, 0xEB, 0xD8, 255), Marigold = new Color32(0xF0, 0xA2, 0x1C, 255);
 
         ArenaSetup setup;
         IFighterView[] fighters = Array.Empty<IFighterView>();
@@ -134,7 +134,7 @@ namespace WolfArena.Game.Bay
                 return;
             place = now;
             if (now != "" && Clock > saidUntil && !InBoats)
-                Hud?.ShowCenter(now, 2.2f, Cream, 56);
+                Hud?.ShowPlace(now, 2.2f);
         }
 
         void OnDestroy()
@@ -170,7 +170,8 @@ namespace WolfArena.Game.Bay
         public string ZoneState => Water.DryFields == 0 ? "closed" : Rising ? "shrinking" : "stationary";
         public float ZoneRadius => World.ZoneStartRadius;
         public Vector3 ZoneCenter => Vector3.zero;
-        public string ZoneWarning => You.Wet > 0.0 && You.IsAlive ? "DEEP WATER: GET TO DRY GROUND!" : "";
+        public string ZoneWarning => ZoneDanger ? "DEEP WATER: GET TO DRY GROUND!" : "";
+        public bool ZoneDanger => You.Wet > 0.0 && You.IsAlive;
         public float ZoneNext() => (float)NextIn;
         public bool InZone(Vector3 pos) => true;
         public bool QuietStageChange() => true;

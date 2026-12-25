@@ -73,14 +73,15 @@ namespace WolfArena.UI.Hud.Tests
             return Answer;
         }
 
-        /// Where the last mark was put.
+        /// Where the last mark was put; what a mark answers where it is not what the rest does (null).
         public Vector3 MarkedAt;
+        public string MarkerAnswer;
 
         public string SendMarker(Vector3 pos)
         {
             Log.Add("SendMarker");
             MarkedAt = pos;
-            return Answer;
+            return MarkerAnswer ?? Answer;
         }
 
         public void LiveMarkers(List<KeyValuePair<string, Vector3>> into)
@@ -727,6 +728,177 @@ namespace WolfArena.UI.Hud.Tests
             Frame();
             Assert.That(Net.QuickBubble, Is.Null, "the weapon pick came over it: closed");
             Assert.That(hud.IsProcessingInput(), Is.True);
+        }
+
+        [Test]
+        public void WithTeamMatesTheCallsOfAFightAreTheBubblesFirstRows()
+        {
+            Mates();
+            link.LineMates = (2, 2);                             // (both take the team's own lines)
+            Frame();
+            Tap(At("quickchat"));
+            var rows = new List<string>();
+            foreach (UiButton b in Net.Host.Query<UiButton>().ToList())
+                if (b.name != null && b.name.StartsWith("BubbleQuick_", StringComparison.Ordinal))
+                {
+                    rows.Add(b.text);
+                    Assert.That(b.CustomMinimumSize.y, Is.EqualTo(64f), b.text + ": a thumb hits it");
+                }
+            Assert.That(rows.GetRange(0, 8), Is.EqualTo(new[]
+                { "ENEMY HERE", "PUSH NOW", "FALL BACK", "NEED BACKUP", "COVER ME", "ON MY WAY", "HOLD", "THANKS" }));
+            Assert.That(rows.Count, Is.EqualTo(HudNetRules.TEAM_QUICK.Count + HudNetRules.QUICK.Count), "every phrase once");
+            Assert.That(rows, Is.Unique);
+            Find<UiButton>("BubbleQuick_108").EmitPressed();
+            Assert.That(link.Log, Is.EqualTo(new[] { "SendQuick 108 TEAM" }));
+        }
+
+        // ------------------------------------------------------------------ the calls that go out by themselves (HudNet.Auto.cs)
+
+        FakeTeamFighter meInTeam;
+        FakeTeamArena squad;
+
+        /// An online SQUAD in its fight, the player's man in it.
+        void Squad(long mates = 1)
+        {
+            meInTeam = new FakeTeamFighter { Name = "ME", Me = true };
+            squad = new FakeTeamArena { TeamSizeNow = 4, OnlineNow = true };
+            squad.Blue.Add(meInTeam);
+            squad.FightersNow.Add(meInTeam);
+            player = new FakeControls { FighterNow = meInTeam };
+            link.Mates = mates;
+            Bind(player, squad);
+            Pass(3.0);
+            link.Log.Clear();
+        }
+
+        void Pass(double s)
+        {
+            for (double t = 0.0; t < s - 1e-6; t += 0.05)
+                Net.Tick(0.05);
+        }
+
+        static readonly string[] Nothing = new string[0];
+
+        /// Knocked himself he calls with CALL (HUD.Down.cs, HudDownTests): none of these besides, and one that waits is dropped for it.
+        [Test]
+        public void KnockedHimselfHeHasCallAlone()
+        {
+            Squad();
+            Net.SendQuick(104);
+            link.Log.Clear();
+            hud.KnockBanner("Rex");
+            Pass(0.5);
+            meInTeam.KnockedNow = true;
+            Pass(20.0);
+            Assert.That(link.Log, Is.EqualTo(Nothing));
+        }
+
+        [Test]
+        public void WhoHelpedHimUpIsThanked()
+        {
+            Squad();
+            meInTeam.KnockedNow = true;
+            Pass(0.5);
+            link.Log.Clear();
+            Pass(5.0);
+            squad.ReviveNow[meInTeam] = 0.1f;
+            Pass(4.5);
+            Assert.That(link.Log, Is.EqualTo(Nothing), "somebody is at it: no second call");
+            squad.ReviveNow.Clear();
+            meInTeam.KnockedNow = false;
+            Pass(0.1);
+            Assert.That(link.Log, Is.EqualTo(new[] { "SendQuick 108 TEAM" }), "THANKS");
+            link.Log.Clear();
+
+            // up again with the next round, or out: nobody to thank
+            meInTeam.KnockedNow = true;
+            Pass(3.0);
+            link.Log.Clear();
+            meInTeam.KnockedNow = false;
+            Pass(4.0);
+            Assert.That(link.Log, Is.EqualTo(Nothing));
+            meInTeam.KnockedNow = true;
+            Pass(0.1);
+            meInTeam.AliveNow = false;
+            Pass(4.0);
+            Assert.That(link.Log, Is.EqualTo(Nothing), "out before the call was due");
+        }
+
+        [Test]
+        public void OneDownGoesOutForAKnockOfHis_AtMostOnceInSixSeconds()
+        {
+            Squad();
+            hud.KnockBanner("Rex");
+            Pass(0.1);
+            Assert.That(link.Log, Is.EqualTo(new[] { "SendQuick 110 TEAM" }));
+            Pass(3.0);
+            hud.KnockBanner("Leo");
+            Pass(5.0);
+            Assert.That(link.Log.Count, Is.EqualTo(1), "the second in six seconds is not said, now or later");
+            hud.KnockBanner("Leo");
+            Pass(0.1);
+            Assert.That(link.Log.Count, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void WhatHeSaysHimselfGoesFirst()
+        {
+            Squad();
+            Assert.That(Net.SendQuick(104), Is.True);
+            hud.KnockBanner("Rex");
+            Pass(1.9);
+            Assert.That(link.Log.Count, Is.EqualTo(1), "2 s after his own call");
+            Pass(0.2);
+            Assert.That(link.Log[1], Is.EqualTo("SendQuick 110 TEAM"));
+
+            // his next calls keep it from its turn for 3 s: it is dropped
+            Pass(6.0);
+            link.Log.Clear();
+            Net.SendQuick(104);
+            hud.KnockBanner("Leo");
+            Pass(1.95);
+            Net.SendQuick(103);
+            Pass(10.0);
+            Assert.That(link.Log, Is.EqualTo(new[] { "SendQuick 104", "SendQuick 103" }).Or.EqualTo(new[] { "SendQuick 104 TEAM", "SendQuick 103 TEAM" }));
+
+            // he calls for help faster than it does
+            link.Log.Clear();
+            meInTeam.KnockedNow = true;
+            Pass(0.2);
+            Net.SendQuick(100);
+            Pass(5.0);
+            Assert.That(link.Log.Count, Is.EqualTo(1), "not a second time");
+
+            // the link holds it back: tried again, not in every frame
+            Squad();
+            link.Answer = "WAIT";
+            hud.KnockBanner("Rex");
+            Pass(1.0);
+            Assert.That(link.Log.Count, Is.InRange(2, 5));
+            Assert.That(Net.Note, Is.EqualTo(""), "and no word of it on the screen");
+            link.Answer = "";
+            Pass(0.3);
+            link.Log.Clear();
+            Pass(5.0);
+            Assert.That(link.Log, Is.EqualTo(Nothing));
+        }
+
+        [TestCase(0, true)]
+        [TestCase(1, false)]
+        public void NothingGoesOutByItselfAlone_OrWithTheSwitchOff(long mates, bool on)
+        {
+            game.Settings["auto_calls"] = on;
+            Squad(mates);
+            hud.KnockBanner("Rex");
+            Pass(1.0);
+            meInTeam.KnockedNow = true;
+            Pass(9.0);
+            squad.ReviveNow[meInTeam] = 0.9f;
+            Pass(0.2);
+            squad.ReviveNow.Clear();
+            meInTeam.KnockedNow = false;
+            Pass(5.0);
+            Assert.That(link.Log, Is.EqualTo(Nothing));
         }
 
         /// The first point of `r` (a 6 px grid) in the hit circle of a network button, or (-1, -1).

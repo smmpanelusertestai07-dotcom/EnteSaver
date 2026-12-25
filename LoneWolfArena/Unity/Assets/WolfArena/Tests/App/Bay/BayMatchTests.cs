@@ -104,15 +104,40 @@ namespace WolfArena.App.Tests
             }
             Assert.LessOrEqual(near, 2, "too many land beside him");
             Assert.AreEqual(Weapons.FISTS, match.You.Current);
-            yield return Go(8f, 12.0, () => !match.InBoats);
-            yield return Go(1f, 0.4, () => false);
+            double inland = match.You.AimYaw;
+            yield return Go(4f, 7.0, () => false);
+            match.You.AimYaw = inland + 1.2;                     // (he looks along the shore while the boat comes in)
+            yield return Go(4f, 6.0, () => !match.InBoats);
+            yield return Go(1f, 0.2, () => false);
             Assert.IsFalse(match.You.Frozen);
+            Assert.AreEqual(0.0, GMath.AngleDifference(inland, match.You.AimYaw), 0.06, "he lands and looks past the stairs");
+            float river = (float)match.Water.Level(BayPlaces.RIVER);
+            Assert.Greater(match.You.transform.localPosition.y, river + 0.3f, "he lands in the river");
+            Assert.IsFalse(match.DryGround.HasValue, "he stands on dry ground, and an arrow leads to some");
             foreach (BayMan m in match.Town.Men)
             {
                 GVec3 at = m.Real ? GodotSpace.ToGodot(((Component)match.Fighters[m.Index]).transform.localPosition) : m.At;
                 Assert.Greater(at.y, 1.2f, m.Name + " stands in the water");
                 Assert.IsTrue(m.Alive);
             }
+        }
+
+        [UnityTest]
+        public IEnumerator WhoLooksRoundInTheHopKeepsHisView()
+        {
+            Begin(3);
+            double inland = match.You.AimYaw;
+            match.You.AimYaw = inland + 1.0;
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+            match.Town.ClockTo(BayTown.BOATS_S - 0.35);          // (in the middle of the hop)
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+            Assert.Less(GMath.AngleDifference(inland, match.You.AimYaw), 0.7, "the camera does not turn to the land");
+            match.You.AimYaw = inland - 0.8;                     // his thumb
+            yield return Go(1f, 0.8, () => false);
+            Assert.IsFalse(match.InBoats);
+            Assert.AreEqual(-0.8, GMath.AngleDifference(inland, match.You.AimYaw), 0.02, "the camera is taken out of his hand");
         }
 
         [UnityTest]

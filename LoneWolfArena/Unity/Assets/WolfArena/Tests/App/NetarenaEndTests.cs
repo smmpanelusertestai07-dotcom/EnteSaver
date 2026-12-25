@@ -958,6 +958,60 @@ namespace WolfArena.App.Tests
         }
 
         [Test]
+        public void WhoLeavesAMatchWithAMateInItLeavesHisTeamToPlayOn()
+        {
+            Seat();
+            Frame();
+            ScriptedPeer p = net.Last;
+            Assert.That(NetarenaHooks.Mates(arena.View), Is.False, "nobody is there yet");
+            Join(p, MatchPhase.Lobby, 0, 0, 0);
+            Assert.That(NetarenaHooks.Mates(arena.View), Is.True);
+            Say(p, m =>
+            {
+                m.Type = RoomMsg.Roster;
+                for (int i = 0; i < 4; i++)
+                    m.Roster.Players[m.Roster.Count++] = new MatchRosterPlayer
+                    {
+                        Slot = (byte)i, Team = (byte)(i / 2), Flags = i == 1 ? RosterFlags.Left : RosterFlags.Connected, Name = "P" + i, Outfit = "default",
+                    };
+            });
+            Frame();
+            Assert.That(NetarenaHooks.Mates(arena.View), Is.False, "the mate has left: the match ends with him");
+        }
+
+        [TestCase(true, "THE CUP DECIDES THIS MATCH", "THE CUP DECIDES THIS MATCH. LOOK AT YOUR CUP.")]
+        [TestCase(false, "THE MATCH DID NOT START", "ORANGE TEAM left before the match began.")]
+        public void AnEarlyEndOfACupsMatchAndOfAPaidRoomsNeverSaysThatNothingWasCounted(bool cup, string sub, string said)
+        {
+            Seat();
+            end.Stake = () => cup ? MatchStake.Cup : MatchStake.Entry;
+            Frame();
+            ScriptedPeer p = net.Last;
+            Join(p, MatchPhase.Lobby, 0, 0, 0);
+            Assert.That(NetarenaHooks.Begun(arena.View), Is.False, "the room waits for its players");
+            Round(p, MatchPhase.Prep, 1, 0, 600);
+            Frame();
+            Assert.That(NetarenaHooks.Begun(arena.View), Is.True, "from the first preparation on the room counts it");
+            Say(p, m =>
+            {
+                m.Type = RoomMsg.Result;
+                m.Result.Winner = 0;
+                m.Result.Reason = (byte)ResultReason.OtherSideLeft;
+                m.Result.Tick = 300;
+            });
+            Frame();
+            Assert.That(end.Kind, Is.EqualTo(OnlineEndKind.OtherLeft));
+            Assert.That(hud.Words, Has.Member("ShowCenter OPPONENT LEFT|" + sub));
+            Assert.That(Notice(), Is.EqualTo("OPPONENT LEFT / " + said));
+            foreach (string text in new[] { OnlineEnd.NOT_STARTED_NOTICE, "The connection was lost before the match began. Nothing was counted." })
+            {
+                Assert.That(OnlineEnd.Settled(text, MatchStake.Cup), Is.EqualTo(OnlineEnd.CUP_NOTICE));
+                Assert.That(OnlineEnd.Settled(text, MatchStake.Entry), Is.EqualTo(text.Replace(" Nothing was counted.", "")));
+                Assert.That(OnlineEnd.Settled(text, MatchStake.None), Is.EqualTo(text));
+            }
+        }
+
+        [Test]
         public void TheOtherSideLeavingBeforeTheFirstFightCountsNothingAndGoesBack()
         {
             Seat();

@@ -627,8 +627,9 @@ namespace WolfArena.UI.Tests
 
         // ----------------------------------------------------------------------------------------------- art
 
-        /// The icons that are ours (Tools/look/make_look.py, and the kill badge: Tools/look/make_pictures.py).
-        static readonly string[] OurIcons = { "v_fire", "badge_elim", "v_zone" };
+        /// The icons that are ours (Tools/look/make_look.py, and the kill badge: Tools/look/make_pictures.py; what the body does:
+        /// Tools/look/make_stances.py).
+        static readonly string[] OurIcons = { "v_fire", "badge_elim", "v_zone", "stance_sprint", "stance_jump", "stance_crouch", "stance_prone" };
 
         /// The pictures of the emotes on their wheel: only this game has them (tools/character/emotes_look.py), OWN_SIZE wide and high.
         static readonly string[] EmoteIcons =
@@ -690,7 +691,7 @@ namespace WolfArena.UI.Tests
                 Assert.That(ti.alphaIsTransparency, Is.True, at + "process/fix_alpha_border=true");
                 Assert.That(ti.npotScale, Is.EqualTo(TextureImporterNPOTScale.None), at + "process/size_limit=0: its own size");
                 Assert.That(ti.isReadable, Is.False, at + "GPU only");
-                bool packed = name.StartsWith("weapon_", StringComparison.Ordinal);   // (HudPacked: UiArtTests.TheGunsPicturesArePackedAndLookTheSame)
+                bool packed = name.StartsWith("weapon_", StringComparison.Ordinal) || name == "badge_elim";   // (HudPacked: UiArtTests.TheGunsPicturesArePackedAndLookTheSame)
                 Assert.That(ti.GetPlatformTextureSettings("Android").overridden, Is.EqualTo(packed), at + "the phone takes these settings");
                 if (!packed)
                     Assert.That(ti.GetAutomaticFormat("Android"), Is.EqualTo(TextureImporterFormat.RGBA32), at + "lossless on the phone too");

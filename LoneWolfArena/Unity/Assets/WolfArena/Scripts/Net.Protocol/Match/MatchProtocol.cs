@@ -186,6 +186,7 @@ namespace WolfArena.Net.Protocol.Match
         public const ushort Fired = 1 << 11;        // fired since the last snapshot
         public const ushort Seen = 1 << 12;         // 0: a teammate behind cover
         public const ushort MovedByRoom = 1 << 13;  // do not smooth
+        public const ushort RoundsLeft = 1 << 14;   // with Reloading: in the magazine he changes (the short reload)
     }
 
     /// SNAPSHOT byte 9: the room's queue of your input ticks (TIMING).

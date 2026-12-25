@@ -411,7 +411,7 @@ namespace WolfArena.Game.Online
                 return;
             }
             assistTarget = null;
-            onTarget = false;
+            onTarget = scopeRed = false;
             aimZone = "";
             anchor = "";
             onColumn = false;
@@ -432,7 +432,7 @@ namespace WolfArena.Game.Online
                 fwd = cam.transform.forward;
             }
             WeaponDef gun = GunDef;
-            bool fire = firing || tapWaits;
+            bool fire = firing || tapWaits, scoped = IsScoped();
             // (the PREP holds FIRE back: nothing to catch anybody for)
             help.Begin(delta, AssistActive() && !HoldFire && gun.Assist > 0.0, gun,
                 ads ? Math.Tan(cam.fieldOfView * Deg * 0.5) / Math.Tan(PlayerCamera.HipFov * Deg * 0.5) : 1.0,
@@ -453,6 +453,7 @@ namespace WolfArena.Game.Online
                 int seen = -1;
                 if (zone != "" && Vector3.Distance(camera, chest) <= reach && Sees(h, ref seen))
                     onTarget = true;
+                scopeRed = scopeRed || scoped && dist <= reach && Player.ScopeHits(o != null ? o.Model : null, camera, fwd, gap, dist);
                 if (help.Asks(f, zone, dist, gap, Vector3.Distance(eye, chest)))
                     help.Tell(Player.ManFor(f, o != null && o.Knocked, zone, gap, dist, chest, head, eye, camera, fwd, recoilY, recoilP,
                         GoesOn(h.Velocity, run, delta)), Sees(h, ref seen));
@@ -498,7 +499,7 @@ namespace WolfArena.Game.Online
         void UpdateAimAssistOld(double delta)
         {
             assistTarget = null;
-            onTarget = false;
+            onTarget = scopeRed = false;
             aimZone = "";
             onColumn = false;
             double climbWas = recoilP;
@@ -532,11 +533,13 @@ namespace WolfArena.Game.Online
                     continue;                   // (an enemy the room does not send is not there to aim at)
                 Vector3 chest = h.ChestPosition;
                 float dist = Vector3.Distance(camera, chest);
-                double miss = Player.MissOf(BodyGap(f, h, camera, fwd, out double lineDist), lineDist);
+                double gap = BodyGap(f, h, camera, fwd, out double lineDist), miss = Player.MissOf(gap, lineDist);
                 string zone = Player.ZoneAt(h.HeadPosition, miss, camera, fwd);
                 int seen = -1;
                 if (zone != "" && dist <= reach && Sees(h, ref seen))
                     onTarget = true;
+                scopeRed = scopeRed || scoped && dist <= reach
+                    && Player.ScopeHits((f as OnlineFighterView)?.Model, camera, fwd, gap, lineDist);
                 if (dist > maxRange)
                     continue;
                 double cone = GMath.DegToRad(scoped ? AimAssist.CONE_SCOPE_DEG : AimAssist.CONE_DEG);

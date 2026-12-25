@@ -207,7 +207,7 @@ namespace WolfArena.Game.Tests
         public void ItIsThinnerInAJump_AndWeakerWhereTheSunHasAShadow()
         {
             CharacterModel m = Fighter(Vector3.zero);
-            foreach ((int level, float want) in new[] { (0, 0.55f), (1, 0.35f), (2, 0.35f), (3, 0.35f) })
+            foreach ((int level, float want) in new[] { (0, 0.65f), (1, 0.4f), (2, 0.4f), (3, 0.4f) })
             {
                 MapLook.SetLevel(level);
                 m.transform.parent.position = Vector3.zero;

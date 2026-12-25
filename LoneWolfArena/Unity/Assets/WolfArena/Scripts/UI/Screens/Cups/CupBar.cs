@@ -25,7 +25,7 @@ namespace WolfArena.UI
 
         // what the server said last, for every lobby of this run (a new lobby comes after each match)
         static List<CupCard> list;
-        static bool asking, asked;
+        static bool asking, asked, owed;
         static long askAt, triedAt;
         static string rung = "";
         static int version;
@@ -102,13 +102,24 @@ namespace WolfArena.UI
             asked = true;
             version++;
             double s = CupsCall.AskS(cups, now);
-            askAt = s > 0.0 ? now + (long)(s * 1000.0) : long.MaxValue;
+            askAt = owed ? 0 : s > 0.0 ? now + (long)(s * 1000.0) : long.MaxValue;
         }
+
+        /// <summary>He signed up: the list is asked for once more, whatever is open by then, in this lobby or in the next one. (An answer
+        /// that was on its way before does not count for it.)</summary>
+        public static void AskAgain()
+        {
+            owed = true;
+            askAt = 0;
+        }
+
+        /// <summary>The cup a match of his own choice would come in the way of (CupsCall.Soon), of the list as it was last heard.</summary>
+        public static CupCard Soon(long now) => CupsCall.Soon(list, now);
 
         public static void ResetForTests()
         {
             list = null;
-            asking = asked = false;
+            asking = asked = owed = false;
             askAt = triedAt = 0;
             rung = "";
             version = 0;
@@ -131,7 +142,21 @@ namespace WolfArena.UI
                 Ask(link);
             if (drawn != version || now >= call.Until)
                 Renew(now);
-            Show(call.Kind != CupCallKind.None && (page == null || page.Cid != call.Cid));
+            Show(call.Kind != CupCallKind.None && (page == null || page.Cid != call.Cid) && !Pays(lobby.Dialogs.Modal));
+        }
+
+        VisualElement seen;
+        bool coins;
+
+        // a page where coins are bought, sent or paid out: the bar is not over it, and comes when it is closed
+        bool Pays(VisualElement modal)
+        {
+            if (!ReferenceEquals(modal, seen))
+            {
+                seen = modal;
+                coins = PopupFrames.IsCoins(modal);
+            }
+            return coins || CoinsBuy.Paying(modal);
         }
 
         /// <summary>The list as it was last heard (null: not yet), and a number that changes with it: the lobby's line about the next cup
@@ -150,6 +175,7 @@ namespace WolfArena.UI
         static void Ask(ICupsLink link)
         {
             asking = true;
+            owed = false;
             triedAt = link.NowMs;
             link.List(a =>
             {
@@ -206,6 +232,12 @@ namespace WolfArena.UI
         {
             if (call.Kind == CupCallKind.None)
                 return;
+            seen = null;
+            if (Pays(lobby.Dialogs.Modal))
+            {
+                Show(false);                    // (it opened just now: no tap takes it away)
+                return;
+            }
             string cid = call.Cid;
             if (Services.TryGet<IAudio>(out IAudio audio))
                 audio.Play("ui_click");

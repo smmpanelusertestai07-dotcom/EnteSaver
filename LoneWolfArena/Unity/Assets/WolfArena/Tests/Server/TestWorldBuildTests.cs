@@ -2,7 +2,8 @@
 // TEST-WORLD BUILD's rules (Scripts/Server/TestWorldBuild.cs), in every build: which calls such a build sends its private
 // test world, that money, another server and a call on no list never go, that it sends nothing without a world, and that no
 // line or message of it holds the world's address. This run's own switch is off (ServerConfig.TestWorld), so nothing of an
-// ordinary build changes; Dotnet/WolfArena.TestWorldBuild.Tests builds the same code with the define on. Nothing is sent:
+// ordinary build changes; Dotnet/WolfArena.TestWorldBuild.Tests builds the same code with the define on, and
+// Dotnet/WolfArena.TestWorldMoneyBuild.Tests that build's kind with money, whose rules are asked here too (WithMoney_..). Nothing is sent:
 // the tests call the rules alone.
 using System;
 using System.Collections.Generic;
@@ -42,6 +43,9 @@ namespace WolfArena.Server.Tests
             bool world = ServerConfig.TestWorld;
             Assert.That(world, Is.False, "only the define WA_TEST_WORLD turns it on (the release mode, for one build)");
             Assert.That(BuildInfo.TestWorldDefine, Is.EqualTo("WA_TEST_WORLD"));
+            bool money = ServerConfig.TestWorldMoney, on = TestWorldBuild.MoneyOn;
+            Assert.That(money || on || CoinsTexts.TestMoney, Is.False, "nor its kind with money (WA_TEST_WORLD_MONEY)");
+            Assert.That(BuildInfo.TestWorldMoneyDefine, Is.EqualTo("WA_TEST_WORLD_MONEY"));
             Assert.That(ServerConfig.MayOpen("https://anywhere.example/x"), Is.True, "every other build is left to its own gates");
             Assert.That(ServerConfig.MayOpen(null), Is.True);
             Assert.That(ServerConfig.MayRedirect && ServerConfig.MayLookUp && ServerConfig.MayOpenPage, Is.True);
@@ -239,6 +243,136 @@ namespace WolfArena.Server.Tests
             Assert.That(TestWorldBuild.LabelIn(true, null), Is.EqualTo("-TESTWORLD"));
             Assert.That(TestWorldBuild.LabelIn(false, "1.14.1"), Is.EqualTo("1.14.1"));
             Assert.That(TestWorldBuild.LabelIn(false, null), Is.EqualTo(""));
+        }
+
+        // ------------------------------------------------------------------ the kind with money (WA_TEST_WORLD_MONEY)
+
+        const string Order = "/v1/buy/WA0123456789ABCDEF01234567", Challenge = "/v1/t/0123456789abcdef", Cup = "/v1/cup/0123456789abcdef";
+
+        [TestCase("POST", "/v1/adult")]
+        [TestCase("POST", "/v1/buy")]
+        [TestCase("GET", Order)]
+        [TestCase("GET", "/v1/tx")]
+        [TestCase("GET", "/v1/tx?since=1")]
+        [TestCase("POST", "/v1/withdraw")]
+        [TestCase("POST", "/v1/gift")]
+        [TestCase("GET", "/v1/gift/limits")]
+        [TestCase("POST", "/v1/recover")]
+        [TestCase("POST", "/v1/recovery/new")]
+        [TestCase("POST", "/v1/recovery/saved")]
+        [TestCase("GET", "/v1/t/open")]
+        [TestCase("GET", "/v1/t/open?code=042917")]
+        [TestCase("POST", "/v1/t/create")]
+        [TestCase("GET", Challenge)]
+        [TestCase("POST", Challenge + "/join")]
+        [TestCase("POST", Challenge + "/leave")]
+        [TestCase("POST", Challenge + "/kick")]
+        [TestCase("POST", Challenge + "/cancel")]
+        [TestCase("POST", Challenge + "/invite")]
+        [TestCase("POST", Challenge + "/start")]
+        [TestCase("POST", Challenge + "/beat")]
+        [TestCase("POST", Challenge + "/result")]
+        public void WithMoney_ItsCallsGoToItsOwnWorldAndNowhereElse(string method, string path)
+        {
+            Assert.That(TestWorldBuild.RefusalIn(true, method, path, World, new GDict()), Is.EqualTo(""));
+            Assert.That(TestWorldBuild.RefusalIn(false, method, path, World, new GDict()), Does.EndWith(": money is off in the test-world build"));
+            foreach (string other in new[] { ServerConfig.BaseUrl, ServerConfig.DeadUrl, World + "/", "http://127.0.0.1:47891", "", null })
+                Assert.That(TestWorldBuild.RefusalIn(true, method, path, other, new GDict()), Is.EqualTo("another server than this build's test world"), other ?? "null");
+            TestWorldUrl.Take(null);
+            Assert.That(TestWorldBuild.RefusalIn(true, method, path, World, new GDict()), Is.EqualTo("no test world: nothing is sent"));
+        }
+
+        /// The list is exact in this kind too: the server's money calls the game never makes, another method, another form of an id.
+        [TestCase("POST", "/v1/withdraw/cancel")]
+        [TestCase("GET", "/v1/pay/done")]
+        [TestCase("GET", "/v1/buy")]
+        [TestCase("POST", Order)]
+        [TestCase("GET", Order + "0")]
+        [TestCase("GET", Order + "/x")]
+        [TestCase("GET", "/v1/buy/WA0123456789abcdef01234567")]
+        [TestCase("GET", "/v1/buy/")]
+        [TestCase("POST", "/v1/buy/")]
+        [TestCase("POST", "/v1/tx")]
+        [TestCase("GET", "/v1/withdraw")]
+        [TestCase("GET", "/v1/gift")]
+        [TestCase("POST", "/v1/gift/limits")]
+        [TestCase("GET", "/v1/adult")]
+        [TestCase("POST", "/v1/t/open")]
+        [TestCase("GET", "/v1/t/create")]
+        [TestCase("GET", "/v1/t/")]
+        [TestCase("POST", Challenge)]
+        [TestCase("GET", Challenge + "/join")]
+        [TestCase("POST", Challenge + "/prize")]
+        [TestCase("POST", Challenge + "/join/")]
+        [TestCase("POST", Challenge + "/")]
+        [TestCase("GET", "/v1/t/0123456789ABCDEF")]
+        [TestCase("GET", "/v1/t/../me")]
+        [TestCase("POST", "/v1/match/report")]
+        [TestCase("POST", "/v1/diag")]
+        [TestCase("GET", "/v1/none")]
+        [TestCase(null, "/v1/buy")]
+        [TestCase("GET", null)]
+        public void WithMoney_ACallOnNoListNeverGoes(string method, string path)
+        {
+            Assert.That(TestWorldBuild.PathAllowedIn(true, method, path), Is.False);
+            Assert.That(TestWorldBuild.RefusalIn(true, method, path, World, new GDict()), Does.EndWith(": not on the test-world build's list of calls"));
+            Assert.That(TestWorldBuild.PathAllowedIn(false, method, path), Is.False);
+        }
+
+        [Test]
+        public void WithMoney_TicketsCupsAndTheMoneyPartsAreTheWorlds()
+        {
+            foreach (GDict ticket in new[] { Ask("q", "abc", "tid", "0123456789abcdef"), Ask("q", "abc", "tid", "0123456789abcdef", "cup", true), Ask("q", "abc", "mode", 1L), Ask("leave", true) })
+                Assert.That(TestWorldBuild.RefusalIn(true, "POST", "/v1/match/ticket", World, ticket), Is.EqualTo(""));
+            Assert.That(TestWorldBuild.TicketRefusalIn(true, null), Is.EqualTo("a match ticket's ask with no body"));
+            foreach (GDict body in new[] { Ask("entry", 10L), Ask("entry", 0L), new GDict() })
+                Assert.That(TestWorldBuild.RefusalIn(true, "POST", Cup + "/join", World, body), Is.EqualTo(""));
+            foreach (string part in new[] { "buy", "paid", "withdraw", "gift", "direct_strangers" })
+                Assert.That(TestWorldBuild.MoneyOffIn(true, part), Is.False, part);
+            Assert.That(TestWorldBuild.BannerIn(true), Is.EqualTo("TEST WORLD: TEST COINS"));
+            Assert.That(TestWorldBuild.BannerIn(true).Length, Is.LessThanOrEqualTo(TestWorldBuild.BannerIn(false).Length), "it stands on the same plate (LiveTestBanner)");
+            Assert.That(TestWorldBuild.BannerIn(false), Is.EqualTo("TEST WORLD - NOT FOR PLAYERS"));
+            Assert.That(TestWorldBuild.StartLineIn(true, "1.14.1-unity.2-MONEY-TESTWORLD"), Is.EqualTo("WolfArena: TEST WORLD: TEST COINS (1.14.1-unity.2-MONEY-TESTWORLD): "
+                + "talks to the private test world https://<host hidden> only, never to a live server; with money: test coins, nothing is paid out, buying takes real rupees"));
+        }
+
+        /// Everything the kind without money sends, the kind with money sends too, and it sends no other call without an id than
+        /// the money's: each "/v1/..." string of the scripts with each method (which of the two builds may send it).
+        [Test, Category("NotOnThePhone")]   // (it reads the game's own scripts)
+        public void EveryPathTheScriptsName_WhichOfTheTwoBuildsMaySendIt()
+        {
+            var both = new SortedSet<string>(StringComparer.Ordinal);
+            var moneyOnly = new SortedSet<string>(StringComparer.Ordinal);
+            var none = new SortedSet<string>(StringComparer.Ordinal);
+            foreach (KeyValuePair<string, string> file in ScriptSources.All)
+            {
+                foreach (Match m in Regex.Matches(file.Value, "\"(/v1/[^\"]*)\""))
+                {
+                    string path = m.Groups[1].Value;
+                    bool any = false;
+                    foreach (string method in new[] { "GET", "POST" })
+                    {
+                        bool plain = TestWorldBuild.PathAllowedIn(false, method, path), money = TestWorldBuild.PathAllowedIn(true, method, path);
+                        Assert.That(plain && !money, Is.False, method + " " + path + ": the kind with money sends what the other sends");
+                        Assert.That(money && !plain, Is.EqualTo(money && TestWorldBuild.IsMoneyPath(path)), method + " " + path);
+                        if (plain || money)
+                            (plain ? both : moneyOnly).Add(method + " " + path);
+                        any |= money;
+                    }
+                    if (!any)
+                        none.Add(path);
+                }
+            }
+            Assert.That(both, Is.EqualTo(new[] { "GET /v1/cups", "GET /v1/lobby?since=", "GET /v1/me", "GET /v1/notes", "GET /v1/reports", "GET /v1/status", "GET /v1/support",
+                "POST /v1/hello", "POST /v1/match/ticket", "POST /v1/notes/read", "POST /v1/reports/send", "POST /v1/restore/find", "POST /v1/restore/forget",
+                "POST /v1/restore/save", "POST /v1/support/read", "POST /v1/support/send" }), "both builds");
+            Assert.That(moneyOnly, Is.EqualTo(new[] { "GET /v1/gift/limits", "GET /v1/t/open", "GET /v1/t/open?code=", "GET /v1/tx", "POST /v1/adult", "POST /v1/buy", "POST /v1/gift", "POST /v1/recover",
+                "POST /v1/recovery/new", "POST /v1/recovery/saved", "POST /v1/t/create", "POST /v1/withdraw" }), "the one with money alone");
+            // (what a call with an id starts with: the ids' own rule, above; and what is no call of wa-api's)
+            TestContext.Out.WriteLine("no whole call: " + string.Join(" ", none));
+            foreach (string path in none)
+                Assert.That(path.EndsWith("/", StringComparison.Ordinal) || path == "/v1/buy" || path == "/v1/diag" || path == "/v1/pay" || path == "/v1/recovery" || path == "/v1/t" || path == "/v1/gift",
+                    Is.True, path + ": say in TestWorldBuild which of the two builds sends it");
         }
 
         /// A new path of the game must be decided in TestWorldBuild: every "/v1/..." string of the scripts is a call it sends,

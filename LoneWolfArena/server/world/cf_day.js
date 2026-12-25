@@ -6,7 +6,8 @@
 // One Durable Object with the name "day" (class Day, in wolf-world-api) has the sums. Nothing is written once
 // a request: each part of the world counts in memory, tells the day in batches (add), and hears back
 // whether the world is still open:
-//   cf_front.js   the requests, and the rows the API's answers cost in the database
+//   cf_front.js   the requests, and the rows the API's answers cost in the database. What it turned away itself
+//                 (no right way in, or too many from one caller) is a sum of its own, which closes nothing
 //   cf_count.js   the relay's hub, every match room and the matchmaker: what reaches them, how long they
 //                 are awake, the rows they read and write
 // The matchmaker asks before it makes a room (room): a match starts only when all of it still fits beside
@@ -108,13 +109,14 @@ export function makeDay(Base, { allowance = ALLOWANCE, now = () => Date.now(), s
       const share = Math.min(SHARE, Math.max(1, Number(env.WORLD_SHARE) || SHARE));
       this.share = Object.fromEntries(UNITS.map((u) => [u, allowance[u] * share / 100]));
       this.ratio = env.WORLD_MESSAGES === '20' ? 20 : 1;
-      this.crons = JSON.parse(env.WORLD_CRONS ?? '[]');
+      // (with money for a test the robot operator works every minute: cf_operator.js)
+      this.crons = [...JSON.parse(env.WORLD_CRONS ?? '[]'), ...(env.WORLD_MONEY === 'test' ? ['* * * * *'] : [])];
       ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS day (one INTEGER PRIMARY KEY, v TEXT NOT NULL)');
       const row = ctx.storage.sql.exec('SELECT v FROM day').toArray()[0];
       // (what a world that was here before used of this day: cloudflare.mjs, down and up again)
       const before = JSON.parse(env.WORLD_BEFORE ?? 'null');
       // rooms: id -> {size, used: what it told so far, at: when}; seen: the last request; due: the alarm that is set
-      this.d = row ? JSON.parse(row.v) : { day: before?.day ?? '', n: nothing(), rooms: {}, matches: before?.matches ?? 0, over: false, seen: 0, due: 0 };
+      this.d = row ? JSON.parse(row.v) : { day: before?.day ?? '', n: nothing(), rooms: {}, matches: before?.matches ?? 0, turned: 0, over: false, seen: 0, due: 0 };
       if (!row && before) this.plus(before.n);
       // (with another share or another ratio than the last time it may be open again, or closed)
       this.d.over = false;
@@ -126,6 +128,7 @@ export function makeDay(Base, { allowance = ALLOWANCE, now = () => Date.now(), s
       const t = this.begin();
       this.plus(n);
       if (n.requests > 0) this.d.seen = t;
+      if (Number.isFinite(n.turned) && n.turned > 0) this.d.turned = (this.d.turned ?? 0) + n.turned;
       const r = room && this.d.rooms[room.id];
       if (r) {
         const more = usedOf({ ...nothing(), ...n }, this.ratio);
@@ -153,7 +156,7 @@ export function makeDay(Base, { allowance = ALLOWANCE, now = () => Date.now(), s
       const t = now();
       const day = new Date(t).toISOString().slice(0, 10);
       // (a match over midnight keeps what is left of its part on the new day)
-      if (day !== this.d.day) this.d = { ...this.d, day, n: nothing(), matches: 0, over: false };
+      if (day !== this.d.day) this.d = { ...this.d, day, n: nothing(), matches: 0, turned: 0, over: false };
       this.plus({ objects: 1, ms: OWN_MS, shelfWritten: 1 });
       return t;
     }
@@ -225,9 +228,9 @@ export function makeDay(Base, { allowance = ALLOWANCE, now = () => Date.now(), s
 
     /** The day as the tool reads it (cloudflare.mjs status): one row a day in this world's own database. */
     async write(t) {
-      const { n, matches, over, rooms } = this.d;
+      const { n, matches, turned = 0, over, rooms } = this.d;
       const sizes = Object.values(rooms).map((r) => r.size);
-      const v = JSON.stringify({ at: t, n, matches, under: sizes.length, sizes, over, ...this.said, share: this.share, ratio: this.ratio });
+      const v = JSON.stringify({ at: t, n, matches, turned, under: sizes.length, sizes, over, ...this.said, share: this.share, ratio: this.ratio });
       try {
         const r = await this.env.DB.prepare('INSERT INTO world_days (day, v) VALUES (?1, ?2) ON CONFLICT (day) DO UPDATE SET v = excluded.v').bind(this.d.day, v).run();
         this.plus({ dbRead: r.meta.rows_read, dbWritten: r.meta.rows_written });

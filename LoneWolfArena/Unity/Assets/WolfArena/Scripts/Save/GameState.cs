@@ -125,13 +125,14 @@ namespace WolfArena.Save
             // v13, this game's own rows (not in game.gd 1.14, which had dropped the first)
             "enemy_outline", true,         // ENEMY OUTLINE: the thin line round enemies in sight (CharacterModel.Line.cs)
             "team_names", true,            // TEAM-MATE NAMES: the tags over team-mates in DUO / SQUAD (HudTeam)
+            "auto_calls", true,            // AUTO CALLS: DOWN HERE, THANKS and ONE DOWN go out by themselves online (HUD.Down.cs, HudNet.Auto.cs)
             "kill_feed_full", true,        // KILL MESSAGES: FULL (who, how, whom, the gun) / SHORT (who and whom) (HUD.FeedParts)
             "scoreboard_hold", false,      // SCOREBOARD: a TAP on the score opens and closes it / it stands while the score is held (HUD)
             "vibrate_enemy_shots", false); // ENEMY GUN SHOTS: a light buzz when an enemy fires within 60 m (HUD.ShotHeard)
         /// Round 8's on / off settings (checked like BOOL_SETTINGS).
         public static readonly ReadOnlyCollection<string> BOOL_SETTINGS_R8 = Array.AsReadOnly(new[] {
             "wall_quick", "gunshot_alerts", "kill_badges", "damage_numbers", "dynamic_crosshair", "practice", "duel",
-            "enemy_outline", "team_names", "kill_feed_full", "scoreboard_hold", "vibrate_enemy_shots" });
+            "enemy_outline", "team_names", "auto_calls", "kill_feed_full", "scoreboard_hold", "vibrate_enemy_shots" });
         /// game.gd REMOVED_V12: the settings of 1.13's HIT FEEDBACK page (v11) that v12 drops: the look they chose is
         /// fixed now, as their defaults were (the X alone, white, a headshot yellow, a kill red; FLOAT numbers, yellow, a
         /// headshot's red; the hit sound and the damage direction on; the outline's colour is one too, its switch is back in

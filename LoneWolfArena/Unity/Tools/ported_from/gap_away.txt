@@ -22,8 +22,10 @@ Where this port differs, and why:
     at once as before, and without the word (no line, an empty battery) the group's own time stands. A phone that had no line itself
     when the word came never hears it: there, who has been silent since in the group and in the lobby counts as away for as long
     (Cloud.MayBeAway). Who is heard in the lobby after his word but not in the group had his game ended by Android meanwhile: he has
-    the group's own time from there. A room with an entry fee keeps Godot's waits (its host says no such word). A phone that does
-    not know the word passes it over. Shown as AWAY on the player's seat, in the TEAM panel and on his plate in the lobby (where his
+    the group's own time from there. A room with an entry fee keeps a place for GroupAway.FEE_HOLD_MS (a minute and a half), its
+    host's as a player's; its own 20 minutes on the game's server run on, and out of it every fee comes back once, as ever. Before its
+    START it waits for whoever is AWAY, or its host puts him out (RoomTexts.AwayFeeLine, RoomsFlow.Start): START would put the fee of
+    a player who is not there into the match. A phone that does not know the word passes it over. Shown as AWAY on the player's seat, in the TEAM panel and on his plate in the lobby (where his
     level or his mic is), and as the room's status line for its players: THE HOST IS IN ANOTHER APP (MAY BE, where the word was
     missed). Tests: CloudAwayTests.cs, RoomTextsTests.cs, Tests/UI/RoomAwayTests.cs, SocialAwayTests.cs, LobbyLineupTests.cs.
   THE GROUP CODE ON A NEW LINE   A leader listens for the asks with his GROUP CODE on a topic that Godot's _on_connack leaves out

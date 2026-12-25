@@ -210,6 +210,10 @@ const SPEC = {
   // ticket, and the paid challenges of the Unity game); a match under way goes on either way. On by
   // default, and in cfg: a game can say it before its player searches
   match_open: [() => true, flag],
+  // MONSOON BAY against real players, off by default and in cfg: on, the game's MONSOON BAY looks for real players
+  // (mode 4, the map of its own: match/src/core/bay) and offers the match against bots after a while; off, it is the
+  // match against bots at once. The Node host must have the map open too (its MATCH_MAPS names 3)
+  bay_open: [() => false, flag],
   // the match server's matchmaking (match.js meetingOf): DUEL CHALLENGES FROM counts in quick
   // matches (FRIENDS: friends only; NOBODY: no search); off by default
   match_friends_only: [() => false, flag],
@@ -247,7 +251,7 @@ const SPEC = {
   // migration 0022 (wa-admin refuses to turn it on while a table of it is missing).
   support: [() => false, flag],
   // CUPS (cups.js), off by default: on, the game shows the cups the owner made and players sign up to them; off, the list
-  // answers 404 "off" and a cup under way goes on to its end. Needs migration 0026 (wa-admin refuses to turn it on while
+  // answers 404 "off" and a cup under way goes on to its end. Needs migrations 0026 and 0027 (wa-admin refuses to turn it on while
   // a table of it is missing). cups_paid: also cups with an entry. cup_house: the % a new cup keeps (0 to 30).
   cups: [() => false, flag],
   cups_paid: [() => false, flag],
