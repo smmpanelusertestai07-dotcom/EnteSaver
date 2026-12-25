@@ -46,8 +46,9 @@ namespace WolfArena.Game.Online
         Sound3D healSound;              // _heal_sound: the loop's player (the app's Audio; it never ends by itself)
         Sound3D reloadSound;            // the gun's own reload (Unity only: it ends by itself, or as the reload is given up)
 
-        /// Whether the heal's loop plays (fighter.gd: is_instance_valid(_heal_sound)).
         bool reloadCut;                 // (rounds left in the magazine: the sound ends before its bolt)
+
+        /// Whether the heal's loop plays (fighter.gd: is_instance_valid(_heal_sound)).
         public bool HealSoundPlaying => healSound.Valid;
         /// Whether the reload's sound plays.
         public bool ReloadSoundPlaying => reloadSound.Valid;

@@ -1757,6 +1757,7 @@ namespace WolfArena.Game.Online.Tests
                 Duo();
                 ToRoundOnesFight();
                 arena.Step(1f / 60);
+                Effects.Scene(arena).Keep();                    // (as in a match: what is over is put by at once, and not freed with the frame)
                 OnlineGun d = OnlineGuns.Of(OnlineGuns.IndexOf(gun));
                 var snap = new MatchSnapshot();
                 // the room sends FOE1, `aside` metres beside the line and 6 m before the wall, and the drawing has come to it
@@ -1815,6 +1816,7 @@ namespace WolfArena.Game.Online.Tests
             {
                 Duo();
                 ToRoundOnesFight();
+                Effects.Scene(arena).Keep();                    // (as in a match: what is over is put by at once)
                 foreach ((string gun, bool cloud) in new[] { ("sg", true), ("ar", false) })
                 {
                     EffectsRunner r = Effects.Scene(arena);

@@ -140,12 +140,13 @@ namespace WolfArena.App.Tests
             var own = (CharacterModel)player.Model;
             var shares = new float[FighterRules.HITBOX_DEFS.Count];
             float most = 0f, least = 1f;
-            int pictures = 0, thinned = 0;
+            int pictures = 0, thinned = 0, hidden = 0, apart = 0;
             string at = "";
+            // (in the next frame's input phase: all of the picture before stands as it was drawn)
             void Look()
             {
                 Transform cam = player.Rig.Camera.transform;
-                Assert.That(player.ModelVisible, Is.True);
+                hidden += player.ModelVisible ? 0 : 1;
                 for (int i = 0; i < shares.Length; i++)
                 {
                     Vector3 to = HitZone.CentreOnModel(own, i) - cam.position;
@@ -158,12 +159,15 @@ namespace WolfArena.App.Tests
                     shares[i] = share;
                     least = Mathf.Min(least, share);
                 }
-                Assert.That(own.IsThinned, Is.EqualTo(player.Rig.Own.On));
+                apart += own.IsThinned == player.Rig.Own.On ? 0 : 1;
                 thinned += own.IsThinned ? 1 : 0;
                 pictures++;
             }
             IPlayerControls controls = player;
             Time.captureDeltaTime = 1f / 30f;                     // (a cheap phone's pictures: the hardest)
+            yield return null;
+            Action look = Look;
+            InputPhase.Add(look);
             try
             {
                 foreach ((Vector2 way, float s, double yaw) in new[]
@@ -176,19 +180,22 @@ namespace WolfArena.App.Tests
                     for (float t = 0f; t < s; t += Time.deltaTime)
                     {
                         player.AimYaw += (yaw - player.AimYaw) * 0.3;
-                        yield return new WaitForEndOfFrame();
-                        Look();
+                        yield return null;
                     }
                 }
             }
             finally
             {
+                InputPhase.Remove(look);
                 Time.captureDeltaTime = 0f;
                 controls.MoveDir = Vector2.zero;
                 Object.Destroy(walls);
             }
             Debug.Log("WolfArena test: a wall " + side + ": the most of a part of him that came or went in one picture " + Num(most) + " (" + at
                 + "), the fewest pixels " + Num(least) + ", thinned in " + GStr.Num(thinned) + " of " + GStr.Num(pictures) + " pictures");
+            Assert.That(pictures, Is.GreaterThan(100), "a look at every picture");
+            Assert.That(hidden, Is.Zero, "he is always there");
+            Assert.That(apart, Is.Zero, "drawn thinned in just the pictures the rig says so");
             Assert.That(thinned, Is.GreaterThan(10), "the wall brought the lens to him");
             Assert.That(most, Is.LessThanOrEqualTo(0.2f), at);
             Assert.That(own.IsThinned, Is.False, "away from it: whole");

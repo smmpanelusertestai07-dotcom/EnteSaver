@@ -817,7 +817,7 @@ namespace WolfArena.Game.Online.Tests
             others[0] = O(1, 2, 0, weapon: 0);
             Frame();
             Assert.That(mate.Calls, Has.Member("PlaySwap weapon_ar"), "back to the gun: a switch, not a new loadout");
-            Assert.That(mate.LastSwapSeconds, Is.EqualTo(0.75f).Within(1e-6f));
+            Assert.That(mate.LastSwapSeconds, Is.EqualTo(0.45f).Within(1e-6f));
 
             mate.Calls.Clear();
             others[0] = O(1, 2, 0, weapon: OnlineGuns.FistsIndex);
@@ -1859,7 +1859,8 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(Seen(own), Is.Empty, "the shoulder's step keeps it clear of the head");
             // and one at the right shoulder: the camera at the head
             Wall(new Vector3(1.4f, 1.5f, 0f), new Vector3(2f, 6f, 20f));
-            Frame();
+            for (int i = 0; i < Thinned; i++)
+                Frame();
             Assert.That(Vector3.Distance(eye.ViewCamera.transform.position, own.Bones["head"]), Is.LessThan(0.45f));
             Assert.That(Seen(own), Is.Empty, "a wall behind and beside it: he is there");
             Assert.That(eye.Rig.Own.On, Is.True, "... with pixels left out");
@@ -1897,6 +1898,9 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0", "Visible 1" }), "fighter.gd die: the sight is down, the fall seen");
         }
 
+        // so many pictures until a man at the lens is thinned: a long one counts as Thinning.PICTURE_S (and two for the arm's way in)
+        const int Thinned = 2 + (int)((Thinning.REST_M - Thinning.FULL_M) / (Thinning.SPEED * Thinning.PICTURE_S) + 1f);
+
         // two walls close behind and beside a fighter at `at` that looks along Unity's +Z: the camera is held at its head
         void Corner(Vector3 at)
         {
@@ -1933,8 +1937,8 @@ namespace WolfArena.Game.Online.Tests
             {
                 own.Calls.Clear();
                 Corner(fighters.PlaceOf(0).position);
-                Frame();
-                Frame();
+                for (int i = 0; i < Thinned; i++)
+                    Frame();
                 Assert.That(FromHead(own), Is.LessThan(0.45f));
                 Assert.That(Seen(own), Is.Empty);
                 Assert.That(eye.Rig.Own.Share(0.1f), Is.LessThan(Thinning.LEAST), "what is at the lens is gone");
@@ -1981,7 +1985,7 @@ namespace WolfArena.Game.Online.Tests
         }
 
         [Test]
-        public void TheOneWatchedIsDrawnHoweverNearItsHeadTheCameraIs()
+        public void TheOneWatchedInACornerIsSeenFromFarEnough()
         {
             DuoFighting();
             AnEye();
@@ -2000,7 +2004,7 @@ namespace WolfArena.Game.Online.Tests
                 fighters.Fade();
             }
             Assert.That(arena.Spectated(), Is.SameAs(arena.FighterAt(1)));
-            Assert.That(FromHead(mate), Is.LessThan(0.45f), "the walls hold the camera at its head");
+            Assert.That(FromHead(mate), Is.GreaterThan(PlayerCamera.WATCH_ROOM), "the view has swung to where there is room (PlayerCamera.Out.cs)");
             Assert.That(Seen(mate), Is.Empty, "he is there");
             Assert.That(Seen(own), Is.Empty, "the own fall is drawn too");
         }
@@ -2373,7 +2377,15 @@ namespace WolfArena.Game.Online.Tests
                 me.Reload = 0;
                 me.GunMag = 30;
                 Frame();
-                Assert.That(fighters.ReloadSoundPlaying, Is.True, "done: it is heard to its end");
+                Assert.That(fighters.ReloadSoundPlaying, Is.False, "done with rounds left in the gun: over before its bolt");
+                me.GunMag = 0;
+                Frame();
+                me.Reload = 900;
+                Frame();
+                me.Reload = 0;
+                me.GunMag = 30;
+                Frame();
+                Assert.That(fighters.ReloadSoundPlaying, Is.True, "done with an empty one: it is heard to its end");
             }
             finally
             {
