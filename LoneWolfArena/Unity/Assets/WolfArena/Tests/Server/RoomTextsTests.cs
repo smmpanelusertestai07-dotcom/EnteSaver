@@ -189,7 +189,7 @@ namespace WolfArena.Server.Tests
             Assert.That(RoomTexts.JoinPaid(Paid(10, 2), "", false, false, null).Note, Is.EqualTo("ROOM 123456 IS FULL"));
             RoomTap gone = RoomTexts.JoinPaid(Paid(20), "", false, false, null);
             Assert.That(gone.Kind, Is.EqualTo(RoomTapKind.NoHost));
-            Assert.That(gone.Note, Is.EqualTo("ROOM 123456: ITS HOST IS OFFLINE OR PLAYS ANOTHER VERSION"));
+            Assert.That(gone.Note, Is.EqualTo("THE HOST MAY BE IN ANOTHER APP: ASK THEM TO OPEN THE GAME, THEN TAP JOIN AGAIN."));
             Assert.That(RoomTexts.JoinPaid(Paid(20), "", true, false, null).Kind, Is.EqualTo(RoomTapKind.NoHost), "said before the coins: none are bought for it");
             Assert.That(RoomTexts.JoinPaid(Paid(20, pw: true), "", false, false, null).Kind, Is.EqualTo(RoomTapKind.NoHost), "and before its password");
             RoomTap nc = RoomTexts.JoinPaid(Paid(20), "", true, false, host);
@@ -531,7 +531,11 @@ namespace WolfArena.Server.Tests
             f.Blue = 2;
             f.Orange = 1;
             Assert.That(RoomTexts.Status(f), Is.EqualTo(new RoomStatus(true, "THE SIDES ARE UNEVEN (2 VS 1): START WHEN READY")));
+            f.Host = false;
+            Assert.That(RoomTexts.Status(f), Is.EqualTo(new RoomStatus(false, "THE SIDES ARE UNEVEN (2 VS 1): THE HOST CAN START")), "everybody reads it");
             f.Orange = 2;
+            Assert.That(RoomTexts.Status(f), Is.EqualTo(new RoomStatus(false, "WAITING FOR THE HOST TO START")));
+            f.Host = true;
             Assert.That(RoomTexts.Status(f), Is.EqualTo(new RoomStatus(true, "READY: TAP START")));
         }
 
@@ -576,6 +580,35 @@ namespace WolfArena.Server.Tests
             Assert.That(RoomTexts.START_ANYWAY, Is.EqualTo("START ANYWAY"));
             f.Members = 1;
             Assert.That(RoomTexts.Status(f).Ok, Is.False, "what keeps the room from starting stands as ever");
+        }
+
+        /// <summary>Not in Godot: a paid room's START takes every player's fee, so before it the room waits for those who are away, or its
+        /// host puts them out (their fee comes back then).</summary>
+        [Test]
+        public void A_Paid_Room_Does_Not_Start_While_A_Player_Is_Away()
+        {
+            RoomFacts f = Facts(2, true, 3);
+            f.FeesWait = true;
+            f.Blue = 2;
+            f.Orange = 1;
+            Assert.That(RoomTexts.Status(f).Ok, Is.True, "nobody is away");
+            f.Away.Add("CATHY");
+            Assert.That(RoomTexts.Status(f), Is.EqualTo(new RoomStatus(false, "CATHY IS AWAY: WAIT, OR KICK THEM")));
+            f.Away.Add("DAN");
+            Assert.That(RoomTexts.Status(f), Is.EqualTo(new RoomStatus(false, "2 PLAYERS ARE AWAY: WAIT, OR KICK THEM")));
+            f.Host = false;
+            Assert.That(RoomTexts.Status(f).Text, Is.EqualTo("THE SIDES ARE UNEVEN (2 VS 1): THE HOST CAN START"), "(a player reads what the room is)");
+        }
+
+        /// <summary>The leave question: before a paid room's START it says what becomes of the fees. A host's own is not taken before it, so
+        /// his names every player's.</summary>
+        [Test]
+        public void The_Leave_Question_Says_What_Becomes_Of_The_Fees()
+        {
+            Assert.That(RoomTexts.LeaveText(true, false), Is.EqualTo("The room closes for everyone in it: they go back to the lobby."));
+            Assert.That(RoomTexts.LeaveText(false, false), Is.EqualTo("You leave the room. You can join it again while it is open."));
+            Assert.That(RoomTexts.LeaveText(true, true), Is.EqualTo("The room closes for everyone in it: they go back to the lobby.\nEVERY ENTRY FEE COMES BACK BY ITSELF."));
+            Assert.That(RoomTexts.LeaveText(false, true), Is.EqualTo("You leave the room. You can join it again while it is open.\nYOUR ENTRY FEE COMES BACK BY ITSELF."));
         }
 
         /// <summary>Not in Godot (gap_away.txt): why perhaps nobody answers a join, in a room and in a team.</summary>

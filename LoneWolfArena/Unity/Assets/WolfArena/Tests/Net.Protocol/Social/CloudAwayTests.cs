@@ -515,24 +515,72 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(p.Away(), Is.EqualTo("- - -"));
         }
 
-        /// A room with an entry fee keeps its own waits: its host does not say it, and holds no place longer for one who does.
-        [Test]
-        public void ARoomWithAnEntryFeeKeepsItsOwnWaits()
+        /// A full room with an entry fee: A has its challenge, B and C paid.
+        static Party PaidParty()
         {
             Party p = new Party(true).Full();
             p.A.C.RoomTid = "tid-of-a-paid-room";
-            p.OnlyJustHeard(p.B);
+            p.B.C.AskFeePaid(code => code == p.Code);
+            p.C.C.AskFeePaid(code => code == p.Code);
+            return p;
+        }
+
+        /// A room with an entry fee keeps a place for a minute and a half, its host's as a player's, on every phone in it.
+        [Test]
+        public void ARoomWithAnEntryFeeKeepsAPlaceForAMinuteAndAHalf()
+        {
+            Party p = PaidParty();
             p.Go(p.B);
-            p.R.Run(34.0, 0.25);
-            Assert.That((p.Who(p.A), p.Away(p.A)), Is.EqualTo(("ABC", "B")), "34 s: B has his place, and A sees where he is");
+            p.R.Run(89.0, 0.25);
+            Assert.That((p.Who(p.A), p.Away(p.A)), Is.EqualTo(("ABC", "B")), "89 s: B has his place");
             p.R.Run(2.0, 0.25);
-            Assert.That(p.Who(p.A), Is.EqualTo("AC"), "36 s: out, as ever");
-            p.OnlyJustHeard(p.A);
+            Assert.That((p.Who(p.A), p.Who(p.C)), Is.EqualTo(("AC", "AC")), "91 s: it is free");
             p.Go(p.A);
-            p.R.Run(34.0, 0.25);
-            Assert.That((p.In(p.C), p.Away(p.C)), Is.EqualTo((true, "-")), "A says no word");
+            p.R.Run(89.0, 0.25);
+            Assert.That((p.In(p.C), p.Away(p.C)), Is.EqualTo((true, "A")), "89 s: the host says it too");
             p.R.Run(2.0, 0.25);
-            Assert.That(p.Who(p.C), Is.EqualTo("-"));
+            Assert.That((p.Who(p.C), p.C.C.RoomNotice), Is.EqualTo(("-", "THE HOST OF ROOM " + p.Code + " LEFT")), "91 s");
+        }
+
+        [Test]
+        public void WhoIsBackInAPaidRoomInTimeHasHisPlace([Values] bool host)
+        {
+            Party p = PaidParty();
+            p.Away(host ? p.A : p.B, 80.0);
+            p.R.Run(20.0, 0.05);
+            Assert.That((p.Who(), p.Away()), Is.EqualTo(("ABC ABC ABC", "- - -")));
+        }
+
+        /// The room that opens again after its paid match is a free one: both phones know it, until their pages said it (Cloud.RoomWasPaid);
+        /// after a match of that free room there is nothing to say, nor in a room joined anew.
+        [Test]
+        public void TheRoomAfterItsPaidMatchIsKnownToBeFree()
+        {
+            Party p = PaidParty();
+            (bool, bool) Known() => (p.A.C.RoomWasPaid(), p.B.C.RoomWasPaid());
+            void Match()
+            {
+                p.A.C.RoomKeep();
+                p.B.C.RoomKeep();
+                p.A.C.CloseRoom();
+                p.B.C.LeaveJoin();
+                p.R.Run(1.0, 0.05);
+                Assert.That((p.A.C.RoomResume(), p.B.C.RoomResume()), Is.EqualTo((true, true)));
+            }
+            Assert.That(Known(), Is.EqualTo((false, false)));
+            Match();
+            Assert.That((Known(), p.A.C.RoomTid), Is.EqualTo(((true, true), "")));
+            p.R.Run(10.0, 0.05);
+            Assert.That((p.In(p.B), Known()), Is.EqualTo((true, (true, true))), "in it again, not said yet");
+            p.A.C.RoomWasPaidSaid();
+            Assert.That(Known(), Is.EqualTo((false, true)), "each phone for itself");
+            p.B.C.LeaveJoin();
+            Assert.That(Known(), Is.EqualTo((false, false)), "out of the room there is nothing to say");
+            p.Type(p.B);
+            p.R.Run(5.0, 0.05);
+            p.B.C.AskFeePaid(null);             // (this one is free)
+            Match();
+            Assert.That(Known(), Is.EqualTo((false, false)), "a free room's match");
         }
 
         /// Android ends the game of a phone that is in another app when it needs its memory. The host starts the game anew and is back in the

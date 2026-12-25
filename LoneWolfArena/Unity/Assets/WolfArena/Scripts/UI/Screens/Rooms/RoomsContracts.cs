@@ -69,6 +69,10 @@ namespace WolfArena.UI
         GDict JoinCard();
         bool RoomWaitingHost();
         bool RoomHeld();
+        /// <summary>The room this phone came back to after its paid match is free now, and the player was not told yet (Cloud.RoomWasPaid;
+        /// not in Godot); RoomWasPaidSaid: he was.</summary>
+        bool RoomWasPaid();
+        void RoomWasPaidSaid();
         /// <summary>The join has heard nothing for a while: its host may be in another app (Cloud.JoinQuiet; not in Godot).</summary>
         bool JoinQuiet();
         /// <summary>Cloud.room_notice (set to "" once said): why this phone is out of a room (KICK, closed, its host gone).</summary>

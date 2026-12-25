@@ -24,6 +24,10 @@ namespace WolfArena.Net.Protocol
         /// (Cloud.GroupTimeoutMs).
         internal const long HOLD_MS = 180000;
 
+        /// .. in a room with an entry fee that its player paid or takes (a minute and a half): the friend who waits there has coins in it.
+        /// The room's own 20 minutes on the game's server go on meanwhile, and out of the room every fee comes back once, as ever.
+        internal const long FEE_HOLD_MS = 90000;
+
         /// No frame with a relay for longer than this: this phone itself was away (its app, or its line).
         internal const long GAP_MS = 2000;
 
@@ -63,9 +67,13 @@ namespace WolfArena.Net.Protocol
         /// It let this phone in after all (an invite, the room open again after its match).
         internal void LetIn(string code) => shut.Remove(code);
 
-        /// Whether this phone's player paid an entry fee for the room of this ID (null: nobody says it). Such a room keeps the waits it
-        /// had: what becomes of the fee is the server's word.
+        /// Whether this phone's player paid an entry fee for the room of this ID (null: nobody says it). Such a room keeps a place for
+        /// FEE_HOLD_MS, and its join the wait it had: what becomes of the fee is the server's word.
         internal Func<string, bool> FeePaid;
+
+        /// The room kept for after its match (Cloud.RoomKeep) had an entry fee; and the room this phone came back to had one (RoomResume),
+        /// which its page says once (Cloud.RoomWasPaid).
+        internal bool KeptPaid, WasPaid;
 
         // ---------------------------------------------------------------- who is in another app
 
@@ -83,10 +91,10 @@ namespace WolfArena.Net.Protocol
 
         /// Whether his place is kept for him now. `lobby`: when he was heard in the lobby last (-1: he is not there). Who is heard there
         /// after his word plays again, and had he still had this group, he would have spoken here first: Android ended his game while he
-        /// was away, and the group with it. He has the group's own time (`own`) from there.
-        internal bool Holds(string id, long now, long lobby, long own)
+        /// was away, and the group with it. He has the group's own time (`own`) from there. `hold`: HOLD_MS or FEE_HOLD_MS.
+        internal bool Holds(string id, long now, long lobby, long own, long hold)
         {
-            if (marks.Count == 0 || !marks.TryGetValue(id, out Mark m) || m.Ms < 0 || now - m.Ms > HOLD_MS)
+            if (marks.Count == 0 || !marks.TryGetValue(id, out Mark m) || m.Ms < 0 || now - m.Ms > hold)
                 return false;
             long since = lobby <= m.Ms ? 0 : m.LobbyMs != 0 ? m.LobbyMs : now;
             if (since != m.LobbyMs)
@@ -155,8 +163,8 @@ namespace WolfArena.Net.Protocol
 
         /// Whether `id`, heard last at `heard`, may have said that he goes while this phone had no line: nobody says it again, so his
         /// silence since then is taken for that word, for as long as if it had come with the new line.
-        internal bool MayBe(string id, long heard, long now) =>
-            missedMs >= 0 && heard <= missedMs && now - missedMs <= HOLD_MS && !Is(id);
+        internal bool MayBe(string id, long heard, long now, long hold) =>
+            missedMs >= 0 && heard <= missedMs && now - missedMs <= hold && !Is(id);
 
         /// .. and he is silent for longer by now than one who is there.
         internal bool Shown(long now) => now - missedMs > SILENT_MS;

@@ -181,6 +181,20 @@ namespace WolfArena.UI.Tests
             }
         }
 
+        /// On its host's page the ENTRY chip says AT START where a player's says PAID (not in Godot): nothing was taken from him yet.
+        [Test]
+        public void TheHostsEntryChipSaysWhenHisFeeIsTaken()
+        {
+            string Drawn(bool atStart)
+            {
+                RecordingCanvas rec = Canvas(new Vector2(300f, 60f));
+                RoomsScreen.DrawPaidChip(rec, rec.Size, 20, 1, true, atStart);
+                return string.Join("|", rec.Calls.FindAll(c => c.Has("text")).ConvertAll(c => (string)c["text"]));
+            }
+            Assert.That(Drawn(false), Does.Contain("PAID").And.Not.Contain("AT START"));
+            Assert.That(Drawn(true), Does.Contain("AT START").And.Not.Contain("PAID"));
+        }
+
         /// The mark itself, at rest and through its glint.
         [Test]
         public void TheMarkDrawsWhatGodotDrew()
