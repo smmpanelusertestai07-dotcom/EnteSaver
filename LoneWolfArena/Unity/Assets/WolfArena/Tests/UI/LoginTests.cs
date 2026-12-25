@@ -356,6 +356,7 @@ namespace WolfArena.UI.Tests
         {
             var copy = (Dictionary<string, object>)Copy(screen);
             var at = Golden.Obj(Find(copy, "Logo")["props"]);
+            LoadingTests.OurLogosForm(at);
             IStyle ours = Loading.MakeBigLogo("Logo", canvas).style;
             double left = ours.marginLeft.value.value, top = ours.marginTop.value.value;
             at["anchor_left"] = at["anchor_right"] = 0.5;

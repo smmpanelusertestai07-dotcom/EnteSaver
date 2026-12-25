@@ -1137,10 +1137,23 @@ namespace WolfArena.UI.Tests
             Dictionary<string, object> logo = GoldenNamed(g, "BootLogo"), at = Golden.Obj(logo["props"]);
             words.Remove(logo);
             kids.Insert(3, logo);
+            // the numbers of a logo of 900 x 266 are (-205, 16, 205, 137) at 1280 x 720 and (-256, 16, 256, 167) at 1600 x 720
+            double form = OurLogosForm(at), wide = Whole(Math.Min(w * 0.32, 720.0 * 0.26 * form)), left = -Whole(wide / 2.0);
             at["anchor_left"] = at["anchor_right"] = 0.5;
-            (at["offset_left"], at["offset_top"], at["offset_right"], at["offset_bottom"]) = w == 1280f ? (-205.0, 16.0, 205.0, 137.0) : (-256.0, 16.0, 256.0, 167.0);
+            (at["offset_left"], at["offset_top"], at["offset_right"], at["offset_bottom"]) = (left, 16.0, left + wide, 16.0 + Whole(wide / form));
             return g;
         }
+
+        /// <summary>The golden logo's picture gets the size of the one that lies there; its form, width by height. The first game's is
+        /// 900 x 266, and so is a drawn one of ours; a painted one has a form of its own (tools/mark/mark.py).</summary>
+        internal static double OurLogosForm(Dictionary<string, object> props)
+        {
+            Texture2D ours = UiKit.Texture("logo.png");
+            Golden.Obj(props["texture"])["texture_size"] = new List<object> { (double)ours.width, (double)ours.height };
+            return (double)ours.width / ours.height;
+        }
+
+        static double Whole(double v) => Math.Round(v, MidpointRounding.AwayFromZero);
 
         [Test]
         public void AnOnlineSeatsCardIsTheDuelsForASeatOfOneAndSaysTheRoomsOwnRounds()
@@ -1189,7 +1202,13 @@ namespace WolfArena.UI.Tests
                 var c = Golden.Obj(o);
                 var s = Golden.List(c["screen"]);
                 var vs = new Vector2(Golden.F(s[0]), Golden.F(s[1]));
-                AssertNode(Loading.MakeLogo("BootLogo", vs), Golden.Obj(c["logo"]), "make_logo at " + vs);
+                Dictionary<string, object> logo = Golden.Obj(c["logo"]), at = Golden.Obj(logo["props"]);
+                double his = Golden.Num(at["offset_left"]), form = OurLogosForm(at), wide = Math.Min(vs.x * 0.18, vs.y * 0.12 * form);
+                at["offset_left"] = Golden.Num(at["offset_right"]) - Whole(wide);
+                at["offset_bottom"] = Golden.Num(at["offset_top"]) + Whole(wide / form);
+                if (form == 900.0 / 266.0)
+                    Assert.That(Golden.Num(at["offset_left"]), Is.EqualTo(his), "his form: his place");
+                AssertNode(Loading.MakeLogo("BootLogo", vs), logo, "make_logo at " + vs);
             }
         }
 
@@ -1219,7 +1238,8 @@ namespace WolfArena.UI.Tests
         }
 
         /// <summary>The boot screen's pictures (the key art, the logo) and the studio mark's (intro_sting.gd's
-        /// emblem.png) are the game's, at their sizes.</summary>
+        /// emblem.png) are the game's, at their sizes; the logo may have a form of its own (a painted one: tools/mark/mark.py), sharp
+        /// on a screen of 2400 x 1080 and not heavier than it needs to be.</summary>
         [Test]
         public void ThePicturesAreTheGamesCopies()
         {
@@ -1230,6 +1250,13 @@ namespace WolfArena.UI.Tests
                 var t = UiKit.Texture(pair.Key);
                 Assert.That(t, Is.Not.Null, pair.Key);
                 var size = Golden.List(pair.Value);
+                if (pair.Key == "logo.png" && t.height != Golden.I(size[1]))
+                {
+                    Assert.That((t.width, t.height), Is.LessThanOrEqualTo((1024, 512)), "a painted logo's form");
+                    Assert.That(t.width >= 2400 * Loading.BIG_W || t.height >= 1080 * Loading.BIG_H, Is.True, "sharp on a large phone: " + t.width + " x " + t.height);
+                    Assert.That(t.height, Is.LessThanOrEqualTo(512));
+                    continue;
+                }
                 Assert.That(t.width, Is.EqualTo(Golden.I(size[0])), pair.Key + " width");
                 Assert.That(t.height, Is.EqualTo(Golden.I(size[1])), pair.Key + " height");
             }

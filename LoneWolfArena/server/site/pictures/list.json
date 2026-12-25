@@ -50,17 +50,17 @@
     "drawn": "1dd5f9e935c4"
   },
   {
-    "file": "logo-512.png", "width": 512, "height": 512, "max_kb": 60,
+    "file": "logo-512.png", "width": 512, "height": 512, "max_kb": 200,
     "shows": "The mark of the game on its own ground, square, for search engines.",
     "drawn": "4e395a37e27f"
   },
   {
-    "file": "icon-192.png", "width": 192, "height": 192, "max_kb": 20,
+    "file": "icon-192.png", "width": 192, "height": 192, "max_kb": 40,
     "shows": "The same mark, for the home screen of a phone.",
     "drawn": "0c929dc26d01"
   },
   {
-    "file": "icon-180.png", "width": 180, "height": 180, "max_kb": 20,
+    "file": "icon-180.png", "width": 180, "height": 180, "max_kb": 40,
     "shows": "The same mark, for Apple devices.",
     "drawn": "44d3c2a9ae85"
   },

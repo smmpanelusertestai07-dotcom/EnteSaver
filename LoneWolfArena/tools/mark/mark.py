@@ -13,6 +13,11 @@ FOLDER lies outside the repository and holds four files:
                            angle 135                 the way from the first to the second: 0 up, 90 right, 180 down
                            size 100                  may be left out: how much of the safe zone the sign fills, of 100
   (share.jpg or .png   the website's share picture without a sign; only wanted when the one in place has another sign)
+It may hold PAINTED pictures too. They go where there is room for them; the drawn sign stays where it is small or has to be flat
+(the start picture, the game's emblem, the panel, the download page, a browser's tabs):
+  logo.png             the logo, see-through round it, in place of logo.svg
+  icon.png             all of the icon, a square of 512 points or more, as a phone shows it, and with it its three layers of
+                       432 x 432: icon_back.png, icon_front.png (see-through), icon_mono.png (its shape alone). All four or none
 
   --check   changes nothing and says what would change (exit 1), or that all is in place (exit 0)
   --sheet   one picture of all of it: the icon square, round, as a squircle and at 48 px, on a light and a dark screen, in
@@ -26,7 +31,8 @@ tab (Mark.download_page), the website's icons and share picture (Mark.website; w
 there yet"). A file with the same picture stays as it is, so the tool can be run again after every change of the drawing.
 
 WHO IS TOLD (told): the tests with the icons' sums (ProjectSetupIconsTests), the list of pictures that are not the first
-game's (UiArtTests), the panel's test that names the sign's colours, the licence list, Unity/Tools/ported_from/mark.txt.
+game's (UiArtTests), the panel's test that names the sign's colours, the licence list and the game's own notice (App/Licences.cs),
+Unity/Tools/ported_from/mark.txt.
 
 WHEN IT STOPS with a plain sentence, and nothing is written (exit 2): a file is missing or no drawing, holds letters in a font
 that is not here, runs out of its frame or brings its own ground; the sign leaves the safe zone, or too little of its outline
@@ -64,6 +70,8 @@ LAYER, SAFE, SEEN = 432, 264, 288   # an icon's layer (108 dp), its safe zone (6
 BOOT = (13, 13, 18)                 # the start picture's ground (project.godot boot_splash/bg_color)
 DARK, LIGHT = BOOT, (243, 235, 216)  # the grounds the see-through sign has to stand out on
 LOGO = (900, 266)
+PAINTED_LOGO, SHOWN = (1024, 512), (768, 281)   # a painted logo has a form of its own: its file at most, and the first page's logo on
+                                    # a screen of 2400 x 1080 (Loading.PlaceBigLogo): with fewer points it is blurred there
 PAGE, CORNER = (1280, 720), (230, 68)  # the smallest screen in points, and the logo there: in the upper right corner of the first
                                     # picture, the login and the loading pages (Loading.PlaceLogo: 0.18 of the width)
 LOW = 36                            # ... and the least height it must keep there
@@ -285,6 +293,67 @@ class Drawing:
         return '<g transform="translate(%s %s) scale(%s)">%s</g>' % (x, y, ("%.5f" % s).rstrip("0"), self.inner)
 
 
+def opened(folder, name):
+    """A picture of the folder, or None."""
+    if not os.path.exists(os.path.join(folder, name)):
+        return None
+    try:
+        with Image.open(os.path.join(folder, name)) as img:
+            return img.convert("RGBA")
+    except OSError:
+        raise Wrong("%s does not read as a picture." % name) from None
+
+
+class Painting(Drawing):
+    """A painted picture in a drawing's place: see-through round it, measured and placed as one."""
+
+    def __init__(self, name, picture):
+        (w, h), self.name, self.k = picture.size, name, 1
+        self.frame = 0, 0, w, h
+        room = Image.new("RGBA", (round((1 + 2 * PAD) * w), round((1 + 2 * PAD) * h)))
+        room.paste(picture, (round(PAD * w), round(PAD * h)))
+        self.measure(room)
+
+
+class PaintedIcon:
+    """The icon as a painted picture: all of it, and the layers a phone lays on each other."""
+    NAMES = "icon.png", "icon_back.png", "icon_front.png", "icon_mono.png"
+
+    def __init__(self, parts):
+        missing = [n for n, p in zip(self.NAMES, parts) if p is None]
+        if missing:
+            raise Wrong("%s is not in the folder: a painted icon is four pictures (%s), all of them or none."
+                        % (missing[0], ", ".join(self.NAMES)))
+        self.whole, self.back, self.front, one = parts
+        if self.whole.width != self.whole.height or self.whole.width < 512:
+            raise Wrong("icon.png is %d x %d: a square of 512 points at least is wanted." % self.whole.size)
+        for name, layer in zip(self.NAMES[1:], parts[1:]):
+            if layer.size != (LAYER, LAYER):
+                raise Wrong("%s is %d x %d: a layer has %d x %d." % (name, *layer.size, LAYER, LAYER))
+        if np.asarray(self.back)[..., 3].min() < 255:
+            raise Wrong("icon_back.png is see-through in places: a phone shows it behind the icon, up to the edges.")
+        y, x = np.mgrid[0:LAYER, 0:LAYER] + 0.5
+        always = np.hypot(x - LAYER / 2, y - LAYER / 2) < SAFE / 2              # what every phone shows
+        there = np.asarray(self.front)[..., 3] > 127
+        if not 0.25 < there[always].mean() or there.mean() > 0.97:
+            raise Wrong("icon_front.png covers %d of 100 parts of what every phone shows of an icon: it is the picture alone, "
+                        "see-through round it." % round(100 * there[always].mean()))
+        both = self.back.copy()
+        both.alpha_composite(self.front)
+        cut = (LAYER - SEEN) // 2
+        seen, whole = (np.asarray(q.convert("RGB").resize((96, 96), Image.BOX), float)
+                       for q in (both.crop((cut, cut, cut + SEEN, cut + SEEN)), self.whole))
+        if np.abs(seen - whole).mean() > 12:
+            raise Wrong("icon.png is another picture than icon_back.png with icon_front.png on it, its middle %d points." % SEEN)
+        shape = np.asarray(one)
+        if half_there(shape) > 0.02:
+            raise Wrong("icon_mono.png is half see-through in places. A phone makes a flat tint of it: a point is there or it is not.")
+        if (shape[..., 3] > 127)[always].mean() < 0.15 or ((shape[..., 3] > 127) & wider(there, 4)).sum() < 0.9 * (shape[..., 3] > 127).sum():
+            raise Wrong("icon_mono.png is not the shape of icon_front.png.")
+        self.one = Image.new("RGBA", (LAYER, LAYER), (255, 255, 255, 0))
+        self.one.putalpha(one.getchannel("A"))
+
+
 # ================================================================ painting: the browser that is installed here
 PAINTED = {}
 
@@ -441,6 +510,13 @@ def flat_colours(a):
     return main, which
 
 
+def half_there(a):
+    """How much of a shape is a patch that is half see-through (its soft edge is none)."""
+    solid = a[..., 3] > 215
+    half = (a[..., 3] > 40) & ~solid
+    return (half & ~wider(~half, 2)).sum() / max(1, solid.sum())
+
+
 def check_one_colour(one, sign):
     a, b = (np.asarray(tight(d)).astype(int) for d in (one, sign))
     side = a.shape[0]
@@ -450,9 +526,7 @@ def check_one_colour(one, sign):
     if other.sum() > 0.01 * solid.sum():
         raise Wrong("%s has two colours (%s and %s). A phone paints the whole shape in one tint and the second is lost: cut a gap "
                     "there instead." % (one.name, hexed(main), hexed(np.median(a[..., :3][other], axis=0))))
-    half = (a[..., 3] > 40) & ~solid
-    half &= ~wider(~half, 2)                                                    # not the soft edge, a whole patch
-    if half.sum() > 0.004 * solid.sum():
+    if half_there(a) > 0.004:
         raise Wrong("%s is half see-through in places. A phone makes a flat tint of it: a point is there or it is not." % one.name)
     # the same sign? Gaps in it, and the line round it, may be missing in the one-colour one
     p, q = a[..., 3] > 127, b[..., 3] > 127
@@ -498,7 +572,8 @@ def check(sign, one, logo, ground):
                 raise Wrong("Too little contrast: on %s (%s) only %d of 100 parts of the outline of %s can be seen, %d are needed. "
                             "A thin line round it in another colour does it."
                             % (name, hexed(back), round(100 * share), d.name, round(100 * OUTLINE)))
-    high = CORNER[1] * logo.h * logo_scale(logo) / LOGO[1]
+    wide, tall = logo_frame(logo)
+    high = round(min(CORNER[1], CORNER[0] * tall / wide)) * logo.h * logo_scale(logo) / tall
     if high < LOW:
         raise Wrong("The logo is too wide for the corner of a loading page: it is %.1f times as wide as it is high, and in its place of "
                     "%d x %d it would be only %d high; %d is the least. Put the name on two lines, or nearer to the sign."
@@ -506,8 +581,20 @@ def check(sign, one, logo, ground):
     check_one_colour(one, sign)
 
 
+def logo_frame(logo):
+    """The size of the logo's file: a drawn one's is the first game's, a painted one has its own form."""
+    if not isinstance(logo, Painting):
+        return LOGO
+    if min(SHOWN[0] / logo.w, SHOWN[1] / logo.h) > 1:
+        raise Wrong("%s is only %d x %d points without its empty border: %d wide or %d high at least, or it is blurred on a large phone."
+                    % (logo.name, logo.w, logo.h, *SHOWN))
+    k = min(1, (PAINTED_LOGO[0] - 8) / logo.w, (PAINTED_LOGO[1] - 8) / logo.h)
+    return tuple(math.ceil((n * k + 8) / 4) * 4 for n in (logo.w, logo.h))
+
+
 def logo_scale(logo):
-    return min((LOGO[0] - 8) / logo.w, (LOGO[1] - 8) / logo.h)
+    w, h = logo_frame(logo)
+    return min((w - 8) / logo.w, (h - 8) / logo.h)
 
 
 # ================================================================ the files
@@ -529,12 +616,16 @@ class Mark:
     def __init__(self, folder, root):
         self.folder, self.root, self.files, self.open = folder, root, {}, []
         self.ground = Ground(folder)
-        self.sign = Drawing(folder, "sign.svg", web=True)
-        self.one, self.logo = Drawing(folder, "sign_one_colour.svg"), Drawing(folder, "logo.svg")
-        three = self.sign, self.one, self.logo
-        for d, picture in zip(three, paint([d.document() for d in three])):
+        self.sign, self.one = Drawing(folder, "sign.svg", web=True), Drawing(folder, "sign_one_colour.svg")
+        painted, parts = opened(folder, "logo.png"), [opened(folder, name) for name in PaintedIcon.NAMES]
+        if painted and os.path.exists(os.path.join(folder, "logo.svg")):
+            raise Wrong("There is a painted logo.png and a drawn logo.svg: which of the two is the logo? Take the other one away.")
+        self.logo = Painting("logo.png", painted) if painted else Drawing(folder, "logo.svg")
+        self.painted = PaintedIcon(parts) if any(parts) else None
+        drawn = [d for d in (self.sign, self.one, self.logo) if not isinstance(d, Painting)]
+        for d, picture in zip(drawn, paint([d.document() for d in drawn])):
             d.measure(picture)
-        check(*three, self.ground)
+        check(self.sign, self.one, self.logo, self.ground)
         self.unity()
         self.panel()
         self.download_page()
@@ -567,6 +658,10 @@ class Mark:
         out.alpha_composite(self.sign.placed(side, side, scale))
         return out.convert("RGB")
 
+    def square(self, side):
+        """The icon as a phone shows it, full to the edges: painted, or the sign on its ground."""
+        return self.painted.whole.convert("RGB").resize((side, side), Image.LANCZOS) if self.painted else self.icon(side)
+
     def alone(self, side, longest):
         return self.sign.placed(side, side, longest / max(self.sign.w, self.sign.h))
 
@@ -578,15 +673,17 @@ class Mark:
             y, x = np.nonzero(np.asarray(layer) > 8)
             if np.hypot(x + 0.5 - LAYER / 2, y + 0.5 - LAYER / 2).max() > SAFE / 2 + 1.5:
                 raise Wrong("The sign leaves the safe zone of %d points." % SAFE)
-        white = Image.new("RGBA", (LAYER, LAYER), (255, 255, 255, 0))
+        ground, white = self.ground.square(LAYER, LAYER), Image.new("RGBA", (LAYER, LAYER), (255, 255, 255, 0))
         white.putalpha(shape)
+        if self.painted:
+            ground, front, white = self.painted.back.convert("RGB"), self.painted.front, self.painted.one
         start = Image.new("RGBA", (512, 512), BOOT + (255,))
         start.alpha_composite(self.alone(512, 300))
         self.files.update({
-            icons + "icon_192.png": self.icon(192), icons + "icon_bg_432.png": self.ground.square(LAYER, LAYER),
+            icons + "icon_192.png": self.square(192), icons + "icon_bg_432.png": ground,
             icons + "icon_fg_432.png": front, icons + "icon_mono_432.png": white,
             UNITY + "Resources/Boot/boot_splash.png": start.convert("RGB"),
-            screens + "emblem.png": self.alone(256, 244), screens + "logo.png": self.logo.placed(*LOGO, logo_scale(self.logo))})
+            screens + "emblem.png": self.alone(256, 244), screens + "logo.png": self.logo.placed(*logo_frame(self.logo), logo_scale(self.logo))})
 
     # ---------------------------------------------------------------- the panel: one drawing in the page and in its tab
     IN_PAGE = re.compile(r'(<svg id="i-mark" class="art" viewBox="0 0 48 48">)(.*?)(</svg>)', re.S)
@@ -624,8 +721,8 @@ class Mark:
         gradient, fill = self.ground.fill(64)
         drawing = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">%s<rect width="64" height="64" rx="13" fill="%s"/>'
                    "%s</svg>\n" % (gradient, fill, self.sign.as_shapes((32, 32), 0.80 * 64 / max(self.sign.w, self.sign.h))))
-        self.files.update({SITE + "logo-512.png": self.icon(512), SITE + "icon-192.png": self.icon(192),
-                           SITE + "icon-180.png": self.icon(180), SITE + "favicon.ico": tabs, SITE + "icon.svg": drawing})
+        self.files.update({SITE + "logo-512.png": self.square(512), SITE + "icon-192.png": self.square(192),
+                           SITE + "icon-180.png": self.square(180), SITE + "favicon.ico": tabs, SITE + "icon.svg": drawing})
         self.share_picture()
 
     def share_picture(self):
@@ -660,7 +757,7 @@ class Mark:
         shade = Image.new("L", base.size, 0)
         shade.paste(mask.point(lambda v: v * 0.5), (x, y + 5))
         out = Image.composite(Image.new("RGB", base.size, (8, 16, 20)), base, shade.filter(ImageFilter.GaussianBlur(9)))
-        out.paste(self.icon(n), (x, y), mask)
+        out.paste(self.square(n), (x, y), mask)
         return out
 
     # ---------------------------------------------------------------- bytes, and are they the ones in place
@@ -678,7 +775,8 @@ class Mark:
         if kind == "png":
             out = save(what, "PNG", optimize=True)
             if most and len(out) > most:                                        # two colours of ground weigh: 256 of them do
-                out = save(what.quantize(256, dither=Image.Dither.NONE), "PNG", optimize=True)
+                soft = Image.Dither.FLOYDSTEINBERG if self.painted else Image.Dither.NONE
+                out = save(what.quantize(256, dither=soft), "PNG", optimize=True)
         elif kind == "webp":
             out = save(what, "WEBP", lossless=True, quality=100, method=6)
         elif kind == "ico":
@@ -714,7 +812,7 @@ class Mark:
 ICON_TEST = UNITY + "Tests/Editor/ProjectSetupIconsTests.cs"
 ART_TEST = UNITY + "Tests/UI/UiArtTests.cs"
 PANEL_TEST = SERVER + "admin/test/look.test.mjs"
-LICENCES = UNITY + "Licences.txt"
+LICENCES, NOTICE = UNITY + "Licences.txt", UNITY + "Scripts/App/Licences.cs"
 NOTE = GAME + "/Unity/Tools/ported_from/mark.txt"
 SLOTS = {"Main": "icon_192.png", "Background": "icon_bg_432.png", "Foreground": "icon_fg_432.png", "Monochrome": "icon_mono_432.png"}
 WHY = {"Icons/icon_192.png": "the game's own sign (tools/mark/mark.py)", "Icons/icon_bg_432.png": "the same: its ground",
@@ -726,12 +824,22 @@ NOTE_TEXT = """# The game's own sign and name, where the first game's were. No l
 NEW IN UNITY, no Godot source: THE SIGN AND THE NAME
   Icons/icon_192.png, icon_bg_432.png, icon_fg_432.png, icon_mono_432.png, Resources/Boot/boot_splash.png,
   Resources/Art/UI/emblem.png and logo.png are made by tools/mark/mark.py from one drawing of our own. Sizes, kinds, names
-  and .meta files are the first game's. The sign lies inside the launcher's safe zone (264 of 432 points, round).
+  and .meta files are the first game's; a painted logo alone has a size of its own (1024 x 512 at most). A drawn sign lies
+  inside the launcher's safe zone (264 of 432 points, round); of a painted icon a phone cuts off what lies outside.
   Tests: Tests/Editor/ProjectSetupIconsTests.cs (their sums), Tests/UI/UiArtTests.cs (Differ).
 """
 LICENCE_ENTRY = """Resources/Boot/boot_splash.png, Resources/Art/UI/emblem.png, Resources/Art/UI/logo.png and Icons/ - the sign and the name
   Made for this game by tools/mark/mark.py from our own drawing: ours.
 """
+PAINTED_TOO = """  %s painted over our own drawings by an AI image model (through Meshy, meshy.ai, a paid account), and what it got wrong was
+  mended by us. No photo and no picture of others went in, and no person of the real world is shown.
+"""
+
+
+def licence_entry(mark):
+    painted = ["the logo"] * isinstance(mark.logo, Painting) + ["the icon's picture"] * bool(mark.painted)
+    words = " and ".join(painted) + (" are" if len(painted) == 2 else " is")
+    return LICENCE_ENTRY + (PAINTED_TOO % (words[0].upper() + words[1:]) if painted else "")
 
 
 def told(mark, data):
@@ -773,8 +881,14 @@ def told(mark, data):
          (r"; the boot splash: tools/media/make_icon\.py\)", ")", False),
          (r"the logo and the \w+ emblem,", "the logo and the emblem,", False),
          # an entry of its own, the last of what ships: each folder of pictures has one that begins with it (LicencesTests)
-         *([] if LICENCE_ENTRY.split("\n")[0] in mark.text(LICENCES) else
-           [(r"\n\nNOT SHIPPED \(", "\n\n" + LICENCE_ENTRY + "\nNOT SHIPPED (", True)]))
+         (re.escape(LICENCE_ENTRY.split("\n")[0]) + r"\n(?:  [^\n]*\n)+", licence_entry(mark), False)
+         if LICENCE_ENTRY.split("\n")[0] in mark.text(LICENCES) else
+         (r"\n\nNOT SHIPPED \(", "\n\n" + licence_entry(mark) + "\nNOT SHIPPED (", True))
+    painted = ["the logo"] * isinstance(mark.logo, Painting) + ["the app's icon"] * bool(mark.painted)
+    tell(NOTICE,
+         (r'"PICTURES - (?:the logo, )?the outfits', '"PICTURES - %sthe outfits' % ("" if "the logo" in painted else "the logo, "), True),
+         (r"mended by us: (?:the logo, the app's icon and |the logo and |the app's icon and )?the large pictures",
+          "mended by us: %sthe large pictures" % (", ".join(painted) + " and " if painted else ""), True))
     out[NOTE] = NOTE_TEXT
     # the website counts a picture as its own first drawing by its sum: signed, it still is that one
     if mark.own_drawing and mark.site.get("share-1200x630.jpg", {}).get("drawn") == mark.own_drawing:
@@ -825,9 +939,10 @@ class Sheet:
         self.say(40, 396, "both layers. White: the safe zone,")
         self.say(40, 418, "black: what a round phone shows")
         for i, (kind, name) in enumerate((("round", "round"), ("squircle", "squircle"), (44, "square with round corners"))):
-            self.put(m.icon(216), 420 + i * 250, 66, shaped(216, kind))
+            self.put(m.square(216), 420 + i * 250, 66, shaped(216, kind))
             self.say(420 + i * 250, 290, name)
-        shape = m.one.placed(132, 132, m.round_scale(m.one) * 132 / SEEN).getchannel("A")
+        edge = (LAYER - SEEN) // 2
+        shape = m.files[icons + "icon_mono_432.png"].getchannel("A").resize((132, 132), Image.LANCZOS, box=(edge, edge, LAYER - edge, LAYER - edge))
         for i, (ground, tint) in enumerate((((214, 227, 216), (24, 56, 40)), ((38, 50, 44), (190, 220, 200)),
                                             ((255, 220, 205), (110, 40, 24)))):
             tile = Image.new("RGB", (132, 132), ground)
@@ -845,7 +960,7 @@ class Sheet:
             at = x + 24
             for side in (72, 48, 36, 24):
                 for kind in ("round", "squircle", side * 0.2):
-                    self.put(m.icon(side), at, 610 - side // 2, shaped(side, kind))
+                    self.put(m.square(side), at, 610 - side // 2, shaped(side, kind))
                     at += side + 14
                 at += 20
 
@@ -861,8 +976,9 @@ class Sheet:
         self.say(450, 1162, "emblem.png")
         for i, back in enumerate((DARK, LIGHT)):
             self.screen(610, 764 + i * 200, 640, 192, back)
-            self.put(logo, 626, 770 + i * 200, size=(608, 180))
-        self.say(610, 1166, "logo.png (%d x %d)" % LOGO)
+            k = min(608 / logo.width, 180 / logo.height)
+            self.put(logo, 626, 770 + i * 200, size=(round(logo.width * k), round(logo.height * k)))
+        self.say(610, 1166, "logo.png (%d x %d)" % logo.size)
         # a loading page: its upper right corner at its own size, and all of it, small
         self.screen(1280, 764, 480, 140, (30, 44, 50), (58, 64, 64))
         self.on_a_page(logo, 1, 1760, 764)
@@ -873,7 +989,8 @@ class Sheet:
 
     def on_a_page(self, logo, scale, right, top):
         """As the game does it (Loading.PlaceLogo): 0.06 of the width from the right edge, 0.022 of the height from the top."""
-        w, h = (round(n * scale) for n in CORNER)
+        k = min(CORNER[0] / logo.width, CORNER[1] / logo.height) * scale
+        w, h = round(logo.width * k), round(logo.height * k)
         self.put(logo, right - round(0.06 * PAGE[0] * scale) - w, top + round(0.022 * PAGE[1] * scale), size=(w, h))
 
     def the_web_pages(self):

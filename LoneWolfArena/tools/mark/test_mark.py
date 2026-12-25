@@ -18,7 +18,7 @@ import unittest
 from unittest import mock
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -29,7 +29,7 @@ ICONS = [U + "Icons/" + n for n in ("icon_192.png", "icon_bg_432.png", "icon_fg_
 BOOT, EMBLEM, LOGO = U + "Resources/Boot/boot_splash.png", U + "Resources/Art/UI/emblem.png", U + "Resources/Art/UI/logo.png"
 PAGE_SIGN, PAGE_TAB = S + "dl/site/emblem.webp", S + "dl/site/icon.png"
 PICTURES = [*ICONS, BOOT, EMBLEM, LOGO, PAGE_SIGN, PAGE_TAB]
-TEXTS = [S + "admin/ui/index.html", S + "admin/ui/icon.svg", mark.ICON_TEST, mark.ART_TEST, mark.PANEL_TEST, mark.LICENCES]
+TEXTS = [S + "admin/ui/index.html", S + "admin/ui/icon.svg", mark.ICON_TEST, mark.ART_TEST, mark.PANEL_TEST, mark.LICENCES, mark.NOTICE]
 NEEDED = PICTURES + TEXTS + [S + "dl/tools", S + "dl/src", S + "dl/site", S + "package.json"]
 SHARE = mark.Mark.SHARE
 
@@ -54,6 +54,51 @@ GOOD = {"sign.svg": svg(sign()), "sign_one_colour.svg": svg(ONE), "logo.svg": sv
 OTHER = dict(GOOD, **{"sign.svg": svg(sign(low="#f0a21c")), "ground.txt": "# one colour only\ncolours: #0E2329\nsize: 90"})
 A_LITTLE = dict(GOOD, **{"sign.svg": svg(sign(water=119))})
 ON_ONE_LINE = dict(GOOD, **{"logo.svg": svg(sign() + '<path d="M220 44H980V156H220Z" fill="%s" stroke="%s" stroke-width="10"/>' % (CREAM, INK), 1000)})
+
+
+# painted pictures, invented too: a logo in two rows of blocks, a head with shoulders before a light ground
+def slope(top, low, wide, high):
+    """Two colours that run into each other, as a painter's brush leaves them."""
+    t = np.linspace(0, 1, high)[:, None, None]
+    return Image.fromarray(np.broadcast_to(np.array(top) * (1 - t) + np.array(low) * t, (high, wide, 3)).astype(np.uint8))
+
+
+def painted(wide, high, shapes, top, low, line=0):
+    """What `shapes` draws, filled with a slope of colour, inside a dark line, see-through round it."""
+    shape, edge = Image.new("L", (wide, high)), Image.new("L", (wide, high))
+    shapes(ImageDraw.Draw(shape), 0)
+    shapes(ImageDraw.Draw(edge), line)
+    out = Image.new("RGBA", (wide, high), (14, 35, 41, 255))
+    out.paste(slope(top, low, wide, high), (0, 0), shape)
+    out.putalpha(edge)
+    return out
+
+
+def rows(d, line):
+    for y in (60, 320):
+        for x in range(60, 1140, 180):
+            d.rectangle((x - line, y - line, x + 150 + line, y + 210 + line), fill=255)
+
+
+def head(d, line):
+    d.ellipse((560 - line, 420 - line, 976 + line, 900 + line), fill=255)
+    d.rounded_rectangle((330 - line, 940 - line, 1206 + line, 1700), 200, fill=255)
+
+
+P_LOGO = painted(1200, 600, rows, (243, 235, 216), (232, 69, 44), 14)
+FRONT = painted(1536, 1536, head, (240, 180, 90), (60, 90, 40), 10)     # an icon's layers, 432 points of them, drawn finely
+BACK = slope((40, 210, 190), (10, 110, 100), 1536, 1536).convert("RGBA")
+SHAPE = painted(1536, 1536, head, (0, 0, 0), (0, 0, 0))
+
+
+def layer(picture):
+    return picture.resize((432, 432), Image.LANCZOS)
+
+
+P_ICON = {"icon.png": Image.alpha_composite(BACK, FRONT).crop((256, 256, 1280, 1280)), "icon_back.png": layer(BACK),
+          "icon_front.png": layer(FRONT), "icon_mono.png": layer(SHAPE)}
+PLAIN = Image.linear_gradient("L").resize((1200, 630)).convert("RGB")
+PAINTED = dict(OTHER, **{"logo.svg": None, "logo.png": P_LOGO, "share.png": PLAIN, **P_ICON})
 
 # what is wrong with the folder: the files that differ, and words of the sentence
 WRONG = {
@@ -108,6 +153,24 @@ WRONG = {
         {"sign_one_colour.svg": svg('<path d="M10 10H190V60H10ZM10 140H190V190H10Z"/>')}, "is not the sign of sign.svg"),
     "a tint that one colour loses": (
         {"sign_one_colour.svg": svg('<path d="M100 18A82 82 0 1 0 182 100H118A18 18 0 0 1 100 82Z"/>')}, "loses a detail"),
+    "two logos": ({"logo.png": P_LOGO}, "which of the two is the logo?"),
+    "a painted logo that is no picture": ({"logo.svg": None, "logo.png": "a name"}, "logo.png does not read as a picture"),
+    "a painted logo on its own ground": ({"logo.svg": None, "logo.png": BACK}, "logo.png brings a ground of its own"),
+    "a painted logo of a few points": (
+        {"logo.svg": None, "logo.png": P_LOGO.resize((480, 240))}, "768 wide or 281 high at least, or it is blurred on a large phone"),
+    "a painted logo lost on a dark ground": (
+        {"logo.svg": None, "logo.png": painted(1200, 600, rows, (20, 24, 30), (14, 18, 20), 14)}, "of the outline of logo.png can be seen"),
+    "an icon without its layers": ({"icon.png": P_ICON["icon.png"]}, "icon_back.png is not in the folder: a painted icon is four pictures"),
+    "a small icon": (dict(P_ICON, **{"icon.png": P_ICON["icon.png"].resize((256, 256))}), "icon.png is 256 x 256: a square of 512"),
+    "a layer of another size": (dict(P_ICON, **{"icon_front.png": FRONT}), "icon_front.png is 1536 x 1536: a layer has 432 x 432"),
+    "a ground with holes": (dict(P_ICON, **{"icon_back.png": P_ICON["icon_front.png"]}), "icon_back.png is see-through in places"),
+    "a front that is a ground": (dict(P_ICON, **{"icon_front.png": P_ICON["icon_back.png"]}), "it is the picture alone, see-through round it"),
+    "an icon of another picture": (
+        dict(P_ICON, **{"icon.png": Image.alpha_composite(slope((232, 69, 44), (120, 30, 20), 1536, 1536).convert("RGBA"), FRONT)}),
+        "icon.png is another picture than icon_back.png with icon_front.png on it"),
+    "one colour of another picture": (
+        dict(P_ICON, **{"icon_mono.png": layer(painted(1536, 1536, lambda d, _: d.rectangle((300, 300, 1236, 700), fill=255), (0, 0, 0), (0, 0, 0)))}),
+        "icon_mono.png is not the shape of icon_front.png"),
 }
 
 
@@ -116,14 +179,16 @@ def put(name, files):
     folder = os.path.join(TMP, name)
     os.makedirs(folder)
     for file, words in files.items():
-        if words is not None:
+        if isinstance(words, Image.Image):
+            words.save(os.path.join(folder, file), compress_level=1)
+        elif words is not None:
             with open(os.path.join(folder, file), "w", encoding="utf-8") as f:
                 f.write(words)
     return folder
 
 
 def setUpModule():
-    global TMP, REPO, GOODS, OTHERS, LITTLE, LONG, WRONGS
+    global TMP, REPO, GOODS, OTHERS, LITTLE, LONG, PAINTS, WRONGS
     TMP = tempfile.mkdtemp(prefix="mark_test_")
     REPO = os.path.join(TMP, "repo")
     for name in NEEDED:
@@ -131,6 +196,7 @@ def setUpModule():
         os.makedirs(os.path.dirname(to), exist_ok=True)
         shutil.copytree(at, to, dirs_exist_ok=True) if os.path.isdir(at) else shutil.copy(at, to)
     GOODS, OTHERS, LITTLE, LONG = put("good", GOOD), put("other", OTHER), put("a_little", A_LITTLE), put("on_one_line", ON_ONE_LINE)
+    PAINTS = put("painted", PAINTED)
     WRONGS = {why: put("wrong_%d" % i, dict(GOOD, **files)) for i, (why, (files, _)) in enumerate(WRONG.items())}
     papers = []                                                         # all drawings in one go: the browser starts once
     for folder in [GOODS, OTHERS, LITTLE, LONG, *WRONGS.values()]:
@@ -334,6 +400,60 @@ class InOrder(unittest.TestCase):
         with Image.open(sheet) as img:
             self.assertEqual((1800, 2160), img.size)
             self.assertGreater(len(img.resize((90, 108)).quantize(64).convert("RGB").getcolors()), 30)
+
+    def test_9b_painted_pictures_go_where_there_is_room_and_the_drawn_sign_stays_where_it_was(self):
+        run(OTHERS, "--write")
+        before = everything()
+        website = [mark.SITE + n for n in ("logo-512.png", "icon-192.png", "icon-180.png")]
+        limits = json.loads(text(mark.SITE + "list.json"))
+        with open(os.path.join(mark.ROOT, mark.SITE, "list.json"), encoding="utf-8") as f:
+            real = {p["file"]: p["max_kb"] for p in json.load(f)}
+        with open(os.path.join(REPO, mark.SITE, "list.json"), "w") as f:
+            json.dump([dict(p, max_kb=real[p["file"]]) for p in limits], f)
+        told = {mark.ICON_TEST, mark.LICENCES, mark.NOTICE, mark.SITE + "list.json"}
+        code, said = run(PAINTS, "--write")
+        self.assertEqual(0, code, said)
+        self.assertEqual(sorted({*ICONS, LOGO, *website, SHARE, *told}), changed_since(before), "and nothing else")
+        small, ground, front, one = (np.asarray(picture(name).convert("RGBA"), float) for name in ICONS)
+        for name, there, own in (("back", ground, "icon_back.png"), ("front", front, "icon_front.png")):
+            own = np.asarray(P_ICON[own], float)
+            self.assertEqual(0, np.abs(there - own)[own[..., 3] > 0].max(), name + ": point for point")
+        self.assertEqual(0, np.abs(one[..., 3] - np.asarray(P_ICON["icon_mono.png"], float)[..., 3]).max())
+        self.assertEqual(255, one[..., :3].min(), "white: the phone paints it")
+        whole = np.asarray(P_ICON["icon.png"].convert("RGB").resize((192, 192), Image.LANCZOS), float)
+        self.assertLess(np.abs(small[..., :3] - whole).mean(), 1)
+        for name, side in zip(website, (512, 192, 180)):
+            self.assertEqual(("PNG", (side, side)), kind(name)[::2])
+            shown = np.asarray(P_ICON["icon.png"].convert("RGB").resize((side, side), Image.LANCZOS), float)
+            self.assertLess(np.abs(np.asarray(picture(name).convert("RGB"), float) - shown).mean(), 4, name)
+        # the logo in its own form: the ink of 1078 x 498 points, never made bigger, four points of room round it
+        logo = picture(LOGO)
+        self.assertEqual(("RGBA", (1024, 480)), (logo.mode, logo.size))
+        ink = logo.getchannel("A")
+        self.assertEqual({0}, set(corners(ink)))
+        x0, y0, x1, y1 = ink.point(lambda v: 255 * (v > 127)).getbbox()
+        self.assertAlmostEqual((1078 / 498), (x1 - x0) / (y1 - y0), delta=0.02)
+        self.assertAlmostEqual(1024, x0 + x1, delta=2)
+        self.assertAlmostEqual(480, y0 + y1, delta=2)
+        licences = text(mark.LICENCES)
+        self.assertEqual([1, 1], [licences.count(w) for w in ("by tools/mark/mark.py from our own drawing",
+                                                              "  The logo and the icon's picture are painted over our own drawings by an AI image model")])
+        notice = text(mark.NOTICE)
+        self.assertIn('"PICTURES - the outfits\' portraits', notice, "the scripts drew these, not the logo")
+        self.assertIn("then mended by us: the logo, the app's icon and the large pictures of the first page", notice)
+        self.assertEqual(0, run(PAINTS, "--check")[0])
+        sheet = os.path.join(TMP, "painted.png")
+        self.assertEqual(0, run(PAINTS, "--sheet", sheet)[0])
+        with Image.open(sheet) as img:
+            self.assertEqual((1800, 2160), img.size)
+        run(OTHERS, "--write")
+        self.assertNotIn("painted over our own drawings by an AI image model (through Meshy, meshy.ai, a paid account), and what it got wrong was",
+                         text(mark.LICENCES), "drawn again: the licence list says so")
+        self.assertIn('"PICTURES - the logo, the outfits\' portraits', text(mark.NOTICE))
+        self.assertIn("then mended by us: the large pictures of the first page", text(mark.NOTICE))
+        with open(os.path.join(REPO, mark.SITE, "list.json"), "w") as f:
+            json.dump(limits, f)
+        self.assertEqual([], [n for n in changed_since(before) if n not in (SHARE, mark.SITE + "list.json")])
 
 
 class WhenItStops(unittest.TestCase):
