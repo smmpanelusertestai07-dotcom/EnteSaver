@@ -21,8 +21,9 @@ The names and what they are:
                              wheels, see-through inside. Right: the hall's number, a 9, brushed on by hand, 470 pixels high
   window_view   1024 x 128   what lies outside the hall's windows: 18 m of the far bank and the river under rain clouds, three wall
                              bays with three windows each; it goes on from its right edge to its left
-  muzzle_flash  256 x 256    a shot's fire, 2 x 2 of 128: four single flashes, each of its own points; a cream core, marigold round
-                             it, vermilion at the tips, see-through around them (the game shows one of them a shot, turned by chance)
+  muzzle_flash  256 x 256    a shot's fire, 2 x 2 of 128: four single bursts, each of its own fat rays and with one long tongue to the
+                             right; nearly white over half their width, marigold round it, vermilion at the edge, a soft light in the
+                             air round them (the game shows one of them a shot, its tongue along the barrel)
 
 The colours are the style's: clay 8F8069, river green 6B7F70, old cream CFC4AB, slate 6E787C, brick 96685A, bottle green
 55695C; loud are only flood teal 0FA69B and vermilion E8452C."""
@@ -40,7 +41,7 @@ TEXTURES = os.path.join(RESOURCES, "Art", "Textures")
 CLAY, RIVER, CREAM, SLATE = (143, 128, 105), (107, 127, 112), (207, 196, 171), (110, 120, 124)
 BRICK, BOTTLE = (150, 104, 90), (85, 105, 92)
 TEAL, VERMILION, INK = (15, 166, 155), (232, 69, 44), (14, 35, 41)
-MARIGOLD, HOT = (240, 162, 28), (243, 235, 216)      # a shot's fire alone
+MARIGOLD, HOT = (240, 162, 28), (255, 246, 220)      # a shot's fire alone
 
 
 # ---------------------------------------------------------------- helpers (every one of them repeats over the picture)
@@ -371,43 +372,49 @@ def window_view(w=1024, h=128, seed=11):
 
 
 
-def muzzle_flash(cell=128, seed=31):
-    # its points: (direction in turns, length, width at the root) of each of the four; a long one or two, the rest short
-    stars = [
-        [(0.02, 1.00, 0.15), (0.19, 0.56, 0.12), (0.34, 0.74, 0.13), (0.52, 0.50, 0.12), (0.68, 0.84, 0.14), (0.86, 0.52, 0.12)],
-        [(0.05, 0.92, 0.15), (0.24, 0.66, 0.13), (0.45, 0.98, 0.14), (0.63, 0.50, 0.12), (0.80, 0.70, 0.13)],
-        [(0.00, 0.70, 0.13), (0.13, 0.50, 0.11), (0.29, 1.00, 0.15), (0.46, 0.55, 0.12), (0.60, 0.72, 0.13), (0.75, 0.48, 0.11), (0.89, 0.86, 0.14)],
-        [(0.08, 0.80, 0.14), (0.31, 0.90, 0.15), (0.50, 0.52, 0.12), (0.70, 1.00, 0.15), (0.90, 0.58, 0.12)],
+def muzzle_flash(cell=128, seed=31, fine=4):
+    # its rays: (direction in turns, length, half its width at the root) of each of the four; the first is the long tongue, to the
+    # right: the game turns it along the barrel; the others are short and fat
+    bursts = [
+        [(0.00, 1.10, 0.34), (0.135, 0.76, 0.26), (0.30, 0.84, 0.28), (0.485, 0.86, 0.27), (0.665, 0.80, 0.29), (0.845, 0.72, 0.26)],
+        [(0.01, 1.10, 0.33), (0.19, 0.86, 0.30), (0.415, 0.88, 0.28), (0.61, 0.80, 0.29), (0.82, 0.78, 0.28)],
+        [(0.99, 1.10, 0.33), (0.115, 0.72, 0.24), (0.25, 0.82, 0.26), (0.395, 0.72, 0.25), (0.52, 0.88, 0.26), (0.69, 0.84, 0.26),
+         (0.86, 0.68, 0.24)],
+        [(0.00, 1.10, 0.35), (0.155, 0.70, 0.26), (0.31, 0.86, 0.29), (0.46, 0.84, 0.26), (0.65, 0.78, 0.28), (0.82, 0.80, 0.27)],
     ]
     rng = np.random.default_rng(seed)
-    y, x = (np.mgrid[0:cell, 0:cell] + 0.5) / cell * 2.0 - 1.0
+    n = cell * fine                                                   # (drawn four times as fine, then made small)
+    right, down = np.meshgrid((np.arange(n) + 0.5) / n * 2.0 - 1.0, (np.arange(n) + 0.5) / n * 2.0 - 1.0)
+    rim = np.maximum(abs(right), abs(down))
+    x, y = right + 0.10, -down                                        # its middle is a little left: the tongue has the room
+    far = np.hypot(x, y)
     out = Image.new("RGBA", (cell * 2, cell * 2))
-    for k, points in enumerate(stars):
+    for k, rays in enumerate(bursts):
         # they waver, so that no edge is a ruler's
-        wave = 0.030 * noise(cell, cell, 1.5, rng, low=2.0, high=14.0)
-        u, v = x + wave * np.hypot(x, y), y + 0.030 * noise(cell, cell, 1.5, rng, low=2.0, high=14.0) * np.hypot(x, y)
-        far = np.hypot(x, y)
-        heat = 1.12 * np.exp(-(far * far) / 0.050)                   # the core
-        for turn, length, wide in points:
+        u, v = (c + 0.028 * noise(n, n, 1.6, rng, low=2.0, high=16.0) * smooth(0.1, 0.8, far) for c in (x, y))
+        heat = np.exp(-(np.hypot(u, v) / 0.40) ** 2.6)                # the burst's body
+        for turn, length, wide in rays:
             a = turn * 2.0 * np.pi
             along, across = u * np.cos(a) + v * np.sin(a), v * np.cos(a) - u * np.sin(a)
-            t = np.clip(along / (0.97 * length), 0.0, 1.0)            # a tongue: wide at its root, sharp at its tip
-            half = wide * (1.0 - t) ** 0.8 + 1e-3
-            tongue = (1.0 - t) ** 0.42 * np.exp(-((across / half) ** 2)) * (along > 0.0)
-            heat = np.maximum(heat, np.where(t < 1.0, tongue, 0.0))
-        for _ in range(7):                                           # sparks thrown past the points
-            a, out_, size = rng.uniform(0.0, 2.0 * np.pi), rng.uniform(0.50, 0.82), rng.uniform(0.014, 0.026)
-            heat = np.maximum(heat, 0.62 * np.exp(-(((x - out_ * np.cos(a)) ** 2 + (y - out_ * np.sin(a)) ** 2) / size ** 2)))
-        heat = heat * smooth(0.0, 0.05, 0.95 - np.maximum(abs(x), abs(y)))    # nothing at the edge: its neighbour is another
-        # by its heat: vermilion, marigold, cream
-        rise, core = smooth(0.18, 0.46, heat)[..., None], smooth(0.60, 0.88, heat)[..., None]
+            t = np.clip(along / (0.93 * length), 0.0, 1.0)
+            half = wide * (1.0 - t) ** 0.85 + 1e-3
+            ray = (1.0 - t) ** 0.34 * np.exp(-(across / half) ** 2) * (along > 0.0)
+            heat = np.maximum(heat, np.where(t < 1.0, ray, 0.0))
+        for _ in range(6):                                            # sparks thrown past the rays
+            a, out_, size = rng.uniform(0.0, 2.0 * np.pi), rng.uniform(0.70, 0.88), rng.uniform(0.018, 0.030)
+            heat = np.maximum(heat, 0.42 * np.exp(-(((x - out_ * np.cos(a)) ** 2 + (y - out_ * np.sin(a)) ** 2) / size ** 2) ** 2))
+        heat = heat * smooth(0.0, 0.04, 0.97 - rim)                   # nothing at the edge: its neighbour is another
+        # by its heat: vermilion, marigold, nearly white; and the light in the air round it
+        rise, core = smooth(0.24, 0.40, heat)[..., None], smooth(0.56, 0.72, heat)[..., None]
         colour = rgb(VERMILION) * (1.0 - rise) + rgb(MARIGOLD) * rise
         colour = colour * (1.0 - core) + rgb(HOT) * core
-        light = 0.42 * np.exp(-(far * far) / 0.16) * smooth(0.95, 0.70, far)     # the light in the air round it
-        colour = np.where((heat > 0.10)[..., None], colour, rgb(MARIGOLD))
-        alpha = np.maximum(smooth(0.06, 0.42, heat), light)
-        cellpic = np.concatenate([colour, alpha[..., None]], axis=2)
-        out.paste(Image.fromarray(np.round(cellpic * 255.0).astype(np.uint8), "RGBA"), ((k % 2) * cell, (k // 2) * cell))
+        solid = smooth(0.12, 0.24, heat)[..., None]
+        glow = (0.50 * np.exp(-(far / 0.62) ** 2) * smooth(0.98, 0.72, np.hypot(right, down)))[..., None] * (1.0 - solid)
+        cellpic = np.concatenate([colour * solid + rgb(MARIGOLD) * glow, solid + glow], axis=2)
+        cellpic = cellpic.reshape(cell, fine, cell, fine, 4).mean((1, 3))
+        alpha = cellpic[..., 3:]
+        colour = np.where(alpha > 1e-3, cellpic[..., :3] / np.maximum(alpha, 1e-6), rgb(MARIGOLD))
+        out.paste(picture(np.concatenate([colour, alpha], axis=2)), ((k % 2) * cell, (k // 2) * cell))
     return out
 
 

@@ -20,7 +20,7 @@
 // edge on (Effects.PuffAlpha is its C# twin); close before the camera it thins out and is gone (Effects.PuffNear). TEXCOORD1 is read
 // for them alone: no other mesh of the effects has it.
 // FLASHES (_Billboard 3, the game's own: Effects.MuzzleFlash): a billboard that keeps the model's turn about its own front, so a
-// flash is turned by chance, and never takes more than FLASH_MOST of the picture's height (Effects.FlashDrawn is its C# twin).
+// flash's tongue lies along its barrel (Effects.FlashTurn), and never takes more than FLASH_MOST of the picture's height (Effects.FlashDrawn is its C# twin).
 // TRAILS (_Billboard 4, the game's own: Effects.Tracer): a bullet's strip along the model's Z, turned to the camera about it, some
 // lines of the picture wide however far it is (Effects.TrailDrawn is its C# twin), _BaseColor in its middle and _Modulate at its
 // edges, thin where it begins; the length of the model's X says how much of it shows.

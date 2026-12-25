@@ -81,12 +81,12 @@ namespace WolfArena.Game
             public Light Light;
             public Tween Tween;
             public Action Rest;                 // its time is over: switched off and kept for the next one, or freed
-            // a flash: whose muzzle it is at (none: Place), where it goes from there, its width, how long and in how many pictures it was
-            // seen; a trail: from Place all the way along Dir, Size metres
+            // a flash: whose muzzle it is at (none: Place), where it goes from there, its width, its luck (0 to 1: how it is turned), how
+            // long and in how many pictures it was seen; a trail: from Place all the way along Dir, Size metres
             public ICharacterModel Gun;
             public bool Seen;                   // at the muzzle as it is drawn (another's gun)
             public Vector3 Place, Dir;
-            public float Size;
+            public float Size, Luck;
             public double Age;
             public int Pictures;
         }
