@@ -1016,10 +1016,10 @@ namespace WolfArena.Game.Online.Tests
         }
 
         [Test]
-        public void TheOwnHitSplashesRedAndAHeadshotSparksYellow()
+        public void TheOwnHitSplashesRedAndAHeadshotThrowsMoreStreaks()
         {
             double share = Effects.ParticleShare;
-            Effects.ParticleShare = 1.0;                // (hit_spark's own counts: 6 off a body, 10 off a head)
+            Effects.ParticleShare = 1.0;                // (a hit's own counts)
             try
             {
                 Duo();
@@ -1033,7 +1033,7 @@ namespace WolfArena.Game.Online.Tests
                 EffectsRunner r = Drawn();
                 Assert.That(r, Is.Not.Null);
                 Assert.That(r.Bursts.Count, Is.EqualTo(1));
-                Assert.That(r.Bursts[0].Amount, Is.EqualTo(6), "off a body: hit_spark's 6 red sparks");
+                Assert.That(r.Bursts[0].Amount, Is.EqualTo(Effects.HIT_STREAKS), "off a body: a body's streaks");
                 Assert.That(Splashes(r), Is.EqualTo(1), "and the player's red splash where the bullet landed");
 
                 arena.TellHit(new MatchHit { Tick = 706, Victim = 2, Zone = HitZone.Head, Damage = 90 });
@@ -1041,12 +1041,12 @@ namespace WolfArena.Game.Online.Tests
                 at.Y = 1.6;
                 arena.TellShot(at);
                 Assert.That(r.Bursts.Count, Is.EqualTo(2));
-                Assert.That(r.Bursts[1].Amount, Is.EqualTo(10), "off a head: 10 yellow sparks");
+                Assert.That(r.Bursts[1].Amount, Is.EqualTo(Effects.HEAD_STREAKS), "off a head: more of them");
                 Assert.That(Splashes(r), Is.EqualTo(2));
 
                 at.Tick = 712;                          // a teammate, or one nothing can hurt now: no HIT
                 arena.TellShot(at);
-                Assert.That(r.Bursts[2].Amount, Is.EqualTo(6), "the head's hit was the shot before");
+                Assert.That(r.Bursts[2].Amount, Is.EqualTo(Effects.HIT_STREAKS), "the head's hit was the shot before");
                 Assert.That(Splashes(r), Is.EqualTo(3));
 
                 // the fists on a head
@@ -1055,7 +1055,7 @@ namespace WolfArena.Game.Online.Tests
                 at.Weapon = OnlineGuns.FistsIndex;
                 at.Z = -1;
                 arena.TellShot(at);
-                Assert.That(r.Bursts[3].Amount, Is.EqualTo(10), "_melee: the head's too");
+                Assert.That(r.Bursts[3].Amount, Is.EqualTo(Effects.HEAD_STREAKS), "_melee: the head's too");
                 Assert.That(Splashes(r), Is.EqualTo(4));
 
                 // another's hit on somebody, and your own shot into the map: no splash
