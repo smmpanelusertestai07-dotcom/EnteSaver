@@ -284,3 +284,29 @@ describe('PAY PRIZES', () => {
     w.sound();
   });
 });
+
+test('HOLD whose answer got lost, LET IT GO, HOLD once more with the same words: the prize is held', async (t) => {
+  const w = await world(t);
+  const ps = await players(w.env, 2);
+  for (const p of ps) give(w.env, p, 10, 0);
+  const cid = w.make({ entry: 10, least: 2, most: 4, start: T0 + 10 * MIN });
+  await w.join(cid, ...ps);
+  clock.set(T0 + 10 * MIN);
+  await w.push(cid);
+  const page = await openPage(w.env, w.b, `#/cup/${cid}`);
+  const row = () => [...page.doc.querySelectorAll('.entry')].find((x) => page.text(x).startsWith(ps[0].name) && page.names(x).includes('TAKE OUT'));
+  const hold = async () => {
+    await page.press('HOLD THE PRIZE', row());
+    page.type('REASON', 'checking');
+    await page.press('YES, HOLD IT');
+    return w.of(cid, ps[0]).hold;
+  };
+  let lose = true;
+  page.lose = (name, method) => method === 'POST' && name === 'cups/hold' && lose && !(lose = false);
+  assert.equal(await hold(), 1, 'done on the server; the page heard nothing');
+  await page.press('CANCEL');
+  await page.press('LET THE PRIZE GO', row());
+  await page.press('YES, LET IT GO');
+  assert.equal(w.of(cid, ps[0]).hold, 0);
+  assert.equal(await hold(), 1, 'a new hold');
+});
