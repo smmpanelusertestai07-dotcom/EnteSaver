@@ -51,6 +51,30 @@ namespace WolfArena.UI
             return false;
         }
 
+        /// <summary>Whether an invitation into the room `code` is worth a card in the lobby: this phone is not in it or on its way, and it
+        /// is not known to be full, playing or gone.</summary>
+        internal static bool RoomOpen(string code)
+        {
+            IRoomsLink rooms = RoomsHooks.Link;
+            if (rooms == null)
+                return true;
+            if (rooms.RoomCode == code || rooms.JoiningCode() == code)
+                return false;
+            GDict card = rooms.ByCode(code);
+            return card != null && !card.IsEmpty() ? RoomTexts.Joinable(card) : !turnedAway.Contains(code);
+        }
+
+        /// <summary>Whether `id`'s last message is an invitation while QUIET FOR 5 MINUTES holds: no card, no notice, no sound; it waits in
+        /// the chat.</summary>
+        internal bool Hushed(string id)
+        {
+            if (!InviteCard.Quiet(s.Env.Now()))
+                return false;
+            List<object> said = Link.Messages(id);
+            return said.Count > 0 && said[said.Count - 1] is List<object> last && last.Count > 2 && !GV.Truthy(last[1])
+                && ReadInvite(GV.Str(last[2]), out _, out _);
+        }
+
         /// <summary>A friend's message as the lobby shows it in one line: an invitation as TICKET_LINE.</summary>
         public static string InOneLine(string text) => ReadInvite(text, out _, out _) ? TICKET_LINE : text;
 

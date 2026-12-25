@@ -34,11 +34,14 @@ namespace WolfArena.UI.Tests
             dialogs = new SocialDialogs(root);
             social = new SocialLobby(kit.Game, kit.Link, dialogs, kit.Env.Env);
             social.Ready();
+            InviteCard.SetQuiet(false, 0L);
         }
 
         [TearDown]
         public void Drop()
         {
+            InviteCard.SetQuiet(false, 0L);
+            RoomsHooks.Link = null;
             SocialHooks.Detach(social);
             social.Exit();
             kit.Dispose();
@@ -62,6 +65,11 @@ namespace WolfArena.UI.Tests
         void Tap(string name) => Tap(InModal<UiButton>(name) ?? Find<UiButton>(name), name);
 
         string ModalText(string name) => InModal<Label>(name)?.text;
+
+        /// <summary>The words of the invitation at the lobby's edge (null: there is none).</summary>
+        string CardText(string card = InviteCard.TEAM) => Find<VisualElement>(card)?.Q<Label>("GroupInviteText").text;
+
+        const string FROM_ANN = "ANN invites you to their group";
 
         string ToastText() => Find<Label>("ToastText")?.text;
 
@@ -356,49 +364,274 @@ namespace WolfArena.UI.Tests
             kit.Link.FireGroupInvited("ANN");
         }
 
+        /// [Changed on purpose, 25 Dec: Godot's was a window over the blurred lobby, which back closed] A card at the lobby's edge: no
+        /// window, so back is the lobby's own and the invitation waits.
         [Test]
-        public void InviteIn_Popup_Decline_Accept_Block()
+        public void InviteIn_Card_NotNow_Accept_Block()
         {
             kit.Audio.Played.Clear();
             InviteFromAnn();
-            Assert.That(ModalText("GroupInviteText"), Is.EqualTo(SocialTexts.GroupInviteText("ANN")));
+            Assert.That(CardText(), Is.EqualTo(FROM_ANN));
+            Assert.That(dialogs.Modal, Is.Null, "no window: the lobby stays as it is");
+            Assert.That(Find<VisualElement>(InviteCard.TEAM).parent, Is.SameAs(root), "nothing around it takes a touch");
             Assert.That(kit.Audio.Played, Does.Contain(("ui_select", 0.0)));
             Assert.That(kit.Platform.Buzzes, Does.Contain(250), "VIBRATION on");
             Tap("DeclineButton");
             Assert.That(kit.Link.GroupAnswers, Is.EqualTo(new[] { false }));
-            Assert.That(dialogs.Modal, Is.Null);
-
-            InviteFromAnn();
-            dialogs.Back();
-            Assert.That(kit.Link.GroupAnswers, Is.EqualTo(new[] { false, false }), "back is DECLINE");
+            Assert.That(CardText(), Is.Null);
 
             InviteFromAnn();
             Tap("AcceptButton");
-            Assert.That(kit.Link.GroupAnswers, Is.EqualTo(new[] { false, false, true }));
-            Assert.That(dialogs.Modal, Is.Null);
+            Assert.That(kit.Link.GroupAnswers, Is.EqualTo(new[] { false, true }));
+            Assert.That(CardText(), Is.Null);
 
             InviteFromAnn();
+            var block = Find<UiButton>("GroupInviteBlock");
+            Assert.That(UiLayout.IsVisible(block), Is.False, "behind the three dots");
+            Tap("InviteMore");
+            Assert.That(UiLayout.IsVisible(block), Is.True);
+            Assert.That(block.text, Is.EqualTo("BLOCK ANN"));
             Tap("GroupInviteBlock");
             Assert.That(dialogs.Modal.Q<Label>("ConfirmText"), Is.Not.Null, "asked first");
             Tap("ConfirmCancel");
-            Assert.That(ModalText("GroupInviteText"), Is.EqualTo(SocialTexts.GroupInviteText("ANN")), "CANCEL: back to the invite");
+            Assert.That(dialogs.Modal, Is.Null);
+            Assert.That(CardText(), Is.EqualTo(FROM_ANN), "CANCEL: the invite is still there");
+            Assert.That(UiLayout.IsVisible(block), Is.False);
             Tap("GroupInviteBlock");
             Tap("ConfirmOk");
-            Assert.That(kit.Link.GroupAnswers, Is.EqualTo(new[] { false, false, true, false }));
+            Assert.That(kit.Link.GroupAnswers, Is.EqualTo(new[] { false, true, false }));
             Assert.That(kit.Game.IsBlocked(Id("ann")), Is.True);
+            Assert.That(CardText(), Is.Null);
+        }
+
+        /// The card's place: over PLAY (from 605 on), inside the screen, its buttons big enough for a finger and apart; it slides in, and
+        /// the line at its foot empties with the time.
+        [Test]
+        public void InviteIn_TheCardIsAtTheRightEdgeOverPlay_AndItsLineEmpties([Values(1280, 1600)] int width)
+        {
+            using var window = new GodotWindow(kit.Fonts, width);
+            root.style.flexGrow = 1f;
+            window.Root.Add(root);
+            InviteFromAnn();
+            window.LayOut();
+            VisualElement card = Find<VisualElement>(InviteCard.TEAM);
+            Assert.That(card.worldBound.x, Is.EqualTo((float)width).Within(1f), "it comes from outside");
+            social.Process(0.2);
+            window.LayOut();
+            Rect at = card.worldBound;
+            Assert.That((at.xMax, at.yMin, at.width, at.height), Is.EqualTo((width - InviteCard.EDGE, InviteCard.TOP, InviteCard.W, InviteCard.H)));
+            Assert.That(at.yMax, Is.LessThan(605f), "PLAY stays free");
+            var taps = new List<Rect>();
+            foreach (string b in new[] { "InviteQuiet", "DeclineButton", "AcceptButton", "InviteMore" })
+            {
+                Rect r = card.Q<UiButton>(b).worldBound;
+                Assert.That(r.width >= 56f && r.height >= 56f, Is.True, b + " " + r);
+                Assert.That(r.xMin >= at.xMin && r.xMax <= at.xMax && r.yMin >= at.yMin - 4f && r.yMax <= at.yMax, Is.True, b + " in the card");
+                foreach (Rect other in taps)
+                    Assert.That(other.Overlaps(r), Is.False, b);
+                taps.Add(r);
+            }
+            Rect words = card.Q<Label>("InviteSmall").worldBound;
+            Assert.That(words.yMax, Is.LessThanOrEqualTo(taps[0].yMin), "the words over the buttons");
+            social.Process(12.3);
+            window.LayOut();
+            Assert.That(card.Q("InviteLine").worldBound.width, Is.EqualTo(InviteCard.W * 0.5f).Within(2f), "half of the 25 s");
+            social.Process(60.0);
+            Assert.That(CardText(), Is.EqualTo(FROM_ANN), "it ends when the service says so, not by the line");
+            root.RemoveFromHierarchy();
+        }
+
+        /// An open window is not taken away: a notice says who invites; its tap lets the card in, and so does closing the window.
+        [Test]
+        public void InviteIn_OverAWindow_IsANotice_AndTheCardComesAfterIt()
+        {
+            dialogs.OpenModal("CAREER");
+            VisualElement window = dialogs.Modal;
+            InviteFromAnn();
+            Assert.That(dialogs.Modal, Is.SameAs(window));
+            Assert.That(CardText(), Is.Null);
+            Assert.That((ToastText(), ToastCaption()), Is.EqualTo((FROM_ANN, "TAP TO ANSWER")));
+            social.Process(5.0);
+            social.Group.ShowWaitingInvite();                  // (the window closed: SocialFriends.AfterModalClosed)
+            VisualElement card = Find<VisualElement>(InviteCard.TEAM);
+            social.Group.ShowWaitingInvite();
+            Assert.That(Find<VisualElement>(InviteCard.TEAM), Is.SameAs(card), "it does not come in twice");
+            Tap("DeclineButton");
+
+            InviteFromAnn();
+            social.ToastSlot.Button.EmitPressed();
+            Assert.That(dialogs.Modal, Is.Null, "the notice's tap");
+            Assert.That(CardText(), Is.EqualTo(FROM_ANN));
+            Tap("DeclineButton");
+
+            dialogs.Confirm("LEAVE", "Leave?", "LEAVE", () => { });
+            window = dialogs.Modal;
+            InviteFromAnn();
+            social.ToastSlot.Button.EmitPressed();
+            Assert.That(dialogs.Modal, Is.SameAs(window), "a question is answered first");
+            Assert.That(CardText(), Is.Null);
+        }
+
+        [Test]
+        public void InviteIn_AWindowOpenedMeanwhileHasTheScreen_AndTheCardIsThereAgainAfterIt()
+        {
+            InviteFromAnn();
+            VisualElement card = Find<VisualElement>(InviteCard.TEAM);
+            Assert.That(UiLayout.CanvasLayer(card), Is.EqualTo(InviteCard.LAYER).And.LessThan(SocialKit.NOTICE_LAYER),
+                "a notice, no page: SETTINGS under it is not covered, and what is said at the top lies over it");
+            dialogs.OpenModal("CAREER");
+            social.Process(0.1);
+            Assert.That(UiLayout.IsVisible(card), Is.False);
+            dialogs.CloseModal();
+            social.Process(0.1);
+            Assert.That(UiLayout.IsVisible(card), Is.True);
+            Assert.That(Find<VisualElement>(InviteCard.TEAM), Is.SameAs(card));
+        }
+
+        [Test]
+        public void InviteIn_QuietForFiveMinutes_AnswersNoWithoutAWord()
+        {
+            InviteFromAnn();
+            Tap("InviteQuiet");
+            Assert.That(CardText(), Is.EqualTo(FROM_ANN), "this one is still to be answered");
+            Tap("DeclineButton");
+            kit.Audio.Played.Clear();
+            kit.Platform.Buzzes.Clear();
+            kit.Game.Settings["team_status"] = 0L;            // (JOIN ME ANYTIME: not in these five minutes)
+            kit.Env.Now += InviteCard.QUIET_S - 1;
+            InviteFromAnn();
+            Assert.That(kit.Link.GroupAnswers, Is.EqualTo(new[] { false, false }));
+            Assert.That((CardText(), ToastText()), Is.EqualTo(((string)null, (string)null)));
+            Assert.That(kit.Audio.Played, Is.Empty);
+            Assert.That(kit.Platform.Buzzes, Is.Empty);
+            kit.Game.Settings["team_status"] = 1L;
+            kit.Env.Now += 1;
+            InviteFromAnn();
+            Assert.That(CardText(), Is.EqualTo(FROM_ANN), "five minutes later");
+            Tap("InviteQuiet");
+            Tap("InviteQuiet");
+            Assert.That(InviteCard.Quiet(kit.Env.Now), Is.False, "a second tap takes it back");
+        }
+
+        // ---------------------------------------------------------------- a custom room's invitation in
+
+        readonly List<string> joined = new List<string>();
+
+        /// A friend's INVITE into a room, as it comes: a message of her chat.
+        void RoomFromAnn(string text = null)
+        {
+            joined.Clear();
+            kit.Env.Env.JoinRoom = (code, pin) => joined.Add(code + "|" + pin);
+            kit.Game.AddFriend(Id("ann"), "ANN");
+            kit.Link.Chats[Id("ann")] = new List<object> { new List<object> { kit.Env.Now, false, text ?? RoomTexts.ShareRoom("482913", true, "9044") } };
+            kit.Link.FireChat(Id("ann"));
+        }
+
+        const string TO_A_ROOM = "ANN invites you to a custom room";
+
+        [Test]
+        public void RoomIn_ACardWithJoin_ThatGoesInWithThePassword()
+        {
+            RoomFromAnn();
+            VisualElement card = Find<VisualElement>(InviteCard.ROOM);
+            Assert.That(CardText(InviteCard.ROOM), Is.EqualTo(TO_A_ROOM));
+            Assert.That(card.Q<Label>("InviteSmall").text, Is.EqualTo("CARGO CAGE  \u00B7  ROOM 482913"), "not on the list: no size");
+            Assert.That(ToastText(), Is.Null, "the card says it");
+            Tap("AcceptButton");
+            Assert.That(joined, Is.EqualTo(new[] { "482913|9044" }));
+            Assert.That(CardText(InviteCard.ROOM), Is.Null);
+
+            var rooms = new FakeRoomsLink();
+            RoomsHooks.Link = rooms;
+            rooms.Listed.Add(new GDict { ["code"] = "482913", ["id"] = "h1", ["size"] = 2L, ["filled"] = 1L, ["total"] = 4L, ["sv"] = NetRooms.SIGNS });
+            RoomFromAnn();
+            Assert.That(Find<VisualElement>(InviteCard.ROOM).Q<Label>("InviteSmall").text, Is.EqualTo("DUO  \u00B7  2 VS 2  \u00B7  CARGO CAGE  \u00B7  ROOM 482913"));
+            RoomFromAnn(RoomTexts.ShareRoom("111111", false, ""));
+            Assert.That(root.Query(InviteCard.ROOM).ToList().Count, Is.EqualTo(1), "one at a time: the newest");
+            Tap("DeclineButton");
+            Assert.That(CardText(InviteCard.ROOM), Is.Null);
+            Assert.That(joined, Is.Empty);
+            Assert.That(kit.Link.GroupAnswers, Is.Empty, "nobody is told");
+
+            RoomFromAnn();
+            social.Process(9.9);
+            Assert.That(CardText(InviteCard.ROOM), Is.Not.Null);
+            social.Process(0.2);
+            Assert.That(CardText(InviteCard.ROOM), Is.Null, "ten seconds; its ticket waits in the chat");
+            RoomFromAnn();
+            Tap("GroupInviteBlock");
+            Tap("ConfirmOk");
+            Assert.That(kit.Game.IsBlocked(Id("ann")), Is.True);
+            Assert.That(CardText(InviteCard.ROOM), Is.Null);
+            Assert.That(kit.Link.GroupAnswers, Is.Empty);
+        }
+
+        /// Where the card would be in the way or of no use, the message has the notice every message has; and none at all where the
+        /// friend is not heard.
+        [Test]
+        public void RoomIn_ElseItIsTheNoticeOfAMessage_OrNothing()
+        {
+            void IsANotice(string why)
+            {
+                Assert.That(CardText(InviteCard.ROOM), Is.Null, why);
+                Assert.That(ToastText(), Is.EqualTo("ANN: " + SocialChat.TICKET_LINE), why);
+                social.ToastSlot.Drop();
+            }
+            dialogs.OpenModal("CAREER");
+            RoomFromAnn();
+            IsANotice("over a window");
+            dialogs.CloseModal();
+            kit.Game.Settings["team_status"] = 2L;
+            RoomFromAnn();
+            IsANotice("BUSY");
+            kit.Game.Settings["team_status"] = 1L;
+            InviteFromAnn();
+            RoomFromAnn();
+            IsANotice("beside a GROUP INVITE");
+            Assert.That(CardText(), Is.EqualTo(FROM_ANN));
+            Tap("DeclineButton");
+            var rooms = new FakeRoomsLink();
+            RoomsHooks.Link = rooms;
+            rooms.Listed.Add(new GDict { ["code"] = "482913", ["id"] = "h1", ["size"] = 1L, ["filled"] = 2L, ["total"] = 2L, ["sv"] = NetRooms.SIGNS });
+            RoomFromAnn();
+            IsANotice("a full room");
+            rooms.Listed.Clear();
+            rooms.RoomCode = "482913";
+            RoomFromAnn();
+            IsANotice("this phone is in it");
+            rooms.RoomCode = "";
+            RoomFromAnn("hello " + RoomTexts.ShareRoom("482913", true, "9044"));
+            Assert.That(CardText(InviteCard.ROOM), Is.Null, "only the very words of INVITE");
+            social.ToastSlot.Drop();
+
+            void IsNothing(string why)
+            {
+                RoomFromAnn();
+                Assert.That((CardText(InviteCard.ROOM), ToastText()), Is.EqualTo(((string)null, (string)null)), why);
+            }
+            kit.Audio.Played.Clear();
+            InviteCard.SetQuiet(true, kit.Env.Now);
+            IsNothing("QUIET FOR 5 MINUTES");
+            Assert.That(kit.Audio.Played, Is.Empty, "not a sound");
+            InviteCard.SetQuiet(false, kit.Env.Now);
+            kit.Game.Settings["friend_chat"] = false;
+            IsNothing("FRIENDS CHAT off");
+            kit.Game.Settings["friend_chat"] = true;
+            kit.Env.Loading = true;
+            IsNothing("a match loads");
         }
 
         /// An invite waits Cloud.INVITE_TIMEOUT_MS for an answer; then the cloud lets it go and only says that the group
-        /// changed (Cloud.TickInvites). Its popup must not stay with an ACCEPT that joins nobody.
+        /// changed (Cloud.TickInvites). Its card must not stay with an ACCEPT that joins nobody.
         [Test]
-        public void InviteIn_ThatRanOutTakesItsPopupWithIt_AndSaysSo()
+        public void InviteIn_ThatRanOutTakesItsCardWithIt_AndSaysSo()
         {
             InviteFromAnn();
             kit.Link.FireGroup();                             // (something else of the group: the invite still waits)
-            Assert.That(ModalText("GroupInviteText"), Is.EqualTo(SocialTexts.GroupInviteText("ANN")));
+            Assert.That(CardText(), Is.EqualTo(FROM_ANN));
             kit.Link.GroupInviteIn = new GDict();
             kit.Link.FireGroup();
-            Assert.That(dialogs.Modal, Is.Null, "the popup went with the invite");
+            Assert.That(CardText(), Is.Null, "the card went with the invite");
             Assert.That(ToastText(), Is.EqualTo("ANN'S GROUP INVITE RAN OUT"));
             Assert.That(ToastCaption(), Is.EqualTo("ASK FOR A NEW ONE"));
             Assert.That(kit.Link.GroupAnswers, Is.Empty, "nobody answered it: no word goes out");
@@ -413,14 +646,15 @@ namespace WolfArena.UI.Tests
             {
                 InviteFromAnn();
                 Tap(button);
-                Assert.That(dialogs.Modal, Is.Null, button);
+                Assert.That(CardText(), Is.Null, button);
                 Assert.That(ToastText(), Is.Null, button + ": no notice");
             }
             InviteFromAnn();
-            Tap("GroupInviteBlock");                          // (BLOCK PLAYER: the question stands where the invite stood)
+            Tap("GroupInviteBlock");                          // (BLOCK PLAYER: the question stands over the lobby and the card)
             kit.Link.GroupInviteIn = new GDict();
             kit.Link.FireGroup();
             Assert.That(dialogs.Modal.Q<Label>("ConfirmText"), Is.Not.Null, "the question stays");
+            Assert.That(CardText(), Is.Null, "nobody waits for its answer any more");
             Assert.That(ToastText(), Is.Null, "the question: no notice");
             Tap("ConfirmOk");
             Assert.That(kit.Game.IsBlocked(Id("ann")), Is.True, "BLOCK still blocks");
@@ -432,13 +666,13 @@ namespace WolfArena.UI.Tests
             kit.Game.Settings["team_status"] = 0L;           // JOIN ME ANYTIME
             InviteFromAnn();
             Assert.That(kit.Link.GroupAnswers, Is.EqualTo(new[] { true }));
-            Assert.That(dialogs.Modal, Is.Null);
+            Assert.That(CardText(), Is.Null);
             Assert.That(ToastText(), Is.EqualTo("YOU JOINED ANN'S TEAM"));
             Assert.That(ToastCaption(), Is.EqualTo("JOIN ME ANYTIME"));
             kit.Game.Settings["team_status"] = 2L;           // BUSY
             InviteFromAnn();
             Assert.That(kit.Link.GroupAnswers, Is.EqualTo(new[] { true, false }));
-            Assert.That(dialogs.Modal, Is.Null);
+            Assert.That(CardText(), Is.Null);
             kit.Game.Settings["team_status"] = 0L;
             kit.Env.Update = true;                            // a version the server no longer takes never joins by itself
             InviteFromAnn();
@@ -453,14 +687,14 @@ namespace WolfArena.UI.Tests
         {
             kit.Env.Loading = true;
             InviteFromAnn();
-            Assert.That(dialogs.Modal, Is.Null, "no popup while a match loads");
+            Assert.That((CardText(), ToastText()), Is.EqualTo(((string)null, (string)null)), "nothing while a match loads");
             kit.Env.Loading = false;
             social.Group.ShowWaitingInvite();
-            Assert.That(ModalText("GroupInviteText"), Is.EqualTo(SocialTexts.GroupInviteText("ANN")), "the invite that waited");
+            Assert.That(CardText(), Is.EqualTo(FROM_ANN), "the invite that waited");
             Tap("AcceptButton");
             kit.Link.GroupInviteIn = new GDict();
             social.Group.ShowWaitingInvite();
-            Assert.That(dialogs.Modal, Is.Null, "none waits");
+            Assert.That(CardText(), Is.Null, "none waits");
         }
 
         // ---------------------------------------------------------------- GROUP CODE keypad
@@ -663,7 +897,7 @@ namespace WolfArena.UI.Tests
                 Assert.That(dialogs2.Modal.Q<VisualElement>("CodePad"), Is.Not.Null, "the keypad");
                 kit.Link.GroupInviteIn = new GDict { ["id"] = Id("ann"), ["name"] = "ANN" };
                 env.Env.GroupInviteWaiting();
-                Assert.That(dialogs2.Modal.Q<Label>("GroupInviteText"), Is.Not.Null, "the invite that waited");
+                Assert.That(root2.Q(InviteCard.TEAM), Is.Not.Null, "the invite that waited");
             }
             finally
             {

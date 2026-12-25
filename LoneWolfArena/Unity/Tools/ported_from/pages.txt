@@ -49,3 +49,17 @@ NEW IN UNITY, no Godot source: THE GUNS OF THE PICK STAND BY THEIR KIND
   THE X              only where it closes something: while watching the others' picks, and against the target dummy. Everywhere else it
                      sent the choice as SELECT does.
   Tests: Tests/UI.Hud/HudPanelsTests.cs.
+NEW IN UNITY, no Godot source: AN INVITATION IS A CARD AT THE LOBBY'S EDGE
+  scripts/lobby_friends.gd opened a window over the blurred lobby for a GROUP INVITE, and a room's invitation was a line at the top.
+  Now both are one card (Scripts/UI/Screens/Social/InviteCard.cs), 558 x 248, 12 from the right edge, over PLAY; it slides in in
+  0.16 s, and everything beside it can be tapped:
+  THE TIME           a thin line empties: the 25 s a GROUP INVITE waits (Cloud.INVITE_TIMEOUT_MS; it goes when the service says so),
+                     10 s for a room, whose ticket stays in the chat.
+  THE ANSWERS        NOT NOW, ACCEPT or JOIN (the ticket's own way, with the password). BLOCK is behind three dots and still asks.
+  QUIET              FOR 5 MINUTES: a GROUP INVITE is answered with no and a room's stays in the chat, without a sound. Of this phone and
+                     this run of the app; nobody is told.
+  OVER A WINDOW      it is a notice at the top (its tap lets the card in); a GROUP INVITE's card comes when the window closes. A window
+                     opened while the card is up has the screen as well. The Godot game took the window away.
+  A ROOM'S CARD      is not shown to a player who is BUSY, beside a GROUP INVITE, or for a room that is full, playing or his own: then it
+                     is the notice of every message.
+  Tests: Tests/UI/SocialGroupTests.cs, EveryPage.cs (GROUP INVITE, ROOM INVITE).

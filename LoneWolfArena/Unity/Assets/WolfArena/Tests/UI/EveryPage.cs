@@ -716,7 +716,19 @@ namespace WolfArena.UI.Tests
                     Assert.That(dialogs.Modal?.Q("AcceptFriendButton"), Is.Not.Null, "the request of " + who);
                 }
                 At("GROUP INVITE sent", () => social.Team.AskFriend(a, WIDE));
-                At("GROUP INVITE", () => social.Group.ShowGroupInvite(NAME));
+                At("GROUP INVITE", () =>
+                {
+                    dialogs.CloseModal();
+                    social.Group.ShowGroupInvite(NAME);
+                    Slide();
+                });
+                root.Q(InviteCard.TEAM).Q<UiButton>("DeclineButton").EmitPressed();
+                At("ROOM INVITE", () =>
+                {
+                    Assert.That(social.Group.ShowRoomInvite(a, WIDE, "483920", ""), Is.True);
+                    Slide();
+                });
+                root.Q(InviteCard.ROOM).Q<UiButton>("DeclineButton").EmitPressed();
                 At("GROUP CODE", () => social.Group.OpenPad());
                 At("GROUP CODE, nobody answers", () =>
                 {
