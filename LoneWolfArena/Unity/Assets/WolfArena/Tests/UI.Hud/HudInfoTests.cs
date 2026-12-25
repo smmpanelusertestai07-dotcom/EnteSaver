@@ -184,6 +184,54 @@ namespace WolfArena.UI.Hud.Tests
             Assert.AreEqual(last, hud.DamageNumbers[0].Pos, "over the man who fell");
         }
 
+        /// A headshot's sign goes with its number, directly at its left, and fades with it: nothing of it stands at the crosshair,
+        /// where the eye aims the next shot. A body hit's number has none.
+        [Test]
+        public void AHeadshotsSignIsAtItsNumber()
+        {
+            List<CanvasCall> Signs() => Drawn().FindAll(c => Shows(c, "v_headshot"));
+            player.CameraNow = HudTeamTests.MakeCamera(new Vector3(0f, 1.6f, 0f), out RenderTexture film);
+            var man = new FakeFighter { At = new Vector3(0f, 0f, 9f) };
+            Shot(man, 30f, false, 0.1f);
+            Assert.That(Signs(), Is.Empty, "a body hit's number");
+            var other = new FakeFighter { At = new Vector3(2f, 0f, 9f) };
+            tick++;
+            player.Hit(other, 80f, true, other.At + new Vector3(0f, 1.6f, 0f), false);
+            float top = float.MaxValue, alpha = 2f;
+            foreach (float later in new[] { 0.12f, 0.2f, 0.3f })
+            {
+                hud.Process(later);
+                List<CanvasCall> signs = Signs(), all = Drawn();
+                Assert.That(signs.Count, Is.EqualTo(2), "the sign and its dark edge");
+                CanvasCall number = all.FindLast(c => c.Op == "draw_string" && (string)c["text"] == "80");
+                Vector2 at = ((Rect)signs[1]["rect"]).center;
+                HUD.DmgNumber n = null;
+                foreach (HUD.DmgNumber one in hud.DamageNumbers)
+                    n = one.Head ? one : n;
+                Vector2 middle = Seen(n.Pos) + HUD.DmgOffset(n, 720.0);
+                Assert.That(at.x, Is.InRange(middle.x - 45f, middle.x - 15f), "directly at its left");
+                Assert.That(at.y, Is.EqualTo(middle.y).Within(1f), "level with it");
+                Assert.That(at.y, Is.LessThan(top), "rises with it");
+                Assert.That(((Rect)signs[1]["rect"]).height, Is.InRange(13f, 17f), "20 of 960");
+                Color sign = (Color)signs[1]["modulate"];
+                Assert.That(Same(A1(sign), HudCross.HOT), "vermilion");
+                Assert.That(sign.a, Is.EqualTo(((Color)number["modulate"]).a).Within(0.001f), "as strong as the number");
+                Assert.That(sign.a, Is.LessThanOrEqualTo(alpha));
+                top = at.y;
+                alpha = sign.a;
+            }
+            Vector2 cross = hud.Size * 0.5f;
+            Assert.That(Drawn().Exists(c => c.Op == "draw_circle" && Vector2.Distance((Vector2)c["position"], cross + new Vector2(54f, -43f)) < 30f), Is.False,
+                "no disc beside the crosshair");
+            HudTeamTests.Drop(player.CameraNow, film);
+        }
+
+        Vector2 Seen(Vector3 at)
+        {
+            Vector3 s = player.Camera.WorldToViewportPoint(at);
+            return new Vector2(s.x * hud.Size.x, (1f - s.y) * hud.Size.y);
+        }
+
         [Test]
         public void TheDamageNumbersSettingIsTheOnlyHitSetting()
         {
@@ -195,14 +243,17 @@ namespace WolfArena.UI.Hud.Tests
         }
 
         /// What a shot did is told by its mark (ours: Tools/ported_from/cross.txt): a hit's cream, a headshot's and a kill's
-        /// vermilion, the kill's twice as long; a body hit's number is cream, a headshot's vermilion (look.txt).
+        /// vermilion, a headshot's a little longer than a hit's and the kill's the longest; a body hit's number is cream, a
+        /// headshot's vermilion (look.txt).
         [Test]
         public void AHeadshotIsToldFromABodyHitAndFromAKill()
         {
             Color body = HudHits.MarkerColor("body"), head = HudHits.MarkerColor("head"), kill = HudHits.MarkerColor("kill");
             Assert.That(HudTeamTests.Apart(body, head), Is.GreaterThan(0.2), "marks: body, head");
             Assert.That(kill, Is.EqualTo(head), "marks: head and kill are one colour");
-            Assert.That(HudHits.Life("kill"), Is.GreaterThanOrEqualTo(2.0 * HudHits.Life("head")), "a kill's stays twice as long");
+            Assert.That(HudHits.Life("body"), Is.EqualTo(0.28).Within(1e-9), "a hit's");
+            Assert.That(HudHits.Life("head"), Is.EqualTo(0.34).Within(1e-9), "a headshot's");
+            Assert.That(HudHits.Life("kill"), Is.EqualTo(0.5).Within(1e-9), "a kill's");
             Assert.That(HudTeamTests.Apart(HudHits.NumberColor(false), HudHits.NumberColor(true)), Is.GreaterThan(0.3), "the numbers");
         }
 
@@ -214,7 +265,9 @@ namespace WolfArena.UI.Hud.Tests
             Assert.AreEqual("body", hud.HitKind());
             player.Hit(new FakeFighter(), 30f, true, Vector3.zero, false);
             Assert.AreEqual("head", hud.HitKind());
-            hud.Process((float)HUD.HIT_T + 0.01f);
+            hud.Process((float)HudHits.BODY_T + 0.01f);
+            Assert.AreEqual("head", hud.HitKind(), "a headshot's mark stays a little longer");
+            hud.Process((float)(HudHits.HEAD_T - HudHits.BODY_T));
             Assert.AreEqual("", hud.HitKind());
             tick++;
             player.Hit(new FakeFighter(), 30f, true, Vector3.zero, false);
@@ -243,7 +296,7 @@ namespace WolfArena.UI.Hud.Tests
             Assert.AreEqual("body", hud.HitKind());
             Assert.AreEqual(HudFighters.Chest(fell), hud.KillXPos);
             Assert.That(hud.KillXTime, Is.GreaterThan(0.0));
-            hud.Process((float)HUD.HIT_T + 0.01f);
+            hud.Process((float)HudHits.BODY_T + 0.01f);
             Assert.AreEqual("", hud.HitKind());
         }
 
@@ -633,6 +686,38 @@ namespace WolfArena.UI.Hud.Tests
             Assert.AreEqual(3, hud.KillFeed[0].Parts.Length, "REVIVED names no gun");
             Assert.AreEqual(HUD.BLUE_TEXT, hud.KillFeed[0].Parts[0].Color);
             Assert.AreEqual(HUD.ORANGE_TEXT, hud.KillFeed[0].Parts[2].Color);
+        }
+
+        /// A line of the feed is read by its verb: marigold (a headshot's red) and in the bold face between the lighter names;
+        /// KNOCKED is cream, so that it is not taken for an elimination. A line about the player's own kill has a teal bar at
+        /// the left end of its plate, nobody else's has.
+        [Test]
+        public void TheVerbOfALineStandsOutAndMyOwnLinesHaveATealBar()
+        {
+            hud.AddKillFeed("WOLF", "BOT REX", "AR", "weapon_ar", false, true);
+            hud.AddKillFeed("BOT REX", "WOLF", "AR", "weapon_ar", false, false);
+            hud.Process(0.6f);
+            List<CanvasCall> calls = Drawn();
+            Assert.That(HudDraw.FEED_ELIM, Is.EqualTo(UiKit.GOLD));
+            List<CanvasCall> verbs = calls.FindAll(c => c.Op == "draw_string" && (string)c["text"] == "Eliminated  ");
+            Assert.That(verbs.Count, Is.EqualTo(2));
+            foreach (CanvasCall v in verbs)
+            {
+                Assert.That((string)v["font"], Is.EqualTo("bold"));
+                Assert.That(Same(A1((Color)v["modulate"]), UiKit.GOLD), "marigold");
+            }
+            Assert.That((string)calls.Find(c => c.Op == "draw_string" && (string)c["text"] == "WOLF  ")["font"], Is.EqualTo("semi"), "a name");
+            List<CanvasCall> Bars() => Drawn().FindAll(c => c.Op == "draw_rect" && Same(A1((Color)c["color"]), UiKit.ACCENT) &&
+                Mathf.Abs(((Rect)c["rect"]).width - 3f) < 0.01f);
+            Assert.That(Bars().Count, Is.EqualTo(1), "my kill has one, his has none");
+            Rect bar = (Rect)Bars()[0]["rect"];
+            CanvasCall mine = calls.Find(c => c.Op == "draw_string" && (string)c["text"] == "WOLF  ");
+            Assert.That(bar.xMax, Is.LessThan(((Vector2)mine["pos"]).x), "left of the line");
+            Assert.That(((Vector2)mine["pos"]).y, Is.InRange(bar.y, bar.yMax), "beside it");
+            hud.AddTeamFeed("A", true, "B", false, "AR", "weapon_ar", false, false, "KNOCKED");
+            Color knocked = hud.KillFeed[0].Parts[1].Color;
+            Assert.That(HudTeamTests.Apart(knocked, UiKit.GOLD), Is.GreaterThan(0.2), "KNOCKED beside Eliminated");
+            Assert.That(HudTeamTests.Apart(HudDraw.FEED_HEAD, UiKit.GOLD), Is.GreaterThan(0.1), "a headshot's, which stays red");
         }
 
         [Test]

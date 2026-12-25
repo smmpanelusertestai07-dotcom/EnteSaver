@@ -139,7 +139,7 @@ namespace WolfArena.UI.Tests
             { "FEED_HEAD", (new Color(1f, 0.6f, 0.18f), Palette.Bad) },
             // plain words, numbers and the health line
             { "DMG_BODY", (new Color(0.93f, 0.86f, 0.36f), Palette.Text) },
-            { "FEED_ELIM", (new Color(0.85f, 0.78f, 0.32f), Palette.TextDim) },
+            { "FEED_ELIM", (new Color(0.85f, 0.78f, 0.32f), Palette.Gold) },
             { "HP_WHITE", (new Color(0.933f, 0.886f, 0.851f), new Color(0.949f, 0.965f, 0.961f)) },
             // the grounds over the match
             { "PANEL_BG", (new Color(0.035f, 0.04f, 0.05f, 0.9f), UiColor.WithAlpha(Palette.PageBottom, 0.92f)) },

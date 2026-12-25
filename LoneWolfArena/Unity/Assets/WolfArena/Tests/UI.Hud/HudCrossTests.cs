@@ -318,8 +318,8 @@ namespace WolfArena.UI.Hud.Tests
         }
 
         [TestCase(false, false, 9.3, 2.4)]
-        [TestCase(true, false, 12.7, 3.05)]
-        [TestCase(false, true, 12.7, 3.05)]
+        [TestCase(true, false, 17.0, 3.6)]
+        [TestCase(false, true, 17.0, 3.6)]
         public void AHitSpeaksThroughFourWedgesThatPointInwardAndTheNailsKeepTheirColour(bool head, bool killed, double length, double half)
         {
             Color mark = head || killed ? HudCross.HOT : HudCross.REST;
@@ -339,26 +339,27 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(Same(At(Vector2.zero), HudCross.REST), "the dot turned red by a hit");
         }
 
-        [Test]
-        public void AKillsMarkStaysTwiceAsLongAsAHits()
+        /// A hit's mark stays 0.28 s, a headshot's 0.34, a kill's 0.5: each is whole until the last third of that, so that it is
+        /// seen at 30 pictures a second too, and gone at its end.
+        [TestCase(false, false, 0.28f)]
+        [TestCase(true, false, 0.34f)]
+        [TestCase(false, true, 0.5f)]
+        public void AMarkIsWholeForTwoThirdsOfItsLifeAndGoneAtItsEnd(bool head, bool killed, float life)
         {
+            Color col = head || killed ? HudCross.HOT : HudCross.REST;
             var way = Way(45.0) * (float)(Opening(1.2) + 2.7 + 7.0);
-            Hit(false, false);
-            Assert.That(Same(At(way), HudCross.REST));
-            hud.Process(0.24f - (float)HudHits.POP_T - 0.04f);
+            Hit(head, killed);
+            Assert.That(Same(At(way), col));
+            hud.Process(life * 0.64f - (float)HudHits.POP_T);
             Look();
-            Assert.That(Off(At(way), GROUND), Is.GreaterThan(0.02f), "a hit's, just before 0.24 s: going");
-            Assert.That(Off(At(way), HudCross.REST), Is.GreaterThan(0.2f));
-            hud.Process(0.041f);
+            Assert.That(Same(At(way), col), "whole");
+            hud.Process(life * 0.29f);
             Look();
-            Assert.That(Same(At(way), GROUND), "a hit's after 0.24 s");
-            Hit(false, true);
-            hud.Process(0.25f - (float)HudHits.POP_T);
+            Assert.That(Off(At(way), GROUND), Is.GreaterThan(0.02f), "going");
+            Assert.That(Off(At(way), col), Is.GreaterThan(0.2f), "going");
+            hud.Process(life * 0.08f);
             Look();
-            Assert.That(Same(At(way), HudCross.HOT), "a kill's after 0.25 s");
-            hud.Process(0.26f);
-            Look();
-            Assert.That(Same(At(way), GROUND), "a kill's after 0.5 s");
+            Assert.That(Same(At(way), GROUND), "gone");
         }
 
         // ------------------------------------------------------------------ beside them

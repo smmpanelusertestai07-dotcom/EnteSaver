@@ -14,7 +14,6 @@ namespace WolfArena.UI.Hud
 {
     public sealed partial class HUD
     {
-        public const double HIT_T = HudHits.MARK_T;    // the hit marker's life: all of it, the first game cut its last moment off
         public const int FLOAT_MAX = 10;
         /// Ours: a hit within FLOAT_RUN s of the last one on the same man adds to its number, which grows and stays; a man has
         /// FLOAT_MAN numbers at most (a new one takes the oldest's place), each in a lane of its own.
@@ -84,7 +83,6 @@ namespace WolfArena.UI.Hud
         bool hitHead;
         long hitTick = -1;                 // physics frame of the last hit report (a shot reports its head and body parts)
         double ringR;                      // the crosshair ring's radius as last drawn (the marker's ticks start outside it)
-        double headIconT;
         double flash;
         double zoneHurt;
         double hurtSoundT;
@@ -144,12 +142,10 @@ namespace WolfArena.UI.Hud
             long tick = PhysicsFrames();
             bool sameShot = tick == hitTick;
             hitTick = tick;
-            hitT = HIT_T;                                  // (hit_marker: on in the fixed look)
             if (!sameShot)
                 killMarkT = 0.0;                           // (the next man is hit: his mark, no longer the last kill's)
             hitHead = headshot || (sameShot && hitHead);
-            if (headshot)
-                headIconT = 0.7;
+            hitT = HudHits.Life(hitHead ? "head" : "body");      // (hit_marker: on in the fixed look)
             if (SettingOn("damage_numbers", true))
                 AddFloatNumber(target, amount, headshot, pos, tick);
             if (!sameShot)                                 // (hit_sound: on in the fixed look)
@@ -430,7 +426,6 @@ namespace WolfArena.UI.Hud
                     hpLag = Math.Max(hp, hpLag - hpMax * 0.6 * real);
             }
             hitT = Math.Max(hitT - real, 0.0);
-            headIconT = Math.Max(headIconT - real, 0.0);
             flash = Math.Max(flash - real * 1.1, 0.0);
             zoneHurt = Math.Max(zoneHurt - real, 0.0);
             hurtSoundT = Math.Max(hurtSoundT - real, 0.0);

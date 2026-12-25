@@ -90,7 +90,8 @@ namespace WolfArena.UI
         public static readonly Color KILL_RED = new Color(0.792f, 0.306f, 0.259f);
         public static readonly Color DMG_BODY = UiKit.TEXT;
         public static readonly Color DMG_HEAD = UiKit.DANGER;
-        public static readonly Color FEED_ELIM = UiKit.TEXT_DIM;
+        /// the verb of an elimination in the feed: marigold, the one warm mark of the match screen (a reward's colour)
+        public static readonly Color FEED_ELIM = UiKit.GOLD;
         public static readonly Color FEED_HEAD = UiKit.BAD;
         /// the HP fill
         public static readonly Color HP_WHITE = new Color(0.949f, 0.965f, 0.961f);

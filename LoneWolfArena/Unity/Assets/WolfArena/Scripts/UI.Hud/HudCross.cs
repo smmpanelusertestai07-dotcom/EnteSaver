@@ -53,7 +53,7 @@ namespace WolfArena.UI.Hud
 
         static readonly Look nail = new Look(Nail(0f), Nail(E)), shot = new Look(Bar(5.4f, 1.1f, 0f), Bar(5.4f, 1.1f, E)),
             dot = new Look(Round(DOT), Round(DOT + E)), drop = new Look(Drop(0f), Drop(E)), diamond = new Look(Diamond(DIAMOND), Diamond(DIAMOND + 1.4f * E)),
-            wedge = new Look(Wedge(9.3f, 2.4f, 0f), Wedge(9.3f, 2.4f, E)), bigWedge = new Look(Wedge(12.7f, 3.05f, 0f), Wedge(12.7f, 3.05f, E));
+            wedge = new Look(Wedge(9.3f, 2.4f, 0f), Wedge(9.3f, 2.4f, E)), bigWedge = new Look(Wedge(17f, 3.6f, 0f), Wedge(17f, 3.6f, E));
         /// Which way from the middle each of them stands (x to the right, y down).
         static readonly Vector2[] Middle = { new Vector2(1f, 0f) }, NailWays = { new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(-1f, 0f) },
             ShotWays = Ways(8, 22.5), MarkWays = Ways(4, 45.0);
@@ -72,13 +72,13 @@ namespace WolfArena.UI.Hud
         }
 
         /// The mark of a hit ("body", "head", "kill") `age` s old round a crosshair whose forms stand `r` px from the middle:
-        /// it starts a little larger (HudHits.PopFactor) and fades in the second half of its life (HudHits.Life).
+        /// it starts a little larger (HudHits.PopFactor) and fades at the end of its life (HudHits.Life, MARK_FADE).
         public static void DrawMark(ICanvas2D ci, Vector2 c, double u, string kind, double age, double r)
         {
             double life = HudHits.Life(kind);
             if (age < 0.0 || age >= life)
                 return;
-            float a = (float)GMath.Clampf((life - age) / (life * 0.5), 0.0, 1.0);
+            float a = (float)GMath.Clampf((life - age) / (life * HudHits.MARK_FADE), 0.0, 1.0);
             double k = u / UNIT;
             (kind == "body" ? wedge : bigWedge).Draw(ci, c, MarkWays, r + MARK_GAP * k, k * HudHits.PopFactor(kind, age),
                 UiColor.WithAlpha(EDGE, EDGE.a * a), UiColor.WithAlpha(HudHits.MarkerColor(kind), a));

@@ -282,7 +282,7 @@ namespace WolfArena.UI.Hud
             DrawZoneStrip(ci, v);
             int fs = (int)(0.03 * u);
             Vector2 feedC = P(v.x * 0.5, v.y * FEED_Y_SOLO);
-            double feedW = HudDraw.TextParts(ci, EditorFeed, feedC, fs, 1, 3, FEED_FONT, 0.8);
+            double feedW = FeedText(ci, EditorFeed, feedC, fs, 0.8);
             DrawWeaponPanel(ci, vs);                   // as in a match: the panel, the buttons, the gear
             DrawControls(ci, vs);
             DrawButton(ci, "settings", vs);
