@@ -435,14 +435,54 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(Same(At(Way(45.0) * (float)(0.02 * U + 2.7 + 7.0)), HudCross.REST), "the hit's mark");
         }
 
+        /// The sight of most guns, aimed: a marigold dot on ink at rest and right after a hit too, the crosshair's vermilion diamond
+        /// while an enemy is in it, and nothing else in red.
         [Test]
-        public void TheRedDotSightIsAsItWas()
+        public void TheRedDotsMiddleIsMarigoldAndTheDiamondOverAnEnemy()
         {
             player.AdsNow = true;
             player.ScopeNow = "reddot";
+            float k = (float)GameState.CROSSHAIR_SCALE;
             Look();
-            Assert.That(Same(At(Vector2.zero), new Color(1f, 0.3f, 0.22f)), "its dot");
+            Assert.That(Same(At(Vector2.zero), UiKit.GOLD), "at rest");
+            Assert.That(At(new Vector2(3.4f * k, 0f)).grayscale, NUnit.Framework.Is.LessThan(0.3f), "ink round it");
             Assert.That(Seen(Way(90.0), HudCross.REST, 4f, 60f).x, Is.EqualTo(-1f), "no nail in the sight");
+            Hit(true, false);
+            Look();
+            Assert.That(Same(At(Vector2.zero), UiKit.GOLD), "after a hit");
+            player.OnTargetNow = true;
+            Look();
+            Assert.That(Same(At(Vector2.zero), HudCross.HOT), "an enemy in it");
+            Assert.That(Same(At(new Vector2(3.4f * k, 0f)), HudCross.HOT), "wider than the dot");
+            player.BlockedNow = true;
+            Look();
+            Assert.That(Same(At(Vector2.zero), UiKit.GOLD), "cover before the gun: not red");
+        }
+
+        /// Cover before the gun: the crosshair stays cream though an enemy is in it, and where the shot would end stands a cream nail
+        /// with a vermilion bar across it, inked all round.
+        [Test]
+        public void TheSignOfABlockedGunStandsWhereTheShotWouldEnd()
+        {
+            player.CameraNow = HudTeamTests.MakeCamera(new Vector3(0f, 1.6f, 0f), out RenderTexture film);
+            player.OnTargetNow = true;
+            player.BlockedAtNow = new Vector3(0.45f, 1.25f, 6f);
+            Vector3 v = player.CameraNow.WorldToViewportPoint(player.BlockedAtNow);
+            Vector2 at = new Vector2((v.x - 0.5f) * 1280f, (0.5f - v.y) * U);
+            Look();
+            Assert.That(Same(At(Vector2.zero), HudCross.HOT), "free: red over an enemy");
+            Assert.That(Same(At(at), GROUND), "and no sign");
+            player.BlockedNow = true;
+            Look();
+            Assert.That(Same(At(Vector2.zero), HudCross.REST), "blocked: cream");
+            Assert.That(Same(At(at), UiKit.DANGER), "the bar");
+            Assert.That(Same(At(at + new Vector2(8.5f, 0f)), UiKit.DANGER) && Same(At(at - new Vector2(8.5f, 0f)), UiKit.DANGER), "26 of 960 long");
+            Assert.That(Same(At(at + new Vector2(0f, 5.5f)), HudCross.REST) && Same(At(at - new Vector2(0f, 5.5f)), HudCross.REST), "the nail over and under it");
+            Assert.That(Same(At(at + new Vector2(8.5f, 6f)), GROUND), "a bar, no plate");
+            player.BlockedAtNow = new Vector3(0f, 1.6f, -3f);
+            Look();
+            Assert.That(Same(At(at), GROUND), "behind the camera: none");
+            HudTeamTests.Drop(player.CameraNow, film);
         }
 
         [Test]

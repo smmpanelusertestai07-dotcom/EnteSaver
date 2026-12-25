@@ -172,6 +172,7 @@ namespace WolfArena.Game.Online
             vDrag = 0.0;
             xDrag = 0.0;
             UpdateAimAssist(delta);
+            LookPastTheGun(delta);
             UpdateDragHead(up, side, delta);
             FlickStep(delta);
             if (tapWaits)
@@ -375,6 +376,29 @@ namespace WolfArena.Game.Online
             if (seen < 0)
                 seen = CanSee(h.ChestPosition) || CanSee(h.HeadPosition) ? 1 : 0;
             return seen == 1;
+        }
+
+        readonly MuzzleCover cover = new MuzzleCover();
+
+        // whether cover stands before the gun (MuzzleCover), while it could fire: not running, no item in hand, not through a scope
+        void LookPastTheGun(double delta)
+        {
+            var me = Arena != null ? Arena.Player as OnlineFighterView : null;
+            if (me == null || ViewCamera == null || !Alive || Knocked || Healing || Reloading || Sprinting || readyItem.Length > 0
+                || Me.ThrowS > 0.0 || Gun.Melee || IsScoped())
+            {
+                cover.Clear();
+                return;
+            }
+            if (Eye == null || !Eye.AimLine(out Vector3 camera, out Vector3 along))
+            {
+                camera = ViewCamera.transform.position;
+                along = ViewCamera.transform.forward;
+            }
+            float level = Mathf.Max(Vector3.Dot(EyeUnity() - camera, along), 0f);
+            AimHelp.Man man = help.Target;
+            cover.Tick(delta, camera + along * level, along, me.MuzzleNow, (float)(GunDef.Range * 1.6),
+                man.Who != null ? (float)man.Dist - level : float.PositiveInfinity);
         }
 
         // The aim help's frame (AimHelp): every enemy measured against the crosshair's line of this moment, the room's red

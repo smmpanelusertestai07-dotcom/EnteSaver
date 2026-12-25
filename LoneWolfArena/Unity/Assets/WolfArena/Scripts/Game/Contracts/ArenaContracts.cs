@@ -121,6 +121,8 @@ namespace WolfArena.Game
         int Grenades { get; }
         string ReadyItem { get; }                    // "wall" | "grenade" | ""
         bool CrosshairOnTarget { get; }
+        bool CrosshairBlocked { get; }               // cover before the muzzle stops a shot of now ...
+        Vector3 CrosshairBlockedAt { get; }          // ... here (MuzzleCover)
         float CurrentSpread();                       // degrees
         bool Firing { get; }
         bool HoldFire { get; }                       // prep: cannot shoot

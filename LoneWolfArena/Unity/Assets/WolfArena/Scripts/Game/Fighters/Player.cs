@@ -1036,6 +1036,8 @@ namespace WolfArena.Game
         /// catch somebody now (the aim help: Player.Assist.cs).
         /// </summary>
         public bool CrosshairOnTarget => crosshairOnTarget || (!Feel.OldHelp && help.PullReady);
+        public bool CrosshairBlocked => cover.Blocked && motion.Alive;
+        public Vector3 CrosshairBlockedAt => cover.At;
 
         /// <summary>player.gd current_spread() (degrees), as the HUD's crosshair draws it.</summary>
         public float CurrentSpread() => (float)SpreadNow();
@@ -1104,6 +1106,7 @@ namespace WolfArena.Game
             vDrag = 0.0;
             xDrag = 0.0;
             UpdateAimAssist(delta);
+            LookPastTheGun(delta);
             UpdateDragHead(up, side, delta);
             if (tapWaits)
             {

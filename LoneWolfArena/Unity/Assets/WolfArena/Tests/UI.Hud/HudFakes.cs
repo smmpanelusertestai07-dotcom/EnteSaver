@@ -91,6 +91,10 @@ namespace WolfArena.UI.Hud.Tests
         public void SelectWeapon(int index) => Act(nameof(SelectWeapon), "SelectWeapon " + index);
         public void UseMedkit() => Act(nameof(UseMedkit), "UseMedkit");
         public void UseShield() => Act(nameof(UseShield), "UseShield");
+        public bool BlockedNow;
+        public Vector3 BlockedAtNow;
+        public bool CrosshairBlocked => BlockedNow;
+        public Vector3 CrosshairBlockedAt => BlockedAtNow;
         public void UseGrenade() => Act(nameof(UseGrenade), "UseGrenade");
         public void PutAwayItem()
         {

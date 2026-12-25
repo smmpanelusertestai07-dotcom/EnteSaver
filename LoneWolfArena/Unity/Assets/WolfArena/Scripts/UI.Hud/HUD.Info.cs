@@ -304,11 +304,11 @@ namespace WolfArena.UI.Hud
         void DrawCrosshair(ICanvas2D ci, Vector2 c, double u)
         {
             double sc = Game != null ? Game.CrosshairScale() : GameState.CROSSHAIR_SCALE;
-            bool on = player.CrosshairOnTarget;
+            bool blocked = player.CrosshairBlocked, on = player.CrosshairOnTarget && !blocked;      // (red: this shot can hit him)
             bool reloadRing = player.Reloading && SettingOn("reload_on_crosshair", true);
             double r0;
             if (player.Ads && player.ScopeType() == "reddot")
-                r0 = DrawRedDot(ci, c, u, sc, on || hitT > 0.0 || killMarkT > 0.0);
+                r0 = DrawRedDot(ci, c, u, sc, on);
             else if (Feel.OldCross)
                 r0 = DrawCrossOld(ci, c, u, sc, on || hitT > 0.0 || killMarkT > 0.0, reloadRing);
             else
@@ -330,6 +330,12 @@ namespace WolfArena.UI.Hud
                 r0 = Math.Max(r0, rr + 3.5 * k);        // (the marks of a hit stand outside it)
             }
             ringR = r0;
+            if (!blocked)
+                return;
+            Camera cam = player.Camera;
+            Vector3 at = player.CrosshairBlockedAt;
+            if (cam != null && !Behind(cam, at))
+                HudCross.DrawBlocked(ci, Unproject(cam, at), u);
         }
 
         /// The reload's ring and the magazine beside it (of u).
@@ -410,10 +416,7 @@ namespace WolfArena.UI.Hud
             HudDraw.Ring(ci, c, fr, new Color(0f, 0f, 0f, 0.32f), 6.0);
             HudDraw.Ring(ci, c, fr, new Color(1f, 1f, 1f, 0.3f), 1.4);
             HudDraw.Ring(ci, c, fr * 0.97, new Color(0.4f, 0.9f, 1.0f, 0.08f), 3.0);
-            double g = hot ? 1.4 : 1.0;
-            HudDraw.Disk(ci, c, 7.5 * sc * g, new Color(1f, 0.08f, 0.06f, 0.16f));
-            HudDraw.Disk(ci, c, 4.4 * sc * g, new Color(1f, 0.12f, 0.08f, 0.42f));
-            HudDraw.Disk(ci, c, 2.5 * sc, new Color(1f, 0.3f, 0.22f));
+            HudCross.DrawSightDot(ci, c, u / HudCross.UNIT * sc, hot);
             return 12.0 * sc;
         }
 

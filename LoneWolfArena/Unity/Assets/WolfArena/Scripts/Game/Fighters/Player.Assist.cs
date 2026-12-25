@@ -284,6 +284,25 @@ namespace WolfArena.Game
             return (a + off.normalized * (float)AimAssist.MAGNET_KEEP - start).normalized;
         }
 
+        readonly MuzzleCover cover = new MuzzleCover();
+
+        // whether cover stands before the gun (MuzzleCover), while it could fire: not running, no item in hand, not through a scope
+        void LookPastTheGun(double delta)
+        {
+            WeaponState w = Weapon();
+            if (Rig == null || !motion.Alive || motion.Knocked || motion.Healing || motion.Sprinting || ReadyItem != "" || Throwing
+                || Weapons.IsMelee(w.Def) || w.Reloading || IsScoped())
+            {
+                cover.Clear();
+                return;
+            }
+            Rig.CameraRay(out Vector3 camera, out _);
+            ShotRay(out Vector3 eye, out Vector3 along);
+            AimHelp.Man man = help.Target;
+            cover.Tick(delta, eye, along, MuzzlePosition(), (float)(w.Def.Range * 1.6),
+                man.Who != null ? (float)man.Dist - Vector3.Distance(camera, eye) : float.PositiveInfinity);
+        }
+
         /// <summary>
         /// The aim help's tick (AimHelp), before the trigger: every enemy measured against the crosshair's line of this moment, the
         /// red crosshair a shot goes by (on or just beside a fighter in the gun's reach and in sight), whom FIRE holds, the view
