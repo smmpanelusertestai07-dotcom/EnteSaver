@@ -56,6 +56,7 @@ namespace WolfArena.UI.Tests
             Holds("LITTLE KICK", f.Steady >= 0.75 * GunFacts.STEADY_SHOTS);
             Holds("STAYS WHERE YOU AIM", f.Steady >= 0.75 * GunFacts.STEADY_SHOTS);
             Holds("HOLD STILL", f.Steady >= 0.75 * GunFacts.STEADY_SHOTS);
+            Holds("LIGHT", all.Where(g => g != f && g.Def.Class == f.Def.Class).All(g => g.Def.Move < f.Def.Move));
             Holds("CLIMBS", f.Def.Auto && f.Steady < GunFacts.For("ar").Steady);
             Holds("BURST", f.Def.Auto);
             Holds("TRIGGER DOWN", f.Def.Auto);

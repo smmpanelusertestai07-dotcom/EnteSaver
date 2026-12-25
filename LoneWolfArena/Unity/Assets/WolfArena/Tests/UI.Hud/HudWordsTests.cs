@@ -618,6 +618,34 @@ namespace WolfArena.UI.Hud.Tests
             Tiles("this phone picks", -1);
         }
 
+        /// Who bought no gun at the counter has the side arm in the gun's place too: it is shown once, in hand or not.
+        [Test]
+        public void WithoutAGunTheSideArmIsShownOnce()
+        {
+            Begin(false, 1);
+            side.Player.Kit = new[] { HudKit.SIDEARM, "fists", HudKit.SIDEARM };
+            var vs = new GVec2(1600f, 720f);
+            side.Hud.Size = new Vector2(1600f, 720f);
+            for (int held = 0; held < 3; held++)
+            {
+                side.Player.CurrentNow = held;
+                Wait(0.1);
+                Tiles("weapon " + held + " in hand", HudKit.CYCLE.ToList().IndexOf(held));
+                Canvas2D gun = HudRedrawTests.Canvases(side.Hud).Find(c => c.name == "Hud Gun");
+                var ci = new RecordingCanvas(gun.Metrics);
+                gun.DrawTo(ci);
+                Texture2D arm = HudDraw.WeaponTex(HudKit.Def(HudKit.SIDEARM));
+                int shown = 0;
+                for (int i = 0; i < 3; i++)
+                {
+                    Rect tile = Of(HudLayout.WeaponSlot((GDict)side.Hud.Layout["weapons"], vs, i));
+                    if (ci.Calls.Exists(k => k.Op == "draw_texture_rect" && ReferenceEquals(k["texture"], arm) && tile.Contains(((Rect)k["rect"]).center)))
+                        shown++;
+                }
+                Assert.That(shown, Is.EqualTo(1), "weapon " + held + " in hand");
+            }
+        }
+
         /// Each tile has a picture or a word in it, and `held` alone the line of the weapon in hand.
         void Tiles(string when, int held)
         {

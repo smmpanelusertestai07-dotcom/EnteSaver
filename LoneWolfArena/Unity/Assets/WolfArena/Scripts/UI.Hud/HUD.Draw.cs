@@ -919,7 +919,10 @@ namespace WolfArena.UI.Hud
             }
             // The small tiles in their order (HudKit.CYCLE: the gun, the sidearm, the fists), a tap takes that weapon.
             // Each shows its silhouette: a gun with its rounds left (magazine and reserve) over a thin line, the fists with
-            // the infinity sign; the one in hand has its rounds in the big panel, and here a teal line at its foot.
+            // the infinity sign; the one in hand has its rounds in the big panel, and here a teal line at its foot. Who came from
+            // the counter without a gun has the sidearm in the gun's place too: it is shown once.
+            bool twice = player != null && !editorMode && player.KitSize > HudKit.SIDE && player.WeaponId(HudKit.GUN) == HudKit.SIDEARM
+                && player.WeaponId(HudKit.SIDE) == HudKit.SIDEARM;
             for (int i = 0; i < 3; i++)
             {
                 GRect2 r = HudLayout.WeaponSlot(w, vs, i);
@@ -933,6 +936,11 @@ namespace WolfArena.UI.Hud
                 if (wi == HudKit.FISTS)
                 {
                     FistTile(ci, r, s, 0.92 * o);
+                    continue;
+                }
+                if (twice && wi != (held == HudKit.SIDE ? HudKit.SIDE : HudKit.GUN))
+                {
+                    HudDraw.Text(ci, "--", V(Mid(r)), (int)(s * 0.34), new Color(1f, 1f, 1f, (float)(0.4 * o)), 1, 2, "number");
                     continue;
                 }
                 string sid = wi == HudKit.SIDE ? HudKit.SIDEARM : HudKit.DEFAULT_PICK;

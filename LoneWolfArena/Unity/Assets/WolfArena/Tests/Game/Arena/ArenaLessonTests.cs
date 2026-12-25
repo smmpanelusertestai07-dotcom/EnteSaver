@@ -8,6 +8,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.AI;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Core.Rules.Combat;
 using WolfArena.Core.Rules.Motion;
 using WolfArena.Game.World;
@@ -275,6 +276,14 @@ namespace WolfArena.Game.Tests
             Assert.That(a.Player.Hp, Is.EqualTo(FighterRules.MAX_HP).Within(0.01));
             Assert.That(a.Bot.DisplayName, Is.Not.EqualTo(Arena.DUMMY_NAME));
             Assert.That((a.Bot.transform.position - a.Player.transform.position).magnitude, Is.GreaterThan(8f));
+        }
+
+        /// Its page says 1 EASY BOT: who plays it again with HARD bots set meets the first bot too.
+        [Test]
+        public void TheBotIsTheFirstOneWhateverHeHasSet([Values(0, 2)] int set)
+        {
+            game.PickBotLevel(set);
+            Assert.That(At(LessonStep.Fight).Bot.Level, Is.SameAs(BotRules.FIRST));
         }
 
         [Test]
