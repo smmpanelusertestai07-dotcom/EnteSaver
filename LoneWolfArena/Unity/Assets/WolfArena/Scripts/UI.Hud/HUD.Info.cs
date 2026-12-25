@@ -823,9 +823,9 @@ namespace WolfArena.UI.Hud
 
         /// The score strip: SCORE_W of the canvas's width (within SCORE_MIN and SCORE_MAX of the HUD's unit), from SCORE_TOP
         /// down, SCORE_H high; the clock takes SCORE_CLOCK of the unit in its middle, beside it each side's number stands on a tab.
-        public const double SCORE_W = 0.3, SCORE_MIN = 0.46, SCORE_MAX = 0.58, SCORE_TOP = 0.01, SCORE_H = 0.07, SCORE_CLOCK = 0.135;
+        public const double SCORE_W = 0.236, SCORE_MIN = 0.42, SCORE_MAX = 0.58, SCORE_TOP = 0.004, SCORE_H = 0.066, SCORE_CLOCK = 0.135;
         /// A side's tab, its number's letters, the gap to what stands outside it (of the unit).
-        const double TAB_W = 46.0 / 960.0, TAB_H = 48.0 / 960.0, TAB_FS = 0.046, TAB_GAP = 0.009;
+        const double TAB_W = 46.0 / 960.0, TAB_H = 46.0 / 960.0, TAB_FS = 0.046, TAB_GAP = 0.009;
         /// The word under the clock (of the unit), and how much darker than its side's colour a tab is: its number is cream.
         const double WORD_FS = 0.019;
         const float TAB_DEEP = 0.8f;
@@ -895,7 +895,7 @@ namespace WolfArena.UI.Hud
                 counted = !arena.Practice;
                 int phase = arena.Phase;
                 string step = BreakStep();
-                word = arena.Practice ? "" : ScorePlate.Word(phase, arena.Stage(), arena.ZoneState, goal);
+                word = arena.Practice || phase == 0 && !(arena.PrepLeft > 0f) ? "" : ScorePlate.Word(phase, arena.Stage(), arena.ZoneState, goal);
                 // The fight's clock counts each stage down on its own (RoundRules).
                 if (step != "")
                 {
@@ -934,14 +934,14 @@ namespace WolfArena.UI.Hud
             if (word != "")
                 HudDraw.Text(ci, word, P(cx, r.y + r.height * 0.8), (int)(WORD_FS * u), WordColor(word), 1, 1, "semi");
             double tab = SCORE_CLOCK * 0.5 * u, outside = tab + (TAB_W + TAB_GAP) * u;
-            double side = r.width * 0.5 - outside - 0.014 * u;
+            double side = r.width * 0.5 - outside - 0.008 * u;
             if (counted && goal > 0)
             {
                 double ty = r.y + (men ? (r.height - TAB_H * u) * 0.5 : 0.006 * u);
                 ScoreTab(ci, Rc(cx - tab - TAB_W * u, ty, TAB_W * u, TAB_H * u), u, mine, BLUE_TAB);
                 ScoreTab(ci, Rc(cx + tab, ty, TAB_W * u, TAB_H * u), u, theirs, ORANGE_TAB);
                 double pitch = Math.Min(0.028 * u, side / goal);
-                double h = Math.Min((men ? MEN_DROP : 0.031) * u, pitch * 1.15);
+                double h = Math.Min((men ? MEN_DROP : 0.031) * u, pitch * 1.25);
                 double y = men ? r.y + 0.022 * u : ty + TAB_H * u * 0.5;
                 bool weWon = breakState.On && breakState.Won == 1, theyWon = breakState.On && breakState.Won == -1;
                 for (int k = 0; k < goal; k++)
@@ -959,7 +959,7 @@ namespace WolfArena.UI.Hud
                 return;
             }
             double lh = Math.Max(3.0, 0.006 * u), ly = r.yMax - lh - 0.004 * u;
-            double lw = r.width * 0.5 - 0.018 * u, li = 0.004 * u;
+            double li = tab, lw = r.width * 0.5 - li - 0.014 * u;        // (from beside the word under the clock to the plate's end)
             var track = new Color(1f, 1f, 1f, 0.14f);
             ci.DrawRect(Rc(cx - li - lw, ly, lw, lh), track);
             ci.DrawRect(Rc(cx + li, ly, lw, lh), track);

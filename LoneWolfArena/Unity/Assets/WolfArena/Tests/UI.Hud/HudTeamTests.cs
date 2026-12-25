@@ -204,7 +204,7 @@ namespace WolfArena.UI.Hud.Tests
                 for (int i = 0; i < men.Count; i++)
                 {
                     Rect box = men[i].box;
-                    Assert.That(box.width, Is.InRange(15f, 28f), "wide enough to count");
+                    Assert.That(box.width, Is.InRange(w < 1400f ? 10f : 15f, 28f), "wide enough to count (at 16:9 the plate is at its narrowest)");
                     Assert.That(box.xMin > strip.xMin + 4f && box.xMax < strip.xMax - 4f && box.yMax < strip.yMax - 3f, "inside the plate");
                     if (i > 0)
                         Assert.That(box.Overlaps(men[i - 1].box), Is.False, "a gap between two");

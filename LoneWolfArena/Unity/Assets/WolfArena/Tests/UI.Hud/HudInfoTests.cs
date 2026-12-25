@@ -640,7 +640,7 @@ namespace WolfArena.UI.Hud.Tests
             CanvasCall mag = calls.Find(c => c.Op == "draw_string" && (string)c["text"] == "27");
             CanvasCall rest = calls.Find(c => c.Op == "draw_string" && (string)c["text"] == "/180");
             Assert.That(new[] { mag["font"], rest["font"] }, Is.EqualTo(new object[] { "number", "number" }));
-            Assert.That(calls.FindAll(c => c.Op == "draw_string" && (string)c["font"] == "light").Count, Is.EqualTo(1), "the clock alone is in the light cut");
+            Assert.That(calls.FindAll(c => c.Op == "draw_string" && (string)c["font"] == "light").Count, Is.EqualTo(0), "no number is in the light cut");
         }
 
         // ------------------------------------------------------------------ the stick
@@ -872,10 +872,10 @@ namespace WolfArena.UI.Hud.Tests
             double u = HudLayout.Unit(new GVec2(w, h));
             Rect strip = HUD.ScoreStrip(new Vector2(w, h), u);
             Assert.That(strip.center.x, Is.EqualTo(w * 0.5f).Within(0.01), "in the middle");
-            Assert.That(strip.x / w, Is.InRange(0.34f, 0.38f));
-            Assert.That(strip.xMax / w, Is.InRange(0.62f, 0.66f));
-            Assert.That(strip.y / u, Is.EqualTo(0.01).Within(1e-4));
-            Assert.That(strip.yMax / u, Is.EqualTo(0.08).Within(1e-4));
+            Assert.That(strip.x / w, Is.InRange(0.37f, 0.39f), "clear of the chat, which begins right of it");
+            Assert.That(strip.xMax / w, Is.InRange(0.61f, 0.63f));
+            Assert.That(strip.y / u, Is.EqualTo(0.004).Within(1e-4));
+            Assert.That(strip.yMax / u, Is.EqualTo(0.07).Within(1e-4));
             Assert.That(hud.ScoreRect().Contains(strip.min) && hud.ScoreRect().Contains(strip.max - Vector2.one * 0.01f), "a tap on it opens the scoreboard");
             var plates = new List<Vector2[]>();
             foreach (CanvasCall c in Drawn())
@@ -1171,7 +1171,7 @@ namespace WolfArena.UI.Hud.Tests
             Rect ours = Line(HudDraw.BLUE), theirs = Line(HudDraw.ORANGE);
             Assert.That(ours.width, Is.GreaterThan(90f));
             Assert.That(theirs.width, Is.EqualTo(ours.width).Within(0.01));
-            Assert.That(ours.xMax, Is.LessThan(theirs.xMin));
+            Assert.That(theirs.xMin - ours.xMax, Is.GreaterThan(0.5f * 13f * "FLOOD RISING".Length), "the word under the clock stands free between them");
             player.HpNow = 100f;
             arena.BotNow = new FakeFighter { HpNow = 50f };
             Rect half = Line(HudDraw.BLUE), quarter = Line(HudDraw.ORANGE);

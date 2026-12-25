@@ -1216,7 +1216,7 @@ namespace WolfArena.UI.Hud
             Vector2 vs = Size;
             double u = HudLayout.Unit(G(vs));
             Rect strip = HUD.ScoreStrip(vs, u);
-            float left = strip.xMax + (float)(0.03 * u), right = vs.x - 16f, y = strip.y + 2f;
+            float left = strip.xMax + (float)(0.015 * u), right = vs.x - 16f, y = strip.y + 5f;
             float gun = RectOf(HudLayout.WeaponMain(hud.Widget("weapons"), G(vs))).x;
             if (gun > left + 160f)
                 right = Math.Min(right, gun - 8f);
