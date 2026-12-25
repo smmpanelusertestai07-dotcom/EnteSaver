@@ -48,7 +48,7 @@ export async function cups(cx) {
   if (after) w.add(`(c.start ${more} $1 OR (c.start = $1 AND c.cid ${more} $2))`, after.n, after.key);
   const [l, c] = await db.batch([
     db
-      .prepare(`SELECT c.cid, c.name, c.kind, c.start, c.ends, c.entry, c.house, c.least, c.most, c.state, c.why, c.ended, c.players,
+      .prepare(`SELECT c.cid, c.name, c.kind, c.start, c.ends, c.entry, c.house, c.least, c.most, c.award, c.state, c.why, c.ended, c.players,
           (SELECT COUNT(*) FROM cup_players p WHERE p.cid = c.cid AND p.st = 'in') AS n,
           (SELECT COUNT(*) FROM cup_players p WHERE p.cid = c.cid AND p.st = 'wait') AS waiting,
           (SELECT COALESCE(SUM(p.amt * p.held), 0) FROM cup_players p WHERE p.cid = c.cid) AS held,
@@ -99,7 +99,7 @@ async function pageOf(db, s, now) {
   };
 }
 
-// POST cups/make {name, kind, start, ends, entry, house, least, most, op} -> {again, cid}. (The cup's id comes from op, so
+// POST cups/make {name, kind, start, ends, entry, house, least, most, award?, op} -> {again, cid}. (The cup's id comes from op, so
 // the same press sent again finds the cup it made.)
 export async function makeCup(cx) {
   const b = cx.body;
@@ -110,15 +110,15 @@ export async function makeCup(cx) {
   const op = opOf(b);
   const cid = (await sha256Hex(utf8(`cup:${op}`))).slice(0, 16);
   const tok = newTok();
-  // ?5 cid, ?6 name, ?7 kind, ?8 start, ?9 ends, ?10 entry, ?11 house, ?12 least, ?13 most
-  const P = [op, tok, cx.now, cx.session.user, cid, c.name, c.kind, c.start, c.ends, c.entry, c.house, c.least, c.most];
+  // ?5 cid, ?6 name, ?7 kind, ?8 start, ?9 ends, ?10 entry, ?11 house, ?12 least, ?13 most, ?14 award
+  const P = [op, tok, cx.now, cx.session.user, cid, c.name, c.kind, c.start, c.ends, c.entry, c.house, c.least, c.most, c.award];
   const res = await change(
     db,
     [
       stmt(db, `INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok)
         SELECT ?3, ?4, 'cup_make', ?5, json_object('cup', ?6, 'kind', ?7, 'start', ?8, 'entry', ?10, 'house', ?11, 'least', ?12, 'most', ?13), '', ?1, ?2
         WHERE NOT EXISTS (SELECT 1 FROM cups WHERE cid = ?5) AND ${NEW_OP}`, P),
-      stmt(db, `INSERT INTO cups (cid, name, kind, start, ends, entry, house, least, most, made) SELECT ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?3 WHERE ${GATED}`, P),
+      stmt(db, `INSERT INTO cups (cid, name, kind, start, ends, entry, house, least, most, award, made) SELECT ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?3 WHERE ${GATED}`, P),
     ],
     op, tok, 'cup_make', cid,
   );

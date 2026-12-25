@@ -1558,6 +1558,7 @@ export class MatchRoom {
     return {
       room: this.id, mode: this.match.mode, winner: r.winner, reason: r.reason, endTick: r.tick,
       lateTicks: this.lateTicks,
+      ...(this.match.teams === 2 ? { scores: [...this.match.scores] } : {}),   // the rounds each side won (two sides only)
       players: r.players.map((x) => {
         const p = this.players[x.slot];
         return { ...x, account: p.account, joined: p.joined, left: p.left, counts: { ...p.counts }, measures: this.measures.of(x.slot) };

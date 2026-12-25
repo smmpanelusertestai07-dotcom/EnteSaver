@@ -2633,9 +2633,11 @@
   const CUP_ST = { in: 'in', wait: 'waiting list', left: 'left', out: 'taken out' };
   const CUP_LEFT = { self: 'left by himself', late: 'did not check in', full: 'no place became free', admin: 'taken out by an admin', ban: 'banned' };
   const CUP_END = { played: '', late: 'the other one came too late', nobody: 'nobody came', out: 'the other one was taken out', broken: 'our own fault' };
+  const CUP_AWARD = [['', 'FOR HONOUR', 'The first place of the cup, nothing more']];   // (src/cups.js AWARDS: only what the game can show)
   const CUP_ENTRY = [['0', 'FREE'], ['10', '10'], ['20', '20'], ['50', '50']];
   const CUP_TABS = [['live', 'COMING AND RUNNING'], ['over', 'OVER']];
   const cupHref = (cid) => `#/cup/${encodeURIComponent(cid)}`;
+  const cupAward = (c) => (CUP_AWARD.find(([k]) => k === c.award) || CUP_AWARD[0])[1];
   const cupBadge = (c) => badge(...(CUP_STATE[c.phase] || [c.phase, '']));
   const cupTime = (c) => (c.ends ? `${when(c.start)} to ${timeOf(c.ends)}` : when(c.start));
   const WEEK = 7 * 24 * 3600 * 1000;
@@ -2717,6 +2719,7 @@
     const house = numInput({ value: String(c.house) });
     const kind = choice('KIND', [['league', 'LEAGUE', 'From the start to its end: four matches each, the table decides'], ['knockout', 'KNOCK-OUT', '4, 8 or 16 places: who loses is out']], c.kind);
     const entry = choice('ENTRY', CUP_ENTRY.map(([k, t]) => [k, t]), String(c.entry));
+    const award = choice('THE WINNER OF A FREE CUP GETS', CUP_AWARD, CUP_AWARD.some(([k]) => k === c.award) ? c.award : '');
     const f = {
       name: field('NAME', name, { hint: 'What the players see.' }),
       start: field('DAY', day),
@@ -2729,13 +2732,14 @@
     const show = () => {
       f.ends.hidden = kind.value !== 'league';
       f.house.hidden = entry.value === '0';
+      award.el.hidden = entry.value !== '0';
     };
     for (const el of [kind.el, entry.el]) for (const x of el.querySelectorAll('input')) x.addEventListener('change', show);
     show();
     changeSheet({
       title: c.start ? 'REPEAT THIS CUP' : 'NEW CUP',
       key: 'cup_make',
-      fields: [f.name, kind.el, f.start, f.from, f.ends, entry.el, f.least, f.most, f.house],
+      fields: [f.name, kind.el, f.start, f.from, f.ends, entry.el, award.el, f.least, f.most, f.house],
       submit: 'REVIEW',
       check() {
         const at = istOf(day.value, from.value);
@@ -2754,6 +2758,7 @@
         const p = {
           name: name.value.trim(), kind: kind.value, start: at, ends, entry: Number(entry.value),
           house: entry.value === '0' ? c.house : whole(house, 0, 30, f.house), least: whole(least, 2, 64, f.least), most: whole(most, 2, 64, f.most),
+          award: entry.value === '0' ? award.value : '',
         };
         if (!p.name) throw new Problem('Write the name.', f.name);
         if (p.kind === 'knockout' && ![4, 8, 16].includes(p.most)) throw new Problem('A knock-out has 4, 8 or 16 places.', f.most);
@@ -2768,7 +2773,7 @@
               ['TIME', cupTime(p)],
               ['ENTRY', p.entry ? num(p.entry) : 'FREE'],
               ['PLAYERS', `${num(p.least)} to ${num(p.most)}`],
-              p.entry ? ["THE GAME'S PART", `${num(p.house)} %`] : null,
+              p.entry ? ["THE GAME'S PART", `${num(p.house)} %`] : ['THE WINNER GETS', cupAward(p)],
             ].filter(Boolean)),
             h('p.help', { text: 'Players can sign up at once. The rest goes by itself.' }),
           ],
@@ -2894,6 +2899,7 @@
           ['KIND', CUP_KIND[c.kind] || c.kind],
           ['TIME', cupTime(c)],
           ['ENTRY', paid ? num(c.entry) : 'FREE'],
+          paid ? null : ['THE WINNER GETS', cupAward(c)],
           ['PLAYERS', `${num(c.n)} of ${num(c.most)}, at least ${num(c.least)}${c.waiting ? `, ${num(c.waiting)} waiting` : ''}`],
           ['CHECK-IN', `${timeOf(c.check)} to ${timeOf(c.close)}`],
           c.why ? ['WHY', CUP_WHY[c.why] || c.why] : null,

@@ -52,6 +52,10 @@ export const CUP = Object.freeze({
   LIVE: 20,                  // cups the cron pushes in one run
   SHOWN_MS: 48 * 60 * MINUTE,   // a cup that is over stays on the list so long
 });
+// The same numbers for the game's own words (minutes, and matches): it writes no rule of its own.
+const RULES = Object.freeze({ check: CUP.CHECK_MS / MINUTE, close: CUP.CLOSE_MS / MINUTE, late: CUP.LATE_MS / MINUTE, games: CUP.GAMES });
+/** What the winner of a cup gets besides coins ('': for honour). A new one stands here once the game shows it. */
+export const AWARDS = Object.freeze(['']);
 const KNOCKOUT = 'knockout';
 const LEAGUE = 'league';
 const VOID = 2;                                   // a report's reason: the room ended without a match
@@ -545,7 +549,7 @@ export async function sweepCups(env, now) {
 }
 
 /**
- * A cup as the owner makes it (the admin panel), checked: {name, kind, start, ends, entry, house, least, most}, or
+ * A cup as the owner makes it (the admin panel), checked: {name, kind, start, ends, entry, house, least, most, award}, or
  * {err: [field, what is allowed]}. A knock-out has 4, 8 or 16 places; a league ends 30 minutes to 6 hours after its start.
  */
 export function cupOf(b, now) {
@@ -559,13 +563,15 @@ export function cupOf(b, now) {
   if (!checkHouse(b.house)) return err('house', `A whole number from 0 to ${HOUSE_MAX}.`);
   if (b.kind === KNOCKOUT ? ![4, 8, 16].includes(b.most) : !whole(b.most, 2, 64)) return err('most', b.kind === KNOCKOUT ? '4, 8 or 16 places.' : '2 to 64 places.');
   if (!whole(b.least, 2, b.most)) return err('least', 'At least 2 players, and not more than the places.');
+  const award = b.award ?? '';
+  if (!AWARDS.includes(award)) return err('award', 'The game cannot show this yet.');
   if (b.kind === LEAGUE && !whole(b.ends, b.start + 30 * MINUTE, b.start + 6 * 60 * MINUTE)) return err('ends', 'An end 30 minutes to 6 hours after the start.');
-  return { name, kind: b.kind, start: b.start, ends: b.kind === LEAGUE ? b.ends : 0, entry: b.entry, house: b.house, least: b.least, most: b.most };
+  return { name, kind: b.kind, start: b.start, ends: b.kind === LEAGUE ? b.ends : 0, entry: b.entry, house: b.house, least: b.least, most: b.most, award };
 }
 
 // ------------------------------------------------------------ what a phone sees
 
-const CARD = `c.cid, c.name, c.kind, c.start, c.ends, c.entry, c.least, c.most, c.state, c.why, c.players, c.ended,
+const CARD = `c.cid, c.name, c.kind, c.start, c.ends, c.entry, c.least, c.most, c.state, c.why, c.players, c.ended, c.award,
   (SELECT COUNT(*) FROM cup_players p WHERE p.cid = c.cid AND p.st = 'in') AS n,
   (SELECT COUNT(*) FROM cup_players p WHERE p.cid = c.cid AND p.st = 'wait') AS waiting`;
 
@@ -575,7 +581,11 @@ export const phaseOf = (c, now) => (c.state !== 'open' ? c.state : now < c.start
 const cardOf = (c, now) => ({
   cid: c.cid, name: c.name, kind: c.kind, start: c.start, ends: c.ends, entry: c.entry, least: c.least, most: c.most,
   n: c.state === 'open' || c.state === 'set' ? c.n : c.players, waiting: c.waiting, phase: phaseOf(c, now), why: c.why,
+  award: c.award, rules: RULES,
 });
+
+// A called match of the player `me` (g: {gid, at, state}): against whom, when it was called, until when he must be there.
+const nextOf = (g, vs) => ({ gid: g.gid, vs, at: g.at, late: g.at + CUP.LATE_MS, play: g.state === 'play' });
 
 /** The whole page of a cup for the player `me`. */
 export function viewOf(s, me, now) {
@@ -605,7 +615,7 @@ export function viewOf(s, me, now) {
     const show = (n2) => ({
       round: n2.round, spot: n2.spot, a: name.get(n2.a) ?? '', b: name.get(n2.b) ?? '',
       win: n2.win === undefined || n2.win === null ? -1 : n2.win === n2.a ? 0 : 1, over: n2.win !== undefined,
-      ra: n2.game?.ra ?? 0, rb: n2.game?.rb ?? 0,
+      ra: n2.game?.ra ?? 0, rb: n2.game?.rb ?? 0, me: !me ? -1 : n2.a === me ? 0 : n2.b === me ? 1 : -1,
     });
     out.tree = { rounds: tree.rounds.map((r) => r.map(show)), third: tree.third && show(tree.third) };
     // (still in it: a match of his is to come, also the one for place 3)
@@ -616,7 +626,7 @@ export function viewOf(s, me, now) {
       if (g.a !== me && g.b !== me) continue;
       const first = g.a === me;
       const vs = name.get(other(g, me)) ?? '';
-      if (live(g)) out.next = { gid: g.gid, vs, at: g.at, late: g.at + CUP.LATE_MS, play: g.state === 'play' };
+      if (live(g)) out.next = nextOf(g, vs);
       else if (g.state === 'done') out.games.push({ vs, won: g.win === (first ? 0 : 1), mine: first ? g.ra : g.rb, his: first ? g.rb : g.ra, why: g.why });
     }
     if (c.kind === LEAGUE) {
@@ -634,19 +644,44 @@ const known = (e) => {
   throw noTable(e) ? off() : e;
 };
 
-/** GET /v1/cups -> {list: [card + me]}; 404 "off" while the owner's switch is off. */
+/**
+ * GET /v1/cups -> {list: [card + me]}; 404 "off" while the owner's switch is off. A cup he is in says more: checked, his place
+ * once it is known, next, his called match, and in a knock-out still, whether one can come: the game asks for this list on every page, so he hears of it wherever he is.
+ * His own cups whose check-in closes or that begin now go on with this call.
+ */
 export async function cupList(cx) {
   const acct = await authenticate(cx);
   if (!(await cfgOf(cx)).cups) throw off();
   const db = cx.env.DB;
-  const r = await db
-    .prepare(`SELECT ${CARD}, (SELECT st FROM cup_players p WHERE p.cid = c.cid AND p.pid = ?1) AS st FROM cups c
-      WHERE c.state IN ('open', 'set', 'run', 'done') OR (c.state IN ('paid', 'off') AND c.ended > ?2)
-      ORDER BY c.state IN ('paid', 'off'), c.start, c.cid LIMIT 24`)
-    .bind(acct.id, cx.now - CUP.SHOWN_MS)
+  const due = await db
+    .prepare(`SELECT c.cid FROM cup_players p JOIN cups c ON c.cid = p.cid WHERE p.pid = ?1 AND p.st IN ('in', 'wait')
+      AND ((c.state = 'open' AND c.start <= ?2 + ?3) OR (c.state = 'set' AND c.start <= ?2)) ORDER BY c.start LIMIT 3`)
+    .bind(acct.id, cx.now, CUP.CLOSE_MS)
     .all()
     .catch(known);
-  return ok({ list: r.results.map((c) => ({ ...cardOf(c, cx.now), me: c.st ?? '' })) }, cx.now);
+  for (const { cid } of due.results) await pushCup(cx.env, cid, cx.now);
+  const [l, g, over] = await db.batch([
+    db.prepare(`SELECT ${CARD}, m.st, m.checked, m.place FROM cups c LEFT JOIN cup_players m ON m.cid = c.cid AND m.pid = ?1
+      WHERE c.state IN ('open', 'set', 'run', 'done') OR (c.state IN ('paid', 'off') AND c.ended > ?2)
+      ORDER BY c.state IN ('paid', 'off'), c.start, c.cid LIMIT 24`).bind(acct.id, cx.now - CUP.SHOWN_MS),
+    db.prepare(`SELECT g.cid, g.gid, g.at, g.state, o.name AS vs FROM cup_players m JOIN cup_games g ON g.cid = m.cid AND g.state IN ('call', 'play') AND ?1 IN (g.a, g.b)
+      JOIN cup_players o ON o.cid = g.cid AND o.pid = CASE WHEN g.a = ?1 THEN g.b ELSE g.a END WHERE m.pid = ?1 AND m.st = 'in'`).bind(acct.id),
+    db.prepare(`SELECT g.cid, g.round, g.win = (g.b = ?1) AS won FROM cup_players m JOIN cups c ON c.cid = m.cid AND c.state = 'run' AND c.kind = 'knockout'
+      JOIN cup_games g ON g.cid = m.cid AND g.state = 'done' AND ?1 IN (g.a, g.b) WHERE m.pid = ?1 AND m.st = 'in'`).bind(acct.id),
+  ]).catch(known);
+  const next = new Map(g.results.map((x) => [x.cid, nextOf(x, x.vs)]));
+  // (a knock-out: the last round is played, or a match before the semi-finals is lost: no match of his comes any more)
+  const still = (c) => {
+    const last = Math.log2(sizeOf(c.players));
+    return !over.results.some((x) => x.cid === c.cid && (x.round === last || (!x.won && x.round < last - 1)));
+  };
+  return ok({
+    list: l.results.map((c) => ({
+      ...cardOf(c, cx.now), me: c.st ?? '',
+      ...(c.st === 'in' || c.st === 'wait' ? { checked: c.checked > 0 } : {}), ...(c.place > 0 ? { place: c.place } : {}), ...(next.has(c.cid) ? { next: next.get(c.cid) } : {}),
+      ...(c.state === 'run' && c.kind === KNOCKOUT && c.st === 'in' ? { still: still(c) } : {}),
+    })),
+  }, cx.now);
 }
 
 async function page(cx, cid, me) {

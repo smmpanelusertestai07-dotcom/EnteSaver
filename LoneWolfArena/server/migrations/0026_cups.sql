@@ -14,6 +14,7 @@ CREATE TABLE cups (
   most INTEGER NOT NULL CHECK (most >= least AND most <= 64),
   state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'set', 'run', 'done', 'paid', 'off')),
   why TEXT NOT NULL DEFAULT '',          -- off: few | nobody | broken | admin
+  award TEXT NOT NULL DEFAULT '' CHECK (award IN ('', 'plate')),   -- what the winner gets besides coins; '': for honour
   rev INTEGER NOT NULL DEFAULT 0,        -- one more with every change of the cup, its players or its matches
   op TEXT NOT NULL DEFAULT '',           -- the token of the last change (the guard of its other statements)
   players INTEGER NOT NULL DEFAULT 0,    -- how many it began with: the prizes are shared by this number
