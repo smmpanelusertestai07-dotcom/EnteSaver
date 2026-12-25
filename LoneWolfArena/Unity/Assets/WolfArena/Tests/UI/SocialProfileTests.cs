@@ -502,6 +502,36 @@ namespace WolfArena.UI.Tests
             Assert.That(Count("start profile") + Count("stop profile"), Is.EqualTo(4), "nothing more once it is off");
         }
 
+        /// A card opened over the lobby (the social panel, no PROFILE there) or from a room asks for the player's card as well.
+        [TestCase("")]
+        [TestCase("room")]
+        public void ACardOpenedWithoutProfileIsListenedToAsWell(string from)
+        {
+            string y = Id("player-y");
+            social.Profile.OpenPlayer(y, from);
+            Assert.That(social.Profile.Layer, Is.Null);
+            social.Process(0.016);
+            Assert.That(Count("start profile"), Is.EqualTo(1));
+            kit.Link.Card(y, "YURI", Now - 300, 7);
+            social.Process(0.6);
+            Assert.That(InPlayer<Label>("CardLevel").text, Is.EqualTo("LV 7"), "it came: the open card shows it");
+            dialogs.CloseModal();
+            social.Process(0.016);
+            Assert.That(Count("stop profile"), Is.EqualTo(1));
+        }
+
+        /// BLOCKED on the FRIENDS page while PROFILE is open beneath it: the page makes room for PROFILE's BLOCKED tab.
+        [Test]
+        public void BlockedOnFriendsOverAnOpenProfileShowsIt()
+        {
+            social.Profile.Open("history");
+            social.Friends.Open("online");
+            Assert.That(dialogs.Modal, Is.Not.Null);
+            Tap("FriendsBlocked");
+            Assert.That(dialogs.Modal, Is.Null, "the FRIENDS page is gone");
+            Assert.That(social.Profile.Tab, Is.EqualTo("blocked"));
+        }
+
         // ---------------------------------------------------------------- another player's card
 
         [Test]
@@ -621,7 +651,7 @@ namespace WolfArena.UI.Tests
             Assert.That(TextIn(social.Profile.PlayerBox, "HEADSHOT RATE"), Is.Not.Null);
             Assert.That(InPlayer<Label>("CareerHidden"), Is.Null);
             social.Profile.OpenPlayer(b);
-            Assert.That(InPlayer<Label>("CareerHidden").text, Is.EqualTo("THIS PLAYER KEEPS THEIR CAREER HIDDEN"), "SHOW MY CAREER off");
+            Assert.That(InPlayer<Label>("CareerHidden").text, Is.EqualTo("This player does not show the career."), "SHOW MY CAREER off");
             Assert.That(InPlayer<Label>("PlayerCareer_0"), Is.Null);
             social.Profile.OpenPlayer(c);
             Assert.That(InPlayer<VisualElement>("PlayerCareer"), Is.Null, "a card from before v3: no CAREER block");

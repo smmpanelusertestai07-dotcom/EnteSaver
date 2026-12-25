@@ -93,6 +93,13 @@ namespace WolfArena.Game
         public bool Scoped;
 
         /// <summary>
+        /// Aiming through a 2x sight (GROZA, SKS): the picture is taken at the gun, SCOPE_DIST behind where the arm begins, and one's
+        /// own man is not in it. Only the picture: the pivot, the arm's length and so the line a shot goes along are those of every
+        /// other sight (HitLength, CameraRay).
+        /// </summary>
+        public bool Sighted;
+
+        /// <summary>
         /// The view through the gun in hand's sight (SightFov of its ads_fov), which the view eases to while aiming (the player
         /// sets it with each weapon).
         /// </summary>
@@ -219,7 +226,9 @@ namespace WolfArena.Game
             if (Middle > 0f && !ads)
                 whole = Vector3.LerpUnclamped(whole, MIDDLE_PIVOT, Middle);
             // lerpf in doubles, as GDScript's; the spring's length and the pivot keep Godot's float properties
-            camY += (camYTarget - camY) * (1.0 - Math.Exp(-(Feel.OldView ? CAM_Y_RATE_OLD : CAM_Y_RATE) * delta));
+            // (online the height comes eased, as the room's shots have it)
+            camY = RoomRig ? camYTarget
+                : camY + (camYTarget - camY) * (1.0 - Math.Exp(-(Feel.OldView ? CAM_Y_RATE_OLD : CAM_Y_RATE) * delta));
             rigPosition = drawnFeet + Vector3.up * (float)camY;
             var view = ViewRotation(yaw, pitch, PitchAdd);
             bool scoped = Scoped;
@@ -321,7 +330,7 @@ namespace WolfArena.Game
         }
 
         /// <summary>
-        /// _update_fade's own model: hidden in the scope and with the camera within HEAD_CLEAR of `head` (0.05 m more to
+        /// _update_fade's own model: hidden in the scope and behind a 2x sight, and with the camera within HEAD_CLEAR of `head` (0.05 m more to
         /// come back out); true when it is hidden. `ownView`: alive (eliminated, the camera is on the fall). Shown, he is a chalk
         /// drawing (OwnChalk, OwnNear) with the camera nearer than CHALK_FROM, and at any distance while he `covers` the
         /// crosshair's line.
@@ -332,7 +341,7 @@ namespace WolfArena.Game
             hiddenClose = ownView && d < HEAD_CLEAR + (hiddenClose ? 0.05f : 0f);
             ownView &= !outView;                   // (the winner's round of the camera shows him whole)
             chalkClose = ownView && d < (chalkClose ? CHALK_TO : CHALK_FROM);
-            bool gone = Scoped || hiddenClose;
+            bool gone = Scoped || Sighted || hiddenClose;
             OwnChalk = !gone && (chalkClose || ownView && covers);
             OwnNear = Mathf.Clamp01((CHALK_FROM - d) / (CHALK_FROM - HEAD_CLEAR));
             return gone;

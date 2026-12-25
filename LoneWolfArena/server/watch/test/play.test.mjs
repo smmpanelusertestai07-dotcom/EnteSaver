@@ -4,6 +4,7 @@ import { afterEach, describe, test } from 'node:test';
 import { clock } from '../../test/helpers.mjs';
 import { atOnce } from '../src/checks/matchfull.js';
 import { REASONS } from '../src/checks/matchouts.js';
+import { MOVED_BAN } from '../../src/config.js';
 import { REASONS as SERVERS_REASONS } from '../../match/src/core/anticheat.js';
 import { DAY, HOUR, MACHINE, MIN, accounts, at, crash, dayOf, insertRow, match, rowsOf, searches, world } from './helpers.mjs';
 
@@ -104,6 +105,12 @@ describe('players put out of matches', () => {
     assert.deepEqual(await looks(w, 'matchouts'), ['bad many', { n: 5, seats: 0 }]);
     for (let i = 0; i < 30; i++) match(w, NOW - 20 * MIN, { players: 8 });
     assert.deepEqual(await looks(w, 'matchouts'), ['ok', { n: 5, seats: 240 }]);
+  });
+  test('a ban that came along with RESTORE COINS is no new one', async () => {
+    const w = world();
+    for (const a of ['a', 'b', 'c', 'd']) out(w, a);
+    insertRow(w.db, 'match_actions', { report: `${MOVED_BAN}op:1`, account: 'e', at: NOW - 10 * MIN, reason: 'FLOOD', level: 1, until: 0 });
+    assert.deepEqual(await looks(w, 'matchouts'), ['ok', { n: 4, seats: 0 }]);
   });
   test('the server took its own blocks back', async () => {
     const w = world();

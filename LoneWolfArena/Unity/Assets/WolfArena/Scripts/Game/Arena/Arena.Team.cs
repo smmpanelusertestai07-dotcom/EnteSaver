@@ -325,7 +325,7 @@ namespace WolfArena.Game
                 if (f is Bot b)
                 {
                     IReadOnlyList<FighterBase> foes = Members(1 - f.Team);
-                    b.Configure(GV.Int(RosterEntry(f.Slot).Get("diff", Setting("difficulty"))), foes.Count > 0 ? foes[0] : null);
+                    b.Configure(TeamBotLevel(b), foes.Count > 0 ? foes[0] : null, b.Team != MyTeam && FirstBot());
                     b.JoinTeam(this);                   // b.enemies = foes; b.allies = mates
                     b.PerceiveTimer = Rng.Randf() * 0.1;        // their looks around fall on different frames
                     b.RetargetT = Rng.Randf() * BotRules.RETARGET_S;
@@ -345,6 +345,16 @@ namespace WolfArena.Game
             Referee.Setup(teams);
             ShopSetup(match);                           // (GUN COUNTER: Arena.Shop.cs)
             return true;
+        }
+
+        // A bot's level: its roster entry's "diff" (the setting difficulty), but offline a new player's first steps count
+        // (GameState.BotLevel) while that is the level everybody starts with. The other side's are the first bot then
+        // (FirstBot), his mates plain EASY: he is the one who wins the round.
+        long TeamBotLevel(Bot b)
+        {
+            long diff = GV.Int(RosterEntry(b.Slot).Get("diff", Setting("difficulty")));
+            return !Online && diff == BotLadder.UNTOUCHED && Services.TryGet<GameState>(out var game) && game.OnFirstSteps()
+                ? game.BotLevel() : diff;
         }
 
         // _on_nav_baked: super()'s (the navigation ready, the 1 vs 1's bot), then every bot's nav_ready
@@ -456,6 +466,7 @@ namespace WolfArena.Game
                 return false;
             ResetZone();
             downCause.Clear();
+            ForgetFalls();
             teamSettleT = -1.0;
             Phase = ArenaPhase.Prep;
             PrepLeft = TeamRules.TEAM_PREP_S;
@@ -486,8 +497,8 @@ namespace WolfArena.Game
             {
                 Hud?.OpenWeaponPick(Weapons.PICKABLE, LastPick(), (float)(PrepLeft - 1.0), OnTeamWeaponPicked);
             }
-            if (RoundIndex == 1 && ProfileMatches() < 1 && Hud != null)       // (the profile's first match only)
-                Hud.TipsTime = 9f;
+            if (Hud != null && HudTips.Due(RoundIndex, ProfileMatches()))       // (the profile's first two matches)
+                Hud.TipsTime = HudTips.SECONDS;
             Mark("prep started");
             return true;
         }

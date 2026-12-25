@@ -39,7 +39,7 @@ namespace WolfArena.UI
             IPopupFrame d = lobby.Dialogs;
             if (d == null || d.Modal != null)
                 return;
-            d.Notice(GroupApps.OTHER_APP_TITLE, c.TakeGroupNotice());
+            d.Notice(GroupApps.OTHER_APP_TITLE, SocialTexts.InTeamWords(c.TakeGroupNotice()));
         }
     }
 }

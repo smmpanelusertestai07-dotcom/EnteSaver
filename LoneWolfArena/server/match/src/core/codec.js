@@ -9,7 +9,7 @@
 
 export const PROTO = 1;
 
-export const C = { HELLO: 0x01, INPUT: 0x02, PING: 0x03, PONG: 0x04, PICK: 0x05, READY: 0x06, LEAVE: 0x07 };
+export const C = { HELLO: 0x01, INPUT: 0x02, PING: 0x03, PONG: 0x04, PICK: 0x05, READY: 0x06, LEAVE: 0x07, TAKE: 0x08, DROP: 0x09 };
 export const S = {
   WELCOME: 0x81,
   SNAPSHOT: 0x82,
@@ -20,6 +20,8 @@ export const S = {
   KICK: 0x87,
   ERROR: 0x88,
   RESULT: 0x89,
+  BAY: 0x8a,                  // the big map's match alone (core/bay/told.js): who is left, the water as far as it is told
+  THINGS: 0x8b,               // ... and what lies round a phone's fighter
   SHOP: 0x8c,                 // a room with a counter alone (core/shop.js): the counter of the reader's own team
 };
 
@@ -149,6 +151,7 @@ const ME = [
   ['zoneOut', 'u16'],
   ['partner', 'u8'],
   ['extra', 'u8'],
+  ['eye', 'u16'],
 ];
 
 const OTHER = [
@@ -230,6 +233,8 @@ const CLIENT = {
   [C.PICK]: [['gun', 'u8']],
   [C.READY]: [['ready', 'u8']],
   [C.LEAVE]: [],
+  [C.TAKE]: [['id', 'u16']],
+  [C.DROP]: [['what', 'u8']],
 };
 
 const SERVER = {
@@ -303,6 +308,19 @@ const SERVER = {
     ['zoneStartR', 'u16'],
     ['stage2', 'u16'],
     ['fightStart', 'u32'],
+  ],
+  [S.BAY]: [
+    ['alive', 'u8'],
+    ['place', 'u8'],                    // this phone's own: 0 while it is still in
+    ['kills', 'u8'],
+    ['side', 'u8'],                     // the gun in its second hand, 255: none (YOUR STATE has its rounds: sideMag, sideReserve)
+    ['vest', 'u8'], ['helmet', 'u8'],   // what it wears: 0 none, level 1 or 2
+    ['order', ['u8list', 9]],           // the places that went under or were told to go, in their order
+    ['places', ['u8list', 255]],        // every slot's place, once the match is over
+  ],
+  [S.THINGS]: [
+    ['gone', ['list', [['id', 'u16']], 255]],
+    ['here', ['list', [['id', 'u16'], ['kind', 'u8'], ['gun', 'u8'], ['count', 'u8'], ...POS], 255]],
   ],
   [S.KICK]: [['reason', 'u8']],
   [S.ERROR]: [
@@ -588,6 +606,7 @@ function readFields(r, layout, out) {
       }
       case 'u8list': {
         const n = r.scalar('u8');
+        if (n > kind[1]) throw new ProtoError('MALFORMED', `${name}: ${n} values`);
         const list = new Array(n);
         for (let i = 0; i < n; i++) list[i] = r.scalar('u8');
         out[name] = list;

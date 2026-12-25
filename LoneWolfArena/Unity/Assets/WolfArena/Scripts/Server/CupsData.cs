@@ -26,6 +26,17 @@ namespace WolfArena.Server
         /// The entry in coins: 0 a free cup.
         public int Entry;
         public int Least, Most, Players, Waiting;
+        /// What the winner gets besides coins ("": for honour).
+        public string Award = "";
+        /// Its rules in numbers, the server's own: the check-in opens and closes so many minutes before the start, who comes so
+        /// many minutes late to his match has lost it, and so many matches of a league count.
+        public int CheckMin = 15, CloseMin = 5, LateMin = 3, GamesMax = 4;
+        /// What the list says of this player: he has checked in, his place (0: not known yet), his called match (null: none).
+        public bool Checked;
+        public int Place;
+        public CupNext Next;
+        /// A knock-out that runs: a match of his can still come.
+        public bool Still = true;
 
         public bool League => string.Equals(Kind, CupsRules.LEAGUE, StringComparison.Ordinal);
         public bool Free => Entry <= 0;
@@ -36,6 +47,9 @@ namespace WolfArena.Server
         /// This player has a place, or one on the waiting list.
         public bool Mine => Me == CupsRules.IN || Me == CupsRules.WAIT;
         public int Left => Math.Max(0, Most - Players);
+        /// The check-in opens and closes (unix ms).
+        public long CheckAt => Start - CheckMin * 60000L;
+        public long CloseAt => Start - CloseMin * 60000L;
     }
 
     /// A player of a cup: a row of the list, the table or the places.
@@ -75,6 +89,8 @@ namespace WolfArena.Server
         public int Win = -1;
         public bool Over;
         public int RoundsA, RoundsB;
+        /// This player's side of it: 0 A, 1 B, -1 it is not his (two players can have one name).
+        public int Me = -1;
     }
 
     /// What a cup with an entry pays for a number of players.
@@ -120,7 +136,7 @@ namespace WolfArena.Server
         public static bool IsId(string s) => NotesRules.IsRoomId(s);
 
         /// GET /v1/cups' list, in the server's order (the coming ones first, then those that are over).
-        public static List<CupCard> ListOf(GDict data)
+        public static List<CupCard> ListOf(GDict data, Func<string, string> clean = null)
         {
             var output = new List<CupCard>();
             if (data != null && data.Get("list") is List<object> list)
@@ -128,6 +144,10 @@ namespace WolfArena.Server
                     if (o is GDict d && Card(d, new CupCard()) is CupCard c)
                     {
                         c.Me = Word(d.Get("me"));
+                        c.Checked = d.Get("checked") is bool y && y;
+                        c.Place = Int(d.Get("place"));
+                        c.Next = Next(d.Get("next"), clean);
+                        c.Still = !(d.Get("still") is bool st) || st;
                         output.Add(c);
                     }
             return output;
@@ -168,11 +188,7 @@ namespace WolfArena.Server
                         {
                             Vs = NameOf(g.Get("vs"), clean), Won = g.Get("won") is bool w && w, Mine = Int(g.Get("mine")), His = Int(g.Get("his")), Why = Word(g.Get("why")),
                         });
-            if (data.Get("next") is GDict n && IsId(n.Get("gid") as string))
-                v.Next = new CupNext
-                {
-                    Gid = (string)n["gid"], Vs = NameOf(n.Get("vs"), clean), At = Time(n.Get("at")), Late = Time(n.Get("late")), Playing = n.Get("play") is bool p2 && p2,
-                };
+            v.Next = Next(data.Get("next"), clean);
             v.GamesLeft = Int(data.Get("left"));
             if (data.Get("pay") is GDict pay)
             {
@@ -212,16 +228,28 @@ namespace WolfArena.Server
             c.Most = Int(d.Get("most"));
             c.Players = Int(d.Get("n"));
             c.Waiting = Int(d.Get("waiting"));
+            c.Award = Word(d.Get("award"));
+            if (d.Get("rules") is GDict r)
+            {
+                c.CheckMin = Minutes(r.Get("check"), c.CheckMin);
+                c.CloseMin = Minutes(r.Get("close"), c.CloseMin);
+                c.LateMin = Minutes(r.Get("late"), c.LateMin);
+                c.GamesMax = Minutes(r.Get("games"), c.GamesMax);
+            }
             if (!IsId(cid) || c.Name.Length == 0 || c.Start == 0 || c.Most == 0 || (c.Kind != CupsRules.LEAGUE && c.Kind != CupsRules.KNOCKOUT) || !CupsRules.IsPhase(c.Phase))
                 return null;
             c.Cid = cid;
             return c;
         }
 
+        static CupNext Next(object o, Func<string, string> clean) => o is GDict n && IsId(n.Get("gid") as string)
+            ? new CupNext { Gid = (string)n["gid"], Vs = NameOf(n.Get("vs"), clean), At = Time(n.Get("at")), Late = Time(n.Get("late")), Playing = n.Get("play") is bool p && p }
+            : null;
+
         static CupNode Node(GDict d, Func<string, string> clean) => new CupNode
         {
             A = NameOf(d.Get("a"), clean), B = NameOf(d.Get("b"), clean), Win = (int)ServerApi.CleanInt(d.Get("win"), -1, 1, -1), Over = d.Get("over") is bool o && o,
-            RoundsA = Int(d.Get("ra")), RoundsB = Int(d.Get("rb")),
+            RoundsA = Int(d.Get("ra")), RoundsB = Int(d.Get("rb")), Me = (int)ServerApi.CleanInt(d.Get("me"), -1, 1, -1),
         };
 
         static CupPay Pay(object o)
@@ -233,6 +261,8 @@ namespace WolfArena.Server
                 p.Places.Add(Int(x));
             return p;
         }
+
+        static int Minutes(object v, int was) => (int)ServerApi.CleanInt(v, 1, 600, was);
 
         static int Int(object v) => (int)ServerApi.CleanInt(v, 0, COINS_MAX, 0);
 

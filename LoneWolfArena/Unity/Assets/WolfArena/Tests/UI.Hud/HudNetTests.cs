@@ -73,9 +73,13 @@ namespace WolfArena.UI.Hud.Tests
             return Answer;
         }
 
+        /// Where the last mark was put.
+        public Vector3 MarkedAt;
+
         public string SendMarker(Vector3 pos)
         {
             Log.Add("SendMarker");
+            MarkedAt = pos;
             return Answer;
         }
 
@@ -266,6 +270,7 @@ namespace WolfArena.UI.Hud.Tests
         }
 
         void Down(int finger, Vector2 at) => source.Down(finger, Space.ToScreen(at));
+        void Move(int finger, Vector2 to) => source.Move(finger, Space.ToScreen(to));
 
         void Tap(Vector2 at, int finger = 0)
         {
@@ -684,9 +689,16 @@ namespace WolfArena.UI.Hud.Tests
         [Test]
         public void TheQuickBubbleSendsPhrasesAndStickers()
         {
+            Down(5, new Vector2(200f, 560f));
+            Frame();
             Tap(At("quickchat"));
             Assert.That(Net.QuickBubble, Is.Not.Null);
-            Assert.That(hud.IsProcessingInput(), Is.False);
+            Assert.That(hud.IsProcessingInput() && hud.StickHeld, Is.True, "the stick stays under its thumb");
+            Tap(CenterOf("fire_r"));
+            Assert.That(player.Log, Does.Contain("SetFiring True"), "and FIRE shoots");
+            Assert.That(Net.QuickBubble, Is.Not.Null, "without closing it");
+            source.Up(5);
+            Frame();
             Assert.That(Find<UiButton>("BubbleChannel"), Is.Null, "no TEAM / ALL alone");
             Find<UiButton>("BubbleQuick_0").EmitPressed();
             Assert.That(link.Log, Is.EqualTo(new[] { "SendQuick 0" }));
@@ -837,6 +849,153 @@ namespace WolfArena.UI.Hud.Tests
             link.RejoiningNow = false;
             texts = Texts(hud.DrawOn);
             Assert.That(texts, Does.Not.Contain("Rex RECONNECTING...").And.Not.Contain("RECONNECTING..."));
+        }
+
+        Vector2 CenterOf(string id)
+        {
+            GVec2 c = HudLayout.Center((GDict)hud.Layout[id], Vs);
+            return new Vector2(c.x, c.y);
+        }
+
+        void Mates()
+        {
+            link.Mates = 2;
+            link.MateIds.Add("m2");
+            Bind(player, arena);
+            Frame();
+            link.Log.Clear();
+        }
+
+        /// QUICK CHAT pushed to one side says that side's phrase to the team at once, without a panel; a small push is a tap.
+        [TestCase(0f, -31f, "SendQuick 101 TEAM")]
+        [TestCase(31f, 4f, "SendQuick 107 TEAM")]
+        [TestCase(-3f, 31f, "SendQuick 103 TEAM")]
+        [TestCase(-31f, 0f, "SendQuick 100 TEAM")]
+        [TestCase(20f, 20f, "")]
+        public void QuickChatPushedToOneSideCallsTheTeam(float x, float y, string sent)
+        {
+            Mates();
+            Vector2 at = At("quickchat");
+            Down(3, at);
+            Frame();
+            Move(3, at + new Vector2(x, y));
+            Frame();
+            Assert.That(link.Log, Is.EqualTo(sent == "" ? new string[0] : new[] { sent }), "as soon as it is 40 of 960 away");
+            Move(3, at + new Vector2(x, y) * 1.4f);
+            if (sent != "")
+                Frame();
+            source.Up(3);
+            Frame();
+            if (sent == "")
+                return;
+            Assert.That(link.Log.Count, Is.EqualTo(1), "once");
+            Assert.That(Net.QuickBubble, Is.Null);
+        }
+
+        [Test]
+        public void TheFourCallsStandRoundQuickChatWhileItIsHeld()
+        {
+            Mates();
+            Assert.That(Texts(Net.DrawOn), Does.Not.Contain("PUSH NOW"));
+            Down(3, At("quickchat"));
+            Frame();
+            Assert.That(Texts(Net.DrawOn), Does.Not.Contain("PUSH NOW"), "a short tap does not show them");
+            Assert.That(DiscsAt(At("marker")), Is.GreaterThan(0));
+            Net.Tick(0.2);
+            Assert.That(DiscsAt(At("marker")), Is.EqualTo(0), "MARKER is away for the word that stands on its place");
+            Assert.That(Texts(Net.DrawOn), Does.Contain("ENEMY HERE").And.Contain("PUSH NOW").And.Contain("FALL BACK").And.Contain("NEED BACKUP"));
+            source.Up(3);
+            Frame();
+            Assert.That(Net.QuickBubble, Is.Not.Null, "let go without a push: the panel");
+            Assert.That(Texts(Net.DrawOn), Does.Not.Contain("PUSH NOW"));
+            Assert.That(DiscsAt(At("marker")), Is.GreaterThan(0), "back again");
+        }
+
+        /// How many discs are drawn round `c` now.
+        int DiscsAt(Vector2 c)
+        {
+            var canvas = new RecordingCanvas(new HalfEm());
+            Net.DrawOn(canvas);
+            int n = 0;
+            foreach (CanvasCall k in canvas.Calls)
+                if (k.Op == "draw_circle" && ((Vector2)k["position"] - c).magnitude < 0.5f)
+                    n++;
+            return n;
+        }
+
+        sealed class Seer : FakeControls, IHudPlayerView
+        {
+            public bool Wall;
+            public IFighterView SpectatingNow() => null;
+            public GDict KitAtDeath => new GDict();
+            public bool CanSee(Vector3 point) => !Wall;
+            public double LastShotTime => -99.0;
+            public Vector3[] GrenadeArc() => new Vector3[0];
+            public Vector3 ArcNormal => Vector3.up;
+        }
+
+        /// MARKER on an enemy marks him, and says ENEMY HERE with it; behind a wall he is not marked, and somebody else's mark with the
+        /// phrase within a second is an enemy's too: gone after 8 seconds, where a place's mark stays.
+        [Test]
+        public void MarkerOnAnEnemyMarksHim()
+        {
+            var me = new Seer { FighterNow = new FakeFighter { Name = "Me" } };
+            Camera cam = MakeCamera();
+            cam.transform.position = new Vector3(0f, 1.5f, -3f);
+            me.CameraNow = cam;
+            var foe = new FakeFighter { Name = "Rex", At = new Vector3(0.6f, 0f, 20f) };
+            arena.FightersNow.Add(foe);
+            player = me;
+            Mates();
+            for (int i = 0; i < 20; i++)
+                Frame();
+            Assert.That(Net.FoeInSight(), Is.SameAs(foe), "a little beside the crosshair");
+            Net.PlaceMarker();
+            Assert.That(link.Log, Is.EqualTo(new[] { "SendMarker", "SendQuick 101 TEAM" }), "two messages that exist already");
+            link.Markers.Add(new KeyValuePair<string, Vector3>("me", link.MarkedAt));
+            Frame();
+            Assert.That(Net.Marks, Is.EqualTo(1));
+            Assert.That(Net.Mark(0, out Vector3 at, out Color col), Is.EqualTo(1.0));
+            Assert.That(at, Is.EqualTo(foe.At));
+            Assert.That(col, Is.EqualTo(UiKit.DANGER));
+            Net.Tick(8.1);
+            Assert.That(Net.Mark(0, out _, out _), Is.EqualTo(0.0), "he is long gone from there");
+            // he is not: marked again where he lies, twice
+            for (int i = 0; i < 2; i++)
+            {
+                Net.PlaceMarker();
+                link.Markers[0] = new KeyValuePair<string, Vector3>("me", link.MarkedAt);
+                Frame();
+                Assert.That(Net.Mark(0, out at, out col), Is.EqualTo(1.0), "the same place, marked again");
+                Assert.That(Vector3.Distance(at, foe.At), Is.LessThan(0.03f));
+                Net.Tick(8.1);
+                Assert.That(Net.Mark(0, out _, out _), Is.EqualTo(0.0));
+            }
+            // a mate's: the phrase first, then the mark; another's mark alone is a place's
+            link.Say(HudNetRules.QuickText(HudNet.ENEMY_HERE), "m2", true);
+            link.Markers.Clear();
+            link.Markers.Add(new KeyValuePair<string, Vector3>("m2", new Vector3(4f, 0f, 9f)));
+            link.Markers.Add(new KeyValuePair<string, Vector3>("m3", new Vector3(-4f, 0f, 9f)));
+            Net.Tick(0.4);
+            Net.Mark(0, out _, out Color his);
+            Net.Mark(1, out _, out Color place);
+            Assert.That(his, Is.EqualTo(UiKit.DANGER));
+            Assert.That(place, Is.Not.EqualTo(UiKit.DANGER));
+            // both limits: the marker's wait sends nothing
+            link.Log.Clear();
+            link.Answer = "WAIT";
+            Net.PlaceMarker();
+            Assert.That(link.Log, Is.EqualTo(new[] { "SendMarker" }));
+            link.Answer = "";
+            me.Wall = true;
+            for (int i = 0; i < 20; i++)
+                Frame();
+            Assert.That(Net.FoeInSight(), Is.Null, "behind a wall");
+            me.Wall = false;
+            foe.At = new Vector3(9f, 0f, 20f);
+            for (int i = 0; i < 20; i++)
+                Frame();
+            Assert.That(Net.FoeInSight(), Is.Null, "far beside it");
         }
 
         [Test]

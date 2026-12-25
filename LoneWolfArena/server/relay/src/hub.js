@@ -134,7 +134,7 @@ export const LOBBY_BURST = 10; // at once
 export const SLOW_PER_S = 8 * 1024;
 export const SLOW_BURST = 128 * 1024; // at once
 export const SLOW_EACH = 256; // what a message counts beside its payload: its topic and what is around each one
-export const MAX_RETAINED = 5000; // retained messages in all
+export const MAX_RETAINED = 40000; // retained messages in all: a card of every account of a week, and what waits for who is away (raise it before max_accounts)
 export const MAX_RETAINED_PAYLOAD = 8 * 1024; // bytes of one retained message (a card is at most 4096)
 export const MAX_RETAINED_PER_ID = 128; // retained messages one account may have written
 export const SAME_MS = HOUR; // a retained message that is stored as it is already is written again only after this
@@ -915,9 +915,8 @@ export function makeHub(Base) {
         if (now - had.at < SAME_MS && same(new Uint8Array(had.payload), payload)) return cost;
       } else {
         if (this.count === null) {
-          const all = sql.exec('SELECT COUNT(*) AS n FROM retained');
-          this.count = all.one().n;
-          cost += costOf(all);
+          // (counted once for everybody: nobody's own budget pays for it)
+          this.count = sql.exec('SELECT COUNT(*) AS n FROM retained').one().n;
         }
         if (this.count >= MAX_RETAINED) return cost;
         const mine = sql.exec('SELECT COUNT(*) AS n FROM retained WHERE substr(topic, -32) = ?', topic.slice(-32));

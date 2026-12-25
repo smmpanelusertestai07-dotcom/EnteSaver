@@ -111,6 +111,17 @@ namespace WolfArena.Game
                     ball = Mathf.Min(ball, line + ROOM_MARGIN);
             }
             bool cut = !Moved(frameS);
+            if (Sighted)
+            {
+                // through a 2x sight: at the gun with the first picture (after it the arm swings out as from a wall), nearer where a
+                // wall is at his shoulder
+                DrawnLength = Mathf.Clamp(Mathf.Min(ball, line), 0f, SCOPE_DIST);
+                pulled = free - DrawnLength;
+                inSpeed = outSpeed = letPass = 0f;
+                atWall = false;
+                Camera.transform.position = springOrigin + springBack * DrawnLength;
+                return;
+            }
             float drawn = Mathf.Max(free - pulled, 0f), stop = free;
             bool comes = false;
             if (line < free - FREE_BY)

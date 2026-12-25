@@ -178,6 +178,8 @@ namespace WolfArena.Net.Protocol.Match
         readonly byte[] pong = new byte[MatchProtocol.PingBytes];
         readonly byte[] ready = new byte[MatchProtocol.ReadyBytes];
         readonly byte[] pick = new byte[MatchProtocol.PickBytes];
+        readonly byte[] take = new byte[MatchProtocol.TakeBytes];
+        readonly byte[] drop = new byte[MatchProtocol.DropBytes];
         readonly byte[] leave = new byte[MatchProtocol.LeaveBytes];
         readonly byte[][] inputs = new byte[MatchProtocol.MaxInputTicks + 1][];
 
@@ -487,6 +489,20 @@ namespace WolfArena.Net.Protocol.Match
         {
             MatchCodec.WritePick(pick, gun);
             return Send(pick);
+        }
+
+        /// TAKE 0x08: the thing on the ground with this number (the big map).
+        public bool SendTake(ushort thing)
+        {
+            MatchCodec.WriteTake(take, thing);
+            return Send(take);
+        }
+
+        /// DROP 0x09: one of these put down (the big map).
+        public bool SendDrop(MatchDrop what)
+        {
+            MatchCodec.WriteDrop(drop, what);
+            return Send(drop);
         }
 
         /// The packer's INPUT 0x02 (IMatchInputSink), sent as one frame when it is an INPUT's layout: type 0x02, a count

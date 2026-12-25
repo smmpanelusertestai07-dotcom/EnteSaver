@@ -92,7 +92,7 @@ namespace WolfArena.UI.Tests
                 string who = "seat " + i + (i < size ? ", a teammate" : ", the other team");
                 UiButton report = ReportOn(s, i);
                 Assert.That(report, Is.Not.Null, who);
-                Assert.That(report.text, Is.EqualTo("REPORT"));
+                Assert.That((report.text, report.Q("ReportDraw") != null), Is.EqualTo(("", true)), "a flag, no word");
                 report.EmitPressed();
                 ReportSheet sheet = ReportHooks.Current;
                 Assert.That(sheet, Is.Not.Null, who);
@@ -158,7 +158,7 @@ namespace WolfArena.UI.Tests
                 window.LayOut();
             Assert.That(new PageTexts(s).Faults(), Is.Empty, "every name, number and button is read whole");
             Rect tables = s.Q("TeamTables").worldBound;
-            Assert.That(tables.width, Is.EqualTo(Mathf.Min(w - 80f, 1120f + 2f * ResultsScreen.REPORT_W)), "the room it takes comes from beside the tables, where there is some");
+            Assert.That(tables.width, Is.EqualTo(Mathf.Min(w - 24f, 1120f + 4f * ResultsScreen.REPORT_W)), "the room it takes comes from beside the tables, where there is some");
             Assert.That(tables.center.x, Is.EqualTo(w * 0.5f).Within(1f), "in the middle");
             float above = 0f;
             for (int i = 0; i < 2 * size; i++)
@@ -174,6 +174,10 @@ namespace WolfArena.UI.Tests
                     continue;
                 Rect b = report.worldBound, r = row.worldBound;
                 Assert.That(b.width >= 64f && b.height >= 44f, Is.True, who + ": " + b.size + " for a finger");
+                UiButton plus = row.Q<UiButton>("AddRow");
+                Assert.That(plus, Is.Not.Null, who + ": the plus stands before it");
+                Assert.That(plus.worldBound.size, Is.EqualTo(b.size), who + ": both signs are as large");
+                Assert.That(plus.worldBound.xMin >= row.Q("Value_" + last).worldBound.xMax && plus.worldBound.xMax < b.xMin, Is.True, who);
                 Assert.That(b.xMin >= row.Q("Value_" + last).worldBound.xMax && b.xMax <= r.xMax && b.yMin >= r.yMin && b.yMax <= r.yMax, Is.True,
                     who + ": after the last number, in its row: " + b + " in " + r);
                 if (i != size)

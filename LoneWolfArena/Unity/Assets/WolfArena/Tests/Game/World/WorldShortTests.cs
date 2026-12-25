@@ -494,13 +494,7 @@ namespace WolfArena.Game.Tests.World
         {
             using (var b = new Built(MapStyle.Of(MapStyle.CARGO_CAGE)))
             {
-                Vector4 to = Shader.GetGlobalVector(WorldShort.FillDirId), light = Shader.GetGlobalVector(WorldShort.FillLightId);
-                Vector3 want = -b.Map.Fill.transform.forward;
-                Assert.That(new[] { to.x, to.y, to.z }, Is.EqualTo(new[] { want.x, want.y, want.z }).Within(1e-6f), "towards it");
-                Color c = b.Map.Fill.color.linear;
-                float e = b.Map.Fill.intensity;
-                Assert.That(new[] { light.x, light.y, light.z }, Is.EqualTo(new[] { c.r * e, c.g * e, c.b * e }).Within(1e-6f), "its light");
-                Assert.That(light.x + light.y + light.z, Is.GreaterThan(0.01f), "it has some");
+                TheNumbersAre(b.Map.Fill);
                 for (int g = 0; g < 4; g++)
                 {
                     b.Map.ApplyQuality(g);
@@ -511,6 +505,43 @@ namespace WolfArena.Game.Tests.World
                 b.Map.ApplyQuality(0);
                 Assert.That(b.Map.Fill.enabled, Is.True, "the way back");
             }
+        }
+
+        /// Each hall has its own: the second one's is not that of the hall that stood before it (the warm-up's, or an earlier match's).
+        [Test]
+        public void TheFillLight_IsTheHallsOwn()
+        {
+            Vector3 before;
+            using (var first = new Built(MapStyle.Of(MapStyle.CARGO_CAGE)))
+                before = first.Map.Fill.transform.forward;
+            var parent = new GameObject("WorldShortTests second hall");
+            using (GodotRow.Use(MapStyle.Of(MapStyle.COACH_SHED)))
+            {
+                var second = new CoachShedBuilder();
+                try
+                {
+                    second.Build(parent.transform);
+                    TheNumbersAre(second.Fill);
+                    Assert.That(Vector3.Angle(before, second.Fill.transform.forward), Is.GreaterThan(30f), "(it comes from another side)");
+                }
+                finally
+                {
+                    second.Dispose();
+                    Object.DestroyImmediate(parent);
+                }
+            }
+        }
+
+        // the short programs' numbers are this lamp's
+        static void TheNumbersAre(Light fill)
+        {
+            Vector4 to = Shader.GetGlobalVector(WorldShort.FillDirId), light = Shader.GetGlobalVector(WorldShort.FillLightId);
+            Vector3 want = -fill.transform.forward;
+            Assert.That(new[] { to.x, to.y, to.z }, Is.EqualTo(new[] { want.x, want.y, want.z }).Within(1e-6f), "towards it");
+            Color c = fill.color.linear;
+            float e = fill.intensity;
+            Assert.That(new[] { light.x, light.y, light.z }, Is.EqualTo(new[] { c.r * e, c.g * e, c.b * e }).Within(1e-6f), "its light");
+            Assert.That(light.x + light.y + light.z, Is.GreaterThan(0.01f), "it has some");
         }
 
         /// The shaders' text has the twins' formulas and numbers.

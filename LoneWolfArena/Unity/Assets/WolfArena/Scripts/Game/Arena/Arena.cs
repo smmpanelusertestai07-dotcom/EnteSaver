@@ -249,6 +249,9 @@ namespace WolfArena.Game
         /// </summary>
         public GVec3 ZoneFinal { get; private set; }
 
+        /// <summary>The same for the HUD's small map (Unity space); null outside a counted fight.</summary>
+        public Vector3? ZoneGoal => Phase == ArenaPhase.Fight && !Practice ? GodotSpace.ToUnity(ZoneFinal) : (Vector3?)null;
+
         /// <summary>_zone_mesh: the flood round the safe zone (_build_zone: the world lane's ZoneWall), shown in a counted fight.
         /// </summary>
         public ZoneWall ZoneWall { get; private set; }
@@ -280,7 +283,8 @@ namespace WolfArena.Game
         /// against the bot, or the uncounted one (`warmUp`: see WarmUp and the other Create).
         /// </summary>
         public static Arena Create(Transform parent, IMapBuilder map, Camera camera, IHud hud = null,
-            bool practice = true, bool warmUp = false) => Create(parent, map, WorldFor(map), camera, hud, practice, warmUp);
+            bool practice = true, bool warmUp = false, bool lesson = false) =>
+            Create(parent, map, WorldFor(map), camera, hud, practice, warmUp, lesson);
 
         /// <summary>
         /// An arena under `parent` on `map` (built here, and freed with the arena when it is IDisposable) whose boxes as
@@ -294,7 +298,7 @@ namespace WolfArena.Game
         /// practice until then.
         /// </summary>
         public static Arena Create(Transform parent, IMapBuilder map, MotionWorld world, Camera camera, IHud hud = null,
-            bool practice = true, bool warmUp = false)
+            bool practice = true, bool warmUp = false, bool lesson = false)
         {
             if (map == null)
                 throw new ArgumentNullException(nameof(map));
@@ -319,6 +323,7 @@ namespace WolfArena.Game
             arena.ZoneStartRadius = ZoneStartFor(map.MapRect, map.ZoneStartRadius, arena.Online);
             arena.Practice = practice && !arena.Online;
             arena.WarmUp = warmUp && !practice && !arena.Online;
+            arena.Lesson = lesson && !practice && !warmUp && !arena.Online;     // (Arena.Lesson.cs)
             arena.Mode = arena.Online ? "lonewolf" : "training";
             arena.ModeName = GameState.RECORD_MODES[arena.Mode];        // Game.mode_name(mode)
             if (game != null)
@@ -407,8 +412,9 @@ namespace WolfArena.Game
         // OnFighterDied).
         void SpawnFighters(Camera camera)
         {
+            tryGun = TakeTryGun();
             if (TeamSpawnFighters(camera)) return;      // DUO / SQUAD (Arena.CreateTeam): Arena.Team.cs
-            string pick = LastPick();
+            string pick = tryGun.Length != 0 ? tryGun : LastPick();
             if (!Weapons.DEFS.ContainsKey(pick))
                 pick = Weapons.DEFAULT_PICK;
             Player = Player.Create(transform, camera, World);
@@ -425,7 +431,7 @@ namespace WolfArena.Game
             Bot.DisplayName = botName;
             Bot.ResetForRound(Map.SpawnB, Map.SpawnBYaw);
             Bot.SetLoadout(pick);
-            Bot.Configure(BotLevel(), Player);         // bot.configure(Game.settings.difficulty, player)
+            Bot.Configure(BotLevel(), Player, FirstBot());     // bot.configure(Game.settings.difficulty, player)
             Bot.HoldFire = true;
             Bot.Frozen = true;
             if (Practice)
@@ -444,11 +450,26 @@ namespace WolfArena.Game
             NetSpawned();                       // online: the guest's ends, the opponent; _rules_to_fighters
         }
 
-        // int(Game.settings.difficulty): the bot's level, 0 EASY, 1 NORMAL, 2 HARD (a warm-up's: SearchBehind.BotLevel)
+        // int(Game.settings.difficulty): the bot's level, 0 EASY, 1 NORMAL, 2 HARD (a warm-up's: SearchBehind.BotLevel); a
+        // new player's is EASY until his first match won (GameState.BotLevel: Core.Rules' BotLadder)
         long BotLevel()
         {
-            long level = GV.Int(Setting("difficulty"));
+            if (Lesson)
+                return 0L;                  // (the led round's page says 1 EASY BOT, also to who plays it again with HARD ones set)
+            long level = Services.TryGet<GameState>(out var game) ? game.BotLevel() : GV.Int(Setting("difficulty"));
             return WarmUp ? WolfArena.Game.Online.SearchBehind.BotLevel(level) : level;
+        }
+
+        // The bot across from a new player is the first bot (BotRules.FIRST) until he has won three rounds against bots, and so is
+        // the led round's, whoever plays it. Asked when a match begins and before each of its rounds.
+        bool FirstBot() => Lesson || !Online && Services.TryGet<GameState>(out var game) && game.FirstBot();
+
+        // A round against bots is over: won by the player's side it counts for his first steps (a warm-up's too; not the
+        // dummy's, nor a match that is void).
+        void CountBotRound(bool won)
+        {
+            if (won && !Practice && !Online && !invalid && Services.TryGet<GameState>(out var game))
+                game.CountBotRound();
         }
 
         // died(victim, killer, headshot) -> _on_fighter_died: the fighters are the round flow's IFighterViews (a null
@@ -513,6 +534,7 @@ namespace WolfArena.Game
         void StartPrep()
         {
             if (TeamStartPrep()) return;                // DUO / SQUAD: Arena.Team.cs
+            if (LessonStarts()) return;                 // the led first round: Arena.Lesson.cs
             EliminatedBy = new GDict();
             downCause.Clear();
             NetPrep();                          // the round's deaths and items used, the room's rules (_apply_room_rules)
@@ -528,11 +550,14 @@ namespace WolfArena.Game
             PickNote = "";
             botPickT = -1.0;
             repickOpen = false;                 // (a new prep: no panel of the dummy's CHANGE GUN is up)
-            string forced = pickRound && !Practice ? ForcedPick() : "";
+            string forced = pickRound && !Practice ? ForcedPick() : tryGun;
+            tryGun = "";                        // (once: the training's next prep starts with the panel)
             if (forced != "" && Weapons.DEFS.ContainsKey(forced))
             {
                 ApplyPick(forced);
                 PickNote = "WEAPON: " + Weapons.DEFS[forced].Name;
+                if (Practice)
+                    PickIsOver();               // (nothing to wait for: the gate opens as after a pick)
             }
             else if (pickRound)
             {
@@ -559,8 +584,8 @@ namespace WolfArena.Game
             {
                 PickNote = "WEAPON: " + Player.Gun().Def.Name;
             }
-            if (RoundIndex == 1 && ProfileMatches() < 1 && Hud != null)       // (the profile's first match only)
-                Hud.TipsTime = 9f;
+            if (Hud != null && HudTips.Due(RoundIndex, ProfileMatches()))       // (the profile's first two matches)
+                Hud.TipsTime = HudTips.SECONDS;
             Mark("prep started");
         }
 
@@ -589,10 +614,12 @@ namespace WolfArena.Game
         {
             if (standsStill)
                 return;                                 // (StandStill: Arena.Round.cs)
+            sounds.Tick(delta);
             if (Player != null)
                 EmotesTick(delta);                      // (Arena.Emotes.cs)
             CheckBeforeTheMatch();
             if (TeamTick(delta)) return;                // DUO / SQUAD: Arena.Team.cs
+            if (LessonTick(delta)) return;              // the led first round: Arena.Lesson.cs
             if (worldBarriers && MapWorld.BarriersOn(World) != barriersWanted)
                 MapWorld.SetBarriers(World, barriersWanted);
             NetPhysics(delta);                  // the room's rules; online the player's state (or "back") goes out
@@ -930,15 +957,22 @@ namespace WolfArena.Game
         /// </summary>
         public Vector3 DummySpot()
         {
+            return ClearSpot(GodotSpace.ToGodot(Map.SpawnA), Map.SpawnAYaw, DUMMY_SIDES, DUMMY_DISTS, out Vector3 spot) ? spot
+                : GodotSpace.ToUnity(ClosestNavPoint(ZoneCenterGodot));
+        }
+
+        // dummy_spot's search: the first place on the floor of `from` (Godot space) where a figure can stand and is seen whole
+        // from there, at `sides` degrees from straight ahead of `yaw` and `dists` metres away, in their order.
+        bool ClearSpot(GVec3 from, float yaw, IReadOnlyList<double> sides, IReadOnlyList<double> dists, out Vector3 spot)
+        {
             Physics.SyncTransforms();        // (the map's colliders as they stand now)
-            GVec3 from = GodotSpace.ToGodot(Map.SpawnA);
             GVec3 eye = from + Up((float)FighterMotion.EYE_HEIGHT);
-            GVec3 ahead = TurnY(new GVec3(0f, 0f, -1f), Map.SpawnAYaw);
+            GVec3 ahead = TurnY(new GVec3(0f, 0f, -1f), yaw);
             GVec3 across = TurnY(ahead, (float)(Math.PI * 0.5));
             IReadOnlyList<Collider> skip = Map.BarrierBodies();
-            foreach (double side in DUMMY_SIDES)
+            foreach (double side in sides)
             {
-                foreach (double dist in DUMMY_DISTS)
+                foreach (double dist in dists)
                 {
                     GVec3 want = from + TurnY(ahead, (float)(side * (Math.PI / 180.0))) * (float)dist;
                     GVec3 at = ClosestNavPoint(want);
@@ -950,10 +984,14 @@ namespace WolfArena.Game
                     if (!Ray(at + Up(1.2f), at + Up(-1.8f), skip, out GVec3 feet) || Math.Abs((double)feet.y - from.y) > FLOOR_LEVEL)
                         continue;
                     if (InSight(eye, feet, across, skip))
-                        return GodotSpace.ToUnity(feet);
+                    {
+                        spot = GodotSpace.ToUnity(feet);
+                        return true;
+                    }
                 }
             }
-            return GodotSpace.ToUnity(ClosestNavPoint(ZoneCenterGodot));
+            spot = default;
+            return false;
         }
 
         // dummy_spot's sight check: every point of the figure standing at `feet` seen from `eye` (the first blocked one
@@ -1213,6 +1251,19 @@ namespace WolfArena.Game
             Services.TryGet<GameState>(out var game) && game.Settings.TryGetValue("last_pick", out object v) && v is string id
                 ? id
                 : Weapons.DEFAULT_PICK;
+
+        // The gun the page GUNS wants to try (GameState.TryGun), taken once at the match's start: against the dummy it is in hand
+        // from the first prep on, without the pick panel, and never kept as this player's own pick. "": none, or one that is no gun.
+        string tryGun = "";
+
+        string TakeTryGun()
+        {
+            if (!Services.TryGet<GameState>(out var game))
+                return "";
+            string id = game.TryGun;
+            game.TryGun = "";
+            return Practice && Weapons.GunIds().Contains(id) ? id : "";
+        }
 
         // forced_pick(): a custom room's gun for this pick round without the pick panel (RoomRules.ForcedGun: its fixed gun
         // or one drawn), "" for the panel; offline the draw is the arena's _rng's (online the match's seed: Arena.Net.cs).

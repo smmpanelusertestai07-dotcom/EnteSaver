@@ -466,8 +466,8 @@ describe('--live', () => {
   test('the tables as they are now, in one question, with every account where the weekly copy had no room for them', () => inFolder(async (dir) => {
     const env = backupEnv();
     seed(env.DB, 0, 20);
-    // (a player's public key makes an account's row as long as this)
-    for (let i = 20; i < 1520; i++) insertRow(env.DB, 'accounts', { ...rowOf(env.DB, 'accounts', i), pk: `${i} ${'k'.repeat(440)}` });
+    // (1,500 rows as long as five times as many players' would be: more than a weekly run has room for)
+    for (let i = 20; i < 1520; i++) insertRow(env.DB, 'accounts', { ...rowOf(env.DB, 'accounts', i), pk: `${i} ${'k'.repeat(3500)}` });
     await cronAt(env, sunday(2));
     const [week] = rowsOf(env.BACKUP, 'SELECT state, manifest FROM backup_runs');
     assert.equal(week.state, 'partial');
@@ -514,11 +514,24 @@ describe('--live', () => {
     row('ledger', 1, { pid: 'a', kind: 'start', d: 50 });
     row('ledger', 2, { pid: 'a', kind: 'fee', d: -10 });
     const seal = async (name) => (await run(['seal', keys.open, join(dir, name), '--live'], { wrangler })).said;
-    assert.match(await seal('one'), /^ {2}COINS +the players hold 40 \(15 of them DIAMONDS\), rooms under way 10, the book says 50: it fits$/m);
+    assert.match(await seal('one'), /^ {2}COINS +the players hold 40 \(15 of them DIAMONDS\), rooms under way 10, cups 0, the book says 50: it fits$/m);
     const file = join(dir, 'one', 'copy-2027-01-03-1053.sealed');
     assert.match((await run(['open', file, keys.secret])).said, /^ {2}COINS +the players hold 40 .* it fits, as sealed$/m);
     env.DB.db.exec("UPDATE accounts SET coins = 41 WHERE id = 'a'");
     assert.match(await seal('two'), /^ {2}COINS +the players hold 41 .*, the book says 50: it does NOT fit/m);
+    // a cup: two entries of 10, then 18 of them its prize and 2 the game's part
+    env.DB.db.exec("UPDATE accounts SET coins = 20 WHERE id = 'a'");
+    row('ledger', 3, { pid: 'a', kind: 'fee', d: -20 });
+    row('cup_book', 1, { cid: 'c', pid: 'a', kind: 'in', amount: 20 });
+    assert.match(await seal('three'), /players hold 20 .*, rooms under way 10, cups 20, the book says 50: it fits$/m);
+    env.DB.db.exec("UPDATE accounts SET coins = 38 WHERE id = 'a'");
+    row('ledger', 4, { pid: 'a', kind: 'prize', d: 18 });
+    row('cup_book', 2, { cid: 'c', pid: 'a', kind: 'prize', amount: 18 });
+    row('cup_book', 3, { cid: 'c', pid: '', kind: 'house', amount: 2 });
+    assert.match(await seal('four'), /players hold 38 .*, cups 2, the book says 50: it fits$/m);
+    // a database that has no cups yet
+    env.DB.db.exec("DROP TABLE cup_book; DELETE FROM ledger WHERE kind != 'start'; DELETE FROM entries; UPDATE accounts SET coins = 50 WHERE id = 'a'");
+    assert.match(await seal('five'), /players hold 50 .*, rooms under way 0, the book says 50: it fits$/m);
   }));
 });
 

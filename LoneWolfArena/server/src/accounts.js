@@ -1,6 +1,6 @@
 // Accounts: status, hello (creates the account: the welcome bonus; daily coins), me, the lobby poll,
 // recovery.
-import { API_VERSION, DAILY_COINS, LEDGER_SHOWN, PK_MAX, RECOVERY_KEEP, START_COINS, returnCredit, testMode } from './config.js';
+import { API_VERSION, DAILY_COINS, LEDGER_SHOWN, MOVED_BAN, PK_MAX, RECOVERY_KEEP, START_COINS, returnCredit, testMode } from './config.js';
 import { apiLimits } from './limits.js';
 import { ACCOUNT_SQL, authHeaders, authenticate, checkAhead, keyFor, missingSql, present, readAccount, signedText, take, verifySig } from './auth.js';
 import { invitesStatement, card } from './challenges.js';
@@ -215,7 +215,9 @@ const MINE = Object.freeze({ mine: true });
 // old account keeps its own: an order of it paid later adds to both, src/pay.js credit), so a
 // player who bought on an old phone may still withdraw after restoring. The old account's gift
 // switches (accounts.gift_block, set in the admin panel; src/gift.js) carry over the same way: the
-// caller's account keeps its own and gets the old one's too. 404 "code"
+// caller's account keeps its own and gets the old one's too. So do the old account's bans, with their
+// reasons and ends: the owner's that hold now, and the automatic ones that were not lifted (an ended
+// one still counts for the number of the next: src/match.js earlierBans). 404 "code"
 // (no such code), 409 "self" (the caller's own code), 409 "busy" (that account is in a live
 // challenge), 409 "busy" {mine: true} (the caller's own account is: its fee is held there).
 // ONE WELCOME BONUS PER PLAYER (the owner's rule, 5 Dec 2026): when the old account ever had a
@@ -305,6 +307,17 @@ export async function recover(cx) {
         WHERE id = ?3 AND ${moved} AND EXISTS (SELECT 1 FROM ledger WHERE n = (SELECT MAX(n) FROM ledger)
           AND pid = ?3 AND kind = 'bonus' AND ref = ?1 AND at = ?4 AND d < 0)`)
       .bind(old.id, op, acct.id, now),
+    // its bans (copies: MOVED_BAN), in their order
+    db
+      .prepare(`INSERT INTO match_actions (report, account, at, reason, level, until, evidence, room)
+        SELECT '${MOVED_BAN}' || ?2 || ':' || id, ?3, at, reason, level, until, evidence, room FROM match_actions
+        WHERE account = ?1 AND level > 0 AND lifted = 0 AND ${moved} ORDER BY id`)
+      .bind(old.id, op, acct.id),
+    db
+      .prepare(`INSERT INTO player_bans (account, at, until, reason, note, admin, op)
+        SELECT ?3, at, until, reason, note, admin, '${MOVED_BAN}' || ?2 || ':' || id FROM player_bans
+        WHERE account = ?1 AND lifted = 0 AND (until = 0 OR until > ?4) AND ${moved} ORDER BY id`)
+      .bind(old.id, op, acct.id, Math.floor(now / 1000)),
     // a closed account's key is never handed back (restore.js)
     db.prepare(`DELETE FROM restores WHERE pid = ?1 AND ${moved}`).bind(old.id, op),
     ...(supportOn(await cfgOf(cx)) ? [moveTickets(db, old.id, op, acct.id)] : []),

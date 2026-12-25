@@ -664,7 +664,7 @@ namespace WolfArena.UI.Tests
             for (int i = 0; i < 180; i++)
                 Frame(ld, loads, ++k);
             Assert.That(ld.Done, Is.True, "the boot screen ran on (_boot_tour: LoadingTests)");
-            Assert.That(ld.Text.text, Is.EqualTo(Loading.LAST_STATUS));
+            Assert.That(ld.Text.text, Is.EqualTo(Loading.PctText(ld.Stand)));
             Assert.That(ld.Leaving, Is.False, "held for the tour");
             Assert.That(flow.Calls, Is.Empty);
         }

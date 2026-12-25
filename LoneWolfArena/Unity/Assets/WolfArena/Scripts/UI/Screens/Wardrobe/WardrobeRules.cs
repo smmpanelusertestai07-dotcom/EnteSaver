@@ -179,7 +179,7 @@ namespace WolfArena.UI
         });
 
         /// <summary>
-        /// game.gd LOBBY_POSES: what WARDROBE > LOBBY POSE offers, "" the game's own (STAND TALL), "random" a gesture now
+        /// game.gd LOBBY_POSES: what WARDROBE > LOBBY POSE offers, "" the game's own (AT EASE), "random" a gesture now
         /// and then: the profile's own list (GameState.LOBBY_POSES), so a saved RANDOM is kept at the next load.
         /// </summary>
         public static readonly ReadOnlyCollection<string> LOBBY_POSES = GameState.LOBBY_POSES;
@@ -197,11 +197,12 @@ namespace WolfArena.UI
                 {
                     {
                         "lobby", Poses(
-                            ("", "STAND TALL", "Tall and calm, eyes front."),
+                            ("", "AT EASE", "The weight on one leg, arms loose."),
                             ("random", "RANDOM", "A new gesture now and then."),
                             ("lobby_hip", "HAND ON HIP", "A hand on the hip."),
                             ("lobby_shift", "WEIGHT SHIFT", "From one foot to the other."),
-                            ("lobby_look", "LOOK AROUND", "A look round the yard."))
+                            ("lobby_look", "LOOK AROUND", "A look round the yard."),
+                            (CharacterClips.STANCE, "STAND TALL", "Tall and calm, eyes front."))
                     },
                     {
                         "victory", Poses(
@@ -236,12 +237,13 @@ namespace WolfArena.UI
         /// <summary>
         /// game.gd lobby_pose_clip(v): "What a LOBBY POSE value (LOBBY_POSES) has the hero do
         /// (CharacterModel.pose_choice): "" stands tall (CharacterModel.STANCE), "random" makes a random gesture now and
-        /// then (""), a gesture clip is itself."
+        /// then (""), a gesture clip is itself." Not as Godot: "" stands at ease (CharacterClips.EASY), and STAND TALL has an id
+        /// of its own, its clip's.
         /// </summary>
         public static string LobbyPoseClip(string v)
         {
             if (string.IsNullOrEmpty(v))
-                return CharacterClips.STANCE;
+                return CharacterClips.EASY;
             return string.Equals(v, "random", StringComparison.Ordinal) ? "" : v;
         }
 

@@ -1013,8 +1013,14 @@ namespace WolfArena.Net.Protocol
                 RoomGuest = new GDict { { "id", from }, { "name", who != "" ? who : "PLAYER" } };   // (the 1 vs 1's other player)
             }
             var msg = new GDict { { "t", "rin" }, { "from", MyId }, { "code", RoomCode } };
-            if (slots && !GroupHas(from))
+            if (slots)
+            {
+                // [C#] Also one who is in the roster still: his game was ended and he joins again. Only what this host signs after
+                // its YES ("hn") counts with him, so the roster, which is the same for the others, is signed anew.
+                if (GroupHas(from))
+                    Grp.Erase("ct");
                 msg = RoomYes(pk, key, newReader);
+            }
             RoomAnswer(from, AnswerWv(msg, true), an);
             if (fresh)
                 RoomChanged?.Invoke();

@@ -421,8 +421,8 @@ namespace WolfArena.UI.Hud.Tests
             bool Red() => Same(At(Vector2.zero), HudCross.HOT);
 
             Look();
-            Assert.That(Same(At(Vector2.zero), HudCross.REST), "nobody in it: a cream bead");
-            Assert.That(Seen(Way(45.0), HudCross.REST, 0f, 12f).y, Is.EqualTo(3.0).Within(0.4), "4 pixels of 960 from its middle to its edge");
+            Assert.That(Same(At(Vector2.zero), UiKit.GOLD), "nobody in it: a marigold bead");
+            Assert.That(Seen(Way(45.0), UiKit.GOLD, 0f, 12f).y, Is.EqualTo(3.0).Within(0.4), "4 pixels of 960 from its middle to its edge");
             Assert.That(At(Way(45.0) * 3.9f).g, Is.LessThan(0.3f), "ink round it");
             player.OnTargetNow = true;
             Look();

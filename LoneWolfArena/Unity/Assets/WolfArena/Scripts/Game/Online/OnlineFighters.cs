@@ -131,7 +131,12 @@ namespace WolfArena.Game.Online
             Visible = GameVisible;
         }
 
-        static ICharacterModel GameModel(Transform parent, string bundle) => CharacterModel.Create(parent, bundle);
+        static ICharacterModel GameModel(Transform parent, string bundle)
+        {
+            CharacterModel m = CharacterModel.Create(parent, bundle);
+            FighterFootShade.Add(m);
+            return m;
+        }
 
         static void GameGait(ICharacterModel m, bool sprint, bool aiming)
         {

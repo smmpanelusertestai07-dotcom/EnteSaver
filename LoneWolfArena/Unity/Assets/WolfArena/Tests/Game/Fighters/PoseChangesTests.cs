@@ -129,8 +129,8 @@ namespace WolfArena.Game.Tests
             new Change { Name = "the fists", Go = t => t.m.PlaySwap("", 0.2f), Takes = 0.2, Gun = false },
             new Change { Name = "from the fists", Before = t => t.m.PlaySwap("", 0.2f), Go = t => t.m.PlaySwap(t.gun, 0.35f), Takes = 0.2 },
             new Change { Name = "a reload", Go = t => t.m.PlayReload(2.4f) },
-            // (a crouch takes a seventh of a second, not a fifth: 7 cm of the 41 in a picture)
-            new Change { Name = "crouching", Go = t => t.stance = Stance.Crouch, Head = 8f, Knee = 7f },
+            // (a crouch takes a seventh of a second, not a fifth: 8 cm of the 56 in a picture, 7 of 41 before it was 15 cm lower)
+            new Change { Name = "crouching", Go = t => t.stance = Stance.Crouch, Head = 8f, Knee = 8.5f },
             new Change { Name = "up from the crouch", Before = t => t.stance = Stance.Crouch, Go = t => t.stance = Stance.Stand, Head = 8f, Knee = 7f, Foot = 5f },
             new Change { Name = "lying down", Go = t => t.stance = Stance.Prone, Head = 11f, Knee = 13f, Foot = 15f, Takes = 0.25 },
             // (his gun goes low as he gets up, and his chest turns along)

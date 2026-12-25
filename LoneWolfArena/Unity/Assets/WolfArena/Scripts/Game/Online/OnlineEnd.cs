@@ -25,12 +25,15 @@
 //                _end_as_ended("MATCH CALLED OFF"): ENDED, no win, no loss ("THE MATCH ENDED"); not counted, "THE MATCH DID
 //                NOT START" and nothing recorded
 //   Lost         the line lost and the way back closed (not back within the room's 30 s, its refusal on the way back:
-//                ROOM_CLOSED, LEFT once the slot is out, the tickets refused), REPLACED (another socket took the slot),
+//                LEFT once the slot is out, the tickets refused), REPLACED (another socket took the slot),
 //                and a match rejoined after the app was closed that did not come back (OnlineMatch.RejoinLost: its seat
 //                never came to the scene, or another room's; or the room's refusal before its WELCOME): arena.gd's
 //                CONNECTION LOST (UI.BAD) "THE MATCH COUNTS AS LEFT" (record_left: LEFT, a defeat; a rejoin's from its
 //                saved note) or "THE MATCH DID NOT START"; the lobby's notice as cloud.gd's rejoin_notice says it once a
 //                way back was tried (a lost line's, or the rejoin's), as arena.gd's otherwise
+//   EndedAway    KICK ROOM_CLOSED for a counted match: the room decided it and closed while this phone was away, so the
+//                phone does not know who won: THE MATCH ENDED "WHILE YOU WERE AWAY", recorded as ENDED (no win, no loss),
+//                never as LEFT
 //   Update       KICK BAD_VERSION, BAD_NUMBERS: ServerApi's UPDATE NEEDED, its text the lobby's notice
 //   RoomFull     KICK ROOM_FULL, ROOM_CLOSED before the match was counted: room_details.gd's ROOM FULL, ROOM CLOSED
 //   RoomClosed
@@ -55,7 +58,7 @@
 // lobby_friends.gd on_lobby_ready).
 // New words (the Godot game has none for a match the room calls off, for one that could not start, nor for a search that ends in
 // the match's scene): CALLED_OFF ("MATCH CALLED OFF"), NOT_STARTED_NOTICE ("The match could not start. Nothing was counted."),
-// NO_MATCH ("NO MATCH FOUND").
+// NO_MATCH ("NO MATCH FOUND"), WHILE_AWAY ("WHILE YOU WERE AWAY") and ENDED_AWAY_NOTICE.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -81,6 +84,7 @@ namespace WolfArena.Game.Online
         NoSeat = 9,         // the search found no seat
         OtherLeft = 10,     // RESULT, the other side left, before the first fight began here
         Tampered = 11,      // this phone's guard found something (arena.gd _on_tampered)
+        EndedAway = 12,     // KICK ROOM_CLOSED once the match was counted: it ended while this phone was away
     }
 
     /// The end of the online match and the ways back (see the file's head).
@@ -101,6 +105,9 @@ namespace WolfArena.Game.Online
         public const string COUNTS_AS_LEFT = "THE MATCH COUNTS AS LEFT";
         public const string DID_NOT_START = "THE MATCH DID NOT START";
         public const string MATCH_ENDED = "THE MATCH ENDED";
+        /// Under MATCH_ENDED, and the lobby's notice, for a match that was over before this phone was back (new: see the file's head).
+        public const string WHILE_AWAY = "WHILE YOU WERE AWAY";
+        public const string ENDED_AWAY_NOTICE = "The match ended while you were away. In your profile it counts as ENDED: no win, no loss.";
         /// team_arena_net.gd's title when the other side left.
         public const string OPPONENT_LEFT = "OPPONENT LEFT";
 
@@ -291,8 +298,8 @@ namespace WolfArena.Game.Online
                     return OnlineEndKind.Banned;
                 if (!counted && kick == MatchKick.RoomFull)
                     return OnlineEndKind.RoomFull;
-                if (!counted && kick == MatchKick.RoomClosed)
-                    return OnlineEndKind.RoomClosed;
+                if (kick == MatchKick.RoomClosed)
+                    return counted ? OnlineEndKind.EndedAway : OnlineEndKind.RoomClosed;
             }
             return OnlineEndKind.Lost;
         }
@@ -337,6 +344,12 @@ namespace WolfArena.Game.Online
                         Say(CALLED_OFF, Color.white, DID_NOT_START);
                         Notice(CALLED_OFF, NOT_STARTED_NOTICE);
                     }
+                    break;
+                case OnlineEndKind.EndedAway:
+                    CallOff();
+                    a?.RecordEnded();
+                    Say(MATCH_ENDED, Color.white, WHILE_AWAY);
+                    Notice(MATCH_ENDED, ENDED_AWAY_NOTICE);
                     break;
                 case OnlineEndKind.Lost:
                     // arena.gd _on_net_ended("connection lost"), or cloud.gd's rejoin_notice once a way back was tried

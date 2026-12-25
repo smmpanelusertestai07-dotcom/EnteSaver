@@ -95,6 +95,10 @@ namespace WolfArena.Net.Protocol.Match
         // READY 0x06: 0 / 1
         public byte Ready;
 
+        // TAKE 0x08: the thing's number; DROP 0x09: MatchDrop
+        public ushort Thing;
+        public byte What;
+
         /// Back to nothing decoded (no ticket held, no tick of an INPUT before).
         public void Reset()
         {
@@ -109,6 +113,8 @@ namespace WolfArena.Net.Protocol.Match
             ViewFrac = 0;
             Time = 0;
             Gun = 0;
+            Thing = 0;
+            What = 0;
             Ready = 0;
         }
     }
@@ -194,6 +200,18 @@ namespace WolfArena.Net.Protocol.Match
             return MatchProtocol.LeaveBytes;
         }
 
+        /// TAKE 0x08 (3 bytes): the thing on the ground with this number (a gun for the one in the hands); the room decides.
+        public static int WriteTake(Span<byte> dst, ushort thing)
+        {
+            Fits(dst, MatchProtocol.TakeBytes, "TAKE");
+            dst[0] = ClientMsg.Take;
+            MatchWire.PutU16(dst, 1, thing);
+            return MatchProtocol.TakeBytes;
+        }
+
+        /// DROP 0x09 (2 bytes): one of these is put down where the fighter stands.
+        public static int WriteDrop(Span<byte> dst, MatchDrop what) => WriteByte(dst, ClientMsg.Drop, (byte)what, "DROP");
+
         static int WriteTime(Span<byte> dst, byte type, uint time, string what)
         {
             Fits(dst, MatchProtocol.PingBytes, what);
@@ -236,6 +254,8 @@ namespace WolfArena.Net.Protocol.Match
                 case ClientMsg.Pick:
                 case ClientMsg.Ready:
                 case ClientMsg.Leave:
+                case ClientMsg.Take:
+                case ClientMsg.Drop:
                     return MatchProtocol.FixedBytes(m.Type);
             }
             throw new ArgumentException("not a message of the phone's: type 0x" + m.Type.ToString("x2", CultureInfo.InvariantCulture), nameof(m));
@@ -254,6 +274,8 @@ namespace WolfArena.Net.Protocol.Match
                 case ClientMsg.Pong: return WritePong(dst, m.Time);
                 case ClientMsg.Pick: return WritePick(dst, m.Gun);
                 case ClientMsg.Ready: return WriteByte(dst, ClientMsg.Ready, m.Ready, "READY");     // the byte as it is
+                case ClientMsg.Take: return WriteTake(dst, m.Thing);
+                case ClientMsg.Drop: return WriteByte(dst, ClientMsg.Drop, m.What, "DROP");         // the byte as it is
                 default: return WriteLeave(dst);
             }
         }
@@ -355,6 +377,20 @@ namespace WolfArena.Net.Protocol.Match
                     byte ready = r.U8();
                     if (!r.Exact) return MatchDecodeError.Malformed;
                     m.Ready = ready;
+                    break;
+                }
+                case ClientMsg.Take:
+                {
+                    ushort thing = r.U16();
+                    if (!r.Exact) return MatchDecodeError.Malformed;
+                    m.Thing = thing;
+                    break;
+                }
+                case ClientMsg.Drop:
+                {
+                    byte what = r.U8();
+                    if (!r.Exact) return MatchDecodeError.Malformed;
+                    m.What = what;
                     break;
                 }
                 case ClientMsg.Leave:

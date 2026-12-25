@@ -15,7 +15,7 @@ namespace WolfArena.App
     /// or the lobby by profile.guest_ok, the 1 vs 1 or a team arena by Game.team_match, both read from the data
     /// lane's GameState when the app has one.
     /// </summary>
-    public sealed class SceneFlow : ISceneFlow
+    public sealed class SceneFlow : ISceneFlow, ISceneComing
     {
         /// <summary>
         /// Off by default. On (a build the integrator wants to open on TRAINING GROUND: today's phone build), LOADING
@@ -37,6 +37,10 @@ namespace WolfArena.App
         /// <summary>Whether a scene is on its way: it was asked for and is not on the screen yet.</summary>
         public bool OnItsWay => loading != null && !loading.isDone;
 
+        /// <summary>How far the scene that was asked for last is loaded (0..1): the boot screen's percent goes on with it. (Unity
+        /// says 0.9 when all is there but the change itself.)</summary>
+        public double Coming => OnItsWay ? Mathf.Clamp01(loading.progress / 0.9f) : 1.0;
+
         /// <summary>The scene on the screen (one of SceneNames).</summary>
         public string Current => SceneManager.GetActiveScene().name;
 
@@ -50,14 +54,17 @@ namespace WolfArena.App
                 api.FollowStorage();
         }
 
-        /// <summary>goto_login: the login until the guest has passed it, the lobby after that (GameScenes).</summary>
+        /// <summary>The page GotoLogin goes to now: the login until the guest has passed it, the lobby after that (GameScenes).</summary>
+        public static string AfterTheBoot => GameScenes.WayOnFromLoading(GameScenes.GuestOk(Game()), TrainingOnly, HasEntry);
+
+        /// <summary>goto_login: to AfterTheBoot.</summary>
         public void GotoLogin()
         {
             bool guestOk = GameScenes.GuestOk(Game());
             string note = GameScenes.WayOnNote(guestOk, TrainingOnly, HasEntry);
             if (note != null)
                 Debug.Log(note);
-            Load(GameScenes.WayOnFromLoading(guestOk, TrainingOnly, HasEntry));
+            Load(AfterTheBoot);
         }
 
         public void GotoLobby() => Load(SceneNames.Lobby);

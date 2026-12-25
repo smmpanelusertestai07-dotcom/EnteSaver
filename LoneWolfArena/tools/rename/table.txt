@@ -778,24 +778,24 @@ why = players are in a hall, not on it
 do = CHANGE
 files = Unity/**
 words = solo
-what = SOLO is 1 VS 1 against a random player online
-becomes = @size:SOLO@ is against a random player online
-why = the notice when a group presses PLAY: the new word says 1 VS 1 already
+what = SOLO is played alone\.
+becomes = @size:SOLO@ is played alone.
+why = the notice when a team presses PLAY
 
 [text: no group in it]
 do = CHANGE
 files = Unity/**
 words = solo
-what = SOLO PLAYS WITHOUT A GROUP
-becomes = @size:SOLO@ IS PLAYED WITHOUT A GROUP
+what = LEAVE TEAM FOR SOLO
+becomes = LEAVE TEAM FOR @size:SOLO@
 why = what stands under the dimmed PLAY then
 
 [text: a group and the match of two]
 do = CHANGE
 files = Unity/**
 words = duo
-what = A GROUP CANNOT PLAY 1 VS 1(?=: EXIT GROUP)
-becomes = A GROUP CANNOT PLAY @size:SOLO@
+what = A team cannot play 1 VS 1(?=\. Leave it)
+becomes = A team cannot play @size:SOLO@
 why = the same, said by the search
 
 [text: who shares the gun]

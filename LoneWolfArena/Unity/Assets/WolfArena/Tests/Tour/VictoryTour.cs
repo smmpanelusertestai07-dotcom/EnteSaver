@@ -19,7 +19,7 @@ namespace WolfArena.Tour.Tests
 
         public static IEnumerator Run(AutoTour at)
         {
-            at.Game.Settings["difficulty"] = 0L;
+            at.Game.PickBotLevel(0);
             yield return at.GotoArena();
             Arena arena = null;
             yield return at.WaitForFight(FIGHT_TRIES, a => arena = a);
