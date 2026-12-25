@@ -36,7 +36,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
         const double PlaceMost = 0.001;     // m: motion_vectors.json's agreement (design MOVEMENT)
         const double SpeedMost = 0.01;      // m/s
         const double WallPlaceMost = 0.01;  // m: where a wall or a ceiling was touched (the file's head)
-        const double CornerKnownMost = 0.05; // m: pressed into a corner, a gap of the two steps (the "corner" test)
+        const double CornerKnownMost = 0.07; // m: pressed into a corner, a gap of the two steps (the "corner" test)
         const double CornerX = -26.191, CornerZ = -2.559;   // the spawn room's corner: the "corner" run's crouch in it
         const double CornerNear = 0.1;      // m: feet this near it (flat) are in that corner (AtCorner)
 
@@ -73,9 +73,11 @@ namespace WolfArena.Net.Protocol.Tests.Match
 
         /// "corner": the stick forward into the spawn room's corner, a jump every 104 ticks, a crouch in every 156. In the
         /// open the step is the room's; pressed into a corner FighterMotion (single precision) and the room's motion.js
-        /// (double) meet one wall or the other a tick sooner or later and part by up to 3.5 cm, held under CornerKnownMost.
-        /// (How far is the beat's doing, not the speed's: over twenty beats it was 2.7 to 6.6 cm, at the run of 4.6 m/s that
-        /// was before 2.2 to 6.8.)
+        /// (double) meet one wall or the other a tick sooner or later and part by some centimetres, held under
+        /// CornerKnownMost. How many is the beat's doing, and any change of the way makes another beat: over twenty beats it
+        /// was 2.7 to 6.6 cm, at the run of 4.6 m/s that was before 2.2 to 6.8, and with the flat pallets as steps (the way
+        /// goes over one of them) over twenty-four beats 2.5 to 5.4. So the limit is what the beats gave, not what this one
+        /// gives.
         /// From a crouch at (-26.191, 0.0008, -2.559) the tick that stands and jumps: both rise free, where Godot's own
         /// move_and_slide hangs on the walls (FighterBodiesGoldenTests, Goldens/Body/body_corner.json).
         [Test]
