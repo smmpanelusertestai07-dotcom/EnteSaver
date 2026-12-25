@@ -561,6 +561,8 @@ namespace WolfArena.UI.Hud
         /// A control with nothing to do now (RELOAD with a full magazine, no medkit left): its glyph's white, of the
         /// button's opacity. Paler than one that works, and still plain to see on a bright floor.
         public const double OFF_GLYPH = 0.62;
+        /// FIRE's ring while it does nothing (the player lies knocked down), of the button's opacity.
+        const double OFF_RING = 0.3;
 
         void DrawButton(ICanvas2D ci, string id, GVec2 vs)
         {
@@ -683,7 +685,7 @@ namespace WolfArena.UI.Hud
                 // FIRE: held, it grows (HudDraw.FIRE_BAND) instead of lighting up; the colours stay.
                 double k = !editorMode ? FireGrowth() : 1.0;
                 Disc(ci, V(c), r * k, glyph, o, false, act, en, gscale, V(goff), HudDraw.FIRE_BG);
-                HudDraw.FireFrame(ci, V(c), r, o, k);
+                HudDraw.FireFrame(ci, V(c), r, en ? o : o * OFF_RING, k);
                 return;
             }
             if (id == "scope" && act)

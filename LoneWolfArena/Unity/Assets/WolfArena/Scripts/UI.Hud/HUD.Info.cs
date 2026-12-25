@@ -563,14 +563,14 @@ namespace WolfArena.UI.Hud
 
         /// hud.gd hp_subject(): whose health the HP block shows: the player while alive (`other` null); out of the
         /// 1 vs 1 round, the fighter the camera follows (`other`); else nobody (false: no HP 0/200 over the ELIMINATED
-        /// BY card, also not in the round break).
+        /// BY card, also not in the round break). Knocked down neither: the bar that takes its place has his life (HudTeam.BarRect).
         public bool HpSubject(out IFighterView other)
         {
             other = null;
             if (player == null)
                 return false;
             if (editorMode || player.Alive)
-                return true;
+                return editorMode || !(HasTeam && Down());
             if (HasTeam)
                 return false;
             other = player.SpectatingNow();
@@ -588,16 +588,6 @@ namespace WolfArena.UI.Hud
         /// The HP block's label, "HP 200/200" (a room's HP 100: "HP 100/100").
         public string HpLabel()
         {
-            if (!editorMode && player != null && player.Alive && Down())
-            {
-                int left = (int)Math.Ceiling(HudTeam.KnockHp(player.Fighter));
-                if (downText == null || left != downLeft)
-                {
-                    downLeft = left;
-                    downText = "DOWN " + GV.Str(left);
-                }
-                return downText;
-            }
             double full = HpFull();
             double hp = full;
             if (HpSubject(out IFighterView other) && !editorMode)
@@ -611,9 +601,6 @@ namespace WolfArena.UI.Hud
             }
             return hpText;
         }
-
-        string downText;
-        int downLeft;
 
         // The widest label, "HP 200/200" at the full health: the bar does not shift while the number changes.
         string HpWideLabel(double full)
@@ -732,17 +719,6 @@ namespace WolfArena.UI.Hud
             ci.DrawRect(Rc(px - edge, py, bar.xMax - px + edge * 2.0, foot - py), A(PLATE_INK, HP_PLATE));
             if (g.Stacked)
                 ci.DrawRect(Rc(x0 - edge, by - 0.018 * u, g.Isz * 2.0 + 0.008 * u + edge, 0.036 * u), A(PLATE_INK, HP_PLATE));
-            if (other == null && !editorMode && player.Alive && Down())
-            {
-                // Down: one unbroken line for what is left of the knock's life, and no armour: it saves nobody now.
-                ci.DrawRect(bar, HP_TRACK);
-                ci.DrawRect(Rc(bar.x, bar.y, bar.width * GMath.Clampf(HudTeam.KnockHp(player.Fighter) / HudTeam.KNOCK_HP, 0.0, 1.0), bar.height), UiKit.DANGER);
-                if (g.Stacked)
-                    HudDraw.Text(ci, label, P(bar.x, by - bh - 0.02 * u), (int)(g.Fs * 0.9), new Color(1f, 1f, 1f, 0.95f), 0, 3, "semi");
-                else
-                    HudDraw.Text(ci, label, P(bar.x - 0.012 * u, by), g.Fs, new Color(1f, 1f, 1f, 0.95f), 2, 3, "semi");
-                return;
-            }
             HpBlocks(ci, bar, gap, mx, 0.0, mx, HP_TRACK);
             HpBlocks(ci, bar, gap, mx, hp, GMath.Clampf(lagHp, 0.0, mx), HP_LOST);
             HpBlocks(ci, bar, gap, mx, 0.0, hp, hp > 0.3 * mx ? HudDraw.HP_WHITE : HP_LOW);
@@ -1161,13 +1137,16 @@ namespace WolfArena.UI.Hud
             return ZoneClocks[s] ??= GStr.Format("  %d:%02d", s / 60, s % 60);
         }
 
+        /// Whether the flood stands at `at` now: outside the dry ground while the round runs.
+        internal bool FloodAt(Vector3 at) => arena != null && arena.Phase == 1 && arena.ZoneRadius < 200f && !arena.InZone(at);
+
         /// What the zone's warning says now, "" for nothing; `danger` = the player stands outside it.
         string ZoneWords(out bool danger)
         {
             danger = false;
             if (arena == null || editorMode || matchOver)
                 return "";
-            if (player != null && player.Alive && arena.Phase == 1 && arena.ZoneRadius < 200f && !arena.InZone(player.Position))
+            if (player != null && player.Alive && FloodAt(player.Position))
             {
                 danger = true;
                 return "IN THE FLOOD: GET TO DRY GROUND!";

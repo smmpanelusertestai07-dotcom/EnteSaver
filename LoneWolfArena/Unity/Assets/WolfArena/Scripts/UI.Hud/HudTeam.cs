@@ -62,6 +62,8 @@ namespace WolfArena.UI.Hud
         static readonly double[] ReviveExtra = { 0.0, 0.6, 1.4 };
         static readonly double[] ReviveDeg = { -150.0, -165.0, -135.0, 180.0, -120.0, 165.0, -105.0, 150.0, -90.0 };
         static readonly double[] BarY = { 0.6, 0.53, 0.42, 0.66, 0.36 };
+        /// The top of a knocked player's own bar (of the height): where his health line was, under the kill line.
+        const double DOWN_Y = 0.852;
         /// Whom the player watches stands at the foot of the screen (its middle, of the height): his own buttons are away then, and the
         /// middle is the watched one's. Only where that is taken it goes up to one of the others.
         const double SPECTATE_Y = 0.915;
@@ -972,9 +974,9 @@ namespace WolfArena.UI.Hud
             ci.DrawColoredPolygon(tri, col);
         }
 
-        /// A knocked mate: a raised hand over the water in a ring that runs out with his life, over it the seconds he has left,
-        /// under it his name, his number and how far he is. While he is helped the ring is green and fills, the seconds are the
-        /// help's, and the helper's number stands beside it.
+        /// A knocked mate: a raised hand over the water in a ring that runs out with his life, over it the seconds he has left (the
+        /// waves where he lies in the flood: it goes faster there than any number says), under it his name, his number and how far he
+        /// is. While he is helped the ring is green and fills, the seconds are the help's, and the helper's number stands beside it.
         void DrawMarker(ICanvas2D ci, double u, IFighterView f, int i, Vector2 c, bool edge)
         {
             double r = MARK_R * u, line = MARK_LINE * u, rv = ReviveProgress(f);
@@ -986,7 +988,10 @@ namespace WolfArena.UI.Hud
             HudDraw.Ring(ci, c, r, col, line, helped ? GMath.Clampf(rv, 0.0, 1.0) : life);
             Hand(ci, c, r, UiKit.TEXT, helped ? col : UiKit.ACCENT_LINE);
             int left = (int)GMath.Ceili(helped ? (1.0 - rv) * TeamRules.REVIVE_S : life * TeamRules.BLEED_S);
-            HudDraw.Text(ci, HUD.Num(Math.Max(left, 0)), P(c.x, c.y - r - 0.019 * u), (int)(MARK_S_FS * u), helped ? col : UiKit.TEXT, 1, 3, "number");
+            if (!helped && hud.FloodAt(f.Position))
+                HudDraw.Icon(ci, HudDraw.Tex("v_zone"), P(c.x, c.y - r - 0.022 * u), P(MARK_S_FS * 1.3 * u, MARK_S_FS * 1.3 * u), UiKit.TEXT);
+            else
+                HudDraw.Text(ci, HUD.Num(Math.Max(left, 0)), P(c.x, c.y - r - 0.019 * u), (int)(MARK_S_FS * u), helped ? col : UiKit.TEXT, 1, 3, "number");
             if (edge)
             {
                 Vector2 d = (c - Size * 0.5f).normalized;
@@ -1074,7 +1079,8 @@ namespace WolfArena.UI.Hud
         }
 
         /// bar_rect(title): the plate of a progress bar (REVIVING, BLEEDING OUT, BEING REVIVED) titled `title`: centred,
-        /// on the first height clear of the controls and of REVIVE.
+        /// on the first height clear of the controls and of REVIVE. The knocked player's own is all he has of a life: it takes the
+        /// health line's place at the foot of the screen, and lies neither on him nor on who comes.
         public Rect BarRect(string title)
         {
             Vector2 vs = Size;
@@ -1093,6 +1099,9 @@ namespace WolfArena.UI.Hud
             if (revive)
                 blocked.Add(rr);
             cands.Clear();
+            IFighterView p = Player();
+            if (p != null && p.Alive && Knocked(p))
+                cands.Add(Rc(vs.x * 0.5 - tw * 0.5, vs.y * DOWN_Y, tw, h));
             for (int i = 0; i < BarY.Length; i++)
                 cands.Add(Rc(vs.x * 0.5 - tw * 0.5, vs.y * BarY[i] - 0.05 * u, tw, h));
             return FreeSpot(cands, blocked);
@@ -1114,7 +1123,8 @@ namespace WolfArena.UI.Hud
         }
 
         /// The player's own KNOCKED overlay: a red edge, BLEEDING OUT (knock HP left, seconds) or BEING REVIVED BY
-        /// <NAME> with the revive's progress.
+        /// <NAME> with the revive's progress. In the flood it runs out several times as fast, and faster the longer he lies there: no
+        /// seconds then, but why, and where to go.
         void DrawKnockedSelf(ICanvas2D ci, Vector2 vs, double u)
         {
             IFighterView p = Player();
@@ -1131,8 +1141,9 @@ namespace WolfArena.UI.Hud
             else
             {
                 double frac = GMath.Clampf(KnockHp(p) / KNOCK_HP, 0.0, 1.0);
-                Bar(ci, u, "BLEEDING OUT", HUD.KNOCK_WORD, frac, A(HUD.KNOCK_RED, 0.8 + 0.2 * Math.Sin(time * 7.0)),
-                    BleedText((int)GMath.Ceili(frac * BLEED_S)));
+                bool flood = hud.FloodAt(p.Position);
+                Bar(ci, u, flood ? "THE FLOOD DRAINS YOU" : "BLEEDING OUT", HUD.KNOCK_WORD, frac, A(HUD.KNOCK_RED, 0.8 + 0.2 * Math.Sin(time * 7.0)),
+                    flood ? "CRAWL TO DRY GROUND" : BleedText((int)GMath.Ceili(frac * BLEED_S)));
             }
         }
 

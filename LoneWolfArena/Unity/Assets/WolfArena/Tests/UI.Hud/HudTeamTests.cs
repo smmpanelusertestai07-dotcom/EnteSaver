@@ -582,6 +582,31 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(helped.FindAll(t => t == "4").Count, Is.EqualTo(2), "his helper's number beside the ring");
         });
 
+        /// In the flood his life runs out several times as fast, the faster the longer he lies there: no seconds are said that are not
+        /// true, the waves stand in their place.
+        [Test]
+        public void OneWhoLiesInTheFloodHasTheWavesOverHimAndNoSeconds() => WithCamera(() =>
+        {
+            AllUp();
+            slots[1].KnockedNow = true;
+            slots[1].KnockHpNow = 50f;
+            slots[1].At = new Vector3(1f, 0f, 12f);
+            Assert.That(Waves(), Is.EqualTo(0));
+            arena.InZoneNow = false;
+            Assert.That(Signs().ConvertAll(w => w.text), Has.No.Member("15").And.Member("P1").And.Member("12 M"));
+            Assert.That(Waves(), Is.EqualTo(1));
+            slots[3].RevivingNow = slots[1];
+            arena.ReviveNow[slots[1]] = 0.5f;
+            Assert.That(Waves(), Is.EqualTo(0), "his helper's seconds are true");
+        });
+
+        int Waves()
+        {
+            var canvas = new RecordingCanvas(new HalfEm());
+            hud.Team.DrawSignsOn(canvas);
+            return canvas.Calls.FindAll(c => c.Op == "draw_texture_rect" && c["texture"] is Texture t && t.name == "v_zone").Count;
+        }
+
         [Test]
         public void SignsOfMatesWhoStandTogetherDoNotLieOnEachOther() => WithCamera(() =>
         {
@@ -597,22 +622,64 @@ namespace WolfArena.UI.Hud.Tests
         });
 
         [Test]
-        public void DownTheHealthBlockSaysSoAndTheButtonsThatDoNothingAreAway()
+        public void DownOneBoxAtTheFootHasHisLifeAndTheButtonsThatDoNothingAreAway()
         {
             var away = new[] { "medkit", "wall", "grenade", "reload", "swap", "scope" };
             foreach (string id in away)
                 Assert.That(hud.ButtonVisible(id), Is.True, id);
             slots[0].KnockedNow = true;
             slots[0].KnockHpNow = 49.2f;
-            Assert.That(hud.HpLabel(), Is.EqualTo("DOWN 50"));
-            Assert.That(hud.HpLabel(), Is.SameAs(hud.HpLabel()), "made once");
             foreach (string id in away)
                 Assert.That(hud.ButtonVisible(id), Is.False, id);
             Assert.That(hud.ButtonVisible("fire"), Is.True);
+            // Where the health line was, under the kill line: neither on his own body nor before what comes at him.
+            foreach (float w in new[] { 1280f, 1600f, 960f })
+            {
+                hud.Size = new Vector2(w, 720f);
+                foreach (string title in new[] { "BLEEDING OUT", "THE FLOOD DRAINS YOU", "BEING REVIVED" })
+                {
+                    Rect box = hud.Team.BarRect(title);
+                    Assert.That(box.yMin, Is.GreaterThan(720f * HUD.FEED_Y[0] + 14f), title);
+                    Assert.That(box.yMax, Is.LessThan(714f));
+                    Assert.That(box.center.x, Is.EqualTo(w * 0.5f).Within(0.5f));
+                }
+            }
+            hud.Size = new Vector2(1280f, 720f);
+            Assert.That(hud.HpSubject(out _), Is.False, "his life is told once");
+            Assert.That(Texts(hud.DrawOn).Exists(t => t.StartsWith("HP ")), Is.False);
             slots[0].KnockedNow = false;
-            Assert.That(hud.HpLabel(), Does.StartWith("HP "));
+            Assert.That(hud.HpSubject(out _), Is.True);
+            Assert.That(Texts(hud.DrawOn).Exists(t => t.StartsWith("HP ")), Is.True);
+            slots[0].RevivingNow = slots[1];
+            Assert.That(hud.Team.BarRect("REVIVING P1").yMax, Is.LessThan(720f * 0.8f), "who helps keeps his health line");
+            slots[0].RevivingNow = null;
             foreach (string id in away)
                 Assert.That(hud.ButtonVisible(id), Is.True, id + ": back");
+        }
+
+        /// Down, FIRE does nothing: its bright ring is pale like the rest of it.
+        [Test]
+        public void DownTheRingOfFireIsPaleToo()
+        {
+            float Ring()
+            {
+                var canvas = new RecordingCanvas(new HalfEm());
+                hud.DrawOn(canvas);
+                GVec2 at = HudLayout.Center((GDict)hud.Layout["fire_r"], new GVec2(1280f, 720f));
+                CanvasCall c = canvas.Calls.Find(k => k.Op == "draw_arc" && Same((Color)k["color"], HudDraw.FIRE_LINE)
+                    && Vector2.Distance((Vector2)k["center"], new Vector2(at.x, at.y)) < 4f);
+                Assert.That(c, Is.Not.Null, "FIRE's ring");
+                return ((Color)c["color"]).a;
+            }
+            bool Same(Color a, Color b) => Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) < 0.01f;
+            Frame();
+            float bright = Ring();
+            slots[0].KnockedNow = true;
+            Frame();
+            Assert.That(Ring(), Is.LessThan(bright * 0.5f));
+            slots[0].KnockedNow = false;
+            Frame();
+            Assert.That(Ring(), Is.EqualTo(bright).Within(0.001f));
         }
 
         [Test]
@@ -757,6 +824,11 @@ namespace WolfArena.UI.Hud.Tests
             slots[0].KnockHpNow = 50f;
             texts = Texts(hud.Team.DrawOn);
             Assert.That(texts, Does.Contain("BLEEDING OUT").And.Contain("15 s  ·  CRAWL TO A TEAMMATE"), "knocked: the bleed-out");
+            arena.InZoneNow = false;
+            texts = Texts(hud.Team.DrawOn);
+            Assert.That(texts, Does.Contain("THE FLOOD DRAINS YOU").And.Contain("CRAWL TO DRY GROUND"), "in the flood: why it goes so fast");
+            Assert.That(texts.Exists(t => t.Contains(" s  ·")), Is.False, "and no seconds that are not true");
+            arena.InZoneNow = true;
             arena.ReviveNow[slots[0]] = 0.3f;
             slots[3].RevivingNow = slots[0];
             texts = Texts(hud.Team.DrawOn);
