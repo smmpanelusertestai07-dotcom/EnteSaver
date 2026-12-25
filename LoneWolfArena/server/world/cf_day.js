@@ -108,7 +108,8 @@ export function makeDay(Base, { allowance = ALLOWANCE, now = () => Date.now(), s
       const share = Math.min(SHARE, Math.max(1, Number(env.WORLD_SHARE) || SHARE));
       this.share = Object.fromEntries(UNITS.map((u) => [u, allowance[u] * share / 100]));
       this.ratio = env.WORLD_MESSAGES === '20' ? 20 : 1;
-      this.crons = JSON.parse(env.WORLD_CRONS ?? '[]');
+      // (with money for a test the robot operator works every minute: cf_operator.js)
+      this.crons = [...JSON.parse(env.WORLD_CRONS ?? '[]'), ...(env.WORLD_MONEY === 'test' ? ['* * * * *'] : [])];
       ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS day (one INTEGER PRIMARY KEY, v TEXT NOT NULL)');
       const row = ctx.storage.sql.exec('SELECT v FROM day').toArray()[0];
       // (what a world that was here before used of this day: cloudflare.mjs, down and up again)
