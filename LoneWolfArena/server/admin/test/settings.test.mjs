@@ -71,6 +71,7 @@ describe('a change', () => {
       ['recovery_keyed', true, true],
       ['room_pass', true, true],
       ['match_open', false, false],
+      ['bay_open', true, true],
       ['match_friends_only', true, true],
       ['paid_same_app', true, true],
       ['match_integrity_refuse', true, true],

@@ -336,6 +336,7 @@ one sees that it is on. The step that is named says how it is done; the order is
     relay_signed_door        off       RELAY: SIGNED LINES ONLY: step 11
     room_pass                off       ROOM PASS: with wa-match, step 10
     match_host               cf        MATCH SERVER, which one makes the new matches: step 10 (node)
+    bay_open                 off       MONSOON BAY ONLINE: step 10, once MATCH_MAPS of our own machine names 3
     recovery_keyed           off       KEYED RECOVERY CODES: step 11
     adult_only               off       18+ FOR MONEY: step 12
     reserved_names           off       RESERVED NAMES: step 12

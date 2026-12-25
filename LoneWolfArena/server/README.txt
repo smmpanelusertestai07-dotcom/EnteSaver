@@ -521,6 +521,10 @@ MONEY V3 STEP 2 (wa-api, wa-admin; migration 0016_money_v3.sql; deployed only on
                               friends. Godot 1.14.1 obeys it (cfg.features.direct_strangers); the
                               Unity game plays every online match on the match server, so nothing
                               changes there. It closes no call of the server.
+    bay_open                  MONSOON BAY ONLINE (off; in /v1/status): the game's MONSOON BAY looks for real
+                              players (mode 4, on the Node host only) and offers the match against
+                              bots after 20 s; off, it is the match against bots at once. Turn it on
+                              once the Node host has the map open: MATCH_MAPS with 3 (MATCH SERVER).
     cups                      CUPS IN THE GAME (off): the page CUPS and its calls (../design/CUPS.txt).
                               Needs migrations 0026 and 0027: the panel turns it on only once they are there.
     cups_paid                 CUPS WITH AN ENTRY (off): also cups with an entry; paid rooms must be on.
@@ -1264,7 +1268,9 @@ MATCH SERVER (wa-match, match/; the rules: design/MATCH_SERVER.txt)
     (the server), no secret: in the [vars] of match/wrangler.toml and in the Node host's environment,
     the same word on both.
     WHICH HALLS A CUSTOM ROOM MAY PLAY: MATCH_MAPS, the numbers of the maps, no secret, at the same two
-    places; without it the first hall alone.
+    places; without it the first hall alone. With 3 in the Node host's list ("1,3") it plays MONSOON BAY
+    against real players: BAY_START ("12,6") says with how many people a match begins at once, and with
+    how many after a minute. Then MONSOON BAY ONLINE (bay_open) on, in the panel.
 
 LIMITS TO KEEP IN MIND (free plan)
   - The plan's Worker requests of a day are for the whole game (Cloudflare's dashboard shows how many
