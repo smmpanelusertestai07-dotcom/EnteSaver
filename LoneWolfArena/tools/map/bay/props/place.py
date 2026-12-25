@@ -13,7 +13,7 @@ from bay import *
 HERE = os.path.dirname(os.path.abspath(__file__)); BODY = (1, 2, 3)          # the colour of a thing's body in bay.bytes
 WISH = {
     'TEA GARDEN': [('teashed', 9, -15, 4), ('sacks', 15.5, -11, 10), ('sacks', 17, -12.5, 40), ('jute_heap', 2, -10, 80), ('hand_cart', 0, -14, 25), ('tea_stall', 17, 17, -70), ('rickshaw', -3, 23, 60),
-        ('barrel_group', -13, -9, 0), ('trolley_wood', 19, -8, 70), ('tractor', -14, 8, 100), ('trailer', -14, 13, 95), ('hand_pump', 24, 12, 0), ('banyan', 30, 26, 30)],
+        ('barrel_group', -13, -9, 0), ('trolley_wood', 19, -8, 70), ('tractor', -14, 8, 100), ('trailer', -14, 13, 95, -20, 20, 95, 20, 22, 10, 8, 26, 80), ('hand_pump', 24, 12, 0), ('banyan', 30, 26, 30)],
     'COACH YARD': [('signal', -33, 2, 0), ('trailer', -17, -4, 15), ('trolley_wood', -4, 17, 90), ('trolley_wood', 25, -5, 20), ('barrel_group', -18, -15, 0), ('barrel_group', 15, 21, 0), ('cement_pipes', 29, 6, 10),
         ('water_pump', -18, 9, 90), ('hand_cart', 0, -15, 60), ('bus', 33, -14, 96), ('wall_corner', -36, -16, 0), ('jute_heap', 16, -20, 0)],
     'BRICK FIELD': [('brick_stack', -10, -15, 8), ('brick_stack_b', -12.5, -18, 98), ('brick_stack', 16, -11, 0), ('brick_stack_b', 20, 22, 90), ('brick_stack', -8, 23, 0), ('brick_row', -17, -3, 6), ('brick_row_b', -17, 1, 6),
@@ -31,16 +31,17 @@ WISH = {
         ('trolley_wood', 14, 22, 0), ('nets', -30, -12, 0), ('hand_cart', -14, 16, 30), ('jute_heap', 28, 12, 0)],
     'BUS STAND': [('stand', 14, -13, 0, -24, -8, 90, 2, 27, 180, 12, 30, 180), ('bus', 29, 16, 80, 4, 28, 0, -24, 0, 90, 30, -14, 90), ('rickshaw', 6, -10, 95), ('rickshaw', 6, -12.4, 92), ('rickshaw', -18, 2, 0), ('tea_stall', 24, -6, -90), ('hand_cart', -20, -10, 30), ('sacks', 4, 14, 0), ('sacks', 5.4, 15, 40),
         ('hand_pump', -26, 14, 0), ('barrel_group', 28, 0, 0), ('trolley_wood', -14, 26, 0)],
-    'NET RACKS': [('nets', -6, 8, 0), ('nets', -8, 12, 30), ('nets', -5, -9, 90), ('boat', -13, 5, 80), ('boat', -14, -8, 100), ('barrel_group', 3, 4, 0), ('sacks', 4, -6, 0), ('hand_cart', 8, 9, 10)],
-    'LOTUS POND': [('banyan', -7, 30, 0), ('hand_pump', 11, 14, 0), ('tea_stall', 11, 0, -90), ('hand_cart', -6, -10, 20), ('nets', -6, 12, 0), ('sacks', 6, 9, 0)],
+    'NET RACKS': [('nets', -6, 8, 0), ('nets', -8, 12, 30), ('nets', -5, -9, 90), ('boat', -13, 5, 80, 12, 8, 80, 2, -18, 10), ('boat', -14, -8, 100, 16, -8, 100, -4, 20, 10), ('barrel_group', 3, 4, 0), ('sacks', 4, -6, 0), ('hand_cart', 8, 9, 10)],
+    'LOTUS POND': [('banyan', -7, 30, 0), ('hand_pump', 11, 14, 0), ('tea_stall', 11, 0, -90, -14, 12, 90, 0, 22, 180, 18, -16, 0), ('hand_cart', -6, -10, 20), ('nets', -6, 12, 0), ('sacks', 6, 9, 0)],
     'WASHING STONES': [('banyan', -16, -4, 0), ('hand_pump', 6, -6, 0), ('hand_cart', -8, 4, 0), ('sacks', 9, 3, 0), ('barrel_group', -4, 8, 0)],
-    'SALT PANS': [('sack_wall', -8, 6, 0), ('sack_wall', -8, 9, 0), ('sacks', -4, 8, 0), ('hand_cart', -14, 4, 20), ('trolley_wood', 12, -8, 0), ('water_pump', 24, 8, 0)],
+    'SALT PANS': [('sack_wall', -8, 6, 0), ('sack_wall', -8, 9, 0, 12, 12, 0, -16, -8, 90, 8, -15, 0), ('sacks', -4, 8, 0), ('hand_cart', -14, 4, 20), ('trolley_wood', 12, -8, 0), ('water_pump', 24, 8, 0)],
     'BETEL ROWS': [('hand_cart', 3, 6, 0), ('jute_heap', -5, 9, 90), ('water_pump', 9, -8, 0), ('sacks', -4, -8, 0), ('trailer', -10, 0, 90)],
     'BOAT STEPS': [('nets', 9, 5, 0), ('nets', 7, -9, 60), ('barrel_group', -4, 8, 0), ('tea_stall', -7, -4, 90)],
     'RICE STEPS': [('tractor', -14, 9, 90), ('trailer', -10, 9, 92), ('sacks', 4, 6, 0), ('sacks', 5.3, 7, 30), ('hand_cart', -6, 6, 0), ('jute_heap', 9, 8, 0), ('hand_pump', 14, 4, 0)],
     'FERRY ROPE': [('boat', -14, -8, 20), ('sack_wall', 5, 5, 0), ('sacks', 9, 4, 0), ('barrel_group', 0, -6, 0), ('nets', 12, 8, 0)],
 }
 OPEN = ('banyan', 'stand', 'signal')                                         # one walks through between their legs
+SMALLER = {'chilli': (1.0, .8, .62)}                                          # may come in a smaller size where the full one finds no room
 BIG = ('teashed', 'signal', 'bus', 'stand', 'pump', 'banyan', 'chilli')      # may stand on open ground where bots walk, if every way round it stays
 
 
@@ -142,7 +143,7 @@ class Map(Bay):
 
 def wishes(m, T, say):
     """every wish at the nearest free spot; a wish may name more than one spot, the next one counts when the first is full"""
-    def find(n, p, i, spots, why):
+    def find(n, p, i, spots, why, size):
         for u, v, turn in zip(spots[::3], spots[1::3], spots[2::3]):
             m.come(*spot(p, u, v), 26)
             for r in np.arange(0, 13.01, .75):
@@ -150,16 +151,19 @@ def wishes(m, T, say):
                 for k in range(q):
                     a = k * 2 * math.pi / q + r; x, z = spot(p, u + r * math.cos(a), v + r * math.sin(a))
                     for more in (0, 90) if r > 3 else (0,):
-                        yaw = p['turn'] + math.radians(turn + more); w, y = m.why_not(T, i, x, z, yaw)
+                        yaw = p['turn'] + math.radians(turn + more); w, y = m.why_not(T, i, x, z, yaw, None, size)
                         if w is None and n > 8 and not 4.3 < y < 5.3: w = 'level'          # (a village's things stay off the ring road and off the bank)
                         if w is None: return x, y, z, yaw
                         why[w] = why.get(w, 0) + 1
     out = []
     for n, p in enumerate(m.places):
         for name, *spots in WISH.get(p['name'], ()):
-            i, why = T.no[name], {}; at = find(n, p, i, spots, why)
+            i, why, at = T.no[name], {}, None
+            for size in SMALLER.get(name, (1.0,)):
+                at = find(n, p, i, spots, why, size)
+                if at is not None: break
             if at is None: say.append('%s: no room for %s near %s (%s)' % (p['name'], name, spots, why)); continue
-            m.cut[m.lost if name in BIG else []] = True; m.keep(T, i, at[0], at[2], at[3]); out.append((i, n, *at, 1.0, 1.0, 1.0, 0, 0))
+            m.cut[m.lost if name in BIG else []] = True; m.keep(T, i, at[0], at[2], at[3], size); out.append((i, n, *at, size, size, size, 0, 0))
             if name == 'banyan': out.append((T.no['banyan_top'], n, *at, 1.0, 1.0, 1.0, 0, 0))
     return out
 
