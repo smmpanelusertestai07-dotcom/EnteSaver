@@ -468,6 +468,8 @@ namespace WolfArena.Net.Protocol
                 }
                 Directory.Erase(oldest);
             }
+            if (game.IsFriend(id))
+                NetChat.CacheKey(id, pk);           // [Unity only] (their chat needs it while they are offline: FriendKey)
             if (clean != "" && game.IsFriend(id) && (game.Profile.Get("friends") as GDict)?.Get(id) is GDict friend
                 && GV.Str(friend.Get("name", "")) != clean)
                 game.AddFriend(id, clean);          // a friend's new name
@@ -536,7 +538,7 @@ namespace WolfArena.Net.Protocol
         /// FRIEND REQUESTS (setting friend_requests): off, a request (straight or waiting on the relay) is
         /// ignored: not listed, not answered, its waiting copy deleted. A friend's own request still gets
         /// its yes again; the requests already listed stay to be answered. [C#: false without a GameState.]
-        public bool RequestsAllowed() => game != null && (!game.Settings.TryGetValue("friend_requests", out object v) || GV.Truthy(v));
+        public bool RequestsAllowed() => game != null && !turnsAway && (!game.Settings.TryGetValue("friend_requests", out object v) || GV.Truthy(v));
 
         // ---------------------------------------------------------------- [C#] per frame
 

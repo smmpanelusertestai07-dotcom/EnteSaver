@@ -16,6 +16,14 @@ namespace WolfArena.Server
         bool asking;
         long shownS = long.MinValue;               // the whole second the clock's text is of
         string shown = "";
+        const long AWAY_MS = 2000;                 // no Step for longer than this: the app did not run (another app was in front)
+        bool stepped;                              // Step ran once ..
+        long lastTicks;                            // .. and when it last did
+        bool owed;                                 // back after the QR's end: one question asked after that end has no answer yet
+
+        /// <summary>Back in the game after the QR's end (or the page opened then): the server is asked once before the end is told
+        /// (the page says CHECKING YOUR PAYMENT...).</summary>
+        public bool Checking => owed && Ended == "";
 
         /// <summary>ended: "paid", "failed" or "expired" once shown ("" before).</summary>
         public string Ended { get; private set; } = "";
@@ -49,22 +57,36 @@ namespace WolfArena.Server
             }
             string text = shown;
             red = leftS < CoinsTexts.RED_S;
-            if (Ended == "" && leftMs <= 0)
+            if (leftMs <= 0 && nowTicks - (stepped ? lastTicks : nowTicks + leftMs) > AWAY_MS)
+            {
+                owed = true;
+                poll = 0.0;                        // (asked at once)
+            }
+            stepped = true;
+            lastTicks = nowTicks;
+            if (Ended == "" && leftMs <= 0 && !owed)
                 End("expired");
-            if (Ended == "paid" || Ended == "failed" || leftMs < -(long)(ServerApi.BUY_LATE_S * 1000.0))
+            if (Ended == "paid" || Ended == "failed" || (!owed && leftMs < -(long)(ServerApi.BUY_LATE_S * 1000.0)))
                 return text;
             poll -= delta;
             if (poll <= 0.0 && !asking)
             {
                 poll = ServerApi.BUY_POLL_S;
                 asking = true;
+                bool late = leftMs <= 0;
                 buyState?.Invoke(GV.Str(order.Get("oid", "")), (ok, state, err, coins) =>
                 {
                     asking = false;
                     if (ok && state == "paid" && coins >= 0)
                         order["coins"] = coins;
-                    if (ok && InTree && (state == "paid" || state == "failed" || state == "expired"))
+                    if (late && (ok || err != "net"))
+                        owed = false;              // (no network is no answer: asked again every BUY_POLL_S)
+                    if (!InTree)
+                        return;
+                    if (ok && (state == "paid" || state == "failed"))
                         End(state);
+                    else if (!owed && (late || (ok && state == "expired")))
+                        End("expired");
                 });
             }
             return text;
