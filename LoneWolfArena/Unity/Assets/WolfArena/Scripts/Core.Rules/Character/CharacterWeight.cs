@@ -37,6 +37,7 @@ namespace WolfArena.Core.Rules.Character
         public const double TAP_DIP = 0.07;         // m the hips give in the picture of a jump's tap: the rules lift him at once
         public const double TAP_TIME = 0.20;        // s until they are up again
         public const double TAKE_OFF = 0.28;        // so much of the jump's clip is there in that picture (half of it threw a foot 27 cm)
+        public const double LAND_FADE = 10.0;       // 1 / s: the jump's legs are gone in a tenth of a second as he lands (6 while he jumps)
         public const double DRAWN_UP = 0.32;        // s of the jump's clip at which his legs are drawn up: sooner than in the clip,
         public const double DRAWS_UP = 1.7;         // so many times its speed until then,
         public const double HOLDS_UP = 0.64;        // and so much of it from there to its fall (CharacterGait.JUMP_FALL)
@@ -87,6 +88,9 @@ namespace WolfArena.Core.Rules.Character
 
         /// How much of the jump's clip is there with the tap.
         public double TakeOff => Off ? 0.5 : TAKE_OFF;
+
+        /// How fast the jump's legs give way to the knees' give as he touches down (1 / s).
+        public double LandFade => Off ? 6.0 : LAND_FADE;
 
         /// How fast the jump's clip goes at this time of it.
         public double JumpScale(double clip) => Off || clip >= CharacterGait.JUMP_FALL ? 1.0 : clip < DRAWN_UP ? DRAWS_UP : HOLDS_UP;

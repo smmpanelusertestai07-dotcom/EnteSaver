@@ -345,7 +345,8 @@ namespace WolfArena.Game.Tests
                 }
             string said = string.Format(CultureInfo.InvariantCulture, "the elbow {0:F1} cm in one picture at most ({1})", most, where);
             Debug.Log("WolfArena test: OUT OF A PUNCH " + as_ + ": " + said);
-            Assert.That(most, Is.LessThan(as_ == Stance.Prone ? 30f : 24f), said);
+            // (the gun he takes goes low in 0.18 s, not 0.45, and his elbow with it)
+            Assert.That(most, Is.LessThan(as_ == Stance.Prone ? 30f : 25f), said);
         }
 
         /// <summary>
