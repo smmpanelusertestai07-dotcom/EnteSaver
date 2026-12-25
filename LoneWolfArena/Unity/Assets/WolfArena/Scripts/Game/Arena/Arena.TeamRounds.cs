@@ -376,6 +376,11 @@ namespace WolfArena.Game
             f.KnockedBy = by;
             if (f is IFighterView fv)
                 downCause[fv] = cause;
+            if (f == Player)
+            {
+                fallDown = FallRow(by == f ? null : by, cause);
+                CountFalls();
+            }
             if (by != null && by.Team != f.Team)
             {
                 by.Knocks++;
@@ -408,7 +413,13 @@ namespace WolfArena.Game
                 downCause[fv] = cause;
             f.LastHitCause = cause;
             if (f == Player)
+            {
                 SpectateKiller = by;
+                GDict fall = FallRow(by, cause);
+                if (fallDown != null)
+                    fall["knock"] = fallDown;
+                EliminatedBy = fall;
+            }
             f.Die(by, hs);
             if (by != null && by.Team != f.Team)
             {
@@ -436,6 +447,11 @@ namespace WolfArena.Game
             if (by != null && by.Reviving == f)
                 EndRevive(by);
             f.StandUp(TeamRules.REVIVE_HP, by);
+            if (f == Player)
+            {
+                fallDown = null;
+                CountFalls();
+            }
             if (by != null)
                 by.Revives++;
             Feed(by, f, "", false, "REVIVED");
@@ -477,9 +493,45 @@ namespace WolfArena.Game
                 Hud.AddTeamFeed(NameOf(by), Ally(by), name, ally, frag ? "FRAG" : w.Def.Name, frag ? "item_grenade" : w.Def.Icon,
                     headshot, by == Player, verb);
             }
+            bool alone = cause == "left" || (by == null && cause == "bleed");      // (his own name stands first then)
+            Hud.FeedFighters((alone ? victim : by) as IFighterView, alone ? null : victim as IFighterView);
         }
 
         static string NameOf(FighterBase f) => f is IFighterView v ? v.DisplayName : "";
+
+        // The player's card of a team's round (EliminatedBy; "knock" is its first row): who took him down and who finished him,
+        // with what, and the damage each did since the row before. Unity's own: the Godot game showed it in the 1 vs 1 alone.
+        GDict fallDown;
+        readonly Dictionary<IFighterView, double> fallCounted = new Dictionary<IFighterView, double>();
+
+        GDict FallRow(FighterBase by, string cause)
+        {
+            var from = by as IFighterView;
+            double damage = 0.0;
+            if (from != null)
+                damage = combat.RoundTaken(Player, from) - (fallCounted.TryGetValue(from, out double before) ? before : 0.0);
+            bool gun = cause == "gun" && from != null;
+            return new GDict
+            {
+                { "cause", cause }, { "name", NameOf(by) },
+                { "gun", cause == "frag" ? "FRAG" : gun ? combat.WeaponName(from) : "" }, { "gun_id", gun ? combat.WeaponId(from) : "" },
+                { "damage", GMath.Roundi(damage) },
+            };
+        }
+
+        void CountFalls()
+        {
+            for (int i = 0; i < Fighters.Count; i++)
+                fallCounted[Fighters[i]] = combat.RoundTaken(Player, Fighters[i]);
+        }
+
+        // a round begins: no card, nothing counted
+        void ForgetFalls()
+        {
+            EliminatedBy = new GDict();
+            fallDown = null;
+            fallCounted.Clear();
+        }
 
         // ---------------------------------------------------------------- results
 

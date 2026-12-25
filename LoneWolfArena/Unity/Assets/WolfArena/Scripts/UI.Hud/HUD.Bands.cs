@@ -27,7 +27,7 @@ namespace WolfArena.UI.Hud
         readonly TextPart[] elimParts = new TextPart[2];
         readonly TextPart[] dmgParts = new TextPart[2];
         readonly Vector2[] diamond = new Vector2[5];
-        readonly Upper specName = new Upper(), mineName = new Upper(), theirName = new Upper(), elimName = new Upper();
+        readonly Upper specName = new Upper(), mineName = new Upper(), theirName = new Upper(), elimName = new Upper(), knockName = new Upper();
 
         /// A name in capitals, made again only when the name changes (GStr.ToUpper: Godot's own tables).
         internal sealed class Upper
@@ -92,7 +92,7 @@ namespace WolfArena.UI.Hud
         }
 
         /// Whether `r` reaches into the words over the middle: a round's band, the prep, a kill's badge, the centre text.
-        internal bool OnWords(Rect r)
+        public bool OnWords(Rect r)
         {
             for (int i = 0; i < saidN; i++)
                 if (said[i].Overlaps(r))
@@ -161,7 +161,11 @@ namespace WolfArena.UI.Hud
             }
             string note = arena.PickNote ?? "";
             double top = vs.y * PREP_TOP;
-            int lines = (first != null ? 1 : 0) + (second != null ? 1 : 0) + (note != "" ? 1 : 0);
+            Color pointCol = HudDraw.YELLOW;
+            string point = names ? PointText(arena.ScorePlayer, arena.ScoreBot, out pointCol) : "";
+            if (names && lastSubRound == arena.RoundIndex && lastSub == "FINAL ROUND")
+                (point, pointCol) = (lastSub, HudDraw.YELLOW);
+            int lines = (first != null ? 1 : 0) + (second != null ? 1 : 0) + (note != "" ? 1 : 0) + (point != "" ? 1 : 0);
             if (lines == 0)
                 return top;
             double wide = first != null ? HudDraw.PartsWidth(ci, first, fs) : 0.0;
@@ -174,6 +178,8 @@ namespace WolfArena.UI.Hud
             }
             int nfs = FitFs(ci, note, (int)(0.028 * u), room);
             wide = Math.Max(wide, HudDraw.TextWidth(ci, note, nfs, "bold"));
+            int pfs = FitFs(ci, point, (int)(0.034 * u), Math.Min(room, POINT_W * u));
+            wide = Math.Max(wide, HudDraw.TextWidth(ci, point, pfs, "bold"));
             double h = (PREP_LINE * lines + 0.013) * u;
             WordPlate(ci, vs.x * 0.5, wide * 0.5 + 0.014 * u, top, h, 0.025 * u, PLATE);
             Vector2 at = P(vs.x * 0.5, top + (PREP_LINE * 0.5 + 0.0065) * u);
@@ -181,6 +187,8 @@ namespace WolfArena.UI.Hud
                 HudDraw.TextParts(ci, first, at, fs, 1, 2, "bold");
             if (second != null)
                 HudDraw.TextParts(ci, second, at + P(0.0, PREP_LINE * u), fs, 1, 2, "bold");
+            if (point != "")
+                HudDraw.Text(ci, point, at + P(0.0, PREP_LINE * u * (lines - (note != "" ? 2 : 1))), pfs, pointCol, 1, 2, "bold");
             if (note != "")
                 HudDraw.Text(ci, note, at + P(0.0, PREP_LINE * u * (lines - 1)), nfs, new Color(1.0f, 0.86f, 0.35f), 1, 2, "bold");
             return top + h;
@@ -314,11 +322,16 @@ namespace WolfArena.UI.Hud
         /// / "... YOUR OWN FRAG".
         void DrawEliminatedBy(ICanvas2D ci, Vector2 vs, double u)
         {
-            if (HasTeam || arena == null || player == null || player.Alive || arena.Phase < 2)
+            if (arena == null || player == null || player.Alive || arena.Phase < (HasTeam ? 1 : 2))
                 return;
             GDict e = arena.EliminatedBy;
             if (e == null || e.IsEmpty())
                 return;
+            if (HasTeam)
+            {
+                DrawFallCard(ci, vs, u, e);
+                return;
+            }
             string cause = GV.Str(e.Get("cause", ""));
             string byName = elimName.Of(GV.Str(e.Get("name", "")));
             string what;
@@ -365,6 +378,71 @@ namespace WolfArena.UI.Hud
             }
         }
 
+        /// A row of the team's card, and what it leaves free over and under the rows (of u).
+        const double FALL_ROW = 0.046, FALL_PAD = 0.0095;
+        /// Its plate, darker than most: a red word is read on it before a pale floor.
+        const double FALL_PLATE = 0.97;
+
+        /// DUO / SQUAD: the player is out of the round: until the next one a small card at the bottom left tells how it came: who
+        /// knocked him down and who finished him, each with the gun and the damage. One row where he went at once.
+        void DrawFallCard(ICanvas2D ci, Vector2 vs, double u, GDict e)
+        {
+            var knock = e.Get("knock") as GDict;
+            Rect r = FallCardRect(ci, vs, u, knock != null);
+            ci.DrawRect(r, A(PLATE_INK, FALL_PLATE));
+            ci.DrawRect(Rc(r.x, r.y, 0.0083 * u, r.height), UiKit.DANGER);
+            double y = r.y + (FALL_PAD + FALL_ROW * 0.5) * u;
+            if (knock != null)
+            {
+                DrawFallRow(ci, r, y, u, "KNOCKED", UiKit.GOLD, knock, knockName);
+                y += FALL_ROW * u;
+            }
+            DrawFallRow(ci, r, y, u, GV.Str(e.Get("cause", "")) == "bleed" ? "BLED OUT" : "FINISHED", UiKit.BAD, e, elimName);
+        }
+
+        /// Where that card stands: at the foot of the ELIMINATED BY card's place.
+        public Rect FallCardRect(ICanvas2D ci, Vector2 vs, double u, bool two)
+        {
+            Rect r = DeathCardRect(ci, vs, u);
+            double h = (FALL_PAD * 2.0 + FALL_ROW * (two ? 2.0 : 1.0)) * u;
+            return Rc(r.x, r.yMax - h, r.width, h);
+        }
+
+        void DrawFallRow(ICanvas2D ci, Rect r, double y, double u, string how, Color col, GDict e, Upper name)
+        {
+            double k = GMath.Clampf(r.width / (0.56 * u), 0.6, 1.0);
+            double x = r.x + 0.024 * u * k;
+            int fs = (int)(0.026 * u * k), nfs = (int)(0.028 * u * k);
+            HudDraw.Text(ci, how, P(x, y), fs, col, 0, 2, "bold");
+            x += 0.138 * u * k;
+            string cause = GV.Str(e.Get("cause", ""));
+            bool shot = cause == "gun" || cause == "frag";
+            string who = shot ? name.Of(GV.Str(e.Get("name", ""))) : FallCause(cause);
+            double room = (shot ? 0.17 : 0.36) * u * k;
+            HudDraw.Text(ci, who, P(x, y), FitFs(ci, who, nfs, room), Color.white, 0, 2, "bold");
+            if (!shot)
+                return;
+            x += room + 0.045 * u * k;
+            Texture2D t = cause == "frag" ? HudDraw.Tex("item_grenade") : HudDraw.WeaponTex(HudKit.Def(GV.Str(e.Get("gun_id", ""))));
+            HudDraw.Icon(ci, t, P(x, y), P(0.08 * u * k, 0.036 * u * k), new Color(1f, 1f, 1f, 0.92f));
+            int damage = (int)GV.Int(e.Get("damage", 0L));
+            if (damage > 0)
+                HudDraw.Text(ci, Num(damage), P(r.xMax - 0.02 * u * k, y), nfs, HudDraw.YELLOW, 2, 2, "number");
+        }
+
+        /// What took him down where nobody shot him.
+        static string FallCause(string cause)
+        {
+            switch (cause)
+            {
+                case "zone": return "THE FLOOD";
+                case "fall": return "A FALL";
+                case "self": return "YOUR OWN FRAG";
+                case "bleed": return "NO HELP IN TIME";
+                default: return "";
+            }
+        }
+
         /// The ELIMINATED BY card's rectangle: bottom left, at most 0.56u wide and ending at least 0.01u before the HP
         /// block's first armour icon (the block may show the watched fighter's HP).
         public Rect DeathCardRect(ICanvas2D ci, Vector2 vs, double u)
@@ -408,6 +486,50 @@ namespace WolfArena.UI.Hud
             }
         }
 
+        /// Whose match point the next round is, in words: "" for none, or where the arena's own word says it (FINAL ROUND, a point
+        /// for both).
+        string PointText(int ours, int theirs, out Color col)
+        {
+            ScorePlate.Point p = arena != null && !arena.Practice ? ScorePlate.MatchPoint(ours, theirs, arena.RoundsToWin) : ScorePlate.Point.None;
+            col = p == ScorePlate.Point.Ours ? BLUE_TEXT : ORANGE_TEXT;
+            if (p == ScorePlate.Point.Ours)
+                return HasTeam ? "MATCH POINT: YOUR TEAM" : "MATCH POINT: YOU";
+            if (p != ScorePlate.Point.Theirs)
+                return "";
+            if (HasTeam)
+                return "MATCH POINT: THE OTHER TEAM";
+            string name = TheirName();
+            if (!ReferenceEquals(name, pointName))
+            {
+                pointName = name;
+                pointTheirs = "MATCH POINT: " + GStr.ToUpper(name);
+            }
+            return pointTheirs;
+        }
+
+        string pointName, pointTheirs = "";
+        const double POINT_FS = 44.0 / 960.0, POINT_W = 520.0 / 960.0;
+
+        /// DUO / SQUAD: one man of a side is left, on a plate under the score strip (under the zone's warning while that stands):
+        /// ALONE: 1 AGAINST n for ours, ONE LEFT for theirs.
+        void DrawLastMan(ICanvas2D ci, Vector2 vs, double u)
+        {
+            if (lastT <= 0.0 || !HasTeam || arena == null || arena.Phase != 1 || killBanner.T > 0.0 || panels.PickOpen)
+                return;
+            double a = GMath.Clampf((ScorePlate.LAST_MAN_S - lastT) / 0.1, 0.0, 1.0) * GMath.Clampf(lastT / 0.25, 0.0, 1.0);
+            bool alone = lastSaid == LastMan.Say.Alone;
+            lastParts[0] = new TextPart(alone ? ScorePlate.ALONE : "", UiKit.TEXT);
+            lastParts[1] = alone ? new TextPart(ScorePlate.AgainstText(theirMen.Standing), UiKit.BAD) : new TextPart(ScorePlate.ONE_LEFT, ORANGE_TEXT);
+            int fs = (int)(0.042 * u);
+            double wide = HudDraw.PartsWidth(ci, lastParts, fs), h = 0.056 * u;
+            double top = 0.105 * vs.y + (ZoneWords(out _) != "" ? 0.06 * u : 0.0);
+            WordPlate(ci, vs.x * 0.5, wide * 0.5 + 0.01 * u, top, h, 0.05 * u, PLATE * a);
+            HudDraw.TextParts(ci, lastParts, P(vs.x * 0.5, top + h * 0.5), fs, 1, 2, "bold", a);
+            Said(Rc(vs.x * 0.5 - wide * 0.5, top, wide, h));
+        }
+
+        readonly TextPart[] lastParts = new TextPart[2];
+
         /// "ROUND n / AREA: name" (or the sub-line: MATCH POINT! / FINAL ROUND) on a dark band between two lines in the
         /// sides' colours, `age` s after it came and `left` s before it goes (it slides in and fades out).
         void DrawRoundBand(ICanvas2D ci, Vector2 vs, double u, int roundN, string area, string sub, double age, double left)
@@ -427,7 +549,14 @@ namespace WolfArena.UI.Hud
             roundParts[0] = new TextPart("ROUND ", Color.white);
             roundParts[1] = new TextPart(Num(roundN), HudDraw.YELLOW);
             HudDraw.TextParts(ci, roundParts, tc, (int)(0.078 * u), 1, 3, "bold", a);
-            if (!string.IsNullOrEmpty(sub))
+            Color pointCol = HudDraw.YELLOW;
+            string point = !string.IsNullOrEmpty(sub) && arena != null
+                ? PointText(breakState.On ? breakState.Mine : arena.ScorePlayer, breakState.On ? breakState.Theirs : arena.ScoreBot, out pointCol) : "";
+            if (point != "")
+            {
+                HudDraw.Text(ci, point, P(xm, y0 + h * 0.79), FitFs(ci, point, (int)(POINT_FS * u), POINT_W * u), A(pointCol, a), 1, 2, "bold");
+            }
+            else if (!string.IsNullOrEmpty(sub))
             {
                 HudDraw.Text(ci, sub, P(xm, y0 + h * 0.8), (int)(0.032 * u), A(HudDraw.YELLOW, a), 1, 2, "bold");
             }
@@ -692,11 +821,14 @@ namespace WolfArena.UI.Hud
             string step = BreakStep();
             if (t <= 0.0 || (step != "" && step != "beat") || ResultTitle() != "")
                 return;                    // (the result band takes over from the badge)
-            double age = KILL_BANNER_TIME - t;
-            double a = GMath.Clampf(age / 0.12, 0.0, 1.0) * GMath.Clampf(t / 0.35, 0.0, 1.0);
-            double pop = 1.0;
+            double age = killBanner.Life - t;
+            double a = BadgePop.Alpha(age, t), pop = BadgePop.Scale(age);
             Vector2 c = P(vs.x * 0.5, vs.y * (ZoneWords(out _) != "" ? BADGE_Y_ZONE : BADGE_Y));
-            Said(Rc(c.x - 0.06 * u, c.y - 0.06 * u, 0.12 * u, 0.12 * u));      // (its emblem)
+            bool head = killBanner.Head;
+            double bs = 0.12 * u;
+            if (BannerKind() == "kill")
+                bs = (killBanner.Streak > 0 ? BADGE_STREAK : head ? BADGE_HEAD : BADGE) * u / 960.0;
+            Said(Rc(c.x - bs * 0.5, c.y - bs * 0.5, bs, bs));      // (its emblem)
             if (killBanner.Knock)
             {
                 DrawKnockBanner(ci, c, u, a, pop);
@@ -707,20 +839,19 @@ namespace WolfArena.UI.Hud
                 DrawOutBanner(ci, c, u, a, killBanner.Cause);
                 return;
             }
-            // Small and still (no glow, no pulse, no pop): a headshot kill only tints the badge red and puts the head
-            // target on it.
-            double bs = 0.12 * u;
-            bool head = killBanner.Head;
             if (killBanner.Beaten)
             {
                 DrawBeatenBanner(ci, P(c.x, c.y + bs * 0.5 + 0.022 * u), u, a);
                 return;
             }
-            HudDraw.Icon(ci, HudDraw.Tex("badge_elim"), c, P(bs, bs), head ? new Color(1.0f, 0.62f, 0.55f, (float)a) : new Color(1f, 1f, 1f, (float)a));
+            // The emblem drops onto its place and gives once (BadgePop), then nothing on it moves. A headshot has the head target in
+            // cream on a vermilion disc in its middle.
+            double es = bs * pop, tp = HEAD_TARGET * u / 960.0 * pop;
+            HudDraw.Icon(ci, HudDraw.Tex("badge_elim"), c, P(es, es), new Color(1f, 1f, 1f, (float)a));
             if (head)
             {
-                HudDraw.Disk(ci, c, bs * 0.17, new Color(0.55f, 0.05f, 0.03f, (float)(0.9 * a)));
-                HudDraw.Icon(ci, HudDraw.Tex("v_headshot"), c, P(bs * 0.27, bs * 0.27), new Color(1.0f, 0.86f, 0.8f, (float)a));
+                HudDraw.Disk(ci, c, tp * 0.62, A(UiKit.DANGER, a));
+                HudDraw.Icon(ci, HudDraw.Tex("v_headshot"), c, P(tp, tp), A(UiKit.TEXT, a));
             }
             // One dark plate under the badge holds both lines (HEADSHOT / ELIMINATED, then the name of the man beaten), so
             // they stay readable over a bright hall or the character's raised arms.
@@ -735,6 +866,24 @@ namespace WolfArena.UI.Hud
             double lineY = ty + 0.026 * u;
             ci.DrawRect(Rc(c.x - pw * 0.5, lineY, pw, Math.Max(1.5, 0.003 * u)), A(HudDraw.KILL_RED, a));
             HudDraw.Text(ci, nm, P(c.x, lineY + 0.025 * u), fs, new Color(1f, 1f, 1f, (float)a), 1, 2, "bold");
+            if (killBanner.Streak > 0)
+                DrawTally(ci, c.x, ty + 0.074 * u, u, killBanner.Streak, a);
+        }
+
+        /// The kill badge's size at rest (pixels of 960 a screen's height): a kill, a headshot, DOUBLE and TRIPLE; the head target.
+        const double BADGE = 130.0, BADGE_HEAD = 140.0, BADGE_STREAK = 155.0, HEAD_TARGET = 60.0;
+
+        /// DOUBLE and TRIPLE as a tally under the plate: two or three leaning strokes in marigold on ink.
+        void DrawTally(ICanvas2D ci, double x, double top, double u, int n, double a)
+        {
+            double px = u / 960.0, high = 26.0 * px, lean = 5.0 * px, apart = 17.0 * px;
+            Said(Rc(x - apart * n * 0.5, top, apart * n, high));
+            for (int pass = 0; pass < 2; pass++)
+                for (int i = 0; i < n; i++)
+                {
+                    double at = x + (i - (n - 1) * 0.5) * apart;
+                    ci.DrawLine(P(at - lean, top + high), P(at + lean, top), A(pass == 0 ? UiKit.INK : UiKit.GOLD, a), (float)((pass == 0 ? 11.0 : 6.0) * px), true);
+                }
         }
 
         /// The player is out of a DUO / SQUAD's round: the badge's plate without its emblem (that one is for a man beaten),

@@ -7,6 +7,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Game;
 using WolfArena.Save;
 
@@ -95,6 +96,7 @@ namespace WolfArena.UI.Hud
         Action<IFighterView, float, bool, Vector3, bool> onHitLanded;
         Action<float, Vector3, bool, IFighterView> onDamaged;
         Action<int> onStanceRefused;
+        Action onWallRefused;
 
         /// Engine.get_physics_frames(): the physics tick a hit is reported on (a shot's head and body parts come in the
         /// same tick). Unity counts no ticks, so the tick of the fixed clock's time; the tests set their own.
@@ -106,11 +108,13 @@ namespace WolfArena.UI.Hud
             onHitLanded ??= OnHitLanded;
             onDamaged ??= OnDamaged;
             onStanceRefused ??= _ => NoRoom();        // (JUMP from prone or a crouch)
+            onWallRefused ??= NoRoom;
             try
             {
                 p.HitLanded += onHitLanded;
                 p.Damaged += onDamaged;
                 p.StanceRefused += onStanceRefused;
+                p.WallRefused += onWallRefused;
             }
             catch (NotSupportedException e)
             {
@@ -129,6 +133,7 @@ namespace WolfArena.UI.Hud
                 player.Controls.HitLanded -= onHitLanded;
                 player.Controls.Damaged -= onDamaged;
                 player.Controls.StanceRefused -= onStanceRefused;
+                player.Controls.WallRefused -= onWallRefused;
             }
             catch (NotSupportedException)
             {
@@ -292,6 +297,9 @@ namespace WolfArena.UI.Hud
             if (f == null || (seen.TryGetValue(f, out bool s) && s))
                 return;
             Vector3 p = f.Position;
+            if (arena != null && player != null && !MapWindow.Whole(Math.Max(arena.MapRect.width, arena.MapRect.height))
+                && Vector3.Distance(p, player.Position) > MapWindow.SHOT_M)
+                return;                                   // (on a big map a far shot is not on the small one)
             AddMark(shotsHeard, new GVec2(p.x, -p.z), GVec2.ZERO, 0, SHOT_SHOW, 12);
         }
 
@@ -372,6 +380,9 @@ namespace WolfArena.UI.Hud
 
         /// Whether `f` was in the player's sight at the last look (10 times a second).
         public bool Seen(IFighterView f) => f != null && seen.TryGetValue(f, out bool s) && s;
+
+        /// Everybody in the match (null: there is none).
+        internal IReadOnlyList<IFighterView> Fighters => arena?.Fighters;
 
         // hud.gd _update_seen
         void UpdateSeen()

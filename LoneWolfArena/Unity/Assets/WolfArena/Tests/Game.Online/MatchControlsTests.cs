@@ -203,8 +203,13 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(presses, Is.EqualTo(new[] { MatchButtons.Fire }), "the release fires once");
             Assert.That(Held(MatchButtons.Ads), Is.True, "the sight stays up until the tap went");
             controls.Step(Frame);               // no room: no tap waits
+            Assert.That(controls.Ads, Is.True, "a moment more: the shot's end is seen in the lens");
+            Assert.That(Held(MatchButtons.Ads), Is.True);
+            Pass(0.71);
             Assert.That(controls.Ads, Is.False, "then the scope comes down");
             Assert.That(Held(MatchButtons.Ads), Is.False);
+            Pass(2.0);
+            Assert.That(controls.Ads, Is.False, "FIRE had opened it: it stays down");
 
             presses.Clear();
             controls.SetFiring(true);
@@ -217,7 +222,74 @@ namespace WolfArena.Game.Online.Tests
             controls.ToggleAds();
             Assert.That(controls.Ads, Is.True);
             controls.OwnShot(5, 1.0);
-            Assert.That(controls.Ads, Is.False, "the bolt action: the scope drops after a shot through it");
+            Assert.That(controls.Ads, Is.True, "a moment more");
+            Pass(0.71);
+            Assert.That(controls.Ads, Is.False, "the bolt action: the scope comes down");
+            Assert.That(Held(MatchButtons.Ads), Is.False);
+            Pass(0.75);
+            Assert.That(controls.Ads, Is.False);
+            Pass(0.08);
+            Assert.That(controls.Ads, Is.True, "SCOPE had opened it: it goes up again as the gun gets ready");
+            Assert.That(Held(MatchButtons.Ads), Is.True);
+        }
+
+        void Pass(double seconds)
+        {
+            for (int i = 0; i < (int)(seconds / Frame) + 1; i++)
+                controls.Step(Frame);
+        }
+
+        /// Whatever the thumb begins while the scope stays up after a shot takes it down at once; begun before it goes up again, it does not.
+        [TestCase("scope")]
+        [TestCase("run")]
+        [TestCase("jump")]
+        [TestCase("weapon")]
+        [TestCase("reload")]
+        [TestCase("item")]
+        [TestCase("knock")]
+        [TestCase("out")]
+        public void WhatTheThumbBeginsEndsTheScopesStay(string what)
+        {
+            void Begin()
+            {
+                switch (what)
+                {
+                    case "scope": controls.ToggleAds(); break;
+                    case "run": controls.SetSprint(true); break;
+                    case "jump": controls.DoJump(); break;
+                    case "weapon": controls.SelectWeapon(OnlineGuns.SIDE); break;
+                    case "reload": controls.DoReload(); break;
+                    case "item": controls.UseGrenade(); break;
+                    case "knock":
+                    case "out":
+                        MatchSelf me = Up(gun: 5);
+                        me.Flags = (byte)(what == "knock" ? me.Flags | MeFlags.Knocked : me.Flags & ~MeFlags.Alive);
+                        Have(me);
+                        break;
+                }
+            }
+
+            foreach (double after in new[] { 0.1, 0.9 })
+            {
+                MatchSelf up = Up(gun: 5);
+                up.Frags = 2;
+                Have(up);
+                controls.SetSprint(false);
+                if (controls.Current != OnlineGuns.GUN)
+                    controls.SelectWeapon(OnlineGuns.GUN);
+                controls.PutAwayItem();
+                if (!controls.Ads)
+                    controls.ToggleAds();
+                controls.OwnShot(5, 1.0);
+                Pass(after);
+                Assert.That(controls.Ads, Is.EqualTo(after < 0.7), what);
+                if (what == "scope" && after > 0.7)
+                    continue;                       // (a tap on SCOPE while it is down opens it)
+                Begin();
+                Assert.That(controls.Ads, Is.False, what + ": at once");
+                Pass(2.5);
+                Assert.That(controls.Ads, Is.False, what + ": and it does not come back");
+            }
         }
 
         /// FIRE held on a sniper while a med kit runs: the heal stops (HEAL asked once) and the scope stays up; a kit asked for

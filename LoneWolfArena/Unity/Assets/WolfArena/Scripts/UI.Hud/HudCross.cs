@@ -76,10 +76,10 @@ namespace WolfArena.UI.Hud
             (hot ? diamond : kind == Kind.Drop ? drop : dot).Draw(ci, c, Middle, 0.0, k, EDGE, col);
         }
 
-        /// The middle of a sniper's scope: a cream bead, or with an enemy in it (`hot`) the vermilion diamond; both have ink round
+        /// The middle of a sniper's scope: a marigold bead, or with an enemy in it (`hot`) the vermilion diamond; both have ink round
         /// them, so that they read on a dark wall and on the sky.
         public static void DrawSight(ICanvas2D ci, Vector2 c, double u, bool hot) =>
-            (hot ? scopeHot : scopeRest).Draw(ci, c, Middle, 0.0, u / UNIT, EDGE, hot ? HOT : REST);
+            (hot ? scopeHot : scopeRest).Draw(ci, c, Middle, 0.0, u / UNIT, EDGE, hot ? HOT : UiKit.GOLD);
 
         /// The middle of a red dot sight: marigold on ink, or with an enemy in it (`hot`) the crosshair's vermilion diamond.
         public static void DrawSightDot(ICanvas2D ci, Vector2 c, double k, bool hot) =>

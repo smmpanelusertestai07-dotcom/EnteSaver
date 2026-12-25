@@ -101,27 +101,38 @@ namespace WolfArena.UI.Hud
                 clear, col, col, clear);
         }
 
-        /// Sniper scope: black housing around a round lens, edge shading and a stadia reticle.
+        /// The sniper scope's lens (its radius of the screen's height) and tube (of 960), and how dark the picture is outside it: at the
+        /// tube and at the screen's edge. It is seen there, so that a man who comes from the side is noticed.
+        const double SCOPE_LENS = 0.42, SCOPE_TUBE = 44.0 / 960.0;
+        const float SCOPE_NEAR = 0.55f, SCOPE_FAR = 0.80f;
+
+        /// Sniper scope: a round lens with edge shading in a solid tube, a stadia reticle, and the darkened picture round it.
         void DrawScope(ICanvas2D ci, Vector2 c, Vector2 vs)
         {
-            double rad = vs.y * 0.47;
-            double far = vs.magnitude;
-            ci.DrawArc(c, (float)(rad + far * 0.5), 0f, (float)TAU, 96, new Color(0.015f, 0.015f, 0.018f), (float)far, false);
+            double rad = vs.y * SCOPE_LENS, px = vs.y / 960.0, tube = vs.y * SCOPE_TUBE;
+            float inner = (float)(rad + tube * 0.5), outer = vs.magnitude * 0.5f + 2f;
+            Color near = A(UiKit.INK, SCOPE_NEAR), far = A(UiKit.INK, SCOPE_FAR);
+            const int PARTS = 48;
+            for (int i = 0; i < PARTS; i++)
+            {
+                Vector2 a = P(Math.Cos(TAU * i / PARTS), Math.Sin(TAU * i / PARTS)), b = P(Math.Cos(TAU * (i + 1) / PARTS), Math.Sin(TAU * (i + 1) / PARTS));
+                Quad(ci, c + a * inner, c + b * inner, c + b * outer, c + a * outer, near, near, far, far);
+            }
             Texture2D t = LensTexture();
             if (t != null)
                 ci.DrawTextureRect(t, Rc(c.x - rad, c.y - rad, rad * 2.0, rad * 2.0), Color.white);
-            HudDraw.Ring(ci, c, rad + vs.y * 0.022, new Color(0.1f, 0.1f, 0.11f), vs.y * 0.045);
-            HudDraw.Ring(ci, c, rad + vs.y * 0.002, new Color(0.42f, 0.14f, 0.1f, 0.9f), 2.0);
-            HudDraw.Ring(ci, c, rad + vs.y * 0.044, new Color(1f, 1f, 1f, 0.08f), 1.5);
+            HudDraw.Ring(ci, c, rad + tube * 0.5, new Color(0.07f, 0.075f, 0.08f), tube);
+            HudDraw.Ring(ci, c, rad + 1.0 * px, new Color(0f, 0f, 0f, 0.85f), 3.0 * px);
+            HudDraw.Ring(ci, c, rad + tube - 1.5 * px, new Color(1f, 1f, 1f, 0.10f), 2.0 * px);
             var ink = new Color(0.02f, 0.02f, 0.02f, 0.92f);
             double gap = rad * 0.05;
-            ci.DrawLine(c + P(-rad, 0.0), c + P(-gap, 0.0), ink, 1.6f, true);
-            ci.DrawLine(c + P(gap, 0.0), c + P(rad, 0.0), ink, 1.6f, true);
-            ci.DrawLine(c + P(0.0, -rad), c + P(0.0, -gap), ink, 1.4f, true);
+            Hair(ci, c + P(-rad * 0.58, 0.0), c + P(-gap, 0.0), ink, 1.6f, px);
+            Hair(ci, c + P(gap, 0.0), c + P(rad * 0.58, 0.0), ink, 1.6f, px);
+            Hair(ci, c + P(0.0, -rad), c + P(0.0, -gap), ink, 1.4f, px);
+            Hair(ci, c + P(0.0, gap), c + P(0.0, rad * SCOPE_POST), ink, 1.4f, px);
             ci.DrawRect(Rc(c.x - rad, c.y - 3.0, rad * 0.42, 6.0), ink);
             ci.DrawRect(Rc(c.x + rad * 0.58, c.y - 3.0, rad * 0.42, 6.0), ink);
-            ci.DrawRect(Rc(c.x - 3.5, c.y + rad * 0.14, 7.0, rad * 0.86), ink);
-            ci.DrawLine(c + P(0.0, gap), c + P(0.0, rad * 0.14), ink, 1.4f, true);
+            ci.DrawRect(Rc(c.x - 3.5, c.y + rad * SCOPE_POST, 7.0, rad * (1.0 - SCOPE_POST)), ink);
             for (int i = 1; i < 6; i++)
             {
                 double x = gap + (rad * 0.58 - gap) * i / 6.0;
@@ -131,6 +142,16 @@ namespace WolfArena.UI.Hud
             }
             // (as the crosshair's: a hit has marks of its own. A bolt gun is aimed by hand, so this sign is all that is said of him)
             HudCross.DrawSight(ci, c, HudLayout.Unit(Vs), player.CrosshairOnTarget || (Feel.OldCross && hitT > 0.0));
+        }
+
+        /// Where the reticle's thick lower post begins (of the lens's radius): a man is seen between it and the middle.
+        const double SCOPE_POST = 0.45;
+
+        /// A thin line of the reticle with a pale edge of one pixel, so that it is found on a dark wall too.
+        static void Hair(ICanvas2D ci, Vector2 a, Vector2 b, Color ink, float wide, double px)
+        {
+            ci.DrawLine(a, b, A(UiKit.TEXT, 0.35), (float)(wide + 2.0 * px), true);
+            ci.DrawLine(a, b, ink, wide, true);
         }
 
         /// hud.gd _make_lens_texture: a GradientTexture2D (the ui kit's port of Godot's), 256 px, radial from the centre
@@ -562,6 +583,16 @@ namespace WolfArena.UI.Hud
         /// The HP block's label, "HP 200/200" (a room's HP 100: "HP 100/100").
         public string HpLabel()
         {
+            if (!editorMode && player != null && player.Alive && Down())
+            {
+                int left = (int)Math.Ceiling(HudTeam.KnockHp(player.Fighter));
+                if (downText == null || left != downLeft)
+                {
+                    downLeft = left;
+                    downText = "DOWN " + GV.Str(left);
+                }
+                return downText;
+            }
             double full = HpFull();
             double hp = full;
             if (HpSubject(out IFighterView other) && !editorMode)
@@ -575,6 +606,9 @@ namespace WolfArena.UI.Hud
             }
             return hpText;
         }
+
+        string downText;
+        int downLeft;
 
         // The widest label, "HP 200/200" at the full health: the bar does not shift while the number changes.
         string HpWideLabel(double full)
@@ -692,6 +726,17 @@ namespace WolfArena.UI.Hud
             ci.DrawRect(Rc(px - edge, py, bar.xMax - px + edge * 2.0, foot - py), A(PLATE_INK, HP_PLATE));
             if (g.Stacked)
                 ci.DrawRect(Rc(x0 - edge, by - 0.018 * u, g.Isz * 2.0 + 0.008 * u + edge, 0.036 * u), A(PLATE_INK, HP_PLATE));
+            if (other == null && !editorMode && player.Alive && Down())
+            {
+                // Down: one unbroken line for what is left of the knock's life, and no armour: it saves nobody now.
+                ci.DrawRect(bar, HP_TRACK);
+                ci.DrawRect(Rc(bar.x, bar.y, bar.width * GMath.Clampf(HudTeam.KnockHp(player.Fighter) / HudTeam.KNOCK_HP, 0.0, 1.0), bar.height), UiKit.DANGER);
+                if (g.Stacked)
+                    HudDraw.Text(ci, label, P(bar.x, by - bh - 0.02 * u), (int)(g.Fs * 0.9), new Color(1f, 1f, 1f, 0.95f), 0, 3, "semi");
+                else
+                    HudDraw.Text(ci, label, P(bar.x - 0.012 * u, by), g.Fs, new Color(1f, 1f, 1f, 0.95f), 2, 3, "semi");
+                return;
+            }
             HpBlocks(ci, bar, gap, mx, 0.0, mx, HP_TRACK);
             HpBlocks(ci, bar, gap, mx, hp, GMath.Clampf(lagHp, 0.0, mx), HP_LOST);
             HpBlocks(ci, bar, gap, mx, 0.0, hp, hp > 0.3 * mx ? HudDraw.HP_WHITE : HP_LOW);
@@ -743,17 +788,17 @@ namespace WolfArena.UI.Hud
                 double a = GMath.Clampf(t / 0.5, 0.0, 1.0) * GMath.Clampf((k.Life - t) / 0.15, 0.0, 1.0);
                 bool solo = feedLines <= 2;
                 int fs = large;
-                double tw = FeedWidth(ci, k.Parts, fs);
+                double tw = FeedWidth(ci, k, fs);
                 double half = tw * 0.5 + fs * (solo ? (string.IsNullOrEmpty(k.Icon) ? 0.0 : FEED_GUN * 0.5) + FEED_PAD + FEED_FADE : 0.6);
                 if (half > most)
                 {
                     fs = (int)(fs * most / half);
-                    tw = FeedWidth(ci, k.Parts, fs);
+                    tw = FeedWidth(ci, k, fs);
                 }
                 double y = vs.y * (solo ? SoloFeedY(i, Math.Min(killFeed.Count, feedLines)) : FEED_Y[i]);
                 if (solo)
                 {
-                    DrawFeedLine(ci, k.Parts, tw, k.Icon, y, fs, a, k.Mine);
+                    DrawFeedLine(ci, k, tw, y, fs, a);
                     continue;
                 }
                 // A dark plate keeps the line readable over the white shirt, the pads and the floor.
@@ -761,15 +806,15 @@ namespace WolfArena.UI.Hud
                 ci.DrawRect(Rc(left, y - fs * 0.72, tw + fs * 1.2, fs * 1.44), A(PLATE_INK, FEED_PLATE * a));
                 if (k.Mine)
                     ci.DrawRect(Rc(left - FEED_MINE * u, y - fs * 0.72, FEED_MINE * u, fs * 1.44), A(UiKit.ACCENT, a));
-                FeedText(ci, k.Parts, P(vs.x * 0.5, y), fs, a);
+                FeedText(ci, k, P(vs.x * 0.5, y), fs, a);
             }
         }
 
         /// The 1 vs 1's kill feed line, centred: the gun's (or the frag's) silhouette, then the text, on a soft
         /// highlight that fades out to both sides (darkest under the line, none at its ends).
-        void DrawFeedLine(ICanvas2D ci, TextPart[] parts, double tw, string iconName, double y, int fs, double a, bool mine)
+        void DrawFeedLine(ICanvas2D ci, FeedLine k, double tw, double y, int fs, double a)
         {
-            Texture2D t = !string.IsNullOrEmpty(iconName) ? HudDraw.Tex(iconName) : null;
+            Texture2D t = !string.IsNullOrEmpty(k.Icon) ? HudDraw.Tex(k.Icon) : null;
             Vector2 isz = P(fs * 2.4, fs * 1.05);
             double iw = t != null ? fs * FEED_GUN : 0.0;
             double cx = size.x * 0.5;
@@ -791,39 +836,71 @@ namespace WolfArena.UI.Hud
                 HudDraw.Icon(ci, t, P(x0 + isz.x * 0.5 + 1.5, y + 1.5), isz, new Color(0f, 0f, 0f, (float)(0.7 * a)));
                 HudDraw.Icon(ci, t, P(x0 + isz.x * 0.5, y), isz, new Color(1f, 1f, 1f, (float)(0.92 * a)));
             }
-            if (mine)
+            if (k.Mine)
             {
                 double bar = FEED_MINE * HudLayout.Unit(Vs);
                 ci.DrawRect(Rc(cx - whole - bar, top, bar, bot - top), A(UiKit.ACCENT, a));
             }
-            FeedText(ci, parts, P(x0 + iw + tw * 0.5, y), fs, a);
+            FeedText(ci, k, P(x0 + iw + tw * 0.5, y), fs, a);
         }
 
         /// A line of the feed is the names in FEED_FONT with the verb (its second part) in FEED_VERB_FONT between them.
         static string FeedFont(int part) => part == 1 ? FEED_VERB_FONT : FEED_FONT;
 
-        static double FeedWidth(ICanvas2D ci, TextPart[] parts, int fs)
+        /// The box with a mate's number before his name in the feed, and the gap after it (in letters).
+        const double FEED_BOX = 0.86, FEED_BOX_GAP = 0.28;
+
+        static double FeedWidth(ICanvas2D ci, FeedLine k, int fs)
         {
-            double w = 0.0;
+            TextPart[] parts = k.Parts;
+            double w = ((k.KillerN > 0 ? 1 : 0) + (k.VictimN > 0 ? 1 : 0)) * (FEED_BOX + FEED_BOX_GAP) * fs;
             for (int i = 0; i < parts.Length; i++)
                 w += HudDraw.TextWidth(ci, parts[i].Text, fs, FeedFont(i));
             return w;
         }
 
         /// ... drawn with its middle at `at`. Returns its width.
-        static double FeedText(ICanvas2D ci, TextPart[] parts, Vector2 at, int fs, double a)
+        static double FeedText(ICanvas2D ci, FeedLine k, Vector2 at, int fs, double a)
         {
-            double w = FeedWidth(ci, parts, fs), x = at.x - w * 0.5;
+            TextPart[] parts = k.Parts;
+            double w = FeedWidth(ci, k, fs), x = at.x - w * 0.5;
             for (int i = 0; i < parts.Length; i++)
+            {
+                int n = i == 0 ? k.KillerN : i == 2 ? k.VictimN : 0;
+                if (n > 0)
+                {
+                    HudTeam.NumberBox(ci, n, P(x + FEED_BOX * 0.5 * fs, at.y), FEED_BOX * fs, a);
+                    x += (FEED_BOX + FEED_BOX_GAP) * fs;
+                }
                 x += HudDraw.Text(ci, parts[i].Text, P(x, at.y), fs, A(parts[i].Color, parts[i].Color.a * a), 0, 3, FeedFont(i));
+            }
             return w;
         }
 
         // ------------------------------------------------------------------ top: score bar, zone
 
         /// The score strip: SCORE_W of the canvas's width (within SCORE_MIN and SCORE_MAX of the HUD's unit), from SCORE_TOP
-        /// down, SCORE_H high; the clock takes SCORE_CLOCK of the unit in its middle.
-        public const double SCORE_W = 0.2, SCORE_MIN = 0.36, SCORE_MAX = 0.46, SCORE_TOP = 0.01, SCORE_H = 0.06, SCORE_CLOCK = 0.135;
+        /// down, SCORE_H high; the clock takes SCORE_CLOCK of the unit in its middle, beside it each side's number stands on a tab.
+        public const double SCORE_W = 0.236, SCORE_MIN = 0.42, SCORE_MAX = 0.58, SCORE_TOP = 0.004, SCORE_H = 0.066, SCORE_CLOCK = 0.135;
+        /// A side's tab, its number's letters, the gap to what stands outside it (of the unit).
+        const double TAB_W = 46.0 / 960.0, TAB_H = 46.0 / 960.0, TAB_FS = 0.046, TAB_GAP = 0.009;
+        /// The word under the clock (of the unit), and how much darker than its side's colour a tab is: its number is cream.
+        const double WORD_FS = 0.019;
+        const float TAB_DEEP = 0.8f;
+        /// DUO / SQUAD: the row of a side's men, a piece for each, at most this wide; a piece's height, the gap between two, the
+        /// line round one who is down; and the drops over it.
+        const double MEN_W = 0.15, MEN_H = 14.0 / 960.0, MEN_GAP = 4.0 / 960.0, MEN_LINE = 2.0 / 960.0, MEN_DROP = 21.0 / 960.0;
+        /// Who is out, on the dark plate.
+        static readonly Color MAN_OUT = UiColor.WithAlpha(UiKit.TEXT, 0.25f);
+        static readonly Color BLUE_TAB = Deep(HudDraw.BLUE), ORANGE_TAB = Deep(HudDraw.ORANGE);
+
+        static Color Deep(Color c) => new Color(c.r * TAB_DEEP, c.g * TAB_DEEP, c.b * TAB_DEEP);
+
+        readonly SidePieces ourMen = new SidePieces(), theirMen = new SidePieces();
+        readonly LastMan lastMan = new LastMan();
+        LastMan.Say lastSaid;
+        double lastT;                                  // (s the line about a side's last man still stands)
+
         /// A round won fills its drop from below in this time (s), from the round's end on.
         public const double DROP_FILL_S = 0.5;
 
@@ -834,18 +911,58 @@ namespace WolfArena.UI.Hud
             return Rc(vs.x * 0.5 - w * 0.5, SCORE_TOP * u, w, SCORE_H * u);
         }
 
-        /// One straight dark plate: the clock in the middle, on our side (left) and theirs a drop for each round the match
-        /// needs, filled from the clock outwards as rounds are won, and at the plate's foot a thin line for each side's HP.
+        /// DUO / SQUAD: how each side stands now (Process, once a picture).
+        void TickMen(double delta)
+        {
+            if (team == null || arena == null)
+                return;
+            TakeMen(ourMen, team.MyTeam(), delta);
+            TakeMen(theirMen, 1 - team.MyTeam(), delta);
+            bool fight = arena.Phase == 1;
+            LastMan.Say say = lastMan.Look(arena.RoundIndex, fight, ourMen.Standing, ourMen.Count, theirMen.Standing, theirMen.Count);
+            if (say != LastMan.Say.Nothing)
+            {
+                lastSaid = say;
+                lastT = ScorePlate.LAST_MAN_S;
+            }
+            else if (!fight || ourMen.Standing < 1 || theirMen.Standing < 1 || (lastSaid == LastMan.Say.Alone ? ourMen.Standing : theirMen.Standing) > 1)
+            {
+                lastT = 0.0;                           // (helped up, or it is over)
+            }
+            else if (killBanner.T <= 0.0)
+            {
+                lastT = Math.Max(lastT - delta, 0.0);          // (it waits for a kill's badge, which stands in its place)
+            }
+        }
+
+        void TakeMen(SidePieces men, int side, double delta)
+        {
+            IReadOnlyList<IFighterView> list = team.Members(side);
+            int up = 0, down = 0;
+            for (int i = 0; i < list.Count; i++)
+            {
+                string st = team.Status(list[i]);
+                if (st == "up")
+                    up++;
+                else if (st == "knocked")
+                    down++;
+            }
+            men.Take(up, down, list.Count, delta);
+        }
+
+        /// One straight dark plate: in its middle the clock and under it what it counts, beside it on our side (left) and theirs
+        /// the rounds won as a number on a tab, outside it a drop for each round the match needs, filled from the clock outwards.
+        /// At the plate's foot the 1 vs 1 has a thin line for each side's HP, DUO / SQUAD a row of pieces, one for each man.
         void DrawScoreBar(ICanvas2D ci, Vector2 vs, double u)
         {
             double cx = vs.x * 0.5;
             int mine = 0, theirs = 0, goal = GameState.ROUNDS_TO_WIN;
             double t = 90.0;
             bool red = false;
-            bool waits = false;                         // (an online match waits for its players: nothing counts down yet)
             bool counted = true;                        // (the target dummy's practice counts no rounds)
             double fresh = 1.0;                         // (how full the drop of the round just won is)
             double hpMe = 1.0, hpBot = 1.0;
+            string word = ScorePlate.RUN_IN;
             if (arena != null && !editorMode)
             {
                 mine = arena.ScorePlayer;
@@ -854,26 +971,21 @@ namespace WolfArena.UI.Hud
                 counted = !arena.Practice;
                 int phase = arena.Phase;
                 string step = BreakStep();
+                word = arena.Practice || phase == 0 && !(arena.PrepLeft > 0f) ? "" : ScorePlate.Word(phase, arena.Stage(), arena.ZoneState, goal);
+                // The fight's clock counts each stage down on its own (RoundRules).
                 if (step != "")
                 {
                     mine = breakState.Mine;            // (a round counts from its end on; the break's own plates tick later)
                     theirs = breakState.Theirs;
                     fresh = Math.Min(breakState.Age / DROP_FILL_S, 1.0);
-                }
-                // The fight's clock counts each stage down on its own (RoundRules); red in the prep and the last 10 s
-                // of a stage.
-                if (phase == 0)
-                {
-                    t = arena.PrepLeft;
-                    waits = t <= 0.0;
-                }
-                else if (step != "")
-                {
-                    // The time to the next prep, red; it never goes up: a round that ended with less on the clock keeps that.
+                    // The time to the next prep; it never goes up: a round that ended with less on the clock keeps that.
                     t = Math.Max(RoundRules.BREAK_S - breakState.Age, 0.0);
                     if (roundClock >= 0.0)
                         t = Math.Min(t, roundClock);
-                    phase = 0;
+                }
+                else if (phase == 0)
+                {
+                    t = arena.PrepLeft;
                 }
                 else if (arena.Practice)
                 {
@@ -883,39 +995,47 @@ namespace WolfArena.UI.Hud
                 {
                     t = phase != 1 && roundClock >= 0.0 ? roundClock : arena.StageLeft();     // (over: it stands still)
                 }
-                red = phase == 0 ? !waits : t <= 10.0 && !arena.Practice;
+                red = ScorePlate.Red(phase, t) && !(arena.Practice && phase != 0);
                 if (player != null)
                     hpMe = GMath.Clampf(player.Hp / player.HpMax, 0.0, 1.0);
                 IFighterView b = arena.Bot;
                 if (b != null)
                     hpBot = GMath.Clampf(HudFighters.Hp(b) / HudFighters.HpMax(b), 0.0, 1.0);
-                if (team != null)
-                {
-                    // DUO / SQUAD: each line is the team's HP still standing (knocked and out count 0)
-                    hpMe = team.TeamHp(team.MyTeam());
-                    hpBot = team.TeamHp(1 - team.MyTeam());
-                }
             }
+            bool men = HasTeam && !editorMode;
             Rect r = ScoreStrip(vs, u);
             HudDraw.CutPlate(ci, r, 0.014 * u, A(UiKit.INK, 0.93));      // (the hall's light comes through: a bright sky would grey a thinner one)
-            double pad = 0.014 * u;
-            double side = r.width * 0.5 - SCORE_CLOCK * 0.5 * u - pad;
-            HudDraw.Text(ci, HudDraw.TimeText(t), P(cx, r.y + r.height * 0.45), (int)(0.044 * u), red ? UiKit.BAD : UiKit.TEXT, 1, 2, "light");
+            HudDraw.Text(ci, HudDraw.TimeText(t), P(cx, r.y + r.height * (word != "" ? 0.36 : 0.5)), (int)(0.044 * u), red ? UiKit.BAD : UiKit.TEXT, 1, 2,
+                "semi");
+            if (word != "")
+                HudDraw.Text(ci, word, P(cx, r.y + r.height * 0.8), (int)(WORD_FS * u), WordColor(word), 1, 1, "semi");
+            double tab = SCORE_CLOCK * 0.5 * u, outside = tab + (TAB_W + TAB_GAP) * u;
+            double side = r.width * 0.5 - outside - 0.008 * u;
             if (counted && goal > 0)
             {
+                double ty = r.y + (men ? (r.height - TAB_H * u) * 0.5 : 0.006 * u);
+                ScoreTab(ci, Rc(cx - tab - TAB_W * u, ty, TAB_W * u, TAB_H * u), u, mine, BLUE_TAB);
+                ScoreTab(ci, Rc(cx + tab, ty, TAB_W * u, TAB_H * u), u, theirs, ORANGE_TAB);
                 double pitch = Math.Min(0.028 * u, side / goal);
-                double h = Math.Min(0.031 * u, pitch * 1.15);
-                double y = r.y + r.height * 0.45;
+                double h = Math.Min((men ? MEN_DROP : 0.031) * u, pitch * 1.25);
+                double y = men ? r.y + 0.022 * u : ty + TAB_H * u * 0.5;
                 bool weWon = breakState.On && breakState.Won == 1, theyWon = breakState.On && breakState.Won == -1;
                 for (int k = 0; k < goal; k++)
                 {
-                    double dx = SCORE_CLOCK * 0.5 * u + pitch * (k + 0.5);
+                    double dx = outside + pitch * (k + 0.5);
                     ScoreDrop(ci, P(cx - dx, y), h, k >= mine ? 0.0 : weWon && k == mine - 1 ? fresh : 1.0, HudDraw.BLUE);
                     ScoreDrop(ci, P(cx + dx, y), h, k >= theirs ? 0.0 : theyWon && k == theirs - 1 ? fresh : 1.0, HudDraw.ORANGE);
                 }
             }
+            if (men)
+            {
+                double y = r.yMax - 0.011 * u - MEN_H * u, wide = Math.Min(MEN_W * u, side);
+                DrawMen(ci, cx - outside, -1.0, y, wide, u, ourMen, HudDraw.BLUE);
+                DrawMen(ci, cx + outside, 1.0, y, wide, u, theirMen, HudDraw.ORANGE);
+                return;
+            }
             double lh = Math.Max(3.0, 0.006 * u), ly = r.yMax - lh - 0.004 * u;
-            double lw = r.width * 0.5 - pad - 0.004 * u, li = 0.004 * u;
+            double li = tab, lw = r.width * 0.5 - li - 0.014 * u;        // (from beside the word under the clock to the plate's end)
             var track = new Color(1f, 1f, 1f, 0.14f);
             ci.DrawRect(Rc(cx - li - lw, ly, lw, lh), track);
             ci.DrawRect(Rc(cx + li, ly, lw, lh), track);
@@ -925,6 +1045,44 @@ namespace WolfArena.UI.Hud
                 ci.DrawRect(Rc(cx + li, ly, lw * hpBot, lh), HudDraw.ORANGE);
         }
 
+        /// The colour of the word under the clock: teal while the ground is dry, marigold once the water rises.
+        static Color WordColor(string word)
+        {
+            if (ReferenceEquals(word, ScorePlate.RUN_IN))
+                return UiKit.ACCENT_LINE;
+            if (ReferenceEquals(word, ScorePlate.RISING) || ReferenceEquals(word, ScorePlate.FULL))
+                return UiKit.GOLD;
+            return UiColor.WithAlpha(UiKit.TEXT, 0.85f);
+        }
+
+        /// A side's rounds as a number on a tab of its colour.
+        static void ScoreTab(ICanvas2D ci, Rect r, double u, int n, Color col)
+        {
+            HudDraw.CutPlate(ci, r, 0.008 * u, col);
+            HudDraw.Text(ci, Num(n), r.center, (int)(TAB_FS * u), UiKit.TEXT, 1, 2, "number", PLATE_INK);
+        }
+
+        /// A side's men from `x0` outwards (`way` -1: to the left), `wide` in all: full while he stands, a marigold line round a
+        /// piece while he is down, a shade of it once he is out; cream for a moment when he falls.
+        static void DrawMen(ICanvas2D ci, double x0, double way, double y, double wide, double u, SidePieces men, Color col)
+        {
+            int n = men.Count;
+            if (n == 0)
+                return;
+            double gap = MEN_GAP * u, w = (wide - gap * (n - 1)) / n, h = MEN_H * u, cut = h * 0.4, line = Math.Max(1.5, MEN_LINE * u);
+            for (int i = 0; i < n; i++)
+            {
+                double at = x0 + way * i * (w + gap);
+                Rect r = Rc(way < 0.0 ? at - w : at, y, w, h);
+                if (men.Lit(i))
+                    HudDraw.CutPlate(ci, r, cut, UiKit.TEXT);
+                else if (men.Of(i) == SidePieces.DOWN)
+                    HudDraw.CutEdge(ci, Rc(r.x + line * 0.5, r.y + line * 0.5, r.width - line, r.height - line), cut, UiKit.GOLD, line);
+                else
+                    HudDraw.CutPlate(ci, r, cut, men.Of(i) == SidePieces.UP ? col : MAN_OUT);
+            }
+        }
+
         /// One round's drop: an outline while it is to be won, full of its side's colour once it is.
         static void ScoreDrop(ICanvas2D ci, Vector2 c, double h, double level, Color col)
         {
@@ -932,7 +1090,7 @@ namespace WolfArena.UI.Hud
             HudDraw.Drop(ci, c, h, level, col, level >= 1.0 ? col : A(UiKit.TEXT, 0.6), line);
         }
 
-        /// The zone strip under the minimap (DRY GROUND STATIONARY / SHRINKING m:ss / CLOSED): drawn in a DUO / SQUAD
+        /// The zone strip under the minimap (FLOOD IN m:ss / FLOOD RISING m:ss / FLOOD FULL): drawn in a DUO / SQUAD
         /// and in the HUD editor's preview; the 1 vs 1 shows none (its space stays reserved, the FPS line sits under it).
         void DrawZoneStrip(ICanvas2D ci, Vector2 vs)
         {
@@ -942,7 +1100,8 @@ namespace WolfArena.UI.Hud
             double h = mr.size.x * HudLayout.STRIP_H;
             Rect r = Rc(mr.position.x, mr.position.y + mr.size.y + 2.0, mr.size.x, h);
             ci.DrawRect(r, A(PLATE_INK, o));
-            string state = "STATIONARY";
+            string state = "FLOOD IN";
+            Color said = Color.white;
             double left = 25.0;
             bool closed = false;
             if (arena != null && !editorMode)
@@ -951,11 +1110,18 @@ namespace WolfArena.UI.Hud
                 left = arena.ZoneNext();
                 if (zs == "shrinking")
                 {
-                    state = "SHRINKING";
+                    state = ScorePlate.RISING;
+                    said = UiKit.GOLD;
                 }
                 else if (zs == "closed")
                 {
-                    state = "CLOSED";
+                    state = ScorePlate.FULL;
+                    said = UiKit.BAD;
+                    closed = true;
+                }
+                else if (arena.Stage() > 1)
+                {
+                    state = "NO FLOOD";                 // (a room without it: its time is on the strip above)
                     closed = true;
                 }
             }
@@ -969,8 +1135,7 @@ namespace WolfArena.UI.Hud
             }
             else
             {
-                zoneParts.Add(new TextPart("DRY GROUND  ", new Color(0.72f, 0.76f, 0.82f)));
-                zoneParts.Add(new TextPart(state, closed ? UiKit.BAD : Color.white));
+                zoneParts.Add(new TextPart(state, said));
             }
             if (!closed)
                 zoneParts.Add(new TextPart(ZoneClock((long)Math.Ceiling(Math.Max(left, 0.0))), HudDraw.YELLOW));

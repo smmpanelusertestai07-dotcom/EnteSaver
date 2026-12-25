@@ -490,6 +490,32 @@ namespace WolfArena.Game.Tests
             Assert.That(a.Player.Stats.Kills + foe.Stats.Kills, Is.EqualTo(1), "nobody's kill");
         }
 
+        /// The player's card of a team's round: who took him down and who finished him, each with the damage since the row before.
+        [Test]
+        public void TheCardOfAFallHasItsTwoRows()
+        {
+            Arena a = NewTeam(2);
+            ToTheFight(a);
+            Player p = a.Player;
+            var foe = (Bot)a.SlotFighter(2);
+            var foe2 = (Bot)a.SlotFighter(3);
+            Assert.That(a.EliminatedBy.IsEmpty(), Is.True);
+            p.TakeDamage(5.0, "limb", foe2, foe2.Position, "gun");
+            double scratch = p.RoundTaken[foe2];
+            for (int i = 0; i < 50 && !p.Knocked; i++)
+                p.TakeDamage(40.0, "body", foe, foe.Position, "gun");
+            Assert.That(a.EliminatedBy.IsEmpty(), Is.True, "down is not out");
+            for (int i = 0; i < 50 && p.IsAlive; i++)
+                p.TakeDamage(40.0, "body", foe2, foe2.Position, "gun");
+            Assert.That(p.IsAlive, Is.False);
+            GDict fall = a.EliminatedBy;
+            Assert.That(fall.Get("name"), Is.EqualTo(NameOf(foe2)));
+            Assert.That(fall.Get("damage"), Is.EqualTo((long)TeamRules.KNOCK_HP), "all he had while he was down");
+            var knock = (GDict)fall.Get("knock");
+            Assert.That(knock.Get("name"), Is.EqualTo(NameOf(foe)));
+            Assert.That(knock.Get("damage"), Is.EqualTo(GMath.Roundi(FighterRules.MAX_HP - scratch)));
+        }
+
         [Test]
         public void TheFeedReadsEachWayDown()
         {
@@ -834,6 +860,9 @@ namespace WolfArena.Game.Tests
                 });
                 inner.AddTeamFeed(killer, killerAlly, victim, victimAlly, weaponName, weaponIcon, headshot, mine, verb);
             }
+
+            public (IFighterView by, IFighterView victim) Who;
+            public void FeedFighters(IFighterView killer, IFighterView victim) => Who = (killer, victim);
 
             public void KnockBanner(string victimName) => inner.KnockBanner(victimName);
             public void KillBanner(string victimName, bool headshot) => inner.KillBanner(victimName, headshot);

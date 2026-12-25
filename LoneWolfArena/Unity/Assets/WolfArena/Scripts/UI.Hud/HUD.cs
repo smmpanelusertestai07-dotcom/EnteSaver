@@ -173,9 +173,12 @@ namespace WolfArena.UI.Hud
         /// or, Beaten, who beat the player in a DUO / SQUAD.
         public struct KillBadge
         {
-            public double T;
+            /// The seconds it still stands, and how long it stands in all.
+            public double T, Life;
             public string Name, Cause, Word;
             public bool Head, Knock, Beaten;
+            /// DOUBLE 2, TRIPLE 3 (and more), else 0: the strokes under its plate.
+            public int Streak;
             /// Name in capitals, as drawn (made once).
             public string NameUpper;
         }
@@ -183,6 +186,8 @@ namespace WolfArena.UI.Hud
         CenterText center = new CenterText { Text = "", Sub = "", Dur = 1.0, Col = Color.white, Size = 96, TextUpper = "", SubUpper = "" };
         RoundBand roundBanner = new RoundBand { Round = 1, Area = "", Sub = "" };
         BreakState breakState;
+        string lastSub = "";                           // the line under the next round's number, and that round
+        int lastSubRound = -1;
         double roundClock = -1.0;                      // the fight's clock as last seen (below 0: none this round)
         ResultState result;
         KillBadge killBanner = new KillBadge { Name = "", Cause = "", Word = "", NameUpper = "" };
@@ -195,6 +200,8 @@ namespace WolfArena.UI.Hud
             public string Killer, Victim, Weapon, Icon, Verb;
             public bool Head, Mine, Team, KillerAlly, VictimAlly;
             public double T, Life;
+            /// The members' numbers of the player's team (0: not of it, or not known), before their names.
+            public int KillerN, VictimN;
             /// The line as drawn (hud.gd _draw_kill_feed's parts): killer, verb, victim and the gun in brackets.
             public TextPart[] Parts;
         }
@@ -592,6 +599,8 @@ namespace WolfArena.UI.Hud
                 On = true, Age = 0.0, Title = title ?? "", Mine = mine, Theirs = theirs, Won = won, Round = nextRound,
                 Area = area ?? "", Sub = sub ?? "",
             };
+            lastSub = sub ?? "";
+            lastSubRound = nextRound;
             roundBanner.T = 0.0;
         }
 
@@ -758,6 +767,16 @@ namespace WolfArena.UI.Hud
             }
         }
 
+        /// Whom the newest team line is about: each of the player's team gets his number before his name, as over his head and in
+        /// the list (by the fighter himself: two may have one name).
+        public void FeedFighters(IFighterView killer, IFighterView victim)
+        {
+            if (team == null || killFeed.Count == 0)
+                return;
+            killFeed[0].KillerN = team.Badge(killer);
+            killFeed[0].VictimN = team.Badge(victim);
+        }
+
         /// What beat the player where nobody did, as the 1 vs 1's card says it: the arena's line has the cause in the killer's place.
         static string Cause(string line)
         {
@@ -784,7 +803,16 @@ namespace WolfArena.UI.Hud
             streakN = streakRound == r ? streakN + 1 : 1;
             streakRound = r;
             if (SettingOn("kill_badges", true))
-                SetKillBanner(KILL_BANNER_TIME, victimName, headshot, "", false, StreakWord(streakN, HasTeam, headshot));
+            {
+                // Two in one moment (the last one who stood falls, and who lay there goes with him): the first one's badge stays,
+                // his name and how he fell; only its word rises.
+                bool same = streakN > 1 && BannerKind() == "kill" && killBanner.Life - killBanner.T <= BadgePop.SAME_S;
+                if (same)
+                    killBanner.Word = StreakWord(streakN, HasTeam, killBanner.Head);
+                else
+                    SetKillBanner(HasTeam ? BadgePop.TEAM_LIFE : KILL_BANNER_TIME, victimName, headshot, "", false, StreakWord(streakN, HasTeam, headshot));
+                killBanner.Streak = HasTeam && streakN >= 2 ? Math.Min(streakN, 3) : 0;
+            }
             if (arena == null || killXT >= KILL_X_TIME)
                 return;                                // (the hit that beat him has just put the X on him)
             IReadOnlyList<IFighterView> fighters = arena.Fighters;
@@ -802,14 +830,14 @@ namespace WolfArena.UI.Hud
             killXT = KILL_X_TIME;
         }
 
-        /// The badge's word for the player's `n`th kill this round: DOUBLE / TRIPLE in DUO / SQUAD, else HEADSHOT or
-        /// ELIMINATED.
+        /// The badge's word for the player's `n`th kill this round: DOUBLE / TRIPLE in DUO / SQUAD (and that it was a headshot),
+        /// else HEADSHOT or ELIMINATED.
         public static string StreakWord(int n, bool teams, bool headshot)
         {
             if (teams && n >= 3)
-                return "TRIPLE";
+                return headshot ? "TRIPLE + HEADSHOT" : "TRIPLE";
             if (teams && n == 2)
-                return "DOUBLE";
+                return headshot ? "DOUBLE + HEADSHOT" : "DOUBLE";
             return headshot ? "HEADSHOT" : "ELIMINATED";
         }
 
@@ -823,7 +851,7 @@ namespace WolfArena.UI.Hud
         {
             killBanner = new KillBadge
             {
-                T = t, Name = name ?? "", Head = head, Cause = cause, Knock = knock, Word = word, Beaten = beaten,
+                T = t, Life = t, Name = name ?? "", Head = head, Cause = cause, Knock = knock, Word = word, Beaten = beaten,
                 NameUpper = GStr.ToUpper(name ?? ""),
             };
         }
@@ -959,6 +987,7 @@ namespace WolfArena.UI.Hud
             fireK = GMath.MoveToward(fireK, heldFireR ? 1.0 : 0.0, real / FIRE_GROW_S);
             TickHits(delta, real);
             TickCross(real);
+            TickMen(real);
             killXT = Math.Max(killXT - real, 0.0);
             killMarkT = Math.Max(killMarkT - real, 0.0);
             if (arena != null && arena.Phase <= 1)
@@ -997,6 +1026,7 @@ namespace WolfArena.UI.Hud
                 GameMarks.MarkUi("fire", canvas, V(HudLayout.Center(W("fire_r"), Vs)));
                 GameMarks.MarkUi("joystick", canvas, V(HudLayout.Center(W("joystick"), Vs)));
             }
+            minimap?.Step(real);                   // (a HUD without a canvas has no map of its own)
             QueueRedraws();
         }
 

@@ -239,22 +239,25 @@ namespace WolfArena.UI.Tests
 
         static readonly string FIRST_TO = "FIRST TO " + SmalluiGolden.N(GameState.ROUNDS_TO_WIN);
 
-        /// <summary>Godot's measures of what he drew, and the game's own of the two words only our strip has: its clock (the light
-        /// face) and FIRST TO 5.</summary>
+        /// <summary>Godot's measures of what he drew, and the game's own of the words only our strip has: its clock, each side's
+        /// number and FIRST TO 5.</summary>
         sealed class WithOurStrip : ITextMetrics
         {
-            readonly ITextMetrics his = new SmalluiGolden.GodotMetrics(), own;
+            readonly SmalluiGolden.GodotMetrics his = new SmalluiGolden.GodotMetrics();
+            readonly ITextMetrics own;
 
             public WithOurStrip(UiFonts fonts) => own = new FontMetrics(fonts);
 
-            ITextMetrics Of(string fontKind) => fontKind == "light" ? own : his;
+            static bool Ours(string fontKind, string text) => text == FIRST_TO || text == "1:05" || fontKind == "number" && (text == "3" || text == "4");
+
+            ITextMetrics Of(string fontKind, int fontSize) => his.Drew(fontKind, fontSize) ? his : own;
 
             public float StringWidth(string fontKind, string text, int fontSize)
-                => (text == FIRST_TO ? own : Of(fontKind)).StringWidth(fontKind, text, fontSize);
+                => (Ours(fontKind, text) ? own : his).StringWidth(fontKind, text, fontSize);
 
-            public float Ascent(string fontKind, int fontSize) => Of(fontKind).Ascent(fontKind, fontSize);
+            public float Ascent(string fontKind, int fontSize) => Of(fontKind, fontSize).Ascent(fontKind, fontSize);
 
-            public float Descent(string fontKind, int fontSize) => Of(fontKind).Descent(fontKind, fontSize);
+            public float Descent(string fontKind, int fontSize) => Of(fontKind, fontSize).Descent(fontKind, fontSize);
         }
 
         static bool Says(object call, string op, string text)
@@ -276,7 +279,7 @@ namespace WolfArena.UI.Tests
                 Assert.That(full(HudDraw.BLUE), Is.EqualTo(3), "ours");
                 Assert.That(full(HudDraw.ORANGE), Is.EqualTo(4), "theirs");
                 var words = rec.Calls.FindAll(x => x.Op == "draw_string").ConvertAll(x => (string)x["text"]);
-                Assert.That(words, Is.EqualTo(new[] { "VS", "1:05", FIRST_TO, "YOU", "THEM" }));
+                Assert.That(words, Is.EqualTo(new[] { "VS", "1:05", "3", "4", FIRST_TO, "YOU", "THEM" }));
             }
         }
 

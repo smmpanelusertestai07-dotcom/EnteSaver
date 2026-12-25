@@ -249,6 +249,9 @@ namespace WolfArena.Game
         /// </summary>
         public GVec3 ZoneFinal { get; private set; }
 
+        /// <summary>The same for the HUD's small map (Unity space); null outside a counted fight.</summary>
+        public Vector3? ZoneGoal => Phase == ArenaPhase.Fight && !Practice ? GodotSpace.ToUnity(ZoneFinal) : (Vector3?)null;
+
         /// <summary>_zone_mesh: the flood round the safe zone (_build_zone: the world lane's ZoneWall), shown in a counted fight.
         /// </summary>
         public ZoneWall ZoneWall { get; private set; }
@@ -413,6 +416,7 @@ namespace WolfArena.Game
             if (!Weapons.DEFS.ContainsKey(pick))
                 pick = Weapons.DEFAULT_PICK;
             Player = Player.Create(transform, camera, World);
+            Player.NoBadges = Practice;
             Player.DisplayName = ProfileName();
             Player.ResetForRound(Map.SpawnA, Map.SpawnAYaw);
             Player.SetLoadout(pick);

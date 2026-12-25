@@ -80,6 +80,8 @@ namespace WolfArena.Game
         bool firing;                   // player.gd firing
         double shotWait = -1.0;        // _shot_wait: s since the press while the first shot waits (-1: none waits)
         bool scopeHold;                // _scope_hold: a sniper's FIRE held through the scope (hold_fire_scope)
+        ScopeStay stay;                // the scope after a shot through it
+        bool scopeByFire, sprintAsked; // FIRE held it open (then it does not come back); SetSprint's last word
         bool crosshairOnTarget;        // crosshair_on_target: the crosshair's line meets a fighter (the red crosshair)
         EarlyJump earlyJump;           // JUMP pressed in the air, on its way to the floor
         readonly PlayerRecoil recoil = new PlayerRecoil();
@@ -250,7 +252,10 @@ namespace WolfArena.Game
                     Think(FighterMotion.Dt);
                 thinkLock = -1.0;
                 CombatTick(FighterMotion.Dt);
+                StayTick(FighterMotion.Dt);
             }
+            else
+                stay.Drop();
             // the take-off (a jump from the floor standing: its sound, and model.on_jump() below), after _think, the weapon
             // and the heal
             bool takeOff = TakeOff();
@@ -591,6 +596,12 @@ namespace WolfArena.Game
             return fallback;
         }
 
+        /// KILL STREAK BADGES is on: the player's own badge names whom he beat, so no word comes up over the man himself.
+        public static bool KillBadges => Setting("kill_badges", 1.0) > 0.5;
+
+        /// Against the target dummy nothing is counted and no badge comes.
+        public bool NoBadges;
+
         /// <summary>player.gd sens_gain(): how much a sensitivity (0..200) speeds the look up: 1 at 0, 2 at 200.</summary>
         public static double SensGain(double value) => 1.0 + Math.Min(Math.Max(value, 0.0), 200.0) / 100.0 * LOOK_PER_100;
 
@@ -676,7 +687,35 @@ namespace WolfArena.Game
         }
 
         /// <summary>player.gd set_sprint(): never crouched or prone, aiming, healing or firing.</summary>
-        public void SetSprint(bool on) => FighterMotion.SetSprint(ref motion, on, firing);
+        public void SetSprint(bool on)
+        {
+            if (on && !sprintAsked)
+                EndStay();
+            sprintAsked = on;
+            FighterMotion.SetSprint(ref motion, on, firing);
+        }
+
+        // RUN, a jump, the reload, another gun, a medkit and what else the thumb begins while the scope stays up after a shot: it comes
+        // down at once, and it does not come back.
+        void EndStay()
+        {
+            if (stay.Up)
+                motion.Ads = false;
+            stay.Drop();
+        }
+
+        // The scope after a shot through it (ScopeStay): up a moment, down, and up again where SCOPE had opened it.
+        void StayTick(double delta)
+        {
+            if (stay.Up && !motion.Ads)
+                stay.Drop();                    // (something else took it down)
+            int step = stay.Step(delta);
+            if (step < 0)
+                motion.Ads = false;
+            else if (step > 0 && !sprintAsked && !motion.Healing && !motion.Knocked && !motion.Reviving && ReadyItem == "" && !itemHeld
+                && !Weapon().Reloading && ScopeType() == "sniper")
+                motion.Ads = true;
+        }
 
         /// <summary>player.gd add_look() on the screen (the drag and Screen.height in the same pixels).</summary>
         public void AddLook(Vector2 relPx, bool fromFireButton = false) => AddLook(relPx, fromFireButton, Screen.height);
@@ -791,6 +830,7 @@ namespace WolfArena.Game
         /// </summary>
         public void DoJump()
         {
+            EndStay();
             if (!Feel.OldJump && motion.Alive && !motion.Knocked && !motion.OnFloor)
                 earlyJump.Press();                  // (the tick in the air drops it: it waits for the floor)
             FighterMotion.DoJump(ref motion);
@@ -971,8 +1011,10 @@ namespace WolfArena.Game
             }
             if (ScopeType() == "sniper" && holdScope)
             {
-                if (firing && !was && !motion.Ads)
+                if (firing && !was && (!motion.Ads || (stay.Up && scopeByFire)))
                 {
+                    scopeByFire = !stay.Returns;    // (SCOPE had it open and it was to come back: it still does)
+                    stay.Drop();
                     motion.Ads = true;
                     scopeHold = true;
                     firing = false;
@@ -981,7 +1023,8 @@ namespace WolfArena.Game
                 {
                     scopeHold = false;
                     FireOnce();
-                    motion.Ads = false;
+                    if (!stay.Up)
+                        motion.Ads = false;         // (no shot: down at once)
                 }
             }
         }
@@ -1008,6 +1051,8 @@ namespace WolfArena.Game
                 free = Vector2.zero;
             }
             motion.Ads = !motion.Ads;
+            stay.Drop();
+            scopeByFire = false;
             if (motion.Ads)
                 help.OpenSight();       // (somebody near the crosshair: the view turns onto him once)
             motion.Sprinting = false;
@@ -1218,7 +1263,7 @@ namespace WolfArena.Game
                 if (recoil.Apply(w, motion.Ads, motion.Stance, rng, held, held ? ClimbCap() : double.NaN, ref AimPitch))
                     Vibrate(25, "shooting");            // a shotgun's or a sniper rifle's shot
                 if (ScopeType() == "sniper" && motion.Ads && !scopeHold)
-                    motion.Ads = false;
+                    stay.Shot(w.Def.Id, w.Def.Interval, !scopeByFire);
             }
         }
 
