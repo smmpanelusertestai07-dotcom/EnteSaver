@@ -207,10 +207,15 @@ namespace WolfArena.Game.Tests.World
             for (int round = 0; round < 3; round++)
             {
                 Play(0, 3.0);
+                Assert.That(PerfGovernor.LowersInThisBreak, Is.False, "before round " + round);
                 int before = (int)GV.Int(game.Settings["graphics"]);
                 Play(1, 90.0);
                 Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(before), "never in a fight, round " + round);
-                Play(3, RoundRules.BREAK_S);
+                Assert.That(PerfGovernor.LowersInThisBreak, Is.False, "in round " + round);
+                Play(3, RoundRules.BREAK_SCORE_AT);
+                Assert.That(PerfGovernor.LowersInThisBreak, Is.EqualTo(round == 0 && then != level), "the screen with the scores is dark for it");
+                Play(3, RoundRules.BREAK_S - RoundRules.BREAK_SCORE_AT);
+                Assert.That(PerfGovernor.LowersInThisBreak, Is.EqualTo(round == 0 && then != level), "to its end");
                 Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(then), "after round " + round);
             }
             Assert.That(saves, Is.EqualTo(then == level ? 0 : 1), "once a match");
