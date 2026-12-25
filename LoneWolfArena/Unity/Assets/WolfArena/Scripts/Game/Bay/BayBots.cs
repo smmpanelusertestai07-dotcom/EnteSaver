@@ -134,6 +134,10 @@ namespace WolfArena.Game
                 Rest();
                 return;
             }
+            if (m.Goes)
+                throwLeft = 0.0;                                 // (who flees keeps his frag)
+            else if (TurnToThrow(delta))
+                return;
             if (m.Do == BayDo.Heal && foe == null)
             {
                 Rest();
@@ -165,10 +169,10 @@ namespace WolfArena.Game
                 bayTries = 0;
                 FacePoint(motion.Position + BotSteer.Facing(m.Turn) * 8f + GVec3.UP * 1.5f, delta, 0.3);
             }
-            if (!fights)
+            if (!fights && !m.Goes)
                 MaybeGrenade();
             ArmUp();
-            ReloadEmpty();
+            LoadUp();
             if (!fights && Weapon().Ammo < Weapon().Def.Mag / 2 && !Weapon().Reloading)
                 StartReload();                                   // (in a quiet moment)
         }
