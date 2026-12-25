@@ -7,6 +7,7 @@ namespace WolfArena.Core.Rules.Bay
     public sealed class BayWays
     {
         const float CELL = 10f;
+        const int ALONE = 8;                                      // fewer points than this hang together: no land, one leaves it
         readonly BayMap map;
         readonly GVec3[] at;
         readonly int[] from, to;
@@ -36,6 +37,10 @@ namespace WolfArena.Core.Rules.Bay
             key = new float[heap.Length];
             Region = new int[n];
             Stands = new int[n];
+            land = new int[n];
+            line = new int[n];
+            many = new int[n + 1];
+            many[0] = ALONE;                                      // (of a point in the water nothing is known)
             var count = new int[side * side + 1];
             for (int i = 0; i < n; i++)
             {
@@ -63,13 +68,63 @@ namespace WolfArena.Core.Rules.Bay
             }
         }
 
+        readonly int[] land, line, many;
+        double spreadAt = -99.0;
+
+        /// <summary>Which ground hangs together now, without deep water and without what is about to go: looked at once a second.</summary>
+        public void Spread(BayWater water)
+        {
+            if (water.Time >= spreadAt && water.Time < spreadAt + 1.0)
+                return;
+            spreadAt = water.Time;
+            for (int r = 0; r < levels.Length; r++)
+                levels[r] = water.LevelOf(r, water.Time + 10.0);
+            Array.Clear(land, 0, land.Length);
+            int lands = 0;
+            for (int i = 0; i < land.Length; i++)
+            {
+                if (land[i] != 0 || !Walks(i, water))
+                    continue;
+                land[i] = ++lands;
+                int n = 0, done = 0;
+                line[n++] = i;
+                while (done < n)
+                {
+                    int p = line[done++];
+                    for (int e = from[p]; e < from[p + 1]; e++)
+                    {
+                        int j = to[e];
+                        if (land[j] != 0 || !Walks(j, water))
+                            continue;
+                        land[j] = lands;
+                        line[n++] = j;
+                    }
+                }
+                many[lands] = n;
+            }
+        }
+
+        bool Walks(int i, BayWater water) => levels[Region[i]] - at[i].y <= (float)BayWater.HIP && Open(i, water);
+
+        public bool Dry(int i) => land[i] != 0;
+
+        /// <summary>One comes from a to b on foot (Spread); from a point in the water nothing is known: true.</summary>
+        public bool Reaches(int a, int b) => b >= 0 && (a < 0 || land[a] == 0 || land[a] == land[b]);
+
         int Cell(float x, float z) => Clamp((int)((x + BayMap.HALF) / CELL)) + side * Clamp((int)((z + BayMap.HALF) / CELL));
         int Clamp(int i) => i < 0 ? 0 : i >= side ? side - 1 : i;
 
         public bool Open(int point, BayWater water) => Stands[point] == 0 || water.GoneAt(Stands[point]) > water.Time + 4.0;
 
-        /// <summary>The nearest open point; one a storey higher or lower counts as far. -1: none within 30 m. `not`: another one.</summary>
+        /// <summary>The nearest open point; one a storey higher or lower counts as far. -1: none within 30 m. `not`: another one.
+        /// A point left alone when the bridge went (a stair's landing) counts only where there is no other: from there one jumps.</summary>
         public int Nearest(GVec3 p, BayWater water, int not = -1)
+        {
+            int i = Nearest(p, water, not, ALONE);
+            return i >= 0 ? i : Nearest(p, water, not, 0);
+        }
+
+        int Nearest(GVec3 p, BayWater water, int not, int least)
         {
             int cx = Clamp((int)((p.x + BayMap.HALF) / CELL)), cz = Clamp((int)((p.z + BayMap.HALF) / CELL)), best = -1;
             float bestD = float.MaxValue;
@@ -81,7 +136,7 @@ namespace WolfArena.Core.Rules.Bay
                         {
                             int i = cellItems[k];
                             float dx = at[i].x - p.x, dy = at[i].y - p.y, dz = at[i].z - p.z, d = dx * dx + dz * dz + 9f * dy * dy;
-                            if (d >= bestD || i == not || !Open(i, water))
+                            if (d >= bestD || i == not || many[land[i]] < least || !Open(i, water))
                                 continue;
                             bestD = d;
                             best = i;

@@ -1,6 +1,7 @@
 // The water of the big map by the clock: its steps, the order of the nine, what a wader feels, and that nobody can stay dry for ever.
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 
 namespace WolfArena.Core.Rules.Bay.Tests
@@ -18,13 +19,14 @@ namespace WolfArena.Core.Rules.Bay.Tests
             Assert.AreEqual(4.7, BayWater.River(195), 1e-6);
             Assert.AreEqual(7.4, BayWater.River(300), 1e-6);
             Assert.AreEqual(9.9, BayWater.River(400), 1e-6);
+            Assert.AreEqual(14.0, BayWater.River(599), 1e-6);
             float highest = 0f;
             foreach (GVec3 w in Map.Ways)
                 highest = Math.Max(highest, w.y);
             var water = new BayWater(Map, 1);
             for (int f = 0; f < 9; f++)
-                Assert.Greater(water.LevelOf(f, 575), highest + BayWater.HIP, "somebody stays dry in place " + f);
-            Assert.Greater(water.LevelOf(BayPlaces.CANALS, 575), highest + BayWater.HIP);
+                Assert.Greater(water.LevelOf(f, 640), highest + BayWater.HIP, "somebody stays dry in place " + f);
+            Assert.Greater(water.LevelOf(BayPlaces.CANALS, 640), highest + BayWater.HIP);
         }
 
         [Test]
@@ -44,6 +46,29 @@ namespace WolfArena.Core.Rules.Bay.Tests
             foreach (int n in last)
                 Assert.That(n, Is.InRange(65, 140), string.Join(" ", last));
             Assert.AreEqual(new BayWater(Map, 7).Order, new BayWater(Map, 7).Order);
+        }
+
+        [Test]
+        public void InAMatchOnThisPhoneTheFarSideGoesFirst()
+        {
+            int turned = 0;
+            for (ulong seed = 1; seed <= 60; seed++)
+            {
+                int[] drawn = new BayWater(Map, seed).Order, order = BayWater.Fair(Map, seed).Order;
+                CollectionAssert.AreEqual(drawn.Skip(6), order.Skip(6), "the last three are the draw's");
+                CollectionAssert.AreEquivalent(drawn, order);
+                bool row = order[6] / 3 == order[7] / 3;
+                int line = row ? order[8] / 3 : order[8] % 3;
+                if (line == 1)
+                {
+                    CollectionAssert.AreEqual(drawn, order);          // (both sides are as near)
+                    continue;
+                }
+                turned++;
+                foreach (int f in order.Take(3))
+                    Assert.AreEqual(2 - line, row ? f / 3 : f % 3, "place " + f + " is next to the last ones and goes before those far away");
+            }
+            Assert.Greater(turned, 20);
         }
 
         [Test]

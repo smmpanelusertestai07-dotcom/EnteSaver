@@ -13,6 +13,7 @@ namespace WolfArena.Core.Rules.Bay
         void Hurt(BayMan m, double amount, BayMan by, bool head);                 // a hit of a far fight
         void Take(BayMan m, int thing);                                           // he picks it up (BayTown.Loot.Things)
         void Heal(BayMan m);                                                      // begins to use a med kit
+        void Clip(BayMan m);                                                      // a magazine more for his better gun
     }
 
     public enum BayDo : byte { Look, Walk, Fight, Heal }
@@ -45,7 +46,7 @@ namespace WolfArena.Core.Rules.Bay
         public double SeenAt = -99.0, HurtAt = -99.0, HeardAt = -99.0, HealsUntil, StandsUntil, NextThink, PathAt = -99.0, Reaction;
         public readonly int[] Path = new int[200];
         public int PathN, PathI, Goal = -1, Thing = -1, WantGoal = -1, NoWay, Never = -1;
-        public double NeverUntil, LastSteps = -1.0, BreakAt, BreaksUntil;
+        public double NeverUntil, LastSteps = -1.0, BreakAt, BreaksUntil, DryAt, WadesUntil;
         public bool Fleeing;
         public bool Goes;                                                         // whatever he sees, he goes on (the water, or hurt)
         public double Walked;                                                     // m, for the table of a match
@@ -63,6 +64,8 @@ namespace WolfArena.Core.Rules.Bay
         public const double BOATS_S = 10.0;                                       // in the boats, to look round
         public const double FAR_THINKS_S = 0.25;                                   // how often one without a body thinks
         const double RUN = 5.2;                                                   // m a second of a man who is not seen
+        const double LATE = 1.8;                                                  // the last ones settle an unseen fight so much faster
+        const double DRY_S = 12.0, DRY_LATE_S = 4.0;                              // so long a bot looks for rounds: then he finds a last magazine
 
         public readonly BayMap Map;
         public readonly BayWater Water;
@@ -89,7 +92,7 @@ namespace WolfArena.Core.Rules.Bay
         {
             Map = map;
             Rng.Seed = seed ^ 0xD1B54A32D192ED03UL;
-            Water = water ?? new BayWater(map, seed);
+            Water = water ?? BayWater.Fair(map, seed);
             Ways = new BayWays(map, Water);
             Loot = new BayLoot(map, Water, seed);
             for (int i = 0; i < MEN; i++)
@@ -129,6 +132,7 @@ namespace WolfArena.Core.Rules.Bay
             Water.Set(Clock);
             if (Clock < BOATS_S && Alive > 1)
                 return;                                                           // (all in their boats)
+            Ways.Spread(Water);
             for (int i = 0; i < MEN; i++)
             {
                 BayMan m = Men[i];
@@ -139,6 +143,13 @@ namespace WolfArena.Core.Rules.Bay
                     double since = m.Real ? 0.1 : FAR_THINKS_S;
                     m.NextThink = Clock + since;
                     m.Body?.Read(m);
+                    if (m.Fed || m.You || m.BestGun == "")
+                        m.DryAt = Clock;
+                    else if (Clock - m.DryAt > (Late ? DRY_LATE_S : DRY_S))
+                    {
+                        m.DryAt = Clock;
+                        m.Body?.Clip(m);
+                    }
                     if (m.Alive)
                         Think(m, since);
                 }
@@ -197,6 +208,11 @@ namespace WolfArena.Core.Rules.Bay
             if (!m.Alive)
                 return;
             double dry = depth > BayWater.KNEE ? 0.0 : Water.KnownDry(region, m.At.y, Clock);
+            if (region >= BayPlaces.FIELDS && dry > 12.0 && m.Walking && m.Goal >= 0 && Ways.Region[m.Goal] < BayPlaces.FIELDS)
+            {
+                region = Ways.Region[m.Goal];                     // (over a bridge or a bank: what counts is where he goes)
+                dry = Water.KnownDry(region, Map.Ways[m.Goal].y, Clock);
+            }
             if (m.Do == BayDo.Heal)
             {
                 if (Clock < m.HealsUntil && m.Foe == null && depth <= BayWater.HIP)
@@ -206,9 +222,14 @@ namespace WolfArena.Core.Rules.Bay
             bool sees = m.Foe != null && (m.Armed || m.At.DistanceTo(m.Foe.At) < 2.2);
             // the water first: a man in deep water swims, one whose place is told goes in time
             bool last = Clock > BayWater.BREAKS[5] - BayWater.WARN + 4.0 + 5.0 * (2 - m.Level) && Clock < BayWater.BREAKS[6];
-            if (last && (region >= BayPlaces.FIELDS || !Lasts(region)))
+            if (last && !Lasts(region))
                 dry = Math.Min(dry, 5.0);                         // (all know the last three places now)
-            if (dry < Leaves(m.Level) && !m.Fleeing)
+            if (region == BayPlaces.RIVER && Clock > BayWater.BREAKS[0] - 10.0 - 3.0 * m.Level)
+                dry = Math.Min(dry, 5.0);                         // (outside the places the bridges go with them: in, while one can)
+            if (region < BayPlaces.FIELDS && region != Water.Order[8] && Clock > Water.BreakAt(region) - BayWater.WARN)
+                dry = Math.Min(dry, Math.Max(5.0, Water.BreakAt(region) - Clock));     // (its hill stays dry longer, but its bridges go)
+            double leaves = Clock > BayWater.BREAKS[7] ? 12.0 : Leaves(m.Level);      // (in the last place there is only up)
+            if (dry < leaves && !m.Fleeing)
             {
                 m.Fleeing = true;
                 m.Thing = -1;
@@ -216,8 +237,8 @@ namespace WolfArena.Core.Rules.Bay
             }
             else if (m.Fleeing && (!m.Walking && m.WantGoal < 0))
             {
-                if (dry > Leaves(m.Level) + 10.0 || Clock - m.PathAt < 1.5)
-                    m.Fleeing = dry <= Leaves(m.Level);
+                if (dry > leaves + 10.0 || Clock - m.PathAt < 1.5)
+                    m.Fleeing = dry <= leaves;
                 else
                     GoDry(m);
             }
@@ -242,6 +263,8 @@ namespace WolfArena.Core.Rules.Bay
                 return;
             }
             m.Goes = m.Fleeing || Clock < m.BreaksUntil;
+            if (m.Walking && m.WantGoal < 0 && depth <= BayWater.KNEE && Clock - m.PathAt > 1.5 && Clock > m.WadesUntil && Deep(m.Path[m.PathI]))
+                Turn(m);
             Pick(m);
             if (!m.Goes)
                 Wish(m, dry);
@@ -255,6 +278,23 @@ namespace WolfArena.Core.Rules.Bay
                 m.Do = BayDo.Look;
         }
 
+        bool Deep(int point) => Water.LevelOf(Ways.Region[point], Clock + 1.5) - Map.Ways[point].y > BayWater.HIP;
+
+        // the water has come over his way: another one; where none is left he goes through it
+        void Turn(BayMan m)
+        {
+            int was = m.Goal;
+            m.PathN = 0;
+            m.Thing = -1;
+            m.StandsUntil = 0.0;
+            m.BreaksUntil = 0.0;
+            m.WantGoal = was >= 0 && Ways.Reaches(Ways.Nearest(m.At, Water), was) ? was : -1;
+            if (m.WantGoal < 0)
+                GoDry(m);
+            if (m.WantGoal < 0 || !Ways.Reaches(Ways.Nearest(m.At, Water), m.WantGoal))
+                m.WadesUntil = Clock + 12.0;
+        }
+
         // hurt: away behind something, there he heals; some stay and fight on
         void BreakOff(BayMan m)
         {
@@ -262,14 +302,14 @@ namespace WolfArena.Core.Rules.Bay
             if (Rng.Randf() < 0.3)
                 return;
             var from = new GVec3(m.Foe.At.x, m.Foe.At.y + 1.5f, m.Foe.At.z);
-            int best = -1;
+            int best = -1, here = Ways.Nearest(m.At, Water);
             double most = 0.0;
             int rays = 0;
             for (int k = 0; k < 60 && rays < 5; k++)
             {
                 int i = (int)(Rng.Randi() % (uint)Map.Ways.Length);
                 double d = m.At.DistanceTo(Map.Ways[i]);
-                if (d < 7.0 || d > 34.0 || Water.KnownDry(Ways.Region[i], Map.Ways[i].y, Clock) < 30.0)
+                if (d < 7.0 || d > 34.0 || !Ways.Reaches(here, i) || Water.KnownDry(Ways.Region[i], Map.Ways[i].y, Clock) < 30.0)
                     continue;
                 double w = Flat(from, Map.Ways[i]) - 0.7 * d + 40.0;
                 if (w <= most)
@@ -403,7 +443,9 @@ namespace WolfArena.Core.Rules.Bay
             }
             if (m.Walking || m.Thing >= 0)
                 return;
-            int want = m.NoWay > 2 ? -1 : Wanted(m, dry);
+            bool late = Late;
+            double far = !m.Armed ? 170.0 : !late ? 90.0 : m.Medkits == 0 && m.Hp < 130.0 ? 45.0 : 14.0;
+            int want = m.NoWay > 2 ? -1 : Wanted(m, far);
             if (want >= 0)
             {
                 m.Thing = want;
@@ -414,8 +456,8 @@ namespace WolfArena.Core.Rules.Bay
             }
             if (m.StandsUntil == 0.0)
             {
-                m.StandsUntil = Clock + (Clock > 360.0 || Alive <= 5 ? Rng.RandfRange(1.0, 4.0) : Rng.RandfRange(4.0, 13.0));
-                Face(m, Rng.Randf() * 6.283);
+                m.StandsUntil = Clock + (late ? Rng.RandfRange(0.6, 2.2) : Rng.RandfRange(4.0, 13.0));
+                Face(m, late && Nearest(m) is BayMan o ? Math.Atan2(m.At.x - o.At.x, m.At.z - o.At.z) : Rng.Randf() * 6.283);
                 return;
             }
             if (Clock < m.StandsUntil && (Clock - m.HeardAt > 3.0 || !m.Armed || m.Level == 0))
@@ -436,9 +478,9 @@ namespace WolfArena.Core.Rules.Bay
         }
 
         // is it worth his way? the nearer, the more he needs it; nobody goes for a thing another one has in his eye
-        int Wanted(BayMan m, double dry)
+        int Wanted(BayMan m, double far)
         {
-            int best = -1;
+            int best = -1, here = Ways.Nearest(m.At, Water);
             double most = 0.0;
             for (int i = 0; i < Loot.Count; i++)
             {
@@ -450,15 +492,31 @@ namespace WolfArena.Core.Rules.Bay
                     continue;
                 double d = Math.Abs(t.X - m.At.x) + Math.Abs(t.Z - m.At.z) + 3.0 * Math.Abs(t.Y - m.At.y);
                 double w = need / (12.0 + d);
-                if (w <= most || d > (m.Armed ? 90.0 : 170.0))
+                if (w <= most || d > far)
                     continue;
                 int region = Water.Region(t.X, t.Z);
-                if (Water.KnownDry(region, t.Y, Clock) < 25.0 + d / 5.0 || Taken(m, i, t))
+                if (Water.KnownDry(region, t.Y, Clock) < 25.0 + d / 5.0 || Taken(m, i, t) || !Ways.Reaches(here, WayTo(i)))
                     continue;
                 most = w;
                 best = i;
             }
             return best;
+        }
+
+        // the way point a thing lies at (things move: another one lies at the same number)
+        readonly int[] wayTo = new int[BayLoot.MAX];
+        readonly float[] wayX = new float[BayLoot.MAX], wayZ = new float[BayLoot.MAX];
+
+        int WayTo(int i)
+        {
+            BayThing t = Loot.Things[i];
+            if (wayX[i] != t.X || wayZ[i] != t.Z)
+            {
+                wayX[i] = t.X;
+                wayZ[i] = t.Z;
+                wayTo[i] = Ways.Nearest(new GVec3(t.X, t.Y, t.Z), Water);
+            }
+            return wayTo[i];
         }
 
         bool Taken(BayMan m, int thing, in BayThing t)
@@ -522,18 +580,23 @@ namespace WolfArena.Core.Rules.Bay
         // away from the water: of some dry points the one that stays dry long, is near and is not where all the others go
         void GoDry(BayMan m)
         {
-            int best = -1;
+            int best = -1, here = Ways.Nearest(m.At, Water);
             double most = double.MinValue;
-            for (int k = 0; k < 60; k++)
+            for (int k = 0; k < 160; k++)
             {
                 int i = (int)(Rng.Randi() % (uint)Map.Ways.Length);
+                if (Ways.Stands[i] > 0 || (!Ways.Reaches(here, i) && (k < 100 || best >= 0)))
+                    continue;                                     // (over the water only when nothing else is left)
                 double d = m.At.DistanceTo(Map.Ways[i]);
-                double dry = Math.Min(Water.KnownDry(Ways.Region[i], Map.Ways[i].y, Clock) - d / 3.2, 150.0);
-                if (Clock > 265.0 && Clock < 420.0 && Ways.Region[i] < BayPlaces.FIELDS && Lasts(Ways.Region[i]) && !Water.Told(Ways.Region[i]))
+                int region = Ways.Region[i];
+                double dry = Math.Min(Water.KnownDry(region, Map.Ways[i].y, Clock) - d / 3.2, 150.0);
+                if (region == BayPlaces.RIVER ? Clock > 150.0 : region < BayPlaces.FIELDS && Clock > Water.BreakAt(region) - BayWater.WARN && region != Water.Order[8])
+                    dry = Math.Min(dry, 40.0);                    // (a hill in the water is a trap: its bridges go too)
+                if (Clock > 265.0 && Clock < 420.0 && region < BayPlaces.FIELDS && Lasts(region) && !Water.Told(region))
                     dry += 60.0;
                 if (dry <= 0.0)
                     continue;
-                double w = dry - 0.55 * d - 9.0 * Going(m, i) + Rng.Randf() * 14.0 + (Ways.Region[i] < BayPlaces.FIELDS ? 14.0 : 0.0);
+                double w = dry - 0.55 * d - 9.0 * Going(m, i) + Rng.Randf() * 14.0 + (region < BayPlaces.FIELDS ? 14.0 : 0.0);
                 if (w <= most)
                     continue;
                 most = w;
@@ -548,10 +611,12 @@ namespace WolfArena.Core.Rules.Bay
         // everything goes under: the highest ground of the last place, each his own corner of it
         int Highest(BayMan m)
         {
-            int best = -1;
+            int best = -1, here = Ways.Nearest(m.At, Water);
             double most = double.MinValue;
             for (int i = 0; i < Map.Ways.Length; i++)
             {
+                if (!Ways.Reaches(here, i))
+                    continue;
                 double w = Map.Ways[i].y * 6.0 - 0.3 * m.At.DistanceTo(Map.Ways[i]) + (i * 7 + m.Index * 3) % 5 - (Water.Level(Ways.Region[i]) > Map.Ways[i].y ? 30.0 : 0.0);
                 if (w > most)
                 {
@@ -571,25 +636,32 @@ namespace WolfArena.Core.Rules.Bay
             return n;
         }
 
+        // few are left, or the last three places are told: nobody hides any more, who has a gun looks for the nearest man
+        bool Late => Alive <= 5 || Clock > BayWater.BREAKS[6] - BayWater.WARN;
+
+        BayMan Nearest(BayMan m)
+        {
+            BayMan near = null;
+            double best = double.MaxValue;
+            for (int i = 0; i < MEN; i++)
+            {
+                double d = Men[i] != m && Men[i].Alive ? m.At.DistanceTo(Men[i].At) : double.MaxValue;
+                if (d >= best)
+                    continue;
+                near = Men[i];
+                best = d;
+            }
+            return near;
+        }
+
         // where he goes when he lacks nothing: to a shot he heard, near somebody late in the match, else a room or a height
         int Roam(BayMan m)
         {
             if (m.Armed && Clock - m.HeardAt < 12.0 && m.Level > 0)
-                return DryNear(m.LastAt, 10.0);
-            if (m.Armed && (Clock > 330.0 || Alive <= 6) && Rng.Randf() < 0.75)
-            {
-                BayMan near = null;
-                double d = double.MaxValue;
-                for (int i = 0; i < MEN; i++)
-                    if (Men[i] != m && Men[i].Alive && m.At.DistanceTo(Men[i].At) < d)
-                    {
-                        near = Men[i];
-                        d = m.At.DistanceTo(near.At);
-                    }
-                if (near != null)
-                    return DryNear(near.At, 14.0);
-            }
-            int best = -1;
+                return DryNear(m, m.LastAt, 10.0);
+            if (m.Armed && Late && (Alive <= 3 || Rng.Randf() < 0.85) && Nearest(m) is BayMan near)
+                return DryNear(m, near.At, Alive <= 3 ? 5.0 : 11.0);
+            int best = -1, here = Ways.Nearest(m.At, Water);
             double most = double.MinValue;
             for (int k = 0; k < 14; k++)
             {
@@ -598,22 +670,26 @@ namespace WolfArena.Core.Rules.Bay
                 double w = -d + 12.0 * s.Worth + Rng.Randf() * 40.0 + (dry > 60.0 ? 60.0 : -200.0);
                 if (d < 8.0 || w <= most)
                     continue;
+                int i = Ways.Nearest(new GVec3(s.X, s.Y, s.Z), Water);
+                if (!Ways.Reaches(here, i))
+                    continue;
                 most = w;
-                best = Ways.Nearest(new GVec3(s.X, s.Y, s.Z), Water);
+                best = i;
             }
             return best;
         }
 
-        int DryNear(GVec3 at, double about)
+        int DryNear(BayMan m, GVec3 at, double about)
         {
+            int here = Ways.Nearest(m.At, Water);
             for (int k = 0; k < 6; k++)
             {
                 var p = new GVec3(at.x + (float)Rng.RandfRange(-about, about), at.y, at.z + (float)Rng.RandfRange(-about, about));
                 int i = Ways.Nearest(p, Water);
-                if (i >= 0 && Water.KnownDry(Ways.Region[i], Map.Ways[i].y, Clock) > 20.0)
+                if (Ways.Reaches(here, i) && Water.KnownDry(Ways.Region[i], Map.Ways[i].y, Clock) > 20.0)
                     return i;
             }
-            return Ways.Nearest(at, Water);
+            return -1;
         }
 
         // ------------------------------------------------------------------ out of the player's sight
@@ -674,7 +750,7 @@ namespace WolfArena.Core.Rules.Bay
             m.Yaw = Math.Atan2(-d.x, -d.z);
             if (Clock < m.Reaction)
                 return;
-            double dist = d.Length(), hit = Strength(m.Fed ? m.BestGun : "", m.Level, dist) * dt * Rng.RandfRange(0.2, 1.8);
+            double dist = d.Length(), hit = Strength(m.Fed ? m.BestGun : "", m.Level, dist) * (Late ? LATE : 1.0) * dt * Rng.RandfRange(0.2, 1.8);
             FarShot?.Invoke(m, foe);
             if (Rng.Randf() < 0.3)
                 Heard(m, m.At);

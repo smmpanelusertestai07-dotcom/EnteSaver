@@ -19,6 +19,7 @@ namespace WolfArena.Core.Rules.Bay.Tests
             readonly BayTown town;
             public double Rounds;                                                 // magazines left
             public double Water;
+            public static readonly List<double> Hits = new List<double>();        // when a man hit a man
             public Numbers(BayTown town) => this.town = town;
             public void Read(BayMan m)
             {
@@ -31,7 +32,10 @@ namespace WolfArena.Core.Rules.Bay.Tests
                 if (by == null)
                     Water += amount;
                 else if (by.Body is Numbers n)
+                {
                     n.Rounds -= 0.045;
+                    Hits.Add(town.Clock);
+                }
                 if (m.Hp <= 0.0)
                     town.Fall(m, by, by == null ? "zone" : "");
             }
@@ -56,6 +60,7 @@ namespace WolfArena.Core.Rules.Bay.Tests
                     default: m.Grenades += t.Count; break;
                 }
             }
+            public void Clip(BayMan m) => Rounds += 1.0;
             public void Heal(BayMan m)
             {
                 m.Medkits--;
@@ -147,18 +152,34 @@ namespace WolfArena.Core.Rules.Bay.Tests
         public void TwelveWholeMatchesEndInTimeAndNobodyIsLeftStanding()
         {
             MotionWorld walls = Map.NewWorld();
-            var table = new StringBuilder("seed level | end | 15 left 10 left 5 left 2 left | by water | walked | you | searches | ms a step\n");
-            int ten = 0;
-            for (ulong seed = 1; seed <= 12; seed++)
+            var table = new StringBuilder("seed level | end | 15 left 10 left 5 left 2 left | by water | walked | you | searches | ms a step | hits and men out by a man in the last 120 s, the last one by, longest quiet after 200 s\n");
+            int ten = 0, many = int.TryParse(Environment.GetEnvironmentVariable("WA_BAY_MATCHES"), out int asked) ? asked : 12, byMen = 0, quietEnds = 0;
+            for (ulong seed = 1; seed <= (ulong)many; seed++)
             {
                 int level = (int)((seed - 1) % 3);
                 var log = new List<string>();
+                Numbers.Hits.Clear();
                 BayTown t = Play(seed, level, 0, out double ms, log, walls);
                 Assert.IsNotNull(t.Winner, "nobody has won " + seed + ": " + t.Alive);
                 Assert.Less(t.Clock, 620.0);
                 double At(int left) => Array.Find(t.Men, m => m.Place == left + 1).OutAt;
-                int water = 0;
-                double walked = 0;
+                int water = 0, late = 0, hits = 0;
+                foreach (double at in Numbers.Hits)
+                    hits += at > t.Clock - 120.0 ? 1 : 0;
+                double walked = 0, quiet = 0, since = 200;
+                BayMan second = Array.Find(t.Men, m => m.Place == 2);
+                for (int place = BayTown.MEN; place > 1; place--)
+                {
+                    BayMan m = Array.Find(t.Men, o => o.Place == place);
+                    late += m.OutBy != null && m.OutAt > t.Clock - 120 ? 1 : 0;
+                    if (m.OutAt > since)
+                    {
+                        quiet = Math.Max(quiet, m.OutAt - since);
+                        since = m.OutAt;
+                    }
+                }
+                byMen += second.OutBy != null ? 1 : 0;
+                quietEnds += hits < 5 ? 1 : 0;
                 foreach (BayMan m in t.Men)
                 {
                     water += m.OutCause == "zone" ? 1 : 0;
@@ -166,11 +187,15 @@ namespace WolfArena.Core.Rules.Bay.Tests
                 }
                 ten += level == 0 && t.Men[0].Place <= 10 ? 1 : 0;
                 table.AppendLine(seed + " " + level + " | " + t.Clock.ToString("0") + " | " + At(15).ToString("0") + " " + At(10).ToString("0") + " " + At(5).ToString("0") + " " + At(2).ToString("0")
-                    + " | " + water + " | " + (walked / 20).ToString("0") + " | #" + t.Men[0].Place + " k" + t.Men[0].Kills + " | " + t.Searches + " | " + ms.ToString("0.000"));
+                    + " | " + water + " | " + (walked / 20).ToString("0") + " | #" + t.Men[0].Place + " k" + t.Men[0].Kills + " | " + t.Searches + " | " + ms.ToString("0.000")
+                    + " | " + hits + " " + late + " " + (second.OutBy != null ? "a man" : second.OutCause) + " " + quiet.ToString("0"));
                 if (seed <= 1 && Environment.GetEnvironmentVariable("WA_BAY_LOG") == "1")
                     table.AppendLine(string.Join("\n", log));
             }
+            table.AppendLine("the last one put out by a man in " + byMen + " of " + many + ", no fight in the last two minutes in " + quietEnds);
             TestContext.WriteLine(table.ToString());
+            Assert.AreEqual(0, quietEnds, "a match without a fight in its last two minutes");
+            Assert.GreaterOrEqual(byMen, many * 3 / 4, "too many matches are ended by the water");
         }
     }
 }

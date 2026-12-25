@@ -12,6 +12,7 @@ namespace WolfArena.Core.Rules.Bay
         public const double BANK1 = 20.0, BANK2 = 40.0, LOOSE = 8.5;             // s after a break; m of the river
         public const double WET_FREE = 3.0;                                      // s in deep water that cost nothing
         public const double SWIM = 1.3;                                          // m of him under the water when he floats
+        public const double ENDS = 600.0;                                         // s: from here on it rises until nothing is left
         public const float FLOOR = 2f, CANAL = 5f, DRY = -100f;
         public static readonly double[] BREAKS = { 180, 180, 255, 255, 315, 315, 375, 420, 465 };
         static readonly double[] T = { 0, 105, 135, 180, 210, 255, 280, 360, 390, 545, 565 };
@@ -50,6 +51,20 @@ namespace WolfArena.Core.Rules.Bay
             }
             goneAt = new double[map.Groups.Length];
             Know();
+        }
+
+        /// <summary>The same draw, but where the last three lie at an edge those farthest from them go first: so every place that is
+        /// still dry has a dry way to the last ones, and nobody sits on an island whose turn comes.</summary>
+        public static BayWater Fair(BayMap map, ulong seed)
+        {
+            int[] was = new BayWater(map, seed).Order, order = (int[])was.Clone();
+            bool row = was[6] / 3 == was[7] / 3;
+            int line = row ? was[8] / 3 : was[8] % 3, k = 0;
+            for (int pass = 0; line != 1 && pass < 2; pass++)
+                for (int i = 0; i < 6; i++)
+                    if (((row ? was[i] / 3 : was[i] % 3) == 2 - line) == (pass == 0))
+                        order[k++] = was[i];
+            return new BayWater(map, order);
         }
 
         /// <summary>The water of a match somebody else keeps: `order` as far as it is told, -1 for a place not told yet.</summary>
@@ -100,7 +115,7 @@ namespace WolfArena.Core.Rules.Bay
             for (int i = 1; i < T.Length; i++)
                 if (t < T[i])
                     return Y[i - 1] + (Y[i] - Y[i - 1]) * Math.Max(0.0, t - T[i - 1]) / (T[i] - T[i - 1]);
-            return Y[Y.Length - 1];
+            return Y[Y.Length - 1] + Math.Max(0.0, t - ENDS) * 0.3;               // (the last roof goes too)
         }
 
         public double BreakAt(int field) => breakAt[field];
