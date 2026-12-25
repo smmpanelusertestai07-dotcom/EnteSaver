@@ -42,7 +42,7 @@ namespace WolfArena.UI.Hud
             hud = h ?? throw new ArgumentNullException(nameof(h));
             player = p;
             ReadWheel();
-            EmoteWheelDraw.Preload();
+            EmoteWheelDraw.Preload(wheel);
         }
 
         /// Its canvas over the network layer's buttons, under the panels.

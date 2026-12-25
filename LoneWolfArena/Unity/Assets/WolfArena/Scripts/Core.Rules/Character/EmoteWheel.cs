@@ -31,7 +31,7 @@ namespace WolfArena.Core.Rules.Character
 
         /// The eight emotes in the fields' order from what a profile keeps: their ids, a space between them. An id this game
         /// does not know, and one named twice, leave their field open; the emotes that are not named fill the open fields in
-        /// the table's order. So it is always all eight, each once ("" or null: the table's own order).
+        /// the table's order. So it is always eight, each once ("" or null: the table's first eight).
         public static int[] Read(string saved)
         {
             var wheel = new int[FIELDS];
@@ -65,7 +65,8 @@ namespace WolfArena.Core.Rules.Character
             return t.ToString();
         }
 
-        /// Lays `emote` into `field`; the one that lay there goes where `emote` was. False when that changes nothing.
+        /// Lays `emote` into `field`; the one that lay there goes where `emote` was, or off the wheel when that was nowhere on it.
+        /// False when that changes nothing.
         public static bool Lay(int[] wheel, int field, int emote)
         {
             if (field < 0 || field >= wheel.Length || !Emotes.Known(emote) || wheel[field] == emote)

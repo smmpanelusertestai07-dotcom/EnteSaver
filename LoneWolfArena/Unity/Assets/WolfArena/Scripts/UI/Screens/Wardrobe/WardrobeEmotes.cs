@@ -1,7 +1,8 @@
-// WARDROBE > EMOTES (Unity only): the eight emotes, each a small picture with its name (a tap: he makes it, on the podium),
+// WARDROBE > EMOTES (Unity only): the twelve emotes, each a small picture with its name (a tap: he makes it, on the podium),
 // and under them the wheel of a match and the lobby with its eight places. The emote shown lies in the teal place; a tap on
 // another place lays it there, and the one that lay there changes places with it. Saved at once, so this page has no EQUIP.
-// All eight are everybody's from the start. The page's frame, its tabs and the stage are Wardrobe.cs.
+// A small teal dot marks those that lie on the wheel; another one takes the place that is tapped and the one there goes off it.
+// All of them are everybody's from the start. The page's frame, its tabs and the stage are Wardrobe.cs.
 using System;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -14,16 +15,18 @@ namespace WolfArena.UI
     internal sealed class WardrobeEmotes
     {
         public const string KIND = "emotes", CAPTION = "EMOTES";
-        public const string HINT = "TAP A PLACE ON THE WHEEL TO PUT IT THERE.", HELD = "In a match and in the lobby: hold the face button, slide, let go.";
+        public const string HINT = "TAP A PLACE ON THE WHEEL TO PUT IT THERE.", OFF = "PICK A PLACE FOR IT.", HELD = "In a match and in the lobby: hold the face button, slide, let go.";
         public const int COLUMNS = 4;
+        public const float DOT = 10f;
         public const float WHEEL = 158f;                          // the wheel's radius
         public static readonly Vector2 TILE = new Vector2(123f, 126f);
         static readonly string[] BR = { "br" };
 
         readonly Lobby lobby;
         readonly Func<IWardrobeStage> stage;
+        readonly UiButton[] tiles = new UiButton[Emotes.Count];
         EmoteWheelView wheel;
-        Label shownName;
+        Label shownName, hint;
 
         public WardrobeEmotes(Lobby owner, Func<IWardrobeStage> on)
         {
@@ -56,7 +59,9 @@ namespace WolfArena.UI
             shownName = UiKit.Label("", 26, UiKit.ACCENT_LINE, "heavy");
             shownName.name = "EmoteShown";
             words.AddChild(shownName);
-            words.AddChild(Line(HINT, 17, UiKit.TEXT, "bold"));
+            hint = Line(HINT, 17, UiKit.TEXT, "bold");
+            hint.name = "EmoteHint";
+            words.AddChild(hint);
             words.AddChild(Line(HELD, 15, UiKit.TEXT_DIM, "semi"));
             row.AddChild(words);
             Box = row;
@@ -75,17 +80,18 @@ namespace WolfArena.UI
         {
             Box = null;
             wheel = null;
-            shownName = null;
+            shownName = hint = null;
         }
 
         /// One emote's tile.
         public UiButton Tile(int e, UiButtonGroup group, Action changed)
         {
-            var t = lobby.DrawnButton(TileNode(e), (ci, b) => DrawTile(ci, e, b.ButtonPressed));
+            var t = lobby.DrawnButton(TileNode(e), (ci, b) => DrawTile(ci, e, b.ButtonPressed, OnWheel(e)));
             t.ToggleMode = true;
             t.ButtonGroup = group;
             t.ButtonPressed = e == Shown;
             t.CustomMinimumSize = TILE;
+            tiles[e] = t;
             t.Toggled += _ => lobby.RedrawOf(t);
             t.Pressed += () =>
             {
@@ -98,16 +104,21 @@ namespace WolfArena.UI
             return t;
         }
 
-        public static void DrawTile(ICanvas2D ci, int e, bool shown)
+        static bool OnWheel(int e) => Array.IndexOf(Game?.EmoteWheelNow() ?? EmoteWheel.Read(""), e) >= 0;
+
+        /// One emote's tile; `on`: it lies on the wheel (the small mark in its corner).
+        public static void DrawTile(ICanvas2D ci, int e, bool shown, bool on)
         {
             Vector2 s = ci.Size;
             ci.DrawColoredPolygon(UiKit.ChamferPoints(new Rect(Vector2.zero, s), 10f, BR), shown ? UiKit.CARD : WardrobeRules.ITEM_BG);
             HudDraw.Icon(ci, EmoteWheelDraw.Picture(e), new Vector2(s.x * 0.5f, s.y * 0.42f), new Vector2(s.y * 0.72f, s.y * 0.72f), UiKit.TEXT);
-            HudDraw.Text(ci, Emotes.Name(e), new Vector2(s.x * 0.5f, s.y - 17f), 16, shown ? UiKit.ACCENT_LINE : UiKit.TEXT, 1, 0, "heavy");
+            HudDraw.Text(ci, Emotes.Name(e), new Vector2(s.x * 0.5f, s.y - 17f), 17, shown ? UiKit.ACCENT_LINE : UiKit.TEXT, 1, 0, "heavy");
             if (shown)
                 ci.DrawRect(new Rect(1.5f, 1.5f, s.x - 3f, s.y - 3f), UiKit.ACCENT, false, 3f);
             else
                 ci.DrawRect(new Rect(0.5f, 0.5f, s.x - 1f, s.y - 1f), new Color(1f, 1f, 1f, 0.1f), false, 1f);
+            if (on)
+                ci.DrawCircle(new Vector2(s.x - DOT * 1.5f, DOT * 1.5f), DOT * 0.5f, UiKit.ACCENT, true, -1f, true);
         }
 
         /// The shown emote goes into place `field`.
@@ -119,6 +130,8 @@ namespace WolfArena.UI
             UiKit.Play("ui_select", -6.0);
             g.LayEmote(field, Shown);
             Follow();
+            foreach (UiButton t in tiles)
+                lobby.RedrawOf(t);                               // (one may be off the wheel now)
         }
 
         void Follow()
@@ -129,6 +142,7 @@ namespace WolfArena.UI
             if (g != null)
                 wheel.Wheel = g.EmoteWheelNow();
             wheel.Marked = Array.IndexOf(wheel.Wheel, Shown);
+            hint.text = wheel.Marked >= 0 ? HINT : OFF;
             shownName.text = Emotes.Name(Shown);
         }
     }

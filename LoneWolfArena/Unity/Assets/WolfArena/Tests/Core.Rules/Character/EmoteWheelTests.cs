@@ -57,10 +57,13 @@ namespace WolfArena.Core.Rules.Tests.Character
         [TestCase("dhol moonwalk rain", "dhol wave rain come clap laugh salute champion")]
         [TestCase("  WAVE  5 {} ", "wave come clap laugh salute dhol rain champion")]
         [TestCase("champion rain dhol salute laugh clap come wave extra", "champion rain dhol salute laugh clap come wave")]
-        public void ItIsAlwaysAllEightEachOnce(string saved, string means)
+        [TestCase("sixer swag thok kick", "sixer swag thok kick wave come clap laugh")]
+        [TestCase("sixer come clap laugh salute dhol rain champion", "sixer come clap laugh salute dhol rain champion")]
+        public void ItIsAlwaysEightEachOnce(string saved, string means)
         {
             int[] wheel = EmoteWheel.Read(saved);
-            Assert.That(wheel.OrderBy(e => e), Is.EqualTo(Enumerable.Range(0, Emotes.Count)));
+            Assert.That(wheel, Has.Length.EqualTo(8).And.Unique);
+            Assert.That(wheel.All(Emotes.Known), Is.True);
             Assert.That(EmoteWheel.Write(wheel), Is.EqualTo(means));
             Assert.That(EmoteWheel.Read(means), Is.EqualTo(wheel), "and what it writes it reads");
         }
@@ -76,6 +79,17 @@ namespace WolfArena.Core.Rules.Tests.Character
             Assert.That(EmoteWheel.Lay(wheel, -1, Emotes.Wave), Is.False);
             Assert.That(EmoteWheel.Lay(wheel, 0, Emotes.None), Is.False);
             Assert.That(EmoteWheel.Write(wheel), Is.EqualTo("dhol come clap laugh salute wave rain champion"));
+        }
+
+        [Test]
+        public void OneThatIsNotOnTheWheelTakesThePlaceAndTheOtherGoesOffIt()
+        {
+            int[] wheel = EmoteWheel.Read("");
+            Assert.That(EmoteWheel.Lay(wheel, 0, Emotes.Sixer), Is.True);
+            Assert.That(EmoteWheel.Write(wheel), Is.EqualTo("sixer come clap laugh salute dhol rain champion"));
+            Assert.That(EmoteWheel.Read(EmoteWheel.Write(wheel)), Is.EqualTo(wheel), "saved and read again");
+            Assert.That(EmoteWheel.Lay(wheel, 7, Emotes.Wave), Is.True, "and back, over another one");
+            Assert.That(EmoteWheel.Write(wheel), Is.EqualTo("sixer come clap laugh salute dhol rain wave"));
         }
     }
 }
