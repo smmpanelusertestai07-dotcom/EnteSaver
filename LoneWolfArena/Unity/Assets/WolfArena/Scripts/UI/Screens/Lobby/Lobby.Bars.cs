@@ -24,6 +24,8 @@ namespace WolfArena.UI
         public UiButton SettingsButton { get; private set; }
         public UiPanel BottomBar { get; private set; }
 
+        const int LEVEL_SIZE = 19;          // "LV n" on the player card
+
         static readonly Vector2[] cardPts =
         {
             new Vector2(0f, 0f), new Vector2(300f, 0f), new Vector2(286f, 62f), new Vector2(0f, 62f),
@@ -62,10 +64,10 @@ namespace WolfArena.UI
             EditName.Pressed += () => Dialogs.EditName();
             PlayerCard.Add(EditName);
             int level = game != null ? game.Level() : 1;
-            PlayerLevel = UiKit.Label(GStr.Format("LV %d", (long)level), 14, UiKit.ACCENT, "bold");
+            PlayerLevel = UiKit.Label(GStr.Format("LV %d", (long)level), LEVEL_SIZE, UiKit.TEXT, "bold");
             PlayerLevel.name = "PlayerLevel";
             PlayerLevel.style.unityTextAlign = TextAnchor.UpperLeft;
-            Place(PlayerLevel, 72f, 34f, -1f, -1f);
+            Place(PlayerLevel, 72f, 32f, -1f, -1f);
             PlayerCard.Add(PlayerLevel);
             // The two wallets and the notice line under them.
             WalletBar = LobbyWallets.Pill(this);
@@ -93,17 +95,18 @@ namespace WolfArena.UI
             Letters = new InboxButton(() => LobbyHooks.OpenInbox?.Invoke(this, ""));
             root.Add(Letters);
             if (LobbyHooks.Today)
-                root.Add(new LobbyToday(this));
-        }
             {
-
+                root.Add(new LobbyToday(this));
                 root.Add(new LobbyTonight(this));
             }
+        }
+
         /// <summary>The relay's round trip at the right end of the top bar (NetPing.lobby_chip).</summary>
         public PingChip Ping { get; private set; }
 
         /// <summary>The player card's draw: the dark plate cut at its lower right with the yellow line under it, the
-        /// profile picture in its yellow frame with the level badge, and the XP line after "LV n".</summary>
+        /// profile picture in its yellow frame (its level badge is not here: "LV n" beside it says the same), and the XP line after
+        /// "LV n".</summary>
         void DrawPlayerCard(ICanvas2D ci, UiButton card)
         {
             var game = Game;
@@ -122,16 +125,9 @@ namespace WolfArena.UI
                 LevelFrame.Draw(ci, game.Level(), new Rect(3.4f, 0.4f, 61.2f, 61.2f));
             else
                 ci.DrawRect(new Rect(9f, 6f, 50f, 50f), UiKit.ACCENT, false, 2f);
-            // the level badge: the level in ink on a small yellow box at (42, 40), at least 22 x 18 (a PanelContainer
-            // with UI.box(ACCENT, 0, 0, TRANSPARENT, 3.0): margins 3 beside and 1.8 over and under the 14 px label)
-            string lv = UiKit.IntText(game != null ? game.Level() : 1);
-            float lw = Mathf.Max(22f, ci.StringWidth("heavy", lv, 14) + 6f);
-            float lh = Mathf.Max(18f, ci.FontAscent("heavy", 14) + ci.FontDescent("heavy", 14) + 3.6f);
-            ci.DrawRect(new Rect(42f, 40f, lw, lh), UiKit.ACCENT);
-            HudDraw.Text(ci, lv, new Vector2(42f + lw * 0.5f, 40f + lh * 0.5f), 14, UiKit.INK, 1, 0, "heavy");
             // the XP line starts after the measured "LV n" label (LV 100 is wider than LV 1)
-            float lvW = ci.StringWidth("bold", GStr.Format("LV %d", (long)(game != null ? game.Level() : 1)), 14);
-            float xpX = Mathf.Max(110f, 72f + lvW + 8f);
+            float lvW = ci.StringWidth("bold", GStr.Format("LV %d", (long)(game != null ? game.Level() : 1)), LEVEL_SIZE);
+            float xpX = Mathf.Max(118f, 72f + lvW + 8f);
             var xp = new Rect(xpX, 42f, 234f - xpX, 4f);
             ci.DrawRect(xp, new Color(1f, 1f, 1f, 0.15f));
             float k = game != null ? (float)game.LevelProgress() : 0f;

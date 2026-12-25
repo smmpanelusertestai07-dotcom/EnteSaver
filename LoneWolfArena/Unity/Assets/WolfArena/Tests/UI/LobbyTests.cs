@@ -256,6 +256,24 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void TheDotOfTheWifiMarkIsBrightOverItsShade()
+        {
+            var ci = new RecordingCanvas(new FlatMetrics()) { Size = PingChip.SIZE };
+            NetPingDraw.Draw(ci, new Vector2(2f, 28f), 20f, 40, 17, 1f, true);
+            var dots = ci.Calls.FindAll(c => c.Op == "draw_circle");
+            Assert.That(dots.Count, Is.EqualTo(2));
+            Assert.That((float)dots[0]["radius"], Is.GreaterThan((float)dots[1]["radius"]), "the shade first");
+            Assert.That((Color)dots[1]["color"], Is.EqualTo(NetPingDraw.ToColor(NetPing.Color(40))), "then the dot");
+        }
+
+        sealed class FlatMetrics : ITextMetrics
+        {
+            public float StringWidth(string kind, string text, int size) => 0.55f * size * (text?.Length ?? 0);
+            public float Ascent(string kind, int size) => 0.95f * size;
+            public float Descent(string kind, int size) => 0.25f * size;
+        }
+
+        [Test]
         public void EveryModeHasItsArtAndItsPartFitsTheTexture()
         {
             // our own pictures (Art/Look): two of our people facing off, all four for a team, one of them at the target, and the second hall
