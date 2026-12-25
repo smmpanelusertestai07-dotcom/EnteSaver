@@ -2817,13 +2817,13 @@
         return true;
       },
       done(res) {
+        // (a hold is let go, or the other way round: what was pressed before that is over, also when its answer got lost)
+        if (o.on !== undefined) opDone(`cup:${o.call}:${d.cup.cid}:${o.pid || ''}:${!o.on}`);
         route(true);
         return res.again ? 'Done already: nothing more changed.' : o.said;
       },
     });
   }
-        // (a hold is let go, or the other way round: what was pressed before that is over, also when its answer got lost)
-        if (o.on !== undefined) opDone(`cup:${o.call}:${d.cup.cid}:${o.pid || ''}:${!o.on}`);
 
   const roundName = (n, all) => (n === all ? 'FINAL' : n === all - 1 ? 'SEMI-FINALS' : `ROUND ${n}`);
   function treeLine(g) {
