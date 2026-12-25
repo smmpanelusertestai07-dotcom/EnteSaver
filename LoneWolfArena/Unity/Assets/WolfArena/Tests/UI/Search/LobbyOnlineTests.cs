@@ -97,7 +97,7 @@ namespace WolfArena.UI.Tests
                     desk.Wait(1);
             }
             Assert.That(online.SearchElapsed(), Is.EqualTo(5.0).Within(1e-9), "the tab's time runs (ALONE_S)");
-            Assert.That(online.SearchStatus(), Is.EqualTo(""), "the tab's own ESTIMATED / STILL SEARCHING...");
+            Assert.That(online.SearchStatus(), Is.EqualTo(""), "the tab's own SEARCHING FOR PLAYERS");
             online.SearchPlayers(out int found, out int needed);
             Assert.That(found, Is.EqualTo(0));
             Assert.That(needed, Is.EqualTo(0), "no PLAYERS n/N for the 1 vs 1");
@@ -142,7 +142,7 @@ namespace WolfArena.UI.Tests
                 Assert.That(online.SearchElapsed(), Is.LessThan(0.0), "the tab counts the group search's time itself");
                 Assert.That(desk.Last.Get("mode"), Is.EqualTo((long)MatchMode.Duo));
                 desk.Wait(1);
-                Assert.That(online.SearchStatus(), Is.EqualTo(""), "the tab's ESTIMATED 0:10");
+                Assert.That(online.SearchStatus(), Is.EqualTo(""), "the tab's own line");
                 for (int i = 0; i < 14; i++)        // 3.5 s: longer than the old LW_FILL_S
                 {
                     online.Process(0.25);

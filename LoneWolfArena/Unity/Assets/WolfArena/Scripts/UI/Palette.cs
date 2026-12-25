@@ -57,6 +57,9 @@ namespace WolfArena.UI
         public static readonly Color Light = Rgb(0xE3, 0xDA, 0xC5);
         /// <summary>A button that cannot be pressed now, of any kind; TextDim on it.</summary>
         public static readonly Color Off = Rgb(0x2B, 0x3A, 0x3F);
+        /// <summary>PLAY while a match is looked for (UiKit.DrawHero's "waiting"): the plate's upper edge, the plate where its water stands,
+        /// and its word. It sleeps: the search's own plate is the one bright teal one then.</summary>
+        public static readonly Color WaitTop = Rgb(0x0B, 0x5A, 0x55), Wait = Rgb(0x0A, 0x46, 0x43), WaitText = Rgb(0x9F, 0xB5, 0xAC);
         /// <summary>Text: cream, not white. TextDim: what is less important.</summary>
         public static readonly Color Text = Rgb(0xF3, 0xEB, 0xD8);
         public static readonly Color TextDim = Rgb(0xA9, 0xB3, 0xAE);

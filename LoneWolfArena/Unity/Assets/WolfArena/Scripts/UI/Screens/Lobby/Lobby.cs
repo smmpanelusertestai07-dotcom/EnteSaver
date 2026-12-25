@@ -24,7 +24,7 @@ namespace WolfArena.UI
     /// The lower right is the game's own (Tools/ported_from/look.txt): one joined bar (FootBar), its left half the chosen
     /// mode on its map's picture (ModeCard: the mode's name over the arena's, a tap opens the mode page; the team type's
     /// figure at its end, SizeBoxButton, opens the TEAM box), its right half PLAY (StartButton: dimmed with the reason
-    /// when the choice cannot start, MATCHING... during a search, a member's GroupWaitLeader). No logo stands in the
+    /// when the choice cannot start, MATCHING during a search, a member's GroupWaitLeader). No logo stands in the
     /// lobby: the player has read it on the way in. PLAY plays the choice (start_route): TRAINING GROUND
     /// loads the match card at once (SOLO against the bot; DUO / SQUAD with bot teammates against bots), the online
     /// routes go to the online lane's hook (LobbyHooks.Online). Android back closes the top-most layer, else asks
@@ -344,8 +344,8 @@ namespace WolfArena.UI
             WaitLeader.Add(WaitLabel);
             BuildReady();
             PutInFoot(WaitLeader);
-            // While a search runs, PLAY is a greyed plate (the search tab at the top cancels it).
-            MatchingPlate = UiKit.HeroButton("MATCHING...", 36, least);
+            // While a search runs, PLAY sleeps (the search tab at the top cancels it).
+            MatchingPlate = UiKit.HeroButton(LobbyRules.MATCHING, 36, least, "waiting");
             MatchingPlate.name = "MatchingPlate";
             MatchingPlate.Disabled = true;
             UiLayout.SetVisible(MatchingPlate, false);
@@ -1009,23 +1009,29 @@ namespace WolfArena.UI
                 Loading.Asked();
                 CloseLayers();
             }
+            // The search the player looks at has found somebody: its tab says so for a moment, and the match's page, which loads from now on,
+            // comes into sight after it. (A card that is up already, a warm-up's, has covered the tab: the match's page takes its place at once.)
+            bool found = online && Match == null && Search != null && Search.Found(string.Equals(searchWas, "group", StringComparison.Ordinal));
             StartButton.Disabled = true;
             play.Caption = "LOADING";
             Match = Loading.StartMatch(this, Viewport);
+            if (found)
+                Match.HoldPicture(SearchTab.FOUND_S);
         }
 
         /// <summary>
         /// update_start_gate: "START or, for a member, who starts in its place; while a search runs (search_kind) the
-        /// greyed MATCHING... plate (MatchingPlate) for everyone [...] and on the leader's phone while its DUEL waits
-        /// (duel_waiting). Polled 4 times a second." In a room START reads IN ROOM and the mode card is dimmed; the
-        /// TEAM box's icon hides during a search.
+        /// greyed MATCHING plate (MatchingPlate) for everyone [...] and on the leader's phone while its DUEL waits
+        /// (duel_waiting). Polled 4 times a second." In a room START reads IN ROOM and the mode card is dimmed, a little less while a
+        /// search runs; the TEAM box's icon hides during a search. While the tab says OPPONENT FOUND everything stays as in the search.
         /// </summary>
         public void UpdateStartGate()
         {
             if (WaitLeader == null)
                 return;
             var game = Game;
-            bool searching = SearchKind().Length != 0;
+            bool found = Search != null && Search.IsFound;
+            bool searching = found || SearchKind().Length != 0;
             bool room = InRoom();
             bool member = IsMember();
             if (game != null && game.Way.Length != 0 && (room || member || GroupPlayers() > 1))
@@ -1042,7 +1048,7 @@ namespace WolfArena.UI
                 WaitLabel.text = text;
             UiLayout.SetVisible(WaitLeader, text.Length != 0);
             bool waiting = LobbyHooks.Online != null && LobbyHooks.Online.DuelWaiting();
-            bool matching = (searching || waiting) && !StartButton.Disabled && !room;
+            bool matching = found || ((searching || waiting) && !StartButton.Disabled && !room);
             UiLayout.SetVisible(MatchingPlate, matching);
             UiLayout.SetVisible(StartButton, text.Length == 0 && !matching);
             string why = "";
@@ -1063,7 +1069,7 @@ namespace WolfArena.UI
             Dialogs.FollowModePage(member || room, matching, why);
             if (artGoesIn == 0 && Dialogs.Modal == null && ArtHeld() > 1)
                 artGoesIn = ART_GOES;           // (a page that showed another one is closed)
-            float dim = room ? LobbyRules.MODE_CARD_DIM : 1f;
+            float dim = room ? LobbyRules.MODE_CARD_DIM : matching ? LobbyRules.MODE_CARD_WAITS : 1f;
             if (modeCardOpacity != dim)
             {
                 modeCardOpacity = dim;
@@ -1093,6 +1099,8 @@ namespace WolfArena.UI
         /// leader's)."</summary>
         public void CancelSearch()
         {
+            if (Search != null && Search.IsFound)
+                return;                     // (the seat is taken)
             if (string.Equals(SearchKind(), "group", StringComparison.Ordinal) && IsMember())
                 return;
             LobbyHooks.Online?.CancelSearch();
@@ -1102,12 +1110,21 @@ namespace WolfArena.UI
         /// _follow_search: "Every frame: the search tab follows what searches (shown, its X, the time, PLAYERS n/N)."
         /// A new kind of search counts from 0:00; a member's group search shows no X. The time is the online lane's
         /// (ILobbyOnline.SearchElapsed: NetMatch.elapsed) or, below 0, the frames counted since the tab showed (a group
-        /// search); its line and its PLAYERS n/N are the online lane's too. Allocates nothing.
+        /// search); its line and its PLAYERS n/N are the online lane's too. While the tab says that somebody is found it stays as it is
+        /// until the match's page is in sight. Allocates nothing.
         /// </summary>
         void FollowSearch(double delta)
         {
             if (Search == null)
                 return;
+            if (Search.IsFound)
+            {
+                if (Match != null && Match.Held)
+                    return;
+                Search.End();
+                searchWas = "";
+                PlaceTopTabs();
+            }
             string kind = SearchKind();
             var online = LobbyHooks.Online;
             if (kind.Length == 0 || online == null)
@@ -1344,7 +1361,7 @@ namespace WolfArena.UI
             FollowSearch(delta);
             Search?.Step(delta);
             FollowRoom();
-            Doors?.Stand(SearchKind().Length == 0 && !InRoom() && Dialogs.SizeBox == null
+            Doors?.Stand(SearchKind().Length == 0 && Search?.IsShown != true && !InRoom() && Dialogs.SizeBox == null
                 && (Dialogs.Modal == null || !UiLayout.HasMeta(Dialogs.Modal, "page")));
             ProcessLineup(delta);                   // [sp-lineup] the group's line-up and its plates (Lobby.Lineup.cs)
             ProcessChat(delta);                     // [sp-lineup] the chat strip twice a second, ADD shown (Lobby.Chat.cs)

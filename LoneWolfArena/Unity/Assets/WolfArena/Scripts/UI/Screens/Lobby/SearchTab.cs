@@ -10,14 +10,16 @@ namespace WolfArena.UI
     /// scripts/lobby_search.gd (main), class SearchTab: "while LONE WOLF searches for a match (the 1 vs 1 QUICK MATCH,
     /// NetMatch, or a DUO / SQUAD search, Cloud.group_start), a small dark plate hangs from the top centre of the lobby
     /// instead of a popup, so WARDROBE, SETTINGS, PROFILE, FRIENDS and chat stay usable behind it. It shows a short line
-    /// ("ESTIMATED 0:10" for the first ESTIMATE_S seconds, then "STILL SEARCHING..."; the caller may put its own there,
+    /// (not as Godot: SEARCHING FOR PLAYERS, no estimated time; the caller may put its own there,
     /// e.g. CONNECTING...), the time searched counting up in big digits, for DUO / SQUAD "PLAYERS n/N", and a cancel X
     /// at its right end. A group member sees it without the X: only the leader cancels. The lobby makes one
     /// (Lobby.search_tab) and shows or hides it from what is searching (Lobby.search_kind); the tab itself only draws
     /// and counts." Round 8: "a yellow plate (UI.ACCENT) with dark text, the X in a darker square; the lobby music is
     /// ducked MUSIC_DUCK_DB while it searches, and match_found plays when the search hands over to the match
-    /// (Cloud.session_started while the tab is shown)." Node names: SearchTab, SearchLine, SearchTimer, SearchPlayers,
-    /// SearchCancel. Its frame (Step: the drop) and its texts allocate nothing but a new second's or count's words.
+    /// (Cloud.session_started while the tab is shown)." New here: when somebody is found the tab says so for a moment (Found): OPPONENT
+    /// FOUND, the clock stands, no X any more, the plate flashes from cream to teal and the phone buzzes. Node names: SearchTab,
+    /// SearchLine, SearchTimer, SearchPlayers, SearchCancel, SearchFlash. Its frame (Step: the drop, the flash) and its texts allocate
+    /// nothing but a new second's or count's words.
     /// </summary>
     public sealed class SearchTab : UiPanel
     {
@@ -26,6 +28,13 @@ namespace WolfArena.UI
         public const double DROP_S = 0.22;
         public const float DROP_FROM = -120f;
         public const double MUSIC_DUCK_DB = -6.0;
+
+        /// <summary>The moment somebody is found: the plate is cream and teal again after FLASH_S, and the lobby is seen with it for FOUND_S at
+        /// the most, then the match's page comes (Lobby.LoadMatch: the match loads meanwhile).</summary>
+        public const double FLASH_S = 0.25, FOUND_S = 0.45;
+
+        /// <summary>The line's size (Godot: 15), and the found word's.</summary>
+        public const int LINE_SIZE = 17, FOUND_SIZE = 26;
 
         /// <summary>INK_DARK: the words on the yellow plate.</summary>
         public static readonly Color INK_DARK = new Color(0.07f, 0.06f, 0.05f);
@@ -41,8 +50,10 @@ namespace WolfArena.UI
         public Label Players { get; }
         public UiButton Cancel { get; }
 
-        string status = "";         // the caller's own line ("" = the estimate / still searching)
+        string status = "";         // the caller's own line ("" = SEARCHING FOR PLAYERS)
         bool shown;
+        UiPanel flash;              // the cream plate over the teal one (null: never found anybody yet)
+        double flashT = -1.0;       // its time (below 0: none runs)
         double dropT = -1.0;        // the drop's time (below 0: none running)
         long timerShown = -1;       // the whole seconds Timer shows
         int foundShown = -1, neededShown = -1;
@@ -65,7 +76,7 @@ namespace WolfArena.UI
             col.Separation = -4;
             UiLayout.SetSizeFlagsHorizontal(col, UiLayout.SIZE_EXPAND_FILL);
             row.AddChild(col);
-            Line = CentredLabel("", 15, INK_DARK, "heavy", "SearchLine");
+            Line = CentredLabel("", LINE_SIZE, INK_DARK, "heavy", "SearchLine");
             col.AddChild(Line);
             Timer = CentredLabel("0:00", 38, INK_DARK, "heavy", "SearchTimer");
             col.AddChild(Timer);
@@ -78,7 +89,7 @@ namespace WolfArena.UI
             Cancel.AddThemeStyleboxOverride("normal", UiKit.Box(new Color(0.1f, 0.085f, 0.05f, 0.92f), 4, 0, Color.clear, 0f));
             Cancel.AddThemeStyleboxOverride("hover", UiKit.Box(new Color(0.18f, 0.15f, 0.09f, 0.95f), 4, 0, Color.clear, 0f));
             UiLayout.SetSizeFlagsVertical(Cancel, UiLayout.SIZE_SHRINK_CENTER);
-            Cancel.Pressed += () => OnCancel?.Invoke();
+            Cancel.Pressed += () => OnCancel?.Invoke();     // (null from the frame somebody is found)
             row.AddChild(Cancel);
             RegisterCallback<DetachFromPanelEvent>(_ => Exit());
         }
@@ -136,11 +147,65 @@ namespace WolfArena.UI
                 return false;
             shown = false;
             OnCancel = null;
+            if (IsFound)
+            {
+                IsFound = false;
+                Line.style.fontSize = LINE_SIZE;
+                EndFlash();
+            }
             dropT = -1.0;
             style.marginTop = 0f;
             UiLayout.SetVisible(this, false);
             Audio?.DuckMusic(0.0);
             return true;
+        }
+
+        /// <summary>Whether somebody is found and the tab says so (Found), until it goes.</summary>
+        public bool IsFound { get; private set; }
+
+        /// <summary>
+        /// The search the player looks at has found somebody, `team` a DUO's or SQUAD's: from this frame the tab says so (OPPONENT FOUND, or
+        /// MATCH FOUND), the time stands, the X is gone and does nothing any more, the plate is cream and turns teal again (not with the
+        /// phone's animations off), and the phone buzzes if its lobby switch is on. Whoever shows the tab keeps it for FOUND_S at the most.
+        /// False (and nothing happens) when the tab does not show.
+        /// </summary>
+        public bool Found(bool team)
+        {
+            if (!shown || IsFound)
+                return false;
+            IsFound = true;
+            OnCancel = null;
+            UiLayout.SetVisible(Cancel, false);
+            UiLayout.SetVisible(Players, false);
+            foundShown = neededShown = -1;          // (the next search's count is written again)
+            Line.style.fontSize = FOUND_SIZE;
+            Line.text = team ? LobbyRules.MATCH_FOUND : LobbyRules.OPPONENT_FOUND;
+            PaidInvitePopup.Buzz();
+            if (!CalmMotion.Calm)
+                Flash();
+            return true;
+        }
+
+        // the same plate in cream, over the teal one and under the words
+        void Flash()
+        {
+            if (flash == null)
+            {
+                flash = new UiPanel { name = "SearchFlash", pickingMode = PickingMode.Ignore };
+                flash.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiKit.TEXT, 14, 0, Color.clear, 0f, new[] { "bl", "br" }));
+                UiKit.FullRect(flash);
+                Insert(0, flash);
+            }
+            UiLayout.SetVisible(flash, true);
+            flash.style.opacity = 1f;
+            flashT = 0.0;
+        }
+
+        void EndFlash()
+        {
+            flashT = -1.0;
+            if (flash != null)
+                UiLayout.SetVisible(flash, false);
         }
 
         /// <summary>_on_found: "The search handed over to its match (the session started while the tab is shown):
@@ -167,7 +232,7 @@ namespace WolfArena.UI
             followed = null;
         }
 
-        /// <summary>set_status: "The caller's own small line ("" goes back to the estimate / STILL SEARCHING...)".</summary>
+        /// <summary>set_status: "The caller's own small line ("" goes back to" SEARCHING FOR PLAYERS).</summary>
         public void SetStatus(string text) => status = text ?? "";
 
         /// <summary>set_players: "The DUO / SQUAD count (needed 0 hides it)."</summary>
@@ -183,11 +248,11 @@ namespace WolfArena.UI
                 Players.text = t;
         }
 
-        /// <summary>refresh: "Redraws the texts (only what changed)": the caller's line or the estimate, the time
+        /// <summary>refresh: "Redraws the texts (only what changed)": the caller's line or the tab's own, the time
         /// searched (its words made once a second).</summary>
         public void Refresh()
         {
-            string l = status.Length != 0 ? status : LobbyRules.SearchLine(Elapsed);
+            string l = status.Length != 0 ? status : LobbyRules.SEARCHING;
             if (!string.Equals(Line.text, l, StringComparison.Ordinal))
                 Line.text = l;
             long s = (long)Math.Max(Elapsed, 0.0);
@@ -201,9 +266,17 @@ namespace WolfArena.UI
         }
 
         /// <summary>The drop's tween (create_tween: offset_top from DROP_FROM to 0 over DROP_S, TRANS_CUBIC EASE_OUT),
-        /// stepped once a frame by the lobby after its own frame code, as Godot's tweens run.</summary>
+        /// stepped once a frame by the lobby after its own frame code, as Godot's tweens run; and the found plate's flash.</summary>
         public void Step(double delta)
         {
+            if (flashT >= 0.0)
+            {
+                flashT += delta;
+                if (flashT < FLASH_S)
+                    flash.style.opacity = (float)(1.0 - flashT / FLASH_S);
+                else
+                    EndFlash();
+            }
             if (dropT < 0.0)
                 return;
             dropT += delta;

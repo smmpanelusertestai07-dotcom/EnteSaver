@@ -61,7 +61,7 @@ namespace WolfArena.UI
         public static UiBox Show(IPopupFrame frame, GDict card, Action<GDict> join, Action<string, string> toast)
         {
             UiKit.Play("ui_select", 0.0);
-            Vibrate();
+            Buzz();
             UiBox v = frame.OpenModal(TITLE, WIDTH);
             v.name = "PaidInvite";
             string hostName = card.Get("host_name") as string ?? "";
@@ -130,8 +130,8 @@ namespace WolfArena.UI
         // int(card.get(key, def)) for a card's number (CleanCard keeps numbers only)
         static long Whole(object v, long def) => v is long n ? n : v is double d && !double.IsNaN(d) ? (long)d : def;
 
-        // game.gd vibrate(BUZZ_MS, "lobby"): on a phone, its lobby switch on
-        static void Vibrate()
+        /// game.gd vibrate(BUZZ_MS, "lobby"): on a phone, its lobby switch on. (The search tab's too, when somebody is found.)
+        internal static void Buzz()
         {
             if (!Services.TryGet(out GameState game) || !game.VibrationOn("lobby"))
                 return;

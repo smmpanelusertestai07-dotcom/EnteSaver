@@ -1467,7 +1467,7 @@ namespace WolfArena.App.Tests
                 for (int i = 0; i < 25; i++)
                     screens.Process(0.1);
                 Assert.That(cover.Q<Label>("SearchTimer").text, Is.EqualTo("0:02"), "it counts");
-                Assert.That(cover.Q<Label>("SearchLine").text, Does.StartWith("ESTIMATED"), "as in the lobby");
+                Assert.That(cover.Q<Label>("SearchLine").text, Is.EqualTo(LobbyRules.SEARCHING), "as in the lobby");
                 m.GetComponent<OnlineCurtain>().Step(60);
                 Assert.That(screens.CoverView, Is.SameAs(cover), "as long as the search goes on");
 

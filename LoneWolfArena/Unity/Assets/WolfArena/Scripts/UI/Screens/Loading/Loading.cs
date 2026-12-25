@@ -852,6 +852,8 @@ namespace WolfArena.UI
             if (bar == null)
                 return;
             t += delta;
+            if (Held && (heldFor -= delta) <= 0.0)
+                ShowPicture();
             if (Mode == "boot")
                 ProcessBoot(delta);
             else if (Mode == COVER)
@@ -864,6 +866,34 @@ namespace WolfArena.UI
         }
 
         int cardFrames;                 // the match card's frames so far (its picture is on the screen by the third)
+        double heldFor;                 // how long its picture still waits (s)
+
+        /// <summary>Whether the match card is up and loads, and takes every touch, but is not seen yet (HoldPicture).</summary>
+        public bool Held => heldFor > 0.0;
+
+        /// <summary>The match card's picture comes after `seconds` only, or as the match's scene is asked for if that is sooner; its time
+        /// runs from now on, so nothing takes longer. The lobby stays in sight meanwhile: it says OPPONENT FOUND
+        /// (Lobby.LoadMatch).</summary>
+        public void HoldPicture(double seconds)
+        {
+            heldFor = seconds;
+            if (Held)
+                PictureSeen(false);
+        }
+
+        void ShowPicture()
+        {
+            heldFor = 0.0;
+            cardAt = Time.realtimeSinceStartupAsDouble;
+            PictureSeen(true);
+        }
+
+        // (the card itself has no look of its own: seen or not, it lies over the lobby and takes the touches)
+        void PictureSeen(bool on)
+        {
+            for (int i = 0; i < childCount; i++)
+                this[i].style.visibility = on ? StyleKeyword.Null : new StyleEnum<Visibility>(Visibility.Hidden);
+        }
 
         /// <summary>_process_match: the line eased toward its goal (the card's time over MATCH_MIN_S, of which a match of the match
         /// server's is CARD_SHARE: its scene's cover goes on from there; the arena is
@@ -873,13 +903,15 @@ namespace WolfArena.UI
         /// the card goes with the lobby's scene, its percent short of 100" (ISceneFlow.GotoArena).</summary>
         void ProcessMatch(double delta)
         {
-            bool loaded = leaving || ArenaPrepared(++cardFrames > 2);
+            bool loaded = leaving || ArenaPrepared(!Held && ++cardFrames > 2);       // (the programs' long frame waits for the picture)
             double goal = Clamp01(t / MATCH_MIN_S) * (loaded ? 1.0 : 0.85) * page.Share;
             Follow(goal, delta);
             double realS = (UiTime.TicksMs - startMs) / 1000.0;
             if (!leaving && realS >= DelayForTest && ((loaded && t >= MATCH_MIN_S) || realS >= MATCH_MAX_S))
             {
                 leaving = true;
+                if (Held)
+                    ShowPicture();
                 if (Services.TryGet<ISceneFlow>(out var flow))
                     flow.GotoArena();
                 else

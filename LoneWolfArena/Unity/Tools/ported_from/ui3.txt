@@ -163,3 +163,16 @@ A win gives its hero the page first (26 December):
       no longer over the match that is over. Both sides' headings are opaque; the losers' is half ink.
   Tests: Tests/Core.Rules/ResultsTimesTests.cs, Tests/UI/ResultsMovesTests.cs, ResultsScreenFitTests.cs, ResultsTableTests.cs, ResultsScreenTests.cs,
       Tests/App/Arena/ResultsSceneTests.cs.
+
+The search is quiet, and says when somebody is found (26 December):
+  SLEEP scripts/lobby.gd MatchingPlate                 UiKit.DrawHero "waiting": while a match is looked for PLAY's plate is a deep teal (0B5A55 to 0A4643, its water standing) with
+      MATCHING in 9FB5AC, from the frame of the tap on, and the mode card has 0.55 of its light (LobbyRules.MODE_CARD_WAITS). Godot's plate
+      is the bright one, darkened, with three dots, and its mode card stays as it is. WARM UP WITH A BOT is a cream button: the
+      search's own plate is the one bright teal one.
+  LINE  scripts/lobby_search.gd line_text              LobbyRules.SEARCHING: SEARCHING FOR PLAYERS at 17. Godot says ESTIMATED 0:10 in every mode, and STILL SEARCHING... after 11 s: nobody has
+      told the phone a time.
+  FOUND scripts/lobby_search.gd _on_found              SearchTab.Found: OPPONENT FOUND (a DUO's or SQUAD's: MATCH FOUND) at 26 in the line's place, the clock stands, the X is gone, the
+      plate turns from cream to teal in 0.25 s, and the phone buzzes 120 ms (its lobby switch on). The seat is taken and the match's card
+      begins its time in the same frame; the card's picture comes 0.45 s later (Loading.HoldPicture), so nothing takes longer. Godot plays a sound and shows
+      the card at once.
+  Tests: Tests/UI/LobbyTests.cs, LoadingTests.cs, UiKitDrawTests.cs, PaletteTests.cs, Search/LobbyStartOnlineTests.cs, WarmUpOfferTests.cs.
