@@ -73,3 +73,19 @@ test('a coin too many, a prize that is missing, an order paid without its coins,
   q(env, 'ALTER TABLE pay_orders DROP COLUMN settled');
   assert.deepEqual(moneyOff(env), { payouts_off: 1 });
 });
+
+test('coins bought on the first day were written to paid_coins and moved to the balance: such an order has its coins, a later one has not', async () => {
+  clock.set(T0);
+  const env = makeEnv();
+  const [a] = await players(env, 1);
+  const buy = (oid, at) => {
+    const { coins } = q1(env, 'SELECT coins FROM accounts WHERE id = ?', a.id);
+    q(env, "INSERT INTO pay_orders (oid, pid, pack, coins, inr, vkey, url, state, created, expires, paid_at) VALUES (?, ?, 'p10', 10, '10.00', 'k', 'u', 'paid', ?, ?, ?)", oid, a.id, at, at, at);
+    q(env, "INSERT INTO ledger (pid, d, pd, kind, ref, at, bal) VALUES (?, 0, 10, 'buy', ?, ?, ?), (?, 10, -10, 'admin', 'moved', ?, ?)", a.id, oid, at, coins, a.id, at, coins + 10);
+    q(env, 'UPDATE accounts SET coins = coins + 10 WHERE id = ?', a.id);
+  };
+  buy('o1', Date.UTC(2026, 11, 5) - 1);
+  assert.deepEqual(moneyOff(env), {});
+  buy('o2', Date.UTC(2026, 11, 5));
+  assert.deepEqual(moneyOff(env), { orders_off: 1 });
+});
