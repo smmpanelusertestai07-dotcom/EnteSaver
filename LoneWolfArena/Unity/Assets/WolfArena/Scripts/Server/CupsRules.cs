@@ -344,6 +344,8 @@ namespace WolfArena.Server
                 return Line("YOUR TEAM WAS NOT COMPLETE", "ALL FOUR HAVE TO CHECK IN." + back, -1);
             if (c.Me == LEFT && v.MeWhy == "full")
                 return Line("NO PLACE CAME FREE", c.Began ? back.Trim() : "THE WAITING LIST IS CLOSED." + back, -1);
+            if (c.Me == LEFT && v.MeWhy == "self" && !c.Began)
+                return Line("YOU LEFT THIS CUP", (back + (ActOf(v, door, looking) == CupAct.None ? "" : " YOU CAN SIGN UP AGAIN.")).Trim());
             if (c.Began)
                 return Line(c.Phase == RUN ? "THIS CUP IS RUNNING" : "THIS CUP IS OVER", "");
             if (c.Teams && c.Phase == SET)

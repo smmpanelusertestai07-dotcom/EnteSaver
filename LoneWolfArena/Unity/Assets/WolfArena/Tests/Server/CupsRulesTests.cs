@@ -160,6 +160,23 @@ namespace WolfArena.Server.Tests
             Assert.That(CupsRules.StateOf(v, false, false).Head, Is.EqualTo("YOU ARE OUT"));
         }
 
+        [TestCase(0, "", "YOU CAN SIGN UP AGAIN.")]
+        [TestCase(10, "YOUR ENTRY CAME BACK.", "YOUR ENTRY CAME BACK. YOU CAN SIGN UP AGAIN.")]
+        public void WhoLeftReadsThatHeDid_ThatHisEntryCameBack_AndThatHeCanComeAgain(int entry, string closed, string sub)
+        {
+            CupView v = View("free_open");
+            v.Card.Me = CupsRules.LEFT;
+            v.MeWhy = "self";
+            v.Card.Entry = entry;
+            CupLine line = CupsRules.StateOf(v, false, false);
+            Assert.That((line.Head, line.Sub), Is.EqualTo(("YOU LEFT THIS CUP", sub)));
+            Assert.That(CupsRules.ActOf(v, false, false), Is.EqualTo(CupAct.Join));
+            v.Card.Phase = CupsRules.SET;
+            v.Card.Players = v.Card.Most;
+            line = CupsRules.StateOf(v, false, false);
+            Assert.That((line.Head, line.Sub), Is.EqualTo(("YOU LEFT THIS CUP", closed)), "no place is left");
+        }
+
         [Test]
         public void WhoIsOutWasTakenOutOrHasNoPlaceIsTold()
         {
