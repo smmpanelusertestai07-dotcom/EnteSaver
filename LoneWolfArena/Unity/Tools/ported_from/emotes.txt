@@ -1,0 +1,6 @@
+# The emotes (25 Dec, from 9e58ecb5): the Unity game's own, the Godot game has none. Eight moves a player makes for the others to
+# see: WAVE, COME ON, CLAP, LAUGH, SALUTE, DHOL, RAIN DANCE, CHAMPION. All free. Nothing of the Godot game is changed by them.
+#   the moves     tools/character/emotes.py (keyframes by our own script on the characters' 53 bones, 30 a second), packed by
+#                 emotes_pack.py into Resources/Art/character/emotes.bytes; emotes_look.py draws and measures them
+#   what they are Scripts/Core.Rules/Character/Emotes.cs (ids, words, lengths; EmotePlay: in over 0.12 s, out over 0.15 s) and
+#                 EmoteMoves.cs (the keys); Tests/Core.Rules/Character/EmotesTests.cs

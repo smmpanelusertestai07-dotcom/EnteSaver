@@ -190,6 +190,10 @@ Resources/Art/character/*.glb - the character's base body, skin, hair and clothe
   character.glb with its pictures beside it and the first outfit's shirt laid anew by our own script
   (tools/character/tee_shape.py). Credited in the notice as the Godot game does.
 
+Resources/Art/character/emotes.bytes - the eight emotes' keys
+  Made for this game with our own script (tools/character/emotes.py; December 2026): every movement is written there as
+  numbers, none is recorded from a person or taken from a dance, a film, a sport or another game. Ours, CC0 like the clips.
+
 Resources/Art/weapons/*.glb - the guns in the fighters' hands and on their backs
   Made for this game with the scripts in the Godot game's source (tools/props): ours. Copied unchanged from
   the Godot game (assets/props/weapon_*.glb).
