@@ -793,7 +793,7 @@ namespace WolfArena.UI
             PressStart();
         }
 
-        /// <summary>The mode page's MONSOON BAY: the walk through the big map at once, under the same conditions as TRAINING.</summary>
+        /// <summary>The mode page's MONSOON BAY: the match on the big map against bots at once, under the same conditions as TRAINING.</summary>
         public void StartBay()
         {
             if (!MayGo(LobbyRules.BAY_WAY.text, LobbyRules.BAY_MEMBER_TEXT))
@@ -835,7 +835,7 @@ namespace WolfArena.UI
             LoadMatch();
         }
 
-        // Whether the target dummy or the walk may start now: no room, no search, no duel's answer awaited, no group's member; a
+        // Whether the target dummy or the big map may start now: no room, no search, no duel's answer awaited, no group's member; a
         // notice under `title` says why not.
         bool MayGo(string title, string memberText)
         {

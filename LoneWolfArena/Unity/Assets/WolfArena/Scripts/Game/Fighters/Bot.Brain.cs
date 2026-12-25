@@ -188,6 +188,8 @@ namespace WolfArena.Game
             motion.StanceLock = Math.Max(motion.StanceLock - delta, 0.0);
             if (!motion.Frozen && StartsIn > 0.0)
                 StartsIn = Math.Max(StartsIn - delta, 0.0);
+            else if (!motion.Frozen && Head != null)
+                Head(this, delta);              // (MONSOON BAY's own: Bay/BayBots.cs)
             else if (!motion.Frozen)
                 Think(delta);
             motion.StanceLock += delta;

@@ -451,7 +451,7 @@ namespace WolfArena.UI
         // a quiet word at a row's right end, where CUSTOM ROOM has its count
         static Label WayNote(string text)
         {
-            var l = UiKit.Label(text, 14, UiKit.TEXT_DIM, "semi");
+            var l = UiKit.Label(text, 13, UiKit.TEXT_DIM, "semi");
             l.name = "WayNote";
             l.pickingMode = PickingMode.Ignore;
             l.style.position = Position.Absolute;
