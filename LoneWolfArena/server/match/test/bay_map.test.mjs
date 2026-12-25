@@ -57,7 +57,7 @@ test('four hundred walks end where the phone\'s own movement ends them', () => {
       const k = (t / 50 - 1) * 3;
       off = Math.max(off, Math.abs(m.body.x - at[k]), Math.abs(m.body.y - at[k + 1]), Math.abs(m.body.z - at[k + 2]));
     }
-    assert.ok(m.body.y > 0.5, `walk ${i} fell through the ground`);
+    assert.ok(m.body.y > at.at(-2) - 5, `walk ${i} fell through the ground`);
     if (off < 0.001) exact++;
     if (off > 0.02) apart.push(`${i}: ${off.toFixed(2)} m`);
   }

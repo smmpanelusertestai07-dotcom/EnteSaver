@@ -262,6 +262,8 @@ namespace WolfArena.Net.Protocol.Match
         public byte Alive;          // how many are still in
         public byte Place;          // your own place, counted from the end; 0 while you are still in
         public byte Kills;          // how many you put out
+        public byte Side = MatchProtocol.None;     // the gun in your second hand (None: none; its rounds: YOUR STATE)
+        public byte Vest, Helmet;   // what you wear: 0 none, level 1 or 2
         public int OrderCount;      // the places under water or told to go, in their order; the later ones are nobody's to know
         public readonly byte[] Order = new byte[MatchProtocol.BayFields];
         public int PlaceCount;      // once the match is over: every slot's place (0: no such slot); before, none
@@ -273,6 +275,8 @@ namespace WolfArena.Net.Protocol.Match
             Alive = 0;
             Place = 0;
             Kills = 0;
+            Side = MatchProtocol.None;
+            Vest = Helmet = 0;
             OrderCount = 0;
             PlaceCount = 0;
         }

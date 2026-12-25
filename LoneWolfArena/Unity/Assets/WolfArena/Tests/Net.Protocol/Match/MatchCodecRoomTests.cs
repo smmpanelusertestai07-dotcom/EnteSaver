@@ -61,7 +61,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             [RoomMsg.Kick] = new[] { "type", "reason" },
             [RoomMsg.Error] = new[] { "type", "code", "about" },
             [RoomMsg.Result] = new[] { "type", "winner", "reason", "tick", "players" },
-            [RoomMsg.Bay] = new[] { "type", "alive", "place", "kills", "order", "places" },
+            [RoomMsg.Bay] = new[] { "type", "alive", "place", "kills", "side", "vest", "helmet", "order", "places" },
             [RoomMsg.Things] = new[] { "type", "gone", "here" },
             [RoomMsg.Shop] = new[] { "type", "flags", "gotRound", "gotKills", "men" },
         };
@@ -314,6 +314,9 @@ namespace WolfArena.Net.Protocol.Tests.Match
                     b.Alive = U8(f, "alive");
                     b.Place = U8(f, "place");
                     b.Kills = U8(f, "kills");
+                    b.Side = U8(f, "side");
+                    b.Vest = U8(f, "vest");
+                    b.Helmet = U8(f, "helmet");
                     var order = Arr(f["order"]);
                     b.OrderCount = order.Count;
                     for (int i = 0; i < order.Count; i++) b.Order[i] = checked((byte)L(order[i]));
@@ -519,6 +522,9 @@ namespace WolfArena.Net.Protocol.Tests.Match
                     f["alive"] = (long)b.Alive;
                     f["place"] = (long)b.Place;
                     f["kills"] = (long)b.Kills;
+                    f["side"] = (long)b.Side;
+                    f["vest"] = (long)b.Vest;
+                    f["helmet"] = (long)b.Helmet;
                     var order = new List<object>();
                     for (int i = 0; i < b.OrderCount; i++) order.Add((long)b.Order[i]);
                     f["order"] = order;
@@ -1635,6 +1641,9 @@ namespace WolfArena.Net.Protocol.Tests.Match
                     m.Bay.Alive = r.Byte();
                     m.Bay.Place = r.Byte();
                     m.Bay.Kills = r.Byte();
+                    m.Bay.Side = r.Byte();
+                    m.Bay.Vest = r.Byte();
+                    m.Bay.Helmet = r.Byte();
                     m.Bay.OrderCount = (int)(r.Next() % (MatchProtocol.BayFields + 1));
                     for (int i = 0; i < m.Bay.OrderCount; i++) m.Bay.Order[i] = r.Byte();
                     m.Bay.PlaceCount = r.Count();

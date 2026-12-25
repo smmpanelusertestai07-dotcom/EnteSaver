@@ -30,6 +30,12 @@ namespace WolfArena.Net.Protocol.Match
         public int Place { get; private set; }
         public int Kills { get; private set; }
 
+        /// The gun in the second hand (MatchProtocol.None: none; its rounds are in YOUR STATE: SideMag, SideReserve), and what
+        /// the fighter wears: 0 nothing, 1 or 2 the level.
+        public byte Side { get; private set; } = MatchProtocol.None;
+        public int Vest { get; private set; }
+        public int Helmet { get; private set; }
+
         /// The places (0 .. 8) that are under water or told to go, in their order.
         public ReadOnlySpan<byte> Order => new ReadOnlySpan<byte>(order, 0, orderCount);
 
@@ -73,6 +79,9 @@ namespace WolfArena.Net.Protocol.Match
             Alive = m.Alive;
             Place = m.Place;
             Kills = m.Kills;
+            Side = m.Side;
+            Vest = m.Vest;
+            Helmet = m.Helmet;
             orderCount = m.OrderCount;
             Array.Copy(m.Order, order, orderCount);
             placeCount = m.PlaceCount;
@@ -107,7 +116,8 @@ namespace WolfArena.Net.Protocol.Match
         public void Clear()
         {
             Told = false;
-            Alive = Place = Kills = orderCount = placeCount = 0;
+            Alive = Place = Kills = Vest = Helmet = orderCount = placeCount = 0;
+            Side = MatchProtocol.None;
             for (int i = 0; i < ThingCount; i++) placeOf[things[i].Id] = 0;
             ThingCount = 0;
             Changes++;
