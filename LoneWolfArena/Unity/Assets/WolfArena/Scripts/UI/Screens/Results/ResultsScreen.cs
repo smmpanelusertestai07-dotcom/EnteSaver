@@ -285,6 +285,7 @@ namespace WolfArena.UI
             head.style.position = Position.Absolute;
             head.style.left = 40f;
             head.style.top = 24f;
+            HeadPlate(head);
             Add(head);
             head.AddChild(UiKit.Shadowed(UiKit.Label(GStr.ToUpper(GV.Str(r.Get("mode", game != null ? game.ModeName(GV.Str(r.Get("mode_id", ""))) : ""))), 36, UiKit.TEXT, "heavy")));
             head.AddChild(UiKit.Shadowed(UiKit.Label(GStr.ToUpper(GV.Str(r.Get("map", "CARGO CAGE"))), 28, new Color(0.72f, 0.72f, 0.74f), "heavy")));
@@ -331,6 +332,48 @@ namespace WolfArena.UI
             else BuildTable();
             FollowTable();                     // resized.connect(_layout_table): ResultsScreen.Fit.cs
             BuildFooter();
+        }
+
+        /// <summary>Behind the match's three lines, on both pages: a dark plate with soft edges, so that a lamp or a white wall of the hall
+        /// never swallows the small one. So dark it is in the middle, so far it reaches round them.</summary>
+        public const float HEAD_DARK = 0.5f, HEAD_ROOM = 24f;
+
+        void HeadPlate(VisualElement head)
+        {
+            var plate = new DrawnElement { name = "HeadPlate", OnDraw = DrawHeadPlate };
+            plate.style.position = Position.Absolute;
+            Add(plate);
+            head.RegisterCallback<GeometryChangedEvent>(_ =>
+            {
+                Rect r = head.layout;
+                plate.style.left = r.x - HEAD_ROOM;
+                plate.style.top = r.y - HEAD_ROOM;
+                plate.style.width = r.width + 2f * HEAD_ROOM;
+                plate.style.height = r.height + 2f * HEAD_ROOM;
+            });
+        }
+
+        static readonly Vector2[] plateAt = new Vector2[4];
+        static readonly Color[] plateInk = new Color[4];
+
+        /// <summary>The plate `size` large: full in the middle, gone at its edges.</summary>
+        public static void DrawHeadPlate(PolyCanvas ci, Vector2 size)
+        {
+            float Line(int i, float whole) => i == 0 ? 0f : i == 1 ? HEAD_ROOM : i == 2 ? whole - HEAD_ROOM : whole;
+            void Corner(int k, int x, int y)
+            {
+                plateAt[k] = new Vector2(Line(x, size.x), Line(y, size.y));
+                plateInk[k] = UiColor.WithAlpha(UiKit.PAGE_BOTTOM, x % 3 != 0 && y % 3 != 0 ? HEAD_DARK : 0f);
+            }
+            for (int y = 0; y < 3; y++)
+                for (int x = 0; x < 3; x++)
+                {
+                    Corner(0, x, y);
+                    Corner(1, x + 1, y);
+                    Corner(2, x + 1, y + 1);
+                    Corner(3, x, y + 1);
+                    ci.DrawPolygon(plateAt, plateInk);
+                }
         }
 
         /// <summary>The match's word in its own fade of colours, `fs` high (80 on page 1), from `top` on.</summary>

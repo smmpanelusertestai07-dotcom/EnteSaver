@@ -89,3 +89,6 @@ What six players of a test app saw (25 December):
   ROOM  scripts/lobby_social.gd build                 SocialPanel.INSET: the search field, the rows and the words of an empty list stand 14 units
       off the panel's two edges, on every list of it; Godot's touch them.
   Tests: Tests/UI/SocialPanelTests.cs.
+  PLATE scripts/results_screen.gd _build's head       ResultsScreen.HeadPlate: a soft dark plate behind the match's three lines (mode, hall, VS)
+      on both pages. Godot's stand bare on the picture of the hall.
+  Tests: Tests/UI/ResultsScreenFitTests.cs.
