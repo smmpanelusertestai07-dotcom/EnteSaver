@@ -132,7 +132,7 @@ test('off by default: no list, no sign-up; the cards once it is on', async (t) =
   assert.equal((await get(w.env, p, `${CUPS_PATH}/x`)).status, 404);
   // before the migration: no cups, and nothing else breaks
   for (const name of ['cups', 'cup_players', 'cup_games', 'cup_book']) w.env.DB.db.exec(`DROP TABLE ${name}`);
-  assert.deepEqual([(await w.list(p)).err, (await w.page(p, cid)).err, (await w.do(p, cid, 'join')).err, (await w.do(p, cid, 'ready')).err], ['off', 'off', 'off', 'off']);
+  assert.deepEqual([(await w.list(p)).err, (await w.page(p, cid)).err, (await w.do(p, cid, 'join')).err, (await w.do(p, cid, 'ready')).err, (await w.do(p, cid, 'stop')).err], ['off', 'off', 'off', 'off', 'off']);
   assert.deepEqual(await sweepCups(w.env, Date.now()), { cups: 0, failed: 0 });
   assert.equal((await post(w.env, p, '/v1/match/ticket', { q: 'q1', proto: 1, numbers: 1, tid: 'a'.repeat(16) })).status, 404, 'a paid room\'s door works on');
   await sweep(w.env);
@@ -650,6 +650,38 @@ test('a league with an entry: 12 players, four matches each at most, never the s
   assert.equal(w.book(cid).in, 120);
   assert.deepEqual([w.book(cid).house, w.book(cid).prize], [12, 108]);
   assert.deepEqual([page.pay.now.places, page.pay.now.players], [[71, 37], 12]);
+  w.sound();
+});
+
+test('a league: who said STOP gets no match; the matches left are never more than the players he has not met', async (t) => {
+  fresh(t);
+  const w = cupWorld();
+  const ps = await players(w.env, 3);
+  const by = byId(ps);
+  const cid = w.make({ kind: 'league', least: 2, most: 8, start: T0 + 10 * MIN });
+  await w.join(cid, ...ps);
+  assert.equal((await w.page(ps[0], cid)).left, CUP.GAMES, 'before the start others can still come');
+  clock.set(T0 + 10 * MIN);
+  await w.push(cid);
+  const left = async () => Promise.all(ps.map(async (p) => (await w.page(p, cid)).left));
+  assert.deepEqual(await left(), [2, 2, 2]);
+  await w.do(ps[0], cid, 'ready');
+  const r = await w.do(ps[0], cid, 'stop');
+  assert.deepEqual([r.status, r.next, w.of(cid, ps[0]).ready], [200, null, 0]);
+  await w.do(ps[1], cid, 'ready');
+  assert.equal(w.games(cid).length, 0, 'he waits no more');
+  await w.do(ps[2], cid, 'ready');
+  assert.equal(w.games(cid).length, 1, 'the two who wait play');
+  assert.equal((await w.do(ps[1], cid, 'stop')).next.gid, w.games(cid)[0].gid, 'a match that was called stands');
+  assert.deepEqual(await left(), [2, 1, 1]);
+  await w.playAll(cid, by, () => 0);
+  for (const other of [1, 2]) {
+    for (const p of [ps[0], ps[other]]) await w.do(p, cid, 'ready');
+    await w.playAll(cid, by, () => 0);
+  }
+  assert.equal(w.games(cid).length, 3);
+  const page = await w.page(ps[0], cid);
+  assert.deepEqual([page.games.length, page.left], [2, 0], 'everybody met: none is left, though four would count');
   w.sound();
 });
 

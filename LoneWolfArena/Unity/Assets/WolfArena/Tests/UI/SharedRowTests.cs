@@ -140,17 +140,33 @@ namespace WolfArena.UI.Tests
             Assert.That(pages, Is.EqualTo(3));
         }
 
-        /// results_screen.gd _hero_plate: ELIMINATIONS and DAMAGE under the hero (page 1).
+        /// Page 1, beside the hero: ELIMINATIONS, DAMAGE and HEADSHOTS fill the plate, 10 apart, the room left over shared out equally to
+        /// the three words. Not as Godot (results_screen.gd _hero_plate: two numbers, equally wide): one of the words is twice another.
         [Test]
-        public void TheTwoNumbersUnderTheHeroAreEquallyWide([ValueSource(nameof(SCREENS))] string screen)
+        public void TheThreeNumbersBesideTheHeroShareTheRoomTheirWordsLeave([ValueSource(nameof(SCREENS))] string screen)
         {
             int pages = 0;
             Open(EveryPage.MatchScreens, screen, (page, root) =>
             {
                 if (!page.StartsWith("RESULTS 1", StringComparison.Ordinal)) return;
                 pages++;
-                VisualElement kills = root.Q("HeroKills").hierarchy.parent, damage = root.Q("HeroDamage").hierarchy.parent;
-                AssertShared(screen + " " + page, 6f, new List<Rect> { kills.worldBound, damage.worldBound }, kills.hierarchy.parent.worldBound);
+                page = screen + " " + page;
+                float x = 0f, more = 0f;
+                foreach (string number in new[] { "HeroKills", "HeroDamage", "HeroHeadshots" })
+                {
+                    VisualElement cell = root.Q(number).hierarchy.parent, row = cell.hierarchy.parent;
+                    var word = (Label)cell[0];
+                    float Wide(Label l) => l.MeasureTextSize(l.text, float.NaN, VisualElement.MeasureMode.Undefined, float.NaN,
+                        VisualElement.MeasureMode.Undefined).x;
+                    float rest = cell.worldBound.width - Mathf.Max(Wide(word), Wide(root.Q<Label>(number)));
+                    if (x == 0f) (x, more) = (row.worldBound.x, rest);
+                    Assert.That(cell.worldBound.x, Is.EqualTo(x).Within(1f), page + ": the place of " + word.text);
+                    Assert.That(rest, Is.EqualTo(more).Within(1.5f), page + ": the room beside " + word.text);
+                    Assert.That(rest, Is.GreaterThan(0f), page + ": " + word.text + " is whole");
+                    x = cell.worldBound.xMax + 10f;
+                    if (number == "HeroHeadshots")
+                        Assert.That(cell.worldBound.xMax, Is.EqualTo(row.worldBound.xMax).Within(1f), page + ": up to the plate's end");
+                }
             });
             Assert.That(pages, Is.EqualTo(2));
         }
@@ -183,10 +199,10 @@ namespace WolfArena.UI.Tests
             Assert.That(pages, Is.EqualTo(2));
         }
 
-        /// results_screen.gd _build_team_tables and _team_cells, page 2 of a DUO and a SQUAD. In Godot on every one of these screens:
-        /// the two teams 550 px each; in each line, the columns' names too, the player's name 150 (its 2.3 parts of the line are
-        /// fewer than this minimum), K/D/A one and a half parts of the rest and the other five one each: 90 and 60. Here also
-        /// after a LEFT mark, which takes its room of the name (in Godot it stands before it and moves the line's numbers).
+        /// results_screen.gd _build_team_tables and _team_cells, page 2 of a DUO and a SQUAD: the two teams 550 px each. Not as Godot
+        /// in each line, the columns' names too (six numbers, the name 150): five numbers in larger letters, so the player's name has
+        /// 184, K / D 0.9 parts of the rest, HEADSHOTS 1.2, the others one each: 70. Also after a LEFT mark or the BEST chip, which
+        /// take their room of the name (in Godot the mark stands before it and moves the line's numbers).
         [Test]
         public void TheNumbersOfATeamStandUnderTheirColumnsNames([ValueSource(nameof(SCREENS))] string screen)
         {
@@ -198,7 +214,7 @@ namespace WolfArena.UI.Tests
                 pages++;
                 page = screen + " " + page;
                 AssertShared(page, 20f, new List<Rect> { teams[0].worldBound, teams[1].worldBound }, teams.worldBound);
-                int lines = 0, left = 0;
+                int lines = 0, left = 0, best = 0;
                 for (int side = 0; side < 2; side++)
                     foreach (VisualElement line in teams[side].Children())
                     {
@@ -206,16 +222,17 @@ namespace WolfArena.UI.Tests
                         lines++;
                         string what = page + " " + line.name + ": ";
                         Rect name = line.Q("Name").hierarchy.parent.worldBound;
-                        bool mark = line.Q("LeftMark") != null;
+                        bool mark = line.Q("LeftMark") != null, chip = line.Q("Best") != null;
                         if (mark) left++;
-                        else Assert.That(name.x, Is.EqualTo(line.worldBound.x + 4f).Within(1f), what + "the place of the name");
-                        float x = line.worldBound.x + 4f + 150f, part = (line.worldBound.xMax - 4f - x) / 6.5f;
+                        if (chip) best++;
+                        if (!mark && !chip) Assert.That(name.x, Is.EqualTo(line.worldBound.x + 4f).Within(1f), what + "the place of the name");
+                        float x = line.worldBound.x + 4f + 184f, part = (line.worldBound.xMax - 4f - x) / 5.1f;
                         Assert.That(name.xMax, Is.EqualTo(x).Within(1f), what + "the end of the name");
-                        Assert.That(part, Is.EqualTo(60f).Within(1f), what + "one part");
+                        Assert.That(part, Is.EqualTo(70f).Within(1f), what + "one part");
                         for (int i = 0; i < ResultsRules.TEAM_COLUMNS.Length; i++)
                         {
                             Rect cell = line.Q("Value_" + i).worldBound;
-                            float wide = i == 0 ? 1.5f * part : part;
+                            float wide = i == 0 ? 0.9f * part : i == 4 ? 1.2f * part : part;
                             Assert.That(cell.width, Is.EqualTo(wide).Within(1f), what + "the width of " + ResultsRules.TEAM_COLUMNS[i]);
                             Assert.That(cell.x, Is.EqualTo(x).Within(1f), what + "the place of " + ResultsRules.TEAM_COLUMNS[i]);
                             x += wide;
@@ -223,6 +240,7 @@ namespace WolfArena.UI.Tests
                     }
                 Assert.That(lines, Is.EqualTo(page.Contains("DUO") ? 6 : 10), page + ": two heads and every player");
                 Assert.That(left, Is.EqualTo(1), page + ": one of them left");
+                Assert.That(best, Is.EqualTo(2), page + ": the best of each side");
             });
             Assert.That(pages, Is.EqualTo(4));
         }

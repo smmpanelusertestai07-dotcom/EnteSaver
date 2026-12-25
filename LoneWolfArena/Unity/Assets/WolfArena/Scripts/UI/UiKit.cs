@@ -12,7 +12,7 @@ namespace WolfArena.UI
     /// naming: font() is Font(), hero_button() is HeroButton()), in the game's own look (design/STYLE_SPEC.txt;
     /// Tools/ported_from/look.txt lists what differs from ui.gd): straight plates with ONE cut corner, the upper left;
     /// teal main buttons with ink letters and water at their foot, cream enamel secondary buttons, dark cards; a thin
-    /// wave line as the house sign under a popup's title; the chosen tab a dark card with a teal bar at its left edge;
+    /// wave line as the house sign under a popup's title; the open tab a teal plate, the others quiet words;
     /// bold condensed caps. Everything is drawn with StyleBoxFlat / polygons (no image skins), so it scales to any
     /// screen. Textures (icons, key art) are loaded once and cached. Sizes are canvas pixels (the 1280 x 720 canvas of
     /// UiRoot); a Godot Control is a VisualElement, a Label a Label, a Button a UiButton, a PanelContainer a UiPanel.
@@ -21,6 +21,7 @@ namespace WolfArena.UI
     {
         // The colours (design/STYLE_SPEC.txt, Palette): ui.gd's names, and the ones it never had.
         public static readonly Color ACCENT = Palette.Accent;            // teal: the main button, what is chosen (INK on it)
+        public static readonly Color ACCENT_TOP = Palette.AccentTop;     // the same in the light: the big button's upper edge
         public static readonly Color ACCENT_EDGE = Palette.AccentEdge;   // its darker foot
         public static readonly Color ACCENT_LINE = Palette.AccentLine;   // light teal: thin lines, small words on a card
         public static readonly Color GOLD = Palette.Gold;                // marigold: a small mark of a reward
@@ -33,6 +34,7 @@ namespace WolfArena.UI
         public static readonly Color PANEL = Palette.Panel;              // a popup's plate
         public static readonly Color ROW = Palette.Row;                  // list and setting rows on a page
         public static readonly Color LIGHT = Palette.Light;              // secondary buttons: cream enamel
+        public static readonly Color OFF = Palette.Off;                  // a button that cannot be pressed (TEXT_DIM on it)
         public static readonly Color TAB_DARK = Palette.TabDark;         // side tabs and page columns
         public static readonly Color PAGE_TOP = Palette.PageTop;         // full pages: ink ..
         public static readonly Color PAGE_BOTTOM = Palette.PageBottom;   // .. a little deeper below
@@ -66,10 +68,12 @@ namespace WolfArena.UI
             new KeyValuePair<string, string>("res://assets/ui/", "Art/UI/"),               // the ui lane's copies
             new KeyValuePair<string, string>("res://assets/textures/", "Art/Textures/"),   // the world lane's
             new KeyValuePair<string, string>(LOOK_DIR, "Art/Look/"),                       // the game's own pictures
+            new KeyValuePair<string, string>(MAP_DIR, "Art/map/"),                         // a hall's own picture lies with its models
         };
 
         /// <summary>The folder of the pictures that only this game has (Tools/look paints them), as texture(path) names it.</summary>
         public const string LOOK_DIR = "res://look/";
+        public const string MAP_DIR = "res://map/";
 
         /// <summary>ICON_DIR's folder as Unity has it, and the pictures asked for so far, by the path they were asked by.</summary>
         const string ICONS = "Art/UI/icons/";
@@ -91,8 +95,8 @@ namespace WolfArena.UI
         /// <summary>
         /// Font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x of font(kind): the line's width in canvas
         /// pixels, the sum of its glyphs' advances in the kind's file at `size` (FontMetrics) and, for an emboldened
-        /// kind, Godot's embolden * size / 64 px more for each glyph (UiFonts.VARIATIONS): the width UI Toolkit lays
-        /// the text out at (its bold spacing is the embolden: UiFonts). Godot's own width can be a pixel or two off
+        /// kind, the room UI Toolkit puts after each bold glyph (UiFonts.BoldSpacing): the width it lays
+        /// the text out at. Godot's own width can be a pixel or two off
         /// it: at sizes over 20 its text server rounds each glyph's advance to a whole pixel (to a half or a quarter
         /// below), and it kerns (PLAY AS GUEST in heavy 36: 165 px there).
         /// </summary>
@@ -103,13 +107,14 @@ namespace WolfArena.UI
             var fonts = Fonts;
             measure.Fonts = fonts;
             float w = measure.Width(fonts.FontAsset(kind), text, size);
-            if (UiFonts.VARIATIONS.TryGetValue(kind, out var v) && v.Embolden > 0f)
+            float bold = UiFonts.BoldSpacing(kind);
+            if (bold > 0f)
             {
                 int glyphs = 0;
                 for (int i = 0; i < text.Length; i++)
                     if (!char.IsLowSurrogate(text[i]))
                         glyphs++;
-                w += glyphs * v.Embolden * size / 64f;
+                w += glyphs * bold * size / 100f;
             }
             return w;
         }

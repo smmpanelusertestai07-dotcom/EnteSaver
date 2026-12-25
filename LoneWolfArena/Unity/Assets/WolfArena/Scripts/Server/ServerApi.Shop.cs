@@ -124,7 +124,8 @@ namespace WolfArena.Server
 
         /// GET /v1/buy/<oid>: done(ok, state, err), state "pending" | "paid" | "failed" | "expired" ("" with ok false
         /// when the answer said none). The coins follow its answer ("balance"; paid_coins too, which stays 0). A
-        /// finished order is kept so (MarkOrder: CheckOrders asks it no more); a paid one has the COINS page read its
+        /// finished order is kept so (MarkOrder: CheckOrders asks it no more), but for an expired one: a payment the bank confirms
+        /// late is still added within a day, so it stays open for its day (ORDERS_AGE_MS). A paid one has the COINS page read its
         /// rows again (FetchMe).
         public void BuyState(string oid, Action<bool, string, string> done) =>
             BuyState(oid, (ok, state, err, _) => done?.Invoke(ok, state, err));
@@ -140,7 +141,7 @@ namespace WolfArena.Server
                 {
                     long before = PaidCoins;
                     TakeCoins(r.Data, "balance");    // (the balance and, from a server with the two wallets, win_coins)
-                    if (Has(ORDER_DONE, state))
+                    if (Has(ORDER_DONE, state) && state != "expired")
                         MarkOrder(oid, state);       // (finished: not asked again by CheckOrders)
                     if (state == "paid")
                     {
@@ -304,10 +305,12 @@ namespace WolfArena.Server
 
         /// Asks the server about every kept order not finished (one GET /v1/buy/<oid> each, CHECK_GAP_S apart; one
         /// run at a time; none on a closed account): a finished one is kept so (MarkOrder); a paid one raises
-        /// CoinsAdded(the coins it brought) (the coin burst and "+N COINS ADDED"). done(paid_n) after the last (never when a run
-        /// is already asking, or the account is closed).
+        /// CoinsAdded(the coins it brought) (the coin burst and "+N COINS ADDED"). done(paid_n) after the last (while a run is
+        /// already asking: at that run's end, the newest caller's alone; never when the account is closed).
         public void CheckOrders(Action<long> done = null)
         {
+            if (Checking)
+                checkWaits = done ?? checkWaits;
             if (Checking || Closed)
                 return;
             List<object> todo = OpenOrders();
@@ -320,13 +323,18 @@ namespace WolfArena.Server
             CheckNext(todo, 0, done);
         }
 
+        Action<long> checkWaits;                     // CheckOrders' done of a caller that came while a run was asking
+
         /// (_check_next)
         void CheckNext(List<object> todo, long paidN, Action<long> done)
         {
             if (todo.Count == 0)
             {
                 Checking = false;
+                Action<long> waits = checkWaits;
+                checkWaits = null;
                 done?.Invoke(paidN);
+                waits?.Invoke(paidN);
                 return;
             }
             var o = (GDict)todo[0];
@@ -335,7 +343,7 @@ namespace WolfArena.Server
             BuyState(oid, (ok, state, _, coins) =>
             {
                 long n = paidN;
-                if (ok && Has(ORDER_DONE, state))
+                if (ok && Has(ORDER_DONE, state) && state != "expired")
                 {
                     MarkOrder(oid, state);
                     if (state == "paid")

@@ -514,7 +514,8 @@ namespace WolfArena.UI.Hud.Tests
             Wait(RoundRules.BREAK_RESULT_AT + 0.7 - 0.6);        // (between two steps: nothing fades in or out)
             Clear("the result", false, word, "ROUND 3");
             Wait(RoundRules.BREAK_TICK_AT - RoundRules.BREAK_RESULT_AT);
-            Clear("the score", true, word);
+            // (the hall is seen behind it, and the buttons: it stands clear of them as the bands before and after it do)
+            Clear("the score", false, word, squad ? "YOUR TEAM" : MINE, squad ? "THE OTHER TEAM" : THEIRS);
             Wait(RoundRules.BREAK_BAND_AT - RoundRules.BREAK_TICK_AT);
             Clear("the next round's band", false, "ROUND ", "4", "MATCH POINT!");
             Assert.That(!fallen || controls.Count == 0, "his buttons wait for the next prep");

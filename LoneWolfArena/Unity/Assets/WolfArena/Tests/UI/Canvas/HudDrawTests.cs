@@ -516,8 +516,9 @@ namespace WolfArena.UI.Tests
 
         // ----------------------------------------------------------------------------------------------- the marks
 
-        /// Gold belongs to a reward alone (coins, a level, a win), so the match screen has none: every colour of it keeps clear of
-        /// it, and what is on, chosen or gone wrong reads on the grounds it stands on (ours: Tools/ported_from/look.txt).
+        /// Gold belongs to a reward alone (coins, a level, a win), so the match screen has one mark of it: an elimination's verb in
+        /// the feed, in the house's marigold itself. Every other colour keeps clear of it, and what is on, chosen or gone wrong
+        /// reads on the grounds it stands on (ours: Tools/ported_from/look.txt).
         [Test]
         public void TheMatchScreensMarksKeepClearOfGoldAndRead()
         {
@@ -526,6 +527,11 @@ namespace WolfArena.UI.Tests
                 if (f.FieldType == typeof(Color))
                 {
                     var c = (Color)f.GetValue(null);
+                    if (f.Name == nameof(HudDraw.FEED_ELIM))
+                    {
+                        Assert.That(c, Is.EqualTo(UiKit.GOLD), "an elimination's verb");
+                        continue;
+                    }
                     Color.RGBToHSV(c, out float hue, out float sat, out float val);
                     Assert.That(sat > 0.35f && val > 0.5f && hue * 360f > 28f && hue * 360f < 70f, Is.False, f.Name + " is a gold: " + c);
                     colours++;
@@ -624,9 +630,16 @@ namespace WolfArena.UI.Tests
         /// The icons that are ours (Tools/look/make_look.py, and the kill badge: Tools/look/make_pictures.py).
         static readonly string[] OurIcons = { "v_fire", "badge_elim", "v_zone" };
 
+        /// The pictures of the emotes on their wheel: only this game has them (tools/character/emotes_look.py), OWN_SIZE wide and high.
+        static readonly string[] EmoteIcons =
+        {
+            "emote_wave", "emote_come", "emote_clap", "emote_laugh", "emote_salute", "emote_dhol", "emote_rain", "emote_champion",
+        };
+        const float OWN_SIZE = 192f;
+
         /// Resources/Art/Hud holds the HUD's icons, each Godot's file byte for byte (hud_draw_helpers.json's SHA-256; but
         /// OurIcons) at Godot's size, imported as its Godot .import says (HudImport: lossless, mipmapped, sampled between
-        /// mipmaps, clamped, never shrunk) and loaded by HudDraw.Tex.
+        /// mipmaps, clamped, never shrunk) and loaded by HudDraw.Tex. The EmoteIcons beside them are imported in the same way.
         [Test]
         public void TheIconsAreGodotsFilesImportedAsGodotImportsThem()
         {
@@ -635,14 +648,23 @@ namespace WolfArena.UI.Tests
             var copied = new List<string>();
             foreach (var path in Directory.GetFiles(IconsFolder, "*.png"))
                 copied.Add(Path.GetFileNameWithoutExtension(path));
-            Assert.That(copied, Is.EquivalentTo(HudIcons), "Resources/Art/Hud holds the HUD's icons and nothing else");
+            var all = new List<string>(HudIcons);
+            all.AddRange(EmoteIcons);
+            Assert.That(copied, Is.EquivalentTo(all), "Resources/Art/Hud holds the HUD's icons, the emotes' and nothing else");
+            var emotes = new List<string>();
+            for (int e = 0; e < WolfArena.Core.Rules.Character.Emotes.Count; e++)
+                emotes.Add("emote_" + WolfArena.Core.Rules.Character.Emotes.Id(e));
+            Assert.That(EmoteIcons, Is.EqualTo(emotes), "one picture for each emote");
             using var hash = SHA256.Create();
-            foreach (var name in HudIcons)
+            foreach (var name in all)
             {
                 string path = IconsFolder + name + ".png";
-                Assert.That(sha.ContainsKey(name), name + ": one of Godot's icons (assets/ui/icons)");
+                bool own = Array.IndexOf(EmoteIcons, name) >= 0;
+                Assert.That(sha.ContainsKey(name), Is.EqualTo(!own), name + ": one of Godot's icons (assets/ui/icons), or an emote's");
                 string file = Hex(hash.ComputeHash(File.ReadAllBytes(path)));
-                if (Array.IndexOf(OurIcons, name) >= 0 || name == "v_wall")        // (the shield wall is sand bags here: make_look.py, part "bags")
+                if (own)
+                    Assert.That(sha.ContainsValue(file), Is.False, path + ": none of Godot's files under another name");
+                else if (Array.IndexOf(OurIcons, name) >= 0 || name == "v_wall")        // (the shield wall is sand bags here: make_look.py, part "bags")
                     Assert.That(file, Is.Not.EqualTo((string)sha[name]), path + ": our own file");
                 else
                     Assert.That(file, Is.EqualTo((string)sha[name]), path + ": Godot's file" + Regenerate);
@@ -668,8 +690,8 @@ namespace WolfArena.UI.Tests
                 Assert.That(ti.GetAutomaticFormat("Android"), Is.EqualTo(TextureImporterFormat.RGBA32), at + "lossless on the phone too");
                 var t = Resources.Load<Texture2D>(HudDraw.ICON_RESOURCES + name);
                 Assert.That(t, Is.Not.Null, at + "loads by name");
-                var size = (List<object>)sizes[name];
-                Assert.That(new Vector2(t.width, t.height), Is.EqualTo(new Vector2((float)D(size[0]), (float)D(size[1]))), at + "Godot's size");
+                var size = own ? new List<object> { (double)OWN_SIZE, (double)OWN_SIZE } : (List<object>)sizes[name];
+                Assert.That(new Vector2(t.width, t.height), Is.EqualTo(new Vector2((float)D(size[0]), (float)D(size[1]))), at + (own ? "the emotes' size" : "Godot's size"));
                 Assert.That(t.mipmapCount, Is.GreaterThan(1), at + "mipmapped");
                 Assert.That(t.format, Is.EqualTo(TextureFormat.RGBA32), at + "the PNG's own texels");
                 Assert.That(HudDraw.Tex(name), Is.SameAs(t), at + "HudDraw.Tex");

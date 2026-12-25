@@ -1001,6 +1001,11 @@ namespace WolfArena.Game
             if (!motion.Alive || motion.Healing || motion.Knocked || ReadyItem != "" || Weapons.IsMelee(Weapon().Def))
                 return;
             EndEmote();
+            if (emoteLook.On || EmoteLook.Share(emoteLook, free) > 0f)
+            {
+                emoteLook.Drop();       // (round him, or on its way back: a sight looks where he aims)
+                free = Vector2.zero;
+            }
             motion.Ads = !motion.Ads;
             if (motion.Ads)
                 help.OpenSight();       // (somebody near the crosshair: the view turns onto him once)
@@ -1023,6 +1028,7 @@ namespace WolfArena.Game
             PutAwayItem();
             SwitchWeapon(index);
             motion.Ads = false;
+            scopeHold = false;
         }
 
         /// <summary>player.gd use_medkit(): the heal starts, or stops when one goes on.</summary>
@@ -1056,6 +1062,8 @@ namespace WolfArena.Game
         /// catch somebody now (the aim help: Player.Assist.cs).
         /// </summary>
         public bool CrosshairOnTarget => crosshairOnTarget || (!Feel.OldHelp && help.PullReady);
+        public bool CrosshairBlocked => cover.Blocked && motion.Alive;
+        public Vector3 CrosshairBlockedAt => cover.At;
 
         /// <summary>player.gd current_spread() (degrees), as the HUD's crosshair draws it.</summary>
         public float CurrentSpread() => (float)SpreadNow();
@@ -1124,6 +1132,7 @@ namespace WolfArena.Game
             vDrag = 0.0;
             xDrag = 0.0;
             UpdateAimAssist(delta);
+            LookPastTheGun(delta);
             UpdateDragHead(up, side, delta);
             if (tapWaits)
             {

@@ -5,8 +5,10 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 using WolfArena.Core.Rules.Bay;
+using WolfArena.Core.Rules.Map;
 using WolfArena.Game;
 using WolfArena.Game.Bay;
+using WolfArena.Game.World;
 
 namespace WolfArena.App.Tests
 {
@@ -27,6 +29,19 @@ namespace WolfArena.App.Tests
 
         [TearDown]
         public void Down() => UnityEngine.Object.DestroyImmediate(root);
+
+        /// <summary>After a match in the second hall the big map has its own light, not that hall's.</summary>
+        [Test]
+        public void ItsColoursAreTheSameAfterAMatchInTheSecondHall()
+        {
+            Vector4 haze = Shader.GetGlobalVector(MapLook.FogColorId);
+            Down();
+            GameMaps.Create(Maps.CoachShed);
+            Assert.That(MapStyle.Current, Is.SameAs(MapStyle.Of(Maps.CoachShed)), "the hall's look is on");
+            Up();
+            Assert.That(MapStyle.Current, Is.SameAs(MapStyle.Of(Maps.First)));
+            Assert.That(Shader.GetGlobalVector(MapLook.FogColorId), Is.EqualTo(haze));
+        }
 
         /// <summary>The drawn pieces and triangles a camera of 16:9 at `at` looking along `yaw` has in view.</summary>
         (int draws, int triangles) InView(Vector3 at, float yaw)

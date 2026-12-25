@@ -115,6 +115,7 @@ namespace WolfArena.UI.Tests
             var arrow = Find<UiButton>("SocialArrow");
             Assert.That(arrow, Is.Not.Null, "the arrow at the right edge");
             Assert.That(arrow.text, Is.EqualTo("<"));
+            Assert.That(arrow.GetThemeColor("font_color"), Is.EqualTo(UiKit.TEXT), "quiet: teal is PLAY's");
             social.Process(0.016);
             Assert.That(UiLayout.IsVisible(arrow), Is.True);
             kit.Link.Room = true;
@@ -201,6 +202,10 @@ namespace WolfArena.UI.Tests
             search.Text = "f144";
             search.EmitTextSubmitted();
             Assert.That(Named("SocialRow_"), Is.EqualTo(Rows(Id("bravo"))), "the start of the ID");
+            search = InPanel<UiLineEdit>("SocialSearch");
+            search.Text = GStr.Left(GStr.ToUpper(Id("bravo")), 24);
+            search.EmitTextSubmitted();
+            Assert.That(Named("SocialRow_"), Is.EqualTo(Rows(Id("bravo"))), "the ID as COPY gives it, as much of it as the box takes");
             search = InPanel<UiLineEdit>("SocialSearch");
             search.Text = "zzz";
             search.EmitTextSubmitted();

@@ -118,6 +118,29 @@ namespace WolfArena.Server.Tests
             Assert.That(TestWorldBuild.PathAllowed(method, path), Is.False);
         }
 
+        /// <summary>The cups go there (new in Unity, design/CUPS.txt): the list, a cup's page and its steps, its match's ticket;
+        /// signing up only for one without an entry, as the page says it with the call.</summary>
+        [Test]
+        public void CupsGo_ButNoneWithAnEntryIsJoined()
+        {
+            const string cup = "/v1/cup/0123456789abcdef";
+            foreach ((string method, string path, GDict body) in new (string, string, GDict)[]
+            {
+                ("GET", "/v1/cups", null), ("GET", cup, null), ("POST", cup + "/join", Ask("entry", 0L)), ("POST", cup + "/leave", new GDict()),
+                ("POST", cup + "/check", new GDict()), ("POST", cup + "/ready", new GDict()), ("POST", cup + "/stop", new GDict()),
+                ("POST", "/v1/match/ticket", Ask("q", "abc", "tid", "0123456789abcdef", "cup", true)),
+            })
+            {
+                Assert.That(TestWorldBuild.PathAllowed(method, path), Is.True, path);
+                Assert.That(TestWorldBuild.Refusal(method, path, World, body), Is.Empty, path);
+            }
+            foreach (GDict body in new[] { Ask("entry", 10L), Ask("entry", false), new GDict(), null })
+                Assert.That(TestWorldBuild.Refusal("POST", cup + "/join", World, body), Is.EqualTo("a cup with an entry: money is off in the test-world build"));
+            Assert.That(TestWorldBuild.TicketRefusal(Ask("q", "abc", "tid", "0123456789abcdef", "cup", "yes")), Is.Not.Empty);
+            foreach ((string method, string path) in new[] { ("POST", "/v1/cups"), ("POST", cup), ("GET", cup + "/join"), ("POST", cup + "/prize"), ("GET", "/v1/cup/"), ("GET", "/v1/cup/x"), ("GET", cup + "0"), ("POST", cup + "/join/") })
+                Assert.That(TestWorldBuild.PathAllowed(method, path), Is.False, method + " " + path);
+        }
+
         [Test]
         public void APaidChallengesRoomNeverGoes()
         {
@@ -228,6 +251,7 @@ namespace WolfArena.Server.Tests
                 ["/v1/match/"] = "the match server's rooms (MatchSocket.MatchPath, TestWorldUrl.MatchUrls)",
                 ["/v1/diag"] = "crash reports: off (ServerConfig.DiagTarget)",
                 ["/v1/"] = "what the world's calls start with (TestWorldUrl)",
+                ["/v1/cup/"] = "what a cup's calls start with, its id after it (IsCupCall)",
             };
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (KeyValuePair<string, string> file in ScriptSources.All)

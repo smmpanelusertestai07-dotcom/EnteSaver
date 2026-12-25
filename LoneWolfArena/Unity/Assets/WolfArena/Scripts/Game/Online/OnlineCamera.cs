@@ -150,6 +150,7 @@ namespace WolfArena.Game.Online
                 heldRecoilPitch = (own.RecoilPitchDeg + sy) * Deg;
             }
             bool sees = controls != null;
+            rig.Middle = sees ? controls.EmoteMiddle : 0f;
             Show(new GVec3((float)own.X, (float)own.Y, (float)own.Z), own.Stance, heldYaw, heldPitch,
                 heldRecoilYaw, heldRecoilPitch, sees && controls.Ads, sees ? controls.Gun : null, delta);
         }

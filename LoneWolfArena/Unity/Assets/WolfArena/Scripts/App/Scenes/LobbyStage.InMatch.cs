@@ -58,6 +58,7 @@ namespace WolfArena.App
         {
             if (!InMatchOn)
                 return;
+            StepShoes();
             bool turns = turnT < WardrobeRules.EYE_S;
             if (turns)
             {

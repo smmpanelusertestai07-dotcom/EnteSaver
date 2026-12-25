@@ -22,6 +22,7 @@ using System.Text;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Map;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
 using WolfArena.Server;
@@ -42,6 +43,8 @@ namespace WolfArena.UI
         bool padAsked;
         bool listening;
         string inviter = "";            // whose GROUP INVITE stands on the screen, not answered yet ("": none)
+        InviteCard card;                // the one invitation on the screen (a GROUP INVITE or a custom room's)
+        double waited;                  // how long the GROUP INVITE here has been waiting
         readonly List<Ask> asks = new List<Ask>();
 
         /// <summary>One open ask_toast: its notice, its row, the time left and its two answers.</summary>
@@ -88,6 +91,7 @@ namespace WolfArena.UI
             Link.GroupChanged -= OnInviteOver;
             Link.CodeAsked -= OnCodeAsked;
             inviter = "";
+            CloseCard();
             for (int i = asks.Count - 1; i >= 0; i--)
                 asks[i].Panel.RemoveFromHierarchy();
             asks.Clear();
@@ -95,14 +99,40 @@ namespace WolfArena.UI
 
         // ---------------------------------------------------------------- GROUP INVITE in
 
-        /// <summary>_on_group_invited: the popup at once, unless the open one is busy or a match loads; then it shows when
-        /// that popup closes, as a duel challenge does. A version the server no longer takes never joins by itself.</summary>
+        void ShowCard(InviteCard c)
+        {
+            CloseCard();
+            card = c;
+            s.Dialogs.Root.Add(c);
+            UiLayout.KeepCanvasLayers(s.Dialogs.Root);                  // (under the notices at the top and a match's loading)
+        }
+
+        void CloseCard()
+        {
+            card?.RemoveFromHierarchy();
+            card = null;
+        }
+
+        bool Asked => card != null && card.name == InviteCard.TEAM;
+
+        /// <summary>The picture of a player's card.</summary>
+        Sprite ArtOf(string id)
+        {
+            object mine = GameState.DEFAULT_PROFILE["avatar"];
+            return SocialKit.AvatarArt(GV.Str(Link.Directory.Get(id) is GDict of ? of.Get("avatar", mine) : mine), Game);
+        }
+
+        /// <summary>_on_group_invited: its card at once, unless a match loads (then when the lobby is back). Not as Godot
+        /// (Tools/ported_from/pages.txt): an open window is not taken away; a notice says it, and the card shows when that window
+        /// closes. A version the server no longer takes never joins by itself.</summary>
         void OnGroupInvited(string who)
         {
             // The social panel's status: JOIN ME ANYTIME joins at once, BUSY declines.
             string said = !s.Env.Loading() ? SocialTexts.InviteAnswer(SocialTexts.Status(Game)) : "ask";
             if (said == "accept" && s.Env.NeedsUpdate())
                 said = "ask";
+            if (InviteCard.Quiet(s.Env.Now()))
+                said = "decline";
             switch (said)
             {
                 case "accept":
@@ -113,107 +143,114 @@ namespace WolfArena.UI
                     Link.AnswerGroupInvite(false);
                     return;
             }
+            waited = 0.0;
             s.Play("ui_select", 0.0);
             if (GV.Truthy(Game.Settings.Get("vibration", true)))
                 s.Vibrate(250);
-            if (s.Friends.PopupBusy() || s.Env.Loading())
+            if (s.Env.Loading())
                 return;
-            ShowGroupInvite(who);
+            if (s.Dialogs.Modal == null)
+                ShowGroupInvite(who);
+            else
+                s.Toast(SocialTexts.GroupInviteText(who), "TAP TO ANSWER", FromTheNotice, "v_friend_add");
+        }
+
+        /// <summary>The notice over an open window, tapped: the window makes room for the card (not one that asks something or is being
+        /// typed in: the card waits for it).</summary>
+        void FromTheNotice()
+        {
+            if (Link.GroupInviteFrom().IsEmpty() || s.Friends.PopupBusy())
+                return;
+            s.Dialogs.CloseModal();
+            ShowWaitingInvite();
         }
 
         /// <summary>_on_modal_closed's group part: a GROUP INVITE that waited behind a popup shows now.</summary>
         public void ShowWaitingInvite()
         {
             GDict gi = Link.GroupInviteFrom();
-            if (!gi.IsEmpty())
+            if (!gi.IsEmpty() && !Asked)
                 ShowGroupInvite(GV.Str(gi.Get("name", "PLAYER")));
         }
 
-        /// <summary>The invite on the screen is no more, and nobody answered it (Cloud.TickInvites: it waited too long): its popup
-        /// goes, as a duel challenge's does (SocialFriends.OnInviteCancelled), and a notice says why.</summary>
+        /// <summary>The invite on the screen is no more, and nobody answered it (Cloud.TickInvites: it waited too long): its card
+        /// goes, as a duel challenge's popup does (SocialFriends.OnInviteCancelled), and a notice says why (not over a window).</summary>
         void OnInviteOver()
         {
             if (inviter == "" || !Link.GroupInviteFrom().IsEmpty())
                 return;
             string who = inviter;
             inviter = "";
-            if (s.Dialogs.Modal?.Q<Label>("GroupInviteText") == null)
-                return;                 // (another popup has taken its place)
-            s.Dialogs.CloseModal();
-            s.Toast(GStr.Format("%s'S GROUP INVITE RAN OUT", who), "ASK FOR A NEW ONE", () => { });
+            if (!Asked)
+                return;
+            CloseCard();
+            if (s.Dialogs.Modal == null)
+                s.Toast(GStr.Format("%s'S GROUP INVITE RAN OUT", who), "ASK FOR A NEW ONE", () => { });
         }
 
         /// <summary>This player's word on the invite on the screen.</summary>
         void Answer(bool accept)
         {
             inviter = "";
+            CloseCard();
             Link.AnswerGroupInvite(accept);
         }
 
-        /// <summary>_show_group_invite: GROUP INVITE: "&lt;NAME&gt; invites you to their group", BLOCK (asked first), DECLINE
-        /// (also X and back) and ACCEPT (Cloud.answer_group_invite(true): this player joins the group; no match starts).</summary>
+        /// <summary>_show_group_invite: GROUP INVITE: "&lt;NAME&gt; invites you to their group", NOT NOW and ACCEPT
+        /// (Cloud.answer_group_invite(true): this player joins the group; no match starts), BLOCK behind the three dots (asked first).
+        /// Not as Godot (Tools/ported_from/pages.txt), where it was a window over the blurred lobby: a card at the edge.</summary>
         public void ShowGroupInvite(string who)
         {
-            UiBox v = s.Dialogs.OpenModal("GROUP INVITE", 680f);
-            v.name = "GroupInvitePopup";
+            const double lasts = Cloud.INVITE_TIMEOUT_MS / 1000.0;
             inviter = who;
-            Action decline = () =>
-            {
-                Answer(false);
-                s.Dialogs.CloseModal();
-            };
-            s.Dialogs.OnBack = decline;
-            var t = SocialKit.Wrapped(SocialTexts.GroupInviteText(who), 26, UiKit.TEXT, "heavy", 600f);
-            t.name = "GroupInviteText";
-            v.AddChild(t);
-            v.AddChild(SocialKit.Wrapped("Up to 4 players. The leader picks the mode and starts: real players only, no bots.", 17,
-                UiKit.TEXT_DIM, "semi", 600f));
-            var row = SocialKit.HBox(12);
-            row.Alignment = UiBox.AlignmentMode.End;
-            var block = UiKit.Button("BLOCK", 18, "dark", new Vector2(140f, 56f));
-            block.name = "GroupInviteBlock";
-            block.Pressed += () => AskBlockGroupInviter(who);
-            var no = UiKit.Button("DECLINE", 20, "light", new Vector2(190f, 56f));
-            no.name = "DeclineButton";
-            no.Pressed += decline;
-            var yes = UiKit.Button("ACCEPT", 22, "primary", new Vector2(190f, 56f));
-            yes.name = "AcceptButton";
-            yes.Pressed += () =>
-            {
-                if (s.Env.NeedsUpdate())
+            ShowCard(new InviteCard(InviteCard.TEAM, "GROUP INVITE", ArtOf(GV.Str(Link.GroupInviteFrom().Get("id", ""))),
+                SocialTexts.GroupInviteText(who), "UP TO 4 PLAYERS  ·  THE LEADER STARTS", "ACCEPT", lasts, lasts - waited, s.Env.Now, who,
+                () =>
                 {
-                    Answer(false);
-                    s.Env.ShowUpdatePanel?.Invoke();
-                    return;
-                }
-                Answer(true);
-                s.Dialogs.CloseModal();
-            };
-            row.AddChild(block);
-            row.AddChild(no);
-            row.AddChild(yes);
-            v.AddChild(row);
+                    bool old = s.Env.NeedsUpdate();
+                    Answer(!old);
+                    if (old)
+                        s.Env.ShowUpdatePanel?.Invoke();
+                },
+                () => Answer(false),
+                () => AskBlock(GV.Str(Link.GroupInviteFrom().Get("id", "")), who)));
         }
 
-        /// <summary>_ask_block_group_inviter: BLOCK on a GROUP INVITE, asked first: declined and the player blocked; CANCEL
-        /// goes back to it.</summary>
-        void AskBlockGroupInviter(string who)
+        /// <summary>A friend's INVITE into a custom room (it comes as a message of the chat, where it is a ticket: SocialChat.Ticket): its
+        /// card, with JOIN as the ticket has it. False where the notice of every message is right: over a window, over a GROUP INVITE,
+        /// for a player who is BUSY, for a room that is full, playing or his own.</summary>
+        public bool ShowRoomInvite(string from, string who, string code, string pin)
         {
-            string id = GV.Str(Link.GroupInviteFrom().Get("id", ""));
-            Action back = () =>
-            {
-                if (!Link.GroupInviteFrom().IsEmpty())
-                    ShowGroupInvite(who);
-                else
-                    s.Dialogs.CloseModal();
-            };
+            if (s.Dialogs.Modal != null || Asked || SocialTexts.InviteAnswer(SocialTexts.Status(Game)) == "decline" || !SocialChat.RoomOpen(code))
+                return false;
+            GDict card = RoomsHooks.Link?.ByCode(code) ?? new GDict();
+            long per = GV.Int(card.Get("size", 0L));
+            // (a room that is not on the list: nobody here knows its hall)
+            string hall = card.IsEmpty() ? "" : Halls.Name(Maps.OfRoom(RoomTexts.RulesOf(card, false))) + "  ·  ";
+            ShowCard(new InviteCard(InviteCard.ROOM, "ROOM INVITE", ArtOf(from), GStr.Format("%s invites you to a custom room", who),
+                (per > 0 ? RoomTexts.SizeLine(per) + "  ·  " : "") + hall + "ROOM " + code, SocialChat.TICKET_JOIN,
+                InviteCard.ROOM_S, InviteCard.ROOM_S, s.Env.Now, who,
+                () =>
+                {
+                    CloseCard();
+                    s.Env.JoinRoom?.Invoke(code, pin);
+                },
+                CloseCard,
+                () => AskBlock(from, who)));
+            return true;
+        }
+
+        /// <summary>_ask_block_group_inviter: BLOCK on an invitation, asked first: declined and the player blocked; CANCEL leaves the card
+        /// as it is.</summary>
+        void AskBlock(string id, string who) =>
             s.Dialogs.Confirm("BLOCK PLAYER", SocialTexts.BlockQuestion(who, Game, Link), "BLOCK", () =>
             {
-                Answer(false);
+                if (inviter != "")
+                    Answer(false);
+                CloseCard();
                 if (id != "")
                     Game.Block(id, who);
-            }, back, true);
-        }
+            }, s.Dialogs.CloseModal, true);
 
         // ---------------------------------------------------------------- GROUP CODE keypad
 
@@ -302,7 +339,8 @@ namespace WolfArena.UI
             ShowPad();
         }
 
-        /// <summary>_pad_key: a digit, "&lt;" (one back) or "PASTE" (the clipboard's digits, CODE_LEN at most).</summary>
+        /// <summary>_pad_key: a digit, "&lt;" (one back) or "PASTE" (the clipboard's digits, CODE_LEN at most; of what SHARE sent the
+        /// code's, and of a room's invitation none).</summary>
         public void PadKey(string k)
         {
             UiKit.Play("ui_click", -4.0);
@@ -310,14 +348,11 @@ namespace WolfArena.UI
                 padDigits = GStr.Left(padDigits, Math.Max(padDigits.Length - 1, 0));
             else if (k == "PASTE")
             {
-                var only = new StringBuilder();
                 string clip = s.Env.ClipboardGet != null ? s.Env.ClipboardGet() ?? "" : "";
-                foreach (char ch in clip)
-                {
-                    if (ch >= '0' && ch <= '9')
-                        only.Append(ch);
-                }
-                padDigits = GStr.Left(only.ToString(), (int)Cloud.CODE_LEN);
+                bool room = RoomTexts.ReadShare(clip, out _, out _);
+                padDigits = room ? "" : GStr.Left(RoomTexts.TeamCodeIn(clip), (int)Cloud.CODE_LEN);
+                if (padState != null && !padAsked)
+                    padState.text = room ? RoomTexts.ROOM_NOT_TEAM : PadHint();
             }
             else if (padDigits.Length < Cloud.CODE_LEN)
                 padDigits += k;
@@ -476,6 +511,17 @@ namespace WolfArena.UI
         public void Process(double delta)
         {
             FollowPad();
+            waited += delta;
+            if (card != null)
+            {
+                // a window opened since has the screen; the card's time goes on, and it is there again when that closes
+                bool free = s.Dialogs.Modal == null;
+                if (UiLayout.IsVisible(card) != free)
+                    UiLayout.SetVisible(card, free);
+                card.Step(delta);
+                if (card.Over && !Asked)
+                    CloseCard();
+            }
             for (int i = asks.Count - 1; i >= 0; i--)
             {
                 if (i >= asks.Count)

@@ -30,6 +30,8 @@ namespace WolfArena.Core.Rules
     ///   gun_id  the gun of "fixed"                       zone  the safe zone closes (false: never)
     ///   aim     aim assist allowed (false: manual aim for everyone, whatever their setting)
     ///   name    the room's name (shown in the room's lobby)
+    ///   map     not Godot's: the number of the hall its host picked (Core.Rules.Map.Maps), only when it is another than the
+    ///           first; the last word of the rules' line of text, which an older build leaves out
     /// Older builds (1.8.0) read only rounds / ammo / walls / frags (Cloud.rules_from) and play a DUO / SQUAD room
     /// by today's rules whatever the room's: a SOLO room whose other rules are not the defaults (`NeedsNew()`), and
     /// a team room whose rules are not CLASSIC (`IsClassic(r, true)`), do not let such a phone in
@@ -69,6 +71,8 @@ namespace WolfArena.Core.Rules
         /// Text()'s fields after TEXT_V, and Parse()'s keys for them, in that order.
         static readonly string[] TextKeys = {
             "rounds", "ammo", "walls", "frags", "throw", "hp", "speed", "jump", "gun", "gun_id", "zone", "aim", "name" };
+        /// The hall's key in a room's rules (none: the first).
+        public const string MAP = Map.Maps.MATCH_KEY;
         /// Sanitize: the switches that are on only when true, and those that are on unless false.
         static readonly string[] Unlimited = { "ammo", "walls", "frags" };
         static readonly string[] OnUnlessOff = { "throw", "zone", "aim" };
@@ -135,6 +139,9 @@ namespace WolfArena.Core.Rules
             output["gun"] = d.Get("gun") is string gun && GUNS.Contains(gun) ? gun : "pick";
             output["gun_id"] = d.Get("gun_id") is string id && SaveTables.PICKABLE.Contains(id) ? id : SaveTables.DEFAULT_PICK;
             output["name"] = d.Get("name") is string name ? CleanName(name) : "";
+            object map = d.Get(MAP);
+            if (GV.IsNum(map) && GV.Int(map) > 1 && GV.Int(map) <= 255 && GV.Float(map) == (double)GV.Int(map))
+                output[MAP] = GV.Int(map);
             return output;
         }
 
@@ -176,6 +183,8 @@ namespace WolfArena.Core.Rules
             var fields = new List<object>(TextKeys.Length + 1) { TEXT_V };
             foreach (string k in TextKeys)
                 fields.Add(s[k]);
+            if (s.Has(MAP))
+                fields.Add(s[MAP]);
             return GodotJson.Stringify(fields);
         }
 
@@ -189,6 +198,8 @@ namespace WolfArena.Core.Rules
             var d = new GDict();
             for (int i = 0; i < TextKeys.Length; i++)
                 d[TextKeys[i]] = a[i + 1];
+            if (a.Count > TextKeys.Length + 1)
+                d[MAP] = a[TextKeys.Length + 1];
             return Sanitize(d);
         }
 

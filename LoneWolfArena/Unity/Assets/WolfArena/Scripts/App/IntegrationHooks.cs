@@ -43,6 +43,8 @@ namespace WolfArena.App
             LobbyHooks.BareLobby = (lobby, busy) => CoinsPopups.BareLobby(lobby, busy);
             LobbyHooks.ServerFull = lobby => CoinsPopups.FullNotice(lobby);
             LobbyHooks.OpenInbox = (lobby, tab) => InboxPage.Open(lobby, tab);      // the envelope and SETTINGS' SUPPORT (not in Godot)
+            LobbyHooks.BackInLobby -= CupsHooks.Back;
+            LobbyHooks.BackInLobby += CupsHooks.Back;                               // a cup's match is over: its page again (not in Godot)
         }
 
         /// <summary>

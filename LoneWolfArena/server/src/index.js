@@ -6,7 +6,7 @@ import { cancelWithdrawal, sweepWithdrawals, withdraw } from './withdraw.js';
 import { buy, buyState, done, sweepOrders, tx, webhook, webhookPath } from './pay.js';
 import { beat, cancel, create, getOne, invite, join, kick, leave, openList, result, start } from './challenges.js';
 import { RESTORE_BODY } from './config.js';
-import { CUPS_PATH, CUP_PATH, cupCheck, cupJoin, cupLeave, cupList, cupOne, cupReady, sweepCups } from './cups.js';
+import { CUPS_PATH, CUP_PATH, cupCheck, cupJoin, cupLeave, cupList, cupOne, cupReady, cupStop, sweepCups } from './cups.js';
 import { HttpError, fail, readBody } from './http.js';
 import { NOTES_CRON, notesList, notesRead, sweepNotes } from './notify.js';
 import { REPORT_MAX, REPORT_PATH, TICKET_MAX, TICKET_PATH, report, ticket } from './match.js';
@@ -84,7 +84,7 @@ const ACTIONS = {
   result: [result],
 };
 const TID_PATH = /^\/v1\/t\/([0-9a-f]{16})(?:\/(join|leave|kick|cancel|invite|start|beat|result))?$/;
-const CUP_ACTIONS = { join: cupJoin, leave: cupLeave, check: cupCheck, ready: cupReady };
+const CUP_ACTIONS = { join: cupJoin, leave: cupLeave, check: cupCheck, ready: cupReady, stop: cupStop };
 const OID_PATH = /^\/v1\/buy\/(WA[0-9A-F]{24})$/;
 
 function routeOf(path) {

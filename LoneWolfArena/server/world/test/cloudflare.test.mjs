@@ -218,6 +218,11 @@ test('what a Worker may be: its own module, its own database, its own three neig
   }
   for (const b of [gun('strong'), gun(''), { ...gun('deal'), name: 'ROOM_LIMITS' }]) more('match', b);
   for (const part of ['relay', 'front']) more(part, gun('deal'));
+  // the halls a custom room may have: both of them, and nothing but numbers with commas
+  const maps = (text) => ({ type: 'plain_text', name: 'MATCH_MAPS', text });
+  for (const o of [{}, { gun: 'deal' }]) assert.deepEqual(uploadFor('match', o).metadata.bindings.find((b) => b.name === 'MATCH_MAPS'), maps('1,2'));
+  for (const text of ['', '0', '1,', ',2', '1;2', 'two', '1000', '1, 2']) put('match', (m) => (m.bindings.find((b) => b.name === 'MATCH_MAPS').text = text));
+  for (const part of ['relay', 'front']) more(part, maps('1,2'));
   // one part's settings are not another's
   for (const [a, b] of [['api', 'match'], ['match', 'api'], ['relay', 'front'], ['front', 'relay']]) refused(send, 'PUT', at(`/workers/scripts/${nameOf(a)}${NEW}`), uploadFor(b));
 });

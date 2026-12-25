@@ -1148,6 +1148,8 @@ MATCHMAKING
 - QUICK MATCH: a bucket per (mode, trust). Its players wait oldest first (a group since its first
   member asked); a full set makes a room: 1 + 1 for 1 v 1, 2 + 2 for DUO, 4 + 4 for SQUAD, the sides
   filled from the oldest on (a group too big for the room left on a side waits for the next room).
+  When that fills no two sides in DUO or SQUAD, two full sides are looked for with going back over the
+  groups' sizes (every group whole), first with the oldest group, then without it and so on.
   With DUEL_GUN=deal the config of its 1 v 1 says deal: true (no other room's ever does), and the
   room keeps it over a restart, whatever the host is set to then.
   BR: up to 100, every group its own team; it starts once 100 are there, or once its oldest has
@@ -1170,12 +1172,15 @@ MATCHMAKING
   room) and the seats follow the roster (each side in account order), the same on every ask of
   every member; the room is made at the first ask (its object keeps its first make, so a second
   one after a restart changes nothing).
-- THE MAP (src/core/maps.js). Each mode has a list of maps, the one it is played on first (the
-  code's own, or the host's); a room is played on the first map of the list that every phone in it
-  has (the ask's maps: TICKETS), so a new game and an old one still meet, on a map both have. A
-  custom room asks its members' phones, as it starts; a paid room is made at its first player's ask,
-  on a map his phone has, and another player whose phone has not got that map gets "version". The
-  room plays on that map (its spawns, walls, barriers and safe zone), and WELCOME names it.
+- THE MAP (src/core/maps.js). Each mode has a list of maps, the one it is played on first (the code's
+  own, or the host's); a room is played on the first map of the list that every phone in it has (the
+  ask's maps: TICKETS), so a new game and an old one still meet, on a map both have. A custom room
+  asks its members' phones, as it starts: it is played on the map its host picked, when this host has
+  that map open (MATCH_MAPS: HOSTS AND STORAGE) and every phone in the room has it, else as above.
+  The pick is the last value of the rules' one line of text, there only when it is another map than
+  the first arena. A paid room is made at its first player's ask, on a map his phone has, and another
+  player whose phone has not got that map gets "version". The room plays on that map (its spawns,
+  walls, barriers and safe zone), and WELCOME names it.
 - BLOCKS AND FRIENDS ONLY (the ask's blocked and friends: TICKETS). Two players never share a
   quick room, as teammates or opponents, when either blocks the other, nor when either is friends
   only and the other is not in his friends (the Godot game's NetMatch.allowed, both ways); the
@@ -1295,7 +1300,7 @@ RUNNING IT (the Node host on a day with players: all that whoever runs it has to
     MATCH_DB        the file (match.db), on a disk that outlives the process
     MATCH_PROCS     auto, on a small machine too: only the parent of SEVERAL PROCESSES starts one that died
                     again, says how all of them are, and takes no more matches than they can hold
-    When not set: MATCH_FULL_AT 70, DUEL_GUN pick, PORT 8080, MATCH_HOST 127.0.0.1, ROOM_LIMITS the code's.
+    When not set: MATCH_FULL_AT 70, DUEL_GUN pick, MATCH_MAPS 1, PORT 8080, MATCH_HOST 127.0.0.1, ROOM_LIMITS the code's.
 - IS IT UP? It logs "wa-match: machine on 127.0.0.1 port 8080; 3 processes; 0 rooms restored; DUEL_GUN=pick",
   and before it no line that begins "wa-match: no MATCH_". On the machine GET / is 404 (503: no process has
   been ready for 30 s); through the proxy GET /v1/match/x is 426 and POST /v1/mm 401. Then MATCH_NODE_URL goes
@@ -1350,6 +1355,8 @@ HOSTS AND STORAGE (free first)
 - Both hosts read DUEL_GUN, who says the gun of a quick 1 v 1: pick (a player; also when it is not
   set) or deal (the server: ROOM LIFECYCLE 3). Another word stops the start and the log says which
   there are (Cloudflare: the matchmaker's object does not start, every ask fails with that sentence).
+- Both hosts read MATCH_MAPS, the maps the host of a custom room may pick (MATCHMAKING: THE MAP): their numbers
+  with commas, "1,2"; the first arena alone when it is not set. A number without a map here stops the start.
 - WHICH HOST. wa-api makes a battle royale on the Node host, and everything else on the one the owner
   chose (the runtime setting match_host: "cf", its default, or "node"), or on the other when only that
   is set up (server/src/match.js hostFor). After a switch what goes on stays where it is: for as long
@@ -1409,8 +1416,8 @@ HOSTS AND STORAGE (free first)
     closes the socket with 1009; the room's own limits are lower: LIMITS), at most 8 pings answered
     in a second (one more closes the socket with 1008: pings never reach the room's bucket), at most
     512 KB waiting to go out to a phone that does not read (more drops
-    the socket: it comes back, RECONNECT); per address 256 sockets at once and 20 new ones a second
-    (200 at once), an IPv6 address counted by its /64; 8,192 sockets in all; an HTTP request's
+    the socket: it comes back, RECONNECT); per address 600 sockets at once and 50 new ones a second
+    (400 at once), an IPv6 address counted by its /64; 8,192 sockets in all; an HTTP request's
     headers within 10 s and all of it within 15 s. Behind a proxy on the same machine or a private
     network the address is the last one of X-Forwarded-For (the proxy must set it). A closed room
     still answers a late socket with its KICK for 2 minutes, then it is forgotten.

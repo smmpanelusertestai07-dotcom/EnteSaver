@@ -169,5 +169,25 @@ namespace WolfArena.UI.Tests
             view.ShowEmote(null, Emotes.Clap);
             Assert.That(stage.Made, Is.EqualTo(new[] { "friend:" + Emotes.Clap }));
         }
+
+        [Test]
+        public void TheGroupSeesHisAndHeSeesTheirs()
+        {
+            var stage = new DanceStage();
+            Make(stage);
+            var link = new FakeSocialLink(kit.Game);
+            SocialLobby social = SocialOnLobby.Build(view, kit.Game, link);
+            view.OpenEmotes();
+            Tap(view.EmoteWheelOpen, 2);
+            Assert.That(link.SentEmotes, Is.EqualTo(new long[] { Emotes.Clap }));
+            link.FireGroupEmote(Emotes.Salute, "friend");
+            Assert.That(stage.Made, Is.EqualTo(new[] { "me:" + Emotes.Clap, "friend:" + Emotes.Salute }));
+            SocialOnLobby.Leave(social);
+            link.FireGroupEmote(Emotes.Salute, "friend");
+            view.OpenEmotes();
+            Tap(view.EmoteWheelOpen, 2);
+            Assert.That(link.SentEmotes.Count, Is.EqualTo(1), "the lobby is left: nothing more either way");
+            Assert.That(stage.Made.Count, Is.EqualTo(3));
+        }
     }
 }

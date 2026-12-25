@@ -100,6 +100,35 @@ namespace WolfArena.Server.Tests
                 "the server out of reach again: the word in general");
         }
 
+        /// Empty wallets, but money may still come: coins were bought once (diamonds of a withdrawal that is not paid come back), or
+        /// an order is not finished yet.
+        [TestCase("bought")]
+        [TestCase("order")]
+        public void EmptyWalletsWithMoneyOnItsWay(string way)
+        {
+            using (new ServerUrlEnv(TestServer))
+            {
+                var http = new FakeHttp();
+                ServerApi api = Api(http);
+                if (way == "bought")
+                {
+                    http.Answer(200, Dict("ok", true, "coins", 0L, "win_coins", 0L, "bought", 100L, "ledger", new List<object>()));
+                    api.FetchMe();
+                    Assert.That(api.Bought, Is.EqualTo(100));
+                }
+                else
+                {
+                    api.SetCoins(0, 0);
+                    api.WinKnown = true;
+                    Assert.That(DeleteMoneyNote.Now(api, ME, true), Is.EqualTo(""), "nothing bought, no order: no word");
+                    api.KeepOrder(Dict("oid", "WA0123456789ABCDEF01234567", "coins", 100L, "inr", "100.00", "pack", "p100"));
+                }
+                Assert.That(api.WalletsKnown() && api.DepositCoins == 0 && api.WinCoins == 0, Is.True);
+                Assert.That(DeleteMoneyNote.Now(api, ME, true), Is.EqualTo(DeleteMoneyNote.MONEY_TEXT + " " + DeleteMoneyNote.MONEY_SAVE));
+                Assert.That(DeleteMoneyNote.Now(api, ME, false), Is.EqualTo(DeleteMoneyNote.MONEY_TEXT + " " + DeleteMoneyNote.MONEY_NO_CODE));
+            }
+        }
+
         [Test]
         public void NoWordWithoutAnAccountAndWhereTheCoinsAreOnceTheyWentToAnotherPhone()
         {

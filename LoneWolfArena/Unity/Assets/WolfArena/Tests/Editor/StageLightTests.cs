@@ -2,8 +2,9 @@
 // make_stage_dump.gd: small plates of six materials all over the lobby's stage, on LOW and MEDIUM, without the sky's
 // reflection and with it, and the sky itself). The sums are WorldStage.hlsl's and WorldSky.shader's in C# (the test
 // Editor has no graphics chip to run a shader on); the lamps are LobbyStage's own. The stage has colours of its own since then
-// (Tools/ported_from/look.txt, THE LOBBY'S YARD), so the sums are proven with the colours the pictures were made in: the lamps' and
-// the sun's from the golden, the sky's, the shade's and the haze's below; the file of the sky the game ships is held to our sky.
+// (Tools/ported_from/look.txt, THE LOBBY'S YARD), so the sums are proven with the colours the pictures were made in: the lamps' (and
+// their strength) and the sun's from the golden, the sky's, the shade's and the haze's below; the file of the sky the game ships is
+// held to our sky.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -52,25 +53,29 @@ namespace WolfArena.EditorTools.Tests
         sealed class Lamp
         {
             public string Name;
-            public Vector3 At, Toward, Color;       // (the colour: the golden's)
+            public Vector3 At, Toward, Color;       // (the colour and the energy: the golden's)
             public Color Ours;
+            public float OurEnergy;
             public float Energy, Range, Attenuation = 1f, Angle, AngleAttenuation = 1f, Specular = LobbyLookRules.LIGHT_SPECULAR;
         }
 
         static Lamp Spot(string name, Vector3 at, Vector3 to, float energy, float range, float angle, Color color) => new Lamp
         {
-            Name = name, At = at, Toward = (to - at).normalized, Color = GodotsColor(name), Ours = color, Energy = energy,
-            Range = range, Angle = angle,
+            Name = name, At = at, Toward = (to - at).normalized, Color = GodotsColor(name), Ours = color, Energy = GodotsEnergy(name),
+            OurEnergy = energy, Range = range, Angle = angle,
         };
 
-        static Vector3 GodotsColor(string name)
+        static GDict Godots(string name)
         {
             foreach (object o in L(Golden.Get("lights")))
                 if ((string)((GDict)o).Get("name") == name)
-                    return V(((GDict)o).Get("color"));
-            Assert.Fail("the golden has no " + name);
-            return Vector3.zero;
+                    return (GDict)o;
+            throw new AssertionException("the golden has no " + name);
         }
+
+        static Vector3 GodotsColor(string name) => V(Godots(name).Get("color"));
+
+        static float GodotsEnergy(string name) => F(Godots(name).Get("energy"));
 
         static Color SunColor
         {
@@ -101,7 +106,7 @@ namespace WolfArena.EditorTools.Tests
                     LobbyStage.RIM2_ANGLE, LobbyStage.RIM2_COLOR),
                 new Lamp
                 {
-                    Name = "FillLight", At = LobbyStage.FILL_POS, Toward = Vector3.back, Energy = LobbyStage.FILL_ENERGY,
+                    Name = "FillLight", At = LobbyStage.FILL_POS, Toward = Vector3.back, Energy = GodotsEnergy("FillLight"), OurEnergy = LobbyStage.FILL_ENERGY,
                     Range = LobbyStage.FILL_RANGE, Color = GodotsColor("FillLight"), Ours = LobbyStage.FILL_COLOR,
                 },
                 face,
@@ -124,7 +129,13 @@ namespace WolfArena.EditorTools.Tests
                 var g = (GDict)lights[i + 1];
                 Assert.That(g.Get("name"), Is.EqualTo(l.Name));
                 Assert.That(Vector3.Distance(V(g.Get("at")), l.At), Is.LessThan(1e-5f), l.Name + ": its place");
-                Assert.That(F(g.Get("energy")), Is.EqualTo(l.Energy).Within(1e-5f), l.Name + ": energy");
+                float his = F(g.Get("energy"));
+                if (l.Name == "KeyLight")
+                    Assert.That(l.OurEnergy, Is.InRange(his * 1.05f, his * 1.15f), "the hero is seen before the yard, and his white shirt keeps its folds");
+                else if (l.Name == "FillLight")
+                    Assert.That(l.OurEnergy, Is.InRange(his * 1.3f, his * 1.7f), "... and his shaded side is not black");
+                else
+                    Assert.That(l.OurEnergy, Is.EqualTo(his).Within(1e-5f), l.Name + ": energy");
                 Assert.That(F(g.Get("range")), Is.EqualTo(l.Range).Within(1e-5f), l.Name + ": range");
                 Assert.That(F(g.Get("attenuation")), Is.EqualTo(l.Attenuation).Within(1e-5f), l.Name + ": attenuation");
                 Assert.That(F(g.Get("specular")), Is.EqualTo(l.Specular).Within(1e-5f), l.Name + ": light_specular");

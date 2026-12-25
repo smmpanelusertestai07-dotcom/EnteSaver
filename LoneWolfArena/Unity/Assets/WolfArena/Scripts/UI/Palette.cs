@@ -15,6 +15,8 @@ namespace WolfArena.UI
         // --- the loud ones
         /// <summary>Flood teal: the main button, what is chosen, what is ours. Words on it are Ink.</summary>
         public static readonly Color Accent = Rgb(0x0F, 0xA6, 0x9B);
+        /// <summary>The main teal in the light: the top of the big button.</summary>
+        public static readonly Color AccentTop = Rgb(0x1C, 0xC7, 0xB8);
         /// <summary>Its darker foot: the lower edge of a teal plate.</summary>
         public static readonly Color AccentEdge = Rgb(0x0A, 0x6F, 0x68);
         /// <summary>The same teal in light: thin lines and small words on dark (Accent is too dark for words on a card).</summary>
@@ -40,7 +42,7 @@ namespace WolfArena.UI
         /// <summary>A full page: ink above, a little deeper below.</summary>
         public static readonly Color PageTop = Ink;
         public static readonly Color PageBottom = Rgb(0x0A, 0x1A, 0x1F);
-        /// <summary>A card, a dark button, the chosen tab.</summary>
+        /// <summary>A card, a dark button, what is chosen in a list of cards.</summary>
         public static readonly Color Card = Rgb(0x0E, 0x3B, 0x43);
         /// <summary>The plate of a popup, over the game or the lobby.</summary>
         public static readonly Color Panel = Rgb(0x0E, 0x23, 0x29, 0.9f);
@@ -53,6 +55,8 @@ namespace WolfArena.UI
         public static readonly Color Bubble = Rgb(0x0E, 0x2A, 0x31);
         /// <summary>Secondary buttons and the chosen part of a choice: worn cream enamel, words in Ink.</summary>
         public static readonly Color Light = Rgb(0xE3, 0xDA, 0xC5);
+        /// <summary>A button that cannot be pressed now, of any kind; TextDim on it.</summary>
+        public static readonly Color Off = Rgb(0x2B, 0x3A, 0x3F);
         /// <summary>Text: cream, not white. TextDim: what is less important.</summary>
         public static readonly Color Text = Rgb(0xF3, 0xEB, 0xD8);
         public static readonly Color TextDim = Rgb(0xA9, 0xB3, 0xAE);

@@ -5,7 +5,9 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using WolfArena.Core;
 using WolfArena.Core.Rules.Map;
+using WolfArena.Save;
 
 namespace WolfArena.Game.World
 {
@@ -30,26 +32,51 @@ namespace WolfArena.Game.World
     {
         // (the tests' own maps: WithForTests)
         static Dictionary<int, Func<IGameMap>> others;
-        // the map whose row of the look Create turned on last
+        // the map whose row of the look Style turned on last
         static int styled = Maps.First;
 
         /// Map `id`, not built yet, and its row of the look (MapStyle) for what is made from now on; the first arena when this
         /// game has not got it.
         public static IGameMap Create(int id)
         {
-            int row = Maps.Has(id) ? id : Maps.First;
-            if (ReferenceEquals(MapStyle.Current, MapStyle.Of(styled)))      // (another row than the last map's was set on purpose: it stays)
-            {
-                MapStyle.Current = MapStyle.Of(row);
-                styled = row;
-            }
+            Style(id);
             if (others != null && others.TryGetValue(id, out Func<IGameMap> make))
                 return make();
-            return new MapBuilder();
+            switch (id)
+            {
+                case Maps.CoachShed: return new CoachShedBuilder();
+                default: return new MapBuilder();
+            }
+        }
+
+        /// Map `id`'s row of the look for what is made from now on (the first arena's when this game has not got it). The big map,
+        /// which is no hall, asks for the first's: else it would wear the last match's.
+        public static void Style(int id)
+        {
+            int row = Maps.Has(id) ? id : Maps.First;
+            if (!ReferenceEquals(MapStyle.Current, MapStyle.Of(styled)))     // (another row than the last map's was set on purpose: it stays)
+                return;
+            MapStyle.Current = MapStyle.Of(row);
+            styled = row;
         }
 
         /// The data of the map `map` is; null for one of no number (the greybox, a test's own).
         public static MapData DataOf(IMapBuilder map) => (map as IGameMap)?.Data;
+
+        /// The hall TRAINING GROUND is played in: the player's pick, else the first.
+        public static int OfPractice(GameState game) => game != null && Maps.Has(game.TrainingMap) ? game.TrainingMap : Maps.First;
+
+        /// The hall the next match on this phone is played in, as its scene builds it and its card names it: TRAINING GROUND's
+        /// (alone or with a team of bots) the player's pick, any other match's the one it names (`match`: GameState.TeamMatch,
+        /// {} for a 1 vs 1 on this phone; Maps.OfMatch). With another phone near by, and with no `game` (a scene of its own),
+        /// the first.
+        public static int ToPlay(GameState game, GDict match)
+        {
+            if (match == null || match.IsEmpty())
+                return game == null || game.Online ? Maps.First : OfPractice(game);
+            bool training = GV.Str(match.Get("mode_id", "")) == "training" && !GV.Truthy(match.Get("online", false));
+            return training ? OfPractice(game) : Maps.OfMatch(match);
+        }
 
         /// Tests: the game has `map` too, which `make` makes, until the result is disposed.
         public static IDisposable WithForTests(MapData map, Func<IGameMap> make)

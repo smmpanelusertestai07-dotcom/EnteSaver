@@ -8,6 +8,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Map;
 using WolfArena.Save;
 using WolfArena.Server;
 
@@ -59,7 +60,7 @@ namespace WolfArena.UI
             if (gid.Length == 0)
                 return;
             if (first && Link.InRoom())
-                AddLine(gid, MapText(RoomTexts.MAP_NAME));
+                AddLine(gid, MapText(Halls.Name(Maps.OfRoom(Link.RoomRulesNow))));
             var gone = new List<string>(says.Here.Keys);
             foreach (object o in Link.GroupMembers())
             {

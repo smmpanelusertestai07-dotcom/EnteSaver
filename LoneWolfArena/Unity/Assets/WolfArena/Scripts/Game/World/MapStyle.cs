@@ -44,6 +44,8 @@ namespace WolfArena.Game.World
     {
         /// The first map's number (CARGO CAGE).
         public const int CARGO_CAGE = 1;
+        /// COACH SHED's (Core.Rules.Map.Maps).
+        public const int COACH_SHED = 2;
 
         // ---- the containers (MapBuilder.LayoutHalf says which stands where; the paint is the placement's colour)
         /// River green, and the second half's lighter shade of it: the two containers at the centre, and one by the wall.
@@ -210,6 +212,32 @@ namespace WolfArena.Game.World
             Saturation = 1.05f,
         };
 
+        /// COACH SHED: the first hall's row but for its light and its air. The coaches bring their own paint (CoachShedArt);
+        /// late in the day, the sun warmer and from the other side, and the hall a little darker, so nobody takes one for the other.
+        static readonly MapStyle CoachShed = CargoCage.With(s =>
+        {
+            s.SunDegrees = new Vector3(-33f, 38f, 0f);
+            s.SunColor = new Color(1f, 0.80f, 0.55f);
+            s.SunEnergy = 0.5f;
+            s.FillDegrees = new Vector3(-22f, -140f, 0f);
+            s.FillColor = new Color(0.90f, 0.90f, 0.92f);
+            s.FillEnergy = 0.26f;
+            s.Sky = SkyLight.From(new Vector3(0.68f, 0.69f, 0.67f), new Vector3(0.58f, 0.57f, 0.51f), new Vector3(0.43f, 0.37f, 0.29f));
+            s.Haze = Hex("c3b69b");
+            s.SkyTop = Hex("94a09e");
+            s.SkyHorizon = Hex("e8d9b6");
+            s.GroundHorizon = Hex("94866f");
+            s.GroundBottom = Hex("6f6352");
+        });
+
+        /// This row with a few values of its own.
+        MapStyle With(Action<MapStyle> own)
+        {
+            var row = (MapStyle)MemberwiseClone();
+            own(row);
+            return row;
+        }
+
         static MapStyle current;
 
         /// The row of a map by its number. A map without a row of its own is painted as the first one.
@@ -217,6 +245,7 @@ namespace WolfArena.Game.World
         {
             switch (map)
             {
+                case COACH_SHED: return CoachShed;
                 default: return CargoCage;
             }
         }

@@ -854,6 +854,9 @@ namespace WolfArena.Net.Protocol
                 case "gchat":
                     OnGchat(f, d);
                     break;
+                case GROUP_EMOTE_KIND:
+                    OnEmote(d, f, true);         // (Cloud.Emotes.cs)
+                    break;
                 case "gvk":
                     if (proven)
                         OnGvk(f, d);
@@ -1160,6 +1163,11 @@ namespace WolfArena.Net.Protocol
                     foreach (string id in expired)
                     {
                         pending.Erase(id);
+                        if (GV.Str(RoomGuest.Get("id", "")) == id && !GroupHas(id))
+                        {
+                            RoomGuest = new GDict();    // [C#] (he never came in: the 1 vs 1's place is free again)
+                            RoomChanged?.Invoke();
+                        }
                         GroupChanged?.Invoke();
                     }
                 }

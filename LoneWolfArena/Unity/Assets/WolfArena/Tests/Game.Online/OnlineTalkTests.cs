@@ -343,6 +343,31 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(heard.Count, Is.EqualTo(3), "out of the room: nothing more to the HUD");
         }
 
+        [Test]
+        public void AnEmoteGoesToTheRoomAndAnothersComesWithHisSeat()
+        {
+            var seen = new List<string>();
+            talk.EmoteSeen += (slot, e) => seen.Add(slot + " " + e);
+            Assert.That(talk.SendEmote(5), Is.EqualTo("OFF"), "out of a room");
+            serverRoom = RoomA;
+            Duo();
+            talk.Step();
+            room.Ids[2] = "id-of-foe1";
+            talk.Step();
+            Assert.That(talk.SendEmote(5), Is.EqualTo(""));
+            room.Answer = "WAIT";
+            Assert.That(talk.SendEmote(-1), Is.EqualTo("WAIT"));
+            Assert.That(room.Said, Is.EqualTo(new[] { "emote 5", "emote -1" }));
+
+            room.Emote(3, "id-of-foe1");
+            room.Emote(-1, "id-of-foe1");
+            room.Emote(2, "nobody-here");
+            Assert.That(seen, Is.EqualTo(new[] { "2 3", "2 -1" }));
+            talk.Leave();
+            room.Emote(3, "id-of-foe1");
+            Assert.That(seen.Count, Is.EqualTo(2), "out of the room: nothing more");
+        }
+
         // ------------------------------------------------------------------ the ids heard on the seats
 
         [Test]
@@ -540,6 +565,7 @@ namespace WolfArena.Game.Online.Tests
 
             public event Action<string, string, bool> ChatFrom;
             public event Action<long, string> StickerFrom;
+            public event Action<int, string> EmoteFrom;
 
             public void Enter(string room, byte[] aes, byte[] mac, long size, List<object> roster)
             {
@@ -586,6 +612,12 @@ namespace WolfArena.Game.Online.Tests
                 return Answer;
             }
 
+            public string SendEmote(long e)
+            {
+                Said.Add("emote " + e.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                return Answer;
+            }
+
             public string SendMarker(GVec3 pos)
             {
                 Marked = pos;
@@ -608,6 +640,8 @@ namespace WolfArena.Game.Online.Tests
             public void Say(string text, string from, bool team) => ChatFrom?.Invoke(text, from, team);
 
             public void Stick(long id, string from) => StickerFrom?.Invoke(id, from);
+
+            public void Emote(int e, string from) => EmoteFrom?.Invoke(e, from);
         }
     }
 }

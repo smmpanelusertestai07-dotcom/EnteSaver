@@ -36,10 +36,10 @@ namespace WolfArena.Tour.Tests
             Check(picture != null && lw != null && picture.worldBound.xMin >= lw.worldBound.xMax && picture.worldBound.width > 0.6f * Canvas().x,
                 "one large picture at the list's right");
             VisualElement ways = popup?.Q("ModeWays");
-            Check(ways != null && ways.childCount == (LobbyRules.LAN_SHOWN ? 4 : 3) && UiKit.Child(ways, "ModeWay_training") != null
+            Check(ways != null && ways.childCount == (LobbyRules.LAN_SHOWN ? 5 : 4) && UiKit.Child(ways, "ModeWay_training") != null
                 && (UiKit.Child(ways, "ModeWay_local") != null) == LobbyRules.LAN_SHOWN,
-                LobbyRules.LAN_SHOWN ? "under the modes: CUSTOM ROOM, PLAY WITHOUT INTERNET, TRAINING, HOW TO PLAY"
-                    : "under the modes: CUSTOM ROOM, TRAINING, HOW TO PLAY (PLAY WITHOUT INTERNET hidden)");
+                LobbyRules.LAN_SHOWN ? "under the modes: MONSOON BAY, CUSTOM ROOM, PLAY WITHOUT INTERNET, TRAINING, HOW TO PLAY"
+                    : "under the modes: MONSOON BAY, CUSTOM ROOM, TRAINING, HOW TO PLAY (PLAY WITHOUT INTERNET hidden)");
             yield return Shot("m02b_select_mode");
             yield return TourModeHelp();
             // LONE WOLF.

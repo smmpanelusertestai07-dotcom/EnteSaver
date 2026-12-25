@@ -27,7 +27,10 @@ namespace WolfArena.UI.Tests
             LobbyHooks.OpenWardrobe(view);
             Wardrobe w = Wardrobe.Of(view);
             Assert.That(w.Layer.Q("WardTab_emotes"), Is.Not.Null, "its tab");
+            w.ShowKind("victory");
+            stage.Acts.Clear();
             w.ShowKind("emotes");
+            Assert.That(stage.Acts.Single(), Does.StartWith("stand@"), "from another list's pose he stands first: he makes one only then");
             Assert.That(w.Items.Select(i => i.name), Is.EqualTo(Enumerable.Range(0, Emotes.Count).Select(e => "Emote_" + Emotes.Id(e))));
             Assert.That(UiLayout.IsVisible(w.EquipButton), Is.False, "nothing to equip here");
             Assert.That(UiLayout.IsVisible(w.Layer.Q("EmotePlaces")), Is.True);
@@ -35,7 +38,7 @@ namespace WolfArena.UI.Tests
             w.Items[Emotes.Dhol].EmitPressed();
             Assert.That(stage.Emotes, Is.EqualTo(new[] { Emotes.Dhol }));
             Assert.That(w.ShownEmote, Is.EqualTo(Emotes.Dhol));
-            Assert.That(w.Tag.text, Is.EqualTo("DHOL"));
+            Assert.That(w.Layer.Q<Label>("EmoteShown").text, Is.EqualTo("DHOL"), "its name beside the wheel");
             Assert.That(w.EmotePlaces.Marked, Is.EqualTo(5), "where it lies on the wheel");
             w.ShowKind("lobby");
             Assert.That(stage.Emotes.Last(), Is.EqualTo(Emotes.None), "he stops as another list opens");

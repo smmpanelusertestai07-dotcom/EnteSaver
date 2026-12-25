@@ -16,6 +16,7 @@ import {
   FIGHTER, ROUND, ARENA, TEAM, ROOM, KIT, WEAPON_IDS, SHIELD, PLAYER,
 } from './gen/weapons.js';
 import CARGO from './gen/map_cargo.js';
+import COACH from './gen/map_coach.js';
 import { withSteps } from './steps.js';
 import { FIRST_MAP } from './maps.js';
 import { PHASE, MODE, EV, BTN, NONE, q } from './codec.js';
@@ -25,7 +26,7 @@ export const DT = 1 / TICK_HZ;
 export const ticksOf = (s) => Math.round(s * TICK_HZ);
 
 /** The maps this server has, by their number (maps.js), each with its pallets as steps (steps.js). */
-export const MAPS = { [FIRST_MAP]: withSteps(CARGO) };
+export const MAPS = { [FIRST_MAP]: withSteps(CARGO), [COACH.map]: withSteps(COACH) };
 export const DRAW = 254;                 // ROUND's last winner when a round was a draw
 /** DOWN's weapon byte when no gun did it */
 export const DOWN_BY = { FRAG: 254, ZONE: 253, FALL: 252, BLEED: 251 };
@@ -946,8 +947,11 @@ export class Match {
     C.cancelHeal(f);
     const s = C.wallSpot(this.world, f, _spot, this.solids);
     if (!s) return false;
-    const slot = this.world.addWall(s.x, s.y, s.z, s.yaw, SHIELD);
-    if (slot < 0) return false;
+    let slot = this.world.addWall(s.x, s.y, s.z, s.yaw, SHIELD);
+    if (slot < 0) {
+      this._removeWall(this._wallToGo(f), true);
+      slot = this.world.addWall(s.x, s.y, s.z, s.yaw, SHIELD);
+    }
     const w = this.walls[slot];
     w.on = true; w.id = this.wallIds = (this.wallIds + 1) & 0xff; w.team = f.team; w.by = f.slot;
     w.x = s.x; w.y = s.y; w.z = s.z; w.yaw = s.yaw; w.hp = SHIELD.MAX_HP; w.life = SHIELD.LIFETIME;
@@ -956,6 +960,17 @@ export class Match {
     if (this.rules.walls) this._kit(f);
     this._event({ kind: EV.WALL, id: w.id, team: w.team, by: f.slot, x: w.x, y: w.y, z: w.z, yaw: w.yaw, hp: w.hp });
     return true;
+  }
+
+  /** Every place is taken: the wall that makes room for f's new one, the one with the least time left of its own, else of its team's, else of all. */
+  _wallToGo(f) {
+    let go = null, near = -1;
+    for (const w of this.walls) {
+      if (!w.on) continue;
+      const n = w.by === f.slot ? 2 : w.team === f.team ? 1 : 0;
+      if (n > near || (n === near && w.life < go.life)) { go = w; near = n; }
+    }
+    return go;
   }
 
   _removeWall(w, tell) {

@@ -5,7 +5,9 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Map;
 using WolfArena.Game.Online;
+using WolfArena.Game.World;
 using WolfArena.Save;
 
 namespace WolfArena.UI
@@ -68,7 +70,7 @@ namespace WolfArena.UI
         /// the guns' new numbers (Weapons: LimbMult is 1 on every gun; Tools/ported_from/gap_keep.txt).</summary>
         public static readonly ReadOnlyCollection<string> TIPS = Array.AsReadOnly(new[]
         {
-            "Hold FIRE and drag to keep aiming while you shoot.",
+            "Crosshair red? FIRE now.",
             "Headshots hit 2 to 4.1 times harder, legs count as the body. Aim for the head.",
             "A medkit heals 75 HP over 4 seconds. Firing cancels it.",
             "One tap on WALL puts up a shield wall. Tap the frag, then FIRE to throw it.",
@@ -513,7 +515,7 @@ namespace WolfArena.UI
             var place = new UiBox(true) { name = "MatchPlace", pickingMode = PickingMode.Ignore };
             place.Separation = 4;
             foot.Add(place);
-            var arena = UiKit.Shadowed(UiKit.Label(GStr.ToUpper(LobbyRules.ARENA), 46, UiKit.TEXT, "heavy"), new Vector2(0f, 2f), new Color(0f, 0f, 0f, 0.7f));
+            var arena = UiKit.Shadowed(UiKit.Label(Halls.Name(warmUp ? Maps.First : GameMaps.ToPlay(game, tm)), 46, UiKit.TEXT, "heavy"), new Vector2(0f, 2f), new Color(0f, 0f, 0f, 0.7f));
             arena.name = "MatchArena";
             arena.style.whiteSpace = WhiteSpace.NoWrap;
             UiLayout.SetSizeFlagsHorizontal(arena, UiLayout.SIZE_SHRINK_BEGIN);        // (no wider than its words)

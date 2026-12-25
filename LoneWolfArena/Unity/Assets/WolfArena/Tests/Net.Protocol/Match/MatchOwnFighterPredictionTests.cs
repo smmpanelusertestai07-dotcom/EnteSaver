@@ -587,10 +587,10 @@ namespace WolfArena.Net.Protocol.Tests.Match
             own.OnSnapshot(Me(0, 0), seq + 1, MatchPhase.Fight, 10);
             Assert.That(own.Predicted, Is.True);
 
-            // CARGO CAGE's world on another map
+            // CARGO CAGE's world on a map this game has not got
             MatchPrediction cargo = MatchPrediction.OnMap();
             var there = new MatchOwnFighter(cargo);
-            there.OnWelcome(Welcome(2));
+            there.OnWelcome(Welcome(99));
             Assert.That(cargo.OnTheMap, Is.False);
             there.Sent(0, Tick(0, 0), 0);
             there.Sent(1, Tick(0, 0), 0);

@@ -54,6 +54,10 @@ namespace WolfArena.UI
                 ["NO GROUP"] = "YOU ARE NOT IN A TEAM ANY MORE",
             });
 
+        /// <summary>EMPTY's words when something was typed, but nothing a chat can carry (NetChat.Clean: letters of another script,
+        /// an emoji); the match's chat says it too.</summary>
+        public const string ONLY_LETTERS = "ONLY A-Z LETTERS WORK HERE. WRITE: KAISE HO";
+
         readonly SocialLobby s;
         string id = "";
         string who = "";
@@ -73,7 +77,7 @@ namespace WolfArena.UI
         double slideT = -1.0;
         int scrollEndDue;
         bool listening;
-        bool dirOn;
+        string asked = "";                  // the friend whose player card (its key) this chat asked for ("": nobody)
         readonly StringBuilder sb = new StringBuilder();
 
         public SocialChat(SocialLobby owner)
@@ -288,8 +292,8 @@ namespace WolfArena.UI
             Listen();
             if (!IsGroup() && Link.FriendKey(id) == "")
             {
-                dirOn = true;
-                Link.StartDirectory("chat");       // their key comes with their player card
+                asked = id;
+                Link.AskCard(id);                  // their key comes with their player card: that one alone is asked for
             }
             Refresh();
         }
@@ -331,10 +335,11 @@ namespace WolfArena.UI
                 Link.GroupChatChanged -= OnGroupMessage;
                 Link.GroupChanged -= OnGroupChanged;
             }
-            if (dirOn)
+            if (asked != "")
             {
-                dirOn = false;
-                Link.StopDirectory("chat");
+                if (Link.CardAsked(asked) != "")
+                    Link.AskCard("");              // (not the FRIENDS page's own search, which may be open again by now)
+                asked = "";
             }
             window = null;
             frame = null;
@@ -521,7 +526,7 @@ namespace WolfArena.UI
                     {
                         var c = new Vector2(sz.x - 16f, sz.y * 0.5f);
                         ci.DrawCircle(c, 11f, UiKit.DANGER_FILL);
-                        ci.DrawString("bold", c + new Vector2(-11f, 5f), GStr.Num(Math.Min(unread, 9)), HAlign.Center, 22f, 14, Color.white);
+                        ci.DrawString("bold", c + new Vector2(-11f, 5f), GStr.Num(Math.Min(unread, 9), 0), HAlign.Center, 22f, 14, Color.white);
                     }
                 };
                 b.Add(art2);
@@ -847,7 +852,8 @@ namespace WolfArena.UI
             }
             else
             {
-                note.text = REASONS.TryGetValue(why, out string r) ? r : why;
+                note.text = why == "EMPTY" && !string.IsNullOrWhiteSpace(field.Text) ? ONLY_LETTERS
+                    : REASONS.TryGetValue(why, out string r) ? r : why;
                 note.style.color = UiKit.ACCENT;
             }
         }

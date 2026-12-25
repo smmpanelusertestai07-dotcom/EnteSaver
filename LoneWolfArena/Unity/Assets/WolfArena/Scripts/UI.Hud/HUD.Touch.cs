@@ -21,6 +21,11 @@ namespace WolfArena.UI.Hud
         /// The weapon panel's taps: the main slot, the small slots in SWITCH's order.
         public const string WEAPONS_MAIN = "weapons:main";
         static readonly string[] WEAPON_SLOTS = { "weapons:0", "weapons:1", "weapons:2" };
+        /// With a wall or a grenade in hand two buttons stand in RUN's place: the one at the left throws it (or puts the wall
+        /// down) when it is let go, as FIRE does, and the X beside it, towards the middle of the screen, puts it back into the bag.
+        public const string ITEM_USE = "item:use", ITEM_AWAY = "item:away";
+        /// How far the X stands from the other one (of u).
+        const double ITEM_APART = 140.0 / 960.0;
         const int NoFinger = int.MinValue;     // _joy_touch -1: no finger on the stick (any int is a finger here)
         const double PRESS_T = 0.16;           // _pressed[id]: a press's highlight
 
@@ -31,7 +36,7 @@ namespace WolfArena.UI.Hud
         bool sprintLock;                       // run mode drag / mixed: pushed past the ring
         bool autoSprint;                       // run mode tap / mixed: the sprint button
         bool sprintWanted;
-        bool heldFireR, heldFireL;             // _held: the fire buttons held down
+        bool heldFireR, heldFireL, heldItem;   // _held: the fire buttons held down (and the left one of an item in hand)
 
         // _pressed: widget id -> seconds of press highlight (a few at a time)
         string[] pressedIds = new string[8];
@@ -173,7 +178,31 @@ namespace WolfArena.UI.Hud
                     bestD = d;
                 }
             }
+            if (ItemInHand)
+                for (int i = 0; i < 2; i++)
+                {
+                    string id = i == 0 ? ITEM_USE : ITEM_AWAY;
+                    double d = pos.DistanceTo(ItemCenter(id, vs)) / Math.Max(HudLayout.TouchRadius(W("sprint"), vs), 1.0);
+                    if (d <= 1.15 && d < bestD)
+                    {
+                        best = id;
+                        bestD = d;
+                    }
+                }
             return best;
+        }
+
+        bool ItemInHand => !editorMode && player != null && player.ReadyItem != "";
+
+        /// The middle of ITEM_USE, where RUN is, and of ITEM_AWAY.
+        GVec2 ItemCenter(string id, GVec2 vs)
+        {
+            GDict run = W("sprint");
+            GVec2 c = HudLayout.Center(run, vs);
+            if (id == ITEM_USE)
+                return c;
+            double apart = Math.Max(ITEM_APART * HudLayout.Unit(vs), HudLayout.Radius(run, vs) * 2.3);
+            return new GVec2((float)(c.x + (c.x < vs.x * 0.5 ? apart : -apart)), c.y);
         }
 
         /// How near `pos` is to the centre of the HUD button a tap there would press, in that button's touch radii
@@ -198,7 +227,10 @@ namespace WolfArena.UI.Hud
             switch (id)
             {
                 case "sprint":
-                    return SettingInt("run_mode", 2) != 1;
+                    return SettingInt("run_mode", 2) != 1 && !ItemInHand;
+                case "scope":
+                    // (nothing to look through with the fists out or an item in hand: Player.ToggleAds refuses then)
+                    return player == null || (!ItemInHand && !HudKit.IsMelee(player.CurrentId));
                 case "fire_l":
                     // setting Left fire button: always, or only while aiming down a sight
                     return SettingInt("left_fire", 0) == 0 || (player != null && player.Ads);
@@ -240,8 +272,12 @@ namespace WolfArena.UI.Hud
             claim.Id = id;
             switch (id)
             {
+                case ITEM_AWAY:
+                    player.PutAwayItem();
+                    break;
                 case "fire_r":
                 case "fire_l":
+                case ITEM_USE:
                     claim.Kind = KIND_FIRE;
                     SetHeld(id, true);
                     CancelAutoSprint();
@@ -527,6 +563,7 @@ namespace WolfArena.UI.Hud
             router?.Release(this);
             heldFireR = false;
             heldFireL = false;
+            heldItem = false;
             joyTouch = NoFinger;
             joyVec = GVec2.ZERO;
             joyOutT = 0.0;
@@ -611,9 +648,11 @@ namespace WolfArena.UI.Hud
                 heldFireR = on;
             else if (id == "fire_l")
                 heldFireL = on;
+            else if (id == ITEM_USE)
+                heldItem = on;
         }
 
-        bool Held(string id) => id == "fire_r" ? heldFireR : id == "fire_l" && heldFireL;
+        bool Held(string id) => id == "fire_r" ? heldFireR : id == "fire_l" ? heldFireL : id == ITEM_USE && heldItem;
 
         void SetPressed(string id)
         {

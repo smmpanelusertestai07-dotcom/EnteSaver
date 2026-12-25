@@ -27,6 +27,7 @@ namespace WolfArena.UI.Hud.Tests
         public double LastShot = -99.0;
         public bool Blind;
         public Vector3[] Arc = Array.Empty<Vector3>();
+        public Vector3 LandsOn = Vector3.up;
 
         public int KitSize => Kit.Length;
         public int AmmoOf(int index) => index == CurrentNow ? AmmoNow : AmmoIn[index];
@@ -37,7 +38,7 @@ namespace WolfArena.UI.Hud.Tests
         public double LastShotTime => LastShot;
         public bool CanSee(Vector3 point) => !Blind;
         public Vector3[] GrenadeArc() => Arc;
-        public Vector3 ArcNormal => Vector3.up;
+        public Vector3 ArcNormal => LandsOn;
     }
 
     /// A fighter with everything the HUD can read of one.
@@ -295,9 +296,9 @@ namespace WolfArena.UI.Hud.Tests
             if (At(0.3))
                 h.OpenWeaponPick(HudKit.PICKABLE, "ar", 3f, id => p.Kit[0] = id, new Dictionary<string, int> { ["sg"] = 1 });
             if (In(0.9, 1.5))
-                Tap(s, h.Panels.CardRect(1).center, 1.0);
+                Tap(s, h.Panels.CardRect(h.Panels.CardOf("smg")).center, 1.0);
             if (In(1.4, 2.0))
-                Tap(s, h.Panels.CardRect(5).center, 1.5);
+                Tap(s, h.Panels.CardRect(h.Panels.CardOf("sniper")).center, 1.5);
             p.Picking = T < 2.5;
             if (At(2.5))
                 h.CloseWeaponPick();

@@ -42,7 +42,8 @@ namespace WolfArena.App
         /// <summary>MODEL_YAW: "nearly square to the camera, as in the concept" (Godot radians).</summary>
         public const float MODEL_YAW = Mathf.PI - 0.12f;
 
-        public static readonly Color PODIUM_EDGE = UiKit.ACCENT;
+        /// <summary>The podium's edge: worn slate. Teal is what goes (PLAY), not the ground.</summary>
+        public static readonly Color PODIUM_EDGE = new Color(0x6E / 255f, 0x78 / 255f, 0x7C / 255f);
         /// <summary>The edge is a thin line just under the plate's top (m): the hero and PLAY shout, not the ground.</summary>
         public const float PODIUM_EDGE_H = 0.016f;
         /// <summary>How far the podium's soft shadow reaches past its foot (m).</summary>
@@ -51,8 +52,10 @@ namespace WolfArena.App
         public static readonly Color FLOOR = new Color(0.25f, 0.27f, 0.27f);
         /// <summary>The wet ground's roughness: it gives the sky's band back, broken by the concrete's own grain.</summary>
         public const float FLOOR_ROUGHNESS = 0.3f;
-        /// <summary>The podium's steel, darker than the wet ground round it: its shape stands out under the hero.</summary>
-        public static readonly Color PLATE = new Color(0.16f, 0.18f, 0.19f);
+        /// <summary>The podium's steel, worn and dull, a little lighter than the wet ground round it: dark trousers and shoes and the
+        /// shade under them (LobbyStage.Feet.cs) stand out on it.</summary>
+        public static readonly Color PLATE = new Color(0.30f, 0.32f, 0.31f);
+        public const float PLATE_ROUGHNESS = 0.5f, PLATE_METALLIC = 0.35f;
         public static readonly Color SUN_COLOR = new Color(1f, 0.74f, 0.48f);
         public const float SUN_ENERGY = 1.1f;
         public const float SUN_ANGLE_MAX = 30f, SUN_CURVE = 0.1f;     // its glow in the sky (sun_angle_max, sun_curve)
@@ -60,7 +63,7 @@ namespace WolfArena.App
         public static readonly Vector3 SUN_TOWARD_GODOT = new Vector3(-0.85f, -0.17f, 1f);
         // the sky: slate clouds, one warm band over the horizon
         public static readonly Color SKY_TOP = new Color(0.357f, 0.404f, 0.427f);
-        public static readonly Color SKY_HORIZON = new Color(0.94f, 0.75f, 0.56f);
+        public static readonly Color SKY_HORIZON = new Color(1f, 0.72f, 0.42f);
         public const float SKY_CURVE = 0.06f;
         public static readonly Color GROUND_HORIZON = new Color(0.33f, 0.35f, 0.34f);
         public static readonly Color GROUND_BOTTOM = new Color(0.05f, 0.07f, 0.075f);
@@ -76,15 +79,14 @@ namespace WolfArena.App
         public const float PLATE_UV = 1.3f;
         public const float POOL_SIZE = 5.5f;
 
-        /// <summary>_build_backdrop's stacks: [prop, position (Godot), yaw (degrees), colour], "two-high stacks either
-        /// side, singles further out, a long one far behind carrying our emblem".</summary>
+        /// <summary>_build_backdrop's stacks: [prop, position (Godot), yaw (degrees), colour]: one either side, singles further out,
+        /// a long one far behind (its door opens). Low, so that the sky is over the hero, and painted: the yard has its colours in
+        /// the rain too.</summary>
         public static readonly (string file, Vector3 position, float yaw, Color color)[] STACKS =
         {
-            ("container", new Vector3(-9.6f, 0f, -17f), 10f, new Color(0.38f, 0.48f, 0.42f)),          // river green
-            ("container", new Vector3(-9.6f, 2.59f, -17f), 6f, new Color(0.81f, 0.77f, 0.67f)),        // old cream
-            ("container", new Vector3(-16.5f, 0f, -24f), -4f, new Color(0.56f, 0.50f, 0.41f)),         // clay
-            ("container", new Vector3(10.6f, 0f, -18f), -8f, new Color(0.60f, 0.40f, 0.34f)),          // brick
-            ("container", new Vector3(10.6f, 2.59f, -18f), -12f, new Color(0.46f, 0.52f, 0.54f)),      // slate
+            ("container", new Vector3(-9.6f, 0f, -17f), 10f, new Color(0.24f, 0.50f, 0.40f)),          // river green
+            ("container", new Vector3(-16.5f, 0f, -24f), -4f, new Color(0.80f, 0.60f, 0.26f)),         // turmeric
+            ("container", new Vector3(10.6f, 0f, -18f), -8f, new Color(0.77f, 0.36f, 0.24f)),          // brick
             ("container", new Vector3(17f, 0f, -26f), 4f, new Color(0.42f, 0.50f, 0.44f)),             // bottle green
             ("container_40", new Vector3(2f, 0f, -33f), 0f, new Color(0.80f, 0.76f, 0.66f)),           // cream
         };
@@ -92,11 +94,6 @@ namespace WolfArena.App
         public static readonly Vector3 STACK_FALLBACK = new Vector3(6.06f, 2.59f, 2.44f);
         /// <summary>The long one's length (container_40).</summary>
         public const float STACK_LONG = 12.19f;
-        /// <summary>YardEmblem: a Sprite3D of emblem.png (256 px at pixel_size 2.4 / 256), unshaded, modulated.</summary>
-        public const string EMBLEM = "Art/UI/emblem";
-        public static readonly Vector3 EMBLEM_POS = new Vector3(2f, 1.32f, -31.76f);
-        public const float EMBLEM_SIZE = 2.4f;
-        public static readonly Color EMBLEM_MODULATE = new Color(1f, 0.92f, 0.85f, 0.95f);
         /// <summary>The soft shadow under every stack that stands on the ground: how far it reaches past the stack's foot (m), and its
         /// colour under the stack.</summary>
         public const float STACK_SHADOW = 1.1f;
@@ -128,7 +125,7 @@ namespace WolfArena.App
         // face_light())
         public static readonly Vector3 KEY_POS = new Vector3(3.1f, 4f, 2.7f);
         public static readonly Vector3 KEY_AT = new Vector3(0f, 1f, 0f);
-        public const float KEY_ENERGY = 2.5f, KEY_RANGE = 12f, KEY_ANGLE = 28f;     // (its attenuation: StageLight)
+        public const float KEY_ENERGY = 2.75f, KEY_RANGE = 12f, KEY_ANGLE = 28f;     // (its attenuation: StageLight)
         public static readonly Color KEY_COLOR = new Color(1f, 0.9f, 0.8f);
         public static readonly Vector3 RIM_POS = new Vector3(-2.6f, 3f, -2.6f);
         public static readonly Vector3 RIM_AT = new Vector3(0f, 1.25f, 0f);
@@ -139,7 +136,7 @@ namespace WolfArena.App
         public const float RIM2_ENERGY = 5f, RIM2_RANGE = 10f, RIM2_ANGLE = 30f;
         public static readonly Color RIM2_COLOR = new Color(1f, 0.70f, 0.42f);
         public static readonly Vector3 FILL_POS = new Vector3(-1.6f, 1.5f, 2.6f);
-        public const float FILL_ENERGY = 0.42f, FILL_RANGE = 6f;
+        public const float FILL_ENERGY = 0.65f, FILL_RANGE = 6f;
         public static readonly Color FILL_COLOR = new Color(0.76f, 0.88f, 0.90f);
         public static readonly Vector3 FACE_LIGHT_POS = new Vector3(0.45f, 2.25f, 2.7f);
         public static readonly Vector3 FACE_LIGHT_AT = new Vector3(0f, PODIUM_TOP + 1.63f, 0f);
@@ -165,7 +162,7 @@ namespace WolfArena.App
         public Material Sky { get; private set; }
         /// <summary>KeyLight, RimLight, RimLight2, FillLight and FaceLight, in that order.</summary>
         public Light[] Lights { get; private set; }
-        /// <summary>The yard behind the hero: the stacks and their shadows, the emblem, the skyline, the lamp.</summary>
+        /// <summary>The yard behind the hero: the stacks and their shadows, the skyline, the lamp.</summary>
         public GameObject Backdrop { get; private set; }
         /// <summary>The dust motes (from MEDIUM up, with VISUAL EFFECTS on: SetQuality).</summary>
         public ParticleSystem Motes { get; private set; }
@@ -192,6 +189,7 @@ namespace WolfArena.App
             s.BuildMotes();
             s.BuildRain();              // (not in Godot: LobbyStage.Rain.cs)
             s.BuildHero(bundle);
+            s.BuildShoes();             // (not in Godot: LobbyStage.Feet.cs)
             s.BuildGroupView();         // (group_view and _build_member_lights)
             s.BuildLights();
             s.PlaceCamera(camera);
@@ -303,6 +301,8 @@ namespace WolfArena.App
         Material Unshaded(string name, Color c, bool additive = false, Texture2D texture = null)
         {
             var d = new MapMaterialDef { Key = name, Albedo = c, ShadingMode = 0 };
+            if (c.a < 1f)
+                d.Transparency = 1;         // (a colour one sees through)
             if (additive)
             {
                 d.Transparency = 1;
@@ -404,9 +404,9 @@ namespace WolfArena.App
         }
 
         /// <summary>_build_podium: the hex (HexPodium, PODIUM_BACK behind the hero): its plate (a six-sided
-        /// CylinderMesh, top radius 1.0, bottom 1.1, PODIUM_TOP high, turned PI / 6) of diamond plate (metallic 0.75,
-        /// roughness 0.38, the plate's texture and normal map PLATE_UV times a metre: HexMesh), the edge
-        /// just under its top (radius 1.02, PODIUM_EDGE_H high, unshaded PODIUM_EDGE: the game's teal), its soft shadow
+        /// CylinderMesh, top radius 1.0, bottom 1.1, PODIUM_TOP high, turned PI / 6) of diamond plate (PLATE_METALLIC,
+        /// PLATE_ROUGHNESS, the plate's texture and normal map PLATE_UV times a metre: HexMesh), the edge
+        /// just under its top (radius 1.02, PODIUM_EDGE_H high, unshaded PODIUM_EDGE), its soft shadow
         /// and the light pool on the floor round it (PodiumPool: a 5.5 m plane of glow.png in PODIUM_POOL, added to the
         /// floor).</summary>
         void BuildPodium()
@@ -415,7 +415,7 @@ namespace WolfArena.App
             hex.transform.SetParent(Root.transform, false);
             hex.transform.localPosition = GodotSpace.ToUnity(new GVec3(0f, 0f, -PODIUM_BACK));
             var plate = HexMesh("PodiumMesh", 1f, 1.1f, PODIUM_TOP, true);
-            var metal = Std("PodiumPlate", PLATE, 0.38f, 0.75f, Tex("diamond_plate"), Tex("diamond_plate_n"));
+            var metal = Std("PodiumPlate", PLATE, PLATE_ROUGHNESS, PLATE_METALLIC, Tex("diamond_plate"), Tex("diamond_plate_n"));
             plateMat = metal;               // (_plate_mat: "Its metal also tops the line-up's round platforms")
             // (it casts no shadow, though Godot's does: the key light's could lie on the floor alone, where none is seen)
             Part("Podium", hex.transform, plate, metal, new Vector3(0f, PODIUM_TOP * 0.5f, 0f), Vector3.one);
@@ -557,8 +557,8 @@ namespace WolfArena.App
         /// <summary>_build_backdrop: the stacks (STACKS: the prop GLBs; each surface whose GLB material has "paint" in its
         /// name repainted: the stack's colour on container_paint.png, roughness 0.78, metallic 0.2, corrugated_n.png at
         /// 0.55, "rougher, softer ribs than in the match: far away, sharp rib highlights turn into sparkling lines"; the
-        /// other surfaces keep the GLB's own materials: Own), their shadow on the ground, our emblem on the long one (YardEmblem),
-        /// the skyline card (or its plain blocks) and the lamp.</summary>
+        /// other surfaces keep the GLB's own materials: Own), their shadow on the ground (no emblem on the long one: it lay behind
+        /// the hero's hand), the skyline card (or its plain blocks) and the lamp.</summary>
         void BuildBackdrop()
         {
             Backdrop = new GameObject("Backdrop");
@@ -597,7 +597,6 @@ namespace WolfArena.App
                 go.GetComponent<MeshRenderer>().sharedMaterials = mats;
             }
             BuildStackShadows();
-            BuildEmblem();
             if (!BuildSkyline())
             {
                 var dark = Std("SkylineBlocks", DARK, 0.9f, 0f);
@@ -744,20 +743,6 @@ namespace WolfArena.App
             mesh.RecalculateTangents();         // (the paint's normal map)
             made.Add(mesh);
             return (mesh, names.ToArray(), own.ToArray());
-        }
-
-        /// <summary>"Our emblem painted on the long container behind" (YardEmblem, a Sprite3D: emblem.png EMBLEM_SIZE
-        /// square, unshaded, modulated EMBLEM_MODULATE, alpha-blended, two-sided).</summary>
-        void BuildEmblem()
-        {
-            var emblem = Resources.Load<Texture2D>(EMBLEM);
-            if (emblem == null)
-                return;
-            var d = new MapMaterialDef { Key = "YardEmblem", Albedo = EMBLEM_MODULATE, ShadingMode = 0, Transparency = 1, CullMode = 2 };
-            var m = MapMaterials.Standard(d, emblem, null);
-            made.Add(m);
-            Part("YardEmblem", Backdrop.transform, Quad("YardEmblemMesh", new Vector2(EMBLEM_SIZE, EMBLEM_SIZE), false), m,
-                GodotVec.ToUnity(EMBLEM_POS), Vector3.one);
         }
 
         /// <summary>_build_skyline: "one big unshaded quad far behind the yard (one draw call), its texture painted with

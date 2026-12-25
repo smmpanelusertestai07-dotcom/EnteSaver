@@ -783,7 +783,7 @@ namespace WolfArena.UI.Tests
             Assert.That(b.GetDrawMode(), Is.EqualTo(UiButton.DrawMode.Disabled));
             Assert.That(b.enabledSelf, Is.False, "a disabled button takes no tap");
             Assert.That(b.StyleBoxFor(b.GetDrawMode()), Is.SameAs(b.GetThemeStyleboxOverride("disabled")));
-            AssertColor(b.style.color.value, UiColor.WithAlpha(UiKit.INK, 0.45f), "disabled text");
+            AssertColor(b.style.color.value, UiKit.TEXT_DIM, "disabled text");
             b.Disabled = false;
             Assert.That(b.enabledSelf, Is.True);
             AssertColor(b.style.color.value, UiKit.INK, "enabled again");

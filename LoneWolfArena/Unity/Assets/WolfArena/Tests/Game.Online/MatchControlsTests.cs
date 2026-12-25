@@ -220,6 +220,44 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(controls.Ads, Is.False, "the bolt action: the scope drops after a shot through it");
         }
 
+        /// FIRE held on a sniper while a med kit runs: the heal stops (HEAL asked once) and the scope stays up; a kit asked for
+        /// closes the held scope; a heal about to end is let run out.
+        [Test]
+        public void TheSnipersHoldStopsAHealAndKeepsTheScope()
+        {
+            MatchSelf me = Up(gun: 5);
+            me.Hp = 100.0;
+            me.Medkits = 2;
+            me.HealS = 3.0;
+            Have(me);
+            controls.SetFiring(true);
+            controls.Step(Frame);
+            controls.Step(Frame);
+            Assert.That(presses, Is.EqualTo(new[] { MatchButtons.Heal }), "the heal stops, asked once");
+            Assert.That(controls.IsScoped(), Is.True, "the scope is up while the room answers");
+            Assert.That(Held(MatchButtons.Ads), Is.True);
+            controls.SetFiring(false);
+            controls.Step(Frame);
+            controls.SetFiring(true);
+            Assert.That(presses, Is.EqualTo(new[] { MatchButtons.Heal, MatchButtons.Fire }), "again before the answer: no second HEAL, which would begin a new one");
+            me.HealS = 0.0;
+            Have(me);
+            Assert.That(controls.IsScoped(), Is.True, "the heal is over: still up");
+
+            controls.UseMedkit();
+            Assert.That(controls.Ads, Is.False, "a kit asked for closes the held scope");
+            presses.Clear();
+            controls.SetFiring(false);
+            Assert.That(presses, Is.Empty, "and its release fires nothing");
+
+            me.HealS = 0.1;
+            Have(me);
+            controls.SetFiring(true);
+            controls.Step(Frame);
+            Assert.That(presses, Is.Empty, "about to end: no HEAL");
+            Assert.That(controls.IsScoped(), Is.True);
+        }
+
         // ------------------------------------------------------------------ the sight
 
         [Test]
@@ -739,6 +777,26 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(controls.ReadyItem, Is.EqualTo(""), "none left: it goes away");
             controls.UseGrenade();
             Assert.That(controls.ReadyItem, Is.EqualTo(""), "and none is taken");
+        }
+
+        /// The X beside the left throw button: put away while FIRE is held, the grenade stays in the bag, whatever finger lets go then.
+        [Test]
+        public void AnItemPutAwayWhileFireIsHeldIsNotThrown()
+        {
+            MatchSelf me = Up();
+            me.Frags = 1;
+            Have(me);
+            controls.UseGrenade();
+            controls.SetFiring(true);
+            controls.PutAwayItem();
+            Assert.That(controls.ReadyItem, Is.EqualTo(""));
+            Assert.That(controls.ItemHeld, Is.False);
+            controls.SetFiring(false);
+            Assert.That(presses, Is.Empty, "nothing is thrown");
+            Assert.That(Held(MatchButtons.Fire), Is.False);
+            Assert.That(controls.Grenades, Is.EqualTo(1));
+            controls.SetFiring(true);
+            Assert.That(Held(MatchButtons.Fire), Is.True, "the next press fires the gun");
         }
 
         [Test]

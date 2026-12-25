@@ -36,6 +36,7 @@ using WolfArena.Core;
 using WolfArena.Core.Rules.Motion;
 using WolfArena.Net.Protocol.Match;
 using AimAssist = WolfArena.Core.Rules.Combat.AimAssist;
+using Emotes = WolfArena.Core.Rules.Character.Emotes;
 using EarlyJump = WolfArena.Core.Rules.Combat.EarlyJump;
 using Feel = WolfArena.Core.Rules.Combat.Feel;
 using LookStroke = WolfArena.Core.Rules.Combat.LookStroke;
@@ -54,6 +55,8 @@ namespace WolfArena.Game.Online
         public const long ASK_LATE_TICKS = 60;
         /// Seconds an ask waits when the room's clock is not known (no seqs to count).
         public const double ASK_WAIT_S = 1.0;
+        /// A heal with less than this left (s) is let run out: HEAL would come after its end, and begin another.
+        public const double HEAL_STOP_LEAST_S = 0.3;
         /// The kit's size (Weapons.GUN, FISTS, SIDE).
         public const int KIT_SIZE = 3;
 
@@ -104,6 +107,8 @@ namespace WolfArena.Game.Online
         long jumpAsk = -1;                          // a jump's from a crouch or prone: the room stands the fighter up
         double jumpAskS;
         bool stanceAskQuiet;                        // the jump's answer is the one told
+        long healAsk = -1;                          // the HEAL that stops a heal for the held scope
+        double healAskS;
         // what the controls saw last
         bool wasAlive = true, wasKnocked;
         int burst;
@@ -232,7 +237,11 @@ namespace WolfArena.Game.Online
                 // _update_item_preview: the item goes away once it cannot be used
                 if (readyItem.Length > 0 && (!me.Alive || me.HoldFire || ItemCount(readyItem) <= 0))
                     PutAwayItem();
-                if (me.Healing && ads)
+                if (!me.Healing)
+                    healAsk = -1;
+                else if (scopeHold)
+                    StopHeal(me);       // (FIRE holds the scope: the heal goes, not the sight)
+                else if (ads)
                     ads = false;        // start_heal: the sight comes down
                 FollowAsks(ref w, me);
             }
@@ -254,6 +263,7 @@ namespace WolfArena.Game.Online
             }
             if (earlyJump.Goes(OnFloor(), delta) && On && !Knocked)
                 Jump();
+            EmoteTick(delta);
             EaseFreeLook(delta);
             ThinkAssist(delta);
             SetHeld(ref w, MatchButtons.Fire, firing && shotWait < 0.0);
@@ -314,6 +324,16 @@ namespace WolfArena.Game.Online
             return Time.realtimeSinceStartupAsDouble - atS > ASK_WAIT_S;
         }
 
+        // HEAL stops the heal going on, asked once (it is a switch: a second one would begin the next heal)
+        void StopHeal(in MatchSelf me)
+        {
+            if (me.HealS < HEAL_STOP_LEAST_S || (healAsk >= 0 && !Answered(healAsk) && !AskDone(healAsk, healAskS, me)))
+                return;
+            healAsk = NextSeq();
+            healAskS = Time.realtimeSinceStartupAsDouble;
+            Press(MatchButtons.Heal);
+        }
+
         // the seq the next INPUT tick takes (0: no clock, so that nothing says what YOUR STATE has in it)
         long NextSeq()
         {
@@ -343,6 +363,8 @@ namespace WolfArena.Game.Online
             readyItem = "";
             freeLook = airLook = freeAir = lookSprint = false;
             free = Vector2.zero;
+            EndEmote();
+            emoteLook.Drop();
             burst = 0;
             wasAlive = true;
             wasKnocked = false;
@@ -460,6 +482,15 @@ namespace WolfArena.Game.Online
                 return;
             float vh = Mathf.Max(viewHeight, 1f);
             double degPerPx = LookDegPerPx(vh);
+            if (!fromFireButton && emoteLook.On)
+            {
+                // an emote: the camera goes round him where the thumb takes it, his aim stays (EmoteLook)
+                emoteLook.Take();
+                strokes[0].Move(rel.x / (double)vh, rel.y / (double)vh, out double about, out double over);
+                free.x = (float)(free.x - about * vh * degPerPx * Deg);
+                free.y = ClampFreePitch(free.y - over * vh * degPerPx * Deg);
+                return;
+            }
             if (!fromFireButton && lookHeld && (airLook || AirLookAllowed()))
             {
                 // the run's free look: the camera goes round, the aim (the run) stays
@@ -517,7 +548,11 @@ namespace WolfArena.Game.Online
             if (!On)
                 return;
             if (on)
+            {
                 LookBegin(true, false);
+                EndEmote();
+                emoteLook.Drop();
+            }
             if (readyItem.Length > 0 || itemHeld)
             {
                 if (on && Alive)
@@ -565,6 +600,8 @@ namespace WolfArena.Game.Online
                     ads = true;
                     scopeHold = true;
                     firing = false;
+                    if (Healing)
+                        StopHeal(Me);           // (no FIRE goes yet, which would stop it in the room)
                 }
                 else if (!on && scopeHold)
                 {
@@ -592,6 +629,12 @@ namespace WolfArena.Game.Online
         {
             if (!On || !Alive || Healing || Knocked || readyItem.Length > 0 || Gun.Melee)
                 return;
+            EndEmote();
+            if (emoteLook.On || EmoteLook.Share(emoteLook, free) > 0f)
+            {
+                emoteLook.Drop();       // (round him, or on its way back: a sight looks where he aims)
+                free = Vector2.zero;
+            }
             ads = !ads;
             if (ads)
                 help.OpenSight();       // (somebody near the crosshair: the view turns onto him once)
@@ -716,6 +759,7 @@ namespace WolfArena.Game.Online
             if (Medkits <= 0 || me.Hp >= HpMax() || !Alive || Knocked || Reviving)
                 return;
             ads = false;
+            scopeHold = false;
             SetHeld(ref Session.Wish, MatchButtons.Sprint, false);
             SetHeld(ref Session.Wish, MatchButtons.Ads, false);
             Press(MatchButtons.Heal);
@@ -785,7 +829,8 @@ namespace WolfArena.Game.Online
                 Press(MatchButtons.Throw);
         }
 
-        void PutAwayItem()
+        /// The item in hand goes back into the bag; letting go of a FIRE that is held then throws nothing.
+        public void PutAwayItem()
         {
             readyItem = "";
             itemHeld = false;
@@ -883,6 +928,8 @@ namespace WolfArena.Game.Online
         // _process: the free look's offset eases back once nothing holds it (AIR_LOOK_RETURN after the run's)
         void EaseFreeLook(float delta)
         {
+            if (emoteLook.Frame(ref free, Session.Wish.Pitch, !freeLook && Emote != Emotes.None, MoveDir.magnitude > Player.MOVE_FACE_MIN, delta))
+                return;
             if (freeLook || airLook)
                 return;
             var wrapped = new Vector2((float)GMath.Wrapf(free.x, -Math.PI, Math.PI), free.y);
@@ -975,6 +1022,8 @@ namespace WolfArena.Game.Online
         public string ReadyItem => readyItem;
         /// The HUD's red crosshair: on an enemy, or FIRE would catch one now (the help: MatchControls.Assist.cs).
         public bool CrosshairOnTarget => onTarget || (!Feel.OldHelp && help.PullReady);
+        public bool CrosshairBlocked => cover.Blocked && Alive;
+        public Vector3 CrosshairBlockedAt => cover.At;
 
         /// current_spread(): the sight's or the hip's, the run's share of the move's, the air's, the stance's, the
         /// bloom (the room's), on the target a quarter of it and a narrower cone, and half for a first bullet after a pause.

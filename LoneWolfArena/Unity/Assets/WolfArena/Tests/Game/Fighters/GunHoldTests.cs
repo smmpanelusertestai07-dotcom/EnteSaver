@@ -147,6 +147,12 @@ namespace WolfArena.Game.Tests
                     Assert.That(m.HoldErrorRight, Is.LessThan(0.01f), who + ": the firing hand's knuckles round the grip");
                     Assert.That(m.HoldErrorLeft, Is.LessThan(0.01f), who + ": the support palm on the gun");
                     Points(out float left, out float down);
+                    if (p.Name == "walking in a crouch")        // (ready: at the shoulder all the while)
+                    {
+                        Assert.That(m.Locomotion.GunRaised, Is.EqualTo(1.0), who + ": at the shoulder");
+                        Assert.That(Vector3.Angle(m.Weapon.forward, m.transform.forward), Is.LessThan(8f), who + ": on what he looks at");
+                        continue;
+                    }
                     Assert.That(left, stock ? Is.InRange(50f, 75f) : Is.InRange(22f, 52f), who + ": across his chest, to the front left");
                     Assert.That(down, Is.InRange(5f, 56f), who + ": the muzzle down");
                     Vector3 grip = m.Weapon.position, chest = m.BonePosition("spine3"), belt = m.BonePosition("pelvis");
@@ -190,7 +196,8 @@ namespace WolfArena.Game.Tests
                 }
                 Points(out _, out float down);
                 Assert.That(down, Is.GreaterThan(20f), gun + ": low again");
-                Assert.That(most, Is.LessThan(8f), gun + ": the most it turned from one picture to the next on the way down (degrees)");
+                // (it is down in CharacterGait.LOWER_TIME, 0.18 s: it was twice as long on its way, a slower turn)
+                Assert.That(most, Is.LessThan(12f), gun + ": the most it turned from one picture to the next on the way down (degrees)");
             }
         }
 

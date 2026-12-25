@@ -1024,7 +1024,10 @@
     try {
       await api('POST', 'logout', {});
     } catch (e) {
-      if (isAuthEnd(e)) return;
+      // (without the server's answer this login still works: the page must not say it ended)
+      if (isAuthEnd(e)) drafts.clear();
+      else toast('NOT logged out: no answer from the server. Press LOG OUT again.', 'bad');
+      return;
     }
     drafts.clear();
     loggedOut('You are logged out.');
@@ -1753,6 +1756,12 @@
             : null,
           // (its review marks, GET withdrawals: things to look at before paying; they hold nothing back)
           w.marks && w.marks.length ? h('div.meta', null, badge('CHECK', 'warm'), ' ', w.marks.map((m) => markText(m, w)).join(' · ')) : null,
+          // (its ban that holds now, else that it had one for fair play: it informs too)
+          w.ban
+            ? h('div.meta', null, badge('BANNED', 'bad'), ' ', h('a.ref', { href: reportHref(w.pid), text: `${reasonText(w.ban.reason)}, ${endText(w.ban.until)}` }))
+            : w.ban_before
+              ? h('div.meta', null, badge('CHECK', 'warm'), ' ', h('a.ref', { href: reportHref(w.pid), text: 'Had a ban for fair play before' }))
+              : null,
         ),
       );
       let end;
@@ -2734,7 +2743,7 @@
     show();
     changeSheet({
       title: c.start ? 'REPEAT THIS CUP' : 'NEW CUP',
-      key: 'cup:new',
+      key: 'cup_make',
       fields: [f.name, kind.el, f.start, f.from, f.ends, entry.el, f.least, f.most, f.house],
       submit: 'REVIEW',
       check() {
@@ -2792,7 +2801,7 @@
       title: o.title,
       danger: o.danger,
       oneStep: true,
-      key: `${o.name}:${d.cup.cid}:${o.pid || ''}:${o.on === undefined ? '' : o.on}`,
+      key: `cup:${o.call}:${d.cup.cid}:${o.pid || ''}:${o.on === undefined ? '' : o.on}`,
       top: o.top.map((t) => (typeof t === 'string' ? h('p.help', { text: t }) : t)),
       fields: [fReason],
       submit: o.yes,
@@ -2802,7 +2811,7 @@
         if (reason && !t) throw new Problem('Write the reason.', fReason);
         return { payload: { cid: d.cup.cid, state: d.cup.state, reason: t, ...(o.pid ? { pid: o.pid } : {}), ...(o.on === undefined ? {} : { on: o.on }) }, sig: t };
       },
-      run: (p, op) => api('POST', `cups/${o.name}`, { ...p, op }),
+      run: (p, op) => api('POST', o.call, { ...p, op }),
       fieldOf: { reason: fReason },
       conflict(e, s) {
         if (!(e instanceof ApiError) || e.status !== 409 || e.body.err !== 'state') return false;
@@ -2838,22 +2847,22 @@
     const heldN = d.players.filter((p) => p.held).length;
     const off = () =>
       cupChange(d, {
-        name: 'off', title: 'CALL OFF WITH EVERYTHING BACK', danger: true, yes: 'YES, CALL IT OFF', said: 'Called off.',
+        call: 'cups/off', title: 'CALL OFF WITH EVERYTHING BACK', danger: true, yes: 'YES, CALL IT OFF', said: 'Called off.',
         top: [paid ? `${num(d.book.held)} COINS and DIAMONDS go back to ${plural(heldN, 'player', 'players')}, each to where it came from.` : 'A free cup: nothing was paid.', 'The cup ends at once. It cannot be opened again.'],
       });
     const out = (p) =>
       cupChange(d, {
-        name: 'out', pid: p.pid, title: 'TAKE OUT', danger: true, yes: 'YES, TAKE OUT', said: `${p.name} is out.`,
+        call: 'cups/out', pid: p.pid, title: 'TAKE OUT', danger: true, yes: 'YES, TAKE OUT', said: `${p.name} is out.`,
         top: [h('p', null, h('b', { text: p.name }), ' is out of this cup for good.'), c.state === 'open' || c.state === 'set' ? (paid ? 'The entry goes back.' : 'The first of the waiting list has the place.') : `${paid ? 'The entry stays in. ' : ''}The other players go on without this one and move up.`],
       });
     const hold = (p) =>
       cupChange(d, {
-        name: 'hold', pid: p.pid, on: true, title: 'HOLD THE PRIZE', yes: 'YES, HOLD IT', said: 'Held.',
+        call: 'cups/hold', pid: p.pid, on: true, title: 'HOLD THE PRIZE', yes: 'YES, HOLD IT', said: 'Held.',
         top: [h('p', null, 'The prize of ', h('b', { text: p.name }), ' waits for you. Nobody of this cup is paid before that.')],
       });
     const free = (p) =>
       cupChange(d, {
-        name: 'hold', pid: p.pid, on: false, reason: false, title: 'LET THE PRIZE GO', yes: 'YES, LET IT GO', said: 'Let go.',
+        call: 'cups/hold', pid: p.pid, on: false, reason: false, title: 'LET THE PRIZE GO', yes: 'YES, LET IT GO', said: 'Let go.',
         top: [h('p', null, h('b', { text: p.name }), ' gets what the place brings. When no prize is held any more, the whole cup is paid at once.')],
       });
     const canHold = paid && (c.state === 'run' || c.state === 'done');
@@ -3869,6 +3878,15 @@
   // none): said in its CHANGE sheet, at once and again before YES, not on every row of SETTINGS.
   const oldLine = (m) => h('p.set-old', null, icon('phone'), h('span', { text: m.old }));
 
+  // Another value came in since this page was loaded: nothing was saved, and the page shows what is there now.
+  function settingChanged(e, sheet) {
+    if (!(e instanceof ApiError) || e.status !== 409 || e.body.err !== 'changed') return false;
+    sheet.close(true);
+    route(true);
+    toast(errText(e), 'bad');
+    return true;
+  }
+
   // CHANGE: the editor, then NOW and NEW, then YES.
   function settingSheet(s, m) {
     const ed = editorFor(s, m);
@@ -3897,10 +3915,11 @@
         if (opens) review.push(h('div.msg.msg-good', null, icon('check'), h('span', { text: 'Coins and online matches open again within 2 minutes.' })));
         if (m.old) review.push(oldLine(m));
         if (reason) review.push(h('p.help', { text: `Note: ${reason}` }));
-        return { payload: { key: s.key, value, reason }, sig: JSON.stringify([value, reason]), review, yes: 'YES, SAVE', danger: closes };
+        return { payload: { key: s.key, value, was: s.value, reason }, sig: JSON.stringify([value, reason]), review, yes: 'YES, SAVE', danger: closes };
       },
       run: (p, op) => api('POST', 'settings', { ...p, op }),
       fieldOf: { value: ed.field, reason: fNote },
+      conflict: settingChanged,
       done(r) {
         route(true);
         if (r.other) return `${m.title} was saved, and changed since: look at its value now.`;
@@ -3918,8 +3937,9 @@
       fresh: true,
       top: [h('div.diff', null, h('div', null, h('span.lbl', { text: 'NOW' }), settingView(s.key, s.value, m)), h('div.new', null, h('span.lbl', { text: 'DEFAULT' }), settingView(s.key, s.def, m)))],
       submit: 'YES, RESET',
-      check: () => ({ payload: { key: s.key }, sig: '' }),
+      check: () => ({ payload: { key: s.key, was: s.value }, sig: '' }),
       run: (p, op) => api('POST', 'settings/reset', { ...p, op }),
+      conflict: settingChanged,
       done(r) {
         route(true);
         if (r.other) return `${m.title} was reset, and changed since: look at its value now.`;

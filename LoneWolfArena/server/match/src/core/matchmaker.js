@@ -23,7 +23,8 @@
 //
 // THE MAP (maps.js). An ask says which maps its phone has; a room is played on the first map of its
 // mode's list (the host's, else the code's own) that every phone in it has, and a seat on another
-// map than the first arena names it (map). A paid room keeps the map it was made on, by its first
+// map than the first arena names it (map). A custom room is played on the map its host picked (its
+// rules' map), when that map is open here (the host's `open`) and all its phones have it. A paid room keeps the map it was made on, by its first
 // player's phone: another player whose phone has not got it updates first ("version").
 //
 // A HOST THAT CAN BE FULL answers two more questions (the Node host with MATCH_FULL_AT: node/
@@ -61,6 +62,8 @@ export const MM = {
   BLOCKED_MAX: 200,          // accounts in an ask's block list (the game keeps so many blocks at most; wa-api reads this)
   FRIENDS_MAX: 50,           // accounts in an ask's friends-only list (the games keep 50 friends at most)
   STARTS: 8,                 // with lists in a bucket: the oldest groups a room is tried around, each ask
+  LOOKED: 24,                // DUO, SQUAD: the groups two full sides are looked for among, going back over the choices ...
+  STEPS: 400,                // ... in so many steps at most around each of them
 };
 
 // players a side and sides of the quick modes (BR: every group its own side)
@@ -187,7 +190,8 @@ export class Matchmaker {
   /**
    * host: { now() ms, roomId(prefix) a fresh unique room id, code() a fresh 6-digit code,
    * make(config) makes the room (core/room.js's config) }; maps: its own list of a mode's maps
-   * ({mode: [map, ...]}, maps.js MAPS_OF_MODE without it); and, for a host that can be full:
+   * ({mode: [map, ...]}, maps.js MAPS_OF_MODE without it); open: the maps the host of a custom room
+   * may pick here (the first arena alone without it); and, for a host that can be full:
    * fits(mode, n) whether a room of n players can be made now, full(mode, n) whether a new search
    * for one is turned away; and back: true for a host that says of every room good(id) or drop(id):
    * a lobby whose START got no room is then there again. duelGun: 'deal' and the guns of a quick
@@ -195,6 +199,7 @@ export class Matchmaker {
    */
   constructor(host) {
     this.host = host;
+    this.open = host.open ?? [FIRST_MAP];
     this.buckets = new Map();        // bucket key -> Map account -> waiting entry
     this.where = new Map();          // account -> the bucket key it waits in
     this.seats = new Map();          // account -> {room, slot, team, mode, map, q, until}
@@ -390,8 +395,12 @@ export class Matchmaker {
     if (units.length === 0) return;
     if (a.mode === MODE.BR) return this._formBr(key, b, units, a, now);
     const size = SHAPE[a.mode];
-    for (const first of this._starts(units, a)) {
-      const sides = this._sides(units, first, size);
+    const starts = this._starts(units, a);
+    const looked = size > 1 ? this._looked(units, size) : [];
+    const around = size > 1 ? [...new Set([...looked.map((u) => u.at), ...starts])].sort((x, y) => x - y) : starts;
+    for (const first of around) {
+      const sides = (starts.includes(first) ? this._sides(units, first, size) : null)
+        ?? (size > 1 ? this._sidesOf(looked, units[first], size) : null);
       if (!sides) continue;
       if (this._noRoom(a.mode, 2 * size)) return;                    // (they wait on, in their order)
       const players = seatsOf(sides.map((s) => s.map((e) => ({ account: e.account, q: e.q }))));
@@ -435,6 +444,53 @@ export class Matchmaker {
       }
     }
     return null;
+  }
+
+  /**
+   * The groups _sidesOf looks among, oldest first, MM.LOOKED at most: of those without a list the oldest of each
+   * size, as many as one room can hold (more of them never help), then the oldest of the others.
+   */
+  _looked(units, size) {
+    const n = [0, 0, 0, 0, 0];
+    const out = units.filter((u) => !u.picky && ++n[u.size] <= Math.floor((2 * size) / u.size));
+    for (const u of units) {
+      if (out.length >= MM.LOOKED) break;
+      if (u.picky) out.push(u);
+    }
+    return out.sort((x, y) => x.at - y.at);
+  }
+
+  /**
+   * Two full sides with the group first and groups that came after it, or null: where _sides keeps every choice,
+   * this one goes back over them (a group on the other side, or left out), the older groups first. Every group stays
+   * whole, and none is put with one it may not meet.
+   */
+  _sidesOf(looked, first, size) {
+    const rest = looked.filter((u) => u.at > first.at);
+    const sides = [[first], []];
+    const n = [first.size, 0];
+    const taken = [first];
+    let steps = MM.STEPS;
+    const fill = (i, left) => {
+      if (n[0] === size && n[1] === size) return true;
+      if (i >= rest.length || n[0] + n[1] + left < 2 * size || --steps < 0) return false;
+      const u = rest[i];
+      if (this._fits(u, taken, taken.some((x) => x.picky))) {
+        for (let t = 0; t < 2; t++) {
+          if (n[t] + u.size > size || (t === 1 && n[0] === n[1])) continue;   // (two sides as full as each other: one try)
+          sides[t].push(u);
+          n[t] += u.size;
+          taken.push(u);
+          if (fill(i + 1, left - u.size)) return true;
+          sides[t].pop();
+          n[t] -= u.size;
+          taken.pop();
+        }
+      }
+      return fill(i + 1, left - u.size);
+    };
+    if (!fill(0, rest.reduce((s, u) => s + u.size, 0))) return null;
+    return sides.map((s) => s.flatMap((x) => x.members));
   }
 
   _formBr(key, b, units, a, now) {
@@ -613,7 +669,8 @@ export class Matchmaker {
     const mode = modeOfSides(sides[0].length, sides[1].length);
     if (this._noRoom(mode, players.length)) return { ok: false, err: 'full' };       // (the lobby and its code stay)
     const room = this.host.roomId(PREFIX.custom);
-    const map = this._mapOf(mode, ordered.map((m) => m.maps));
+    const phones = ordered.map((m) => m.maps), picked = c.rules?.map;
+    const map = this.open.includes(picked) && phones.every((maps) => maps.includes(picked)) ? picked : this._mapOf(mode, phones);
     this._make({ id: room, mode, map, teams: 2, maxPlayers: players.length, numbers: c.numbers, players, rules: c.rules });
     this._dropCode(c);
     if (this.host.back) this.starting.set(room, c);

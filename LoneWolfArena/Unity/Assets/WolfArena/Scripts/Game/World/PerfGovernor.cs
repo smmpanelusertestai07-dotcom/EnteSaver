@@ -279,6 +279,8 @@ namespace WolfArena.Game.World
             StopProbe();
             if (phase == FIGHT)
                 TheFightEnds();                  // (left in the middle of a fight)
+            if (ReferenceEquals(lowers, this))
+                lowers = null;                   // (left in the middle of a break)
         }
 
         /// _process. The real time between frames: Engine.time_scale (the checks speed matches up with it) does not
@@ -384,10 +386,18 @@ namespace WolfArena.Game.World
             BetweenRounds(frame);
         }
 
+        /// The level goes down in the break that is on: it has been said, and the picture or two that take long for it come while
+        /// the screen with the scores is dark (HUD.BreakShade; in every other break the hall is seen behind them).
+        public static bool LowersInThisBreak => lowers != null && lowers.phase == BREAK;
+
+        static PerfGovernor lowers;
+
         /// The fight's pictures stayed too slow, whatever the 3D scale: between two rounds the match says so, then the level goes
         /// down, once a match (SlowPictures).
         void BetweenRounds(double frame)
         {
+            if (phase != BREAK && ReferenceEquals(lowers, this))
+                lowers = null;
             breakT = phase == BREAK ? breakT + frame : 0.0;
             SlowPictures.Act act = phase == BREAK ? slow.InTheBreak(breakT)
                 : phase == PREP ? slow.BeforeTheRound() : SlowPictures.Act.Nothing;
@@ -400,6 +410,7 @@ namespace WolfArena.Game.World
             string level = LevelName(Auto.Graphics), under = LevelName(Auto.LevelUnder());
             if (act == SlowPictures.Act.Say)
             {
+                lowers = this;
                 Say?.Invoke("GRAPHICS GO DOWN TO " + under, level + " IS TOO SLOW ON THIS PHONE");
                 return;
             }

@@ -571,6 +571,19 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
+        public void QuitInTheLastMomentOfThePrepCountsNothing()
+        {
+            Arena a = NewTeam(2);
+            a.PrepLeft = 0.1;
+            a.RecordLeft();
+            a.HoldForLeave();
+            TickFor(a, 1.0);                // (the lobby loads)
+            Assert.That(a.Phase, Is.EqualTo(ArenaPhase.Prep), "no fight begins behind the page");
+            Assert.That(a.Counted, Is.False);
+            Assert.That(GV.Int(game.Profile.Get("matches", 0L)), Is.EqualTo(0L), "nothing counted, as the page said");
+        }
+
+        [Test]
         public void TheDecisionsAreTakenForThisRoundOnly()
         {
             Arena a = NewTeam(2);

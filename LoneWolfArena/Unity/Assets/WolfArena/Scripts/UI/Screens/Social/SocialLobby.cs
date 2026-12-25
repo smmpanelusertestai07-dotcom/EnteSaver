@@ -95,11 +95,21 @@ namespace WolfArena.UI
             Under(Voice);
             Link.GroupChanged += Team.OnGroupChanged;
             Link.GroupChanged += Chat.WatchGroup;
+            Link.GroupEmoteFrom += OnGroupEmote;
             Link.StartLobby();
             Team.OnGroupChanged();          // (a group from before this lobby: back from a match)
             Chat.WatchGroup();
             if (Restore()?.Notice == true)
                 welcomeDue = true;
+        }
+
+        void OnGroupEmote(int emote, string id) => Env.ShowEmote?.Invoke(id, emote);
+
+        /// <summary>The own man makes emote `emote` in the lobby: the friends of the group see it on his figure there.</summary>
+        public void TellEmote(int emote)
+        {
+            if (ready)
+                Link.SendGroupEmote(emote);
         }
 
         /// <summary>A control of the lobby itself goes under the window that is open already: back from a custom room's match the
@@ -169,6 +179,7 @@ namespace WolfArena.UI
             Group.Disconnect();
             Link.GroupChanged -= Team.OnGroupChanged;
             Link.GroupChanged -= Chat.WatchGroup;
+            Link.GroupEmoteFrom -= OnGroupEmote;
             Profile.OnLobbyExit();
             Panel.Unbuild();
             Team.Unbuild();
@@ -179,9 +190,14 @@ namespace WolfArena.UI
             Rooms.Exit(Env.GameCloud?.Invoke());   // (a public room's card and the live list go with the lobby)
         }
 
-        /// <summary>LobbyNet.toast: a notice at the top of the lobby (a newer one takes its place).</summary>
+        /// <summary>LobbyNet.toast: a notice at the top of the lobby (a newer one takes its place). Its tap never takes a coins page
+        /// away (an order may be on it): what it would open waits.</summary>
         public UiButton Toast(string text, string caption, Action onTap, string iconName = "v_player", float top = SocialKit.TOAST_TOP) =>
-            SocialKit.Toast(ToastSlot, Dialogs.Root, text, caption, onTap, iconName, top);
+            SocialKit.Toast(ToastSlot, Dialogs.Root, text, caption, () =>
+            {
+                if (!PopupFrames.IsCoins(Dialogs.Modal))
+                    onTap?.Invoke();
+            }, iconName, top);
 
         /// <summary>Audio.play(name, db, pitch).</summary>
         public void Play(string sound, double db, double pitch = 1.0)

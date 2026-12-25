@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Map;
 
 namespace WolfArena.Server
 {
@@ -55,6 +56,10 @@ namespace WolfArena.Server
         public bool Public = true;
         public long Fee;
         public bool Paid;
+        /// <summary>The hall picked for a free room (Core.Rules.Map.Maps).</summary>
+        public int Hall = Maps.First;
+        /// <summary>The hall the room is played in: a paid one's is the first, which every version of the game has.</summary>
+        public int HallPlayed => Paid ? Maps.First : Hall;
 
         /// <summary>The names of RoomRules's stepped rules, in the grid's order.</summary>
         public static readonly string[] STEPS = { "rounds", "hp", "speed", "jump" };
@@ -176,6 +181,8 @@ namespace WolfArena.Server
             GDict r = (GDict)GV.Deep(Rules);
             string clean = RoomRules.CleanName(Name);
             r["name"] = clean != "" ? clean : RoomRules.DefaultName(playerName);
+            if (HallPlayed != Maps.First)
+                r[RoomRules.MAP] = (long)HallPlayed;
             return r;
         }
 

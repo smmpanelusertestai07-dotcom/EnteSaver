@@ -75,6 +75,7 @@ namespace WolfArena.Game.Bay
         {
             Root = new GameObject("Monsoon Bay") { layer = Layers.World };
             Root.transform.SetParent(parent, false);
+            GameMaps.Style(WolfArena.Core.Rules.Map.Maps.First);     // (not the colours of the hall played before)
             MapLook.Apply();
             look = true;
             var sun = new GameObject("Sun") { layer = Layers.World };

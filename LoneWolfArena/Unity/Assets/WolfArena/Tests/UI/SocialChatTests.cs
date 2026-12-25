@@ -3,6 +3,8 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Map;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
 using WolfArena.Server;
@@ -234,6 +236,12 @@ namespace WolfArena.UI.Tests
             social.Chat.Send();
             Assert.That(NoteText, Is.EqualTo("TYPE A MESSAGE FIRST"));
             Assert.That(social.Chat.Note.style.color.value, Is.EqualTo(UiKit.ACCENT));
+            // [Unity only] something was typed, but no letter a chat can carry
+            kit.Link.SendWhy = "EMPTY";
+            social.Chat.Field.Text = "\u0928\u092E\u0938\u094D\u0924\u0947";
+            social.Chat.Send();
+            Assert.That(NoteText, Is.EqualTo(SocialChat.ONLY_LETTERS));
+            Assert.That(NetChat.Clean(SocialChat.ONLY_LETTERS, 200), Does.Contain("KAISE HO"), "what it says to write can be sent");
             var why = new Dictionary<string, string>
             {
                 ["WAIT"] = "ONE MESSAGE A SECOND",
@@ -399,6 +407,41 @@ namespace WolfArena.UI.Tests
             }
         }
 
+        /// <summary>[Unity only] The ticket names the hall its room is played in once the list of rooms has said it, and keeps it.</summary>
+        [Test]
+        public void ATicketNamesItsRoomsOwnHall()
+        {
+            var rooms = new FakeRoomsLink();
+            IRoomsLink was = RoomsHooks.Link;
+            RoomsHooks.Link = rooms;
+            try
+            {
+                kit.Link.Chats[ann] = new List<object> { Msg(kit.Env.Now - 60, false, RoomTexts.ShareRoom("482914", true, "1234")) };
+                social.Chat.Open(ann, "ANN", "");
+                string[] Words()
+                {
+                    var ci = new RecordingCanvas { Size = new Vector2(372f, 96f) };
+                    social.Chat.List.Q<VisualElement>("ChatTicket").Q<Canvas2D>().DrawTo(ci);
+                    return ci.Calls.FindAll(c => c.Op == "draw_string").ConvertAll(c => (string)c["text"]).ToArray();
+                }
+                Assert.That(Words(), Is.EqualTo(new[] { "CUSTOM ROOM", "ROOM 482914" }), "not on the list: nobody here knows its hall");
+                var card = new GDict { ["code"] = "482914", ["id"] = ann, ["filled"] = 1L, ["total"] = 2L, ["sv"] = 9L };
+                rooms.Listed.Add(card);
+                social.Process(0.6);
+                Assert.That(Words(), Is.EqualTo(new[] { "CUSTOM ROOM", "CARGO CAGE", "ROOM 482914  \u00B7  1 OF 2" }));
+                card["full_rules"] = new GDict { [RoomRules.MAP] = (long)Maps.CoachShed };
+                social.Process(0.6);
+                Assert.That(Words(), Is.EqualTo(new[] { "CUSTOM ROOM", "COACH SHED", "ROOM 482914  \u00B7  1 OF 2" }), "only the hall is another");
+                rooms.Listed.Clear();
+                social.Process(0.6);
+                Assert.That(Words(), Is.EqualTo(new[] { "CUSTOM ROOM", "COACH SHED", "ROOM 482914" }), "off the list: its hall stays");
+            }
+            finally
+            {
+                RoomsHooks.Link = was;
+            }
+        }
+
         [Test]
         public void TimeText_TodayYesterdayOrTheDate()
         {
@@ -426,6 +469,23 @@ namespace WolfArena.UI.Tests
             Assert.That(SocialChat.TimeText(1765756800, now, -18000), Is.EqualTo("YESTERDAY 19:00"));
             Assert.That(SocialChat.TimeText(1765713600, now, 0), Is.EqualTo("YESTERDAY 12:00"));
             Assert.That(SocialChat.TimeText(1000000000000000, 1000000000000000, 0), Is.EqualTo("TODAY 01:46"));
+        }
+
+        [Test]
+        public void TheListOfFriends_CountsWhatIsUnreadInWholeNumbers()
+        {
+            string bob = Id("bob");
+            kit.Game.AddFriend(bob, "BOB");
+            kit.Link.UnreadBy[bob] = 1;
+            social.Chat.Open(ann, "ANN", "");
+            var row = InChat<UiButton>("ChatPerson_" + SocialTexts.FriendCode(bob)).Q<Canvas2D>();
+            row.Size = new Vector2(240f, 60f);
+            row.PixelsPerPoint = 1f;
+            row.Rebuild();
+            var words = new List<string>();
+            foreach (var t in row.Geometry.Texts)
+                words.Add(t.Text);
+            Assert.That(words, Is.EquivalentTo(new[] { "BOB", "1" }));
         }
 
         [Test]
@@ -604,18 +664,26 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
-        public void NoKey_WantsThePlayerCards_WhileOpen()
+        public void NoKey_WantsTheFriendsPlayerCard_WhileOpen()
         {
             kit.Link.Keys.Remove(ann);
             social.Chat.Open(ann, "ANN", "");
-            Assert.That(kit.Link.DirectoryCalls, Does.Contain("start chat"), "the friend's key comes with their card");
+            // (every player's card was asked for here: the friend's own could be dropped among them)
+            Assert.That(kit.Link.CardAsks, Is.EqualTo(new[] { ann }), "the friend's key comes with their card, theirs alone");
+            Assert.That(kit.Link.DirectoryCalls, Is.Empty, "nobody else's");
             dialogs.CloseModal();
             social.Process(0.016);
-            Assert.That(kit.Link.DirectoryCalls, Does.Contain("stop chat"), "closed: not wanted any more");
-            kit.Link.Keys[ann] = "PUBLIC KEY";
-            kit.Link.DirectoryCalls.Clear();
+            Assert.That(kit.Link.CardAsks, Is.EqualTo(new[] { ann, "" }), "closed: not wanted any more");
+            // another page asked for somebody else meanwhile: that ask stays
             social.Chat.Open(ann, "ANN", "");
-            Assert.That(kit.Link.DirectoryCalls, Does.Not.Contain("start chat"), "a known key wants nothing");
+            dialogs.CloseModal();
+            kit.Link.AskCard("somebody");
+            social.Process(0.016);
+            Assert.That(kit.Link.CardAsks[kit.Link.CardAsks.Count - 1], Is.EqualTo("somebody"));
+            kit.Link.Keys[ann] = "PUBLIC KEY";
+            kit.Link.CardAsks.Clear();
+            social.Chat.Open(ann, "ANN", "");
+            Assert.That(kit.Link.CardAsks, Is.Empty, "a known key wants nothing");
         }
 
         [Test]

@@ -184,13 +184,22 @@ namespace WolfArena.UI.Tests
         {
             Assert.That(w.InfoName.text, Is.EqualTo(title), why + ": the info strip's name");
             Assert.That(w.InfoDesc.text, Is.EqualTo(line), why + ": its line");
-            Assert.That(w.InfoState.text, Is.EqualTo(equipped ? "EQUIPPED" : ""), why + ": its mark");
-            Assert.That(w.Tag.text, Is.EqualTo(title), why + ": the tag by the hero");
+            Assert.That(Said(w, title), Is.EqualTo(1 + (w.Kind == "outfit" ? 1 : 0)), why + ": its name in the strip and on its card, nowhere else");
+            Assert.That(Said(w, "EQUIPPED"), Is.EqualTo(equipped ? 1 : 0), why + ": EQUIPPED once, on the button");
             var equip = w.EquipButton;
             Assert.That(Caption(equip), Is.EqualTo(equipped ? "EQUIPPED" : "EQUIP"), why + ": EQUIP");
             Assert.That(equip.Disabled, Is.EqualTo(equipped), why + ": a grey EQUIPPED does nothing");
-            Assert.That(equip.HeroStyle, Is.EqualTo(equipped ? "dark" : "primary"), why);
+            Assert.That(equip.HeroStyle, Is.EqualTo(equipped ? "worn" : "primary"), why);
+            Assert.That(UiLayout.IsVisible(equip.Q("WornTick")), Is.EqualTo(equipped), why + ": the tick before EQUIPPED");
             Assert.That(((Label)UiKit.Child(equip, "Caption")).style.color.value, Is.EqualTo(equipped ? UiKit.TEXT_DIM : UiKit.INK), why);
+        }
+
+        // how many labels of the page say `words`
+        static int Said(Wardrobe w, string words)
+        {
+            int n = 0;
+            w.Layer.Query<Label>().ForEach(l => n += string.Equals(l.text, words, StringComparison.Ordinal) ? 1 : 0);
+            return n;
         }
 
         bool Saved(string key, string value)
@@ -220,9 +229,9 @@ namespace WolfArena.UI.Tests
             bool note = false;
             layer.Query<Label>().ForEach(l => note |= string.Equals(l.text, "EVERYTHING IS FREE AND UNLOCKED", StringComparison.Ordinal));
             Assert.That(note, Is.True, "the note top left");
-            Assert.That(layer.Q<UiButton>("BackButton").text, Is.EqualTo("BACK"));
+            Assert.That(layer.Q<UiButton>("BackButton"), Is.Null, "one main button: the X and Android's back leave");
             Assert.That(layer.Q<UiButton>("EquipButton"), Is.SameAs(w.EquipButton));
-            Assert.That(layer.Q<Label>("WardrobeTag"), Is.SameAs(w.Tag));
+            Assert.That(layer.Q("WardrobeTag"), Is.Null, "nothing lies over his shoes");
             // the categories down the left, OUTFIT open
             var tabs = layer.Q("WardTabs");
             Assert.That(tabs.childCount, Is.EqualTo(4), "what he wears, and his emotes (this game's own list: WardrobeEmotes.cs)");
@@ -253,7 +262,6 @@ namespace WolfArena.UI.Tests
             Assert.That(Item(w, "Bundle_phantom").Q<Label>().text, Is.EqualTo("VOID PHANTOM"), "its name on the strip");
             Assert.That(w.PreviewBundle, Is.EqualTo("default"));
             AssertShown(w, "ROOKIE", "The classic starter look.", true, "the equipped outfit");
-            Assert.That(w.Tag.BorderColor, Is.EqualTo(WardrobeRules.OutfitColor("default")), "the tag's edge in the outfit's colour");
             Assert.That(w.DragAllowed(), Is.True, "a drag right of the items turns the hero");
             w.Open();
             Assert.That(w.Layer, Is.SameAs(layer), "open once");
@@ -262,7 +270,7 @@ namespace WolfArena.UI.Tests
 
         // ------------------------------------------------------------------ outfits
 
-        /// The strip under the items is the kit's card over the page's ink: its name, its mark EQUIPPED and its line read on it.
+        /// The strip under the items is the kit's card over the page's ink: its name and its line read on it.
         [Test]
         public void TheInfoStripsWordsReadOnIt()
         {
@@ -271,7 +279,6 @@ namespace WolfArena.UI.Tests
             {
                 Color head = PaletteTests.Over(WardrobeRules.INFO_HEAD, under), body = PaletteTests.Over(WardrobeRules.INFO_BODY, under);
                 Assert.That(PaletteTests.Contrast(w.InfoName.style.color.value, head), Is.GreaterThanOrEqualTo(4.5), "the name");
-                Assert.That(PaletteTests.Contrast(w.InfoState.style.color.value, head), Is.GreaterThanOrEqualTo(4.5), "EQUIPPED");
                 Assert.That(PaletteTests.Contrast(w.InfoDesc.style.color.value, body), Is.GreaterThanOrEqualTo(4.5), "the line");
             }
         }
@@ -293,7 +300,6 @@ namespace WolfArena.UI.Tests
             Assert.That(blaze.ButtonPressed, Is.True);
             Assert.That(Item(w, "Bundle_default").ButtonPressed, Is.False, "one shown at a time (the button group)");
             AssertShown(w, "BLAZE RUNNER", "White hood, orange fire. Always first in.", false, "a card not equipped");
-            Assert.That(w.Tag.BorderColor, Is.EqualTo(WardrobeRules.OutfitColor("blaze")));
             Assert.That(game.Profile["bundle"], Is.EqualTo("default"), "nothing saved before EQUIP");
             blaze.EmitPressed();
             Assert.That(blaze.ButtonPressed, Is.True, "a shown card stays pressed");
@@ -305,7 +311,7 @@ namespace WolfArena.UI.Tests
             AssertShown(w, "BLAZE RUNNER", "White hood, orange fire. Always first in.", true, "EQUIP");
             Assert.That(stage.Calls, Is.Empty, "it stays on");
             // leaving keeps it on: the lobby's own pose again, the camera back
-            w.Layer.Q<UiButton>("BackButton").EmitPressed();
+            w.Layer.Q<UiButton>("WardrobeClose").EmitPressed();
             Assert.That(stage.Calls, Is.EqualTo(new[] { "pose:lobby_stance", "lobby:cheer", "camera:main" }));
             Assert.That(w.IsOpen, Is.False);
             Assert.That(Wardrobe.IsOpenOn(view), Is.False);
@@ -338,11 +344,11 @@ namespace WolfArena.UI.Tests
             Assert.That(game.Profile["bundle"], Is.EqualTo("default"));
             Assert.That(files.Exists(GameState.PROFILE_PATH), Is.False, "nothing saved");
             Assert.That(UiLayout.IsVisible(view.MainUi), Is.True);
-            // BACK the same
+            // Android's back the same
             view.OpenWardrobe();
             Item(w, "Bundle_strike").EmitPressed();
             stage.Calls.Clear();
-            w.Layer.Q<UiButton>("BackButton").EmitPressed();
+            view.GoBack();
             Assert.That(stage.Calls, Is.EqualTo(new[] { "wear:default", "pose:lobby_hip", "lobby:cheer", "camera:main" }));
             Assert.That(view.Q("Wardrobe"), Is.Null);
         }
@@ -361,7 +367,6 @@ namespace WolfArena.UI.Tests
                 foreach (var b in w.Items)
                     Assert.That(b.ButtonPressed, Is.EqualTo(b.name == "Bundle_" + shown.Id), saved + ": " + b.name);
                 AssertShown(w, shown.Name, shown.Line, true, saved);
-                Assert.That(w.Tag.BorderColor, Is.EqualTo(WardrobeRules.OutfitColor(shown.Id)));
                 w.Equip();
                 Assert.That(game.Profile["bundle"], Is.EqualTo(saved), "nothing to equip: the save stays");
                 stage.Calls.Clear();
@@ -397,7 +402,6 @@ namespace WolfArena.UI.Tests
                 Assert.That(b.ButtonPressed, Is.EqualTo(b.name == "Pose_stance"), b.name);
             }
             AssertShown(w, "STAND TALL", "Tall and calm, eyes front.", true, "the game's own pose equipped");
-            Assert.That(w.Tag.BorderColor, Is.EqualTo(UiKit.ACCENT), "a pose's tag edge is yellow");
             Assert.That(stage.Calls, Is.EqualTo(new[] { "camera:wardrobe" }), "a category alone plays nothing");
             stage.Calls.Clear();
             Item(w, "Pose_lobby_hip").EmitPressed();
@@ -576,11 +580,13 @@ namespace WolfArena.UI.Tests
             Assert.That(drag.Down(view, 3, At(0.4f, 0.05f), VIEW), Is.False, "the top bar");
             Assert.That(drag.Pointer, Is.EqualTo(HeroDrag.NONE));
             Assert.That(HeroDrag.InZone(view, new Vector2(0.4f * VIEW.x, 0.5f * VIEW.y), VIEW), Is.True, "Lobby.InDragZone");
-            // WARDROBE's while it is open: right of the items (x over 0.62, y 0.1 to 0.68 from the top)
+            // WARDROBE's while it is open: right of the items (x over 0.62, y 0.1 to 0.86 from the top)
             view.BottomBar.Q<UiButton>("BundlesButton").EmitPressed();
             Assert.That(Wardrobe.IsOpenOn(view), Is.True);
             Assert.That(drag.Down(view, 3, At(0.4f, 0.5f), VIEW), Is.False, "the items");
-            Assert.That(drag.Down(view, 3, At(0.64f, 0.8f), VIEW), Is.False, "EQUIP, BACK and the tag");
+            Assert.That(drag.Down(view, 3, At(0.9f, 0.9f), VIEW), Is.False, "EQUIP");
+            Assert.That(drag.Down(view, 3, At(0.78f, 0.82f), VIEW), Is.True, "at his shoes");
+            drag.Up(3);
             Assert.That(drag.Down(view, 3, At(0.9f, 0.3f), VIEW), Is.True, "right of the items");
             drag.Up(3);
             Assert.That(drag.Down(view, 3, At(0.64f, 0.3f), VIEW), Is.True);
@@ -821,62 +827,54 @@ namespace WolfArena.UI.Tests
             Assert.That(on.yMax, Is.LessThanOrEqualTo(sight.yMax + 0.01f), why + ": its bottom");
         }
 
+        /// A card shows the clothes: the upper half of the outfit's picture over the whole card, one glow of its colour behind it, the
+        /// name strip and the colour's bar on its foot.
         [Test]
-        public void ACardIsDrawnAsLobbyWardrobesBundleCard()
+        public void ACardShowsTheClothesOverTheWholeCard()
         {
             var portrait = Tex("portrait");
             var glow = Tex("glow");
-            var pool = Tex("pool");
             try
             {
                 Color rc = WardrobeRules.OutfitColor("blaze");
                 var s = WardrobeRules.CARD_SIZE;
                 var ci = new RecordingCanvas { Size = s };
-                Wardrobe.DrawCard(ci, rc, portrait, glow, pool, true, true, false);
-                AssertOps(ci, "draw_rect", "draw_texture_rect", "draw_texture_rect", "draw_rect", "draw_texture_rect", "draw_rect", "draw_rect",
-                    "draw_rect", "draw_colored_polygon", "draw_polyline");
+                Wardrobe.DrawCard(ci, rc, portrait, glow, true, true, false);
+                AssertOps(ci, "draw_rect", "draw_texture_rect", "draw_texture_rect_region", "draw_rect", "draw_rect", "draw_rect", "draw_colored_polygon",
+                    "draw_polyline");
                 var c = ci.Calls;
                 Assert.That(c[0]["rect"], Is.EqualTo(new Rect(Vector2.zero, s)));
                 Assert.That(c[0]["color"], Is.EqualTo(WardrobeRules.ITEM_BG));
                 Assert.That(c[1]["texture"], Is.SameAs(glow));
-                Assert.That(c[1]["rect"], Is.EqualTo(new Rect(0f, 0f, s.x, s.y - 46f)), "the glow inside the card, over the strip");
-                Assert.That(c[2]["texture"], Is.SameAs(pool));
-                Assert.That(c[2]["rect"], Is.EqualTo(new Rect(s.x * 0.12f, s.y * 0.62f, s.x * 0.76f, s.y * 0.2f)), "the pool at the feet");
-                Assert.That(c[3]["rect"], Is.EqualTo(new Rect(0f, 0f, s.x, s.y * 0.5f)));
-                Assert.That(c[3]["color"], Is.EqualTo(new Color(1f, 1f, 1f, 0.02f)));
-                Assert.That(c[4]["texture"], Is.SameAs(portrait));
-                Assert.That(c[4]["rect"], Is.EqualTo(new Rect(22.5f, 8f, 123f, 164f)), "3:4, 58 px shorter than the card, centred");
-                Assert.That(c[5]["rect"], Is.EqualTo(new Rect(0f, 170f, 168f, 48f)));
-                Assert.That(c[5]["color"], Is.EqualTo(new Color(0f, 0f, 0f, 0.6f)), "the name strip");
-                Assert.That(c[6]["rect"], Is.EqualTo(new Rect(0f, 217f, 168f, 5f)));
-                Assert.That(c[6]["color"], Is.EqualTo(rc), "the outfit's colour bar");
-                Assert.That(c[7]["rect"], Is.EqualTo(new Rect(1.5f, 1.5f, 165f, 219f)));
-                Assert.That((c[7]["color"], c[7]["filled"], c[7]["width"]), Is.EqualTo(((object)UiKit.ACCENT, (object)false, (object)3f)), "equipped: yellow");
-                Assert.That(c[8]["points"], Is.EqualTo(new[] { new Vector2(168f, 183f), new Vector2(168f, 217f), new Vector2(134f, 217f) }),
+                Assert.That(c[1]["rect"], Is.EqualTo(new Rect(Vector2.zero, s)), "one glow, inside the card");
+                Assert.That(c[2]["texture"], Is.SameAs(portrait));
+                Assert.That(c[2]["rect"], Is.EqualTo(new Rect(Vector2.zero, s)), "the picture over the whole card");
+                Assert.That(c[3]["rect"], Is.EqualTo(new Rect(0f, 120f, 168f, 36f)), "the name strip on its foot");
+                Assert.That(c[4]["rect"], Is.EqualTo(new Rect(0f, 151f, 168f, 5f)));
+                Assert.That(c[4]["color"], Is.EqualTo(rc), "the outfit's colour bar");
+                Assert.That(c[5]["rect"], Is.EqualTo(new Rect(1.5f, 1.5f, 165f, 153f)));
+                Assert.That((c[5]["color"], c[5]["filled"], c[5]["width"]), Is.EqualTo(((object)UiKit.ACCENT, (object)false, (object)3f)), "equipped: teal");
+                Assert.That(c[6]["points"], Is.EqualTo(new[] { new Vector2(168f, 117f), new Vector2(168f, 151f), new Vector2(134f, 151f) }),
                     "the tick on the bar's corner, 34");
                 // shown, hovered, neither (never over an equipped card)
                 ci.Clear();
-                Wardrobe.DrawCard(ci, rc, portrait, glow, pool, false, true, true);
-                Assert.That(ci.Calls.Count, Is.EqualTo(8));
-                Assert.That(ci.Calls[7]["rect"], Is.EqualTo(new Rect(1.5f, 1.5f, 165f, 219f)));
-                Assert.That(ci.Calls[7]["color"], Is.EqualTo(new Color(1f, 1f, 1f, 0.95f)), "shown: white");
+                Wardrobe.DrawCard(ci, rc, portrait, glow, false, true, true);
+                Assert.That(ci.Calls.Count, Is.EqualTo(6));
+                Assert.That(ci.Calls[5]["color"], Is.EqualTo(new Color(1f, 1f, 1f, 0.95f)), "shown: white");
                 ci.Clear();
-                Wardrobe.DrawCard(ci, rc, portrait, glow, pool, false, false, true);
-                Assert.That(ci.Calls[7]["rect"], Is.EqualTo(new Rect(1f, 1f, 166f, 220f)));
-                Assert.That((ci.Calls[7]["color"], ci.Calls[7]["width"]), Is.EqualTo(((object)new Color(1f, 1f, 1f, 0.5f), (object)2f)), "hovered");
+                Wardrobe.DrawCard(ci, rc, portrait, glow, false, false, true);
+                Assert.That((ci.Calls[5]["color"], ci.Calls[5]["width"]), Is.EqualTo(((object)new Color(1f, 1f, 1f, 0.5f), (object)2f)), "hovered");
                 ci.Clear();
-                Wardrobe.DrawCard(ci, rc, portrait, glow, pool, false, false, false);
-                Assert.That(ci.Calls[7]["rect"], Is.EqualTo(new Rect(0.5f, 0.5f, 167f, 221f)));
-                Assert.That((ci.Calls[7]["color"], ci.Calls[7]["width"]), Is.EqualTo(((object)new Color(1f, 1f, 1f, 0.1f), (object)1f)), "a faint edge");
+                Wardrobe.DrawCard(ci, rc, portrait, glow, false, false, false);
+                Assert.That((ci.Calls[5]["color"], ci.Calls[5]["width"]), Is.EqualTo(((object)new Color(1f, 1f, 1f, 0.1f), (object)1f)), "a faint edge");
                 ci.Clear();
-                Wardrobe.DrawCard(ci, rc, null, glow, pool, false, false, false);
-                AssertOps(ci, "draw_rect", "draw_texture_rect", "draw_texture_rect", "draw_rect", "draw_rect", "draw_rect", "draw_rect");
+                Wardrobe.DrawCard(ci, rc, null, glow, false, false, false);
+                AssertOps(ci, "draw_rect", "draw_texture_rect", "draw_rect", "draw_rect", "draw_rect");
             }
             finally
             {
                 UnityEngine.Object.DestroyImmediate(portrait);
                 UnityEngine.Object.DestroyImmediate(glow);
-                UnityEngine.Object.DestroyImmediate(pool);
             }
         }
 

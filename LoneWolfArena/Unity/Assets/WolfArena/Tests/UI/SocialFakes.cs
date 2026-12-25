@@ -59,6 +59,8 @@ namespace WolfArena.UI.Tests
         public readonly List<string> CardAsks = new List<string>();
         public string CardAnswer = "asking";
         public void AskCard(string id) => CardAsks.Add(id);
+        public int CalledOff;
+        public void CallOffAccepted() => CalledOff++;
         public string CardAsked(string id) => id != "" && CardAsks.Count > 0 && CardAsks[CardAsks.Count - 1] == id ? CardAnswer : "";
 
         public bool PeerInMatch(string id) => Peers.Get(id) is GDict p && GV.Truthy(p.Get("im", false));
@@ -202,6 +204,7 @@ namespace WolfArena.UI.Tests
         }
 
         public GDict Group => GroupDict;
+        public GDict RoomRulesNow { get; set; } = new GDict();
         public long SearchFound { get; set; }
         public long SearchNeeded { get; set; }
 
@@ -337,6 +340,17 @@ namespace WolfArena.UI.Tests
         public event Action<string> FriendChatChanged;
         public event Action<string> GroupInvited;
         public event Action GroupChatChanged;
+        public event Action<int, string> GroupEmoteFrom;
+
+        public readonly List<long> SentEmotes = new List<long>();
+
+        public string SendGroupEmote(long emote)
+        {
+            SentEmotes.Add(emote);
+            return SendWhy;
+        }
+
+        public void FireGroupEmote(int emote, string id) => GroupEmoteFrom?.Invoke(emote, id);
 
         public void FirePeers() => PeersChanged?.Invoke();
         public void FireFriends() => FriendsChanged?.Invoke();

@@ -1,0 +1,373 @@
+// tests only: Assets/WolfArena/Tests/UI/CupsPageTests.cs (EditMode, WolfArena.UI.Tests).
+// The page CUPS (new in Unity, design/CUPS.txt): its row on the mode page, the cups' cards, each moment of a cup with its words
+// and its one button, what is asked once more, what a cup with an entry pays, the table and the tree, the way to a match and
+// back, and that the page asks the server again by itself and stands still in between. The words and the acts themselves:
+// CupsRulesTests; the door: CupsMatchTests; every text on every screen: PageTextTests.
+using System.Linq;
+using NUnit.Framework;
+using UnityEngine.TestTools.Constraints;
+using UnityEngine.UIElements;
+using WolfArena.Core;
+using WolfArena.Server;
+using static WolfArena.UI.Tests.FakeCupsLink;
+using Is = UnityEngine.TestTools.Constraints.Is;
+
+namespace WolfArena.UI.Tests
+{
+    public sealed class CupsPageTests
+    {
+        static readonly string[] MONEY = { "ENTRY", "ENTRIES", "PRIZE", "COIN", "DIAMOND", "UPI", "PAY", "WALLET" };
+
+        CupsScreen screen;
+        FakeCupsLink link;
+
+        [SetUp]
+        public void SetUp()
+        {
+            screen = new CupsScreen();
+            link = screen.Link;
+        }
+
+        [TearDown]
+        public void TearDown() => screen.Dispose();
+
+        // ------------------------------------------------------------------ the door in the mode page, the list
+
+        [Test]
+        public void TheRowOnTheModePageIsThereOnlyWhileTheServerHasTheCupsOn()
+        {
+            link.On = false;
+            screen.Lobby.ModeCard.EmitPressed();
+            Assert.That(screen.Find("ModeWay_cups"), Is.Null);
+            Assert.That(screen.Find("ModeWays").childCount, Is.EqualTo(LobbyRules.MODE_WAYS.Count));
+            link.On = true;
+            screen.Lobby.ModeCard.EmitPressed();
+            screen.Settle();
+            Assert.That(screen.Caption("ModeWay_cups"), Is.EqualTo("CUPS"));
+            Assert.That(link.Asked, Is.Empty, "nothing is asked for before he opens it");
+            screen.Tap("ModeWay_cups");
+            Assert.That(screen.Page, Is.Not.Null);
+            Assert.That(screen.Text("PageTitle"), Is.EqualTo("CUPS"));
+        }
+
+        [Test]
+        public void EachCardSaysTheNameTheDayThePlacesAndWhatItCosts()
+        {
+            link.NowMs = START - 24 * 60 * MIN;
+            screen.Open();
+            Assert.That(screen.Texts("CupName"), Is.EqualTo(new[] { "EVENING CUP", "NIGHT CUP", "LATE CUP" }));
+            Assert.That(screen.Texts("CupWhen"), Is.All.StartsWith("TOMORROW "));
+            Assert.That(screen.Texts("CupPlaces"), Is.EqualTo(new[] { "FULL", "1 PLACE LEFT", "15 PLACES LEFT" }));
+            Assert.That(screen.Texts("CupMine").Count, Is.EqualTo(3));
+            Assert.That(screen.Find("Cup_0").Query<Label>().ToList().Select(l => l.text), Does.Contain("FREE"));
+            Assert.That(screen.Find("Cup_1").Query<Label>().ToList().Select(l => l.text), Does.Contain("20"));
+            Assert.That(screen.Page.Cid, Is.EqualTo(FREE), "the first one he is in");
+            screen.Tap("Cup_1");
+            Assert.That(screen.Page.Cid, Is.EqualTo(PAID));
+            Assert.That(screen.Text("CupTitle"), Is.EqualTo("NIGHT CUP"));
+        }
+
+        [Test]
+        public void WhilePaidRoomsAreHiddenSoAreTheCupsWithAnEntry()
+        {
+            link.PaidShown = false;
+            GDict list = Of("list");
+            foreach (object o in (System.Collections.Generic.List<object>)list["list"])
+                ((GDict)o)["me"] = "";
+            link.ListSaid = new CupsAnswer { Ok = true, Data = list, List = CupsData.ListOf(list) };
+            screen.Open();
+            Assert.That(screen.Texts("CupName"), Is.EqualTo(new[] { "EVENING CUP" }));
+            link.ListSaid = Cups("list");
+            screen.Open();
+            Assert.That(screen.Texts("CupName").Count, Is.EqualTo(3), "one he is in stays");
+        }
+
+        [Test]
+        public void NoCupsNoNetAndAFailureAreSaid_ThePageAsksAgainByItself()
+        {
+            link.ListSaid = No("net");
+            screen.Open();
+            Assert.That(screen.Words(), Does.Contain(CupsRules.NO_NET).And.Contain(CupsRules.NO_NET_SUB));
+            screen.After(4);
+            Assert.That(link.Asked.Count(a => a == "list"), Is.EqualTo(1));
+            screen.After(2);
+            Assert.That(link.Asked.Count(a => a == "list"), Is.EqualTo(2));
+            link.ListSaid = No("server_error");
+            screen.Open();
+            Assert.That(screen.Words(), Does.Contain(CupsRules.FAILED));
+            link.ListSaid = No("off", true);
+            screen.Open();
+            Assert.That(screen.Words(), Does.Contain(CupsRules.NO_CUPS));
+            link.ListSaid = Cups("list");
+            screen.After(6);
+            Assert.That(screen.Text("CupTitle"), Is.EqualTo("EVENING CUP"), "there they are");
+        }
+
+        // ------------------------------------------------------------------ what he does
+
+        [Test]
+        public void AFreeCupIsJoinedWithOneTap()
+        {
+            link.Said["join"] = Cup("free_in");
+            screen.Open("free_open");
+            Assert.That(screen.Page.Tab, Is.EqualTo(CupsPage.HOW));
+            Assert.That(screen.Caption("CupAct"), Is.EqualTo("SIGN UP FREE"));
+            Assert.That(screen.Shown("CupLeave"), Is.False);
+            screen.Tap("CupAct");
+            Assert.That(link.Asked, Does.Contain("join 0"));
+            Assert.That(screen.Text("CupHead"), Is.EqualTo("YOU ARE IN"));
+            Assert.That(screen.Shown("CupAct"), Is.False);
+            Assert.That(screen.Shown("CupLeave"), Is.True);
+        }
+
+        [Test]
+        public void ASignUpWithAnEntryIsAskedOnceMoreWithWhatItCosts()
+        {
+            link.Said[""] = PaidOpen();
+            link.Said["join"] = Cup("paid_in");
+            screen.Open("", PAID);
+            Assert.That(screen.Caption("CupAct"), Is.EqualTo("SIGN UP"));
+            screen.Tap("CupAct");
+            Assert.That(screen.Words().Any(w => w.Contains("The entry is 20 coins.")), Is.True);
+            Assert.That(link.Asked, Has.None.StartsWith("join"));
+            screen.Tap("ConfirmCancel");
+            Assert.That(screen.Page.Cid, Is.EqualTo(PAID), "back on its page");
+            Assert.That(link.Asked, Has.None.StartsWith("join"));
+            screen.Tap("CupAct");
+            screen.Tap("ConfirmOk");
+            Assert.That(link.Asked, Does.Contain("join 20"));
+            Assert.That(screen.Text("CupHead"), Is.EqualTo("YOU ARE IN"));
+        }
+
+        [Test]
+        public void LeavingIsAskedOnceMore_AndARefusalIsSaidUnderHisState()
+        {
+            link.Said["leave"] = Cup("free_open");
+            screen.Open("free_in");
+            screen.Tap("CupLeave");
+            Assert.That(link.Asked, Has.None.EqualTo("leave"));
+            screen.Tap("ConfirmOk");
+            Assert.That(link.Asked, Does.Contain("leave"));
+            Assert.That(screen.Caption("CupAct"), Is.EqualTo("SIGN UP FREE"));
+            link.Said["join"] = No("full");
+            screen.Tap("CupAct");
+            Assert.That(screen.Text("CupSub"), Is.EqualTo(CupsRules.ErrorText(CupsRules.JOIN, "full", null, null)));
+            link.Said[""] = Cup("free_open");
+            screen.After(8);
+            Assert.That(screen.Text("CupSub"), Does.StartWith("CHECK IN FROM"), "the refusal goes by itself");
+        }
+
+        [Test]
+        public void CheckInIsOneTap()
+        {
+            link.NowMs = START - 14 * MIN;
+            link.Said["check"] = Cup("free_checked");
+            screen.Open("free_check");
+            Assert.That(screen.Caption("CupAct"), Is.EqualTo("CHECK IN"));
+            screen.Tap("CupAct");
+            Assert.That(link.Asked, Does.Contain("check"));
+            Assert.That(screen.Text("CupHead"), Is.EqualTo("CHECKED IN"));
+        }
+
+        // ------------------------------------------------------------------ what it shows
+
+        [Test]
+        public void AFreeCupsPageHasNoWordAboutMoney()
+        {
+            link.PaidShown = false;
+            GDict list = Of("list");
+            ((System.Collections.Generic.List<object>)list["list"]).RemoveRange(1, 2);
+            link.ListSaid = new CupsAnswer { Ok = true, Data = list, List = CupsData.ListOf(list) };
+            foreach (string moment in new[] { "free_open", "free_check", "free_next", "free_table", "free_over" })
+            {
+                screen.Open(moment);
+                foreach (string tab in new[] { CupsPage.HOW, CupsPage.WHO, CupsPage.MINE, CupsPage.RULES })
+                {
+                    screen.Page.ShowTab(tab);
+                    foreach (string w in screen.Words())
+                        foreach (string money in MONEY)
+                            Assert.That(w.ToUpperInvariant(), Does.Not.Contain(money), moment + " " + tab);
+                }
+                Assert.That(screen.Find("CupPay"), Is.Null);
+            }
+        }
+
+        [Test]
+        public void HowItPaysFollowsTheNumberOfPlayers()
+        {
+            screen.Open("paid_in");
+            var rows = screen.Modal.Query("CupPayRow").ToList();
+            Assert.That(rows.Select(r => string.Join(" ", r.Query<Label>().ToList().Select(l => l.text))), Is.EqualTo(new[] { "1 82 94", "2 44 50" }));
+            Assert.That(screen.Find("CupPayHead").Query<Label>().ToList().Select(l => l.text), Is.EqualTo(new[] { "PLACE", "7 PLAYERS", "8 PLAYERS" }));
+            Assert.That(screen.Text("CupPayIn"), Is.EqualTo("7 ENTRIES OF 20 COINS: 140. THE GAME KEEPS 14, THE REST IS PAID OUT."));
+        }
+
+        [Test]
+        public void TheTableAndTheTreeStandOnTheirTab_HisRowIsTheBrightOne()
+        {
+            screen.Open("free_table");
+            Assert.That(screen.Page.Tab, Is.EqualTo(CupsPage.WHO), "a cup that began opens on its table");
+            Assert.That(screen.Texts("CupRowName"), Is.EqualTo(new[] { "PLAYER", "P1", "P2", "P3", "P4" }));
+            Assert.That(screen.Texts("CupRowPoints"), Is.EqualTo(new[] { "POINTS", "3.5", "0.2", "0.0", "0.0" }));
+            Assert.That(screen.Modal.Query<UiPanel>("CupRow").ToList().Select(r => ((StyleBoxFlat)r.Panel).BorderWidthLeft), Is.EqualTo(new[] { 4, 0, 0, 0 }));
+            screen.Page.ShowTab(CupsPage.MINE);
+            Assert.That(screen.Words(), Does.Contain("AGAINST P2").And.Contain("WON 5 : 2"));
+            screen.Open("paid_third");
+            Assert.That(screen.Modal.Query("CupRound").ToList().Select(c => c.Query("CupNode").ToList().Count), Is.EqualTo(new[] { 4, 2, 2 }), "the last one: the final, and the match for place 3");
+            Assert.That(screen.Words(), Does.Contain("QUARTER-FINALS").And.Contain("SEMI-FINALS").And.Contain("FINAL").And.Contain("PLACE 3").And.Contain("FREE PASS"));
+        }
+
+        [Test]
+        public void TheTwelveRulesAreNumbered()
+        {
+            screen.Open("free_in");
+            screen.Page.ShowTab(CupsPage.RULES);
+            Assert.That(screen.Modal.Query("CupRule").ToList().Count, Is.EqualTo(12));
+        }
+
+        // ------------------------------------------------------------------ his match
+
+        [Test]
+        public void FindMyMatchSaysItEveryFewSeconds_AndGoesToTheDoorByItself()
+        {
+            link.NowMs = START + 15 * MIN;
+            link.Said["ready"] = Cup("free_run");
+            screen.Open("free_run");
+            Assert.That(screen.Caption("CupAct"), Is.EqualTo("FIND MY MATCH"));
+            screen.Tap("CupAct");
+            Assert.That(link.Asked.Count(a => a == "ready"), Is.EqualTo(1));
+            Assert.That(screen.Page.Looking, Is.True);
+            Assert.That(screen.Caption("CupLeave"), Is.EqualTo("STOP"));
+            screen.After(CupsRules.READY_S + 0.1);
+            Assert.That(link.Asked.Count(a => a == "ready"), Is.EqualTo(2));
+            link.NowMs = View("free_next").Next.At;
+            link.Said["ready"] = Cup("free_next");
+            link.Said[""] = Cup("free_next");
+            screen.After(CupsRules.READY_S + 0.1);
+            Assert.That(link.Asked, Does.Contain("door P2 186"));
+            Assert.That(CupsHooks.Played, Is.EqualTo(FREE));
+            Assert.That(screen.Caption("CupAct"), Is.EqualTo("WAITING..."));
+            screen.Tap("CupLeave");
+            Assert.That(link.Asked[link.Asked.Count - 1], Is.EqualTo("leave the door"));
+            Assert.That(CupsHooks.Played, Is.Empty);
+            Assert.That(screen.Caption("CupAct"), Is.EqualTo("PLAY"));
+        }
+
+        static CupView View(string moment) => Cup(moment).View;
+
+        [Test]
+        public void StopEndsTheSearchForAMatch()
+        {
+            link.NowMs = START + 15 * MIN;
+            link.Said["ready"] = Cup("free_run");
+            screen.Open("free_run");
+            screen.Tap("CupAct");
+            screen.Tap("CupLeave");
+            Assert.That(screen.Page.Looking, Is.False);
+            Assert.That(link.Asked[link.Asked.Count - 1], Is.EqualTo("stop"), "the server hears it");
+            link.Asked.Clear();
+            screen.After(20);
+            Assert.That(link.Asked, Is.EqualTo(new[] { "one" }));
+            // the page closed while he waits says it too, once
+            screen.Tap("CupAct");
+            screen.Tap("Close");
+            Assert.That(link.Asked.Count(a => a == "stop"), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void StopWorksWhileACallIsUnderWay_AndItsAnswerDoesNotTakeHimToTheDoor()
+        {
+            link.NowMs = START + 15 * MIN;
+            screen.Open("free_run");
+            link.Hold = true;
+            screen.Tap("CupAct");
+            System.Action<CupsAnswer> ready = link.StepDone;
+            Assert.That(ready, Is.Not.Null, "the call is under way");
+            screen.Tap("CupLeave");
+            Assert.That(screen.Page.Looking, Is.False);
+            Assert.That(link.Asked[link.Asked.Count - 1], Is.EqualTo("stop"));
+            ready(Cup("free_next"));
+            Assert.That(link.Door, Is.Empty);
+            Assert.That(screen.Caption("CupAct"), Is.EqualTo("PLAY"));
+        }
+
+        [Test]
+        public void PlayGoesToTheDoor_WhyNotIsSaid_AClosedPageLeavesIt()
+        {
+            link.NowMs = View("paid_won").Next.At + MIN;
+            link.EnterSaid = LobbyOnline.CUP_GROUP;
+            screen.Open("paid_won");
+            screen.Tap("CupAct");
+            Assert.That(screen.Text("CupSub"), Is.EqualTo(LobbyOnline.CUP_GROUP));
+            Assert.That(CupsHooks.Played, Is.Empty);
+            link.EnterSaid = "";
+            screen.Tap("CupAct");
+            Assert.That(link.Door, Is.EqualTo(View("paid_won").Next.Gid));
+            Assert.That(CupsHooks.Played, Is.EqualTo(PAID));
+            screen.Tap("Close");
+            Assert.That(link.Door, Is.Empty);
+            Assert.That(CupsHooks.Played, Is.Empty);
+        }
+
+        [Test]
+        public void TheDoorThatClosedIsSaid_AndTheCupIsAskedForAgain()
+        {
+            link.NowMs = View("paid_won").Next.At;
+            screen.Open("paid_won");
+            screen.Tap("CupAct");
+            link.Door = "";
+            link.Asked.Clear();
+            link.Said[""] = Cup("paid_lost");
+            LobbyOnline.CupEnded("match_off", "ONLINE MATCHES ARE CLOSED.");
+            Assert.That(screen.Text("CupSub"), Is.EqualTo("ONLINE MATCHES ARE CLOSED."));
+            screen.After(1);
+            Assert.That(link.Asked, Is.EqualTo(new[] { "one" }));
+            Assert.That(screen.Text("CupHead"), Is.EqualTo("YOU ARE OUT"));
+        }
+
+        [Test]
+        public void AfterItsMatchTheCupsPageComesBack()
+        {
+            CupsHooks.Played = PAID;
+            CupsHooks.Back(screen.Lobby);
+            Assert.That(CupsHooks.Played, Is.Empty, "once");
+            CupsHooks.Reopen(screen.Lobby, PAID);       // (what Back has the new lobby do as soon as it is on the screen)
+            screen.Settle();
+            Assert.That(screen.Page?.Cid, Is.EqualTo(PAID));
+            screen.Lobby.Dialogs.Notice("A", "B");
+            CupsHooks.Reopen(screen.Lobby, PAID);
+            Assert.That(screen.Page, Is.Null, "not over a window that is open");
+        }
+
+        // ------------------------------------------------------------------ by itself, and still
+
+        [Test]
+        public void ThePageAsksAgainAsOftenAsTheMomentNeeds_AndIsNotBuiltAgainForTheSameWords()
+        {
+            link.NowMs = START + 15 * MIN;
+            screen.Open("free_table");
+            VisualElement table = screen.Find("CupWho");
+            link.Asked.Clear();
+            screen.After(CupsRules.RUN_S - 1);
+            Assert.That(link.Asked, Is.Empty);
+            GDict later = Of("free_table");
+            later["now"] = START + 16 * MIN;
+            link.Said[""] = With(later);
+            screen.After(1.1);
+            Assert.That(link.Asked, Is.EqualTo(new[] { "one" }));
+            Assert.That(screen.Find("CupWho"), Is.SameAs(table), "only the server's clock went on");
+            link.Said[""] = Cup("free_over");
+            screen.After(CupsRules.RUN_S + 0.1);
+            Assert.That(screen.Text("CupHead"), Is.EqualTo("YOU WON THE CUP"));
+            Assert.That(screen.Page.Tab, Is.EqualTo(CupsPage.WHO), "his tab stays");
+        }
+
+        [Test]
+        public void WhileNothingChangesNothingIsAllocated()
+        {
+            CupsPage page = screen.Open("free_in");
+            page.Follow();
+            Assert.That(() => page.Follow(), Is.Not.AllocatingGCMemory());
+        }
+    }
+}

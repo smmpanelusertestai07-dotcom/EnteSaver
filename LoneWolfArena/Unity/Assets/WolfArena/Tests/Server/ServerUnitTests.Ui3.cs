@@ -247,7 +247,12 @@ namespace WolfArena.Server.Tests
             http.Sent.Clear();
             http.Answer(200, Dict("ok", true, "state", "expired"));
             api.CheckOrders();
-            Assert.That(http.Sent.Count == 1 && api.OpenOrders().Count == 0, Is.True, "orders: an expired one is finished too");
+            // (it was finished here: a payment the bank confirms late was never announced)
+            Assert.That(http.Sent.Count == 1 && api.OpenOrders().Count == 1, Is.True, "orders: an expired one stays open for its day");
+            http.Sent.Clear();
+            http.Answer(200, Dict("ok", true, "state", "failed"));
+            api.CheckOrders();
+            Assert.That(http.Sent.Count == 1 && api.OpenOrders().Count == 0, Is.True, "orders: a failed one is finished");
             http.Sent.Clear();
             api.CheckOrders();
             Assert.That(http.Sent.Count, Is.EqualTo(0), "orders: nothing left to ask");

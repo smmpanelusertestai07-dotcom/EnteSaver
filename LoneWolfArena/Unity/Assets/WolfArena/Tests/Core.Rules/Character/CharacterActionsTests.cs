@@ -62,9 +62,12 @@ namespace WolfArena.Core.Rules.Tests
                     Assert.That(r.M.HoldWeight, Is.EqualTo(1.0), stance + " at " + v + " m/s: both hands");
                     Assert.That(r.M.Loading.Placed, Is.EqualTo(0.0), stance + " at " + v + " m/s: the gun has its own place");
                 }
-                Assert.That(r.M.ArmsUp(), Is.False, "low");
-                Assert.That(r.M.Carry, Is.EqualTo(1.0));
+                bool sneaks = stance == Stance.Crouch && v > 0f;        // (at the shoulder)
+                Assert.That(r.M.ArmsUp(), Is.EqualTo(sneaks), sneaks ? "up" : "low");
+                Assert.That(r.M.Carry, Is.EqualTo(sneaks ? 0.0 : 1.0));
             }
+            r.Tick(1.0, Stance.Crouch);
+            Assert.That(r.M.ArmsUp(), Is.False, "low as he stops");
             r.M.OnFire(r.Now);
             r.Tick(0.1);
             Assert.That(r.M.ArmsUp(), Is.True, "a shot: up again");
@@ -476,7 +479,9 @@ namespace WolfArena.Core.Rules.Tests
                     if (i > 0)
                         most = Math.Max(most, moved);
                 }
-                Assert.That(most, Is.LessThan(0.2), change + " " + after + " pictures in: the share of his pose that changes in one picture");
+                // (into a crouch he goes in a seventh of a second, not a fifth: 0.117 of his pose in a picture by itself)
+                Assert.That(most, Is.LessThan(change == "crouched as he gets up" ? 0.21 : 0.2),
+                    change + " " + after + " pictures in: the share of his pose that changes in one picture");
             }
         }
 

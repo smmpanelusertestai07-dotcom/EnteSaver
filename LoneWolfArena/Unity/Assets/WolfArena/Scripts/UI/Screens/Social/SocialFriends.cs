@@ -598,8 +598,8 @@ namespace WolfArena.UI
             }
         }
 
-        /// <summary>_on_net_invited: a challenge came in: the popup at once, unless the open one is busy (a question
-        /// waiting for its answer, a text being typed): then it shows as soon as that one closes.</summary>
+        /// <summary>_on_net_invited: a challenge came in: the popup at once. Not as Godot (Tools/ported_from/pages.txt): an open
+        /// window is not taken away; a notice says who challenges, and the popup shows when that window closes.</summary>
         void OnInvited(string who)
         {
             if (!InviteTeam().IsEmpty() && !GameState.TEAMS_ONLINE)
@@ -610,18 +610,28 @@ namespace WolfArena.UI
             s.Play("ui_select", 0.0);
             if (GV.Truthy(Game.Settings.Get("vibration", true)))
                 s.Vibrate(250);
-            if (PopupBusy())
-                return;
-            ShowChallenge(who);
+            if (Dialogs.Modal == null)
+                ShowChallenge(who);
+            else
+                s.Toast(SocialTexts.ChallengeText(who, InviteTeam())[1], "TAP TO ANSWER", FromTheNotice, "v_friend_add");
         }
 
-        /// <summary>_popup_busy: the open popup must not be replaced (a confirmation, a text field in use).</summary>
+        /// <summary>The notice over an open window, tapped: the window makes room for the challenge (not a busy one: the challenge
+        /// waits for it).</summary>
+        void FromTheNotice()
+        {
+            if (Link.HasInvite() && !PopupBusy())
+                ShowChallenge(GV.Str(Link.InviteFrom().Get("name", "PLAYER")));
+        }
+
+        /// <summary>_popup_busy: the open popup must not be replaced (a confirmation, a text field in use; a coins page: an order may be
+        /// on it).</summary>
         public bool PopupBusy()
         {
             var m = Dialogs.Modal;
             if (m == null)
                 return false;
-            if (m.Q<UiButton>("ConfirmOk") != null)
+            if (m.Q<UiButton>("ConfirmOk") != null || PopupFrames.IsCoins(m))
                 return true;
             bool busy = false;
             m.Query<UiLineEdit>().ForEach(le =>
@@ -658,9 +668,13 @@ namespace WolfArena.UI
             netList = null;
             string[] words = SocialTexts.ChallengeText(who, InviteTeam());
             UiBox v = Dialogs.OpenModal(words[0], 680f);
+            bool accepted = false;
             Action decline = () =>
             {
-                Link.Answer(false);
+                if (accepted)
+                    Link.CallOffAccepted();      // (CONNECTING: the duel is still on its way)
+                else
+                    Link.Answer(false);
                 Dialogs.CloseModal();
             };
             Dialogs.OnBack = decline;
@@ -685,7 +699,9 @@ namespace WolfArena.UI
                     s.Env.ShowUpdatePanel?.Invoke();
                     return;
                 }
+                accepted = true;
                 yes.Disabled = true;
+                block.Disabled = true;           // (the challenge is answered: DECLINE or X ends it now)
                 UiKit.SetCaption(yes, "CONNECTING");
                 Link.Answer(true);
             };
@@ -738,7 +754,8 @@ namespace WolfArena.UI
 
         /// <summary>_on_friend_message: a friend's chat message came in: a notice with a soft sound ("NAME: first
         /// words", TAP TO OPEN), unless the chat panel is open, a match loads, FRIENDS CHAT is off or the friend is
-        /// blocked.</summary>
+        /// blocked. An invitation to a custom room is a card instead (not in Godot: SocialGroup.ShowRoomInvite), and nothing while
+        /// QUIET FOR 5 MINUTES holds: its ticket waits in the chat.</summary>
         void OnFriendMessage(string from)
         {
             badgeT = 0.0;
@@ -756,8 +773,13 @@ namespace WolfArena.UI
             if (msgs.Count == 0 || !(msgs[msgs.Count - 1] is List<object> last) || last.Count < 3 || GV.Truthy(last[1]))
                 return;
             string who = FriendsMap().Get(from) is GDict f ? GV.Str(f.Get("name", "PLAYER")) : "PLAYER";
+            string text = GV.Str(last[2]);
+            if (s.Chat.Hushed(from))
+                return;
             s.Play("ui_select", -12.0, 1.3);
-            s.Toast(GStr.Format("%s: %s", who, NetChat.FirstWords(SocialChat.InOneLine(GV.Str(last[2])))), "TAP TO OPEN", () => s.Env.OpenChat?.Invoke(from, who, ""));
+            if (SocialChat.ReadInvite(text, out string code, out string pin) && s.Group.ShowRoomInvite(from, who, code, pin))
+                return;
+            s.Toast(GStr.Format("%s: %s", who, NetChat.FirstWords(SocialChat.InOneLine(text))), "TAP TO OPEN", () => s.Env.OpenChat?.Invoke(from, who, ""));
         }
 
         /// <summary>

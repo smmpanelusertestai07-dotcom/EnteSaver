@@ -114,7 +114,8 @@ function uploadOf(part, db) {
   const setting = { type: 'plain_text', name: /^[A-Z][A-Z0-9_]{0,40}$/, text: (t) => typeof t === 'string' && t.length <= 5000 };
   const may = [day, ...{
     api: [base, service('MATCH', 'match'), setting],
-    match: [base, service('API', 'api'), own('ROOM', 'MatchRoomObject'), own('MM', 'MatchmakerObject'), { type: 'plain_text', name: 'DUEL_GUN', text: /^(?:pick|deal)$/ }],
+    match: [base, service('API', 'api'), own('ROOM', 'MatchRoomObject'), own('MM', 'MatchmakerObject'), { type: 'plain_text', name: 'DUEL_GUN', text: /^(?:pick|deal)$/ },
+      { type: 'plain_text', name: 'MATCH_MAPS', text: /^[1-9][0-9]{0,2}(?:,[1-9][0-9]{0,2})*$/ }],
     relay: [base, own('HUB', 'Hub')],
     front: [service('API', 'api'), service('RELAY', 'relay'), service('MATCH', 'match')],
   }[part], ...SECRETS[part].flatMap((name) => [{ type: 'secret_text', name, text: SECRET[name] }, { type: 'inherit', name }])];

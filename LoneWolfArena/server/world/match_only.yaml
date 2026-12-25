@@ -63,6 +63,7 @@ services:
       MATCH_API_URL: ${MATCH_API_URL:?}
       MATCH_TICKET_KEY: ${MATCH_TICKET_KEY:?}
       MATCH_SERVER_KEY_NODE: ${MATCH_SERVER_KEY_NODE:?}
+      MATCH_MAPS: "1,2"
     entrypoint: [sh, -euc]
     command: ["until [ -d $$AT ]; do sleep 1; done; cd $$AT; exec node --disable-warning=ExperimentalWarning match/src/node/main.js"]
     healthcheck: { test: [CMD-SHELL, "bash $$AT/world/alive.sh 8080 / 404"], interval: 15s, timeout: 10s, retries: 4, start_period: 3m }

@@ -11,14 +11,14 @@ namespace WolfArena.Core.Rules.Character
 {
     public sealed class CharacterWeight
     {
-        public const double RUN_LEAN = 0.10;        // rad the trunk leans forward from the hips at RUN_SPEED, over the clip's own
-        public const double SPRINT_LEAN = 0.075;    // and at a sprint (its clip leans far already)
+        public const double RUN_LEAN = 0.14;        // rad the trunk leans forward from the hips at RUN_SPEED, over the clip's own
+        public const double SPRINT_LEAN = 0.13;     // and at a sprint (its clip leans far already)
         public const double AIM_LEAN = 0.6;         // the share of it left with the gun at the shoulder
         public const double CROUCH_LEAN = 0.04;     // walking in a crouch
         public const double SIDE_LEAN = 0.03;       // rad toward the side he runs to
         public const double PUSH_LAG = 0.12;        // s: what his speed was this long ago is what his body still has
         public const double PUSH_LEAN = 0.08;       // rad for each m/s between the two: a start, a stop, a change of side, a curve
-        public const double PUSH_MAX = 0.14;        // 8 degrees: the most they tilt him
+        public const double PUSH_MAX = 0.22;        // 13 degrees: the most they tilt him
         public const double PUSH_BACK = 0.75;       // the share of it when he stops (a short lean back)
         public const double SINK_MAX = 0.045;       // m the hips give when he starts, stops or changes side
         public const double SINK_AT = 3.0;          // m/s of push at which they give all of it
@@ -37,6 +37,7 @@ namespace WolfArena.Core.Rules.Character
         public const double TAP_DIP = 0.07;         // m the hips give in the picture of a jump's tap: the rules lift him at once
         public const double TAP_TIME = 0.20;        // s until they are up again
         public const double TAKE_OFF = 0.28;        // so much of the jump's clip is there in that picture (half of it threw a foot 27 cm)
+        public const double LAND_FADE = 10.0;       // 1 / s: the jump's legs are gone in a tenth of a second as he lands (6 while he jumps)
         public const double DRAWN_UP = 0.32;        // s of the jump's clip at which his legs are drawn up: sooner than in the clip,
         public const double DRAWS_UP = 1.7;         // so many times its speed until then,
         public const double HOLDS_UP = 0.64;        // and so much of it from there to its fall (CharacterGait.JUMP_FALL)
@@ -88,6 +89,9 @@ namespace WolfArena.Core.Rules.Character
         /// How much of the jump's clip is there with the tap.
         public double TakeOff => Off ? 0.5 : TAKE_OFF;
 
+        /// How fast the jump's legs give way to the knees' give as he touches down (1 / s).
+        public double LandFade => Off ? 6.0 : LAND_FADE;
+
         /// How fast the jump's clip goes at this time of it.
         public double JumpScale(double clip) => Off || clip >= CharacterGait.JUMP_FALL ? 1.0 : clip < DRAWN_UP ? DRAWS_UP : HOLDS_UP;
 
@@ -121,11 +125,11 @@ namespace WolfArena.Core.Rules.Character
             double tilt = push < 1e-6 ? 0.0 : Math.Min(push * PUSH_LEAN, PUSH_MAX) / push * upright * (1.0 - 0.5 * crouch) * (onFloor ? 1.0 : 0.3);
             Spring(ref tiltF, ref tiltFRate, pushF * tilt * (pushF < 0.0 ? PUSH_BACK : 1.0), Lean, delta);
             Spring(ref tiltR, ref tiltRRate, pushR * tilt, Lean, delta);
-            // the steady lean
+            // the steady lean (a walk has less of it than its speed's share)
             double run = GMath.Clampf(speed / FighterMotion.RUN_SPEED, 0.0, 1.0) * upright;
             double forward = GMath.Lerp(GMath.Lerp(RUN_LEAN, SPRINT_LEAN, sprint) * GMath.Lerp(1.0, AIM_LEAN, raised), CROUCH_LEAN, crouch);
             double air = onFloor ? 1.0 : 0.5;
-            Spring(ref leanF, ref leanFRate, forward * run * air, Lean, delta);
+            Spring(ref leanF, ref leanFRate, forward * run * (0.6 + 0.4 * run) * air, Lean, delta);
             Spring(ref leanR, ref leanRRate, speed < 1e-3 ? 0.0 : SIDE_LEAN * (v.x / speed) * run * air, Lean, delta);
             Spring(ref sink, ref sinkRate, onFloor ? SINK_MAX * Math.Min(push / SINK_AT, 1.0) * upright : 0.0, Lean, delta);
             // the hips, toward the way he runs; from behind when he backs up (with a margin, so that it does not flicker)
@@ -176,13 +180,22 @@ namespace WolfArena.Core.Rules.Character
             Rise = ChestYaw = ShiftForward = ShiftRight = 0.0;
         }
 
-        /// Where the head (its zone's middle) and the chest are for the hit zones: forward and to his right of his feet (m).
-        public static void Zones(double crouch, out double headForward, out double headRight, out double chestForward, out double chestRight)
+        /// Where the head (its zone's middle) and the chest are for the hit zones: forward and to his right of his feet (m), as
+        /// he is drawn: `turn` is how far he is drawn turned off the way his zones face (rad, + = to his left).
+        public static void Zones(double crouch, double turn, out double headForward, out double headRight, out double chestForward,
+            out double chestRight)
         {
-            headForward = GMath.Lerp(-StandHead.z, -CrouchHead.z, crouch);
-            headRight = GMath.Lerp(StandHead.x, CrouchHead.x, crouch);
-            chestForward = GMath.Lerp(-StandChest.z, -CrouchChest.z, crouch);
-            chestRight = GMath.Lerp(StandChest.x, CrouchChest.x, crouch);
+            Turned(GMath.Lerp(-StandHead.z, -CrouchHead.z, crouch), GMath.Lerp(StandHead.x, CrouchHead.x, crouch), turn, out headForward,
+                out headRight);
+            Turned(GMath.Lerp(-StandChest.z, -CrouchChest.z, crouch), GMath.Lerp(StandChest.x, CrouchChest.x, crouch), turn, out chestForward,
+                out chestRight);
+        }
+
+        static void Turned(double forward, double right, double turn, out double ahead, out double aside)
+        {
+            double c = Math.Cos(turn), s = Math.Sin(turn);
+            ahead = forward * c - right * s;
+            aside = right * c + forward * s;
         }
 
         static readonly GVec3 StandHead = Zone(Stance.Stand, 0), CrouchHead = Zone(Stance.Crouch, 0), StandChest = Zone(Stance.Stand, 2),

@@ -12,7 +12,8 @@
 //   who watches ("<NAME> IS PICKING THE WEAPON", "<NAME> PICKED: <GUN>"), a round that keeps its gun ("WEAPON: <GUN>");
 // - ERROR BAD_PICK opening the panel again on the first gun the room allows with the refused gun marked, NOT_NOW closing
 //   it, an ERROR about anything else saying nothing;
-// - round 1's fight counted once and banded, a phone that first hears of the match in a fight showing none of it;
+// - the first fight counted once, round 1's banded; a phone that first hears of the match in a fight shows none of the start;
+//   one back in the next round's fight has its HUD on and the round before forgotten;
 // - the round's end: the pause closed, the HUD let go and stopped, the break's show with the scores and the next round's
 //   sub-line, the stings;
 // - the pause (the HUD's gear): once, never at the match's end, the controls let go and deaf under it, back to normal
@@ -623,9 +624,43 @@ namespace WolfArena.Game.Online.Tests
             tick = 900;
             Round(MatchPhase.Fight, 1, 600, 600 + 110 * 60, fightStart: 600);
             Assert.That(arena.Phase, Is.EqualTo(1));
-            Assert.That(arena.Counted, Is.False, "not counted: this phone did not see the match start");
+            Assert.That(arena.Counted, Is.True, "it plays this fight: the match counts (what the room decides is its result)");
             Assert.That(hud.Calls, Has.No.Member("ShowRoundBanner 1||"));
             Assert.That(audio.Calls, Has.No.Member("Play countdown_go 0"));
+        }
+
+        [Test]
+        public void ALineLostInTheFirstPrepAndBackInALaterFightCountsTheMatchOnce()
+        {
+            Duo();
+            Round(MatchPhase.Lobby, 0, 0, 0);
+            Round(MatchPhase.Prep, 1, 0, 600);
+            Assert.That(arena.Counted, Is.False);
+            tick = 3000;
+            Round(MatchPhase.Fight, 2, 3000, 3000 + 110 * 60, score0: 1, fightStart: 3000);
+            Assert.That(arena.Counted, Is.True);
+            Assert.That(hud.Calls, Has.No.Member("ShowRoundBanner 1||"), "round 1's band is round 1's");
+        }
+
+        [Test]
+        public void BackInTheNextRoundsFightAfterALineLostInTheBreakTheHudGoesOn()
+        {
+            Solo();
+            ToRoundOnesFight();
+            arena.TellDown(new MatchDown { Victim = 1, By = 0, Weapon = 5, Flags = DownFlags.Out });
+            Assert.That(((OnlineFighterView)arena.Bot).Alive, Is.False);
+            tick = 1200;
+            Round(MatchPhase.Break, 1, 1200, 1560, winner: 0, score0: 1, fightStart: 600);
+            Assert.That(hud.MatchOver, Is.True, "the BREAK stops the HUD");
+            tick = 2000;                            // (round 2's PREP went by without this phone)
+            Round(MatchPhase.Fight, 2, 1900, 1900 + 110 * 60, score0: 1, fightStart: 1900);
+            Assert.That(hud.MatchOver, Is.False, "stick, buttons and crosshair again");
+            Assert.That(((OnlineFighterView)arena.Bot).Alive, Is.True, "everyone is in again");
+            Assert.That(arena.EliminatedBy.Count, Is.EqualTo(0));
+            hud.Calls.Clear();
+            tick = 2400;
+            Round(MatchPhase.Break, 2, 2400, 2760, winner: 0, score0: 2, fightStart: 1900);
+            Assert.That(hud.Calls.Exists(c => c.StartsWith("KillBanner", StringComparison.Ordinal)), Is.False, "round 1's kill is not told again");
         }
 
         [Test]
@@ -751,7 +786,7 @@ namespace WolfArena.Game.Online.Tests
             // round 1: the DOWN, then the room's round end
             arena.TellDown(new MatchDown { Victim = 1, By = 0, Weapon = 6, Flags = DownFlags.Headshot | DownFlags.Out, Mine = true });
             Assert.That(hud.Calls, Has.Member("AddKillFeed WOLF|RIVAL|AK47|weapon_ak|1|1|"));
-            Assert.That(arena.Bot.Alive, Is.False);
+            Assert.That(((OnlineFighterView)arena.Bot).Alive, Is.False);
             Assert.That(hud.Calls, Has.No.Member("KillBanner RIVAL|1"), "not before the round is the player's");
             tick = 1200;
             Round(MatchPhase.Break, 1, 1200, 1500, winner: 0, score0: 1, fightStart: 600);
@@ -1471,6 +1506,52 @@ namespace WolfArena.Game.Online.Tests
             return wall;
         }
 
+        /// Cover before the gun (MuzzleCover): a small crate on the way from the muzzle to the wall, which the crosshair sees past.
+        [Test]
+        public void ACrateBeforeTheGunIsToldToTheHud()
+        {
+            var others = new OtherColliders();
+            others.PutAside();
+            GameObject wall = WallAhead(), crate = new GameObject("OnlineArenaViewTests crate") { layer = Layers.World };
+            var eye = new GameObject("OnlineArenaViewTests eye", typeof(Camera));
+            Camera before = controls.ViewCamera;
+            try
+            {
+                Duo();
+                ToRoundOnesFight();
+                Heard(Armed("ar"));
+                arena.Step(1f / 60);
+                var me = (OnlineFighterView)arena.Player;
+                eye.transform.SetPositionAndRotation(me.Position + new Vector3(0.45f, 1.9f, -2.2f), Quaternion.identity);
+                controls.ViewCamera = eye.GetComponent<Camera>();
+                void Frames(int n)
+                {
+                    for (int i = 0; i < n; i++)
+                        controls.Step(1f / 60);
+                }
+                Frames(20);
+                Assert.That(controls.CrosshairBlocked, Is.False, "the gun sees the wall too");
+                Vector3 muzzle = me.MuzzleNow, end = new Vector3(eye.transform.position.x, eye.transform.position.y, 12f);
+                crate.transform.position = muzzle + (end - muzzle).normalized * 0.8f;
+                crate.AddComponent<BoxCollider>().size = Vector3.one * 0.08f;
+                Physics.SyncTransforms();
+                Frames(20);
+                Assert.That(controls.CrosshairBlocked, Is.True);
+                Assert.That(Vector3.Distance(controls.CrosshairBlockedAt, crate.transform.position), Is.LessThan(0.1f));
+                controls.StateOverride = Armed("fists");
+                Frames(1);
+                Assert.That(controls.CrosshairBlocked, Is.False, "the fists");
+            }
+            finally
+            {
+                controls.ViewCamera = before;
+                UnityEngine.Object.DestroyImmediate(eye);
+                UnityEngine.Object.DestroyImmediate(crate);
+                UnityEngine.Object.DestroyImmediate(wall);
+                others.PutBack();
+            }
+        }
+
         [Test]
         public void AShotThroughAScopeShowsNoFlash()
         {
@@ -1601,7 +1682,7 @@ namespace WolfArena.Game.Online.Tests
                 var ends = new List<Vector3>();
                 foreach (Transform t in r.transform)
                     if (t.name == "Tracer" && t.gameObject.activeSelf)
-                        ends.Add(muzzle + (t.position - muzzle) / 0.55f);       // (Effects.Tracer: its middle at 0.55 of the way)
+                        ends.Add(muzzle + (t.position - muzzle) / ((Effects.TRAIL_FROM + Effects.TRAIL_TO) * 0.5f));       // (its middle, as new)
                 Assert.That(ends.Count, Is.EqualTo(3));
                 foreach (Vector3 end in ends)
                     Assert.That(end.z, Is.EqualTo(12f).Within(0.02f), "on the wall");

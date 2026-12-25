@@ -69,7 +69,9 @@ export const courseOf = (w) => ({
 // no_show, new_upi); loser {pid, name, n}: the player who lost the most of those rooms (null: none);
 // gifts_losers: the coins it got as gifts from players who lost those rooms; no_shows: how many of
 // those rooms had nobody of the losing side in the match (no beat after START and no report:
-// src/settle.js isMissing).
+// src/settle.js isMissing). ban {until (unix s, 0: for good), reason}: its ban that holds now, automatic or
+// the owner's, the one that lasts longest (null: none); ban_before: it once had a ban for fair play that was
+// not lifted. Both inform only, as the marks.
 export async function withdrawals(cx) {
   const s = cx.url.searchParams;
   const state = s.get('state') || 'requested';
@@ -82,6 +84,7 @@ export async function withdrawals(cx) {
   const dir = up ? 'ASC' : 'DESC';
   const db = cx.env.DB;
   const since = `MAX(?${w.params.length + 1}, a.created)`; // (bound after the filter's values)
+  const nowS = `?${w.params.length + 2}`;
   const seen = `l.pid = w.pid AND l.at >= ${since}`;
   // (the rooms whose prize it took and who lost them: o)
   const lost = `FROM ledger l JOIN entries o ON o.tid = l.ref AND o.st = 'lost' AND o.pid != w.pid WHERE ${seen} AND l.kind = 'prize'`;
@@ -103,9 +106,15 @@ export async function withdrawals(cx) {
             WHERE ${seen} AND l.kind = 'prize' AND NOT EXISTS (SELECT 1 FROM entries o WHERE o.tid = l.ref AND o.st = 'lost'
               AND (o.vote IS NOT NULL OR o.cheat = 1 OR o.beat > c.started))) END AS no_shows,
           CASE WHEN a.id IS NULL OR w.upi = '' THEN NULL ELSE (SELECT lower(f.upi) != lower(w.upi) FROM withdrawals f
-            WHERE f.pid = w.pid AND f.created >= a.created AND f.upi != '' ORDER BY f.created, f.wid LIMIT 1) END AS new_upi
+            WHERE f.pid = w.pid AND f.created >= a.created AND f.upi != '' ORDER BY f.created, f.wid LIMIT 1) END AS new_upi,
+          (SELECT json_object('until', b.until, 'reason', b.reason) FROM
+            (SELECT until, reason FROM match_actions WHERE account = w.pid AND level > 0 AND lifted = 0
+              UNION ALL SELECT until, reason FROM player_bans WHERE account = w.pid AND lifted = 0) b
+            WHERE b.until = 0 OR b.until > ${nowS} ORDER BY b.until = 0 DESC, b.until DESC LIMIT 1) AS ban,
+          (EXISTS (SELECT 1 FROM match_actions WHERE account = w.pid AND level > 0 AND lifted = 0)
+            OR EXISTS (SELECT 1 FROM player_bans WHERE account = w.pid AND lifted = 0 AND reason = 'cheat')) AS ban_before
         FROM withdrawals w LEFT JOIN accounts a ON a.id = w.pid WHERE ${w.sql} ORDER BY w.created ${dir}, w.wid ${dir} LIMIT ${PAGE + 1}`)
-      .bind(...w.params, cx.now - GIFTS_SEEN_D * DAY),
+      .bind(...w.params, cx.now - GIFTS_SEEN_D * DAY, Math.floor(cx.now / 1000)),
     db.prepare('SELECT state, COUNT(*) AS n, COALESCE(SUM(amount), 0) AS coins FROM withdrawals GROUP BY state'),
   ]);
   const counts = Object.fromEntries(STATES.map((k) => [k, { n: 0, coins: 0 }]));
@@ -118,6 +127,7 @@ export async function withdrawals(cx) {
       bought_inr: x.bought_paise === null ? null : inrOf(x.bought_paise), ...courseOf(x),
       gifts_in: x.gifts_in, gifts_from: x.gifts_from, won: x.won, won_free: x.won_free,
       marks: marksOf(x, rules), loser: x.loser, gifts_losers: x.gifts_losers, no_shows: x.no_shows,
+      ban: x.ban ? JSON.parse(x.ban) : null, ban_before: x.ban_before === 1,
     })),
     (x) => `${x.created}.${x.wid}`,
   );

@@ -11,6 +11,8 @@ namespace WolfArena.Core.Rules.Map
     {
         /// CARGO CAGE (map_builder.gd): the first arena, which every phone and every match server has.
         public const int CargoCage = 1;
+        /// COACH SHED: the game's own arena, for the short matches (Core.Rules.Map.CoachShed).
+        public const int CoachShed = 2;
 
         /// The map where nothing names one.
         public const int First = CargoCage;
@@ -21,6 +23,7 @@ namespace WolfArena.Core.Rules.Map
             new MapData(CargoCage, MapColliders.MAP_NAME, 21f, 15f,
                 new GVec3(-23f, 0f, 0f), -Math.PI * 0.5, new GVec3(23f, 0f, 0f), Math.PI * 0.5,
                 new GVec3(0f, 0f, 0f), 47f, new GRect2(-27.6f, -15.6f, 55.2f, 31.2f), MapColliders.Boxes),
+            Map.CoachShed.Data,
         };
 
         static MapData[] known = KNOWN;
@@ -54,6 +57,10 @@ namespace WolfArena.Core.Rules.Map
             object id = match?.Get(MATCH_KEY);
             return GV.IsNum(id) && Has((int)GV.Int(id)) ? (int)GV.Int(id) : First;
         }
+
+        /// The map a custom room is played on, as its rules name it (RoomRules.MAP): the one its host picked, when this game
+        /// has it, else the first arena.
+        public static int OfRoom(GDict rules) => OfMatch(rules);
 
         /// Tests: this game has `map` too, until the result is disposed.
         public static IDisposable WithForTests(MapData map)

@@ -3,8 +3,8 @@
 // group_view (GroupMembers) with _build_member_lights (MemberLight_1 .. 3) and _sync_member_lights, show_group_members'
 // models (_add_member: GroupModel_<n> on its spot, its idle from a place of its own, scaled in; _drop_member:
 // GroupModelGone scaled out; an outfit changed in place; _share_looks' "cast no shadow"), _sync_lineup (the hex podium
-// and the yard's emblem out, the hero down onto his platform, the aura's line-up wolf, the key and fill lights for the
-// row, each platform scaled in or out) and _main_view's frame for the row (CAM_GROUP_*). The 2D lobby drives it
+// out, the hero down onto his platform, the aura's line-up wolf, the key and fill lights for the row, each platform
+// scaled in or out) and _main_view's frame for the row (CAM_GROUP_*). The 2D lobby drives it
 // (UI/Screens/Lobby/Lobby.Lineup.cs, ILineupStage); the decisions and numbers are Core.Rules' LineupRules.
 // A member's light lights him alone: Godot puts his meshes on render layer MEMBER_LIGHT_BIT << slot and the light's
 // cull mask on that layer only; here his renderers go on Unity layer MEMBER_LAYER + slot and the light's culling mask is
@@ -69,7 +69,7 @@ namespace WolfArena.App
         readonly bool[] slotTaken = new bool[LineupRules.SPOTS + 1];       // (scratch: 0 the hero, n member spot n)
         bool lineupOn;
         int graphicsLevel = 1;
-        GameObject hexPodium, yardEmblem;
+        GameObject hexPodium;
         Material plateMat;          // _plate_mat: the podium's diamond plate, which tops the round platforms too
 
         // ---------------------------------------------------------------- building (lobby.gd _build_lineup)
@@ -412,8 +412,7 @@ namespace WolfArena.App
         /// _sync_lineup's stage for `on` (the row stands: members and no WARDROBE): "the hexagonal podium gives way to the
         /// round platforms (the hero steps down onto his, LINEUP_TOP; each taken spot's scales in, a spot left scales out),
         /// the aura's wolf draws in beside the hero (LobbyAura.set_lineup), the key and fill lights take the whole row
-        /// (KEY_ANGLE, FILL_POS) and the yard's emblem steps out of the gap beside the hero"; alone, the podium and the
-        /// emblem are back. Acts only on a change, or `force` (the spots may have changed), and then only on the
+        /// (KEY_ANGLE, FILL_POS)"; alone, the podium is back (the yard has no emblem here). Acts only on a change, or `force` (the spots may have changed), and then only on the
         /// platforms whose state changed.
         /// </summary>
         public void SyncLineup(bool on, bool force)
@@ -423,10 +422,6 @@ namespace WolfArena.App
             lineupOn = on;
             if (hexPodium != null)
                 hexPodium.SetActive(!on);
-            if (yardEmblem == null && Backdrop != null)
-                yardEmblem = Backdrop.transform.Find("YardEmblem")?.gameObject;
-            if (yardEmblem != null)
-                yardEmblem.SetActive(!on);
             if (heroHolder != null)
                 heroHolder.localPosition = new Vector3(0f, on ? LineupRules.LINEUP_TOP : PODIUM_TOP, 0f);
             Aura?.SetLineup(on);

@@ -263,7 +263,7 @@ namespace WolfArena.App.Tests
             Assert.That(Child(hex, "PodiumPool").GetComponent<MeshRenderer>().sharedMaterial.GetFloat("_DstBlend"),
                 Is.EqualTo((float)UnityEngine.Rendering.BlendMode.One), "added to the floor");
 
-            // the yard: the seven stacks of the container GLBs, their paint in the stack's colour
+            // the yard: the stacks of the container GLBs, their paint in the stack's colour
             var yard = stage.Backdrop.transform;
             for (int i = 0; i < LobbyStage.STACKS.Length; i++)
             {
@@ -283,8 +283,7 @@ namespace WolfArena.App.Tests
                 }
                 Assert.That(painted, Is.EqualTo(1), "Stack_" + i + ": the Paint surface repainted");
             }
-            Assert.That(Child(yard, "YardEmblem").GetComponent<MeshRenderer>().sharedMaterial.GetTexture("_BaseMap"), Is.Not.Null,
-                "emblem.png on the long one");
+            Assert.That(yard.Find("YardEmblem"), Is.Null, "the long one is plain: an emblem there lay behind his hand");
             var skyline = Child(yard, "Skyline");
             var size = skyline.GetComponent<MeshFilter>().sharedMesh.bounds.size;
             Assert.That(size.x, Is.EqualTo(LobbyStage.SKYLINE_W).Within(1e-3f), "the card, not its plain blocks");

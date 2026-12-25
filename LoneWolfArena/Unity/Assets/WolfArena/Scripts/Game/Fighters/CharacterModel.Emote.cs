@@ -5,6 +5,7 @@
 // does ends it at once, for every fighter alike: a step, a jump, a shot, a sight, a reload, a heal, a hit, a fall.
 // A man who makes none costs one comparison a frame.
 using UnityEngine;
+using WolfArena.Core;
 using WolfArena.Core.Rules.Character;
 
 namespace WolfArena.Game
@@ -14,6 +15,7 @@ namespace WolfArena.Game
         public const string EmotesPath = "Art/character/emotes";
 
         const float EMOTE_STEP = 0.3f;              // he goes somewhere (m/s): that ends one, and none begins
+        const float SOUNDS_WITHIN = 0.25f;          // a longer picture than this (s) brings none: they would all come at once
 
         static EmoteMoves emoteMoves;               // the keys of all eight, once for everybody
         static bool emotesRead;
@@ -23,7 +25,7 @@ namespace WolfArena.Game
         Transform[] emoteBones;                     // (made with his first one)
         Quaternion[] emotePose, emoteBefore;        // the pose last drawn, and the one another emote left
         Vector3 emoteHips, emoteHipsBefore;
-        int emoteBegun;
+        int emoteBegun, emoteHeard;
         bool emoteStands = true;                    // (Tick: he stands, or gets up)
 
         /// <summary>The emote he makes, Emotes.None without one (or once it ends).</summary>
@@ -86,10 +88,30 @@ namespace WolfArena.Game
             CharacterLocomotion l = Locomotion;
             if (falling || l.Dead)
                 return false;
-            if (!l.TreeActive)
-                return onPage && Playback.InLobby;
+            if (!l.TreeActive)                      // (in the vault he only stands: LobbyWardrobeStage.Stand)
+                return onPage && (Playback.InLobby || Playback.Current == CharacterClips.LobbyStance || Playback.Current == CharacterClips.Idle);
             return emoteStands && l.OnFloor && l.Velocity.Length() < EMOTE_STEP && l.ProneAmount <= 0.0 && !l.StandingUp(Now()) && !l.Aiming && !l.Healing
                 && l.Loading.Placed <= 0.0 && l.Work.Throwing <= 0.0 && !throws;
+        }
+
+        // the sounds of what he did between two pictures (EmoteSounds): from where he stands, in the menus simply heard
+        void SoundTheEmote(double from, double to)
+        {
+            int e = emote.Emote;
+            IAudio audio = null;
+            for (int i = EmoteSounds.Count(e) - 1; i >= 0; i--)
+            {
+                EmoteSounds.Beat b = EmoteSounds.At(e, i);
+                if (!EmoteSounds.Falls(b.At, from, to))
+                    continue;
+                if (audio == null && !Services.TryGet(out audio))
+                    return;
+                double pitch = b.Sound == EmoteSounds.LAUGH && Looks.Of(Bundle).Sex == Looks.WOMAN ? b.Pitch * EmoteSounds.WOMANS_LAUGH : b.Pitch;
+                if (Locomotion.TreeActive)
+                    audio.PlayAt(b.Sound, GodotSpace.ToGodot(transform.position + Vector3.up), EmoteSounds.DB + b.Db, pitch, EmoteSounds.REACH);
+                else
+                    audio.Play(b.Sound, EmoteSounds.MENU_DB + b.Db, pitch);
+            }
         }
 
         // UpdateSkeleton(), after the pose is whole and the hit zones stand on it (on a page: before the shoulders go in)
@@ -99,7 +121,11 @@ namespace WolfArena.Game
                 return;
             if (emote.Running && !EmoteFits())
                 emote.End();
+            double before = emoteHeard == emote.Begun ? emote.Time : -1.0;
+            emoteHeard = emote.Begun;
             emote.Step(poseDelta);
+            if (emote.Running && poseDelta < SOUNDS_WITHIN)
+                SoundTheEmote(before, emote.Time);
             if (!emote.Shown)
                 return;
             if (emoteBegun != emote.Begun)

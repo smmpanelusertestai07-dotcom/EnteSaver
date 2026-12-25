@@ -15,10 +15,10 @@
 //     up, no web page is opened (ServerConfig.MayOpenPage; ServerApi.UpdateUrl is ""), and crash reports stay on the phone
 //     (ServerConfig.DiagTarget is ""). Tests/Server/OpenPlacesTests.cs lists every place that opens something.
 // WHAT IT SENDS THERE: every call of the game but the money's (Calls: hello, the reads, every match ticket but a paid
-// challenge's, player reports, the INBOX and SUPPORT, the restore copy). The money parts read as switched off whatever the world says (MoneyOff,
-// which ServerApi.Feature asks), so they stay hidden as a switched-off paid part does (the owner's rule W03). A call that is
-// on no list here is refused, so a new one of the game must be decided here first (TestWorldBuildTests holds the lists to
-// the paths the scripts name).
+// challenge's, player reports, the INBOX and SUPPORT, the restore copy, the cups without an entry). The money parts read as
+// switched off whatever the world says (MoneyOff, which ServerApi.Feature asks), so they stay hidden as a switched-off paid
+// part does (the owner's rule W03). A call that is on no list here is refused, so a new one of the game must be decided
+// here first (TestWorldBuildTests holds the lists to the paths the scripts name).
 // WITHOUT A WORLD (the build carries no address, or one TestWorldUrl refuses) it sends nothing at all, not even
 // GET /v1/status, and its banner says why (BannerText).
 // Its marker: the APK's version name and the login's version label end in BuildInfo.TestWorldSuffix (ReleaseMode; Label), a
@@ -45,6 +45,7 @@ namespace WolfArena.Server
             "POST /v1/reports/send", "GET /v1/reports",
             "GET /v1/notes", "POST /v1/notes/read", "GET /v1/support", "POST /v1/support/send", "POST /v1/support/read",
             "POST /v1/restore/find", "POST /v1/restore/save", "POST /v1/restore/forget",
+            "GET " + CupsRules.PATH,
         };
 
         // what is money's (each path and everything under it): never sent, whatever the world says
@@ -55,7 +56,23 @@ namespace WolfArena.Server
         /// exactly (ordinal): Calls. The ticket's body is Refusal's.
         /// </summary>
         public static bool PathAllowed(string method, string path) =>
-            method != null && path != null && Calls.Contains(method + " " + WithoutQuery(path));
+            method != null && path != null && (Calls.Contains(method + " " + WithoutQuery(path)) || IsCupCall(method, WithoutQuery(path)));
+
+        /// <summary>The cups' calls (CupsApi.cs): GET /v1/cup/&lt;cid&gt; and its five steps (the list is in Calls). No cup with an
+        /// entry is joined (Refusal), and the match of a cup comes through the ticket (TicketRefusal).</summary>
+        static bool IsCupCall(string method, string path)
+        {
+            if (!path.StartsWith(CupsRules.CUP_PATH, StringComparison.Ordinal))
+                return false;
+            string rest = path.Substring(CupsRules.CUP_PATH.Length);
+            int slash = rest.IndexOf('/');
+            if (!CupsData.IsId(slash < 0 ? rest : rest.Substring(0, slash)))
+                return false;
+            if (slash < 0)
+                return method == "GET";
+            string step = rest.Substring(slash + 1);
+            return method == "POST" && (step == CupsRules.JOIN || step == CupsRules.LEAVE || step == CupsRules.CHECK_IN || step == CupsRules.READY || step == CupsRules.STOP);
+        }
 
         /// <summary>Whether a path (any query aside) is one of the money's: buying, the ledger, withdrawing, gifts, the
         /// recovery code, paid rooms and challenges, and the question before them (ServerApi.ADULT_PATH).</summary>
@@ -86,7 +103,10 @@ namespace WolfArena.Server
             string why = PathRefusal(method, path, baseUrl);
             if (why.Length != 0)
                 return why;
-            return WithoutQuery(path) == LiveTestBuild.TicketPath ? TicketRefusal(body) : "";
+            string p = WithoutQuery(path);
+            if (IsCupCall(method, p) && p.EndsWith("/" + CupsRules.JOIN, StringComparison.Ordinal) && !(body?.Get("entry") is long entry && entry == 0))
+                return "a cup with an entry: money is off in the test-world build";
+            return p == LiveTestBuild.TicketPath ? TicketRefusal(body) : "";
         }
 
         /// <summary>Refusal without the ticket's body: where ServerConfig.MaySend asks, which has none.</summary>
@@ -105,8 +125,8 @@ namespace WolfArena.Server
 
         /// <summary>
         /// Why a match ticket's ask (its JSON object) is not one such a build sends ("" it is), read as wa-api reads it
-        /// (src/match.js askOfBody): one with a tid is a paid challenge's room; every other one goes (a quick match, a
-        /// custom room, {leave: true}).
+        /// (src/match.js askOfBody): one with a tid is a paid challenge's room, unless it says that it is a cup's match (which
+        /// this build joins without an entry alone: Refusal); every other one goes (a quick match, a custom room, {leave: true}).
         /// </summary>
         public static string TicketRefusal(GDict body)
         {
@@ -114,7 +134,7 @@ namespace WolfArena.Server
                 return "a match ticket's ask with no body";
             if (body.Get("leave") is bool leave && leave)
                 return "";
-            return body.Has("tid") ? "a paid challenge's room: money is off in the test-world build" : "";
+            return body.Has("tid") && !(body.Get("cup") is bool cup && cup) ? "a paid challenge's room: money is off in the test-world build" : "";
         }
 
         /// <summary>The money parts such a build keeps switched off whatever its world says (the live-test build's:

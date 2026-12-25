@@ -76,13 +76,13 @@ namespace WolfArena.Game
         {
             public GameObject Node;
             public Transform At;
-            public Transform Box;               // a tracer's box, under its node
             public MeshFilter Filter;
-            public MeshRenderer Renderer;       // a flash's
+            public MeshRenderer Renderer;       // a flash's, a trail's
             public Light Light;
             public Tween Tween;
             public Action Rest;                 // its time is over: switched off and kept for the next one, or freed
-            // a flash: whose muzzle it is at (none: Place), where it goes from there, its width, how long and in how many pictures it was seen
+            // a flash: whose muzzle it is at (none: Place), where it goes from there, its width, how long and in how many pictures it was
+            // seen; a trail: from Place all the way along Dir, Size metres
             public ICharacterModel Gun;
             public bool Seen;                   // at the muzzle as it is drawn (another's gun)
             public Vector3 Place, Dir;
@@ -99,12 +99,12 @@ namespace WolfArena.Game
         static readonly int[] BurstsReady = { 112, 10, 4 };
         /// How many of each Kind are ready. (Flashes: one for each of a SQUAD match's eight guns, and one more for each of four
         /// MP40s: at 15 shots a second the next one is lit in the picture in which the one before goes out.)
-        static readonly int[] PiecesReady = { 16, 12, 8, 1, 1 };
+        static readonly int[] PiecesReady = { 32, 12, 8, 1, 1 };
 
         readonly List<Timed> timed = new List<Timed>();
         readonly List<EffectBurst> bursts = new List<EffectBurst>();
         readonly List<Tween> tweens = new List<Tween>();
-        readonly List<Piece> flashes = new List<Piece>(16);
+        readonly List<Piece> flashes = new List<Piece>(16), trails = new List<Piece>(64);
         double processDelta;
 
         // what waits for the next effect (KEPT FOR THE NEXT SHOT): by Kind, and the bursts by their room
@@ -331,6 +331,40 @@ namespace WolfArena.Game
             StepTimers(delta);
             StepTweens(delta);
             StepFlashes(delta);
+            StepTrails(delta);
+        }
+
+        /// A bullet's trail, as new.
+        internal Piece TakeTrail()
+        {
+            Piece p = Take(Kind.Tracer);
+            p.Age = 0.0;
+            p.Pictures = 0;
+            trails.Add(p);
+            return p;
+        }
+
+        /// The bullets' trails of this frame, likewise: Effects.TRAIL_S and TRAIL_PICTURES, each picture farther along the shot.
+        void StepTrails(double delta)
+        {
+            int n = trails.Count, w = 0;
+            for (int i = 0; i < n; i++)
+            {
+                Piece p = trails[i];
+                if (p.Node == null)
+                    continue;
+                if (p.Pictures > 0)
+                    p.Age += delta;
+                if (p.Pictures >= Effects.TRAIL_PICTURES && p.Age >= Effects.TRAIL_S)
+                {
+                    p.Rest();
+                    continue;
+                }
+                p.Pictures++;
+                Effects.DrawTrail(p);
+                trails[w++] = p;
+            }
+            Compact(trails, n, w);
         }
 
         /// A flash for a shot of `gun` (null: nobody's), as new: the one still at its muzzle, else one that waited.

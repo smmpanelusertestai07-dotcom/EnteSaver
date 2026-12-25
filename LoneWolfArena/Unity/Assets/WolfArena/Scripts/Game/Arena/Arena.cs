@@ -379,6 +379,7 @@ namespace WolfArena.Game
 
         void OnDestroy()
         {
+            ForgetEmotes();
             keptPick.Write();                   // (the match left before its round was over)
             // _exit_tree: the ambience off; then the map goes with the arena (Godot frees it with its node tree; Unity
             // keeps its meshes, materials, look and navigation until MapBuilder.Dispose), and with it the minimap
@@ -588,6 +589,8 @@ namespace WolfArena.Game
         {
             if (standsStill)
                 return;                                 // (StandStill: Arena.Round.cs)
+            if (Player != null)
+                EmotesTick(delta);                      // (Arena.Emotes.cs)
             CheckBeforeTheMatch();
             if (TeamTick(delta)) return;                // DUO / SQUAD: Arena.Team.cs
             if (worldBarriers && MapWorld.BarriersOn(World) != barriersWanted)

@@ -85,6 +85,15 @@ namespace WolfArena.Net.Protocol
             remove => C.StickerFrom -= value;
         }
 
+        /// <summary>An emote of the other player's, and this one's to them (Cloud.Emotes.cs).</summary>
+        public event Action<int, string> EmoteFrom
+        {
+            add => C.EmoteFrom += value;
+            remove => C.EmoteFrom -= value;
+        }
+
+        public string SendEmote(long emote) => C.SendEmote(emote);
+
         public void SendEvent(string kind, List<object> data = null) => C.SendEvent(kind, data);
         public bool SendState(float[] state) => C.SendState(state);
         public void EndSession(string reason = "left") => C.EndSession(reason);

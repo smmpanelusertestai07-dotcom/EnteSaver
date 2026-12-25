@@ -15,7 +15,8 @@ namespace WolfArena.UI
         /// ui.gd button: Buttons. style: "primary" (teal, heavy ink text), "light" (cream enamel, ink text),
         /// "dark" (a dark card, cream text), "ghost" (outline only), "danger" (deep vermilion); any other style is
         /// "dark". A straight plate (its upper left corner cut by 16 % of the height, 6 .. 11 px) that lightens
-        /// when hovered, darkens when pressed and fades when disabled; a tap plays "ui_click".
+        /// when hovered and darkens when pressed; disabled, every style is the same quiet plate (OFF) with quiet words that
+        /// can still be read; a tap plays "ui_click".
         /// </summary>
         public static UiButton Button(string text, int size = 22, string style = "dark", Vector2? minSize = null)
         {
@@ -56,7 +57,8 @@ namespace WolfArena.UI
                     break;
             }
             foreach (var st in FONT_COLOR_STATES) b.AddThemeColorOverride(st, fg);
-            b.AddThemeColorOverride("font_disabled_color", UiColor.WithAlpha(fg, 0.45f));
+            b.AddThemeColorOverride("font_disabled_color", TEXT_DIM);
+            b.AddThemeColorOverride("icon_disabled_color", TEXT_DIM);
             int cut = Mathf.Clamp((int)(ms.y * 0.16), 6, 11);
             var normal = Chamfer(bas, cut, border, borderCol, 12f);
             if (heavy)
@@ -72,13 +74,14 @@ namespace WolfArena.UI
             pressed.BgColor = UiColor.Darkened(bas, style == "primary" ? TEAL_PRESSED : 0.16f);
             b.AddThemeStyleboxOverride("pressed", pressed);
             b.AddThemeStyleboxOverride("hover_pressed", pressed);
-            var disabled = (StyleBoxFlat)normal.Duplicate();
-            disabled.BgColor = UiColor.WithAlpha(UiColor.Darkened(bas, 0.35f), (float)(bas.a * 0.6));
-            b.AddThemeStyleboxOverride("disabled", disabled);
+            b.AddThemeStyleboxOverride("disabled", Chamfer(OFF, cut, 1, UiColor.WithAlpha(TEXT, OFF_EDGE), 12f));
             b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
             b.Pressed += () => Play("ui_click", -4.0);
             return b;
         }
+
+        /// <summary>How strong the thin cream edge of a button is that cannot be pressed.</summary>
+        public const float OFF_EDGE = 0.18f;
 
         /// <summary>How much darker a teal plate gets while it is held: not more, ink would no longer read on it.</summary>
         public const float TEAL_PRESSED = 0.08f;
@@ -131,34 +134,55 @@ namespace WolfArena.UI
 
         // DrawHero's scratch: the lobby draws them every frame and allocates nothing.
         static readonly Vector2[] heroPts = new Vector2[5];
+        static readonly Color[] heroCols = new Color[5];
         static readonly Vector2[] heroOutline = new Vector2[6];
         static readonly List<Vector2> wave = new List<Vector2>(WAVE_STEPS * WAVES_MAX + 1), heroWater = new List<Vector2>(WAVE_STEPS * WAVES_MAX + 3);
 
         /// <summary>
-        /// The big button's plate for a button of `size`, into `ci`: the plate in one colour, the water at its foot (the
+        /// The big button's plate for a button of `size`, into `ci`: the plate in one colour (the teal one is lit from above:
+        /// ACCENT_TOP at its upper edge, ACCENT where the water stands), the water at its foot (the
         /// plate's darker tone under a wave that wanders slowly to the right), the thin light line of the wave, the outline.
         /// Pressed it is darker, disabled darker still and its water stands.
         /// </summary>
         public static void DrawHero(UiButton b, PolyCanvas ci, Vector2 size)
         {
             string style = b.HeroStyle ?? "primary";
+            if (style == "worn")
+            {
+                DrawWorn(ci, size);
+                return;
+            }
             Color plate = style == "light" ? LIGHT : style == "dark" ? UiColor.WithAlpha(CARD, 0.95f) : ACCENT;
             Color water = style == "light" ? UiColor.Darkened(LIGHT, 0.16f) : style == "dark" ? UiColor.WithAlpha(INK, 0.95f) : ACCENT_EDGE;
             Color line = style == "light" ? UiColor.WithAlpha(INK, 0.35f) : ACCENT_LINE;
+            bool lit = style == "primary";
+            Color top = lit ? ACCENT_TOP : plate;
             if (b.Disabled)
             {
                 plate = UiColor.Darkened(plate, 0.35f);
+                top = UiColor.Darkened(top, 0.35f);
                 water = UiColor.Darkened(water, 0.35f);
                 line = UiColor.WithAlpha(line, line.a * 0.35f);
             }
-            else if (b.ButtonPressed || b.IsPressed())
+            else if (b.ButtonPressed || b.LooksHeld)
             {
-                plate = UiColor.Darkened(plate, style == "primary" ? TEAL_PRESSED : 0.12f);
+                plate = UiColor.Darkened(plate, lit ? TEAL_PRESSED : 0.12f);
+                top = UiColor.Darkened(top, TEAL_PRESSED);
                 water = UiColor.Darkened(water, 0.12f);
             }
             var r = new Rect(Vector2.zero, size);
             HeroPoints(r, HeroCut(size.y), heroPts);
-            ci.DrawColoredPolygon(heroPts, plate);
+            if (lit)
+            {
+                // (one slope over the whole plate that is ACCENT at the water's height: the same colour in every triangle of it)
+                float level = size.y * (float)(1.0 - HERO_WATER);
+                for (int i = 0; i < 5; i++) heroCols[i] = Color.LerpUnclamped(top, plate, heroPts[i].y / level);
+                ci.DrawPolygon(heroPts, heroCols);
+            }
+            else
+            {
+                ci.DrawColoredPolygon(heroPts, plate);
+            }
             double t = b.Disabled ? 0.0 : (UiTime.TicksMs / 1000.0 - b.T0) / HERO_WAVE_S;
             WavePoints(wave, 0.0, size.x, size.y * (1.0 - HERO_WATER), size.y * 0.035, size.y * 1.6, t);
             heroWater.Clear();
@@ -170,6 +194,16 @@ namespace WolfArena.UI
             for (int i = 0; i < 5; i++) heroOutline[i] = heroPts[i];
             heroOutline[5] = heroPts[0];
             ci.DrawPolyline(heroOutline, style != "dark" ? UiColor.WithAlpha(INK, 0.45f) : new Color(1f, 1f, 1f, 0.2f), 1.5f, true);
+        }
+
+        // "worn": a plate that only says how things are (WARDROBE's EQUIPPED): the dark card alone, no water moves on it
+        static void DrawWorn(PolyCanvas ci, Vector2 size)
+        {
+            HeroPoints(new Rect(Vector2.zero, size), HeroCut(size.y), heroPts);
+            ci.DrawColoredPolygon(heroPts, UiColor.WithAlpha(CARD, 0.95f));
+            for (int i = 0; i < 5; i++) heroOutline[i] = heroPts[i];
+            heroOutline[5] = heroPts[0];
+            ci.DrawPolyline(heroOutline, new Color(1f, 1f, 1f, 0.2f), 1.5f, true);
         }
 
         /// <summary>The big button's cut for its height.</summary>

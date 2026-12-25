@@ -157,6 +157,8 @@ namespace WolfArena.UI.Tests
             Assert.That(tips[1], Is.EqualTo("Headshots hit 2 to 4 times harder, legs take less. Aim for the head."), "the pin's tip 1");
             Assert.That(tips[11], Is.EqualTo("A frag does up to 150 damage after a 3-second fuse. A vest stops a third of it."),
                 "the pin's tip 11");
+            Assert.That(tips[0], Is.EqualTo("Hold FIRE and drag to keep aiming while you shoot."), "the pin's tip 0");
+            tips[0] = "Crosshair red? FIRE now.";                  // (ours: how this game's aim helps, Tools/ported_from/look.txt)
             tips[1] = "Headshots hit 2 to 4.1 times harder, legs count as the body. Aim for the head.";
             tips[11] = "A frag does up to 130 damage after a 3-second fuse. A vest stops a quarter.";
             Assert.That(Loading.TIPS, Is.EqualTo(tips), "TIPS (main's, but for the legs)");
@@ -733,7 +735,7 @@ namespace WolfArena.UI.Tests
                 Rect arena = Of("MatchArena"), card = Of("MatchCard"), pct = Of("ProgressPct"), word = Of("ProgressStatus"), tip = Of("ProgressTip"),
                     water = Of("ProgressLine"), head = Of("TeachHead"), drawing = Of("TeachCard"), logo = Of("MatchLogo");
                 string at = topic + " at " + w + " x " + h + ": ";
-                Assert.That(page.Q<Label>("MatchArena").text, Is.EqualTo("CARGO CAGE"), "LobbyRules.ARENA");
+                Assert.That(page.Q<Label>("MatchArena").text, Is.EqualTo("CARGO CAGE"), "the first hall, till another is picked");
                 foreach (Rect r in new[] { arena, card, pct })
                     Assert.That(r.x, Is.EqualTo(Loading.EDGE_X).Within(1f), at + "one left edge");
                 Assert.That(arena.y, Is.GreaterThan(h * 0.45f), at + "in the lower half");
