@@ -22,7 +22,8 @@ namespace WolfArena.Core.Rules.Map
             // map_builder.gd's constants (HX, HZ, ZONE_START_R) and what it makes of them (spawn_a, spawn_b, map_rect)
             new MapData(CargoCage, MapColliders.MAP_NAME, 21f, 15f,
                 new GVec3(-23f, 0f, 0f), -Math.PI * 0.5, new GVec3(23f, 0f, 0f), Math.PI * 0.5,
-                new GVec3(0f, 0f, 0f), 47f, new GRect2(-27.6f, -15.6f, 55.2f, 31.2f), MapColliders.Boxes),
+                new GVec3(0f, 0f, 0f), 47f, new GRect2(-27.6f, -15.6f, 55.2f, 31.2f), MapColliders.Boxes,
+                ways: new[] { new GVec3(0f, 0f, -10f), new GVec3(0f, 0f, -3.6f), new GVec3(0f, 0f, 3.6f), new GVec3(0f, 0f, 10f) }),
             Map.CoachShed.Data,
         };
 

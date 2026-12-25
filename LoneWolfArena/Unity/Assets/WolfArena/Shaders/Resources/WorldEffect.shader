@@ -113,7 +113,7 @@ Shader "WolfArena/World Effect"
                     float3 side = cross(mul((float3x3)UNITY_MATRIX_V, way), positionVS);
                     side *= rsqrt(max(dot(side, side), 1e-6));
                     float px = 2.0 * max(-positionVS.z, 0.0) / (abs(UNITY_MATRIX_P._m11) * 960.0);
-                    positionVS += side * ((input.uv.x - 0.5) * max(0.012, 2.0 * px));       // (Effects.STREAK_WIDE, STREAK_LEAST_PX)
+                    positionVS += side * ((input.uv.x - 0.5) * max(0.020, 4.0 * px));       // (Effects.STREAK_WIDE, STREAK_LEAST_PX)
                     output.left = 1.0;
                     output.positionWS = mul(UNITY_MATRIX_I_V, float4(positionVS, 1.0)).xyz;
                     output.positionCS = TransformWViewToHClip(positionVS);

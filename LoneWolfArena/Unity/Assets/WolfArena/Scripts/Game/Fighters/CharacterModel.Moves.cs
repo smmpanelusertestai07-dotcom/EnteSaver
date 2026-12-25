@@ -243,6 +243,9 @@ namespace WolfArena.Game
                 Kick(ref gp, ref gr);
                 Kick(ref restPos, ref restRot);
             }
+            MindTheWall(gp, gr);
+            AlongTheWall(ref gp, ref gr);
+            AlongTheWall(ref restPos, ref restRot);
             holdPos = gp;
             holdRot = gr;
             holdFresh = true;

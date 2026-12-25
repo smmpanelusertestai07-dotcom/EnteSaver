@@ -64,8 +64,12 @@ namespace WolfArena.Core.Rules.Character
         /// _carry: 0 = the aim pose, 1 = the gun carried low.
         public double Carry => carry;
 
-        /// How far the gun is up at the shoulder (1) from low across the chest (0): up within RAISE_TIME, down softly.
-        public double GunRaised => raised;
+        /// How far the gun is up at the shoulder (1) from low across the chest (0): up within RAISE_TIME, down softly ...
+        public double Raised => raised;
+
+        /// ... and as it is drawn: before a wall he has it down (how far, 0 .. 1: CharacterModel.Wall.cs).
+        public double GunRaised => raised * (1.0 - PulledIn);
+        public double PulledIn;
 
         public double SprintAmount => sprintAmt;
         public double ProneAmount => proneAmt;
