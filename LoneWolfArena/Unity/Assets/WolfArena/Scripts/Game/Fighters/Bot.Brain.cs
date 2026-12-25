@@ -540,15 +540,22 @@ namespace WolfArena.Game
 
         // --- searching and cover ----------------------------------------------------------------------------------
 
+        /// A bot that searches and does not move for this long (s) takes another point.
+        const double SEARCH_STAND_S = 0.5;
+        double searchStood;
+
         /// <summary>
         /// _search(delta): wander to a random navigation point (a new one once within 1.5 m), more than half the time
-        /// one near the target instead (within 12 m each way: bots hunt in Lone Wolf), looking ahead.
+        /// one near the target instead (within 12 m each way: bots hunt in Lone Wolf), looking ahead. Another one too
+        /// (not in the Godot game) when it stands: right over or under its point, or where the mesh leads no nearer.
         /// </summary>
         public void Search(double delta)
         {
             Arena a = BrainArena();
-            if (WanderPoint == GVec3.INF || motion.Position.DistanceTo(WanderPoint) < 1.5)
+            searchStood = motion.MoveDir.Length() < 0.2 ? searchStood + delta : 0.0;
+            if (WanderPoint == GVec3.INF || motion.Position.DistanceTo(WanderPoint) < 1.5 || searchStood > SEARCH_STAND_S)
             {
+                searchStood = 0.0;
                 WanderPoint = a != null ? RandomNavPoint(a) : motion.Position;
                 if (Target != null && rng.Randf() < 0.55)
                 {
