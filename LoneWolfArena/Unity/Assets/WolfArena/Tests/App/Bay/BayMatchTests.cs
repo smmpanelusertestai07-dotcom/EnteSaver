@@ -1,5 +1,5 @@
 // The whole match on MONSOON BAY in the scene: twenty come in their boats, land, arm themselves and fight; the player takes what
-// lies on the ground; and a match is played to its end. (WA_BAY_MATCH=1 prints who went out when, and what a frame cost.)
+// lies on the ground; and a match is played to its end (its line in the log says who went out when, and what a frame cost).
 using System.Collections;
 using System.Reflection;
 using System.Text;
@@ -13,6 +13,7 @@ using WolfArena.Core.Rules.Combat;
 using WolfArena.Core.Rules.Motion;
 using WolfArena.Game;
 using WolfArena.Game.Bay;
+using WolfArena.Save;
 
 namespace WolfArena.App.Tests
 {
@@ -35,6 +36,27 @@ namespace WolfArena.App.Tests
             Time.timeScale = 1f;
             Time.maximumDeltaTime = 1f / 3f;
             Object.DestroyImmediate(root);
+            if (!low)
+                return;
+            low = false;
+            if (before != null)
+                Services.Register<GameState>(before);
+            else
+                Services.Reset();                                // (none was in before: the tests' reset, as the neighbours)
+        }
+
+        GameState before;
+        bool low;
+
+        // the phone's picture is LOW: the men's bodies ask the settings for it, the map is told
+        void OnLow()
+        {
+            Services.TryGet(out before);
+            var game = new GameState(new NetarenaHooksTests.MemoryStore(), new NetarenaHooksTests.StillClock(), null, new NetarenaHooksTests.LinesLog());
+            game.LoadAll();
+            game.Settings["graphics"] = 0L;
+            Services.Register<GameState>(game);
+            low = true;
         }
 
         // the match goes on at `speed` until `when`, or for so many s of its own
@@ -265,6 +287,7 @@ namespace WolfArena.App.Tests
         [UnityTest, Timeout(600000)]
         public IEnumerator OnLowAMatchIsNoMoreThanASmallPhoneDraws()
         {
+            OnLow();
             Begin(11);
             match.World.ApplyQuality(0);
             BayHands.On(match, 11);
