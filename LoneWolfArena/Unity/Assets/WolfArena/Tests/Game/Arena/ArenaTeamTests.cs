@@ -278,7 +278,7 @@ namespace WolfArena.Game.Tests
             for (int s = 1; s < 4; s++)
             {
                 FighterBase b = a.SlotFighter(s);
-                Assert.That(Frozen(b) && b.HoldFire, Is.True, "bot " + s + " frozen, holding fire");
+                Assert.That(((Bot)b).Waiting && !Frozen(b) && b.HoldFire, Is.True, "bot " + s + " waits for the doors, holding fire");
                 Assert.That(a.PickTimer(s), Is.InRange(1.5, 3.5), "bot " + s + " picks in 1.5 to 3.5 s");
             }
             TickFor(a, 3.6);
@@ -291,6 +291,63 @@ namespace WolfArena.Game.Tests
             }
             Assert.That(a.PickedBySlot.ContainsKey(0), Is.False, "the player has not picked");
             Assert.That(a.Phase, Is.EqualTo(ArenaPhase.Prep));
+        }
+
+        [Test]
+        public void TheBotsOfATeamAreNoDollsBeforeTheDoorsOpen_AndStandAtTheirPlacesAsTheyDo()
+        {
+            Arena a = NewTeam(4);
+            var bots = new List<Bot>();
+            var home = new List<Vector3>();
+            var yaw = new List<double>();
+            for (int s = 1; s < 8; s++)
+            {
+                bots.Add((Bot)a.SlotFighter(s));
+                home.Add(a.SlotFighter(s).transform.localPosition);
+                yaw.Add(a.SlotFighter(s).AimYawNow);
+            }
+            int looked = 0, walked = 0;
+            var far = new double[bots.Count];
+            var turned = new double[bots.Count];
+            while (a.Phase == ArenaPhase.Prep)
+            {
+                bool last = a.PrepLeft < 1.3;
+                a.Tick(Dt);
+                for (int i = 0; i < bots.Count && a.Phase == ArenaPhase.Prep; i++)
+                {
+                    Bot b = bots[i];
+                    b.Hear(a.Player.transform.localPosition, 1.0);
+                    b.Tick();
+                    Vector3 off = b.transform.localPosition - home[i];
+                    off.y = 0f;
+                    double turn = Math.Abs(GMath.Wrapf(b.AimYaw - yaw[i], -Math.PI, Math.PI)) * 180.0 / Math.PI;
+                    far[i] = Math.Max(far[i], off.magnitude);
+                    turned[i] = Math.Max(turned[i], turn);
+                    Assert.That(b.Waiting && b.HoldFire && !b.HasInfo, Is.True, "bot " + (i + 1) + " waits, holds its fire and hears nothing");
+                    if (last)
+                        Assert.That(off.magnitude < 0.08 && turn < 1.0 && b.Motion.Stance == Stance.Stand, Is.True,
+                            "bot " + (i + 1) + " stands at its place and faces the way out");
+                }
+            }
+            for (int i = 0; i < bots.Count; i++)
+            {
+                Assert.That(far[i], Is.LessThan(BotWait.FAR_M), "bot " + (i + 1) + " stays near its place");
+                Assert.That(bots[i].Wait.Acts, Is.GreaterThan(0), "bot " + (i + 1) + " does something");
+                Assert.That(bots[i].Waiting || Frozen(bots[i]) || bots[i].HoldFire, Is.False, "bot " + (i + 1) + " is let go");
+                walked += far[i] > 0.7 ? 1 : 0;
+                looked += turned[i] > 39.0 ? 1 : 0;
+            }
+            Assert.That(walked, Is.GreaterThan(0), "one of the seven walked a step or two");
+            Assert.That(looked, Is.GreaterThan(1), "and some looked to a side");
+
+            // the round's end holds them still, and the next one's wait begins anew
+            Bot one = bots[0];
+            one.WaitForTheDoors(1.0, 5UL);
+            one.Frozen = true;
+            Assert.That(one.Waiting, Is.False);
+            one.WaitForTheDoors(1.0, 5UL);
+            one.ResetForRound(home[0], yaw[0]);
+            Assert.That(one.Waiting, Is.False);
         }
 
         [Test]

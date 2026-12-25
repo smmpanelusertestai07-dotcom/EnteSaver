@@ -455,8 +455,8 @@ namespace WolfArena.Game
         public bool RunsHere(FighterBase f) => true;
 
         // _start_prep: the zone back over the hall, the settle off, the barriers up, the referee's new round (everyone up),
-        // the prep of TEAM_PREP_S, nobody's pick yet and the line EVERY FIGHTER PICKS A GUN, everyone holding fire and
-        // everyone but the player frozen, each bot's pick in 1.5 to 3.5 s; a custom room's ONE GUN / RANDOM rule gives
+        // the prep of TEAM_PREP_S, nobody's pick yet and the line EVERY FIGHTER PICKS A GUN, everyone holding fire (in the Godot game
+        // everyone but the player frozen too; here a bot waits like a person: Bot.Wait.cs), each bot's pick in 1.5 to 3.5 s; a custom room's ONE GUN / RANDOM rule gives
         // every fighter its gun at once (no panel), else the pick panel opens on the gun this player last picked until a
         // second before the prep's end; the profile's first match shows the HUD's tips; the "prep started" mark.
         // (_round_deaths, _net_spawns, _my_spawns and _apply_room_rules are the online lanes'.)
@@ -481,8 +481,12 @@ namespace WolfArena.Game
                 FighterBase f = teamFighters[i];
                 f.HoldFire = true;
                 SetFrozen(f, f != Player);
-                if (f is Bot && RunsHere(f))
-                    SetPickTimer(f.Slot, Rng.RandfRange(1.5, 3.5));
+                if (f is Bot b && RunsHere(f))
+                {
+                    double pick = Rng.RandfRange(1.5, 3.5);
+                    SetPickTimer(f.Slot, pick);
+                    b.WaitForTheDoors(pick, Rng.State + (ulong)f.Slot);     // (dice of its own, from where these stand: no draw of them)
+                }
             }
             bool counter = ShopPrep();                           // (GUN COUNTER: its page stands in the pick's place)
             string forced = counter ? "" : ForcedPick();
