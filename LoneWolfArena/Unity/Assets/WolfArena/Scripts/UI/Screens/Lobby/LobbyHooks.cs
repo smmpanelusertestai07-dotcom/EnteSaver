@@ -125,6 +125,9 @@ namespace WolfArena.UI
         /// app says so; the UI's own tests press PLAY without it.</summary>
         public static bool FirstLesson;
 
+        /// <summary>The TODAY card stands under the player card (LobbyToday; Save/DayBoard.cs counts from then on): the app says so.</summary>
+        public static bool Today;
+
         /// <summary>The online lane's lobby (null: offline, a solo with no group).</summary>
         public static ILobbyOnline Online;
 
@@ -166,6 +169,7 @@ namespace WolfArena.UI
             CloseProfile = null;
             HelpContent = null;
             FirstLesson = false;
+            Today = false;
             Online = null;
             BareLobby = null;
             ServerFull = null;

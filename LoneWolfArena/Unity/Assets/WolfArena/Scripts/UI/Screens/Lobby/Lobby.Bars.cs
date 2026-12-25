@@ -92,6 +92,8 @@ namespace WolfArena.UI
             topRight.AddChild(Ping);
             Letters = new InboxButton(() => LobbyHooks.OpenInbox?.Invoke(this, ""));
             root.Add(Letters);
+            if (LobbyHooks.Today)
+                root.Add(new LobbyToday(this));
         }
 
         /// <summary>The relay's round trip at the right end of the top bar (NetPing.lobby_chip).</summary>

@@ -821,7 +821,8 @@ namespace WolfArena.UI
                 slot.AddChild(tp);
             }
             // XP gained + level bar.
-            long xp = GV.Int(r.Get("xp", 0L));
+            long today = GV.Int(r.Get("day_xp", 0L)), week = GV.Int(r.Get("week_xp", 0L));     // (TODAY's, by itself: Save/DayBoard.cs)
+            long xp = GV.Int(r.Get("xp", 0L)) + today + week;
             long total = game != null ? GV.Int(game.Profile.Get("xp", 0L)) : 0L;
             bool recorded = game != null && ReferenceEquals(game.LastResult, r);
             long before = recorded ? Math.Max(total - xp, 0L) : total;
@@ -846,6 +847,13 @@ namespace WolfArena.UI
             levelLabel.name = "LevelLabel";
             UiLayout.SetSizeFlagsHorizontal(levelLabel, UiLayout.SIZE_EXPAND_FILL);
             top.AddChild(levelLabel);
+            if (today + week > 0)
+            {
+                var gift = UiKit.Label((today > 0 ? "TODAY +" + today : "") + (week > 0 ? (today > 0 ? "   " : "") + "WEEK +" + week : ""), 15, UiKit.GOLD, "heavy");
+                gift.name = "XpToday";
+                UiLayout.SetSizeFlagsHorizontal(gift, UiLayout.SIZE_EXPAND_FILL);
+                top.AddChild(gift);
+            }
             var note = UiKit.Label((after % PER) + " / " + PER + " XP", 14, UiKit.TEXT_DIM, "bold");
             note.name = "XpNote";
             top.AddChild(note);

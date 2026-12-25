@@ -64,6 +64,7 @@ namespace WolfArena.UI.Tests
         {
             ResultsScreen.HeroFactory = () => new ModelHeroView();
             CarryOver.ResetForTests();
+            LobbyHooks.ResetForTests();
             Services.Reset();
             fonts.Dispose();
         }
@@ -350,6 +351,27 @@ namespace WolfArena.UI.Tests
             var s = Open(r);
             Assert.That(TextOf(s, "XpNote"), Is.EqualTo("130 / 500 XP"), "1130 total, 250 of it won now: 880 -> 1130");
             Assert.That(TextOf(s, "LevelLabel"), Is.EqualTo("LV 2"), "it fills over the next level");
+        }
+
+        /// What TODAY and the week gave with this match stands in the bar's numbers and is named beside them.
+        [TestCase(150L, 0L, "TODAY +150")]
+        [TestCase(0L, 500L, "WEEK +500")]
+        [TestCase(150L, 500L, "TODAY +150   WEEK +500")]
+        public void TodaysPointsAreInTheBarAndNamed(long day, long week, string said)
+        {
+            Assert.That(Open(Result(true)).Q("XpToday"), Is.Null, "nothing on another match");
+            var r = Result(true);
+            if (day > 0)
+                r["day_xp"] = day;
+            if (week > 0)
+                r["week_xp"] = week;
+            game.Profile["xp"] = 1130L + day + week;
+            game.LastResult = r;
+            var s = Open(r);
+            Assert.That(TextOf(s, "XpToday"), Is.EqualTo(said));
+            Assert.That(TextOf(s, "XpGain"), Is.EqualTo("+" + (250 + day + week) + " XP"));
+            Assert.That(TextOf(s, "LevelLabel"), Is.EqualTo("LV 2"), "from the 880 before this match");
+            Assert.That(TextOf(s, "XpNote"), Is.EqualTo((1130 + day + week) % 500 + " / 500 XP"));
         }
 
         /// A new level has its moment: a band over the XP as the bar passes it, gone by itself; no tap, no second page.

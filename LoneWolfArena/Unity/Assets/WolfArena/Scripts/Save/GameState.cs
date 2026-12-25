@@ -1075,6 +1075,8 @@ namespace WolfArena.Save
                     recent.RemoveRange(MAX_RECENT, recent.Count - MAX_RECENT);
                 p["recent"] = recent;
             }
+            if (!left && !ended)
+                CountDay(result);
             SaveProfile();
         }
 
