@@ -160,7 +160,7 @@ INPUT 0x02 (11 + 10 x count bytes): the stick, the look and the buttons of 1 .. 
         bit 2 JUMP    pressed on this tick (do_jump; from a crouch or prone it stands up)
         bit 3 SPRINT  held (set_sprint, asked every tick like the HUD does)
         bit 4 RELOAD  pressed
-        bit 5 HEAL    pressed (use_medkit: starts a med kit, or stops the one going on)
+        bit 5 HEAL    pressed (use_medkit: starts a med kit on dry ground, or stops the one going on)
         bit 6 THROW   pressed: the frag leaves along the aim (the phone's arc and the hold are its UI)
         bit 7 WALL    pressed: a shield wall goes up ahead now (quick_wall / wall_distance)
         bit 8 REVIVE  held (team modes: revive the knocked teammate in reach)
@@ -249,7 +249,8 @@ SNAPSHOT 0x82 (11 + 74 + 1 + 14 x others + 1 + 7 x frags + 1 + events): every sn
      +7  yaw16 yaw       +9 pitch8 pitch
      +10 u16 flags: bits 0-1 stance, 2 sprinting, 3 ADS, 4 on the floor, 5 reloading, 6 healing,
              7 throwing, 8 knocked, 9 reviving, 10 dead, 11 fired since the last snapshot,
-             12 seen (0: a teammate behind cover), 13 moved by the room (do not smooth), 14-15 0
+             12 seen (0: a teammate behind cover), 13 moved by the room (do not smooth), 14 rounds are
+             left in what he reloads (with 5: the short reload, weapons.gd reload_short), 15 0
      +12 u8  weapon in hand (weapon index)   +13 u8 hp (whole points, max 255; knock hp if knocked)
   .. u8   frags in the air (count), then 7 bytes each: u8 id, pos16 x, y, z (all of them)
   .. u8   events (count), then each event: u8 kind and its bytes (EVENTS)
@@ -283,6 +284,8 @@ ROUND 0x86 (34 + teams bytes): the match's state; sent on join and on every chan
   .. pos16 zone from x, z     .. pos16 zone to x, z
   .. u16  zone start radius, 1/16 m       .. u16 stage 2 seconds (90 or 120)
   .. u32  fight_start_tick (the zone's clock: elapsed = (tick - fight_start_tick) / 60)
+  The start radius is 1.8 m beyond the farthest floor of the hall (rules.js zoneStartFor: 29.0 m in
+  CARGO CAGE, 32.2 m in COACH SHED), so that the water is in the hall a few seconds after stage 2 began.
   The zone is RoundRules': the radius stays at the start through STAGE1_S, then closes evenly to
   ZONE_FINAL_R over stage 2 while the centre moves from "from" to "to"; the phone draws it from these.
 
@@ -941,7 +944,8 @@ ROOM LIFECYCLE
    and 5 s from then on. The phones are told as of a custom room's RANDOM (gun mode 2, picker 255,
    the gun in the PREP's first ROUND), so any phone plays it: it shows WEAPON: <the gun's name>
    and no pick; a PICK is NOT_NOW. Custom and paid rooms, DUO and SQUAD never change with it.
-   Outside the zone a fighter loses 5 HP a second, 10 after 10 s outside in the round, 20 after 20 s.
+   Outside the zone a fighter loses 5 HP a second, 10 after 10 s outside in the round, 20 after 20 s,
+   and begins no med kit; one going on stops there.
    Team modes (team_referee.gd): at 0 HP a fighter is KNOCKED (KNOCK_HP 100, bleeding out over 30 s,
    crawling at 0.8 m/s, no gun); a teammate within 2 m holding REVIVE for 5 s, still, stands it up
    with 50 HP; a side whose fighters are all knocked or out loses the round; on time the side with

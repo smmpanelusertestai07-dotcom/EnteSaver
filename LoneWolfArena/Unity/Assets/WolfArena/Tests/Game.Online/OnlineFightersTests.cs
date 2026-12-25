@@ -901,6 +901,26 @@ namespace WolfArena.Game.Online.Tests
             Frame();
             Assert.That(Count(mate.Calls, "PlayReload"), Is.EqualTo(1), "start_reload: once");
             Assert.That(mate.LastReload, Is.EqualTo((float)OnlineGuns.Of(0).Reload), "over the gun's reload time");
+            Assert.That(mate.LastReloadOver, Is.EqualTo(1f), "all of it: the room told of an empty magazine");
+            others[0] = O(1, 2, 0);
+            Frame();
+            others[0] = O(1, 2, 0, Up | OtherFlags.Reloading | OtherFlags.RoundsLeft);
+            Frame();
+            Assert.That(Count(mate.Calls, "PlayReload"), Is.EqualTo(2));
+            Assert.That(mate.LastReloadOver, Is.EqualTo(0.76f).Within(1e-4f), "rounds left: over once the new magazine is in");
+            // (the player's own: his magazine says it)
+            me.GunMag = 0;
+            me.Reload = 1600;
+            Frame();
+            Assert.That(Model(0).LastReloadOver, Is.EqualTo(1f));
+            me.Reload = 0;
+            Frame();
+            me.GunMag = 12;
+            me.Reload = 1216;
+            Frame();
+            Assert.That(Count(Model(0).Calls, "PlayReload"), Is.EqualTo(2));
+            Assert.That(Model(0).LastReloadOver, Is.EqualTo(0.76f).Within(1e-4f));
+            me.Reload = 0;
             others[0] = O(1, 2, 0, Up | OtherFlags.Throwing);
             Frame();
             Assert.That(mate.Calls, Has.Member("PlayThrow"), "throw_grenade: play_throw");
@@ -2691,7 +2711,7 @@ namespace WolfArena.Game.Online.Tests
             public float LastAimPitch;
             public Vector3 LastAimDir;
             public float LastSwapSeconds = -1f;
-            public float LastReload = -1f;
+            public float LastReload = -1f, LastReloadOver = 1f;
             /// The bones where a test puts them (BonePosition; any other one metre over the model, as CharacterModel's
             /// fallback) and the head's up (HeadUp).
             public readonly Dictionary<string, Vector3> Bones = new Dictionary<string, Vector3>();
@@ -2745,6 +2765,12 @@ namespace WolfArena.Game.Online.Tests
             public void OnFire() => Say("OnFire");
             public void OnPunch() => Say("OnPunch");
             public void OnJump() => Say("OnJump");
+
+            public void PlayReload(float seconds, float over)
+            {
+                PlayReload(seconds);
+                LastReloadOver = over;
+            }
 
             public void PlayReload(float seconds)
             {

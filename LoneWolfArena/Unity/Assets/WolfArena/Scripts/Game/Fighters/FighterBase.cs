@@ -170,6 +170,7 @@ namespace WolfArena.Game
         bool healUsed;
         Sound3D healSound;              // _heal_sound: the heal's loop (the app's Audio's player; it never ends by itself)
         Sound3D reloadSound;            // the gun's own reload: it goes with the fighter and stops when the reload is given up (Unity only)
+        bool reloadCut;                 // (rounds left: its bolt is not heard)
         Arena arena;                    // the arena the fighter is in (Godot's `arena`: its player hears the near misses)
         Transform zoneRoot;
         readonly HitZone[] zones = new HitZone[FighterRules.HITBOX_DEFS.Count];
@@ -453,9 +454,13 @@ namespace WolfArena.Game
             if (!w.StartReload())
                 return false;
             StartReloadSound(w.Def.ReloadSound);
-            Drawn?.PlayReload((float)w.Def.Reload);                 // model.play_reload(reload)
+            Drawn?.PlayReload((float)w.Def.Reload, (float)(w.ReloadTakes / w.Def.Reload));     // model.play_reload(reload)
+            reloadCut = w.ReloadTakes < w.Def.Reload;
             return true;
         }
+
+        /// <summary>A reload's sound that is over before its end fades out over this (s).</summary>
+        public const double RELOAD_FADE_S = 0.05;
 
         /// <summary>Whether the reload's sound plays (Unity only).</summary>
         public bool ReloadSoundPlaying => reloadSound.Valid;
@@ -477,8 +482,9 @@ namespace WolfArena.Game
         void StopReloadSound()
         {
             if (reloadSound.Valid)
-                reloadSound.QueueFree();
+                reloadSound.FadeOut(RELOAD_FADE_S);
             reloadSound = default;
+            reloadCut = false;
         }
 
         /// <summary>The reload is given up (a switch, a med kit, a knock, the pick), and its sound with it.</summary>
@@ -561,8 +567,8 @@ namespace WolfArena.Game
                     RoundTaken[attacker] = before + dmg;
                 }
             }
-            if (motion.Healing && zone != "zone")
-                CancelHeal();
+            if (motion.Healing && (zone != "zone" || InFlood))
+                CancelHeal();                   // (no med kit in the flood)
             damaged?.Invoke((float)dmg, fromPos, head, attacker as IFighterView);
             if (HpValue <= 0.001)
             {
@@ -634,6 +640,7 @@ namespace WolfArena.Game
             ResetTeam();
             LastAttacker = null;
             RoundTaken.Clear();
+            InFlood = false;
             throwing = false;
             throwAimed = false;
             CancelHeal();
@@ -652,13 +659,17 @@ namespace WolfArena.Game
             PlaceHitZones(0.0);
         }
 
+        /// <summary>He stands in the flood outside the zone (Arena.UpdateZone, each tick): no med kit there.</summary>
+        public bool InFlood { get; set; }
+
         /// <summary>
         /// start_heal(): a medkit: HEAL_WINDUP s, then HEAL_RATE HP/s up to HEAL_AMOUNT (the sight drops); the heal's
-        /// loop plays where it began (-6 dB) until the heal ends.
+        /// loop plays where it began (-6 dB) until the heal ends. None in the flood outside the zone (combat.js
+        /// useMedkit; Tools/ported_from/flood_ring.txt).
         /// </summary>
         public bool StartHeal()
         {
-            if (motion.Healing || Medkits <= 0 || HpValue >= HpMax || !motion.Alive || motion.Knocked || motion.Reviving)
+            if (motion.Healing || Medkits <= 0 || HpValue >= HpMax || !motion.Alive || motion.Knocked || motion.Reviving || InFlood)
                 return false;
             motion.Healing = true;
             motion.Sprinting = false;
@@ -911,7 +922,8 @@ namespace WolfArena.Game
             if (!motion.Alive)
                 return;
             Bleed(delta);
-            Weapon().Tick(delta);
+            if (Weapon().Tick(delta) && reloadCut)
+                StopReloadSound();          // (rounds left: the magazine is in, and the bolt stays as it is)
             if (reloadSound.Valid)
                 reloadSound.MoveTo(GodotSpace.ToGodot(transform.position));
             UpdateHeal(delta);

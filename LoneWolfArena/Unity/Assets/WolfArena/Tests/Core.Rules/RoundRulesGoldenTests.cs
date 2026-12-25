@@ -94,6 +94,13 @@ namespace WolfArena.Core.Rules.Tests
             {
                 string name = (string)row[0];
                 Assert.That(ours.ContainsKey(name), Is.True, "a constant the port does not have: " + name);
+                if (name == "ZONE_START_DIAG")
+                {
+                    // (ours starts just beyond the farthest floor: RoundRulesTests.ZoneStart, Tools/ported_from/flood_ring.txt)
+                    Assert.That((double)RulesGolden.Value(row[1]), Is.EqualTo(0.58));
+                    Assert.That(RoundRules.ZONE_START_DIAG, Is.EqualTo(0.457));
+                    continue;
+                }
                 m.Value(name, "value", RulesGolden.Value(row[1]), ours[name]);
             }
             Assert.That(rows.Count, Is.EqualTo(ours.Count));
@@ -191,10 +198,16 @@ namespace WolfArena.Core.Rules.Tests
                 bool online = (bool)row[2];
                 string label = "zone_start_for(" + RulesGolden.Show(mapRect) + ", " + RulesGolden.Show(fallback) + ", " +
                                (online ? "true" : "false") + ")";
-                m.Value(label, "out", RulesGolden.Value(row[3]), RoundRules.ZoneStartFor(mapRect, fallback, online));
+                // the share of the diagonal is ours, on purpose (Tools/ported_from/flood_ring.txt): Godot's 0.58 of the very
+                // diagonal the port takes, the port 0.457 of it; everything else is Godot's
+                bool ours = !online && mapRect.HasArea();
+                if (ours)
+                    m.Value(label, "Godot's 0.58 x the diagonal", RulesGolden.Value(row[3]), 0.58 * mapRect.size.Length());
+                object want = ours ? RoundRules.ZONE_START_DIAG * mapRect.size.Length() : RulesGolden.Value(row[3]);
+                m.Value(label, "out", want, RoundRules.ZoneStartFor(mapRect, fallback, online));
                 m.Log(label, RulesGolden.Log(row[4], SCRIPT), log.Take());
                 if (!online)
-                    m.Value(label + " (online left out)", "out", RulesGolden.Value(row[3]), RoundRules.ZoneStartFor(mapRect, fallback));
+                    m.Value(label + " (online left out)", "out", want, RoundRules.ZoneStartFor(mapRect, fallback));
                 n++;
             }
             m.AssertNone(n, all);

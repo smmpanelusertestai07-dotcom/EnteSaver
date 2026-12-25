@@ -667,10 +667,13 @@ namespace WolfArena.Game
         }
 
         /// <summary>play_reload(seconds): the gun loaded in its own way in the weapon's reload time.</summary>
-        public void PlayReload(float seconds)
+        public void PlayReload(float seconds) => PlayReload(seconds, 1f);
+
+        /// <summary>The same with rounds left in the magazine: done at `over` of its seconds, the bolt as it is.</summary>
+        public void PlayReload(float seconds, float over)
         {
             EndEmote();
-            Locomotion.PlayReload(seconds, Now());
+            Locomotion.PlayReload(seconds, Now(), over);
         }
 
         /// <summary>A reload is given up with nothing else in the hands (a knock-down): the gun goes on from where it is.</summary>

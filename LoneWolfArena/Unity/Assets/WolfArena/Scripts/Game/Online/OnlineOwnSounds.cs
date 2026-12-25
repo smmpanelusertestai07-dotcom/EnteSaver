@@ -47,6 +47,7 @@ namespace WolfArena.Game.Online
         Sound3D reloadSound;            // the gun's own reload (Unity only: it ends by itself, or as the reload is given up)
 
         /// Whether the heal's loop plays (fighter.gd: is_instance_valid(_heal_sound)).
+        bool reloadCut;                 // (rounds left in the magazine: the sound ends before its bolt)
         public bool HealSoundPlaying => healSound.Valid;
         /// Whether the reload's sound plays.
         public bool ReloadSoundPlaying => reloadSound.Valid;
@@ -91,15 +92,18 @@ namespace WolfArena.Game.Online
                 {
                     OnlineGun gun = InHand(in me);
                     if (gun != null && !gun.Infinite)
+                    {
                         StartReloadSound(own, gun.ReloadSound);
+                        reloadCut = gun.ReloadOver(inMag > 0) < 1f;
+                    }
                 }
                 double passed = me.Tick > tick ? (me.Tick - tick) / (double)MatchProtocol.TickHz : 0.0;
                 if (healing && !heal && up && !reset
                     && (healLeft - passed <= RUN_OUT_S || me.Hp >= HpMax(client.View) - FULL_HP))
                     PlayAt("heal_done", own, HEAL_DONE_DB);
             }
-            if (reloading && !reload && (!up || reset || me.Hand != hand || inMag <= mag))
-                StopReloadSound();                      // (given up; one that is done has been heard to its end)
+            if (reloading && !reload && (!up || reset || me.Hand != hand || inMag <= mag || reloadCut))
+                StopReloadSound();                      // (given up, or done with rounds left, its bolt as it was; another has been heard to its end)
             if (!heal)
                 StopHealSound();
             else if (!healing || (!heard && !healSound.Valid))
@@ -176,8 +180,9 @@ namespace WolfArena.Game.Online
         void StopReloadSound()
         {
             if (reloadSound.Valid)
-                reloadSound.QueueFree();
+                reloadSound.FadeOut(FighterBase.RELOAD_FADE_S);
             reloadSound = default;
+            reloadCut = false;
         }
 
         static GVec3 Feet(MatchOwnFighter own) => new GVec3((float)own.X, (float)own.Y, (float)own.Z);

@@ -20,6 +20,7 @@ namespace WolfArena.Game.Online
         public readonly double Pitch;           // the shot sound's pitch ("pitch", 1.0 when not given)
         public readonly int Mag, Reserve;       // -1: the fists (no magazine, never reloads)
         public readonly double Reload;          // seconds
+        public readonly double ReloadShort;     // with rounds left in the magazine ("reload_short")
         public readonly string ReloadSound;     // its own, as long as its reload ("": the fists); Unity only, as WeaponDef.ReloadSound
         public readonly int Pellets;
         public readonly double SpreadHip, SpreadAds, SpreadMove, SpreadAir;     // degrees
@@ -31,7 +32,7 @@ namespace WolfArena.Game.Online
         public readonly double Equip;           // seconds: the swap's time ("equip")
 
         public OnlineGun(string id, string name, string cls, string icon, string sound, double pitch, int mag, int reserve,
-            double reload, int pellets, double hip, double ads, double move, double air, double recoilV, double ramp,
+            double reload, double reloadShort, int pellets, double hip, double ads, double move, double air, double recoilV, double ramp,
             string scope, double adsFov, string model, double equip, bool melee = false, bool scope2x = false)
         {
             Id = id;
@@ -43,6 +44,7 @@ namespace WolfArena.Game.Online
             Mag = mag;
             Reserve = reserve;
             Reload = reload;
+            ReloadShort = reloadShort;
             ReloadSound = melee ? "" : "reload_" + id;
             Pellets = pellets;
             SpreadHip = hip;
@@ -58,6 +60,9 @@ namespace WolfArena.Game.Online
             Model = model;
             Equip = equip;
         }
+
+        /// The share of a reload's seconds at which it is done: all of them, or fewer with rounds left in the magazine.
+        public float ReloadOver(bool roundsLeft) => roundsLeft && Reload > 0.0 ? (float)(ReloadShort / Reload) : 1f;
 
         /// WeaponState.infinite(): no magazine (the fists).
         public bool Infinite => Mag < 0;
@@ -85,20 +90,20 @@ namespace WolfArena.Game.Online
 
         static readonly OnlineGun[] Defs =
         {
-            new OnlineGun("ar", "M4A1", "AR", "weapon_ar", "ar_shot", 1.0, 30, 120, 1.6, 1, 0.35, 0.25, 0.35, 0.4, 0.0, 0.0, "reddot", 50.0, "weapon_ar", 0.45),
-            new OnlineGun("smg", "MP40", "SMG", "weapon_smg", "smg_shot", 1.0, 20, 160, 1.6, 1, 0.7, 0.504, 0.3, 0.4, 0.0, 0.0, "reddot", 56.0, "weapon_smg", 0.38),
-            new OnlineGun("lever", "M1887", "SG", "weapon_lever", "lever_shot", 1.0, 2, 24, 1.7, 8, 2.8, 2.2, 1.0, 1.4, 2.2, 0.0, "none", 58.0, "weapon_lever", 0.45),
-            new OnlineGun("sg", "M1014", "SG", "weapon_sg", "sg_shot", 1.0, 6, 30, 2.4, 8, 2.8, 2.2, 0.9, 1.4, 1.8, 0.0, "none", 58.0, "weapon_sg", 0.45),
-            new OnlineGun("pistol", "BRUTE .50", "PISTOL", "weapon_pistol", "pistol_shot", 1.0, 7, 35, 1.43, 1, 0.5, 0.368, 0.35, 0.4, 0.0, 0.0, "reddot", 58.0, "weapon_pistol", 0.3),
-            new OnlineGun("sniper", "FALCON SR", "SNIPER", "weapon_sniper", "sniper_shot", 1.0, 7, 21, 2.7, 1, 6.0, 0.0, 3.0, 8.0, 3.0, 0.0, "sniper", 14.0, "weapon_sniper", 0.6),
-            new OnlineGun("ak", "AK47", "AR", "weapon_ak", "ak_shot", 1.0, 30, 120, 1.8, 1, 0.4, 0.299, 0.4, 0.5, 0.0, 0.0, "reddot", 50.0, "weapon_ak", 0.45),
-            new OnlineGun("groza", "GROZA", "AR", "weapon_groza", "groza_shot", 1.0, 30, 120, 1.6, 1, 0.35, 0.08, 0.4, 0.5, 0.6, 0.0, "reddot", 37.27, "weapon_groza", 0.45, scope2x: true),
-            new OnlineGun("bizon", "BIZON", "SMG", "weapon_bizon", "bizon_shot", 1.0, 25, 150, 1.8, 1, 0.6, 0.302, 0.3, 0.4, 0.0, 0.0, "reddot", 56.0, "weapon_bizon", 0.38),
-            new OnlineGun("m1917", "M1917", "PISTOL", "weapon_m1917", "m1917_shot", 1.0, 12, 60, 2.25, 1, 0.55, 0.431, 0.35, 0.4, 0.9, 0.0, "reddot", 58.0, "weapon_m1917", 0.3),
-            new OnlineGun("sks", "SKS", "DMR", "weapon_sks", "sks_shot", 1.0, 10, 40, 2.15, 1, 0.5, 0.014, 0.5, 0.8, 0.0, 0.0, "reddot", 37.27, "weapon_sks", 0.5, scope2x: true),
-            new OnlineGun("kar98k", "KAR98K", "SNIPER", "weapon_kar98k", "kar98k_shot", 1.0, 5, 20, 3.0, 1, 5.5, 0.0, 3.0, 8.0, 2.6, 0.0, "sniper", 14.0, "weapon_kar98k", 0.6),
-            new OnlineGun("sidearm", "WREN 9", "PISTOL", "weapon_sidearm", "sidearm_shot", 1.0, 17, 34, 1.15, 1, 0.5, 0.385, 0.3, 0.4, 0.8, 0.0, "reddot", 58.0, "weapon_sidearm", 0.3),
-            new OnlineGun("fists", "FISTS", "MELEE", "v_fist", "hit_body", 1.0, -1, -1, 0.0, 1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, "none", 68.0, "", 0.2, melee: true),
+            new OnlineGun("ar", "M4A1", "AR", "weapon_ar", "ar_shot", 1.0, 30, 120, 1.6, 1.216, 1, 0.35, 0.25, 0.35, 0.4, 0.0, 0.0, "reddot", 50.0, "weapon_ar", 0.45),
+            new OnlineGun("smg", "MP40", "SMG", "weapon_smg", "smg_shot", 1.0, 20, 160, 1.6, 1.216, 1, 0.7, 0.504, 0.3, 0.4, 0.0, 0.0, "reddot", 56.0, "weapon_smg", 0.38),
+            new OnlineGun("lever", "M1887", "SG", "weapon_lever", "lever_shot", 1.0, 2, 24, 1.7, 1.7, 8, 2.8, 2.2, 1.0, 1.4, 2.2, 0.0, "none", 58.0, "weapon_lever", 0.45),
+            new OnlineGun("sg", "M1014", "SG", "weapon_sg", "sg_shot", 1.0, 6, 30, 2.4, 2.4, 8, 2.8, 2.2, 0.9, 1.4, 1.8, 0.0, "none", 58.0, "weapon_sg", 0.45),
+            new OnlineGun("pistol", "BRUTE .50", "PISTOL", "weapon_pistol", "pistol_shot", 1.0, 7, 35, 1.43, 1.0868, 1, 0.5, 0.368, 0.35, 0.4, 0.0, 0.0, "reddot", 58.0, "weapon_pistol", 0.3),
+            new OnlineGun("sniper", "FALCON SR", "SNIPER", "weapon_sniper", "sniper_shot", 1.0, 7, 21, 2.7, 2.052, 1, 6.0, 0.0, 3.0, 8.0, 3.0, 0.0, "sniper", 14.0, "weapon_sniper", 0.6),
+            new OnlineGun("ak", "AK47", "AR", "weapon_ak", "ak_shot", 1.0, 30, 120, 1.8, 1.368, 1, 0.4, 0.299, 0.4, 0.5, 0.0, 0.0, "reddot", 50.0, "weapon_ak", 0.45),
+            new OnlineGun("groza", "GROZA", "AR", "weapon_groza", "groza_shot", 1.0, 30, 120, 1.6, 1.216, 1, 0.35, 0.08, 0.4, 0.5, 0.6, 0.0, "reddot", 37.27, "weapon_groza", 0.45, scope2x: true),
+            new OnlineGun("bizon", "BIZON", "SMG", "weapon_bizon", "bizon_shot", 1.0, 25, 150, 1.8, 1.368, 1, 0.6, 0.302, 0.3, 0.4, 0.0, 0.0, "reddot", 56.0, "weapon_bizon", 0.38),
+            new OnlineGun("m1917", "M1917", "PISTOL", "weapon_m1917", "m1917_shot", 1.0, 12, 60, 2.25, 2.25, 1, 0.55, 0.431, 0.35, 0.4, 0.9, 0.0, "reddot", 58.0, "weapon_m1917", 0.3),
+            new OnlineGun("sks", "SKS", "DMR", "weapon_sks", "sks_shot", 1.0, 10, 40, 2.15, 2.15, 1, 0.5, 0.014, 0.5, 0.8, 0.0, 0.0, "reddot", 37.27, "weapon_sks", 0.5, scope2x: true),
+            new OnlineGun("kar98k", "KAR98K", "SNIPER", "weapon_kar98k", "kar98k_shot", 1.0, 5, 20, 3.0, 3.0, 1, 5.5, 0.0, 3.0, 8.0, 2.6, 0.0, "sniper", 14.0, "weapon_kar98k", 0.6),
+            new OnlineGun("sidearm", "WREN 9", "PISTOL", "weapon_sidearm", "sidearm_shot", 1.0, 17, 34, 1.15, 0.874, 1, 0.5, 0.385, 0.3, 0.4, 0.8, 0.0, "reddot", 58.0, "weapon_sidearm", 0.3),
+            new OnlineGun("fists", "FISTS", "MELEE", "v_fist", "hit_body", 1.0, -1, -1, 0.0, 0.0, 1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, "none", 68.0, "", 0.2, melee: true),
         };
 
         /// The weapons the table knows (the protocol's 14).

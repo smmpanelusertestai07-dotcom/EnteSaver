@@ -119,6 +119,7 @@ namespace WolfArena.Game.Tests.World
                 Debug.Log("the hall for the flood: " + g.Width + " x " + g.Height + " spots, " + clock.ElapsedMilliseconds + " ms");
                 Assert.That(clock.ElapsedMilliseconds, Is.LessThan(400), "ms at the load of a match");
                 Assert.That(g.Farthest(0f, 0f), Is.LessThan(map.ZoneStartRadius), "the rule's first circle holds the whole hall, online too");
+                Assert.That(g.Farthest(0f, 0f), Is.LessThan((float)Arena.ZoneStartFor(map.MapRect, map.ZoneStartRadius, false) - 1f), "and against a bot, where it starts nearer");
                 g.Dispose();
             }
             finally

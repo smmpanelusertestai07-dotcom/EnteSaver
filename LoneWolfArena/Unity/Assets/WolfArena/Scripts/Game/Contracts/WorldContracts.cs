@@ -72,6 +72,8 @@ namespace WolfArena.Game
         void OnPunch();
         void OnJump();
         void PlayReload(float seconds);
+        /// With rounds left in the magazine: done at this share of the seconds (the new one is in, nobody pulls the bolt).
+        void PlayReload(float seconds, float over) => PlayReload(seconds);
         /// The reload is given up with nothing else in the hands (a knock-down). PlayHeal and PlaySwap end it themselves.
         void StopReload() { }
         void PlayHeal(bool on);

@@ -517,7 +517,7 @@ namespace WolfArena.Game.Tests
             Assert.That(p.StartReload(), Is.True);
             Send(4);
             Assert.That(tree.ShotActive(T.ShotReload), Is.True, "it reloads as its player does");
-            int left = (int)Math.Ceiling(p.Gun().Def.Reload / Dt) - 4;
+            int left = (int)Math.Ceiling(p.Gun().ReloadTakes / Dt) - 4;
             Send(left - 12);
             Assert.That(p.Gun().Reloading, Is.True);
             Assert.That(tree.ShotActive(T.ShotReload), Is.True, "for as long as its gun takes");
@@ -551,7 +551,7 @@ namespace WolfArena.Game.Tests
             Assert.That(tree.ShotScale[T.ShotReload], Is.Not.EqualTo(gun), "the sidearm's own reload, as long as it takes");
             Assert.That(tree.ShotActive(T.ShotReload), Is.True);
             // (a Godot phone's reader: the facing alone out of these flags)
-            long both = RemotePack.FacingBits(-2.0) | RemoteFighter.RELOADING | RemoteFighter.THROWING;
+            long both = RemotePack.FacingBits(-2.0) | RemoteFighter.RELOADING | RemoteFighter.THROWING | RemoteFighter.ROUNDS_LEFT;
             Assert.That(RemotePack.FacingFrom(both), Is.EqualTo(RemotePack.FacingFrom(RemotePack.FacingBits(-2.0))));
             Assert.That((long)(float)(both | 0x7f), Is.EqualTo(both | 0x7f), "whole in the state's single precision");
         }

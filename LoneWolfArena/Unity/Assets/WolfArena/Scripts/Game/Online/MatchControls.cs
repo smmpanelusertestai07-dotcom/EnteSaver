@@ -762,7 +762,7 @@ namespace WolfArena.Game.Online
         }
 
         /// use_medkit(): the item away; HEAL stops a heal going on, or starts one (start_heal: a med kit, HP to heal, up,
-        /// not reviving: the sight comes down and the sprint ends).
+        /// not reviving, on dry ground: the sight comes down and the sprint ends).
         public void UseMedkit()
         {
             if (!On)
@@ -776,6 +776,8 @@ namespace WolfArena.Game.Online
             MatchSelf me = Me;
             if (Medkits <= 0 || me.Hp >= HpMax() || !Alive || Knocked || Reviving)
                 return;
+            if (View != null && !View.InZone(me.X, me.Z, me.Tick))
+                return;                     // (in the water outside the zone the room gives none: combat.js useMedkit)
             ads = false;
             scopeHold = false;
             SetHeld(ref Session.Wish, MatchButtons.Sprint, false);

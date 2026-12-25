@@ -17,6 +17,8 @@ namespace WolfArena.Core.Rules.Tests
 
         static IEnumerable<string> Models() => GunHold.Shapes.Select(s => s.Model);
 
+        static IEnumerable<string> WithAMagazine() => GunLoads.All.Where(l => l.HasMagazine).Select(l => l.Model);
+
         static IEnumerable<TestCaseData> ModelsInAnyTime() => Models().SelectMany(m => Seconds.Select(s => new TestCaseData(m, s)));
 
         // the spots a hand comes to, one after the other
@@ -176,6 +178,53 @@ namespace WolfArena.Core.Rules.Tests
                 double next = Weapons.DEFS.Values.Single(d => d.Model == load.Model).Interval;
                 Assert.That(end, Is.LessThan(next), load.Model + ": the hand is back before the next shot can go");
                 Assert.That(g.Right(10.0 + 0.2).Home, Is.True, "the shot first");
+            }
+        }
+
+        /// With rounds left a new magazine is all it needs: the reload an empty gun gets, until that is in; then the hand goes back to
+        /// the gun, nobody pulls the bolt, and he may shoot.
+        [TestCaseSource(nameof(WithAMagazine))]
+        public void WithRoundsLeftItIsOverOnceTheMagazineIsInAndNobodyPullsTheBolt(string model)
+        {
+            const double over = 0.76;
+            foreach (double takes in new[] { 1.15, 1.6, 2.7 })
+            {
+                GunLoading all = Begun(model, takes, out GunLoad load), g = new GunLoading();
+                g.Begin(load, takes, 0.0, over);
+                double placed = 0.0, t = Dt;
+                LoadSpot at = LoadSpot.Gun;
+                for (; t < takes * over; t += Dt)
+                {
+                    string when = $"{t:0.00} of {takes} s: ";
+                    all.Step(Dt, t, true);
+                    g.Step(Dt, t, true);
+                    Assert.That(g.On, Is.True, when);
+                    Assert.That(Math.Abs(g.Placed - placed), Is.LessThan(Math.Max(0.2, 0.36 / takes)), when + "the gun goes to its place and back, it does not jump");
+                    placed = g.Placed;
+                    Assert.That(g.InHand(t), Is.EqualTo(all.InHand(t)), when + "the new magazine in his hand");
+                    Assert.That(g.Right(t).Home, Is.True, when + "the firing hand keeps the grip");
+                    Assert.That(g.Open(t), Is.EqualTo(0f), when + "the bolt stays shut");
+                    HandMove m = g.Left(t), full = all.Left(t);
+                    if (t < takes * 0.73)
+                        Assert.That((m.From, m.To, m.Share), Is.EqualTo((full.From, full.To, full.Share)), when + "the same way as an empty gun's");
+                    at = m.From;
+                }
+                Assert.That(at, Is.EqualTo(LoadSpot.Magazine), "it is in");
+                Assert.That(g.InHand(t), Is.False);
+                Assert.That(placed, Is.LessThan(0.35), "nearly at the shoulder again");
+                double home = -1.0;
+                float share = g.Left(t - Dt).Share;
+                for (; home < 0.0 && t < takes; t += Dt)
+                {
+                    g.Step(Dt, t, true);
+                    Assert.That(g.On, Is.False, $"over at {over} of {takes} s");
+                    HandMove m = g.Left(t);
+                    Assert.That((m.Home ? 1f : m.Share) - share, Is.LessThan(0.75f), "the hand goes back to the gun, it does not jump");
+                    share = m.Share;
+                    home = m.Home ? t : -1.0;
+                }
+                Assert.That(home, Is.InRange(takes * over, takes * over + 0.17), "both hands on it");
+                Assert.That(g.Placed, Is.LessThan(0.02));
             }
         }
 

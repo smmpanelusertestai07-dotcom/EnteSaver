@@ -256,6 +256,7 @@ namespace WolfArena.Core.Rules.Tests
                 case "pen": return d.Pen;
                 case "interval": return d.Interval;
                 case "reload": return d.Reload;
+                case "reload_short": return d.ReloadShort;
                 case "spread_hip": return d.SpreadHip;
                 case "spread_ads": return d.SpreadAds;
                 case "spread_move": return d.SpreadMove;
