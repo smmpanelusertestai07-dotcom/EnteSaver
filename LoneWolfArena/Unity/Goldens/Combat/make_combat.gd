@@ -229,7 +229,7 @@ func _rows() -> Dictionary:
 		var fs := float(d.falloff_start)
 		var rg := float(d.range)
 		for dist: float in [0.0, 1.0, fs * 0.5, fs - 0.01, fs, fs + 0.01, (fs + rg) * 0.5, rg - 0.01, rg, rg + 5.0,
-				rg * 1.6, 500.0]:
+				rg * 1.6, 500.0, 10.0, 11.0, 20.0, 25.0]:
 			damage.append([id, float(d.damage), dist, w.damage_at(d, float(d.damage), dist)])
 			for z: String in ZONES:
 				zone.append([id, z, dist, w.zone_mult(d, z, dist)])

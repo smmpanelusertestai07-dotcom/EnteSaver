@@ -171,6 +171,26 @@ test('damage: falloff, zones, the pen through the armour, whole points', () => {
   assert.equal(C.hitPoints(12.5, C.ZONE.FALL), 12.5);
 });
 
+test('how far each kind of gun carries: hits on the vest, and the seconds they take, at 10, 11, 20 and 25 m', () => {
+  // [damage of one shot on the body, the shots a full fighter takes, the seconds from the first to the last]
+  const AT = [10, 11, 20, 25];
+  const WANT = {
+    lever: [[104, 2, 0.33], [96, 3, 2.03], [40, 5, 4.06], [40, 5, 4.06]],        // two barrels are enough up to 10 m
+    smg: [[16, 13, 0.79], [16, 13, 0.79], [11, 19, 1.19], [8, 25, 1.58]],        // 28 rounds: one magazine is enough at 25 m
+    ar: [[24, 9, 1.33], [24, 9, 1.33], [24, 9, 1.33], [24, 9, 1.33]],
+    sidearm: [[15, 14, 2.59], [15, 14, 2.59], [13, 16, 2.99], [12, 17, 3.18]],   // and so is the sidearm's
+  };
+  for (const [name, rows] of Object.entries(WANT)) {
+    const d = WEAPONS[id(name)];
+    AT.forEach((m, i) => {
+      const one = d.pellets * C.hitPoints(C.damageAt(d, d.damage, m) * C.penMult(d, C.ZONE.BODY), C.ZONE.BODY);
+      const shots = Math.ceil(FIGHTER.MAX_HP / one), reloads = Math.floor((shots - 1) / d.mag);
+      const takes = (shots - 1 - reloads) * d.interval + reloads * d.reload;
+      assert.deepEqual([one, shots, Math.round(takes * 100) / 100], rows[i], `${name} at ${m} m`);
+    });
+  }
+});
+
 test('hit shapes: head, body and legs where the pose has them, turned with the yaw', () => {
   const out = { t: 0, zone: -1 };
   // facing -Z at the origin; rays come from the front (z = -5) going +Z

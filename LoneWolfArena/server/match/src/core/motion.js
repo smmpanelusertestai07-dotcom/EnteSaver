@@ -597,7 +597,7 @@ export const STAND = 0, CROUCH = 1, PRONE = 2;
  */
 export function fighterNumbers(F) {
   return {
-    gravity: F.GRAVITY, jumpV: F.JUMP_V, run: F.RUN_SPEED, sprint: F.SPRINT_SPEED, walk: F.WALK_SPEED,
+    gravity: F.GRAVITY, jumpV: F.JUMP_V, run: F.RUN_SPEED, sprint: F.SPRINT_SPEED, walk: F.WALK_SPEED, walkTo: F.WALK_DEFLECT,
     crouch: F.CROUCH_SPEED, prone: F.PRONE_SPEED, knock: F.KNOCK_SPEED, ads: F.ADS_MULT, heal: F.HEAL_MULT,
     fallSafe: F.FALL_SAFE, fallPerM: F.FALL_DMG_PER_M,
     heights: [f32(F.STAND_HEIGHT), f32(F.CROUCH_HEIGHT), f32(F.PRONE_HEIGHT)],
@@ -718,7 +718,7 @@ export function moveSpeed(m, N) {
   if (m.stance === CROUCH) speed = N.crouch;
   else if (m.stance === PRONE) speed = N.prone;
   else if (m.sprinting && m.moveY > 0.3) speed = N.sprint;
-  else if (deflect < 0.45) speed = N.walk * deflect / 0.45;
+  else if (deflect < N.walkTo) speed = N.walk * deflect / N.walkTo;
   speed *= m.moveMult;
   if (m.ads) speed *= N.ads;
   if (m.firedRecently) speed *= m.fireMove;

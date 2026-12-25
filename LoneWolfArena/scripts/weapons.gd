@@ -41,23 +41,23 @@ const DEFS := {
 		"reload": 1.6, "pellets": 1, "spread_hip": 0.35, "spread_ads": 0.25, "spread_move": 0.35, "spread_air": 0.4,
 		"spread_per_shot": 0.25, "spread_max": 0.5, "spread_free": 8, "spread_recover": 8.5,
 		"recoil_v": 0.0, "recoil_h": 0.0, "recoil_ramp": 0.0, "scope": "reddot", "ads_fov": 50.0,
-		"fire_move": 0.76, "equip": 0.45, "assist": 1.0, "crosshair": "ring", "move": 1.0,
+		"fire_move": 0.86, "equip": 0.45, "assist": 1.0, "crosshair": "ring", "move": 1.05,
 		"attach": ["MUZZLE", "FOREGRIP", "STOCK"],
 	},
 	"smg": {
 		"name": "MP40", "class": "SMG", "icon": "weapon_smg", "model": "weapon_smg", "sound": "smg_shot",
 		"damage": 24.0, "min_damage": 9.6, "falloff_start": 10.9, "range": 27.1,
 		"head_mult": 3.8, "head_far_mult": 0.8, "limb_mult": 1.0, "pen": 0.1,
-		"interval": 0.066, "auto": true, "mag": 20, "reserve": 160,
+		"interval": 0.066, "auto": true, "mag": 28, "mag_base": 20, "reserve": 160,
 		"reload": 1.6, "pellets": 1, "spread_hip": 0.7, "spread_ads": 0.504, "spread_move": 0.3, "spread_air": 0.4,
 		"spread_per_shot": 0.309, "spread_max": 0.9, "spread_free": 10, "spread_recover": 9.0,
 		"recoil_v": 0.0, "recoil_h": 0.0, "recoil_ramp": 0.0, "scope": "reddot", "ads_fov": 56.0,
 		"fire_move": 0.85, "equip": 0.38, "assist": 1.15, "crosshair": "ring", "move": 1.16,
-		"attach": [],
+		"attach": ["MAGAZINE"],
 	},
 	"lever": {
 		"name": "M1887", "class": "SG", "icon": "weapon_lever", "model": "weapon_lever", "sound": "sg_shot",
-		"damage": 23.75, "min_damage": 7.125, "falloff_start": 9.4, "range": 23.6,
+		"damage": 23.75, "min_damage": 7.125, "falloff_start": 8.0, "range": 16.0,
 		"head_mult": 2.2, "head_far_mult": 0.8, "limb_mult": 1.0, "pen": 0.08,
 		"interval": 0.332, "auto": false, "mag": 2, "reserve": 24,
 		"reload": 1.7, "pellets": 8, "spread_hip": 2.8, "spread_ads": 2.2, "spread_move": 1.0, "spread_air": 1.4,
@@ -168,11 +168,11 @@ const DEFS := {
 	# The kit's sidearm (SIDEARM): every fighter carries it besides the round's gun and the fists,
 	# whatever gun was picked; it is never in the pick grid. A light pistol for when the gun runs
 	# dry up close (the reference roster's light 9 mm pistol's bars): clearly weaker per shot than
-	# the pickable pistols, seventeen rounds and two spare magazines, the quickest draw of any gun.
+	# the pickable pistols, seventeen rounds and two spare magazines, and no gun comes up quicker.
 	# A compact 9 mm of its own (model and icon), with teal accents.
 	"sidearm": {
 		"name": "WREN 9", "class": "PISTOL", "icon": "weapon_sidearm", "model": "weapon_sidearm", "sound": "pistol_shot", "pitch": 1.18,
-		"damage": 23.0, "min_damage": 11.5, "falloff_start": 10.0, "range": 28.0,
+		"damage": 23.0, "min_damage": 13.0, "falloff_start": 10.0, "range": 44.0,
 		"head_mult": 3.2, "head_far_mult": 1.0, "limb_mult": 1.0, "pen": 0.0,
 		"interval": 0.199, "auto": false, "mag": 17, "reserve": 34,
 		"reload": 1.15, "pellets": 1, "spread_hip": 0.5, "spread_ads": 0.385, "spread_move": 0.3, "spread_air": 0.4,

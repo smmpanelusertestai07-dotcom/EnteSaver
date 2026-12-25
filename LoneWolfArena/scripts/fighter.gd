@@ -48,6 +48,7 @@ const JUMP_V := 7.6              # apex ~1.3 m: a 1.2 m crate can be jumped onto
 const RUN_SPEED := 4.05
 const SPRINT_SPEED := 5.65
 const WALK_SPEED := 1.85
+const WALK_DEFLECT := 0.22   # a lighter push of the stick walks, from here on he runs
 const CROUCH_SPEED := 2.35
 const PRONE_SPEED := 1.17
 const ADS_MULT := 0.4
@@ -1912,8 +1913,8 @@ func move_speed() -> float:
 		_:
 			if sprinting and move_dir.y > 0.3:
 				speed = SPRINT_SPEED
-			elif deflect < 0.45:
-				speed = WALK_SPEED * deflect / 0.45      # a light push walks, a normal push runs
+			elif deflect < WALK_DEFLECT:
+				speed = WALK_SPEED * deflect / WALK_DEFLECT      # a light push walks, a normal push runs
 	var d := weapon().def
 	speed *= Weapons.move_mult(d)
 	if ads:

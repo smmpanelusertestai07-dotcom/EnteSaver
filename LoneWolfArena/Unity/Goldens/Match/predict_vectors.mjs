@@ -657,8 +657,11 @@ if (process.argv[2] === 'bodies') {
     end_fields: ['seq', 'x', 'y', 'z', 'vx', 'vy', 'vz', 'stance', 'floor', 'sprint', 'body_yaw'],
     wall_fields: ['tick', 'up', 'id', 'x', 'y', 'z', 'yaw'],
     weapons,
-    runs: [bodyRun('wall', 37, 'wall', 10), bodyRun('corner', 32, 'corner', 10), bodyRun('gap', 33, 'gap', 8),
-      bodyRun('ramp', 34, 'ramp', 8), bodyRun('shield', 35, 'open', 6), bodyRun('bodies', 36, 'open', 12),
+    // (what a run shows depends on its chance: "corner" and "bodies" are the first of their numbers, from 32 and from 36 on, in
+    // which a lying man never stands exactly between the push of two walls and the other never leaves the way in mid-stretch,
+    // which no phone can know)
+    runs: [bodyRun('wall', 37, 'wall', 10), bodyRun('corner', 33, 'corner', 10), bodyRun('gap', 33, 'gap', 8),
+      bodyRun('ramp', 34, 'ramp', 8), bodyRun('shield', 35, 'open', 6), bodyRun('bodies', 52, 'open', 12),
       bodyRun('ledge', 580, 'ramp', 8), bodyRun('ledge2', 415, 'ramp', 8)],
   }) + '\n');
   process.exit(0);
