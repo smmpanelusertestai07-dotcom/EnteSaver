@@ -571,6 +571,10 @@ namespace WolfArena.UI.Hud
         const double HP_PLATE = 0.87;
         /// The gap after a block and the line's height (of u).
         const double HP_GAP = 0.0035, HP_H = 0.0125;
+        /// The helmet's and the vest's sign: its share of its place, and the two strokes of its level (as wide and as thick, of
+        /// that place), a lighter teal with a dark edge, so that they stand out from the cream sign under them.
+        const double ARMOR_SIGN = 0.8, ARMOR_STROKE = 0.3, ARMOR_LINE = 0.09;
+        public static readonly Color ARMOR_LEVEL = UiColor.Lightened(UiKit.ACCENT, 0.25f);
         /// The place of a block, what a hit just took, and what is left when it is under 30 % (else HudDraw.HP_WHITE).
         public static readonly Color HP_TRACK = new Color(1f, 1f, 1f, 0.14f), HP_LOST = UiColor.WithAlpha(UiKit.BAD, 0.9f), HP_LOW = UiKit.BAD;
 
@@ -623,10 +627,14 @@ namespace WolfArena.UI.Hud
             // Ten blocks on their dark places: what was just lost stands in light red for a moment, green is what a medkit will give.
             double gap = Math.Max(1.5, HP_GAP * u);
             hp = GMath.Clampf(hp, 0.0, mx);
-            // (a white line and small white letters on a pale floor: the whole block stands on a dark plate, the label's room with it)
-            double px = g.Stacked ? bar.x : x0 + g.Isz * 2.0 + 0.015 * u;
+            // (a white line, small letters and two small signs on a pale floor: the whole block stands on ONE dark plate, from the
+            // helmet to the line's end; with the label over the line the signs have a plate of their own beside it)
+            double edge = 0.006 * u, foot = by + 0.018 * u;
+            double px = g.Stacked ? bar.x : x0;
             double py = g.Stacked ? by - bh - 0.036 * u : by - 0.018 * u;
-            ci.DrawRect(Rc(px - 0.006 * u, py, bar.xMax - px + 0.012 * u, by + 0.018 * u - py), A(PLATE_INK, HP_PLATE));
+            ci.DrawRect(Rc(px - edge, py, bar.xMax - px + edge * 2.0, foot - py), A(PLATE_INK, HP_PLATE));
+            if (g.Stacked)
+                ci.DrawRect(Rc(x0 - edge, by - 0.018 * u, g.Isz * 2.0 + 0.008 * u + edge, 0.036 * u), A(PLATE_INK, HP_PLATE));
             HpBlocks(ci, bar, gap, mx, 0.0, mx, HP_TRACK);
             HpBlocks(ci, bar, gap, mx, hp, GMath.Clampf(lagHp, 0.0, mx), HP_LOST);
             HpBlocks(ci, bar, gap, mx, 0.0, hp, hp > 0.3 * mx ? HudDraw.HP_WHITE : HP_LOW);
@@ -638,18 +646,21 @@ namespace WolfArena.UI.Hud
                 HudDraw.Text(ci, label, P(bar.x - 0.012 * u, by), g.Fs, new Color(1f, 1f, 1f, 0.95f), 2, 3, "semi");
             // Helmet + vest (level 2) at the left end of the block.
             for (int k = 0; k < 2; k++)
-                ArmorIcon(ci, P(x0 + g.Isz * 0.5 + k * (g.Isz + 0.008 * u), by - g.Isz * 0.12), g.Isz, k == 0 ? "v_helmet" : "v_vest", 2);
+                ArmorIcon(ci, P(x0 + g.Isz * 0.5 + k * (g.Isz + 0.008 * u), by), g.Isz, k == 0 ? "v_helmet" : "v_vest", 2);
         }
 
-        void ArmorIcon(ICanvas2D ci, Vector2 c, double sz, string iconName, int level)
+        /// A helmet or a vest on the block's plate: its sign in cream, level with the line, its level's strokes at its lower right.
+        static void ArmorIcon(ICanvas2D ci, Vector2 c, double sz, string iconName, int level)
         {
-            HudDraw.Disk(ci, c, sz * 0.5, new Color(0f, 0f, 0f, 0.45f));
-            HudDraw.Icon(ci, HudDraw.Tex(iconName), c + P(-sz * 0.06, 0.0), P(sz * 0.6, sz * 0.6), UiKit.TEXT_DIM);
+            HudDraw.Icon(ci, HudDraw.Tex(iconName), c + P(-sz * 0.05, 0.0), P(sz * ARMOR_SIGN, sz * ARMOR_SIGN), UiKit.TEXT);
+            double wd = Math.Max(1.6, sz * ARMOR_LINE);
             for (int i = 0; i < level; i++)
             {
-                double y = c.y + sz * (0.12 + i * 0.12);
-                ci.DrawLine(P(c.x + sz * 0.16, y), P(c.x + sz * 0.36, y - sz * 0.05), new Color(1f, 1f, 1f, 0.95f),
-                    (float)Math.Max(1.5, sz * 0.06), true);
+                double y = c.y + sz * (0.14 + i * 0.17);
+                Vector2 a = P(c.x + sz * (0.48 - ARMOR_STROKE), y), b = P(c.x + sz * 0.48, y - sz * 0.06);
+                Vector2 more = (b - a).normalized * (float)(wd * 0.45);
+                ci.DrawLine(a - more, b + more, PLATE_INK, (float)(wd * 1.9), true);
+                ci.DrawLine(a, b, ARMOR_LEVEL, (float)wd, true);
             }
         }
 

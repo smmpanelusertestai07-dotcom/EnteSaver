@@ -40,6 +40,7 @@ namespace WolfArena.UI.Tests
         Func<IHud, bool> hudShownWas;
         Action<IHud, bool> showHudWas;
         GVec2 insetWas;
+        object medkitWas, medkitMovedWas;
 
         static Dictionary<string, object> G()
         {
@@ -66,6 +67,11 @@ namespace WolfArena.UI.Tests
             PauseMenu.HudShown = null;
             PauseMenu.ShowHud = null;
             HudLayout.Inset = GVec2.ZERO;       // (the golden's: no cutout)
+            var medkit = (GDict)HudLayout.DEFAULTS["medkit"];       // (... and the medkit close to the stick, where the first game has it)
+            medkitWas = medkit["x"];
+            medkitMovedWas = HudLayout.MOVED["medkit"];
+            medkit["x"] = 0.1832;
+            HudLayout.MOVED.Erase("medkit");
         }
 
         [TearDown]
@@ -91,6 +97,8 @@ namespace WolfArena.UI.Tests
             PauseMenu.HudShown = hudShownWas;
             PauseMenu.ShowHud = showHudWas;
             HudLayout.Inset = insetWas;
+            ((GDict)HudLayout.DEFAULTS["medkit"])["x"] = medkitWas;
+            HudLayout.MOVED["medkit"] = medkitMovedWas;
             services.Dispose();
         }
 

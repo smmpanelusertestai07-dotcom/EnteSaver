@@ -145,6 +145,9 @@ namespace WolfArena.UI.Tests
 
         static string GoldenTexture(object v) => v == null ? null : (string)((Dictionary<string, object>)v)["texture"];
 
+        /// The first game's own button disc: a golden case that names no fill was drawn with it, and ours is darker (OurLook.Hud).
+        static readonly Color HisDisc = OurLook.Hud["BTN_BG"].his;
+
         /// One golden case on `ci`: the helper given exactly the arguments Godot's case gave it (the rest are the
         /// port's defaults, which must be Godot's); what it returned (null for none).
         static object Run(ICanvas2D ci, string fn, List<object> a)
@@ -156,13 +159,13 @@ namespace WolfArena.UI.Tests
                 case "ring/6": HudDraw.Ring(ci, V(a[0]), D(a[1]), C(a[2]), D(a[3]), D(a[4]), D(a[5])); return null;
                 case "disk/3": HudDraw.Disk(ci, V(a[0]), D(a[1]), C(a[2])); return null;
                 case "two_tone/3": HudDraw.TwoTone(ci, V(a[0]), D(a[1]), C(a[2])); return null;
-                case "button/4": HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3])); return null;
-                case "button/5": HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4])); return null;
-                case "button/6": HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4]), B(a[5])); return null;
-                case "button/7": HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4]), B(a[5]), B(a[6])); return null;
-                case "button/8": HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4]), B(a[5]), B(a[6]), D(a[7])); return null;
+                case "button/4": HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), fill: HisDisc); return null;
+                case "button/5": HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4]), fill: HisDisc); return null;
+                case "button/6": HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4]), B(a[5]), fill: HisDisc); return null;
+                case "button/7": HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4]), B(a[5]), B(a[6]), fill: HisDisc); return null;
+                case "button/8": HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4]), B(a[5]), B(a[6]), D(a[7]), fill: HisDisc); return null;
                 case "button/9":
-                    HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4]), B(a[5]), B(a[6]), D(a[7]), V(a[8]));
+                    HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4]), B(a[5]), B(a[6]), D(a[7]), V(a[8]), HisDisc);
                     return null;
                 case "button/10":
                     HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4]), B(a[5]), B(a[6]), D(a[7]), V(a[8]), C(a[9]));
@@ -543,6 +546,24 @@ namespace WolfArena.UI.Tests
             var hall = new Color(0.45f, 0.45f, 0.45f);
             foreach (Color disc in new[] { HudDraw.BTN_BG, HudDraw.SMALL_BG })
                 Assert.That(PaletteTests.Contrast(HudDraw.ON_INK, PaletteTests.Over(disc, hall)), Is.GreaterThanOrEqualTo(4.5), "a glyph that is on, on its disc");
+        }
+
+        static double Lin(double v) => v <= 0.04045 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
+
+        /// How bright `c` is on a ground of the brightness `under`, mixed in linear light as the match draws it.
+        static double LinearOver(Color c, double alpha, double under) =>
+            (0.2126 * Lin(c.r) + 0.7152 * Lin(c.g) + 0.0722 * Lin(c.b)) * alpha + under * (1.0 - alpha);
+
+        /// A round button's white glyph reads on its disc over the hall's palest floor, at the opacity the buttons have by
+        /// default, and the ground still shows through the disc.
+        [Test]
+        public void ARoundButtonReadsOnThePalestFloor()
+        {
+            double floor = LinearOver(new Color(155f / 255f, 146f / 255f, 131f / 255f), 1.0, 0.0);
+            double disc = LinearOver(HudDraw.BTN_BG, HudDraw.BTN_BG.a * 0.85, floor);
+            double glyph = LinearOver(HudDraw.GLYPH, HudDraw.GLYPH.a * 0.85, disc);
+            Assert.That((glyph + 0.05) / (disc + 0.05), Is.GreaterThanOrEqualTo(4.5), "white on the disc");
+            Assert.That(disc / floor, Is.InRange(0.35, 0.6), "what is under the button is still seen");
         }
 
         // ----------------------------------------------------------------------------------------------- the drop
