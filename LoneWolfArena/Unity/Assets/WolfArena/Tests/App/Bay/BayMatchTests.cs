@@ -103,6 +103,11 @@ namespace WolfArena.App.Tests
             Player you = match.You;
             BayLoot loot = match.Town.Loot;
             GVec3 feet = GodotSpace.ToGodot(you.transform.localPosition);
+            yield return Go(1f, 0.6, () => false);
+            Assert.IsTrue(match.NearestGun.HasValue, "with his fists, and nothing says where a gun lies");
+            Vector3 way = match.NearestGun.Value - you.transform.localPosition;
+            Assert.AreEqual(new Vector2(way.x, way.z).magnitude, match.GunMetres, 0.5f);
+            Assert.That(match.GunMetres, Is.InRange(1f, 130f));
             BayItem At(BayItem t, float dx)
             {
                 t.X = feet.x + dx;
@@ -126,6 +131,8 @@ namespace WolfArena.App.Tests
             match.TakeListed(0);
             Assert.AreEqual("ar", you.WeaponId(Weapons.GUN));
             Assert.AreEqual(Weapons.GUN, you.Current, "in his hands");
+            yield return Go(1f, 0.6, () => false);
+            Assert.IsFalse(match.NearestGun.HasValue, "he has one, and the arrow still leads to another");
             Assert.IsFalse(loot.Things[ar].There);
             for (int i = 0; i < 30; i++)
                 yield return new WaitForFixedUpdate();
