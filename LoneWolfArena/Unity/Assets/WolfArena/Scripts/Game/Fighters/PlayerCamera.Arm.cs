@@ -18,6 +18,7 @@
 // Casts: in a picture at most four more than the arm's own sweep (a walk on open ground: two). Nothing is allocated. Tests: Tests/Game/Fighters/CameraAtWallsTests.cs walks the places where the man used to be gone.
 using System;
 using UnityEngine;
+using WolfArena.Core.Rules.Motion;
 
 namespace WolfArena.Game
 {
@@ -65,7 +66,9 @@ namespace WolfArena.Game
         Vector3 rigSpeed;                          // the run (m/s) and the turn (rad/s) now
         double yawSpeed, pitchSpeed;
         float pulled;                              // how much shorter than the spring the picture's arm is (m)
+        float hungFree;                            // how long the spring was in the picture before (m)
         float inSpeed, outSpeed;                   // its way in and out (m/s)
+        float nearer;                              // how much shorter it is for his stance (m)
         float letPass;                             // for how long something has been let pass (STAYS_S and more: it counts)
         bool atWall;                               // something holds the arm in: out only when the line is free by LENS_CLEAR
         bool sweptFree = true;                     // the arm's last sweep met nothing
@@ -106,6 +109,10 @@ namespace WolfArena.Game
                     ball = Mathf.Min(ball, line + ROOM_MARGIN);
             }
             bool cut = cutNow = !Moved(frameS);
+            // the spring itself gets shorter (he lies down, he aims): a lens that a wall holds stays where it is
+            if (!cut)
+                pulled = Mathf.Max(pulled - Mathf.Max(hungFree - free, 0f), 0f);
+            hungFree = free;
             if (Sighted)
             {
                 // through a 2x sight: at the gun with the first picture (after it the arm swings out as from a wall), nearer where a
@@ -117,7 +124,7 @@ namespace WolfArena.Game
                 Camera.transform.position = springOrigin + springBack * DrawnLength;
                 return;
             }
-            float drawn = Mathf.Max(free - pulled, 0f), stop = free;
+            float drawn = Drawn(free), stop = free;
             bool comes = false;
             if (line < free - FREE_BY)
             {
@@ -141,8 +148,18 @@ namespace WolfArena.Game
                     comes = Comes(drawn, free, ball >= free - FREE_BY, ref stop);
             }
             Ease(free - stop, cut, comes ? COMES_S : ARM_IN_S, comes ? 0f : ARM_IN_SPEED);
-            DrawnLength = Mathf.Max(free - pulled, 0f);
+            DrawnLength = Drawn(free);
             Camera.transform.position = springOrigin + springBack * DrawnLength;
+        }
+
+        // the picture's arm where the aim's is `free` m long: short by what holds it in, or by his stance where that is more
+        float Drawn(float free) => Mathf.Max(free - Mathf.Max(pulled, nearer), 0f);
+
+        // `delta` seconds on, for a man in `stance` (aiming down a sight he is seen as standing)
+        void Nearer(Stance stance, float delta)
+        {
+            float want = stance == Stance.Crouch ? CROUCH_NEARER : stance == Stance.Prone ? PRONE_NEARER : 0f;
+            nearer += (want - nearer) * (1f - (float)Math.Exp(-NEARER_RATE * delta));
         }
 
         // the run and the turn since the picture before; false for a cut (the first picture, a place far away, a view all

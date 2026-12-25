@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using WolfArena.Core.Rules.Combat;
+using WolfArena.Core.Rules.Motion;
 
 namespace WolfArena.Game
 {
@@ -42,6 +43,13 @@ namespace WolfArena.Game
         public const float FAR = 600f;
         public const float SCOPE_DIST = 0.05f;     // _process: "the scope view is first person"
 
+        /// <summary>
+        /// So much nearer than the arm of his aim the picture hangs behind a man who crouches or lies (m): 2.95 and 2.6 m from his
+        /// shoulder. Low on the ground he was a small figure in a wide room. The lens only goes along its line: the arm's sweep, the shot
+        /// and the match server's rig know nothing of it, and where a wall has it nearer still, that counts.
+        /// </summary>
+        public const float CROUCH_NEARER = 0.3f, PRONE_NEARER = 0.325f;
+
         /// <summary>_process's pivot while aiming down a sight (Godot space, in the pitch node's axes).</summary>
         public static readonly Vector3 ADS_PIVOT = new Vector3(0.42f, CAM_RAISE * 0.5f, 0f);
 
@@ -64,6 +72,7 @@ namespace WolfArena.Game
         // from the stance's own height at once, so the sooner the picture is there the truer the crosshair.
         const double CAM_Y_RATE = 22.0, CAM_Y_RATE_OLD = 10.0;
         const double FOV_RATE = 22.0, FOV_RATE_OLD = 14.0;
+        const double NEARER_RATE = 22.0;           // ... and the lens to its place behind him who crouches or lies
 
         // cast_motion's search (godot_space_3d.cpp): this many steps toward the first contact ("steps should be
         // customizable..", 8 in Godot 4.7.2)
@@ -211,10 +220,12 @@ namespace WolfArena.Game
         /// field of view ease toward their targets (1 - exp(-rate delta): CAM_Y_RATE, 12 or 30 in the scope, FOV_RATE), the rig takes
         /// the drawn feet (`camYTarget` up: the eye height + 0.02), the view turns by `yaw` and `pitch` (the aim and the
         /// free look's offset), the pivot is swept from the head (a wall pulls it in at once, it eases back out), and the
-        /// camera hangs where the spring arm's last sweep put it. `delta` 0 places it without easing.
+        /// camera hangs where the spring arm's last sweep put it, and nearer behind a man who crouches or lies (`stance`).
+        /// `delta` 0 places it without easing.
         /// </summary>
-        public void Follow(Vector3 drawnFeet, double camYTarget, double yaw, double pitch, bool prone, bool ads, float delta)
+        public void Follow(Vector3 drawnFeet, double camYTarget, double yaw, double pitch, Stance stance, bool ads, float delta)
         {
+            bool prone = stance == Stance.Prone;
             if (FollowOut(drawnFeet, camYTarget, prone, ads, delta))
                 return;                            // eliminated or won: PlayerCamera.Out.cs
             Vector3 whole = PivotFor(ads, Scoped);
@@ -229,6 +240,7 @@ namespace WolfArena.Game
             bool scoped = Scoped;
             double rate = 1.0 - Math.Exp(-(scoped ? 30.0 : 12.0) * delta);
             springLength = (float)(springLength + (SpringFor(prone, ads, scoped) - springLength) * rate);
+            Nearer(ads || Feel.OldView ? Stance.Stand : stance, delta);
             fov += ((ads ? AdsFov : HipFov) - fov) * (1.0 - Math.Exp(-(Feel.OldView ? FOV_RATE_OLD : FOV_RATE) * delta));
             Camera.fieldOfView = (float)fov;
             // Keep the step to the pivot out of walls (the right side against a container, a low roof): the spring

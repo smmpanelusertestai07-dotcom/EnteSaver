@@ -12,6 +12,7 @@
 using System;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Motion;
 
 namespace WolfArena.Game
 {
@@ -161,6 +162,7 @@ namespace WolfArena.Game
             bool scoped = Scoped;
             double rate = 1.0 - Math.Exp(-(scoped ? 30.0 : 12.0) * delta);
             springLength = cut ? (float)dist : (float)(springLength + (dist - springLength) * rate);
+            Nearer(Stance.Stand, cut ? AT_ONCE_S : delta);
             fov += ((ads ? AdsFov : HipFov) - fov) * (1.0 - Math.Exp(-14.0 * delta));
             Camera.fieldOfView = (float)fov;
             // (never through a corner he has just gone round: what follows him stays where his eyes see it)

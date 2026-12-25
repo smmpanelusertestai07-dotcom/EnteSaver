@@ -149,7 +149,7 @@ namespace WolfArena.Game.Tests
                 rig.SyncAim(yaw, pitch);
                 rig.ProcessSpring();
             }
-            rig.Follow(feet, PlayerCamera.CAM_HEIGHT, yaw, pitch, false, ads, dt);
+            rig.Follow(feet, PlayerCamera.CAM_HEIGHT, yaw, pitch, Stance.Stand, ads, dt);
             if (rig.RoomRig)
                 rig.SweepNow();
         }
@@ -338,7 +338,7 @@ namespace WolfArena.Game.Tests
                         rig.SyncAim(0.0, up * Mathf.Deg2Rad);
                         rig.ProcessSpring();
                     }
-                    rig.Follow(feet, eyes, 0.0, up * Mathf.Deg2Rad, false, false, dt);
+                    rig.Follow(feet, eyes, 0.0, up * Mathf.Deg2Rad, Stance.Stand, false, dt);
                     if (online)
                         rig.SweepNow();
                     if (i < 0)
@@ -421,7 +421,7 @@ namespace WolfArena.Game.Tests
             // (another place altogether each time: he is as he should be there at once)
             float Head(float d, bool covers = false)
             {
-                rig.Follow(new Vector3(d * 50f, 0f, 0f), PlayerCamera.CAM_HEIGHT, 0.0, 0.0, false, false, 1f / 60f);
+                rig.Follow(new Vector3(d * 50f, 0f, 0f), PlayerCamera.CAM_HEIGHT, 0.0, 0.0, Stance.Stand, false, 1f / 60f);
                 cam.position = head + new Vector3(0f, 0f, -d);
                 Assert.That(rig.UpdateFade(head, covers), Is.False, "never gone, at " + d);
                 return rig.Own.Share(d - 0.13f);
@@ -491,6 +491,98 @@ namespace WolfArena.Game.Tests
                 }
             }
             QuietFrame.AllocatesNothing(Walk, "a walk along the walls");
+        }
+
+        // ---- nearer behind him who crouches or lies ----
+
+        static void Down(PlayerCamera rig, Stance stance, float s, float dt, double pitch = 0.0, bool ads = false, Action each = null)
+        {
+            double eyes = FighterMotion.EyeHeight(stance) + 0.02;
+            for (int i = 0; i * dt < s - 1e-4f; i++)
+            {
+                if (!rig.RoomRig)
+                    rig.ProcessSpring();
+                rig.Follow(Vector3.zero, eyes, 0.0, pitch, stance, ads, dt);
+                if (rig.RoomRig)
+                    rig.SweepNow();
+                each?.Invoke();
+            }
+        }
+
+        [Test]
+        public void WhoCrouchesOrLiesIsSeenFromNearerAlongTheVeryLineOfHisShot([Values(Stance.Crouch, Stance.Prone)] Stance stance,
+            [Values(false, true)] bool online)
+        {
+            scene.SetActive(false);
+            PlayerCamera rig = NewRig(online);
+            Down(rig, Stance.Stand, 1f, 1f / 60f);
+            Assert.That(rig.DrawnLength, Is.EqualTo(PlayerCamera.CAM_DIST).Within(1e-3f));
+            Down(rig, stance, 1.5f, 1f / 60f);
+            float arm = (float)PlayerCamera.SpringFor(stance == Stance.Prone);
+            Assert.That(rig.DrawnLength, Is.EqualTo(stance == Stance.Crouch ? 2.95f : 2.6f).Within(1e-3f));
+            // the shot's way is the arm's, as long as ever
+            Assert.That(rig.HitLength, Is.EqualTo(arm).Within(1e-3f));
+            rig.CameraRay(out Vector3 end, out Vector3 forward);
+            Transform lens = rig.Camera.transform;
+            Assert.That(Vector3.Distance(lens.position, end), Is.EqualTo(arm - rig.DrawnLength).Within(1e-3f), "only the lens is nearer");
+            Assert.That(Vector3.Cross(lens.position - end, forward).magnitude, Is.LessThan(1e-4f), "on the same line");
+            Assert.That(Vector3.Angle(lens.forward, forward), Is.LessThan(0.05f));
+            // down a sight he is seen as from standing; and up again
+            Down(rig, stance, 1.5f, 1f / 60f, 0.0, true);
+            Assert.That(rig.DrawnLength, Is.EqualTo((float)PlayerCamera.SpringFor(stance == Stance.Prone, true, false)).Within(1e-3f), "a sight");
+            Down(rig, Stance.Stand, 1.5f, 1f / 60f);
+            Assert.That(rig.DrawnLength, Is.EqualTo(PlayerCamera.CAM_DIST).Within(1e-3f), "up again");
+        }
+
+        [Test]
+        public void TheLensIsNearerWithinATenthOfASecond([Values(30, 60, 120)] int pictures)
+        {
+            scene.SetActive(false);
+            PlayerCamera rig = NewRig(false);
+            float dt = 1f / pictures, last = PlayerCamera.CAM_DIST, most = 0f, took = 0f, t = 0f;
+            Down(rig, Stance.Stand, 1f, dt);
+            Down(rig, Stance.Crouch, 0.5f, dt, 0.0, false, () =>
+            {
+                t += dt;
+                most = Mathf.Max(most, last - rig.DrawnLength);
+                last = rig.DrawnLength;
+                if (took == 0f && PlayerCamera.CAM_DIST - last >= 0.9f * PlayerCamera.CROUCH_NEARER)
+                    took = t;
+            });
+            Assert.That(took, Is.InRange(0.05f, 0.135f), "nine tenths of the way (30 pictures a second: with the fourth)");
+            Assert.That(most, Is.LessThan(0.17f), "no jump");
+        }
+
+        [Test]
+        public void WithAWallAtHisBackTheCrouchMovesNothing([Values(Stance.Crouch, Stance.Prone)] Stance stance, [Values(false, true)] bool online)
+        {
+            scene.SetActive(false);
+            Box(new Vector3(0f, 4.5f, -1.4f), new Vector3(40f, 9f, 0.4f));
+            PlayerCamera rig = NewRig(online);
+            Down(rig, Stance.Stand, 1f, 1f / 60f);
+            float arm = rig.DrawnLength;
+            Assert.That(arm, Is.InRange(0.8f, 1.2f));
+            Down(rig, stance, 1f, 1f / 60f, 0.0, false, () => Assert.That(rig.DrawnLength, Is.EqualTo(arm).Within(0.01f)));
+            // ... and up again, and down once more for a look down the sight: its arm is shorter by itself
+            Down(rig, Stance.Stand, 1f, 1f / 60f, 0.0, false, () => Assert.That(rig.DrawnLength, Is.EqualTo(arm).Within(0.01f)));
+            Down(rig, Stance.Stand, 1f, 1f / 60f, 0.0, true, () => Assert.That(rig.DrawnLength, Is.EqualTo(arm).Within(0.03f)));
+        }
+
+        [Test]
+        public void HisFeetStayOverTheHealthBar()
+        {
+            // its upper edge lies at 0.93 of the picture's height; looking up his feet may touch it
+            scene.SetActive(false);
+            foreach ((double pitch, float most) in new[] { (0.0, 0.93f), (-20.0, 0.93f), (20.0, 0.945f) })
+            {
+                PlayerCamera rig = NewRig(false);
+                Down(rig, Stance.Crouch, 1.5f, 1f / 60f, pitch * Mathf.Deg2Rad);
+                Transform lens = rig.Camera.transform;
+                Vector3 to = Quaternion.Inverse(lens.rotation) * (Vector3.zero - lens.position);
+                float down = 0.5f - 0.5f * to.y / to.z / Mathf.Tan(rig.Camera.fieldOfView * 0.5f * Mathf.Deg2Rad);
+                TestContext.WriteLine($"looking {pitch}: his feet at {down:0.000} of the height");
+                Assert.That(down, Is.LessThan(most), "looking " + pitch);
+            }
         }
 
         // ---- the view of who watches (PlayerCamera.Out.cs) hangs on the same arm ----
@@ -713,7 +805,7 @@ namespace WolfArena.Game.Tests
                     rig.ThinWatched(far);
                 }
             }, "a picture of who watches");
-            rig.Follow(Vector3.zero, PlayerCamera.CAM_HEIGHT, 0.0, 0.0, false, false, DT);
+            rig.Follow(Vector3.zero, PlayerCamera.CAM_HEIGHT, 0.0, 0.0, Stance.Stand, false, DT);
             Assert.That(rig.OutView, Is.False);
             rig.ThinWatched(passes);
             Assert.That(passes.IsThinned, Is.False);
