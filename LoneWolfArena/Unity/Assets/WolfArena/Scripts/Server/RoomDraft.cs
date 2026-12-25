@@ -61,6 +61,19 @@ namespace WolfArena.Server
         /// <summary>The hall the room is played in: a paid one's is the first, which every version of the game has.</summary>
         public int HallPlayed => Paid ? Maps.First : Hall;
 
+        static readonly string[][] Guns = {
+            new[] { "pick", "PICK" }, new[] { "fixed", "ONE GUN" }, new[] { "random", "RANDOM" }, new[] { RoomRules.COUNTER, "COUNTER" } };
+
+        /// <summary>The GUN radios [rule, word]; COUNTER (GUN COUNTER) is for a free room of four against four.</summary>
+        public IEnumerable<string[]> GunChoices()
+        {
+            foreach (string[] g in Guns)
+                if (g[0] != RoomRules.COUNTER || CounterFits)
+                    yield return g;
+        }
+
+        bool CounterFits => Size == 4 && !Paid;
+
         /// <summary>The names of RoomRules's stepped rules, in the grid's order.</summary>
         public static readonly string[] STEPS = { "rounds", "hp", "speed", "jump" };
 
@@ -106,6 +119,8 @@ namespace WolfArena.Server
             if (RoomRules.IsClassic(Rules, Size > 1))
                 Rules = RoomRules.Classic(n, GV.Str(Rules.Get("name", "")));
             Size = n;
+            if (!CounterFits && GV.Str(Rules["gun"]) == RoomRules.COUNTER)
+                Rules["gun"] = "pick";
         }
 
         /// <summary>The ROOM TYPE radios: false when a PAID room is asked to be PRIVATE (it is always PUBLIC: the page says so).</summary>
@@ -181,6 +196,8 @@ namespace WolfArena.Server
             GDict r = (GDict)GV.Deep(Rules);
             string clean = RoomRules.CleanName(Name);
             r["name"] = clean != "" ? clean : RoomRules.DefaultName(playerName);
+            if (!CounterFits && GV.Str(r["gun"]) == RoomRules.COUNTER)
+                r["gun"] = "pick";
             if (HallPlayed != Maps.First)
                 r[RoomRules.MAP] = (long)HallPlayed;
             return r;
