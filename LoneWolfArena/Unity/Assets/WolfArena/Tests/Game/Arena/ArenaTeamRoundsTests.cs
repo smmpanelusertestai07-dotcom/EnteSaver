@@ -816,6 +816,9 @@ namespace WolfArena.Game.Tests
                 inner.AddTeamFeed(killer, killerAlly, victim, victimAlly, weaponName, weaponIcon, headshot, mine, verb);
             }
 
+            public (IFighterView by, IFighterView victim) Who;
+            public void FeedFighters(IFighterView killer, IFighterView victim) => Who = (killer, victim);
+
             public void KnockBanner(string victimName) => inner.KnockBanner(victimName);
             public void KillBanner(string victimName, bool headshot) => inner.KillBanner(victimName, headshot);
             public void OutBanner(string victimName, string cause) => inner.OutBanner(victimName, cause);

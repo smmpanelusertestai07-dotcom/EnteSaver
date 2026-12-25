@@ -197,6 +197,8 @@ namespace WolfArena.UI.Hud
             public string Killer, Victim, Weapon, Icon, Verb;
             public bool Head, Mine, Team, KillerAlly, VictimAlly;
             public double T, Life;
+            /// The members' numbers of the player's team (0: not of it, or not known), before their names.
+            public int KillerN, VictimN;
             /// The line as drawn (hud.gd _draw_kill_feed's parts): killer, verb, victim and the gun in brackets.
             public TextPart[] Parts;
         }
@@ -760,6 +762,16 @@ namespace WolfArena.UI.Hud
                 k.T = k.Life = FEED_LIFE_MINE;
                 SetKillBanner(KILL_BANNER_TIME, k.Weapon != "" ? killer : Cause(killer), headshot, "", false, BEATEN_BY, beaten: true);
             }
+        }
+
+        /// Whom the newest team line is about: each of the player's team gets his number before his name, as over his head and in
+        /// the list (by the fighter himself: two may have one name).
+        public void FeedFighters(IFighterView killer, IFighterView victim)
+        {
+            if (team == null || killFeed.Count == 0)
+                return;
+            killFeed[0].KillerN = team.Badge(killer);
+            killFeed[0].VictimN = team.Badge(victim);
         }
 
         /// What beat the player where nobody did, as the 1 vs 1's card says it: the arena's line has the cause in the killer's place.

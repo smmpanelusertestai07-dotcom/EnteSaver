@@ -848,6 +848,7 @@ namespace WolfArena.Game.Online.Tests
             arena.TellDown(new MatchDown { Victim = 2, By = 0, Weapon = 0, Flags = DownFlags.Knocked, Mine = true });
             Assert.That(hud.Calls, Has.Member("KnockBanner FOE1"));
             Assert.That(hud.Calls, Has.Member("AddTeamFeed WOLF|1|FOE1|0|M4A1|weapon_ar|0|1|KNOCKED"));
+            Assert.That((hud.Who.by?.DisplayName, hud.Who.victim?.DisplayName), Is.EqualTo(("WOLF", "FOE1")), "and the fighters of that line");
             Assert.That(arena.FighterAt(2).Knocked, Is.True);
             Assert.That(arena.FighterAt(2).Alive, Is.True);
             IReadOnlyList<GDict> rows = arena.ScoreboardRows();
@@ -2064,6 +2065,9 @@ namespace WolfArena.Game.Online.Tests
                 string weaponIcon, bool headshot, bool mine, string verb = "") =>
                 Calls.Add("AddTeamFeed " + killer + "|" + B(killerAlly) + "|" + victim + "|" + B(victimAlly) + "|" + weaponName + "|"
                     + weaponIcon + "|" + B(headshot) + "|" + B(mine) + "|" + verb);
+
+            public (IFighterView by, IFighterView victim) Who;
+            public void FeedFighters(IFighterView killer, IFighterView victim) => Who = (killer, victim);
 
             public void KnockBanner(string victimName) => Calls.Add("KnockBanner " + victimName);
             public void KillBanner(string victimName, bool headshot) => Calls.Add("KillBanner " + victimName + "|" + B(headshot));

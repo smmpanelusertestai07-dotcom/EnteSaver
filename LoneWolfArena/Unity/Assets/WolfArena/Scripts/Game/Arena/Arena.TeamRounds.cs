@@ -484,6 +484,8 @@ namespace WolfArena.Game
                 Hud.AddTeamFeed(NameOf(by), Ally(by), name, ally, frag ? "FRAG" : w.Def.Name, frag ? "item_grenade" : w.Def.Icon,
                     headshot, by == Player, verb);
             }
+            bool alone = cause == "left" || (by == null && cause == "bleed");      // (his own name stands first then)
+            Hud.FeedFighters((alone ? victim : by) as IFighterView, alone ? null : victim as IFighterView);
         }
 
         static string NameOf(FighterBase f) => f is IFighterView v ? v.DisplayName : "";

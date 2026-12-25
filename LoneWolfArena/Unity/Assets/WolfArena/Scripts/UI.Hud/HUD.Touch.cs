@@ -216,7 +216,7 @@ namespace WolfArena.UI.Hud
             return (float)d;
         }
 
-        internal bool ButtonVisible(string id)
+        public bool ButtonVisible(string id)
         {
             if (editorMode)
                 return true;
@@ -224,6 +224,8 @@ namespace WolfArena.UI.Hud
                 return CanRepick();        // CHANGE GUN: against the target dummy only
             if (!ButtonEnabled(id, Game))
                 return false;
+            if (player != null && Down() && NotWhileDown(id))
+                return false;                 // (it does nothing now, and the place is free: back at once when he is helped up)
             switch (id)
             {
                 case "sprint":
@@ -510,6 +512,16 @@ namespace WolfArena.UI.Hud
         /// MEDKIT with nothing to heal: the kit stays in the bag (FighterBase.StartHeal, the match host's useMedkit), and the
         /// middle of the screen says why nothing happens. Knocked down no button of the fight works: nothing is said.
         bool HealthIsFull() => player.Alive && !Down() && player.Medkits > 0 && !player.Healing && player.Hp >= player.HpMax;
+
+        /// The buttons that are away while he is down.
+        static bool NotWhileDown(string id)
+        {
+            switch (id)
+            {
+                case "medkit": case "wall": case "grenade": case "reload": case "swap": case "scope": return true;
+                default: return false;
+            }
+        }
 
         /// Knocked down (DUO / SQUAD): the player crawls and looks round, and that is all.
         bool Down() => HudTeam.Knocked(player.Fighter);

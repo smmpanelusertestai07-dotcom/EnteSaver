@@ -1642,6 +1642,8 @@ namespace WolfArena.Game.Online
                 Hud.AddTeamFeed(by.DisplayName, IsAlly(by), victim.DisplayName, victimAlly, frag ? "FRAG" : (g != null ? g.Name : ""),
                     frag ? "item_grenade" : (g != null ? g.Icon : ""), headshot, by.IsPlayer, verb);
             }
+            bool alone = cause == "left" || (by == null && cause == "bleed");      // (his own name stands first then)
+            Hud.FeedFighters(alone ? victim : by, alone ? null : victim);
         }
 
         // team_arena.gd ally(f): on the player's team

@@ -92,7 +92,7 @@ namespace WolfArena.UI.Hud
         }
 
         /// Whether `r` reaches into the words over the middle: a round's band, the prep, a kill's badge, the centre text.
-        internal bool OnWords(Rect r)
+        public bool OnWords(Rect r)
         {
             for (int i = 0; i < saidN; i++)
                 if (said[i].Overlaps(r))

@@ -465,12 +465,16 @@ namespace WolfArena.UI.Hud.Tests
             }
             Assert.That(Named(), "the mate in front has his name");
             Assert.That(words.Exists(w => w.Text == away), away);
-            Rect name = tags.Find(t => t.Text.ToUpperInvariant() == mate).Box;
+            Rect name = tags.Find(t => t.Text.ToUpperInvariant() == mate).Box, sign = name;
+            foreach (Word t in tags)                             // (under it his number and the metres, on a plate)
+                if (Mathf.Abs(t.Box.center.x - name.center.x) < 60f && Mathf.Abs(t.Box.center.y - name.center.y) < 40f)
+                    sign = Rect.MinMaxRect(Mathf.Min(sign.xMin, t.Box.xMin - 8f), Mathf.Min(sign.yMin, t.Box.yMin - 8f),
+                        Mathf.Max(sign.xMax, t.Box.xMax + 8f), Mathf.Max(sign.yMax, t.Box.yMax + 8f));
             side.Arena.ZoneWarningNow = "FLOOD IN 7s";
             side.Hud.KillBanner(THEIRS, true);
             Wait(0.4);
             Assert.That(Named(), Is.False, "under the badge");
-            Assert.That(words.Exists(w => w.Text == THEIRS && Meet(w.Box, name)), "the badge's name stands there now");
+            Assert.That(words.Exists(w => w.Text == THEIRS) && side.Hud.OnWords(sign), "the badge stands there now");
             Assert.That(words.Exists(w => w.Text == away), Is.False, away);
             Clear("a kill while one is away", false, "HEADSHOT", THEIRS);
             Wait(HUD.KILL_BANNER_TIME);
@@ -653,8 +657,8 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(Glyph("Hud fire_r") / full, Is.InRange(0.55f, 0.8f), "FIRE before the round");
         }
 
-        /// Knocked down no button of the fight works: each is as pale as an empty one, and as bright as before when the man
-        /// is up again. The gear and the free look are not of the fight.
+        /// Knocked down no button of the fight works: what he crawls with is as pale as an empty one, the scope, the items, RELOAD and
+        /// SWITCH are away, and all are as bright as before when the man is up again. The gear and the free look are not of the fight.
         [Test]
         public void AKnockedMansButtonsArePale()
         {
@@ -670,7 +674,10 @@ namespace WolfArena.UI.Hud.Tests
             side.Me.KnockedNow = true;
             Wait(0.1);
             foreach (string id in fight)
-                Assert.That(Glyph("Hud " + id) / up[id], Is.InRange(0.55f, 0.8f), id + " of a knocked man");
+                if (Array.IndexOf(new[] { "scope", "medkit", "wall", "grenade", "reload", "swap" }, id) >= 0)
+                    Assert.That(Glyph("Hud " + id), Is.EqualTo(0f), id + " of a knocked man is away");
+                else
+                    Assert.That(Glyph("Hud " + id) / up[id], Is.InRange(0.55f, 0.8f), id + " of a knocked man");
             Assert.That(Glyph("Hud settings"), Is.EqualTo(gear).Within(1e-4f), "the gear works as ever");
             side.Me.KnockedNow = false;
             Wait(0.1);

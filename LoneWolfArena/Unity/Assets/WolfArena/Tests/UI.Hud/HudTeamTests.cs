@@ -445,22 +445,139 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(HudTeam.FreeSpot(cands, blocked), Is.EqualTo(cands[1]), "a free spot beats a covered one");
         }
 
-        [Test]
-        public void ATagIsOnlyForAnAllyInFrontAndOnScreen()
+        /// The words of the signs over the mates, each with where it stands.
+        List<(string text, Vector2 at)> Signs()
+        {
+            var canvas = new RecordingCanvas(new HalfEm());
+            hud.Team.DrawSignsOn(canvas);
+            var words = new List<(string, Vector2)>();
+            foreach (CanvasCall c in canvas.Calls)
+                if (c.Op == "draw_string")
+                    words.Add(((string)c["text"], (Vector2)c["pos"]));
+            return words;
+        }
+
+        void WithCamera(System.Action test)
         {
             Camera cam = MakeCamera(new Vector3(0f, 1.6f, 0f), out RenderTexture rt);
             try
             {
-                var view = new Vector2(1280f, 720f);
-                Assert.That(HudTeam.TagPoint(cam, new Vector3(0f, 2.2f, 8f), view, out _), Is.True, "an ally ahead gets a tag");
-                Assert.That(HudTeam.TagPoint(cam, new Vector3(0f, 2.2f, -8f), view, out _), Is.False, "an ally behind the camera gets no tag");
-                Assert.That(HudTeam.TagPoint(cam, new Vector3(60f, 2.2f, 2f), view, out _), Is.False,
-                    "an ally off the side of the screen gets no tag");
+                player.CameraNow = cam;
+                test();
             }
             finally
             {
+                player.CameraNow = null;
                 Drop(cam, rt);
             }
+        }
+
+        void AllUp()
+        {
+            arena.StatusNow.Clear();
+            for (int i = 1; i < 4; i++)
+            {
+                slots[i].AliveNow = true;
+                slots[i].KnockedNow = false;
+                slots[i].At = new Vector3(400f, 0f, 400f);
+            }
+        }
+
+        [Test]
+        public void AMateHasHisNumberAndHisMetresAndFromSixMetresOnHisName() => WithCamera(() =>
+        {
+            AllUp();
+            slots[3].At = new Vector3(0f, 0f, 10f);
+            List<(string text, Vector2 at)> far = Signs();
+            Assert.That(far.ConvertAll(w => w.text), Is.SupersetOf(new[] { "4", "10 M", "P3" }));
+            Assert.That(far.Find(w => w.text == "P3").at.y, Is.LessThan(far.Find(w => w.text == "10 M").at.y), "the name over the plate");
+            slots[3].At = new Vector3(0f, 0f, 5f);
+            List<string> near = Signs().ConvertAll(w => w.text);
+            Assert.That(near, Is.SupersetOf(new[] { "4", "5 M" }));
+            Assert.That(near, Has.No.Member("P3"), "so near he is known without his name");
+        });
+
+        [Test]
+        public void AMateOutOfViewStandsAtTheEdgeClearOfTheMapTheListAndTheScore() => WithCamera(() =>
+        {
+            foreach (Vector3 at in new[] { new Vector3(0f, 0f, -20f), new Vector3(-20f, 0f, 1f), new Vector3(20f, 0f, 1f), new Vector3(-16f, 9f, 12f) })
+            {
+                AllUp();
+                slots[2].At = at;
+                Vector2 there = Signs().Find(w => w.text == "20 M" || w.text == "22 M").at;
+                Assert.That(there, Is.Not.EqualTo(Vector2.zero), at + ": he has his metres there");
+                Assert.That(there.x < 130f || there.x > 1150f || there.y > 540f || there.y < 130f, at + ": at the edge, " + there);
+                Assert.That(hud.Team.PanelRect().Contains(there), Is.False, at.ToString());
+                Assert.That(HUD.ScoreStrip(hud.Size, 720.0).Contains(there), Is.False, at.ToString());
+                GRect2 m = HudLayout.MinimapRect((GDict)hud.Layout["minimap"], new GVec2(1280f, 720f));
+                Assert.That(new Rect(m.position.x, m.position.y, m.size.x, m.size.y).Contains(there), Is.False, at.ToString());
+                Assert.That(Signs().ConvertAll(w => w.text), Has.No.Member("P2"), "no name at the edge");
+            }
+        });
+
+        [Test]
+        public void AKnockedMatesMarkerCountsTheSecondsHeHasLeft() => WithCamera(() =>
+        {
+            AllUp();
+            slots[1].KnockedNow = true;
+            slots[1].KnockHpNow = 50f;
+            slots[1].At = new Vector3(1f, 0f, 12f);
+            Assert.That(Signs().ConvertAll(w => w.text), Is.EquivalentTo(new[] { "15", "P1", "2", "12 M", "3", "4", "566 M", "566 M" }));
+            slots[3].RevivingNow = slots[1];
+            arena.ReviveNow[slots[1]] = 0.5f;
+            List<string> helped = Signs().ConvertAll(w => w.text);
+            Assert.That(helped, Has.Member("2").And.Member("P1"));
+            Assert.That(helped.FindAll(t => t == "4").Count, Is.EqualTo(2), "his helper's number beside the ring");
+        });
+
+        [Test]
+        public void SignsOfMatesWhoStandTogetherDoNotLieOnEachOther() => WithCamera(() =>
+        {
+            AllUp();
+            for (int i = 1; i < 4; i++)
+                slots[i].At = new Vector3(0.1f * i, 0f, 9f + 2f * i);
+            List<(string text, Vector2 at)> words = Signs().FindAll(w => w.text.EndsWith(" M"));
+            Assert.That(words.Count, Is.EqualTo(3));
+            words.Sort((a, b) => a.at.y.CompareTo(b.at.y));
+            for (int i = 1; i < 3; i++)
+                Assert.That(words[i].at.y - words[i - 1].at.y, Is.GreaterThan(720f * 0.031f * 0.9f), "one over the other");
+            Assert.That(words.ConvertAll(w => w.text), Is.EqualTo(new[] { "15 M", "13 M", "11 M" }), "the nearest keeps his place");
+        });
+
+        [Test]
+        public void DownTheHealthBlockSaysSoAndTheButtonsThatDoNothingAreAway()
+        {
+            var away = new[] { "medkit", "wall", "grenade", "reload", "swap", "scope" };
+            foreach (string id in away)
+                Assert.That(hud.ButtonVisible(id), Is.True, id);
+            slots[0].KnockedNow = true;
+            slots[0].KnockHpNow = 49.2f;
+            Assert.That(hud.HpLabel(), Is.EqualTo("DOWN 50"));
+            Assert.That(hud.HpLabel(), Is.SameAs(hud.HpLabel()), "made once");
+            foreach (string id in away)
+                Assert.That(hud.ButtonVisible(id), Is.False, id);
+            Assert.That(hud.ButtonVisible("fire"), Is.True);
+            slots[0].KnockedNow = false;
+            Assert.That(hud.HpLabel(), Does.StartWith("HP "));
+            foreach (string id in away)
+                Assert.That(hud.ButtonVisible(id), Is.True, id + ": back");
+        }
+
+        [Test]
+        public void TheFeedHasAMatesNumberBeforeHisName()
+        {
+            hud.AddTeamFeed("Rex", false, "P2", true, "AR", "", false, false);
+            hud.FeedFighters(slots[5], slots[2]);
+            Frame(0.3f);                                   // (a new line comes in softly)
+            var canvas = new RecordingCanvas(new HalfEm());
+            hud.DrawOn(canvas);
+            int Name(string of) => canvas.Calls.FindIndex(c => c.Op.StartsWith("draw_string") && ((string)c["text"]).StartsWith(of));   // (its edge comes first)
+            int at = Name("P2");
+            Assert.That(at, Is.GreaterThan(1));
+            Assert.That((string)canvas.Calls[at - 1]["text"], Is.EqualTo("3"), "his number, as over his head and in the list");
+            Assert.That(((Vector2)canvas.Calls[at - 1]["pos"]).x, Is.LessThan(((Vector2)canvas.Calls[at]["pos"]).x));
+            int foe = Name("Rex");
+            Assert.That(canvas.Calls[foe - 1].Op, Is.Not.EqualTo("draw_string"), "none for the other side");
         }
 
         [Test]
@@ -675,6 +792,7 @@ namespace WolfArena.UI.Hud.Tests
                 List<string> texts = Texts(hud.Team.DrawOn);
                 Assert.That(Count(texts, "P3"), Is.EqualTo(2), "a tag over the teammate ahead (and the list's row)");
                 Assert.That(texts, Does.Contain("12 M"), "the knocked teammate's marker, with the distance, pinned to the edge");
+                Assert.That(texts, Does.Contain("10 M"), "and how far the standing one is");
                 var game = new GameState(new NoFiles(), null, null, null);
                 hud.Game = game;
                 game.Settings["team_names"] = false;

@@ -286,6 +286,7 @@ namespace WolfArena.UI.Hud
             new TextPart("PLAYER  ", Color.white), new TextPart("Eliminated  ", HudDraw.FEED_ELIM), new TextPart("BOT", Color.white),
             new TextPart("  (VIPER AR)", new Color(1f, 1f, 1f, 0.82f)),
         };
+        static readonly FeedLine EditorLine = new FeedLine { Parts = EditorFeed };
         static readonly Dictionary<string, string> OffLabels = new Dictionary<string, string>(StringComparer.Ordinal);
         readonly List<Rect> editorTaken = new List<Rect>(32), editorWidgets = new List<Rect>(40);
         readonly Vector2[] editorSpots = new Vector2[6];
@@ -305,7 +306,7 @@ namespace WolfArena.UI.Hud
             DrawZoneStrip(ci, v);
             int fs = (int)(0.03 * u);
             Vector2 feedC = P(v.x * 0.5, v.y * FEED_Y_SOLO);
-            double feedW = FeedText(ci, EditorFeed, feedC, fs, 0.8);
+            double feedW = FeedText(ci, EditorLine, feedC, fs, 0.8);
             DrawWeaponPanel(ci, vs);                   // as in a match: the panel, the buttons, the gear
             DrawControls(ci, vs);
             DrawButton(ci, "settings", vs);

@@ -562,6 +562,16 @@ namespace WolfArena.UI.Hud
         /// The HP block's label, "HP 200/200" (a room's HP 100: "HP 100/100").
         public string HpLabel()
         {
+            if (!editorMode && player != null && player.Alive && Down())
+            {
+                int left = (int)Math.Ceiling(HudTeam.KnockHp(player.Fighter));
+                if (downText == null || left != downLeft)
+                {
+                    downLeft = left;
+                    downText = "DOWN " + GV.Str(left);
+                }
+                return downText;
+            }
             double full = HpFull();
             double hp = full;
             if (HpSubject(out IFighterView other) && !editorMode)
@@ -575,6 +585,9 @@ namespace WolfArena.UI.Hud
             }
             return hpText;
         }
+
+        string downText;
+        int downLeft;
 
         // The widest label, "HP 200/200" at the full health: the bar does not shift while the number changes.
         string HpWideLabel(double full)
@@ -692,6 +705,17 @@ namespace WolfArena.UI.Hud
             ci.DrawRect(Rc(px - edge, py, bar.xMax - px + edge * 2.0, foot - py), A(PLATE_INK, HP_PLATE));
             if (g.Stacked)
                 ci.DrawRect(Rc(x0 - edge, by - 0.018 * u, g.Isz * 2.0 + 0.008 * u + edge, 0.036 * u), A(PLATE_INK, HP_PLATE));
+            if (other == null && !editorMode && player.Alive && Down())
+            {
+                // Down: one unbroken line for what is left of the knock's life, and no armour: it saves nobody now.
+                ci.DrawRect(bar, HP_TRACK);
+                ci.DrawRect(Rc(bar.x, bar.y, bar.width * GMath.Clampf(HudTeam.KnockHp(player.Fighter) / HudTeam.KNOCK_HP, 0.0, 1.0), bar.height), UiKit.DANGER);
+                if (g.Stacked)
+                    HudDraw.Text(ci, label, P(bar.x, by - bh - 0.02 * u), (int)(g.Fs * 0.9), new Color(1f, 1f, 1f, 0.95f), 0, 3, "semi");
+                else
+                    HudDraw.Text(ci, label, P(bar.x - 0.012 * u, by), g.Fs, new Color(1f, 1f, 1f, 0.95f), 2, 3, "semi");
+                return;
+            }
             HpBlocks(ci, bar, gap, mx, 0.0, mx, HP_TRACK);
             HpBlocks(ci, bar, gap, mx, hp, GMath.Clampf(lagHp, 0.0, mx), HP_LOST);
             HpBlocks(ci, bar, gap, mx, 0.0, hp, hp > 0.3 * mx ? HudDraw.HP_WHITE : HP_LOW);
@@ -743,17 +767,17 @@ namespace WolfArena.UI.Hud
                 double a = GMath.Clampf(t / 0.5, 0.0, 1.0) * GMath.Clampf((k.Life - t) / 0.15, 0.0, 1.0);
                 bool solo = feedLines <= 2;
                 int fs = large;
-                double tw = FeedWidth(ci, k.Parts, fs);
+                double tw = FeedWidth(ci, k, fs);
                 double half = tw * 0.5 + fs * (solo ? (string.IsNullOrEmpty(k.Icon) ? 0.0 : FEED_GUN * 0.5) + FEED_PAD + FEED_FADE : 0.6);
                 if (half > most)
                 {
                     fs = (int)(fs * most / half);
-                    tw = FeedWidth(ci, k.Parts, fs);
+                    tw = FeedWidth(ci, k, fs);
                 }
                 double y = vs.y * (solo ? SoloFeedY(i, Math.Min(killFeed.Count, feedLines)) : FEED_Y[i]);
                 if (solo)
                 {
-                    DrawFeedLine(ci, k.Parts, tw, k.Icon, y, fs, a, k.Mine);
+                    DrawFeedLine(ci, k, tw, y, fs, a);
                     continue;
                 }
                 // A dark plate keeps the line readable over the white shirt, the pads and the floor.
@@ -761,15 +785,15 @@ namespace WolfArena.UI.Hud
                 ci.DrawRect(Rc(left, y - fs * 0.72, tw + fs * 1.2, fs * 1.44), A(PLATE_INK, FEED_PLATE * a));
                 if (k.Mine)
                     ci.DrawRect(Rc(left - FEED_MINE * u, y - fs * 0.72, FEED_MINE * u, fs * 1.44), A(UiKit.ACCENT, a));
-                FeedText(ci, k.Parts, P(vs.x * 0.5, y), fs, a);
+                FeedText(ci, k, P(vs.x * 0.5, y), fs, a);
             }
         }
 
         /// The 1 vs 1's kill feed line, centred: the gun's (or the frag's) silhouette, then the text, on a soft
         /// highlight that fades out to both sides (darkest under the line, none at its ends).
-        void DrawFeedLine(ICanvas2D ci, TextPart[] parts, double tw, string iconName, double y, int fs, double a, bool mine)
+        void DrawFeedLine(ICanvas2D ci, FeedLine k, double tw, double y, int fs, double a)
         {
-            Texture2D t = !string.IsNullOrEmpty(iconName) ? HudDraw.Tex(iconName) : null;
+            Texture2D t = !string.IsNullOrEmpty(k.Icon) ? HudDraw.Tex(k.Icon) : null;
             Vector2 isz = P(fs * 2.4, fs * 1.05);
             double iw = t != null ? fs * FEED_GUN : 0.0;
             double cx = size.x * 0.5;
@@ -791,31 +815,44 @@ namespace WolfArena.UI.Hud
                 HudDraw.Icon(ci, t, P(x0 + isz.x * 0.5 + 1.5, y + 1.5), isz, new Color(0f, 0f, 0f, (float)(0.7 * a)));
                 HudDraw.Icon(ci, t, P(x0 + isz.x * 0.5, y), isz, new Color(1f, 1f, 1f, (float)(0.92 * a)));
             }
-            if (mine)
+            if (k.Mine)
             {
                 double bar = FEED_MINE * HudLayout.Unit(Vs);
                 ci.DrawRect(Rc(cx - whole - bar, top, bar, bot - top), A(UiKit.ACCENT, a));
             }
-            FeedText(ci, parts, P(x0 + iw + tw * 0.5, y), fs, a);
+            FeedText(ci, k, P(x0 + iw + tw * 0.5, y), fs, a);
         }
 
         /// A line of the feed is the names in FEED_FONT with the verb (its second part) in FEED_VERB_FONT between them.
         static string FeedFont(int part) => part == 1 ? FEED_VERB_FONT : FEED_FONT;
 
-        static double FeedWidth(ICanvas2D ci, TextPart[] parts, int fs)
+        /// The box with a mate's number before his name in the feed, and the gap after it (in letters).
+        const double FEED_BOX = 0.86, FEED_BOX_GAP = 0.28;
+
+        static double FeedWidth(ICanvas2D ci, FeedLine k, int fs)
         {
-            double w = 0.0;
+            TextPart[] parts = k.Parts;
+            double w = ((k.KillerN > 0 ? 1 : 0) + (k.VictimN > 0 ? 1 : 0)) * (FEED_BOX + FEED_BOX_GAP) * fs;
             for (int i = 0; i < parts.Length; i++)
                 w += HudDraw.TextWidth(ci, parts[i].Text, fs, FeedFont(i));
             return w;
         }
 
         /// ... drawn with its middle at `at`. Returns its width.
-        static double FeedText(ICanvas2D ci, TextPart[] parts, Vector2 at, int fs, double a)
+        static double FeedText(ICanvas2D ci, FeedLine k, Vector2 at, int fs, double a)
         {
-            double w = FeedWidth(ci, parts, fs), x = at.x - w * 0.5;
+            TextPart[] parts = k.Parts;
+            double w = FeedWidth(ci, k, fs), x = at.x - w * 0.5;
             for (int i = 0; i < parts.Length; i++)
+            {
+                int n = i == 0 ? k.KillerN : i == 2 ? k.VictimN : 0;
+                if (n > 0)
+                {
+                    HudTeam.NumberBox(ci, n, P(x + FEED_BOX * 0.5 * fs, at.y), FEED_BOX * fs, a);
+                    x += (FEED_BOX + FEED_BOX_GAP) * fs;
+                }
                 x += HudDraw.Text(ci, parts[i].Text, P(x, at.y), fs, A(parts[i].Color, parts[i].Color.a * a), 0, 3, FeedFont(i));
+            }
             return w;
         }
 
