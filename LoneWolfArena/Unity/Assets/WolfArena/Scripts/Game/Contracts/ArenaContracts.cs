@@ -140,5 +140,7 @@ namespace WolfArena.Game
         event Action<float, Vector3, bool, IFighterView> Damaged;
         /// stance_refused(stance): a jump from a crouch or prone found no room to stand up (the HUD says NO ROOM).
         event Action<int> StanceRefused;
+        /// [Unity only] There is no room for the shield wall that was asked for (the HUD says NO ROOM).
+        event Action WallRefused;
     }
 }

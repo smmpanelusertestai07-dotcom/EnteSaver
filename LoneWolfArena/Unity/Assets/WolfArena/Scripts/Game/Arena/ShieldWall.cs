@@ -26,7 +26,7 @@ namespace WolfArena.Game
     /// on is dark round its foot as it is round the map's boxes: ShieldWallMesh.Foot).
     /// Place puts one down as fighter.gd deploy_shield and arena.gd's walls do (add_child, global_position, look_at; the
     /// spot, the fighter's walls and the net's walls come with the fighter, STEP 2c, and the online lanes). It rises
-    /// over FORM_TIME (the mesh's height from 0.04, TRANS_BACK, EASE_OUT), dusty while it comes up; TakeBullet and
+    /// over FORM_TIME (the mesh's height from FORM_FROM, TRANS_BACK, EASE_OUT), dusty while it comes up; TakeBullet and
     /// TakeExplosion wear MAX_HP down (a puff of dust; from half of it on sand runs out of the bags) and at 0 it breaks;
     /// after LIFETIME s it sinks into itself over its last 1.5 s. Gone (QueueFree: Object.Destroy at the end of the frame, as
     /// Godot's queue_free), it leaves the physics and the movement's boxes (OnDestroy). The "shield_walls" group is InPlay.
@@ -51,8 +51,9 @@ namespace WolfArena.Game
         /// <summary>m: the height of the lumps on the faces.</summary>
         public const double LUMP = 0.045;
 
-        /// <summary>s: the wall comes up and sets.</summary>
-        public const double FORM_TIME = 0.28;
+        /// <summary>s: the wall comes up and sets. Quicker than the Godot game's 0.28, and it begins at half its height (FORM_FROM; his
+        /// 0.04): who asked for cover sees it at once.</summary>
+        public const double FORM_TIME = 0.12;
 
         /// <summary>Resources names of the wall's shaders (Scripts/Game/Arena/Resources/*.shader) and their own names.</summary>
         public const string BagShaderResource = "SandBags";
@@ -63,8 +64,8 @@ namespace WolfArena.Game
         /// <summary>The bags' picture (made by Tools/art/make_pictures.py; ShieldWallMesh lays it on the slab).</summary>
         public const string BagTexture = "Art/Textures/sandbags";
 
-        /// <summary>The mesh's height when the wall is put down (_ready: _visual.scale = (1, 0.04, 1)).</summary>
-        public const float FORM_FROM = 0.04f;
+        /// <summary>The mesh's height when the wall is put down (_ready: _visual.scale = (1, FORM_FROM, 1)).</summary>
+        public const float FORM_FROM = 0.5f;
 
         static readonly int FlashId = Shader.PropertyToID("_Flash");
         static readonly int FadeId = Shader.PropertyToID("_Fade");
@@ -301,12 +302,15 @@ namespace WolfArena.Game
         /// from FORM_FROM by 1 - FORM_FROM, TRANS_BACK, EASE_OUT over FORM_TIME, its weight in the engine's single
         /// precision, the Vector3 lerp in single precision), 1 from FORM_TIME on (the tween's final value).
         /// </summary>
-        public static float FormScaleY(double elapsed)
+        public static float FormScaleY(double elapsed) => FormScaleY(elapsed, FORM_FROM, FORM_TIME);
+
+        /// <summary>The same tween from `from` over `time` s (the tests hold it against the Godot game's own numbers).</summary>
+        public static float FormScaleY(double elapsed, float from, double time)
         {
-            if (elapsed >= FORM_TIME)
+            if (elapsed >= time)
                 return 1f;
-            float w = BackOut((float)Math.Max(elapsed, 0.0), 0f, 1f, (float)FORM_TIME);
-            return FORM_FROM + (1f - FORM_FROM) * w;
+            float w = BackOut((float)Math.Max(elapsed, 0.0), 0f, 1f, (float)time);
+            return from + (1f - from) * w;
         }
 
         // Godot's easing_equations.h Back::out(t, b, c, d) in real_t (single precision).

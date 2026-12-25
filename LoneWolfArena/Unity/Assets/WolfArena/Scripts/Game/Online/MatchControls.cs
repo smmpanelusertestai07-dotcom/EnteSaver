@@ -197,8 +197,10 @@ namespace WolfArena.Game.Online
         // OnlineCamera's Update came before)
         void LateUpdate()
         {
-            if (Session != null)
-                wallGhost.Show(readyItem == "wall", Session.Client, Session.Wish.Yaw, Session.Wish.Pitch, transform);
+            if (Session == null)
+                return;
+            wallGhost.Wait(Time.deltaTime);
+            wallGhost.Show(readyItem == "wall", Session.Client, Session.Wish.Yaw, Session.Wish.Pitch, transform);
         }
 
         /// The see-through wall of a wall in hand.
@@ -766,11 +768,26 @@ namespace WolfArena.Game.Online
                 if (!Alive || HoldFire || Knocked || Reviving || Shields <= 0)
                     return;
                 PutAwayItem();
-                Press(MatchButtons.Wall);
+                AskForWall();
                 return;
             }
             TakeItem("wall");
         }
+
+        // A wall goes down now: its ghost stands at its place in the next picture, and the room's own wall takes that place. Where
+        // the room has no place for one nothing is sent, and the HUD says why. A tap before the answer asks for no second one.
+        void AskForWall()
+        {
+            if (wallGhost.Waits)
+                return;
+            if (wallGhost.Ask(Session.Client, Session.Wish.Yaw, Session.Wish.Pitch, transform))
+                Press(MatchButtons.Wall);
+            else
+                WallRefused?.Invoke();
+        }
+
+        /// There is no room for the shield wall that was asked for (the HUD's NO ROOM).
+        public event Action WallRefused;
 
         /// use_grenade(): the grenade in hand (FIRE throws it).
         public void UseGrenade()
@@ -815,7 +832,7 @@ namespace WolfArena.Game.Online
             if (!Alive)
                 return;
             if (item == "wall")
-                Press(MatchButtons.Wall);
+                AskForWall();
             else if (item == "grenade")
                 Press(MatchButtons.Throw);
         }

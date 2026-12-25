@@ -1753,6 +1753,8 @@ namespace WolfArena.Game.Online
             ShieldWall w = ShieldWall.Place(wallsRoot, world, at, forward);     // its foam: its own _announce
             walls[e.Id] = w;
             Wear(w, e.Hp);
+            if (Controls != null)
+                Controls.WallGhost.Came(w.transform.position);      // (mine: its ghost stood there since the tap)
         }
 
         // the map's movement world for the walls' boxes (made once; none for a map Arena.WorldFor does not know)

@@ -96,6 +96,7 @@ namespace WolfArena.UI.Hud
         Action<IFighterView, float, bool, Vector3, bool> onHitLanded;
         Action<float, Vector3, bool, IFighterView> onDamaged;
         Action<int> onStanceRefused;
+        Action onWallRefused;
 
         /// Engine.get_physics_frames(): the physics tick a hit is reported on (a shot's head and body parts come in the
         /// same tick). Unity counts no ticks, so the tick of the fixed clock's time; the tests set their own.
@@ -107,11 +108,13 @@ namespace WolfArena.UI.Hud
             onHitLanded ??= OnHitLanded;
             onDamaged ??= OnDamaged;
             onStanceRefused ??= _ => NoRoom();        // (JUMP from prone or a crouch)
+            onWallRefused ??= NoRoom;
             try
             {
                 p.HitLanded += onHitLanded;
                 p.Damaged += onDamaged;
                 p.StanceRefused += onStanceRefused;
+                p.WallRefused += onWallRefused;
             }
             catch (NotSupportedException e)
             {
@@ -130,6 +133,7 @@ namespace WolfArena.UI.Hud
                 player.Controls.HitLanded -= onHitLanded;
                 player.Controls.Damaged -= onDamaged;
                 player.Controls.StanceRefused -= onStanceRefused;
+                player.Controls.WallRefused -= onWallRefused;
             }
             catch (NotSupportedException)
             {
