@@ -15,9 +15,12 @@ NEW IN UNITY, no Godot source (the game's own look): THE CROSSHAIR
   The setting FIXED keeps 0.028. The drawn opening follows the wanted one in the HUD's frame (HUD.TickCross), nine tenths of the
   way in 0.07 s, and rests a quarter of a unit before it: from then on nothing is painted. Before it jumped there.
   Feel.OldCross brings the first crosshair and hit marker back for a while, to compare the two.
-  The reload's ring, the red dot sight and the item's aim are as they were. The sign of a headshot stands at its damage
-  number, directly at the left of it, and goes with it (HUD.DrawDamageNumbers): nothing of it stands at the crosshair, where the
-  next shot is aimed (before: a red disc beside the crosshair for 0.7 s).
+  The reload's ring is one for every gun, 43 of 720 across, what is done in cream 4.5 wide on ink 7 wide, the magazine
+  beside it 24 high with an edge of ink (before 2.4 in white, as wide as the crosshair was open). The middle of the sniper's
+  scope is a cream bead, with an enemy in it a vermilion diamond 9 from its middle to its tip, both edged with ink
+  (HudCross.DrawSight; before a black dot of 2.2 that turned red). The red dot sight and the item's aim are as they were.
+  The sign of a headshot stands at its damage number, directly at the left of it, and goes with it (HUD.DrawDamageNumbers):
+  nothing of it stands at the crosshair, where the next shot is aimed (before: a red disc beside the crosshair for 0.7 s).
   Tests: Tests/UI.Hud/HudCrossTests.cs, HudRedrawTests.cs (TheCrosshairIsPaintedWhileItOpensAndNotOnceMoreWhenItIsThere).
 NEW IN UNITY, no Godot source (the game's own look): THE MARKS OF A HIT
   Four wedges that point inward, 2.7 outside the crosshair's forms, in place of four ticks (HudCross.DrawMark): a body hit's cream,

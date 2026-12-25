@@ -126,6 +126,36 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(Calls("SetSprint False").Count, Is.EqualTo(1));
         }
 
+        /// Pushed past the ring in a crouch the stick keeps the run ready, but he only walks: RUN is lit once he stands.
+        [Test]
+        public void RunIsNotLitWhileHeCrouches()
+        {
+            var sprint = (GDict)hud.Layout["sprint"];
+            GVec2 at = HudLayout.Center(sprint, Vs);
+            Color Glyph()
+            {
+                var canvas = new RecordingCanvas();
+                hud.DrawOn(canvas);
+                CanvasCall icon = canvas.Calls.Find(c => c.Op == "draw_texture_rect" && ((Rect)c["rect"]).Contains(new Vector2(at.x, at.y))
+                    && ((Rect)c["rect"]).width < 2.0 * HudLayout.Radius(sprint, Vs));
+                return (Color)icon["modulate"];
+            }
+
+            Color rest = Glyph();
+            double r = HudLayout.Radius((GDict)hud.Layout["joystick"], Vs);
+            player.StanceNow = HudPlayer.CROUCH;
+            Down(0, new Vector2(200f, 500f));
+            Frame();
+            Move(0, new Vector2(200f, 500f - (float)r * 1.3f));
+            for (int i = 0; i < 4; i++)
+                Frame(0.05f);
+            Assert.That(hud.SprintLocked, Is.True, "ready");
+            Assert.That(Glyph(), Is.EqualTo(rest), "a crouched man does not run");
+            player.StanceNow = HudPlayer.STAND;
+            Frame(0.05f);
+            Assert.That(Glyph(), Is.Not.EqualTo(rest), "he stands: lit");
+        }
+
         [Test]
         public void TheStickKeepsItsBaseInItsZoneAndFollowsAFingerFarPastTheRing()
         {

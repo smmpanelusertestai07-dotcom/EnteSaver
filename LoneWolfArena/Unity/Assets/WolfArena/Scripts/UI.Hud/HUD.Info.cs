@@ -129,8 +129,8 @@ namespace WolfArena.UI.Hud
                 ci.DrawLine(c + P(x, -h), c + P(x, h), ink, 1.3f, true);
                 ci.DrawLine(c + P(-x, -h), c + P(-x, h), ink, 1.3f, true);
             }
-            bool hot = player.CrosshairOnTarget || (Feel.OldCross && hitT > 0.0);      // (as the crosshair's: a hit has marks of its own)
-            HudDraw.Disk(ci, c, 2.2, hot ? new Color(1f, 0.15f, 0.1f) : new Color(0.05f, 0.05f, 0.05f));
+            // (as the crosshair's: a hit has marks of its own. A bolt gun is aimed by hand, so this sign is all that is said of him)
+            HudCross.DrawSight(ci, c, HudLayout.Unit(Vs), player.CrosshairOnTarget || (Feel.OldCross && hitT > 0.0));
         }
 
         /// hud.gd _make_lens_texture: a GradientTexture2D (the ui kit's port of Godot's), 256 px, radial from the centre
@@ -271,18 +271,24 @@ namespace WolfArena.UI.Hud
                 r0 = (crossOpen < 0.0 ? CrossWanted() : crossOpen) * u;
                 HudCross.Draw(ci, c, u, HudCross.Of(HudKit.Crosshair(player.CurrentId)), r0, on, !reloadRing);
             }
-            // Reload progress on the crosshair (setting), with a small magazine mark at the upper right.
+            // Reload progress on the crosshair (setting): one ring for every gun, what is done in cream on ink, so that it reads on
+            // a pale floor and before a dark container, with the magazine at its upper right.
             if (reloadRing)
             {
-                double rr = Math.Max(r0, 0.03 * u);
-                HudDraw.Ring(ci, c, rr, new Color(0f, 0f, 0f, 0.4f), 4.4);
-                HudDraw.Ring(ci, c, rr, new Color(1f, 1f, 1f, 0.25f), 2.4);
-                HudDraw.Ring(ci, c, rr, new Color(1f, 1f, 1f, 0.95f), 2.4, player.ReloadProgress());
-                Vector2 mp = c + new Vector2(1f, -1f).normalized * (float)(rr + 0.022 * u);
-                HudDraw.Icon(ci, HudDraw.Tex("v_mag"), mp, P(0.026 * u, 0.026 * u), new Color(1f, 1f, 1f, 0.95f));
+                double k = u / HudCross.UNIT, rr = RELOAD_R * u, mag = RELOAD_MAG * u;
+                HudDraw.Ring(ci, c, rr, HudCross.EDGE, 7.0 * k);
+                HudDraw.Ring(ci, c, rr, HudCross.REST, 4.5 * k, player.ReloadProgress());
+                Vector2 mp = c + new Vector2(1f, -1f).normalized * (float)(rr + 0.026 * u);
+                Texture2D t = HudDraw.Tex("v_mag");
+                HudDraw.Icon(ci, t, mp, P(mag + 3.0 * k, mag + 3.0 * k), HudCross.EDGE);
+                HudDraw.Icon(ci, t, mp, P(mag, mag), HudCross.REST);
+                r0 = Math.Max(r0, rr + 3.5 * k);        // (the marks of a hit stand outside it)
             }
             ringR = r0;
         }
+
+        /// The reload's ring and the magazine beside it (of u).
+        public const double RELOAD_R = 0.03, RELOAD_MAG = 0.034;
 
         /// The first crosshair (Feel.OldCross): a thin circle about 7 % of the screen high with a small dot (the shotgun's
         /// is fixed with four short ticks outside it, the rifles' widen with the spray), a small circle for the fists. Returns

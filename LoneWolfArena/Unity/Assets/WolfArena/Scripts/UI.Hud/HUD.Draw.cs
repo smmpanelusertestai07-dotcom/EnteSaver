@@ -565,7 +565,8 @@ namespace WolfArena.UI.Hud
                         act = player.Stance == HudPlayer.PRONE;
                         break;
                     case "sprint":
-                        act = player.Sprinting || autoSprint || sprintLock;
+                        // (a stick pushed past its ring keeps the run ready in a crouch too: it runs once he stands)
+                        act = player.Sprinting || autoSprint || (sprintLock && player.Stance == HudPlayer.STAND);
                         break;
                     case "medkit":
                         count = player.Medkits;

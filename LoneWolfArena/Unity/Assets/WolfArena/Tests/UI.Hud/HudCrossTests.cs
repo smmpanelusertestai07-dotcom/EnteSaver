@@ -369,9 +369,22 @@ namespace WolfArena.UI.Hud.Tests
         {
             player.ReloadingNow = true;
             player.ReloadNow = 0.5f;
-            Look();
-            Assert.That(Seen(Way(0.0), HudCross.REST, 0f, 4f).y, Is.EqualTo(1.9).Within(0.3), "the dot stays");
-            Assert.That(Seen(Way(0.0), HudCross.REST, 6f, 90f).y, Is.LessThan(Opening(1.2) + 4.0), "a ring and no nail");
+            foreach (float spread in new[] { 1.2f, 4f })
+            {
+                player.SpreadNow = spread;
+                hud.Process(1f);
+                Look();
+                Assert.That(Seen(Way(0.0), HudCross.REST, 0f, 4f).y, Is.EqualTo(1.9).Within(0.3), "the dot stays");
+                Vector2 done = Seen(Way(0.0), HudCross.REST, 6f, 90f);
+                Assert.That(done.x, Is.EqualTo(21.6 - 2.25).Within(0.7), "a ring and no nail");
+                Assert.That(done.y, Is.EqualTo(21.6 + 2.25).Within(0.7), "6 pixels of 960 wide, as large for every gun");
+                foreach (double way in new[] { 0.0, 180.0 })
+                    foreach (float beside in new[] { 21.6f - 2.9f, 21.6f + 2.9f })
+                        Assert.That(At(Way(way) * beside).g, Is.LessThan(0.3f), "ink on both sides of it");
+                Assert.That(At(Way(180.0) * 21.6f).g, Is.LessThan(0.3f), "what is not done yet is ink");
+            }
+            player.SpreadNow = 1.2f;
+            hud.Process(1f);
             game.Settings["reload_on_crosshair"] = false;
             Look();
             Assert.That(Seen(Way(0.0), HudCross.REST, 6f, 90f).y, Is.EqualTo(Opening(1.2) + 11.5).Within(0.4), "without the ring: the nails");
@@ -405,17 +418,17 @@ namespace WolfArena.UI.Hud.Tests
         {
             player.ScopedNow = true;
             player.ScopeNow = "sniper";
-            bool Red()
-            {
-                Color dot = At(Vector2.zero);
-                return dot.r > 0.8f && dot.g < 0.3f && dot.b < 0.3f;
-            }
+            bool Red() => Same(At(Vector2.zero), HudCross.HOT);
 
             Look();
-            Assert.That(Red(), Is.False, "nobody in it");
+            Assert.That(Same(At(Vector2.zero), HudCross.REST), "nobody in it: a cream bead");
+            Assert.That(Seen(Way(45.0), HudCross.REST, 0f, 12f).y, Is.EqualTo(3.0).Within(0.4), "4 pixels of 960 from its middle to its edge");
+            Assert.That(At(Way(45.0) * 3.9f).g, Is.LessThan(0.3f), "ink round it");
             player.OnTargetNow = true;
             Look();
             Assert.That(Red(), Is.True, "an enemy in it");
+            Assert.That(Seen(Way(0.0), HudCross.HOT, 0f, 14f).y, Is.EqualTo(9.0).Within(0.5), "a diamond, 12 pixels from its middle to its tip");
+            Assert.That(Off(At(Way(45.0) * 8f), HudCross.HOT), Is.GreaterThan(0.2f), "and not a disc");
             player.OnTargetNow = false;
             Hit(false, false);
             Assert.That(Red(), Is.False, "a hit, and nobody in it any more");

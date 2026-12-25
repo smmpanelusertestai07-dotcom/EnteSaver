@@ -54,6 +54,8 @@ namespace WolfArena.UI.Hud
         static readonly Look nail = new Look(Nail(0f), Nail(E)), shot = new Look(Bar(5.4f, 1.1f, 0f), Bar(5.4f, 1.1f, E)),
             dot = new Look(Round(DOT), Round(DOT + E)), drop = new Look(Drop(0f), Drop(E)), diamond = new Look(Diamond(DIAMOND), Diamond(DIAMOND + 1.4f * E)),
             wedge = new Look(Wedge(9.3f, 2.4f, 0f), Wedge(9.3f, 2.4f, E)), bigWedge = new Look(Wedge(17f, 3.6f, 0f), Wedge(17f, 3.6f, E));
+        /// The mark of a scope: the crosshair's diamond, twice as large, and a round bead.
+        static readonly Look scopeHot = new Look(Diamond(9f), Diamond(9f + 1.4f * E)), scopeRest = new Look(Round(3f), Round(3f + 1.4f * E));
         /// Which way from the middle each of them stands (x to the right, y down).
         static readonly Vector2[] Middle = { new Vector2(1f, 0f) }, NailWays = { new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(-1f, 0f) },
             ShotWays = Ways(8, 22.5), MarkWays = Ways(4, 45.0);
@@ -70,6 +72,11 @@ namespace WolfArena.UI.Hud
                 shot.Draw(ci, c, ShotWays, r, k, EDGE, col);
             (hot ? diamond : kind == Kind.Drop ? drop : dot).Draw(ci, c, Middle, 0.0, k, EDGE, col);
         }
+
+        /// The middle of a sniper's scope: a cream bead, or with an enemy in it (`hot`) the vermilion diamond; both have ink round
+        /// them, so that they read on a dark wall and on the sky.
+        public static void DrawSight(ICanvas2D ci, Vector2 c, double u, bool hot) =>
+            (hot ? scopeHot : scopeRest).Draw(ci, c, Middle, 0.0, u / UNIT, EDGE, hot ? HOT : REST);
 
         /// The mark of a hit ("body", "head", "kill") `age` s old round a crosshair whose forms stand `r` px from the middle:
         /// it starts a little larger (HudHits.PopFactor) and fades at the end of its life (HudHits.Life, MARK_FADE).
