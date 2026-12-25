@@ -202,6 +202,10 @@ const SPEC = {
   // ticket, and the paid challenges of the Unity game); a match under way goes on either way. On by
   // default, and in cfg: a game can say it before its player searches
   match_open: [() => true, flag],
+  // MONSOON BAY against real players, off by default and in cfg: on, the game's MONSOON BAY looks for real players
+  // (mode 4, the map of its own: match/src/core/bay) and offers the match against bots after a while; off, it is the
+  // match against bots at once. The Node host must have the map open too (its MATCH_MAPS names 3)
+  bay_open: [() => false, flag],
   // the match server's matchmaking (match.js meetingOf): DUEL CHALLENGES FROM counts in quick
   // matches (FRIENDS: friends only; NOBODY: no search); off by default
   match_friends_only: [() => false, flag],
