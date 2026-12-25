@@ -45,7 +45,7 @@ namespace WolfArena.UI
     /// or from when the load is complete for a line that came during the boot, and the cut waits until the player
     /// has closed it.
     /// </summary>
-    public sealed class Loading : VisualElement
+    public sealed partial class Loading : VisualElement
     {
         public const double TIMEOUT_S = 12.0;
         public const double LOADING_S = 0.3;           // boot: LOADING... with the bar empty, once the mark is gone
@@ -127,7 +127,8 @@ namespace WolfArena.UI
         public static Func<bool, bool> ArenaPrepared = start => !Application.isPlaying || IntroSting.AutomatedRun
             || (start ? WolfArena.Game.World.ShaderWarmup.Prepare() : WolfArena.Game.World.ShaderWarmup.IsPrepared());
 
-        /// <summary>"boot" (the boot screen) or "match" (the match card, StartMatch).</summary>
+        /// <summary>"boot" (the boot screen), "match" (the match card, StartMatch) or "cover" (the same page in the match's own scene,
+        /// StartCover: Loading.Cover.cs).</summary>
         public string Mode = "boot";
 
         /// <summary>static var topic_for_test: the match card's topic (a key of TOPICS) instead of a random one.</summary>
@@ -451,22 +452,10 @@ namespace WolfArena.UI
             return l;
         }
 
-        /// <summary>
-        /// _build_match, in our own order (Tools/ported_from/look.txt, THE LOADING PAGE): over the key art, dark and blurred, at the
-        /// lower left where the match is played (the arena's name), what is played (MatchCard: the mode, the chips, one line) and
-        /// the percent, over the water that rises at the page's foot; ONE tip in caps at the right of the percent (the tips live
-        /// here, not at boot). Above, at the left, the topic's title and its line, right of it a big diagram of it drawn by us
-        /// with dashed callouts (TeachCard), the logo small at the top right.
-        /// </summary>
-        void BuildMatch(Vector2 viewport)
+        /// <summary>What the match's page says (Page), from the game as it stands now: _build_match's own reading. `lesson`: the topic (""
+        /// one by chance).</summary>
+        Page ReadPage(string lesson)
         {
-            Backdrop(true);
-            var shade = new UiColorRect { Color = UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.5f) };   // the blurred art dark behind the diagram
-            shade.pickingMode = PickingMode.Ignore;
-            UiKit.FullRect(shade);
-            Add(shade);
-            BuildWater();
-            content = ContentLayer();
             var game = Services.TryGet<GameState>(out var g) ? g : null;
             var session = Session?.Invoke();
             bool online = game != null && game.Online && session != null;
@@ -492,7 +481,38 @@ namespace WolfArena.UI
             var info = team ? TeamInfo(tm, rounds)
                 : MatchInfo(online || duel, opponent.Length != 0 ? opponent : "PLAYER", game != null && game.Practice && !online && !duel,
                     difficulty, rounds, !duel && online && session.Value.local);
-            topic = TOPICS.ContainsKey(TopicForTest ?? "") ? TopicForTest : TOPIC_KEYS[UnityEngine.Random.Range(0, TOPIC_KEYS.Count)];
+            string d0 = warmUp ? WARM_UP_DESC : GV.Str(info["desc"]);
+            return new Page
+            {
+                Match = tm,
+                Topic = TOPICS.ContainsKey(TopicForTest ?? "") ? TopicForTest : lesson != "" ? lesson : TOPIC_KEYS[UnityEngine.Random.Range(0, TOPIC_KEYS.Count)],
+                Tip = GStr.ToUpper(TIPS[tipI % TIPS.Count]),
+                Arena = Halls.Name(warmUp ? Maps.First : GameMaps.ToPlay(game, tm)),
+                Info = info,
+                Desc = d0,
+                Rounds = (int)rounds,
+                Share = seat ? CARD_SHARE : 1.0,
+            };
+        }
+
+        /// <summary>
+        /// _build_match, in our own order (Tools/ported_from/look.txt, THE LOADING PAGE): over the key art, dark and blurred, at the
+        /// lower left where the match is played (the arena's name), what is played (MatchCard: the mode, the chips, one line) and
+        /// the percent, over the water that rises at the page's foot; ONE tip in caps at the right of the percent (the tips live
+        /// here, not at boot). Above, at the left, the topic's title and its line, right of it a big diagram of it drawn by us
+        /// with dashed callouts (TeachCard), the logo small at the top right.
+        /// </summary>
+        void BuildMatch(Vector2 viewport)
+        {
+            Backdrop(true);
+            var shade = new UiColorRect { Color = UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.5f) };   // the blurred art dark behind the diagram
+            shade.pickingMode = PickingMode.Ignore;
+            UiKit.FullRect(shade);
+            Add(shade);
+            BuildWater();
+            content = ContentLayer();
+            page = Mode == COVER ? PageAgain() : (last = ReadPage(""));
+            topic = page.Topic;
             // The topic's title and line, top left.
             var head = new UiBox(true) { name = "TeachHead", pickingMode = PickingMode.Ignore };
             head.Separation = 2;
@@ -515,7 +535,7 @@ namespace WolfArena.UI
             var place = new UiBox(true) { name = "MatchPlace", pickingMode = PickingMode.Ignore };
             place.Separation = 4;
             foot.Add(place);
-            var arena = UiKit.Shadowed(UiKit.Label(Halls.Name(warmUp ? Maps.First : GameMaps.ToPlay(game, tm)), 46, UiKit.TEXT, "heavy"), new Vector2(0f, 2f), new Color(0f, 0f, 0f, 0.7f));
+            var arena = UiKit.Shadowed(UiKit.Label(page.Arena, 46, UiKit.TEXT, "heavy"), new Vector2(0f, 2f), new Color(0f, 0f, 0f, 0.7f));
             arena.name = "MatchArena";
             arena.style.whiteSpace = WhiteSpace.NoWrap;
             UiLayout.SetSizeFlagsHorizontal(arena, UiLayout.SIZE_SHRINK_BEGIN);        // (no wider than its words)
@@ -531,7 +551,7 @@ namespace WolfArena.UI
             card.AddChild(bv);
             var tRow = new UiBox(false);
             tRow.Separation = 10;
-            var badge = UiKit.Label(GStr.Format(" %s ", GV.Str(info["badge"])), 14, UiKit.INK, "heavy");
+            var badge = UiKit.Label(GStr.Format(" %s ", GV.Str(page.Info["badge"])), 14, UiKit.INK, "heavy");
             badge.name = "MatchBadge";
             // (Godot: the label's own "normal" box; the kit's labels draw no cut corners
             // (UiKit.SetLabelStyle), so the box is a plate under the label, MatchBadgePlate)
@@ -540,7 +560,7 @@ namespace WolfArena.UI
             UiLayout.SetSizeFlagsVertical(plate, UiLayout.SIZE_SHRINK_CENTER);
             plate.AddChild(badge);
             tRow.AddChild(plate);
-            var modeL = UiKit.Label(GV.Str(info["mode"]), 24, UiKit.AMBER, "heavy");
+            var modeL = UiKit.Label(GV.Str(page.Info["mode"]), 24, UiKit.AMBER, "heavy");
             modeL.name = "MatchMode";
             tRow.AddChild(modeL);
             bv.AddChild(tRow);
@@ -552,7 +572,7 @@ namespace WolfArena.UI
             chips.style.flexWrap = Wrap.Wrap;
             chips.style.marginBottom = -4f;
             chips.style.width = INSIDE_W;
-            foreach (var c in (List<object>)info["chips"])
+            foreach (var c in (List<object>)page.Info["chips"])
             {
                 var cp = new UiPanel();
                 cp.AddThemeStyleboxOverride("panel", UiKit.Chamfer(new Color(1f, 1f, 1f, 0.1f), 4, 0, Color.clear, 8f, new string[0]));
@@ -562,7 +582,7 @@ namespace WolfArena.UI
                 chips.Add(cp);
             }
             bv.AddChild(chips);
-            string d0 = warmUp ? WARM_UP_DESC : GV.Str(info["desc"]);
+            string d0 = page.Desc;
             bool said = d0.StartsWith("NO PLAYER FOUND", StringComparison.Ordinal);    // the team search found nobody: said plainly
             var desc = UiKit.Label(d0, said ? 16 : 14, said ? UiKit.ACCENT_LINE : UiKit.TEXT_DIM, said ? "heavy" : "semi");
             desc.name = "MatchDesc";
@@ -575,13 +595,13 @@ namespace WolfArena.UI
             if (lg != null)
                 content.Add(lg);
             // The diagram, clear of the words at the left (its labels stand out at both its sides).
-            var teach = TeachCard.New(topic, (int)rounds);
+            var teach = TeachCard.New(topic, page.Rounds);
             UiKit.Anchor(teach, 0.42f, 0.17f, 0.79f, 0.77f);
             content.Add(teach);
             // The last line over the water: the percent, LOADING beside it; one tip at the right, under the diagram.
-            pct = SmallCaps("0%", "ProgressPct", 0f, 0f, -54f, -8f, 38, EDGE_X, EDGE_X + 92f);
+            pct = SmallCaps(PctText(Progress), "ProgressPct", 0f, 0f, -54f, -8f, 38, EDGE_X, EDGE_X + 92f);
             status = SmallCaps(LOADING_TEXT, "ProgressStatus", 0f, 0f, -48f, -8f, 17, EDGE_X + 96f, EDGE_X + 220f);
-            tip = SmallCaps(GStr.ToUpper(TIPS[tipI % TIPS.Count]), "ProgressTip", 0.42f, 1f, -62f, -8f, 17, 0f, -EDGE_X);
+            tip = SmallCaps(page.Tip, "ProgressTip", 0.42f, 1f, -62f, -8f, 17, 0f, -EDGE_X);
             tip.style.unityTextAlign = TextAnchor.MiddleRight;
             tip.style.whiteSpace = WhiteSpace.Normal;          // (the longest take two lines)
         }
@@ -831,6 +851,8 @@ namespace WolfArena.UI
             t += delta;
             if (Mode == "boot")
                 ProcessBoot(delta);
+            else if (Mode == COVER)
+                ProcessCover(delta);
             else
                 ProcessMatch(delta);
             if (Math.Min(Progress, SHOWN_MAX) != drawnFrac)
@@ -840,7 +862,8 @@ namespace WolfArena.UI
 
         int cardFrames;                 // the match card's frames so far (its picture is on the screen by the third)
 
-        /// <summary>_process_match: the line eased toward its goal (the card's time over MATCH_MIN_S; the arena is
+        /// <summary>_process_match: the line eased toward its goal (the card's time over MATCH_MIN_S, of which a match of the match
+        /// server's is CARD_SHARE: its scene's cover goes on from there; the arena is
         /// built when its scene loads: it counts as loaded once its GPU programs are there, ArenaPrepared), the percent over it;
         /// once the card has been up
         /// MATCH_MIN_S (and DelayForTest real seconds), or MATCH_MAX_S of real time at the latest, "A cut to the arena:
@@ -848,11 +871,8 @@ namespace WolfArena.UI
         void ProcessMatch(double delta)
         {
             bool loaded = leaving || ArenaPrepared(++cardFrames > 2);
-            double goal = Clamp01(t / MATCH_MIN_S) * (loaded ? 1.0 : 0.85);
-            Progress = StepProgress(Progress, goal, delta, 8.0);
-            string p = PctText(Progress);
-            if (!string.Equals(pct.text, p, StringComparison.Ordinal))
-                pct.text = p;
+            double goal = Clamp01(t / MATCH_MIN_S) * (loaded ? 1.0 : 0.85) * page.Share;
+            Follow(goal, delta);
             double realS = (UiTime.TicksMs - startMs) / 1000.0;
             if (!leaving && realS >= DelayForTest && ((loaded && t >= MATCH_MIN_S) || realS >= MATCH_MAX_S))
             {

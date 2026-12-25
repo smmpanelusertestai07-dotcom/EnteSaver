@@ -53,3 +53,10 @@ The page after a match:
       request (REPORT beside it is a flag of the same size); ScoreboardRows says what each one wears ("bundle").
   Tests: Tests/Core.Rules/ResultsTimesTests.cs, ResultsTeamTests.cs, Tests/UI/ResultsMovesTests.cs, ResultsFriendTests.cs,
   ResultsReportTests.cs, Tests/App/Arena/ResultsSceneTests.cs.
+
+The page before a match:
+  scripts/loading.gd _build_match, _process_match     Loading.Cover.cs, OnlineCurtain.Reached, App NetarenaHooks (OnlineScreens.Cover): the
+      card's page stands again in an online match's own scene until the player is seen in it, word for word; the percent goes to 60 under
+      the card and on to 70, 85 and 95 with the server's welcome, the room's first words and the player's own body. Godot's match loads
+      under its card, whose line fills to 100; so does a match on this phone here.
+  Tests: Tests/UI/LoadingCoverTests.cs, Tests/App/NetarenaHooksTests.cs, Tests/Game.Online/OnlineCurtainTests.cs.
