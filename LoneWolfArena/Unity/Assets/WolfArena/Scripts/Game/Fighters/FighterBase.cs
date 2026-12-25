@@ -1114,6 +1114,7 @@ namespace WolfArena.Game
         Vector3 IHudFighterView.ChestPosition => ChestPosition();
         float IHudFighterView.AimYawGodot => (float)motion.AimYaw;
         Vector3 IHudFighterView.Velocity => GodotSpace.ToUnity(motion.Velocity);
+        bool IHudFighterView.InAir => !motion.OnFloor;
 
         /// <summary>
         /// model.muzzle_position() (Unity space): the character model's once the zones stand on its bones (ZonesOnBones),

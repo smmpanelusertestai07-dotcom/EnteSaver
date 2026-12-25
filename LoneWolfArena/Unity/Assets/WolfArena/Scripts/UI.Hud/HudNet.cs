@@ -370,7 +370,7 @@ namespace WolfArena.UI.Hud
         }
 
         /// _touch.values().has(id): a finger holds the button.
-        bool Held(string id)
+        internal bool Held(string id)
         {
             TouchRouter router = hud.Router;
             if (router == null)
@@ -405,6 +405,7 @@ namespace WolfArena.UI.Hud
             {
                 claim.Kind = KIND;
                 claim.Id = id;
+                hud.ShowPress(id);
                 if (id == "quickchat")
                     CallBegins(position);  // (pushed to one side it says a phrase at once; let go it opens the panel)
                 else
@@ -982,7 +983,8 @@ namespace WolfArena.UI.Hud
         /// One of the HUD's SMALL utility buttons (HudDraw's button language): a dark disc without a rim, a white glyph
         /// that turns HudDraw.ON_INK while the button is on, and no text label; the speaker and the mic are struck
         /// through when off: CHAT a filled bubble with three dots, MUTE an empty bubble (struck through in red while the
-        /// feed is muted), TALK a microphone between sound waves (the MIC mode button is the bare microphone).
+        /// feed is muted), TALK a microphone between sound waves (the MIC mode button is the bare microphone). Under the thumb the
+        /// disc is cream and what is drawn on it ink.
         void DrawButton(ICanvas2D ci, string id, Vector2 c)
         {
             if (id == "quickchat" || id == "marker")
@@ -1008,12 +1010,13 @@ namespace WolfArena.UI.Hud
             }
             float r = Radius(id);
             float o = Opacity(id);
-            HudDraw.SmallDisc(ci, c, r, o, Held(id));
-            Color ink = on ? A(HudDraw.ON_INK, o) : new Color(1f, 1f, 1f, 0.95f * o);
+            double press = hud.PressLevel(id);
+            HudDraw.SmallDisc(ci, c, r, o, press);
+            Color ink = HudDraw.Under(on ? A(HudDraw.ON_INK, o) : new Color(1f, 1f, 1f, 0.95f * o), press);
             switch (id)
             {
                 case "chat":
-                    DrawBubble(ci, c, r, ink, true);
+                    DrawBubble(ci, c, r, ink, true, Hole(press, ink.a));
                     break;
                 case "mute":
                     DrawBubble(ci, c, r, ink, false);
@@ -1065,13 +1068,13 @@ namespace WolfArena.UI.Hud
             float r = Radius(id);
             float o = Opacity(id);
             bool open = id == "quickchat" && bubble != null;
-            HudDraw.SmallDisc(ci, c, r, o, Held(id));
-            var ink = new Color(1f, 1f, 1f, 0.95f * o);
-            var hole = new Color(0.06f, 0.06f, 0.07f, o);
+            double press = hud.PressLevel(id);
+            HudDraw.SmallDisc(ci, c, r, o, press);
+            Color ink = HudDraw.Under(new Color(1f, 1f, 1f, 0.95f * o), press), hole = Hole(press, o);
             if (open)
             {
                 float k = r * 0.36f;
-                Color onInk = A(HudDraw.ON_INK, o);
+                Color onInk = HudDraw.Under(A(HudDraw.ON_INK, o), press);
                 ci.DrawLine(c + new Vector2(-k, -k), c + new Vector2(k, k), onInk, 3f, true);
                 ci.DrawLine(c + new Vector2(-k, k), c + new Vector2(k, -k), onInk, 3f, true);
             }
@@ -1098,7 +1101,7 @@ namespace WolfArena.UI.Hud
                 ci.DrawColoredPolygon(tri, ink);
                 ci.DrawCircle(hc, hr * 0.42f, hole, true, -1f, true);
                 // ... and four small arrowheads at the disc's edge, pointing out.
-                var arrow = new Color(1f, 1f, 1f, 0.7f * o);
+                Color arrow = HudDraw.Under(new Color(1f, 1f, 1f, 0.7f * o), press);
                 for (int k = 0; k < 4; k++)
                 {
                     float a = k * Mathf.PI * 0.5f;
@@ -1113,8 +1116,11 @@ namespace WolfArena.UI.Hud
             }
         }
 
-        /// A speech bubble in a disc of radius `k` (filled with three dots, or an outline).
-        void DrawBubble(ICanvas2D ci, Vector2 c, float k, Color ink, bool filled)
+        /// What is cut out of a filled sign: dark in a white one, cream in the ink one of a pressed button.
+        internal static Color Hole(double press, double alpha) => press < 0.5 ? new Color(0.06f, 0.06f, 0.07f, (float)alpha) : A(UiKit.TEXT, alpha);
+
+        /// A speech bubble in a disc of radius `k` (filled with three dots in `hole`, or an outline).
+        void DrawBubble(ICanvas2D ci, Vector2 c, float k, Color ink, bool filled, Color hole = default)
         {
             var r = new Rect(c + new Vector2(-k * 0.5f, -k * 0.42f), new Vector2(k, k * 0.68f));
             Vector2 t0 = new Vector2(r.x + k * 0.18f, r.yMax - 1f), t1 = new Vector2(r.x + k * 0.46f, r.yMax - 1f),
@@ -1127,7 +1133,7 @@ namespace WolfArena.UI.Hud
                 tail[2] = t2;
                 ci.DrawColoredPolygon(tail, ink);
                 for (int i = 0; i < 3; i++)
-                    ci.DrawCircle(r.center + new Vector2((i - 1) * k * 0.27f, 0f), k * 0.07f, new Color(0.06f, 0.06f, 0.07f, ink.a), true, -1f, true);
+                    ci.DrawCircle(r.center + new Vector2((i - 1) * k * 0.27f, 0f), k * 0.07f, hole, true, -1f, true);
             }
             else
             {
