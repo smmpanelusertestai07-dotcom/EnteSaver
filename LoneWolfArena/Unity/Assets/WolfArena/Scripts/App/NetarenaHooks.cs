@@ -114,6 +114,18 @@ namespace WolfArena.App
         /// The room has gone past its lobby: who leaves it from there on has lost.
         public static bool Begun(MatchView view) => view != null && view.HasRound && view.Phase != MatchPhase.Lobby;
 
+        /// A mate of his is still in the match: his team plays on when he leaves.
+        public static bool Mates(MatchView view)
+        {
+            for (int i = 0; view != null && i < view.RosterCount; i++)
+            {
+                ref readonly MatchRosterPlayer p = ref view.Player(i);
+                if (view.IsMate(p.Slot) && (p.Flags & RosterFlags.Left) == 0)
+                    return true;
+            }
+            return false;
+        }
+
         /// The controls, the match's view, its HUD and the pause menu on the online match `match` that `entry` plays on
         /// `map`, seen through `view`. `stand` is the stand-in controls (OnlineControls): the switch of MatchControls, and
         /// muted once a HUD drives the player. Returns the match's view (null without a match).
@@ -154,7 +166,7 @@ namespace WolfArena.App
             var screens = go.AddComponent<OnlineScreens>();
             screens.Entry = entry;
             screens.State = () => new PauseMenu.QuitState(arena.Mode, arena.Online, arena.Practice, arena.Counted,
-                PauseMenu.StakeOf(Stake(), Begun(arena.View)));
+                PauseMenu.StakeOf(Stake(), Begun(arena.View)), Mates(arena.View));
             screens.RecordLeft = arena.RecordLeft;
             screens.Leave = () => Out(end);
             screens.Scoreboard = arena.ScoreboardRows;
