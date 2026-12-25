@@ -117,7 +117,7 @@ namespace WolfArena.UI
                 return;
             gone = true;
             lobby.Dialogs.ModalClosed -= Closed;
-            looking = false;
+            StopLooking();
             if (LobbyOnline.CupEnded == (Action<string, string>)DoorEnded)
                 LobbyOnline.CupEnded = null;
             if (AtDoor)
@@ -325,14 +325,17 @@ namespace WolfArena.UI
         // LEAVE before the start, STOP at the door
         void PressLeave()
         {
-            if (View == null || stepping)
+            if (View == null)
                 return;
+            // (STOP works while a call is under way)
             if (AtDoor || looking)
             {
                 Stop();
                 ShowFoot();
                 return;
             }
+            if (stepping)
+                return;
             CupView v = View;
             string cid = Cid;
             Lobby l = lobby;
@@ -352,9 +355,17 @@ namespace WolfArena.UI
                 p.Step(step);
         }
 
+        // the server hears it too, or it could call him to a match in the next seconds (what it says to that is not needed)
+        void StopLooking()
+        {
+            if (looking && Cid.Length != 0)
+                link.Step(Cid, CupsRules.STOP, 0, _ => { });
+            looking = false;
+        }
+
         void Stop()
         {
-            looking = false;
+            StopLooking();
             if (!AtDoor)
                 return;
             CupsHooks.Played = "";

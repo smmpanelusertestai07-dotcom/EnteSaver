@@ -229,7 +229,7 @@ NEW IN UNITY, no Godot source (the game's own look): THE PICTURES OF THE MODES
   over the wet floor of our goods hall at the evening (Resources/Art/UI/keyart_clean.jpg, 1920 x 1080 as before): two
   on the left, two on the right, the low sun and its light on the water between them, where PLAY AS GUEST stands, and
   over it the evening's sky for the logo (THE LOGO). It was a harbour under an orange and purple sky with a crane. The
-  1 VS 1 shows JUGNU and GARAJ, who aim at each other in that hall (Resources/Art/Look/duel.jpg, 1600 x 900, so that
+  1 VS 1 shows JUGNU and GARAJ, who aim at each other in that hall (Resources/Art/Look/duel.jpg, 1600 x 800, so that
   it is sharp on the mode page); the same picture, small, stands in the lists of rooms
   (Resources/Art/UI/mode_lonewolf.jpg, 640 x 360 as before). A team's match shows all four (squad.jpg;
   Lobby.TEAM_ART), TRAINING GROUND shows KOEL, who shoots at a target (practice.jpg; it was a part of the key

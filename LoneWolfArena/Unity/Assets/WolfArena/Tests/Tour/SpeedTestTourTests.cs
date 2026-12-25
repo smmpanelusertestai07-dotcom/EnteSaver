@@ -17,6 +17,7 @@ using UnityEngine.UIElements;
 using WolfArena.App;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Map;
 using WolfArena.Game;
 using WolfArena.Game.World;
 using WolfArena.Save;
@@ -119,6 +120,7 @@ namespace WolfArena.Tour.Tests
             at.Game.Profile["name_set"] = true;             // (no name asked for over the lobby)
             at.Game.Settings["fps"] = 30L;                  // (a limit that would hide what the phone can do)
             at.Game.SaveSettings();
+            at.Game.TrainingMap = Maps.CoachShed;           // (the player's pick for practice: the test runs in the first hall all the same)
             Check(Application.targetFrameRate == 30, "the player's own limit");
             PhoneHost.Ensure(Services.Get<IClock>(), Services.Get<ILog>(), phone).ServeTheApp();
             SpeedTest.FasterForTests = 6.0;
@@ -144,7 +146,8 @@ namespace WolfArena.Tour.Tests
             foreach (string key in new[] { "matches", "wins", "kills", "xp", "coins" })
                 lines.Add(key + "=" + Convert.ToString(at.Game.Profile.Get(key, 0L), CultureInfo.InvariantCulture));
             lines.Add("history=" + (at.Game.Profile.Get("history") is ICollection h ? h.Count : 0).ToString(CultureInfo.InvariantCulture));
-            lines.Add("team match=" + at.Game.TeamMatch.Count.ToString(CultureInfo.InvariantCulture) + " practice=" + at.Game.Practice + " online=" + at.Game.Online);
+            lines.Add("team match=" + at.Game.TeamMatch.Count.ToString(CultureInfo.InvariantCulture) + " practice=" + at.Game.Practice + " online=" + at.Game.Online
+                + " hall=" + at.Game.TrainingMap.ToString(CultureInfo.InvariantCulture));
             lines.Add("autotest=" + auto.Autotest + " pending=" + auto.AutoGraphicsPending);
             lines.Add("rate=" + Application.targetFrameRate.ToString(CultureInfo.InvariantCulture));
             lines.Add("glow=" + GlowPass.Enabled);
@@ -212,6 +215,7 @@ namespace WolfArena.Tour.Tests
             yield return Until(() => test.Step == 0, "the first step begins");
             Arena arena = test.Match;
             Check(arena.IsTeamArena && arena.Fighters.Count == 2 * SpeedTest.SIDE, "4 against 4");
+            Check(GameMaps.DataOf(arena.Map)?.Id == Maps.First, "in the first hall");
             var map = (MapBuilder)arena.Map;
             var hud = (HUD)arena.Hud;
             var body = ((Component)arena.Fighters[1]).GetComponentInChildren<Renderer>(true);

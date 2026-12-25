@@ -51,9 +51,9 @@ namespace WolfArena.Server.Tests
         [TestCase("free_check", CupAct.Check, "CHECK IN NOW", "UNTIL 7:55 PM, OR YOUR PLACE GOES TO THE WAITING LIST.", true)]
         [TestCase("free_checked", CupAct.None, "CHECKED IN", "THE CUP STARTS AT 8:00 PM. STAY IN THE GAME.", true)]
         [TestCase("free_late", CupAct.Join, "YOU DID NOT CHECK IN", "YOUR PLACE WENT TO THE WAITING LIST.", false)]
-        [TestCase("free_run", CupAct.Ready, "4 MATCHES LEFT", "PLAY BEFORE 9:45 PM.", false)]
+        [TestCase("free_run", CupAct.Ready, "3 MATCHES LEFT", "PLAY BEFORE 9:45 PM.", false)]
         [TestCase("free_next", CupAct.Play, "YOUR MATCH: P2", "BE THERE BY 8:21 PM, OR IT IS LOST.", false)]
-        [TestCase("free_table", CupAct.Ready, "3 MATCHES LEFT", "PLAY BEFORE 9:45 PM.", false)]
+        [TestCase("free_table", CupAct.Ready, "2 MATCHES LEFT", "PLAY BEFORE 9:45 PM.", false)]
         [TestCase("free_over", CupAct.None, "YOU WON THE CUP", "", false)]
         [TestCase("paid_in", CupAct.None, "YOU ARE IN", "CHECK IN FROM 7:45 PM TO 7:55 PM", true)]
         [TestCase("paid_run", CupAct.None, "WAIT FOR YOUR NEXT MATCH", "THE OTHERS STILL PLAY. STAY ON THIS PAGE.", false)]
@@ -111,7 +111,22 @@ namespace WolfArena.Server.Tests
             Assert.That(CupsRules.StateOf(called, false, false).Head, Is.EqualTo("YOUR MATCH IS ON: P2"));
             table.GamesLeft = 0;
             Assert.That(CupsRules.ActOf(table, false, false), Is.EqualTo(CupAct.None));
+            Assert.That(CupsRules.StateOf(table, false, false).Head, Is.EqualTo("NO MATCH IS LEFT FOR YOU"), "one played, and everybody met");
+            while (table.Results.Count < CupsRules.GAMES)
+                table.Results.Add(new CupResult { Why = "played" });
             Assert.That(CupsRules.StateOf(table, false, false).Head, Is.EqualTo("ALL 4 MATCHES PLAYED"));
+        }
+
+        [Test]
+        public void WhoWonTheFinalIsNotOutWhileTheMatchForPlaceThreeGoesOn()
+        {
+            CupView v = View("paid_run");
+            v.Still = false;
+            v.Results.Add(new CupResult { Why = "played", Won = true, Mine = 5, His = 2 });
+            Assert.That(CupsRules.StateOf(v, false, false).Head, Is.EqualTo("YOU WON YOUR LAST MATCH"));
+            Assert.That(CupsRules.ActOf(v, false, false), Is.EqualTo(CupAct.None));
+            v.Results.Add(new CupResult { Why = "played", Mine = 2, His = 5 });
+            Assert.That(CupsRules.StateOf(v, false, false).Head, Is.EqualTo("YOU ARE OUT"));
         }
 
         [Test]
@@ -296,7 +311,7 @@ namespace WolfArena.Server.Tests
             http.Answer(200, Said("free_open"));
             api.FetchCup(CID, a => got = a);
             Assert.That(got.Ok && got.View.Card.Name == "EVENING CUP");
-            foreach (string step in new[] { CupsRules.JOIN, CupsRules.LEAVE, CupsRules.CHECK_IN, CupsRules.READY })
+            foreach (string step in new[] { CupsRules.JOIN, CupsRules.LEAVE, CupsRules.CHECK_IN, CupsRules.READY, CupsRules.STOP })
             {
                 http.Answer(200, Said("free_in"));
                 api.CupStep(CID, step, 0, a => got = a);
@@ -305,7 +320,7 @@ namespace WolfArena.Server.Tests
             Assert.That(http.Sent.Select(r => r.Method + " " + FakeHttp.PathOf(r)), Is.EqualTo(new[]
             {
                 "GET /v1/cups", "GET /v1/cup/" + CID, "POST /v1/cup/" + CID + "/join", "POST /v1/cup/" + CID + "/leave",
-                "POST /v1/cup/" + CID + "/check", "POST /v1/cup/" + CID + "/ready",
+                "POST /v1/cup/" + CID + "/check", "POST /v1/cup/" + CID + "/ready", "POST /v1/cup/" + CID + "/stop",
             }));
             http.Answer(404, new GDict { ["ok"] = false, ["err"] = "off" });
             api.FetchCups(a => got = a);

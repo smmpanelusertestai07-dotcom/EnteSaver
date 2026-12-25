@@ -88,7 +88,7 @@ namespace WolfArena.App
         GDict teamWas;
         bool practiceWas, onlineWas;
         string autotestWas;
-        int rateWas;
+        int rateWas, hallWas;
 
         // The one thing that is off, as it was.
         SpeedOff off;
@@ -158,6 +158,8 @@ namespace WolfArena.App
             teamWas = game.TeamMatch;
             practiceWas = game.Practice;
             onlineWas = game.Online;
+            hallWas = game.TrainingMap;
+            game.TrainingMap = 0;                            // (always the first hall: its numbers can be compared)
             game.Practice = false;
             game.Online = false;
             game.TeamMatch = TeamRules.OfflineMatch(SIDE, "training", (int)GV.Int(Arena.Setting("difficulty")), Arena.ProfileName(),
@@ -185,6 +187,7 @@ namespace WolfArena.App
             game.TeamMatch = teamWas;
             game.Practice = practiceWas;
             game.Online = onlineWas;
+            game.TrainingMap = hallWas;
             foreach (KeyValuePair<string, object> s in settingsWas)
                 game.Settings[s.Key] = s.Value;
             // (written too: the test's match saved the gun it took, and the file must not keep a level of the test)

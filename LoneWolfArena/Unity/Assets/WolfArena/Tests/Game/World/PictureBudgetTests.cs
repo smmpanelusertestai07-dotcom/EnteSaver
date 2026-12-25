@@ -286,22 +286,36 @@ namespace WolfArena.Game.Tests.World
             return bytes / (1024.0 * 1024.0);
         }
 
-        /// All pictures the game loads by name: the app holds the ones it has shown until the next scene.
+        /// Whose map's own picture this is (Resources/Art/map/<map>/), or "".
+        static string MapOf(string path)
+        {
+            const string maps = "/Resources/Art/map/";
+            int at = path.IndexOf(maps, StringComparison.Ordinal);
+            return at < 0 ? "" : path.Substring(at + maps.Length).Split('/')[0];
+        }
+
+        /// All pictures the game loads by name: the app holds the ones it has shown until the next scene. A match stands in ONE map,
+        /// and the scene before it lets go of another map's: of the maps' own folders the heaviest counts, not all of them together.
         [Test]
         public void ThePicturesInMemory()
         {
             var paths = new SortedSet<string>(AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/WolfArena" })
                 .Select(AssetDatabase.GUIDToAssetPath).Where(p => p.Contains("/Resources/")), StringComparer.Ordinal);
             Assert.That(paths.Count, Is.GreaterThan(100));
-            double all = 0.0, onLow = 0.0;
+            var maps = new SortedDictionary<string, (double all, double onLow)>(StringComparer.Ordinal);
             var sizes = new List<(double mb, string path)>();
             foreach (string path in paths)
             {
                 double mb = Megabytes(path, false);
-                all += mb;
-                onLow += Megabytes(path, true);
+                maps.TryGetValue(MapOf(path), out (double all, double onLow) sum);
+                maps[MapOf(path)] = (sum.all + mb, sum.onLow + Megabytes(path, true));
                 sizes.Add((mb, path));
             }
+            foreach (KeyValuePair<string, (double all, double onLow)> map in maps)
+                TestContext.WriteLine("BUDGET " + (map.Key == "" ? "for every map" : "the map " + map.Key) + ": " + N(map.Value.all) + " MB, on LOW " + N(map.Value.onLow));
+            Assert.That(maps.Count, Is.GreaterThan(2), "the maps' own folders are found");
+            double all = maps[""].all + maps.Where(m => m.Key != "").Max(m => m.Value.all);
+            double onLow = maps[""].onLow + maps.Where(m => m.Key != "").Max(m => m.Value.onLow);
             foreach ((double mb, string path) in sizes.OrderByDescending(s => s.mb).Take(10))
                 TestContext.WriteLine("BUDGET a big picture: " + mb.ToString("F2", CultureInfo.InvariantCulture) + " MB " + path);
             int before = QualitySettings.GetQualityLevel();

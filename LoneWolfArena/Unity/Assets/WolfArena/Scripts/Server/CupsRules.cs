@@ -22,7 +22,7 @@ namespace WolfArena.Server
     public static class CupsRules
     {
         public const string PATH = "/v1/cups", CUP_PATH = "/v1/cup/";
-        public const string JOIN = "join", LEAVE = "leave", CHECK_IN = "check", READY = "ready";
+        public const string JOIN = "join", LEAVE = "leave", CHECK_IN = "check", READY = "ready", STOP = "stop";
         public const string LEAGUE = "league", KNOCKOUT = "knockout";
         public const string SIGN = "sign", CHECK = "check", SET = "set", RUN = "run", DONE = "done", PAID = "paid", OFF = "off";
         public const string IN = "in", WAIT = "wait", LEFT = "left", OUT = "out";
@@ -280,11 +280,14 @@ namespace WolfArena.Server
                     return Line("YOUR MATCH: " + v.Next.Vs, GStr.Format("BE THERE BY %s, OR IT IS LOST.", TimeText(v.Next.Late)), 1);
                 case RUN when c.League:
                     if (v.GamesLeft <= 0)
-                        return Line(GStr.Format("ALL %d MATCHES PLAYED", GAMES), GStr.Format("THE TABLE CLOSES AT %s.", TimeText(c.Ends)));
+                        return Line(v.Results.Count >= GAMES ? GStr.Format("ALL %d MATCHES PLAYED", GAMES) : "NO MATCH IS LEFT FOR YOU", GStr.Format("THE TABLE CLOSES AT %s.", TimeText(c.Ends)));
                     if (looking)
                         return Line("LOOKING FOR YOUR NEXT MATCH", "KEEP THIS PAGE OPEN: THE MATCH STARTS BY ITSELF.", 1);
                     return Line(GStr.Format(v.GamesLeft == 1 ? "%d MATCH LEFT" : "%d MATCHES LEFT", v.GamesLeft), GStr.Format("PLAY BEFORE %s.", TimeText(c.Ends)));
                 case RUN:
+                    // (the final or the match for place 3 is won, the other one still goes on)
+                    if (!v.Still && v.Results.Count > 0 && v.Results[v.Results.Count - 1].Won)
+                        return Line("YOU WON YOUR LAST MATCH", "THE PLACES COME WHEN THE OTHER MATCH IS OVER.", 1);
                     if (!v.Still)
                         return Line("YOU ARE OUT", "THE TREE SHOWS HOW THE CUP GOES ON.");
                     return Line("WAIT FOR YOUR NEXT MATCH", "THE OTHERS STILL PLAY. STAY ON THIS PAGE.", 1);

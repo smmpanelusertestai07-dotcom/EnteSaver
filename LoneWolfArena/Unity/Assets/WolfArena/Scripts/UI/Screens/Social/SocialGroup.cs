@@ -22,6 +22,7 @@ using System.Text;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Map;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
 using WolfArena.Server;
@@ -222,9 +223,12 @@ namespace WolfArena.UI
         {
             if (s.Dialogs.Modal != null || Asked || SocialTexts.InviteAnswer(SocialTexts.Status(Game)) == "decline" || !SocialChat.RoomOpen(code))
                 return false;
-            long per = GV.Int((RoomsHooks.Link?.ByCode(code) ?? new GDict()).Get("size", 0L));
+            GDict card = RoomsHooks.Link?.ByCode(code) ?? new GDict();
+            long per = GV.Int(card.Get("size", 0L));
+            // (a room that is not on the list: nobody here knows its hall)
+            string hall = card.IsEmpty() ? "" : Halls.Name(Maps.OfRoom(RoomTexts.RulesOf(card, false))) + "  ·  ";
             ShowCard(new InviteCard(InviteCard.ROOM, "ROOM INVITE", ArtOf(from), GStr.Format("%s invites you to a custom room", who),
-                (per > 0 ? RoomTexts.SizeLine(per) + "  ·  " : "") + RoomTexts.MAP_NAME + "  ·  ROOM " + code, SocialChat.TICKET_JOIN,
+                (per > 0 ? RoomTexts.SizeLine(per) + "  ·  " : "") + hall + "ROOM " + code, SocialChat.TICKET_JOIN,
                 InviteCard.ROOM_S, InviteCard.ROOM_S, s.Env.Now, who,
                 () =>
                 {

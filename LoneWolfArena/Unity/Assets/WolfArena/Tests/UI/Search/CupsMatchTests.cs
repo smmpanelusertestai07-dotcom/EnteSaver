@@ -63,7 +63,8 @@ namespace WolfArena.UI.Tests
             online.Attach(lobby);
             Assert.That(online.StartCup(GID, "P2", 120), Is.Empty);
             GDict ask = desk.Last;
-            Assert.That(ask.Keys().Cast<string>().OrderBy(k => k, System.StringComparer.Ordinal), Is.EqualTo(new[] { "app", "cup", "numbers", "outfit", "proto", "q", "tid" }));
+            Assert.That(ask.Keys().Cast<string>().OrderBy(k => k, System.StringComparer.Ordinal), Is.EqualTo(new[] { "app", "cup", "maps", "numbers", "outfit", "proto", "q", "tid" }));
+            Assert.That(ask["maps"], Is.EqualTo(WolfArena.Core.Rules.Map.Maps.Ids.Select(id => (object)(long)id).ToList()), "the halls this game has");
             Assert.That(ask["tid"], Is.EqualTo(GID));
             Assert.That(ask["cup"], Is.EqualTo(true));
             Assert.That(online.AtCup(GID) && !online.AtCup("fedcba9876543210"));

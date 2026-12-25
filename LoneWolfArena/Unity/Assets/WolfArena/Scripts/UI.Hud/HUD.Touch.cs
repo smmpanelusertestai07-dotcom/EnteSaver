@@ -563,6 +563,7 @@ namespace WolfArena.UI.Hud
             router?.Release(this);
             heldFireR = false;
             heldFireL = false;
+            heldItem = false;
             joyTouch = NoFinger;
             joyVec = GVec2.ZERO;
             joyOutT = 0.0;

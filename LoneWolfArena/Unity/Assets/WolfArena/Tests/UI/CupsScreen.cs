@@ -94,7 +94,7 @@ namespace WolfArena.UI.Tests
             Asked.Add(what + (what == CupsRules.JOIN ? GStr.Format(" %d", (long)entry) : ""));
             if (Hold)
                 StepDone = done;
-            else
+            else if (what != CupsRules.STOP)          // (nobody waits for that answer)
                 done(Said[what]);
         }
 

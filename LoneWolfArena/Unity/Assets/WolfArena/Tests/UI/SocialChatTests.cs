@@ -3,6 +3,8 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Map;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
 using WolfArena.Server;
@@ -398,6 +400,41 @@ namespace WolfArena.UI.Tests
                 kit.Link.FireChat(ann);
                 List<UiButton> joins = social.Chat.List.Query<UiButton>("TicketJoin").ToList();
                 Assert.That(joins.ConvertAll(UiLayout.IsVisible), Is.EqualTo(new[] { false, false }), "half an hour old; his own");
+            }
+            finally
+            {
+                RoomsHooks.Link = was;
+            }
+        }
+
+        /// <summary>[Unity only] The ticket names the hall its room is played in once the list of rooms has said it, and keeps it.</summary>
+        [Test]
+        public void ATicketNamesItsRoomsOwnHall()
+        {
+            var rooms = new FakeRoomsLink();
+            IRoomsLink was = RoomsHooks.Link;
+            RoomsHooks.Link = rooms;
+            try
+            {
+                kit.Link.Chats[ann] = new List<object> { Msg(kit.Env.Now - 60, false, RoomTexts.ShareRoom("482914", true, "1234")) };
+                social.Chat.Open(ann, "ANN", "");
+                string[] Words()
+                {
+                    var ci = new RecordingCanvas { Size = new Vector2(372f, 96f) };
+                    social.Chat.List.Q<VisualElement>("ChatTicket").Q<Canvas2D>().DrawTo(ci);
+                    return ci.Calls.FindAll(c => c.Op == "draw_string").ConvertAll(c => (string)c["text"]).ToArray();
+                }
+                Assert.That(Words(), Is.EqualTo(new[] { "CUSTOM ROOM", "ROOM 482914" }), "not on the list: nobody here knows its hall");
+                var card = new GDict { ["code"] = "482914", ["id"] = ann, ["filled"] = 1L, ["total"] = 2L, ["sv"] = 9L };
+                rooms.Listed.Add(card);
+                social.Process(0.6);
+                Assert.That(Words(), Is.EqualTo(new[] { "CUSTOM ROOM", "CARGO CAGE", "ROOM 482914  \u00B7  1 OF 2" }));
+                card["full_rules"] = new GDict { [RoomRules.MAP] = (long)Maps.CoachShed };
+                social.Process(0.6);
+                Assert.That(Words(), Is.EqualTo(new[] { "CUSTOM ROOM", "COACH SHED", "ROOM 482914  \u00B7  1 OF 2" }), "only the hall is another");
+                rooms.Listed.Clear();
+                social.Process(0.6);
+                Assert.That(Words(), Is.EqualTo(new[] { "CUSTOM ROOM", "COACH SHED", "ROOM 482914" }), "off the list: its hall stays");
             }
             finally
             {

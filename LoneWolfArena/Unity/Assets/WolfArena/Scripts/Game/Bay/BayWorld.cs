@@ -67,6 +67,7 @@ namespace WolfArena.Game.Bay
         readonly List<(MeshRenderer small, Vector3 middle)> small = new List<(MeshRenderer, Vector3)>();
         readonly float[] cull = new float[32];
         Material land, water, distant, sky, drops;
+        BayProps props;                              // the finished things and plants; null: the map shows its own plain ones
         MeshRenderer rain;
         Camera camera;
         float smallFar = SMALL[2], turn;
@@ -112,6 +113,7 @@ namespace WolfArena.Game.Bay
         {
             Root = new GameObject("Monsoon Bay") { layer = Layers.World };
             Root.transform.SetParent(parent, false);
+            GameMaps.Style(WolfArena.Core.Rules.Map.Maps.First);     // (not the colours of the hall played before)
             MapLook.Apply();
             look = true;
             var sun = new GameObject("Sun") { layer = Layers.World };
@@ -166,9 +168,11 @@ namespace WolfArena.Game.Bay
                 wet.SetVector("_Glint", new Vector4(0.62f, 0.42f, 0.18f) * much);
             }
             water.SetVector("_SunWay", toward.normalized);
+            props = BayProps.Load(Map);
             BuildPieces();
             BuildWater();
             BuildFar();
+            props?.Build(Root.transform, land);
             BuildAir(clouds);
             BuildRain();
             Paint();
@@ -213,7 +217,7 @@ namespace WolfArena.Game.Bay
                 int kept = s.Group > 0 ? -s.Group : Key(s.Cx, s.Cz);                    // what a flood takes away: one piece a group
                 if (s.Body(out _, out _, out _, out _, out _))
                     Note(solid, kept, i);
-                if ((s.Flags & BayShape.HIDDEN) != 0 || s.Form >= BayForm.Smoke)
+                if ((s.Flags & BayShape.HIDDEN) != 0 || s.Form >= BayForm.Smoke || (props != null && props.Takes(i)))
                     continue;
                 if ((s.Flags & BayShape.GROUND) != 0)
                     Ground(s, (x, z) =>
@@ -813,6 +817,7 @@ namespace WolfArena.Game.Bay
             level = Mathf.Clamp(g, 0, 3);
             MapLook.SetLevel(g);
             smallFar = SMALL[level];
+            props?.ApplyQuality(level);
             Shader.SetGlobalVector("_BayWind", level == 0 ? Vector4.zero : new Vector4(0.12f, 2.1f, 0f, 0f));       // (LOW: the leaves are still)
             if (rain != null)
                 rain.enabled = level > 0;
@@ -849,6 +854,7 @@ namespace WolfArena.Game.Bay
             if (camera == null)
                 return;
             Vector3 at = camera.transform.position;
+            props?.Near(at);
             for (int i = 0; i < small.Count; i++)
             {
                 Vector3 d = small[i].middle - at;
@@ -870,6 +876,8 @@ namespace WolfArena.Game.Bay
             if (look)
                 MapLook.Clear();
             look = false;
+            props?.Dispose();
+            props = null;
             foreach (UnityEngine.Object o in made)
                 if (o != null)
                     UnityEngine.Object.Destroy(o);

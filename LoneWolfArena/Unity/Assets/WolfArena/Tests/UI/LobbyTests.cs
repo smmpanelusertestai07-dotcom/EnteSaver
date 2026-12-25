@@ -790,7 +790,8 @@ namespace WolfArena.UI.Tests
             Assert.That(new[] { ((UiButton)ways[0]).text, ((UiButton)ways[1]).text, ((UiButton)ways[2]).text, ((UiButton)ways[3]).text },
                 Is.EqualTo(new[] { "MONSOON BAY", "CUSTOM ROOM", "TRAINING", "HOW TO PLAY" }));
             Assert.That(ways[0].Q<Label>("WayNote").text, Is.EqualTo("IN WORK"), "no match there yet: a walk");
-            Assert.That(page.Q("ModePicture").Query<UiButton>().ToList().ConvertAll(b => b.name), Is.EqualTo(new[] { "Help_training" }), "no tile lies on the picture");
+            Assert.That(page.Q("ModePicture").Query<UiButton>().ToList().ConvertAll(b => b.name), Is.EqualTo(new[] { "Help_training", "HallTile_1", "HallTile_2" }),
+                "the picture help and the two halls to pick, no other tile lies on the picture");
             foreach (VisualElement row in rows.Children())
                 Assert.That(row.Q<Label>("ModeTitle").style.color.value, Is.EqualTo(UiKit.TEXT), row.name + ": its word is bright, chosen or not");
             Assert.That(page.Q<UiButton>("ModeWay_local"), Is.Null);
@@ -810,6 +811,7 @@ namespace WolfArena.UI.Tests
             Assert.That(Names(page.Q("TypeTiles")), Is.EqualTo(new[] { "SizeTile_1", "SizeTile_2", "SizeTile_4", "SizeTile_duel" }));
             Assert.That(page.Q("LevelTiles"), Is.Null);
             Assert.That((page.Q("Help_lonewolf") != null, page.Q("Help_training") != null), Is.EqualTo((true, false)));
+            Assert.That(page.Q("ModePicture").Query<UiButton>().ToList().ConvertAll(b => b.name), Is.EqualTo(new[] { "Help_lonewolf" }), "no tile lies on this picture");
             Assert.That(view.ModeName.text, Is.EqualTo("LONE WOLF"), "the lobby's foot follows");
             view.GoBack();
             Assert.That(view.Dialogs.Modal, Is.Null, "back closes it");

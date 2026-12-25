@@ -58,7 +58,7 @@ namespace WolfArena.Server
         public static bool PathAllowed(string method, string path) =>
             method != null && path != null && (Calls.Contains(method + " " + WithoutQuery(path)) || IsCupCall(method, WithoutQuery(path)));
 
-        /// <summary>The cups' calls (CupsApi.cs): GET /v1/cup/&lt;cid&gt; and its four steps (the list is in Calls). No cup with an
+        /// <summary>The cups' calls (CupsApi.cs): GET /v1/cup/&lt;cid&gt; and its five steps (the list is in Calls). No cup with an
         /// entry is joined (Refusal), and the match of a cup comes through the ticket (TicketRefusal).</summary>
         static bool IsCupCall(string method, string path)
         {
@@ -71,7 +71,7 @@ namespace WolfArena.Server
             if (slash < 0)
                 return method == "GET";
             string step = rest.Substring(slash + 1);
-            return method == "POST" && (step == CupsRules.JOIN || step == CupsRules.LEAVE || step == CupsRules.CHECK_IN || step == CupsRules.READY);
+            return method == "POST" && (step == CupsRules.JOIN || step == CupsRules.LEAVE || step == CupsRules.CHECK_IN || step == CupsRules.READY || step == CupsRules.STOP);
         }
 
         /// <summary>Whether a path (any query aside) is one of the money's: buying, the ledger, withdrawing, gifts, the

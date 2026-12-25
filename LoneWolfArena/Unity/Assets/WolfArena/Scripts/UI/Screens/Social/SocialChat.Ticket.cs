@@ -1,6 +1,6 @@
 // The lobby's chat panel: an invitation to a custom room is a ticket (new in Unity: Tools/ported_from/lobby.txt). INVITE in a room
 // sends a friend an ordinary line of text (RoomTexts.ShareRoom: the room's ID, the host's password with it); a friend's chat shows
-// that line as a torn ticket on old cream: what it is for, the map, how many are in when the list of rooms says it, and JOIN, which
+// that line as a torn ticket on old cream: what it is for, the hall and how many are in when the list of rooms says it, and JOIN, which
 // goes to that room as its ID typed under CUSTOM ROOM does. TOO LATE when the room is full or plays already, when it is not on the
 // list and turned this phone away, and after TICKET_S. Only that very line is one: with a word more it stays the text it is. An older
 // version shows the words. Where the lobby shows a message in one line (its chat line, its toast) an invitation is TICKET_LINE there.
@@ -10,6 +10,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Map;
 using WolfArena.Server;
 
 namespace WolfArena.UI
@@ -32,6 +33,7 @@ namespace WolfArena.UI
         sealed class Ticket
         {
             public string Code, Pin, Says = "", In = "";
+            public string Hall = "";              // "" until the list of rooms has said it
             public long Ts;
             public bool Mine;
             public Canvas2D Paper;
@@ -118,10 +120,12 @@ namespace WolfArena.UI
             string players = listed ? GStr.Format("%d OF %d", GV.Int(card.Get("filled", 1L)), GV.Int(card.Get("total", 2L))) : "";
             if (says == TICKET_JOIN && s.Dialogs.Modal is VisualElement window && !UiLayout.HasMeta(window, "rooms_live"))
                 UiLayout.SetMeta(window, "rooms_live", true);
-            if (says == t.Says && players == t.In)
+            string hall = listed ? Halls.Name(Maps.OfRoom(RoomTexts.RulesOf(card, false))) : t.Hall;
+            if (says == t.Says && players == t.In && hall == t.Hall)
                 return;
             t.Says = says;
             t.In = players;
+            t.Hall = hall;
             UiLayout.SetVisible(t.Join, says == TICKET_JOIN);
             t.Paper.QueueRedraw();
         }
@@ -145,8 +149,10 @@ namespace WolfArena.UI
             for (float y = TICKET_NOTCH + 6f; y < h - TICKET_NOTCH - 2f; y += 8f)
                 ci.DrawCircle(new Vector2(fold, y), 1.5f, hole);
             HudDraw.Text(ci, TICKET_KIND, new Vector2(20f, 26f), 22, UiKit.INK, 0, 0, "heavy");
-            HudDraw.Text(ci, RoomTexts.MAP_NAME, new Vector2(20f, 50f), 15, small, 0, 0, "bold");
-            HudDraw.Text(ci, "ROOM " + t.Code + (t.In.Length == 0 ? "" : "  ·  " + t.In), new Vector2(20f, 72f), 15, small, 0, 0, "bold");
+            bool named = t.Hall.Length != 0;
+            if (named)
+                HudDraw.Text(ci, t.Hall, new Vector2(20f, 50f), 15, small, 0, 0, "bold");
+            HudDraw.Text(ci, "ROOM " + t.Code + (t.In.Length == 0 ? "" : "  ·  " + t.In), new Vector2(20f, named ? 72f : 61f), 15, small, 0, 0, "bold");
             if (t.Says != TICKET_JOIN)
                 HudDraw.Text(ci, t.Says, new Vector2(fold + TICKET_STUB * 0.5f, h * 0.5f), 18, small, 1, 0, "heavy");
         }

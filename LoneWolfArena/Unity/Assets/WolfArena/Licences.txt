@@ -443,6 +443,18 @@ hall.jpg)
   corners. hall.jpg is a view of the finished hall in the game. Nothing in them was made by others: ours. Its floor is the
   first hall's concrete (Resources/Art/Textures/).
 
+Resources/Art/map/bay/props/ (the things and the plants of MONSOON BAY: props.jpg, plants.png, things.bytes)
+  MODELS AND PICTURES. Made for this game, December 2026, by the scripts in LoneWolfArena/tools/map/bay/props (Python, numpy,
+  Pillow). The cinema front, the chimney, the water tank, the signal tower, the clock tower, the old bus, the bus stand, the pump
+  house, the tea shed, the timber rack, the chilli yard, the banyan, the crate, the sacks and all plants come from those scripts
+  alone: shapes from numbers, colours from arithmetic, words painted with the game's own fonts (Resources/Fonts): ours.
+  The boat, the tea stall, the rickshaw, the hand pump, the market stall, the wall corner, the nets, the trailer, the tractor, the
+  water pump, the clay mixer, the hand cart, the wall of sacks, the barrels, the trolley, the jute heap, the bricks and the cement
+  pipes were made for this game in Meshy (an AI tool that makes a 3D body from a picture) from our own grey blocks and drawings,
+  then cut down, closed and coloured anew by our own scripts: ours, but not made with those scripts alone.
+  No photo, picture or model of others went in; nothing in them shows a person, a brand or a place of the real world.
+  Credit: made with Meshy AI (meshy.ai).
+
 NOT SHIPPED (the Editor and the tests only; the goldens APK, the golden runner's test app that only the
 integrator's test phones get (PLAN 3.6), also holds the Test Framework's UnityEngine.TestRunner and NUnit)
 
