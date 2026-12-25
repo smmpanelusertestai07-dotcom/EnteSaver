@@ -4,6 +4,7 @@ using System;
 using System.Linq;
 using NUnit.Framework;
 using UnityEngine.UIElements;
+using WolfArena.Save;
 using WolfArena.Server;
 
 namespace WolfArena.UI.Tests
@@ -124,6 +125,44 @@ namespace WolfArena.UI.Tests
             for (int i = 0; i < 200; i++)
                 bar.Follow();
             Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void AMatchOfHisOwnChoiceIsAskedAboutOnceWhenHisCupStartsSoon()
+        {
+            GameState game = screen.Phone.Game;
+            game.Mode = "training";
+            game.TeamSize = 1;
+            At("list_check", START - 9 * MIN);
+            foreach (CupCard c in screen.Link.ListSaid.List)
+                c.Checked = c.Mine;
+            CupBar.Heard(screen.Link.ListSaid.List, screen.Link.NowMs);
+            string Asked() => screen.Modal?.Query<Label>().ToList().Select(l => l.text).FirstOrDefault(t => t.EndsWith("PLAY ANYWAY?"));
+            screen.Lobby.StartPractice();
+            Assert.That(Asked(), Is.EqualTo("YOUR CUP STARTS AT 8:00 PM. PLAY ANYWAY?"));
+            Assert.That(game.Practice, Is.False, "nothing starts before his yes");
+            screen.Tap("ConfirmCancel");
+            Assert.That(screen.Modal, Is.Null);
+            screen.Lobby.StartPractice();
+            Assert.That(Asked(), Is.Not.Null, "he said no: the next press asks again");
+            screen.Tap("ConfirmOk");
+            Assert.That((Asked(), game.Practice), Is.EqualTo(((string)null, true)));
+            game.Practice = false;
+            screen.Lobby.StartPractice();
+            Assert.That((Asked(), game.Practice), Is.EqualTo(((string)null, true)), "his yes counts for this cup");
+            Assert.That(CupsHooks.FirstTap(), Is.Empty, "on the results too");
+        }
+
+        [Test]
+        public void OnTheResultsTheFirstTapSaysItAndTheNextOnePlays()
+        {
+            At("list_check", START - 9 * MIN);
+            Assert.That(CupsHooks.FirstTap(), Is.Empty, "not checked in: nothing");
+            foreach (CupCard c in screen.Link.ListSaid.List)
+                c.Checked = c.Mine;
+            CupBar.Heard(screen.Link.ListSaid.List, screen.Link.NowMs);
+            Assert.That(CupsHooks.FirstTap(), Is.EqualTo("YOUR CUP STARTS AT 8:00 PM. PLAY ANYWAY? TAP AGAIN."));
+            Assert.That(CupsHooks.FirstTap(), Is.Empty);
         }
     }
 }

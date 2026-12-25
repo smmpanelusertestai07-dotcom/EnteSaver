@@ -49,7 +49,7 @@ namespace WolfArena.Server.Tests
         [TestCase("free_full", CupAct.Queue, "FULL", "0 ON THE WAITING LIST", false)]
         [TestCase("free_queue", CupAct.Stand, "YOU ARE ON THE WAITING LIST", "CHECK IN FROM 7:45 PM TO 7:55 PM", true)]
         [TestCase("free_check", CupAct.Check, "CHECK IN NOW", "UNTIL 7:55 PM, OR YOUR PLACE GOES TO THE WAITING LIST.", true)]
-        [TestCase("free_checked", CupAct.Stand, "CHECKED IN", "THE CUP STARTS AT 8:00 PM. STAY IN THE GAME.", true)]
+        [TestCase("free_checked", CupAct.Stand, "CHECKED IN", "THE CUP STARTS AT 8:00 PM. STAY IN THE MENU: WE CALL YOU HERE.", true)]
         [TestCase("free_late", CupAct.Join, "YOU DID NOT CHECK IN", "YOUR PLACE WENT TO THE WAITING LIST.", false)]
         [TestCase("free_run", CupAct.Ready, "3 MATCHES LEFT", "PLAY BEFORE 9:45 PM.", false)]
         [TestCase("free_next", CupAct.Play, "YOUR MATCH: P2", "BE THERE BY 8:21 PM, OR IT IS LOST.", false)]

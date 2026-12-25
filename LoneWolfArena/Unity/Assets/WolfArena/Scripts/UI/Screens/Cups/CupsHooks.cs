@@ -157,10 +157,47 @@ namespace WolfArena.UI
             return now == null || now != notice || lobby.panel == null;
         }
 
+        static string asked = "";
+
+        // what is asked before a match of his own choice (CupsCall.Soon; "" nothing), and about what: once a cup before its start and
+        // once while it runs
+        static string Ask(out string key)
+        {
+            CupCard c = Shown() ? CupBar.Soon(LinkNow().NowMs) : null;
+            key = c == null ? "" : c.Cid + c.Phase;
+            return c == null || key == asked ? "" : CupsCall.SoonText(c);
+        }
+
+        /// <summary>PLAY and TRAINING in a lobby: true when his cup is asked about first; `press` is the same button again, on his
+        /// yes.</summary>
+        public static bool AsksFirst(Lobby lobby, Action press)
+        {
+            string ask = Ask(out string key);
+            if (ask.Length == 0)
+                return false;
+            lobby.Dialogs.Confirm("YOUR CUP", ask, "PLAY", () =>
+            {
+                asked = key;
+                press();
+            });
+            return true;
+        }
+
+        /// <summary>PLAY AGAIN and REMATCH on the results: the first tap says it ("" nothing to say), the next one plays.</summary>
+        public static string FirstTap()
+        {
+            string ask = Ask(out string key);
+            if (ask.Length == 0)
+                return "";
+            asked = key;
+            return ask + " TAP AGAIN.";
+        }
+
         public static void ResetForTests()
         {
             Link = null;
             Played = "";
+            asked = "";
             LobbyOnline.CupEnded = null;
             CupBar.ResetForTests();
         }

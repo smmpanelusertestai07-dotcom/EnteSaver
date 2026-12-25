@@ -336,7 +336,7 @@ namespace WolfArena.Server
                     return Line("CHECK IN NOW", GStr.Format("UNTIL %s, OR YOUR PLACE GOES TO THE WAITING LIST.", TimeText(v.Close)));
                 case CHECK:
                 case SET:
-                    return Line("CHECKED IN", GStr.Format("THE CUP STARTS AT %s. STAY IN THE GAME.", TimeText(c.Start)), 1);
+                    return Line("CHECKED IN", GStr.Format("THE CUP STARTS AT %s. STAY IN THE MENU: WE CALL YOU HERE.", TimeText(c.Start)), 1);
                 case RUN when v.Next != null:
                     if (v.Next.Playing)
                         return Line("YOUR MATCH IS ON: " + v.Next.Vs, "PLAY TAKES YOU BACK INTO IT.", 1);

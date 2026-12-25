@@ -13,6 +13,7 @@ using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Game;
 using WolfArena.Save;
+using WolfArena.Server;
 
 namespace WolfArena.UI.Tests
 {
@@ -95,6 +96,28 @@ namespace WolfArena.UI.Tests
             Assert.That(searches, Is.EqualTo(1), "then the next match's search, once");
             Assert.That(flow.Count("goto_lobby"), Is.EqualTo(0), "not back to the lobby");
             Assert.That(s.PlayAgainButton.Disabled, Is.True);
+        }
+
+        [Test]
+        public void WhileHisCupStartsSoonTheFirstTapOnPlayAgainSaysItAndTheNextOnePlays()
+        {
+            CupsHooks.Link = new FakeCupsLink { NowMs = FakeCupsLink.START - 9 * FakeCupsLink.MIN };
+            try
+            {
+                var cup = new CupCard { Cid = FakeCupsLink.FREE, Kind = CupsRules.KNOCKOUT, Phase = CupsRules.CHECK, Me = CupsRules.IN, Checked = true, Start = FakeCupsLink.START };
+                CupBar.Heard(new List<CupCard> { cup }, CupsHooks.Link.NowMs);
+                int searches = 0;
+                ResultsScreen s = ServerResults(new LeavingRematch(), () => searches++);
+                s.PlayAgainButton.EmitPressed();
+                Assert.That((searches, s.PlayAgainButton.Disabled), Is.EqualTo((0, false)));
+                Assert.That(s.Q<Label>("RematchStatus").text, Is.EqualTo("YOUR CUP STARTS AT 8:00 PM. PLAY ANYWAY? TAP AGAIN."));
+                s.PlayAgainButton.EmitPressed();
+                Assert.That(searches, Is.EqualTo(1));
+            }
+            finally
+            {
+                CupsHooks.ResetForTests();
+            }
         }
 
         [Test]
