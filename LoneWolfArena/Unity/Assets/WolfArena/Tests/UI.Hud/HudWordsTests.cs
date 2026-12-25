@@ -728,7 +728,7 @@ namespace WolfArena.UI.Hud.Tests
             }
         }
 
-        /// A button with nothing to do now is paler and still plain to see: its glyph has three fifths of its white.
+        /// A button with nothing to do now is paler and still plain to see: its glyph has two fifths of its white.
         [Test]
         public void AButtonWithNothingToDoNowIsPalerAndStillPlainToSee()
         {
@@ -738,13 +738,13 @@ namespace WolfArena.UI.Hud.Tests
             float full = Glyph("Hud reload");
             side.Player.AmmoNow = 30;
             Wait(0.1);
-            Assert.That(Glyph("Hud reload") / full, Is.InRange(0.55f, 0.8f), "RELOAD with a full magazine");
+            Assert.That(Glyph("Hud reload") / full, Is.InRange(0.38f, 0.5f), "RELOAD with a full magazine");
             side.Player.HoldFireNow = false;
             Wait(0.1);
             full = Glyph("Hud fire_r");
             side.Player.HoldFireNow = true;
             Wait(0.1);
-            Assert.That(Glyph("Hud fire_r") / full, Is.InRange(0.55f, 0.8f), "FIRE before the round");
+            Assert.That(Glyph("Hud fire_r") / full, Is.InRange(0.38f, 0.5f), "FIRE before the round");
         }
 
         /// Knocked down no button of the fight works: they are away, and all as bright as before when the man is up again. The gear and

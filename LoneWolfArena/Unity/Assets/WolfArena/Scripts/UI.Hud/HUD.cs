@@ -999,6 +999,7 @@ namespace WolfArena.UI.Hud
             if (player != null)
                 UpdateMovement(delta);
             TickPressed(real);
+            TickJump();
             fireK = GMath.MoveToward(fireK, heldFireR ? 1.0 : 0.0, real / FIRE_GROW_S);
             TickDown(real);
             TickHits(delta, real);

@@ -27,7 +27,12 @@ namespace WolfArena.UI.Hud
         /// How far the X stands from the other one (of u).
         const double ITEM_APART = 140.0 / 960.0;
         const int NoFinger = int.MinValue;     // _joy_touch -1: no finger on the stick (any int is a finger here)
-        const double PRESS_T = 0.16;           // _pressed[id]: a press's highlight
+        /// A press is seen at once and for PRESS_T - PRESS_BACK at least, and as long as a finger stays on FIRE's left one, on an
+        /// item's or on a button of the chat; then the button goes back to rest in PRESS_STEPS steps, so that its canvas is painted
+        /// that often and not in every picture (Godot: 0.16 s, all or nothing).
+        internal const double PRESS_T = 0.22;
+        const double PRESS_BACK = 0.12;
+        const int PRESS_STEPS = 3;
 
         int joyTouch = NoFinger;
         GVec2 joyCenter;
@@ -43,10 +48,16 @@ namespace WolfArena.UI.Hud
         bool sprintWanted;
         bool heldFireR, heldFireL, heldItem;   // _held: the fire buttons held down (and the left one of an item in hand)
 
-        // _pressed: widget id -> seconds of press highlight (a few at a time)
-        string[] pressedIds = new string[8];
-        double[] pressedT = new double[8];
-        int pressedCount;
+        // _pressed: the presses that are still seen (a few at a time): the button, what is left of PRESS_T, whether it did nothing
+        struct SeenPress
+        {
+            public string Id;
+            public double T;
+            public bool Refused;
+        }
+
+        SeenPress[] presses = new SeenPress[8];
+        int pressCount;
 
         /// One frame's fingers (hud.gd's _input for each of them), in `space`: the frame's input phase calls it with the
         /// screen's, the tests with theirs.
@@ -282,7 +293,7 @@ namespace WolfArena.UI.Hud
         // hud.gd _press
         void Press(string id, ref TouchClaim claim)
         {
-            SetPressed(id);
+            ShowPress(id, !Works(id));
             claim.Kind = KIND_UI;
             claim.Id = id;
             switch (id)
@@ -607,6 +618,9 @@ namespace WolfArena.UI.Hud
         public void ReleaseAll()
         {
             router?.Release(this);
+            for (int i = pressCount - 1; i >= 0; i--)
+                if (Held(presses[i].Id))
+                    DropPress(i);               // (no finger holds it any more: at rest at once)
             heldFireR = false;
             heldFireL = false;
             heldItem = false;
@@ -706,46 +720,74 @@ namespace WolfArena.UI.Hud
 
         bool Held(string id) => id == "fire_r" ? heldFireR : id == "fire_l" ? heldFireL : id == ITEM_USE && heldItem;
 
-        void SetPressed(string id)
+        /// A press of `id` is seen from now on; `refused`: it did nothing (its ring is vermilion). The chat's and the voice's buttons and
+        /// the emotes' ask for it too.
+        internal void ShowPress(string id, bool refused = false)
         {
-            for (int i = 0; i < pressedCount; i++)
+            int i = PressAt(id);
+            if (i < 0)
             {
-                if (pressedIds[i] == id)
-                {
-                    pressedT[i] = PRESS_T;
-                    return;
-                }
+                if (pressCount == presses.Length)
+                    Array.Resize(ref presses, pressCount * 2);
+                i = pressCount++;
             }
-            if (pressedCount == pressedIds.Length)
-            {
-                Array.Resize(ref pressedIds, pressedCount * 2);
-                Array.Resize(ref pressedT, pressedCount * 2);
-            }
-            pressedIds[pressedCount] = id;
-            pressedT[pressedCount] = PRESS_T;
-            pressedCount++;
+            presses[i] = new SeenPress { Id = id, T = PRESS_T, Refused = refused };
         }
 
-        bool IsPressed(string id)
+        int PressAt(string id)
         {
-            for (int i = 0; i < pressedCount; i++)
-                if (pressedIds[i] == id)
-                    return true;
-            return false;
+            for (int i = 0; i < pressCount; i++)
+                if (presses[i].Id == id)
+                    return i;
+            return -1;
+        }
+
+        bool IsPressed(string id) => PressAt(id) >= 0;
+
+        bool Refused(string id)
+        {
+            int i = PressAt(id);
+            return i >= 0 && presses[i].Refused;
+        }
+
+        /// How much of a press of `id` is seen now: 1 under the thumb, 0 at rest.
+        internal double PressLevel(string id)
+        {
+            int i = PressAt(id);
+            return i < 0 ? 0.0 : PressLook(presses[i].T);
+        }
+
+        /// ... with `left` seconds of its PRESS_T to go.
+        internal static double PressLook(double left) =>
+            left > PRESS_BACK ? 1.0 : Math.Max(Math.Ceiling(left / PRESS_BACK * PRESS_STEPS - 1e-6), 0.0) / (PRESS_STEPS + 1);
+
+        /// A finger stays on the button (TALK is on meanwhile, and looks so).
+        bool FingerOn(string id)
+        {
+            if (id == HudEmotes.KIND)
+                return emotes != null && emotes.Down;
+            return Held(id) || (id != "talk" && netLayer != null && netLayer.Held(id));
         }
 
         void TickPressed(double real)
         {
-            for (int i = pressedCount - 1; i >= 0; i--)
+            for (int i = pressCount - 1; i >= 0; i--)
             {
-                pressedT[i] -= real;
-                if (pressedT[i] > 0.0)
-                    continue;
-                pressedCount--;
-                pressedIds[i] = pressedIds[pressedCount];
-                pressedT[i] = pressedT[pressedCount];
-                pressedIds[pressedCount] = null;
+                string id = presses[i].Id;
+                double left = presses[i].T - real;
+                if (left <= PRESS_BACK && FingerOn(id))
+                    left = PRESS_BACK + 1e-6;
+                presses[i].T = left;
+                presses[i].Refused &= !Held(id) || !Works(id);         // (FIRE held since before the round shoots now)
+                if (left <= 0.0)
+                    DropPress(i);
             }
+        }
+
+        void DropPress(int i)
+        {
+            presses[i] = presses[--pressCount];
+            presses[pressCount] = default;
         }
     }
 }

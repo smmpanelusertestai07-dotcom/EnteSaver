@@ -53,6 +53,8 @@ namespace WolfArena.UI.Hud
 
         /// The wheel is open, and the field under the thumb (Emotes.None: the middle).
         public bool Open => open;
+        /// A finger is on its button.
+        internal bool Down => down;
         public int Field => field;
         /// The middle of the open wheel, its radius.
         public Vector2 Middle => middle;
@@ -105,6 +107,7 @@ namespace WolfArena.UI.Hud
             claim.Kind = KIND;
             claim.Id = KIND;
             down = true;
+            hud.ShowPress(KIND);
             finger = index;
             start = position;
             held = 0.0;
@@ -162,7 +165,10 @@ namespace WolfArena.UI.Hud
             if (player.PlayEmote(e))
                 noteT = 0.0;
             else
+            {
                 noteT = NOTE_S;
+                hud.ShowPress(KIND, true);
+            }
             HUD.Play("ui_click", -8.0);
         }
 
@@ -193,8 +199,9 @@ namespace WolfArena.UI.Hud
             Vector2 c = Center();
             float r = Radius;
             float o = (float)HUD.Opacity(hud.Widget("quickchat"));
-            HudDraw.SmallDisc(ci, c, r, o, down);
-            EmoteWheelDraw.Face(ci, c, r, new Color(1f, 1f, 1f, 0.95f * o), new Color(0.06f, 0.06f, 0.07f, o));
+            double press = hud.PressLevel(KIND);
+            HudDraw.SmallDisc(ci, c, r, o, press);
+            EmoteWheelDraw.Face(ci, c, r, HudDraw.Under(new Color(1f, 1f, 1f, 0.95f * o), press), HudNet.Hole(press, o));
             if (open)
                 EmoteWheelDraw.Wheel(ci, middle, WheelRadius, wheel, field, (int)(0.0185 * HudLayout.Unit(Vs)));
             else if (noteT > 0.0)

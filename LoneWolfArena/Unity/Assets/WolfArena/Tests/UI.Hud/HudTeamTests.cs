@@ -1004,6 +1004,9 @@ namespace WolfArena.UI.Hud.Tests
             arena.Candidate = slots[1];
             Tap(hud.Team.ReviveCenter());
             Assert.That(arena.Log, Is.EqualTo(new[] { "StartRevive P1" }), "REVIVE starts the revive");
+            var pressed = new RecordingCanvas(new HalfEm());
+            hud.Team.DrawOn(pressed);
+            Assert.That(pressed.Calls.Exists(c => c.Op == "draw_circle" && (Color)c["color"] == UiColor.WithAlpha(UiKit.TEXT, 0.8f)), "cream under the thumb");
             Assert.That(player.Log, Does.Contain("CancelInput"), "standing still: the HUD lets go of its fingers");
             Assert.That(player.Log, Does.Not.Contain("SetFiring True"), "the HUD never saw the finger");
             slots[0].RevivingNow = slots[1];
