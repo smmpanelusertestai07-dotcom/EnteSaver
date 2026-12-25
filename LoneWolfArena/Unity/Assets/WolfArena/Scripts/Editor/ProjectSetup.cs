@@ -439,7 +439,7 @@ namespace WolfArena.EditorTools
                 SetRelative(level, "lodBias", new[] { 0.7f, 1f, 1.5f, 2f }[i]);
                 SetRelative(level, "globalTextureMipmapLimit", i == 0 ? 1 : 0);   // LOW: half-size textures
                 SetRelative(level, "anisotropicTextures", i >= 2 ? 1 : 0);
-                SetRelative(level, "skinWeights", i == 0 ? 2 : 4);
+                SetRelative(level, "skinWeights", 4);                      // (LOW: two for a far fighter alone, CharacterModel.Detail.cs)
                 SetRelative(level, "softParticles", false);
                 SetRelative(level, "realtimeReflectionProbes", false);
             }

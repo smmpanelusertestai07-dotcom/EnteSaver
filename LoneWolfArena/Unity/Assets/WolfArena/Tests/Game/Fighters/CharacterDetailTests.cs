@@ -297,6 +297,76 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
+        public void OnLowOnlyAFarFightersPointsFollowTwoBones()
+        {
+            foreach (string look in new[] { "wolf", "default" })
+            {
+                game.Settings["graphics"] = 0.0;
+                CharacterModel m = Another(look);
+                At(m, 3.0);
+                Assert.That((m.TwoBones, m.BodyRenderer.quality), Is.EqualTo((false, SkinQuality.Auto)), look + ": near, all four");
+                At(m, 30.0);
+                Assert.That((m.TwoBones, m.BodyRenderer.quality), Is.EqualTo((true, SkinQuality.Bone2)), look + ": 30 m away");
+                eye.fieldOfView = 8f;
+                At(m, 30.0);
+                Assert.That((m.TwoBones, m.BodyRenderer.quality), Is.EqualTo((false, SkinQuality.Auto)), look + ": in a scope");
+                eye.fieldOfView = 60f;
+                At(m, 30.0);
+                Assert.That(m.TwoBones, Is.True);
+                game.Settings["graphics"] = 1.0;
+                At(m, 30.0);
+                Assert.That((m.TwoBones, m.BodyRenderer.quality), Is.EqualTo((false, SkinQuality.Auto)), look + ": MEDIUM, at once, in the match");
+                // one's own man and a page's: never
+                game.Settings["graphics"] = 0.0;
+                CharacterModel own = Made(New("player").AddComponent<Player>().transform, look), shown = Made(New("stage").transform, look);
+                At(own, 30.0);
+                At(shown, 30.0);
+                Assert.That((own.TwoBones, own.BodyRenderer.quality, shown.TwoBones, shown.BodyRenderer.quality),
+                    Is.EqualTo((false, SkinQuality.Auto, false, SkinQuality.Auto)), look + ": one's own man, a page's man");
+            }
+        }
+
+        /// What the player sees from behind all the time: on LOW a man in a crouch is bent as on every other level. With two bones
+        /// a point (LOW until test app 13) a long coat had a slot in its back and a shirt holes at the shoulders.
+        [TestCaseSource(typeof(CharacterModel), nameof(CharacterModel.BundleIds))]
+        public void OnEveryLevelOnesOwnManIsBentTheSame(string look)
+        {
+            CharacterModel m = Made(New("player").AddComponent<Player>().transform, look);
+            for (int i = 0; i < 60; i++)
+            {
+                m.Tick(default, WolfArena.Core.Rules.Motion.Stance.Crouch, true, false, true, 1.0 / 60.0);
+                m.Animate(1f / 60f);
+                m.EvaluateGraph();
+                m.UpdateSkeleton();
+            }
+            int before = QualitySettings.GetQualityLevel();
+            var bent = new List<Vector3[]>();
+            var baked = new Mesh();
+            try
+            {
+                for (int level = 0; level < QualitySettings.count; level++)
+                {
+                    QualitySettings.SetQualityLevel(level, false);
+                    m.UpdateDetail();
+                    m.BodyRenderer.BakeMesh(baked, true);
+                    bent.Add(baked.vertices);
+                }
+            }
+            finally
+            {
+                QualitySettings.SetQualityLevel(before, false);
+                Object.DestroyImmediate(baked);
+            }
+            for (int level = 0; level < bent.Count; level++)
+            {
+                float most = 0f;
+                for (int i = 0; i < bent[level].Length; i++)
+                    most = Mathf.Max(most, Vector3.Distance(bent[level][i], bent[1][i]));
+                Assert.That(most * 1000f, Is.LessThan(0.01f), look + " on " + QualitySettings.names[level] + ", mm from MEDIUM's");
+            }
+        }
+
+        [Test]
         public void PickingAMeshAllocatesNothing()
         {
             CharacterModel m = Another("blaze");
