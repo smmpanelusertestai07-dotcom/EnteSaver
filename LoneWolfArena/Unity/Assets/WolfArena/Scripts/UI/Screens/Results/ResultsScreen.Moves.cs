@@ -54,8 +54,8 @@ namespace WolfArena.UI
                 Comes(node, ResultsTimes.NUMBERS_AT, ResultsTimes.NUMBERS_S, ResultsTimes.NUMBERS_WAY);
             foreach (string node in new[] { "XpRow", "HonourSlot", "MateName_1", "MateName_2", "MateName_3" })
                 Comes(node, ResultsTimes.NUMBERS_AT, 0.2, 0f);
-            Counts("HeroDamage", "", GV.Int(result.Get("damage", 0L)), "");
-            Counts("XpGain", "+", GV.Int(result.Get("xp", 0L)), " XP");
+            Counts("HeroDamage");
+            Counts("XpGain");
             RegisterCallback<PointerDownEvent>(_ => ShowTheEnd(), TrickleDown.TrickleDown);
             introT = 0.0;
             if (CalmMotion.Calm)
@@ -71,10 +71,14 @@ namespace WolfArena.UI
                 coming.Add(new Coming { What = what, At = at, Length = length, Way = way });
         }
 
-        void Counts(string node, string before, long whole, string after)
+        // the label that is there knows its number: it counts up to what it says now
+        void Counts(string node)
         {
-            if (whole > 0L && page1.Q<VisualElement>(node) is Label says)
-                counters.Add(new Counter { Says = says, Before = before, Whole = whole, After = after, Width = says.style.minWidth });
+            if (page1.Q<VisualElement>(node) is Label says && ResultsTimes.NumberIn(says.text, out int from, out int to, out long whole))
+                counters.Add(new Counter
+                {
+                    Says = says, Before = says.text.Substring(0, from), Whole = whole, After = says.text.Substring(to), Width = says.style.minWidth,
+                });
         }
 
         /// <summary>Everything of page 1 stands at once (a tap while it comes in; the tap goes on to what it was made for).</summary>
@@ -153,7 +157,6 @@ namespace WolfArena.UI
             {
                 shownLv = lv;
                 levelLabel.text = "LV " + lv.ToString(CultureInfo.InvariantCulture);
-                UiKit.Play("kill_confirm", -8.0);
                 if (levelBand != null) ShowLevelBand();
             }
             xpBar.MarkDirtyRepaint();

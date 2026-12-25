@@ -58,5 +58,21 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(changes, Is.LessThanOrEqualTo((int)(ResultsTimes.COUNT_S * ResultsTimes.CHANGES)));
             Assert.That(ResultsTimes.Counted(whole, 60.0), Is.EqualTo(whole));
         }
+
+        [TestCase("412", 0, 3, 412L)]
+        [TestCase("+250 XP", 1, 4, 250L)]
+        [TestCase("LV 7 OF 9", 3, 4, 7L)]
+        public void ALabelsNumberIsTheOneItSays(string text, int from, int to, long number)
+        {
+            Assert.That(ResultsTimes.NumberIn(text, out int a, out int b, out long n), Is.True);
+            Assert.That((a, b, n), Is.EqualTo((from, to, number)));
+        }
+
+        [TestCase("")]
+        [TestCase("+0 XP")]
+        [TestCase("DRAW")]
+        [TestCase("99999999999999999999")]
+        public void ALabelWithoutANumberAboveZeroDoesNotCount(string text) =>
+            Assert.That(ResultsTimes.NumberIn(text, out _, out _, out _), Is.False);
     }
 }

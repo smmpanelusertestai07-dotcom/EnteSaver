@@ -921,6 +921,7 @@ namespace WolfArena.UI
         {
             VisualElement band = levelBand, words = levelBand.Q<Label>("LevelBandText");
             UiLayout.SetVisible(band, true);
+            UiKit.Play("kill_confirm", -8.0);
             tweens.Create().Property(() => 1.3f, s => words.style.scale = new Scale(new Vector3(s, s, 1f)), 1f, 0.18, 0.0, UiTween.Ease.BackOut);
             tweens.Create().Interval(LEVEL_BAND_S - 0.2).Property(() => 1f, a => band.style.opacity = a, 0f, 0.2)
                 .Callback(() => UiLayout.SetVisible(band, false));

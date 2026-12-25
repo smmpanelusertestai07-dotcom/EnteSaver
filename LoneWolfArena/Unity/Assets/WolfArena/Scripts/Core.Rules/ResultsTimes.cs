@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 
 namespace WolfArena.Core.Rules
 {
@@ -43,5 +44,21 @@ namespace WolfArena.Core.Rules
             double steps = Math.Floor((t - NUMBERS_AT) * CHANGES + 1e-6);
             return steps <= 0.0 ? 0L : (long)(whole * (double)Out(NUMBERS_AT + steps / CHANGES, NUMBERS_AT, COUNT_S));
         }
+
+        /// <summary>The first whole number in what a label says ("+250 XP": 250, from 1 to 4), which the label counts up to. False: it says
+        /// none above 0.</summary>
+        public static bool NumberIn(string text, out int from, out int to, out long number)
+        {
+            from = 0;
+            number = 0L;
+            while (from < text.Length && !IsDigit(text[from]))
+                from++;
+            to = from;
+            while (to < text.Length && IsDigit(text[to]))
+                to++;
+            return long.TryParse(text.Substring(from, to - from), NumberStyles.None, CultureInfo.InvariantCulture, out number) && number > 0L;
+        }
+
+        static bool IsDigit(char c) => c >= '0' && c <= '9';
     }
 }
