@@ -16,7 +16,7 @@ namespace WolfArena.Core.Rules
         struct Row
         {
             public string Id;
-            public double Said, Marked, X, Z;
+            public double Said, Marked, X, Y, Z;
             public bool Foe;
         }
 
@@ -41,14 +41,15 @@ namespace WolfArena.Core.Rules
             rows[i] = r;
         }
 
-        /// The live mark of player `id` stands at x, z (asked in every frame; another place is a new mark).
-        public void Stands(string id, double x, double z, double now)
+        /// The live mark of player `id` stands at x, y, z (asked in every frame; another place, if only a little higher, is a new mark).
+        public void Stands(string id, double x, double y, double z, double now)
         {
             int i = At(id);
             Row r = rows[i];
-            if (r.X == x && r.Z == z)
+            if (r.X == x && r.Y == y && r.Z == z)
                 return;
             r.X = x;
+            r.Y = y;
             r.Z = z;
             r.Marked = now;
             r.Foe = now - r.Said <= PAIR_S;

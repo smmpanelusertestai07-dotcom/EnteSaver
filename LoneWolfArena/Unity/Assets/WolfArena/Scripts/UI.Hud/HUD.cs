@@ -179,6 +179,7 @@ namespace WolfArena.UI.Hud
         }
 
         CenterText center = new CenterText { Text = "", Sub = "", Dur = 1.0, Col = Color.white, Size = 96, TextUpper = "", SubUpper = "" };
+        bool wasUp = true;                 // the player was in the round in the last frame
         RoundBand roundBanner = new RoundBand { Round = 1, Area = "", Sub = "" };
         BreakState breakState;
         string lastSub = "";                           // the line under the next round's number, and that round
@@ -742,6 +743,8 @@ namespace WolfArena.UI.Hud
         {
             if (verb == "REVIVED" || verb == "LEFT")
                 weaponName = "";
+            if (weaponName == "" && victim != "" && verb != "REVIVED")
+                killer = Cause(killer);
             AddKillFeed(killer, victim, weaponName, weaponIcon, headshot, mine, verb);
             if (killFeed.Count == 0)
                 return;
@@ -757,7 +760,7 @@ namespace WolfArena.UI.Hud
             {
                 beatenRound = arena.RoundIndex;
                 k.T = k.Life = FEED_LIFE_MINE;
-                SetKillBanner(KILL_BANNER_TIME, k.Weapon != "" ? killer : Cause(killer), headshot, "", false, BEATEN_BY, beaten: true);
+                SetKillBanner(KILL_BANNER_TIME, killer, headshot, "", false, BEATEN_BY, beaten: true);
             }
         }
 
@@ -771,7 +774,7 @@ namespace WolfArena.UI.Hud
             killFeed[0].VictimN = team.Badge(victim);
         }
 
-        /// What beat the player where nobody did, as the 1 vs 1's card says it: the arena's line has the cause in the killer's place.
+        /// What did it where nobody did, in the words of the 1 vs 1's card: the arena's line has the cause in the killer's place.
         static string Cause(string line)
         {
             switch (line)
@@ -987,6 +990,10 @@ namespace WolfArena.UI.Hud
             if (arena != null && arena.Phase <= 1)
                 roundClock = arena.Phase == 1 ? arena.StageLeft() : -1.0;
             center.T = Math.Max(center.T - real, 0.0);
+            bool up = player == null || player.Alive;
+            if (wasUp && !up && string.IsNullOrEmpty(center.Sub))
+                center.T = 0.0;            // (the fight's words would stand over his own fall; what has a second line is about the match)
+            wasUp = up;
             roundBanner.T = Math.Max(roundBanner.T - real, 0.0);
             if (breakState.On)
             {

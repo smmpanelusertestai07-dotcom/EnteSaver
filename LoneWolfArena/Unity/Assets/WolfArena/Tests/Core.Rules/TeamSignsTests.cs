@@ -1,4 +1,5 @@
 // The signs over the mates (Core.Rules TeamSigns): their size, their metres, their places.
+using System;
 using NUnit.Framework;
 using WolfArena.Core.Rules;
 
@@ -61,6 +62,53 @@ namespace WolfArena.Core.Rules.Tests
             TeamSigns.Settle(signs, 2, 45.0);
             Assert.That(signs[1].Foot, Is.EqualTo(200.0));
             Assert.That(signs[0].All.Touches(signs[1].All), Is.False);
+        }
+
+        /// Two who run side by side, now this one a hand's breadth nearer, now that one, their signs touching and parting with every step:
+        /// each keeps its row. When they have parted for good the lifted one comes down once.
+        [Test]
+        public void WhoRunsSideBySideKeepsHisRow()
+        {
+            var signs = new TeamSign[2];
+            var holds = new SignHold[2];
+            int jumps = 0, last = -1;
+            double time = 0.0;
+            void Step(double apart, double a, double b)
+            {
+                time += 1.0 / 30.0;
+                signs[0] = Sign(300.0, 200.0, holds[0].Metres(a));
+                signs[1] = Sign(300.0 + apart, 200.0, holds[1].Metres(b));
+                for (int i = 0; i < 2; i++)
+                    signs[i].Row = holds[i].Row;
+                TeamSigns.Settle(signs, 2, 45.0, 6.0);
+                for (int i = 0; i < 2; i++)
+                    holds[i].Took(signs[i].Row, time);
+                int now = (signs[0].Foot < 200.0 ? 1 : 0) | (signs[1].Foot < 200.0 ? 2 : 0);
+                jumps += last >= 0 && now != last ? 1 : 0;
+                last = now;
+            }
+            for (int k = 0; k < 90; k++)
+                Step(k % 2 == 0 ? 88.0 : 92.0, 9.0 + 0.4 * Math.Sin(k), 9.0 + 0.4 * Math.Cos(k * 1.3));
+            Assert.That(last, Is.EqualTo(1).Or.EqualTo(2), "one of the two is lifted");
+            Assert.That(jumps, Is.LessThanOrEqualTo(1), "and stays there");
+            int before = jumps;
+            for (int k = 0; k < 90; k++)
+                Step(130.0, 9.0, 9.0);
+            Assert.That(last, Is.EqualTo(0), "far from each other each is over its man");
+            Assert.That(jumps, Is.EqualTo(before + 1));
+        }
+
+        [Test]
+        public void HowFarHeIsIsHeldUntilHeHasGoneAMetre()
+        {
+            var hold = new SignHold();
+            Assert.That(hold.Metres(24.8), Is.EqualTo(24.8));
+            foreach (double at in new[] { 25.2, 24.7, 25.6, 24.0 })
+                Assert.That(TeamSigns.Size(hold.Metres(at)), Is.EqualTo(1.0), "no growing and shrinking on the edge of the two sizes");
+            Assert.That(hold.Metres(26.0), Is.EqualTo(26.0));
+            Assert.That(TeamSigns.Size(hold.Metres(24.9)), Is.EqualTo(1.0));
+            hold.Clear();
+            Assert.That(hold.Metres(24.5), Is.EqualTo(24.5));
         }
 
         [Test]

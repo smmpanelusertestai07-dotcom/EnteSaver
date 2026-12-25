@@ -510,17 +510,41 @@ namespace WolfArena.UI.Hud.Tests
             var canvas = new RecordingCanvas(new HalfEm());
             hud.Process(0.016f);
             player.HpNow = 100f;
-            hud.Process(0.2f);
-            Assert.AreEqual(200.0, HpLagDrawn(canvas), 1e-3, "held for 0.35 s after the drop");
-            hud.Process(0.2f);
-            Assert.AreEqual(200.0 - 200.0 * 0.6 * 0.2, HpLagDrawn(canvas), 1e-3, "then falls hp_max x 0.6 per second");
-            hud.Process(0.5f);
-            Assert.AreEqual(200.0 - 200.0 * 0.6 * 0.7, HpLagDrawn(canvas), 1e-3);
+            hud.Process(0.25f);
+            Assert.AreEqual(200.0, HpLagDrawn(canvas), 1e-3, "it stands a moment");
+            hud.Process(0.05f);
+            double lag = HpLagDrawn(canvas);
+            Assert.That(lag, Is.InRange(110.0, 160.0), "then it goes, a long part fast");
+            hud.Process(0.05f);
+            Assert.That(HpLagDrawn(canvas), Is.LessThan(lag - 5.0));
             hud.Process(1f);
             Assert.AreEqual(100.0, HpLagDrawn(canvas), 1e-3, "never under the HP");
         }
 
-        // The end of what was just lost, in HP: the last light red block's right end on the health line.
+        /// Under steady fire the line says what is left: a hit each 0.3 s down to 9 of 200, and no more than a tenth of the line stands
+        /// over it for longer than half a second. What is gone has not the colour of what is left, in white or in light red.
+        [Test]
+        public void TheHealthLineKeepsUpWithHitAfterHit()
+        {
+            var canvas = new RecordingCanvas(new HalfEm());
+            hud.Process(0.016f);
+            double over = 0.0;
+            for (int i = 0; i < 90; i++)
+            {
+                if (i % 9 == 0)
+                    player.HpNow = Mathf.Max(player.HpNow - 35f, 9f);
+                hud.Process(1f / 30f);
+                over = HpLagDrawn(canvas) - player.HpNow > 20.0 ? over + 1.0 / 30.0 : 0.0;
+                Assert.That(over, Is.LessThan(0.5), "after " + i + " pictures");
+            }
+            Assert.That(player.HpNow, Is.EqualTo(9f));
+            Assert.AreEqual(9.0, HpLagDrawn(canvas), 1e-3);
+            float Light(Color c) => 0.2126f * Mathf.GammaToLinearSpace(c.r) + 0.7152f * Mathf.GammaToLinearSpace(c.g) + 0.0722f * Mathf.GammaToLinearSpace(c.b) + 0.05f;
+            Assert.That(Light(HUD.HP_LOW) / Light(HUD.HP_LOST), Is.GreaterThan(2.3f), "light red over dark red");
+            Assert.That(Light(HudDraw.HP_WHITE) / Light(HUD.HP_LOST), Is.GreaterThan(4f));
+        }
+
+        // The end of what was just lost, in HP: the last dark red block's right end on the health line.
         double HpLagDrawn(RecordingCanvas canvas)
         {
             List<Rect> track = HealthLine(canvas, HUD.HP_TRACK), lost = HealthLine(canvas, HUD.HP_LOST);
@@ -558,7 +582,7 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(HealthLine(canvas, HudDraw.HP_WHITE).Count, Is.EqualTo(10), "all full");
             Assert.That(HealthLine(canvas, HUD.HP_LOST), Is.Empty, "nothing was lost");
 
-            // a hit of 57: seven blocks and a part of the eighth are left, what is gone stands in light red for a moment
+            // a hit of 57: seven blocks and a part of the eighth are left, what is gone stands in dark red for a moment
             player.HpNow = 143f;
             hud.Process(0.1f);
             List<Rect> left = HealthLine(canvas, HudDraw.HP_WHITE), lost = HealthLine(canvas, HUD.HP_LOST);

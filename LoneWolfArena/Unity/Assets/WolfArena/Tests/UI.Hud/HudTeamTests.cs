@@ -305,6 +305,7 @@ namespace WolfArena.UI.Hud.Tests
         {
             hud.Size = new Vector2(w, 720f);
             slots[0].AliveNow = player.AliveNow = false;
+            slots[2].AliveNow = true;
             arena.SpectatedNow = slots[1];
             Frame();
             Rect card = hud.FallCardRect(new RecordingCanvas(new HalfEm()), hud.Size, 720.0, true);
@@ -312,6 +313,40 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(card.Overlaps(hud.Team.PanelRect()), Is.False, "the team's list");
             hud.Team.SpectateRects(out Rect plate, out Rect next);
             Assert.That(card.Overlaps(plate) || card.Overlaps(next), Is.False, "SPECTATING and NEXT");
+        }
+
+        /// Out of the round nothing is left at the foot of the screen but the card of how the player fell: there, and not over the man whom
+        /// he watches, stand the watched one's name and NEXT.
+        [TestCase(1280f, 720f, "Asha")]
+        [TestCase(1600f, 720f, "Asha")]
+        [TestCase(1600f, 720f, "Abcdefghijklmnop")]
+        [TestCase(1280f, 720f, "Abcdefghijklmnop")]
+        [TestCase(960f, 720f, "Asha")]
+        public void WhomIWatchStandsAtTheFootOfTheScreen(float w, float h, string name)
+        {
+            hud.Size = new Vector2(w, h);
+            slots[1].Name = name;
+            slots[0].AliveNow = player.AliveNow = false;
+            slots[2].AliveNow = true;
+            arena.SpectatedNow = slots[1];
+            Frame();
+            var canvas = new RecordingCanvas(new HalfEm());
+            Rect card = hud.FallCardRect(canvas, hud.Size, 720.0, true);
+            foreach (bool two in new[] { true, false })
+            {
+                slots[2].AliveNow = two;
+                Assert.That(hud.Team.NextShown(), Is.EqualTo(two));
+                hud.Team.SpectateRects(out Rect plate, out Rect next);
+                Rect all = two ? Rect.MinMaxRect(plate.xMin, plate.yMin, next.xMax, plate.yMax) : plate;
+                Assert.That(all.yMin, Is.GreaterThan(h * HUD.FEED_Y[0] + 14f), "under the newest kill line");
+                Assert.That(all.yMax, Is.InRange(h * 0.93f, h - 8f));
+                Assert.That(all.Overlaps(card), Is.False, "beside the card of how he fell");
+                Assert.That(all.xMin >= 0f && all.xMax <= w, all.ToString());
+                if (w >= h * 1.7f)
+                    Assert.That(all.center.x, Is.EqualTo(w * 0.5f).Within(0.5f), "in the middle");
+                if (!two)
+                    Assert.That(next.width, Is.EqualTo(0f), "no place is kept for a button that is not there");
+            }
         }
 
         // ------------------------------------------------------------------ who beat me (the 1 vs 1 has a card for it: HudInfoTests)
@@ -336,6 +371,43 @@ namespace WolfArena.UI.Hud.Tests
             CollectionAssert.DoesNotContain(Texts(hud.DrawOn), "KITE", "told once a round");
             hud.Process((float)HUD.KILL_BANNER_TIME);
             Assert.That(hud.BannerKind(), Is.EqualTo(""));
+        }
+
+        /// The words of the fight do not stay over the picture of my own fall; what is told about the match, with its second line, does.
+        [Test]
+        public void MyFallTakesTheFightsWordsFromTheMiddle()
+        {
+            const string FLOOD = "THE FLOOD IS COMING";
+            void Alive(bool now)
+            {
+                slots[0].AliveNow = player.AliveNow = now;
+                Frame(0.1f);
+            }
+            Alive(true);
+            hud.ShowCenter(FLOOD, 1.6f, null, 64);
+            Frame(0.1f);
+            Assert.That(Texts(hud.DrawOn), Has.Member(FLOOD));
+            Alive(false);
+            Assert.That(Texts(hud.DrawOn), Has.No.Member(FLOOD));
+            hud.ShowCenter(FLOOD, 1.6f, null, 64);
+            Frame(0.1f);
+            Assert.That(Texts(hud.DrawOn), Has.Member(FLOOD), "while he watches a mate it is news to him too");
+            Alive(true);
+            hud.ShowCenter("OPPONENT LEFT", 2.5f, null, 80, "YOU WIN");
+            Alive(false);
+            Assert.That(Texts(hud.DrawOn), Has.Member("OPPONENT LEFT").And.Member("YOU WIN"));
+        }
+
+        /// Where nobody did it the kill line has the words of the rest of the game: the flood, a fall. (The arena names the cause in the
+        /// killer's place, without a gun.) A player who calls himself so keeps his name.
+        [TestCase("ZONE", "", "", "THE FLOOD  Eliminated  Kite")]
+        [TestCase("ZONE", "", "KNOCKED", "THE FLOOD  Knocked  Kite")]
+        [TestCase("FALL", "", "", "A FALL  Eliminated  Kite")]
+        [TestCase("ZONE", "AR", "", "ZONE  Eliminated  Kite  (AR)")]
+        public void TheKillLineSaysTheFloodWhereNobodyDidIt(string killer, string gun, string verb, string line)
+        {
+            hud.AddTeamFeed(killer, false, "Kite", true, gun, "", false, false, verb);
+            Assert.That(Words(hud.KillFeed[0].Parts), Is.EqualTo(line));
         }
 
         /// The team's lines go after three seconds and a half; what I did myself and who beat me stay for five.
@@ -414,7 +486,12 @@ namespace WolfArena.UI.Hud.Tests
             slots[0].AliveNow = false;
             arena.SpectatedNow = slots[1];
             Assert.That(ht.Spectated(), Is.SameAs(slots[1]));
-            Assert.That(ht.NextShown(), Is.True, "out: SPECTATING the teammate, with NEXT");
+            Assert.That(ht.NextShown(), Is.False, "nobody else of the team stands: it would lead nowhere");
+            slots[2].AliveNow = true;
+            Assert.That(ht.NextShown(), Is.True, "out: SPECTATING the teammate, with NEXT to the other one");
+            slots[2].KnockedNow = true;
+            Assert.That(ht.NextShown(), Is.False, "one who lies there is not watched");
+            slots[2].KnockedNow = false;
             arena.SpectatedNow = slots[6];
             Assert.That(ht.Spectated(), Is.SameAs(slots[6]));
             Assert.That(ht.NextShown(), Is.False, "following an enemy (nobody of the team UP): no NEXT");
@@ -530,6 +607,31 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(helped.FindAll(t => t == "4").Count, Is.EqualTo(2), "his helper's number beside the ring");
         });
 
+        /// In the flood his life runs out several times as fast, the faster the longer he lies there: no seconds are said that are not
+        /// true, the waves stand in their place.
+        [Test]
+        public void OneWhoLiesInTheFloodHasTheWavesOverHimAndNoSeconds() => WithCamera(() =>
+        {
+            AllUp();
+            slots[1].KnockedNow = true;
+            slots[1].KnockHpNow = 50f;
+            slots[1].At = new Vector3(1f, 0f, 12f);
+            Assert.That(Waves(), Is.EqualTo(0));
+            arena.InZoneNow = false;
+            Assert.That(Signs().ConvertAll(w => w.text), Has.No.Member("15").And.Member("P1").And.Member("12 M"));
+            Assert.That(Waves(), Is.EqualTo(1));
+            slots[3].RevivingNow = slots[1];
+            arena.ReviveNow[slots[1]] = 0.5f;
+            Assert.That(Waves(), Is.EqualTo(0), "his helper's seconds are true");
+        });
+
+        int Waves()
+        {
+            var canvas = new RecordingCanvas(new HalfEm());
+            hud.Team.DrawSignsOn(canvas);
+            return canvas.Calls.FindAll(c => c.Op == "draw_texture_rect" && c["texture"] is Texture t && t.name == "v_zone").Count;
+        }
+
         [Test]
         public void SignsOfMatesWhoStandTogetherDoNotLieOnEachOther() => WithCamera(() =>
         {
@@ -545,22 +647,64 @@ namespace WolfArena.UI.Hud.Tests
         });
 
         [Test]
-        public void DownTheHealthBlockSaysSoAndTheButtonsThatDoNothingAreAway()
+        public void DownOneBoxAtTheFootHasHisLifeAndTheButtonsThatDoNothingAreAway()
         {
             var away = new[] { "medkit", "wall", "grenade", "reload", "swap", "scope" };
             foreach (string id in away)
                 Assert.That(hud.ButtonVisible(id), Is.True, id);
             slots[0].KnockedNow = true;
             slots[0].KnockHpNow = 49.2f;
-            Assert.That(hud.HpLabel(), Is.EqualTo("DOWN 50"));
-            Assert.That(hud.HpLabel(), Is.SameAs(hud.HpLabel()), "made once");
             foreach (string id in away)
                 Assert.That(hud.ButtonVisible(id), Is.False, id);
             Assert.That(hud.ButtonVisible("fire"), Is.True);
+            // Where the health line was, under the kill line: neither on his own body nor before what comes at him.
+            foreach (float w in new[] { 1280f, 1600f, 960f })
+            {
+                hud.Size = new Vector2(w, 720f);
+                foreach (string title in new[] { "BLEEDING OUT", "THE FLOOD DRAINS YOU", "BEING REVIVED" })
+                {
+                    Rect box = hud.Team.BarRect(title);
+                    Assert.That(box.yMin, Is.GreaterThan(720f * HUD.FEED_Y[0] + 14f), title);
+                    Assert.That(box.yMax, Is.LessThan(714f));
+                    Assert.That(box.center.x, Is.EqualTo(w * 0.5f).Within(0.5f));
+                }
+            }
+            hud.Size = new Vector2(1280f, 720f);
+            Assert.That(hud.HpSubject(out _), Is.False, "his life is told once");
+            Assert.That(Texts(hud.DrawOn).Exists(t => t.StartsWith("HP ")), Is.False);
             slots[0].KnockedNow = false;
-            Assert.That(hud.HpLabel(), Does.StartWith("HP "));
+            Assert.That(hud.HpSubject(out _), Is.True);
+            Assert.That(Texts(hud.DrawOn).Exists(t => t.StartsWith("HP ")), Is.True);
+            slots[0].RevivingNow = slots[1];
+            Assert.That(hud.Team.BarRect("REVIVING P1").yMax, Is.LessThan(720f * 0.8f), "who helps keeps his health line");
+            slots[0].RevivingNow = null;
             foreach (string id in away)
                 Assert.That(hud.ButtonVisible(id), Is.True, id + ": back");
+        }
+
+        /// Down, FIRE does nothing: its bright ring is pale like the rest of it.
+        [Test]
+        public void DownTheRingOfFireIsPaleToo()
+        {
+            float Ring()
+            {
+                var canvas = new RecordingCanvas(new HalfEm());
+                hud.DrawOn(canvas);
+                GVec2 at = HudLayout.Center((GDict)hud.Layout["fire_r"], new GVec2(1280f, 720f));
+                CanvasCall c = canvas.Calls.Find(k => k.Op == "draw_arc" && Same((Color)k["color"], HudDraw.FIRE_LINE)
+                    && Vector2.Distance((Vector2)k["center"], new Vector2(at.x, at.y)) < 4f);
+                Assert.That(c, Is.Not.Null, "FIRE's ring");
+                return ((Color)c["color"]).a;
+            }
+            bool Same(Color a, Color b) => Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) < 0.01f;
+            Frame();
+            float bright = Ring();
+            slots[0].KnockedNow = true;
+            Frame();
+            Assert.That(Ring(), Is.LessThan(bright * 0.5f));
+            slots[0].KnockedNow = false;
+            Frame();
+            Assert.That(Ring(), Is.EqualTo(bright).Within(0.001f));
         }
 
         [Test]
@@ -705,6 +849,11 @@ namespace WolfArena.UI.Hud.Tests
             slots[0].KnockHpNow = 50f;
             texts = Texts(hud.Team.DrawOn);
             Assert.That(texts, Does.Contain("BLEEDING OUT").And.Contain("15 s  ·  CRAWL TO A TEAMMATE"), "knocked: the bleed-out");
+            arena.InZoneNow = false;
+            texts = Texts(hud.Team.DrawOn);
+            Assert.That(texts, Does.Contain("THE FLOOD DRAINS YOU").And.Contain("CRAWL TO DRY GROUND"), "in the flood: why it goes so fast");
+            Assert.That(texts.Exists(t => t.Contains(" s  ·")), Is.False, "and no seconds that are not true");
+            arena.InZoneNow = true;
             arena.ReviveNow[slots[0]] = 0.3f;
             slots[3].RevivingNow = slots[0];
             texts = Texts(hud.Team.DrawOn);
@@ -832,6 +981,7 @@ namespace WolfArena.UI.Hud.Tests
             slots[0].AliveNow = false;
             player.AliveNow = false;
             arena.StatusNow.Remove(slots[3]);
+            slots[2].AliveNow = true;
             arena.SpectatedNow = slots[3];
             List<string> texts = Texts(hud.Team.DrawOn);
             Assert.That(texts, Does.Contain("WATCHING").And.Contain("NEXT"));

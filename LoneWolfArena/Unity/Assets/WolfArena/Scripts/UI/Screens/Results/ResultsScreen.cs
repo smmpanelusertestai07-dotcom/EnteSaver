@@ -236,12 +236,15 @@ namespace WolfArena.UI
             return true;
         }
 
-        /// <summary>_pick_sides: page 2's two names, the player's own side first (its bar is the blue one on every phone, the other's is
-        /// orange). Not as Godot, which calls a custom room's sides BLUE and ORANGE: a player of its orange side read ORANGE on the
-        /// blue bar. Here a room's match takes the names every online match has.</summary>
+        /// <summary>The two sides' names wherever the page names a side, the player's own first (its bar is the blue one on every phone,
+        /// the other's is orange): the two players' own names after a 1 vs 1, _pick_sides' two after a DUO or a SQUAD. Not as Godot,
+        /// which gave one player alone a team's name, and which calls a custom room's sides BLUE and ORANGE: a player of its orange
+        /// side read ORANGE on the blue bar. Here a room's match takes the names every online match has.</summary>
         string[] PickSides()
         {
-            var tm = team && game != null ? game.TeamMatch : new GDict();
+            if (!team)
+                return new[] { GStr.ToUpper(game != null ? GV.Str(game.Profile.Get("name", "PLAYER")) : "PLAYER"), GStr.ToUpper(GV.Str(result.Get("enemy", "THE OPPONENT"))) };
+            var tm = game != null ? game.TeamMatch : new GDict();
             bool swap = game != null && game.Online && !AmHost();
             int side = Server != null ? Server.Side : -1;      // (the match server's seat: its team_match has no roster)
             var pair = ResultsRules.SideNames(SeedValue());
@@ -292,7 +295,7 @@ namespace WolfArena.UI
             Add(head);
             head.AddChild(UiKit.Shadowed(UiKit.Label(GStr.ToUpper(GV.Str(r.Get("mode", game != null ? game.ModeName(GV.Str(r.Get("mode_id", ""))) : ""))), 36, UiKit.TEXT, "heavy")));
             head.AddChild(UiKit.Shadowed(UiKit.Label(GStr.ToUpper(GV.Str(r.Get("map", "CARGO CAGE"))), 28, new Color(0.72f, 0.72f, 0.74f), "heavy")));
-            var sub = UiKit.Outlined(UiKit.Label("VS " + GStr.ToUpper(GV.Str(r.Get("enemy", "BOT"))) + "  ·  " + GStr.ToUpper(GV.Str(r.Get("difficulty", ""))), 16, UiKit.TEXT, "bold"), 4);
+            var sub = UiKit.Outlined(UiKit.Label("VS " + sides[1] + "  ·  " + GStr.ToUpper(GV.Str(r.Get("difficulty", ""))), 16, UiKit.TEXT, "bold"), 4);
             head.AddChild(UiKit.Spacer(8f));
             head.AddChild(sub);
             // ---- page 1
@@ -323,7 +326,7 @@ namespace WolfArena.UI
             page1.Add(PageScore());
             string note = "";
             if (kind == "invalid") note = ResultsRules.INVALID_NOTE;
-            else if (GV.Truthy(r.Get("opponent_left", false))) note = GStr.ToUpper(GV.Str(r.Get("enemy", "THE OPPONENT"))) + " LEFT THE MATCH  -  THE WIN IS YOURS";
+            else if (GV.Truthy(r.Get("opponent_left", false))) note = sides[1] + " LEFT THE MATCH  -  THE WIN IS YOURS";
             if (note != "")
             {
                 var why = UiKit.Outlined(UiKit.Label(note, 17, kind == "invalid" ? new Color(1f, 0.6f, 0.55f) : new Color(1f, 0.86f, 0.45f), "bold"), 4);

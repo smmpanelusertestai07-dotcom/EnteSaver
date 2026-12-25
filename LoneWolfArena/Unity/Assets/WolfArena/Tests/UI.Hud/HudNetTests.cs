@@ -73,9 +73,13 @@ namespace WolfArena.UI.Hud.Tests
             return Answer;
         }
 
+        /// Where the last mark was put.
+        public Vector3 MarkedAt;
+
         public string SendMarker(Vector3 pos)
         {
             Log.Add("SendMarker");
+            MarkedAt = pos;
             return Answer;
         }
 
@@ -948,7 +952,7 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(Net.FoeInSight(), Is.SameAs(foe), "a little beside the crosshair");
             Net.PlaceMarker();
             Assert.That(link.Log, Is.EqualTo(new[] { "SendMarker", "SendQuick 101 TEAM" }), "two messages that exist already");
-            link.Markers.Add(new KeyValuePair<string, Vector3>("me", foe.At));
+            link.Markers.Add(new KeyValuePair<string, Vector3>("me", link.MarkedAt));
             Frame();
             Assert.That(Net.Marks, Is.EqualTo(1));
             Assert.That(Net.Mark(0, out Vector3 at, out Color col), Is.EqualTo(1.0));
@@ -956,6 +960,17 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(col, Is.EqualTo(UiKit.DANGER));
             Net.Tick(8.1);
             Assert.That(Net.Mark(0, out _, out _), Is.EqualTo(0.0), "he is long gone from there");
+            // he is not: marked again where he lies, twice
+            for (int i = 0; i < 2; i++)
+            {
+                Net.PlaceMarker();
+                link.Markers[0] = new KeyValuePair<string, Vector3>("me", link.MarkedAt);
+                Frame();
+                Assert.That(Net.Mark(0, out at, out col), Is.EqualTo(1.0), "the same place, marked again");
+                Assert.That(Vector3.Distance(at, foe.At), Is.LessThan(0.03f));
+                Net.Tick(8.1);
+                Assert.That(Net.Mark(0, out _, out _), Is.EqualTo(0.0));
+            }
             // a mate's: the phrase first, then the mark; another's mark alone is a place's
             link.Say(HudNetRules.QuickText(HudNet.ENEMY_HERE), "m2", true);
             link.Markers.Clear();

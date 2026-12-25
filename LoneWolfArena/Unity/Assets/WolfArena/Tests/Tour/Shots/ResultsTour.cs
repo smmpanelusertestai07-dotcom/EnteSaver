@@ -69,8 +69,9 @@ namespace WolfArena.Tour.Tests
                     ResultsTourRules.ContinueOpens(kind));
                 string s0 = LabelText(rs, "SideName_0");
                 string s1 = LabelText(rs, "SideName_1");
-                Check(!string.Equals(s0, s1, StringComparison.Ordinal) && IsSideName(s0) && IsSideName(s1),
-                    ResultsTourRules.TwoSides(kind, s0, s1));
+                bool team = GV.Truthy(rs?.Result.Get("team", false));        // (not as the script: one against one has the two players' names)
+                Check(!string.Equals(s0, s1, StringComparison.Ordinal) && (team ? IsSideName(s0) && IsSideName(s1)
+                    : s0 == ResultsTourRules.PLAYER && s1 == GStr.ToUpper(GV.Str(rs?.Result.Get("enemy", "")))), ResultsTourRules.TwoSides(kind, s0, s1));
                 yield return Shot(ResultsTourRules.PageShot(kind, 2));
                 rs?.GoBack();                     // rs.notification(NOTIFICATION_WM_GO_BACK_REQUEST)
                 yield return Wait(ResultsTourRules.BACK_S);
