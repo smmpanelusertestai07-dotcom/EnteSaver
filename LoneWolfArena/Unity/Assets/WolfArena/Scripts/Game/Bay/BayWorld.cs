@@ -305,6 +305,7 @@ namespace WolfArena.Game.Bay
             m.SetVertexBufferData(corners, 0, 0, n);
             corners.Dispose();
             m.SetTriangles(p.Tri, 0);
+            m.RecalculateBounds();                               // (corners written as raw bytes leave the piece's room empty: it would vanish with the middle of the map)
             m.UploadMeshData(true);
             Corners += n;
             GameObject go = Child(name + key);
