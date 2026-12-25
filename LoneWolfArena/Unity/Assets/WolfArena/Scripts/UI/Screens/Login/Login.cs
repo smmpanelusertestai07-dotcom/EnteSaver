@@ -12,8 +12,8 @@ namespace WolfArena.UI
     /// scripts/login.gd (pin 19eeff1), class Login: "The guest login and the first profile setup
     /// (scenes/login.tscn). Game.goto_login() starts a session here until the player has passed it
     /// (profile.guest_ok); returning players go straight to the lobby.
-    /// 1. GUEST LOGIN: the key art with a slow push-in and the logo small in the top-right corner, where the boot
-    ///    screen has them, PLAY AS GUEST, the note that guest progress lives only on this phone, and the consent
+    /// 1. GUEST LOGIN: the key art with a slow push-in and the logo, where the boot screen has them (the logo ours: large in the
+    ///    middle of the sky), PLAY AS GUEST, the note that guest progress lives only on this phone, and the consent
     ///    line whose Terms of Use and Privacy Policy open as in-game popups (no web links; nothing on this screen
     ///    goes online). The version small in the top-left corner (the only screen that shows it).
     /// 2. CREATE PROFILE (first time only): the name [...], a profile picture [...], a name card [...], a live
@@ -245,8 +245,8 @@ namespace WolfArena.UI
             guestUi = new VisualElement { name = "GuestStep", pickingMode = PickingMode.Ignore };
             UiKit.FullRect(guestUi);
             Add(guestUi);
-            // the boot screen's logo, at its place and size: small in the top-right corner
-            var lg = Loading.MakeLogo("Logo", viewport);
+            // the boot screen's logo, at its place and size
+            var lg = Loading.MakeBigLogo("Logo", viewport);
             if (lg != null)
                 guestUi.Add(lg);
             // "GuestColumn": 780 px wide in the middle, its foot 8 px over the screen's bottom edge, as tall as it
