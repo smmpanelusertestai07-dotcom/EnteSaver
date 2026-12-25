@@ -135,8 +135,6 @@ namespace WolfArena.Game.Online
         public const string ENEMY_TEAM_NAME = "ORANGE TEAM";
         /// team_arena.gd _start_prep's line under PREPARE.
         public const string TEAM_PICK_NOTE = "EVERY FIGHTER PICKS A GUN";
-        /// arena.gd's tips on the profile's first match (hud.tips_time).
-        public const float FIRST_TIPS_S = 9f;
         /// A shot NOISE's sound where each fighter has a gun of his own: the room does not say which (see the file's head).
         public const string NOISE_SHOT_SOUND = "ar_shot";
         /// How far a hidden attacker is put along a HURT's direction, metres (a frag's blast: FRAG_FROM_M).
@@ -620,8 +618,8 @@ namespace WolfArena.Game.Online
             pickWaits = covered;
             if (!pickWaits)
                 StartPick(in r, false);
-            if (Hud != null && r.Round == 1 && ProfileMatches() < 1)
-                Hud.TipsTime = FIRST_TIPS_S;
+            if (Hud != null && HudTips.Due(r.Round, ProfileMatches()))
+                Hud.TipsTime = HudTips.SECONDS;
             Mark("prep started");
         }
 

@@ -63,4 +63,14 @@ namespace WolfArena.Game
         GDict Layout { get; }
         Rect EditorPanel { get; set; }
     }
+
+    /// The hints at the buttons (IHud.TipsTime): when an arena shows them, and for how long somebody can read them.
+    public static class HudTips
+    {
+        /// A profile's first matches, and a match's first rounds.
+        public const int MATCHES = 2, ROUNDS = 2;
+        public const float SECONDS = 12f;
+
+        public static bool Due(long round, long matches) => round >= 1 && round <= ROUNDS && matches < MATCHES;
+    }
 }
