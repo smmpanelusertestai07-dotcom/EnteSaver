@@ -7,6 +7,9 @@ scripts/arena.gd c75d998 6e8fb98d   apply_graphics and
 scripts/lobby.gd c75d998 c3824e5c   _apply_quality: msaa_3d. In Godot the samples are the 3D buffer's alone: the finished picture is put into a screen that has none (RegularConfigChooser asks Android for no samples). So here too whenever the view is drawn into a picture of its own; see below for when it is not. Scripts/Game/World/GraphicsLevels.cs SetTheScreen, IntoATexture. Tests: Tests/Game/World/PerfGovernorTests.cs GraphicsLevelsTests
 assets/ui/lobby_skyline.png c75d998 98bf98b7
 assets/textures/muzzle_flash.png c75d998 571bf90a   Godot keeps their pixels in the phone's memory (compress/mode=0); here they are packed there. The skyline's file is Godot's, byte for byte; the flash's was too when this was measured (now the game's own, 256 x 256: own_look.txt). Scripts/Editor/Import/UiImport.cs Packed, WorldImport.cs BigSprite. Tests: UiArtTests and SharedArtTests, ThePacked...
+assets/ui/logo.png c75d998 7ecf593e
+assets/ui/bundle_default.png c75d998 241ffcb3   and the other twelve portraits bundle_*.png (four of them this game's own)
+assets/ui/icons/badge_elim.png c75d998 7ecf593e   the same (25 Dec): Godot keeps their pixels, here the phone gets them packed. Scripts/Editor/Import/UiImport.cs Packed, HudPacked.cs. Tests: UiArtTests TheLogoAndThePortraitsLookTheSame, TheGunsPicturesArePackedAndLookTheSame, HudDrawTests; the sum: PictureBudgetTests ThePicturesInMemory
 assets/ui/banners c75d998 fba92e7d
 assets/ui/mode_lonewolf.jpg c75d998 98bf98b7
 assets/textures/wall_grime.png c75d998 98bf98b7   packed on the phone by their own settings (ui.txt, world.txt), but Unity did not do it: see below. UiImport.cs and WorldImport.cs OnPostprocessTexture. Tests: UiArtTests ThePackedPicturesArePackedOnThePhone, SharedArtTests EveryTextureIsPackedOnThePhone
@@ -40,6 +43,10 @@ Pictures that lay in the phone's memory as plain pixels. Unity's import packs a 
   lobby_skyline.png, 2048 x 384     4.00 -> 1.00 as ASTC 4x4   48.2 and 46.9 dB
   muzzle_flash.png, 512 x 512       1.00 -> 0.25 as ASTC 4x4   47.5 and 47.9 dB
   In the app's file these sixteen take about 2.4 MB, their pixels took 4.4.
+  the 13 portraits, 300 x 400       7.94 -> 1.99 as ASTC 4x4   42.8 to 48.2 dB
+  logo.png, 900 x 266               1.22 -> 0.31 as ASTC 4x4   46.3 dB
+  badge_elim.png, 384 x 384         0.75 -> 0.19 as ASTC 4x4   48.7 dB
+  The big pictures that fill a page stay ASTC 4x4: 6x6 would save 4.6 MB of them, but the one of two friends falls from 40.0 to 34.5 dB, which an eye sees.
   Left as they are: glow.png (0.25: a soft round light, which would get steps); floor_hatch.png is packed already (1.33 as ETC2, 38.6 and 38.8 dB; the next smaller format of the same quality would save 0.4 and lose some of its edge).
 
 Twenty-six icons lay in both icon folders, the same file twice. Since the screens and the HUD share one picture (gap_memory.txt) nobody loaded the second one. Without them the app's file is 0.2 MB smaller (199,716 bytes, counted in the app built last; 6.2 MB once unpacked).

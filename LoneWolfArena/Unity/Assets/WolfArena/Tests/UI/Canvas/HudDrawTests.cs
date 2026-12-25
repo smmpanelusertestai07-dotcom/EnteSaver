@@ -690,7 +690,7 @@ namespace WolfArena.UI.Tests
                 Assert.That(ti.alphaIsTransparency, Is.True, at + "process/fix_alpha_border=true");
                 Assert.That(ti.npotScale, Is.EqualTo(TextureImporterNPOTScale.None), at + "process/size_limit=0: its own size");
                 Assert.That(ti.isReadable, Is.False, at + "GPU only");
-                bool packed = name.StartsWith("weapon_", StringComparison.Ordinal);   // (HudPacked: UiArtTests.TheGunsPicturesArePackedAndLookTheSame)
+                bool packed = name.StartsWith("weapon_", StringComparison.Ordinal) || name == "badge_elim";   // (HudPacked: UiArtTests.TheGunsPicturesArePackedAndLookTheSame)
                 Assert.That(ti.GetPlatformTextureSettings("Android").overridden, Is.EqualTo(packed), at + "the phone takes these settings");
                 if (!packed)
                     Assert.That(ti.GetAutomaticFormat("Android"), Is.EqualTo(TextureImporterFormat.RGBA32), at + "lossless on the phone too");
