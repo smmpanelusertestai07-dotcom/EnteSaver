@@ -10,6 +10,7 @@ using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Game;
 using WolfArena.Save;
 
 namespace WolfArena.UI.Hud.Tests
@@ -485,6 +486,39 @@ namespace WolfArena.UI.Hud.Tests
             Tap(CenterOf("swap"));
             Assert.That(kit.Log, Is.EqualTo(new[] { "SelectWeapon 1" }), "fighter.gd can_draw: only the fists before the pick");
             Assert.That(hud.WeaponPicking(), Is.EqualTo("picking"));
+        }
+
+        sealed class Body : IFighterView, IHudFighterView
+        {
+            public string DisplayName => "P1";
+            public bool IsPlayer => true;
+            public bool Alive => true;
+            public float Hp => 40f;
+            public int Team => 0;
+            public string PlayerId => "";
+            public Vector3 Position => Vector3.zero;
+            public float DrawnYawGodot => 0f;
+            public float HpMax => 50f;
+            public bool Healing => true;
+            public float HealLeft => 1.5f;
+            public Vector3 HeadPosition => Vector3.up * 1.6f;
+            public Vector3 ChestPosition => Vector3.up * 1.3f;
+            public float AimYawGodot => 0f;
+            public Vector3 Velocity => Vector3.zero;
+        }
+
+        /// Online the HUD is bound before the room has given the player a body: his full health and the medkit's seconds are his
+        /// own once he has one.
+        [Test]
+        public void ABodyThatComesAfterTheHudIsHisOwn()
+        {
+            var controls = new FakeControls { FighterNow = null };
+            hud.Bind(controls, arena);
+            Assert.That(hud.Player.HpMax, Is.EqualTo(200f), "no body yet");
+            Assert.That(hud.Player.HealLeft, Is.EqualTo(0f));
+            controls.FighterNow = new Body();
+            Assert.That(hud.Player.HpMax, Is.EqualTo(50f));
+            Assert.That(hud.Player.HealLeft, Is.EqualTo(1.5f));
         }
 
         [Test]
