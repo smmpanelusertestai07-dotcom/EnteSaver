@@ -1,6 +1,6 @@
 // Social lane, tests only: Assets/WolfArena/Tests/Net.Protocol/Social/CloudRoomsMainGoldenTests.cs (NUnit; dotnet and Unity).
 // Cloud.Rooms.cs's custom rooms ON THE WIRE, held to the Godot game's own answers ON MAIN (rooms_main.txt, made at main
-// b0690450 by Goldens/Social/make_rooms.gd with Godot 4.7.2: the port follows main, and a Godot phone and a Unity phone
+// ead26469 by Goldens/Social/make_rooms.gd with Godot 4.7.2: the port follows main, and a Godot phone and a Unity phone
 // share a custom room while both builds exist, so each must read the other's asks and answers byte for byte): the
 // versions the rooms' messages carry and the rooms' timings (const 19: the topics' root, the card's "sv" SIGNS, the
 // rules' "rv" TEXT_V, the gun numbers' "wv" NUMBERS_V, the join's waits, the room groups' beats and timeouts), the
@@ -135,7 +135,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
         [Test]
         public void TheGunNumbersChecksAreGodots()
         {
-            Assert.That(Cloud.NumbersV(), Is.EqualTo(3L), "main's Weapons.NUMBERS_V");
+            Assert.That(Cloud.NumbersV(), Is.EqualTo(4L), "main's Weapons.NUMBERS_V");
             Assert.That(SocialGolden.Check(FILE, "same_numbers", c => Cloud.SameNumbers((GDict)SocialGolden.ToGodot(c.Args[0]))),
                 Is.EqualTo(18));
             Assert.That(SocialGolden.Check(FILE, "answer_other_numbers", c => Cloud.AnswerOtherNumbers((GDict)SocialGolden.ToGodot(c.Args[0]))),
@@ -218,7 +218,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
                 }
                 return new List<object> { topic, raw };
             }), Is.EqualTo(15));
-            Assert.That(signed, Is.EqualTo(10), "the signed answers (an ask with a nonce, answered)");
+            Assert.That(signed, Is.EqualTo(9), "the signed answers (an ask with a nonce, answered; a full room says nothing to an ask with its own numbers)");
         }
     }
 }

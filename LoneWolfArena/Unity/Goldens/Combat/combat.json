@@ -5,7 +5,7 @@
 	"space": "godot (right-handed, -Z forward, Y up, radians)",
 	"sources": ["scripts/weapons.gd", "scripts/weapon_state.gd", "scripts/fighter.gd", "scripts/player.gd", "scripts/bot.gd", "scripts/secure_num.gd"],
 	"constants": {
-		"NUMBERS_V": 3,
+		"NUMBERS_V": 4,
 		"PICKABLE": ["ar", "smg", "lever", "sg", "pistol", "sniper", "ak", "groza", "bizon", "m1917", "sks", "kar98k"],
 		"DEFAULT_PICK": "ar",
 		"GUN": 0,

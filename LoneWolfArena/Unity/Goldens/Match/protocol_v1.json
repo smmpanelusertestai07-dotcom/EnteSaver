@@ -2,7 +2,7 @@
  "proto": 1,
  "note": "design/MATCH_SERVER.txt protocol v1. messages: hex = the exact bytes of fields (the wire integers; f32 fields are exact floats). bad: bytes the receiver must refuse with that error. quant: [game value, wire integer] for each conversion of the design (codec.js q). constants: the numbers version, the weapon index list (a weapon byte is its place here) and the codes by name.",
  "constants": {
-  "numbers": 3,
+  "numbers": 4,
   "weapons": [
    "ar",
    "smg",
@@ -113,11 +113,11 @@
   {
    "name": "hello",
    "dir": "c2s",
-   "hex": "01010300140065794a79496a6f6959574a6a496e302e63326c6e",
+   "hex": "01010400140065794a79496a6f6959574a6a496e302e63326c6e",
    "fields": {
     "type": 1,
     "proto": 1,
-    "numbers": 3,
+    "numbers": 4,
     "ticket": "eyJyIjoiYWJjIn0.c2ln"
    }
   },
@@ -250,11 +250,11 @@
   {
    "name": "welcome",
    "dir": "s2c",
-   "hex": "81010300010101013c02020258020000000000000538c80064640000",
+   "hex": "81010400010101013c02020258020000000000000538c80064640000",
    "fields": {
     "type": 129,
     "proto": 1,
-    "numbers": 3,
+    "numbers": 4,
     "you": 1,
     "team": 1,
     "mode": 1,
@@ -606,13 +606,13 @@
   {
    "name": "hello_short",
    "dir": "c2s",
-   "hex": "01010300140065794a79496a6f6959574a6a496e302e63326c",
+   "hex": "01010400140065794a79496a6f6959574a6a496e302e63326c",
    "error": "MALFORMED"
   },
   {
    "name": "hello_long",
    "dir": "c2s",
-   "hex": "01010300140065794a79496a6f6959574a6a496e302e63326c6e00",
+   "hex": "01010400140065794a79496a6f6959574a6a496e302e63326c6e00",
    "error": "MALFORMED"
   },
   {
@@ -702,13 +702,13 @@
   {
    "name": "welcome_short",
    "dir": "s2c",
-   "hex": "81010300010101013c02020258020000000000000538c800646400",
+   "hex": "81010400010101013c02020258020000000000000538c800646400",
    "error": "MALFORMED"
   },
   {
    "name": "welcome_long",
    "dir": "s2c",
-   "hex": "81010300010101013c02020258020000000000000538c8006464000000",
+   "hex": "81010400010101013c02020258020000000000000538c8006464000000",
    "error": "MALFORMED"
   },
   {
