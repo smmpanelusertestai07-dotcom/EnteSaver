@@ -204,7 +204,7 @@ namespace WolfArena.UI.Tests
 
             Plus(s, 2).EmitPressed();
             Assert.That(Plus(s, 2).Disabled, Is.False, "a player nobody can reach: the plus stays");
-            Assert.That(s.StatusLabel.text, Is.EqualTo("COULD NOT SEND THE FRIEND REQUEST: TRY AGAIN"));
+            Assert.That(s.StatusLabel.text, Is.EqualTo(SocialTexts.NOT_SENT));
         }
     }
 }

@@ -50,7 +50,7 @@ namespace WolfArena.UI
             {
                 if (status == null)
                     MakeStatus();
-                Say("COULD NOT SEND THE FRIEND REQUEST: TRY AGAIN", UiKit.BAD);
+                Say(SocialTexts.NOT_SENT, UiKit.BAD);
                 return;
             }
             UiKit.Play("ui_click", -4.0);
