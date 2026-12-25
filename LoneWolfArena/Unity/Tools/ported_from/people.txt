@@ -46,7 +46,7 @@ NEW IN UNITY, no Godot source: TWO OLD CLOTHES MENDED (the Godot game's files st
   it; tools/character/meshy_mend.py adds the one triangle that was missing. Tests: Tests/Game/Fighters/ClothesTests.cs, UiArtTests.cs
   (Differ), BodyLodsTests.cs.
   Resources/Art/character/character_default_Top.jpg: ROOKIE's shirt is white cloth. The Godot game's file gives it one near-white
-  (EDEDE8) and no picture; under the lobby's lamp a third of his chest burnt out, and nothing of it was to be seen. Here it has
+  (F7F7F5) and no picture; under the lobby's lamp a third of his chest burnt out, and nothing of it was to be seen. Here it has
   folds, seams, a hem and one teal stripe (0FA69B, 2.2 cm) in a picture of its own (tools/character/cloth_pictures.py), on an
   off-white (D9D6CC, CharacterModel.TEE_CLOTH) from MEDIUM up and on white on LOW, which shows the same light darker
   (TEE_CLOTH_LOW). Tests: StageLightTests.cs (the chest measured under our lamps), CharacterLookTests.cs,
