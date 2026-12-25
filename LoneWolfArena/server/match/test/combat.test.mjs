@@ -189,8 +189,9 @@ test('hit shapes: head, body and legs where the pose has them, turned with the y
   assert.equal(out.zone, C.ZONE.HEAD);
   // crouched and prone the head is lower: a standing head's height misses
   assert.ok(!C.rayFighter(1, 0, 0, 0, 0, 0.055, 1.607, -5, 0, 0, 1, 99, out));
-  assert.ok(C.rayFighter(1, 0, 0, 0, 0, 0.059, 1.185, -5, 0, 0, 1, 99, out));
+  assert.ok(C.rayFighter(1, 0, 0, 0, 0, 0.059, 1.035, -5, 0, 0, 1, 99, out));
   assert.equal(out.zone, C.ZONE.HEAD);
+  assert.ok(!C.rayFighter(1, 0, 0, 0, 0, 0.059, 1.185, -5, 0, 0, 1, 99, out), 'over a crouching man: his head is lower since numbers 4');
   assert.ok(C.rayFighter(2, 0, 0, 0, 0, 0.176, 0.385, -5, 0, 0, 1, 99, out));
   assert.equal(out.zone, C.ZONE.HEAD);
 });

@@ -717,8 +717,9 @@ COMBAT (all on the room)
   (src/core/gen/hit_shapes.js), turned with the fighter's yaw, and lying on a slope steeper than 4.5
   degrees laid along it (combat.js leanOf: fighter.gd's _draw_offsets and _update_hitboxes, from the
   floor normal), where every phone draws them; so are the points its aim rules, a frag's blast, the
-  sight checks and the lying shooter's own muzzle go by. Zones: head, body (arms too), limb (legs
-  and feet).
+  sight checks and the lying shooter's own muzzle go by. A crouched man's hips, chest, head and gun
+  are 0.15 m lower than in the first game's clip (fighter.gd CROUCH_LOW, tools/match/low_crouch.gd),
+  one knee on the floor, as the app draws him. Zones: head, body (arms too), limb (legs and feet).
 - Damage: damage_at (falloff from falloff_start to range, down to min_damage) x zone_mult (head x
   head_mult, decaying to head_far_mult with distance; limb x limb_mult) x pen_mult, then the
   armour every fighter wears (helmet 45 % on the head, vest 50 % on the rest; a gun's pen lets

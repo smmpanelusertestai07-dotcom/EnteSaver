@@ -107,6 +107,7 @@ namespace WolfArena.Core.Rules.Motion
         public const double EYE_HEIGHT = 1.6;          // CATCH-UP guns
         public const double CROUCH_EYE = 1.12;         // CATCH-UP guns
         public const double PRONE_EYE = 0.40;          // CATCH-UP guns
+        public const double CROUCH_LOW = 0.15;         // m a crouching man's hips are lower than in his clip, his hit zones with them
         public const double STAND_HEIGHT = 1.8;        // CATCH-UP guns
         public const double CROUCH_HEIGHT = 1.25;      // CATCH-UP guns
         public const double PRONE_HEIGHT = 0.7;        // CATCH-UP guns

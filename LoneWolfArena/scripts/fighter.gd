@@ -60,6 +60,10 @@ const FALL_SAFE := 4.0
 const FALL_DMG_PER_M := 12.0
 const EYE_HEIGHT := 1.6
 const CROUCH_EYE := 1.12
+## A crouching man's hips are this much lower than in his clip, his hit zones with them (m, since
+## Weapons.NUMBERS_V 4). The match server and the Unity game have it (tools/match/low_crouch.gd); this
+## game's own model keeps the clip. The eye stays: the view over a crate is as it was.
+const CROUCH_LOW := 0.15
 const PRONE_EYE := 0.40
 const STAND_HEIGHT := 1.8
 const CROUCH_HEIGHT := 1.25
