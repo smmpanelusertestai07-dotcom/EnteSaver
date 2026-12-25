@@ -36,7 +36,8 @@ FILES
                              many searched for a quick match and what came of it (src/match.js
                              SEARCHES COUNTED), 0025_phones.sql which accounts a phone has had
                              (src/restore.js), 0026_cups.sql the cups, their players, matches and
-                             book (src/cups.js, ../design/CUPS.txt).
+                             book (src/cups.js, ../design/CUPS.txt; src/calendar.js makes
+                             the free ones of each evening).
                              Each number once, from 0001 with no gap: a
                              lane's new file gets the next free number when it is merged
                              (test/migration_numbers.test.mjs)
@@ -523,6 +524,11 @@ MONEY V3 STEP 2 (wa-api, wa-admin; migration 0016_money_v3.sql; deployed only on
                               Needs migration 0026: the panel turns it on only once it is there.
     cups_paid                 CUPS WITH AN ENTRY (off): also cups with an entry; paid rooms must be on.
     cup_house                 THE GAME'S PART OF A CUP (0 to 30 %; default 10): what a new cup keeps.
+    calendar                  A FREE CUP EVERY EVENING (off; not shown in /v1/status): the cron makes them
+                              by itself, three days ahead (src/calendar.js). India time: Mon Wed Fri 22:00
+                              a knock-out of 8, Sat 22:00 of 16, Tue Thu 22:00 a league of one hour, Sun
+                              21:00 one of an hour and a half; at least 4 players. Needs cups on.
+    calendar_skip             EVENINGS WITHOUT A CUP ("" by default; not shown): dates, "2026-12-31, ..".
     paid_min_version          PAID ROOMS NEED VERSION ("" by default: every version): a version name
                               such as 1.14.1. A paid room's create, join, invite and start refuse a
                               game whose last hello gave an older version: 403 "update" {what:
