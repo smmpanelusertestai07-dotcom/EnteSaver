@@ -71,6 +71,8 @@ namespace WolfArena.Game.Bay
         readonly float[] cull = new float[32];
         Material land, water, distant, sky, drops;
         BayProps props;                              // the finished things and plants; null: the map shows its own plain ones
+        BayGround ground;                            // what a bullet meets
+        Func<Collider, int, Ground> groundOf;
         MeshRenderer rain;
         Camera camera;
         float turn;
@@ -172,6 +174,8 @@ namespace WolfArena.Game.Bay
             }
             water.SetVector("_SunWay", toward.normalized);
             props = BayProps.Load(Map);
+            ground = new BayGround(props);
+            Effects.GroundOf = groundOf = ground.Of;
             BuildPieces();
             BuildWater();
             BuildFar();
@@ -269,13 +273,19 @@ namespace WolfArena.Game.Bay
             foreach (var part in solid)
             {
                 p.Clear();
+                var kinds = new List<Ground>(part.Value.Count);
                 foreach (int i in part.Value)
                     if (Map.Shapes[i].Body(out var c, out var h, out var x, out var y, out var z))
+                    {
                         Box(p, Map.Shapes[i], U(c), h, U(x), U(y), U(z), false);
+                        kinds.Add(ground.Of(Map.Shapes[i]));
+                    }
                 Mesh m = Made(new Mesh { name = "Bay body " + part.Key, indexFormat = IndexFormat.UInt32 });
                 m.SetVertices(p.At);
                 m.SetTriangles(p.Tri, 0);
-                Child("Body " + part.Key).AddComponent<MeshCollider>().sharedMesh = m;
+                var body = Child("Body " + part.Key).AddComponent<MeshCollider>();
+                body.sharedMesh = m;
+                ground.Add(body, kinds.ToArray());
             }
         }
 
@@ -895,6 +905,8 @@ namespace WolfArena.Game.Bay
             if (look)
                 MapLook.Clear();
             look = false;
+            if (Effects.GroundOf == groundOf)
+                Effects.GroundOf = null;
             props?.Dispose();
             props = null;
             foreach (UnityEngine.Object o in made)

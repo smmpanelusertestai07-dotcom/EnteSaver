@@ -927,3 +927,16 @@ NEW IN UNITY, no Godot source: MONSOON BAY's land and its light (Core.Rules/Bay/
     The haze begins at 0.28 of the view's end (120, 180, 260 m by the level) and is whole at 0.96. The houses' and trees' shadows are
     painted into the ground's picture (0.52, 0.58, 0.65 of its light is left in them); a lamp by daylight adds at most 0.35 there.
   Tests: Tests/Core.Rules/Bay (BayMapTests, BayWalksTests, BayPropListTests), Tests/App/Bay (BayWorldTests, BayPropsTests).
+
+NEW IN UNITY, no Godot source: what a bullet, a blast and a wading man do to MONSOON BAY (Game/Effects/Effects.Ground.cs,
+  Game/Bay/BayGround.cs, BaySplashes.cs, Game/World/WaterSpots.cs)
+  THE GROUND   each box of the map knows what it is made of. Steel, wood and stone answer as in the halls; earth throws 5 clods 6E5A40
+    (3.5 m/s, 0.03 m, 0.3 s) and 4 low puffs 8F8069 at half (1 m/s, 0.12 m, 0.5 s), keeps no round hole and sounds as stone does at
+    0.62 of its pitch, 3 dB lower.
+  THE WATER   Effects.WaterHeight says how high it stands at a place at that moment (the river, the canals, a flooded place; the
+    halls' flood says it the same way): a shot into it throws up drops and a splash where it goes in, no dust and no hole, with one of
+    the four water steps at 1.25 of its pitch; a blast throws it up high.
+  WHO WADES   within 40 m of the camera he has the flood's ring of foam and a splash with its sound every 1.1 m in 0.05 to 1.2 m of
+    water, and one of 1.6 times the size where he falls in; at most 16 of them in the air, one draw while there is any, else none.
+  A FAR FIGHT   the shots of two who fight far from the player have their flash up to 120 m from the camera (BayBots.cs BayShot).
+  Tests: Tests/App/Bay/BayGroundTests.cs, Tests/Game/World (EffectsTests, WaterSurfaceTests, ZoneWallTests).

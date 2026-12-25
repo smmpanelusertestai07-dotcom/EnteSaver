@@ -2,6 +2,7 @@
 // he goes, whom he fights and when he leaves for dry ground is decided there, his body walks and shoots here. And what a man
 // of the bay carries: he begins with fists, his armour is what he found.
 using System;
+using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
 using WolfArena.Core.Rules.Bay;
@@ -85,12 +86,18 @@ namespace WolfArena.Game
             }
         }
 
+        const float FLASH_SEEN_M = 120f;            // m from the camera: a fight farther off is a streak and a sound
+
         // a shot of a far fight: seen and heard, no bullet
         internal void BayShot(FighterBase at, double db)
         {
             WeaponDef d = Weapon().Def;
             Drawn?.OnFire();
-            Effects.Tracer(this, MuzzlePosition(), at.ChestPosition(), true);
+            Vector3 muzzle = MuzzlePosition();
+            Effects.Tracer(this, muzzle, at.ChestPosition(), true);
+            Camera eye = CharacterModel.DetailCamera != null ? CharacterModel.DetailCamera : Camera.main;
+            if (eye != null && (muzzle - eye.transform.position).sqrMagnitude < FLASH_SEEN_M * FLASH_SEEN_M)
+                Effects.MuzzleFlash(this, muzzle, (at.ChestPosition() - muzzle).normalized, Effects.FlashOf(d.Class), Drawn, true);
             PlayAt(d.Sound, db, d.Pitch * rng.RandfRange(0.95, 1.05), 160.0);
         }
     }

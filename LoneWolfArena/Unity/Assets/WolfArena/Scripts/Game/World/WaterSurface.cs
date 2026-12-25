@@ -33,9 +33,8 @@ namespace WolfArena.Game.World
         public const int SPLASHES = 16;
 
         const float OUT = 90f;               // m: farther than any corner of a hall
-        const float RING_M = 0.6f;           // m from the legs to the ring's outer end
-        const float STEP_M = 1.1f;           // m from one splash at the feet to the next
-        const float STEP_HIGH = 0.34f, STEP_S = 0.42f;
+        public const float RING_M = 0.6f;    // m from the legs to the ring's outer end
+        public const float STEP_M = 1.1f;    // m from one splash at the feet to the next
 
         public const string SHADER = "Water", FOAM_SHADER = "WaterFoam", RIPPLE = "WaterRipple";
 
@@ -62,12 +61,9 @@ namespace WolfArena.Game.World
 
         readonly WaterGround ground;
         readonly Person[] people = new Person[PEOPLE];
-        readonly Vector4[] spots = new Vector4[PEOPLE + SPLASHES], spotsHow = new Vector4[PEOPLE + SPLASHES];
-        readonly float[] ages = new float[SPLASHES];
+        readonly WaterSpots spots = new WaterSpots();
         Mesh flat, air;
         Material water, white;
-        int next;
-        float clock;
         Vector3 middle;
         float radius;
 
@@ -107,6 +103,8 @@ namespace WolfArena.Game.World
             w.SetLight(Vector3.one);
             w.Drawn = false;
             Now = w;
+            Effects.WaterHeight = w.heightAt = w.HeightAt;
+            Effects.WaterSplash = w.Splash;
             return w;
         }
 
@@ -227,6 +225,11 @@ namespace WolfArena.Game.World
         /// How high its surface lies (Unity's y).
         public float Height => middle.y + LEVEL;
 
+        /// The same for a bullet or a blast at this place: NaN where it is dry, and while there is none (Effects.WaterHeight).
+        float HeightAt(Vector3 at) => Drawn && LevelAt(at) > 0f ? Height : float.NaN;
+
+        Func<Vector3, float> heightAt;
+
         /// Whether this place lies under it, while there is any (not what stands higher than it does: a crate's top).
         public bool Covers(Vector3 at) => Drawn && LevelAt(at) > 0f && at.y < Height;
 
@@ -266,47 +269,24 @@ namespace WolfArena.Game.World
         }
 
         /// White thrown up at a place on the water; `size` 1 is a step's.
-        public void Splash(Vector3 at, float size)
-        {
-            spots[PEOPLE + next] = new Vector4(at.x, at.y, at.z, 0.3f * size);
-            spotsHow[PEOPLE + next] = new Vector4(1f, 0f, next * 0.37f, STEP_HIGH * size);
-            ages[next] = STEP_S;
-            next = (next + 1) % SPLASHES;
-        }
+        public void Splash(Vector3 at, float size) => spots.Splash(at, size);
 
         /// Everybody's rings and the splashes for the next picture: once a frame, after the Stands. Allocates nothing.
         public void Frame(float dt)
         {
-            clock = Mathf.Repeat(clock + dt * 0.03f, 1f);
             for (int i = 0; i < PEOPLE; i++)
             {
                 ref Person p = ref people[i];
-                float half = p.Here ? RING_M : 0f;
-                spots[i] = new Vector4(p.Feet.x, middle.y + LEVEL + 0.015f, p.Feet.z, half);
-                spotsHow[i] = new Vector4(1f, p.Wave, i * 0.53f + clock, 0f);
+                spots.Ring(i, new Vector3(p.Feet.x, middle.y + LEVEL, p.Feet.z), p.Here ? RING_M : 0f, p.Wave);
             }
-            for (int i = 0; i < SPLASHES; i++)
-            {
-                if (ages[i] <= 0f)
-                    continue;
-                ages[i] -= dt;
-                float t = 1f - Mathf.Clamp01(ages[i] / STEP_S), high = 4f * t * (1f - t);
-                ref Vector4 how = ref spotsHow[PEOPLE + i];
-                how.x = Mathf.Clamp01((1f - t) * 2.5f);
-                how.w = STEP_HIGH * (0.25f + 0.75f * high);
-                if (ages[i] <= 0f)
-                    spots[PEOPLE + i].w = 0f;
-            }
-            Shader.SetGlobalVectorArray(SpotsId, spots);
-            Shader.SetGlobalVectorArray(SpotsHowId, spotsHow);
+            spots.Frame(dt);
         }
 
         /// Nobody in it and no splash: a new round begins.
         public void Still()
         {
             Array.Clear(people, 0, PEOPLE);
-            Array.Clear(ages, 0, SPLASHES);
-            Array.Clear(spots, 0, spots.Length);
+            spots.Still();
         }
 
         // ---------------------------------------------------------------- the meshes
@@ -339,27 +319,18 @@ namespace WolfArena.Game.World
         {
             // the foam on the circle: thick on the line itself, so that nothing of the water's straight edge is seen, torn to both sides
             float[] away = { -FOAM_IN, -0.07f, LEVEL, FOAM_OUT }, high = { 0.012f, 0.012f, LEVEL + 0.014f, LEVEL + 0.014f }, thick = { 0f, 1f, 1f, 0f };
-            int ring = PARTS + 1, count = PEOPLE + SPLASHES;
-            var at = new Vector3[ring * (away.Length + RAIN.Length) + count * 4];
+            int ring = PARTS + 1;
+            var at = new Vector3[ring * (away.Length + RAIN.Length) + WaterSpots.CORNERS];
             var uv = new Vector4[at.Length];
-            var triangles = new int[PARTS * (away.Length - 1 + RAIN.Length - 1) * 6 + count * 6];
+            var triangles = new int[PARTS * (away.Length - 1 + RAIN.Length - 1) * 6 + WaterSpots.INDICES];
             int v = 0, t = 0;
             for (int j = 0; j < away.Length; j++, v += ring)
                 Round(at, v, high[j], i => uv[i] = new Vector4(away[j], thick[j], 0f, 0f));
             for (int j = 0; j + 1 < away.Length; j++)
                 Band(triangles, ref t, j * ring);
-            for (int i = 0; i < count; i++, v += 4)
-            {
-                float kind = i < PEOPLE ? 2f : 3f, low = i < PEOPLE ? -1f : 0f;
-                at[v] = new Vector3(-1f, low, 0f);
-                at[v + 1] = new Vector3(1f, low, 0f);
-                at[v + 2] = new Vector3(1f, 1f, 0f);
-                at[v + 3] = new Vector3(-1f, 1f, 0f);
-                for (int k = 0; k < 4; k++)
-                    uv[v + k] = new Vector4(i, 0f, kind, 0f);
-                foreach (int k in new[] { 0, 1, 2, 0, 2, 3 })
-                    triangles[t++] = v + k;
-            }
+            WaterSpots.Put(at, uv, triangles, v, t);
+            v += WaterSpots.CORNERS;
+            t += WaterSpots.INDICES;
             int rain = v;
             for (int j = 0; j < RAIN.Length; j++, v += ring)
                 Round(at, v, RAIN_AT[j], i => uv[i] = new Vector4(0f, RAIN[j], 1f, 0f));
@@ -419,6 +390,10 @@ namespace WolfArena.Game.World
             Surface = Foam = null;
             if (ReferenceEquals(Now, this))
                 Now = null;
+            if (Effects.WaterHeight == heightAt)
+                Effects.WaterHeight = null;
+            if (Effects.WaterHeight == null)
+                Effects.WaterSplash = null;
             ground.Dispose();
         }
     }
