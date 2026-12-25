@@ -80,7 +80,7 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 25 Dec): CUPS, tournaments that run 
   Not Godot's in ported parts: the row CUPS on the mode page (ModePage.MakeList; LobbyRules.MODE_WAYS stays as it is),
   LobbyDialogs.OnWay "cups", RoomTickets.cs (a cup's ticket is stopped and seated as a paid room's; what the page is told
   when it ended), ServerApi.CleanCfg "cups", IntegrationHooks (LobbyHooks.BackInLobby), PauseMenu.QUIT_CUP and QUIT_ENTRY (what
-  is lost, by OnlineEnd's MatchStake), OnlineEnd.CUP_DECIDES in place of NOTHING_COUNTED, the question of CupsHooks.AsksFirst at
+  is lost, by OnlineEnd's MatchStake; QUIT_CUP_TEAM and QUIT_ENTRY_TEAM while a mate is still in the match), OnlineEnd.CUP_DECIDES in place of NOTHING_COUNTED, the question of CupsHooks.AsksFirst at
   Lobby's PLAY and TRAINING and at the results' PLAY AGAIN and REMATCH, SettingsAccount.CUP_LEAVE_TEXT and the line IN A CUP of
   DELETE_TEXT (the cups are left before the account goes, CALL_OFF_WAIT_S at most).
   Tests: Tests/Server/CupsRulesTests.cs, TestWorldBuildTests.cs; Tests/UI/CupsPageTests.cs, CupsScreen.cs (their lobby and

@@ -82,25 +82,22 @@ export const payable = (cid, secs) => `EXISTS (SELECT 1 FROM cup_players p WHERE
     AND NOT ${UNEVEN.replace('?1', cid)}`;
 
 /**
- * A cup as it is now: {c, players, games, reports: Map(gid -> the host's row), busy: Set(the called matches one of whose
- * players is in a match of another cup)}; null: no such cup.
+ * A cup as it is now: {c, players, games, reports: Map(gid -> the host's row)}. A game's `busy`: 1 while it is called and one of
+ * its two players is still in a match of another cup. null: no such cup.
  */
 export async function loadCup(env, cid, now) {
   const db = env.DB;
-  const [c, p, g, r, b] = await db.batch([
+  const [c, p, g, r] = await db.batch([
     db.prepare('SELECT * FROM cups WHERE cid = ?1').bind(cid),
     db.prepare(`SELECT p.*, ${BANNED} AS banned FROM cup_players p WHERE p.cid = ?1 ORDER BY p.joined, p.pid`).bind(cid, Math.floor(now / 1000)),
-    db.prepare('SELECT * FROM cup_games WHERE cid = ?1 ORDER BY round, spot, again').bind(cid),
+    db.prepare(`SELECT g.*, g.state = 'call' AND EXISTS (SELECT 1 FROM cup_games o WHERE o.cid <> ?1 AND o.state = 'play'
+        AND (o.a IN (g.a, g.b) OR o.b IN (g.a, g.b))) AS busy
+      FROM cup_games g WHERE g.cid = ?1 ORDER BY g.round, g.spot, g.again`).bind(cid),
     db.prepare(`SELECT g.gid, m.row FROM cup_games g JOIN match_results m ON m.room = g.room AND m.host = g.host
       WHERE g.cid = ?1 AND g.state = 'play'`).bind(cid),
-    db.prepare(`SELECT g.gid FROM cup_games g WHERE g.cid = ?1 AND g.state = 'call'
-      AND EXISTS (SELECT 1 FROM cup_games o WHERE o.cid <> ?1 AND o.state = 'play' AND (o.a IN (g.a, g.b) OR o.b IN (g.a, g.b)))`).bind(cid),
   ]);
   if (!c.results[0]) return null;
-  return {
-    c: c.results[0], players: p.results, games: g.results, reports: new Map(r.results.map((x) => [x.gid, x.row])),
-    busy: new Set(b.results.map((x) => x.gid)),
-  };
+  return { c: c.results[0], players: p.results, games: g.results, reports: new Map(r.results.map((x) => [x.gid, x.row])) };
 }
 
 // ------------------------------------------------------------ the rules (pure)
@@ -297,7 +294,7 @@ function pairLeft(players, games) {
  * is late then, the clock of the called matches stands. draw: n -> a whole number below n (the draw of a knock-out).
  */
 export function nextStep(s, now, { shut = false, draw = drawNumber, tell = false } = {}) {
-  const { c, players, games, busy } = s;
+  const { c, players, games } = s;
   const here = players.filter(isIn);
   const banned = here.filter((p) => p.banned).map((p) => p.pid);
   if (['open', 'set', 'run', 'done'].includes(c.state) && banned.length) return { do: 'out', pids: banned, back: c.state === 'open' || c.state === 'set' };
@@ -339,7 +336,7 @@ export function nextStep(s, now, { shut = false, draw = drawNumber, tell = false
     const lost = { state: 'done', ra: 0, rb: 0, oa: 0, ob: 0 };
     if (report !== undefined) over.push({ gid: g.gid, ...readReport(g, report) });
     else if (out.has(g.a) || out.has(g.b)) over.push({ gid: g.gid, ...lost, win: out.has(g.a) ? (out.has(g.b) ? -1 : 1) : 0, why: 'out' });
-    else if (g.state === 'call' && !shut && !busy?.has(g.gid) && now >= g.at + CUP.LATE_MS) {
+    else if (g.state === 'call' && !shut && !g.busy && now >= g.at + CUP.LATE_MS) {
       const came = (at) => at >= g.at + CUP.LATE_MS - CUP.HERE_MS;
       const [a, b] = [came(g.here_a), came(g.here_b)];
       if (!a || !b) over.push({ gid: g.gid, ...lost, win: a ? 0 : b ? 1 : -1, why: a || b ? 'late' : 'nobody' });
@@ -353,7 +350,7 @@ export function nextStep(s, now, { shut = false, draw = drawNumber, tell = false
   if (!here.length) return { do: 'off', why: 'nobody' };
   if (began.reduce((n, p) => n + p.amt * p.held, 0) !== c.entry * began.length) return { do: 'off', why: 'broken' };
   // (.. nor of a match one of whose two players is still in a match of another cup: his time for this one begins after it)
-  const held = games.filter((g) => g.state === 'call' && now - g.at > MINUTE && (shut || busy?.has(g.gid)));
+  const held = games.filter((g) => g.state === 'call' && now - g.at > MINUTE && (shut || g.busy));
   if (held.length) return { do: 'wait', games: held };
 
   if (c.kind === KNOCKOUT) {
