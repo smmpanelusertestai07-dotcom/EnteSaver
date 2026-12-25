@@ -127,7 +127,7 @@ namespace WolfArena.UI.Hud
             }
             Texture2D t = LensTexture();
             if (t != null)
-                ci.DrawTextureRect(t, Rc(c.x - rad, c.y - rad, rad * 2.0, rad * 2.0), Color.white);
+                Lens(ci, t, c, rad);
             HudDraw.Ring(ci, c, rad + tube * 0.5, new Color(0.07f, 0.075f, 0.08f), tube);
             HudDraw.Ring(ci, c, rad + 1.0 * px, new Color(0f, 0f, 0f, 0.85f), 3.0 * px);
             HudDraw.Ring(ci, c, rad + tube - 1.5 * px, new Color(1f, 1f, 1f, 0.10f), 2.0 * px);
@@ -149,6 +149,24 @@ namespace WolfArena.UI.Hud
             }
             // (as the crosshair's: a hit has marks of its own. A bolt gun is aimed by hand, so this sign is all that is said of him)
             HudCross.DrawSight(ci, c, HudLayout.Unit(Vs), player.CrosshairOnTarget || (Feel.OldCross && hitT > 0.0));
+        }
+
+        /// The lens's edge shading, a square picture, in ten strips as long as the lens is wide there: their corners end under the tube.
+        /// All of the square would darken the picture round the tube too, in four corners.
+        static void Lens(ICanvas2D ci, Texture2D t, Vector2 c, double rad)
+        {
+            const int HALF = 5;
+            double k = t.width * 0.5;
+            for (int i = 0; i < HALF; i++)
+            {
+                double y = Math.Sqrt((double)i / HALF), h = Math.Sqrt((i + 1.0) / HALF) - y, w = Math.Sqrt(1.0 - y * y);
+                for (int side = 0; side < 2; side++)
+                {
+                    double top = side == 0 ? y : -y - h;
+                    ci.DrawTextureRectRegion(t, Rc(c.x - rad * w, c.y + rad * top, rad * w * 2.0, rad * h), Rc(k * (1.0 - w), k * (1.0 + top), k * w * 2.0, k * h),
+                        Color.white);
+                }
+            }
         }
 
         /// Where the reticle's thick lower post begins (of the lens's radius): a man is seen between it and the middle.

@@ -1773,6 +1773,21 @@ namespace WolfArena.UI.Hud.Tests
             foreach (CanvasCall c in shade)
                 foreach (Vector2 p in (IReadOnlyList<Vector2>)c["points"])
                     Assert.That(Vector2.Distance(p, mid), Is.GreaterThan(0.42f * 720f), "the lens itself is clear");
+            // the lens's own shading fills it and ends under the tube: no square stands round the scope
+            List<CanvasCall> lens = calls.FindAll(c => c.Op.StartsWith("draw_texture_rect") && ReferenceEquals(c["texture"], HUD.LensTexture()));
+            foreach (Rect r in lens.Select(c => (Rect)c["rect"]))
+                foreach (Vector2 p in new[] { r.min, r.max, new Vector2(r.xMin, r.yMax), new Vector2(r.xMax, r.yMin) })
+                    Assert.That(Vector2.Distance(p, mid), Is.LessThan((0.42f + 44f / 960f) * 720f), "a corner of the shading beside the tube: " + r);
+            for (int i = 0; i < 360; i++)
+            {
+                Vector2 at = mid + new Vector2(Mathf.Cos(i), Mathf.Sin(i)) * (0.42f * 720f * (i + 0.5f) / 360f);
+                CanvasCall over = lens.Find(c => ((Rect)c["rect"]).Contains(at));
+                Assert.That(over, Is.Not.Null, "the lens has its shading at " + at);
+                var to = (Rect)over["rect"];
+                var from = (Rect)over["src_rect"];
+                Vector2 px = from.min + new Vector2((at.x - to.x) / to.width * from.width, (at.y - to.y) / to.height * from.height);
+                Assert.That(Vector2.Distance(px, new Vector2(128f, 128f)), Is.EqualTo(128f * (i + 0.5f) / 360f).Within(0.05f), "as far from the middle in the picture");
+            }
             bool Bead(Color col) => Drawn().Exists(c => c.Op == "draw_colored_polygon" && Same((Color)c["color"], col)
                 && ((IReadOnlyList<Vector2>)c["points"]).All(p => Vector2.Distance(p, mid) < 12f));
             Assert.That(Bead(UiKit.GOLD), Is.True);
