@@ -340,6 +340,33 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
+        public void AFigureThatOnlyStandsOnAPageMakesItToo()
+        {
+            CharacterModel page = CharacterModel.Create(parent.transform, "default", false);
+            page.PlayLobby();
+            m = page;
+            Go(0.3);
+            page.Playback.EndLobby();               // (the vault: he stands tall, without the lobby's idle)
+            page.Playback.Play(CharacterClips.LobbyStance, 0.2);
+            Go(0.5);
+            Vector3 hand = page.Bone("hand_r").position;
+            Assert.That(page.PlayEmote(Emotes.Wave), Is.True);
+            float highest = 0f;
+            for (int k = 0; k < 120; k++)
+            {
+                Go(Dt);
+                highest = Mathf.Max(highest, page.Bone("hand_r").position.y - page.Bone("head").position.y);
+            }
+            Assert.That(highest, Is.GreaterThan(0.1f), "his hand over his head");
+            Go(1.0);
+            Assert.That(page.EmoteShown, Is.False, "it ends by itself");
+            Assert.That(Vector3.Distance(page.Bone("hand_r").position, hand), Is.LessThan(0.03f), "and he stands as before");
+            page.PlayVictory("victory_pose");
+            Go(0.3);
+            Assert.That(page.PlayEmote(Emotes.Wave), Is.False, "none in the cheer after a match");
+        }
+
+        [Test]
         public void HeIsHeardAsHeIsSeen()
         {
             var audio = new MatchAudio();

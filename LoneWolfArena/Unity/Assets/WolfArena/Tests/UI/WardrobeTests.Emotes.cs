@@ -27,7 +27,10 @@ namespace WolfArena.UI.Tests
             LobbyHooks.OpenWardrobe(view);
             Wardrobe w = Wardrobe.Of(view);
             Assert.That(w.Layer.Q("WardTab_emotes"), Is.Not.Null, "its tab");
+            w.ShowKind("victory");
+            stage.Acts.Clear();
             w.ShowKind("emotes");
+            Assert.That(stage.Acts.Single(), Does.StartWith("stand@"), "from another list's pose he stands first: he makes one only then");
             Assert.That(w.Items.Select(i => i.name), Is.EqualTo(Enumerable.Range(0, Emotes.Count).Select(e => "Emote_" + Emotes.Id(e))));
             Assert.That(UiLayout.IsVisible(w.EquipButton), Is.False, "nothing to equip here");
             Assert.That(UiLayout.IsVisible(w.Layer.Q("EmotePlaces")), Is.True);

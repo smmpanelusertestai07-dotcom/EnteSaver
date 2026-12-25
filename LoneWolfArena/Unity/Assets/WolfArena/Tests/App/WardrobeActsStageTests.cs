@@ -98,6 +98,30 @@ namespace WolfArena.App.Tests
             return null;
         }
 
+        /// <summary>WARDROBE > EMOTES: he only stands there, without the lobby's idle, and makes the one that is tapped.</summary>
+        [Test]
+        public void HeMakesTheEmoteThatIsTappedAndStandsAgain()
+        {
+            foreach (string id in new[] { "default", "w_jugnu" })
+            {
+                w.Wear(id);
+                w.Stand(WardrobeActs.BLEND_S);
+                Frames(0.5);
+                Transform hand = Named(m.transform, "hand_r"), head = Named(m.transform, "head");
+                Vector3 before = hand.position;
+                Assert.That(w.PlayEmote(Emotes.Wave), Is.True, id);
+                float over = -1f;
+                for (double t = 0.0; t < Emotes.Seconds(Emotes.Wave) + 0.5; t += FRAME)
+                {
+                    Frames(FRAME);
+                    over = Mathf.Max(over, hand.position.y - head.position.y);
+                }
+                Assert.That(over, Is.GreaterThan(0.1f), id + ": his hand over his head");
+                Assert.That(m.EmoteShown, Is.False, id + ": it ends by itself");
+                Assert.That(Vector3.Distance(hand.position, before), Is.LessThan(0.05f), id + ": and he stands as before");
+            }
+        }
+
         [Test]
         public void HeLooksAtHimselfAndStandsAgainInEveryLook()
         {
