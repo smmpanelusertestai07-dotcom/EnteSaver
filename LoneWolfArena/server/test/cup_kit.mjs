@@ -12,7 +12,7 @@ import { Base, FakeCtx } from '../match/test/cf_fakes.mjs';
 import { callOff, holdPrize, loadCup, nextStep, pushCup, stepStatements, takeOut } from '../src/cups.js';
 import { MIN, SEC, audit, clock, get, makeEnv, post, q, q1 } from './helpers.mjs';
 
-const TICKET_KEY = 'test-only-ticket-key-0123456789abcdef';
+export const TICKET_KEY = 'test-only-ticket-key-0123456789abcdef';
 const HOST_KEY = 'test-only-cf-host-key-0123456789abcdef';
 const CHECK_CUPS = readFileSync(new URL('../tools/check_cups.sql', import.meta.url), 'utf8');
 let n = 0;
@@ -65,6 +65,12 @@ export function cupWorld(cfg = {}, vars = {}) {
   /** One player at the door of a match: {wait} or his seat. */
   w.door = async (p, gid) => said(await post(env, p, '/v1/match/ticket', { proto: PROTO, numbers: NUMBERS_V, q: `q-${p.name}`, tid: gid }));
 
+  /** A room's row to wa-api, signed as the host signs it. o: {host, key} */
+  w.hostSays = async (row, o = {}) => {
+    const s = await signedJson(o.key ?? HOST_KEY, 'POST', '/v1/match/report', { id: `cup-rep-${String(++n).padStart(6, '0')}`, host: o.host ?? 'cf', kind: 'result', row }, Date.now());
+    const res = await worker.fetch(new Request('http://wa.test/v1/match/report', { method: 'POST', headers: s.headers, body: s.body }), env);
+    return { status: res.status, ...(await res.json()) };
+  };
   /** The host's signed report of the room `gid` plays in. o: {win (0, 1, -1), kills: [a, b], scores, reason, joined, left, damage, host, key} */
   w.report = async (gid, o = {}) => {
     const g = q1(env, 'SELECT * FROM cup_games WHERE gid = ?', gid);
@@ -77,9 +83,7 @@ export function cupWorld(cfg = {}, vars = {}) {
         account, joined: o.joined?.[slot] ?? true, left: o.left?.[slot] ?? false, counts: {}, measures: { enc: 0, r: [0, 0], s: [0, 0], h: [0, 0], a: [0, 0] },
       })),
     };
-    const s = await signedJson(o.key ?? HOST_KEY, 'POST', '/v1/match/report', { id: `cup-rep-${String(++n).padStart(6, '0')}`, host: o.host ?? 'cf', kind: 'result', row }, Date.now());
-    const res = await worker.fetch(new Request('http://wa.test/v1/match/report', { method: 'POST', headers: s.headers, body: s.body }), env);
-    return { status: res.status, ...(await res.json()) };
+    return w.hostSays(row, o);
   };
   /** All the called matches of a cup side by side: the players at their doors, then the reports. win(a, b): 0 or 1. */
   w.playAll = async (cid, by, win, o = {}) => {
