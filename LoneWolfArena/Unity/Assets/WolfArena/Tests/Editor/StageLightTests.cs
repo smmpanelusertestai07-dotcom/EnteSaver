@@ -257,7 +257,7 @@ namespace WolfArena.EditorTools.Tests
             {
                 Assert.That(ImageConversion.LoadImage(picture, File.ReadAllBytes("Assets/WolfArena/Resources/" + CharacterModel.PicturePrefix
                     + CharacterModel.TEE_PICTURE + ".jpg")), Is.True);
-                var glb = new Color(0.93f, 0.93f, 0.91f);
+                var glb = new Color(0.969f, 0.969f, 0.959f);        // (0.93, 0.93, 0.91 of light in the file)
                 foreach (int level in new[] { 0, 2 })
                 {
                     List<Seen> now = Chest(picture, level == 0 ? CharacterModel.TEE_CLOTH_LOW : CharacterModel.TEE_CLOTH, level), was = Chest(null, glb, level);
