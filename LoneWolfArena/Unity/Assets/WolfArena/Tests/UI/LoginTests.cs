@@ -342,12 +342,26 @@ namespace WolfArena.UI.Tests
             var view = Make(CanvasOf(key));
             var godot = Golden.Obj(Golden.Obj(L()["guest"])[key]);
             godot = WithOwnWords(godot, "GuestNote", restoreOn ? "GUEST_NOTE_BACK" : "GUEST_NOTE", restoreOn ? Login.GUEST_NOTE_BACK : Login.GUEST_NOTE, key);
-            AssertScreen(view, WithThePortsConsent(WithThePortsVersion(WithThePortsGuestGlyph(godot, key), key), key), key);
+            AssertScreen(view, WithTheLogoOfTheBootPage(WithThePortsConsent(WithThePortsVersion(WithThePortsGuestGlyph(godot, key), key), key), CanvasOf(key)), key);
             Assert.That(view.Q<Label>("GuestNote").text, Is.EqualTo(restoreOn ? Login.GUEST_NOTE_BACK : Login.GUEST_NOTE));
             var music = Golden.List(Golden.Obj(L()["music"])[key]);
             Assert.That(audio.Music, Is.EqualTo(new List<(string, double)> { ((string)music[0], Golden.Num(music[1])) }),
                 "Audio.play_music(\"lobby_music\", -4.0)");
             Assert.That(audio.Played, Is.Empty, "no sound");
+        }
+
+        /// <summary>The golden screen with the logo where our boot page has it (Loading.MakeBigLogo, large in the middle of the sky:
+        /// LoadingTests holds its numbers), not small in the upper right corner.</summary>
+        static Dictionary<string, object> WithTheLogoOfTheBootPage(Dictionary<string, object> screen, Vector2 canvas)
+        {
+            var copy = (Dictionary<string, object>)Copy(screen);
+            var at = Golden.Obj(Find(copy, "Logo")["props"]);
+            IStyle ours = Loading.MakeBigLogo("Logo", canvas).style;
+            double left = ours.marginLeft.value.value, top = ours.marginTop.value.value;
+            at["anchor_left"] = at["anchor_right"] = 0.5;
+            (at["offset_left"], at["offset_top"]) = (left, top);
+            (at["offset_right"], at["offset_bottom"]) = (left + ours.width.value.value, top + ours.height.value.value);
+            return copy;
         }
 
         /// <summary>The golden tree with this game's own sentence in its label `nodeName`, where Godot's is login.gd's constant
@@ -727,16 +741,14 @@ namespace WolfArena.UI.Tests
         [TestCase(1280f, 720f)]
         [TestCase(1560f, 720f)]
         [TestCase(2400f / (1080f / 720f), 720f)]
-        public void TheLogoIsTopRightAndTheVersionTopLeft(float w, float h)
+        public void TheLogoStandsWhereTheBootPageHasItAndTheVersionTopLeft(float w, float h)
         {
-            // shots_login: the logo starts past 70 % of the width and ends above 15 % of the height; the version
-            // starts before 15 % of the width and ends above 10 % of the height
+            // (ours: large in the middle of the sky, on the boot page and here at one place: no jump between them. The version as
+            // in shots_login: it starts before 15 % of the width and ends above 10 % of the height)
             var view = Make(new Vector2(w, h));
-            var logo = view.Q<UiTextureRect>("Logo");
-            float left = w + logo.style.marginLeft.value.value;          // anchor 1, offset_left
-            float bottom = logo.style.marginTop.value.value + logo.style.height.value.value;   // anchor 0: offset_top and its height
-            Assert.That(left, Is.GreaterThan(w * 0.7f), "the logo's left edge");
-            Assert.That(bottom, Is.LessThan(h * 0.15f), "the logo's foot");
+            IStyle logo = view.Q<UiTextureRect>("Logo").style, boot = Loading.MakeBigLogo("BootLogo", new Vector2(w, h)).style;
+            Assert.That((logo.left.value, logo.marginLeft.value.value, logo.width.value.value), Is.EqualTo((boot.left.value, boot.marginLeft.value.value, boot.width.value.value)));
+            Assert.That((logo.top.value, logo.marginTop.value.value, logo.height.value.value), Is.EqualTo((boot.top.value, boot.marginTop.value.value, boot.height.value.value)));
             var ver = view.Q<Label>("Version");
             Assert.That(ver.text, Is.EqualTo("v" + BuildInfo.Reported));
             Assert.That(ver.style.left.value.value, Is.LessThan(w * 0.15f));
@@ -971,7 +983,7 @@ namespace WolfArena.UI.Tests
         /// PLAY AS GUEST, the note, the consent line, the logo, the version and both links on the screen; the touch
         /// targets tall enough; the guest button and the note, the note and the consent line, the logo and the
         /// guest button, the consent line and the version apart; the version small in the top-left corner and the
-        /// logo in the top-right one; the note showing all its lines; the Privacy Policy's OK and the quit dialog's
+        /// logo (ours) large in the middle of the upper third, clear of it; the note showing all its lines; the Privacy Policy's OK and the quit dialog's
         /// CANCEL and QUIT on the screen and tall enough. (Its screenshots wait for uwrun shot.)
         /// </summary>
         [TestCase(1560f, 720f)]
@@ -1003,7 +1015,8 @@ namespace WolfArena.UI.Tests
             var vr = s.On(ver);
             Assert.That(vr.xMin < w * 0.15f && vr.yMax < h * 0.1f, Is.True, "the version sits small in the top-left corner (" + vr + ")");
             var lr = s.On(logo);
-            Assert.That(lr.xMin > w * 0.7f && lr.yMax < h * 0.15f, Is.True, "the logo sits in the top-right corner as on the boot screen (" + lr + ")");
+            Assert.That(lr.center.x, Is.EqualTo(w * 0.5f).Within(1f), "the logo in the middle (" + lr + ")");
+            Assert.That(lr.width > w * 0.24f && lr.yMax < h * 0.34f && lr.xMin > vr.xMax, Is.True, "large, in the upper third, clear of the version (" + lr + ")");
             var need = note.MeasureTextSize(note.text, note.contentRect.width, VisualElement.MeasureMode.Exactly, 0f, VisualElement.MeasureMode.Undefined);
             Assert.That(note.contentRect.height, Is.GreaterThanOrEqualTo(need.y - 0.5f), "the guest note shows all its lines");
             Assert.That(s.On(guest).center.x, Is.EqualTo(w * 0.5f).Within(0.5f), "PLAY AS GUEST in the middle (SIZE_SHRINK_CENTER)");

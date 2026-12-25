@@ -14,8 +14,9 @@ namespace WolfArena.UI
     /// scripts/loading.gd (main), class Loading: the BOOT screen, the Godot game's main scene, built in code
     /// by the Loading scene's entry (App LoadingEntry). loading.gd: "BOOT: on launch the studio mark (IntroSting)
     /// plays on top; then this screen is cut in (no fade): ONE static key art (assets/ui/keyart_clean.jpg, a soft
-    /// dark vignette over its foot), the logo small in the top-right corner (make_logo / place_logo: about 18 % of
-    /// the width)" and, our own (Tools/ported_from/look.txt, THE LOADING PAGE), the progress as water that rises at the
+    /// dark vignette over its foot), the logo [...]": small in the top-right corner there (make_logo / place_logo: about 18 % of
+    /// the width), as on our match card; here large in the middle of the picture's sky, and on the login page too (MakeBigLogo). Also
+    /// our own (Tools/ported_from/look.txt, THE LOGO, THE LOADING PAGE): the progress as water that rises at the
     /// picture's foot (DrawWater) with one line at the lower left over it (boot_text): LOADING... while the water still
     /// stands low, then the percent, then the last status sentence once the files are in. "No tips and no version here
     /// (the version is on the login screen, the tips on
@@ -92,12 +93,17 @@ namespace WolfArena.UI
         public const double SHOWN_MAX = 0.99;          // the water and the percent stop short of full: the screen is cut away
         public const double BOOT_RATE = 10.0;          // boot: how fast the shown progress follows its goal (1/s)
         public const double BOOT_DONE = 0.97;          // boot: the shown progress at which the load counts as complete
-        // The logo in the top-right corner (boot, match card, login): its width a share of the screen's, at most
-        // LOGO_MAX_H of the height, LOGO_RIGHT from the right edge, LOGO_TOP from the top.
+        // The match card's logo in the top-right corner: its width a share of the screen's, at most LOGO_MAX_H of the
+        // height, LOGO_RIGHT from the right edge, LOGO_TOP from the top.
         public const double LOGO_W = 0.18;
         public const double LOGO_MAX_H = 0.12;
         public const double LOGO_RIGHT = 0.06;
         public const double LOGO_TOP = 0.022;
+        // The boot page and the login page are one picture, and the sky between its people is the logo's: in the middle,
+        // BIG_TOP from the top, as large as BIG_W of the screen's width and BIG_H of its height let it be.
+        public const double BIG_W = 0.32;
+        public const double BIG_H = 0.26;
+        public const double BIG_TOP = 0.022;
 
         /// <summary>static var hold_for_test: screenshot tours set this to keep the boot screen up (no way on).</summary>
         public static bool HoldForTest;
@@ -357,7 +363,12 @@ namespace WolfArena.UI
         }
 
         /// <summary>make_logo: the logo for the top-right corner (place_logo), or null without the picture.</summary>
-        public static UiTextureRect MakeLogo(string nodeName, Vector2 vs)
+        public static UiTextureRect MakeLogo(string nodeName, Vector2 vs) => MakeLogo(nodeName, vs, PlaceLogo);
+
+        /// <summary>The logo of the boot page and of the login page (PlaceBigLogo), or null without the picture.</summary>
+        public static UiTextureRect MakeBigLogo(string nodeName, Vector2 vs) => MakeLogo(nodeName, vs, PlaceBigLogo);
+
+        static UiTextureRect MakeLogo(string nodeName, Vector2 vs, Action<UiTextureRect, Vector2> place)
         {
             var tex = UiKit.Texture("logo.png");
             if (tex == null)
@@ -367,18 +378,19 @@ namespace WolfArena.UI
             // expand_mode IGNORE_SIZE, STRETCH_KEEP_ASPECT; texture_filter LINEAR_WITH_MIPMAPS: the copy's mipmaps (UiImport)
             lg.StretchMode = UiTextureRect.STRETCH_KEEP_ASPECT;
             lg.pickingMode = PickingMode.Ignore;
-            PlaceLogo(lg, vs);
+            place(lg, vs);
             return lg;
         }
+
+        static double LogoAspect(UiTextureRect lg) =>
+            lg.Texture != null && lg.Texture.height > 0 ? (double)lg.Texture.width / lg.Texture.height : 3.4;
 
         /// <summary>place_logo: puts the logo small in the top-right corner of a `vs` screen: LOGO_W of its width (at
         /// most LOGO_MAX_H of its height), LOGO_RIGHT from the right edge, LOGO_TOP from the top. The offsets are
         /// Godot's (float32, each a whole pixel).</summary>
         public static void PlaceLogo(UiTextureRect lg, Vector2 vs)
         {
-            double aspect = 3.4;
-            if (lg.Texture != null && lg.Texture.height > 0)
-                aspect = (double)lg.Texture.width / lg.Texture.height;
+            double aspect = LogoAspect(lg);
             double w = Math.Min(vs.x * LOGO_W, vs.y * LOGO_MAX_H * aspect);
             float right = (float)-Round(vs.x * LOGO_RIGHT);
             float left = (float)(right - Round(w));
@@ -387,14 +399,24 @@ namespace WolfArena.UI
             UiKit.Anchor(lg, 1f, 0f, 1f, 0f, left, top, right, bottom);
         }
 
+        /// <summary>Puts the logo in the middle of the sky of the boot page's picture on a `vs` screen: BIG_TOP from the top, BIG_W of
+        /// its width at most and BIG_H of its height, whole pixels. A name on one line and one on two both fit.</summary>
+        public static void PlaceBigLogo(UiTextureRect lg, Vector2 vs)
+        {
+            double aspect = LogoAspect(lg);
+            double w = Round(Math.Min(vs.x * BIG_W, vs.y * BIG_H * aspect));
+            double left = -Round(w / 2.0), top = Round(vs.y * BIG_TOP);
+            UiKit.Anchor(lg, 0.5f, 0f, 0.5f, 0f, (float)left, (float)top, (float)(left + w), (float)(top + Round(w / aspect)));
+        }
+
         void BuildBoot(Vector2 viewport)
         {
             Backdrop(false);
+            var lg = MakeBigLogo("BootLogo", viewport);     // on the picture itself, not moved by a camera's cutout: the login page has it there too
+            if (lg != null)
+                Add(lg);
             BuildWater();
             content = ContentLayer();
-            var lg = MakeLogo("BootLogo", viewport);
-            if (lg != null)
-                content.Add(lg);
             text = SmallCaps("LOADING...", "ProgressText", 0f, 0.6f, -54f, -8f, 30, EDGE_X);
         }
 
@@ -432,7 +454,7 @@ namespace WolfArena.UI
         /// lower left where the match is played (the arena's name), what is played (MatchCard: the mode, the chips, one line) and
         /// the percent, over the water that rises at the page's foot; ONE tip in caps at the right of the percent (the tips live
         /// here, not at boot). Above, at the left, the topic's title and its line, right of it a big diagram of it drawn by us
-        /// with dashed callouts (TeachCard), the logo top right as at boot.
+        /// with dashed callouts (TeachCard), the logo small at the top right.
         /// </summary>
         void BuildMatch(Vector2 viewport)
         {
@@ -546,7 +568,7 @@ namespace WolfArena.UI
             UiLayout.SetCustomMinimumSize(desc, new Vector2(INSIDE_W, 0f));
             desc.style.width = INSIDE_W;
             bv.AddChild(desc);
-            // The logo, top right (the boot screen's place and size).
+            // The logo, top right.
             var lg = MakeLogo("MatchLogo", viewport);
             if (lg != null)
                 content.Add(lg);

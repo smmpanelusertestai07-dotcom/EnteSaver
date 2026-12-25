@@ -1094,16 +1094,16 @@ namespace WolfArena.UI.Tests
         public void TheBootScreenIsLoadingGds(string screen, float w, float h)
         {
             var view = Boot(new FakeBootLoads(), w, h);
-            AssertNode(view, OurBoot(Golden.Obj(Golden.Obj(L()["screens"])[screen])), screen);
+            AssertNode(view, OurBoot(Golden.Obj(Golden.Obj(L()["screens"])[screen]), w), screen);
             Assert.That(view.Art, Is.SameAs(view.Q<UiTextureRect>("KeyArt")));
             Assert.That(view.Bar, Is.SameAs(view.Q<Canvas2D>("ProgressLine")));
             Assert.That(view.Text, Is.SameAs(view.Q<Label>("ProgressText")));
         }
 
-        /// <summary>The golden boot screen with what ours has otherwise (Tools/ported_from/look.txt, THE LOADING PAGE): the progress is
-        /// water over the page's whole foot, under the words' layer; the words stand big at the lower left over it; the picture
-        /// grows dark from FOOT_DARK down.</summary>
-        static Dictionary<string, object> OurBoot(Dictionary<string, object> g)
+        /// <summary>The golden boot screen, `w` px wide, with what ours has otherwise (Tools/ported_from/look.txt, THE LOGO, THE LOADING
+        /// PAGE): the logo large in the middle, on the picture itself; the progress is water over the page's whole foot, under the
+        /// words' layer; the words stand big at the lower left over it; the picture grows dark from FOOT_DARK down.</summary>
+        static Dictionary<string, object> OurBoot(Dictionary<string, object> g, float w)
         {
             var kids = Golden.List(g["children"]);
             var words = Golden.List(GoldenNamed(g, "Content")["children"]);
@@ -1134,6 +1134,11 @@ namespace WolfArena.UI.Tests
             var stops = Golden.List(shade["offsets"]);
             Assert.That(Golden.F(stops[2]), Is.EqualTo(0.86f), "his foot");
             stops[2] = (double)Loading.FOOT_DARK;
+            Dictionary<string, object> logo = GoldenNamed(g, "BootLogo"), at = Golden.Obj(logo["props"]);
+            words.Remove(logo);
+            kids.Insert(3, logo);
+            at["anchor_left"] = at["anchor_right"] = 0.5;
+            (at["offset_left"], at["offset_top"], at["offset_right"], at["offset_bottom"]) = w == 1280f ? (-205.0, 16.0, 205.0, 137.0) : (-256.0, 16.0, 256.0, 167.0);
             return g;
         }
 
@@ -1185,6 +1190,31 @@ namespace WolfArena.UI.Tests
                 var s = Golden.List(c["screen"]);
                 var vs = new Vector2(Golden.F(s[0]), Golden.F(s[1]));
                 AssertNode(Loading.MakeLogo("BootLogo", vs), Golden.Obj(c["logo"]), "make_logo at " + vs);
+            }
+        }
+
+        /// <summary>The logo of the boot page and of the login page: in the middle, a name on one line as wide as BIG_W lets it be, one
+        /// on two lines as high as BIG_H does; the picture's own form, whole pixels.</summary>
+        [TestCase(1280f, 720f, 900, 266, 410f, 121f)]
+        [TestCase(1600f, 720f, 900, 266, 512f, 151f)]
+        [TestCase(1280f, 720f, 1000, 500, 374f, 187f)]
+        [TestCase(1600f, 720f, 1000, 500, 374f, 187f)]
+        [TestCase(1280f, 960f, 1000, 500, 410f, 205f)]
+        public void TheBigLogoStandsInTheMiddleOfThePicturesSky(float w, float h, int wide, int high, float shownWide, float shownHigh)
+        {
+            var tex = new Texture2D(wide, high);
+            try
+            {
+                var lg = new UiTextureRect { Texture = tex };
+                Loading.PlaceBigLogo(lg, new Vector2(w, h));
+                Assert.That(lg.style.left.value, Is.EqualTo(Length.Percent(50f)));
+                Assert.That(lg.style.marginLeft.value.value, Is.EqualTo(-shownWide / 2f).Within(0.51f), "as far to the left as to the right");
+                Assert.That((lg.style.width.value.value, lg.style.height.value.value), Is.EqualTo((shownWide, shownHigh)));
+                Assert.That(lg.style.marginTop.value.value, Is.EqualTo((float)Math.Round(h * Loading.BIG_TOP)));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(tex);
             }
         }
 
