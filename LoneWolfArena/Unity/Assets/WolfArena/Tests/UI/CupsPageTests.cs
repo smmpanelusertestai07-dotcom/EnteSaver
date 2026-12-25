@@ -39,7 +39,7 @@ namespace WolfArena.UI.Tests
             link.On = false;
             screen.Lobby.ModeCard.EmitPressed();
             Assert.That(screen.Find("ModeWay_cups"), Is.Null);
-            Assert.That(screen.Find("ModeWays").childCount, Is.EqualTo(LobbyRules.MODE_WAYS.Count));
+            Assert.That(screen.Find("ModeWays").Query<UiButton>().ToList().Count, Is.EqualTo(LobbyRules.MODE_WAYS.Count));
             link.On = true;
             screen.Lobby.ModeCard.EmitPressed();
             screen.Settle();

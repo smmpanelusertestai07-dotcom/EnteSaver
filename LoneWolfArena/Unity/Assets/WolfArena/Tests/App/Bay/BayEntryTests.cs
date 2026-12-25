@@ -62,6 +62,10 @@ namespace WolfArena.App.Tests
             Assert.IsNotNull(entry.Match.You);
             Assert.AreEqual(BayTown.MEN, entry.Match.AliveCount);
             Assert.IsNull(Object.FindFirstObjectByType<Arena>(), "the hall was built as well");
+            Services.TryGet(out GameState game);
+            Assert.AreEqual((1L, 0), (GV.Int(game.Settings["difficulty"]), LobbyRules.Difficulty(game)), "a new player meets EASY bots until he has won");
+            for (int i = 1; i < BayTown.MEN; i++)
+                Assert.AreEqual(0, entry.Match.Town.Men[i].Level, "the bots are of the level that BOT LEVEL shows");
             Assert.IsFalse(BayStart.Wanted, "the next match would be the bay again");
             var hud = Object.FindFirstObjectByType<HUD>();
             Assert.IsNotNull(hud);

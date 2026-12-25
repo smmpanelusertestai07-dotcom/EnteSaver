@@ -636,7 +636,7 @@ namespace WolfArena.App
             LobbyOnline online = MatchmakeHooks.Online;
             if (online == null || online.InRoom() || online.IsMember() || online.GroupPlayers() > 1 || !Services.TryGet(out GameState game))
                 return;
-            if (!string.Equals(game.Mode, "lonewolf", StringComparison.Ordinal) || game.TeamSize != size || game.Duel)
+            if (game.Way.Length != 0 || !string.Equals(game.Mode, "lonewolf", StringComparison.Ordinal) || game.TeamSize != size || game.Duel)
             {
                 game.Mode = "lonewolf";         // (as the TEAM box picks it: LobbyDialogs.PickSize)
                 game.SetTeamType(GameState.SIZE_TYPES[size]);

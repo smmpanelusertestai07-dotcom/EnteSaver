@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -126,6 +127,7 @@ namespace WolfArena.UI.Tests
             GameScenes.PendingNotice = null;
             Loading.TopicForTest = "";
             LobbyHooks.ResetForTests();
+            CupsHooks.ResetForTests();
             GameMarks.ResetForTests();
             CarryOver.ResetForTests();
             Services.Reset();
@@ -674,10 +676,11 @@ namespace WolfArena.UI.Tests
             Rect figure = view.SizeBoxButton.worldBound;
             Assert.That(figure.width, Is.GreaterThanOrEqualTo(UiKit.TOUCH_MIN));
             Assert.That(figure.xMax, Is.LessThanOrEqualTo(play.xMin + 0.5f));
-            foreach (string m in LobbyRules.MODE_ORDER)
+            foreach (string m in LobbyRules.PAGE_MODES)
                 for (int level = 0; level < GameState.DIFFICULTY_NAMES.Count; level++)
                 {
-                    game.Mode = m;
+                    game.Mode = LobbyRules.IsWay(m) ? "training" : m;
+                    game.Way = m;
                     game.PickBotLevel(level);
                     view.RefreshMode();
                     foreach ((Label l, string font, int size) in new[] { (view.ModeName, "heavy", 30), (view.ModeFormat, "semi", 17) })
@@ -803,14 +806,13 @@ namespace WolfArena.UI.Tests
             Assert.That(UiLayout.GetMeta(page, "mode_page", false), Is.EqualTo(true));
             Assert.That(page.Q<Label>("ModeTab").text, Is.EqualTo("MODES"));
             var rows = page.Q("ModeRows");
-            Assert.That(rows.childCount, Is.EqualTo(2));
-            Assert.That(rows[0].name, Is.EqualTo("Mode_lonewolf"), "LONE WOLF first");
-            Assert.That(rows[1].name, Is.EqualTo("Mode_training"));
-            Assert.That(rows[0].Q<Label>("ModeTitle").text, Is.EqualTo("LONE WOLF"));
-            Assert.That(rows[1].Q<Label>("ModeTitle").text, Is.EqualTo("TRAINING GROUND"));
+            Assert.That(Names(rows), Is.EqualTo(new[] { "Mode_lonewolf", "Mode_bay", "Mode_counter", "Mode_training" }), "LONE WOLF first");
+            Assert.That(new[] { rows[0], rows[1], rows[2], rows[3] }.Select(r => r.Q<Label>("ModeTitle").text),
+                Is.EqualTo(new[] { "LONE WOLF", "MONSOON BAY", "GUN COUNTER", "TRAINING GROUND" }));
             Assert.That(rows[0].Q<Label>("ModeHint").text, Is.EqualTo("Real players online"));
-            Assert.That(rows[1].Q<Label>("ModeHint").text, Is.EqualTo("Bots, works without internet"));
-            Assert.That((UiLayout.GetMeta(rows[0], "on", false), UiLayout.GetMeta(rows[1], "on", false)), Is.EqualTo(((object)false, (object)true)), "the chosen one");
+            Assert.That(rows[1].Q<Label>("ModeHint").text, Is.EqualTo("20 players, 9 minutes, bots"));
+            Assert.That(rows[3].Q<Label>("ModeHint").text, Is.EqualTo("Bots, works without internet"));
+            Assert.That(On(rows), Is.EqualTo(new[] { false, false, false, true }), "the chosen one");
             Assert.That(page.Q<Label>("ModeArena").text, Is.EqualTo("CARGO CAGE"));
             Assert.That(page.Q<Label>("ModeFacts").text, Is.EqualTo("1 VS 1  ·  BOTS  ·  FIRST TO 5"));
             Assert.That(Names(page.Q("TypeTiles")), Is.EqualTo(new[] { "SizeTile_1", "SizeTile_2", "SizeTile_4" }));
@@ -818,11 +820,10 @@ namespace WolfArena.UI.Tests
             Assert.That(page.Q("Help_training"), Is.Not.Null, "the picture help of the mode it shows");
             var ways = page.Q("ModeWays");
             // not as Godot (OWNER CHANGE 15 Dec): no PLAY WITHOUT INTERNET while LobbyRules.LAN_SHOWN is off
-            Assert.That(Names(ways), Is.EqualTo(new[] { "ModeWay_bay", "ModeWay_counter", "ModeWay_rooms", "ModeWay_training", "ModeWay_help" }), "one list for every way to play");
-            Assert.That(new[] { ((UiButton)ways[0]).text, ((UiButton)ways[1]).text, ((UiButton)ways[2]).text, ((UiButton)ways[3]).text, ((UiButton)ways[4]).text },
-                Is.EqualTo(new[] { "MONSOON BAY", "GUN COUNTER", "CUSTOM ROOM", "TRAINING", "HOW TO PLAY" }));
-            Assert.That(ways[1].Q<Label>("WayNote").text, Is.EqualTo("4V4, FIRST TO 4"));
-            Assert.That(ways[0].Q<Label>("WayNote").text, Is.EqualTo("20 PLAYERS, 9 MINUTES,\nAGAINST BOTS"), "what a tap starts");
+            var under = ways.Query<UiButton>().ToList();
+            Assert.That(under.ConvertAll(b => b.name), Is.EqualTo(new[] { "ModeWay_rooms", "ModeWay_training", "ModeWay_help" }), "what no PLAY plays");
+            Assert.That(under.ConvertAll(b => b.text), Is.EqualTo(new[] { "CUSTOM ROOM", "TRAINING", "HOW TO PLAY" }));
+            Assert.That(under[1].parent, Is.SameAs(under[2].parent), "two short words in one row");
             Assert.That(page.Q("ModePicture").Query<UiButton>().ToList().ConvertAll(b => b.name), Is.EqualTo(new[] { "Help_training", "HallTile_1", "HallTile_2" }),
                 "the picture help and the two halls to pick, no other tile lies on the picture");
             foreach (VisualElement row in rows.Children())
@@ -839,7 +840,7 @@ namespace WolfArena.UI.Tests
             Assert.That(game.Mode, Is.EqualTo("lonewolf"));
             Assert.That(files.Exists(GameState.SETTINGS_PATH), Is.True, "kept: the setting mode, saved");
             Assert.That(view.Dialogs.Modal, Is.SameAs(page), "the page stays: the team and PLAY are at hand");
-            Assert.That((UiLayout.GetMeta(rows[0], "on", false), UiLayout.GetMeta(rows[1], "on", false)), Is.EqualTo(((object)true, (object)false)));
+            Assert.That(On(rows), Is.EqualTo(new[] { true, false, false, false }));
             Assert.That(page.Q<Label>("ModeFacts").text, Is.EqualTo("1 VS 1  ·  ONLINE  ·  FIRST TO 5"));
             Assert.That(Names(page.Q("TypeTiles")), Is.EqualTo(new[] { "SizeTile_1", "SizeTile_2", "SizeTile_4", "SizeTile_duel" }));
             Assert.That(page.Q("LevelTiles"), Is.Null);
@@ -853,6 +854,8 @@ namespace WolfArena.UI.Tests
             Assert.That(audio.Played, Does.Contain(("ui_click", -4.0)));
             Assert.That(audio.Played, Does.Contain(("ui_select", -6.0)));
         }
+
+        static bool[] On(VisualElement rows) => rows.Children().Select(r => UiLayout.GetMeta(r, "on", false) is bool on && on).ToArray();
 
         static string[] Names(VisualElement row)
         {
@@ -937,41 +940,74 @@ namespace WolfArena.UI.Tests
             Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo(ServerApi.CLOSED_TEXT));
         }
 
-        /// GUN COUNTER's row starts four against four with bots and a counter before every round; no mode of its own is kept.
+        /// GUN COUNTER's row picks it: the page shows its facts, its one team, the bots' level and the hall, the lobby's foot too; PLAY
+        /// then starts four against four with bots and a counter before every round. The mode stays as it was.
         [Test]
-        public void GunCounterStartsFromItsRowOfTheList()
+        public void GunCounterIsPickedFirstThenPlayPlaysIt()
         {
             var view = Make();
             view.Dialogs.SelectMode();
-            Button(view.Dialogs.Modal, "ModeWay_counter").EmitPressed();
+            var page = view.Dialogs.Modal;
+            Button(page, "Mode_counter").EmitPressed();
+            Assert.That(view.Dialogs.Modal, Is.SameAs(page), "a tap only picks");
+            Assert.That((game.Way, game.Mode, game.TeamMatch.IsEmpty(), view.Match), Is.EqualTo(("counter", "training", true, (Loading)null)));
+            Assert.That(On(page.Q("ModeRows")), Is.EqualTo(new[] { false, false, true, false }));
+            Assert.That(page.Q<Label>("ModeFacts").text, Is.EqualTo("4 VS 4  ·  BOTS  ·  FIRST TO 4"));
+            Assert.That(Names(page.Q("TypeTiles")), Is.EqualTo(new[] { "SizeTile_4" }), "one team, no other to pick");
+            Assert.That(Names(page.Q("LevelTiles")), Is.EqualTo(new[] { "LevelTile_EASY", "LevelTile_NORMAL", "LevelTile_HARD" }));
+            Assert.That(page.Q("ModePicture").Query<UiButton>().ToList().ConvertAll(b => b.name), Is.EqualTo(new[] { "HallTile_1", "HallTile_2" }), "the hall it is played in");
+            Assert.That((view.ModeName.text, view.ModeFormat.text), Is.EqualTo(("GUN COUNTER", "Cargo Cage  ·  Bot: Easy")), "the lobby's foot; a new player's bots");
+            game.SetTeamType("duo");
+            Button(page, "SizeTile_4").EmitPressed();
+            Assert.That((game.TeamType(), game.Way), Is.EqualTo(("duo", "counter")), "its tile changes nothing: the modes keep their team");
+            Button(page, "LevelTile_HARD").EmitPressed();
+            Assert.That((game.Way, GV.Int(game.Settings["difficulty"])), Is.EqualTo(("counter", 2L)), "a level picked, and it is still GUN COUNTER");
+            Assert.That(view.ModeFormat.text, Is.EqualTo("Cargo Cage  ·  Bot: Hard"));
+            view.Dialogs.Modes.Play.EmitPressed();
+            Assert.That(view.Dialogs.Modal, Is.Null, "the page goes");
             Assert.That(GV.Truthy(game.TeamMatch.Get("shop", false)), Is.True);
             Assert.That(GV.Int(game.TeamMatch["size"]), Is.EqualTo(4));
             Assert.That(((List<object>)game.TeamMatch["roster"]).Count, Is.EqualTo(8));
             Assert.That(GameScenes.ArenaScene(game.TeamMatch), Is.EqualTo(SceneNames.TeamArena));
-            Assert.That(game.Mode, Is.EqualTo("training"));
+            Assert.That((game.Mode, game.Way), Is.EqualTo(("training", "counter")), "and it stays picked for the next PLAY");
         }
 
-        /// MONSOON BAY is a row of the list, not a tile on the picture: a tap starts its match, under TRAINING's conditions.
+        /// MONSOON BAY's row picks it as well, the phone keeps it, and the lobby's own PLAY plays it, under TRAINING's conditions.
         [Test]
-        public void TheBigMapStartsFromItsRowOfTheList()
+        public void TheBigMapIsPickedFirstThenPlayPlaysIt()
         {
-            var online = new FakeOnline { Searching = "quick" };
+            var online = new FakeOnline();
             LobbyHooks.Online = online;
             WolfArena.Game.Bay.BayStart.Wanted = false;
             try
             {
                 var view = Make();
                 view.Dialogs.SelectMode();
-                Button(view.Dialogs.Modal, "ModeWay_bay").EmitPressed();
+                var page = view.Dialogs.Modal;
+                Button(page, "Mode_bay").EmitPressed();
+                Assert.That((WolfArena.Game.Bay.BayStart.Wanted, game.Way, game.Mode), Is.EqualTo((false, "bay", "training")), "a tap only picks");
+                Assert.That((page.Q<Label>("ModeArena").text, page.Q<Label>("ModeFacts").text), Is.EqualTo(("MONSOON BAY", "20 PLAYERS  ·  BOTS  ·  9 MINUTES")));
+                Assert.That(Names(page.Q("TypeTiles")), Is.EqualTo(new[] { "SizeTile_1" }));
+                Assert.That(page.Q("LevelTiles"), Is.Not.Null);
+                Assert.That(page.Q("ModePicture").Query<UiButton>().ToList(), Is.Empty, "no hall to pick, and the picture help knows only the modes");
+                Assert.That((view.ModeName.text, view.ModeFormat.text), Is.EqualTo(("MONSOON BAY", "20 players  ·  Bot: Easy")));
+                view.GoBack();
+                view.Dialogs.OpenSizeBox();
+                Assert.That(Names(view.Dialogs.SizeBox.Q("TypeTiles")), Is.EqualTo(new[] { "SizeTile_1" }), "the TEAM box too");
+                Assert.That(view.Dialogs.SizeBox.Q("LevelTiles"), Is.Not.Null);
+                view.Dialogs.CloseSizeBox();
+                online.Searching = "quick";
+                view.StartBay();
                 Assert.That(WolfArena.Game.Bay.BayStart.Wanted, Is.False, "not while a match is looked for");
                 Assert.That(OpenTitle(view), Is.EqualTo("MONSOON BAY"));
                 Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo("CANCEL THE SEARCH FIRST"));
                 online.Searching = "";
-                view.Dialogs.SelectMode();
-                Button(view.Dialogs.Modal, "ModeWay_bay").EmitPressed();
-                Assert.That(WolfArena.Game.Bay.BayStart.Wanted, Is.True, "the big map");
-                Assert.That(view.Dialogs.Modal, Is.Null, "the page goes");
-                Assert.That(game.Mode, Is.EqualTo("training"), "no mode of its own is kept");
+                view.Dialogs.CloseModal();
+                view.UpdateStartGate();
+                view.PressStart();
+                Assert.That(WolfArena.Game.Bay.BayStart.Wanted, Is.True, "the lobby's PLAY plays what its foot says");
+                Assert.That(online.Starts, Is.Empty);
+                Assert.That((game.Mode, game.Way), Is.EqualTo(("training", "bay")));
             }
             finally
             {
@@ -979,32 +1015,133 @@ namespace WolfArena.UI.Tests
             }
         }
 
-        /// Each mode's row shows the mode's own picture at its right end: it comes out of the row's colour, strong in the chosen row
-        /// and quieter in another.
+        /// A team and a room play a mode, so the big map and the counter are not picked there, and one that was picked goes: a member and
+        /// a player in a room never start them.
+        [Test]
+        public void ATeamAndARoomPlayAModeAndNeverTheBigMapOrTheCounter([Values("bay", "counter")] string way)
+        {
+            var online = new FakeOnline();
+            LobbyHooks.Online = online;
+            var opened = new List<string>();
+            LobbyHooks.OpenFriends = (lobby, kind) => opened.Add(kind);
+            WolfArena.Game.Bay.BayStart.Wanted = false;
+            try
+            {
+                var view = Make();
+                view.Dialogs.Choose(way);
+                Assert.That(game.Way, Is.EqualTo(way));
+                view.Dialogs.Choose("lonewolf");
+                Assert.That((game.Way, game.Mode, view.ModeName.text), Is.EqualTo(("", "lonewolf", "LONE WOLF")), "another row picked ends it");
+                foreach (string where in new[] { "member", "leader", "room" })
+                {
+                    (online.Member, online.Room, online.Players) = (false, false, 0);
+                    view.UpdateStartGate();
+                    view.Dialogs.Choose(way);
+                    Assert.That((game.Way, view.ModeName.text), Is.EqualTo((way, LobbyRules.PickName(way))), where);
+                    (online.Member, online.Room, online.Players) = (where == "member", where == "room", where == "room" ? 0 : 2);
+                    view.UpdateStartGate();
+                    Assert.That((game.Way, view.ModeName.text), Is.EqualTo(("", "LONE WOLF")), where + ": the mode's plate again");
+                    view.Dialogs.Choose(way);
+                    Assert.That((game.Way, view.ModeName.text), Is.EqualTo(("", "LONE WOLF")), where + ": not picked there");
+                    if (where == "leader")
+                    {
+                        Assert.That(OpenTitle(view), Is.EqualTo(LobbyRules.PickName(way)));
+                        Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Does.Contain("LEAVE TEAM"), "a notice says the way on");
+                        view.Dialogs.Modal.Q<UiButton>("NoticeOk").EmitPressed();
+                        Assert.That(view.Dialogs.Modes, Is.Not.Null, "and leads back to the list");
+                        view.Dialogs.CloseModal();
+                    }
+                    if (where == "leader")
+                        continue;
+                    game.Way = way;                     // (whatever the phone kept)
+                    view.PressStart();
+                    view.StartBay();
+                    view.StartCounter();
+                    Assert.That((WolfArena.Game.Bay.BayStart.Wanted, view.Match, game.TeamMatch.IsEmpty()), Is.EqualTo((false, (Loading)null, true)), where + ": nothing starts");
+                    view.Dialogs.CloseModal();
+                }
+                Assert.That(online.Starts, Is.Empty);
+            }
+            finally
+            {
+                WolfArena.Game.Bay.BayStart.Wanted = false;
+            }
+        }
+
+        /// The lobby has one large picture of what PLAY plays in memory: a moment after another one is picked the one before is gone.
+        [Test]
+        public void TheLobbyHoldsOneLargePictureOfTheModes()
+        {
+            var view = Make();
+            view.Dialogs.SelectMode();
+            foreach (string m in LobbyRules.PAGE_MODES)
+                foreach (string type in new[] { "solo", "squad" })
+                {
+                    game.SetTeamType(type);
+                    view.Dialogs.Choose(m);
+                    string shown = Lobby.ArtOf(m, LobbyRules.PickType(game, m), Core.Rules.Map.Maps.First).path;
+                    foreach (string path in Lobby.LARGE_ART)
+                        UiKit.Texture(path);                    // (as if every one had been on the screen)
+                    for (int i = 0; i < Lobby.ART_GOES; i++)
+                        view.Process(0.016);
+                    foreach (string path in Lobby.LARGE_ART)
+                        Assert.That(UiKit.Holds(path), Is.EqualTo(path == shown && UiKit.Texture(shown) != null), m + " " + type + ": " + path);
+                }
+            view.Dialogs.CloseModal();
+            UiKit.Texture(Lobby.TEAM_ART.path);                 // a page over the lobby showed another one, and is closed
+            UiKit.Texture(Lobby.MODE_ART["lonewolf"].path);
+            for (int i = 0; i < 40; i++)
+                view.Process(0.016);
+            Assert.That(Lobby.LARGE_ART.Count(UiKit.Holds), Is.LessThanOrEqualTo(1));
+            Texture2D again = UiKit.Texture(Lobby.TEAM_ART.path);
+            Assert.That(again != null && again.width == 1600, Is.True, "one asked for again is loaded again");
+        }
+
+        /// Each mode's row shows its own picture at its right end: it comes out of the row's colour where the row's words end, strong in the
+        /// chosen row, which has a frame, and a little quieter in another. MONSOON BAY and GUN COUNTER have their icon until theirs is in.
         [Test]
         public void AModesRowShowsItsPicture()
         {
             var seen = new HashSet<Texture>();
-            foreach (string m in LobbyRules.MODE_ORDER)
+            foreach (string m in LobbyRules.PAGE_MODES)
             {
                 var art = ModePage.RowArtOf(m);
                 Texture2D tex = UiKit.Texture(art.path);
+                if (tex == null && LobbyRules.IsWay(m))
+                {
+                    var bare = new RecordingCanvas { Size = new Vector2(420f, ModePage.MODE_H) };
+                    ModePage.DrawRow(bare, m, false, false);
+                    Assert.That(bare.Calls.Exists(c => c.Op == "draw_texture_rect_region"), Is.False, m + ": never another mode's picture");
+                    continue;
+                }
                 Assert.That(tex, Is.Not.Null, m + ": " + art.path);
                 Assert.That(seen.Add(tex), Is.True, m + ": its own");
                 Assert.That(Mathf.Max(tex.width, tex.height), Is.InRange(512, 640), m + ": a small copy, clean at a row's height");
                 Assert.That(art.part.xMin >= 0f && art.part.yMin >= 0f && art.part.xMax <= tex.width && art.part.yMax <= tex.height, Is.True, m + ": its part lies in it");
                 foreach (bool chosen in new[] { true, false })
                 {
-                    var ci = new RecordingCanvas { Size = new Vector2(420f, 100f) };
+                    var ci = new RecordingCanvas { Size = new Vector2(420f, ModePage.MODE_H) };
                     ModePage.DrawRow(ci, m, chosen, false);
                     var pic = ci.Calls.Find(c => c.Op == "draw_texture_rect_region");
                     Assert.That(pic, Is.Not.Null, m);
                     Assert.That(pic["texture"], Is.SameAs(tex));
-                    Assert.That(pic["rect"], Is.EqualTo(new Rect(231f, 0f, 189f, 100f)), "the right 45 % of the row");
-                    Assert.That(((Color)pic["modulate"]).a, Is.EqualTo(chosen ? 1f : 0.55f), m + ", chosen " + chosen);
+                    Assert.That(pic["rect"], Is.EqualTo(new Rect(189f, 0f, 231f, ModePage.MODE_H)), "the right 55 % of the row");
+                    Assert.That(((Color)pic["modulate"]).a, Is.EqualTo(chosen ? 1f : 0.85f), m + ", chosen " + chosen);
                     var veil = ci.Calls.Find(c => c.Op == "draw_polygon");
                     var cols = (Color[])veil["colors"];
-                    Assert.That((cols[0].a, cols[1].a, cols[2].a, cols[3].a), Is.EqualTo((1f, 0.1f, 0.1f, 1f)), "out of the row's colour, no hard edge");
+                    Assert.That((cols[0].a, cols[1].a, cols[2].a, cols[3].a), Is.EqualTo((1f, 0.04f, 0.04f, 1f)), "out of the row's colour, no hard edge");
+                    var frame = ci.Calls.Find(c => c.Op == "draw_polyline");
+                    Assert.That(frame != null, Is.EqualTo(chosen), m + ": the chosen row's frame");
+                    if (chosen)
+                        Assert.That((frame["color"], frame["width"]), Is.EqualTo(((object)UiKit.ACCENT, (object)ModePage.ROW_FRAME)));
+                }
+                // the picture is clear where no word lies on it, at 16:9 and 20:9
+                foreach (float w in new[] { 334f, 420f })
+                {
+                    float end = 22f + Mathf.Max(UiKit.StringWidth("heavy", LobbyRules.PickName(m), 32), UiKit.StringWidth("semi", LobbyRules.ModeHint(m), 17));
+                    float clear = Mathf.Round(w * 0.45f) + ModePage.FallOf(m, w);
+                    Assert.That(clear, Is.GreaterThanOrEqualTo(end - 0.5f), m + " at " + w + ": its words");
+                    Assert.That(w - clear, Is.GreaterThanOrEqualTo(60f), m + " at " + w + ": enough of the picture");
                 }
             }
         }
@@ -1058,9 +1195,11 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
-        public void TheModePageIsAListAtItsLeftAndOneLargePictureAtItsRight([Values(1280, 1600)] int w, [Values("training", "lonewolf")] string mode)
+        public void TheModePageIsAListAtItsLeftAndOneLargePictureAtItsRight([Values(1280, 1600)] int w, [Values("training", "lonewolf", "bay", "counter")] string mode)
         {
-            game.Mode = mode;
+            game.Mode = LobbyRules.IsWay(mode) ? "training" : mode;
+            game.Way = mode;
+            CupsHooks.Link = new FakeCupsLink();        // (the longest list: CUPS is in it)
             using var window = new GodotWindow(fonts, w, 720);
             var view = new Lobby();
             view.Ready(new Vector2(w, 720f));
@@ -1080,6 +1219,16 @@ namespace WolfArena.UI.Tests
             Assert.That(play.xMax, Is.EqualTo(picture.xMax).Within(1f), "at its right end");
             Assert.That(play.width, Is.GreaterThanOrEqualTo(240f));
             Assert.That(play.yMax, Is.LessThanOrEqualTo(710f), "clear of the screen's edge");
+            VisualElement ways = page.Q("ModeWays");
+            Assert.That(ways.Q("ModeWay_cups"), Is.Not.Null);
+            Assert.That(ways.worldBound.yMax, Is.LessThanOrEqualTo(688f), "the list ends on the page");
+            Assert.That(ways.Q("ModeWay_training").worldBound.yMin, Is.EqualTo(ways.Q("ModeWay_help").worldBound.yMin).Within(0.5f), "side by side");
+            foreach (VisualElement row in page.Q("ModeRows").Children())
+            {
+                Assert.That(row.worldBound.height, Is.EqualTo(ModePage.MODE_H).Within(0.5f), row.name);
+                foreach ((Label l, string font, int size) in new[] { (row.Q<Label>("ModeTitle"), "heavy", 32), (row.Q<Label>("ModeHint"), "semi", 17) })
+                    Assert.That(UiKit.StringWidth(font, l.text, size), Is.LessThanOrEqualTo(l.worldBound.width), l.text + ": whole");
+            }
             VisualElement beside = page.Q("LevelTiles") ?? page.Q("EntryPlace");
             Assert.That(beside.worldBound.xMin, Is.GreaterThan(team.xMax));
             Assert.That(beside.worldBound.xMax, Is.LessThan(play.xMin));
@@ -1974,10 +2123,12 @@ namespace WolfArena.UI.Tests
             view.Dialogs.SelectMode();
             var ways = view.Dialogs.Modal.Q("ModeWays");
             Assert.That(ways, Is.Not.Null);
-            for (int i = 0; i < ways.childCount; i++)
+            var under = ways.Query<UiButton>().ToList();
+            Assert.That(under, Is.Not.Empty);
+            foreach (UiButton b in under)
             {
-                Assert.That(ways[i].name, Is.Not.EqualTo("ModeWay_local"));
-                Assert.That(((UiButton)ways[i]).text, Does.Not.Contain("WITHOUT INTERNET"));
+                Assert.That(b.name, Is.Not.EqualTo("ModeWay_local"));
+                Assert.That(b.text, Does.Not.Contain("WITHOUT INTERNET"));
             }
         }
 
