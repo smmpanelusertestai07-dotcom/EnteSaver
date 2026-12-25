@@ -165,6 +165,8 @@ namespace WolfArena.UI
         void TakeList(CupsAnswer a)
         {
             listAsked = false;
+            if (a.Ok)
+                CupBar.Heard(a.List, link.NowMs);       // (also when he has closed the page by now)
             if (!Alive)
                 return;
             listAt = link.NowMs + (a.Ok ? LIST_MS : RETRY_MS);
@@ -177,7 +179,6 @@ namespace WolfArena.UI
                 return;
             }
             bool paid = link.PaidShown;
-            CupBar.Heard(a.List, link.NowMs);
             list = a.List.FindAll(c => c.Free || paid || c.Me.Length != 0);
             if (list.Count == 0 && View == null)
             {
@@ -259,6 +260,8 @@ namespace WolfArena.UI
             link.Step(cid, what, View?.Card.Entry ?? 0, a =>
             {
                 stepping = false;
+                if (what == CupsRules.JOIN)
+                    CupBar.AskAgain();                  // (the same: the bar calls him to his check-in)
                 TakeView(cid, a, what);
             });
         }
