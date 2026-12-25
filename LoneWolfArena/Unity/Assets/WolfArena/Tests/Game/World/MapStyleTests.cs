@@ -202,15 +202,15 @@ namespace WolfArena.Game.Tests.World
             }
         }
 
-        /// The floor is what a fighter is seen on most: it stays light on every level, never glaring, and a shadow on it is
-        /// a shade of it, no hole.
+        /// The floor is what a fighter is seen on most: it stays light on every level, never glaring (a white or a yellow shirt is
+        /// lighter than it), and a shadow on it is a shade of it, no hole.
         [Test]
         public void Floor_StaysLight()
         {
             (float low, float sun, float shade) = Floor(MapStyle.Of(MapStyle.CARGO_CAGE));
-            Assert.That(low, Is.InRange(62f, 71f), "LOW");
-            Assert.That(sun, Is.InRange(62f, 71f), "with the sun's own pass");
-            Assert.That(shade, Is.GreaterThanOrEqualTo(48f), "in a shadow");
+            Assert.That(low, Is.InRange(53f, 66f), "LOW");
+            Assert.That(sun, Is.InRange(60f, 70f), "with the sun's own pass");
+            Assert.That(shade, Is.GreaterThanOrEqualTo(39f), "in a shadow");
         }
 
         /// What a white card on the floor shows (Lab) on LOW and with the sun's own pass, in the sun.
@@ -262,7 +262,7 @@ namespace WolfArena.Game.Tests.World
                     float l = Mid(paint, wall);
                     if (box)
                         boxes.Add(l);
-                    if (l < 42f || l > 66f)
+                    if (l < 40f || l > 66f)
                         problems.Add(name + ": L " + S(l));
                 }
                 float mean = boxes.Average();
@@ -295,6 +295,51 @@ namespace WolfArena.Game.Tests.World
         {
             List<string> near = HidingPlaces(MapStyle.Of(MapStyle.CARGO_CAGE), CharacterModel.OUTLINE_COLOR);
             Assert.That(near, Is.Empty, string.Join("\n", near));
+        }
+
+        /// The picture's depth (MapStyle.Depth) makes the dark parts dark and hides nobody: what a fighter wears (white cloth, marigold,
+        /// skin, dark cloth and black, as Character.shader paints it) is as far from the floor, the lower wall and a crate as it was
+        /// without the depth, within a twentieth on LOW and in the sun and within a tenth in a full shadow.
+        [Test]
+        public void Depth_HidesNobody()
+        {
+            MapStyle own = MapStyle.Of(MapStyle.CARGO_CAGE);
+            var flat = new MapStyle();
+            foreach (System.Reflection.FieldInfo f in typeof(MapStyle).GetFields())
+                if (!f.IsStatic && !f.IsLiteral)
+                    f.SetValue(flat, f.GetValue(own));
+            flat.Depth = 0f;
+            flat.Saturation = 1.05f;
+            var said = new StringBuilder();
+            var worse = new List<string>();
+            using (var b = new Built(own))
+                foreach ((string cloth, string hex) in new[] { ("white", "f2f2f2"), ("marigold", "f0a21c"), ("skin", "b98a68"), ("dark cloth", "3a4146"), ("black", "1a1a1a") })
+                {
+                    Assert.That(ColorUtility.TryParseHtmlString("#" + hex, out Color c), Is.True);
+                    Vector3 worn = CharacterModel.Cloth(MapLook.SrgbToLinear(Rgb(c)));
+                    worn = new Vector3(MapLook.LinearToSrgb(worn.x), MapLook.LinearToSrgb(worn.y), MapLook.LinearToSrgb(worn.z));
+                    foreach ((string name, Vector3 paint, Vector3 n, bool wall) in new[]
+                    {
+                        ("the floor", Vector3.Scale(Mean("floor_concrete"), Rgb(own.Floor)), Vector3.up, false),
+                        ("the lower wall", Vector3.Scale(Mean("wall_grime"), Rgb(own.WallLower)), Vector3.back, true),
+                        ("a crate", Vector3.Scale(Mean("crate_wood"), Rgb(own.Crate)), Vector3.back, false),
+                    })
+                        foreach ((int level, bool sun) in new[] { (0, true), (2, true), (2, false) })
+                        {
+                            float Away(MapStyle row)
+                            {
+                                using (GodotRow.Use(row))
+                                    return (Lab(Shown(b.Map, worn, Vector3.back, level, false, sun)) - Lab(Shown(b.Map, paint, n, level, wall, sun))).magnitude;
+                            }
+                            float now = Away(own), before = Away(flat);
+                            string what = cloth + " before " + name + ", level " + level + (sun ? "" : " in a shadow") + ": " + S(before) + " to " + S(now);
+                            said.Append(what).Append('\n');
+                            if (now < before * (sun ? 0.95f : 0.9f))
+                                worse.Add(what);
+                        }
+                }
+            TestContext.WriteLine(said.ToString());
+            Assert.That(worse, Is.Empty, string.Join("\n", worse));
         }
 
         /// The measure itself: the Godot game's paints do shout, and a red box hides a red line.

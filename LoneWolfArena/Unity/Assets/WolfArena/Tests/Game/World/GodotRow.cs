@@ -83,6 +83,7 @@ namespace WolfArena.Game.Tests.World
             GroundHorizon = new Color(0.62f, 0.6f, 0.57f),
             GroundBottom = new Color(0.5f, 0.49f, 0.47f),
             Saturation = 1.18f,
+            Depth = 0f,
         };
 
         /// The golden's row for the maps built until the returned object is disposed; then the row that was there.

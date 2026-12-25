@@ -149,6 +149,9 @@ namespace WolfArena.Game.World
         // ---- the picture (MapLook)
         /// The strength of the picture's colours (1: as the light makes them).
         public float Saturation;
+        /// How deep its dark parts are (MapLook.DEPTH). One number for every map: the phones' short programs are fitted to it
+        /// (WorldShort.HALL, WorldLook.hlsl WorldOutputLow). 0: as in the Godot game.
+        public float Depth = 1.2f;
 
         /// CARGO CAGE.
         static readonly MapStyle CargoCage = new MapStyle
@@ -168,7 +171,7 @@ namespace WolfArena.Game.World
             Truss = Hex("6e5a4c"),
             Purlin = Hex("5c4b40"),
             Steel = Hex("6e7d76"),
-            Frame = Hex("4b5852"),
+            Frame = Hex("5f6e67"),
             Iron = Hex("6e7d76"),
             RampPlate = new Color(1.23f, 1.28f, 1.26f),          // slate, 8a9396
             Roof = new Color(0.62f, 0.66f, 0.66f),
@@ -226,7 +229,7 @@ namespace WolfArena.Game.World
             SkyHorizon = Hex("c9c8b8"),
             GroundHorizon = Hex("8f8b7c"),
             GroundBottom = Hex("6b675b"),
-            Saturation = 1.05f,
+            Saturation = 0.95f,          // (the depth makes every colour stronger than this)
         };
 
         /// COACH SHED: the first hall's row but for its light and its air. The coaches bring their own paint (CoachShedArt);
