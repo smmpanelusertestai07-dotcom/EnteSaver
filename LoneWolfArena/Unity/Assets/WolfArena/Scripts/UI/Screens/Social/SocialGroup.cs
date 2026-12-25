@@ -302,7 +302,8 @@ namespace WolfArena.UI
             ShowPad();
         }
 
-        /// <summary>_pad_key: a digit, "&lt;" (one back) or "PASTE" (the clipboard's digits, CODE_LEN at most).</summary>
+        /// <summary>_pad_key: a digit, "&lt;" (one back) or "PASTE" (the clipboard's digits, CODE_LEN at most; of what SHARE sent the
+        /// code's, and of a room's invitation none).</summary>
         public void PadKey(string k)
         {
             UiKit.Play("ui_click", -4.0);
@@ -310,14 +311,11 @@ namespace WolfArena.UI
                 padDigits = GStr.Left(padDigits, Math.Max(padDigits.Length - 1, 0));
             else if (k == "PASTE")
             {
-                var only = new StringBuilder();
                 string clip = s.Env.ClipboardGet != null ? s.Env.ClipboardGet() ?? "" : "";
-                foreach (char ch in clip)
-                {
-                    if (ch >= '0' && ch <= '9')
-                        only.Append(ch);
-                }
-                padDigits = GStr.Left(only.ToString(), (int)Cloud.CODE_LEN);
+                bool room = RoomTexts.ReadShare(clip, out _, out _);
+                padDigits = room ? "" : GStr.Left(RoomTexts.TeamCodeIn(clip), (int)Cloud.CODE_LEN);
+                if (padState != null && !padAsked)
+                    padState.text = room ? RoomTexts.ROOM_NOT_TEAM : PadHint();
             }
             else if (padDigits.Length < Cloud.CODE_LEN)
                 padDigits += k;

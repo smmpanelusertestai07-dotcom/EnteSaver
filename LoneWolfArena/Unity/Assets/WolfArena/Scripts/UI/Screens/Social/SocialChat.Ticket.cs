@@ -45,34 +45,14 @@ namespace WolfArena.UI
         /// and the password that came with it ("" none).</summary>
         public static bool ReadInvite(string text, out string code, out string pin)
         {
-            const int id = 6;
+            if (RoomTexts.ReadShare(text, out code, out pin) && text == RoomTexts.ShareRoom(code, true, pin))
+                return true;
             code = pin = "";
-            string head = RoomTexts.ShareRoom("", false, "");
-            if (text == null || text.Length < head.Length + id || !text.StartsWith(head, StringComparison.Ordinal))
-                return false;
-            string number = text.Substring(head.Length, id);
-            int space = text.LastIndexOf(' ');
-            string word = space > head.Length ? text.Substring(space + 1) : "";
-            if (!Digits(number) || (word.Length != 0 && (word.Length > id || !Digits(word) || !RoomTexts.PinOk(word, false)))
-                || text != RoomTexts.ShareRoom(number, true, word))
-                return false;
-            code = number;
-            pin = word;
-            return true;
+            return false;
         }
 
         /// <summary>A friend's message as the lobby shows it in one line: an invitation as TICKET_LINE.</summary>
         public static string InOneLine(string text) => ReadInvite(text, out _, out _) ? TICKET_LINE : text;
-
-        static bool Digits(string s)
-        {
-            foreach (char c in s)
-            {
-                if (c < '0' || c > '9')
-                    return false;
-            }
-            return true;
-        }
 
         VisualElement TicketFor(string code, string pin, bool mine, long ts)
         {

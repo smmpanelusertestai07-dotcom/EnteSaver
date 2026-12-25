@@ -5,6 +5,7 @@ using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
+using WolfArena.Server;
 
 namespace WolfArena.UI.Tests
 {
@@ -463,6 +464,69 @@ namespace WolfArena.UI.Tests
         }
 
         // ---------------------------------------------------------------- GROUP CODE keypad
+
+        [Test]
+        public void CodeRow_ShareSendsTheCodeWithWhereItGoes_AndTheKeypadFindsItAgain()
+        {
+            var shared = new List<string>();
+            bool opens = true;
+            social.Team.ShareText = text => { shared.Add(text); return opens; };
+            LeadAnnAndBob();
+            kit.Link.FireGroup();
+            social.Team.OpenPanel();
+            Assert.That(ModalText("GroupCodeState"), Is.EqualTo("YOU ARE ASKED FIRST"));
+            Assert.That(InModal<UiButton>("GroupCodeShare").parent, Is.SameAs(InModal<UiButton>("GroupCodeCopy").parent), "beside COPY");
+            Tap("GroupCodeShare");
+            string sentence = RoomTexts.ShareTeam(Cloud.CodeDisplay(kit.Link.Code), "");
+            Assert.That(shared, Is.EqualTo(new[] { sentence }));
+            Assert.That(kit.Link.CodeJoins, Is.EqualTo(new[] { true }), "sharing opens it, as copying does");
+            Assert.That(kit.Env.Clip, Is.Not.EqualTo(sentence), "the sheet opened: nothing is copied");
+            kit.Link.CodeIsOpen = true;
+            kit.Link.FireGroup();
+            Assert.That(ModalText("GroupCodeState"), Is.EqualTo("OPEN TO ANYONE WITH THE CODE"), "the panel follows");
+            opens = false;
+            Tap("GroupCodeShare");
+            Assert.That(kit.Env.Clip, Is.EqualTo(sentence), "no sheet: it is copied");
+            Assert.That(ToastText(), Is.EqualTo("GROUP CODE COPIED"));
+
+            kit.Link.SetGroup("");
+            kit.Link.FireGroup();
+            social.Group.OpenPad();
+            kit.Env.Clip = RoomTexts.ShareTeam("48 1516 2342", "https://downloads.example.invalid/v24");
+            Tap("CodeKeyPaste");
+            Assert.That(social.Group.PadDigits, Is.EqualTo("4815162342"));
+            string hint = ModalText("CodePadState");
+            kit.Env.Clip = RoomTexts.ShareRoom("482913", true, "9044");
+            Tap("CodeKeyPaste");
+            Assert.That(social.Group.PadDigits, Is.EqualTo(""), "a room's ID and password are no group's code");
+            Assert.That(ModalText("CodePadState"), Is.EqualTo(RoomTexts.ROOM_NOT_TEAM));
+            kit.Env.Clip = "4815162342";
+            Tap("CodeKeyPaste");
+            Assert.That(ModalText("CodePadState"), Is.EqualTo(hint));
+        }
+
+        [Test]
+        public void CodeRow_WithoutAShareSheet_HasCopyAlone_AndFitsBothPlaces()
+        {
+            LeadAnnAndBob();
+            kit.Link.FireGroup();
+            social.Team.OpenPanel();
+            Assert.That(InModal<UiButton>("GroupCodeShare"), Is.Null, "no share sheet (the Editor, tests)");
+            social.Team.ShareText = _ => true;
+            SocialHooks.Attach(social);
+            // the narrowest it stands in: the mode card's box, 418 with 10 at each side
+            VisualElement row = SocialHooks.CodeRow("1234567890", true);
+            row.style.position = Position.Absolute;
+            row.style.width = 398f;
+            using var window = new GodotWindow(kit.Fonts);
+            window.Root.Add(row);
+            window.LayOut();
+            Assert.That(row.worldBound.width, Is.EqualTo(398f));
+            Rect code = row.Q<Label>("GroupCode").worldBound, copy = row.Q("GroupCodeCopy").worldBound, share = row.Q("GroupCodeShare").worldBound;
+            Assert.That(share.size, Is.EqualTo(new Vector2(100f, 56f)));
+            Assert.That(copy.size, Is.EqualTo(new Vector2(72f, 56f)));
+            Assert.That(code.xMax <= copy.x && copy.xMax <= share.x && share.xMax <= row.worldBound.xMax, Is.True, code + " " + copy + " " + share);
+        }
 
         [Test]
         public void Keypad_Keys_Paste_Go_FollowsTheState_ClosesOnceIn()

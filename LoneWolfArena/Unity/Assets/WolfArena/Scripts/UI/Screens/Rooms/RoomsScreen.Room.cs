@@ -536,6 +536,7 @@ namespace WolfArena.UI
                 return;
             UiLineEdit field = idField;
             field.Text = code;
+            ShowJoin(false);
             // (once the page is up, as every field that opens the phone's keyboard)
             field.schedule.Execute(() =>
             {

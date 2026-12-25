@@ -54,6 +54,10 @@ namespace WolfArena.UI
                 ["NO GROUP"] = "YOU ARE NOT IN A TEAM ANY MORE",
             });
 
+        /// <summary>EMPTY's words when something was typed, but nothing a chat can carry (NetChat.Clean: letters of another script,
+        /// an emoji); the match's chat says it too.</summary>
+        public const string ONLY_LETTERS = "ONLY A-Z LETTERS WORK HERE. WRITE: KAISE HO";
+
         readonly SocialLobby s;
         string id = "";
         string who = "";
@@ -847,7 +851,8 @@ namespace WolfArena.UI
             }
             else
             {
-                note.text = REASONS.TryGetValue(why, out string r) ? r : why;
+                note.text = why == "EMPTY" && !string.IsNullOrWhiteSpace(field.Text) ? ONLY_LETTERS
+                    : REASONS.TryGetValue(why, out string r) ? r : why;
                 note.style.color = UiKit.ACCENT;
             }
         }

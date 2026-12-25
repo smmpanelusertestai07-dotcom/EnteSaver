@@ -1,5 +1,21 @@
 # The pages lane (25 Dec): what the results, the rooms, the team and the gun pick have that the Godot game has not, or has
 # otherwise. No Godot source is newly ported here.
+NEW IN UNITY, no Godot source: A COPIED INVITATION IS JOINED AT ONCE
+  scripts/room_list.gd put the first six digits of any copied text into the field and left the password behind; its PASTE and its
+  SEARCH were two small pictures. Now:
+  THE READER         one for all: RoomTexts.ReadShare (Scripts/Server) finds the room's ID and the password in the words of
+                     ShareRoom, whatever stands before or behind them (the page to get the game from); a friend's chat asks it
+                     for the ticket (SocialChat.ReadInvite: the very words alone).
+  PASTE              an invitation, or a room's ID and nothing else, is joined at once with its password (RoomsFlow.JoinInvited);
+                     six digits among other words go into the field; anything else, a longer number too, is refused. The
+                     clipboard is read at the tap only.
+  THE BAR            PASTE and JOIN are words, 100 and 110 wide; JOIN is teal once six digits stand in the field (300, was 330).
+  THE TEAM'S CODE    SHARE beside COPY sends the code with where it goes through the phone's share sheet (SocialTeam.CodeRow,
+                     RoomTexts.ShareTeam), and turns JOIN BY CODE on as COPY does; the keypad's PASTE finds the code in it
+                     (RoomTexts.TeamCodeIn). Under the code: OPEN TO ANYONE WITH THE CODE or YOU ARE ASKED FIRST.
+  THE CHATS          a text without one letter a chat can carry is told so (SocialChat.ONLY_LETTERS), not TYPE A MESSAGE FIRST.
+  Tests: Tests/Server/RoomTextsTests.cs, Tests/UI/RoomListTests.cs, RoomPagesLayoutTests.cs, SocialGroupTests.cs, SocialChatTests.cs,
+  Tests/UI.Hud/HudNetTests.cs.
 NEW IN UNITY, no Godot source: THE GUNS OF THE PICK STAND BY THEIR KIND
   scripts/hud.gd _draw_pick showed the guns in the order of Weapons.PICKABLE over the match (0.9), with an X that sent the choice.
   Now (Scripts/UI.Hud/HudPanels.cs):

@@ -36,6 +36,12 @@ namespace WolfArena.UI
         public const int GROUP_MAX_DEFAULT = 4;
         /// <summary>A member's line where the GROUP CODE would be while the leader's JOIN BY CODE is off.</summary>
         public const string CODE_NOTE = "THE LEADER SHARES THE GROUP CODE";
+        /// <summary>Under the code: whom it lets in (the leader's JOIN BY CODE).</summary>
+        public const string CODE_OPEN = "OPEN TO ANYONE WITH THE CODE", CODE_ASKS = "YOU ARE ASKED FIRST";
+
+        /// <summary>The phone's share sheet, as a custom room's SHARE has it (RoomsEnv.PhoneShare; null: there is none, and no
+        /// SHARE).</summary>
+        public Func<string, bool> ShareText = RoomsEnv.PhoneShare();
         const float SLIDE_S = 0.16f;
         const float SLIDE_PX = 40f;
 
@@ -373,7 +379,13 @@ namespace WolfArena.UI
             head.AddChild(close);
             string code = Link.GroupCode();
             if (code != "" && (leader || Link.CodeOpen()))
+            {
                 panelV.AddChild(CodeRow(code, leader));
+                bool open = Link.CodeOpen();
+                var state = UiKit.Label(open ? CODE_OPEN : CODE_ASKS, 15, open ? UiKit.ACCENT_LINE : UiKit.TEXT_DIM, "bold");
+                state.name = "GroupCodeState";
+                panelV.AddChild(state);
+            }
             else if (!leader)
                 panelV.AddChild(CodeNote());
             for (int i = 0; i < list.Count; i++)
@@ -514,7 +526,9 @@ namespace WolfArena.UI
 
         /// <summary>code_row: the GROUP CODE (GroupCodeRow) in the TEAM panel and on the mode card's TEAM panel: the group's
         /// flag, the code (GroupCode, grouped "12 3456 7890") and COPY (GroupCodeCopy: the bare digits; for the leader or a
-        /// solo it also turns JOIN BY CODE on, since copying means sharing).</summary>
+        /// solo it also turns JOIN BY CODE on, since copying means sharing). On a phone also SHARE (GroupCodeShare, not in Godot):
+        /// the code with where it goes, through the phone's share sheet; a sheet that does not open leaves it on the
+        /// clipboard.</summary>
         public UiPanel CodeRow(string code, bool leader)
         {
             var p = new UiPanel { name = "GroupCodeRow" };
@@ -529,21 +543,36 @@ namespace WolfArena.UI
             v.Alignment = UiBox.AlignmentMode.Center;
             UiLayout.SetSizeFlagsHorizontal(v, UiLayout.SIZE_EXPAND_FILL);
             v.pickingMode = PickingMode.Ignore;
-            v.AddChild(UiKit.Label("GROUP CODE", 11, UiKit.TEXT_DIM, "bold"));
+            v.AddChild(UiKit.Label("GROUP CODE", 14, UiKit.TEXT_DIM, "bold"));
             var l = UiKit.Label(Cloud.CodeDisplay(code), 20, UiKit.ACCENT, "heavy");
             l.name = "GroupCode";
             v.AddChild(l);
             h.AddChild(v);
-            var copy = UiKit.Button("COPY", 13, "dark", new Vector2(UiKit.TOUCH_MIN + 16f, UiKit.TOUCH_MIN));
+            var copy = UiKit.Button("COPY", 16, "dark", new Vector2(UiKit.TOUCH_MIN + 16f, UiKit.TOUCH_MIN));
             copy.name = "GroupCodeCopy";
-            copy.Pressed += () =>
+            void Copy(string text)
             {
-                s.Env.ClipboardSet?.Invoke(code);
+                s.Env.ClipboardSet?.Invoke(text);
                 if (leader)
                     Link.SetCodeJoin(true);
                 s.Toast("GROUP CODE COPIED", leader ? "JOIN BY CODE IS ON" : Cloud.CodeDisplay(code), null);
-            };
+            }
+            copy.Pressed += () => Copy(code);
             h.AddChild(copy);
+            if (ShareText == null)
+                return p;
+            var share = UiKit.Button(RoomTexts.SHARE, 16, "light", new Vector2(100f, UiKit.TOUCH_MIN));
+            share.name = "GroupCodeShare";
+            share.Pressed += () =>
+            {
+                string page = Services.TryGet(out ServerApi api) ? api.UpdateUrl() ?? "" : "";
+                string invite = RoomTexts.ShareTeam(Cloud.CodeDisplay(code), page);
+                if (!ShareText(invite))
+                    Copy(invite);
+                else if (leader)
+                    Link.SetCodeJoin(true);
+            };
+            h.AddChild(share);
             return p;
         }
 
