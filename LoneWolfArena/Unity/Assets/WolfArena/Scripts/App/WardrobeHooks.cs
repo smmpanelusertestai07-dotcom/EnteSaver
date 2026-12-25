@@ -250,11 +250,13 @@ namespace WolfArena.App
                 bone.rotation = Quaternion.AngleAxis((float)rad * Mathf.Rad2Deg, across) * bone.rotation;
         }
 
-        /// <summary>lobby._move_camera(_ward_view()) or (_main_view()).</summary>
+        /// <summary>lobby._move_camera(_ward_view()) or (_main_view()); not as Godot, on the way home he turns to the front again.</summary>
         public void MoveCamera(bool wardrobe)
         {
             Stage.MoveCloser(false);
             Stage.MoveCamera(wardrobe);
+            if (!wardrobe)
+                Stage.TurnToFront();
         }
 
         /// <summary>He turns round once in a dark hall (LobbyStage.InMatch.cs).</summary>

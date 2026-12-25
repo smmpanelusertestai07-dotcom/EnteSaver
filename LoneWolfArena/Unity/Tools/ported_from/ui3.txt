@@ -99,3 +99,7 @@ What six players of a test app saw (25 December):
       plate under it begins too (WarmUpOffer.BESIDE), clear of the wallets and of the letters' button. Godot's hangs in the middle of a
       wide screen, over his face.
   Tests: Tests/UI/LobbyRulesTests.cs (TheSearchTabStandsBesideTheMansHead), LobbyTests.cs.
+  HAND  scripts/lobby.gd _main_view / _move_camera    LobbyStage.Front.cs: while he raises an arm in the lobby the camera goes a little back and
+      up, so that the hand stays in the picture, and comes home slowly; Godot's cuts it off. When WARDROBE closes he turns to the front
+      again in 0.6 s; in Godot he stays as he was turned there.
+  Tests: Tests/App/LobbyStageFrontTests.cs, WardrobeSceneTests.cs.

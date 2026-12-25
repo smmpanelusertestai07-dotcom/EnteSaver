@@ -23,6 +23,7 @@ namespace WolfArena.App
         {
             Turns.Step(delta);
             FadePlate(delta);
+            StepFront(delta);
             Live(Hero);
             foreach (var kv in members)
             {
