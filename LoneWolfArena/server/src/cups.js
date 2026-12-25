@@ -43,7 +43,8 @@ export const CUP = Object.freeze({
   HERE_MS: 15000,            // at the door: asked for the seat so short a time ago (a phone asks every 2 seconds)
   READY_MS: 20000,           // a league: waits for a match (a phone says so every few seconds)
   PLAY_MS: 25 * MINUTE,      // a match without a report so long after it began ended by the server's own fault
-  AGAIN: 2,                  // .. and is played again so often; then the cup is called off, everything back
+  AGAIN: 2,                  // .. and is played again so often; then the cup is called off, everything back (the match for
+                             //    place 3 only ends without a winner: both have the place)
   GAMES: 4,                  // a league: the matches that count
   WIN: 30, ROUND: 1,         // points in tenths: a win 3, a round won .1
   WAITING: 32,               // on the waiting list at most
@@ -104,8 +105,10 @@ export function readReport(g, text) {
   const [a, b] = [of(g.a), of(g.b)];
   if (!a || !b) return { state: 'void', why: 'broken' };
   if (row.reason === VOID) {
-    if (!!a.joined === !!b.joined) return { state: 'void', why: 'broken' };
-    return { state: 'done', win: a.joined ? 0 : 1, ra: 0, rb: 0, oa: 0, ob: 0, why: 'late' };
+    // who waited in the lobby to its end has the match (stayed; a room from before says only who ever came in)
+    const [sa, sb] = [a, b].map((x) => (x.stayed ?? x.joined) === true);
+    if (sa === sb) return { state: 'void', why: 'broken' };
+    return { state: 'done', win: sa ? 0 : 1, ra: 0, rb: 0, oa: 0, ob: 0, why: 'late' };
   }
   const [oa, ob] = [count(a.kills), count(b.kills)];
   const s = Array.isArray(row.scores) && row.scores.length === 2 ? row.scores.map(count) : [oa, ob];
@@ -152,6 +155,8 @@ export function treeOf(players, games) {
     } else if (out.has(a) || out.has(b)) {
       n.win = out.has(a) ? (out.has(b) ? null : b) : a;
       n.lose = out.has(a) ? a : b;
+    } else if (round > 1 && spot === 0 && g && g.state === 'void' && g.again >= CUP.AGAIN) {
+      [n.win, n.lose, n.both] = [null, null, true];       // (the match for place 3 broke too often: both have it)
     }
     return n;
   };
