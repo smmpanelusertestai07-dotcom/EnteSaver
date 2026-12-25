@@ -537,8 +537,8 @@ MOVEMENT (the same step on the room and in FighterMotion)
      then move_and_slide; a landing after a drop of more than FALL_SAFE m hurts (drop - 4) x 12.
      On the room, before it a lying body turns toward the aim as far as it fits, and after it the
      body is kept out of the other fighters and the map (BODIES).
-- move_speed(): RUN 4.05, SPRINT 5.65 (sprinting and stick y > 0.3), a stick under 0.45 walks at
-  WALK 1.85 x deflection / 0.45, CROUCH 2.35, PRONE 1.17, KNOCKED 0.8; x the weapon in hand's
+- move_speed(): RUN 4.05, SPRINT 5.65 (sprinting and stick y > 0.3), a stick under 0.22 walks at
+  WALK 1.85 x deflection / 0.22, CROUCH 2.35, PRONE 1.17, KNOCKED 0.8; x the weapon in hand's
   move_mult, x 0.4 ADS, x the gun's fire_move on a shot's tick and the 11 ticks after it
   (fighter.gd's 0.2 s, counted in ticks: YOUR STATE's "since your last shot" / 1000 x 60, rounded,
   is under 12), x 0.6 healing, 0 while reviving, x the room's speed rule.

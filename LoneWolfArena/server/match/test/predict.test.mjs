@@ -362,7 +362,7 @@ test('the chase: running into one walking ahead, who then runs on (the phone see
   const move = (ph) => {
     const a = ph.welcome.you === 0;
     if (stage === 'wait') return { yaw: EAST, pitch: -0.3, hand: C.GUN };
-    if (stage === 'bump') return { my: a ? 1 : 0.3, yaw: EAST, pitch: -0.3, hand: C.GUN };
+    if (stage === 'bump') return { my: a ? 1 : 0.15, yaw: EAST, pitch: -0.3, hand: C.GUN };
     return { my: 1, yaw: EAST, pitch: -0.3, buttons: BTN.SPRINT, hand: C.GUN };
   };
   for (let s = 0; s < 60 && room.match.phase !== PHASE.FIGHT; s++) play(host, room, phones, 60, move);

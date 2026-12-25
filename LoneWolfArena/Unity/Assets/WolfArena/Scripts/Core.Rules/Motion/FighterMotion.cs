@@ -121,39 +121,42 @@ namespace WolfArena.Core.Rules.Motion
         public const double ACCEL_AIR = 9.0;           // CATCH-UP guns: and in the air
         public const double STICK_DEAD = 0.08;         // CATCH-UP guns: a stick under this stands still
         public const double SPRINT_STICK = 0.3;        // CATCH-UP guns: sprint needs the stick this far, and forward
-        public const double WALK_DEFLECT = 0.45;       // CATCH-UP guns: a lighter push walks
+        public static double WALK_DEFLECT { get; private set; } = 0.22;     // a lighter push walks
 
         /// <summary>For the tests of recorded runs alone: a fighter moves at these speeds until the answer is disposed.</summary>
-        internal static IDisposable Speeds(double run, double sprint, double crouch, double prone, double ads)
+        /// `walkTo`: the push of the stick under which he walked then.
+        internal static IDisposable Speeds(double run, double sprint, double crouch, double prone, double ads, double walkTo = 0.45)
         {
-            var back = new SpeedsBefore(RUN_SPEED, SPRINT_SPEED, CROUCH_SPEED, PRONE_SPEED, ADS_MULT);
-            SetSpeeds(run, sprint, crouch, prone, ads);
+            var back = new SpeedsBefore(RUN_SPEED, SPRINT_SPEED, CROUCH_SPEED, PRONE_SPEED, ADS_MULT, WALK_DEFLECT);
+            SetSpeeds(run, sprint, crouch, prone, ads, walkTo);
             return back;
         }
 
-        static void SetSpeeds(double run, double sprint, double crouch, double prone, double ads)
+        static void SetSpeeds(double run, double sprint, double crouch, double prone, double ads, double walkTo)
         {
             RUN_SPEED = run;
             SPRINT_SPEED = sprint;
             CROUCH_SPEED = crouch;
             PRONE_SPEED = prone;
             ADS_MULT = ads;
+            WALK_DEFLECT = walkTo;
         }
 
         sealed class SpeedsBefore : IDisposable
         {
-            readonly double run, sprint, crouch, prone, ads;
+            readonly double run, sprint, crouch, prone, ads, walkTo;
 
-            internal SpeedsBefore(double run, double sprint, double crouch, double prone, double ads)
+            internal SpeedsBefore(double run, double sprint, double crouch, double prone, double ads, double walkTo)
             {
                 this.run = run;
                 this.sprint = sprint;
                 this.crouch = crouch;
                 this.prone = prone;
                 this.ads = ads;
+                this.walkTo = walkTo;
             }
 
-            public void Dispose() => SetSpeeds(run, sprint, crouch, prone, ads);
+            public void Dispose() => SetSpeeds(run, sprint, crouch, prone, ads, walkTo);
         }
 
         /// <summary>STANCE_TIME: s a change to the stance takes (stance_lock).</summary>

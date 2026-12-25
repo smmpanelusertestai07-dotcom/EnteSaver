@@ -163,7 +163,7 @@ namespace WolfArena.Core.Rules.Combat
                     Reload = 1.6, Pellets = 1, SpreadHip = 0.35, SpreadAds = 0.25, SpreadMove = 0.35, SpreadAir = 0.4,
                     SpreadPerShot = 0.25, SpreadMax = 0.5, SpreadFree = 8, SpreadRecover = 8.5,
                     RecoilV = 0.0, RecoilH = 0.0, RecoilRamp = 0.0, Scope = "reddot", AdsFov = 50.0,
-                    FireMove = 0.76, Equip = 0.45, Assist = 1.0, Crosshair = "ring", Move = 1.0,
+                    FireMove = 0.86, Equip = 0.45, Assist = 1.0, Crosshair = "ring", Move = 1.05,
                     Attach = new[] { "MUZZLE", "FOREGRIP", "STOCK" },
                 },
                 new WeaponDef
@@ -171,16 +171,17 @@ namespace WolfArena.Core.Rules.Combat
                     Id = "smg", Name = "MP40", Class = "SMG", Icon = "weapon_smg", Model = "weapon_smg", Sound = "smg_shot",
                     Damage = 24.0, MinDamage = 9.6, FalloffStart = 10.9, Range = 27.1,
                     HeadMult = 3.8, HeadFarMult = 0.8, LimbMult = 1.0, Pen = 0.1,
-                    Interval = 0.066, Auto = true, Mag = 20, Reserve = 160,
+                    Interval = 0.066, Auto = true, Mag = 28, MagBase = 20, Reserve = 160,
                     Reload = 1.6, Pellets = 1, SpreadHip = 0.7, SpreadAds = 0.504, SpreadMove = 0.3, SpreadAir = 0.4,
                     SpreadPerShot = 0.309, SpreadMax = 0.9, SpreadFree = 10, SpreadRecover = 9.0,
                     RecoilV = 0.0, RecoilH = 0.0, RecoilRamp = 0.0, Scope = "reddot", AdsFov = 56.0,
                     FireMove = 0.85, Equip = 0.38, Assist = 1.15, Crosshair = "ring", Move = 1.16,
+                    Attach = new[] { "MAGAZINE" },
                 },
                 new WeaponDef
                 {
                     Id = "lever", Name = "M1887", Class = "SG", Icon = "weapon_lever", Model = "weapon_lever", Sound = "lever_shot",
-                    Damage = 23.75, MinDamage = 7.125, FalloffStart = 9.4, Range = 23.6,
+                    Damage = 23.75, MinDamage = 7.125, FalloffStart = 8.0, Range = 16.0,
                     HeadMult = 2.2, HeadFarMult = 0.8, LimbMult = 1.0, Pen = 0.08,
                     Interval = 0.332, Auto = false, Mag = 2, Reserve = 24,
                     Reload = 1.7, Pellets = 8, SpreadHip = 2.8, SpreadAds = 2.2, SpreadMove = 1.0, SpreadAir = 1.4,
@@ -300,7 +301,7 @@ namespace WolfArena.Core.Rules.Combat
                 new WeaponDef
                 {
                     Id = "sidearm", Name = "WREN 9", Class = "PISTOL", Icon = "weapon_sidearm", Model = "weapon_sidearm", Sound = "sidearm_shot",
-                    Damage = 23.0, MinDamage = 11.5, FalloffStart = 10.0, Range = 28.0,
+                    Damage = 23.0, MinDamage = 13.0, FalloffStart = 10.0, Range = 44.0,
                     HeadMult = 3.2, HeadFarMult = 1.0, LimbMult = 1.0, Pen = 0.0,
                     Interval = 0.199, Auto = false, Mag = 17, Reserve = 34,
                     Reload = 1.15, Pellets = 1, SpreadHip = 0.5, SpreadAds = 0.385, SpreadMove = 0.3, SpreadAir = 0.4,
