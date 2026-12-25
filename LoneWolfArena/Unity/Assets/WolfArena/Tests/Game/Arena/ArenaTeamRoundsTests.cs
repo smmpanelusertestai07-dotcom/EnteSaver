@@ -750,6 +750,7 @@ namespace WolfArena.Game.Tests
             foreach (int slot in new[] { 1, 5 })
             {
                 var b = (Bot)a.SlotFighter(slot);
+                b.Frozen = false;                   // (its doors are open: behind them it hears nobody, Bot.Wait.cs)
                 for (int by = 0; by < 8; by++)
                 {
                     if (by == slot)
