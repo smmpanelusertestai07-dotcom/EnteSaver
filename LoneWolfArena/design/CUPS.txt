@@ -58,8 +58,9 @@ STEPS     whoever comes pushes a cup forward: a player's call, a match's report,
   that is cut off never happened.
 
 BOOK      cup_book, one row for every coin moved: in, back, house, prize. When a cup is over in = back + house + prize.
-  tools/check_cups.sql checks all of it. (tools/check_money.sql knows no cups: once a cup had an entry, its coins_off is minus
-  what the cups hold and what the game kept.)
+  tools/check_cups.sql checks all of it. (tools/check_money.sql also reads a database without cups and so knows none: once a cup
+  had an entry, its coins_off is minus what the cups hold and what the game kept.) test/cup_money.test.mjs plays whole evenings,
+  every call made twice at the same moment, and reads both after every step.
 
 HOW IT PAYS (server/src/prize.js; test/prize.test.mjs)
   in       the entries that were really taken

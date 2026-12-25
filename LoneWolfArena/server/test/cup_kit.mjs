@@ -73,7 +73,7 @@ export function cupWorld(cfg = {}, vars = {}) {
     const res = await worker.fetch(new Request('http://wa.test/v1/match/report', { method: 'POST', headers: s.headers, body: s.body }), env);
     return { status: res.status, ...(await res.json()) };
   };
-  /** The host's signed report of the room `gid` plays in. o: {win (0, 1, -1), kills: [a, b], scores, reason, joined, left, damage, host, key} */
+  /** The host's signed report of the room `gid` plays in. o: {win (0, 1, -1), kills: [a, b], scores, reason, joined, left, stayed, damage, host, key} */
   w.report = async (gid, o = {}) => {
     const g = q1(env, 'SELECT * FROM cup_games WHERE gid = ?', gid);
     const kills = o.kills ?? (o.win === 1 ? [2, 5] : o.win === 0 ? [5, 2] : [3, 3]);
@@ -82,7 +82,7 @@ export function cupWorld(cfg = {}, vars = {}) {
       ...(o.scores ? { scores: o.scores } : {}),
       players: [g.a, g.b].map((account, slot) => ({
         slot, team: slot, kills: kills[slot], deaths: kills[1 - slot], damage: o.damage?.[slot] ?? kills[slot] * 200, headshots: 0, flags: 0,
-        account, joined: o.joined?.[slot] ?? true, left: o.left?.[slot] ?? false, counts: {}, measures: { enc: 0, r: [0, 0], s: [0, 0], h: [0, 0], a: [0, 0] },
+        account, joined: o.joined?.[slot] ?? true, left: o.left?.[slot] ?? false, ...(o.stayed ? { stayed: o.stayed[slot] } : {}), counts: {}, measures: { enc: 0, r: [0, 0], s: [0, 0], h: [0, 0], a: [0, 0] },
       })),
     };
     return w.hostSays(row, o);
