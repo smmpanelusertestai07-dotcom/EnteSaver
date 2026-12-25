@@ -375,6 +375,7 @@ namespace WolfArena.Game
             }
             else if (bodyRenderer.enabled == gone)
                 bodyRenderer.enabled = !gone;
+            ThinOthers();
         }
 
         /// <summary>

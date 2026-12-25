@@ -2,7 +2,8 @@
 // where a player lost sight of himself: out of the door of the own yard along its right side, with the back to a wall, in the
 // corner of a hall, in the open container and out of it, and firing beside a crate. Each is walked on the map's own colliders,
 // picture by picture; the camera that hung at the end of the aim's arm (HitLength: the Godot game's, unchanged for the shots) is
-// measured in the same walk, so the numbers written out are BEFORE and AFTER.
+// measured in the same walk, so the numbers written out are BEFORE and AFTER. And the view of who watches (PlayerCamera.Out.cs)
+// at such places: behind the watched man, far enough from him, never in a wall and never in bags.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -263,9 +264,9 @@ namespace WolfArena.Game.Tests
         }
 
         // a box standing on the ground (Unity's places)
-        GameObject Box(Vector3 centre, Vector3 size)
+        GameObject Box(Vector3 centre, Vector3 size, int layer = Layers.World)
         {
-            var go = new GameObject("CameraAtWallsTests box") { layer = Layers.World };
+            var go = new GameObject("CameraAtWallsTests box") { layer = layer };
             made.Add(go);
             go.transform.position = centre;
             go.AddComponent<BoxCollider>().size = size;
@@ -490,6 +491,233 @@ namespace WolfArena.Game.Tests
                 }
             }
             QuietFrame.AllocatesNothing(Walk, "a walk along the walls");
+        }
+
+        // ---- the view of who watches (PlayerCamera.Out.cs) hangs on the same arm ----
+
+        const float DT = 1f / 30f;
+        const double EYE = 1.6;
+
+        // the watched man stands at `feet` and looks along `yaw` (Godot radians) for `s` seconds; every picture of it is asked `each`
+        static void Watch(PlayerCamera rig, Vector3 feet, double yaw, float s, bool cut, Action each = null)
+        {
+            for (int i = 0; i * DT < s; i++)
+            {
+                rig.Out(feet, EYE, yaw, 0.0, true, cut && i == 0, true, DT);
+                each?.Invoke();
+            }
+        }
+
+        static void SeesHim(PlayerCamera rig, Vector3 feet, string what)
+        {
+            Vector3 lens = rig.Camera.transform.position, head = feet + Vector3.up * (float)EYE;
+            Assert.That(Physics.CheckSphere(lens, 0.06f, Layers.CamMask), Is.False, what + ": the lens is in the open, at " + lens);
+            Assert.That(Physics.Linecast(head, lens, Layers.CamMask), Is.False, what + ": nothing between his head and the lens");
+        }
+
+        // the most room there is for a ball at his head in any direction that is not steep
+        static float Room(Vector3 feet)
+        {
+            float most = 0f;
+            Vector3 from = feet + Vector3.up * (float)EYE;
+            for (int a = 0; a < 360; a += 15)
+                for (int up = 0; up <= 45; up += 15)
+                {
+                    Vector3 way = Quaternion.Euler(-up, a, 0f) * Vector3.forward;
+                    most = Mathf.Max(most, Physics.SphereCast(from, 0.2f, way, out RaycastHit hit, 4f, Layers.CamMask) ? hit.distance : 4f);
+                }
+            return most;
+        }
+
+        [Test]
+        public void TheWatchedManWithHisBackToAWallOrToBagsIsSeenFromFarEnough([Values(false, true)] bool online,
+            [Values(2f, 9f)] float high, [Values(0.05f, 0.3f, 1f)] float gap)
+        {
+            scene.SetActive(false);
+            int layer = high < 3f ? Layers.Shield : Layers.World;
+            Box(new Vector3(0f, high * 0.5f, -0.4f - gap - 0.2f), new Vector3(high < 3f ? 3.5f : 40f, high, 0.4f), layer);
+            PlayerCamera rig = NewRig(online);
+            Watch(rig, Vector3.zero, 0.0, 0.01f, true);
+            SeesHim(rig, Vector3.zero, "the cut");
+            Assert.That(rig.DrawnLength, Is.GreaterThanOrEqualTo(PlayerCamera.WATCH_ROOM), "with the first picture");
+            Vector3 at = rig.Camera.transform.position;
+            Quaternion turn = rig.Camera.transform.rotation;
+            Watch(rig, Vector3.zero, 0.0, 2f, false, () =>
+            {
+                Assert.That(Vector3.Distance(rig.Camera.transform.position, at), Is.LessThan(0.01f), "then it is still");
+                Assert.That(Quaternion.Angle(rig.Camera.transform.rotation, turn), Is.LessThan(0.2f));
+            });
+        }
+
+        [Test]
+        public void TheWatchedManWalksBackToAWallAndTheViewSwingsOverCalmly([Values(30, 60)] int pictures, [Values(false, true)] bool online)
+        {
+            float dt = 1f / pictures;
+            scene.SetActive(false);
+            Box(new Vector3(0f, 4.5f, -3f), new Vector3(40f, 9f, 0.4f));
+            PlayerCamera rig = NewRig(online);
+            Watch(rig, new Vector3(0f, 0f, 4f), 0.0, 0.5f, true);
+            Assert.That(rig.DrawnLength, Is.EqualTo(PlayerCamera.CAM_DIST).Within(1e-3f), "room: behind his shoulder");
+            Vector3 at = rig.Camera.transform.position;
+            Quaternion turn = rig.Camera.transform.rotation;
+            float z = 4f, step = 0f, swing = 0f, shut = 0f, longest = 0f;
+            for (int i = 0; i * dt < 5f; i++)
+            {
+                z = Mathf.Max(z - 3.6f * dt, -2.35f);
+                var feet = new Vector3(0f, 0f, z);
+                rig.Out(feet, EYE, 0.0, 0.0, true, false, true, dt);
+                SeesHim(rig, feet, "at " + z);
+                step = Mathf.Max(step, Vector3.Distance(rig.Camera.transform.position, at));
+                swing = Mathf.Max(swing, Quaternion.Angle(rig.Camera.transform.rotation, turn));
+                at = rig.Camera.transform.position;
+                turn = rig.Camera.transform.rotation;
+                shut = rig.DrawnLength < PlayerCamera.WATCH_ROOM ? shut + dt : 0f;
+                longest = Mathf.Max(longest, shut);
+            }
+            TestContext.WriteLine($"{pictures} pictures a second{(online ? ", online" : "")}: at most {step:0.00} m and {swing:0.0} degrees a picture; nearer than {PlayerCamera.WATCH_ROOM} m for {longest:0.00} s");
+            Assert.That(step, Is.LessThan(0.4f), "no jump");
+            Assert.That(swing, Is.LessThan(pictures == 30 ? 12f : 6.5f));
+            Assert.That(longest, Is.LessThan(0.62f));
+            Assert.That(rig.DrawnLength, Is.GreaterThanOrEqualTo(PlayerCamera.WATCH_ROOM));
+            // and away from it again: behind his shoulder
+            Watch(rig, new Vector3(0f, 0f, 3f), 0.0, 2f, false);
+            Assert.That(Vector3.Angle(rig.Camera.transform.forward, Quaternion.Euler(6f, 0f, 0f) * Vector3.forward), Is.LessThan(0.5f), "along his aim again");
+        }
+
+        [Test]
+        public void AlongARowOfPillarsTheViewDoesNotSwingToAndFro([Values(false, true)] bool online)
+        {
+            const float Dt = 1f / 60f;
+            scene.SetActive(false);
+            for (int i = -6; i <= 6; i++)
+                Box(new Vector3(i * 2.4f, 1.5f, -1.1f), new Vector3(1.2f, 3f, 0.3f));
+            PlayerCamera rig = NewRig(online);
+            Watch(rig, new Vector3(-12f, 0f, 0f), 0.0, 0.5f, true);
+            Vector3 aim = Quaternion.Euler(6f, 0f, 0f) * Vector3.forward;
+            float was = Vector3.Angle(rig.Camera.transform.forward, aim), since = 0f, most = 0f;
+            int goes = 0, swings = 0;
+            for (float t = 0f; t < 6f; t += Dt)
+            {
+                rig.Out(new Vector3(-12f + 4f * t, 0f, 0f), EYE, 0.0, 0.0, true, false, true, Dt);
+                float off = Vector3.Angle(rig.Camera.transform.forward, aim);
+                int now = off > was + 0.1f ? 1 : off < was - 0.1f ? -1 : goes;
+                if (now != goes)
+                {
+                    if (goes > 0)
+                        Assert.That(t - since, Is.GreaterThan(0.48f), "it comes back at once, after " + t + " s");
+                    goes = now;
+                    since = t;
+                    swings++;
+                }
+                was = off;
+                most = Mathf.Max(most, off);
+            }
+            TestContext.WriteLine($"{swings} swings in 6 s, up to {most:0} degrees");
+            Assert.That(swings, Is.InRange(1, 3), "it looks past the pillars, and stays there");
+        }
+
+        // (Godot's x and z, how high, where to look: the ground's degrees, 0 = +x, 90 = +z)
+        static readonly (string Name, float X, float Y, float Z)[] STANDS =
+        {
+            ("in the open container, at its closed end", -11.6f, 0.12f, -8.7f), ("in its middle", -9.2f, 0.12f, -8.7f),
+            ("at its mouth", -6.6f, 0.12f, -8.7f), ("on the ramp", -8.6f, 1.55f, 2.75f),
+            ("high on the ramp, under the roof's edge", -7.2f, 2.3f, 2.75f), ("on the container's roof", -5.5f, 2.6f, 0f),
+            ("between the crates", -9.9f, 0f, -4f), ("in the corner of the hall", -20.4f, 0f, -11.5f), ("in the gate", -21.3f, 0f, 2.4f),
+        };
+
+        [Test]
+        public void WhereverTheWatchedManStandsHeIsSeen([Values(false, true)] bool online)
+        {
+            foreach ((string name, float x, float y, float z) in STANDS)
+            {
+                var feet = new Vector3(x, y, -z);
+                float room = Room(feet);
+                for (int a = 0; a < 360; a += 45)
+                {
+                    PlayerCamera rig = NewRig(online);
+                    double yaw = -(90.0 + a) * Math.PI / 180.0;
+                    Watch(rig, feet, yaw, 1f, true, () => SeesHim(rig, feet, name + ", looking " + a));
+                    TestContext.WriteLine($"{name}, looking {a}: {rig.DrawnLength:0.00} m away (room {room:0.00})");
+                    Assert.That(rig.DrawnLength, Is.GreaterThanOrEqualTo(Mathf.Min(PlayerCamera.WATCH_ROOM, room - 0.35f)), name + ", looking " + a);
+                    Object.DestroyImmediate(rig.Camera.gameObject);
+                }
+            }
+        }
+
+        [Test]
+        public void TheWatchedManGoesRoundACornerAndTheCameraDoesNotGoThroughIt([Values(false, true)] bool online)
+        {
+            // from behind the open container round its corner, at a run
+            PlayerCamera rig = NewRig(online);
+            var way = new[] { new Vector3(-5.3f, 0f, 11.4f), new Vector3(-5.3f, 0f, 6.4f), new Vector3(-11f, 0f, 6.4f) };
+            Watch(rig, way[0], Math.PI, 0.5f, true);
+            for (int leg = 0; leg < 2; leg++)
+                for (float t = 0f; t < 1f; t += 5.6f * DT / Vector3.Distance(way[leg], way[leg + 1]))
+                {
+                    Vector3 feet = Vector3.Lerp(way[leg], way[leg + 1], t);
+                    rig.Out(feet, EYE, leg == 0 ? Math.PI : Math.PI * 0.5, 0.0, true, false, true, DT);
+                    Assert.That(Physics.CheckSphere(rig.Camera.transform.position, 0.06f, Layers.CamMask), Is.False, "the lens is in the open at " + feet);
+                }
+        }
+
+        [Test]
+        public void AnotherManToWatchIsOneCutAndThenStill([Values(false, true)] bool online)
+        {
+            PlayerCamera rig = NewRig(online);
+            Watch(rig, new Vector3(-9.2f, 0.12f, 8.7f), 0.0, 0.7f, true);
+            var other = new Vector3(0f, 0f, 4f);
+            Watch(rig, other, 1.2, 0.01f, true);
+            Vector3 at = rig.Camera.transform.position;
+            Quaternion turn = rig.Camera.transform.rotation;
+            Assert.That(rig.DrawnLength, Is.EqualTo(PlayerCamera.CAM_DIST).Within(1e-3f));
+            Watch(rig, other, 1.2, 1f, false, () =>
+            {
+                Assert.That(Vector3.Distance(rig.Camera.transform.position, at), Is.LessThan(1e-3f));
+                Assert.That(Quaternion.Angle(rig.Camera.transform.rotation, turn), Is.LessThan(0.01f));
+            });
+        }
+
+        [Test]
+        public void WhoIsNearTheLensIsThinnedAndWholeInOnesOwnViewAgain()
+        {
+            scene.SetActive(false);
+            PlayerCamera rig = NewRig(true);
+            CharacterModel Man(Vector3 at)
+            {
+                var go = new GameObject("CameraAtWallsTests man");
+                made.Add(go);
+                go.transform.position = at;
+                CharacterModel m = CharacterModel.Create(go.transform, "default");
+                men.Add(m);
+                return m;
+            }
+            Watch(rig, Vector3.zero, 0.0, 0.1f, true);
+            Vector3 lens = rig.Camera.transform.position;
+            CharacterModel passes = Man(new Vector3(lens.x, 0f, lens.z + 0.8f)), far = Man(new Vector3(6f, 0f, 6f));
+            Material[] own = passes.BodyRenderer.sharedMaterials;
+            for (int i = 0; i < 20; i++)
+            {
+                rig.Out(Vector3.zero, EYE, 0.0, 0.0, true, false, true, DT);
+                rig.ThinWatched(passes);
+                rig.ThinWatched(far);
+            }
+            Assert.That(passes.IsThinned, Is.True);
+            Assert.That(passes.BodyRenderer.sharedMaterial.shader.name, Is.EqualTo("WolfArena/Thinned"));
+            Assert.That(far.IsThinned, Is.False);
+            QuietFrame.AllocatesNothing(() =>
+            {
+                for (int i = 0; i < 30; i++)
+                {
+                    rig.Out(Vector3.zero, EYE, 0.0, 0.0, true, false, true, DT);
+                    rig.ThinWatched(passes);
+                    rig.ThinWatched(far);
+                }
+            }, "a picture of who watches");
+            rig.Follow(Vector3.zero, PlayerCamera.CAM_HEIGHT, 0.0, 0.0, false, false, DT);
+            Assert.That(rig.OutView, Is.False);
+            rig.ThinWatched(passes);
+            Assert.That(passes.IsThinned, Is.False);
+            Assert.That(passes.BodyRenderer.sharedMaterials, Is.EqualTo(own), "his own materials");
         }
     }
 }

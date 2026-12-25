@@ -145,21 +145,6 @@ namespace WolfArena.Game
             Camera.transform.position = springOrigin + springBack * DrawnLength;
         }
 
-        // the watcher's and the fallen's view (PlayerCamera.Out.cs) hangs where its sweep says; the next picture starts from there
-        void HangAsSwept()
-        {
-            pulled = Mathf.Max(springLength - hitLength, 0f);
-            DrawnLength = hitLength;
-            ShoulderIn = false;
-            inSpeed = outSpeed = letPass = 0f;
-            rigSpeed = Vector3.zero;
-            yawSpeed = pitchSpeed = 0.0;
-            hungRig = rigPosition;
-            hungYaw = armYaw;
-            hungPitch = armPitch;
-            hung = true;
-        }
-
         // the run and the turn since the picture before; false for a cut (the first picture, a place far away, a view all
         // round, a frame that ends every ease): the arm is at rest there at once
         bool Moved(float delta)

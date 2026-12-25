@@ -13,6 +13,23 @@ namespace WolfArena.Game
         /// </summary>
         public const float COVER_GAP = 0.06f;
 
+        bool othersThinned;                        // the last picture was one of who watches
+
+        // while he watches: the men near the lens (PlayerCamera.ThinWatched), whole again with the first picture of his own view
+        void ThinOthers()
+        {
+            if (!Rig.OutView && !othersThinned)
+                return;
+            othersThinned = Rig.OutView;
+            var fighters = InPlay;
+            for (int i = 0; i < fighters.Count; i++)
+            {
+                CharacterModel man = fighters[i] != null && fighters[i] != this ? fighters[i].Model : null;
+                if (man != null)
+                    Rig.ThinWatched(man);
+            }
+        }
+
         /// <summary>
         /// player.gd knock(by, headshot): team modes: knocked down (FighterBase.Knock): the item in hand goes away, FIRE
         /// lets go, no first shot waits, no scope hold.

@@ -298,6 +298,7 @@ namespace WolfArena.Game.Online
         /// (Player.Draw); out of the round, the fall is shown.
         public void Fade()
         {
+            ThinOthers(Arena != null && Arena.Controls != null && Arena.Controls.Eye != null ? Arena.Controls.Eye.Rig : null);
             Puppet p = ownSlot >= 0 ? puppets[ownSlot] : null;
             MatchSession session = Arena != null ? Arena.Session : null;
             MatchClient client = session != null ? session.Client : null;
@@ -320,6 +321,19 @@ namespace WolfArena.Game.Online
                 return;
             p.Hidden = gone;
             Visible?.Invoke(p.Model, !gone);
+        }
+
+        bool othersThinned;                         // the last frame's view was one of who watches
+
+        // while the player watches: the men near the lens, as offline (Player.ThinOthers)
+        void ThinOthers(PlayerCamera rig)
+        {
+            if (rig == null || !rig.OutView && !othersThinned)
+                return;
+            othersThinned = rig.OutView;
+            for (int s = 0; s < Ids; s++)
+                if (s != ownSlot && puppets[s] != null && puppets[s].Shown && puppets[s].Model is CharacterModel man)
+                    rig.ThinWatched(man);
         }
 
         /// One frame of `delta` seconds (Update's; the tests call it): every other fighter the room shows now, and the
