@@ -126,6 +126,9 @@ namespace WolfArena.UI
                 cap.style.color = b.HeroStyle == "dark" || (b.Disabled && b.HeroStyle != "light") ? TEXT : INK;
         }
 
+        /// <summary>The big button's style that only PLAY has (PlayPlate): a brighter teal than every other button's.</summary>
+        public const string HERO_PLAY = "play";
+
         /// <summary>How much of the big button's height its water takes, and how long the water needs for one wave to pass (s).</summary>
         public const double HERO_WATER = 0.2, HERO_WAVE_S = 6.0;
 
@@ -140,7 +143,7 @@ namespace WolfArena.UI
 
         /// <summary>
         /// The big button's plate for a button of `size`, into `ci`: the plate in one colour (the teal one is lit from above:
-        /// ACCENT_TOP at its upper edge, ACCENT where the water stands), the water at its foot (the
+        /// ACCENT_TOP at its upper edge, ACCENT where the water stands; PLAY's, HERO_PLAY, in its own brighter teal), the water at its foot (the
         /// plate's darker tone under a wave that wanders slowly to the right), the thin light line of the wave, the outline.
         /// Pressed it is darker, disabled darker still and its water stands.
         /// </summary>
@@ -152,11 +155,12 @@ namespace WolfArena.UI
                 DrawWorn(ci, size);
                 return;
             }
-            Color plate = style == "light" ? LIGHT : style == "dark" ? UiColor.WithAlpha(CARD, 0.95f) : ACCENT;
-            Color water = style == "light" ? UiColor.Darkened(LIGHT, 0.16f) : style == "dark" ? UiColor.WithAlpha(INK, 0.95f) : ACCENT_EDGE;
-            Color line = style == "light" ? UiColor.WithAlpha(INK, 0.35f) : ACCENT_LINE;
-            bool lit = style == "primary";
-            Color top = lit ? ACCENT_TOP : plate;
+            // (a PLAY that cannot be pressed is as quiet as any other: the cream word on it reads)
+            bool play = style == HERO_PLAY && !b.Disabled, lit = style == HERO_PLAY || style == "primary";
+            Color plate = style == "light" ? LIGHT : style == "dark" ? UiColor.WithAlpha(CARD, 0.95f) : play ? Palette.Play : ACCENT;
+            Color water = style == "light" ? UiColor.Darkened(LIGHT, 0.16f) : style == "dark" ? UiColor.WithAlpha(INK, 0.95f) : play ? Palette.PlayFoot : ACCENT_EDGE;
+            Color line = style == "light" ? UiColor.WithAlpha(INK, 0.35f) : play ? Palette.PlayLine : ACCENT_LINE;
+            Color top = play ? Palette.PlayTop : lit ? ACCENT_TOP : plate;
             if (b.Disabled)
             {
                 plate = UiColor.Darkened(plate, 0.35f);
@@ -174,7 +178,7 @@ namespace WolfArena.UI
             HeroPoints(r, HeroCut(size.y), heroPts);
             if (lit)
             {
-                // (one slope over the whole plate that is ACCENT at the water's height: the same colour in every triangle of it)
+                // (one slope over the whole plate that has the plate's colour at the water's height: the same in every triangle of it)
                 float level = size.y * (float)(1.0 - HERO_WATER);
                 for (int i = 0; i < 5; i++) heroCols[i] = Color.LerpUnclamped(top, plate, heroPts[i].y / level);
                 ci.DrawPolygon(heroPts, heroCols);

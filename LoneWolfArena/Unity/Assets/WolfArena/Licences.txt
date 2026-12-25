@@ -401,7 +401,8 @@ Resources/Art/Textures/window_view.png (the river and the palms outside the hall
 Resources/Art/Look/results_place.jpg (the hall behind the results' hero) and, by the same script,
 Resources/Art/UI/lobby_skyline.png
   Made for this game with Tools/look/monsoon_hall.py, December 2026: a place of our own, built by the script and rendered with
-  Blender: ours. No photo, picture or model of others goes in.
+  Blender (the skyline: its clouds; the works before them are painted by Tools/look/yard_card.py): ours. No photo, picture or
+  model of others goes in.
 
 Resources/Art/Look/duel.jpg, squad.jpg and practice.jpg, Resources/Art/UI/keyart_clean.jpg and mode_lonewolf.jpg (the large
 pictures of the modes, of the first page and of the loading page)

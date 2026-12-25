@@ -4,8 +4,9 @@
 # Views:
 #   result  the goods hall behind the results' hero (Resources/Art/Look/results_place.jpg, 1600, 28), seen by the hero's own
 #           camera (Screens/Results/HeroView.cs), so that he stands on its floor
-#   yard    the card behind the lobby's stage (Resources/Art/UI/lobby_skyline.png, 2048, 20), seen by the lobby's camera; its
-#           upper edge and its sides fade into the stage's own sky
+#   yard    the card behind the lobby's stage (Resources/Art/UI/lobby_skyline.png, 2048, 6), seen by the lobby's camera: the clouds
+#           alone come from here (they stand beside it as <out>.clouds.png); their evening's colours, the works before them and the
+#           card's soft edges are painted by yard_card.py, the last step
 #   key     the same hall from deeper inside, a player on its wet floor looking out into the light (1920, 20): the first picture
 #           of the log-in. The app shows our four people there now, painted (Tools/ported_from/look.txt, THE PICTURES OF THE MODES)
 #   duel    two players facing each other in that hall (1600, 20): the first picture of the 1 VS 1, painted anew likewise
@@ -35,11 +36,9 @@ def srgb(hexa, k=1.0):
 SUN_AZ = math.radians(40 if view == "yard" else 24)     # to the right of straight ahead (the lobby's sun: LobbyStage.SUN_TOWARD)
 SUN_EL = math.radians(8)
 FOG = srgb("93A5A6")
-FOG_WARM = srgb("D9C3A6") if view == "yard" else srgb("F0BE8C")
-WARM_FROM = 0.45 if view == "yard" else 0.86            # how far from the sun the haze starts to take its warmth (a cosine)
-FAR_FOG = 0.0098 if view == "yard" else 0.0085
-FOG_FROM = 92.0 if view == "yard" else 0.0              # m from the camera: the haze of the yard's card begins just before its first row
-MIST = 3.2 if view == "yard" else 0.0                   # m: mist that lies on the water, thinner with the height
+FOG_WARM = srgb("F0BE8C")
+WARM_FROM = 0.86                                        # how far from the sun the haze starts to take its warmth (a cosine)
+FAR_FOG = 0.0085
 
 
 # ------------------------------------------------------------------ the sky: slate clouds over one warm band
@@ -214,19 +213,7 @@ def material(name, colour, rough=0.8, metal=0.0, paint=None, sheet=0.0, dirt=0.3
     far = n.new("ShaderNodeMath")
     far.operation = "MULTIPLY"
     far.inputs[1].default_value = -fog
-    if FOG_FROM:
-        past = n.new("ShaderNodeMath")
-        past.operation = "SUBTRACT"
-        past.use_clamp = False
-        past.inputs[1].default_value = FOG_FROM
-        l.new(d.outputs["Ray Length"], past.inputs[0])
-        over = n.new("ShaderNodeMath")
-        over.operation = "MAXIMUM"
-        over.inputs[1].default_value = 0.0
-        l.new(past.outputs[0], over.inputs[0])
-        l.new(over.outputs[0], far.inputs[0])
-    else:
-        l.new(d.outputs["Ray Length"], far.inputs[0])
+    l.new(d.outputs["Ray Length"], far.inputs[0])
     ex = n.new("ShaderNodeMath")
     ex.operation = "EXPONENT"
     l.new(far.outputs[0], ex.inputs[0])
@@ -235,27 +222,6 @@ def material(name, colour, rough=0.8, metal=0.0, paint=None, sheet=0.0, dirt=0.3
     inv.inputs[0].default_value = 1.0
     l.new(ex.outputs[0], inv.inputs[1])
     amount = inv.outputs[0]
-    if MIST:
-        s = n.new("ShaderNodeSeparateXYZ")
-        l.new(pos.outputs["Position"], s.inputs[0])
-        low = ramp(s.outputs[2], 0.0, MIST, 1.0, 0.0)
-        thick = n.new("ShaderNodeMath")
-        thick.operation = "MULTIPLY"
-        l.new(low, thick.inputs[0])
-        l.new(low, thick.inputs[1])
-        clear = n.new("ShaderNodeMath")
-        clear.operation = "MULTIPLY_ADD"                # what the mist leaves of the clear part
-        clear.inputs[1].default_value, clear.inputs[2].default_value = -0.9, 1.0
-        l.new(thick.outputs[0], clear.inputs[0])
-        left = n.new("ShaderNodeMath")
-        left.operation = "MULTIPLY"
-        l.new(ex.outputs[0], left.inputs[0])
-        l.new(clear.outputs[0], left.inputs[1])
-        both = n.new("ShaderNodeMath")
-        both.operation = "SUBTRACT"
-        both.inputs[0].default_value = 1.0
-        l.new(left.outputs[0], both.inputs[1])
-        amount = both.outputs[0]
     # the haze takes the warm light toward the sun
     inc = n.new("ShaderNodeVectorMath")
     inc.operation = "DOT_PRODUCT"
@@ -615,25 +581,8 @@ def outside():
     far = material("Far", "6B6F6A", 0.9, fog=FAR_FOG, dirt=0.3)
     brick = material("FarBrick", "96685A", 0.9, fog=FAR_FOG, dirt=0.3)
     roof = material("FarRoof", "55656A", 0.7, 0.2, fog=FAR_FOG, dirt=0.3)
-    leaf = material("Leaf", "4D6350", 0.9, fog=FAR_FOG, dirt=0.2, leaves=1.1 if view == "yard" else 2.2)
+    leaf = material("Leaf", "4D6350", 0.9, fog=FAR_FOG, dirt=0.2, leaves=2.2)
     pole = material("Pole", "4F5652", 0.8, fog=FAR_FOG, dirt=0.3)
-    if view == "yard":                          # (all beyond the 99 m where the lobby's card stands)
-        water(94, -0.2)
-        for x, y, w, h, teeth, mat in ((-66, 150, 74, 9.0, 7, brick), (24, 200, 104, 11.0, 10, far), (112, 146, 56, 9.5, 5, brick),
-                                       (-150, 215, 90, 12.0, 8, far), (190, 220, 90, 12.0, 8, far)):
-            works(x, y, w, 20, h, teeth, mat, roof)
-        stack(-26, 168, 32, 2.3, brick)
-        stack(70, 214, 34, 2.6, far)
-        stack(-112, 170, 25, 2.0, brick)
-        tank(52, 138, 14, 7.0, far)
-        for x, y, h, r in ((-96, 124, 13, 7), (-86, 130, 10, 6), (-47, 138, 11, 6), (-10, 150, 12, 7), (6, 144, 9.5, 5.5), (36, 132, 11, 6),
-                           (80, 128, 13, 7), (90, 134, 10, 6), (140, 130, 13, 8), (-134, 140, 13, 8), (-30, 240, 17, 12), (120, 250, 17, 12)):
-            tree(x, y, h, r, pole, leaf)
-        for x, y, h, lean in ((-40, 112, 15, 0.10), (-45.5, 116, 12.5, -0.08), (22, 118, 15, -0.09), (27, 122, 12, 0.06), (98, 114, 15.5, 0.08),
-                              (-78, 118, 14, 0.05)):
-            palm(x, y, h, lean, pole, leaf)
-        wires([(-104, 106), (-62, 109), (-20, 112), (22, 115), (64, 118), (106, 121), (148, 124)], 10.5, pole)
-        return
     water(OPEN, -0.55)
     works(-26, 74, 30, 14, 5.2, 5, brick, roof)
     works(12, 96, 44, 16, 5.0, 7, far, roof)
@@ -769,10 +718,10 @@ def camera():
 
 
 sky()
-if view != "yard":
+if view != "yard":                      # (the yard's works are painted: yard_card.py)
     hall()
     goods()
-outside()
+    outside()
 if view == "key":
     player(-1.62, -4.55, 42.0, 0.6)
 if view == "duel":                      # across the camera's way, 3.8 m apart, both turned to it a little
@@ -784,7 +733,7 @@ r = scene.render
 r.engine = "CYCLES"
 r.resolution_x, r.resolution_y = width, int(round(width / aspect))
 r.resolution_percentage = 100
-r.filepath = out if view == "yard" else out.rsplit(".", 1)[0] + ".raw.png"
+r.filepath = out.rsplit(".", 1)[0] + (".clouds.png" if view == "yard" else ".raw.png")
 r.image_settings.file_format = "PNG"
 cy = scene.cycles
 cy.samples = samples
@@ -802,18 +751,17 @@ scene.view_settings.exposure = 0.45
 bpy.ops.render.render(write_still=True)
 raw = bpy.data.images.load(r.filepath)
 if view == "yard":
-    # the edges fade out: the upper sixth into the stage's sky, the sides over 3 %
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import yard_card
     w, h = raw.size
     px = np.empty(w * h * 4, np.float32)
     raw.pixels.foreach_get(px)
-    px = px.reshape(h, w, 4)                    # (rows from the bottom up)
-    up = np.clip((h - 1 - np.arange(h)) / (h / 6.0), 0.0, 1.0)
-    side = np.clip(np.minimum(np.arange(w), w - 1 - np.arange(w)) / (w * 0.03), 0.0, 1.0)
-    fade = np.minimum(up[:, None], side[None, :])
-    px[..., 3] = fade * fade * (3.0 - 2.0 * fade)
-    raw.pixels.foreach_set(px.ravel())
-    raw.filepath_raw, raw.file_format = out, "PNG"
-    raw.save()
+    card = yard_card.paint(px.reshape(h, w, 4)[::-1, :, :3])        # (Blender's rows go from the bottom up)
+    done = bpy.data.images.new("Card", w, h, alpha=True)
+    done.alpha_mode = "STRAIGHT"
+    done.pixels.foreach_set(card[::-1].astype(np.float32).ravel())
+    done.filepath_raw, done.file_format = out, "PNG"
+    done.save()
 else:
     r.image_settings.file_format = "JPEG"
     r.image_settings.quality = 88

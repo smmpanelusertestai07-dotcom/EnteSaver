@@ -27,9 +27,10 @@ namespace WolfArena.App
     /// of its own: LobbyLook (the world shaders draw them, as a map's look), on while the stage is built; the key light's
     /// shadow follows the graphics level (SetQuality). The glow from MEDIUM up is Game/World/GlowPass.cs (by the look's
     /// level). The stage's MSAA steps are LobbyEntry's (ApplyQuality).
-    /// Its colours are the game's own and not lobby.gd's (Tools/ported_from/look.txt, THE LOBBY'S YARD): a yard in the monsoon,
-    /// slate clouds over one warm band, the ground wet and dark, the stacks in worn paint with their shadow under them, one
-    /// lamp, the works in the haze behind.
+    /// Its colours are the game's own and not lobby.gd's (Tools/ported_from/look.txt, THE LOBBY'S YARD): a yard on a clear
+    /// evening of the monsoon, a deep blue sky with lit clouds over one warm band, the ground wet and dark with the sky's blue
+    /// in it, the stacks in strong paint with their shadow under them, one lamp, the works with their lit windows behind, and
+    /// near him an open container with its lamp on (LobbyStage.Near.cs).
     /// </summary>
     public sealed partial class LobbyStage
     {
@@ -49,28 +50,30 @@ namespace WolfArena.App
         /// <summary>How far the podium's soft shadow reaches past its foot (m).</summary>
         public const float PODIUM_SHADOW = 0.8f;
         public static readonly Color PODIUM_POOL = new Color(0.93f, 0.84f, 0.68f, 0.24f);
-        public static readonly Color FLOOR = new Color(0.25f, 0.27f, 0.27f);
+        /// <summary>The wet ground: dark, with the evening sky's blue in it.</summary>
+        public static readonly Color FLOOR = new Color(0.17f, 0.24f, 0.27f);
         /// <summary>The wet ground's roughness: it gives the sky's band back, broken by the concrete's own grain.</summary>
         public const float FLOOR_ROUGHNESS = 0.3f;
         /// <summary>The podium's steel, worn and dull, a little lighter than the wet ground round it: dark trousers and shoes and the
         /// shade under them (LobbyStage.Feet.cs) stand out on it.</summary>
-        public static readonly Color PLATE = new Color(0.30f, 0.32f, 0.31f);
+        public static readonly Color PLATE = new Color(0.27f, 0.32f, 0.33f);
         public const float PLATE_ROUGHNESS = 0.5f, PLATE_METALLIC = 0.35f;
         public static readonly Color SUN_COLOR = new Color(1f, 0.74f, 0.48f);
         public const float SUN_ENERGY = 1.1f;
         public const float SUN_ANGLE_MAX = 30f, SUN_CURVE = 0.1f;     // its glow in the sky (sun_angle_max, sun_curve)
         /// <summary>sun.look_at(Vector3(-0.85, -0.17, 1.0)): "low sun behind the yard, to the right: backlight".</summary>
         public static readonly Vector3 SUN_TOWARD_GODOT = new Vector3(-0.85f, -0.17f, 1f);
-        // the sky: slate clouds, one warm band over the horizon
-        public static readonly Color SKY_TOP = new Color(0.357f, 0.404f, 0.427f);
+        // the sky: a deep blue, one warm band over the horizon
+        public static readonly Color SKY_TOP = new Color(0.25f, 0.37f, 0.45f);
         public static readonly Color SKY_HORIZON = new Color(1f, 0.72f, 0.42f);
         public const float SKY_CURVE = 0.06f;
         public static readonly Color GROUND_HORIZON = new Color(0.33f, 0.35f, 0.34f);
         public static readonly Color GROUND_BOTTOM = new Color(0.05f, 0.07f, 0.075f);
         public const float GROUND_CURVE = 0.02f;           // (ProceduralSkyMaterial's default)
-        // ambient_light_source COLOR at energy 0.34, "low, so white fabric keeps its folds and shading": the shade is cool
+        // ambient_light_source COLOR, "low, so white fabric keeps its folds and shading": the shade is cool. (Godot's energy is
+        // 0.34: with it the shaded sides of the stacks were nearly black before the new sky)
         public static readonly Color AMBIENT = new Color(0.54f, 0.62f, 0.64f);
-        public const float AMBIENT_ENERGY = 0.34f;
+        public const float AMBIENT_ENERGY = 0.44f;
 
         // the floor: "polished concrete", a 240 m plane, its texture 42 times across ("about 5.7 m per tile")
         public const float FLOOR_SIZE = 240f;
@@ -84,11 +87,11 @@ namespace WolfArena.App
         /// the rain too.</summary>
         public static readonly (string file, Vector3 position, float yaw, Color color)[] STACKS =
         {
-            ("container", new Vector3(-9.6f, 0f, -17f), 10f, new Color(0.24f, 0.50f, 0.40f)),          // river green
-            ("container", new Vector3(-16.5f, 0f, -24f), -4f, new Color(0.80f, 0.60f, 0.26f)),         // turmeric
-            ("container", new Vector3(10.6f, 0f, -18f), -8f, new Color(0.77f, 0.36f, 0.24f)),          // brick
-            ("container", new Vector3(17f, 0f, -26f), 4f, new Color(0.42f, 0.50f, 0.44f)),             // bottle green
-            ("container_40", new Vector3(2f, 0f, -33f), 0f, new Color(0.80f, 0.76f, 0.66f)),           // cream
+            ("container", new Vector3(-9.6f, 0f, -17f), 10f, new Color(0.22f, 0.70f, 0.52f)),          // river green
+            ("container", new Vector3(-16.5f, 0f, -24f), -4f, new Color(1f, 0.72f, 0.30f)),            // turmeric
+            ("container", new Vector3(10.6f, 0f, -18f), -8f, new Color(1f, 0.44f, 0.29f)),             // brick
+            ("container", new Vector3(17f, 0f, -26f), 4f, new Color(0.36f, 0.56f, 0.46f)),             // bottle green
+            ("container_40", new Vector3(2f, 0f, -33f), 0f, new Color(0.86f, 0.80f, 0.66f)),           // cream
         };
         /// <summary>A stack's box when its prop is missing (BoxMesh 6.06 x 2.59 x 2.44, its foot on the floor).</summary>
         public static readonly Vector3 STACK_FALLBACK = new Vector3(6.06f, 2.59f, 2.44f);
@@ -98,8 +101,9 @@ namespace WolfArena.App
         /// colour under the stack.</summary>
         public const float STACK_SHADOW = 1.1f;
         public static readonly Color STACK_SHADOW_COLOR = new Color(0.02f, 0.035f, 0.04f, 0.82f);
-        /// <summary>SKYLINE: the painted card (the works, a brick stack, trees and palms in the haze under slate clouds:
-        /// Tools/look/monsoon_hall.py, view yard), SKYLINE_W wide at SKYLINE_XZ, its lower 8 % under the floor.</summary>
+        /// <summary>SKYLINE: the painted card (the works with their lit windows, brick stacks, trees and palms under a clear evening
+        /// sky with lit clouds: Tools/look/monsoon_hall.py, view yard, and yard_card.py), SKYLINE_W wide at SKYLINE_XZ, its lower 8 %
+        /// under the floor.</summary>
         public const string SKYLINE = "Art/UI/lobby_skyline";
         public const float SKYLINE_W = 215f;
         public static readonly Vector2 SKYLINE_XZ = new Vector2(14f, -96f);
@@ -185,6 +189,7 @@ namespace WolfArena.App
             s.BuildLineup();            // (lobby.gd _build_lineup: the line-up's round platforms, hidden)
             s.BuildPlaces();            // (not in Godot: LobbyStage.Places.cs)
             s.BuildBackdrop();
+            s.BuildNear();              // (not in Godot: LobbyStage.Near.cs)
             s.BuildDoor();              // (not in Godot: LobbyStage.Door.cs)
             s.BuildMotes();
             s.BuildRain();              // (not in Godot: LobbyStage.Rain.cs)

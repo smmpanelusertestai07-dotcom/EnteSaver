@@ -5,7 +5,7 @@ using UnityEngine.UIElements;
 namespace WolfArena.UI
 {
     /// <summary>
-    /// PLAY, the big teal button that starts what is chosen, with the reason on its lower part when that cannot start now: one
+    /// PLAY, the big button in the brightest teal that starts what is chosen, with the reason on its lower part when that cannot start now: one
     /// stands in the lobby's foot (StartButton, StartReason), one on the mode page (ModePlay, ModePlayReason). lobby.gd
     /// _show_gate: dimmed it can still be tapped, and shows the way on.
     /// </summary>
@@ -32,7 +32,7 @@ namespace WolfArena.UI
         public PlayPlate(string name, string reasonName, int captionSize, Vector2 minSize)
         {
             size = captionSize;
-            Button = UiKit.HeroButton(LobbyRules.PLAY, captionSize, minSize);
+            Button = UiKit.HeroButton(LobbyRules.PLAY, captionSize, minSize, UiKit.HERO_PLAY);
             Button.name = name;
             // (a dimmed plate: a shade over the big button's own drawing)
             Button.Draw += mgc =>

@@ -17,8 +17,8 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That((LobbyLookRules.TONEMAP_EXPOSURE, LobbyLookRules.TONEMAP_WHITE), Is.EqualTo((0.95f, 4f)), "FILMIC, 0.95, 4.0");
             Assert.That((LobbyLookRules.ADJUSTMENT_BRIGHTNESS, LobbyLookRules.ADJUSTMENT_CONTRAST, LobbyLookRules.ADJUSTMENT_SATURATION),
                 Is.EqualTo((1f, 1.1f, 1.18f)), "brightness (default), contrast, saturation");
-            Assert.That((LobbyLookRules.FOG_R, LobbyLookRules.FOG_G, LobbyLookRules.FOG_B), Is.EqualTo((0.60f, 0.67f, 0.67f)),
-                "the haze: ours, slate green (Tools/ported_from/look.txt, THE LOBBY'S YARD)");
+            Assert.That((LobbyLookRules.FOG_R, LobbyLookRules.FOG_G, LobbyLookRules.FOG_B), Is.EqualTo((0.50f, 0.66f, 0.72f)),
+                "the haze: ours, an evening's blue air (Tools/ported_from/look.txt, THE LOBBY'S YARD)");
             Assert.That((LobbyLookRules.FOG_LIGHT_ENERGY, LobbyLookRules.FOG_DENSITY, LobbyLookRules.FOG_SKY_AFFECT),
                 Is.EqualTo((1f, 0.0045f, 0f)), "fog_light_energy (default), fog_density, fog_sky_affect");
             Assert.That((LobbyLookRules.GLOW_INTENSITY, LobbyLookRules.GLOW_BLOOM, LobbyLookRules.GLOW_HDR_THRESHOLD),

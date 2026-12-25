@@ -24,11 +24,11 @@ namespace WolfArena.EditorTools.Tests
         static GDict golden;
         static StageSkyBake.Cube sky;
 
-        // lobby.gd's evening, in which the pictures were made: its sky, its ambient colour (at LobbyStage's energy) and its haze
+        // lobby.gd's evening, in which the pictures were made: its sky, its ambient colour with its energy, and its haze
         static readonly Color SKY_TOP = new Color(0.12f, 0.04f, 0.32f), SKY_HORIZON = new Color(1f, 0.46f, 0.32f),
             GROUND_HORIZON = new Color(0.40f, 0.24f, 0.24f), GROUND_BOTTOM = new Color(0.05f, 0.04f, 0.05f),
             AMBIENT = new Color(0.58f, 0.5f, 0.62f), HAZE = new Color(0.86f, 0.58f, 0.5f);
-        const float SKY_CURVE = 0.11f;
+        const float SKY_CURVE = 0.11f, AMBIENT_ENERGY = 0.34f;
 
         static GDict Golden
         {
@@ -292,7 +292,7 @@ namespace WolfArena.EditorTools.Tests
             return window * window * reach * cone;
         }
 
-        static Vector3 Ambient => new Vector3(AMBIENT.linear.r, AMBIENT.linear.g, AMBIENT.linear.b) * LobbyStage.AMBIENT_ENERGY;
+        static Vector3 Ambient => new Vector3(AMBIENT.linear.r, AMBIENT.linear.g, AMBIENT.linear.b) * AMBIENT_ENERGY;
 
         static Vector3 Haze => new Vector3(MapLook.SrgbToLinearExact(HAZE.r), MapLook.SrgbToLinearExact(HAZE.g), MapLook.SrgbToLinearExact(HAZE.b));
 
