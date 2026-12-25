@@ -120,6 +120,7 @@ AWS (aws.sh: Mumbai, for tests, on an account with the Free plan)
                                             wait 4 hours, the same line again
     AuthFailure                             the login, the card, or the account is new: the mail, log in again, else wait
     UnauthorizedOperation                   not the login that opened the account, or the account is new
+      ... "service control policy"          a rule AWS has set for the account (a Region or a service it may not use): no waiting
     ExpiredToken, NoCredentials             the shell's login is over: load the page anew
     VcpuLimitExceeded                       too few processors. All kinds here need 2. More: the console, Service Quotas,
                                             Amazon EC2, "Running On-Demand Standard (A, C, D, H, I, M, R, T, Z) instances"
@@ -136,6 +137,7 @@ AWS (aws.sh: Mumbai, for tests, on an account with the Free plan)
     without a price, then 0.1093 a GB. t3 kinds may cost more than that when they work hard for hours ("unlimited"):
     0.05 for each hour of a thread above their part, so up to 58 (small) or 66 (micro) a month more. The screen says it.
     On the Free plan nothing is charged: it comes out of the credit. 100 dollars hold the first kind for about 45 days.
+    An account whose credit is gone (below 1 dollar) gets no machine from aws.sh: AWS would close it.
     THEN, OR AFTER SIX MONTHS, AWS CLOSES THE ACCOUNT: 90 days later all in it is deleted. So no player's match belongs
     there for good, and away is said when a test is over.
     The plan ends for good, and money can be charged, when the account joins an Organization, sets up Control Tower, and by

@@ -315,6 +315,24 @@ test('the plan: free goes on, paid stops before anything is made, unknown is sai
   }
   const over = account({ plan: 'FREE\tEXPIRED\t0.0\t2027-06-25T06:25:00+00:00\n' }).paste(line());
   assert.match(over.last, /the Free plan of this account is over$/);
+  // (a Free plan without credit: AWS closes the account when something costs. Not told how much: it goes on, and says nothing of it)
+  for (const left of ['0.0', '0', '0.99']) {
+    const empty = account({ plan: `FREE\tACTIVE\t${left}\t2027-06-25T06:25:00+00:00\n` }).paste(line());
+    assert.equal(empty.code, 1);
+    assert.equal(empty.last, 'HOUSE a1 - - - STOPPED at: 1 of 7: your account: the Free plan of this account has no credit left: with a machine AWS would close the account');
+    assert.match(empty.said, /\nNothing was made\. Send the line\.\n/);
+    assert.deepEqual(makes(empty), []);
+  }
+  for (const left of ['1.0', '100.0', 'None']) assert.match(account({ plan: `FREE\tACTIVE\t${left}\t2027-06-25T06:25:00+00:00\n` }).paste(line()).last, / ready$/, left);
+});
+
+test('a rule of the provider for the whole account is told as that, and not as a wrong login', () => {
+  const rule = 'You are not authorized to perform this operation. User: arn:aws:iam::0:root is not authorized to perform: ec2:RunInstances with an explicit deny in a service control policy';
+  const r = account({ no: [`run-instances||always|UnauthorizedOperation|${rule}`] }).paste(line());
+  assert.equal(r.code, 1);
+  assert.match(r.said, /It stops here: a rule that AWS has set for this account forbids it: this Region, or this service\nIt is not your fault, and waiting does not help\./);
+  assert.doesNotMatch(r.said, /Did you log in with the mail address/);
+  assert.match(account({ no: ['run-instances||always|UnauthorizedOperation|You are not authorized to perform this operation.'] }).paste(line()).said, /It stops here: this login may not do this\nDid you log in/);
 });
 
 test('a network that is missing is made, after a line that says so; one without a place for a machine ends it', () => {
@@ -616,6 +634,15 @@ test('a PAID plan: a machine that is off is not switched on without --paid, and 
     assert.equal(yes.last, `HOUSE a1 ${HOST} c7i-flex.large ap-south-1a ready (PAID plan)`, yes.said);
     assert.deepEqual(makes(yes), ['start-instances']);
   }
+  // (nor one that is off, on a Free plan whose credit is gone)
+  a.set('plan', 'FREE\tACTIVE\t0.0\t2027-06-25T06:25:00+00:00\n');
+  a.set('is/i-1', 'c7i-flex.large ap-south-1a stopped a1\n');
+  const gone = a.paste(line());
+  assert.match(gone.last, /has no credit left: with a machine AWS would close the account$/);
+  assert.match(gone.said, /It is off, and stays off\. Its address and its disk cost a little\. Send the line\./);
+  assert.deepEqual(makes(gone), []);
+  a.set('plan', 'PAID\tACTIVE\t80.5\tNone\n');
+  a.set('is/i-1', 'c7i-flex.large ap-south-1a running a1\n');
   assert.match(a.paste(line('again')).last, /ready \(PAID plan\)$/, 'one that runs may be started anew');
   // (a service that is only busy is asked again, for PAID must not slip through)
   const busy = account({ plan: 'PAID\tACTIVE\t80.5\tNone\n', no: ['get-account-plan-state||once|ThrottlingException|slow'] }).paste(line());

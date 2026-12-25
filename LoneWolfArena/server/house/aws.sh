@@ -138,8 +138,13 @@ meaning() { # <the word>: WHAT it means, and what to do NOW
       if grep -qi 'free tier' "$T/err"; then WHAT='the Free plan does not allow this kind of machine'; else WHAT='AWS does not take our order as it is'; fi
       NOW='It is not your fault. Send the line: we give you another one.' ;;
     UnauthorizedOperation | AccessDenied* | NotAuthorized)
-      WHAT='this login may not do this'
-      NOW='Did you log in with the mail address that opened the account? If not, do that. If yes, the account may be too new: wait 4 hours. Then paste the same line again.' ;;
+      if grep -qi 'service control policy' "$T/err"; then
+        WHAT='a rule that AWS has set for this account forbids it: this Region, or this service'
+        NOW='It is not your fault, and waiting does not help. Change nothing in the account. Send the line.'
+      else
+        WHAT='this login may not do this'
+        NOW='Did you log in with the mail address that opened the account? If not, do that. If yes, the account may be too new: wait 4 hours. Then paste the same line again.'
+      fi ;;
     AuthFailure)
       WHAT='AWS does not accept this login, or the account is not ready for machines yet'
       NOW="$mail Else: $login The same again? Then wait 4 hours." ;;
@@ -264,8 +269,11 @@ plan() { # FREE, PAID, or nothing: the question is refused. (Its service answers
   esac
   [ "$PLAN" != PAID ] || NOTE=' (PAID plan)'
 }
-agreed() { # <what is there now>: nothing that costs by the hour begins on a PAID plan without --paid
+agreed() { # <what is there now>: nothing that costs by the hour begins on a PAID plan without --paid, nor on a Free plan without credit
   [ "$PLAN" != PAID ] || [ -n "$PAID" ] || stop 'this account is on the PAID plan: AWS can charge money for a machine' "$1 Send the line. We go on only when we have agreed on the costs."
+  if [ "$PLAN" = FREE ] && [ -n "$LEFT" ] && awk -v left="$LEFT" 'BEGIN { exit !(left < 1) }'; then
+    stop 'the Free plan of this account has no credit left: with a machine AWS would close the account' "$1 Send the line."
+  fi
 }
 cost() { # all that is ours, and not only the first one
   awk -v id="$ID" -v runs="$RUNS" -v addresses="$ADDRESSES" -v left="$LEFT" -v plan="$PLAN" '
