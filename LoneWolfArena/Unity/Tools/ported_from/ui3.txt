@@ -103,3 +103,7 @@ What six players of a test app saw (25 December):
       up, so that the hand stays in the picture, and comes home slowly; Godot's cuts it off. When WARDROBE closes he turns to the front
       again in 0.6 s; in Godot he stays as he was turned there.
   Tests: Tests/App/LobbyStageFrontTests.cs, WardrobeSceneTests.cs.
+  EDIT  scripts/hud_editor.gd _build_panel / _input   HudEditor: the panel fades away while a finger drags a button (over FOLD_PX) and comes back when
+      it lifts; a finger on its title moves the panel itself, and HIDE / SHOW keep the place. Its first place is Godot's, where it lies over
+      two small buttons for good. scripts/hud.gd _draw_editor's sample line names a gun of the game (HudKit.Name), not one it does not have.
+  Tests: Tests/UI/HudEditorTests.cs, Tests/UI.Hud/HudInfoTests.cs.

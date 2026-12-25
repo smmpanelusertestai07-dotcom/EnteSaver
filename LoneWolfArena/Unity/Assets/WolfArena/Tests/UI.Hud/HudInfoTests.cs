@@ -4,6 +4,7 @@
 // Godot 4.7.2 makes them, checked against its own output). The HUD has no canvas: it draws on a RecordingCanvas whose
 // text is half an em wide per character.
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
@@ -102,6 +103,14 @@ namespace WolfArena.UI.Hud.Tests
                 if (c.Op == "draw_string")
                     texts.Add((string)c["text"]);
             return texts;
+        }
+
+        [Test]
+        public void TheLayoutEditorsSampleNamesAGunOfTheGame()
+        {
+            hud.EditorMode = true;
+            string gun = Texts().Single(t => t.StartsWith("  (", System.StringComparison.Ordinal)).Trim(' ', '(', ')');
+            Assert.That(WolfArena.Core.Rules.Combat.Weapons.DEFS.Values.Select(w => w.Name), Has.Member(gun));
         }
 
         // ------------------------------------------------------------------ hits
