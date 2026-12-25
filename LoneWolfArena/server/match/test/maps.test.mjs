@@ -10,6 +10,7 @@ import { MAPS } from '../src/core/rules.js';
 import { MODE, PROTO, S } from '../src/core/codec.js';
 import { NUMBERS_V } from '../src/core/gen/weapons.js';
 import { MatchRoom } from '../src/core/room.js';
+import { stepsOf } from '../src/core/steps.js';
 import { HostMatchmaker } from '../src/host/mm.js';
 import { FakeHost, Phone, claims } from './room_harness.mjs';
 
@@ -52,6 +53,10 @@ test('every mode has its list, of maps this server has', () => {
     assert.ok(list.length >= 1);
     for (const id of list) assert.ok(MAPS[id], `map ${id}`);
   }
+});
+
+test('every map this server has goes with the low steps round its pallets', () => {
+  for (const [id, map] of Object.entries(MAPS)) if (Number(id) !== YARD) assert.deepEqual(map.steps, stepsOf(map.boxes), `map ${id}`);
 });
 
 test('askOf: an ask says which maps its phone has; none: the first arena alone', () => {
