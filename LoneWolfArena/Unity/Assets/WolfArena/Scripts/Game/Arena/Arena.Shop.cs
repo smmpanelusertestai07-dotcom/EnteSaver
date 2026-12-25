@@ -24,11 +24,16 @@ namespace WolfArena.Game
         int ShopRound { get; }
         /// <summary>One order of this player (ShopRules' codes).</summary>
         void ShopOrder(int code);
+        /// <summary>How many of his orders were taken so far, and how many refused (online: by the room, a moment later).</summary>
+        int ShopYes { get; }
+        int ShopNo { get; }
         string ShopName(int slot);
     }
 
     public sealed partial class Arena : IShopTable
     {
+        /// <summary>What a match with a counter is called.</summary>
+        public const string COUNTER_NAME = "GUN COUNTER";
         /// <summary>Everybody has said READY: the fight begins this long after (s).</summary>
         public const double SHOP_READY_S = 3.0;
         const double SHOP_LIES_S = 1.0;
@@ -45,6 +50,8 @@ namespace WolfArena.Game
         public ShopCounter Shop => shop;
         public bool ShopOpen => shop != null && shop.Open && Phase == ArenaPhase.Prep;
         public double ShopLeft => ShopOpen ? Math.Max(PrepLeft, 0.0) : 0.0;
+        public int ShopYes { get; private set; }
+        public int ShopNo => 0;                     // (an order this counter does not take is not asked for: HudShop)
         public int ShopMe => MySlot;
         public int ShopRound => RoundIndex;
         public string ShopName(int slot) => NameOf(SlotFighter(slot));
@@ -62,7 +69,7 @@ namespace WolfArena.Game
             shopAt = new double[teams.Length];
             shopRoll = new int[teams.Length];
             shopStands = new bool[teams.Length];
-            ModeName = "GUN COUNTER";
+            ModeName = COUNTER_NAME;
         }
 
         // the prep of a round with a counter: 12 s, everybody with what he kept, no bags, grenade or med kits
@@ -89,7 +96,6 @@ namespace WolfArena.Game
                 shopAt[f.Slot] = bot ? Rng.RandfRange(1.2, 5.0) : -1.0;
                 shopRoll[f.Slot] = bot ? (int)(Rng.Randi() % 1000u) : 0;
             }
-            Mark("prep started");
             return true;
         }
 
@@ -109,14 +115,14 @@ namespace WolfArena.Game
         /// <summary>One order of this phone's player at the counter.</summary>
         public void ShopOrder(int code)
         {
-            if (ShopOpen)
-                ShopOrderOf(Player, code);
+            if (ShopOpen && ShopOrderOf(Player, code))
+                ShopYes++;
         }
 
-        void ShopOrderOf(FighterBase f, int code)
+        bool ShopOrderOf(FighterBase f, int code)
         {
             if (!shop.Order(f.Slot, code))
-                return;
+                return false;
             ShopDress(f, false);
             if (code >= ShopRules.TAKE && code < ShopRules.READY)       // a mate's gun: he stands without it, a bot buys again
             {
@@ -127,6 +133,7 @@ namespace WolfArena.Game
             }
             if (shop.AllReady())
                 PrepLeft = Math.Min(PrepLeft, SHOP_READY_S);
+            return true;
         }
 
         // the bots at the counter, each at its own moment

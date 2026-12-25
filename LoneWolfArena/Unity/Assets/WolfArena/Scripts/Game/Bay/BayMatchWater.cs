@@ -102,27 +102,27 @@ namespace WolfArena.Game.Bay
             {
                 bool here = mine >= 0 && (mine == tells || mine == tellsToo);
                 string names = tellsToo < 0 ? NameOf(tells) : NameOf(tells) + " AND " + NameOf(tellsToo);
-                Words(names, here ? "FLOODS IN 45 S: LEAVE NOW" : tellsToo < 0 ? "FLOODS IN 45 S" : "FLOOD IN 45 S", here ? Marigold : Teal, 3.4f);
+                Words(names, here ? "FLOODS IN 45 S: LEAVE NOW" : tellsToo < 0 ? "FLOODS IN 45 S" : "FLOOD IN 45 S", here, 3.4f);
             }
             else if (breaks >= 0)
             {
                 bool last = Water.DryFields == 1;
                 Words(last ? "THE LAST DRY PLACE: " + NameOf(Water.Order[8]) : "THE WATER IS IN " + NameOf(breaks),
-                    mine == breaks ? "GET OUT" : "", mine == breaks ? Marigold : Teal, 2.6f);
+                    mine == breaks ? "GET OUT" : "", mine == breaks, 2.6f);
             }
             else
                 foreach (double at in BayWater.STEPS)
                     if (At(at - RIVER_SAID))
                     {
                         Play(WaterSounds.HORN, WaterSounds.HORN_DB - 4.0);
-                        Words("THE RIVER RISES", "THE SHORE GOES UNDER", Teal, 2.6f);
+                        Words("THE RIVER RISES", "THE SHORE GOES UNDER", false, 2.6f);
                     }
         }
 
-        void Words(string text, string sub, Color colour, float seconds)
+        void Words(string text, string sub, bool own, float seconds)
         {
             saidUntil = Clock + seconds;
-            Hud?.ShowCenter(text, seconds, colour, 56, sub);
+            Hud?.ShowFlood(text, sub, own, seconds);
         }
 
         public string NameOf(int field) => BayPlaces.Of(World.Map, field).Name;
@@ -179,6 +179,7 @@ namespace WolfArena.Game.Bay
         /// <summary>A test's: the clock stands at t, and all that was to go before is gone.</summary>
         public void ClockTo(double t)
         {
+            Choosing = false;
             if (InBoats && t >= BayTown.BOATS_S)
             {
                 Town.ClockTo(BayTown.BOATS_S - 0.001);

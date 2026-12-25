@@ -25,6 +25,7 @@ FILES
                          CLOUDFLARE.txt has all about it (what it is, how few matches a day it holds and
                          why); cf_front.js, cf_api.js, cf_relay.js, cf_match.js are its four Workers,
                          cf_day.js and cf_count.js its brake, cf_build.mjs makes them ready,
+                         cf_operator.js the robot of a world with money for a test,
                          cf_edge.mjs is check.mjs behind Cloudflare's edge
   azure_setup.sh         what the owner of an Azure account runs once, in Azure's own Cloud Shell
   cloudinit.mjs          what such a machine does by itself at its first start; machine.mjs: what the two share
@@ -192,6 +193,9 @@ AT ANOTHER PROVIDER (azure.mjs, linode.mjs)
     health | down --go
   It costs nothing, stands in some minutes and has the same address, check and habits, but it holds only a few
   matches a day and stands in Singapore.
+  WITH MONEY FOR A TEST: up or update <commit> --money test --go, only there. Test coins, paid rooms, cups that
+  begin every ten minutes, gifts, withdrawals that a robot turns down (nothing is ever paid out), and buying,
+  which takes REAL rupees, 1 or 10. --money off takes it back. CLOUDFLARE.txt has a chapter about it.
 
   ANY OTHER MACHINE with Docker, a name of its own and ports 80 and 443 open runs the same compose.yaml with
   the first four variables (no CERTS, no here.yaml): the certificate is then a real one. The images are there

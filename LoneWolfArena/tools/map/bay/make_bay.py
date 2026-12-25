@@ -269,7 +269,7 @@ def bulbs(u0, y0, v0, u1, y1, v1, n, power=.3):
 def smoke(u, y, v, r, rise, strength, col): add(SMOKE, (u, y, v), (r, rise, strength), col, PLASTER, 0)
 def birds(u, y, v, r, n): add(BIRDS, (u, y, v), (r, 0, n), 'dark', PLASTER, 0)
 
-def post(u, v, y0, y1, r, col, layer=CONCRETE, flags=SOLID, r1=None): add(POST, (u, (y0 + y1) / 2, v), (r, (y1 - y0) / 2, r if r1 is None else r1), col, layer, flags)
+def post(u, v, y0, y1, r, col, layer=CONCRETE, flags=SOLID, r1=None, g=0): add(POST, (u, (y0 + y1) / 2, v), (r, (y1 - y0) / 2, r if r1 is None else r1), col, layer, flags, g=g)
 def palm(u, v, y, h=None): h = h or R.uniform(6.5, 10); add(PALM, (u, y, v), (R.uniform(2.3, 3.1), h, 0.16), 'palm', LEAVES, SOLID | LEAF, R.uniform(0, 6.28), R.uniform(-.09, .09))
 def tree(u, v, y, s=1.0, col='leaf'): add(TREE, (u, y, v), (3.0 * s * R.uniform(.85, 1.15), 6.4 * s, 0.24 * s), col, LEAVES, SOLID | LEAF, R.uniform(0, 6.28))
 def plant(t, u, v, y, s=1.0, col='leaf'): add(t, (u, y, v), (1.1 * s * R.uniform(.8, 1.2), (2.4 if t == BANANA else 6.0 if t == BAMBOO else 0.8) * s * R.uniform(.85, 1.2), 0), col, LEAVES, DETAIL | LEAF, R.uniform(0, 6.28))
@@ -339,17 +339,26 @@ for a, ka, b, kb in PAIRS:                                              # where 
     for f in (.31, .69):
         with A.frame(): p = W(lo + (hi - lo) * f, 8)
         ua, ub = A.u_of(*p), B.u_of(*p); A.ramps.append(ua); B.ramps.append(ub); bridges.append((A, ua, B, ub))
+# the twenty landings: (place, side, where on its wall). From each boat the stairs lead straight on, over the ring road, to a way over the
+# wall, at least 58 m from boat to boat; where no way was, a wooden one climbs the wall (inside one runs down the steps or the bank)
+LINES = ((0, 2, -28.7), (0, 2, 28.5), (0, 1, -39.5), (0, 1, 15.9), (3, 1, -35.9), (3, 1, 25.5), (6, 1, 18.6), (6, 0, -31.1), (6, 0, 23.9), (7, 0, -13.0), (8, 0, -26.8), (8, 0, 28.8), (8, 3, -26.7), (8, 3, 27.4), (5, 3, 14.2), (2, 3, -32.8), (2, 3, 24.7), (2, 2, -10.7), (1, 2, -36.8), (1, 2, 21.5))
 for n in range(9):
     for k in range(4):
         S = SIDE[n][k]; S.outer = not S.ramps; S.kind = SIDES[n][k]
         if S.outer and S.kind != 'cart': S.ramps = [-18.6, 18.6] if (n, k) == (CINEMA, WEST) else [-S.L / 6, S.L / 6]        # (the stage of the cinema fills the middle)
-        S.ramps.sort()
+        S.ramps.sort(); S.extra = [u for a, b, u in LINES if (a, b) == (n, k) and min([abs(u - r) for r in S.ramps] + [99]) > 1]
         if k == GATE[n]: S.gate = sum(S.ramps) / 2
 WALLS = [('jute', BAGS), ('moss', STONE), ('jute', BAGS), ('brick', BRICK), ('jute', BAGS), ('cream', STONE)]; PIERS = []
+def rails(u, v0, y0, v1, y1, w, g=0):
+    """a rail of wood on both sides of a wooden way"""
+    n = max(1, round(math.hypot(v1 - v0, y1 - y0) / 2.3))
+    for e in (-w / 2 + .1, w / 2 - .1):
+        for i in range(n + 1): f = min(max(i / n, .02), .98); post(u + e, v0 + (v1 - v0) * f, y0 + (y1 - y0) * f - .1, y0 + (y1 - y0) * f + .98, .055, 'dark', PLANK, DETAIL, g=g)
+        ramp(u + e, v0, y0 + 1.0, u + e, v1, y1 + 1.0, .09, 'jute', PLANK, thick=.07, flags=DETAIL, g=g)
 def way_up(u, y1, g, foot=-2.2, y0=2.0, w=4.0, slope=.479):
     """a stone way from the floor and a wooden one over the wall, which goes with the wall"""
     vm = -.6 - (y1 - H['berm']) / slope; vf = -.6 - (y1 - y0) / slope
-    ramp(u, vf, y0, u, vm, H['berm'], w, 'cream', STAIRS, paint=STONES, flags=G); ramp(u, vm, H['berm'], u, -.6, y1, w, 'wood', PLANK, g=g)
+    ramp(u, vf, y0, u, vm, H['berm'], w, 'cream', STAIRS, paint=STONES, flags=G); ramp(u, vm, H['berm'], u, -.6, y1, w, 'wood', PLANK, g=g); rails(u, vm, H['berm'], -.6, y1, w, g)
     take(u, (vf - .6) / 2, w / 2 + .5, abs(vf) / 2 + 1.2); way((u, vf - 1.4, y0), (u, vf / 2, (y0 + y1) / 2), (u, 0, y1))
 for n in range(9):
     col, lay = RISER[n]; X, Z, _ = MID[n]; gate_g = group('gate', n)
@@ -388,11 +397,13 @@ for n in range(9):
                         slab(p1, -v, S.gate - 3, v, y1, y0, wc, wl, g=g); slab(S.gate + 3, -v, q1, v, y1, y0, wc, wl, g=g); slab(S.gate - 3, -v, S.gate + 3, v, y1 - .02, y0, 'slate', PLANK, g=gate_g)
                     else: slab(p1, -v, q1, v, y1 + .002 * i, y0, wc, wl, g=g)
             if wide:                                                    # the broad way over the crest, for carts
-                ramp(0, -18.4, 1.95, 0, -5.6, 7.8, 15, 'clay', EARTH, thick=.8, flags=G, paint=(140, 122, 92)); ramp(0, -5.6, 7.8, 0, -.6, H['bank'], 15, 'wood', PLANK, g=g); slab(-7.5, -.62, 7.5, .62, H['bank'], 8.0, 'wood', PLANK, g=g); ramp(0, 6.6, H['path'], 0, .6, H['bank'], 15, 'wood', PLANK, g=g)
+                ramp(0, -18.4, 1.95, 0, -5.6, 7.8, 15, 'clay', EARTH, thick=.8, flags=G, paint=(140, 122, 92)); ramp(0, -5.6, 7.8, 0, -.6, H['bank'], 15, 'wood', PLANK, g=g); slab(-7.5, -.62, 7.5, .62, H['bank'], 8.0, 'wood', PLANK, g=g); ramp(0, 6.6, H['path'], 0, .6, H['bank'], 15, 'wood', PLANK, g=g); rails(0, 6.6, H['path'], .6, H['bank'], 15, g); rails(0, -5.6, 7.8, -.6, H['bank'], 15, g)
                 take(0, -9, 8, 10.5); way(*((u, v, y) for u in (-5, 0, 5) for v, y in ((-20.4, 2), (-12, 5), (0, 10), (7.6, 8)))); lane(0, -18, 0, -5, 9, (128, 112, 86), 150, 6.0)
+            for u in S.extra:                                           # a landing's own way: planks from the road onto the wall
+                ramp(u, 4.8, H['path'], u, .6, H['bank'], 4.0, 'wood', PLANK, g=g); rails(u, 4.8, H['path'], .6, H['bank'], 4.0, g); slab(u - 2, -.6, u + 2, .62, H['bank'] + .03, H['bank'] - .06, 'wood', PLANK, DETAIL, g=g); take(u, 3.4, 2.6, 3.4); way((u, 6.2, H['path']), (u, 0, H['bank']))
             for u in S.ramps:
                 way_up(u, H['bank'] if S.outer else H['bridge'], g)
-                if S.outer: ramp(u, 4.8, H['path'], u, .6, H['bank'], 4.0, 'wood', PLANK, g=g); way((u, 6.2, H['path']))
+                if S.outer: rails(u, 4.8, H['path'], .6, H['bank'], 4.0, g); ramp(u, 4.8, H['path'], u, .6, H['bank'], 4.0, 'wood', PLANK, g=g); way((u, 6.2, H['path']))
             for i, u in enumerate((cuts[0], cuts[-1])):                 # a stone pier ends the wall, with a broad cap and now and then a lantern (part 5c)
                 pc, pl = (('grey', STONE), ('cream', STONE), ('brick', BRICK))[(n + k) % 3]; slab(u - .9, -1.5, u + .9, 1.5, H['bank'] + .35, H['path'], pc, pl, g=g); PIERS.append((*W(u, 0), S.yaw, (n + k + i) % 2, g))
                 slab(u - 1.05, -1.65, u + 1.05, 1.65, H['bank'] + .36, H['bank'] + .2, 'cream' if pc != 'cream' else 'grey', STONE, DETAIL, g=g)
@@ -401,7 +412,7 @@ for A, ua, B, ub in bridges:
     with B.frame(): q = W(ub, -.6)
     L = math.hypot(q[0] - p[0], q[1] - p[1]); g = group('bridge', A.n, B.n)
     with world((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, math.atan2(-(q[1] - p[1]), q[0] - p[0])):
-        slab(-L / 2, -1.5, L / 2, 1.5, H['bridge'], H['bridge'] - .25, 'wood', PLANK, g=g)
+        slab(-L / 2, -1.5, L / 2, 1.5, H['bridge'], H['bridge'] - .25, 'wood', PLANK, g=g); way((0, 0, H['bridge']))
         for e in (-1.55, 1.55):
             for i in range(int(L / 3) + 1): u = -L / 2 + 1 + i * (L - 2) / int(L / 3); slab(u - .06, e - .06, u + .06, e + .06, H['bridge'] + 1.0, H['bridge'], 'dark', PLANK, DETAIL, g=g)
             slab(-L / 2, e - .04, L / 2, e + .04, H['bridge'] + 1.0, H['bridge'] + .9, 'jute', SACK, DETAIL, g=g)
@@ -414,7 +425,7 @@ for a, ka, b, kb in PAIRS:
     with A.frame():
         far = [min(A.u_of(*B.a), A.u_of(*B.b), -A.L / 2), max(A.u_of(*B.a), A.u_of(*B.b), A.L / 2)]; north_south = ka == EAST
         e0, e1 = (13.5 if a >= 6 else 9, 13.5 if a < 3 else 9) if north_south else (8, 8)
-        slab(far[0] - e0, -.5, far[1] + e1, gap, H['bed'], 1.7, flags=SOLID | HIDDEN); tops.append((4.4, top_of(shapes[-1]), 'water'))
+        slab(far[0] - e0, -.5, far[1] + e1, gap, H['bed'], 1.7, flags=SOLID | HIDDEN); tops.append((4.4, top_of(shapes[-1]), 'water')); shapes[-1] = shapes[-1][:1] + (shapes[-1][1] | GROUND,) + shapes[-1][2:]      # (one stands on it, and reeds grow in it)
         sheet(0, [(far[0] - e0, -.5, 5.0), (far[1] + e1, -.5, 5.0), (far[1] + e1, gap, 5.0), (far[0] - e0, gap, 5.0)])
 # ---- the ring road on the outer crest, against the clock, and the river land outside it
 RING = [(TEA, 0), (TEA, 3), (TIMBER, 0), (TIMBER, 3), (CINEMA, 0), (CINEMA, 3), (CINEMA, 2), (PUMP, 3), (PUMP, 2), (BUS, 3), (BUS, 2), (BUS, 1), (CHILLI, 2), (CHILLI, 1), (KILN, 2), (KILN, 1), (KILN, 0), (COACH, 1), (COACH, 0), (TEA, 1)]
@@ -446,9 +457,9 @@ with world(0, 0):
         for i in range(len(a)): j = (i + 1) % len(a); stroke([a[i][:2], a[j][:2], b[j][:2], b[i][:2]], rgb, alpha, 8.03)
     band(2.4, 9.9, ASPHALT); band(2.4, 2.7, (178, 170, 148)); band(9.6, 9.9, (178, 170, 148))
     for x, z, ox, oz in resample(ring_line(6.2), 8.0): stroke([(x - oz * 1.7 + ox * e, z + ox * 1.7 + oz * e) for e in (-.13, .13)] + [(x + oz * 1.7 + ox * e, z - ox * 1.7 + oz * e) for e in (.13, -.13)], (206, 198, 172), 255, 8.04)
-MOUTHS = {}
+MOUTHS = {}; ARM = lambda i: {RING[i % RN][0], RING[(i + 1) % RN][0]} in ({TEA, COACH}, {CINEMA, PUMP}); WET = lambda t: (ROAD if t > 0 else FOOT) * math.sin(t)      # where the river arm goes through, a bank ends behind the mole, not over the water
 for i in range(RN):
-    j = (i + 1) % RN; L = math.hypot(RP[j][0] - RP[i][0], RP[j][1] - RP[i][1]); mouth = RING[i][0] != RING[j][0]; arm = {RING[i][0], RING[j][0]} in ({TEA, COACH}, {CINEMA, PUMP})
+    j = (i + 1) % RN; L = math.hypot(RP[j][0] - RP[i][0], RP[j][1] - RP[i][1]); mouth = RING[i][0] != RING[j][0]; arm = ARM(i)
     ex = [0 if t > .7 else max(math.tan(t / 2), 0) for t in (RTURN[i], RTURN[j])]; e = .003 * (i % 3)
     with world((RP[i][0] + RP[j][0]) / 2, (RP[i][1] + RP[j][1]) / 2, RYAW[i]):
         if arm:                                                         # a road bridge over the river arm, a weir and two moles
@@ -459,12 +470,15 @@ for i in range(RN):
             slab(-L / 2, 12.4, L / 2, 13.6, 5.04, 1.0, 'moss', STONE, flags=G, paint=(150, 176, 172)); ramp(0, 20.5, .1, 0, 13.6, 4.9, L, 'moss', STAIRS, thick=1.0, flags=G, paint=(150, 176, 172))
             sheet(2, [(-L / 2, 12.2, 5.12), (L / 2, 12.2, 5.12), (L / 2, 13.7, 5.1), (-L / 2, 13.7, 5.1)]); sheet(2, [(-L / 2, 13.7, 5.1), (L / 2, 13.7, 5.1), (L / 2, 20.6, .7), (-L / 2, 20.6, .7)])
             for u in (-L / 2 - 1.2, L / 2 + 1.2):
+                o = math.copysign(1, u); slab(min(u + o * .6, u + o * 2.8), 16.4, max(u + o * .6, u + o * 2.8), 20.6, H['land'] - .004, 3.4, 'clay', EARTH, flags=G, paint=(114, 126, 76))      # (no slit between its side and the shore)
                 slab(u - 1.3, 10.6, u + 1.3, 38, 5.3, -.5, 'cream', STONE, flags=G, paint=STONES); ramp(u, 17.4, 5.3, u, 10.4, 8.0, 2.4, 'cream', STAIRS, paint=STONES, flags=G)
                 post(u, 36.6, 5.3, 9.2, .12, 'dark', IRON); slab(u - .3, 36.3, u + .3, 36.9, 9.7, 9.2, 'lamp', PANEL, LAMP); pools.append((*W(u, 36.6), 9.4, 6.5, .7)); slab(u - .9, 34.6, u + .9, 35.6, 6.2, 5.3, 'moss', STONE); take(u, 25, 1.6, 14)
             take(0, 24, L / 2, 14); stroke([(-L / 2, 12.4), (L / 2, 12.4), (L / 2, 21), (-L / 2, 21)], (150, 176, 172), 255, 5.6); [lane(-L / 2 + 1 + i * 2.1, 13.4 + i % 2, -L / 2 + 1 + i * 2.1, 20.6 - i % 3, .5, (206, 216, 208), 200, 5.61) for i in range(int(L / 2.1))]
         else:
             slab(-L / 2 - ex[0] * ROAD, 1.0, L / 2 + ex[1] * ROAD, ROAD, H['path'] + .004 + e, 6.2, 'moss', STONE, flags=G, paint=PATHWAY)
-            ramp(0, FOOT + .3, H['land'] - .16, 0, ROAD, H['path'], L + (ex[0] + ex[1]) * FOOT, 'grass', GRASS, thick=1.0, flags=G, paint=GRASSY)
+            more = [WET(RTURN[i]) if ARM(i - 1) else ex[0] * FOOT, WET(RTURN[j]) if ARM(j) else ex[1] * FOOT]; mid = (more[1] - more[0]) / 2
+            ramp(mid, FOOT + .3, H['land'] - .16, mid, ROAD, H['path'], L + more[0] + more[1], 'grass', GRASS, thick=1.0, flags=G, paint=GRASSY)
+            if ARM(i - 1) or ARM(j): print('bank beside the river arm', i, [round(m, 2) for m in more], 'turns', round(RTURN[i], 2), round(RTURN[j], 2))
             if mouth:                                                   # a dam with a sluice: the canal ends here
                 slab(-L / 2 - 1, -3.2, L / 2 + 1, 3, H['path'] + .01, 4.0, 'moss', STONE, flags=G, paint=PATHWAY); slab(-L / 2, -3.2, L / 2, -2.8, 8.9, 8.0, 'cream', STONE)
                 for u in (-1.6, 1.6): slab(u - .2, -3.9, u + .2, -3.3, 10.4, 4.2, 'dark', PANEL)
@@ -506,9 +520,11 @@ LANDC = (114, 126, 76)
 for line in edge:
     yaw = [math.atan2(-(b[1] - a[1]), b[0] - a[0]) for a, b in zip(line, line[1:])]
     for i, (a, b) in enumerate(zip(line, line[1:])):
-        L = math.hypot(b[0] - a[0], b[1] - a[1]); t0 = turn(yaw[i - 1], yaw[i]) if i else 0; t1 = turn(yaw[i], yaw[i + 1]) if i + 1 < len(yaw) else 0; deep = max(a[4], b[4]) + 3.5
+        L = math.hypot(b[0] - a[0], b[1] - a[1]); t0 = turn(yaw[i - 1], yaw[i]) if i else 0; t1 = turn(yaw[i], yaw[i + 1]) if i + 1 < len(yaw) else 0; last = i + 2 == len(line); deep = max(a[4], b[4]) + (3.5 if i and not last else 5.0)
         with world((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, yaw[i]):
-            c = [min(deep, 10) * math.tan(max(-t, 0) / 2) for t in (t0, t1)]; e = [(BANK + 1) * math.tan(max(t, 0) / 2) for t in (t0, t1)]
+            c = [deep * math.tan(max(-t, 0) / 2) for t in (t0, t1)]; e = [(BANK + 1) * math.tan(max(t, 0) / 2) for t in (t0, t1)]
+            if not i: c[0] += 2.0; e[0] += 1.2                               # (into the mole, so that no slit stays beside it)
+            if last: c[1] += 2.0; e[1] += 1.2
             slab(-L / 2 - c[0], -deep, L / 2 + c[1], .1, H['land'] + .003 * (i % 3), 3.4, 'clay', EARTH, flags=G, paint=LANDC)
             with frame((e[1] - e[0]) / 2, 0): ramp(0, BANK + 1.6, -.3, 0, -.05, H['land'] - .01, L + e[0] + e[1] + .1, 'clay', EARTH, thick=1.4, flags=G, paint=MUD)
 with world(0, 0):
@@ -1008,7 +1024,7 @@ for x, z, yaw, lit, g in PIERS:                                          # lante
 print('piers', len(PIERS), 'of a group', sum(p[4] > 0 for p in PIERS))
 # ---- what stands about: cover on the floors, green, lamps with their wires
 poles = []
-FIRST = [[(*W_, *MID[n][:2]) for S in SIDE[n] for W_ in [(S.x + r * math.cos(S.yaw), S.z - r * math.sin(S.yaw)) for r in S.ramps]] for n in range(9)]
+FIRST = [[(*W_, *MID[n][:2]) for S in SIDE[n] for W_ in [(S.x + r * math.cos(S.yaw), S.z - r * math.sin(S.yaw)) for r in S.ramps + S.extra]] for n in range(9)]
 with SIDE[CINEMA][WEST].frame(): STAGE = W(0, -14)
 for S in SIDE[CINEMA]: FIRST[CINEMA] += [(S.x + r * math.cos(S.yaw), S.z - r * math.sin(S.yaw), *STAGE) for r in S.ramps if S.k != WEST]
 def clear_view(n):
@@ -1033,7 +1049,7 @@ for n in range(9):
     for x, z in some(n, 3 if n in (TEA, PUMP, TIMBER) else 1, 3.4, 3): 
         with world(x, z): tree(0, 0, 2.0, R.uniform(.9, 1.2)); take(0, 0, .5, .5); clear_view(n)
     for k in range(4):
-        S = SIDE[n][k]; free_u = lambda u: min([abs(u - r) for r in S.ramps] + [abs(u - S.gate) if S.gate is not None else 99, 99 if S.kind != 'cart' else abs(u) - 6]) > 3.6
+        S = SIDE[n][k]; free_u = lambda u: min([abs(u - r) for r in S.ramps + S.extra] + [abs(u - S.gate) if S.gate is not None else 99, 99 if S.kind != 'cart' else abs(u) - 6]) > 3.6
         with S.frame():
             half = S.L / 2 - 6; y = {-3.9: 6.8, -6.7: 5.6, -8.9: 4.4, -11.1: 3.2} if S.kind == 'steps' else {-3.9: 6.8, -6: 6.8} if S.kind == 'wall' else {}
             if S.kind == 'bank' and n == TEA: y = {}
@@ -1080,9 +1096,6 @@ def boat(u, v, y, a, col='wood'):
         for b, w, h, yy, c in ((0, .72, .12, .15, 'dark'), (.78, .1, .34, .4, col), (-.78, .1, .34, .4, col)): add(BOX, (0, y + yy, b), (2.7, h, w), c, PLANK, 0)
         for s in (1, -1): add(BOX, (s * 3.2, y + .62, 0), (.8, .12, .5), col, PLANK, 0, 0, s * .45)
         add(BOX, (-.6, y + 1.5, 0), (1.2, .06, .95), 'jute', THATCH, 0)
-runs = []
-for line in edge:
-    L = sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(line, line[1:])); runs.append((L, line))
 def lids(x, z, r=12.0):
     """the ground round a point as a function: how high the highest box under a point lies, below `top`"""
     near = [(c, h, math.cos(q), math.sin(q), math.cos(p), math.sin(p)) for t, fl, la, g, col, c, h, q, p in shapes if t == BOX and fl & SOLID and math.hypot(c[0] - x, c[2] - z) < r + math.hypot(h[0], h[2])]
@@ -1103,8 +1116,18 @@ def flight(v0, y0, v1, y1, w, ground):
     while len(hull) > 2 and (len(hull) > 4 or min(over(i) for i in range(1, len(hull) - 1)) < .12): del hull[min(range(1, len(hull) - 1), key=over)]
     line = lambda f: next(a[1] + rise(a, b) * (f - a[0]) for a, b in zip(hull, hull[1:]) if f <= b[0]); up = max(max(y - line(f) for f, y in row), 0)
     for a, b in zip(hull, hull[1:]): ramp(0, v0 + (v1 - v0) * a[0], a[1] + up, 0, v0 + (v1 - v0) * b[0], b[1] + up, w, 'cream', STAIRS, flags=G, paint=STONES)
-total = sum(L for L, _ in runs); m0 = round(20 * runs[0][0] / total); spots = []
-for (L, line), m in zip(runs, (m0, 20 - m0)): r = resample(line, L / (2 * m), False); spots += [r[2 * i + 1] for i in range(m)]
+def on_line(n, k, u):
+    """the point of the shore whose own straight line inland ends at the way over the wall at u"""
+    S = SIDE[n][k]; best = None
+    for line in edge:
+        for q in resample(line, .5, False)[8:-8]:
+            v0, v1 = S.v_of(q[0], q[1]), S.v_of(q[0] - q[2], q[1] - q[3])
+            if v1 - v0 > -.9: continue
+            t = (5.4 - v0) / (v1 - v0); w = S.u_of(q[0] - q[2] * t, q[1] - q[3] * t)
+            if t > 5 and (best is None or abs(w - u) < best[0]): best = (abs(w - u), q, t)
+    return tuple(best[1]) + (best[2],)
+spots, reach = [], []                                                    # reach: how far it is from the land's edge to the foot of the way over the wall
+for n, k, u in LINES: q = on_line(n, k, min(SIDE[n][k].ramps + SIDE[n][k].extra, key=lambda r: abs(r - u))); spots.append(tuple(q[:5])); reach.append(q[5])
 def bank_y(v): return 4.79 - .3729 * (v + .05)
 def room(x, z, ox, oz, lim=199.0): return min(((lim - abs(p)) / abs(q) if p * q > 0 and abs(q) > .05 else 99) for p, q in ((x, ox), (z, oz)))
 def village(name, end):
@@ -1158,16 +1181,23 @@ def village(name, end):
             for u in (15, 20, 25): post(u, v, 4.8, 6.9, .08, 'wood', BARK, DETAIL)
             for k in range(4): slab(15, v - .03, 25, v + .03, 6.85 - k * .42, 6.8 - k * .42, 'river', SACK, DETAIL)
 villages = {}
+def hut(u, v, w, d, y, a, *look, **more):
+    """a house of the shore on a plinth of stone: where the bank already falls, its floor does not hang"""
+    with frame(u, v, a): slab(-w / 2 - .16, -d / 2 - .16, w / 2 + .16, d / 2 + .16, y + .006, y - 1.7, 'grey', STONE, flags=G, paint=STONES)
+    house(u, v, w, d, y, a, *look, **more)
+def dry(u, v):
+    """no house stands on a mole of the river arm"""
+    x, z = W(u, v); return all(not (abs((x - t[0]) * math.cos(t[2]) - (z - t[1]) * math.sin(t[2])) < L / 2 + 6.6 and 4 < (x - t[0]) * math.sin(t[2]) + (z - t[1]) * math.cos(t[2]) < 44) for t, L in MOUTHS.values())
 for name, x, z in OUTER: villages[min((i for i in range(20) if i not in villages), key=lambda i: math.hypot(spots[i][0] - x, spots[i][1] - z))] = name
 HUTS = {'FERRY ROPE': ('teal', 'rust'), 'RICE STEPS': ('cream', 'rust'), 'BOAT STEPS': ('white', 'red'), 'BETEL ROWS': ('clay', 'bottle'), 'SALT PANS': ('white', 'slate'), 'WASHING STONES': ('cream', 'brick'), 'LOTUS POND': ('river', 'brick'), 'NET RACKS': ('wood', 'river')}
 for i, (x, z, ox, oz, deep) in enumerate(spots):
     with world(x, z, math.atan2(ox, oz)):
-        end = min(16.4, room(x, z, ox, oz)); at = min(12.6, end - 1.6); wide = 1.3
+        take(0, -reach[i] / 2, 2.4, reach[i] / 2); end = min(16.4, room(x, z, ox, oz)); at = min(12.6, end - 1.6); wide = 1.3
         slab(-wide, 8.7, wide, end, 1.35, 1.1, 'wood', PLANK); ground = lids(x, z, 12 + deep); flight(9.6, 1.2, -.2, 4.87, 3.2, ground); foot = next(v for v in (-1 - .1 * j for j in range(400)) if ground(v) > 4.92); head = next(v for v in (foot - .1 * j for j in range(120)) if ground(v) > 7.96)
         flight(foot + .5, 4.6, head - .1, 8.06, 3.2, ground); slab(-1.6, foot - .4, 1.6, 0, 4.87, 4.4, 'cream', STONE, G, paint=STONES)
         for v in (11.5, end - .3):
             for s in (-1, 1): post(s * (wide + .1), v, -.5, 2.3, .1, 'dark', PLANK, DETAIL)
-        for s in (-1, 1): post(s * 2.0, -deep - 5.4, 7.6, 10.4, .12, 'dark', PLANK); slab(s * 2.0 - .22, -deep - 5.62, s * 2.0 + .22, -deep - 5.18, 10.8, 10.4, 'lamp', PANEL, LAMP); pools.append((*W(s * 2.0, -deep - 5.4), 10.6, 5.5, .7))
+        for s in (-1, 1): post(s * 2.0, -deep - 5.4, 7.6, 10.4, .12, 'dark', PLANK); slab(s * 2.0 - .22, -deep - 5.62, s * 2.0 + .22, -deep - 5.18, 10.8, 10.4, 'lamp', PANEL, LAMP); pools.append((*W(s * 2.0, -deep - 5.4), 10.6, 5.0, .34))
         side = -1 if i % 2 else 1; post(side * (wide + .1), end - .3, 2.2, 4.5, .07, 'dark', PLANK, DETAIL); bit(side * (wide - .15), 4.44, end - .3, .6, .06, .06, 'dark', IRON); lamp(side * (wide - .4), 4.22, end - .3, .3, .34, None, 0, 0)       # a light at the end of the pier
         for q in range(26):                                             # reeds and stones along the water
             s = P.choice((-1, 1)); u, v = s * P.uniform(3.2, 15), P.uniform(3.6, 10.6)
@@ -1180,12 +1210,12 @@ for i, (x, z, ox, oz, deep) in enumerate(spots):
             for e in (11.42, 12.43): panel(0, e, .065, w, .07, 'cream', flags=0)
             write_(NAMES[n], 0, 11.925, .075, .64, 'cream' if OWN[n] != 'marigold' else 'dark', w - .4, 0)
         X, Z = W(0, at); landings.append((X, 1.35, Z, math.atan2(-ox, -oz))); take(0, 4, 2.4, 14 + deep / 2)
-        way((0, at, 1.35), (0, 4, bank_y(4)), (0, -1.5, 4.87), (0, -deep + .8, 4.87), (0, -deep - 7.2, 8.0)); boat(R.choice([-4.2, 4.2]), end - 2.5, .62, Q + R.uniform(-.3, .3), R.choice(['teal', 'brick', 'wood']))
+        way((0, at, 1.35), (0, 4, bank_y(4)), (0, -1.5, 4.87), (0, -deep + .8, 4.87), (0, -deep - 7.2, 8.0), (0, -reach[i], 8.0)); boat(R.choice([-4.2, 4.2]), end - 2.5, .62, Q + R.uniform(-.3, .3), R.choice(['teal', 'brick', 'wood']))
         if i in villages:
             name = villages[i]; col, rcol = HUTS[name]; wl = PLANK if col == 'wood' else PLASTER; X, Z = W(0, -5); places.append((name, X, Z, '', -1, (0,) * 8, 0, (0, 0, 0)))
-            house(-9.5, -4.6, 7, 5.8, 4.8, D(3), col, 'gable', rcol, wall=wl); house(9.8, -4.9, 7, 5.8, 4.8, D(-4), 'cream' if col != 'cream' else 'clay', 'gable', rcol); house(-19.5, -4.4, 6, 5.2, 4.8, D(8), 'wood', 'shed', 'river', wall=PLANK)
+            hut(-9.5, -4.6, 7, 5.8, 4.8, D(3), col, 'gable', rcol, wall=wl); hut(9.8, -4.9, 7, 5.8, 4.8, D(-4), 'cream' if col != 'cream' else 'clay', 'gable', rcol); t = -1 if dry(-19.5, -4.4) else 1; hut(19.5 * t, -4.4, 6, 5.2, 4.8, D(8), 'wood', 'shed', 'river', wall=PLANK)
             for u, v in ((-5.2, -9), (5, -1.4), (15.4, -6), (-14.6, -7.4)): crate(u, v, 4.8, 1.15, R.choice(['wood', 'jute']))
-            village(name, end); boat(6.6, end - 1.4, .62, Q, 'teal'); way((-14, -8.4, 4.8), (-5, -1.6, 4.8), (5, -8.6, 4.8), (15, -2, 4.8), (3.4, -4, 4.8), (-4.4, -5, 4.8), (-23.6, -5, 4.8))
+            village(name, end); boat(6.6, end - 1.4, .62, Q, 'teal'); way((-14, -8.4, 4.8), (-5, -1.6, 4.8), (5, -8.6, 4.8), (15, -2, 4.8), (3.4, -4, 4.8), (-4.4, -5, 4.8), (23.6 * t, -5, 4.8))
 with world(0, 0):                                                       # a wire from the nearest pole to each house
     for X, y, Z, w, d, _, floors, a in houses:
         x, z, h = min(poles, key=lambda p: math.dist(p[:2], (X, Z)))
@@ -1223,7 +1253,7 @@ for a, b, zz in ((TEA, COACH, -108), (TIMBER, MARKET, -6), (CINEMA, PUMP, 112)):
         for u, v in ((-1.2, -4), (1.4, 3.6), (.4, -5.4), (-1.6, 4.6), (1, -3)): plant(TUFT, u, v, 5.2, 1.5, 'rice')
         boat(.6, 1, 5.5, D(78), 'brick')
 # ---- life on the canals: on each side stone stairs down to the water (the way out for whoever fell in), a lantern at their head, a
-# boat between poles at their foot, lilies, and ferns in the old walls
+# boat between poles at their foot, lilies and reeds
 V = random.Random(641); ghats = 0
 def lilies(u, v, y, n, r):
     for i in range(n):
@@ -1245,16 +1275,49 @@ for a, ka, b, kb in PAIRS:
                 busy += [u + way_ * 3, u + way_ * 7, u + way_ * 12]; break
             for u in [q for q in spots_ if free(q, 5.0)][:2]:           # lilies along the wall, where no boat lies
                 lilies(u, 5.6 + V.uniform(0, max(wide - 5.5, .1)), 5.0, V.randint(9, 14), V.uniform(1.0, 1.7)); busy.append(u)
-            for u in spots_[100:100 + int(S.L / 7)]:                    # ferns in the joints of the wall
-                if free(u, 3.4): kept = R.getstate(); plant(TUFT, u, 3.84, V.uniform(5.2, 7.2), V.uniform(.5, .9), V.choice(('leaf', 'palm', 'rice'))); R.setstate(kept)
+            kept = R.getstate()
+            for i, u in enumerate(spots_[100:100 + int(S.L / 6)]):      # grass on the edge of the path, reeds in the water at the wall's foot
+                if not free(u, 3.4): continue
+                if i % 2: plant(TUFT, u, 3.5, 8.0, V.uniform(.5, .8), V.choice(('leaf', 'palm', 'rice')))
+                else:
+                    for j in range(V.randint(2, 4)): plant(TUFT, u + (j - 1.5) * V.uniform(.5, .9), V.uniform(4.2, 4.8), 4.4, V.uniform(1.3, 2.0), V.choice(('rice', 'palm', 'grass')))
+            R.setstate(kept)
 print('stairs into the canals', ghats)
+# ---- the end of the world: where the river gets too deep a line of fishing stakes with ropes and floats, boats tied to it, and before
+# each pier a board that says why (four unseen walls stand behind it)
+T_ = random.Random(88); END = 199.75
+for a in range(4):
+    with world(0, 0, a * Q):
+        u = -END; last = None
+        while u < END:
+            y, v = T_.uniform(1.7, 2.7), END + T_.uniform(-.2, .15); post(u, v, -.4, y, T_.uniform(.045, .06), T_.choice(('bark', 'dark', 'wood')), BARK, DETAIL)
+            if last:
+                rope(last[0], last[2] - .1, last[1], u, y - .1, v, 'jute', .022); rope(last[0], last[2] - .75, last[1], u, y - .75, v, 'dark', .014)
+                post(last[0] + (u - last[0]) * .5, v - .12, .68, .92, .15, T_.choice(('marigold', 'red', 'white')), PLASTER, DETAIL, .07)
+            last = (u, v, y); u += T_.uniform(4.6, 7.2)
+        u = -END + 26
+        while u < END - 24:                                             # boats tied to the stakes, never before a pier
+            x, z = W(u, END - 2.4)
+            if min(math.dist((x, z), (p[0], p[2])) for p in landings) > 17: boat(u, END - 2.6, .62, D(T_.uniform(-7, 7)), T_.choice(('teal', 'brick', 'wood', 'marigold')))
+            u += T_.uniform(44, 66)
+for (x, z, ox, oz, deep) in spots:
+    with world(x, z, math.atan2(ox, oz)):
+        v = room(x, z, ox, oz, END) - .1
+        for s in (-1.45, 1.45): post(s, v + .12, -.4, 3.5, .08, 'white', PLASTER, 0)
+        with frame(0, v, math.pi): sign(0, 2.95, .06, 0, 3.3, .72, 'DEEP WATER', 'red', 'cream', 0)
 # ---- from every landing the stone stairs, the lamps at their top and what rises behind them stay in sight: trees that stand before them go
-for X, _, Z, w in landings:
+aside_ = 0
+for (X, _, Z, w), far_ in zip(landings, reach):
     for i in reversed(range(len(shapes))):
         if shapes[i][0] in (PALM, TREE):
             x, _, z = shapes[i][5]; far = (x - X) * math.sin(w) + (z - Z) * math.cos(w); aside = abs((x - X) * math.cos(w) - (z - Z) * math.sin(w))
             if 0 < far < 62 and aside < 2.4 + far * .07:
                 del shapes[i]
+                for k in KNOWN: k[5] -= k[5] > i
+        elif shapes[i][0] in (BOX, POST, PRISM) and not shapes[i][1] & (GROUND | HIDDEN) and 7.9 < shapes[i][5][1] < 10.4 and max(shapes[i][6][0], shapes[i][6][2]) < 1.5:      # nothing stands on the crossing of the road
+            x, _, z = shapes[i][5]; far = (x - X) * math.sin(w) + (z - Z) * math.cos(w); aside = abs((x - X) * math.cos(w) - (z - Z) * math.sin(w))
+            if far_ - 13 < far - 12.6 < far_ - .8 and aside < 1.9:
+                aside_ += 1; print('off the crossing', shapes[i][0], shapes[i][2], [round(c, 1) for c in shapes[i][5]], [round(c, 1) for c in shapes[i][6]]); del shapes[i]
                 for k in KNOWN: k[5] -= k[5] > i
 # ---- the ways of the bots: points a body can stand on, joined where the straight way between two of them is free
 def axes(yaw, p):

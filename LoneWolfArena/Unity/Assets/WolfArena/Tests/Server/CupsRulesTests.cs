@@ -44,12 +44,30 @@ namespace WolfArena.Server.Tests
 
         // ------------------------------------------------------------------ a cup from the sign-up to its end
 
+        [TestCase("late", 0, "YOU DID NOT CHECK IN", "")]
+        [TestCase("late", 10, "YOU DID NOT CHECK IN", "YOUR ENTRY CAME BACK.")]
+        [TestCase("full", 10, "NO PLACE CAME FREE", "YOUR ENTRY CAME BACK.")]
+        public void WhoGotNoPlaceReadsItAlsoOnceTheCupHasBegun(string why, int entry, string head, string sub)
+        {
+            CupView v = View("free_late");
+            v.MeWhy = why;
+            v.Card.Entry = entry;
+            foreach (string phase in new[] { CupsRules.RUN, CupsRules.DONE, CupsRules.PAID })
+            {
+                v.Card.Phase = phase;
+                CupLine line = CupsRules.StateOf(v, false, false);
+                Assert.That((line.Head, line.Sub), Is.EqualTo((head, sub)), phase);
+            }
+            v.MeWhy = "self";
+            Assert.That(CupsRules.StateOf(v, false, false).Head, Is.EqualTo("THIS CUP IS OVER"), "who left by himself knows it");
+        }
+
         [TestCase("free_open", CupAct.Join, "2 PLACES LEFT", "CHECK IN FROM 7:45 PM TO 7:55 PM", false)]
         [TestCase("free_in", CupAct.Stand, "YOU ARE IN", "CHECK IN FROM 7:45 PM TO 7:55 PM", true)]
         [TestCase("free_full", CupAct.Queue, "FULL", "0 ON THE WAITING LIST", false)]
         [TestCase("free_queue", CupAct.Stand, "YOU ARE ON THE WAITING LIST", "CHECK IN FROM 7:45 PM TO 7:55 PM", true)]
         [TestCase("free_check", CupAct.Check, "CHECK IN NOW", "UNTIL 7:55 PM, OR YOUR PLACE GOES TO THE WAITING LIST.", true)]
-        [TestCase("free_checked", CupAct.Stand, "CHECKED IN", "THE CUP STARTS AT 8:00 PM. STAY IN THE GAME.", true)]
+        [TestCase("free_checked", CupAct.Stand, "CHECKED IN", "THE CUP STARTS AT 8:00 PM. STAY IN THE MENU: WE CALL YOU HERE.", true)]
         [TestCase("free_late", CupAct.Join, "YOU DID NOT CHECK IN", "YOUR PLACE WENT TO THE WAITING LIST.", false)]
         [TestCase("free_run", CupAct.Ready, "3 MATCHES LEFT", "PLAY BEFORE 9:45 PM.", false)]
         [TestCase("free_next", CupAct.Play, "YOUR MATCH: P2", "BE THERE BY 8:21 PM, OR IT IS LOST.", false)]
@@ -176,7 +194,7 @@ namespace WolfArena.Server.Tests
             Assert.That(CupsRules.FactsText(list[1], START), Is.EqualTo("TODAY 8:00 PM IST   1 VS 1   KNOCK-OUT"));
             List<CupCard> over = CupsData.ListOf(Said("list_over"));
             Assert.That(over.Select(c => c.Over), Is.All.True);
-            Assert.That(over.Select(CupsRules.PlacesText), Is.EqualTo(new[] { "4 PLAYERS", "7 PLAYERS", "CALLED OFF" }));
+            Assert.That(over.Select(CupsRules.PlacesText), Is.EqualTo(new[] { "CALLED OFF", "4 PLAYERS", "7 PLAYERS" }), "the newest first");
         }
 
         [Test]
@@ -190,7 +208,7 @@ namespace WolfArena.Server.Tests
             Assert.That((run.Name, run.Phase, run.Checked), Is.EqualTo(("NIGHT CUP", "run", true)));
             Assert.That((run.Next.Vs, run.Next.Playing, run.Next.Late - run.Next.At), Is.EqualTo(("P7", false, 3 * MIN)));
             Assert.That(CupsData.ListOf(Said("list_run"), s => s + "!").Single(c => c.Next != null).Next.Vs, Is.EqualTo("P7!"), "a name goes through the word list");
-            Assert.That(CupsData.ListOf(Said("list_over")).Select(c => c.Place), Is.EqualTo(new[] { 1, 1, 0 }));
+            Assert.That(CupsData.ListOf(Said("list_over")).Select(c => c.Place), Is.EqualTo(new[] { 0, 1, 1 }));
         }
 
         [Test]

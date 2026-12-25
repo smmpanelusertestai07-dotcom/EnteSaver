@@ -1,4 +1,4 @@
-// CUPS: tournaments that run by themselves, 1 against 1 (design/CUPS.txt; the tables: migration 0026; the prizes:
+// CUPS: tournaments that run by themselves, 1 against 1 (design/CUPS.txt; the tables: migrations 0026 and 0027; the prizes:
 // prize.js). Off until the owner turns the runtime setting `cups` on; a cup with an entry besides needs `cups_paid`.
 //
 //   GET  /v1/cups                 the cups to come, the running ones and those of the last two days, as cards
@@ -69,13 +69,30 @@ const BANNED = `(EXISTS (SELECT 1 FROM match_actions m WHERE m.account = p.pid A
   OR EXISTS (SELECT 1 FROM player_bans b WHERE b.account = p.pid AND b.lifted = 0 AND (b.until = 0 OR b.until > ?2))
   OR EXISTS (SELECT 1 FROM accounts x WHERE x.id = p.pid AND x.blocked = 1))`;
 
-/** A cup as it is now: {c, players, games, reports: Map(gid -> the host's row)}; null: no such cup. */
+// Whether more would be paid as prizes than the cup ?1 holds (or to somebody whose entry it does not hold): then nobody is.
+const UNEVEN = 'EXISTS (SELECT 1 FROM cup_players WHERE cid = ?1 GROUP BY cid HAVING SUM(prize) > SUM(amt * held) OR SUM(prize * (1 - held)) > 0)';
+
+/**
+ * Whether the places of a cup can be paid as they stand, as SQL. cid and secs (the time in seconds): how the statement around it has
+ * them. Somebody won, no prize is held, nobody who is banned or was taken out has a place (nextStep: the others move up first), and
+ * the book is even.
+ */
+export const payable = (cid, secs) => `EXISTS (SELECT 1 FROM cup_players p WHERE p.cid = ${cid} AND p.st = 'in' AND p.prize > 0)
+    AND NOT EXISTS (SELECT 1 FROM cup_players p WHERE p.cid = ${cid} AND ((p.st = 'in' AND (p.hold = 1 OR ${BANNED.replaceAll('?2', secs)})) OR (p.st = 'out' AND p.place > 0)))
+    AND NOT ${UNEVEN.replace('?1', cid)}`;
+
+/**
+ * A cup as it is now: {c, players, games, reports: Map(gid -> the host's row)}. A game's `busy`: 1 while it is called and one of
+ * its two players is still in a match of another cup. null: no such cup.
+ */
 export async function loadCup(env, cid, now) {
   const db = env.DB;
   const [c, p, g, r] = await db.batch([
     db.prepare('SELECT * FROM cups WHERE cid = ?1').bind(cid),
     db.prepare(`SELECT p.*, ${BANNED} AS banned FROM cup_players p WHERE p.cid = ?1 ORDER BY p.joined, p.pid`).bind(cid, Math.floor(now / 1000)),
-    db.prepare('SELECT * FROM cup_games WHERE cid = ?1 ORDER BY round, spot, again').bind(cid),
+    db.prepare(`SELECT g.*, g.state = 'call' AND EXISTS (SELECT 1 FROM cup_games o WHERE o.cid <> ?1 AND o.state = 'play'
+        AND (o.a IN (g.a, g.b) OR o.b IN (g.a, g.b))) AS busy
+      FROM cup_games g WHERE g.cid = ?1 ORDER BY g.round, g.spot, g.again`).bind(cid),
     db.prepare(`SELECT g.gid, m.row FROM cup_games g JOIN match_results m ON m.room = g.room AND m.host = g.host
       WHERE g.cid = ?1 AND g.state = 'play'`).bind(cid),
   ]);
@@ -319,7 +336,7 @@ export function nextStep(s, now, { shut = false, draw = drawNumber, tell = false
     const lost = { state: 'done', ra: 0, rb: 0, oa: 0, ob: 0 };
     if (report !== undefined) over.push({ gid: g.gid, ...readReport(g, report) });
     else if (out.has(g.a) || out.has(g.b)) over.push({ gid: g.gid, ...lost, win: out.has(g.a) ? (out.has(g.b) ? -1 : 1) : 0, why: 'out' });
-    else if (g.state === 'call' && !shut && now >= g.at + CUP.LATE_MS) {
+    else if (g.state === 'call' && !shut && !g.busy && now >= g.at + CUP.LATE_MS) {
       const came = (at) => at >= g.at + CUP.LATE_MS - CUP.HERE_MS;
       const [a, b] = [came(g.here_a), came(g.here_b)];
       if (!a || !b) over.push({ gid: g.gid, ...lost, win: a ? 0 : b ? 1 : -1, why: a || b ? 'late' : 'nobody' });
@@ -332,7 +349,9 @@ export function nextStep(s, now, { shut = false, draw = drawNumber, tell = false
   const began = players.filter((p) => p.seed > 0);
   if (!here.length) return { do: 'off', why: 'nobody' };
   if (began.reduce((n, p) => n + p.amt * p.held, 0) !== c.entry * began.length) return { do: 'off', why: 'broken' };
-  if (shut && games.some((g) => g.state === 'call' && now - g.at > MINUTE)) return { do: 'wait' };
+  // (.. nor of a match one of whose two players is still in a match of another cup: his time for this one begins after it)
+  const held = games.filter((g) => g.state === 'call' && now - g.at > MINUTE && (shut || g.busy));
+  if (held.length) return { do: 'wait', games: held };
 
   if (c.kind === KNOCKOUT) {
     const tree = treeOf(players, games);
@@ -417,8 +436,10 @@ const allBack = (db, cid, op, now) => [
 ];
 
 // The first statement of a step: the cup as the step read it (rev), now one change further, with the step's own token.
+// (c.said: only on top of the change with this token)
 const gateOf = (db, c, op, set, ...more) =>
-  statement(db, `UPDATE cups SET rev = rev + 1, op = ?2${set ? `, ${set}` : ''} WHERE cid = ?1 AND rev = ?3 AND state = ?4`, [c.cid, op, c.rev, c.state, ...more]);
+  statement(db, `UPDATE cups SET rev = rev + 1, op = ?2${set ? `, ${set}` : ''} WHERE cid = ?1 AND rev = ?3 AND state = ?4${c.said ? ` AND op = ?${5 + more.length}` : ''}`,
+    [c.cid, op, c.rev, c.state, ...more, ...(c.said ? [c.said] : [])]);
 
 // A place became free: the first of the waiting list has it.
 const NEXT_UP = `UPDATE cup_players SET st = 'in' WHERE cid = ?1 AND ${GATE}
@@ -456,12 +477,15 @@ export const holdPrize = (db, cid, state, pid, on, log, tok) => [
 
 /**
  * PAY PRIZES: a person looked at the places and says yes. `rev`: the cup's number as his page showed it, so that he says yes to
- * these places only (a player taken out meanwhile makes new ones, and they ask again). The next step pays all of it at once.
+ * these places only (a player taken out meanwhile makes new ones, and they ask again). The next step pays all of it at once:
+ * payNow, in the same batch, so that nothing comes between the yes and the prizes.
  */
 export const payPrizes = (db, cid, state, rev, log, tok, now) => [
-  ownGate(db, cid, tok, log, state, ', yes = ?5', ` AND state = 'done' AND entry > 0 AND yes = 0 AND rev = ?6
-    AND NOT EXISTS (SELECT 1 FROM cup_players WHERE cid = ?1 AND hold = 1 AND st = 'in')`, now, rev),
+  ownGate(db, cid, tok, log, state, ', yes = ?5', ` AND state = 'done' AND entry > 0 AND yes = 0 AND rev = ?6 AND ${payable('?1', '?7')}`, now, rev, Math.floor(now / 1000)),
 ];
+/** The prizes, in the batch of that yes: only where it was said (tok: its token), and as the step does it. cfg: the settings. */
+export const payNow = (db, cid, rev, tok, now, cfg) =>
+  stepStatements(db, { c: { cid, rev: rev + 1, state: 'done', said: tok } }, { do: 'pay' }, randomHex(16), now, cfg);
 
 // THE INBOX (notify.js: nothing of it while `notes` is off). The check-in is open: to everybody who has not checked in.
 const soonNotes = (db, cfg, cid, op, now) => noteRows(db, cfg, {
@@ -508,7 +532,10 @@ export function stepStatements(db, s, step, op, now, cfg = null) {
     case 'off':
       return [gateOf(db, c, op, "state = 'off', why = ?5, ended = ?6", step.why, now), ...allBack(db, c.cid, op, now)];
     case 'wait':
-      return [gateOf(db, c, op, ''), st(`UPDATE cup_games SET at = ?3 WHERE cid = ?1 AND state = 'call' AND ${GATE}`)];
+      return [
+        gateOf(db, c, op, ''),
+        ...step.games.map((g) => st(`UPDATE cup_games SET at = ?3 WHERE cid = ?1 AND gid = ?4 AND state = 'call' AND ${GATE}`, g.gid)),
+      ];
     case 'over':
       return [
         gateOf(db, c, op, ''),
@@ -536,7 +563,7 @@ export function stepStatements(db, s, step, op, now, cfg = null) {
       const paid = `${GATE} AND (SELECT state FROM cups WHERE cid = ?1) = 'paid'`;
       return [
         gateOf(db, c, op, `state = CASE WHEN (entry > 0 AND yes = 0) OR EXISTS (SELECT 1 FROM cup_players WHERE cid = ?1 AND hold = 1 AND st = 'in')
-          OR EXISTS (SELECT 1 FROM cup_players WHERE cid = ?1 GROUP BY cid HAVING SUM(prize) > SUM(amt * held) OR SUM(prize * (1 - held)) > 0) THEN state ELSE 'paid' END`),
+          OR ${UNEVEN} THEN state ELSE 'paid' END`),
         // the game's part: what the cup holds and nobody won
         st(`INSERT INTO cup_book (cid, kind, amount, at) SELECT ?1, 'house', h.n, ?3
           FROM (SELECT SUM(CASE WHEN held = 1 THEN amt - prize ELSE 0 END) AS n FROM cup_players WHERE cid = ?1) h WHERE h.n > 0 AND ${paid}`),
@@ -703,7 +730,7 @@ export async function cupList(cx) {
   const [l, g, over] = await db.batch([
     db.prepare(`SELECT ${CARD}, m.st, m.checked, m.place FROM cups c LEFT JOIN cup_players m ON m.cid = c.cid AND m.pid = ?1
       WHERE c.state IN ('open', 'set', 'run', 'done') OR (c.state IN ('paid', 'off') AND c.ended > ?2)
-      ORDER BY c.state IN ('paid', 'off'), c.start, c.cid LIMIT 24`).bind(acct.id, cx.now - CUP.SHOWN_MS),
+      ORDER BY c.state IN ('paid', 'off'), CASE WHEN c.state IN ('paid', 'off') THEN -c.start ELSE c.start END, c.cid LIMIT 24`).bind(acct.id, cx.now - CUP.SHOWN_MS),
     db.prepare(`SELECT g.cid, g.gid, g.at, g.state, o.name AS vs FROM cup_players m JOIN cup_games g ON g.cid = m.cid AND g.state IN ('call', 'play') AND ?1 IN (g.a, g.b)
       JOIN cup_players o ON o.cid = g.cid AND o.pid = CASE WHEN g.a = ?1 THEN g.b ELSE g.a END WHERE m.pid = ?1 AND m.st = 'in'`).bind(acct.id),
     db.prepare(`SELECT g.cid, g.round, g.win = (g.b = ?1) AS won FROM cup_players m JOIN cups c ON c.cid = m.cid AND c.state = 'run' AND c.kind = 'knockout'

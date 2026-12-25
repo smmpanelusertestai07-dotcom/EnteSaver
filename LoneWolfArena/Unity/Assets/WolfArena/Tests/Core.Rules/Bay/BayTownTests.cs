@@ -201,7 +201,7 @@ namespace WolfArena.Core.Rules.Bay.Tests
                     order.Add(b);
                     var water = new BayWater(Map, order.ToArray());
                     var ways = new BayWays(Map, water, walls);
-                    water.Set(400.0);                                              // (seven are gone, the last two are not told yet)
+                    water.Set(BayWater.BREAKS[6] + 25.0);                          // (seven are gone, the last two are dry)
                     ways.Spread(water);
                     int all = 0, most = 0;
                     for (int i = 0; i < Map.Ways.Length; i++)

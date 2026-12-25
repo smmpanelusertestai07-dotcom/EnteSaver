@@ -2667,7 +2667,7 @@
     const first = await api('GET', 'cups', { view: v });
     if (!view.live()) return;
     if (!first.tables) {
-      view.show(emptyBox('cup', 'NOT READY YET', 'Apply migration 0026 first: it makes the tables of the cups.'));
+      view.show(emptyBox('cup', 'NOT READY YET', 'Apply the migrations 0026 and 0027 first: they make the tables of the cups.'));
       return;
     }
     const [list, more] = pager({
@@ -2819,7 +2819,7 @@
       check() {
         const t = reason ? reason.value.trim() : '';
         if (reason && !t) throw new Problem('Write the reason.', fReason);
-        return { payload: { cid: d.cup.cid, state: d.cup.state, reason: t, ...(o.rev === undefined ? {} : { rev: o.rev }), ...(o.pid ? { pid: o.pid } : {}), ...(o.on === undefined ? {} : { on: o.on }) }, sig: t };
+        return { payload: { cid: d.cup.cid, state: d.cup.state, reason: t, ...(o.rev === undefined ? {} : { rev: o.rev }), ...(o.pid ? { pid: o.pid } : {}), ...(o.on === undefined ? {} : { on: o.on }) }, sig: o.rev === undefined ? t : `${o.rev}:${t}` };
       },
       run: (p, op) => api('POST', o.call, { ...p, op }),
       fieldOf: { reason: fReason },
@@ -2834,6 +2834,8 @@
         // (a hold is let go, or the other way round: what was pressed before that is over, also when its answer got lost)
         if (o.on !== undefined) opDone(`cup:${o.call}:${d.cup.cid}:${o.pid || ''}:${!o.on}`);
         route(true);
+        // (o.is: the state the cup must have after it. It is said only when it is so)
+        if (o.is && res.cup.state !== o.is) return o.not;
         return res.again ? 'Done already: nothing more changed.' : o.said;
       },
     });
@@ -2886,6 +2888,7 @@
     const pay = () =>
       cupChange(d, {
         call: 'cups/pay', rev: c.rev, reason: false, title: 'PAY PRIZES', yes: `YES, PAY ${num(sum)}`, said: 'Paid.',
+        is: 'paid', not: 'Nobody is paid yet: look at the places, then press once more.',
         top: [
           h('p', null, `${num(sum)} DIAMONDS to ${plural(winners.length, 'player', 'players')}, all at once. It cannot be taken back here.`),
           kv(winners.map((p) => [`PLACE ${p.place}`, `${p.name}: ${num(p.prize)}`])),
@@ -3403,7 +3406,7 @@
     ['PLAYERS AND UPDATES', ['max_accounts', 'min_version_code', 'update_url']],
     ['CHAT', ['chat_keep_h']],
     ['THE RELAY', ['relay_exact_subs', 'relay_replay_check', 'relay_signed_door']],
-    ['CUPS', ['cups', 'cups_paid', 'cup_house']],
+    ['CUPS', ['cups', 'cups_paid', 'cup_house', 'calendar', 'calendar_skip']],
     ['SUPPORT', ['support']],
     ['INBOX', ['notes']],
     ['ONLINE MATCHES ON CLOUDFLARE', ['room_pass', 'net_stats', 'paid_rtt_cap_ms']],
@@ -3607,6 +3610,20 @@
       unit: '%',
       zero: 'all of it goes to the players',
       what: 'How much of the entries a new cup keeps. The rest is prizes. A cup that exists keeps its own number.',
+      old: SERVER_SIDE,
+    },
+    calendar: {
+      title: 'A FREE CUP EVERY EVENING',
+      type: 'flag',
+      what: 'The server makes them by itself, three days ahead: at 10 PM, on Sunday at 9 PM. You can call each one off on the page CUPS.',
+      old: 'CUPS IN THE GAME must be on too. Off: no new one is made; those that are there stay.',
+    },
+    calendar_skip: {
+      title: 'EVENINGS WITHOUT A CUP',
+      type: 'text',
+      max: 380,
+      what: 'Dates on which no cup is made by itself, such as 2026-12-31, 2027-01-01. A cup that is there already stays.',
+      empty: 'Empty: every evening',
       old: SERVER_SIDE,
     },
     support: {

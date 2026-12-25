@@ -204,7 +204,8 @@ namespace WolfArena.UI.Hud.Tests
         public void ADryHallHasNoneAndTheDummyNeitherLineNorWater()
         {
             List<CanvasCall> calls = Picture(0f, 0f, 36.8f);
-            Assert.That(Water(calls).Count + Waves(calls).Count, Is.Zero, "the first circle holds the whole hall");
+            Assert.That(Water(calls).Count + Waves(calls).Count + calls.Count(c => c.Op == "draw_arc"), Is.Zero, "the first circle holds the whole hall");
+            Assert.That(Picture(0f, 0f, 31.5f).Count(c => c.Op == "draw_arc"), Is.EqualTo(1), "its line, once a corner lies outside it");
             calls = Picture(0f, 0f, 999f);
             Assert.That(Water(calls).Count + Waves(calls).Count + calls.Count(c => c.Op == "draw_arc"), Is.Zero);
         }

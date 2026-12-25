@@ -9,6 +9,7 @@ using WolfArena.Core;
 using WolfArena.Core.Rules;
 using WolfArena.Core.Rules.Combat;
 using WolfArena.Game;
+using WolfArena.Game.Bay;
 using WolfArena.Game.World;
 using WolfArena.Save;
 using WolfArena.Server;
@@ -19,7 +20,7 @@ namespace WolfArena.App
 {
     /// <summary>
     /// The speed test of a test build (never in a release build: DebugOverlay.ShownIn), which finds what is slow on a phone in
-    /// about a minute. It starts with a tap (SETTINGS > DISPLAY, SettingsPanel.SpeedTest) or with the app (the launch extra
+    /// about four minutes: a hall first, then the big map (SpeedTest.Bay.cs). It starts with a tap (SETTINGS > DISPLAY, SettingsPanel.SpeedTest) or with the app (the launch extra
     /// wa_speedtest: AtLaunch), opens TRAINING GROUND, 4 against 4 with bots (the heaviest match a phone plays without the
     /// server), stands the player in the open and turns the view through eight directions, in every step the same, while the
     /// bots fight. The steps are SpeedTestRules.STEPS: the four graphics levels, then HIGH with one thing after another taken
@@ -30,7 +31,7 @@ namespace WolfArena.App
     /// the app sent to the background (the home button, a call), the scene gone. The graphics level is changed in memory only:
     /// nothing saves the settings during the steps, so an app that is killed in the middle starts with the player's own.
     /// </summary>
-    public sealed class SpeedTest : MonoBehaviour
+    public sealed partial class SpeedTest : MonoBehaviour
     {
         /// <summary>
         /// The launch intent's boolean extra that starts the test by itself, once the login or the lobby is there:
@@ -67,7 +68,7 @@ namespace WolfArena.App
         public Arena Match => arena;
         public SpeedTestPage Page => page;
 
-        enum State { Opening, Warming, Steps, Page }
+        enum State { Opening, Warming, Steps, BayOpening, BaySteps, Page }
 
         State state;
         string back = SceneNames.Lobby;             // where DONE goes: the scene the test was started from
@@ -146,8 +147,11 @@ namespace WolfArena.App
             last = arena;
             arena = null;
             rows = new SpeedRow[SpeedTestRules.STEPS.Count];
+            bay = null;
+            bayRows = new SpeedRow[SpeedTestRules.BAY_LEVELS.Count];
             Hold();
-            Log("begins: " + Number(rows.Length) + " steps, " + Number((int)Math.Ceiling(WARM_S + SpeedTestRules.Whole())) + " seconds");
+            Log("begins: " + Number(rows.Length) + " steps, " + Number((int)Math.Ceiling(WARM_S + SpeedTestRules.Whole())) + " seconds, then the big map, "
+                + Number((int)Math.Ceiling(SpeedTestRules.BayWhole(BayMatch.SPEED_SPOTS))) + " seconds");
             Services.Get<ISceneFlow>().GotoArena();
         }
 
@@ -200,6 +204,8 @@ namespace WolfArena.App
             game.SaveSettings();
             if (arena != null)
                 arena.ApplyGraphics();
+            if (bay != null)
+                bay.ApplyGraphics();
             Application.targetFrameRate = rateWas;
         }
 
@@ -215,6 +221,12 @@ namespace WolfArena.App
                 case State.Warming:
                 case State.Steps:
                     Playing(Time.unscaledDeltaTime * FasterForTests);
+                    break;
+                case State.BayOpening:
+                    BayOpening(Time.unscaledDeltaTime);
+                    break;
+                case State.BaySteps:
+                    BayPlaying(Time.unscaledDeltaTime * FasterForTests);
                     break;
                 case State.Page:
                     if (Input.GetKeyDown(KeyCode.Escape))
@@ -278,15 +290,7 @@ namespace WolfArena.App
             }
             t += delta;
             if (counting)
-            {
-                meter.Picture(delta);
-                FrameTimes.Read();
-                for (int i = 0; i < FrameTimes.Count; i++)
-                {
-                    ref readonly FrameTimes.Parts p = ref FrameTimes.At(i);
-                    meter.Parts(p.Main, p.Draw, p.Gpu, p.Wait);
-                }
-            }
+                Measure(delta);
             else if (t >= SpeedTestRules.SETTLE_S)
             {
                 counting = true;
@@ -305,7 +309,21 @@ namespace WolfArena.App
             if (step + 1 < rows.Length)
                 BeginStep(step + 1);
             else
-                Finish();
+                OpenBay();
+        }
+
+        // A picture that took `delta` s, and what the phone tells of those before it: for the step, and for `too`.
+        void Measure(double delta, SpeedMeter too = null)
+        {
+            meter.Picture(delta);
+            too?.Picture(delta);
+            FrameTimes.Read();
+            for (int i = 0; i < FrameTimes.Count; i++)
+            {
+                ref readonly FrameTimes.Parts p = ref FrameTimes.At(i);
+                meter.Parts(p.Main, p.Draw, p.Gpu, p.Wait);
+                too?.Parts(p.Main, p.Draw, p.Gpu, p.Wait);
+            }
         }
 
         void Look(double at)
@@ -489,13 +507,13 @@ namespace WolfArena.App
             Switch(SpeedOff.Nothing);
             SpeedPhone phone = PhoneFacts.Ask(heatBefore, limit);
             PutBack();
-            foreach (string line in SpeedTestReport.Lines(phone, rows))
+            foreach (string line in SpeedTestReport.Lines(phone, rows, bayRows))
                 Say(line);
             state = State.Page;
             Time.timeScale = 0f;                             // the match stands still under the page
-            if (arena.Hud is HUD hud && hud != null)
+            if (bay != null && bay.Hud is HUD hud && hud != null)
                 hud.Visible = false;
-            page = new SpeedTestPage(this, phone, rows, Again, Done);
+            page = new SpeedTestPage(this, phone, rows, Again, Done, bayRows);
         }
 
         /// <summary>The test ends before its last step: everything as it was, back to where it was started.</summary>

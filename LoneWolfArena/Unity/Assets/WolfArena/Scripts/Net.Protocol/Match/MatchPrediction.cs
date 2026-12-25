@@ -96,6 +96,7 @@ namespace WolfArena.Net.Protocol.Match
         public double Equip;        // s before it may fire once drawn
         public double Interval;     // s between shots
         public double Reload;       // s
+        public double ReloadShort;  // s, with rounds left in the magazine
         public int Mag;             // -1: no magazine (the fists)
         public bool Melee;          // no sight
         public double RecoilV;      // recoil_v: degrees a shot kicks up
@@ -108,6 +109,7 @@ namespace WolfArena.Net.Protocol.Match
             Equip = d.Equip,
             Interval = d.Interval,
             Reload = d.Reload,
+            ReloadShort = d.ReloadShort,
             Mag = d.Mag,
             Melee = d.Melee,
             RecoilV = d.RecoilV,
@@ -1003,7 +1005,7 @@ namespace WolfArena.Net.Protocol.Match
             int reserve = reserveOf[hand];
             if (Infinite || reloading || magOf[hand] >= def.Mag || reserve == 0) return;
             reloading = true;
-            reloadLeft = def.Reload;
+            reloadLeft = magOf[hand] > 0 ? def.ReloadShort : def.Reload;
         }
 
         void OnFire()

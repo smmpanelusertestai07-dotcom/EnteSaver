@@ -134,12 +134,14 @@ export async function cloudflare({ clock = clockOf(), faults = {}, bearer = 'the
       bases.delete(b[1]);
       return ok(null);
     }
-    const s = /^\/workers\/scripts\/([^/]+)(\/subdomain|\/script-settings)?$/.exec(rest);
+    const s = /^\/workers\/scripts\/([^/]+)(\/subdomain|\/script-settings|\/secrets)?$/.exec(rest);
     if (s && method === 'PUT') return scripts.size >= 100 && !scripts.has(s[1]) ? no(403, 10037, 'You have exceeded the limit of 100 Workers on your account.') : upload(s[1], body);
     if (s) {
       const it = scripts.get(s[1]);
       if (!it) return no(404, 10007, 'This Worker does not exist on your account.');
       if (s[2] === '/script-settings') return ok({ logpush: false, tags: it.tags, observability: { enabled: false } });
+      // (the names of its secrets, and never what they are)
+      if (s[2] === '/secrets') return ok((it.upload?.metadata.bindings ?? []).filter((b) => b.type === 'secret_text').map(({ name, type }) => ({ name, type })));
       if (s[2] === '/subdomain') {
         if (method === 'POST') it.address = { enabled: body.enabled, previews_enabled: body.previews_enabled ?? it.address.previews_enabled };
         return ok({ ...it.address });

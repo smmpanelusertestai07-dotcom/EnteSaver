@@ -68,8 +68,9 @@ namespace WolfArena.UI
         /// <summary>What LONE WOLF shows when a team plays it: four of our people who run together, not two against each other.</summary>
         public static readonly (string path, Rect part) TEAM_ART = (UiKit.LOOK_DIR + "squad.jpg", new Rect(0f, 0f, 1600f, 800f));
 
-        /// <summary>What TRAINING GROUND shows when COACH SHED is the hall picked for it.</summary>
-        public static readonly (string path, Rect part) SHED_ART = (UiKit.LOOK_DIR + "practice_shed.jpg", new Rect(0f, 0f, 1600f, 800f));
+        /// <summary>What TRAINING GROUND shows when COACH SHED is the hall picked for it (it lies with its hall: a match elsewhere has no
+        /// part of it in memory).</summary>
+        public static readonly (string path, Rect part) SHED_ART = (UiKit.MAP_DIR + "coach_shed/practice.jpg", new Rect(0f, 0f, 1600f, 800f));
 
         /// <summary>Of what a low, wide place cuts away of a mode's picture, this share goes at its upper edge (Godot: half): the
         /// people's heads stand high in it, so the rest goes at their feet.</summary>
@@ -657,6 +658,9 @@ namespace WolfArena.UI
                 LobbyWallets.UpdatePanel(this);     // (a version the server no longer takes: online play waits for the update)
                 return;
             }
+            // (not in Godot: a cup of his starts soon or runs: asked once, then this press again)
+            if ((LobbyRules.IsOnlineRoute(route) || route.StartsWith("training", StringComparison.Ordinal)) && CupsHooks.AsksFirst(this, PressStart))
+                return;
             if (LobbyHooks.FirstLesson && game.LessonDue() && groupN < 2 && LobbyRules.IsLessonRoute(route))
             {
                 StartLesson(true);                      // (a new player's first PLAY)
@@ -677,7 +681,7 @@ namespace WolfArena.UI
                     Dialogs.Notice(LobbyRules.TEAM_LATER_TITLE, LobbyRules.TEAM_LATER_TEXT);
                     break;
                 case "training_team":
-                    var team = LobbyRules.OfflineMatch(size, "training", LobbyRules.Difficulty(game),
+                    var team = LobbyRules.OfflineMatch(size, "training", easyOnce ? 0 : LobbyRules.Difficulty(game),
                         GV.Str(game.Profile.Get("name", "")), GV.Str(game.Profile.Get("bundle", "")));
                     if (!GameScenes.ArenaIn(team))
                     {
@@ -764,7 +768,7 @@ namespace WolfArena.UI
         /// to that page (Ready).</summary>
         public void StartPractice(string gun)
         {
-            if (!MayGo(LobbyRules.PRACTICE_TITLE, LobbyRules.PRACTICE_MEMBER_TEXT))
+            if (!MayGo(LobbyRules.PRACTICE_TITLE, LobbyRules.PRACTICE_MEMBER_TEXT) || CupsHooks.AsksFirst(this, () => StartPractice(gun)))
                 return;
             Dialogs.CloseModal();
             var game = Game;
@@ -783,7 +787,7 @@ namespace WolfArena.UI
         /// first PLAY, and PLAY THE LESSON on HOW TO PLAY.</summary>
         public void StartLesson(bool byPlay = false)
         {
-            if (!MayGo(LobbyRules.LESSON_TITLE, LobbyRules.LESSON_MEMBER_TEXT))
+            if (!MayGo(LobbyRules.LESSON_TITLE, LobbyRules.LESSON_MEMBER_TEXT) || CupsHooks.AsksFirst(this, () => StartLesson(byPlay)))
                 return;
             CloseLayers();
             var game = Game;
@@ -797,14 +801,27 @@ namespace WolfArena.UI
                 LessonStart.Take();             // (a paid challenge holds this phone: LoadMatch said so)
         }
 
-        // PLAY presses itself once the lobby stands with nothing open over it: as the mode card says, or for a real player whatever it says.
+        bool easyOnce;                  // the match PLAY starts now has its bots on EASY, whatever BOT LEVEL says
+
+        // PLAY presses itself once the lobby stands with nothing open over it: as the mode card says, or for a real player whatever it
+        // says, or for the first team fight against bots: they are on EASY this once, his BOT LEVEL stays as it is.
         void PlayAfterLesson()
         {
-            bool real = afterLesson == LessonAfter.RealPlayer;
+            bool real = afterLesson == LessonAfter.RealPlayer, squad = afterLesson == LessonAfter.Squad;
             afterLesson = LessonAfter.Nothing;
             var game = Game;
             if (game == null)
                 return;
+            if (squad)
+            {
+                game.TeamSize = 4;
+                game.Duel = false;
+                Dialogs.Choose("training");
+                easyOnce = true;
+                PressStart();
+                easyOnce = false;
+                return;
+            }
             if (real && !LobbyRules.FindsAPlayer(LobbyRules.StartRoute(game.Mode, game.TeamSize, GameState.TEAMS_ONLINE, GroupPlayers(), game.Duel)))
             {
                 game.TeamSize = 1;
@@ -826,6 +843,8 @@ namespace WolfArena.UI
                 Dialogs.Notice(ServerApi.PAID_MATCH_TITLE, why);
                 return;
             }
+            if (CupsHooks.AsksFirst(this, StartBay))
+                return;
             Dialogs.CloseModal();
             if (LobbyHooks.Online is IBayOnline { BayOpen: true } online)
                 online.StartBay(this);
@@ -845,6 +864,8 @@ namespace WolfArena.UI
                 Dialogs.Notice(ServerApi.PAID_MATCH_TITLE, why);
                 return;
             }
+            if (CupsHooks.AsksFirst(this, StartCounter))
+                return;
             var team = LobbyRules.OfflineMatch(4, "training", LobbyRules.Difficulty(game),
                 GV.Str(game.Profile.Get("name", "")), GV.Str(game.Profile.Get("bundle", "")));
             team["shop"] = true;

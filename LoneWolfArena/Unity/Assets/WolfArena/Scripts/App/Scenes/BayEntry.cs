@@ -16,6 +16,7 @@ namespace WolfArena.App
         public BayMapPage Map { get; private set; }
         public BayHud Screen { get; private set; }
         public BayEndPage EndPage { get; private set; }
+        public BayLandPage Land { get; private set; }
         HUD hud;
         PauseMenu menu;
         UIDocument document;
@@ -32,8 +33,10 @@ namespace WolfArena.App
             camera.clearFlags = CameraClearFlags.Skybox;
             IHud view = ArenaEntry.NewHud?.Invoke(transform);
             hud = view as HUD;
-            Match = BayMatch.Create(transform, camera, view, bots: BayTown.MEN - 1);
+            Match = BayMatch.Create(transform, camera, view, BayStart.TakeSeed(), BayTown.MEN - 1);
             Match.PauseAsked += Pause;
+            if (hud != null)
+                Match.Choose();                                 // (its page comes with the HUD's canvas; without one the seconds run out)
             Show();
             if (Services.TryGet(out phone))
                 phone.CallChanged += InCall;
@@ -136,6 +139,7 @@ namespace WolfArena.App
             Screen = BayHud.Attach(hud, Match);
             Map = BayMapPage.Attach(hud, Match);
             EndPage = BayEndPage.Attach(hud, Match);            // (over all the others)
+            Land = BayLandPage.Attach(hud, Match);
         }
     }
 }

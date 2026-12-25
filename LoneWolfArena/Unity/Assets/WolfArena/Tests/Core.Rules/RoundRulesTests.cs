@@ -107,11 +107,15 @@ namespace WolfArena.Core.Rules.Tests
         [Test]
         public void ZoneStart()
         {
+            // (Godot: 0.58 x the diagonal, its circle in the hall half a minute after the horn; here a few seconds after it:
+            // Tools/ported_from/flood_ring.txt)
             GRect2 mr = ZoneStartRect();
             double r0 = RoundRules.ZoneStartFor(mr, 47.0);
-            Assert.That(GMath.IsEqualApprox(r0, 0.58 * mr.size.Length()), Is.True,
-                GStr.Format("the zone starts at 0.58 x the map's diagonal (%.1f m)", r0));
-            Assert.That(r0 > mr.size.Length() * 0.5, Is.True, "the starting circle lies outside the walls' corners");
+            Assert.That(GMath.IsEqualApprox(r0, RoundRules.ZONE_START_DIAG * mr.size.Length()), Is.True,
+                GStr.Format("the zone starts at 0.457 x the map's diagonal (%.1f m)", r0));
+            Assert.That(r0, Is.EqualTo(29.0).Within(0.05), "m, in CARGO CAGE");
+            Assert.That(RoundRules.ZoneStartFor(mr, 47.0, false, 20.0), Is.EqualTo(r0), "a nearer farthest floor changes nothing");
+            Assert.That(RoundRules.ZoneStartFor(mr, 47.0, false, 30.0), Is.EqualTo(30.0 + RoundRules.ZONE_BEYOND), "a farther one does");
             double halfView = Facts.ViewM(mr) * 0.5;
             double enter = -1.0;
             for (int i = 0; i < 900; i++)
@@ -123,11 +127,13 @@ namespace WolfArena.Core.Rules.Tests
                     break;
                 }
             }
-            Assert.That(enter >= 5.0 && enter <= 40.0, Is.True, GStr.Format("the circle reaches the minimap's sides %.0f s into stage 2", enter));
+            Assert.That(enter >= 0.0 && enter <= 10.0, Is.True, GStr.Format("the circle reaches the minimap's sides %.0f s into stage 2", enter));
             Assert.That(RoundRules.ZoneStartFor(new GRect2(), 47.0) == 47.0, Is.True, "a map without a rect keeps its own start");
+            Assert.That(RoundRules.ZoneStartFor(new GRect2(), 47.0, false, 60.0), Is.EqualTo(47.0));
             double own = Facts.Float("map_builder.ZONE_START_R");
             Assert.That(RoundRules.ZoneStartFor(mr, own, true) == own, Is.True,
-                "online the zone starts at the map's own radius (what a 1.9.x phone uses: both phones draw the same circle)");
+                "from phone to phone the zone starts at the map's own radius: both draw the same circle");
+            Assert.That(RoundRules.ZoneStartFor(mr, own, true, 60.0), Is.EqualTo(own));
         }
 
         /// round_rules_unit.gd _match_end (round 8): the match's end in steps; a win's VICTORY! sequence before the
@@ -175,13 +181,13 @@ namespace WolfArena.Core.Rules.Tests
             }
             Assert.That(order, Is.EqualTo(new[] { "beat", "result", "score", "band", "done" }),
                 "the break: a beat, the result, the score plates, the round band (" + string.Join(", ", order) + ")");
-            Assert.That(RoundRules.BREAK_RESULT_AT >= 1.0 && RoundRules.BREAK_RESULT_AT <= 3.0, Is.True, "the result band comes after a short beat");
+            Assert.That(RoundRules.BREAK_RESULT_AT, Is.InRange(0.8, 1.2), "the result band comes after a short beat");
             Assert.That(RoundRules.BREAK_S >= 5.5 && RoundRules.BREAK_S <= 6.5 && Facts.Float("arena.BREAK_TIME") == RoundRules.BREAK_S, Is.True,
                 "the break lasts 6 s, the arena's break too");
             Assert.That(RoundRules.BREAK_SCORE_AT - RoundRules.BREAK_RESULT_AT, Is.GreaterThanOrEqualTo(1.3), "time to read the result");
             Assert.That(RoundRules.BREAK_BAND_AT - RoundRules.BREAK_SCORE_AT, Is.GreaterThanOrEqualTo(2.0), "time to read the scores");
             Assert.That(RoundRules.BREAK_BAND_AT - RoundRules.BREAK_TICK_AT, Is.GreaterThanOrEqualTo(1.3), "and the new one");
-            Assert.That(RoundRules.BREAK_S - RoundRules.BREAK_BAND_AT, Is.GreaterThanOrEqualTo(1.3 - 1e-9), "time to read the next round's band");
+            Assert.That(RoundRules.BREAK_S - RoundRules.BREAK_BAND_AT, Is.GreaterThanOrEqualTo(1.8 - 1e-9), "time to read the next round's band");
             double toGo = RoundRules.BREAK_S + Facts.Float("arena.PREP_SHORT");
             Assert.That(toGo >= 10.5 && toGo <= 11.5, Is.True, GStr.Format("a round without a pick starts about 11 s after the kill (%.1f s)", toGo));
             Assert.That(RoundRules.BreakStep(RoundRules.BREAK_S - 0.01) == "band" && RoundRules.BreakStep(RoundRules.BREAK_BAND_AT - 0.01) == "score",

@@ -1,5 +1,6 @@
 // The way into MONSOON BAY: the Arena scene becomes the walk when the mode page asked for it, once, and the hall else.
 using System.Collections;
+using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -69,6 +70,8 @@ namespace WolfArena.App.Tests
                 yield return null;
             Assert.IsNotNull(entry.Map, "no large map");
             Assert.IsFalse(entry.Match.Practice, "a button to change the gun, and nothing to change it with");
+            entry.Match.Chosen();
+            yield return new WaitForSecondsRealtime(0.3f);
 
             entry.Map.Show(true);
             yield return null;
@@ -113,6 +116,132 @@ namespace WolfArena.App.Tests
             Assert.IsFalse(entry.EndPage.Asking);
             Assert.AreEqual(1f, Time.timeScale);
             Assert.IsTrue(hud.IsProcessingInput());
+        }
+
+        [UnityTest]
+        public IEnumerator TheBoatsWaitUntilHeHasChosenWhereHeLands()
+        {
+            BayStart.Wanted = true;
+            yield return SceneManager.LoadSceneAsync(SceneNames.Arena, LoadSceneMode.Single);
+            for (int i = 0; i < 20 && Object.FindFirstObjectByType<BayEntry>()?.Land == null; i++)
+                yield return null;
+            var entry = Object.FindFirstObjectByType<BayEntry>();
+            BayMatch match = entry.Match;
+            var hud = Object.FindFirstObjectByType<HUD>();
+            yield return null;
+            yield return null;
+            Assert.IsTrue(entry.Land.Open, "nobody asks him where he lands");
+            Assert.IsFalse(hud.IsProcessingInput(), "a tap on the map is a tap on the buttons under it");
+            BayPlace rich = BayPlaces.Of(match.World.Map, 4);
+            BaySpot[] all = match.World.Map.Landings;
+            float Far(int i) => new Vector2(all[i].X - rich.X, all[i].Z - rich.Z).magnitude;
+            for (int i = 0; i < all.Length; i++)
+                Assert.GreaterOrEqual(Far(i) + 0.01f, Far(match.Landing), "the first time a landing by the best guns is chosen");
+
+            Vector2 page = hud.Minimap.Element.parent.layout.size;
+            var used = new HashSet<int>();
+            for (int i = 0; i < all.Length; i++)
+            {
+                entry.Land.Tap(BayLandPage.Spot(all[i], BayLandPage.MapRect(page)));
+                Assert.AreEqual(i, match.Landing);
+                used.Clear();
+                foreach (BayMan m in match.Town.Men)
+                    Assert.IsTrue(used.Add(m.Landing), "two boats to one landing");
+                Vector3 at = match.You.transform.localPosition;
+                Vector2 from = new Vector2(at.x - all[i].X, -at.z - all[i].Z), way = new Vector2(-Mathf.Sin(all[i].Yaw), -Mathf.Cos(all[i].Yaw));
+                Assert.Greater(Vector2.Dot(from, way), 8f, "his boat waits off landing " + i);
+                Assert.Less((from - way * Vector2.Dot(from, way)).magnitude, 2.5f, "his boat waits off landing " + i);
+            }
+            Assert.AreEqual(0.0, match.Clock, "the clock runs while he chooses");
+
+            entry.Back();
+            Assert.IsNotNull(entry.Menu, "BACK does nothing");
+            double left = match.ChoiceLeft;
+            yield return new WaitForSecondsRealtime(0.4f);
+            Assert.AreEqual(left, match.ChoiceLeft, "his seconds run while he looks at the settings");
+            entry.Back();
+            yield return new WaitForSecondsRealtime(0.3f);
+            Assert.IsNull(entry.Menu);
+            Assert.IsTrue(entry.Land.Open);
+            Assert.IsFalse(hud.IsProcessingInput(), "the buttons under the page are awake");
+            Assert.Less(match.ChoiceLeft, left);
+
+            entry.Land.Tap(BayLandPage.Spot(all[13], BayLandPage.MapRect(page)));
+            match.Chosen();                                      // (GO)
+            yield return new WaitForSecondsRealtime(0.4f);
+            Assert.IsFalse(entry.Land.Open);
+            Assert.IsTrue(hud.IsProcessingInput(), "the buttons stay asleep");
+            Assert.Greater(match.Clock, 0.0);
+            Assert.IsTrue(match.InBoats);
+            match.LandAt(2);
+            Assert.AreEqual(13, match.Landing, "the boats turn round on the water");
+        }
+
+        [UnityTest]
+        public IEnumerator ATapOnTheMapSetsHisMarkAndOneOnTheMarkTakesItAway()
+        {
+            BayStart.Wanted = true;
+            yield return SceneManager.LoadSceneAsync(SceneNames.Arena, LoadSceneMode.Single);
+            for (int i = 0; i < 20 && Object.FindFirstObjectByType<BayEntry>()?.Land == null; i++)
+                yield return null;
+            var entry = Object.FindFirstObjectByType<BayEntry>();
+            BayMatch match = entry.Match;
+            VisualElement all = Object.FindFirstObjectByType<HUD>().Minimap.Element.parent;
+            match.ClockTo(BayTown.BOATS_S);
+            yield return new WaitForSecondsRealtime(0.3f);
+            entry.Map.Show(true);
+            yield return null;
+            Rect map = BayMapPage.MapRect(all.layout.size);
+            float k = map.width / (2f * BayMap.HALF);
+            entry.Map.Tap(map.center + new Vector2(60f, -40f) * k);
+            Assert.IsTrue(entry.Map.Open, "a tap on the map closes it");
+            Assert.IsTrue(match.Mark.HasValue);
+            Assert.AreEqual(60f, match.Mark.Value.x, 0.1f);
+            Assert.AreEqual(40f, match.Mark.Value.z, 0.1f);
+            Assert.AreEqual(new Vector2(60f, -40f).x, entry.Map.Mark.Value.x, 0.1f);
+            entry.Map.Tap(new Vector2(map.xMin - 20f, map.center.y));
+            Assert.IsTrue(match.Mark.HasValue, "a tap beside the map");
+            Assert.AreEqual(60f, match.Mark.Value.x, 0.1f);
+            Rect x = all.Q("BayMapClose").worldBound, page = all.worldBound;
+            Assert.IsTrue(page.Contains(x.min) && page.Contains(x.max) && x.width >= 60f * page.height / 720f, "the X lies at " + x + " of " + page);
+            entry.Back();
+            Assert.IsFalse(entry.Map.Open, "BACK closes the map");
+            yield return new WaitForSecondsRealtime(0.2f);
+            Assert.AreEqual(DisplayStyle.Flex, all.Q("BayMark").resolvedStyle.display, "no sign of his mark over the match");
+            Vector3 feet = match.You.transform.localPosition;
+            Assert.AreEqual(new Vector2(60f - feet.x, 40f - feet.z).magnitude, match.MarkMetres, 1.5f);
+
+            entry.Map.Show(true);
+            entry.Map.Tap(map.center + new Vector2(60f, -40f) * k);
+            Assert.IsFalse(match.Mark.HasValue, "a tap on the mark leaves it");
+            entry.Map.Tap(map.center + new Vector2(feet.x + 1f, -feet.z) * k);
+            entry.Map.Show(false);
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+            Assert.IsFalse(match.Mark.HasValue, "he stands on his mark");
+            yield return new WaitForSecondsRealtime(0.1f);
+            Assert.AreEqual(DisplayStyle.None, all.Q("BayMark").resolvedStyle.display);
+        }
+
+        [UnityTest]
+        public IEnumerator WhoTapsNothingLandsWhereHeLandedLast()
+        {
+            Services.TryGet(out GameState game);
+            game.Settings["bay_landing"] = 6L;
+            BayStart.Wanted = true;
+            yield return SceneManager.LoadSceneAsync(SceneNames.Arena, LoadSceneMode.Single);
+            for (int i = 0; i < 20 && Object.FindFirstObjectByType<BayEntry>()?.Land == null; i++)
+                yield return null;
+            var entry = Object.FindFirstObjectByType<BayEntry>();
+            BayMatch match = entry.Match;
+            Assert.AreEqual(6, match.Landing);
+            for (int i = 0; i < BayMatch.CHOICE_S * 60.0 + 2.0 && match.Choosing; i++)
+                match.Tick();
+            Assert.IsFalse(match.Choosing, "the boats never leave");
+            Assert.AreEqual(6, match.Landing);
+            Assert.Less(match.Clock, 0.1, "the clock starts when the boats do");
+            yield return new WaitForSecondsRealtime(0.3f);
+            Assert.IsFalse(entry.Land.Open);
         }
 
         [Test]

@@ -145,6 +145,21 @@ namespace WolfArena.Core.Rules
         public const int RUN_PLACES = 8;
         public const double RUN_REACH = 7.0, RUN_TURN = 3.5, RUN_NEAR = 0.7;
 
+        // ------------------------------------------------------------------ the big map, after the steps
+
+        /// <summary>The big map's levels, in a row each: at each of its places the view goes round once in BAY_S; a new level has
+        /// BAY_CALM_S first.</summary>
+        public static readonly IReadOnlyList<string> BAY_LEVELS = Array.AsReadOnly(new[] { "BIG MAP LOW", "BIG MAP MEDIUM", "BIG MAP HIGH" });
+        public const double BAY_S = 10.0, BAY_CALM_S = 5.0;
+        /// <summary>What a picture of the big map may take of the processor's main part and of the graphics chip (ms); none may hang.</summary>
+        public const double BAY_MAIN_MS = 12.0, BAY_GPU_MS = 8.0;
+
+        /// <summary>The big map runs as it should (a part the phone does not tell counts as good).</summary>
+        public static bool BayWell(in SpeedRow row) => !(row.Main > BAY_MAIN_MS) && !(row.Gpu > BAY_GPU_MS) && row.WorstMs <= LONG_MS;
+
+        /// <summary>The big map's time (s) with so many places.</summary>
+        public static double BayWhole(int places) => BAY_LEVELS.Count * (BAY_CALM_S + (places - 1) * SETTLE_S + places * BAY_S);
+
         /// <summary>All the steps' time (s).</summary>
         public static double Whole()
         {
@@ -331,12 +346,20 @@ namespace WolfArena.Core.Rules
         /// <summary>The most answers about a picture's parts kept in a step (240 a second for longer than one takes).</summary>
         public const int MOST = 1200;
 
-        readonly double[] mains = new double[MOST], draws = new double[MOST], gpus = new double[MOST], waits = new double[MOST];
+        readonly double[] mains, draws, gpus, waits;
         int mainN, drawN, gpuN, waitN;
         double seconds, worst, late;
         int frames, longs, missed, garbage0;
 
         public int Frames => frames;
+
+        public SpeedMeter(int most = MOST)
+        {
+            mains = new double[most];
+            draws = new double[most];
+            gpus = new double[most];
+            waits = new double[most];
+        }
 
         /// <summary>A new step; `garbage`: the collections so far (GC.CollectionCount); `limit`: the pictures a second that the screen and
         /// the game's own cap let through.</summary>

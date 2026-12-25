@@ -65,6 +65,36 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(Maps.OrFirst(255), Is.SameAs(Maps.Of(Maps.First)));
         }
 
+        /// Where the closing zone starts in each hall: the floors of its own boxes, start rooms and all, are dry until stage 2
+        /// begins, and the water reaches the farthest of them within a few seconds of the horn, in teams (120 s) too.
+        [Test]
+        public void TheFloodStartsJustBeyondEachHallsFarthestFloor()
+        {
+            foreach (int id in Maps.Ids)
+            {
+                MapData map = Maps.Of(id);
+                double far = 0.0;
+                foreach (MapBox b in map.Boxes)
+                {
+                    double top = b.Cy + Math.Abs(b.Xy) * b.Hx + Math.Abs(b.Yy) * b.Hy + Math.Abs(b.Zy) * b.Hz;
+                    if (b.Barrier || Math.Abs(top) > 0.1)
+                        continue;                       // (a floor: its top at height 0)
+                    double x = Math.Abs(b.Cx) + Math.Abs(b.Xx) * b.Hx + Math.Abs(b.Yx) * b.Hy + Math.Abs(b.Zx) * b.Hz;
+                    double z = Math.Abs(b.Cz) + Math.Abs(b.Xz) * b.Hx + Math.Abs(b.Yz) * b.Hy + Math.Abs(b.Zz) * b.Hz;
+                    far = Math.Max(far, Math.Sqrt(x * x + z * z));
+                }
+                Assert.That(map.FarthestFloor, Is.EqualTo(far).Within(0.6), map.Name + ": as its boxes have it (each floor goes a little under its walls)");
+                double start = RoundRules.ZoneStartFor(map.Rect, map.ZoneStartRadius, false, map.FarthestFloor);
+                Assert.That(start, Is.InRange(far + 1.0, far + 2.0), map.Name);
+                Assert.That(start, Is.LessThan(map.ZoneStartRadius));
+                foreach (double stage2 in new[] { RoundRules.STAGE2_S, RoundRules.SQUAD_STAGE2_S })
+                {
+                    Assert.That(RoundRules.ZoneRadiusAt(RoundRules.STAGE1_S, start, stage2), Is.GreaterThan(far), map.Name + ": dry until the horn");
+                    Assert.That(RoundRules.ZoneRadiusAt(RoundRules.STAGE1_S + 8.0, start, stage2), Is.LessThan(far), map.Name + ": water 8 s after it");
+                }
+            }
+        }
+
         [Test]
         public void ATestsOwnMapIsThereUntilItIsDisposed()
         {

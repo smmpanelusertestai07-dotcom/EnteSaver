@@ -136,7 +136,7 @@ namespace WolfArena.Game
                 ShowMatchEnd();
             }
             if (decided)
-                sounds.RoundOver(draw ? 0 : IsPlayer(winner) ? 1 : -1, true, false);
+                sounds.RoundOver(draw ? 0 : IsPlayer(winner) ? 1 : -1, true, false, !timedOut);
             else
                 sounds.RoundOver(winTeam < 0 ? 0 : winTeam == MyTeam ? 1 : -1, false, RoundSub(RoundIndex + 1) != "");
             CountBotRound(winTeam == MyTeam);
@@ -382,6 +382,8 @@ namespace WolfArena.Game
                 fallDown = FallRow(by == f ? null : by, cause);
                 CountFalls();
             }
+            if (f.Team == MyTeam)
+                sounds.Down(f == Player);
             if (by != null && by.Team != f.Team)
             {
                 by.Knocks++;
@@ -456,6 +458,8 @@ namespace WolfArena.Game
             }
             if (by != null)
                 by.Revives++;
+            if (f == Player || (by != null && by == Player))
+                sounds.Revived();
             Feed(by, f, "", false, "REVIVED");
             Mark(GStr.Format("revived: slot %d", (long)f.Slot));
         }
