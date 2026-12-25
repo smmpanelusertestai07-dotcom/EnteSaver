@@ -102,6 +102,28 @@ namespace WolfArena.EditorTools.Tests
             Assert.That(File.ReadAllText(Launcher), Does.Not.Contain(QuietTextInputSetup.Begin), "the test build after it");
         }
 
+        /// The test-world build with money is no hardened one, but its players type their UPI IDs into it.
+        [Test]
+        public void TheTestWorldBuildWithMoneyLeavesThemOutToo()
+        {
+            string was = Environment.GetEnvironmentVariable(ReleaseMode.TestMoneyVariable);
+            PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.Android, ManagedStrippingLevel.Minimal);
+            var step = new QuietTextInputSetup();
+            try
+            {
+                Environment.SetEnvironmentVariable(ReleaseMode.TestMoneyVariable, "1");
+                step.OnPostGenerateGradleAndroidProject(Path.Combine(root, "unityLibrary"));
+                Assert.That(Count(File.ReadAllText(Launcher), QuietTextInputSetup.Begin), Is.EqualTo(1));
+                Environment.SetEnvironmentVariable(ReleaseMode.TestMoneyVariable, null);
+                step.OnPostGenerateGradleAndroidProject(Path.Combine(root, "unityLibrary"));
+                Assert.That(File.ReadAllText(Launcher).TrimEnd('\n'), Is.EqualTo(Generated), "the test build after it");
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable(ReleaseMode.TestMoneyVariable, was);
+            }
+        }
+
         [Test]
         public void AFileThatIsNotAsExpectedStopsTheBuild()
         {

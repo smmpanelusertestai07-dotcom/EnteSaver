@@ -739,7 +739,8 @@ TEST-WORLD BUILD (the integrator's alone: online matches of two test phones on a
   the release mode, check_project.py and the compiler refuse it alone), and sends ITS OWN WORLD the money's calls as well
   (TestWorldBuild.MoneyCalls and MoneyCall: the exact list; a ticket with a tid, a cup with an entry): COINS, PAY WITH
   UPI, TRANSACTIONS, WITHDRAW, CUSTOM ROOM with an entry fee, the cups with one, the 18+ question where the world asks
-  it. Each part's switch is that world's word. The coins are that world's test coins and nothing is paid out, BUT BUYING
+  it. Each part's switch is that world's word. What its players type stays out of the phone's log, as in a hardened APK
+  (QuietTextInputSetup; check_java_log looks). The coins are that world's test coins and nothing is paid out, BUT BUYING
   TAKES REAL RUPEES (the payment service has no test payments): the COINS and the PAY page say so, WITHDRAW says that
   nothing is paid out, and the banner is TEST WORLD: TEST COINS. Its version name ends in -MONEY-TESTWORLD, older than
   every version of the game: such a world sets no paid_min_version. uwrun hands the choice to that build's Editor alone

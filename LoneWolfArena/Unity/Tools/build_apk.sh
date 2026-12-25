@@ -695,10 +695,10 @@ PY
 # What the app's Java side writes into the phone's log, read from the APK's dex files (dexdump -d):
 #   - the app's first line names the commit it was built from and the APK's own build number (BuildStampSetup; the commit is
 #     uwrun's): a phone's log says which code it ran. A release is built from a commit, with no change beside it.
-#   - in a hardened APK (a release, or WA_HARDEN=1) Google's text input library has no Log.v, Log.d, Log.i or println: with
-#     them what a player types would be in the log (QuietTextInputSetup). A library that is not there under the name the step
-#     looks for is refused too.
-check_java_log() {  # <apk> <scratch folder> <hardened: 1|0> <release: 1|0>
+#   - in a hardened APK (a release, or WA_HARDEN=1) and in the test-world APK with money, Google's text input library has no
+#     Log.v, Log.d, Log.i or println: with them what a player types would be in the log (QuietTextInputSetup). A library that is
+#     not there under the name the step looks for is refused too.
+check_java_log() {  # <apk> <scratch folder> <hardened, or with money: 1|0> <release: 1|0>
   local badging
   badging="$("$BT/aapt" dump badging "$1" | grep '^package:')"
   python3 -I - "$1" "$BT/dexdump" "$2" "$3" "$4" "$badging" <<'PY'
@@ -1106,7 +1106,7 @@ main() {
   fi
   check_signature "$cand" "$signer" || exit 1
   check_apk "$cand" "$package" || exit 1
-  check_java_log "$cand" "$work" "$hard" "$release" || exit 1
+  check_java_log "$cand" "$work" "$([ "$hard$money" = 00 ] && echo 0 || echo 1)" "$release" || exit 1
   check_live_test_marker "$cand" "$live" || exit 1   # [sp-release]
   printf '%s' "$address" | check_test_world "$cand" "$world" "$money" || exit 1
   check_contents "$cand" "$licences" "$work" || exit 1
