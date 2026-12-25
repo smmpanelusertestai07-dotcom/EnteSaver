@@ -85,6 +85,7 @@ namespace WolfArena.UI
             picture.Add(art);
             Arena = OnPicture("ModeArena", GStr.ToUpper(LobbyRules.ARENA), 36, "heavy", 40f);
             Facts = OnPicture("ModeFacts", "", 18, "semi", 14f);
+            picture.Add(BayTile());
             show.AddChild(picture);
 
             var foot = new VisualElement { name = "ModeFoot", pickingMode = PickingMode.Ignore };
@@ -107,6 +108,31 @@ namespace WolfArena.UI
         }
 
         /// <summary>`parts` of its row's width, whatever it holds.</summary>
+        // MONSOON BAY, the big map: a walk through it, the match is in work
+        UiButton BayTile()
+        {
+            var b = lobby.DrawnButton("Mode_bay", (ci, c) =>
+            {
+                var s = ci.Size;
+                UiKit.HeroPoints(new Rect(Vector2.zero, s), 10f, plate);
+                ci.DrawColoredPolygon(plate, c.IsPressed() || c.IsHovered() ? UiColor.Lightened(UiKit.CARD, 0.08f) : UiKit.CARD);
+                ci.DrawRect(new Rect(0f, s.y - 3f, s.x, 3f), UiKit.ACCENT_LINE);
+                HudDraw.Text(ci, "MONSOON BAY", new Vector2(s.x * 0.5f, s.y * 0.36f), 28, UiKit.TEXT, 1, 0, "heavy");
+                HudDraw.Text(ci, "IN WORK: WALK THE BIG MAP", new Vector2(s.x * 0.5f, s.y * 0.74f), 15, UiKit.TEXT_DIM, 1, 0, "semi");
+            });
+            b.style.position = Position.Absolute;
+            b.style.right = 18f;
+            b.style.bottom = 18f;
+            b.style.width = 270f;
+            b.style.height = 82f;
+            b.Pressed += () =>
+            {
+                UiKit.Play("ui_select", -6.0);
+                WolfArena.Game.Bay.BayStart.Go();
+            };
+            return b;
+        }
+
         static void Share(VisualElement e, float parts)
         {
             e.style.flexGrow = parts;

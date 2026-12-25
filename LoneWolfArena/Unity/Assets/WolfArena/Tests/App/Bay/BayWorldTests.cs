@@ -1,0 +1,88 @@
+// MONSOON BAY as it is drawn: what is in view from twenty places stays under the limits of the level, and the player stands.
+using System;
+using System.Collections;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+using WolfArena.Core.Rules.Bay;
+using WolfArena.Game;
+using WolfArena.Game.Bay;
+
+namespace WolfArena.App.Tests
+{
+    public class BayWorldTests
+    {
+        GameObject root;
+        BayMatch match;
+        Camera camera;
+
+        [SetUp]
+        public void Up()
+        {
+            root = new GameObject("Bay test");
+            camera = new GameObject("Camera", typeof(Camera)).GetComponent<Camera>();
+            camera.transform.SetParent(root.transform, false);
+            match = BayMatch.Create(root.transform, camera, null);
+        }
+
+        [TearDown]
+        public void Down() => UnityEngine.Object.DestroyImmediate(root);
+
+        /// <summary>The drawn pieces and triangles a camera of 16:9 at `at` looking along `yaw` has in view.</summary>
+        (int draws, int triangles) InView(Vector3 at, float yaw)
+        {
+            camera.transform.SetPositionAndRotation(at, Quaternion.Euler(6f, yaw, 0f));
+            camera.aspect = 16f / 9f;
+            camera.fieldOfView = 60f;
+            match.World.Frame(1f);
+            Plane[] planes = GeometryUtility.CalculateFrustumPlanes(camera);
+            int draws = 0, triangles = 0;
+            foreach (MeshRenderer r in match.World.Root.GetComponentsInChildren<MeshRenderer>())
+                if (r.enabled && GeometryUtility.TestPlanesAABB(planes, r.bounds))
+                {
+                    draws++;
+                    triangles += (int)(r.GetComponent<MeshFilter>().sharedMesh.GetIndexCount(0) / 3);
+                }
+            return (draws, triangles);
+        }
+
+        [TestCase(0, 70, 90000)]
+        [TestCase(1, 100, 170000)]
+        [TestCase(2, 120, 250000)]
+        [TestCase(3, 120, 250000)]
+        public void FromTwentyPlacesNoMoreIsDrawnThanTheLevelMayCost(int level, int draws, int triangles)
+        {
+            match.World.ApplyQuality(level);
+            int most = 0, mostTriangles = 0;
+            BayMap map = match.World.Map;
+            for (int i = 0; i < 20; i++)
+            {
+                BayPlace p = map.Places[i % map.Places.Length];
+                float a = i * 73f;
+                Vector3 at = new Vector3(p.X + 18f * Mathf.Sin(a), p.Field >= 0 && i < 9 ? 10.5f : 5f, -p.Z + 18f * Mathf.Cos(a));
+                for (int turn = 0; turn < 8; turn++)
+                {
+                    var (d, t) = InView(at, turn * 45f);
+                    most = Math.Max(most, d);
+                    mostTriangles = Math.Max(mostTriangles, t);
+                }
+            }
+            Debug.Log("bay level " + level + ": at most " + most + " draws, " + mostTriangles + " triangles of " + match.World.Triangles);
+            Assert.LessOrEqual(most, draws);
+            Assert.LessOrEqual(mostTriangles, triangles);
+        }
+
+        [UnityTest]
+        public IEnumerator ThePlayerStandsAtTheBoatsAndTheGroundUnderHimStopsABullet()
+        {
+            for (int i = 0; i < 30; i++)
+                yield return new WaitForFixedUpdate();
+            Assert.AreEqual(1.35f, match.You.transform.localPosition.y, 0.1f);
+            Assert.IsTrue(Physics.Raycast(match.You.transform.position + Vector3.up, Vector3.down, out RaycastHit hit, 3f, 1 << Layers.World));
+            Assert.AreEqual(1.35f, hit.point.y, 0.05f);
+            foreach (BayPlace p in match.World.Map.Places)
+                if (p.Field >= 0)
+                    Assert.IsTrue(Physics.Raycast(new Vector3(p.X + 17.6f, 9f, -p.Z - 17.6f), Vector3.down, 8f, 1 << Layers.World), p.Name);
+        }
+    }
+}

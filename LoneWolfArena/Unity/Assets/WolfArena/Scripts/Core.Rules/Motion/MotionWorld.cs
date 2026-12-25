@@ -63,6 +63,18 @@ namespace WolfArena.Core.Rules.Motion
         /// </summary>
         public int Count => BoxCount;
 
+        // a big map's boxes by cells of the ground (UseCells); null in the halls: every box is asked
+        BoxCells cells;
+        int[] near;
+
+        /// <summary>From here on a body asks only the boxes in the cells near it, `cell` metres wide each (a big map's thousands;
+        /// what it meets stays the same). Call it once the map's boxes are in; a box added later is asked every time.</summary>
+        public void UseCells(float cell)
+        {
+            cells = new BoxCells(Boxes, BoxCount, cell);
+            near = new int[BoxCount];
+        }
+
         /// <summary>
         /// Adds a box turned `yaw` radians about +Y (a Node3D's rotation.y; 0 for an unturned box) and returns its
         /// index. halfExtents is half the BoxShape3D's size.
@@ -178,7 +190,8 @@ namespace WolfArena.Core.Rules.Motion
 
         internal bool RayHits(V3 f, V3 t, int mask, bool hitFromInside)
         {
-            for (int i = 0; i < BoxCount; i++)
+            int listed = cells == null ? 0 : cells.Near(new V3(MathF.Min(f.x, t.x), 0f, MathF.Min(f.z, t.z)), new V3(MathF.Max(f.x, t.x), 0f, MathF.Max(f.z, t.z)), near);
+            for (int k = 0, i; (i = Next(k, listed)) < BoxCount; k++)
             {
                 ref Box b = ref Boxes[i];
                 if (!b.Solid || (b.Layer & mask) == 0)
@@ -221,7 +234,8 @@ namespace WolfArena.Core.Rules.Motion
         internal int Cull(V3 min, V3 max, int mask, int[] results)
         {
             int n = 0;
-            for (int i = 0; i < BoxCount; i++)
+            int listed = cells == null ? 0 : cells.Near(min, max, near);
+            for (int k = 0, i; (i = Next(k, listed)) < BoxCount; k++)
             {
                 ref Box b = ref Boxes[i];
                 if (!b.Solid || (b.Layer & mask) == 0)
@@ -232,6 +246,9 @@ namespace WolfArena.Core.Rules.Motion
             }
             return n;
         }
+
+        // the k-th box to ask: the listed ones of the cells first, then those added since; without cells simply the k-th
+        int Next(int k, int listed) => k < listed ? near[k] : k - listed + (cells == null ? 0 : cells.Count);
 
         // AABB::intersects_segment for the box's own AABB (-h .. h)
         static bool SegmentHitsBox(V3 from, V3 to, V3 h)
