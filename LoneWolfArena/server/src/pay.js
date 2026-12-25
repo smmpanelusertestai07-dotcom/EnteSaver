@@ -821,11 +821,12 @@ const text = (status, s) => new Response(s, { status, headers: { 'content-type':
 //   cancel whether this player may cancel it now; an answered one has no until and no cancel)
 //   order: {oid, inr, coins, pack, utr, created, state, reason} (an order closed at once, whose QR was
 //   never shown, is not listed)
-const TX_SQL = `SELECT l.at, l.kind, l.d, l.pd, l.w, l.ref, l.note, c.name AS cname, c.outcome AS cout, c.tid AS ctid, c.started AS cstart, c.ended AS cend,
+// (cups: whether this database has the cups' tables, migration 0026. A cup's fee, refund and prize rows have its id in ref)
+const txSql = (cups) => `SELECT l.at, l.kind, l.d, l.pd, l.w, l.ref, l.note, ${cups ? 'COALESCE(c.name, k.name)' : 'c.name'} AS cname, c.outcome AS cout, c.tid AS ctid, c.started AS cstart, c.ended AS cend,
     o.oid, o.inr, o.utr, o.state, o.pack, w.upi, w.state AS wstate, w.note AS wnote, w.by AS wby, w.pid AS wpid,
     w.created AS wcreated, w.claimed_at AS wclaimed, w.auto_return AS wauto, w.bounced_at AS wbounced
   FROM ledger l
-  LEFT JOIN challenges c ON l.kind IN ('fee', 'refund', 'prize') AND c.tid = l.ref
+  LEFT JOIN challenges c ON l.kind IN ('fee', 'refund', 'prize') AND c.tid = l.ref${cups ? "\n  LEFT JOIN cups k ON l.kind IN ('fee', 'refund', 'prize') AND k.cid = l.ref" : ''}
   LEFT JOIN pay_orders o ON l.kind = 'buy' AND o.oid = l.ref
   LEFT JOIN withdrawals w ON l.kind IN ('withdraw', 'withdraw_back') AND w.wid = l.ref
   WHERE l.pid = ?1 ORDER BY l.n DESC LIMIT 50`;
@@ -861,7 +862,7 @@ const told = (prefix, note) => (note ? `${prefix}: ${note}` : prefix);
 // note ("Withdrawal not paid within 3 days: diamonds returned"). The owner's REJECT and DELETE read
 // "Withdrawal rejected: <reason>" as before. A paid request whose payment the bank returned (the
 // admin panel's BOUNCED, MONEY_AUTO W5: r.wbounced > 0) reads "(returned by bank)" and
-// "Withdrawal returned by the bank: diamonds returned". (r.wby, r.wbounced: TX_SQL's; a row
+// "Withdrawal returned by the bank: diamonds returned". (r.wby, r.wbounced: txSql's; a row
 // without them reads as before.)
 const RETURNED = { SERVER: 'not paid', PLAYER: 'cancelled' };
 const bounced = (r) => r.wstate === 'rejected' && r.wbounced > 0;
@@ -888,8 +889,8 @@ function refundWhy(r) {
   return 'you left';
 }
 
-// A ledger row's reason as the player reads it (r: a TX_SQL row: kind, d, w, note and the joined
-// challenge / order / withdrawal). One entry per kind; a kind not listed reads as an admin's.
+// A ledger row's reason as the player reads it (r: a row of txSql: kind, d, w, note and the joined
+// challenge or cup / order / withdrawal). One entry per kind; a kind not listed reads as an admin's.
 // note is plain text (an admin's reason, a player's name): the game shows it as text, never markup.
 const REASONS = {
   start: () => 'Welcome coins',
@@ -921,7 +922,11 @@ export const reasonOf = (r) => (Object.hasOwn(REASONS, r.kind) ? REASONS[r.kind]
 export async function tx(cx) {
   const acct = await authenticate(cx);
   const db = cx.env.DB;
-  const [l, o] = await db.batch([db.prepare(TX_SQL).bind(acct.id), db.prepare(ORDERS_SQL).bind(acct.id)]);
+  const read = (cups) => db.batch([db.prepare(txSql(cups)).bind(acct.id), db.prepare(ORDERS_SQL).bind(acct.id)]);
+  const [l, o] = await read(true).catch((e) => {
+    if (!/no such table: cups/.test(e?.message ?? '')) throw e;
+    return read(false);
+  });
   const rows = l.results.map((r) => ({
     at: r.at, kind: r.kind, d: r.d, pd: r.pd, w: r.w, ref: r.ref, reason: reasonOf(r),
     withdrawal:
