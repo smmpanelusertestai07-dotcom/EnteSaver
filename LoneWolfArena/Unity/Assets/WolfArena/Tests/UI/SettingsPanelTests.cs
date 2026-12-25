@@ -45,7 +45,8 @@ namespace WolfArena.UI.Tests
 
         static Dictionary<string, object> golden;
 
-        static Dictionary<string, object> G() => golden ??= OurLook.Of(AtMain(Golden.Load("settings_panel.json")));
+        static Dictionary<string, object> G() => golden ??= OurLook.Of(AtMain(Golden.Load("settings_panel.json")),
+            (new Color(0.906f, 0.906f, 0.906f), UiKit.LIGHT));      // the open sub-tab
 
         /// <summary>Godot's main past the pin, 8b77165 ("Run mode TAP / DRAG: a swipe while sprinting turns only the
         /// camera"): the run mode's three notes and the free look's OFF note say more (settings_panel.gd RUN_MODE_NOTES,
@@ -2541,18 +2542,17 @@ namespace WolfArena.UI.Tests
             }
         }
 
-        /// <summary>The chosen side tab: a dark plate (StyleSideTab) with a teal bar 4 px wide at its left, under the plate's cut
-        /// corner; nothing else is drawn on it.</summary>
+        /// <summary>The chosen row of the mode page's list: a teal bar 4 px wide at its left, under the plate's cut corner.</summary>
         [Test]
-        public void TheOpenTabHasATealBarAtItsLeft()
+        public void TheChosenRowHasATealBarAtItsLeft()
         {
-            var ci = new PolyCanvas();
+            var ci = new RecordingCanvas();
             UiKit.DrawTabSelected(ci, new Vector2(194f, 58f));
-            Assert.That(ci.Ops.Count, Is.EqualTo(1), "one bar");
-            var bar = ci.Ops[0];
-            Assert.That(bar.Kind, Is.EqualTo(PolyCanvas.OpKind.ColoredPolygon));
-            UiKitTests.AssertColor(bar.Color, UiKit.ACCENT, "the bar");
-            var pts = ci.Points.GetRange(bar.Start, bar.Count);
+            Assert.That(ci.Calls.Count, Is.EqualTo(1), "one bar");
+            var bar = ci.Calls[0];
+            Assert.That(bar.Op, Is.EqualTo("draw_colored_polygon"));
+            UiKitTests.AssertColor((Color)bar["color"], UiKit.ACCENT, "the bar");
+            var pts = (Vector2[])bar["points"];
             foreach (var p in pts)
             {
                 Assert.That(p.x, Is.InRange(0f, UiKit.TAB_BAR), "4 px wide");

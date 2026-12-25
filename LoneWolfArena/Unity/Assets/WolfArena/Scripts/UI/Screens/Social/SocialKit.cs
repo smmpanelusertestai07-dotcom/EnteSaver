@@ -40,20 +40,23 @@ namespace WolfArena.UI
                 l.generateVisualContent += text;
         }
 
-        /// <summary>ui.gd top_tab: a tab along the top of a panel: the open one a light tile with dark text and a hazard
-        /// stripe down its right edge; the others plain white caps.</summary>
+        /// <summary>ui.gd top_tab: a tab along the top of a panel: the open one a cream plate with the house cut and dark text, the
+        /// wave down its right edge; the others plain caps.</summary>
         public static UiButton TopTab(string text, bool on, int size = 22, Vector2? minSize = null)
         {
             var b = new UiButton { text = text, focusable = false };
             b.CustomMinimumSize = minSize ?? new Vector2(150f, 56f);
             b.AddThemeFontOverride("heavy");
             b.AddThemeFontSizeOverride(size);
-            var st = UiKit.Box(on ? new Color(0.92f, 0.92f, 0.92f) : new Color(0f, 0f, 0f, 0f), 0, 0, null, 12f);
+            var st = UiKit.Chamfer(on ? UiKit.LIGHT : Color.clear, 8, 0, Color.clear, 12f);
             var hv = (StyleBoxFlat)st.Duplicate();
             if (!on)
                 hv.BgColor = new Color(1f, 1f, 1f, 0.08f);
-            foreach (string s in new[] { "normal", "pressed", "hover_pressed" })
-                b.AddThemeStyleboxOverride(s, st);
+            var held = (StyleBoxFlat)st.Duplicate();
+            held.BgColor = on ? UiColor.Darkened(UiKit.LIGHT, 0.16f) : UiColor.WithAlpha(UiKit.CARD, UiKit.TAB_HELD);
+            b.AddThemeStyleboxOverride("normal", st);
+            foreach (string s in new[] { "pressed", "hover_pressed" })
+                b.AddThemeStyleboxOverride(s, held);
             b.AddThemeStyleboxOverride("hover", hv);
             b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
             Color fg = on ? UiKit.INK : UiKit.TEXT;
