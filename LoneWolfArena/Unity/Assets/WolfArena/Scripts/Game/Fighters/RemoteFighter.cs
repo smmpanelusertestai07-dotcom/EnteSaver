@@ -528,7 +528,9 @@ namespace WolfArena.Game
                 }
                 else
                 {
-                    Effects.Impact(this, endPos, res.normal, muzzle);
+                    Effects.Impact(this, endPos, res.normal, muzzle, d.Pellets > 1);
+                    if (d.Pellets > 1)
+                        Effects.BlastCloud(this, endPos, res.normal, endPos);
                     Effects.ImpactSound(this, endPos, res.collider);
                 }
             }

@@ -76,6 +76,8 @@ namespace WolfArena.Game
         public Material Material { get; private set; }
         /// Its particles are soft puffs and no boxes (PUFFS).
         public bool Puffs { get; private set; }
+        /// Puffs that are thick at first and soon thin (a cloud's: LeftOf).
+        public bool Thins { get; internal set; }
         /// Its particles are streaks along their way, as long as the box is high (STREAKS).
         public bool Streaks { get; private set; }
         /// How far from GodotEmittedAt they start (WIDE; Godot space): x and z half the plane's width along it, y half its height;
@@ -212,6 +214,7 @@ namespace WolfArena.Game
             Amount = amount;
             Puffs = puffs;
             Streaks = streaks;
+            Thins = false;
             GodotWide = godotWide;
             Lifetime = life;
             Size = box;
@@ -334,12 +337,15 @@ namespace WolfArena.Game
             renderer.enabled = true;
         }
 
+        /// How much of a puff is left at `age` of its time (0 .. 1).
+        public static float LeftOf(float age, bool thins) => thins ? (1f - age) * (1f - age) : 1f - age * age;
+
         // the puffs of this frame (PUFFS)
         void StepPuffs(float d, Vector3 gravity, ref Vector3 low, ref Vector3 high)
         {
             float age = (float)(time / Lifetime), left = 1f - age;
             float radius = Size.z * 0.5f * Mathf.Lerp(PUFF_FROM, PUFF_TO, 1f - left * left);
-            var corner = new Corner { Puff = new Vector2(0f, 1f - age * age) };
+            var corner = new Corner { Puff = new Vector2(0f, LeftOf(age, Thins)) };
             for (int i = 0; i < Amount; i++)
             {
                 vel[i] += gravity;
