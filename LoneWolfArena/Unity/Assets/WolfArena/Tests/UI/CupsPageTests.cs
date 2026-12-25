@@ -228,6 +228,25 @@ namespace WolfArena.UI.Tests
             Assert.That(screen.Modal.Query("CupRule").ToList().Count, Is.EqualTo(12));
         }
 
+        [Test]
+        public void AFingerThatStartsOnACardARowOrABoxOfTheTreeMovesTheList()
+        {
+            foreach (string moment in new[] { "free_in", "free_table", "paid_third", "paid_in" })
+            {
+                screen.Open(moment);
+                Moves("CupsCards");
+                foreach (string tab in new[] { CupsPage.HOW, CupsPage.WHO, CupsPage.MINE, CupsPage.RULES })
+                {
+                    screen.Page.ShowTab(tab);
+                    Moves(tab == CupsPage.HOW ? "CupHow" : tab == CupsPage.WHO ? "CupWho" : tab == CupsPage.MINE ? "CupMine" : "CupRules");
+                }
+            }
+        }
+
+        /// <summary>Nothing below `list` keeps a finger to itself (UiScroll: such a drag would not move the list).</summary>
+        void Moves(string list) => Assert.That(screen.Find(list).Query<VisualElement>().ToList()
+            .Where(e => e.name != list && UiLayout.GetMouseFilter(e) == UiLayout.MOUSE_FILTER_STOP).Select(e => e.name), Is.Empty, list);
+
         // ------------------------------------------------------------------ his match
 
         [Test]

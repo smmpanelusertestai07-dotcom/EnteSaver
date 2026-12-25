@@ -41,7 +41,7 @@ namespace WolfArena.UI
         long listAt, viewAt, noteTill;
         string note = "";
         bool looking, door, gone, go;
-        UiScroll content;
+        UiScroll content, listScroll;
         Label head, sub;
         UiButton act, leave;
 
@@ -83,13 +83,13 @@ namespace WolfArena.UI
             h.Separation = 16;
             Fill(h);
             body.AddChild(h);
-            UiScroll scroll = SocialKit.Scroll("CupsList");
-            scroll.style.width = Length.Percent(LIST_W * 100f);
+            listScroll = SocialKit.Scroll("CupsList");
+            listScroll.style.width = Length.Percent(LIST_W * 100f);
             cards = new UiBox(true) { name = "CupsCards" };
             cards.Separation = 8;
             UiLayout.SetSizeFlagsHorizontal(cards, UiLayout.SIZE_EXPAND_FILL);
-            scroll.Add(cards);
-            h.AddChild(scroll);
+            listScroll.Add(cards);
+            h.AddChild(listScroll);
             side = Fill(new UiBox(true) { name = "CupSide" });
             side.Separation = 8;
             h.AddChild(side);
@@ -478,6 +478,7 @@ namespace WolfArena.UI
                 b.Pressed += () => Choose(c.Cid);
                 cards.AddChild(b);
             }
+            UiKit.DragScroll(listScroll, cards);           // (a finger drag that starts on a card moves the list, and opens nothing)
         }
 
         void ShowCup(string tab)
@@ -570,6 +571,7 @@ namespace WolfArena.UI
                         col.AddChild(CupsDraw.Bullet("CupRule", rules[i], i + 1));
                     break;
             }
+            UiKit.DragScroll(content, col);                // (.. on a row, a result or a box of the tree too)
         }
 
         // ---------------------------------------------------------------- the foot: where he stands, and the one button
