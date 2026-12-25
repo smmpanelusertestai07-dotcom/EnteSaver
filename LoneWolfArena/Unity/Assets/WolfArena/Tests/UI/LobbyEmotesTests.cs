@@ -154,7 +154,7 @@ namespace WolfArena.UI.Tests
             Assert.That(view.EmoteWheelOpen.Lit, Is.EqualTo(0), "straight up: the first");
             view.EmoteMove(3, at + new Vector2(90f, 0f));
             Assert.That(view.EmoteWheelOpen.Lit, Is.EqualTo(2), "to the right: the third");
-            view.EmoteUp(3, at + new Vector2(90f, 0f));
+            view.EmoteUp(3);
             Assert.That(stage.Made, Is.EqualTo(new[] { "me:" + Emotes.Clap }));
             Assert.That(view.EmoteWheelOpen, Is.Null);
             view.EmoteButton.EmitPressed();
@@ -176,9 +176,36 @@ namespace WolfArena.UI.Tests
             Frames(0.08);
             Assert.That(view.EmoteWheelOpen, Is.Not.Null);
             view.EmoteMove(1, at + new Vector2(-90f, 0f));
-            view.EmoteUp(1, at + new Vector2(4f, 6f));
+            view.EmoteMove(1, at + new Vector2(4f, 6f));
+            view.EmoteUp(1);
             Assert.That(view.EmoteWheelOpen, Is.Null, "back in the middle: closed");
             Assert.That(stage.Made, Is.Empty);
+        }
+
+        [Test]
+        public void ARealPressHoldsSlidesAndLetsGo()
+        {
+            var stage = new DanceStage();
+            Make(stage);
+            Vector2 at = view.EmoteButton.worldBound.center;
+            void To(Vector2 p)
+            {
+                using (var move = PointerMoveEvent.GetPooled(new Event { type = EventType.MouseDrag, mousePosition = p, button = 0 }))
+                    view.panel.visualTree.SendEvent(move);
+            }
+
+            Press.Down(view, at, false);
+            Frames(0.02);
+            To(at + new Vector2(30f, 0f));
+            Assert.That(view.EmoteWheelOpen, Is.Not.Null, "the button hears where the finger goes");
+            ScreenTree.LayOut(view);
+            To(at + new Vector2(90f, 0f));
+            Press.Up(view, at + new Vector2(90f, 0f), false);
+            Assert.That(stage.Made, Is.EqualTo(new[] { "me:" + Emotes.Clap }));
+            Assert.That(view.EmoteWheelOpen, Is.Null);
+            Frames(0.02);
+            Press.Tap(view, at, false);
+            Assert.That(view.EmoteWheelOpen, Is.Not.Null, "and a tap is a tap again");
         }
 
         [Test]
@@ -190,7 +217,7 @@ namespace WolfArena.UI.Tests
             view.EmoteDown(1, at);
             Frames(0.4);
             view.EmoteMove(1, at + new Vector2(3f, 2f));
-            view.EmoteUp(1, at + new Vector2(3f, 2f));
+            view.EmoteUp(1);
             view.EmoteButton.EmitPressed();
             Frames(0.04);
             Assert.That(view.EmoteWheelOpen, Is.Not.Null, "he only held it: the wheel stays for his next tap");
@@ -209,7 +236,7 @@ namespace WolfArena.UI.Tests
             Assert.That(view.EmoteWheelOpen, Is.Not.Null);
             view.EmoteGone(1);
             Assert.That(view.EmoteWheelOpen, Is.Null);
-            view.EmoteUp(1, at + new Vector2(-90f, 0f));
+            view.EmoteUp(1);
             Assert.That(stage.Made, Is.Empty);
 
             Frames(0.02);
@@ -218,7 +245,7 @@ namespace WolfArena.UI.Tests
             view.Dialogs.ConfirmQuit();
             Frames(0.02);
             Assert.That(view.EmoteWheelOpen, Is.Null, "something comes over him");
-            view.EmoteUp(2, at + new Vector2(-90f, 0f));
+            view.EmoteUp(2);
             Assert.That(stage.Made, Is.Empty);
         }
 

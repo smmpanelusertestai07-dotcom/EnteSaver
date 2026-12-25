@@ -57,8 +57,9 @@ namespace WolfArena.UI
                 EmoteButton = DrawnButton("EmoteButton", DrawEmoteButton);
                 EmoteButton.RegisterCallback<PointerDownEvent>(e => EmoteDown(e.pointerId, e.position), TrickleDown.TrickleDown);
                 EmoteButton.RegisterCallback<PointerMoveEvent>(e => EmoteMove(e.pointerId, e.position), TrickleDown.TrickleDown);
-                EmoteButton.RegisterCallback<PointerUpEvent>(e => EmoteUp(e.pointerId, e.position), TrickleDown.TrickleDown);
+                EmoteButton.RegisterCallback<PointerUpEvent>(e => EmoteUp(e.pointerId), TrickleDown.TrickleDown);
                 EmoteButton.RegisterCallback<PointerCancelEvent>(e => EmoteGone(e.pointerId), TrickleDown.TrickleDown);
+                EmoteButton.RegisterCallback<PointerCaptureOutEvent>(e => EmoteGone(e.pointerId));
                 EmoteButton.Pressed += () =>
                 {
                     if (emoteSlides)
@@ -97,7 +98,7 @@ namespace WolfArena.UI
 
         public void EmoteDown(int finger, Vector2 at)
         {
-            if (emoteFinger != PointerId.invalidPointerId)
+            if (emoteFinger != PointerId.invalidPointerId && emoteFinger != finger)
                 return;
             emoteFinger = finger;
             emoteFrom = at;
@@ -120,11 +121,11 @@ namespace WolfArena.UI
                 EmoteWheelOpen.Light(EmoteWheel.FieldAt(way.x, way.y, EMOTE_WHEEL * EmoteWheelDraw.MIDDLE));
         }
 
-        public void EmoteUp(int finger, Vector2 at)
+        // (where it was last: a release may come with the place of another finger that is down, UiButton's Click)
+        public void EmoteUp(int finger)
         {
             if (finger != emoteFinger || finger == PointerId.invalidPointerId)
                 return;
-            EmoteMove(finger, at);
             emoteFinger = PointerId.invalidPointerId;
             if (!emoteSlides || EmoteWheelOpen == null)
                 return;
