@@ -1,9 +1,10 @@
 // The generated tables (src/core/gen/, made by tools/match/gen_tables.py and make_match_data.gd from
-// the Godot game): what the room relies on is there and sane, so a re-run that goes wrong stops
-// here and not in a match.
+// the Godot game, and COACH SHED's list by the Unity game's own exporter): what the room relies on is
+// there and sane, so a re-run that goes wrong stops here and not in a match.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import MAP from '../src/core/gen/map_cargo.js';
+import CARGO from '../src/core/gen/map_cargo.js';
+import COACH from '../src/core/gen/map_coach.js';
 import HIT from '../src/core/gen/hit_shapes.js';
 import {
   ARENA, ARMOUR, FIGHTER, GRENADE, KIT, NUMBERS_V, PLAYER, ROOM, ROUND, SHIELD, TEAM, WEAPONS, WEAPON_IDS,
@@ -62,21 +63,29 @@ test('the fighter, camera, kit and round numbers are all there', () => {
   assert.ok(ROOM.HP.includes(ROOM.DEFAULTS.hp));
 });
 
-test('CARGO CAGE: boxes with unit, square, right-handed axes and two spawn barriers', () => {
-  assert.equal(MAP.barriers.length, 2);
-  assert.ok(MAP.boxes.length > 50);
-  for (const b of [...MAP.boxes, ...MAP.barriers]) {
-    assert.equal(b.c.length, 3);
-    for (const h of b.h) assert.ok(h > 0);
-    for (const a of [b.ax, b.ay, b.az]) assert.ok(Math.abs(Math.hypot(...a) - 1) < 1e-6);
-    assert.ok(Math.abs(dot(b.ax, b.ay)) < 1e-6 && Math.abs(dot(b.ay, b.az)) < 1e-6 && Math.abs(dot(b.az, b.ax)) < 1e-6);
-    const z = cross(b.ax, b.ay);
-    assert.ok(Math.abs(dot(z, b.az) - 1) < 1e-6);
-  }
-  assert.equal(MAP.map_rect.length, 4);
-  assert.equal(MAP.spawn_a.length, 3);
-  assert.equal(MAP.spawn_b.length, 3);
-});
+for (const [name, map] of [['CARGO CAGE', CARGO], ['COACH SHED', COACH]]) {
+  test(`${name}: boxes with unit, square, right-handed axes and two spawn barriers`, () => {
+    assert.equal(map.map_name, name);
+    assert.equal(map.barriers.length, 2);
+    assert.ok(map.boxes.length > 50);
+    for (const b of [...map.boxes, ...map.barriers]) {
+      assert.equal(b.c.length, 3);
+      for (const h of b.h) assert.ok(h > 0);
+      for (const a of [b.ax, b.ay, b.az]) assert.ok(Math.abs(Math.hypot(...a) - 1) < 1e-6);
+      assert.ok(Math.abs(dot(b.ax, b.ay)) < 1e-6 && Math.abs(dot(b.ay, b.az)) < 1e-6 && Math.abs(dot(b.az, b.ax)) < 1e-6);
+      const z = cross(b.ax, b.ay);
+      assert.ok(Math.abs(dot(z, b.az) - 1) < 1e-6);
+    }
+    assert.equal(map.map_rect.length, 4);
+    assert.equal(map.spawn_a.length, 3);
+    assert.equal(map.spawn_b.length, 3);
+    // what a round's last circle reads (rules.js)
+    assert.ok(map.constants.HX > 10 && map.constants.HZ > 10);
+    assert.equal(map.zone_center.length, 3);
+    assert.ok(map.obstacles.length > 10);
+    for (const o of map.obstacles) assert.ok(o.length === 4 && o[2] > 0 && o[3] > 0);
+  });
+}
 
 test('hit zones: the three stances, a head on each, every shape a head, body or limb', () => {
   assert.deepEqual(Object.keys(HIT.stances), ['STAND', 'CROUCH', 'PRONE']);

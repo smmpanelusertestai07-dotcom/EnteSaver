@@ -15,6 +15,7 @@ using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Map;
 using WolfArena.Game.World;
 
 namespace WolfArena.Game.Tests.World
@@ -209,6 +210,36 @@ namespace WolfArena.Game.Tests.World
             Assert.That(low, Is.InRange(62f, 71f), "LOW");
             Assert.That(sun, Is.InRange(62f, 71f), "with the sun's own pass");
             Assert.That(shade, Is.GreaterThanOrEqualTo(48f), "in a shadow");
+        }
+
+        /// What a white card on the floor shows (Lab) on LOW and with the sun's own pass, in the sun.
+        static (Vector3 low, Vector3 sun) White(MapStyle style)
+        {
+            using (var b = new Built(style))
+                return (Lab(Shown(b.Map, Vector3.one * 0.7f, Vector3.up, 0)), Lab(Shown(b.Map, Vector3.one * 0.7f, Vector3.up, 2)));
+        }
+
+        /// COACH SHED has a light of its own: a little darker and clearly warmer than the first hall's, on every way of
+        /// drawing; no other value of its row is another one than the first hall's.
+        [Test]
+        public void CoachShed_IsWarmerAndALittleDarkerThanTheFirstHall()
+        {
+            MapStyle first = MapStyle.Of(MapStyle.CARGO_CAGE), shed = MapStyle.Of(MapStyle.COACH_SHED);
+            Assert.That(shed, Is.Not.SameAs(first));
+            Assert.That(MapStyle.COACH_SHED, Is.EqualTo(Maps.CoachShed));
+            (Vector3 low, Vector3 sun) a = White(first), b = White(shed);
+            string seen = "first hall LOW " + a.low.ToString("F1") + ", sun " + a.sun.ToString("F1") + "; COACH SHED LOW " + b.low.ToString("F1") + ", sun "
+                + b.sun.ToString("F1") + " (L, a, b)";
+            TestContext.WriteLine(seen);
+            Assert.That(a.low.x - b.low.x, Is.InRange(1f, 6f), "darker on LOW: " + seen);
+            Assert.That(a.sun.x - b.sun.x, Is.InRange(1f, 6f), "darker with the sun's own pass: " + seen);
+            Assert.That(b.low.z - a.low.z, Is.InRange(2f, 12f), "warmer on LOW: " + seen);
+            Assert.That(b.sun.z - a.sun.z, Is.InRange(2f, 12f), "warmer with the sun's own pass: " + seen);
+            var light = new HashSet<string>(StringComparer.Ordinal) { "SunDegrees", "SunColor", "SunEnergy", "FillDegrees", "FillColor", "FillEnergy",
+                "Sky", "Haze", "SkyTop", "SkyHorizon", "GroundHorizon", "GroundBottom" };
+            foreach (System.Reflection.FieldInfo f in typeof(MapStyle).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+                if (!light.Contains(f.Name))
+                    Assert.That(f.GetValue(shed), Is.EqualTo(f.GetValue(first)), f.Name);
         }
 
         /// The containers and the walls stand between the light floor and the shade: over all of them, and on both ways of

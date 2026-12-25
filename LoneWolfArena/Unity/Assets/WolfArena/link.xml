@@ -42,5 +42,7 @@
   <assembly fullname="WolfArena.Game">
     <type fullname="WolfArena.Game.World.MapBuilder/CollisionBoxes" preserve="all"/>
     <type fullname="WolfArena.Game.World.MapBuilder/CollisionBox" preserve="all"/>
+    <type fullname="WolfArena.Game.World.CoachShedArt/Layout" preserve="all"/>
+    <type fullname="WolfArena.Game.World.CoachShedArt/Piece" preserve="all"/>
   </assembly>
 </linker>

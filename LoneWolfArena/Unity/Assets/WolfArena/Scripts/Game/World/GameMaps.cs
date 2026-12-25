@@ -45,7 +45,11 @@ namespace WolfArena.Game.World
             }
             if (others != null && others.TryGetValue(id, out Func<IGameMap> make))
                 return make();
-            return new MapBuilder();
+            switch (id)
+            {
+                case Maps.CoachShed: return new CoachShedBuilder();
+                default: return new MapBuilder();
+            }
         }
 
         /// The data of the map `map` is; null for one of no number (the greybox, a test's own).

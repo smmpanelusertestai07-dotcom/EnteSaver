@@ -5,9 +5,10 @@
 //   server/match/test/goldens/<name>_motion.json a fighter driven by fixed inputs through that map by the phone's own movement
 //                                                (FighterMotion): its state after every tick, for the server's motion.js to
 //                                                follow (server/match/test/motion.test.mjs).
-// MapExportTests holds both files against the game. CARGO CAGE's two stay the ones the Godot game itself wrote
-// (tools/match/make_match_data.gd): this exporter's text of the same numbers is that list byte for byte, and the phone's
-// movement follows its movement file too.
+// MapExportTests holds both files against the game, and with WA_WRITE_FROM_UNITY=1 writes them:
+//   WA_WRITE_FROM_UNITY=1 Tools/dotnet_test.sh "FullyQualifiedName~MapExportTests"
+// CARGO CAGE's two files stay the ones the Godot game itself wrote (tools/match/make_match_data.gd): this exporter's text of
+// the same numbers is that list byte for byte, and the phone's movement follows its movement file too.
 //
 // The text is that generator's (_json, _plain): tabs, a list of plain values on one line, every number in the fewest digits
 // that read back exactly; a movement file's rows to a micrometre.

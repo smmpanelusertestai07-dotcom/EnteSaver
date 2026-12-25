@@ -628,6 +628,28 @@ NEW IN UNITY, no Godot source (B-01, the phone test of 21 Dec: 30 FPS on a 60 Hz
   frame takes a whole number of the screen's refreshes (16.7 or 33.3 ms at 60 Hz), so the one step down that PerfGovernor
   tries seldom makes the frames shorter (worked out from its rule, not yet seen on a phone). Tests:
   Tests/App/FrameRateLogTests.cs, Tests/Editor/ProjectSetupTests.cs, FramePacingOffTests.cs, Tools/test_uwrun.sh.
+NEW IN UNITY, no Godot source (OWNER CHANGE 23 Dec): a second arena, COACH SHED, and the map slot
+  The Godot game has one arena, CARGO CAGE (map 1). COACH SHED (map 2) is the game's own: a railway shed of 42 by 28 m with
+  a platform across its middle, two coaches to walk through on it, and the start rooms behind its short walls. Every map has
+  a number, the one the match server's WELCOME has always carried: Scripts/Core.Rules/Map/Maps.cs (each map by its
+  number), MapData.cs (its boxes, starts, zone and hall, engine-free), Scripts/Game/World/GameMaps.cs (the one switch that
+  makes the map of a number). CARGO CAGE is MapBuilder as before, its table MapColliders.
+  COACH SHED: Scripts/Core.Rules/Map/CoachShed.cs (its boxes: a piece and its copy turned by half a turn; HX 21, HZ 14,
+  WALL_H 9, a start room 6 by 6 m and 4.6 m high, the platform DECK 1.2 m), Scripts/Game/World/DataMap.cs (the scene of a
+  map of data: a collider for every box, the spawn barriers, the bots' navigation mesh and cover points, two lights
+  and air as MapBuilder's), CoachShedBuilder.cs with CoachShedArt.cs (its picture: the models of Resources/Art/map/coach_shed, made on
+  exactly these boxes by LoneWolfArena/tools/map/coach_shed; LOW takes their light versions). Its light and air are a row of their own in MapStyle.cs (CoachShed: a low sun of
+  the afternoon 1, 0.80, 0.55 at 0.5, a grey fill 0.26, warm air), warmer and a little darker than the first hall's, so that nobody
+  takes one for the other; the levels of the picture are the first hall's. Its navigation mesh climbs one cell, 0.25 m (CARGO
+  CAGE's two, 0.5 m, over its pallets, as Godot's bake really climbs: NavMeshSettings.UnityClimb), since nothing in the shed
+  is lower than a jump, and ends at 4.4 m, under the start rooms' ceilings. Its cover points stand only where a box of 0.9 m
+  or more is beside them (CARGO CAGE's stand round every obstacle).
+  The match server's list and movement file come from the game: Tests/Net.Protocol/Match/MapExport.cs writes
+  server/match/src/core/gen/map_coach.js and server/match/test/goldens/coach_motion.json (MapExportTests with
+  WA_WRITE_FROM_UNITY=1); CARGO CAGE's two stay the Godot game's own (tools/match/make_match_data.gd).
+  Tests: Tests/Core.Rules/Map/CoachShedTests.cs, MapsTests.cs, Tests/Net.Protocol/Match/MapExportTests.cs,
+  MatchPredictionMapTests.cs (dotnet and EditMode); Tests/Game/World/CoachShedMapTests.cs, GameMapsTests.cs (EditMode);
+  Tests/App/OnlineMapSceneTests.cs (PlayMode); server/match/test/coach_shed.test.mjs.
 DIFFERENT FROM GODOT (settings_panel.gd's frame rates, game.gd fps_options_for): the rate they are offered by
   Godot's DisplayServer.screen_get_refresh_rate() is the rate the phone's screen runs at now, and the Godot game asks the
   screen for nothing, so there it is the screen's own. Here Android's frame pacing asks for a screen that fits the game's
