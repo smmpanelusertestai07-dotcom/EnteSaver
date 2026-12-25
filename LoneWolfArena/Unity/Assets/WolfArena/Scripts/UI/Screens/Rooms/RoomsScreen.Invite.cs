@@ -49,7 +49,7 @@ namespace WolfArena.UI
                 v.AddChild(Wrapped(NOBODY_ONLINE, 18, UiKit.TEXT_DIM, "semi", 640f, "RoomInviteNone"));
                 return;
             }
-            Label head = UiKit.Label("FRIENDS ONLINE", 16, UiKit.TEXT_DIM, "bold");
+            Label head = UiKit.Label("FRIENDS ONLINE", 17, UiKit.TEXT_DIM, "bold");
             head.name = "RoomInviteHead";
             v.AddChild(head);
             foreach (string id in online)

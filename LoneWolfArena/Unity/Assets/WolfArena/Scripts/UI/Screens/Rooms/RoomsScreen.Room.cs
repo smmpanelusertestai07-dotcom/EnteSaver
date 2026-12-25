@@ -296,7 +296,7 @@ namespace WolfArena.UI
                 // not in the Godot game (NOTES 11.05): the phone's share sheet with the invite and the download page; when
                 // it does not open, the invite goes to the clipboard as COPY puts it there
                 idRow.AddChild(Gap());
-                UiButton share = UiKit.Button(RoomTexts.SHARE, 16, "dark", new Vector2(100f, UiKit.TOUCH_MIN));
+                UiButton share = UiKit.Button(RoomTexts.SHARE, 17, "dark", new Vector2(100f, UiKit.TOUCH_MIN));
                 share.name = "RoomShare";
                 share.Pressed += () =>
                 {
@@ -370,7 +370,7 @@ namespace WolfArena.UI
             for (int i = from; i < Math.Min(list.Count, to); i++)
             {
                 RoomRules.TableRow row = list[i];
-                Label k = UiKit.Ellipsis(UiKit.Label(row.Label, 16, UiKit.TEXT_DIM, "bold"));
+                Label k = UiKit.Ellipsis(UiKit.Label(row.Label, 17, UiKit.TEXT_DIM, "bold"));
                 k.name = "RuleKey_" + row.Key;
                 UiLayout.SetSizeFlagsHorizontal(k, UiLayout.SIZE_EXPAND_FILL);
                 g.Add(k);
@@ -618,12 +618,12 @@ namespace WolfArena.UI
             root.Add(rPaid);
             if (!host)
                 return;
-            rInviteAll = UiKit.Button("INVITE ALL ONLINE", 16, "dark", new Vector2(250f, UiKit.TOUCH_MIN));
+            rInviteAll = UiKit.Button("INVITE ALL ONLINE", 17, "dark", new Vector2(250f, UiKit.TOUCH_MIN));
             rInviteAll.name = "RoomInviteAll";
             rInviteAll.Pressed += OnInviteAll;
             UiKit.Anchor(rInviteAll, 1f, 0f, 1f, 0f, -480f, PLAYERS_BOTTOM + 8f, -230f, PLAYERS_BOTTOM + 8f + UiKit.TOUCH_MIN);
             root.Add(rInviteAll);
-            rFeeWhen = UiKit.Label(RoomTexts.HOST_FEE_LINE.Replace(". ", ".\n"), 14, UiKit.ACCENT, "bold");      // (a sentence a line)
+            rFeeWhen = UiKit.Label(RoomTexts.HOST_FEE_LINE.Replace(". ", ".\n"), 17, UiKit.ACCENT, "bold");      // (a sentence a line)
             rFeeWhen.name = "RoomFeeWhen";
             rFeeWhen.pickingMode = PickingMode.Ignore;
             rFeeWhen.style.whiteSpace = WhiteSpace.Normal;
@@ -798,8 +798,8 @@ namespace WolfArena.UI
             PaidArt.DrawGem(ci, new Vector2(61f, 20f), 7.5f);
             HudDraw.Text(ci, RoomTexts.ChipPrize(fee, size), new Vector2(73f, 20f), 19, PaidArt.GEM_BLUE, 0, 0, "heavy");     // (before START: every place's fee at most)
             PaidArt.DrawCoin(ci, new Vector2(61f, 43f), 7f);
-            HudDraw.Text(ci, RoomTexts.ChipEntry(fee), new Vector2(73f, 43f), 16, UiKit.TEXT, 0, 0, "bold");
-            HudDraw.Text(ci, paid ? "PAID" : "TAP TO PAY", new Vector2(sz.x - 14f, sz.y * 0.5f), 15,
+            HudDraw.Text(ci, RoomTexts.ChipEntry(fee), new Vector2(73f, 43f), 17, UiKit.TEXT, 0, 0, "bold");
+            HudDraw.Text(ci, paid ? "PAID" : "TAP TO PAY", new Vector2(sz.x - 14f, sz.y * 0.5f), 17,
                 paid ? new Color(0.6f, 0.9f, 0.55f) : UiColor.Lightened(UiKit.BAD, 0.2f), 2, 0, "heavy");
         }
 

@@ -123,11 +123,11 @@ namespace WolfArena.UI
             }
             // TELL US MORE (OPTIONAL) and its counter
             var wordsHead = new UiBox(false);
-            var wordsLabel = UiKit.Label(ReportRules.WORDS_HEAD, 16, UiKit.TEXT_DIM, "bold");
+            var wordsLabel = UiKit.Label(ReportRules.WORDS_HEAD, 17, UiKit.TEXT_DIM, "bold");
             wordsLabel.name = "ReportWordsHead";
             UiLayout.SetSizeFlagsHorizontal(wordsLabel, UiLayout.SIZE_EXPAND_FILL);
             wordsHead.AddChild(wordsLabel);
-            Count = UiKit.Label(ReportRules.CountText(""), 16, UiKit.TEXT_DIM, "bold");
+            Count = UiKit.Label(ReportRules.CountText(""), 17, UiKit.TEXT_DIM, "bold");
             Count.name = "ReportCount";
             wordsHead.AddChild(Count);
             form.AddChild(wordsHead);
@@ -155,7 +155,7 @@ namespace WolfArena.UI
                 LinesBox.Separation = 2;
                 for (int i = 0; i < lines.Count; i++)
                 {
-                    Label l = UiKit.Ellipsis(UiKit.Label("\"" + lines[i] + "\"", 15, UiKit.TEXT_DIM, "semi"));
+                    Label l = UiKit.Ellipsis(UiKit.Label("\"" + lines[i] + "\"", 17, UiKit.TEXT_DIM, "semi"));
                     l.name = "ReportLine_" + i;
                     UiLayout.SetCustomMinimumSize(l, new Vector2(TEXT_W, 0f));
                     LinesBox.AddChild(l);

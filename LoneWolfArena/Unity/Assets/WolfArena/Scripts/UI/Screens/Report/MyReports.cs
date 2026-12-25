@@ -62,7 +62,7 @@ namespace WolfArena.UI
             Line.name = "MyReportsLine";
             Line.style.whiteSpace = WhiteSpace.Normal;
             rows.AddChild(Line);
-            Footer = UiKit.Label(ReportRules.MY_FOOTER, 15, UiKit.TEXT_DIM, "bold");
+            Footer = UiKit.Label(ReportRules.MY_FOOTER, 17, UiKit.TEXT_DIM, "bold");
             Footer.name = "MyReportsFooter";
             Footer.style.whiteSpace = WhiteSpace.Normal;
             AddChild(Footer);
@@ -137,7 +137,7 @@ namespace WolfArena.UI
             who.name = "ReportName";
             col.AddChild(who);
             string day = ReportRules.DayText(r.At);
-            Label what = UiKit.Ellipsis(UiKit.Label(ReportRules.RowReason(r.Reason) + (day != "" ? "  ·  " + day : ""), 15, UiKit.TEXT_DIM, "semi"));
+            Label what = UiKit.Ellipsis(UiKit.Label(ReportRules.RowReason(r.Reason) + (day != "" ? "  ·  " + day : ""), 17, UiKit.TEXT_DIM, "semi"));
             what.name = "ReportWhat";
             col.AddChild(what);
             Label state = UiKit.Label(ReportRules.StateWord(r.State), 17, ToneColor(ReportRules.StateTone(r.State)), "heavy");
