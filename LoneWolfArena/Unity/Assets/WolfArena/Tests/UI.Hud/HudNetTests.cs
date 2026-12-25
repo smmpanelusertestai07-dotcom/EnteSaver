@@ -73,14 +73,15 @@ namespace WolfArena.UI.Hud.Tests
             return Answer;
         }
 
-        /// Where the last mark was put.
+        /// Where the last mark was put; what a mark answers where it is not what the rest does (null).
         public Vector3 MarkedAt;
+        public string MarkerAnswer;
 
         public string SendMarker(Vector3 pos)
         {
             Log.Add("SendMarker");
             MarkedAt = pos;
-            return Answer;
+            return MarkerAnswer ?? Answer;
         }
 
         public void LiveMarkers(List<KeyValuePair<string, Vector3>> into)

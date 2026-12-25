@@ -102,6 +102,46 @@ namespace WolfArena.UI.Hud
             Say("ENEMY MARKED");
         }
 
+        // ------------------------------------------------------------------ the call of one who is down
+
+        static readonly string DownHere = HudNetRules.QuickText(HudNetRules.DOWN_HERE);
+
+        /// A mate's sign beats so often for his call, and so long (s).
+        const double CALLED_S = 2.0, CALLED_BEATS = 3.0;
+
+        /// When each member of the side last called, by the number the team's list gives him.
+        readonly double[] calledT = { -100.0, -100.0, -100.0, -100.0, -100.0, -100.0, -100.0, -100.0, -100.0 };
+
+        /// Somebody is there to hear a call.
+        public bool SomebodyHears => TeamTabs();
+
+        /// CALL: DOWN HERE to the side; with the chat off the mark at his feet, which that switch does not hold. False: not now (a line
+        /// went out a moment ago).
+        public bool CallDown(Vector3 at)
+        {
+            if (!SomebodyHears)
+                return false;
+            string why = link.SendQuick(HudNetRules.DOWN_HERE, true);
+            if (why == "")
+                AddLine("YOU", DownHere, true);
+            return why == "" || (why != "WAIT" && link.SendMarker(at) == "");
+        }
+
+        void Called(int n)
+        {
+            if (n > 0 && n < calledT.Length)
+                calledT[n] = time;
+        }
+
+        /// How far the beat of member `n`'s sign is, 0 to 1; -1: he has not called.
+        public double CallBeat(int n)
+        {
+            double t = n > 0 && n < calledT.Length ? time - calledT[n] : CALLED_S;
+            return t < CALLED_S ? t * CALLED_BEATS / CALLED_S % 1.0 : -1.0;
+        }
+
+        // ------------------------------------------------------------------ the marks
+
         /// The marks for the small map: how many, and of each its place, its colour (an enemy's vermilion, else its player's) and how
         /// solid it is.
         public int Marks => markers.Count;

@@ -684,14 +684,14 @@ namespace WolfArena.UI.Hud.Tests
         [Test]
         public void DownOneBoxAtTheFootHasHisLifeAndTheButtonsThatDoNothingAreAway()
         {
-            var away = new[] { "medkit", "wall", "grenade", "reload", "swap", "scope" };
+            var away = new[] { "fire_r", "jump", "crouch", "prone", "sprint", "medkit", "wall", "grenade", "reload", "swap", "scope" };
             foreach (string id in away)
                 Assert.That(hud.ButtonVisible(id), Is.True, id);
             slots[0].KnockedNow = true;
             slots[0].KnockHpNow = 49.2f;
             foreach (string id in away)
                 Assert.That(hud.ButtonVisible(id), Is.False, id);
-            Assert.That(hud.ButtonVisible("fire"), Is.True);
+            Assert.That(hud.ButtonVisible("freelook") && hud.ButtonVisible("settings"), Is.True, "he looks round, and the gear works");
             // Where the health line was, under the kill line: neither on his own body nor before what comes at him.
             foreach (float w in new[] { 1280f, 1600f, 960f })
             {
@@ -717,9 +717,9 @@ namespace WolfArena.UI.Hud.Tests
                 Assert.That(hud.ButtonVisible(id), Is.True, id + ": back");
         }
 
-        /// Down, FIRE does nothing: its bright ring is pale like the rest of it.
+        /// Before a round FIRE does nothing: its bright ring is pale like the rest of it.
         [Test]
-        public void DownTheRingOfFireIsPaleToo()
+        public void TheRingOfAFireThatDoesNothingIsPaleToo()
         {
             float Ring()
             {
@@ -734,10 +734,10 @@ namespace WolfArena.UI.Hud.Tests
             bool Same(Color a, Color b) => Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) < 0.01f;
             Frame();
             float bright = Ring();
-            slots[0].KnockedNow = true;
+            player.HoldFireNow = true;
             Frame();
             Assert.That(Ring(), Is.LessThan(bright * 0.5f));
-            slots[0].KnockedNow = false;
+            player.HoldFireNow = false;
             Frame();
             Assert.That(Ring(), Is.EqualTo(bright).Within(0.001f));
         }

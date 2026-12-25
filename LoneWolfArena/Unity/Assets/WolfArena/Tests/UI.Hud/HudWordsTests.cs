@@ -639,8 +639,15 @@ namespace WolfArena.UI.Hud.Tests
             side.Team.ReviveNow[side.Me] = 0.3f;
             Wait(0.1);
             Clear("helped up", false, "BEING REVIVED");
+            side.Team.ReviveNow[side.Me] = 0.95f;
+            Wait(0.05);
             side.All[2].RevivingNow = null;
             side.Team.ReviveNow.Clear();
+            side.Me.KnockedNow = false;
+            Wait(0.25);
+            Clear("up again", false, "BACK UP");
+            side.Me.KnockedNow = true;
+            Wait(0.1);
             side.Me.KnockedNow = side.Player.AliveNow = side.Me.AliveNow = false;
             side.Player.HpNow = side.Me.HpNow = 0f;
             side.Team.SpectatedNow = side.Mate;
@@ -740,10 +747,10 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(Glyph("Hud fire_r") / full, Is.InRange(0.55f, 0.8f), "FIRE before the round");
         }
 
-        /// Knocked down no button of the fight works: what he crawls with is as pale as an empty one, the scope, the items, RELOAD and
-        /// SWITCH are away, and all are as bright as before when the man is up again. The gear and the free look are not of the fight.
+        /// Knocked down no button of the fight works: they are away, and all as bright as before when the man is up again. The gear and
+        /// the free look are not of the fight.
         [Test]
-        public void AKnockedMansButtonsArePale()
+        public void AKnockedMansButtonsAreAway()
         {
             Begin(true, 1);
             side.Player.AmmoNow = 12;
@@ -755,15 +762,12 @@ namespace WolfArena.UI.Hud.Tests
                 up[id] = Glyph("Hud " + id);
             float gear = Glyph("Hud settings");
             side.Me.KnockedNow = true;
-            Wait(0.1);
+            Wait(0.25);
             foreach (string id in fight)
-                if (Array.IndexOf(new[] { "scope", "medkit", "wall", "grenade", "reload", "swap" }, id) >= 0)
-                    Assert.That(Glyph("Hud " + id), Is.EqualTo(0f), id + " of a knocked man is away");
-                else
-                    Assert.That(Glyph("Hud " + id) / up[id], Is.InRange(0.55f, 0.8f), id + " of a knocked man");
+                Assert.That(Glyph("Hud " + id), Is.EqualTo(0f), id + " of a knocked man is away");
             Assert.That(Glyph("Hud settings"), Is.EqualTo(gear).Within(1e-4f), "the gear works as ever");
             side.Me.KnockedNow = false;
-            Wait(0.1);
+            Wait(0.25);
             foreach (string id in fight)
                 Assert.That(Glyph("Hud " + id), Is.EqualTo(up[id]).Within(1e-4f), id + " of a man on his feet");
         }

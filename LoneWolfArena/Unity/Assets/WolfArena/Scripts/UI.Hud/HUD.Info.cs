@@ -59,22 +59,29 @@ namespace WolfArena.UI.Hud
 
         // ------------------------------------------------------------------ feedback
 
+        /// The red edge of a hit (it goes at once) and of low health (it beats while he stands); its depth of the height for each.
+        /// Knocked down he has another, softer one of his own (HudTeam.DrawKnockedSelf): his health is 0 then, and says nothing.
+        const double HIT_DEEP = 0.24, LOW_DEEP = 0.14;
+
         void DrawVignette(ICanvas2D ci, Vector2 vs)
         {
             double low = 0.0;
-            if (player.Alive && !matchOver)
+            if (player.Alive && !matchOver && !Lies)
                 low = GMath.Clampf(1.0 - player.Hp / (player.HpMax * 0.35), 0.0, 1.0);
-            double pulse = low * (0.26 + 0.12 * Math.Sin(time * 6.5));
+            double pulse = low * (0.18 + 0.10 * Math.Sin(time * 6.5));
             double vig = Math.Max(flash, pulse);
             if (vig > 0.01)
-                EdgeGlow(ci, vs, new Color(0.85f, 0.04f, 0.04f, (float)vig), vs.y * 0.24);
+                EdgeGlow(ci, vs, new Color(0.85f, 0.04f, 0.04f, (float)vig),
+                    vs.y * GMath.Lerp(LOW_DEEP, HIT_DEEP, GMath.Clampf((flash - pulse) / 0.15, 0.0, 1.0)));
+            DrawUpEdge(ci, vs);
             if (zoneHurt > 0.0)
-                DrawZoneSplats(ci, vs, GMath.Clampf(zoneHurt / 0.6, 0.0, 1.0));
+                DrawZoneSplats(ci, vs, GMath.Clampf(zoneHurt / 0.6, 0.0, 1.0) * (Lies ? 0.4 : 1.0));
         }
 
         void DrawZoneSplats(ICanvas2D ci, Vector2 vs, double a)
         {
-            EdgeGlow(ci, vs, new Color(0.8f, 0.05f, 0.04f, (float)(0.16 * a)), vs.y * 0.12);
+            if (!Lies)
+                EdgeGlow(ci, vs, new Color(0.8f, 0.05f, 0.04f, (float)(0.16 * a)), vs.y * 0.12);
             Texture2D t = HudDraw.Tex("v_splat");
             if (t == null)
                 return;

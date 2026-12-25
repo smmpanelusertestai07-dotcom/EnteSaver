@@ -569,6 +569,8 @@ namespace WolfArena.UI.Hud
                 return;
             if (text == EnemyHere)
                 foes.Said(fromId, time);       // (with the chat put away too: his mark is an enemy's)
+            else if (text == DownHere)
+                Called(MemberNumber(fromId));
             if (feedMuted)
                 return;
             string who = "PLAYER";

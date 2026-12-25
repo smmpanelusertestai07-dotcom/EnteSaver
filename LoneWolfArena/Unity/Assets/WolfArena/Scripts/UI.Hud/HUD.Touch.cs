@@ -150,8 +150,8 @@ namespace WolfArena.UI.Hud
             if (pos.DistanceTo(HudLayout.Center(gear, vs)) <= HudLayout.TouchRadius(gear, vs) * 1.15)
                 return "settings";
             string best = NearestButton(pos, vs, out _);
-            if (best.Length != 0)
-                return best;
+            if (best.Length != 0 || Lies)
+                return best;                  // (knocked down he has no gun's panel: a finger there turns the view)
             GDict panel = W("weapons");
             if (HudLayout.WeaponMain(panel, vs).Grow(4f).HasPoint(pos))
                 return WEAPONS_MAIN;
@@ -194,10 +194,16 @@ namespace WolfArena.UI.Hud
                         bestD = d;
                     }
                 }
+            double call = CallDistance(pos, vs);
+            if (call <= 1.15 && call < bestD)
+            {
+                best = CALL;
+                bestD = call;
+            }
             return best;
         }
 
-        bool ItemInHand => !editorMode && player != null && player.ReadyItem != "";
+        bool ItemInHand => !editorMode && player != null && player.ReadyItem != "" && !Down();
 
         /// The middle of ITEM_USE, where RUN is, and of ITEM_AWAY.
         GVec2 ItemCenter(string id, GVec2 vs)
@@ -221,7 +227,11 @@ namespace WolfArena.UI.Hud
             return (float)d;
         }
 
-        public bool ButtonVisible(string id)
+        /// Whether a button is there to be pressed now.
+        public bool ButtonVisible(string id) => ButtonThere(id) && !(Lies && AwayWhileDown(id));
+
+        // ... as the settings, the gun and the item in hand have it, whatever happens to the player
+        bool ButtonThere(string id)
         {
             if (editorMode)
                 return true;
@@ -229,8 +239,6 @@ namespace WolfArena.UI.Hud
                 return CanRepick();        // CHANGE GUN: against the target dummy only
             if (!ButtonEnabled(id, Game))
                 return false;
-            if (player != null && Down() && NotWhileDown(id))
-                return false;                 // (it does nothing now, and the place is free: back at once when he is helped up)
             switch (id)
             {
                 case "sprint":
@@ -281,6 +289,9 @@ namespace WolfArena.UI.Hud
             {
                 case ITEM_AWAY:
                     player.PutAwayItem();
+                    break;
+                case CALL:
+                    PressCall();
                     break;
                 case "fire_r":
                 case "fire_l":
@@ -405,7 +416,8 @@ namespace WolfArena.UI.Hud
             }
         }
 
-        static bool SlidesToLook(string id) => id == "jump" || id == "crouch" || id == "prone" || id == "scope" || id == "reload" || id == "swap";
+        static bool SlidesToLook(string id) =>
+            id == "jump" || id == "crouch" || id == "prone" || id == "scope" || id == "reload" || id == "swap" || id == CALL;
 
         /// A finger turns the view already: one that looks, or FIRE (it turns the view as it is dragged).
         bool OtherFingerLooks()
@@ -556,19 +568,6 @@ namespace WolfArena.UI.Hud
         /// MEDKIT with nothing to heal: the kit stays in the bag (FighterBase.StartHeal, the match host's useMedkit), and the
         /// word over the button says why nothing happens. Knocked down no button of the fight works: nothing is said.
         bool HealthIsFull() => player.Alive && !Down() && player.Medkits > 0 && !player.Healing && player.Hp >= player.HpMax;
-
-        /// The buttons that are away while he is down.
-        static bool NotWhileDown(string id)
-        {
-            switch (id)
-            {
-                case "medkit": case "wall": case "grenade": case "reload": case "swap": case "scope": return true;
-                default: return false;
-            }
-        }
-
-        /// Knocked down (DUO / SQUAD): the player crawls and looks round, and that is all.
-        bool Down() => HudTeam.Knocked(player.Fighter);
 
         void CancelAutoSprint()
         {

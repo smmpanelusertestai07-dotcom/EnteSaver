@@ -119,9 +119,17 @@ NEW IN UNITY, no Godot source (the game's own look): WHERE THE WORDS STAND, AND 
   its rounds are in the big slot); while the round's gun is being picked the gun's tile shows the chosen one or "--" and the
   sidearm's its picture, both pale. Its ground is as solid as the layout lets it be (before 76 % of that).
   A button with nothing to do (RELOAD with a full magazine, FIRE before a round) has 62 % of its white (HUD.OFF_GLYPH; 38 %).
-  A KNOCKED man's buttons are all like that and none is lit (25 Dec): he only crawls and looks round, and the free look's eye
-  and the gear stay as they are. MEDKIT with nothing to heal says HEALTH IS FULL for 0.9 s, by NO ROOM's rule: never over
-  another message (HUD.Touch.cs ShortWord; HudNoRoomTests).
+  A KNOCKED man only crawls and looks round (25 Dec): the buttons of the fight and the gun's panel go out in 0.15 s, in three steps,
+  and come back when he is helped up (HUD.Down.cs; the Godot game leaves them all, pale); the stick, the eye, the gear, the chat
+  and the voice stay. Where FIRE was he gets CALL, 0.92 of its size, from 0.3 s after the knock: DOWN HERE to his side
+  (NetChat.DOWN_HERE, 112, a phrase of its own; with the chat off the mark at his feet), five seconds from one call to the next; the
+  first goes by itself, and at the mates his sign beats three times in two seconds. Against bots alone there is no CALL: they come
+  by themselves. One red edge while he lies there (E8452C, 0.12 with 0.04 of a beat for a second, then 0.08, 0.10 of the height
+  deep; before two or three of 0.22 to 0.38 over each other), the flood's drops at 0.4 of themselves. Up again: BACK UP over the
+  health line for 1.2 s, a teal edge of 0.25 that is gone in 0.5 s, a buzz of 40 ms (80 at the knock) with VIBRATION's row for damage.
+  On his feet the edge of low health is 0.14 of the height deep and 0.18 with 0.10 of a beat (0.24; 0.26 with 0.12); a hit's stays.
+  MEDKIT with nothing to heal says HEALTH IS FULL for 0.9 s, by NO ROOM's rule: over its own button (HUD.Plates.cs ShortWord;
+  HudNoRoomTests).
   Tests: Tests/UI.Hud/HudWordsTests.cs, HudInfoTests.cs (TheDeathCardEndsBeforeTheHpIconsOnEveryAspect,
   TheBandsColourTellsHowItEnded, TheNextRoundsBandHasBothSidesColours), HudTeamTests.cs (MyFallIsToldOnceByItsCard),
-  HudTouchTests.cs.
+  HudTouchTests.cs, HudDownTests.cs.

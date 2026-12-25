@@ -1000,6 +1000,7 @@ namespace WolfArena.UI.Hud
                 UpdateMovement(delta);
             TickPressed(real);
             fireK = GMath.MoveToward(fireK, heldFireR ? 1.0 : 0.0, real / FIRE_GROW_S);
+            TickDown(real);
             TickHits(delta, real);
             TickCross(real);
             TickMen(real);
