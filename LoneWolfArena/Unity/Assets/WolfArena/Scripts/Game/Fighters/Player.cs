@@ -211,7 +211,7 @@ namespace WolfArena.Game
             sinceAim = FACE_RUN_DELAY;
             PutAwayItem();
             ShowStance();
-            Rig.Follow(transform.position, CamYTarget(), AimYaw, AimPitch, motion.Stance == MotionStance.Prone, motion.Ads, 0f);
+            Rig.Follow(transform.position, CamYTarget(), AimYaw, AimPitch, motion.Stance, motion.Ads, 0f);
         }
 
         void FixedUpdate()
@@ -358,7 +358,7 @@ namespace WolfArena.Game
             Rig.Middle = EmoteLook.Share(emoteLook, free);
             Rig.PitchAdd = (recoil.Pitch + shakeY + recoil.Punch) * DegToRad;
             Rig.Follow(drawn, CamYTarget(), AimYaw + free.x + (recoil.Yaw + shakeX) * DegToRad, AimPitch + free.y,
-                motion.Stance == MotionStance.Prone, motion.Ads, delta);
+                motion.Stance, motion.Ads, delta);
             // _update_fade: head_position() is the head's hit zone, which Godot's _process puts on the drawn model's
             // bones (fighter.gd _update_hitboxes: the head bone HEAD_LIFT along head_up()); without the character model
             // the stand-in's zone (FighterBase's, at the tick's place) where the body is drawn. Close to the camera, or on
@@ -375,6 +375,7 @@ namespace WolfArena.Game
             }
             else if (bodyRenderer.enabled == gone)
                 bodyRenderer.enabled = !gone;
+            ThinOthers();
         }
 
         /// <summary>

@@ -175,6 +175,19 @@ namespace WolfArena.Game
             Tell(thinKit);
         }
 
+        Thinning watched;
+
+        /// <summary>
+        /// Another man in the picture of one who watches (PlayerCamera.ThinWatched): the nearest of him is `metres` from the lens, `delta` seconds
+        /// after the picture before. What is near is left out as of one's own man.
+        /// </summary>
+        public void ThinFrom(float metres, float delta, bool cut)
+        {
+            watched.Step(metres, false, delta, cut);
+            if (watched.On || IsThinned)           // (nothing is made for a man who never comes near the lens)
+                SetThinned(watched);
+        }
+
         // another thing there than in the picture before: its renderers, each with thinned materials of its own
         static bool Another(ThinThing thing, Transform now)
         {
