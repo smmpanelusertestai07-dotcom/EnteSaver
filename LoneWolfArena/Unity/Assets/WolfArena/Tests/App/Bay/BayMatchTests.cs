@@ -1,5 +1,5 @@
 // The whole match on MONSOON BAY in the scene: twenty come in their boats, land, arm themselves and fight; the player takes what
-// lies on the ground; and a match is played to its end. (WA_BAY_MATCH=1 prints who went out when, and what a frame cost.)
+// lies on the ground; and a match is played to its end (its line in the log says who went out when, and what a frame cost).
 using System.Collections;
 using System.Reflection;
 using System.Text;
@@ -13,6 +13,7 @@ using WolfArena.Core.Rules.Combat;
 using WolfArena.Core.Rules.Motion;
 using WolfArena.Game;
 using WolfArena.Game.Bay;
+using WolfArena.Save;
 
 namespace WolfArena.App.Tests
 {
@@ -35,6 +36,27 @@ namespace WolfArena.App.Tests
             Time.timeScale = 1f;
             Time.maximumDeltaTime = 1f / 3f;
             Object.DestroyImmediate(root);
+            if (!low)
+                return;
+            low = false;
+            if (before != null)
+                Services.Register<GameState>(before);
+            else
+                Services.Reset();                                // (none was in before: the tests' reset, as the neighbours)
+        }
+
+        GameState before;
+        bool low;
+
+        // the phone's picture is LOW: the men's bodies ask the settings for it, the map is told
+        void OnLow()
+        {
+            Services.TryGet(out before);
+            var game = new GameState(new NetarenaHooksTests.MemoryStore(), new NetarenaHooksTests.StillClock(), null, new NetarenaHooksTests.LinesLog());
+            game.LoadAll();
+            game.Settings["graphics"] = 0L;
+            Services.Register<GameState>(game);
+            low = true;
         }
 
         // the match goes on at `speed` until `when`, or for so many s of its own
@@ -82,15 +104,40 @@ namespace WolfArena.App.Tests
             }
             Assert.LessOrEqual(near, 2, "too many land beside him");
             Assert.AreEqual(Weapons.FISTS, match.You.Current);
-            yield return Go(8f, 12.0, () => !match.InBoats);
-            yield return Go(1f, 0.4, () => false);
+            double inland = match.You.AimYaw;
+            yield return Go(4f, 7.0, () => false);
+            match.You.AimYaw = inland + 1.2;                     // (he looks along the shore while the boat comes in)
+            yield return Go(4f, 6.0, () => !match.InBoats);
+            yield return Go(1f, 0.2, () => false);
             Assert.IsFalse(match.You.Frozen);
+            Assert.AreEqual(0.0, GMath.AngleDifference(inland, match.You.AimYaw), 0.06, "he lands and looks past the stairs");
+            float river = (float)match.Water.Level(BayPlaces.RIVER);
+            Assert.Greater(match.You.transform.localPosition.y, river + 0.3f, "he lands in the river");
+            Assert.IsFalse(match.DryGround.HasValue, "he stands on dry ground, and an arrow leads to some");
             foreach (BayMan m in match.Town.Men)
             {
                 GVec3 at = m.Real ? GodotSpace.ToGodot(((Component)match.Fighters[m.Index]).transform.localPosition) : m.At;
                 Assert.Greater(at.y, 1.2f, m.Name + " stands in the water");
                 Assert.IsTrue(m.Alive);
             }
+        }
+
+        [UnityTest]
+        public IEnumerator WhoLooksRoundInTheHopKeepsHisView()
+        {
+            Begin(3);
+            double inland = match.You.AimYaw;
+            match.You.AimYaw = inland + 1.0;
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+            match.Town.ClockTo(BayTown.BOATS_S - 0.35);          // (in the middle of the hop)
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+            Assert.Less(GMath.AngleDifference(inland, match.You.AimYaw), 0.7, "the camera does not turn to the land");
+            match.You.AimYaw = inland - 0.8;                     // his thumb
+            yield return Go(1f, 0.8, () => false);
+            Assert.IsFalse(match.InBoats);
+            Assert.AreEqual(-0.8, GMath.AngleDifference(inland, match.You.AimYaw), 0.02, "the camera is taken out of his hand");
         }
 
         [UnityTest]
@@ -103,6 +150,11 @@ namespace WolfArena.App.Tests
             Player you = match.You;
             BayLoot loot = match.Town.Loot;
             GVec3 feet = GodotSpace.ToGodot(you.transform.localPosition);
+            yield return Go(1f, 0.6, () => false);
+            Assert.IsTrue(match.NearestGun.HasValue, "with his fists, and nothing says where a gun lies");
+            Vector3 way = match.NearestGun.Value - you.transform.localPosition;
+            Assert.AreEqual(new Vector2(way.x, way.z).magnitude, match.GunMetres, 0.5f);
+            Assert.That(match.GunMetres, Is.InRange(1f, 130f));
             BayItem At(BayItem t, float dx)
             {
                 t.X = feet.x + dx;
@@ -126,6 +178,8 @@ namespace WolfArena.App.Tests
             match.TakeListed(0);
             Assert.AreEqual("ar", you.WeaponId(Weapons.GUN));
             Assert.AreEqual(Weapons.GUN, you.Current, "in his hands");
+            yield return Go(1f, 0.6, () => false);
+            Assert.IsFalse(match.NearestGun.HasValue, "he has one, and the arrow still leads to another");
             Assert.IsFalse(loot.Things[ar].There);
             for (int i = 0; i < 30; i++)
                 yield return new WaitForFixedUpdate();
@@ -258,6 +312,7 @@ namespace WolfArena.App.Tests
         [UnityTest, Timeout(600000)]
         public IEnumerator OnLowAMatchIsNoMoreThanASmallPhoneDraws()
         {
+            OnLow();
             Begin(11);
             match.World.ApplyQuality(0);
             BayHands.On(match, 11);

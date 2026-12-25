@@ -406,6 +406,10 @@ namespace WolfArena.UI.Hud
             set => feedLines = value;
         }
 
+        /// Where a fighter finds what he wears (the big map): the level of his helmet (0) and of his vest (1), 0 for none; a hand with
+        /// nothing in it is NO GUN there, no pick that is waited for. Null: everybody has the whole armour.
+        public Func<int, int> Wears { get; set; }
+
         public bool EditorMode
         {
             get => editorMode;
