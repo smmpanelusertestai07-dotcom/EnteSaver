@@ -305,6 +305,7 @@ namespace WolfArena.UI.Hud.Tests
         {
             hud.Size = new Vector2(w, 720f);
             slots[0].AliveNow = player.AliveNow = false;
+            slots[2].AliveNow = true;
             arena.SpectatedNow = slots[1];
             Frame();
             Rect card = hud.FallCardRect(new RecordingCanvas(new HalfEm()), hud.Size, 720.0, true);
@@ -312,6 +313,40 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(card.Overlaps(hud.Team.PanelRect()), Is.False, "the team's list");
             hud.Team.SpectateRects(out Rect plate, out Rect next);
             Assert.That(card.Overlaps(plate) || card.Overlaps(next), Is.False, "SPECTATING and NEXT");
+        }
+
+        /// Out of the round nothing is left at the foot of the screen but the card of how the player fell: there, and not over the man whom
+        /// he watches, stand the watched one's name and NEXT.
+        [TestCase(1280f, 720f, "Asha")]
+        [TestCase(1600f, 720f, "Asha")]
+        [TestCase(1600f, 720f, "Abcdefghijklmnop")]
+        [TestCase(1280f, 720f, "Abcdefghijklmnop")]
+        [TestCase(960f, 720f, "Asha")]
+        public void WhomIWatchStandsAtTheFootOfTheScreen(float w, float h, string name)
+        {
+            hud.Size = new Vector2(w, h);
+            slots[1].Name = name;
+            slots[0].AliveNow = player.AliveNow = false;
+            slots[2].AliveNow = true;
+            arena.SpectatedNow = slots[1];
+            Frame();
+            var canvas = new RecordingCanvas(new HalfEm());
+            Rect card = hud.FallCardRect(canvas, hud.Size, 720.0, true);
+            foreach (bool two in new[] { true, false })
+            {
+                slots[2].AliveNow = two;
+                Assert.That(hud.Team.NextShown(), Is.EqualTo(two));
+                hud.Team.SpectateRects(out Rect plate, out Rect next);
+                Rect all = two ? Rect.MinMaxRect(plate.xMin, plate.yMin, next.xMax, plate.yMax) : plate;
+                Assert.That(all.yMin, Is.GreaterThan(h * HUD.FEED_Y[0] + 14f), "under the newest kill line");
+                Assert.That(all.yMax, Is.InRange(h * 0.93f, h - 8f));
+                Assert.That(all.Overlaps(card), Is.False, "beside the card of how he fell");
+                Assert.That(all.xMin >= 0f && all.xMax <= w, all.ToString());
+                if (w >= h * 1.7f)
+                    Assert.That(all.center.x, Is.EqualTo(w * 0.5f).Within(0.5f), "in the middle");
+                if (!two)
+                    Assert.That(next.width, Is.EqualTo(0f), "no place is kept for a button that is not there");
+            }
         }
 
         // ------------------------------------------------------------------ who beat me (the 1 vs 1 has a card for it: HudInfoTests)
@@ -414,7 +449,12 @@ namespace WolfArena.UI.Hud.Tests
             slots[0].AliveNow = false;
             arena.SpectatedNow = slots[1];
             Assert.That(ht.Spectated(), Is.SameAs(slots[1]));
-            Assert.That(ht.NextShown(), Is.True, "out: SPECTATING the teammate, with NEXT");
+            Assert.That(ht.NextShown(), Is.False, "nobody else of the team stands: it would lead nowhere");
+            slots[2].AliveNow = true;
+            Assert.That(ht.NextShown(), Is.True, "out: SPECTATING the teammate, with NEXT to the other one");
+            slots[2].KnockedNow = true;
+            Assert.That(ht.NextShown(), Is.False, "one who lies there is not watched");
+            slots[2].KnockedNow = false;
             arena.SpectatedNow = slots[6];
             Assert.That(ht.Spectated(), Is.SameAs(slots[6]));
             Assert.That(ht.NextShown(), Is.False, "following an enemy (nobody of the team UP): no NEXT");
@@ -832,6 +872,7 @@ namespace WolfArena.UI.Hud.Tests
             slots[0].AliveNow = false;
             player.AliveNow = false;
             arena.StatusNow.Remove(slots[3]);
+            slots[2].AliveNow = true;
             arena.SpectatedNow = slots[3];
             List<string> texts = Texts(hud.Team.DrawOn);
             Assert.That(texts, Does.Contain("SPECTATING").And.Contain("NEXT"));

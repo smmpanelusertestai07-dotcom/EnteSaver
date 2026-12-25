@@ -62,7 +62,10 @@ namespace WolfArena.UI.Hud
         static readonly double[] ReviveExtra = { 0.0, 0.6, 1.4 };
         static readonly double[] ReviveDeg = { -150.0, -165.0, -135.0, 180.0, -120.0, 165.0, -105.0, 150.0, -90.0 };
         static readonly double[] BarY = { 0.6, 0.53, 0.42, 0.66, 0.36 };
-        static readonly double[] SpectateY = { 0.63, 0.58, 0.68, 0.53 };
+        /// Whom the player watches stands at the foot of the screen (its middle, of the height): his own buttons are away then, and the
+        /// middle is the watched one's. Only where that is taken it goes up to one of the others.
+        const double SPECTATE_Y = 0.915;
+        static readonly double[] SpectateY = { 0.68, 0.63, 0.58, 0.53 };
         static readonly IReadOnlyList<IFighterView> NoMembers = Array.Empty<IFighterView>();
         static readonly string[] Metres = new string[1000];
         static readonly string[] Bleeds = new string[64];
@@ -370,9 +373,9 @@ namespace WolfArena.UI.Hud
 
         /// blocked_rects(): the screen rects the team layer keeps clear of: every round button the HUD shows (at its
         /// touch size), the stick's home, the minimap with its strip, the weapon panel, the score bar, and HudNet's
-        /// buttons, its ping chip and the strip right of the weapon panel at the top. The list is the layer's own, filled
-        /// again each call.
-        public IReadOnlyList<Rect> BlockedRects()
+        /// buttons, its ping chip and the strip right of the weapon panel at the top. Without `fight` only what is there out of the
+        /// round: no stick, no gun and of the buttons the gear. The list is the layer's own, filled again each call.
+        public IReadOnlyList<Rect> BlockedRects(bool fight = true)
         {
             blocked.Clear();
             if (hud.Layout.IsEmpty())
@@ -386,7 +389,7 @@ namespace WolfArena.UI.Hud
                 {
                     case "button":
                     {
-                        if (id != "settings" && !hud.ButtonVisible(id))
+                        if (id != "settings" && !(fight && hud.ButtonVisible(id)))
                             continue;
                         GVec2 c = HudLayout.Center(w, vs);
                         double r = HudLayout.TouchRadius(w, vs) * (id == "fire_r" ? 1.17 : 1.0);
@@ -395,6 +398,8 @@ namespace WolfArena.UI.Hud
                     }
                     case "joy":
                     {
+                        if (!fight)
+                            continue;
                         GVec2 jc = HudLayout.Center(w, vs);
                         double jr = HudLayout.Radius(w, vs);
                         blocked.Add(Rc(jc.x - jr, jc.y - jr, jr * 2.0, jr * 2.0));
@@ -412,7 +417,8 @@ namespace WolfArena.UI.Hud
                 }
             }
             Rect wp = WeaponRect();
-            blocked.Add(wp);
+            if (fight)
+                blocked.Add(wp);
             blocked.Add(hud.ScoreRect());
             HudNet net = hud.Net;
             if (net != null)
@@ -521,8 +527,8 @@ namespace WolfArena.UI.Hud
 
         public double ReviveRadius() => Math.Max(0.05 * U(), UiKit.TOUCH_MIN * 0.5 + 4.0);
 
-        /// spectate_rects(): SPECTATING <NAME> (plate) and NEXT (button) side by side, centred under the crosshair on the
-        /// first free height.
+        /// spectate_rects(): SPECTATING <NAME> (plate) and NEXT (button; nothing wide where there is nobody else) side by side in the
+        /// middle of the screen's foot, under the kill line; on a narrow screen beside the card of how the player fell.
         public void SpectateRects(out Rect plate, out Rect next)
         {
             Vector2 vs = Size;
@@ -531,21 +537,35 @@ namespace WolfArena.UI.Hud
             string nm = who != null ? NameOf(who) : "PLAYER";
             double pw = Math.Max(TextW(nm, (int)(0.03 * u)), TextW("SPECTATING", (int)(0.022 * u))) + 0.1 * u;
             double h = Math.Max(0.085 * u, UiKit.TOUCH_MIN);
-            double nw = Math.Max(0.16 * u, UiKit.TOUCH_MIN * 2.0);
-            double gw = pw + 0.02 * u + nw;
-            BlockedRects();
+            double gap = 0.02 * u, nw = NextShown() ? Math.Max(0.16 * u, UiKit.TOUCH_MIN * 2.0) : 0.0;
+            double gw = nw > 0.0 ? pw + gap + nw : pw;
+            BlockedRects(false);
             cands.Clear();
+            cands.Add(Rc(vs.x * 0.5 - gw * 0.5, vs.y * SPECTATE_Y - h * 0.5, gw, h));
+            if (measure != null)
+            {
+                Rect card = hud.FallCardRect(measure, vs, u, true);
+                blocked.Add(card);
+                cands.Add(Rc(Math.Min(card.xMax + gap, vs.x - gap - gw), vs.y * SPECTATE_Y - h * 0.5, gw, h));
+            }
             for (int i = 0; i < SpectateY.Length; i++)
                 cands.Add(Rc(vs.x * 0.5 - gw * 0.5, vs.y * SpectateY[i] - h * 0.5, gw, h));
             Rect g = FreeSpot(cands, blocked);
             plate = Rc(g.x, g.y, pw, h);
-            next = Rc(g.x + pw + 0.02 * u, g.y, nw, h);
+            next = Rc(g.x + gw - nw, g.y, nw, h);
         }
 
+        /// NEXT, where it leads to somebody: another one of the team than the watched one stands.
         public bool NextShown()
         {
             IFighterView s = Spectated();
-            return s != null && s.Team == MyTeam() && !hud.MatchOver;
+            if (s == null || s.Team != MyTeam() || hud.MatchOver)
+                return false;
+            IReadOnlyList<IFighterView> mates = Members(MyTeam());
+            for (int i = 0; i < mates.Count; i++)
+                if (mates[i] != null && mates[i] != s && Status(mates[i]) == "up")
+                    return true;
+            return false;
         }
 
         // ------------------------------------------------------------------ input
