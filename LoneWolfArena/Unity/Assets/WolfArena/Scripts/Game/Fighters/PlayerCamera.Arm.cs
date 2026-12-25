@@ -56,6 +56,12 @@ namespace WolfArena.Game
         /// <summary>... and is this far from the lens at least (m).</summary>
         public const float NEAR_LENS = 1f;
 
+        /// <summary>
+        /// The layer of what is closed for the picture's arm alone: thin trigger boxes in the open windows of the big map's houses
+        /// (Game/Bay/BayPanes). A shot, a body and the aim's own arm know nothing of them.
+        /// </summary>
+        public const int PANE_LAYER = 14;
+
         /// <summary>How far ahead (s) the arm looks for a wall that comes between.</summary>
         public const float COMES_S = 0.1f;
 
@@ -116,6 +122,14 @@ namespace WolfArena.Game
                 if (line < free)
                     ball = Mathf.Min(ball, line + ROOM_MARGIN);
             }
+            // a window behind him: it stops the arm as the wall beside it does, and it is never let pass
+            float pane = PaneFrom(springOrigin, springBack, free);
+            bool shut = pane < free - FREE_BY && pane <= line + FREE_BY;
+            if (shut)
+            {
+                line = pane;
+                ball = Mathf.Min(ball, RoomRig ? pane : pane + ROOM_MARGIN);
+            }
             bool cut = cutNow = !Moved(frameS);
             // the spring itself gets shorter (he lies down, he aims): a lens that a wall holds stays where it is
             if (!cut)
@@ -136,7 +150,7 @@ namespace WolfArena.Game
             bool comes = false, atOnce = cut;
             if (line < free - FREE_BY)
             {
-                if (cut || drawn <= line + ARM_JUMP || !LetPass(line, free, drawn, ref atOnce))
+                if (cut || shut || drawn <= line + ARM_JUMP || !LetPass(line, free, drawn, ref atOnce))
                 {
                     stop = RoomRig ? Mathf.Min(ball, line) : ball;
                     atWall = true;
@@ -324,8 +338,12 @@ namespace WolfArena.Game
             back = view * Vector3.back;
         }
 
-        // how far back the line is free from there, a wall's margin off (RoomShare's), `free` m at most
+        // how far back the line is free from there, a wall's margin off (RoomShare's), `free` m at most: walls and panes
         static float LineFrom(Vector3 origin, Vector3 back, float free) =>
-            free * RoomShare(origin, back * free, CAM_RADIUS + ROOM_MARGIN);
+            Mathf.Min(free * RoomShare(origin, back * free, CAM_RADIUS + ROOM_MARGIN), PaneFrom(origin, back, free));
+
+        static float PaneFrom(Vector3 origin, Vector3 back, float free) =>
+            Physics.Raycast(origin, back, out RaycastHit hit, free + CAM_RADIUS + ROOM_MARGIN, 1 << PANE_LAYER, QueryTriggerInteraction.Collide)
+                ? Mathf.Clamp(hit.distance - CAM_RADIUS - ROOM_MARGIN, 0f, free) : free;
     }
 }

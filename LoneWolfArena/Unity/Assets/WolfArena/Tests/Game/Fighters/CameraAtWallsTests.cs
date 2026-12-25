@@ -565,6 +565,53 @@ namespace WolfArena.Game.Tests
             QuietFrame.AllocatesNothing(Walk, "a walk along the walls");
         }
 
+        // ---- a window closed for the camera alone (Game/Bay/BayPanes) ----
+
+        // a wall behind him with an opening from 0.95 to 2.05 m, 1.4 m wide, its two panes in it
+        void WallWithAWindow()
+        {
+            scene.SetActive(false);
+            Box(new Vector3(-10.7f, 1.5f, -1.325f), new Vector3(20f, 3f, 0.25f));
+            Box(new Vector3(10.7f, 1.5f, -1.325f), new Vector3(20f, 3f, 0.25f));
+            Box(new Vector3(0f, 0.475f, -1.325f), new Vector3(1.4f, 0.95f, 0.25f));
+            Box(new Vector3(0f, 2.525f, -1.325f), new Vector3(1.4f, 0.95f, 0.25f));
+            foreach (float z in new[] { -1.21f, -1.44f })
+            {
+                BoxCollider pane = Box(new Vector3(0f, 1.5f, z), new Vector3(1.4f, 1.1f, 0.02f)).GetComponent<BoxCollider>();
+                pane.isTrigger = true;
+                pane.gameObject.layer = PlayerCamera.PANE_LAYER;
+            }
+            Physics.SyncTransforms();
+        }
+
+        [Test]
+        public void AWindowBehindHimIsAWallForTheCameraAndForNothingElse([Values(false, true)] bool online)
+        {
+            WallWithAWindow();
+            PlayerCamera rig = NewRig(online);
+            for (int i = 0; i < 30; i++)
+                Picture(rig, new Vector3(-4f, 0f, 0f), 0.0, 0.0, false, 1f / 60f);
+            float wall = rig.DrawnLength;
+            Assert.That(wall, Is.InRange(0.7f, 1.2f));
+            // along the wall and past the window, at a run, with his back to it
+            float least = float.MaxValue, most = 0f, shot = 0f;
+            for (float x = -4f; x < 4f; x += 5.6f / 60f)
+            {
+                Picture(rig, new Vector3(x, 0f, 0f), 0.0, 0.0, false, 1f / 60f);
+                least = Mathf.Min(least, rig.DrawnLength);
+                most = Mathf.Max(most, rig.DrawnLength);
+                shot = Mathf.Max(shot, rig.HitLength);
+            }
+            TestContext.WriteLine($"the arm from {least:0.00} to {most:0.00} m; the shot's line up to {shot:0.00} m");
+            Assert.That(least, Is.GreaterThan(wall - 0.05f));
+            Assert.That(most, Is.LessThan(wall + 0.05f), "the lens stays on his side of the wall");
+            Assert.That(shot, Is.EqualTo(PlayerCamera.CAM_DIST).Within(1e-3f), "the aim's own arm goes through the window as ever");
+            // ... and for one who watches him
+            Watch(rig, new Vector3(-PlayerCamera.CAM_SHOULDER, 0f, 0f), 0.0, 1.5f, true, () =>
+                Assert.That(rig.Camera.transform.position.z, Is.GreaterThan(-1.2f), "out here with him"));
+            Assert.That(rig.DrawnLength, Is.GreaterThanOrEqualTo(PlayerCamera.WATCH_ROOM));
+        }
+
         // ---- nearer behind him who crouches or lies ----
 
         static void Down(PlayerCamera rig, Stance stance, float s, float dt, double pitch = 0.0, bool ads = false, Action each = null)
