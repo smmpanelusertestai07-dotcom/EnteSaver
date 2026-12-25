@@ -477,12 +477,14 @@ namespace WolfArena.Core.Rules.Character
         // an act: a clip's number, or EMOTE and an emote's
         const int EMOTE = 100;
 
-        // With his emotes (not in Godot). The thumb's: a wave, a salute, a laugh, "come on". Under an aura, and for one who does
+        // With his emotes (not in Godot). The thumb's: a wave, a salute, a laugh, "come on", the collar. Under an aura, and for one who does
         // not cheer (a friend beside the player's man), no arms stay up: a wave, a salute, the hand on the hip. His own big ones,
         // a dance each second time: one round of it.
-        static readonly int[] AnswerActs = { EMOTE + Emotes.Wave, EMOTE + Emotes.Salute, EMOTE + Emotes.Laugh, EMOTE + Emotes.ComeOn };
+        static readonly int[] AnswerActs = { EMOTE + Emotes.Wave, EMOTE + Emotes.Salute, EMOTE + Emotes.Laugh, EMOTE + Emotes.ComeOn,
+            EMOTE + Emotes.Swag };
         static readonly int[] CalmActs = { EMOTE + Emotes.Wave, EMOTE + Emotes.Salute, LobbyHip };
-        static readonly int[] BigActs = { EMOTE + Emotes.RainDance, LobbyHip, EMOTE + Emotes.Champion, EMOTE + Emotes.Dhol, Victory };
+        static readonly int[] BigActs = { EMOTE + Emotes.RainDance, LobbyHip, EMOTE + Emotes.Champion, EMOTE + Emotes.Dhol, Victory,
+            EMOTE + Emotes.Sixer };
 
         // the act for the thumb, by turns, in the order of the list, those his body has: LOBBY_GESTURES without his emotes
         void AnswerAct(bool hasAura)

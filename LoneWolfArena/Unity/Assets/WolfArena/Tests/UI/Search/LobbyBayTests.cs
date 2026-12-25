@@ -120,19 +120,33 @@ namespace WolfArena.UI.Tests
             Assert.That(online.SearchKind(), Is.EqualTo(""));
         }
 
+        /// The lobby with its mode page open and MONSOON BAY picked there.
+        static Lobby Picked()
+        {
+            var view = new Lobby();
+            view.Ready(new Vector2(1280f, 720f));
+            view.Dialogs.SelectMode();
+            view.Dialogs.Modal.Q<UiButton>("Mode_bay").EmitPressed();
+            return view;
+        }
+
+        static string PageWords(Lobby view)
+        {
+            VisualElement page = view.Dialogs.Modal;
+            return page.Q<UiButton>("Mode_bay").Q<Label>("ModeHint").text + " | " + page.Q<Label>("ModeFacts").text + " | levels " + (page.Q("LevelTiles") != null);
+        }
+
         // ------------------------------------------------------------------------------------- open or closed
 
         [Test]
         public void ClosedItIsTheMatchAgainstBotsAtOnce()
         {
             Open(false);
-            Assert.That(((IBayOnline)online).BayOpen, Is.False);
-            var view = new Lobby();
-            view.Ready(new Vector2(1280f, 720f));
-            view.Dialogs.SelectMode();
-            UiButton row = view.Dialogs.Modal.Q<UiButton>("ModeWay_bay");
-            Assert.That(row.Q<Label>("WayNote").text, Is.EqualTo("20 PLAYERS, 9 MINUTES,\nAGAINST BOTS"));
-            row.EmitPressed();
+            Assert.That((((IBayOnline)online).BayOpen, LobbyHooks.BayOpen), Is.EqualTo((false, false)));
+            Lobby view = Picked();
+            Assert.That(PageWords(view), Is.EqualTo("20 players, 9 minutes, bots | 20 PLAYERS  ·  BOTS  ·  9 MINUTES | levels True"));
+            Assert.That(view.ModeFormat.text, Is.EqualTo("20 players  ·  Bot: Easy"));
+            view.Dialogs.Modes.Play.EmitPressed();
             Assert.That(BayStart.Wanted, Is.True);
             Assert.That(desk.Asks, Is.Empty, "the match server is asked nothing");
         }
@@ -140,12 +154,11 @@ namespace WolfArena.UI.Tests
         [Test]
         public void OpenItsRowSearchesForRealPlayersAndTheTabCountsWhoWaits()
         {
-            var view = new Lobby();
-            view.Ready(new Vector2(1280f, 720f));
-            view.Dialogs.SelectMode();
-            UiButton row = view.Dialogs.Modal.Q<UiButton>("ModeWay_bay");
-            Assert.That(row.Q<Label>("WayNote").text, Is.EqualTo("UP TO 20 REAL PLAYERS,\n9 MINUTES"));
-            row.EmitPressed();
+            Lobby view = Picked();
+            Assert.That(PageWords(view), Is.EqualTo("Up to 20 real players, 9 minutes | UP TO 20 PLAYERS  ·  ONLINE  ·  9 MINUTES | levels False"), "no bots, no level of theirs");
+            Assert.That(view.ModeFormat.text, Is.EqualTo("Up to 20 players  ·  Online"));
+            Assert.That(desk.Searches, Is.EqualTo(0), "a tap only picks");
+            view.Dialogs.Modes.Play.EmitPressed();
             Assert.That(view.Dialogs.Modal, Is.Null, "the page goes: the search tab hangs over the lobby");
             Assert.That(BayStart.Wanted, Is.False);
             Assert.That(desk.Searches, Is.EqualTo(1));
@@ -169,6 +182,22 @@ namespace WolfArena.UI.Tests
             Assert.That(desk.Leaves, Is.EqualTo(1), "out of the line");
             view.UpdateStartGate();
             Assert.That(UiLayout.IsVisible(view.StartButton), Is.True);
+        }
+
+        /// The lobby's card follows the server's word while it stands there.
+        [Test]
+        public void TheCardSaysWhoPlaysThereAsSoonAsTheServerOpensIt()
+        {
+            Open(false);
+            Lobby view = Picked();
+            view.Dialogs.CloseModal();
+            Assert.That(view.ModeFormat.text, Is.EqualTo("20 players  ·  Bot: Easy"));
+            Open(true);
+            view.UpdateStartGate();
+            Assert.That(view.ModeFormat.text, Is.EqualTo("Up to 20 players  ·  Online"));
+            Open(false);
+            view.UpdateStartGate();
+            Assert.That(view.ModeFormat.text, Is.EqualTo("20 players  ·  Bot: Easy"));
         }
 
         [Test]

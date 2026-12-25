@@ -77,6 +77,8 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 25 Dec): CUPS, tournaments that run 
   again after a match), CupsMatch.cs (the door of a cup's match: RoomTicket.Cup, LobbyOnline.StartCup, StopCup), CupBar.cs (the
   bar that calls him, over the lobby and its pages; when: Scripts/Server/CupsCall.cs, engine-free, ASK_MS 10 minutes),
   CupsResults.cs (BACK TO CUP on the results).
+  A cup of teams (4 against 4): CupsRules.Short, CanCode, InviteText, CupsData's CupMate and IsCode, CupsDraw.Team, the field
+  for a friend's code at the page's foot (CupCodeField), ICupsLink.Send (RoomsEnv.PhoneShare, else the clipboard).
   Not Godot's in ported parts: the row CUPS on the mode page (ModePage.MakeList; LobbyRules.MODE_WAYS stays as it is),
   LobbyDialogs.OnWay "cups", RoomTickets.cs (a cup's ticket is stopped and seated as a paid room's; what the page is told
   when it ended), ServerApi.CleanCfg "cups", IntegrationHooks (LobbyHooks.BackInLobby), PauseMenu.QUIT_CUP and QUIT_ENTRY (what
@@ -908,8 +910,9 @@ NEW IN UNITY, no Godot source: MONSOON BAY's match, twenty men on the big map ag
   BayEntryTests; BayTableTests prints the table of many whole matches when it is asked for by name).
 
 NEW IN UNITY, no Godot source: MONSOON BAY against real players (up to twenty, everybody alone)
-  WHEN   The server's setting `bay_open` (GET /v1/status, off unless the server says otherwise: Scripts/Server/BayApi.cs). Off, the
-    mode page's MONSOON BAY is the match against bots at once, as above.
+  WHEN   The server's setting `bay_open` (GET /v1/status, off unless the server says otherwise: Scripts/Server/BayApi.cs). Off, PLAY
+    of MONSOON BAY is the match against bots at once, as above. On, its row, the page's picture and the lobby's card say who plays
+    there (up to 20 players, online), and there is no level of bots to pick (LobbyHooks.BayOpen, LobbyRules' `real`).
   THE SEARCH   Game/Online/BaySearch.cs: QUICK MATCH's search for the match server's mode of up to twenty (4) on the big map (3) alone;
     a seat in another match goes back. UI/Screens/Search/LobbyOnline.Bay.cs: the search tab says MONSOON BAY and n OF 20 (how many
     wait, by the match server's word); PLAY WITH BOTS NOW comes under it after 20 s (after 6 s while the match server never answered),

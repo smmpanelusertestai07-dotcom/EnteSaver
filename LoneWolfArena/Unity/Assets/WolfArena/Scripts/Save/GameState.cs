@@ -198,8 +198,8 @@ namespace WolfArena.Save
         /// value types (MergeInto), so every key a save may hold is listed here; the HMAC signature covers the whole
         /// dictionary. Player ids are the 32 hex characters of Cloud.my_id. The profile page (LobbyProfile) shows them:
         /// CAREER the counters, HISTORY "history", NAME CARD the avatar, banner and signature, BLOCKED "blocked". Ints
-        /// are long, as Godot's; Profile starts as a copy (DefaultProfile()). Three keys more are this game's own
-        /// (MUTED_KEY, EMOTES_KEY, BOT_ROUNDS_KEY): they are not here, as a profile has each only while it says something;
+        /// are long, as Godot's; Profile starts as a copy (DefaultProfile()). Four keys more are this game's own
+        /// (MUTED_KEY, EMOTES_KEY, VICTORY_EMOTE_KEY, BOT_ROUNDS_KEY): they are not here, as a profile has each only while it says something;
         /// every other one is the Godot game's, byte for byte.
         public static readonly ReadOnlyDictionary<string, object> DEFAULT_PROFILE = Values(
             "profile_version", (long)PROFILE_VERSION,
@@ -473,12 +473,32 @@ namespace WolfArena.Save
         public int TrainingMap { get; set; }
 
         /// The mode START plays (a key of MODE_NAMES), kept as the setting "mode": SaveSettings() stores it. Anything
-        /// else sets the default mode.
+        /// else sets the default mode. A mode picked ends a Way.
         public string Mode
         {
             get => GV.Str(Settings.Get("mode", DEFAULT_MODE));
-            set => Settings["mode"] = value != null && MODE_NAMES.ContainsKey(value) ? value : DEFAULT_MODE;
+            set
+            {
+                Settings["mode"] = value != null && MODE_NAMES.ContainsKey(value) ? value : DEFAULT_MODE;
+                Way = "";
+            }
         }
+
+        /// This game's own: what PLAY starts in place of the mode, one of WAYS ("bay" the match on the big map, "counter" GUN COUNTER);
+        /// "" the mode itself, which stays as it is. Kept in the settings' file beside the settings, as GraphicsPick.
+        public string Way
+        {
+            get => settingsUnknown?.Get("way") is string w && WAYS.Contains(w) ? w : "";
+            set
+            {
+                settingsUnknown ??= new GDict();
+                if (value != null && WAYS.Contains(value))
+                    settingsUnknown["way"] = value;
+                else
+                    settingsUnknown.Erase("way");
+            }
+        }
+        public static readonly ReadOnlyCollection<string> WAYS = Array.AsReadOnly(new[] { "bay", "counter" });
 
         /// The team size START plays, kept as the setting "team_size" (anything else is SOLO).
         public int TeamSize
@@ -1564,7 +1584,7 @@ namespace WolfArena.Save
             var unknown = new GDict();
             foreach (KeyValuePair<string, object> e in data)
             {
-                if (e.Key != MUTED_KEY && e.Key != EMOTES_KEY && e.Key != BOT_ROUNDS_KEY && !DEFAULT_PROFILE.ContainsKey(e.Key))
+                if (e.Key != MUTED_KEY && e.Key != EMOTES_KEY && e.Key != VICTORY_EMOTE_KEY && e.Key != BOT_ROUNDS_KEY && !DEFAULT_PROFILE.ContainsKey(e.Key))
                     unknown[e.Key] = e.Value;
             }
             profileUnknown = unknown;
@@ -1573,6 +1593,8 @@ namespace WolfArena.Save
                 Profile[MUTED_KEY] = data[MUTED_KEY];      // (SanitizeProfile cleans it, or takes it away again)
             if (data.Has(EMOTES_KEY))
                 Profile[EMOTES_KEY] = data[EMOTES_KEY];    // (and this one)
+            if (data.Has(VICTORY_EMOTE_KEY))
+                Profile[VICTORY_EMOTE_KEY] = data[VICTORY_EMOTE_KEY];    // (and this one)
             if (data.Has(BOT_ROUNDS_KEY))
                 Profile[BOT_ROUNDS_KEY] = data[BOT_ROUNDS_KEY];    // (and this one)
             if (!ok)
@@ -1693,6 +1715,7 @@ namespace WolfArena.Save
                 p[EMOTES_KEY] = wheel;
             else
                 p.Erase(EMOTES_KEY);
+            KeepVictoryEmote(p, WinnersEmote.Read(p.Get(VICTORY_EMOTE_KEY)));
             long botRounds = BotLadder.Clean(Count(p.Get(BOT_ROUNDS_KEY)));
             if (botRounds > 0)
                 p[BOT_ROUNDS_KEY] = botRounds;

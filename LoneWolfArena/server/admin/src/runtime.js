@@ -53,12 +53,12 @@ export const notesTables = (db) => hasTables(db, NOTES_TABLES);
 const SUPPORT_TABLE_MSG = 'Apply migration 0022 (the SUPPORT tables) first: without them every lobby would fail.';
 export const supportTables = (db) => hasTables(db, SUPPORT_TABLES);
 
-// The same for `cups`: the page of the game and the panel read the tables of 0026 with the columns of 0027 (of those the
-// last one is looked for: the file goes in whole).
+// The same for `cups`: the page of the game and the panel read the tables of 0026 with the columns of 0027 and 0028 (one of the
+// last file is looked for: a file goes in whole, and after the ones before it).
 export const CUP_TABLES = Object.freeze(['cups', 'cup_players', 'cup_games', 'cup_book']);
-export const CUP_TABLE_MSG = 'Apply migration 0026 (the CUPS tables) and migration 0027 (their later columns) first';
+export const CUP_TABLE_MSG = 'Apply migration 0026 (the CUPS tables) and migrations 0027 and 0028 (their later columns) first';
 export const cupTables = async (db) =>
-  (await hasTables(db, CUP_TABLES)) && (await db.prepare("SELECT INSTR(sql, ' yes ') AS at FROM sqlite_master WHERE type = 'table' AND name = 'cups'").first()).at > 0;
+  (await hasTables(db, CUP_TABLES)) && (await db.prepare("SELECT INSTR(sql, ' team ') AS at FROM sqlite_master WHERE type = 'table' AND name = 'cups'").first()).at > 0;
 
 // COIN PACKS: a coin costs at least COIN_INR rupees, what one diamond pays out (the owner's rule: 1 coin
 // = 1 diamond = Rs 1). While a pack sells one for less every phone turns its WITHDRAW off by itself

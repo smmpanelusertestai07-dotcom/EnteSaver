@@ -288,6 +288,78 @@ namespace WolfArena.Game.Tests
             return shortest;
         }
 
+        // what stands on the crosshair's line between the lens and him: how much of the picture's width it takes at the crosshair's height (a
+        // phone's picture, 20 : 9), how near to the lens it is, and whether both its ends are in the picture (a post, not a wall)
+        static (float Share, float Metres, bool Post) OnTheLine(PlayerCamera rig)
+        {
+            const int SIDE = 40;
+            Transform cam = rig.Camera.transform;
+            Vector3 lens = cam.position, ahead = cam.forward, across = cam.right * (Mathf.Tan(rig.Camera.fieldOfView * 0.5f * Mathf.Deg2Rad) * 20f / 9f / SIDE);
+            float metres = float.MaxValue;
+            bool Hit(int i)
+            {
+                if (!Physics.Raycast(lens, (ahead + across * i).normalized, out RaycastHit hit, 5f, Layers.CamMask))
+                    return false;
+                float deep = Vector3.Dot(hit.point - lens, ahead);
+                if (deep > rig.DrawnLength - 0.05f)
+                    return false;
+                metres = Mathf.Min(metres, deep);
+                return true;
+            }
+            if (!Hit(0))
+                return (0f, metres, false);
+            int left = 1, right = 1;
+            while (left <= SIDE && Hit(-left))
+                left++;
+            while (right <= SIDE && Hit(right))
+                right++;
+            return ((left + right - 1f) / (2f * SIDE + 1f), metres, left <= SIDE && right <= SIDE);
+        }
+
+        // The gate of the own yard has a column at each side. He runs past it both ways, looking into the hall, so near that the columns come
+        // between him and the camera, or just far enough that they do not. A column let pass takes a sixth of the picture's width at most
+        // and is not near the lens; the wall behind it has the camera before it as soon as any other.
+        [Test]
+        public void PastTheGatesColumnsThePictureStaysFree([Values(30, 60)] int pictures, [Values(false, true)] bool online)
+        {
+            float dt = 1f / pictures, widest = 0f, nearest = float.MaxValue, longest = 0f;
+            string where = "", near = "", wall = "";
+            int asked = 0;
+            foreach (float speed in new[] { 5.6f, 2.6f })
+                foreach (int way in new[] { 1, -1 })
+                    for (float x = -20.2f; x < -17.2f; x += 0.15f)
+                    {
+                        PlayerCamera rig = null;
+                        float arm = 0f, behind = 0f;
+                        for (float z = -6.5f; z <= 6.5f; z += speed * dt)
+                        {
+                            var feet = new Vector3(x, 0f, z * way);
+                            if (Physics.CheckSphere(feet + Vector3.up * 0.5f, 0.36f, Layers.CamMask) || Physics.CheckSphere(feet + Vector3.up * 1.5f, 0.36f, Layers.CamMask))
+                            {
+                                rig = null;            // (something stands there: he starts anew behind it)
+                                continue;
+                            }
+                            rig ??= NewRig(online);
+                            Picture(rig, feet, Yaw(0f), 0.0, false, dt);
+                            asked++;
+                            (float share, float metres, bool post) = OnTheLine(rig);
+                            string at = $"x {x:0.00}, z {z * way:0.00}, {speed} m/s, the arm {rig.DrawnLength:0.00} m after {arm:0.00}, {share * 100f:0} % at {metres:0.00} m";
+                            arm = rig.DrawnLength;
+                            behind = share > 0f && !post ? behind + dt : 0f;
+                            if (behind > longest)
+                                (longest, wall) = (behind, at);
+                            if (post && share > widest)
+                                (widest, where) = (share, at);
+                            if (post && metres < nearest)
+                                (nearest, near) = (metres, at);
+                        }
+                    }
+            TestContext.WriteLine($"{pictures} pictures{(online ? ", online" : "")}, {asked} of them: a column at most {widest * 100f:0} % of the width: {where}; nearest: {near}; a wall between for {longest * 1000f:0} ms: {wall}");
+            Assert.That(widest, Is.LessThanOrEqualTo(PlayerCamera.FILLS + 0.03f), where);
+            Assert.That(nearest, Is.GreaterThan(PlayerCamera.NEAR_LENS - 0.1f), near);
+            Assert.That(longest, Is.LessThanOrEqualTo(PlayerCamera.ARM_IN_S + dt), wall);
+        }
+
         [Test]
         public void WhatOnlyPassesDoesNotPullTheCameraIn([Values(false, true)] bool online)
         {
@@ -491,6 +563,53 @@ namespace WolfArena.Game.Tests
                 }
             }
             QuietFrame.AllocatesNothing(Walk, "a walk along the walls");
+        }
+
+        // ---- a window closed for the camera alone (Game/Bay/BayPanes) ----
+
+        // a wall behind him with an opening from 0.95 to 2.05 m, 1.4 m wide, its two panes in it
+        void WallWithAWindow()
+        {
+            scene.SetActive(false);
+            Box(new Vector3(-10.7f, 1.5f, -1.325f), new Vector3(20f, 3f, 0.25f));
+            Box(new Vector3(10.7f, 1.5f, -1.325f), new Vector3(20f, 3f, 0.25f));
+            Box(new Vector3(0f, 0.475f, -1.325f), new Vector3(1.4f, 0.95f, 0.25f));
+            Box(new Vector3(0f, 2.525f, -1.325f), new Vector3(1.4f, 0.95f, 0.25f));
+            foreach (float z in new[] { -1.21f, -1.44f })
+            {
+                BoxCollider pane = Box(new Vector3(0f, 1.5f, z), new Vector3(1.4f, 1.1f, 0.02f)).GetComponent<BoxCollider>();
+                pane.isTrigger = true;
+                pane.gameObject.layer = PlayerCamera.PANE_LAYER;
+            }
+            Physics.SyncTransforms();
+        }
+
+        [Test]
+        public void AWindowBehindHimIsAWallForTheCameraAndForNothingElse([Values(false, true)] bool online)
+        {
+            WallWithAWindow();
+            PlayerCamera rig = NewRig(online);
+            for (int i = 0; i < 30; i++)
+                Picture(rig, new Vector3(-4f, 0f, 0f), 0.0, 0.0, false, 1f / 60f);
+            float wall = rig.DrawnLength;
+            Assert.That(wall, Is.InRange(0.7f, 1.2f));
+            // along the wall and past the window, at a run, with his back to it
+            float least = float.MaxValue, most = 0f, shot = 0f;
+            for (float x = -4f; x < 4f; x += 5.6f / 60f)
+            {
+                Picture(rig, new Vector3(x, 0f, 0f), 0.0, 0.0, false, 1f / 60f);
+                least = Mathf.Min(least, rig.DrawnLength);
+                most = Mathf.Max(most, rig.DrawnLength);
+                shot = Mathf.Max(shot, rig.HitLength);
+            }
+            TestContext.WriteLine($"the arm from {least:0.00} to {most:0.00} m; the shot's line up to {shot:0.00} m");
+            Assert.That(least, Is.GreaterThan(wall - 0.05f));
+            Assert.That(most, Is.LessThan(wall + 0.05f), "the lens stays on his side of the wall");
+            Assert.That(shot, Is.EqualTo(PlayerCamera.CAM_DIST).Within(1e-3f), "the aim's own arm goes through the window as ever");
+            // ... and for one who watches him
+            Watch(rig, new Vector3(-PlayerCamera.CAM_SHOULDER, 0f, 0f), 0.0, 1.5f, true, () =>
+                Assert.That(rig.Camera.transform.position.z, Is.GreaterThan(-1.2f), "out here with him"));
+            Assert.That(rig.DrawnLength, Is.GreaterThanOrEqualTo(PlayerCamera.WATCH_ROOM));
         }
 
         // ---- nearer behind him who crouches or lies ----

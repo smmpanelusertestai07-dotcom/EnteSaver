@@ -42,8 +42,7 @@ namespace WolfArena.Game.Bay
                 return;
             You.Frozen = true;
             You.HoldFire = true;
-            You.VictoryCam = true;
-            You.Model?.PlayVictory();
+            You.Win();
             if (Hud != null)
                 Hud.MatchOver = true;
             Play("victory_sting", -2.0);

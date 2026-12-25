@@ -392,7 +392,7 @@ namespace WolfArena.Core.Rules.Tests
         {
             C c = Easy(7UL, out Pcg32 rng);
             List<(double at, int act, double goes)> big = Made(c, rng, 200.0).FindAll(a => a.act >= 100 || a.act == C.LobbyHip || a.act == C.Victory);
-            int[] turn = { 100 + Emotes.RainDance, C.LobbyHip, 100 + Emotes.Champion, 100 + Emotes.Dhol, C.Victory };
+            int[] turn = { 100 + Emotes.RainDance, C.LobbyHip, 100 + Emotes.Champion, 100 + Emotes.Dhol, C.Victory, 100 + Emotes.Sixer };
             int first = Array.IndexOf(turn, big[0].act);
             Assert.That(big, Has.Count.GreaterThanOrEqualTo(9));
             for (int i = 0; i < big.Count; i++)
@@ -421,7 +421,7 @@ namespace WolfArena.Core.Rules.Tests
         public void ATapHasHimWaveSaluteLaughAndCallAndADanceGivesWay()
         {
             C c = Easy(2UL, out Pcg32 rng);
-            foreach (int e in new[] { Emotes.Wave, Emotes.Salute, Emotes.Laugh, Emotes.ComeOn, Emotes.Wave })
+            foreach (int e in new[] { Emotes.Wave, Emotes.Salute, Emotes.Laugh, Emotes.ComeOn, Emotes.Swag, Emotes.Wave })
             {
                 Assert.That(c.Answer(0.5), Is.True);
                 List<(double at, int act, double goes)> acts = Made(c, rng, 0.2);

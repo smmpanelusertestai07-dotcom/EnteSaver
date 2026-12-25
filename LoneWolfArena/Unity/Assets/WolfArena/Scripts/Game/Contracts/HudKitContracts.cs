@@ -44,6 +44,8 @@ namespace WolfArena.Game
         float AimYawGodot { get; }
         /// velocity, Unity space (a footstep's footprint points along it).
         Vector3 Velocity { get; }
+        /// [Unity only] The feet are off the floor (the HUD's JUMP is on from the take-off to the landing).
+        bool InAir => false;
     }
 
     /// Read-only view of the player for the HUD (player.gd), beyond IPlayerControls. Without it: no spectating, no kit

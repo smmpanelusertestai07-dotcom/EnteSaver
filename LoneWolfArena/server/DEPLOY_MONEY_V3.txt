@@ -55,7 +55,7 @@ one sees that it is on. The step that is named says how it is done; the order is
   BY WHOEVER CARRIES THIS LIST OUT, with the update
     wa-backup                first      step 1, before the database grows. SEEN: HOME, LAST BACKUP: a good
                                         copy, at most 7 days old.
-    migrations               0014-0027  step 2, all of them, in their order. SEEN: its CHECK names nothing
+    migrations               0014-0028  step 2, all of them, in their order. SEEN: its CHECK names nothing
                                         that is left.
     REC_KEY                  set        step 3, and the owner has his copy of it. SEEN: npx wrangler
                                         secret list in server/ names it.
@@ -178,11 +178,13 @@ one sees that it is on. The step that is named says how it is done; the order is
     0027_cup_prizes.sql      three columns of the cups that 0026 made: what a winner gets besides coins,
                              that the check-in was told of, and a person's yes to the prizes (a file of
                              its own: 0026 was applied to a test world before they were there)
+    0028_cup_teams.sql       three columns of the cups for cups of 4 against 4: how many play on one side,
+                             a player's team and when he was at the door
          None of them deletes or changes anything that is there: each only adds a table, an index or a
          column with a default. The Workers that are live today work on with all of them: the tests of
          the commit that wa-api runs, 691 with the panel's, the webhook's, the relay's and the download
-         site's, passed on a database with 0014 to 0021 (23 Dec). 0022 to 0027 are new tables only (0027:
-         three columns of one of them), which of the Workers of today the backup server alone reads: that
+         site's, passed on a database with 0014 to 0021 (23 Dec). 0022 to 0028 are new tables only (0027
+         and 0028: columns of two of them), which of the Workers of today the backup server alone reads: that
          is why step 1 comes first.
          Always before the new Workers, which answer an error to what they cannot read: without 0019
          the lobby and the paid rooms, without 0014 the reports and every new paid room and match,

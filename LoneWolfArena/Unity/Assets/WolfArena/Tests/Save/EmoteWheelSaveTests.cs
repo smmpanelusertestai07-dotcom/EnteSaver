@@ -34,6 +34,38 @@ namespace WolfArena.Save.Tests
             Assert.That(again.Profile.Has("emotes"), Is.False, "the game's own order again: the key goes with it");
         }
 
+        [Test]
+        public void TheEmoteAfterAWinIsKeptAsItWasChosen()
+        {
+            var files = new MemoryFiles();
+            GameState gs = ProfileTests.Loaded(files, ProfileTests.TestGuard(null), null);
+            Assert.That(gs.VictoryEmoteNow(), Is.EqualTo(Emotes.Champion), "the game's own choice");
+            Assert.That(gs.SetVictoryEmote(Emotes.Champion), Is.False, "it is that one");
+            Assert.That(gs.Profile.Has("victory_emote"), Is.False, "the profile is the one it always was");
+            Assert.That(gs.SetVictoryEmote(Emotes.Dhol), Is.True);
+            GameState again = ProfileTests.Loaded(files, ProfileTests.TestGuard(null), null);
+            Assert.That(again.ProfileVerified && !again.ProfileReadOnly, Is.True, "signed with it");
+            Assert.That(again.VictoryEmoteNow(), Is.EqualTo(Emotes.Dhol), "after a restart");
+            Assert.That(again.SetVictoryEmote(Emotes.None), Is.True);
+            again = ProfileTests.Loaded(files, ProfileTests.TestGuard(null), null);
+            Assert.That(again.VictoryEmoteNow(), Is.EqualTo(Emotes.None), "the cheer is a choice too");
+            Assert.That(again.SetVictoryEmote(Emotes.Champion), Is.True);
+            again = ProfileTests.Loaded(files, ProfileTests.TestGuard(null), null);
+            Assert.That(again.Profile.Has("victory_emote"), Is.False, "the game's own choice again: the key goes with it");
+        }
+
+        [TestCase("somersault")]
+        [TestCase(5L)]
+        [TestCase(null)]
+        public void WhatIsNoEmoteReadsAsTheGamesChoice(object saved)
+        {
+            GameState gs = ProfileTests.Loaded(new MemoryFiles(), ProfileTests.TestGuard(null), null);
+            gs.Profile["victory_emote"] = saved;
+            Assert.That(gs.VictoryEmoteNow(), Is.EqualTo(Emotes.Champion));
+            gs.SanitizeProfile();
+            Assert.That(gs.Profile.Has("victory_emote"), Is.False);
+        }
+
         [TestCase("dhol dhol 7 rain", "dhol wave come rain clap laugh salute champion")]
         [TestCase("", OWN)]
         [TestCase(5L, OWN)]

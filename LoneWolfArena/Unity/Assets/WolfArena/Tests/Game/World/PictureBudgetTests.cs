@@ -294,6 +294,11 @@ namespace WolfArena.Game.Tests.World
             return at < 0 ? "" : path.Substring(at + maps.Length).Split('/')[0];
         }
 
+        /// The large pictures of what PLAY plays (the UI's Lobby.LARGE_ART): the lobby lets go of each but the one it shows, and a page
+        /// over it may show a second (LobbyTests.TheLobbyHoldsOneLargePictureOfTheModes). So the two heaviest count.
+        static readonly string[] OneShown = { "Look/duel.jpg", "Look/squad.jpg", "Look/practice.jpg", "Look/bay.jpg", "Look/counter.jpg", "map/coach_shed/practice.jpg" };
+        const int SHOWN = 2;
+
         /// All pictures the game loads by name: the app holds the ones it has shown until the next scene. A match stands in ONE map,
         /// and the scene before it lets go of another map's: of the maps' own folders the heaviest counts, not all of them together.
         [Test]
@@ -304,9 +309,16 @@ namespace WolfArena.Game.Tests.World
             Assert.That(paths.Count, Is.GreaterThan(100));
             var maps = new SortedDictionary<string, (double all, double onLow)>(StringComparer.Ordinal);
             var sizes = new List<(double mb, string path)>();
+            var modes = new List<(double all, double onLow)>();
             foreach (string path in paths)
             {
                 double mb = Megabytes(path, false);
+                if (OneShown.Any(o => path.EndsWith("/Resources/Art/" + o, StringComparison.Ordinal)))
+                {
+                    modes.Add((mb, Megabytes(path, true)));
+                    sizes.Add((mb, path));
+                    continue;
+                }
                 maps.TryGetValue(MapOf(path), out (double all, double onLow) sum);
                 maps[MapOf(path)] = (sum.all + mb, sum.onLow + Megabytes(path, true));
                 sizes.Add((mb, path));
@@ -314,8 +326,9 @@ namespace WolfArena.Game.Tests.World
             foreach (KeyValuePair<string, (double all, double onLow)> map in maps)
                 TestContext.WriteLine("BUDGET " + (map.Key == "" ? "for every map" : "the map " + map.Key) + ": " + N(map.Value.all) + " MB, on LOW " + N(map.Value.onLow));
             Assert.That(maps.Count, Is.GreaterThan(2), "the maps' own folders are found");
-            double all = maps[""].all + maps.Where(m => m.Key != "").Max(m => m.Value.all);
-            double onLow = maps[""].onLow + maps.Where(m => m.Key != "").Max(m => m.Value.onLow);
+            Assert.That(modes.Count, Is.InRange(SHOWN + 1, OneShown.Length), "the modes' large pictures are found");
+            double all = maps[""].all + maps.Where(m => m.Key != "").Max(m => m.Value.all) + modes.OrderByDescending(m => m.all).Take(SHOWN).Sum(m => m.all);
+            double onLow = maps[""].onLow + maps.Where(m => m.Key != "").Max(m => m.Value.onLow) + modes.OrderByDescending(m => m.onLow).Take(SHOWN).Sum(m => m.onLow);
             foreach ((double mb, string path) in sizes.OrderByDescending(s => s.mb).Take(10))
                 TestContext.WriteLine("BUDGET a big picture: " + mb.ToString("F2", CultureInfo.InvariantCulture) + " MB " + path);
             int before = QualitySettings.GetQualityLevel();

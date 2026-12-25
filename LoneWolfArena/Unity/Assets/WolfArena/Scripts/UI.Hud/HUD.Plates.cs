@@ -157,10 +157,12 @@ namespace WolfArena.UI.Hud
 
         // ------------------------------------------------------------------ why a button did nothing
 
-        /// The word stands over its button, or where the first free place round it is; the next one takes its place.
+        /// The word stands over its button, or where the first free place round it is; the next one takes its place. The button shows
+        /// that the press did nothing, also where the word comes a moment after it.
         void ShortWord(string text, string id)
         {
             word = new ButtonWord { Text = text, Id = id, T = BUTTON_WORD_S };
+            ShowPress(id, true);
         }
 
         void DrawButtonWord(ICanvas2D ci, double u)

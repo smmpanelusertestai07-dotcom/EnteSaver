@@ -4,8 +4,10 @@
 // up, check in, find a match, play. The game's server runs the cup (server/src/cups.js); this page asks it again by itself as
 // often as the moment needs (CupsRules.AgainS) and stands still in between: nothing is built or allocated while nothing changes.
 // His match starts from here through the same door a room uses (CupsMatch.cs); a page that closes leaves the door.
+// In a cup of teams the first of the four makes the team and sends its code to his friends; they come with I HAVE A CODE, which
+// turns the foot into the field for it. While he types, nothing of the page is built anew under his finger.
 // Node names: CupsList, Cup_<n>; CupSide, CupTabs, CupContent; CupHow, CupWho, CupMine, CupRules; CupFoot, CupHead, CupSub, CupAct,
-// CupLeave; CupsNone (EmptySub); CupsLine. What is in them: CupsDraw.cs.
+// CupLeave, CupCode, CupCodeField; CupsNone (EmptySub); CupsLine. What is in them: CupsDraw.cs.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -39,11 +41,12 @@ namespace WolfArena.UI
         string listSaid = "", viewSaid = "";        // what the page shows: the server's words without its clock
         bool listAsked, viewAsked, stepping;
         long listAt, viewAt, noteTill;
-        string note = "";
-        bool looking, door, gone, go;
+        string note = "", typed = "";
+        bool looking, door, gone, go, typing, good;
         UiScroll content, listScroll;
         Label head, sub;
-        UiButton act, leave;
+        UiButton act, leave, have;
+        UiLineEdit field;
 
         /// <summary>The chosen cup ("" none yet) and its page as the server said it last (null: not here yet).</summary>
         public string Cid { get; private set; } = "";
@@ -128,6 +131,9 @@ namespace WolfArena.UI
         }
 
         bool AtDoor => View?.Next != null && link.AtDoor(View.Next.Gid);
+
+        /// <summary>He types a friend's code now.</summary>
+        public bool Typing => typing && View != null && CupsRules.CanCode(View);
 
         // ---------------------------------------------------------------- the server is asked
 
@@ -215,6 +221,7 @@ namespace WolfArena.UI
             if (!a.Ok)
             {
                 viewAt = now + RETRY_MS;
+                typing |= what == CupsRules.JOIN && typed.Length != 0 && (a.Err == "code" || a.Err == "team");      // (the digits stay: one may be wrong)
                 looking &= a.Err == "net" || a.Err == "slow";      // (a passing one: it goes on asking)
                 if (View == null)
                     ShowLine(a.Off || a.Err == "none" ? CupsRules.ErrorText(what, "none", null, null) : a.Err == "net" ? CupsRules.NO_NET : CupsRules.FAILED);
@@ -229,8 +236,15 @@ namespace WolfArena.UI
             viewAt = now + (long)(CupsRules.AgainS(View, looking, now) * 1000.0);
             if (what == CupsRules.JOIN || what == CupsRules.LEAVE || what == CupsRules.CHECK_IN)
                 listAt = 0;                         // (his card says it too)
+            if (what == CupsRules.JOIN)
+            {
+                typed = "";
+                typing = false;
+                if (View.Card.Teams)
+                    Tab = WHO;                      // (his team, with its code)
+            }
             string said = Said(a.Data);
-            if (said != viewSaid || content == null)
+            if ((said != viewSaid && !Typing) || content == null)
             {
                 viewSaid = said;
                 ShowCup();
@@ -248,16 +262,18 @@ namespace WolfArena.UI
             go = false;
         }
 
-        /// <summary>One step of his: CupsRules.JOIN, LEAVE, CHECK_IN or READY.</summary>
-        public void Step(string what)
+        /// <summary>One step of his: CupsRules.JOIN (`team`: with a friend's code), LEAVE, CHECK_IN or READY.</summary>
+        public void Step(string what, string team = "")
         {
             if (stepping || Cid.Length == 0)
                 return;
             stepping = true;
             string cid = Cid;
+            if (what == CupsRules.JOIN)
+                typed = team;
             if (what != CupsRules.READY)
                 ShowFoot();
-            link.Step(cid, what, View?.Card.Entry ?? 0, a =>
+            link.Step(cid, what, View?.Card.Entry ?? 0, team, a =>
             {
                 stepping = false;
                 if (what == CupsRules.JOIN)
@@ -287,7 +303,8 @@ namespace WolfArena.UI
             Cid = cid;
             View = null;
             Tab = "";
-            note = viewSaid = "";
+            note = viewSaid = typed = "";
+            typing = false;
             content = null;
             viewAt = 0;
             ShowCards();
@@ -300,14 +317,20 @@ namespace WolfArena.UI
         {
             if (View == null || stepping)
                 return;
+            if (Typing)
+            {
+                if (CupsData.IsCode(typed))
+                    SignUp(typed);
+                return;
+            }
             switch (CupsRules.ActOf(View, AtDoor, looking))
             {
                 case CupAct.Join:
                 case CupAct.Queue:
-                    if (View.Card.Free)
-                        Step(CupsRules.JOIN);
-                    else
-                        AskEntry();
+                    SignUp("");
+                    break;
+                case CupAct.Send:
+                    SendCode();
                     break;
                 case CupAct.Check:
                     Step(CupsRules.CHECK_IN);
@@ -326,15 +349,42 @@ namespace WolfArena.UI
             }
         }
 
+        void SignUp(string team)
+        {
+            if (View.Card.Free)
+                Step(CupsRules.JOIN, team);
+            else
+                AskEntry(team);
+        }
+
+        void SendCode()
+        {
+            if (!link.Send(View))
+                Note("COPIED. SEND IT TO YOUR FRIENDS.", true);
+        }
+
+        // I HAVE A CODE: the foot is the field for it
+        void TypeCode()
+        {
+            if (View == null || stepping || !CupsRules.CanCode(View))
+                return;
+            typing = true;
+            note = "";
+            ShowFoot();
+            UiLineEdit f = field;
+            f.schedule.Execute(() => f.Focus());
+        }
+
         // a sign-up with an entry is asked once more, with what it costs (the page comes back after it)
-        void AskEntry()
+        void AskEntry(string team)
         {
             CupView v = View;
             string cid = Cid;
             Lobby l = lobby;
             link.BeforePaid(l, () => l.Dialogs.Confirm("SIGN UP FOR " + v.Card.Name,
-                GStr.Format("The entry is %d coins. It comes back if you leave before the start, or if the cup is called off.", (long)v.Card.Entry),
-                "SIGN UP", () => Again(l, cid, v, CupsRules.JOIN), () => Again(l, cid, v, "")), () => Again(l, cid, v, ""));
+                GStr.Format(v.Card.Teams ? "Your entry is %d coins, each of the four pays his own. It comes back if you leave before the start, if your team gets no place, or if the cup is called off."
+                    : "The entry is %d coins. It comes back if you leave before the start, or if the cup is called off.", (long)v.Card.Entry),
+                "SIGN UP", () => Again(l, cid, v, CupsRules.JOIN, team), () => Again(l, cid, v, "")), () => Again(l, cid, v, ""));
         }
 
         // LEAVE before the start, STOP at the door
@@ -342,6 +392,13 @@ namespace WolfArena.UI
         {
             if (View == null)
                 return;
+            if (Typing)
+            {
+                typing = false;
+                typed = note = "";
+                ShowCup();                          // (what the server said while he typed)
+                return;
+            }
             // (STOP works while a call is under way)
             if (AtDoor || looking)
             {
@@ -354,12 +411,12 @@ namespace WolfArena.UI
             CupView v = View;
             string cid = Cid;
             Lobby l = lobby;
-            l.Dialogs.Confirm("LEAVE " + v.Card.Name + "?", "Your place goes to the next player." + (v.Card.Free ? "" : " Your entry comes back at once."),
+            l.Dialogs.Confirm("LEAVE " + v.Card.Name + "?", (v.Card.Teams ? "Your team needs another player then, or it has no place." : "Your place goes to the next player.") + (v.Card.Free ? "" : " Your entry comes back at once."),
                 "LEAVE", () => Again(l, cid, v, CupsRules.LEAVE), () => Again(l, cid, v, ""));
         }
 
         // the page as it was, after a question that stood in its place, and the step he said yes to
-        static void Again(Lobby lobby, string cid, CupView v, string step)
+        static void Again(Lobby lobby, string cid, CupView v, string step, string team = "")
         {
             CupsPage p = Open(lobby, cid);
             if (p == null)
@@ -367,14 +424,14 @@ namespace WolfArena.UI
             p.View = p.View ?? v;
             p.ShowCup();
             if (step.Length != 0)
-                p.Step(step);
+                p.Step(step, team);
         }
 
         // the server hears it too, or it could call him to a match in the next seconds (what it says to that is not needed)
         void StopLooking()
         {
             if (looking && Cid.Length != 0)
-                link.Step(Cid, CupsRules.STOP, 0, _ => { });
+                link.Step(Cid, CupsRules.STOP, 0, "", _ => { });
             looking = false;
         }
 
@@ -413,9 +470,10 @@ namespace WolfArena.UI
                 Note(why);
         }
 
-        void Note(string text)
+        void Note(string text, bool isGood = false)
         {
             note = text;
+            good = isGood;
             noteTill = link.NowMs + NOTE_MS;
             ShowFoot();
         }
@@ -500,14 +558,14 @@ namespace WolfArena.UI
             float at = content != null ? content.ScrollVertical : 0f;
             CupCard c = View.Card;
             if (Tab.Length == 0)
-                Tab = c.Began ? WHO : HOW;
+                Tab = c.Began || (c.Teams && c.Mine) ? WHO : HOW;
             side.Clear();
             side.AddChild(CupsDraw.Picture(c, link.NowMs));
             if (View.Next != null)
                 side.AddChild(CupsDraw.Versus(View));
             else if (!c.Began && c.Phase != CupsRules.OFF)
                 side.AddChild(CupsDraw.Facts(View, link.NowMs));
-            string who = !c.Began ? "PLAYERS" : c.League ? "TABLE" : "TREE";
+            string who = !c.Began ? c.Teams ? "TEAMS" : "PLAYERS" : c.League ? "TABLE" : "TREE";
             UiBox tabs = UiKit.Segmented(new[] { "HOW IT GOES", who, "MY MATCHES", "RULES" }, Array.IndexOf(TAB_KEYS, Tab), i => ShowTab(TAB_KEYS[i]), 18, 150f);
             tabs.name = "CupTabs";
             side.AddChild(tabs);
@@ -562,6 +620,8 @@ namespace WolfArena.UI
                         lines.AddChild(CupsDraw.Bullet("CupLine", s, 0));
                     break;
                 case WHO:
+                    if (!View.Card.Began && CupsDraw.Team(View) is VisualElement team)
+                        col.AddChild(team);
                     if (View.Rounds.Count > 0)
                         col.AddChild(CupsDraw.Tree(View));
                     else
@@ -595,6 +655,18 @@ namespace WolfArena.UI
             head = UiKit.Ellipsis(UiKit.Label("", 24, UiKit.TEXT, "heavy"));
             head.name = "CupHead";
             words.AddChild(head);
+            field = SocialKit.TextField(CupsRules.CODE_HINT, CupsRules.CODE_LEN, 22, digitsOnly: true);
+            field.name = "CupCodeField";
+            UiLayout.SetCustomMinimumSize(field, new Vector2(150f, UiKit.TOUCH_MIN));
+            field.Text = typed;
+            field.TextChanged += t =>
+            {
+                typed = t;
+                note = "";
+                ShowFoot();
+            };
+            field.TextSubmitted += _ => Press();
+            words.AddChild(field);
             sub = SocialKit.Wrapped("", 16, UiKit.TEXT_DIM, "semi");
             sub.name = "CupSub";
             words.AddChild(sub);
@@ -603,6 +675,11 @@ namespace WolfArena.UI
             UiLayout.SetSizeFlagsVertical(leave, UiLayout.SIZE_SHRINK_CENTER);
             leave.Pressed += PressLeave;
             h.AddChild(leave);
+            have = UiKit.Button(CupsRules.HAVE_CODE, 20, "ghost", new Vector2(190f, 60f));
+            have.name = "CupCode";
+            UiLayout.SetSizeFlagsVertical(have, UiLayout.SIZE_SHRINK_CENTER);
+            have.Pressed += TypeCode;
+            h.AddChild(have);
             act = UiKit.HeroButton("", 32, new Vector2(330f, 80f));
             act.name = "CupAct";
             UiLayout.SetSizeFlagsVertical(act, UiLayout.SIZE_SHRINK_CENTER);
@@ -615,21 +692,25 @@ namespace WolfArena.UI
         {
             if (View == null || content == null)
                 return;
-            bool at = AtDoor;
+            bool at = AtDoor, type = Typing;
             CupLine line = CupsRules.StateOf(View, at, looking);
             CupAct a = CupsRules.ActOf(View, at, looking);
             head.text = line.Head;
             head.style.color = line.Mood > 0 ? UiKit.ACCENT_LINE : UiKit.TEXT;
-            sub.text = note.Length != 0 ? note : line.Sub;
-            sub.style.color = note.Length != 0 ? UiKit.BAD : UiKit.TEXT_DIM;
+            UiLayout.SetVisible(head, !type);
+            UiLayout.SetVisible(field, type);
+            sub.text = note.Length != 0 ? note : type ? "" : line.Sub;
+            sub.style.color = note.Length == 0 ? UiKit.TEXT_DIM : good ? UiKit.ACCENT_LINE : UiKit.BAD;
             UiLayout.SetVisible(sub, sub.text.Length != 0);
             // (the table or the tree is open already: a button to it would do nothing)
-            UiLayout.SetVisible(act, a != CupAct.None && !(a == CupAct.See && Tab == WHO));
-            UiKit.SetCaption(act, CupsRules.ActText(a, View));
-            act.Disabled = stepping || a == CupAct.Waiting || a == CupAct.Stand;
+            UiLayout.SetVisible(act, type || (a != CupAct.None && !(a == CupAct.See && Tab == WHO)));
+            UiKit.SetCaption(act, type ? "JOIN" : CupsRules.ActText(a, View));
+            act.Disabled = stepping || (type ? !CupsData.IsCode(typed) : a == CupAct.Waiting || a == CupAct.Stand);
+            UiLayout.SetVisible(have, !type && CupsRules.CanCode(View));
+            have.Disabled = stepping;
             bool stop = at || looking;
-            UiLayout.SetVisible(leave, stop || CupsRules.CanLeave(View));
-            leave.text = stop ? "STOP" : "LEAVE";
+            UiLayout.SetVisible(leave, type || stop || CupsRules.CanLeave(View));
+            leave.text = type ? "BACK" : stop ? "STOP" : "LEAVE";
             leave.Disabled = stepping && !stop;
         }
     }

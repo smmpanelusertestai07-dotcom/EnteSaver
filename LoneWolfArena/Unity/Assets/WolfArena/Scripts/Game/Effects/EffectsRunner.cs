@@ -95,9 +95,9 @@ namespace WolfArena.Game
         /// or 10, a wall's 8 .. 46, an explosion's 1 .. 16: whatever the graphics level leaves of them, so a level changed in a fight
         /// makes nothing new). An impact's two are there for 0.42 and 0.65 s, a shotgun's nine for 0.42 and its cloud for 1 s: a rifle
         /// fired as fast as it goes has half a dozen of them on the wall at once, an MP40 or a shotgun sixteen; the eight guns of a
-        /// SQUAD match at once some 100.
+        /// SQUAD match at once some 100. A blast on somebody is eight of the middle size for 0.4 s: two such at once, and a grenade.
         static readonly int[] BurstRoom = { 8, 16, 48 };
-        static readonly int[] BurstsReady = { 112, 16, 2 };
+        static readonly int[] BurstsReady = { 112, 32, 2 };
         /// How many of each Kind are ready. (Flashes: one for each of a SQUAD match's eight guns, and one more for each of four
         /// MP40s: at 15 shots a second the next one is lit in the picture in which the one before goes out.)
         static readonly int[] PiecesReady = { 32, 12, 8, 1, 2, 3 };

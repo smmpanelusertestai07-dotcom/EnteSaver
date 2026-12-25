@@ -1,4 +1,4 @@
-// The mode page's pick of the hall: TRAINING GROUND is played in the one the player taps here, on this phone alone. Where a
+// The mode page's pick of the hall: TRAINING GROUND and GUN COUNTER are played in the one the player taps here, on this phone alone. Where a
 // match with others is played the match server says (a custom room's host picks on its form: RoomsScreen.Create.cs).
 using System;
 using System.Globalization;
@@ -13,16 +13,16 @@ namespace WolfArena.UI
     {
         UiBox halls;
 
-        /// <summary>The picture's name of the hall; and for TRAINING GROUND the halls as tiles at its lower right, the picked one with the
-        /// tick.</summary>
+        /// <summary>The picture's name of the hall, or of the big map; and where the player picks it (LobbyRules.HasHalls) the halls as tiles
+        /// at its lower right, the picked one with the tick.</summary>
         void FillHalls(string m)
         {
             Drop(halls);
             halls = null;
-            bool training = string.Equals(m, "training", StringComparison.Ordinal);
-            int played = training ? GameMaps.OfPractice(Game) : Maps.First;
-            Arena.text = Halls.Name(played);
-            if (!training)
+            bool picks = LobbyRules.HasHalls(m);
+            int played = picks ? GameMaps.OfPractice(Game) : Maps.First;
+            Arena.text = string.Equals(m, LobbyRules.BAY, StringComparison.Ordinal) ? LobbyRules.BAY_WAY.text : Halls.Name(played);
+            if (!picks)
                 return;
             halls = new UiBox(false) { name = "HallTiles" };
             halls.Separation = 10;

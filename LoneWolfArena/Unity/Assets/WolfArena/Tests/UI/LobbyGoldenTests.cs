@@ -210,9 +210,7 @@ namespace WolfArena.UI.Tests
                 .Select(w => ((string)w[0], (string)w[1], (string)w[2])).ToList();
             Assert.That(LobbyRules.ModeWays(true).ToList(), Is.EqualTo(godot), "LobbyRules.ModeWays(true) is " + DIALOGS + " MODE_WAYS");
             var shown = LobbyRules.LAN_SHOWN ? godot : godot.Where(w => w.Item1 != "local").ToList();
-            Assert.That(LobbyRules.MODE_WAYS.Skip(2).ToList(), Is.EqualTo(shown), "LobbyRules.MODE_WAYS: Godot's, PLAY WITHOUT INTERNET only while LAN_SHOWN");
-            Assert.That(LobbyRules.MODE_WAYS[0], Is.EqualTo(LobbyRules.BAY_WAY), "and before them the big map, which only this game has");
-            Assert.That(LobbyRules.MODE_WAYS[1], Is.EqualTo(LobbyRules.COUNTER_WAY), "and GUN COUNTER, which only this game has");
+            Assert.That(LobbyRules.MODE_WAYS.ToList(), Is.EqualTo(shown), "LobbyRules.MODE_WAYS: Godot's, PLAY WITHOUT INTERNET only while LAN_SHOWN");
         }
 
         // ------------------------------------------------------------------ lobby_coins.gd

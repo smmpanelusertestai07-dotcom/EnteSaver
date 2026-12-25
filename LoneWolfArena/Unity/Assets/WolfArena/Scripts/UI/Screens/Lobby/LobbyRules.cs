@@ -132,8 +132,9 @@ namespace WolfArena.UI
         public const string WAIT_DUEL_FIRST = "WAIT FOR THE DUEL'S ANSWER FIRST";
         public const string PRACTICE_MEMBER_TEXT = "LEAVE TEAM to practise on the target dummy: your team's leader picks what it plays.";
 
-        /// <summary>The same for a group member at MONSOON BAY's row.</summary>
+        /// <summary>The same for a group member at MONSOON BAY, and for its leader: nobody is taken along there.</summary>
         public const string BAY_MEMBER_TEXT = "LEAVE TEAM to play MONSOON BAY: your team's leader picks what it plays.";
+        public const string BAY_TEAM_TEXT = "MONSOON BAY is played alone. LEAVE TEAM first.";
 
         /// <summary>confirm_quit's text.</summary>
         public const string QUIT_TEXT = "Your name, outfits, settings and progress stay saved on this phone.";
@@ -160,13 +161,25 @@ namespace WolfArena.UI
         public static readonly bool ENTRY_SHOWN = false;
 
         /// <summary>The mode page's small line under a mode's big word: who plays there.</summary>
-        public static string ModeHint(string m) =>
-            string.Equals(m, "lonewolf", StringComparison.Ordinal) ? "Real players online" : "Bots, works without internet";
+        public static string ModeHint(string m, bool real = false)
+        {
+            switch (m)
+            {
+                case "lonewolf": return "Real players online";
+                case BAY: return real ? "Up to 20 real players, 9 minutes" : "20 players, 9 minutes, bots";
+                case COUNTER: return "4 vs 4, buy guns each round, bots";
+                default: return "Bots, works without internet";
+            }
+        }
 
         /// <summary>The line on the mode page's picture: the sides, who plays, the rounds a side needs
-        /// ("2 VS 2  ·  ONLINE  ·  FIRST TO 4").</summary>
-        public static string ModeFacts(string m, string type, int rounds)
+        /// ("2 VS 2  ·  ONLINE  ·  FIRST TO 4"); MONSOON BAY's has its players and its minutes.</summary>
+        public static string ModeFacts(string m, string type, int rounds, bool real = false)
         {
+            if (string.Equals(m, BAY, StringComparison.Ordinal))
+                return real ? "UP TO 20 PLAYERS  ·  ONLINE  ·  9 MINUTES" : "20 PLAYERS  ·  BOTS  ·  9 MINUTES";
+            if (string.Equals(m, COUNTER, StringComparison.Ordinal))
+                rounds = Core.Rules.Shop.ShopRules.ROUNDS;
             bool duo = string.Equals(type, "duo", StringComparison.Ordinal), squad = string.Equals(type, "squad", StringComparison.Ordinal);
             string sides = squad ? "4 VS 4" : duo ? "2 VS 2" : "1 VS 1";
             string who = !string.Equals(m, "lonewolf", StringComparison.Ordinal) ? "BOTS"
@@ -178,8 +191,41 @@ namespace WolfArena.UI
         /// foot name it.</summary>
         public const string ARENA = "Cargo Cage";
 
-        /// <summary>lobby_dialogs.gd MODE_ORDER: the mode page's list, LONE WOLF first.</summary>
+        /// <summary>lobby_dialogs.gd MODE_ORDER: the modes, LONE WOLF first.</summary>
         public static readonly ReadOnlyCollection<string> MODE_ORDER = Array.AsReadOnly(new[] { "lonewolf", "training" });
+
+        /// <summary>What the mode page lets a player choose, in its order: the modes, and between them MONSOON BAY and GUN COUNTER,
+        /// which the setting `mode` does not know (GameState.Way).</summary>
+        public const string BAY = "bay", COUNTER = "counter";
+        public static readonly ReadOnlyCollection<string> PAGE_MODES = Array.AsReadOnly(new[] { "lonewolf", BAY, COUNTER, "training" });
+
+        /// <summary>Whether a row of the mode page is none of the modes (GameState.WAYS).</summary>
+        public static bool IsWay(string m) => m != null && GameState.WAYS.Contains(m);
+
+        /// <summary>What PLAY plays, as the lobby's foot and the mode page show it: a way, else the mode.</summary>
+        public static string Picked(GameState game)
+        {
+            if (game == null)
+                return GameState.DEFAULT_MODE;
+            string way = game.Way;
+            return way.Length != 0 ? way : game.Mode;
+        }
+
+        /// <summary>Its big word, in the list and on the lobby's foot.</summary>
+        public static string PickName(string m) => string.Equals(m, BAY, StringComparison.Ordinal) ? BAY_WAY.text
+            : string.Equals(m, COUNTER, StringComparison.Ordinal) ? COUNTER_WAY.text
+            : m != null && GameState.MODE_NAMES.TryGetValue(m, out string name) ? name : GameState.MODE_NAMES[GameState.DEFAULT_MODE];
+
+        /// <summary>Its team type: MONSOON BAY is each for himself, GUN COUNTER four a side, a mode has what the player picked.</summary>
+        public static string PickType(GameState game, string m) => string.Equals(m, BAY, StringComparison.Ordinal) ? "solo"
+            : string.Equals(m, COUNTER, StringComparison.Ordinal) ? "squad" : game != null ? game.TeamType(m) : "solo";
+
+        /// <summary>Whether it is played against bots of a level the player picks (BOT LEVEL's tiles).</summary>
+        public static bool HasLevel(string m, bool real = false) => string.Equals(m, BAY, StringComparison.Ordinal) ? !real
+            : IsWay(m) || string.Equals(m, "training", StringComparison.Ordinal);
+
+        /// <summary>Whether it is played in the hall picked on the mode page (GameMaps.OfPractice).</summary>
+        public static bool HasHalls(string m) => string.Equals(m, COUNTER, StringComparison.Ordinal) || string.Equals(m, "training", StringComparison.Ordinal);
 
         /// <summary>
         /// PLAY WITHOUT INTERNET stays hidden until the LAN lane's U3 turns it on (owner, 15 Dec). Not as Godot on purpose
@@ -190,30 +236,19 @@ namespace WolfArena.UI
         /// </summary>
         public static readonly bool LAN_SHOWN = false;
 
-        /// <summary>The big map's row among the other ways to play: its match against bots, no mode of the hall (BAY_NOTE at the
-        /// row's right end says what it is).</summary>
-        public static readonly (string kind, string text, string icon) BAY_WAY = ("bay", "MONSOON BAY", "v_zone");
-        public const string BAY_NOTE = "20 PLAYERS, 9 MINUTES,\nAGAINST BOTS";
-        /// <summary>The same while it looks for real players (IBayOnline.BayOpen).</summary>
-        public const string BAY_NOTE_ONLINE = "UP TO 20 REAL PLAYERS,\n9 MINUTES";
+        /// <summary>The big map's match, against real players while it is open (LobbyHooks.BayOpen: `real` below), else against bots: its
+        /// word, and the icon its row has where its picture is not in.</summary>
+        public static readonly (string kind, string text, string icon) BAY_WAY = (BAY, "MONSOON BAY", "v_zone");
 
-        /// <summary>GUN COUNTER's row: four against four with a counter before every round (Core.Rules/Shop), against bots on this
+        /// <summary>GUN COUNTER: four against four with a counter before every round (Core.Rules/Shop), against bots on this
         /// phone; with friends it is a custom room's.</summary>
-        public static readonly (string kind, string text, string icon) COUNTER_WAY = ("counter", "GUN COUNTER", "v_mag");
-        public const string COUNTER_NOTE = "4V4, FIRST TO 4";
+        public static readonly (string kind, string text, string icon) COUNTER_WAY = (COUNTER, "GUN COUNTER", "v_mag");
         public const string COUNTER_MEMBER_TEXT = "You are in a team. LEAVE TEAM first, or play GUN COUNTER in a CUSTOM ROOM.";
 
         /// <summary>lobby_dialogs.gd MODE_WAYS: the mode page's other ways to play [kind, caption, icon], under its modes. Not as
-        /// Godot: MONSOON BAY first (BAY_WAY), and (OWNER CHANGE 15 Dec) PLAY WITHOUT INTERNET ("local") only while LAN_SHOWN,
-        /// so they are MONSOON BAY, GUN COUNTER, CUSTOM ROOM, TRAINING and HOW TO PLAY.</summary>
-        public static readonly ReadOnlyCollection<(string kind, string text, string icon)> MODE_WAYS = WithTheBay(ModeWays(LAN_SHOWN));
-
-        static ReadOnlyCollection<(string kind, string text, string icon)> WithTheBay(IReadOnlyList<(string kind, string text, string icon)> ways)
-        {
-            var all = new List<(string kind, string text, string icon)>(ways.Count + 2) { BAY_WAY, COUNTER_WAY };
-            all.AddRange(ways);
-            return all.AsReadOnly();
-        }
+        /// Godot (OWNER CHANGE 15 Dec): PLAY WITHOUT INTERNET ("local") only while LAN_SHOWN, so they are CUSTOM ROOM, TRAINING
+        /// and HOW TO PLAY.</summary>
+        public static readonly ReadOnlyCollection<(string kind, string text, string icon)> MODE_WAYS = ModeWays(LAN_SHOWN);
 
         /// <summary>lobby_dialogs.gd MODE_WAYS in Godot's order, without its "local" way (PLAY WITHOUT INTERNET) unless
         /// `lanShown`. (The list is made here, not read from another static field: MODE_WAYS calls this while the
@@ -236,13 +271,17 @@ namespace WolfArena.UI
 
         /// <summary>
         /// lobby.gd mode_line: the second line of the lobby's mode, the arena's name: "Cargo Cage"; TRAINING GROUND with the
-        /// bot's level, "Cargo Cage  ·  Bot: Normal" (`hall`: the one picked for it, HallWord). `difficulty`: the setting difficulty (clamped to
-        /// DIFFICULTY_NAMES).
+        /// bot's level, "Cargo Cage  ·  Bot: Normal" (`hall`: the one picked for it, HallWord), GUN COUNTER the same, MONSOON BAY with
+        /// its players in the hall's place. `difficulty`: the setting difficulty (clamped to DIFFICULTY_NAMES).
         /// </summary>
-        public static string ModeLine(string m, long difficulty, string hall = ARENA)
+        public static string ModeLine(string m, long difficulty, string hall = ARENA, bool real = false)
         {
-            if (string.Equals(m, "training", StringComparison.Ordinal))
+            if (real && string.Equals(m, BAY, StringComparison.Ordinal))
+                return "Up to 20 players  ·  Online";
+            if (HasLevel(m))
             {
+                if (string.Equals(m, BAY, StringComparison.Ordinal))
+                    hall = "20 players";
                 string level = GameState.DIFFICULTY_NAMES[(int)Math.Clamp(difficulty, 0L, GameState.DIFFICULTY_NAMES.Count - 1L)];
                 return GStr.Format("%s  ·  Bot: %s", hall, Capitalize(level));
             }
@@ -301,9 +340,13 @@ namespace WolfArena.UI
         /// <summary>box_types: "The team types a mode's TEAM box offers, in its order (DUEL is LONE WOLF's only)."</summary>
         public static IReadOnlyList<string> BoxTypes(string m)
         {
-            return string.Equals(m, "lonewolf", StringComparison.Ordinal) ? LoneWolfTypes : TrainingTypes;
+            return string.Equals(m, "lonewolf", StringComparison.Ordinal) ? LoneWolfTypes
+                : string.Equals(m, BAY, StringComparison.Ordinal) ? BayTypes
+                : string.Equals(m, COUNTER, StringComparison.Ordinal) ? CounterTypes : TrainingTypes;
         }
 
+        static readonly ReadOnlyCollection<string> BayTypes = Array.AsReadOnly(new[] { "solo" });         // (one tile, and no other to pick)
+        static readonly ReadOnlyCollection<string> CounterTypes = Array.AsReadOnly(new[] { "squad" });
         static readonly ReadOnlyCollection<string> LoneWolfTypes = Array.AsReadOnly(new[] { "solo", "duo", "squad", "duel" });
         static readonly ReadOnlyCollection<string> TrainingTypes = Array.AsReadOnly(new[] { "solo", "duo", "squad" });
 
@@ -313,9 +356,12 @@ namespace WolfArena.UI
             return t != null && GameState.TEAM_TYPE_NAMES.TryGetValue(t, out string word) ? word : "SOLO";
         }
 
-        /// <summary>The small line under a team type's word on its tile: how many play, or who.</summary>
-        public static string TypeSides(string t)
+        /// <summary>The small line under a team type's word on its tile: how many play, or who (`m`: on MONSOON BAY one is against
+        /// all others).</summary>
+        public static string TypeSides(string t, string m = "", bool real = false)
         {
+            if (string.Equals(m, BAY, StringComparison.Ordinal))
+                return real ? "1 VS ALL" : "1 VS 19";
             switch (t)
             {
                 case "duo": return "2 VS 2";

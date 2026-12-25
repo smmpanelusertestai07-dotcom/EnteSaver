@@ -243,7 +243,8 @@ namespace WolfArena.App.Tests
         static bool NoClick(string sound) => !sound.StartsWith("ui_", StringComparison.Ordinal);
 
         static bool OfThePages(string picture) => picture.StartsWith("banner_", StringComparison.Ordinal) || picture.StartsWith("bundle_", StringComparison.Ordinal)
-            || picture == "logo" || picture == "keyart_clean" || picture == "duel" || picture == "squad" || picture == "practice";
+            || picture == "logo" || picture == "keyart_clean" || picture == "duel" || picture == "squad" || picture == "practice" || picture == "bay"
+            || picture == "counter";
 
         static void Say(int mb, string when, Held held) => TestContext.WriteLine("MEMORY a phone with " + mb + " MB, " + when + ": " + held.Line());
     }

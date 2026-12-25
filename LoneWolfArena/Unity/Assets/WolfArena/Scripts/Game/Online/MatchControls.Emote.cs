@@ -68,6 +68,50 @@ namespace WolfArena.Game.Online
             Body?.EndEmote();
         }
 
+        // ---------------------------------------------------------------- the match is won (Player.Emote.cs has the same for the one here)
+
+        WinnersEmote win;
+        bool winRoom;
+
+        /// He has an emote for the match he won: OnlineCamera's view goes round to his front with it.
+        public bool WinsWithEmote => win.On;
+
+        /// The match is won and his figure would cheer (OnlineFighters). True: he makes emote `e` instead, a moment later.
+        public bool Win(int e)
+        {
+            if (Body == null || !Alive || Knocked || CharacterModel.EmoteKeys() == null)
+                return false;
+            win.Won(e);
+            if (!win.On)
+                return false;
+            EndEmote();
+            ads = scopeHold = adsUntilTap = false;
+            if ((MatchStance)Session.Wish.Stance == MatchStance.Crouch)
+                ToggleCrouch();
+            else if ((MatchStance)Session.Wish.Stance == MatchStance.Prone)
+                ToggleProne();
+            return true;
+        }
+
+        void WinTick(ICharacterModel body, float delta)
+        {
+            if (body == null || !win.Due(delta / Math.Max(Time.timeScale, 0.01f)))
+                return;
+            if (win.TooLate)
+            {
+                win.Drop();
+                body.PlayVictory();
+            }
+            else if (body.PlayEmote(win.Emote))
+            {
+                win.Begin();
+                winRoom = Eye == null || Eye.HasRoom(Session.Wish.Yaw + EmoteLook.ROUND, -EmoteLook.DOWN, (float)WinnersEmote.ROOM);
+                emoteTeller.Began(win.Emote);
+            }
+        }
+
+        bool ShownFromTheFront() => win.On ? win.Begun && winRoom : !freeLook && Emote != Emotes.None;
+
         // no thumb and no hand of his does anything else
         bool HandsFree() => Alive && !Knocked && !Reviving && !ReviveHeld && OnFloor() && MoveDir.magnitude <= Player.MOVE_FACE_MIN
             && !(firing || ads || scopeHold || adsUntilTap || readyItem.Length > 0 || itemHeld || Me.ThrowS > 0.0) && !Healing && !Reloading
@@ -78,8 +122,10 @@ namespace WolfArena.Game.Online
         {
             emoteClock += delta;
             ICharacterModel body = Body;
+            if (win.On)
+                WinTick(body, delta);
             int now = body != null ? body.Emote : Emotes.None;
-            if (emoteNext != Emotes.None || now != Emotes.None)
+            if (!win.On && (emoteNext != Emotes.None || now != Emotes.None))
             {
                 if (body == null || !HandsFree() || (MatchStance)Session.Wish.Stance != MatchStance.Stand)
                 {

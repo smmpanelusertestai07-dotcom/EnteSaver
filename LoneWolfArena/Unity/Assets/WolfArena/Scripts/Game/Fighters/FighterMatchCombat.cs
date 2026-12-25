@@ -70,11 +70,14 @@ namespace WolfArena.Game
         /// </summary>
         public void PlayVictory(IFighterView f)
         {
+            if (f is Player p)
+            {
+                p.Win();                    // (with the emote he chose for it: Player.Emote.cs)
+                return;
+            }
             CharacterModel model = F(f).Model;
             if (model != null)
                 model.PlayVictory();
-            if (f is Player p)
-                p.VictoryCam = true;
         }
     }
 }
