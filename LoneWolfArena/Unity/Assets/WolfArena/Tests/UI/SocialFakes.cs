@@ -337,6 +337,17 @@ namespace WolfArena.UI.Tests
         public event Action<string> FriendChatChanged;
         public event Action<string> GroupInvited;
         public event Action GroupChatChanged;
+        public event Action<int, string> GroupEmoteFrom;
+
+        public readonly List<long> SentEmotes = new List<long>();
+
+        public string SendGroupEmote(long emote)
+        {
+            SentEmotes.Add(emote);
+            return SendWhy;
+        }
+
+        public void FireGroupEmote(int emote, string id) => GroupEmoteFrom?.Invoke(emote, id);
 
         public void FirePeers() => PeersChanged?.Invoke();
         public void FireFriends() => FriendsChanged?.Invoke();

@@ -36,6 +36,7 @@ using WolfArena.Core;
 using WolfArena.Core.Rules.Motion;
 using WolfArena.Net.Protocol.Match;
 using AimAssist = WolfArena.Core.Rules.Combat.AimAssist;
+using Emotes = WolfArena.Core.Rules.Character.Emotes;
 using EarlyJump = WolfArena.Core.Rules.Combat.EarlyJump;
 using Feel = WolfArena.Core.Rules.Combat.Feel;
 using LookStroke = WolfArena.Core.Rules.Combat.LookStroke;
@@ -254,6 +255,7 @@ namespace WolfArena.Game.Online
             }
             if (earlyJump.Goes(OnFloor(), delta) && On && !Knocked)
                 Jump();
+            EmoteTick(delta);
             EaseFreeLook(delta);
             ThinkAssist(delta);
             SetHeld(ref w, MatchButtons.Fire, firing && shotWait < 0.0);
@@ -343,6 +345,8 @@ namespace WolfArena.Game.Online
             readyItem = "";
             freeLook = airLook = freeAir = lookSprint = false;
             free = Vector2.zero;
+            EndEmote();
+            emoteLook.Drop();
             burst = 0;
             wasAlive = true;
             wasKnocked = false;
@@ -460,6 +464,15 @@ namespace WolfArena.Game.Online
                 return;
             float vh = Mathf.Max(viewHeight, 1f);
             double degPerPx = LookDegPerPx(vh);
+            if (!fromFireButton && emoteLook.On)
+            {
+                // an emote: the camera goes round him where the thumb takes it, his aim stays (EmoteLook)
+                emoteLook.Take();
+                strokes[0].Move(rel.x / (double)vh, rel.y / (double)vh, out double about, out double over);
+                free.x = (float)(free.x - about * vh * degPerPx * Deg);
+                free.y = ClampFreePitch(free.y - over * vh * degPerPx * Deg);
+                return;
+            }
             if (!fromFireButton && lookHeld && (airLook || AirLookAllowed()))
             {
                 // the run's free look: the camera goes round, the aim (the run) stays
@@ -517,7 +530,11 @@ namespace WolfArena.Game.Online
             if (!On)
                 return;
             if (on)
+            {
                 LookBegin(true, false);
+                EndEmote();
+                emoteLook.Drop();
+            }
             if (readyItem.Length > 0 || itemHeld)
             {
                 if (on && Alive)
@@ -592,6 +609,7 @@ namespace WolfArena.Game.Online
         {
             if (!On || !Alive || Healing || Knocked || readyItem.Length > 0 || Gun.Melee)
                 return;
+            EndEmote();
             ads = !ads;
             if (ads)
                 help.OpenSight();       // (somebody near the crosshair: the view turns onto him once)
@@ -883,6 +901,8 @@ namespace WolfArena.Game.Online
         // _process: the free look's offset eases back once nothing holds it (AIR_LOOK_RETURN after the run's)
         void EaseFreeLook(float delta)
         {
+            if (emoteLook.Frame(ref free, Session.Wish.Pitch, !freeLook && Emote != Emotes.None, MoveDir.magnitude > Player.MOVE_FACE_MIN, delta))
+                return;
             if (freeLook || airLook)
                 return;
             var wrapped = new Vector2((float)GMath.Wrapf(free.x, -Math.PI, Math.PI), free.y);

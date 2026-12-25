@@ -142,6 +142,12 @@ namespace WolfArena.UI
         string SendFriendChat(string id, string text);
         string SendGroupChat(string text);
 
+        /// <summary>The player's emote in the lobby to his group (not in Godot; Cloud.SendGroupEmote): "" sent, else the reason.</summary>
+        string SendGroupEmote(long emote) => "NO GROUP";
+
+        /// <summary>A friend of the group makes one in his lobby: which, his id.</summary>
+        event Action<int, string> GroupEmoteFrom { add { } remove { } }
+
         /// <summary>NetChat.mark_read(id), group_messages(gid) ([ts, mine, who, text]), group_unread(gid),
         /// group_mark_read(gid).</summary>
         void MarkRead(string id);
@@ -223,6 +229,9 @@ namespace WolfArena.UI
 
         /// <summary>The lobby's own controls while PROFILE covers them (false: hidden).</summary>
         public Action<bool> ShowLobby;
+
+        /// <summary>A friend of the group makes an emote (his id, which): on his figure in the line-up (Lobby.ShowEmote).</summary>
+        public Action<string, int> ShowEmote;
 
         /// <summary>lobby.wardrobe != null: the WARDROBE is open (the social arrow hides).</summary>
         public Func<bool> WardrobeOpen;

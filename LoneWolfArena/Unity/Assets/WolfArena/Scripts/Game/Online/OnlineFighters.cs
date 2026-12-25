@@ -180,6 +180,8 @@ namespace WolfArena.Game.Online
             public Slope Slope;
             public bool Hidden;                 // the player's own: hidden in the scope or at the camera (Fade)
             public bool Victory;                // the player's own: play_victory() played this round
+            public int Emote = Emotes.None;     // another's emote on its way to his figure (PlayEmote)
+            public float EmoteLeft;             // how much longer it waits for him to stand, s
         }
 
         // the slope a lying body is on (fighter.gd): _floor_n, the floor under it, smoothed (Godot space; zero: none yet, level);
@@ -576,6 +578,27 @@ namespace WolfArena.Game.Online
             Gait?.Invoke(m, (f.Flags & OtherFlags.Sprinting) != 0, (f.Flags & OtherFlags.Ads) != 0);
             m.UpdateLocomotion(LocalVelocity(vx, vz, f.Yaw), (int)f.Stance, onFloor, delta);
             m.SetAim((float)f.Pitch, AimForward(f.Yaw, f.Pitch));
+            if (p.Emote != Emotes.None)
+            {
+                p.EmoteLeft -= delta;
+                if (m.PlayEmote(p.Emote) || p.EmoteLeft <= 0f)
+                    p.Emote = Emotes.None;
+            }
+        }
+
+        const float EMOTE_WAIT_S = 0.8f;        // (he is drawn a little later than he is, and gets up from a crouch for it)
+
+        /// Another player of the match, on slot `slot`, makes emote `e` (Emotes.None: he stops the one that goes on): it plays on
+        /// his figure as soon as that stands, and whatever he does ends it (CharacterModel.EmoteFits). One not drawn makes none.
+        public void PlayEmote(int slot, int e)
+        {
+            Puppet p = (uint)slot < Ids && slot != ownSlot ? puppets[slot] : null;
+            if (p == null || p.Model == null)
+                return;
+            p.Emote = Emotes.Known(e) ? e : Emotes.None;
+            p.EmoteLeft = EMOTE_WAIT_S;
+            if (p.Emote == Emotes.None)
+                p.Model.EndEmote();
         }
 
         // remote_fighter.gd _lean_on_floor and fighter.gd _draw_offsets: another's lying body leans with the slope it is on. The
@@ -1015,6 +1038,7 @@ namespace WolfArena.Game.Online
             p.Gun = -1;
             p.Reload = false;
             p.Throw = false;
+            p.Emote = Emotes.None;
             p.HasLast = false;
             p.Slope = default;                  // (upright)
             p.Lies = false;
