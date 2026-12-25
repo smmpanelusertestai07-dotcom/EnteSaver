@@ -10,7 +10,7 @@ import { after, before, test } from 'node:test';
 import { PROTO } from '../../match/src/core/codec.js';
 import { NUMBERS_V } from '../../match/src/core/gen/weapons.js';
 import { signedJson } from '../../match/src/host/sign.js';
-import { MIGRATIONS_TABLE, MONEY_OFF, MONEY_TEST, OWN_TABLES, PARTS, ROOM_PASS, bundle, migrationsOf, nameOf, newKeys, settingsOf, wrongIn } from '../cf_build.mjs';
+import { MIGRATIONS_TABLE, MONEY_OFF, MONEY_TEST, OWN_TABLES, PARTS, OWN_DOORS, bundle, migrationsOf, nameOf, newKeys, settingsOf, wrongIn } from '../cf_build.mjs';
 import { ROBOT } from '../cf_operator.js';
 import { Account, addressOf, check } from '../check.mjs';
 import { SERVER } from '../world.mjs';
@@ -51,7 +51,7 @@ test('the check plays a world with money for a test; then a whole paid cup, and 
     fill: async (db) => {
       for (const sql of [...OWN_TABLES, MIGRATIONS_TABLE]) await db.prepare(sql).run();
       for (const [, sql] of migrationsOf(SERVER)) await db.batch([db.prepare(sql)]);
-      for (const sql of [MONEY_OFF, ROOM_PASS, MONEY_TEST]) await db.prepare(sql).run();
+      for (const sql of [MONEY_OFF, OWN_DOORS, MONEY_TEST]) await db.prepare(sql).run();
     },
   });
   t.after(() => w.stop());

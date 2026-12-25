@@ -206,8 +206,12 @@ export const MIGRATIONS_TABLE = 'CREATE TABLE IF NOT EXISTS d1_migrations (id IN
 /** Money off, as world.mjs has it: before any Worker answers. */
 export const MONEY_OFF = `INSERT INTO config (k, v, at, by) VALUES ('features', ${quoted(JSON.stringify(NO_MONEY))}, CAST(strftime('%s', 'now') AS INTEGER) * 1000, 'world') ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at, by = excluded.by`;
 
-/** Each room's address with its pass (the game's own setting room_pass): cf_match.js, which lets nobody else near a room. */
-export const ROOM_PASS = `INSERT INTO config (k, v, at, by) VALUES ('room_pass', 'true', CAST(strftime('%s', 'now') AS INTEGER) * 1000, 'world') ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at, by = excluded.by`;
+/**
+ * Nobody near what is not his, in every world (two settings of the game's own). room_pass: each room's address with
+ * its pass, and cf_match.js lets in nobody without it. relay_exact_subs: the relay gives a phone only the lines the
+ * game asks for, never every room or group at once.
+ */
+export const OWN_DOORS = `INSERT INTO config (k, v, at, by) VALUES ${['room_pass', 'relay_exact_subs'].map((k) => `('${k}', 'true', CAST(strftime('%s', 'now') AS INTEGER) * 1000, 'world')`).join(', ')} ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at, by = excluded.by`;
 
 // ---- with money for a test (cloudflare.mjs --money test)
 /** Who wrote those rows: with --money off they go again, and every setting is the game's own default. */
@@ -215,7 +219,8 @@ const TESTER = 'money test';
 /** The settings of such a world, each as the panel would keep it (checkSetting of src/settings.js). */
 export const MONEY_TEST_SETTINGS = Object.freeze({
   features: Object.fromEntries(Object.keys(NO_MONEY).map((k) => [k, true])),
-  cups: true, cups_paid: true,
+  cups: true, cups_paid: true, notes: true,
+  reserved_names: true,                    // (nobody calls himself SUPPORT where coins change hands)
   packs: [{ id: 't1', coins: 1, inr: '1.00' }, { id: 't10', coins: 10, inr: '10.00' }],
   notice: 'TEST WORLD: TEST COINS. BUYING TAKES REAL MONEY, 1 RUPEE IS ENOUGH TO TRY.',
   fees: [...FEES], gift_amounts: [...GIFT_AMOUNTS],

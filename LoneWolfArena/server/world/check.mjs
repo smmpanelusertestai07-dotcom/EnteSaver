@@ -620,6 +620,9 @@ export async function check(w, { say = console.log, wait = 0, seconds = 12, matc
       const mine = await b.subscribe(`${ROOT}/u/${B.id}`);
       const his = await a.subscribe(`${ROOT}/u/${B.id}`);
       step('the relay: each may hear its own line only', mine?.body[2] === 0 && his?.body[2] === 0x80);
+      let all = await b.subscribe(`${ROOT}/r/+`);
+      for (const end = Date.now() + STALE_MS; all?.body[2] === 0 && Date.now() < end; all = await b.subscribe(`${ROOT}/r/+`)) await sleep(3000);
+      step('the relay: nobody may hear every room at once', all?.body[2] === 0x80);
       const text = `check ${randomBytes(8).toString('hex')}`;
       const t = performance.now();
       a.publish(`${ROOT}/u/${B.id}`, text);
@@ -746,7 +749,7 @@ export function notOn(st) {
   const cfg = st?.cfg ?? {};
   const packs = Array.isArray(cfg.packs) ? cfg.packs : [];
   return [
-    ...MONEY_PARTS.filter((k) => cfg.features?.[k] !== true), ...(cfg.cups === true ? [] : ['cups']), ...(st?.test_mode === true ? [] : ['the test mode']),
+    ...MONEY_PARTS.filter((k) => cfg.features?.[k] !== true), ...(cfg.cups === true ? [] : ['cups']), ...(cfg.notes === true ? [] : ['the INBOX']), ...(st?.test_mode === true ? [] : ['the test mode']),
     // (what is bought there costs real rupees: nothing above ten of them, and the text on the lobby says so)
     ...(packs.length && packs.every((p) => Number(p.inr) > 0 && Number(p.inr) <= 10) ? [] : ['packs of 10 rupees at most']),
     ...(/REAL MONEY/.test(cfg.notice ?? '') ? [] : ['the notice that buying takes real money']),
@@ -769,7 +772,11 @@ async function playMoney(A, B, { ways, step, show, say }) {
     const r = [await A.call('POST', '/v1/buy', { pack: 'none' }), await A.call('POST', '/v1/withdraw', {}), await A.call('GET', '/v1/gift/limits')];
     const key = r[0].status !== 501;
     step('buying, withdrawing and gifts are open', (r[0].status === 400 || !key) && r[1].status === 400 && r[2].ok === true, r.map((x) => show(x) || 'yes').join(', '));
-    say(key ? '      the gateway\'s key is there: coins can be bought' : '      NOTE: the gateway\'s key is not there yet, and buying answers "soon" (CLOUDFLARE.txt, WITH MONEY FOR A TEST)');
+    say(key ? '      a key of the gateway is there; only a real purchase shows whether it is right (1 rupee is enough)' : '      NOTE: the gateway\'s key is not there yet, and buying answers "soon" (CLOUDFLARE.txt, WITH MONEY FOR A TEST)');
+  });
+  await ways('the INBOX is there', async () => {
+    const { inbox } = need(await A.call('GET', '/v1/lobby'), 'GET /v1/lobby');
+    step('the INBOX is there', Number.isInteger(inbox?.unread), inbox ? `${inbox.unread} unread` : 'the lobby\'s answer has none');
   });
   const room = 'a paid room by its code: made, joined, left, and every coin back';
   await ways(room, async () => {

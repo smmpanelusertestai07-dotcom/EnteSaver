@@ -7,7 +7,7 @@ import { DurableObject } from 'cloudflare:workers';
 import api from '../src/index.js';
 import { countedDb } from './cf_count.js';
 import { cronDue, makeDay } from './cf_day.js';
-import { afterCall, beforeCall, operate } from './cf_operator.js';
+import { afterCall, beforeCall, operate, overdue } from './cf_operator.js';
 
 const sides = new WeakMap();
 /** wa-api's own env, the same one each time (it keeps what it read by it), and what its database cost so far. */
@@ -52,6 +52,7 @@ export default {
 export class Day extends makeDay(DurableObject, {
   sweep: async (date, env) => {
     const side = sideOf(env);
+    await overdue(side.env);                 // (before wa-api's own sweep, which would begin those cups)
     for (const cron of JSON.parse(env.WORLD_CRONS)) {
       if (cronDue(cron, date)) await api.scheduled({ cron, scheduledTime: date.getTime() }, side.env);
     }

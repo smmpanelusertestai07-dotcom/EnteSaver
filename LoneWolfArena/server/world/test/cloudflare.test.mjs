@@ -315,7 +315,7 @@ test('up: the database and money off first, the front last, and only the front h
     'POST /d1/database', 'POST /d1/database/ID/query', `PUT ${script('api')}`, `POST ${script('api', '/subdomain')}`, 'POST /d1/database/ID/query', `PUT ${script('match')}`, `POST ${script('match', '/subdomain')}`, 'POST /d1/database/ID/query', `PUT ${script('api')}`,
     'POST /d1/database/ID/query', `PUT ${script('relay')}`, `POST ${script('relay', '/subdomain')}`, 'POST /d1/database/ID/query', `PUT ${script('front')}`, `POST ${script('front', '/subdomain')}`, 'POST /d1/database/ID/query',
   ]);
-  for (const sql of [SQL.moneyOff, SQL.roomPass]) {
+  for (const sql of [SQL.moneyOff, SQL.ownDoors]) {
     const n = d.calls.findIndex((c) => c.body?.sql === sql);
     assert.ok(n > 0 && n < d.calls.findIndex((c) => c.method === 'PUT'), 'money is off, and strangers are kept from the rooms, before anything can answer');
   }

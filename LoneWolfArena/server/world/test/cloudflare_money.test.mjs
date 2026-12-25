@@ -10,11 +10,12 @@ import { join } from 'node:path';
 import { after, beforeEach, test } from 'node:test';
 import { FEES, START_COINS } from '../../src/config.js';
 import { MIGRATIONS_TABLE, GATEWAY_KEY, MONEY_BACK, MONEY_OFF, MONEY_TEST, MONEY_TEST_SETTINGS, OWN_TABLES, PARTS, TEST_COINS, idsIn, nameOf, newKeys, settingsOf } from '../cf_build.mjs';
-import { ROBOT, afterCall, beforeCall, operate } from '../cf_operator.js';
+import { ROBOT, afterCall, beforeCall, operate, overdue } from '../cf_operator.js';
 import { makeDay } from '../cf_day.js';
 import { notOn } from '../check.mjs';
 import { callsOf, clientFor, run } from '../cloudflare.mjs';
 import { FEATURES, SETTING_KEYS, checkSetting, defaults, forgetSettings, settings } from '../../src/settings.js';
+import { sweepCups } from '../../src/cups.js';
 import worker from '../../src/index.js';
 import { cupWorld } from '../../test/cup_kit.mjs';
 import { MIN, SEC, audit, buyCoins, clock, coins, get, give, hello, players, post, q, q1, wallet } from '../../test/helpers.mjs';
@@ -63,8 +64,8 @@ async function desk(t, options = {}) {
   const owner = () => p.world().parts[nameOf('api')].upload.metadata.bindings.push({ type: 'secret_text', name: GATEWAY_KEY, text: 'a-key-of-the-owner' });
   return { ...p, tool, asked, file, api, config, owner };
 }
-const OFF = { features: { ...NO_MONEY }, room_pass: true };
-const ON = { ...MONEY_TEST_SETTINGS, room_pass: true };
+const OFF = { features: { ...NO_MONEY }, room_pass: true, relay_exact_subs: true };
+const ON = { ...MONEY_TEST_SETTINGS, room_pass: true, relay_exact_subs: true };
 
 test('--money test: everything on, kept over an update until --money off is said, and then as it was before', async (t) => {
   const d = await desk(t);
@@ -204,7 +205,8 @@ test('the settings of such a world are each as the panel keeps them, and small',
   assert.deepEqual(notOn({ test_mode: true, cfg }), []);
   assert.deepEqual(notOn({ test_mode: false, cfg: { ...cfg, cups: false, features: { ...cfg.features, gift: false } } }), ['gift', 'cups', 'the test mode']);
   assert.deepEqual(notOn({ test_mode: true, cfg: { ...cfg, notice: '', packs: [{ id: 'x', coins: 100, inr: '100.00' }] } }), ['packs of 10 rupees at most', 'the notice that buying takes real money']);
-  assert.equal(notOn({}).length, 8);
+  assert.deepEqual(notOn({ test_mode: true, cfg: { ...cfg, notes: false } }), ['the INBOX']);
+  assert.equal(notOn({}).length, 9);
 });
 
 test('the clock of such a world comes every minute; without the switch only with wa-api\'s own crons', () => {
@@ -283,6 +285,42 @@ test('a night nobody plays: one minute later the list is as it should be, and on
   assert.deepEqual(list.map((c) => [c.phase, c.entry]), [['sign', 0], ['sign', 10], ['sign', 0], ['off', 10]].map(([p, e], i) => [i === 0 ? 'check' : p, e]));
   assert.equal(coins(w.env, a), had + 10, 'nobody else came: his entry is back');
   audit(w.env);
+});
+
+test('everybody was in and closed the app before the start: whoever comes back first finds the cup called off, and both entries are back', async () => {
+  // (who comes first: a phone with that cup's page, one with the list, or the world's own clock)
+  const first = {
+    page: (w, a, cid) => w.call(a, `/v1/cup/${cid}`),
+    list: (w, a) => w.call(a, '/v1/cups'),
+    clock: async (w) => (await overdue(w.env, Date.now()), await sweepCups(w.env, Date.now())),
+  };
+  for (const [who, comes] of Object.entries(first)) {
+    for (const closed of [false, true]) {
+      clock.set();
+      const w = moneyWorld();
+      const pair = await players(w.env, 2);
+      await w.robot();
+      const cup = w.next().find((c) => c.entry === 10);
+      const had = pair.map((p) => wallet(w.env, p));
+      await w.join(cup.cid, ...pair);
+      while (Date.now() < cup.start - 10 * MIN) await w.minute();
+      await w.check(cup.cid, ...pair);
+      if (closed) while (w.cup(cup.cid).state === 'open') await w.minute();
+      assert.equal(w.cup(cup.cid).state, closed ? 'set' : 'open');
+      // (three minutes are not too late: a clock that hangs a little still begins it)
+      clock.set(cup.start + ROBOT.gone);
+      await overdue(w.env, Date.now());
+      assert.notEqual(w.cup(cup.cid).state, 'off', who);
+      clock.set(cup.start + 8 * 60 * MIN);
+      await comes(w, pair[1], cup.cid);
+      assert.deepEqual([w.cup(cup.cid).state, w.games(cup.cid).length], ['off', 0], who);
+      assert.deepEqual(pair.map((p) => wallet(w.env, p)), had, who);
+      await w.minute();
+      assert.deepEqual(pair.map((p) => coins(w.env, p)), had.map((x) => x.coins), 'once');
+      assert.deepEqual(q(w.env, "SELECT user, COUNT(*) AS n FROM admin_log WHERE action = 'cup_off' AND target = ? GROUP BY user", cup.cid), [{ user: 'world', n: 1 }]);
+      audit(w.env);
+    }
+  }
 });
 
 test('a whole cup with an entry, two players: sign-up, check-in, their match, and the winner has his coins', async () => {

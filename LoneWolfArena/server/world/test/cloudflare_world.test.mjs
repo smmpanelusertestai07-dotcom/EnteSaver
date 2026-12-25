@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MIGRATIONS_TABLE, MONEY_OFF, OWN_TABLES, PARTS, ROOM_PASS, SECRETS, bundle, idsIn, migrationsOf, nameOf, newKeys, settingsOf, wranglerOf, wrongIn } from '../cf_build.mjs';
+import { MIGRATIONS_TABLE, MONEY_OFF, OWN_TABLES, PARTS, OWN_DOORS, SECRETS, bundle, idsIn, migrationsOf, nameOf, newKeys, settingsOf, wranglerOf, wrongIn } from '../cf_build.mjs';
 import { nothing, usedOf, matchCost } from '../cf_day.js';
 import { NUMBERS_V } from '../../match/src/core/gen/weapons.js';
 import { KICK, PROTO, S, encodeServer } from '../../match/src/core/codec.js';
@@ -40,7 +40,7 @@ const uploads = () => Object.fromEntries(PARTS.map((p) => [nameOf(p), { metadata
 async function fill(db) {
   for (const sql of [...OWN_TABLES, MIGRATIONS_TABLE]) await db.prepare(sql).run();
   for (const [, sql] of migrationsOf(SERVER)) await db.batch([db.prepare(sql)]);
-  for (const sql of [MONEY_OFF, ROOM_PASS]) await db.prepare(sql).run();
+  for (const sql of [MONEY_OFF, OWN_DOORS]) await db.prepare(sql).run();
 }
 const start = async (t, vars) => {
   const w = await runUploads(uploads(), { front: nameOf('front'), database: ID, gate: GATE, fill, vars });

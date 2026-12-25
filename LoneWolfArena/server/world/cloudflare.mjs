@@ -41,7 +41,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  DATABASE, GATEWAY_KEY, MARK, MIGRATIONS_TABLE, MONEY_BACK, MONEY_OFF, MONEY_TEST, MONEY_TEST_SETTINGS, MONEY_WAS, NEEDS, OWN_TABLES, PARTS, ROOM_PASS, SECRETS, TEST_COINS, bundle, idsIn, migrationsOf, nameOf, newKeys, settingsOf, wrongIn,
+  DATABASE, GATEWAY_KEY, MARK, MIGRATIONS_TABLE, MONEY_BACK, MONEY_OFF, MONEY_TEST, MONEY_TEST_SETTINGS, MONEY_WAS, NEEDS, OWN_TABLES, PARTS, OWN_DOORS, SECRETS, TEST_COINS, bundle, idsIn, migrationsOf, nameOf, newKeys, settingsOf, wrongIn,
 } from './cf_build.mjs';
 import { ALLOWANCE, SHARE, matchCost, nothing, usedOf } from './cf_day.js';
 import { saidExtras, wrongExtras } from './extras.mjs';
@@ -70,7 +70,7 @@ export const SQL = Object.freeze({
   counts: 'SELECT (SELECT COUNT(*) FROM accounts) AS accounts, (SELECT COUNT(*) FROM match_results) AS matches',
   setup: [...OWN_TABLES, MIGRATIONS_TABLE].join(';\n'),
   moneyOff: MONEY_OFF,
-  roomPass: ROOM_PASS,
+  ownDoors: OWN_DOORS,
   // a world with money for a test (--money test), and back
   moneyTest: MONEY_TEST, moneyWas: MONEY_WAS, moneyBack: MONEY_BACK, testCoins: TEST_COINS,
 });
@@ -604,7 +604,7 @@ export async function run(argv, {
       await statement(SQL.moneyOff, ['money off: no buying, no withdrawing, no gift, no paid room, before anything answers']);
       if (was) await statement(SQL.moneyBack, ['what else was set for the test of money is as in the game again (cups off); the coins stay']);
     }
-    await statement(SQL.roomPass, ['each room only for who has a seat in it: its address carries a pass']);
+    await statement(SQL.ownDoors, ['each room only for who has a seat in it: its address carries a pass; and the relay gives a phone only its own lines']);
     if (d.go && was && money()) tell(`OK          the database: ${names.length} migrations, money on for a test, as it was`);
     else if (d.go) {
       const v = (await ask(SQL.money))[0]?.v;
