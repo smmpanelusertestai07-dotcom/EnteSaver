@@ -792,13 +792,13 @@ namespace WolfArena.Game.Tests
         public void A3DSoundThatIsToEndGoesQuietEvenlyAndIsFreed()
         {
             Ears(Vector3.zero, Quaternion.identity);
-            var reload = audio.PlayAt("reload_ar", new GVec3(0f, 0f, -4f));
-            var other = audio.PlayAt("heal", new GVec3(0f, 0f, -4f));
+            var reload = audio.PlayAt("reload_ar", new GVec3(0f, 0f, -12f));
+            var other = audio.PlayAt("heal", new GVec3(0f, 0f, -12f));
             AudioSource source = audio.SourceOf(reload);
             playing.Add(source);
             audio.Tick(0.016);
             float loud = source.volume, others = audio.SourceOf(other).volume;
-            Assert.That(loud, Is.GreaterThan(0f));
+            Assert.That(loud, Is.InRange(0.1f, 0.95f), "(nearer it is as loud as a source goes, and its first step would not be heard)");
             reload.FadeOut(0.05);
             audio.Tick(0.02);
             Assert.That(source.volume, Is.EqualTo(loud * 0.6f).Within(1e-4f));
@@ -813,7 +813,7 @@ namespace WolfArena.Game.Tests
             default(Sound3D).FadeOut(0.05);
 
             // the voice is used again at its full loudness; no time to fade: at once
-            var next = audio.PlayAt("reload_ar", new GVec3(0f, 0f, -4f));
+            var next = audio.PlayAt("reload_ar", new GVec3(0f, 0f, -12f));
             playing.Add(audio.SourceOf(next));
             audio.Tick(0.016);
             Assert.That(audio.SourceOf(next).volume, Is.EqualTo(loud).Within(1e-4f));
