@@ -7,6 +7,7 @@ using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Core.Rules.Combat;
 using WolfArena.Game;
 using WolfArena.Save;
@@ -151,17 +152,7 @@ namespace WolfArena.UI.Tests
             var guns = new[] { "weapon_ar", "weapon_smg", "weapon_sg", "weapon_pistol", "weapon_sniper" };
             Assert.That(props.FindAll(p => Array.IndexOf(guns, p) >= 0), Is.EqualTo(guns), "the pin's guns among the props");
             Assert.That(Loading.PROPS, Is.EqualTo(props.FindAll(p => Array.IndexOf(guns, p) < 0)), "PROPS");
-            // TIPS as on main (loading.gd f706aaf): two tips' numbers changed after the golden's pin; and the legs' half of
-            // the headshot tip is the rules' own (TheTipsNumbersAreTheGunsOwn), which main's text no longer says
-            var tips = Strings(c["TIPS"]);
-            Assert.That(tips[1], Is.EqualTo("Headshots hit 2 to 4 times harder, legs take less. Aim for the head."), "the pin's tip 1");
-            Assert.That(tips[11], Is.EqualTo("A frag does up to 150 damage after a 3-second fuse. A vest stops a third of it."),
-                "the pin's tip 11");
-            Assert.That(tips[0], Is.EqualTo("Hold FIRE and drag to keep aiming while you shoot."), "the pin's tip 0");
-            tips[0] = "Crosshair red? FIRE now.";                  // (ours: how this game's aim helps, Tools/ported_from/look.txt)
-            tips[1] = "Headshots hit 2 to 4.1 times harder, legs count as the body. Aim for the head.";
-            tips[11] = "A frag does up to 130 damage after a 3-second fuse. A vest stops a quarter.";
-            Assert.That(Loading.TIPS, Is.EqualTo(tips), "TIPS (main's, but for the legs)");
+            // (TIPS are ours: a few short ones for each lesson, TheTipsAreShortAndTrue; loading.gd's were twelve long ones)
             // TOPICS: the match card's teaching topics, [title, line]
             var topics = Golden.Obj(c["TOPICS"]);
             Assert.That(Loading.TOPICS.Count, Is.EqualTo(topics.Count), "TOPICS");
@@ -180,23 +171,61 @@ namespace WolfArena.UI.Tests
                 Assert.That(known.Contains(key), Is.True, "loading.gd has a constant the port does not check: " + key);
         }
 
-        /// <summary>What the tip on headshots says is what every gun does (Weapons: a head shot 2 to 4.1 times a body's, a
-        /// leg shot as much as a body's: the vest covers both).</summary>
+        /// <summary>Every lesson has three or four tips, each read at a glance (one short line in plain letters), none twice, and their
+        /// numbers are the rules' own.</summary>
         [Test]
-        public void TheTipsNumbersAreTheGunsOwn()
+        public void TheTipsAreShortAndTrue()
         {
-            double least = double.MaxValue, most = 0.0;
-            foreach (string id in Weapons.PICKABLE)
+            Assert.That(Loading.TIPS.Keys, Is.EquivalentTo(Loading.TOPIC_KEYS), "one list for each drawing");
+            var all = new List<string>();
+            foreach (string lesson in Loading.TOPIC_KEYS)
             {
-                WeaponDef gun = Weapons.Def(id);
-                least = Math.Min(least, gun.HeadMult);
-                most = Math.Max(most, gun.HeadMult);
-                Assert.That(Weapons.ZoneMult(gun, "limb"), Is.EqualTo(Weapons.ZoneMult(gun, "body")), id + ": legs count as the body");
+                Assert.That(Loading.TIPS[lesson].Count, Is.InRange(3, 4), lesson);
+                all.AddRange(Loading.TIPS[lesson]);
             }
-            string tip = Loading.TIPS[1];
-            Assert.That(tip, Does.StartWith("Headshots hit " + least.ToString("0.#", CultureInfo.InvariantCulture) + " to "
-                + most.ToString("0.#", CultureInfo.InvariantCulture) + " times harder"));
-            Assert.That(tip, Does.Contain("legs count as the body"));
+            Assert.That(all, Is.Unique);
+            foreach (string tip in all)
+            {
+                Assert.That(tip.Length, Is.LessThanOrEqualTo(Loading.TIP_MOST), tip);
+                Assert.That(tip, Is.Not.EqualTo(GStr.ToUpper(tip)), "plain letters");
+                Assert.That(tip, Does.EndWith("."), tip);
+            }
+            foreach (string id in Weapons.PICKABLE)
+                Assert.That(Weapons.Def(id).HeadMult, Is.GreaterThanOrEqualTo(2.0), id + ": a shot at the head counts twice or more");
+            Assert.That(all, Does.Contain("A shot at the head counts twice or more."));
+            Assert.That(all, Does.Contain(GStr.Format("A medkit gives %d HP in %d seconds.", (long)FighterRules.HEAL_AMOUNT, (long)FighterRules.HEAL_TIME)));
+            Assert.That(all, Does.Contain(GStr.Format("It stays dry for the first %d seconds.", (long)RoundRules.STAGE1_S)));
+            Assert.That(ArenaRules.ZoneDps(25.0), Is.GreaterThan(ArenaRules.ZoneDps(15.0)), "the farther, the more");
+            Assert.That(ArenaRules.ZoneDps(15.0), Is.GreaterThan(ArenaRules.ZoneDps(5.0)));
+        }
+
+        /// <summary>A new player's first three matches teach how a match is won, then the wall, then the flood, each with its first tip;
+        /// then they come round again with their next ones, also where a match was not counted.</summary>
+        [Test]
+        public void TheLessonsComeInTheirOrderFromTheFirstMatchOn()
+        {
+            Loading.ForgetTheCardForTests();
+            var game = new GameState(new FakeFiles(), clock, new Guard("0123456789abcdef", "", new List<string>(), clock, log), log);
+            game.AfterDeleteMyData();
+            Services.Register<GameState>(game);
+            string[] order = { "rounds", "wall", "zone" };
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 0; i < 12; i++)
+            {
+                game.Profile["matches"] = i < 3 ? i : 3L;           // (the later ones: uncounted, against the dummy)
+                Loading card = Loading.StartMatch(new VisualElement(), new Vector2(1280f, 720f));
+                string lesson = order[i % 3];
+                Assert.That(card.Topic, Is.EqualTo(lesson), "match " + (i + 1));
+                Assert.That(card.Tip.text, Is.EqualTo(Loading.TIPS[lesson][i / 3 % Loading.TIPS[lesson].Count]), "match " + (i + 1));
+                seen.Add(card.Tip.text);
+            }
+            int all = 0;
+            foreach (string lesson in Loading.TOPIC_KEYS)
+                all += Loading.TIPS[lesson].Count;
+            Assert.That(seen.Count, Is.EqualTo(all), "every tip had its turn");
+            Loading.ForgetTheCardForTests();                    // (the app was closed: on from the matches played)
+            game.Profile["matches"] = 7L;
+            Assert.That(Loading.StartMatch(new VisualElement(), new Vector2(1280f, 720f)).Topic, Is.EqualTo("wall"));
         }
 
         [Test]
@@ -704,11 +733,7 @@ namespace WolfArena.UI.Tests
             Assert.That(card.Status.text, Is.EqualTo("LOADING"));
             Assert.That(card.Status.name, Is.EqualTo("ProgressStatus"));
             Assert.That(card.Pct.text, Is.EqualTo(GoldenText(GoldenNamed(g, "ProgressPct"))));
-            var tips = new List<string>();
-            foreach (var t in Loading.TIPS)
-                tips.Add(GStr.ToUpper(t));
-            Assert.That(tips, Does.Contain(card.Tip.text), "one tip, in capitals");
-            Assert.That(tips, Does.Contain(GoldenText(GoldenNamed(g, "ProgressTip"))), "(the golden's tip is one of main's too)");
+            Assert.That(Loading.TIPS["rounds"], Does.Contain(card.Tip.text), "one tip, about what the drawing shows");
             Assert.That(card.Q<Canvas2D>("TeachCard"), Is.Not.Null, "the topic's drawing");
             Assert.That(card.Q<Canvas2D>("ProgressLine"), Is.SameAs(card.Bar));
             Assert.That(card.Bar.parent, Is.SameAs(card), "the water is the page's own, under a camera's cutout too");
@@ -717,7 +742,7 @@ namespace WolfArena.UI.Tests
 
         /// <summary>The page is read from the lower left: the arena's name, the match's card, the percent over the water, all on one
         /// edge; the topic's title and drawing above and beside them, the tip under the drawing. Nothing lies on anything else,
-        /// every word of every drawing stands on the page and every tip fits its two lines.</summary>
+        /// every word of every drawing stands on the page and every tip fits its one line.</summary>
         [TestCase(1280, 720)]
         [TestCase(1600, 720)]
         [TestCase(1280, 960)]
@@ -770,10 +795,12 @@ namespace WolfArena.UI.Tests
                         Assert.That(word1.Overlaps(r), Is.False, says + " lies on " + r);
                 }
                 Label line = page.Tip;
-                foreach (string t in Loading.TIPS)
+                Assert.That(line.resolvedStyle.whiteSpace, Is.EqualTo(WhiteSpace.NoWrap), at + "one line");
+                foreach (string t in Loading.TIPS[topic])
                 {
-                    Vector2 need = line.MeasureTextSize(GStr.ToUpper(t), tip.width, VisualElement.MeasureMode.Exactly, 0f, VisualElement.MeasureMode.Undefined);
-                    Assert.That(need.y, Is.LessThanOrEqualTo(tip.height), at + "the tip fits: " + t);
+                    Vector2 need = line.MeasureTextSize(t, 0f, VisualElement.MeasureMode.Undefined, 0f, VisualElement.MeasureMode.Undefined);
+                    Assert.That(need.x, Is.LessThan(tip.width), at + "the tip fits: " + t);
+                    Assert.That(need.y, Is.LessThanOrEqualTo(tip.height), at + "and stands: " + t);
                 }
                 foreach (string most in new[] { "99%", "88%" })
                     Assert.That(UiKit.StringWidth("heavy", most, 38), Is.LessThan(pct.width), at + "the percent fits: " + most);

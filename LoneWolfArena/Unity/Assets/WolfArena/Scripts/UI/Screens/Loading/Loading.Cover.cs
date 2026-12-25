@@ -79,6 +79,10 @@ namespace WolfArena.UI
         }
 
         /// <summary>Tests only: no card was there since the app began.</summary>
-        public static void ForgetTheCardForTests() => last = null;
+        public static void ForgetTheCardForTests()
+        {
+            last = null;
+            turn = 0;
+        }
     }
 }

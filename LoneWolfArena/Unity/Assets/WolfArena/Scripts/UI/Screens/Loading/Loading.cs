@@ -65,25 +65,6 @@ namespace WolfArena.UI
             "medkit", "grenade", "shield_wall",
         });
 
-        /// <summary>The match card's tips (one under its progress line, in capitals), as on main (two changed since
-        /// the goldens' pin: the headshot and the frag numbers), but for the legs: main's "legs take less" is not so since
-        /// the guns' new numbers (Weapons: LimbMult is 1 on every gun; Tools/ported_from/gap_keep.txt).</summary>
-        public static readonly ReadOnlyCollection<string> TIPS = Array.AsReadOnly(new[]
-        {
-            "Crosshair red? FIRE now.",
-            "Headshots hit 2 to 4.1 times harder, legs count as the body. Aim for the head.",
-            "A medkit heals 75 HP over 4 seconds. Firing cancels it.",
-            "One tap on WALL puts up a shield wall. Tap the frag, then FIRE to throw it.",
-            "Put up a shield wall, then heal behind it.",
-            "Push the joystick past the ring to sprint.",
-            "Pick the gun in the prep: a 1 VS 1 shares it (15 s), DUO and SQUAD pick their own (10 s).",
-            "In a 1 VS 1 a gun picked for two rounds rests for the 4 rounds after.",
-            "Magazine empty up close? SWITCH to the WREN 9 sidearm: quicker than a reload.",
-            "The first 20 seconds the hall is dry; then the flood closes in until the clock runs out. Stay on dry ground.",
-            "Crouch or go prone to make yourself a smaller target.",
-            "A frag does up to 130 damage after a 3-second fuse. A vest stops a quarter.",
-        });
-
         // The progress is water at the page's foot (the game's own look: Tools/ported_from/look.txt, THE LOADING PAGE): it stands
         // WATER_LOW of the place over its bed high at the start and fills it at the end; the words' last line stands over it.
         public const double WATER_H = 0.12;            // the water's place, of the page's height
@@ -178,7 +159,6 @@ namespace WolfArena.UI
         Label pct;                    // match: the percent right of the line's end
         Label status;                 // match: LOADING <MODE> (CARGO CAGE)... over it
         Label tip;                    // match: the one tip line
-        int tipI;
         string topic = "";
 
         /// <summary>The key art (null without its picture).</summary>
@@ -238,7 +218,6 @@ namespace WolfArena.UI
             UiKit.FullRect(this);
             pickingMode = PickingMode.Position;
             startMs = UiTime.TicksMs;
-            tipI = UnityEngine.Random.Range(0, TIPS.Count);
             if (Mode != "boot")
             {
                 BuildMatch(viewport);       // (the arena is built when its scene loads: nothing to load ahead)
@@ -437,10 +416,10 @@ namespace WolfArena.UI
         /// `left` to `right` of the width (`leftPx`, `rightPx` from there), `top` .. `bottom` px from where the water's place begins,
         /// in the middle of that height (vertical_alignment CENTER), one line cut at the label's edge with an ellipsis (clip_text,
         /// OVERRUN_TRIM_ELLIPSIS).</summary>
-        Label SmallCaps(string s, string nodeName, float left, float right, float top, float bottom, int px, float leftPx = 0f, float rightPx = 0f)
+        Label SmallCaps(string s, string nodeName, float left, float right, float top, float bottom, int px, float leftPx = 0f, float rightPx = 0f, string font = "heavy")
         {
             const float y = (float)(1.0 - WATER_H);
-            var l = UiKit.Shadowed(UiKit.Label(s, px, UiKit.TEXT, "heavy"), new Vector2(0f, 1f), new Color(0f, 0f, 0f, 0.8f));
+            var l = UiKit.Shadowed(UiKit.Label(s, px, UiKit.TEXT, font), new Vector2(0f, 1f), new Color(0f, 0f, 0f, 0.8f));
             l.name = nodeName;
             UiKit.Anchor(l, left, y, right, y, leftPx, top, rightPx, bottom);
             l.style.unityTextAlign = TextAnchor.MiddleLeft;
@@ -453,7 +432,7 @@ namespace WolfArena.UI
         }
 
         /// <summary>What the match's page says (Page), from the game as it stands now: _build_match's own reading. `lesson`: the topic (""
-        /// one by chance).</summary>
+        /// the one whose turn it is: Loading.Tips.cs).</summary>
         Page ReadPage(string lesson)
         {
             var game = Services.TryGet<GameState>(out var g) ? g : null;
@@ -482,11 +461,16 @@ namespace WolfArena.UI
                 : MatchInfo(online || duel, opponent.Length != 0 ? opponent : "PLAYER", game != null && game.Practice && !online && !duel,
                     difficulty, rounds, !duel && online && session.Value.local);
             string d0 = warmUp ? WARM_UP_DESC : GV.Str(info["desc"]);
+            long n = Math.Max(0L, game != null ? GV.Int(game.Profile.Get("matches", 0L)) : 0L);
+            if (lesson == "")
+                lesson = LessonOf(n = TakeTurn(n));
+            if (TOPICS.ContainsKey(TopicForTest ?? ""))
+                lesson = TopicForTest;
             return new Page
             {
                 Match = tm,
-                Topic = TOPICS.ContainsKey(TopicForTest ?? "") ? TopicForTest : lesson != "" ? lesson : TOPIC_KEYS[UnityEngine.Random.Range(0, TOPIC_KEYS.Count)],
-                Tip = GStr.ToUpper(TIPS[tipI % TIPS.Count]),
+                Topic = lesson,
+                Tip = TipOf(lesson, n),
                 Arena = Halls.Name(warmUp ? Maps.First : GameMaps.ToPlay(game, tm)),
                 Info = info,
                 Desc = d0,
@@ -498,8 +482,8 @@ namespace WolfArena.UI
         /// <summary>
         /// _build_match, in our own order (Tools/ported_from/look.txt, THE LOADING PAGE): over the key art, dark and blurred, at the
         /// lower left where the match is played (the arena's name), what is played (MatchCard: the mode, the chips, one line) and
-        /// the percent, over the water that rises at the page's foot; ONE tip in caps at the right of the percent (the tips live
-        /// here, not at boot). Above, at the left, the topic's title and its line, right of it a big diagram of it drawn by us
+        /// the percent, over the water that rises at the page's foot; ONE tip at the right of the percent, about what the diagram
+        /// shows (the tips live here, not at boot). Above, at the left, the topic's title and its line, right of it a big diagram of it drawn by us
         /// with dashed callouts (TeachCard), the logo small at the top right.
         /// </summary>
         void BuildMatch(Vector2 viewport)
@@ -601,9 +585,8 @@ namespace WolfArena.UI
             // The last line over the water: the percent, LOADING beside it; one tip at the right, under the diagram.
             pct = SmallCaps(PctText(Progress), "ProgressPct", 0f, 0f, -54f, -8f, 38, EDGE_X, EDGE_X + 92f);
             status = SmallCaps(LOADING_TEXT, "ProgressStatus", 0f, 0f, -48f, -8f, 17, EDGE_X + 96f, EDGE_X + 220f);
-            tip = SmallCaps(page.Tip, "ProgressTip", 0.42f, 1f, -62f, -8f, 17, 0f, -EDGE_X);
+            tip = SmallCaps(page.Tip, "ProgressTip", 0.42f, 1f, -52f, -8f, TIP_SIZE, 0f, -EDGE_X, "bold");
             tip.style.unityTextAlign = TextAnchor.MiddleRight;
-            tip.style.whiteSpace = WhiteSpace.Normal;          // (the longest take two lines)
         }
 
         /// <summary>The word beside the percent of a match's loading.</summary>
