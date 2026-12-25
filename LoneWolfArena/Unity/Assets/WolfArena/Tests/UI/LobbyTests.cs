@@ -257,13 +257,14 @@ namespace WolfArena.UI.Tests
         [Test]
         public void EveryModeHasItsArtAndItsPartFitsTheTexture()
         {
-            // our own pictures (Art/Look): two of our people facing off, all four for a team, one of them at the target
+            // our own pictures (Art/Look): two of our people facing off, all four for a team, one of them at the target, and the second hall
             var pictures = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var (m, type, file) in new[] { ("lonewolf", "solo", "duel.jpg"), ("lonewolf", "duel", "duel.jpg"), ("lonewolf", "duo", "squad.jpg"),
-                ("lonewolf", "squad", "squad.jpg"), ("training", "solo", "practice.jpg"), ("training", "squad", "practice.jpg") })
+            foreach (var (m, type, hall, file) in new[] { ("lonewolf", "solo", 1, "duel.jpg"), ("lonewolf", "duel", 1, "duel.jpg"),
+                ("lonewolf", "duo", 1, "squad.jpg"), ("lonewolf", "squad", 2, "squad.jpg"), ("training", "solo", 1, "practice.jpg"),
+                ("training", "squad", 1, "practice.jpg"), ("training", "solo", 2, "practice_shed.jpg"), ("training", "squad", 2, "practice_shed.jpg") })
             {
-                var art = Lobby.ArtOf(m, type);
-                Assert.That(art.path, Is.EqualTo(UiKit.LOOK_DIR + file), m + ", " + type);
+                var art = Lobby.ArtOf(m, type, hall);
+                Assert.That(art.path, Is.EqualTo(UiKit.LOOK_DIR + file), m + ", " + type + ", hall " + hall);
                 var tex = UiKit.Texture(art.path);
                 Assert.That(tex, Is.Not.Null, m + ": " + art.path + " is in the art folders");
                 Assert.That(art.part.xMax, Is.LessThanOrEqualTo(tex.width), m + ": the part is inside the texture");
@@ -272,7 +273,7 @@ namespace WolfArena.UI.Tests
                 Assert.That(art.part.width, Is.GreaterThanOrEqualTo(1500f), "large enough for the mode page");
                 pictures.Add(art.path);
             }
-            Assert.That(pictures.Count, Is.EqualTo(3));
+            Assert.That(pictures.Count, Is.EqualTo(4));
             Assert.That(Lobby.ArtOf(null, null), Is.EqualTo(Lobby.MODE_ART[GameState.DEFAULT_MODE]), "a mode nobody knows");
         }
 
@@ -736,8 +737,8 @@ namespace WolfArena.UI.Tests
 
         // ------------------------------------------------------------------ the mode page and the TEAM box
 
-        /// TRAINING GROUND is played in the hall tapped on the page: its tiles, the picture's name, the lobby's card and what the arena
-        /// builds all say the same one. A match with others has no such tiles.
+        /// TRAINING GROUND is played in the hall tapped on the page: its tiles, the picture and its name, the lobby's card and what the
+        /// arena builds all say the same one. A match with others has no such tiles.
         [Test]
         public void TheHallOfTheTrainingGroundIsPickedOnThePage()
         {
@@ -745,17 +746,33 @@ namespace WolfArena.UI.Tests
             view.ModeCard.EmitPressed();
             var page = view.Dialogs.Modal;
             (object, object) On() => (UiLayout.GetMeta(page.Q("HallTile_1"), "on", false), UiLayout.GetMeta(page.Q("HallTile_2"), "on", false));
+            Texture Drawn(Canvas2D on)
+            {
+                var ci = new RecordingCanvas { Size = new Vector2(600f, 300f) };
+                on.DrawTo(ci);
+                return (Texture)ci.Calls.Find(c => c.Op == "draw_texture_rect_region")["texture"];
+            }
+            void Shows(string picture, string what)
+            {
+                Texture art = UiKit.Texture(UiKit.LOOK_DIR + picture);
+                Assert.That(art, Is.Not.Null, picture);
+                Assert.That(Drawn(page.Q<Canvas2D>("ModePictureDraw")), Is.SameAs(art), what + ": the page");
+                Assert.That(Drawn(view.ModeCard.Q<Canvas2D>()), Is.SameAs(art), what + ": the lobby's plate");
+            }
             Assert.That(Names(page.Q("HallTiles")), Is.EqualTo(new[] { "HallTile_1", "HallTile_2" }));
             Assert.That(On(), Is.EqualTo(((object)true, (object)false)));
+            Shows("practice.jpg", "the first hall");
             Assert.That(page.Q("HallTiles").style.right.value.value, Is.GreaterThan(UiKit.TOUCH_MIN + 6f), "clear of the picture help's mark");
             page.Q<UiButton>("HallTile_2").EmitPressed();
             Assert.That(On(), Is.EqualTo(((object)false, (object)true)));
+            Shows("practice_shed.jpg", "the second");
             Assert.That(page.Q<Label>("ModeArena").text, Is.EqualTo("COACH SHED"));
             Assert.That(view.ModeFormat.text, Is.EqualTo("Coach Shed  ·  Bot: Normal"));
             Assert.That(game.TrainingMap, Is.EqualTo(2));
             Assert.That(WolfArena.Game.World.GameMaps.ToPlay(game, null), Is.EqualTo(2), "what the arena builds");
             page.Q<UiButton>("Mode_lonewolf").EmitPressed();
             Assert.That(page.Q("HallTiles"), Is.Null);
+            Shows("duel.jpg", "a match with others");
             Assert.That(page.Q<Label>("ModeArena").text, Is.EqualTo("CARGO CAGE"));
             page.Q<UiButton>("Mode_training").EmitPressed();
             Assert.That(page.Q<Label>("ModeArena").text, Is.EqualTo("COACH SHED"), "the pick stays");

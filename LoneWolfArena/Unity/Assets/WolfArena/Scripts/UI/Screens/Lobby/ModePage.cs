@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Game.World;
 using WolfArena.Save;
 using WolfArena.Server;
 
@@ -247,7 +248,7 @@ namespace WolfArena.UI
         {
             var s = ci.Size;
             var game = Game;
-            Lobby.DrawModeArt(ci, Mode(), new Rect(Vector2.zero, s), game != null ? game.TeamType() : "solo");
+            Lobby.DrawModeArt(ci, Mode(), new Rect(Vector2.zero, s), game != null ? game.TeamType() : "solo", GameMaps.OfPractice(game));
             float from = Mathf.Max(s.y * 0.5f, s.y - 200f);
             veil[0] = new Vector2(0f, from);
             veil[1] = new Vector2(s.x, from);

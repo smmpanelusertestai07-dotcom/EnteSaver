@@ -41,6 +41,7 @@ namespace WolfArena.UI.Tests
             ["duel.jpg"] = "two of our people aiming at each other in that hall, the picture of the 1 VS 1",
             ["squad.jpg"] = "all four of them running, the picture of a team's match",
             ["practice.jpg"] = "one of them shooting at a target, the picture of TRAINING GROUND",
+            ["practice_shed.jpg"] = "our second hall in the evening, the picture of TRAINING GROUND there",
         };
 
         /// <summary>The pictures and models of the game that are not Godot's file, and why.</summary>

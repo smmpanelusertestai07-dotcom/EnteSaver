@@ -459,3 +459,7 @@ Dotnet/ (dotnet test, from NuGet): NUnit 3.14.0, NUnit3TestAdapter 4.6.0, Micros
 Resources/Art/character/anims_extra2.glb, the clip lobby_easy - how a man stands in the lobby
   Made for this game with our own script (tools/character/lobby_easy.py; December 2026): written there as keyframes, nothing
   recorded and nothing copied. Ours (CC0, like the character); the other clips of the file are the Godot game's, as before.
+
+Resources/Art/Look/practice_shed.jpg - the hall COACH SHED in the evening, the picture of TRAINING GROUND there
+  A view of the game itself, taken in its own hall and coloured by our own script, December 2026. No photo and no picture of
+  others goes in: ours.

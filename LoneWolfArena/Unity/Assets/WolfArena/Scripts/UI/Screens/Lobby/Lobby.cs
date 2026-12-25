@@ -5,7 +5,9 @@ using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Map;
 using WolfArena.Game.Online;
+using WolfArena.Game.World;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
 using WolfArena.Server;
@@ -64,6 +66,9 @@ namespace WolfArena.UI
 
         /// <summary>What LONE WOLF shows when a team plays it: four of our people who run together, not two against each other.</summary>
         public static readonly (string path, Rect part) TEAM_ART = (UiKit.LOOK_DIR + "squad.jpg", new Rect(0f, 0f, 1600f, 800f));
+
+        /// <summary>What TRAINING GROUND shows when COACH SHED is the hall picked for it.</summary>
+        public static readonly (string path, Rect part) SHED_ART = (UiKit.LOOK_DIR + "practice_shed.jpg", new Rect(0f, 0f, 1600f, 800f));
 
         /// <summary>Of what a low, wide place cuts away of a mode's picture, this share goes at its upper edge (Godot: half): the
         /// people's heads stand high in it, so the rest goes at their feet.</summary>
@@ -447,18 +452,18 @@ namespace WolfArena.UI
         void DrawModeCard(ICanvas2D ci, UiButton c)
         {
             var game = Game;
-            DrawModeSign(ci, game != null ? game.Mode : GameState.DEFAULT_MODE, c.IsHovered(), c.IsPressed(), TeamType());
+            DrawModeSign(ci, game != null ? game.Mode : GameState.DEFAULT_MODE, c.IsHovered(), c.IsPressed(), TeamType(), GameMaps.OfPractice(game));
         }
 
-        /// <summary>DrawModeCard for a mode and a team type (tests): the words stand on the first MODE_WORDS px, where at least
+        /// <summary>DrawModeCard for a mode, a team type and TRAINING GROUND's hall (tests): the words stand on the first MODE_WORDS px, where at least
         /// 0.8 of the ground is the plate's own colour.</summary>
-        public static void DrawModeSign(ICanvas2D ci, string mode, bool hot, bool held, string type = "solo")
+        public static void DrawModeSign(ICanvas2D ci, string mode, bool hot, bool held, string type = "solo", int hall = Maps.First)
         {
             var s = ci.Size;
             float cut = UiKit.HeroCut(s.y), from = s.x * 0.26f, words = Mathf.Max(s.x * 0.62f, MODE_WORDS);
             UiKit.HeroPoints(new Rect(Vector2.zero, s), cut, modePts);
             ci.DrawColoredPolygon(modePts, UiKit.CARD);
-            DrawModeArt(ci, mode, new Rect(from, 0f, s.x - from, s.y), type);
+            DrawModeArt(ci, mode, new Rect(from, 0f, s.x - from, s.y), type, hall);
             Veil(ci, from, words, s.y, 1f, 0.8f);
             Veil(ci, words, Mathf.Min(words + SIGN_FALL, s.x), s.y, 0.8f, 0.05f);       // (then the picture is clear)
             if (held)
@@ -569,9 +574,9 @@ namespace WolfArena.UI
         /// draw_mode_art: "Draws a mode's art into `dest` of `ci`, cut from its MODE_ART part to dest's shape
         /// (centred)"; without the texture the plain ground. (Not centred in its height here: ART_UP.)
         /// </summary>
-        public static void DrawModeArt(ICanvas2D ci, string m, Rect dest, string type = "solo")
+        public static void DrawModeArt(ICanvas2D ci, string m, Rect dest, string type = "solo", int hall = Maps.First)
         {
-            var art = ArtOf(m, type);
+            var art = ArtOf(m, type, hall);
             if (!DrawArt(ci, art.path, art.part, dest, Color.white))
                 ci.DrawRect(dest, new Color(0.12f, 0.11f, 0.1f));
         }
@@ -599,9 +604,12 @@ namespace WolfArena.UI
             return true;
         }
 
-        /// <summary>The picture of a mode for a team type ("solo", "duel", "duo", "squad").</summary>
-        public static (string path, Rect part) ArtOf(string m, string type)
+        /// <summary>The picture of a mode for a team type ("solo", "duel", "duo", "squad") and the hall that TRAINING GROUND is played
+        /// in (Maps; the other modes have one).</summary>
+        public static (string path, Rect part) ArtOf(string m, string type, int hall = Maps.First)
         {
+            if (hall == Maps.CoachShed && string.Equals(m, "training", StringComparison.Ordinal))
+                return SHED_ART;
             bool team = string.Equals(type, "duo", StringComparison.Ordinal) || string.Equals(type, "squad", StringComparison.Ordinal);
             if (team && string.Equals(m, "lonewolf", StringComparison.Ordinal))
                 return TEAM_ART;
