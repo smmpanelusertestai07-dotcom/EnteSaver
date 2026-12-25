@@ -6,6 +6,7 @@ import { cancelWithdrawal, sweepWithdrawals, withdraw } from './withdraw.js';
 import { buy, buyState, done, sweepOrders, tx, webhook, webhookPath } from './pay.js';
 import { beat, cancel, create, getOne, invite, join, kick, leave, openList, result, start } from './challenges.js';
 import { RESTORE_BODY } from './config.js';
+import { fillCalendar } from './calendar.js';
 import { CUPS_PATH, CUP_PATH, cupCheck, cupJoin, cupLeave, cupList, cupOne, cupReady, cupStop, sweepCups } from './cups.js';
 import { HttpError, fail, readBody } from './http.js';
 import { NOTES_CRON, notesList, notesRead, sweepNotes } from './notify.js';
@@ -186,6 +187,12 @@ export default {
       if (r.due || r.pruned) console.log(`wa-api sweep: ${r.settled}/${r.due} settled, ${r.failed} failed, ${r.pruned} ip rows pruned`);
     } catch (e) {
       console.error('wa-api sweep: the rooms part failed:', e && e.message ? e.message : String(e));
+    }
+    try {
+      const n = await fillCalendar(env, Date.now());
+      if (n) console.log(`wa-api sweep: ${n} cups of the calendar made`);
+    } catch (e) {
+      console.error('wa-api sweep: the calendar failed:', e && e.message ? e.message : String(e));
     }
     try {
       const c = await sweepCups(env, Date.now());

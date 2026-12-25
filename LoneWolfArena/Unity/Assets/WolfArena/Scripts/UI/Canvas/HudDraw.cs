@@ -88,7 +88,8 @@ namespace WolfArena.UI
         public static readonly Color ORANGE = new Color(0.875f, 0.447f, 0.216f);
         public static readonly Color RED = UiKit.DANGER;
         public static readonly Color KILL_RED = new Color(0.792f, 0.306f, 0.259f);
-        public static readonly Color DMG_BODY = UiKit.TEXT;
+        /// a body hit's number: warm, so that it is not taken for a part of the cream crosshair and the cream marks of the hit
+        public static readonly Color DMG_BODY = new Color32(0xFF, 0xCC, 0x33, 0xFF);
         public static readonly Color DMG_HEAD = UiKit.DANGER;
         /// the verb of an elimination in the feed: marigold, the one warm mark of the match screen (a reward's colour)
         public static readonly Color FEED_ELIM = UiKit.GOLD;
@@ -473,17 +474,17 @@ namespace WolfArena.UI
             ci.DrawPolyline(Six, col, (float)width, true);
         }
 
-        /// Weapon slot background with its top-right corner cut off.
-        public static void SlotRect(ICanvas2D ci, Rect r, double chamfer, Color col)
+        /// Weapon slot background with its top-right corner cut off; with `foot` its lower left one (the match's panel).
+        public static void SlotRect(ICanvas2D ci, Rect r, double chamfer, Color col, bool foot = false)
         {
             if (col.a <= 0.003)
                 return;
             double c = Minf(chamfer, Minf(r.width, r.height) * 0.5);
             Five[0] = r.position;
-            Five[1] = new Vector2((float)(r.xMax - c), r.y);
-            Five[2] = new Vector2(r.xMax, (float)(r.y + c));
-            Five[3] = new Vector2(r.xMax, r.yMax);
-            Five[4] = new Vector2(r.x, r.yMax);
+            Five[1] = new Vector2((float)(foot ? r.xMax : r.xMax - c), r.y);
+            Five[2] = new Vector2(r.xMax, (float)(foot ? r.yMax : r.y + c));
+            Five[3] = new Vector2((float)(foot ? r.x + c : r.xMax), r.yMax);
+            Five[4] = new Vector2(r.x, (float)(foot ? r.yMax - c : r.yMax));
             ci.DrawColoredPolygon(Five, col);
         }
 

@@ -288,7 +288,9 @@ namespace WolfArena.Server
         }
 
         /// LEAVE stands beside it until the cup begins.
-        public static bool CanLeave(CupView v) => v.Card.Mine && (v.Card.Phase == SIGN || v.Card.Phase == CHECK || v.Card.Phase == SET);
+        public static bool CanLeave(CupView v) => CanLeave(v.Card);
+
+        public static bool CanLeave(CupCard c) => c.Mine && (c.Phase == SIGN || c.Phase == CHECK || c.Phase == SET);
 
         // ------------------------------------------------------------------ this player's state
 
@@ -305,12 +307,13 @@ namespace WolfArena.Server
                 return Line(v.MeWhy == "ban" ? "YOU ARE BANNED FROM MATCHES" : "THE TEAM TOOK YOU OUT OF THIS CUP", "WRITE TO US UNDER SUPPORT IF THIS IS WRONG.", -1);
             if (c.Mine)
                 return c.Me == WAIT ? Queued(v) : Seated(v, door, looking);
-            if (c.Phase == PAID || c.Phase == DONE || c.Phase == RUN)
-                return Line(c.Phase == RUN ? "THIS CUP IS RUNNING" : "THIS CUP IS OVER", "");
+            // (his own place comes first, also once the cup has begun: the waiting list is nobody's word any more then)
             if (c.Me == LEFT && v.MeWhy == "late")
-                return Line("YOU DID NOT CHECK IN", "YOUR PLACE WENT TO THE WAITING LIST." + back, -1);
+                return Line("YOU DID NOT CHECK IN", c.Began ? back.Trim() : "YOUR PLACE WENT TO THE WAITING LIST." + back, -1);
             if (c.Me == LEFT && v.MeWhy == "full")
-                return Line("NO PLACE CAME FREE", "THE WAITING LIST IS CLOSED." + back, -1);
+                return Line("NO PLACE CAME FREE", c.Began ? back.Trim() : "THE WAITING LIST IS CLOSED." + back, -1);
+            if (c.Began)
+                return Line(c.Phase == RUN ? "THIS CUP IS RUNNING" : "THIS CUP IS OVER", "");
             if (c.Left > 0)
                 return Line(PlacesText(c), c.Phase == SIGN ? GStr.Format("CHECK IN FROM %s TO %s", TimeText(v.Check), TimeText(v.Close)) : "WHO SIGNS UP NOW IS CHECKED IN.");
             return Line("FULL", c.Phase != SET && c.Waiting < WAITING_MAX ? GStr.Format("%d ON THE WAITING LIST", c.Waiting) : "NO PLACE IS LEFT.");
@@ -336,7 +339,7 @@ namespace WolfArena.Server
                     return Line("CHECK IN NOW", GStr.Format("UNTIL %s, OR YOUR PLACE GOES TO THE WAITING LIST.", TimeText(v.Close)));
                 case CHECK:
                 case SET:
-                    return Line("CHECKED IN", GStr.Format("THE CUP STARTS AT %s. STAY IN THE GAME.", TimeText(c.Start)), 1);
+                    return Line("CHECKED IN", GStr.Format("THE CUP STARTS AT %s. STAY IN THE MENU: WE CALL YOU HERE.", TimeText(c.Start)), 1);
                 case RUN when v.Next != null:
                     if (v.Next.Playing)
                         return Line("YOUR MATCH IS ON: " + v.Next.Vs, "PLAY TAKES YOU BACK INTO IT.", 1);

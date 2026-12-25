@@ -63,9 +63,11 @@
 //            yours: fighter.gd perform_shot's drawing in two parts, for the room's word of it is 115 to 200 ms away.
 //            On the input tick it goes out on (the prediction fires it: MatchClient.ShotPredicted, TellPredicted, Step)
 //            MatchControls.OwnShot (the recoil kept, the HUD's noise clock), the model's kick, the tracer down the line it was
-//            aimed along, the flash, the sound at -1 dB; the fists' jab and swish. With the SHOT what the room alone
+//            aimed along, the flash, the sound at -1 dB; the dust and the sound of the map it meets, when nobody seen
+//            stands in its cone before it (WallAnswers); the fists' jab and swish. With the SHOT what the room alone
 //            knows: the spark on a fighter with the player's red splash, a head's in yellow (its HITs come just before
-//            it), the shield's hit on a wall, the impact on the map; the fists' spark and hit. One the room never made:
+//            it), the shield's hit on a wall, the hole in the map (and its dust and sound, if they waited); the fists'
+//            spark and hit. One the room never made:
 //            what its kick left in the aim goes again (TellRefusedShot). One it made that was not shown (no prediction, or
 //            the prediction had none there): all of it with the SHOT. A shotgun's other pellets, which the SHOT does not
 //            tell, are drawn in this phone's own cone round the line of the shot's own input tick (OtherPellets, ShotLine):
@@ -149,7 +151,7 @@ namespace WolfArena.Game.Online
         const float HEAD_MARK_M = 0.2f;
         /// A fighter's body round its axis for the pellets only this phone draws (OtherPellets), metres, looked at in
         /// BODY_STEPS places from the feet to the head.
-        const float BODY_M = 0.3f;
+        const float BODY_M = 0.3f, ASIDE_M = 0.25f;
         const int BODY_STEPS = 6;
         readonly Pcg32 pelletRng = new Pcg32();
         /// combat.js: how fast a kick settles once the gun is quiet (1 - exp(-9 dt)); what a refused shot's left in the aim
@@ -167,6 +169,7 @@ namespace WolfArena.Game.Online
             public double Spread;           // its cone, degrees
             public Vector3 Muzzle, Eye, Aim;
             public ulong Pellets;           // pelletRng's place before them
+            public bool Dusted;             // the wall answered it at once (WallAnswers): the room's word adds the holes alone
         }
 
         const int Ids = 256;
@@ -976,13 +979,8 @@ namespace WolfArena.Game.Online
             bool fight = v.Phase == MatchPhase.Fight;
             zoneWarning = fight && closes ? ArenaRules.ZoneWarning(e, quiet) : "";
             sounds.Flood(zoneWarning.Length != 0, RoundRules.STAGE1_S - e);
-            if (fight && closes && zoneState == "stationary" && state != "stationary")
-            {
-                if (!quiet)
-                    Hud?.ShowCenter(ArenaRules.FloodComes, 1.6f, Arena.FloodTeal, 64);
-                if (e < RoundRules.STAGE1_S + 2.0)          // (not for who comes back into a round whose flood came long ago)
-                    Play(WaterSounds.HORN, WaterSounds.HORN_DB);
-            }
+            if (fight && closes && zoneState == "stationary" && state != "stationary" && e < RoundRules.STAGE1_S + 2.0)
+                Play(WaterSounds.HORN, WaterSounds.HORN_DB);        // (not for who comes back into a round whose flood came long ago)
             zoneState = state;
             if (fought && zoneWall != null)
             {
@@ -1128,7 +1126,9 @@ namespace WolfArena.Game.Online
             if (e.What == ShotWhat.Map || e.What == ShotWhat.Wall)
             {
                 Vector3 normal = SurfaceAt(muzzle, end, out Collider col);
-                Effects.Impact(this, end, normal, muzzle);
+                Effects.Impact(this, end, normal, muzzle, d.Pellets > 1);
+                if (d.Pellets > 1)
+                    Effects.BlastCloud(this, end, normal, end);
                 Effects.ImpactSound(this, end, col);
             }
             NearMiss(f, end, e.What == ShotWhat.Fighter);
@@ -1195,9 +1195,10 @@ namespace WolfArena.Game.Online
             }
         }
 
-        // perform_shot's and _melee's drawing of your own shot as far as it is the shooter's alone: whom and what it met is the
-        // room's to say. Its bullet goes down the middle of its cone here (the room draws the spread: no nearer guess of
-        // the true end), a shotgun's other pellets where their marks will be (OtherPellets).
+        // perform_shot's and _melee's drawing of your own shot as far as it is the shooter's alone: whom it met is the room's to
+        // say. Its bullet goes down the middle of its cone here (the room draws the spread: no nearer guess of the true end), a
+        // shotgun's other pellets where their marks will be (OtherPellets). A wall with nobody before it answers in the same picture
+        // (WallAnswers): its dust and its sound do not wait for the room.
         void DrawOwnShot(ref OwnShown o)
         {
             o.Waits = false;
@@ -1215,6 +1216,7 @@ namespace WolfArena.Game.Online
             o.Aim = me.AimForward;
             o.Eye = ShotLine(true, in o.Shot.Line, me, ref o.Aim);
             o.Pellets = pelletRng.State;
+            o.Dusted = false;
             float reach = Reach(d);
             GVec3 cone = GodotSpace.ToGodot(o.Aim);
             for (int i = 0; i < d.Pellets; i++)
@@ -1222,10 +1224,52 @@ namespace WolfArena.Game.Online
                 Vector3 dir = i == 0 ? o.Aim : GodotSpace.ToUnity(Weapons.SpreadDir(cone, o.Spread, pelletRng));
                 if (i % 3 != 0)
                     continue;
-                Pellet(o.Eye, dir, o.Muzzle, reach, out _, out Vector3 end);
+                bool met = Pellet(o.Eye, dir, o.Muzzle, reach, out RaycastHit at, out Vector3 end);
                 Effects.Tracer(this, o.Muzzle, end);
+                if (i == 0)
+                    o.Dusted = met && WallAnswers(d, o.Eye, o.Muzzle, end, o.Spread, in at);
+                else if (o.Dusted && met && at.collider.GetComponentInParent<ShieldWall>() == null)
+                    Effects.ImpactDust(this, end, at.normal, o.Muzzle, true);
             }
             Fire(me, d, o.Muzzle, o.Scoped);
+        }
+
+        // The middle of your shot's cone met the map at `at`, and nobody alive who is seen stands in the cone before it: what it throws
+        // up there and its sound now, in the picture of the flash. False: that waits for the room's word (a shield wall; somebody in the
+        // way, whom only the room can say it hit or missed).
+        bool WallAnswers(OnlineGun d, Vector3 eye, Vector3 muzzle, Vector3 end, double spread, in RaycastHit at)
+        {
+            if (at.collider.GetComponentInParent<ShieldWall>() != null)
+                return false;
+            float opens = Mathf.Tan((float)spread * Mathf.Deg2Rad);
+            for (int i = 0; i < fighters.Count; i++)
+                if (fighters[i] is OnlineFighterView f && f != player && f.Shown && f.Alive && (InTheCone(f, eye, end, opens) || InTheCone(f, muzzle, end, opens)))
+                    return false;
+            bool many = d.Pellets > 1;
+            Effects.ImpactDust(this, end, at.normal, muzzle, many);
+            if (many)
+                Effects.BlastCloud(this, end, at.normal, end);
+            Effects.ImpactSound(this, end, at.collider);
+            return true;
+        }
+
+        // Whether fighter `f` as he is drawn stands in the cone from `from` to `end` that opens by `opens` a metre, or so near it
+        // (ASIDE_M) that the room may have him in it.
+        static bool InTheCone(OnlineFighterView f, Vector3 from, Vector3 end, float opens)
+        {
+            Vector3 line = end - from, top = f.HeadPosition, foot = f.FeetMiddle;
+            float len = line.magnitude;
+            if (len < 0.01f)
+                return false;
+            line /= len;
+            for (int k = 0; k <= BODY_STEPS; k++)
+            {
+                Vector3 p = Vector3.LerpUnclamped(foot, top, (float)k / BODY_STEPS) - from;
+                float along = Vector3.Dot(p, line);
+                if (along > 0f && along < len + BODY_M && (p - line * along).magnitude < BODY_M + ASIDE_M + opens * along)
+                    return true;
+            }
+            return false;
         }
 
         OnlineFighterView Me => player ?? FighterAt(View != null ? View.Slot : -1);
@@ -1288,6 +1332,8 @@ namespace WolfArena.Game.Online
             if (!shown)
                 Effects.Tracer(this, muzzle, end);
             Vector3 back = (muzzle - end).normalized;
+            bool dusted = shown && ownShown[k].Dusted;
+            var blast = new Effects.Blast();
             switch (e.What)
             {
                 case ShotWhat.Fighter:
@@ -1298,7 +1344,13 @@ namespace WolfArena.Game.Online
                     break;
                 case ShotWhat.Map:
                     Vector3 normal = SurfaceAt(muzzle, end, out Collider col);
-                    Effects.Impact(this, end, normal, muzzle);
+                    if (dusted)
+                    {
+                        Effects.ImpactHole(this, end, normal);
+                        break;
+                    }
+                    Effects.Impact(this, end, normal, muzzle, d.Pellets > 1);
+                    blast.Add(end, normal);
                     Effects.ImpactSound(this, end, col);
                     break;
             }
@@ -1307,22 +1359,24 @@ namespace WolfArena.Game.Online
                 ref readonly OwnShown o = ref ownShown[k];
                 ulong next = pelletRng.State;
                 pelletRng.State = o.Pellets;
-                OtherPellets(in e, d, o.Eye, muzzle, o.Aim, o.Spread, false);
+                OtherPellets(in e, d, o.Eye, muzzle, o.Aim, o.Spread, false, dusted, ref blast);
                 pelletRng.State = next;
                 return;
             }
             MatchShotLine line = default;
             bool known = Client?.Own.Prediction?.ShotAt(seq, out line) ?? false;
             Vector3 eye = ShotLine(known, in line, me, ref aim);
-            OtherPellets(in e, d, eye, muzzle, aim, spread, true);
+            OtherPellets(in e, d, eye, muzzle, aim, spread, true, false, ref blast);
             Fire(me, d, muzzle, scoped);
         }
 
         // perform_shot's other pellets: a SHOT tells the first one's end alone, so your shotgun's others are drawn where
         // this phone's own cone round the shot's line lands them (every third's tracer unless it was shown already, each one's
         // mark). A picture only: whom they hit and for how much is the room's (HIT). A fighter this shot's HITs name stops those
-        // that pass through it.
-        void OtherPellets(in MatchShot e, OnlineGun d, Vector3 eye, Vector3 muzzle, Vector3 aim, double spread, bool tracers)
+        // that pass through it. `dusted`: the wall answered already, only their holes are left to come; else its one cloud comes now,
+        // with `blast` the first pellet's part of it.
+        void OtherPellets(in MatchShot e, OnlineGun d, Vector3 eye, Vector3 muzzle, Vector3 aim, double spread, bool tracers, bool dusted,
+            ref Effects.Blast blast)
         {
             OnlineFighterView f = headTick == e.Tick || bodyTick == e.Tick ? FighterAt(hitSlot) : null;
             GVec3 cone = GodotSpace.ToGodot(aim);
@@ -1339,9 +1393,16 @@ namespace WolfArena.Game.Online
                     Effects.HitSpark(this, end, -dir, head && headTick == e.Tick, true);
                 else if (met && at.collider.GetComponentInParent<ShieldWall>() != null)
                     Effects.ShieldHit(this, end, at.normal);
+                else if (met && dusted)
+                    Effects.ImpactHole(this, end, at.normal);
                 else if (met)
-                    Effects.Impact(this, end, at.normal, muzzle);
+                {
+                    Effects.Impact(this, end, at.normal, muzzle, true);
+                    blast.Add(end, at.normal);
+                }
             }
+            if (d.Pellets > 1 && !dusted)
+                blast.Cloud(this);
         }
 
         // where a pellet that starts at `eye` along `dir` ends on the map or a wall (`at`), or at its reach (false); cover

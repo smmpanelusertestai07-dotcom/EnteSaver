@@ -1495,6 +1495,7 @@ ROUND 8 - THE MATCH
 - RoundRules: zone_start_for(map_rect, fallback, online) = 0.58 x the diagonal in training
   (Arena.zone_start_radius); online (cloud or local) the map's own MapBuilder.ZONE_START_R, as on
   1.9.x (each phone works out the zone itself and no app version travels; tests/sync_check.gd);
+  the Unity game and its match server start it just beyond the hall's farthest floor (MATCH_SERVER.txt);
   the match's end: MATCH_BAND_AT 2.5, VICTORY_WORD_AT 3.3, VICTORY_WORD_S 1.5, VICTORY_TOP_AT,
   RESULTS_WIN_AT 6.0, RESULTS_LOSS_AFTER 1.6; results_at(won), match_end_step(t, won): beat, band,
   (a win:) word, top, results. Arena.results_delay() = results_at(hud.result_won()). The break's

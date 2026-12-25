@@ -310,7 +310,7 @@ namespace WolfArena.Game.Tests
             Assert.That(p.Stance, Is.EqualTo((int)MotionStance.Stand));
             Assert.That(mate.Motion.Stance, Is.EqualTo(MotionStance.Stand), "the knocked one standing");
             Assert.That(Frozen(p), Is.False, "the prep: the player free");
-            Assert.That(Frozen(mate), Is.True, "the bots frozen");
+            Assert.That(((Bot)mate).Waiting && mate.HoldFire, Is.True, "the bots wait for the doors");
             Assert.That(hud.Calls, Does.Contain("MatchOver false"));
             Assert.That(Marked("round 2"), Is.True);
             Assert.That(foe.Deaths, Is.EqualTo(1), "the stats carry over");

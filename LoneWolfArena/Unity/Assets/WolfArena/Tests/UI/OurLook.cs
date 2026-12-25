@@ -138,7 +138,7 @@ namespace WolfArena.UI.Tests
             { "DMG_HEAD", (new Color(0.898f, 0.224f, 0.208f), Palette.Danger) },
             { "FEED_HEAD", (new Color(1f, 0.6f, 0.18f), Palette.Bad) },
             // plain words, numbers and the health line
-            { "DMG_BODY", (new Color(0.93f, 0.86f, 0.36f), Palette.Text) },
+            { "DMG_BODY", (new Color(0.93f, 0.86f, 0.36f), new Color32(0xFF, 0xCC, 0x33, 0xFF)) },
             { "FEED_ELIM", (new Color(0.85f, 0.78f, 0.32f), Palette.Gold) },
             { "HP_WHITE", (new Color(0.933f, 0.886f, 0.851f), new Color(0.949f, 0.965f, 0.961f)) },
             // the grounds over the match

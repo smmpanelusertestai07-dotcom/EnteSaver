@@ -121,7 +121,7 @@ namespace WolfArena.Game.Online
         double reloadFull;
         int lastWalls, lastFrags, lastMedkits;
         GDict kitAtDeath = new GDict();
-        bool onTarget;
+        bool onTarget, scopeRed;
         // the grenade's arc: one array per length, made once
         readonly Vector3[][] arcs = new Vector3[ArcSteps + 2][];
         readonly Vector3[] arcWork = new Vector3[ArcSteps + 2];
@@ -763,7 +763,7 @@ namespace WolfArena.Game.Online
         }
 
         /// use_medkit(): the item away; HEAL stops a heal going on, or starts one (start_heal: a med kit, HP to heal, up,
-        /// not reviving: the sight comes down and the sprint ends).
+        /// not reviving, on dry ground: the sight comes down and the sprint ends).
         public void UseMedkit()
         {
             if (!On)
@@ -777,6 +777,8 @@ namespace WolfArena.Game.Online
             MatchSelf me = Me;
             if (Medkits <= 0 || me.Hp >= HpMax() || !Alive || Knocked || Reviving)
                 return;
+            if (View != null && !View.InZone(me.X, me.Z, me.Tick))
+                return;                     // (in the water outside the zone the room gives none: combat.js useMedkit)
             ads = false;
             scopeHold = false;
             SetHeld(ref Session.Wish, MatchButtons.Sprint, false);
@@ -1080,8 +1082,9 @@ namespace WolfArena.Game.Online
         public int Shields => HasMe ? Me.Walls : 0;
         public int Grenades => HasMe ? Me.Frags : 0;
         public string ReadyItem => readyItem;
-        /// The HUD's red crosshair: on an enemy, or FIRE would catch one now (the help: MatchControls.Assist.cs).
-        public bool CrosshairOnTarget => onTarget || (!Feel.OldHelp && help.PullReady);
+        /// The HUD's red crosshair: on an enemy, or FIRE would catch one now (the help: MatchControls.Assist.cs). In a sniper's
+        /// scope: the bullet hits (AimHelp.ScopeRed; the room gives a scoped shot no help).
+        public bool CrosshairOnTarget => IsScoped() ? scopeRed : onTarget || (!Feel.OldHelp && help.PullReady);
         public bool CrosshairBlocked => cover.Blocked && Alive;
         public Vector3 CrosshairBlockedAt => cover.At;
 

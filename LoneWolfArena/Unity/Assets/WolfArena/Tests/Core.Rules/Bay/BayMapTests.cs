@@ -176,6 +176,49 @@ namespace WolfArena.Core.Rules.Bay.Tests
             return top;
         }
 
+        /// <summary>The shore is many pieces of land side by side, and between two of them there is no slit: nowhere does the ground fall by more
+        /// than a metre and stand as high as before two steps farther.</summary>
+        [Test]
+        public void TheShoreIsOnePieceOfLand()
+        {
+            const float CELL = 0.2f, SHORE = 150f;
+            const int N = (int)(2f * BayMap.HALF / CELL), ACROSS = 4;
+            var top = new float[N * N];
+            Array.Fill(top, -9f);
+            foreach (BayShape g in Map().Shapes)
+            {
+                if ((g.Flags & (BayShape.GROUND | BayShape.SOLID)) != (BayShape.GROUND | BayShape.SOLID))
+                    continue;
+                float cos = MathF.Cos(g.Yaw), sin = MathF.Sin(g.Yaw), lean = MathF.Cos(g.Pitch), rise = MathF.Tan(g.Pitch), r = g.Hx * lean * Math.Abs(cos) + g.Hz * Math.Abs(sin),
+                    s = g.Hx * lean * Math.Abs(sin) + g.Hz * Math.Abs(cos);
+                if (Math.Abs(g.Cx) + r < SHORE && Math.Abs(g.Cz) + s < SHORE)
+                    continue;
+                int x0 = Cell(g.Cx - r), x1 = Cell(g.Cx + r), z1 = Cell(g.Cz + s);
+                for (int j = Cell(g.Cz - s); j <= z1; j++)
+                    for (int i = x0; i <= x1; i++)
+                    {
+                        float dx = (i + 0.5f) * CELL - BayMap.HALF - g.Cx, dz = (j + 0.5f) * CELL - BayMap.HALF - g.Cz, u = dx * cos - dz * sin, v = dx * sin + dz * cos;
+                        if (Math.Abs(u) <= g.Hx * lean && Math.Abs(v) <= g.Hz)
+                            top[j * N + i] = Math.Max(top[j * N + i], g.Cy + g.Hy * lean + u * rise);
+                    }
+            }
+            for (int j = ACROSS; j < N - ACROSS; j++)
+                for (int i = ACROSS; i < N - ACROSS; i++)
+                {
+                    float x = (i + 0.5f) * CELL - BayMap.HALF, z = (j + 0.5f) * CELL - BayMap.HALF, y = top[j * N + i];
+                    if (y > 3.6f || Math.Max(Math.Abs(x), Math.Abs(z)) < SHORE)
+                        continue;
+                    foreach (int step in new[] { 1, N, N + 1, N - 1 })
+                        for (int k = 1; k <= ACROSS; k++)
+                        {
+                            float a = top[j * N + i - k * step], b = top[j * N + i + k * step];
+                            Assert.IsFalse(Math.Min(a, b) > 4.6f && Math.Min(a, b) < 4.9f && Math.Max(a, b) < 5.5f, "a slit in the shore at " + x + ", " + z + ": " + y + " between " + a + " and " + b);
+                        }
+                }
+
+            static int Cell(float at) => Math.Clamp((int)((at + BayMap.HALF) / CELL), 0, N - 1);
+        }
+
         [Test]
         public void EveryPointOfTheWaysIsReachedFromTheFirst()
         {
@@ -251,23 +294,46 @@ namespace WolfArena.Core.Rules.Bay.Tests
         {
             BayMap m = Map();
             MotionWorld w = m.NewWorld();
-            var blocked = new System.Text.StringBuilder();
-            foreach (BaySpot l in m.Landings)                                 // straight inland, up the stairs, to the wall behind the road
+            System.Text.StringBuilder blocked = new(), line = new();
+            foreach (BaySpot l in m.Landings)                                 // straight on from the boat: the stairs, the road, the wall, and down behind it
             {
-                var s = Run(w, l.X, l.Y + .05f, l.Z, l.Yaw + Math.PI, 60 * 7);
-                float up = s.Position.y;
-                for (int i = 0; i < 60 * 3 && up < 7.9f; i++)
+                var s = Run(w, l.X, l.Y + .05f, l.Z, l.Yaw + Math.PI, 1);
+                float high = 0f;
+                int i = 0;
+                for (; i < 60 * 16 && !(high > 9.8f && s.Position.y < 7f && m.FieldAt(s.Position.x, s.Position.z) >= 0); i++)
                 {
                     s = FighterMotion.Step(s, w);
-                    up = s.Position.y;
+                    high = Math.Max(high, s.Position.y);
                 }
-                if (up < 7.9f)
-                    blocked.Append(l.X).Append(", ").Append(l.Z).Append(" ends at ").Append(s.Position.x).Append(", ").Append(s.Position.y).Append(", ").Append(s.Position.z).Append("; ");
+                line.Append(m.PlaceAt(s.Position.x, s.Position.z)).Append(' ').Append((i / 60f).ToString("0.0")).Append(" s, ");
+                if (i == 60 * 16)
+                    blocked.Append(l.X).Append(", ").Append(l.Z).Append(" ends at ").Append(s.Position.x).Append(", ").Append(s.Position.y).Append(", ").Append(s.Position.z).Append(", at most ").Append(high).Append(" high; ");
             }
-            Assert.AreEqual("", blocked.ToString(), "the ways up from the boats");
+            TestContext.WriteLine(line);
+            Assert.AreEqual("", blocked.ToString(), "the straight ways from the boats");
             var over = Run(w, KILN_ROAD.x, 8.05f, KILN_ROAD.y, KILN_YAW, 60 * 5);     // over the wall into BRICK FIELD
             Assert.AreEqual("BRICK FIELD", m.PlaceAt(over.Position.x, over.Position.z));
             Assert.AreEqual(2f, over.Position.y, .3f, "the way into the place is blocked at " + over.Position.x + ", " + over.Position.z);
+        }
+
+        [Test]
+        public void WhereTheRiverStopsHimAManSeesWhy()
+        {
+            BayMap m = Map();
+            MotionWorld w = m.NewWorld();
+            foreach (BaySpot l in m.Landings)                                 // from the boat out into the river, until he goes no farther
+            {
+                var s = Run(w, l.X, l.Y + .05f, l.Z, l.Yaw, 1);
+                float End() => Math.Max(Math.Abs(s.Position.x), Math.Abs(s.Position.z));
+                for (int i = 0; i < 60 * 9 && End() < BayMap.HALF - 1.2f; i++)
+                    s = FighterMotion.Step(s, w);
+                float x = s.Position.x, z = s.Position.z;
+                Assert.GreaterOrEqual(End(), BayMap.HALF - 1.2f, "something else stops him at " + x + ", " + z);
+                Assert.IsTrue(Array.Exists(m.Shapes, q => q.Form == BayForm.Sign && q.Cy > 2f && Math.Abs(q.Cx - x) + Math.Abs(q.Cz - z) < 9f), "no board tells why at " + x + ", " + z);
+            }
+            for (float a = -BayMap.HALF + 1f; a < BayMap.HALF; a += 1f)        // and all along the edge stand stakes with ropes
+                foreach (var (x, z) in new[] { (a, -BayMap.HALF), (a, BayMap.HALF), (-BayMap.HALF, a), (BayMap.HALF, a) })
+                    Assert.IsTrue(Array.Exists(m.Shapes, q => q.Form == BayForm.Post && (q.Flags & BayShape.SOLID) == 0 && Math.Abs(q.Cx - x) + Math.Abs(q.Cz - z) < 4.6f), "nothing to see at the edge at " + x + ", " + z);
         }
 
         [Test]
@@ -369,6 +435,49 @@ namespace WolfArena.Core.Rules.Bay.Tests
                 return false;
             s.Axes(out var x, out var y, out var z);
             return Math.Abs(dx * x.x + dy * x.y + dz * x.z) < s.Hx + 0.003f && Math.Abs(dx * y.x + dy * y.y + dz * y.z) < s.Hy + 0.003f && Math.Abs(dx * z.x + dy * z.y + dz * z.z) < s.Hz + 0.003f;
+        }
+
+        const int STAIRS = 16;                                   // the grain of stone stairs
+
+        [Test]
+        public void StoneStairsLieOpenAndLeadOutOfEveryCanal()
+        {
+            BayMap m = Map();
+            MotionWorld w = m.NewWorld();
+            var solid = Array.FindAll(m.Shapes, s => s.Form == BayForm.Box && (s.Flags & (BayShape.SOLID | BayShape.HIDDEN)) == BayShape.SOLID);
+            var wrong = new System.Text.StringBuilder();
+            int river = 0, canal = 0;
+            foreach (BayShape s in solid)
+            {
+                if (s.Layer != STAIRS)
+                    continue;
+                s.Axes(out var x, out var y, out var z);
+                if (Math.Abs(s.Hz - 1.6f) < 0.01f)                 // up from a pier, up to the ring road: no earth and no grass of the bank lies on them
+                {
+                    river++;
+                    for (float a = -0.8f; a < 0.96f; a += 0.25f)
+                        for (float b = -0.9f; b < 1f; b += 0.45f)
+                        {
+                            var at = new GVec3(s.Cx + x.x * s.Hx * a + y.x * s.Hy + z.x * s.Hz * b, s.Cy + x.y * s.Hx * a + y.y * s.Hy + 0.012f, s.Cz + x.z * s.Hx * a + y.z * s.Hy + z.z * s.Hz * b);
+                            bool foot = at.y < 1.75f || at.y > 4.4f && at.y < 5.05f;       // (its first step comes out of the ground)
+                            if (!foot && Array.Exists(solid, o => (o.Layer == 6 || o.Layer == 7) && Holds(o, at)))
+                                wrong.Append("under the ground at ").Append(at.x).Append(", ").Append(at.z).Append("; ");
+                        }
+                }
+                else if (Math.Abs(s.Hz - 1f) < 0.01f)              // out of a canal: whoever stands in the water walks up to the path
+                {
+                    canal++;
+                    float up = x.y > 0f ? 1f : -1f, dx = x.x * up, dz = x.z * up, far = s.Hx + 0.8f;
+                    var man = Run(w, s.Cx - dx * far, 4.45f, s.Cz - dz * far, Math.Atan2(-dx, -dz), 30);
+                    for (int i = 0; i < 150 && man.Position.y < 7.9f; i++)
+                        man = FighterMotion.Step(man, w);
+                    if (man.Position.y < 7.9f)
+                        wrong.Append("nobody gets out at ").Append(s.Cx).Append(", ").Append(s.Cz).Append(" (").Append(man.Position.y).Append("); ");
+                }
+            }
+            Assert.AreEqual("", wrong.ToString());
+            Assert.GreaterOrEqual(river, 40);
+            Assert.GreaterOrEqual(canal, 22, "two a canal, and at most two sides without room for one");
         }
 
         static readonly GVec2 KILN_ROAD = new GVec2(125.58f, -144.05f);        // on the ring road before the eastern of the two ways into BRICK FIELD

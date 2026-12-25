@@ -157,7 +157,8 @@ namespace WolfArena.Core.Rules.Map
             PIECES = pieces.ToArray();
             COVER = cover.ToArray();
             Data = new MapData(Maps.CoachShed, MAP_NAME, HX, HZ, new GVec3(-23f, 0f, AL_Z), -Math.PI * 0.5, new GVec3(23f, 0f, -AL_Z),
-                Math.PI * 0.5, new GVec3(0f, 0f, 0f), ZONE_START_R, new GRect2(-27.6f, -14.6f, 55.2f, 29.2f), BOXES, COVER);
+                Math.PI * 0.5, new GVec3(0f, 0f, 0f), ZONE_START_R, new GRect2(-27.6f, -14.6f, 55.2f, 29.2f), BOXES, COVER,
+                new[] { new GVec3(0f, 0f, -9.1f), new GVec3(0f, DECK, 0f), new GVec3(0f, 0f, 8.9f) });
 
             void Add(MapBox b, ShedPiece kind)
             {

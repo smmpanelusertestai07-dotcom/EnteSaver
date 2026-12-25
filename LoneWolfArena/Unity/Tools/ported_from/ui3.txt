@@ -111,5 +111,6 @@ What six players of a test app saw (25 December):
       the right column touch it.
   Tests: Tests/UI/HowToPlayTests.cs (NothingOfThePageTouchesItsBar).
   HALL  scripts/lobby.gd MODE_ART                     Lobby.SHED_ART: TRAINING GROUND in COACH SHED shows that hall on the mode page and on the lobby's
-      plate (Resources/Art/Look/practice_shed.jpg: a view of the game itself, coloured for the evening). Godot has one hall and one picture.
+      plate (Resources/Art/map/coach_shed/practice.jpg: a view of the game itself, coloured for the evening; it lies with its hall, so a
+      match elsewhere has no part of it in memory). Godot has one hall and one picture.
   Tests: Tests/UI/LobbyTests.cs (TheHallOfTheTrainingGroundIsPickedOnThePage), UiArtTests.cs.

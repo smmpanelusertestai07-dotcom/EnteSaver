@@ -27,6 +27,11 @@ NEW IN UNITY, no Godot source (the game's own look): THE LIGHT BEHIND HIS SHOULD
   shows it (its place, size, strength and turn: LobbyAura.LAYERS) is the first game's. Grey, 0.16 of white on average, its
   edges black, nothing of it before his face.
   Tests: Tests/Game/World/LobbyAuraTests.cs (TheWaveBreaksAboveHisShoulderAndLeavesHisFaceClear), Tests/UI/UiArtTests.cs (Differ).
+NEW IN UNITY, no Godot source (the game's own look): RUN, JUMP, CROUCH AND LIE DOWN ON THEIR BUTTONS
+  Resources/Art/Hud/stance_sprint.png, stance_jump.png, stance_crouch.png, stance_prone.png: a man in our hooded raincoat who faces
+  right with empty hands, and one mark that tells what he does: two strokes of speed, the arc he leaves the ground from, a small
+  arrow down, the water he lies over (Godot: a man with a rifle who faces left). Names, size (256 x 256) and places are the first
+  game's. Drawn by Tools/look/make_stances.py. Tests: Tests/UI/UiArtTests.cs (Differ), Tests/UI/Canvas/HudDrawTests.cs (OurIcons).
 NEW IN UNITY, no Godot source (the game's own look): THE BADGE OF AN ELIMINATION
   Resources/Art/Hud/badge_elim.png: a round dark plate with its upper left corner cut, the house's cut, and on it a muzzle
   flash of six spikes, vermilion with a white hot middle and a bite out of the flank of one; the first game has a tooth in a

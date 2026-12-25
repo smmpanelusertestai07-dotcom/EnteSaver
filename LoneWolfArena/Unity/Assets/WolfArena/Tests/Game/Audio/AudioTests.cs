@@ -787,6 +787,40 @@ namespace WolfArena.Game.Tests
             default(Sound3D).QueueFree();
         }
 
+        /// A reload that is done before its sound: no click, and no bolt that nobody pulls.
+        [Test]
+        public void A3DSoundThatIsToEndGoesQuietEvenlyAndIsFreed()
+        {
+            Ears(Vector3.zero, Quaternion.identity);
+            var reload = audio.PlayAt("reload_ar", new GVec3(0f, 0f, -12f));
+            var other = audio.PlayAt("heal", new GVec3(0f, 0f, -12f));
+            AudioSource source = audio.SourceOf(reload);
+            playing.Add(source);
+            audio.Tick(0.016);
+            float loud = source.volume, others = audio.SourceOf(other).volume;
+            Assert.That(loud, Is.InRange(0.1f, 0.95f), "(nearer it is as loud as a source goes, and its first step would not be heard)");
+            reload.FadeOut(0.05);
+            audio.Tick(0.02);
+            Assert.That(source.volume, Is.EqualTo(loud * 0.6f).Within(1e-4f));
+            reload.FadeOut(0.05);      // (again: it goes on as it was going)
+            audio.Tick(0.02);
+            Assert.That(source.volume, Is.EqualTo(loud * 0.2f).Within(1e-4f));
+            Assert.That(reload.Valid, Is.True);
+            audio.Tick(0.02);
+            Assert.That(reload.Valid, Is.False, "over: freed");
+            Assert.That(audio.SourceOf(other).volume, Is.EqualTo(others), "the others stay as loud");
+            reload.FadeOut(0.05);      // (nothing)
+            default(Sound3D).FadeOut(0.05);
+
+            // the voice is used again at its full loudness; no time to fade: at once
+            var next = audio.PlayAt("reload_ar", new GVec3(0f, 0f, -12f));
+            playing.Add(audio.SourceOf(next));
+            audio.Tick(0.016);
+            Assert.That(audio.SourceOf(next).volume, Is.EqualTo(loud).Within(1e-4f));
+            next.FadeOut(0.0);
+            Assert.That(next.Valid, Is.False);
+        }
+
         [Test]
         public void TheMusicFadesInFromMinus40DbOver1Point2Seconds()
         {

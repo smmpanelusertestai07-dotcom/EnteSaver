@@ -1,7 +1,8 @@
-// Guns lane: the page GUNS of the lobby: every gun of the game, one at a time, big and turning, with what it does in a fight, and
-// TRY IT: the training with that gun in hand, and back to it.
+// Guns lane: the page GUNS of the lobby: every gun of the game, one at a time, big and turning, with what it does in a fight;
+// MAKE IT MY GUN: the gun pick opens on it from then on; and TRY IT: the training with that gun in hand, and back to it.
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
@@ -16,18 +17,24 @@ namespace WolfArena.UI
     /// </summary>
     public sealed class GunsPage : VisualElement
     {
-        public const string NODE = "GunsPage", TITLE = "GUNS", TRY = "TRY IT", ROUNDS = "ROUNDS", ICON = "v_guns";
+        public const string NODE = "GunsPage", TITLE = "GUNS", TRY = "TRY IT", MAKE_MINE = "MAKE IT MY GUN", MINE = "MY GUN", ROUNDS = "ROUNDS", ICON = "v_guns";
+
+        /// <summary>The card of a gun that was just made one's own grows by so much and goes back, each way so long (s).</summary>
+        public const float POP = 0.08f;
+        public const double POP_S = 0.12;
 
         readonly Lobby lobby;
         readonly VisualElement inner;
         readonly GunWindow window;
         readonly Label gunName, advice, magazine, rounds;
-        readonly Canvas2D bars, facts;
-        readonly UiButton tryIt;
+        readonly Canvas2D bars, facts, mine;
+        readonly UiButton tryIt, makeMine;
         readonly List<UiButton> tabs = new List<UiButton>();
         readonly List<UiButton> cards = new List<UiButton>();
         List<string> guns = new List<string>();
         int columns = 2, group = -1;
+        UiButton popping;
+        double popped;
 
         /// <summary>The gun of the training that TRY IT started, "" for none: the next lobby opens the page on it, once (Lobby.Ready).
         /// </summary>
@@ -35,6 +42,9 @@ namespace WolfArena.UI
 
         /// <summary>The gun on the page.</summary>
         public string Gun { get; private set; } = "";
+
+        /// <summary>This player's own gun, the one the gun pick opens on: his last pick, or the one he made his own here.</summary>
+        public string Own { get; private set; }
 
         public GunView View { get; } = new GunView();
 
@@ -58,12 +68,13 @@ namespace WolfArena.UI
         static string LastPick()
         {
             string id = Services.TryGet<GameState>(out var game) ? game.Settings.Get("last_pick") as string : null;
-            return id != null && Weapons.GunIds().Contains(id) ? id : Weapons.DEFAULT_PICK;
+            return id != null && Weapons.PICKABLE.Contains(id) ? id : Weapons.DEFAULT_PICK;
         }
 
         GunsPage(Lobby lobby)
         {
             this.lobby = lobby;
+            Own = LastPick();
             name = NODE;
             UiKit.FullRect(this);
             var ground = new VisualElement { name = "PageBg", pickingMode = PickingMode.Ignore };
@@ -100,7 +111,12 @@ namespace WolfArena.UI
             rounds.text = ROUNDS;
             bars = Drawing("GunBars", ci => GunBars.Draw(ci, new Rect(Vector2.zero, bars.Size), GunFacts.For(Gun), columns, GunsLayout.BAR_ROW, 18));
             facts = Drawing("GunFacts", ci => GunFactsDraw.Draw(ci, new Rect(Vector2.zero, facts.Size), GunFacts.For(Gun)));
-            tryIt = UiKit.HeroButton(TRY, 30, new Vector2(GunsLayout.TRY_W, GunsLayout.TRY_H));
+            makeMine = UiKit.HeroButton(MAKE_MINE, 26, new Vector2(GunsLayout.MINE_LEAST, GunsLayout.TRY_H), "light");
+            makeMine.name = "GunMakeMine";
+            makeMine.Pressed += MakeMine;
+            inner.Add(makeMine);
+            mine = Drawing("GunMine", DrawMine);
+            tryIt = UiKit.HeroButton(TRY, 30, new Vector2(GunsLayout.TRY_LEAST, GunsLayout.TRY_H));
             tryIt.name = "GunTry";
             tryIt.Pressed += TryIt;
             inner.Add(tryIt);
@@ -153,7 +169,16 @@ namespace WolfArena.UI
                 lobby.RedrawOf(card);
             bars.QueueRedraw();
             facts.QueueRedraw();
+            ShowMine();
             View.Show(id);
+        }
+
+        // (the one on the hip is everybody's: no button for it)
+        void ShowMine()
+        {
+            bool own = string.Equals(Gun, Own, StringComparison.Ordinal);
+            makeMine.style.display = !own && Weapons.PICKABLE.Contains(Gun) ? DisplayStyle.Flex : DisplayStyle.None;
+            mine.style.display = own ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
         /// <summary>A class's tab: its first gun, or the one that is there when it is of this class.</summary>
@@ -163,6 +188,20 @@ namespace WolfArena.UI
                 Show(GunWords.GunsOf(k)[0]);
         }
 
+        /// <summary>MAKE IT MY GUN: the gun pick opens on this gun from now on (the setting last_pick, as a pick of a match keeps it), written
+        /// at once.</summary>
+        public void MakeMine()
+        {
+            if (string.Equals(Gun, Own, StringComparison.Ordinal) || !Weapons.PICKABLE.Contains(Gun) || !Services.TryGet(out GameState game))
+                return;
+            game.Settings["last_pick"] = Own = Gun;
+            game.PersistSettings();
+            ShowMine();
+            foreach (UiButton card in cards)
+                lobby.RedrawOf(card);
+            (popping, popped) = (cards[guns.IndexOf(Gun)], 0.0);
+        }
+
         /// <summary>TRY IT: the training with this gun in hand (Lobby.StartPractice says why not, when it may not start).</summary>
         public void TryIt() => lobby.StartPractice(Gun);
 
@@ -170,11 +209,27 @@ namespace WolfArena.UI
         public void Process(double delta)
         {
             tryIt.MarkDirtyRepaint();               // (its water moves)
+            makeMine.MarkDirtyRepaint();
+            if (popping != null)
+                Pop(delta);
             window.Process(delta);
             RenderTexture was = View.Film;
             View.Step(delta);
             if (View.Film != was)
                 window.MarkDirtyRepaint();
+        }
+
+        void Pop(double delta)
+        {
+            popped += delta;
+            if (popped >= POP_S * 2.0)
+            {
+                popping.style.scale = StyleKeyword.Null;
+                popping = null;
+                return;
+            }
+            float k = 1f + POP * (float)Math.Min(popped / POP_S, 2.0 - popped / POP_S);
+            popping.style.scale = new Scale(new Vector3(k, k, 1f));
         }
 
         // ------------------------------------------------------------------ its look
@@ -191,6 +246,33 @@ namespace WolfArena.UI
             HudDraw.Text(ci, Weapons.DefOrDefault(id).Name, new Vector2(r.center.x, r.yMax - 18f), 18, on ? UiKit.TEXT : UiKit.TEXT_DIM, 1, 0, "heavy");
             if (on)
                 ci.DrawRect(new Rect(r.x, r.yMax - 3f, r.width, 3f), UiKit.ACCENT_TOP);
+            if (string.Equals(id, Own, StringComparison.Ordinal))
+                DrawOwnCorner(ci, new Vector2(r.xMax, r.y));
+        }
+
+        /// <summary>One's own gun's card: the pages' teal corner with a tick (LobbyDialogs.DrawTickCorner), at the upper right: its name
+        /// stands at the foot.</summary>
+        public const float OWN_CORNER = 30f;
+
+        static readonly Vector2[] corner = new Vector2[3], tick = new Vector2[3];
+
+        static void DrawOwnCorner(ICanvas2D ci, Vector2 at)
+        {
+            corner[0] = at + new Vector2(-OWN_CORNER, 0f);
+            corner[1] = at;
+            corner[2] = at + new Vector2(0f, OWN_CORNER);
+            ci.DrawColoredPolygon(corner, UiKit.ACCENT);
+            LobbyPlate.DrawTick(ci, at + new Vector2(-OWN_CORNER, OWN_CORNER) * 0.31f, OWN_CORNER * 0.4f, UiKit.INK, tick);
+        }
+
+        // The place of MAKE IT MY GUN once it is: a dark plate that says so, and no button.
+        static void DrawMine(ICanvas2D ci)
+        {
+            var r = new Rect(Vector2.zero, ci.Size);
+            HudDraw.CutPlate(ci, r, 12.0, UiColor.WithAlpha(UiKit.TAB_DARK, 0.72f));
+            HudDraw.CutEdge(ci, new Rect(r.x + 1f, r.y + 1f, r.width - 2f, r.height - 2f), 12.0, UiColor.WithAlpha(UiKit.ACCENT_TOP, 0.55f), 2.0);
+            LobbyPlate.DrawTick(ci, r.center + new Vector2(-48f, 0f), 24f, UiKit.ACCENT_TOP, tick);
+            HudDraw.Text(ci, MINE, r.center + new Vector2(16f, 0f), 26, UiKit.TEXT, 1, 0, "heavy");
         }
 
         static readonly Dictionary<string, Texture2D> pictures = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
@@ -251,6 +333,8 @@ namespace WolfArena.UI
             Put(rounds, new Rect(at.Window.xMax - 74f, at.Name.y + 13f, 64f, 26f));
             Put(bars, at.Bars);
             Put(facts, at.Facts);
+            Put(makeMine, at.Mine);
+            Put(mine, at.Mine);
             Put(tryIt, at.Try);
         }
     }

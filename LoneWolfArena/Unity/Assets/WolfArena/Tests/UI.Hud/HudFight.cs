@@ -425,7 +425,7 @@ namespace WolfArena.UI.Hud.Tests
             if (At(39.4))
                 h.KnockBanner("BOT C");
             if (At(39.0))
-                h.NoRoom();
+                h.NoRoom("wall");
 
             // ---- 40 to 43: the zone shrinks, the player stands outside
             a.ZoneStateNow = In(40, 43) ? "shrinking" : T < 43.0 ? "stationary" : "closed";

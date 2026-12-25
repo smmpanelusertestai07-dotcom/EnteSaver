@@ -183,6 +183,7 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
     Tools/build_apk.sh [--release --version-code <n> --version-name <x.y.z>] <worktree> <out.apk>
     Tools/build_apk.sh --live-test --accounts <id>[,<id>...] <worktree> <out>-LIVETEST.apk
     Tools/build_apk.sh --test-world <file with the address> <worktree> <out>-TESTWORLD.apk
+    Tools/build_apk.sh --test-world <file with the address> --test-money <worktree> <out>-MONEY-TESTWORLD.apk
                                      the integrator's build and its checks (signer, package, ABIs,
                                      alignment in the zip and inside the libraries, permissions, no
                                      hardware a phone must have, the manifest with its backup, transfer
@@ -732,6 +733,20 @@ TEST-WORLD BUILD (the integrator's alone: online matches of two test phones on a
   Whoever has such an APK can read the address in it: our own test phones only, never the download site (its pack
   step refuses com.lonewolf.arena.world and a version name with TESTWORLD), and delete it with its world.
   A new address needs a new APK, and both phones the same one.
+  ITS SECOND KIND, WITH MONEY, for a world whose money parts are on (server/world/CLOUDFLARE.txt): the word --test-money
+  right after the file, and a file name that ends in -MONEY-TESTWORLD.apk (no other build's name holds MONEY):
+      UW_ENV=<env.sh> Tools/build_apk.sh --test-world <file> --test-money <worktree> <out>-MONEY-TESTWORLD.apk
+  Everything above holds for it too (the same app, so it takes the other kind's place on the phone) but this: it has one
+  define more, WA_TEST_WORLD_MONEY (BuildInfo.TestWorldMoneyDefine, ServerConfig.TestWorldMoney; never without the first:
+  the release mode, check_project.py and the compiler refuse it alone), and sends ITS OWN WORLD the money's calls as well
+  (TestWorldBuild.MoneyCalls and MoneyCall: the exact list; a ticket with a tid, a cup with an entry): COINS, PAY WITH
+  UPI, TRANSACTIONS, WITHDRAW, CUSTOM ROOM with an entry fee, the cups with one, the 18+ question where the world asks
+  it. Each part's switch is that world's word. What its players type stays out of the phone's log, as in a hardened APK
+  (QuietTextInputSetup; check_java_log looks). The coins are that world's test coins and nothing is paid out, BUT BUYING
+  TAKES REAL RUPEES (the payment service has no test payments): the COINS and the PAY page say so, WITHDRAW says that
+  nothing is paid out, and the banner is TEST WORLD: TEST COINS. Its version name ends in -MONEY-TESTWORLD, older than
+  every version of the game: such a world sets no paid_min_version. uwrun hands the choice to that build's Editor alone
+  (WA_TEST_WORLD_WITH_MONEY=1, from build_apk.sh; refused from the environment or env.sh).
 
 RULES IN SHORT
   - Work only in your own worktree and change files only under LoneWolfArena/Unity/. Never push: the

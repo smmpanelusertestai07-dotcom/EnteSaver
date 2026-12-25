@@ -54,6 +54,14 @@ const flag = (v) => (typeof v === 'boolean' ? yes(v) : no('true or false'));
 const VER_NAME_RE = /^\d{1,4}(\.\d{1,4}){1,3}$/;
 const verName = (v) => (v === '' || (typeof v === 'string' && VER_NAME_RE.test(v)) ? yes(v) : no('a version name such as 1.14.1, or nothing'));
 
+// '' (none) or up to DATES_MAX dates with commas or spaces between them: kept rising, each once, "2026-12-31, 2027-01-01"
+const DATES_MAX = 31;
+const isDate = (d) => /^20\d\d-\d\d-\d\d$/.test(d) && !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().startsWith(d);
+const dates = (v) => {
+  const list = typeof v === 'string' ? [...new Set(v.split(/[\s,]+/).filter(Boolean))].sort() : null;
+  return list && list.length <= DATES_MAX && list.every(isDate) ? yes(list.join(', ')) : no(`up to ${DATES_MAX} dates such as 2026-12-31, or nothing`);
+};
+
 // Whether the version a game gave at hello (accounts.ver: "1.14.1", or a version code, or "") is
 // `min` or newer, number by number ("1.14" = "1.14.0"). min '' : any game. Anything that is not a
 // version name (a code, nothing) is older than every min.
@@ -202,6 +210,10 @@ const SPEC = {
   // ticket, and the paid challenges of the Unity game); a match under way goes on either way. On by
   // default, and in cfg: a game can say it before its player searches
   match_open: [() => true, flag],
+  // MONSOON BAY against real players, off by default and in cfg: on, the game's MONSOON BAY looks for real players
+  // (mode 4, the map of its own: match/src/core/bay) and offers the match against bots after a while; off, it is the
+  // match against bots at once. The Node host must have the map open too (its MATCH_MAPS names 3)
+  bay_open: [() => false, flag],
   // the match server's matchmaking (match.js meetingOf): DUEL CHALLENGES FROM counts in quick
   // matches (FRIENDS: friends only; NOBODY: no search); off by default
   match_friends_only: [() => false, flag],
@@ -239,11 +251,15 @@ const SPEC = {
   // migration 0022 (wa-admin refuses to turn it on while a table of it is missing).
   support: [() => false, flag],
   // CUPS (cups.js), off by default: on, the game shows the cups the owner made and players sign up to them; off, the list
-  // answers 404 "off" and a cup under way goes on to its end. Needs migration 0026 (wa-admin refuses to turn it on while
+  // answers 404 "off" and a cup under way goes on to its end. Needs migrations 0026 and 0027 (wa-admin refuses to turn it on while
   // a table of it is missing). cups_paid: also cups with an entry. cup_house: the % a new cup keeps (0 to 30).
   cups: [() => false, flag],
   cups_paid: [() => false, flag],
   cup_house: [() => HOUSE, range(0, HOUSE_MAX)],
+  // the free cup of every evening, which the cron makes by itself (calendar.js), off by default; it needs `cups` too.
+  // calendar_skip: the dates in India without one
+  calendar: [() => false, flag],
+  calendar_skip: [() => '', dates],
   // the match server's round trips, read by wa-match itself (design/MATCH_SERVER.txt ROUND TRIPS):
   // counted by data centre, and the paid rooms' cap on a join's round trip (ms); off by default
   net_stats: [() => false, flag],
@@ -267,7 +283,7 @@ export const HIDDEN = Object.freeze([
   'withdraw_restore_wait_h', 'recovery_keyed', 'room_pass', 'match_friends_only',
   'paid_same_app', 'match_integrity_refuse', 'relay_exact_subs', 'relay_replay_check',
   'relay_signed_door', 'reserved_names', 'net_stats', 'paid_rtt_cap_ms', 'match_host', 'paid_rooms_day_max',
-  'paid_restore_wait_h', 'cups_paid', 'cup_house',
+  'paid_restore_wait_h', 'cups_paid', 'cup_house', 'calendar', 'calendar_skip',
 ]);
 
 // cfg without the HIDDEN keys: what GET /v1/status shows.
