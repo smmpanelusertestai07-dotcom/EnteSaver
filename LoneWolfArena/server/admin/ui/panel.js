@@ -2667,7 +2667,7 @@
     const first = await api('GET', 'cups', { view: v });
     if (!view.live()) return;
     if (!first.tables) {
-      view.show(emptyBox('cup', 'NOT READY YET', 'Apply the migrations 0026 and 0027 first: they make the tables of the cups.'));
+      view.show(emptyBox('cup', 'NOT READY YET', 'Apply the migrations 0026, 0027 and 0028 first: they make the tables of the cups.'));
       return;
     }
     const [list, more] = pager({

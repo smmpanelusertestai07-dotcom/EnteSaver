@@ -108,7 +108,7 @@ test('a host\'s report: who won, the rounds, a player who never came, a match th
 test('a cup as the owner makes it: what is allowed', () => {
   const now = T0;
   const good = { name: ' NIGHT CUP ', kind: 'league', start: now + HOUR, ends: now + 3 * HOUR, entry: 0, house: 10, least: 4, most: 24 };
-  assert.deepEqual(cupOf(good, now), { ...good, name: 'NIGHT CUP', award: '' });
+  assert.deepEqual(cupOf(good, now), { ...good, name: 'NIGHT CUP', award: '', team: 1 });
   assert.equal(cupOf({ ...good, kind: 'knockout', most: 8, ends: 5 }, now).ends, 0);
   for (const [k, o] of [['name', { name: '' }], ['kind', { kind: 'x' }], ['start', { start: now }], ['start', { start: 'soon' }], ['entry', { entry: 15 }], ['house', { house: 31 }],
     ['most', { most: 65 }], ['most', { kind: 'knockout', most: 12 }], ['least', { least: 25 }], ['least', { least: 1 }], ['ends', { ends: now + HOUR }]]) {

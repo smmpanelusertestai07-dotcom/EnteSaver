@@ -137,7 +137,7 @@ const CHECKED = {
   net_stats: (i) => ({ kind: i % 3 }),
   support_tickets: (i) => ({ topic: pick(['payment', 'withdraw', 'room', 'account', 'bug', 'privacy', 'idea', 'other'], i), state: pick(['open', 'answered', 'closed'], i) }),
   support_msgs: (i) => ({ who: pick(['me', 'team'], i) }),
-  cups: (i) => ({ kind: pick(['league', 'knockout'], i), award: pick(['', 'plate'], i), state: pick(['open', 'set', 'run', 'done', 'paid', 'off'], i), entry: pick([0, 10, 20, 50], i), house: i % 31, least: 2 + (i % 3), most: 8 }),
+  cups: (i) => ({ kind: pick(['league', 'knockout'], i), award: pick(['', 'plate'], i), team: pick([1, 4], i), state: pick(['open', 'set', 'run', 'done', 'paid', 'off'], i), entry: pick([0, 10, 20, 50], i), house: i % 31, least: 2 + (i % 3), most: 8 }),
   cup_players: (i) => ({ st: pick(['in', 'wait', 'left', 'out'], i), held: i % 2, hold: (i >> 1) % 2 }),
   cup_games: (i) => ({ host: pick(['cf', 'node'], i), state: pick(['call', 'play', 'done', 'void'], i), win: i % 4 === 0 ? null : (i % 3) - 1 }),
   cup_book: (i) => ({ kind: pick(['in', 'back', 'house', 'prize'], i) }),

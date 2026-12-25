@@ -283,7 +283,7 @@ test('SUPPORT is off by default and turns on only once migration 0022 is applied
   assert.equal((await settings(env, Date.now())).support, true);
 });
 
-test('CUPS is off by default and turns on only once migrations 0026 and 0027 are applied', async () => {
+test('CUPS is off by default and turns on only once migrations 0026 to 0028 are applied', async () => {
   clock.set(T0);
   const env = adminEnv({ TEST_MODE: 'false' }, {});
   const b = await loggedIn(env);

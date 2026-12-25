@@ -1,10 +1,10 @@
-CUPS: tournaments that run by themselves (server/src/cups.js, server/src/prize.js, migrations 0026_cups.sql and 0027_cup_prizes.sql)
-===========================================================================================================
+CUPS: tournaments that run by themselves (server/src/cups.js, server/src/prize.js, migrations 0026_cups.sql, 0027_cup_prizes.sql and 0028_cup_teams.sql)
+==============================================================================================================================
 Everything here is off until the owner turns it on. Three runtime settings (admin panel, SETTINGS):
   cups        the page CUPS in the game and its calls. Off: the list answers 404 "off"; a cup under way goes on to its end
   cups_paid   also cups with an entry (they need the paid rooms open too: features.paid, 18+, the least version)
   cup_house   the % a new cup keeps, 0 to 30 (10)
-A cup is 1 against 1. Coins are whole rupees of a player's wallet. A free cup moves no coin at all.
+A cup is 1 against 1, or 4 against 4 (TEAMS, below). Coins are whole rupees of a player's wallet. A free cup moves no coin at all.
 
 A CUP     a name, a kind, a start, an entry (0, 10, 20 or 50), the least and the most players, the part of the game,
           and what the winner gets besides coins: today only the honour (AWARDS in cups.js: a new one comes once the game shows it)
@@ -33,6 +33,22 @@ ITS LIFE
   off      called off: too few, nobody played, our own fault, or the owner. Everybody gets everything back, every part to
            the coins it came from, once
 
+TEAMS   a cup of 4 against 4 (cups.team). Nobody can make one before the game and the panel show it (TEAMS in cups.js). The team is
+  what a player is in a cup 1 against 1
+  the code   the first of a team signs up and gets its code (6 digits), three friends come with it, each with his own entry. Only
+             its own four see the code; everybody else knows a team by its first player
+  a place    has a team with its four: the one that has had them longest comes first. least, most and the waiting list count teams
+  LEAVE      (or a ban, or TAKE OUT) in the sign-up: he has his entry back, the others keep theirs in, lose the place and wait for
+             a new fourth. After the check-in closed nobody can come any more: the whole team is out, everybody has his entry back
+  check-in   all four, each for himself. A team that has not its four checked in is out when the check-in closes, entries back
+  the match  all eight are called; the room is made once all of them are at the door, or three minutes after the call with those
+             who are there if each side has one. The others have no seat in that match (their team plays without them). A side
+             with nobody there has lost. A side of the result is all its players taken together
+  one out    in a cup under way: the whole team is out with him, the entries stay in, the others move up
+  prizes     by the number of teams, as below, from all entries; a team's prize goes to its four in equal parts, the odd rupees one by
+             one to its first players
+  In a league one of the four says that they wait for a match, and all four are called.
+
 OUR OWN FAULT   a room that ended without a match although both came, or no report 25 minutes after a match began. A knock-out
   plays the match again, twice at most, then the cup is called off (the match for place 3 only: both have that place and share
   its prize, and the cup goes on). A league counts a broken match for nobody; with more broken matches
@@ -60,9 +76,10 @@ STEPS     whoever comes pushes a cup forward: a player's call, a match's report,
   that is cut off never happened.
 
 BOOK      cup_book, one row for every coin moved: in, back, house, prize. When a cup is over in = back + house + prize.
-  tools/check_cups.sql checks all of it. (tools/check_money.sql also reads a database without cups and so knows none: once a cup
-  had an entry, its coins_off is minus what the cups hold and what the game kept.) test/cup_money.test.mjs plays whole evenings,
-  every call made twice at the same moment, and reads both after every step.
+  tools/check_cups.sql checks all of it, for teams too (every row is one player's). (tools/check_money.sql also reads a database
+  without cups and so knows none: once a cup had an entry, its coins_off is minus what the cups hold and what the game kept.)
+  test/cup_money.test.mjs plays whole evenings, 1 against 1 and 4 against 4, every call made twice at the same moment, and reads
+  both after every step.
 
 HOW IT PAYS (server/src/prize.js; test/prize.test.mjs)
   in       the entries that were really taken
@@ -119,4 +136,8 @@ THE CALLS (every /v1 call is signed; each answer of a cup is its whole page)
                                 league's matches that count)
   GET  /v1/cup/<cid>            the page; in the tree `me` is his side of a match: 0, 1, or -1 (not his)
   POST /v1/cup/<cid>/join | leave | check | ready | stop
+                                (a cup of teams: cup.team 4, me.team {code, players: [{name, checked, me}]}, in players n: how many a team
+                                has; join {team: <code>} comes to a team, without it he makes one: 404 "code", 409 "team" it has its
+                                four, 409 "other" he is in another one)
   POST /v1/match/ticket {.., tid: <the match>, cup: true}   {wait, retry_ms} until both are there, then the seat, as in a paid room
+                                (teams: with n of 8 who are there; 409 "late": they began without him, next.without on the page)
