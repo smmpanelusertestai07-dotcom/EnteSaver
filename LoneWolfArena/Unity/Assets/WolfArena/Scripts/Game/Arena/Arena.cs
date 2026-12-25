@@ -407,8 +407,9 @@ namespace WolfArena.Game
         // OnFighterDied).
         void SpawnFighters(Camera camera)
         {
+            tryGun = TakeTryGun();
             if (TeamSpawnFighters(camera)) return;      // DUO / SQUAD (Arena.CreateTeam): Arena.Team.cs
-            string pick = LastPick();
+            string pick = tryGun.Length != 0 ? tryGun : LastPick();
             if (!Weapons.DEFS.ContainsKey(pick))
                 pick = Weapons.DEFAULT_PICK;
             Player = Player.Create(transform, camera, World);
@@ -528,11 +529,14 @@ namespace WolfArena.Game
             PickNote = "";
             botPickT = -1.0;
             repickOpen = false;                 // (a new prep: no panel of the dummy's CHANGE GUN is up)
-            string forced = pickRound && !Practice ? ForcedPick() : "";
+            string forced = pickRound && !Practice ? ForcedPick() : tryGun;
+            tryGun = "";                        // (once: the training's next prep starts with the panel)
             if (forced != "" && Weapons.DEFS.ContainsKey(forced))
             {
                 ApplyPick(forced);
                 PickNote = "WEAPON: " + Weapons.DEFS[forced].Name;
+                if (Practice)
+                    PickIsOver();               // (nothing to wait for: the gate opens as after a pick)
             }
             else if (pickRound)
             {
@@ -1213,6 +1217,19 @@ namespace WolfArena.Game
             Services.TryGet<GameState>(out var game) && game.Settings.TryGetValue("last_pick", out object v) && v is string id
                 ? id
                 : Weapons.DEFAULT_PICK;
+
+        // The gun the page GUNS wants to try (GameState.TryGun), taken once at the match's start: against the dummy it is in hand
+        // from the first prep on, without the pick panel, and never kept as this player's own pick. "": none, or one that is no gun.
+        string tryGun = "";
+
+        string TakeTryGun()
+        {
+            if (!Services.TryGet<GameState>(out var game))
+                return "";
+            string id = game.TryGun;
+            game.TryGun = "";
+            return Practice && Weapons.GunIds().Contains(id) ? id : "";
+        }
 
         // forced_pick(): a custom room's gun for this pick round without the pick panel (RoomRules.ForcedGun: its fixed gun
         // or one drawn), "" for the panel; offline the draw is the arena's _rng's (online the match's seed: Arena.Net.cs).
