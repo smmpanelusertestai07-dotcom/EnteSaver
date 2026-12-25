@@ -584,6 +584,8 @@ namespace WolfArena.UI.Hud
             if (player != null)
             {
                 player.CancelInput();
+                player.LookEnd();
+                player.EndFreeLook();
                 player.MoveDir = Vector2.zero;
                 if (sprintWanted)
                     player.SetSprint(false);

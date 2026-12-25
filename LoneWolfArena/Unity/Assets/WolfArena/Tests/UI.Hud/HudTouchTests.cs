@@ -533,6 +533,14 @@ namespace WolfArena.UI.Hud.Tests
             source.Up(0);
             Frame();
             Assert.That(player.Log, Is.EqualTo(new[] { "StartFreeLook", "AddFreeLook -4 3", "EndFreeLook" }));
+            // A panel opens while the eye is held: the lift no longer comes, so the look goes back with the other fingers.
+            Down(0, at);
+            Frame();
+            player.Log.Clear();
+            hud.ReleaseAll();
+            Assert.That(player.Log, Does.Contain("EndFreeLook").And.Contain("LookEnd"));
+            source.Up(0);
+            Frame();
             game.Settings["freelook_button"] = false;
             Assert.That(hud.WidgetAt(at), Is.Not.EqualTo("freelook"), "off in the settings: no button");
         }
