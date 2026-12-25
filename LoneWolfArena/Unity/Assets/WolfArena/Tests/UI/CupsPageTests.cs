@@ -220,6 +220,19 @@ namespace WolfArena.UI.Tests
             Assert.That(screen.Words(), Does.Contain("QUARTER-FINALS").And.Contain("SEMI-FINALS").And.Contain("FINAL").And.Contain("PLACE 3").And.Contain("FREE PASS"));
         }
 
+        [TestCase("paid_lost", "SEE THE TREE")]
+        [TestCase("paid_over", "SEE RESULT")]
+        [TestCase("free_over", "SEE RESULT")]
+        public void TheButtonToTheTableOrTheTreeIsThereOnlyWhileAnotherTabIsOpen(string sample, string word)
+        {
+            screen.Open(sample);
+            Assert.That((screen.Page.Tab, screen.Shown("CupAct")), Is.EqualTo((CupsPage.WHO, false)), "what it opens is open: a press would do nothing");
+            screen.Page.ShowTab(CupsPage.RULES);
+            Assert.That((screen.Shown("CupAct"), screen.Caption("CupAct")), Is.EqualTo((true, word)));
+            screen.Tap("CupAct");
+            Assert.That((screen.Page.Tab, screen.Shown("CupAct")), Is.EqualTo((CupsPage.WHO, false)));
+        }
+
         [Test]
         public void TheTwelveRulesAreNumbered()
         {

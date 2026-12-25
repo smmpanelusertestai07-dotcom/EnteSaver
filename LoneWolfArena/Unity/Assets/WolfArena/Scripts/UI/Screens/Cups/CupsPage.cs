@@ -526,6 +526,7 @@ namespace WolfArena.UI
         {
             Tab = tab;
             ShowContent();
+            ShowFoot();
         }
 
         void ShowContent()
@@ -618,7 +619,8 @@ namespace WolfArena.UI
             sub.text = note.Length != 0 ? note : line.Sub;
             sub.style.color = note.Length != 0 ? UiKit.BAD : UiKit.TEXT_DIM;
             UiLayout.SetVisible(sub, sub.text.Length != 0);
-            UiLayout.SetVisible(act, a != CupAct.None);
+            // (the table or the tree is open already: a button to it would do nothing)
+            UiLayout.SetVisible(act, a != CupAct.None && !(a == CupAct.See && Tab == WHO));
             UiKit.SetCaption(act, CupsRules.ActText(a, View));
             act.Disabled = stepping || a == CupAct.Waiting || a == CupAct.Stand;
             bool stop = at || looking;
