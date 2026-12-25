@@ -22,6 +22,12 @@ namespace WolfArena.Core.Rules.Motion
         public const int LayerShield = 8;
 
         /// <summary>
+        /// The low steps round a pallet (Map.MapSteps): under a fighter's feet alone, standing, crouched or running (its own
+        /// step's FighterMotion.Slide); no lying body, no push, no shot and no view meets them (the match server's world.js).
+        /// </summary>
+        public const int LayerStep = 16;
+
+        /// <summary>
         /// What a living fighter's body collides with here: fighter.gd's collision_mask (LAYER_WORLD | LAYER_BODY |
         /// LAYER_SHIELD) without the fighters themselves, which are not boxes (design/MATCH_SERVER.txt MOVEMENT): the
         /// fighters keep out of each other through their body rules (FighterBodies, Bodies).

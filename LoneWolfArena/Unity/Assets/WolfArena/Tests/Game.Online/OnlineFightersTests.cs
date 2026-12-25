@@ -1221,6 +1221,7 @@ namespace WolfArena.Game.Online.Tests
             string drawn = Model(1).Made;
             Assert.That(Array.IndexOf(CharacterModel.BundleIds, drawn), Is.GreaterThanOrEqualTo(0),
                 "team_arena.gd: BundleBody.pick_bot_bundle's outfit");
+            Assert.That(drawn, Is.Not.EqualTo("default"), "one that nobody of the match wears: the three others are in the first look");
             Frame();
             Frame();
             Assert.That(Model(1).Calls, Has.No.Member("ApplyBundle " + drawn).And.No.Member("ApplyBundle default"), "drawn once for the slot");

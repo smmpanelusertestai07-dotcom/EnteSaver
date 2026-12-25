@@ -2,6 +2,7 @@
 // (the hold's weight), the reload, the heal with the gun on the back, the change of guns over the back, the flinch's gap, the
 // throw with the gun in the left hand, the jabs, the death and the revive; the outfits (CharacterBundles).
 using System;
+using System.Collections.Generic;
 using NUnit.Framework;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Character;
@@ -571,6 +572,41 @@ namespace WolfArena.Core.Rules.Tests
             var c = new Pcg32(7UL);
             Assert.That(CharacterBundles.BotBundles, Has.Length.EqualTo(12), "the eight of the Godot game, then this game's own");
             Assert.That(CharacterBundles.PickBotBundle(c, 3), Is.EqualTo(CharacterBundles.BotBundles[draw % 12u]));
+        }
+
+        [TestCase(1, 1)]
+        [TestCase(2, 1)]
+        [TestCase(4, 1)]
+        [TestCase(1, 2)]
+        [TestCase(2, 2)]
+        [TestCase(4, 2)]
+        public void NoTwoOfATeamAreDressedAlike(int size, int graphics)
+        {
+            string[] list = CharacterBundles.BotBundlesFor(graphics);
+            foreach (string mine in CharacterBundles.Ids)
+                for (ulong seed = 1; seed <= 60; seed++)
+                {
+                    Pcg32 rng = new Pcg32(seed), same = new Pcg32(seed);
+                    var worn = new[] { new List<string> { mine }, new List<string>() };
+                    for (int slot = 1; slot < size * 2; slot++)
+                    {
+                        int team = slot < size ? 0 : 1;
+                        uint drawn = same.Randi();
+                        string look = CharacterBundles.PickBotBundle(rng, graphics, worn[team], worn[1 - team]);
+                        Assert.That(list, Does.Contain(look));
+                        if (!worn[0].Contains(list[drawn % (uint)list.Length]) && !worn[1].Contains(list[drawn % (uint)list.Length]))
+                            Assert.That(look, Is.EqualTo(list[drawn % (uint)list.Length]), "the drawn one as long as nobody wears it");
+                        worn[team].Add(look);
+                    }
+                    Assert.That(rng.Randi(), Is.EqualTo(same.Randi()), "one randi a bot, as before: the arena's other draws stay");
+                    string what = size + " a side, level " + graphics + ", seed " + seed + ", the player in " + mine + ": " + string.Join(" ", worn[0]) + " | " + string.Join(" ", worn[1]);
+                    Assert.That(new HashSet<string>(worn[0]), Has.Count.EqualTo(worn[0].Count), what);
+                    Assert.That(new HashSet<string>(worn[1]), Has.Count.EqualTo(worn[1].Count), what);
+                    var all = new HashSet<string>(worn[0]);
+                    all.UnionWith(worn[1]);
+                    int most = Math.Min(size * 2, list.Length + (Array.IndexOf(list, mine) < 0 ? 1 : 0));
+                    Assert.That(all, Has.Count.EqualTo(most), what + ": as many looks as there are, and nobody of the other side in his before they run out");
+                }
         }
     }
 }

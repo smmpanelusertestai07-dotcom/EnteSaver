@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import MAP from '../src/core/gen/map_cargo.js';
+import { MAPS } from '../src/core/rules.js';
 import { World, BOX, BOX_STRIDE, shieldPanels } from '../src/core/world.js';
 import { Mover, setStance } from '../src/core/motion.js';
 import { initBody, partsOf } from '../src/core/bodies.js';
@@ -26,7 +26,7 @@ test('the room\'s wall is the one its event says, to the bit', () => {
   const phones = join(room, 2);
   for (const p of phones) p.send({ type: CT.READY, ready: 1 });
   while (room.match.phase !== PHASE.FIGHT) play(host, room, phones, 1);
-  const [a, b] = phones, m = room.match, f = m.fighters[0], phone = new World(MAP, 8);
+  const [a, b] = phones, m = room.match, f = m.fighters[0], phone = new World(MAPS[1], 8);
   const rng = new C.Rng(11);
   let seen = 0;
   for (let i = 0; i < 160; i++) {

@@ -42,5 +42,37 @@ namespace WolfArena.Core.Rules.Character
             string[] ids = BotBundlesFor(graphics);
             return ids[rng.Randi() % (uint)ids.Length];
         }
+
+        /// <summary>
+        /// The same one draw for a match in which others are dressed already, so that a man is told from the next one by his
+        /// clothes: from the drawn outfit on, the first one that the fewest of his team, and among those the fewest of the
+        /// others, wear. `team` and `others`: the outfits they wear (the Godot game draws them all alone: two of three
+        /// team-mates could look like the player himself).
+        /// </summary>
+        public static string PickBotBundle(Pcg32 rng, int graphics, IReadOnlyList<string> team, IReadOnlyList<string> others)
+        {
+            string[] ids = BotBundlesFor(graphics);
+            int from = (int)(rng.Randi() % (uint)ids.Length), best = from, least = int.MaxValue;
+            for (int i = 0; i < ids.Length && least > 0; i++)
+            {
+                int at = (from + i) % ids.Length;
+                int worn = Wear(team, ids[at]) * (others.Count + 1) + Wear(others, ids[at]);
+                if (worn >= least)
+                    continue;
+                least = worn;
+                best = at;
+            }
+            return ids[best];
+        }
+
+        // how many of them are drawn in the outfit `id`
+        static int Wear(IReadOnlyList<string> some, string id)
+        {
+            int n = 0;
+            for (int i = 0; i < some.Count; i++)
+                if (string.Equals(Id(some[i]), id, StringComparison.Ordinal))
+                    n++;
+            return n;
+        }
     }
 }

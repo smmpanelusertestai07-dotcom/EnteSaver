@@ -61,6 +61,10 @@ namespace WolfArena.Core.Rules.Tests
             // (at most 3.5, a crawl 4.8)
             Assert.That(CharacterGait.GaitScale(4.0, Stance.Crouch, run), Is.EqualTo(3.5));
             Assert.That(CharacterGait.GaitScale(2.0, Stance.Prone, run), Is.EqualTo(4.8));
+            // (on the way down to the floor and up from it the slower the higher he is, whatever his speed)
+            Assert.That(CharacterGait.GaitScale(4.05, Stance.Prone, run, 0.8), Is.EqualTo(3.0).Within(1e-6));
+            Assert.That(CharacterGait.GaitScale(0.7, Stance.Prone, run, 0.2), Is.EqualTo(1.5).Within(1e-6));
+            Assert.That(CharacterGait.GaitScale(0.6, Stance.Prone, run, 0.9), Is.EqualTo(2.0).Within(1e-6));
         }
 
         [Test]

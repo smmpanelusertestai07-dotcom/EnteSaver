@@ -1,9 +1,10 @@
 // People lane: how this game's own people stand on a page: in the lobby, in a group, in the WARDROBE and on the result page
 // (a model set up without a gun, as those pages do). The skeleton is one man's for everybody and stays so, because the hit
 // zones are made for it: with the arms hanging down, a woman or a slim man on it has the shoulders of a big man, wide and
-// square. So here, after the clip has posed the bones and the body's fit has run, the joint of each shoulder goes
-// LookInfo.ShouldersIn in and a little down (the collar bone turns, the upper arm keeps its turn), and the elbow bends so
-// that the hand ends where the clip has it, a finger's breadth nearer to the body: a hand on the hip stays on the hip.
+// square; the first looks, made of the pieces of character.glb, have them too. So here, after the clip has posed the
+// bones and the body's fit has run, the joint of each shoulder goes LookInfo.ShouldersIn in and a little down (the collar
+// bone turns, the upper arm keeps its turn), and the elbow bends so that the hand ends where the clip has it, a finger's
+// breadth nearer to the body: a hand on the hip stays on the hip.
 // In a match nothing of this runs: a model set up with a gun keeps the clips' pose, with the gun up, lying or cheering. The
 // clips write every bone's place and turn afresh each frame, so the step never adds up. A few bones' math a frame, nothing
 // allocated. The Godot game has no such step (Tools/ported_from/people.txt).

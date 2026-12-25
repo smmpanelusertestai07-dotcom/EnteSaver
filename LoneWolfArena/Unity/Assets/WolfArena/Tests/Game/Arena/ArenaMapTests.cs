@@ -99,7 +99,7 @@ namespace WolfArena.Game.Tests
         [Test]
         public void EachMapMovesItsFightersThroughItsOwnBoxes()
         {
-            Assert.That(Arena.WorldFor(new MapBuilder()).Count, Is.EqualTo(MapColliders.COUNT), "MapBuilder: MapWorld, its colliders as data");
+            Assert.That(Arena.WorldFor(new MapBuilder()).Count, Is.EqualTo(MapWorld.Count), "MapBuilder: MapWorld, its colliders as data");
             Assert.That(Arena.WorldFor(new GreyboxMap()).Count, Is.EqualTo(GreyboxMap.Boxes().Count), "the greybox: its shell");
             Assert.Throws<ArgumentNullException>(() => Arena.WorldFor(null));
             Assert.Throws<ArgumentException>(() => Arena.WorldFor(new RecordingMap()), "a map it does not know");
@@ -113,7 +113,7 @@ namespace WolfArena.Game.Tests
         {
             arena = Arena.Create(parent.transform, new MapBuilder(), camera);
             Assert.That(arena.Map, Is.InstanceOf<MapBuilder>());
-            Assert.That(arena.World.Count, Is.EqualTo(MapColliders.COUNT));
+            Assert.That(arena.World.Count, Is.EqualTo(MapWorld.Count));
             IReadOnlyList<Collider> barriers = arena.Map.BarrierBodies();
             Assert.That(barriers.Count, Is.EqualTo(MapColliders.BARRIER_COUNT));
             foreach (Collider c in barriers)

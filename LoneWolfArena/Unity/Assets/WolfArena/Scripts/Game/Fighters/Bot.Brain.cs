@@ -160,6 +160,7 @@ namespace WolfArena.Game
             shieldCooldown = 0.0;
             decisionTimer = 0.0;
             grenadeTimer = 0.0;
+            StartsIn = 0.0;
             Zone.ResetForRound();           // _zone_goal, _zone_goal_timer, _zone_best, _zone_progress_t, _zone_turn
         }
 
@@ -175,7 +176,9 @@ namespace WolfArena.Game
             if (!motion.Alive)
                 return;
             motion.StanceLock = Math.Max(motion.StanceLock - delta, 0.0);
-            if (!motion.Frozen)
+            if (!motion.Frozen && StartsIn > 0.0)
+                StartsIn = Math.Max(StartsIn - delta, 0.0);
+            else if (!motion.Frozen)
                 Think(delta);
             motion.StanceLock += delta;
         }

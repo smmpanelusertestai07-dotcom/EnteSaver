@@ -163,8 +163,9 @@ NEW IN UNITY, no Godot source (the game's own look): WORDS AND SIGNS
   The duel's picture in HOW A MODE IS PLAYED shows the match's own score strip with its drops and says FIRST TO 5
   (ModeHelp.cs PicDuel, HudDraw.StripPicture); it had two boxes, ten dots and "OBJECTIVE: 5". The shield wall is a wall
   of sand bags (own_look.txt): its sign shows them (Resources/Art/Hud/v_wall.png, painted by Tools/look/make_look.py,
-  part "bags"), and HOW TO PLAY says so ("a wall of sand bags that takes 600 damage for 45 seconds", it was
-  "frozen-foam cover that soaks 600 damage").
+  part "bags"), and HOW TO PLAY says so ("One tap puts a wall of sand bags in front of you: it takes 600 damage and stands
+  for 45 seconds.", it was "Tap it, then FIRE: frozen-foam cover that soaks 600 damage"; one tap is right since QUICK WALL
+  is on from the first start).
   The loading page's drawings are made of the signs of the match's own buttons (Loading.cs TeachCard): SHIELD WALL shows
   the wall of sand bags, the low fighter behind it and his medkit (it was a bar, a figure of blocks and a red box); in
   THE CLOSING ZONE water stands round the ring and its floor is dry (all of it was one indigo square).

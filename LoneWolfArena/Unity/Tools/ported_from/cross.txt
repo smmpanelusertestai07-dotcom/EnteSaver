@@ -95,4 +95,7 @@ NEW IN UNITY, no Godot source (the game's own look): WHERE THE WORDS STAND, AND 
   its rounds are in the big slot); while the round's gun is being picked the gun's tile shows the chosen one or "--" and the
   sidearm's its picture, both pale. Its ground is as solid as the layout lets it be (before 76 % of that).
   A button with nothing to do (RELOAD with a full magazine, FIRE before a round) has 62 % of its white (HUD.OFF_GLYPH; 38 %).
+  A KNOCKED man's buttons are all like that and none is lit (25 Dec): he only crawls and looks round, and the free look's eye
+  and the gear stay as they are. MEDKIT with nothing to heal says HEALTH IS FULL for 0.9 s, by NO ROOM's rule: never over
+  another message (HUD.Touch.cs ShortWord; HudNoRoomTests).
   Tests: Tests/UI.Hud/HudWordsTests.cs, HudInfoTests.cs (TheDeathCardEndsBeforeTheHpIconsOnEveryAspect), HudTouchTests.cs.

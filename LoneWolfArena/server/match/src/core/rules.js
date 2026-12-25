@@ -16,13 +16,14 @@ import {
   FIGHTER, ROUND, ARENA, TEAM, ROOM, KIT, WEAPON_IDS, SHIELD, PLAYER,
 } from './gen/weapons.js';
 import CARGO from './gen/map_cargo.js';
+import { withSteps } from './steps.js';
 import { PHASE, MODE, EV, BTN, NONE, q } from './codec.js';
 
 export const TICK_HZ = 60;
 export const DT = 1 / TICK_HZ;
 export const ticksOf = (s) => Math.round(s * TICK_HZ);
 
-export const MAPS = { 1: CARGO };
+export const MAPS = { 1: withSteps(CARGO) };
 export const DRAW = 254;                 // ROUND's last winner when a round was a draw
 /** DOWN's weapon byte when no gun did it */
 export const DOWN_BY = { FRAG: 254, ZONE: 253, FALL: 252, BLEED: 251 };

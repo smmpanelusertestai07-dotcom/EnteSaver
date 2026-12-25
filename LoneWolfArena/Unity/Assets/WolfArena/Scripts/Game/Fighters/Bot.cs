@@ -45,6 +45,12 @@ namespace WolfArena.Game
             set => motion.Frozen = value;
         }
 
+        /// <summary>
+        /// How long (s) he still stands after the arena let him go. The team arena gives each man of a team another moment
+        /// (Arena.StartOneByOne): let go in one tick, all of them ran off on the same foot, like dolls on one string.
+        /// </summary>
+        public double StartsIn { get; set; }
+
         /// <summary>aim_yaw: Godot radians about +Y (0 faces Godot's -Z), a GDScript float.</summary>
         public double AimYaw
         {

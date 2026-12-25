@@ -70,7 +70,7 @@ import { Mover, MoveState, setStance, setSprint, doJump, stepMove, DT } from '..
 import { PRONE_TURN_RATE, initBody, fitStance, moveBody, wrapAngle, depthInRoom, depthAmong } from '../../../server/match/src/core/bodies.js';
 import * as C from '../../../server/match/src/core/combat.js';
 import { WEAPONS, SHIELD } from '../../../server/match/src/core/gen/weapons.js';
-import MAP from '../../../server/match/src/core/gen/map_cargo.js';
+import { MAPS } from '../../../server/match/src/core/rules.js';
 import { makeRoom, join, play } from '../../../server/match/test/room_harness.mjs';
 
 const N = C.N;
@@ -91,7 +91,7 @@ export const ME_FIELDS = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'fnx', 'fny', 'fnz', 
 class Prediction {
   constructor(welcome, bodies, walls = 8) {
     this.bodies = bodies;
-    this.world = new World(MAP, walls);
+    this.world = new World(MAPS[1], walls);
     this.mover = new Mover(this.world);
     this.m = initBody(new MoveState(), welcome.you);
     this.m.ruleSpeed = welcome.speed / 100;
@@ -487,7 +487,7 @@ const short = (v) => (Number.isInteger(v) ? v : Number(v.toPrecision(9)));
 
 /** Spots of the map with room for a standing body and, `kind`: "wall" one side of it within reach of a lying body, "corner" two sides at a right angle, "gap" two opposite ones, "ramp" a slope under it, "open" nothing near. */
 function spots(r, kind, n) {
-  const w = new World(MAP, 8), m = initBody(new MoveState(), 0), b = m.body;
+  const w = new World(MAPS[1], 8), m = initBody(new MoveState(), 0), b = m.body;
   const near = (x, y, z, a) => w.raycast(x, y + 0.35, z, Math.cos(a), 0, Math.sin(a), kind === 'gap' ? 0.8 : 1.0, 1, _hit);
   const got = [];
   for (let guard = 0; got.length < n && guard < 400000; guard++) {

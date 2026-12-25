@@ -10,7 +10,7 @@
 // of the map, around this step (bodies.js, as fighter.gd does around move_and_slide). Nothing here
 // allocates per step.
 
-import { LAYER_WORLD, LAYER_SHIELD, capsuleBoxContacts, gjkSeparated } from './world.js';
+import { LAYER_WORLD, LAYER_SHIELD, LAYER_STEP, capsuleBoxContacts, gjkSeparated } from './world.js';
 
 const f32 = Math.fround;
 
@@ -25,6 +25,7 @@ const CMP_EPSILON = 0.00001;
 const MARGIN_MIN = 0.0001;                       // TEST_MOTION_MARGIN_MIN_VALUE
 const MIN_CONTACT_DEPTH_FACTOR = 0.05;           // TEST_MOTION_MIN_CONTACT_DEPTH_FACTOR
 const MASK = LAYER_WORLD | LAYER_SHIELD;         // fighter.gd's collision_mask (LAYER_BODY: not here)
+const FEET = MASK | LAYER_STEP;                  // and the pallets' low steps, under a body on its feet (steps.js)
 const MAX_COLLISIONS = 6;
 
 // Godot's Math::acos (clamped)
@@ -165,6 +166,7 @@ export class Mover {
     this.pairs = new PairCollector();
     this.rest = new RestCollector();
     this.stats = { tests: 0, stuck: 0, fixes: 0 };
+    this.mask = MASK;           // what a motion meets
     this.fit = null;            // the room's stance fit (setStance), else none
   }
 
@@ -189,7 +191,7 @@ export class Mover {
     for (let attempts = 4; attempts > 0; attempts--) {
       pairs.n = 0;
       let collided = false;
-      const n = w.query(ax0, ay0, az0, ax1, ay1, az1, MASK);
+      const n = w.query(ax0, ay0, az0, ax1, ay1, az1, this.mask);
       for (let k = 0; k < n; k++) {
         if (capsuleBoxContacts(w, w.results[k], bx, by + h * 0.5, bz, r, h, margin, pairs)) collided = pairs.n > 0;
       }
@@ -221,7 +223,7 @@ export class Mover {
     {
       const n = w.query(
         Math.min(ax0, ax0 + mx), Math.min(ay0, ay0 + my), Math.min(az0, az0 + mz),
-        Math.max(ax1, ax1 + mx), Math.max(ay1, ay1 + my), Math.max(az1, az1 + mz), MASK);
+        Math.max(ax1, ax1 + mx), Math.max(ay1, ay1 + my), Math.max(az1, az1 + mz), this.mask);
       let stuck = false;
       let bestSafe = 1, bestUnsafe = 1;
       let swept = 1;
@@ -261,7 +263,7 @@ export class Mover {
       const rest = this.rest;
       rest.reset(maxCollisions, Math.min(motionLength, minContactDepth));
       const n = w.query(ax0 + mx * unsafe, ay0 + my * unsafe, az0 + mz * unsafe,
-        ax1 + mx * unsafe, ay1 + my * unsafe, az1 + mz * unsafe, MASK);
+        ax1 + mx * unsafe, ay1 + my * unsafe, az1 + mz * unsafe, this.mask);
       for (let k = 0; k < n; k++) {
         rest.box = w.results[k];
         capsuleBoxContacts(w, rest.box, ux, uy + h * 0.5, uz, r, h, margin, rest);
@@ -398,11 +400,13 @@ export class Mover {
     this._applyFloorSnap(b);
   }
 
-  /** CharacterBody3D::move_and_slide in grounded mode (no platforms on this map). */
-  moveAndSlide(b, dt = DT) {
+  /** CharacterBody3D::move_and_slide in grounded mode (no platforms on this map); on its feet a body meets the steps. */
+  moveAndSlide(b, dt = DT, feet = true) {
     const wasOnFloor = b.floor;
     b.floor = false; b.wall = false; b.ceiling = false;
+    this.mask = feet ? FEET : MASK;
     this._grounded(b, dt, wasOnFloor);
+    this.mask = MASK;
   }
 
   _grounded(b, dt, wasOnFloor) {
@@ -726,7 +730,7 @@ export function stepMove(mover, m, N, dt = DT) {
   if (!m.alive) {
     b.vx = 0; b.vz = 0;
     if (!b.floor) b.vy = f32(b.vy - N.gravity * dt);
-    mover.moveAndSlide(b, dt);
+    mover.moveAndSlide(b, dt, m.stance !== PRONE);
     return 0;
   }
   // (the stance lock counts down in the fighter's own step, before it may fire: combat.js)
@@ -760,7 +764,7 @@ export function stepMove(mover, m, N, dt = DT) {
     m.peakY = Math.max(m.peakY, b.y);
   }
   m.wantJump = false;
-  mover.moveAndSlide(b, dt);
+  mover.moveAndSlide(b, dt, m.stance !== PRONE);
   const nowFloor = b.floor;
   let fall = 0;
   if (m.wasAir && nowFloor) {

@@ -83,7 +83,7 @@ namespace WolfArena.App.Tests
         {
             var arena = entry.Arena;
             Assert.That(arena.Map, Is.InstanceOf<MapBuilder>(), "the world lane's CARGO CAGE");
-            Assert.That(arena.World.Count, Is.EqualTo(MapColliders.COUNT), "moving through its collider data");
+            Assert.That(arena.World.Count, Is.EqualTo(MapWorld.Count), "moving through its collider data");
             Assert.That(Camera.main.clearFlags, Is.EqualTo(CameraClearFlags.Skybox), "over the map's sky");
             Assert.That(entry.Driver, Is.Not.Null, "the temporary touch driver");
             Assert.That(entry.Driver.enabled, Is.True);

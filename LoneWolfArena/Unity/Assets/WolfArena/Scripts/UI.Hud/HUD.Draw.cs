@@ -590,6 +590,9 @@ namespace WolfArena.UI.Hud
                         en = !melee && (player.Reloading || player.CanReload());
                         break;
                 }
+                // Knocked down, nothing of the fight works: all of it pale and none of it lit (the eye still looks round).
+                if (id != "freelook" && Down())
+                    en = act = false;
             }
             else if (editorMode)
             {

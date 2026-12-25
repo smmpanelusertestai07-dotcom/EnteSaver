@@ -183,7 +183,8 @@ namespace WolfArena.Core.Rules.Character
             // The feet cover the real speed (any weapon class, the fists, walk to sprint).
             t.LocoScale = CharacterGait.GaitScale(speed, Stance.Stand, RunAuthored);
             t.CrouchScale = CharacterGait.GaitScale(speed, Stance.Crouch, RunAuthored) * fwdSign;
-            t.ProneScale = CharacterGait.GaitScale(speed, Stance.Prone, RunAuthored) * fwdSign;
+            // (on his way down and up again his legs crawl the slower the higher he is: his body's way is enough for a picture)
+            t.ProneScale = CharacterGait.GaitScale(speed, Stance.Prone, RunAuthored, proneAmt) * fwdSign;
             t.IdleCarry = 0.0;
             t.SprintBlend = sprintAmt;
             t.SprintScale = GMath.Clampf(speed / CharacterGait.SPRINT_AUTHORED, 0.5, 1.6);
