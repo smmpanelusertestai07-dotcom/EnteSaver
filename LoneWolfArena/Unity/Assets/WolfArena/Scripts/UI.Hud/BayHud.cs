@@ -33,6 +33,8 @@ namespace WolfArena.UI.Hud
             dry = Layer("BayDry", DrawDry);
             dry.style.display = DisplayStyle.None;
             top.schedule.Execute(Look).Every(50);
+            if (match.Many)
+                hud.Wears = match.Wears;
         }
 
         public static BayHud Attach(HUD hud, BayMatch match) => hud == null || hud.Minimap == null ? null : new BayHud(hud, match);

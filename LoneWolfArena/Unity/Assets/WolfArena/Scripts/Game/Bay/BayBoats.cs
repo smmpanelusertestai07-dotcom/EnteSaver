@@ -112,6 +112,8 @@ namespace WolfArena.Game.Bay
                         Both(woodT, a, b, new Vector3(-b.x, b.y, b.z), new Vector3(-a.x, a.y, a.z));
                 }
             Both(woodT, new Vector3(-0.42f, low[0], z[0]), new Vector3(0.42f, low[0], z[0]), new Vector3(0.42f, top[0], z[0]), new Vector3(-0.42f, top[0], z[0]));
+            float bow = z[z.Length - 1] + 0.01f;                 // (the post that closes the bow)
+            Both(paintT, new Vector3(-0.07f, 0.44f, bow), new Vector3(0.07f, 0.44f, bow), new Vector3(0.07f, 1.04f, bow), new Vector3(-0.07f, 1.04f, bow));
             foreach (float at in new[] { -1.35f, 1.15f })
                 Both(woodT, new Vector3(-0.72f, 0.3f, at), new Vector3(-0.72f, 0.3f, at + 0.34f), new Vector3(0.72f, 0.3f, at + 0.34f), new Vector3(0.72f, 0.3f, at));
             var m = new Mesh { name = "Bay boat", subMeshCount = 2 };
