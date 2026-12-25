@@ -525,7 +525,7 @@ namespace WolfArena.UI
                     {
                         var c = new Vector2(sz.x - 16f, sz.y * 0.5f);
                         ci.DrawCircle(c, 11f, UiKit.DANGER_FILL);
-                        ci.DrawString("bold", c + new Vector2(-11f, 5f), GStr.Num(Math.Min(unread, 9)), HAlign.Center, 22f, 14, Color.white);
+                        ci.DrawString("bold", c + new Vector2(-11f, 5f), GStr.Num(Math.Min(unread, 9), 0), HAlign.Center, 22f, 14, Color.white);
                     }
                 };
                 b.Add(art2);

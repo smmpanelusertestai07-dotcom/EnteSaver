@@ -738,7 +738,8 @@ namespace WolfArena.UI
 
         /// <summary>_on_friend_message: a friend's chat message came in: a notice with a soft sound ("NAME: first
         /// words", TAP TO OPEN), unless the chat panel is open, a match loads, FRIENDS CHAT is off or the friend is
-        /// blocked.</summary>
+        /// blocked. An invitation to a custom room is a card instead (not in Godot: SocialGroup.ShowRoomInvite), and nothing while
+        /// QUIET FOR 5 MINUTES holds: its ticket waits in the chat.</summary>
         void OnFriendMessage(string from)
         {
             badgeT = 0.0;
@@ -756,8 +757,13 @@ namespace WolfArena.UI
             if (msgs.Count == 0 || !(msgs[msgs.Count - 1] is List<object> last) || last.Count < 3 || GV.Truthy(last[1]))
                 return;
             string who = FriendsMap().Get(from) is GDict f ? GV.Str(f.Get("name", "PLAYER")) : "PLAYER";
+            string text = GV.Str(last[2]);
+            if (s.Chat.Hushed(from))
+                return;
             s.Play("ui_select", -12.0, 1.3);
-            s.Toast(GStr.Format("%s: %s", who, NetChat.FirstWords(SocialChat.InOneLine(GV.Str(last[2])))), "TAP TO OPEN", () => s.Env.OpenChat?.Invoke(from, who, ""));
+            if (SocialChat.ReadInvite(text, out string code, out string pin) && s.Group.ShowRoomInvite(from, who, code, pin))
+                return;
+            s.Toast(GStr.Format("%s: %s", who, NetChat.FirstWords(SocialChat.InOneLine(text))), "TAP TO OPEN", () => s.Env.OpenChat?.Invoke(from, who, ""));
         }
 
         /// <summary>
