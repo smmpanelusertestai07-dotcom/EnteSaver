@@ -1,4 +1,4 @@
-"""MONSOON BAY, the plants: coconut palms, banana, bamboo, a round tree, the crown of the banyan, rice, reeds, grass, lotus leaves.
+"""MONSOON BAY, the plants: coconut palms, banana, bamboo, a round tree, the crown of the banyan, rice, reeds, grass, meadow flowers, lotus leaves.
 All of them share ONE picture with cut-out edges, painted here leaf by leaf. Near form at most 220 triangles, far form about 40.
 Every corner also says how far the wind moves it (0 the foot, 1 the tips).
 python3 plants.py <work folder> writes plants.png and things/<name>.npz; with `look` also a sheet to judge them"""
@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw, ImageFilter
 from kit import fill, look
 
 N, K = 1024, 3
-R = dict(frond=(0, 0, 1024, 192), dry=(0, 192, 512, 128), palmbark=(0, 322, 512, 60), banana=(512, 192, 512, 192), neem=(0, 384, 384, 384), fig=(384, 384, 384, 384), bamboo=(768, 384, 256, 384), grass=(0, 768, 256, 192), rice=(256, 768, 256, 192),
+R = dict(frond=(0, 0, 1024, 192), dry=(0, 192, 256, 128), flowers=(256, 192, 256, 128), palmbark=(0, 322, 512, 60), banana=(512, 192, 512, 192), neem=(0, 384, 384, 384), fig=(384, 384, 384, 384), bamboo=(768, 384, 256, 384), grass=(0, 768, 256, 192), rice=(256, 768, 256, 192),
          bark=(0, 962, 512, 60), reeds=(512, 768, 192, 256), roots=(704, 768, 64, 256), pads=(768, 768, 160, 160), bud=(928, 768, 96, 160), stem=(768, 932, 256, 44), culm=(768, 980, 256, 40))
 
 
@@ -85,6 +85,13 @@ def paint():
         for k in range(14): b = math.radians(a + 14 + 332 * (k + .5) / 14); s.line([(x, y), (x + q * .9 * math.cos(b), y + q * .9 * math.sin(b))], c * 1.16, 4)
     s = out['bud'] = Sheet('bud'); x = s.W / 2; s.line([(x, s.H), (x, s.H * .5)], (112, 134, 74), 12)
     for a, L, w, c in ((80, 176, 64, (206, 150, 164)), (100, 176, 64, (206, 150, 164)), (90, 196, 66, (232, 196, 204))): s.leaf(x, s.H * .54, a, L, w, c, rib=1.06)
+    s = out['flowers'] = Sheet('flowers'); q = np.random.default_rng(23)          # (numbers of its own: the other pictures stay as they are)
+    for i in range(120): x = q.uniform(-1, 1); h = s.H * q.uniform(.30, .74) * (1 - .35 * x * x); s.leaf(s.W * (.5 + .40 * x), s.H + 6, 90 - 38 * x + q.uniform(-26, 26), h, 30, mix(q, (74, 106, 48), (92, 126, 56), (110, 142, 64), (84, 116, 58)), bend=q.uniform(-34, 34), belly=.55)
+    for i in range(17):
+        x, y = s.W * q.uniform(.10, .90), s.H * q.uniform(.12, .60); c = ((238, 232, 214), (238, 232, 214), (240, 178, 62), (226, 138, 150))[q.integers(4)]; a = q.uniform(0, 72); w = q.uniform(22, 32)
+        s.line([(x, y), (s.W * .5 + (x - s.W * .5) * .8, s.H)], (112, 136, 64), 5)
+        for k in range(5): s.leaf(x, y, a + k * 72, w, w * .86, np.array(c) * q.uniform(.94, 1.04), rib=1.04, belly=.6)
+        s.d.ellipse([x - 6, y - 6, x + 6, y + 6], fill=(214, 150, 46, 255))
     bark = {}
     for name in ('palmbark', 'bark', 'stem', 'culm'):
         x, y, w, h = R[name]; g = r.normal(size=(h, w)); f = lambda a, u, v: np.asarray(Image.fromarray(((a - a.min()) / (a.max() - a.min()) * 255).astype('uint8')).filter(ImageFilter.GaussianBlur(1.0)).resize((max(2, w // u), max(2, h // v)), Image.BOX).resize((w, h), Image.BICUBIC)).astype(float) / 255 - .5
@@ -162,11 +169,24 @@ def crown(s, r, mid, rx, ry, n, w, name, sway=.35, low=-.45):
     for i in range(n): y = 1 - (i + .5) / n * (1 - low); q = math.sqrt(max(0, 1 - y * y)); a = i * g + r.uniform(-.2, .2); d = np.array((math.cos(a) * q, y, math.sin(a) * q)); k = r.uniform(.70, .92); s.card(np.array(mid) + d * (rx, ry, rx) * k, d + np.array((r.uniform(-.5, .5), r.uniform(-.1, .4), r.uniform(-.5, .5))), w * r.uniform(.85, 1.12), w * r.uniform(.8, 1.0), name, sway, r.uniform(0, 360), np.array(mid) - (0, ry * .6, 0))
 
 
+HEADS = ((1.55, 4.05, .45, 1.32), (-.35, 4.35, 1.60, 1.22), (-1.70, 3.95, -.30, 1.30), (.30, 4.45, -1.60, 1.25), (.10, 5.25, .10, 1.42), (1.35, 4.95, -1.00, .85), (-1.05, 5.10, .75, .90))          # x, y, z, how wide
+
+
 def tree(seed, far):
-    r = np.random.default_rng(seed); s = Plant(); s.trunk([(0, 0, 0), (.08, 1.5, .03), (.02, 3.0, 0)] if not far else [(0, 0, 0), (.05, 3.0, 0)], (.27, .20, .15) if not far else (.25, .16), 3 if far else 6, 'bark', (0, .05))
+    """five leafy heads and two small ones on four branches, with sky between them: seen against the sky it is a tree and no ball"""
+    r = np.random.default_rng(seed); s = Plant(); s.trunk([(0, 0, 0), (.08, 1.5, .03), (.02, 3.0, 0)] if not far else [(0, 0, 0), (.05, 4.3, 0)], (.27, .20, .15) if not far else (.25, .10), 3 if far else 6, 'bark', (0, .05))
     if not far:
-        for i in range(4): a = math.radians(i * 90 + 25); c, z = math.cos(a), math.sin(a); s.trunk([(.03, 2.3 + .12 * i, 0), (c * 1.6, 4.1 + .1 * i, z * 1.6)], (.12, .04), 4, 'bark', (0, .2), (.3, .7))
-    crown(s, r, (0, 4.45, 0), 2.75, 1.95, 13 if far else 40, 3.1 if far else 2.15, 'neem'); return s
+        for i in range(4): x, y, z, w = HEADS[i]; s.trunk([(.03, 2.3 + .12 * i, 0), (x * .85, y - .1, z * .85)], (.12, .04), 4, 'bark', (0, .2), (.3, .7))
+    g = 2.39996; light = np.array((0, 3.3, 0))
+    for i, (x, y, z, w) in enumerate(HEADS):
+        n = 8 if w > 1 else 4; mid = np.array((x, y, z))
+        if far:
+            for k in range(2 if w > 1 else 1): q = math.radians(i * 47 + k * 90); s.card(mid, (math.sin(q), .12, math.cos(q)), w * 2.35, w * 2.1, 'neem', .35, i * 70, light)          # (two pictures across each other: one always looks at you)
+            continue
+        for k in range(n):
+            h = 1 - (k + .5) / n * 1.55; q = math.sqrt(max(0, 1 - h * h)); a = k * g + i * 1.3 + r.uniform(-.2, .2); d = np.array((math.cos(a) * q, h, math.sin(a) * q)); rim = k % 3 == 2          # (every third leaf picture stands across: it makes the ragged edge)
+            face = d + r.uniform(-.45, .45, 3) if not rim else np.cross(d, (r.uniform(-1, 1), r.uniform(.2, 1), r.uniform(-1, 1))); c = w * 1.30 * r.uniform(.88, 1.12); s.card(mid + d * w * .58 * (1, .85, 1), face, c, c * r.uniform(.85, 1.0), 'neem', .35, r.uniform(0, 360), light)
+    return s
 
 
 def figtop(seed, far):
@@ -190,7 +210,7 @@ def lotus():
 
 def all_plants():
     P = dict(palm=[palm(7.2, .75, 3, f) for f in (0, 1)], palm_tall=[palm(9.8, 1.35, 8, f) for f in (0, 1)], banana_plant=[banana(4, f) for f in (0, 1)], bamboo=[bamboo(6, f) for f in (0, 1)], tree=[tree(9, f) for f in (0, 1)], banyan_top=[figtop(12, f) for f in (0, 1)])
-    rice = [(0, z, r_, 1) for z, r_ in ((-1.0, 3), (-.35, -4), (.35, 2), (1.0, -3))] + [(-.7, 0, 88, .95), (.7, 0, 92, 1.0)]; P['rice'] = [tufts('rice', 2.7, .95, rice, .5)] * 2; P['reeds'] = [tufts('reeds', 1.5, 2.0, ((0, 0, 0, 1), (.1, .1, 62, .9), (-.1, .05, 121, .95)), .55)] * 2; P['grass'] = [tufts('grass', 1.35, .85, ((0, 0, 10, 1), (0, .05, 72, .9), (.05, 0, 131, .95)), .5)] * 2; P['lotus'] = [lotus()] * 2; return P
+    rice = [(0, z, r_, 1) for z, r_ in ((-1.0, 3), (-.35, -4), (.35, 2), (1.0, -3))] + [(-.7, 0, 88, .95), (.7, 0, 92, 1.0)]; P['rice'] = [tufts('rice', 2.7, .95, rice, .5)] * 2; P['reeds'] = [tufts('reeds', 1.5, 2.0, ((0, 0, 0, 1), (.1, .1, 62, .9), (-.1, .05, 121, .95)), .55)] * 2; P['grass'] = [tufts('grass', 1.35, .85, ((0, 0, 10, 1), (0, .05, 72, .9), (.05, 0, 131, .95)), .5)] * 2; P['lotus'] = [lotus()] * 2; P['flowers'] = [tufts('flowers', 1.25, .62, ((0, 0, 15, 1), (0, .06, 80, .92), (.05, 0, 140, .96)), .45)] * 2; return P
 
 
 def main(work, *rest):

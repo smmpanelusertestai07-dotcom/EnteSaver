@@ -41,6 +41,7 @@ WISH = {
     'FERRY ROPE': [('boat', -14, -8, 20), ('sack_wall', 5, 5, 0), ('sacks', 9, 4, 0), ('barrel_group', 0, -6, 0), ('nets', 12, 8, 0)],
 }
 OPEN = ('banyan', 'stand', 'signal')                                         # one walks through between their legs
+MEADOW = 1500                                                                # so many bunches of grass and flowers more than the map itself has
 SMALLER = {'chilli': (1.0, .8, .62)}                                          # may come in a smaller size where the full one finds no room
 BIG = ('teashed', 'signal', 'bus', 'stand', 'pump', 'banyan', 'chilli')      # may stand on open ground where bots walk, if every way round it stays
 
@@ -176,7 +177,7 @@ def stood(folder, m, T):
     d = open(path, 'rb').read(); k, n, _ = struct.unpack_from('<Iii', d, 4)
     if k != key(m): return None
     was = [struct.unpack_from('<HbB7f', d, 16 + 32 * q) for q in range(n)]
-    return [(i, p, *v, 0, 0) for i, p, f, *v in was if not f & 1 and T.names[i] != 'reeds']
+    return [(i, p, *v, 0, 0) for i, p, f, *v in was if not f & 1 and T.names[i] not in ('reeds', 'grass', 'flowers')]
 
 
 def own_forms(m, T, out, taken):
@@ -230,6 +231,7 @@ def own_forms(m, T, out, taken):
     P = place('CINEMA'); i = next(i for i in np.nonzero((m.form == 0) & (np.abs(box[:, 3] - 6.7) < .01) & (np.abs(box[:, 5] - .25) < .01) & (box[:, 1] > 13))[0]); yaw = box[i, 6]; front = axes(yaw)[1]
     c = box[i, [0, 2]] - front * .25; d = np.stack([box[:, 0] - c[0], box[:, 2] - c[1]], 1); ahead = d @ front; side = np.abs(d @ axes(yaw)[0])
     q = (side < 7) & (ahead > -.4) & (ahead < 3) & (box[:, 1] - box[:, 4] > 10.8) & (F & GROUND == 0) & free & ((np.minimum(box[:, 3], box[:, 5]) > .2) | (box[:, 1] - box[:, 4] > 13.55)) & (np.minimum(box[:, 3], box[:, 5]) != .125)
+    q |= (side < 3.05) & (ahead > .05) & (ahead < .25) & (np.abs(box[:, 1] - 12.35) < .5) & (m.form != 8)          # (the small board under the painted one says the same words: all of it or nothing, strokes of its letters too)
     take(q); put('cinema', c[0], 7.8, c[1], yaw, 1.0)
     # ---- crates, heaps of sacks, stalls, boats
     small = (m.form == 0) & (F == SOLID) & free & (box[:, 7] == 0) & (np.abs(box[:, 3] - box[:, 5]) < .02) & (box[:, 3] > .42) & (box[:, 3] < .7) & (np.abs(box[:, 4] - box[:, 3]) < .08) & ((L == 11) | (L == 14))
@@ -250,6 +252,34 @@ def own_forms(m, T, out, taken):
             p = np.array((x, z)) + A[0] * (f * math.cos(pitch) + R.uniform(-.5, .5)) + A[1] * (w + R.uniform(-.6, .6)); g = m.come(*p, 3).floor(*p)
             if g is None or not .45 < g < 1.6 or np.hypot(m.landings[:, 0] - p[0], m.landings[:, 2] - p[1]).min() < 6 or m.way_gap([(p, np.array((.3, .3)), A)], g) < 1.5: continue
             put('reeds', p[0], g - .12, p[1], R.uniform(0, 6.28), R.uniform(.9, 1.35), R.uniform(.75, 1.15), None, 0)
+
+
+def meadow(folder, m, T, out):
+    """loose bunches of tall grass and small flowers on the open green, thicker where it is dark beside walls, banks and trees and nobody
+    walks: never on a way of the bots, at a landing, in a house or in a thing"""
+    im = np.asarray(Image.open(os.path.join(folder, 'bay_ground.png')).convert('RGB')).astype(float); n = len(im); R = np.random.default_rng(17); at = lambda x, z: im[min(n - 1, max(0, int((z + 200) / 400 * n))), min(n - 1, max(0, int((x + 200) / 400 * n)))]
+    green = lambda c: c[1] > c[0] * 1.07 and c[1] > c[2] * 1.30; put = []; big = [q for q in out if not T.plant[q[0]]]
+    feet = [(np.array((q[2], q[4])) + A[0] * (lo[0] + hi[0]) / 2 - A[1] * (lo[2] + hi[2]) / 2, (hi[0] - lo[0]) / 2 + .4, (hi[2] - lo[2]) / 2 + .4, A) for q in big for A, lo, hi in [(axes(q[5]), T.lo[q[0]] * q[6:9], T.hi[q[0]] * q[6:9])]]
+    def good(x, z):
+        if not green(at(x, z)): return None
+        m.come(x, z, 4); y = m.floor(x, z)
+        if y is None or y < 1.9 or np.hypot(m.landings[:, 0] - x, m.landings[:, 2] - z).min() < 3.5: return None
+        if len(m.w) and (np.hypot(m.w[:, 0] - x, m.w[:, 2] - z)[np.abs(m.w[:, 1] - y) < 2.5] < 1.1).any(): return None
+        if any(abs(e[0]) < h[3] / 2 + .5 and abs(e[1]) < h[4] / 2 + .5 for h in m.houses if abs(h[0] - x) + abs(h[2] - z) < 24 for e in [axes(h[7]) @ (x - h[0], z - h[2])]): return None
+        if any(abs(u) < a and abs(v) < b for c, a, b, A in feet if abs(c[0] - x) + abs(c[1] - z) < 16 for u, v in [A @ (np.array((x, z)) - c)]): return None
+        b = m.box[m.s]; e = np.abs(np.einsum('nij,nj->ni', m.AX[m.s], np.array((x, z)) - b[:, [0, 2]])) - b[:, [3, 5]]
+        if ((e < .35).all(1) & (b[:, 1] + b[:, 4] > y + .2) & (b[:, 1] - b[:, 4] < y + .6)).any(): return None
+        q = [m.floor(x + a, z + b) for a, b in ((.5, 0), (-.5, 0), (0, .5), (0, -.5))]; return None if None in q or max(q) - min(q) > .45 else min(y, *(v + .12 for v in q))
+    for x, z in R.uniform(-192, 192, (6000, 2)):
+        if len(put) >= MEADOW: break
+        if R.random() > (.85 if at(x, z)[1] < 92 else .45): continue
+        flowers = R.random() < .28; k = R.uniform(.62, 1.0)
+        for a, b in R.normal(0, 1.15, (int(R.integers(3, 9)), 2)):
+            y = good(x + a, z + b)
+            if y is None or any(abs(q[1] - x - a) + abs(q[3] - z - b) < .7 for q in put[-9:]): continue
+            v = flowers and R.random() < .7; s = k * R.uniform(.8, 1.15); put.append(('flowers' if v else 'grass', x + a, y - .05, z + b, s, s * R.uniform(.85, 1.2)))
+    for name, x, y, z, s, h in put: out.append((T.no[name], next((q for q, p in enumerate(m.places) if max(map(abs, own(p, x, z))) < (57 if q < 9 else 30)), -1), x, y, z, R.uniform(0, 6.28), s, h, s, 0, 0))
+    return len(put)
 
 
 def given(m, T, out, taken, say):
@@ -341,9 +371,10 @@ def main(folder, check=False):
                 if not (m.body & (np.abs(m.box[:, :3] - b[:3]) < .02).all(1)).any(): w = w or 'the map does not hold its body'
             if w: say.append('%s at %.1f, %.1f: %s' % (T.names[i], v[0], v[2], w))
         print('%d stand, %d of the map\'s shapes get a new form, %d faults' % (n, t, len(say))); print('\n'.join(say)); sys.exit(1 if say else 0)
-    taken, there = set(), []; given(m, T, there, taken, say); big = stood(folder, m, T); out = (wishes(m, T, say) if big is None else big) + there; own_forms(m, T, out, taken); size = write(folder, m, T, out, taken, big is None); ground = os.path.join(folder, 'bay_ground.png'); n = shade(ground, T, out) if os.path.exists(ground) else 0; print('\n'.join(say)); print('shade under', n); c = {}
+    taken, there = set(), []; given(m, T, there, taken, say); big = stood(folder, m, T); out = (wishes(m, T, say) if big is None else big) + there; own_forms(m, T, out, taken); green = meadow(folder, m, T, out); size = write(folder, m, T, out, taken, big is None); ground = os.path.join(folder, 'bay_ground.png'); n = shade(ground, T, out) if os.path.exists(ground) else 0; print('\n'.join(say)); print('shade under', n); c = {}
     for s in out: c.setdefault(m.places[s[1]]['name'] if s[1] >= 0 else 'SHORE', {}).setdefault(T.names[s[0]], []).append(1)
     for n, q in c.items(): print('%-15s %s' % (n, ', '.join('%s %d' % (k, len(v)) for k, v in q.items())))
+    print('grass and flowers on the open green: %d' % green)
     print('stands %d, new forms for %d shapes, %d bytes, %d bodies, %d points and %d ways less' % (len(out), len(taken), size[0], *size[1]))
 
 
