@@ -149,3 +149,17 @@ One loading page into every match, step A to C (26 December):
       needs 0.8 s at least (VISIBLE_MIN, Godot 1.0). scripts/login.gd _ready's fade: the login page has none after the boot page, which shows
       the same picture (Loading.TakeBoot); from anywhere else 0.35 s.
   Tests: Tests/UI/LoadingTests.cs, IntroStingTests.cs, LoginTests.cs, Tests/Editor/ProjectSetupTests.cs, tools/mark/test_mark.py.
+
+A win gives its hero the page first (26 December):
+  LEAD  scripts/results_screen.gd _ready's tweens      Core.Rules/ResultsTimes.cs WIN_LEAD: for 1.3 s after a win there is the player in the hall and nothing else on page 1; he
+      cheers once ("victory") and then stands in the pose the player has chosen for a win (MOVE_S 1.4). Hall, ground, light and he come from
+      1.15 times their size to their own in that time (GROWN; round 50 % and 45 % of the page; on the lowest graphics level he alone, and not
+      where the phone's animations are off). The title, the rounds, the medal and the numbers come after it at their own times. Every button
+      works from the first moment, and a tap anywhere shows the end at once. DEFEAT, DRAW and a match that was called off begin as before.
+  TILES pages.txt THE ROUNDS                           ResultsScreen.TILE_IN: the two rounds' tiles hang at the title's left and right (151 to 214 units from the middle, y 66 to 129),
+      no longer under it over the player's raised hand; each swells once as it comes (ResultsTimes.Popped). The other side's leaving and
+      the line of a match that does not count stand at y 172.
+  TABLE scripts/results_screen.gd's page 2             the table lies on the same hall (HeroView's picture, loaded already) under ink, 0.58 after a win and 0.68 otherwise, and
+      no longer over the match that is over. Both sides' headings are opaque; the losers' is half ink.
+  Tests: Tests/Core.Rules/ResultsTimesTests.cs, Tests/UI/ResultsMovesTests.cs, ResultsScreenFitTests.cs, ResultsTableTests.cs, ResultsScreenTests.cs,
+      Tests/App/Arena/ResultsSceneTests.cs.

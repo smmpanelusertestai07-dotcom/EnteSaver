@@ -548,13 +548,19 @@ namespace WolfArena.UI.Tests
             Assert.That(TextOf(theirs, "Value_ACCURACY"), Is.EqualTo("30%"));
             Assert.That(TextOf(theirs, "Value_HP_LEFT"), Is.EqualTo("0"));
             Assert.That(TextOf(s, "TableTitle"), Is.EqualTo("VICTORY"), "who won stands over the table too");
-            float Strength(ResultsScreen of, int side) => ((StyleBoxFlat)((UiPanel)of.Q("SideHead_" + side)).Panel).BgColor.a;
+            // how far a side's colour is from the page's ink; no heading lets what is behind it shine through
+            float Strength(ResultsScreen of, int side)
+            {
+                Color c = ((StyleBoxFlat)((UiPanel)of.Q("SideHead_" + side)).Panel).BgColor, ink = UiKit.INK;
+                Assert.That(c.a, Is.GreaterThan(0.9f), "side " + side);
+                return Mathf.Abs(c.r - ink.r) + Mathf.Abs(c.g - ink.g) + Mathf.Abs(c.b - ink.b);
+            }
             Assert.That(Strength(s, 0), Is.GreaterThan(Strength(s, 1) + 0.3f), "the winner's name stands out");
             var lost = Open(Result(false), () => rows);
             Assert.That(TextOf(lost, "TableTitle"), Is.EqualTo("DEFEAT"));
             Assert.That(Strength(lost, 1), Is.GreaterThan(Strength(lost, 0) + 0.3f));
             var even = Open(Result(false, true), () => rows);
-            Assert.That(Strength(even, 1), Is.EqualTo(Strength(even, 0)), "a draw has no winner");
+            Assert.That((Strength(even, 0), Strength(even, 1)), Is.EqualTo((Strength(s, 0), Strength(lost, 1))), "a draw has no winner: both in their full colour");
         }
 
         [Test]

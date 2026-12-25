@@ -1,7 +1,8 @@
 // How page 1 comes in (ResultsTimes; results_screen.gd _animate_in fades the page and swells the medal, no more): the title slides in
 // from the left, the medal swells, the numbers slide in from the right and count up with the level's bar, and a win has one light over
-// its medal. A tap anywhere shows the end at once and does what it was made for as well; a player who has his phone's animations off
-// (CalmMotion) sees the end from the start.
+// its medal. Before all that a win has the hero alone in his hall for ResultsTimes.WIN_LEAD: he cheers, comes from a little nearer to his
+// place and takes the pose that stays. A tap anywhere shows the end at once and does what it was made for as well; a player who has his
+// phone's animations off (CalmMotion) sees the end from the start.
 using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
@@ -36,6 +37,9 @@ namespace WolfArena.UI
         readonly List<Counter> counters = new List<Counter>(2);
         readonly List<Vector2> lightPts = new List<Vector2>(10), lightCut = new List<Vector2>(10);
         double introT = -1.0;                   // the page's own seconds (below 0: everything stands)
+        double lead;                            // a win's hero has the page alone so long: what is said comes so much later
+        VisualElement nearer;                   // what comes to its size meanwhile: the hall with him in it, on LOW he alone (null: nothing)
+        bool posed;                             // (he has taken the pose that stays)
         int clicks;
 
         /// <summary>How far the light over the medal is on its way (0 to 1; 0 and 1: it is not there).</summary>
@@ -46,6 +50,7 @@ namespace WolfArena.UI
 
         void AnimateIn()
         {
+            lead = nearer != null ? ResultsTimes.WIN_LEAD : 0.0;
             Comes("Title", ResultsTimes.TITLE_AT, ResultsTimes.TITLE_S, ResultsTimes.TITLE_WAY);
             Comes("Tagline", ResultsTimes.TITLE_AT, ResultsTimes.TITLE_S, ResultsTimes.TITLE_WAY);
             foreach (string node in new[] { "PageScore", "InvalidNote", "OpponentLeft" })
@@ -54,6 +59,9 @@ namespace WolfArena.UI
                 Comes(node, ResultsTimes.NUMBERS_AT, ResultsTimes.NUMBERS_S, ResultsTimes.NUMBERS_WAY);
             foreach (string node in new[] { "XpRow", "HonourSlot", "MateName_1", "MateName_2", "MateName_3" })
                 Comes(node, ResultsTimes.NUMBERS_AT, 0.2, 0f);
+            if (lead > 0.0)
+                foreach (string node in new[] { "Head", "HeadPlate" })      // (the match's own three lines: after any other end they are there at once)
+                    Comes(node, ResultsTimes.TITLE_AT, ResultsTimes.TITLE_S, 0f);
             Counts("HeroDamage");
             Counts("XpGain");
             RegisterCallback<PointerDownEvent>(_ => ShowTheEnd(), TrickleDown.TrickleDown);
@@ -61,12 +69,12 @@ namespace WolfArena.UI
             if (CalmMotion.Calm)
                 ShowTheEnd();
             else
-                ShowAt(0.0);
+                ShowAt(-lead);
         }
 
         void Comes(string node, double at, double length, float way)
         {
-            VisualElement what = page1.Q<VisualElement>(node);
+            VisualElement what = this.Q<VisualElement>(node);
             if (what != null)
                 coming.Add(new Coming { What = what, At = at, Length = length, Way = way });
         }
@@ -95,15 +103,26 @@ namespace WolfArena.UI
             if (introT < 0.0)
                 return;
             introT += System.Math.Min(delta, ResultsTimes.LONGEST);
-            if (introT >= ResultsTimes.END)
+            if (introT - lead >= ResultsTimes.END)
                 ShowTheEnd();
             else
-                ShowAt(introT);
+                ShowAt(introT - lead);
         }
 
+        // `at`: seconds since the words began to come (below 0: the hero is still alone)
         void ShowAt(double at)
         {
-            style.opacity = ResultsTimes.Part(at, 0.0, ResultsTimes.PAGE_S);
+            style.opacity = ResultsTimes.Part(at + lead, 0.0, ResultsTimes.PAGE_S);
+            if (nearer != null)
+            {
+                float near = ResultsTimes.Grown(at + lead);
+                nearer.style.scale = new Scale(new Vector3(near, near, 1f));
+                if (!posed && at + lead >= ResultsTimes.MOVE_S)
+                {
+                    posed = true;
+                    hero?.TakePose();
+                }
+            }
             foreach (Coming c in coming)
             {
                 float k = ResultsTimes.Out(at, c.At, c.Length);
@@ -111,9 +130,13 @@ namespace WolfArena.UI
                 if (c.Way != 0f && at >= c.At)
                     c.What.style.translate = new Translate(c.Way * (1f - k), 0f);
             }
-            float m = ResultsTimes.Part(at, ResultsTimes.MEDAL_AT, ResultsTimes.MEDAL_S), b = m - 1f;
-            float pop = 1f + 2.70158f * b * b * b + 1.70158f * b * b;               // back ease-out, as Godot's medal
-            float size = Mathf.LerpUnclamped(0.4f, 1f, pop) * ResultsRules.MEDAL_SCALE;
+            for (int i = 0; i < tiles.Count; i++)
+            {
+                float swell = ResultsTimes.Popped(at - ResultsTimes.MEDAL_AT - i * ResultsTimes.POP_NEXT);
+                tiles[i].style.scale = new Scale(new Vector3(swell, swell, 1f));
+            }
+            float m = ResultsTimes.Part(at, ResultsTimes.MEDAL_AT, ResultsTimes.MEDAL_S);
+            float size = Mathf.LerpUnclamped(0.4f, 1f, ResultsTimes.Back(m)) * ResultsRules.MEDAL_SCALE;       // (as Godot's medal)
             medal.style.scale = new Scale(new Vector3(size, size, 1f));
             medal.style.opacity = Mathf.Clamp01(m * 5f);
             MedalLight = kind == "victory" ? ResultsTimes.Part(at, ResultsTimes.LIGHT_AT, ResultsTimes.LIGHT_S) : 0f;
