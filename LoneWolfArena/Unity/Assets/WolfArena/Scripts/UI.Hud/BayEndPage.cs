@@ -23,7 +23,7 @@ namespace WolfArena.UI.Hud
         static readonly string[] Heads = { "KILLS", "DAMAGE", "BEST HIT", "TIME" };
 
         readonly HUD hud;
-        readonly BayMatch match;
+        readonly IBayScreen match;
         readonly Canvas2D page, won, ask;
         readonly VisualElement bar;
         readonly UiButton watch, again, lobby, next, away, stay, leave;
@@ -41,7 +41,7 @@ namespace WolfArena.UI.Hud
         public bool Asking => ask.style.display == DisplayStyle.Flex;
         public bool Watching => watching;
 
-        BayEndPage(HUD hud, BayMatch match)
+        BayEndPage(HUD hud, IBayScreen match)
         {
             this.hud = hud;
             this.match = match;
@@ -68,7 +68,7 @@ namespace WolfArena.UI.Hud
             root.schedule.Execute(Look).Every(33);
         }
 
-        public static BayEndPage Attach(HUD hud, BayMatch match) => hud == null || hud.Minimap == null ? null : new BayEndPage(hud, match);
+        public static BayEndPage Attach(HUD hud, IBayScreen match) => hud == null || hud.Minimap == null ? null : new BayEndPage(hud, match);
 
         static Canvas2D Layer(VisualElement root, string name, Action<ICanvas2D> draw, PickingMode picks)
         {
@@ -96,7 +96,7 @@ namespace WolfArena.UI.Hud
 
         void Look()
         {
-            if (match == null || match.You == null || match.Ended == BayEnd.None)
+            if (!match.There || match.Ended == BayEnd.None)
                 return;
             float since = Time.unscaledTime - match.EndedAt;
             if (match.Ended == BayEnd.Won && !On(won) && since < WON_AFTER_S + 60f)
@@ -201,8 +201,7 @@ namespace WolfArena.UI.Hud
         /// <summary>WATCH: the page goes, the camera stands behind the one who beat the player.</summary>
         public void Watch()
         {
-            if (match.Seen == null || !match.Seen.Alive)
-                match.WatchNext(false);
+            match.Watch();
             Page(false);
         }
 
@@ -210,7 +209,7 @@ namespace WolfArena.UI.Hud
         public void Ask(bool on)
         {
             Show(ask, on);
-            BayMatch.Hold(on);
+            match.Hold(on);
             hud.ReleaseAll();
             if (on)
             {
@@ -229,7 +228,7 @@ namespace WolfArena.UI.Hud
             if (vs.x < 10f || float.IsNaN(vs.x))
                 return;
             float u = BayHud.Unit(vs), h = 0.105f * u, w = 0.30f * u, gap = 0.022f * u, x = Left(vs), y = vs.y - h - 0.075f * vs.y;
-            bool can = match.Ended == BayEnd.Out && match.Town.Winner == null;
+            bool can = match.Ended == BayEnd.Out && match.WinnerName == null && match.CanWatch;
             Show(watch, can);
             if (can)
             {
@@ -268,17 +267,16 @@ namespace WolfArena.UI.Hud
             ci.DrawRect(new Rect(0f, 0f, wide * 0.55f, vs.y), Ink);
             plate[0].x = plate[3].x = wide * 0.55f;
             ci.DrawPolygon(plate, shade);
-            BayMan me = match.Me;
             bool first = match.Ended == BayEnd.Won;
             float y = vs.y * 0.13f;
-            HudDraw.Text(ci, first ? "LAST ONE DRY" : match.Town.Winner != null ? match.Town.Winner.Name + " WON" : "YOU ARE OUT", new Vector2(x, y), (int)(0.05f * u), first ? Marigold : Quiet, 0, 0, "heavy");
+            HudDraw.Text(ci, first ? "LAST ONE DRY" : match.WinnerName != null ? match.WinnerName + " WON" : "YOU ARE OUT", new Vector2(x, y), (int)(0.05f * u), first ? Marigold : Quiet, 0, 0, "heavy");
             y += 0.15f * u;
-            string place = "#" + HUD.Num(me.Place);
+            string place = "#" + HUD.Num(match.YourPlace);
             int huge = (int)(0.2f * u);
             HudDraw.Text(ci, place, new Vector2(x, y), huge, Cream, 0, 0, "heavy");
-            HudDraw.Text(ci, "OF " + HUD.Num(BayTown.MEN), new Vector2(x + (float)HudDraw.TextWidth(ci, place, huge, "heavy") + 0.025f * u, y + 0.055f * u), (int)(0.055f * u), Quiet, 0, 0, "heavy");
+            HudDraw.Text(ci, "OF " + HUD.Num(match.Men), new Vector2(x + (float)HudDraw.TextWidth(ci, place, huge, "heavy") + 0.025f * u, y + 0.055f * u), (int)(0.055f * u), Quiet, 0, 0, "heavy");
             y += 0.145f * u;
-            WhoLine(ci, me, first, new Vector2(x, y), u);
+            WhoLine(ci, first, new Vector2(x, y), u);
             y += 0.085f * u;
             float cell = 0.235f * u;
             ci.DrawRect(new Rect(x, y, cell * 4f, 2f), Line);
@@ -286,7 +284,7 @@ namespace WolfArena.UI.Hud
             {
                 var at = new Vector2(x + i * cell, y + 0.045f * u);
                 HudDraw.Text(ci, Heads[i], at, (int)(0.026f * u), Quiet, 0, 0, "bold");
-                HudDraw.Text(ci, numbers[i], at + new Vector2(0f, 0.06f * u), (int)(0.062f * u), i == 0 && me.Kills > 0 ? Teal : Cream, 0, 0, "heavy");
+                HudDraw.Text(ci, numbers[i], at + new Vector2(0f, 0.06f * u), (int)(0.062f * u), i == 0 && match.YourKills > 0 ? Teal : Cream, 0, 0, "heavy");
             }
             ci.DrawRect(new Rect(x, y + 0.155f * u, cell * 4f, 2f), Line);
             if (gain != "")
@@ -316,26 +314,29 @@ namespace WolfArena.UI.Hud
             HudDraw.Text(ci, far, new Vector2(x + w, y), size, taskDone ? Teal : Quiet, 0, 0, "heavy");
         }
 
-        void WhoLine(ICanvas2D ci, BayMan me, bool first, Vector2 at, float u)
+        void WhoLine(ICanvas2D ci, bool first, Vector2 at, float u)
         {
             int size = (int)(0.036f * u);
             if (first)
             {
-                HudDraw.Text(ci, "TWENTY LANDED. YOU STAND.", at, size, Cream, 0, 0, "bold");
+                HudDraw.Text(ci, Landed(), at, size, Cream, 0, 0, "bold");
                 return;
             }
-            if (me.OutBy == null)
+            string by = match.OutByName;
+            if (by == null)
             {
-                HudDraw.Text(ci, me.OutCause == "self" ? "YOUR OWN GRENADE" : me.OutCause == "zone" ? "THE WATER TOOK YOU" : "A LONG FALL", at, size, Cream, 0, 0, "bold");
+                HudDraw.Text(ci, match.OutCause == "self" ? "YOUR OWN GRENADE" : match.OutCause == "zone" ? "THE WATER TOOK YOU" : "A LONG FALL", at, size, Cream, 0, 0, "bold");
                 return;
             }
             float w = (float)HudDraw.Text(ci, "PUT OUT BY", at, size, Quiet, 0, 0, "bold") + size * 0.4f;
-            HudDraw.Text(ci, me.OutBy.Name, at + new Vector2(w, 0f), size, Cream, 0, 0, "heavy");
-            w += (float)HudDraw.TextWidth(ci, me.OutBy.Name, size, "heavy") + size * 0.5f;
+            HudDraw.Text(ci, by, at + new Vector2(w, 0f), size, Cream, 0, 0, "heavy");
+            w += (float)HudDraw.TextWidth(ci, by, size, "heavy") + size * 0.5f;
             WeaponDef d = match.OutGun;
             if (d != null)
                 HudDraw.Icon(ci, HudDraw.Tex(d.Icon, "weapon_ar"), at + new Vector2(w + size * 1.4f, 0f), new Vector2(size * 2.8f, size * 1.2f), Cream);
         }
+
+        string Landed() => (match.Men == BayTown.MEN ? "TWENTY" : HUD.Num(match.Men)) + " LANDED. YOU STAND.";
 
         // the winner's moment: beams of light behind the words, a wave under them
         void DrawWon(ICanvas2D ci)
@@ -371,7 +372,7 @@ namespace WolfArena.UI.Hud
                 ci.DrawLine(new Vector2(x0, y + Mathf.Sin(i * 0.9f + t * 4f) * 0.007f * u), new Vector2(x1, y + Mathf.Sin((i + 1) * 0.9f + t * 4f) * 0.007f * u), gold, 0.009f * u, true);
             }
             if (t > 0.7f)
-                HudDraw.Text(ci, "TWENTY LANDED. YOU STAND.", new Vector2(c.x, y + 0.06f * u), (int)(0.04f * u), gold, 1, 6, "heavy");
+                HudDraw.Text(ci, Landed(), new Vector2(c.x, y + 0.06f * u), (int)(0.04f * u), gold, 1, 6, "heavy");
         }
 
         void DrawAsk(ICanvas2D ci)

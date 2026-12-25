@@ -919,6 +919,8 @@ NEW IN UNITY, no Godot source: MONSOON BAY against real players (up to twenty, e
     gone at the tick the match server takes them (and back when a step is repeated from before it), the river's and a flooded place's
     water at the server's pace (knee 0.85, hip 0.7 and no sprint, chest 0.4), the gun of the second hand with its own numbers.
     Goldens/Match/predict_bay.mjs records the server's own room; the phone's step is within a centimetre of it.
+  ONE SCREEN   Game/Bay/IBayScreen.cs: what the big map's screen (UI.Hud/BayHud, BayMapPage, BayEndPage) reads of its match and asks of
+    it; the match against bots (BayMatch) answers it, the one against real players answers the same.
   Tests: Tests/Server/BayOnlineTests.cs, Tests/UI/Search/LobbyBayTests.cs, Tests/UI/LoadingBayTests.cs,
   Tests/Net.Protocol/Match/MatchPredictionBayTests.cs.
 
