@@ -504,7 +504,7 @@ namespace WolfArena.UI
             var game = Game;
             string m = game != null ? game.Mode : GameState.DEFAULT_MODE;
             ModeName.text = game != null ? game.ModeName() : GameState.MODE_NAMES[GameState.DEFAULT_MODE];
-            ModeFormat.text = LobbyRules.ModeLine(m, LobbyRules.Difficulty(game));
+            ModeFormat.text = LobbyRules.ModeLine(m, LobbyRules.Difficulty(game), Halls.PracticeWord(game));
             RedrawOf(ModeCard);
             RedrawOf(SizeBoxButton);
             Dialogs.Modes?.Refresh();

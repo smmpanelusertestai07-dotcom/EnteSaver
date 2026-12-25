@@ -699,6 +699,31 @@ namespace WolfArena.UI.Tests
 
         // ------------------------------------------------------------------ the mode page and the TEAM box
 
+        /// TRAINING GROUND is played in the hall tapped on the page: its tiles, the picture's name, the lobby's card and what the arena
+        /// builds all say the same one. A match with others has no such tiles.
+        [Test]
+        public void TheHallOfTheTrainingGroundIsPickedOnThePage()
+        {
+            var view = Make();
+            view.ModeCard.EmitPressed();
+            var page = view.Dialogs.Modal;
+            (object, object) On() => (UiLayout.GetMeta(page.Q("HallTile_1"), "on", false), UiLayout.GetMeta(page.Q("HallTile_2"), "on", false));
+            Assert.That(Names(page.Q("HallTiles")), Is.EqualTo(new[] { "HallTile_1", "HallTile_2" }));
+            Assert.That(On(), Is.EqualTo(((object)true, (object)false)));
+            Assert.That(page.Q("HallTiles").style.right.value.value, Is.GreaterThan(UiKit.TOUCH_MIN + 6f), "clear of the picture help's mark");
+            page.Q<UiButton>("HallTile_2").EmitPressed();
+            Assert.That(On(), Is.EqualTo(((object)false, (object)true)));
+            Assert.That(page.Q<Label>("ModeArena").text, Is.EqualTo("COACH SHED"));
+            Assert.That(view.ModeFormat.text, Is.EqualTo("Coach Shed  ·  Bot: Normal"));
+            Assert.That(game.TrainingMap, Is.EqualTo(2));
+            Assert.That(WolfArena.Game.World.GameMaps.ToPlay(game, null), Is.EqualTo(2), "what the arena builds");
+            page.Q<UiButton>("Mode_lonewolf").EmitPressed();
+            Assert.That(page.Q("HallTiles"), Is.Null);
+            Assert.That(page.Q<Label>("ModeArena").text, Is.EqualTo("CARGO CAGE"));
+            page.Q<UiButton>("Mode_training").EmitPressed();
+            Assert.That(page.Q<Label>("ModeArena").text, Is.EqualTo("COACH SHED"), "the pick stays");
+        }
+
         [Test]
         public void TheModeOpensThePageWhereABigWordPicksTheMode()
         {

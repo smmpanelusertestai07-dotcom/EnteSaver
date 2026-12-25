@@ -22,6 +22,7 @@ using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Map;
 using WolfArena.Game.Online;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
@@ -313,14 +314,15 @@ namespace WolfArena.UI
             var pic = new VisualElement { name = "RoomArena", pickingMode = PickingMode.Ignore };
             UiLayout.SetCustomMinimumSize(pic, new Vector2(0f, PIC_H));
             pic.style.overflow = Overflow.Hidden;
-            Texture2D map = UiKit.Texture("mode_lonewolf.jpg");
+            int hall = Maps.OfRoom(rules);
+            Texture2D map = Halls.Picture(hall);
             var art = new Canvas2D { name = "RoomArenaArt" };
             art.Draw += ci =>
             {
                 var r = new Rect(Vector2.zero, ci.Size);
                 DrawMap(ci, map, r);
                 ci.DrawRect(new Rect(0f, r.height - 30f, r.width, 30f), new Color(0f, 0f, 0f, 0.62f));
-                HudDraw.Text(ci, RoomTexts.MAP_NAME, new Vector2(r.width * 0.5f, r.height - 15f), 18, UiKit.TEXT, 1, 0, "heavy");
+                HudDraw.Text(ci, Halls.Name(hall), new Vector2(r.width * 0.5f, r.height - 15f), 18, UiKit.TEXT, 1, 0, "heavy");
                 ci.DrawRect(r, new Color(0f, 0f, 0f, 0.6f), false, 1f);
             };
             pic.Add(art);

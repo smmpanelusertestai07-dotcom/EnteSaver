@@ -77,7 +77,8 @@ namespace WolfArena.App
             camera.clearFlags = CameraClearFlags.Skybox;
             Hud = NewHud?.Invoke(transform);
             bool warmUp = WarmUpScene.Begins();
-            Arena = Arena.Create(transform, GameMaps.Create(Maps.First), camera, Hud, !warmUp && PracticeToPlay(), warmUp);
+            int map = warmUp || !Services.TryGet(out GameState game) ? Maps.First : GameMaps.ToPlay(game, null);
+            Arena = Arena.Create(transform, GameMaps.Create(map), camera, Hud, !warmUp && PracticeToPlay(), warmUp);
             Screens = new MatchScreens(this);
             Arena.Screens = Screens;
             WarmUp = WarmUpScene.Over(this, Arena, Screens);

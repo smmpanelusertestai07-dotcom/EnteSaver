@@ -458,6 +458,9 @@ namespace WolfArena.Save
         }
         public bool Online { get; set; }
 
+        /// The hall picked for TRAINING GROUND (Core.Rules.Map.Maps); 0: the first. Kept while the game runs.
+        public int TrainingMap { get; set; }
+
         /// The mode START plays (a key of MODE_NAMES), kept as the setting "mode": SaveSettings() stores it. Anything
         /// else sets the default mode.
         public string Mode

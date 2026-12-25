@@ -250,5 +250,23 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(RoomRules.Text(RoomRules.Classic(4, "SQUAD NIGHT")),
                 Is.EqualTo("[1,4,false,false,false,true,200,100,100,\"pick\",\"ar\",true,true,\"SQUAD NIGHT\"]"));
         }
+
+        [Test]
+        public void TheHallARoomsHostPickedIsTheLastWordOfItsRules()
+        {
+            GDict r = RoomRules.Classic(1, "DEN");
+            string plain = RoomRules.Text(r);
+            Assert.That(RoomRules.Parse(plain).Has(RoomRules.MAP), Is.False, "the first hall is not said: the line is every build's");
+            r[RoomRules.MAP] = 2L;
+            string picked = RoomRules.Text(r);
+            Assert.That(picked, Is.EqualTo(plain.Substring(0, plain.Length - 1) + ",2]"));
+            GDict read = RoomRules.Parse(picked);
+            Assert.That(read[RoomRules.MAP], Is.EqualTo(2L));
+            Assert.That(GV.Str(read["name"]), Is.EqualTo("DEN"));
+            Assert.That((RoomRules.IsClassic(r), RoomRules.NeedsNew(r)), Is.EqualTo((true, false)), "the rules of the fight are the same");
+            foreach (object bad in new object[] { 1L, 0L, -2L, 256L, 2.5, "2", true, null })
+                Assert.That(RoomRules.Sanitize(new GDict { [RoomRules.MAP] = bad }).Has(RoomRules.MAP), Is.False, bad + " names no other hall");
+            Assert.That(RoomRules.Sanitize(new GDict { [RoomRules.MAP] = 2.0 })[RoomRules.MAP], Is.EqualTo(2L), "a number as JSON has it");
+        }
     }
 }

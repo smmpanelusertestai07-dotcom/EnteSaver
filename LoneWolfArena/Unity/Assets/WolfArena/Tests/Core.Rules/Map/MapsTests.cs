@@ -1,6 +1,8 @@
 using System;
 using System.Linq;
 using NUnit.Framework;
+using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Core.Rules.Map;
 using WolfArena.Core.Rules.Motion;
 
@@ -147,6 +149,17 @@ namespace WolfArena.Core.Rules.Tests
             Assert.Throws<ArgumentOutOfRangeException>(() => Yard(256));
             var wrong = new[] { new MapBox(1, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, false, false) };
             Assert.Throws<ArgumentException>(() => new MapData(9, "WRONG", 1f, 1f, default, 0f, default, 0f, default, 1f, default, wrong));
+        }
+
+        [Test]
+        public void ARoomIsPlayedOnTheMapItsRulesNameWhenThisGameHasIt()
+        {
+            Assert.That(new[] { Maps.OfRoom(null), Maps.OfRoom(new GDict()), Maps.OfRoom(RoomRules.Classic(2)) }, Is.All.EqualTo(Maps.First));
+            GDict rules = RoomRules.Classic(2);
+            rules[RoomRules.MAP] = (long)Maps.CoachShed;
+            Assert.That(Maps.OfRoom(RoomRules.Parse(RoomRules.Text(rules))), Is.EqualTo(Maps.CoachShed));
+            rules[RoomRules.MAP] = 77L;
+            Assert.That(Maps.OfRoom(rules), Is.EqualTo(Maps.First), "a newer game's");
         }
     }
 }

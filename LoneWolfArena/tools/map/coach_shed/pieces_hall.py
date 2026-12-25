@@ -118,8 +118,12 @@ def platform(low=False):
 
 def wall_panel(m, a, b, holes=(), y0=0.0, y1=OPEN, cell=2.6, back=-0.03):
     """A plain two-tone wall field in the frame of its wall, holes left out (doors stand down to the floor)."""
-    xs = sorted({a, b, *(v for h in holes for v in h[:2])})
-    ys = sorted({y0, BAND, y1, *(() if m.low else (0.55,)), *(h[2] for h in holes)})        # (the shade of the floor stays near the floor)
+    xs = {a, b, *(v for h in holes for v in h[:2])}
+    ys = {y0, 0.55, BAND, y1, *(h[2] for h in holes)}               # (the shade of the floor stays near the floor)
+    if m.low:                                                       # (few corners: that of the columns and of the ledge stays near them too)
+        xs |= {v for v in (a + 0.6, b - 0.6) if all(abs(v - x) > 0.3 for x in xs)}
+        ys |= {v for v in (y1 - 0.6,) if all(abs(v - y) > 0.3 for y in ys)}
+    xs, ys = sorted(xs), sorted(ys)
     m.sheet((0, 0, back), (1, 0, 0), (0, 1, 0), xs, ys, cell=cell if not m.low else 0, keep=lambda x, y: not any(p < x < q and y < t for p, q, t in holes),
             paint=lambda x, y: (GREEN if y < BAND else CREAM_WALL, "plaster"))
     p = a

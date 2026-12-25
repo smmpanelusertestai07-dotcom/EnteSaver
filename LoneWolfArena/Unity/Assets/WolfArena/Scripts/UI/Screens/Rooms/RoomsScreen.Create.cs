@@ -12,6 +12,7 @@ using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Map;
 using WolfArena.Server;
 
 namespace WolfArena.UI
@@ -151,7 +152,7 @@ namespace WolfArena.UI
             return b;
         }
 
-        static readonly Vector2[] tagFilled = new Vector2[5], tagEdge = new Vector2[6], caret = new Vector2[3], tickMark = new Vector2[3];
+        static readonly Vector2[] tagFilled = new Vector2[5], tagEdge = new Vector2[6], caret = new Vector2[3];
 
         /// <summary>room_create.gd radio: a choice: a small notched tag (yellow and filled when chosen, else a grey outline) before its word.</summary>
         static UiButton Radio(string text, bool on, string nodeName)
@@ -229,38 +230,35 @@ namespace WolfArena.UI
             HudDraw.Text(ci, "?", r.center, 16, UiKit.INK, 1, 0, "heavy");
         }
 
-        /// <summary>room_create.gd _map_tile: the map as a picture (CARGO CAGE, the only one: chosen, a yellow frame and a tick).</summary>
-        static VisualElement MapTile()
+        /// <summary>The MAP row: every hall of the game as a picture with its name, the room's own with the teal frame and the tick
+        /// (room_create.gd _map_tile, for its one). A paid room has the first.</summary>
+        UiBox MapTiles(RoomDraft d)
         {
-            var t = new VisualElement { name = "RoomMap", pickingMode = PickingMode.Ignore };
-            UiLayout.SetCustomMinimumSize(t, new Vector2(190f, 96f));
-            Texture2D pic = UiKit.Texture("mode_lonewolf.jpg");
-            var art = new Canvas2D { name = "MapArt" };
-            art.Draw += ci => DrawMapTile(ci, pic);
-            t.Add(art);
-            return t;
+            UiBox row = HBox(10);
+            row.name = "RoomMap";
+            foreach (int map in Maps.Ids)
+                if (map == Maps.First || !d.Paid)
+                    row.AddChild(MapTile(d, map));
+            return row;
         }
 
-        public static void DrawMapTile(ICanvas2D ci, Texture pic)
+        UiButton MapTile(RoomDraft d, int map)
         {
-            var r = new Rect(Vector2.zero, ci.Size);
-            if (pic != null)
-                ci.DrawTextureRect(pic, r, Color.white);
-            ci.DrawRect(new Rect(0f, r.yMax - 24f, r.width, 24f), new Color(0f, 0f, 0f, 0.62f));
-            HudDraw.Text(ci, RoomTexts.MAP_NAME, new Vector2(r.center.x, r.yMax - 12f), 15, UiKit.TEXT, 1, 0, "heavy");
-            ci.DrawRect(new Rect(1.5f, 1.5f, r.width - 3f, r.height - 3f), UiKit.ACCENT, false, 3f);
-            // ui.gd draw_tick_corner, 26 px: the chosen tile's corner
-            const float s = 26f;
-            Vector2 e = ci.Size;
-            tickMark[0] = new Vector2(e.x, e.y - s);
-            tickMark[1] = e;
-            tickMark[2] = new Vector2(e.x - s, e.y);
-            ci.DrawColoredPolygon(tickMark, UiKit.ACCENT);
-            var a = new Vector2(e.x - s * 0.4f, e.y - s * 0.22f);
-            tickMark[0] = a + new Vector2(-s * 0.16f, -s * 0.14f);
-            tickMark[1] = a;
-            tickMark[2] = a + new Vector2(s * 0.26f, -s * 0.34f);
-            ci.DrawPolyline(tickMark, UiKit.INK, Mathf.Max(2f, s * 0.08f), true);
+            bool on = map == d.HallPlayed;
+            var b = new UiButton { name = "RoomMap_" + N(map), focusable = false, Flat = true, CustomMinimumSize = new Vector2(190f, 96f) };
+            UiLayout.SetMeta(b, "on", on);
+            Texture2D pic = Halls.Picture(map);
+            var art = new Canvas2D { name = "MapArt" };
+            art.Draw += ci => Halls.DrawTile(ci, map, pic, on, b.IsPressed());
+            b.Add(art);
+            RedrawOnPress(b, art);
+            b.Pressed += () =>
+            {
+                UiKit.Play("ui_click", -4.0);
+                d.Hall = map;
+                Redraw();
+            };
+            return b;
         }
 
         /// <summary>room_create.gd _cell_label: an option's word.</summary>
@@ -370,7 +368,7 @@ namespace WolfArena.UI
                 form.AddChild(LineRow(RoomTexts.FeeLine(d.FeeShown, d.Size), UiKit.ACCENT, "RoomFeeLine"));
             }
             form.AddChild(FormRow("GAME MODE", Field(RoomTexts.MODE_NAME, false, "RoomGameMode", WIDE_W), Help("mode", "GAME MODE", RoomTexts.HELP_MODE)));
-            form.AddChild(FormRow("MAP", MapTile()));
+            form.AddChild(FormRow("MAP", MapTiles(d)));
             var radios = HBox(26);
             foreach (object o in d.Paid ? server.PaidSizes() : EverySize)
             {

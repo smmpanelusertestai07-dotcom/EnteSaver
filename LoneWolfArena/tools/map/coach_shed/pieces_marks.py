@@ -70,8 +70,9 @@ def half(m, second):
     if not low:
         for a, b in ((-8.0, -5.2), (2.4, 6.4), (9.2, 13.4)):
             strip(m, "leak", a, b, 2.9, 4.32, -0.022, WHITE, 0.8, 9.0)
-        for i, x in enumerate((-5.0, 5.0, 11.4)):
-            m.text("BAY %d" % (i + (4 if second else 1)), (x, 3.12, -0.030), (1, 0, 0), (0, 1, 0), 0.50, DULL, 0.75)
+    for i, x in enumerate((-5.0, 5.0, 11.4)):                       # (where one is: on every graphics level)
+        m.text("BAY %d" % (i + (4 if second else 1)), (x, 3.12, -0.030), (1, 0, 0), (0, 1, 0), 0.50, DULL, 0.75)
+    if not low:
         m.text("HIGH WATER", (-5.9, 1.62, -0.030), (1, 0, 0), (0, 1, 0), 0.17, OLD, 0.85)
         m.mark("arrow", (-4.62, 1.60, -0.030), (0, -1, 0), (1, 0, 0), 0.26, 0.13, OLD, 0.85)
     for x, g in ((16.4, "36"[second]), (-11.4, "45"[second])):

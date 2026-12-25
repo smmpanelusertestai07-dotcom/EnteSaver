@@ -195,17 +195,26 @@ namespace WolfArena.UI
 
         /// <summary>
         /// lobby.gd mode_line: the second line of the lobby's mode, the arena's name: "Cargo Cage"; TRAINING GROUND with the
-        /// bot's level, "Cargo Cage  ·  Bot: Normal". `difficulty`: the setting difficulty (clamped to
+        /// bot's level, "Cargo Cage  ·  Bot: Normal" (`hall`: the one picked for it, HallWord). `difficulty`: the setting difficulty (clamped to
         /// DIFFICULTY_NAMES).
         /// </summary>
-        public static string ModeLine(string m, long difficulty)
+        public static string ModeLine(string m, long difficulty, string hall = ARENA)
         {
             if (string.Equals(m, "training", StringComparison.Ordinal))
             {
                 string level = GameState.DIFFICULTY_NAMES[(int)Math.Clamp(difficulty, 0L, GameState.DIFFICULTY_NAMES.Count - 1L)];
-                return GStr.Format("%s  ·  Bot: %s", ARENA, Capitalize(level));
+                return GStr.Format("%s  ·  Bot: %s", hall, Capitalize(level));
             }
             return ARENA;
+        }
+
+        /// <summary>A hall's name as the lobby's card writes it, "Cargo Cage".</summary>
+        public static string HallWord(string name)
+        {
+            string[] words = name.Split(' ');
+            for (int i = 0; i < words.Length; i++)
+                words[i] = Capitalize(words[i]);
+            return string.Join(" ", words);
         }
 
         /// <summary>Godot's String.capitalize for the one-word names it is used on here ("NORMAL" -> "Normal"): the

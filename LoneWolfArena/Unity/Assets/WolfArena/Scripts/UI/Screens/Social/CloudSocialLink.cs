@@ -70,6 +70,7 @@ namespace WolfArena.UI
         public List<object> Messages(string id) => NetChat.Messages(id);
 
         public GDict Group => cloud.Group;
+        public GDict RoomRulesNow => cloud.RoomRulesNow();
         public List<object> GroupMembers() => cloud.GroupMembers();
         public long SearchFound => cloud.SearchFound;
         public long SearchNeeded => cloud.SearchNeeded;
