@@ -44,6 +44,24 @@ namespace WolfArena.Server.Tests
 
         // ------------------------------------------------------------------ a cup from the sign-up to its end
 
+        [TestCase("late", 0, "YOU DID NOT CHECK IN", "")]
+        [TestCase("late", 10, "YOU DID NOT CHECK IN", "YOUR ENTRY CAME BACK.")]
+        [TestCase("full", 10, "NO PLACE CAME FREE", "YOUR ENTRY CAME BACK.")]
+        public void WhoGotNoPlaceReadsItAlsoOnceTheCupHasBegun(string why, int entry, string head, string sub)
+        {
+            CupView v = View("free_late");
+            v.MeWhy = why;
+            v.Card.Entry = entry;
+            foreach (string phase in new[] { CupsRules.RUN, CupsRules.DONE, CupsRules.PAID })
+            {
+                v.Card.Phase = phase;
+                CupLine line = CupsRules.StateOf(v, false, false);
+                Assert.That((line.Head, line.Sub), Is.EqualTo((head, sub)), phase);
+            }
+            v.MeWhy = "self";
+            Assert.That(CupsRules.StateOf(v, false, false).Head, Is.EqualTo("THIS CUP IS OVER"), "who left by himself knows it");
+        }
+
         [TestCase("free_open", CupAct.Join, "2 PLACES LEFT", "CHECK IN FROM 7:45 PM TO 7:55 PM", false)]
         [TestCase("free_in", CupAct.Stand, "YOU ARE IN", "CHECK IN FROM 7:45 PM TO 7:55 PM", true)]
         [TestCase("free_full", CupAct.Queue, "FULL", "0 ON THE WAITING LIST", false)]

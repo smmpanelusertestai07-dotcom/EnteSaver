@@ -170,7 +170,8 @@ namespace WolfArena.UI
             listAt = link.NowMs + (a.Ok ? LIST_MS : RETRY_MS);
             if (!a.Ok)
             {
-                if (list == null || a.Off)
+                // (a page that shows a cup keeps it: the list is asked for again soon, a cup of his is asked for by itself)
+                if (a.Off || (list == null && View == null && Cid.Length == 0))
                     ShowNone(a.Off ? CupsRules.NO_CUPS : a.Err == "net" ? CupsRules.NO_NET : CupsRules.FAILED,
                         a.Off ? CupsRules.NO_CUPS_SUB : a.Err == "net" ? CupsRules.NO_NET_SUB : CupsRules.FAILED_SUB);
                 return;
@@ -329,7 +330,7 @@ namespace WolfArena.UI
             string cid = Cid;
             Lobby l = lobby;
             link.BeforePaid(l, () => l.Dialogs.Confirm("SIGN UP FOR " + v.Card.Name,
-                GStr.Format("The entry is %d coins. It comes back if you leave before the check-in closes, or if the cup is called off.", (long)v.Card.Entry),
+                GStr.Format("The entry is %d coins. It comes back if you leave before the start, or if the cup is called off.", (long)v.Card.Entry),
                 "SIGN UP", () => Again(l, cid, v, CupsRules.JOIN), () => Again(l, cid, v, "")), () => Again(l, cid, v, ""));
         }
 

@@ -361,6 +361,24 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void APageThatShowsACupKeepsItWhenTheListDoesNotCome()
+        {
+            link.ListSaid = No("net");
+            screen.Open("paid_in");
+            Assert.That((screen.Page.Cid, screen.Text("CupHead")), Is.EqualTo((PAID, "YOU ARE IN")));
+            Assert.That(screen.Words(), Does.Not.Contain(CupsRules.NO_NET));
+            Assert.That(link.Asked, Does.Not.Contain("leave the door"));
+            link.ListSaid = Cups("list");
+            link.Asked.Clear();
+            screen.After(6);
+            Assert.That(link.Asked, Does.Contain("list"), "it is asked for again by itself");
+            Assert.That(screen.Page.Cid, Is.EqualTo(PAID));
+            link.ListSaid = No("off", true);
+            screen.After(31);
+            Assert.That(screen.Words(), Does.Contain(CupsRules.NO_CUPS), "the cups are off: that is said");
+        }
+
+        [Test]
         public void AfterItsMatchTheCupsPageComesBack()
         {
             CupsHooks.Played = PAID;
