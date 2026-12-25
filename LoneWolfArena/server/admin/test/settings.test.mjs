@@ -87,6 +87,8 @@ describe('a change', () => {
       ['cups', true, true],
       ['cups_paid', true, true],
       ['cup_house', 0, 0],
+      ['calendar', true, true],
+      ['calendar_skip', '2027-01-01 2026-12-31', '2026-12-31, 2027-01-01'],
       ['net_stats', true, true],
       ['paid_rtt_cap_ms', 150, 150],
       ['match_host', 'node', 'node'],

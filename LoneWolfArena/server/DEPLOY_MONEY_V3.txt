@@ -346,6 +346,8 @@ one sees that it is on. The step that is named says how it is done; the order is
     cups                     off       CUPS IN THE GAME: after the first public days (design/CUPS.txt)
     cups_paid                off       CUPS WITH AN ENTRY: later, by itself
     cup_house                10        THE GAME'S PART OF A CUP, in %: stays
+    calendar                 off       A FREE CUP EVERY EVENING: after cups, when the times suit
+    calendar_skip            ""        EVENINGS WITHOUT A CUP: dates
     match_integrity_refuse   off       REFUSE RE-SIGNED GAMES: step 12
     relay_replay_check       off       RELAY: NO REPEATED LOGIN: step 12
     net_stats                off       ROUND-TRIP COUNTS: read by wa-match only

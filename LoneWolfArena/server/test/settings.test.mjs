@@ -92,6 +92,8 @@ describe('checkSetting: every key', () => {
       'cups',
       'cups_paid',
       'cup_house',
+      'calendar',
+      'calendar_skip',
       'net_stats',
       'paid_rtt_cap_ms',
       'match_host',
@@ -123,6 +125,20 @@ describe('checkSetting: every key', () => {
     }
     for (const v of [0, 10, 30]) good('cup_house', v);
     for (const v of [-1, 31, 1.5, '10', null, true]) badValue('cup_house', v);
+  });
+
+  test('calendar: on or off, off at first; calendar_skip: dates, kept rising and each once', () => {
+    const d = defaults({});
+    assert.deepEqual([d.calendar, d.calendar_skip], [false, '']);
+    good('calendar', true);
+    good('calendar', false);
+    for (const v of [1, 'on', null]) badValue('calendar', v);
+    good('calendar_skip', '');
+    good('calendar_skip', '2026-12-31');
+    good('calendar_skip', ' 2027-01-01 2026-12-31,2027-01-01, ', '2026-12-31, 2027-01-01');
+    const month = (n) => Array.from({ length: n }, (_, i) => new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10)).join(', ');
+    good('calendar_skip', month(31));
+    for (const v of [month(32), '2026-02-30', '2026-13-01', '31-12-2026', 'friday', '2026-12-31;2027-01-01', 20261231, null, [], true]) badValue('calendar_skip', v);
   });
 
   test('packs: 1 to 8 of {id, coins, inr}; the price as the gateway takes it ("10.00")', () => {
@@ -475,7 +491,7 @@ describe('the loader', () => {
       'gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max',
       'withdraw_restore_wait_h', 'recovery_keyed', 'room_pass', 'match_friends_only',
       'paid_same_app', 'match_integrity_refuse', 'relay_exact_subs', 'relay_replay_check',
-      'relay_signed_door', 'reserved_names', 'net_stats', 'paid_rtt_cap_ms', 'match_host', 'paid_rooms_day_max', 'paid_restore_wait_h', 'cups_paid', 'cup_house',
+      'relay_signed_door', 'reserved_names', 'net_stats', 'paid_rtt_cap_ms', 'match_host', 'paid_rooms_day_max', 'paid_restore_wait_h', 'cups_paid', 'cup_house', 'calendar', 'calendar_skip',
     ]);
     for (const k of HIDDEN) assert.ok(SETTING_KEYS.includes(k), k);
     clock.set(T0);
