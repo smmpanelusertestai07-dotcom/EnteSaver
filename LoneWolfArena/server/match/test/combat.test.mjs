@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { World } from '../src/core/world.js';
 import { Mover, stepMove, setStance, CROUCH, PRONE } from '../src/core/motion.js';
 import * as C from '../src/core/combat.js';
-import { WEAPON_IDS, WEAPONS, FIGHTER, GRENADE, PLAYER, SHIELD } from '../src/core/gen/weapons.js';
+import { WEAPON_IDS, WEAPONS, ARMOUR, FIGHTER, GRENADE, PLAYER, SHIELD } from '../src/core/gen/weapons.js';
 import { q, RECOIL_KEEP } from '../src/core/codec.js';
 import { meOf } from '../src/core/snapshot.js';
 import { MatchRoom } from '../src/core/room.js';
@@ -238,6 +238,46 @@ test('a headshot: 76 through the helmet (AR at 10 m), counted as a headshot of i
   assert.deepEqual(match.hits[0], { by: 0, victim: 1, zone: C.ZONE.HEAD, dmg: 76, flags: 0 });
   assert.equal(a.stats.headshots, 1);
   assert.equal(a.stats.headFree, 1);
+});
+
+test('each fighter\'s own vest and helmet: with none he takes the whole of every hit', () => {
+  const match = makeMatch();
+  const a = addFighter(match, 0, 0, 0, 0);
+  const b = addFighter(match, 1, 0, -10, Math.PI);
+  a.ads = true;
+  assert.deepEqual([b.vest, b.helmet], [ARMOUR.VEST_REDUCTION, ARMOUR.HELMET_REDUCTION], 'he comes with both');
+  const hit = (gun, zone, vest, helmet) => {
+    b.vest = vest; b.helmet = helmet; b.hp = 1000;
+    b.m.body.place(0, 0, gun === C.FISTS ? -1 : -10);
+    a.current = gun;
+    a.holdFire = false;
+    ticks(match, 60, a);
+    const key = zone === C.ZONE.HEAD ? 'head' : 'chest';
+    if (gun === C.FISTS) { a.m.yaw = 0; a.pitch = Math.atan2(point(b, key).y - (a.m.body.y + C.POSES[0].eye), 1); } else aimAt(match, a, point(b, key));
+    assert.ok(C.tryFire(match, a, -1, false));
+    const got = match.hits.at(-1);
+    assert.equal(got.zone, zone);
+    assert.equal(1000 - b.hp, got.dmg);
+    return got.dmg;
+  };
+  const vest = ARMOUR.VEST_REDUCTION, helmet = ARMOUR.HELMET_REDUCTION, { BODY, HEAD } = C.ZONE;
+  // AR at 10 m: 36 a bullet, x 3.6 on the head (129.6)
+  assert.deepEqual([hit(C.GUN, BODY, 0, 0), hit(C.GUN, HEAD, 0, 0)], [36, 130]);
+  assert.deepEqual([hit(C.GUN, BODY, vest, 0), hit(C.GUN, HEAD, 0, helmet)], [24, 76], 'each guards its own part');
+  assert.deepEqual([hit(C.GUN, BODY, 0, helmet), hit(C.GUN, HEAD, vest, 0)], [36, 130]);
+  // the fists: 31 a punch, x 1.9 on the head (58.9)
+  assert.deepEqual([hit(C.FISTS, BODY, 0, 0), hit(C.FISTS, HEAD, 0, 0)], [31, 59]);
+  // a frag 1 m from the chest: 116, a quarter of it kept off by the vest
+  const c = point(b, 'chest'), g = new C.Frag();
+  g.thrower = a.slot; g.x = c.x + 1; g.y = c.y - 0.25; g.z = c.z;
+  for (const [own, whole] of [[0, 116], [vest, 87]]) {
+    b.vest = own; b.hp = 1000;
+    C.explodeFrag(match, g);
+    assert.equal(1000 - b.hp, whole);
+  }
+  // the water and a fall ask for no armour
+  b.vest = b.helmet = 0; b.hp = 1000;
+  assert.equal(C.takeDamage(match, b, 12.5, C.ZONE.FALL, null, C.CAUSE.FALL), 12.5);
 });
 
 test('no hit through a wall: the shot stops at the box between', () => {

@@ -39,6 +39,8 @@ const HELMET = ARMOUR.HELMET_REDUCTION;
 const VEST = ARMOUR.VEST_REDUCTION;
 /** weapons.gd blast_mult: an explosion's factor before the armour, so the vest stops only VEST_EXPLOSION of it. */
 export const BLAST_MULT = (1 - ARMOUR.VEST_EXPLOSION) / (1 - VEST);
+/** ... for a vest that stops `vest` of a bullet's hit: less of an explosion in the same share. */
+const blastMult = (vest) => (vest === VEST ? BLAST_MULT : (1 - (ARMOUR.VEST_EXPLOSION * vest) / VEST) / (1 - vest));
 export const PITCH_MIN = PLAYER.PITCH_MIN * DEG;
 export const PITCH_MAX = PLAYER.PITCH_MAX * DEG;
 const MASK_SHOT = LAYER_WORLD | LAYER_SHIELD; // (fighters' hit shapes are tested apart)
@@ -147,22 +149,22 @@ export function zoneMult(d, zone, dist = 0) {
   return d.head_mult * lerp(1, d.head_far_mult, far);
 }
 
-export function penMult(d, zone) {
+export function penMult(d, zone, vest = VEST, helmet = HELMET) {
   const pen = clamp(d.pen, 0, 1);
   if (pen <= 0 || zone === ZONE.STORM || zone === ZONE.FALL) return 1;
-  const r = zone === ZONE.HEAD ? HELMET : VEST;
+  const r = zone === ZONE.HEAD ? helmet : vest;
   return (1 - r * (1 - pen)) / Math.max(1 - r, 0.01);
 }
 
-/** The share of a hit that gets through the armour every fighter wears (level 2 helmet and vest). */
-export function armorMult(zone) {
+/** The share of a hit that gets through his armour (a fighter comes with a level 2 helmet and vest: f.vest, f.helmet). */
+export function armorMult(zone, vest = VEST, helmet = HELMET) {
   if (zone === ZONE.STORM || zone === ZONE.FALL) return 1;
-  return 1 - (zone === ZONE.HEAD ? HELMET : VEST);
+  return 1 - (zone === ZONE.HEAD ? helmet : vest);
 }
 
 /** fighter.gd hit_points: after the armour; bullets, punches and frags in whole points. */
-export function hitPoints(amount, zone) {
-  const dmg = amount * armorMult(zone);
+export function hitPoints(amount, zone, vest = VEST, helmet = HELMET) {
+  const dmg = amount * armorMult(zone, vest, helmet);
   return zone === ZONE.STORM || zone === ZONE.FALL ? dmg : Math.round(dmg);
 }
 
@@ -428,6 +430,7 @@ export class Fighter {
     this.knocked = false;
     this.knockHp = 0;
     this.knockedBy = -1;
+    this.vest = VEST; this.helmet = HELMET;   // the share of a hit his armour stops
     this.gone = false;                 // left the match for good (out until it ends)
     this.weapons = [new WeaponState(DEFAULT_PICK), new WeaponState(FISTS_ID), new WeaponState(SIDEARM_ID)];
     this.current = FISTS;
@@ -1046,8 +1049,9 @@ export function tryFire(match, f, view, assist) {
     }
     const dist = Math.hypot(ex - rig.ox, ey - rig.oy, ez - rig.oz);
     if (tr.what === WHAT.FIGHTER) {
-      const dmg = damageAt(d, d.damage, dist) * zoneMult(d, tr.zone, dist) * penMult(d, tr.zone);
-      land(match, f, match.fighters[tr.victim], tr.zone, dmg, CAUSE.GUN);
+      const v = match.fighters[tr.victim];
+      const dmg = damageAt(d, d.damage, dist) * zoneMult(d, tr.zone, dist) * penMult(d, tr.zone, v.vest, v.helmet);
+      land(match, f, v, tr.zone, dmg, CAUSE.GUN);
     } else if (tr.what === WHAT.WALL) {
       match.damageWall(tr.wall, damageAt(d, d.damage, dist), f);
     }
@@ -1205,7 +1209,7 @@ export function takeDamage(match, f, amount, zone, attacker, cause) {
   if (attacker && attacker !== f && attacker.team === f.team) return 0;
   if (f.knocked) {
     if (f.knockHp <= 0) return 0;
-    const dmg = clamp(hitPoints(amount, zone), 0, f.knockHp);
+    const dmg = clamp(hitPoints(amount, zone, f.vest, f.helmet), 0, f.knockHp);
     f.knockHp -= dmg;
     f.stats.taken += dmg;
     match.onHurt(f, attacker, cause, zone, dmg);
@@ -1215,7 +1219,7 @@ export function takeDamage(match, f, amount, zone, attacker, cause) {
     }
     return dmg;
   }
-  const dmg = clamp(hitPoints(amount, zone), 0, f.hp);
+  const dmg = clamp(hitPoints(amount, zone, f.vest, f.helmet), 0, f.hp);
   f.hp -= dmg;
   f.stats.taken += dmg;
   if (f.healing && zone !== ZONE.STORM) cancelHeal(f);
@@ -1358,9 +1362,9 @@ export function flyFrag(world, g, dt) {
  * to RADIUS, x BLAST_MULT (a body hit: the vest then leaves 1 - VEST_EXPLOSION of the blast); 0 past
  * RADIUS.
  */
-export function blastAt(d) {
+export function blastAt(d, vest = VEST) {
   if (d > GRENADE.RADIUS) return 0;
-  return lerp(GRENADE.MAX_DAMAGE, GRENADE.MIN_DAMAGE, clamp(d / 5, 0, 1)) * BLAST_MULT;
+  return lerp(GRENADE.MAX_DAMAGE, GRENADE.MIN_DAMAGE, clamp(d / 5, 0, 1)) * blastMult(vest);
 }
 
 /**
@@ -1378,7 +1382,7 @@ export function explodeFrag(match, g) {
     const d = Math.hypot(_ch.x - px, _ch.y - py, _ch.z - pz);
     if (d > GRENADE.RADIUS) continue;
     if (!match.world.clear(px, py, pz, _ch.x, _ch.y, _ch.z, MASK_SIGHT, 0)) continue;
-    const dmg = blastAt(d);
+    const dmg = blastAt(d, f.vest);
     const wasStanding = f.standing(), wasKnocked = f.knocked;
     const dealt = takeDamage(match, f, dmg, ZONE.BODY, thrower, CAUSE.FRAG);
     if (thrower && f !== thrower && dealt > 0) {
