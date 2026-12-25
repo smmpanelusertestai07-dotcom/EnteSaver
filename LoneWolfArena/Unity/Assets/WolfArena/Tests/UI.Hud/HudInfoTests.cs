@@ -105,6 +105,14 @@ namespace WolfArena.UI.Hud.Tests
             return texts;
         }
 
+        [Test]
+        public void TheLayoutEditorsSampleNamesAGunOfTheGame()
+        {
+            hud.EditorMode = true;
+            string gun = Texts().Single(t => t.StartsWith("  (", System.StringComparison.Ordinal)).Trim(' ', '(', ')');
+            Assert.That(WolfArena.Core.Rules.Combat.Weapons.DEFS.Values.Select(w => w.Name), Has.Member(gun));
+        }
+
         // ------------------------------------------------------------------ hits
 
         void Shot(IFighterView at, float amount, bool head, float after)

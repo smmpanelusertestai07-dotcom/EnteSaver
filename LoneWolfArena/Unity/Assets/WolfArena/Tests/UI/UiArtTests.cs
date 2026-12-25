@@ -41,6 +41,7 @@ namespace WolfArena.UI.Tests
             ["duel.jpg"] = "two of our people aiming at each other in that hall, the picture of the 1 VS 1",
             ["squad.jpg"] = "all four of them running, the picture of a team's match",
             ["practice.jpg"] = "one of them shooting at a target, the picture of TRAINING GROUND",
+            ["practice_shed.jpg"] = "our second hall in the evening, the picture of TRAINING GROUND there",
         };
 
         /// <summary>Godot's icons that nothing here draws, so the app does not carry them, and why.</summary>
@@ -70,6 +71,7 @@ namespace WolfArena.UI.Tests
             ["Resources/Art/Hud/badge_elim.png"] = "our own badge of an elimination (the same script): a flash of six points on a dark plate",
             ["Resources/Art/UI/bundle_default.png"] = "ROOKIE's portrait in the shirt that hangs (tests/portrait_bundle.gd)",
             ["Resources/Art/character/character.glb"] = "without its 21 pictures: they lie beside it, packed for the phone (CharacterPictures.cs); the first shirt hangs (tools/character/tee_shape.py)",
+            ["Resources/Art/character/anims_extra2.glb"] = "Godot's clips and one of our own, lobby_easy (tools/character/lobby_easy.py)",
             ["Resources/Art/character/meshy/hero_75.glb"] = "the header's line about the tool that made it; the rest is Godot's",
             ["Resources/Art/character/meshy/orange.glb"] = "the same line, and the hole in his hood is closed (tools/character/meshy_mend.py)",
             ["Resources/Art/character/meshy/purple.glb"] = "the same line",

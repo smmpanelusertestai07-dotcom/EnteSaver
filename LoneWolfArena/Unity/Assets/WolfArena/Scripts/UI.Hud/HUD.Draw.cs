@@ -286,7 +286,7 @@ namespace WolfArena.UI.Hud
         static readonly TextPart[] EditorFeed =
         {
             new TextPart("PLAYER  ", Color.white), new TextPart("Eliminated  ", HudDraw.FEED_ELIM), new TextPart("BOT", Color.white),
-            new TextPart("  (VIPER AR)", new Color(1f, 1f, 1f, 0.82f)),
+            new TextPart("  (" + HudKit.Name("ar") + ")", new Color(1f, 1f, 1f, 0.82f)),
         };
         static readonly FeedLine EditorLine = new FeedLine { Parts = EditorFeed };
         static readonly Dictionary<string, string> OffLabels = new Dictionary<string, string>(StringComparer.Ordinal);

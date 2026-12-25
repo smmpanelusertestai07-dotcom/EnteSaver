@@ -192,6 +192,25 @@ namespace WolfArena.UI.Tests
             Assert.That(LobbyRules.TabShift(1600f, 340f), Is.EqualTo(0f), "20:9: it clears the wallets where it is");
         }
 
+        /// <summary>The search tab covers nobody's face: it begins 108 units right of the man, in the line-up too, but never on the
+        /// wallets' bar nor on the letters' button.</summary>
+        [TestCase(1280f, 0.5f, 666f)]
+        [TestCase(1440f, 0.5f, 826f)]
+        [TestCase(1560f, 0.5f, 888f)]
+        [TestCase(1600f, 0.5f, 908f)]
+        [TestCase(1600f, 0.42f, 780f)]
+        [TestCase(1280f, 0.42f, 645.6f)]
+        [TestCase(1000f, 0.5f, 606f)]
+        public void TheSearchTabStandsBesideTheMansHead(float screen, float heroX, float left)
+        {
+            float x = LobbyRules.SearchLeft(screen, SearchTab.TAB_W, heroX);
+            Assert.That(x, Is.EqualTo(left).Within(0.01f));
+            if (screen < 1280f)
+                return;                     // (no phone is so narrow: the wallets stay readable)
+            Assert.That(x - screen * heroX, Is.GreaterThan(25f), "past the middle of his head");
+            Assert.That(x + SearchTab.TAB_W, Is.LessThanOrEqualTo(screen + InboxButton.LEFT - 8f), "clear of the letters");
+        }
+
         [Test]
         public void TheSearchTabsWordsAreLobbySearchGds()
         {

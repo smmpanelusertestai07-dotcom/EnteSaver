@@ -95,3 +95,21 @@ What six players of a test app saw (25 December):
   BAR   Godot's ScrollContainer                       UiScroll.Follow: a list's bar is measured in the frame its rows change, not in the next one: a
       short page after a long one never shows the long one's bar.
   Tests: Tests/UI/UiKitControlsTests.cs.
+  HEAD  scripts/lobby_coins.gd keep_tabs_clear        LobbyRules.SearchLeft: the search tab stands beside the player's head, where the warm-up's
+      plate under it begins too (WarmUpOffer.BESIDE), clear of the wallets and of the letters' button. Godot's hangs in the middle of a
+      wide screen, over his face.
+  Tests: Tests/UI/LobbyRulesTests.cs (TheSearchTabStandsBesideTheMansHead), LobbyTests.cs.
+  HAND  scripts/lobby.gd _main_view / _move_camera    LobbyStage.Front.cs: while he raises an arm in the lobby the camera goes a little back and
+      up, so that the hand stays in the picture, and comes home slowly; Godot's cuts it off. When WARDROBE closes he turns to the front
+      again in 0.6 s; in Godot he stays as he was turned there.
+  Tests: Tests/App/LobbyStageFrontTests.cs, WardrobeSceneTests.cs.
+  EDIT  scripts/hud_editor.gd _build_panel / _input   HudEditor: the panel fades away while a finger drags a button (over FOLD_PX) and comes back when
+      it lifts; a finger on its title moves the panel itself, and HIDE / SHOW keep the place. Its first place is Godot's, where it lies over
+      two small buttons for good. scripts/hud.gd _draw_editor's sample line names a gun of the game (HudKit.Name), not one it does not have.
+  Tests: Tests/UI/HudEditorTests.cs, Tests/UI.Hud/HudInfoTests.cs.
+  HELP  scripts/how_to_play.gd page                   HowToPlay.BAR_GAP: 16 units stay free between the page and its scroll bar; in Godot the cards of
+      the right column touch it.
+  Tests: Tests/UI/HowToPlayTests.cs (NothingOfThePageTouchesItsBar).
+  HALL  scripts/lobby.gd MODE_ART                     Lobby.SHED_ART: TRAINING GROUND in COACH SHED shows that hall on the mode page and on the lobby's
+      plate (Resources/Art/Look/practice_shed.jpg: a view of the game itself, coloured for the evening). Godot has one hall and one picture.
+  Tests: Tests/UI/LobbyTests.cs (TheHallOfTheTrainingGroundIsPickedOnThePage), UiArtTests.cs.

@@ -44,6 +44,7 @@ namespace WolfArena.UI.Tests
         }
 
         SocialTestKit kit;
+        GameObject screen;
         Lobby view;
         SocialLobby social;
         Online online;
@@ -82,6 +83,8 @@ namespace WolfArena.UI.Tests
             LobbyHooks.ResetForTests();
             GameMarks.ResetForTests();
             Loading.TopicForTest = "";
+            if (screen != null)
+                UnityEngine.Object.DestroyImmediate(screen);
             kit.Dispose();
         }
 
@@ -99,6 +102,18 @@ namespace WolfArena.UI.Tests
                 lifted = feet = rim = Vector2.zero;
                 return false;
             }
+        }
+
+        // The lobby on a screen: only there do the plates take their places in the row.
+        void OnAScreen()
+        {
+            screen = new GameObject("LobbyReadyTests");
+            UiRoot.Create(screen.transform, kit.Fonts).rootVisualElement.Add(view);
+            view.style.width = 1280f;
+            view.style.height = 720f;
+            view.style.right = StyleKeyword.Auto;
+            view.style.bottom = StyleKeyword.Auto;
+            ScreenTree.LayOut(view);
         }
 
         // A team, its first one leads; those of `not` are not ready, those of `away` in another app.
@@ -147,8 +162,10 @@ namespace WolfArena.UI.Tests
         [Test]
         public void EachPlateShowsItAndTheBellRingsForTheOneItStandsAt()
         {
+            OnAScreen();
             Team("ann", "bob", "me", "ann", "bob");
             view.Process(0.3);
+            Assert.That(view.LineupOn, Is.True, "the row stands");
             LobbyPlate ann = view.MemberPlates[Id("ann")], bob = view.MemberPlates[Id("bob")];
             Assert.That((ann.Ready, ann.Waited, bob.Ready, bob.Waited), Is.EqualTo((false, true, false, false)));
             Assert.That(view.HeroPlate.Ready, Is.True);

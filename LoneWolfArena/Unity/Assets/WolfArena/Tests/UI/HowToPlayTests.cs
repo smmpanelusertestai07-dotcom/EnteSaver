@@ -233,6 +233,25 @@ namespace WolfArena.UI.Tests
             Assert.That(training.layout.height, Is.InRange(1.5f * training.resolvedStyle.fontSize, 3.2f * training.resolvedStyle.fontSize), "two lines, not Godot's six");
         }
 
+        /// <summary>The cards and SHOW stand clear of the scroll bar, at the page's top and at its end.</summary>
+        [Test]
+        public void NothingOfThePageTouchesItsBar()
+        {
+            HowToPlay.Notices = Texts;
+            using var window = new GodotWindow(services.Fonts);
+            var p = new SettingsPanel();
+            p.Ready(VIEW);
+            window.Show(p);
+            p.OpenHelp();
+            window.LayOut();
+            var page = (UiScroll)p.Sheet.Q("HowToScroll");
+            UiScrollBar bar = page.GetVScrollBar();
+            Assert.That(bar.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex), "the help is longer than its page");
+            Assert.That(page.Q("HowToLicencesShow"), Is.Not.Null);
+            foreach (var part in new[] { page.Q("HowToModes")[1], page.Q("HowToLicencesShow"), page.Q("HowToLicences") })
+                Assert.That(bar.worldBound.xMin - part.worldBound.xMax, Is.InRange(16f, 40f), part.name);
+        }
+
         // ------------------------------------------------------------------ LICENCES
 
         static string Lines(string word, int n)
