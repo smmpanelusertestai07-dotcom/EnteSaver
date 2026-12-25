@@ -101,13 +101,36 @@ namespace WolfArena.App.Tests
         public void TheTownIsFewPiecesAndSmallInTheMemory()
         {
             BayWorld world = match.World;
-            Assert.LessOrEqual(world.Pieces, 160);
+            Assert.LessOrEqual(world.Pieces, 220);
             Assert.Less(world.Corners * 28L, 24L << 20, "the town's corners fill more than 24 MB");
             foreach (MeshFilter f in world.Root.GetComponentsInChildren<MeshFilter>())
             {
-                Assert.IsFalse(f.name.StartsWith("Small -"), "what a flood takes away is one piece a group: " + f.name);
-                if (f.name.StartsWith("Piece ") || f.name.StartsWith("Small "))
+                Assert.IsFalse(f.name.StartsWith("Small -") || f.name.StartsWith("Fine -"), "what a flood takes away is one piece a group: " + f.name);
+                if (f.name.StartsWith("Piece ") || f.name.StartsWith("Small ") || f.name.StartsWith("Fine "))
                     Assert.AreEqual(28, f.sharedMesh.GetVertexBufferStride(0), f.name);
+            }
+        }
+
+        [Test]
+        public void NothingSmallIsMissingNearTheCamera()
+        {
+            BayWorld world = match.World;
+            for (int level = 0; level < 4; level++)
+            {
+                world.ApplyQuality(level);
+                Assert.Greater(BayWorld.SMALL[level], BayWorld.FINE[level]);
+                foreach (BaySpot l in world.Map.Landings)
+                {
+                    Vector3 at = BayWorld.Spot(l);
+                    InView(at, 0f);
+                    foreach (MeshRenderer r in world.Root.GetComponentsInChildren<MeshRenderer>())
+                        if (r.name.StartsWith("Small ") || r.name.StartsWith("Fine "))
+                        {
+                            Vector3 near = r.bounds.ClosestPoint(at) - at;
+                            near.y = 0f;
+                            Assert.AreEqual(near.magnitude < (r.name[0] == 'S' ? BayWorld.SMALL : BayWorld.FINE)[level], r.enabled, r.name + " on level " + level);
+                        }
+                }
             }
         }
 

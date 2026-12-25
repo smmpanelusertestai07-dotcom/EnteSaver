@@ -14,7 +14,7 @@ R = random.Random(27)
 H = dict(floor=2.0, t1=3.2, t2=4.4, t3=5.6, berm=6.8, path=8.0, bank1=9.0, bank=10.0, bridge=10.6, bed=4.4, keep=7.8, land=4.8)
 SOLID, DETAIL, GROUND, LEAF, HIDDEN, LAMP, SLIME, EAVE = 1, 2, 4, 8, 16, 32, 64, 128
 BOX, PRISM, POST, PALM, TREE, BANANA, BAMBOO, TUFT, WIRE, SIGN, SMOKE, BIRDS = range(12)
-PLASTER, BRICK, PLANK, IRON, TILE, CONCRETE, EARTH, GRASS, ROAD, THATCH, STONE, CRATE, LEAVES, BARK, SACK, PANEL = range(16)
+PLASTER, BRICK, PLANK, IRON, TILE, CONCRETE, EARTH, GRASS, ROAD, THATCH, STONE, CRATE, LEAVES, BARK, SACK, PANEL, STAIRS = range(17)
 C = dict(lamp=0xFFC46A, bulb=0xFFDF9E, neon=0xFF3018, fire=0xFF6414, green=0x2AE07A, black=0x33363A, clay=0x8F8069, river=0x6B7F70, cream=0xCFC4AB, slate=0x6E787C, brick=0x96685A, bottle=0x55695C, wood=0x8A6E50, dark=0x4B4038,
          teal=0x3E8C86, marigold=0xD29A3C, red=0xA5493A, white=0xDDD8C8, grey=0x8C8F8B, rust=0x8A5A44, grass=0x74864F, jute=0xA8946C, blue=0x5B7F92, bark=0x6A5745, palm=0x7A9A55, leaf=0x74955A, rice=0x8AA455, tea=0x5B8049, moss=0x6B7F70, sand=0xC2B08A, mud=0x7F6F58)
 shapes, groups, places, landings, loot, houses, signs, waters = [], [('none', -1, -1)], [], [], [], [], [], []
@@ -147,7 +147,7 @@ GLYPHS = dict(A='0026 4026 1232', B='0006 0636 3633 0343 4340 0040', C='0006 064
               L='0006 0040', M='0006 4046 0623 4623', N='0006 4046 0640', O='0006 4046 0646 0040', P='0006 0646 4643 0343', Q='0006 4046 0646 0040 2240', R='0006 0646 4643 0343 2340', S='0646 0603 0343 4340 0040', T='2026 0646', U='0006 4046 0040', V='0620 4620', W='0610 1024 2430 3046',
               X='0046 0640', Y='0623 4623 2320', Z='0646 0046 0040')
 GLYPHS.update({'0': GLYPHS['O'], '1': '2026 0526', '2': '0646 4643 0343 0300 0040', '3': '0646 4046 0040 1343', '4': '0603 0343 4046', '5': '0646 0603 0343 4340 0040', '6': '0646 0006 0040 4043 0343', '7': '0646 4620', '8': '0006 4046 0646 0040 0343', '9': '0646 0603 0343 4046 0040', ':': '2122 2425', '-': '1333', ' ': ''})
-def panel(u, y, v, w, h, col, layer=PLASTER, roll=0.0, flags=DETAIL): add(SIGN, (u, y, v), (w / 2, h / 2, 0), col, layer, flags, 0.0, roll)
+def panel(u, y, v, w, h, col, layer=PLASTER, roll=0.0, flags=DETAIL, whole=0): add(SIGN, (u, y, v), (w / 2, h / 2, whole), col, layer, flags, 0.0, roll)      # whole: how large what it is a part of is (a stroke of a word)
 def write_(text, u, y, v, high, col, wide=None, flags=DETAIL):
     """a word in strokes, its middle at u and y; never wider than `wide`"""
     k = high / 6; L = sum(2.4 if c in 'I1: ' else 5.7 for c in text) - 1.7
@@ -159,7 +159,7 @@ def write_(text, u, y, v, high, col, wide=None, flags=DETAIL):
             x0, y0, x1, y1 = (int(i) for i in q)
             if narrow: x0, x1 = x0 - 1.65, x1 - 1.65
             n = math.hypot(x1 - x0, y1 - y0) or 1; e = .5 if x0 == x1 or y0 == y1 else .2
-            panel(x + (x0 + x1) / 2 * k, y + ((y0 + y1) / 2 - 3) * k, v, (n + 2 * e) * k, 1.0 * k, col, PLASTER, math.atan2(y1 - y0, x1 - x0), flags)
+            panel(x + (x0 + x1) / 2 * k, y + ((y0 + y1) / 2 - 3) * k, v, (n + 2 * e) * k, 1.0 * k, col, PLASTER, math.atan2(y1 - y0, x1 - x0), flags, 1.1 * high)
         x += (2.4 if narrow else 5.7) * k
 def sign(u, y, v, deg, w, h, text, col, ink='cream', flags=DETAIL):
     """a board and what it says"""
@@ -349,7 +349,7 @@ WALLS = [('jute', SACK), ('moss', STONE), ('jute', SACK), ('brick', BRICK), ('ju
 def way_up(u, y1, g, foot=-2.2, y0=2.0, w=4.0, slope=.479):
     """a stone way from the floor and a wooden one over the wall, which goes with the wall"""
     vm = -.6 - (y1 - H['berm']) / slope; vf = -.6 - (y1 - y0) / slope
-    ramp(u, vf, y0, u, vm, H['berm'], w, 'cream', STONE, paint=STONES, flags=G); ramp(u, vm, H['berm'], u, -.6, y1, w, 'wood', PLANK, g=g)
+    ramp(u, vf, y0, u, vm, H['berm'], w, 'cream', STAIRS, paint=STONES, flags=G); ramp(u, vm, H['berm'], u, -.6, y1, w, 'wood', PLANK, g=g)
     take(u, (vf - .6) / 2, w / 2 + .5, abs(vf) / 2 + 1.2); way((u, vf - 1.4, y0), (u, vf / 2, (y0 + y1) / 2), (u, 0, y1))
 for n in range(9):
     col, lay = RISER[n]; X, Z, _ = MID[n]; gate_g = group('gate', n)
@@ -454,10 +454,10 @@ for i in range(RN):
             for v in (.1, ROAD - .3): slab(-L / 2, v - .2, L / 2, v + .2, 8.95, 8.0, 'cream', STONE)
             for u in (-L / 6, L / 6):
                 for v in (2.5, 8.5): post(u, v, 4.0, 7.4, .5, 'moss', STONE)
-            slab(-L / 2, 12.4, L / 2, 13.6, 5.04, 1.0, 'moss', STONE, flags=G, paint=(150, 176, 172)); ramp(0, 20.5, .1, 0, 13.6, 4.9, L, 'moss', STONE, thick=1.0, flags=G, paint=(150, 176, 172))
+            slab(-L / 2, 12.4, L / 2, 13.6, 5.04, 1.0, 'moss', STONE, flags=G, paint=(150, 176, 172)); ramp(0, 20.5, .1, 0, 13.6, 4.9, L, 'moss', STAIRS, thick=1.0, flags=G, paint=(150, 176, 172))
             sheet(2, [(-L / 2, 12.2, 5.12), (L / 2, 12.2, 5.12), (L / 2, 13.7, 5.1), (-L / 2, 13.7, 5.1)]); sheet(2, [(-L / 2, 13.7, 5.1), (L / 2, 13.7, 5.1), (L / 2, 20.6, .7), (-L / 2, 20.6, .7)])
             for u in (-L / 2 - 1.2, L / 2 + 1.2):
-                slab(u - 1.3, 10.6, u + 1.3, 38, 5.3, -.5, 'cream', STONE, flags=G, paint=STONES); ramp(u, 17.4, 5.3, u, 10.4, 8.0, 2.4, 'cream', STONE, paint=STONES, flags=G)
+                slab(u - 1.3, 10.6, u + 1.3, 38, 5.3, -.5, 'cream', STONE, flags=G, paint=STONES); ramp(u, 17.4, 5.3, u, 10.4, 8.0, 2.4, 'cream', STAIRS, paint=STONES, flags=G)
                 post(u, 36.6, 5.3, 9.2, .12, 'dark', IRON); slab(u - .3, 36.3, u + .3, 36.9, 9.7, 9.2, 'lamp', PANEL, LAMP); pools.append((*W(u, 36.6), 9.4, 6.5, .7)); slab(u - .9, 34.6, u + .9, 35.6, 6.2, 5.3, 'moss', STONE); take(u, 25, 1.6, 14)
             take(0, 24, L / 2, 14); stroke([(-L / 2, 12.4), (L / 2, 12.4), (L / 2, 21), (-L / 2, 21)], (150, 176, 172), 255, 5.6); [lane(-L / 2 + 1 + i * 2.1, 13.4 + i % 2, -L / 2 + 1 + i * 2.1, 20.6 - i % 3, .5, (206, 216, 208), 200, 5.61) for i in range(int(L / 2.1))]
         else:
@@ -526,7 +526,7 @@ def mound(n, parts, tiers=((6.0, 3.2), (4.5, 4.4), (3.0, 5.6), (1.5, 6.8)), wide
     for u0, v0, u1, v1 in parts: take((u0 + u1) / 2, (v0 + v1) / 2, (u1 - u0) / 2 + e, (v1 - v0) / 2 + e)
 def up(u, v, a, w=4.0, run=12.1, col='cream', layer=STONE, y0=2.0, y1=K):
     """a way up to an edge of the top; a = the way it looks (0 south, a quarter = east)"""
-    with frame(u, v, a): ramp(0, run, y0, 0, 0, y1, w, col, layer, flags=G, paint=STONES); take(0, run / 2 + .6, w / 2 + .3, run / 2 + .6); way((0, -1.0, y1), (0, run / 2, (y0 + y1) / 2), (0, run + 1.2, y0))
+    with frame(u, v, a): ramp(0, run, y0, 0, 0, y1, w, col, STAIRS if layer == STONE else layer, flags=G, paint=STONES); take(0, run / 2 + .6, w / 2 + .3, run / 2 + .6); way((0, -1.0, y1), (0, run / 2, (y0 + y1) / 2), (0, run + 1.2, y0))
 def rows(n, spots):
     for u, v, y in spots: x, z = W(u, v); loot.append((x, y, z, 3)); way((u, v, y))
 def side_house(n, k, u, back, w, d, *a, **kw):
@@ -1036,7 +1036,7 @@ for n in range(9):
                 for f in (-.96, -.4, .22, .96):
                     u = f * (S.L / 2 - 3); u += 3.4 if min(abs(u - r) for r in S.ramps) < 2.6 else 0; poles.append((*W(u, 2.4), 14.0))
                     post(u, 3.2, 8, 14.4, .11, 'dark', PLANK); slab(u - .06, 2.3, u + .06, 4.1, 14.05, 13.9, 'dark', PLANK, DETAIL)
-                    if f in (-.4, .96): slab(u - .04, .9, u + .04, 3.2, 13.1, 13.0, 'dark', PLANK, DETAIL); lamp(u, 12.94, .9, .34, .16, .5, 7.0, .6)
+                    if f in (-.4, .96): slab(u - .04, .9, u + .04, 3.2, 13.1, 13.0, 'dark', PLANK, 0); lamp(u, 12.94, .9, .34, .16, .5, 7.0, .6, flags=0)
                     if last is not None:
                         for e in (2.4, 4.0): add(WIRE, (last, 14.0, e), (u, 14.0, e), 'dark', PLASTER, DETAIL)
                     last = u
@@ -1049,7 +1049,7 @@ with world(0, 0):                                                       # the ri
     for i, (x, z, ox, oz) in enumerate(resample(ring_line(0), 21.0)):
         if all(math.hypot(x - m[0][0], z - m[0][1]) > 16 for m in MOUTHS.values()):
             with world(x, z, math.atan2(ox, oz)):
-                poles.append((*W(0, 10.5), 14.05)); post(0, 10.5, 8, 14.2, .11, 'dark', PLANK); slab(-.05, 8.7, .05, 10.6, 14.1, 13.98, 'dark', PLANK, DETAIL); lamp(0, 13.88, 8.8, .4, .18, .6, 7.5, .62)
+                poles.append((*W(0, 10.5), 14.05)); post(0, 10.5, 8, 14.2, .11, 'dark', PLANK); slab(-.05, 8.7, .05, 10.6, 14.1, 13.98, 'dark', PLANK, 0); lamp(0, 13.88, 8.8, .4, .18, .6, 7.5, .62, flags=0)
                 if i % 3 != 1: (palm if i % 2 else tree)(8.5, 14.2, 6.2)
                 if i % 4 == 2: crate(5.5, R.choice([4.6, 9.4]), 8.0, 1.2, R.choice(['wood', 'grey', 'wood']))
                 way((0, 7.2, 8.0), (10.5, 7.2, 8.0))
@@ -1125,10 +1125,10 @@ HUTS = {'FERRY ROPE': ('teal', 'rust'), 'RICE STEPS': ('cream', 'rust'), 'BOAT S
 for i, (x, z, ox, oz, deep) in enumerate(spots):
     with world(x, z, math.atan2(ox, oz)):
         end = min(16.4, room(x, z, ox, oz)); at = min(12.6, end - 1.6); wide = 1.3
-        slab(-wide, 8.7, wide, end, 1.35, 1.1, 'wood', PLANK); ramp(0, 9.6, 1.2, 0, -.2, 4.87, 3.2, 'cream', STONE, flags=G, paint=STONES); slab(-1.6, -deep - .4, 1.6, 0, 4.87, 4.4, 'cream', STONE, G, paint=STONES); ramp(0, -deep + .5, 4.6, 0, -deep - 6.0, 8.06, 3.2, 'cream', STONE, flags=G, paint=STONES)
+        slab(-wide, 8.7, wide, end, 1.35, 1.1, 'wood', PLANK); ramp(0, 9.6, 1.2, 0, -.2, 4.87, 3.2, 'cream', STAIRS, flags=G, paint=STONES); slab(-1.6, -deep - .4, 1.6, 0, 4.87, 4.4, 'cream', STONE, G, paint=STONES); ramp(0, -deep + .5, 4.6, 0, -deep - 6.0, 8.06, 3.2, 'cream', STAIRS, flags=G, paint=STONES)
         for v in (11.5, end - .3):
             for s in (-1, 1): post(s * (wide + .1), v, -.5, 2.3, .1, 'dark', PLANK, DETAIL)
-        for s in (-1, 1): post(s * 2.0, -deep - 5.4, 7.6, 10.4, .12, 'dark', PLANK); slab(s * 2.0 - .22, -deep - 5.62, s * 2.0 + .22, -deep - 5.18, 10.8, 10.4, 'lamp', PANEL, DETAIL | LAMP); pools.append((*W(s * 2.0, -deep - 5.4), 10.6, 5.5, .7))
+        for s in (-1, 1): post(s * 2.0, -deep - 5.4, 7.6, 10.4, .12, 'dark', PLANK); slab(s * 2.0 - .22, -deep - 5.62, s * 2.0 + .22, -deep - 5.18, 10.8, 10.4, 'lamp', PANEL, LAMP); pools.append((*W(s * 2.0, -deep - 5.4), 10.6, 5.5, .7))
         side = -1 if i % 2 else 1; post(side * (wide + .1), end - .3, 2.2, 4.5, .07, 'dark', PLANK, DETAIL); bit(side * (wide - .15), 4.44, end - .3, .6, .06, .06, 'dark', IRON); lamp(side * (wide - .4), 4.22, end - .3, .3, .34, None, 0, 0)       # a light at the end of the pier
         for q in range(26):                                             # reeds and stones along the water
             s = P.choice((-1, 1)); u, v = s * P.uniform(3.2, 15), P.uniform(3.6, 10.6)
@@ -1376,6 +1376,8 @@ lay(.6 + .3 * np.asarray(Image.fromarray((n_(110, 16) * 255).astype('uint8')).re
 edge = np.minimum(np.minimum(xx, T - 1 - xx), np.minimum(yy, T - 1 - yy)); lay(np.where(edge < 26, .86, .66 + .1 * ((xx // 34) % 2)) + .1 * n_(60, 18) - .4 * ((edge >= 26) & (edge < 30)) - .25 * ((edge >= 30) & (xx % 34 < 2))); lay(.42 + .5 * n_(26, 19) * n_(60, 20) + .16 * n_(120, 21))
 lay(.58 + .34 * np.asarray(Image.fromarray((n_(80, 22) * 255).astype('uint8')).resize((T, 12)).resize((T, T))) / 255); r = yy // 64; lay(.66 + .2 * np.sin((yy % 64) / 64 * math.pi) * np.sqrt(np.abs(np.sin(((xx + (r % 2) * 64) % 128) / 128 * math.pi))) + .08 * n_(120, 23)); lay(.78 + .05 * n_(10, 24) - .22 * ((xx % 64 < 2) | (yy % 128 < 2)) + .08 * n_(90, 25))
 c = .46 * noise(T, 4, 131) + .27 * noise(T, 9, 132) + .16 * noise(T, 21, 133) + .11 * noise(T, 47, 134); lay((c - np.percentile(c, 2)) / (np.percentile(c, 98) - np.percentile(c, 2)))      # the clouds of the sky
+st, on = xx // 32, xx % 32; tone = np.random.default_rng(8).random((8, 4)); joint = (yy + st * 53 + (st % 3) * 17) % 86; q = tone[st, ((yy + st * 53 + (st % 3) * 17) // 86) % 3]
+lay(np.select([on < 2, on < 9, on < 12], [.40, .50, 1.0], .84 - .13 * np.clip(on - 24, 0, 8) / 8) * (.90 + .16 * q) + .09 * n_(60, 26) - .04 - .22 * (joint < 2) * (on >= 2))      # stone stairs, eight in 2.2 m, upward to the right: a dark riser, its light edge, the tread
 open(os.path.join(OUT, 'bay_detail.bytes'), 'wb').write(b''.join(a.tobytes() for a in layers))
 print('shapes', len(shapes), 'solid', len(SOL), 'groups', len(groups), 'houses', len(houses), 'loot', len(good), 'of', len(loot), 'ways', len(nodes), len(edges), 'cut off', len(lost), 'bytes', len(out),
       'landings in the ways', sum(any(math.hypot(l[0] - q[0], l[2] - q[2]) < 1.5 for q in nodes) for l in landings))

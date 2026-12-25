@@ -336,6 +336,41 @@ namespace WolfArena.Core.Rules.Bay.Tests
             Assert.GreaterOrEqual(under, m.Houses.Length * 4);
         }
 
+        [Test]
+        public void ASideThatIsNotDrawnStandsInsideOrAgainstAnotherBox()
+        {
+            BayMap m = Map();
+            var boxes = Array.FindAll(m.Shapes, s => s.Form == BayForm.Box && (s.Flags & BayShape.HIDDEN) == 0);
+            int left = 0;
+            foreach (BayShape s in boxes)
+            {
+                if (s.Hides == 0)
+                    continue;
+                s.Axes(out var x, out var y, out var z);
+                for (int side = 0; side < 6; side++)
+                {
+                    if ((s.Hides >> side & 1) == 0)
+                        continue;
+                    left++;
+                    GVec3 way = side < 2 ? z : side < 4 ? x : y;
+                    float far = (side < 2 ? s.Hz : side < 4 ? s.Hx : s.Hy) + 0.015f, sign = side == 1 || side == 3 || side == 4 ? 1f : -1f;
+                    var at = new GVec3(s.Cx + way.x * far * sign, s.Cy + way.y * far * sign, s.Cz + way.z * far * sign);
+                    Assert.IsTrue(Array.Exists(boxes, o => Holds(o, at)), "a side one can see is not drawn: " + at.x + ", " + at.y + ", " + at.z);
+                }
+            }
+            TestContext.WriteLine(left + " sides of " + 6 * boxes.Length + " are not drawn");
+            Assert.Greater(left, 6000);
+        }
+
+        static bool Holds(in BayShape s, GVec3 at)
+        {
+            float dx = at.x - s.Cx, dy = at.y - s.Cy, dz = at.z - s.Cz;
+            if (dx * dx + dy * dy + dz * dz > s.Hx * s.Hx + s.Hy * s.Hy + s.Hz * s.Hz + 0.1f)
+                return false;
+            s.Axes(out var x, out var y, out var z);
+            return Math.Abs(dx * x.x + dy * x.y + dz * x.z) < s.Hx + 0.003f && Math.Abs(dx * y.x + dy * y.y + dz * y.z) < s.Hy + 0.003f && Math.Abs(dx * z.x + dy * z.y + dz * z.z) < s.Hz + 0.003f;
+        }
+
         static readonly GVec2 KILN_ROAD = new GVec2(125.58f, -144.05f);        // on the ring road before the eastern of the two ways into BRICK FIELD
         const double KILN_YAW = Math.PI - 0.2526;
 
