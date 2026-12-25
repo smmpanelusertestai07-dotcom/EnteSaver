@@ -621,7 +621,7 @@ namespace WolfArena.UI.Tests
             Assert.That(TextIn(social.Profile.PlayerBox, "HEADSHOT RATE"), Is.Not.Null);
             Assert.That(InPlayer<Label>("CareerHidden"), Is.Null);
             social.Profile.OpenPlayer(b);
-            Assert.That(InPlayer<Label>("CareerHidden").text, Is.EqualTo("THIS PLAYER KEEPS THEIR CAREER HIDDEN"), "SHOW MY CAREER off");
+            Assert.That(InPlayer<Label>("CareerHidden").text, Is.EqualTo("This player does not show the career."), "SHOW MY CAREER off");
             Assert.That(InPlayer<Label>("PlayerCareer_0"), Is.Null);
             social.Profile.OpenPlayer(c);
             Assert.That(InPlayer<VisualElement>("PlayerCareer"), Is.Null, "a card from before v3: no CAREER block");

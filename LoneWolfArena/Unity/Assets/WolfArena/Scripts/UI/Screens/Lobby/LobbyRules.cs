@@ -26,8 +26,8 @@ namespace WolfArena.UI
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 { "duel_invite", "INVITE A FRIEND TO DUEL" },
-                { "duel_group", "A DUEL IS FOR A GROUP OF TWO" },
-                { "solo_group", "SOLO PLAYS WITHOUT A GROUP" },
+                { "duel_group", "DUEL IS FOR TWO" },
+                { "solo_group", "LEAVE TEAM FOR SOLO" },
             });
 
         /// <summary>lobby_coins.gd ONLINE_ROUTES: "The lobby's START routes that play online (an old version: UPDATE
@@ -105,21 +105,21 @@ namespace WolfArena.UI
         {
             string word = TypeName(GameState.SIZE_TYPES.TryGetValue(size, out string t) ? t : "duo");
             return (GStr.Format("LONE WOLF %s", word),
-                GStr.Format("FILL EMPTY PLACES is off: no other players join your team, so only a whole team starts (%d players in %s). Invite more players, or tick FILL EMPTY PLACES in the TEAM box (the team icon on the mode card).",
+                GStr.Format("Only a whole team starts: %d players in %s. Invite more, or turn on FILL EMPTY PLACES.",
                     NetGroup.PerTeam(size), word));
         }
 
         /// <summary>_start's notice for the "duel_group" route (`groupN`: the group's players).</summary>
         public static string DuelGroupText(int groupN) => GStr.Format(
-            "A DUEL is 1 VS 1 between you and one friend, and your group has %d players. Pick DUO or SQUAD on the mode card's team icon to play together, or keep one friend in the group.",
+            "A DUEL is for two, and your team has %d. Pick DUO or SQUAD, or keep one friend.",
             (long)groupN);
 
         /// <summary>_start's notice for the "solo_group" route.</summary>
-        public const string SOLO_GROUP_TEXT = "SOLO is 1 VS 1 against a random player online and is played without a group. Pick DUEL to play your friend, or DUO or SQUAD to play together (the team icon on the mode card), or EXIT GROUP to search alone.";
+        public const string SOLO_GROUP_TEXT = "SOLO is played alone. Pick DUEL, DUO or SQUAD to play together, or LEAVE TEAM.";
 
         /// <summary>_start's notice for the "team_later" route (online teams off).</summary>
         public const string TEAM_LATER_TITLE = "ONLINE DUO / SQUAD";
-        public const string TEAM_LATER_TEXT = "Online DUO and SQUAD come in the next update. Play them now in TRAINING GROUND, you and bot teammates against bots.";
+        public const string TEAM_LATER_TEXT = "Online DUO and SQUAD come later. Play them now against bots in TRAINING GROUND.";
 
         /// <summary>start_practice's notices (the mode page's TRAINING): a search running, a duel's answer awaited, a
         /// group member.</summary>
@@ -127,13 +127,13 @@ namespace WolfArena.UI
 
         /// <summary>The led first round's name on its button and its notices, and what a group's member reads who asks for it.</summary>
         public const string LESSON_TITLE = "PLAY THE LESSON";
-        public const string LESSON_MEMBER_TEXT = "EXIT GROUP to play the lesson: your group's leader picks what it plays.";
+        public const string LESSON_MEMBER_TEXT = "LEAVE TEAM to play the lesson: your team's leader picks what it plays.";
         public const string CANCEL_SEARCH_FIRST = "CANCEL THE SEARCH FIRST";
         public const string WAIT_DUEL_FIRST = "WAIT FOR THE DUEL'S ANSWER FIRST";
-        public const string PRACTICE_MEMBER_TEXT = "EXIT GROUP to practise on the target dummy: your group's leader picks what it plays.";
+        public const string PRACTICE_MEMBER_TEXT = "LEAVE TEAM to practise on the target dummy: your team's leader picks what it plays.";
 
         /// <summary>The same for a group member at MONSOON BAY's row.</summary>
-        public const string BAY_MEMBER_TEXT = "EXIT GROUP to walk through the big map: your group's leader picks what it plays.";
+        public const string BAY_MEMBER_TEXT = "LEAVE TEAM to walk through the big map: your team's leader picks what it plays.";
 
         /// <summary>confirm_quit's text.</summary>
         public const string QUIT_TEXT = "Your name, outfits, settings and progress stay saved on this phone.";
@@ -340,7 +340,7 @@ namespace WolfArena.UI
         /// &lt;MODE&gt; &lt;TYPE&gt;. EXIT GROUP to pick your own."</summary>
         public static string MemberModeText(string leader, string modeName, string teamType)
         {
-            return GStr.Format("%s picks the mode while you are in their group: %s %s. EXIT GROUP to pick your own.",
+            return GStr.Format("%s picks the mode: %s %s. LEAVE TEAM to pick your own.",
                 string.IsNullOrEmpty(leader) ? "The leader" : leader, modeName, TypeName(teamType));
         }
 

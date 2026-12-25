@@ -185,7 +185,7 @@ namespace WolfArena.UI.Tests
             GDict gates = (GDict)Value(LOBBY, "GATE_REASONS");
             Assert.That(LobbyRules.GATE_REASONS.Keys, Is.EquivalentTo(gates.Keys()), "LobbyRules.GATE_REASONS' routes");
             foreach (string route in gates.Keys())
-                Assert.That(LobbyRules.GATE_REASONS[route], Is.EqualTo((string)gates.Get(route)), "LobbyRules.GATE_REASONS[" + route + "]");
+                Assert.That(LobbyRules.GATE_REASONS[route], Is.EqualTo(OurLook.Words((string)gates.Get(route))), "LobbyRules.GATE_REASONS[" + route + "]");
         }
 
         // ------------------------------------------------------------------ lobby_dialogs.gd

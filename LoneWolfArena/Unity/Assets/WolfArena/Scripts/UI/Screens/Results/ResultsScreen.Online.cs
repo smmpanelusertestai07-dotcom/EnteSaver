@@ -62,6 +62,8 @@ namespace WolfArena.UI
         static Cloud Cl() => Services.TryGet<Cloud>(out var c) ? c : null;
 
         bool CoopAgain => teamAgain && GV.Truthy(againTeam.Get("coop", false));
+        /// The other one's phone takes no duels: there is no rematch, and it is his to change. (This phone's own: QuickSearch.NOBODY_TEXT.)
+        public const string FRIEND_DUELS_OFF = "Your friend has duels turned off. No rematch.";
         string Caption => CoopAgain ? "PLAY AGAIN TOGETHER" : "REMATCH";
         string Word => CoopAgain ? "PLAY AGAIN" : "REMATCH";
         string What => CoopAgain ? "THE NEXT MATCH" : "THE REMATCH";
@@ -302,14 +304,14 @@ namespace WolfArena.UI
             if (teamAgain && !guestTakes)
             {
                 StopWanting();
-                Say("DUEL CHALLENGES FROM LEAVES THE HOST OUT: NO " + Word, UiKit.BAD);
+                Say(host ? FRIEND_DUELS_OFF : QuickSearch.NOBODY_TEXT, UiKit.BAD);
                 SetRematch(Caption, false);
                 return;
             }
             if (!guestTakes && !hostTakes)
             {
                 StopWanting();
-                Say("DUEL CHALLENGES ARE OFF ON BOTH PHONES: NO REMATCH", UiKit.BAD);
+                Say(QuickSearch.NOBODY_TEXT, UiKit.BAD);
                 SetRematch("REMATCH", false);
                 return;
             }
@@ -358,7 +360,7 @@ namespace WolfArena.UI
             }
             serverLobby?.Open();
             if (!(teamAgain ? cl.TeamInvite(peerId, GV.Int(againTeam.Get("size", 0L)), GV.Truthy(againTeam.Get("coop", false))) : cl.Invite(peerId)))
-                GiveUp("COULD NOT SEND THE CHALLENGE: TAP " + Caption + " AGAIN");
+                GiveUp("The challenge was not sent. Tap " + Caption + " again.");
             else Say(Word + ": WAITING FOR " + PeerName + "...", UiKit.ACCENT);
         }
 
@@ -529,7 +531,7 @@ namespace WolfArena.UI
                 friend.text = "REQUEST SENT";
                 friend.Disabled = true;
             }
-            else Say("COULD NOT SEND THE FRIEND REQUEST: TRY AGAIN", UiKit.BAD);
+            else Say(SocialTexts.NOT_SENT, UiKit.BAD);
         }
 
         void StepRematch()

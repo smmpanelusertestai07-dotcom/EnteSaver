@@ -77,12 +77,12 @@ namespace WolfArena.UI
         /// duel_waiting's notice.
         public const string DUEL_NOT_TAKEN = "%s did not take the duel: it did not start.";
         /// cloud.gd group_start's and group_duel's refusals.
-        public const string ONLY_LEADER = "ONLY THE LEADER CAN START";
-        public const string GROUP_NO_1V1 = "A GROUP CANNOT PLAY 1 VS 1: EXIT GROUP OR PICK DUO / SQUAD";
-        public const string DUEL_NEEDS_TWO = "A DUEL NEEDS A GROUP OF TWO";
-        public const string OFFLINE = "OFFLINE: THE MATCH NEEDS THE INTERNET";
+        public const string ONLY_LEADER = "Only the leader can start.";
+        public const string GROUP_NO_1V1 = "A team cannot play 1 VS 1. Leave it, or pick DUO or SQUAD.";
+        public const string DUEL_NEEDS_TWO = "DUEL IS FOR TWO";
+        public const string OFFLINE = "You are offline. Turn on the internet and try again.";
         /// start_group's notice when FILL EMPTY PLACES is off and the team needs players.
-        public const string FILL_OFF = "FILL EMPTY PLACES is off: no other players join your team, so only a whole team starts (%d players in %s). Invite more players, or tick FILL EMPTY PLACES in the TEAM box (the team icon on the mode card).";
+        public const string FILL_OFF = "Only a whole team starts: %d players in %s. Invite more, or turn on FILL EMPTY PLACES.";
         /// The match_found sound of the search tab's _on_found (the seat handed over to the match).
         public const double FOUND_DB = -2.0;
         /// [sp-e2e] How long a member's phone goes on asking once its leader took the group's seat (the roster's

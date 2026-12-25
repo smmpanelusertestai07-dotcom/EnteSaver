@@ -72,7 +72,7 @@ namespace WolfArena.UI.Hud.Tests
         {
             var guns = new[] { "ar", "smg" };
             hud.OpenWeaponPick(guns, "ar", 10f, _ => { });
-            Assert.That(PickHeader(), Is.EqualTo("PICK YOUR WEAPON"), "_last_round: an arena without last_round");
+            Assert.That(PickHeader(), Is.EqualTo("PICK YOUR GUN"), "_last_round: an arena without last_round");
             hud.CloseWeaponPick();
 
             var rounds = new RoundsArena { RoundNow = 1 };          // (as the online match's: no Arena)
@@ -90,7 +90,7 @@ namespace WolfArena.UI.Hud.Tests
             hud.CloseWeaponPick();
             rounds.PracticeNow = true;
             hud.OpenWeaponPick(guns, "ar", 10f, _ => { });
-            Assert.That(PickHeader(), Is.EqualTo("PICK YOUR WEAPON"), "the target dummy");
+            Assert.That(PickHeader(), Is.EqualTo("PICK YOUR GUN"), "the target dummy");
         }
 
         List<string> Texts()

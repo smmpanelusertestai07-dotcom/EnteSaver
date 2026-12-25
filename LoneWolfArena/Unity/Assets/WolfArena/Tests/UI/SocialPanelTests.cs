@@ -214,7 +214,7 @@ namespace WolfArena.UI.Tests
             kit.Game.RemoveFriend(Id("alfa"));
             kit.Game.RemoveFriend(Id("bravo"));
             social.Panel.Open("recent");
-            Assert.That(InPanel<Label>("SocialEmpty").text, Is.EqualTo("NO MATCHES PLAYED WITH OTHERS YET"));
+            Assert.That(InPanel<Label>("SocialEmpty").text, Is.EqualTo("You have not played with others yet."));
             Assert.That(InPanel<UiButton>("SocialAddFriends"), Is.Null, "ADD FRIENDS is FRIENDS' own");
             social.Panel.Open("friends");
             Assert.That(InPanel<Label>("SocialEmpty").text, Is.EqualTo("NO FRIENDS YET"));
@@ -248,8 +248,8 @@ namespace WolfArena.UI.Tests
             Assert.That(add.text, Is.EqualTo("ASKED"), "the panel again: the request went out");
             Assert.That(add.Disabled, Is.True);
             Tap(Row(r2).Q<UiButton>("SocialAdd_" + Code(r2)), "ADD FRIEND for a player never seen");
-            Assert.That(Find<Label>("ToastText").text, Is.EqualTo("COULD NOT SEND THE REQUEST"));
-            Assert.That(Find<Label>("ToastCaption").text, Is.EqualTo("TRY AGAIN WHEN ONLINE"));
+            Assert.That(Find<Label>("ToastText").text, Is.EqualTo("REQUEST NOT SENT"));
+            Assert.That(Find<Label>("ToastCaption").text, Is.EqualTo("Try again when you are online."));
             Assert.That(Row(r2).Q<UiButton>("SocialAdd_" + Code(r2)).text, Is.EqualTo("ADD FRIEND"));
         }
 
