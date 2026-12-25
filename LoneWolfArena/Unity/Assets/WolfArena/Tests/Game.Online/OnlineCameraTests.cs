@@ -238,8 +238,8 @@ namespace WolfArena.Game.Online.Tests
                 double yaw = D(r[9]) * Deg, pitch = D(r[10]) * Deg;
                 if (tick == 1)
                 {
-                    if ((int)D(r[2]) == 0)
-                        state.Eye = FighterMotion.EYE_HEIGHT;      // (he has stood for a while)
+                    if ((int)D(r[2]) == 0 && stance == MatchStance.Crouch)
+                        state.Eye = FighterMotion.EYE_HEIGHT;      // (the next man: he has only stood so far; else the eye goes on from the change before)
                     state.Stance = (Stance)(int)stance;
                     eye.Cut();
                 }

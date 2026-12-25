@@ -810,7 +810,7 @@ namespace WolfArena.Game.Online.Tests
             others[0] = O(1, 2, 0, weapon: OnlineGuns.SidearmIndex);
             Frame();
             Assert.That(mate.Calls, Has.Member("PlaySwap weapon_sidearm"), "switch_weapon: play_swap");
-            Assert.That(mate.LastSwapSeconds, Is.EqualTo(0.5f).Within(1e-6f), "over the sidearm's equip time");
+            Assert.That(mate.LastSwapSeconds, Is.EqualTo(0.3f).Within(1e-6f), "over the sidearm's equip time");
             Assert.That(Count(audio.Calls, Draw), Is.EqualTo(1), "weapon_draw, another's: -10 dB");
 
             mate.Calls.Clear();

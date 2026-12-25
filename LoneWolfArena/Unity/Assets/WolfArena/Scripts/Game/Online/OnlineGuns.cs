@@ -91,7 +91,7 @@ namespace WolfArena.Game.Online
         static readonly OnlineGun[] Defs =
         {
             new OnlineGun("ar", "M4A1", "AR", "weapon_ar", "ar_shot", 1.0, 30, 120, 1.6, 1.216, 1, 0.35, 0.25, 0.35, 0.4, 0.0, 0.0, "reddot", 50.0, "weapon_ar", 0.45),
-            new OnlineGun("smg", "MP40", "SMG", "weapon_smg", "smg_shot", 1.0, 20, 160, 1.6, 1.216, 1, 0.7, 0.504, 0.3, 0.4, 0.0, 0.0, "reddot", 56.0, "weapon_smg", 0.38),
+            new OnlineGun("smg", "MP40", "SMG", "weapon_smg", "smg_shot", 1.0, 28, 160, 1.6, 1.216, 1, 0.7, 0.504, 0.3, 0.4, 0.0, 0.0, "reddot", 56.0, "weapon_smg", 0.38),
             new OnlineGun("lever", "M1887", "SG", "weapon_lever", "lever_shot", 1.0, 2, 24, 1.7, 1.7, 8, 2.8, 2.2, 1.0, 1.4, 2.2, 0.0, "none", 58.0, "weapon_lever", 0.45),
             new OnlineGun("sg", "M1014", "SG", "weapon_sg", "sg_shot", 1.0, 6, 30, 2.4, 2.4, 8, 2.8, 2.2, 0.9, 1.4, 1.8, 0.0, "none", 58.0, "weapon_sg", 0.45),
             new OnlineGun("pistol", "BRUTE .50", "PISTOL", "weapon_pistol", "pistol_shot", 1.0, 7, 35, 1.43, 1.0868, 1, 0.5, 0.368, 0.35, 0.4, 0.0, 0.0, "reddot", 58.0, "weapon_pistol", 0.3),

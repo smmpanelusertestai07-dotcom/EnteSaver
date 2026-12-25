@@ -111,11 +111,17 @@ namespace WolfArena.App.Tests
             yield return Still(2.5f);
             Compare(name, pose);
             // Godot's man was gone with the camera within 0.45 m of his head; here he is a drawing one looks through down to
-            // HEAD_CLEAR, 0.35 m, and the camera of two of the poses ends between the two (a written exception)
+            // HEAD_CLEAR, 0.35 m, and the camera of two of the poses ends between the two (a written exception). Crouched his head
+            // is CROUCH_LOW lower here: Godot's man had it that much higher
             bool between = Array.IndexOf(BetweenTheTwo, name) >= 0;
-            float toHead = Vector3.Distance(player.Rig.Camera.transform.position, HitZone.CentreOnModel(player.Model, HitZone.HeadIndex));
+            Vector3 camera = player.Rig.Camera.transform.position, head = HitZone.CentreOnModel(player.Model, HitZone.HeadIndex);
+            float toHead = Vector3.Distance(camera, head);
             if (between)
-                Assert.That(toHead, Is.InRange(PlayerCamera.HEAD_CLEAR, 0.45f), name + ": between ours and Godot's");
+            {
+                float higher = (string)pose["stance"] == "CROUCH" ? (float)Core.Rules.Motion.FighterMotion.CROUCH_LOW : 0f;
+                Assert.That(Vector3.Distance(camera, head + Vector3.up * higher), Is.LessThan(0.45f), name + ": nearer than Godot's");
+                Assert.That(toHead, Is.GreaterThan(PlayerCamera.HEAD_CLEAR), name + ": not as near as ours");
+            }
             Assert.That(player.ModelVisible, Is.EqualTo(between ? true : pose["model_visible"]),
                 name + ": the own model shown (hidden with the camera within HEAD_CLEAR of the head)");
             if (player.ModelVisible && toHead < PlayerCamera.CHALK_FROM)

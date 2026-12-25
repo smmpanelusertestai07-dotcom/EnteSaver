@@ -187,6 +187,8 @@ number_light.ttf; The Teko Project Authors), Bebas Neue (title.ttf; The Bebas Ne
 Resources/Art/character/*.glb - the character's base body, skin, hair and clothes
   From the MakeHuman / MPFB2 asset packs, CC0 1.0 (public domain dedication); assembled, recoloured,
   rigged and animated for this game. Copied from the Godot game (assets/character): the clips unchanged,
+  but for anims_extra2.glb, which has one clip more, how a man stands in the lobby
+  (tools/character/lobby_easy.py): written there as numbers, none is recorded; ours, CC0 like the clips;
   character.glb with its pictures beside it and the first outfit's shirt laid anew by our own script
   (tools/character/tee_shape.py). Credited in the notice as the Godot game does.
 
