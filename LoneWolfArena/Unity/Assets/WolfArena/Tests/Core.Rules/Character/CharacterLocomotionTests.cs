@@ -204,6 +204,40 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(r.M.GunRaised, Is.EqualTo(1.0), "lying");
         }
 
+        /// On his way down to the floor the gun is low and his left hand goes to the floor before him; lying, both are up again.
+        [Test]
+        public void LyingDownHisLeftHandGoesToTheFloorAndTheGunIsLow()
+        {
+            var r = new Rig(true);
+            r.Tick(0f, 0f, Stance.Stand, true, 2.0);
+            for (double t = Dt; t < 0.6 * 0.4 - Dt; t += Dt)
+            {
+                r.Tick(0f, 0f, Stance.Prone, true, Dt);
+                Assert.That(r.M.GunRaised, Is.LessThan(0.02), "low " + t + " s down");
+            }
+            r.Tick(0f, 0f, Stance.Prone, true, 0.05);
+            Assert.That(r.M.HandDown, Is.EqualTo(1.0), "at the floor before he lies");
+            r.Tick(0f, 0f, Stance.Prone, true, 0.4 - 0.6 * 0.4 - 0.05 + 3.0 * Dt);
+            Assert.That(r.M.ProneAmount, Is.EqualTo(1.0), "he lies after 0.4 s");
+            r.Tick(0f, 0f, Stance.Prone, true, 0.12);
+            Assert.That(r.M.HandDown, Is.EqualTo(0.0), "back at the gun");
+            Assert.That(r.M.GunRaised, Is.EqualTo(1.0), "which is up");
+        }
+
+        /// A shot on his way down or up has the gun up in a tenth of a second and his left hand back at it.
+        [Test]
+        public void AShotOnTheWayDownHasBothHandsAtTheGun([Values(0.1, 0.2, 0.3)] double after, [Values(false, true)] bool up)
+        {
+            var r = new Rig(true);
+            r.Tick(0f, 0f, up ? Stance.Prone : Stance.Stand, true, 2.0);
+            r.Tick(0f, 0f, up ? Stance.Stand : Stance.Prone, true, after);
+            r.M.OnFire(r.Now);
+            r.Tick(0f, 0f, up ? Stance.Stand : Stance.Prone, true, 0.12);
+            Assert.That(r.M.GunRaised, Is.EqualTo(1.0));
+            r.Tick(0f, 0f, up ? Stance.Stand : Stance.Prone, true, 0.05);
+            Assert.That(r.M.HandDown, Is.EqualTo(0.0), "within 0.17 s");
+        }
+
         /// A crouch, down and up: a seventh of a second (the rules have him low at once).
         [Test]
         public void HeIsDownInACrouchAndUpAgainInASeventhOfASecond()
@@ -402,9 +436,17 @@ namespace WolfArena.Core.Rules.Tests
             r.Tick(0f, 0f, Stance.Stand, true, Dt);
             Assert.That(r.Tree.ShotActive(T.ShotProneUp), Is.True);
             Assert.That(r.M.StandingUp(r.Now), Is.True);
-            // the gun stays at the shoulder while getting up
-            Assert.That(r.M.GunRaised, Is.EqualTo(1.0));
+            // his gun goes low and his left hand pushes him up from the floor; standing, it is back at the gun
+            r.Tick(0f, 0f, Stance.Stand, true, 0.2);
+            Assert.That(r.M.GunRaised, Is.LessThan(0.02));
+            Assert.That(r.M.HandDown, Is.EqualTo(1.0));
+            r.Tick(0f, 0f, Stance.Stand, true, 0.3);
+            Assert.That(r.M.HandDown, Is.EqualTo(0.0));
+            Assert.That(r.M.StandingUp(r.Now), Is.False);
             // moving off at a walk fades it out early
+            r.Tick(0f, 0f, Stance.Prone, true, 1.0);
+            r.Tick(0f, 0f, Stance.Stand, true, Dt);
+            Assert.That(r.M.StandingUp(r.Now), Is.True);
             r.Tick(0f, 2f, Stance.Stand, true, 0.3);
             Assert.That(r.M.StandingUp(r.Now), Is.False);
             r.Tick(0f, 2f, Stance.Stand, true, 0.3);

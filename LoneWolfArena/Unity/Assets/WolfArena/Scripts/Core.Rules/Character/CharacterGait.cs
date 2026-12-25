@@ -34,7 +34,13 @@ namespace WolfArena.Core.Rules.Character
         public const double JUMP_FALL = 0.55;           // jump_air's fall part: where a walk off an edge starts it
         public const double CROUCH_TIME = 1.0 / 7.0;    // s down to a crouch, and up from it
         public const double PRONE_UP_MAX_SPEED = 0.8;   // prone_up plays when getting up slower than this
-        public const double PRONE_TIME = 0.32;          // s down to the floor, and up from it in motion
+        public const double PRONE_TIME = 0.40;          // s down to the floor, and up from it in motion
+        public const double PRONE_LOW = 0.6;            // the gun is low until he is so far down
+        public const double HAND_FROM = 0.1, HAND_TO = 0.82;    // his left hand is off the gun, to the floor, from here to there,
+        public const double HAND_UP = 0.55;             // and for so much of his way up again;
+        public const double HAND_TIME = 0.19;           // s it takes from the gun to the floor and back,
+        public const double HAND_NEAR = 0.10;           // from the gun of a man who lies, and back to it for a shot
+        public const double HAND_SHOT = 0.15;
         public const double PRONE_UP_TIME = 0.5;        // s prone_up is drawn in (the clip has 1.0)
         public const double PRONE_UP_FROM = 0.9;        // he lies, this much of the way down, when prone_up gets him up
         public const double KNEEL = 0.8;                // how far the knees bend on the way down and up

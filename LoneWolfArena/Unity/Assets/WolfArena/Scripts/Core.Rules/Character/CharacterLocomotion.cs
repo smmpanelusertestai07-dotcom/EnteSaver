@@ -69,6 +69,10 @@ namespace WolfArena.Core.Rules.Character
 
         public double SprintAmount => sprintAmt;
         public double ProneAmount => proneAmt;
+
+        /// How far his left hand is off the gun and at the floor (0 to 1): on his way down to it, and on his way up again.
+        public double HandDown => GunWork.Smooth(handDown);
+
         public double CrouchAmount => crouchAmt;
         public double HealAmount => healAmt;
         public double Speed => speed;
@@ -101,7 +105,7 @@ namespace WolfArena.Core.Rules.Character
 
         GVec2 loco = GVec2.ZERO;
         double speed;
-        double crouchAmt, proneAmt, air, gunAir, healAmt, fistsAmt;
+        double crouchAmt, proneAmt, handDown, air, gunAir, healAmt, fistsAmt;
         double fwdSign = 1.0;
         double airTime, landLeft, landPeak;
         bool dead;
@@ -143,6 +147,7 @@ namespace WolfArena.Core.Rules.Character
             gunAir = GMath.MoveToward(gunAir, onFloor ? 0.0 : 1.0, delta * 6.0);
             healAmt = GMath.MoveToward(healAmt, Healing ? 1.0 : 0.0, delta * 4.0);
             UpdateCarry(stance, onFloor, delta, now);
+            UpdateHand(stance, onFloor, delta, now);
             Weight.Step(v, yaw, onFloor, crouchAmt, proneAmt, raised, sprintAmt, delta);
             // The legs' cycles go the way he runs as the hips have it, which turn toward it (Weight).
             GVec2 dir = sp > 0.05 ? Weight.InHips(v / (float)sp) : GVec2.ZERO;
@@ -328,7 +333,8 @@ namespace WolfArena.Core.Rules.Character
 
         /// _update_carry(): the gun down across the chest READY_HOLD s after the last shot (SPRINT_HOLD when he sprints on),
         /// softly, and up again fast (it is at the shoulder when the first bullet leaves); the sprint's own legs. It is up all
-        /// the while he walks in a crouch, and from a jump's take-off until he is down again. Lying and getting up it stays up.
+        /// the while he walks in a crouch, and from a jump's take-off until he is down again. Lying it is up; on his way down
+        /// to the floor (PRONE_LOW) and up from it it is low.
         void UpdateCarry(Stance stance, bool onFloor, double delta, double now)
         {
             bool standing = stance == Stance.Stand && HasWeapon && !Healing && !StandingUp(now);
@@ -339,11 +345,24 @@ namespace WolfArena.Core.Rules.Character
                 readyUntil = Math.Min(readyUntil, now);
             sneaks = stance == Stance.Crouch && onFloor && speed > (sneaks ? CharacterGait.SNEAKS_NOT : CharacterGait.SNEAKS);
             bool up = (GunUp(now) || sneaks || (jumped && !onFloor)) && !Work.Away && pendingEquip == null;
-            bool low = !up && HasWeapon && stance != Stance.Prone && !StandingUp(now);
+            bool low = !up && HasWeapon && (stance != Stance.Prone || proneAmt < CharacterGait.PRONE_LOW);
             Raise(low ? 0.0 : 1.0, delta, GunUp(now) ? CharacterGait.RAISE_TIME : CharacterGait.READY_TIME);
             carry = 1.0 - raised;
             sprintOn &= low;
             sprintAmt = GMath.MoveToward(sprintAmt, sprintOn ? 1.0 : 0.0, delta * (sprintOn ? 4.0 : 6.0));
+        }
+
+        // His left hand goes to the floor before him on his way down and pushes him up from it; a shot, a throw or a reload has it
+        // back at the gun.
+        void UpdateHand(Stance stance, bool onFloor, double delta, double now)
+        {
+            bool reach = stance == Stance.Prone ? proneAmt > CharacterGait.HAND_FROM && proneAmt < CharacterGait.HAND_TO
+                : StandingUp(now) ? proneUpUntil - now > (1.0 - CharacterGait.HAND_UP) * CharacterGait.PRONE_UP_TIME
+                : proneAmt > 1.0 - CharacterGait.HAND_UP;
+            bool gun = GunUp(now);
+            reach &= HasWeapon && onFloor && !gun && !Healing && Work.InHands && !Loading.On && pendingEquip == null;
+            handDown = GMath.MoveToward(handDown, reach ? 1.0 : 0.0,
+                delta / (gun ? CharacterGait.HAND_SHOT : reach && stance != Stance.Prone ? CharacterGait.HAND_NEAR : CharacterGait.HAND_TIME));
         }
 
         // up: within `takes` s, with a soft start and a soft end (from where it is on its way down too); down: the same more
@@ -431,7 +450,7 @@ namespace WolfArena.Core.Rules.Character
             dead = Healing = jumped = sneaks = false;
             ShowWeapon = wasFloor = true;
             loco = Velocity = GVec2.ZERO;
-            speed = crouchAmt = proneAmt = air = gunAir = healAmt = fistsAmt = sprintAmt = 0.0;
+            speed = crouchAmt = proneAmt = handDown = air = gunAir = healAmt = fistsAmt = sprintAmt = 0.0;
             carry = raiseRate = kick = aimKick = airTime = landLeft = proneUpUntil = nextFlinch = 0.0;
             raised = fwdSign = pitchScale = kneels = 1.0;
             lastStance = -1;
