@@ -89,6 +89,7 @@ namespace WolfArena.UI.Tests
             UiKit.MarginsForTest = new Vector2(left, right);
             var paid = new GDict { ["tid"] = "t1", ["role"] = "host", ["fee"] = 500L, ["size"] = 4L, ["code"] = room.Code, ["host"] = room.A.Id, ["public"] = true };
             room.Server.RoomPaidNow = paid;
+            room.Server.PageNow = new GDict { ["deadline"] = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 1199000L };     // (CLOSES IN 19:58)
             room.Server.RollNow = new List<GDict>();
             for (int i = 0; i < 7; i++)
                 room.Server.RollNow.Add(new GDict { ["id"] = new string("0123456"[i], 32), ["name"] = WIDE });
@@ -120,6 +121,13 @@ namespace WolfArena.UI.Tests
             Read(q, "player PAID ROOM");
             q.Tap("RoomsClose");
             Read(q, "player LEAVE THIS ROOM?");
+            q.Tap("ConfirmCancel");
+            q.Rooms.Notice(RoomTexts.PAID_OVER_TITLE, RoomTexts.PAID_OVER_TEXT);
+            Read(q, "player THE PAID MATCH IS OVER");
+            q.Tap("NoticeOk");
+            q.Rooms.WaitForHost();
+            Read(q, "player WAITING FOR THE HOST");
+            q.Tap("ConfirmCancel");
             Assert.That(faults, Is.Empty, w + "x" + h + " " + left + "/" + right + ": " + faults.Count + " faults on " + pages + " pages\n" + string.Join("\n", faults) + "\n");
         }
 

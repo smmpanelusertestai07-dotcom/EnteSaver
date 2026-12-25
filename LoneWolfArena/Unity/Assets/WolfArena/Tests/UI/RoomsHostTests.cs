@@ -576,6 +576,30 @@ namespace WolfArena.UI.Tests
             Assert.That(Shown(view).Page, Is.EqualTo("room"), "a player waits to be let in again");
         }
 
+        /// <summary>Back in the room after its paid match (IRoomsLink.RoomWasPaid): its page says once, to its host and to a player who is on
+        /// his way in again, that it is free now.</summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void BackFromAPaidMatchTheRoomSaysOnceThatItIsFree(bool host)
+        {
+            if (host)
+                InMyRoom();
+            else
+                link.JoinState = "asking";
+            link.WasPaid = true;
+            var view = Make();
+            RoomsHost.LobbyReady(view, true);
+            RoomsHost.Process(view, 0.0);
+            RoomsScreen s = Shown(view);
+            Assert.That(s.Page, Is.EqualTo("room"));
+            Assert.That(s.Q("Notice").Q<Label>("NoticeText").text,
+                Is.EqualTo("THE PAID MATCH IS OVER. THIS ROOM IS FREE NOW: NO COINS, NO PRIZE. FOR COINS THE HOST CREATES A NEW PAID ROOM."));
+            s.Q("Notice").Q<UiButton>("NoticeOk").EmitPressed();
+            Assert.That((s.PopupOpen, link.WasPaid), Is.EqualTo((false, false)));
+            view.OpenRoomPage();
+            Assert.That(Shown(view).PopupOpen, Is.False, "once");
+        }
+
         [Test]
         public void NoRoomToComeBackToOpensNothing()
         {
@@ -1101,6 +1125,113 @@ namespace WolfArena.UI.Tests
             Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo("THE HOST REMOVED YOU FROM ROOM 123456"), "its match has started: the fee is in it");
         }
 
+        /// <summary>The two notices of a room that is over say to whoever paid for it that the fee comes back; not once its match has
+        /// started, not to its host, whose fee is taken at START, and not of another room.</summary>
+        [TestCase("THE HOST CLOSED ROOM 123456")]
+        [TestCase("THE HOST OF ROOM 123456 LEFT")]
+        public void APaidRoomThatIsOverSaysThatTheFeeComesBack(string why)
+        {
+            var view = Make();
+            RoomsHost.LobbyReady(view, false);
+            string Said(string role, string code, bool started)
+            {
+                server.PaidNow = new GDict { ["tid"] = "t1", ["code"] = code, ["role"] = role, ["fee"] = 20L };
+                server.StartKnownNow = started;
+                link.RoomNotice = why;
+                link.Fire();
+                string text = view.Dialogs.Modal.Q<Label>("NoticeText").text;
+                view.Dialogs.CloseModal();
+                return text;
+            }
+            Assert.That(Said("player", "123456", false), Is.EqualTo(why + ". YOUR ENTRY FEE COMES BACK BY ITSELF."));
+            Assert.That(Said("player", "123456", true), Is.EqualTo(why));
+            Assert.That(Said("player", "654321", false), Is.EqualTo(why));
+            Assert.That(Said("host", "123456", false), Is.EqualTo(why));
+        }
+
+        /// <summary>The question at the X of a paid room's page says that the fee comes back, before its START only.</summary>
+        [Test]
+        public void LeavingAPaidRoomSaysThatTheFeeComesBack()
+        {
+            link.JoinState = "in";
+            link.Joining = "123456";
+            link.InRoomNow = true;
+            server.PaidNow = server.RoomPaidNow = new GDict { ["tid"] = "t1", ["code"] = "123456", ["role"] = "player", ["fee"] = 20L, ["size"] = 1L };
+            var view = Make();
+            view.OpenRoomPage();
+            RoomsScreen s = Shown(view);
+            s.Q<UiButton>("RoomsClose").EmitPressed();
+            Assert.That(s.Q<Label>("ConfirmText").text, Is.EqualTo("You leave the room. You can join it again while it is open.\nYOUR ENTRY FEE COMES BACK BY ITSELF."));
+            s.Q<UiButton>("ConfirmCancel").EmitPressed();
+            server.StartKnownNow = true;
+            s.Q<UiButton>("RoomsClose").EmitPressed();
+            Assert.That(s.Q<Label>("ConfirmText").text, Is.EqualTo("You leave the room. You can join it again while it is open."));
+        }
+
+        /// <summary>A join that failed once its fee was paid says that the fee comes back, also when the challenge was let go meanwhile and the
+        /// page is built again; a later join of the same room with no fee says nothing of one.</summary>
+        [Test]
+        public void AJoinThatFailedAfterItsFeeWasPaidSaysThatItComesBack()
+        {
+            link.JoinState = "asking";
+            link.Joining = "135790";
+            server.PaidNow = new GDict { ["tid"] = "t1", ["code"] = "135790", ["role"] = "player", ["fee"] = 20L };
+            var view = Make();
+            view.OpenRoomPage();
+            RoomsScreen s = Shown(view);
+            link.JoinState = "full";
+            link.Fire();
+            Assert.That(s.Q<Label>("JoinState").text, Is.EqualTo("ROOM 135790 IS FULL"));
+            Assert.That(s.Q<Label>("JoinFee").text, Is.EqualTo("YOUR ENTRY FEE COMES BACK BY ITSELF."));
+            server.PaidNow = new GDict();
+            view.OpenRoomPage();
+            Assert.That(Shown(view).Q<Label>("JoinFee"), Is.Not.Null, "(ServerApi.FollowPaid let it go)");
+
+            link.JoinState = "asking";
+            view.OpenRoomPage();
+            link.JoinState = "full";
+            link.Fire();
+            Assert.That(Shown(view).JoinEndedShown, Is.True);
+            Assert.That(Shown(view).Q<Label>("JoinFee"), Is.Null, "a free one");
+        }
+
+        /// <summary>A paid room's page shows how long the room stays open, to its host and to a player: the server is asked once when it closes
+        /// (its card's own time until it answers). A free room has no such chip.</summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void APaidRoomsPageShowsHowLongItStaysOpen(bool host)
+        {
+            if (host)
+                InMyRoom();
+            else
+            {
+                link.JoinState = "in";
+                link.Joining = "123456";
+                link.InRoomNow = true;
+            }
+            var view = Make();
+            view.OpenRoomPage();
+            RoomsScreen s = Shown(view);
+            Assert.That(UiLayout.IsVisible(s.Q("RoomLeft")), Is.False, "a free room");
+            long Now() => System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            server.RoomPaidNow = new GDict { ["tid"] = "t1", ["code"] = "123456", ["role"] = host ? "host" : "player", ["fee"] = 20L, ["size"] = 1L };
+            RoomsHost.Process(view, RoomsHost.REFRESH_S);
+            Assert.That(UiLayout.IsVisible(s.Q("RoomLeft")), Is.False, "not known: not shown");
+            Assert.That(server.PageAsks, Is.EqualTo(new[] { "t1" }));
+            server.PageNow = new GDict { ["state"] = "open", ["deadline"] = Now() + 750000 };
+            for (int i = 0; i < 40; i++)
+            {
+                clock.Ms += 400;
+                RoomsHost.Process(view, RoomsHost.REFRESH_S);
+            }
+            Assert.That(UiLayout.IsVisible(s.Q("RoomLeft")), Is.True);
+            Assert.That(s.Q<Label>("RoomLeftText").text, Does.Match("^CLOSES IN 12:[0-3][0-9]$"));
+            Assert.That(server.PageAsks, Is.EqualTo(new[] { "t1", "t1" }), "asked again once, until it answered");
+            server.RoomPaidNow = new GDict();
+            RoomsHost.Process(view, RoomsHost.REFRESH_S);
+            Assert.That(UiLayout.IsVisible(s.Q("RoomLeft")), Is.False, "its START went, or it is a free one now");
+        }
+
         /// <summary>The game's server says that this phone's player is out of the paid room (IRoomsServer.PutOut) while the relay's
         /// room does not know: the phone leaves it and the lobby says why, over the room's page too, whose OK leads to the list.</summary>
         [TestCase(true)]
@@ -1218,8 +1349,9 @@ namespace WolfArena.UI.Tests
         }
 
         /// <summary>JOIN on a PAID CUSTOM card whose host has no room card on the list (not as Godot: Tools/ported_from/gap_money.txt):
-        /// the page's line looks for him a moment, then says that he is not there; no ENTRY FEE question, nothing paid or joined.
-        /// His card come meanwhile, the question opens by itself (the page's refresh: RoomsHost.Process, RoomsChanged).</summary>
+        /// the page's line looks for him a moment, then a popup waits for him, with CANCEL, and after three minutes the line says what to
+        /// do; no ENTRY FEE question, nothing paid or joined. His card come meanwhile, the question opens by itself (the page's
+        /// refresh: RoomsHost.Process, RoomsChanged).</summary>
         [Test]
         public void APaidRoomWhoseHostIsNotThereIsSaidOnThePageAndAsksNoFee()
         {
@@ -1232,13 +1364,33 @@ namespace WolfArena.UI.Tests
             s.Flow.JoinPaid(pc);
             RoomsHost.Process(view, RoomsHost.REFRESH_S);
             Assert.That(s.NoteText, Is.EqualTo(RoomTexts.LookingAt("444444")));
-            clock.Ms += RoomsFlow.HOST_WAIT_MS;
+            void Wait()
+            {
+                clock.Ms += RoomsFlow.HOST_WAIT_MS;
+                RoomsHost.Process(view, RoomsHost.REFRESH_S);
+                Assert.That(Shown(view), Is.SameAs(s), "the page stays: no ENTRY FEE question");
+                Assert.That(s.Q("HostWait"), Is.Not.Null, "the popup that waits");
+                Assert.That(s.Q("HostWait").Q<Label>("Title").text, Is.EqualTo("WAITING FOR THE HOST TO COME BACK"));
+                Assert.That(s.Q("HostWait").Q<UiButton>("ConfirmCancel").text, Is.EqualTo("CANCEL"));
+            }
+            Wait();
+            for (int i = 0; i < 180; i++)
+            {
+                clock.Ms += 1000;
+                RoomsHost.Process(view, RoomsHost.REFRESH_S);
+            }
+            Assert.That(s.PopupOpen, Is.False, "three minutes: over");
+            Assert.That(s.NoteText, Is.EqualTo(RoomTexts.NO_HOST));
+
+            s.Flow.JoinPaid(pc);
+            Wait();
+            s.Q("HostWait").Q<UiButton>("ConfirmCancel").EmitPressed();
+            Assert.That((s.PopupOpen, s.NoteText), Is.EqualTo((false, "")), "CANCEL");
             RoomsHost.Process(view, RoomsHost.REFRESH_S);
-            Assert.That(s.NoteText, Is.EqualTo(RoomTexts.NoHost("444444")));
-            Assert.That(Shown(view), Is.SameAs(s), "the page stays: no ENTRY FEE question");
             Assert.That(s.PopupOpen, Is.False);
 
             s.Flow.JoinPaid(pc);
+            Wait();
             PaidRoom("444444", 20);
             link.Fire();
             Assert.That(view.Dialogs.Modal.Q("FeeHead"), Is.Not.Null, "his card came: the question");

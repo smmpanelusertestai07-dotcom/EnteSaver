@@ -72,14 +72,23 @@ Where this port differs, and why:
     FOUND and gets the fee back once the server closed the room. A paid room is always PUBLIC, so a host who can let a player
     in has his room card on the relay's list. Here JOIN (a PAID CUSTOM card's, an invite's, a typed ID's) wants that card
     first: without it the page says LOOKING AT ROOM ... for RoomsFlow.HOST_WAIT_MS (1.5 s, and never before the list has
-    listened for RoomTexts.LOOK_MS, from anew when it begins again), then ITS HOST IS OFFLINE OR PLAYS ANOTHER VERSION, or, on a
-    phone that is offline itself, what it waits for, for as long as it does; no ENTRY FEE is asked, none is paid and nothing is
-    joined. It is asked once more when the player says yes to the fee. A fee paid already goes on as in Godot
+    listened for RoomTexts.LOOK_MS, from anew when it begins again), or, on a phone that is offline itself, what it waits for, for as
+    long as it does. Then a popup with CANCEL waits for him, WAITING FOR THE HOST TO COME BACK: he sends the room's ID in another app,
+    and his card is off the list while he is there. JOIN goes on by itself once it is back; after RoomsFlow.HOST_BACK_MS (3 minutes in
+    all, without the time this phone's own game stood still) the page says THE HOST MAY BE IN ANOTHER APP: ASK THEM TO OPEN THE GAME,
+    THEN TAP JOIN AGAIN. Until his card is there no ENTRY FEE is asked, none is paid and nothing is joined. It is asked once more when the player says yes to the fee. A fee paid already goes on as in Godot
     (RoomTexts.JoinPaid, NoHost; RoomsFlow.AwaitHost, PayAndJoin, Follow). Tests: Tests/Server/RoomTextsTests.cs
     Join_Paid_Order_Of_Answers, Tests/UI/RoomsFlowTests.cs Join_Paid_*, A_Host_Who_Went_While_The_Fee_Was_Asked_Gets_No_Fee and
     the two after Join_Paid_Right_After_The_List_Began_To_Listen_Waits_For_It, Tests/UI/RoomsHostTests.cs
     APaidRoomWhoseHostIsNotThereIsSaidOnThePageAndAsksNoFee and the one after it, Tests/UI/RoomListCloudTests.cs APaidRooms*
     (two whole phones, the relay's real list), Tests/App/RoomsIntegrationTests.cs.
+  WHAT A PAID ROOM SAYS OF ITS FEE   Before START every way out of it says YOUR ENTRY FEE COMES BACK BY ITSELF: the leave question
+    (a host's fee is not taken before START, so his says EVERY ENTRY FEE), the notice of a room that closed or whose host is gone,
+    and a join that failed after the fee was paid (RoomTexts.LeaveText, RoomsHost.OutOfPaid, RoomsScreen.BuildJoinEnded). The host's
+    ENTRY chip says AT START where Godot's says PAID, and the page shows how long the room stays open, CLOSES IN m:ss, as VIEW DETAILS
+    does (RoomsScreen.FollowLeft). The room that BACK TO ROOM opens after the paid match is a free one: its page says so once on each
+    phone (Cloud.RoomWasPaid, RoomTexts.PAID_OVER_TEXT). Tests: RoomTextsTests.cs, RoomsHostTests.cs, CloudAwayTests.cs,
+    PaidCardArtTests.cs.
   A PAID ROOM THIS PHONE DOES NOT KNOW   /v1/lobby and /v1/me name the paid room this account is in. When this phone has none (the
     answer to its CREATE or JOIN was lost, the app was ended before its /leave went) Godot waits until that room's own time is
     over, every other paid room answering YOU ARE ALREADY IN A PAID CHALLENGE meanwhile. Here the lobby on screen leaves it
