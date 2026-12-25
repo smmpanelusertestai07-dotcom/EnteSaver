@@ -318,6 +318,53 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(hud.ButtonVisible("fire_r"), Is.True);
         }
 
+        /// Eight seconds, nobody with him and no call of his own since the first: it goes once more by itself.
+        [Test]
+        public void NobodyCameSoItGoesOnceMoreByItself()
+        {
+            Knock();
+            Wait(7.8);
+            Assert.That(Calls, Is.EqualTo(1));
+            Wait(0.4);
+            Assert.That(Calls, Is.EqualTo(2));
+            Wait(20.0);
+            Assert.That(Calls, Is.EqualTo(2), "and that is all");
+            Up(0f);
+            Wait(1.0);
+
+            // somebody is at it then: only when he has left him again
+            Knock();
+            Wait(6.0);
+            arena.ReviveNow[slots[0]] = 0.1f;
+            Wait(4.0);
+            Assert.That(Calls, Is.EqualTo(3));
+            arena.ReviveNow.Clear();
+            Wait(0.2);
+            Assert.That(Calls, Is.EqualTo(4));
+            Up(0f);
+            Wait(1.0);
+
+            // he has called himself
+            Knock();
+            Wait(5.5);
+            Tap(Middle("fire_r"));
+            Wait(10.0);
+            Assert.That(Calls, Is.EqualTo(6));
+        }
+
+        /// SETTINGS, AUTO CALLS off: nothing goes by itself, the button is there.
+        [Test]
+        public void WithAutoCallsOffOnlyTheButtonCalls()
+        {
+            hud.Game.Settings["auto_calls"] = false;
+            Knock();
+            Wait(9.0);
+            Assert.That(Calls, Is.EqualTo(0));
+            Tap(Middle("fire_r"));
+            Wait(0.1);
+            Assert.That(Calls, Is.EqualTo(1));
+        }
+
         /// A finger that held FIRE as he fell, and one that came down in the moment after, never call.
         [Test]
         public void AFingerThatWasShootingNeverCalls()

@@ -795,7 +795,9 @@ namespace WolfArena.UI
             bool online = GV.Truthy(tm.Get("online", false));
             bool training = string.Equals(GV.Str(tm.Get("mode_id", "")), "training", StringComparison.Ordinal);
             var chips = new List<object> { GStr.Format("FIRST TO %d", rounds), GStr.Format("%d VS %d", n, n) };
-            string desc = "Knock the other team down, revive your teammates, win the round together.";
+            bool counter = GV.Truthy(tm.Get("shop", false));             // (GUN COUNTER: Arena.Shop.cs)
+            string desc = counter ? "Spend your points before every round. Who lives keeps gun and armour."
+                : "Knock the other team down, revive your teammates, win the round together.";
             if (online && roster.Count == 0)
             {
                 // (a seat of the match server: the names this phone knows; both sides are players, never WITH <NAME> VS BOTS)
@@ -818,7 +820,7 @@ namespace WolfArena.UI
             }
             return new GDict
             {
-                ["mode"] = ModeNameOf(training ? "training" : "lonewolf"), ["badge"] = word,
+                ["mode"] = counter ? "GUN COUNTER" : ModeNameOf(training ? "training" : "lonewolf"), ["badge"] = word,
                 ["chips"] = chips, ["desc"] = desc,
             };
         }

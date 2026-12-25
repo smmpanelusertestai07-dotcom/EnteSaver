@@ -123,7 +123,10 @@ namespace WolfArena.UI.Hud
                 return false;
             string why = link.SendQuick(HudNetRules.DOWN_HERE, true);
             if (why == "")
+            {
                 AddLine("YOU", DownHere, true);
+                saidT = time;
+            }
             return why == "" || (why != "WAIT" && link.SendMarker(at) == "");
         }
 

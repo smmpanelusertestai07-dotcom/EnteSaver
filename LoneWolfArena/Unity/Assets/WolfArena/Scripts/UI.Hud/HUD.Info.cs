@@ -759,13 +759,13 @@ namespace WolfArena.UI.Hud
                 HudDraw.Text(ci, label, P(bar.x - 0.012 * u, by), g.Fs, new Color(1f, 1f, 1f, 0.95f), 2, 3, "semi");
             // Helmet + vest (level 2) at the left end of the block.
             for (int k = 0; k < 2; k++)
-                ArmorIcon(ci, P(x0 + g.Isz * 0.5 + k * (g.Isz + 0.008 * u), by), g.Isz, k == 0 ? "v_helmet" : "v_vest", 2);
+                ArmorIcon(ci, P(x0 + g.Isz * 0.5 + k * (g.Isz + 0.008 * u), by), g.Isz, k == 0 ? "v_helmet" : "v_vest", Wears != null ? Wears(k) : 2);
         }
 
         /// A helmet or a vest on the block's plate: its sign in cream, level with the line, its level's strokes at its lower right.
         static void ArmorIcon(ICanvas2D ci, Vector2 c, double sz, string iconName, int level)
         {
-            HudDraw.Icon(ci, HudDraw.Tex(iconName), c + P(-sz * 0.05, 0.0), P(sz * ARMOR_SIGN, sz * ARMOR_SIGN), UiKit.TEXT);
+            HudDraw.Icon(ci, HudDraw.Tex(iconName), c + P(-sz * 0.05, 0.0), P(sz * ARMOR_SIGN, sz * ARMOR_SIGN), level > 0 ? UiKit.TEXT : A(UiKit.TEXT, 0.3));
             double wd = Math.Max(1.6, sz * ARMOR_LINE);
             for (int i = 0; i < level; i++)
             {

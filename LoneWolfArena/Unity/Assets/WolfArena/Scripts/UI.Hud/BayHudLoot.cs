@@ -1,20 +1,21 @@
-// The loot of MONSOON BAY on the screen: at the right the guns within reach (three at most, one tap takes one), over the
-// health what was taken last, and the vest and the helmet he wears.
+// The loot of MONSOON BAY on the screen: at the right, by the thumb, the guns within reach (three at most, one tap takes one),
+// and over the health what was taken last.
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core.Rules.Bay;
 using WolfArena.Core.Rules.Combat;
+using WolfArena.Save;
 
 namespace WolfArena.UI.Hud
 {
     public sealed partial class BayHud
     {
         const int ROWS = 3;
-        Canvas2D guns, took, gear;
+        Canvas2D guns, took;
         readonly VisualElement[] rows = new VisualElement[ROWS];
         readonly string[] shownGun = new string[ROWS];
         readonly int[] shownRounds = new int[ROWS];
-        int shownGuns, shownVest = -1, shownHelmet = -1;
+        int shownGuns;
         string shownTook = "";
 
         partial void LookMore()
@@ -25,7 +26,6 @@ namespace WolfArena.UI.Hud
             {
                 guns = Layer("BayGuns", DrawGuns);
                 took = Layer("BayTook", DrawTook);
-                gear = Layer("BayGear", DrawGear);
                 for (int i = 0; i < ROWS; i++)
                 {
                     int row = i;
@@ -73,19 +73,13 @@ namespace WolfArena.UI.Hud
                 Show(took, now.Length > 0);
                 took.QueueRedraw();
             }
-            BayMan me = match.Me;
-            if (me.Vest != shownVest || me.Helmet != shownHelmet)
-            {
-                shownVest = me.Vest;
-                shownHelmet = me.Helmet;
-                gear.QueueRedraw();
-            }
         }
 
-        static Rect RowRect(Vector2 vs, int i)
+        /// <summary>A row of the list: left of the buttons over FIRE, right of the sight.</summary>
+        public static Rect RowRect(Vector2 vs, int i)
         {
-            float u = Unit(vs), h = 0.064f * u, w = 0.33f * u, gap = 0.007f * u;
-            return new Rect(vs.x * 0.935f - w, vs.y * 0.225f + i * (h + gap), w, h);
+            float u = Unit(vs), h = 0.066f * u, w = 0.30f * u, gap = 0.009f * u;
+            return new Rect(vs.x - (float)HudLayout.Inset.y - 0.40f * u - w, vs.y * 0.41f + i * (h + gap), w, h);
         }
 
         void DrawGuns(ICanvas2D ci)
@@ -119,23 +113,6 @@ namespace WolfArena.UI.Hud
             var at = new Vector2(vs.x * 0.5f, vs.y * TOOK_Y);
             ci.DrawRect(new Rect(at.x - w * 0.5f, at.y - h * 0.5f, w, h), Ink);
             HudDraw.Text(ci, shownTook, at, size, Teal, 1, 0, "heavy");
-        }
-
-        void DrawGear(ICanvas2D ci)
-        {
-            Vector2 vs = ci.Size;
-            float s = 0.042f * Unit(vs);
-            Vector2 at = new Vector2(vs.x * 0.345f, vs.y * 0.945f);
-            Piece(ci, "v_helmet", shownHelmet, at, s);
-            Piece(ci, "v_vest", shownVest, at + new Vector2(s * 1.35f, 0f), s);
-        }
-
-        static void Piece(ICanvas2D ci, string icon, int level, Vector2 at, float s)
-        {
-            Color c = level >= 2 ? Marigold : level == 1 ? Teal : new Color(1f, 1f, 1f, 0.22f);
-            HudDraw.Icon(ci, HudDraw.Tex(icon), at, new Vector2(s, s), c);
-            if (level > 0)
-                HudDraw.Text(ci, HUD.Num(level), at + new Vector2(s * 0.42f, s * 0.36f), (int)(s * 0.5f), Cream, 1, 3, "heavy");
         }
     }
 }

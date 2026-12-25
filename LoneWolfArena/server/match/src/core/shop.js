@@ -1,5 +1,5 @@
 // GUN COUNTER: four against four with a counter before every round (Unity's Core.Rules/Shop/ShopRules.cs
-// is the same file in C#; both are held by Unity/Goldens/Rules/gun_counter.json, which
+// is the same file in C#; both are held by Unity/Goldens/Shop/gun_counter.json, which
 // test/make_shop_golden.mjs writes). The rules in five lines:
 //  1 round 1: everybody has the pistol WREN 9 and 500 POINTS;
 //  2 a won round gives 2,000, a lost one 1,900 and 300 more for each loss in a row (2,800 at most), a kill 200;

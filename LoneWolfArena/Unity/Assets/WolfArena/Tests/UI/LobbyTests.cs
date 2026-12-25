@@ -255,6 +255,9 @@ namespace WolfArena.UI.Tests
             Assert.That(PingChip.SHOW_S, Is.EqualTo(4.0));
         }
 
+        // the picture of TRAINING GROUND in the second hall
+        const string SHED = UiKit.MAP_DIR + "coach_shed/practice.jpg";
+
         [Test]
         public void EveryModeHasItsArtAndItsPartFitsTheTexture()
         {
@@ -262,10 +265,10 @@ namespace WolfArena.UI.Tests
             var pictures = new HashSet<string>(StringComparer.Ordinal);
             foreach (var (m, type, hall, file) in new[] { ("lonewolf", "solo", 1, "duel.jpg"), ("lonewolf", "duel", 1, "duel.jpg"),
                 ("lonewolf", "duo", 1, "squad.jpg"), ("lonewolf", "squad", 2, "squad.jpg"), ("training", "solo", 1, "practice.jpg"),
-                ("training", "squad", 1, "practice.jpg"), ("training", "solo", 2, "practice_shed.jpg"), ("training", "squad", 2, "practice_shed.jpg") })
+                ("training", "squad", 1, "practice.jpg"), ("training", "solo", 2, SHED), ("training", "squad", 2, SHED) })
             {
                 var art = Lobby.ArtOf(m, type, hall);
-                Assert.That(art.path, Is.EqualTo(UiKit.LOOK_DIR + file), m + ", " + type + ", hall " + hall);
+                Assert.That(art.path, Is.EqualTo(file == SHED ? SHED : UiKit.LOOK_DIR + file), m + ", " + type + ", hall " + hall);
                 var tex = UiKit.Texture(art.path);
                 Assert.That(tex, Is.Not.Null, m + ": " + art.path + " is in the art folders");
                 Assert.That(art.part.xMax, Is.LessThanOrEqualTo(tex.width), m + ": the part is inside the texture");
@@ -766,25 +769,25 @@ namespace WolfArena.UI.Tests
             }
             void Shows(string picture, string what)
             {
-                Texture art = UiKit.Texture(UiKit.LOOK_DIR + picture);
+                Texture art = UiKit.Texture(picture);
                 Assert.That(art, Is.Not.Null, picture);
                 Assert.That(Drawn(page.Q<Canvas2D>("ModePictureDraw")), Is.SameAs(art), what + ": the page");
                 Assert.That(Drawn(view.ModeCard.Q<Canvas2D>()), Is.SameAs(art), what + ": the lobby's plate");
             }
             Assert.That(Names(page.Q("HallTiles")), Is.EqualTo(new[] { "HallTile_1", "HallTile_2" }));
             Assert.That(On(), Is.EqualTo(((object)true, (object)false)));
-            Shows("practice.jpg", "the first hall");
+            Shows(UiKit.LOOK_DIR + "practice.jpg", "the first hall");
             Assert.That(page.Q("HallTiles").style.right.value.value, Is.GreaterThan(UiKit.TOUCH_MIN + 6f), "clear of the picture help's mark");
             page.Q<UiButton>("HallTile_2").EmitPressed();
             Assert.That(On(), Is.EqualTo(((object)false, (object)true)));
-            Shows("practice_shed.jpg", "the second");
+            Shows(SHED, "the second");
             Assert.That(page.Q<Label>("ModeArena").text, Is.EqualTo("COACH SHED"));
             Assert.That(view.ModeFormat.text, Is.EqualTo("Coach Shed  ·  Bot: Easy"));
             Assert.That(game.TrainingMap, Is.EqualTo(2));
             Assert.That(WolfArena.Game.World.GameMaps.ToPlay(game, null), Is.EqualTo(2), "what the arena builds");
             page.Q<UiButton>("Mode_lonewolf").EmitPressed();
             Assert.That(page.Q("HallTiles"), Is.Null);
-            Shows("duel.jpg", "a match with others");
+            Shows(UiKit.LOOK_DIR + "duel.jpg", "a match with others");
             Assert.That(page.Q<Label>("ModeArena").text, Is.EqualTo("CARGO CAGE"));
             page.Q<UiButton>("Mode_training").EmitPressed();
             Assert.That(page.Q<Label>("ModeArena").text, Is.EqualTo("COACH SHED"), "the pick stays");

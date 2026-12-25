@@ -83,7 +83,8 @@ namespace WolfArena.Net.Protocol
             "GOOD LUCK!", "GOOD GAME", "SEE YOU TOMORROW");
         /// The match's quick-chat bubble (round 8, HudNet): a DUO / SQUAD's own team set (ids from TEAM_BASE),
         /// and the stickers (ids 0..5); both travel as ids, never as text: each phone shows its own copy.
-        public static readonly ReadOnlyCollection<string> TEAM_QUICK = Texts("NEED BACKUP", "ENEMY HERE", "ON MY WAY", "FALL BACK", "COVER ME", "NICE ONE", "HOLD", "PUSH NOW");
+        public static readonly ReadOnlyCollection<string> TEAM_QUICK = Texts("NEED BACKUP", "ENEMY HERE", "ON MY WAY", "FALL BACK", "COVER ME", "NICE ONE", "HOLD", "PUSH NOW",
+            "THANKS", "SORRY", "ONE DOWN", "LOW HP");     // [Unity] from THANKS on this game's own: a game that does not know a number drops it
         public const long TEAM_BASE = 100;
         /// [Unity] What a player who lies knocked down calls to his side: CALL in the match says it, no button of the bubble. A game
         /// that does not know the number drops it.

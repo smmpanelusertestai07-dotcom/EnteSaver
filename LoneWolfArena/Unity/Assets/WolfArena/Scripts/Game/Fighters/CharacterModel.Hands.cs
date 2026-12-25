@@ -117,6 +117,7 @@ namespace WolfArena.Game
 
         Transform weapon;                           // weapon_node: the gun's holder (its grip point, along the aim)
         bool weaponShown;
+        bool outOfHand;                             // a handgun at his hip that his hand does not have (HandgunInHand)
         Vector3 muzzleLocal = new Vector3(0f, 0.04f, 0.55f);
         Vector3 supportLocal;
         bool supportOk;
@@ -159,7 +160,7 @@ namespace WolfArena.Game
         public Transform Kit => kit;
 
         /// <summary>The gun in the hands, the gun on the back and the kit as shown (the model's own visibility aside).</summary>
-        public bool WeaponShown => weapon != null && weaponShown;
+        public bool WeaponShown => weapon != null && weaponShown && !outOfHand;
         public bool HolsterShown => holster != null && holsterShown;
         public bool KitShown => kit != null && kitShown;
 
@@ -422,7 +423,7 @@ namespace WolfArena.Game
         /// </summary>
         public Vector3 MuzzlePosition()
         {
-            if (weapon != null && (behind != 0f || EmoteShown || !Locomotion.ArmsUp()) && aimMuzzleOk)      // (behind: he comes round to his aim)
+            if (weapon != null && (behind != 0f || wallNear > 0f || EmoteShown || !Locomotion.ArmsUp()) && aimMuzzleOk)      // (behind: he comes round to his aim)
                 return aimMuzzle;
             if (weapon != null)
                 return StillMuzzle();
@@ -508,7 +509,27 @@ namespace WolfArena.Game
             }
             Prepare(weapon, ShadowCastingMode.On);
             weaponShown = Locomotion.ShowWeapon && !Locomotion.Dead;
+            outOfHand = !shape.Stock && Locomotion.Work.Stow > 0.0;     // (it waits at his hip: until the hand is there)
             ShowAttachments();
+        }
+
+        // He has no holster that would hold a handgun at his hip: it is seen while his hand has it, and never hangs there alone (while
+        // the hand comes over from the gun it put on his back, or works at a heal). So near to its grip the middle of his fist has
+        // it, and so far from it no more (m).
+        const float HANDGUN_TAKEN = 0.07f, HANDGUN_LEFT = 0.12f;
+
+        void HandgunInHand()
+        {
+            Transform hand = roleBone[RHandR];
+            if (falling)
+                return;                             // (one he did not have in his hand does not turn up as he falls)
+            if (weapon == null || hand == null || shape.Stock || !rMeasured || !Locomotion.TreeActive || Locomotion.Work.Stow <= 0.0)
+            {
+                outOfHand = false;
+                return;
+            }
+            float off = Vector3.Distance(hand.position + hand.rotation * rKnuckles, weapon.position + weapon.rotation * GunFrame(KNUCKLES));
+            outOfHand = off > (outOfHand ? HANDGUN_TAKEN : HANDGUN_LEFT);
         }
 
         // _fallback_gun(): a dark box of the gun's length when no gun model loads
@@ -645,7 +666,7 @@ namespace WolfArena.Game
 
         void ShowAttachments()
         {
-            Show(weapon, Visible && weaponShown);
+            Show(weapon, Visible && weaponShown && !outOfHand);
             Show(holster, Visible && holsterShown);
             Show(kit, Visible && kitShown);
         }

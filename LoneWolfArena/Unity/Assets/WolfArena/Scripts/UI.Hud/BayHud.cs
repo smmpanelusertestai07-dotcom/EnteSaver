@@ -1,6 +1,6 @@
 // What MONSOON BAY has of its own on the screen: under the top edge how many are left, the clock to the next water with its
-// place, and how many you put out; and while you stand in the water the arrow to the nearest dry ground with its metres. Its
-// layers are painted again only when something in them has changed.
+// place, and how many you put out; and an arrow with its metres: to the nearest dry ground while you stand in the water, to the
+// nearest gun while you have only your fists. Its layers are painted again only when something in them has changed.
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
@@ -36,6 +36,8 @@ namespace WolfArena.UI.Hud
             dry = Layer("BayDry", DrawDry);
             dry.style.display = DisplayStyle.None;
             top.schedule.Execute(Look).Every(50);
+            if (match.Many)
+                hud.Wears = match.Wears;
             hud.PlatesTop = PLATES_TOP;
         }
 
@@ -82,9 +84,9 @@ namespace WolfArena.UI.Hud
                 shownRiver = match.NextIsRiver;
                 top.QueueRedraw();
             }
-            bool wet = match.DryGround.HasValue;
-            Show(dry, wet);
-            if (wet)
+            bool shows = match.You.IsAlive && !match.Over && (match.DryGround.HasValue || match.NearestGun.HasValue);
+            Show(dry, shows);
+            if (shows)
                 dry.QueueRedraw();
             LookMore();
         }
@@ -118,18 +120,19 @@ namespace WolfArena.UI.Hud
 
         void DrawDry(ICanvas2D ci)
         {
-            if (!match.DryGround.HasValue)
+            bool wet = match.DryGround.HasValue;                 // (the water first)
+            if (!wet && !match.NearestGun.HasValue)
                 return;
             Vector2 vs = ci.Size;
             float u = Unit(vs), s = 0.034f * u;
-            Vector3 way = match.DryGround.Value - match.You.transform.localPosition, look = match.You.Camera.transform.forward;
+            Vector3 way = (wet ? match.DryGround.Value : match.NearestGun.Value) - match.You.transform.localPosition, look = match.You.Camera.transform.forward;
             float a = Vector2.SignedAngle(new Vector2(way.x, way.z), new Vector2(look.x, look.z)) * Mathf.Deg2Rad;
             var f = new Vector2(Mathf.Sin(a), -Mathf.Cos(a));
             var side = new Vector2(-f.y, f.x);
             int size = (int)(0.030f * u);
-            const string TEXT = "DRY GROUND";
-            string metres = HUD.Num(Mathf.Max(1, Mathf.RoundToInt(match.DryMetres)));
-            float tw = (float)HudDraw.TextWidth(ci, TEXT, size, "heavy"), mw = (float)HudDraw.TextWidth(ci, metres, size, "heavy"), gap = size * 0.5f, one = (float)HudDraw.TextWidth(ci, "M", size, "heavy");
+            string text = wet ? "DRY GROUND" : "NEAREST GUN";
+            string metres = HUD.Num(Mathf.Max(1, Mathf.RoundToInt(wet ? match.DryMetres : match.GunMetres)));
+            float tw = (float)HudDraw.TextWidth(ci, text, size, "heavy"), mw = (float)HudDraw.TextWidth(ci, metres, size, "heavy"), gap = size * 0.5f, one = (float)HudDraw.TextWidth(ci, "M", size, "heavy");
             float whole = s * 2.6f + tw + gap + mw + gap * 0.5f + one, x = vs.x * 0.5f - whole * 0.5f;
             float y = Mathf.Max(vs.y * 0.215f, (float)hud.PlatesFoot + s * 1.25f + 0.008f * u);     // (under what the HUD's plates say)
             ci.DrawRect(new Rect(x - size * 0.6f, y - s * 1.25f, whole + size * 1.2f, s * 2.5f), Ink);
@@ -140,7 +143,7 @@ namespace WolfArena.UI.Hud
             arrow[3] = mid - f * s * 0.8f - side * s * 0.8f;
             ci.DrawColoredPolygon(arrow, Teal);
             x += s * 2.6f;
-            HudDraw.Text(ci, TEXT, new Vector2(x, y), size, Cream, 0, 0, "heavy");
+            HudDraw.Text(ci, text, new Vector2(x, y), size, Cream, 0, 0, "heavy");
             HudDraw.Text(ci, metres, new Vector2(x + tw + gap, y), size, Teal, 0, 0, "heavy");
             HudDraw.Text(ci, "M", new Vector2(x + tw + gap + mw + gap * 0.5f, y), size, Teal, 0, 0, "heavy");
         }

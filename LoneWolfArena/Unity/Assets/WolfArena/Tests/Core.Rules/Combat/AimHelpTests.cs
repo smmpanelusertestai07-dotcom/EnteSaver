@@ -947,6 +947,15 @@ namespace WolfArena.Core.Rules.Tests
         // ------------------------------------------------------------------ who gets none, the sight, the first bullet
 
         [Test]
+        public void TheSignInASnipersScopeIsRedOnlyWhereTheBulletHits()
+        {
+            Assert.That(AimHelp.ScopeRed(0.0), Is.True, "through a hit zone");
+            Assert.That(AimHelp.ScopeRed(0.02), Is.True, "so much he may stand otherwise in the room");
+            Assert.That(AimHelp.ScopeRed(0.1), Is.False, "a hand beside him");
+            Assert.That(AimHelp.ScopeRed(0.3), Is.False);
+        }
+
+        [Test]
         public void ASniperRifleIsNeverPulled()
         {
             foreach (double rate in Rates)

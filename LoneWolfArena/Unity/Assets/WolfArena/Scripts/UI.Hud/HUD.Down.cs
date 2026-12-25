@@ -19,6 +19,10 @@ namespace WolfArena.UI.Hud
         const double CALL_SIZE = 0.92, CALL_FROM_S = 0.3, CALL_PAUSE_S = 5.0, CALL_AGAIN_S = 0.25;
         const int CALL_STEPS = 20, CALL_TRIES = 12;
 
+        /// The first call goes by itself, and one more so long (s) after the knock when nobody is with him and he has not called himself
+        /// (SETTINGS > INFORMATION > AUTO CALLS; the others that do: HudNet.Auto.cs).
+        public const double CALL_ONCE_MORE_S = 8.0;
+
         /// The fight's buttons go out in DOWN_FADE_S, in so many steps: each is painted anew that often, not in every picture.
         const double DOWN_FADE_S = 0.15;
         const int DOWN_STEPS = 3;
@@ -33,6 +37,7 @@ namespace WolfArena.UI.Hud
 
         double downK, helped, upT, callPause, callAgain;
         int callTries;
+        bool onceMore;
 
         bool Down() => HudTeam.Knocked(player.Fighter);
 
@@ -60,7 +65,8 @@ namespace WolfArena.UI.Hud
             {
                 Vibrate(DOWN_BUZZ, "damage");
                 callPause = 0.0;
-                CallOut();                                 // (the first call goes by itself)
+                onceMore = true;
+                CallByItself();
             }
             else if (!lies && DownFor > 0.0)
             {
@@ -73,6 +79,11 @@ namespace WolfArena.UI.Hud
             }
             DownFor = lies ? DownFor + Math.Max(real, 1e-6) : 0.0;
             helped = lies && team != null ? team.ReviveProgress(player.Fighter) : -1.0;
+            if (lies && onceMore && helped < 0.0 && DownFor >= CALL_ONCE_MORE_S)
+            {
+                onceMore = false;
+                CallByItself();
+            }
             downK = GMath.MoveToward(downK, lies ? 1.0 : 0.0, real / DOWN_FADE_S);
             upT = lies ? 0.0 : Math.Max(upT - real, 0.0);
             callPause = Math.Max(callPause - real, 0.0);
@@ -85,6 +96,12 @@ namespace WolfArena.UI.Hud
                 callTries = 0;
                 callPause = CALL_PAUSE_S;
             }
+        }
+
+        void CallByItself()
+        {
+            if (netLayer != null && netLayer.AutoCalls)
+                CallOut();
         }
 
         void CallOut()
@@ -102,6 +119,7 @@ namespace WolfArena.UI.Hud
                 return;
             }
             Play("ui_click", -8.0);
+            onceMore = false;
             CallOut();
         }
 

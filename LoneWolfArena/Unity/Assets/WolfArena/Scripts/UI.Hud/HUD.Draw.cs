@@ -976,6 +976,11 @@ namespace WolfArena.UI.Hud
                     sid = player.WeaponId(wi);
                     left = player.AmmoOf(wi) + player.ReserveOf(wi);
                 }
+                if (HudKit.IsMelee(sid))                         // (the big map: nothing in that hand yet)
+                {
+                    HudDraw.Text(ci, "--", V(Mid(r)), (int)(s * 0.34), new Color(1f, 1f, 1f, (float)(0.4 * o)), 1, 2, "number");
+                    continue;
+                }
                 GVec2 rEnd = End(r);
                 HudDraw.Icon(ci, HudDraw.WeaponTex(HudKit.Def(sid)), V(Mid(r) + new GVec2(0f, (float)(-s * 0.1))),
                     new Vector2((float)(r.size.x * (wi == HudKit.GUN ? 0.8 : 0.62)), (float)(r.size.y * 0.5)), new Color(1f, 1f, 1f, (float)(0.92 * o)));
@@ -1053,7 +1058,7 @@ namespace WolfArena.UI.Hud
             double ax = main.position.x + s * 0.13, u = HudLayout.Unit(vs);
             HudDraw.Text(ci, "--", new Vector2((float)ax, (float)(main.position.y + s * 0.34)), (int)(s * 0.5),
                 new Color(1f, 1f, 1f, (float)(0.4 * o)), 0, 2, "number");
-            HudDraw.Text(ci, PickingDots[(int)(time * 2.0) % 3], new Vector2((float)ax, (float)(main.position.y + s * 0.68)), (int)(s * 0.24),
+            HudDraw.Text(ci, Wears != null ? "NO GUN" : PickingDots[(int)(time * 2.0) % 3], new Vector2((float)ax, (float)(main.position.y + s * 0.68)), (int)(s * 0.24),
                 A(HudDraw.YELLOW, o), 0, 2, "semi");
             if (picking != "picking")
             {
@@ -1070,7 +1075,7 @@ namespace WolfArena.UI.Hud
                 var dim = new Color(1f, 1f, 1f, (float)(0.4 * o));
                 if (wi == HudKit.FISTS)
                     FistTile(ci, r, o);
-                else if (wi == HudKit.SIDE || picking != "picking")
+                else if ((wi == HudKit.SIDE && Wears == null) || picking != "picking")
                     TileGun(ci, r, wi == HudKit.SIDE ? HudKit.SIDEARM : picking, Mid(r), dim);
                 else
                     HudDraw.Text(ci, "--", V(Mid(r)), (int)(s * 0.34), dim, 1, 2, "number");

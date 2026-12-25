@@ -302,9 +302,10 @@ namespace WolfArena.Game
             ("heal", IN_WORLD), ("heal_done", IN_WORLD),
             ("hit_body", -6.0), ("hit_head", -2.0), ("hurt", -6.0), ("grunt_1", -8.0), ("grunt_2", -8.0), ("grunt_3", -8.0),
             ("kill_confirm", 0.0), ("countdown_beep", -2.0), ("countdown_go", 0.0), ("victory_sting", 0.0), ("defeat_sting", 0.0),
-            ("ui_select", -6.0), ("ui_click", -4.0), ("ui_back", -6.0),
+            ("ui_select", -2.0), ("ui_click", -4.0), ("ui_back", -6.0),
             // a match's big moments (RoundSounds): at these volumes none needs a stereo copy (Outgrows)
             ("round_won", -2.5), ("round_lost", -2.5), ("match_point", -3.0), ("knock", -3.0), ("kill_2", -2.5), ("kill_3", -2.5),
+            ("down_self", -2.0), ("mate_down", -5.0), ("revived", -4.0), ("flood_tick", -10.0), ("shop_buy", -4.0), ("shop_no", -6.0),
             // the second and third takes (THREE_TAKES), each gun's own reload (StaysMono)
             ("ar_shot_2", IN_WORLD), ("ar_shot_3", IN_WORLD), ("smg_shot_2", IN_WORLD), ("smg_shot_3", IN_WORLD),
             ("lever_shot_2", IN_WORLD), ("lever_shot_3", IN_WORLD), ("sg_shot_2", IN_WORLD), ("sg_shot_3", IN_WORLD),

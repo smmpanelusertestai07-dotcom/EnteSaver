@@ -678,6 +678,14 @@ namespace WolfArena.UI.Tests
             Assert.That(GameState.ROUNDS_TO_WIN, Is.EqualTo(Golden.I(context["Game.ROUNDS_TO_WIN"])));
         }
 
+        [Test]
+        public void AMatchWithACounterSaysItsNameAndItsRule()
+        {
+            var info = Loading.TeamInfo(new GDict { ["size"] = 4L, ["mode_id"] = "training", ["shop"] = true }, 4L);
+            Assert.That(GV.Str(info["mode"]), Is.EqualTo("GUN COUNTER"));
+            Assert.That(GV.Str(info["desc"]), Is.EqualTo("Spend your points before every round. Who lives keeps gun and armour."));
+        }
+
         /// <summary>A node of a golden tree by its name (depth first; null: none).</summary>
         static Dictionary<string, object> GoldenNamed(Dictionary<string, object> g, string name)
         {

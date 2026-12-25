@@ -66,7 +66,9 @@ namespace WolfArena.UI
         public GDict Paid => api.Paid;
         public GDict RoomPaid() => api.RoomPaid(api.Cloud);
         public GDict RoomPaidAgain() => api.RoomPaidAgain(api.Cloud);
-        public bool PaidStartKnown() => api.StartKnown();
+        // (.. or its host closed the room for the match its START began, and this phone's seat did not come: Cloud.RoomClosedForMatch)
+        public bool PaidStartKnown() => api.StartKnown()
+            || (api.Cloud is Cloud c && !c.RoomClosedForMatch(GV.Str(api.Paid.Get("code", ""))).IsEmpty());
         public long Coins => api.Coins;
         public long TotalCoins() => api.TotalCoins();
         public long DepositCoins => api.DepositCoins;
@@ -134,6 +136,8 @@ namespace WolfArena.UI
         public GDict JoinCard() => cloud.JoinCard();
         public bool RoomWaitingHost() => cloud.RoomWaitingHost();
         public bool RoomHeld() => cloud.RoomHeld();
+        public bool RoomWasPaid() => cloud.RoomWasPaid();
+        public void RoomWasPaidSaid() => cloud.RoomWasPaidSaid();
         public bool JoinQuiet() => cloud.JoinQuiet();
         public string RoomNotice { get => cloud.RoomNotice; set => cloud.RoomNotice = value; }
         public bool ClosedForMatch() => cloud.HeldRoomNotice().Length != 0;

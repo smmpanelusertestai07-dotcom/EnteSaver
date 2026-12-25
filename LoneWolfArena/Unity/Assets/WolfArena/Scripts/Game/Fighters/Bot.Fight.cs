@@ -46,9 +46,18 @@ namespace WolfArena.Game
         /// </summary>
         partial void Engage(double delta)
         {
+            if (FightsFromCover(delta))
+                return;
+            if (!SeeTarget)
+            {
+                motion.MoveDir = GVec2.ZERO;        // (it has just left its cover: the next tick decides where to)
+                return;
+            }
             GVec3 to = Pos(Target) - motion.Position;
             to.y = 0f;
             double dist = to.Length();
+            if (GoesToCover(delta, dist) && FightsFromCover(delta))
+                return;
             // One gun per round (Lone Wolf): keep the range that suits it; the sidearm when the gun runs empty up close,
             // the fists only when both are dry.
             ChooseArm(dist);
@@ -173,7 +182,7 @@ namespace WolfArena.Game
         /// </summary>
         partial void MaybeGrenade()
         {
-            if (Grenades <= 0 || grenadeTimer > 0.0 || SeeTarget || !HasInfo || motion.Healing || Target == null)
+            if (Grenades <= 0 || grenadeTimer > 0.0 || SeeTarget || Peek.On || !HasInfo || motion.Healing || Target == null)
                 return;
             double since = Now() - LastSeenTime;
             if (since < 0.8 || since > 5.0)
