@@ -1,5 +1,26 @@
 # The pages lane (25 Dec): what the results, the rooms, the team and the gun pick have that the Godot game has not, or has
 # otherwise. No Godot source is newly ported here.
+NEW IN UNITY, no Godot source: THE RESULTS SAY WHAT HAPPENED
+  scripts/results_screen.gd told the rounds on its second page only, gave everybody who had done nothing special the badge
+  FIGHTER, and wrote K/D/A though nobody counts assists. Now (Scripts/UI/Screens/Results):
+  THE ROUNDS         stand on page 1 under the title's line (PageScore, two tiles of 63 in the sides' colours), and VICTORY or
+                     DEFEAT over the table of page 2 (TableTitle). The other side's heading is half as strong as the winner's.
+  THE LINE           ONE ROUND AWAY, WON ON THE LAST ROUND, NOT ONE ROUND GIVEN where the rounds say so
+                     (ResultsRules.TaglineOf); else the Godot game's lines, by the same number.
+  THE PLATE          stands beside the hero (0.64 to 0.84 of the width, 296 at least), not over his hips, and has HEADSHOTS as well.
+  THE BADGE          is for something the player did, with the match's own number, or there is none (ResultsRules.Honour):
+                     CLEAN SWEEP, SHARPSHOOTER, UNTOUCHABLE, CLUTCH, LIFELINE (2 revives), HARD HITTER (3 knocks), TO THE WIRE
+                     (lost by one round), HEAVY FIRE (500 damage).
+  THE BEST           of each side of a DUO or SQUAD has BEST before his name, and page 1 names the one of the own side
+                     (ResultsRules.BestOf: 100 a kill, 40 a knock and a revive, damage / 4).
+  THE TABLES         K / D; a team's rows have five numbers (without ACC, which was a dash for everybody else after an online
+                     match), all 22 high.
+  THE NAMES          RED FANGS, CRIMSON OWLS and JADE SCORPIONS are RIVER FANGS, NIGHT OWLS and STONE SCORPIONS, in the same
+                     places of the list: a side is blue on its own phones and orange on the other's.
+  THE LIGHT          the shades over the match are ink, a win's a third as strong; behind the hero of a win a marigold glow.
+  A NEW LEVEL        LEVEL n in a band over the XP for 1.5 s as the bar passes it (LevelBand).
+  THE LETTERS        none is smaller than 14.
+  Tests: Tests/UI/ResultsScreenTests.cs, ResultsTableTests.cs, ResultsSidesTests.cs (RENAMED).
 NEW IN UNITY, no Godot source: A COPIED INVITATION IS JOINED AT ONCE
   scripts/room_list.gd put the first six digits of any copied text into the field and left the password behind; its PASTE and its
   SEARCH were two small pictures. Now:

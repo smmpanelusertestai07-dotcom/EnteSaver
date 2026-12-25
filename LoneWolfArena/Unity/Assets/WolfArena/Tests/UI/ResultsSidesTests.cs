@@ -73,7 +73,14 @@ namespace WolfArena.UI.Tests
 
         static List<object> Rows(GDict g, string key) => (List<object>)g[key];
 
-        static string[] Names(GDict row) => Rows(row, "names").ConvertAll(o => (string)o).ToArray();
+        /// <summary>Three of the Godot game's names said a colour, which was the wrong one on half of the phones: they have others in
+        /// their places of the list, so every number still gives the same two places.</summary>
+        static readonly Dictionary<string, string> RENAMED = new Dictionary<string, string>
+        {
+            { "RED FANGS", "RIVER FANGS" }, { "CRIMSON OWLS", "NIGHT OWLS" }, { "JADE SCORPIONS", "STONE SCORPIONS" },
+        };
+
+        static string[] Names(GDict row) => Rows(row, "names").ConvertAll(o => RENAMED.TryGetValue((string)o, out string now) ? now : (string)o).ToArray();
 
         static long SeedOf(GDict row) => long.Parse((string)row["seed"], System.Globalization.CultureInfo.InvariantCulture);
 

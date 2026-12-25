@@ -135,7 +135,7 @@ namespace WolfArena.UI.Tests
                 Assert.That(ReportOn(s, i), Is.Null, "seat " + i);
             Assert.That(s.ReportButton, Is.Not.Null);
             Assert.That(s.Q("SideHead_1").Contains(s.ReportButton), Is.True);
-            Assert.That(s.Q("TeamRow_1").style.minHeight.value.value, Is.EqualTo(44f));
+            Assert.That(s.Q("TeamRow_1").style.minHeight.value.value, Is.EqualTo(50f), "the height of a row without a REPORT");
             s.ReportButton.EmitPressed();
             ReportTarget t = ReportHooks.Current.Target;
             Assert.That((t.Id, t.Name, t.CtxId), Is.EqualTo((Id(3), NAMES[3], ROOM)));
@@ -165,7 +165,8 @@ namespace WolfArena.UI.Tests
             {
                 VisualElement row = s.Q("TeamRow_" + i), head = s.Q("TeamHeader_" + (i < size ? 0 : 1));
                 string who = "seat " + i;
-                for (int k = 0; k < 6; k++)
+                int last = ResultsRules.TEAM_COLUMNS.Length - 1;
+                for (int k = 0; k <= last; k++)
                     Assert.That(row.Q("Value_" + k).worldBound.center.x, Is.EqualTo(head.Q("Value_" + k).worldBound.center.x).Within(1.01f),
                         who + ": number " + k + " under its heading");
                 UiButton report = ReportOn(s, i);
@@ -173,7 +174,7 @@ namespace WolfArena.UI.Tests
                     continue;
                 Rect b = report.worldBound, r = row.worldBound;
                 Assert.That(b.width >= 64f && b.height >= 44f, Is.True, who + ": " + b.size + " for a finger");
-                Assert.That(b.xMin >= row.Q("Value_5").worldBound.xMax && b.xMax <= r.xMax && b.yMin >= r.yMin && b.yMax <= r.yMax, Is.True,
+                Assert.That(b.xMin >= row.Q("Value_" + last).worldBound.xMax && b.xMax <= r.xMax && b.yMin >= r.yMin && b.yMax <= r.yMax, Is.True,
                     who + ": after the last number, in its row: " + b + " in " + r);
                 if (i != size)
                     Assert.That(b.yMin - above, Is.GreaterThanOrEqualTo(8f), who + ": clear of the one above");

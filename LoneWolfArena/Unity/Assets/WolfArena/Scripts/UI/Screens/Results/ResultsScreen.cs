@@ -33,9 +33,10 @@ namespace WolfArena.UI
     /// <summary>
     /// scripts/results_screen.gd, class ResultsScreen: the end-of-match results over the arena, in two pages. Setup(result)
     /// gets the dictionary the arena built (Arena.Result). Page 1 (node Page1): the hero (IHeroView), the medal, the big
-    /// title (gold VICTORY / grey DEFEAT / white DRAW / red INVALID) with its line, the plate (HeroPlate: name, ELIMINATIONS,
-    /// DAMAGE), the honour tag and the XP with its level bar, CONTINUE. Page 2 (node Page2): the two sides with the round
-    /// score (SideScore), a table per side (Stats: YourRow, EnemyRow; a DUO / SQUAD result: TeamTables), LOBBY. On both:
+    /// title (gold VICTORY / grey DEFEAT / white DRAW / red INVALID) with its line, the rounds (PageScore), the plate beside
+    /// him (HeroPlate: name, ELIMINATIONS, DAMAGE, HEADSHOTS; after a DUO / SQUAD the best of the team, TeamBest), the honour
+    /// tag and the XP with its level bar (a new level: LevelBand over it), CONTINUE. Page 2 (node Page2): the title again
+    /// (TableTitle), the two sides with the round score (SideScore), a table per side (Stats: YourRow, EnemyRow; a DUO / SQUAD result: TeamTables), LOBBY. On both:
     /// PLAY AGAIN (PlayAgain) or the online REMATCH / PLAY AGAIN TOGETHER (ResultsScreen.Online.cs), ADD FRIEND, REPORT (new in
     /// Unity: on each other player's own row of a team's tables), a custom
     /// room's BACK TO ROOM, and a paid room's outcome line (PaidOutcome). Android back (GoBack): page 2 to page 1, page 1 to
@@ -43,7 +44,22 @@ namespace WolfArena.UI
     /// </summary>
     public sealed partial class ResultsScreen : VisualElement
     {
-        public static readonly Color PAGE_SHADE = new Color(0.02f, 0.02f, 0.04f, 0.42f);
+        /// <summary>How much of the page's ink lies over the match behind the results: all over it, at the left edge, in the middle and at
+        /// the right edge, and at the foot, where the words and buttons are. A win stays bright.</summary>
+        public static (float page, float left, float middle, float right, float foot) Shade(string kind) =>
+            kind == "victory" ? (0.12f, 0.35f, 0f, 0.20f, 0.55f) : (kind == "draw" ? 0.28f : 0.42f, 0.55f, 0.10f, 0.35f, 0.70f);
+
+        /// <summary>The light behind the hero of a win: marigold, this much of it in the middle, GLOW_W wide.</summary>
+        public const float GLOW = 0.22f, GLOW_W = 675f;
+
+        /// <summary>The round tiles of page 1, and the space between them.</summary>
+        public const float TILE = 63f, TILE_GAP = 8f;
+        /// <summary>The least width of the plates beside the hero: ELIMINATIONS, DAMAGE and HEADSHOTS whole, over numbers of four
+        /// digits.</summary>
+        public const float PLATE_W = 296f;
+
+        /// <summary>A new level's band over the XP: how long it is there.</summary>
+        public const double LEVEL_BAND_S = 1.5;
 
         /// <summary>The hero of page 1: the player's own character model (ModelHeroView; tests put theirs in).</summary>
         public static Func<IHeroView> HeroFactory = () => new ModelHeroView();
@@ -80,12 +96,14 @@ namespace WolfArena.UI
         Label levelLabel;
         int shownLv = -1;                       // the level the label shows once the bar levels up (no string built per frame)
         Label title;
+        UiPanel levelBand;                      // LEVEL n, over the XP as the bar passes it (null: no new level in this match)
         double t;
         float xpFill, xpFrom, xpTo;
         bool levelled;
         int lvBefore = 1;
         long xpT0, introT0;
         VisualElement page1, page2, friendSlot, tableBox;
+        List<GDict> teamRows;
         UiButton continueButton, lobbyButton, again;
         IHeroView hero;
         GDict enemy;
@@ -242,13 +260,16 @@ namespace WolfArena.UI
             var r = result;
             reportT = Services.TryGet<IClock>(out var clock) ? clock.UnixMs : 0L;
             var pal = ResultsRules.Palette(kind);
-            var shade = new UiColorRect { Color = PAGE_SHADE };
+            var ink = Shade(kind);
+            var shade = new UiColorRect { Color = UiColor.WithAlpha(UiKit.PAGE_BOTTOM, ink.page) };
             UiKit.FullRect(shade);
             Add(shade);
-            var side = UiKit.GradientRect(new[] { (0f, new Color(0, 0, 0, 0.55f)), (0.45f, new Color(0, 0, 0, 0.1f)), (1f, new Color(0, 0, 0, 0.35f)) }, true);
+            var side = UiKit.GradientRect(new[] { (0f, UiColor.WithAlpha(UiKit.PAGE_BOTTOM, ink.left)), (0.45f, UiColor.WithAlpha(UiKit.PAGE_BOTTOM, ink.middle)),
+                (1f, UiColor.WithAlpha(UiKit.PAGE_BOTTOM, ink.right)) }, true);
             UiKit.FullRect(side);
             Add(side);
-            var low = UiKit.GradientRect(new[] { (0f, new Color(0, 0, 0, 0f)), (0.6f, new Color(0, 0, 0, 0f)), (1f, new Color(0, 0, 0, 0.7f)) });
+            var low = UiKit.GradientRect(new[] { (0f, UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0f)), (0.6f, UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0f)),
+                (1f, UiColor.WithAlpha(UiKit.PAGE_BOTTOM, ink.foot)) });
             UiKit.FullRect(low);
             Add(low);
             FitCutout(shade, side, low);       // _fit_cutout: ResultsScreen.Fit.cs
@@ -279,19 +300,15 @@ namespace WolfArena.UI
             medal.OnDraw = DrawMedal;
             if (kind == "defeat") Desaturate(medal);       // _medal.material = _desaturate(): ResultsScreen.Fit.cs
             page1.Add(medal);
-            title = UiKit.Shadowed(UiKit.Outlined(UiKit.Label(ResultsRules.TitleText(kind), 80, Color.white, "italic"), 11, new Color(0.06f, 0.04f, 0.02f, 0.95f)), new Vector2(0f, 6f), new Color(0, 0, 0, 0.45f));
-            title.name = "Title";
-            UiKit.Anchor(title, 0.25f, 0f, 0.75f, 0f, 0f, 52f, 0f, 148f);
-            title.style.unityTextAlign = TextAnchor.MiddleCenter;
-            GradientText.Set(title, pal[0], pal[1], ResultsRules.TITLE_FADE, ResultsRules.TITLE_TOP, ResultsRules.TITLE_BASE);
-            UiKit.CenterItalic(title, 80);
+            title = TitleLabel("Title", 80, pal, 52f);
             page1.Add(title);
-            Tagline = ResultsRules.Tagline(kind, SeedValue());
+            Tagline = ResultsRules.TaglineOf(result, kind, SeedValue());
             var line = UiKit.Outlined(UiKit.Label(Tagline, 22, Color.Lerp(pal[0], Color.white, 0.4f), "bold"), 4);
             line.name = "Tagline";
             UiKit.Anchor(line, 0.25f, 0f, 0.75f, 0f, 0f, 140f, 0f, 168f);
             line.style.unityTextAlign = TextAnchor.MiddleCenter;
             page1.Add(line);
+            page1.Add(PageScore());
             string note = "";
             if (kind == "invalid") note = ResultsRules.INVALID_NOTE;
             else if (GV.Truthy(r.Get("opponent_left", false))) note = GStr.ToUpper(GV.Str(r.Get("enemy", "THE OPPONENT"))) + " LEFT THE MATCH  -  THE WIN IS YOURS";
@@ -299,19 +316,69 @@ namespace WolfArena.UI
             {
                 var why = UiKit.Outlined(UiKit.Label(note, 17, kind == "invalid" ? new Color(1f, 0.6f, 0.55f) : new Color(1f, 0.86f, 0.45f), "bold"), 4);
                 why.name = kind == "invalid" ? "InvalidNote" : "OpponentLeft";
-                UiKit.Anchor(why, 0.25f, 0f, 0.75f, 0f, 0f, 168f, 0f, 192f);
+                UiKit.Anchor(why, 0.25f, 0f, 0.75f, 0f, 0f, 243f, 0f, 267f);
                 why.style.unityTextAlign = TextAnchor.MiddleCenter;
                 UiKit.Ellipsis(why);
                 page1.Add(why);
             }
             page1.Add(HeroPlate());
+            if (team) page1.Add(TeamBest());
             // ---- page 2
+            var again2 = TitleLabel("TableTitle", 48, pal, 46f);
+            page2.Add(again2);
             page2.Add(SideScore());
             if (team) BuildTeamTables();
             else BuildTable();
             FollowTable();                     // resized.connect(_layout_table): ResultsScreen.Fit.cs
             BuildFooter();
         }
+
+        /// <summary>The match's word in its own fade of colours, `fs` high (80 on page 1), from `top` on.</summary>
+        Label TitleLabel(string nodeName, int fs, Color[] pal, float top)
+        {
+            float k = fs / 80f;
+            var l = UiKit.Shadowed(UiKit.Outlined(UiKit.Label(ResultsRules.TitleText(kind), fs, Color.white, "italic"), Mathf.RoundToInt(11f * k), new Color(0.06f, 0.04f, 0.02f, 0.95f)),
+                new Vector2(0f, 6f * k), new Color(0, 0, 0, 0.45f));
+            l.name = nodeName;
+            UiKit.Anchor(l, 0.25f, 0f, 0.75f, 0f, 0f, top, 0f, top + 96f * k);
+            l.style.unityTextAlign = TextAnchor.MiddleCenter;
+            GradientText.Set(l, pal[0], pal[1], ResultsRules.TITLE_FADE * k, ResultsRules.TITLE_TOP * k, ResultsRules.TITLE_BASE * k);
+            UiKit.CenterItalic(l, fs);
+            return l;
+        }
+
+        /// <summary>A side's rounds on its own colour: the player's blue, the other's orange.</summary>
+        UiPanel RoundTile(int i, Vector2 size, int fs, string label)
+        {
+            var tile = new UiPanel { Panel = UiKit.Box(i == 0 ? UiKit.BLUE : UiKit.ORANGE, 0, 0, Color.clear, 0f) };
+            UiLayout.SetCustomMinimumSize(tile, size);
+            var num = UiKit.Label(GV.Int(result.Get(i == 0 ? "score_player" : "score_bot", 0L)).ToString(), fs, UiKit.TEXT, "number");
+            num.name = label;
+            num.style.unityTextAlign = TextAnchor.MiddleCenter;
+            tile.AddChild(num);
+            return tile;
+        }
+
+        /// <summary>Page 1's rounds, right under the title's line: how close it was is the first thing one reads.</summary>
+        UiBox PageScore()
+        {
+            var bar = new UiBox(false) { name = "PageScore", Separation = (int)TILE_GAP, Alignment = UiBox.AlignmentMode.Center };
+            bar.pickingMode = PickingMode.Ignore;
+            UiKit.Anchor(bar, 0.5f, 0f, 0.5f, 0f, -TILE - TILE_GAP * 0.5f, 177f, TILE + TILE_GAP * 0.5f, 177f + TILE);
+            for (int i = 0; i < 2; i++)
+            {
+                var tile = RoundTile(i, new Vector2(TILE, TILE), 48, "PageRounds_" + i);
+                tile.name = "PageTile_" + i;
+                bar.AddChild(tile);
+                Pop(tile, 0.25 + i * 0.12);
+            }
+            return bar;
+        }
+
+        /// <summary>A short swell of `e` after `wait` seconds: here is a number.</summary>
+        void Pop(VisualElement e, double wait) => tweens.Create().Interval(wait)
+            .Property(() => 1f, s => e.style.scale = new Scale(new Vector3(s, s, 1f)), 1.3f, 0.08)
+            .Property(() => 1.3f, s => e.style.scale = new Scale(new Vector3(s, s, 1f)), 1f, 0.18, 0.0, UiTween.Ease.BackOut);
 
         void BuildHeroView()
         {
@@ -323,14 +390,6 @@ namespace WolfArena.UI
             dim.name = "HeroBackdrop";
             UiKit.FullRect(dim);
             page1.Add(dim);
-            var glowCol = kind == "victory" ? UiColor.WithAlpha(UiKit.ACCENT, 0.30f) : UiColor.WithAlpha(UiKit.BLUE, 0.26f);
-            var halo = new UiTextureRect { name = "HeroHalo" };
-            halo.Gradient = new GradientTexture2D(new[] { 0f, 1f }, new[] { glowCol, UiColor.WithAlpha(glowCol, 0f) }, 128, 128,
-                new Vector2(0.5f, 0.5f), new Vector2(1f, 0.5f), radial: true);
-            halo.StretchMode = UiTextureRect.STRETCH_SCALE;
-            UiKit.Anchor(halo, 0.26f, 0.12f, 0.74f, 0.98f);
-            halo.pickingMode = PickingMode.Ignore;
-            page1.Add(halo);
             var box = new VisualElement { name = "HeroView" };
             UiKit.Anchor(box, 0.3f, 0.2f, 0.7f, 0.99f);
             box.pickingMode = PickingMode.Ignore;
@@ -341,40 +400,88 @@ namespace WolfArena.UI
                 string bundle = game != null ? GV.Str(game.Profile.Get("bundle", "default")) : "default";
                 hero.Show(box, kind == "victory", bundle, VictoryClip(game?.Profile));
             }
+            if (kind != "victory") return;
+            // the light of a win, on the place the hero stands in and behind him
+            var halo = new UiTextureRect { name = "HeroHalo", StretchMode = UiTextureRect.STRETCH_SCALE, pickingMode = PickingMode.Ignore };
+            halo.Gradient = UiKit.RadialGlow(UiColor.WithAlpha(UiKit.GOLD, GLOW));
+            UiKit.Anchor(halo, 0.5f, 0.55f, 0.5f, 0.55f, -GLOW_W * 0.5f, -GLOW_W * 0.5f, GLOW_W * 0.5f, GLOW_W * 0.5f);
+            page1.Insert(page1.IndexOf(box), halo);
         }
 
+        /// <summary>A plate's place beside him, from `top` to `bottom`: a fifth of the screen, and on a 16:9 screen as much more to
+        /// the left as the three words over the numbers need (PLATE_W).</summary>
+        static void BesideHim(VisualElement plate, float top, float bottom)
+        {
+            UiKit.Anchor(plate, 0.64f, top, 0.84f, bottom);
+            plate.style.left = StyleKeyword.Auto;
+            plate.style.width = Length.Percent(20f);
+            plate.style.minWidth = PLATE_W;
+        }
+
+        /// <summary>His name and what he did, in the free place beside him: he himself stays whole.</summary>
         UiPanel HeroPlate()
         {
             var plate = new UiPanel { name = "HeroPlate" };
-            UiKit.Anchor(plate, 0.42f, 0.57f, 0.58f, 0.67f);
-            plate.Panel = UiKit.Chamfer(new Color(0.03f, 0.05f, 0.08f, 0.82f), 8, 0, Color.clear, 8f, new[] { "tl", "br" });
-            var v = new UiBox(true) { Separation = 0 };
+            BesideHim(plate, 0.42f, 0.60f);
+            plate.Panel = UiKit.Chamfer(UiColor.WithAlpha(UiKit.INK, 0.82f), 12, 0, Color.clear, 12f, new[] { "tl", "br" });
+            var v = new UiBox(true) { Separation = 4 };
             plate.AddChild(v);
-            var top = new UiBox(false);
+            var top = new UiBox(false) { Separation = 8 };
             v.AddChild(top);
             string pname = game != null ? GStr.ToUpper(GV.Str(game.Profile.Get("name", "PLAYER"))) : "PLAYER";
-            var nm = UiKit.Ellipsis(UiKit.Label(pname, 16, UiKit.TEXT, "heavy"));
+            var nm = UiKit.Ellipsis(UiKit.Label(pname, 24, UiKit.TEXT, "heavy"));
             nm.name = "HeroName";
             UiLayout.SetSizeFlagsHorizontal(nm, UiLayout.SIZE_EXPAND_FILL);
             top.AddChild(nm);
-            var lv = UiKit.Label("LV " + (game != null ? game.Level() : 1), 12, UiKit.ACCENT, "bold");
+            var lv = UiKit.Label("LV " + (game != null ? game.Level() : 1), 16, UiKit.ACCENT_LINE, "bold");
             top.AddChild(lv);
             var bar = new UiColorRect { Color = UiColor.WithAlpha(UiKit.BLUE, 0.85f) };
             UiLayout.SetCustomMinimumSize(bar, new Vector2(0f, 2f));
             v.AddChild(bar);
-            var cells = new UiBox(false) { Separation = 6 };
+            var cells = new UiBox(false) { Separation = 10 };
             v.AddChild(cells);
-            foreach (var c in new[] { ("ELIMINATIONS", GV.Int(result.Get("kills", 0L)), "HeroKills"), ("DAMAGE", GV.Int(result.Get("damage", 0L)), "HeroDamage") })
+            foreach (var c in new[] { ("ELIMINATIONS", "kills", "HeroKills"), ("DAMAGE", "damage", "HeroDamage"), ("HEADSHOTS", "headshots", "HeroHeadshots") })
             {
-                var cell = new UiBox(true) { Separation = -4 };
+                // (each as wide as its own word, and the rest shared: the longest is twice the shortest)
+                var cell = new UiBox(true) { Separation = -6 };
                 UiLayout.SetSizeFlagsHorizontal(cell, UiLayout.SIZE_EXPAND_FILL);
-                cell.style.flexBasis = 0f;               // (each half the plate, whatever its number)
                 cells.AddChild(cell);
-                cell.AddChild(UiKit.Label(c.Item1, 10, UiKit.TEXT_DIM, "bold"));
-                var n = UiKit.Label(c.Item2.ToString(), 22, UiKit.TEXT, "number");
+                cell.AddChild(UiKit.Label(c.Item1, 15, UiKit.TEXT_DIM, "bold"));
+                var n = UiKit.Label(GV.Int(result.Get(c.Item2, 0L)).ToString(), 36, UiKit.TEXT, "number");
                 n.name = c.Item3;
                 cell.AddChild(n);
             }
+            return plate;
+        }
+
+        /// <summary>BEST, on the reward's marigold: before the best player's name in each side's table, and on page 1.</summary>
+        static UiPanel BestChip()
+        {
+            var chip = new UiPanel { name = "Best", Panel = UiKit.Box(UiKit.GOLD, 0, 0, Color.clear, 0f) };
+            UiLayout.SetCustomMinimumSize(chip, new Vector2(50f, 22f));
+            UiLayout.SetSizeFlagsVertical(chip, UiLayout.SIZE_SHRINK_CENTER);
+            var l = UiKit.Label("BEST", 16, UiKit.INK, "heavy");
+            l.style.unityTextAlign = TextAnchor.MiddleCenter;
+            chip.AddChild(l);
+            return chip;
+        }
+
+        /// <summary>After a DUO or SQUAD, under his plate: who of the own side was the best.</summary>
+        UiPanel TeamBest()
+        {
+            var plate = new UiPanel { name = "TeamBest", Panel = UiKit.Box(UiColor.WithAlpha(UiKit.INK, 0.82f), 0, 0, Color.clear, 12f) };
+            BesideHim(plate, 0.608f, 0.658f);
+            int best = ResultsRules.BestOf(TeamRows(), true);
+            UiLayout.SetVisible(plate, best >= 0);
+            if (best < 0) return plate;
+            GDict d = teamRows[best];
+            var h = new UiBox(false) { Separation = 8 };
+            plate.AddChild(h);
+            h.AddChild(BestChip());
+            var who = UiKit.Ellipsis(UiKit.Label("OF THE TEAM: " + (GV.Truthy(d.Get("me", false)) ? "YOU" : GStr.ToUpper(GV.Str(d.Get("name", "?")))), 18, UiKit.TEXT, "bold"));
+            who.name = "TeamBestName";
+            UiLayout.SetSizeFlagsHorizontal(who, UiLayout.SIZE_EXPAND_FILL);
+            h.AddChild(who);
             return plate;
         }
 
@@ -385,17 +492,11 @@ namespace WolfArena.UI
             UiKit.Anchor(bar, 0.5f, 0f, 0.5f, 0f, -330f, 128f, 330f, 176f);
             for (int i = 0; i < 2; i++)
             {
-                var nm = UiKit.Ellipsis(UiKit.Label(sides[i], 24, UiKit.TEXT, "heavy"));
+                var nm = UiKit.Ellipsis(UiKit.Outlined(UiKit.Label(sides[i], 24, UiKit.TEXT, "heavy"), 4));
                 nm.name = "SideName_" + i;
                 UiLayout.SetCustomMinimumSize(nm, new Vector2(210f, 0f));
                 nm.style.unityTextAlign = i == 0 ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
-                var numP = new UiPanel();
-                numP.Panel = UiKit.Box(i == 0 ? UiKit.BLUE : UiKit.ORANGE, 0, 0, Color.clear, 12f);
-                UiLayout.SetCustomMinimumSize(numP, new Vector2(56f, 48f));
-                var num = UiKit.Label(GV.Int(result.Get(i == 0 ? "score_player" : "score_bot", 0L)).ToString(), 34, UiKit.TEXT, "number");
-                num.name = "SideRounds_" + i;
-                num.style.unityTextAlign = TextAnchor.MiddleCenter;
-                numP.AddChild(num);
+                var numP = RoundTile(i, new Vector2(56f, 48f), 34, "SideRounds_" + i);
                 if (i == 0)
                 {
                     bar.AddChild(nm);
@@ -435,7 +536,7 @@ namespace WolfArena.UI
             table.AddChild(ColumnHead());
             table.AddChild(StatRow("YourRow", myName, "LV " + (game != null ? game.Level() : 1), new[]
             {
-                ResultsRules.Kda(GV.Int(r.Get("kills", 0L)), GV.Int(r.Get("deaths", 0L)), GV.Int(r.Get("assists", 0L))),
+                ResultsRules.Kd(r),
                 ResultsRules.Fmt(GV.Float(r.Get("damage", 0L)), "%d"), ResultsRules.Fmt(GV.Float(r.Get("headshots", 0L)), "%d"),
                 ResultsRules.Fmt(GV.Float(r.Get("accuracy", 0.0)), "%d%%"), ResultsRules.Fmt(t0, "time"), ResultsRules.Fmt(GV.Float(r.Get("hp_left", 0L)), "%d"),
             }, true));
@@ -450,7 +551,7 @@ namespace WolfArena.UI
                 table.AddChild(StatRow("EnemyRow", GStr.ToUpper(GV.Str(e.Get("name", r.Get("enemy", "BOT")))),
                     onlineMode ? tag : "BOT  ·  " + GStr.ToUpper(GV.Str(r.Get("difficulty", ""))), new[]
                     {
-                        ResultsRules.Kda(GV.Int(e.Get("kills", 0L)), GV.Int(e.Get("deaths", 0L)), GV.Int(e.Get("assists", 0L))),
+                        ResultsRules.Kd(e),
                         ResultsRules.Fmt(GV.Float(e.Get("damage", 0L)), "%d"), ResultsRules.Fmt(GV.Float(e.Get("headshots", 0L)), "%d"),
                         ResultsRules.Accuracy(e), ResultsRules.Fmt(t0, "time"), ResultsRules.Fmt(GV.Float(e.Get("hp", 0L)), "%d"),
                     }, false));
@@ -460,7 +561,9 @@ namespace WolfArena.UI
         UiPanel SideHead(int i)
         {
             var head = new UiPanel { name = "SideHead_" + i };
-            head.Panel = UiKit.Box(UiColor.WithAlpha(i == 0 ? UiKit.BLUE : UiKit.ORANGE, 0.9f), 0, 0, Color.clear, 10f);
+            // (the winner's name stands out: the other side's is half as strong)
+            bool lost = kind == (i == 0 ? "defeat" : "victory");
+            head.Panel = UiKit.Box(UiColor.WithAlpha(i == 0 ? UiKit.BLUE : UiKit.ORANGE, lost ? 0.5f : 0.92f), 0, 0, Color.clear, 10f);
             UiLayout.SetCustomMinimumSize(head, new Vector2(0f, 48f));
             var hh = new UiBox(false) { Separation = 10 };
             head.AddChild(hh);
@@ -475,10 +578,13 @@ namespace WolfArena.UI
         // no width (WrapsInItsShare: LobbyWallets), not from its text's, or a big number would push its row's numbers off
         // their headings. The name's box keeps its width and cuts the name.
 
+        /// <summary>The ground of the tables' headings.</summary>
+        static readonly Color HEADING = UiColor.WithAlpha(UiKit.CARD, 0.94f);
+
         UiPanel ColumnHead()
         {
             var header = new UiPanel();
-            header.Panel = UiKit.Box(new Color(0.19f, 0.185f, 0.18f, 0.92f), 0, 0, Color.clear, 0f);
+            header.Panel = UiKit.Box(HEADING, 0, 0, Color.clear, 0f);
             UiLayout.SetCustomMinimumSize(header, new Vector2(0f, 30f));
             var hh = new UiBox(false);
             header.AddChild(hh);
@@ -540,7 +646,7 @@ namespace WolfArena.UI
             nv.style.flexBasis = 0f;
             nv.style.maxWidth = 168f;
             nv.AddChild(pname);
-            nv.AddChild(UiKit.Label(sub, own ? 15 : 13, own ? UiKit.ACCENT : new Color(1f, 0.72f, 0.55f), "bold"));
+            nv.AddChild(UiKit.Label(sub, own ? 15 : 14, own ? UiKit.ACCENT_LINE : new Color(1f, 0.72f, 0.55f), "bold"));
             who.AddChild(nv);
             for (int i = 0; i < values.Length; i++)
             {
@@ -550,10 +656,7 @@ namespace WolfArena.UI
                 l.style.flexBasis = 0f;
                 l.style.unityTextAlign = TextAnchor.MiddleCenter;
                 rh.AddChild(l);
-                var label = l;
-                tweens.Create().Interval(0.3 + i * 0.06 + (own ? 0.0 : 0.2))
-                    .Property(() => 1f, s => label.style.scale = new Scale(new Vector3(s, s, 1f)), 1.3f, 0.08)
-                    .Property(() => 1.3f, s => label.style.scale = new Scale(new Vector3(s, s, 1f)), 1f, 0.18, 0.0, UiTween.Ease.BackOut);
+                Pop(l, 0.3 + i * 0.06 + (own ? 0.0 : 0.2));
             }
             return row;
         }
@@ -561,7 +664,7 @@ namespace WolfArena.UI
         /// <summary>left_mark(): a small red LEFT mark in front of the row of a player who left the match.</summary>
         public static UiPanel LeftMark()
         {
-            var l = UiKit.Label("LEFT", 11, Color.white, "bold");
+            var l = UiKit.Label("LEFT", 14, Color.white, "bold");
             l.name = "LeftMark";
             var p = new UiPanel();
             p.Panel = UiKit.Box(new Color(0.82f, 0.12f, 0.1f, 0.95f), 0, 0, Color.clear, 3f);
@@ -570,15 +673,29 @@ namespace WolfArena.UI
             return p;
         }
 
-        /// <summary>DUO / SQUAD: both teams' tables side by side (rows: result.rows, else the arena's scoreboard). Where a player on
+        /// <summary>The rows of a DUO / SQUAD: result.rows, else the arena's scoreboard.</summary>
+        List<GDict> TeamRows()
+        {
+            if (teamRows != null) return teamRows;
+            teamRows = new List<GDict>();
+            if (result.Get("rows") is List<object> given)
+                foreach (var o in given) if (o is GDict d) teamRows.Add(d);
+            if (teamRows.Count == 0 && Rows() != null) teamRows.AddRange(Rows());
+            return teamRows;
+        }
+
+        /// <summary>The least the name's cell in a team's row has: BEST or LEFT stands in it before the name.</summary>
+        public const float TEAM_NAME_W = 184f;
+
+        /// <summary>How the columns after it share the rest: each as its heading's word needs it.</summary>
+        static readonly float[] TEAM_SHARES = { 0.9f, 1f, 1f, 1f, 1.2f };
+
+        /// <summary>DUO / SQUAD: both teams' tables side by side (TeamRows), BEST on the best of each. Where a player on
         /// them can be reported (ReportIdOf) every row, the headings' too, has a place for REPORT at its end, so the numbers stay
         /// under their headings, and is high enough for a finger.</summary>
         void BuildTeamTables()
         {
-            var rows = new List<GDict>();
-            if (result.Get("rows") is List<object> given)
-                foreach (var o in given) if (o is GDict d) rows.Add(d);
-            if (rows.Count == 0 && Rows() != null) rows.AddRange(Rows());
+            var rows = TeamRows();
             for (int i = 0; i < rows.Count; i++)
             {
                 string id = ReportIdOf(rows[i]);
@@ -590,7 +707,7 @@ namespace WolfArena.UI
             page2.Add(box);
             tableBox = box;
             long n = Math.Max(GV.Int(result.Get("team_size", 0L)), 1L);
-            int high = RowReports ? (int)UiKit.TOUCH_MIN : n <= 2 ? 44 : 36;
+            int high = RowReports ? (int)UiKit.TOUCH_MIN : n <= 2 ? 50 : 46;
             for (int sideIx = 0; sideIx < 2; sideIx++)
             {
                 bool mine = sideIx == 0;
@@ -599,8 +716,8 @@ namespace WolfArena.UI
                 col.style.flexBasis = 0f;                // (each half the width, whatever its rows say)
                 box.AddChild(col);
                 col.AddChild(SideHead(sideIx));
-                col.AddChild(TeamCells("TeamHeader_" + sideIx, "NAME", "", ResultsRules.TEAM_COLUMNS, new Color(0.19f, 0.185f, 0.18f, 0.92f), UiKit.TEXT_DIM, 14, 26));
-                int shown = 0;
+                col.AddChild(TeamCells("TeamHeader_" + sideIx, "NAME", "", ResultsRules.TEAM_COLUMNS, HEADING, UiKit.TEXT_DIM, 14, 28));
+                int shown = 0, best = ResultsRules.BestOf(rows, mine);
                 for (int i = 0; i < rows.Count; i++)
                 {
                     var d = rows[i];
@@ -610,18 +727,18 @@ namespace WolfArena.UI
                     string sub = me ? "YOU" : GV.Truthy(d.Get("bot", false)) ? "BOT" : GV.Str(d.Get("status", "")) == "left" ? "LEFT" : "PLAYER";
                     var vals = new[]
                     {
-                        ResultsRules.Kda(GV.Int(d.Get("kills", 0L)), GV.Int(d.Get("deaths", 0L)), GV.Int(d.Get("assists", 0L))), GV.Int(d.Get("damage", 0L)).ToString(),
-                        GV.Int(d.Get("knocks", 0L)).ToString(), GV.Int(d.Get("revives", 0L)).ToString(), GV.Int(d.Get("headshots", 0L)).ToString(), ResultsRules.Accuracy(d),
+                        ResultsRules.Kd(d), GV.Int(d.Get("damage", 0L)).ToString(),
+                        GV.Int(d.Get("knocks", 0L)).ToString(), GV.Int(d.Get("revives", 0L)).ToString(), GV.Int(d.Get("headshots", 0L)).ToString(),
                     };
                     Color bas = mine ? new Color(0f, 0.32f, 0.55f, 0.92f) : new Color(0.36f, 0.15f, 0.06f, 0.9f);
                     if (me) bas = new Color(0.02f, 0.42f, 0.68f, 0.96f);
-                    col.AddChild(TeamCells("TeamRow_" + i, GStr.ToUpper(GV.Str(d.Get("name", "?"))), sub, vals, bas, UiKit.TEXT, n <= 2 ? 22 : 19, high, ReportButtonOf(d)));
+                    col.AddChild(TeamCells("TeamRow_" + i, GStr.ToUpper(GV.Str(d.Get("name", "?"))), sub, vals, bas, UiKit.TEXT, 22, high, ReportButtonOf(d), i == best));
                 }
                 if (shown == 0) col.AddChild(UiKit.Label("NO PLAYERS", 15, UiKit.TEXT_DIM, "bold"));
             }
         }
 
-        UiPanel TeamCells(string nodeName, string who, string sub, string[] values, Color bg, Color ink, int fs, int h, UiButton report = null)
+        UiPanel TeamCells(string nodeName, string who, string sub, string[] values, Color bg, Color ink, int fs, int h, UiButton report = null, bool best = false)
         {
             var row = new UiPanel { name = nodeName };
             row.Panel = UiKit.Box(bg, 0, 0, Color.clear, 4f);
@@ -632,25 +749,26 @@ namespace WolfArena.UI
             rh.style.flexDirection = FlexDirection.Row;
             rh.style.alignItems = Align.Center;
             row.AddChild(rh);
-            // the name's cell; a LEFT mark takes its room of it (in Godot it stands before the cell and moves the row's numbers)
-            var cell = new UiBox(false) { Separation = 0 };
+            // the name's cell; a LEFT mark or BEST takes its room of it (in Godot it stands before the cell and moves the row's numbers)
+            var cell = new UiBox(false) { Separation = 6 };
             if (sub == "LEFT") cell.AddChild(LeftMark());
+            else if (best) cell.AddChild(BestChip());
             var nv = new UiBox(true) { Separation = -4, Alignment = UiBox.AlignmentMode.Center };
             UiLayout.SetSizeFlagsHorizontal(nv, UiLayout.SIZE_EXPAND_FILL);
             nv.style.flexBasis = 0f;
-            var nl = UiKit.Ellipsis(UiKit.Label(who, sub != "" ? fs : 14, ink, "bold"));
+            var nl = UiKit.Ellipsis(UiKit.Label(who, fs, ink, "bold"));
             nl.name = "Name";
             nv.AddChild(nl);
-            if (sub != "") nv.AddChild(UiKit.Label(sub, 11, sub == "YOU" ? UiKit.ACCENT : new Color(1f, 1f, 1f, 0.65f), "bold"));
+            if (sub != "") nv.AddChild(UiKit.Label(sub, 14, sub == "YOU" ? UiKit.ACCENT_LINE : new Color(1f, 1f, 1f, 0.65f), "bold"));
             cell.AddChild(nv);
-            rh.Add(Share(cell, 2.3f, 150f));
+            rh.Add(Share(cell, 2.3f, TEAM_NAME_W));
             for (int i = 0; i < values.Length; i++)
             {
-                var l = UiKit.Label(values[i], sub != "" ? fs : 13, ink, sub != "" ? "number" : "bold");
+                var l = UiKit.Label(values[i], fs, ink, sub != "" ? "number" : "bold");
                 l.name = "Value_" + i;
                 l.style.unityTextAlign = TextAnchor.MiddleCenter;
                 l.style.overflow = Overflow.Hidden;
-                rh.Add(Share(l, i == 0 ? 1.5f : 1f, 0f));
+                rh.Add(Share(l, TEAM_SHARES[i], 0f));
             }
             if (RowReports) rh.Add(ReportPlace(report));
             return row;
@@ -696,7 +814,9 @@ namespace WolfArena.UI
                 UiLayout.SetSizeFlagsVertical(ic, UiLayout.SIZE_SHRINK_CENTER);
                 th.AddChild(ic);
                 th.AddChild(UiKit.Label(tag, 25, UiKit.INK, "heavy"));
-                th.AddChild(UiKit.Label(ResultsRules.HonourNote(tag), 13, UiColor.WithAlpha(UiKit.INK, 0.7f), "bold"));
+                var hn = UiKit.Label(ResultsRules.HonourNote(tag, r), 17, UiColor.WithAlpha(UiKit.INK, 0.85f), "bold");
+                hn.name = "HonourNote";
+                th.AddChild(hn);
                 tp.AddChild(th);
                 slot.AddChild(tp);
             }
@@ -737,6 +857,7 @@ namespace WolfArena.UI
             levelled = lvA != lvB;
             lvBefore = (int)lvB;
             xpT0 = UiTime.TicksMs + 450;
+            if (levelled) page1.Add(LevelBand(lvA));
             // Buttons in the reference band.
             if (online) BuildOnline();
             else if ((team && teamOnline) || roomMatch) BuildTeamOnline();
@@ -763,6 +884,30 @@ namespace WolfArena.UI
             continueButton = go;
             BuildPaid();
             ShowPage(1);
+        }
+
+        /// <summary>LEVEL n in the reward's marigold, over the XP's row: made with the page, shown for LEVEL_BAND_S as the bar passes the
+        /// level, and gone by itself.</summary>
+        UiPanel LevelBand(long level)
+        {
+            levelBand = new UiPanel { name = "LevelBand", Panel = UiKit.Chamfer(UiColor.WithAlpha(UiKit.INK, 0.97f), 14, 0, Color.clear, 0f) };
+            levelBand.pickingMode = PickingMode.Ignore;
+            UiKit.Anchor(levelBand, 0.026f, 0.882f, 0.37f, 0.992f);
+            var l = UiKit.Label("LEVEL " + level, 48, UiKit.GOLD, "heavy");
+            l.name = "LevelBandText";
+            l.style.unityTextAlign = TextAnchor.MiddleCenter;
+            levelBand.AddChild(l);
+            UiLayout.SetVisible(levelBand, false);
+            return levelBand;
+        }
+
+        void ShowLevelBand()
+        {
+            VisualElement band = levelBand, words = levelBand.Q<Label>("LevelBandText");
+            UiLayout.SetVisible(band, true);
+            tweens.Create().Property(() => 1.3f, s => words.style.scale = new Scale(new Vector3(s, s, 1f)), 1f, 0.18, 0.0, UiTween.Ease.BackOut);
+            tweens.Create().Interval(LEVEL_BAND_S - 0.2).Property(() => 1f, a => band.style.opacity = a, 0f, 0.2)
+                .Callback(() => UiLayout.SetVisible(band, false));
         }
 
         /// <summary>_place: a button in the 0.88-0.96 H band between two shares of the width.</summary>
@@ -1042,6 +1187,7 @@ namespace WolfArena.UI
                 shownLv = lv;
                 levelLabel.text = "LV " + lv;
                 UiKit.Play("kill_confirm", -8.0);
+                if (levelBand != null) ShowLevelBand();
             }
             xpBar.MarkDirtyRepaint();
             if (k >= 1f) xpT0 = 0;
