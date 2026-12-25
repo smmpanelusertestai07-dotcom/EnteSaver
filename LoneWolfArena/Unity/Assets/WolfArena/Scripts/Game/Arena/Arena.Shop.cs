@@ -29,6 +29,8 @@ namespace WolfArena.Game
 
     public sealed partial class Arena : IShopTable
     {
+        /// <summary>What a match with a counter is called.</summary>
+        public const string COUNTER_NAME = "GUN COUNTER";
         /// <summary>Everybody has said READY: the fight begins this long after (s).</summary>
         public const double SHOP_READY_S = 3.0;
         const double SHOP_LIES_S = 1.0;
@@ -62,7 +64,7 @@ namespace WolfArena.Game
             shopAt = new double[teams.Length];
             shopRoll = new int[teams.Length];
             shopStands = new bool[teams.Length];
-            ModeName = "GUN COUNTER";
+            ModeName = COUNTER_NAME;
         }
 
         // the prep of a round with a counter: 12 s, everybody with what he kept, no bags, grenade or med kits
@@ -89,7 +91,6 @@ namespace WolfArena.Game
                 shopAt[f.Slot] = bot ? Rng.RandfRange(1.2, 5.0) : -1.0;
                 shopRoll[f.Slot] = bot ? (int)(Rng.Randi() % 1000u) : 0;
             }
-            Mark("prep started");
             return true;
         }
 

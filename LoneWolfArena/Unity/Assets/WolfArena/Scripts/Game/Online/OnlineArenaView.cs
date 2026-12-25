@@ -2381,7 +2381,9 @@ namespace WolfArena.Game.Online
             {
                 string m = Mode;
                 int key;
-                if (string.Equals(m, "lonewolf", StringComparison.Ordinal))
+                if (HasCounter)
+                    key = 5;                                                            // (OnlineArenaView.Shop.cs)
+                else if (string.Equals(m, "lonewolf", StringComparison.Ordinal))
                     key = 0;
                 else if (View != null && View.HasWelcome)
                     key = View.Mode == MatchMode.Squad ? 4 : 2;
@@ -2391,7 +2393,7 @@ namespace WolfArena.Game.Online
                 {
                     modeNameKey = key;
                     modeNameMode = m;
-                    modeName = key == 0 ? GameState.MODE_NAMES["lonewolf"]
+                    modeName = key == 5 ? Arena.COUNTER_NAME : key == 0 ? GameState.MODE_NAMES["lonewolf"]
                         : (string.Equals(m, "training", StringComparison.Ordinal) ? "TRAINING GROUND" : "LONE WOLF")
                           + " · " + (key == 4 ? "SQUAD" : "DUO");
                 }

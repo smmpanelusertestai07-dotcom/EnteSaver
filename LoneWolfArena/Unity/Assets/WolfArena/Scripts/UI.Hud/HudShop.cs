@@ -13,13 +13,13 @@ using WolfArena.Save;
 
 namespace WolfArena.UI.Hud
 {
-    public sealed class HudShop
+    public sealed class HudShop : ITouchHandler
     {
         struct Card
         {
             public Rect Box;
             public int Code;
-            public string Icon, Name, Note;
+            public string Icon, Name, Note, Short;      // Short: a gun's note on a narrow card
             public bool Gun;
         }
 
@@ -46,6 +46,7 @@ namespace WolfArena.UI.Hud
         float left;                                 // where the page's writing begins
         int shown = -1, hot = -1, roundOf = -1;
         float poorUntil;                            // the points blink: too dear
+        float hints;                                // the time of the match's hints under the page (HUD.TipsTime)
         bool down;                                  // the player put the page down to look around
         string roundText = "", gotText = "", fullText = "";
 
@@ -61,7 +62,8 @@ namespace WolfArena.UI.Hud
             {
                 string id = Weapons.PICKABLE[GunOrder[i]];
                 WeaponDef d = Weapons.Def(id);
-                cards[i] = new Card { Code = GunOrder[i], Gun = true, Icon = d.Icon, Name = d.Name, Note = ClassWord(d.Class) + "  " + GStr.Format("%d", (long)d.Mag) };
+                string word = ClassWord(d.Class);
+                cards[i] = new Card { Code = GunOrder[i], Gun = true, Icon = d.Icon, Name = d.Name, Note = word + GStr.Format("  %d SHOTS", (long)d.Mag), Short = word };
             }
             int n = GunOrder.Length;
             cards[n] = new Card { Code = ShopRules.VEST, Icon = "v_vest", Name = "LIGHT VEST", Note = "STOPS 20%" };
@@ -77,13 +79,12 @@ namespace WolfArena.UI.Hud
             clock = Layer("HudShopClock", DrawClock);
             clock.pickingMode = PickingMode.Ignore;
             page.Add(clock);
-            small = new Canvas2D { name = "HudShopTab", pickingMode = PickingMode.Position };
-            small.style.position = Position.Absolute;
+            small = Layer("HudShopTab", DrawTab);
+            small.style.right = small.style.bottom = StyleKeyword.Auto;
             small.style.left = Length.Percent(41f);
             small.style.width = Length.Percent(18f);
-            small.style.top = Length.Percent(13f);
+            small.style.top = Length.Percent(80.5f);          // (over the health bar: the names and the countdown are above)
             small.style.height = Length.Percent(8.5f);
-            small.Draw += DrawTab;
             small.RegisterCallback<PointerDownEvent>(e => PutDown(false));
             over.Add(page);
             over.Add(small);
@@ -101,14 +102,12 @@ namespace WolfArena.UI.Hud
         }
 
         /// <summary>The page over any element (a test's, a picture's).</summary>
-        public static HudShop AttachTo(VisualElement over, IShopTable table) => new HudShop(null, table, over);
+        public static HudShop AttachTo(VisualElement over, IShopTable table, HUD hud = null) => new HudShop(hud, table, over);
 
         static Canvas2D Layer(string name, Action<ICanvas2D> draw)
         {
-            var c = new Canvas2D { name = name, pickingMode = PickingMode.Position };
-            c.style.position = Position.Absolute;
-            c.style.left = c.style.top = c.style.right = c.style.bottom = 0f;
-            c.Draw += draw;
+            Canvas2D c = Canvas2D.ForMatch(null, name, draw);       // (as large as what it lies on)
+            c.pickingMode = PickingMode.Position;
             return c;
         }
 
@@ -147,6 +146,8 @@ namespace WolfArena.UI.Hud
             if (!on)
                 return;
             hud?.ReleaseAll();
+            hud?.Router?.Remove(this);
+            hud?.Router?.AddFirst(this);
             page.BringToFront();
             shown = -1;
         }
@@ -176,6 +177,7 @@ namespace WolfArena.UI.Hud
                 Show(on && !down);
             if (Shown(small) != (on && down))
                 Tab(on && down);
+            HoldTheHints();
             if (!Open)
                 return;
             int now = Stamp();
@@ -183,6 +185,16 @@ namespace WolfArena.UI.Hud
                 return;
             shown = now;
             page.QueueRedraw();
+        }
+
+        // the hints of a player's first matches stand at the buttons under the page: their time begins when he can read them
+        void HoldTheHints()
+        {
+            if (hud == null)
+                return;
+            hints = Open ? Mathf.Max(hints, hud.TipsTime) : 0f;
+            if (hints > 0f)
+                hud.TipsTime = hints;
         }
 
         void NewRound()
@@ -235,6 +247,25 @@ namespace WolfArena.UI.Hud
         {
             Tap(e.localPosition);
             e.StopPropagation();
+        }
+
+        // The match's own buttons get their fingers past the page (TouchRouter), so it stands first there: every finger that goes
+        // down while it is open (or on its tab while it is put down) is the page's until it lifts, and presses nothing under it.
+        bool ITouchHandler.TouchDown(int index, Vector2 position, ref TouchClaim claim)
+        {
+            if (!Open && !(Shown(small) && small.layout.Contains(position)))
+                return false;
+            claim.Kind = "shop";
+            claim.Id = "";
+            return true;
+        }
+
+        void ITouchHandler.TouchDrag(int index, Vector2 position, Vector2 relative, ref TouchClaim claim)
+        {
+        }
+
+        void ITouchHandler.TouchUp(int index, bool canceled, TouchClaim claim)
+        {
         }
 
         /// <summary>A finger went down at `at` (the page's own measure).</summary>
@@ -395,7 +426,7 @@ namespace WolfArena.UI.Hud
             if (m == null)
                 return;
             float k = s.y / H;
-            ci.DrawRect(new Rect(Vector2.zero, s), UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.95f));
+            ci.DrawRect(new Rect(Vector2.zero, s), UiKit.PAGE_BOTTOM);         // (nothing of the match's screen between the cards)
             Say(ci, "GUN COUNTER", left, 36f * k, 34, k, UiKit.TEXT, 0, "heavy");
             Say(ci, roundText, left, 72f * k, 20, k, UiKit.GOLD, 0, "heavy");
             Say(ci, fullText.Length > 0 ? fullText : gotText, left + 118f * k, 72f * k, 18, k, UiKit.TEXT, 0, "semi");
@@ -403,7 +434,7 @@ namespace WolfArena.UI.Hud
             float px = hide.x - 26f * k;
             Say(ci, Number(m.Points), px, 48f * k, 58, k, poor ? UiKit.DANGER : UiKit.GOLD, 2, "heavy");
             Say(ci, "POINTS", px - (float)HudDraw.TextWidth(ci, Number(m.Points), Mathf.RoundToInt(58 * k), "heavy") - 16f * k, 58f * k, 20, k, UiKit.TEXT_DIM, 2, "semi");
-            Plate(ci, hide, k, hot == 99 ? UiKit.CARD : UiKit.TAB_DARK);
+            Plate(ci, hide, k, UiKit.CARD);
             Say(ci, "LOOK", hide.center.x, hide.center.y, 20, k, UiKit.TEXT, 1, "heavy");
             for (int c = 0; c < 4; c++)
                 Say(ci, Heads[c], cards[c < 3 ? Math.Min(c * Rows, GunOrder.Length) : GunOrder.Length].Box.x, (TOP + HEAD * 0.42f) * k, 17, k, UiKit.TEXT_DIM, 0, "semi");
@@ -418,7 +449,7 @@ namespace WolfArena.UI.Hud
             Plate(ci, ready, k, m.Ready ? UiKit.CARD : UiKit.ACCENT);
             Say(ci, "READY", ready.center.x, ready.center.y - (m.Ready ? 12f * k : 0f), 32, k, m.Ready ? UiKit.ACCENT_LINE : UiKit.INK, 1, "heavy");
             if (m.Ready)
-                Say(ci, "WAITING FOR THE OTHERS", ready.center.x, ready.center.y + 18f * k, 14, k, UiKit.TEXT_DIM, 1, "semi");
+                Say(ci, "WAITING FOR OTHERS", ready.center.x, ready.center.y + 18f * k, 14, k, UiKit.TEXT_DIM, 1, "semi");
         }
 
         void DrawCard(ICanvas2D ci, ShopMan m, in Card c, int at, float k)
@@ -437,9 +468,10 @@ namespace WolfArena.UI.Hud
             Color rightInk = has ? (back ? UiKit.GOLD : UiKit.ACCENT_LINE) : can ? UiKit.GOLD : UiKit.TEXT_DIM;
             if (c.Gun)
             {
+                bool narrow = r.width < 2.2f * r.height;        // (a square screen: less beside the price, and the picture between the lines)
                 Say(ci, c.Name, r.x + 16f * k, r.y + 22f * k, 22, k, ink, 0, "heavy");
-                Say(ci, c.Note, r.x + 16f * k, r.yMax - 18f * k, 15, k, UiColor.WithAlpha(UiKit.TEXT_DIM, can ? 1f : 0.6f), 0, "semi");
-                HudDraw.Icon(ci, t, new Vector2(r.x + r.width * 0.52f, r.y + r.height * 0.52f), new Vector2(r.width * 0.5f, r.height * 0.56f), ink);
+                Say(ci, narrow ? c.Short : c.Note, r.x + 16f * k, r.yMax - 18f * k, 15, k, UiColor.WithAlpha(UiKit.TEXT_DIM, can ? 1f : 0.6f), 0, "semi");
+                HudDraw.Icon(ci, t, new Vector2(r.x + r.width * 0.52f, r.y + r.height * 0.49f), new Vector2(r.width * 0.44f, r.height * (narrow ? 0.38f : 0.52f)), ink);
                 Say(ci, right, r.xMax - 14f * k, r.yMax - 22f * k, has ? 19 : 27, k, rightInk, 2, "heavy");
                 return;
             }
@@ -449,7 +481,7 @@ namespace WolfArena.UI.Hud
             Say(ci, c.Note, r.center.x, r.yMax - 16f * k, 13, k, UiColor.WithAlpha(UiKit.TEXT_DIM, can ? 1f : 0.6f), 1, "semi");
         }
 
-        // a mate: his name, his points, the gun he has; TAKE when it lies on the counter
+        // a mate: his name (smaller when it is long), his points, the gun he has; TAKE when it lies on the counter
         void DrawMate(ICanvas2D ci, int i, float k)
         {
             if (mateSlot[i] < 0)
@@ -460,13 +492,14 @@ namespace WolfArena.UI.Hud
             if (x.Laid)
                 Edge(ci, r, k, UiKit.GOLD);
             Color ink = x.Left ? UiKit.TEXT_DIM : UiKit.TEXT;
-            Say(ci, mateName[i], r.x + 14f * k, r.y + 21f * k, 18, k, ink, 0, "semi");
+            float room = r.width - 44f * k, wide = (float)HudDraw.TextWidth(ci, mateName[i], Mathf.RoundToInt(18 * k), "semi");
+            Say(ci, mateName[i], r.x + 14f * k, r.y + 21f * k, wide > room ? Mathf.Max(10, (int)(18f * room / wide)) : 18, k, ink, 0, "semi");
             Say(ci, x.Left ? "LEFT" : Number(x.Points), r.x + 14f * k, r.yMax - 22f * k, 22, k, x.Left ? UiKit.TEXT_DIM : UiKit.GOLD, 0, "heavy");
             string icon = x.Gun == ShopRules.NO_GUN ? "weapon_sidearm" : Weapons.Def(Weapons.PICKABLE[x.Gun]).Icon;
-            HudDraw.Icon(ci, HudDraw.Tex(icon, "weapon_ar"), new Vector2(r.x + r.width * 0.68f, r.y + r.height * (x.Laid ? 0.36f : 0.62f)),
-                new Vector2(r.width * 0.42f, r.height * 0.46f), ink);
+            HudDraw.Icon(ci, HudDraw.Tex(icon, "weapon_ar"), new Vector2(r.x + r.width * (x.Laid ? 0.5f : 0.68f), r.y + r.height * 0.66f),
+                new Vector2(r.width * (x.Laid ? 0.34f : 0.42f), r.height * 0.46f), ink);
             if (x.Laid)
-                Say(ci, "TAKE", r.x + r.width * 0.68f, r.yMax - 19f * k, 22, k, UiKit.GOLD, 1, "heavy");
+                Say(ci, "TAKE", r.xMax - 14f * k, r.yMax - 22f * k, 24, k, UiKit.GOLD, 2, "heavy");
             else if (x.Ready)
                 HudDraw.Icon(ci, HudDraw.Tex("v_tick"), new Vector2(r.xMax - 18f * k, r.y + 18f * k), new Vector2(18f * k, 18f * k), UiKit.ACCENT_LINE);
         }
@@ -493,7 +526,8 @@ namespace WolfArena.UI.Hud
         {
             Vector2 s = ci.Size;
             float k = s.y / 61f;
-            Plate(ci, new Rect(Vector2.zero, s), k, UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.9f));
+            Plate(ci, new Rect(Vector2.zero, s), k, UiKit.PAGE_BOTTOM);
+            Edge(ci, new Rect(Vector2.zero, s), k, UiKit.ACCENT_LINE);
             Say(ci, "GUN COUNTER", 16f * k, s.y * 0.5f, 24, k, UiKit.TEXT, 0, "heavy");
             Say(ci, Second((float)table.ShopLeft), s.x - 16f * k, s.y * 0.5f, 30, k, UiKit.GOLD, 2, "heavy");
         }

@@ -484,9 +484,8 @@ namespace WolfArena.Game
                 if (f is Bot && RunsHere(f))
                     SetPickTimer(f.Slot, Rng.RandfRange(1.5, 3.5));
             }
-            if (ShopPrep())
-                return true;
-            string forced = ForcedPick();
+            bool counter = ShopPrep();                           // (GUN COUNTER: its page stands in the pick's place)
+            string forced = counter ? "" : ForcedPick();
             if (forced != "" && Weapons.DEFS.ContainsKey(forced))
             {
                 ClearPickTimers();
@@ -494,7 +493,7 @@ namespace WolfArena.Game
                     SetPick(teamFighters[i], forced);
                 PickNote = "WEAPON: " + Weapons.DEFS[forced].Name;
             }
-            else
+            else if (!counter)
             {
                 Hud?.OpenWeaponPick(Weapons.PICKABLE, LastPick(), (float)(PrepLeft - 1.0), OnTeamWeaponPicked);
             }
