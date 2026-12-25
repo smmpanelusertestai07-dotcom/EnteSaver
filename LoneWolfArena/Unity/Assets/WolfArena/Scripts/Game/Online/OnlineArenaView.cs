@@ -2377,6 +2377,9 @@ namespace WolfArena.Game.Online
         public Vector3 ZoneCenter => GodotSpace.ToUnity(new GVec3((float)zoneX, 0f, (float)zoneZ));
         public string ZoneWarning => zoneWarning;
 
+        /// Where the room's flood ends this round (ROUND says it as the round begins).
+        public Vector3? ZoneGoal => HasRound ? U(View.Round.ZoneToX, 0.0, View.Round.ZoneToZ) : (Vector3?)null;
+
         public float ZoneNext()
         {
             if (zoneState == "closed" || !HasRound)

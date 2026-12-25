@@ -7,6 +7,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Game;
 using WolfArena.Save;
 
@@ -292,6 +293,9 @@ namespace WolfArena.UI.Hud
             if (f == null || (seen.TryGetValue(f, out bool s) && s))
                 return;
             Vector3 p = f.Position;
+            if (arena != null && player != null && !MapWindow.Whole(Math.Max(arena.MapRect.width, arena.MapRect.height))
+                && Vector3.Distance(p, player.Position) > MapWindow.SHOT_M)
+                return;                                   // (on a big map a far shot is not on the small one)
             AddMark(shotsHeard, new GVec2(p.x, -p.z), GVec2.ZERO, 0, SHOT_SHOW, 12);
         }
 

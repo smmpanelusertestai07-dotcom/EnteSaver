@@ -1440,7 +1440,7 @@ namespace WolfArena.UI.Hud.Tests
                 "turned at the spawn: both short walls are on the minimap");
             var big = new Rect(-100f, -100f, 200f, 200f);
             Assert.Less(Vector2.Distance(HudMinimap.ViewCenter(spawn, big, 28.0), spawn), 0.01f, "on a big map the view follows the player");
-            Assert.AreEqual(HudMinimap.VIEW_M, HudMinimap.ViewM(big), "a map too big to show whole keeps the 28 m window");
+            Assert.AreEqual(HudMinimap.VIEW_M, HudMinimap.ViewM(big), "a map too big to show whole has the 120 m window");
             Assert.Less(Vector2.Distance(shown.center, mr.center), 0.01f, "the map sits in the middle of the view");
         }
 

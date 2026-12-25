@@ -48,6 +48,8 @@ namespace WolfArena.Game
         string ZoneState { get; }                    // "stationary" | "shrinking" | "closed"
         float ZoneRadius { get; }
         Vector3 ZoneCenter { get; }
+        /// [Unity only] The middle of the place that stays dry to this round's end; null: not known, or no flood.
+        Vector3? ZoneGoal => null;
         string ZoneWarning { get; }                  // text or ""
         float ZoneNext();
         bool InZone(Vector3 pos);

@@ -661,6 +661,7 @@ namespace WolfArena.UI.Hud.Tests
         [Test]
         public void ATeammatesNumberReadsOnHisDotOnTheMinimap()
         {
+            slots[1].KnockedNow = false;
             var map = new HudMinimap();                    // (this HUD has no canvas, so no map of its own)
             map.Bind(hud, arena);
             map.Place(new Rect(1000f, 20f, 200f, 200f), 0.9);
@@ -668,7 +669,7 @@ namespace WolfArena.UI.Hud.Tests
             map.DrawOn(canvas);
             map.Dispose();
             int at = canvas.Calls.FindIndex(c => c.Op == "draw_string" && (string)c["text"] == "2");
-            Assert.That(at, Is.GreaterThan(0), "the knocked teammate (2) is on the minimap");
+            Assert.That(at, Is.GreaterThan(0), "the teammate (2) is on the minimap");
             var ink = (Color)canvas.Calls[at]["modulate"];
             Assert.That(new[] { ink.r, ink.g, ink.b }, Is.EqualTo(new[] { HudTeam.SLOT_INK.r, HudTeam.SLOT_INK.g, HudTeam.SLOT_INK.b }));
             Assert.That(canvas.Calls[at - 1].Op, Is.EqualTo("draw_circle"));

@@ -238,6 +238,8 @@ namespace WolfArena.UI.Hud.Tests
         public Vector3 ZoneCenter => ZoneCenterNow;
         public string ZoneWarning => ZoneWarningNow;
         public float ZoneNext() => ZoneNextNow;
+        public Vector3? GoalNow;
+        public Vector3? ZoneGoal => GoalNow;
         public bool InZone(Vector3 pos) => InZoneNow;
         public bool QuietStageChange() => false;
         public IReadOnlyDictionary<int, string> Picks => new Dictionary<int, string>();

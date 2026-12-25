@@ -1014,6 +1014,7 @@ namespace WolfArena.UI.Hud
                 GameMarks.MarkUi("fire", canvas, V(HudLayout.Center(W("fire_r"), Vs)));
                 GameMarks.MarkUi("joystick", canvas, V(HudLayout.Center(W("joystick"), Vs)));
             }
+            minimap?.Step(real);                   // (a HUD without a canvas has no map of its own)
             QueueRedraws();
         }
 
