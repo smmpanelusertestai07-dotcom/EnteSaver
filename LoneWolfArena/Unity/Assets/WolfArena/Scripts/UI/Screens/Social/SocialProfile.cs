@@ -31,7 +31,10 @@ namespace WolfArena.UI
         public const string BLOCKED_LINE = "BLOCKED: THEIR CHALLENGES AND FRIEND REQUESTS ARE IGNORED";
         const float COPIED_S = 1.5f;
         const float FOCUS_S = 0.2f;
-        const float COUNT_W = 58f;       // a number of BY MODE with its caption (px)
+        // BY MODE's columns: a counter, the word over it and how wide it is (px); a row's margins at its sides
+        static readonly (string Key, string Word, string Node, float Width)[] COUNTS =
+            { ("matches", "MATCHES", "Matches", 72f), ("wins", "WINS", "Wins", 50f), ("kills", "KILLS", "Kills", 54f) };
+        const float MODE_LEFT = 14f, MODE_RIGHT = 6f, BIG_GAP = 8f;
 
         static readonly PolyCanvas canvas = new PolyCanvas();          // the draw callbacks' scratch (one thread)
         static readonly string[] BR = { "br" };
@@ -250,8 +253,8 @@ namespace WolfArena.UI
             var b = new UiButton { name = "ProfileTab_" + key, text = text, focusable = false };
             b.style.unityTextAlign = TextAnchor.MiddleLeft;
             b.CustomMinimumSize = new Vector2(SocialTexts.TAB_W, 64f);
-            b.AddThemeFontOverride("heavy");
-            b.AddThemeFontSizeOverride(25);
+            b.AddThemeFontOverride(UiKit.TAB_FONT);
+            b.AddThemeFontSizeOverride(22);
             b.Pressed += () =>
             {
                 if (key != Tab)
@@ -312,7 +315,7 @@ namespace WolfArena.UI
         {
             var h = SocialKit.HBox(14);
             h.AddChild(UiKit.Section(title, 21));
-            var n = UiKit.Label(note, 15, UiKit.TEXT_DIM, "bold");
+            var n = UiKit.Label(note, 17, UiKit.TEXT_DIM, "bold");
             n.style.unityTextAlign = TextAnchor.MiddleLeft;
             UiLayout.SetSizeFlagsVertical(n, UiLayout.SIZE_FILL);
             h.AddChild(n);
@@ -345,64 +348,124 @@ namespace WolfArena.UI
             GDict p = Game.Profile;
             long firstWin = Game.FirstWin();
             list.AddChild(HeadRow("TOTALS", firstWin > 0 ? "FIRST WIN " + SocialTexts.DayText(firstWin, SocialTexts.LocalBiasS()) : "EVERY COUNTED MATCH"));
-            var grid = new UiGrid { name = "Career", Columns = 2, HSeparation = 8, VSeparation = 6 };
-            list.AddChild(grid);
+            var big = SocialKit.HBox((int)BIG_GAP);
+            big.name = "CareerBig";
+            list.AddChild(big);
+            var rows = SocialKit.VBox(0);
+            rows.name = "Career";
+            list.AddChild(rows);
             foreach (string[] st in SocialTexts.CareerStats(p))
-                grid.AddChild(StatPlate(st[0], st[1], st[2]));
+            {
+                if (SocialTexts.CAREER_BIG.Contains(st[0]))
+                    big.AddChild(BigPlate(st[0], st[1], st[2]));
+                else
+                    rows.AddChild(StatRow(st[0], st[1], st[2], rows.childCount % 2 == 0));
+            }
             list.AddChild(UiKit.Spacer(2f));
-            list.AddChild(HeadRow("BY MODE", "MATCHES, WINS AND KILLS"));
-            foreach (string m in GameState.RECORD_MODES.Keys)
+            list.AddChild(ModeHead());
+            foreach (string m in GameState.CAREER_MODES)
                 list.AddChild(ModePlate(m, SocialTexts.ModeStats(p, m)));
         }
 
-        static UiPanel StatPlate(string key, string caption, string value)
+        /// <summary>One of the three plates across the words' width: the number large, its word under it.</summary>
+        UiPanel BigPlate(string key, string caption, string value)
         {
-            var plate = new UiPanel();
-            var st = UiKit.Chamfer(new Color(1f, 1f, 1f, 0.05f), 6, 0, null, 10f, BR);
-            st.ContentMarginTop = 3f;
-            st.ContentMarginBottom = 2f;
+            float wide = (words - BIG_GAP * (SocialTexts.CAREER_BIG.Count - 1)) / SocialTexts.CAREER_BIG.Count;
+            var plate = new UiPanel { name = "Big_" + key };
+            var st = UiKit.Chamfer(new Color(1f, 1f, 1f, 0.07f), 8, 0, null, 4f, BR);
+            st.ContentMarginTop = 6f;
+            st.ContentMarginBottom = 8f;
+            st.BorderWidthBottom = 3;
+            st.BorderColor = UiKit.ACCENT;
             plate.AddThemeStyleboxOverride("panel", st);
             UiLayout.SetSizeFlagsHorizontal(plate, UiLayout.SIZE_EXPAND_FILL);
-            UiLayout.SetCustomMinimumSize(plate, new Vector2(0f, 46f));
-            var h = SocialKit.VBox(-5);
-            plate.Add(h);
-            h.AddChild(UiKit.Label(caption, 13, UiKit.TEXT_DIM, "bold"));
-            bool rate = key == "win_rate" || key == "kd" || key == "headshot_rate" || key == "accuracy";
-            var val = UiKit.Label(value, 24, value == "-" ? UiKit.TEXT_DIM : (rate ? UiKit.ACCENT : UiKit.TEXT), "number");
+            UiLayout.SetCustomMinimumSize(plate, new Vector2(wide, 92f));
+            var v = SocialKit.VBox(-6);
+            v.Alignment = UiBox.AlignmentMode.Center;
+            plate.Add(v);
+            var val = UiKit.Label(value, FitSize(value, "number", 44, 24, wide - 12f), value == "-" ? UiKit.TEXT_DIM : UiKit.TEXT, "number");
             val.name = "Career_" + key;
-            val.style.unityTextAlign = TextAnchor.MiddleLeft;
-            h.AddChild(val);
+            val.style.unityTextAlign = TextAnchor.MiddleCenter;
+            v.AddChild(val);
+            var cap = UiKit.Label(caption, 18, UiKit.TEXT_DIM, "bold");
+            cap.style.unityTextAlign = TextAnchor.MiddleCenter;
+            v.AddChild(cap);
             return plate;
+        }
+
+        /// <summary>A plain row: the word on the left, the number on the right; every second one on a pale ground.</summary>
+        static UiPanel StatRow(string key, string caption, string value, bool ground)
+        {
+            var row = new UiPanel { name = "Row_" + key };
+            var st = UiKit.Box(new Color(1f, 1f, 1f, ground ? 0.05f : 0f), 0, 0, Color.clear, 10f);
+            st.ContentMarginTop = 0f;
+            st.ContentMarginBottom = 0f;
+            row.AddThemeStyleboxOverride("panel", st);
+            UiLayout.SetCustomMinimumSize(row, new Vector2(0f, 40f));
+            var h = SocialKit.HBox(8);
+            row.Add(h);
+            var cap = UiKit.Label(caption, 18, UiKit.TEXT_DIM, "bold");
+            cap.style.unityTextAlign = TextAnchor.MiddleLeft;
+            UiLayout.SetSizeFlagsHorizontal(cap, UiLayout.SIZE_EXPAND_FILL);
+            h.AddChild(cap);
+            var val = UiKit.Label(value, 24, value == "-" ? UiKit.TEXT_DIM : UiKit.TEXT, "number");
+            val.name = "Career_" + key;
+            val.style.unityTextAlign = TextAnchor.MiddleRight;
+            h.AddChild(val);
+            return row;
+        }
+
+        /// <summary>BY MODE with the words of its three columns, once over all rows.</summary>
+        static UiBox ModeHead()
+        {
+            var h = SocialKit.HBox(4);
+            h.name = "ModeHead";
+            var title = UiKit.Section("BY MODE", 21);
+            UiLayout.SetSizeFlagsHorizontal(title, UiLayout.SIZE_EXPAND_FILL);
+            h.AddChild(title);
+            foreach (var c in COUNTS)
+            {
+                var cap = UiKit.Label(c.Word, 17, UiKit.TEXT_DIM, "bold");
+                cap.style.unityTextAlign = TextAnchor.MiddleCenter;
+                UiLayout.SetCustomMinimumSize(cap, new Vector2(c.Width, 0f));
+                UiLayout.SetSizeFlagsVertical(cap, UiLayout.SIZE_FILL);
+                h.AddChild(cap);
+            }
+            var end = new VisualElement { pickingMode = PickingMode.Ignore };
+            UiLayout.SetCustomMinimumSize(end, new Vector2(MODE_RIGHT - 4f, 0f));      // (the plates' right margin)
+            h.AddChild(end);
+            return h;
         }
 
         UiPanel ModePlate(string m, GDict n)
         {
             var plate = new UiPanel { name = "CareerMode_" + m };
-            var st = UiKit.Chamfer(new Color(1f, 1f, 1f, 0.05f), 8, 0, null, 16f, BR);
-            st.ContentMarginTop = 3f;
-            st.ContentMarginBottom = 3f;
+            var st = UiKit.Chamfer(new Color(1f, 1f, 1f, 0.05f), 8, 0, null, MODE_LEFT, BR);
+            st.ContentMarginTop = 4f;
+            st.ContentMarginBottom = 4f;
+            st.ContentMarginRight = MODE_RIGHT;
             st.BorderWidthLeft = 4;
             st.BorderColor = UiKit.AMBER;
             plate.AddThemeStyleboxOverride("panel", st);
+            UiLayout.SetCustomMinimumSize(plate, new Vector2(0f, 40f));
             var h = SocialKit.HBox(4);
             plate.Add(h);
+            float counts = 0f;
+            foreach (var c in COUNTS)
+                counts += c.Width + 4f;
             string called = Game.ModeName(m);
-            var title = UiKit.Label(called, FitSize(called, "heavy", 22, 15, words - 3f * COUNT_W - 44f), UiKit.AMBER, "heavy");
+            var title = UiKit.Ellipsis(UiKit.Label(called, FitSize(called, "heavy", 22, 17, words - counts - MODE_LEFT - MODE_RIGHT - 4f), UiKit.AMBER, "heavy"));
             UiLayout.SetSizeFlagsHorizontal(title, UiLayout.SIZE_EXPAND_FILL);
             title.style.unityTextAlign = TextAnchor.MiddleLeft;
             h.AddChild(title);
-            foreach (var (k, word, node) in new[] { ("matches", "MATCHES", "Matches"), ("wins", "WINS", "Wins"), ("kills", "KILLS", "Kills") })
+            foreach (var c in COUNTS)
             {
-                var v = SocialKit.VBox(-4);
-                UiLayout.SetCustomMinimumSize(v, new Vector2(COUNT_W, 0f));
-                var num = UiKit.Label(SocialTexts.Thousands(SocialTexts.Num(n.Get(k, 0L), 0)), 24, UiKit.TEXT, "number");
-                num.name = node;
-                num.style.unityTextAlign = TextAnchor.UpperCenter;
-                v.AddChild(num);
-                var cap = UiKit.Label(word, 12, UiKit.TEXT_DIM, "bold");
-                cap.style.unityTextAlign = TextAnchor.UpperCenter;
-                v.AddChild(cap);
-                h.AddChild(v);
+                string said = SocialTexts.Thousands(SocialTexts.Num(n.Get(c.Key, 0L), 0));
+                var num = UiKit.Label(said, FitSize(said, "number", 24, 17, c.Width), UiKit.TEXT, "number");
+                num.name = c.Node;
+                num.style.unityTextAlign = TextAnchor.MiddleCenter;
+                UiLayout.SetCustomMinimumSize(num, new Vector2(c.Width, 0f));
+                h.AddChild(num);
             }
             return plate;
         }
@@ -501,7 +564,7 @@ namespace WolfArena.UI
             if (e.Get("left_by_them", false) is bool gone && gone)
             {
                 // a win because the opponent left: the rounds (often 0 - 2) would read as a loss
-                var left = UiKit.Label("OPPONENT LEFT", 12, UiKit.TEXT_DIM, "heavy");
+                var left = UiKit.Label("OPPONENT LEFT", 17, UiKit.TEXT_DIM, "heavy");
                 left.name = "OpponentLeft";
                 sv.AddChild(left);
             }
@@ -523,20 +586,20 @@ namespace WolfArena.UI
             info.AddChild(who);
             string when = SocialTexts.TimeAgo(SocialTexts.Num(e.Get("t", 0L), 0), now);
             var sub = UiKit.Ellipsis(UiKit.Label(texts[1] + (e.Get("local", false) is bool loc && loc ? " · LOCAL" : "")
-                + (when != "" ? "  ·  " + when : ""), 14, UiKit.TEXT_DIM, "bold"));
+                + (when != "" ? "  ·  " + when : ""), 17, UiKit.TEXT_DIM, "bold"));
             sub.name = "When";
             info.AddChild(sub);
             hb.AddChild(info);
-            foreach (var (k, cap, node) in new[] { ("kills", "KILLS", "Kills"), ("damage", "DAMAGE", "Damage"), ("headshots", "HEADSHOTS", "Headshots") })
+            foreach (var (k, cap, node, wide) in new[] { ("kills", "KILLS", "Kills", 48f), ("damage", "DAMAGE", "Damage", 66f), ("headshots", "HEADSHOTS", "Headshots", 88f) })
             {
                 var c = SocialKit.VBox(-4);
-                UiLayout.SetCustomMinimumSize(c, new Vector2(66f, 0f));
+                UiLayout.SetCustomMinimumSize(c, new Vector2(wide, 0f));
                 c.Alignment = UiBox.AlignmentMode.Center;
                 var val = UiKit.Label(SocialTexts.Thousands(SocialTexts.Num(e.Get(k, 0L), 0)), 22, UiKit.TEXT, "number");
                 val.name = node;
                 val.style.unityTextAlign = TextAnchor.UpperCenter;
                 c.AddChild(val);
-                var cl = UiKit.Label(cap, 12, UiKit.TEXT_DIM, "bold");
+                var cl = UiKit.Label(cap, 17, UiKit.TEXT_DIM, "bold");
                 cl.style.unityTextAlign = TextAnchor.UpperCenter;
                 c.AddChild(cl);
                 hb.AddChild(c);
@@ -555,6 +618,12 @@ namespace WolfArena.UI
             foreach (string id in GameState.BANNERS)
                 grid.Add(BannerChoice(id));
             list.AddChild(UiKit.Spacer(4f));
+            if (LobbyHooks.LevelFrames)
+            {
+                list.AddChild(HeadRow("FRAMES", "THEY COME WITH YOUR LEVEL"));
+                list.AddChild(FramesRow());
+                list.AddChild(UiKit.Spacer(4f));
+            }
             list.AddChild(HeadRow("PROFILE PICTURE", "THE EMBLEM, ART OR AN OUTFIT"));
             var row = Flow("Avatars");                // 6 or 8 a row: as wide as the banners' rows
             list.AddChild(row);
@@ -632,7 +701,7 @@ namespace WolfArena.UI
             {
                 Vector2 sz = b.Size;
                 DrawCover(art, new Rect(Vector2.zero, sz));
-                canvas.DrawRect(new Rect(0f, sz.y - 22f, sz.x, 22f), new Color(0f, 0f, 0f, 0.62f));
+                canvas.DrawRect(new Rect(0f, sz.y - 25f, sz.x, 25f), new Color(0f, 0f, 0f, 0.62f));
                 if (GV.Str(Game.Profile.Get("banner", "")) == id)
                 {
                     canvas.DrawRect(new Rect(new Vector2(1.5f, 1.5f), sz - new Vector2(3f, 3f)), UiKit.ACCENT, false, 3f);
@@ -644,21 +713,15 @@ namespace WolfArena.UI
                     canvas.DrawRect(new Rect(new Vector2(0.5f, 0.5f), sz - Vector2.one), new Color(1f, 1f, 1f, 0.16f), false, 1f);
                 canvas.Paint(mgc);
             };
-            var title = UiKit.Ellipsis(UiKit.Label(SocialTexts.BannerName(id), 15, UiKit.TEXT, "bold"));
+            var title = UiKit.Ellipsis(UiKit.Label(SocialTexts.BannerName(id), 17, UiKit.TEXT, "bold"));
             title.name = "BannerName";
             title.style.unityTextAlign = TextAnchor.MiddleLeft;
-            UiKit.Anchor(title, 0f, 1f, 1f, 1f, 9f, -22f, -31f, 0f);
+            UiKit.Anchor(title, 0f, 1f, 1f, 1f, 9f, -25f, -31f, 0f);
             b.Add(title);
             b.Pressed += () =>
             {
                 UiKit.Play("ui_select", -6.0);
                 Game.Profile["banner"] = id;
-            if (LobbyHooks.LevelFrames)
-            {
-                list.AddChild(HeadRow("FRAMES", "THEY COME WITH YOUR LEVEL"));
-                list.AddChild(FramesRow());
-                list.AddChild(UiKit.Spacer(4f));
-            }
                 Game.SaveProfile();
                 AfterCardChange();
             };
@@ -690,7 +753,7 @@ namespace WolfArena.UI
                     canvas.DrawRect(new Rect(new Vector2(0.5f, 0.5f), tile.size - Vector2.one), new Color(1f, 1f, 1f, 0.16f), false, 1f);
                 canvas.Paint(mgc);
             };
-            var title = UiKit.Ellipsis(UiKit.Label(SocialTexts.AvatarName(avatar), 13, UiKit.TEXT_DIM, "bold"));
+            var title = UiKit.Ellipsis(UiKit.Label(SocialTexts.AvatarName(avatar), 17, UiKit.TEXT_DIM, "bold"));
             title.name = "AvatarName";
             title.style.unityTextAlign = TextAnchor.MiddleCenter;
             UiKit.Anchor(title, 0f, 1f, 1f, 1f, 0f, -22f, 0f, 0f);
@@ -741,14 +804,14 @@ namespace WolfArena.UI
             blockedShown = BlockedKey();
             var blocked = SocialTexts.Items(Game.Profile, "blocked");
             list.AddChild(HeadRow("BLOCKED PLAYERS", GStr.Format("%d OF %d", blocked.Count, GameState.MAX_BLOCKED)));
-            list.AddChild(SocialKit.Wrapped(SocialTexts.BLOCKED_NOTE, 16, UiKit.TEXT_DIM, "semi", 300f));
+            list.AddChild(SocialKit.Wrapped(SocialTexts.BLOCKED_NOTE, 17, UiKit.TEXT_DIM, "semi", 300f));
             if (blocked.Count == 0)
                 list.AddChild(EmptyPlate("BlockedEmpty", SocialTexts.NO_BLOCKED, SocialTexts.NO_BLOCKED_TEXT));
             ListPlayers(blocked, "BlockedRow_", "UNBLOCK", "Unblock_", AskUnblockListed);
 
             var muted = SocialTexts.Items(Game.Profile, "muted");
             list.AddChild(HeadRow("MUTED PLAYERS", GStr.Format("%d OF %d", muted.Count, GameState.MAX_MUTED)));
-            list.AddChild(SocialKit.Wrapped(SocialTexts.MUTED_NOTE, 16, UiKit.TEXT_DIM, "semi", 300f));
+            list.AddChild(SocialKit.Wrapped(SocialTexts.MUTED_NOTE, 17, UiKit.TEXT_DIM, "semi", 300f));
             if (muted.Count == 0)
                 list.AddChild(EmptyPlate("MutedEmpty", SocialTexts.NO_MUTED, SocialTexts.NO_MUTED_TEXT));
             ListPlayers(muted, "MutedRow_", "UNMUTE", "Unmute_", (id, who) =>
@@ -875,7 +938,7 @@ namespace WolfArena.UI
             // The line beside EDIT (the card's inner width less EDIT and the gap) shrinks a long signature to fit, as
             // the name does: other players see it whole on their wider popup.
             float sigW = cardW - 32f - 56f - 12f;
-            var sf = Field("SIGNATURE", sigText, FitSize(sigText, "semi", 19, 14, sigW - 4f), "semi", sig != "" ? UiKit.TEXT : UiKit.TEXT_DIM,
+            var sf = Field("SIGNATURE", sigText, FitSize(sigText, "semi", 19, 17, sigW - 4f), "semi", sig != "" ? UiKit.TEXT : UiKit.TEXT_DIM,
                 "CardSignature");
             UiLayout.SetSizeFlagsHorizontal(sf, UiLayout.SIZE_EXPAND_FILL);
             sigRow.AddChild(sf);
@@ -883,12 +946,12 @@ namespace WolfArena.UI
             edit.name = "CardEditSignature";
             edit.Pressed += EditSignature;
             sigRow.AddChild(edit);
-            var since = UiKit.Label(SocialTexts.SinceText(SocialTexts.Num(p.Get("created", 0L), 0), s.Env.Now(), s.Env.Bias()), 15, UiKit.TEXT_DIM, "bold");
+            var since = UiKit.Label(SocialTexts.SinceText(SocialTexts.Num(p.Get("created", 0L), 0), s.Env.Now(), s.Env.Bias()), 17, UiKit.TEXT_DIM, "bold");
             since.name = "CardSince";
             v.AddChild(since);
             cardBox.AddChild(UiKit.Spacer(10f));
             // (Godot says that the career stays on this phone: Tools/ported_from/gap_social.txt)
-            cardBox.AddChild(SocialKit.Wrapped("Other players see this name card, and your career unless you turn SHOW MY CAREER off.", 15,
+            cardBox.AddChild(SocialKit.Wrapped("Other players see this name card, and your career unless you turn SHOW MY CAREER off.", 17,
                 UiKit.TEXT_DIM, "semi", cardW));
         }
 
@@ -897,7 +960,7 @@ namespace WolfArena.UI
         {
             var v = SocialKit.VBox(-3);
             v.Alignment = UiBox.AlignmentMode.Center;
-            v.AddChild(UiKit.Label(caption, 13, UiKit.TEXT_DIM, "bold"));
+            v.AddChild(UiKit.Label(caption, 17, UiKit.TEXT_DIM, "bold"));
             var l = UiKit.Ellipsis(UiKit.Label(value, fontSize, color, kind));
             l.name = valueName;
             v.AddChild(l);
@@ -1003,7 +1066,7 @@ namespace WolfArena.UI
                     UiKit.Play("ui_click", -4.0);
                     ShowTab("namecard");
                 };
-                var change = UiKit.Label("CHANGE", 14, UiKit.TEXT, "bold");
+                var change = UiKit.Label("CHANGE", 17, UiKit.TEXT, "bold");
                 change.name = "AvatarChange";
                 change.style.unityTextAlign = TextAnchor.MiddleCenter;
                 float up = LevelFrame.Has(level) ? (h - 18f) * LevelFrames.OPENING * 0.5f - (h - 36f) * 0.5f : 0f;         // (to the frame's opening)
@@ -1065,12 +1128,22 @@ namespace WolfArena.UI
                 edit.Pressed += () => s.Env.EditName?.Invoke();
                 head.Add(edit);
                 long xpNow = SocialTexts.Num(Game.Profile.Get("xp", 0L), 0) % GameState.XP_PER_LEVEL;
-                var xpL = UiKit.Outlined(UiKit.Label(GStr.Format("%d / %d XP", xpNow, GameState.XP_PER_LEVEL), 15, UiKit.TEXT, "bold"), 3,
+                var xpL = UiKit.Outlined(UiKit.Label(GStr.Format("%d / %d XP", xpNow, GameState.XP_PER_LEVEL), 17, UiKit.TEXT, "bold"), 3,
                     new Color(0f, 0f, 0f, 0.5f));
                 xpL.name = "CardXpText";
                 xpL.style.unityTextAlign = TextAnchor.MiddleLeft;
                 UiLayout.SetSizeFlagsVertical(xpL, UiLayout.SIZE_FILL);
                 lvRow.AddChild(xpL);
+                int next = LobbyHooks.LevelFrames ? LevelFrames.Next(level) : -1;
+                if (next >= 0)
+                {
+                    var frame = UiKit.Outlined(UiKit.Label(GStr.Format("NEXT FRAME: %s AT LV %d", LevelFrames.NAMES[next], LevelFrames.LEVELS[next]), 17, UiKit.GOLD, "heavy"), 3,
+                        new Color(0f, 0f, 0f, 0.5f));
+                    frame.name = "CardNextFrame";
+                    frame.style.unityTextAlign = TextAnchor.MiddleLeft;
+                    UiKit.Anchor(frame, 0f, 0f, 0f, 0f, x, 86f, w - 18f, 110f);
+                    head.Add(frame);
+                }
                 var bar = new VisualElement { name = "CardXp", pickingMode = PickingMode.Ignore };
                 UiKit.Anchor(bar, 0f, 0f, 0f, 0f, x, h - 26f, w - 18f, h - 18f);
                 bar.generateVisualContent += mgc =>
@@ -1093,7 +1166,7 @@ namespace WolfArena.UI
                 cs.ContentMarginBottom = 1f;
                 pc.AddThemeStyleboxOverride("panel", cs);
                 UiLayout.SetSizeFlagsVertical(pc, UiLayout.SIZE_SHRINK_CENTER);
-                pc.Add(UiKit.Label(word, 15, fg, "heavy"));
+                pc.Add(UiKit.Label(word, 17, fg, "heavy"));
                 lvRow.AddChild(pc);
             }
             var stRow = SocialKit.HBox(8);
@@ -1134,16 +1207,6 @@ namespace WolfArena.UI
         /// <summary>The status dot: a circle of radius 6 round (7, 7), closed (draw_circle's 64 points are more than a
         /// 14 px dot shows: 32).</summary>
         static Vector2[] Dot()
-                int next = LobbyHooks.LevelFrames ? LevelFrames.Next(level) : -1;
-                if (next >= 0)
-                {
-                    var frame = UiKit.Outlined(UiKit.Label(GStr.Format("NEXT FRAME: %s AT LV %d", LevelFrames.NAMES[next], LevelFrames.LEVELS[next]), 17, UiKit.GOLD, "heavy"), 3,
-                        new Color(0f, 0f, 0f, 0.5f));
-                    frame.name = "CardNextFrame";
-                    frame.style.unityTextAlign = TextAnchor.MiddleLeft;
-                    UiKit.Anchor(frame, 0f, 0f, 0f, 0f, x, 86f, w - 18f, 110f);
-                    head.Add(frame);
-                }
         {
             const int n = 32;
             var pts = new Vector2[n + 1];
@@ -1184,7 +1247,7 @@ namespace WolfArena.UI
         {
             UiBox v = Dialogs.OpenModal("SIGNATURE", 680f, true);
             v.AddChild(SocialKit.Wrapped(GStr.Format("A line under your name on your name card, for every player to see: up to %d letters, digits, spaces and _ - .",
-                GameState.SIGNATURE_MAX), 16, UiKit.TEXT_DIM, "semi", 620f));
+                GameState.SIGNATURE_MAX), 17, UiKit.TEXT_DIM, "semi", 620f));
             var le = new UiLineEdit
             {
                 name = "SignatureEdit",
