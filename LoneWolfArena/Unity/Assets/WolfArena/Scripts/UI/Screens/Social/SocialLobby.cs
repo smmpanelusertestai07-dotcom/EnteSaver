@@ -90,7 +90,7 @@ namespace WolfArena.UI
             Panel.Build(Dialogs.Root);
             Team.Build(Dialogs.Root);
             Voice = VoiceButtons.LobbyPill(this, Dialogs.Root);
-            Under(Panel.Arrow);
+            Under(Panel.Edge);
             Under(Team.Bar);
             Under(Voice);
             Link.GroupChanged += Team.OnGroupChanged;

@@ -2,7 +2,6 @@
 // and slower, the same at every frame rate; a finger that rested, a tap, a new touch and a page stop him. Nothing is allocated.
 using System;
 using NUnit.Framework;
-using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace WolfArena.UI.Tests
@@ -90,7 +89,7 @@ namespace WolfArena.UI.Tests
             var word = new Label("A WORD");
             LobbyPlate plate = LobbyPlate.Make(false);
             var on = new VisualElement();
-            UiButton button = UiKit.Button("OK", 20, "primary", new Vector2(100f, 50f));
+            var button = new UiButton();
             page.Add(box);
             box.Add(word);
             box.Add(button);

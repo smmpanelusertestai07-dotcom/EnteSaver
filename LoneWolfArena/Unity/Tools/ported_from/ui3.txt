@@ -21,3 +21,10 @@ A team is filled without a window (not in the Godot game):
       GROUP INVITE; the friend's own row says INVITED with three dots and a line that is empty after 25 s (Cloud's own time), then
       IN YOUR TEAM, or DECLINED for 3 s; several friends are asked side by side.
   Tests: Tests/UI/SentInvitesTests.cs, SocialGroupTests.cs, SocialPanelTests.cs.
+
+The friends' dock (not in the Godot game, whose ADD stood alone over the strip and whose arrow had a box of its own):
+  scripts/lobby_chat.gd ADD_*, scripts/lobby_friends.gd TAB_*      LobbyChatRules.DOCK_*, ADD_*, Lobby.Chat.cs FitDock: one plate at
+      the right edge, 80 x 90 units, its upper half ADD, its lower half the arrow that opens the friends.
+  scripts/lobby_friends.gd                                         LobbyChatRules.FACES, SocialPanel.Online.cs: over it up to three
+      friends who are online and not in the team, 54 units each; a tap asks one. Nothing stands there when nobody is online.
+  Tests: Tests/Core.Rules/LobbyChatRulesTests.cs, Tests/UI/LobbyChatTests.cs, SocialPanelTests.cs.

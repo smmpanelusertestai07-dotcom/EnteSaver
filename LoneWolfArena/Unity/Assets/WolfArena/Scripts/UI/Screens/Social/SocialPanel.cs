@@ -14,13 +14,14 @@ using System.Text;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
 
 namespace WolfArena.UI
 {
     /// <summary>The lobby's social panel (LobbySocial, without its GROUP CODE keypad: the group's screens).</summary>
-    public sealed class SocialPanel
+    public sealed partial class SocialPanel
     {
         const float SLIDE_S = 0.16f;
         const float SLIDE_PX = 40f;
@@ -43,6 +44,9 @@ namespace WolfArena.UI
         {
             s = owner;
         }
+
+        /// <summary>The right edge's holder: the arrow and the online friends' pictures, clear of a camera cutout (null before Build).</summary>
+        public VisualElement Edge { get; private set; }
 
         /// <summary>The arrow tab at the right edge (null before Build).</summary>
         public UiButton Arrow { get; private set; }
@@ -70,20 +74,27 @@ namespace WolfArena.UI
         /// GROUP CODE ask's notice (code_asked) is the group's screens'.</summary>
         public void Build(VisualElement root)
         {
+            // (not as Godot, whose arrow hung alone higher up: the lower half of the lobby's dock, LobbyChatRules; the lobby draws its plate)
+            Edge = new VisualElement { name = "SocialEdge", pickingMode = PickingMode.Ignore };
+            UiKit.FullRect(Edge);
+            root.Add(Edge);
+            UiKit.KeepClearOfCutout(Edge);
             Arrow = new UiButton { name = "SocialArrow", text = "<", focusable = false };
-            UiKit.Anchor(Arrow, 1f, 0.30f, 1f, 0.30f, -40f, 0f, 0f, 72f);
+            UiKit.Anchor(Arrow, 1f, 0.5f, 1f, 0.5f, -LobbyChatRules.DOCK_W, LobbyChatRules.ADD_BOTTOM, 0f,
+                LobbyChatRules.ADD_BOTTOM + LobbyChatRules.DOCK_HALF);
             Arrow.AddThemeFontOverride("heavy");
-            Arrow.AddThemeFontSizeOverride(26);
+            Arrow.AddThemeFontSizeOverride(32);
             Arrow.AddThemeColorOverride("font_color", UiKit.TEXT);         // (teal is what goes: PLAY)
-            var st = UiKit.Chamfer(new Color(0.02f, 0.02f, 0.025f, 0.7f), 8, 1, UiColor.WithAlpha(UiKit.TEXT, 0.35f), 0f, new[] { "tl", "bl" });
-            foreach (string k in new[] { "normal", "hover", "pressed", "hover_pressed", "focus" })
-                Arrow.AddThemeStyleboxOverride(k, st);
+            Arrow.AddThemeColorOverride("font_pressed_color", UiKit.ACCENT);
+            foreach (string k in UiButton.STYLE_NAMES)
+                Arrow.AddThemeStyleboxOverride(k, new StyleBoxEmpty());
             Arrow.Pressed += () =>
             {
                 UiKit.Play("ui_click", -4.0);
                 Open();
             };
-            root.Add(Arrow);
+            Edge.Add(Arrow);
+            BuildFaces(Edge);
             if (!soundsOn)
             {
                 soundsOn = true;
@@ -106,7 +117,9 @@ namespace WolfArena.UI
                 Link.GroupChatChanged -= OnGroupMessageSound;
             }
             Unlisten();
-            Arrow?.RemoveFromHierarchy();
+            UnbuildFaces();
+            Edge?.RemoveFromHierarchy();
+            Edge = null;
             Arrow = null;
         }
 
@@ -115,10 +128,12 @@ namespace WolfArena.UI
         public void Process(double delta)
         {
             if (Arrow != null)
-                UiLayout.SetVisible(Arrow, GameState.TEAMS_ONLINE && !Link.InRoom() && !(s.Env.WardrobeOpen != null && s.Env.WardrobeOpen()));
+                UiLayout.SetVisible(Arrow, GameState.TEAMS_ONLINE && !Covered && !Link.InRoom()
+                    && !(s.Env.WardrobeOpen != null && s.Env.WardrobeOpen()));
             if (listening && !Alive(list))
                 Unlisten();
             StepAsked(delta);
+            StepFaces(Arrow != null && UiLayout.IsVisible(Arrow));
             if (slideT >= 0.0 && frame != null)
             {
                 slideT += delta;
