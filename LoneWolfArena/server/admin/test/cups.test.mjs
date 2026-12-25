@@ -2,7 +2,7 @@
 // with everything back, a player out, a prize held and let go. Each asks once more and is done once; the book is even.
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
-import { MIN, T0, clock, give, makeKeys, players, q, q1, setCfg, wallet } from '../../test/helpers.mjs';
+import { MIN, T0, clock, give, makeKeys, players, post, q, q1, setCfg, wallet } from '../../test/helpers.mjs';
 import { byId, cupWorld } from '../../test/cup_kit.mjs';
 import { SECRET, loggedIn, logRows, newOp } from './helpers.mjs';
 import { openPage } from './page.mjs';
@@ -309,4 +309,38 @@ test('HOLD whose answer got lost, LET IT GO, HOLD once more with the same words:
   await page.press('YES, LET IT GO');
   assert.equal(w.of(cid, ps[0]).hold, 0);
   assert.equal(await hold(), 1, 'a new hold');
+});
+
+describe('a question about a cup', () => {
+  test('it keeps the cup he picked, and the panel shows it; a cup of others is left out; without the tables it goes through all the same', async (t) => {
+    const w = await world(t, { support: true });
+    const ps = await players(w.env, 4);
+    const by = byId(ps);
+    for (const p of ps) give(w.env, p, 20, 0);
+    const cid = w.make({ entry: 20, least: 2, most: 4, start: T0 + 10 * MIN });
+    await w.join(cid, ...ps.slice(0, 3));
+    const ask = async (p, words, ref = cid) => {
+      const r = await post(w.env, p, '/v1/support/send', { topic: 'room', words, ver: 40, device: 'Test phone', ref });
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      return r.body.id;
+    };
+    const refOf = (id) => q1(w.env, 'SELECT ref FROM support_tickets WHERE id = ?', id).ref;
+    const id = await ask(ps[0], 'Where is my entry?');
+    assert.deepEqual([refOf(id), refOf(await ask(ps[3], 'What about this cup?'))], [cid, '']);
+    let a = (await w.b.get('ticket', { id })).body.about;
+    assert.deepEqual([a.kind, a.ref, a.name, a.state, a.entry, a.st, a.place, a.prize], ['cup', cid, w.cup(cid).name, 'open', 20, 'in', 0, 0]);
+    clock.set(T0 + 10 * MIN);
+    await w.push(cid);
+    while (await w.playAll(cid, by, (x, y) => (ps.indexOf(x) < ps.indexOf(y) ? 0 : 1))) await w.push(cid);
+    a = (await w.b.get('ticket', { id })).body.about;
+    assert.deepEqual([a.state, a.place, a.prize, a.ended > 0], ['paid', 1, 54, true]);
+    const page = await openPage(w.env, w.b, `#/ticket/${id}`);
+    assert.match(page.text(), new RegExp(`THE CUP ${w.cup(cid).name} OVER This player: in, place 1, prize 54\\. ENTRY 20 `));
+    assert.ok([...page.doc.querySelectorAll('a')].some((x) => x.getAttribute('href') === `#/cup/${cid}`));
+    for (const x of ['cup_book', 'cup_games', 'cup_players', 'cups']) w.env.DB.db.exec(`DROP TABLE ${x}`);
+    clock.add(MIN);
+    const late = await ask(ps[1], 'And where is mine, please?');
+    assert.equal(refOf(late), '', 'the message is there, without the cup');
+    assert.deepEqual((await w.b.get('ticket', { id })).body.about, { kind: 'room', ref: cid, gone: true });
+  });
 });

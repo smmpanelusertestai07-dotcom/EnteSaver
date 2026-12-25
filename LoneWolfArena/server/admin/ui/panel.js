@@ -5495,6 +5495,15 @@
         waits ? link('#/withdrawals', 'withdraw', 'OPEN WITHDRAWALS') : link(hrefOf('tx', { ref: b.ref }), 'tx', 'ITS COIN MOVES'),
       );
     }
+    if (b.kind === 'cup') {
+      const did = b.his ? CUP_LEFT[b.his] || b.his : CUP_ST[b.st] || 'not in it';
+      return about(
+        'THE CUP', 'cup', b.name, badge(...(CUP_STATE[b.state === 'open' ? 'sign' : b.state] || [b.state, ''])),
+        h('p', { text: `This player: ${did}${b.place ? `, place ${b.place}` : ''}${b.prize ? `, prize ${num(b.prize)}` : ''}.${b.why ? ` Called off: ${CUP_WHY[b.why] || b.why}.` : ''}` }),
+        [['ENTRY', b.entry ? num(b.entry) : 'FREE'], ['KIND', CUP_KIND[b.cup] || b.cup], ['STARTS', when(b.start)], b.ended ? ['ENDED', when(b.ended)] : null],
+        link(cupHref(b.ref), 'cup', 'OPEN THE CUP'), link(hrefOf('tx', { ref: b.ref }), 'tx', 'ITS COIN MOVES'),
+      );
+    }
     const words = `This player: ${ENTRY_TEXT[b.st] || 'no entry found'}${b.prize ? `, prize ${num(b.prize)}` : ''}.${b.why ? ` No winner: ${WHY[b.why] || b.why}.` : ''}`;
     return about(
       'THE PAID ROOM', 'rooms', b.name || 'Room', roomBadge(b.state), h('p', { text: words }),
