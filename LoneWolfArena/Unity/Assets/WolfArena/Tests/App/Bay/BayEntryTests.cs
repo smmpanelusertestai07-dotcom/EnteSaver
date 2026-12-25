@@ -102,6 +102,22 @@ namespace WolfArena.App.Tests
         }
 
         [Test]
+        public void OnesArrowOnTheMapStandsWhereOneIsAndNeverBeyondTheEdge()
+        {
+            var map = new Rect(400f, 20f, 660f, 660f);
+            Assert.AreEqual(map.center, BayMapPage.Stands(Vector3.zero, map));
+            Vector2 east = BayMapPage.Stands(new Vector3(100f, 3f, 50f), map);          // (north is up: Unity's z)
+            Assert.AreEqual(map.center.x + 100f * map.width / (2f * BayMap.HALF), east.x, 0.01f);
+            Assert.AreEqual(map.center.y - 50f * map.width / (2f * BayMap.HALF), east.y, 0.01f);
+            foreach (var far in new[] { new Vector3(900f, 0f, 0f), new Vector3(-900f, 0f, 900f), new Vector3(BayMap.HALF, 0f, -BayMap.HALF) })
+            {
+                Vector2 at = BayMapPage.Stands(far, map);
+                Assert.That(at.x, Is.InRange(map.xMin + 25f, map.xMax - 25f));
+                Assert.That(at.y, Is.InRange(map.yMin + 25f, map.yMax - 25f));
+            }
+        }
+
+        [Test]
         public void TheListOfGunsLiesBesideTheSightAndOverNoButton()
         {
             foreach (var vs in new[] { new Vector2(1280f, 576f), new Vector2(1280f, 720f), new Vector2(1600f, 720f), new Vector2(1280f, 800f) })
