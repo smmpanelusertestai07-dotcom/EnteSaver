@@ -103,7 +103,7 @@ namespace WolfArena.UI
             Vector2 s = ci.Size;
             ci.DrawColoredPolygon(UiKit.ChamferPoints(new Rect(Vector2.zero, s), 10f, BR), shown ? UiKit.CARD : WardrobeRules.ITEM_BG);
             HudDraw.Icon(ci, EmoteWheelDraw.Picture(e), new Vector2(s.x * 0.5f, s.y * 0.42f), new Vector2(s.y * 0.72f, s.y * 0.72f), UiKit.TEXT);
-            HudDraw.Text(ci, Emotes.Name(e), new Vector2(s.x * 0.5f, s.y - 17f), 16, shown ? UiKit.ACCENT_LINE : UiKit.TEXT, 1, 0, "heavy");
+            HudDraw.Text(ci, Emotes.Name(e), new Vector2(s.x * 0.5f, s.y - 17f), 17, shown ? UiKit.ACCENT_LINE : UiKit.TEXT, 1, 0, "heavy");
             if (shown)
                 ci.DrawRect(new Rect(1.5f, 1.5f, s.x - 3f, s.y - 3f), UiKit.ACCENT, false, 3f);
             else

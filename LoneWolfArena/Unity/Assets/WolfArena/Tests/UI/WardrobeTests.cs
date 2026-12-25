@@ -905,7 +905,7 @@ namespace WolfArena.UI.Tests
             Assert.That((c[1]["text"], c[1]["font_size"], c[1]["pos"], c[1]["modulate"]),
                 Is.EqualTo(((object)"STAND TALL", (object)22, (object)new Vector2(16f, 30f), (object)UiKit.TEXT)));
             Assert.That((c[2]["text"], c[2]["font_size"], c[2]["pos"], c[2]["modulate"]),
-                Is.EqualTo(((object)"Tall and calm, eyes front.", (object)14, (object)new Vector2(16f, 62f), (object)UiKit.TEXT_DIM)));
+                Is.EqualTo(((object)"Tall and calm, eyes front.", (object)17, (object)new Vector2(16f, 62f), (object)UiKit.TEXT_DIM)));
             Assert.That(c[3]["rect"], Is.EqualTo(new Rect(1.5f, 1.5f, 255f, 93f)));
             Assert.That((c[3]["color"], c[3]["filled"], c[3]["width"]), Is.EqualTo(((object)UiKit.ACCENT, (object)false, (object)3f)), "equipped: yellow");
             Assert.That(c[4]["points"], Is.EqualTo(new[] { new Vector2(258f, 66f), new Vector2(258f, 96f), new Vector2(228f, 96f) }), "the tick, 30");

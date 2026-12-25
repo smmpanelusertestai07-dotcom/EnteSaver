@@ -119,6 +119,7 @@ namespace WolfArena.Game.Bay
             LootTick(FighterMotion.Dt);
             MarkTick();
             HitTick();
+            CountTick();
             WatchTick();
             OverTick();
             WeaponState w = You.Weapon();
@@ -198,7 +199,6 @@ namespace WolfArena.Game.Bay
         public Texture MinimapTexture => World.MapPicture;
         public IReadOnlyList<Rect> Obstacles => World.Obstacles;
         public IReadOnlyList<GDict> ScoreboardRows() => Array.Empty<GDict>();
-        public void RecordLeft() { }
         public void Repick() { }
     }
 }

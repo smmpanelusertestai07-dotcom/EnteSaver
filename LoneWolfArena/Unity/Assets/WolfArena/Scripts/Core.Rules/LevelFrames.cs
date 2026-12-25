@@ -27,6 +27,17 @@ namespace WolfArena.Core.Rules
             return -1;
         }
 
+        /// The next frame above a level (its place in LEVELS), -1 when there is none.
+        public static int Next(long level)
+        {
+            for (int i = 0; i < LEVELS.Count; i++)
+            {
+                if (LEVELS[i] > level)
+                    return i;
+            }
+            return -1;
+        }
+
         /// The frame a player gets on the way from one level to another, "" when it is the same one.
         public static string New(long before, long after)
         {

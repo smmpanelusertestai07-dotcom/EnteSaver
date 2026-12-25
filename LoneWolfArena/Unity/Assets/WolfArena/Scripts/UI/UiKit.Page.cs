@@ -27,7 +27,8 @@ namespace WolfArena.UI
 
         /// <summary>
         /// ui.gd side_tab: a boxed side tab of a full page (FRIENDS, PROFILE, SETTINGS): a quiet dark box and a quiet
-        /// word; the open one a teal plate with a word in ink: one look tells where you are. Call it
+        /// word; the open one a teal plate with a word in ink: one look tells where you are. Its letters are the ones of the
+        /// page's title (TAB_FONT). Call it
         /// again with `on` to restyle (style_side_tab). The caption from the left (alignment LEFT), wrapped between
         /// words; a tap plays "ui_select".
         /// </summary>
@@ -39,12 +40,16 @@ namespace WolfArena.UI
             b.style.unityTextAlign = TextAnchor.MiddleLeft;   // alignment HORIZONTAL_ALIGNMENT_LEFT
             b.CustomMinimumSize = minSize ?? new Vector2(200f, 64f);
             b.style.whiteSpace = WhiteSpace.Normal;           // autowrap_mode WORD_SMART
-            b.AddThemeFontOverride("heavy");
+            b.AddThemeFontOverride(TAB_FONT);
             b.AddThemeFontSizeOverride(size);
             StyleSideTab(b, on);
             b.Pressed += () => Play("ui_select", -6.0);
             return b;
         }
+
+        /// <summary>The one letter of a page's title and of its side tabs, and the title's size.</summary>
+        public const string TAB_FONT = "bold";
+        public const int PAGE_TITLE = 28;
 
         /// <summary>How strong a closed tab's box and its word are, and its box under the finger.</summary>
         public const float TAB_OFF = 0.55f, TAB_WORD = 0.8f, TAB_HELD = 0.85f;

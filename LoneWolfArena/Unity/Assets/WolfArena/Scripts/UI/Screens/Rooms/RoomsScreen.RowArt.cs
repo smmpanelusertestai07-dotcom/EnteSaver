@@ -122,9 +122,9 @@ namespace WolfArena.UI
             }
             else
                 ci.DrawRect(pic, new Color(0.1f, 0.1f, 0.12f));
-            ci.DrawRect(new Rect(0f, (float)(pic.yMax - 22.0), pic.width, 22f), new Color(0f, 0f, 0f, 0.62f));
+            ci.DrawRect(new Rect(0f, (float)(pic.yMax - 24.0), pic.width, 24f), new Color(0f, 0f, 0f, 0.62f));
             if (pc == null || pc.IsEmpty())
-                HudDraw.Text(ci, Halls.Name(HallOf(e, pc)), V(pic.center.x, pic.yMax - 11.0), 14, UiKit.TEXT, 1, 0, "heavy");
+                HudDraw.Text(ci, Halls.Name(HallOf(e, pc)), V(pic.center.x, pic.yMax - 12.0), 17, UiKit.TEXT, 1, 0, "heavy");
             else
             {
                 // a PAID room: our coin and ENTRY (coins) on a band over the picture's top, our gem and the PRIZE POOL
@@ -135,9 +135,9 @@ namespace WolfArena.UI
                 PaidArt.DrawCoin(ci, new Vector2(17f, 14f), 9.5f);
                 HudDraw.Text(ci, "ENTRY " + N(fee), new Vector2(33f, 14f), 17, UiKit.ACCENT, 0, 0, "heavy");
                 string prize = "PRIZE UP TO " + N(ServerApi.Pool(fee, GV.Int(e.Get("size", 1L))));
-                double px = pic.center.x - (HudDraw.TextWidth(ci, prize, 14, "heavy") + 20.0) * 0.5;
-                PaidArt.DrawGem(ci, V(px + 7.0, pic.yMax - 11.0), 7f);
-                HudDraw.Text(ci, prize, V(px + 20.0, pic.yMax - 11.0), 14, PaidArt.GEM_BLUE, 0, 0, "heavy");
+                double px = pic.center.x - (HudDraw.TextWidth(ci, prize, 17, "heavy") + 20.0) * 0.5;
+                PaidArt.DrawGem(ci, V(px + 7.0, pic.yMax - 12.0), 7f);
+                HudDraw.Text(ci, prize, V(px + 20.0, pic.yMax - 12.0), 17, PaidArt.GEM_BLUE, 0, 0, "heavy");
             }
             ci.DrawRect(pic, new Color(0f, 0f, 0f, 0.55f), false, 1f);
             // the columns: name and ID, mode and rules, team size and players, lock, join
@@ -148,10 +148,10 @@ namespace WolfArena.UI
             double nameW = c2 - w * 0.13 - tx;
             HudDraw.Text(ci, Fit(ci, GV.Str(e.Get("name", "")), nameW, 21, "heavy"), V(tx, 26.0), 21, UiKit.TEXT, 0, 0, "heavy");
             double idw = HudDraw.Text(ci, "ID:" + GV.Str(e.Get("code", "")), V(tx, 56.0), 17, UiKit.TEXT, 0, 0, "bold");
-            HudDraw.Text(ci, Fit(ci, "HOST " + GV.Str(e.Get("host", "")), nameW - idw - 16.0, 14, "bold"), V(tx + idw + 16.0, 57.0), 14,
+            HudDraw.Text(ci, Fit(ci, "HOST " + GV.Str(e.Get("host", "")), nameW - idw - 16.0, 17, "bold"), V(tx + idw + 16.0, 56.0), 17,
                 new Color(1f, 1f, 1f, 0.7f), 0, 0, "bold");
             HudDraw.Text(ci, RoomTexts.MODE_NAME, V(c2, 26.0), 18, UiKit.TEXT, 1, 0, "bold");
-            HudDraw.Text(ci, Fit(ci, GV.Str(e.Get("rules", "")), w * 0.25, 16, "bold"), V(c2, 56.0), 16, new Color(1f, 1f, 1f, 0.88f), 1, 0, "bold");
+            HudDraw.Text(ci, Fit(ci, GV.Str(e.Get("rules", "")), w * 0.25, 17, "bold"), V(c2, 56.0), 17, new Color(1f, 1f, 1f, 0.88f), 1, 0, "bold");
             HudDraw.Text(ci, RoomTexts.SizeWord(GV.Int(e.Get("size", 1L))), V(c3, 26.0), 21, UiKit.TEXT, 1, 0, "heavy");
             string nText = N(GV.Int(e.Get("filled", 0L))) + " / " + N(GV.Int(e.Get("total", 2L)));
             double nw = HudDraw.TextWidth(ci, nText, 18, "number");
@@ -163,14 +163,14 @@ namespace WolfArena.UI
             bool playing = GV.Truthy(e.Get("playing", false));
             if (full || old)
             {
-                HudDraw.Text(ci, full ? "FULL" : "UPDATE", V(jx, h * 0.5 - 2.0), full ? 17 : 13, UiKit.TEXT, 1, 0, "heavy");
+                HudDraw.Text(ci, full ? "FULL" : "UPDATE", V(jx, h * 0.5 - 2.0), 17, UiKit.TEXT, 1, 0, "heavy");
                 ci.DrawColoredPolygon(Whole(sz, h, cut), new Color(0.04f, 0.03f, 0.05f, 0.5f));
             }
             else if (playing)
             {
                 // its match runs: PLAYING in marigold where the join mark is, the row a little dimmed
                 ci.DrawColoredPolygon(Whole(sz, h, cut), new Color(0.04f, 0.03f, 0.05f, 0.38f));
-                HudDraw.Text(ci, "PLAYING", V(jx - 4.0, h * 0.5 - 2.0), 15, PLAYING_GOLD, 1, 2, "heavy");
+                HudDraw.Text(ci, "PLAYING", V(jx - 4.0, h * 0.5 - 2.0), 17, PLAYING_GOLD, 1, 2, "heavy");
             }
             else
             {

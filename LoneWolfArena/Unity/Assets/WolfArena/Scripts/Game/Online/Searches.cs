@@ -72,15 +72,19 @@ namespace WolfArena.Game.Online
             long played = 0;
             if (game.Profile.Get("modes") is GDict modes)
                 foreach (KeyValuePair<string, object> m in modes)
-                    if (!string.Equals(m.Key, GameState.DEFAULT_MODE, StringComparison.Ordinal) && m.Value is GDict counts)
+                    if (WithPeople(m.Key) && m.Value is GDict counts)
                         played += Whole(counts.Get("matches"));
             if (played > 0 && game.Profile.Get("history") is List<object> history)
                 foreach (object o in history)
-                    if (o is GDict e && !string.Equals(e.Get("mode") as string, GameState.DEFAULT_MODE, StringComparison.Ordinal)
+                    if (o is GDict e && WithPeople(e.Get("mode") as string)
                         && string.Equals(e.Get("result") as string, "left", StringComparison.Ordinal))
                         played--;
             return played <= 0;
         }
+
+        // (TRAINING GROUND is against bots, and so is the big map until it is played online)
+        static bool WithPeople(string mode) =>
+            !string.Equals(mode, GameState.DEFAULT_MODE, StringComparison.Ordinal) && !string.Equals(mode, GameState.BAY_MODE, StringComparison.Ordinal);
 
         /// The search's CONNECTING...: no wait answer yet from the match server in this search, or its last ask failed
         /// on a passing error (Cloud.status != "online" in the Godot game: the relay not reached).

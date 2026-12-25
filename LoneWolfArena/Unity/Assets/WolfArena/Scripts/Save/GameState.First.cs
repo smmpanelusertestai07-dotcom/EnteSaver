@@ -3,6 +3,7 @@
 //   "lesson_done"   the led first round was won or left: PLAY goes straight to its match
 //   "day"           TODAY's task and the week's days with a match (DayBoard.cs)
 //   "first_win"     when the first match was won (unix seconds); a profile that had wins before it was kept has none
+//   "clock_off"     how far this phone's date is from the server's, while it is wrong (DayBoard.cs)
 using System.Collections.Generic;
 using WolfArena.Core;
 
@@ -12,7 +13,7 @@ namespace WolfArena.Save
     {
         internal const string LESSON_KEY = "lesson_done", FIRST_WIN_KEY = "first_win";
 
-        static readonly string[] FIRSTS = { LESSON_KEY, DAY_KEY, FIRST_WIN_KEY };
+        static readonly string[] FIRSTS = { LESSON_KEY, DAY_KEY, FIRST_WIN_KEY, CLOCK_KEY };
 
         /// When the first match was won (unix seconds), 0 when nobody wrote it down.
         public long FirstWin() => Count(Profile.Get(FIRST_WIN_KEY), UNIX_MAX);

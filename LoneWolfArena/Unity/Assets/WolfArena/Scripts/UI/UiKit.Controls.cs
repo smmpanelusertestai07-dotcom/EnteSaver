@@ -291,7 +291,7 @@ namespace WolfArena.UI
             v.AddChild(Label(title, 21, TEXT, "bold"));
             if (!string.IsNullOrEmpty(note))
             {
-                var n = Label(note, 15, TEXT_DIM, "semi");
+                var n = Label(note, 18, TEXT_DIM, "semi");
                 n.style.whiteSpace = WhiteSpace.Normal;          // autowrap_mode WORD_SMART
                 UiLayout.SetCustomMinimumSize(n, new Vector2(titleW, 0f));
                 n.style.width = titleW;                          // a wrapped Label is as wide as its minimum

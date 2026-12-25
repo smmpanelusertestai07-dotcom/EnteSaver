@@ -440,13 +440,16 @@ namespace WolfArena.UI
                 new[] { "kd", "K/D", KdText(kills, deaths) },
                 new[] { "accuracy", "ACCURACY", Percent(hits, Counter(p, "shots")) },
                 new[] { "headshots", "HEADSHOTS", Thousands(headshots) },
-                new[] { "headshot_rate", "HEADSHOT RATE (PER HIT)", Percent(headshots, hits) },
+                new[] { "headshot_rate", "HEADSHOT RATE", Percent(headshots, hits) },
                 new[] { "damage", "DAMAGE", Thousands(damage) },
-                new[] { "avg_damage", "AVG DAMAGE / MATCH", matches == 0 ? "-" : Thousands(GMath.Roundi((double)damage / matches)) },
+                new[] { "avg_damage", "DAMAGE / MATCH", matches == 0 ? "-" : Thousands(GMath.Roundi((double)damage / matches)) },
                 new[] { "rounds_won", "ROUNDS WON", Thousands(Counter(p, "rounds_won")) },
                 new[] { "rounds_lost", "ROUNDS LOST", Thousands(Counter(p, "rounds_lost")) },
             };
         }
+
+        /// <summary>The three of them that CAREER opens with, in large numbers; the others are rows under them.</summary>
+        public static readonly ReadOnlyCollection<string> CAREER_BIG = Array.AsReadOnly(new[] { "matches", "wins", "kd" });
 
         /// <summary>mode_stats: a mode's numbers in a profile ({"matches", "wins", "kills"}, 0 when missing).</summary>
         public static GDict ModeStats(GDict p, string m)
@@ -548,6 +551,8 @@ namespace WolfArena.UI
         public static string[] HistoryTexts(GDict e, GameState game)
         {
             string m = GV.Str(e.Get("mode", ""));
+            if (m == GameState.BAY_MODE)
+                return new[] { BayText(e), ModeName(game, m) };
             long size = Num(e.Get("size", 1L), 1);
             if (size != 2 && size != 4)
                 return new[] { "VS  " + GV.Str(e.Get("enemy", "PLAYER")), ModeName(game, m) };
@@ -562,7 +567,17 @@ namespace WolfArena.UI
         }
 
         static string ModeName(GameState game, string m) =>
-            game != null ? game.ModeName(m) : (GameState.RECORD_MODES.TryGetValue(m, out string n) ? n : GameState.MODE_NAMES[GameState.DEFAULT_MODE]);
+            game != null ? game.ModeName(m) : GameState.RecordModeName(m);
+
+        /// <summary>[Unity only] A match on MONSOON BAY in HISTORY: where he ended, in place of the rounds.</summary>
+        public static string PlaceText(GDict e) => GStr.Format("#%d OF %d", Num(e.Get("place", 1L), 1), Num(e.Get("men", 1L), 1));
+
+        /// <summary>[Unity only] And how: who or what put him out.</summary>
+        static string BayText(GDict e)
+        {
+            string r = GV.Str(e.Get("result", "lost"));
+            return r == "won" ? "LAST ONE DRY" : r == "left" ? "LEFT BEFORE THE END" : "OUT BY  " + GV.Str(e.Get("enemy", "PLAYER"));
+        }
 
         /// <summary>_result_color: VICTORY gold, DRAW white, the rest grey.</summary>
         public static Color ResultColor(string r)
@@ -577,7 +592,7 @@ namespace WolfArena.UI
         // ---------------------------------------------------------------- another player's CAREER (lobby_net.gd)
 
         public static readonly ReadOnlyCollection<string> CAREER_CAPTIONS = Array.AsReadOnly(new[] {
-            "MATCHES", "WINS", "KILLS", "K/D", "HEADSHOT RATE", "LEVEL" });
+            "MATCHES", "WINS", "KILLS", "K/D", "HEADSHOTS", "LEVEL" });
 
         public const string CAREER_HIDDEN = "This player does not show the career.";
 

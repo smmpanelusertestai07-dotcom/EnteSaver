@@ -45,7 +45,7 @@ namespace WolfArena.UI
                 canvas.DrawColoredPolygon(plate, new Color(0f, 0f, 0f, 1f - GATE_DIM));
                 canvas.Paint(mgc);
             };
-            Reason = UiKit.Outlined(UiKit.Label("", 15, UiKit.TEXT, "heavy"), 3, new Color(0f, 0f, 0f, 0.45f));
+            Reason = UiKit.Outlined(UiKit.Label("", 17, UiKit.TEXT, "heavy"), 3, new Color(0f, 0f, 0f, 0.45f));
             Reason.name = reasonName;
             Reason.style.unityTextAlign = TextAnchor.MiddleCenter;
             UiKit.Anchor(Reason, 0f, 1f, 1f, 1f, 4f, -REASON_FOOT - 20f, -4f, -REASON_FOOT);
