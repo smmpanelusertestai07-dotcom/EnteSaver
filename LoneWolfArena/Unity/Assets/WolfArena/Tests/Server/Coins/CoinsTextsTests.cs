@@ -782,6 +782,30 @@ namespace WolfArena.Server.Tests
             Assert.That(b, Is.Not.SameAs(a));
         }
 
+        [Test]
+        public void SendCoinsSaysHowManyCanGoOrWhyNone()
+        {
+            static GDict Limits(long sendable, long left, string why = "", long until = 0) =>
+                new GDict { ["ok"] = true, ["sendable"] = sendable, ["left"] = left, ["why"] = why, ["until"] = until };
+            Assert.That(CoinsTexts.GiftCan(Limits(7, 50)), Is.EqualTo(7));
+            Assert.That(CoinsTexts.GiftCan(Limits(70, 3)), Is.EqualTo(3), "what is left of the day");
+            Assert.That(CoinsTexts.GiftCan(Limits(70, 3, "held", 1)), Is.EqualTo(0), "none now");
+            Assert.That(CoinsTexts.GiftCan(null), Is.EqualTo(0));
+            Assert.That(CoinsTexts.GiftNote(Limits(1, 50)), Is.EqualTo("YOU CAN SEND 1 COIN NOW. ONLY COINS YOU ADDED CAN BE SENT."));
+            Assert.That(CoinsTexts.GiftNote(Limits(0, 50, "bought")), Is.EqualTo("NOT ENOUGH COINS TO SEND. ONLY COINS YOU ADDED CAN BE SENT."));
+            long until = 1_766_600_000_000L;
+            Assert.That(CoinsTexts.GiftNote(Limits(5, 50, "held", until)),
+                Is.EqualTo("COINS YOU ADDED WAIT A WHILE BEFORE THEY CAN BE SENT. YOU CAN SEND FROM " + ServerApi.IstText(until) + "."));
+            Assert.That(CoinsTexts.GiftQuestion(1, "FINN"), Is.EqualTo("SEND 1 COIN TO FINN? SENT COINS DO NOT COME BACK."));
+            Assert.That(CoinsTexts.GiftSent(5, "FINN"), Is.EqualTo("5 COINS SENT TO FINN."));
+            // every code of the server's gift has words of its own (server/src/gift.js), an answer that did not come says that it goes once
+            var said = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string err in new[] { "new", "held", "restored", "bought", "cap", "to_full", "to", "nosend", "off", "op", "maintenance" })
+                Assert.That(said.Add(CoinsTexts.GiftErrText(err, null)), Is.True, err);
+            foreach (string err in new[] { "net", "server", "" })
+                Assert.That(CoinsTexts.GiftErrText(err, null), Is.EqualTo(CoinsTexts.GIFT_AGAIN), err);
+        }
+
         static object sink;
 
         static long Allocated(Action body, int times)

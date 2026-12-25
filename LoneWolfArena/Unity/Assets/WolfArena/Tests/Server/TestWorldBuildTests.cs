@@ -366,7 +366,7 @@ namespace WolfArena.Server.Tests
             Assert.That(both, Is.EqualTo(new[] { "GET /v1/cups", "GET /v1/lobby?since=", "GET /v1/me", "GET /v1/notes", "GET /v1/reports", "GET /v1/status", "GET /v1/support",
                 "POST /v1/hello", "POST /v1/match/ticket", "POST /v1/notes/read", "POST /v1/reports/send", "POST /v1/restore/find", "POST /v1/restore/forget",
                 "POST /v1/restore/save", "POST /v1/support/read", "POST /v1/support/send" }), "both builds");
-            Assert.That(moneyOnly, Is.EqualTo(new[] { "GET /v1/t/open", "GET /v1/t/open?code=", "GET /v1/tx", "POST /v1/adult", "POST /v1/buy", "POST /v1/gift", "POST /v1/recover",
+            Assert.That(moneyOnly, Is.EqualTo(new[] { "GET /v1/gift/limits", "GET /v1/t/open", "GET /v1/t/open?code=", "GET /v1/tx", "POST /v1/adult", "POST /v1/buy", "POST /v1/gift", "POST /v1/recover",
                 "POST /v1/recovery/new", "POST /v1/recovery/saved", "POST /v1/t/create", "POST /v1/withdraw" }), "the one with money alone");
             // (what a call with an id starts with: the ids' own rule, above; and what is no call of wa-api's)
             TestContext.Out.WriteLine("no whole call: " + string.Join(" ", none));

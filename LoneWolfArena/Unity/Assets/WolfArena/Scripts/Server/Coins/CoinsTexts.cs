@@ -393,6 +393,55 @@ namespace WolfArena.Server
         public const string UPI_HINT = "NAME@BANK";
         public const int UPI_MAX = 60;
         public const string SENDING = "SENDING...";
+
+        // SEND COINS on a friend's card (not in Godot): ServerApi.GiftLimits and Gift.
+        public const string GIFT_TITLE = "SEND COINS";
+        public const string GIFT_ADDED = "ONLY COINS YOU ADDED CAN BE SENT.";
+        public const string GIFT_AGAIN = "NO ANSWER FROM THE SERVER. SEND THE SAME AGAIN: THE COINS GO ONLY ONCE.";
+
+        /// <summary>How many coins can go now (`limits`: GET /v1/gift/limits' answer): what may be sent, up to what is left of the day.</summary>
+        public static long GiftCan(GDict limits) =>
+            GiftWhy(limits) != "" ? 0 : Math.Max(0, Math.Min(GiftNum(limits, "sendable"), GiftNum(limits, "left")));
+
+        /// <summary>SEND COINS' line under the friend's name: how many coins can go now, or why none can.</summary>
+        public static string GiftNote(GDict limits)
+        {
+            string why = GiftWhy(limits);
+            return why != "" ? GiftErrText(why, limits) : "YOU CAN SEND " + Coins(GiftCan(limits)) + " NOW. " + GIFT_ADDED;
+        }
+
+        public static string GiftQuestion(long n, string who) => "SEND " + Coins(n) + " TO " + who + "? SENT COINS DO NOT COME BACK.";
+
+        public static string GiftSent(long n, string who) => Coins(n) + " SENT TO " + who + ".";
+
+        /// <summary>Why a gift was not made (the server's codes: server/src/gift.js), in plain words; `data`: the answer ("until": unix ms).</summary>
+        public static string GiftErrText(string err, GDict data)
+        {
+            long until = GiftNum(data, "until");
+            string from = until > 0 ? " YOU CAN SEND FROM " + ServerApi.IstText(until) + "." : "";
+            switch (err)
+            {
+                case "new": return "A NEW ACCOUNT CANNOT SEND COINS YET." + from;
+                case "held": return "COINS YOU ADDED WAIT A WHILE BEFORE THEY CAN BE SENT." + from;
+                case "restored": return "YOUR COINS CAME TO THIS PHONE A SHORT TIME AGO." + from;
+                case "bought":
+                case "deposit": return "NOT ENOUGH COINS TO SEND. " + GIFT_ADDED;
+                case "cap": return "THAT IS MORE THAN YOU CAN STILL SEND TODAY.";
+                case "to_full": return "THIS PLAYER CANNOT GET MORE COINS TODAY.";
+                case "to": return "THIS PLAYER CANNOT GET COINS.";
+                case "nosend": return "SENDING COINS IS SWITCHED OFF FOR YOUR ACCOUNT.";
+                case "off": return ServerApi.OFF_TEXT["gift"];
+                case "amount":
+                case "op":
+                case "state": return "NOTHING WAS SENT. TRY AGAIN.";
+                case "maintenance": return ServerApi.ErrText(err, data);
+                default: return ServerApi.NoWord(err) ? GIFT_AGAIN : ServerApi.ErrText(err, data);
+            }
+        }
+
+        static string GiftWhy(GDict limits) => limits == null ? "server" : limits.Get("why") as string ?? "";
+
+        static long GiftNum(GDict d, string key) => d != null && GV.IsNum(d.Get(key)) ? GV.Int(d.Get(key)) : 0;
         public const string WITHDRAW_HOW = "Only diamonds (prizes of paid matches) can be withdrawn, not coins. We check each request and pay it by hand to your UPI ID within 7 days. TRANSACTIONS shows its state: REQUESTED, then PAID, or REJECTED with the reason (the diamonds come back).";
         public const string WITHDRAW_NEXT = "We check it and pay it by hand to this UPI ID within 7 days. TRANSACTIONS shows when it is PAID.";
 

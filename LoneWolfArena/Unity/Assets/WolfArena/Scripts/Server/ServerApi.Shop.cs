@@ -480,6 +480,58 @@ namespace WolfArena.Server
         /// The withdrawals confirmed and not said to be made yet: the UPI ID and the amount, each with its request's ID.
         readonly Dictionary<string, string> wdOps = new Dictionary<string, string>(StringComparer.Ordinal);
 
+        // ------------------------------------------------------------------ SEND COINS (not in Godot)
+
+        /// Whether SEND COINS shows on a friend's card: the server has gifts on, with them coins or rooms with an entry fee (only coins
+        /// a player added can be sent: with the money off nothing speaks of it), and this build may ask it for one.
+        public bool GiftShown() => Feature("gift") && (Feature("buy") || Feature("paid")) && ServerConfig.MaySend("POST", "/v1/gift", BaseUrl());
+
+        /// How many coins one gift can have (the server's settings: "gift_amounts").
+        public List<long> GiftAmounts()
+        {
+            var amounts = new List<long>();
+            if (Cfg.Get("gift_amounts") is List<object> all)
+            {
+                foreach (object n in all)
+                {
+                    if (IsNum(n))
+                        amounts.Add(GV.Int(n));
+                }
+            }
+            return amounts;
+        }
+
+        /// GET /v1/gift/limits: how many coins may be sent ("sendable"), what is left of the day ("left"), and why none can go now
+        /// ("why", "until").
+        public void GiftLimits(Action<ServerReply> done) => Request("GET", "/v1/gift/limits", null, r => done?.Invoke(r));
+
+        /// POST /v1/gift: `amount` coins to the player `to`. As a withdrawal (Withdraw): the gift the player confirmed has its own ID
+        /// ("op"), and the same one (this player, this amount) confirmed again carries the same ID until the server says that it made it:
+        /// one ID makes one gift at most.
+        public void Gift(string to, long amount, Action<ServerReply> done = null)
+        {
+            string what = to + "|" + GStr.Format("%d", amount);
+            if (!giftOps.TryGetValue(what, out string op))
+                giftOps[what] = op = MatchSearch.NewQ();
+            Request("POST", "/v1/gift", new GDict { ["to"] = to, ["amount"] = amount, ["op"] = op }, r =>
+            {
+                if ((r.Ok || r.Err == "op") && giftOps.TryGetValue(what, out string now) && now == op)
+                    giftOps.Remove(what);            // (made: the next one confirmed is another gift)
+                if (r.Ok)
+                {
+                    TakeCoins(r.Data);
+                    TxMs = -1;
+                    AccountChanged?.Invoke();
+                }
+                done?.Invoke(r);
+                if (!r.Ok && Unheard(r) && !SaysClosed(r.Err, r.Data))
+                    FetchMe();
+            });
+        }
+
+        /// The gifts confirmed and not said to be made yet: the player and the amount, each with its request's ID.
+        readonly Dictionary<string, string> giftOps = new Dictionary<string, string>(StringComparer.Ordinal);
+
         // ------------------------------------------------------------------ TRANSACTIONS
 
         /// GET /v1/tx: every coin change of the account with the server's short reason, and the newest UPI orders in
