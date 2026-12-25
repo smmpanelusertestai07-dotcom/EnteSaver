@@ -88,6 +88,20 @@ namespace WolfArena.App.Tests
             Assert.IsNull(entry.Menu);
             Assert.AreEqual(1f, Time.timeScale);
 
+            entry.Map.Show(true);
+            entry.AppPaused();                                   // (a call comes, or he looks at another app)
+            Assert.IsNotNull(entry.Menu, "the bots go on while he is on the phone");
+            Assert.AreEqual(0f, Time.timeScale);
+            PauseMenu open = entry.Menu;
+            entry.AppPaused();
+            Assert.AreSame(open, entry.Menu, "a second menu over the first");
+            yield return null;
+            entry.Back();
+            yield return null;
+            Assert.AreEqual(1f, Time.timeScale);
+            entry.Map.Show(false);
+            yield return new WaitForSecondsRealtime(0.2f);
+
             entry.Match.OpenPause();
             yield return null;
             entry.Menu.Quit.EmitPressed();
