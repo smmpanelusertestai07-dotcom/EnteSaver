@@ -483,7 +483,8 @@ test('a step that is cut off in the middle did not happen: the next push does al
   const real = w.env.DB.batch;
   let left = 0;
   w.env.DB.batch = function cut(list) {
-    if (left > 0 && list.length > 4 && /cup_players|cup_book/.test(String(list[1]?.sql ?? ''))) {
+    // (a step begins with its change of the cup; what only reads the cup is as long)
+    if (left > 0 && list.length > 4 && /^UPDATE cups /.test(String(list[0].sql)) && /cup_players|cup_book/.test(String(list[1].sql))) {
       left--;
       return real.call(this, [...list, this.prepare('INSERT INTO no_such_table VALUES (1)')]);
     }
