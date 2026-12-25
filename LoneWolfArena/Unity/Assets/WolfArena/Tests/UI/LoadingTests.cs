@@ -1094,16 +1094,16 @@ namespace WolfArena.UI.Tests
         public void TheBootScreenIsLoadingGds(string screen, float w, float h)
         {
             var view = Boot(new FakeBootLoads(), w, h);
-            AssertNode(view, OurBoot(Golden.Obj(Golden.Obj(L()["screens"])[screen])), screen);
+            AssertNode(view, OurBoot(Golden.Obj(Golden.Obj(L()["screens"])[screen]), w), screen);
             Assert.That(view.Art, Is.SameAs(view.Q<UiTextureRect>("KeyArt")));
             Assert.That(view.Bar, Is.SameAs(view.Q<Canvas2D>("ProgressLine")));
             Assert.That(view.Text, Is.SameAs(view.Q<Label>("ProgressText")));
         }
 
-        /// <summary>The golden boot screen with what ours has otherwise (Tools/ported_from/look.txt, THE LOADING PAGE): the progress is
-        /// water over the page's whole foot, under the words' layer; the words stand big at the lower left over it; the picture
-        /// grows dark from FOOT_DARK down.</summary>
-        static Dictionary<string, object> OurBoot(Dictionary<string, object> g)
+        /// <summary>The golden boot screen, `w` px wide, with what ours has otherwise (Tools/ported_from/look.txt, THE LOGO, THE LOADING
+        /// PAGE): the logo large in the middle, on the picture itself; the progress is water over the page's whole foot, under the
+        /// words' layer; the words stand big at the lower left over it; the picture grows dark from FOOT_DARK down.</summary>
+        static Dictionary<string, object> OurBoot(Dictionary<string, object> g, float w)
         {
             var kids = Golden.List(g["children"]);
             var words = Golden.List(GoldenNamed(g, "Content")["children"]);
@@ -1134,8 +1134,26 @@ namespace WolfArena.UI.Tests
             var stops = Golden.List(shade["offsets"]);
             Assert.That(Golden.F(stops[2]), Is.EqualTo(0.86f), "his foot");
             stops[2] = (double)Loading.FOOT_DARK;
+            Dictionary<string, object> logo = GoldenNamed(g, "BootLogo"), at = Golden.Obj(logo["props"]);
+            words.Remove(logo);
+            kids.Insert(3, logo);
+            // the numbers of a logo of 900 x 266 are (-205, 16, 205, 137) at 1280 x 720 and (-256, 16, 256, 167) at 1600 x 720
+            double form = OurLogosForm(at), wide = Whole(Math.Min(w * 0.32, 720.0 * 0.26 * form)), left = -Whole(wide / 2.0);
+            at["anchor_left"] = at["anchor_right"] = 0.5;
+            (at["offset_left"], at["offset_top"], at["offset_right"], at["offset_bottom"]) = (left, 16.0, left + wide, 16.0 + Whole(wide / form));
             return g;
         }
+
+        /// <summary>The golden logo's picture gets the size of the one that lies there; its form, width by height. The first game's is
+        /// 900 x 266, and so is a drawn one of ours; a painted one has a form of its own (tools/mark/mark.py).</summary>
+        internal static double OurLogosForm(Dictionary<string, object> props)
+        {
+            Texture2D ours = UiKit.Texture("logo.png");
+            Golden.Obj(props["texture"])["texture_size"] = new List<object> { (double)ours.width, (double)ours.height };
+            return (double)ours.width / ours.height;
+        }
+
+        static double Whole(double v) => Math.Round(v, MidpointRounding.AwayFromZero);
 
         [Test]
         public void AnOnlineSeatsCardIsTheDuelsForASeatOfOneAndSaysTheRoomsOwnRounds()
@@ -1184,12 +1202,44 @@ namespace WolfArena.UI.Tests
                 var c = Golden.Obj(o);
                 var s = Golden.List(c["screen"]);
                 var vs = new Vector2(Golden.F(s[0]), Golden.F(s[1]));
-                AssertNode(Loading.MakeLogo("BootLogo", vs), Golden.Obj(c["logo"]), "make_logo at " + vs);
+                Dictionary<string, object> logo = Golden.Obj(c["logo"]), at = Golden.Obj(logo["props"]);
+                double his = Golden.Num(at["offset_left"]), form = OurLogosForm(at), wide = Math.Min(vs.x * 0.18, vs.y * 0.12 * form);
+                at["offset_left"] = Golden.Num(at["offset_right"]) - Whole(wide);
+                at["offset_bottom"] = Golden.Num(at["offset_top"]) + Whole(wide / form);
+                if (form == 900.0 / 266.0)
+                    Assert.That(Golden.Num(at["offset_left"]), Is.EqualTo(his), "his form: his place");
+                AssertNode(Loading.MakeLogo("BootLogo", vs), logo, "make_logo at " + vs);
+            }
+        }
+
+        /// <summary>The logo of the boot page and of the login page: in the middle, a name on one line as wide as BIG_W lets it be, one
+        /// on two lines as high as BIG_H does; the picture's own form, whole pixels.</summary>
+        [TestCase(1280f, 720f, 900, 266, 410f, 121f)]
+        [TestCase(1600f, 720f, 900, 266, 512f, 151f)]
+        [TestCase(1280f, 720f, 1000, 500, 374f, 187f)]
+        [TestCase(1600f, 720f, 1000, 500, 374f, 187f)]
+        [TestCase(1280f, 960f, 1000, 500, 410f, 205f)]
+        public void TheBigLogoStandsInTheMiddleOfThePicturesSky(float w, float h, int wide, int high, float shownWide, float shownHigh)
+        {
+            var tex = new Texture2D(wide, high);
+            try
+            {
+                var lg = new UiTextureRect { Texture = tex };
+                Loading.PlaceBigLogo(lg, new Vector2(w, h));
+                Assert.That(lg.style.left.value, Is.EqualTo(Length.Percent(50f)));
+                Assert.That(lg.style.marginLeft.value.value, Is.EqualTo(-shownWide / 2f).Within(0.51f), "as far to the left as to the right");
+                Assert.That((lg.style.width.value.value, lg.style.height.value.value), Is.EqualTo((shownWide, shownHigh)));
+                Assert.That(lg.style.marginTop.value.value, Is.EqualTo((float)Math.Round(h * Loading.BIG_TOP)));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(tex);
             }
         }
 
         /// <summary>The boot screen's pictures (the key art, the logo) and the studio mark's (intro_sting.gd's
-        /// emblem.png) are the game's, at their sizes.</summary>
+        /// emblem.png) are the game's, at their sizes; the logo may have a form of its own (a painted one: tools/mark/mark.py), sharp
+        /// on a screen of 2400 x 1080 and not heavier than it needs to be.</summary>
         [Test]
         public void ThePicturesAreTheGamesCopies()
         {
@@ -1200,6 +1250,13 @@ namespace WolfArena.UI.Tests
                 var t = UiKit.Texture(pair.Key);
                 Assert.That(t, Is.Not.Null, pair.Key);
                 var size = Golden.List(pair.Value);
+                if (pair.Key == "logo.png" && t.height != Golden.I(size[1]))
+                {
+                    Assert.That((t.width, t.height), Is.LessThanOrEqualTo((1024, 512)), "a painted logo's form");
+                    Assert.That(t.width >= 2400 * Loading.BIG_W || t.height >= 1080 * Loading.BIG_H, Is.True, "sharp on a large phone: " + t.width + " x " + t.height);
+                    Assert.That(t.height, Is.LessThanOrEqualTo(512));
+                    continue;
+                }
                 Assert.That(t.width, Is.EqualTo(Golden.I(size[0])), pair.Key + " width");
                 Assert.That(t.height, Is.EqualTo(Golden.I(size[1])), pair.Key + " height");
             }
