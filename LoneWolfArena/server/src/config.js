@@ -161,8 +161,8 @@ export const ODD_WAIT_MAX = 6 * 60 * MINUTE;
 export const ORDER_GIVE_UP = 7 * DAY;
 // One cron run asks about at most ORDER_SWEEP_N orders, for at most ORDER_SWEEP_MS, and stops
 // asking after SWEEP_MISSES calls in a row that got no reply at all (TranzUPI is down: the next run
-// tries again). Free plan: few D1 queries and subrequests a run (the rooms' part uses some too).
-export const ORDER_SWEEP_N = 5;
+// tries again).
+export const ORDER_SWEEP_N = 40;
 export const ORDER_SWEEP_MS = 20 * SECOND;
 export const SWEEP_MISSES = 2;
 // A call to TranzUPI that has not answered by then has failed: the cron and the webhook (PAY_WAIT);
@@ -231,3 +231,8 @@ export const RESTORE_BODY = RESTORE_BLOB_MAX + 1024; // bytes
 export const RESTORE_FINDS_PER_IP = 3000;
 // Which accounts a phone has had (table phones): so many phones are kept for one account, its first ones.
 export const PHONES_MAX = 5;
+
+// A ban that came along with RESTORE COINS (src/accounts.js recover) is a copy of the old account's row:
+// its match_actions.report and player_bans.op begin with this word. It is no new ban, so whoever
+// counts the bans of a short time leaves it out (src/match.js checkBreaker, watch checks/matchouts.js).
+export const MOVED_BAN = 'moved:';

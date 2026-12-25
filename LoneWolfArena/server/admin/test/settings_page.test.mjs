@@ -68,6 +68,31 @@ test('COIN PACKS: a list saved before that rule: SETTINGS and HOME say that WITH
   assert.equal(need.getAttribute('href'), '#/settings?key=packs');
 });
 
+test('two pages open on SETTINGS: the older one\'s save does not undo the other\'s change; it says so and shows the value now', async () => {
+  clock.set(T0);
+  const env = adminEnv({ TEST_MODE: 'false' }, {});
+  const b = await loggedIn(env);
+  const [phone, desk] = [await openPage(env, b, '#/settings?key=features'), await openPage(env, b, '#/settings?key=features')];
+  const turn = async (page, what) => {
+    await page.press('CHANGE', row(page, 'features'));
+    const box = [...page.sheet().querySelectorAll('input[type=checkbox]')][['buy', 'paid', 'withdraw', 'gift'].indexOf(what)];
+    box.checked = !box.checked;
+    box.dispatchEvent({ type: 'change' });
+    await page.press('REVIEW');
+    await page.press('YES, SAVE');
+  };
+  const inForce = () => JSON.parse(q1(env, "SELECT v FROM config WHERE k = 'features'").v);
+  await turn(phone, 'withdraw');
+  assert.equal(inForce().withdraw, false);
+  await turn(desk, 'gift');
+  assert.deepEqual([inForce().withdraw, inForce().gift], [false, true], 'nothing of the older page was written');
+  assert.ok(!desk.sheet());
+  assert.match(desk.toast(), /NOT saved: this setting was changed since this page was loaded/);
+  // the page was loaded again by itself: the same press now changes that one switch only
+  await turn(desk, 'gift');
+  assert.deepEqual([inForce().withdraw, inForce().gift], [false, false]);
+});
+
 test('a player in a paid room: his page and the BAN sheet say that a ban does not stop that match, and what does', async () => {
   clock.set(T0);
   const env = adminEnv({ TEST_MODE: 'false' }, { signup_bonus: 0 });

@@ -81,11 +81,14 @@ export function fileHeaders(b) {
   return h;
 }
 
+const PIECE = 64 * 1024; // of a part that is cut, so many bytes at a time
+
 // Bytes start..end (inclusive) of build b into a FixedLengthStream (so the answer carries its
 // Content-Length). Whole parts are piped by the runtime itself (no script work per chunk, which
-// the free plan's 10 ms of CPU could not pay for); a part cut by the range is read whole and only
-// its slice is written. done: true once the last byte was handed over, false when the part
-// was missing or the caller went away.
+// would cost CPU for nothing); of a part cut by the range one small piece after another is read and
+// only what belongs to the range is written, so a slow phone never keeps a whole part in memory.
+// done: true once the last byte was handed over, false when the part was missing or the caller went
+// away.
 export function streamOf(env, b, start, end) {
   const { readable, writable } = new FixedLengthStream(end - start + 1);
   const done = (async () => {
@@ -100,12 +103,27 @@ export function streamOf(env, b, start, end) {
           if (!body) throw new PartError(`part ${i} of ${b.id} is missing`);
           await body.pipeTo(writable, { preventClose: true });
         } else {
-          const buf = await env.KV.get(partKey(b, i), 'arrayBuffer');
-          if (!buf) throw new PartError(`part ${i} of ${b.id} is missing`);
-          if (buf.byteLength !== bytes) throw new PartError(`part ${i} of ${b.id} has ${buf.byteLength} bytes, not ${bytes}`);
+          const body = await env.KV.get(partKey(b, i), 'stream');
+          if (!body) throw new PartError(`part ${i} of ${b.id} is missing`);
+          const r = body.getReader({ mode: 'byob' });
           const w = writable.getWriter();
-          await w.write(new Uint8Array(buf, from, to - from + 1));
-          w.releaseLock();
+          try {
+            const wanted = to === bytes - 1 ? bytes : to; // (a range to the part's end reads on until the part ends)
+            for (let at = 0; at <= wanted; ) {
+              const { value, done: ended } = await r.read(new Uint8Array(PIECE));
+              if (ended) {
+                if (at === bytes) break;
+                throw new PartError(`part ${i} of ${b.id} has ${at} bytes, not ${bytes}`);
+              }
+              const [a, z] = [Math.max(0, from - at), Math.min(value.length, to + 1 - at)];
+              if (z > a) await w.write(value.subarray(a, z));
+              at += value.length;
+              if (at > bytes) throw new PartError(`part ${i} of ${b.id} has more than ${bytes} bytes`);
+            }
+          } finally {
+            r.cancel().catch(() => {}); // (what is not wanted is not fetched)
+            w.releaseLock();
+          }
         }
       }
       await writable.close();
