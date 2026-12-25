@@ -551,7 +551,7 @@ namespace WolfArena.UI
 
         /// <summary>The test-world build with money alone: this is a test app, but a pack takes real money (CoinsTexts.RealMoneyLine),
         /// before anything is bought; no line in every other build. The PAY page has it too (CoinsBuy).</summary>
-        internal static void RealMoney(UiBox col, string name, int size)
+        internal static void RealMoney(UiBox col, string name, int size, float width = 0f)
         {
             string line = CoinsTexts.RealMoneyLine();
             if (line == "")
@@ -559,6 +559,8 @@ namespace WolfArena.UI
             var l = UiKit.Label(line, size, UiKit.BAD, "heavy");
             l.name = name;
             l.style.whiteSpace = WhiteSpace.Normal;
+            if (width > 0f)
+                l.style.width = width;              // (it wraps in a column that would grow to it)
             col.AddChild(l);
         }
 
