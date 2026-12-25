@@ -52,7 +52,6 @@ namespace WolfArena.Game.Tests.World
         double keepLastDelta;
         bool keepLights;
         double keepShare;
-        Texture2D keepSplash, standIn;
         System.Random random;
         long now;
 
@@ -66,7 +65,6 @@ namespace WolfArena.Game.Tests.World
             keepLastDelta = Effects.LastFrameDelta;
             keepLights = Effects.LightsEnabled;
             keepShare = Effects.ParticleShare;
-            keepSplash = Effects.SplashTex;
             random = new System.Random(19);
             Effects.Randf = () => (float)random.NextDouble();
             now = 1000000;
@@ -96,9 +94,6 @@ namespace WolfArena.Game.Tests.World
             Effects.LastFrameDelta = keepLastDelta;
             Effects.LightsEnabled = keepLights;
             Effects.ParticleShare = keepShare;
-            Effects.SplashTex = keepSplash;
-            if (standIn != null)
-                UnityEngine.Object.DestroyImmediate(standIn);
         }
 
         // ---------------------------------------------------------------- helpers
@@ -227,17 +222,6 @@ namespace WolfArena.Game.Tests.World
             return Effects.Mat(Col(g["albedo"]), (int)Num(g["blend_mode"]) == 1, tex, (int)Num(g["billboard_mode"]) == 1);
         }
 
-        /// The splash texture (the hud lane's copy of assets/ui/icons/v_splat.png): a stand-in of its size when the copy
-        /// is not in the project yet (hit_splash() makes nothing without it, as Godot).
-        void SplashStandIn()
-        {
-            Effects.LoadTextures();
-            if (Effects.SplashTex != null)
-                return;
-            standIn = new Texture2D(192, 192, TextureFormat.RGBA32, false) { name = "v_splat (stand-in)" };
-            Effects.SplashTex = standIn;
-        }
-
         /// A PNG's texels (RGBA, Godot's rows: the top row first).
         static Color32[] PngTexels(string path, out int width, out int height)
         {
@@ -284,8 +268,6 @@ namespace WolfArena.Game.Tests.World
                 Check(V3(hidden["x"]) == Vector3.zero && V3(hidden["y"]) == Vector3.zero && V3(hidden["z"]) == Vector3.zero,
                     "HIDDEN_HOLE: no size");
                 NearV(Effects.HIDDEN_HOLE_ORIGIN, V3(hidden["origin"]), "HIDDEN_HOLE's origin (the same in both spaces)", 0.0);
-                Check(Effects.SPLASH_POOL == (int)Num(c["SPLASH_POOL"]), "SPLASH_POOL");
-                Near(Effects.SPLASH_LIFE, Num(c["SPLASH_LIFE"]), "SPLASH_LIFE", 1e-9);
                 Check(Effects.IMPACT_GAP_MS == (int)Num(c["IMPACT_GAP_MS"]), "IMPACT_GAP_MS");
                 Near(Effects.ELIMINATED_S, Num(c["ELIMINATED_S"]), "ELIMINATED_S", 1e-9);
             });
@@ -906,16 +888,24 @@ namespace WolfArena.Game.Tests.World
                             && Nums(g["damping"]).All(d => d == 0.0) && Nums(g["angle"]).All(d => d == 0.0)
                             && (int)Num(g["emission_shape"]) == 0 && Col(g["color"]) == Color.white && Bool(g["emitting"]),
                             what + ": the settings EffectBurst simulates");
-                        Check(b.Amount == (int)Num(g["amount"]), what + ": amount " + S(b.Amount) + ", Godot's " + S((int)Num(g["amount"])));
-                        Near(b.Lifetime, Num(g["lifetime"]), what + ": lifetime", 1e-6);
-                        NearV(b.Size, MeshSize(Str(g["mesh"])), what + ": the particle " + Str(g["mesh"]), 1e-6);
-                        string material = BurstMaterial(name, i, Str(g["material"]));
-                        Check(b.Material.name == material, what + ": the material " + b.Material.name + ", wanted " + material);
+                        bool streaks = name.StartsWith("hit_spark", StringComparison.Ordinal);       // (the game's own: AHit_ThrowsStreaks)
+                        Check(b.Streaks == streaks, what + ": streaks");
+                        if (!streaks)
+                        {
+                            Check(b.Amount == (int)Num(g["amount"]), what + ": amount " + S(b.Amount) + ", Godot's " + S((int)Num(g["amount"])));
+                            Near(b.Lifetime, Num(g["lifetime"]), what + ": lifetime", 1e-6);
+                            NearV(b.Size, MeshSize(Str(g["mesh"])), what + ": the particle " + Str(g["mesh"]), 1e-6);
+                            string material = BurstMaterial(name, i, Str(g["material"]));
+                            Check(b.Material.name == material, what + ": the material " + b.Material.name + ", wanted " + material);
+                        }
                         NearV(b.GodotDirection, V3(g["direction"]), what + ": direction", 1e-5);
                         Near(EffectBurst.SPREAD, Num(g["spread"]), what + ": spread", 1e-9);
                         double[] v = Nums(g["velocity"]), sc = Nums(g["scale"]);
-                        Near(b.VelocityMin, v[0], what + ": initial_velocity_min", 1e-5);
-                        Near(b.VelocityMax, v[1], what + ": initial_velocity_max", 1e-5);
+                        if (!streaks)
+                        {
+                            Near(b.VelocityMin, v[0], what + ": initial_velocity_min", 1e-5);
+                            Near(b.VelocityMax, v[1], what + ": initial_velocity_max", 1e-5);
+                        }
                         Near(EffectBurst.SCALE_MIN, sc[0], what + ": scale_amount_min", 1e-6);
                         Near(EffectBurst.SCALE_MAX, sc[1], what + ": scale_amount_max", 1e-6);
                         NearV(b.GodotGravity, V3(g["gravity"]), what + ": gravity", 1e-6);
@@ -925,7 +915,8 @@ namespace WolfArena.Game.Tests.World
                     }
                     double[] life = Lives(r, made.Select(b => b.Node).ToList());
                     for (int i = 0; i < want.Count; i++)
-                        Freed(life[i], Num(Obj(want[i])["life_s"]), name + " burst " + S(i));
+                        Freed(life[i], name.StartsWith("hit_spark", StringComparison.Ordinal) ? Effects.STREAK_S + 0.2 : Num(Obj(want[i])["life_s"]),
+                            name + " burst " + S(i));
                     r.Tick(DT);
                     Check(r.Bursts.Count == first, name + ": the runner let its bursts go");
                 }
@@ -1158,25 +1149,20 @@ namespace WolfArena.Game.Tests.World
 
         // ---------------------------------------------------------------- the hit splash
 
+        /// The player's own hit is a soft round glow and no red blot: marigold on a body, vermilion on a head, 25 to 55 cm wide in an
+        /// eighth of a second, over everything (as the Godot game's sprite), one of eight sprites in turn: a shotgun has as many pellets.
         [Test]
-        public void HitSplash_IsGodots([Values] bool kept)
+        public void HitSplash_IsAGlow([Values] bool kept)
         {
-            Dictionary<string, object> s = Obj(Golden["splash"]);
-            Dictionary<string, object> sprite = Obj(s["sprite"]);
-            if (Resources.Load<Texture2D>(Effects.SplashTexture) == null)
-            {
-                Effects.SplashTex = null;
-                Effects.HitSplash(ctx.transform, Vector3.zero);
-                Assert.AreEqual(0, Runner.transform.childCount, "no splash texture: no splash (Godot returns too)");
-            }
-            SplashStandIn();
+            Dictionary<string, object> sprite = Obj(Obj(Golden["splash"])["sprite"]);
+            Assert.That(WolfArena.Core.Rules.Combat.Weapons.DEFS.Values.Max(w => w.Pellets), Is.LessThanOrEqualTo(Effects.SPLASH_POOL), "a sprite for each pellet of a shot");
             EffectsRunner r = RunnerThat(kept);
             All(() =>
             {
-                // the pool: six splashes, the sprite each uses (by its place)
+                // the pool: two more splashes than sprites, the sprite each uses (by its place)
                 var used = new List<GameObject>();
                 var order = new List<int>();
-                for (int i = 0; i < 6; i++)
+                for (int i = 0; i < Effects.SPLASH_POOL + 2; i++)
                 {
                     Vector3 at = U(0.1f * i, 1.2f, -4f);
                     Effects.HitSplash(ctx.transform, at, i % 2 == 1);
@@ -1191,60 +1177,127 @@ namespace WolfArena.Game.Tests.World
                         used.Add(sp);
                     order.Add(used.IndexOf(sp));
                 }
-                List<int> want = Arr(s["pool_order"]).Select(x => (int)Num(x)).ToList();
-                Check(order.SequenceEqual(want), "the sprites in turn: [" + string.Join(", ", order) + "], Godot's ["
-                    + string.Join(", ", want) + "]");
-                Check(used.Count == (int)Num(s["sprites"]), "SPLASH_POOL sprites");
-                // the sprite: 192 px x pixel_size (0.3 m), a billboard, unshaded, no depth test, after the other
-                // transparent surfaces (render_priority 2), mixed, no shadow
-                GameObject s0 = used[0];
-                MeshRenderer mr = s0.GetComponent<MeshRenderer>();
+                Check(order.SequenceEqual(Enumerable.Range(0, Effects.SPLASH_POOL + 2).Select(i => i % Effects.SPLASH_POOL)), "the sprites in turn: ["
+                    + string.Join(", ", order) + "]");
+                // the sprite: a billboard, unshaded, no depth test, after the other transparent surfaces (render_priority 2), mixed, no
+                // shadow, as Godot's; its picture is the glow, white, so that its colour is the hit's
+                MeshRenderer mr = used[0].GetComponent<MeshRenderer>();
                 Material m = mr.sharedMaterial;
-                double side = Num(sprite["pixel_size"]) * Num(Arr(sprite["texture_size"])[0]);
-                Near(s0.GetComponent<MeshFilter>().sharedMesh.bounds.size.x, side, "the sprite's size", 2e-3);
-                Check(Num(sprite["billboard"]) == 1 && m.GetFloat("_Billboard") > 0.5f, "a billboard");
+                Check(m.GetTexture("_BaseMap") == Effects.GlowTex && Effects.GlowTex != null, "the glow's picture");
+                Check(Num(sprite["billboard"]) == 1 && m.GetFloat("_Billboard") == 1f, "a billboard");
                 Check(!Bool(sprite["shaded"]) && m.shader.name == "WolfArena/World Effect", "unshaded");
                 Check(Bool(sprite["no_depth_test"]) && (int)m.GetFloat("_ZTest") == (int)CompareFunction.Always, "no depth test");
                 Check(m.renderQueue == (int)RenderQueue.Transparent + (int)Num(sprite["render_priority"]), "render_priority 2");
                 Check(Bool(sprite["transparent"]) && !Effects.Adds(m), "mixed (alpha)");
-                Check(Bool(sprite["double_sided"]) && Bool(sprite["centered"]) && Nums(sprite["offset"]).All(d => d == 0.0)
-                    && (int)Num(sprite["alpha_cut"]) == 0, "both faces, centred, no alpha cut");
-                Check(mr.shadowCastingMode == ShadowCastingMode.Off && s0.layer == LayerOf(sprite["layers"]), "no shadow, the layer");
-            });
-            // the tween of one fresh splash, body and head
-            All(() =>
-            {
-                foreach (string kind in new[] { "body", "head" })
+                Check(mr.shadowCastingMode == ShadowCastingMode.Off && used[0].layer == LayerOf(sprite["layers"]), "no shadow, the layer");
+                // body and head, from the first to the last (the runner's steps are 1 ms)
+                foreach (bool head in new[] { false, true })
                 {
-                    foreach (EffectsRunner old in UnityEngine.Object.FindObjectsByType<EffectsRunner>(FindObjectsInactive.Include,
-                        FindObjectsSortMode.None))
-                    {
-                        old.Release();
-                        UnityEngine.Object.DestroyImmediate(old.gameObject);
-                    }
-                    EffectsRunner fresh = RunnerThat(kept);
-                    Effects.HitSplash(ctx.transform, U(0f, 1.2f, -4f), kind == "head");
-                    GameObject sp = fresh.transform.Cast<Transform>().First(c => c.name == "HitSplash").gameObject;
-                    int frame = 0;
-                    foreach (object e in Arr(Obj(s["tween"])[kind]))
-                    {
-                        List<object> a = Arr(e);
-                        double t = Num(a[0]);
-                        while (frame * 0.001 < t - 1e-9)
-                        {
-                            fresh.Tick(DT);
-                            frame++;
-                        }
-                        string what = kind + " at " + S(t) + " s";
-                        Near(sp.transform.lossyScale.x, V3(a[1]).x, what + ": the scale", 1e-4);
-                        Color want = Col(a[2]), got = Effects.Modulate(sp);
-                        Check(Math.Abs(got.r - want.r) < 1e-5 && Math.Abs(got.g - want.g) < 1e-5 && Math.Abs(got.b - want.b) < 1e-5,
-                            what + ": the colour");
-                        Near(got.a, want.a, what + ": the alpha", 1e-4);
-                        Check(sp.activeSelf == Bool(a[3]), what + ": shown " + (sp.activeSelf ? "yes" : "no"));
-                    }
+                    Vector3 at = U(head ? 3f : 2f, 1.2f, -4f);
+                    Effects.HitSplash(ctx.transform, at, head);
+                    GameObject sp = used.First(u => (u.transform.position - at).magnitude < 1e-5f);
+                    float Wide() => sp.GetComponent<MeshFilter>().sharedMesh.bounds.size.x * sp.transform.lossyScale.x;
+                    Color c = Effects.Modulate(sp), want = head ? Effects.HEAD_EDGE : Effects.HIT_EDGE;
+                    Near(Wide(), 0.25, "its first width", 1e-4);
+                    Check(sp.activeSelf && Mathf.Abs(c.r - want.r) + Mathf.Abs(c.g - want.g) + Mathf.Abs(c.b - want.b) < 1e-4f && c.a == 1f, "its colour " + c);
+                    for (int f = 0; f < 60; f++)
+                        r.Tick(DT);
+                    Near(Wide(), 0.25 + 0.3 * 0.75, "half way", 5e-3);
+                    Near(Effects.Modulate(sp).a, 0.5, "half of it is left", 0.02);
+                    for (int f = 0; f < 59; f++)
+                        r.Tick(DT);
+                    Check(sp.activeSelf, "seen to its end");
+                    Near(Wide(), 0.55, "its last width", 5e-3);
+                    for (int f = 0; f < 3; f++)
+                        r.Tick(DT);
+                    Check(!sp.activeSelf, "gone after 0.12 s");
                 }
             });
+        }
+
+        /// A hit on somebody throws long bright streaks and no small red bits: eight off a body with a marigold edge, twelve off a head with
+        /// a vermilion one, both with a cream middle, drawn over the picture and not added to it; on LOW, which draws half of a burst, five
+        /// of them at least. Only the player's own hit has the glow.
+        [Test]
+        public void AHit_ThrowsStreaks([Values] bool kept)
+        {
+            EffectsRunner r = RunnerThat(kept);
+            All(() =>
+            {
+                foreach (double share in new[] { 1.0, 0.5 })
+                    foreach (bool head in new[] { false, true })
+                    {
+                        Effects.ParticleShare = share;
+                        string what = (head ? "a head's" : "a body's") + " at " + S(share);
+                        int first = r.Bursts.Count;
+                        Effects.HitSpark(ctx.transform, U(0f, 1.3f, -5f), U(0f, 0f, 1f), head, false);
+                        Check(r.Bursts.Count == first + 1 && !r.SplashSprites.Any(s => s.activeSelf), what + ": one burst, no glow");
+                        EffectBurst b = r.Bursts[first];
+                        Check(b.Streaks && !b.Puffs && b.Amount == (share == 1.0 ? head ? 12 : 8 : head ? 6 : 5), what + ": " + S(b.Amount) + " streaks");
+                        Check(b.Size == new Vector3(0.012f, 0.16f, 0.012f) && b.Lifetime == 0.18 && b.VelocityMax == 5f, what + ": thin, long, fast, short");
+                        Material m = b.Material;
+                        Vector4 core = m.GetVector("_BaseColor"), edge = m.GetVector("_Modulate");
+                        Color want = head ? Effects.HEAD_EDGE : Effects.HIT_EDGE;
+                        Check(!Effects.Adds(m) && m.GetFloat("_Billboard") == 5f && (int)m.GetFloat("_ZTest") == (int)CompareFunction.LessEqual, what + ": drawn over, behind walls not");
+                        Check((core - (Vector4)Effects.STREAK_CORE).magnitude < 1e-5f && (edge - (Vector4)want).magnitude < 1e-5f, what + ": its colours " + core + " " + edge);
+                        // every streak lies along its way, its corners on its middle line, and it burns down
+                        var at = new List<Vector3>();
+                        var way = new List<Vector2>();
+                        float Longest()
+                        {
+                            float longest = 0f;
+                            b.Mesh.GetVertices(at);
+                            b.Mesh.GetUVs(1, way);
+                            for (int i = 0; i < b.Amount; i++)
+                            {
+                                Vector3 fly = GodotVec.ToUnity(b.GodotVelocity(i)).normalized, middle = GodotVec.ToUnity(b.GodotPosition(i));
+                                for (int c = i * 8; c < i * 8 + 8; c++)
+                                {
+                                    Check((EffectBurst.WayOf(way[c]) - fly).magnitude < 1e-3f, what + ": streak " + S(i) + " knows its way");
+                                    Check(Vector3.Cross(at[c] - middle, fly).magnitude < 1e-4f, what + ": streak " + S(i) + " lies along it");
+                                    longest = Mathf.Max(longest, 2f * (at[c] - middle).magnitude);
+                                }
+                                Check(b.Mesh.bounds.Contains(middle), what + ": inside its bounds");
+                            }
+                            return longest;
+                        }
+                        float new_ = Longest();
+                        for (int f = 0; f < 120; f++)
+                            r.Tick(DT);
+                        float old = Longest();
+                        Check(new_ > 0.096f && new_ < 0.2f && old < 0.7f * new_, what + ": " + S(new_) + " m long at first, then " + S(old));
+                        for (int f = 0; f < 70; f++)
+                            r.Tick(DT);
+                        Check(!b.Showing, what + ": over");
+                        for (int f = 0; f < 220; f++)
+                            r.Tick(DT);
+                    }
+                Effects.ParticleShare = 1.0;
+                Effects.HitSpark(ctx.transform, U(0f, 1.3f, -5f), U(0f, 0f, 1f), false, true);
+                Check(r.SplashSprites.Count(s => s.activeSelf) == 1, "the player's own hit has its glow");
+            });
+        }
+
+        /// Every direction comes back out of the two numbers a streak's corner has for it; and the program opens them and turns the
+        /// strip to the camera as counted on, never thinner than two lines of a picture 960 high.
+        [Test]
+        public void TheStreaksProgram_KnowsTheirWay()
+        {
+            var rng = new System.Random(5);
+            for (int i = 0; i < 2000; i++)
+            {
+                var d = new Vector3((float)rng.NextDouble() * 2f - 1f, (float)rng.NextDouble() * 2f - 1f, i % 9 == 0 ? 0f : (float)rng.NextDouble() * 2f - 1f);
+                if (d.magnitude < 0.01f)
+                    continue;
+                Assert.That((EffectBurst.WayOf(EffectBurst.Way(d)) - d.normalized).magnitude, Is.LessThan(1e-4f), d.ToString("F4"));
+            }
+            foreach (Vector3 d in new[] { Vector3.up, Vector3.down, Vector3.left, Vector3.right, Vector3.forward, Vector3.back })
+                Assert.That((EffectBurst.WayOf(EffectBurst.Way(d)) - d).magnitude, Is.LessThan(1e-5f), d.ToString());
+            string text = File.ReadAllText(Path.Combine(Application.dataPath, "WolfArena/Shaders/Resources/WorldEffect.shader"));
+            Assert.That(text, Does.Contain("float3 way = float3(input.puff, 1.0 - abs(input.puff.x) - abs(input.puff.y));"));
+            Assert.That(text, Does.Contain("way.xy = (1.0 - abs(way.yx)) * float2(way.x < 0.0 ? -1.0 : 1.0, way.y < 0.0 ? -1.0 : 1.0);"));
+            Assert.That(text, Does.Contain("max(" + Effects.STREAK_WIDE.ToString("0.000", CultureInfo.InvariantCulture) + ", "
+                + Effects.STREAK_LEAST_PX.ToString("0.0", CultureInfo.InvariantCulture) + " * px)"), "how wide");
         }
 
         // ---------------------------------------------------------------- explosion, impact_kind, warm_up
@@ -1380,7 +1433,7 @@ namespace WolfArena.Game.Tests.World
         public void WarmUp_IsGodots()
         {
             Dictionary<string, object> w = Obj(Golden["warm_up"]);
-            SplashStandIn();
+            Effects.LoadTextures();
             EffectsRunner r = Runner;
             List<GameObject> first = Nodes(r);
             Effects.WarmUp(ctx.transform);
@@ -1468,19 +1521,17 @@ namespace WolfArena.Game.Tests.World
         public void EffectShader_IsGodotsFrame()
         {
             Dictionary<string, object> frame = Obj(Golden["frame"]);
-            string splashPng = Path.Combine(Application.dataPath, "WolfArena/Resources/" + Effects.SplashTexture + ".png");
+            string splashPng = Path.Combine(Application.dataPath, "WolfArena/Resources/Art/Hud/v_splat.png");
             int sw = 0, sh = 0;
             Color32[] splash = File.Exists(splashPng) ? PngTexels(splashPng, out sw, out sh) : null;
-            // the port's ball and its splash sprite at their start
+            // the port's ball at its start; the program's sums for a sprite with Godot's splash on it (the game's own hit is a glow)
             EffectsRunner r = Runner;
             Effects.Explosion(ctx.transform, Vector3.zero);
             GameObject ball = r.transform.Cast<Transform>().First(c => c.name == "Fireball").gameObject;
             Color ballModulate = Effects.Modulate(ball);
-            SplashStandIn();
             Effects.HitSplash(ctx.transform, Vector3.zero, false);
             GameObject sp = r.transform.Cast<Transform>().First(c => c.name == "HitSplash").gameObject;
             Material splashMat = sp.GetComponent<MeshRenderer>().sharedMaterial;
-            Color splashModulate = Effects.Modulate(sp);
             var problems = new List<string>();
             int compared = 0, exact = 0, worst = 0, pngTexels = 0, godotTexels = 0;
             foreach (string name in Keys(frame))
@@ -1489,7 +1540,7 @@ namespace WolfArena.Game.Tests.World
                 string key = Str(p["material"]);
                 bool sprite = key == "Sprite3D";
                 Material m = sprite ? splashMat : PortMaterial(key);
-                Color modulate = sprite ? splashModulate : name.StartsWith("fireball", StringComparison.Ordinal) ? ballModulate : Color.white;
+                Color modulate = sprite ? Col(p["modulate"]) : name.StartsWith("fireball", StringComparison.Ordinal) ? ballModulate : Color.white;
                 Color godotModulate = Col(p["modulate"]);
                 if (Math.Abs(modulate.r - godotModulate.r) > 1e-5 || Math.Abs(modulate.g - godotModulate.g) > 1e-5
                     || Math.Abs(modulate.b - godotModulate.b) > 1e-5 || Math.Abs(modulate.a - godotModulate.a) > 1e-5)

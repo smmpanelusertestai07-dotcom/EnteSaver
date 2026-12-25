@@ -304,7 +304,7 @@ namespace WolfArena.Game.Tests.World
             var puff = new List<Vector2>();
             foreach (EffectBurst b in r.Bursts)
             {
-                b.Mesh.GetUVs(1, puff);                 // (a box's corners are where they are; a puff's reach out from its middle)
+                b.Mesh.GetUVs(1, puff);                 // (a box's corners are where they are; a puff's reach out from its middle, a streak's too)
                 Vector3[] all = b.Mesh.vertices;
                 Array.Resize(ref all, b.Amount * 8);
                 vertices.Add(all);
@@ -313,7 +313,7 @@ namespace WolfArena.Game.Tests.World
                 Vector3 low = Vector3.positiveInfinity, high = Vector3.negativeInfinity;
                 for (int v = 0; v < all.Length; v++)
                 {
-                    Vector3 reach = Vector3.one * (b.Puffs ? puff[v].x : 0f);
+                    Vector3 reach = Vector3.one * (b.Puffs ? puff[v].x : b.Streaks ? EffectBurst.STREAK_REACH : 0f);
                     low = Vector3.Min(low, all[v] - reach);
                     high = Vector3.Max(high, all[v] + reach);
                 }

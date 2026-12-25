@@ -220,7 +220,7 @@ namespace WolfArena.Game
                 for (int i = 0; i < BurstsReady[k]; i++)
                     PutBy(k, NewBurst(k));
             }
-            while (Splash.Count < Effects.SPLASH_POOL && Effects.SplashTex != null)
+            while (Splash.Count < Effects.SPLASH_POOL && Effects.GlowTex != null)
                 Effects.NewSplash(this);
         }
 

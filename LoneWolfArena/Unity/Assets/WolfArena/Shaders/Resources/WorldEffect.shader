@@ -24,6 +24,9 @@
 // TRAILS (_Billboard 4, the game's own: Effects.Tracer): a bullet's strip along the model's Z, turned to the camera about it, some
 // lines of the picture wide however far it is (Effects.TrailDrawn is its C# twin), _BaseColor in its middle and _Modulate at its
 // edges, thin where it begins; the length of the model's X says how much of it shows.
+// STREAKS (_Billboard 5, the game's own: a hit's sparks, EffectBurst.cs): a burst's strips along the way each of them flies, turned to
+// the camera about it as a trail is and coloured as one; every corner stands on its strip's middle line and has that way in TEXCOORD1
+// (EffectBurst.Way), and is moved out by half the strip's width: 1.2 cm, never less than two lines of a picture 960 high.
 // Ported from the Godot Engine (scene/resources/material.cpp, BaseMaterial3D's billboard code), MIT: Copyright (c)
 // 2014-present Godot Engine contributors (see AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. The
 // notice ships with the game (Assets/WolfArena/Licences.txt, "Godot Engine").
@@ -35,7 +38,7 @@ Shader "WolfArena/World Effect"
         _BaseColor ("Albedo (sRGB, as written)", Vector) = (1, 1, 1, 1)
         _BaseMap ("Albedo texture (sRGB)", 2D) = "white" {}
         _Modulate ("Instance colour (sRGB) and transparency", Vector) = (1, 1, 1, 1)
-        _Billboard ("Billboard, keeping the scale (1), a burst's puffs (2), a flash (3), a trail (4)", Float) = 0
+        _Billboard ("Billboard, keeping the scale (1), a burst's puffs (2), a flash (3), a trail (4), a burst's streaks (5)", Float) = 0
         _SrcBlend ("Colour source blend", Float) = 5
         _DstBlend ("Colour destination blend", Float) = 1
         _SrcBlendA ("Alpha source blend", Float) = 5
@@ -94,7 +97,21 @@ Shader "WolfArena/World Effect"
             {
                 Varyings output;
                 output.left = input.puff.y;
-                if (_Billboard > 3.5)
+                if (_Billboard > 4.5)
+                {
+                    float3 way = float3(input.puff, 1.0 - abs(input.puff.x) - abs(input.puff.y));
+                    if (way.z < 0.0)
+                        way.xy = (1.0 - abs(way.yx)) * float2(way.x < 0.0 ? -1.0 : 1.0, way.y < 0.0 ? -1.0 : 1.0);
+                    float3 positionVS = TransformWorldToView(TransformObjectToWorld(input.positionOS.xyz));
+                    float3 side = cross(mul((float3x3)UNITY_MATRIX_V, way), positionVS);
+                    side *= rsqrt(max(dot(side, side), 1e-6));
+                    float px = 2.0 * max(-positionVS.z, 0.0) / (abs(UNITY_MATRIX_P._m11) * 960.0);
+                    positionVS += side * ((input.uv.x - 0.5) * max(0.012, 2.0 * px));       // (Effects.STREAK_WIDE, STREAK_LEAST_PX)
+                    output.left = 1.0;
+                    output.positionWS = mul(UNITY_MATRIX_I_V, float4(positionVS, 1.0)).xyz;
+                    output.positionCS = TransformWViewToHClip(positionVS);
+                }
+                else if (_Billboard > 3.5)
                 {
                     // from a to b; what is nearer than 0.4 m, or behind the camera, is cut off
                     float3 a = TransformWorldToView(TransformObjectToWorld(float3(0.0, 0.0, -0.5)));

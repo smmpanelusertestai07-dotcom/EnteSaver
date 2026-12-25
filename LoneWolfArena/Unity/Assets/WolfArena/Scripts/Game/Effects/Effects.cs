@@ -64,8 +64,12 @@ namespace WolfArena.Game
         /// HIDDEN_HOLE: an empty slot, no size, far below (Transform3D(ZERO, ZERO, ZERO, (0, -1000, 0))).
         public static readonly Vector3 HIDDEN_HOLE_ORIGIN = new Vector3(0f, -1000f, 0f);
         /// The player's hit splash (round 8): a few red splat sprites reused in turn, never made per hit.
-        public const int SPLASH_POOL = 4;
-        public const double SPLASH_LIFE = 0.25;
+        /// The player's own hit: a soft round glow where the bullet landed, for SPLASH_LIFE s, so wide at its first and its last (m); as
+        /// many at once as a shotgun has pellets on somebody (OWN: the Godot game's is a small red blot, four at once, for 0.25 s).
+        public const int SPLASH_POOL = 8;
+        public const double SPLASH_LIFE = 0.12;
+        public const float SPLASH_FROM = 0.25f, SPLASH_TO = 0.55f;
+        const float SPLASH_QUAD = 0.3f;
         public const int IMPACT_GAP_MS = 70;
 
         /// What the shield wall's bags throw about, the game's own (Tools/ported_from/own_look.txt; the Godot game's wall threw
@@ -93,10 +97,9 @@ namespace WolfArena.Game
         /// assets/ui/icons/v_splat.png, which hud.gd draws too: Art/Hud). The shader of _mat's materials.
         public const string MuzzleTexture = "Art/Textures/muzzle_flash";
         public const string GlowTexture = "Art/Textures/glow";
-        public const string SplashTexture = "Art/Hud/v_splat";
         public const string EffectShader = "WorldEffect";
 
-        public static Texture2D MuzzleTex, GlowTex, SplashTex;
+        public static Texture2D MuzzleTex, GlowTex;
         public static bool LightsEnabled = true;
         /// Share of each burst's particles that are made (they are CPU-simulated), see Configure().
         public static double ParticleShare = 1.0;
@@ -124,6 +127,7 @@ namespace WolfArena.Game
         // the same materials by what a call of Mat gives (its key text is new strings: made once a material, not at each spark)
         static readonly Dictionary<Look, Material> looks = new Dictionary<Look, Material>();
         static readonly Dictionary<Look, Material> puffLooks = new Dictionary<Look, Material>();
+        static readonly Dictionary<Look, Material> streakLooks = new Dictionary<Look, Material>();
         static readonly Dictionary<Vector3, Mesh> boxes = new Dictionary<Vector3, Mesh>();
         static readonly Dictionary<Vector2, Mesh> quads = new Dictionary<Vector2, Mesh>();
         static readonly List<EffectsRunner> runners = new List<EffectsRunner>();
@@ -214,6 +218,20 @@ namespace WolfArena.Game
 
         public const string PUFFS = "|puffs";
 
+        /// The material of a burst of streaks (EffectBurst.Streaks), one for each colour of their edge: drawn over the picture, as a trail.
+        public static Material StreakMat(Color edge)
+        {
+            var look = new Look(edge, false, null, false);
+            if (!streakLooks.TryGetValue(look, out Material m) || m == null)
+            {
+                streakLooks[look] = m = NewMaterial(MatKey(edge, false, null, false) + STREAKS, STREAK_CORE, false, null, 5f);
+                m.SetVector(ModulateId, new Vector4(edge.r, edge.g, edge.b, 1f));
+            }
+            return m;
+        }
+
+        public const string STREAKS = "|streaks";
+
         /// Metres before the camera: a puff nearer than the first is not drawn, one farther than the second is whole
         /// (WorldEffect.shader): dust that flies past the camera never covers the picture.
         public const float PUFF_NEAR_NONE = 0.6f, PUFF_NEAR_ALL = 1.5f;
@@ -255,8 +273,6 @@ namespace WolfArena.Game
                 return "res://assets/textures/muzzle_flash.png";
             if (tex == GlowTex)
                 return "res://assets/textures/glow.png";
-            if (tex == SplashTex)
-                return "res://assets/ui/icons/v_splat.png";
             return tex.name;
         }
 
@@ -374,8 +390,6 @@ namespace WolfArena.Game
                 MuzzleTex = Resources.Load<Texture2D>(MuzzleTexture);
             if (GlowTex == null)
                 GlowTex = Resources.Load<Texture2D>(GlowTexture);
-            if (SplashTex == null)
-                SplashTex = Resources.Load<Texture2D>(SplashTexture);
         }
 
         /// A child of the runner with a mesh and a material (a MeshInstance3D: Godot's default visual layer 1, no shadow).
@@ -644,19 +658,23 @@ namespace WolfArena.Game
         /// size x size x 3 size, life seconds (a double, as GDScript's float: the burst's end compares its age with
         /// it), freed 0.2 s after. pos and normal in Unity space. adds: the colour is light added to the picture, as all of
         /// Godot's; else it is drawn over it. puffs: soft round puffs as big as the boxes are long (dust, smoke, fire). wide:
-        /// they start all over an upright plane of this half size and not at pos (EffectBurst.GodotWide, in Unity space).
+        /// they start all over an upright plane of this half size and not at pos (EffectBurst.GodotWide, in Unity space). length: streaks
+        /// so long along their way and size thick, bright in their middle and of this colour at their edge (EffectBurst.Streaks). least:
+        /// so many of them on LOW too.
         public static EffectBurst Burst(EffectsRunner parent, Vector3 pos, Vector3 normal, Color color, int amount,
-            float speed, float size, double life, float gravity = -9.0f, bool adds = true, bool puffs = false, Vector3 wide = default)
+            float speed, float size, double life, float gravity = -9.0f, bool adds = true, bool puffs = false, Vector3 wide = default,
+            float length = 0f, int least = 2)
         {
-            int n = Math.Max((int)Math.Round(amount * ParticleShare, MidpointRounding.AwayFromZero), 2);
-            Vector3 at = GodotVec.ToGodot(pos), dir = GodotVec.ToGodot(normal), box = new Vector3(size, size, size * 3.0f);
-            Material mat = puffs ? PuffMat(color, adds) : Mat(color, adds);
+            int n = Math.Max((int)Math.Round(amount * ParticleShare, MidpointRounding.AwayFromZero), least);
+            bool streaks = length > 0f;
+            Vector3 at = GodotVec.ToGodot(pos), dir = GodotVec.ToGodot(normal), box = streaks ? new Vector3(size, length, size) : new Vector3(size, size, size * 3.0f);
+            Material mat = streaks ? StreakMat(color) : puffs ? PuffMat(color, adds) : Mat(color, adds);
             Vector3 from = GodotVec.ToGodot(wide);
             EffectBurst b = parent.TakeBurst(n);
             if (b != null)
-                b.Again(at, dir, mat, n, speed * 0.5f, speed, box, life, gravity, at, puffs, from);
+                b.Again(at, dir, mat, n, speed * 0.5f, speed, box, life, gravity, at, puffs, from, streaks);
             else
-                b = new EffectBurst(parent.transform, at, dir, mat, n, speed * 0.5f, speed, box, life, gravity, at, puffs, from);
+                b = new EffectBurst(parent.transform, at, dir, mat, n, speed * 0.5f, speed, box, life, gravity, at, puffs, from, streaks);
             AddBurst(parent, b);
             return b;
         }
@@ -989,8 +1007,19 @@ namespace WolfArena.Game
 
         // ------------------------------------------------------------------ hits, shields, explosions
 
-        /// hit_spark(): red sparks off a body, yellow off a head; when the player shot (ctx is the Player) also its hit
-        /// splash.
+        /// A hit on somebody throws streaks of light: how many off a body and off a head, and at least so many on LOW, which draws
+        /// half of a burst; how thick (never thinner than so many lines of a picture 960 lines high: WorldEffect.shader) and how long one
+        /// is (m), how fast the fastest flies (m/s), and how long they are seen (s).
+        public const int HIT_STREAKS = 8, HEAD_STREAKS = 12, HIT_LEAST = 5;
+        public const float STREAK_WIDE = 0.012f, STREAK_LEAST_PX = 2f, STREAK_LONG = 0.16f, STREAK_SPEED = 5f;
+        public const double STREAK_S = 0.18;
+        /// Their bright middle, and their edge off a body and off a head; a hit's glow has the edge's colour.
+        public static readonly Color STREAK_CORE = new Color(1f, 241f / 255f, 208f / 255f), HIT_EDGE = new Color(240f / 255f, 162f / 255f, 28f / 255f),
+            HEAD_EDGE = new Color(232f / 255f, 69f / 255f, 44f / 255f);
+
+        /// hit_spark(): streaks off a body, marigold, and more of them off a head, vermilion, drawn over the picture so that they show on
+        /// a pale shirt as on a dark container; when the player shot (ctx is the Player) also its hit splash. (The Godot game: six
+        /// small red boxes, ten yellow ones off a head, light added to the picture: Tools/ported_from/own_look.txt.)
         public static void HitSpark(Component ctx, Vector3 pos, Vector3 normal, bool headshot) =>
             HitSpark(ctx, pos, normal, headshot, ctx is Player);
 
@@ -1001,14 +1030,14 @@ namespace WolfArena.Game
             EffectsRunner parent = Scene(ctx);
             if (parent == null)
                 return;
-            Color c = !headshot ? new Color(1.0f, 0.25f, 0.2f, 1f) : new Color(1.0f, 0.9f, 0.3f, 1f);
-            Burst(parent, pos, normal, c, headshot ? 10 : 6, 3.5f, 0.03f, 0.25);
+            Burst(parent, pos, normal, headshot ? HEAD_EDGE : HIT_EDGE, headshot ? HEAD_STREAKS : HIT_STREAKS, STREAK_SPEED, STREAK_WIDE, STREAK_S,
+                adds: false, length: STREAK_LONG, least: HIT_LEAST);
             if (byPlayer)
                 HitSplash(ctx, pos, headshot);
         }
 
-        /// hit_splash(): the player's hit, a small red splash where the bullet landed (one of SPLASH_POOL sprites in
-        /// turn: grows and fades in SPLASH_LIFE s, drawn over the body so it reads at range). Godot's tween on a sprite
+        /// hit_splash(): the player's hit, a glow where the bullet landed, marigold on a body and vermilion on a head (one of SPLASH_POOL
+        /// sprites in turn: grows and fades in SPLASH_LIFE s, drawn over the body so it reads at range). Godot's tween on a sprite
         /// takes its start scale and alpha at its first step and sets only the scale and the modulate's alpha
         /// ("modulate:a"). A splash on a sprite whose tween still runs (more than SPLASH_POOL splashes within
         /// SPLASH_LIFE: the pellets of a blast) first kills that tween (effects.gd hit_splash, cba9c5a and 16bbdca: "A
@@ -1021,7 +1050,7 @@ namespace WolfArena.Game
             if (parent == null)
                 return;
             LoadTextures();
-            if (SplashTex == null)
+            if (GlowTex == null)
                 return;
             parent.Splash.RemoveAll(s => s == null);
             GameObject sp;
@@ -1036,11 +1065,10 @@ namespace WolfArena.Game
             // rotation.z = randf() * TAU (the billboard draws no roll)
             sp.transform.localRotation = Quaternion.AngleAxis(-Randf() * 360f, Vector3.forward);
             sp.SetActive(true);
-            float k = headshot ? 1.25f : 1f;
-            sp.transform.localScale = Vector3.one * (0.5f * k);
-            SetModulate(sp, headshot ? new Color(1.0f, 0.12f, 0.08f, 0.95f) : new Color(0.92f, 0.1f, 0.08f, 0.9f));
+            sp.transform.localScale = Vector3.one * (SPLASH_FROM / SPLASH_QUAD);
+            SetModulate(sp, headshot ? HEAD_EDGE : HIT_EDGE);
             EffectsRunner.Tween grow = parent.SplashTweens[sp];
-            grow.To = 1.15f * k;
+            grow.To = SPLASH_TO / SPLASH_QUAD;
             parent.Run(grow);
         }
 
@@ -1073,7 +1101,7 @@ namespace WolfArena.Game
         static Mesh SplashQuad()
         {
             if (splashQuad == null)
-                splashQuad = QuadMesh(new Vector2(0.3f, 0.3f));       // 192 px x pixel_size 0.3 / 192
+                splashQuad = QuadMesh(new Vector2(SPLASH_QUAD, SPLASH_QUAD));
             return splashQuad;
         }
 
@@ -1090,8 +1118,8 @@ namespace WolfArena.Game
                 splashMat.SetFloat("_ZTest", (float)CompareFunction.Always);
                 splashMat.renderQueue = (int)RenderQueue.Transparent + 2;
             }
-            if (splashMat.GetTexture("_BaseMap") != SplashTex)
-                splashMat.SetTexture("_BaseMap", SplashTex);
+            if (splashMat.GetTexture("_BaseMap") != GlowTex)
+                splashMat.SetTexture("_BaseMap", GlowTex);
             return splashMat;
         }
 
