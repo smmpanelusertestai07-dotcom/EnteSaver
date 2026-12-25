@@ -42,7 +42,7 @@
 // fades on the phones too (7305756: Explosion).
 // Engine routines the port computes as Godot does: Color::to_html (core/math/color.cpp: ToHtml), Image::set_pixel's
 // 8-bit conversion and the RGBA8 mipmaps of Image::generate_mipmaps (core/io/image.cpp: HoleTextureBytes), a
-// CPUParticles3D's first update when it is added (scene/3d/cpu_particles_3d.cpp: AddBurst); the tracer's and the
+// CPUParticles3D's first update when it is added (scene/3d/cpu_particles_3d.cpp: AddBurst); the
 // holes' Basis.looking_at is GodotXform.cs's (World.GodotBasis.LookingAt). Ported from the Godot Engine, MIT:
 // Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky, Ariel
 // Manzur. The notice ships with the game (Assets/WolfArena/Licences.txt, "Godot Engine").
@@ -128,10 +128,10 @@ namespace WolfArena.Game
         static readonly Dictionary<Vector2, Mesh> quads = new Dictionary<Vector2, Mesh>();
         static readonly List<EffectsRunner> runners = new List<EffectsRunner>();
         static Shader shader;
-        static Material holeMat, splashMat, flashMat, flashLate;
+        static Material holeMat, splashMat, flashMat, flashLate, trailMat, trailFoe;
         static readonly Mesh[] flashQuads = new Mesh[4];
         static Texture2D holeTex;
-        static Mesh ballMesh, splashQuad;
+        static Mesh ballMesh, splashQuad, trailStrip;
         static long impactMs;
         static MaterialPropertyBlock block;
         static readonly int ModulateId = UnityEngine.Shader.PropertyToID("_Modulate");
@@ -401,11 +401,7 @@ namespace WolfArena.Game
             switch (kind)
             {
                 case EffectsRunner.Kind.Tracer:
-                    p.Node = new GameObject("Tracer") { layer = Layers.World };
-                    p.Node.transform.SetParent(parent.transform, false);
-                    p.Box = MeshNode(parent, "Box", Box(new Vector3(0.022f, 0.022f, 1.0f)),
-                        Mat(new Color(1.0f, 0.82f, 0.42f, 0.85f)), out _).transform;
-                    p.Box.SetParent(p.Node.transform, false);
+                    p.Node = MeshNode(parent, "Tracer", TrailStrip(), TrailMat(false), out p.Renderer);
                     break;
                 case EffectsRunner.Kind.Flash:
                     p.Node = MeshNode(parent, "MuzzleFlash", FlashQuad(0), FlashMat(false), out p.Renderer);
@@ -445,27 +441,91 @@ namespace WolfArena.Game
 
         // ------------------------------------------------------------------ the effects
 
-        /// tracer(): a thin yellow box from the muzzle toward the hit, 45 ms: one long streak along the shot, whichever way it
-        /// goes: 85 % of its length, 2.2 cm thick. (The Godot game stretches it along the WORLD's Z, Basis.scaled: right for a
-        /// shot down the hall's Z; one across it is drawn a metre long and up to 0.85 of its length wide.)
-        public static void Tracer(Component ctx, Vector3 from, Vector3 to)
+        /// A bullet's trail is seen for this long and in so many pictures: 6 of them at 60 a second, 3 at 30 and below.
+        public const double TRAIL_S = 0.09;
+        public const int TRAIL_PICTURES = 3;
+        /// Its end stays near the hit, its beginning runs after the bullet: where it begins in its first picture and in each later
+        /// thirtieth of a second (shares of the way), and how much of it shows.
+        public const float TRAIL_TO = 0.97f, TRAIL_FROM = 0.08f;
+        static readonly float[] TrailFrom = { TRAIL_FROM, 0.45f, 0.72f, 0.9f }, TrailShows = { 1f, 0.8f, 0.5f, 0.2f };
+        /// How wide it is (m), and never less nor more than so many lines of a picture 960 lines high (TrailDrawn).
+        public const float TRAIL_WIDE = 0.022f, TRAIL_LEAST_PX = 3f, TRAIL_MOST_PX = 7f;
+        /// Its bright middle, its edge, and the edge of a foe's.
+        public static readonly Color TRAIL_CORE = new Color(1f, 241f / 255f, 200f / 255f), TRAIL_EDGE = new Color(240f / 255f, 162f / 255f, 28f / 255f),
+            TRAIL_FOE = new Color(232f / 255f, 69f / 255f, 44f / 255f);
+
+        /// tracer(): the trail of a bullet from the muzzle toward the hit, a strip of light one sees go: in its first picture nearly
+        /// the whole way, then its beginning runs after the bullet. Drawn over the picture, not added to it: it shows on a pale
+        /// floor as on a dark container. `foe`: a bullet of the other side's, its edge vermilion. (The Godot game: a thin yellow
+        /// box, added, for 45 ms: one picture on a phone that shows 30 a second; Tools/ported_from/own_look.txt.)
+        public static void Tracer(Component ctx, Vector3 from, Vector3 to, bool foe = false)
         {
             EffectsRunner parent = Scene(ctx);
             if (parent == null)
                 return;
-            Vector3 gf = GodotVec.ToGodot(from), gt = GodotVec.ToGodot(to);
-            float dist = Vector3.Distance(gf, gt);
+            float dist = Vector3.Distance(from, to);
             if (dist < 0.6f)
                 return;
-            Vector3 dir = (gt - gf) / dist;
-            Vector3 up = Mathf.Abs(dir.y) < 0.98f ? Vector3.up : Vector3.right;
-            GodotBasis look = GodotBasis.LookingAt(dir, up);
-            Vector3 origin = Vector3.LerpUnclamped(gf, gt, 0.55f);
-            EffectsRunner.Piece node = parent.Take(EffectsRunner.Kind.Tracer);
-            node.At.localPosition = GodotVec.ToUnity(origin);
-            node.At.localRotation = look.ToUnity();
-            node.At.localScale = new Vector3(1f, 1f, dist * 0.85f);     // along its own Z, which looks down the shot
-            parent.After(0.045, node.Rest);
+            EffectsRunner.Piece t = parent.TakeTrail();
+            t.Place = from;
+            t.Dir = to - from;
+            t.Size = dist;
+            t.At.localRotation = Quaternion.LookRotation(t.Dir, Mathf.Abs(t.Dir.y) < 0.98f * dist ? Vector3.up : Vector3.right);
+            Material mat = TrailMat(foe);
+            if (!ReferenceEquals(t.Renderer.sharedMaterial, mat))
+                t.Renderer.sharedMaterial = mat;
+            DrawTrail(t);
+        }
+
+        /// Where a trail begins (a share of its way) and how much of it shows, `age` s after its first picture, in its `picture`th.
+        public static void TrailAt(double age, int picture, out float from, out float shows)
+        {
+            float k = Mathf.Clamp(Mathf.Min((float)age * 30f, picture - 1), 0f, 3f);
+            int i = Mathf.Min((int)k, 2);
+            from = Mathf.Lerp(TrailFrom[i], TrailFrom[i + 1], k - i);
+            shows = Mathf.Lerp(TrailShows[i], TrailShows[i + 1], k - i);
+        }
+
+        /// How wide a trail is drawn `ahead` metres before a camera (FlashDrawn's halfHeight), WorldEffect.shader's C# twin.
+        public static float TrailDrawn(float ahead, float halfHeight)
+        {
+            float line = 2f * halfHeight * Mathf.Max(ahead, 0f) / 960f;
+            return Mathf.Clamp(TRAIL_WIDE, TRAIL_LEAST_PX * line, TRAIL_MOST_PX * line);
+        }
+
+        // (the strip lies along its own Z; how wide it is drawn is the shader's: its X says how much of it shows)
+        internal static void DrawTrail(EffectsRunner.Piece t)
+        {
+            TrailAt(t.Age, t.Pictures, out float from, out float shows);
+            t.At.localPosition = t.Place + t.Dir * ((from + TRAIL_TO) * 0.5f);
+            t.At.localScale = new Vector3(shows, 1f, t.Size * (TRAIL_TO - from));
+        }
+
+        static Material TrailMat(bool foe)
+        {
+            Material m = foe ? trailFoe : trailMat;
+            if (m != null)
+                return m;
+            m = NewMaterial(foe ? "trail|foe" : "trail", TRAIL_CORE, false, null, 4f);
+            Color edge = foe ? TRAIL_FOE : TRAIL_EDGE;
+            m.SetVector(ModulateId, new Vector4(edge.r, edge.g, edge.b, 1f));
+            if (foe)
+                trailFoe = m;
+            else
+                trailMat = m;
+            return m;
+        }
+
+        static Mesh TrailStrip()
+        {
+            if (trailStrip != null)
+                return trailStrip;
+            var m = new Mesh { name = "trail" };
+            m.vertices = new[] { new Vector3(-1f, 0f, -0.5f), new Vector3(1f, 0f, -0.5f), new Vector3(1f, 0f, 0.5f), new Vector3(-1f, 0f, 0.5f) };
+            m.uv = new[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f) };
+            m.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            m.bounds = new Bounds(Vector3.zero, new Vector3(2f, 2f, 1f));     // (the shader turns it about its Z)
+            return trailStrip = m;
         }
 
         /// How big a gun's flash is.
@@ -1206,6 +1266,7 @@ namespace WolfArena.Game
             for (int i = 0; i < 4; i++)
                 FlashQuad(i);
             FlashMat(true);                          // (its later half: the same program, another material)
+            TrailMat(true);                          // (a foe's: likewise)
             MuzzleFlash(ctx, p, forward);
             MuzzleFlash(ctx, p, forward, Flash.Big);
             Impact(ctx, p, Vector3.up);

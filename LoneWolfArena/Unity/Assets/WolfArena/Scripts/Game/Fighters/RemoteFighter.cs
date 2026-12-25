@@ -518,7 +518,7 @@ namespace WolfArena.Game
             Physics.SyncTransforms();           // (as PerformShot: the fighters moved since the last physics step)
             bool met = Trace(from, along, reach, Layers.HitscanMask, out RaycastHit res);
             Vector3 endPos = met ? res.point : from + along * reach;
-            Effects.Tracer(this, muzzle, endPos);
+            Effects.Tracer(this, muzzle, endPos, FoeOfPlayer);
             FighterBase hitFighter = null;
             if (met)
             {

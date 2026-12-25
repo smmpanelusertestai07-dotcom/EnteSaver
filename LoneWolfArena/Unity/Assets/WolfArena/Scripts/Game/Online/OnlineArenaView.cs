@@ -1098,7 +1098,7 @@ namespace WolfArena.Game.Online
             f.Model?.OnFire();              // (remote_shot: the model's kick, OnlineFighters' puppet)
             if (d.Melee)
                 return;                      // (remote_shot: the fists show nothing more)
-            Effects.Tracer(this, muzzle, end);
+            Effects.Tracer(this, muzzle, end, View == null || !View.IsMate(e.Shooter));
             if (e.What == ShotWhat.Map || e.What == ShotWhat.Wall)
             {
                 Vector3 normal = SurfaceAt(muzzle, end, out Collider col);

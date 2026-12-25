@@ -22,9 +22,11 @@ using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.TestTools.Constraints;
 using WolfArena.Game.World;
 using static WolfArena.Game.Tests.World.GodotChecks;
 using static WolfArena.Game.Tests.World.WorldJson;
+using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace WolfArena.Game.Tests.World
 {
@@ -399,8 +401,10 @@ namespace WolfArena.Game.Tests.World
 
         // ---------------------------------------------------------------- tracer, muzzle flash
 
+        /// A shot's trail where Godot shows one, and none where it shows none: on its layer, without a shadow. What is drawn of it
+        /// is the game's own (Tools/ported_from/own_look.txt; the tests below).
         [Test]
-        public void Tracer_IsGodots([Values] bool kept)
+        public void Tracer_IsWhereGodotsIs([Values] bool kept)
         {
             EffectsRunner r = RunnerThat(kept);
             All(() =>
@@ -419,34 +423,21 @@ namespace WolfArena.Game.Tests.World
                         continue;
                     }
                     Dictionary<string, object> m = Obj(s["made"]);
-                    Check(made.Count == 1 && made[0].name == "Tracer" && made[0].transform.childCount == 1, what + ": one node");
-                    if (made.Count != 1 || made[0].transform.childCount != 1)
+                    Check(made.Count == 1 && made[0].name == "Tracer", what + ": one node");
+                    if (made.Count != 1)
                         continue;
-                    Transform box = made[0].transform.GetChild(0);
-                    MeshRenderer mr = box.GetComponent<MeshRenderer>();
-                    Check(box.GetComponent<MeshFilter>().sharedMesh == Effects.Box(MeshSize(Str(m["mesh"]))), what + ": the box " + Str(m["mesh"]));
-                    Check(mr.sharedMaterial.name == Str(m["material"]), what + ": the material " + mr.sharedMaterial.name);
+                    MeshRenderer mr = made[0].GetComponent<MeshRenderer>();
                     Check(mr.shadowCastingMode == ShadowCastingMode.Off && (int)Num(m["cast_shadow"]) == 0, what + ": no shadow");
-                    Check(made[0].layer == LayerOf(m["layers"]) && box.gameObject.layer == LayerOf(m["layers"]), what + ": the layer");
-                    // the box's placement: Godot's place and Godot's look, but stretched along the shot (own_look.txt: Godot
-                    // stretches the look along the WORLD's Z: its matrix's third row is k times the look's, k its determinant)
-                    Matrix4x4 along = Xform(m["xform"]);
-                    float k = Mathf.Abs(along.determinant);
-                    for (int c = 0; c < 3; c++)
-                        along[2, c] /= k;
-                    for (int row = 0; row < 3; row++)
-                        along[row, 2] *= k;
-                    NearM(box.localToWorldMatrix, along, what + ": the placement");
-                    double[] life = Lives(r, made);
-                    Freed(life[0], Num(m["life_s"]), what);
+                    Check(made[0].layer == LayerOf(m["layers"]), what + ": the layer");
+                    Lives(r, made);
                 }
             });
         }
 
-        /// A bullet's trail is one long thin streak along its shot, whichever way that goes, from a tenth of the way to the hit,
-        /// and it is gone within 60 ms.
+        /// A bullet's trail lies along its shot, whichever way that goes; it ends near the hit in every picture, and where it begins
+        /// runs after the bullet.
         [Test]
-        public void Tracer_LiesAlongTheShot([Values] bool kept)
+        public void Tracer_RunsAlongTheShot([Values] bool kept)
         {
             EffectsRunner r = RunnerThat(kept);
             All(() =>
@@ -464,22 +455,110 @@ namespace WolfArena.Game.Tests.World
                         Check(made.Count == 1, what + ": one node");
                         if (made.Count != 1)
                             continue;
-                        MeshFilter box = made[0].GetComponentInChildren<MeshFilter>();
-                        float near = float.MaxValue, end = float.MinValue, wide = 0f;
-                        foreach (Vector3 v in box.sharedMesh.vertices)
+                        Transform t = made[0].transform;
+                        float begun = -1f, shown = 2f;
+                        foreach (float want in new[] { 0.08f, 0.45f, 0.72f })       // (at 30 pictures a second)
                         {
-                            Vector3 at = box.transform.TransformPoint(v) - from;
-                            float along = Vector3.Dot(at, dir);
-                            near = Mathf.Min(near, along);
-                            end = Mathf.Max(end, along);
-                            wide = Mathf.Max(wide, (at - dir * along).magnitude);
+                            r.Tick(1.0 / 30.0);
+                            Vector3 a = t.TransformPoint(0f, 0f, -0.5f) - from, b = t.TransformPoint(0f, 0f, 0.5f) - from;
+                            float begins = Vector3.Dot(a, dir) / far;
+                            Near(begins, want, what + ": where it begins", 0.01);
+                            Near(Vector3.Dot(b, dir) / far, 0.97, what + ": where it ends", 1e-3);
+                            Check((a - dir * (begins * far)).magnitude < 1e-3f && (b - dir * (0.97f * far)).magnitude < 1e-2f, what + ": on its line");
+                            Check(begins > begun && t.localScale.x < shown, what + ": it goes on, and fades");
+                            begun = begins;
+                            shown = t.localScale.x;
                         }
-                        Near(near / far, 0.125, what + ": where it begins", 1e-3);
-                        Near(end / far, 0.975, what + ": where it ends", 1e-3);
-                        Check(wide < 0.02f, what + ": " + S(wide) + " m from its line at most");
-                        Check(Lives(r, made)[0] <= 0.06, what + ": gone within 60 ms");
+                        r.Tick(1.0 / 30.0);
+                        Check(!There(made[0]), what + ": over");
                     }
             });
+        }
+
+        /// It is seen in three pictures at least however many the phone shows a second, and for a tenth of a second at most where
+        /// they come fast; shots that come faster than they go are all there.
+        [Test]
+        public void Tracer_IsSeenInThreePicturesAtLeast([Values] bool kept)
+        {
+            EffectsRunner r = RunnerThat(kept);
+            foreach (int fps in new[] { 15, 20, 24, 30, 45, 60, 90, 120, 144 })
+            {
+                double frame = 1.0 / fps;
+                r.Tick(frame);
+                List<GameObject> before = Nodes(r);
+                for (int k = 0; k < 40; k++)
+                    Effects.Tracer(ctx.transform, Vector3.zero, new Vector3(k, 0f, 30f), k % 2 == 1);
+                List<GameObject> made = Added(r, before);
+                Assert.That(made.Count, Is.EqualTo(40), "forty at once, more than are kept ready");
+                int pictures = 0;
+                float shown = 0f;
+                while (pictures < 60)
+                {
+                    r.Tick(frame);                     // (the end of a frame: what is there now is in its picture)
+                    if (!There(made[0]))
+                        break;
+                    pictures++;
+                    shown = made[0].transform.localScale.x;
+                    Assert.That(made.All(There), Is.True, "all of them");
+                }
+                Assert.That(pictures, Is.GreaterThanOrEqualTo(3), fps + " pictures a second");
+                Assert.That(shown, Is.GreaterThan(0.2f), fps + ": to be seen in its last one");
+                if (fps >= 30)
+                    Assert.That(pictures * frame, Is.InRange(0.089, 0.1125), fps + ": how long");
+            }
+        }
+
+        /// Drawn over the picture and not added to it (it shows on a pale floor), a foe's with another edge; as wide as 3 to 7 lines of
+        /// a picture 960 high, however far it is.
+        [Test]
+        public void Tracer_ShowsOnEveryGround_AndAFoesIsRed()
+        {
+            EffectsRunner r = RunnerThat(true);
+            void Over()
+            {
+                for (int k = 0; k < 12; k++)
+                    r.Tick(1.0 / 60.0);
+            }
+
+            Vector4 Edge(bool foe)
+            {
+                List<GameObject> before = Nodes(r);
+                Effects.Tracer(ctx.transform, Vector3.zero, Vector3.forward * 9f, foe);
+                Material m = Added(r, before).Single().GetComponent<MeshRenderer>().sharedMaterial;
+                Assert.That(Effects.Adds(m), Is.False);
+                Assert.That(m.GetFloat("_Billboard"), Is.EqualTo(4f));
+                Assert.That((Color)m.GetVector("_BaseColor"), Is.EqualTo(Effects.TRAIL_CORE));
+                return m.GetVector("_Modulate");
+            }
+
+            for (int k = 0; k < 2; k++)             // (a node that showed one's own shows a foe's next)
+            {
+                Assert.That((Color)Edge(true), Is.EqualTo(Effects.TRAIL_FOE));
+                Over();
+                Assert.That((Color)Edge(false), Is.EqualTo(Effects.TRAIL_EDGE));
+                Over();
+            }
+            float half = Mathf.Tan(30f * Mathf.Deg2Rad);
+            foreach (float ahead in new[] { 0.5f, 2f, 5f, 12f, 40f, 90f })
+                Assert.That(Effects.TrailDrawn(ahead, half) / (2f * half * ahead) * 960f, Is.InRange(2.99f, 7.01f), ahead + " m before the camera");
+        }
+
+        [Test]
+        public void Tracer_AllocatesNothing()
+        {
+            EffectsRunner r = RunnerThat(true);
+            void Shots()
+            {
+                for (int shot = 0; shot < 12; shot++)
+                {
+                    Effects.Tracer(ctx.transform, Vector3.zero, new Vector3(shot, 1f, 20f), shot % 3 == 0);
+                    r.Tick(1.0 / 60.0);
+                }
+                for (int k = 0; k < 8; k++)
+                    r.Tick(1.0 / 60.0);
+            }
+            Shots();
+            Assert.That(Shots, Is.Not.AllocatingGCMemory());
         }
 
         /// What is drawn of a flash is the game's own (Tools/ported_from/own_look.txt; MuzzleFlashTests): one star of its picture and not

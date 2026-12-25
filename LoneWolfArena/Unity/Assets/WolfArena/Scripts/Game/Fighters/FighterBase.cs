@@ -1241,7 +1241,7 @@ namespace WolfArena.Game
                     }
                 }
                 if (i == 0 || i % 3 == 0)
-                    Effects.Tracer(this, muzzle, endPos);
+                    Effects.Tracer(this, muzzle, endPos, FoeOfPlayer);
                 if (!met)
                     continue;
                 Collider col = res.collider;
@@ -1288,6 +1288,9 @@ namespace WolfArena.Game
                 arena = GetComponentInParent<Arena>();
             return arena != null ? arena.Player : null;
         }
+
+        /// <summary>Of the other side, as the phone's player sees it: not he himself and not his team.</summary>
+        protected bool FoeOfPlayer => !IsPlayerSelf && !(ArenaPlayer() is FighterBase me && AllyOf(me));
 
         /// <summary>
         /// _near_miss(me, from, dir, tally): another fighter's shot from `from` along `dir` (the line before the spread;

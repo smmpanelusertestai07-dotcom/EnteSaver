@@ -21,6 +21,9 @@
 // for them alone: no other mesh of the effects has it.
 // FLASHES (_Billboard 3, the game's own: Effects.MuzzleFlash): a billboard that keeps the model's turn about its own front, so a
 // flash is turned by chance, and never takes more than FLASH_MOST of the picture's height (Effects.FlashDrawn is its C# twin).
+// TRAILS (_Billboard 4, the game's own: Effects.Tracer): a bullet's strip along the model's Z, turned to the camera about it, some
+// lines of the picture wide however far it is (Effects.TrailDrawn is its C# twin), _BaseColor in its middle and _Modulate at its
+// edges, thin where it begins; the length of the model's X says how much of it shows.
 // Ported from the Godot Engine (scene/resources/material.cpp, BaseMaterial3D's billboard code), MIT: Copyright (c)
 // 2014-present Godot Engine contributors (see AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. The
 // notice ships with the game (Assets/WolfArena/Licences.txt, "Godot Engine").
@@ -32,7 +35,7 @@ Shader "WolfArena/World Effect"
         _BaseColor ("Albedo (sRGB, as written)", Vector) = (1, 1, 1, 1)
         _BaseMap ("Albedo texture (sRGB)", 2D) = "white" {}
         _Modulate ("Instance colour (sRGB) and transparency", Vector) = (1, 1, 1, 1)
-        _Billboard ("Billboard, keeping the scale (1), a burst's puffs (2), a flash (3)", Float) = 0
+        _Billboard ("Billboard, keeping the scale (1), a burst's puffs (2), a flash (3), a trail (4)", Float) = 0
         _SrcBlend ("Colour source blend", Float) = 5
         _DstBlend ("Colour destination blend", Float) = 1
         _SrcBlendA ("Alpha source blend", Float) = 5
@@ -91,7 +94,28 @@ Shader "WolfArena/World Effect"
             {
                 Varyings output;
                 output.left = input.puff.y;
-                if (_Billboard > 2.5)
+                if (_Billboard > 3.5)
+                {
+                    // from a to b; what is nearer than 0.4 m, or behind the camera, is cut off
+                    float3 a = TransformWorldToView(TransformObjectToWorld(float3(0.0, 0.0, -0.5)));
+                    float3 b = TransformWorldToView(TransformObjectToWorld(float3(0.0, 0.0, 0.5)));
+                    float t = input.positionOS.z + 0.5, run = a.z - b.z;
+                    float cut = saturate((0.4 + a.z) / (abs(run) < 1e-3 ? 1e-3 : run));
+                    if (-a.z < 0.4)
+                        t = -b.z < 0.4 ? 0.0 : max(t, cut);
+                    else if (-b.z < 0.4)
+                        t = min(t, cut);
+                    float3 positionVS = lerp(a, b, t);
+                    float3 side = cross(b - a, a);                       // (to the camera: the same all along it)
+                    side *= rsqrt(max(dot(side, side), 1e-6));
+                    // a line of a picture 960 high there: 3 (Effects.TRAIL_LEAST_PX) to 7 of them, 2.2 cm in between
+                    float px = 2.0 * max(-positionVS.z, 0.0) / (abs(UNITY_MATRIX_P._m11) * 960.0);
+                    positionVS += side * (input.positionOS.x * 0.5 * clamp(0.022, 3.0 * px, 7.0 * px));
+                    output.left = length(UNITY_MATRIX_M._m00_m10_m20);
+                    output.positionWS = mul(UNITY_MATRIX_I_V, float4(positionVS, 1.0)).xyz;
+                    output.positionCS = TransformWViewToHClip(positionVS);
+                }
+                else if (_Billboard > 2.5)
                 {
                     float3 positionVS = TransformWorldToView(TransformObjectToWorld(float3(0.0, 0.0, 0.0)));
                     float size = length(UNITY_MATRIX_M._m00_m10_m20);
@@ -143,6 +167,12 @@ Shader "WolfArena/World Effect"
                     float2 p = input.uv * 2.0 - 1.0;
                     float soft = saturate(1.0 - dot(p, p));
                     albedo.a *= soft * soft * input.left;
+                }
+                if (_Billboard > 3.5)
+                {
+                    float across = abs(input.uv.x * 2.0 - 1.0);
+                    albedo.rgb = lerp(_BaseColor.rgb, _Modulate.rgb, smoothstep(0.3, 0.6, across));
+                    albedo.a = (1.0 - smoothstep(0.7, 1.0, across)) * smoothstep(0.0, 0.3, input.uv.y) * input.left;
                 }
                 return float4(WorldOutput(WorldSrgbToLinear(albedo.rgb), input.positionWS), albedo.a);
             }
