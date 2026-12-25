@@ -177,6 +177,9 @@ namespace WolfArena.App
             Net.Talk = talk;
             var bodies = go.AddComponent<OnlineFighters>();
             bodies.Arena = arena;
+            controls.Bodies = bodies;            // (his emotes on his figure, told to the others; theirs on theirs)
+            controls.Tell = talk.SendEmote;
+            talk.EmoteSeen += bodies.PlayEmote;
             IHud hud = (NewHud ?? ArenaEntry.NewHud)?.Invoke(entry.transform);
             if (hud != null)
             {

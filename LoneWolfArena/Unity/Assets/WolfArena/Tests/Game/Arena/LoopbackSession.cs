@@ -75,7 +75,7 @@ namespace WolfArena.Game.Tests
     /// <summary>One end of a LoopbackLink (see there). Sent, StatesSent and Notes record what this end's arena did.</summary>
     sealed class LoopbackSession : ISession
     {
-        internal enum Kind { Event, State, Bye, AwayNote, BackNote, EndNote, Chat, Sticker }
+        internal enum Kind { Event, State, Bye, AwayNote, BackNote, EndNote, Chat, Sticker, Emote }
 
         sealed class Item
         {
@@ -145,6 +145,8 @@ namespace WolfArena.Game.Tests
         public event System.Action<string, bool> PeerAwayChanged;
         public event System.Action<string, string, bool> ChatFrom;
         public event System.Action<long, string> StickerFrom;
+        public event System.Action<int, string> EmoteFrom;
+        public readonly List<long> EmotesSaid = new List<long>();
 
         /// <summary>Whether anything listens to this end's events (an arena between its NetSetup and its leaving).</summary>
         public bool Heard => EventReceived != null;
@@ -231,6 +233,15 @@ namespace WolfArena.Game.Tests
             return "";
         }
 
+        public string SendEmote(long emote)
+        {
+            if (!inSession)
+                return "OFF";
+            EmotesSaid.Add(emote);
+            Post(new Item { Kind = Kind.Emote, Id = emote });
+            return "";
+        }
+
         /// <summary>This phone's frame: everything due by now, in the order it was sent.</summary>
         public void Pump()
         {
@@ -293,6 +304,10 @@ namespace WolfArena.Game.Tests
                 case Kind.Sticker:
                     if (inSession)
                         StickerFrom?.Invoke(it.Id, Other.MyId);
+                    break;
+                case Kind.Emote:
+                    if (inSession)
+                        EmoteFrom?.Invoke((int)it.Id, Other.MyId);
                     break;
             }
         }

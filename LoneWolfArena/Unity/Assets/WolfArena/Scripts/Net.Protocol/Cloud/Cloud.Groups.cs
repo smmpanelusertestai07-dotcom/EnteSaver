@@ -854,6 +854,9 @@ namespace WolfArena.Net.Protocol
                 case "gchat":
                     OnGchat(f, d);
                     break;
+                case GROUP_EMOTE_KIND:
+                    OnEmote(d, f, true);         // (Cloud.Emotes.cs)
+                    break;
                 case "gvk":
                     if (proven)
                         OnGvk(f, d);

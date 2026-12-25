@@ -64,7 +64,7 @@ namespace WolfArena.Game.Online.Tests
     // component main has now.
     using HitZone = WolfArena.Net.Protocol.Match.HitZone;
 
-    public class OnlineFightersTests
+    public partial class OnlineFightersTests
     {
         const double TickMs = 1000.0 / MatchProtocol.TickHz;
         const ushort Up = OtherFlags.Seen | OtherFlags.OnFloor;
@@ -2640,6 +2640,20 @@ namespace WolfArena.Game.Online.Tests
             public Vector3 MuzzlePosition() => Muzzle;
             public bool ArmsUp() => false;
             public void PlaceGun() { }
+
+            /// An emote is taken while a test lets him stand for it.
+            public bool Stands = true;
+            public int Emote { get; private set; } = -1;
+
+            public bool PlayEmote(int emote)
+            {
+                if (Stands)
+                    Emote = emote;
+                return Stands;
+            }
+
+            public void EndEmote() => Emote = -1;
+
             public Vector3 BonePosition(string role) =>
                 Bones.TryGetValue(role, out Vector3 at) ? at : Root.transform.position + Vector3.up;
         }

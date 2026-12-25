@@ -95,11 +95,21 @@ namespace WolfArena.UI
             Under(Voice);
             Link.GroupChanged += Team.OnGroupChanged;
             Link.GroupChanged += Chat.WatchGroup;
+            Link.GroupEmoteFrom += OnGroupEmote;
             Link.StartLobby();
             Team.OnGroupChanged();          // (a group from before this lobby: back from a match)
             Chat.WatchGroup();
             if (Restore()?.Notice == true)
                 welcomeDue = true;
+        }
+
+        void OnGroupEmote(int emote, string id) => Env.ShowEmote?.Invoke(id, emote);
+
+        /// <summary>The own man makes emote `emote` in the lobby: the friends of the group see it on his figure there.</summary>
+        public void TellEmote(int emote)
+        {
+            if (ready)
+                Link.SendGroupEmote(emote);
         }
 
         /// <summary>A control of the lobby itself goes under the window that is open already: back from a custom room's match the
@@ -169,6 +179,7 @@ namespace WolfArena.UI
             Group.Disconnect();
             Link.GroupChanged -= Team.OnGroupChanged;
             Link.GroupChanged -= Chat.WatchGroup;
+            Link.GroupEmoteFrom -= OnGroupEmote;
             Profile.OnLobbyExit();
             Panel.Unbuild();
             Team.Unbuild();
