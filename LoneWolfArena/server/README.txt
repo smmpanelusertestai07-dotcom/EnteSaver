@@ -86,8 +86,8 @@ FILES
                              guarded change; twice.js: the same coins a second time; mint.js,
                              collusion.js: the mint limit and the review marks (MONEY V3 STEP 2
                              below);
-                             home.js, withdrawals.js, users.js, books.js, rooms.js, runtime.js,
-                             log.js, reports.js, support.js, crashes.js, gifts.js: the pages);
+                             home.js, withdrawals.js, users.js, books.js, rooms.js, cups.js,
+                             runtime.js, log.js, reports.js, support.js, crashes.js, gifts.js: the pages);
                              ui/ the page itself (index.html, panel.css, panel.js, icon.svg,
                              served by the Worker with the game's two fonts from dl/site/);
                              tools/make_admin.mjs (an admin user);
@@ -519,6 +519,10 @@ MONEY V3 STEP 2 (wa-api, wa-admin; migration 0016_money_v3.sql; deployed only on
                               friends. Godot 1.14.1 obeys it (cfg.features.direct_strangers); the
                               Unity game plays every online match on the match server, so nothing
                               changes there. It closes no call of the server.
+    cups                      CUPS IN THE GAME (off): the page CUPS and its calls (../design/CUPS.txt).
+                              Needs migration 0026: the panel turns it on only once it is there.
+    cups_paid                 CUPS WITH AN ENTRY (off): also cups with an entry; paid rooms must be on.
+    cup_house                 THE GAME'S PART OF A CUP (0 to 30 %; default 10): what a new cup keeps.
     paid_min_version          PAID ROOMS NEED VERSION ("" by default: every version): a version name
                               such as 1.14.1. A paid room's create, join, invite and start refuse a
                               game whose last hello gave an older version: 403 "update" {what:
@@ -674,7 +678,8 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
   its paid-room wins),
   SUPPORT (what the players write to the team, and its answers: SUPPORT below), PLAYERS (every
   player; ADD / MINUS coins, BLOCK, UNBLOCK, DELETE, GIFT SWITCHES, its GIFTS card),
-  TRANSACTIONS (everybody's coin history, the coin orders), ROOMS (FORCE REFUND),
+  TRANSACTIONS (everybody's coin history, the coin orders), ROOMS (FORCE REFUND), CUPS (make one,
+  its players, table or tree, matches and book, CALL OFF, TAKE OUT, HOLD THE PRIZE: ../design/CUPS.txt),
   GIFTS (the coins players sent each other, TOP, REVERSE), SETTINGS (the runtime settings, no game
   update: the server obeys within about 30 s, every phone with a game that reads them within about 5
   minutes, as it asks again every CFG_REFRESH_S while its lobby shows, and the relay obeys

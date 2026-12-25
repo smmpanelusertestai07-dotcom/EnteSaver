@@ -299,8 +299,10 @@ test('a player who is banned in the middle is out: his match and the next ones g
   const final = w.games(cid).find((g) => g.round === 2 && g.spot === 1);
   assert.equal([final.a, final.b].includes(one.b), true);
   assert.equal(w.games(cid).some((g) => g.spot === 0), false, 'nobody plays him for place 3');
-  await w.play(final.gid, by, { winner: by.get(one.b) });
-  assert.deepEqual([w.of(cid, by.get(one.b)).place, w.of(cid, by.get(two.b)).place, w.of(cid, by.get(one.a)).place], [1, 3, 0]);
+  // (a blocked account is out too)
+  w.env.DB.db.prepare('UPDATE accounts SET closed = 1, blocked = 1 WHERE id = ?').run(two.a);
+  assert.deepEqual(await w.push(cid), ['out', 'over', 'finish', 'pay']);
+  assert.deepEqual([w.of(cid, by.get(one.b)).place, w.of(cid, by.get(two.b)).place, w.of(cid, by.get(one.a)).place, w.of(cid, by.get(two.a)).place], [1, 2, 0, 0]);
 });
 
 // ------------------------------------------------------------ the coins
@@ -571,6 +573,52 @@ test('the owner before the start: a player out has his entry back and the first 
   assert.equal((await w.do(other, cid, 'join')).err, 'state');
   assert.equal((await w.page(ps[0], cid)).cup.phase, 'off');
   w.sound();
+});
+
+test('RESTORE COINS in the middle of a cup: the entry comes back, and a prize goes, to where the player\'s coins are now', async (t) => {
+  fresh(t);
+  const w = cupWorld();
+  const [a, b, c, a2, a3] = await players(w.env, 5);
+  for (const p of [a, b, c, a2]) give(w.env, p, 6, 14);
+  const move = async (from, to) => {
+    const code = (await post(w.env, from, '/v1/recovery/new', {})).body.recovery;
+    assert.equal((await post(w.env, to, '/v1/recover', { code })).status, 200);
+  };
+  const open = (o) => w.make({ entry: 10, least: 2, most: 4, start: Date.now() + 10 * MIN, ...o });
+  // (the same player with both his accounts: each entry comes back)
+  const cid = open();
+  await w.join(cid, a, b, a2);
+  await move(a, a2);
+  assert.deepEqual(wallet(w.env, a2), { coins: 20, win_coins: 20, deposit: 0 });
+  await move(a2, a3);
+  w.sound();
+  assert.equal(await w.owner(cid, 'off'), true);
+  assert.deepEqual([a, a2, a3, b].map((p) => wallet(w.env, p).coins), [0, 0, 40, 20]);
+  assert.equal(wallet(w.env, a3).win_coins, 28);
+  assert.deepEqual(q(w.env, "SELECT d, w, bal FROM ledger WHERE pid = ? AND kind = 'refund' ORDER BY n", a3.id).map((x) => [x.d, x.w, x.bal]), [[10, 4, 30], [10, 4, 40]]);
+  w.sound();
+  // the winner restores his coins on another phone before the last match is reported
+  const two = open();
+  await w.join(two, b, c);
+  clock.set(w.cup(two).start);
+  await w.push(two);
+  const [g] = w.games(two);
+  await w.door(b, g.gid);
+  await w.door(c, g.gid);
+  const [d] = await players(w.env, 1);
+  await move(b, d);
+  await w.report(g.gid, { win: g.a === b.id ? 0 : 1 });
+  assert.equal(w.cup(two).state, 'paid');
+  assert.deepEqual([wallet(w.env, b).coins, wallet(w.env, d)], [0, { coins: 28, win_coins: 28, deposit: 0 }]);
+  assert.deepEqual(q(w.env, "SELECT pid, d, bal FROM ledger WHERE kind = 'prize'").map((x) => [x.pid, x.d, x.bal]), [[d.id, 18, 28]]);
+  w.sound();
+  // the account it was moved to is gone: it stays with the account that paid
+  const three = open();
+  await w.join(three, c);
+  w.env.DB.db.prepare("UPDATE accounts SET closed = 1, moved_to = 'gone' WHERE id = ?").run(c.id);
+  const had = wallet(w.env, c).coins;
+  assert.equal(await w.owner(three, 'off'), true);
+  assert.equal(wallet(w.env, c).coins, had + 10);
 });
 
 test('a league with an entry: 12 players, four matches each at most, never the same two, 71 and 37 to the best', async (t) => {

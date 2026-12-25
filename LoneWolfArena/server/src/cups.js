@@ -59,7 +59,8 @@ const LIVE = ['call', 'play'];
 // ------------------------------------------------------------ the snapshot
 
 const BANNED = `(EXISTS (SELECT 1 FROM match_actions m WHERE m.account = p.pid AND m.level > 0 AND m.lifted = 0 AND (m.until = 0 OR m.until > ?2))
-  OR EXISTS (SELECT 1 FROM player_bans b WHERE b.account = p.pid AND b.lifted = 0 AND (b.until = 0 OR b.until > ?2)))`;
+  OR EXISTS (SELECT 1 FROM player_bans b WHERE b.account = p.pid AND b.lifted = 0 AND (b.until = 0 OR b.until > ?2))
+  OR EXISTS (SELECT 1 FROM accounts x WHERE x.id = p.pid AND x.blocked = 1))`;
 
 /** A cup as it is now: {c, players, games, reports: Map(gid -> the host's row)}; null: no such cup. */
 export async function loadCup(env, cid, now) {
@@ -361,6 +362,27 @@ function drawNumber(n) {
 const GATE = 'EXISTS (SELECT 1 FROM cups WHERE cid = ?1 AND op = ?2)';
 const LISTED = '(SELECT value FROM json_each(?4))';
 
+// Where a player's coins are now: his account, or the one RESTORE COINS moved it to (and that one again), as the panel has it
+// for a withdrawal (admin/src/db.js HOME). For everybody whose entry the cup ?1 still holds.
+const HOMES = `homes(pid, home) AS (WITH RECURSIVE hop(pid, id, nxt, n) AS (
+    SELECT p.pid, a.id, CASE WHEN a.closed = 1 AND a.moved_to != '' THEN a.moved_to END, 0
+      FROM cup_players p JOIN accounts a ON a.id = p.pid WHERE p.cid = ?1 AND p.held = 1
+    UNION ALL
+    SELECT h.pid, a.id, CASE WHEN a.closed = 1 AND a.moved_to != '' THEN a.moved_to END, h.n + 1 FROM hop h JOIN accounts a ON a.id = h.nxt WHERE h.n < 8)
+  SELECT pid, COALESCE(MAX(CASE WHEN nxt IS NULL THEN id END), pid) FROM hop GROUP BY pid)`;
+
+// Coins of a cup into the wallets, with a ledger row and a row of the cup's book each. d, w: a player's coins and how many
+// of them are won ones; who: which players (SQL of p).
+const coinsOut = (st, kind, book, d, w, who) => [
+  st(`WITH ${HOMES}, sums AS (SELECT h.home, SUM(${d}) AS d, SUM(${w}) AS w FROM cup_players p JOIN homes h ON h.pid = p.pid WHERE ${who} GROUP BY h.home)
+    UPDATE accounts SET coins = coins + (SELECT s.d FROM sums s WHERE s.home = accounts.id), win_coins = win_coins + (SELECT s.w FROM sums s WHERE s.home = accounts.id)
+    WHERE id IN (SELECT home FROM sums)`),
+  st(`WITH ${HOMES} INSERT INTO ledger (pid, d, w, kind, ref, at, bal) SELECT h.home, ${d}, ${w}, '${kind}', p.cid, ?3,
+      a.coins - COALESCE(SUM(${d}) OVER (PARTITION BY h.home ORDER BY p.pid ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING), 0)
+    FROM cup_players p JOIN homes h ON h.pid = p.pid JOIN accounts a ON a.id = h.home WHERE ${who} ORDER BY p.pid`),
+  st(`INSERT INTO cup_book (cid, kind, pid, amount, won, at) SELECT p.cid, '${book}', p.pid, ${d}, ${w}, ?3 FROM cup_players p WHERE ${who} ORDER BY p.pid`),
+];
+
 /**
  * Gives back the entries this cup still holds, once each, to the players of the JSON list ?4 (null: to everybody), every
  * part to the coins it came from: the wallet, its ledger row, the cup's book, and the entry is not held any more. Runs
@@ -368,18 +390,9 @@ const LISTED = '(SELECT value FROM json_each(?4))';
  */
 export function backStatements(db, cid, op, now, pids = null) {
   const params = [cid, op, now, pids === null ? null : JSON.stringify(pids)];
-  const who = (p) => `${p}.cid = ?1 AND ${p}.held = 1 AND ${pids === null ? '1 = 1' : `${p}.pid IN ${LISTED}`} AND ${GATE}`;
+  const who = `p.cid = ?1 AND p.held = 1 AND ${pids === null ? '1 = 1' : `p.pid IN ${LISTED}`} AND ${GATE}`;
   const st = (sql) => statement(db, sql, params);
-  return [
-    st(`UPDATE accounts SET coins = coins + (SELECT p.amt FROM cup_players p WHERE p.cid = ?1 AND p.pid = accounts.id),
-        win_coins = win_coins + (SELECT p.win_amt FROM cup_players p WHERE p.cid = ?1 AND p.pid = accounts.id)
-      WHERE id IN (SELECT p.pid FROM cup_players p WHERE ${who('p')})`),
-    st(`INSERT INTO ledger (pid, d, w, kind, ref, at, bal) SELECT p.pid, p.amt, p.win_amt, 'refund', p.cid, ?3, a.coins
-      FROM cup_players p JOIN accounts a ON a.id = p.pid WHERE ${who('p')} ORDER BY p.pid`),
-    st(`INSERT INTO cup_book (cid, kind, pid, amount, won, at) SELECT p.cid, 'back', p.pid, p.amt, p.win_amt, ?3
-      FROM cup_players p WHERE ${who('p')} ORDER BY p.pid`),
-    st(`UPDATE cup_players AS p SET held = 0 WHERE ${who('p')}`),
-  ];
+  return [...coinsOut(st, 'refund', 'back', 'p.amt', 'p.win_amt', who), st(`UPDATE cup_players AS p SET held = 0 WHERE ${who}`)];
 }
 
 // A cup that is off: every entry back, and no place or prize of it stands.
@@ -476,22 +489,15 @@ export function stepStatements(db, s, step, op, now) {
       ];
     }
     case 'pay': {
-      const won = `cid = ?1 AND held = 1 AND prize > 0 AND ${GATE}`;
+      const paid = `${GATE} AND (SELECT state FROM cups WHERE cid = ?1) = 'paid'`;
       return [
         gateOf(db, c, op, `state = CASE WHEN EXISTS (SELECT 1 FROM cup_players WHERE cid = ?1 AND hold = 1 AND st = 'in')
           OR EXISTS (SELECT 1 FROM cup_players WHERE cid = ?1 GROUP BY cid HAVING SUM(prize) > SUM(amt * held) OR SUM(prize * (1 - held)) > 0) THEN state ELSE 'paid' END`),
-        ...[
-          // the game's part: what the cup holds and nobody won
-          `INSERT INTO cup_book (cid, kind, amount, at) SELECT ?1, 'house', h.n, ?3
-            FROM (SELECT SUM(CASE WHEN held = 1 THEN amt - prize ELSE 0 END) AS n FROM cup_players WHERE cid = ?1) h WHERE h.n > 0 AND ${GATE}`,
-          `UPDATE accounts SET coins = coins + (SELECT p.prize FROM cup_players p WHERE p.cid = ?1 AND p.pid = accounts.id),
-              win_coins = win_coins + (SELECT p.prize FROM cup_players p WHERE p.cid = ?1 AND p.pid = accounts.id)
-            WHERE id IN (SELECT pid FROM cup_players WHERE ${won})`,
-          `INSERT INTO ledger (pid, d, w, kind, ref, at, bal) SELECT p.pid, p.prize, p.prize, 'prize', p.cid, ?3, a.coins
-            FROM cup_players p JOIN accounts a ON a.id = p.pid WHERE p.pid IN (SELECT pid FROM cup_players WHERE ${won}) AND p.cid = ?1 ORDER BY p.pid`,
-          `INSERT INTO cup_book (cid, kind, pid, amount, won, at) SELECT cid, 'prize', pid, prize, prize, ?3 FROM cup_players WHERE ${won} ORDER BY pid`,
-          `UPDATE cup_players SET held = 0 WHERE cid = ?1 AND held = 1 AND ${GATE}`,
-        ].map((sql) => st(sql.replaceAll(GATE, `${GATE} AND (SELECT state FROM cups WHERE cid = ?1) = 'paid'`))),
+        // the game's part: what the cup holds and nobody won
+        st(`INSERT INTO cup_book (cid, kind, amount, at) SELECT ?1, 'house', h.n, ?3
+          FROM (SELECT SUM(CASE WHEN held = 1 THEN amt - prize ELSE 0 END) AS n FROM cup_players WHERE cid = ?1) h WHERE h.n > 0 AND ${paid}`),
+        ...coinsOut(st, 'prize', 'prize', 'p.prize', 'p.prize', `p.cid = ?1 AND p.held = 1 AND p.prize > 0 AND ${paid}`),
+        st(`UPDATE cup_players SET held = 0 WHERE cid = ?1 AND held = 1 AND ${paid}`),
       ];
     }
     default:

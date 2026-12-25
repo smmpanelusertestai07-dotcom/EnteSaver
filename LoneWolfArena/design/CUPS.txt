@@ -31,7 +31,14 @@ OUR OWN FAULT   a room that ended without a match although both came, or no repo
   plays the match again, twice at most, then the cup is called off. A league counts it for nobody; with more broken matches
   than played ones at its end it is called off. While online matches are switched off nobody is late.
 
-A BAN     a banned player is out of the cup: before the start his entry comes back; after it, it stays in, his opponents go on
+THE OWNER'S PAGE   admin panel, CUPS: NEW CUP (or REPEAT NEXT WEEK), and for each cup its players, its table or tree, its
+  matches and its book. CALL OFF: everybody gets everything back. TAKE OUT a player. HOLD THE PRIZE of a player while the cup
+  runs: nobody of the cup is paid before it is let go. Each asks once more, needs a reason and stands in the audit log. A
+  player whose entry a cup holds cannot be deleted before that cup is over.
+
+COINS THAT MOVED   who restored his coins on another phone meanwhile gets his entry or his prize there.
+
+A BAN     a banned or blocked player is out of the cup: before the start his entry comes back; after it, it stays in, his opponents go on
   and everybody below him moves up. The owner can take a player out the same way.
 
 STEPS     whoever comes pushes a cup forward: a player's call, a match's report, the cron every 5 minutes. A step is one

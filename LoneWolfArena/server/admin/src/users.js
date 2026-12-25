@@ -10,7 +10,7 @@ import { waitsForAnswer, watchEnd } from '../../src/pay.js';
 import { settings } from '../../src/settings.js';
 import { ADMIN_WAIT_MS, noteRows } from '../../src/notify.js';
 import { dropTickets } from '../../src/support.js';
-import { notesTables, supportTables } from './runtime.js';
+import { cupTables, notesTables, supportTables } from './runtime.js';
 import { NEVER, allowSql, boughtSql, giftEdges, heldSql, movedSql, sendableOf, sentSql } from '../../src/giftrules.js';
 import { ORDERS_WATCHED_FROM } from '../../src/config.js';
 import { istTime } from '../../src/util.js';
@@ -349,7 +349,7 @@ export async function unblock(cx) {
 // new player. Never while it is blocked: the phone keeps its key, so its next hello would make the
 // same id again at once as a new open account (with the welcome bonus); BLOCK is what keeps a player
 // out, and UNBLOCK then DELETE is the way to let the phone start again. Only when it is in no open or
-// running challenge, while no coin order of it is open (openOf: a payment may still come in; 409
+// running challenge, while no cup holds an entry of it, while no coin order of it is open (openOf: a payment may still come in; 409
 // "orders" {count, until}: until is when the last of them is checked at the most, a time that does
 // not move; the delete can go ahead once that check ends it, answered or not: src/pay.js
 // ORDER_GIVE_UP; one the owner settles by hand holds nothing: OPEN_ORDERS), and
@@ -380,6 +380,8 @@ export async function remove(cx) {
   // where the waiting withdrawals' coins go: this account (then written off with the rest), or the
   // account a recovery moved this one to (the player's coins live there now)
   const home = HOME('?5');
+  // (an entry that a cup holds goes to this account when the cup gives it back or pays: src/cups.js)
+  const inCup = (await cupTables(db)) ? '\n          AND NOT EXISTS (SELECT 1 FROM cup_players WHERE pid = ?5 AND held = 1)' : '';
   const res = await change(
     db,
     [
@@ -396,7 +398,7 @@ export async function remove(cx) {
           AND NOT EXISTS (SELECT 1 FROM challenges WHERE host = ?5 AND state IN ('open', 'started'))
           AND NOT EXISTS (SELECT 1 FROM pay_orders WHERE pid = ?5 AND state IN ('pending', 'failed') AND closed_at = 0 AND created >= ?9)
           AND NOT EXISTS (SELECT 1 FROM withdrawals WHERE pid = ?5 AND state = 'requested' AND claimed_at > 0)
-          AND (${WAITING} = 0 OR ${home} IS NOT NULL)
+          AND (${WAITING} = 0 OR ${home} IS NOT NULL)${inCup}
           AND ${NEW_OP}`, P),
       // the waiting withdrawals back to WINNING, one row each, oldest first, with the balance after each
       stmt(db, `INSERT INTO ledger (pid, d, w, kind, ref, at, bal, note)
@@ -442,6 +444,9 @@ export async function remove(cx) {
       });
     }
     if (a.active || a.hosting) throw new HttpError(409, 'busy', { msg: 'This player is in a paid room: FORCE REFUND it or wait for it to end.' });
+    if (inCup && (await db.prepare('SELECT 1 FROM cup_players WHERE pid = ?1 AND held = 1').bind(id).first())) {
+      throw new HttpError(409, 'busy', { msg: 'A cup holds an entry of this player: wait for its end, or CALL OFF the cup.' });
+    }
     const rows = (await db.prepare(OPEN_ORDERS).bind(id, ORDERS_WATCHED_FROM).all()).results;
     const open = openOf(rows);
     if (open.count > 0) {
