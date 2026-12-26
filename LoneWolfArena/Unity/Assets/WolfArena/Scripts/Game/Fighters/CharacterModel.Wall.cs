@@ -14,8 +14,9 @@ namespace WolfArena.Game
         const float WALL_EASE = 8f;
         // s after a shot in which he keeps it up
         const double WALL_SHOT_S = 0.6;
-        // What stays between the gun and the wall and between his fists and the wall, and how far they come nearer to him for it (m).
-        const float GUN_FREE = 0.04f, FISTS_FREE = 0.1f, FISTS_BACK = 0.12f;
+        // What stays between the gun and the wall and between his fists and the wall, and how far they come nearer to him for it at most (m:
+        // he has a handgun farther before him than a rifle's grip).
+        const float GUN_FREE = 0.04f, FISTS_FREE = 0.12f, FISTS_BACK = 0.28f;
 
         static int wallTurns;
         int wallWait = wallTurns++ % WALL_EVERY;
@@ -71,15 +72,17 @@ namespace WolfArena.Game
             if (wallNear <= 0f)
                 return;
             pos += wallOut * (Mathf.Clamp(FISTS_FREE - Vector3.Dot(pos - wallAt, wallOut), 0f, FISTS_BACK) * wallNear);
-            float room = Mathf.Max(Vector3.Dot(pos - wallAt, wallOut) - GUN_FREE, 0f);
-            Vector3 barrel = rot * Vector3.forward;
-            float into = -Vector3.Dot(barrel, wallOut), may = Mathf.Min(room / Mathf.Max(shape.MuzzleZ, 0.1f), 1f);
-            if (into <= may)
+            // (from the grip straight to the muzzle, which lies over it: a gun on its side has its muzzle nearer to the wall than its
+            // barrel's own way tells)
+            Vector3 muzzle = new Vector3(0f, shape.BoreY, Mathf.Max(shape.MuzzleZ, 0.1f));
+            float far = muzzle.magnitude, room = Mathf.Max(Vector3.Dot(pos - wallAt, wallOut) - GUN_FREE, 0f), may = Mathf.Min(room / far, 1f);
+            Vector3 way = rot * (muzzle / far);
+            if (-Vector3.Dot(way, wallOut) <= may)
                 return;
-            // (a barrel straight at the wall goes to his left and down)
-            Vector3 along = Vector3.ProjectOnPlane(barrel - transform.right * 0.2f + Vector3.down * 0.15f, wallOut).normalized;
+            // (one that points straight at the wall goes to his left and down)
+            Vector3 along = Vector3.ProjectOnPlane(way - transform.right * 0.2f + Vector3.down * 0.15f, wallOut).normalized;
             Vector3 to = along * Mathf.Sqrt(1f - may * may) - wallOut * may;
-            rot = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(barrel, to), wallNear) * rot;
+            rot = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(way, to), wallNear) * rot;
         }
     }
 }
