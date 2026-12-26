@@ -1,0 +1,419 @@
+// scratch picture tour (never committed): runs a plain text plan of cameras, fighters and effects and writes PNGs
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Reflection;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using WolfArena.Core;
+using WolfArena.Core.Rules;
+using WolfArena.EditorTools;
+using WolfArena.Game;
+using WolfArena.Game.World;
+
+namespace ZzSmall
+{
+    [InitializeOnLoad]
+    public static class Tour
+    {
+        static string planFile, outDir, shotOut;
+        static string[] plan;
+        static int line, waitUntil = -1, startFrame = -1;
+        static bool started;
+        static GameObject root;
+        static Camera cam;
+        static MapBuilder map;
+        static int level = 2;
+        static readonly Dictionary<string, GameObject> named = new Dictionary<string, GameObject>();
+        static readonly List<CharacterModel> models = new List<CharacterModel>();
+        static readonly Dictionary<CharacterModel, int> stances = new Dictionary<CharacterModel, int>();
+
+        // the shade under his feet, if this tree has one
+        static void Shade(CharacterModel m)
+        {
+            Type t = typeof(CharacterModel).Assembly.GetType("WolfArena.Game.FighterFootShade");
+            if (t == null) return;
+            object one = t.GetMethod("Under").Invoke(null, new object[] { root.transform });
+            t.GetMethod("Follow").Invoke(one, new object[] { m });
+        }
+        static ZoneWall flood;
+        static Texture2D strip; static int stripLeft, stripAt, stripStep, sx, sy, sw, sh; static string stripName;
+        static double t0;
+
+        static Tour()
+        {
+            planFile = Environment.GetEnvironmentVariable("LW_LOOK_PLAN");
+            outDir = Environment.GetEnvironmentVariable("LW_LOOK_OUT");
+            shotOut = Environment.GetEnvironmentVariable("WA_SHOT_OUT");
+            if (!Application.isBatchMode || string.IsNullOrEmpty(planFile) || string.IsNullOrEmpty(shotOut))
+                return;
+            if (!EditorApplication.isPlayingOrWillChangePlaymode)
+                return;
+            plan = File.ReadAllLines(planFile);
+            if (File.Exists(planFile + ".more"))
+            {
+                var all = new List<string>(plan);
+                all.AddRange(File.ReadAllLines(planFile + ".more"));
+                plan = all.ToArray();
+            }
+            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("LW_GROW_PLAN")))
+                EditorApplication.update += Tick;
+        }
+
+        /// The pages' tour has ended: this one goes on; false: it has no plan.
+        public static bool Go()
+        {
+            if (plan == null)
+                return false;
+            EditorApplication.update += Tick;
+            return true;
+        }
+
+        static void Tick()
+        {
+            try { Step(); }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+                Debug.Log("WOLFARENA shot FAILED: tour line " + line + ": " + e.Message);
+                EditorApplication.update -= Tick;
+                EditorApplication.Exit(1);
+            }
+        }
+
+        static float F(string s) => float.Parse(s, CultureInfo.InvariantCulture);
+        static Vector3 V3(string[] a, int i) => new Vector3(F(a[i]), F(a[i + 1]), F(a[i + 2]));
+
+        static void Step()
+        {
+            if (!EditorApplication.isPlaying)
+                return;
+            var overlay = WolfArena.App.DebugOverlay.Instance;
+            // (the flood's own node steps itself: ZoneWall.Frames)
+            if (overlay != null && overlay.PlateShown)
+                overlay.PlateShown = false;
+            if (!started)
+            {
+                if (startFrame < 0) { startFrame = Time.frameCount; return; }
+                if (Time.frameCount < startFrame + 6)
+                    return;
+                Begin();
+                started = true;
+                waitUntil = Time.frameCount + 2;
+                return;
+            }
+            if (Time.frameCount < waitUntil || ShaderUtil.anythingCompiling)
+                return;
+            if (stripLeft > 0)
+            {
+                Texture2D scr = ScreenCapture.CaptureScreenshotAsTexture();
+                strip.SetPixels(stripAt * (sw + 4), 0, sw, sh, scr.GetPixels(sx, scr.height - sy - sh, sw, sh));
+                UnityEngine.Object.DestroyImmediate(scr);
+                stripAt++; stripLeft--;
+                waitUntil = Time.frameCount + stripStep;
+                if (stripLeft == 0)
+                {
+                    strip.Apply(false);
+                    File.WriteAllBytes(Path.Combine(outDir, stripName + ".png"), strip.EncodeToPNG());
+                    UnityEngine.Object.DestroyImmediate(strip);
+                    Debug.Log("tour: strip " + stripName);
+                }
+                return;
+            }
+            while (line < plan.Length)
+            {
+                string l = plan[line].Trim();
+                line++;
+                if (l.Length == 0 || l[0] == '#')
+                    continue;
+                string[] a = l.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                if (!Do(a))
+                    return;
+            }
+            EditorApplication.update -= Tick;
+            Debug.Log("WOLFARENA shot ok: tour of " + plan.Length + " lines, " + (EditorApplication.timeSinceStartup - t0).ToString("0") + " s");
+            EditorApplication.Exit(0);
+        }
+
+        static void Begin()
+        {
+            t0 = EditorApplication.timeSinceStartup;
+            // the shot tool's own tick goes: this tour takes the pictures
+            MethodInfo tick = typeof(Shot).GetMethod("Tick", BindingFlags.NonPublic | BindingFlags.Static);
+            EditorApplication.update -= (EditorApplication.CallbackFunction)Delegate.CreateDelegate(typeof(EditorApplication.CallbackFunction), tick);
+            EditorSettings.asyncShaderCompilation = false;
+            Scene scene = SceneManager.CreateScene("LookTour");
+            Scene old = SceneManager.GetActiveScene();
+            SceneManager.SetActiveScene(scene);
+            foreach (GameObject g in old.GetRootGameObjects())
+                g.SetActive(false);
+            foreach (Canvas c in UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                c.gameObject.SetActive(false);
+            foreach (UnityEngine.UIElements.UIDocument d in UnityEngine.Object.FindObjectsByType<UnityEngine.UIElements.UIDocument>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                d.gameObject.SetActive(false);
+            foreach (Camera c in UnityEngine.Object.FindObjectsByType<Camera>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                c.gameObject.SetActive(false);
+            Time.captureDeltaTime = 1f / 60f;
+            Time.timeScale = 1f;
+            root = new GameObject("Tour");
+            cam = new GameObject("Main Camera", typeof(Camera)) { tag = "MainCamera" }.GetComponent<Camera>();
+            cam.clearFlags = CameraClearFlags.Skybox;
+            cam.fieldOfView = 68f;
+            cam.nearClipPlane = 0.05f;
+            cam.farClipPlane = 120f;
+            map = new MapBuilder();
+            map.Build(root.transform);
+            SetLevel(2);
+            var go = new GameObject("Mover");
+            go.AddComponent<Mover>();
+            Directory.CreateDirectory(outDir);
+        }
+
+        public sealed class Mover : MonoBehaviour
+        {
+            void Update()
+            {
+                foreach (CharacterModel m in models)
+                    if (m != null && m.isActiveAndEnabled)
+                    {
+                        if (stances.TryGetValue(m, out int s))
+                            m.UpdateLocomotion(Vector2.zero, s, true, Time.deltaTime);
+                        m.Animate(Time.deltaTime);
+                    }
+            }
+        }
+
+        static void SetLevel(int g)
+        {
+            level = g;
+            QualitySettings.SetQualityLevel(g, true);
+            GraphicsLevels.Scale3D = (float)Arena.LEVEL_SCALE_3D[g];
+            map.Sun.shadows = g >= 1 ? LightShadows.Soft : LightShadows.None;
+            foreach (CharacterModel m in models)
+                if (m != null) m.SetGlow(g >= 1);
+            Effects.Configure(g, true);
+            map.ApplyQuality(g);
+        }
+
+        static Material FindMat(string key)
+        {
+            foreach (MeshRenderer mr in map.Root.GetComponentsInChildren<MeshRenderer>(true))
+                foreach (Material m in mr.sharedMaterials)
+                    if (m != null && m.name == key)
+                        return m;
+            return null;
+        }
+
+        static IEnumerable<Material> Mats(string key)
+        {
+            var seen = new HashSet<Material>();
+            foreach (MeshRenderer mr in map.Root.GetComponentsInChildren<MeshRenderer>(true))
+                foreach (Material m in mr.sharedMaterials)
+                    if (m != null && m.name == key && seen.Add(m))
+                        yield return m;
+        }
+
+        static Color32 Hex(string h) => new Color32(Convert.ToByte(h.Substring(0, 2), 16), Convert.ToByte(h.Substring(2, 2), 16), Convert.ToByte(h.Substring(4, 2), 16), 255);
+
+        // false: go on at the next frame
+        static bool Do(string[] a)
+        {
+            switch (a[0])
+            {
+                case "level": SetLevel(int.Parse(a[1])); return true;
+                case "cam":
+                    cam.transform.position = V3(a, 1);
+                    cam.transform.LookAt(V3(a, 4));
+                    cam.fieldOfView = a.Length > 7 ? F(a[7]) : 68f;
+                    return true;
+                case "fighter":
+                {
+                    CharacterModel m = CharacterModel.Create(root.transform, a[2], true);
+                    m.transform.localPosition = V3(a, 3);
+                    m.transform.localRotation = Quaternion.Euler(0f, F(a[6]), 0f);
+                    m.SetOutline(a[7] == "1");
+                    m.SetGlow(level >= 1);
+                    m.SetAim(0f, m.transform.forward);          // (else his gun looks for a point of its own)
+                    if (a.Length > 8)
+                    {
+                        MethodInfo side = typeof(CharacterModel).GetMethod("SetFriend");
+                        if (side != null) side.Invoke(m, new object[] { a[8] == "friend" });
+                    }
+                    models.Add(m);
+                    named[a[1]] = m.gameObject;
+                    Shade(m);
+                    return true;
+                }
+                case "wall":
+                {
+                    ShieldWall w = ShieldWall.Place(root.transform, Arena.WorldFor(map), V3(a, 2), new Vector3(F(a[5]), 0f, F(a[6])));
+                    double hp = F(a[7]);
+                    if (hp < ShieldWall.MAX_HP) w.TakeBullet(ShieldWall.MAX_HP - hp);
+                    named[a[1]] = w.gameObject;
+                    return true;
+                }
+                case "break":
+                {
+                    // a wall shot to pieces, as in the game: break <name>
+                    ShieldWall broken = named[a[1]].GetComponent<ShieldWall>();
+                    broken.TakeBullet(10000.0);
+                    named.Remove(a[1]);
+                    return true;
+                }
+                case "show": named[a[1]].SetActive(a[2] == "1"); return true;
+                case "pose": stances[named[a[1]].GetComponent<CharacterModel>()] = int.Parse(a[2]); return true;
+                case "move": named[a[1]].transform.localPosition = V3(a, 2); if (a.Length > 5) named[a[1]].transform.localRotation = Quaternion.Euler(0f, F(a[5]), 0f); { var mm = named[a[1]].GetComponent<CharacterModel>(); if (mm != null) mm.SetAim(0f, mm.transform.forward); } return true;
+                case "gun": named[a[1]].GetComponent<CharacterModel>().SetLoadout(a[2]); return true;
+                case "swap": named[a[1]].GetComponent<CharacterModel>().PlaySwap(a[2], F(a[3])); return true;
+                case "showall": foreach (GameObject g in named.Values) if (g != null) g.SetActive(a[1] == "1"); return true;
+                case "kill": if (named.TryGetValue(a[1], out GameObject k) && k != null) UnityEngine.Object.Destroy(k); named.Remove(a[1]); return true;
+                case "barriers": map.SetBarriers(a[1] == "1"); return true;
+                case "strip":
+                {
+                    // strip <name> <x> <y> <w> <h> <pictures> <frames between>: from the next picture on (pixels from the top left)
+                    stripName = a[1]; sx = int.Parse(a[2]); sy = int.Parse(a[3]); sw = int.Parse(a[4]); sh = int.Parse(a[5]);
+                    stripLeft = int.Parse(a[6]); stripStep = int.Parse(a[7]); stripAt = 0;
+                    strip = new Texture2D(stripLeft * (sw + 4) - 4, sh, TextureFormat.RGB24, false);
+                    waitUntil = Time.frameCount + 1;
+                    return false;
+                }
+                case "seed": { var r = new System.Random(int.Parse(a[1])); Effects.Randf = () => (float)r.NextDouble(); return true; }
+                case "flood":
+                {
+                    // flood <x> <z> <dry radius> | flood off
+                    if (a[1] == "off") { if (flood != null) flood.Visible = false; return true; }
+                    if (flood == null) flood = ZoneWall.Build(root.transform, map);
+                    flood.Visible = true;
+                    flood.Place(new Vector3(F(a[1]), 0f, F(a[2])), F(a[3]));
+                    return true;
+                }
+                case "static":
+                {
+                    // static <Type> <Method> [strings and numbers]: any static of the game, for things made later
+                    Type t = typeof(CharacterModel).Assembly.GetType("WolfArena.Game." + a[1]) ?? typeof(CharacterModel).Assembly.GetType("WolfArena.Game.World." + a[1]);
+                    if (t == null) { Debug.Log("tour: no " + a[1] + " in this tree"); return true; }
+                    foreach (MethodInfo mi in t.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static))
+                    {
+                        if (mi.Name != a[2]) continue;
+                        ParameterInfo[] ps = mi.GetParameters();
+                        var args = new object[ps.Length];
+                        int at = 3; bool ok = true;
+                        for (int i = 0; i < ps.Length && ok; i++)
+                        {
+                            Type pt = ps[i].ParameterType;
+                            if (at >= a.Length) { if (ps[i].HasDefaultValue) { args[i] = ps[i].DefaultValue; continue; } ok = false; break; }
+                            if (pt == typeof(float)) args[i] = F(a[at++]);
+                            else if (pt == typeof(double)) args[i] = (double)F(a[at++]);
+                            else if (pt == typeof(int)) args[i] = int.Parse(a[at++]);
+                            else if (pt == typeof(bool)) args[i] = a[at++] == "1";
+                            else if (pt == typeof(Transform)) args[i] = named[a[at++]].transform;
+                            else if (pt == typeof(CharacterModel)) args[i] = named[a[at++]].GetComponent<CharacterModel>();
+                            else ok = false;
+                        }
+                        if (!ok || at != a.Length) continue;
+                        mi.Invoke(null, args);
+                        return true;
+                    }
+                    throw new Exception("no " + a[1] + "." + a[2] + " for this line");
+                }
+                case "frames": waitUntil = Time.frameCount + int.Parse(a[1]); return false;
+                case "tracer": Effects.Tracer(cam, V3(a, 1), V3(a, 4)); return true;
+                case "impact": Effects.Impact(cam, V3(a, 1), V3(a, 4)); return true;
+                case "call":
+                {
+                    // call Effects method with (ctx, pos, normal[, string|bool])
+                    foreach (MethodInfo mi in typeof(Effects).GetMethods(BindingFlags.Public | BindingFlags.Static))
+                    {
+                        if (mi.Name != a[1]) continue;
+                        ParameterInfo[] ps = mi.GetParameters();
+                        var args = new object[ps.Length];
+                        int at = 2; bool ok = true;
+                        for (int i = 0; i < ps.Length; i++)
+                        {
+                            Type pt = ps[i].ParameterType;
+                            if (pt == typeof(Component)) args[i] = cam;
+                            else if (pt == typeof(Vector3)) { if (at + 3 > a.Length) { ok = false; break; } args[i] = V3(a, at); at += 3; }
+                            else if (pt == typeof(string)) { if (at >= a.Length) { ok = false; break; } args[i] = a[at++]; }
+                            else if (pt == typeof(bool)) args[i] = at < a.Length ? a[at++] == "1" : (ps[i].HasDefaultValue ? ps[i].DefaultValue : false);
+                            else if (pt == typeof(Quaternion)) args[i] = Quaternion.Euler(0f, F(a[at++]), 0f);
+                            else if (ps[i].HasDefaultValue) args[i] = ps[i].DefaultValue;
+                            else { ok = false; break; }
+                        }
+                        if (!ok || at != a.Length) continue;
+                        mi.Invoke(null, args);
+                        return true;
+                    }
+                    throw new Exception("no Effects." + a[1] + " for this line");
+                }
+                case "top":
+                    // the minimap's camera (ArenaMinimap.Photograph), on the screen: top <half of its height in m>
+                    cam.orthographic = true;
+                    cam.orthographicSize = F(a[1]);
+                    cam.transform.SetPositionAndRotation(new Vector3(0f, 30f, 0f), Quaternion.Euler(90f, 0f, 0f));
+                    cam.cullingMask = Layers.MinimapMask;
+                    cam.nearClipPlane = 0.5f;
+                    cam.farClipPlane = 60f;
+                    return true;
+                case "light":
+                {
+                    // light Sun el yaw energy r g b (Godot degrees)
+                    Light li = a[1] == "Sun" ? map.Sun : map.Fill;
+                    Vector3 was = li.transform.forward;
+                    float el = F(a[2]), yaw = F(a[3]);
+                    li.transform.rotation = Quaternion.Euler(el, 0f, 0f);
+                    // direction: elevation el degrees over the floor, coming from compass yaw (Unity degrees)
+                    li.transform.rotation = Quaternion.Euler(el, yaw, 0f);
+                    li.intensity = F(a[4]);
+                    li.color = new Color(F(a[5]), F(a[6]), F(a[7]));
+                    Debug.Log("tour: " + a[1] + " was " + was + " now " + li.transform.forward);
+                    return true;
+                }
+                case "gvec": Shader.SetGlobalVector(a[1], new Vector4(F(a[2]), F(a[3]), F(a[4]), a.Length > 5 ? F(a[5]) : 0f)); return true;
+                case "gfloat": Shader.SetGlobalFloat(a[1], F(a[2])); return true;
+                case "matvec": foreach (Material m in Mats(a[1])) m.SetVector(a[2], new Vector4(F(a[3]), F(a[4]), F(a[5]), F(a[6]))); return true;
+                case "matfloat": foreach (Material m in Mats(a[1])) m.SetFloat(a[2], F(a[3])); return true;
+                case "paint":
+                {
+                    Color32 from = Hex(a[1]), to = Hex(a[2]);
+                    int n = 0;
+                    foreach (MeshRenderer[] parts in map.Props.Values)
+                        foreach (MeshRenderer mr in parts)
+                        {
+                            Mesh me = mr.GetComponent<MeshFilter>().sharedMesh;
+                            Color32[] c = me.colors32;
+                            bool any = false;
+                            for (int i = 0; i < c.Length; i++)
+                                if (Mathf.Abs(c[i].r - from.r) <= 1 && Mathf.Abs(c[i].g - from.g) <= 1 && Mathf.Abs(c[i].b - from.b) <= 1) { c[i] = to; any = true; n++; }
+                            if (any) me.colors32 = c;
+                        }
+                    Debug.Log("tour: paint " + a[1] + " -> " + a[2] + ": " + n + " vertices");
+                    return true;
+                }
+                case "snap":
+                    Snap(a[1]);
+                    return true;
+                case "info":
+                    Debug.Log("tour: sun fwd " + map.Sun.transform.forward.ToString("F4") + " fill fwd " + map.Fill.transform.forward.ToString("F4") + " level " + level
+                        + " urp scale " + (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset).renderScale);
+                    return true;
+            }
+            throw new Exception("what is " + a[0]);
+        }
+
+        static void Snap(string name)
+        {
+            Texture2D screen = ScreenCapture.CaptureScreenshotAsTexture();
+            var rgb = new Texture2D(screen.width, screen.height, TextureFormat.RGB24, false);
+            rgb.SetPixels32(screen.GetPixels32());
+            rgb.Apply(false);
+            byte[] png = rgb.EncodeToPNG();
+            File.WriteAllBytes(Path.Combine(outDir, name + ".png"), png);
+            File.WriteAllBytes(shotOut, png);
+            UnityEngine.Object.DestroyImmediate(rgb);
+            UnityEngine.Object.DestroyImmediate(screen);
+            Debug.Log("tour: " + name + " at frame " + Time.frameCount + ", " + (EditorApplication.timeSinceStartup - t0).ToString("0") + " s");
+        }
+    }
+}

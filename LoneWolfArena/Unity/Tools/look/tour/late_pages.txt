@@ -1,0 +1,62 @@
+wait 1
+snap p0_lobby
+press StartButton
+until arena 300
+wait 1.0
+call arena.LessonBegins Fight
+wait 1.0
+call arena.LessonWins
+wait 3.5
+boxes LessonWon LessonPlay LessonSquad LessonLater
+snap p1_first_win
+press LessonSquad
+until lobby 200
+until arena 300
+snap p2_gun_page
+ui 0
+teamcam 3.8 2.1 0
+burst p3_waiting 3 5 10
+teamcam off
+ui 1
+wait 0.6
+secure me.hp 70
+wait 0.6
+snap p4_medkit_hint
+bubble
+wait 0.5
+snap p5_bubble
+home
+until lobby 200
+wait 1
+call lobby.OpenSettings
+wait 0.8
+names
+press Menu_IN-MATCH
+wait 0.4
+press Sub_INFORMATION
+wait 0.4
+snap p6_settings
+home
+until lobby 200
+wait 1
+call game.AddFriend 11111111111111111111111111111111 ARJUN
+call game.AddFriend 22222222222222222222222222222222 PRIYA
+call game.AddFriend 33333333333333333333333333333333 KABIR
+call game.AddFriend 44444444444444444444444444444444 MEERA
+call game.AddFriend 55555555555555555555555555555555 ROHAN
+call game.AddFriend 66666666666666666666666666666666 ISHA
+friendspage friends
+wait 0.6
+snap q1_friends
+home
+until lobby 200
+wait 1
+socialpanel
+wait 0.6
+snap q2_panel
+home
+until lobby 200
+wait 1
+chat 11111111111111111111111111111111 ARJUN
+wait 0.6
+snap q3_chat

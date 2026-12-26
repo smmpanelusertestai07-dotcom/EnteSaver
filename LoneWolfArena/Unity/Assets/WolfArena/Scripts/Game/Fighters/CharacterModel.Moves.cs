@@ -246,6 +246,9 @@ namespace WolfArena.Game
             MindTheWall(gp, gr);
             AlongTheWall(ref gp, ref gr);
             AlongTheWall(ref restPos, ref restRot);
+            Vector3 near = ToHisArm(gp, gr);
+            gp += near;
+            restPos += near;
             holdPos = gp;
             holdRot = gr;
             holdFresh = true;

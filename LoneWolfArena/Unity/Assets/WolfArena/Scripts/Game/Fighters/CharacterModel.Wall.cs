@@ -84,5 +84,16 @@ namespace WolfArena.Game
             Vector3 to = along * Mathf.Sqrt(1f - may * may) - wallOut * may;
             rot = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(way, to), wallNear) * rot;
         }
+
+        // How much nearer to him the gun comes then for his firing arm to reach it (a long one turned about its grip has that up to 6 cm
+        // out of his hand).
+        Vector3 ToHisArm(Vector3 pos, Quaternion rot)
+        {
+            if (wallNear <= 0f)
+                return Vector3.zero;
+            Vector3 way = roleBone[RUpperR].position - (pos + rot * GunFrame(KNUCKLES) - rot * GripR * rKnuckles);
+            float over = way.magnitude - (holdR.Upper + holdR.Lower) * ArmFull;
+            return over > 0f ? way.normalized * (over * wallNear) : Vector3.zero;
+        }
     }
 }
