@@ -160,7 +160,9 @@ namespace WolfArena.UI.Tests
         public void TheLobbyGdsConstantsAreGodots()
         {
             Same(Lobby.HERO_X, LOBBY, "HERO_X", "Lobby.HERO_X");
-            Same(WardrobeRules.WARD_X, LOBBY, "WARD_X", "WardrobeRules.WARD_X");
+            // not as Godot (Tools/ported_from/wardrobe.txt): he stands in the middle of what the list leaves free
+            Assert.That(Num(LOBBY, "WARD_X"), Is.EqualTo(0.78), "where it had him");
+            Assert.That(WardrobeRules.WardX(16.0 / 9.0, WardrobeRules.COL_RIGHT), Is.EqualTo(0.7602).Within(1e-3), "WardrobeRules.WardX");
             // not as Godot (Tools/ported_from/look.txt, THE LOBBY'S FOOT): the team's figure stands in the joined bar, a finger wide
             Assert.That(Num(LOBBY, "CARD_ICON_W"), Is.EqualTo(74.0), "the card it had");
             Assert.That(Lobby.TEAM_ICON_W, Is.EqualTo(UiKit.TOUCH_MIN));

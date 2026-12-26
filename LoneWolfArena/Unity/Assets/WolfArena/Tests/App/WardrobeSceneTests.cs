@@ -123,11 +123,11 @@ namespace WolfArena.App.Tests
         {
             // _cam_x: the hero (x = 0) at `frac` of the screen's width, whatever its aspect
             Assert.That(LobbyStage.CamX(0.5, LobbyStage.CAM_DIST, 16.0 / 9.0), Is.EqualTo(0.0).Within(1e-12), "HERO_X: the middle");
-            double x = LobbyStage.CamX(WardrobeRules.WARD_X, LobbyStage.CAM_WARD_DIST, 16.0 / 9.0);
-            Assert.That(x, Is.EqualTo(-0.28 * 2.0 * Math.Tan(19.0 * Math.PI / 180.0) * (16.0 / 9.0) * 3.75).Within(1e-6),
+            double at = WardrobeRules.WardX(16.0 / 9.0, WardrobeRules.COL_RIGHT), x = LobbyStage.CamX(at, LobbyStage.CAM_WARD_DIST, 16.0 / 9.0);
+            Assert.That(x, Is.EqualTo(-(at - 0.5) * 2.0 * Math.Tan(19.0 * Math.PI / 180.0) * (16.0 / 9.0) * 3.75).Within(1e-6),
                 "-(frac - 0.5) * 2 * tan(fov / 2) * aspect * dist");
-            Assert.That(x, Is.EqualTo(-1.2855).Within(1e-4), "about 1.29 m left of the hero on a 16:9 screen");
-            Assert.That(LobbyStage.CamX(WardrobeRules.WARD_X, LobbyStage.CAM_WARD_DIST, 2.0), Is.LessThan(x), "a wider screen: further left");
+            Assert.That(x, Is.EqualTo(-1.1944).Within(1e-3), "about 1.19 m left of the hero on a 16:9 screen");
+            Assert.That(LobbyStage.CamX(at, LobbyStage.CAM_WARD_DIST, 2.0), Is.LessThan(x), "a wider screen: further left");
             var (pos, look) = LobbyStage.WardView(16.0 / 9.0);
             Assert.That((pos.y, pos.z, look.y, look.z), Is.EqualTo((1f, 3.75f, 1.13f, 0f)), "CAM_WARD_Y, CAM_WARD_DIST, CAM_WARD_LOOK_Y");
             Assert.That(look.x, Is.EqualTo(pos.x), "straight ahead");
@@ -202,7 +202,7 @@ namespace WolfArena.App.Tests
             yield return UntilTheCameraIsThere(stage);
             Assert.That(Vector3.Distance(cam.transform.position, GodotSpace.ToUnity(pos)), Is.LessThan(1e-3f), "_ward_view");
             var heroAt = cam.WorldToViewportPoint(GodotSpace.ToUnity(new GVec3(0f, LobbyStage.CAM_WARD_LOOK_Y, 0f)));
-            Assert.That(heroAt.x, Is.EqualTo(WardrobeRules.WARD_X).Within(0.005f), "the hero at WARD_X of the screen's width");
+            Assert.That(heroAt.x, Is.EqualTo((float)WardrobeRules.WardX(stage.Aspect(), WardrobeRules.COL_RIGHT)).Within(0.005f), "the hero in the middle of what the list leaves free");
             Assert.That(heroAt.y, Is.EqualTo(0.5f).Within(0.005f));
 
             // a card dresses the hero at once; the screen's size followed

@@ -158,41 +158,45 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
-        public void TheLayoutIsLobbyWardrobesOwn()
+        public void TheLayoutIsThisGamesOwn()
         {
-            Assert.That(WardrobeRules.CARD_SIZE, Is.EqualTo(new Vector2(168f, 156f)), "three whole rows on a phone");
+            Assert.That(WardrobeRules.CARD_SIZE, Is.EqualTo(new Vector2(127f, 163f)), "one card for an outfit, a pose and an emote");
             Rect part = WardrobeRules.CARD_PART;
-            Assert.That(part.width * 300f / (part.height * 400f), Is.EqualTo(168f / 156f).Within(0.002f), "the picture's part has the card's shape");
-            Assert.That(WardrobeRules.POSE_SIZE, Is.EqualTo(new Vector2(258f, 96f)));
-            Assert.That(WardrobeRules.WARD_X, Is.EqualTo(0.78f), "lobby.gd WARD_X");
-            Assert.That(WardrobeRules.COL_LEFT, Is.EqualTo(188f), "26 + 150 + 12: right of the tabs");
+            Assert.That(part.width * 300f / (part.height * 400f), Is.EqualTo(127f / 163f).Within(0.002f), "the picture's part has the card's shape");
             Assert.That(WardrobeRules.LIST_BAR, Is.EqualTo(UiScrollBar.DEFAULT_SCROLL_MIN.x), "the list's bar");
-            Assert.That(WardrobeRules.COL_RIGHT, Is.EqualTo(712f + 8f), "three cards, their two gaps and the list's bar");
-            Assert.That(WardrobeRules.COL_RIGHT, Is.LessThan(0.62f * 1280f), "the items end before the drag zone on a 1280 wide screen");
-            Assert.That(WardrobeRules.ROW_OFFSETS, Is.EqualTo(Rect.MinMaxRect(-260f, -80f, -20f, -14f)));
-            Assert.That(WardrobeRules.EQUIP_SIZE, Is.EqualTo(new Vector2(240f, 64f)));
-            Assert.That(WardrobeRules.SHADE.Count, Is.EqualTo(4));
-            Assert.That(WardrobeRules.SHADE[2].offset, Is.EqualTo(0.66f), "clear beyond 0.66 of the width");
-            foreach (var (_, color) in WardrobeRules.SHADE)
-                Assert.That(UiColor.WithAlpha(color, 1f), Is.EqualTo(UiKit.INK), "the menus' ink, also where it is clear: black there drew a dirty edge");
-            Color.RGBToHSV(WardrobeRules.ITEM_BG, out float hue, out _, out _);
-            Assert.That(hue * 360f, Is.InRange(180f, 210f), "a card's ground is the same ink, a little lighter");
+            Assert.That(WardrobeRules.COL_LEFT, Is.GreaterThan(WardrobeRules.SIGNS_AT.x + WardrobeRules.SIGN_SIZE.x), "right of the signs");
+            Assert.That(WardrobeRules.SIGNS_AT.x, Is.GreaterThan(WardrobeRules.TAB_SIZE.x), "which stand right of the words");
+            Assert.That(WardrobeRules.COL_RIGHT, Is.EqualTo(666f), "three cards, their two gaps and the list's bar");
+            Rect row = WardrobeRules.ROW_OFFSETS;
+            Assert.That(row.size, Is.EqualTo(WardrobeRules.EQUIP_SIZE), "EQUIP alone in the corner");
+            Color.RGBToHSV(WardrobeRules.ITEM_BG, out _, out _, out float light);
+            Assert.That(light, Is.LessThan(0.05f), "a card's ground is nearly black");
         }
+
+        /// He stands in the middle of what the list leaves free, on every screen.
+        [TestCase(16.0 / 9.0, 666f, 0.7602)]
+        [TestCase(20.0 / 9.0, 666f, 0.7081)]
+        [TestCase(20.0 / 9.0, 531f, 0.6659)]
+        public void HeStandsInTheMiddleOfWhatTheListLeavesFree(double aspect, float listEnd, double at) =>
+            Assert.That(WardrobeRules.WardX(aspect, listEnd), Is.EqualTo(at).Within(1e-3));
 
         [Test]
         public void ADragTurnsTheHeroOnlyRightOfTheItems()
         {
             var vs = new Vector2(1280f, 720f);
-            Assert.That(WardrobeRules.InDragZone(new Vector2(998f, 360f), vs), Is.True, "on the hero (0.78)");
-            Assert.That(WardrobeRules.InDragZone(new Vector2(780f, 360f), vs), Is.False, "x > 0.62");
-            Assert.That(WardrobeRules.InDragZone(new Vector2(820f, 360f), vs), Is.True);
-            Assert.That(WardrobeRules.InDragZone(new Vector2(1000f, 60f), vs), Is.False, "clear of the top bar (y > 0.1)");
-            Assert.That(WardrobeRules.InDragZone(new Vector2(1000f, 90f), vs), Is.True);
-            Assert.That(WardrobeRules.InDragZone(new Vector2(1000f, 480f), vs), Is.True);
-            Assert.That(WardrobeRules.InDragZone(new Vector2(1000f, 600f), vs), Is.True, "down to his shoes (y < 0.86)");
-            Assert.That(WardrobeRules.InDragZone(new Vector2(1000f, 720f + WardrobeRules.ROW_OFFSETS.yMin), vs), Is.False, "clear of EQUIP");
-            Assert.That(WardrobeRules.InDragZone(new Vector2(400f, 360f), vs), Is.False, "the items scroll");
-            Assert.That(WardrobeRules.InDragZone(new Vector2(1500f, 400f), new Vector2(2000f, 1000f)), Is.True, "a share of any screen");
+            const float END = WardrobeRules.COL_RIGHT;
+            Assert.That(WardrobeRules.InDragZone(new Vector2(973f, 360f), vs, END, 0f), Is.True, "on the hero");
+            Assert.That(WardrobeRules.InDragZone(new Vector2(670f, 360f), vs, END, 0f), Is.False, "the list's edge");
+            Assert.That(WardrobeRules.InDragZone(new Vector2(690f, 360f), vs, END, 0f), Is.True);
+            Assert.That(WardrobeRules.InDragZone(new Vector2(1000f, 60f), vs, END, 0f), Is.False, "clear of the top bar (y > 0.1)");
+            Assert.That(WardrobeRules.InDragZone(new Vector2(1000f, 90f), vs, END, 0f), Is.True);
+            Assert.That(WardrobeRules.InDragZone(new Vector2(1000f, 600f), vs, END, 0f), Is.True, "down to his shoes (y < 0.86)");
+            Assert.That(WardrobeRules.InDragZone(new Vector2(1000f, 720f + WardrobeRules.ROW_OFFSETS.yMin), vs, END, 0f), Is.False, "clear of EQUIP");
+            Assert.That(WardrobeRules.InDragZone(new Vector2(400f, 360f), vs, END, 0f), Is.False, "the items scroll");
+            Assert.That(WardrobeRules.InDragZone(new Vector2(1500f, 400f), new Vector2(2000f, 1000f), END, 0f), Is.True, "a share of any screen");
+            // on the emotes' page between the wheel's halves
+            Assert.That(WardrobeRules.InDragZone(new Vector2(905f, 360f), vs, 531f, 200f), Is.True, "on him");
+            Assert.That(WardrobeRules.InDragZone(new Vector2(1120f, 360f), vs, 531f, 200f), Is.False, "on the wheel's right half");
         }
     }
 }
