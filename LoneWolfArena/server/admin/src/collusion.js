@@ -3,13 +3,15 @@
 // A mark only asks the owner to look: it never holds, refuses or moves anything (CLAIM, PAID and
 // REJECT work the same with or without one). They are worked out when the list is read
 // (withdrawals.js), from the request's player's last GIFTS_SEEN_D days on this account: the paid
-// rooms whose prize it took and who lost them (ledger 'prize', entries 'lost'), the gifts it got
-// (ledger 'gift'), and the UPI IDs of its withdrawals. Nothing new is stored for them.
-//   same_loser  one other player lost at least `same_loser` of the paid rooms whose prize it took
-//   gift_loser  it got at least `gift_loser` coins as gifts from players who lost such rooms
+// rooms whose prize it took and who lost them (ledger 'prize', entries 'lost'), the cups it won a
+// prize in and who lost a match there to it (cup_book, cup_games), the gifts it got (ledger 'gift'),
+// and the UPI IDs of its withdrawals. Nothing new is stored for them.
+//   same_loser  one other player lost at least `same_loser` of those rooms and matches
+//   gift_loser  it got at least `gift_loser` coins as gifts from players who lost such rooms or matches
 //   free_coins  at least free_pct % of what it won, and at least free_min coins, were the entry fees
 //               of players who never bought coins
-//   no_show     at least `no_show` of those rooms had nobody of the losing side in the match
+//   no_show     at least `no_show` of those rooms had nobody of the losing side in the match, or of
+//               those cups had no match of it in which the other side was there
 //   new_upi     (new_upi 1) the request's UPI ID is not the one of this account's first withdrawal
 // The thresholds come from the wa-admin secret COLLUSION_RULES (JSON, any of the six fields), with
 // the defaults below for each field it does not give; 0 switches that mark off. A field out of its
