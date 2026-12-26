@@ -3618,7 +3618,7 @@
       title: 'CUPS OF 4 AGAINST 4',
       type: 'flag',
       what: 'NEW CUP on the page CUPS can also make cups for teams of four friends.',
-      old: 'An app from before these cups shows one as a cup of single players: turn it on once the new app is out.',
+      old: 'An older app shows such a cup as one of single players: turn it on once the new app is out.',
     },
     cup_house: {
       title: 'THE GAME\'S PART OF A CUP',
