@@ -2,8 +2,9 @@
 // with everything back, a player out, a prize held and let go. Each asks once more and is done once; the book is even.
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
-import { MIN, T0, clock, give, makeKeys, players, post, q, q1, setCfg, wallet } from '../../test/helpers.mjs';
+import { MIN, SEC, T0, bought, clock, give, makeKeys, players, post, q, q1, setCfg, wallet } from '../../test/helpers.mjs';
 import { byId, cupWorld } from '../../test/cup_kit.mjs';
+import { CUP } from '../../src/cups.js';
 import { SECRET, loggedIn, logRows, newOp } from './helpers.mjs';
 import { openPage } from './page.mjs';
 
@@ -530,5 +531,126 @@ describe('a question about a cup', () => {
     const late = await ask(ps[1], 'And where is mine, please?');
     assert.equal(refOf(late), '', 'the message is there, without the cup');
     assert.deepEqual((await w.b.get('ticket', { id })).body.about, { kind: 'room', ref: cid, gone: true });
+  });
+});
+
+describe('WITHDRAWALS: the review marks see the cups', () => {
+  // He signs up with the others, everybody checks in, and the cup is played: `win(a, b)` as playAll has it; `absent`: they never come
+  // to a match. The prizes are paid.
+  const cup = async (w, ps, { win = () => 0, absent = [], draw = null, ...o } = {}) => {
+    const by = byId(ps);
+    const cid = w.make({ entry: 10, least: 2, most: 8, start: Date.now() + HOUR, ...o });
+    if (o.team === 4) for (let i = 0; i < ps.length; i += 4) await w.team(cid, ps.slice(i, i + 4));
+    else await w.join(cid, ...ps);
+    clock.add(45 * MIN);
+    await w.check(cid, ...ps);
+    clock.set(w.cup(cid).start);
+    await w.push(cid, draw ? { draw } : {});
+    while (w.cup(cid).state === 'run') {
+      const open = w.games(cid).filter((g) => g.state === 'call');
+      assert.ok(open.length);
+      clock.add(CUP.LATE_MS - 5 * SEC);
+      for (const g of open.filter((x) => w.sides(x).some((side) => absent.includes(by.get(side[0]))))) {
+        for (const pid of w.sides(g).flat()) if (!absent.includes(by.get(pid))) await w.door(by.get(pid), g.gid);
+      }
+      const here = open.filter((x) => !w.sides(x).some((side) => absent.includes(by.get(side[0]))));
+      for (const g of here) for (const pid of w.sides(g).flat()) await w.door(by.get(pid), g.gid);
+      clock.add(6 * SEC);   // (who is at the door when the three minutes are over has the match)
+      for (const g of here) await w.report(g.gid, { win: win(...w.sides(g).map(([first]) => by.get(first))) });
+      await w.push(cid);
+    }
+    assert.equal(w.cup(cid).state, 'paid', w.cup(cid).why);
+    return cid;
+  };
+  const he = (p) => (a) => (a === p ? 0 : 1);
+  const asks = async (w, p) => {
+    give(w.env, p, 0, 100);
+    const r = await post(w.env, p, '/v1/withdraw', { upi: 'winner@testbank', amount: 100 });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    return async () => {
+      let list = await w.b.get('withdrawals');
+      if (list.status === 401) list = (await w.b.login(), await w.b.get('withdrawals'));   // (the cups took hours)
+      return list.body.list.find((x) => x.wid === r.body.wid);
+    };
+  };
+
+  test('who lost matches to him, what came from players who never bought, gifts from a loser; a gift from the others of a cup is none', async (t) => {
+    const w = await world(t);
+    const [p, x, y, z] = await players(w.env, 4);
+    for (const one of [p, x, y, z]) bought(w.env, one, 100);
+    q(w.env, 'UPDATE accounts SET bought_paise = 1000 WHERE id != ?', x.id);   // (x: his coins were bought by nobody)
+    for (let i = 0; i < 2; i++) await cup(w, [p, x], { win: he(p) });
+    const row = await asks(w, p);
+    let r = await row();
+    assert.deepEqual([r.won, r.won_free, r.loser, r.no_shows, r.marks], [36, 18, { pid: x.id, name: x.name, n: 2 }, 0, []], 'twice is not three times, and 18 coins are few');
+    // four players: he meets two of the others; the pot has 40, a quarter of it from the one who never bought
+    const four = await cup(w, [p, x, y, z], { win: he(p) });
+    const beaten = w.games(four).filter((g) => [g.a, g.b].includes(p.id)).map((g) => (g.a === p.id ? g.b : g.a));
+    assert.equal(beaten.length, 2);
+    r = await row();
+    const prize = w.of(four, p).prize;
+    assert.deepEqual([r.won, r.won_free, r.loser.n], [36 + prize, 18 + Math.floor(prize / 4), beaten.includes(x.id) ? 3 : 2]);
+    // a third match against him
+    if (!beaten.includes(x.id)) await cup(w, [p, x], { win: he(p) });
+    assert.deepEqual([(await row()).loser.n, (await row()).marks], [3, ['same_loser']]);
+    // a gift: from one who lost to him, or from the one of that cup he never met
+    const gift = async (from, op) => assert.equal((await post(w.env, from, '/v1/gift', { to: p.id, amount: 5, op })).status, 200);
+    const never = [y, z].find((o) => !beaten.includes(o.id));
+    if (never) await gift(never, 'cup_gift_1_0123456789');
+    assert.equal((await row()).gifts_losers, 0);
+    await gift([y, z].find((o) => beaten.includes(o.id)), 'cup_gift_2_0123456789');
+    assert.deepEqual([(await row()).gifts_losers, (await row()).marks], [5, ['same_loser', 'gift_loser']]);
+    w.env.COLLUSION_RULES = JSON.stringify({ same_loser: 0, gift_loser: 0, free_min: 1, free_pct: 30 });
+    assert.deepEqual((await row()).marks, ['free_coins']);
+    delete w.env.COLLUSION_RULES;
+    // a month later nothing of it is left
+    clock.add(31 * 24 * HOUR);
+    r = await row();
+    assert.deepEqual([r.won, r.won_free, r.loser, r.gifts_losers, r.no_shows, r.marks], [0, 0, null, 0, 0, []]);
+    q(w.env, 'UPDATE accounts SET bought_paise = 0');   // (there was no order: the audit)
+    w.sound();
+  });
+
+  test('a cup he won without one match played counts as nobody there; one he played a match in does not', async (t) => {
+    const w = await world(t);
+    const [p, x, y] = await players(w.env, 3);
+    for (const one of [p, x, y]) give(w.env, one, 100, 0);
+    const three = await cup(w, [y, p, x], { win: he(p), absent: [x], draw: (n) => n - 1 });   // (y has a free pass into the final)
+    assert.deepEqual(w.games(three).map((g) => g.why), ['late', 'played']);
+    const row = await asks(w, p);
+    assert.deepEqual([(await row()).no_shows, (await row()).marks], [0, []]);
+    await cup(w, [p, x], { absent: [x] });
+    assert.deepEqual([(await row()).no_shows, (await row()).marks], [1, ['no_show']]);
+    const page = await openPage(w.env, w.b, '#/withdrawals');
+    assert.match(page.text(page.doc.querySelector('.wd')), /CHECK 1 win in 30 days with nobody of the other side in the match/);
+    w.sound();
+  });
+
+  test('a cup of teams: each of the four who lost; a prize that went to the phone he restored his coins on; before the cups: as ever', async (t) => {
+    const w = await world(t);
+    const ps = await players(w.env, 9);
+    for (const one of ps) give(w.env, one, 100, 0);
+    const [p, , , , x] = ps;
+    const phone = ps.pop();
+    const cid = await cup(w, ps, { win: he(p), team: 4 });
+    const row = await asks(w, p);
+    let r = await row();
+    assert.deepEqual([r.won, r.won_free, r.loser.n, ps.slice(4).map((o) => o.id).includes(r.loser.pid)], [w.of(cid, p).prize, Math.floor((w.of(cid, p).prize * 7) / 8), 1, true]);
+    // his coins on another phone, in the middle of a cup: the prize goes there, and what he won there counts for that phone's request
+    const by = byId(ps);
+    const two = w.make({ entry: 10, least: 2, most: 4, start: Date.now() + 10 * MIN });
+    await w.join(two, p, x);
+    clock.set(w.cup(two).start);
+    await w.push(two);
+    await w.playAll(two, by, he(p));
+    const code = (await post(w.env, p, '/v1/recovery/new', {})).body.recovery;
+    assert.equal((await post(w.env, phone, '/v1/recover', { code })).status, 200);
+    await w.push(two);
+    assert.equal(w.cup(two).state, 'paid');
+    r = await (await asks(w, phone))();
+    assert.equal(r.won, 18);
+    assert.ok(r.loser.n >= 1 && [x.id, ...ps.slice(5).map((o) => o.id)].includes(r.loser.pid));
+    for (const name of ['cups', 'cup_players', 'cup_games', 'cup_book']) w.env.DB.db.exec(`DROP TABLE ${name}`);
+    assert.deepEqual([(await w.b.get('withdrawals')).status, (await row()).loser, (await row()).no_shows], [200, null, 0]);
   });
 });
