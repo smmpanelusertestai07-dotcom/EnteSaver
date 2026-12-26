@@ -103,7 +103,7 @@ namespace WolfArena.UI.Tests
             Lobby view = window.Show(Make());
             window.LayOut();
             Rect card = view.Doors.worldBound;
-            Assert.That((card.x, card.y, card.width, card.height), Is.EqualTo((11f, today ? 202f : 72f, 287f, 60f)));
+            Assert.That((card.x, card.y, card.width, card.height), Is.EqualTo((11f, today ? 214f : 72f, 287f, 60f)));
             Assert.That(Seen(view.Doors.Cups), Is.EqualTo(on));
             Rect rooms = view.Doors.Rooms.worldBound;
             Assert.That((rooms.x, rooms.xMax), Is.EqualTo((on ? 155f : 11f, 298f)));

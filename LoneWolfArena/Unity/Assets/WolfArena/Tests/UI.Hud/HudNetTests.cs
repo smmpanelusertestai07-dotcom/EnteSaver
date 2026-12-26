@@ -1064,11 +1064,11 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(Net.QuickBubble, Is.Null);
         }
 
-        /// Under the thumb a button of the chat has a cream disc, for as long as the thumb stays; TALK is on meanwhile, and after a moment
-        /// it shows that.
-        [TestCase("marker", true)]
-        [TestCase("talk", false)]
-        public void AButtonOfTheChatIsYellowUnderTheThumb(string id, bool stays)
+        /// Under the thumb a button of the chat is yellow, for as long as the thumb stays. (TALK is on meanwhile, and what is on is yellow
+        /// as well: Tools/ported_from/look.txt, THE MATCH SCREEN'S MARKS.)
+        [TestCase("marker")]
+        [TestCase("talk")]
+        public void AButtonOfTheChatIsYellowUnderTheThumb(string id)
         {
             Mates();
             game.Settings["push_to_talk"] = true;
@@ -1087,7 +1087,7 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(Yellow(), Is.True, "at once");
             for (int i = 0; i < 30; i++)
                 Frame();
-            Assert.That(Yellow(), Is.EqualTo(stays), "held");
+            Assert.That(Yellow(), Is.True, "held");
             source.Up(3);
             for (int i = 0; i < 15; i++)
                 Frame();
