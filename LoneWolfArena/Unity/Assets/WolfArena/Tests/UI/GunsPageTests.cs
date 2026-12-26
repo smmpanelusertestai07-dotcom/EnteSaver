@@ -215,13 +215,13 @@ namespace WolfArena.UI.Tests
 
         static bool Shown(VisualElement e) => e.style.display != DisplayStyle.None;
 
-        /// Whether `id`'s card has the teal corner at its upper right.
+        /// Whether `id`'s card has the teal corner at its upper left, along the plate's cut: clear of a long gun's muzzle.
         static bool HasTheOwnCorner(Lobby view, GunsPage page, string id)
         {
             var ci = new RecordingCanvas { Size = GunsLayout.Card(0).size };
             view.CanvasOf(page.Q<UiButton>("GunCard_" + id)).DrawTo(ci);
-            return ci.Calls.Any(c => c.Op == "draw_colored_polygon" && (Color)c["color"] == UiKit.ACCENT
-                && ((Vector2[])c["points"]).Contains(new Vector2(GunsLayout.CARD_W, 0f)));
+            return ci.Calls.Any(c => c.Op == "draw_colored_polygon" && (Color)c["color"] == UiKit.ACCENT_LINE
+                && ((Vector2[])c["points"]).Contains(new Vector2(GunsPage.OWN_CORNER, 0f)) && ((Vector2[])c["points"]).Contains(new Vector2(0f, GunsPage.OWN_CORNER)));
         }
 
         [Test]

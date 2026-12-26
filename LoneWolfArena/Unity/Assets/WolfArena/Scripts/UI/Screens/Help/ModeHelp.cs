@@ -365,7 +365,7 @@ namespace WolfArena.UI
                 if (!picked)
                     continue;
                 HudDraw.CutEdge(ci, r, 10.0, UiKit.ACCENT_LINE, 3.0);
-                var tick = new Vector2(r.xMax - 15f, r.y + 15f);
+                var tick = new Vector2(r.x + 16f, r.y + 16f);
                 HudDraw.Disk(ci, tick, 10.0, UiKit.ACCENT_LINE);
                 HudDraw.Icon(ci, HudDraw.Tex("v_tick"), tick, new Vector2(13f, 13f), UiKit.INK);
             }

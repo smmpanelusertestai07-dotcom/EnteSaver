@@ -139,7 +139,7 @@ namespace WolfArena.UI
                 group = of;
                 guns = GunWords.GunsOf(of);
                 for (int k = 0; k < tabs.Count; k++)
-                    UiKit.StyleSideTab(tabs[k], k == of);
+                    StyleTab(tabs[k], k == of);
                 foreach (UiButton card in cards)
                 {
                     lobby.ForgetDrawn(card);
@@ -238,29 +238,42 @@ namespace WolfArena.UI
         {
             var r = new Rect(Vector2.zero, GunsLayout.Card(0).size);
             bool on = string.Equals(id, Gun, StringComparison.Ordinal);
-            HudDraw.CutPlate(ci, r, 10.0, on ? CHOSEN : b.ButtonPressed ? HELD : PLATE);
+            HudDraw.CutPlate(ci, r, CARD_CUT, on ? CHOSEN : b.ButtonPressed ? HELD : PLATE);
             Picture(ci, id, GunsLayout.CardPicture, 1f);
             var foot = new Rect(r.x, r.yMax - GunsLayout.CARD_NAME_H, r.width, GunsLayout.CARD_NAME_H);
             if (on)
                 ci.DrawRect(foot, UiKit.ACCENT);
             HudDraw.Text(ci, Weapons.DefOrDefault(id).Name, foot.center, GunsLayout.CARD_TEXT, on ? UiKit.INK : UiKit.TEXT, 1, 0, "bold");
             if (string.Equals(id, Own, StringComparison.Ordinal))
-                DrawOwnCorner(ci, new Vector2(r.xMax, r.y));
+                DrawOwnCorner(ci);
         }
 
-        /// <summary>One's own gun's card: the pages' teal corner with a tick (LobbyDialogs.DrawTickCorner), at the upper right: its name
-        /// stands at the foot.</summary>
-        public const float OWN_CORNER = 30f;
-
-        static readonly Vector2[] corner = new Vector2[3], tick = new Vector2[3];
-
-        static void DrawOwnCorner(ICanvas2D ci, Vector2 at)
+        // (a class that is not open stands on the same plate as a card: the page is too dark for the menus' quiet box)
+        static void StyleTab(UiButton tab, bool on)
         {
-            corner[0] = at + new Vector2(-OWN_CORNER, 0f);
-            corner[1] = at;
-            corner[2] = at + new Vector2(0f, OWN_CORNER);
-            ci.DrawColoredPolygon(corner, UiKit.ACCENT);
-            LobbyPlate.DrawTick(ci, at + new Vector2(-OWN_CORNER, OWN_CORNER) * 0.31f, OWN_CORNER * 0.4f, UiKit.INK, tick);
+            UiKit.StyleSideTab(tab, on);
+            if (on)
+                return;
+            var plate = UiKit.Chamfer(PLATE, 10, 0, Color.clear, 0f);
+            plate.ContentMarginLeft = 22f;
+            plate.ContentMarginRight = 10f;
+            tab.AddThemeStyleboxOverride("normal", plate);
+        }
+
+        /// <summary>One's own gun's card: a teal corner with a tick along the plate's cut, at the upper left: the muzzle of a long gun is at
+        /// the upper right, its name at the foot.</summary>
+        public const float OWN_CORNER = 38f, CARD_CUT = 10f;
+
+        static readonly Vector2[] corner =
+        {
+            new Vector2(CARD_CUT, 0f), new Vector2(OWN_CORNER, 0f), new Vector2(0f, OWN_CORNER), new Vector2(0f, CARD_CUT),
+        };
+        static readonly Vector2[] tick = new Vector2[3];
+
+        static void DrawOwnCorner(ICanvas2D ci)
+        {
+            ci.DrawColoredPolygon(corner, UiKit.ACCENT_LINE);
+            LobbyPlate.DrawTick(ci, new Vector2(12.5f, 12.5f), 13f, UiKit.INK, tick);
         }
 
         // The place of MAKE IT MY GUN once it is: a dark plate that says so, and no button.

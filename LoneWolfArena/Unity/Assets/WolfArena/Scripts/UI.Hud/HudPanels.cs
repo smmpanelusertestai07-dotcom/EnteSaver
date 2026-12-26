@@ -713,7 +713,7 @@ namespace WolfArena.UI.Hud
             if (!sel)
                 return;
             HudDraw.CutEdge(ci, r, CARD_CUT * u, A(UiKit.ACCENT_LINE, a), Math.Max(3.0, 0.006 * u));
-            var tick = new Vector2((float)(r.xMax - 0.032 * u), (float)(r.y + 0.032 * u));
+            var tick = new Vector2((float)(r.x + 0.034 * u), (float)(r.y + 0.034 * u));       // (over the stock: a long gun's muzzle is at the right)
             HudDraw.Disk(ci, tick, 0.022 * u, A(UiKit.ACCENT_LINE, a));
             HudDraw.Icon(ci, HudDraw.Tex("v_tick"), tick, new Vector2((float)(0.028 * u), (float)(0.028 * u)), A(UiKit.INK, a));
         }
