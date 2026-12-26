@@ -38,8 +38,8 @@ namespace WolfArena.UI
         /// lobby uses is the ui lane's copy (UiKit.ResourcePathOf: Art/UI/icons/<name>): Godot has one folder for both.
         public const string ICON_RESOURCES = "Art/Hud/";
 
-        // Palette: dark see-through discs, white signs, our side blue, theirs orange; yellow is what is on, chosen or counts, red a
-        // warning. The names are hud_draw.gd's (Tools/ported_from/look.txt, THE MATCH SCREEN; the tests: OurLook.Hud).
+        // Palette: dark see-through discs, white signs, our side blue, theirs orange; yellow is what is on or counts, light teal what
+        // is chosen on a panel and the player's own name in a list, red a warning. The names are hud_draw.gd's (Tools/ported_from/look.txt, THE MATCH SCREEN; the tests: OurLook.Hud).
         // ONE BUTTON LANGUAGE for the whole HUD:
         //   ACTION buttons (button): one flat black disc that lets the ground through, a dark hairline for bright ground and a white
         //     FILLED glyph. No rim, no ring, no plate. ON (what the player is in or has in hand) and under the thumb the GLYPH is
@@ -77,7 +77,8 @@ namespace WolfArena.UI
         public static readonly Color GOLD = new Color(1f, 0.8f, 0.26f);
         /// the glyph of a button that is on or under the thumb; its disc stays as it is
         public static readonly Color ON_INK = new Color(0.996f, 0.886f, 0.475f);
-        /// what the eye should find: a chosen thing, a number that counts, the player's own name
+        /// what the eye should find in the fight itself: a number that counts, a clock, a ring that fills (what is chosen on a panel and the
+        /// player's own name in a list are the panels' light teal, UiKit.ACCENT_LINE)
         public static readonly Color YELLOW = new Color(1f, 0.82f, 0.22f);
         public static readonly Color BLUE = new Color(0.106f, 0.569f, 0.851f);
         public static readonly Color ORANGE = new Color(0.875f, 0.447f, 0.216f);

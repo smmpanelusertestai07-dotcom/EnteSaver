@@ -480,6 +480,29 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(hud.FeedLines, Is.EqualTo(2));
         }
 
+        /// His own name is the same light teal in the list and on the scoreboard, everybody else's in both is not.
+        [Test]
+        public void MyOwnNameHasOneColourInTheListAndOnTheScoreboard()
+        {
+            Color Of(System.Action<ICanvas2D> draw, string name)
+            {
+                var canvas = new RecordingCanvas(new HalfEm());
+                draw(canvas);
+                var c = (Color)canvas.Calls.Find(x => x.Op == "draw_string" && (string)x["text"] == name)["modulate"];
+                return new Color(c.r, c.g, c.b);
+            }
+
+            slots[1].KnockedNow = false;
+            Color mine = Of(hud.Team.DrawOn, "P0"), mates = Of(hud.Team.DrawOn, "P1");
+            Assert.That(mine, Is.EqualTo(new Color(UiKit.ACCENT_LINE.r, UiKit.ACCENT_LINE.g, UiKit.ACCENT_LINE.b)), "the list");
+            for (int i = 0; i < 2; i++)
+                arena.Rows.Add(new GDict { ["name"] = "P" + GV.Str(i), ["me"] = i == 0, ["ally"] = true, ["status"] = "up", ["hp"] = 200L });
+            Tap(hud.ScoreRect().center);
+            Frame(0.3f);
+            Assert.That((Of(hud.Panels.DrawOn, "P0"), Of(hud.Panels.DrawOn, "P1")), Is.EqualTo((mine, mates)), "the scoreboard");
+            Assert.That(mates, Is.Not.EqualTo(mine));
+        }
+
         [Test]
         public void TheRowsTheReviveAndTheSpectatingFollowTheArena()
         {
