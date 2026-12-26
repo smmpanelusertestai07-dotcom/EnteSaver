@@ -46,11 +46,13 @@ namespace WolfArena.Game.Tests.World
             var pictures = new List<List<Renderer>>();
             var materials = new List<List<Material>>();
             var shadows = new List<int>();
+            var unseen = new List<int>();
             ShaderWarmup.Render = (cam, rt) =>
             {
                 Record(cam, rt);
                 Renderer[] there = warm.Stage.GetComponentsInChildren<Renderer>();
                 pictures.Add(there.Where(Seen).ToList());
+                unseen.Add(there.Count(r => r.enabled && !Seen(r)));
                 materials.Add(MaterialsOf(pictures[pictures.Count - 1]));
                 shadows.Add(there.Count(r => r.enabled && !r.forceRenderingOff && r.shadowCastingMode != ShadowCastingMode.Off));
             };
@@ -77,7 +79,10 @@ namespace WolfArena.Game.Tests.World
             for (int i = 1; i < ones; i++)
                 Assert.That(pictures[i].Count, Is.EqualTo(1), "picture " + i + ": one thing");
             Assert.That(materials.Take(ones).SelectMany(m => m).Distinct(), Is.EquivalentTo(materials[ones]), "each material has been drawn by then");
-            Assert.That(pictures.Skip(ones).Select(p => p.Count).Distinct().Single(), Is.GreaterThan(ones), "the twelve have everything");
+            // (said by what is not seen, and not by how many things there are: the hall is joined into fewer and fewer pieces)
+            Assert.That(unseen.Skip(ones), Is.All.Zero, "the twelve have everything");
+            Assert.That(pictures.Take(ones).SelectMany(p => p).Except(pictures[ones]), Is.Empty, "and each of the things that were alone");
+            Assert.That(pictures.Skip(ones).Select(p => p.Count).Distinct().Single(), Is.GreaterThanOrEqualTo(ones - 1), "nothing was alone twice");
             Assert.That(shadows.Distinct().Count(), Is.EqualTo(1), "every shadow is in every picture: " + string.Join(" ", shadows.Distinct()));
             Assert.That(drawn.All(d => d.LightsOn && d.SunIsMain && !d.Fog && d.IntoTheTarget && d.MapsSky), Is.True, "all as in the twelve");
             for (int i = 0; i < ones; i++)
