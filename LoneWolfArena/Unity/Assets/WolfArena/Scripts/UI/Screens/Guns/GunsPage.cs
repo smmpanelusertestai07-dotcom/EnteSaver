@@ -232,7 +232,7 @@ namespace WolfArena.UI
         // ------------------------------------------------------------------ its look
 
         // (a card stands out from the page, chosen or not; the chosen one is teal, as in the gun pick of a match)
-        static readonly Color PLATE = UiColor.WithAlpha(UiKit.CARD, 0.6f), HELD = UiKit.CARD, CHOSEN = UiColor.Lerp(UiKit.CARD, UiKit.ACCENT, 0.3f);
+        static readonly Color PLATE = UiColor.WithAlpha(UiKit.LINE, 0.13f), HELD = UiColor.WithAlpha(UiKit.LINE, 0.13f), CHOSEN = UiColor.Lerp(UiColor.WithAlpha(UiKit.LINE, 0.13f), UiKit.ACCENT, 0.3f);
 
         void DrawCard(ICanvas2D ci, UiButton b, string id)
         {
@@ -273,14 +273,14 @@ namespace WolfArena.UI
         static void DrawOwnCorner(ICanvas2D ci)
         {
             ci.DrawColoredPolygon(corner, UiKit.ACCENT_LINE);
-            LobbyPlate.DrawTick(ci, new Vector2(12.5f, 12.5f), 13f, UiKit.INK, tick);
+            LobbyPlate.DrawTick(ci, new Vector2(12.5f, 12.5f), 13f, UiKit.ON_ACCENT, tick);
         }
 
         // The place of MAKE IT MY GUN once it is: a dark plate that says so, and no button.
         static void DrawMine(ICanvas2D ci)
         {
             var r = new Rect(Vector2.zero, ci.Size);
-            HudDraw.CutPlate(ci, r, 12.0, UiColor.WithAlpha(UiKit.TAB_DARK, 0.72f));
+            HudDraw.CutPlate(ci, r, 12.0, UiColor.WithAlpha(UiKit.TAB_DARK, 0.76f));
             HudDraw.CutEdge(ci, new Rect(r.x + 1f, r.y + 1f, r.width - 2f, r.height - 2f), 12.0, UiColor.WithAlpha(UiKit.ACCENT_TOP, 0.55f), 2.0);
             LobbyPlate.DrawTick(ci, r.center + new Vector2(-62f, 0f), 30f, UiKit.ACCENT_TOP, tick);
             HudDraw.Text(ci, MINE, r.center + new Vector2(20f, 0f), 32, UiKit.TEXT, 1, 0, "heavy");

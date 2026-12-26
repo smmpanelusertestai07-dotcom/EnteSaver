@@ -452,7 +452,7 @@ namespace WolfArena.UI
             {
                 BgColor = UiColor.WithAlpha(UiKit.PAGE_TOP, 0.98f),
                 BorderWidthTop = 2,
-                BorderColor = UiKit.ACCENT,
+                BorderColor = UiKit.TEXT,
             };
             Bar.Panel = st;
             Add(Bar);
@@ -501,8 +501,8 @@ namespace WolfArena.UI
         public void DrawMirror(ICanvas2D ci, string t, int caret, string hint, long ms, float ascent, float descent)
         {
             var s = ci.Size;
-            ci.DrawRect(new Rect(Vector2.zero, s), new Color(0f, 0f, 0f, 0.55f));
-            ci.DrawRect(new Rect(0f, s.y - 2f, s.x, 2f), UiKit.ACCENT);
+            ci.DrawRect(new Rect(Vector2.zero, s), UiColor.WithAlpha(UiKit.GLASS, 0.62f));
+            ci.DrawRect(new Rect(0f, s.y - 2f, s.x, 2f), UiKit.TEXT);
             if (t == null)
                 return;
             float y = (float)(s.y * 0.5 + ascent * 0.5 - descent * 0.5);
@@ -512,7 +512,7 @@ namespace WolfArena.UI
             double shift = Math.Max(width - (s.x - 40.0), 0.0);
             ci.DrawString(FONT, new Vector2((float)(14.0 - shift), y), t, HAlign.Left, -1f, FS, UiKit.TEXT);
             if ((ms / 1000.0) % 1.0 < 0.6)
-                ci.DrawRect(new Rect((float)(14.0 - shift + width + 1.0), (float)(s.y * 0.2), 3f, (float)(s.y * 0.6)), UiKit.ACCENT);
+                ci.DrawRect(new Rect((float)(14.0 - shift + width + 1.0), (float)(s.y * 0.2), 3f, (float)(s.y * 0.6)), UiKit.TEXT);
         }
 
         /// <summary>shown_text(field), kept while the field's text and secret stay as they were.</summary>

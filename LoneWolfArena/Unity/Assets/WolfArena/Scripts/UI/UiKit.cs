@@ -19,33 +19,39 @@ namespace WolfArena.UI
     /// </summary>
     public static partial class UiKit
     {
-        // The colours (design/STYLE_SPEC.txt, Palette): ui.gd's names, and the ones it never had.
-        public static readonly Color ACCENT = Palette.Accent;            // teal: the main button, what is chosen (INK on it)
-        public static readonly Color ACCENT_TOP = Palette.AccentTop;     // the same in the light: the big button's upper edge
-        public static readonly Color ACCENT_EDGE = Palette.AccentEdge;   // its darker foot
-        public static readonly Color ACCENT_LINE = Palette.AccentLine;   // light teal: thin lines, small words on a card
-        public static readonly Color GOLD = Palette.Gold;                // marigold: a small mark of a reward
-        public static readonly Color GOLD_EDGE = Palette.GoldEdge;       // the rim of a coin
-        public static readonly Color AMBER = Palette.Amber;              // a mode's name: old cream
-        public static readonly Color BLUE = Palette.Blue;                // own side
-        public static readonly Color ORANGE = Palette.Orange;            // enemy side
-        public static readonly Color INK = Palette.Ink;                  // words on teal and on cream
-        public static readonly Color CARD = Palette.Card;                // a card, a dark button, the chosen tab
-        public static readonly Color PANEL = Palette.Panel;              // a popup's plate
-        public static readonly Color ROW = Palette.Row;                  // list and setting rows on a page
-        public static readonly Color LIGHT = Palette.Light;              // secondary buttons: cream enamel
-        public static readonly Color OFF = Palette.Off;                  // a button that cannot be pressed (TEXT_DIM on it)
-        public static readonly Color TAB_DARK = Palette.TabDark;         // side tabs and page columns
-        public static readonly Color PAGE_TOP = Palette.PageTop;         // full pages: ink ..
-        public static readonly Color PAGE_BOTTOM = Palette.PageBottom;   // .. a little deeper below
-        public static readonly Color CHAT_BG = Palette.ChatBg;           // the chat panel (opaque: the words must not mix with the lobby)
-        public static readonly Color BUBBLE = Palette.Bubble;            // a chat message
-        public static readonly Color STATUS_ON = Palette.StatusOn;       // ONLINE / IN A MATCH in player lists
-        public static readonly Color TEXT = Palette.Text;
-        public static readonly Color TEXT_DIM = Palette.TextDim;
-        public static readonly Color BAD = Palette.Bad;                  // words that say what went wrong
-        public static readonly Color DANGER = Palette.Danger;            // danger's marks, bars and lines (no words on it)
-        public static readonly Color DANGER_FILL = Palette.DangerFill;   // the ground of a danger button or badge
+        // The look's colours (Palette, Core.Rules' Tones). What stands here with an opacity is a whole ground of the look; any other
+        // opacity is given where it is drawn (UiColor.WithAlpha).
+        public static readonly Color ACCENT = Palette.Accent;                               // press me, chosen: a fill, a bar 4 wide, a frame; never a word
+        public static readonly Color ACCENT_HI = Palette.AccentHi, ACCENT_LO = Palette.AccentLo;    // the light and the deep end of the main button
+        public static readonly Color ACCENT_FILL = Palette.AccentFill;                      // the accent under a word smaller than 28
+        public static readonly Color ON_ACCENT = Palette.OnAccent;                          // words and signs on the accent
+        public static readonly Color TEXT = Palette.White;                                  // words
+        public static readonly Color TEXT_DIM = Palette.Dim;                                // words that matter less
+        public static readonly Color LINE = Palette.Line;                                   // lines, ticks, light plates (always with an opacity)
+        public static readonly Color GLASS = Palette.Glass;                                 // the dark plate (always with an opacity)
+        public static readonly Color INK = Palette.Deep;                                    // the darkest: words on a light plate, a ground nothing shines through
+        public static readonly Color PANEL = UiColor.WithAlpha(Palette.Glass, 0.88f);       // a popup's plate
+        public static readonly Color CARD = UiColor.WithAlpha(Palette.GlassHi, 0.88f);      // a card on a page
+        public static readonly Color ROW = UiColor.WithAlpha(Palette.Line, 0.04f);          // list and setting rows
+        public static readonly Color TAB_DARK = UiColor.WithAlpha(Palette.Glass, 0.76f);    // a quieter plate: page columns, a door's far end
+        public static readonly Color OFF = UiColor.WithAlpha(Palette.SlateLo, 0.92f);       // a button that cannot be pressed (its word: TEXT .62)
+        public static readonly Color PAGE_TOP = Palette.Deep;                               // behind everything
+        public static readonly Color PAGE_BOTTOM = UiColor.WithAlpha(Palette.Glass, 0.88f); // the plate a page's words stand on
+        public static readonly Color CHAT_BG = UiColor.WithAlpha(Palette.Glass, 0.88f);     // the chat panel
+        public static readonly Color SLATE = Palette.Slate, SLATE_LO = Palette.SlateLo;     // a quiet button, from above to below
+        public static readonly Color WINDOW = Palette.Window;                               // a window over the page, an open list
+        public static readonly Color SHELF = Palette.Shelf, SHELF_LO = Palette.ShelfLo;     // the wall behind a thing one can own
+        public static readonly Color GREY = Palette.Grey;                                   // what rests; a common thing's line
+        public static readonly Color OURS = Palette.Ours, THEIRS = Palette.Theirs;          // the two sides of a match: a bar, a mark
+        public static readonly Color OURS_FILL = Palette.OursFill, THEIRS_FILL = Palette.TheirsFill;    // ... and a plate with a white word on it
+        public static readonly Color COIN = Palette.Coin, DIAMOND = Palette.Diamond;        // the two moneys' signs
+        public static readonly Color DOT = Palette.Dot;                                     // the small dot with a number: something is waiting; the word NEW (TEXT on it)
+        public static readonly Color RARE_1 = Palette.Rare1, RARE_2 = Palette.Rare2, RARE_3 = Palette.Rare3, RARE_4 = Palette.Rare4;    // a rare thing's line
+        public static readonly Color ONLINE = Palette.Online, STATUS_ON = Palette.Online;   // somebody is there, somebody talks
+        public static readonly Color BAD = Palette.Danger;                                  // a word or a sign that warns
+        public static readonly Color DANGER_LO = Palette.DangerLo;                          // the few filled grounds of danger
+        public static readonly Color HIT = Palette.Hit;                                     // thin marks of a hit, straight on the world
+        public static readonly Color MAP_WATER = Palette.MapWater;                          // water on the small map
 
         /// <summary>ui.gd FONT_FILES: kind -> Godot font file (its stem; IUiFonts loads the same files by name).</summary>
         public static readonly IReadOnlyDictionary<string, string> FONT_FILES = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -273,7 +279,7 @@ namespace WolfArena.UI
             if (border > 0)
             {
                 s.SetBorderWidthAll(border);
-                s.BorderColor = borderColor ?? new Color(1f, 1f, 1f, 0.15f);
+                s.BorderColor = borderColor ?? UiColor.WithAlpha(Palette.Line, 0.18f);
             }
             s.ContentMarginLeft = margin;
             s.ContentMarginRight = margin;
@@ -341,7 +347,7 @@ namespace WolfArena.UI
         public static Label Outlined(Label l, int size = 5, Color? color = null)
         {
             l.style.unityTextOutlineWidth = size * OUTLINE_SCALE;
-            l.style.unityTextOutlineColor = color ?? new Color(0f, 0f, 0f, 0.8f);
+            l.style.unityTextOutlineColor = color ?? UiColor.WithAlpha(Palette.Glass, 0.84f);
             return l;
         }
 
@@ -354,7 +360,7 @@ namespace WolfArena.UI
             {
                 offset = new Vector2((int)o.x, (int)o.y),
                 blurRadius = 0f,
-                color = color ?? new Color(0f, 0f, 0f, 0.55f),
+                color = color ?? UiColor.WithAlpha(Palette.Glass, 0.62f),
             };
             return l;
         }
@@ -467,7 +473,7 @@ namespace WolfArena.UI
         public static UiPanel Panel(Color? color = null, int radius = 14, int border = 1)
         {
             var p = new UiPanel();
-            p.AddThemeStyleboxOverride("panel", Chamfer(color ?? PANEL, Mathf.Clamp(radius, 4, 18), border, new Color(1f, 1f, 1f, 0.1f), 18f));
+            p.AddThemeStyleboxOverride("panel", Chamfer(color ?? PANEL, Mathf.Clamp(radius, 4, 18), border, UiColor.WithAlpha(Palette.Line, 0.13f), 18f));
             return p;
         }
 

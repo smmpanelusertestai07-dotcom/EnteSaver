@@ -53,9 +53,9 @@ namespace WolfArena.UI.Hud
         /// The pick's plate and its cards: solid, nothing of the arena shows through them. A resting gun's card is darker: the page's ink.
         static readonly Color PICK_BG = UiKit.PAGE_BOTTOM, PICK_CARD = UiKit.CARD, PICK_REST = UiKit.INK;
 
-        static readonly Color Grey = new Color(0.72f, 0.76f, 0.82f);
-        static readonly Color HeadGrey = new Color(0.7f, 0.74f, 0.8f);
-        static readonly Color OutRed = new Color(1f, 0.4f, 0.35f);
+        static readonly Color Grey = UiKit.TEXT_DIM;
+        static readonly Color HeadGrey = UiKit.TEXT_DIM;
+        static readonly Color OutRed = UiKit.BAD;
         /// The house cut of the panel and of its cards and button (HUD units).
         const double CUT = 0.03, CARD_CUT = 0.018;
         static readonly string[] Cols = { "ROUNDS", "KILLS", "DAMAGE", "HEADSHOTS", "ACCURACY", "HP" };
@@ -640,8 +640,8 @@ namespace WolfArena.UI.Hud
                 DrawCard(ci, i, a, u);
             Rect sr = SelectRect();
             bool pressed = flashSelect && flashT > 0.0;
-            HudDraw.CutPlate(ci, sr, CARD_CUT * u, A(pressed ? UiColor.Darkened(UiKit.ACCENT, UiKit.TEAL_PRESSED) : UiKit.ACCENT, a));
-            HudDraw.Text(ci, "SELECT", sr.center, (int)(SELECT_TEXT * u), A(UiKit.INK, a), 1, 0, "bold");
+            HudDraw.CutPlate(ci, sr, CARD_CUT * u, A(pressed ? UiColor.Darkened(UiKit.ACCENT_FILL, UiKit.TEAL_PRESSED) : UiKit.ACCENT_FILL, a));
+            HudDraw.Text(ci, "SELECT", sr.center, (int)(SELECT_TEXT * u), A(UiKit.ON_ACCENT, a), 1, 0, "bold");
             ci.DrawSetTransform(Vector2.zero);
         }
 
@@ -707,7 +707,7 @@ namespace WolfArena.UI.Hud
             GunsPage.Picture(ci, id, new Rect(r.x + pad, r.y + pad, r.width - 2f * pad, r.height - foot - 2f * pad), (float)((rests ? 0.28 : 1.0) * a));
             string words = HudKit.Name(id);
             HudDraw.Text(ci, words, name.center, Fit(ci, words, NAME_TEXT * u, r.width - 2f * pad, "bold"),
-                A(sel ? UiKit.INK : rests ? UiKit.TEXT_DIM : UiKit.TEXT, (rests ? 0.6 : 1.0) * a), 1, 0, "bold");
+                A(sel ? UiKit.ON_ACCENT : rests ? UiKit.TEXT_DIM : UiKit.TEXT, (rests ? 0.6 : 1.0) * a), 1, 0, "bold");
             if (rests)
                 HudDraw.Text(ci, RESTING, new Vector2(r.center.x, (r.y + name.y) * 0.5f), (int)(REST_TEXT * u), A(UiKit.TEXT, a), 1, 0, "bold");
             if (!sel)
@@ -715,7 +715,7 @@ namespace WolfArena.UI.Hud
             HudDraw.CutEdge(ci, r, CARD_CUT * u, A(UiKit.ACCENT_LINE, a), Math.Max(3.0, 0.006 * u));
             var tick = new Vector2((float)(r.x + 0.034 * u), (float)(r.y + 0.034 * u));       // (over the stock: a long gun's muzzle is at the right)
             HudDraw.Disk(ci, tick, 0.022 * u, A(UiKit.ACCENT_LINE, a));
-            HudDraw.Icon(ci, HudDraw.Tex("v_tick"), tick, new Vector2((float)(0.028 * u), (float)(0.028 * u)), A(UiKit.INK, a));
+            HudDraw.Icon(ci, HudDraw.Tex("v_tick"), tick, new Vector2((float)(0.028 * u), (float)(0.028 * u)), A(UiKit.ON_ACCENT, a));
         }
 
         /// _fit: the font size for `t`: `px`, smaller when the text would be wider than `room`.
@@ -741,12 +741,12 @@ namespace WolfArena.UI.Hud
             titleMap = map;
             titleRound = round;
             titleGoal = goal;
-            var grey = new Color(0.72f, 0.76f, 0.82f);
+            var grey = UiKit.TEXT_DIM;
             titleFull = new[] { new TextPart("SCOREBOARD   ", Color.white), new TextPart(mode + "  ·  " + map, grey) };
             titleShort = new[] { new TextPart("SCOREBOARD   ", Color.white), new TextPart(map, grey) };
             rightParts = new[]
             {
-                new TextPart("ROUND " + GV.Str((long)round) + "   ·   FIRST TO ", new Color(1f, 1f, 1f, 0.85f)),
+                new TextPart("ROUND " + GV.Str((long)round) + "   ·   FIRST TO ", UiKit.TEXT_DIM),
                 new TextPart(GV.Str((long)goal), UiKit.ACCENT_LINE),
             };
         }
@@ -806,7 +806,7 @@ namespace WolfArena.UI.Hud
             for (int i = 0; i < list.Count; i++)
             {
                 BoardRow row = list[i];
-                Color team = row.Me ? HudDraw.BLUE : HudDraw.ORANGE;
+                Color team = row.Me ? UiKit.OURS : UiKit.THEIRS;
                 var rr = new Rect((float)x0, (float)y, (float)(r.width - 0.06 * u), (float)(rowH - 0.012 * u));
                 HudDraw.Band(ci, rr, A(team, 0.3 * a), A(team, 0.06 * a));
                 ci.DrawRect(new Rect(rr.position, new Vector2((float)(0.008 * u), rr.height)), A(team, a));
@@ -868,7 +868,7 @@ namespace WolfArena.UI.Hud
             for (int side = 0; side < 2; side++)
             {
                 bool mine = side == 0;
-                Color col = mine ? HudDraw.BLUE : HudDraw.ORANGE;
+                Color col = mine ? UiKit.OURS : UiKit.THEIRS;
                 var band = new Rect((float)x0, (float)y, (float)(r.width - 0.06 * u), (float)(0.04 * u));
                 HudDraw.Band(ci, band, A(col, 0.75 * a), A(col, 0.1 * a));
                 HudDraw.Text(ci, mine ? "BLUE TEAM" : "ORANGE TEAM", new Vector2((float)(x0 + 0.02 * u), band.center.y), (int)(0.024 * u), W(a), 0, 0,
@@ -892,7 +892,7 @@ namespace WolfArena.UI.Hud
                         nfs = Math.Max(9, (int)(nfs * (nameW - 0.05 * u) / nw));
                     Color nameCol = row.Me ? UiKit.ACCENT_LINE : Color.white;
                     HudDraw.Text(ci, row.NameUpper, new Vector2((float)(x0 + 0.025 * u), cy), nfs, A(nameCol, (gone ? 0.55 : 1.0) * a), 0, 0, "bold");
-                    Color stCol = row.Status == "up" ? HudDraw.HEAL_GREEN
+                    Color stCol = row.Status == "up" ? UiKit.TEXT
                         : row.Status == "knocked" ? HUD.KNOCK_RED
                         : row.Status == "left" ? HUD.OUT_GREY
                         : OutRed;

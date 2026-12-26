@@ -12,7 +12,7 @@ namespace WolfArena.UI
     public static partial class UiKit
     {
         /// <summary>draw_page_bg's glow up right: a low sun behind the clouds (cream, faint: the words on it stay readable).</summary>
-        public static readonly Color PAGE_GLOW = UiColor.WithAlpha(Palette.Text, 0.04f);
+        public static readonly Color PAGE_GLOW = UiColor.WithAlpha(Palette.White, 0.04f);
 
         /// <summary>How wide the teal bar at a chosen row's left edge is.</summary>
         public const float TAB_BAR = 4f;
@@ -68,7 +68,7 @@ namespace WolfArena.UI
                 st.BorderColor = ACCENT_EDGE;
             }
             var hover = (StyleBoxFlat)st.Duplicate();
-            hover.BgColor = on ? UiColor.Lightened(ACCENT, 0.08f) : UiColor.WithAlpha(CARD, 0.7f);
+            hover.BgColor = on ? UiColor.Lightened(ACCENT, 0.08f) : UiColor.WithAlpha(CARD, 0.88f);
             var held = (StyleBoxFlat)st.Duplicate();
             held.BgColor = on ? UiColor.Darkened(ACCENT, TEAL_PRESSED) : UiColor.WithAlpha(CARD, TAB_HELD);
             foreach (var state in new[] { "normal", "disabled" })
@@ -77,7 +77,7 @@ namespace WolfArena.UI
                 b.AddThemeStyleboxOverride(state, held);
             b.AddThemeStyleboxOverride("hover", hover);
             b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
-            var fg = on ? INK : UiColor.WithAlpha(TEXT, TAB_WORD);
+            var fg = on ? Palette.White : UiColor.WithAlpha(TEXT, TAB_WORD);
             foreach (var c in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color" })
                 b.AddThemeColorOverride(c, fg);
             b.MarkDirtyRepaint();
@@ -120,9 +120,9 @@ namespace WolfArena.UI
             pageQuad[2] = s;
             pageQuad[3] = new Vector2(0f, s.y);
             pageColors[0] = PAGE_TOP;
-            pageColors[1] = UiColor.Lerp(PAGE_TOP, PAGE_BOTTOM, 0.4f);
-            pageColors[2] = PAGE_BOTTOM;
-            pageColors[3] = UiColor.Lerp(PAGE_TOP, PAGE_BOTTOM, 0.6f);
+            pageColors[1] = UiColor.Lerp(PAGE_TOP, Palette.Deep, 0.4f);
+            pageColors[2] = Palette.Deep;
+            pageColors[3] = UiColor.Lerp(PAGE_TOP, Palette.Deep, 0.6f);
             ci.DrawPolygon(pageQuad, pageColors);
             ci.DrawTextureRectRegion(RadialGlow(PAGE_GLOW).Texture, new Rect(s.x * 0.45f, -s.y * 0.35f, s.x * 0.7f, s.y * 0.9f),
                 new Rect(0f, 0f, 1f, 1f), Color.white);

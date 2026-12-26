@@ -19,8 +19,8 @@ namespace WolfArena.UI
 {
     public sealed class PlayerBanner : VisualElement
     {
-        public static readonly Color DIM = new Color(0f, 0f, 0f, 0.5f);          // over the whole art: white text reads on any banner
-        public static readonly Color SIDE_DIM = new Color(0f, 0f, 0f, 0.82f);    // the left part, under the picture and the name, darker still
+        public static readonly Color DIM = new Color(0f, 0f, 0f, 0.55f);          // over the whole art: white text reads on any banner
+        public static readonly Color SIDE_DIM = UiColor.WithAlpha(UiKit.GLASS, 0.84f);    // the left part, under the picture and the name, darker still
 
         public GDict Info { get; private set; }
         public BannerLook Look { get; private set; }
@@ -104,7 +104,7 @@ namespace WolfArena.UI
         {
             var tag = new Canvas2D { name = "HostTag" };
             UiKit.Anchor(tag, 0f, 1f, 0f, 1f, 0f, -s, s, 0f);
-            tag.Draw += ci => ci.DrawColoredPolygon(new[] { Vector2.zero, new Vector2(s, s), new Vector2(0f, s) }, UiKit.ACCENT);
+            tag.Draw += ci => ci.DrawColoredPolygon(new[] { Vector2.zero, new Vector2(s, s), new Vector2(0f, s) }, UiKit.TEXT);
             return tag;
         }
 
@@ -115,7 +115,7 @@ namespace WolfArena.UI
             if (art != null)
                 DrawCover(ci, art, new Rect(Vector2.zero, sz));
             else
-                ci.DrawRect(new Rect(Vector2.zero, sz), new Color(0.1f, 0.1f, 0.12f));              // (LobbyProfile.draw_cover: no art at all)
+                ci.DrawRect(new Rect(Vector2.zero, sz), UiKit.INK);              // (LobbyProfile.draw_cover: no art at all)
             ci.DrawRect(new Rect(Vector2.zero, sz), DIM);
             float x1 = pad + dp + sz.x * 0.35f;
             var clear = new Color(0f, 0f, 0f, 0f);
@@ -127,17 +127,17 @@ namespace WolfArena.UI
             if (LevelFrame.Has(level))
             {
                 Rect room = Grow(r, pad * 0.75f), open = Grow(LevelFrame.Opening(room), 0.5f);
-                ci.DrawRect(open, new Color(0.07f, 0.07f, 0.08f, 0.95f));
+                ci.DrawRect(open, UiColor.WithAlpha(UiKit.GLASS, 0.88f));
                 if (av != null)
                     ci.DrawTextureRectRegion(av.texture, open, Login.RegionOf(av), Color.white);
                 LevelFrame.Draw(ci, level, room);
             }
             else
             {
-                ci.DrawRect(r, new Color(0.07f, 0.07f, 0.08f, 0.95f));
+                ci.DrawRect(r, UiColor.WithAlpha(UiKit.GLASS, 0.88f));
                 if (av != null)
                     ci.DrawTextureRectRegion(av.texture, Grow(r, -2f), Login.RegionOf(av), Color.white);
-                ci.DrawRect(r, new Color(1f, 1f, 1f, 0.5f), false, 1.5f);
+                ci.DrawRect(r, UiColor.WithAlpha(UiKit.LINE, 0.55f), false, 1.5f);
             }
             if (seat)
             {
@@ -145,7 +145,7 @@ namespace WolfArena.UI
                 if (id != "" && VoiceButtons.Voice.IsMuted(id))
                 {
                     // muted here: the speaker with its slash where the talking mark would be
-                    VoiceButtons.DrawSpeaker(ci, new Vector2(sz.x - (level > 0 ? 75f : 17f), sz.y * 0.5f), 11f, new Color(1f, 1f, 1f, 0.75f), true);
+                    VoiceButtons.DrawSpeaker(ci, new Vector2(sz.x - (level > 0 ? 75f : 17f), sz.y * 0.5f), 11f, UiColor.WithAlpha(UiKit.LINE, 0.8f), true);
                 }
                 if (level > 0)
                 {
@@ -159,16 +159,16 @@ namespace WolfArena.UI
                 string t = level.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 float tw = (float)HudDraw.TextWidth(ci, t, 17, "number") + 10f;
                 var badge = new Rect(r.x + (r.width - tw) * 0.5f, r.yMax - 19f, tw, 19f);
-                ci.DrawRect(badge, new Color(0f, 0f, 0f, 0.8f));
-                HudDraw.Text(ci, t, badge.center + new Vector2(0f, 1f), 17, UiKit.ACCENT, 1, 0, "number");
+                ci.DrawRect(badge, UiColor.WithAlpha(UiKit.GLASS, 0.84f));
+                HudDraw.Text(ci, t, badge.center + new Vector2(0f, 1f), 17, UiKit.TEXT, 1, 0, "number");
             }
             double p = lk.Progress;
             if (p >= 0.0)
             {
                 float bx = pad + dp + 12f;
                 var bar = new Rect(bx, sz.y - 12f, Mathf.Max(sz.x - bx - 14f, 10f), 4f);
-                ci.DrawRect(bar, new Color(1f, 1f, 1f, 0.2f));
-                ci.DrawRect(new Rect(bar.position, new Vector2(bar.width * (float)Math.Min(Math.Max(p, 0.0), 1.0), bar.height)), UiKit.ACCENT);
+                ci.DrawRect(bar, UiColor.WithAlpha(UiKit.LINE, 0.16f));
+                ci.DrawRect(new Rect(bar.position, new Vector2(bar.width * (float)Math.Min(Math.Max(p, 0.0), 1.0), bar.height)), UiKit.TEXT);
             }
         }
 

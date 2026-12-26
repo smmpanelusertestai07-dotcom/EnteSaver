@@ -45,7 +45,7 @@ namespace WolfArena.UI.Hud
     public sealed class HudMinimap : IDisposable
     {
         public const double VIEW_M = MapWindow.NEAR;                       // metres shown on a map too big to show whole (view_m)
-        public static readonly Color ARROW = new Color(0.16f, 0.8f, 0.88f);     // player arrow (cyan, like the reference)
+        public static readonly Color ARROW = UiKit.TEXT;     // player arrow (cyan, like the reference)
         public const double WHOLE_MAP_MAX = MapWindow.WHOLE_MAX;
         public const double PREVIEW_YAW = 0.6;
         const double TAU = Math.PI * 2.0;
@@ -57,7 +57,7 @@ namespace WolfArena.UI.Hud
         };
         static readonly Color[] BlockCols =
         {
-            new Color(0.35f, 0.6f, 0.85f), new Color(0.8f, 0.42f, 0.25f), new Color(0.85f, 0.55f, 0.2f), new Color(0.35f, 0.6f, 0.85f),
+            UiColor.WithAlpha(UiKit.LINE, 0.34f), UiColor.WithAlpha(UiKit.LINE, 0.34f), UiColor.WithAlpha(UiKit.LINE, 0.34f), UiColor.WithAlpha(UiKit.LINE, 0.34f),
         };
 
         readonly VisualElement box;
@@ -78,13 +78,13 @@ namespace WolfArena.UI.Hud
 
         /// The hall's plan on the small map: a veil over the floor, the covers in old cream (the low small things on it darker) with an
         /// edge of ink, on a ground of ink.
-        static readonly Color32 VEIL = new Color32(0x6B, 0x7F, 0x70, 255), COVER = new Color32(0xCF, 0xC4, 0xAB, 255), SMALL = new Color32(0x8F, 0x80, 0x69, 255);
+        static readonly Color32 VEIL = UiColor.WithAlpha(UiKit.LINE, 0.2f), COVER = UiColor.WithAlpha(UiKit.LINE, 0.62f), SMALL = UiColor.WithAlpha(UiKit.LINE, 0.34f);
         const float VEILED = 0.35f, COVERED = 0.9f, SMALL_M = 1.2f;
         const double PLAN_EDGE = 1.5, PLAN_SIDE = 200.0;          // minimap units: a cover's edge on a small map this wide
         const double GROUND = 0.92, WALLS = 2.5;
 
         /// The mud over the hall's floor outside the zone's circle, its little waves, and the line of foam that is its edge.
-        public static readonly Color MUD = new Color32(0x6E, 0x5F, 0x3B, 0xC4), WAVE = new Color32(0xCF, 0xC4, 0xAB, 0x8C), EDGE = new Color32(0xF3, 0xEB, 0xD8, 0xF2);
+        public static readonly Color MUD = UiColor.WithAlpha(UiKit.MAP_WATER, 0.769f), WAVE = UiColor.WithAlpha(UiKit.LINE, 0.549f), EDGE = UiColor.WithAlpha(UiKit.LINE, 0.949f);
 
         const int ROUND = 36;                    // pieces of the water round the circle: their straight sides are within a third of a pixel of it
         const float STEP = 0.1f;                 // m, two fifths of a pixel: a circle that closes in is worked out, and painted, that often
@@ -418,7 +418,7 @@ namespace WolfArena.UI.Hud
             double x = m.Pos.x, y = m.Pos.y;
             float k = window && MapWindow.Clamp(ref x, ref y, s.x, EDGE_IN) ? OUTSIDE : 1f, r = MATE_R * k;
             var p = new Vector2((float)x, (float)y);
-            Color col = m.Knocked ? UiKit.GOLD : HudTeam.SlotColor(m.N);
+            Color col = m.Knocked ? UiKit.TEXT : HudTeam.SlotColor(m.N);
             if (!m.Knocked)
             {
                 var across = new Vector2(m.Look.y, -m.Look.x);
@@ -489,9 +489,9 @@ namespace WolfArena.UI.Hud
                 MapWindow.Clamp(ref x, ref y, s.x, EDGE_IN);
             var p = new Vector2((float)x, (float)y);
             float r = (float)Math.Max(GOAL_M * k, GOAL_R), dash = (float)(TAU / GOAL_DASHES);
-            ci.DrawArc(p, r, 0f, (float)TAU, 33, A(UiKit.INK, 0.7 * o), 4.2f, true);
+            ci.DrawArc(p, r, 0f, (float)TAU, 33, A(UiKit.GLASS, 0.7 * o), 4.2f, true);
             for (int i = 0; i < GOAL_DASHES; i++)
-                ci.DrawArc(p, r, dash * i, dash * (i + 0.62f), 4, A(UiKit.ACCENT_LINE, o), 2.4f, true);
+                ci.DrawArc(p, r, dash * i, dash * (i + 0.62f), 4, A(UiKit.TEXT, o), 2.4f, true);
         }
 
         const double GOAL_M = 4.0, GOAL_R = 10.5;
@@ -668,7 +668,7 @@ namespace WolfArena.UI.Hud
             outline[2] = xf.Xform(mr.max);
             outline[3] = xf.Xform(new Vector2(mr.x, mr.yMax));
             outline[4] = outline[0];
-            ci.DrawPolyline(outline, plan ? A(UiKit.TEXT, o) : new Color(1f, 1f, 1f, (float)(0.85 * o)), plan ? (float)WALLS : 1.6f, true);
+            ci.DrawPolyline(outline, plan ? A(UiKit.TEXT, o) : UiColor.WithAlpha(UiKit.LINE, (float)(0.85 * o)), plan ? (float)WALLS : 1.6f, true);
             // Enemy footsteps: red footprints that fade out.
             IReadOnlyList<HUD.MapMark> steps = hud.Steps;
             for (int i = 0; i < steps.Count; i++)
@@ -677,7 +677,7 @@ namespace WolfArena.UI.Hud
                 Vector2 d = ViewDir(xf, new Vector2(st.Dir.x, st.Dir.y));
                 Vector2 fp = xf.Xform(new Vector2(st.P.x, st.P.y)) + new Vector2(-d.y, d.x) * st.Side * 2.6f;
                 ci.DrawSetTransform(fp, (float)Math.Atan2(-d.x, d.y), new Vector2(0.6f, 1.0f));
-                ci.DrawCircle(Vector2.zero, 4.4f, new Color(1.0f, 0.3f, 0.22f, (float)(0.85 * o * GMath.Clampf(st.T / 0.8, 0.0, 1.0))), true, -1f, true);
+                ci.DrawCircle(Vector2.zero, 4.4f, UiColor.WithAlpha(UiKit.THEIRS, (float)(0.85 * o * GMath.Clampf(st.T / 0.8, 0.0, 1.0))), true, -1f, true);
             }
             ci.DrawSetTransform(Vector2.zero);
             // Teammates (DUO / SQUAD): dots numbered and coloured as the team list's boxes, always.
@@ -695,7 +695,7 @@ namespace WolfArena.UI.Hud
                 Vector2 sp = xf.Xform(new Vector2(sh.P.x, sh.P.y));
                 double fade = GMath.Clampf(sh.T / HUD.SHOT_SHOW, 0.0, 1.0);
                 ci.DrawCircle(sp, 4.2f, new Color(0f, 0f, 0f, (float)(0.45 * o * fade)), true, -1f, true);
-                ci.DrawCircle(sp, 3.0f, new Color(1.0f, 0.24f, 0.2f, (float)(0.95 * o * fade)), true, -1f, true);
+                ci.DrawCircle(sp, 3.0f, UiColor.WithAlpha(UiKit.THEIRS, (float)(0.95 * o * fade)), true, -1f, true);
             }
             // Enemies in sight: a red arrowhead pointing where each one faces.
             IReadOnlyList<IFighterView> fighters = arena.Fighters;
@@ -716,7 +716,7 @@ namespace WolfArena.UI.Hud
                 four[1] = ep - ed * e * 0.8f + es * e * 0.95f;
                 four[2] = ep - ed * e * 0.3f;
                 four[3] = ep - ed * e * 0.8f - es * e * 0.95f;
-                ci.DrawColoredPolygon(four, new Color(1.0f, 0.22f, 0.2f, (float)o));
+                ci.DrawColoredPolygon(four, UiColor.WithAlpha(UiKit.THEIRS, (float)o));
                 Close(four);
                 ci.DrawPolyline(five, new Color(0f, 0f, 0f, (float)(0.7 * o)), 1.4f, true);
             }
@@ -743,7 +743,7 @@ namespace WolfArena.UI.Hud
             four[1] = p + Rotated(dir, -halfFov) * cone;
             four[2] = p + dir * cone * 1.04f;
             four[3] = p + Rotated(dir, halfFov) * cone;
-            coneCols[0] = new Color(1f, 1f, 1f, (float)(0.34 * o));
+            coneCols[0] = UiColor.WithAlpha(UiKit.LINE, (float)(0.34 * o));
             coneCols[1] = new Color(1f, 1f, 1f, 0f);
             coneCols[2] = coneCols[1];
             coneCols[3] = coneCols[1];
@@ -765,8 +765,8 @@ namespace WolfArena.UI.Hud
         {
             double r = Math.Max(7.0, s.x * 0.045);
             Vector2 c = s * 0.5f + n / Math.Max(Math.Abs(n.x), Math.Abs(n.y)) * (float)(s.x * 0.5 - r - 3.0);
-            ci.DrawCircle(c, (float)r, new Color(0f, 0f, 0f, (float)(0.62 * o)), true, -1f, true);
-            ci.DrawCircle(c, (float)r, new Color(1f, 1f, 1f, (float)(0.35 * o)), false, 1f, true);
+            ci.DrawCircle(c, (float)r, UiColor.WithAlpha(UiKit.GLASS, (float)(0.62 * o)), true, -1f, true);
+            ci.DrawCircle(c, (float)r, UiColor.WithAlpha(UiKit.LINE, (float)(0.35 * o)), false, 1f, true);
             HudDraw.Text(ci, "N", c + new Vector2(0f, 0.5f), (int)(r * 1.25), new Color(1f, 1f, 1f, (float)(0.95 * o)), 1, 0, "bold");
         }
 
@@ -782,7 +782,7 @@ namespace WolfArena.UI.Hud
         {
             Vector2 c = s * 0.5f;
             ci.DrawSetTransform(c, turn ? (float)PREVIEW_YAW : 0f);
-            var g = new Color(1f, 1f, 1f, (float)(0.05 * o));
+            var g = UiColor.WithAlpha(UiKit.LINE, (float)(0.05 * o));
             for (int i = -3; i < 10; i++)
             {
                 float f = (float)(s.x * i / 6.0 - c.x);
@@ -794,7 +794,7 @@ namespace WolfArena.UI.Hud
                 Rect b = Blocks[i];
                 ci.DrawRect(new Rect(Vector2.Scale(b.position, s) - c, Vector2.Scale(b.size, s)), A(BlockCols[i], 0.55 * o));
             }
-            ci.DrawRect(new Rect(s * 0.06f - c, s * 0.88f), new Color(1f, 1f, 1f, (float)(0.45 * o)), false, 1.5f);
+            ci.DrawRect(new Rect(s * 0.06f - c, s * 0.88f), UiColor.WithAlpha(UiKit.LINE, (float)(0.45 * o)), false, 1.5f);
             ci.DrawSetTransform(Vector2.zero);
             Vector2 d = turn ? new Vector2(0f, -1f) : Rotated(new Vector2(0f, -1f), -PREVIEW_YAW);
             Vector2 p = c;

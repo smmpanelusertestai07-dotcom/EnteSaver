@@ -260,8 +260,8 @@ namespace WolfArena.UI
         {
             Vector2 c = ci.Size * 0.5f;
             bool down = Bell.IsPressed();
-            HudDraw.Disk(ci, c, 23.0, UiColor.WithAlpha(UiKit.INK, 0.9f));
-            HudDraw.Ring(ci, c, 23.0, UiColor.WithAlpha(UiKit.GOLD, bellLight), 2.5);
+            HudDraw.Disk(ci, c, 23.0, UiColor.WithAlpha(UiKit.GLASS, 0.9f));
+            HudDraw.Ring(ci, c, 23.0, UiColor.WithAlpha(UiKit.LINE, 0.55f * bellLight), 2.5);
             Color col = UiColor.WithAlpha(down ? UiKit.ACCENT_LINE : UiKit.TEXT, bellLight);
             float turn = swing >= 0.0 ? 0.42f * (float)(Math.Sin(swing * 26.0) * (1.0 - swing / SWING_S)) : 0f;
             ci.DrawSetTransform(c, turn);
@@ -420,12 +420,12 @@ namespace WolfArena.UI
             float side = LineupRules.SIZE.y - 6f;
             var sq = new Rect(3f, 3f, side, side);
             ci.DrawRect(sq, UiKit.CARD);
-            ci.DrawRect(sq, UiColor.WithAlpha(UiKit.ACCENT, 0.7f), false, 1f);
-            HudDraw.Text(ci, levelText, sq.center, 14, UiKit.ACCENT_LINE, 1, 0, "heavy");
+            ci.DrawRect(sq, UiColor.WithAlpha(UiKit.LINE, 0.7f), false, 1f);
+            HudDraw.Text(ci, levelText, sq.center, 14, UiKit.TEXT, 1, 0, "heavy");
             float x = sq.xMax + 6f;
             if (Leader)
             {
-                SocialTeam.DrawFlag(ci, new Vector2(x + 8f, LineupRules.SIZE.y * 0.5f), 16f, UiKit.ACCENT_LINE);
+                SocialTeam.DrawFlag(ci, new Vector2(x + 8f, LineupRules.SIZE.y * 0.5f), 16f, UiKit.TEXT);
                 x += 20f;
             }
             DrawName(ci, x, size.x - x - (CanLeave ? LineupRules.LEAVE_W : 8f) - 2f, 18, Hero ? UiKit.ACCENT_LINE : UiKit.TEXT);
@@ -444,7 +444,7 @@ namespace WolfArena.UI
             for (int i = 0; i < 5; i++)
                 edge6[i] = box5[i];
             edge6[5] = box5[0];
-            ci.DrawPolyline(edge6, new Color(1f, 1f, 1f, 0.16f), 1f, true);
+            ci.DrawPolyline(edge6, UiColor.WithAlpha(UiKit.LINE, 0.16f), 1f, true);
             ci.DrawLine(new Vector2(10f, size.y - 1.5f), new Vector2(w - 10f, size.y - 1.5f),
                 new Color(Ring.r, Ring.g, Ring.b, 0.95f), 2f);
             var box = new Rect(3f, 3f, size.y - 6f, size.y - 6f);
@@ -452,22 +452,22 @@ namespace WolfArena.UI
             if (Leader)
                 DrawCrown(ci, box.center + new Vector2(0f, 1f), box.width * 0.66f, ToColor(LineupRules.CROWN), crown7, tips3);
             else
-                DrawReady(ci, box.center, box.width * 0.62f, ready && !isAway, UiKit.ACCENT_LINE, UiKit.GOLD);
-            ci.DrawLine(new Vector2(box.xMax + 4f, 7f), new Vector2(box.xMax + 4f, size.y - 7f), new Color(1f, 1f, 1f, 0.28f), 1f);
+                DrawReady(ci, box.center, box.width * 0.62f, ready && !isAway, UiKit.TEXT, UiKit.TEXT_DIM);
+            ci.DrawLine(new Vector2(box.xMax + 4f, 7f), new Vector2(box.xMax + 4f, size.y - 7f), UiColor.WithAlpha(UiKit.LINE, 0.28f), 1f);
             float x = box.xMax + 9f;
             float right = CanLeave ? LineupRules.LEAVE_W : isAway ? AWAY_W : (MemberId.Length != 0 ? LineupRules.MIC_W : 4f);
             DrawName(ci, x, w - x - right - 4f, Hero && lineup ? 20 : 18, Hero ? UiKit.ACCENT_LINE : UiKit.TEXT);
             if (CanLeave)
                 DrawLeave(ci, LeaveRect());
             else if (isAway)
-                HudDraw.Text(ci, RoomTexts.AWAY, new Vector2(w - 10f, size.y * 0.5f), 17, UiKit.ACCENT, 2, 0, "heavy");
+                HudDraw.Text(ci, RoomTexts.AWAY, new Vector2(w - 10f, size.y * 0.5f), 17, UiKit.TEXT_DIM, 2, 0, "heavy");
             else if (MemberId.Length != 0)
             {
                 var c = new Vector2(w - LineupRules.MIC_W * 0.5f - 2f, size.y * 0.5f);
                 if (!muted && pulse.Active)
-                    TalkLook.Mic(ci, c, 17f, pulse, CalmMotion.Calm, UiKit.ACCENT_LINE);     // [sp-voice] the buzz while he talks
+                    TalkLook.Mic(ci, c, 17f, pulse, CalmMotion.Calm, UiKit.ONLINE);     // [sp-voice] the buzz while he talks
                 else
-                    VoiceButtons.DrawMic(ci, c, 17f, speaking && !muted ? UiKit.ACCENT_LINE : Text(0.88f), muted);
+                    VoiceButtons.DrawMic(ci, c, 17f, speaking && !muted ? UiKit.ONLINE : Text(0.88f), muted);
             }
         }
 

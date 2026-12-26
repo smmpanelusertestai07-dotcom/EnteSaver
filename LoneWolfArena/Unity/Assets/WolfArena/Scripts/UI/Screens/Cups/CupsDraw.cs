@@ -39,7 +39,7 @@ namespace WolfArena.UI
             string mine = CupsRules.MineText(c);
             if (mine.Length != 0)
             {
-                Label l = UiKit.Label(mine, 15, c.Next != null || (c.Phase == CupsRules.CHECK && !c.Checked) ? UiKit.GOLD : UiKit.ACCENT_LINE, "heavy");
+                Label l = UiKit.Label(mine, 15, c.Next != null || (c.Phase == CupsRules.CHECK && !c.Checked) ? UiKit.TEXT : UiKit.TEXT_DIM, "heavy");
                 l.name = "CupMine";
                 l.pickingMode = PickingMode.Ignore;
                 l.style.position = Position.Absolute;
@@ -55,7 +55,7 @@ namespace WolfArena.UI
         {
             if (!c.Free)
                 return CoinsDraw.CoinLine(GStr.Format("%d", (long)c.Entry), size, UiKit.TEXT);
-            Label l = UiKit.Label(CupsRules.FREE, size, UiKit.ACCENT_LINE, "heavy");
+            Label l = UiKit.Label(CupsRules.FREE, size, UiKit.TEXT, "heavy");
             l.pickingMode = PickingMode.Ignore;
             return l;
         }
@@ -86,10 +86,10 @@ namespace WolfArena.UI
                 UiKit.DrawTabSelected(ci, s);
                 return;
             }
-            ci.DrawColoredPolygon(plate, hot ? UiColor.WithAlpha(UiKit.CARD, 0.7f) : UiKit.TAB_DARK);
+            ci.DrawColoredPolygon(plate, hot ? UiColor.WithAlpha(UiKit.CARD, 0.88f) : UiKit.TAB_DARK);
             if (mine)
-                ci.DrawRect(new Rect(0f, 0f, 4f, s.y), UiKit.ACCENT);
-            ci.DrawRect(new Rect(0f, s.y - 2f, s.x, 2f), new Color(1f, 1f, 1f, 0.16f));
+                ci.DrawRect(new Rect(0f, 0f, 4f, s.y), UiKit.OURS);
+            ci.DrawRect(new Rect(0f, s.y - 2f, s.x, 2f), UiColor.WithAlpha(UiKit.LINE, 0.16f));
         }
 
         // ---------------------------------------------------------------- the cup's head
@@ -105,9 +105,9 @@ namespace WolfArena.UI
             {
                 var r = new Rect(Vector2.zero, ci.Size);
                 Lobby.DrawModeArt(ci, "lonewolf", r);
-                ci.DrawRect(r, UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.34f));
+                ci.DrawRect(r, UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.46f));
                 ci.DrawRect(new Rect(0f, r.height - 66f, r.width, 66f), UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.62f));
-                ci.DrawRect(new Rect(0f, r.height - 3f, r.width, 3f), UiKit.ACCENT);
+                ci.DrawRect(new Rect(0f, r.height - 3f, r.width, 3f), UiColor.WithAlpha(UiKit.LINE, 0.34f));
             };
             v.Add(art);
             v.Add(OnPicture("CupTitle", c.Name, 36, "heavy", 28f));
@@ -169,21 +169,21 @@ namespace WolfArena.UI
             var p = new UiPanel { name = "CupVersus" };
             StyleBoxFlat st = UiKit.Chamfer(UiKit.CARD, 12, 0, Color.clear, 20f, BR);
             st.BorderWidthLeft = 6;
-            st.BorderColor = UiKit.ACCENT;
+            st.BorderColor = UiKit.OURS;
             st.ContentMarginTop = st.ContentMarginBottom = 8f;
             p.AddThemeStyleboxOverride("panel", st);
             UiLayout.SetCustomMinimumSize(p, new Vector2(0f, 104f));
             var col = new UiBox(true) { Alignment = UiBox.AlignmentMode.Center, pickingMode = PickingMode.Ignore };
             col.Separation = 2;
             p.AddChild(col);
-            Label round = UiKit.Label(CupsRules.MatchText(v), 18, UiKit.ACCENT_LINE, "heavy");
+            Label round = UiKit.Label(CupsRules.MatchText(v), 18, UiKit.TEXT, "heavy");
             round.style.unityTextAlign = TextAnchor.MiddleCenter;
             col.AddChild(round);
             var h = new UiBox(false) { pickingMode = PickingMode.Ignore };
             h.Separation = 18;
             col.AddChild(h);
             h.AddChild(Big(v.Card.Teams ? "YOUR TEAM" : "YOU", TextAnchor.MiddleRight));
-            h.AddChild(UiKit.Label("VS", 24, UiKit.GOLD, "heavy"));
+            h.AddChild(UiKit.Label("VS", 24, UiKit.TEXT, "heavy"));
             Label his = Big(v.Next.Vs, TextAnchor.MiddleLeft);
             his.name = "CupVersusName";
             h.AddChild(his);
@@ -220,7 +220,7 @@ namespace WolfArena.UI
         {
             var h = new UiBox(false) { name = node, pickingMode = PickingMode.Ignore };
             h.Separation = 10;
-            Label mark = UiKit.Label(n > 0 ? GStr.Format("%d", (long)n) : "\u2022", n > 0 ? 16 : 22, UiKit.ACCENT_LINE, "heavy");
+            Label mark = UiKit.Label(n > 0 ? GStr.Format("%d", (long)n) : "\u2022", n > 0 ? 16 : 22, UiKit.TEXT, "heavy");
             mark.style.unityTextAlign = TextAnchor.UpperRight;
             UiLayout.SetCustomMinimumSize(mark, new Vector2(n > 0 ? 24f : 14f, 0f));
             UiLayout.SetSizeFlagsVertical(mark, UiLayout.SIZE_SHRINK_BEGIN);
@@ -248,13 +248,13 @@ namespace WolfArena.UI
         static UiPanel Row(string node, bool bright, float h = ROW_H)
         {
             var p = new UiPanel { name = node };
-            StyleBoxFlat st = UiKit.Chamfer(bright ? UiColor.WithAlpha(UiKit.ACCENT, 0.35f) : UiKit.ROW, 6, 0, Color.clear, 12f, BR);
+            StyleBoxFlat st = UiKit.Chamfer(bright ? UiColor.WithAlpha(UiKit.OURS, 0.35f) : UiKit.ROW, 6, 0, Color.clear, 12f, BR);
             st.ContentMarginTop = 2f;
             st.ContentMarginBottom = 2f;
             if (bright)
             {
                 st.BorderWidthLeft = 6;
-                st.BorderColor = UiKit.ACCENT;
+                st.BorderColor = UiKit.OURS;
                 h = Math.Max(h, MY_ROW_H);
             }
             p.AddThemeStyleboxOverride("panel", st);
@@ -325,7 +325,7 @@ namespace WolfArena.UI
             var p = new UiPanel { name = "CupTeam" };
             StyleBoxFlat st = UiKit.Chamfer(UiKit.CARD, 10, 0, Color.clear, 16f, BR);
             st.BorderWidthLeft = 6;
-            st.BorderColor = UiKit.ACCENT;
+            st.BorderColor = UiKit.OURS;
             st.ContentMarginTop = st.ContentMarginBottom = 8f;
             p.AddThemeStyleboxOverride("panel", st);
             var h = new UiBox(false) { pickingMode = PickingMode.Ignore };
@@ -336,7 +336,7 @@ namespace WolfArena.UI
                 var left = new UiBox(true) { pickingMode = PickingMode.Ignore, Alignment = UiBox.AlignmentMode.Center };
                 left.Separation = 0;
                 left.AddChild(Quiet("YOUR TEAM'S CODE", 15));
-                Label code = UiKit.Label(v.Code.Substring(0, 3) + " " + v.Code.Substring(3), 34, UiKit.ACCENT_LINE, "heavy");
+                Label code = UiKit.Label(v.Code.Substring(0, 3) + " " + v.Code.Substring(3), 34, UiKit.TEXT, "heavy");
                 code.name = "CupTeamCode";
                 code.pickingMode = PickingMode.Ignore;
                 left.AddChild(code);
@@ -354,7 +354,7 @@ namespace WolfArena.UI
                 one.AddChild(name);
                 if (m != null && check)
                 {
-                    Label at = m.Checked ? UiKit.Label("CHECKED IN", 15, UiKit.ACCENT_LINE, "heavy") : Quiet("NOT YET", 15);
+                    Label at = m.Checked ? UiKit.Label("CHECKED IN", 15, UiKit.TEXT, "heavy") : Quiet("NOT YET", 15);
                     at.name = "CupMateCheck";
                     at.pickingMode = PickingMode.Ignore;
                     one.AddChild(at);
@@ -414,7 +414,7 @@ namespace WolfArena.UI
             var h = new UiBox(false) { pickingMode = PickingMode.Ignore };
             h.Separation = 8;
             row.AddChild(h);
-            h.AddChild(Cell(place, 40f, head, UiKit.ACCENT_LINE));
+            h.AddChild(Cell(place, 40f, head, UiKit.TEXT));
             Label l = UiKit.Ellipsis(head ? Quiet(name) : UiKit.Label(name, 18, UiKit.TEXT, "bold"));
             l.name = "CupRowName";
             h.AddChild(Wide(l));
@@ -477,12 +477,12 @@ namespace WolfArena.UI
         {
             bool mine = n.Me >= 0;
             var p = new UiPanel { name = mine ? "CupNodeMine" : "CupNode" };
-            StyleBoxFlat st = UiKit.Chamfer(mine ? UiKit.CARD : UiKit.ROW, 6, 0, Color.clear, 10f, BR);
+            StyleBoxFlat st = UiKit.Chamfer(mine ? UiColor.WithAlpha(UiKit.LINE, 0.13f) : UiKit.ROW, 6, 0, Color.clear, 10f, BR);
             st.ContentMarginTop = st.ContentMarginBottom = 3f;
             if (mine)
             {
                 st.BorderWidthLeft = 5;
-                st.BorderColor = UiKit.ACCENT;
+                st.BorderColor = UiKit.OURS;
             }
             p.AddThemeStyleboxOverride("panel", st);
             var c = new UiBox(true);
@@ -501,7 +501,7 @@ namespace WolfArena.UI
             Label l = UiKit.Ellipsis(UiKit.Label(name.Length != 0 ? name : n.Over ? "FREE PASS" : open, 16, lost || name.Length == 0 ? UiKit.TEXT_DIM : UiKit.TEXT, won ? "heavy" : "semi"));
             h.AddChild(Wide(l));
             if (n.Over && n.A.Length != 0 && n.B.Length != 0)
-                h.AddChild(UiKit.Label(GStr.Format("%d", (long)rounds), 16, won ? UiKit.ACCENT_LINE : UiKit.TEXT_DIM, "heavy"));
+                h.AddChild(UiKit.Label(GStr.Format("%d", (long)rounds), 16, won ? UiKit.TEXT : UiKit.TEXT_DIM, "heavy"));
             UiLayout.SetCustomMinimumSize(h, new Vector2(0f, 24f));
             return h;
         }
@@ -522,7 +522,7 @@ namespace WolfArena.UI
                 h.Separation = 10;
                 row.AddChild(h);
                 h.AddChild(Wide(UiKit.Ellipsis(UiKit.Label("AGAINST " + r.Vs, 19, UiKit.TEXT, "bold"))));
-                h.AddChild(UiKit.Label(CupsRules.ResultText(r), 18, r.Won ? UiKit.ACCENT_LINE : UiKit.TEXT_DIM, "heavy"));
+                h.AddChild(UiKit.Label(CupsRules.ResultText(r), 18, r.Won ? UiKit.TEXT : UiKit.TEXT_DIM, "heavy"));
                 col.AddChild(row);
             }
         }

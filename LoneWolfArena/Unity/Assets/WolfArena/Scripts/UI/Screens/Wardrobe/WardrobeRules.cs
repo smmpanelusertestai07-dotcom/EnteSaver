@@ -85,7 +85,7 @@ namespace WolfArena.UI
         // ---------------------------------------------------------------- the items' drawing
 
         /// <summary>A card's and a tile's ground.</summary>
-        public static readonly Color ITEM_BG = new Color(0x12 / 255f, 0x30 / 255f, 0x3A / 255f, 0.97f);
+        public static readonly Color ITEM_BG = UiColor.WithAlpha(UiKit.SHELF, 0.97f);
 
         /// <summary>A card: the part of the outfit's picture that is over the whole card, from the cap to the belt (shares of it:
         /// x 25 to 275, y 0 to 232 of 300 x 400), the alpha of the outfit's colour as a glow behind it (how high, how dark) and the colour's

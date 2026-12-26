@@ -236,12 +236,12 @@ namespace WolfArena.UI
             col.Separation = 2;
             UiKit.FullRect(col);
             page.Add(col);
-            col.AddChild(Centred(UiKit.Shadowed(UiKit.Label(FOUND_TEXT, 64, UiKit.ACCENT_LINE, "heavy")), "FoundTitle"));
+            col.AddChild(Centred(UiKit.Shadowed(UiKit.Label(FOUND_TEXT, 64, UiKit.TEXT, "heavy")), "FoundTitle"));
             if (vs.Length != 0)
                 col.AddChild(Centred(UiKit.Shadowed(UiKit.Label("VS " + vs, 30, UiKit.TEXT, "heavy")), "FoundVs"));
             col.AddChild(UiKit.Spacer(18f));
             col.AddChild(Centred(UiKit.Shadowed(UiKit.Label(READY_TEXT, 19, UiKit.TEXT_DIM, "bold")), "FoundReady"));
-            number = Centred(UiKit.Shadowed(UiKit.Label("3", 120, UiKit.AMBER, "title")), "FoundCount");
+            number = Centred(UiKit.Shadowed(UiKit.Label("3", 120, UiKit.TEXT, "title")), "FoundCount");
             col.AddChild(number);
             return page;
         }

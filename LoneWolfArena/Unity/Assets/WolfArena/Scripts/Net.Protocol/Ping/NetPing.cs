@@ -11,6 +11,7 @@
 // prints these functions for a range of inputs and the colours' components).
 using System;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 
 namespace WolfArena.Net.Protocol
 {
@@ -34,9 +35,9 @@ namespace WolfArena.Net.Protocol
         public const long FAIR_MS = 200;
         public const long MAX_MS = 9999;
         public static readonly GColor WHITE = new GColor(0.96f, 0.96f, 0.96f);
-        public static readonly GColor GREEN = new GColor(0.38f, 0.86f, 0.44f);   // (the DIRECT tag)
-        public static readonly GColor YELLOW = new GColor(1.0f, 0.8f, 0.2f);
-        public static readonly GColor RED = new GColor(0.95f, 0.3f, 0.24f);
+        public static readonly GColor GREEN = Tones.Of(Tone.White);   // (the DIRECT tag)
+        public static readonly GColor YELLOW = Tones.Of(Tone.White);
+        public static readonly GColor RED = Tones.Of(Tone.Danger);
         public static readonly GColor GREY = new GColor(0.6f, 0.6f, 0.62f);
         public static readonly GColor UNLIT = new GColor(1f, 1f, 1f, 0.2f);
 

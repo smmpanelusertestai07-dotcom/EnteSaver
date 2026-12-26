@@ -225,7 +225,7 @@ namespace WolfArena.UI
     public sealed class TalkIndicator : VisualElement
     {
         public const float SIZE = 24f;
-        static readonly Color IDLE = new Color(1f, 1f, 1f, 0.3f);
+        static readonly Color IDLE = UiColor.WithAlpha(UiKit.LINE, 0.3f);
 
         readonly Canvas2D art;
         readonly TalkPulse pulse = new TalkPulse();
@@ -359,7 +359,7 @@ namespace WolfArena.UI
             }
             if (drawnActive)
             {
-                TalkLook.Mic(ci, c, r, pulse, CalmMotion.Calm, UiKit.ACCENT);
+                TalkLook.Mic(ci, c, r, pulse, CalmMotion.Calm, UiKit.ONLINE);
                 return;
             }
             if (drawnIdle)

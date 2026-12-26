@@ -290,7 +290,7 @@ namespace WolfArena.UI
             dialogs.OnBack = Cancel;
             timerS = -1;
             fillS = -1;
-            status = v.AddChild(Centred(UiKit.Label(SEARCHING, 30, UiKit.ACCENT), "TeamStatus"));
+            status = v.AddChild(Centred(UiKit.Label(SEARCHING, 30, UiKit.TEXT), "TeamStatus"));
             timer = v.AddChild(Centred(UiKit.Label("0:00", 40, UiKit.TEXT), "TeamTimer"));
             fill = v.AddChild(Centred(UiKit.Label(BotFill.FillText(NetTeamMatch.FillS()), 20, UiKit.TEXT, "heavy"), "TeamFill"));
             note = v.AddChild(Centred(UiKit.Label(NoteText(size), 17, UiKit.TEXT_DIM, "semi"), "TeamNote"));

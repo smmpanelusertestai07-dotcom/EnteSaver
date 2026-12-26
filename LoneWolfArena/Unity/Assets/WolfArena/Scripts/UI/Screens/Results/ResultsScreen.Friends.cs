@@ -94,7 +94,7 @@ namespace WolfArena.UI
 
         static readonly Vector2[] askedPts = new Vector2[3];
 
-        static void DrawAsked(ICanvas2D ci) => LobbyPlate.DrawTick(ci, ci.Size * 0.5f, 24f, UiKit.ACCENT_LINE, askedPts);
+        static void DrawAsked(ICanvas2D ci) => LobbyPlate.DrawTick(ci, ci.Size * 0.5f, 24f, UiKit.TEXT, askedPts);
 
         static readonly Vector2[] flagPts = new Vector2[5];
 

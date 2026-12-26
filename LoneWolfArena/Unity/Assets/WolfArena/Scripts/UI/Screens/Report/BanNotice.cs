@@ -79,7 +79,7 @@ namespace WolfArena.UI
             panel.AddChild(v);
             Why = Wrapped(UiKit.Label(BanWords.Why(Reason), 22, UiKit.TEXT, "bold"), "BanWhy");
             v.AddChild(Why);
-            Until = Wrapped(UiKit.Label(BanWords.Until(untilS), 21, UiKit.ACCENT, "bold"), "BanUntil");
+            Until = Wrapped(UiKit.Label(BanWords.Until(untilS), 21, UiKit.TEXT, "bold"), "BanUntil");
             v.AddChild(Until);
             Training = Wrapped(UiKit.Label(BanWords.TRAINING, 18, UiKit.TEXT_DIM, "semi"), "BanTraining");
             v.AddChild(Training);

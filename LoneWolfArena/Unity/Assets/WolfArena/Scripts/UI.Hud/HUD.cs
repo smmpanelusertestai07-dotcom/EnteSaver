@@ -75,18 +75,18 @@ namespace WolfArena.UI.Hud
         public const string FEED_FONT = "semi", FEED_VERB_FONT = "bold";      // the names' weight, and the verb's between them: it is read first
         static readonly Dictionary<string, Color> FEED_VERB_COLORS = new Dictionary<string, Color>(StringComparer.Ordinal)
         {
-            ["KNOCKED"] = UiKit.TEXT, ["REVIVED"] = new Color(0.45f, 0.9f, 0.5f),
-            ["LEFT"] = new Color(0.7f, 0.72f, 0.76f),
+            ["KNOCKED"] = UiKit.TEXT, ["REVIVED"] = UiKit.TEXT,
+            ["LEFT"] = UiKit.TEXT_DIM,
         };
         /// hud_team.gd's text colours: the player's team, the other team.
-        public static readonly Color BLUE_TEXT = new Color(0.55f, 0.82f, 1.0f);
-        public static readonly Color ORANGE_TEXT = new Color(1.0f, 0.68f, 0.45f);
+        public static readonly Color BLUE_TEXT = UiKit.ONLINE;
+        public static readonly Color ORANGE_TEXT = UiKit.BAD;
         /// hud_team.gd's KNOCKED red and OUT / LEFT grey.
-        public static readonly Color KNOCK_RED = new Color(0.95f, 0.24f, 0.2f);
-        public static readonly Color OUT_GREY = new Color(0.55f, 0.56f, 0.6f);
+        public static readonly Color KNOCK_RED = UiKit.BAD;
+        public static readonly Color OUT_GREY = UiKit.TEXT_DIM;
         /// The same two as letters on a dark plate, where the marks' own tones are too dark to be read.
-        public static readonly Color KNOCK_WORD = new Color(1.0f, 0.62f, 0.56f);
-        public static readonly Color OUT_WORD = new Color(0.74f, 0.75f, 0.79f);
+        public static readonly Color KNOCK_WORD = UiKit.BAD;
+        public static readonly Color OUT_WORD = UiKit.TEXT_DIM;
         /// An opponent who went down by itself: what out_banner says took them out.
         static readonly Dictionary<string, string> OUT_LINES = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -709,7 +709,7 @@ namespace WolfArena.UI.Hud
                 Killer = killer ?? "", Victim = victim ?? "", Weapon = weaponName ?? "", Icon = weaponIcon ?? "",
                 Head = headshot, Mine = mine, T = life, Life = life, Verb = verb ?? "",
             };
-            k.Parts = FeedParts(k, mine ? new Color(0.75f, 0.9f, 1.0f) : Color.white,
+            k.Parts = FeedParts(k, mine ? UiKit.TEXT : Color.white,
                 headshot ? HudDraw.FEED_HEAD : HudDraw.FEED_ELIM, Color.white, SettingOn("kill_feed_full", true));
             killFeed.Insert(0, k);
             while (killFeed.Count > feedLines)
@@ -726,7 +726,7 @@ namespace WolfArena.UI.Hud
             parts[1] = new TextPart((full || k.Verb != "" ? FeedVerb(k.Verb, k.Head) : ">") + "  ", verbCol);
             parts[2] = new TextPart(k.Victim, victimCol);
             if (gun)
-                parts[3] = new TextPart("  (" + k.Weapon + ")", new Color(1f, 1f, 1f, 0.82f));
+                parts[3] = new TextPart("  (" + k.Weapon + ")", UiKit.TEXT_DIM);
             return parts;
         }
 

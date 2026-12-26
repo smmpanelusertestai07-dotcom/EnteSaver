@@ -19,7 +19,7 @@ namespace WolfArena.UI
         public const float ROW_H = 88f;
         public const float JOIN_W = 104f;
         /// <summary>PLAYING, on its row and in its sheet: marigold.</summary>
-        public static readonly Color PLAYING_GOLD = UiKit.GOLD;
+        public static readonly Color PLAYING_GOLD = UiKit.TEXT;
 
         static long refreshUntil;                  // (the countdown outlives the page being built again)
         long refreshLeft;                          // the seconds REFRESH shows (0: its mark)
@@ -53,7 +53,7 @@ namespace WolfArena.UI
             if (listPaidShown)
                 head.AddChild(KindTab(true));
             head.AddChild(UiKit.HelpButton(Flow.RoomsPaid ? RoomTexts.PAID_HELP : RoomTexts.FreeHelp(listPaidShown)));
-            countLabel = UiKit.Label("", 18, UiKit.ACCENT, "heavy");
+            countLabel = UiKit.Label("", 18, UiKit.TEXT, "heavy");
             countLabel.name = "RoomsCount";
             head.AddChild(countLabel);
             head.AddChild(Gap());
@@ -133,10 +133,10 @@ namespace WolfArena.UI
                 var edge = new Vector2[plate.Length + 1];
                 plate.CopyTo(edge, 0);
                 edge[plate.Length] = plate[0];
-                ci.DrawPolyline(edge, paid ? UiColor.WithAlpha(UiKit.ACCENT, 0.7f) : new Color(1f, 1f, 1f, 0.2f), 1.5f);
+                ci.DrawPolyline(edge, paid ? UiColor.WithAlpha(UiKit.LINE, 0.34f) : UiColor.WithAlpha(UiKit.LINE, 0.18f), 1.5f);
             }
             HudDraw.Text(ci, paid ? "PAID CUSTOM" : "CUSTOM ROOM", new Vector2(paid ? 56f : 16f, s.y * 0.5f), 21,
-                on ? UiKit.INK : paid ? PaidArt.GOLD_HI : UiKit.TEXT, 0, 0, "heavy");
+                on ? UiKit.TEXT : paid ? PaidArt.GOLD_HI : UiKit.TEXT, 0, 0, "heavy");
         }
 
         void BuildBar(UiBox col)
@@ -215,11 +215,11 @@ namespace WolfArena.UI
                 (ci, held) => draw(ci, held ? UiKit.ACCENT : UiKit.TEXT), -4.0);
             b.Flat = false;
             var br = new[] { "br" };
-            b.AddThemeStyleboxOverride("normal", UiKit.Chamfer(new Color(0.2f, 0.19f, 0.21f, 0.95f), 6, 1, new Color(1f, 1f, 1f, 0.22f), 0f, br));
-            b.AddThemeStyleboxOverride("hover", UiKit.Chamfer(new Color(0.27f, 0.26f, 0.28f, 0.95f), 6, 1, new Color(1f, 1f, 1f, 0.35f), 0f, br));
+            b.AddThemeStyleboxOverride("normal", UiKit.Chamfer(new Color(0.2f, 0.19f, 0.21f, 0.95f), 6, 1, UiColor.WithAlpha(UiKit.LINE, 0.18f), 0f, br));
+            b.AddThemeStyleboxOverride("hover", UiKit.Chamfer(UiColor.WithAlpha(UiKit.LINE, 0.18f), 6, 1, UiColor.WithAlpha(UiKit.LINE, 0.34f), 0f, br));
             b.AddThemeStyleboxOverride("pressed", UiKit.Chamfer(UiColor.WithAlpha(UiKit.ACCENT, 0.35f), 6, 1, UiKit.ACCENT, 0f, br));
             b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
-            b.AddThemeStyleboxOverride("disabled", UiKit.Chamfer(new Color(0.14f, 0.13f, 0.15f, 0.95f), 6, 1, new Color(1f, 1f, 1f, 0.12f), 0f, br));
+            b.AddThemeStyleboxOverride("disabled", UiKit.Chamfer(UiColor.WithAlpha(UiKit.GLASS, 0.92f), 6, 1, UiColor.WithAlpha(UiKit.GLASS, 0.92f), 0f, br));
             return b;
         }
 
@@ -343,7 +343,7 @@ namespace WolfArena.UI
             if (more > 0)
                 list.Add(UnderRows(RoomTexts.MoreText(more), 17, UiKit.TEXT_DIM, "RoomsMore"));
             if (hidden > 0)
-                list.Add(UnderRows(RoomTexts.ClockText(hidden), 17, UiKit.ACCENT, "RoomsClock"));
+                list.Add(UnderRows(RoomTexts.ClockText(hidden), 17, UiKit.TEXT, "RoomsClock"));
             list.Sort();
             UiKit.DragScroll(listScroll, list);          // a finger drag on a row scrolls the list
         }

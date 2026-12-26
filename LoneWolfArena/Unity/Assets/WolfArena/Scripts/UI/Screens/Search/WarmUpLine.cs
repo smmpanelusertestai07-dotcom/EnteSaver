@@ -48,10 +48,10 @@ namespace WolfArena.UI
             style.height = BOX_H;
             style.alignItems = Align.Center;
             style.justifyContent = Justify.Center;
-            Words = UiKit.Label("", FONT, UiKit.ACCENT_LINE, "heavy");
+            Words = UiKit.Label("", FONT, UiKit.TEXT, "heavy");
             Words.name = "WarmUpWords";
             Words.style.height = Length.Percent(100f);              // (its plate is as high as the box, also under larger letters)
-            Words.style.backgroundColor = UiColor.WithAlpha(UiKit.INK, 0.68f);
+            Words.style.backgroundColor = UiColor.WithAlpha(UiKit.GLASS, 0.68f);
             Words.style.paddingLeft = PLATE;
             Words.style.paddingRight = PLATE;
             Words.style.unityTextAlign = TextAnchor.MiddleCenter;

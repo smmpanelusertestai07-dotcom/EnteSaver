@@ -26,7 +26,7 @@ namespace WolfArena.UI
     {
         /// <summary>room_details.gd's numbers: the sheet's most width and the page left at its sides, its columns, a place's height.</summary>
         public const float SHEET_W = 1180f, SHEET_SIDE = 32f, MAP_W = 260f, MAP_H = 128f, MONEY_W = 320f, KEY_W = 104f, SLOT_H = 38f;
-        public static readonly Color OPEN_GREEN = new Color(0.38f, 0.86f, 0.44f);
+        public static readonly Color OPEN_GREEN = UiKit.TEXT;
 
         GDict dRoom;
         GDict dPage = new GDict();
@@ -75,7 +75,7 @@ namespace WolfArena.UI
             Add(popup);
             popupBack = () => UiKit.Play("ui_click", -6.0);
             var outside = new UiButton { name = "DetailsOutside", focusable = false };
-            StyleBox dim = UiKit.Box(new Color(0f, 0f, 0f, 0.62f), 0, 0, null, 0f);
+            StyleBox dim = UiKit.Box(UiColor.WithAlpha(UiKit.GLASS, 0.62f), 0, 0, null, 0f);
             foreach (string s in UiButton.STYLE_NAMES)
                 outside.AddThemeStyleboxOverride(s, dim);
             UiKit.FullRect(outside);
@@ -89,11 +89,11 @@ namespace WolfArena.UI
             middle.style.paddingRight = SHEET_SIDE;
             popup.Add(middle);
             var sheet = new UiPanel { name = "DetailsPanel", pickingMode = PickingMode.Position };    // (a tap on the sheet itself does not close it)
-            sheet.Panel = UiKit.Chamfer(paid ? GOLD_DARK : new Color(0.07f, 0.06f, 0.075f, 0.98f), 14, paid ? 2 : 1,
-                paid ? PaidArt.GOLD_HI : new Color(1f, 1f, 1f, 0.16f), 22f, new[] { "br" });
+            sheet.Panel = UiKit.Chamfer(paid ? GOLD_DARK : UiColor.WithAlpha(UiKit.GLASS, 0.88f), 14, paid ? 2 : 1,
+                paid ? PaidArt.GOLD_HI : UiColor.WithAlpha(UiKit.LINE, 0.16f), 22f, new[] { "br" });
             sheet.Draw += mgc =>
             {
-                pageCanvas.DrawRect(new Rect(0f, 0f, 84f, 3f), UiKit.ACCENT);
+                pageCanvas.DrawRect(new Rect(0f, 0f, 84f, 3f), UiColor.WithAlpha(UiKit.LINE, 0.34f));
                 pageCanvas.Paint(mgc);
             };
             sheet.style.width = Length.Percent(100f);
@@ -131,7 +131,7 @@ namespace WolfArena.UI
             Label nm = UiKit.Ellipsis(UiKit.Label(RoomTexts.RoomTitle(dRoom, dPaid), 28, UiKit.TEXT, "heavy"));
             nm.name = "DetailsName";
             names.AddChild(nm);
-            Label who = UiKit.Ellipsis(UiKit.Label("ROOM ID " + GV.Str(dRoom.Get("code", "")) + "   ·   HOST " + RoomTexts.HostOf(dRoom, dPaid), 17, new Color(1f, 1f, 1f, 0.78f), "bold"));
+            Label who = UiKit.Ellipsis(UiKit.Label("ROOM ID " + GV.Str(dRoom.Get("code", "")) + "   ·   HOST " + RoomTexts.HostOf(dRoom, dPaid), 17, UiColor.WithAlpha(UiKit.LINE, 0.8f), "bold"));
             who.name = "DetailsIdHost";
             names.AddChild(who);
             head.AddChild(names);
@@ -163,7 +163,7 @@ namespace WolfArena.UI
             art.Draw += ci =>
             {
                 DrawMap(ci, map, new Rect(Vector2.zero, ci.Size));
-                ci.DrawRect(new Rect(0f, ci.Size.y - 28f, ci.Size.x, 28f), new Color(0f, 0f, 0f, 0.66f));
+                ci.DrawRect(new Rect(0f, ci.Size.y - 28f, ci.Size.x, 28f), UiColor.WithAlpha(UiKit.GLASS, 0.76f));
             };
             pic.Add(art);
             Label mapName = UiKit.Label(Halls.Name(hall), 17, UiKit.TEXT, "heavy");
@@ -262,7 +262,7 @@ namespace WolfArena.UI
                 var slot = new UiPanel { name = "DetailsSlot_" + N(i), pickingMode = PickingMode.Ignore };
                 UiLayout.SetCustomMinimumSize(slot, new Vector2(0f, SLOT_H));
                 UiLayout.SetSizeFlagsHorizontal(slot, UiLayout.SIZE_EXPAND_FILL);
-                slot.Panel = UiKit.Chamfer(new Color(0f, 0f, 0f, 0.38f), 6, 1, new Color(1f, 1f, 1f, 0.1f), 10f, new[] { "br" });
+                slot.Panel = UiKit.Chamfer(new Color(0f, 0f, 0f, 0.72f), 6, 1, UiColor.WithAlpha(UiKit.LINE, 0.09f), 10f, new[] { "br" });
                 var row = HBox(8);
                 row.pickingMode = PickingMode.Ignore;
                 slot.AddChild(row);
@@ -337,7 +337,7 @@ namespace WolfArena.UI
             dJoin = UiKit.Button("", 24, "primary", new Vector2(330f, 64f));
             dJoin.name = "DetailsJoin";
             UiLayout.SetSizeFlagsVertical(dJoin, UiLayout.SIZE_SHRINK_CENTER);
-            dJoin.AddThemeColorOverride("font_disabled_color", new Color(1f, 1f, 1f, 0.78f));       // (ROOM FULL ... readable on the greyed button)
+            dJoin.AddThemeColorOverride("font_disabled_color", UiKit.TEXT_DIM);       // (ROOM FULL ... readable on the greyed button)
             dJoin.Pressed += DetailsJoinPressed;
             foot.AddChild(dJoin);
             // what it says while it can be pressed: JOIN, or JOIN FOR, our coin and the fee
@@ -467,7 +467,7 @@ namespace WolfArena.UI
             {
                 Color col = ChipColor(dState, dPaid);
                 Put(dChip, col);
-                dChipBox.Panel = UiKit.Chamfer(new Color(0f, 0f, 0f, 0.5f), 6, 1, UiColor.WithAlpha(col, 0.7f), 14f, new[] { "br" });
+                dChipBox.Panel = UiKit.Chamfer(new Color(0f, 0f, 0f, 0.55f), 6, 1, UiColor.WithAlpha(col, 0.7f), 14f, new[] { "br" });
             }
             long total = GV.Int(dRoom.Get("total", 2L));
             long n = Math.Max(0, Math.Min(PlacesTaken(), total));
@@ -480,7 +480,7 @@ namespace WolfArena.UI
                 string who = places[i].Name;
                 PlaceRow row = dSlots[i];
                 Put(row.Name, who != "" ? who : freeWord);
-                Put(row.Name, who != "" ? UiKit.TEXT : new Color(1f, 1f, 1f, 0.38f));
+                Put(row.Name, who != "" ? UiKit.TEXT : UiColor.WithAlpha(UiKit.LINE, 0.42f));
                 UiLayout.SetVisible(row.Host, places[i].Host);
                 row.Icon.style.opacity = who != "" ? 1f : 0.3f;
             }

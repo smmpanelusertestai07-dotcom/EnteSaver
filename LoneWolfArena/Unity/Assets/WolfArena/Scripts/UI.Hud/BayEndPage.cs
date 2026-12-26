@@ -18,8 +18,8 @@ namespace WolfArena.UI.Hud
         public const float OUT_AFTER_S = 1.7f, WON_AFTER_S = 5.2f;
         /// <summary>The level's bar begins so long after the page and fills in so long (s).</summary>
         public const float FILL_AFTER_S = 0.35f, FILL_S = 0.8f;
-        static readonly Color Ink = new Color32(0x0E, 0x23, 0x29, 236), Soft = new Color32(0x0E, 0x23, 0x29, 0), Cream = new Color32(0xF3, 0xEB, 0xD8, 255), Teal = new Color32(0x4F, 0xD8, 0xCC, 255);
-        static readonly Color Marigold = new Color32(0xF0, 0xA2, 0x1C, 255), Quiet = new Color32(0xF3, 0xEB, 0xD8, 176), Line = new Color32(0xF3, 0xEB, 0xD8, 40);
+        static readonly Color Ink = UiColor.WithAlpha(UiKit.GLASS, 0.925f), Soft = new Color32(0x0E, 0x23, 0x29, 0), Cream = UiKit.TEXT, Teal = UiKit.OURS;
+        static readonly Color Marigold = UiKit.TEXT, Quiet = UiKit.TEXT_DIM, Line = UiColor.WithAlpha(UiKit.LINE, 0.157f);
         static readonly string[] Heads = { "KILLS", "DAMAGE", "BEST HIT", "TIME" };
 
         readonly HUD hud;
@@ -359,7 +359,7 @@ namespace WolfArena.UI.Hud
                 beam[2] = c + new Vector2(Mathf.Cos(a + 0.09f), Mathf.Sin(a + 0.09f)) * r;
                 ci.DrawColoredPolygon(beam, light);
             }
-            Color cream = Cream, gold = Marigold, ink = new Color32(0x0E, 0x23, 0x29, 255);
+            Color cream = Cream, gold = Marigold, ink = UiKit.INK;
             cream.a = gold.a = there;
             int size = (int)((0.15f + 0.05f * (1f - come)) * u);
             HudDraw.Text(ci, "LAST ONE DRY", c, size, cream, 1, 10, "heavy");
@@ -382,7 +382,7 @@ namespace WolfArena.UI.Hud
             ci.DrawRect(new Rect(Vector2.zero, vs), new Color(0f, 0f, 0f, 0.45f));
             Vector2 c = vs * 0.5f;
             var box = new Rect(c.x - 0.42f * u, c.y - 0.17f * u, 0.84f * u, 0.36f * u);
-            ci.DrawRect(box, new Color32(0x0E, 0x23, 0x29, 250));
+            ci.DrawRect(box, UiColor.WithAlpha(UiKit.GLASS, 0.98f));
             ci.DrawRect(new Rect(box.x, box.y, box.width, 0.008f * u), Teal);
             HudDraw.Text(ci, "LEAVE THE MATCH?", new Vector2(c.x, c.y - 0.095f * u), (int)(0.055f * u), Cream, 1, 0, "heavy");
             HudDraw.Text(ci, "YOU ARE STILL IN IT. IF YOU LEAVE, IT IS OVER.", new Vector2(c.x, c.y - 0.025f * u), (int)(0.028f * u), Quiet, 1, 0, "bold");

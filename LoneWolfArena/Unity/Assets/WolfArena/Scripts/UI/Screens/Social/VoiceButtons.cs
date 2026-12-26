@@ -196,7 +196,7 @@ namespace WolfArena.UI
             pickingMode = PickingMode.Position;       // MOUSE_FILTER_STOP
             // _draw: the dark pill (the game's StyleBoxFlat), then its divider and icons over it
             var box = new UiPanel { name = "VoicePillBox", pickingMode = PickingMode.Ignore };
-            box.Panel = UiKit.Box(UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.7f), 22, 1, new Color(1f, 1f, 1f, 0.16f), 0f);
+            box.Panel = UiKit.Box(UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.7f), 22, 1, UiColor.WithAlpha(UiKit.LINE, 0.16f), 0f);
             box.style.position = Position.Absolute;
             box.style.left = 0f;
             box.style.top = 0f;
@@ -235,8 +235,8 @@ namespace WolfArena.UI
                 if (b is StyleBoxFlat f)
                 {
                     var m = (StyleBoxFlat)f.Duplicate();
-                    m.BgColor = f.BgColor * UiKit.ACCENT;
-                    m.BorderColor = f.BorderColor * UiKit.ACCENT;
+                    m.BgColor = f.BgColor * UiKit.ONLINE;
+                    m.BorderColor = f.BorderColor * UiKit.ONLINE;
                     talkHeldBoxes[i] = m;
                 }
                 else
@@ -375,7 +375,7 @@ namespace WolfArena.UI
                     Talk.AddThemeStyleboxOverride(UiButton.STYLE_NAMES[i], b);
             }
             for (int i = 0; i < FONT_STATES.Length; i++)
-                Talk.AddThemeColorOverride(FONT_STATES[i], held ? talkFont[i] * UiKit.ACCENT : talkFont[i]);
+                Talk.AddThemeColorOverride(FONT_STATES[i], held ? talkFont[i] * UiKit.ONLINE : talkFont[i]);
         }
 
         /// <summary>TALK shows the accent (held).</summary>
@@ -385,7 +385,7 @@ namespace WolfArena.UI
         /// speaker, and the note under it while it lasts.</summary>
         void DrawPill(ICanvas2D ci)
         {
-            ci.DrawLine(new Vector2(PILL.x * 0.5f, 9f), new Vector2(PILL.x * 0.5f, PILL.y - 9f), new Color(1f, 1f, 1f, 0.22f), 1.5f);
+            ci.DrawLine(new Vector2(PILL.x * 0.5f, 9f), new Vector2(PILL.x * 0.5f, PILL.y - 9f), UiColor.WithAlpha(UiKit.LINE, 0.22f), 1.5f);
             int mic = Voice.MicMode();
             int spk = Voice.SpeakerMode();
             bool talkingNow = Voice.Speaking(NetVoice.ME);
@@ -398,14 +398,14 @@ namespace WolfArena.UI
             {
                 // [sp-voice, Unity only] this phone's voice goes out: the mic buzzes with sound rings (TalkPulse)
                 bool calm = CalmMotion.Calm;
-                TalkLook.Rings(ci, micAt, 13f, talk, calm, UiKit.ACCENT);
+                TalkLook.Rings(ci, micAt, 13f, talk, calm, UiKit.ONLINE);
                 TalkLook.BeginShake(ci, micAt, talk, calm);
-                DrawMic(ci, Vector2.zero, 20f, UiKit.ACCENT, mic == NetVoice.OFF, mic == NetVoice.GROUP);
+                DrawMic(ci, Vector2.zero, 20f, UiKit.ONLINE, mic == NetVoice.OFF, mic == NetVoice.GROUP);
                 ci.ResetTransform();
             }
             else
             {
-                DrawMic(ci, micAt, 20f, talkingNow ? UiKit.ACCENT : UiKit.TEXT, mic == NetVoice.OFF, mic == NetVoice.GROUP);
+                DrawMic(ci, micAt, 20f, talkingNow ? UiKit.ONLINE : UiKit.TEXT, mic == NetVoice.OFF, mic == NetVoice.GROUP);
             }
             DrawSpeaker(ci, new Vector2(PILL.x * 0.75f, PILL.y * 0.5f), 20f, UiKit.TEXT, spk == NetVoice.OFF, spk == NetVoice.GROUP, speakerPoly);
             if (noteT > 0.0)
@@ -472,7 +472,7 @@ namespace WolfArena.UI
             });
             host.Add(catcher);
             var box = new UiPanel { name = kind == "mic" ? "MicModeBox" : "SpeakerBox" };
-            box.Panel = UiKit.Box(new Color(0.03f, 0.03f, 0.035f, 0.95f), 6, 0, new Color(0f, 0f, 0f, 0f), 10f);
+            box.Panel = UiKit.Box(UiColor.WithAlpha(UiKit.GLASS, 0.95f), 6, 0, new Color(0f, 0f, 0f, 0f), 10f);
             box.style.position = Position.Absolute;
             box.style.left = at.x;
             box.style.top = at.y;
@@ -538,7 +538,7 @@ namespace WolfArena.UI
             var b = new UiButton { name = (kind == "mic" ? "Mic_" : "Speaker_") + NetVoice.MODE_NAMES[m], focusable = false };
             b.CustomMinimumSize = ITEM;
             b.Flat = true;
-            Color ink = chosen ? UiKit.ACCENT : UiKit.TEXT;
+            Color ink = chosen ? UiKit.TEXT : UiKit.TEXT_DIM;
             var poly = new List<Vector2> { Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero };
             VisualElement icon = SocialTeam.Drawn("ModeIcon", new Vector2(36f, 36f), ci =>
             {
@@ -578,16 +578,16 @@ namespace WolfArena.UI
             ptt.AddThemeColorOverride("font_color", UiKit.TEXT_DIM);
             ptt.AddThemeColorOverride("font_hover_color", UiKit.TEXT_DIM);
             ptt.AddThemeColorOverride("font_focus_color", UiKit.TEXT_DIM);
-            ptt.AddThemeColorOverride("font_pressed_color", UiKit.ACCENT);
-            ptt.AddThemeColorOverride("font_hover_pressed_color", UiKit.ACCENT);
+            ptt.AddThemeColorOverride("font_pressed_color", UiKit.TEXT);
+            ptt.AddThemeColorOverride("font_hover_pressed_color", UiKit.TEXT);
             ptt.style.unityTextAlign = TextAnchor.MiddleLeft;
             ptt.style.paddingLeft = 26f;
             ptt.CustomMinimumSize = new Vector2(0f, 32f);
             VisualElement tick = SocialTeam.Drawn("PushToTalkTick", new Vector2(18f, 18f), ci =>
             {
                 var r = new Rect(1f, 1f, 16f, 16f);
-                ci.DrawRect(r, new Color(1f, 1f, 1f, 0.08f));
-                ci.DrawRect(r, ptt.ButtonPressed ? UiKit.ACCENT : new Color(1f, 1f, 1f, 0.4f), false, 1.5f);
+                ci.DrawRect(r, UiColor.WithAlpha(UiKit.LINE, 0.08f));
+                ci.DrawRect(r, ptt.ButtonPressed ? UiKit.ACCENT : UiColor.WithAlpha(UiKit.LINE, 0.4f), false, 1.5f);
                 if (ptt.ButtonPressed)
                     ci.DrawRect(new Rect(4.5f, 4.5f, 9f, 9f), UiKit.ACCENT);
             });
@@ -792,13 +792,13 @@ namespace WolfArena.UI
         public static void DrawBuzzing(ICanvas2D ci, Vector2 size, TalkPulse pulse, bool calm)
         {
             Vector2 c = size * 0.5f;
-            TalkLook.Rings(ci, c, 9f, pulse, calm, UiKit.ACCENT);
+            TalkLook.Rings(ci, c, 9f, pulse, calm, UiKit.ONLINE);
             TalkLook.BeginShake(ci, c, pulse, calm);
             float k = calm ? 1f : 0.55f + 0.45f * (float)pulse.Strength;
             for (int i = 0; i < 3; i++)
             {
                 float h = Mathf.Max((6f + 5f * (i % 2 + 1)) * k, 4f);
-                ci.DrawRect(new Rect(-7f + i * 5f, -h * 0.5f, 3f, h), UiKit.ACCENT);
+                ci.DrawRect(new Rect(-7f + i * 5f, -h * 0.5f, 3f, h), UiKit.ONLINE);
             }
             ci.ResetTransform();
         }
@@ -806,7 +806,7 @@ namespace WolfArena.UI
         /// <summary>The three bars for a mark `size` big.</summary>
         public static void Draw(ICanvas2D ci, Vector2 size, bool on)
         {
-            Color col = on ? UiKit.ACCENT : new Color(1f, 1f, 1f, 0.25f);
+            Color col = on ? UiKit.ONLINE : UiColor.WithAlpha(UiKit.LINE, 0.25f);
             Vector2 c = size * 0.5f;
             for (int i = 0; i < 3; i++)
             {

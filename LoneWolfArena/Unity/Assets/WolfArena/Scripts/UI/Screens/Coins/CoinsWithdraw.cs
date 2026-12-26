@@ -27,11 +27,11 @@ namespace WolfArena.UI
         /// <summary>withdraw_amount: the amount picked (one not offered now: the first one covered).</summary>
         public static long Amount;
 
-        static readonly Color FIELD_BG = new Color(0f, 0f, 0f, 0.5f);
-        static readonly Color FIELD_EDGE = new Color(1f, 1f, 1f, 0.25f);
-        static readonly Color CHIP = new Color(0.04f, 0.12f, 0.22f, 0.95f);
-        static readonly Color CHIP_OFF = new Color(0.12f, 0.12f, 0.13f, 0.9f);
-        static readonly Color CHIP_OFF_EDGE = new Color(1f, 1f, 1f, 0.15f);
+        static readonly Color FIELD_BG = new Color(0f, 0f, 0f, 0.72f);
+        static readonly Color FIELD_EDGE = UiColor.WithAlpha(UiKit.LINE, 0.2f);
+        static readonly Color CHIP = UiColor.WithAlpha(UiKit.GLASS, 0.84f);
+        static readonly Color CHIP_OFF = UiColor.WithAlpha(UiKit.GLASS, 0.92f);
+        static readonly Color CHIP_OFF_EDGE = UiColor.WithAlpha(UiKit.LINE, 0.16f);
 
         static ServerApi Api => Services.TryGet(out ServerApi api) ? api : null;
 
@@ -46,8 +46,8 @@ namespace WolfArena.UI
             le.AddThemeFontOverride("bold");
             le.AddThemeFontSizeOverride(22);
             le.AddThemeStyleboxOverride("normal", UiKit.Chamfer(FIELD_BG, 8, 1, FIELD_EDGE, 14f, CoinsPage.BR));
-            le.AddThemeStyleboxOverride("focus", UiKit.Chamfer(FIELD_BG, 8, 2, UiKit.ACCENT, 14f, CoinsPage.BR));
-            le.AddThemeColorOverride("caret_color", UiKit.ACCENT);
+            le.AddThemeStyleboxOverride("focus", UiKit.Chamfer(FIELD_BG, 8, 2, UiKit.TEXT, 14f, CoinsPage.BR));
+            le.AddThemeColorOverride("caret_color", UiKit.TEXT);
             return le;
         }
 
@@ -92,7 +92,7 @@ namespace WolfArena.UI
             chips.HSeparation = 12;
             chips.VSeparation = 12;
             form.AddChild(chips);
-            Label need = UiKit.Label("", 20, UiKit.ACCENT, "heavy");
+            Label need = UiKit.Label("", 20, UiKit.TEXT, "heavy");
             need.name = "WithdrawNeed";
             need.style.whiteSpace = WhiteSpace.Normal;
             form.AddChild(need);
@@ -274,7 +274,7 @@ namespace WolfArena.UI
                 CoinsDraw.DrawGem(ci, new Vector2(x + 13f, 30f), 12f, !btn.Disabled ? 1f : 0.4f);
                 HudDraw.Text(ci, t, new Vector2(x + 34f, 30f), fs, !btn.Disabled ? UiKit.TEXT : UiKit.TEXT_DIM, 0, 0, "number");
                 HudDraw.Text(ci, under, new Vector2(r.center.x, 62f), FitPx(ci, under, 16, 11, r.width - 14f, "heavy"),
-                    !btn.Disabled ? (lit ? UiKit.ACCENT : UiKit.TEXT_DIM) : UiColor.Lightened(UiKit.BAD, 0.25f), 1, 0, "heavy");
+                    !btn.Disabled ? (lit ? UiKit.TEXT : UiKit.TEXT_DIM) : UiColor.Lightened(UiKit.BAD, 0.25f), 1, 0, "heavy");
             });
             if (share)
                 UiLayout.SetSizeFlagsHorizontal(b, UiLayout.SIZE_EXPAND_FILL);
@@ -306,7 +306,7 @@ namespace WolfArena.UI
             var note = m.Q<Label>("WithdrawNote");
             var go = m.Q<UiButton>("WithdrawGo");
             note.text = CoinsTexts.SENDING;
-            note.style.color = UiKit.ACCENT;
+            note.style.color = UiKit.TEXT;
             UiLayout.SetMeta(go, "sending", true);                     // (greyed until the answer, whatever changes meanwhile)
             go.Disabled = true;
             Api.Withdraw(upi, amount, r =>

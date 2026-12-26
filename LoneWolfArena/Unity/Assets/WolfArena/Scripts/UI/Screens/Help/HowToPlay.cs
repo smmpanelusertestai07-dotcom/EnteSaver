@@ -313,14 +313,14 @@ namespace WolfArena.UI
         public static UiPanel MakeItem(string iconName, string title, string text)
         {
             var p = new UiPanel();
-            var st = UiKit.Chamfer(new Color(1f, 1f, 1f, 0.045f), 6, 0, Color.clear, 10f, new[] { "br" });
+            var st = UiKit.Chamfer(UiColor.WithAlpha(UiKit.LINE, 0.04f), 6, 0, Color.clear, 10f, new[] { "br" });
             st.ContentMarginTop = 5f;
             st.ContentMarginBottom = 5f;
             p.AddThemeStyleboxOverride("panel", st);
             var h = new UiBox(false);
             h.Separation = 12;
             var ic = new UiPanel();
-            var ics = UiKit.Box(new Color(0f, 0f, 0f, 0.45f), 21, 1, new Color(1f, 1f, 1f, 0.18f), 0f);
+            var ics = UiKit.Box(new Color(0f, 0f, 0f, 0.72f), 21, 1, UiColor.WithAlpha(UiKit.LINE, 0.18f), 0f);
             ics.ContentMarginLeft = 7f;       // set_content_margin_all(7)
             ics.ContentMarginTop = 7f;
             ics.ContentMarginRight = 7f;
@@ -333,7 +333,7 @@ namespace WolfArena.UI
             v.Separation = -3;
             UiLayout.SetSizeFlagsHorizontal(v, UiLayout.SIZE_EXPAND_FILL);
             v.style.flexBasis = 0f;             // WrapsInItsShare: the room right of the icon
-            v.AddChild(UiKit.Label(title, 17, UiKit.ACCENT, "bold"));
+            v.AddChild(UiKit.Label(title, 17, UiKit.TEXT, "bold"));
             var t = UiKit.Label(text, 15, UiKit.TEXT, "semi");
             t.style.whiteSpace = WhiteSpace.Normal;                  // autowrap_mode WORD_SMART
             UiLayout.SetCustomMinimumSize(t, new Vector2(380f, 0f));

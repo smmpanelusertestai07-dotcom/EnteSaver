@@ -79,12 +79,12 @@ namespace WolfArena.UI
             Words.AddThemeFontOverride("semi");
             Words.AddThemeFontSizeOverride(20);
             var br = new[] { "br" };
-            Words.AddThemeStyleboxOverride("normal", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.5f), 8, 1, new Color(1f, 1f, 1f, 0.25f), 14f, br));
-            Words.AddThemeStyleboxOverride("focus", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.5f), 8, 2, UiKit.ACCENT, 14f, br));
-            Words.AddThemeStyleboxOverride("read_only", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.3f), 8, 1, new Color(1f, 1f, 1f, 0.12f), 14f, br));
+            Words.AddThemeStyleboxOverride("normal", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.72f), 8, 1, UiColor.WithAlpha(UiKit.LINE, 0.18f), 14f, br));
+            Words.AddThemeStyleboxOverride("focus", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.72f), 8, 2, UiKit.TEXT, 14f, br));
+            Words.AddThemeStyleboxOverride("read_only", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.72f), 8, 1, UiColor.WithAlpha(UiKit.LINE, 0.09f), 14f, br));
             Words.AddThemeColorOverride("font_color", UiKit.TEXT);
             Words.AddThemeColorOverride("font_uneditable_color", UiKit.TEXT_DIM);
-            Words.AddThemeColorOverride("caret_color", UiKit.ACCENT);
+            Words.AddThemeColorOverride("caret_color", UiKit.TEXT);
             row.AddChild(Words);
             var side = new UiBox(true) { Alignment = AlignmentMode.End };
             side.Separation = 6;

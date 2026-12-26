@@ -163,14 +163,14 @@ namespace WolfArena.UI
             if (asked)
             {
                 // three dots, and the line that shows how long he still has
-                ci.DrawRect(new Rect(r.x, r.yMax - 17f, S, 17f), UiColor.WithAlpha(UiKit.INK, 0.82f));
+                ci.DrawRect(new Rect(r.x, r.yMax - 17f, S, 17f), UiColor.WithAlpha(UiKit.GLASS, 0.84f));
                 for (int i = -1; i <= 1; i++)
                     HudDraw.Disk(ci, new Vector2(r.center.x + i * 10f, r.yMax - 10f), 2.6f, UiKit.TEXT);
                 ci.DrawRect(new Rect(r.x, r.yMax - 4f, Mathf.Max(f.Line, 0f), 4f), SocialTexts.ASKED_MARIGOLD);
                 return;
             }
             bool no = f.Sent == SentInvites.State.Declined;
-            HudDraw.Disk(ci, c, MARK_R, no ? SocialTexts.ASKED_MARIGOLD : UiKit.ACCENT);
+            HudDraw.Disk(ci, c, MARK_R, no ? SocialTexts.ASKED_MARIGOLD : UiKit.TEXT);
             if (no)
             {
                 ci.DrawLine(c + new Vector2(-4f, -4f), c + new Vector2(4f, 4f), UiKit.INK, 3f);

@@ -27,7 +27,7 @@ namespace WolfArena.UI
         const float LEFT_W = 144f, CUT = 10f, ICON = 26f, ICON_X = 24f, WORD_X = 45f;
         const long DAY_MS = 86400000;
 
-        static readonly Color CREAM = new Color32(0xF3, 0xEB, 0xD8, 0xFF);
+        static readonly Color CREAM = UiKit.TEXT;
         static readonly Vector2[] leftEdge = { new Vector2(LEFT_W, 0f), new Vector2(CUT, 0f), new Vector2(0f, CUT), new Vector2(0f, H), new Vector2(LEFT_W, H) };
         static readonly Vector2[] rightEdge = { Vector2.zero, new Vector2(W - LEFT_W, 0f), new Vector2(W - LEFT_W, H), new Vector2(0f, H) };
 
@@ -220,7 +220,7 @@ namespace WolfArena.UI
         {
             HudDraw.CutPlate(ci, new Rect(0f, 0f, LEFT_W, H), CUT, A(UiKit.INK, Cups.IsPressed() ? 0.94f : 0.8f));
             ci.DrawPolyline(leftEdge, A(CREAM, 0.16f), 1f, true);
-            Words(ci, "v_trophy", UiKit.GOLD, CupsRules.TITLE, cupLine, cupLit ? UiKit.ACCENT_LINE : UiKit.TEXT);
+            Words(ci, "v_trophy", UiKit.TEXT, CupsRules.TITLE, cupLine, cupLit ? UiKit.TEXT : UiKit.TEXT_DIM);
         }
 
         void PaintRooms(ICanvas2D ci)
@@ -237,7 +237,7 @@ namespace WolfArena.UI
                 HudDraw.CutPlate(ci, new Rect(0f, 0f, W, H), CUT, plate);
                 HudDraw.CutEdge(ci, new Rect(0f, 0f, W, H), CUT, A(CREAM, 0.16f), 1.0);
             }
-            Words(ci, "v_friends", UiKit.TEXT, ROOMS, roomLine, open > 0 ? UiKit.ACCENT_LINE : A(UiKit.TEXT, 0.75f));
+            Words(ci, "v_friends", UiKit.TEXT, ROOMS, roomLine, open > 0 ? UiKit.TEXT : A(UiKit.TEXT, 0.75f));
         }
 
         static void Words(ICanvas2D ci, string icon, Color sign, string word, string line, Color col)

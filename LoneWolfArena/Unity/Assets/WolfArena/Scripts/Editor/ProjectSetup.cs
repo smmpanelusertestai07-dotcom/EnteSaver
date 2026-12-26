@@ -192,7 +192,7 @@ namespace WolfArena.EditorTools
             PlayerSettings.Android.preferredInstallLocation = AndroidPreferredInstallLocation.Auto;
             PlayerSettings.SplashScreen.show = false;
             PlayerSettings.SplashScreen.showUnityLogo = false;
-            PlayerSettings.SplashScreen.backgroundColor = Palette.BootBackground;   // (the phone's own first picture)
+            PlayerSettings.SplashScreen.backgroundColor = UiKit.INK;   // (the phone's own first picture)
             PlayerSettings.colorSpace = ColorSpace.Linear;
             PlayerSettings.Android.forceInternetPermission = true;   // the game's server (UnityWebRequest)
             PlayerSettings.Android.optimizedFramePacing = true;      // steady 60 FPS (Android frame pacing)
@@ -593,7 +593,7 @@ namespace WolfArena.EditorTools
         /// boot_splash/bg_color, environment/defaults/default_clear_color).
         /// </summary>
         public static Color SceneClearColor(string sceneName) =>
-            sceneName == SceneNames.Bootstrap ? Palette.BootBackground : Palette.ClearColor;
+            sceneName == SceneNames.Bootstrap ? UiKit.INK : UiKit.INK;
 
         /// <summary>Sets an existing scene's "Main Camera" to clear to the colour, saving the scene only when it
         /// changed.</summary>
@@ -673,7 +673,7 @@ namespace WolfArena.EditorTools
                 var cameraObject = new GameObject("Main Camera") { tag = "MainCamera" };
                 var camera = cameraObject.AddComponent<Camera>();
                 camera.clearFlags = CameraClearFlags.SolidColor;
-                camera.backgroundColor = Palette.BootBackground;
+                camera.backgroundColor = UiKit.INK;
                 camera.cullingMask = 0;          // the bootstrap draws only its overlay canvas
                 camera.orthographic = true;
                 cameraObject.AddComponent<UniversalAdditionalCameraData>();
@@ -755,7 +755,7 @@ namespace WolfArena.EditorTools
             Expect(PlayerSettings.Android.preferredInstallLocation == AndroidPreferredInstallLocation.Auto,
                 "Android install location must be auto (as the Godot game)");
             Expect(!PlayerSettings.SplashScreen.show, "the splash screen must be off");
-            Expect(PlayerSettings.SplashScreen.backgroundColor == Palette.BootBackground, "the splash screen's ground must be the start picture's (Palette.BootBackground)");
+            Expect(PlayerSettings.SplashScreen.backgroundColor == UiKit.INK, "the splash screen's ground must be the start picture's (Palette.BootBackground)");
             Expect(PlayerSettings.Android.forceInternetPermission, "Android must ask for INTERNET (the game's server)");
             Expect(PlayerSettings.Android.optimizedFramePacing,
                 "Android frame pacing must be on (steady 60 FPS; App's FrameRateLog tells the log so)");

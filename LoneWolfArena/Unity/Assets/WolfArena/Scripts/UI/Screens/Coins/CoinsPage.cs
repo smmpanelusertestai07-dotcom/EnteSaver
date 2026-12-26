@@ -307,7 +307,7 @@ namespace WolfArena.UI
                 var pts = new List<Vector2>(UiKit.ChamferPoints(new Rect(Vector2.zero, s), 12f, BR));
                 ci.DrawColoredPolygon(pts, !b.IsPressed() ? new Color(0.2f, 0.19f, 0.21f, 0.95f) : UiColor.WithAlpha(UiKit.ACCENT, 0.3f));
                 pts.Add(pts[0]);
-                ci.DrawPolyline(pts, !b.IsPressed() ? new Color(1f, 1f, 1f, 0.25f) : UiKit.ACCENT, 1.5f);
+                ci.DrawPolyline(pts, !b.IsPressed() ? UiColor.WithAlpha(UiKit.LINE, 0.18f) : UiKit.ACCENT, 1.5f);
                 // a receipt: a slip with lines and a torn foot
                 var r = new Rect(new Vector2(20f, s.y * 0.5f - 19f), new Vector2(28f, 36f));
                 var slip = new List<Vector2> { r.position, new Vector2(r.xMax, r.y), new Vector2(r.xMax, r.yMax) };
@@ -341,7 +341,7 @@ namespace WolfArena.UI
             UiLayout.SetSizeFlagsHorizontal(p, UiLayout.SIZE_EXPAND_FILL);
             p.style.flexBasis = 0f;             // (Godot shares the row equally, not what the texts leave of it)
             bool lit = gem && PageFocus == "win";
-            Color hue = gem ? CoinsDraw.GEM_BLUE : UiKit.ACCENT;
+            Color hue = gem ? CoinsDraw.GEM_BLUE : UiKit.COIN;
             StyleBoxFlat st = UiKit.Chamfer(gem ? CoinsDraw.GEM_PLATE : CoinsDraw.COIN_PLATE, 12, lit ? 3 : 2, UiColor.WithAlpha(hue, lit ? 1f : 0.55f), 18f, BR);
             st.ContentMarginTop = 10f;
             st.ContentMarginBottom = 10f;
@@ -400,7 +400,7 @@ namespace WolfArena.UI
             string what = gem ? "withdraw" : "buy";
             string why = button ? api.ClosedWhy(what) : "";         // [sp-zones] W03
             var sub = UiKit.Label(why == "" ? (gem ? CoinsTexts.WinSub() : money ? "FOR ENTRY FEES" : CoinsTexts.COINS_SAFE) : ServerApi.CLOSED_TEXT, 15,
-                why == "" ? UiKit.TEXT_DIM : UiKit.ACCENT, "bold");
+                why == "" ? UiKit.TEXT_DIM : UiKit.TEXT, "bold");
             sub.name = gem ? "CoinsWinSub" : "CoinsDepositSub";
             if (gem && CoinsTexts.TestMoney)
                 sub.style.whiteSpace = WhiteSpace.Normal;           // (its line there is longer: two lines beside WITHDRAW)
@@ -468,7 +468,7 @@ namespace WolfArena.UI
         internal static UiPanel WinHint()
         {
             var p = new UiPanel { name = "CoinsWinHint" };
-            p.AddThemeStyleboxOverride("panel", UiKit.Chamfer(new Color(0.04f, 0.12f, 0.22f, 0.92f), 8, 1, UiColor.WithAlpha(CoinsDraw.GEM_BLUE, 0.6f), 14f, BR));
+            p.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiColor.WithAlpha(UiKit.GLASS, 0.88f), 8, 1, UiColor.WithAlpha(CoinsDraw.GEM_BLUE, 0.6f), 14f, BR));
             var h = new UiBox(false);
             h.Separation = 14;
             p.AddChild(h);
@@ -535,7 +535,7 @@ namespace WolfArena.UI
                         CoinsBuy.Start(frame, id);
                 };
             }
-            var said = UiKit.Label(CheckNote != "" ? CheckNote : CoinsTexts.PayNote(), 15, CheckNote != "" ? UiKit.ACCENT : UiKit.TEXT_DIM, "bold");
+            var said = UiKit.Label(CheckNote != "" ? CheckNote : CoinsTexts.PayNote(), 15, CheckNote != "" ? UiKit.TEXT : UiKit.TEXT_DIM, "bold");
             said.name = "CoinsCheckNote";
             said.style.whiteSpace = WhiteSpace.Normal;
             col.AddChild(said);
@@ -584,28 +584,28 @@ namespace WolfArena.UI
         {
             var r = new Rect(Vector2.zero, s);
             var pts = new List<Vector2>(UiKit.ChamferPoints(r, 14f, BR));
-            Color top = !b.IsPressed() ? new Color(0.2f, 0.14f, 0.05f, 0.96f) : new Color(0.32f, 0.22f, 0.06f, 0.98f);
+            Color top = !b.IsPressed() ? new Color(0.2f, 0.14f, 0.05f, 0.96f) : UiColor.WithAlpha(UiKit.TEXT, 0.98f);
             ci.DrawColoredPolygon(pts, top);
             packGlow ??= UiKit.RadialGlow(new Color(1f, 0.78f, 0.2f, 0.28f));
             ci.DrawTextureRect(packGlow.Texture, new Rect(s.x * 0.5f - 90f, -30f, 180f, 150f), Color.white);
             pts.Add(pts[0]);
-            ci.DrawPolyline(pts, b.IsPressed() ? UiKit.ACCENT : UiColor.WithAlpha(UiKit.ACCENT, 0.45f), 1.5f);
+            ci.DrawPolyline(pts, b.IsPressed() ? UiKit.TEXT : UiColor.WithAlpha(UiKit.LINE, 0.34f), 1.5f);
             CoinsDraw.DrawPile(ci, new Vector2(s.x * 0.5f, 96f), pile);
             HudDraw.Text(ci, coins, new Vector2(s.x * 0.5f, 124f), 26, UiKit.TEXT, 1, 0, "heavy");
-            HudDraw.Text(ci, price, new Vector2(s.x * 0.5f, 158f), 30, UiKit.ACCENT, 1, 0, "number");
+            HudDraw.Text(ci, price, new Vector2(s.x * 0.5f, 158f), 30, UiKit.TEXT, 1, 0, "number");
             var buy = new Rect(12f, s.y - 60f, s.x - 24f, 48f);
             if (shut || b.Disabled)
             {
-                ci.DrawRect(buy, new Color(0.25f, 0.22f, 0.2f, 0.95f));
+                ci.DrawRect(buy, UiColor.WithAlpha(UiKit.SLATE_LO, 0.92f));
                 if (shut)
                     HudDraw.Text(ci, Fit(ci, ServerApi.CLOSED_TEXT, buy.width - 12f, 16, "heavy"), buy.center, 16, UiKit.TEXT_DIM, 1, 0, "heavy");
                 else
                     HudDraw.Text(ci, "BUY", buy.center, 24, UiKit.TEXT_DIM, 1, 0, "heavy");
                 return;
             }
-            ci.DrawRect(buy, b.IsPressed() ? UiColor.Darkened(UiKit.ACCENT, 0.15f) : UiKit.ACCENT);
+            ci.DrawRect(buy, b.IsPressed() ? UiColor.Darkened(UiKit.ACCENT_FILL, 0.15f) : UiKit.ACCENT_FILL);
             ci.DrawRect(new Rect(buy.x, buy.yMax - 3f, buy.width, 3f), UiKit.ACCENT_EDGE);
-            HudDraw.Text(ci, "BUY", buy.center, 24, UiKit.INK, 1, 0, "heavy");
+            HudDraw.Text(ci, "BUY", buy.center, 24, UiKit.ON_ACCENT, 1, 0, "heavy");
         }
 
         /// <summary>RoomList.fit: `t` cut (with "...") to `w` px.</summary>
@@ -625,7 +625,7 @@ namespace WolfArena.UI
         {
             var p = new UiPanel { name = nodeName };
             UiLayout.SetMouseFilter(p, UiLayout.MOUSE_FILTER_IGNORE);
-            p.AddThemeStyleboxOverride("panel", UiKit.Chamfer(new Color(0.15f, 0.1f, 0.02f, 0.95f), 8, 2, UiColor.WithAlpha(UiKit.ACCENT, 0.85f), 14f, BR));
+            p.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiColor.WithAlpha(UiKit.GLASS, 0.88f), 8, 2, UiColor.WithAlpha(UiKit.LINE, 0.34f), 14f, BR));
             var h = new UiBox(false);
             h.Separation = 14;
             UiLayout.SetMouseFilter(h, UiLayout.MOUSE_FILTER_IGNORE);
@@ -637,7 +637,7 @@ namespace WolfArena.UI
             v.style.flexBasis = 0f;             // WrapsInItsShare (LobbyWallets)
             UiLayout.SetMouseFilter(v, UiLayout.MOUSE_FILTER_IGNORE);
             h.AddChild(v);
-            v.AddChild(UiKit.Label(ServerApi.CLOSED_TEXT, 20, UiKit.ACCENT, "heavy"));
+            v.AddChild(UiKit.Label(ServerApi.CLOSED_TEXT, 20, UiKit.TEXT, "heavy"));
             var t = UiKit.Label(why, 16, UiKit.TEXT, "semi");
             t.name = "ClosedWhy";
             t.style.whiteSpace = WhiteSpace.Normal;

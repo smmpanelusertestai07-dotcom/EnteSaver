@@ -76,7 +76,7 @@ namespace WolfArena.UI.Hud
 
         /// The plate's ink and how much of the hall it holds back: as the score strip's (the world comes through as light, a
         /// thinner one is grey before a bright wall and its words are gone).
-        public static readonly Color PLATE_INK = new Color(0.03f, 0.04f, 0.06f);
+        public static readonly Color PLATE_INK = UiKit.INK;
         public const double PLATE = 0.93;
 
         // Where the words over the middle stand (DrawOver): a mate's name over his head and "... RECONNECTING" give way to them.
@@ -160,10 +160,10 @@ namespace WolfArena.UI.Hud
             }
             string note = arena.PickNote ?? "";
             double top = vs.y * PREP_TOP;
-            Color pointCol = HudDraw.YELLOW;
+            Color pointCol = UiKit.TEXT;
             string point = names ? PointText(arena.ScorePlayer, arena.ScoreBot, out pointCol) : "";
             if (names && lastSubRound == arena.RoundIndex && lastSub == "FINAL ROUND")
-                (point, pointCol) = (lastSub, HudDraw.YELLOW);
+                (point, pointCol) = (lastSub, UiKit.TEXT);
             int lines = (first != null ? 1 : 0) + (second != null ? 1 : 0) + (note != "" ? 1 : 0) + (point != "" ? 1 : 0);
             if (lines == 0)
                 return top;
@@ -189,7 +189,7 @@ namespace WolfArena.UI.Hud
             if (point != "")
                 HudDraw.Text(ci, point, at + P(0.0, PREP_LINE * u * (lines - (note != "" ? 2 : 1))), pfs, pointCol, 1, 2, "bold");
             if (note != "")
-                HudDraw.Text(ci, note, at + P(0.0, PREP_LINE * u * (lines - 1)), nfs, new Color(1.0f, 0.86f, 0.35f), 1, 2, "bold");
+                HudDraw.Text(ci, note, at + P(0.0, PREP_LINE * u * (lines - 1)), nfs, UiKit.TEXT, 1, 2, "bold");
             return top + h;
         }
 
@@ -198,8 +198,8 @@ namespace WolfArena.UI.Hud
         readonly List<string> matchupNames = new List<string>(10);
         readonly TextPart[] matchupBlue = new TextPart[2], matchupOrange = new TextPart[2];
         readonly TextPart[] matchupOne = new TextPart[5], matchupTwo = new TextPart[3];
-        static readonly TextPart VsOne = new TextPart("   VS   ", new Color(1f, 1f, 1f, 0.85f));
-        static readonly TextPart VsTwo = new TextPart("VS   ", new Color(1f, 1f, 1f, 0.85f));
+        static readonly TextPart VsOne = new TextPart("   VS   ", UiKit.TEXT_DIM);
+        static readonly TextPart VsTwo = new TextPart("VS   ", UiKit.TEXT_DIM);
 
         /// team_matchup_lines()[side]: the prep line's halves as text parts: "BLUE: " and the player's team's names
         /// (side 0), "ORANGE: " and the other team's (side 1).
@@ -287,7 +287,7 @@ namespace WolfArena.UI.Hud
                 {
                     double ix = x + step * (i + 0.5);
                     int n = (int)GV.Int(kit.Get(KitKeys[i], ZERO));
-                    Color col = n > 0 ? new Color(1f, 1f, 1f, 0.92f) : new Color(1f, 1f, 1f, 0.75f);
+                    Color col = n > 0 ? new Color(1f, 1f, 1f, 0.92f) : UiColor.WithAlpha(UiKit.LINE, 0.75f);
                     HudDraw.Icon(ci, HudDraw.Tex(KitIcons[i]), P(ix - 0.018 * u, y), P(0.034 * u, 0.034 * u), col);
                     HudDraw.Text(ci, TimesText(n), P(ix + 0.004 * u, y), (int)(0.02 * u), col, 0, 2, "bold");
                 }
@@ -297,9 +297,9 @@ namespace WolfArena.UI.Hud
             {
                 Rect br = Rc(x, strip.center.y - 0.03 * u, 0.22 * u, 0.06 * u);
                 bool on = friend == "add";
-                ci.DrawRect(br, on ? A(UiKit.ACCENT, 0.95) : new Color(0.3f, 0.3f, 0.32f, 0.75f));
+                ci.DrawRect(br, on ? A(UiKit.GLASS, 0.95) : UiColor.WithAlpha(UiKit.CARD, 0.75f));
                 string caption = friend == "add" ? "ADD FRIEND" : friend == "sent" ? "REQUEST SENT" : friend == "friends" ? "FRIENDS" : "";
-                HudDraw.Text(ci, caption, br.center, (int)(0.024 * u), on ? UiKit.INK : new Color(1f, 1f, 1f, 0.8f), 1, 0, "bold");
+                HudDraw.Text(ci, caption, br.center, (int)(0.024 * u), on ? UiKit.TEXT : UiKit.TEXT_DIM, 1, 0, "bold");
                 if (on)
                     specFriendRect = br;
             }
@@ -343,26 +343,26 @@ namespace WolfArena.UI.Hud
             ci.DrawRect(Rc(r.x, r.y, r.width, TOP_LINE * u), A(UiKit.TEXT, 0.92));
             double tx = r.x + 0.03 * u * k, right = r.xMax - 0.03 * u * k;
             double ty = r.y + 0.035 * u;
-            elimParts[0] = new TextPart("TAKEN DOWN BY ", new Color(0.78f, 0.8f, 0.84f));
+            elimParts[0] = new TextPart("TAKEN DOWN BY ", UiKit.TEXT_DIM);
             elimParts[1] = new TextPart(what, ORANGE_TEXT);
             double room = right - tx - (cause == "gun" || cause == "frag" ? DrawHpLeft(ci, e, P(right, ty), (int)(0.022 * u * k)) : 0.0);
             fs = Math.Max(9, (int)(fs * Math.Min(1.0, room / Math.Max(HudDraw.PartsWidth(ci, elimParts, fs), 1.0))));
             HudDraw.TextParts(ci, elimParts, P(tx, ty), fs, 0, 2, "bold");
-            ci.DrawLine(P(tx, ty + 0.025 * u), P(r.xMax - 0.03 * u * k, ty + 0.025 * u), new Color(1f, 1f, 1f, 0.14f), 1f);
+            ci.DrawLine(P(tx, ty + 0.025 * u), P(r.xMax - 0.03 * u * k, ty + 0.025 * u), UiColor.WithAlpha(UiKit.LINE, 0.14f), 1f);
             double ry = r.y + h * 0.68;
             if (cause == "gun" || cause == "frag")
             {
                 int nfs = (int)(0.024 * u * k);
                 Texture2D t = cause == "frag" ? HudDraw.Tex("item_grenade") : HudDraw.WeaponTex(HudKit.Def(GV.Str(e.Get("gun_id", ""))));
                 HudDraw.Icon(ci, t, P(tx + 0.05 * u * k, ry), P(0.1 * u * k, 0.05 * u * k), new Color(1f, 1f, 1f, 0.92f));
-                HudDraw.Text(ci, GV.Str(e.Get("gun", "")), P(tx + 0.115 * u * k, ry), nfs, new Color(0.78f, 0.8f, 0.84f), 0, 2, "semi");
-                dmgParts[0] = new TextPart("DAMAGE TAKEN ", new Color(0.78f, 0.8f, 0.84f));
-                dmgParts[1] = new TextPart(Num((int)GV.Int(e.Get("damage", ZERO))), HudDraw.YELLOW);
+                HudDraw.Text(ci, GV.Str(e.Get("gun", "")), P(tx + 0.115 * u * k, ry), nfs, UiKit.TEXT_DIM, 0, 2, "semi");
+                dmgParts[0] = new TextPart("DAMAGE TAKEN ", UiKit.TEXT_DIM);
+                dmgParts[1] = new TextPart(Num((int)GV.Int(e.Get("damage", ZERO))), UiKit.TEXT);
                 HudDraw.TextParts(ci, dmgParts, P(right, ry), nfs, 2, 2, "bold");
             }
             else if (line != "")
             {
-                HudDraw.Text(ci, line, P(tx, ry), FitFs(ci, line, (int)(0.022 * u * k), r.width - 0.05 * u * k), new Color(0.78f, 0.8f, 0.84f), 0, 2, "semi");
+                HudDraw.Text(ci, line, P(tx, ry), FitFs(ci, line, (int)(0.022 * u * k), r.width - 0.05 * u * k), UiKit.TEXT_DIM, 0, 2, "semi");
             }
         }
 
@@ -385,12 +385,12 @@ namespace WolfArena.UI.Hud
             ci.DrawRect(r, A(PLATE_INK, FALL_PLATE));
             double lit = FALL_LIT * GMath.Clampf((FALL_LIT_S - fallAge) / 0.1, 0.0, 1.0);       // (the row that names who did it)
             if (lit > 0.0)
-                ci.DrawRect(Rc(r.x, r.yMax - (FALL_ROW + FALL_PAD * 0.5) * u, r.width, FALL_ROW * u), A(UiKit.DANGER, lit));
+                ci.DrawRect(Rc(r.x, r.yMax - (FALL_ROW + FALL_PAD * 0.5) * u, r.width, FALL_ROW * u), A(UiKit.DANGER_LO, lit));
             ci.DrawRect(Rc(r.x, r.y, r.width, TOP_LINE * u), A(UiKit.TEXT, 0.92));
             double y = r.y + (FALL_PAD + FALL_ROW * 0.5) * u;
             if (knock != null)
             {
-                DrawFallRow(ci, r, y, u, "KNOCKED", UiKit.GOLD, knock, knockName);
+                DrawFallRow(ci, r, y, u, "KNOCKED", UiKit.TEXT, knock, knockName);
                 y += FALL_ROW * u;
             }
             DrawFallRow(ci, r, y, u, GV.Str(e.Get("cause", "")) == "bleed" ? "BLED OUT" : "FINISHED", UiKit.BAD, e, elimName);
@@ -423,7 +423,7 @@ namespace WolfArena.UI.Hud
             HudDraw.Icon(ci, t, P(x, y), P(0.08 * u * k, 0.036 * u * k), new Color(1f, 1f, 1f, 0.92f));
             int damage = (int)GV.Int(e.Get("damage", 0L));
             if (damage > 0)
-                HudDraw.Text(ci, Num(damage), P(r.xMax - 0.02 * u * k, y), nfs, HudDraw.YELLOW, 2, 2, "number");
+                HudDraw.Text(ci, Num(damage), P(r.xMax - 0.02 * u * k, y), nfs, UiKit.TEXT, 2, 2, "number");
         }
 
         /// What took him down where nobody shot him.
@@ -494,7 +494,7 @@ namespace WolfArena.UI.Hud
         {
             for (int side = -1; side <= 1; side += 2)
             {
-                Color col = A(side < 0 ? HudDraw.BLUE : HudDraw.ORANGE, a), none = A(col, 0.0);
+                Color col = A(side < 0 ? UiKit.OURS : UiKit.THEIRS, a), none = A(col, 0.0);
                 double at = cx + side * (half - fade), end = cx + side * half;
                 ci.DrawRect(Rc(Math.Min(cx, at), y, half - fade, h), col);
                 Quad(ci, P(at, y), P(end, y), P(end, y + h), P(at, y + h), col, none, none, col);
@@ -642,14 +642,14 @@ namespace WolfArena.UI.Hud
             ci.DrawRect(new Rect(Vector2.zero, vs), new Color(0f, 0f, 0f, (float)(0.35 * a)));
             double pop = 1.0 + 0.25 * (1.0 - GMath.Clampf(t / 0.25, 0.0, 1.0));
             int fs = (int)(0.2 * u);
-            var gold = new Color(1.0f, 0.8f, 0.22f);
+            var gold = UiKit.TEXT;
             for (int i = 0; i < 3; i++)
             {
                 double g = 1.0 - i * 0.3;
                 HudDraw.TextPopped(ci, "VICTORY!", c, fs, pop, new Color(1.0f, 0.65f, 0.1f, (float)(0.12 * a * g)), 1, (int)(0.03 * u * (i + 1)),
                     "heavy", new Color(1.0f, 0.6f, 0.1f, 1.0f));
             }
-            HudDraw.TextPopped(ci, "VICTORY!", c, fs, pop, A(gold, a), 1, 5, "heavy", new Color(0.35f, 0.18f, 0.0f, (float)(0.9 * a)));
+            HudDraw.TextPopped(ci, "VICTORY!", c, fs, pop, A(gold, a), 1, 5, "heavy", new Color(0f, 0f, 0f, (float)(0.9 * a)));
             double shine = GMath.Clampf((t - 0.2) / 0.6, 0.0, 1.0);
             if (shine > 0.0 && shine < 1.0)
             {
@@ -671,8 +671,8 @@ namespace WolfArena.UI.Hud
             double a = GMath.Clampf(t / 0.2, 0.0, 1.0);
             // (under the score bar, clear of the minimap and the weapon panel in the corners)
             double cy = GMath.Lerp(vs.y * 0.5, vs.y * 0.2, 1.0 - Math.Pow(1.0 - k, 3.0));
-            HudDraw.Text(ci, "VICTORY!", P(vs.x * 0.5, cy), (int)(0.09 * u), new Color(1.0f, 0.8f, 0.22f, (float)a), 1, 4, "heavy",
-                new Color(0.35f, 0.18f, 0.0f, (float)(0.9 * a)));
+            HudDraw.Text(ci, "VICTORY!", P(vs.x * 0.5, cy), (int)(0.09 * u), UiColor.WithAlpha(UiKit.TEXT, (float)a), 1, 4, "heavy",
+                new Color(0f, 0f, 0f, (float)(0.9 * a)));
             int mine = arena != null ? arena.ScorePlayer : 0, theirs = arena != null ? arena.ScoreBot : 0;
             Rect r = SplitBandRect(vs, u, cy + 0.27 * u);           // (under QUICK CHAT and the marker)
             DrawSplitScore(ci, vs.x * 0.5, r, r.width * 0.12, u, a, mine, theirs, 0, -1.0);
@@ -698,11 +698,11 @@ namespace WolfArena.UI.Hud
         public static (Color plate, Color words) ResultColors(string title)
         {
             if (title.StartsWith("VICTORY", StringComparison.Ordinal) || title == "ROUND WON")
-                return (A(UiKit.GOLD, 0.95), UiKit.INK);
-            return title == "DEFEAT" || title == "ROUND LOST" ? (A(UiKit.AMBER, 0.90), UiKit.INK) : (LEVEL, UiKit.TEXT);
+                return (A(UiKit.LINE, 0.95), UiKit.INK);
+            return title == "DEFEAT" || title == "ROUND LOST" ? (A(UiKit.GLASS, 0.90), UiKit.TEXT) : (LEVEL, UiKit.TEXT);
         }
 
-        static readonly Color LEVEL = new Color32(0x6E, 0x78, 0x7C, 0xF2);
+        static readonly Color LEVEL = UiColor.WithAlpha(UiKit.GLASS, 0.949f);
 
         /// How dark the hall is behind the break's score: a little, so that nobody waits before a black screen. Only while the
         /// graphics level goes down behind it (PerfGovernor.LowersInThisBreak) nearly black: a picture or two take long then.
@@ -724,7 +724,7 @@ namespace WolfArena.UI.Hud
             DrawSplitScore(ci, cx, r, fade, u, a, BreakScore(true), BreakScore(false), flashSide, tick);
             string title = breakState.Title ?? "";
             HudDraw.Text(ci, title, P(cx, vs.y * 0.15 - 0.026 * u), (int)(0.05 * u),
-                A(breakState.Won > 0 ? HudDraw.YELLOW : new Color(0.86f, 0.88f, 0.9f), a), 1, 3, "heavy");
+                A(breakState.Won > 0 ? UiKit.TEXT : UiKit.TEXT, a), 1, 3, "heavy");
         }
 
         /// The break's split band: under the round's result, over QUICK CHAT and the marker. Its full part is as wide as CHAT and
@@ -753,14 +753,14 @@ namespace WolfArena.UI.Hud
         {
             double cy = r.center.y;
             // (a tenth deeper than the sides' own colours and nearly solid: the names on them are white)
-            Color blue = A(HudDraw.BLUE * 0.9f, 0.97 * a);
-            Color orange = A(HudDraw.ORANGE * 0.9f, 0.97 * a);
+            Color blue = A(UiKit.OURS_FILL * 0.9f, 0.97 * a);
+            Color orange = A(UiKit.THEIRS_FILL * 0.9f, 0.97 * a);
             Quad(ci, r.position, P(r.x + fade, r.y), P(r.x + fade, r.yMax), P(r.x, r.yMax), A(blue, 0.0), blue, blue, A(blue, 0.0));
             ci.DrawRect(Rc(r.x + fade, r.y, cx - r.x - fade, r.height), blue);
             ci.DrawRect(Rc(cx, r.y, r.xMax - fade - cx, r.height), orange);
             Quad(ci, P(r.xMax - fade, r.y), P(r.xMax, r.y), P(r.xMax, r.yMax), P(r.xMax - fade, r.yMax), orange, A(orange, 0.0),
                 A(orange, 0.0), orange);
-            ci.DrawRect(Rc(r.x + fade, r.y, r.width - fade * 2.0, r.height * 0.4), new Color(1f, 1f, 1f, (float)(0.1 * a)));
+            ci.DrawRect(Rc(r.x + fade, r.y, r.width - fade * 2.0, r.height * 0.4), UiColor.WithAlpha(UiKit.LINE, (float)(0.1 * a)));
             double g = r.height * 0.62;
             MiddleSign(ci, cx, cy, g, 0.004 * u, 0.005 * u, a);
             for (int side = 0; side < 2; side++)
@@ -772,10 +772,10 @@ namespace WolfArena.UI.Hud
                 double pop = 1.0 + (lit ? 0.35 * (1.0 - GMath.Clampf(tick / 0.35, 0.0, 1.0)) : 0.0);
                 Color col = Color.white;
                 if (lit && tick < 0.6)
-                    col = UiColor.Lerp(Color.white, HudDraw.YELLOW, (float)(0.5 + 0.5 * Math.Sin(tick * 30.0)));
+                    col = UiColor.Lerp(Color.white, UiKit.TEXT, (float)(0.5 + 0.5 * Math.Sin(tick * 30.0)));
                 HudDraw.TextPopped(ci, Num(mineSide ? mine : theirs), nc, (int)(0.11 * u), pop, A(col, a), 1, 4, "number");
                 if (lit)
-                    DrawSparks(ci, nc, tick, 0.12 * u, HudDraw.YELLOW, a);
+                    DrawSparks(ci, nc, tick, 0.12 * u, UiKit.TEXT, a);
                 string nm = HasTeam ? (mineSide ? "YOUR TEAM" : "THE OTHER TEAM")
                     : mineSide ? mineName.Of(player != null ? PlayerName() : "YOU") : theirName.Of(TheirName());
                 double nx = mineSide ? r.x + fade + 0.02 * u : r.xMax - fade - 0.02 * u;
@@ -795,9 +795,9 @@ namespace WolfArena.UI.Hud
             diamond[3] = P(cx - g * 0.8, cy);
             for (int i = 0; i < 4; i++)
                 quad[i] = diamond[i];
-            ci.DrawColoredPolygon(quad, new Color(0.06f, 0.07f, 0.09f, (float)(0.95 * a)));
+            ci.DrawColoredPolygon(quad, UiColor.WithAlpha(UiKit.INK, (float)(0.95 * a)));
             diamond[4] = diamond[0];
-            ci.DrawPolyline(diamond, new Color(1f, 1f, 1f, (float)(0.85 * a)), (float)Math.Max(2.0, rim), true);
+            ci.DrawPolyline(diamond, UiColor.WithAlpha(UiKit.LINE, (float)(0.85 * a)), (float)Math.Max(2.0, rim), true);
             for (int k = 0; k < 3; k++)
             {
                 double dx = (k - 1) * g * 0.22;
@@ -873,7 +873,7 @@ namespace WolfArena.UI.Hud
             HudDraw.Icon(ci, HudDraw.Tex("badge_elim"), c, P(es, es), new Color(1f, 1f, 1f, (float)a));
             if (head)
             {
-                HudDraw.Disk(ci, c, tp * 0.62, A(UiKit.DANGER, a));
+                HudDraw.Disk(ci, c, tp * 0.62, A(UiKit.HIT, a));
                 HudDraw.Icon(ci, HudDraw.Tex("v_headshot"), c, P(tp, tp), A(UiKit.TEXT, a));
             }
             // One dark plate under the badge holds both lines (HEADSHOT / ELIMINATED, then the name of the man beaten), so
@@ -887,7 +887,7 @@ namespace WolfArena.UI.Hud
             WordPlate(ci, c.x, pw * 0.5, ty - 0.024 * u, 0.09 * u, 0.04 * u, PLATE * a);
             HudDraw.Text(ci, label, P(c.x, ty), lfs, A(head ? HudDraw.FEED_HEAD : Color.white, a), 1, 3, "bold");
             double lineY = ty + 0.026 * u;
-            ci.DrawRect(Rc(c.x - pw * 0.5, lineY, pw, Math.Max(1.5, 0.003 * u)), A(HudDraw.KILL_RED, a));
+            ci.DrawRect(Rc(c.x - pw * 0.5, lineY, pw, Math.Max(1.5, 0.003 * u)), A(UiKit.LINE, 0.34 * a));
             HudDraw.Text(ci, nm, P(c.x, lineY + 0.025 * u), fs, new Color(1f, 1f, 1f, (float)a), 1, 2, "bold");
             if (killBanner.Streak > 0)
                 DrawTally(ci, c.x, ty + 0.074 * u, u, killBanner.Streak, a);
@@ -905,7 +905,7 @@ namespace WolfArena.UI.Hud
                 for (int i = 0; i < n; i++)
                 {
                     double at = x + (i - (n - 1) * 0.5) * apart;
-                    ci.DrawLine(P(at - lean, top + high), P(at + lean, top), A(pass == 0 ? UiKit.INK : UiKit.GOLD, a), (float)((pass == 0 ? 11.0 : 6.0) * px), true);
+                    ci.DrawLine(P(at - lean, top + high), P(at + lean, top), A(pass == 0 ? UiKit.INK : UiKit.TEXT, a), (float)((pass == 0 ? 11.0 : 6.0) * px), true);
                 }
         }
 
@@ -925,8 +925,8 @@ namespace WolfArena.UI.Hud
         void DrawKnockBanner(ICanvas2D ci, Vector2 c, double u, double a, double pop)
         {
             double r = 0.04 * u * GMath.Lerp(1.0, pop, 0.5);
-            var red = new Color(1.0f, 0.5f, 0.3f);
-            HudDraw.Disk(ci, c, r, new Color(0.1f, 0.03f, 0.02f, (float)(0.75 * a)));
+            var red = UiKit.BAD;
+            HudDraw.Disk(ci, c, r, UiColor.WithAlpha(UiKit.GLASS, (float)(0.75 * a)));
             HudDraw.Ring(ci, c, r, A(red, 0.95 * a), Math.Max(2.0, 0.005 * u));
             double s = r * 1.1;
             double t = s * 0.32;
@@ -946,9 +946,9 @@ namespace WolfArena.UI.Hud
         /// "<NAME>" over "TAKEN BY THE FLOOD" (OUT_LINES), smaller and calmer than a kill's badge.
         void DrawOutBanner(ICanvas2D ci, Vector2 c, double u, double a, string cause)
         {
-            Color tint = cause == "zone" ? UiKit.ACCENT_LINE : new Color(0.86f, 0.86f, 0.88f);
+            Color tint = cause == "zone" ? UiKit.TEXT : UiKit.TEXT;
             double r = 0.042 * u;
-            HudDraw.Disk(ci, c, r, new Color(0.04f, 0.06f, 0.1f, (float)(0.72 * a)));
+            HudDraw.Disk(ci, c, r, UiColor.WithAlpha(UiKit.GLASS, (float)(0.72 * a)));
             HudDraw.Ring(ci, c, r, A(tint, 0.9 * a), Math.Max(2.0, 0.005 * u));
             HudDraw.Icon(ci, HudDraw.Tex(OUT_ICONS.TryGetValue(cause, out string icon) ? icon : "v_zone"), c, P(r * 1.15, r * 1.15), A(tint, a));
             string line = OUT_LINES.TryGetValue(cause, out string l) ? l : "";

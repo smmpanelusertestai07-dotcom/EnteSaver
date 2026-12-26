@@ -51,7 +51,7 @@ namespace WolfArena.UI
             var st = UiKit.Chamfer(on ? UiKit.LIGHT : Color.clear, 8, 0, Color.clear, 12f);
             var hv = (StyleBoxFlat)st.Duplicate();
             if (!on)
-                hv.BgColor = new Color(1f, 1f, 1f, 0.08f);
+                hv.BgColor = UiColor.WithAlpha(UiKit.LINE, 0.08f);
             var held = (StyleBoxFlat)st.Duplicate();
             held.BgColor = on ? UiColor.Darkened(UiKit.LIGHT, 0.16f) : UiColor.WithAlpha(UiKit.CARD, UiKit.TAB_HELD);
             b.AddThemeStyleboxOverride("normal", st);
@@ -59,14 +59,14 @@ namespace WolfArena.UI
                 b.AddThemeStyleboxOverride(s, held);
             b.AddThemeStyleboxOverride("hover", hv);
             b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
-            Color fg = on ? UiKit.INK : UiKit.TEXT;
+            Color fg = on ? UiKit.TEXT : UiKit.TEXT_DIM;
             foreach (string c in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color" })
                 b.AddThemeColorOverride(c, fg);
             if (on)
             {
                 b.Draw += mgc =>
                 {
-                    UiKit.DrawHazard(canvas, new Rect(b.Size.x - 8f, 0f, 8f, b.Size.y), 4f, UiColor.WithAlpha(UiKit.INK, 0.9f), UiKit.ACCENT);
+                    UiKit.DrawHazard(canvas, new Rect(b.Size.x - 8f, 0f, 8f, b.Size.y), 4f, UiColor.WithAlpha(UiKit.GLASS, 0.88f), UiKit.ACCENT);
                     canvas.Paint(mgc);
                 };
             }
@@ -84,14 +84,14 @@ namespace WolfArena.UI
             foreach (string s in new[] { "normal", "hover", "pressed", "hover_pressed", "focus" })
                 b.AddThemeStyleboxOverride(s, new StyleBoxEmpty());
             foreach (string c in new[] { "font_color", "font_hover_color", "font_hover_pressed_color" })
-                b.AddThemeColorOverride(c, UiKit.ACCENT);
-            b.AddThemeColorOverride("font_pressed_color", UiColor.Lightened(UiKit.ACCENT, 0.3f));
+                b.AddThemeColorOverride(c, UiKit.TEXT);
+            b.AddThemeColorOverride("font_pressed_color", UiColor.Lightened(UiKit.TEXT, 0.3f));
             b.Draw += mgc =>
             {
                 float w = UiKit.StringWidth("bold", b.text, size);
                 float x0 = (b.Size.x - w) * 0.5f;
                 float y = b.Size.y * 0.5f + size * 0.62f;
-                canvas.DrawLine(new Vector2(x0, y), new Vector2(x0 + w, y), UiKit.ACCENT, 1.5f);
+                canvas.DrawLine(new Vector2(x0, y), new Vector2(x0 + w, y), UiKit.TEXT, 1.5f);
                 canvas.Paint(mgc);
             };
             b.Pressed += () => UiKit.Play("ui_click", -4.0);
@@ -109,8 +109,8 @@ namespace WolfArena.UI
             mark.generateVisualContent += mgc =>
             {
                 var r = new Rect(mark.layout.width * 0.5f - 34f, 4f, 68f, 46f);
-                UiKit.DrawHazard(canvas, r, 6f, new Color(1f, 1f, 1f, 0.16f), new Color(1f, 1f, 1f, 0.05f));
-                canvas.DrawRect(r, new Color(1f, 1f, 1f, 0.22f), false, 1.5f);
+                UiKit.DrawHazard(canvas, r, 6f, UiColor.WithAlpha(UiKit.LINE, 0.16f), UiColor.WithAlpha(UiKit.LINE, 0.04f));
+                canvas.DrawRect(r, UiColor.WithAlpha(UiKit.LINE, 0.18f), false, 1.5f);
                 canvas.Paint(mgc);
             };
             v.AddChild(mark);
@@ -149,9 +149,9 @@ namespace WolfArena.UI
                     float a = Mathf.PI * 2f * i / 28f;
                     ring[i] = c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
                 }
-                canvas.DrawPolyline(ring, UiKit.INK, 3f, true);
+                canvas.DrawPolyline(ring, UiKit.TEXT, 3f, true);
                 Vector2 d = new Vector2(1f, 1f).normalized;
-                canvas.DrawLine(c + d * (r + 1f), c + d * (r + b.Size.y * 0.2f), UiKit.INK, 4f, true);
+                canvas.DrawLine(c + d * (r + 1f), c + d * (r + b.Size.y * 0.2f), UiKit.TEXT, 4f, true);
                 canvas.Paint(mgc);
             };
             b.Pressed += () => UiKit.Play("ui_click", -4.0);
@@ -170,8 +170,8 @@ namespace WolfArena.UI
             {
                 var mode = b.GetDrawMode();
                 bool down = mode == UiButton.DrawMode.Pressed || mode == UiButton.DrawMode.HoverPressed;
-                Color fill = down ? UiColor.WithAlpha(UiKit.ACCENT, 0.4f) : mode == UiButton.DrawMode.Hover ? new Color(1f, 1f, 1f, 0.16f) : new Color(1f, 1f, 1f, 0.08f);
-                Color edge = down ? UiKit.ACCENT : mode == UiButton.DrawMode.Hover ? new Color(1f, 1f, 1f, 0.4f) : new Color(1f, 1f, 1f, 0.25f);
+                Color fill = down ? UiColor.WithAlpha(UiKit.ACCENT, 0.4f) : mode == UiButton.DrawMode.Hover ? UiColor.WithAlpha(UiKit.LINE, 0.16f) : UiColor.WithAlpha(UiKit.LINE, 0.08f);
+                Color edge = down ? UiKit.ACCENT : mode == UiButton.DrawMode.Hover ? UiColor.WithAlpha(UiKit.LINE, 0.34f) : UiColor.WithAlpha(UiKit.LINE, 0.2f);
                 Vector2 ps = Vector2.Min(pl, b.Size);
                 var r = new Rect(new Vector2((float)GMath.Roundf((b.Size.x - ps.x) * 0.5f), (float)GMath.Roundf((b.Size.y - ps.y) * 0.5f)), ps);
                 var pts = UiKit.ChamferPoints(r, 4f, BR);
@@ -187,7 +187,7 @@ namespace WolfArena.UI
                 Vector2 a = c - d * 7f * k;
                 Vector2 e = c + d * 6f * k;
                 canvas.DrawColoredPolygon(new[] { a + n * 2.2f * k, e + n * 2.2f * k, e - n * 2.2f * k, a - n * 2.2f * k }, UiKit.TEXT);
-                canvas.DrawColoredPolygon(new[] { a + n * 2.2f * k, a - n * 2.2f * k, a - d * 4f * k }, UiKit.ACCENT);
+                canvas.DrawColoredPolygon(new[] { a + n * 2.2f * k, a - n * 2.2f * k, a - d * 4f * k }, UiKit.TEXT);
                 canvas.Paint(mgc);
             };
             b.Pressed += () => UiKit.Play("ui_click", -4.0);
@@ -203,10 +203,10 @@ namespace WolfArena.UI
             UiLayout.SetCustomMinimumSize(le, new Vector2(150f, 56f));
             le.AddThemeFontOverride("bold");
             le.AddThemeFontSizeOverride(fontSize);
-            le.AddThemeStyleboxOverride("normal", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.5f), 8, 1, new Color(1f, 1f, 1f, 0.25f), 14f, BR));
-            le.AddThemeStyleboxOverride("focus", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.5f), 8, 2, UiKit.ACCENT, 14f, BR));
+            le.AddThemeStyleboxOverride("normal", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.72f), 8, 1, UiColor.WithAlpha(UiKit.LINE, 0.18f), 14f, BR));
+            le.AddThemeStyleboxOverride("focus", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.72f), 8, 2, UiKit.TEXT, 14f, BR));
             le.AddThemeColorOverride("font_color", UiKit.TEXT);
-            le.AddThemeColorOverride("caret_color", UiKit.ACCENT);
+            le.AddThemeColorOverride("caret_color", UiKit.TEXT);
             return digitsOnly ? DigitsOnly(le) : le;
         }
 
@@ -257,7 +257,7 @@ namespace WolfArena.UI
             {
                 Vector2 s = row.layout.size;
                 canvas.DrawColoredPolygon(UiKit.ChamferPoints(new Rect(Vector2.zero, s), 10f, BR), UiKit.ROW);
-                canvas.DrawRect(new Rect(0f, s.y - 1f, s.x - 10f, 1f), new Color(1f, 1f, 1f, 0.06f));
+                canvas.DrawRect(new Rect(0f, s.y - 1f, s.x - 10f, 1f), UiColor.WithAlpha(UiKit.LINE, 0.04f));
                 canvas.Paint(mgc);
             };
             GDict card = link?.Directory.Get(id) as GDict;
@@ -277,9 +277,9 @@ namespace WolfArena.UI
                     canvas.Paint(mgc);
                     return;
                 }
-                canvas.DrawRect(r, new Color(0.1f, 0.09f, 0.11f));
+                canvas.DrawRect(r, UiKit.INK);
                 DrawAvatar(canvas, art, new Rect(r.x + 2f, r.y + 2f, r.width - 4f, r.height - 4f));
-                canvas.DrawRect(r, new Color(1f, 1f, 1f, 0.85f), false, 2f);
+                canvas.DrawRect(r, UiColor.WithAlpha(UiKit.TEXT, 0.85f), false, 2f);
                 canvas.Paint(mgc);
             };
             UiLayout.SetMeta(av, "avatar", avatar);
@@ -301,12 +301,12 @@ namespace WolfArena.UI
             b.AddThemeFontSizeOverride(24);
             foreach (string c in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color" })
                 b.AddThemeColorOverride(c, UiKit.TEXT);
-            var normal = UiKit.Chamfer(new Color(1f, 1f, 1f, 0.05f), 6, 0, null, 14f, BR);
+            var normal = UiKit.Chamfer(UiColor.WithAlpha(UiKit.LINE, 0.04f), 6, 0, null, 14f, BR);
             normal.ContentMarginRight = 40f;
             var hover = (StyleBoxFlat)normal.Duplicate();
-            hover.BgColor = new Color(1f, 1f, 1f, 0.1f);
+            hover.BgColor = UiColor.WithAlpha(UiKit.LINE, 0.13f);
             var down = (StyleBoxFlat)normal.Duplicate();
-            down.BgColor = UiColor.WithAlpha(UiKit.ACCENT, 0.25f);
+            down.BgColor = UiColor.WithAlpha(UiKit.LINE, 0.16f);
             b.AddThemeStyleboxOverride("normal", normal);
             b.AddThemeStyleboxOverride("hover", hover);
             b.AddThemeStyleboxOverride("pressed", down);
@@ -316,7 +316,7 @@ namespace WolfArena.UI
             {
                 Vector2 c = new Vector2(b.Size.x - 20f, b.Size.y * 0.5f);
                 canvas.DrawPolyline(new[] { c + new Vector2(-4f, -8f), c + new Vector2(4f, 0f), c + new Vector2(-4f, 8f) },
-                    b.IsHovered() || b.IsPressed() ? UiKit.ACCENT : new Color(1f, 1f, 1f, 0.55f), 2.5f, true);
+                    b.IsHovered() || b.IsPressed() ? UiKit.TEXT : UiColor.WithAlpha(UiKit.LINE, 0.62f), 2.5f, true);
                 canvas.Paint(mgc);
             };
             b.Pressed += () => UiKit.Play("ui_click", -4.0);
@@ -353,12 +353,12 @@ namespace WolfArena.UI
                 {
                     float w = UiKit.StringWidth("heavy", lvText, 17);
                     var r = new Rect(b.Size.x - 40f - w - 10f, b.Size.y - 24f, w + 10f, 22f);
-                    canvas.DrawRect(r, new Color(0f, 0f, 0f, 0.6f));
+                    canvas.DrawRect(r, UiColor.WithAlpha(UiKit.GLASS, 0.62f));
                     canvas.Paint(mgc);
                 };
             if (lvText != "")
             {
-                var l = UiKit.Label(lvText, 17, UiKit.ACCENT, "heavy");
+                var l = UiKit.Label(lvText, 17, UiKit.TEXT, "heavy");
                 l.name = "RowLevel";
                 l.style.unityTextAlign = TextAnchor.MiddleCenter;
                 float w = UiKit.StringWidth("heavy", lvText, 17);
@@ -449,7 +449,7 @@ namespace WolfArena.UI
             for (int i = 0; i < values.Length; i++)
             {
                 var p = new UiPanel();
-                var st = UiKit.Chamfer(new Color(1f, 1f, 1f, 0.06f), 6, 0, null, 8f, BR);
+                var st = UiKit.Chamfer(UiColor.WithAlpha(UiKit.LINE, 0.04f), 6, 0, null, 8f, BR);
                 st.ContentMarginTop = 4f;
                 st.ContentMarginBottom = 4f;
                 p.AddThemeStyleboxOverride("panel", st);
@@ -503,7 +503,7 @@ namespace WolfArena.UI
             UiLayout.KeepCanvasLayers(host);        // (over a popup opened since, under an ask and a match's loading)
             layer.Clear();
             var b = new UiButton { name = "LobbyToast", focusable = false };
-            var st = UiKit.Chamfer(new Color(0.05f, 0.05f, 0.045f, 0.94f), 12, 2, UiColor.WithAlpha(UiKit.ACCENT, 0.9f), 14f, new[] { "tl", "br" });
+            var st = UiKit.Chamfer(UiColor.WithAlpha(UiKit.GLASS, 0.88f), 12, 2, UiColor.WithAlpha(UiKit.LINE, 0.18f), 14f, new[] { "tl", "br" });
             foreach (string s in new[] { "normal", "hover", "pressed", "hover_pressed", "focus" })
                 b.AddThemeStyleboxOverride(s, st);
             UiKit.Anchor(b, 0.5f, 0f, 0.5f, 0f, -TOAST_W * 0.5f, -TOAST_H - 8f, TOAST_W * 0.5f, -8f);
@@ -515,7 +515,7 @@ namespace WolfArena.UI
             row.style.left = 20f;
             row.style.right = 18f;
             b.Add(row);
-            var icon = UiKit.Icon(iconName, 28f, UiKit.ACCENT);
+            var icon = UiKit.Icon(iconName, 28f, UiKit.TEXT);
             icon.pickingMode = PickingMode.Ignore;
             UiLayout.SetSizeFlagsVertical(icon, UiLayout.SIZE_SHRINK_CENTER);
             row.AddChild(icon);
@@ -526,7 +526,7 @@ namespace WolfArena.UI
             l.style.flexBasis = 0f;                // (an ellipsis label's minimum width is 0 in Godot: a long text is cut)
             UiLayout.SetSizeFlagsVertical(l, UiLayout.SIZE_FILL);
             row.AddChild(l);
-            var cap = UiKit.Label(caption, 17, UiKit.ACCENT, "bold");
+            var cap = UiKit.Label(caption, 17, UiKit.TEXT, "bold");
             cap.name = "ToastCaption";
             cap.style.unityTextAlign = TextAnchor.MiddleRight;
             UiLayout.SetSizeFlagsVertical(cap, UiLayout.SIZE_FILL);

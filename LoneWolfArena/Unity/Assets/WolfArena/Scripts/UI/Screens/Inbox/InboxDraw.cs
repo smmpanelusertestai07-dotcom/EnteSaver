@@ -44,7 +44,7 @@ namespace WolfArena.UI
                 bool down = mode == UiButton.DrawMode.Pressed || mode == UiButton.DrawMode.HoverPressed;
                 Color col = down ? UiKit.ACCENT_LINE : mode == UiButton.DrawMode.Hover ? Color.white : UiKit.TEXT;
                 canvas.Clear();
-                Envelope(canvas, b.Size * 0.5f, size * 0.58f, col, new Color(0.07f, 0.06f, 0.075f));
+                Envelope(canvas, b.Size * 0.5f, size * 0.58f, col, UiKit.INK);
                 canvas.Paint(mgc);
             };
             return b;
@@ -59,7 +59,7 @@ namespace WolfArena.UI
         /// <summary>The red circle of a count.</summary>
         public static StyleBoxFlat CountBox()
         {
-            StyleBoxFlat box = UiKit.Box(UiKit.DANGER_FILL, RoundEnd(COUNT_H), 2, new Color(0f, 0f, 0f, 0.55f), 0f);
+            StyleBoxFlat box = UiKit.Box(UiKit.DOT, RoundEnd(COUNT_H), 2, UiColor.WithAlpha(UiKit.GLASS, 0.92f), 0f);
             box.ContentMarginLeft = 5f;
             box.ContentMarginRight = 5f;
             return box;
@@ -90,7 +90,7 @@ namespace WolfArena.UI
 
         /// <summary>A question's state: ANSWERED green, WAITING FOR US light teal, CLOSED grey.</summary>
         public static Color StateColor(string state) =>
-            state == SupportRules.ANSWERED ? CoinsDraw.GREEN : state == SupportRules.CLOSED ? UiKit.TEXT_DIM : UiKit.ACCENT_LINE;
+            state == SupportRules.ANSWERED ? CoinsDraw.GREEN : state == SupportRules.CLOSED ? UiKit.TEXT_DIM : UiKit.TEXT;
 
         /// <summary>The pill of a state in its colour.</summary>
         public static StyleBoxFlat StateBox(Color col)
@@ -127,7 +127,7 @@ namespace WolfArena.UI
                 flap[0] = c + new Vector2(-4f, -8f);
                 flap[1] = c + new Vector2(4f, 0f);
                 flap[2] = c + new Vector2(-4f, 8f);
-                canvas.DrawPolyline(flap, UiKit.ACCENT_LINE, 2.5f, true);
+                canvas.DrawPolyline(flap, UiKit.TEXT, 2.5f, true);
                 canvas.Paint(mgc);
             };
             return e;

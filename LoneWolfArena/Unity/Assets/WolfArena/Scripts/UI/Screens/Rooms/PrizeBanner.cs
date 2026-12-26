@@ -169,7 +169,7 @@ namespace WolfArena.UI
                 c.widthFor = ci;
                 c.prizeW = (float)HudDraw.TextWidth(ci, "PRIZE", 22, "heavy");
             }
-            HudDraw.Text(ci, "PRIZE", new Vector2(54f, y), 22, UiKit.GOLD, 0, 2, "heavy");
+            HudDraw.Text(ci, "PRIZE", new Vector2(54f, y), 22, UiKit.TEXT, 0, 2, "heavy");
             float gx = 54f + c.prizeW + 17f;
             PaidArt.DrawGem(ci, new Vector2(gx, y), 10.5f);
             HudDraw.Text(ci, c.prizeText, new Vector2(gx + 15f, y), 22, PaidArt.GEM_BLUE, 0, 2, "heavy");
@@ -179,8 +179,8 @@ namespace WolfArena.UI
             PaidArt.DrawCoin(ci, new Vector2(ex - ew - 13f, size.y * 0.5f), 9f);
         }
 
-        static readonly Color BG = new Color(0.05f, 0.035f, 0.015f, 0.78f);
-        static readonly Color EDGE = UiColor.WithAlpha(UiKit.ACCENT, 0.75f);
+        static readonly Color BG = UiColor.WithAlpha(UiKit.GLASS, 0.84f);
+        static readonly Color EDGE = UiColor.WithAlpha(UiKit.LINE, 0.34f);
         static readonly Color SHINE = new Color(1f, 0.95f, 0.75f, 0.16f);
     }
 }

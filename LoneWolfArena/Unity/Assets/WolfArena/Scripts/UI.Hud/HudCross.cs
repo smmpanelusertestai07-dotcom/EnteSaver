@@ -23,8 +23,8 @@ namespace WolfArena.UI.Hud
         public const double UNIT = 720.0;
         /// Cream at rest, vermilion with an enemy in it (and a headshot's and a kill's marks), the ink under every form.
         public static readonly Color REST = UiKit.TEXT;
-        public static readonly Color HOT = new Color32(0xFF, 0x52, 0x38, 0xFF);
-        public static readonly Color EDGE = UiColor.WithAlpha(UiKit.INK, 0.88f);
+        public static readonly Color HOT = UiKit.HIT;
+        public static readonly Color EDGE = UiColor.WithAlpha(UiKit.GLASS, 0.88f);
 
         // ------------------------------------------------------------------ the opening, a share of HudLayout.Unit
 
@@ -80,17 +80,17 @@ namespace WolfArena.UI.Hud
         /// The middle of a sniper's scope: a marigold bead, or with an enemy in it (`hot`) the vermilion diamond; both have ink round
         /// them, so that they read on a dark wall and on the sky.
         public static void DrawSight(ICanvas2D ci, Vector2 c, double u, bool hot) =>
-            (hot ? scopeHot : scopeRest).Draw(ci, c, Middle, 0.0, u / UNIT, EDGE, hot ? HOT : UiKit.GOLD);
+            (hot ? scopeHot : scopeRest).Draw(ci, c, Middle, 0.0, u / UNIT, EDGE, hot ? HOT : UiKit.TEXT);
 
         /// The middle of a red dot sight: marigold on ink, or with an enemy in it (`hot`) the crosshair's vermilion diamond.
         public static void DrawSightDot(ICanvas2D ci, Vector2 c, double k, bool hot) =>
-            (hot ? diamond : sightDot).Draw(ci, c, Middle, 0.0, k, EDGE, hot ? HOT : UiKit.GOLD);
+            (hot ? diamond : sightDot).Draw(ci, c, Middle, 0.0, k, EDGE, hot ? HOT : UiKit.TEXT);
 
         /// The middle of a 2x sight: a marigold nail that stands upright, its point where the shot goes, and with an enemy there (`hot`)
         /// the crosshair's vermilion diamond on it.
         public static void DrawSightNail(ICanvas2D ci, Vector2 c, double u, bool hot)
         {
-            sightNail.Draw(ci, c, Down, 0.0, u / UNIT, EDGE, UiKit.GOLD);
+            sightNail.Draw(ci, c, Down, 0.0, u / UNIT, EDGE, UiKit.TEXT);
             if (hot)
                 diamond.Draw(ci, c, Middle, 0.0, 1.4 * u / UNIT, EDGE, HOT);
         }
@@ -100,7 +100,7 @@ namespace WolfArena.UI.Hud
         {
             double k = u / UNIT;
             nail.Draw(ci, at, Up, -9.2 * k, 1.6 * k, EDGE, REST);
-            stop.Draw(ci, at, Middle, -9.75 * k, k, EDGE, UiKit.DANGER);
+            stop.Draw(ci, at, Middle, -9.75 * k, k, EDGE, UiKit.HIT);
         }
 
         /// The mark of a hit ("body", "head", "kill") `age` s old round a crosshair whose forms stand `r` px from the middle:

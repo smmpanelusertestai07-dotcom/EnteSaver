@@ -13,8 +13,8 @@ namespace WolfArena.UI.Hud
 {
     public sealed class BayLandPage
     {
-        static readonly Color Ink = new Color32(0x0E, 0x23, 0x29, 255), Cream = new Color32(0xF3, 0xEB, 0xD8, 255), Teal = new Color32(0x0F, 0xA6, 0x9B, 255);
-        static readonly Color Marigold = new Color32(0xF0, 0xA2, 0x1C, 255), Quiet = new Color32(0xF3, 0xEB, 0xD8, 190), Line = new Color32(0xF3, 0xEB, 0xD8, 40);
+        static readonly Color Ink = UiKit.INK, Cream = UiKit.TEXT, Teal = UiKit.ACCENT;
+        static readonly Color Marigold = UiKit.TEXT, Quiet = UiKit.TEXT_DIM, Line = UiColor.WithAlpha(UiKit.LINE, 0.157f);
         const float DISC = 22f / 720f, TOUCH = 40f / 720f;      // half of a disc and of its touch, of the page's height
 
         readonly HUD hud;

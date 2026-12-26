@@ -89,7 +89,7 @@ namespace WolfArena.UI
             pickingMode = PickingMode.Ignore;
             Separation = 6;
             speakerArt = Mark("RoomSpeaker", "speaker", PaintSpeaker, tapped);
-            var line = new UiColorRect { Color = new Color(1f, 1f, 1f, 0.3f), pickingMode = PickingMode.Ignore };
+            var line = new UiColorRect { Color = UiColor.WithAlpha(UiKit.LINE, 0.2f), pickingMode = PickingMode.Ignore };
             UiLayout.SetCustomMinimumSize(line, new Vector2(1f, 28f));
             UiLayout.SetSizeFlagsVertical(line, UiLayout.SIZE_SHRINK_CENTER);
             AddChild(line);
@@ -138,13 +138,13 @@ namespace WolfArena.UI
             Vector2 c = ci.Size * 0.5f;
             if (!drawnTalk)
             {
-                VoiceButtons.DrawMic(ci, c, R, drawnTalking ? UiKit.ACCENT : UiKit.TEXT, off, group);
+                VoiceButtons.DrawMic(ci, c, R, drawnTalking ? UiKit.ONLINE : UiKit.TEXT, off, group);
                 return;
             }
             bool calm = CalmMotion.Calm;
-            TalkLook.Rings(ci, c, 13f, talk, calm, UiKit.ACCENT);
+            TalkLook.Rings(ci, c, 13f, talk, calm, UiKit.ONLINE);
             TalkLook.BeginShake(ci, c, talk, calm);
-            VoiceButtons.DrawMic(ci, Vector2.zero, R, UiKit.ACCENT, off, group);
+            VoiceButtons.DrawMic(ci, Vector2.zero, R, UiKit.ONLINE, off, group);
             ci.ResetTransform();
         }
     }

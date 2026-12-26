@@ -159,7 +159,7 @@ namespace WolfArena.UI
             Vector2 c = ci.Size * 0.5f;
             float r = ci.Size.x * 0.5f - 2f;
             HudDraw.Disk(ci, c, r, UiColor.WithAlpha(b.IsPressed() ? UiKit.CARD : UiKit.PAGE_BOTTOM, 0.86f));
-            HudDraw.Ring(ci, c, r - 1.0, UiColor.WithAlpha(UiKit.ACCENT, 0.9f), 2.0);
+            HudDraw.Ring(ci, c, r - 1.0, UiColor.WithAlpha(UiKit.LINE, 0.9f), 2.0);
             EmoteWheelDraw.Face(ci, c, r, UiKit.TEXT, UiKit.PAGE_BOTTOM);
         }
 

@@ -22,7 +22,7 @@ namespace WolfArena.UI
         /// <summary>room_list.gd PAID_JOIN_W: a card's action column at its right end; PAID_BTN_TOP, PAID_BTN_GAP: JOIN's top in it, the
         /// room between JOIN and VIEW DETAILS.</summary>
         public const float PAID_JOIN_W = 158f, PAID_BTN_TOP = 11f, PAID_BTN_GAP = 6f;
-        public static readonly Color GOLD_DARK = new Color(0.16f, 0.11f, 0.03f, 0.97f), GOLD_MID = new Color(0.36f, 0.25f, 0.05f, 0.97f);
+        public static readonly Color GOLD_DARK = UiColor.WithAlpha(UiKit.GLASS, 0.88f), GOLD_MID = UiColor.WithAlpha(UiKit.CARD, 0.88f);
         const string PAID_CARDS = "paid cards";            // (the list's signature while cards stand: each knows itself what it shows)
 
         readonly List<PaidCard> paidCards = new List<PaidCard>();      // the cards as they stand
@@ -162,7 +162,7 @@ namespace WolfArena.UI
                 Add(art);
                 Add(mark.At(10f + BADGE * 0.5f, -1f));
                 join = UiKit.Button("JOIN", 22, "primary", new Vector2(0f, UiKit.TOUCH_MIN));
-                join.AddThemeColorOverride("font_disabled_color", new Color(1f, 1f, 1f, 0.6f));
+                join.AddThemeColorOverride("font_disabled_color", UiKit.TEXT_DIM);
                 join.Pressed += () => s.Flow.JoinPaid(card);
                 AtRight(join, PAID_BTN_TOP);
                 more = UiKit.Button("VIEW DETAILS", 17, "dark", new Vector2(0f, UiKit.TOUCH_MIN));
@@ -251,40 +251,40 @@ namespace WolfArena.UI
             ci.DrawRect(new Rect(5f, 5f, sz.x - 10f - cut, h - 10f), UiColor.WithAlpha(PaidArt.GOLD_LO, 0.35f), false, 1f);
             // the badge: the mark's dark tile
             var badge = new Rect(10f, 10f, h - 20f, h - 20f);
-            ci.DrawRect(badge, new Color(0f, 0f, 0f, 0.45f));
+            ci.DrawRect(badge, new Color(0f, 0f, 0f, 0.72f));
             ci.DrawRect(badge, UiColor.WithAlpha(PaidArt.GOLD_LO, 0.8f), false, 1.5f);
             // the name, host and ID
             double x0 = badge.xMax + 16.0, w = sz.x - x0 - PAID_JOIN_W;
             double c1 = x0, c2 = x0 + w * 0.42, c3 = x0 + w * 0.62, c4 = x0 + w * 0.84;
             HudDraw.Text(ci, Fit(ci, GStr.ToUpper(GV.Str(c.Get("name", "PAID ROOM"))), c2 - c1 - 14.0, 22, "heavy"), V(c1, 28.0), 22, UiKit.TEXT, 0, 0, "heavy");
             string host = GV.Str(c.Get("host_name", ""));
-            HudDraw.Text(ci, Fit(ci, "HOST " + (host != "" ? host : "PLAYER"), c2 - c1 - 14.0, 16, "bold"), V(c1, 58.0), 16, new Color(1f, 1f, 1f, 0.8f), 0, 0, "bold");
+            HudDraw.Text(ci, Fit(ci, "HOST " + (host != "" ? host : "PLAYER"), c2 - c1 - 14.0, 16, "bold"), V(c1, 58.0), 16, UiColor.WithAlpha(UiKit.TEXT, 0.8f), 0, 0, "bold");
             string word = RoomTexts.SizeWord(size);
             HudDraw.Text(ci, Fit(ci, GStr.Format("ID:%s  ·  LONE WOLF %s %d VS %d", GV.Str(c.Get("code", "")), word != "" ? word : "SOLO", size, size), c3 - c1 - 14.0, 15, "bold"),
-                V(c1, 86.0), 15, new Color(1f, 1f, 1f, 0.7f), 0, 0, "bold");
+                V(c1, 86.0), 15, UiColor.WithAlpha(UiKit.LINE, 0.8f), 0, 0, "bold");
             // the rules in one line (all of them on VIEW DETAILS) and the time left before it closes
             double lw = left != "" ? HudDraw.TextWidth(ci, left, 15, "heavy") : 0.0;
             string rules = RoomTexts.RulesLine(c);
-            HudDraw.Text(ci, FitWords(ci, "RULES: " + (rules != "" ? rules : "CLASSIC"), sz.x - PAID_JOIN_W - c1 - lw - 30.0, 15, "bold"), V(c1, 116.0), 15, UiKit.ACCENT, 0, 0, "bold");
+            HudDraw.Text(ci, FitWords(ci, "RULES: " + (rules != "" ? rules : "CLASSIC"), sz.x - PAID_JOIN_W - c1 - lw - 30.0, 15, "bold"), V(c1, 116.0), 15, UiKit.TEXT, 0, 0, "bold");
             if (left != "")
                 HudDraw.Text(ci, left, V(sz.x - PAID_JOIN_W - 8.0, 116.0), 15, PaidArt.GOLD_HI, 2, 0, "heavy");
             // ENTRY and PRIZE POOL: big numbers (an open room: players who leave take their fees back)
-            HudDraw.Text(ci, "ENTRY", V(c2, 28.0), 15, new Color(1f, 1f, 1f, 0.7f), 0, 0, "heavy");
+            HudDraw.Text(ci, "ENTRY", V(c2, 28.0), 15, UiKit.TEXT_DIM, 0, 0, "heavy");
             PaidArt.DrawCoin(ci, V(c2 + 13.0, 66.0), 13f);
             HudDraw.Text(ci, N(fee), V(c2 + 34.0, 66.0), 36, UiKit.TEXT, 0, 0, "number");
             HudDraw.Text(ci, "PRIZE POOL UP TO", V(c3, 28.0), 15, PaidArt.GEM_BLUE, 0, 0, "heavy");
             PaidArt.DrawGem(ci, V(c3 + 13.0, 66.0), 12.5f);
             HudDraw.Text(ci, N(ServerApi.Pool(fee, size)), V(c3 + 34.0, 66.0), 36, PaidArt.GEM_BLUE, 0, 0, "number");
             // the players: paid / places
-            HudDraw.Text(ci, "PLAYERS", V(c4, 28.0), 15, new Color(1f, 1f, 1f, 0.7f), 1, 0, "heavy");
+            HudDraw.Text(ci, "PLAYERS", V(c4, 28.0), 15, UiKit.TEXT_DIM, 1, 0, "heavy");
             string count = N(GV.Int(c.Get("paid", 0L))) + " / " + N(GV.Int(c.Get("total", 2L)));
             double nw = HudDraw.TextWidth(ci, count, 24, "number");
             HudDraw.Icon(ci, people, V(c4 - nw * 0.5 - 8.0, 66.0), new Vector2(22f, 22f), UiKit.TEXT);
             HudDraw.Text(ci, count, V(c4 + 10.0, 66.0), 24, full ? UiColor.Lightened(UiKit.BAD, 0.25f) : UiKit.TEXT, 1, 0, "number");
             if (GV.Truthy(c.Get("pw", false)))
-                DrawLock(ci, V(c4 + 52.0, 28.0), new Color(1f, 1f, 1f, 0.75f));
+                DrawLock(ci, V(c4 + 52.0, 28.0), UiColor.WithAlpha(UiKit.LINE, 0.8f));
             if (pressed)
-                ci.DrawColoredPolygon(paidPlate, new Color(1f, 1f, 1f, 0.06f));
+                ci.DrawColoredPolygon(paidPlate, UiColor.WithAlpha(UiKit.LINE, 0.04f));
         }
 
         static readonly char[] CUT_ENDS = ServerApi.CUT_TRIM.ToCharArray();

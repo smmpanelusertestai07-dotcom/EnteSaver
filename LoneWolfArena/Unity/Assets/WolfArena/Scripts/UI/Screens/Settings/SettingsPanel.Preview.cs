@@ -48,14 +48,14 @@ namespace WolfArena.UI
         }
 
         /// <summary>UI.ACCENT.to_html(false): the value's colour in the BBCode under the picture.</summary>
-        static readonly string ACCENT_HTML = UiKit.ToHtml(UiKit.ACCENT).Substring(0, 6);
+        static readonly string ACCENT_HTML = UiKit.ToHtml(UiKit.TEXT).Substring(0, 6);
 
         /// <summary>The dark plate under the picture; the hall on it: its wall, its floor and the line between them.</summary>
-        static readonly Color PREVIEW_BG = new Color(0.03f, 0.025f, 0.035f, 0.85f);
-        static readonly Color HALL_WALL = new Color32(0x5B, 0x6B, 0x69, 0xFF), HALL_FLOOR = new Color32(0x45, 0x50, 0x50, 0xFF),
-            HALL_EDGE = new Color32(0x37, 0x41, 0x42, 0xFF);
+        static readonly Color PREVIEW_BG = UiColor.WithAlpha(UiKit.GLASS, 0.88f);
+        static readonly Color HALL_WALL = UiColor.WithAlpha(UiKit.LINE, 0.42f), HALL_FLOOR = UiColor.WithAlpha(UiKit.LINE, 0.42f),
+            HALL_EDGE = UiColor.WithAlpha(UiKit.LINE, 0.18f);
         /// <summary>The man of the outline's row, and the line round an enemy as a phone shows it (CharacterModel.OUTLINE_COLOR).</summary>
-        static readonly Color MAN = new Color32(0x1B, 0x2B, 0x31, 0xFF);
+        static readonly Color MAN = UiKit.INK;
         public static readonly Color MAN_LINE = new Color32(0xF2, 0xD0, 0x60, 0xFF);
         /// <summary>His body, legs, arms and gun: boxes from his middle, in heights of the picture (his head is a disc).</summary>
         static readonly Rect[] MAN_PARTS =
@@ -240,7 +240,7 @@ namespace WolfArena.UI
             for (int i = 0; i < n; i++)
             {
                 double a0 = Math.PI * 2.0 * i / n;
-                ci.DrawArc(p, (float)r, (float)a0, (float)(a0 + Math.PI * 2.0 / n * 0.55), 6, UiKit.ACCENT, 3f, true);
+                ci.DrawArc(p, (float)r, (float)a0, (float)(a0 + Math.PI * 2.0 / n * 0.55), 6, UiKit.TEXT, 3f, true);
             }
         }
 
@@ -255,18 +255,18 @@ namespace WolfArena.UI
                 double t = i / 12.0;
                 trail[i] = box.position + box.size * new Vector2((float)(0.86 - 0.22 * t), (float)(0.62 - 0.22 * t + 0.25 * t * (1.0 - t)));
             }
-            ci.DrawPolyline(trail, new Color(1f, 1f, 1f, 0.85f), 4f, true);
-            ci.DrawCircle(trail[0], 9f, new Color(1f, 1f, 1f, 0.6f));
+            ci.DrawPolyline(trail, UiColor.WithAlpha(UiKit.LINE, 0.8f), 4f, true);
+            ci.DrawCircle(trail[0], 9f, UiColor.WithAlpha(UiKit.LINE, 0.62f));
             double rr = box.height * 0.2;
             foreach (double side in new[] { -1.0, 1.0 })
             {
                 double a0 = Math.PI * 0.5 + side * 0.35;
                 double a1 = Math.PI * 0.5 + side * 1.25;
-                ci.DrawArc(c, (float)rr, (float)a0, (float)a1, 12, UiKit.ACCENT, 5f, true);
+                ci.DrawArc(c, (float)rr, (float)a0, (float)a1, 12, UiKit.TEXT, 5f, true);
                 var tip = c + new Vector2((float)Math.Cos(a1), (float)Math.Sin(a1)) * (float)rr;
                 var dir = new Vector2((float)-Math.Sin(a1), (float)Math.Cos(a1)) * (float)side;
                 var nrm = new Vector2(-dir.y, dir.x);
-                ci.DrawColoredPolygon(new[] { tip + dir * 14f, tip + nrm * 9f, tip - nrm * 9f }, UiKit.ACCENT);
+                ci.DrawColoredPolygon(new[] { tip + dir * 14f, tip + nrm * 9f, tip - nrm * 9f }, UiKit.TEXT);
             }
         }
     }

@@ -68,7 +68,7 @@ namespace WolfArena.UI.Hud
             hud.ReleaseAll();
             hud.SetProcessInput(false);          // the panel's buttons and text field get the touches
             panel = new UiPanel { name = "ChatPanel" };
-            panel.Panel = UiKit.Box(new Color(0.06f, 0.06f, 0.065f, 0.9f), 10, 1, new Color(1f, 1f, 1f, 0.18f), 12f);
+            panel.Panel = UiKit.Box(UiColor.WithAlpha(UiKit.GLASS, 0.9f), 10, 1, UiColor.WithAlpha(UiKit.LINE, 0.18f), 12f);
             ButtonCenters();
             Vector2 at = CenterOf("talk", out Vector2 t) ? t : CenterOf("chat", out Vector2 ch) ? ch : new Vector2(240f, 40f);
             var pos = new Vector2(Mathf.Clamp(at.x - R * 1.2f, 8f, Math.Max(hud.Size.x - 560f, 8f)), at.y + R + 26f);
@@ -175,7 +175,7 @@ namespace WolfArena.UI.Hud
                 ClosePanel();                   // (the stick and FIRE stay under their thumbs: a phrase is no reason to stand still)
             Vector2 vs = Size;
             bubble = new UiPanel { name = "QuickBubble" };
-            bubble.Panel = UiKit.Box(new Color(0.05f, 0.05f, 0.06f, 0.92f), 10, 1, new Color(1f, 1f, 1f, 0.16f), 8f);
+            bubble.Panel = UiKit.Box(UiColor.WithAlpha(UiKit.GLASS, 0.92f), 10, 1, UiColor.WithAlpha(UiKit.LINE, 0.16f), 8f);
             Place(bubble, new Vector2(vs.x * 0.405f, vs.y * 0.32f));
             UiLayout.SetCustomMinimumSize(bubble, new Vector2(vs.x * 0.205f, vs.y * 0.49f));
             bubble.style.height = vs.y * 0.49f;
@@ -225,9 +225,9 @@ namespace WolfArena.UI.Hud
                     long id = i;
                     var b = new UiButton { name = "Sticker_" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), focusable = false };
                     b.CustomMinimumSize = new Vector2(76f, 76f);
-                    b.AddThemeStyleboxOverride("normal", UiKit.Box(new Color(1f, 1f, 1f, 0.06f), 8, 0, Color.clear, 0f));
-                    b.AddThemeStyleboxOverride("pressed", UiKit.Box(UiColor.WithAlpha(UiKit.ACCENT, 0.3f), 8, 0, Color.clear, 0f));
-                    b.AddThemeStyleboxOverride("hover", UiKit.Box(new Color(1f, 1f, 1f, 0.1f), 8, 0, Color.clear, 0f));
+                    b.AddThemeStyleboxOverride("normal", UiKit.Box(UiColor.WithAlpha(UiKit.LINE, 0.06f), 8, 0, Color.clear, 0f));
+                    b.AddThemeStyleboxOverride("pressed", UiKit.Box(UiColor.WithAlpha(UiKit.LINE, 0.3f), 8, 0, Color.clear, 0f));
+                    b.AddThemeStyleboxOverride("hover", UiKit.Box(UiColor.WithAlpha(UiKit.LINE, 0.1f), 8, 0, Color.clear, 0f));
                     var art = new Canvas2D(fonts);
                     art.Draw += ci => DrawSticker(ci, ci.Size * 0.5f, 28f, id);
                     b.Add(art);
@@ -335,7 +335,7 @@ namespace WolfArena.UI.Hud
             });
             Host.Add(catcher);
             var box = new UiPanel { name = "MicModeBox" };
-            box.Panel = UiKit.Box(new Color(0.03f, 0.03f, 0.035f, 0.95f), 6, 0, new Color(0f, 0f, 0f, 0f), 10f);
+            box.Panel = UiKit.Box(UiColor.WithAlpha(UiKit.GLASS, 0.95f), 6, 0, new Color(0f, 0f, 0f, 0f), 10f);
             Place(box, at);
             box.RegisterCallback<GeometryChangedEvent>(_ => KeepOnScreen(box, at));
             catcher.Add(box);
@@ -409,7 +409,7 @@ namespace WolfArena.UI.Hud
             var b = new UiButton { name = "Mic_" + HudNetRules.MODE_NAMES[m], focusable = false };
             b.CustomMinimumSize = ITEM;
             b.Flat = true;
-            Color ink = chosen ? UiKit.ACCENT : UiKit.TEXT;
+            Color ink = chosen ? UiKit.TEXT : UiKit.TEXT_DIM;
             VisualElement icon = Drawn(new Vector2(36f, 36f), ci =>
                 DrawMic(ci, ci.Size * 0.5f, 17f, ink, m == HudNetRules.OFF, m == HudNetRules.GROUP), out _);
             icon.style.position = Position.Absolute;
@@ -439,16 +439,16 @@ namespace WolfArena.UI.Hud
             ptt.AddThemeFontSizeOverride(15);
             ptt.AddThemeColorOverride("font_color", UiKit.TEXT_DIM);
             ptt.AddThemeColorOverride("font_hover_color", UiKit.TEXT_DIM);
-            ptt.AddThemeColorOverride("font_pressed_color", UiKit.ACCENT);
-            ptt.AddThemeColorOverride("font_hover_pressed_color", UiKit.ACCENT);
+            ptt.AddThemeColorOverride("font_pressed_color", UiKit.TEXT);
+            ptt.AddThemeColorOverride("font_hover_pressed_color", UiKit.TEXT);
             ptt.style.unityTextAlign = TextAnchor.MiddleLeft;
             ptt.style.paddingLeft = 26f;
             ptt.CustomMinimumSize = new Vector2(0f, 32f);
             VisualElement tick = Drawn(new Vector2(18f, 18f), ci =>
             {
                 var r = new Rect(1f, 1f, 16f, 16f);
-                ci.DrawRect(r, new Color(1f, 1f, 1f, 0.08f));
-                ci.DrawRect(r, ptt.ButtonPressed ? UiKit.ACCENT : new Color(1f, 1f, 1f, 0.4f), false, 1.5f);
+                ci.DrawRect(r, UiColor.WithAlpha(UiKit.LINE, 0.08f));
+                ci.DrawRect(r, ptt.ButtonPressed ? UiKit.ACCENT : UiColor.WithAlpha(UiKit.LINE, 0.4f), false, 1.5f);
                 if (ptt.ButtonPressed)
                     ci.DrawRect(new Rect(4.5f, 4.5f, 9f, 9f), UiKit.ACCENT);
             }, out Canvas2D tickCanvas);
@@ -502,7 +502,7 @@ namespace WolfArena.UI.Hud
                 return;
             }
             bool on = Speaking(id);
-            Color col = on ? UiKit.ACCENT : new Color(1f, 1f, 1f, 0.25f);
+            Color col = on ? UiKit.ONLINE : UiColor.WithAlpha(UiKit.LINE, 0.25f);
             Vector2 c = ci.Size * 0.5f;
             for (int i = 0; i < 3; i++)
             {
@@ -654,7 +654,7 @@ namespace WolfArena.UI.Hud
                     ci.DrawCircle(c + new Vector2(0f, r * 0.25f), r * 0.5f, face);
                     for (int i = 0; i < 4; i++)
                         ci.DrawRect(new Rect(c + new Vector2(-r * 0.48f + i * r * 0.26f, -r * 0.75f), new Vector2(r * 0.2f, r * 0.75f)), face);
-                    ci.DrawArc(c + new Vector2(r * 0.2f, -r * 0.2f), r * 1.0f, -1.2f, -0.4f, 8, new Color(1f, 1f, 1f, 0.7f), 2f);
+                    ci.DrawArc(c + new Vector2(r * 0.2f, -r * 0.2f), r * 1.0f, -1.2f, -0.4f, 8, UiColor.WithAlpha(UiKit.LINE, 0.7f), 2f);
                     return;
                 case 5:      // GG on a round badge
                     ci.DrawCircle(c, r, new Color(0.3f, 0.75f, 0.45f));

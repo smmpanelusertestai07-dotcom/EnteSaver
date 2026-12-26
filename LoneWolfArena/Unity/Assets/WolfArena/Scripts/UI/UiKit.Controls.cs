@@ -53,9 +53,9 @@ namespace WolfArena.UI
                 b.AddThemeFontOverride("bold");
                 b.AddThemeFontSizeOverride(size);
                 var corners = i == 0 ? HOUSE_CUT : new string[0];
-                var normal = Chamfer(new Color(0f, 0f, 0f, 0.35f), 6, 1, new Color(1f, 1f, 1f, 0.22f), 8f, corners);
+                var normal = Chamfer(new Color(0f, 0f, 0f, 0.72f), 6, 1, UiColor.WithAlpha(Palette.Line, 0.18f), 8f, corners);
                 var hover = (StyleBoxFlat)normal.Duplicate();
-                hover.BgColor = new Color(1f, 1f, 1f, 0.08f);
+                hover.BgColor = UiColor.WithAlpha(Palette.Line, 0.08f);
                 var on = Chamfer(LIGHT, 6, 1, LIGHT, 8f, corners);
                 b.AddThemeStyleboxOverride("normal", normal);
                 b.AddThemeStyleboxOverride("hover", hover);
@@ -65,7 +65,7 @@ namespace WolfArena.UI
                 b.AddThemeColorOverride("font_color", TEXT);
                 b.AddThemeColorOverride("font_hover_color", TEXT);
                 b.AddThemeColorOverride("font_pressed_color", INK);
-                b.AddThemeColorOverride("font_hover_pressed_color", INK);
+                b.AddThemeColorOverride("font_hover_pressed_color", Palette.White);
                 int idx = i;
                 b.Pressed += () =>
                 {
@@ -87,7 +87,7 @@ namespace WolfArena.UI
             h.Separation = 12;
             var s = StyledSlider(value, minV, maxV);
             s.CustomMinimumSize = new Vector2(280f, 44f);
-            var v = Label(IntText(value), 22, ACCENT_LINE, "number");
+            var v = Label(IntText(value), 22, Palette.White, "number");
             UiLayout.SetCustomMinimumSize(v, new Vector2(54f, 0f));
             v.style.unityTextAlign = TextAnchor.MiddleRight;   // horizontal RIGHT, vertical CENTER
             s.ValueChanged += val =>
@@ -112,17 +112,17 @@ namespace WolfArena.UI
             UiLayout.SetSizeFlagsHorizontal(s, UiLayout.SIZE_EXPAND_FILL);
             UiLayout.SetSizeFlagsVertical(s, UiLayout.SIZE_SHRINK_CENTER);
             s.focusable = false;
-            var track = Box(new Color(1f, 1f, 1f, 0.16f), 2, 0, Color.clear, 0f);
+            var track = Box(UiColor.WithAlpha(Palette.Line, 0.16f), 2, 0, Color.clear, 0f);
             track.ContentMarginTop = 3f;
             track.ContentMarginBottom = 3f;
-            var fill = Box(ACCENT, 2, 0, Color.clear, 0f);
+            var fill = Box(Palette.White, 2, 0, Color.clear, 0f);
             fill.ContentMarginTop = 3f;
             fill.ContentMarginBottom = 3f;
             s.AddThemeStyleboxOverride("slider", track);
             s.AddThemeStyleboxOverride("grabber_area", fill);
             s.AddThemeStyleboxOverride("grabber_area_highlight", fill);
             s.AddThemeIconOverride("grabber", KnobTexture(Color.white));
-            s.AddThemeIconOverride("grabber_highlight", KnobTexture(new Color(1f, 0.95f, 0.8f)));
+            s.AddThemeIconOverride("grabber_highlight", KnobTexture(Palette.White));
             return s;
         }
 
@@ -167,8 +167,8 @@ namespace WolfArena.UI
             b.AddThemeStyleboxOverride("hover", Box(new Color(1f, 1f, 1f), 2, 0, Color.clear, 0f));
             b.AddThemeStyleboxOverride("pressed", Box(ACCENT, 2, 0, Color.clear, 0f));
             b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
-            b.AddThemeColorOverride("font_color", INK);
-            b.AddThemeColorOverride("font_hover_color", INK);
+            b.AddThemeColorOverride("font_color", Palette.White);
+            b.AddThemeColorOverride("font_hover_color", Palette.White);
             b.AddThemeColorOverride("font_pressed_color", INK);
             b.Pressed += () => Play("ui_click", -8.0);
             return b;
@@ -208,7 +208,7 @@ namespace WolfArena.UI
         {
             const int w = KNOB_WIDTH, hh = KNOB_HEIGHT;
             var img = new Color32[w * hh];
-            var line = new Color(0.45f, 0.45f, 0.45f);
+            var line = UiColor.WithAlpha(Palette.Line, 0.62f);
             for (int y = 0; y < hh; y++)
             {
                 for (int x = 0; x < w; x++)
@@ -309,7 +309,7 @@ namespace WolfArena.UI
         {
             var h = new UiBox(false);
             h.Separation = 10;
-            var bar = new UiColorRect { Color = ACCENT };
+            var bar = new UiColorRect { Color = UiColor.WithAlpha(Palette.Line, 0.34f) };
             UiLayout.SetCustomMinimumSize(bar, new Vector2(4f, (float)(size * 0.95)));
             UiLayout.SetSizeFlagsVertical(bar, UiLayout.SIZE_SHRINK_CENTER);
             bar.pickingMode = PickingMode.Ignore;
@@ -364,7 +364,7 @@ namespace WolfArena.UI
             var r = new Rect((buttonSize - new Vector2(size, size)) * 0.5f, new Vector2(size, size));
             bool on = b.IsPressed();
             ci.DrawRect(r, on ? UiColor.WithAlpha(ACCENT, 0.35f) : UiColor.WithAlpha(b.IsHovered() ? UiColor.Lightened(CARD, 0.1f) : CARD, 0.95f));
-            ci.DrawRect(r, on ? ACCENT_LINE : new Color(1f, 1f, 1f, 0.3f), false, 1f);
+            ci.DrawRect(r, on ? ACCENT_LINE : UiColor.WithAlpha(Palette.Line, 0.18f), false, 1f);
         }
 
         /// <summary>
@@ -387,7 +387,7 @@ namespace WolfArena.UI
             });
             layer.Add(catcher);
             var tip = new UiPanel();
-            tip.AddThemeStyleboxOverride("panel", Box(UiColor.WithAlpha(PAGE_BOTTOM, 0.96f), 0, 1, ACCENT, 14f));
+            tip.AddThemeStyleboxOverride("panel", Box(UiColor.WithAlpha(PAGE_BOTTOM, 0.88f), 0, 1, UiColor.WithAlpha(Palette.Line, 0.34f), 14f));
             tip.pickingMode = PickingMode.Ignore;
             tip.style.position = Position.Absolute;
             tip.style.visibility = Visibility.Hidden;   // shown once placed
@@ -453,11 +453,11 @@ namespace WolfArena.UI
         public static void StyleScroll(UiScroll sc)
         {
             var bar = sc.GetVScrollBar();
-            var track = Box(new Color(1f, 1f, 1f, 0.06f), 2, 0, Color.clear, 0f);
+            var track = Box(UiColor.WithAlpha(Palette.Line, 0.04f), 2, 0, Color.clear, 0f);
             track.ContentMarginLeft = 3f;
             track.ContentMarginRight = 3f;
-            var grip = Box(new Color(1f, 1f, 1f, 0.35f), 2, 0, Color.clear, 0f);
-            var gripHi = Box(new Color(1f, 1f, 1f, 0.55f), 2, 0, Color.clear, 0f);
+            var grip = Box(UiColor.WithAlpha(Palette.Line, 0.42f), 2, 0, Color.clear, 0f);
+            var gripHi = Box(UiColor.WithAlpha(Palette.Line, 0.62f), 2, 0, Color.clear, 0f);
             var gripOn = Box(ACCENT, 2, 0, Color.clear, 0f);
             bar.AddThemeStyleboxOverride("scroll", track);
             bar.AddThemeStyleboxOverride("scroll_focus", track);
@@ -527,8 +527,8 @@ namespace WolfArena.UI
                 b.AddThemeFontOverride("bold");
                 b.AddThemeFontSizeOverride((int)(size * 0.42));
             }
-            b.AddThemeStyleboxOverride("normal", Chamfer(new Color(0f, 0f, 0f, 0.45f), 6, 1, new Color(1f, 1f, 1f, 0.16f), 6f));
-            b.AddThemeStyleboxOverride("hover", Chamfer(new Color(1f, 1f, 1f, 0.12f), 6, 1, new Color(1f, 1f, 1f, 0.3f), 6f));
+            b.AddThemeStyleboxOverride("normal", Chamfer(new Color(0f, 0f, 0f, 0.72f), 6, 1, UiColor.WithAlpha(Palette.Line, 0.18f), 6f));
+            b.AddThemeStyleboxOverride("hover", Chamfer(UiColor.WithAlpha(Palette.Line, 0.13f), 6, 1, UiColor.WithAlpha(Palette.Line, 0.18f), 6f));
             b.AddThemeStyleboxOverride("pressed", Chamfer(UiColor.WithAlpha(ACCENT, 0.35f), 6, 1, ACCENT, 6f));
             b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
             b.AddThemeColorOverride("icon_normal_color", TEXT);
@@ -545,8 +545,8 @@ namespace WolfArena.UI
             var b = new UiButton();
             b.CustomMinimumSize = new Vector2(size, size);
             b.focusable = false;
-            b.AddThemeStyleboxOverride("normal", Chamfer(UiColor.WithAlpha(PAGE_BOTTOM, 0.82f), 10, 1, new Color(1f, 1f, 1f, 0.2f), 0f));
-            b.AddThemeStyleboxOverride("hover", Chamfer(UiColor.WithAlpha(CARD, 0.9f), 10, 1, new Color(1f, 1f, 1f, 0.35f), 0f));
+            b.AddThemeStyleboxOverride("normal", Chamfer(UiColor.WithAlpha(PAGE_BOTTOM, 0.84f), 10, 1, UiColor.WithAlpha(Palette.Line, 0.18f), 0f));
+            b.AddThemeStyleboxOverride("hover", Chamfer(UiColor.WithAlpha(CARD, 0.92f), 10, 1, UiColor.WithAlpha(Palette.Line, 0.34f), 0f));
             b.AddThemeStyleboxOverride("pressed", Chamfer(UiColor.WithAlpha(ACCENT, 0.4f), 10, 1, ACCENT, 0f));
             b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
             b.Draw += mgc =>
@@ -613,7 +613,7 @@ namespace WolfArena.UI
             tick3[0] = a + new Vector2(-s * 0.16f, -s * 0.14f);
             tick3[1] = a;
             tick3[2] = a + new Vector2(s * 0.26f, -s * 0.34f);
-            ci.DrawPolyline(tick3, INK, Mathf.Max(2f, s * 0.08f), true);
+            ci.DrawPolyline(tick3, Palette.OnAccent, Mathf.Max(2f, s * 0.08f), true);
         }
 
         static readonly Vector2[] tick3 = new Vector2[3];   // (the canvas copies the points: reused)
@@ -626,7 +626,7 @@ namespace WolfArena.UI
         /// </summary>
         public static void DrawHazard(PolyCanvas ci, Rect r, float stripe = 8f, Color? col = null, Color? bg = null)
         {
-            Color c = WaveColor(col), b = bg ?? UiColor.WithAlpha(PAGE_BOTTOM, 0.9f);
+            Color c = WaveColor(col), b = bg ?? UiColor.WithAlpha(PAGE_BOTTOM, 0.88f);
             if (b.a > 0f) ci.DrawRect(r, b);
             for (int i = 0, rows = WaveRows(r); i < rows; i++)
             {
@@ -638,7 +638,7 @@ namespace WolfArena.UI
         /// <summary>The same on the HUD's canvas.</summary>
         public static void DrawHazard(ICanvas2D ci, Rect r, float stripe = 8f, Color? col = null, Color? bg = null)
         {
-            Color c = WaveColor(col), b = bg ?? UiColor.WithAlpha(PAGE_BOTTOM, 0.9f);
+            Color c = WaveColor(col), b = bg ?? UiColor.WithAlpha(PAGE_BOTTOM, 0.88f);
             if (b.a > 0f) ci.DrawRect(r, b);
             for (int i = 0, rows = WaveRows(r); i < rows; i++)
             {
@@ -748,7 +748,7 @@ namespace WolfArena.UI
             st.BorderWidthLeft = 1;
             st.BorderWidthRight = 1;
             st.BorderWidthBottom = 1;
-            st.BorderColor = new Color(1f, 1f, 1f, 0.1f);
+            st.BorderColor = UiColor.WithAlpha(Palette.Line, 0.09f);
             st.ContentMarginTop = 18f;
             st.ContentMarginBottom = 22f;
             body.AddThemeStyleboxOverride("panel", st);

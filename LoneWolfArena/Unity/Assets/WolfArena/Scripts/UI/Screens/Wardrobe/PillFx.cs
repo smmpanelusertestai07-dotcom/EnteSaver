@@ -281,8 +281,8 @@ namespace WolfArena.UI
             {
                 Vector2 p = BurstBit(c, i, t);
                 ci.DrawSetTransform(p, 0f, new Vector2(Mathf.Abs(Mathf.Cos(t * 10f + i)) * 0.8f + 0.2f, 1f));
-                ci.DrawCircle(Vector2.zero, 6f, UiColor.WithAlpha(UiKit.GOLD_EDGE, a));
-                ci.DrawCircle(new Vector2(-0.6f, -0.6f), 4.4f, UiColor.WithAlpha(UiKit.GOLD, a));
+                ci.DrawCircle(Vector2.zero, 6f, UiColor.WithAlpha(UiKit.INK, a));
+                ci.DrawCircle(new Vector2(-0.6f, -0.6f), 4.4f, UiColor.WithAlpha(UiKit.COIN, a));
             }
             ci.DrawSetTransform(Vector2.zero, 0f, Vector2.one);
         }

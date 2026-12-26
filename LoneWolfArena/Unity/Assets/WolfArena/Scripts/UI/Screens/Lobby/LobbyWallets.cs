@@ -23,11 +23,11 @@ namespace WolfArena.UI
     /// </summary>
     public static class LobbyWallets
     {
-        public static readonly Color COIN_DARK = new Color(0.45f, 0.28f, 0f);
+        public static readonly Color COIN_DARK = UiKit.INK;
         public const float GEM_BIG_FILL = 0.70f * 0.94f;
         public const float GEM_SMALL_FILL = 0.94f * 0.94f;
-        public static readonly Color GEM_BLUE = new Color(0.45f, 0.82f, 1f);        // the DIAMONDS' words and numbers
-        public static readonly Color GEM_EDGE = new Color(0.06f, 0.33f, 0.62f);     // the gem "+" square's lower edge
+        public static readonly Color GEM_BLUE = UiKit.DIAMOND;        // the DIAMONDS' words and numbers
+        public static readonly Color GEM_EDGE = UiKit.INK;     // the gem "+" square's lower edge
 
         static ServerApi Server => Services.TryGet<ServerApi>(out var s) ? s : null;
 
@@ -40,14 +40,14 @@ namespace WolfArena.UI
         public static void DrawCoin(ICanvas2D ci, Vector2 c, float r)
         {
             HudDraw.Disk(ci, c + new Vector2(0f, r * 0.14f), r, COIN_DARK);     // (its edge, seen under it)
-            HudDraw.Disk(ci, c, r, UiKit.GOLD_EDGE);
-            HudDraw.Disk(ci, c, r * 0.84f, UiKit.GOLD);
-            HudDraw.Ring(ci, c, r * 0.6f, UiKit.GOLD_EDGE, Math.Max(1.5f, r * 0.1f));
+            HudDraw.Disk(ci, c, r, UiKit.INK);
+            HudDraw.Disk(ci, c, r * 0.84f, UiKit.COIN);
+            HudDraw.Ring(ci, c, r * 0.6f, UiKit.INK, Math.Max(1.5f, r * 0.1f));
             float k = r * 0.3f;
             fang[0] = c + new Vector2(-k, -k * 0.75f);
             fang[1] = c + new Vector2(k, -k * 0.75f);
             fang[2] = c + new Vector2(0f, k * 1.15f);
-            ci.DrawColoredPolygon(fang, UiKit.GOLD_EDGE);
+            ci.DrawColoredPolygon(fang, UiKit.INK);
         }
 
         /// <summary>draw_gem: "Our gem (a DIAMOND: the WINNING wallet) centred on `c`, `r` as draw_coin's: 2.2 r across
@@ -108,12 +108,12 @@ namespace WolfArena.UI
                 var s = ci.Size;
                 var plate = new Rect(0f, 8f, s.x, s.y - 16f);
                 var pts = UiKit.ChamferPoints(plate, 8f, new[] { "br" });
-                ci.DrawColoredPolygon(pts, new Color(0f, 0f, 0f, btn.IsPressed() ? 0.82f : 0.62f));
+                ci.DrawColoredPolygon(pts, UiColor.WithAlpha(UiKit.GLASS, btn.IsPressed() ? 0.82f : 0.62f));
                 pillFrame.Clear();
                 pillFrame.AddRange(pts);
                 pillFrame.Add(pts[0]);
                 var lit = gem ? GEM_BLUE : UiKit.ACCENT;
-                ci.DrawPolyline(pillFrame, btn.IsPressed() ? UiColor.WithAlpha(lit, 0.9f) : new Color(1f, 1f, 1f, 0.2f), 1f);
+                ci.DrawPolyline(pillFrame, btn.IsPressed() ? UiColor.WithAlpha(lit, 0.9f) : UiColor.WithAlpha(UiKit.LINE, 0.2f), 1f);
                 var ic = new Vector2(21f, s.y * 0.5f - 1f);
                 if (gem)
                     DrawGem(ci, ic, 11.5f);
@@ -132,7 +132,7 @@ namespace WolfArena.UI
                 ci.DrawRect(new Rect(sq.center + new Vector2(-6f, -2f), new Vector2(12f, 4f)), UiKit.INK);
                 ci.DrawRect(new Rect(sq.center + new Vector2(-2f, -6f), new Vector2(4f, 12f)), UiKit.INK);
                 if (!gem && WaitingCode())
-                    HudDraw.Disk(ci, new Vector2(s.x - 7f, 12f), 5f, UiKit.ACCENT);
+                    HudDraw.Disk(ci, new Vector2(s.x - 7f, 12f), 5f, UiKit.DOT);
             });
             b.tooltip = gem ? "DIAMONDS" : "COINS";
             b.CustomMinimumSize = new Vector2(LobbyRules.PILL_W, UiKit.TOUCH_MIN);
@@ -216,12 +216,12 @@ namespace WolfArena.UI
                 var s = ci.Size;
                 var strip = new Rect(0f, LobbyRules.NOTICE_STRIP_Y, s.x, LobbyRules.NOTICE_STRIP_H);
                 var pts = UiKit.ChamferPoints(strip, 7f, new[] { "br" });
-                ci.DrawColoredPolygon(pts, new Color(0f, 0f, 0f, btn.IsPressed() ? 0.72f : 0.5f));
+                ci.DrawColoredPolygon(pts, UiColor.WithAlpha(UiKit.GLASS, btn.IsPressed() ? 0.72f : 0.5f));
                 bool notice = said.kind == "notice";
-                ci.DrawRect(new Rect(strip.position, new Vector2(3f, strip.height)), notice ? UiKit.TEXT : UiKit.ACCENT);
+                ci.DrawRect(new Rect(strip.position, new Vector2(3f, strip.height)), notice ? UiKit.TEXT : UiKit.TEXT);
                 DrawMark(ci, new Vector2(19f, strip.center.y), 9f, notice ? "notice" : said.kind == "update" ? "update" : "closed");
                 HudDraw.Text(ci, Fit(ci, said.text, strip.width - 42f, 15, "bold"), new Vector2(34f, strip.center.y), 15,
-                    notice ? UiKit.TEXT : UiKit.ACCENT, 0, 0, "bold");
+                    notice ? UiKit.TEXT : UiKit.TEXT, 0, 0, "bold");
             });
             b.CustomMinimumSize = new Vector2(LobbyRules.BAR_W, UiKit.TOUCH_MIN);
             b.Pressed += () => NoticeTap(lobby);
@@ -309,8 +309,8 @@ namespace WolfArena.UI
         public static UiPanel ClosedStrip(string why, string nodeName = "ClosedNote")
         {
             var p = new UiPanel { name = nodeName, pickingMode = PickingMode.Ignore };
-            p.AddThemeStyleboxOverride("panel", UiKit.Chamfer(new Color(0.15f, 0.1f, 0.02f, 0.95f), 8, 2,
-                UiColor.WithAlpha(UiKit.ACCENT, 0.85f), 14f, new[] { "br" }));
+            p.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiColor.WithAlpha(UiKit.GLASS, 0.95f), 8, 2,
+                UiColor.WithAlpha(UiKit.LINE, 0.85f), 14f, new[] { "br" }));
             var h = new UiBox(false) { pickingMode = PickingMode.Ignore };
             h.Separation = 14;
             p.Add(h);
@@ -320,7 +320,7 @@ namespace WolfArena.UI
             UiLayout.SetSizeFlagsHorizontal(v, UiLayout.SIZE_EXPAND_FILL);
             v.style.flexBasis = 0f;     // WrapsInItsShare
             h.AddChild(v);
-            v.AddChild(UiKit.Label(ServerApi.CLOSED_TEXT, 20, UiKit.ACCENT, "heavy"));
+            v.AddChild(UiKit.Label(ServerApi.CLOSED_TEXT, 20, UiKit.TEXT, "heavy"));
             var t = UiKit.Label(why, 17, UiKit.TEXT, "semi");
             t.name = "ClosedWhy";
             t.style.whiteSpace = WhiteSpace.Normal;
@@ -427,7 +427,7 @@ namespace WolfArena.UI
         /// <summary>draw_mark: the round mark of `kind` centred on `c`, `r` its radius.</summary>
         public static void DrawMark(ICanvas2D ci, Vector2 c, float r, string kind)
         {
-            var col = kind == "notice" ? UiKit.TEXT : UiKit.ACCENT;
+            var col = kind == "notice" ? UiKit.TEXT : UiKit.TEXT;
             HudDraw.Disk(ci, c, r, col);
             HudDraw.Ring(ci, c, r * 0.86f, UiColor.WithAlpha(UiKit.INK, 0.25f), Math.Max(1f, r * 0.06f));
             float u = r / 10f;

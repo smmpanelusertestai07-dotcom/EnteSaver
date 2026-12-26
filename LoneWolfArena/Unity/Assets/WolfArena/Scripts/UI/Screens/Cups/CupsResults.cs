@@ -14,7 +14,7 @@ namespace WolfArena.UI
                 return false;
             if (status == null)
                 MakeStatus();
-            Say(ask, UiKit.ACCENT);
+            Say(ask, UiKit.TEXT);
             return true;
         }
 

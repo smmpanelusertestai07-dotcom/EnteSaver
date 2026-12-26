@@ -21,7 +21,7 @@ namespace WolfArena.UI
         public const float W = 450f, H = 64f, TOP = 6f;
         public const int BUZZ_MS = 300;
         const long FOLLOW_MS = 500, RETRY_MS = 10000, LONGEST_MS = 60000;
-        static readonly Color URGENT = new Color(0.91f, 0.27f, 0.17f);      // vermilion
+        static readonly Color URGENT = UiKit.ACCENT_FILL;      // vermilion
 
         // what the server said last, for every lobby of this run (a new lobby comes after each match)
         static List<CupCard> list;
@@ -75,7 +75,7 @@ namespace WolfArena.UI
 
         Label Line(string node, int size, string font, float y)
         {
-            Label l = UiKit.Ellipsis(UiKit.Label("", size, UiKit.INK, font));
+            Label l = UiKit.Ellipsis(UiKit.Label("", size, UiKit.TEXT, font));
             l.name = node;
             l.pickingMode = PickingMode.Ignore;
             l.style.position = Position.Absolute;

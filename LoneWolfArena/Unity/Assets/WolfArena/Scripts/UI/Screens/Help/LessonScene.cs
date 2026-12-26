@@ -132,7 +132,7 @@ namespace WolfArena.UI
             col.Separation = 4;
             UiKit.FullRect(col);
             page.Add(col);
-            col.AddChild(Centred(UiKit.Shadowed(UiKit.Label(WON_TEXT, 112, UiKit.GOLD, "title")), "LessonWonTitle"));
+            col.AddChild(Centred(UiKit.Shadowed(UiKit.Label(WON_TEXT, 112, UiKit.TEXT, "title")), "LessonWonTitle"));
             col.AddChild(Centred(UiKit.Shadowed(UiKit.Label(READY_TEXT, 28, UiKit.TEXT, "heavy")), "LessonWonReady"));
             col.AddChild(UiKit.Spacer(34f));
             col.AddChild(Way(UiKit.HeroButton(PLAY_TEXT, 34, new Vector2(440f, 84f)), "LessonPlay", play));
@@ -140,7 +140,7 @@ namespace WolfArena.UI
             UiButton team = UiKit.Button(SQUAD_TEXT, 28, "dark", new Vector2(440f, 72f));
             foreach ((string state, Color plate) in new[] { ("normal", UiKit.INK), ("hover", UiColor.Lightened(UiKit.INK, 0.08f)),
                 ("pressed", UiColor.Darkened(UiKit.INK, 0.25f)), ("hover_pressed", UiColor.Darkened(UiKit.INK, 0.25f)) })
-                team.AddThemeStyleboxOverride(state, UiKit.Chamfer(plate, 11, 2, UiKit.ACCENT, 12f));
+                team.AddThemeStyleboxOverride(state, UiKit.Chamfer(plate, 11, 2, UiColor.WithAlpha(UiKit.LINE, 0.34f), 12f));
             col.AddChild(Way(team, "LessonSquad", squad));
             col.AddChild(UiKit.Spacer(0f));
             col.AddChild(Way(UiKit.Button(LATER_TEXT, 20, "dark", new Vector2(180f, 52f)), "LessonLater", later));

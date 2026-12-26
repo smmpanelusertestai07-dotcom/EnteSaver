@@ -80,7 +80,7 @@ namespace WolfArena.UI
             head.AddChild(UiKit.HelpButton(LobbyLan.GUIDE));
             UiLayout.SetMouseFilter(head, UiLayout.MOUSE_FILTER_PASS);
             v.AddChild(head);
-            status = UiKit.Label("", 20, UiKit.ACCENT, "bold");
+            status = UiKit.Label("", 20, UiKit.TEXT, "bold");
             status.name = "NetStatus";
             status.style.whiteSpace = WhiteSpace.Normal;
             v.AddChild(status);

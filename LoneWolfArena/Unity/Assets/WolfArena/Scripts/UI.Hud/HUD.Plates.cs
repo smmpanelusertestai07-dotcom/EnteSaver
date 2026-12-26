@@ -122,12 +122,12 @@ namespace WolfArena.UI.Hud
                 tri[1] = ic + P(h * 0.32, h * 0.26);
                 tri[2] = ic + P(-h * 0.32, h * 0.26);
                 // (the sign blinks, on and off: its canvas rests in between)
-                ci.DrawColoredPolygon(tri, A(HudDraw.RED, (Math.Sin(time * 9.0) >= 0.0 ? 1.0 : 0.55) * a));
-                HudDraw.Text(ci, "!", ic + P(0.0, h * 0.04), (int)(h * 0.42), A(new Color(0.1f, 0.07f, 0.02f), a), 1, 0, "bold");
+                ci.DrawColoredPolygon(tri, A(UiKit.BAD, (Math.Sin(time * 9.0) >= 0.0 ? 1.0 : 0.55) * a));
+                HudDraw.Text(ci, "!", ic + P(0.0, h * 0.04), (int)(h * 0.42), A(UiKit.INK, a), 1, 0, "bold");
             }
             else
             {
-                HudDraw.Icon(ci, HudDraw.Tex("v_zone"), ic, P(h * 0.8, h * 0.8), A(UiKit.ACCENT_LINE, a));
+                HudDraw.Icon(ci, HudDraw.Tex("v_zone"), ic, P(h * 0.8, h * 0.8), A(UiKit.TEXT, a));
             }
             HudDraw.Text(ci, msg, P(ic.x + h * 0.6, r.center.y), fs, A(danger ? UiKit.BAD : UiKit.TEXT, a), 0, 2, "bold");
         }
@@ -148,11 +148,11 @@ namespace WolfArena.UI.Hud
             PlatesFoot = top + h;
             double x = vs.x * 0.5 - wide * 0.5, line = y + (PLACE_PAD + PLACE_LH * 0.5) * u;
             if (place.Flood)
-                HudDraw.Icon(ci, HudDraw.Tex("v_zone"), P(x + fs * 0.6, line), P(fs * 1.2, fs * 1.2), A(UiKit.ACCENT_LINE, a));
+                HudDraw.Icon(ci, HudDraw.Tex("v_zone"), P(x + fs * 0.6, line), P(fs * 1.2, fs * 1.2), A(UiKit.TEXT, a));
             HudDraw.Text(ci, place.Text, P(x + sign, line), fs, A(UiKit.TEXT, a), 0, 2, "bold");
             if (place.Sub != "")
                 HudDraw.Text(ci, place.Sub, P(vs.x * 0.5, y + (PLACE_PAD + PLACE_LH + PLACE_LH2 * 0.5) * u), fs2,
-                    A(place.Own ? UiKit.GOLD : UiKit.ACCENT_LINE, a), 1, 2, "bold");
+                    A(place.Own ? UiKit.TEXT : UiKit.TEXT, a), 1, 2, "bold");
         }
 
         // ------------------------------------------------------------------ why a button did nothing
@@ -175,7 +175,7 @@ namespace WolfArena.UI.Hud
             }
             double a = GMath.Clampf(word.T / PLATE_OUT_S, 0.0, 1.0);
             Said(word.Plate);
-            ci.DrawRect(word.Plate, A(UiKit.INK, 0.92 * a));
+            ci.DrawRect(word.Plate, A(UiKit.GLASS, 0.92 * a));
             HudDraw.Text(ci, word.Text, word.Plate.center, fs, A(UiKit.TEXT, a), 1, 0, "bold");
         }
 

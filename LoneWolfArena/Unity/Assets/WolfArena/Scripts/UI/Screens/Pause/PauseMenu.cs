@@ -31,8 +31,8 @@ namespace WolfArena.UI
         public const string QUIT_ENTRY_TEAM = "Quit this match? Your team plays on without you, and your entry stays in.";
 
         /// <summary>The QUIT MATCH button's font colours (font, hover, pressed).</summary>
-        public static readonly Color QuitColor = new Color(1f, 0.55f, 0.5f);
-        public static readonly Color QuitHoverColor = new Color(1f, 0.65f, 0.6f);
+        public static readonly Color QuitColor = UiKit.BAD;
+        public static readonly Color QuitHoverColor = UiKit.BAD;
 
         SettingsPanel settings;
         UiButton quit;
@@ -177,7 +177,7 @@ namespace WolfArena.UI
             var v = settings.Ask(QUIT_CAPTION, q.Value.text, "QUIT", QuitNow, true);
             if (q.Value.warning.Length > 0 && v != null)
             {
-                var l = UiKit.Label(q.Value.warning, 17, new Color(1f, 0.8f, 0.45f), "bold");
+                var l = UiKit.Label(q.Value.warning, 17, UiKit.TEXT, "bold");
                 l.name = "QuitWarning";
                 l.style.whiteSpace = WhiteSpace.Normal;
                 UiLayout.SetCustomMinimumSize(l, new Vector2(540f, 0f));

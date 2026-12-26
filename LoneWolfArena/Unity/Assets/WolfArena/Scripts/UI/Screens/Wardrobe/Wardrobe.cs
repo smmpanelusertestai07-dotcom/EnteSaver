@@ -509,7 +509,7 @@ namespace WolfArena.UI
             }
             else
             {
-                ci.DrawRect(new Rect(new Vector2(0.5f, 0.5f), sz - new Vector2(1f, 1f)), new Color(1f, 1f, 1f, 0.1f), false, 1f);
+                ci.DrawRect(new Rect(new Vector2(0.5f, 0.5f), sz - new Vector2(1f, 1f)), UiColor.WithAlpha(UiKit.LINE, 0.1f), false, 1f);
             }
         }
 
@@ -597,9 +597,9 @@ namespace WolfArena.UI
             if (pressed && !worn)
                 ci.DrawRect(new Rect(new Vector2(1.5f, 1.5f), s - new Vector2(3f, 3f)), new Color(1f, 1f, 1f, 0.95f), false, 3f);
             else if (hovered && !worn)
-                ci.DrawRect(new Rect(new Vector2(1f, 1f), s - new Vector2(2f, 2f)), new Color(1f, 1f, 1f, 0.5f), false, 2f);
+                ci.DrawRect(new Rect(new Vector2(1f, 1f), s - new Vector2(2f, 2f)), UiColor.WithAlpha(UiKit.LINE, 0.5f), false, 2f);
             else if (!worn)
-                ci.DrawRect(new Rect(new Vector2(0.5f, 0.5f), s - new Vector2(1f, 1f)), new Color(1f, 1f, 1f, 0.1f), false, 1f);
+                ci.DrawRect(new Rect(new Vector2(0.5f, 0.5f), s - new Vector2(1f, 1f)), UiColor.WithAlpha(UiKit.LINE, 0.1f), false, 1f);
         }
 
         // the plate of NEW, in a card's upper left corner
@@ -612,7 +612,7 @@ namespace WolfArena.UI
         /// <summary>NEW on the card of a look that came with this version and was not opened yet (NewLooks).</summary>
         public static void DrawNew(ICanvas2D ci)
         {
-            ci.DrawColoredPolygon(plate, UiKit.LIGHT);
+            ci.DrawColoredPolygon(plate, UiKit.TEXT);
             ci.DrawString("heavy", new Vector2(0f, NEW_H - 5.5f), WardrobeRules.NEW, HAlign.Center, NEW_W, 16, UiKit.INK);
         }
 
@@ -645,7 +645,7 @@ namespace WolfArena.UI
                 equipButton.HeroStyle = on ? "worn" : "primary";
                 if (UiKit.Child(equipButton, "Caption") is Label cap)
                 {
-                    cap.style.color = on ? UiKit.TEXT_DIM : UiKit.INK;
+                    cap.style.color = on ? UiKit.TEXT_DIM : UiKit.ON_ACCENT;
                     cap.style.bottom = on ? 0f : (float)(WardrobeRules.EQUIP_SIZE.y * UiKit.HERO_WATER * 0.5);
                 }
                 equipButton.MarkDirtyRepaint();

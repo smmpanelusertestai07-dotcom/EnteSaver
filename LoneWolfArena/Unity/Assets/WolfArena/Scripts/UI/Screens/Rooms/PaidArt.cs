@@ -10,15 +10,15 @@ namespace WolfArena.UI
 {
     public static class PaidArt
     {
-        public static readonly Color GOLD_HI = new Color(1.0f, 0.86f, 0.36f);
-        public static readonly Color GOLD_LO = new Color(0.78f, 0.5f, 0.05f);
-        public static readonly Color COIN_DARK = new Color(0.45f, 0.28f, 0.0f);          // LobbyCoins.COIN_DARK
-        public static readonly Color GEM_BLUE = new Color(0.45f, 0.82f, 1.0f);           // LobbyCoins.GEM_BLUE: the DIAMONDS' words and numbers
+        public static readonly Color GOLD_HI = UiKit.COIN;
+        public static readonly Color GOLD_LO = UiKit.INK;
+        public static readonly Color COIN_DARK = UiKit.INK;          // LobbyCoins.COIN_DARK
+        public static readonly Color GEM_BLUE = UiKit.DIAMOND;           // LobbyCoins.GEM_BLUE: the DIAMONDS' words and numbers
         const float GEM_BIG_FILL = 0.70f * 0.94f;
         const float GEM_SMALL_FILL = 0.94f * 0.94f;
-        static readonly Color MINI_BODY_COL = new Color(0.11f, 0.57f, 0.85f);
-        static readonly Color MINI_CROWN_COL = new Color(0.62f, 0.9f, 1.0f);
-        static readonly Color MINI_MID_COL = new Color(0.42f, 0.8f, 0.98f);
+        static readonly Color MINI_BODY_COL = UiKit.INK;
+        static readonly Color MINI_CROWN_COL = UiKit.TEXT;
+        static readonly Color MINI_MID_COL = UiKit.DIAMOND;
         // (static buffers: the drawings run every frame of a paid match and allocate nothing)
         static readonly Vector2[] Fang = new Vector2[3];
         static readonly Vector2[] Cup = new Vector2[8];
@@ -26,7 +26,7 @@ namespace WolfArena.UI
         static readonly Vector2[] Base = new Vector2[4];
         static Texture2D gemBig, gemSmall;
         static bool gemLoaded;
-        static readonly Color WHITE_LINE = new Color(1f, 1f, 1f, 0.55f);
+        static readonly Color WHITE_LINE = UiColor.WithAlpha(UiKit.LINE, 0.62f);
         static readonly Vector2[] MiniGem = { new Vector2(-1, -0.3f), new Vector2(-0.5f, -0.8f), new Vector2(0.5f, -0.8f), new Vector2(1, -0.3f), new Vector2(0, 1) };
         static readonly Vector2[] MiniCrown = { new Vector2(-1, -0.3f), new Vector2(-0.5f, -0.8f), new Vector2(0.5f, -0.8f), new Vector2(1, -0.3f) };
         static readonly Vector2[] MiniMid = { new Vector2(-0.38f, -0.3f), new Vector2(0.38f, -0.3f), new Vector2(0, 1) };
@@ -35,14 +35,14 @@ namespace WolfArena.UI
         public static void DrawCoin(ICanvas2D ci, Vector2 c, float r)
         {
             HudDraw.Disk(ci, c + new Vector2(0f, r * 0.14f), r, COIN_DARK);          // (its edge, seen under it)
-            HudDraw.Disk(ci, c, r, UiKit.GOLD_EDGE);
-            HudDraw.Disk(ci, c, r * 0.84, UiKit.GOLD);
-            HudDraw.Ring(ci, c, r * 0.6, UiKit.GOLD_EDGE, Math.Max(1.5f, r * 0.1f));
+            HudDraw.Disk(ci, c, r, UiKit.INK);
+            HudDraw.Disk(ci, c, r * 0.84, UiKit.COIN);
+            HudDraw.Ring(ci, c, r * 0.6, UiKit.INK, Math.Max(1.5f, r * 0.1f));
             float k = r * 0.3f;
             Fang[0] = c + new Vector2(-k, -k * 0.75f);
             Fang[1] = c + new Vector2(k, -k * 0.75f);
             Fang[2] = c + new Vector2(0f, k * 1.15f);
-            ci.DrawColoredPolygon(Fang, UiKit.GOLD_EDGE);
+            ci.DrawColoredPolygon(Fang, UiKit.INK);
         }
 
         /// <summary>LobbyCoins.draw_gem: our gem (a DIAMOND) centred on `c`, 2.2 r across and 1.9 r high (its picture, drawn nothing when the art is missing).</summary>
@@ -151,8 +151,8 @@ namespace WolfArena.UI
                     continue;
                 }
                 ci.DrawSetTransform(p, 0f, new Vector2(spin, 1f));
-                ci.DrawCircle(Vector2.zero, r, UiColor.WithAlpha(UiKit.GOLD_EDGE, a));
-                ci.DrawCircle(new Vector2(-0.8f, -0.8f), r * 0.72f, UiColor.WithAlpha(UiKit.GOLD, a));
+                ci.DrawCircle(Vector2.zero, r, UiColor.WithAlpha(UiKit.INK, a));
+                ci.DrawCircle(new Vector2(-0.8f, -0.8f), r * 0.72f, UiColor.WithAlpha(UiKit.COIN, a));
             }
             ci.DrawSetTransform(Vector2.zero, 0f, Vector2.one);
         }

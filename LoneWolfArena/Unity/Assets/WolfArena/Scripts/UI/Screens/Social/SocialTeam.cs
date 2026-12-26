@@ -32,7 +32,7 @@ namespace WolfArena.UI
         public const float BAR_W = 236f;                 // the TEAM bar's width
         public const float PANEL_W = 0.36f;              // the TEAM panel's right edge (share of the width)
         public const float PANEL_MIN_W = 440f;
-        public static readonly Color ONLINE_GREEN = new Color(0.38f, 0.86f, 0.44f);
+        public static readonly Color ONLINE_GREEN = UiKit.ONLINE;
         public const int GROUP_MAX_DEFAULT = 4;
         /// <summary>A member's line where the GROUP CODE would be while the leader's JOIN BY CODE is off.</summary>
         public const string CODE_NOTE = "The leader shares the TEAM CODE.";
@@ -269,20 +269,20 @@ namespace WolfArena.UI
             barPts[1] = new Vector2(sz.x, y);
             barPts[2] = new Vector2(sz.x - 10f, y + h);
             barPts[3] = new Vector2(0f, y + h);
-            var c0 = new Color(0.86f, 0.45f, 0.08f, 0.92f * a);
-            var c1 = new Color(0.86f, 0.45f, 0.08f, 0.35f * a);
+            var c0 = UiColor.WithAlpha(UiKit.GLASS, 0.88f * a);
+            var c1 = UiColor.WithAlpha(UiKit.GLASS, 0.62f * a);
             barCols[0] = c0;
             barCols[1] = c1;
             barCols[2] = c1;
             barCols[3] = c0;
             ci.DrawPolygon(barPts, barCols);
-            ci.DrawRect(new Rect(0f, y + h - 2f, sz.x - 10f, 2f), UiColor.WithAlpha(UiKit.ACCENT, 0.9f));
+            ci.DrawRect(new Rect(0f, y + h - 2f, sz.x - 10f, 2f), UiColor.WithAlpha(UiKit.LINE, 0.34f));
             int n = Math.Max(Members().Count, 1);
             HudDraw.Text(ci, "TEAM", new Vector2(12f, sz.y * 0.5f), 19, UiKit.TEXT, 0, 0, "heavy");
             HudDraw.Text(ci, GStr.Format("%d/%d", n, GroupMax()), new Vector2(80f, sz.y * 0.5f), 17, UiColor.WithAlpha(UiKit.TEXT, 0.85f), 0, 0, "bold");
             var fc = new Vector2(sz.x - 30f, sz.y * 0.5f);
-            ci.DrawCircle(fc, 13f, new Color(0f, 0f, 0f, 0.45f), true, -1f, true);
-            DrawFlag(ci, fc, 15f, UiKit.ACCENT);
+            ci.DrawCircle(fc, 13f, new Color(0f, 0f, 0f, 0.72f), true, -1f, true);
+            DrawFlag(ci, fc, 15f, UiKit.TEXT);
         }
 
         /// <summary>draw_flag: a small flag (the leader's mark): a pole and a notched cloth, `sz` px tall, centred on `c`.</summary>
@@ -337,9 +337,9 @@ namespace WolfArena.UI
             var frame = new UiPanel { name = "TeamPanel" };
             UiKit.Anchor(frame, 0f, 0f, PANEL_W, 1f);
             frame.style.minWidth = PANEL_MIN_W;
-            var fs = UiKit.Box(new Color(0.045f, 0.035f, 0.06f, 0.96f), 0, 0, Color.clear, 0f);
+            var fs = UiKit.Box(UiColor.WithAlpha(UiKit.GLASS, 0.88f), 0, 0, Color.clear, 0f);
             fs.BorderWidthRight = 1;
-            fs.BorderColor = new Color(1f, 1f, 1f, 0.14f);
+            fs.BorderColor = UiColor.WithAlpha(UiKit.LINE, 0.18f);
             frame.AddThemeStyleboxOverride("panel", fs);
             UiLayout.SetMouseFilter(frame, UiLayout.MOUSE_FILTER_STOP);
             page.Add(frame);
@@ -379,7 +379,7 @@ namespace WolfArena.UI
             {
                 panelV.AddChild(CodeRow(code, leader));
                 bool open = Link.CodeOpen();
-                var state = UiKit.Label(open ? CODE_OPEN : CODE_ASKS, 17, open ? UiKit.ACCENT_LINE : UiKit.TEXT_DIM, "bold");
+                var state = UiKit.Label(open ? CODE_OPEN : CODE_ASKS, 17, open ? UiKit.TEXT : UiKit.TEXT_DIM, "bold");
                 state.name = "GroupCodeState";
                 panelV.AddChild(state);
             }
@@ -419,7 +419,7 @@ namespace WolfArena.UI
         static UiPanel LevelBadge(int lv)
         {
             var p = new UiPanel();
-            p.Panel = UiKit.Box(new Color(0.12f, 0.11f, 0.14f), 3, 1, UiColor.WithAlpha(UiKit.ACCENT, 0.5f), 2f);
+            p.Panel = UiKit.Box(UiColor.WithAlpha(UiKit.GLASS, 0.88f), 3, 1, UiColor.WithAlpha(UiKit.LINE, 0.34f), 2f);
             UiLayout.SetCustomMinimumSize(p, new Vector2(40f, 40f));
             UiLayout.SetSizeFlagsVertical(p, UiLayout.SIZE_SHRINK_CENTER);
             p.pickingMode = PickingMode.Ignore;
@@ -427,7 +427,7 @@ namespace WolfArena.UI
             v.Alignment = UiBox.AlignmentMode.Center;
             v.pickingMode = PickingMode.Ignore;
             p.AddChild(v);
-            var l = UiKit.Label("LV " + (lv > 0 ? GStr.Num(lv, 0) : "-"), 17, UiKit.ACCENT, "heavy");
+            var l = UiKit.Label("LV " + (lv > 0 ? GStr.Num(lv, 0) : "-"), 17, UiKit.TEXT, "heavy");
             l.style.unityTextAlign = TextAnchor.MiddleCenter;
             v.AddChild(l);
             return p;
@@ -467,7 +467,7 @@ namespace WolfArena.UI
             var p = new UiPanel { name = "GroupMember_" + n };
             bool lead = GV.Truthy(m.Get("leader", false));
             bool me = GV.Truthy(m.Get("me", false));
-            p.Panel = TileStyle(new Color(1f, 1f, 1f, 0.06f), lead ? UiColor.WithAlpha(UiKit.ACCENT, 0.7f) : new Color(1f, 1f, 1f, 0.12f));
+            p.Panel = TileStyle(UiColor.WithAlpha(UiKit.LINE, 0.04f), lead ? UiColor.WithAlpha(UiKit.LINE, 0.34f) : UiColor.WithAlpha(UiKit.LINE, 0.13f));
             UiLayout.SetCustomMinimumSize(p, new Vector2(0f, UiKit.TOUCH_MIN));
             p.pickingMode = PickingMode.Ignore;
             var h = SocialKit.HBox(8);
@@ -483,7 +483,7 @@ namespace WolfArena.UI
             if (away)
                 tags.Add(RoomTexts.AWAY);
             VisualElement nameBlock = TileText(GV.Str(m.Get("name", "PLAYER")), me ? UiKit.ACCENT : UiKit.TEXT,
-                tags.Count > 0 ? string.Join("  ·  ", tags) : "MEMBER", away ? UiKit.ACCENT : UiKit.TEXT_DIM);
+                tags.Count > 0 ? string.Join("  ·  ", tags) : "MEMBER", away ? UiKit.TEXT : UiKit.TEXT_DIM);
             h.AddChild(nameBlock);
             var speak = new VisualElement { name = "SpeakMark_" + n, pickingMode = PickingMode.Ignore };
             UiLayout.SetCustomMinimumSize(speak, new Vector2(24f, 24f));
@@ -499,7 +499,7 @@ namespace WolfArena.UI
             {
                 var tag = Drawn("LeaderTag", new Vector2(30f, 30f), ci =>
                 {
-                    ci.DrawCircle(ci.Size * 0.5f, 15f, UiKit.ACCENT, true, -1f, true);
+                    ci.DrawCircle(ci.Size * 0.5f, 15f, UiKit.TEXT, true, -1f, true);
                     DrawFlag(ci, ci.Size * 0.5f, 16f, UiKit.INK);
                 });
                 UiLayout.SetSizeFlagsVertical(tag, UiLayout.SIZE_SHRINK_CENTER);
@@ -526,7 +526,7 @@ namespace WolfArena.UI
         public UiPanel CodeRow(string code, bool leader)
         {
             var p = new UiPanel { name = "GroupCodeRow" };
-            p.Panel = TileStyle(new Color(0.02f, 0.02f, 0.025f, 0.66f), new Color(1f, 1f, 1f, 0.14f));
+            p.Panel = TileStyle(new Color(0f, 0f, 0f, 0.62f), UiColor.WithAlpha(UiKit.LINE, 0.16f));
             UiLayout.SetCustomMinimumSize(p, new Vector2(0f, UiKit.TOUCH_MIN));
             var h = SocialKit.HBox(8);
             p.AddChild(h);
@@ -538,7 +538,7 @@ namespace WolfArena.UI
             UiLayout.SetSizeFlagsHorizontal(v, UiLayout.SIZE_EXPAND_FILL);
             v.pickingMode = PickingMode.Ignore;
             v.AddChild(UiKit.Label("TEAM CODE", 17, UiKit.TEXT_DIM, "bold"));
-            var l = UiKit.Label(Cloud.CodeDisplay(code), 20, UiKit.ACCENT, "heavy");
+            var l = UiKit.Label(Cloud.CodeDisplay(code), 20, UiKit.TEXT, "heavy");
             l.name = "GroupCode";
             v.AddChild(l);
             h.AddChild(v);
@@ -574,7 +574,7 @@ namespace WolfArena.UI
         public static UiPanel CodeNote()
         {
             var p = new UiPanel { name = "GroupCodeNote" };
-            p.Panel = TileStyle(new Color(0.02f, 0.02f, 0.025f, 0.5f), new Color(1f, 1f, 1f, 0.1f));
+            p.Panel = TileStyle(new Color(0f, 0f, 0f, 0.55f), UiColor.WithAlpha(UiKit.LINE, 0.13f));
             UiLayout.SetCustomMinimumSize(p, new Vector2(0f, 40f));
             p.pickingMode = PickingMode.Ignore;
             var l = UiKit.Label(CODE_NOTE, 17, UiKit.TEXT_DIM, "bold");

@@ -232,7 +232,7 @@ namespace WolfArena.Core.Rules
 
         /// <summary>CROWN: the group leader's crown on his line-up plate, the look's light teal (UI's Palette.AccentLine; lobby_plate.gd's
         /// was gold, which is kept for rewards).</summary>
-        public static readonly GColor CROWN = new GColor(0.247f, 0.878f, 0.773f);
+        public static readonly GColor CROWN = Tones.Of(Tone.White);
 
         /// <summary>The leave glyph's touch: leave_rect().grow(6) (_gui_input).</summary>
         public const float LEAVE_GROW = 6f;

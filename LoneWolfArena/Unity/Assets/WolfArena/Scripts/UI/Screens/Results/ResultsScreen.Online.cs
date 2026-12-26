@@ -280,7 +280,7 @@ namespace WolfArena.UI
             else if (!starting)
             {
                 SetRematch(Caption, true);
-                Say(PeerName + " " + Wants, UiKit.ACCENT);
+                Say(PeerName + " " + Wants, UiKit.TEXT);
             }
         }
 
@@ -308,7 +308,7 @@ namespace WolfArena.UI
             }
             starting = true;
             SetRematch("STARTING", false);
-            Say("STARTING " + What + "...", UiKit.ACCENT);
+            Say("STARTING " + What + "...", UiKit.TEXT);
             Match?.LeaveSession();
             if (iInvite) inviteMs = UiTime.TicksMs + ResultsRules.INVITE_DELAY_MS;
             else
@@ -352,7 +352,7 @@ namespace WolfArena.UI
             serverLobby?.Open();
             if (!(teamAgain ? cl.TeamInvite(peerId, GV.Int(againTeam.Get("size", 0L)), GV.Truthy(againTeam.Get("coop", false))) : cl.Invite(peerId)))
                 GiveUp("The challenge was not sent. Tap " + Caption + " again.");
-            else Say(Word + ": WAITING FOR " + PeerName + "...", UiKit.ACCENT);
+            else Say(Word + ": WAITING FOR " + PeerName + "...", UiKit.TEXT);
         }
 
         /// <summary>Takes the old opponent's fresh challenge (out of the old session first).</summary>
@@ -365,7 +365,7 @@ namespace WolfArena.UI
             serverLobby?.Open();
             Cl()?.Answer(true);
             SetRematch("STARTING", false);
-            Say("STARTING " + What + "...", UiKit.ACCENT);
+            Say("STARTING " + What + "...", UiKit.TEXT);
         }
 
         void GiveUp(string why)
@@ -408,7 +408,7 @@ namespace WolfArena.UI
             if (game != null) game.Online = true;
             SetRematch("LOADING", false);
             if (friend != null) friend.Disabled = true;
-            Say("LOADING " + What + "...", UiKit.ACCENT);
+            Say("LOADING " + What + "...", UiKit.TEXT);
             (StartRematch ?? LoadMatch)();
         }
 
@@ -445,7 +445,7 @@ namespace WolfArena.UI
             {
                 theyWant = true;
                 SetRematch("ACCEPT", true);
-                Say(PeerName + " " + Wants, UiKit.ACCENT);
+                Say(PeerName + " " + Wants, UiKit.TEXT);
             }
         }
 
@@ -503,7 +503,7 @@ namespace WolfArena.UI
             }
             SetRematch("LOADING", false);
             if (friend != null) friend.Disabled = true;
-            Say("LOADING " + What + "...", UiKit.ACCENT);
+            Say("LOADING " + What + "...", UiKit.TEXT);
             StartMatch();
         }
 
@@ -532,7 +532,7 @@ namespace WolfArena.UI
                 {
                     // results_screen.gd: modulate Color(0.55, 0.55, 0.58, 0.85)
                     rematch.style.opacity = 0.85f;
-                    rematch.style.unityBackgroundImageTintColor = new Color(0.55f, 0.55f, 0.58f);
+                    rematch.style.unityBackgroundImageTintColor = UiColor.WithAlpha(UiKit.LINE, 0.42f);
                 }
                 Say("OPPONENT LEFT", UiKit.TEXT_DIM);
             }

@@ -90,10 +90,10 @@ namespace WolfArena.UI
             if (cup == null)
                 return;
             HudDraw.CutPlate(ci, new Rect(0f, 0f, W, H), 10.0, UiColor.WithAlpha(UiKit.INK, Tile.IsPressed() ? 0.94f : 0.8f));
-            ci.DrawRect(new Rect(0f, 10f, EDGE, H - 10f), UiKit.GOLD);
-            HudDraw.Text(ci, when, new Vector2(PAD, 18f), 17, UiKit.GOLD, 0, 0, "heavy");
+            ci.DrawRect(new Rect(0f, 10f, EDGE, H - 10f), UiKit.TEXT);
+            HudDraw.Text(ci, when, new Vector2(PAD, 18f), 17, UiKit.TEXT, 0, 0, "heavy");
             HudDraw.Text(ci, price, new Vector2(W - PAD, 18f), 17, UiKit.TEXT, 2, 0, "heavy");
-            double right = HudDraw.Text(ci, how, new Vector2(W - PAD, 40f), 17, UiKit.ACCENT_LINE, 2, 0, "heavy");
+            double right = HudDraw.Text(ci, how, new Vector2(W - PAD, 40f), 17, UiKit.TEXT, 2, 0, "heavy");
             // (a name too long for its room is one size smaller first, and only then cut)
             double room = W - 2.0 * PAD - right - APART;
             int size = HudDraw.TextWidth(ci, cup.Name, NAME_FS) <= room ? NAME_FS : NAME_FS_LEAST;

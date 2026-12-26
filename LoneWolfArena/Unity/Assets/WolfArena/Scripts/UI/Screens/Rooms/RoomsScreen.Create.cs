@@ -181,7 +181,7 @@ namespace WolfArena.UI
                 return;
             }
             p[5] = p[0];
-            ci.DrawPolyline(p, new Color(0.7f, 0.7f, 0.72f), 1.5f);
+            ci.DrawPolyline(p, UiColor.WithAlpha(UiKit.LINE, 0.62f), 1.5f);
         }
 
         /// <summary>room_create.gd field: a dark dropdown: a light square with a dark caret at its right end (`live` false: a value that cannot
@@ -192,7 +192,7 @@ namespace WolfArena.UI
             b.Disabled = !live;
             foreach (string s in UiButton.STYLE_NAMES)
             {
-                StyleBoxFlat box = UiKit.Box(s.StartsWith("hover", StringComparison.Ordinal) ? new Color(0.1f, 0.1f, 0.1f, 0.6f) : new Color(0f, 0f, 0f, 0.5f), 0, 0, null, 12f);
+                StyleBoxFlat box = UiKit.Box(s.StartsWith("hover", StringComparison.Ordinal) ? new Color(0f, 0f, 0f, 0.72f) : new Color(0f, 0f, 0f, 0.72f), 0, 0, null, 12f);
                 box.ContentMarginRight = 52f;
                 b.AddThemeStyleboxOverride(s, box);
             }
@@ -202,7 +202,7 @@ namespace WolfArena.UI
         public static void DrawCaret(PolyCanvas ci, Vector2 size, bool live)
         {
             var sq = new Rect(size.x - 44f, 0f, 44f, size.y);
-            ci.DrawRect(sq, live ? new Color(0.86f, 0.86f, 0.86f) : new Color(0.45f, 0.45f, 0.47f));
+            ci.DrawRect(sq, live ? UiColor.WithAlpha(UiKit.LINE, 0.62f) : UiColor.WithAlpha(UiKit.LINE, 0.42f));
             caret[0] = sq.center + new Vector2(-8f, -4f);
             caret[1] = sq.center + new Vector2(8f, -4f);
             caret[2] = sq.center + new Vector2(0f, 5f);
@@ -226,7 +226,7 @@ namespace WolfArena.UI
         public static void DrawHelpMark(ICanvas2D ci, bool held)
         {
             var r = new Rect((ci.Size - new Vector2(30f, 30f)) * 0.5f, new Vector2(30f, 30f));
-            ci.DrawRect(r, held ? new Color(0.78f, 0.78f, 0.8f) : new Color(0.62f, 0.62f, 0.64f));
+            ci.DrawRect(r, held ? UiKit.TEXT : UiColor.WithAlpha(UiKit.LINE, 0.62f));
             HudDraw.Text(ci, "?", r.center, 17, UiKit.INK, 1, 0, "heavy");
         }
 
@@ -306,10 +306,10 @@ namespace WolfArena.UI
             UiLayout.SetCustomMinimumSize(le, new Vector2(WIDE_W, 46f));
             le.AddThemeFontOverride("bold");
             le.AddThemeFontSizeOverride(18);
-            le.AddThemeStyleboxOverride("normal", UiKit.Box(new Color(0f, 0f, 0f, 0.5f), 0, 0, null, 12f));
-            StyleBoxFlat focus = UiKit.Box(new Color(0f, 0f, 0f, 0.5f), 0, 0, null, 12f);
+            le.AddThemeStyleboxOverride("normal", UiKit.Box(new Color(0f, 0f, 0f, 0.72f), 0, 0, null, 12f));
+            StyleBoxFlat focus = UiKit.Box(new Color(0f, 0f, 0f, 0.72f), 0, 0, null, 12f);
             focus.BorderWidthBottom = 2;
-            focus.BorderColor = UiKit.ACCENT;
+            focus.BorderColor = UiKit.TEXT;
             le.AddThemeStyleboxOverride("focus", focus);
             return le;
         }
@@ -336,7 +336,7 @@ namespace WolfArena.UI
                 pub.AddChild(r);
             }
             form.AddChild(FormRow("ROOM TYPE", pub, Help("public", "ROOM TYPE", RoomTexts.HELP_PUBLIC)));
-            form.AddChild(LineRow(d.Public ? RoomTexts.PUBLIC_LINE : RoomTexts.PRIVATE_LINE, d.Public ? UiKit.ACCENT : UiKit.TEXT_DIM, "RoomTypeLine"));
+            form.AddChild(LineRow(d.Public ? RoomTexts.PUBLIC_LINE : RoomTexts.PRIVATE_LINE, d.Public ? UiKit.TEXT : UiKit.TEXT_DIM, "RoomTypeLine"));
             UiLineEdit nm = EditField("RoomName", d.Name, RoomRules.DefaultName(env.PlayerName()), (int)RoomRules.NAME_MAX);
             nm.TextChanged += s => d.Name = s;
             form.AddChild(FormRow("ROOM NAME", nm));
@@ -365,7 +365,7 @@ namespace WolfArena.UI
                 mark.Add(art);
                 fees.AddChild(mark);
                 form.AddChild(FormRow("ENTRY FEE", fees, Help("fee", "ENTRY FEE", RoomTexts.HELP_FEE)));
-                form.AddChild(LineRow(RoomTexts.FeeLine(d.FeeShown, d.Size), UiKit.ACCENT, "RoomFeeLine"));
+                form.AddChild(LineRow(RoomTexts.FeeLine(d.FeeShown, d.Size), UiKit.TEXT, "RoomFeeLine"));
             }
             form.AddChild(FormRow("GAME MODE", Field(RoomTexts.MODE_NAME, false, "RoomGameMode", WIDE_W), Help("mode", "GAME MODE", RoomTexts.HELP_MODE)));
             form.AddChild(FormRow("MAP", MapTiles(d)));

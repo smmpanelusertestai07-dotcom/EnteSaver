@@ -31,29 +31,29 @@ namespace WolfArena.UI
             Color bas;
             Color fg = TEXT;
             int border = 0;
-            var borderCol = new Color(1f, 1f, 1f, 0.14f);
+            var borderCol = UiColor.WithAlpha(Palette.Line, 0.16f);
             switch (style)
             {
                 case "primary":
-                    bas = ACCENT;
-                    fg = INK;
+                    bas = Palette.AccentFill;
+                    fg = Palette.White;
                     break;
                 case "light":
                     bas = LIGHT;
-                    fg = INK;
+                    fg = Palette.White;
                     break;
                 case "danger":
                     bas = DANGER_FILL;
                     break;
                 case "ghost":
-                    bas = new Color(1f, 1f, 1f, 0.05f);
+                    bas = UiColor.WithAlpha(Palette.Line, 0.04f);
                     border = 1;
-                    borderCol = new Color(1f, 1f, 1f, 0.3f);
+                    borderCol = UiColor.WithAlpha(Palette.Line, 0.2f);
                     break;
                 default:
                     bas = UiColor.WithAlpha(CARD, 0.92f);
                     border = 1;
-                    borderCol = new Color(1f, 1f, 1f, 0.2f);
+                    borderCol = UiColor.WithAlpha(Palette.Line, 0.16f);
                     break;
             }
             foreach (var st in FONT_COLOR_STATES) b.AddThemeColorOverride(st, fg);
@@ -129,7 +129,7 @@ namespace WolfArena.UI
 
         /// <summary>HeroCaptionColor's rule.</summary>
         internal static Color HeroWord(string style, bool disabled) =>
-            style == "waiting" ? Palette.WaitText : style == "dark" || (disabled && style != "light") ? TEXT : INK;
+            style == "waiting" ? Palette.WaitText : style == "dark" || (disabled && style != "light") ? TEXT : Palette.OnAccent;
 
         /// <summary>The big button's style that only PLAY has (PlayPlate): a brighter teal than every other button's.</summary>
         public const string HERO_PLAY = "play";
@@ -163,10 +163,10 @@ namespace WolfArena.UI
             }
             // (a PLAY that cannot be pressed is as quiet as any other: the cream word on it reads; one that waits has its own quiet colours)
             bool waits = style == "waiting", play = style == HERO_PLAY && !b.Disabled, lit = style == HERO_PLAY || style == "primary" || waits;
-            Color plate = style == "light" ? LIGHT : style == "dark" ? UiColor.WithAlpha(CARD, 0.95f) : waits ? Palette.Wait : play ? Palette.Play : ACCENT;
+            Color plate = style == "light" ? LIGHT : style == "dark" ? UiColor.WithAlpha(CARD, 0.88f) : waits ? Palette.Wait : play ? Palette.Play : ACCENT;
             Color water = style == "light" ? UiColor.Darkened(LIGHT, 0.16f) : style == "dark" ? UiColor.WithAlpha(INK, 0.95f)
                 : waits ? UiColor.Darkened(Palette.Wait, 0.25f) : play ? Palette.PlayFoot : ACCENT_EDGE;
-            Color line = style == "light" ? UiColor.WithAlpha(INK, 0.35f) : waits ? UiColor.WithAlpha(ACCENT_LINE, 0.25f) : play ? Palette.PlayLine : ACCENT_LINE;
+            Color line = style == "light" ? UiColor.WithAlpha(Palette.Glass, 0.46f) : waits ? UiColor.WithAlpha(ACCENT_LINE, 0.25f) : play ? Palette.PlayLine : ACCENT_LINE;
             Color top = waits ? Palette.WaitTop : play ? Palette.PlayTop : lit ? ACCENT_TOP : plate;
             if (waits)
             {
@@ -208,17 +208,17 @@ namespace WolfArena.UI
             ci.DrawPolyline(wave, line, 2f, true);
             for (int i = 0; i < 5; i++) heroOutline[i] = heroPts[i];
             heroOutline[5] = heroPts[0];
-            ci.DrawPolyline(heroOutline, style != "dark" ? UiColor.WithAlpha(INK, 0.45f) : new Color(1f, 1f, 1f, 0.2f), 1.5f, true);
+            ci.DrawPolyline(heroOutline, style != "dark" ? UiColor.WithAlpha(Palette.Glass, 0.46f) : UiColor.WithAlpha(Palette.Line, 0.16f), 1.5f, true);
         }
 
         // "worn": a plate that only says how things are (WARDROBE's EQUIPPED): the dark card alone, no water moves on it
         static void DrawWorn(PolyCanvas ci, Vector2 size)
         {
             HeroPoints(new Rect(Vector2.zero, size), HeroCut(size.y), heroPts);
-            ci.DrawColoredPolygon(heroPts, UiColor.WithAlpha(CARD, 0.95f));
+            ci.DrawColoredPolygon(heroPts, UiColor.WithAlpha(CARD, 0.88f));
             for (int i = 0; i < 5; i++) heroOutline[i] = heroPts[i];
             heroOutline[5] = heroPts[0];
-            ci.DrawPolyline(heroOutline, new Color(1f, 1f, 1f, 0.2f), 1.5f, true);
+            ci.DrawPolyline(heroOutline, UiColor.WithAlpha(Palette.Line, 0.18f), 1.5f, true);
         }
 
         /// <summary>The big button's cut for its height.</summary>
