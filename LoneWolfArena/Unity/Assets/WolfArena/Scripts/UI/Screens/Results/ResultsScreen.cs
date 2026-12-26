@@ -792,11 +792,30 @@ namespace WolfArena.UI
             return teamRows;
         }
 
-        /// <summary>The least the name's cell in a team's row has: BEST or LEFT stands in it before the name.</summary>
+        /// <summary>The name's cell in a team's row: BEST or LEFT stands in it before the name. Where the places for REPORT and the plus take
+        /// the room, it gives of its own: a name too long ends in "...", a number and a heading never.</summary>
         public const float TEAM_NAME_W = 184f;
 
-        /// <summary>How the columns after it share the rest: each as its heading's word needs it.</summary>
-        static readonly float[] TEAM_SHARES = { 0.9f, 1f, 1f, 1f, 1.2f };
+        /// <summary>The room between the words of two columns beside each other.</summary>
+        public const float TEAM_WORDS_APART = 4f;
+
+        /// <summary>Each column after the name is as wide as its heading or its longest number, the same in every row of both tables; what is
+        /// left over they share alike. Measured as the labels are laid out (a sum of the letters' own widths is up to 6 units less on a
+        /// coarse screen), as soon as they are, before the first picture.</summary>
+        static void FitTeamColumns(VisualElement tables)
+        {
+            for (int i = 0; i < ResultsRules.TEAM_COLUMNS.Length; i++)
+            {
+                List<Label> column = tables.Query<Label>("Value_" + i).ToList();
+                float wide = 0f;
+                foreach (Label l in column)
+                    wide = Mathf.Max(wide, l.MeasureTextSize(l.text, 0f, VisualElement.MeasureMode.Undefined, 0f, VisualElement.MeasureMode.Undefined).x);
+                wide = Mathf.Ceil(wide) + TEAM_WORDS_APART;
+                foreach (Label l in column)
+                    if (l.style.flexBasis.value.value != wide)
+                        l.style.flexBasis = wide;
+            }
+        }
 
         /// <summary>DUO / SQUAD: both teams' tables side by side (TeamRows), BEST on the best of each. Where a player on
         /// them can be reported (ReportIdOf) every row, the headings' too, has a place for REPORT at its end, and where one can be asked to
@@ -813,6 +832,7 @@ namespace WolfArena.UI
                 if (id != "") rowFriends[id] = null;        // (its button comes with its row)
             }
             var box = new UiBox(false) { name = "TeamTables", Separation = 20 };
+            box.RegisterCallback<GeometryChangedEvent>(_ => FitTeamColumns(box));
             box.pickingMode = PickingMode.Ignore;
             PlaceTable(box, 580f);
             page2.Add(box);
@@ -854,8 +874,8 @@ namespace WolfArena.UI
             var row = new UiPanel { name = nodeName };
             row.Panel = UiKit.Box(bg, 0, 0, Color.clear, 4f);
             UiLayout.SetCustomMinimumSize(row, new Vector2(0f, h));
-            // The HBoxContainer of separation 0 by hand: a UiBox gives each of its EXPAND children the same share, and these
-            // have ratios of their own (size_flags_stretch_ratio: Share)
+            // The HBoxContainer of separation 0 by hand: a UiBox gives its EXPAND children the row's shares, and these begin at widths of
+            // their own (FitTeamColumns), the same in every row
             var rh = new VisualElement { pickingMode = PickingMode.Ignore };
             rh.style.flexDirection = FlexDirection.Row;
             rh.style.alignItems = Align.Center;
@@ -872,14 +892,20 @@ namespace WolfArena.UI
             nv.AddChild(nl);
             if (sub != "") nv.AddChild(UiKit.Label(sub, 17, sub == "YOU" ? UiKit.ACCENT_LINE : new Color(1f, 1f, 1f, 0.65f), "bold"));
             cell.AddChild(nv);
-            rh.Add(Share(cell, 2.3f, TEAM_NAME_W));
+            cell.style.flexGrow = 0f;
+            cell.style.flexShrink = 1f;
+            cell.style.flexBasis = TEAM_NAME_W;
+            cell.style.minWidth = 0f;
+            rh.Add(cell);
             for (int i = 0; i < values.Length; i++)
             {
                 var l = UiKit.Label(values[i], fs, ink, sub != "" ? "number" : "bold");
                 l.name = "Value_" + i;
                 l.style.unityTextAlign = TextAnchor.MiddleCenter;
                 l.style.overflow = Overflow.Hidden;
-                rh.Add(Share(l, TEAM_SHARES[i], 0f));
+                l.style.flexGrow = 1f;
+                l.style.flexShrink = 0f;
+                rh.Add(l);
             }
             if (RowFriends) rh.Add(RowPlace(add));
             if (RowReports) rh.Add(RowPlace(report));
