@@ -97,7 +97,7 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(Words(HudPanels.PickHeader(2, 3, true)), Is.EqualTo("PICK YOUR GUN FOR ROUND 2"), "DUO / SQUAD's");
             Assert.That(Words(HudPanels.PickHeader(1, 0)), Is.EqualTo("PICK YOUR GUN"), "the target dummy's");
             Assert.That(Words(HudPanels.PickHeader(9, 9)), Is.EqualTo("PICK FOR ROUND 9"), "the last round alone");
-            Assert.That(HudPanels.PickHeader(3, 9)[1].Color, Is.EqualTo(HudDraw.YELLOW), "the rounds in light teal");
+            Assert.That(HudPanels.PickHeader(3, 9)[1].Color, Is.EqualTo(UiKit.ACCENT_LINE), "the rounds in light teal");
         }
 
         [Test]
