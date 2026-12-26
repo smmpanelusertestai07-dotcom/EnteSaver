@@ -227,7 +227,7 @@ const out = {
   of: BAY.of,
   at_fields: ['tick', 'phase', 'ack_seq', 'queue', ...ME_FIELDS],
   end_fields: ['seq', ...END_FIELDS],
-  weapons: WEAPONS.map((d) => [C.moveMult(d), d.fire_move, d.equip, d.interval, d.reload, d.mag, d.melee ? 1 : 0]),
+  weapons: WEAPONS.map((d) => [C.moveMult(d), d.fire_move, d.equip, d.interval, d.reload, d.mag, d.melee ? 1 : 0, d.reload_short]),
   runs: [
     run('start', 7, { lead: 120, secs: 7, what: (k, t) => ({ ...stick(0.3 * Math.sin(t / 40)), yaw: landing(k).yaw + (t < 260 ? 0 : Math.PI) + sway(t), buttons: BTN.SPRINT, hand: C.GUN }) }),
     run('river', 8, { clock: 6, secs: 9, what: (k, t) => ({ my: 1, yaw: landing(k).yaw + (Math.floor(t / 130) % 2 === 0 ? 0 : Math.PI) + sway(t), buttons: t % 200 < 120 ? BTN.SPRINT : 0, hand: C.GUN }) }),
