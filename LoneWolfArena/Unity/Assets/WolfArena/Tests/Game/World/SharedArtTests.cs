@@ -73,7 +73,7 @@ namespace WolfArena.Game.Tests.World
         /// stand under the name of one of the Godot game's: they are not its copy.
         static readonly (string file, int width, int height, bool alpha)[] Own =
         {
-            ("window_view.png", 1024, 128, false), ("sandbags.png", 512, 512, false), ("hazard_stripes.png", 1024, 256, false), ("signs.png", 1024, 512, true),
+            ("window_view.png", 1024, 128, false), ("roof_sky.png", 1024, 512, false), ("sandbags.png", 512, 512, false), ("hazard_stripes.png", 1024, 256, false), ("signs.png", 1024, 512, true),
             ("floor_hatch.png", 1024, 512, true), ("floor_way.png", 512, 256, true), (BigSprite, 256, 256, true),
         };
 

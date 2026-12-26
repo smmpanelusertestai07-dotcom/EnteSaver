@@ -2,12 +2,13 @@
 // picture is coloured. Every value stands here once: MapBuilder paints the containers and barrels from the row and hangs its
 // lights, MapMaterials paints the hall, MapLook draws the sky's light, the haze and the picture; so a value is put back in one
 // place, and another map brings a row of its own (Of).
-// THE GAME'S OWN STYLE is working India in the monsoon: nine tenths of a picture are quiet (clay 8F8069, river green 6B7F70,
-// old cream CFC4AB, slate 6E787C, brick 96685A, bottle green 55695C), so the loudest thing in it is a fighter. Loud are only
-// flood teal 0FA69B (one's own side), vermilion E8452C (danger) and marigold F0A21C (rewards). Those are the colours the
-// PICTURE shows: one low warm sun stands under slate clouds, its side of a thing is warmer and lighter than the paint, the
-// other cooler and darker, and between the two the paint is what it is called (Tests/Game/World/MapStyleTests.cs works out
-// what each paint shows, on LOW and with the sun's own pass, and holds it).
+// THE GAME'S OWN STYLE is a harbour town on a sunny day, washed clean by the night's rain: warm white and pale blue walls, a light
+// grey floor, boxes in clear paint (harbour blue, sky blue, brick, orange, white), warm wood, blue steel, a glass roof with the sky
+// over it. Nothing large is green or teal. The light is one warm sun and a cool, light shade; the air is clear. Two things stand
+// over the beauty: a fighter is told from the ground at forty metres by his lightness alone, and nothing that is large has the
+// yellow of the line round an enemy. The strongest colours are kept small: teal 0FA69B (one's own side), vermilion E8452C (danger),
+// marigold F0A21C (rewards, and the lines along the ramps). The colours a row names are paints; what each SHOWS in the picture, on
+// LOW and with the sun's own pass, is worked out and held by Tests/Game/World/MapStyleTests.cs.
 // Unity only: the Godot game's values and the reasons for the others are in Tools/ported_from/own_look.txt; the tests against
 // Godot's goldens build the map with the golden's own values as the row (Current).
 using System;
@@ -48,20 +49,21 @@ namespace WolfArena.Game.World
         public const int COACH_SHED = 2;
 
         // ---- the containers (MapBuilder.LayoutHalf says which stands where; the paint is the placement's colour)
-        /// River green, and the second half's lighter shade of it: the two containers at the centre, and one by the wall.
-        public Color BoxRiver, BoxRiver2;
-        public Color BoxBottle;
+        /// Harbour blue, and the second half's sky blue: the two containers at the centre, and one by the wall.
+        public Color BoxBlue, BoxSky;
+        public Color BoxOrange;
         public Color BoxBrick;
-        /// Clay, and the second half's lighter shade of it: the walk-through containers.
-        public Color BoxClay, BoxClay2;
-        public Color BoxCream;
+        /// The walk-through containers: white, and the second half's pale blue.
+        public Color BoxOpen, BoxOpen2;
+        public Color BoxWhite;
         /// The barrels' paints, by the number the layout gives each.
         public Color[] Barrels;
 
         // ---- the hall (MapMaterials' library: the texture times this)
         public Color Floor;
         /// The walls in two tones: the lower part to a man's height, the upper part and the flat sheets over the doors.
-        public Color WallLower, WallUpper, Header;
+        /// (the second start's end of the hall has a lower part of its own: MapBuilder.WallRun)
+        public Color WallLower, WallLower2, WallUpper, Header;
         public Color Truss, Purlin;
         /// The columns, the doors' rails and the walls' ironwork; the windows' frames; the dark iron of the containers, the
         /// forklift and the tank; the plates one walks up the ramps on.
@@ -71,6 +73,10 @@ namespace WolfArena.Game.World
         public Color Rubber, Black;
         /// The roof's sheets from below, and the light of their own that keeps them from being a dark lid.
         public Color Roof, RoofGlow;
+        /// What the roof shows from below by its own daylight (a picture in Art/Textures: a glass roof, 24 m along the hall and 12 m up
+        /// its slope) and how light it is; null: sheets of metal in the two paints above, as in the Godot game.
+        public string RoofPicture;
+        public Color RoofLight = Color.white;
         /// The roll-up doors; the tubes under the roof: their colour and how strong they shine.
         public Color Shutter, Lamp;
         public float LampEnergy;
@@ -156,107 +162,110 @@ namespace WolfArena.Game.World
         /// (WorldShort.HALL, WorldLook.hlsl WorldOutputLow). 0: as in the Godot game.
         public float Depth = 1.2f;
 
-        /// CARGO CAGE.
+        /// CARGO CAGE: a goods hall by the harbour before noon.
         static readonly MapStyle CargoCage = new MapStyle
         {
-            BoxRiver = Hex("6b7f70"),
-            BoxRiver2 = Hex("56788c"),                           // river blue: the one cool box
-            BoxBottle = Hex("5f7466"),
-            BoxBrick = Hex("96685a"),
-            BoxClay = Hex("8f8069"),
-            BoxClay2 = Hex("998a73"),
-            BoxCream = Hex("a89e88"),
-            Barrels = new[] { Hex("6e787c"), Hex("96685a"), Hex("a89e88"), Hex("6e787c"), Hex("5f7466") },
-            Floor = new Color(0.74f, 0.73f, 0.71f),
-            WallLower = Hex("728777"),
-            WallUpper = Hex("b5ab95"),
-            Header = Hex("b5ab95"),
-            Truss = Hex("6e5a4c"),
-            Purlin = Hex("5c4b40"),
-            Steel = Hex("6e7d76"),
-            Frame = Hex("5f6e67"),
-            Iron = Hex("6e7d76"),
-            RampPlate = new Color(1.23f, 1.28f, 1.26f),          // slate, 8a9396
-            Rubber = Hex("2e3533"),
-            Black = Hex("2a302f"),
-            Roof = new Color(0.62f, 0.66f, 0.66f),
-            RoofGlow = new Color(0.24f, 0.26f, 0.26f),
-            Shutter = new Color(0.50f, 0.66f, 0.78f),            // the river's blue
-            Lamp = new Color(1f, 0.93f, 0.80f),
+            BoxBlue = Hex("4a80b4"),
+            BoxSky = Hex("74a8d0"),
+            BoxOrange = Hex("dc7a52"),
+            BoxBrick = Hex("c0614c"),
+            BoxOpen = Hex("cbcac1"),
+            BoxOpen2 = Hex("93bbd8"),
+            BoxWhite = Hex("d2d0c8"),
+            Barrels = new[] { Hex("4a80b4"), Hex("b9594a"), Hex("d2d0c8"), Hex("4a80b4"), Hex("dc7a52") },
+            Floor = new Color(0.85f, 0.86f, 0.86f),
+            WallLower = Hex("8fb9d8"),
+            WallLower2 = Hex("c4785f"),
+            WallUpper = Hex("e8e2d2"),
+            Header = Hex("e8e2d2"),
+            Truss = Hex("b4c1cc"),
+            Purlin = Hex("a9b9c6"),
+            Steel = Hex("5d84a6"),
+            Frame = Hex("4c7598"),
+            Iron = Hex("5a6e80"),
+            RampPlate = new Color(1.55f, 1.62f, 1.66f),
+            Rubber = Hex("2e3338"),
+            Black = Hex("2a2f34"),
+            Roof = new Color(0.86f, 0.92f, 0.97f),
+            RoofGlow = new Color(0.42f, 0.47f, 0.52f),
+            RoofPicture = "roof_sky",
+            RoofLight = new Color(1f, 1f, 1f),
+            Shutter = new Color(0.50f, 0.70f, 0.90f),
+            Lamp = new Color(1f, 0.98f, 0.94f),
             LampEnergy = 1.6f,
             WindowPicture = "window_view",
             WindowLight = new Color(1.1f, 1.1f, 1.1f),
-            Crate = new Color(1.05f, 1.20f, 1.40f),
-            CrateDark = new Color(0.63f, 0.72f, 0.83f),          // the panels inside the crates' light frames
-            Pallet = new Color(1.11f, 1.29f, 1.52f),
-            PalletDark = new Color(0.96f, 1.11f, 1.30f),
-            WoodFloor = new Color(0.83f, 0.97f, 1.24f),
-            WoodOpen = new Color(0.83f, 0.97f, 1.24f),
-            FloorLine = Hex("d8cdb4"),
-            Pipe = Hex("7f574b"),
-            FireBox = Hex("985446"),
-            Forklift = Hex("5f7164"),
-            Post = Hex("c4b9a1"),
+            Crate = new Color(1.20f, 1.28f, 1.32f),
+            CrateDark = new Color(0.80f, 0.84f, 0.86f),
+            Pallet = new Color(1.22f, 1.34f, 1.44f),
+            PalletDark = new Color(1.02f, 1.12f, 1.20f),
+            WoodFloor = new Color(0.96f, 1.06f, 1.22f),
+            WoodOpen = new Color(0.96f, 1.06f, 1.22f),
+            FloorLine = Hex("f4f3ec"),
+            Pipe = Hex("b9594a"),
+            FireBox = Hex("c4432f"),
+            Forklift = Hex("d8754c"),
+            Post = Hex("f0eee6"),
             DoorBand = "frame",
             GateBeam = "hazard_box",
             RampSidePicture = "metal_painted",
             RampSideTile = new Vector2(2f, 2f),
-            RampSide = Hex("b9ae97"),
+            RampSide = Hex("dddcd6"),
             RampTile = 0.7f,
             RampBump = 0.5f,
-            RampTread = new Color(0.39f, 0.51f, 0.51f),          // bottle green, 55695c
+            RampTread = new Color(0.22f, 0.42f, 0.70f),
             RampLine = new Color(1f, 0.78f, 0.155f),             // marigold, f0a21c
             CrateBraces = false,
-            NumberPaint = new Color(0.40f, 0.525f, 0.53f),       // bottle green
+            NumberPaint = new Color(0.17f, 0.31f, 0.54f),
             SignsOnLow = true,
-            GateCurtain = Hex("9fe3db"),                         // (thin: a player looks at the hall through it, and plans)
+            GateCurtain = Hex("a6d8f5"),
             GateCurtainAmount = new Vector4(0.02f, 0f, 0f, 0.42f),
             GateDrift = 0.03f,
-            GateLine = Hex("0fa69b"),
+            GateLine = Hex("1f9be0"),
             GateLineAmount = new Vector4(0.25f, 0.75f, 0.12f, 0f),
-            GateAir = new Color(0.84f, 0.90f, 0.86f, 0.02f),
+            GateAir = new Color(0.86f, 0.92f, 0.97f, 0.02f),
             SunDegrees = new Vector3(-35f, -36f, 0f),
-            SunColor = new Color(1f, 0.86f, 0.68f),
-            SunEnergy = 0.5f,
+            SunColor = new Color(1f, 0.93f, 0.80f),
+            SunEnergy = 0.58f,
             SunLow = 2.5f,
             WallsLit = true,
             FillDegrees = new Vector3(-22f, 144f, 0f),
             FillColor = new Color(0.80f, 0.90f, 1f),
             FillEnergy = 0.30f,
             FillSpecular = 0f,
-            Sky = SkyLight.From(new Vector3(0.72f, 0.79f, 0.84f), new Vector3(0.60f, 0.65f, 0.65f), new Vector3(0.43f, 0.40f, 0.34f)),
+            Sky = SkyLight.From(new Vector3(0.74f, 0.82f, 0.92f), new Vector3(0.60f, 0.655f, 0.73f), new Vector3(0.47f, 0.455f, 0.43f)),
             SkyLow = 1.2f,
-            Haze = Hex("b4c4c8"),
+            Haze = Hex("cfe3f2"),
             HazeBegin = 20f,
             HazeEnd = 60f,
-            HazeMost = 0.35f,
-            SkyTop = Hex("6690ae"),
-            SkyHorizon = Hex("d6ded8"),
-            GroundHorizon = Hex("8f8b7c"),
-            GroundBottom = Hex("6b675b"),
-            Saturation = 0.95f,          // (the depth makes every colour stronger than this)
+            HazeMost = 0.15f,
+            SkyTop = Hex("2f86d2"),
+            SkyHorizon = Hex("cfe8f8"),
+            GroundHorizon = Hex("b9c0c4"),
+            GroundBottom = Hex("8d9499"),
+            Saturation = 1f,
         };
 
-        /// COACH SHED: the first hall's row but for its light, its air and its grey doors. The coaches bring their own paint
-        /// (CoachShedArt); late in the day, the sun warmer and from the other side, gold in the air and over the river, and the hall a
-        /// little darker, so nobody takes one for the other.
+        /// COACH SHED: the first hall's row but for its light, its air and its paler blue doors. The coaches and the hall bring their own
+        /// paint (CoachShedArt: apricot and warm white walls, a brick coach and a blue one); the same day in the afternoon, the sun
+        /// warmer and from the other side, a warm breath in the air, so nobody takes one hall for the other.
         static readonly MapStyle CoachShed = CargoCage.With(s =>
         {
             s.SunDegrees = new Vector3(-33f, 38f, 0f);
-            s.SunColor = new Color(1f, 0.80f, 0.55f);
-            s.SunEnergy = 0.5f;
+            s.SunColor = new Color(1f, 0.90f, 0.70f);
+            s.SunEnergy = 0.56f;
             s.FillDegrees = new Vector3(-22f, -140f, 0f);
-            s.FillColor = new Color(0.90f, 0.90f, 0.92f);
-            s.FillEnergy = 0.26f;
-            s.Sky = SkyLight.From(new Vector3(0.68f, 0.69f, 0.67f), new Vector3(0.58f, 0.57f, 0.51f), new Vector3(0.43f, 0.37f, 0.29f));
-            s.Shutter = new Color(0.64f, 0.67f, 0.66f);
-            s.WindowLight = new Color(1.25f, 1.10f, 0.85f);
-            s.Haze = Hex("d2bc92");
-            s.HazeMost = 0.34f;
-            s.SkyTop = Hex("7f9cb0");
-            s.SkyHorizon = Hex("f2d7a0");
-            s.GroundHorizon = Hex("94866f");
-            s.GroundBottom = Hex("6f6352");
+            s.FillColor = new Color(0.88f, 0.92f, 1f);
+            s.FillEnergy = 0.30f;
+            s.Sky = SkyLight.From(new Vector3(0.76f, 0.80f, 0.84f), new Vector3(0.64f, 0.655f, 0.67f), new Vector3(0.49f, 0.45f, 0.39f));
+            s.Shutter = new Color(0.56f, 0.72f, 0.88f);
+            s.WindowLight = new Color(1.10f, 1.04f, 0.96f);
+            s.Haze = Hex("e9e2d2");
+            s.HazeMost = 0.16f;
+            s.SkyTop = Hex("3f8fd4");
+            s.SkyHorizon = Hex("fbe9c8");
+            s.GroundHorizon = Hex("c0b8a8");
+            s.GroundBottom = Hex("948b7d");
         });
 
         /// This row with a few values of its own.

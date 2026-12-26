@@ -440,12 +440,19 @@ namespace WolfArena.Game.World
         /// grey instead of a dark lid"
         static MapMaterialDef Roof(MapStyle s)
         {
+            // (our own is glass: the row's picture of the sky by its own light, one texture where the sheets have two and three lights. The
+            // roof's UVs are half its metres, counted from the hall's middle: each truss stands under a sheet of the picture's white metal)
+            if (s.RoofPicture != null)
+                return Unshaded(Uv(SetTex(Std("roof", s.RoofLight, 1f), s.RoofPicture), 2f / ROOF_ALONG, 2f / ROOF_UP));
             MapMaterialDef m = SetTex(Std("roof", s.Roof, 0.6f, 0.1f), "metal_painted", "corrugated_n", 1f);
             m.EmissionEnabled = true;
             m.Emission = s.RoofGlow;
             m.EmissionEnergy = 1f;
             return m;
         }
+
+        /// How many metres along the hall and up the slope one picture of the glass roof goes.
+        public const float ROOF_ALONG = 24f, ROOF_UP = 12f;
 
         /// How many wall bays one picture of what lies outside goes along (MapKit moves each bay's windows on along it), and
         /// where it hangs: from a little under the panes to a little over them (6.1 to 7.7 m, the UVs' V being 1 - the height).
