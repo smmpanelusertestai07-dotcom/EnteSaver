@@ -225,7 +225,7 @@ namespace WolfArena.UI
             if (onClose != null)
                 close.Pressed += onClose;
             parent.Add(close);
-            var t = UiKit.Label(GStr.ToUpper(title ?? ""), 30, UiKit.TEXT, "heavy");
+            var t = UiKit.Label(GStr.ToUpper(title ?? ""), 29, UiKit.TEXT, "heavy");
             t.name = "PageTitle";
             t.style.unityTextAlign = TextAnchor.MiddleRight;
             UiKit.Anchor(t, 1f, 0f, 1f, 0f, -420f, 4f, -84f, 64f);

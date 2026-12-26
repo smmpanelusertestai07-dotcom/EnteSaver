@@ -46,7 +46,7 @@ namespace WolfArena.UI
 
         /// <summary>The words of a row: where they begin, and their sizes.</summary>
         const float ROW_LEFT = 22f;
-        const int TITLE_SIZE = 32, HINT_SIZE = 17;
+        const int TITLE_SIZE = 30, HINT_SIZE = 17;
 
         /// <summary>The frame of the chosen row, beside its teal bar.</summary>
         public const float ROW_FRAME = 2f;

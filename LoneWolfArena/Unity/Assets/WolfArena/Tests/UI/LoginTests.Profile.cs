@@ -840,7 +840,7 @@ namespace WolfArena.UI.Tests
             Assert.That(game.Level(), Is.GreaterThan(1));
             Assert.That(GameMarks.Marked("profile restored"), Is.True);
             Assert.That(view.ProfileBox.Q<Label>("Welcome").text, Is.EqualTo("WELCOME BACK"));
-            Assert.That(((Label)view.ProfileBox[view.ProfileBox.childCount - 1]).text, Is.EqualTo("NAME, LOOK AND LEVEL ARE BACK. COINS: TYPE YOUR RECOVERY CODE"), "(Godot's: YOUR PROGRESS WAS RESTORED)");
+            Assert.That(((Label)view.ProfileBox[view.ProfileBox.childCount - 1]).text, Is.EqualTo("NAME, LOOK, LEVEL ARE BACK. COINS: TYPE YOUR RECOVERY CODE"), "(Godot's: YOUR PROGRESS WAS RESTORED)");
             Assert.That(GameMarks.Marked("profile created"), Is.False, "nothing made: the progress is the restore copy's");
             // (its line says what to do about the coins: it stays 3.2 s, not WELCOME's 1.7)
             Assert.That(UiKit.StringWidth("bold", Login.BACK_LINE, 24), Is.LessThan(Login.COL_W + 32f + Login.CARD.x), "one line under the card");

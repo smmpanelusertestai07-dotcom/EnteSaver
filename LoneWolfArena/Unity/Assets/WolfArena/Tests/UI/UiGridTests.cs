@@ -12,14 +12,14 @@ namespace WolfArena.UI.Tests
 {
     public sealed class UiGridTests
     {
-        UiFonts fonts;
+        GodotLetters fonts;         // (Godot sorted these grids in them)
         GodotWindow window;
 
         [SetUp]
         public void SetUp()
         {
             Services.Reset();
-            fonts = new UiFonts();
+            fonts = new GodotLetters();
             Services.Register<IUiFonts>(fonts);
             window = new GodotWindow(fonts);
         }
@@ -184,9 +184,9 @@ namespace WolfArena.UI.Tests
         }
 
         /// <summary>How much wider than Godot's a "heavy" text of ours is, in whole pixels: the caps keep more room after each
-        /// letter (UiFonts.CAPS_SPACING, his embolden / 64 em), so that they do not run together on a phone.</summary>
+        /// letter (GodotLetters.CAPS_SPACING, his embolden / 64 em), so that they do not run together on a phone.</summary>
         static float Caps(string text, int size) =>
-            Mathf.Round(text.Length * (UiFonts.BoldSpacing("heavy") - UiFonts.VARIATIONS["heavy"].Embolden * 100f / 64f) / 100f * size);
+            Mathf.Round(text.Length * (GodotLetters.CAPS_SPACING - GodotLetters.HIS_CAPS_SPACING) / 100f * size);
 
         /// <summary>The shown children stand where Godot 4.7.2's do ("x,y WIDTHxHEIGHT" each, and the grid's minimum size: a
         /// GridContainer of the same children in the same fonts, sorted headless). Down to the pixel; across to

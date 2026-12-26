@@ -178,11 +178,14 @@ rules (rsa.c, constant_time.c, pk_wrap.c, oid.c) and its CBC chaining (aes.c)
   Apache License 2.0 text go with the game. NOTICE.
   Compiled into the game's code (libil2cpp.so, named above).
 
-Resources/Fonts/ - Rajdhani (ui_semibold.ttf, ui_bold.ttf; Indian Type Foundry), Teko (number.ttf,
-number_light.ttf; The Teko Project Authors), Bebas Neue (title.ttf; The Bebas Neue Project Authors)
+Resources/Fonts/ - ui_semibold.ttf, title.ttf, number.ttf: cut from Saira Semi Condensed (The Saira Project Authors), the rupee
+sign from Archivo (The Archivo Project Authors, https://github.com/Omnibus-Type/Archivo)
   SIL Open Font License 1.1: free use, embedding and distribution, commercial included; the licence
   text stays with the fonts (Resources/Fonts/LICENSE.txt, the copyright lines and the whole licence); the fonts
-  may not be sold on their own. Copied unchanged from the Godot game (assets/fonts). NOTICE.
+  may not be sold on their own. Changed: three cuts made by Tools/fonts/cut_letters.py from the npm packages
+  @fontsource/saira-semi-condensed 6.0.0 and @fontsource-variable/archivo 6.0.0 (two weights, fewer letters, digits of
+  one width, room between capitals). They are named Look Text, Look Caps and Look Number, because "Saira" is a reserved
+  font name that a changed file may not bear. NOTICE.
 
 Resources/Art/character/*.glb - the character's base body, skin, hair and clothes
   From the MakeHuman / MPFB2 asset packs, CC0 1.0 (public domain dedication); assembled, recoloured,
@@ -494,6 +497,10 @@ com.unity.ext.nunit 2.0.5 (Unity's build of NUnit)
   Unity Package Distribution License.
 Dotnet/ (dotnet test, from NuGet): NUnit 3.14.0, NUnit3TestAdapter 4.6.0, Microsoft.NET.Test.Sdk 17.14.1
   MIT.
+Tests/UI/GodotFonts/ (the first game's letters, for the tests against its goldens) - Rajdhani (Indian Type Foundry), Teko (The Teko
+Project Authors), Bebas Neue (The Bebas Neue Project Authors); Tools/fonts/ (what the game's letters are cut from) - Saira Semi
+Condensed (The Saira Project Authors), Archivo (The Archivo Project Authors)
+  SIL Open Font License 1.1, the text beside each (LICENSE.txt, LICENSE). Unchanged files.
 
 Resources/Art/character/anims_extra2.glb, the clip lobby_easy - how a man stands in the lobby
   Made for this game with our own script (tools/character/lobby_easy.py; December 2026): written there as keyframes, nothing

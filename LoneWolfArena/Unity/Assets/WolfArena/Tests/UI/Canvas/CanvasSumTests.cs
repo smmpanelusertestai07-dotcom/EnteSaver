@@ -277,7 +277,7 @@ namespace WolfArena.UI.Tests
 
             public Swapped(IUiFonts inner) => this.inner = inner;
 
-            string Kind(string kind) => !On ? kind : kind == "bold" ? "semi" : kind == "semi" ? "bold" : kind;
+            string Kind(string kind) => !On ? kind : kind == "bold" ? "title" : kind == "title" ? "bold" : kind;
             public Font Font(string kind = "bold") => inner.Font(Kind(kind));
             public UnityEngine.TextCore.Text.FontAsset FontAsset(string kind = "bold") => inner.FontAsset(Kind(kind));
             public FontStyle Style(string kind = "bold") => inner.Style(Kind(kind));
@@ -288,7 +288,7 @@ namespace WolfArena.UI.Tests
         {
             var swapped = new Swapped(fonts);
             var other = new CanvasSum(new FontMetrics(HudFonts.Of(swapped)));
-            Assert.That(swapped.FontAsset("bold"), Is.Not.SameAs(swapped.FontAsset("semi")), "two assets to swap");
+            Assert.That(swapped.FontAsset("bold"), Is.Not.SameAs(swapped.FontAsset("title")), "two assets to swap");
             ulong Of()
             {
                 other.Begin(Screen1280, 1f, 1);

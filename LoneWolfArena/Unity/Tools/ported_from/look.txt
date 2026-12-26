@@ -41,8 +41,8 @@ NEW IN UNITY, no Godot source (the game's own look): THE FORMS OF THE KIT
   A9B3AE (UiKit.Button; it was each kind's own colour, darker, its word at 45 %). A held button is drawn at 0.96 of its
   size (0.98 when wider than 300 px, not at all when wider than 640) within 0.05 s and comes back in 0.12 s, a tap shows
   for 0.08 s at least, in a scrolling list it waits 0.06 s for the list (UiButton.PRESS_SCALE and its neighbours); the
-  place a finger can be on stays whole. The bold of the condensed caps is thinner and airier: weight 0.35 (0.75 is
-  TextCore's), 3 hundredths of an em after each letter (0.8 before; UiFonts.CAPS_WEIGHT, CAPS_SPACING).
+  place a finger can be on stays whole. The letters are three cuts of one family (UiFonts, Tools/fonts/cut_letters.py) with no
+  made-up bold or slant: words 600, titles, buttons and numbers 800, the room between capitals inside the letters.
   Tests: Tests/UI/UiKitDrawTests.cs, UiKitControlsTests.cs, SettingsPanelTests.cs (TheChosenRowHasATealBarAtItsLeft),
   PaletteTests.cs (AnOpenTabIsTealAndAClosedOneQuiet, AButtonThatCannotBePressedStillReads), ButtonPressTests.cs,
   HudQuestionTests.cs, ModeHelpTests.cs, KeyboardLiftTests.cs, HudEditorTests.cs, LoginTests.cs.

@@ -80,7 +80,7 @@ namespace WolfArena.UI.Tests
             {
                 float Wide(string kind, string text, int size) => UiKit.StringWidth(kind, text, size);
                 Assert.That(Wide("bold", "COPY", 17), Is.LessThanOrEqualTo(UiKit.TOUCH_MIN + 16f - 24f), "COPY beside the team's code");
-                Assert.That(Wide("bold", "LV 100", 19), Is.LessThanOrEqualTo(52f), "the lobby's player card, before the XP line");
+                Assert.That(Wide("bold", "LV 100", 17), Is.LessThanOrEqualTo(52f), "the lobby's player card, before the XP line");
                 float tab = 1280f * SocialDialogs.PAGE_TAB_W - 14f - 32f;                      // a side tab's room for its word (UiKit.StyleSideTab)
                 foreach (string word in new[] { "TEAM", "SIZES", "SQUAD", "ROOM", "GAME", "FRIENDS", "PLAYERS", "REQUESTS (99)" })
                     Assert.That(Wide(UiKit.TAB_FONT, word, 19), Is.LessThanOrEqualTo(tab), word);

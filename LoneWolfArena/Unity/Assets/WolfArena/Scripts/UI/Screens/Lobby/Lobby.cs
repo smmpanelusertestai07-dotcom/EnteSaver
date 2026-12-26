@@ -578,6 +578,7 @@ namespace WolfArena.UI
             var game = Game;
             string m = LobbyRules.Picked(game);
             ModeName.text = LobbyRules.PickName(m);
+            ModeName.style.fontSize = SocialProfile.FitSize(ModeName.text, "heavy", 30, 21, MODE_WORDS - 20f);      // (TRAINING GROUND is long)
             ModeFormat.text = LobbyRules.ModeLine(m, LobbyRules.Difficulty(game), Halls.PracticeWord(game), bayReal);
             RedrawOf(ModeCard);
             RedrawOf(SizeBoxButton);

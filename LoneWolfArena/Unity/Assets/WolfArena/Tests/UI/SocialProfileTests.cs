@@ -287,10 +287,10 @@ namespace WolfArena.UI.Tests
         }
 
         /// Under the level: the next frame it brings; none after the last one, and none where the frames do not show.
-        [TestCase(1, "NEXT FRAME: ROPE AT LV 2")]
-        [TestCase(4, "NEXT FRAME: TIN AT LV 5")]
-        [TestCase(5, "NEXT FRAME: BRASS AT LV 10")]
-        [TestCase(49, "NEXT FRAME: RIVER GOLD AT LV 50")]
+        [TestCase(1, "ROPE FRAME AT LV 2")]
+        [TestCase(4, "TIN FRAME AT LV 5")]
+        [TestCase(5, "BRASS FRAME AT LV 10")]
+        [TestCase(49, "RIVER GOLD FRAME AT LV 50")]
         [TestCase(50, null)]
         [TestCase(99, null)]
         public void Card_NamesTheNextFrame(int level, string said)

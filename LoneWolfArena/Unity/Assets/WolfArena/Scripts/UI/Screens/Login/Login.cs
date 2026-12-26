@@ -45,7 +45,7 @@ namespace WolfArena.UI
         public const string NAME_HINT = "Up to 14 letters or digits (spaces and . _ - too). Everybody sees it: not your real name.";
         /// What a reinstall brought back (WELCOME BACK, here and as the lobby's toast) and what it did not. Godot's: "YOUR PROGRESS
         /// WAS RESTORED".
-        public const string BACK_LINE = "NAME, LOOK AND LEVEL ARE BACK. COINS: TYPE YOUR RECOVERY CODE";
+        public const string BACK_LINE = "NAME, LOOK, LEVEL ARE BACK. COINS: TYPE YOUR RECOVERY CODE";
         public const string NAME_EMPTY = "TYPE A NAME OR TAP RANDOM";
         // An outfit portrait's head and shoulders (bundle_<id>.png is 300 x 400; from its top-left corner, as
         // Godot's Rect2): a profile picture that has no drawn art of its own.

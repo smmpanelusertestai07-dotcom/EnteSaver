@@ -1139,7 +1139,7 @@ namespace WolfArena.UI
                 int next = LobbyHooks.LevelFrames ? LevelFrames.Next(level) : -1;
                 if (next >= 0)
                 {
-                    var frame = UiKit.Outlined(UiKit.Label(GStr.Format("NEXT FRAME: %s AT LV %d", LevelFrames.NAMES[next], LevelFrames.LEVELS[next]), 17, UiKit.TEXT, "heavy"), 3,
+                    var frame = UiKit.Outlined(UiKit.Label(GStr.Format("%s FRAME AT LV %d", LevelFrames.NAMES[next], LevelFrames.LEVELS[next]), 17, UiKit.TEXT, "heavy"), 3,
                         new Color(0f, 0f, 0f, 0.5f));
                     frame.name = "CardNextFrame";
                     frame.style.unityTextAlign = TextAnchor.MiddleLeft;

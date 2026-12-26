@@ -151,7 +151,7 @@ namespace WolfArena.UI
                 box.AddChild(col);
                 col.AddChild(Quiet(f.Label, 16));
                 VisualElement value = f.Mark == 1 ? CoinsDraw.CoinLine(f.Value, 30, UiKit.TEXT) : f.Mark == 2 ? CoinsDraw.GemLine(f.Value, 30, UiKit.TEXT)
-                    : (VisualElement)UiKit.Ellipsis(UiKit.Label(f.Value, 30, UiKit.TEXT, "heavy"));
+                    : (VisualElement)UiKit.Ellipsis(UiKit.Label(f.Value, 26, UiKit.TEXT, "heavy"));
                 value.name = "CupFactValue";
                 value.pickingMode = PickingMode.Ignore;
                 col.AddChild(value);

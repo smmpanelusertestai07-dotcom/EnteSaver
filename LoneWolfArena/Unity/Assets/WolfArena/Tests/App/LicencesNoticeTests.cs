@@ -229,9 +229,9 @@ namespace WolfArena.App.Tests
 
         /// <summary>
         /// The notice's own lines are licences.gd's word for word (Goldens/App/licences.json: Godot 4.7.2 runs
-        /// Licences.text() in Goldens/App/make_licences.gd): the game's line, CHARACTER, FONTS with the fonts' licence
-        /// under it, and the LICENCE TEXTS heading. Where the Unity game ships other parts than Godot's, its notice names
-        /// them in their place: the engine line names Unity, the components are the game's (Godot's code is one of them,
+        /// Licences.text() in Goldens/App/make_licences.gd): the game's line, CHARACTER and the LICENCE TEXTS heading. Where the
+        /// Unity game ships other parts than Godot's, its notice names them in their place: FONTS and the licence under it
+        /// name the game's own letters, the engine line names Unity, the components are the game's (Godot's code is one of them,
         /// so its heading has no GODOT), and the Android libraries that Godot's line names together are entries of their
         /// own, each with its licence. Godot's CA CERTIFICATES line (1.14.1: the game trusts only its own CA list,
         /// certs/ca-bundle.crt) has no counterpart: the Unity game ships no CA list, as it trusts the phone's own
@@ -245,12 +245,18 @@ namespace WolfArena.App.Tests
                 + "Goldens/App/make_licences.gd when the pin moves past a change to scripts/licences.gd)");
             Assert.That(Licences.GAME, Is.EqualTo((string)g["game"]), "the game's own line");
             Assert.That(Licences.CHARACTER, Is.EqualTo((string)g["character"]));
-            Assert.That(Licences.FONTS, Is.EqualTo((string)g["fonts"]));
-            Assert.That(GStr.StripEdges(FontLicence()), Is.EqualTo((string)g["font_licence"]), "assets/fonts/LICENSE.txt, whole");
+            Assert.That((string)g["fonts"], Is.EqualTo("FONTS - Rajdhani, Teko, Bebas Neue: SIL Open Font License 1.1."), "Godot's letters");
+            Assert.That(Licences.FONTS, Is.EqualTo("FONTS - Our cuts of Saira Semi Condensed, the rupee sign of Archivo: SIL Open Font License 1.1."), "ours, in that line's place");
+            const string LICENCE = "This Font Software is licensed under the SIL Open Font License, Version 1.1.";
+            string ours = GStr.StripEdges(FontLicence()), his = (string)g["font_licence"];
+            Assert.That(ours, Does.Contain("  Copyright 2016 The Saira Project Authors (omnibus.type@gmail.com), with reserved font name \"Saira\".\n"), "the letters' copyright line");
+            Assert.That(ours, Does.Contain("  Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)\n"), "the rupee sign's");
+            Assert.That(ours.Substring(ours.IndexOf(LICENCE, StringComparison.Ordinal)), Is.EqualTo(his.Substring(his.IndexOf(LICENCE, StringComparison.Ordinal))),
+                "the licence itself, whole and word for word");
             Assert.That(Licences.LICENCE_TEXTS, Is.EqualTo((string)g["licence_texts"]));
             string text = Licences.Text();
-            Assert.That(text.StartsWith((string)g["game"] + "\n\n" + (string)g["character"] + "\n\n" + (string)g["fonts"] + "\n"
-                + (string)g["font_licence"] + "\n\n", StringComparison.Ordinal), Is.True, "the notice begins as Godot's");
+            Assert.That(text.StartsWith((string)g["game"] + "\n\n" + (string)g["character"] + "\n\n" + Licences.FONTS + "\n"
+                + ours + "\n\n", StringComparison.Ordinal), Is.True, "the notice begins as Godot's, with our letters");
             Assert.That((string)g["ca"], Does.StartWith("CA CERTIFICATES - certs/ca-bundle.crt"), "Godot's CA list line (1.14.1)");
             Assert.That(text, Does.Not.Contain("CA CERTIFICATES"), "not as Godot on purpose: this game ships no CA list");
             Assert.That((string)g["engine"], Does.StartWith("ENGINE - "), "Godot's engine line");

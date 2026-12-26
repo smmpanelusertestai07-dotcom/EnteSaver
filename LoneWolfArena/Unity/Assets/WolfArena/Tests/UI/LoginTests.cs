@@ -338,6 +338,7 @@ namespace WolfArena.UI.Tests
         [TestCase("1280x720, restore on", true)]
         public void TheGuestLoginIsLoginGds(string key, bool restoreOn)
         {
+            using var his = GodotLetters.InPlace();        // (the guest's glyph stands where his caption's width puts it)
             restore.On = restoreOn;
             var view = Make(CanvasOf(key));
             var godot = Golden.Obj(Golden.Obj(L()["guest"])[key]);

@@ -61,7 +61,7 @@ namespace WolfArena.UI
 
         /// <summary>The title's fade (gradient_text_material's height), and where its 80 px letters are in its 96 px line: the capitals'
         /// top edge and the baseline.</summary>
-        public const float TITLE_FADE = 118f, TITLE_TOP = 16f, TITLE_BASE = 72f;
+        public const float TITLE_FADE = 118f, TITLE_TOP = 20.7f, TITLE_BASE = 75.5f;
 
         /// <summary>_palette: [title top, title bottom, medal light, medal dark].</summary>
         public static Color[] Palette(string kind)

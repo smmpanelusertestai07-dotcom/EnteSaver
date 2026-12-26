@@ -811,12 +811,11 @@ namespace WolfArena.UI
             tw.Property(() => CardPosition().x, x => MoveCard(x, CardPosition().y), to.x, 0.45, 0.0, UiTween.Ease.BackOut);
             tw.Property(() => CardPosition().y, y => MoveCard(CardPosition().x, y), to.y, 0.45, 0.0, UiTween.Ease.BackOut);
             tw.Property(() => ScaleOf(card), s => card.style.scale = new Scale(new Vector2(s, s)), 1.1f, 0.45, 0.0, UiTween.Ease.BackOut);
-            var hi = UiKit.Shadowed(UiKit.Outlined(UiKit.Label(title, 88, UiKit.TEXT, "italic"), 8, new Color(0f, 0f, 0f, 0.55f)),
+            var hi = UiKit.Shadowed(UiKit.Outlined(UiKit.Label(title, 88, UiKit.TEXT, "heavy"), 8, new Color(0f, 0f, 0f, 0.55f)),
                 new Vector2(0f, 6f), new Color(0f, 0f, 0f, 0.5f));
             hi.name = "Welcome";
             hi.style.unityTextAlign = TextAnchor.UpperCenter;      // horizontal_alignment CENTER
             UiKit.Anchor(hi, 0f, 0f, 0f, 0f, 0f, to.y - 150f, boxW, to.y - 40f);
-            UiKit.CenterItalic(hi, 88);
             hi.style.transformOrigin = new TransformOrigin(boxW * 0.5f, 55f, 0f);   // pivot_offset = size * 0.5
             hi.style.opacity = 0f;
             hi.style.scale = new Scale(new Vector2(1.4f, 1.4f));

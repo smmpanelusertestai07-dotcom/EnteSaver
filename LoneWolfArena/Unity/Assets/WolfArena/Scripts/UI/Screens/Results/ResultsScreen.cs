@@ -299,7 +299,7 @@ namespace WolfArena.UI
             head.style.top = 24f;
             HeadPlate(head);
             Add(head);
-            head.AddChild(UiKit.Shadowed(UiKit.Label(GStr.ToUpper(GV.Str(r.Get("mode", game != null ? game.ModeName(GV.Str(r.Get("mode_id", ""))) : ""))), 36, UiKit.TEXT, "heavy")));
+            head.AddChild(UiKit.Shadowed(UiKit.Label(GStr.ToUpper(GV.Str(r.Get("mode", game != null ? game.ModeName(GV.Str(r.Get("mode_id", ""))) : ""))), 29, UiKit.TEXT, "heavy")));
             head.AddChild(UiKit.Shadowed(UiKit.Label(GStr.ToUpper(GV.Str(r.Get("map", "CARGO CAGE"))), 28, UiKit.TEXT_DIM, "heavy")));
             var sub = UiKit.Outlined(UiKit.Label("VS " + sides[1] + "  ·  " + GStr.ToUpper(GV.Str(r.Get("difficulty", ""))), 17, UiKit.TEXT, "bold"), 4);
             head.AddChild(UiKit.Spacer(8f));
@@ -313,7 +313,7 @@ namespace WolfArena.UI
             medal.OnDraw = DrawMedal;
             if (kind == "defeat") Desaturate(medal);       // _medal.material = _desaturate(): ResultsScreen.Fit.cs
             page1.Add(medal);
-            title = TitleLabel("Title", 80, pal, 52f);
+            title = TitleLabel("Title", 66, pal, 58f);
             page1.Add(title);
             Tagline = ResultsRules.TaglineOf(result, kind, SeedValue());
             bool first = kind == "victory" && GV.Truthy(r.Get("first_win", false));
@@ -401,13 +401,12 @@ namespace WolfArena.UI
         Label TitleLabel(string nodeName, int fs, Color[] pal, float top)
         {
             float k = fs / 80f;
-            var l = UiKit.Shadowed(UiKit.Outlined(UiKit.Label(ResultsRules.TitleText(kind), fs, Color.white, "italic"), Mathf.RoundToInt(11f * k), new Color(0f, 0f, 0f, 0.95f)),
+            var l = UiKit.Shadowed(UiKit.Outlined(UiKit.Label(ResultsRules.TitleText(kind), fs, Color.white, "heavy"), Mathf.RoundToInt(11f * k), new Color(0f, 0f, 0f, 0.95f)),
                 new Vector2(0f, 6f * k), new Color(0, 0, 0, 0.45f));
             l.name = nodeName;
             UiKit.Anchor(l, 0.25f, 0f, 0.75f, 0f, 0f, top, 0f, top + 96f * k);
             l.style.unityTextAlign = TextAnchor.MiddleCenter;
             GradientText.Set(l, pal[0], pal[1], ResultsRules.TITLE_FADE * k, ResultsRules.TITLE_TOP * k, ResultsRules.TITLE_BASE * k);
-            UiKit.CenterItalic(l, fs);
             return l;
         }
 
@@ -608,7 +607,7 @@ namespace WolfArena.UI
                 {
                     bar.AddChild(nm);
                     bar.AddChild(numP);
-                    var vs = UiKit.Outlined(UiKit.Label("VS", 28, UiKit.TEXT, "italic"), 4);
+                    var vs = UiKit.Outlined(UiKit.Label("VS", 28, UiKit.TEXT, "heavy"), 4);
                     vs.style.unityTextAlign = TextAnchor.MiddleLeft;
                     bar.AddChild(vs);
                 }
@@ -974,7 +973,7 @@ namespace WolfArena.UI
             UiKit.Anchor(xr, 0.026f, 0.88f, 0.37f, 0.96f);
             page1.Add(xr);
             BuildToday(tag != "");
-            var xpl = UiKit.Shadowed(UiKit.Label("+" + xp + " XP", 32, xp > 0 ? UiKit.TEXT : UiKit.TEXT_DIM, "number_italic"));
+            var xpl = UiKit.Shadowed(UiKit.Label("+" + xp + " XP", 24, xp > 0 ? UiKit.TEXT : UiKit.TEXT_DIM, "number"));
             xpl.name = "XpGain";
             xr.AddChild(xpl);
             var col = new UiBox(true) { Separation = 3, Alignment = UiBox.AlignmentMode.Center };

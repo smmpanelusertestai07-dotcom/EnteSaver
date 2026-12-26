@@ -153,8 +153,12 @@ def sandbags(size=512, rows=4, per_row=2, seed=27):
 
 # ---------------------------------------------------------------- the river gauge, the enamel plates, the places on the floor
 
+PAINTED = os.path.normpath(os.path.join(HERE, "..", "..", "..", "assets", "fonts"))
+
+
 def letters(font, size):
-    return ImageFont.truetype(os.path.join(RESOURCES, "Fonts", font + ".ttf"), size)
+    """The letters painted in the world (gauge boards, plates, wall numbers) are the first game's, not the pages'."""
+    return ImageFont.truetype(os.path.join(PAINTED, font + ".ttf"), size)
 
 
 def worn(im, rng, much, under=(118, 112, 101), grain=0.05):

@@ -7,8 +7,8 @@ using WolfArena.UI;
 
 namespace WolfArena.UI.Tests
 {
-    /// <summary>UiFonts against Goldens/UI/ui_kit.json "fonts" (ui.gd font(kind) for every kind it knows and
-    /// some it does not, as Godot 4.7.2 resolves them).</summary>
+    /// <summary>UiFonts for every kind Goldens/UI/ui_kit.json "fonts" has (the ones ui.gd font(kind) knows and some it does not): each
+    /// is one of the app's own three files as it is (LettersTests: what is in them).</summary>
     public class UiFontsTests
     {
         // Text the menus draw in each face: caps, digits, lower case and the punctuation of the screens.
@@ -26,11 +26,15 @@ namespace WolfArena.UI.Tests
 
         static string KindOf(string goldenName) => goldenName == "(empty)" ? "" : goldenName;
 
-        /// <summary>The file Godot draws a kind with: its own, or its FontVariation's base font's.</summary>
-        static string GodotFile(Dictionary<string, object> entry)
+        /// <summary>The file of ours for a kind of the first game.</summary>
+        static string OurFile(string kind)
         {
-            if (entry.ContainsKey("base")) entry = Golden.Obj(entry["base"]);
-            return (string)entry["file"];
+            switch (kind)
+            {
+                case "title": case "heavy": case "italic": return "title";
+                case "number": case "number_italic": case "light": return "number";
+                default: return "ui_semibold";
+            }
         }
 
         [Test]
@@ -41,11 +45,11 @@ namespace WolfArena.UI.Tests
             foreach (var pair in godot)
             {
                 string kind = KindOf(pair.Key);
-                string file = GodotFile(Golden.Obj(pair.Value));
-                Assert.That(UiFonts.FileOf(kind) + ".ttf", Is.EqualTo(file), "kind '" + kind + "'");
+                string file = OurFile(kind);
+                Assert.That(UiFonts.FileOf(kind), Is.EqualTo(file), "kind '" + kind + "'");
                 var font = fonts.Font(kind);
                 Assert.That(font, Is.Not.Null, "kind '" + kind + "': its font file loads");
-                Assert.That(font.name + ".ttf", Is.EqualTo(file), "kind '" + kind + "'");
+                Assert.That(font.name, Is.EqualTo(file), "kind '" + kind + "'");
                 var asset = fonts.FontAsset(kind);
                 Assert.That(asset, Is.Not.Null, "kind '" + kind + "': its font asset is made");
                 Assert.That(asset.sourceFontFile, Is.SameAs(font), "kind '" + kind + "': made from its file");
@@ -66,7 +70,7 @@ namespace WolfArena.UI.Tests
         public void KindsOfOneFileShareItsAsset()
         {
             Assert.That(fonts.FontAsset(), Is.SameAs(fonts.FontAsset("bold")), "bold by default");
-            foreach (var kind in new[] { "", "regular", "semibold", "light", "number_light", "font", "no such kind" })
+            foreach (var kind in new[] { "", "regular", "semibold", "number_light", "font", "no such kind" })
             {
                 Assert.That(fonts.FontAsset(kind), Is.SameAs(fonts.FontAsset("bold")), "'" + kind + "' is bold, as in ui.gd");
                 Assert.That(fonts.Font(kind), Is.SameAs(fonts.Font("bold")));
@@ -76,50 +80,24 @@ namespace WolfArena.UI.Tests
             Assert.That(fonts.FontAsset("heavy"), Is.SameAs(fonts.FontAsset("title")));
             Assert.That(fonts.FontAsset("italic"), Is.SameAs(fonts.FontAsset("title")));
             Assert.That(fonts.FontAsset("number_italic"), Is.SameAs(fonts.FontAsset("number")));
-            Assert.That(fonts.FontAsset("semi"), Is.Not.SameAs(fonts.FontAsset("bold")));
+            Assert.That(fonts.FontAsset("light"), Is.SameAs(fonts.FontAsset("number")));
+            Assert.That(fonts.FontAsset("semi"), Is.SameAs(fonts.FontAsset("bold")), "one file for words");
+            Assert.That(fonts.FontAsset("title"), Is.Not.SameAs(fonts.FontAsset("bold")));
             Assert.That(fonts.FontAsset("number"), Is.Not.SameAs(fonts.FontAsset("title")));
             Assert.That(fonts.FontAsset("title"), Is.SameAs(fonts.FontAsset("title")), "made once");
         }
 
+        /// <summary>Godot makes "heavy", "italic" and "number_italic" of another kind's file (thicker, slanted); ours are files as they are.</summary>
         [Test]
-        public void TheDerivedKindsAreGodotsVariations()
+        public void NoKindIsMadeUp()
         {
-            var godot = GodotFonts();
             int derived = 0;
-            foreach (var pair in godot)
+            foreach (var pair in GodotFonts())
             {
-                var entry = Golden.Obj(pair.Value);
-                string kind = KindOf(pair.Key);
-                if (!entry.ContainsKey("base"))
-                {
-                    Assert.That(UiFonts.VARIATIONS.ContainsKey(kind), Is.False, "'" + kind + "' is a plain file kind");
-                    Assert.That(fonts.Style(kind), Is.EqualTo(FontStyle.Normal), "'" + kind + "'");
-                    continue;
-                }
-                derived++;
-                Assert.That(UiFonts.VARIATIONS.TryGetValue(kind, out var v), Is.True, "'" + kind + "' is a variation");
-                float embolden = Golden.F(entry["variation_embolden"]);
-                var transform = Golden.List(entry["variation_transform"]);   // Transform2D(x.x, x.y, y.x, y.y, o.x, o.y)
-                float slant = Golden.F(transform[1]);
-                Assert.That(v.Embolden, Is.EqualTo(embolden), "'" + kind + "' embolden");
-                Assert.That(v.Slant, Is.EqualTo(slant), "'" + kind + "' slant");
-                Assert.That(UiFonts.FileOf(v.Base) + ".ttf", Is.EqualTo(GodotFile(entry)), "'" + kind + "' base font");
-                var expected = embolden > 0f && slant != 0f ? FontStyle.BoldAndItalic
-                    : embolden > 0f ? FontStyle.Bold : slant != 0f ? FontStyle.Italic : FontStyle.Normal;
-                Assert.That(fonts.Style(kind), Is.EqualTo(expected), "'" + kind + "' style");
-                var asset = fonts.FontAsset(kind);
-                bool caps = v.Base == "title";      // the condensed caps have a thinner bold of their own, with more room
-                Assert.That(asset.boldStyleSpacing, Is.EqualTo(caps ? UiFonts.CAPS_SPACING : embolden * 100f / 64f).Within(1e-5f),
-                    "'" + kind + "': Godot advances an emboldened glyph embolden / 64 em further");
-                Assert.That(asset.boldStyleSpacing, Is.EqualTo(UiFonts.BoldSpacing(kind)), "'" + kind + "': what the kit measures with");
-                Assert.That(asset.boldStyleWeight, Is.EqualTo(caps ? UiFonts.CAPS_WEIGHT : 0.75f), "'" + kind + "': how thick bold is");
-                if (slant != 0f)
-                    Assert.That((int)asset.italicStyleSlant, Is.EqualTo(Mathf.RoundToInt(slant * 100f)), "'" + kind + "' slant");
+                if (Golden.Obj(pair.Value).ContainsKey("base")) derived++;
+                Assert.That(fonts.Style(KindOf(pair.Key)), Is.EqualTo(FontStyle.Normal), "'" + pair.Key + "'");
             }
-            Assert.That(derived, Is.EqualTo(3), "heavy, italic, number_italic");
-            Assert.That(fonts.Style("heavy"), Is.EqualTo(FontStyle.Bold));
-            Assert.That(fonts.Style("italic"), Is.EqualTo(FontStyle.BoldAndItalic));
-            Assert.That(fonts.Style("number_italic"), Is.EqualTo(FontStyle.BoldAndItalic));
+            Assert.That(derived, Is.EqualTo(3), "heavy, italic, number_italic in Godot");
         }
 
         [Test]

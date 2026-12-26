@@ -53,7 +53,7 @@ namespace WolfArena.UI
         public static readonly Color HIT = Palette.Hit;                                     // thin marks of a hit, straight on the world
         public static readonly Color MAP_WATER = Palette.MapWater;                          // water on the small map
 
-        /// <summary>ui.gd FONT_FILES: kind -> Godot font file (its stem; IUiFonts loads the same files by name).</summary>
+        /// <summary>ui.gd FONT_FILES: kind -> Godot's font file. The app's own letters: UiFonts.FONT_FILES.</summary>
         public static readonly IReadOnlyDictionary<string, string> FONT_FILES = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "bold", "res://assets/fonts/ui_bold" },
@@ -90,9 +90,9 @@ namespace WolfArena.UI
         public static IUiFonts Fonts => Services.Get<IUiFonts>();
 
         /// <summary>
-        /// ui.gd font(kind): "bold" / "semi" (UI text), "title" (condensed caps), "number" (digits) and the derived
-        /// "heavy" (emboldened title: main buttons), "italic" (heavy + slant: banners) and "number_italic"
-        /// (slanted digits); any other kind is "bold". The font file; text in UI Toolkit takes it with SetFont.
+        /// ui.gd font(kind): "bold" / "semi" (words, names, sentences), "title" / "heavy" / "italic" (titles, tabs, buttons),
+        /// "number" / "number_italic" / "light" (numbers), "strong" (a heavy word as it is written); any other kind is
+        /// "bold" (UiFonts.FONT_FILES). The font file; text in UI Toolkit takes it with SetFont.
         /// </summary>
         public static Font Font(string kind = "bold") => Fonts.Font(kind);
 
@@ -100,9 +100,9 @@ namespace WolfArena.UI
 
         /// <summary>
         /// Font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x of font(kind): the line's width in canvas
-        /// pixels, the sum of its glyphs' advances in the kind's file at `size` (FontMetrics) and, for an emboldened
-        /// kind, the room UI Toolkit puts after each bold glyph (UiFonts.BoldSpacing): the width it lays
-        /// the text out at. Godot's own width can be a pixel or two off
+        /// pixels, the sum of its glyphs' advances in the kind's file at `size` (FontMetrics) and, for a kind drawn with a
+        /// made-up bold (none of the app's: IUiFonts.Style), the room UI Toolkit puts after each bold glyph: the width it lays
+        /// the text out at, or a little more (it moves pairs such as AV together). Godot's own width can be a pixel or two off
         /// it: at sizes over 20 its text server rounds each glyph's advance to a whole pixel (to a half or a quarter
         /// below), and it kerns (PLAY AS GUEST in heavy 36: 165 px there).
         /// </summary>
@@ -113,7 +113,7 @@ namespace WolfArena.UI
             var fonts = Fonts;
             measure.Fonts = fonts;
             float w = measure.Width(fonts.FontAsset(kind), text, size);
-            float bold = UiFonts.BoldSpacing(kind);
+            float bold = (fonts.Style(kind) & FontStyle.Bold) != 0 ? fonts.FontAsset(kind).boldStyleSpacing : 0f;
             if (bold > 0f)
             {
                 int glyphs = 0;

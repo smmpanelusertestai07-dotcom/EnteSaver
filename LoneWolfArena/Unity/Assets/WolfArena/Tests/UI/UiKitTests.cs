@@ -560,7 +560,7 @@ namespace WolfArena.UI.Tests
             foreach (var pair in files)
             {
                 Assert.That(UiKit.FONT_FILES[pair.Key], Is.EqualTo((string)pair.Value), "FONT_FILES " + pair.Key);
-                Assert.That("res://assets/fonts/" + UiFonts.FONT_FILES[pair.Key], Is.EqualTo((string)pair.Value), "the file IUiFonts loads for " + pair.Key);
+                Assert.That(UiFonts.FONT_FILES.ContainsKey(pair.Key), Is.True, "a kind of the app's own letters: " + pair.Key);
             }
             // every colour constant ui.gd has is checked here
             int names = 0;
@@ -579,7 +579,7 @@ namespace WolfArena.UI.Tests
             var l = new Label();
             UiKit.SetFont(l, "italic");
             Assert.That(l.style.unityFontDefinition.value.fontAsset, Is.SameAs(fonts.FontAsset("title")));
-            Assert.That(l.style.unityFontStyleAndWeight.value, Is.EqualTo(FontStyle.BoldAndItalic));
+            Assert.That(l.style.unityFontStyleAndWeight.value, Is.EqualTo(FontStyle.Normal), "the file as it is");
         }
 
         [Test]

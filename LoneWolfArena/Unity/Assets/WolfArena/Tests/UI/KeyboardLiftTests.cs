@@ -438,19 +438,20 @@ namespace WolfArena.UI.Tests
         }
 
         /// <summary>
-        /// The game draws the mirror with its own sizes (UiKit's ascent and descent, the canvas's widths): within a
-        /// pixel or two of Godot's (FreeType's hinting and rounding next to TextCore's advances), so the text and
-        /// the caret sit where Godot's do to within 2 px. (The bold font has no emoji: Godot draws its fallback
-        /// where the port draws nothing; those widths are left out.)
+        /// The game draws the mirror with its own sizes (UiKit's ascent and descent, the canvas's widths). Of the first
+        /// game's letters they are within a pixel or two of Godot's (FreeType's hinting and rounding next to TextCore's
+        /// advances), so the text and the caret sit where Godot's do to within 2 px. (The bold font has no emoji: Godot
+        /// draws its fallback where the port draws nothing; those widths are left out.)
         /// </summary>
         [Test]
         public void TheGamesFontSizesAreGodotsToAPixelOrTwo()
         {
             var d = Golden.Obj(K()["draw_text"]);
             var font = Golden.Obj(d["font"]);
+            using var his = GodotLetters.InPlace();
             Assert.That(UiKit.Ascent("bold", 26), Is.EqualTo(Golden.F(font["ascent"])).Within(1f), "the bold font's ascent at 26 px");
             Assert.That(UiKit.Descent("bold", 26), Is.EqualTo(Golden.F(font["descent"])).Within(1f), "its descent");
-            var canvas = new Canvas2D(fonts);
+            var canvas = new Canvas2D(his);
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var o in Golden.List(d["cases"]))
             {

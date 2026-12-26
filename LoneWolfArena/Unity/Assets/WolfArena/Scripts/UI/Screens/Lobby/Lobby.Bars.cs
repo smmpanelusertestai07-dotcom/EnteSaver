@@ -24,7 +24,7 @@ namespace WolfArena.UI
         public UiButton SettingsButton { get; private set; }
         public UiPanel BottomBar { get; private set; }
 
-        const int LEVEL_SIZE = 19;          // "LV n" on the player card
+        const int LEVEL_SIZE = 17;          // "LV n" on the player card
 
         static readonly Vector2[] cardPts =
         {
@@ -51,7 +51,7 @@ namespace WolfArena.UI
             };
             root.Add(PlayerCard);
             // ellipsis first, then the size: an unclipped label would keep its full text width
-            PlayerName = UiKit.Ellipsis(UiKit.Label(game != null ? GV.Str(game.Profile.Get("name", "")) : "", 24, UiKit.TEXT, "bold"));
+            PlayerName = UiKit.Ellipsis(UiKit.Label(game != null ? GV.Str(game.Profile.Get("name", "")) : "", 21, UiKit.TEXT, "bold"));
             PlayerName.name = "PlayerName";
             PlayerName.style.unityTextAlign = TextAnchor.UpperLeft;    // a Label's own (left, top), not the card button's centre
             Place(PlayerName, 72f, 4f, 166f, 30f);

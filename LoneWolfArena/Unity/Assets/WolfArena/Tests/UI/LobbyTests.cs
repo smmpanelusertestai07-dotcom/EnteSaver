@@ -703,7 +703,7 @@ namespace WolfArena.UI.Tests
                     game.Way = m;
                     game.PickBotLevel(level);
                     view.RefreshMode();
-                    foreach ((Label l, string font, int size) in new[] { (view.ModeName, "heavy", 30), (view.ModeFormat, "semi", 17) })
+                    foreach ((Label l, string font, int size) in new[] { (view.ModeName, "heavy", (int)view.ModeName.style.fontSize.value.value), (view.ModeFormat, "semi", 17) })
                     {
                         float end = 20f + UiKit.StringWidth(font, l.text, size);
                         Assert.That(end, Is.LessThanOrEqualTo(Lobby.MODE_WORDS), l.text + " ends where the ground is still the plate's");
@@ -1167,7 +1167,7 @@ namespace WolfArena.UI.Tests
                 // the picture is clear where no word lies on it, at 16:9 and 20:9
                 foreach (float w in new[] { 334f, 420f })
                 {
-                    float end = 22f + Mathf.Max(UiKit.StringWidth("heavy", LobbyRules.PickName(m), 32), UiKit.StringWidth("semi", LobbyRules.ModeHint(m), 17));
+                    float end = 22f + Mathf.Max(UiKit.StringWidth("heavy", LobbyRules.PickName(m), 30), UiKit.StringWidth("semi", LobbyRules.ModeHint(m), 17));
                     float clear = Mathf.Round(w * 0.45f) + ModePage.FallOf(m, w);
                     Assert.That(clear, Is.GreaterThanOrEqualTo(end - 0.5f), m + " at " + w + ": its words");
                     Assert.That(w - clear, Is.GreaterThanOrEqualTo(60f), m + " at " + w + ": enough of the picture");
@@ -1258,7 +1258,7 @@ namespace WolfArena.UI.Tests
             foreach (VisualElement row in page.Q("ModeRows").Children())
             {
                 Assert.That(row.worldBound.height, Is.EqualTo(ModePage.MODE_H).Within(0.5f), row.name);
-                foreach ((Label l, string font, int size) in new[] { (row.Q<Label>("ModeTitle"), "heavy", 32), (row.Q<Label>("ModeHint"), "semi", 17) })
+                foreach ((Label l, string font, int size) in new[] { (row.Q<Label>("ModeTitle"), "heavy", 30), (row.Q<Label>("ModeHint"), "semi", 17) })
                     Assert.That(UiKit.StringWidth(font, l.text, size), Is.LessThanOrEqualTo(l.worldBound.width), l.text + ": whole");
             }
             VisualElement beside = page.Q("LevelTiles") ?? page.Q("EntryPlace");

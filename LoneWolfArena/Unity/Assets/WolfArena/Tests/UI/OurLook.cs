@@ -335,12 +335,12 @@ namespace WolfArena.UI.Tests
         }
 
         /// <summary>A button whose glyph and caption stand in its middle as one: our caps keep more room between their letters
-        /// (UiFonts.CAPS_SPACING, his 0.5 / 64 em), so both start half of that further left (to a quarter of a pixel).</summary>
+        /// (GodotLetters.CAPS_SPACING, his 0.5 / 64 em), so both start half of that further left (to a quarter of a pixel).</summary>
         static void Wider(Dictionary<string, object> caption, Dictionary<string, object> glyph)
         {
             var props = caption?["props"] as Dictionary<string, object>;
             if (props == null || !props.TryGetValue("theme_override_fonts/font", out var f) || (f as Dictionary<string, object>)?["kind"] as string != "heavy") return;
-            double more = ((string)props["text"]).Length * (UiFonts.CAPS_SPACING - 0.5 * 100.0 / 64.0) / 100.0 * System.Convert.ToDouble(props["theme_override_font_sizes/font_size"]);
+            double more = ((string)props["text"]).Length * (GodotLetters.CAPS_SPACING - GodotLetters.HIS_CAPS_SPACING) / 100.0 * System.Convert.ToDouble(props["theme_override_font_sizes/font_size"]);
             double left = System.Math.Round(more * 0.5 * 4.0) / 4.0;
             props["offset_left"] = System.Convert.ToDouble(props["offset_left"]) - left;
             var at = (Dictionary<string, object>)glyph["props"];

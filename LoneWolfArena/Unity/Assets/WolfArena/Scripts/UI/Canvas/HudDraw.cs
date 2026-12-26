@@ -92,9 +92,9 @@ namespace WolfArena.UI
         public static readonly Color ORANGE = Palette.Theirs;
         public static readonly Color RED = Palette.Danger;
         public static readonly Color HEAL_GREEN = Palette.White;
-        /// face("light"): the number face's light cut (HudFonts.LIGHT_FILE under Resources/Fonts)
+        /// hud_draw.gd's face("light"), a file of the first game (here "light" is the numbers' own file: UiFonts.FONT_FILES)
         public const string LIGHT_FONT = "res://assets/fonts/number_light.ttf";
-        /// (without that file: the number face, thinner strokes)
+        /// (and what Godot did without that file)
         public const double LIGHT_EMBOLDEN = -0.6;
         /// FIRE's dotted circle (its drag area) and the outer edge of the faint band round its disc, x its resting radius; held, its disc
         /// and ring grow to the band's edge
@@ -150,17 +150,9 @@ namespace WolfArena.UI
 
         // ------------------------------------------------------------------------------------------- text
 
-        /// The HUD's faces: UI.font's kinds plus "light", the number face's light cut for the clock: a light
-        /// condensed face. Godot returns the Font; here a face is named by its kind (the canvas's fonts make
-        /// it: HudFonts), and a kind UI.font does not know is "bold", as UI.font draws it.
-        public static string Face(string kind)
-        {
-            if (HudFonts.IsLight(kind))
-                return HudFonts.LIGHT;
-            if (kind != null && (UiFonts.FONT_FILES.ContainsKey(kind) || UiFonts.VARIATIONS.ContainsKey(kind)))
-                return kind;
-            return "bold";
-        }
+        /// The HUD's faces: the kinds of UiFonts. Godot returns the Font; here a face is named by its kind (the canvas's
+        /// fonts make it: HudFonts), and a kind UiFonts does not know is "bold", as UiFonts draws it.
+        public static string Face(string kind) => kind != null && UiFonts.FONT_FILES.ContainsKey(kind) ? kind : "bold";
 
         /// Draws `t` with its vertical centre at pos.y; align: 0 left, 1 centre, 2 right (of pos.x).
         /// Returns the text width. outlineCol: SHADOW when not given.
