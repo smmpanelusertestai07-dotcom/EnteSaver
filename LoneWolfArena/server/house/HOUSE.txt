@@ -90,16 +90,26 @@ FROM "THE ACCOUNT IS OPEN" TO "PLAYERS ON IT"
   Cloudflare host may have: an A record without any proxy in front, then the order host (ORDERS).
 
 AWS (Mumbai, for tests, on an account with the Free plan)
-  THE OWNER PASTES ONCE, and is not needed again. He opens
+  THE OWNER PASTES ONE LINE IN CLOUDSHELL AND ONE NUMBER AT GITHUB. More only if the screen says NOT YET or NO MACHINE CAN
+  START YET, or for a private test world (HOUSE_API, below). He opens
   https://ap-south-1.console.aws.amazon.com/cloudshell/home?region=ap-south-1 , logged in as the root user (with the mail
-  address that opened the account), waits for the sign $ and pastes, with the commit in both places:
-    cd "$(mktemp -d)" && git init -q && git remote add origin https://github.com/<owner>/<repository>.git && git fetch
-    -q --depth 1 --filter=blob:none origin <commit> && git checkout -q <commit> -- LoneWolfArena/server/house && bash
-    LoneWolfArena/server/house/login.sh
-  (all of it in one line). A question about pasting text of several lines: "Paste". It asks nothing, takes about a minute,
-  starts no machine and costs nothing. Its last line is READY and the number of the account. The text above it shows the
-  one other thing to do: the page of the repository where that number is put in as the secret HOUSE_ACCOUNT. It is no key,
-  but it is the owner's, and the repository is public. The same line again changes nothing, and says so.
+  address that opened the account), waits for the sign $ and pastes this, which is ONE line, with the commit in it:
+
+cd; rm -rf wolf; git init -q wolf; cd wolf; git remote add origin https://github.com/<owner>/<repository>; git fetch -q --depth 1 --filter=blob:none origin <commit>; git checkout -q FETCH_HEAD LoneWolfArena/server/house; bash LoneWolfArena/server/house/login.sh
+
+  It goes to him as a block of code, so that no chat changes a sign in it, and with this sentence: "If you see fatal, No
+  such file or command not found: nothing was changed. Copy it again, all of it." It takes about a minute, starts no
+  machine and costs nothing. The end of the screen is READY and the one thing that is left: the page of the repository
+  where the number of the account is put in as the secret HOUSE_ACCOUNT. That number is no key, but it is the owner's, and
+  the repository is public. READY, BUT NO MACHINE CAN START YET: under it stands what is missing and what helps. The same
+  line again changes nothing that is right, and says so.
+  CLOUDSHELL ITSELF SAYS THAT VERIFICATION IS IN PROGRESS, or does not open: nothing was made, and nothing costs. Look at
+  the mail of the account and in its spam: does AWS ask for something? Do that. Wait, and open the same link the next day.
+  Still so? https://console.aws.amazon.com/support/home , "Create case", "Account and billing": ask when the account is
+  ready. A machine made by hand is no way round it (THE SECOND WAY).
+  BEFORE THE LINE IS GIVEN: at GitHub, Settings > Actions > General > the approval of pull requests from forks: "Require
+  approval for all external contributors". A stranger's pull request gets no login at AWS and no secret whatever it does;
+  but it should not run at all, and not beside an order, before somebody of ours has read it.
   WHAT login.sh MAKES
     the trust       AWS takes the slip that GitHub signs for a job, made out to sts.amazonaws.com. No key exists anywhere
     the login       house-agent, for one hour at a time, and only for a job of this repository on its branch main: by the
@@ -113,12 +123,18 @@ AWS (Mumbai, for tests, on an account with the Free plan)
                     "amazon", which AWS gives its own pictures and those of makers it has checked: which of the two it
                     compares for Ubuntu is written nowhere, and the wrong one would stop every machine. So Amazon's own
                     pictures, some of them with a licence that costs, are open to this login too; aws.sh asks for Ubuntu
-    the account     new disks are encrypted, a machine's inner door needs a pass (IMDSv2), no file can be made public, and
-                    the ready network of Mumbai is there. A new account may not have all of these services yet: then it
-                    says NOT YET, and the same line a day later does the rest
-    it says         the plan, the credit, its last day, how many processor threads the account may use (fewer than 2: AWS
-                    is asked for 5, by the same paste), whether the root user has a key, and a second step at its login
-  "login.sh away" takes the login back (not while a machine is there); "away all" the protections too.
+    the account     in Mumbai new disks are encrypted, a machine gives out what it knows about itself only against a pass
+                    (IMDSv2), and the ready network is there; in all of the account no file can be made public. A new
+                    account may not have all of these services yet: then it says NOT YET, and the same line a day later
+                    does the rest
+    it says         whether a machine or an address of ours is there and what that uses, the plan, the credit, its last day
+                    (a Free plan that is over: it stops there), how many processor threads the account may use (fewer than
+                    2: AWS is asked for 8 by the same paste, for it refuses a wish for its usual 5 or less; if AWS
+                    refuses that too, the text for a case stands on the screen), whether the root user has a key, and a second
+                    step at its login
+  "login.sh away" takes the login back (not while a machine is there); "away all" the protections too. After that, and also
+  when AWS has closed the account, the secret HOUSE_ACCOUNT is deleted at GitHub (Settings > Secrets and variables >
+  Actions): as long as it is there a login is expected, and the look at the clock turns red every hour.
   THE WORDS. The job "house" of .github/workflows/lonewolf-arena.yml does one word at a time (job.sh):
     look            how it is, until when it runs, the plan, the credit, what it costs
     up              made, or switched on when it is off. up-small, up-tiny: a smaller kind
@@ -130,7 +146,9 @@ AWS (Mumbai, for tests, on an account with the Free plan)
   answers there and does not say it; off-now, again-now and away-now do it all the same. A word is given in one of two ways:
     a commit on main that changes order.txt (the same word once more: with another number behind it, "look 2"), or
     the workflow started by hand on main with the word in the field "house".
-  (A commit whose words have "[skip ci]" in them starts nothing at GitHub, so it is no order either.)
+  (A commit whose words have "[skip ci]" in them starts nothing at GitHub, so it is no order either. An old run that is
+  started once more gives no order: it would bring its old scripts and its old app.txt. After an up that somebody has
+  cancelled at GitHub: the word look, for a machine may be there.)
   THE ANSWER. The log of the job is public. It shows the order, the steps and whether it was done, and no address, number,
   plan or credit. All that aws.sh said stands in it after SEALED, and the machine's box after THE BOX SEALED:
     node house/house.mjs line <that text>                         opens it, with the operator's private file
@@ -174,7 +192,7 @@ AWS (Mumbai, for tests, on an account with the Free plan)
     UnauthorizedOperation                   not the login that opened the account, or the account is new
       ... "service control policy"          a rule AWS has set for the account (a Region or a service it may not use): no waiting
     ExpiredToken, NoCredentials             the shell's login is over: load the page anew
-    VcpuLimitExceeded                       too few processors. All kinds here need 2. login.sh asks AWS for 5; by hand: the
+    VcpuLimitExceeded                       too few processors. All kinds here need 2. login.sh asks AWS for 8; by hand: the
                                             console, Service Quotas, Amazon EC2, "Running On-Demand Standard (A, C, D, H,
                                             I, M, R, T, Z) instances"
     InsufficientInstanceCapacity            no room in Mumbai, all three kinds asked: in an hour again
@@ -191,19 +209,24 @@ AWS (Mumbai, for tests, on an account with the Free plan)
     off, address and disk go on costing, about 4.6 a month: off is for a day or two, away for longer. A t3 kind never
     costs more than its price here (CpuCredits=standard); it has a fifth (small) or a tenth (micro) of its threads for
     good, starts without anything saved, and is slow after that: it is for looking, not for players.
-    On the Free plan nothing is charged: it comes out of the credit. 100 dollars hold the first kind for about 45 days and
-    nights, or for about 180 times six hours.
+    The same in rupees, at 93 a dollar and with 18 % GST (aws.sh says it so first): the first kind with its address and disk
+    10.0 an hour, 240 a day, 7,293 a month; from a start until its clock 60; switched off 16.5 a day, 501 a month.
+    On the Free plan it comes out of the credit, and normally no bill comes. AWS's terms have an exception: it may charge
+    the usual prices if it decides that the account may not have the plan, and it says that somebody who had an account
+    before may not (aws.amazon.com/free/terms, free-tier-faqs). The whole credit of 100 dollars would then be about 10,974
+    rupees. It holds the first kind for about 45 days and nights, or for about 150 days with six hours on each.
     An account whose credit is gone (below 1 dollar) gets no machine from aws.sh: AWS would close it.
-    A limit in dollars is not set now: on the Free plan AWS cannot charge, and the clock bounds each start. guard.sh is for
+    A limit in dollars is not set now: on the Free plan normally no bill comes, and the clock bounds each start. guard.sh is for
     the day when the plan is PAID and the machine without a clock stands there: 100 dollars a month, the credit left out of
     the count, a mail at 50 %, and at 90 % no new machine and the running one switched off. It is not used until then.
     THEN, OR AFTER SIX MONTHS, AWS CLOSES THE ACCOUNT: 90 days later all in it is deleted. So no player's match belongs
     there for good, and away is said when a test is over.
     The plan ends for good, and money can be charged, when the account joins an Organization, sets up Control Tower, and by
     some contracts. aws.sh touches none of this, no support plan, no bill, no user and no key.
-  THE SECOND WAY, when CloudShell does not open ("pending", "Unable to start the environment"). The same start text goes
-  into the console's own form. The browser is on https://ap-south-1.console.aws.amazon.com/ec2/home?region=ap-south-1 ,
-  and at the top of the page stands Mumbai.
+  THE SECOND WAY, NOT FOR THE OWNER as long as the agent has no login: a machine that he makes by hand can be neither read
+  nor switched off by a word, and no look at its clock guards it. It is for the day when the login stands and only
+  CloudShell does not open. The same start text goes into the console's own form. The browser is on
+  https://ap-south-1.console.aws.amazon.com/ec2/home?region=ap-south-1 , and at the top of the page stands Mumbai.
     0 owner      top right, the account's name > Billing and Cost Management: it says "Free plan"? Else stop here and ask:
                  this form does not look, and on a PAID plan the machine is charged
     1 owner      in the left list: Elastic IPs > Allocate Elastic IP address. At the end: Add new tag, key wolf-house,
@@ -226,8 +249,8 @@ AWS (Mumbai, for tests, on an account with the Free plan)
                                         #!/bin/bash on. No tick at "User data has already been base64 encoded"
                  Launch instance
     4 owner      Elastic IPs: the address > Actions > Associate Elastic IP address > the machine > Associate
-    5            10 minutes later https://<the name of 2>/house/box shows a text. When CloudShell opens later, the line
-                 finds this machine by its tag: look, again, off and away work. (away leaves the group that the form made: it
+    5            10 minutes later https://<the name of 2>/house/box shows a text. The words of the job find this machine by
+                 its tag: look, again, off and away work. (away leaves the group that the form made: it
                  has no tag, and costs nothing)
     By hand taken back: Instances > Instance state > Terminate; then Elastic IPs > Actions > Release. Both, or the address
     goes on costing.
@@ -424,13 +447,15 @@ WHAT IS PROVEN, AND WHAT ONLY A REAL MACHINE CAN PROVE
   Proven here on 26 Dec 2026, again without any account: the clock, the words off and guard, "does anybody play there", the
     processor quota, app.txt (aws.test, box.test, setup.test); login.sh, its second paste that changes nothing, what it
     puts right, what a new account refuses, and away (login.test); agent_policy.json against a small copy of AWS's rules
-    for a policy, 150 questions, allowed and refused (policy.test), and every action and condition of it by its name in
+    for a policy, 160 questions, allowed and refused (policy.test), and every action and condition of it by its name in
     AWS's own list (servicereference.us-east-1.amazonaws.com); job.sh with a stand-in for GitHub and AWS, its log read for
     anything private, and which job of the workflow runs for what (job.test); guard.sh (guard.test). The different calls
     of all of them read by AWS's own program (AWS CLI 1.46.3, --generate-cli-skeleton output, nothing sent). NOT proven:
     any answer of the real AWS or GitHub: that AWS takes the slip, by its name with the numbers; that agent_policy.json
-    is enough for a machine with an encrypted disk; that an account on the Free plan may do each step of login.sh; how
-    long a new account waits for its processors; how long the first set-up of a t3 kind takes without anything saved.
+    is enough for a machine with an encrypted disk; which name AWS gives the owner of Canonical's picture (both are let
+    in); that an account on the Free plan may do each step of login.sh; how AWS answers the wish for 8 processor threads
+    of an account that has 1, and how long that takes; how long the first set-up of a t3 kind takes without anything
+    saved.
   Proven on 23 Dec 2026 at 20:10 UTC on a real Ubuntu 24.04 with 4 cores (rehearsal.sh, below; Docker 29.10.2, compose
   5.8.1): 36 seconds from the start text to a match server behind its front, Docker's install and the images in it; its
   own 1 v 1 good after 55 seconds; one more through the front, 721 pictures without one missing, ticks of 16.7 ms; SSH
@@ -524,6 +549,7 @@ THE PROVIDERS' PAGES (read on 23 Dec 2026; in brackets the date on the page)
       (once in each zone), eventual-consistency: what was just made is not seen everywhere
     ec2/latest/instancetypes: ec2-instance-regions (the kinds in Mumbai), ec2-instance-quotas
     awsaccountbilling/latest/aboutv2/free-tier-plans: when the plan ends, and what ends it
+    aws.amazon.com/free/terms and free/free-tier-faqs: who may not have the plan, and that AWS may charge then
     aws-cost-management/latest/APIReference/API_freetier_GetAccountPlanState; general/latest/gr/billing: this service
       answers in us-east-1 only, so this one question, which changes nothing, is not asked in Mumbai
     accounts/latest/reference/scps-and-rcps-for-projects: what an account of the new kind is forbidden: none of this
@@ -531,7 +557,9 @@ THE PROVIDERS' PAGES (read on 23 Dec 2026; in brackets the date on the page)
     pricing.us-east-1.amazonaws.com, the price files AmazonEC2 and AmazonVPC of ap-south-1: the prices
     for login.sh, job.sh and agent_policy.json (26 Dec 2026): cli/latest/reference: every command that they call;
       IAM/latest/UserGuide: id_roles_providers_create_oidc, reference_policies_iam-condition-keys (what of GitHub's slip a
-      trust can ask for); the key's rights for an encrypted disk (EBS); T3 kinds in standard mode; aws-managed-policy:
+      trust can ask for); AWSEC2/latest/UserGuide: sharing-amis, ExamplePolicies_EC2 (the owner of a picture and its other
+      name), ec2-on-demand-instances (5 processor threads are the usual); ebs: encryption-by-default (each region has its
+      own); the key's rights for an encrypted disk (EBS); T3 kinds in standard mode; aws-managed-policy:
       AWSBudgetsActions_RolePolicyForResourceAdministrationWithSSM
     documentation.ubuntu.com/aws, find-ubuntu-images: the public list of pictures, and Canonical's number at AWS
   docs.github.com (26 Dec 2026): actions/reference/security/oidc (the name with the numbers, for a repository made after

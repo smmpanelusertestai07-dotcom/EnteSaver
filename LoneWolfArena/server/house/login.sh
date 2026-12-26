@@ -12,20 +12,23 @@
 # What that login may do is agent_policy.json, twice: as its rights, and as the ceiling (permissions boundary) that no
 # other right can lift. It has no way to change its own rights, to make a user or a key, or to reach the bills. Nothing
 # here starts a machine or costs money, and no machine gets a right in the account: it needs none.
-# The last line is READY and the number of the account. That number is no key, but it goes to GitHub as a secret (the
-# text says how), for the repository is public.
+# Its last lines are the one thing that is left for the owner: the number of the account goes to GitHub as a secret. It is
+# no key, but the repository is public.
 set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=cloud.sh
 . "$HERE/cloud.sh"
 T=$(mktemp -d)
-SAID='' CHANGED=0 LATER=0
+SAID='' CHANGED=0 LATER=0 WHY='' HOW=''
+exec 3>&1 # (a key may come while a call's own words go nowhere: what has to be said then goes here)
 bye() {
   local c=$?
+  exec >&3
   rm -rf "$T"
   [ $c = 0 ] || [ -n "$SAID" ] || end "STOPPED at: $STEP"
 }
 by_a_key() {
+  exec >&3
   [ -n "$SAID" ] || {
     printf '\nIt was stopped by a key. Nothing of it costs money. The same line again goes on.\n'
     end "STOPPED by a key at: $STEP"
@@ -39,6 +42,7 @@ end() {
 trap bye EXIT
 trap by_a_key INT TERM HUP
 case "$*" in '' | away | 'away all') ;; *) stop 'the line did not arrive whole' 'Nothing was changed. Paste it once more, only once, and then press Enter.' ;; esac
+[ $# -gt 0 ] || echo 'This takes about a minute. It starts no machine and costs nothing. Do not close the window until it says READY.'
 
 I() { A iam "$@"; }
 did() { CHANGED=$((CHANGED + 1)) && echo "  done now: $1"; }
@@ -47,12 +51,18 @@ later() { # <what>: a new account may not have this service yet. That is no reas
   LATER=$((LATER + 1))
   echo "  NOT YET: $1. AWS says: $(why | clean)"
 }
+things() { if [ "$1" = 1 ]; then echo '1 thing was'; else echo "$1 things were"; fi; }
+no_machine() { # <what is missing> <what to do>: the login stands, but until this is there no machine can start
+  WHY+="${WHY:+, }$1"
+  HOW+="  - $1: $2"$'\n'
+}
+TOMORROW='paste the same line again tomorrow.'
 gone() { case $(code) in NoSuchEntity* | NotFound* | *.NotFound) ;; *) return 1 ;; esac; }
 same() { [ "$(jq -Sc . <<<"$1" 2>/dev/null)" = "$(jq -Sc . "$2")" ]; }
-soon() { # <iam ...>: what was made a moment ago is not seen everywhere at once
+soon() { # <iam ...>: what was made a moment ago is not seen everywhere at once. What AWS says is in ANSWER
   local i
   for i in 1 2 3 4 5 6 7 8; do
-    ! I "$@" >/dev/null 2>"$T/err" || return 0
+    ! ANSWER=$(I "$@" 2>"$T/err") || return 0
     case $(code) in NoSuchEntity | MalformedPolicyDocument | ConcurrentModification*) nap 5 ;; *) return 1 ;; esac
   done
   return 1
@@ -102,18 +112,24 @@ if [ $# -gt 0 ]; then
   if ours=$(I list-open-id-connect-provider-tags --open-id-connect-provider-arn "$PROVIDER" --query "Tags[?Key=='wolf-house'].Value" 2>"$T/err"); then
     if [ "$ours" = login ]; then
       I delete-open-id-connect-provider --open-id-connect-provider-arn "$PROVIDER" 2>"$T/err" || refused 'The login is gone.'
-      did "AWS takes no slip of GitHub any more"
-    else echo "  It stays that AWS takes GitHub's slips: somebody else has set that up. Without a login it opens nothing."; fi
-  else gone || refused 'The login is gone.'; was "AWS takes no slip of GitHub"; fi
+      did 'AWS trusts no orders from GitHub any more'
+    else echo '  It stays that AWS trusts GitHub: somebody else has set that up. Without a login it opens nothing.'; fi
+  else gone || refused 'The login is gone.'; was 'AWS trusts no orders from GitHub'; fi
 
   if [ "$*" = 'away all' ]; then
     step '4: the protections, as AWS has them by itself'
-    A ec2 disable-ebs-encryption-by-default >/dev/null 2>"$T/err" && did 'new disks are not encrypted without a word' || later 'encryption of new disks'
-    A ec2 modify-instance-metadata-defaults --http-tokens no-preference --http-put-response-hop-limit=-1 >/dev/null 2>"$T/err" && did "the machines' inner door is as AWS has it" || later "the machines' inner door"
+    A ec2 disable-ebs-encryption-by-default >/dev/null 2>"$T/err" && did 'new disks in Mumbai are not encrypted without a word' || later 'encryption of new disks'
+    A ec2 modify-instance-metadata-defaults --http-tokens no-preference --http-put-response-hop-limit=-1 >/dev/null 2>"$T/err" && did 'what a machine in Mumbai knows about itself is given out as AWS does it by itself' || later 'what a machine knows about itself'
     A s3control delete-public-access-block --account-id "$NUMBER" >/dev/null 2>"$T/err" && did 'files may be made public again' || later 'the lock on public files'
-  else echo && echo 'The protections stay (new disks encrypted, no public files, the inner door of the machines shut): they cost nothing.'; fi
-  printf '\nAt GitHub the secret HOUSE_ACCOUNT can go too: it opens nothing now.\n'
-  end "AWAY: the agent has no login any more. $CHANGED things were changed"
+  else echo && echo 'The protections stay (in Mumbai new disks are encrypted and machines keep their own secrets; no file can be made public): they cost nothing.'; fi
+  page=$(git -C "$HERE" config remote.origin.url 2>/dev/null | sed -nE 's#^(https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)$#\1#p' | sed 's/\.git$//' || true)
+  cat <<S
+
+ONE THING IS LEFT, AT GITHUB: delete the secret HOUSE_ACCOUNT (the bin beside its name). It opens nothing now, but as long
+as it is there the look at the machine, once an hour, fails and turns red for all to see:
+  ${page:-the page of the project}/settings/secrets/actions
+S
+  end "AWAY: the agent has no login any more. $(things $CHANGED) changed"
   exit 0
 fi
 
@@ -142,15 +158,15 @@ jq -c . "$HERE/agent_policy.json" >"$T/policy" 2>/dev/null || stop 'the list of 
 LEFT_NOW='Nothing of it costs money. The same line again goes on.'
 
 if GOT=$(I get-open-id-connect-provider --open-id-connect-provider-arn "$PROVIDER" --query 'ClientIDList[]' 2>"$T/err"); then
-  if grep -qwF sts.amazonaws.com <<<"$GOT"; then was "AWS takes GitHub's slips"
+  if grep -qwF sts.amazonaws.com <<<"$GOT"; then was 'AWS trusts orders from our GitHub project'
   else
     I add-client-id-to-open-id-connect-provider --open-id-connect-provider-arn "$PROVIDER" --client-id sts.amazonaws.com 2>"$T/err" || refused "$LEFT_NOW"
-    did "AWS takes GitHub's slips that are made out to AWS"
+    did 'AWS trusts orders from our GitHub project'
   fi
 else
   gone || refused 'Nothing was changed.'
   I create-open-id-connect-provider --url "https://$GITHUB" --client-id-list sts.amazonaws.com --tags "$TAG" >/dev/null 2>"$T/err" || refused 'Nothing was changed.'
-  did "AWS takes GitHub's slips"
+  did 'AWS trusts orders from our GitHub project'
 fi
 
 if v=$(I get-policy --policy-arn "$POLICY" --query Policy.DefaultVersionId 2>"$T/err"); then
@@ -189,8 +205,8 @@ else
   soon create-role --role-name $ROLE --assume-role-policy-document "file://$T/trust" --permissions-boundary "$POLICY" --max-session-duration 3600 --description 'The match host, by orders from GitHub (login.sh)' --tags "$TAG" || refused "$LEFT_NOW"
   did 'the login: only for this repository, only for its branch main, one hour at most'
 fi
-GOT=$(I list-attached-role-policies --role-name $ROLE --query 'AttachedPolicies[].PolicyArn' 2>"$T/err") || refused "$LEFT_NOW"
-if ! grep -qwF -- "$POLICY" <<<"$GOT"; then
+soon list-attached-role-policies --role-name $ROLE --query 'AttachedPolicies[].PolicyArn' || refused "$LEFT_NOW"
+if ! grep -qwF -- "$POLICY" <<<"$ANSWER"; then
   soon attach-role-policy --role-name $ROLE --policy-arn "$POLICY" || refused "$LEFT_NOW"
   did 'the login has its rights'
 fi
@@ -198,41 +214,69 @@ fi
 # ---- the account
 step '3: the account is closed where a new one is open'
 state=$(A ec2 get-ebs-encryption-by-default --query EbsEncryptionByDefault 2>"$T/err" || true)
-if [ "$state" = True ]; then was 'every new disk is encrypted'
-elif A ec2 enable-ebs-encryption-by-default >/dev/null 2>"$T/err"; then did 'every new disk is encrypted'
-else later 'encryption of every new disk'; fi
+if [ "$state" = True ]; then was 'every new disk in Mumbai is encrypted'
+elif A ec2 enable-ebs-encryption-by-default >/dev/null 2>"$T/err"; then did 'every new disk in Mumbai is encrypted'
+else later 'encryption of every new disk in Mumbai'; fi
 # (the first look at AWS's own key for disks makes it. The agent may use it through a machine, but could not make it)
-A kms describe-key --key-id alias/aws/ebs >/dev/null 2>"$T/err" || later "AWS's key for the disks"
+A kms describe-key --key-id alias/aws/ebs >/dev/null 2>"$T/err" || { later "AWS's key for the disks" && no_machine "AWS's key for the disks" "$TOMORROW"; }
+PASS='a machine in Mumbai gives out what it knows about itself only against a pass (IMDSv2)'
 state=$(A ec2 get-instance-metadata-defaults --query '[AccountLevel.HttpTokens,AccountLevel.HttpPutResponseHopLimit]' 2>"$T/err" || true)
-if [ "$state" = $'required\t1' ]; then was "a machine's inner door opens only with a pass (IMDSv2)"
-elif A ec2 modify-instance-metadata-defaults --http-tokens required --http-put-response-hop-limit 1 >/dev/null 2>"$T/err"; then did "a machine's inner door opens only with a pass (IMDSv2)"
-else later "the machines' inner door"; fi
+if [ "$state" = $'required\t1' ]; then was "$PASS"
+elif A ec2 modify-instance-metadata-defaults --http-tokens required --http-put-response-hop-limit 1 >/dev/null 2>"$T/err"; then did "$PASS"
+else later "the pass for what a machine knows about itself (IMDSv2)"; fi
 state=$(A s3control get-public-access-block --account-id "$NUMBER" --query 'PublicAccessBlockConfiguration.[BlockPublicAcls,IgnorePublicAcls,BlockPublicPolicy,RestrictPublicBuckets]' 2>"$T/err" || true)
 if [ "$state" = $'True\tTrue\tTrue\tTrue' ]; then was 'no file of this account can be made public'
 elif A s3control put-public-access-block --account-id "$NUMBER" --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true >/dev/null 2>"$T/err"; then did 'no file of this account can be made public'
 else later 'the lock on public files'; fi
 # (a machine needs AWS's ready network, and the agent may not make one)
-if ! state=$(A ec2 describe-vpcs --filters Name=is-default,Values=true --query 'Vpcs[].[VpcId]' 2>"$T/err"); then later 'the network in Mumbai'
+if ! state=$(A ec2 describe-vpcs --filters Name=is-default,Values=true --query 'Vpcs[].[VpcId]' 2>"$T/err"); then later 'the network in Mumbai' && no_machine 'the network in Mumbai' "$TOMORROW"
 elif [ -n "$state" ]; then was 'the network in Mumbai is there'
 elif A ec2 create-default-vpc >/dev/null 2>"$T/err"; then did 'the network in Mumbai is there'
-else later 'the network in Mumbai'; fi
+else later 'the network in Mumbai' && no_machine 'the network in Mumbai' "$TOMORROW"; fi
 
 step '4: how the account is'
+# (each number at list price for the first kind of machine: aws.sh reckons it exactly)
+OURS='Name=tag-key,Values=wolf-house'
+if state=$(A ec2 describe-instances --filters "$OURS" Name=instance-state-name,Values=pending,running,stopping,stopped --query 'Reservations[].Instances[].[State.Name]' 2>"$T/err") \
+  && ips=$(A ec2 describe-addresses --filters "$OURS" --query 'Addresses[].[AllocationId]' 2>"$T/err"); then
+  on=$(grep -cE '^(pending|running)$' <<<"$state" || true)
+  if [ "$on" != 0 ]; then
+    if [ "$on" = 1 ]; then echo 'A MACHINE OF OURS IS ON: it uses about Rs 10 an hour.'; else echo "$on MACHINES OF OURS ARE ON: each uses about Rs 10 an hour."; fi
+    echo 'This paste has not started it. A test machine switches itself off six hours after its start. By hand: on the page below tick it, then "Instance state", "Stop instance".'
+  elif [ -n "$state" ]; then echo 'A machine of ours is there, and it is OFF. Its address and its disk use about Rs 16 a day. This paste costs nothing.'
+  elif [ -n "$ips" ]; then echo 'No machine of ours is there now, but an address of ours is: it uses about Rs 13 a day. Say that in the chat. This paste costs nothing.'
+  else echo 'No machine of ours is there now. This paste started none and costs nothing.'; fi
+else echo 'AWS does not say now whether a machine of ours is there. This paste started none and costs nothing.'; fi
+echo 'To look yourself at any time ("Running" = it uses credit):'
+echo "  https://$REGION.console.aws.amazon.com/ec2/home?region=$REGION#Instances:"
 plan
-QUOTA='--service-code ec2 --quota-code L-1216C47A'
+[ "$PLAN$ENDS" != FREEEXPIRED ] || stop 'the Free plan of this account is over, and AWS closes the account' 'No machine can start here any more. Send this line.'
+[ -n "$PLAN" ] || echo 'This paste costs nothing, and no machine is started before the plan is known.'
+QUOTA='--service-code ec2 --quota-code L-1216C47A' MANY=8 # (more than 5, AWS's usual number: it refuses a wish for that or less, also when an account has 1)
 # shellcheck disable=SC2086
 cores=$(A service-quotas get-service-quota $QUOTA --query Quota.Value 2>"$T/err" || true)
-if [[ ! $cores =~ ^[0-9]+(\.[0-9]+)?$ ]]; then echo 'Processor threads: AWS does not say how many this account may use.'
-elif [ "${cores%.*}" -ge 2 ]; then echo "Processor threads that this account may use: ${cores%.*}. Our machine needs 2: enough."
+if [[ ! $cores =~ ^[0-9]+(\.[0-9]+)?$ ]]; then echo 'AWS does not say how much computing power this account may use at a time.'
+elif [ "${cores%.*}" -ge 2 ]; then echo "Computing power that this account may use at a time: ${cores%.*} (AWS counts it in vCPU). Our machine needs 2: enough."
 else
+  short="computing power (${cores%.*} vCPU, and our machine needs 2)" asked=1
   # shellcheck disable=SC2086
-  asked=$(A service-quotas list-requested-service-quota-change-history-by-quota $QUOTA --query "RequestedQuotas[?Status=='PENDING' || Status=='CASE_OPENED'].DesiredValue" 2>/dev/null || true)
-  # shellcheck disable=SC2086
-  if [ -n "$asked" ]; then echo "Processor threads that this account may use: ${cores%.*}. Our machine needs 2. AWS was asked for more already, and has not answered yet: its mail says when."
-  elif A service-quotas request-service-quota-increase $QUOTA --desired-value 5 >/dev/null 2>"$T/err"; then
-    did "AWS is asked for 5 processor threads. This account may use ${cores%.*}, and our machine needs 2"
-    echo '  AWS answers by mail; it does not say when. Until then no machine can start. Asking costs nothing.'
-  else later "more processor threads: this account may use ${cores%.*}, and our machine needs 2"; fi
+  if [ -n "$(A service-quotas list-requested-service-quota-change-history-by-quota $QUOTA --query "RequestedQuotas[?Status=='PENDING' || Status=='CASE_OPENED'].DesiredValue" 2>/dev/null || true)" ]; then was "AWS is asked for more computing power, and has not answered yet"
+  elif A service-quotas request-service-quota-increase $QUOTA --desired-value $MANY >/dev/null 2>"$T/err"; then did "AWS is asked for more computing power ($MANY vCPU). Asking costs nothing"
+  else
+    case $(code) in
+      ResourceAlreadyExists*) was 'AWS is asked for more computing power, and has not answered yet' ;;
+      IllegalArgument*) asked='' && echo "  AWS takes no wish for more computing power from here. It says: $(why)" ;;
+      *) asked=no && later 'more computing power' ;;
+    esac
+  fi
+  case $asked in
+    1) no_machine "$short" 'AWS answers by mail, and does not say when. When its mail is there, say so in the chat.' ;;
+    no) no_machine "$short" "$TOMORROW" ;;
+    *) no_machine "$short" "waiting or pasting again does not help: AWS has to be asked by hand. Open
+    https://console.aws.amazon.com/support/home , then \"Create case\", \"Account and billing\", and write there:
+    My account may use only ${cores%.*} vCPU of Running On-Demand Standard instances in Mumbai (ap-south-1). Please raise it to $MANY.
+    When AWS answers by mail, say so in the chat." ;;
+  esac
 fi
 keys='' mfa=''
 read -r keys mfa <<<"$(I get-account-summary --query '[SummaryMap.AccountAccessKeysPresent,SummaryMap.AccountMFAEnabled]' 2>/dev/null || true)" || true
@@ -246,17 +290,24 @@ case $mfa in
   0) echo 'THE ROOT LOGIN HAS NO SECOND STEP. At the top right: your name, "Security credentials", "Multi-factor authentication (MFA)": assign a device.' ;;
 esac
 
-step '5: one paste at GitHub, only once'
-cat <<S
-Open this page, logged in at GitHub as the owner:
-  https://github.com/$OWNER/$NAME/settings/secrets/actions/new
-Name:    HOUSE_ACCOUNT
-Secret:  $NUMBER
-Then press "Add secret". GitHub never shows it again, to nobody. Is there one of this name already, all is done.
-And in the chat write: READY. The number is not needed there.
-S
+# ---- the end: what is left for the owner is the very last thing on the screen
 echo
-if [ $CHANGED = 0 ]; then echo 'Nothing was changed: all was so already.'; else echo "$CHANGED things were changed. The same line again would change nothing."; fi
-[ $LATER = 0 ] || echo "$LATER things AWS did not do yet (above: NOT YET). A new account may need a day: paste the same line again tomorrow. The login works without them."
-SAID=1
-printf '\nREADY %s\n' "$NUMBER"
+if [ $CHANGED = 0 ]; then echo 'Nothing was changed: all was so already.'
+else echo "$(things $CHANGED) made or changed.$([ $LATER != 0 ] || echo ' The same line again would change nothing.')"; fi
+[ $LATER = 0 ] || echo "$(things $LATER) not done by AWS yet (above: NOT YET). A new account may need a day: $TOMORROW"
+SAID=1 READY=READY
+if [ -z "$WHY" ]; then printf '\n==== READY. ONE THING IS LEFT, AT GITHUB ====\n'
+else
+  READY="READY, BUT NO MACHINE CAN START YET: $WHY"
+  printf '\n==== READY, BUT NO MACHINE CAN START YET. WHAT IS MISSING ====\n%s\n==== AND ONE THING IS LEFT, AT GITHUB: DO IT NOW ====\n' "$HOW"
+fi
+cat <<S
+(Was it done after an earlier paste? Then only number 5.)
+  1  Open this page, logged in at GitHub as the owner of the project:
+     https://github.com/$OWNER/$NAME/settings/secrets/actions/new
+  2  Name:    HOUSE_ACCOUNT
+  3  Secret:  $NUMBER
+  4  Press "Add secret". If GitHub says that this name is there already: send a photo.
+  5  Write in the chat, without the number:
+     $READY
+S
