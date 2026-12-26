@@ -6,7 +6,6 @@
 // (NetVoiceTests). And a mute, which Godot forgets at its end, is in the save: it holds after a restart until it is lifted.
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using NUnit.Framework;
 using WolfArena.Core;
 using WolfArena.Save;
@@ -17,7 +16,6 @@ namespace WolfArena.Net.Protocol.Tests.Relay
     public class NetVoiceTalkTests
     {
         FakeClock clock;
-        static object sink;
 
         [SetUp]
         public void Fresh()
@@ -240,15 +238,6 @@ namespace WolfArena.Net.Protocol.Tests.Relay
 
         // --- nothing allocated: every indicator asks every frame --------------------------------------------------------
 
-        static long Allocated(Action body, int times)
-        {
-            body();
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < times; i++)
-                body();
-            return GC.GetAllocatedBytesForCurrentThread() - before;
-        }
-
         [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void AskingTheLevelAllocatesNothing()
         {
@@ -272,25 +261,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
                 sum += v.TalkHeld ? 1.0 : 0.0;
                 sum += NetVoice.MutedThisSession("someone") ? 1.0 : 0.0;
             };
-            long probe = Allocated(() => sink = new byte[1024], 4);
-            if (probe >= 4 * 1024)
-            {
-                Assert.That(Allocated(frame, 10000), Is.EqualTo(0), "bytes allocated by 10000 frames of five indicators");
-            }
-            else
-            {
-#if UNITY_5_3_OR_NEWER
-                // Unity's Mono counts no thread's bytes: the Test Framework's GC.Alloc recorder does (it must see the 1 KB
-                // array first, else its "nothing" below would prove nothing). (Named in full: see MatchViewTests.)
-                TestContext.WriteLine("GC.GetAllocatedBytesForCurrentThread counted " + probe.ToString(CultureInfo.InvariantCulture)
-                                      + " of 4096 bytes: Unity's GC.Alloc recorder measures instead");
-                Assert.That(() => { sink = new byte[1024]; }, UnityEngine.TestTools.Constraints.Is.AllocatingGCMemory(), "Unity's GC.Alloc recorder, given a 1 KB array");
-                frame();
-                Assert.That(() => { for (int i = 0; i < 10000; i++) frame(); }, UnityEngine.TestTools.Constraints.ConstraintExtensions.AllocatingGCMemory(Is.Not), "10000 frames");
-#else
-                Assert.Fail("GC.GetAllocatedBytesForCurrentThread counted " + probe.ToString(CultureInfo.InvariantCulture) + " of 4096 bytes on this runtime");
-#endif
-            }
+            Allocations.AssertNone("10000 frames of five indicators", frame, 10000);
             Assert.That(sum, Is.GreaterThan(0.0), "(the frames asked something)");
         }
     }

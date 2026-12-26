@@ -533,7 +533,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
                 game.Settings["show_career"] = show;
                 cl.CardSig = Cloud.CardKey(cl.MyCard());
                 bool any = false;
-                NothingAllocated(() => any |= cl.CardChanged(), "frames' CardChanged() of an unverified profile");
+                Allocations.AssertNone("1000 frames' CardChanged() of an unverified profile", () => any |= cl.CardChanged(), 1000);
                 Assert.That(any, Is.False, "(the card did not change)");
             }
         }
@@ -1070,43 +1070,8 @@ namespace WolfArena.Net.Protocol.Tests.Social
             prof["deaths"] = 10L;
             p.C.CardSig = Cloud.CardKey(p.C.MyCard());
             bool any = false;
-            NothingAllocated(() => any |= p.C.CardChanged(), "frames' CardChanged()");
+            Allocations.AssertNone("1000 frames' CardChanged()", () => any |= p.C.CardChanged(), 1000);
             Assert.That(any, Is.False, "(the card did not change)");
-        }
-
-        static object sink;
-
-        /// Fails when `frame` allocates: the bytes this thread allocates over 1000 runs (dotnet), else Unity's GC.Alloc
-        /// recorder (Unity's Mono counts no thread's bytes). Either must see a 1 KB array first, else its "nothing" would
-        /// prove nothing.
-        static void NothingAllocated(Action frame, string what)
-        {
-            long probe = Allocated(() => sink = new byte[1024], 4);
-            if (probe >= 4 * 1024)
-            {
-                Assert.That(Allocated(frame, 1000), Is.EqualTo(0), "bytes allocated by 1000 " + what);
-                return;
-            }
-#if UNITY_5_3_OR_NEWER
-            // (Unity's Is named in full: NUnit's Is is this file's.)
-            TestContext.WriteLine("GC.GetAllocatedBytesForCurrentThread counted " + N(probe) + " of 4096 bytes: Unity's GC.Alloc recorder measures instead");
-            Assert.That(() => { sink = new byte[1024]; }, UnityEngine.TestTools.Constraints.Is.AllocatingGCMemory(), "Unity's GC.Alloc recorder, given a 1 KB array");
-            frame();
-            Assert.That(() => { for (int i = 0; i < 1000; i++) frame(); }, UnityEngine.TestTools.Constraints.ConstraintExtensions.AllocatingGCMemory(Is.Not),
-                "1000 " + what);
-#else
-            Assert.Fail("GC.GetAllocatedBytesForCurrentThread counted " + N(probe) + " of 4096 bytes on this runtime");
-#endif
-        }
-
-        /// The bytes this thread allocates running body `times` times, after one run to warm it up (the JIT, the statics).
-        static long Allocated(Action body, int times)
-        {
-            body();
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < times; i++)
-                body();
-            return GC.GetAllocatedBytesForCurrentThread() - before;
         }
 
         /// [C#] A Cloud made without a GameState (the relay lane's test rigs) takes no part in the cards: no card of

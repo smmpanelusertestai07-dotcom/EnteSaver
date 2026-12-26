@@ -668,18 +668,6 @@ namespace WolfArena.Net.Protocol.Tests.Match
 
         // --- zero allocations per tick -------------------------------------------------------------------------
 
-        static object sink;
-
-        /// The bytes this thread allocates running body `times` times, after one run to warm it up (the JIT, the
-        /// statics).
-        static long Allocated(Action body, int times)
-        {
-            body();
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < times; i++) body();
-            return GC.GetAllocatedBytesForCurrentThread() - before;
-        }
-
         [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void ATicksMessagesAllocateNothing()
         {
@@ -708,27 +696,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 if (MatchCodec.DecodeClient(pong, m) != MatchDecodeError.None) failures++;
                 if (MatchCodec.DecodeClient(bad, m) != MatchDecodeError.Malformed) failures++;
             };
-            // The counter counts on this runtime (else a 0 below would prove nothing).
-            long probe = Allocated(() => sink = new byte[1024], 4);
-            if (probe >= 4 * 1024)
-            {
-                Assert.That(Allocated(tick, 1000), Is.EqualTo(0), "bytes allocated by 1000 ticks' messages");
-            }
-            else
-            {
-#if UNITY_5_3_OR_NEWER
-                // Unity's Mono (its Boehm collector) counts no thread's bytes: the Test Framework's GC.Alloc recorder
-                // does, if the profiler records here at all (it must see the 1 KB array first, else its "nothing" below
-                // would prove nothing). (Unity's Is and its extension method are named in full: a `using` of their
-                // namespace would make every Is in this file ambiguous.)
-                TestContext.WriteLine("GC.GetAllocatedBytesForCurrentThread counted " + S(probe) + " of 4096 bytes: Unity's GC.Alloc recorder measures instead");
-                Assert.That(() => { sink = new byte[1024]; }, UnityEngine.TestTools.Constraints.Is.AllocatingGCMemory(), "Unity's GC.Alloc recorder, given a 1 KB array");
-                tick();
-                Assert.That(() => { for (int i = 0; i < 1000; i++) tick(); }, UnityEngine.TestTools.Constraints.ConstraintExtensions.AllocatingGCMemory(Is.Not), "1000 ticks' messages");
-#else
-                Assert.Fail("GC.GetAllocatedBytesForCurrentThread counted " + S(probe) + " of 4096 bytes on this runtime");
-#endif
-            }
+            Allocations.AssertNone("1000 ticks' messages", tick, 1000);
             Assert.That(failures, Is.EqualTo(0));
         }
     }

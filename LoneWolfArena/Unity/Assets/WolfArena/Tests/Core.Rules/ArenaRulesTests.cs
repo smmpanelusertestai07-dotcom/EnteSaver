@@ -144,14 +144,16 @@ namespace WolfArena.Core.Rules.Tests
             // _update_zone runs on every physics tick of the fight (AGENTS.txt: per-frame code allocates nothing): a team
             // arena's warning through stage 1's last 10 s, the 1 vs 1's short one, who is inside and the damage outside.
             // Allocations.AssertNone runs the ticks twice: the first makes what is made once (the JIT's work, the
-            // warning's texts); the second must allocate nothing, under dotnet and in Unity's Editor alike.
+            // warning's texts); the second must allocate nothing, under dotnet and in Unity's Editor alike (which may
+            // measure again).
             var center = new GVec3(1.5f, 0f, -2f);
             var fighter = new GVec3(19f, 0.5f, 7f);
             const double delta = 1.0 / 60.0;
-            long shown = 0, shownQuiet = 0;
+            long shown = 0, shownQuiet = 0, runs = 0;
             double hurt = 0.0;
             Allocations.AssertNone("22 s of a fight's ticks", () =>
             {
+                runs++;
                 double outside = 0.0;
                 for (int tick = 0; tick < 1320; tick++)
                 {
@@ -167,8 +169,9 @@ namespace WolfArena.Core.Rules.Tests
                     }
                 }
             });
-            Assert.That(shown, Is.EqualTo(2L * (599 + 120)), "the team arena's warning shows between 10 s and 22 s");
-            Assert.That(shownQuiet, Is.EqualTo(2L * (299 + 120)), "the 1 vs 1's between 15 s and 22 s");
+            Assert.That(runs, Is.GreaterThanOrEqualTo(2L));
+            Assert.That(shown, Is.EqualTo(runs * (599 + 120)), "the team arena's warning shows between 10 s and 22 s");
+            Assert.That(shownQuiet, Is.EqualTo(runs * (299 + 120)), "the 1 vs 1's between 15 s and 22 s");
             Assert.That(hurt, Is.GreaterThan(0.0), "the fighter outside the zone is hurt");
         }
 

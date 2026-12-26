@@ -393,10 +393,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             }
             for (int i = 0; i < 50; i++)
                 Frame();
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 1000; i++)
-                Frame();
-            Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0L), "1000 frames that wait (" + sum + ")");
+            Allocations.AssertNone("1000 frames that wait", Frame, 1000);
         }
     }
 }

@@ -23,7 +23,7 @@
     <Compile Include="$(Src)/Tests/Game/Fighters/GunClearOfBodyTests.cs" Condition="Exists('$(Src)/Tests/Game/Fighters/GunClearOfBodyTests.cs')" />
     <Compile Include="$(Src)/Tests/Game/Fighters/ReloadTests.cs" Condition="Exists('$(Src)/Tests/Game/Fighters/ReloadTests.cs')" />
     <Compile Include="$(Src)/Tests/Game/Fighters/JumpTests.cs" Condition="Exists('$(Src)/Tests/Game/Fighters/JumpTests.cs')" />
-    <Compile Include="$(Src)/Tests/Core.Rules/Character/CharacterLocomotionTests.cs" /><Compile Include="$(Src)/Tests/Core.Rules/Character/CharacterActionsTests.cs" /><Compile Include="$(Src)/Tests/Core.Rules/Allocations.cs" /><Compile Include="$(Src)/Tests/Core.Rules/Character/FallingBodyTests.cs" /><Compile Include="$(Src)/Tests/Core.Rules/Character/CharacterWeightTests.cs" />
+    <Compile Include="$(Src)/Tests/Core.Rules/Character/CharacterLocomotionTests.cs" /><Compile Include="$(Src)/Tests/Core.Rules/Character/CharacterActionsTests.cs" /><Compile Include="$(Src)/Tests/Core/Allocations.cs" Condition="Exists('$(Src)/Tests/Core/Allocations.cs')" /><Compile Include="$(Src)/Tests/Core.Rules/Allocations.cs" Condition="Exists('$(Src)/Tests/Core.Rules/Allocations.cs')" /><Compile Include="$(Src)/Tests/Core.Rules/Character/FallingBodyTests.cs" /><Compile Include="$(Src)/Tests/Core.Rules/Character/CharacterWeightTests.cs" />
     <Compile Include="$(Src)/Tests/Game/Fighters/BodyFrameTests.cs" Condition="Exists('$(Src)/Tests/Game/Fighters/BodyFrameTests.cs')" />
   </ItemGroup>
   <ItemGroup>

@@ -1615,18 +1615,6 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
         // F3 of the review: the JOIN page's frame (its timeout walk of the list) and a match's frames allocate nothing a
         // frame (Tools/AGENTS.txt: per-frame code allocates nothing).
 
-        static object sink;
-
-        /// Bytes allocated on this thread by `times` runs of `body` after one run.
-        static long Allocated(Action body, int times)
-        {
-            body();
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < times; i++)
-                body();
-            return GC.GetAllocatedBytesForCurrentThread() - before;
-        }
-
         /// A beacon of a host the test makes up: a beacon carries no signature, its id is the hash of the key text it
         /// carries (all ReadBeacon checks, with the text's form: Cloud.KeyTextOk), so the guest's key text with one of its
         /// lines changed stands in for the key. `lw`: its protocol (another: UPDATE NEEDED).
@@ -1669,23 +1657,7 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
                 clock.TicksUs += 1000;
                 guest.Process(0.001);
             };
-            long probe = Allocated(() => sink = new byte[1024], 4);
-            if (probe >= 4 * 1024)
-            {
-                Assert.That(Allocated(frame, 100), Is.EqualTo(0), "bytes allocated by 100 frames of a JOIN page that lists three hosts");
-            }
-            else
-            {
-#if UNITY_5_3_OR_NEWER
-                // Unity's Mono counts no thread's bytes: the Test Framework's GC.Alloc recorder does (MatchOwnFighterTests).
-                TestContext.WriteLine("GC.GetAllocatedBytesForCurrentThread counted " + GV.Str(probe) + " of 4096 bytes: Unity's GC.Alloc recorder measures instead");
-                Assert.That(() => { sink = new byte[1024]; }, UnityEngine.TestTools.Constraints.Is.AllocatingGCMemory(), "Unity's GC.Alloc recorder, given a 1 KB array");
-                frame();
-                Assert.That(() => { for (int i = 0; i < 100; i++) frame(); }, UnityEngine.TestTools.Constraints.ConstraintExtensions.AllocatingGCMemory(Is.Not), "100 frames");
-#else
-                Assert.Fail("GC.GetAllocatedBytesForCurrentThread counted " + GV.Str(probe) + " of 4096 bytes on this runtime");
-#endif
-            }
+            Allocations.AssertNone("100 frames of a JOIN page that lists three hosts", frame, 100);
             Assert.That(guest.Hosts.Count, Is.EqualTo(3), "none timed out");
             Assert.That(hostsChanged, Is.EqualTo(3));
             Run(Lan.HOST_TIMEOUT_MS / 1000.0, guest);
