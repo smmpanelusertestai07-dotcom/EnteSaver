@@ -68,13 +68,13 @@ namespace WolfArena.UI.Tests
             Assert.That(game.EmoteWheelNow()[3], Is.EqualTo(Emotes.Laugh), "a finger that slid off it lays nothing");
         }
 
-        static bool Dotted(Lobby view, Wardrobe w, int emote) => Draws(view, w.Items[emote], "draw_circle");
+        static bool Dotted(Lobby view, Wardrobe w, int emote) => Draws(view, w.Items[emote], "draw_circle") > 0;
 
-        static bool Draws(Lobby view, UiButton b, string op)
+        static int Draws(Lobby view, UiButton b, string op)
         {
             var ci = new RecordingCanvas { Size = new Vector2(123f, 126f) };
             view.CanvasOf(b).DrawTo(ci);
-            return ci.Calls.Any(c => c.Op == op);
+            return ci.Calls.Count(c => c.Op == op);
         }
 
         [Test]
@@ -85,8 +85,8 @@ namespace WolfArena.UI.Tests
             Wardrobe w = Wardrobe.Of(view);
             w.ShowKind("emotes");
             UiButton row = w.Layer.Q<UiButton>("EmoteAfterWin");
-            bool Ticked() => Draws(view, row, "draw_polyline");
-            bool Cornered(int e) => Draws(view, w.Items[e], "draw_colored_polygon");
+            bool Ticked() => Draws(view, row, "draw_polyline") > 0;
+            bool Cornered(int e) => Draws(view, w.Items[e], "draw_colored_polygon") > 1;      // (the card itself is one)
             w.Items[Emotes.Dhol].EmitPressed();
             Assert.That(Ticked(), Is.False);
             Assert.That(Cornered(Emotes.Champion), Is.True, "the game's own choice");
