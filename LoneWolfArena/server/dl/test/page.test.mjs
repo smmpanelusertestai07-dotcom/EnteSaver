@@ -596,9 +596,12 @@ describe('the public release: a build newer than every one of the old game', () 
     const dir = new URL('Unity/Assets/WolfArena/Scripts/', GAME);
     const says = readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.cs'))
       .flatMap((f) => [...readFileSync(new URL(f, dir), 'utf8').matchAll(/"([^"\n]*)"/g)].map((x) => x[1])).join('\n');
-    for (const name of ['LONE WOLF', 'TRAINING GROUND', 'DUEL', 'DUO', 'SQUAD', 'SHIELD WALL', 'FRAG', 'MEDKIT', 'SAFE ZONE', 'WARDROBE', 'NAME CARD', 'VICTORY!']) {
+    for (const name of ['LONE WOLF', 'TRAINING GROUND', 'DUEL', 'DUO', 'SQUAD', 'SHIELD WALL', 'FRAG', 'MEDKIT', 'THE FLOOD', 'WARDROBE', 'NAME CARD', 'VICTORY!']) {
       assert.ok(w.includes(name) && says.includes(name), name);
     }
+    // (its zone is the water: the old game's word for it is on the old game's page alone)
+    assert.doesNotMatch(w, /SAFE ZONE/i);
+    assert.match(words(at('1.14.1')), /while the SAFE ZONE closes in/);
     // the old game's page is as it was
     assert.match(words(at('1.14.1')), /PLAY WITHOUT INTERNET[^]*Android 7\.0 or newer/);
   });
