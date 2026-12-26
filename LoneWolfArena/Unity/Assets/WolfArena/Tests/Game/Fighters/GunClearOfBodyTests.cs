@@ -325,6 +325,45 @@ namespace WolfArena.Game.Tests
             }
         }
 
+        // the way up to the shoulder and down again, and running on with it low, while he looks up or down
+        [TestCaseSource(nameof(Guns))]
+        public void RaisedAndLoweredWhileHeLooksUpAndDownItIsOutsideHim(string gun)
+        {
+            float run = 0.85f * (float)FighterMotion.RUN_SPEED;
+            m.SetLoadout(gun);
+            foreach ((string name, Action go) in new (string, Action)[]
+            {
+                ("standing", () => Goes(0f, 0f)), ("running", () => Goes(0f, run)), ("running to his right", () => Goes(run, 0f)),
+                ("running to his left", () => Goes(-run, 0f)), ("running ahead to his right", () => Goes(run * 0.7f, run * 0.7f)),
+                ("crouching", () => Goes(0f, 0f, Stance.Crouch)),
+            })
+            {
+                go();
+                foreach (float degrees in new[] { -50f, -30f, 30f, 50f })
+                {
+                    string how = $"{name}, looking {Mathf.Abs(degrees):0} degrees {(degrees < 0f ? "down" : "up")}";
+                    pitch = degrees * Mathf.Deg2Rad;
+                    aiming = false;
+                    Frames(0.8);
+                    for (int time = 0; time < 3; time++)            // (at three moments of his stride)
+                    {
+                        aiming = true;
+                        for (int i = 0; i < 20 + 11 * time; i++)
+                        {
+                            Frame();
+                            Outside(how + ", the gun goes up");
+                        }
+                        aiming = false;
+                        for (int i = 0; i < 70; i++)                // (more than a stride)
+                        {
+                            Frame();
+                            Outside(how + ", the gun goes down");
+                        }
+                    }
+                }
+            }
+        }
+
         [TestCaseSource(nameof(Guns))]
         public void WhileHeLoadsItItIsOutsideHim(string gun)
         {

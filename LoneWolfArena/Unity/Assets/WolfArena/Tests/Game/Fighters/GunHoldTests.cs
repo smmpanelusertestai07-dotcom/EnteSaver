@@ -166,14 +166,11 @@ namespace WolfArena.Game.Tests
             }
         }
 
-        // whoever plays looks at his own man from behind, over his right shoulder (PlayerCamera): the gun that hangs low lies at the
-        // man's right side with nothing of him before it, from its butt to its muzzle 20 cm of the picture and more (measured where
-        // the man stands), and it stays away from the crosshair
-        [TestCaseSource(nameof(LongGuns))]
-        public void HisOwnPlayerSeesTheLowGunAtTheMansRightSide(string gun)
+        // how much of the gun lies open to the player, who looks at his own man from behind over his right shoulder (PlayerCamera), with
+        // his eye at `height`: from its butt to its muzzle, right of the man's back and with nothing of him before it (m of the
+        // picture, measured where the man stands); and how near it comes to the crosshair (tangent of the angle)
+        float Seen(float height, out float nearest)
         {
-            m.SetLoadout(gun);
-            Frames(Poses[0], 150);
             var baked = new Mesh();
             m.BodyRenderer.BakeMesh(baked, true);
             var skin = new GameObject("skin").AddComponent<MeshCollider>();
@@ -182,9 +179,10 @@ namespace WolfArena.Game.Tests
                 skin.transform.SetPositionAndRotation(m.BodyRenderer.transform.position, m.BodyRenderer.transform.rotation);
                 skin.sharedMesh = baked;
                 Physics.SyncTransforms();
-                var eye = new Vector3(PlayerCamera.CAM_SHOULDER, PlayerCamera.CAM_HEIGHT, -PlayerCamera.CAM_DIST);
+                var eye = new Vector3(PlayerCamera.CAM_SHOULDER, height, -PlayerCamera.CAM_DIST);
                 Vector3 back = m.BonePosition("spine3") - eye, butt = new Vector3(0f, m.Shape.ButtY + m.Shape.ButtHalf, -m.Shape.ButtBack);
-                float seen = 0f, nearest = float.MaxValue;
+                float seen = 0f;
+                nearest = float.MaxValue;
                 Vector2 last = default;
                 bool open = false;
                 const int Steps = 40;
@@ -199,13 +197,61 @@ namespace WolfArena.Game.Tests
                     last = at;
                     open = free;
                 }
-                Assert.That(seen, Is.GreaterThan(0.2f), gun + ": of it in the open, at his right side (m)");
-                Assert.That(nearest, Is.GreaterThan(0.1f), gun + ": away from the crosshair (tangent of the angle; the picture's edge is at 0.58)");
+                return seen;
             }
             finally
             {
                 Object.DestroyImmediate(skin.gameObject);
                 Object.DestroyImmediate(baked);
+            }
+        }
+
+        // the height of his eye: as the camera stands from the hip, and at the man's own eyes
+        static readonly float[] Eyes = { PlayerCamera.CAM_HEIGHT + PlayerCamera.CAM_RAISE, PlayerCamera.CAM_HEIGHT };
+
+        // the gun that hangs low lies at the man's right side in the open, 20 cm of it and more, at every moment of his breath, and
+        // it stays away from the crosshair
+        [TestCaseSource(nameof(LongGuns))]
+        public void HisOwnPlayerSeesTheLowGunAtTheMansRightSide(string gun)
+        {
+            m.SetLoadout(gun);
+            Frames(Poses[0], 150);
+            for (int moment = 0; moment < 8; moment++)
+            {
+                foreach (float eye in Eyes)
+                {
+                    Assert.That(Seen(eye, out float nearest), Is.GreaterThan(0.2f), $"{gun}, moment {moment}, from {eye:0.00} m: of it in the open, at his right side (m)");
+                    Assert.That(nearest, Is.GreaterThan(0.1f), gun + ": away from the crosshair (tangent of the angle; the picture's edge is at 0.58)");
+                }
+                Frames(Poses[0], 25);
+            }
+        }
+
+        // running to a side in a fight he does not lose it behind the man either: 8 cm of it are in the open over a stride, and to
+        // the man's right, where his arm hangs, at every moment of it
+        [TestCaseSource(nameof(LongGuns))]
+        public void RunningToASideHisOwnPlayerStillSeesTheLowGun(string gun)
+        {
+            const int Moments = 12;
+            m.SetLoadout(gun);
+            foreach (int side in new[] { 1, -1 })
+            {
+                var run = new Pose("", side * (float)FighterMotion.RUN_SPEED, 0f);
+                Frames(run, 150);
+                var all = new float[Eyes.Length];
+                for (int moment = 0; moment < Moments; moment++)
+                {
+                    for (int i = 0; i < Eyes.Length; i++)
+                    {
+                        float seen = Seen(Eyes[i], out _);
+                        all[i] += seen / Moments;
+                        if (side > 0)
+                            Assert.That(seen, Is.GreaterThan(0.08f), $"{gun}, to his right, moment {moment}, from {Eyes[i]:0.00} m: of it in the open (m)");
+                    }
+                    Frames(run, 5);
+                }
+                for (int i = 0; i < Eyes.Length; i++)
+                    Assert.That(all[i], Is.GreaterThan(0.08f), $"{gun}, to his {(side > 0 ? "right" : "left")}, from {Eyes[i]:0.00} m: of it in the open over a stride (m)");
             }
         }
 
