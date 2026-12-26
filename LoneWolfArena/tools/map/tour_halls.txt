@@ -1,0 +1,164 @@
+# the plan of the pictures of both halls at all four levels (uwrun shot <Unity folder> Lobby <out folder>, this file as the plan)
+wait 1.0
+# ---------------- CARGO CAGE
+scene Arena 1 0
+level 2
+frames 8
+snap C2_start
+quiet
+frames 30
+ground -25 0 0
+frames 20
+snap C2_west
+info C2_west
+ground 25 0 180
+frames 20
+snap C2_east
+info C2_east
+ground -18.5 3 0
+frames 10
+turn 0 16
+frames 6
+snap C2_crane
+ground -20 8.6 -14
+frames 12
+snap C2_way
+info C2_way
+ground 0 0 90 2.75
+frames 12
+where
+ground -5.2 0 0 2.75
+frames 14
+where
+snap C2_roof
+wear bot shadow
+ground 19 -6.4 180
+frames 10
+front bot 9 1.0
+frames 12
+snap C2_bot9
+level 0
+frames 6
+snap C0_bot9
+ground -25 0 0
+frames 20
+snap C0_west
+info C0_west
+ground 25 0 180
+frames 20
+snap C0_east
+info C0_east
+ground -18.5 3 0
+frames 10
+turn 0 16
+frames 6
+snap C0_crane
+ground -20 8.6 -14
+frames 12
+snap C0_way
+level 1
+frames 6
+ground -25 0 0
+frames 20
+snap C1_west
+info C1_west
+level 3
+frames 6
+snap C3_west
+info C3_west
+ground -20 8.6 -14
+frames 12
+snap C3_way
+# ---------------- COACH SHED
+scene Arena 2 0
+level 2
+frames 8
+snap S2_start
+quiet
+frames 30
+ground -25.2 12 0
+frames 20
+snap S2_startA
+info S2_startA
+ground 25.2 -12 180
+frames 20
+snap S2_startB
+ground -25.2 12 -40
+frames 14
+snap S2_room
+ground -3 -9.5 160
+frames 14
+snap S2_end
+info S2_end
+ground -7.5 -7 -14
+frames 14
+snap S2_north
+ground -25.2 12 0
+bare 1
+cam -20.5 3.9 10.5 -3 1.9 -3.5 64
+frames 6
+snap S2_hall
+cam -21 3.2 2.5 -4 2.6 -6 66
+frames 4
+snap S2_hall2
+cam -12.5 3.6 12.2 -20 3.4 -6 70
+frames 4
+snap S2_hall3
+cam off
+bare 0
+frames 4
+wear bot default
+ground -9 -10.5 180
+frames 10
+front bot 10 0.8
+frames 12
+snap S2_bot10
+wear bot shadow
+frames 6
+snap S2_bot10_shadow
+wear bot m_garaj
+frames 6
+snap S2_bot10_garaj
+ground 5 -11.5 180
+frames 10
+front bot 24 0.8
+frames 12
+snap S2_bot24_garaj
+wear bot shadow
+frames 6
+snap S2_bot24_shadow
+level 0
+frames 6
+snap S0_bot24_shadow
+wear bot default
+frames 6
+snap S0_bot24
+ground -9 -10.5 180
+frames 10
+front bot 10 0.8
+frames 12
+snap S0_bot10
+ground -25.2 12 0
+frames 20
+snap S0_startA
+info S0_startA
+ground -3 -9.5 160
+frames 14
+snap S0_end
+info S0_end
+ground -7.5 -7 -14
+frames 14
+snap S0_north
+level 1
+frames 6
+ground -25.2 12 0
+frames 20
+snap S1_startA
+info S1_startA
+level 3
+frames 6
+snap S3_startA
+info S3_startA
+ground -3 -9.5 160
+frames 14
+snap S3_end
