@@ -3,25 +3,29 @@
 # the provider, CloudShell. It may be pasted again at any time: what is there is left alone, what is missing is made, and
 # it says again how the machine is. For tests, on the provider's Free plan.
 #
-#   aws.sh up --api <https address> [--size large|small|tiny] [--host <name>] [--name a1] [--paid]
+#   aws.sh up --api <https address> [--hours N | --no-clock] [--size large|small|tiny] [--commit <hash>] [--host <name>] [--name a1] [--paid]
 #   aws.sh look [--name a1]      only says how the machine is, and what it costs
-#   aws.sh again [--name a1] [--paid]     starts it anew when it hangs
-#   aws.sh away [--name a1]      takes back all that up has made
+#   aws.sh again [--name a1] [--now] [--paid]     switched off and on: one that hangs, or whose time is nearly over
+#   aws.sh off [--name a1] [--now]      switched off; its address, its keys and its disk stay, and cost a little
+#   aws.sh away [--name a1] [--now]     takes back all that up has made
+#   aws.sh guard                 switches off every machine of ours that is past its clock (job.sh asks it every hour)
 #
 # up makes, in Mumbai and nowhere else: a group of rules where only 80 and 443 come in, a fixed address, and one machine
 # that has no right in the account. Each carries the tag wolf-house=<name>, and nothing without that tag is ever changed
 # or taken away. The start text of the machine is start.sh of the same commit: nothing in it is secret, and no key is
-# made here. On an account that can be charged it stops, unless --paid is said. It never touches organizations, support
-# plans, bills, users or keys: some of these end the Free plan for good.
+# made here. The match server is that of the commit in app.txt, and of no other place, unless --commit is said.
+# A machine switches ITSELF off (not away) N hours after each start, 6 without a word; --no-clock is for the one machine
+# that real players use, and for no other. off, again and away stop while somebody plays there; --now does it all the same.
+# On an account that can be charged it stops, and also when AWS does not say which plan it is or how much credit is left,
+# unless --paid is said. It never touches organizations, support plans, bills, users or keys: some of these end the Free
+# plan for good.
 # Its last line is for the chat: the machine's address, size and zone, nothing secret.
 set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-REGION=ap-south-1
-unset LC_ALL
-export LC_NUMERIC=C LC_COLLATE=C
-export AWS_PAGER='' AWS_CLI_AUTO_PROMPT=off AWS_CLI_ERROR_FORMAT=legacy AWS_RETRY_MODE=standard AWS_MAX_ATTEMPTS=5
+# shellcheck source=cloud.sh
+. "$HERE/cloud.sh"
 
-DOING='' NAME=a1 HOST='' API='' SIZED=large PAID='' ZONE='' SIZE='' STEP='the start' SAID='' NOTE='' MORE='' NOW_LEFT=''
+DOING='' NAME=a1 HOST='' API='' SIZED=large PAID='' COMMIT='' HOURS='' NOCLOCK='' ATONCE='' ZONE='' SIZE='' SAID='' MORE=''
 T=$(mktemp -d)
 bye() {
   local c=$?
@@ -35,23 +39,9 @@ by_a_key() { # Ctrl+C, or the window is closed
   }
   exit 130
 }
-clean() { # what comes in, without a mail address, the account's number, a key or anybody's name
-  sed -E 's/arn:aws[^ ]*/<who>/g; s/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/<mail>/g; s/ *[Ee]ncoded authorization failure message:.*//
-    s/(AKIA|ASIA|AIDA|AROA)[A-Z0-9]{8,}/<key>/g; s/[0-9]{4}-[0-9]{4}-[0-9]{4}/<number>/g; s/[0-9]{9,}/<number>/g'
-}
 end() { # <how it is>: the last line, the same form whatever happened
   SAID=1
   printf '\n==== SEND THIS LINE TO THE CHAT ====\nHOUSE %s %s %s %s %s\n' "$NAME" "${HOST:--}" "${SIZE:--}" "${ZONE:--}" "$(clean <<<"$1")"
-}
-stop() { # <why>, <what to do>
-  printf '\nIt stops here: %s\n' "$1"
-  [ -z "${2:-}" ] || echo "$2"
-  end "STOPPED at: $STEP: $1"
-  exit 1
-}
-step() {
-  STEP=$1
-  printf '\n%s\n' "$1"
 }
 usage() {
   printf 'The line did not arrive whole. Nothing was made. Paste it once more, only once, and then press Enter.\n\naws.sh: %s\n' "$1" >&2
@@ -66,29 +56,32 @@ trap by_a_key INT TERM HUP
 DOING=${1:-}
 [ $# = 0 ] || shift
 while [ $# -gt 0 ]; do
-  if [ "$1" = --paid ]; then
-    PAID=1
-    shift
-    continue
-  fi
+  case $1 in
+    --paid) PAID=1 && shift && continue ;;
+    --now) ATONCE=1 && shift && continue ;;
+    --no-clock) NOCLOCK=1 && shift && continue ;;
+  esac
   [ $# -ge 2 ] || usage "what is $1 alone?"
   case $1 in
-    --api) API=$2 ;; --size) SIZED=$2 ;; --host) HOST=$2 ;; --name) NAME=$2 ;;
+    --api) API=$2 ;; --size) SIZED=$2 ;; --host) HOST=$2 ;; --name) NAME=$2 ;; --hours) HOURS=$2 ;; --commit) COMMIT=$2 ;;
     *) usage "what is $1?" ;;
   esac
   shift 2
 done
 form() { [[ $2 =~ $3 ]] || usage "$1 has not the form it should have"; }
-case $DOING in up | look | again | away) ;; *) usage 'up, look, again or away?' ;; esac
+case $DOING in up | look | again | off | away | guard) ;; *) usage 'up, look, again, off, away or guard?' ;; esac
 form --name "$NAME" '^[a-z][a-z0-9-]{0,28}[a-z0-9]$'
 form --size "$SIZED" '^(large|small|tiny)$'
 form --host "$HOST" '^(([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]*[a-z0-9])?)?$'
+form --commit "$COMMIT" '^([0-9a-f]{40})?$'
+form --hours "$HOURS" '^([1-9]|[1-6][0-9]|7[0-2])?$'
+[ -z "$HOURS" ] || [ -z "$NOCLOCK" ] || usage '--hours and --no-clock: which one?'
+[ -n "$HOURS$NOCLOCK" ] || HOURS=6
 if [ "$DOING" = up ]; then form --api "$API" '^https://[a-z0-9.-]+$'; fi
 # (what the Free plan may have, the best first. Two processors each; 4, 8 and 2 GB of memory, the tiny one 1 GB)
 case $SIZED in large) KINDS=(c7i-flex.large m7i-flex.large t3.small) ;; small) KINDS=(t3.small) ;; tiny) KINDS=(t3.micro) ;; esac
 
-# ---- asking the provider, and what its refusals mean
-A() { aws "$@" --region "$REGION" --output text </dev/null; }
+# ---- asking AWS (cloud.sh)
 E() { A ec2 "$@"; }
 ask() { # <ec2 ...>: the answer is in GOT, a refusal ends it all
   GOT=$(E "$@" 2>"$T/err") || refused "$NOW_LEFT"
@@ -102,105 +95,21 @@ soon() { # <ec2 ...>: what was made a moment ago is not seen everywhere at once 
   done
   return 1
 }
-nap() { sleep "${PAUSE:-$1}"; }
-code() { # the provider's own word for its refusal
-  local c
-  c=$(sed -nE 's/.*An error occurred \(([A-Za-z0-9._-]+)\).*/\1/p' "$T/err" | sed -n 1p)
-  if [ -z "$c" ] && grep -qiE 'locate credentials|retrieving credentials|refresh.*credentials' "$T/err"; then c=NoCredentials; fi
-  if [ -z "$c" ] && grep -qiE 'could not connect|failed to connect|timeout|timed out|connection was closed|connection broken' "$T/err"; then c=NoAnswer; fi
-  echo "${c:-Unknown}"
-}
-why() { # the provider's own words, in one line
-  sed -nE 's/^aws: \[ERROR\]: //; s/^An error occurred \([^)]*\) when calling the [^ ]+ operation( \(reached max retries: [0-9]+\))?: //; /[A-Za-z]/p' "$T/err" | tr '\n' ' ' | clean | cut -c 1-240
-}
-meaning() { # <the word>: WHAT it means, and what to do NOW
-  local mail='Look at your mail, and in its spam: does AWS ask for something, or say that the card was not accepted? Do that first.' later='Then paste the same line again.' login='Close this shell. Load the page anew, log in, open CloudShell, and paste the same line again.'
-  case $1 in
-    PendingVerification)
-      WHAT='AWS is still checking the new account'
-      NOW="It is not your fault. $mail Else wait 4 hours. $later" ;;
-    OptInRequired | SubscriptionRequired*)
-      WHAT='AWS has not switched the machines on for this account yet'
-      NOW="It is not your fault. $mail Else: a new account may need a day until all of it works. Wait 4 hours. $later" ;;
-    Blocked | AccountDisabled | AccountProblem)
-      WHAT='AWS has blocked the account'
-      NOW='Paste nothing more. Look at your mail, and in its spam, for one from AWS. Send the line: we tell you what to write to AWS.' ;;
-    VcpuLimitExceeded | InstanceLimitExceeded)
-      WHAT='AWS lets this account use too few processors'
-      NOW='New accounts often start so. Waiting alone does not help. Send the line: we tell you where to ask AWS for more.' ;;
-    InsufficientInstanceCapacity)
-      WHAT='AWS has no free machine of this kind in Mumbai now'
-      NOW="It is not your fault. Wait 1 hour. $later" ;;
-    Unsupported | UnsupportedOperation)
-      WHAT='AWS does not have this kind of machine there'
-      NOW='Send the line: we give you another one.' ;;
-    InvalidParameterCombination)
-      if grep -qi 'free tier' "$T/err"; then WHAT='the Free plan does not allow this kind of machine'; else WHAT='AWS does not take our order as it is'; fi
-      NOW='It is not your fault. Send the line: we give you another one.' ;;
-    UnauthorizedOperation | AccessDenied* | NotAuthorized)
-      if grep -qi 'service control policy' "$T/err"; then
-        WHAT='a rule that AWS has set for this account forbids it: this Region, or this service'
-        NOW='It is not your fault, and waiting does not help. Change nothing in the account. Send the line.'
-      else
-        WHAT='this login may not do this'
-        NOW='Did you log in with the mail address that opened the account? If not, do that. If yes, the account may be too new: wait 4 hours. Then paste the same line again.'
-      fi ;;
-    AuthFailure)
-      WHAT='AWS does not accept this login, or the account is not ready for machines yet'
-      NOW="$mail Else: $login The same again? Then wait 4 hours." ;;
-    ExpiredToken* | RequestExpired | InvalidClientTokenId | UnrecognizedClient* | MissingAuthenticationToken | NoCredentials)
-      WHAT='the login of this shell is over'
-      NOW="$login" ;;
-    RequestLimitExceeded | Throttling* | TooManyRequests* | BandwidthLimitExceeded)
-      WHAT='AWS was asked too often in a short time'
-      NOW="Wait 10 minutes. $later" ;;
-    AddressLimitExceeded)
-      WHAT='this account has as many addresses as it may have'
-      NOW='Send the line: we look at which of them can go.' ;;
-    IdempotentParameterMismatch | IdempotentInstanceTerminated)
-      WHAT='another window is making this machine just now'
-      NOW="Close the other window. Wait 5 minutes. $later" ;;
-    InvalidGroup.Duplicate)
-      WHAT="there is a group house-$NAME that this line has not made"
-      NOW='Send the line.' ;;
-    DependencyViolation)
-      WHAT='something in the account still uses the group of rules'
-      NOW="Wait 10 minutes. $later The same again? Send the line." ;;
-    *.NotFound)
-      WHAT='AWS does not see yet what it has just made'
-      NOW="Wait 5 minutes. $later The same again? Send the line." ;;
-    ServiceUnavailable | Unavailable | InternalError | InternalFailure | InternalServer* | NoAnswer)
-      WHAT='AWS does not answer now'
-      NOW="Wait 10 minutes. $later" ;;
-    *)
-      WHAT='AWS refuses it, and I do not know this answer'
-      NOW='Send the line.' ;;
-  esac
-}
-refused() { # <what is left of what was made>: ends with one plain sentence, and the provider's word for the chat
-  local c w
-  c=$(code) w=$(why)
-  meaning "$c"
-  printf '\nIt stops here: %s\n%s\n' "$WHAT" "$NOW"
-  [ -z "$1" ] || echo "$1"
-  end "STOPPED at: $STEP: $c: $WHAT. AWS says: ${w:-nothing}"
-  exit 1
-}
-
 # ---- what is ours: all of it carries this tag
 MINE="Name=tag:wolf-house,Values=$NAME"
-tag() { echo "ResourceType=$1,Tags=[{Key=wolf-house,Value=$NAME},{Key=Name,Value=house-$NAME}]"; }
+tag() { echo "ResourceType=$1,Tags=[{Key=wolf-house,Value=$NAME},{Key=Name,Value=house-$NAME}${2:-}]"; }
 LIVE='Name=instance-state-name,Values=pending,running,stopping,stopped'
-ID='' RUNS='' ALLOC='' IP='' ON='' ADDRESSES=0
+# (CLOCK: after how many hours it switches itself off, none, or None when no tag says it)
+ID='' RUNS='' BORN='' CLOCK='' ALLOC='' IP='' ON='' ADDRESSES=0
 ours() { # our machine and our address, as long as there is one: more than one of a kind is said, for each costs
-  ask describe-instances --filters "$MINE" "$LIVE" --query 'Reservations[].Instances[].[InstanceId,InstanceType,Placement.AvailabilityZone,State.Name]'
+  ask describe-instances --filters "$MINE" "$LIVE" --query "Reservations[].Instances[].[InstanceId,InstanceType,Placement.AvailabilityZone,State.Name,LaunchTime,Tags[?Key=='wolf-house-hours'].Value|[0]]"
   sort <<<"$GOT" | sed '/^$/d' >"$T/machines"
   find_address
-  ID='' RUNS=''
+  ID='' RUNS='' BORN='' CLOCK=''
   # (the one that has the address, else the first one)
   local one n
   one=$(awk 'NR == FNR {on[$3]; next} $1 in on {print; exit}' "$T/addresses" "$T/machines")
-  read -r ID SIZE ZONE RUNS <<<"${one:-$(sed -n 1p "$T/machines")}" || true
+  read -r ID SIZE ZONE RUNS BORN CLOCK <<<"${one:-$(sed -n 1p "$T/machines")}" || true
   [ -z "$ID" ] || ! grep -qF -- "$ID" "$T/addresses" || read -r ALLOC IP ON <<<"$(grep -F -- "$ID" "$T/addresses")"
   n=$(wc -l <"$T/machines")
   if [ "$n" -gt 1 ]; then
@@ -230,68 +139,89 @@ look_at() { # how one machine is, and why, in RUNS and WHY: nothing as long as A
   fi
   read -r RUNS WHY <<<"$GOT" || true
 }
-until_it_is() { # <state>: waits for it, five minutes at most
-  local i start=$SECONDS
-  for ((i = 0; i < 60 && SECONDS - start < 300; i++)); do
+until_it_is() { # <state> [<seconds>]: waits for it, five minutes at most
+  local i start=$SECONDS most=${2:-300}
+  for ((i = 0; i < most / 5 && SECONDS - start < most; i++)); do
     look_at
     [ "$RUNS" != "$1" ] || return 0
     case $RUNS in shutting-down | terminated) echo "${WHY:-no reason is told}" >"$T/err" && return 1 ;; esac
     nap 5
   done
-  echo "after five minutes it is still ${RUNS:-unknown}" >"$T/err"
+  echo "after $((most / 60)) minutes it is still ${RUNS:-unknown}" >"$T/err"
   return 1
 }
 switched_on() { # a machine that is off, or on its way there
   NOW_LEFT='The machine and its address are there, and cost. The same line again goes on.'
-  if [ "$RUNS" = stopping ]; then until_it_is stopped || stop "the machine does not switch off: $(why)" 'Wait 10 minutes. Then paste the same line again.'; fi
+  if [ "$RUNS" = stopping ]; then until_it_is stopped 600 || stop "the machine does not switch off: $(why)" 'Wait 10 minutes. Then paste the same line again.'; fi
   E start-instances --instance-ids "$ID" >/dev/null 2>"$T/err" || refused 'The machine is there, and is off. Its address and its disk cost a little.'
   until_it_is running || stop "the machine does not start: $(why)" 'Send the line.'
+  BORN=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+}
+
+stops() { # <id ...>: told to switch off, and off. (A system that hangs is given some minutes by AWS, and is then cut off)
+  local what=$ID
+  E stop-instances --instance-ids "$@" >/dev/null 2>"$T/err" || refused 'The machine runs on, and costs.'
+  for ID in "$@"; do until_it_is stopped 600 || stop "the machine does not switch off: $(why)" 'It may still run, and cost. Wait 10 minutes. Then paste the same line again.'; done
+  ID=$what
+}
+when() { date -u -d "@$1" '+%d %b %H:%M UTC'; }
+own_clock() { # <when it was started> <its tag>: when it switches itself off, in unix seconds; nothing when it has no clock
+  local s
+  s=$(date -u -d "$1" +%s 2>/dev/null) || return 0
+  if [[ $2 =~ ^[1-9][0-9]?$ ]]; then echo $((s + $2 * 3600)); fi
+}
+clock() { # says it
+  local end
+  end=$(own_clock "$BORN" "$CLOCK")
+  if [ -n "$end" ] && [ "$RUNS" = running ]; then echo "It switches itself off at $(when "$end"), $CLOCK hours after its start. The word again gives it $CLOCK hours more."
+  elif [ "$RUNS" = running ]; then echo 'IT HAS NO CLOCK: it runs, and costs, until somebody switches it off.'; fi
+}
+
+# ---- does anybody play there? It says it itself (/house/idle, keeper.mjs), as long as its front is up
+hears() { curl -fsS -m 5 -o "$T/heard" "$1" 2>/dev/null; }
+nobody_plays() { # yes when it says so, and when nothing at all answers there: then nobody can. WHY else
+  local i
+  WHY='somebody plays on it now, or a result still waits there'
+  for ((i = 0; i < 3; i++)); do
+    [ $i = 0 ] || nap 5
+    if [ -n "$HOST" ]; then
+      if { hears "https://$HOST/house/idle" || hears "http://$HOST/house/idle"; } && grep -q '^idle' "$T/heard"; then return 0; fi
+      if box || { hears "http://$HOST/house/box" && grep -q '"state"' "$T/heard"; }; then return 1; fi
+    fi
+  done
+  # (an order may have given it another name since: then something answers at its address, and it is not known what it does)
+  if [ -n "$IP" ] && curl -sS -m 5 -o /dev/null "http://$IP/" 2>/dev/null; then WHY='something answers there, and does not say whether anybody plays (another name? --host)' && return 1; fi
+}
+in_peace() { # <what stays as it is>: stops here while somebody plays, unless --now
+  [ "$RUNS" = running ] && [ -z "$ATONCE" ] || return 0
+  nobody_plays || stop "$WHY" "$1 Wait until the match is over. With --now at the end of the line it is done all the same, and the match ends."
 }
 
 # ---- the plan, and the money (list prices in Mumbai, in US dollars, read on 25 Dec 2026)
-PLAN='' ENDS='' LEFT='' UNTIL=''
-plan() { # FREE, PAID, or nothing: the question is refused. (Its service answers in one region only, for all of them)
-  local i
-  GOT='' PLAN='' ENDS='' LEFT='' UNTIL=''
-  for i in 1 2 3; do
-    ! GOT=$(aws freetier get-account-plan-state --region us-east-1 --output text \
-      --query '[accountPlanType,accountPlanStatus,accountPlanRemainingCredits.amount,accountPlanExpirationDate]' 2>"$T/err" </dev/null) || break
-    # (a service that is only busy may know it a moment later, and PAID must not slip through)
-    case $(code) in Throttling* | TooManyRequests* | Internal* | *Unavailable | NoAnswer) [ "$i" = 3 ] || nap 5 ;; *) break ;; esac
-  done
-  read -r PLAN ENDS LEFT UNTIL <<<"$GOT" || true
-  [[ $LEFT =~ ^[0-9]+(\.[0-9]+)?$ ]] || LEFT=''
-  [[ $UNTIL =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2} ]] && UNTIL=${UNTIL:0:10} || UNTIL=''
-  case $PLAN in
-    FREE) echo "The Free plan: nothing can be charged.${LEFT:+ Credit left: $LEFT US dollars.}${UNTIL:+ It ends on $UNTIL at the latest.}" ;;
-    PAID) echo 'The PAID plan: what is used above the credit is charged.' ;;
-    *) PLAN='' && echo 'AWS does not say which plan the account has. If it is not the Free plan, this costs money: the page Billing of AWS says which one it is.' && NOTE=' (the plan is not known)' ;;
-  esac
-  [ "$PLAN" != PAID ] || NOTE=' (PAID plan)'
-}
-agreed() { # <what is there now>: nothing that costs by the hour begins on a PAID plan without --paid, nor on a Free plan without credit
+agreed() { # <what is there now>: nothing that costs by the hour begins on a PAID plan without --paid, nor when that is not known, nor on a Free plan without credit
+  local anyway='With --paid at the end of the line it goes on all the same.'
+  [ -n "$PLAN" ] || [ -n "$PAID" ] || stop 'AWS does not say which plan this account has, and on a PAID one a machine costs money' "$1 Send the line. $anyway"
   [ "$PLAN" != PAID ] || [ -n "$PAID" ] || stop 'this account is on the PAID plan: AWS can charge money for a machine' "$1 Send the line. We go on only when we have agreed on the costs."
+  [ "$PLAN" != FREE ] || [ -n "$LEFT" ] || [ -n "$PAID" ] || stop 'AWS does not say how much credit is left, and without credit it would close the account' "$1 Send the line. $anyway"
   if [ "$PLAN" = FREE ] && [ -n "$LEFT" ] && awk -v left="$LEFT" 'BEGIN { exit !(left < 1) }'; then
     stop 'the Free plan of this account has no credit left: with a machine AWS would close the account' "$1 Send the line."
   fi
 }
 cost() { # all that is ours, and not only the first one
-  awk -v id="$ID" -v runs="$RUNS" -v addresses="$ADDRESSES" -v left="$LEFT" -v plan="$PLAN" '
-  BEGIN {
-    hour["c7i-flex.large"] = 0.08479; hour["m7i-flex.large"] = 0.10075; hour["t3.small"] = 0.0224; hour["t3.micro"] = 0.0112
-    # (above this part of its two threads a t3 kind takes 0.05 for each hour of a thread: "unlimited", its usual way)
-    base["t3.small"] = 0.2; base["t3.micro"] = 0.1
-  }
+  awk -v id="$ID" -v runs="$RUNS" -v clock="$CLOCK" -v addresses="$ADDRESSES" -v left="$LEFT" -v plan="$PLAN" '
+  BEGIN { hour["c7i-flex.large"] = 0.08479; hour["m7i-flex.large"] = 0.10075; hour["t3.small"] = 0.0224; hour["t3.micro"] = 0.0112 }
   { n++; if (!($2 in hour)) strange = 1
-    if (($1 == id ? runs : $4) != "stopped") { m += hour[$2] * 730; if ($2 in base) hard += 2 * (1 - base[$2]) * 0.05 * 730 } }
+    if (($1 == id ? runs : $4) != "stopped") { m += hour[$2] * 730; if ($2 ~ /^t3/) slow = 1 } }
   END {
     if (!n || strange) exit
     a = addresses * 0.005 * 730; d = n * 0.0912 * 10; all = m + a + d
-    printf "At list price, before tax: %s %.2f, %s %.2f, disk %.2f, together about %.0f US dollars a month.\n", (n > 1 ? n " machines" : "machine"), m, (addresses > 1 ? addresses " addresses" : "address"), a, d, all
+    if (m) printf "At list price, before tax, day and night: %s %.2f, %s %.2f, disk %.2f, together about %.0f US dollars a month (%.3f an hour).\n", (n > 1 ? n " machines" : "machine"), m, (addresses > 1 ? addresses " addresses" : "address"), a, d, all, all / 730
+    printf "Switched off, address and disk still cost: about %.1f US dollars a month. Only away ends that.\n", a + d
+    if (m && clock + 0) printf "From a start until its clock switches it off: about %.2f US dollars.\n", all / 730 * clock
     print "What leaves it: 100 GB a month are free, then 0.1093 a GB."
-    if (hard) printf "When this kind works hard for hours, it costs more: up to about %.0f US dollars a month more.\n", hard
+    if (slow) print "This kind is for looking, not for many players: after hard work it goes on slowly, and it never costs more for it."
     if (plan == "FREE") print "On the Free plan this is taken from the credit. Is the credit gone, AWS closes the account."
-    if (plan == "FREE" && left != "" && all) printf "The credit is enough for about %d days%s.\n", left / (all / 730 * 24), (hard ? sprintf(", and for about %d when it always works hard", left / ((all + hard) / 730 * 24)) : "")
+    if (plan == "FREE" && left != "") printf "The credit is enough for about %d days %s.\n", left / (all / 730 * 24), (m ? "day and night" : "if it stays off")
   }' "$T/machines"
 }
 
@@ -322,17 +252,56 @@ wait_for_it() {
 if [ "$DOING" = up ]; then
   key() { sed -n "s/^$1 \([A-Za-z0-9+/]\{43\}=\)\$/\1/p" "$HERE/operator.txt" 2>/dev/null || true; }
   SEAL=$(key seal) SIGN=$(key sign)
-  COMMIT=$(git -C "$HERE" rev-parse FETCH_HEAD 2>/dev/null || true)
+  # (a whole checkout has HEAD; the folder that the line makes has only what it has fetched)
+  THIS=$(git -C "$HERE" rev-parse -q --verify HEAD 2>/dev/null || git -C "$HERE" rev-parse -q --verify FETCH_HEAD 2>/dev/null || true)
   REPO=$(git -C "$HERE" config remote.origin.url || true)
   [ -n "$SEAL" ] && [ -n "$SIGN" ] || stop 'this commit has no keys of the operator (operator.txt)' 'Nothing was made, and it is not your fault: send the line.'
-  [[ $COMMIT =~ ^[0-9a-f]{40}$ && $REPO =~ ^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || stop 'this is not the folder that the line makes' 'Nothing was made. Paste the whole line.'
+  [[ $THIS =~ ^[0-9a-f]{40}$ && $REPO =~ ^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || stop 'this is not the folder that the line makes' 'Nothing was made. Paste the whole line.'
+  if [ -z "$COMMIT" ]; then
+    COMMIT=$(sed -n 's/^commit //p' "$HERE/app.txt" 2>/dev/null || true)
+    case $COMMIT in '' | this) COMMIT=$THIS ;; esac
+  fi
+  [[ $COMMIT =~ ^[0-9a-f]{40}$ ]] || stop 'app.txt does not say which commit the match server is of' 'Nothing was made, and it is not your fault: send the line.'
+  # (a machine that cannot fetch it would only cost: is it there, and is all in it that a machine needs?)
+  if [ "$COMMIT" != "$THIS" ]; then
+    parts=(LoneWolfArena/server/{house/machine,match,world})
+    if ! git -C "$HERE" fetch -q --no-write-fetch-head --depth 1 --filter=blob:none origin "$COMMIT" 2>/dev/null \
+      || [ "$(git -C "$HERE" ls-tree --full-tree --name-only "$COMMIT" "${parts[@]}" 2>/dev/null | wc -l)" != ${#parts[@]} ]; then
+      stop "the repository has no match server for a machine at commit ${COMMIT:0:12}" 'Nothing was made, and it is not your fault: send the line.'
+    fi
+  fi
   step '1 of 7: your account'
+  echo "The match server is that of commit ${COMMIT:0:12}. Its box opens with the operator's key ${SEAL:0:8}."
 elif [ "$DOING" = look ]; then step 'How the machine is'
 elif [ "$DOING" = again ]; then step 'The machine is started anew'
+elif [ "$DOING" = off ]; then step 'The machine is switched off'
+elif [ "$DOING" = guard ]; then NAME=all && step 'Is a machine past its clock?'
 else step 'Everything is taken back'; fi
 
 command -v aws >/dev/null || stop 'this is not the shell of AWS' 'Open CloudShell in the AWS console, and paste the line there.'
 A sts get-caller-identity --query UserId >/dev/null 2>"$T/err" || refused ''
+
+if [ "$DOING" = guard ]; then
+  # (the second belt: a machine that is on an hour after its own clock did not go off by itself. One without a word about
+  # its clock was made by hand, and has the usual six hours; "none" is the one for players)
+  ask describe-instances --filters Name=tag-key,Values=wolf-house Name=instance-state-name,Values=pending,running \
+    --query "Reservations[].Instances[].[InstanceId,LaunchTime,Tags[?Key=='wolf-house-hours'].Value|[0],Tags[?Key=='wolf-house'].Value|[0]]"
+  sort <<<"$GOT" | sed '/^$/d' >"$T/run"
+  now=$(date -u +%s) over='' on='' ids=()
+  while read -r i born hours name; do
+    [ "$hours" != None ] || hours=6
+    end=$(own_clock "$born" "$hours")
+    if [ -z "$end" ]; then on+=" $name (no clock)"
+    elif [ "$now" -ge $((end + 3600)) ]; then over+=" $name" && ids+=("$i")
+    else on+=" $name (until $(when "$end"))"; fi
+  done <"$T/run"
+  if [ ${#ids[@]} -gt 0 ]; then
+    echo "past its clock, and still on:$over"
+    E stop-instances --instance-ids "${ids[@]}" >/dev/null 2>"$T/err" || refused 'It runs on, and costs.'
+  fi
+  end "GUARD: ${over:+switched off, for it was past its clock:$over. }on:${on:- nothing}"
+  exit 0
+fi
 
 if [ "$DOING" = away ]; then
   NOW_LEFT='Nothing was taken back yet, and what is there goes on costing.'
@@ -366,6 +335,18 @@ if [ "$DOING" = away ]; then
     refused 'Only a group of rules is left. It costs nothing.'
   }
   all=(describe-instances --filters "$MINE" 'Name=instance-state-name,Values=pending,running,shutting-down,stopping,stopped' --query 'Reservations[].Instances[].[InstanceId]')
+  ask describe-instances --filters "$MINE" Name=instance-state-name,Values=running --query 'Reservations[].Instances[].[InstanceId]'
+  if [ -n "$GOT" ] && [ -z "$ATONCE" ]; then
+    given=$HOST
+    while read -r ID; do
+      # (its address, if AWS says it; the name from its start text, unless the line says another one)
+      IP=$(E describe-instances --instance-ids "$ID" --query 'Reservations[].Instances[].[PublicIpAddress]' 2>/dev/null || true)
+      [[ $IP =~ ^[0-9.]+$ ]] || IP=''
+      HOST=${given:-$(host_of)} RUNS=running
+      in_peace 'Nothing was taken back, and it goes on costing.'
+    done <<<"$GOT"
+    HOST='' ID=''
+  fi
   ask "${all[@]}"
   if [ -n "$GOT" ]; then
     echo 'the machine and its disk (a minute or two)'
@@ -403,8 +384,8 @@ if [ "$DOING" = away ]; then
     end "AWAY, nothing of it is left. STILL THERE, and costs: $others"
     exit 0
   fi
-  echo 'Nothing is left, nothing costs.'
-  end 'AWAY, nothing is left, nothing costs'
+  echo 'Nothing of ours is left in Mumbai, and nothing of ours costs any more. (What somebody made by hand, without our tag or in another region, this line does not see.)'
+  end 'AWAY, nothing of ours is left, nothing of ours costs'
   exit 0
 fi
 
@@ -416,30 +397,56 @@ if [ -n "$ID" ]; then
   [ "$DOING" = up ] || HOST=${GIVEN:-$HOST} # (an order may have given the machine another name since)
 fi
 
-if [ "$DOING" = look ] || [ "$DOING" = again ]; then
+if [ "$DOING" != up ]; then
   if [ -z "$ID" ]; then
     [ -z "$ALLOC" ] || stop 'there is no machine, but its address is left, and costs a little every hour' 'The line with away takes it back.'
     stop 'there is no machine' ''
   fi
   echo "It is $RUNS, a $SIZE in $ZONE. Its address: ${IP:-none}"
   if [ "$DOING" = look ]; then
+    clock
     plan
     cost
     if [ -z "$ON" ] || [ "$ON" != "$ID" ]; then end "$RUNS, but its address is not on it$NOTE$MORE: up puts it there"
+    elif [ "$RUNS" != running ]; then end "$RUNS$NOTE$MORE: the word again switches it on"
     elif box; then end "ready$NOTE$MORE"
     else end "$RUNS, its box does not answer$NOTE$MORE, it says: $(said || true)"; fi
     exit 0
   fi
+  if [ "$DOING" = off ]; then
+    mapfile -t ids < <(awk '$4 != "stopped" {print $1}' "$T/machines")
+    if [ ${#ids[@]} -gt 0 ]; then
+      in_peace 'It runs on, and costs.'
+      stops "${ids[@]}"
+    fi
+    sed -i -E 's/\t(pending|running|stopping)\t/\tstopped\t/' "$T/machines"
+    RUNS=stopped
+    plan
+    cost
+    end "OFF$NOTE$MORE. Its address, its keys and its disk stay, and cost a little: the word again switches it on, away ends the cost"
+    exit 0
+  fi
   plan
-  case $RUNS in stop*) agreed 'It is off, and stays off. Its address and its disk cost a little.' ;; esac
   case $RUNS in
     running)
-      E reboot-instances --instance-ids "$ID" >/dev/null 2>"$T/err" || refused 'The machine is as it was.'
-      # (it goes on for a moment, and what answers then is not the new start)
-      for ((i = 0; i < 12; i++)); do box || break; nap 5; done ;;
-    stop*) switched_on ;;
+      in_peace 'It runs on as it was.'
+      if [[ $CLOCK =~ ^[0-9]+$ ]]; then
+        # (off and on, and not only a restart: its own clock and that of the guard both begin anew)
+        agreed 'It runs on until its clock switches it off.'
+        stops "$ID"
+        RUNS=stopped
+        switched_on
+      else
+        E reboot-instances --instance-ids "$ID" >/dev/null 2>"$T/err" || refused 'The machine is as it was.'
+        # (it goes on for a moment, and what answers then is not the new start)
+        for ((i = 0; i < 12; i++)); do box || break; nap 5; done
+      fi ;;
+    stop*)
+      agreed 'It is off, and stays off. Its address and its disk cost a little.'
+      switched_on ;;
   esac
   echo 'Done. It comes up by itself now (2 to 5 minutes).'
+  clock
   wait_for_it
   exit 0
 fi
@@ -449,6 +456,11 @@ plan
 if [ -z "$ID" ]; then
   [ "$PLAN$ENDS" != FREEEXPIRED ] || stop 'the Free plan of this account is over' 'Nothing was made. Send the line.'
   agreed 'Nothing was made.'
+  # (a new account may have less than one machine needs, and then every order is refused. AWS's own word for it: L-1216C47A)
+  cores=$(A service-quotas get-service-quota --service-code ec2 --quota-code L-1216C47A --query Quota.Value 2>/dev/null || true)
+  if [[ ! $cores =~ ^[0-9]+(\.[0-9]+)?$ ]]; then echo 'AWS does not say how many processors this account may use. The order for the machine will tell.'
+  elif [ "${cores%.*}" -lt 2 ]; then stop "AWS lets this account use ${cores%.*} processor thread(s), and a machine of ours needs 2" 'Nothing was made. It is not your fault, and waiting alone does not help: login.sh asks AWS for 5. Send the line.'
+  else echo "Processor threads that this account may use: ${cores%.*}. A machine of ours needs 2."; fi
 
   step '2 of 7: the network that AWS has ready in Mumbai'
   NONE='Nothing was made.'
@@ -558,7 +570,7 @@ else
   own=${own%.git}
   file=LoneWolfArena/server/house/orders/$NAME.txt
   # (start.mjs fills in the same form, and house.mjs text shows it. 100 GB a month leave a machine here without a price)
-  sed -e "s|@NAME@|$NAME|g; s|@HOST@|$HOST|; s|@API@|$API|; s|@REPO@|$REPO|; s|@COMMIT@|$COMMIT|; s|@CORES@||; s|@FREE_GB@|100|; s|@CERTS@||" \
+  sed -e "s|@NAME@|$NAME|g; s|@HOST@|$HOST|; s|@API@|$API|; s|@REPO@|$REPO|; s|@COMMIT@|$COMMIT|; s|@CORES@||; s|@FREE_GB@|100|; s|@HOURS@|$HOURS|; s|@CERTS@||" \
     -e "s|@SEAL@|$SEAL|; s|@SIGN@|$SIGN|; s|@ORDERS@|https://raw.githubusercontent.com/$own/main/$file|; s|@RESERVE@|https://api.github.com/repos/$own/contents/$file?ref=main|" "$HERE/start.sh" >"$T/text"
   return_it() {
     if [ -n "$NEW" ] && E release-address --allocation-id "$ALLOC" >/dev/null 2>&1; then HOST=$GIVEN LEFTOVER='Nothing is left that costs money.'; fi
@@ -574,10 +586,13 @@ else
   }
   if grep -qE '@[A-Z_]+@' "$T/text" || [ "$(wc -c <"$T/text")" -gt 16384 ]; then LEFTOVER='' && return_it && stop 'the start text is not whole, or too long' "$LEFTOVER Send the line."; fi
   launch() { # <kind> <subnet> [<token>]
+    local credit=()
+    # (a t3 kind is "unlimited" by itself, and then hard work costs more than its price)
+    case $1 in t3.*) credit=(--credit-specification CpuCredits=standard) ;; esac
     soon run-instances --image-id "$IMAGE" --instance-type "$1" --count 1 --subnet-id "$2" --security-group-ids "$GROUP" --no-associate-public-ip-address \
       --block-device-mappings 'DeviceName=/dev/sda1,Ebs={VolumeSize=10,VolumeType=gp3,Encrypted=true,DeleteOnTermination=true}' \
-      --metadata-options HttpTokens=required,HttpPutResponseHopLimit=1,HttpEndpoint=enabled --user-data "file://$T/text" \
-      --tag-specifications "$(tag instance)" "$(tag volume)" "$(tag network-interface)" ${3:+--client-token "$3"} --query 'Instances[].[InstanceId]'
+      --metadata-options HttpTokens=required,HttpPutResponseHopLimit=1,HttpEndpoint=enabled "${credit[@]}" --instance-initiated-shutdown-behavior stop --user-data "file://$T/text" \
+      --tag-specifications "$(tag instance ",{Key=wolf-house-hours,Value=${HOURS:-none}}")" "$(tag volume)" "$(tag network-interface)" ${3:+--client-token "$3"} --query 'Instances[].[InstanceId]'
   }
   NOW_LEFT='The address stays, and costs a little every hour. A machine may be there too. The same line again goes on; the line with away takes all back.'
   # (AWS answers an order that it knows with the old machine, also when that one was ended by hand. So those that have ended,
@@ -649,6 +664,7 @@ else
     stop 'another window has made this machine just now' "$LEFTOVER Close the other window. Wait 5 minutes. Then paste the same line again."
   fi
   [ "$(grep -c . <<<"$GOT")" -le 1 ] || MORE+=' (another window has made one too: look in 10 minutes)'
+  BORN=$(date -u +%Y-%m-%dT%H:%M:%SZ) CLOCK=${HOURS:-none}
   echo "$ID $SIZE $ZONE running" >"$T/machines"
   echo "Made: $SIZE in $ZONE."
 fi
@@ -657,6 +673,7 @@ if [ "$ON" != "$ID" ]; then
   echo 'It has its address.'
 fi
 RUNS=running
+clock
 cost
 
 step '7 of 7: the machine sets itself up (5 to 15 minutes)'
