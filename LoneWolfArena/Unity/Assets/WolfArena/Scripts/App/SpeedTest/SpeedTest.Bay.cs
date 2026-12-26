@@ -36,6 +36,7 @@ namespace WolfArena.App
             Sign("SPEED TEST  THE BIG MAP");
             BayStart.Seed = BAY_SEED;
             BayStart.Go();
+            Services.Get<ISceneFlow>().GotoArena();              // (whoever asks for the bay goes to its scene himself)
         }
 
         void BayOpening(double delta)
