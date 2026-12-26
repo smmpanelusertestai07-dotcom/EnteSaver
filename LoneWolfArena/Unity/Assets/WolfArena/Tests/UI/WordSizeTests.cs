@@ -22,15 +22,17 @@ namespace WolfArena.UI.Tests
         static readonly Dictionary<string, int> Smaller = new Dictionary<string, int>(StringComparer.Ordinal)
         {
             ["CoinsAccount.cs"] = 4, ["CoinsBuy.cs"] = 1, ["CoinsDraw.cs"] = 1, ["CoinsPage.cs"] = 9, ["CoinsPopups.cs"] = 2,
-            ["CoinsTx.cs"] = 3, ["CoinsWithdraw.cs"] = 2, ["CupsDraw.cs"] = 12, ["CupsPage.cs"] = 1, ["GunBars.cs"] = 1,
-            ["HowToPlay.cs"] = 3, ["HudEditor.cs"] = 1, ["Loading.cs"] = 3, ["Lobby.cs"] = 1, ["LobbyDialogs.cs"] = 4, ["LobbyLan.cs"] = 1,
-            ["LobbyPlate.cs"] = 1, ["LobbyWallets.cs"] = 1, ["Login.Profile.cs"] = 2, ["Login.cs"] = 1, ["ModeHelp.cs"] = 15,
-            ["ModePage.cs"] = 1, ["PrizeBanner.cs"] = 1, ["RoomsScreen.PaidCards.cs"] = 7, ["SettingsAccount.cs"] = 1,
+            ["CoinsTx.cs"] = 3, ["CoinsWithdraw.cs"] = 2, ["CupsDraw.cs"] = 15, ["CupsPage.cs"] = 1, ["GunBars.cs"] = 1,
+            ["GunsPage.cs"] = 1, ["HowToPlay.cs"] = 3, ["HudEditor.cs"] = 1, ["Loading.cs"] = 3, ["Lobby.Chat.cs"] = 1, ["Lobby.cs"] = 1,
+            ["LobbyDialogs.cs"] = 3, ["LobbyLan.cs"] = 1, ["LobbyPlate.cs"] = 1, ["LobbyWallets.cs"] = 1, ["Login.Profile.cs"] = 2,
+            ["Login.cs"] = 1, ["ModeHelp.cs"] = 15, ["ModePage.cs"] = 1, ["PrizeBanner.cs"] = 1, ["RoomsScreen.PaidCards.cs"] = 7,
+            ["SearchTab.cs"] = 2, ["SettingsAccount.cs"] = 1, ["SocialChat.cs"] = 1, ["Wardrobe.cs"] = 1, ["WardrobeEmotes.cs"] = 1,
             ["WarmUpOffer.cs"] = 1,
         };
 
         static readonly Regex Call = new Regex(
-            @"\b(?:UiKit|SocialKit)\.(?:Button|Label|Wrapped)\(|(?<![\w.])(?:Wrapped|Quiet)\(|\bHudDraw\.Text\(|FontSizeOverride\(");
+            @"\b(?:UiKit|SocialKit)\.(?:Button|Label|Wrapped|Section|LinkButton)\(|(?<![\w.])(?:Wrapped|Quiet|Text|Word|Line|CentredLabel)\("
+            + @"|\bHudDraw\.Text\(|\.DrawString\(|\.(?:SideTab|TopTab)\(|FontSizeOverride\(");
         static readonly Regex Set = new Regex(@"\b(?:int size|int fontSize|fontSize) = (\d+)\b");
         static readonly Regex Number = new Regex(@"(?<![\w.])\d+(?![\w.])");
 
@@ -62,6 +64,8 @@ namespace WolfArena.UI.Tests
             Assert.That(Small("UiKit.Button(\"OK\", 20, \"dark\", new Vector2(14f, 12));").Count, Is.Zero, "a place is no size");
             Assert.That(Small("HudDraw.Text(ci, t, new Vector2(3, 4), full ? 17 : 13, c, 1, 0);").Count, Is.EqualTo(1), "either of two");
             Assert.That(Small("SocialKit.Wrapped(t, 15, c, \"semi\"); b.AddThemeFontSizeOverride(16); l.style.fontSize = 12;").Count, Is.EqualTo(3));
+            Assert.That(Small("v.AddChild(Text(line, 16, c)); Word(\"A\", 12, c); UiKit.Section(H, 16);").Count, Is.EqualTo(3), "a page's own helpers");
+            Assert.That(Small("ci.DrawString(\"bold\", c, t, HAlign.Center, 22f, 14, w); UiKit.SideTab(t, true, 16, s);").Count, Is.EqualTo(2));
             Assert.That(Small("// UiKit.Label(t, 12, c)\nstatic Label Dim(string t, int size = 15)").Count, Is.EqualTo(1), "a comment is no word");
         }
 
@@ -103,7 +107,7 @@ namespace WolfArena.UI.Tests
             var found = new List<string>();
             foreach (Match m in Call.Matches(code))
             {
-                int which = m.Value.StartsWith("HudDraw", StringComparison.Ordinal) ? 3 : m.Value.StartsWith("FontSize", StringComparison.Ordinal) ? 0 : 1;
+                int which = Place(m.Value);
                 List<string> args = Args(code, m.Index + m.Length);
                 if (args.Count > which && Number.Matches(args[which]).Cast<Match>().Any(n => Int(n.Value) < FLOOR))
                     found.Add(m.Value + string.Join(",", args.Take(which + 1)));
@@ -113,6 +117,11 @@ namespace WolfArena.UI.Tests
                     found.Add(m.Value);
             return found;
         }
+
+        // where the size stands among the arguments
+        static int Place(string call) =>
+            call.StartsWith("HudDraw", StringComparison.Ordinal) ? 3 : call.StartsWith("FontSize", StringComparison.Ordinal) ? 0
+            : call.StartsWith(".Draw", StringComparison.Ordinal) ? 5 : call.StartsWith(".", StringComparison.Ordinal) ? 2 : 1;
 
         static int Int(string s) => int.Parse(s, CultureInfo.InvariantCulture);
 
