@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><Nullable>disable</Nullable><LangVersion>latest</LangVersion><EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>rig$(Tag)</AssemblyName><RootNamespace>Rig</RootNamespace><NoWarn>$(NoWarn);CS0649;CS0169;CS0414;CS0067;CS1591;CS0660;CS0661;CS0108;CS8632</NoWarn><InvariantGlobalization>true</InvariantGlobalization><AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <BaseIntermediateOutputPath>obj$(Tag)/</BaseIntermediateOutputPath><OutputPath>bin$(Tag)/</OutputPath><AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath><DefineConstants>$(DefineConstants);$(Def)</DefineConstants><SatelliteResourceLanguages>en</SatelliteResourceLanguages><TieredPGO>true</TieredPGO>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Src)/Core/**/*.cs" /><Compile Include="$(Src)/Core.Rules/**/*.cs" Exclude="$(Src)/Core.Rules/Character/GunHold.cs;$(Src)/Core.Rules/Character/CarriedGun.cs;$(Src)/Core.Rules/Character/GunWork.cs" />
+    <Compile Include="$(Src)/Game/Fighters/CharacterModel.Hands.cs" />
+    <Compile Include="$(Src)/Game/Fighters/CharacterModel.Moves.cs" Condition="Exists('$(Src)/Game/Fighters/CharacterModel.Moves.cs')" />
+    <Compile Include="$(Src)/Game/Fighters/CharacterModel.Weight.cs" Condition="Exists('$(Src)/Game/Fighters/CharacterModel.Weight.cs')" />
+    <Compile Include="$(Src)/Game/Fighters/CharacterModel.Kick.cs" />
+    <Compile Include="$(Src)/Game/Fighters/CharacterModel.Wall.cs" Condition="Exists('$(Src)/Game/Fighters/CharacterModel.Wall.cs')" />
+    <Compile Include="$(Src)/Game/Fighters/CharacterModel.Fall.cs" Condition="Exists('$(Src)/Game/Fighters/CharacterModel.Fall.cs')" />
+    <Compile Include="$(Src)/Game/Fighters/CharacterModel.Reload.cs" Condition="Exists('$(Src)/Game/Fighters/CharacterModel.Reload.cs')" /><Compile Include="$(Src)/Game/Fighters/GunParts.cs" Condition="Exists('$(Src)/Game/Fighters/GunParts.cs')" />
+    <Compile Include="UnityStub.cs;ModelRig.cs;Glb.cs;Program.cs;EmoteStub.cs;SceneMove.cs;Scenes.cs;SceneMore.cs;SceneMoves*.cs;gen$(Tag)/*.cs" />
+  </ItemGroup>
+</Project>
