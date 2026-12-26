@@ -715,6 +715,12 @@ test('the login that ends in the middle, the words after many tries, and Ctrl+C:
     assert.equal(cut.last, `HOUSE a1 ${HOST} ${C7} STOPPED by a key at: The machine is started anew`, cut.said);
     assert.match(cut.said, /What is there by now stays, and may cost\./);
   }
+  // (and while the machine itself is ordered: a loop reads the list of the zones there, and the last words are not for that list)
+  for (const signal of ['INT', 'HUP']) {
+    const cut = account({ no: [`run-instances||always|key|${signal}`] }).paste(`setsid -w bash -c '${line().trim()}'\n`);
+    assert.equal(cut.last, `HOUSE a1 ${HOST} - - STOPPED by a key at: 6 of 7: the machine`, `${signal}: ${cut.said}`);
+    assert.match(cut.said, /What is there by now stays, and may cost\./);
+  }
 });
 
 const C7 = 'c7i-flex.large ap-south-1a';
