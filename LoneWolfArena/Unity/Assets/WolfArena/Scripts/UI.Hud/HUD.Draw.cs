@@ -113,7 +113,7 @@ namespace WolfArena.UI.Hud
 
         void DrawGun(ICanvas2D ci)
         {
-            if (FightControls() && DownFade() > 0.0)
+            if (FightControls() && !GunPage && DownFade() > 0.0)
                 DrawWeaponPanel(ci, Vs);
         }
 
@@ -125,9 +125,9 @@ namespace WolfArena.UI.Hud
 
         void DrawControl(ICanvas2D ci, string id)
         {
-            if (id == "fire_r" && CallThere && FightControls())
+            if (id == "fire_r" && CallThere && FightControls() && !GunPage)
                 DrawCall(ci);
-            else if (id == "settings" ? player != null && ControlsShown() : FightControls() && ButtonThere(id) && DownFade(id) > 0.0)
+            else if (id == "settings" ? player != null && ControlsShown() : FightControls() && !GunPage && ButtonThere(id) && DownFade(id) > 0.0)
                 DrawButton(ci, id, Vs);
         }
 

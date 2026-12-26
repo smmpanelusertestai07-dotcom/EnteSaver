@@ -153,8 +153,8 @@ scripts/hud_draw.gd 041233d 65f9cbc
   weapon_icon_name / weapon_tex cases are main's guns now: weapon_sg_lever and its pump gun fallback are gone);
   the other files make_hud.gd writes come out the same at 041233d but for their "pin".
 scripts/hud_panels.gd 041233d 65f9cbc
-  All of it: Scripts/UI.Hud/HudPanels.cs. The weapon pick (open_pick, close_pick, pick_header, the cards, the
-  resting strip, the stat panel and its chips, the countdown ring, SELECT and the close X, the watched pick) and
+  All of it: Scripts/UI.Hud/HudPanels.cs. The weapon pick (open_pick, close_pick, pick_header, the cards,
+  the countdown ring, SELECT and the close X, the watched pick) and
   the scoreboard (open_board, close_board, set_avoid, the 1 vs 1 columns, the team rows), drawn on its own Canvas2D
   over the minimap's. HUD.cs opens and ticks it (open/watch/close_weapon_pick, _process), HUD.Touch.cs gives it
   the taps first (_on_down) and sets its avoid rects (_board_avoid). The team rows read ITeamArenaView

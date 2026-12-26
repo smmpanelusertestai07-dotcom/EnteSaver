@@ -649,22 +649,25 @@ namespace WolfArena.UI.Hud
             return player != null && player.Alive && ResultTitle() == "" && BreakStep() != "";
         }
 
-        /// The weapon pick panel (HudPanels.open_pick); a 1 vs 1 passes the guns on cooldown and the ROUNDS strip (who
-        /// picks for each round).
+        /// The weapon pick panel (HudPanels.open_pick); a 1 vs 1 passes the guns that rest.
         public void OpenWeaponPick(IReadOnlyList<string> options, string preselect, float seconds, Action<string> onPick,
-            IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null)
+            IReadOnlyDictionary<string, int> cooldown = null)
         {
-            panels.OpenPick(options, preselect, seconds, onPick, Round(), cooldown, strip, "", LastRound());
+            panels.OpenPick(options, preselect, seconds, onPick, Round(), cooldown, "", LastRound());
         }
 
-        /// The side that does not pick: the same panel read-only (HudPanels.open_pick's `watch`) with `picker`'s name in
-        /// the header; Process closes it once the arena's PickedWeapon is set or the prep is over.
-        public void WatchWeaponPick(IReadOnlyList<string> options, float seconds, string picker,
-            IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null)
+        /// The side that does not pick: a strip in the top middle (HudPanels.OpenPick's `watch`) that says `picker` is picking; Process closes it once the arena's PickedWeapon is set or the prep is over.
+        public void WatchWeaponPick(IReadOnlyList<string> options, float seconds, string picker)
         {
-            panels.OpenPick(options, "", seconds, null, Round(), cooldown, strip, string.IsNullOrEmpty(picker) ? "THE OTHER PLAYER" : picker,
-                LastRound());
+            panels.OpenPick(options, "", seconds, null, Round(), null, string.IsNullOrEmpty(picker) ? "THE OTHER PLAYER" : picker, LastRound());
         }
+
+        /// This player's gun page is open (his pick, CHANGE GUN): it has the screen. The fight's buttons and the gun's panel are neither
+        /// drawn nor pressed under it, or its edges would cut them; the stick and the gear stay.
+        bool GunPage => panels.PageOpen;
+
+        /// The player moved FIRE to the left half of the screen (the HUD's editor): the thumb that presses stands there.
+        public bool LeftHanded => !layout.IsEmpty() && HudLayout.Center(W("fire_r"), Vs).x < size.x * 0.5f;
 
         int Round() => arena != null ? arena.RoundIndex : 1;
 

@@ -32,7 +32,25 @@ namespace WolfArena.UI.Tests
 
         // ------------------------------------------------------------------ the pages
 
-        /// <summary>PAGES: each mode's pages ([picture, title, text]) in Godot's order, Godot's texts exactly.</summary>
+        const string HIS_STRIP = ": the ROUNDS strip shows whose pick it is";
+
+        static string Ours(string his) => his.Replace(HIS_STRIP, "");
+
+        [Test]
+        public void NoPageSpeaksOfAStripTheGunPickHasNoMore()
+        {
+            int spoke = 0;
+            foreach (var pair in Golden.Obj(G()["PAGES"]))
+                foreach (object page in Golden.List(pair.Value))
+                    spoke += ((string)Golden.List(page)[2]).Contains(HIS_STRIP) ? 1 : 0;
+            Assert.That(spoke, Is.EqualTo(2), "his two");
+            foreach (var pages in ModeHelp.PAGES.Values)
+                foreach (var page in pages)
+                    Assert.That(page.Text, Does.Not.Contain("strip"));
+        }
+
+        /// <summary>PAGES: each mode's pages ([picture, title, text]) in Godot's order, Godot's texts exactly but for the strip of rounds the gun
+        /// pick has no more (Ours).</summary>
         [Test]
         public void ThePagesAreGodots()
         {
@@ -50,7 +68,7 @@ namespace WolfArena.UI.Tests
                     string at = pair.Key + " page " + SmalluiGolden.N(i);
                     Assert.That(mine[i].Picture, Is.EqualTo((string)page[0]), at + " picture");
                     Assert.That(mine[i].Title, Is.EqualTo((string)page[1]), at + " title");
-                    Assert.That(mine[i].Text, Is.EqualTo((string)page[2]), at + " text");
+                    Assert.That(mine[i].Text, Is.EqualTo(Ours((string)page[2])), at + " text");
                 }
                 Assert.That(mine.Count >= 3 && mine.Count <= 4, Is.True, pair.Key + ": 3 or 4 pages (shots_menus.gd)");
             }
@@ -135,7 +153,7 @@ namespace WolfArena.UI.Tests
                     h.ShowPage(asked);
                     Assert.That(h.Page, Is.EqualTo(Golden.I(p["page"])), at + " page");
                     Assert.That(h.Title.text, Is.EqualTo((string)p["title"]), at + " title");
-                    Assert.That(h.Text.text, Is.EqualTo((string)p["text"]), at + " text");
+                    Assert.That(h.Text.text, Is.EqualTo(Ours((string)p["text"])), at + " text");
                     Assert.That(h.Prev.Disabled, Is.EqualTo((bool)p["prev_disabled"]), at + " prev disabled");
                     Assert.That(h.Next.Disabled, Is.EqualTo((bool)p["next_disabled"]), at + " next disabled");
                 }

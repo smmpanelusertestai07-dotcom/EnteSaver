@@ -430,13 +430,12 @@ namespace WolfArena.Game.Tests
             Assert.That(arena.PickCooldowns(), Is.Empty, "none against the dummy");
             Assert.That(arena.Picks, Is.Empty);
 
-            // the prep: this player's pick panel until a second before its end, no cooldowns, no rounds strip; nobody
+            // the prep: this player's pick panel until a second before its end, no cooldowns; nobody
             // holds a gun until the pick lands
             Assert.That(hud.PickOpened, Is.EqualTo(1), "hud.open_weapon_pick(PICKABLE, preselected_pick(), prep_left - 1.0, ...)");
             Assert.That(hud.PickPreselect, Is.EqualTo(Weapons.DEFAULT_PICK));
             Assert.That(hud.PickSeconds, Is.EqualTo((float)(Arena.PREP_TIME - 1.0)));
             Assert.That(hud.PickCooldown, Is.Empty);
-            Assert.That(hud.PickStrip, Is.Empty, "no rounds strip against the dummy");
             Assert.That(arena.PickedWeapon, Is.EqualTo(""));
             Assert.That(arena.PickNote, Is.EqualTo(""));
             foreach (FighterBase f in new FighterBase[] { arena.Player, arena.Bot })
@@ -632,26 +631,23 @@ namespace WolfArena.Game.Tests
             public string PickPreselect;
             public float PickSeconds;
             public IReadOnlyDictionary<string, int> PickCooldown;
-            public IReadOnlyList<bool> PickStrip;
             Action<string> onPicked;
 
             public void OpenWeaponPick(IReadOnlyList<string> options, string preselect, float seconds, Action<string> onPick,
-                IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null)
+                IReadOnlyDictionary<string, int> cooldown = null)
             {
                 Assert.That(options, Is.EqualTo(Weapons.PICKABLE), "the pick grid");
                 PickOpened++;
                 PickPreselect = preselect;
                 PickSeconds = seconds;
                 PickCooldown = cooldown;
-                PickStrip = strip;
                 onPicked = onPick;
             }
 
             // The panel's pick lands (a tap on a gun, or its timer).
             public void PickDone(string id) => onPicked(id);
 
-            public void WatchWeaponPick(IReadOnlyList<string> options, float seconds, string picker,
-                IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null) => throw Unexpected(nameof(WatchWeaponPick));
+            public void WatchWeaponPick(IReadOnlyList<string> options, float seconds, string picker) => throw Unexpected(nameof(WatchWeaponPick));
 
             public void CloseWeaponPick() => PickClosed++;
             public string WeaponPicking() => throw Unexpected(nameof(WeaponPicking));

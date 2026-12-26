@@ -1,23 +1,21 @@
 // HudPanels (hud lane): scripts/hud_panels.gd (main), the in-match HUD's overlay panels, drawn above everything else
 // (the minimap too):
-//  - the pre-round weapon pick: an ink plate, a header that names the rounds the pick holds
-//    for (pick_header), "| GUN", a 6-column grid of gun cards (the gun in colour, name, class; the choice outlined in
-//    light teal with a tick), what the choice does in a fight (Unity only: GunFacts' five bars as on the page GUNS, the
-//    magazine as its rounds), how far it is for and its attachments as chips, a countdown and a teal SELECT. The cards stand by
-//    kind (SHELF: not the order of the options, which are the numbers a match is played with). It calls on_pick exactly
-//    once: SELECT confirms the choice, so does the timer. No X in a match (Unity only, Tools/ported_from/pages.txt: it
-//    did what SELECT does); against the target dummy it has one. A 1 vs 1 adds the ROUNDS strip (a disc per round: blue the
-//    rounds this player picks for, orange the other's, the pair being picked ringed) and greys the guns on
-//    cooldown (a clock glyph and "n Rounds"; a tap does nothing). The GUN row says what the choice is for and how many
-//    hits it needs (Unity only);
+//  - the pre-round weapon pick, as simple as it can be (Unity only, the owner's word: nothing on it but the choice): a page
+//    under the score with one short title that names its rounds (pick_header), the clock, the guns as large pictures in two
+//    rows of six with nothing but their names, and one large SELECT under the thumb that fires (the right one; the left one
+//    where the player moved FIRE to the left half). The choice is a teal card with a tick, a resting gun is dim and says
+//    RESTING; a tap on it does nothing. The cards stand by kind (SHELF: not the order of the options, which are the numbers a
+//    match is played with). It calls on_pick exactly once: SELECT confirms the choice, so does the timer. No X in a match (Unity
+//    only, Tools/ported_from/pages.txt: it did what SELECT does); against the target dummy it has one. How a gun behaves is
+//    learnt with it in hand (GUNS, TRY IT). The fight's buttons are neither drawn nor pressed under the page (HUD);
 //  - while the other side picks (`watch`: the picker's name) no window but a strip in the top middle (Unity only): who picks,
-//    for which rounds, the guns that rest, the seconds. It takes no finger, so the stick and every button work; the HUD closes
+//    for which rounds, the seconds. It takes no finger, so the stick and every button work; the HUD closes
 //    it once the pick arrives, and the gun taken is shown in it for a moment;
 //  - the scoreboard (the arena's ScoreboardRows), clear of the widgets in Avoid (the minimap and the weapon panel):
 //    narrower on 16:9, its header and columns shrinking to fit. DUO / SQUAD: grouped by team, BLUE (the player's)
 //    then ORANGE, under their bands with the rounds won; STATUS, KILLS, KNOCKS, REVIVES, DAMAGE, HP.
 // The HUD sends taps here first (Tap returns true when a panel used the tap). Per frame nothing is allocated: the
-// texts are made when a panel opens, when the choice changes (the stat panel) and when the rows come (every 0.25 s).
+// texts are made when a panel opens and when the rows come (every 0.25 s).
 // Its look is the menus' (Tools/ported_from/look.txt, THE MATCH SCREEN'S MARKS): plates and cards with the upper left corner
 // cut, words that say what they mean (FIRST TO n).
 using System;
@@ -26,7 +24,6 @@ using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
-using WolfArena.Core.Rules.Combat;
 using WolfArena.Game;
 using WolfArena.Save;
 
@@ -34,19 +31,16 @@ namespace WolfArena.UI.Hud
 {
     public sealed class HudPanels
     {
-        public static readonly IReadOnlyDictionary<string, string> CLASS_NAMES = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["AR"] = "ASSAULT RIFLE", ["SMG"] = "SUBMACHINE GUN", ["SG"] = "SHOTGUN", ["PISTOL"] = "PISTOL",
-            ["DMR"] = "MARKSMAN RIFLE", ["SNIPER"] = "SNIPER RIFLE", ["MELEE"] = "MELEE",
-        };
         public const int COLS = 6;
-        public const double CARD_H = 0.16;           // a gun card's height (HUD units)
-        public const double STAT_ROW = 0.044;        // one row of the chosen gun's numbers: GunFacts' five bars and MAGAZINE, in two columns
-        public const int STAT_ROWS = 3;
-        /// The letters of the numbers' rows.
-        const double STAT_TEXT = 0.025;
+        /// The pick (HUD units): its sides, the title's row, a card and the room between two, SELECT, the margin inside its edge.
+        const double PICK_SIDE = 0.025, HEAD_H = 0.1, CARD_H = 0.25, CARD_GAP = 0.018, SELECT_W = 0.42, SELECT_H = 0.1, PAD = 0.025;
+        /// Its letters: the title, a gun's name, the word on a resting one, SELECT.
+        const double TITLE_TEXT = 0.05, NAME_TEXT = 0.042, REST_TEXT = 0.038, SELECT_TEXT = 0.052;
+        /// The foot of a card, where its name stands.
+        const double NAME_H = 0.066;
+        public const string RESTING = "RESTING";
         /// The strip while the other side picks (HUD units): its size and place, and what it leaves at the sides.
-        const double WAIT_W = 0.896, WAIT_H = 0.1, WAIT_TOP = 0.135, WAIT_SIDES = 0.98, WAIT_GROUND = 0.86;
+        const double WAIT_W = 0.72, WAIT_H = 0.1, WAIT_TOP = 0.135, WAIT_SIDES = 0.98, WAIT_GROUND = 0.86;
         /// The gun the other side took: it grows in POP_S and is gone after TAKEN_S.
         public const double POP_S = 0.15, TAKEN_S = 0.75;
         /// The cards from left to right, row by row (COLS each), for the eye only: the rifles and the guns that shoot fast, then
@@ -56,11 +50,6 @@ namespace WolfArena.UI.Hud
             "ar", "ak", "groza", "smg", "bizon", "sks",
             "lever", "sg", "pistol", "m1917", "sniper", "kar98k",
         };
-        /// How far a gun is for, by its RANGE of 100: below the first, below the second, from there on.
-        const double MID_FROM = 40.0, FAR_FROM = 83.0, REACH_TEXT = 0.0215;
-        static readonly string[] REACH = { "SHORT RANGE", "MID RANGE", "LONG RANGE" };
-        static readonly Color[] ReachGround = { UiKit.TEXT, UiKit.GOLD, UiKit.ACCENT };
-        static readonly int RangeStat = Array.IndexOf(HudKit.STATS, "RANGE");
         /// The pick's plate and its cards: next to nothing of the arena behind them shows (the scoreboard lets more through).
         static readonly Color PICK_BG = UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.98f), PICK_CARD = UiColor.WithAlpha(UiKit.CARD, 0.98f);
 
@@ -71,14 +60,6 @@ namespace WolfArena.UI.Hud
         const double CUT = 0.03, CARD_CUT = 0.018;
         static readonly string[] Cols = { "ROUNDS", "KILLS", "DAMAGE", "HEADSHOTS", "ACCURACY", "HP" };
         static readonly string[] TeamCols = { "STATUS", "KILLS", "KNOCKS", "REVIVES", "DAMAGE", "HP" };
-        static readonly TextPart[] BothUse =
-        {
-            new TextPart("BOTH PLAYERS GET ", new Color(0.72f, 0.76f, 0.82f)), new TextPart("THIS GUN", HudDraw.YELLOW),
-        };
-        static readonly TextPart[] OwnPick =
-        {
-            new TextPart("EVERY PLAYER PICKS ", new Color(0.72f, 0.76f, 0.82f)), new TextPart("THEIR OWN GUN", HudDraw.YELLOW),
-        };
         static readonly string[] RoundsWon = new string[32];
 
         HUD hud;
@@ -91,7 +72,6 @@ namespace WolfArena.UI.Hud
         double pickLeft, pickTotal = 1.0;
         int pickRound = 1;
         readonly Dictionary<string, int> pickCooldown = new Dictionary<string, int>(StringComparer.Ordinal);
-        readonly List<bool> pickStrip = new List<bool>(9);
         string pickWatch = "";
         int pickLast;
         bool boardOpen;
@@ -107,21 +87,10 @@ namespace WolfArena.UI.Hud
 
         // the pick's texts, made when it opens
         TextPart[] header = new TextPart[0];
-        string stripNote = "";
-        // the strip while the other side picks: who, for which rounds, the guns that rest; then the gun that was taken
-        TextPart[] waitWho = new TextPart[0], waitFor = new TextPart[0];
-        readonly List<string> waitRests = new List<string>(4);
-        string takenGun = "", takenName = "";
+        // the strip while the other side picks: who, for which rounds; then the gun that was taken
+        TextPart[] waitWho = new TextPart[0];
+        string waitFor = "", takenGun = "", takenName = "";
         double takenT;
-        readonly Dictionary<string, string> resting = new Dictionary<string, string>(StringComparer.Ordinal);
-        // the chosen gun's, made when the choice changes (_stats_for)
-        string statsId = "-";
-        GunFacts facts;
-        int reach;                             // (REACH's place)
-        TextPart[] magParts = new TextPart[0];
-        string shortWords = "";                // what the gun is for, in five words (GunWords)
-        TextPart[] hitParts = new TextPart[0]; // how many hits it needs
-        readonly List<string> chipNames = new List<string>(4), chipEffects = new List<string>(4);
         // the board's, made when it opens or what they show changes, and when the rows come
         readonly List<BoardRow> rows = new List<BoardRow>(8);
         TextPart[] titleFull = new TextPart[0], titleShort = new TextPart[0], rightParts = new TextPart[0];
@@ -163,6 +132,9 @@ namespace WolfArena.UI.Hud
         /// every button work under it.
         public bool Visible => pickOpen || boardOpen;
 
+        /// This player's gun page is open: it has the screen, the fight's buttons under it are not there.
+        public bool PageOpen => pickOpen;
+
         /// The gun of the coming rounds is being picked, here or by the other side: the top middle is taken (the window, or the
         /// strip until the gun it shows at its end is gone).
         public bool PickOpen => pickOpen || Watching || takenT > 0.0;
@@ -193,7 +165,7 @@ namespace WolfArena.UI.Hud
         /// open_pick: `watch` the picker's name when this side only watches (no choice, no callback); `last` the match's
         /// last round, for the header's pair of rounds (0: "PICK YOUR GUN").
         public void OpenPick(IReadOnlyList<string> options, string preselect, double seconds, Action<string> onPick, int roundIndex = 1,
-            IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null, string watch = "", int last = 0)
+            IReadOnlyDictionary<string, int> cooldown = null, string watch = "", int last = 0)
         {
             FrameMarks.Set(FrameMarks.Page);
             pickOptions.Clear();
@@ -202,18 +174,9 @@ namespace WolfArena.UI.Hud
             if (pickOptions.Count == 0)
                 pickOptions.Add(HudKit.DEFAULT_PICK);
             pickCooldown.Clear();
-            resting.Clear();
             if (cooldown != null)
-            {
                 foreach (KeyValuePair<string, int> e in cooldown)
-                {
                     pickCooldown[e.Key] = e.Value;
-                    resting[e.Key] = GV.Str((long)e.Value) + " Round" + (e.Value == 1 ? "" : "s");
-                }
-            }
-            pickStrip.Clear();
-            if (strip != null)
-                pickStrip.AddRange(strip);
             pickWatch = watch ?? "";
             pickLast = last;
             preselect ??= "";
@@ -244,7 +207,6 @@ namespace WolfArena.UI.Hud
             {
                 boardOpen = false;
                 header = PickHeader(pickRound, pickLast, OwnPicks);
-                stripNote = "THE GUN YOU PICK RESTS FOR THE " + GV.Str(RoundRules.COOLDOWN_ROUNDS) + " ROUNDS AFTER";
             }
             else
                 WaitTexts();
@@ -289,30 +251,21 @@ namespace WolfArena.UI.Hud
             HUD.Play("ui_select", -6.0);
         }
 
-        /// The strip's texts, made when it opens: who picks ("REX IS PICKING"), for which rounds and for whom, the guns that rest.
+        /// The strip's texts, made when it opens: who picks ("REX IS PICKING") and for which rounds.
         void WaitTexts()
         {
-            var name = new Color(1.0f, 0.72f, 0.52f);
-            waitWho = new[] { new TextPart(GStr.ToUpper(pickWatch), name), new TextPart(" IS PICKING", Color.white) };
-            string span = pickLast > 0 ? RoundRules.PickSpan(pickRound, pickLast) : "";
-            waitFor = new[] { new TextPart(span.Length != 0 ? span + "  " : "", HudDraw.YELLOW), new TextPart("ONE GUN FOR BOTH", Grey) };
-            waitRests.Clear();
-            foreach (string id in pickOptions)
-                if (pickCooldown.ContainsKey(id))
-                    waitRests.Add(id);
+            waitWho = new[] { new TextPart(GStr.ToUpper(pickWatch), UiColor.Lightened(UiKit.ORANGE, 0.35f)), new TextPart(" IS PICKING", UiKit.TEXT) };
+            waitFor = pickLast > 0 ? RoundRules.PickSpan(pickRound, pickLast) : "";
         }
 
-        /// pick_header: the header as text parts. The picker "PICK FOR ROUNDS 1-2" (a pair cut short by the match's last
-        /// round "PICK FOR ROUND 9"), DUO / SQUAD (`own`: every fighter picks for its round) "PICK YOUR GUN FOR ROUND n",
+        /// pick_header: the title as text parts. The picker "GUN FOR ROUNDS 1-2" (a pair cut short by the match's last
+        /// round "GUN FOR ROUND 9"), DUO / SQUAD (`own`: every fighter picks for its round) "GUN FOR ROUND n",
         /// the target dummy (`last` 0) "PICK YOUR GUN".
         public static TextPart[] PickHeader(int r, int last, bool own = false)
         {
-            Color white = Color.white;
-            if (own)
-                return new[] { new TextPart("PICK YOUR GUN FOR ", white), new TextPart("ROUND " + GV.Str((long)r), HudDraw.YELLOW) };
-            if (last <= 0)
-                return new[] { new TextPart("PICK YOUR GUN", white) };
-            return new[] { new TextPart("PICK FOR ", white), new TextPart(RoundRules.PickSpan(r, last), HudDraw.YELLOW) };
+            if (last <= 0 && !own)
+                return new[] { new TextPart("PICK YOUR GUN", UiKit.TEXT) };
+            return new[] { new TextPart("GUN FOR ", UiKit.TEXT), new TextPart(own ? "ROUND " + GV.Str((long)r) : RoundRules.PickSpan(r, last), UiKit.ACCENT_LINE) };
         }
 
         /// finish_pick: on_pick once, with the current choice, and the panel closes.
@@ -464,29 +417,23 @@ namespace WolfArena.UI.Hud
 
         double U() => HudLayout.Unit(new GVec2(Size.x, Size.y));
 
+        /// The page of the pick: from side to side inside the cutouts, between the score and the health line.
         public Rect PickRect()
         {
             double u = U();
             Vector2 size = Size;
-            double x0 = 0.025 * u;
-            double w = Math.Min(1.42 * u, size.x - x0 - 0.56 * u);
+            double x0 = HudLayout.Inset.x + PICK_SIDE * u;
+            double w = size.x - HudLayout.Inset.y - PICK_SIDE * u - x0;
             int rowsN = CardRows();
-            double sh = StatsH();
-            double h = u * (0.08 + 0.06 + rowsN * CARD_H + (rowsN - 1) * 0.018 + 0.1) + StripH() + sh + u * (sh > 0.0 ? 0.016 : 0.03);
-            double y0 = GMath.Clampf((size.y - h) * 0.5 - 0.03 * size.y, 0.105 * size.y, Math.Max(size.y - h - 4.0, 0.105 * size.y));
-            return new Rect((float)x0, (float)y0, (float)w, (float)h);
+            double h = (HEAD_H + rowsN * (CARD_H + CARD_GAP) + SELECT_H + PAD) * u;
+            double top = 0.105 * size.y, foot = 0.93 * size.y;
+            return new Rect((float)x0, (float)Math.Max((top + foot - h) * 0.5, top), (float)w, (float)h);
         }
 
         int CardRows() => Math.Max(1, (int)Math.Ceiling(pickOptions.Count / (double)COLS));
 
-        /// strip_h: the ROUNDS strip's height (0 without one: DUO / SQUAD, the target dummy).
-        public double StripH() => pickStrip.Count > 0 ? 0.07 * U() : 0.0;
-
-        /// stats_h: the numbers' height with the gap over them.
-        public double StatsH() => (0.022 + STAT_ROWS * STAT_ROW) * U();
-
         /// The strip while the other side picks: in the top middle under the score, where the prep's own words stand without it,
-        /// and as wide as the voice's column and the gun's panel beside it leave.
+        /// and no wider than the voice's column and the gun's panel beside it leave.
         public Rect WaitRect()
         {
             double u = U();
@@ -494,60 +441,32 @@ namespace WolfArena.UI.Hud
             return new Rect((float)((Size.x - w) * 0.5), (float)(WAIT_TOP * u), (float)w, (float)(WAIT_H * u));
         }
 
-        /// stats_rect: the chosen gun's numbers under the cards: two columns of STAT_ROWS rows.
-        public Rect StatsRect()
-        {
-            double u = U();
-            Rect r = PickRect();
-            int rowsN = CardRows();
-            double top = r.y + 0.14 * u + StripH() + (rowsN * CARD_H + (rowsN - 1) * 0.018 + 0.022) * u;
-            return new Rect((float)(r.x + 0.03 * u), (float)top, (float)(r.width - 0.06 * u), (float)(STAT_ROWS * STAT_ROW * u));
-        }
-
-        /// The row of bar `i` of GunFacts.BARS (its question, the bar, the number); the place after the last bar is MAGAZINE's.
-        public Rect StatRect(int i) => GunBars.Row(StatsRect(), i, 2, (float)(STAT_ROW * U()));
-
-        /// strip_disc(r): the centre of the ROUNDS strip's disc for round `r` (1-based).
-        public Vector2 StripDisc(int r)
-        {
-            double u = U();
-            Rect pr = PickRect();
-            return new Vector2((float)(pr.x + 0.2 * u + (r - 1) * 0.06 * u), (float)(pr.y + 0.08 * u + StripH() * 0.5));
-        }
-
-        Vector2 CardSize()
-        {
-            double u = U();
-            Rect r = PickRect();
-            double gap = 0.018 * u;
-            return new Vector2((float)((r.width - 0.05 * u - gap * (COLS - 1)) / COLS), (float)(CARD_H * u));
-        }
-
         public Rect CardRect(int i)
         {
             double u = U();
             Rect r = PickRect();
-            Vector2 cs = CardSize();
-            double gap = 0.018 * u;
-            double top = r.y + 0.14 * u + StripH();
-            return new Rect((float)(r.x + 0.025 * u + (i % COLS) * (cs.x + gap)), (float)(top + (i / COLS) * (cs.y + gap)), cs.x, cs.y);
+            double w = (r.width - (2.0 * PAD + CARD_GAP * (COLS - 1)) * u) / COLS;
+            return new Rect((float)(r.x + PAD * u + i % COLS * (w + CARD_GAP * u)), (float)(r.y + (HEAD_H + i / COLS * (CARD_H + CARD_GAP)) * u), (float)w,
+                (float)(CARD_H * u));
         }
 
+        /// SELECT, under the thumb that fires: at the right end, or at the left where the player moved FIRE there.
         public Rect SelectRect()
         {
             double u = U();
             Rect r = PickRect();
-            var bs = new Vector2((float)(0.26 * u), (float)(0.072 * u));
-            return new Rect((float)(r.xMax - 0.025 * u - bs.x), (float)(r.yMax - 0.024 * u - bs.y), bs.x, bs.y);
+            var bs = new Vector2((float)(SELECT_W * u), (float)(SELECT_H * u));
+            double x = hud != null && hud.LeftHanded ? r.x + PAD * u : r.xMax - PAD * u - bs.x;
+            return new Rect((float)x, (float)(r.yMax - PAD * u - bs.y), bs.x, bs.y);
         }
 
         public Rect PickCloseRect()
         {
             double u = U();
             Rect r = PickRect();
-            var c = new Vector2((float)(r.xMax - 0.045 * u), (float)(r.y + 0.042 * u));
-            float h = (float)(0.032 * u);
-            return new Rect(c.x - h, c.y - h, (float)(0.064 * u), (float)(0.064 * u));
+            var c = new Vector2((float)(r.xMax - 0.055 * u), (float)(r.y + HEAD_H * 0.5 * u));
+            float h = (float)(0.042 * u);
+            return new Rect(c.x - h, c.y - h, h * 2f, h * 2f);
         }
 
         /// team_board: a team arena's board (grouped by team).
@@ -673,67 +592,38 @@ namespace WolfArena.UI.Hud
             ci.DrawSetTransform(new Vector2((float)slide, 0f));
             Rect r = PickRect();
             HudDraw.CutPlate(ci, r, CUT * u, A(PICK_BG, PICK_BG.a * a));
-            float hy = (float)(r.y + 0.08 * u);
-            ci.DrawLine(new Vector2(r.x, hy), new Vector2(r.xMax, hy), W(0.12 * a), 1f);
-            // The header ("PICK FOR ROUNDS 1-2") with the rounds in light teal.
-            Rect xr = PickCloseRect();
-            HudDraw.TextParts(ci, header, new Vector2(r.center.x, (float)(r.y + 0.042 * u)), (int)(0.038 * u), 1, 0, "bold", a);
+            float hy = (float)(r.y + HEAD_H * 0.5 * u);
+            HudDraw.TextParts(ci, header, new Vector2((float)(r.x + PAD * u), hy), (int)(TITLE_TEXT * u), 0, 0, "bold", a);
+            double clock = r.xMax - PAD * u - 0.036 * u;
             if (CanClose)
+            {
+                Rect xr = PickCloseRect();
                 HudDraw.CloseButton(ci, xr.center, xr.width * 0.5, a);
-            if (pickStrip.Count > 0)
-                DrawStrip(ci, a, u);
-            // "| GUN", who uses it, and at the right end what the chosen one is for and how many hits it needs
-            double ly = r.y + 0.11 * u + StripH();
-            ci.DrawRect(new Rect((float)(r.x + 0.025 * u), (float)(ly - 0.014 * u), (float)(0.007 * u), (float)(0.028 * u)), A(HudDraw.YELLOW, a));
-            double lw = HudDraw.Text(ci, "GUN", new Vector2((float)(r.x + 0.045 * u), (float)ly), (int)(0.03 * u), W(a), 0, 0, "bold");
-            TextPart[] use = OwnPicks ? OwnPick : BothUse;
-            double ux = r.x + 0.07 * u + lw;
-            HudDraw.TextParts(ci, use, new Vector2((float)ux, (float)ly), (int)(0.021 * u), 0, 0, "semi", a);
-            StatsFor(pickChoice);
-            ux += HudDraw.PartsWidth(ci, use, (int)(0.021 * u), "semi") + 0.03 * u;
-            DrawPurpose(ci, r.xMax - 0.026 * u, ly, r.xMax - 0.026 * u - ux, a, u);
+                clock = xr.x - 0.05 * u;
+            }
+            DrawSeconds(ci, new Vector2((float)clock, hy), 0.036 * u, a, u);
             for (int i = 0; i < pickOptions.Count; i++)
                 DrawCard(ci, i, a, u);
-            // The footer: the choice's numbers, the countdown, SELECT.
             Rect sr = SelectRect();
-            float fy = sr.center.y;
-            double fx = r.x + 0.03 * u;
-            DrawDetails(ci, new Vector2((float)fx, fy), sr.x - 0.11 * u - fx, a, u);
-            DrawSeconds(ci, new Vector2((float)(sr.x - 0.06 * u), fy), a, u);
             bool pressed = flashSelect && flashT > 0.0;
             HudDraw.CutPlate(ci, sr, CARD_CUT * u, A(pressed ? UiColor.Darkened(UiKit.ACCENT, UiKit.TEAL_PRESSED) : UiKit.ACCENT, a));
-            HudDraw.Text(ci, "SELECT", sr.center, (int)(0.036 * u), A(UiKit.INK, a), 1, 0, "bold");
+            HudDraw.Text(ci, "SELECT", sr.center, (int)(SELECT_TEXT * u), A(UiKit.INK, a), 1, 0, "bold");
             ci.DrawSetTransform(Vector2.zero);
         }
 
-        /// The seconds left of the pick at `cc`, in a ring that empties.
-        void DrawSeconds(ICanvas2D ci, Vector2 cc, double a, double u)
+        /// The seconds left of the pick at `cc`, in a ring of radius `cr` that empties.
+        void DrawSeconds(ICanvas2D ci, Vector2 cc, double cr, double a, double u)
         {
-            double cr = 0.03 * u;
-            HudDraw.Disk(ci, cc, cr, new Color(0f, 0f, 0f, (float)(0.5 * a)));
-            HudDraw.Ring(ci, cc, cr, W(0.18 * a), 3.0);
+            HudDraw.Disk(ci, cc, cr, A(UiKit.INK, 0.8 * a));
+            HudDraw.Ring(ci, cc, cr, A(UiKit.TEXT, 0.18 * a), 3.0);
             double shown = RingSeconds();
             bool urgent = shown <= 3.0;
-            HudDraw.Ring(ci, cc, cr, A(urgent ? HudDraw.RED : HudDraw.YELLOW, a), 3.0, GMath.Clampf(shown / pickTotal, 0.0, 1.0));
-            HudDraw.Text(ci, HUD.Num((int)Math.Max(GMath.Ceili(shown - 0.001), 0L)), cc, (int)(0.034 * u), urgent ? A(HudDraw.RED, a) : W(a), 1,
+            HudDraw.Ring(ci, cc, cr, A(urgent ? UiKit.DANGER : UiKit.ACCENT_LINE, a), 3.0, GMath.Clampf(shown / pickTotal, 0.0, 1.0));
+            HudDraw.Text(ci, HUD.Num((int)Math.Max(GMath.Ceili(shown - 0.001), 0L)), cc, (int)(cr * 1.12), A(urgent ? UiKit.BAD : UiKit.TEXT, a), 1,
                 0, "number");
         }
 
-        /// What the chosen gun is for, in five words, and how many hits it needs, ending at `right`; both smaller where `room` is short.
-        void DrawPurpose(ICanvas2D ci, double right, double y, double room, double a, double u)
-        {
-            int big = (int)(0.025 * u), small = (int)(0.023 * u);
-            double gap = 0.02 * u;
-            double w = HudDraw.TextWidth(ci, shortWords, big, "bold") + gap + HudDraw.PartsWidth(ci, hitParts, small, "semi");
-            double k = Math.Min(1.0, room / Math.Max(w, 1.0));
-            big = Math.Max(10, (int)(big * k));
-            small = Math.Max(9, (int)(small * k));
-            HudDraw.TextParts(ci, hitParts, new Vector2((float)right, (float)y), small, 2, 0, "semi", a);
-            right -= HudDraw.PartsWidth(ci, hitParts, small, "semi") + gap * k;
-            HudDraw.Text(ci, shortWords, new Vector2((float)right, (float)y), big, A(UiKit.TEXT, a), 2, 0, "bold");
-        }
-
-        /// The strip: who picks and for which rounds, the guns that rest, the seconds; once the gun is there it grows for a moment
+        /// The strip: who picks and for which rounds, the seconds; once the gun is there it grows for a moment
         /// and stays until the strip goes.
         void DrawWait(ICanvas2D ci)
         {
@@ -749,26 +639,19 @@ namespace WolfArena.UI.Hud
             {
                 double grown = GMath.Clampf((TAKEN_S - takenT) / POP_S, 0.0, 1.0);
                 double k = 1.0 + 0.2 * grown;
-                HudDraw.Text(ci, takenName, new Vector2(x, (float)(cy - 0.014 * u)), Fit(ci, takenName, 0.036 * u, r.width * 0.5, "bold"), W(a), 0, 0, "bold");
-                HudDraw.Text(ci, "ONE GUN FOR BOTH", new Vector2(x, (float)(cy + 0.022 * u)), (int)(0.021 * u), A(Grey, a), 0, 0, "semi");
+                HudDraw.Text(ci, takenName, new Vector2(x, cy), Fit(ci, takenName, 0.046 * u, r.width * 0.5, "bold"), A(UiKit.TEXT, a), 0, 0, "bold");
                 var box = new Vector2((float)(0.2 * u * k), (float)(0.075 * u * k));
                 var c = new Vector2((float)(r.xMax - 0.15 * u), cy);
                 GunsPage.Picture(ci, takenGun, new Rect(c - box * 0.5f, box), (float)a);
                 return;
             }
-            double right = r.xMax - 0.05 * u;
-            DrawSeconds(ci, new Vector2((float)right, cy), a, u);
-            right -= 0.05 * u;
-            for (int i = waitRests.Count - 1; i >= 0; i--)
-            {
-                var cell = new Rect((float)(right - 0.115 * u), (float)(r.y + 0.012 * u), (float)(0.115 * u), (float)(0.046 * u));
-                GunsPage.Picture(ci, waitRests[i], cell, (float)(0.5 * a));
-                HudDraw.Text(ci, resting[waitRests[i]], new Vector2(cell.center.x, (float)(r.yMax - 0.022 * u)), (int)(0.021 * u), A(Grey, a), 1, 0, "semi");
-                right = cell.x - 0.008 * u;
-            }
-            double room = right - 0.012 * u - x;
-            HudDraw.TextParts(ci, waitWho, new Vector2(x, (float)(cy - 0.014 * u)), FitParts(ci, waitWho, 0.034 * u, room, "bold"), 0, 0, "bold", a);
-            HudDraw.TextParts(ci, waitFor, new Vector2(x, (float)(cy + 0.022 * u)), FitParts(ci, waitFor, 0.021 * u, room, "semi"), 0, 0, "semi", a);
+            double right = r.xMax - 0.055 * u;
+            DrawSeconds(ci, new Vector2((float)right, cy), 0.034 * u, a, u);
+            double room = right - 0.055 * u - x;
+            bool two = waitFor.Length != 0;
+            HudDraw.TextParts(ci, waitWho, new Vector2(x, (float)(cy - (two ? 0.018 * u : 0.0))), FitParts(ci, waitWho, 0.038 * u, room, "bold"), 0, 0, "bold", a);
+            if (two)
+                HudDraw.Text(ci, waitFor, new Vector2(x, (float)(cy + 0.024 * u)), (int)(0.031 * u), A(UiKit.ACCENT_LINE, a), 0, 0, "bold");
         }
 
         static int FitParts(ICanvas2D ci, TextPart[] parts, double px, double room, string kind)
@@ -780,78 +663,27 @@ namespace WolfArena.UI.Hud
         void DrawCard(ICanvas2D ci, int i, double a, double u)
         {
             string id = pickOptions[i];
-            GDict def = HudKit.Def(id);
             Rect r = CardRect(i);
-            bool sel = id == pickChoice;
-            bool flash = flashCard == i && flashT > 0.0;
-            HudDraw.CutPlate(ci, r, CARD_CUT * u, A(PICK_CARD, PICK_CARD.a * a));
-            if (sel || flash)
-                HudDraw.CutPlate(ci, r, CARD_CUT * u, A(UiKit.ACCENT, 0.22 * a));
-            Color tc = W((sel ? 1.0 : 0.82) * a);
-            double room = r.width - 0.032 * u - (sel ? 0.04 * u : 0.0);     // the tick sits top right
-            string name = GV.Str(def["name"]);
-            HudDraw.Text(ci, name, r.position + new Vector2((float)(0.016 * u), (float)(0.03 * u)), Fit(ci, name, 0.03 * u, room, "bold"), tc, 0, 0,
-                "bold");
-            string c = GV.Str(def["class"]);
-            string cls = CLASS_NAMES.TryGetValue(c, out string cn) ? cn : c;
-            HudDraw.Text(ci, cls, r.position + new Vector2((float)(0.016 * u), (float)(0.062 * u)), Fit(ci, cls, 0.021 * u, r.width - 0.032 * u, "semi"),
-                A(Grey, a), 0, 0, "semi");
-            GunsPage.Picture(ci, id, new Rect(r.x + r.width * 0.05f, r.y + r.height * 0.44f, r.width * 0.9f, r.height * 0.52f), (float)((sel ? 1.0 : 0.8) * a));
-            if (resting.TryGetValue(id, out string rest))
-                DrawResting(ci, r, rest, a, u);
+            bool sel = id == pickChoice, rests = pickCooldown.ContainsKey(id);
+            float foot = (float)(NAME_H * u), pad = (float)(0.012 * u);
+            HudDraw.CutPlate(ci, r, CARD_CUT * u, A(PICK_CARD, (rests ? 0.45 : PICK_CARD.a) * a));
+            var name = new Rect(r.x, r.yMax - foot, r.width, foot);
+            if (sel || flashCard == i && flashT > 0.0)
+                HudDraw.CutPlate(ci, r, CARD_CUT * u, A(UiKit.ACCENT, 0.3 * a));
             if (sel)
-            {
-                HudDraw.CutEdge(ci, r, CARD_CUT * u, A(HudDraw.YELLOW, a), Math.Max(2.0, 0.004 * u));
-                var tcen = new Vector2((float)(r.xMax - 0.024 * u), (float)(r.y + 0.024 * u));
-                HudDraw.Disk(ci, tcen, 0.017 * u, A(HudDraw.YELLOW, a));
-                HudDraw.Icon(ci, HudDraw.Tex("v_tick"), tcen, new Vector2((float)(0.022 * u), (float)(0.022 * u)), A(UiKit.INK, a));
-            }
-        }
-
-        /// _draw_resting: a gun on cooldown: the card dimmed, a clock glyph (a ring with two hands) and "n Rounds".
-        static void DrawResting(ICanvas2D ci, Rect r, string text, double a, double u)
-        {
-            HudDraw.CutPlate(ci, r, CARD_CUT * u, new Color(0.02f, 0.03f, 0.04f, (float)(0.62 * a)));
-            Vector2 c = r.center + new Vector2(0f, (float)(-0.01 * u));
-            double cr = 0.026 * u;
-            var ink = new Color(0.86f, 0.88f, 0.92f, (float)a);
-            HudDraw.Disk(ci, c, cr, new Color(0f, 0f, 0f, (float)(0.55 * a)));
-            HudDraw.Ring(ci, c, cr, ink, Math.Max(2.0, 0.005 * u));
-            float w = (float)Math.Max(2.0, 0.004 * u);
-            ci.DrawLine(c, c + new Vector2(0f, (float)(-cr * 0.62)), ink, w);
-            ci.DrawLine(c, c + new Vector2((float)(cr * 0.5), (float)(cr * 0.18)), ink, w);
-            HudDraw.Text(ci, text, new Vector2(c.x, (float)(c.y + cr + 0.026 * u)), (int)(0.026 * u), ink, 1, 2, "semi");
-        }
-
-        /// _draw_strip: the ROUNDS strip: "Rounds", a numbered disc per round of the match (blue: this player picks its
-        /// gun, orange: the other one does; the pair being picked ringed), and what a pick means.
-        void DrawStrip(ICanvas2D ci, double a, double u)
-        {
-            Rect pr = PickRect();
-            double sh = StripH();
-            double cy = pr.y + 0.08 * u + sh * 0.5;
-            // (a darker bar holds the strip; a mark and "Rounds" at its left end)
-            var bar = new Rect((float)(pr.x + 0.012 * u), (float)(cy - sh * 0.42), (float)(pr.width - 0.024 * u), (float)(sh * 0.84));
-            ci.DrawRect(bar, new Color(0f, 0f, 0f, (float)(0.42 * a)));
-            ci.DrawRect(new Rect((float)(bar.x + 0.008 * u), (float)(cy - 0.013 * u), (float)(0.004 * u), (float)(0.026 * u)), A(HudDraw.YELLOW, a));
-            HudDraw.Text(ci, "Rounds", new Vector2((float)(pr.x + 0.034 * u), (float)cy), (int)(0.027 * u), W(0.92 * a), 0, 0, "semi");
-            double dr = 0.022 * u;
-            long first = RoundRules.PickRoundOf(pickRound);
-            for (int i = 0; i < pickStrip.Count; i++)
-            {
-                int rr = i + 1;
-                Vector2 c = StripDisc(rr);
-                Color col = pickStrip[i] ? HudDraw.BLUE : HudDraw.ORANGE;
-                if (rr < first)
-                    col = UiColor.Darkened(col, 0.45f);
-                HudDraw.Disk(ci, c, dr, A(col, a));
-                if (rr == first || rr == first + 1)
-                    HudDraw.Ring(ci, c, dr + 0.006 * u, A(HudDraw.YELLOW, a), Math.Max(2.0, 0.004 * u));
-                HudDraw.Text(ci, HUD.Num(rr), c, (int)(0.024 * u), W(a), 1, 0, "number");
-            }
-            double nx = StripDisc(pickStrip.Count).x + 0.05 * u;
-            HudDraw.Text(ci, stripNote, new Vector2((float)nx, (float)cy), Fit(ci, stripNote, 0.02 * u, pr.xMax - nx - 0.03 * u, "semi"), A(Grey, a),
-                0, 0, "semi");
+                ci.DrawRect(name, A(UiKit.ACCENT, a));
+            GunsPage.Picture(ci, id, new Rect(r.x + pad, r.y + pad, r.width - 2f * pad, r.height - foot - 2f * pad), (float)((rests ? 0.28 : 1.0) * a));
+            string words = HudKit.Name(id);
+            HudDraw.Text(ci, words, name.center, Fit(ci, words, NAME_TEXT * u, r.width - 2f * pad, "bold"),
+                A(sel ? UiKit.INK : rests ? UiKit.TEXT_DIM : UiKit.TEXT, (rests ? 0.6 : 1.0) * a), 1, 0, "bold");
+            if (rests)
+                HudDraw.Text(ci, RESTING, new Vector2(r.center.x, (r.y + name.y) * 0.5f), (int)(REST_TEXT * u), A(UiKit.TEXT, a), 1, 0, "bold");
+            if (!sel)
+                return;
+            HudDraw.CutEdge(ci, r, CARD_CUT * u, A(UiKit.ACCENT_LINE, a), Math.Max(3.0, 0.006 * u));
+            var tick = new Vector2((float)(r.xMax - 0.032 * u), (float)(r.y + 0.032 * u));
+            HudDraw.Disk(ci, tick, 0.022 * u, A(UiKit.ACCENT_LINE, a));
+            HudDraw.Icon(ci, HudDraw.Tex("v_tick"), tick, new Vector2((float)(0.028 * u), (float)(0.028 * u)), A(UiKit.INK, a));
         }
 
         /// _fit: the font size for `t`: `px`, smaller when the text would be wider than `room`.
@@ -859,123 +691,6 @@ namespace WolfArena.UI.Hud
         {
             double w = HudDraw.TextWidth(ci, t, (int)px, kind);
             return Math.Max(9, (int)(px * Math.Min(1.0, room / Math.Max(w, 1.0))));
-        }
-
-        /// _draw_details: what the chosen gun does in a fight (stats_rect: the page GUNS' five bars, GunBars, and the rounds of its
-        /// magazine) and, on the footer's line left of the countdown (`at`, `width`), how far it is for and its attachments: the
-        /// reach in one word on its own colour and a chip per attachment with what it does, these all at one size that fits.
-        void DrawDetails(ICanvas2D ci, Vector2 at, double width, double a, double u)
-        {
-            StatsFor(pickChoice);
-            Rect sr = StatsRect();
-            float lineY = (float)(sr.y - 0.011 * u);
-            ci.DrawLine(new Vector2(sr.x, lineY), new Vector2(sr.xMax, lineY), W(0.08 * a), 1f);
-            Color grey = A(Grey, a);
-            int fs = (int)(STAT_TEXT * u);
-            GunBars.Draw(ci, sr, facts, 2, (float)(STAT_ROW * u), fs, (float)a);
-            Rect mag = StatRect(GunFacts.BARS.Count);
-            GunBars.Plain(ci, mag, "MAGAZINE", fs, (float)a);
-            HudDraw.TextParts(ci, magParts, new Vector2(mag.xMax, mag.center.y), fs, 2, 0, "heavy", a);
-            double pad = 0.014 * u;
-            double gap = 0.01 * u;
-            double ch = 0.044 * u;
-            var near = new Rect(at.x, (float)(at.y - ch * 0.5), (float)(ReachWidth(ci, u) - gap), (float)ch);
-            ci.DrawRect(near, A(ReachGround[reach], a));
-            HudDraw.Text(ci, REACH[reach], new Vector2((float)(near.x + pad), at.y), (int)(REACH_TEXT * u), A(UiKit.INK, a), 0, 0, "bold");
-            double x = near.xMax + gap;
-            if (chipNames.Count == 0)
-            {
-                HudDraw.Text(ci, "NO ATTACHMENTS", new Vector2((float)(x + pad), at.y), (int)(0.019 * u), grey, 0, 0, "semi");
-                return;
-            }
-            int cfs = ChipSize(ci, width, u);
-            double k = cfs / (0.019 * u);
-            double sep = 0.012 * u;
-            for (int i = 0; i < chipNames.Count; i++)
-            {
-                double nw = HudDraw.TextWidth(ci, chipNames[i], cfs, "bold");
-                double ew = HudDraw.TextWidth(ci, chipEffects[i], cfs, "semi");
-                var box = new Rect((float)x, (float)(at.y - ch * 0.5), (float)(nw + ew + (pad * 2.0 + sep) * k), (float)ch);
-                ci.DrawRect(box, W(0.07 * a));
-                ci.DrawRect(new Rect(box.position, new Vector2((float)Math.Max(2.0, 0.004 * u), (float)ch)), A(HudDraw.YELLOW, 0.9 * a));
-                HudDraw.Text(ci, chipNames[i], new Vector2((float)(x + pad * k), at.y), cfs, W(a), 0, 0, "bold");
-                HudDraw.Text(ci, chipEffects[i], new Vector2((float)(x + pad * k + nw + sep * k), at.y), cfs, grey, 0, 0, "semi");
-                x = box.xMax + gap;
-            }
-        }
-
-        /// The width the reach's chip takes of the footer's line, the gap behind it with it.
-        double ReachWidth(ICanvas2D ci, double u) => HudDraw.TextWidth(ci, REACH[reach], (int)(REACH_TEXT * u), "bold") + 0.038 * u;
-
-        /// chip_size: the attachments' font size (px): 0.019 u, smaller when the choice's chips would be wider than what the
-        /// reach's leaves of `width`.
-        public int ChipSize(ICanvas2D ci, double width, double u)
-        {
-            double fs = 0.019 * u;
-            width -= ReachWidth(ci, u);
-            double total = 0.01 * u * Math.Max(chipNames.Count - 1, 0);
-            for (int i = 0; i < chipNames.Count; i++)
-                total += HudDraw.TextWidth(ci, chipNames[i], (int)fs, "bold") + HudDraw.TextWidth(ci, chipEffects[i], (int)fs, "semi") + 0.04 * u;
-            return Math.Max(9, (int)(fs * Math.Min(1.0, width / Math.Max(total, 1.0))));
-        }
-
-        /// _stats_for: the numbers and texts of gun `id`, made when the choice changes.
-        void StatsFor(string id)
-        {
-            if (id == statsId)
-                return;
-            statsId = id;
-            facts = GunFacts.For(id);
-            shortWords = GunWords.Short(facts.Def.Id);
-            hitParts = new[]
-            {
-                new TextPart("10 M ", Grey), new TextPart(HitText(10.0), Color.white), new TextPart("   20 M ", Grey),
-                new TextPart(HitText(20.0), Color.white), new TextPart("   HEAD ", Grey), new TextPart(GV.Str((long)facts.HeadHits), Color.white),
-            };
-            double range = HudKit.StatBars(id)[RangeStat];
-            reach = range < MID_FROM ? 0 : range < FAR_FROM ? 1 : 2;
-            string mag = HudKit.MagazineText(id);
-            int arrow = mag.IndexOf(" -> ", StringComparison.Ordinal);
-            magParts = arrow < 0
-                ? new[] { new TextPart(mag, Color.white) }
-                : new[] { new TextPart(mag.Substring(0, arrow), Grey), new TextPart("  ->  ", Grey), new TextPart(mag.Substring(arrow + 4), HudDraw.YELLOW) };
-            chipNames.Clear();
-            chipEffects.Clear();
-            foreach (object att in HudKit.Attach(id))
-            {
-                string s = GV.Str(att);
-                chipNames.Add(s);
-                chipEffects.Add(HudKit.AttachEffect(s, id));
-            }
-        }
-
-        string HitText(double m)
-        {
-            int n = GunFacts.HitsToDown(facts.Def, "body", m);
-            return GV.Str((long)n) + (n == 1 ? " HIT" : " HITS");
-        }
-
-        /// What the GUN row says of gun `id`: what it is for, and its hits as one text.
-        public (string Words, string Hits) Purpose(string id)
-        {
-            StatsFor(id);
-            string hits = "";
-            foreach (TextPart part in hitParts)
-                hits += part.Text;
-            return (shortWords, hits);
-        }
-
-        /// What the bars of gun `id` show, and what its chips say.
-        public GunFacts Facts(string id)
-        {
-            StatsFor(id);
-            return facts;
-        }
-
-        public IReadOnlyList<string> Chips(string id)
-        {
-            StatsFor(id);
-            return chipEffects;
         }
 
         // ------------------------------------------------------------------ the scoreboard's drawing
@@ -1000,7 +715,7 @@ namespace WolfArena.UI.Hud
             rightParts = new[]
             {
                 new TextPart("ROUND " + GV.Str((long)round) + "   ·   FIRST TO ", new Color(1f, 1f, 1f, 0.85f)),
-                new TextPart(GV.Str((long)goal), HudDraw.YELLOW),
+                new TextPart(GV.Str((long)goal), UiKit.ACCENT_LINE),
             };
         }
 
@@ -1016,7 +731,7 @@ namespace WolfArena.UI.Hud
             // The header: the title on the left, the round and the goal on the right; on a narrow board the mode
             // name goes first, then the title shrinks, so the two never run into each other.
             double hy = r.y + 0.045 * u;
-            ci.DrawRect(new Rect((float)(r.x + 0.03 * u), (float)(hy - 0.016 * u), (float)(0.007 * u), (float)(0.032 * u)), A(HudDraw.YELLOW, a));
+            ci.DrawRect(new Rect((float)(r.x + 0.03 * u), (float)(hy - 0.016 * u), (float)(0.007 * u), (float)(0.032 * u)), A(UiKit.ACCENT_LINE, a));
             int rfs = (int)(0.026 * u);
             double rightW = HudDraw.PartsWidth(ci, rightParts, rfs, "semi");
             double rightX = r.xMax - 0.1 * u;
@@ -1143,7 +858,7 @@ namespace WolfArena.UI.Hud
                     double nw = HudDraw.TextWidth(ci, row.NameUpper, nfs, "bold");
                     if (nw > nameW - 0.05 * u)
                         nfs = Math.Max(9, (int)(nfs * (nameW - 0.05 * u) / nw));
-                    Color nameCol = row.Me ? HudDraw.YELLOW : Color.white;
+                    Color nameCol = row.Me ? UiKit.ACCENT_LINE : Color.white;
                     HudDraw.Text(ci, row.NameUpper, new Vector2((float)(x0 + 0.025 * u), cy), nfs, A(nameCol, (gone ? 0.55 : 1.0) * a), 0, 0, "bold");
                     Color stCol = row.Status == "up" ? HudDraw.HEAL_GREEN
                         : row.Status == "knocked" ? HUD.KNOCK_RED

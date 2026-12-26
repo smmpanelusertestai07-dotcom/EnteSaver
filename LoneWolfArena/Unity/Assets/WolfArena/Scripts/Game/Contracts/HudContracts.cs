@@ -34,9 +34,8 @@ namespace WolfArena.Game
         string ResultTitle();
         bool ResultWon();
         void OpenWeaponPick(IReadOnlyList<string> options, string preselect, float seconds, Action<string> onPick,
-            IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null);
-        void WatchWeaponPick(IReadOnlyList<string> options, float seconds, string picker,
-            IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null);
+            IReadOnlyDictionary<string, int> cooldown = null);
+        void WatchWeaponPick(IReadOnlyList<string> options, float seconds, string picker);
         void CloseWeaponPick();
         string WeaponPicking();
         void AddKillFeed(string killer, string victim, string weaponName, string weaponIcon, bool headshot, bool mine, string verb = "");

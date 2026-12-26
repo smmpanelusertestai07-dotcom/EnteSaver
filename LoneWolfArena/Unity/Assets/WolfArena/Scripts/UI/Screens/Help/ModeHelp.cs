@@ -14,7 +14,7 @@ namespace WolfArena.UI
     /// <summary>
     /// mode_help.gd, class ModeHelp (a VBoxContainer): "The short picture help of a mode (the "?" on its SELECT MODE card
     /// opens it in a popup: LobbyDialogs.mode_help): a few pages, each a picture we draw ourselves from the game's own
-    /// shapes and icons (the two fighters and the score to 5, the shared gun pick with the ROUNDS strip and the rest,
+    /// shapes and icons (the two fighters and the score to 5, the shared gun pick with whose rounds are whose and the rest,
     /// the two-stage clock and the closing zone, the kit with SWITCH, LONE WOLF's team types as the TEAM box's tiles,
     /// the bot levels and the dummy) over a title and one or two lines of text. The page dots under it show where the
     /// reader is; the arrows either side (HelpPrev, HelpNext), a swipe across the picture, or a tap on a dot turns the
@@ -44,14 +44,14 @@ namespace WolfArena.UI
                 ["lonewolf"] = Array.AsReadOnly(new[]
                 {
                     new HelpPage("duel", "ONE ON ONE", "You against another player on CARGO CAGE. Knock them out and the round is yours; whoever takes 5 rounds first wins the match."),
-                    new HelpPage("pick", "ONE GUN FOR BOTH", "Every 2 rounds one of you picks the gun you both fight with, taking turns: the ROUNDS strip shows whose pick it is. A gun picked rests for the next 4 rounds."),
+                    new HelpPage("pick", "ONE GUN FOR BOTH", "Every 2 rounds one of you picks the gun you both fight with, taking turns. A gun picked rests for the next 4 rounds."),
                     new HelpPage("clock", "TWO STAGES, ONE FLOOD", "A round runs 20 s, then 90 s more (2 minutes in SQUAD) while the flood closes in. Stay on dry ground: in the water you lose HP, faster the longer you stay; at time-out the higher HP wins."),
                     new HelpPage("types", "SOLO, DUEL, DUO, SQUAD", "SOLO: a random player. DUEL: 1 VS 1 with the friend in your team. DUO and SQUAD: your team against real players. Pick one on the mode card's team icon."),
                 }),
                 ["training"] = Array.AsReadOnly(new[]
                 {
                     new HelpPage("bot", "PRACTISE YOUR WAY", "Fight a bot at EASY, NORMAL or HARD, round by round as online; DUO and SQUAD put bot teammates beside you. TRAINING on the mode page: the dummy, nothing counted."),
-                    new HelpPage("pick", "ONE GUN FOR BOTH", "Every 2 rounds one side picks the gun both fight with, taking turns: the ROUNDS strip shows whose pick it is. A gun picked rests for the next 4 rounds."),
+                    new HelpPage("pick", "ONE GUN FOR BOTH", "Every 2 rounds one side picks the gun both fight with, taking turns. A gun picked rests for the next 4 rounds."),
                     new HelpPage("clock", "TWO STAGES, ONE FLOOD", "A round runs 20 s, then 90 s more (2 minutes in SQUAD) while the flood closes in. Stay on dry ground: in the water you lose HP, faster the longer you stay; at time-out the higher HP wins."),
                     new HelpPage("kit", "YOUR KIT", "Every round: the gun picked, the WREN 9 sidearm and your fists. SWITCH beside RELOAD goes from gun to sidearm and back; a tap on a slot of the weapon panel draws that one."),
                 }),
@@ -343,7 +343,7 @@ namespace WolfArena.UI
         static void PicPick(ICanvas2D ci, Vector2 s)
         {
             double sx = s.x, sy = s.y;
-            // The ROUNDS strip: pairs of rounds, blue yours, orange theirs, the current pair ringed.
+            // Whose pick each pair of rounds is: blue yours, orange theirs, the current pair ringed.
             HudDraw.Text(ci, "ROUNDS", V(sx * 0.12, sy * 0.14), 16, UiKit.TEXT_DIM, 1, 0, "bold");
             for (int i = 0; i < 9; i++)
             {

@@ -38,16 +38,22 @@ NEW IN UNITY, no Godot source: A COPIED INVITATION IS JOINED AT ONCE
   THE CHATS          a text without one letter a chat can carry is told so (SocialChat.ONLY_LETTERS), not TYPE A MESSAGE FIRST.
   Tests: Tests/Server/RoomTextsTests.cs, Tests/UI/RoomListTests.cs, RoomPagesLayoutTests.cs, SocialGroupTests.cs, SocialChatTests.cs,
   Tests/UI.Hud/HudNetTests.cs.
-NEW IN UNITY, no Godot source: THE GUNS OF THE PICK STAND BY THEIR KIND
-  scripts/hud.gd _draw_pick showed the guns in the order of Weapons.PICKABLE over the match (0.9), with an X that sent the choice.
+NEW IN UNITY, no Godot source: THE GUN PICK IS ONLY THE CHOICE, ITS GUNS STAND BY THEIR KIND (OWNER CHANGE 26 Dec)
+  scripts/hud.gd _draw_pick showed the guns in the order of Weapons.PICKABLE over the match (0.9), with an X that sent the choice, eight
+  stats, chips, the rounds' discs, each gun's kind and lines that explain.
   Now (Scripts/UI.Hud/HudPanels.cs):
   THE ORDER          for the eye only (SHELF): rifles, submachine guns and SKS, then shotguns, pistols and sniper rifles. The numbers a
                      match sends are still the places in Weapons.PICKABLE, and the gun chosen at first is still the first free one there.
-  THE FIRST CHIP     how far a gun is for, by its RANGE of 100: CLOSE below 40, MID below 83, FAR from there on; 0.044 u high, its letters
-                     0.0215 u.
+  WHAT IT SAYS       GUN FOR ROUNDS 1-2 (GUN FOR ROUND n in DUO and SQUAD and for a last round alone, PICK YOUR GUN against the target dummy),
+                     the seconds, twelve names, SELECT; RESTING on a gun that rests, which is dim. Nothing else: a test holds the whole
+                     list of its words.
+  ITS PLACES         from side to side inside the cutouts, between the score and the health line: two rows of six cards 0.25 u high, the
+                     picture over the name (0.042 u); SELECT 0.42 x 0.1 u at the right foot, at the left one for a player who
+                     moved FIRE to the left half. The chosen card: teal ground, its name in ink on a teal band, a line, a tick.
+  BESIDE IT          the fight's buttons and the gun's panel are neither drawn nor pressed while it is open (HUD.GunPage); the stick and
+                     the gear stay.
   THE GROUND         the page's ink at 0.98 and the cards at 0.98 (PICK_BG, PICK_CARD); the scoreboard keeps PANEL_BG.
-  THE STATS          their names 0.023 u (0.018).
-  THE X              only where it closes something: while watching the others' picks, and against the target dummy. Everywhere else it
+  THE X              only where it closes something: against the target dummy. Everywhere else it
                      sent the choice as SELECT does.
   Tests: Tests/UI.Hud/HudPanelsTests.cs.
 NEW IN UNITY, no Godot source: AN INVITATION IS A CARD AT THE LOBBY'S EDGE

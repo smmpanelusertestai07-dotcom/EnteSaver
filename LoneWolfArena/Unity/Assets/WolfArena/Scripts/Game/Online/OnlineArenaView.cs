@@ -269,7 +269,6 @@ namespace WolfArena.Game.Online
         readonly Dictionary<long, string> pickHistory = new Dictionary<long, string>();
         readonly Dictionary<int, string> picks = new Dictionary<int, string>();
         readonly Dictionary<string, int> cooldowns = new Dictionary<string, int>(StringComparer.Ordinal);
-        readonly List<bool> strip = new List<bool>();
 
         // the 1 vs 1's banner at the round's end: the opponent's out as told, and the round's end as told
         bool oppOut, oppOutByMe, oppOutHeadshot, roundEnded, roundWon, bannerShown;
@@ -683,15 +682,12 @@ namespace WolfArena.Game.Online
                 }
                 RefreshCooldowns(in r);
                 bool mine = r.Picker == v.Slot;
-                bool firstPair = (r.Round - 1) / RoundRules.PICK_ROUNDS % 2 == 0;
-                strip.Clear();
-                strip.AddRange(RoundRules.PickerRows(LastRound(), firstPair == mine));
                 if (mine)
                 {
                     if (Hud != null && seconds > 0f)
                     {
                         pickPanel = true;
-                        Hud.OpenWeaponPick(Pickable, PreselectedPick(), seconds, onPicked ??= Picked, cooldowns, strip);
+                        Hud.OpenWeaponPick(Pickable, PreselectedPick(), seconds, onPicked ??= Picked, cooldowns);
                     }
                 }
                 else
@@ -701,7 +697,7 @@ namespace WolfArena.Game.Online
                     if (Hud != null && seconds > 0f)
                     {
                         pickPanel = true;
-                        Hud.WatchWeaponPick(Pickable, seconds, name, cooldowns, strip);
+                        Hud.WatchWeaponPick(Pickable, seconds, name);
                     }
                 }
             }
@@ -1064,7 +1060,7 @@ namespace WolfArena.Game.Online
             else
             {
                 RefreshCooldowns(in v.Round);
-                Hud.OpenWeaponPick(Pickable, again, seconds, onPicked ??= Picked, cooldowns, strip);
+                Hud.OpenWeaponPick(Pickable, again, seconds, onPicked ??= Picked, cooldowns);
             }
         }
 
