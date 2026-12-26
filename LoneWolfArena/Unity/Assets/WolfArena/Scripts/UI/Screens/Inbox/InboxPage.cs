@@ -391,7 +391,7 @@ namespace WolfArena.UI
                 rows.AddChild(NoteRowOf(n, i, now, fresh.Contains(n.Id)));
             }
             UiKit.DragScroll(sc, rows);
-            v.AddChild(Text(GStr.Format(NotesRules.KEEP_FMT, (long)notes.KeepDays), 15, UiKit.TEXT_DIM, "semi", "InboxKeep"));
+            v.AddChild(Text(GStr.Format(NotesRules.KEEP_FMT, (long)notes.KeepDays), 17, UiKit.TEXT_DIM, "semi", "InboxKeep"));
             if (unread)                     // (they are on the screen now: up to the newest of this list, not one that came since)
                 link.NotesRead(notes.N, notes.C);
         }
@@ -504,7 +504,7 @@ namespace WolfArena.UI
         /// <summary>The foot of SUPPORT: who answers complaints (Login.Officer) and where to write without the game.</summary>
         static Label Complaints()
         {
-            Label l = Text(SupportRules.Complaints(Login.Officer(), CoinsTexts.CONTACT), 16, UiKit.TEXT_DIM, "semi", "SupportComplaints");
+            Label l = Text(SupportRules.Complaints(Login.Officer(), CoinsTexts.CONTACT), 17, UiKit.TEXT_DIM, "semi", "SupportComplaints");
             l.style.unityTextAlign = TextAnchor.UpperCenter;
             return l;
         }
@@ -683,7 +683,7 @@ namespace WolfArena.UI
             if (SupportRules.HasPicks(topic))
             {
                 rows.AddChild(UiKit.Spacer(2f));
-                rows.AddChild(UiKit.Section(SupportRules.PICK_HEAD, 16));
+                rows.AddChild(UiKit.Section(SupportRules.PICK_HEAD, 17));
                 picks = new UiBox(true) { name = "SupportPicks" };
                 picks.Separation = 6;
                 rows.AddChild(picks);
@@ -794,7 +794,7 @@ namespace WolfArena.UI
                 picks.AddChild(b);
             }
             if (line != "")
-                picks.AddChild(Text(line, 16, UiKit.TEXT_DIM, "semi", "SupportPickLine"));
+                picks.AddChild(Text(line, 17, UiKit.TEXT_DIM, "semi", "SupportPickLine"));
             if (picks.hierarchy.parent is UiBox rows && rows.GetFirstAncestorOfType<UiScroll>() is UiScroll sc)
                 UiKit.DragScroll(sc, rows);
         }
@@ -1000,7 +1000,7 @@ namespace WolfArena.UI
             row.AddChild(h);
             UiBox col = Column(h, 2);
             col.AddChild(Text(SupportRules.CLOSED_LINE, 19, UiKit.TEXT, "bold", "SupportClosedLine"));
-            col.AddChild(Text(GStr.Format(SupportRules.KEEP_FMT, (long)(list?.KeepDays ?? SupportRules.KEEP_DAYS)), 15, UiKit.TEXT_DIM, "semi", "SupportKeep"));
+            col.AddChild(Text(GStr.Format(SupportRules.KEEP_FMT, (long)(list?.KeepDays ?? SupportRules.KEEP_DAYS)), 17, UiKit.TEXT_DIM, "semi", "SupportKeep"));
             UiButton ask = UiKit.Button(SupportRules.ASK_NEW, 20, "primary", new Vector2(230f, UiKit.TOUCH_MIN));
             ask.name = "SupportAskNew";
             ask.Pressed += () => ShowForm(WordsGoOn(t.Id, t.Topic, t.Ref));
