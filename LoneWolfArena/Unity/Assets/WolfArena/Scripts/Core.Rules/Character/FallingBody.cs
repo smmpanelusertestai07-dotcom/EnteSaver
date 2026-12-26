@@ -36,7 +36,7 @@ namespace WolfArena.Core.Rules.Character
         const float Step1 = 0.12f;                  // m: over a higher step than this no joint slides
         const float Topples = 0.20f, KneelsFor = 0.30f;   // s: from then on a trunk that is still up goes over; from his knees
         const float Softly = 0.015f;                // m: so far at once a joint is led back to where it can be
-        const float Quickest = 0.065f;              // m in a tick: 7.8 m/s (13 of the game's)
+        const float Quickest = 0.058f;              // m in a tick: 7.0 m/s (12 of the game's): 0.23 m in a picture of four ticks
         const float Lying = 0.75f;                  // m: whose head is no higher than this lies already
         const float Legs = 1.07f;                   // the trunk's mass over the legs'
         const float Cone = 0.47f;                   // the cosine of how far a thigh swings about its middle (62 degrees)
