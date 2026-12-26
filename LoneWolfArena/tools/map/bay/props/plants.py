@@ -75,7 +75,7 @@ def paint():
                 for j in range(9): s.leaf(x + k * j * 7, y + j * j * 1.2, -70 + k * 20 + r.uniform(-20, 20), 24, 11, mix(r, (188, 168, 84), (170, 156, 74)))
     s = out['reeds'] = Sheet('reeds')
     for i in range(46): x = r.uniform(60, s.W - 60); b = r.uniform(-40, 40); s.leaf(s.W / 2 + (x - s.W / 2) * .75, s.H + 8, 90 - (x / s.W - .5) * 34, s.H * r.uniform(.55, .97), 22, mix(r, (98, 126, 58), (116, 144, 66), (134, 146, 76), (84, 110, 52)), bend=b, belly=.3)
-    for i in range(6): x = r.uniform(120, s.W - 120); y = s.H * r.uniform(.07, .26); s.line([(x, s.H), (x + r.uniform(-14, 14), y + 90)], (128, 132, 74), 7); s.d.rounded_rectangle([x - 12, y, x + 12, y + 100], 12, fill=(108, 74, 46, 255)); s.line([(x, y - 26), (x, y)], (150, 130, 80), 5)
+    for i in range(6): x = r.uniform(120, s.W - 120); y = s.H * r.uniform(.07, .26); s.line([(x, s.H), (x + r.uniform(-14, 14), y + 90)], (128, 132, 74), 7); s.d.rounded_rectangle([x - 8, y, x + 8, y + 88], 8, fill=(116, 82, 52, 255)); s.line([(x, y - 26), (x, y)], (150, 130, 80), 5)
     s = out['roots'] = Sheet('roots')
     for i in range(9):
         x = r.uniform(22, s.W - 22); P = [(x + 12 * math.sin(j * .9 + i * 2) * (j / 12), j / 12 * s.H * (1 if i < 5 else .72)) for j in range(13)]; s.line(P, mix(r, (120, 100, 76), (98, 82, 62), (140, 120, 92)), r.integers(7, 14))
@@ -210,7 +210,7 @@ def lotus():
 
 def all_plants():
     P = dict(palm=[palm(7.2, .75, 3, f) for f in (0, 1)], palm_tall=[palm(9.8, 1.35, 8, f) for f in (0, 1)], banana_plant=[banana(4, f) for f in (0, 1)], bamboo=[bamboo(6, f) for f in (0, 1)], tree=[tree(9, f) for f in (0, 1)], banyan_top=[figtop(12, f) for f in (0, 1)])
-    rice = [(0, z, r_, 1) for z, r_ in ((-1.0, 3), (-.35, -4), (.35, 2), (1.0, -3))] + [(-.7, 0, 88, .95), (.7, 0, 92, 1.0)]; P['rice'] = [tufts('rice', 2.7, .95, rice, .5)] * 2; P['reeds'] = [tufts('reeds', 1.5, 2.0, ((0, 0, 0, 1), (.1, .1, 62, .9), (-.1, .05, 121, .95)), .55)] * 2; P['grass'] = [tufts('grass', 1.35, .85, ((0, 0, 10, 1), (0, .05, 72, .9), (.05, 0, 131, .95)), .5)] * 2; P['lotus'] = [lotus()] * 2; P['flowers'] = [tufts('flowers', 1.25, .62, ((0, 0, 15, 1), (0, .06, 80, .92), (.05, 0, 140, .96)), .45)] * 2; return P
+    rice = [(0, z, r_, 1) for z, r_ in ((-1.0, 3), (-.35, -4), (.35, 2), (1.0, -3))] + [(-.7, 0, 88, .95), (.7, 0, 92, 1.0)]; P['rice'] = [tufts('rice', 2.7, .95, rice, .5)] * 2; P['reeds'] = [tufts('reeds', 1.5, 2.0, ((-.55, .08, 12, .92), (.58, -.1, -9, 1.0), (.02, .5, 78, .86), (-.12, -.48, 101, .8), (.1, .02, 45, .74)), .55)] * 2; P['grass'] = [tufts('grass', 1.35, .85, ((0, 0, 10, 1), (0, .05, 72, .9), (.05, 0, 131, .95)), .5)] * 2; P['lotus'] = [lotus()] * 2; P['flowers'] = [tufts('flowers', 1.25, .62, ((0, 0, 15, 1), (0, .06, 80, .92), (.05, 0, 140, .96)), .45)] * 2; return P
 
 
 def main(work, *rest):

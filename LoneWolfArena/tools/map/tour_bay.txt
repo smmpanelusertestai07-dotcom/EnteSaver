@@ -1,0 +1,66 @@
+# the plan of the pictures of the big map: 29 places from a player's eye (own 0 after make 0)
+make 0
+own 0
+level 2
+cam -87.69 7.00 -97.69 3.3 6 60
+snap 01_tea
+cam 4.22 4.10 -43.20 -111.2 6 60
+snap 02_market
+cam -83.66 6.97 168.72 -111.2 6 60
+snap 03_banyan
+cam -6.96 5.00 -85.82 -15.6 -14.0 60
+snap 04_coach
+cam -76.75 4.10 90.11 -134.2 6 60
+snap 05_cinema
+cam 101.41 4.10 -64.19 26.3 6 60
+snap 06_brick
+cam 87.76 7.50 -5.15 0.0 30.0 60
+snap 07_chilli
+cam -189.43 5.37 -111.14 40.0 22.0 60
+snap 08_boats
+cam 19.83 10.80 126.81 -17.7 -14.0 60
+snap 09_pump
+cam -169.06 10.26 31.75 60.0 28.0 60
+snap 10_lotus
+cam 115.32 10.94 -152.76 20.0 28.0 60
+snap 11_rice
+cam 110.76 7.00 96.57 140.9 6 60
+snap 12_bus
+cam -104.51 4.10 36.60 -19.6 6 60
+snap 13_timber
+level 0
+cam 4.22 4.10 -43.20 -111.2 6 60
+snap 14_low_market
+cam -76.75 4.10 90.11 -134.2 6 60
+snap 15_low_cinema
+level 3
+cam -93.61 4.10 -112.78 49.2 6 60
+snap 16_extreme_tea
+level 2
+cam -87.28 3.70 101.90 0 4 60
+snap 17_in_banana
+cam -87.28 3.70 104.20 0 4 60
+snap 18_by_banana
+cam 107.41 10.10 159.95 154.7 5 60
+snap 19_tree
+cam 170.58 7.15 107.46 0 10 60
+snap 20_meadow
+cam -112.93 9.50 106.36 -110.9 -21.4 60
+snap 21_cinema_near
+cam -87.32 3.70 -114.77 -24.7 -6.4 60
+snap 22_teashed_near
+cam 37.97 3.70 -118.22 -287.7 1.0 60
+snap 23_bus_near
+cam 140.88 6.97 -163.76 -84.7 5 60
+snap 24_shore
+cam 35 3.7 75 -36 -3 60
+snap 25_pipes
+cam 22.95 5.2 72.5 4.9 -12 60
+snap 26_pipes_up
+cam -168.5 6.6 136 242 18 60
+snap 27_stones
+cam -78 6.4 187.5 114 14 60
+snap 28_landing
+level 0
+cam -168.5 6.6 136 242 18 60
+snap 29_low_stones

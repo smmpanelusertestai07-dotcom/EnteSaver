@@ -2,6 +2,7 @@
 import math, random
 from kit import *
 from heroes import P, B, W, T_, S, bar, frame, ladder, rail
+from bay import PIPES, LENGTH, LIFT
 
 
 def bus():
@@ -195,4 +196,33 @@ def sacks():
     return t
 
 
-MORE = dict(crate=(crate, (-28, .7, 1.6)), sacks=(sacks, (-28, .7, 1.6)), bus=(bus, (-24, 1.6, 4.5)), stand=(stand, (-22, 1.8, 5)), pump=(pump, (-22, 1.6, 4.5)), teashed=(teashed, (-22, 1.8, 5)), rack=(rack, (-26, 1.3, 2.6)), chilli=(chilli, (-24, .3, 3)), banyan=(banyan, (-24, 1.8, 4)))
+def water_pipe(name):
+    """a length of the great pipes that climb over the wall at the pumps: rings, steel legs, and boards on top, for one can walk up.
+    Its middle hangs LIFT above the feet of its legs, which stand at 0 as everything does"""
+    t = Thing(name, (512, 512), foot=.01, streak=.8, moss=.45, reach=1.0); up = PIPES[name]; L = LENGTH
+    with t.at(0, 0, LIFT[name]):
+        with t.at(ry=-math.degrees(up)):
+            t.round((-L / 2, 0, -.03), (L / 2, 0, -.03), .6, .6, 12, S, JADE, 'tube', 'nf', 6, 'ab', capskin='dark')
+            for x in (-L / 2 + .1, L / 2 - .1):
+                with t.at(x, 0, -.03, ry=90): t.lathe([(.59, -.1), (.75, -.09), (.75, .09), (.59, .1)], 12, S, SLATE, 'end', 'nf', 6, q=.8)
+            for x in (-L / 6, L / 6): t.round((x - .06, 0, -.03), (x + .06, 0, -.03), .635, .635, 12, S, JADE, 'seam', 'n', q=.8)
+            for k in range(4): t.box((0, -.42 + .28 * k, .59), (L - .04 * (k % 2), .26, .06), W, CLAY, 'deck%d' % k, 'n', 'lr')
+            t.box((0, 0, .59), (L, 1.1, .06), W, CLAY, 'deckfar', 'f', 'lr', q=.3)
+            for k in range(8): t.box((-L / 2 + .35 + k * .7, 0, .65), (.07, 1.0, .035), W, OLD, 'cleat', 'n', 'd', q=.8)
+        for x in (-L / 4, L / 4):       # what carries it: a steel beam on two slim legs, long enough for the deepest place (the ground takes in what is too long)
+            z = x * math.tan(up); t.box((x, 0, z - .74), (.26, 1.5, .16), S, SLATE, 'beam', 'nf', q=.7); t.box((x, 0, z - 1.75), (.07, 1.62, .09), S, SLATE, 'tie', 'n', 'lr', q=.6)
+            for q in (-1, 1): t.round((x, q * .66, z - .7), (x, q * 1.0, -LIFT[name]), .075, .075, 5, S, SLATE, 'leg', 'nf', 4, q=.6)
+    return t
+
+
+def stone():
+    """a stone of the river's edge, a metre long and half as high; no two sides are alike, so that a turn makes another stone. One form
+    near and far: the app draws it with the grass, up to where the grass ends"""
+    t = Thing('stone', (128, 128), foot=.10, streak=0, moss=.75, wear=0, reach=.4)
+    t.lathe([(.48, -.1), (.44, .24), (0, .46)], 7, 'concrete', 0x696E62, 'stone', 'nf', 7)
+    for f in t.F:
+        for v in f['p']: a = math.atan2(v.y, v.x); k = 1 + .15 * math.cos(2 * a + .7) + .10 * math.cos(3 * a + 2.0); v.x, v.y, v.z = v.x * k, v.y * k * .8, v.z * (1 + .35 * v.x - .2 * v.y)
+    return t
+
+
+MORE = dict(stone=(stone, (-28, .6, 1.4)), pipe_low=(lambda: water_pipe('pipe_low'), (-28, 1.0, 2.4)), pipe_high=(lambda: water_pipe('pipe_high'), (-28, 1.0, 2.4)), crate=(crate, (-28, .7, 1.6)), sacks=(sacks, (-28, .7, 1.6)), bus=(bus, (-24, 1.6, 4.5)), stand=(stand, (-22, 1.8, 5)), pump=(pump, (-22, 1.6, 4.5)), teashed=(teashed, (-22, 1.8, 5)), rack=(rack, (-26, 1.3, 2.6)), chilli=(chilli, (-24, .3, 3)), banyan=(banyan, (-24, 1.8, 4)))

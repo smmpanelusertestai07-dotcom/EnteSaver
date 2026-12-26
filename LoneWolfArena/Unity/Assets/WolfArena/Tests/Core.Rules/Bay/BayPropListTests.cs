@@ -37,6 +37,24 @@ namespace WolfArena.Core.Rules.Bay.Tests
             Assert.AreEqual(-1, List().Find("nothing"));
         }
 
+        /// What stands by the hundred has one light form near and far: the app draws it by fields and only near by. With two forms its
+        /// far one would be drawn over the whole map, from everywhere.
+        [Test]
+        public void WhatIsAsSmallAsGrassHasOneForm()
+        {
+            var stands = Stands().All.GroupBy(s => s.Thing).ToDictionary(g => g.Key, g => g.Count());
+            for (int i = 0; i < List().Things.Length; i++)
+            {
+                BayThing t = List().Things[i];
+                bool one = t.Near.Triangles == t.Far.Triangles, little = t.Name == "reeds" || t.Name == "rice" || t.Name == "grass" || t.Name == "flowers" || t.Name == "lotus" || t.Name == "stone";
+                Assert.AreEqual(little, one, t.Name);
+                if (one)
+                    Assert.LessOrEqual(t.Near.Triangles, 24, t.Name);
+                else if (stands.TryGetValue(i, out int n))
+                    Assert.LessOrEqual(n * (t.Afar.Triangles > 0 ? t.Afar.Triangles : t.Far.Triangles), 6000, t.Name + ": what is seen from everywhere");
+            }
+        }
+
         [Test]
         public void EveryThingIsLightAndWhole()
         {
@@ -188,16 +206,17 @@ namespace WolfArena.Core.Rules.Bay.Tests
         public void NoPlantHangsOverTheGroundOrGrowsThroughAThing()
         {
             BayMap map = BayMapTests.Map();
-            string[] plants = { "palm", "palm_tall", "tree", "banana_plant", "bamboo", "grass", "flowers" }, soft = { "banana_plant", "bamboo", "grass", "flowers" };
+            string[] plants = { "palm", "palm_tall", "tree", "banana_plant", "bamboo", "grass", "flowers" }, soft = { "banana_plant", "bamboo", "grass", "flowers", "reeds", "rice", "lotus" };
             BayStand[] things = Stands().All.Where(s => !List().Things[s.Thing].Plant && !List().Things[s.Thing].Name.StartsWith("banyan")).ToArray();
             int seen = 0;
             foreach (BayStand p in Stands().All)
             {
                 string name = List().Things[p.Thing].Name, where = name + " at " + p.X + ", " + p.Z + AGAIN;
-                if (!plants.Contains(name))
-                    continue;
-                seen++;
-                Assert.Less(p.Y - Ground(map, p.X, p.Z), .15f, where);
+                if (plants.Contains(name))
+                {
+                    seen++;
+                    Assert.Less(p.Y - Ground(map, p.X, p.Z), .15f, where);
+                }
                 if (!soft.Contains(name))
                     continue;
                 foreach (BayStand t in things)
@@ -206,7 +225,7 @@ namespace WolfArena.Core.Rules.Bay.Tests
                     if (MathF.Abs(dx) + MathF.Abs(dz) > 24f || MathF.Abs(p.Y - t.Y) > 1f || (t.Flags & BayStand.NEW_FORM) != 0)
                         continue;
                     BayThing b = List().Things[t.Thing];
-                    float cos = MathF.Cos(t.Yaw), sin = MathF.Sin(t.Yaw), u = dx * cos - dz * sin, v = dx * sin + dz * cos;
+                    float cos = MathF.Cos(t.Yaw), sin = MathF.Sin(t.Yaw), u = dx * cos - dz * sin, v = -(dx * sin + dz * cos);        // (a thing's z goes to its back)
                     Assert.IsFalse(u > b.MinX * t.SizeX && u < b.MaxX * t.SizeX && v > b.MinZ * t.SizeZ && v < b.MaxZ * t.SizeZ, where + ", in a " + b.Name);
                 }
             }
@@ -265,6 +284,38 @@ namespace WolfArena.Core.Rules.Bay.Tests
                     }
             }
             Debug(bodies + " bodies");
+        }
+
+        /// The great pipes at the pumps are only drawn: what a player walks on and a bullet hits are the map's own four sloping boxes.
+        [Test]
+        public void ThePipesOverTheWallLieInTheirBodies()
+        {
+            BayMap map = BayMapTests.Map();
+            BayShape[] boxes = map.Shapes.Where(b => b.Form == BayForm.Box && b.Solid && (b.Flags & BayShape.GROUND) == 0 && b.Hx > 4f && MathF.Abs(b.Pitch) > .25f
+                && MathF.Abs(b.Hy - .65f) < .01f && MathF.Abs(b.Hz - .65f) < .01f).ToArray();
+            Assert.AreEqual(4, boxes.Length);
+            var lengths = new int[boxes.Length];
+            foreach (BayStand s in Stands().All)
+            {
+                BayThing t = List().Things[s.Thing];
+                if (!t.Name.StartsWith("pipe_"))
+                    continue;
+                float middle = s.Y + (t.Name == "pipe_low" ? 3.9f : 4.3f) * s.SizeY;       // (how long its legs are: LIFT in tools/map/bay/props/bay.py)
+                Assert.Less(s.Y, Ground(map, s.X, s.Z) + .1f, t.Name + " at " + s.X + ", " + s.Z + ": its legs reach the ground" + AGAIN);
+                float best = float.MaxValue;
+                int at = -1;
+                for (int i = 0; i < boxes.Length; i++)
+                {
+                    boxes[i].Axes(out GVec3 along, out _, out _);
+                    float dx = s.X - boxes[i].Cx, dy = middle - boxes[i].Cy, dz = s.Z - boxes[i].Cz, u = dx * along.x + dy * along.y + dz * along.z;
+                    dx -= along.x * u; dy -= along.y * u; dz -= along.z * u;
+                    float off = MathF.Sqrt(dx * dx + dy * dy + dz * dz);
+                    if (off < best && MathF.Abs(u) < boxes[i].Hx) { best = off; at = i; }
+                }
+                Assert.Less(best, .05f, t.Name + " at " + s.X + ", " + s.Z + AGAIN);
+                lengths[at]++;
+            }
+            Assert.That(lengths, Is.All.GreaterThanOrEqualTo(2), "each of the four is a pipe");
         }
 
         static void Debug(string line) => TestContext.WriteLine(line);

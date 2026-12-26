@@ -5,6 +5,7 @@ import numpy as np
 
 FORMS = ['Box', 'Prism', 'Post', 'Palm', 'Tree', 'Banana', 'Bamboo', 'Tuft', 'Wire', 'Sign']
 SOLID, DETAIL, GROUND, LEAF, HIDDEN = 1, 2, 4, 8, 16
+PIPES = {'pipe_low': .38, 'pipe_high': .50}; LENGTH = 5.6; LIFT = {'pipe_low': 3.9, 'pipe_high': 4.3}        # the pipes over the wall: their slopes, the length of one form, how long its legs are
 
 
 class Bay:
