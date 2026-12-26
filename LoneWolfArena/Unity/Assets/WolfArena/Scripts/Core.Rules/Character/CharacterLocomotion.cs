@@ -205,7 +205,8 @@ namespace WolfArena.Core.Rules.Character
             t.SprintScale = GMath.Clampf(speed / CharacterGait.SPRINT_AUTHORED, 0.5, 1.6);
             if (Weight.StepsOff)
                 t.LegsFrom(CharacterGait.STEP_OFF);
-            t.KeepStep();
+            if (!Weight.Off)            // (the clips alone, as the Godot game drew them, keep their own step)
+                t.KeepStep();
             // (a gun in the hands: the arms and the fingers of the aim clip under every gait, for the hold to bend from; lying,
             // the clips' own)
             t.CarryBlend = HasWeapon ? 1.0 - proneAmt : 0.0;
