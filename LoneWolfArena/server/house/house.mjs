@@ -10,7 +10,7 @@
 //   node house/house.mjs paste --api <https address> --commit <hash> [--host <name>] [--name g1] [--cores 8|4|2]
 //                                                                the one line for the browser shell (google.sh)
 //   node house/house.mjs box <host>       opens the machine's keys, into a file for wa-api's secrets
-//   node house/house.mjs line <text>      opens the line that GitHub's job has sealed for the operator (job.sh)
+//   node house/house.mjs line <text>      opens what GitHub's job has sealed for the operator (job.sh)
 //   node house/house.mjs state <host>     how the machine is; ends with 1 when something is wrong
 //   node house/house.mjs order <machine> <order> [--now] [--hours N] [--values <file>] [--out <file>]
 //                                         writes and signs one order; it counts once it is published
