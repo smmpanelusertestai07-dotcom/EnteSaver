@@ -20,21 +20,25 @@ namespace WolfArena.UI
     /// </summary>
     public static class WardrobeRules
     {
-        /// <summary>CARD_SIZE: an outfit card.</summary>
-        public static readonly Vector2 CARD_SIZE = new Vector2(168f, 156f);
+        /// <summary>A card: an outfit's, a pose's, an emote's.</summary>
+        public static readonly Vector2 CARD_SIZE = new Vector2(127f, 163f);
 
-        /// <summary>POSE_SIZE: a pose tile.</summary>
-        public static readonly Vector2 POSE_SIZE = new Vector2(258f, 96f);
+        /// <summary>Where he stands, a share of the screen's width: in the middle of what the list leaves free, whose right end is
+        /// `listEnd` (COL_RIGHT; the emotes' list is narrower). Not as lobby.gd (WARD_X 0.78).</summary>
+        public static double WardX(double aspect, float listEnd)
+        {
+            double width = PAGE_H * aspect;
+            return (listEnd + width) * 0.5 / width;
+        }
 
-        /// <summary>lobby.gd WARD_X: where the hero stands on the screen while the wardrobe is open (a share of its width;
-        /// the camera's x follows the screen's aspect), and the tag's anchor under him.</summary>
-        public const float WARD_X = 0.78f;
+        /// <summary>The page's height (units).</summary>
+        public const float PAGE_H = 720f;
 
         /// <summary>The layer's fade in: modulate:a from 0 to 1 over 0.2 s.</summary>
         public const float FADE_S = 0.2f;
 
-        /// <summary>The page frame's title beside its X.</summary>
-        public const string TITLE = "WARDROBE";
+        /// <summary>The page's name, beside the X.</summary>
+        public const string TITLE = "VAULT";
 
         /// <summary>EQUIP and what it turns into on the equipped item; the info strip's mark of the equipped item.</summary>
         public const string EQUIP = "EQUIP";
@@ -42,62 +46,88 @@ namespace WolfArena.UI
 
         // ---------------------------------------------------------------- the layout (open)
 
-        /// <summary>WardTabs: down the left from (26, 74), 8 px apart; each tab 150 x 58, its caption 18 px.</summary>
-        public static readonly Vector2 TABS_AT = new Vector2(26f, 74f);
-        public const int TABS_GAP = 8;
-        public static readonly Vector2 TAB_SIZE = new Vector2(150f, 58f);
-        public const int TAB_FONT = 18;
+        /// <summary>The words of the kinds down the left edge.</summary>
+        public static readonly Vector2 TABS_AT = new Vector2(0f, 62f);
+        public const int TABS_GAP = 34;
+        public static readonly Vector2 TAB_SIZE = new Vector2(177f, 51f);
+        public const int TAB_FONT = 22;
 
-        /// <summary>The items' column: from 12 px right of the tabs, three cards and their two gaps wide, from 74 px down
-        /// to 16 px over the bottom; the grid's gaps (both ways) and the column's.</summary>
-        public const int GRID_GAP = 10;
-        public const float COL_LEFT = 26f + 150f + 12f;
-        /// <summary>The list's bar (UiScrollBar.DEFAULT_SCROLL_MIN): Godot's column grows by it, as its ScrollContainer's minimum
-        /// is the content and the shown bar.</summary>
+        /// <summary>The darker column behind the words, how strong.</summary>
+        public const float TABS_SHADE = 0.72f;
+
+        /// <summary>The small signs beside the words: what the open kind has.</summary>
+        public static readonly Vector2 SIGNS_AT = new Vector2(181f, 62f);
+        public static readonly Vector2 SIGN_SIZE = new Vector2(74f, 75f);
+        public const int SIGNS_GAP = 10;
+
+        /// <summary>The list: three cards beside each other, from here down to the page's foot.</summary>
+        public const int GRID_GAP = 8;
         public const float LIST_BAR = 8f;
-        public const float COL_RIGHT = COL_LEFT + 3f * 168f + 2f * GRID_GAP + LIST_BAR;
-        public const float COL_TOP = 74f;
-        public const float COL_BOTTOM = -16f;
+        public const float COL_LEFT = 261f;
+        public const float COL_RIGHT = COL_LEFT + 3f * 127f + 2f * GRID_GAP + LIST_BAR;
+        public const float COL_TOP = 62f;
+        public const float COL_BOTTOM = -14f;
 
-        /// <summary>The info strip: its header a card of the kit's with the upper left corner cut, its body the page's deep ink.</summary>
-        public static readonly Color INFO_HEAD = UiColor.WithAlpha(UiKit.CARD, 0.95f);
-        public static readonly Color INFO_BODY = UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.9f);
+        /// <summary>The strip with the shown one's name, right of the list, beside his feet; a pose's line under it.</summary>
+        public const float STRIP_LEFT = 5f, STRIP_TOP = 519f;
+        public static readonly Vector2 STRIP_SIZE = new Vector2(230f, 28f);
+        public const int NAME_FONT = 20, LINE_FONT = 17;
 
         /// <summary>The word on the card of a look that is new (NewLooks).</summary>
         public const string NEW = "NEW";
 
-        /// <summary>EQUIP, bottom right: its place from the screen's corner, its size (240 x 64) and its caption's (38 px). No BACK
-        /// beside it: the X in the corner and Android's back leave.</summary>
-        public static readonly Rect ROW_OFFSETS = Rect.MinMaxRect(-260f, -80f, -20f, -14f);
-        public static readonly Vector2 EQUIP_SIZE = new Vector2(240f, 64f);
-        public const int EQUIP_FONT = 38;
-
-        /// <summary>The shade over the left of the screen (gradient_rect across: dark to 0.66 of the width, clear
-        /// beyond), so the items read over the stage.</summary>
-        public static readonly ReadOnlyCollection<(float offset, Color color)> SHADE = Array.AsReadOnly(new[]
-        {
-            (0f, UiColor.WithAlpha(UiKit.INK, 0.94f)),
-            (0.5f, UiColor.WithAlpha(UiKit.INK, 0.86f)),
-            (0.66f, UiColor.WithAlpha(UiKit.INK, 0f)),
-            (1f, UiColor.WithAlpha(UiKit.INK, 0f)),
-        });
+        /// <summary>EQUIP, bottom right (the row's offsets from the corner).</summary>
+        public static readonly Rect ROW_OFFSETS = Rect.MinMaxRect(-178f, -100f, -23f, -54f);
+        public static readonly Vector2 EQUIP_SIZE = new Vector2(155f, 46f);
+        public const int EQUIP_FONT = 22;
 
         // ---------------------------------------------------------------- the items' drawing
 
-        /// <summary>A card's and a tile's ground.</summary>
-        public static readonly Color ITEM_BG = new Color(0x12 / 255f, 0x30 / 255f, 0x3A / 255f, 0.97f);
+        /// <summary>A card's ground.</summary>
+        public static readonly Color ITEM_BG = new Color(0x05 / 255f, 0x03 / 255f, 0x08 / 255f, 1f);
 
-        /// <summary>A card: the part of the outfit's picture that is over the whole card, from the cap to the belt (shares of it:
-        /// x 25 to 275, y 0 to 232 of 300 x 400), the alpha of the outfit's colour as a glow behind it (how high, how dark) and the colour's
-        /// bar under it.</summary>
-        public static readonly Rect CARD_PART = new Rect(25f / 300f, 0f, 250f / 300f, 232f / 400f);
-        public const float GLOW_A = 0.62f;
-        /// <summary>The colour's line at a card's foot.</summary>
-        public const float BAR_H = 3f;
+        /// <summary>A card: the part of the outfit's picture that is over the whole card, from the cap to the knees (shares of its 300 x
+        /// 400), how strong the light of its rarity is behind it, and that light's line at the card's foot.</summary>
+        public static readonly Rect CARD_PART = new Rect(8f / 300f, 0f, 284f / 300f, 364f / 400f);
+        public const float GLOW_A = 0.5f;
+        public const float BAR_H = 4f, FRAME = 2f;
 
-        /// <summary>The tick corner's size on a card (34) and on a tile (30).</summary>
-        public const float CARD_TICK = 34f;
-        public const float TILE_TICK = 30f;
+        /// <summary>The worn one's corner with its tick.</summary>
+        public const float CARD_TICK = 22f;
+
+        /// <summary>The colours of a rarity: its line's first part and the rest of it, the strip's ground from its left to its right.</summary>
+        public readonly struct RarityLook
+        {
+            public readonly Color Bright, Rest, Left, Right;
+
+            public RarityLook(uint bright, uint rest, uint left, uint right)
+            {
+                Bright = Of(bright);
+                Rest = Of(rest);
+                Left = Of(left);
+                Right = Of(right);
+            }
+
+            static Color Of(uint c) => new Color((c >> 16) / 255f, (c >> 8 & 255u) / 255f, (c & 255u) / 255f, 1f);
+        }
+
+        static readonly RarityLook common = new RarityLook(0xBBB198, 0x817662, 0x5A5348, 0x37342F), rare = new RarityLook(0x04A5C1, 0x007199, 0x0A4C66, 0x1D3542),
+            epic = new RarityLook(0xF640F5, 0x9A1CF1, 0x591785, 0x342544), legendary = new RarityLook(0xFAD52E, 0xF19B24, 0x905909, 0x584A49);
+
+        /// <summary>The colours of a rarity by its word in the table of looks; anything else: the plain ones.</summary>
+        public static RarityLook Rarity(string word)
+        {
+            switch (word)
+            {
+                case "rare": return rare;
+                case "epic": return epic;
+                case "legendary": return legendary;
+                default: return common;
+            }
+        }
+
+        /// <summary>The rarity of an emote (they are all alike).</summary>
+        public const string EMOTE_RARITY = "rare";
 
         // ---------------------------------------------------------------- the outfits
 
@@ -151,18 +181,31 @@ namespace WolfArena.UI
 
         // ---------------------------------------------------------------- the categories and the poses
 
-        /// <summary>KINDS: the categories, [kind, tab caption].</summary>
+        /// <summary>The kind of the emotes' page.</summary>
+        public const string EMOTES = "emotes";
+
+        /// <summary>The kinds down the left, with their words. POSTURE has two: how he stands in the lobby, and after a win (SignsOf).</summary>
         public static readonly ReadOnlyCollection<(string kind, string caption)> KINDS = Array.AsReadOnly(new[]
         {
-            ("outfit", "OUTFIT"),
-            ("lobby", "LOBBY POSE"),
-            ("victory", "VICTORY POSE"),
+            ("outfit", "FASHION"),
+            (EMOTES, "EMOTE"),
+            ("lobby", "POSTURE"),
         });
 
         /// <summary>
         /// game.gd LOBBY_POSES: what WARDROBE > LOBBY POSE offers, "" the game's own (AT EASE), "random" a gesture now
         /// and then: the profile's own list (GameState.LOBBY_POSES), so a saved RANDOM is kept at the next load.
         /// </summary>
+        /// <summary>The kinds the signs beside the words open, for the word that is open.</summary>
+        public static IReadOnlyList<string> SignsOf(string kind) => IsPose(kind) ? POSES : kind == EMOTES ? EMOTES_ALONE : OUTFITS_ALONE;
+
+        static readonly string[] POSES = { "lobby", "victory" }, EMOTES_ALONE = { EMOTES }, OUTFITS_ALONE = { "outfit" };
+
+        public static bool IsPose(string kind) => kind == "lobby" || kind == "victory";
+
+        /// <summary>The word that is open for a kind.</summary>
+        public static string WordOf(string kind) => IsPose(kind) ? "lobby" : kind;
+
         public static readonly ReadOnlyCollection<string> LOBBY_POSES = GameState.LOBBY_POSES;
 
         /// <summary>game.gd VICTORY_POSES: what WARDROBE > VICTORY POSE offers, "" the game's own choice (GameState's).</summary>
@@ -248,6 +291,8 @@ namespace WolfArena.UI
 
         /// <summary>WardTab_&lt;kind&gt;: a category's side tab.</summary>
         public static string TabNode(string kind) => "WardTab_" + kind;
+        /// <summary>A sign's name; the first of a word's signs has its own, as the word has the kind's.</summary>
+        public static string SignNode(string kind) => (kind == "victory" ? "WardTab_" : "WardSign_") + kind;
 
         /// <summary>Bundle_&lt;id&gt;: an outfit's card.</summary>
         public static string CardNode(string id) => "Bundle_" + id;
@@ -261,11 +306,14 @@ namespace WolfArena.UI
 
         /// <summary>lobby.gd _in_drag_zone with the wardrobe open: "Where a drag turns the character": right of the items,
         /// clear of the top bar and of EQUIP (`p` in pixels of a `vs` screen, from its top left).</summary>
-        public static bool InDragZone(Vector2 p, Vector2 vs)
+        /// <summary>Where a finger turns him: right of the list, from the page's top bar down to EQUIP; on the emotes' page between the
+        /// wheel's two halves, `beside` units to each side of him (0: up to the edge). `p` on a canvas of `vs`, `listEnd` in units.</summary>
+        public static bool InDragZone(Vector2 p, Vector2 vs, float listEnd, float beside)
         {
-            float x = p.x / vs.x;
-            float y = p.y / vs.y;
-            return x > 0.62f && y > 0.1f && y < 0.86f;
+            float unit = vs.y / PAGE_H, y = p.y / vs.y;
+            if (y <= 0.1f || y >= 0.86f || p.x <= (listEnd + 8f) * unit)
+                return false;
+            return beside <= 0f || Mathf.Abs(p.x - (float)WardX(vs.x / vs.y, listEnd) * vs.x) < beside * unit;
         }
     }
 }

@@ -6,30 +6,32 @@ namespace WolfArena.Save
 {
     public sealed partial class GameState
     {
-        /// [Unity only] The profile's "victory_emote": the id of the emote the player makes when he has won a match, "" for the cheer.
-        /// It is there only when he chose otherwise than the game does (WinnersEmote.FIRST).
+        /// [Unity only] The profile's "victory_emote": "" when the player does not want the wheel's first emote after a win but the cheer; else
+        /// it is not there.
         internal const string VICTORY_EMOTE_KEY = "victory_emote";
 
-        /// [Unity only] The emote he makes after a win (Emotes.None: the cheer).
-        public int VictoryEmoteNow() => WinnersEmote.Read(Profile.Get(VICTORY_EMOTE_KEY));
+        /// [Unity only] He makes the wheel's first emote by himself after a win.
+        public bool EmoteAfterWin => WinnersEmote.On(Profile.Get(VICTORY_EMOTE_KEY));
 
-        /// [Unity only] WARDROBE > EMOTES: `emote` after a win from now on (Emotes.None: the cheer), and saves. False: it is so already.
-        public bool SetVictoryEmote(int emote)
+        /// [Unity only] The emote he makes after a win (Emotes.None: the cheer).
+        public int VictoryEmoteNow() => EmoteAfterWin ? EmoteWheelNow()[0] : Emotes.None;
+
+        /// [Unity only] The tick on WARDROBE's page EMOTE, and saves. False: it is so already.
+        public bool SetEmoteAfterWin(bool on)
         {
-            int e = Emotes.Known(emote) ? emote : Emotes.None;
-            if (VictoryEmoteNow() == e)
+            if (EmoteAfterWin == on)
                 return false;
-            KeepVictoryEmote(Profile, e);
+            KeepEmoteAfterWin(Profile, on);
             SaveProfile();
             return true;
         }
 
-        static void KeepVictoryEmote(GDict p, int e)
+        static void KeepEmoteAfterWin(GDict p, bool on)
         {
-            if (e == WinnersEmote.FIRST)
+            if (on)
                 p.Erase(VICTORY_EMOTE_KEY);
             else
-                p[VICTORY_EMOTE_KEY] = WinnersEmote.Write(e);
+                p[VICTORY_EMOTE_KEY] = "";
         }
     }
 }

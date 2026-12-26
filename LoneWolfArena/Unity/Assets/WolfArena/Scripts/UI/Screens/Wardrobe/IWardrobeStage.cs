@@ -52,6 +52,9 @@ namespace WolfArena.UI
         /// (_main_view), over the next 0.45 s.</summary>
         void MoveCamera(bool wardrobe);
 
+        /// <summary>The list ends at `listEnd` (units) from now on: he stands in the middle of what it leaves free.</summary>
+        void Beside(float listEnd) { }
+
         /// <summary>From WARDROBE's view the camera comes to his head and chest when `closer`, else it goes back to the whole of him,
         /// over the same time.</summary>
         void MoveCloser(bool closer);

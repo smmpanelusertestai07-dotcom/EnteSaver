@@ -21,14 +21,14 @@ namespace WolfArena.Core.Rules.Character
             double far = x * x + y * y;
             if (!(far > middle * middle) || double.IsInfinity(far))
                 return Emotes.None;
-            int f = (int)Math.Floor(Math.Atan2(x, -y) / (2.0 * Math.PI) * FIELDS + 0.5);
+            int f = (int)Math.Floor(Math.Atan2(x, -y) / (2.0 * Math.PI) * FIELDS);
             return (f % FIELDS + FIELDS) % FIELDS;
         }
 
         /// The way from the middle through a field's own middle, 1 long (y down).
         public static void Way(double field, out double x, out double y)
         {
-            double a = field * 2.0 * Math.PI / FIELDS;
+            double a = (field + 0.5) * 2.0 * Math.PI / FIELDS;
             x = Math.Sin(a);
             y = -Math.Cos(a);
         }
@@ -53,12 +53,15 @@ namespace WolfArena.Core.Rules.Character
             {
                 if (wheel[i] != Emotes.None)
                     continue;
-                while (Array.IndexOf(wheel, next) >= 0)
+                while (Array.IndexOf(wheel, Own(next)) >= 0)
                     next++;
-                wheel[i] = next;
+                wheel[i] = Own(next);
             }
             return wheel;
         }
+
+        // the game's own order: CHAMPION first (the first field is the winner's), then the table's
+        static int Own(int n) => n == 0 ? Emotes.Champion : n <= Emotes.Champion ? n - 1 : n;
 
         /// What the profile keeps of it.
         public static string Write(int[] wheel)

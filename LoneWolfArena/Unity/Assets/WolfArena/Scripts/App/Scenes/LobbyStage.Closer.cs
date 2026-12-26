@@ -21,14 +21,14 @@ namespace WolfArena.App
 
         /// <summary>The closer view for the screen's aspect, in Godot's space like WardView: the hero stays at WARD_X of the width,
         /// clear of the cards.</summary>
-        public static (GVec3 pos, GVec3 look) CloserView(double aspect)
+        public static (GVec3 pos, GVec3 look) CloserView(double aspect, float listEnd = WardrobeRules.COL_RIGHT)
         {
-            float x = (float)CamX(WardrobeRules.WARD_X, CAM_CLOSE_DIST, aspect);
+            float x = (float)CamX(WardrobeRules.WardX(aspect, listEnd), CAM_CLOSE_DIST, aspect);
             return (new GVec3(x, CAM_CLOSE_Y, CAM_CLOSE_DIST), new GVec3(x, CAM_CLOSE_Y, 0f));
         }
 
         /// <summary>WARDROBE's view as it is chosen now.</summary>
-        (GVec3 pos, GVec3 look) WardrobeView() => closer ? CloserView(Aspect()) : WardView(Aspect());
+        (GVec3 pos, GVec3 look) WardrobeView() => closer ? CloserView(Aspect(), listEnd) : WardView(Aspect(), listEnd);
 
         /// <summary>From where the camera looks now to the closer view, or back to WARDROBE's own.</summary>
         public void MoveCloser(bool to)

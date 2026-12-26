@@ -74,9 +74,9 @@ namespace WolfArena.App
 
         /// <summary>_ward_view: (x, CAM_WARD_Y, CAM_WARD_DIST) looking at (x, CAM_WARD_LOOK_Y, 0), x = _cam_x(WARD_X,
         /// CAM_WARD_DIST), in Godot's space.</summary>
-        public static (GVec3 pos, GVec3 look) WardView(double aspect)
+        public static (GVec3 pos, GVec3 look) WardView(double aspect, float listEnd = WardrobeRules.COL_RIGHT)
         {
-            float x = (float)CamX(WardrobeRules.WARD_X, CAM_WARD_DIST, aspect);
+            float x = (float)CamX(WardrobeRules.WardX(aspect, listEnd), CAM_WARD_DIST, aspect);
             return (new GVec3(x, CAM_WARD_Y, CAM_WARD_DIST), new GVec3(x, CAM_WARD_LOOK_Y, 0f));
         }
 
@@ -89,12 +89,24 @@ namespace WolfArena.App
             return Screen.width / (double)Mathf.Max(Screen.height, 1);
         }
 
+        float listEnd = WardrobeRules.COL_RIGHT;
+
+        /// <summary>The vault's list ends there from now on (units); an open vault's camera goes along.</summary>
+        public void Beside(float end)
+        {
+            if (listEnd == end)
+                return;
+            listEnd = end;
+            if (CameraOnWardrobe)
+                MoveCamera(true);
+        }
+
         /// <summary>_move_camera(_ward_view()) when `wardrobe`, else _move_camera(_main_view()): "start from where the
         /// camera looks now (also mid-transition)", then over CAM_MOVE_S to the view (StepCamera).</summary>
         public void MoveCamera(bool wardrobe)
         {
             CameraOnWardrobe = wardrobe;
-            var (pos, look) = wardrobe ? WardView(Aspect()) : MainView(Aspect(), MemberCount > 0);
+            var (pos, look) = wardrobe ? WardView(Aspect(), listEnd) : MainView(Aspect(), MemberCount > 0);
             if (Camera != null)
             {
                 var t = Camera.transform;

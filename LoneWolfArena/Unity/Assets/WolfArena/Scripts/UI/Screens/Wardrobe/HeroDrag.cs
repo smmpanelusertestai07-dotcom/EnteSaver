@@ -41,7 +41,7 @@ namespace WolfArena.UI
         /// <summary>_in_drag_zone(p) on `lobby` now: WARDROBE's zone while it is open, else the lobby's. `p` in canvas
         /// pixels of a `vs` canvas, y down from the top.</summary>
         public static bool InZone(Lobby lobby, Vector2 p, Vector2 vs) =>
-            Wardrobe.IsOpenOn(lobby) ? WardrobeRules.InDragZone(p, vs)
+            Wardrobe.IsOpenOn(lobby) ? Wardrobe.Find(lobby).InDragZone(p, vs)
             : ProfileFigure.Seen(lobby) ? ProfileFigure.InZone(p, vs)
             : lobby != null ? lobby.InDragZoneNow(p, vs) : Lobby.InDragZone(p, vs);     // [sp-lineup] the row's band
 

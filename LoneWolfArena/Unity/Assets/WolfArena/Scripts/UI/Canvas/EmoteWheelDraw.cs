@@ -80,6 +80,82 @@ namespace WolfArena.UI
             }
         }
 
+        /// The halves of a wheel cut down its middle (the vault: he stands between them): where a field's ring begins, its own middle and a
+        /// picture's side, parts of the radius.
+        public const float HALF_MIDDLE = 0.54f, HALF_FIELD = 0.77f, HALF_PICTURE = 0.34f;
+        const int HALF = 17;
+        static readonly Vector2[] half = new Vector2[HALF];
+        static readonly Vector2[] edge = new Vector2[ARC * 2 + 1];
+
+        /// The middle of the half that field `f` lies in: `apart` right of `c` for the first four, left of it for the others.
+        public static Vector2 HalfOf(Vector2 c, float apart, int f) => c + new Vector2(f < EmoteWheel.FIELDS / 2 ? apart : -apart, 0f);
+
+        /// Where a field's own middle is on the halves.
+        public static Vector2 HalfAt(Vector2 c, float r, float apart, int f)
+        {
+            EmoteWheel.Way(f, out double x, out double y);
+            return HalfOf(c, apart, f) + new Vector2((float)x, (float)y) * (r * HALF_FIELD);
+        }
+
+        /// The two halves; `chosen` the field under the finger, `word` stands in the first one, which is framed.
+        public static void Halves(ICanvas2D ci, Vector2 c, float r, float apart, int[] wheel, int chosen, string word, int font)
+        {
+            float inner = r * HALF_MIDDLE;
+            Color line = UiColor.WithAlpha(UiKit.TEXT, 0.16f);
+            for (int h = 0; h < EmoteWheel.FIELDS; h += EmoteWheel.FIELDS / 2)
+            {
+                Vector2 m = HalfOf(c, apart, h);
+                HalfDisk(ci, m, r, h, UiColor.WithAlpha(UiKit.INK, 0.86f));
+                if (chosen >= h && chosen < h + EmoteWheel.FIELDS / 2)
+                    Field(ci, m, inner, r, chosen, UiKit.ACCENT);
+                HalfDisk(ci, m, inner, h, UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.6f));
+                for (int i = 0; i < EmoteWheel.FIELDS / 2 - 1; i++)
+                {
+                    EmoteWheel.Way(h + i + 0.5, out double x, out double y);
+                    var d = new Vector2((float)x, (float)y);
+                    ci.DrawLine(m + d * inner, m + d * (r - 1f), line, 1.5f, true);
+                }
+            }
+            for (int f = 0; f < EmoteWheel.FIELDS && f < wheel.Length; f++)
+            {
+                bool named = f == 0 && !string.IsNullOrEmpty(word);
+                Vector2 at = HalfAt(c, r, apart, f);
+                Color col = f == chosen ? UiKit.INK : UiKit.TEXT;
+                float side = r * HALF_PICTURE * (named ? 0.8f : 1f);
+                HudDraw.Icon(ci, Picture(wheel[f]), at - new Vector2(0f, named ? font * 0.6f : 0f), new Vector2(side, side), col);
+                if (named)
+                    HudDraw.Text(ci, word, at + new Vector2(0f, side * 0.5f + font * 0.1f), font, f == chosen ? UiKit.INK : UiKit.ACCENT);
+            }
+            if (string.IsNullOrEmpty(word))
+                return;
+            Edge(HalfOf(c, apart, 0), inner, r - 1f, 0, edge);
+            edge[ARC * 2] = edge[0];
+            ci.DrawPolyline(edge, UiKit.ACCENT, 2.2f, true);
+        }
+
+        // half a disk round `m`: the half whose first field is `first`
+        static void HalfDisk(ICanvas2D ci, Vector2 m, float r, int first, Color col)
+        {
+            for (int i = 0; i < HALF; i++)
+            {
+                EmoteWheel.Way(first - 0.5 + (double)i / (HALF - 1) * (EmoteWheel.FIELDS / 2), out double x, out double y);
+                half[i] = m + new Vector2((float)x, (float)y) * r;
+            }
+            ci.DrawColoredPolygon(half, col);
+        }
+
+        // one field's outline into `into`
+        static void Edge(Vector2 c, float inner, float outer, int f, Vector2[] into)
+        {
+            for (int i = 0; i < ARC; i++)
+            {
+                EmoteWheel.Way(f - 0.5 + (double)i / (ARC - 1), out double x, out double y);
+                var d = new Vector2((float)x, (float)y);
+                into[i] = c + d * outer;
+                into[ARC * 2 - 1 - i] = c + d * inner;
+            }
+        }
+
         /// One field's ring part from `inner` to `outer`.
         static void Field(ICanvas2D ci, Vector2 c, float inner, float outer, int f, Color col)
         {

@@ -1676,7 +1676,7 @@ namespace WolfArena.Save
                 p[EMOTES_KEY] = wheel;
             else
                 p.Erase(EMOTES_KEY);
-            KeepVictoryEmote(p, WinnersEmote.Read(p.Get(VICTORY_EMOTE_KEY)));
+            KeepEmoteAfterWin(p, WinnersEmote.On(p.Get(VICTORY_EMOTE_KEY)));
             long botRounds = BotLadder.Clean(Count(p.Get(BOT_ROUNDS_KEY)));
             if (botRounds > 0)
                 p[BOT_ROUNDS_KEY] = botRounds;
