@@ -205,8 +205,9 @@ namespace WolfArena.Game.Tests
             game.Profile["victory_emote"] = "";
             combat.PlayVictory(player);
             Assert.That(player.VictoryCam && !player.WinsWithEmote, Is.True, "the cheer");
-            game.Profile["victory_emote"] = "dhol";
-            Assert.That(Player.WinEmote(), Is.EqualTo(Emotes.Dhol));
+            game.Profile.Erase("victory_emote");
+            game.Profile["emotes"] = "dhol";
+            Assert.That(Player.WinEmote(), Is.EqualTo(Emotes.Dhol), "the first on his wheel");
         }
 
         sealed class SilentAudio : IAudio

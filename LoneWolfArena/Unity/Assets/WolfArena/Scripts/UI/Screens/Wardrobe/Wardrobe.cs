@@ -30,8 +30,6 @@ namespace WolfArena.UI
     {
         const string META = "wardrobe_ui";
 
-        static readonly string[] TL = { "tl" };
-        static readonly string[] BR = { "br" };
 
         readonly Lobby lobby;
         readonly Dictionary<string, string> previewPose = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -516,7 +514,7 @@ namespace WolfArena.UI
         }
 
         /// <summary>The small white picture of a pose (tools/character/poses_look.py made it from the move itself).</summary>
-        static Texture2D PosePicture(string kind, string clip) => HudDraw.Tex(WardrobeRules.PoseNode(kind, clip).ToLowerInvariant());
+        static Texture2D PosePicture(string kind, string clip) => HudDraw.Tex("pose_" + kind + "_" + (string.IsNullOrEmpty(clip) ? "auto" : clip));
 
         public static void DrawSign(ICanvas2D ci, Texture picture, bool open)
         {

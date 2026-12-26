@@ -7,7 +7,7 @@ namespace WolfArena.Save.Tests
 {
     public class EmoteWheelSaveTests
     {
-        const string OWN = "wave come clap laugh salute dhol rain champion";
+        const string OWN = "champion wave come clap laugh salute dhol rain";
 
         static string Wheel(GameState gs) => EmoteWheel.Write(gs.EmoteWheelNow());
 
@@ -18,46 +18,46 @@ namespace WolfArena.Save.Tests
             GameState gs = ProfileTests.Loaded(files, ProfileTests.TestGuard(null), null);
             Assert.That(Wheel(gs), Is.EqualTo(OWN));
             Assert.That(gs.Profile.Has("emotes"), Is.False, "the profile is the one it always was");
-            Assert.That(gs.LayEmote(0, Emotes.Wave), Is.False, "it lies there");
+            Assert.That(gs.LayEmote(0, Emotes.Champion), Is.False, "it lies there");
             Assert.That(gs.Profile.Has("emotes"), Is.False);
             Assert.That(gs.LayEmote(0, Emotes.Dhol), Is.True);
             Assert.That(gs.LayEmote(9, Emotes.Dhol), Is.False);
             Assert.That(gs.LayEmote(1, 77), Is.False);
-            Assert.That(Wheel(gs), Is.EqualTo("dhol come clap laugh salute wave rain champion"));
+            Assert.That(Wheel(gs), Is.EqualTo("dhol wave come clap laugh salute champion rain"));
 
             CarryOver.ResetForTests();
             GameState again = ProfileTests.Loaded(files, ProfileTests.TestGuard(null), null);
             Assert.That(again.ProfileVerified && !again.ProfileReadOnly, Is.True, "signed with it");
-            Assert.That(Wheel(again), Is.EqualTo("dhol come clap laugh salute wave rain champion"), "after a restart");
-            Assert.That(again.LayEmote(0, Emotes.Wave), Is.True);
+            Assert.That(Wheel(again), Is.EqualTo("dhol wave come clap laugh salute champion rain"), "after a restart");
+            Assert.That(again.LayEmote(0, Emotes.Champion), Is.True);
             again = ProfileTests.Loaded(files, ProfileTests.TestGuard(null), null);
             Assert.That(again.Profile.Has("emotes"), Is.False, "the game's own order again: the key goes with it");
         }
 
         [Test]
-        public void TheEmoteAfterAWinIsKeptAsItWasChosen()
+        public void AfterAWinHeMakesTheWheelsFirstUnlessTheTickIsTakenAway()
         {
             var files = new MemoryFiles();
             GameState gs = ProfileTests.Loaded(files, ProfileTests.TestGuard(null), null);
-            Assert.That(gs.VictoryEmoteNow(), Is.EqualTo(Emotes.Champion), "the game's own choice");
-            Assert.That(gs.SetVictoryEmote(Emotes.Champion), Is.False, "it is that one");
+            Assert.That(gs.VictoryEmoteNow(), Is.EqualTo(Emotes.Champion), "the game's own first one");
+            Assert.That(gs.SetEmoteAfterWin(true), Is.False, "it is so");
             Assert.That(gs.Profile.Has("victory_emote"), Is.False, "the profile is the one it always was");
-            Assert.That(gs.SetVictoryEmote(Emotes.Dhol), Is.True);
+            Assert.That(gs.LayEmote(0, Emotes.Dhol), Is.True);
             GameState again = ProfileTests.Loaded(files, ProfileTests.TestGuard(null), null);
-            Assert.That(again.ProfileVerified && !again.ProfileReadOnly, Is.True, "signed with it");
             Assert.That(again.VictoryEmoteNow(), Is.EqualTo(Emotes.Dhol), "after a restart");
-            Assert.That(again.SetVictoryEmote(Emotes.None), Is.True);
+            Assert.That(again.SetEmoteAfterWin(false), Is.True);
             again = ProfileTests.Loaded(files, ProfileTests.TestGuard(null), null);
+            Assert.That(again.ProfileVerified && !again.ProfileReadOnly, Is.True, "signed with it");
             Assert.That(again.VictoryEmoteNow(), Is.EqualTo(Emotes.None), "the cheer is a choice too");
-            Assert.That(again.SetVictoryEmote(Emotes.Champion), Is.True);
+            Assert.That(again.SetEmoteAfterWin(true), Is.True);
             again = ProfileTests.Loaded(files, ProfileTests.TestGuard(null), null);
-            Assert.That(again.Profile.Has("victory_emote"), Is.False, "the game's own choice again: the key goes with it");
+            Assert.That(again.Profile.Has("victory_emote"), Is.False, "the tick again: the key goes with it");
         }
 
         [TestCase("somersault")]
         [TestCase(5L)]
         [TestCase(null)]
-        public void WhatIsNoEmoteReadsAsTheGamesChoice(object saved)
+        public void WhatIsNoWordOfThisGameReadsAsTheTick(object saved)
         {
             GameState gs = ProfileTests.Loaded(new MemoryFiles(), ProfileTests.TestGuard(null), null);
             gs.Profile["victory_emote"] = saved;

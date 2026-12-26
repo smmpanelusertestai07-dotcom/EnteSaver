@@ -6,22 +6,11 @@ namespace WolfArena.Core.Rules.Tests.Character
 {
     public sealed class WinnersEmoteTests
     {
-        [TestCase(null, Emotes.Champion)]
-        [TestCase(7L, Emotes.Champion)]
-        [TestCase("somersault", Emotes.Champion)]
-        [TestCase("", Emotes.None)]
-        [TestCase("dhol", Emotes.Dhol)]
-        [TestCase("sixer", Emotes.Sixer)]
-        public void WhatTheProfilesWordMeans(object saved, int means) => Assert.That(WinnersEmote.Read(saved), Is.EqualTo(means));
-
-        [Test]
-        public void EachIsReadAsItWasWritten()
-        {
-            for (int e = 0; e < Emotes.Count; e++)
-                Assert.That(WinnersEmote.Read(WinnersEmote.Write(e)), Is.EqualTo(e));
-            Assert.That(WinnersEmote.Write(Emotes.None), Is.EqualTo(""));
-            Assert.That(WinnersEmote.Write(Emotes.Count), Is.EqualTo(""));
-        }
+        [TestCase(null, true)]
+        [TestCase(7L, true)]
+        [TestCase("dhol", true)]
+        [TestCase("", false)]
+        public void WhatTheProfilesWordMeans(object saved, bool on) => Assert.That(WinnersEmote.On(saved), Is.EqualTo(on));
 
         [Test]
         public void HeBeginsAMomentAfterTheRoundAndOnce()

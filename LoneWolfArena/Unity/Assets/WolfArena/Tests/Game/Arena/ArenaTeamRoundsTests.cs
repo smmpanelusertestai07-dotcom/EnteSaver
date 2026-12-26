@@ -319,7 +319,7 @@ namespace WolfArena.Game.Tests
         [Test]
         public void TheWinnersDanceGoesOnUntilTheResultsOpen()
         {
-            game.Profile["victory_emote"] = "dhol";
+            game.Profile["emotes"] = "dhol";
             Arena a = NewTeam(2);
             a.SetRoundsToWin(1);
             ToTheFight(a);

@@ -145,7 +145,7 @@ namespace WolfArena.Game.Online.Tests
         public void TheWinnerMakesHisOwnAndTheOthersAreTold()
         {
             var profile = new GameState(new SocialFiles(), new SocialClock(), null, new SocialLog());
-            profile.Profile["victory_emote"] = "dhol";
+            profile.Profile["emotes"] = "dhol";
             Services.Register(profile);
             DuoFighting();
             MatchControls controls = arena.Controls;
