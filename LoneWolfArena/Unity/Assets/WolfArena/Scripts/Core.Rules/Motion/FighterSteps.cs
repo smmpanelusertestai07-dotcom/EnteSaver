@@ -42,6 +42,8 @@ namespace WolfArena.Core.Rules.Motion
         public static double HEARD_RUN => 0.3 * CharacterGait.RUNX_AUTHORED / FighterMotion.RUN_SPEED;
         /// ... and at a sprint (sprint_fwd's 19 thirtieths at 5.5 m/s): 0.43, so 0.31 s at SPRINT_SPEED.
         public static double HEARD_SPRINT => 19.0 / 60.0 * CharacterGait.SPRINT_AUTHORED / FighterMotion.RUN_SPEED;
+        /// s of a run's pace he has of his first step as he starts out of a stand: his legs begin there (CharacterGait.STEP_OFF).
+        public static double HEARD_FIRST => (2.0 * CharacterGait.STEP_OFF - 1.0) * HEARD_RUN;
         /// m/s: the legs of one who walks slower than this go no slower (CharacterGait.GaitScale), and so his steps do not.
         public static double HEARD_SLOWEST => FighterMotion.RUN_SPEED * CharacterGait.FULL_BLEND;
 
@@ -80,20 +82,21 @@ namespace WolfArena.Core.Rules.Motion
         /// <summary>
         /// One tick, or one picture, of what is heard; `timer` is this count's own. A step sounds each time a foot of the drawn
         /// legs lands: standing after HEARD_RUN of a run's pace, HEARD_SPRINT when he `sprints`; crouched or prone after
-        /// LOW_INTERVAL as ever. Off the floor and slower than MIN_SPEED as in Step. What is over goes on to the next step, so
-        /// that the steps stay with the feet at every rate of pictures; after a picture as long as two steps it starts again.
+        /// LOW_INTERVAL as ever. Off the floor and slower than MIN_SPEED as in Step, but standing the first step has HEARD_FIRST
+        /// behind it. What is over goes on to the next step, so that the steps stay with the feet at every rate of pictures; after
+        /// a picture as long as two steps it starts again.
         /// </summary>
         public static bool Heard(ref double timer, double delta, bool onFloor, double speed, Stance stance, bool sprints, out bool quiet)
         {
             quiet = false;
             if (!onFloor)
                 return false;
+            bool stands = stance == Stance.Stand;
             if (speed < MIN_SPEED)
             {
-                timer = 0.0;
+                timer = stands ? HEARD_FIRST : 0.0;
                 return false;
             }
-            bool stands = stance == Stance.Stand;
             timer += delta * ((stands ? Math.Max(speed, HEARD_SLOWEST) : speed) / FighterMotion.RUN_SPEED);
             double interval = !stands ? LOW_INTERVAL : sprints ? HEARD_SPRINT : HEARD_RUN;
             if (timer < interval)

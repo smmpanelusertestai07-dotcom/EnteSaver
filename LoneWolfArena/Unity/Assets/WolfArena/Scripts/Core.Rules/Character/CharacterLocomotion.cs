@@ -116,7 +116,7 @@ namespace WolfArena.Core.Rules.Character
         double kick;
         double readyUntil, carry, sprintAmt;
         double askedAt = double.NegativeInfinity, shotAt = double.NegativeInfinity;     // the last raise of the gun, the last shot
-        double raised = 1.0, raiseRate;
+        double raised = 1.0, raiseRate, busy;
         bool jumped, sneaks, wasFloor = true;
         int lastStance = -1;
         double proneUpUntil, kneels = 1.0;
@@ -152,7 +152,7 @@ namespace WolfArena.Core.Rules.Character
             healAmt = GMath.MoveToward(healAmt, Healing ? 1.0 : 0.0, delta * 4.0);
             UpdateCarry(stance, onFloor, delta, now);
             UpdateHand(stance, onFloor, delta, now);
-            Weight.Step(v, yaw, onFloor, crouchAmt, proneAmt, raised, sprintAmt, delta);
+            Weight.Step(v, yaw, onFloor, crouchAmt, proneAmt, raised, sprintAmt, delta, busy);
             // The legs' cycles go the way he runs as the hips have it, which turn toward it (Weight).
             GVec2 dir = sp > 0.05 ? Weight.InHips(v / (float)sp) : GVec2.ZERO;
             loco = loco.Lerp(dir * (float)CharacterGait.GaitWeight(sp, stance, RunAuthored), (float)ease);
@@ -203,6 +203,9 @@ namespace WolfArena.Core.Rules.Character
             t.IdleCarry = 0.0;
             t.SprintBlend = sprintAmt;
             t.SprintScale = GMath.Clampf(speed / CharacterGait.SPRINT_AUTHORED, 0.5, 1.6);
+            if (Weight.StepsOff)
+                t.LegsFrom(CharacterGait.STEP_OFF);
+            t.KeepStep();
             // (a gun in the hands: the arms and the fingers of the aim clip under every gait, for the hold to bend from; lying,
             // the clips' own)
             t.CarryBlend = HasWeapon ? 1.0 - proneAmt : 0.0;
@@ -356,8 +359,10 @@ namespace WolfArena.Core.Rules.Character
             bool low = !up && HasWeapon && (stance != Stance.Prone || proneAmt < CharacterGait.PRONE_LOW);
             Raise(low ? 0.0 : 1.0, delta, GunUp(now) ? CharacterGait.RAISE_TIME : CharacterGait.READY_TIME);
             carry = 1.0 - raised;
+            // (fists have no low and no high: a punch has them)
+            busy = HasWeapon ? raised : GMath.MoveToward(busy, GunUp(now) ? 1.0 : 0.0, delta / CharacterGait.RAISE_TIME);
             sprintOn &= low;
-            sprintAmt = GMath.MoveToward(sprintAmt, sprintOn ? 1.0 : 0.0, delta * (sprintOn ? 4.0 : 6.0));
+            sprintAmt = GMath.MoveToward(sprintAmt, sprintOn ? 1.0 : 0.0, delta * (sprintOn ? CharacterGait.SPRINT_IN : CharacterGait.SPRINT_OUT));
         }
 
         // His left hand goes to the floor before him on his way down and pushes him up from it; a shot, a throw or a reload has it

@@ -114,33 +114,44 @@ namespace WolfArena.Game
             if (legs)
                 legs = ReadLeg(RThighL, RBallL, ref l) && ReadLeg(RThighR, RBallR, ref r);
 
+            CharacterAnimTree tree = loco.Tree;
+            w.Swing(tree.ClipWeight(CharacterAnimTree.RunFwd), tree.ClipTime(CharacterAnimTree.RunFwd) / tree.ClipLength(CharacterAnimTree.RunFwd),
+                tree.ClipWeight(CharacterAnimTree.Sprint), tree.ClipTime(CharacterAnimTree.Sprint) / tree.ClipLength(CharacterAnimTree.Sprint));
+
             // the whole body: tilted into the push about its middle, over its hit zones
             var tilt = new Vector3((float)w.TiltForward, 0f, -(float)w.TiltRight);
             float tilted = tilt.magnitude * Mathf.Rad2Deg;
             Quaternion lay = tilted > 0.01f ? Quaternion.AngleAxis(tilted, tilt) : Quaternion.identity;
-            var shift = new Vector3((float)w.ShiftRight * up, (float)w.Rise, (float)w.ShiftForward * up);
-            var about = new Vector3(0f, TiltAt, 0f);
-            rootScene.SetLocalPositionAndRotation(own * (about - lay * about + shift), own * lay);
-
-            // the trunk from the hips up; the head level again, looking to the front
             // (drawn turned away from his hit zones he runs upright: they have his head on the other side)
             float ahead = 1f - Mathf.Min(Mathf.Abs((float)ZonesTurn) / (Mathf.PI / 3f), 1f);
-            Vector3 leanAxis = face * new Vector3((float)w.LeanForward * ahead, 0f, -(float)w.LeanRight);
+            var shift = new Vector3((float)w.ShiftRight * up, (float)w.Rise, (float)w.ShiftForward * up);
+            var about = new Vector3(0f, TiltAt, 0f);
+            // (a dive into a run and the stride move his hips over his feet, not his feet)
+            var over = new Vector3(0f, 0f, (float)w.HipsForward * ahead);
+            rootScene.SetLocalPositionAndRotation(own * (about - lay * about + shift + over), own * lay);
+
+            // the trunk from the hips up; the head level again, looking to the front
+            float dive = (float)(w.Dive + w.SwingLean) * ahead;
+            Vector3 leanAxis = face * new Vector3((float)w.LeanForward * ahead + dive, 0f, -(float)w.LeanRight);
             float lean = leanAxis.magnitude * Mathf.Rad2Deg, hips = (float)w.HipsYaw * Mathf.Rad2Deg, chest = (float)w.ChestYaw * Mathf.Rad2Deg;
-            bool bent = lean > 0.01f || tilted > 0.01f || Mathf.Abs(hips) > 0.01f || Mathf.Abs(chest) > 0.01f;
+            float swing = (float)w.SwingChest * Mathf.Rad2Deg;
+            bool bent = lean > 0.01f || tilted > 0.01f || Mathf.Abs(hips) > 0.01f || Mathf.Abs(chest) > 0.01f || Mathf.Abs(swing) > 0.01f;
             if (bent)
             {
                 float back = (chest - hips) / 3f;
-                TurnBone(RPelvis, leanAxis, lean * 0.35f, hips);
-                TurnBone(RSpine1, leanAxis, lean * 0.25f, back);
-                TurnBone(RSpine2, leanAxis, lean * 0.2f, back);
-                TurnBone(RSpine3, leanAxis, lean * 0.2f, back);
+                TurnBone(RPelvis, leanAxis, lean * 0.35f, Turn(hips, Vector3.up, 0f));
+                // (a stride turns his chest about the line of his trunk: bent forward as he runs, his head stays where it is)
+                Vector3 trunk = swing != 0f ? RolePosOr(RNeck) - RolePosOr(RSpine1) : Vector3.up;
+                Quaternion third = Turn(back, trunk, swing / 3f);
+                TurnBone(RSpine1, leanAxis, lean * 0.25f, third);
+                TurnBone(RSpine2, leanAxis, lean * 0.2f, third);
+                TurnBone(RSpine3, leanAxis, lean * 0.2f, third);
                 Vector3 level = leanAxis + face * tilt;
                 float all = level.magnitude * Mathf.Rad2Deg;
-                TurnBone(RNeck, level, all * -0.4f, chest * -0.4f);
-                TurnBone(RHead, level, all * -0.5f, chest * -0.6f);
+                TurnBone(RNeck, level, all * -0.4f, Turn(chest * -0.4f, trunk, swing * -0.4f));
+                TurnBone(RHead, level, all * -0.5f, Turn(chest * -0.6f, trunk, swing * -0.6f));
             }
-            Centre(w, face, origin, shift, (float)loco.CrouchAmount, up, delta);
+            Centre(w, face, origin, shift + over, dive, (float)loco.CrouchAmount, up, delta);
             if (!legs)
             {
                 feet.Let();
@@ -316,8 +327,9 @@ namespace WolfArena.Game
             hand.rotation = turned;
         }
 
-        // how far the head and the chest are off where they can be hit: the body's place follows (CharacterWeight.Centre)
-        void Centre(CharacterWeight w, Quaternion face, Vector3 origin, Vector3 shift, float crouch, float up, float delta)
+        // how far the head and the chest are off where they can be hit: the body's place follows (CharacterWeight.Centre), but not
+        // what a dive or a stride adds to his lean (rad): it is over before he would be there
+        void Centre(CharacterWeight w, Quaternion face, Vector3 origin, Vector3 shift, float dive, float crouch, float up, float delta)
         {
             Transform head = roleBone[RHead], a = roleBone[RSpine2], b = roleBone[RSpine3];
             if (head == null || a == null || b == null)
@@ -325,6 +337,8 @@ namespace WolfArena.Game
             Quaternion inv = Quaternion.Inverse(face);
             Vector3 h = inv * (head.position - origin) - shift, c = inv * ((a.position + b.position) * 0.5f - origin) - shift;
             CharacterWeight.Zones(crouch, ZonesTurn, out double headForward, out double headRight, out double chestForward, out double chestRight);
+            headForward += dive * CharacterWeight.HEAD_GOES;
+            chestForward += dive * CharacterWeight.CHEST_GOES;
             w.Centre((h.z - headForward) * up, (h.x - headRight) * up, (c.z - chestForward) * up, (c.x - chestRight) * up, delta);
         }
 
@@ -336,12 +350,16 @@ namespace WolfArena.Game
             return (transform.position - eyeAt).sqrMagnitude < LEGS_FAR * LEGS_FAR;
         }
 
-        void TurnBone(int role, Vector3 axis, float lean, float yaw)
+        // turned `own` about a line of the body, then `yaw` to the right (degrees)
+        static Quaternion Turn(float yaw, Vector3 line, float own) =>
+            own == 0f ? Quaternion.AngleAxis(yaw, Vector3.up) : Quaternion.AngleAxis(yaw, Vector3.up) * Quaternion.AngleAxis(own, line);
+
+        void TurnBone(int role, Vector3 axis, float lean, Quaternion turn)
         {
             Transform b = roleBone[role];
             if (b == null)
                 return;
-            Quaternion q = Quaternion.AngleAxis(yaw, Vector3.up) * b.rotation;
+            Quaternion q = turn * b.rotation;
             b.rotation = Mathf.Abs(lean) > 0.001f ? Quaternion.AngleAxis(lean, axis) * q : q;
         }
 

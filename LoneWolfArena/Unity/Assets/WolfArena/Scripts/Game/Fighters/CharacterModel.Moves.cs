@@ -563,11 +563,11 @@ namespace WolfArena.Game
             if (deg < 0.02f)
                 return;
             Vector3 axis = transform.rotation * lean;
-            TurnBone(RSpine1, axis, deg * 0.35f, 0f);
-            TurnBone(RSpine2, axis, deg * 0.35f, 0f);
-            TurnBone(RSpine3, axis, deg * 0.3f, 0f);
-            TurnBone(RNeck, axis, deg * -0.25f, 0f);
-            TurnBone(RHead, axis, deg * -0.25f, 0f);
+            TurnBone(RSpine1, axis, deg * 0.35f, Quaternion.identity);
+            TurnBone(RSpine2, axis, deg * 0.35f, Quaternion.identity);
+            TurnBone(RSpine3, axis, deg * 0.3f, Quaternion.identity);
+            TurnBone(RNeck, axis, deg * -0.25f, Quaternion.identity);
+            TurnBone(RHead, axis, deg * -0.25f, Quaternion.identity);
         }
 
         // how far back along `axis` a point must go to be within `reach` of `from` (0 when it is)

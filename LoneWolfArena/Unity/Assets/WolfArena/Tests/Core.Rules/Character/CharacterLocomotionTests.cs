@@ -486,6 +486,46 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(r.Tree.LocoPosition.x, Is.EqualTo(0f).Within(0.02f));
         }
 
+        /// However long he stood, a run begins with the same step: the right foot, the one behind, pushes him off, and the left one
+        /// lands first. A sprint goes on with the run's step, and the run after it with the sprint's.
+        [Test]
+        public void ARunBeginsWithTheSameStepAndASprintGoesOnWithIt()
+        {
+            double At(Rig r, int clip) => r.Tree.ClipTime(clip) / r.Tree.ClipLength(clip);
+            double Apart(Rig r) => Math.Abs(GMath.Fposmod(At(r, T.Sprint) - At(r, T.RunFwd) + 0.5, 1.0) - 0.5);
+            double first = -1.0;
+            for (int stood = 0; stood < 6; stood++)
+            {
+                var r = new Rig(true);
+                r.Tick(0f, 0f, Stance.Stand, true, 2.0 + stood * 0.11);
+                r.Tick(0f, 2f, Stance.Stand, true, Dt);
+                double begins = At(r, T.RunFwd);
+                if (stood == 0)
+                    first = begins;
+                Assert.That(begins, Is.EqualTo(first).Within(1e-9), "after a stand of " + (2.0 + stood * 0.11) + " s");
+                Assert.That(begins, Is.InRange(CharacterGait.STEP_OFF, CharacterGait.STEP_OFF + 0.05));
+                Assert.That(r.Tree.ClipWeight(T.RunFwd), Is.LessThan(0.2f), "nothing of his legs jumps");
+                r.Tick(0f, 4f, Stance.Stand, true, 0.3 + stood * 0.07);
+                double before = At(r, T.RunFwd);
+                r.Tick(0f, 4f, Stance.Stand, true, Dt);
+                Assert.That(GMath.Fposmod(At(r, T.RunFwd) - before, 1.0), Is.InRange(0.0, 0.05), "and it goes on from there");
+                r.M.Sprint = true;
+                for (int i = 0; i < 12; i++)
+                {
+                    r.Tick(0f, 5.65f, Stance.Stand, true, Dt);
+                    Assert.That(Apart(r), Is.LessThan(0.05), "of a cycle apart, into the sprint, picture " + i);
+                }
+                Assert.That(r.Tree.ClipWeight(T.Sprint), Is.EqualTo(1f));
+                r.Tick(0f, 5.65f, Stance.Stand, true, 1.0 + stood * 0.05);
+                r.M.Sprint = false;
+                for (int i = 0; i < 14; i++)
+                {
+                    r.Tick(0f, 4.05f, Stance.Stand, true, Dt);
+                    Assert.That(Apart(r), Is.LessThan(0.06), "and out of it, picture " + i);
+                }
+            }
+        }
+
         [Test]
         public void ASprintBlendsToTheSprintCycleAndBendsTheChest()
         {
