@@ -93,7 +93,7 @@ namespace WolfArena.UI
             HudDraw.Text(ci, when, new Vector2(PAD, 18f), 17, UiKit.GOLD, 0, 0, "heavy");
             HudDraw.Text(ci, price, new Vector2(W - PAD, 18f), 17, UiKit.TEXT, 2, 0, "heavy");
             double right = HudDraw.Text(ci, how, new Vector2(W - PAD, 40f), 17, UiKit.ACCENT_LINE, 2, 0, "heavy");
-            HudDraw.Text(ci, Short(ci, cup.Name, W - 2.0 * PAD - right - 10.0), new Vector2(PAD, 40f), 18, UiKit.TEXT, 0, 0, "bold");
+            HudDraw.Text(ci, Short(ci, cup.Name, W - 2.0 * PAD - right - 8.0), new Vector2(PAD, 40f), 18, UiKit.TEXT, 0, 0, "bold");
         }
 
         // (a cup's name has at most 24 letters; one made by hand may need a cut)
