@@ -113,7 +113,7 @@ namespace WolfArena.UI.Hud
 
         void DrawGun(ICanvas2D ci)
         {
-            if (FightControls() && DownFade() > 0.0)
+            if (FightControls() && !GunPage && DownFade() > 0.0)
                 DrawWeaponPanel(ci, Vs);
         }
 
@@ -125,9 +125,9 @@ namespace WolfArena.UI.Hud
 
         void DrawControl(ICanvas2D ci, string id)
         {
-            if (id == "fire_r" && CallThere && FightControls())
+            if (id == "fire_r" && CallThere && FightControls() && !GunPage)
                 DrawCall(ci);
-            else if (id == "settings" ? player != null && ControlsShown() : FightControls() && ButtonThere(id) && DownFade(id) > 0.0)
+            else if (id == "settings" ? player != null && ControlsShown() : FightControls() && !GunPage && ButtonThere(id) && DownFade(id) > 0.0)
                 DrawButton(ci, id, Vs);
         }
 
@@ -143,7 +143,7 @@ namespace WolfArena.UI.Hud
             DrawBackUp(ci, v, u);
             DrawKillFeed(ci, v, u);
             DrawScoreBar(ci, v, u);
-            if (HasTeam)
+            if (HasTeam && !GunPage)
                 DrawZoneStrip(ci, v);          // (DUO / SQUAD only: the 1 vs 1's minimap has no zone strip)
         }
 
@@ -170,7 +170,7 @@ namespace WolfArena.UI.Hud
             DrawButtonWord(ci, u);
             DrawTips(ci, v, u);
             saying = false;
-            if (SettingOn("show_fps", false))
+            if (SettingOn("show_fps", false) && !GunPage)
                 DrawFps(ci, v, u);
         }
 
@@ -1015,7 +1015,7 @@ namespace WolfArena.UI.Hud
         /// A small slot's cell: dark like the main slot and with the same cut corner.
         static void SlotCell(ICanvas2D ci, GRect2 r, bool pressed, double o, double cut) => HudDraw.SlotRect(ci, R(r), cut, SlotInk(pressed, o), true);
 
-        /// The main slot in its picking state: no ammo, "Picking..." (the chosen gun's silhouette dimmed for the
+        /// The main slot in its picking state: no ammo, "Picking..." unless the strip over the middle says who picks (the chosen gun's silhouette dimmed for the
         /// picker); the gun's small slot shows the same, or "--" until one is chosen, the sidearm's (it comes with the gun)
         /// its silhouette dimmed, the fists' is as ever.
         void DrawPickingSlots(ICanvas2D ci, GDict w, GVec2 vs, GRect2 main, double s, double o, string picking)
@@ -1023,8 +1023,9 @@ namespace WolfArena.UI.Hud
             double ax = main.position.x + s * 0.13, u = HudLayout.Unit(vs);
             HudDraw.Text(ci, "--", new Vector2((float)ax, (float)(main.position.y + s * 0.34)), (int)(s * 0.5),
                 new Color(1f, 1f, 1f, (float)(0.4 * o)), 0, 2, "number");
-            HudDraw.Text(ci, Wears != null ? "NO GUN" : PickingDots[(int)(time * 2.0) % 3], new Vector2((float)ax, (float)(main.position.y + s * 0.68)), (int)(s * 0.24),
-                A(HudDraw.YELLOW, o), 0, 2, "semi");
+            if (Wears != null || !panels.PickOpen)
+                HudDraw.Text(ci, Wears != null ? "NO GUN" : PickingDots[(int)(time * 2.0) % 3], new Vector2((float)ax, (float)(main.position.y + s * 0.68)),
+                    (int)(s * 0.24), A(HudDraw.YELLOW, o), 0, 2, "semi");
             if (picking != "picking")
             {
                 GVec2 mainEnd = End(main);

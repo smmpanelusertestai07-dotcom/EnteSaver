@@ -691,7 +691,7 @@ namespace WolfArena.UI.Hud
 
         void DrawList(ICanvas2D ci)
         {
-            if (Drawn(ci) && hud.BreakStep() != "score")     // (the break's score has the screen for itself)
+            if (Drawn(ci) && hud.BreakStep() != "score" && !hud.GunPage)     // (the break's score and the gun page have the screen for themselves)
                 DrawPanel(ci, U());
         }
 

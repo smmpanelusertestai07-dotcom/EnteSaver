@@ -56,10 +56,9 @@ namespace WolfArena.Game.Tests
         public bool ResultWon() => Won;
 
         public void OpenWeaponPick(IReadOnlyList<string> options, string preselect, float seconds, Action<string> onPick,
-            IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null) => Calls.Add("OpenWeaponPick");
+            IReadOnlyDictionary<string, int> cooldown = null) => Calls.Add("OpenWeaponPick");
 
-        public void WatchWeaponPick(IReadOnlyList<string> options, float seconds, string picker,
-            IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null) => Calls.Add("WatchWeaponPick");
+        public void WatchWeaponPick(IReadOnlyList<string> options, float seconds, string picker) => Calls.Add("WatchWeaponPick");
 
         public void CloseWeaponPick() => Calls.Add("CloseWeaponPick");
         public string WeaponPicking() => "";

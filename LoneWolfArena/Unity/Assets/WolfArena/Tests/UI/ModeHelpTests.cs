@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
+using WolfArena.Core.Rules.Combat;
 using WolfArena.Save;
 
 namespace WolfArena.UI.Tests
@@ -32,7 +33,25 @@ namespace WolfArena.UI.Tests
 
         // ------------------------------------------------------------------ the pages
 
-        /// <summary>PAGES: each mode's pages ([picture, title, text]) in Godot's order, Godot's texts exactly.</summary>
+        const string HIS_STRIP = ": the ROUNDS strip shows whose pick it is";
+
+        static string Ours(string his) => his.Replace(HIS_STRIP, "");
+
+        [Test]
+        public void NoPageSpeaksOfAStripTheGunPickHasNoMore()
+        {
+            int spoke = 0;
+            foreach (var pair in Golden.Obj(G()["PAGES"]))
+                foreach (object page in Golden.List(pair.Value))
+                    spoke += ((string)Golden.List(page)[2]).Contains(HIS_STRIP) ? 1 : 0;
+            Assert.That(spoke, Is.EqualTo(2), "his two");
+            foreach (var pages in ModeHelp.PAGES.Values)
+                foreach (var page in pages)
+                    Assert.That(page.Text, Does.Not.Contain("strip"));
+        }
+
+        /// <summary>PAGES: each mode's pages ([picture, title, text]) in Godot's order, Godot's texts exactly but for the strip of rounds the gun
+        /// pick has no more (Ours).</summary>
         [Test]
         public void ThePagesAreGodots()
         {
@@ -50,7 +69,7 @@ namespace WolfArena.UI.Tests
                     string at = pair.Key + " page " + SmalluiGolden.N(i);
                     Assert.That(mine[i].Picture, Is.EqualTo((string)page[0]), at + " picture");
                     Assert.That(mine[i].Title, Is.EqualTo((string)page[1]), at + " title");
-                    Assert.That(mine[i].Text, Is.EqualTo((string)page[2]), at + " text");
+                    Assert.That(mine[i].Text, Is.EqualTo(Ours((string)page[2])), at + " text");
                 }
                 Assert.That(mine.Count >= 3 && mine.Count <= 4, Is.True, pair.Key + ": 3 or 4 pages (shots_menus.gd)");
             }
@@ -135,7 +154,7 @@ namespace WolfArena.UI.Tests
                     h.ShowPage(asked);
                     Assert.That(h.Page, Is.EqualTo(Golden.I(p["page"])), at + " page");
                     Assert.That(h.Title.text, Is.EqualTo((string)p["title"]), at + " title");
-                    Assert.That(h.Text.text, Is.EqualTo((string)p["text"]), at + " text");
+                    Assert.That(h.Text.text, Is.EqualTo(Ours((string)p["text"])), at + " text");
                     Assert.That(h.Prev.Disabled, Is.EqualTo((bool)p["prev_disabled"]), at + " prev disabled");
                     Assert.That(h.Next.Disabled, Is.EqualTo((bool)p["next_disabled"]), at + " next disabled");
                 }
@@ -237,6 +256,27 @@ namespace WolfArena.UI.Tests
                 }
                 SmalluiGolden.AssertCalls(rec.Calls, his, "_draw_picture(\"" + kind + "\") at " + size);
             }
+        }
+
+        /// <summary>The help's gun pick is the one the match has: guns with their names, the chosen one teal with a tick, one resting; no numbered
+        /// discs, no rest in numbers.</summary>
+        [Test]
+        public void ThePickPictureIsTheMatchsOwnPage()
+        {
+            var size = new Vector2(760f, 300f);
+            var rec = new RecordingCanvas(new FontMetrics(services.Fonts)) { Size = size };
+            ModeHelp.DrawPicture(rec, size, "pick");
+            var said = rec.Calls.FindAll(c => c.Op == "draw_string").ConvertAll(c => (string)c["text"]);
+            var want = new List<string> { "RESTING", "BOTH" };
+            foreach (string id in new[] { "ar", "smg", "sg", "sniper" })
+                want.Add(Weapons.DEFS[id].Name);
+            Assert.That(said, Is.EquivalentTo(want));
+            var drawn = rec.Calls.FindAll(c => c.Op == "draw_texture_rect").ConvertAll(c => ((Texture2D)c["texture"]).name);
+            Assert.That(drawn, Is.EquivalentTo(new[] { "pick_ar", "pick_smg", "pick_smg", "pick_sg", "pick_sniper", "v_tick" }));
+            CanvasCall band = rec.Calls.Find(c => c.Op == "draw_rect" && (Color)c["color"] == UiKit.ACCENT);
+            CanvasCall name = rec.Calls.Find(c => c.Op == "draw_string" && (string)c["text"] == Weapons.DEFS["smg"].Name);
+            Assert.That(band, Is.Not.Null);
+            Assert.That(((Rect)band["rect"]).Contains((Vector2)name["pos"]), Is.True, "the chosen gun's name on its band");
         }
 
         static readonly string FIRST_TO = "FIRST TO " + SmalluiGolden.N(GameState.ROUNDS_TO_WIN);

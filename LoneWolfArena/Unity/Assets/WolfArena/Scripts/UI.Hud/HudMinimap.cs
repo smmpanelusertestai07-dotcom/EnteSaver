@@ -138,6 +138,20 @@ namespace WolfArena.UI.Hud
             canvas.Size = r.size;
         }
 
+        /// Off while this player's gun page has the screen (HUD.GunPage).
+        public bool Shown
+        {
+            get => shown;
+            set
+            {
+                if (value == shown)
+                    return;
+                shown = value;
+                box.style.visibility = value ? StyleKeyword.Null : Visibility.Hidden;
+            }
+        }
+        bool shown = true;
+
         public void QueueRedraw() => canvas.QueueRedraw();
 
         /// What a big map's match shows on the small map besides (null in the hall).

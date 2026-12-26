@@ -1,10 +1,8 @@
 // HudKit (hud lane): what the HUD reads of scripts/weapons.gd (main): the kit's indexes and SWITCH's cycle, the default
-// pick, the pick grid's guns and the sidearm, and of each weapon its name, class, icon, magazine and reserve, its
-// attachments and the numbers of the pick's stat panel (stat_bars, magazine_text, attach_effect: HudPanels). The HUD
+// pick, the pick grid's guns and the sidearm, and of each weapon its name, icon, magazine and reserve. The HUD
 // editor's preview and a slot whose rounds the player does not tell (IKitView) read it too. The integration
 // (unity/integrate): it no longer holds a copy of weapons.gd's DEFS; every value and function here forwards to the combat
-// lane's port (Core.Rules Combat/Weapons.cs: DEFS, PICKABLE, CYCLE, STATS, stat_bars, magazine_text, attach_effect,
-// icons), under the names the HUD has always read. Nothing here is the game's rules.
+// lane's port (Core.Rules Combat/Weapons.cs: DEFS, PICKABLE, CYCLE, icons), under the names the HUD has always read. Nothing here is the game's rules.
 using System;
 using System.Collections.Generic;
 using WolfArena.Core;
@@ -28,9 +26,6 @@ namespace WolfArena.UI.Hud
 
         /// Weapons.GUN_MOVE_MAX: the most a gun's own `move` counts for.
         public const double GUN_MOVE_MAX = Weapons.GUN_MOVE_MAX;
-
-        /// Weapons.STATS: the stat panel's eight armoury stats, in the reference roster's order.
-        public static readonly string[] STATS = new List<string>(Weapons.STATS).ToArray();
 
         /// id -> Weapons.DEFS[id] with the keys the HUD reads (built once from the combat lane's port): "name", "class",
         /// "icon", "mag", "reserve", "scope", "crosshair", "attach", the stat panel's numbers ("damage", "pellets",
@@ -80,12 +75,6 @@ namespace WolfArena.UI.Hud
         /// def.name: the gun's name on its pick card ("M4A1").
         public static string Name(string id) => Weapons.DefOrDefault(id).Name;
 
-        /// def["class"]: "AR", "SMG", "SG", "PISTOL", "DMR", "SNIPER" or "MELEE".
-        public static string Class(string id) => Weapons.DefOrDefault(id).Class;
-
-        /// def.get("attach", []): the attachments of the gun's kit, in their order. Read only.
-        public static List<object> Attach(string id) => Def(id).Get("attach") as List<object> ?? new List<object>();
-
         /// def.get("crosshair", "ring"): the crosshair the weapon is aimed with ("ring", "wide" or "dot").
         public static string Crosshair(string id) => GV.Str(Def(id).Get("crosshair", "ring"));
 
@@ -115,19 +104,6 @@ namespace WolfArena.UI.Hud
         /// Weapons.icons(): every gun's icon (the boot and the HUD preload them).
         public static List<string> Icons() => Weapons.Icons();
 
-        // ------------------------------------------------------------------ the pick's stat panel (weapons.gd)
-
-        /// Weapons.stat_bars(id): the stat panel of gun `id` in STATS' order: every bar 0..100 on the one scale all guns
-        /// share, MAGAZINE its rounds (a count, not a bar). An unknown id reads as the default pick.
-        public static double[] StatBars(string id)
-        {
-            GDict bars = Weapons.StatBars(id);
-            var o = new double[STATS.Length];
-            for (int i = 0; i < STATS.Length; i++)
-                o[i] = GV.Float(bars[STATS[i]]);
-            return o;
-        }
-
         /// Weapons.move_mult(def) of a Def(id) entry: its own `move` (at most GUN_MOVE_MAX), else its class's CLASS_MOVE
         /// (the fists).
         public static double MoveMult(GDict def)
@@ -136,13 +112,5 @@ namespace WolfArena.UI.Hud
                 return GMath.Minf(GV.Float(def["move"]), GUN_MOVE_MAX);
             return Weapons.CLASS_MOVE.TryGetValue(GV.Str(def.Get("class", "")), out double m) ? m : 1.0;
         }
-
-        /// Weapons.magazine_text(id): the magazine as the pick shows it: "30", or "5 -> 7" for a gun whose kit has the
-        /// MAGAZINE (the bare gun's rounds, then the kit's).
-        public static string MagazineText(string id) => Weapons.MagazineText(id);
-
-        /// Weapons.attach_effect(attachment, id): an attachment's one-line effect on gun `id` ("STEADIER LONG BURSTS", "5 -> 7
-        /// ROUNDS"); "" for one it does not know.
-        public static string AttachEffect(string attachment, string id) => Weapons.AttachEffect(attachment, id);
     }
 }

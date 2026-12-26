@@ -79,7 +79,7 @@ namespace WolfArena.UI.Hud.Tests
             var rounds = new RoundsArena { RoundNow = 1, PhaseNow = 0 };          // (the prep, and as the online match's: no Arena)
             hud.Bind(player, rounds);
             hud.OpenWeaponPick(guns, "ar", 10f, _ => { });
-            Assert.That(PickHeader(), Is.EqualTo("PICK FOR ROUNDS 1-2"));
+            Assert.That(PickHeader(), Is.EqualTo("GUN FOR ROUNDS 1-2"));
             hud.CloseWeaponPick();
             rounds.RoundNow = 3;
             hud.WatchWeaponPick(guns, 10f, "Mate");
@@ -91,7 +91,7 @@ namespace WolfArena.UI.Hud.Tests
             hud.CloseWeaponPick();
             rounds.RoundNow = 5;
             hud.OpenWeaponPick(guns, "ar", 10f, _ => { });
-            Assert.That(PickHeader(), Is.EqualTo("PICK FOR ROUND 5"), "a pair cut short by the last round");
+            Assert.That(PickHeader(), Is.EqualTo("GUN FOR ROUND 5"), "a pair cut short by the last round");
             hud.CloseWeaponPick();
             rounds.PracticeNow = true;
             hud.OpenWeaponPick(guns, "ar", 10f, _ => { });

@@ -10,10 +10,6 @@ Shader "WolfArena/GunShow"
         [NoScaleOffset] _Mask("Roughness, metal, height", 2D) = "grey" {}
         _Bump("Height (m)", Float) = 0.0011
         _Shown("How much light is on it", Range(0, 1)) = 1
-        _Mirror("Its reflection in the plate", Range(0, 1)) = 0
-        _Floor("The plate's height (m)", Float) = -1
-        _Depth("How far down the plate shows it (m)", Float) = 0.1
-        _Window("The window (GunStage.hlsl)", Vector) = (0, 0, 1, -0.35)
     }
     SubShader
     {
@@ -26,21 +22,16 @@ Shader "WolfArena/GunShow"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "GunStage.hlsl"
 
             TEXTURE2D(_Base); SAMPLER(sampler_Base);
             TEXTURE2D(_Mask); SAMPLER(sampler_Mask);
             CBUFFER_START(UnityPerMaterial)
-                float4 _Window;
                 float _Bump;
                 float _Shown;
-                float _Mirror;
-                float _Floor;
-                float _Depth;
             CBUFFER_END
 
             struct In { float4 at : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; };
-            struct Out { float4 clip : SV_POSITION; float3 at : TEXCOORD0; float3 normal : TEXCOORD1; float2 uv : TEXCOORD2; float4 screen : TEXCOORD3; };
+            struct Out { float4 clip : SV_POSITION; float3 at : TEXCOORD0; float3 normal : TEXCOORD1; float2 uv : TEXCOORD2; };
 
             Out Vert(In i)
             {
@@ -49,11 +40,6 @@ Shader "WolfArena/GunShow"
                 o.clip = TransformWorldToHClip(o.at);
                 o.normal = TransformObjectToWorldNormal(i.normal);
                 o.uv = i.uv;
-                o.screen = float4(GunScreen(o.clip), _Floor - o.at.y);
-                // the reflection is lit where the gun itself is: over the plate
-                float3 over = float3(1.0, _Mirror > 0.5 ? -1.0 : 1.0, 1.0);
-                o.at.y = _Mirror > 0.5 ? 2.0 * _Floor - o.at.y : o.at.y;
-                o.normal *= over;
                 return o;
             }
 
@@ -77,16 +63,14 @@ Shader "WolfArena/GunShow"
             {
                 float3 colour = SAMPLE_TEXTURE2D(_Base, sampler_Base, i.uv).rgb;
                 float3 mask = SAMPLE_TEXTURE2D(_Mask, sampler_Mask, i.uv).rgb;
-                float3 eye = GetCameraPositionWS();
-                eye.y = _Mirror > 0.5 ? 2.0 * _Floor - eye.y : eye.y;
-                float3 v = normalize(eye - i.at);
+                float3 v = normalize(GetCameraPositionWS() - i.at);
                 float3 n = normalize(i.normal);
                 // the height bends the normal (from the picture's change across the screen: no tangents)
                 float3 px = ddx(i.at), py = ddy(i.at);
                 float3 r1 = cross(py, n), r2 = cross(n, px);
                 float det = dot(px, r1);
                 float3 slope = sign(det) * (ddx(mask.b) * r1 + ddy(mask.b) * r2);
-                n = normalize(abs(det) * n - slope * _Bump * (1.0 - _Mirror));
+                n = normalize(abs(det) * n - slope * _Bump);
                 float rough = clamp(mask.r, 0.08, 1.0), metal = mask.g;
                 float a = rough * rough, a2 = a * a, k = rough * 4.0 + 2.0;
                 float3 shine = lerp(0.04, colour, metal), paint = colour * (1.0 - metal) * 0.62;
@@ -102,12 +86,8 @@ Shader "WolfArena/GunShow"
                 float rim = pow(1.0 - saturate(dot(n, v)), 4.0);
                 float3 mirrored = shine * (1.0 - 0.45 * rough) + rim * (1.0 - rough) * 0.5;
                 light += round * mirrored + paint * lerp(float3(0.10, 0.13, 0.14), float3(0.30, 0.33, 0.33), n.y * 0.5 + 0.5);
-                light = GunFilm(light);
-                if (_Mirror > 0.5)
-                {
-                    float deep = saturate(1.0 - i.screen.w / _Depth);
-                    return half4(lerp(GunGround(GunWindowPlace(i.screen.xyz), _Window), light, 0.34 * deep * deep * _Shown), 1.0);
-                }
+                // to the glass: the brightest parts roll off instead of burning out
+                light = saturate(light * (2.51 * light + 0.03) / (light * (2.43 * light + 0.59) + 0.14));
                 return half4(light * _Shown, 1.0);
             }
             ENDHLSL

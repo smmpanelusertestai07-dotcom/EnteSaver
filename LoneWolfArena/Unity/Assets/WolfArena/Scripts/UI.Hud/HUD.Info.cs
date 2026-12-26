@@ -1020,7 +1020,10 @@ namespace WolfArena.UI.Hud
             bool men = HasTeam && !editorMode;
             Rect r = ScoreStrip(vs, u);
             HudDraw.CutPlate(ci, r, 0.014 * u, A(UiKit.INK, 0.93));      // (the hall's light comes through: a bright sky would grey a thinner one)
-            HudDraw.Text(ci, HudDraw.TimeText(t), P(cx, r.y + r.height * (word != "" ? 0.36 : 0.5)), (int)(0.044 * u), red ? UiKit.BAD : UiKit.TEXT, 1, 2,
+            bool scoreOnly = GunPage && counted;        // (the page has the clock: here only the score, as "0 - 2" is written)
+            if (scoreOnly)
+                word = "";
+            HudDraw.Text(ci, scoreOnly ? "-" : HudDraw.TimeText(t), P(cx, r.y + r.height * (word != "" ? 0.36 : 0.5)), (int)(0.044 * u), red ? UiKit.BAD : UiKit.TEXT, 1, 2,
                 "semi");
             if (word != "")
                 HudDraw.Text(ci, word, P(cx, r.y + r.height * 0.8), (int)(WORD_FS * u), WordColor(word), 1, 1, "semi");

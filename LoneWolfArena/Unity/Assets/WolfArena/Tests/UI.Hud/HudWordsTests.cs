@@ -658,7 +658,7 @@ namespace WolfArena.UI.Hud.Tests
         // ------------------------------------------------------------------------------------------- the gun's panel
 
         /// Every tile shows its weapon: the one in hand too (a teal line at its foot says so), and while the round's gun is
-        /// being picked, by the other one or on this phone.
+        /// being picked by the other one. While this phone picks, the gun page has the screen.
         [Test]
         public void NoTileOfTheGunsPanelIsEverEmpty()
         {
@@ -677,7 +677,12 @@ namespace WolfArena.UI.Hud.Tests
             Tiles("the other one picks", -1);
             side.Hud.OpenWeaponPick(HudKit.PICKABLE, "ar", 3f, id => { });
             Wait(0.1);
-            Tiles("this phone picks", -1);
+            var ci = new RecordingCanvas();
+            HudRedrawTests.Canvases(side.Hud).Find(c => c.name == "Hud Gun").DrawTo(ci);
+            Assert.That(ci.Calls, Is.Empty, "this phone picks: the page has the screen, no tile looks out beside it");
+            side.Hud.CloseWeaponPick();
+            Wait(0.1);
+            Tiles("the page is gone", -1);
         }
 
         /// Who bought no gun at the counter has the side arm in the gun's place too: it is shown once, in hand or not.

@@ -7,6 +7,7 @@ using System.Globalization;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Combat;
 using WolfArena.Save;
 
 namespace WolfArena.UI
@@ -14,7 +15,7 @@ namespace WolfArena.UI
     /// <summary>
     /// mode_help.gd, class ModeHelp (a VBoxContainer): "The short picture help of a mode (the "?" on its SELECT MODE card
     /// opens it in a popup: LobbyDialogs.mode_help): a few pages, each a picture we draw ourselves from the game's own
-    /// shapes and icons (the two fighters and the score to 5, the shared gun pick with the ROUNDS strip and the rest,
+    /// shapes and icons (the two fighters and the score to 5, the shared gun pick with the chosen gun and a resting one,
     /// the two-stage clock and the closing zone, the kit with SWITCH, LONE WOLF's team types as the TEAM box's tiles,
     /// the bot levels and the dummy) over a title and one or two lines of text. The page dots under it show where the
     /// reader is; the arrows either side (HelpPrev, HelpNext), a swipe across the picture, or a tap on a dot turns the
@@ -44,14 +45,14 @@ namespace WolfArena.UI
                 ["lonewolf"] = Array.AsReadOnly(new[]
                 {
                     new HelpPage("duel", "ONE ON ONE", "You against another player on CARGO CAGE. Knock them out and the round is yours; whoever takes 5 rounds first wins the match."),
-                    new HelpPage("pick", "ONE GUN FOR BOTH", "Every 2 rounds one of you picks the gun you both fight with, taking turns: the ROUNDS strip shows whose pick it is. A gun picked rests for the next 4 rounds."),
+                    new HelpPage("pick", "ONE GUN FOR BOTH", "Every 2 rounds one of you picks the gun you both fight with, taking turns. A gun picked rests for the next 4 rounds."),
                     new HelpPage("clock", "TWO STAGES, ONE FLOOD", "A round runs 20 s, then 90 s more (2 minutes in SQUAD) while the flood closes in. Stay on dry ground: in the water you lose HP, faster the longer you stay; at time-out the higher HP wins."),
                     new HelpPage("types", "SOLO, DUEL, DUO, SQUAD", "SOLO: a random player. DUEL: 1 VS 1 with the friend in your team. DUO and SQUAD: your team against real players. Pick one on the mode card's team icon."),
                 }),
                 ["training"] = Array.AsReadOnly(new[]
                 {
                     new HelpPage("bot", "PRACTISE YOUR WAY", "Fight a bot at EASY, NORMAL or HARD, round by round as online; DUO and SQUAD put bot teammates beside you. TRAINING on the mode page: the dummy, nothing counted."),
-                    new HelpPage("pick", "ONE GUN FOR BOTH", "Every 2 rounds one side picks the gun both fight with, taking turns: the ROUNDS strip shows whose pick it is. A gun picked rests for the next 4 rounds."),
+                    new HelpPage("pick", "ONE GUN FOR BOTH", "Every 2 rounds one side picks the gun both fight with, taking turns. A gun picked rests for the next 4 rounds."),
                     new HelpPage("clock", "TWO STAGES, ONE FLOOD", "A round runs 20 s, then 90 s more (2 minutes in SQUAD) while the flood closes in. Stay on dry ground: in the water you lose HP, faster the longer you stay; at time-out the higher HP wins."),
                     new HelpPage("kit", "YOUR KIT", "Every round: the gun picked, the WREN 9 sidearm and your fists. SWITCH beside RELOAD goes from gun to sidearm and back; a tap on a slot of the weapon panel draws that one."),
                 }),
@@ -337,42 +338,39 @@ namespace WolfArena.UI
             HudDraw.Text(ci, "THEM", V(sx * 0.7, g - sy * 0.62), 16, UiColor.Lightened(HudDraw.ORANGE, 0.2f), 1, 2, "heavy");
         }
 
-        static readonly string[] PICK_ICONS = { "weapon_ar", "weapon_smg", "weapon_sg", "weapon_sniper" };
+        static readonly string[] PICK_GUNS = { "ar", "smg", "sg", "sniper" };
 
-        // mode_help.gd _pic_pick
+        // mode_help.gd _pic_pick's place, with the gun pick as it is in the match (Unity: HudPanels.DrawCard): the guns with their
+        // names, the chosen one in teal with its tick, a resting one dim with its word.
         static void PicPick(ICanvas2D ci, Vector2 s)
         {
             double sx = s.x, sy = s.y;
-            // The ROUNDS strip: pairs of rounds, blue yours, orange theirs, the current pair ringed.
-            HudDraw.Text(ci, "ROUNDS", V(sx * 0.12, sy * 0.14), 16, UiKit.TEXT_DIM, 1, 0, "bold");
-            for (int i = 0; i < 9; i++)
-            {
-                Vector2 c = V(sx * 0.22 + i * 46.0, sy * 0.14);
-                bool mine = (i / 2) % 2 == 0;
-                ci.DrawCircle(c, 15f, mine ? HudDraw.BLUE : HudDraw.ORANGE, true, -1f, true);
-                HudDraw.Text(ci, NUMBERS[i + 1], c, 15, Color.white, 1, 0, "number");
-            }
-            ci.DrawRect(new Rect(V(sx * 0.22 + 4 * 46.0 - 21, sy * 0.14 - 21), new Vector2(46f + 42f, 42f)), UiKit.ACCENT, false, 2.5f);
-            // Four gun cards: one picked (teal), one resting with the clock and its rounds.
             double cw = sx * 0.15;
-            double ch = sy * 0.36;
-            for (int i = 0; i < 4; i++)
+            double ch = sy * 0.5, foot = ch * 0.24;
+            for (int i = 0; i < PICK_GUNS.Length; i++)
             {
-                var r = new Rect(V(sx * 0.08 + i * (cw + 12), sy * 0.32), V(cw, ch));
-                bool resting = i == 2;
-                bool picked = i == 1;
-                ci.DrawRect(r, new Color(0.13f, 0.14f, 0.16f, 0.95f));
-                HudDraw.Icon(ci, HudDraw.Tex(PICK_ICONS[i]), r.center - V(0, ch * 0.08), Vector2.Scale(r.size, new Vector2(0.86f, 0.6f)),
-                    new Color(1f, 1f, 1f, resting ? 0.3f : 0.95f));
-                if (resting)
+                var r = new Rect(V(sx * 0.08 + i * (cw + 12), sy * 0.18), V(cw, ch));
+                bool resting = i == 2, picked = i == 1;
+                HudDraw.CutPlate(ci, r, 10.0, resting ? UiKit.INK : UiKit.CARD);
+                if (picked)
                 {
-                    HudDraw.Icon(ci, HudDraw.Tex("v_timer"), r.center + V(0, ch * 0.22), new Vector2(20f, 20f), new Color(1f, 1f, 1f, 0.8f));
-                    HudDraw.Text(ci, "4 ROUNDS", r.center + V(0, ch * 0.38), 13, new Color(1f, 1f, 1f, 0.8f), 1, 0, "bold");
+                    HudDraw.CutPlate(ci, r, 10.0, UiColor.WithAlpha(UiKit.ACCENT, 0.3f));
+                    ci.DrawRect(new Rect(r.x, (float)(r.yMax - foot), r.width, (float)foot), UiKit.ACCENT);
                 }
-                ci.DrawRect(r, picked ? UiKit.ACCENT : new Color(1f, 1f, 1f, 0.18f), false, picked ? 3f : 1f);
+                GunsPage.Picture(ci, PICK_GUNS[i], new Rect(r.x + 6f, r.y + 8f, r.width - 12f, (float)(ch - foot - 14.0)), resting ? 0.28f : 1f);
+                HudDraw.Text(ci, Weapons.DefOrDefault(PICK_GUNS[i]).Name, new Vector2(r.center.x, (float)(r.yMax - foot * 0.5)), 17,
+                    picked ? UiKit.INK : resting ? UiKit.TEXT_DIM : UiKit.TEXT, 1, 0, "bold");
+                if (resting)
+                    HudDraw.Text(ci, "RESTING", new Vector2(r.center.x, (float)(r.y + (ch - foot) * 0.5)), 17, UiKit.TEXT, 1, 0, "bold");
+                if (!picked)
+                    continue;
+                HudDraw.CutEdge(ci, r, 10.0, UiKit.ACCENT_LINE, 3.0);
+                var tick = new Vector2(r.x + 16f, r.y + 16f);
+                HudDraw.Disk(ci, tick, 10.0, UiKit.ACCENT_LINE);
+                HudDraw.Icon(ci, HudDraw.Tex("v_tick"), tick, new Vector2(13f, 13f), UiKit.INK);
             }
             // The pick goes to both fighters: the gun over the two of them.
-            Vector2 from = V(sx * 0.08 + (cw + 12) + cw * 0.5, sy * 0.32 + ch);
+            Vector2 from = V(sx * 0.08 + (cw + 12) + cw * 0.5, sy * 0.18 + ch);
             Fighter(ci, V(sx * 0.84, sy * 0.9), sy * 0.4, HudDraw.BLUE);
             Fighter(ci, V(sx * 0.94, sy * 0.9), sy * 0.4, HudDraw.ORANGE);
             Vector2 gun = V(sx * 0.89, sy * 0.3);
@@ -388,7 +386,7 @@ namespace WolfArena.UI
             poly3[1] = V(gun.x - 46.0, gun.y - 7.0);
             poly3[2] = V(gun.x - 46.0, gun.y + 7.0);
             ci.DrawColoredPolygon(poly3, UiKit.ACCENT);
-            HudDraw.Icon(ci, HudDraw.Tex("weapon_smg"), gun, new Vector2(64f, 30f), Color.white);
+            GunsPage.Picture(ci, PICK_GUNS[1], new Rect(gun - new Vector2(36f, 23f), new Vector2(72f, 46f)), 1f);
             HudDraw.Text(ci, "BOTH", gun + new Vector2(0f, 28f), 15, UiKit.ACCENT, 1, 2, "heavy");
         }
 

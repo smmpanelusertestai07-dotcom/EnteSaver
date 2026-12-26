@@ -1569,15 +1569,14 @@ namespace WolfArena.App.Tests
             }
 
             public void OpenWeaponPick(IReadOnlyList<string> options, string preselect, float seconds, Action<string> onPick,
-                IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null)
+                IReadOnlyDictionary<string, int> cooldown = null)
             {
                 Opened.Add(preselect);
                 this.onPick = onPick;
                 picking = "pick";
             }
 
-            public void WatchWeaponPick(IReadOnlyList<string> options, float seconds, string picker,
-                IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null) => picking = "watch";
+            public void WatchWeaponPick(IReadOnlyList<string> options, float seconds, string picker) => picking = "watch";
 
             public void CloseWeaponPick()
             {

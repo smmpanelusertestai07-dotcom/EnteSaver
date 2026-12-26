@@ -929,19 +929,21 @@ NEW IN UNITY, no Godot source: MONSOON BAY against real players (up to twenty, e
   Tests/Net.Protocol/Match/MatchPredictionBayTests.cs.
 
 NEW IN UNITY, no Godot source (OWNER CHANGE 25 Dec): GUNS, the lobby's page of every gun, and what a gun does in a fight
+  THE PAGE SHOWS A GUN AND NOTHING TO STUDY (OWNER CHANGE 26 Dec): the kinds, the guns, the chosen one large and turning, its name,
+  MAKE IT MY GUN and TRY IT, which lets a player feel what no table says. Its bars, the table through the vest, the line over the
+  distance, the magazine and the lines of advice are gone; GunFacts stays, for the tests that hold the fight to its tables.
   Scripts/Core.Rules/Combat/GunFacts.cs (engine-free: damage, hits and seconds through the vest at 10, 25 and 40 m, hits at the
   head, the five bars HITS TO DOWN, TIME TO DOWN, REACH, STEADY, RELOAD; all worked out from the tables and the fight's own rules,
   no number of its own but the distances and the bars' ends), Scripts/UI/Screens/Guns (GunsPage, GunsLayout, GunView with its
   shaders GunShow and GunGround, GunTurn: 20 degrees a second, 3 s of rest after a finger, a tap looks 1.6 times closer; GunWindow,
-  GunBars, GunFactsDraw, GunWords: a gun in five words and one line). Its files: Resources/Art/guns (shapes, surfaces, and pick_*.png
+  GunWords: the kinds of guns). Its files: Resources/Art/guns (shapes, surfaces, and pick_*.png
   for the cards) and Resources/Art/Hud/v_guns.png, made by LoneWolfArena/tools/guns from this game's own models.
   Not Godot's in ported parts: the lobby's bottom bar has GUNS where Godot has PROFILE (Lobby.Bars.cs; PROFILE's door is the
   player's own card, so its icon v_profile is not in the app); Lobby.StartPractice(gun), GameState.TryGun and Arena.TakeTryGun:
   TRY IT starts the target dummy with that gun in hand, once, without the gun pick, and the next lobby opens the page on it again.
-  HudPanels (the gun pick before a match): the chosen gun's numbers are these five bars and its magazine where Godot has eight
-  stats of 100; the cards have the guns in colour where Godot has outlines; the row GUN (Godot: WEAPON) says what the gun is for (GunWords) and
-  its hits at 10 and 20 m and at the head. While the other side picks there is a strip in the top middle (HudPanels.WaitRect,
-  0.896 x 0.1 of the height, the taken gun shown for 0.75 s) where Godot opens the same window read-only.
+  HudPanels (the gun pick before a match): only the choice, see pages.txt. While the other side picks there is a strip in the top
+  middle (HudPanels.WaitRect, 0.72 x 0.1 of the height: who picks, for which rounds, the seconds; the taken gun shown for 0.75 s)
+  where Godot opens the same window read-only.
   Tests: Tests/Core.Rules/Combat/GunFactsTests, Tests/Game/Fighters/GunFactsFightTests, Tests/Game/Arena/ArenaTryGunTests,
   Tests/UI/GunWordsTests, GunsPageTests, Tests/App/GunsSceneTests, Tests/App/Arena/ArenaStartFlowTests.
 
