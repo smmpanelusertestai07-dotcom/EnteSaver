@@ -5,6 +5,7 @@ using UnityEngine.Rendering;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Character;
 using WolfArena.Game;
 using GodotVec = WolfArena.Game.World.GodotVec;
 using GraphicsLevels = WolfArena.Game.World.GraphicsLevels;
@@ -24,6 +25,8 @@ namespace WolfArena.UI
         /// a wide `box`; for a win the best of them has the pose, the others stand calm. A mate's name stands over his head.</summary>
         void ShowTeam(VisualElement box, IReadOnlyList<ResultsTeam.One> team, bool victory, string victoryClip) =>
             Show(box, victory, team[0].Bundle, victoryClip);
+        /// <summary>A win's hero cheers first; now he takes the pose that stays, `victoryClip`, and so does each mate who has one.</summary>
+        void TakePose() { }
         /// <summary>UPDATE_WHEN_VISIBLE: the hero is filmed only while page 1 shows.</summary>
         void SetActive(bool on);
     }
@@ -96,8 +99,7 @@ namespace WolfArena.UI
             place.name = NODE;
             page.Insert(page.IndexOf(box), place);
             ground = new VisualElement { name = GROUND, pickingMode = PickingMode.Ignore };
-            UiKit.FullRect(ground);
-            ground.style.overflow = Overflow.Hidden;
+            UiKit.FullRect(ground);                             // (what hangs over the page's edge ends with the screen)
             page.Insert(page.IndexOf(box), ground);
             UiTextureRect veil = UiKit.GradientRect(Array.ConvertAll(VEIL_STOPS, s => (s.at, UiColor.WithAlpha(UiKit.PAGE_BOTTOM, s.ink))));
             veil.name = VEIL;
@@ -195,6 +197,7 @@ namespace WolfArena.UI
             box.style.translate = new Translate(0f, lower);
             film.y += lower;
             float feet = film.y + film.height * GroundLine();
+            box.style.transformOrigin = new TransformOrigin(at.width * 0.5f, feet - lower - at.y, 0f);      // (whoever makes him larger: he stays on his shadow)
             float w = film.height * SHADOW_W, h = film.height * SHADOW_H;
             Put(shadow, new Rect(film.center.x - w * 0.5f, feet - h * 0.45f, w, h));
             foreach ((ResultsTeam.One who, VisualElement name, VisualElement shade) in mates)
@@ -269,6 +272,11 @@ namespace WolfArena.UI
         Camera camera;
         readonly List<Light> suns = new List<Light>();
 
+        /// <summary>What a winner does until TakePose: the cheer of the match's end, the raised gun in his hand.</summary>
+        public const string CHEER = "victory";
+        readonly List<(CharacterModel who, int pose)> cheering = new List<(CharacterModel, int)>(2);
+        bool posed;                             // (TakePose was called: who is made later stands in his pose at once)
+
         public GameObject Root => root;
         public RenderTexture Target => target;
         /// <summary>The character (null when the capsule stands in or nothing was made).</summary>
@@ -342,11 +350,26 @@ namespace WolfArena.UI
             holder.transform.localRotation = Quaternion.Euler(0f, GodotSpace.YawToUnityDeg(yaw), 0f);
             CharacterModel body = CharacterModel.Create(holder.transform, bundle ?? "default");
             if (body != null)
-                Pose(body, victory, clip);
+            {
+                int stays = CharacterClips.ClipOf(string.IsNullOrEmpty(clip) ? "victory_pose" : clip);
+                bool cheers = victory && !posed && stays >= 0 && stays != CharacterClips.Victory;
+                Pose(body, victory, cheers ? CHEER : clip);
+                if (cheers)
+                    cheering.Add((body, stays));
+            }
             else
                 CapsuleHeroView.Part(root, PrimitiveType.Capsule, "HeroStandIn", GodotVec.ToUnity(new Vector3(x, 0.9f - HeroPlace.STEP_DOWN, -back)),
                     new Vector3(0.55f, 0.9f, 0.55f), CapsuleHeroView.BodyColor(bundle));
             return body;
+        }
+
+        public void TakePose()
+        {
+            posed = true;
+            foreach ((CharacterModel who, int pose) in cheering)
+                if (who != null && who.Playback.Has(pose))
+                    who.Playback.Play(pose, 0.25);              // (the gun stays in his hand, unlike with play_victory)
+            cheering.Clear();
         }
 
         void Lights(float cone)
@@ -432,6 +455,7 @@ namespace WolfArena.UI
         {
             Model = null;
             Mates.Clear();
+            cheering.Clear();
             LetTheSunsIn(suns);
             CapsuleHeroView.Free(ref root, ref target);
         }

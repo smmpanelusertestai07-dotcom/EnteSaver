@@ -37,6 +37,9 @@ namespace WolfArena.UI
         /// <summary>lobby.gd MODE_CARD_DIM: the mode card's opacity while this phone is in a CUSTOM ROOM.</summary>
         public const float MODE_CARD_DIM = 0.45f;
 
+        /// <summary>... and while a match is looked for: it says what is searched, and is not to be pressed now (new: not in the Godot game).</summary>
+        public const float MODE_CARD_WAITS = 0.55f;
+
         /// <summary>
         /// lobby.gd start_route: "What START does for a mode, a team size and LONE WOLF's DUEL (`group_n`: the group's
         /// players, 0 or 1 for a solo): TRAINING GROUND "training" (the 1 vs 1 against the bot) or "training_team" (DUO /
@@ -449,19 +452,15 @@ namespace WolfArena.UI
 
         // ---------------------------------------------------------------- the search tab (lobby_search.gd)
 
-        public const double ESTIMATE_S = 10.0;
+        /// <summary>The search tab's own line. It promises no time: nobody has told this phone one (the Godot game wrote "ESTIMATED 0:10" for
+        /// every mode alike, and "STILL SEARCHING..." when that was over).</summary>
+        public const string SEARCHING = "SEARCHING FOR PLAYERS";
 
-        /// <summary>SearchTab line_text: "ESTIMATED 0:10" until ESTIMATE_S + 1 seconds, then
-        /// "STILL SEARCHING...".</summary>
-        public static string SearchLine(double elapsed)
-        {
-            return elapsed < ESTIMATE_S + 1.0 ? ESTIMATE_LINE : STILL_SEARCHING;
-        }
+        /// <summary>... and from the moment somebody is found: for the 1 vs 1, for a DUO or a SQUAD.</summary>
+        public const string OPPONENT_FOUND = "OPPONENT FOUND", MATCH_FOUND = "MATCH FOUND";
 
-        /// <summary>line_text's two lines ("ESTIMATED %d:%02d" % [ESTIMATE_S / 60, ESTIMATE_S % 60]), made once: the
-        /// search tab asks every frame.</summary>
-        public static readonly string ESTIMATE_LINE = "ESTIMATED " + TimerText(ESTIMATE_S);
-        public const string STILL_SEARCHING = "STILL SEARCHING...";
+        /// <summary>PLAY's word while a match is looked for.</summary>
+        public const string MATCHING = "MATCHING";
 
         /// <summary>SearchTab timer_text: "m:ss".</summary>
         public static string TimerText(double s)

@@ -411,7 +411,7 @@ SCENES (no Editor-made assets in lanes: PLAN 2.3)
     pictures: heat 0.4 %, bot way 31.0 %": a mark that is in many pictures is in many long ones by
     chance). The bootstrap's
     own screen is the Godot game's boot splash (project.godot application/boot_splash:
-    Resources/Boot/boot_splash.png at its own pixel size, centred on bg_color; no text: the version goes
+    Resources/Boot/boot_splash.png at its own pixel size, centred on the pages' ink; no text: the version goes
     to the log). After its first two frames it HANDS OVER: to the Loading scene (loading.gd, which goes
     on through ISceneFlow) once a scene flow is registered and Loading has its entry, else straight to
     the Arena (today's build). Logcat says which and why ("WolfArena: bootstrap hands over to Arena (no

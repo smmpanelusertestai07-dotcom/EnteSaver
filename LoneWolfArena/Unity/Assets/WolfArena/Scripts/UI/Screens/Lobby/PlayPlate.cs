@@ -55,7 +55,20 @@ namespace WolfArena.UI
             Button.RegisterCallback<GeometryChangedEvent>(_ => Fit());
         }
 
-        /// <summary>The button's caption ("PLAY", "IN ROOM", "LOADING", "MATCHING...").</summary>
+        /// <summary>The plate sleeps: a match is looked for (UiKit.DrawHero's "waiting").</summary>
+        public bool Waiting
+        {
+            get => string.Equals(Button.HeroStyle, "waiting", StringComparison.Ordinal);
+            set
+            {
+                if (value == Waiting)
+                    return;
+                Button.HeroStyle = value ? "waiting" : "primary";
+                Button.MarkDirtyRepaint();
+            }
+        }
+
+        /// <summary>The button's caption ("PLAY", "IN ROOM", "LOADING", "MATCHING").</summary>
         public string Caption
         {
             get => UiKit.Child(Button, "Caption") is Label cap ? cap.text : "";
@@ -89,7 +102,7 @@ namespace WolfArena.UI
             why ??= "";
             if (UiKit.Child(Button, "Caption") is Label cap)
             {
-                Color want = why.Length != 0 || Button.Disabled ? UiKit.TEXT : UiKit.INK;     // (UiKit.HeroCaptionColor's)
+                Color want = why.Length != 0 ? UiKit.TEXT : UiKit.HeroWord(Button.HeroStyle, Button.Disabled);
                 if (cap.style.color.value != want)
                     cap.style.color = want;
                 if (!string.Equals(shown, why, StringComparison.Ordinal))

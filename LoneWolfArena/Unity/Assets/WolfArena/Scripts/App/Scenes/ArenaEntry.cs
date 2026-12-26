@@ -6,6 +6,7 @@ using WolfArena.Game;
 using WolfArena.Game.World;
 using WolfArena.Save;
 using WolfArena.UI;
+using WolfArena.UI.Hud;
 
 namespace WolfArena.App
 {
@@ -73,6 +74,12 @@ namespace WolfArena.App
                 enabled = false;
                 return;
             }
+            MatchCover.Over(this, false, Build, () => Hud as HUD, () => Arena != null && Arena.Paused);
+        }
+
+        // the scene, under the loading page where the app has one
+        void Build()
+        {
             var camera = Camera.main;
             if (camera == null)
                 camera = new GameObject("Main Camera", typeof(Camera)) { tag = "MainCamera" }.GetComponent<Camera>();

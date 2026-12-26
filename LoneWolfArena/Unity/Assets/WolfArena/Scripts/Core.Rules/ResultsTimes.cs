@@ -7,7 +7,8 @@ namespace WolfArena.Core.Rules
     /// When what comes in on the page after a match (not in the Godot game, whose page only fades in and swells its medal;
     /// Tools/ported_from/ui3.txt): the ground and the man at once, the title from the left, the medal, the numbers from the right,
     /// counted up with the level's bar, and on a win one light over the medal. Each is a function of the page's own seconds: every
-    /// phone ends at the same moment, and a tap can show the end at once. The page's buttons work from its first moment.
+    /// phone ends at the same moment, and a tap can show the end at once. The page's buttons work from its first moment. A win gives its
+    /// hero the page alone first (WIN_LEAD).
     /// </summary>
     public static class ResultsTimes
     {
@@ -16,6 +17,38 @@ namespace WolfArena.Core.Rules
 
         /// <summary>Everything stands.</summary>
         public const double END = NUMBERS_AT + COUNT_S;
+
+        /// <summary>A win: for so long (s) there is the hero in the hall and nothing else, and all of the above comes so much later. The other
+        /// ends have none of it.</summary>
+        public const double WIN_LEAD = 1.3;
+
+        /// <summary>Meanwhile he comes from GROWN times his size to his own, in MOVE_S (then he takes the pose that stays), round this
+        /// point of the page, shares of its width and height.</summary>
+        public const double MOVE_S = 1.4;
+        public const float GROWN = 1.15f, PIVOT_X = 0.50f, PIVOT_Y = 0.45f;
+
+        /// <summary>How many times his own size he has at `t`.</summary>
+        public static float Grown(double t) => GROWN + (1f - GROWN) * Out(t, 0.0, MOVE_S);
+
+        /// <summary>A round's tile swells as it comes: up to POP in POP_UP s, back in POP_DOWN, and the second one POP_NEXT after the
+        /// first.</summary>
+        public const double POP_UP = 0.08, POP_DOWN = 0.18, POP_NEXT = 0.12;
+        public const float POP = 1.3f;
+
+        /// <summary>Its size `t` s after it began (1 before and after).</summary>
+        public static float Popped(double t)
+        {
+            if (t <= 0.0 || t >= POP_UP + POP_DOWN)
+                return 1f;
+            return t < POP_UP ? 1f + (POP - 1f) * (float)(t / POP_UP) : POP + (1f - POP) * Back((float)((t - POP_UP) / POP_DOWN));
+        }
+
+        /// <summary>Godot's back ease-out for `k` from 0 to 1: a little over its end, then home.</summary>
+        public static float Back(float k)
+        {
+            float b = k - 1f;
+            return 1f + 2.70158f * b * b * b + 1.70158f * b * b;
+        }
 
         /// <summary>The way (units) of the title, from the left, and of the numbers, from the right.</summary>
         public const float TITLE_WAY = -45f, NUMBERS_WAY = 60f;

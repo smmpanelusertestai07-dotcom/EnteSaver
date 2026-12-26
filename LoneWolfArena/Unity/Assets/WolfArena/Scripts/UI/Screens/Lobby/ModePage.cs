@@ -437,13 +437,14 @@ namespace WolfArena.UI
 
         // ---------------------------------------------------------------- PLAY
 
-        /// <summary>PLAY as the lobby's (LobbyDialogs.FollowModePage): greyed while a match is looked for, dimmed with the reason
+        /// <summary>PLAY as the lobby's (LobbyDialogs.FollowModePage): asleep while a match is looked for, dimmed with the reason
         /// when the choice cannot start now, INVITE A FRIEND for a DUEL without one.</summary>
         internal void Gate(bool matching, string why)
         {
             bool invite = LobbyRules.IsInvite(why);
+            play.Waiting = matching;
             play.Button.Disabled = matching;
-            play.Caption = matching ? "MATCHING..." : invite ? LobbyRules.INVITE : LobbyRules.PLAY;
+            play.Caption = matching ? LobbyRules.MATCHING : invite ? LobbyRules.INVITE : LobbyRules.PLAY;
             play.Show(matching || invite ? "" : why);
         }
 

@@ -296,7 +296,7 @@ class InOrder(unittest.TestCase):
 
     def test_4_the_other_pictures_stand_free(self):
         start = picture(BOOT)
-        self.assertEqual({(13, 13, 18)}, {*corners(start), start.getpixel((256, 60)), start.getpixel((90, 256))}, "the start's ground")
+        self.assertEqual({(14, 35, 41)}, {*corners(start), start.getpixel((256, 60)), start.getpixel((90, 256))}, "the start's ground")
         for name, wide in ((EMBLEM, 244), (LOGO, 892), (PAGE_SIGN, 252)):
             ink = picture(name).getchannel("A")
             self.assertEqual({0}, set(corners(ink)), name)

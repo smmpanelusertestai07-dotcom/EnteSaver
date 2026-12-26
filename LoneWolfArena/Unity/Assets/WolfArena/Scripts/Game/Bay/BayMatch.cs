@@ -13,20 +13,19 @@ using WolfArena.Save;
 
 namespace WolfArena.Game.Bay
 {
-    /// <summary>The way into the bay: the mode page asks for it, the Arena scene's entry takes it once.</summary>
+    /// <summary>The way into the bay: the lobby's PLAY asks for it, the Arena scene's entry takes it once.</summary>
     public static class BayStart
     {
         public static bool Wanted { get; set; }
         /// <summary>The next match's seed (0: any), once: the speed test plays always the same one.</summary>
         public static ulong Seed { get; set; }
 
+        /// <summary>The next match is the bay's. (The loading page goes on to its scene, or who asks does.)</summary>
         public static void Go()
         {
             Wanted = true;
             if (Services.TryGet<GameState>(out var game))
                 game.TeamMatch = new GDict();
-            if (Services.TryGet<ISceneFlow>(out var flow))
-                flow.GotoArena();
         }
 
         public static bool Take()
