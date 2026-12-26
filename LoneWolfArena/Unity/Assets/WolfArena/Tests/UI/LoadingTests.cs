@@ -662,7 +662,8 @@ namespace WolfArena.UI.Tests
             for (int k = 0; k < 120; k++)
                 view.Process(1.0 / 60.0);
             Assert.That(view.Done, Is.True, "no files: all in (_poll_boot of none)");
-            Assert.That(Marks(), Is.EqualTo(new[] { "[LoneWolf] boot screen", "[LoneWolf] boot loaded 0 files in 1.1s" }));
+            // (Godot's 1.1 with his VISIBLE_MIN of 1.0; ours is 0.8)
+            Assert.That(Marks(), Is.EqualTo(new[] { "[LoneWolf] boot screen", "[LoneWolf] boot loaded 0 files in 1.0s" }));
             Assert.That(flow.Calls, Is.EqualTo(new[] { "goto_login" }));
         }
 

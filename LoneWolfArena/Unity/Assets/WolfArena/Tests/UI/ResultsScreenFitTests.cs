@@ -74,11 +74,11 @@ namespace WolfArena.UI.Tests
         };
 
         /// The screen in a panel (a scene's UI document), as the arena shows it.
-        ResultsScreen Shown(GDict r)
+        ResultsScreen Shown(GDict r, List<GDict> rows = null)
         {
             host = new GameObject("Host");
             var root = UiRoot.Create(host.transform, fonts).rootVisualElement;
-            var s = new ResultsScreen { Scoreboard = () => null };
+            var s = new ResultsScreen { Scoreboard = () => rows };
             root.Add(s);
             s.Setup(r, null, VIEW);
             return s;
@@ -154,7 +154,12 @@ namespace WolfArena.UI.Tests
         [TestCase(false, ResultsScreen.TABLE_INK)]
         public void TheTableLiesOnTheHallUnderInk(bool won, float ink)
         {
-            var s = Shown(Result(won));
+            // (the arena knows both players: without its rows the table has the player's side alone)
+            var s = Shown(Result(won), new List<GDict>
+            {
+                new GDict { { "me", true }, { "name", "NEO" }, { "kills", 3L }, { "deaths", 1L } },
+                new GDict { { "me", false }, { "name", "Viper" }, { "kills", 1L }, { "deaths", 3L } },
+            });
             VisualElement page = s.Find("Page2");
             Assert.That((page[0].name, page[1].name), Is.EqualTo(("TablePlace", "TableInk")), "behind everything of the page");
             Assert.That(((UiTextureRect)page[0]).Texture, Is.SameAs(Resources.Load<Texture2D>(HeroPlace.PICTURE)).And.Not.Null, "page 1's own picture: no second one in memory");
