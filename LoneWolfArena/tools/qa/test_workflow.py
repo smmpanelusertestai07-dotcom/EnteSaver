@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests of .github/workflows/lonewolf-arena.yml, read as text (no YAML module, no network): what it
 downloads is checked before it is used, its actions are pinned, nothing but the public npm packages goes
-into a cache, no job reads a secret, and the job "changes" starts each job for the changes that need it (its
+into a cache, no job but "house" reads a secret, and the job "changes" starts each job for the changes that need it (its
 real script, with a stand-in for gh). Run by tools/qa/run_checks.sh (step workflow).
 
   python3 tools/qa/test_workflow.py
@@ -153,6 +153,8 @@ class Workflow(unittest.TestCase):
             ("a push of the Unity project", "push", [game + "Unity/A.cs"], "true", "false"),
             ("a push of the world", "push", [game + "server/world/test/kit.test.mjs"], "true", "true"),
             ("a match host's kit", "push", [game + "server/house/machine/setup.sh"], "true", "true"),
+            ("an order for the test machine, and nothing else", "push", [game + "server/house/order.txt"], "false", "false"),
+            ("an order beside other files", "push", [game + "server/house/order.txt", game + "scripts/net.gd"], "true", "true"),
             ("a push as long as GitHub's longest list", "push", [game + "Unity/%d.cs" % i for i in range(300)], "true", "true"),
             ("a run by hand", "workflow_dispatch", [], "true", "true"),
         ]
@@ -178,18 +180,25 @@ class Workflow(unittest.TestCase):
         self.assertNotIn("permissions:", job, "the workflow's own: to read the repository, no more")
         self.assertIn("persist-credentials: false", job)
 
-    def test_no_job_reads_a_secret(self):
-        # (GitHub's own token of the run is no secret of ours: "changes" asks with it which files changed)
-        self.assertNotRegex(read(), r"\bsecrets\s*[.\[]")
+    def test_no_job_but_the_test_machines_reads_a_secret(self):
+        # (GitHub's own token of the run is no secret of ours: "changes" asks with it which files changed.
+        # The job "house" knows two, neither of them a key, and it runs on main alone: server/house/test/job.test.mjs)
+        for name, job in self.jobs.items():
+            if name != "house":
+                self.assertNotRegex(job, r"\bsecrets\s*[.\[]", name)
+                self.assertNotIn("id-token", job, name)
+        self.assertEqual(sorted(re.findall(r"\bsecrets\s*[.\[]\s*(\w+)", self.jobs["house"])), ["HOUSE_ACCOUNT", "HOUSE_API"])
+        self.assertIn("github.ref == 'refs/heads/main'", self.jobs["house"])
+        self.assertNotRegex(read().split("\njobs:\n", 1)[0], r"\bsecrets\s*[.\[]|id-token")
 
     def test_the_rehearsal_of_a_match_host_runs_by_hand_and_alone(self):
         self.assertRegex(self.jobs["match_host"], r"^    if: github\.event_name == 'workflow_dispatch' && inputs\.rehearsal != ''\n")
         self.assertIn('run: house/rehearsal.sh "$GITHUB_SHA" "$LOAD"', self.jobs["match_host"])
         self.assertNotIn("permissions:", self.jobs["match_host"])
-        for name in ("changes", "server", "unity_free"):
-            self.assertIn("if: github.event_name != 'workflow_dispatch' || inputs.rehearsal == ''", self.jobs[name], name)
-        for name in ("android", "world"):
+        self.assertIn("if: github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || inputs.rehearsal == '' && inputs.house == '')\n", self.jobs["changes"])
+        for name in ("android", "world", "server", "unity_free"):
             self.assertIn("needs: changes", self.jobs[name], "it is left out with the job it waits for: " + name)
+            self.assertNotIn("always()", self.jobs[name].split("    steps:", 1)[0], name)
         self.assertIn("inputs.rehearsal != '' && 'rehearsal' || 'ci'", read(), "a push does not end a rehearsal")
 
 

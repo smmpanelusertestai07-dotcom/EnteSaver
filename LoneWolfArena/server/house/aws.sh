@@ -27,7 +27,7 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 DOING='' NAME=a1 HOST='' API='' SIZED=large PAID='' COMMIT='' HOURS='' NOCLOCK='' ATONCE='' ZONE='' SIZE='' SAID='' MORE=''
 T=$(mktemp -d)
-exec 3>&1 # (a key may come while a call's own words go nowhere: what has to be said then goes here)
+exec 3>&1 # (a key may come while a call's own words go nowhere: what has to be said then goes here. So 3 is for nothing else)
 bye() {
   local c=$?
   exec >&3
@@ -613,7 +613,7 @@ else
   for kind in "${KINDS[@]}"; do
     how='not there'
     E describe-instance-type-offerings --location-type availability-zone --filters "Name=instance-type,Values=$kind" --query 'InstanceTypeOfferings[].[Location]' >"$T/zones" 2>/dev/null || : >"$T/zones"
-    while read -r -u 3 z sub; do
+    while read -r -u 4 z sub; do
       if [ -s "$T/zones" ] && ! grep -qxF -- "$z" "$T/zones"; then continue; fi
       echo "$kind, zone $z ..."
       # (the same word for the same order: AWS takes it once in each zone. Two windows in two zones: see below)
@@ -647,7 +647,7 @@ else
           give_up
           refused "$LEFTOVER" ;;
       esac
-    done 3<"$T/nets"
+    done 4<"$T/nets"
     tried+="${tried:+, }$kind $how"
   done
   if [ -z "$ID" ]; then
