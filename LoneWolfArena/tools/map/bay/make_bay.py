@@ -1307,6 +1307,146 @@ for (x, z, ox, oz, deep) in spots:
         v = room(x, z, ox, oz, END) - .1
         for s in (-1.45, 1.45): post(s, v + .12, -.4, 3.5, .08, 'white', PLASTER, 0)
         with frame(0, v, math.pi): sign(0, 2.95, .06, 0, 3.3, .72, 'DEEP WATER', 'red', 'cream', 0)
+# (not in the map of today: python3 make_bay.py <folder> gardens; its last form was never looked at)
+if 'gardens' in sys.argv[2:]:
+    # ---- the first step on land: beside the stairs of every landing the bank is somebody's garden or place of work (terraces of flowers,
+    # painted pots, beans on sticks, stones and ferns, goods that wait for the boat), and white stones mark the edge of the road
+    Q_ = random.Random(1207)
+    @known('flowers', None)
+    def bloom(u, v, y, a=0.0, s=1.0, col='red'): add(BOX, (u, y + .26 * s, v), (.42 * s, .3 * s, .42 * s), col, LEAVES, DETAIL | LEAF, a)
+    def bench(u, v, y, a):
+        with frame(u, v, a):
+            slab(-.95, -.22, .95, .22, y + .46, y + .38, 'wood', PLANK); [slab(p - .06, -.18, p + .06, .18, y + .38, y - .1, 'dark', PLANK, DETAIL) for p in (-.7, .7)]
+            for h in (.72, .92): slab(-.95, .2, .95, .25, y + h + .06, y + h - .06, 'wood', PLANK, DETAIL)
+            for p in (-.8, .8): slab(p - .04, .22, p + .04, .28, y + .98, y + .3, 'dark', PLANK, DETAIL)
+        take(u, v, 1.1, .5, a)
+    def pot(u, v, y, s=1.0, plant_=True):
+        post(u, v, y - .06, y + .44 * s, .17 * s, 'brick', PLASTER, DETAIL, .27 * s); post(u, v, y + .2 * s, y + .3 * s, .235 * s, 'white', PLASTER, DETAIL, .255 * s); post(u, v, y + .43 * s, y + .45 * s, .23 * s, 'dark', EARTH, DETAIL)
+        if plant_: bloom(u, v, y + .36 * s, Q_.uniform(0, 6.2), .74 * s)
+    kinds_ = ['terrace', 'pots', 'beans', 'stones', 'goods']
+    for i, (x, z, ox, oz, deep) in enumerate(spots):
+        with world(x, z, math.atan2(ox, oz)):
+            ground = lids(x, z, 14 + deep); kind = kinds_[(i * 2 + i // 5) % 5]; kept_ = R.getstate()
+            def low(u, v):
+                with frame(u, v): return ground(0, 0)
+            def open_(u, v, r): X, Z = W(u, v); return clear(X, Z, r)
+            for s in (-1, 1):
+                foot = next((v for v in (-1 - .1 * j for j in range(300)) if low(s * 4, v) > 4.95), None); head = next((v for v in ((foot or 0) - .1 * j for j in range(130)) if low(s * 4, v) > 7.93), None)
+                if foot is None or head is None or foot - head < 4: continue
+                run = foot - head; at_f = lambda f: foot - run * f
+                for j in range(7):                                          # the road's white stones
+                    u = s * (2.3 + j * 1.25)
+                    if low(u, head - .25) > 7.9 and open_(u, head - .25, .1) or j == 0: slab(u - .18, head - .38, u + .18, head - .12, 8.24, 7.9, 'white', STONE, DETAIL)
+                if kind == 'terrace':
+                    for j, f in enumerate((.16, .42, .68)):
+                        v = at_f(f); col = ('red', 'marigold', 'white')[(i + j) % 3]
+                        for k in range(4):
+                            u0, u1 = s * (2.05 + k * 1.3), s * (2.05 + (k + 1) * 1.3); a, b = low(u0, v), low(u1, v)
+                            if a < 4 or b < 4 or abs(a - b) > .5 or not (k == 0 or open_((u0 + u1) / 2, v, .5)): break
+                            add(BOX, ((u0 + u1) / 2, (a + b) / 2 + .04, v), (.66, .17, .13), 'cream' if j % 2 else 'grey', STONE, DETAIL, 0, math.atan2(b - a, u1 - u0) if u1 > u0 else math.atan2(a - b, u0 - u1))
+                            for q in (.28, .8): u = u0 + (u1 - u0) * q; bloom(u, v - .5, low(u, v - .5) - .02, Q_.uniform(0, 6.2), Q_.uniform(.85, 1.15), col)
+                elif kind == 'pots':
+                    for j in range(6): v = at_f(.04 + j * .185); pot(s * 2.12, v, low(s * 2.12, v), Q_.uniform(.9, 1.15))
+                    for j in range(9):
+                        u, v = s * Q_.uniform(3.0, 7.2), at_f(Q_.uniform(.02, .9))
+                        if open_(u, v, .4): (bloom(u, v, low(u, v) - .02, Q_.uniform(0, 6.2), Q_.uniform(.8, 1.2)) if j % 3 else plant(TUFT, u, v, low(u, v) - .05, Q_.uniform(.7, 1.1), 'grass'))
+                elif kind == 'beans':
+                    last = None
+                    for j in range(8):
+                        v = at_f(j / 7); y = low(s * 2.05, v); post(s * 2.05, v, y - .2, y + Q_.uniform(.88, 1.0), .035, 'wood', BARK, DETAIL)
+                        if last: [rope(s * 2.05, last[1] + h, last[0], s * 2.05, y + h, v, 'jute', .034) for h in (.42, .8)]
+                        last = (v, y)
+                    for j in range(3):                                      # three beds of dark earth across the slope, each with its row of round heads
+                        v, us = at_f(.2 + j * .27), [s * (2.9 + k * .82) for k in range(6)]; us = [u for u in us if open_(u, v, .35)]
+                        if len(us) < 3: continue
+                        for p, q in zip(us, us[1:]):
+                            y0, y1 = low(p, v), low(q, v)
+                            if abs(p - q) < .9 and abs(y0 - y1) < .4: add(BOX, ((p + q) / 2, (y0 + y1) / 2 - .02, v), (.44, .09, .36), 'mud', EARTH, DETAIL, 0, math.atan2(y1 - y0, q - p) if q > p else math.atan2(y0 - y1, p - q))
+                        for u in us:
+                            y, r = low(u, v) + .05, Q_.uniform(.25, .33); col = ('leaf', 'grass', 'palm')[j]
+                            post(u, v, y - .05, y + r * .62, r * .62, col, LEAVES, DETAIL, r); post(u, v, y + r * .62, y + r * 1.35, r, col, LEAVES, DETAIL, r * .3)
+                            if j == 1: bit(u + .1, y + r * 1.3, v - .08, .09, .09, .09, 'marigold', PLASTER)
+                elif kind == 'stones':
+                    for j in range(9):
+                        u, v, r = s * (2.15 + Q_.random() ** 1.5 * 4.6), at_f(Q_.uniform(.02, .98)), Q_.uniform(.22, .55)
+                        if u * s < 2.5 or open_(u, v, r): y = low(u, v); post(u, v, y - .3, y + r * Q_.uniform(.5, .9), r, Q_.choice(('grey', 'moss', 'grey', 'clay')), STONE, DETAIL, r * Q_.uniform(.45, .7))
+                    for j in range(8):
+                        u, v = s * Q_.uniform(2.3, 7), at_f(Q_.random())
+                        if open_(u, v, .4) or u * s < 2.6: (bloom(u, v, low(u, v) - .02, Q_.uniform(0, 6.2), .9) if j % 4 == 0 else plant(TUFT, u, v, low(u, v) - .06, Q_.uniform(.8, 1.35), Q_.choice(('palm', 'leaf'))))
+                elif i not in villages:                                     # goods: on a floor of planks at the foot of the bank, under nets and sacks
+                    u, v = s * 4.6, foot + 1.9
+                    if open_(u, v, 1.7) and abs(low(u, v) - 4.8) < .2:
+                        with frame(u, v, D(Q_.uniform(-6, 6))):
+                            slab(-1.8, -1.25, 1.8, 1.25, 4.92, 4.7, 'wood', PLANK, DETAIL)
+                            if s < 0: crate(-.9, -.4, 4.9, 1.15, 'wood', a=D(4)); crate(.55, -.45, 4.9, 1.15, 'grey', a=D(-7)); crate(-.7, -.35, 6.05, .9, 'jute', a=D(20)); post(1.25, .6, 4.9, 5.7, .32, 'teal', IRON, DETAIL)
+                            else: stack(0, -.45, 2.6, 1.1, 4.9, 'jute', BAGS, .95); [post(p, .75, 4.9, 5.68, .31, c, IRON, DETAIL) for p, c in ((-.9, 'brick'), (-.2, 'teal'))]
+                    for j in range(6):
+                        u, v = s * Q_.uniform(2.4, 7), at_f(Q_.random())
+                        if open_(u, v, .4): plant(TUFT, u, v, low(u, v) - .06, Q_.uniform(.8, 1.2), Q_.choice(('grass', 'leaf')))
+            if i not in villages and kind != 'goods':                       # and where one waits for the boat
+                for s in ((1, -1) if i % 2 else (-1, 1)):
+                    u, v = s * 5.2, -1.6
+                    if not open_(u, v, 1.6) or abs(low(u, v) - 4.8) > .25: continue
+                    bench(u, v, low(u, v), Q_.uniform(-.2, .2)); pot(u + 1.5, v, low(u + 1.5, v), 1.2); pot(u - 1.5, v, low(u - 1.5, v), 1.2); break
+            R.setstate(kept_)
+    print('landings:', ', '.join('%d %s' % (i, kinds_[(i * 2 + i // 5) % 5]) for i in range(len(spots))))
+# (not in the map of today: python3 make_bay.py <folder> 48; the landings for forty-eight people)
+if '48' in sys.argv[2:]:
+    # ---- twenty-eight small landings between the great ones, so that forty-eight land at once and each at a place of his own: a pier of planks,
+    # a trodden path up the bank to the ring road and, where no way over the wall lies straight ahead, a wooden one more. They are built last:
+    # nothing else moves for them, only what stands in their way goes
+    SMALL = ((0, 43), (0, 94), (0, 118), (0, 165), (0, 229), (0, 290), (0, 344), (0, 367), (0, 428), (0, 448), (0, 507), (0, 551),
+             (1, 50), (1, 76), (1, 130), (1, 187), (1, 207), (1, 257), (1, 316), (1, 341), (1, 398), (1, 458), (1, 516), (1, 543), (1, 611), (1, 629), (1, 670), (1, 728))      # (line of the shore, metre on it)
+    N_ = random.Random(4801); shore_ = [resample(line, 1.0, False) for line in edge]; small_ = []
+    def ahead(x, z, ox, oz):
+        """the outer wall that lies straight inland of a point of the shore: (side, where on it, how far)"""
+        best = None
+        for n in range(9):
+            for k in range(4):
+                S = SIDE[n][k]
+                if not S.outer: continue
+                v0, v1 = S.v_of(x, z), S.v_of(x - ox, z - oz)
+                if v1 - v0 > -.7: continue
+                t = (5.4 - v0) / (v1 - v0); u = S.u_of(x - ox * t, z - oz * t)
+                if t > 5 and abs(u) < S.L / 2 - 3.4 and (best is None or t < best[2]): best = (S, u, t, k)
+        return best
+    def out_of_the_way(x, z, ox, oz, v0, v1, wide):
+        """small things (grass, stones, a crate, a tree) between two points of a landing's line go"""
+        for i in reversed(range(len(shapes))):
+            t, fl, la, g, col, c, h, yaw, p = shapes[i]; dx, dz = c[0] - x, c[2] - z; v = dx * ox + dz * oz; u = abs(dx * oz - dz * ox)
+            if t in (WIRE, SMOKE, BIRDS) or fl & (GROUND | HIDDEN) or v < v0 - 1 or v > v1 + 1: continue
+            r = 1.0 if t in (PALM, TREE, BANANA, BAMBOO) else .3 if t == TUFT else max(h[0], h[2]) if t != SIGN else h[0]
+            if u < wide + r and max(h[0], h[2]) < 1.6 + 9 * (t in (PALM, TREE, BANANA, BAMBOO, TUFT)):
+                del shapes[i]; gone_.append((t, la, round(v, 1)))
+                for q in KNOWN: q[5] -= q[5] > i
+    for ln, m in SMALL:
+        x, z, ox, oz, deep = shore_[ln][m]; gone_ = []; wall = ahead(x, z, ox, oz); kind = 'road'
+        with world(x, z, math.atan2(ox, oz)):
+            ground = lids(x, z, 14 + deep); end = min(14.4, room(x, z, ox, oz, 199.0) - 1.2); at = end - 1.9
+            foot = next((v for v in (-1 - .1 * j for j in range(400)) if ground(v, 1.6) > 4.92), -deep); head = next((v for v in (foot - .1 * j for j in range(120)) if ground(v, 1.6) > 7.9), foot - 8)
+            out_of_the_way(x, z, ox, oz, head - .6, end + 1.5, 1.0)
+            slab(-.95, 8.55, .95, end, 1.35, 1.17, 'wood', PLANK)
+            for v in (11.2, end - .2):
+                for s in (-1, 1): post(s * 1.05, v, -.5, 2.05 if v > 12 else 1.6, .085, 'dark', PLANK, DETAIL)
+            bend = [(N_.uniform(-.25, .25), v) for v in (6.4, 3.2, 0, -2.4)]                                                                                       # the trodden path, never quite straight
+            row = [(0, 8.9)] + bend + [(0, foot + .4), (0, head - 1.4)]
+            for (u0, v0), (u1, v1) in zip(row, row[1:]): lane(u0, v0 + .3, u1, v1 - .3, 1.5, (150, 128, 92), 150, 8.4); lane(u0, v0 + .3, u1, v1 - .3, .8, (164, 144, 106), 150, 8.4)
+            for v in [q for q in (7.6, 6.2, 4.8, 3.4, 2.0, .7)] + [foot + (head - foot) * f for f in (.12, .32, .52, .72, .92)]:                               # logs as steps
+                y = ground(v, 1.2); slab(-.72 + N_.uniform(-.06, .06), v - .08, .72 + N_.uniform(-.06, .06), v + .08, y + .07, y - .12, N_.choice(('bark', 'dark', 'wood')), BARK, DETAIL)
+            X, Z = W(0, at); landings.append((X, 1.35, Z, math.atan2(-ox, -oz))); take(0, 4, 1.4, 14 + deep / 2)
+            way((0, at, 1.35), (0, 4, bank_y(4)), (0, -1.5, 4.87), (0, foot + .8, 4.87), (0, head - 1.4, 8.0))
+            far = -head + 6.0
+        if wall:
+            S, u, t, k = wall; near_ = [r for r in S.ramps + S.extra if abs(u - r) <= 1.5]; clash = [r for r in S.ramps + S.extra if 1.5 < abs(u - r) < 5.0] + ([0] if S.kind == 'cart' and 5.6 < abs(u) < 10 else [])
+            if near_ or S.kind == 'cart' and abs(u) <= 5.6: kind = 'straight'; far = t
+            elif not clash and (S.gate is None or abs(u - S.gate) > 6):
+                kind = 'own way'; far = t; S.extra.append(u); g = group('bank%d' % (1 + k % 2), S.n)
+                with S.frame():
+                    X, Z = W(u, 3.2); a_ = math.atan2(ox, oz); out_of_the_way(X, Z, ox, oz, -4.2, 3.4, 1.7)
+                    ramp(u, 4.8, H['path'], u, .6, H['bank'], 4.0, 'wood', PLANK, g=g); rails(u, 4.8, H['path'], .6, H['bank'], 4.0, g); slab(u - 2, -.6, u + 2, .62, H['bank'] + .03, H['bank'] - .06, 'wood', PLANK, DETAIL, g=g); take(u, 3.4, 2.6, 3.4); way((u, 6.2, H['path']), (u, 0, H['bank']))
+            else: kind = 'beside'
+        spots.append((x, z, ox, oz, deep)); reach.append(far); small_.append(kind); print('small', len(spots) - 1, (ln, m), kind, NAMES[wall[0].n] if wall else '-', round(wall[1], 1) if wall else '', 'deep', round(deep, 1), 'end', round(end, 1), 'foot', round(foot, 1), 'head', round(head, 1), 'gone', len(gone_), [q for q in gone_ if q[0] != TUFT][:6])
+    print('small landings:', len(small_), {q: small_.count(q) for q in set(small_)}, 'nearest two', round(min(math.dist(a[:2], b[:2]) for i, a in enumerate(spots) for b in spots[:i]), 1))
 # ---- from every landing the stone stairs, the lamps at their top and what rises behind them stay in sight: trees that stand before them go
 aside_ = 0
 for (X, _, Z, w), far_ in zip(landings, reach):
@@ -1406,6 +1546,57 @@ while left:                                                             # the la
     left -= s; best = max(best, s, key=len)
 lost = [nodes[i] for i in range(len(nodes)) if i not in best]
 keep = sorted(best); new = {o: i for i, o in enumerate(keep)}; nodes = [nodes[o] for o in keep]; edges = [(new[i], new[j]) for i, j in edges if i in best and j in best]
+# (not in the map of today: the same 48: the places for their things)
+if '48' in sys.argv[2:]:
+    # ---- twice as many places for things to lie, for forty-eight people: up to two more on each floor of a house, in the yards beside crates
+    # and walls (never in the open), one beside the path of every landing that has nothing near it. The old ones keep their numbers
+    L_ = random.Random(4802); soft_ = {}; first_ = len(loot)
+    for t, fl, la, g, col, c, h, yaw, p in shapes:                          # what is drawn and stops nobody: nothing lies inside of it
+        if t in (BOX, POST) and not fl & (SOLID | GROUND | HIDDEN) and h[1] > .03:
+            r = math.hypot(h[0], h[2]) if t == BOX else h[0]
+            for X in range(int((c[0] - r + 210) // 5), int((c[0] + r + 210) // 5) + 1):
+                for Z in range(int((c[2] - r + 210) // 5), int((c[2] + r + 210) // 5) + 1): soft_.setdefault((X, Z), []).append((c, (h if t == BOX else (h[0], h[1], h[0])), axes(yaw, p)))
+    def lies(x, z, y):
+        """the height of a flat free place of 0.4 m round this point at about y, or None"""
+        out = None
+        for a, b in ((0, 0), (.4, 0), (-.4, 0), (0, .4), (0, -.4), (.28, .28), (-.28, .28), (.28, -.28), (-.28, -.28)):
+            col = column(x + a, z + b); st = [t for q, t in col if abs(t - y) < .3]
+            if not st: return None
+            t = max(st)
+            if any(q < t + 1.5 and tp > t + .08 for q, tp in col) or out is not None and abs(out - t) > .12: return None
+            out = t if out is None else out
+        for c, h, A in soft_.get((int((x + 210) // 5), int((z + 210) // 5)), ()):
+            d = (x - c[0], out + .2 - c[1], z - c[2])
+            if all(abs(sum(d[j] * A[i][j] for j in range(3))) < h[i] + (.18 if i != 1 else .15) for i in range(3)): return None
+        return out
+    def behind(x, z, y):
+        """does something as high as a crate stand within 1.3 m?"""
+        return any(q < y + .5 and tp > y + .85 for i in range(8) for q, tp in column(x + 1.15 * math.cos(i * .785), z + 1.15 * math.sin(i * .785)))
+    def far_from_all(x, y, z): return min(math.dist((x, y * 3, z), (l[0], l[1] * 3, l[2])) for l in loot)
+    def walked(x, y, z): return any(abs(x - q[0]) < 5.5 and abs(z - q[2]) < 5.5 and abs(y - q[1]) < .5 and walk(q[0], q[1], q[2], x, z, .3) is not None for q in nodes)
+    def lay(points, many, apart_, worth, want=None):
+        """the points farthest from all others, one after the other"""
+        row = [(x, y, z) for x, z, y0 in points for y in [lies(x, z, y0)] if y is not None and (want is None or want(x, z, y))]; got = 0
+        while row and got < many:
+            row = [p for p in row if far_from_all(*p) > apart_]
+            if not row: break
+            p = max(row, key=lambda q: far_from_all(*q)); row.remove(p)
+            if walked(*p): loot.append((p[0], p[1], p[2], worth)); got += 1
+        return got
+    sum_ = [0, 0, 0, 0]
+    for X, y, Z, w, d, k, floors, yaw in houses:
+        with world(X, Z, yaw):
+            for f in range(floors):
+                row = [(*W(-w / 2 + .85 + i * .45, -d / 2 + .85 + j * .45), y + f * 3.05) for i in range(int((w - 1.7) / .45) + 1) for j in range(int((d - 1.7) / .45) + 1) if not (abs(-w / 2 + .85 + i * .45 + w / 4) < 1.0 and j * .45 > d - 3.2)]      # (never in the door)
+                sum_[f] += lay(row, 2 if w > 5.5 and f == 0 else 1, 1.7, 1 if f == 0 else 2)
+    for n in range(9):
+        q = floor_of(n, 1.4)
+        with place(n): row = [(*W(-40 + i * 1.3, -40 + j * 1.3), 2.0) for i in range(62) for j in range(62) if inside(q, *W(-40 + i * 1.3, -40 + j * 1.3))]
+        sum_[2] += lay(row, 7, 6.5, 1, lambda x, z, y: behind(x, z, y))
+    for x, z, ox, oz, deep in spots:                                        # (beside the path of every landing that has nothing near it)
+        with world(x, z, math.atan2(ox, oz)): row = [(*W(s * u, -v * .7), 4.8) for s in (-1, 1) for u in (1.7, 2.6, 3.6, 4.6) for v in range(3, int(deep / .7))]; X, Z = W(0, -4)
+        if min(math.dist((X, Z), (l[0], l[2])) for l in loot) > 9: sum_[3] += lay(row, 1, 2.0, 1)
+    print('places for things', first_, 'and new: houses', sum_[0], 'upstairs', sum_[1], 'yards', sum_[2], 'landings', sum_[3])
 good = [l for l in loot if any(abs(l[0] - q[0]) < 6 and abs(l[2] - q[2]) < 6 and abs(l[1] - q[1]) < .6 for q in nodes)]
 # ---- the files
 OUT = sys.argv[1]; os.makedirs(OUT, exist_ok=True)

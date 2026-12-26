@@ -186,6 +186,7 @@ Shader "WolfArena/World Effect"
                 {
                     float2 p = input.uv * 2.0 - 1.0;
                     float soft = saturate(1.0 - dot(p, p));
+                    albedo.a *= soft * soft * input.left;
                     UNITY_BRANCH
                     if (input.left < 0.0)
                     {
@@ -196,8 +197,6 @@ Shader "WolfArena/World Effect"
                         inside = max(min(inside, min(y, 0.875 - y) * 1.9), 0.13 - length(float2(x, (y - 0.91) * 1.9)));
                         albedo = float4(0.118, 0.141, 0.188, saturate(inside * 12.5 + 0.5) * -input.left);
                     }
-                    else
-                        albedo.a *= soft * soft * input.left;
                 }
                 if (_Billboard > 3.5 && _Billboard < 5.5)
                 {
