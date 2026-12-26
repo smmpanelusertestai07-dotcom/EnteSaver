@@ -125,7 +125,8 @@ AWS (Mumbai, for tests, on an account with the Free plan)
   off, again and away do nothing while somebody plays there (the machine says it itself: /house/idle), nor when something
   answers there and does not say it; off-now, again-now and away-now do it all the same. A word is given in one of two ways:
     a commit on main that changes order.txt (the same word once more: with another number behind it, "look 2"), or
-    the workflow started by hand on main with the word in the field "house"
+    the workflow started by hand on main with the word in the field "house".
+  (A commit whose words have "[skip ci]" in them starts nothing at GitHub, so it is no order either.)
   THE ANSWER. The log of the job is public. It shows the order, the steps and whether it was done, and no address, number,
   plan or credit. All that aws.sh said stands in it after SEALED, and the machine's box after THE BOX SEALED:
     node house/house.mjs line <that text>                         opens it, with the operator's private file
@@ -217,8 +218,8 @@ AWS (Mumbai, for tests, on an account with the Free plan)
                    Configure storage    10 GiB, gp3. Advanced > the volume > Encrypted: Yes, KMS key: the default
                                         one, aws/ebs. The machine's own keys lie on this disk
                    Advanced details     Shutdown behavior: Stop. IAM instance profile: none. Metadata version: V2 only.
-                                        Metadata response hop limit: 1. User data, the last field: all of the file, from #!/bin/bash on. No tick
-                                        at "User data has already been base64 encoded"
+                                        Metadata response hop limit: 1. User data, the last field: all of the file, from
+                                        #!/bin/bash on. No tick at "User data has already been base64 encoded"
                  Launch instance
     4 owner      Elastic IPs: the address > Actions > Associate Elastic IP address > the machine > Associate
     5            10 minutes later https://<the name of 2>/house/box shows a text. When CloudShell opens later, the line
@@ -416,6 +417,16 @@ WHAT IS PROVEN, AND WHAT ONLY A REAL MACHINE CAN PROVE
     account may have a machine and an address; how CloudShell looks and takes the paste on a phone; the form of the
     second way; whether 10 GB and 2 GB of memory (t3.small) are enough; how long it takes. (To read the calls once
     more: AWS_CALLS=<file> writes them down while aws.test runs.)
+  Proven here on 26 Dec 2026, again without any account: the clock, the words off and guard, "does anybody play there", the
+    processor quota, app.txt (aws.test, box.test, setup.test); login.sh, its second paste that changes nothing, what it
+    puts right, what a new account refuses, and away (login.test); agent_policy.json against a small copy of AWS's rules
+    for a policy, 150 questions, allowed and refused (policy.test), and every action and condition of it by its name in
+    AWS's own list (servicereference.us-east-1.amazonaws.com); job.sh with a stand-in for GitHub and AWS, its log read for
+    anything private, and which job of the workflow runs for what (job.test); guard.sh (guard.test). The different calls
+    of all of them read by AWS's own program (AWS CLI 1.46.3, --generate-cli-skeleton output, nothing sent). NOT proven:
+    any answer of the real AWS or GitHub: that AWS takes the slip, by its name with the numbers; that agent_policy.json
+    is enough for a machine with an encrypted disk; that an account on the Free plan may do each step of login.sh; how
+    long a new account waits for its processors; how long the first set-up of a t3 kind takes without anything saved.
   Proven on 23 Dec 2026 at 20:10 UTC on a real Ubuntu 24.04 with 4 cores (rehearsal.sh, below; Docker 29.10.2, compose
   5.8.1): 36 seconds from the start text to a match server behind its front, Docker's install and the images in it; its
   own 1 v 1 good after 55 seconds; one more through the front, 721 pictures without one missing, ticks of 16.7 ms; SSH
@@ -514,7 +525,13 @@ THE PROVIDERS' PAGES (read on 23 Dec 2026; in brackets the date on the page)
     accounts/latest/reference/scps-and-rcps-for-projects: what an account of the new kind is forbidden: none of this
     cloudshell/latest/userguide: getting-started, limits (20 to 30 minutes without a hand on it), vm-specs, troubleshooting
     pricing.us-east-1.amazonaws.com, the price files AmazonEC2 and AmazonVPC of ap-south-1: the prices
+    for login.sh, job.sh and agent_policy.json (26 Dec 2026): cli/latest/reference: every command that they call;
+      IAM/latest/UserGuide: id_roles_providers_create_oidc, reference_policies_iam-condition-keys (what of GitHub's slip a
+      trust can ask for); the key's rights for an encrypted disk (EBS); T3 kinds in standard mode; aws-managed-policy:
+      AWSBudgetsActions_RolePolicyForResourceAdministrationWithSSM
     documentation.ubuntu.com/aws, find-ubuntu-images: the public list of pictures, and Canonical's number at AWS
+  docs.github.com (26 Dec 2026): actions/reference/security/oidc (the name with the numbers, for a repository made after
+    15 July 2026), actions/reference/workflows-and-actions/workflow-syntax (concurrency, queue)
   docs.docker.com: engine/install/ubuntu (its key), engine/network/packet-filtering-firewalls (the chain DOCKER-USER)
   chrony 4.5, client.c: the columns of chronyc -c tracking.  sslip.io (nip.io is the same service): how its names
   work, and that the authority gives them 250,000 certificates and not the usual 50

@@ -231,7 +231,7 @@ else
   if [ -n "$asked" ]; then echo "Processor threads that this account may use: ${cores%.*}. Our machine needs 2. AWS was asked for more already, and has not answered yet: its mail says when."
   elif A service-quotas request-service-quota-increase $QUOTA --desired-value 5 >/dev/null 2>"$T/err"; then
     did "AWS is asked for 5 processor threads. This account may use ${cores%.*}, and our machine needs 2"
-    echo '  AWS answers by mail, most often within one or two days. Until then no machine can start. It costs nothing.'
+    echo '  AWS answers by mail; it does not say when. Until then no machine can start. Asking costs nothing.'
   else later "more processor threads: this account may use ${cores%.*}, and our machine needs 2"; fi
 fi
 keys='' mfa=''
@@ -253,6 +253,7 @@ Open this page, logged in at GitHub as the owner:
 Name:    HOUSE_ACCOUNT
 Secret:  $NUMBER
 Then press "Add secret". GitHub never shows it again, to nobody. Is there one of this name already, all is done.
+And in the chat write: READY. The number is not needed there.
 S
 echo
 if [ $CHANGED = 0 ]; then echo 'Nothing was changed: all was so already.'; else echo "$CHANGED things were changed. The same line again would change nothing."; fi
