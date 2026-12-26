@@ -1,0 +1,107 @@
+barriers 0
+seed 7
+fighter hero desert -13.4 0 1.2 90 0 friend
+fighter foe default -7.4 0 2.2 -90 1 enemy
+fighter brown desert -7.4 0 2.2 -90 1 enemy
+fighter wall default -17.6 0 -5.2 90 1 enemy
+fighter far default 3.0 0 -8.3 -90 1 enemy
+fighter edge default -14.84 1.2 -0.6 90 0 friend
+fighter low default -12.4 0 -0.6 60 0 friend
+fighter lies default -12.6 0 3.4 60 0 friend
+pose hero 0
+pose foe 0
+pose brown 0
+pose wall 0
+pose far 0
+pose edge 0
+pose low 1
+pose lies 2
+show brown 0
+frames 60
+level 0
+frames 4
+cam -15.6 1.9 1.7 -13.2 0.7 1.0 60
+frames 3
+snap f1_feet_low
+cam -15.2 1.9 -1.4 -12.4 0.5 -0.6 60
+frames 3
+snap f4_crouch_low
+cam -15.4 1.9 2.4 -12.6 0.3 3.4 60
+frames 3
+snap f5_lies_low
+cam -15.4 1.7 2.2 -7.4 1.25 2.2 60
+frames 3
+call HitSpark -7.62 1.3 2.2 -1 0 0 0 1
+strip h1_body8_low 680 240 240 240 10 2
+frames 60
+show foe 0
+show brown 1
+frames 10
+call HitSpark -7.62 1.3 2.2 -1 0 0 0 1
+strip h3_brown8_low 680 240 240 240 10 2
+frames 60
+show brown 0
+show foe 1
+cam -9.6 1.7 -5.2 -17.6 1.25 -5.2 60
+frames 3
+call HitSpark -17.38 1.3 -5.2 1 0 0 0 1
+strip h5_wall8_low 680 240 240 240 10 2
+frames 60
+cam -17 4.5 -8.3 3 1.25 -8.3 60
+frames 3
+snap h4_where
+call HitSpark 2.78 1.3 -8.3 -1 0 0 0 1
+strip h4_body20_low 720 280 160 160 10 2
+frames 60
+cam -15.4 1.9 3.6 -9.4 0.6 3.6 60
+frames 3
+call Explosion -9.4 0.0 3.6
+strip g1_blast_low 640 180 480 440 10 4
+frames 90
+flood 0 0 6
+frames 30
+cam -17 1.9 -8.3 -5 0.3 -8.3 60
+frames 3
+snap s0_where
+impact -11 0.1 -8.3 0 1 0
+strip s1_water6_low 640 280 320 280 8 3
+frames 40
+impact -5 0.1 -8.3 0 1 0
+strip s2_water12_low 640 280 320 280 8 3
+frames 40
+flood off
+frames 5
+fighter side desert -5.0 0 1.58 -90 0 friend
+fighter front desert -3.0 0 1.58 180 0 friend
+fighter side2 default -7.0 0 1.58 -90 0 friend
+fighter corner default -9.0 0 1.58 -130 0 friend
+fighter swaps hero_75 -5.0 0 6.0 180 0 friend
+pose side 0
+pose front 0
+pose side2 1
+pose corner 0
+pose swaps 0
+gun side weapon_ar
+gun side2 weapon_sniper
+gun front weapon_sniper
+gun corner weapon_kar98k
+gun swaps weapon_ar
+level 2
+frames 60
+cam -5.2 1.5 4.2 -5.0 1.1 1.4 40
+frames 3
+snap w1_side
+cam -3.4 1.5 4.2 -3.0 1.1 1.4 40
+frames 3
+snap w2_front
+cam -7.2 1.4 4.0 -7.0 0.9 1.4 40
+frames 3
+snap w3_side_crouch
+cam -9.2 1.5 4.2 -9.0 1.1 1.4 40
+frames 3
+snap w4_corner
+cam -5.0 1.5 9.2 -5.0 1.0 6.0 32
+frames 3
+swap swaps weapon_sidearm 0.3
+strip w5_swap 560 120 480 520 12 3
+frames 40
