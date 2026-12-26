@@ -8,6 +8,7 @@ using WolfArena.Core;
 using WolfArena.Core.Rules.Bay;
 using WolfArena.Game;
 using WolfArena.Game.Bay;
+using WolfArena.Save;
 using WolfArena.UI;
 using WolfArena.UI.Hud;
 
@@ -71,7 +72,8 @@ namespace WolfArena.App
                         yield return null;
                     }
             }
-            Match = BayMatch.Begin(transform, camera, () => ArenaEntry.NewHud?.Invoke(transform), BayStart.TakeSeed(), BayTown.MEN - 1);
+            Match = BayMatch.Begin(transform, camera, () => ArenaEntry.NewHud?.Invoke(transform), BayStart.TakeSeed(), BayTown.MEN - 1,
+                Services.TryGet(out GameState game) ? LobbyRules.Difficulty(game) : -1);     // (as BOT LEVEL shows it: a new player's EASY too)
             while (!Match.Make(Cover != null ? PART_MS : double.MaxValue))
             {
                 Cover.Say(FILES_SHARE + (1.0 - FILES_SHARE) * Match.Made);

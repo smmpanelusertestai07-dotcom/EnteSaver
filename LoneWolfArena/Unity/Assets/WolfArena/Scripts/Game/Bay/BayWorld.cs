@@ -202,10 +202,12 @@ namespace WolfArena.Game.Bay
             BuildWater();
             yield return 0.76f;
             BuildFar();
-            yield return 0.78f;
+            yield return 0.77f;
             if (props != null)
                 foreach (float done in props.Parts(Root.transform, land))
-                    yield return 0.78f + 0.2f * done;
+                    yield return 0.77f + 0.19f * done;
+            BayPanes.Build(Root.transform, Map.Houses);
+            yield return 0.97f;
             BuildAir(clouds);
             BuildRain();
             Paint();
@@ -940,6 +942,65 @@ namespace WolfArena.Game.Bay
             made.Clear();
             if (Root != null)
                 UnityEngine.Object.Destroy(Root);
+        }
+    }
+
+    /// <summary>
+    /// The windows of the houses are closed for the camera, and for it alone. The openings have no glass (tools/map/bay/make_bay.py house()),
+    /// and with a man outside, his back at a window, the camera's arm hung in the room behind it and showed four walls. In each
+    /// opening stand two thin panes, flush with the wall's two faces, so that a window stops the arm where the wall beside it does, whether
+    /// he is outside or in. They are trigger boxes on a layer of their own: no shot, throw, body or sight ray meets one, only
+    /// PlayerCamera.Arm.cs asks for them, for the picture. The doors stay open: he goes through one with the camera behind him.
+    /// </summary>
+    public static class BayPanes
+    {
+        // house()'s numbers: how thick a wall is, a storey with its floor, a window's height over the floor and its half width in the
+        // short walls; upstairs the doors' places are openings too, with a sill
+        const float WALL = 0.25f, STOREY = 3.05f, SILL = 0.95f, HEAD = 2.05f, SHORT = 0.7f, UP_SILL = 0.9f, UP_HEAD = 2.1f, UP_HALF = 0.8f;
+        const float THICK = 0.02f;
+
+        /// <summary>The panes of every house, under `parent`; how many windows were closed.</summary>
+        public static int Build(Transform parent, BayHouse[] houses)
+        {
+            int n = 0;
+            var root = new GameObject("Window panes").transform;
+            root.SetParent(parent, false);
+            foreach (BayHouse h in houses)
+            {
+                var house = new GameObject("House") { layer = PlayerCamera.PANE_LAYER };
+                house.transform.SetParent(root, false);
+                house.transform.localPosition = new Vector3(h.X, h.Y, -h.Z);
+                house.transform.localRotation = Quaternion.Euler(0f, -h.Yaw * Mathf.Rad2Deg, 0f);
+                float at = h.W * 0.25f, half = Mathf.Min(1.4f, at) * 0.5f, side = h.W * 0.5f, front = h.D * 0.5f;
+                for (int f = 0; f < h.Floors; f++)
+                {
+                    float y = f * STOREY;
+                    n += Window(house, new Vector3(at, y + SILL, -front), Vector3.forward, half, HEAD - SILL);
+                    n += Window(house, new Vector3(-at, y + SILL, front), Vector3.back, half, HEAD - SILL);
+                    n += Window(house, new Vector3(-side, y + SILL, 0f), Vector3.right, SHORT, HEAD - SILL);
+                    if (f == 0)
+                    {
+                        n += Window(house, new Vector3(side, y + SILL, 0f), Vector3.left, SHORT, HEAD - SILL);
+                        continue;                  // (upstairs that wall has the door to the stairs)
+                    }
+                    n += Window(house, new Vector3(-at, y + UP_SILL, -front), Vector3.forward, UP_HALF, UP_HEAD - UP_SILL);
+                    n += Window(house, new Vector3(at, y + UP_SILL, front), Vector3.back, UP_HALF, UP_HEAD - UP_SILL);
+                }
+            }
+            return n;
+        }
+
+        // `foot`: the middle of the opening's sill on the wall's outer face; `inwards` through the wall
+        static int Window(GameObject house, Vector3 foot, Vector3 inwards, float half, float high)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                var pane = house.AddComponent<BoxCollider>();
+                pane.isTrigger = true;
+                pane.center = foot + new Vector3(0f, high * 0.5f, 0f) + inwards * (i == 0 ? THICK * 0.5f : WALL - THICK * 0.5f);
+                pane.size = inwards.x != 0f ? new Vector3(THICK, high, half * 2f) : new Vector3(half * 2f, high, THICK);
+            }
+            return 1;
         }
     }
 }

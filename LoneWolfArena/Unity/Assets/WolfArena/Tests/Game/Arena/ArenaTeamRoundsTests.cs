@@ -6,6 +6,7 @@ using UnityEngine;
 using UnityEngine.AI;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Character;
 using WolfArena.Core.Rules.Combat;
 using WolfArena.Core.Rules.Motion;
 using WolfArena.Game.World;
@@ -313,6 +314,30 @@ namespace WolfArena.Game.Tests
             Assert.That(hud.Calls, Does.Contain("MatchOver false"));
             Assert.That(Marked("round 2"), Is.True);
             Assert.That(foe.Deaths, Is.EqualTo(1), "the stats carry over");
+        }
+
+        [Test]
+        public void TheWinnersDanceGoesOnUntilTheResultsOpen()
+        {
+            game.Profile["victory_emote"] = "dhol";
+            Arena a = NewTeam(2);
+            a.SetRoundsToWin(1);
+            ToTheFight(a);
+            Player p = a.Player;
+            a.SlotFighter(2).Knock(p);
+            a.SlotFighter(3).Knock(p);
+            Settle(a);
+            Assert.That(a.Winner, Is.SameAs(p));
+            Assert.That(p.WinsWithEmote, Is.True);
+            for (int i = 0; i < 180 && p.Emote == Emotes.None; i++)
+                p.Tick();
+            Assert.That(p.Emote, Is.EqualTo(Emotes.Dhol), "his own, not the cheer");
+            TickFor(a, a.ResultsDelay() - Dt - TeamRules.DEATH_SETTLE_S - 6 * Dt);
+            Assert.That(a.ResultsOpen, Is.False);
+            Assert.That(p.Emote, Is.EqualTo(Emotes.Dhol), "as long as he is seen");
+            TickFor(a, TeamRules.DEATH_SETTLE_S + 12 * Dt);
+            Assert.That(a.ResultsOpen, Is.True);
+            Assert.That(p.Emote, Is.EqualTo(Emotes.None), "the results cover him");
         }
 
         [Test]
@@ -750,6 +775,7 @@ namespace WolfArena.Game.Tests
             foreach (int slot in new[] { 1, 5 })
             {
                 var b = (Bot)a.SlotFighter(slot);
+                b.Frozen = false;                   // (its doors are open: behind them it hears nobody, Bot.Wait.cs)
                 for (int by = 0; by < 8; by++)
                 {
                     if (by == slot)

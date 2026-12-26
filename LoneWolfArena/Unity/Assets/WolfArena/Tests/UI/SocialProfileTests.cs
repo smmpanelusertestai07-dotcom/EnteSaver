@@ -1,8 +1,10 @@
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
 
@@ -41,6 +43,7 @@ namespace WolfArena.UI.Tests
         {
             social.Exit();
             kit.Dispose();
+            LobbyHooks.ResetForTests();
         }
 
         static string Id(string seed) => SocialTestKit.Id(seed);
@@ -271,15 +274,71 @@ namespace WolfArena.UI.Tests
             };
             foreach (var kv in want)
                 Assert.That(Find<Label>("Career_" + kv.Key).text, Is.EqualTo(kv.Value), kv.Key);
-            Assert.That(Find<Label>("Career_kd").style.color.value, Is.EqualTo(UiKit.ACCENT), "a rate in the accent colour");
-            Assert.That(Find<Label>("Career_kills").style.color.value, Is.EqualTo(UiKit.TEXT));
+            foreach (string k in new[] { "kd", "win_rate", "kills" })
+                Assert.That(Find<Label>("Career_" + k).style.color.value, Is.EqualTo(UiKit.TEXT), k + ": every number in cream");
             Assert.That(Named(social.Profile.List, "CareerMode_"),
-                Is.EqualTo(new[] { "CareerMode_training", "CareerMode_lonewolf", "CareerMode_duo", "CareerMode_squad" }));
+                Is.EqualTo(new[] { "CareerMode_training", "CareerMode_lonewolf", "CareerMode_duo", "CareerMode_squad", "CareerMode_bay" }));
             var plate = Find<UiPanel>("CareerMode_lonewolf");
             Assert.That(plate.Query<Label>().First().text, Is.EqualTo("LONE WOLF"));
             Assert.That(plate.Q<Label>("Matches").text + " " + plate.Q<Label>("Wins").text + " " + plate.Q<Label>("Kills").text, Is.EqualTo("6 3 15"));
             Assert.That(Find<UiPanel>("CareerMode_squad").Query<Label>().First().text, Is.EqualTo("LONE WOLF SQUAD"));
             Assert.That(Find<UiPanel>("CareerMode_squad").Q<Label>("Matches").text, Is.EqualTo("0"));
+            Assert.That(Find<UiPanel>("CareerMode_bay").Query<Label>().First().text, Is.EqualTo("MONSOON BAY"));
+        }
+
+        /// Under the level: the next frame it brings; none after the last one, and none where the frames do not show.
+        [TestCase(1, "NEXT FRAME: ROPE AT LV 2")]
+        [TestCase(4, "NEXT FRAME: TIN AT LV 5")]
+        [TestCase(5, "NEXT FRAME: BRASS AT LV 10")]
+        [TestCase(49, "NEXT FRAME: RIVER GOLD AT LV 50")]
+        [TestCase(50, null)]
+        [TestCase(99, null)]
+        public void Card_NamesTheNextFrame(int level, string said)
+        {
+            Profile["xp"] = 500L * (level - 1);
+            social.Profile.Open("career");
+            Assert.That(InCard<Label>("CardNextFrame"), Is.Null, "only the app has frames");
+            social.Profile.Close();
+            LobbyHooks.LevelFrames = true;
+            social.Profile.Open("career");
+            Assert.That(InCard<Label>("CardNextFrame")?.text, Is.EqualTo(said));
+        }
+
+        [Test]
+        public void NameCard_TheEightFramesInOneRow_HisInColourTheOthersPale()
+        {
+            LobbyHooks.LevelFrames = true;
+            Profile["xp"] = 500L * 11;                             // level 12
+            social.Profile.Open("namecard");
+            Assert.That(Named(social.Profile.List, "Frame_"), Is.EqualTo(LevelFrames.LEVELS.Select(n => "Frame_" + n)));
+            foreach (int n in LevelFrames.LEVELS)
+            {
+                VisualElement cell = root.Q("Frame_" + n);
+                Assert.That(cell.Q("FramePicture").style.opacity.value, Is.EqualTo(n <= 12 ? 1f : 0.45f), "level " + n);
+                Assert.That(cell.Q<Label>("FrameLevel").text, Is.EqualTo("LV " + n));
+            }
+            VisualElement row = root.Q("Frames");
+            float wide = row.Children().Sum(c => c.style.width.value.value + c.style.marginRight.value.value);
+            Assert.That(wide, Is.InRange(500f, 590f), "one row in the narrowest list");
+        }
+
+        /// A match on the big map has no rounds: its row says the place, and who put him out.
+        [Test]
+        public void History_OnTheBigMap_ThePlaceInPlaceOfTheRounds()
+        {
+            GDict Bay(string result, long place, string enemy)
+            {
+                GDict m = Match(result, GameState.BAY_MODE, enemy, "", 0, 0, Now - 120, 4, 320, 1);
+                m["place"] = place;
+                m["men"] = 20L;
+                return m;
+            }
+            Profile["history"] = new List<object> { Bay("lost", 4, "RHINO"), Bay("won", 1, "") };
+            social.Profile.Open("history");
+            string Row(int i) => string.Join(" / ", new[] { "Result", "Score", "Enemy", "When" }.Select(n => root.Q("HistoryRow_" + i).Q<Label>(n).text));
+            Assert.That(Row(0), Is.EqualTo("OUT / #4 OF 20 / OUT BY  RHINO / MONSOON BAY  ·  2 MIN AGO"));
+            Assert.That(Row(1), Is.EqualTo("VICTORY / #1 OF 20 / LAST ONE DRY / MONSOON BAY  ·  2 MIN AGO"));
+            Assert.That(root.Q("HistoryRow_0"), Is.InstanceOf<UiPanel>(), "nobody's card to open");
         }
 
         [Test]
@@ -295,31 +354,60 @@ namespace WolfArena.UI.Tests
             Assert.That(Find<Label>("Career_time_played").text, Is.EqualTo("0M"));
         }
 
-        /// <summary>The two columns share the words' width (GridContainer's expanding columns), each number under its caption, not as
-        /// Godot beside it: the player's own figure has the room (ProfileFigureTests); laid out once, as on the page's first
-        /// frame.</summary>
+        /// CAREER opens with MATCHES, WINS and K/D in large numbers across the words' width; the other eleven values are rows under
+        /// them, the word on the left and the number on the right. Laid out once, as on the page's first frame, with a long career.
         [Test]
-        public void Career_TheTotalsFillThePageInTwoColumns()
+        public void Career_ThreeBigNumbersThenElevenRows([Values(1280, 1600)] int wide)
         {
-            Profile["matches"] = 10L;
-            Profile["damage"] = 2505L;
-            using var window = new GodotWindow(kit.Fonts);
+            foreach (var kv in new Dictionary<string, long> { ["matches"] = 12345L, ["wins"] = 6789L, ["kills"] = 123456L, ["deaths"] = 1000L,
+                ["damage"] = 12345678L, ["time_played"] = 3600L * 1234, ["shots"] = 999999L, ["hits"] = 333333L })
+                Profile[kv.Key] = kv.Value;
+            kit.Env.Env.ViewportWidth = () => wide;
+            using var window = new GodotWindow(kit.Fonts, wide, 720);
             window.Show(root);
             social.Profile.Open("career");
             window.LayOut();
-            var grid = Find<UiGrid>("Career");
-            float column = (grid.layout.width - 8f) / 2f;
-            Assert.That(column, Is.GreaterThan(168f), "at 1280 x 720");
-            Assert.That(grid.childCount, Is.EqualTo(14));
-            for (int i = 0; i < grid.childCount; i++)
+            float width = social.Profile.List.layout.width;
+            var big = root.Q("CareerBig");
+            Assert.That(big.Children().Select(p => p.Q<Label>().text), Is.EqualTo(new[] { "12,345", "6,789", "123.46" }));
+            foreach (VisualElement plate in big.Children())
             {
-                VisualElement plate = grid[i];
-                Assert.That(plate.layout.x, Is.EqualTo(i % 2 == 0 ? 0f : column + 8f).Within(1f), "plate " + i);
-                Assert.That(plate.layout.width, Is.EqualTo(column).Within(1f), "plate " + i);
+                Assert.That(plate.layout.width, Is.EqualTo((width - 16f) / 3f).Within(1.5f), plate.name);
                 var texts = plate.Query<Label>().ToList();
-                Assert.That(texts[0].worldBound.xMin, Is.EqualTo(plate.worldBound.xMin + 10f).Within(1f), texts[0].text);
-                Assert.That(texts[1].worldBound.xMin, Is.EqualTo(texts[0].worldBound.xMin).Within(1f), texts[1].text);
-                Assert.That(texts[1].worldBound.center.y, Is.GreaterThan(texts[0].worldBound.center.y + 12f), texts[1].text + " under " + texts[0].text);
+                Assert.That(texts[0].resolvedStyle.fontSize, Is.GreaterThanOrEqualTo(36f), texts[0].text);
+                Assert.That(texts[1].worldBound.center.y, Is.GreaterThan(texts[0].worldBound.center.y + 20f), texts[1].text + " under it");
+                Fits(texts, plate);
+            }
+            var rows = root.Q("Career");
+            Assert.That(rows.childCount, Is.EqualTo(11));
+            foreach (VisualElement row in rows.Children())
+            {
+                Assert.That((row.layout.width, row.layout.height), Is.EqualTo((width, 40f)), row.name);
+                var texts = row.Query<Label>().ToList();
+                Assert.That(texts[0].worldBound.xMin, Is.EqualTo(row.worldBound.xMin + 10f).Within(1f), texts[0].text);
+                Assert.That(texts[1].worldBound.xMax, Is.EqualTo(row.worldBound.xMax - 10f).Within(1f), texts[1].text);
+                Fits(texts, row);
+            }
+            // BY MODE: each counter under its word
+            var words = root.Q("ModeHead").Query<Label>().ToList().Skip(1).ToList();
+            Assert.That(words.Select(l => l.text), Is.EqualTo(new[] { "MATCHES", "WINS", "KILLS" }));
+            var lone = root.Q("CareerMode_lonewolf");
+            foreach (var (label, node) in words.Zip(new[] { "Matches", "Wins", "Kills" }, (a, b) => (a, b)))
+                Assert.That(lone.Q(node).worldBound.center.x, Is.EqualTo(label.worldBound.center.x).Within(1f), node);
+        }
+
+        // Every word whole and inside `within`, none over another, and none under 17 units.
+        static void Fits(List<Label> texts, VisualElement within)
+        {
+            for (int i = 0; i < texts.Count; i++)
+            {
+                Label l = texts[i];
+                Assert.That(l.resolvedStyle.fontSize, Is.GreaterThanOrEqualTo(17f), l.text);
+                Vector2 need = l.MeasureTextSize(l.text, 0f, VisualElement.MeasureMode.Undefined, 0f, VisualElement.MeasureMode.Undefined);
+                Assert.That(l.layout.width, Is.GreaterThanOrEqualTo(need.x - 1f), l.text + " is whole");
+                Assert.That(l.worldBound.xMin >= within.worldBound.xMin - 1f && l.worldBound.xMax <= within.worldBound.xMax + 1f, Is.True, l.text + " inside " + within.name);
+                for (int j = i + 1; j < texts.Count; j++)
+                    Assert.That(l.worldBound.Overlaps(texts[j].worldBound), Is.False, l.text + " and " + texts[j].text);
             }
         }
 
@@ -711,7 +799,7 @@ namespace WolfArena.UI.Tests
             for (int i = 0; i < 6; i++)
                 values.Add(InPlayer<Label>("PlayerCareer_" + i).text);
             Assert.That(values, Is.EqualTo(new[] { "40", "25", "120", "3.15", "27%", "12" }));
-            Assert.That(InPlayer<Label>("PlayerCareer_3").style.color.value, Is.EqualTo(UiKit.ACCENT), "K/D in the accent colour");
+            Assert.That(InPlayer<Label>("PlayerCareer_3").style.color.value, Is.EqualTo(UiKit.TEXT), "every number in cream");
             Assert.That(TextIn(social.Profile.PlayerBox, "HEADSHOT RATE"), Is.Not.Null);
             Assert.That(InPlayer<Label>("CareerHidden"), Is.Null);
             social.Profile.OpenPlayer(b);

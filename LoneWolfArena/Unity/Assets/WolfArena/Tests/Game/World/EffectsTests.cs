@@ -744,7 +744,8 @@ namespace WolfArena.Game.Tests.World
                             blast.Add(face + Vector3.up * 0.4f, Vector3.up);                // (one on its top)
                             blast.Cloud(ctx.transform);
                             List<EffectBurst> made = r.Bursts.Skip(first).ToList();
-                            Check(made.Count == 9 && r.NextHole == hole + 8, what + S(made.Count) + " bursts, " + S(r.NextHole - hole) + " holes");
+                            int holes = (r.NextHole - hole + Effects.MAX_HOLES) % Effects.MAX_HOLES;
+                            Check(made.Count == 9 && holes == 8, what + S(made.Count) + " bursts, " + S(holes) + " holes");
                             Check(made.Take(8).All(b => !b.Puffs && b.Amount == (share == 1.0 ? 3 : 2) && b.Material.name == looks[i].chips), what + "the chips");
                             EffectBurst cloud = made[8];
                             Check(cloud.Puffs && cloud.Thins && cloud.Amount == (int)(looks[i].puffs * share) && cloud.Material.name == looks[i].cloud,

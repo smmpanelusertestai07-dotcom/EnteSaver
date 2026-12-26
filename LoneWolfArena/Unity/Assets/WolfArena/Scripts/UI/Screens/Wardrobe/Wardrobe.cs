@@ -276,10 +276,10 @@ namespace WolfArena.UI
             var row = new UiBox(false) { Separation = 10 };
             UiKit.Anchor(row, 0f, 0f, 1f, 1f, 10f, 0f, -10f, 0f);
             row.AddChild(UiKit.Icon("v_eye", 26f, UiKit.ACCENT_LINE));
-            var head = UiKit.Label(WardrobeRules.IN_A_MATCH, 16, UiKit.ACCENT_LINE, "heavy");
+            var head = UiKit.Label(WardrobeRules.IN_A_MATCH, 17, UiKit.ACCENT_LINE, "heavy");
             head.style.unityTextAlign = TextAnchor.MiddleLeft;
             row.AddChild(head);
-            inMatchLine = UiKit.Label("", 16, UiKit.TEXT, "semi");
+            inMatchLine = UiKit.Label("", 17, UiKit.TEXT, "semi");
             inMatchLine.name = "InMatchLine";
             inMatchLine.style.unityTextAlign = TextAnchor.MiddleLeft;
             UiLayout.SetSizeFlagsHorizontal(inMatchLine, UiLayout.SIZE_EXPAND_FILL);
@@ -603,7 +603,7 @@ namespace WolfArena.UI
             var sz = ci.Size;
             ci.DrawColoredPolygon(UiKit.ChamferPoints(new Rect(Vector2.zero, sz), 10f, BR), WardrobeRules.ITEM_BG);
             HudDraw.Text(ci, name, new Vector2(16f, 30f), 22, UiKit.TEXT, 0, 0, "heavy");
-            HudDraw.Text(ci, line, new Vector2(16f, 62f), 14, UiKit.TEXT_DIM, 0, 0, "semi");
+            HudDraw.Text(ci, line, new Vector2(16f, 62f), 17, UiKit.TEXT_DIM, 0, 0, "semi");
             if (equipped)
             {
                 ci.DrawRect(new Rect(new Vector2(1.5f, 1.5f), sz - new Vector2(3f, 3f)), UiKit.ACCENT, false, 3f);

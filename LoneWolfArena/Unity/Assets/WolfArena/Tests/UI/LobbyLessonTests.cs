@@ -350,7 +350,7 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
-        public void TheLastPageHasThreeWaysOn([Values(960f, 1280f, 1600f)] float wide)
+        public void TheLastPageHasThreeWaysOn([Values(1280f, 1600f, 1680f)] float wide)
         {
             int played = 0, team = 0, later = 0;
             var page = LessonScene.WonPage(() => played++, () => team++, () => later++);

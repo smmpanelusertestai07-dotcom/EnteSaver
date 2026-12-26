@@ -1,4 +1,4 @@
-// The emotes on a character's body (not in the Godot game): one of the eight moves of Core.Rules/Character/Emotes.cs over all
+// The emotes on a character's body (not in the Godot game): one of the moves of Core.Rules/Character/Emotes.cs over all
 // 53 bones, put on after everything else that poses him. So what is under it goes on untouched: his feet hold their places, the
 // gun lies in his hands as ever, and the fighter's hit zones stand on that pose (UpdateSkeleton calls Posed first): an emote
 // changes nothing about where he can be hit. It comes in over EmotePlay.IN and goes out over EmotePlay.OUT; whatever else he
@@ -17,7 +17,7 @@ namespace WolfArena.Game
         const float EMOTE_STEP = 0.3f;              // he goes somewhere (m/s): that ends one, and none begins
         const float SOUNDS_WITHIN = 0.25f;          // a longer picture than this (s) brings none: they would all come at once
 
-        static EmoteMoves emoteMoves;               // the keys of all eight, once for everybody
+        static EmoteMoves emoteMoves;               // the keys of all of them, once for everybody
         static bool emotesRead;
         static float[] emoteTurns;
 

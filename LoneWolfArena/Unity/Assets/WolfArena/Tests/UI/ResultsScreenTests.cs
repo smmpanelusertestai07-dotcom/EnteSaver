@@ -424,8 +424,114 @@ namespace WolfArena.UI.Tests
             Assert.That(UiLayout.IsVisible(band), Is.True);
             s.EndLevelBand();
             Assert.That(UiLayout.IsVisible(band), Is.False);
-            game.Profile["xp"] = 1130L;                        // level 2 to 3: no new frame
-            Assert.That(Open(r).Q("LevelBandNew"), Is.Null);
+            game.Profile["xp"] = 1130L;                        // level 2 to 3: no new frame, so the next one is named
+            s = Open(r);
+            Assert.That(s.Q("LevelBandNew"), Is.Null);
+            Assert.That(TextOf(s, "LevelBandNext"), Is.EqualTo("TIN FRAME AT LEVEL 5"));
+            Assert.That(s.Q("LevelBandNext").style.fontSize.value.value, Is.GreaterThanOrEqualTo(17f));
+            game.Profile["xp"] = 500L * 59 + 20L;              // level 59 to 60: there is no frame any more
+            s = Open(r);
+            Assert.That(TextOf(s, "LevelBandText"), Is.EqualTo("LEVEL 60"));
+            Assert.That(s.Q("LevelBandNext") ?? s.Q("LevelBandNew"), Is.Null);
+            LobbyHooks.LevelFrames = false;
+            game.Profile["xp"] = 1130L;
+            Assert.That(Open(r).Q("LevelBandNext"), Is.Null, "only the app has frames");
+        }
+
+        // What the strip TODAY draws: its words, and the two parts of its bar (0 to 1).
+        static (string Words, float Old, float Added) Strip(ResultsScreen s)
+        {
+            var row = s.Q<Canvas2D>("TodayRow");
+            var ci = new RecordingCanvas(new StripMetrics()) { Size = new Vector2(440f, 46.8f) };
+            row.DrawTo(ci);
+            var bars = ci.Calls.Where(c => c.Op == "draw_rect").ToList();
+            float whole = ((Rect)bars[0]["rect"]).width;
+            float Part(float alpha) => bars.Skip(1).Where(c => Mathf.Approximately(((Color)c["color"]).a, alpha)).Select(c => ((Rect)c["rect"]).width / whole).FirstOrDefault();
+            Assert.That(ci.Calls.Where(c => c.Op == "draw_string").All(c => Convert.ToInt32(c["font_size"]) >= 17), Is.True, "nothing small");
+            return (string.Join(" | ", ci.Calls.Where(c => c.Op == "draw_string").Select(c => (string)c["text"])), Part(0.5f), Part(1f));
+        }
+
+        sealed class StripMetrics : ITextMetrics
+        {
+            public float StringWidth(string kind, string text, int size) => 0.55f * size * (text?.Length ?? 0);
+            public float Ascent(string kind, int size) => 0.95f * size;
+            public float Descent(string kind, int size) => 0.25f * size;
+        }
+
+        static GDict Today(long before, long have, long goal) =>
+            new GDict { ["words"] = "GET 5 KILLS", ["before"] = before, ["have"] = have, ["goal"] = goal, ["days"] = 2L };
+
+        [TestCase(0L, 0L, "TODAY | GET 5 KILLS | 0 / 5", 0f, 0f)]
+        [TestCase(1L, 3L, "TODAY | GET 5 KILLS | 3 / 5", 0.2f, 0.4f)]
+        [TestCase(3L, 5L, "TODAY | GET 5 KILLS | +150 XP", 0.6f, 0.4f)]
+        public void TheDaysTaskIsSaidAfterEachMatchWithWhatTheMatchAdded(long before, long have, string words, float old, float added)
+        {
+            var r = Result(true);
+            r["today"] = Today(before, have, 5L);
+            game.LastResult = r;
+            var s = Open(r);
+            for (int i = 0; i < 40; i++)
+            {
+                clock.Ms += 50;
+                s.Process(0.05);
+            }
+            var strip = Strip(s);
+            Assert.That(strip.Words, Is.EqualTo(words));
+            Assert.That(strip.Old, Is.EqualTo(old).Within(0.01f));
+            Assert.That(strip.Added, Is.EqualTo(added).Within(0.01f));
+        }
+
+        [Test]
+        public void WhatTheMatchAddedGrowsOnceTheLevelsBarStands()
+        {
+            var r = Result(true);
+            r["today"] = Today(1L, 3L, 5L);
+            game.LastResult = r;
+            var s = Open(r);
+            Assert.That(Strip(s).Added, Is.Zero);
+            float most = 0f;
+            int steps = 0;
+            for (int i = 0; i < 60; i++)
+            {
+                clock.Ms += 50;
+                s.Process(0.05);
+                float now = Strip(s).Added;
+                Assert.That(now, Is.GreaterThanOrEqualTo(most));
+                if (now > most) steps++;
+                most = now;
+                Assert.That(s.ComesIn && now > 0f, Is.False, "not while the page still comes in");
+            }
+            Assert.That(steps, Is.GreaterThan(3));
+            Assert.That(most, Is.EqualTo(0.4f).Within(0.01f));
+        }
+
+        [Test]
+        public void ADoneTaskAndAMatchThatWasLeftHaveNoStrip()
+        {
+            var r = Result(true);
+            Assert.That(Open(r).Q("TodayRow"), Is.Null, "a match that did not count");
+            r["today"] = Today(5L, 5L, 5L);
+            Assert.That(Open(r).Q("TodayRow"), Is.Null, "done in a match before");
+        }
+
+        [Test]
+        public void TheStripCoversNeitherTheHonourNorTheLevelsBar([Values(1280, 1600)] int wide, [Values(false, true)] bool honour)
+        {
+            var r = Result(true);
+            r["today"] = Today(1L, 3L, 5L);
+            if (honour)
+                r["taken"] = 0L;
+            game.LastResult = r;
+            using var window = new GodotWindow(fonts, wide, 720);
+            var s = new ResultsScreen();
+            window.Show(s);
+            s.Setup(r, null, new Vector2(wide, 720f));
+            window.LayOut();
+            Assert.That(s.Q("HonourSlot") != null, Is.EqualTo(honour));
+            Rect strip = s.Q("TodayRow").worldBound;
+            foreach (string other in new[] { "HonourSlot", "XpRow", "PlayAgain", "Continue" })
+                if (s.Q(other) is VisualElement e)
+                    Assert.That(e.worldBound.Overlaps(strip), Is.False, other + " " + e.worldBound + " and " + strip);
         }
 
         [Test]

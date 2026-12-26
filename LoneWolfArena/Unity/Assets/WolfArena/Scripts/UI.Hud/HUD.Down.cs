@@ -114,7 +114,10 @@ namespace WolfArena.UI.Hud
         void PressCall()
         {
             if (callPause > 0.0 || callTries > 0)
+            {
+                ShowPress(CALL, true);
                 return;
+            }
             Play("ui_click", -8.0);
             onceMore = false;
             CallOut();
@@ -137,12 +140,15 @@ namespace WolfArena.UI.Hud
             double u = HudLayout.Unit(Vs), px = u / 960.0, r = HudLayout.Radius(fire, Vs) * CALL_SIZE, o = Opacity(fire);
             double wait = Math.Ceiling(callPause / CALL_PAUSE_S * CALL_STEPS) / CALL_STEPS;
             Color teal = A(UiKit.ACCENT, o), pale = A(UiKit.ACCENT, 0.4 * o);
-            HudDraw.Disk(ci, c, r, IsPressed(CALL) ? A(HudDraw.BTN_BG_PRESSED, o) : A(UiKit.INK, 0.92 * o));
+            double press = PressLevel(CALL);
+            HudDraw.Ground(ci, c, r, HudDraw.FIRE_BG, o, press, Refused(CALL));
             HudDraw.Ring(ci, c, r - 2.0 * px, wait > 0.0 ? pale : teal, 4.0 * px);
             if (wait > 0.0)
                 HudDraw.Ring(ci, c, r - 2.0 * px, teal, 4.0 * px, 1.0 - wait);
-            team.Hand(ci, c - P(0.0, r * 0.14), r * 0.86, wait > 0.0 ? A(UiKit.ACCENT, 0.7 * o) : teal, wait > 0.0 ? pale : teal);
-            HudDraw.Text(ci, "CALL", c + P(0.0, r * 0.64), (int)(0.025 * u), A(UiKit.TEXT, (wait > 0.0 ? 0.7 : 1.0) * o), 1, 2, "bold");
+            team.Hand(ci, c - P(0.0, r * 0.14), r * 0.86, HudDraw.Under(wait > 0.0 ? A(UiKit.ACCENT, 0.7 * o) : teal, press),
+                HudDraw.Under(wait > 0.0 ? pale : teal, press));
+            HudDraw.Text(ci, "CALL", c + P(0.0, r * 0.64), (int)(0.025 * u), HudDraw.Under(A(UiKit.TEXT, (wait > 0.0 ? 0.7 : 1.0) * o), press), 1,
+                press < 0.5 ? 2 : 0, "bold");
         }
 
         /// Up again: a teal edge that goes out at once ...

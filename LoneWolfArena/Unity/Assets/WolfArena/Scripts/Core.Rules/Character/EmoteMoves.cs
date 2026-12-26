@@ -1,6 +1,6 @@
 // The keys of the emotes, read from the file tools/character/emotes_pack.py writes (Resources/Art/character/emotes.bytes; its
-// form is described there): for each of the eight the turns of the 53 bones and the hips' place, 30 pictures a second. The
-// game puts them on the bones itself, over the finished pose, so they need no clip of the engine's own: 280 kB for all eight,
+// form is described there): for each of them the turns of the 53 bones and the hips' place, 30 pictures a second. The
+// game puts them on the bones itself, over the finished pose, so they need no clip of the engine's own: 450 kB for all twelve,
 // and a man who makes none costs nothing. Engine-free, with the skeleton at rest, so that the moves are tested without Unity.
 using System;
 using System.Text;

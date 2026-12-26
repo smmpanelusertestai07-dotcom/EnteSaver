@@ -198,8 +198,9 @@ class Player {
 
 /**
  * config: { id (the room id), mode, map, teams, maxPlayers, numbers (NUMBERS_V), players:
- * [{slot, team, account}], rules (a custom room's, or null), deal (true: rules.js Match; else not
- * there) }. host: see the top of the file.
+ * [{slot, team, account}], rules (a custom room's, or null; {short: true}: a cup's match of teams, which
+ * has no rules of its own: _seatsOut), deal (true: rules.js Match; else not there) }. host: see the top of
+ * the file.
  */
 export class MatchRoom {
   constructor(host, config) {
@@ -213,7 +214,7 @@ export class MatchRoom {
     const Kind = isBay(config) ? BayMatch : Match;
     this.match = new Kind({
       mode: config.mode, map: config.map ?? 1, teams: this.teams, maxPlayers: this.maxPlayers,
-      players: config.players.map((p) => ({ slot: p.slot, team: p.team })), rules: config.rules ?? null, deal: config.deal,
+      players: config.players.map((p) => ({ slot: p.slot, team: p.team })), rules: config.rules?.short === true ? null : config.rules ?? null, deal: config.deal,
       seed: host.seed,
     });
     this.snapEvery = this.maxPlayers <= 8 ? 2 : 3;
@@ -1232,9 +1233,10 @@ export class MatchRoom {
    * and is VOID at VOID_MS when one is still out, so the room never plays a match short of a seat it
    * refused (the room's verdict is each seated player's vote: RESULTS, PAID ROOMS). With every seat
    * in at the start, no first join (no measure, no refusal) can come after it.
+   * Not in a cup's match of teams (rules.short, wa-api's src/cups.js): its result is the teams', who play with those they have there.
    */
   _seatsOut() {
-    return this._rttCap() > 0 && this.slots.some((p) => !p.left && !p.joined);
+    return this._rttCap() > 0 && this.config.rules?.short !== true && this.slots.some((p) => !p.left && !p.joined);
   }
 
   /** The cap (ms) on this room's first joins: 0 (off) unless a paid room's host gives one and its random numbers. */

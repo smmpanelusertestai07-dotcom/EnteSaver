@@ -118,7 +118,17 @@ NEW IN UNITY, no Godot source (the game's own look): WHERE THE WORDS STAND, AND 
   The gun's panel: every tile shows its weapon, the one in hand too, with a teal line at its foot (before that tile was empty;
   its rounds are in the big slot); while the round's gun is being picked the gun's tile shows the chosen one or "--" and the
   sidearm's its picture, both pale. Its ground is as solid as the layout lets it be (before 76 % of that).
-  A button with nothing to do (RELOAD with a full magazine, FIRE before a round) has 62 % of its white (HUD.OFF_GLYPH; 38 %).
+  A button with nothing to do (RELOAD with a full magazine, FIRE before a round) has 42 % of its white (HUD.OFF_GLYPH; 38 %) on a
+  disc of 0.6 of its strength (HudDraw.OFF_DISC): its sign stands out from it less than half as much as one that works. No medkit,
+  wall or frag left: a stroke through the sign, 4 of 960 wide, cream at half its light, the 0 in E8452C, 0.7 of the radius high (0.5,
+  pale red), no arc (HudDraw.NoneLeft).
+  A press is a cream disc of 0.8 with the sign in ink, and a cream ring outside it, 3 of 960 wide and 8 away, where no thumb covers
+  it (before a grey disc of 0.66): seen at once, for 0.1 s at least and while the finger stays, then back in 0.12 s in three steps
+  (0.16 s, all or nothing). A press that did nothing has that ring in E8452C. FIRE stays ink and grows, as before.
+  What he is in or has in hand (a crouch, lying, the scope, a wall, a frag) has its sign in the light teal as before and now a ring of
+  it inside the edge, 4 of 960 wide, on a disc as dark as FIRE's. So has JUMP from the take-off to the landing, not when he steps off
+  an edge (IHudFighterView.InAir). The scope's glow is gone. JUMP, CROUCH, PRONE and RUN have a thin cream rim while they are off.
+  RELOAD's arrow is marigold in the last quarter of the magazine, as the ticks of the gun's panel are.
   A KNOCKED man only crawls and looks round (25 Dec): the buttons of the fight and the gun's panel go out in 0.15 s, in three steps,
   and come back when he is helped up (HUD.Down.cs; the Godot game leaves them all, pale); the stick, the eye, the gear, the chat
   and the voice stay. Where FIRE was he gets CALL, 0.92 of its size, from 0.3 s after the knock: DOWN HERE to his side
@@ -132,4 +142,4 @@ NEW IN UNITY, no Godot source (the game's own look): WHERE THE WORDS STAND, AND 
   HudNoRoomTests).
   Tests: Tests/UI.Hud/HudWordsTests.cs, HudInfoTests.cs (TheDeathCardEndsBeforeTheHpIconsOnEveryAspect,
   TheBandsColourTellsHowItEnded, TheNextRoundsBandHasBothSidesColours), HudTeamTests.cs (MyFallIsToldOnceByItsCard),
-  HudTouchTests.cs, HudDownTests.cs.
+  HudTouchTests.cs, HudDownTests.cs, HudButtonsTests.cs.

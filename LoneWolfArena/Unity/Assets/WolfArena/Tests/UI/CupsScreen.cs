@@ -20,7 +20,7 @@ namespace WolfArena.UI.Tests
         /// <summary>Sunday 27 December 2026, 8:00 PM in India: when the file's cups start.</summary>
         public const long START = 1798381800000, MIN = 60000;
         /// <summary>The file's cup without an entry, and the two with one.</summary>
-        public const string FREE = "ccccccccccccccc1", PAID = "ccccccccccccccc2", LATE = "ccccccccccccccc3";
+        public const string FREE = "ccccccccccccccc1", PAID = "ccccccccccccccc2", LATE = "ccccccccccccccc3", TEAMS = "cccccccccccccc28";
 
         static GDict file;
 
@@ -33,12 +33,15 @@ namespace WolfArena.UI.Tests
         public CupsAnswer ListSaid = Cups("list");
         /// <summary>What a cup's page and each step answer ("" as key: the page).</summary>
         public readonly Dictionary<string, CupsAnswer> Said = new Dictionary<string, CupsAnswer>(StringComparer.Ordinal);
-        /// <summary>All that was asked: "list", "one", "join 20", "door VS 190", "leave the door".</summary>
+        /// <summary>All that was asked: "list", "one", "join 20", "join 20 100001" (with a friend's code), "send 100001", "door VS 190",
+        /// "leave the door".</summary>
         public readonly List<string> Asked = new List<string>();
         public Action<CupsAnswer> ListDone, OneDone, StepDone;
         /// <summary>Set: it keeps the answer to every step for the test.</summary>
         public Action<Action<CupsAnswer>> Stepped;
         public string EnterSaid = "", Door = "";
+        /// <summary>This phone has a share sheet.</summary>
+        public bool Sheet = true;
 
         public static CupsAnswer Cups(string moment) => new CupsAnswer { Ok = true, Data = Of(moment), List = CupsData.ListOf(Of(moment)) };
 
@@ -91,9 +94,15 @@ namespace WolfArena.UI.Tests
                 done(Said.TryGetValue("", out CupsAnswer a) ? a : Cup(cid == FREE ? "free_in" : "paid_in"));
         }
 
-        public void Step(string cid, string what, int entry, Action<CupsAnswer> done)
+        public bool Send(CupView v)
         {
-            Asked.Add(what + (what == CupsRules.JOIN ? GStr.Format(" %d", (long)entry) : ""));
+            Asked.Add("send " + v.Code);
+            return Sheet;
+        }
+
+        public void Step(string cid, string what, int entry, string team, Action<CupsAnswer> done)
+        {
+            Asked.Add(what + (what == CupsRules.JOIN ? GStr.Format(" %d", (long)entry) : "") + (team.Length != 0 ? " " + team : ""));
             if (Stepped != null)
                 Stepped(done);
             else if (Hold)

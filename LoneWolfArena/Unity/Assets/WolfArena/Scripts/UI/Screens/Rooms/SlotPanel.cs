@@ -101,7 +101,7 @@ namespace WolfArena.UI
             h.AddChild(l);
             if (filled && GV.Truthy(e.Get("host", false)))
             {
-                UiPanelBox tag = Plate("HostTag", UiKit.Label(HostWord, 12, UiKit.INK, "heavy"), UiKit.Chamfer(UiKit.ACCENT, 4, 0, Color.clear, 4f, new[] { "br" }));
+                UiPanelBox tag = Plate("HostTag", UiKit.Label(HostWord, 17, UiKit.INK, "heavy"), UiKit.Chamfer(UiKit.ACCENT, 4, 0, Color.clear, 4f, new[] { "br" }));
                 UiLayout.SetSizeFlagsVertical(tag, UiLayout.SIZE_SHRINK_CENTER);
                 h.AddChild(tag);
             }
@@ -110,7 +110,7 @@ namespace WolfArena.UI
             row.AddChild(b);
             if (Kick && filled && !GV.Truthy(e.Get("me", false)) && !GV.Truthy(e.Get("host", false)))
             {
-                UiButton k = UiKit.Button("KICK", 15, "danger", new Vector2(84f, UiKit.TOUCH_MIN));
+                UiButton k = UiKit.Button("KICK", 17, "danger", new Vector2(84f, UiKit.TOUCH_MIN));
                 k.name = "SlotKick_" + (t * per + i);
                 k.Pressed += () => KickTapped?.Invoke(id);
                 row.AddChild(k);
@@ -131,7 +131,7 @@ namespace WolfArena.UI
         static void AwayMark(VisualElement bar, string nodeName)
         {
             bar.Add(UiKit.FullRect(new UiColorRect { Color = new Color(0f, 0f, 0f, 0.4f), pickingMode = PickingMode.Ignore }));
-            Label word = UiKit.Label(RoomTexts.AWAY, 15, UiKit.INK, "heavy");
+            Label word = UiKit.Label(RoomTexts.AWAY, 17, UiKit.INK, "heavy");
             word.style.unityTextAlign = TextAnchor.MiddleCenter;
             word.style.flexGrow = 1f;
             UiPanelBox tag = Plate(nodeName, word, UiKit.Chamfer(UiKit.ACCENT, 4, 0, Color.clear, 4f, new[] { "br" }));

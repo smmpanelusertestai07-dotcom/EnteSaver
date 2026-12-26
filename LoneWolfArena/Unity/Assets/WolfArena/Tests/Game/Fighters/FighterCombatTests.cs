@@ -221,6 +221,7 @@ namespace WolfArena.Game.Tests
                 Assert.That(body.ChestPosition, Is.EqualTo(f.ChestPosition()), "chest_position()");
                 Assert.That(body.Healing, Is.False);
                 Assert.That(body.Velocity, Is.EqualTo(Vector3.zero), "standing");
+                Assert.That(body.InAir, Is.EqualTo(!(f == p ? p.Motion.OnFloor : b.Motion.OnFloor)), "his feet");
             }
             Assert.That(((IHudFighterView)b).AimYawGodot, Is.EqualTo((float)(Math.PI * 0.5)), "aim_yaw: facing the player");
             Assert.That(((IHudFighterView)p).AimYawGodot, Is.EqualTo((float)p.AimYaw));

@@ -206,7 +206,7 @@ namespace WolfArena.UI
             art = new Canvas2D { name = "VoicePillArt" };
             art.Draw += DrawPill;
             Add(art);
-            Talk = UiKit.Button("TALK", 15, "dark", TALK);
+            Talk = UiKit.Button("TALK", 17, "dark", TALK);
             Talk.name = "LobbyTalk";
             Talk.focusable = false;
             Talk.style.position = Position.Absolute;
@@ -409,7 +409,7 @@ namespace WolfArena.UI
             }
             DrawSpeaker(ci, new Vector2(PILL.x * 0.75f, PILL.y * 0.5f), 20f, UiKit.TEXT, spk == NetVoice.OFF, spk == NetVoice.GROUP, speakerPoly);
             if (noteT > 0.0)
-                HudDraw.Text(ci, NoteText, new Vector2(PILL.x * 0.5f, PILL.y + 16f), 14, UiColor.WithAlpha(UiKit.BAD, Mathf.Min((float)noteT, 1f)), 1, 3);
+                HudDraw.Text(ci, NoteText, new Vector2(PILL.x * 0.5f, PILL.y + 16f), 17, UiColor.WithAlpha(UiKit.BAD, Mathf.Min((float)noteT, 1f)), 1, 3);
         }
 
         /// <summary>_gui_input: a press on the pill (not on TALK) opens MIC MODE on its left half, the speaker's on its right.</summary>
@@ -482,7 +482,7 @@ namespace WolfArena.UI
             var v = SocialKit.VBox(6);
             box.AddChild(v);
             if (kind == "mic")
-                v.AddChild(UiKit.Label("MIC MODE", 15, UiKit.TEXT, "bold"));
+                v.AddChild(UiKit.Label("MIC MODE", 17, UiKit.TEXT, "bold"));
             var row = SocialKit.HBox(4);
             v.AddChild(row);
             int current = kind == "mic" ? Voice.MicMode() : Voice.SpeakerMode();
@@ -506,7 +506,7 @@ namespace WolfArena.UI
             List<GDict> players = ChannelPlayers(pill?.s.Link);
             if (players.Count > 0)
             {
-                v.AddChild(UiKit.Label("PLAYERS", 13, UiKit.TEXT_DIM, "bold"));
+                v.AddChild(UiKit.Label("PLAYERS", 17, UiKit.TEXT_DIM, "bold"));
                 GameState game = pill?.s.Game;
                 foreach (GDict p in players)
                     v.AddChild(MuteRow(GV.Str(p["id"]), GV.Str(p["name"]), game));
@@ -553,7 +553,7 @@ namespace WolfArena.UI
             icon.style.left = ITEM.x * 0.5f - 18f;
             icon.style.top = 6f;
             b.Add(icon);
-            Label l = UiKit.Label(SocialTexts.InTeamWords(NetVoice.MODE_NAMES[m]), 15, ink, "bold");
+            Label l = UiKit.Label(SocialTexts.InTeamWords(NetVoice.MODE_NAMES[m]), 17, ink, "bold");
             l.name = "ModeName";
             l.pickingMode = PickingMode.Ignore;
             l.style.unityTextAlign = TextAnchor.MiddleCenter;
@@ -574,7 +574,7 @@ namespace WolfArena.UI
                 ptt.AddThemeStyleboxOverride(st, new StyleBoxEmpty());
             ptt.ButtonPressed = Voice.PushToTalk();
             ptt.AddThemeFontOverride("bold");
-            ptt.AddThemeFontSizeOverride(15);
+            ptt.AddThemeFontSizeOverride(17);
             ptt.AddThemeColorOverride("font_color", UiKit.TEXT_DIM);
             ptt.AddThemeColorOverride("font_hover_color", UiKit.TEXT_DIM);
             ptt.AddThemeColorOverride("font_focus_color", UiKit.TEXT_DIM);
@@ -614,14 +614,14 @@ namespace WolfArena.UI
             var mark = new SpeakingMark(id);
             UiLayout.SetCustomMinimumSize(mark, new Vector2(18f, 30f));
             h.AddChild(mark);
-            Label l = UiKit.Label(who, 15, UiKit.TEXT, "semi");
+            Label l = UiKit.Label(who, 17, UiKit.TEXT, "semi");
             UiLayout.SetCustomMinimumSize(l, new Vector2(150f, 30f));
             l.style.width = 150f;
             l.style.overflow = Overflow.Hidden;  // (clip_text)
             l.style.unityTextAlign = TextAnchor.MiddleLeft;
             h.AddChild(l);
             bool blocked = id != "" && game != null && game.IsBlocked(id);
-            UiButton b = UiKit.Button(Voice.IsMuted(id) ? "MUTED" : "MUTE", 14, "dark", new Vector2(86f, 34f));
+            UiButton b = UiKit.Button(Voice.IsMuted(id) ? "MUTED" : "MUTE", 17, "dark", new Vector2(86f, 34f));
             b.name = "Mute";
             b.Disabled = blocked;
             b.Pressed += () =>

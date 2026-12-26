@@ -212,7 +212,7 @@ namespace WolfArena.UI.Tests
             Assert.That(Strings(ci), Does.Contain("2"), "a strip: the level in a badge");
             ci.Clear();
             PlayerBanner.Paint(ci, ci.Size, seat.Look, seat.Info, true, 4f, 48f);
-            Assert.That(Strings(ci), Is.EquivalentTo(new[] { "12", "LV" }), "a seat: the level at the right end");
+            Assert.That(Strings(ci), Is.EquivalentTo(new[] { "LV 12" }), "a seat: the level at the right end");
         }
 
         static List<GDict> Entries() => new List<GDict>

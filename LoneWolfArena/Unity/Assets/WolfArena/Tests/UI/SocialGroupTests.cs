@@ -236,8 +236,8 @@ namespace WolfArena.UI.Tests
             LeadAnnAndBob();
             social.Team.OpenPanel();
             List<string> Words(int n) => InModal<VisualElement>("GroupMember_" + n).Query<Label>().ToList().ConvertAll(l => l.text);
-            Assert.That(Words(2), Does.Contain("LV").And.Contain("12"));
-            Assert.That(Words(3), Does.Contain("LV").And.Contain("-"), "nothing is known of him yet");
+            Assert.That(Words(2), Does.Contain("LV 12"));
+            Assert.That(Words(3), Does.Contain("LV -"), "nothing is known of him yet");
         }
 
         [Test]

@@ -807,7 +807,7 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(Same(A1((Color)KitArc()["color"]), HudDraw.ON_INK), "one is in use");
             player.HealingNow = false;
             player.MedkitsNow = 0;
-            Assert.That(Same(A1((Color)KitArc()["color"]), Color.white), "none left");
+            Assert.That(KitArc(), Is.Null, "none left: no arc");
         }
 
         static Color A1(Color c) => new Color(c.r, c.g, c.b, 1f);
