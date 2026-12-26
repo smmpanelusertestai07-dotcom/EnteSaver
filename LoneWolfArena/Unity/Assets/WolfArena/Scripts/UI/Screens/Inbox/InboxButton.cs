@@ -1,4 +1,4 @@
-// The INBOX's envelope in the lobby's top bar, left of FRIENDS, new in Unity (no Godot source: OWNER CHANGE 23 Dec): shown while
+// The INBOX's envelope in the lobby's top bar, between FRIENDS and the gear, new in Unity (no Godot source: OWNER CHANGE 23 Dec): shown while
 // the owner has the INBOX or SUPPORT switched on, with a red count of what the player has not read (his messages and the team's
 // answers: the lobby's own poll brings both numbers, nothing more is asked for them). It looks at them FOLLOW_MS apart, not in
 // every frame.
@@ -12,10 +12,6 @@ namespace WolfArena.UI
     public sealed class InboxButton : VisualElement
     {
         public const int FOLLOW_MS = 250;
-        /// <summary>Its left edge from the top bar's right end: beside FRIENDS, SETTINGS and the ping chip (Lobby.BuildTopBar's
-        /// TopRight: 6 px from the edge, 8 px between them).</summary>
-        public const float LEFT = -(6f + 68f + 3f * (8f + UiKit.TOUCH_MIN));
-
         readonly IInboxLink link;
         int inbox = -2, support = -2;       // what it shows (-2: not looked yet)
 
@@ -29,8 +25,9 @@ namespace WolfArena.UI
             this.link = link ?? InboxHooks.LinkNow();
             name = "InboxButton";
             pickingMode = PickingMode.Ignore;
-            UiKit.Anchor(this, 1f, 0f, 1f, 0f, LEFT, 6f, LEFT + UiKit.TOUCH_MIN, 6f + UiKit.TOUCH_MIN);
-            Tile = InboxDraw.EnvelopeButton(UiKit.TOUCH_MIN);
+            UiLayout.SetCustomMinimumSize(this, new Vector2(LobbyPlaces.SIGN_STEP, UiKit.TOUCH_MIN));
+            Tile = InboxDraw.EnvelopeButton(new Vector2(LobbyPlaces.SIGN_STEP, UiKit.TOUCH_MIN), new Vector2(LobbyPlaces.SIGN_STEP * 0.5f, LobbyPlaces.SIGN_Y),
+                LobbyPlaces.SIGN + 5f);
             Tile.name = "InboxOpen";
             Tile.Pressed += () => open?.Invoke();
             Add(Tile);
@@ -47,7 +44,7 @@ namespace WolfArena.UI
             inbox = a;
             support = b;
             UiLayout.SetVisible(this, Shown);
-            InboxDraw.Count(this, Mathf.Max(a, 0) + Mathf.Max(b, 0), -6f, -4f);
+            InboxDraw.Count(this, Mathf.Max(a, 0) + Mathf.Max(b, 0), -2f, -4f);
         }
     }
 }

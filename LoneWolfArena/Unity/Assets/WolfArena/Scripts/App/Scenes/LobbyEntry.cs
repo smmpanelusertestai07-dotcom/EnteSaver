@@ -368,6 +368,8 @@ namespace WolfArena.App
                 if (!Wardrobe.IsOpenOn(View))
                     Stage?.TouchHero(tap.At);
             }
+            else if (tap.Rested && View.Bare())
+                View.OpenEmotes();              // (his emotes: a finger that rests on him)
             Turn(dx);
             float on = spin.Step(finger != HeroDrag.NONE, dx == 0f ? 0f : LobbyRules.TurnOf(dx, Screen.width), Time.unscaledDeltaTime);
             if (on != 0f && Stage != null)

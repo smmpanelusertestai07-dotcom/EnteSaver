@@ -96,43 +96,32 @@ namespace WolfArena.UI
                 CoinsPage.Redraw(gems);
         }
 
-        static readonly System.Collections.Generic.List<Vector2> pillFrame = new System.Collections.Generic.List<Vector2>(8);
-
-        /// <summary>wallet_pill: "One wallet's pill: its icon, its count from the server, live [...], and a "+" at its
-        /// right end. A tap opens the COINS page (the diamonds' on its DIAMONDS side)." FULL while the server is
-        /// full; the count dim until the server said both wallets.</summary>
+        /// <summary>wallet_pill without its plate (the strip under it is the lobby's, Lobby.FitStrip): one wallet's sign and its count from
+        /// the server, live, behind the coins' a bare plus. A tap opens the COINS page (the diamonds' on its DIAMONDS side). FULL while the
+        /// server is full; the count dim until the server said both wallets.</summary>
         public static UiButton WalletPill(Lobby lobby, bool gem)
         {
             var b = lobby.DrawnButton(gem ? "GemPill" : "CoinPill", (ci, btn) =>
             {
-                var s = ci.Size;
-                var plate = new Rect(0f, 8f, s.x, s.y - 16f);
-                var pts = UiKit.ChamferPoints(plate, 8f, new[] { "br" });
-                ci.DrawColoredPolygon(pts, new Color(0f, 0f, 0f, btn.IsPressed() ? 0.82f : 0.62f));
-                pillFrame.Clear();
-                pillFrame.AddRange(pts);
-                pillFrame.Add(pts[0]);
-                var lit = gem ? GEM_BLUE : UiKit.ACCENT;
-                ci.DrawPolyline(pillFrame, btn.IsPressed() ? UiColor.WithAlpha(lit, 0.9f) : new Color(1f, 1f, 1f, 0.2f), 1f);
-                var ic = new Vector2(21f, s.y * 0.5f - 1f);
+                const float y = LobbyPlaces.STRIP_H * 0.5f, plus = LobbyPlaces.PLUS;
                 if (gem)
-                    DrawGem(ci, ic, 11.5f);
+                    DrawGem(ci, new Vector2(LobbyPlaces.COIN_AT, y), 11.5f);
                 else
-                    DrawCoin(ci, ic, 12f);
+                    DrawCoin(ci, new Vector2(LobbyPlaces.COIN_AT, y - 1f), 12f);
                 string t = WalletText(gem);
-                float room = s.x - 72f;
-                int fs = HudDraw.TextWidth(ci, t, 22, "number") <= room ? 22 : 17;
+                float room = ci.Size.x - LobbyPlaces.NUMBER_AT - (gem ? 4f : LobbyPlaces.PLUS_AFTER + plus * 0.5f);
+                int fs = HudDraw.TextWidth(ci, t, LobbyPlaces.NUMBER_SIZE, "number") <= room ? LobbyPlaces.NUMBER_SIZE : 17;
                 var server = Server;
-                HudDraw.Text(ci, Fit(ci, t, room, fs, "number"), new Vector2(38f, s.y * 0.5f), fs,
-                    server != null && server.WalletsKnown() ? UiKit.TEXT : UiKit.TEXT_DIM, 0, 0, "number");
-                // the "+"
-                var sq = new Rect(s.x - 30f, s.y * 0.5f - 11f, 22f, 22f);
-                ci.DrawRect(sq, lit);
-                ci.DrawRect(new Rect(sq.position + new Vector2(0f, 19f), new Vector2(22f, 3f)), gem ? GEM_EDGE : UiKit.ACCENT_EDGE);
-                ci.DrawRect(new Rect(sq.center + new Vector2(-6f, -2f), new Vector2(12f, 4f)), UiKit.INK);
-                ci.DrawRect(new Rect(sq.center + new Vector2(-2f, -6f), new Vector2(4f, 12f)), UiKit.INK);
-                if (!gem && WaitingCode())
-                    HudDraw.Disk(ci, new Vector2(s.x - 7f, 12f), 5f, UiKit.ACCENT);
+                Color col = btn.IsPressed() ? UiKit.ACCENT : server != null && server.WalletsKnown() ? UiKit.TEXT : UiKit.TEXT_DIM;
+                float w = (float)HudDraw.Text(ci, Fit(ci, t, room, fs, "number"), new Vector2(LobbyPlaces.NUMBER_AT, y), fs, col, 0, 0, "number");
+                if (gem)
+                    return;
+                float x = LobbyPlaces.NUMBER_AT + w + LobbyPlaces.PLUS_AFTER;
+                Color sign = btn.IsPressed() ? UiKit.ACCENT : UiKit.TEXT;
+                ci.DrawRect(new Rect(x - plus * 0.5f, y - 1.5f, plus, 3f), sign);
+                ci.DrawRect(new Rect(x - 1.5f, y - plus * 0.5f, 3f, plus), sign);
+                if (WaitingCode())
+                    ci.DrawRect(new Rect(x + 4f, y - 16f, 8f, 8f), UiKit.GOLD);
             });
             b.tooltip = gem ? "DIAMONDS" : "COINS";
             b.CustomMinimumSize = new Vector2(LobbyRules.PILL_W, UiKit.TOUCH_MIN);
@@ -202,9 +191,9 @@ namespace WolfArena.UI
         }
 
         /// <summary>
-        /// notice_line: "The lobby's one quiet line under the wallet bar (LobbyNotice, notice_w wide; hidden when it has
-        /// nothing to say): UPDATE NEEDED (a tap: the panel), else the maintenance (the paid parts closed: the server's
-        /// text), else the owner's notice (cfg.notice). [...] a tap shows the whole text."
+        /// notice_line: a word of the server over the chosen mode (LobbyNotice: LobbyPlaces.F_SAID; hidden when it has nothing to say):
+        /// UPDATE NEEDED (a tap: the panel), else the maintenance (the paid parts closed: the server's text), else the owner's notice
+        /// (cfg.notice). Two lines at the most; a tap shows the whole text. (Godot's one line stood under the wallets.)
         /// </summary>
         public static UiButton NoticeLine(Lobby lobby)
         {
@@ -214,20 +203,24 @@ namespace WolfArena.UI
                 if (said.text.Length == 0)
                     return;
                 var s = ci.Size;
-                var strip = new Rect(0f, LobbyRules.NOTICE_STRIP_Y, s.x, LobbyRules.NOTICE_STRIP_H);
-                var pts = UiKit.ChamferPoints(strip, 7f, new[] { "br" });
-                ci.DrawColoredPolygon(pts, new Color(0f, 0f, 0f, btn.IsPressed() ? 0.72f : 0.5f));
-                bool notice = said.kind == "notice";
-                ci.DrawRect(new Rect(strip.position, new Vector2(3f, strip.height)), notice ? UiKit.TEXT : UiKit.ACCENT);
-                DrawMark(ci, new Vector2(19f, strip.center.y), 9f, notice ? "notice" : said.kind == "update" ? "update" : "closed");
-                HudDraw.Text(ci, Fit(ci, said.text, strip.width - 42f, 15, "bold"), new Vector2(34f, strip.center.y), 15,
-                    notice ? UiKit.TEXT : UiKit.ACCENT, 0, 0, "bold");
+                ci.DrawRect(new Rect(Vector2.zero, s), new Color(0f, 0f, 0f, btn.IsPressed() ? 0.8f : 0.6f));
+                DrawMark(ci, new Vector2(NOTICE_X * 0.5f, s.y * 0.5f), 12f, said.kind == "notice" ? "notice" : said.kind == "update" ? "update" : "closed");
             });
-            b.CustomMinimumSize = new Vector2(LobbyRules.BAR_W, UiKit.TOUCH_MIN);
+            var words = UiKit.Label(NoticeNow().text, 17, UiKit.TEXT, "semi");
+            words.name = "NoticeWords";
+            words.style.whiteSpace = WhiteSpace.Normal;
+            words.style.overflow = Overflow.Hidden;
+            words.style.unityTextAlign = TextAnchor.MiddleLeft;
+            words.pickingMode = PickingMode.Ignore;
+            UiKit.Anchor(words, 0f, 0f, 1f, 1f, NOTICE_X, 4f, -8f, -4f);
+            b.Add(words);
+            b.CustomMinimumSize = new Vector2(LobbyPlaces.MODE_W, UiKit.TOUCH_MIN);
             b.Pressed += () => NoticeTap(lobby);
             UiLayout.SetVisible(b, NoticeNow().text.Length != 0);
             return b;
         }
+
+        const float NOTICE_X = 46f;         // (where its words begin: the mark stands before them)
 
         /// <summary>NoticeFollow.follow: the line shows only while it has something to say, and is drawn again with
         /// what it says now (the lobby calls it 4 times a second).</summary>
@@ -239,6 +232,8 @@ namespace WolfArena.UI
             kind = said.kind;
             text = said.text;
             UiLayout.SetVisible(lobby.NoticeLine, said.text.Length != 0);
+            if (UiKit.Child(lobby.NoticeLine, "NoticeWords") is Label words)
+                words.text = said.text;
             lobby.RedrawOf(lobby.NoticeLine);
         }
 
@@ -268,6 +263,7 @@ namespace WolfArena.UI
         public static void FollowWallets(Lobby lobby, ref (long deposit, long win, bool known, bool full, int account) seen)
         {
             FollowMoney(lobby.WalletBar);                                // [sp-zones] W03: the DIAMONDS pill follows the money switch
+            lobby.FitStrip();
             var server = Server;
             var now = server == null ? (-1L, -1L, false, false, AccountTurns(null))
                 : (server.DepositCoins, server.WinCoins, server.WalletsKnown(), server.Full, AccountTurns(server));

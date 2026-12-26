@@ -33,20 +33,20 @@ namespace WolfArena.UI
             ci.DrawLine(new Vector2(x + w, y + h - line * 0.4f), new Vector2(c.x + w * 0.17f, y + h * 0.47f), cut, line, true);
         }
 
-        /// <summary>The lobby's button for the INBOX page: the top bar's tile (UiKit.GlyphButton) with the envelope, in the tile's
-        /// own glyph colours (cream, light teal while held).</summary>
-        public static UiButton EnvelopeButton(float size)
+        /// <summary>The lobby's button for the INBOX page: the envelope without a plate, `sign` wide round `at`, white, the accent while held; a tap
+        /// plays "ui_click".</summary>
+        public static UiButton EnvelopeButton(Vector2 size, Vector2 at, float sign)
         {
-            UiButton b = UiKit.GlyphButton("v_mail", size);        // (no such picture: the tile alone)
+            var b = new UiButton { focusable = false, CustomMinimumSize = size };
+            foreach (string st in UiButton.STYLE_NAMES)
+                b.AddThemeStyleboxOverride(st, new StyleBoxEmpty());
             b.Draw += mgc =>
             {
-                UiButton.DrawMode mode = b.GetDrawMode();
-                bool down = mode == UiButton.DrawMode.Pressed || mode == UiButton.DrawMode.HoverPressed;
-                Color col = down ? UiKit.ACCENT_LINE : mode == UiButton.DrawMode.Hover ? Color.white : UiKit.TEXT;
                 canvas.Clear();
-                Envelope(canvas, b.Size * 0.5f, size * 0.58f, col, new Color(0.07f, 0.06f, 0.075f));
+                Envelope(canvas, at, sign, b.IsPressed() ? UiKit.ACCENT : UiKit.TEXT, new Color(0.07f, 0.06f, 0.075f));
                 canvas.Paint(mgc);
             };
+            b.Pressed += () => UiKit.Play("ui_click", -4.0);
             return b;
         }
 

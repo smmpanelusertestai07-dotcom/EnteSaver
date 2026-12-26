@@ -57,9 +57,6 @@ namespace WolfArena.UI
         public float BurstT { get; private set; } = -1f;
         /// <summary>burst_n: the "+N" it shows ..</summary>
         public long BurstN { get; private set; }
-        /// <summary>plus_drop: .. this much lower than under the pill: under the notice strip while it shows.</summary>
-        public float PlusDrop { get; private set; }
-
         readonly Lobby lobby;
         readonly Action<long> onCoins, onAdded;
         long last = -1;
@@ -152,34 +149,15 @@ namespace WolfArena.UI
             BurstT = 0f;
             BurstN = n;
             plusText = GStr.Format("+%d", n);
-            PlusDrop = NoticeDrop();
             Canvas.QueueRedraw();
         }
 
-        /// <summary>notice_drop: "How much lower than right under the pill the "+N" goes: under the lobby's notice strip
-        /// while the notice line shows (LobbyNotice, the wallet bar's neighbour), never over its words; 0 else."</summary>
-        public float NoticeDrop()
-        {
-            VisualElement bar = parent?.parent;
-            VisualElement line = bar?.parent != null ? UiKit.Child(bar.parent, "LobbyNotice") : null;
-            if (line == null || !VisibleInTree(line))
-                return 0f;
-            return NoticeDrop(Top(line), Top(this) + Height());
-        }
+        /// <summary>plus_y: "The "+N"'s centre `k` (0..1) into the burst, in this pill's coordinates." (Godot's goes lower while the lobby's
+        /// notice line shows: that one stands elsewhere now.)</summary>
+        public float PlusY(float k) => PlusY(k, Height());
 
-        /// <summary>notice_drop's sum: the notice line's top `lineTop` and this pill's bottom `pillEnd`, on the
-        /// screen.</summary>
-        public static float NoticeDrop(float lineTop, float pillEnd)
-        {
-            float stripEnd = lineTop + LobbyRules.NOTICE_STRIP_Y + LobbyRules.NOTICE_STRIP_H;
-            return Mathf.Max(0f, stripEnd - pillEnd + PLUS_HALF - PLUS_FROM + 4f);
-        }
-
-        /// <summary>plus_y: "The "+N"'s centre `k` (0..1) into the burst, in this pill's coordinates."</summary>
-        public float PlusY(float k) => PlusY(k, Height(), PlusDrop);
-
-        /// <summary>plus_y for a pill `height` high, the "+N" `drop` lower.</summary>
-        public static float PlusY(float k, float height, float drop) => height + drop + PLUS_FROM + PLUS_FALL * k;
+        /// <summary>plus_y for a pill `height` high.</summary>
+        public static float PlusY(float k, float height) => height + PLUS_FROM + PLUS_FALL * k;
 
         /// <summary>plus_bottom: "The lowest the "+N" goes, on the screen (a toast about it drops under this)."</summary>
         public float PlusBottom() => Top(this) + PlusY(1f) + PLUS_HALF;
@@ -230,7 +208,7 @@ namespace WolfArena.UI
                     DrawGemBurst(ci, c, k);
                 else
                     DrawCoinBurst(ci, c, k);
-                HudDraw.Text(ci, plusText, new Vector2(s.x * 0.5f, PlusY(k, s.y, PlusDrop)), 22,
+                HudDraw.Text(ci, plusText, new Vector2(s.x * 0.5f, PlusY(k, s.y)), 22,
                     UiColor.WithAlpha(Gem ? CoinsDraw.GEM_BLUE : CoinsDraw.GREEN, 1f - k * k), 1, 3, "number");
             }
         }

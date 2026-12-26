@@ -15,32 +15,24 @@ namespace WolfArena.Core.Rules.Tests
         [Test]
         public void TheConstantsAreLobbyGds()
         {
-            Assert.That(LobbyChatRules.CHAT_W, Is.EqualTo(470f));
+            Assert.That(LobbyChatRules.CHAT_W, Is.EqualTo(390f), "(Godot: 470)");
             Assert.That(LobbyChatRules.VOICE_PLACE_LEFT, Is.EqualTo(66f));
             Assert.That(LobbyChatRules.MIN_W, Is.EqualTo(180f));
-            Assert.That(LobbyChatRules.LEFT, Is.EqualTo(12f), "offset_left 12");
-            Assert.That(LobbyChatRules.BAR_GAP, Is.EqualTo(8f), "offset_bottom -12 - TOUCH_MIN - 8");
-            Assert.That(LobbyChatRules.ICON_W, Is.EqualTo(52f));
-            Assert.That(LobbyChatRules.ICON_H, Is.EqualTo(44f));
-            Assert.That(LobbyChatRules.TICKER_X, Is.EqualTo(62f), "ticker.position = Vector2(62, 0)");
-            Assert.That(LobbyChatRules.TICKER_TRIM, Is.EqualTo(66f), "ticker.size.x = CHAT_W - 66");
+            Assert.That((LobbyChatRules.LEFT, LobbyChatRules.FOOT), Is.EqualTo((8f, 75f)), "over the foot's bar (Godot: 12 and 76)");
+            Assert.That((LobbyChatRules.ICON_W, LobbyChatRules.ICON_H), Is.EqualTo((50f, 36f)));
+            Assert.That(LobbyChatRules.TICKER_X, Is.GreaterThan(LobbyChatRules.ICON_W + 8f), "the line begins behind the sign and its yellow line");
+            Assert.That(LobbyChatRules.TICKER_TRIM, Is.EqualTo(LobbyChatRules.TICKER_X + 4f));
             Assert.That(LobbyChatRules.REFRESH_S, Is.EqualTo(0.5), "_chat_t = 0.5");
             Assert.That(LobbyChatRules.FIRST_WORDS, Is.EqualTo(40));
-            Assert.That(LobbyChatRules.NO_FRIEND, Is.EqualTo("BRING A FRIEND"));
-            Assert.That((LobbyChatRules.ADD_LEFT, LobbyChatRules.ADD_TOP, LobbyChatRules.ADD_RIGHT, LobbyChatRules.ADD_BOTTOM),
-                Is.EqualTo((-80f, -60f, 0f, 30f)), "not Godot's -84 / -10 / -14 / 60: the upper half of the dock at the right edge");
-            Assert.That((LobbyChatRules.DOCK_W, LobbyChatRules.DOCK_TOP, LobbyChatRules.DOCK_HALF), Is.EqualTo((80f, -60f, 90f)));
-            Assert.That((LobbyChatRules.FACES, LobbyChatRules.FACE, LobbyChatRules.FACE_STEP), Is.EqualTo((3, 54f, 62f)));
-            Assert.That((LobbyChatRules.ADD_ICON_Y, LobbyChatRules.ADD_ICON, LobbyChatRules.ADD_CAPTION_Y), Is.EqualTo((33f, 36f, 74f)));
-            Assert.That((LobbyChatRules.ADD_CAPTION, LobbyChatRules.ADD_CAPTION_SIZE, LobbyChatRules.ADD_CAPTION_OUTLINE),
-                Is.EqualTo(("ADD", 18, 4)));
+            Assert.That((LobbyChatRules.ADD_ICON_Y, LobbyChatRules.ADD_ICON, LobbyChatRules.ADD_CAPTION_Y), Is.EqualTo((26f, 26f, 52f)));
+            Assert.That((LobbyChatRules.ADD_CAPTION, LobbyChatRules.ADD_CAPTION_SIZE), Is.EqualTo(("ADD", 18)));
         }
 
         [Test]
         public void AloneTheStripIsFullWidth()
         {
-            Assert.That(LobbyChatRules.StripWidth(false, 300f, PILL_W, 1280f, 0f), Is.EqualTo(470f));
-            Assert.That(LobbyChatRules.StripWidth(false, 300f, PILL_W, 640f, 90f), Is.EqualTo(470f), "whatever the screen");
+            Assert.That(LobbyChatRules.StripWidth(false, 300f, PILL_W, 1280f, 0f), Is.EqualTo(LobbyChatRules.CHAT_W));
+            Assert.That(LobbyChatRules.StripWidth(false, 300f, PILL_W, 640f, 90f), Is.EqualTo(LobbyChatRules.CHAT_W), "whatever the screen");
         }
 
         [Test]
@@ -53,7 +45,7 @@ namespace WolfArena.Core.Rules.Tests
             // a left camera cutout moves the strip right, not the hero
             Assert.That(LobbyChatRules.StripWidth(true, 160f, PILL_W, 1280f, 40f), Is.EqualTo(340f));
             // a wide screen: never wider than alone
-            Assert.That(LobbyChatRules.StripWidth(true, 160f, PILL_W, 2400f, 0f), Is.EqualTo(470f));
+            Assert.That(LobbyChatRules.StripWidth(true, 160f, PILL_W, 2400f, 0f), Is.EqualTo(LobbyChatRules.CHAT_W));
             // a narrow one: never narrower than 180
             Assert.That(LobbyChatRules.StripWidth(true, 232f, PILL_W, 800f, 60f), Is.EqualTo(180f));
             // floorf: whole pixels
@@ -64,15 +56,10 @@ namespace WolfArena.Core.Rules.Tests
         [Test]
         public void TheTickersLines()
         {
-            Assert.That(LobbyChatRules.FriendLine(false, "SEE YOU AT NINE"), Is.EqualTo("SEE YOU AT NINE"), "(his name stands before it)");
-            Assert.That(LobbyChatRules.FriendLine(true, "SEE YOU AT NINE"), Is.EqualTo("YOU: SEE YOU AT NINE"));
-            Assert.That(LobbyChatRules.GroupInvite("TEAM"), Is.EqualTo("TAP TO CHAT WITH YOUR TEAM"));
-            Assert.That(LobbyChatRules.GroupInvite("ROOM"), Is.EqualTo("TAP TO CHAT WITH YOUR ROOM"));
-            Assert.That(LobbyChatRules.GroupLine("BOB", "go go"), Is.EqualTo("BOB: go go"));
-            Assert.That(LobbyChatRules.SlideX(0.0, 400f), Is.EqualTo(400f), "a new line comes from the right ...");
-            Assert.That(LobbyChatRules.SlideX(LobbyChatRules.SLIDE_S * 0.5, 400f), Is.EqualTo(50f), "... most of the way at once ...");
-            Assert.That(LobbyChatRules.SlideX(LobbyChatRules.SLIDE_S, 400f), Is.Zero, "... and stands after a quarter of a second");
-            Assert.That(LobbyChatRules.SlideX(9.0, 400f), Is.Zero);
+            Assert.That(LobbyChatRules.FriendLine(false, "ANN", "see you at nine"), Is.EqualTo("[FRIEND] ANN: see you at nine"));
+            Assert.That(LobbyChatRules.FriendLine(true, "ANN", "see you at nine"), Is.EqualTo("[FRIEND] YOU: see you at nine"));
+            Assert.That(LobbyChatRules.GroupLine("TEAM", "BOB", "go go"), Is.EqualTo("[TEAM] BOB: go go"));
+            Assert.That(LobbyChatRules.GroupLine("ROOM", "BOB", "go go"), Is.EqualTo("[ROOM] BOB: go go"));
             Assert.That(LobbyChatRules.Badge(0), Is.EqualTo(0L));
             Assert.That(LobbyChatRules.Badge(3), Is.EqualTo(3L));
             Assert.That(LobbyChatRules.Badge(9), Is.EqualTo(9L));

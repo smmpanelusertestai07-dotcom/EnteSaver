@@ -53,15 +53,17 @@ namespace WolfArena.UI
     /// <summary>
     /// net_ping.gd lobby_chip / Chip: "The lobby's chip, the last item of the top bar's right group (right of FRIENDS
     /// and SETTINGS, as the reference puts its wifi mark): the relay round trip as the wifi mark alone, coloured and lit
-    /// by quality; a tap shows the number beside it for a few seconds." Node PingChip, 68 x 56; it takes its touches.
+    /// by quality; a tap shows the number [...] for a few seconds." (Godot: beside the mark; here in its place.) Node PingChip; it takes
+    /// its touches.
     /// The lobby runs its frame (Process): refreshed twice a second.
     /// </summary>
     public sealed class PingChip : VisualElement
     {
         public const double SHOW_S = 4.0;
         public const double POLL_S = 0.5;
-        public static readonly Vector2 SIZE = new Vector2(68f, 56f);
+        public static readonly Vector2 SIZE = new Vector2(LobbyPlaces.SIGN_STEP, UiKit.TOUCH_MIN);
 
+        const float MARK = 22f;         // the mark's height
         readonly Canvas2D canvas;
         double t;
         double numberT;          // > 0: the number is shown beside the mark
@@ -133,11 +135,11 @@ namespace WolfArena.UI
 
         void Paint(ICanvas2D ci)
         {
-            var size = ci.Size;
-            float w = NetPingDraw.Draw(ci, new Vector2(2f, size.y * 0.5f), 20f, shown, 17, 1f, true);
+            float x = ci.Size.x * 0.5f;
             if (numberT > 0.0)
-                HudDraw.Text(ci, NetPing.Label(shown), new Vector2(2f + w, size.y * 0.5f + 0.8f), 17,
-                    NetPingDraw.ToColor(NetPing.Color(shown)), 0, 3, "bold");
+                HudDraw.Text(ci, NetPing.Label(shown), new Vector2(x, LobbyPlaces.SIGN_Y), 17, NetPingDraw.ToColor(NetPing.Color(shown)), 1, 0, "bold");
+            else
+                NetPingDraw.Draw(ci, new Vector2(x - MARK * 0.6f, LobbyPlaces.SIGN_Y), MARK, shown, 17, 1f, true);
         }
     }
 }

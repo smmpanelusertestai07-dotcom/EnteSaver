@@ -12,38 +12,31 @@ namespace WolfArena.UI
     {
         public UiButton PlayerCard { get; private set; }
         public Label PlayerName { get; private set; }
-        public Label PlayerLevel { get; private set; }
-        public UiButton EditName { get; private set; }
         public VisualElement WalletBar { get; private set; }
         public UiButton NoticeLine { get; private set; }
 
-        /// <summary>The envelope of the INBOX and SUPPORT, left of FRIENDS (new in Unity: InboxButton).</summary>
+        /// <summary>The envelope of the INBOX and SUPPORT, between FRIENDS and the gear (new in Unity: InboxButton).</summary>
         public InboxButton Letters { get; private set; }
 
         public UiButton FriendsButton { get; private set; }
         public UiButton SettingsButton { get; private set; }
         public UiPanel BottomBar { get; private set; }
 
-        const int LEVEL_SIZE = 19;          // "LV n" on the player card
-
-        static readonly Vector2[] cardPts =
-        {
-            new Vector2(0f, 0f), new Vector2(300f, 0f), new Vector2(286f, 62f), new Vector2(0f, 62f),
-        };
-        static readonly Color[] cardCols = new Color[4];
-
         /// <summary>
-        /// _build_top_bar: "Player card: profile picture with level badge, name + EDIT, level and a thin XP line. The
-        /// whole card is a button that opens PROFILE (a big touch target); the pencil opens the name editor." Then the
-        /// two wallets right of the card (LobbyWallets: COINS and DIAMONDS; a tap: the COINS page) over the server's
-        /// one-line notice, and FRIENDS, the gear and the ping chip (PingChip: the relay's round trip) top right. No logo
-        /// (Tools/ported_from/look.txt: it is on the boot screen, the login and every loading page).
+        /// _build_top_bar, on one thin dark strip instead of framed plates (LobbyPlaces): the player's picture with his level in its corner,
+        /// his name and the line of his experience (the whole of it one button that opens PROFILE, where the name is changed), then the two
+        /// wallets (LobbyWallets: COINS and DIAMONDS; a tap: the COINS page). At the upper right four bare signs: friends, the letters, the
+        /// gear and the relay's round trip (PingChip). No logo (Tools/ported_from/look.txt: it is on the boot screen, the login and every
+        /// loading page).
         /// </summary>
         void BuildTopBar(VisualElement root)
         {
             var game = Game;
+            strip = new Canvas2D { name = "TopStrip", pickingMode = PickingMode.Ignore };
+            strip.Draw += DrawStrip;
+            root.Add(strip);
             PlayerCard = DrawnButton("PlayerCard", DrawPlayerCard);
-            Place(PlayerCard, 0f, 0f, 300f, 62f);
+            Place(PlayerCard, 0f, 0f, LobbyPlaces.CARD_W, UiKit.TOUCH_MIN);
             PlayerCard.Pressed += () =>
             {
                 UiKit.Play("ui_click", -4.0);
@@ -51,56 +44,87 @@ namespace WolfArena.UI
             };
             root.Add(PlayerCard);
             // ellipsis first, then the size: an unclipped label would keep its full text width
-            PlayerName = UiKit.Ellipsis(UiKit.Label(game != null ? GV.Str(game.Profile.Get("name", "")) : "", 24, UiKit.TEXT, "bold"));
+            PlayerName = UiKit.Ellipsis(UiKit.Label(game != null ? GV.Str(game.Profile.Get("name", "")) : "", LobbyPlaces.NAME_SIZE, UiKit.TEXT, "bold"));
             PlayerName.name = "PlayerName";
             PlayerName.style.unityTextAlign = TextAnchor.UpperLeft;    // a Label's own (left, top), not the card button's centre
-            Place(PlayerName, 72f, 4f, 166f, 30f);
+            Place(PlayerName, LobbyPlaces.NAME_X, LobbyPlaces.NAME_Y, LobbyPlaces.NAME_W, 26f);
             PlayerCard.Add(PlayerName);
-            // The pencil: a 56 px touch target (a near miss would open PROFILE instead) around a plate that fits next
-            // to the name.
-            EditName = PencilButton(new Vector2(44f, 38f));
-            EditName.name = "EditName";
-            Place(EditName, 238f, 0f, 56f, 56f);
-            EditName.Pressed += () => Dialogs.EditName();
-            PlayerCard.Add(EditName);
-            int level = game != null ? game.Level() : 1;
-            PlayerLevel = UiKit.Label(GStr.Format("LV %d", (long)level), LEVEL_SIZE, UiKit.TEXT, "bold");
-            PlayerLevel.name = "PlayerLevel";
-            PlayerLevel.style.unityTextAlign = TextAnchor.UpperLeft;
-            Place(PlayerLevel, 72f, 32f, -1f, -1f);
-            PlayerCard.Add(PlayerLevel);
-            // The two wallets and the notice line under them.
             WalletBar = LobbyWallets.Pill(this);
-            Place(WalletBar, LobbyRules.BAR_X, 3f, LobbyRules.BAR_W, UiKit.TOUCH_MIN);
+            Place(WalletBar, LobbyRules.BAR_X, 0f, LobbyRules.BAR_W, UiKit.TOUCH_MIN);
             root.Add(WalletBar);
+            FitStrip();
             NoticeLine = LobbyWallets.NoticeLine(this);
-            Place(NoticeLine, LobbyRules.BAR_X, 60f, LobbyRules.NoticeW(null), UiKit.TOUCH_MIN);
+            UiKit.Anchor(NoticeLine, 1f, 1f, 1f, 1f, -LobbyPlaces.R_MODE - LobbyPlaces.MODE_W, -LobbyPlaces.F_SAID - LobbyPlaces.SAID_H,
+                -LobbyPlaces.R_MODE, -LobbyPlaces.F_SAID);
             root.Add(NoticeLine);
             var topRight = new UiBox(false) { name = "TopRight", pickingMode = PickingMode.Ignore };
             topRight.Alignment = UiBox.AlignmentMode.End;
-            topRight.Separation = 8;
-            UiKit.Anchor(topRight, 1f, 0f, 1f, 0f, -220f, 6f, -6f, 6f + UiKit.TOUCH_MIN);
+            topRight.Separation = 0;
+            UiKit.Anchor(topRight, 1f, 0f, 1f, 0f, -4f * LobbyPlaces.SIGN_STEP - LobbyPlaces.R_SIGNS, 0f, -LobbyPlaces.R_SIGNS, UiKit.TOUCH_MIN);
             root.Add(topRight);
-            // FRIENDS (the FRIENDS tab of the ONLINE window) and the gear.
-            FriendsButton = UiKit.GlyphButton("v_friends", UiKit.TOUCH_MIN, "FR");
-            FriendsButton.name = "FriendsButton";
-            FriendsButton.Pressed += () => OpenFriends("friends");
+            // FRIENDS (the FRIENDS tab of the ONLINE window), the letters and the gear.
+            FriendsButton = SignButton("FriendsButton", "v_friends", () => OpenFriends("friends"));
             topRight.AddChild(FriendsButton);
-            SettingsButton = UiKit.GlyphButton("v_settings", UiKit.TOUCH_MIN, "SET");
-            SettingsButton.name = "SettingsButton";
-            SettingsButton.Pressed += OpenSettings;
+            Letters = new InboxButton(() => LobbyHooks.OpenInbox?.Invoke(this, ""));
+            topRight.AddChild(Letters);
+            SettingsButton = SignButton("SettingsButton", "v_settings", OpenSettings);
             topRight.AddChild(SettingsButton);
             Ping = new PingChip();      // the round trip to the relay, rightmost (net_ping.gd lobby_chip)
             topRight.AddChild(Ping);
-            Letters = new InboxButton(() => LobbyHooks.OpenInbox?.Invoke(this, ""));
-            root.Add(Letters);
             if (LobbyHooks.Today)
                 root.Add(new LobbyToday(this));
-            // (one place under TODAY: the two doors, of which CUPS says the next cup too, or that cup's own line)
+            // (one place under TODAY: the two doors, or the next cup's own line)
             if (LobbyHooks.Doors)
                 root.Add(Doors = new LobbyDoors(this));
             else if (LobbyHooks.Today)
                 root.Add(new LobbyTonight(this));
+        }
+
+        // the strip runs on to the screen's edge beside a camera cutout
+        const float STRIP_ON = 120f;
+        static readonly Color STRIP = new Color(0.03f, 0.03f, 0.04f, LobbyPlaces.STRIP_DARK);
+        static readonly Vector2[] stripPts = new Vector2[5];
+        Canvas2D strip;
+        float stripW = -1f;
+
+        /// <summary>The strip ends behind what stands on it: the coins alone, or the diamonds too (LobbyWallets.FollowMoney).</summary>
+        public void FitStrip()
+        {
+            if (strip == null || WalletBar == null)
+                return;
+            bool gems = UiKit.Child(WalletBar, "GemPill") is UiButton g && UiLayout.IsVisible(g);
+            float w = LobbyRules.BAR_X + (gems ? LobbyRules.BAR_W : LobbyRules.PILL_W) + LobbyPlaces.STRIP_END;
+            if (w == stripW)
+                return;
+            stripW = w;
+            Place(strip, -STRIP_ON, 0f, w + STRIP_ON, LobbyPlaces.STRIP_H);
+            strip.QueueRedraw();
+        }
+
+        static void DrawStrip(ICanvas2D ci)
+        {
+            float w = ci.Size.x, h = ci.Size.y;
+            stripPts[0] = Vector2.zero;
+            stripPts[1] = new Vector2(w, 0f);
+            stripPts[2] = new Vector2(w, h - LobbyPlaces.STRIP_CUT);
+            stripPts[3] = new Vector2(w - LobbyPlaces.STRIP_CUT, h);
+            stripPts[4] = new Vector2(0f, h);
+            ci.DrawColoredPolygon(stripPts, STRIP);
+        }
+
+        /// <summary>A sign without a plate in the top bar, a finger's height round it: white, the accent while held; a tap plays "ui_click",
+        /// then `action`.</summary>
+        UiButton SignButton(string node, string icon, Action action)
+        {
+            UiButton b = DrawnButton(node, (ci, btn) => HudDraw.Icon(ci, UiKit.IconTexture(icon), new Vector2(ci.Size.x * 0.5f, LobbyPlaces.SIGN_Y),
+                new Vector2(LobbyPlaces.SIGN, LobbyPlaces.SIGN), btn.IsPressed() ? UiKit.ACCENT : UiKit.TEXT));
+            b.CustomMinimumSize = new Vector2(LobbyPlaces.SIGN_STEP, UiKit.TOUCH_MIN);
+            b.Pressed += () =>
+            {
+                UiKit.Play("ui_click", -4.0);
+                action();
+            };
+            return b;
         }
 
         /// <summary>CUPS and ROOMS under the TODAY card (LobbyDoors); null without the app.</summary>
@@ -109,34 +133,30 @@ namespace WolfArena.UI
         /// <summary>The relay's round trip at the right end of the top bar (NetPing.lobby_chip).</summary>
         public PingChip Ping { get; private set; }
 
-        /// <summary>The player card's draw: the dark plate cut at its lower right with the yellow line under it, the
-        /// profile picture in its yellow frame (its level badge is not here: "LV n" beside it says the same), and the XP line after
-        /// "LV n".</summary>
+        /// <summary>The player's part of the strip: his picture in a thin white frame (a level's own frame in its stead, LevelFrame) with his
+        /// level in its lower corner, and the line of his experience along the strip's foot.</summary>
         void DrawPlayerCard(ICanvas2D ci, UiButton card)
         {
             var game = Game;
-            float a = card.IsPressed() ? 0.9f : 0.78f;
-            cardCols[0] = new Color(0f, 0f, 0f, a);
-            cardCols[1] = new Color(0.1f, 0.1f, 0.12f, 0.55f);
-            cardCols[2] = new Color(0.1f, 0.1f, 0.12f, 0.55f);
-            cardCols[3] = new Color(0f, 0f, 0f, a);
-            ci.DrawPolygon(cardPts, cardCols);
-            ci.DrawRect(new Rect(0f, 60f, 286f, 2f), UiColor.WithAlpha(UiKit.ACCENT, 0.9f));
-            // the picture's panel: (8, 5), 52 px, a 2 px yellow border; the picture inside it (3 px in)
-            // (a level's own frame stands where the border does, its opening on the picture)
-            ci.DrawRect(new Rect(8f, 5f, 52f, 52f), new Color(0.1f, 0.1f, 0.12f));
-            DrawAvatar(ci, game != null ? GV.Str(game.Profile.Get("avatar", "")) : "", new Rect(11f, 8f, 46f, 46f));
-            if (game != null && LevelFrame.Has(game.Level()))
-                LevelFrame.Draw(ci, game.Level(), new Rect(3.4f, 0.4f, 61.2f, 61.2f));
+            var r = new Rect(LobbyPlaces.PICTURE_X, 0f, LobbyPlaces.STRIP_H, LobbyPlaces.STRIP_H);
+            bool framed = game != null && LevelFrame.Has(game.Level());
+            float inside = framed ? r.height * 0.075f : 1.5f;
+            ci.DrawRect(r, new Color(0.1f, 0.1f, 0.12f));
+            DrawAvatar(ci, game != null ? GV.Str(game.Profile.Get("avatar", "")) : "",
+                new Rect(r.x + inside, r.y + inside, r.width - 2f * inside, r.height - 2f * inside));
+            if (framed)
+                LevelFrame.Draw(ci, game.Level(), r);
             else
-                ci.DrawRect(new Rect(9f, 6f, 50f, 50f), UiKit.ACCENT, false, 2f);
-            // the XP line starts after the measured "LV n" label (LV 100 is wider than LV 1)
-            float lvW = ci.StringWidth("bold", GStr.Format("LV %d", (long)(game != null ? game.Level() : 1)), LEVEL_SIZE);
-            float xpX = Mathf.Max(118f, 72f + lvW + 8f);
-            var xp = new Rect(xpX, 42f, 234f - xpX, 4f);
-            ci.DrawRect(xp, new Color(1f, 1f, 1f, 0.15f));
+                ci.DrawRect(new Rect(r.x + 0.75f, r.y + 0.75f, r.width - 1.5f, r.height - 1.5f), card.IsPressed() ? UiKit.ACCENT : UiKit.TEXT, false, 1.5f);
+            string level = GStr.Format("%d", (long)(game != null ? game.Level() : 1));
+            float w = Mathf.Max(18f, ci.StringWidth("bold", level, LobbyPlaces.LEVEL_SIZE) + 6f);
+            var at = new Rect(r.xMax - inside - w, r.yMax - inside - 16f, w, 16f);
+            ci.DrawRect(at, new Color(0f, 0f, 0f, 0.8f));
+            HudDraw.Text(ci, level, at.center, LobbyPlaces.LEVEL_SIZE, UiKit.TEXT, 1, 0, "bold");
+            var xp = new Rect(LobbyPlaces.XP_X, LobbyPlaces.STRIP_H - LobbyPlaces.XP_H, LobbyPlaces.CARD_W - LobbyPlaces.XP_X, LobbyPlaces.XP_H);
+            ci.DrawRect(xp, new Color(0f, 0f, 0f, 0.6f));
             float k = game != null ? (float)game.LevelProgress() : 0f;
-            ci.DrawRect(new Rect(xp.x, xp.y, xp.width * k, xp.height), UiKit.ACCENT);
+            ci.DrawRect(new Rect(xp.x, xp.y, xp.width * k, xp.height), UiColor.WithAlpha(UiKit.TEXT, 0.8f));
         }
 
         /// <summary>LobbyProfile.draw_avatar: the profile picture (the emblem for an id the game does not know)
@@ -159,123 +179,64 @@ namespace WolfArena.UI
             if (game == null)
                 return;
             PlayerName.text = GV.Str(game.Profile.Get("name", ""));
-            PlayerLevel.text = GStr.Format("LV %d", (long)game.Level());
             RedrawOf(PlayerCard);
         }
 
-        static readonly Vector2[] pencilBody = new Vector2[4];
-        static readonly Vector2[] pencilTip = new Vector2[3];
-        static readonly System.Collections.Generic.List<Vector2> plateFrame = new System.Collections.Generic.List<Vector2>(8);
-
-        /// <summary>_pencil_button: "The pencil (EDIT) button: a 56 px touch target (the 720 px canvas) with its plate
-        /// drawn in the middle, `plate` px": the plate light while hovered and yellow while held, the pencil in the
-        /// text colour with a yellow point. A tap plays "ui_click".</summary>
-        UiButton PencilButton(Vector2 plate)
-        {
-            var b = DrawnButton("Pencil", (ci, btn) =>
-            {
-                var mode = btn.GetDrawMode();
-                Color fill = new Color(1f, 1f, 1f, 0.08f), edge = new Color(1f, 1f, 1f, 0.25f);
-                if (mode == UiButton.DrawMode.Pressed || mode == UiButton.DrawMode.HoverPressed)
-                {
-                    fill = UiColor.WithAlpha(UiKit.ACCENT, 0.4f);
-                    edge = UiKit.ACCENT;
-                }
-                else if (mode == UiButton.DrawMode.Hover)
-                {
-                    fill = new Color(1f, 1f, 1f, 0.16f);
-                    edge = new Color(1f, 1f, 1f, 0.4f);
-                }
-                var size = ci.Size;
-                var ps = Vector2.Min(plate, size);
-                var pr = new Rect(new Vector2(Mathf.Round((size.x - ps.x) * 0.5f), Mathf.Round((size.y - ps.y) * 0.5f)), ps);
-                var pts = UiKit.ChamferPoints(pr, 4f, new[] { "br" });
-                ci.DrawColoredPolygon(pts, fill);
-                plateFrame.Clear();
-                plateFrame.AddRange(pts);
-                plateFrame.Add(pts[0]);
-                ci.DrawPolyline(plateFrame, edge, 1f);
-                var c = size * 0.5f;
-                var d = new Vector2(1f, -1f).normalized;
-                var n = new Vector2(1f, 1f).normalized;
-                const float k = 1.25f;
-                var a = c - d * 7f * k;
-                var e = c + d * 6f * k;
-                pencilBody[0] = a + n * 2.2f * k;
-                pencilBody[1] = e + n * 2.2f * k;
-                pencilBody[2] = e - n * 2.2f * k;
-                pencilBody[3] = a - n * 2.2f * k;
-                ci.DrawColoredPolygon(pencilBody, UiKit.TEXT);
-                pencilTip[0] = a + n * 2.2f * k;
-                pencilTip[1] = a - n * 2.2f * k;
-                pencilTip[2] = a - d * 4f * k;
-                ci.DrawColoredPolygon(pencilTip, UiKit.ACCENT);
-            });
-            b.CustomMinimumSize = new Vector2(56f, 56f);
-            b.Pressed += () => UiKit.Play("ui_click", -4.0);
-            return b;
-        }
-
         /// <summary>
-        /// _build_bottom_bar: "The bar of main buttons bottom-left, as the reference lobby's: WARDROBE and PROFILE, a
-        /// glyph and a caption each with a thin divider between, on a dark translucent strip." (BottomBar: 12 px from
-        /// the left and the bottom, as big as its buttons.) Unity's own: GUNS stands where Godot has PROFILE, whose door is
-        /// the player's own card at the top left.
+        /// _build_bottom_bar: "The bar of main buttons bottom-left [...] a glyph and a caption each with a thin divider between, on a dark
+        /// translucent strip." BottomBar: a low plate with a thin dark edge (LobbyPlaces), its doors all as wide, each a finger high. Unity's
+        /// own: GUNS stands where Godot has PROFILE, whose door is the player's own card at the top left.
         /// </summary>
         void BuildBottomBar(VisualElement root)
         {
+            const float over = (UiKit.TOUCH_MIN - LobbyPlaces.BAR_H) * 0.5f;
             BottomBar = new UiPanel { name = "BottomBar" };
-            var st = UiKit.Chamfer(UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.7f), 12, 1, new Color(1f, 1f, 1f, 0.14f), 0f, new[] { "tr" });
-            st.ContentMarginLeft = 6f;
-            st.ContentMarginRight = 16f;
-            BottomBar.AddThemeStyleboxOverride("panel", st);
+            BottomBar.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
             BottomBar.style.position = Position.Absolute;
-            BottomBar.style.left = 12f;
-            BottomBar.style.bottom = 12f;
+            BottomBar.style.left = LobbyPlaces.BAR_X;
+            BottomBar.style.bottom = LobbyPlaces.F_BAR - over;
             root.Add(BottomBar);
+            var plate = new Canvas2D { name = "BottomPlate", pickingMode = PickingMode.Ignore };
+            plate.Draw += DrawBottomPlate;
+            UiKit.Anchor(plate, 0f, 0f, 1f, 1f, 0f, over, 0f, -over);
+            BottomBar.Add(plate);
             var row = new UiBox(false) { name = "BottomRow" };
-            row.Separation = 4;
+            row.Separation = 0;
             BottomBar.Add(row);
             row.AddChild(BarButton("WARDROBE", "v_wardrobe", "BundlesButton", OpenWardrobe));
-            var line = new UiColorRect { Color = new Color(1f, 1f, 1f, 0.22f) };
-            line.pickingMode = PickingMode.Ignore;
-            UiLayout.SetCustomMinimumSize(line, new Vector2(1f, 26f));
-            UiLayout.SetSizeFlagsVertical(line, UiLayout.SIZE_SHRINK_CENTER);
-            row.AddChild(line);
             row.AddChild(BarButton(GunsPage.TITLE, GunsPage.ICON, "GunsButton", OpenGuns));
         }
 
-        /// <summary>_bar_button: a flat button of the bottom bar: its glyph (28 px at most) and caption (bold 22, an
-        /// outline), lit a little while hovered or held, the caption and glyph yellow while held; a tap plays
-        /// "ui_click", then `action`.</summary>
+        static readonly Color BAR_PLATE = new Color(0.04f, 0.055f, 0.08f, 0.42f), BAR_EDGE = new Color(0f, 0f, 0f, 0.75f);
+
+        static void DrawBottomPlate(ICanvas2D ci)
+        {
+            var s = ci.Size;
+            ci.DrawRect(new Rect(Vector2.zero, s), BAR_PLATE);
+            ci.DrawRect(new Rect(0.5f, 0.5f, s.x - 1f, s.y - 1f), BAR_EDGE, false, 1f);
+            for (float x = LobbyPlaces.BAR_DOOR; x < s.x - 1f; x += LobbyPlaces.BAR_DOOR)
+                ci.DrawRect(new Rect(x - 1f, s.y * 0.5f - 6f, 2f, 12f), UiColor.WithAlpha(UiKit.TEXT, 0.35f));
+        }
+
+        /// <summary>_bar_button: a flat button of the bottom bar, BAR_DOOR wide: its glyph (30 px at most) and caption in its middle, lit a
+        /// little while hovered or held, the caption and glyph in the accent while held; a tap plays "ui_click", then `action`.</summary>
         static UiButton BarButton(string text, string iconName, string nodeName, Action action)
         {
             var b = new UiButton { name = nodeName };
             b.focusable = false;
-            b.CustomMinimumSize = new Vector2(0f, UiKit.TOUCH_MIN);
+            b.CustomMinimumSize = new Vector2(LobbyPlaces.BAR_DOOR, UiKit.TOUCH_MIN);
             b.text = text;
             b.Icon = UiKit.IconTexture(iconName);
-            b.AddThemeConstantOverride("icon_max_width", 28);     // (not expanded: its width counts in the button's)
+            b.AddThemeConstantOverride("icon_max_width", 30);     // (not expanded: its width counts in the button's)
             b.AddThemeConstantOverride("h_separation", 10);
             b.AddThemeFontOverride("bold");
-            b.AddThemeFontSizeOverride(22);
-            var flat = UiKit.Box(new Color(0f, 0f, 0f, 0f), 0, 0, Color.clear, 0f);
-            flat.ContentMarginLeft = 16f;
-            flat.ContentMarginRight = 16f;
-            var lit = UiKit.Box(new Color(1f, 1f, 1f, 0.08f), 0, 0, Color.clear, 0f);
-            lit.ContentMarginLeft = 16f;
-            lit.ContentMarginRight = 16f;
-            b.AddThemeStyleboxOverride("normal", flat);
-            b.AddThemeStyleboxOverride("focus", flat);
-            b.AddThemeStyleboxOverride("hover", lit);
-            b.AddThemeStyleboxOverride("pressed", lit);
-            b.AddThemeStyleboxOverride("hover_pressed", lit);
+            b.AddThemeFontSizeOverride(LobbyPlaces.BAR_SIZE);
+            foreach (var st in UiButton.STYLE_NAMES)
+                b.AddThemeStyleboxOverride(st, new StyleBoxEmpty());
             b.AddThemeColorOverride("font_color", UiKit.TEXT);
             b.AddThemeColorOverride("font_hover_color", UiKit.TEXT);
             b.AddThemeColorOverride("font_pressed_color", UiKit.ACCENT);
             b.AddThemeColorOverride("font_hover_pressed_color", UiKit.ACCENT);
-            b.AddThemeConstantOverride("outline_size", 3);
-            b.AddThemeColorOverride("font_outline_color", new Color(0f, 0f, 0f, 0.5f));
             b.AddThemeColorOverride("icon_normal_color", UiKit.TEXT);
             b.AddThemeColorOverride("icon_hover_color", UiKit.TEXT);
             b.AddThemeColorOverride("icon_pressed_color", UiKit.ACCENT);

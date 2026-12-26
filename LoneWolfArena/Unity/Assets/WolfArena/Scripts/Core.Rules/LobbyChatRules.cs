@@ -10,8 +10,8 @@ namespace WolfArena.Core.Rules
     /// <summary>lobby.gd's chat strip over the bottom bar and ADD on the right edge: their sizes, lines and choices.</summary>
     public static class LobbyChatRules
     {
-        /// <summary>CHAT_W: "The chat strip's full width".</summary>
-        public const float CHAT_W = 470f;
+        /// <summary>CHAT_W: "The chat strip's full width" (Godot: 470).</summary>
+        public const float CHAT_W = 390f;
 
         /// <summary>VOICE_PLACE_LEFT: "the room it leaves in the line-up for the voice's mic / speaker pill beside the
         /// hero's plate under his feet (half the pill's width and a gap)" at least.</summary>
@@ -20,17 +20,14 @@ namespace WolfArena.Core.Rules
         /// <summary>chat_strip_width's narrowest strip (clampf(..., 180, CHAT_W)).</summary>
         public const float MIN_W = 180f;
 
-        /// <summary>The strip's left edge and its gap below to the bottom bar (offset_left 12; offset_bottom
-        /// -12 - TOUCH_MIN - 8: 12 px from the screen's bottom, the bar's TOUCH_MIN and 8 px over it).</summary>
-        public const float LEFT = 12f;
-        public const float BAR_GAP = 8f;
-
-        /// <summary>The icon square (52 x 44, centred), the ticker's left edge (62) and how much narrower than the strip
-        /// the ticker is (CHAT_W - 66).</summary>
-        public const float ICON_W = 52f;
-        public const float ICON_H = 44f;
-        public const float TICKER_X = 62f;
-        public const float TICKER_TRIM = 66f;
+        /// <summary>The strip's left edge and its button's lower edge over the screen's foot (Godot: 12, and 8 px over the bar); its sign's
+        /// place in it (Godot: 52 x 44), where the line begins and how much narrower than the strip it is.</summary>
+        public const float LEFT = 8f;
+        public const float FOOT = 75f;
+        public const float ICON_W = 50f;
+        public const float ICON_H = 36f;
+        public const float TICKER_X = 70f;
+        public const float TICKER_TRIM = 74f;
 
         /// <summary>_process's _chat_t: the ticker follows the newest message twice a second.</summary>
         public const double REFRESH_S = 0.5;
@@ -38,59 +35,18 @@ namespace WolfArena.Core.Rules
         /// <summary>NetChat.first_words(text, 40): a message's first words on the ticker.</summary>
         public const int FIRST_WORDS = 40;
 
-        /// <summary>The ticker of a player with no friend yet; the strip does what ADD does then. (Not as Godot's: its line asked
-        /// him to chat with a friend he has not got.)</summary>
-        public const string NO_FRIEND = "BRING A FRIEND";
-
-        /// <summary>With a friend and no message yet: FRIENDS before the line.</summary>
-        public const string FRIENDS = "FRIENDS";
-        public const string FIRST_LINE = "TAP TO CHAT WITH A FRIEND";
-
-        /// <summary>Not in Godot: the small coloured word before the line says whose chat it is (TEAM, ROOM, the friend's name),
-        /// where Godot has "[TEAM] " in the line itself: its size, the gap after it, its widest.</summary>
-        public const int TAG_SIZE = 14;
-        public const float TAG_GAP = 8f;
-        public const float TAG_MAX = 130f;
-
-        /// <summary>Not in Godot: a new line comes in from the right in so long (s), quick first.</summary>
-        public const double SLIDE_S = 0.25;
-
-        /// <summary>How far right of its place a line that came `t` seconds ago stands, `width` wide.</summary>
-        public static float SlideX(double t, float width)
-        {
-            double left = 1.0 - Math.Min(Math.Max(t / SLIDE_S, 0.0), 1.0);
-            return (float)(width * left * left * left);
-        }
-
         /// <summary>add_route's answers: FRIENDS on PLAYERS (alone, in a room, or with the social panel's arrow hidden),
         /// the social panel's FRIENDS (a group's leader invites), the TEAM panel (a member, who cannot invite).</summary>
         public const string ROUTE_PLAYERS = "players";
         public const string ROUTE_INVITE = "invite";
         public const string ROUTE_TEAM = "team";
 
-        /// <summary>The dock at the right edge (not as Godot, where ADD and the social panel's arrow were two small marks far from each
-        /// other): one plate, DOCK_TOP from the edge's middle, ADD its upper half and the arrow its lower one.</summary>
-        public const float DOCK_W = 80f;
-        public const float DOCK_TOP = -60f;
-        public const float DOCK_HALF = 90f;
-
-        /// <summary>Over it the friends who are online, this many at most: their pictures' side, and how far one stands over the
-        /// other.</summary>
-        public const int FACES = 3;
-        public const float FACE = 54f;
-        public const float FACE_STEP = 62f;
-
-        /// <summary>ADD's place, the dock's upper half (Godot: 70 x 70, offsets -84 / -10 / -14 / 60 from the right edge's middle), its
-        /// glyph's middle and size (Godot 22 down, 36 px) and its caption's baseline (Godot 60 down, heavy 18, outline 4).</summary>
-        public const float ADD_LEFT = -DOCK_W;
-        public const float ADD_TOP = DOCK_TOP;
-        public const float ADD_RIGHT = 0f;
-        public const float ADD_BOTTOM = DOCK_TOP + DOCK_HALF;
-        public const float ADD_ICON_Y = 33f;
-        public const float ADD_ICON = 36f;
-        public const float ADD_CAPTION_Y = 74f;
+        /// <summary>ADD's glyph (its middle, its size) and its caption (its middle, its size) in its place at the right edge (Godot: 22 down,
+        /// 36 px; 60 down, heavy 18).</summary>
+        public const float ADD_ICON_Y = 26f;
+        public const float ADD_ICON = 26f;
+        public const float ADD_CAPTION_Y = 52f;
         public const int ADD_CAPTION_SIZE = 18;
-        public const int ADD_CAPTION_OUTLINE = 4;
         public const string ADD_CAPTION = "ADD";
 
         /// <summary>
@@ -110,15 +66,11 @@ namespace WolfArena.Core.Rules
             return Math.Min(Math.Max((float)Math.Floor(free), MIN_W), CHAT_W);
         }
 
-        /// <summary>A friend's newest message (`words`: its first words) after his name: his own as it is, "YOU: " before one of this
-        /// player's.</summary>
-        public static string FriendLine(bool mine, string words) => mine ? "YOU: " + words : words;
+        /// <summary>The line of a friend's newest message (`words`: its first words), or of one this player sent him.</summary>
+        public static string FriendLine(bool mine, string name, string words) => "[FRIEND] " + (mine ? "YOU" : name) + ": " + words;
 
-        /// <summary>In a team (or a custom room) with no line yet (`tag` TEAM or ROOM: LobbyNet.group_title).</summary>
-        public static string GroupInvite(string tag) => "TAP TO CHAT WITH YOUR " + tag;
-
-        /// <summary>In a team (or a custom room): its newest line.</summary>
-        public static string GroupLine(string who, string words) => who + ": " + words;
+        /// <summary>The line of the newest message in a team (or a custom room), `tag` TEAM or ROOM (LobbyNet.group_title).</summary>
+        public static string GroupLine(string tag, string who, string words) => "[" + tag + "] " + who + ": " + words;
 
         /// <summary>The unread badge's number: mini(n, 9) (none drawn at 0).</summary>
         public static long Badge(long unread) => Math.Min(unread, 9L);

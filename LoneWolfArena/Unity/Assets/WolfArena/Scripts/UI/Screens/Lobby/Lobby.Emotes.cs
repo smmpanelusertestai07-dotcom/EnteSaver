@@ -1,5 +1,6 @@
-// The emotes in the lobby (Unity only): a small button beside the own man's feet; a tap opens the wheel beside him (the
-// same eight fields as in a match), a tap on a field plays that one on him, a tap beside it or back closes it. The figures
+// The emotes in the lobby (Unity only): while friends stand beside him a small button beside the own man's feet, alone a long touch on
+// him (App's LobbyEntry); it opens the wheel beside him (the same eight fields as in a match), a tap on a field plays that one on him,
+// a tap beside it or back closes it. The figures
 // are the stage's (IEmoteStage, App's LobbyStage.Emotes.cs); without such a stage there is no button. What a friend of the
 // group makes is shown on his figure (ShowEmote). Allocates nothing in a frame.
 using System;
@@ -43,7 +44,7 @@ namespace WolfArena.UI
         bool emoteSlides, emotePulled;
         Vector2 emoteAt = new Vector2(float.NaN, 0f);
 
-        /// <summary>Each frame, after the plates: the button beside his feet, away while he is covered.</summary>
+        /// <summary>Each frame, after the plates: the button beside his feet, there in a row with friends, away while he is covered.</summary>
         void LayTheEmotes(double delta)
         {
             if (!(Lineup is IEmoteStage) || MainUi == null || panel == null)
@@ -71,8 +72,9 @@ namespace WolfArena.UI
                 EmoteButton.style.width = EmoteButton.style.height = EMOTE_BUTTON;
                 MainUi.Add(EmoteButton);
             }
-            if (UiLayout.IsVisible(EmoteButton) != on)
-                UiLayout.SetVisible(EmoteButton, on);
+            bool seen = on && lineupOn;
+            if (UiLayout.IsVisible(EmoteButton) != seen)
+                UiLayout.SetVisible(EmoteButton, seen);
             if (!on)
             {
                 EmoteGone(emoteFinger);

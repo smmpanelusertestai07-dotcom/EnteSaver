@@ -28,7 +28,7 @@ namespace WolfArena.UI.Tests
             LobbyHooks.ResetForTests();
             CupsHooks.ResetForTests();
             RoomsHooks.ResetForTests();
-            LobbyHooks.Today = LobbyHooks.Doors = true;         // (the app's)
+            LobbyHooks.Doors = true;            // (the app's)
             CupsHooks.Link = cups = new FakeCupsLink();
             GameScenes.SceneIn = null;
             GameScenes.PendingNotice = null;
@@ -94,56 +94,46 @@ namespace WolfArena.UI.Tests
             Assert.That(view.Q("LobbyDoors"), Is.Null);
         }
 
+        /// Rows under each other at the left, each as long as its word; without cups ROOMS stands in CUPS' place.
         [Test]
-        public void TheyStandUnderTheTodayCardAndRoomsHasTheWholeCardWithoutCups([Values(true, false)] bool today, [Values(true, false)] bool on)
+        public void TheyStandUnderEachOtherAndRoomsAloneWithoutCups([Values(true, false)] bool on)
         {
-            LobbyHooks.Today = today;
             cups.On = on;
             using var window = new GodotWindow(fonts, 1280, 720);
             Lobby view = window.Show(Make());
             window.LayOut();
-            Rect card = view.Doors.worldBound;
-            Assert.That((card.x, card.y, card.width, card.height), Is.EqualTo((11f, today ? 202f : 72f, 287f, 60f)));
+            const float over = (UiKit.TOUCH_MIN - LobbyPlaces.DOOR_H) * 0.5f;
             Assert.That(Seen(view.Doors.Cups), Is.EqualTo(on));
-            Rect rooms = view.Doors.Rooms.worldBound;
-            Assert.That((rooms.x, rooms.xMax), Is.EqualTo((on ? 155f : 11f, 298f)));
+            Rect rooms = view.Doors.Rooms.worldBound, first = on ? view.Doors.Cups.worldBound : rooms;
+            Assert.That((first.x, first.y + over), Is.EqualTo((LobbyPlaces.DOORS_X, LobbyPlaces.DOORS_Y)));
+            Assert.That(first.y + over, Is.GreaterThan(LobbyPlaces.STRIP_H), "under the player's strip");
+            Assert.That(first.height, Is.EqualTo(UiKit.TOUCH_MIN), "a finger high");
             if (on)
-                Assert.That((view.Doors.Cups.worldBound.x, view.Doors.Cups.worldBound.xMax), Is.EqualTo((11f, 155f)), "side by side");
+                Assert.That((rooms.x, rooms.y), Is.EqualTo((first.x, first.y + LobbyPlaces.DOOR_STEP)));
+            foreach ((UiButton door, string word) in new[] { (view.Doors.Cups, CupsRules.TITLE), (view.Doors.Rooms, LobbyDoors.ROOMS) })
+                if (Seen(door))
+                    Assert.That(door.worldBound.width, Is.EqualTo(LobbyPlaces.DOOR_WORD + UiKit.StringWidth("bold", word, LobbyPlaces.DOOR_SIZE) + LobbyPlaces.DOOR_END).Within(1f), word);
             cups.On = !on;
             view.Doors.Follow();
             Assert.That(UiLayout.IsVisible(view.Doors.Cups), Is.EqualTo(!on), "the server's word may come later");
         }
 
-        /// Under CUPS: when his own cup begins, else that one can sign up, else when the next one begins; a cup with an entry counts only where
-        /// the game shows it.
+        /// The mark on CUPS has a reason: a sign-up is open, or his own cup begins soon or runs; a cup with an entry counts only where the
+        /// game shows it.
         [Test]
-        public void ItSaysWhenTheNextCupBeginsOrThatOneCanSignUp()
+        public void TheMarkStandsWhileThereIsSomethingToDo()
         {
             long now = START - HOUR;
-            (string, bool) Line(bool paid, params CupCard[] list) => LobbyDoors.CupLine(new List<CupCard>(list), paid, now);
-            Assert.That(LobbyDoors.CupLine(null, true, now), Is.EqualTo(("", false)), "nothing is known yet");
-            Assert.That(Line(true), Is.EqualTo((LobbyDoors.NO_CUP, false)));
-            Assert.That(Line(true, Cup("sign", START)), Is.EqualTo(("SIGN UP OPEN", true)));
-            Assert.That(Line(false, Cup("sign", START, "", 20)), Is.EqualTo((LobbyDoors.NO_CUP, false)), "a cup with an entry is not shown there");
-            Assert.That(Line(true, Cup("sign", START, "", 20)), Is.EqualTo(("SIGN UP OPEN", true)));
-            Assert.That(Line(false, Cup("sign", START + HOUR), Cup("sign", START + 2 * HOUR, "in", 20), Cup("sign", START, "in")), Is.EqualTo(("TODAY 8:00 PM", false)), "his own first");
-            Assert.That(Line(true, Cup("run", START - DAY, "in")), Is.EqualTo(("RUNNING", false)));
-            Assert.That(Line(true, Cup("set", START + DAY), Cup("check", START + HOUR)), Is.EqualTo(("TODAY 9:00 PM", false)), "the next one");
-            Assert.That(Line(true, Cup("run", START - HOUR), Cup("paid", START - DAY), Cup("off", START)), Is.EqualTo((LobbyDoors.NO_CUP, false)));
-            Assert.That(LobbyDoors.When(START, START - DAY), Is.EqualTo("SUN 8:00 PM"));
-            Assert.That(LobbyDoors.When(START, START - 5 * DAY), Is.EqualTo("SUN 8:00 PM"));
-            Assert.That(LobbyDoors.When(START, START - 8 * DAY), Is.EqualTo("SUN 27 DEC"));
-        }
-
-        [Test]
-        public void ItsWordsFitTheirDoor()
-        {
-            const float ROOM = 144f - 45f - 4f;
-            foreach (string line in new[] { "SIGN UP OPEN", "TODAY 10:00 PM", "WED 10:00 PM", "WED 28 MAR", "RUNNING", "MATCHES OVER", "STARTS SOON", LobbyDoors.NO_CUP,
-                LobbyDoors.WITH_FRIENDS, "888 OPEN" })
-                Assert.That(UiKit.StringWidth("heavy", line, 17), Is.LessThanOrEqualTo(ROOM), line);
-            foreach (string word in new[] { CupsRules.TITLE, LobbyDoors.ROOMS })
-                Assert.That(UiKit.StringWidth("bold", word, 22), Is.LessThanOrEqualTo(ROOM), word);
+            bool Mark(bool paid, params CupCard[] list) => LobbyDoors.Mark(new List<CupCard>(list), paid, now);
+            Assert.That(LobbyDoors.Mark(null, true, now), Is.False, "nothing is known yet");
+            Assert.That(Mark(true), Is.False);
+            Assert.That(Mark(true, Cup("sign", START)), Is.True);
+            Assert.That(Mark(false, Cup("sign", START, "", 20)), Is.False, "a cup with an entry is not shown there");
+            Assert.That(Mark(true, Cup("sign", START, "", 20)), Is.True);
+            Assert.That(Mark(false, Cup("sign", START, "in")), Is.False, "his own begins in an hour");
+            Assert.That(LobbyDoors.Mark(new List<CupCard> { Cup("sign", START, "in") }, false, START - LobbyDoors.SOON_MS + 1000), Is.True, "soon");
+            Assert.That(Mark(true, Cup("run", START - DAY, "in")), Is.True, "it runs");
+            Assert.That(Mark(true, Cup("set", START + DAY), Cup("run", START - HOUR), Cup("paid", START - DAY), Cup("off", START)), Is.False);
         }
 
         /// Once when the lobby opens and then once a minute, while the card is seen; an answer that did not come is asked for again sooner.
@@ -153,7 +143,7 @@ namespace WolfArena.UI.Tests
             int Asked() => cups.Asked.Count(a => a == "list");
             LobbyDoors doors = Make().Doors;
             Assert.That(Asked(), Is.EqualTo(1), "when the lobby opens");
-            Assert.That(doors.Lines.cups, Is.EqualTo("TODAY 8:00 PM"), "he is in the EVENING CUP");
+            bool marked = doors.Marked;
             for (int i = 0; i < 118; i++)
             {
                 clock.Ms += 500;
@@ -170,39 +160,12 @@ namespace WolfArena.UI.Tests
             cups.ListSaid = FakeCupsLink.No("net");
             doors.Stand(true);
             Assert.That(Asked(), Is.EqualTo(3), "and at once when it is back");
-            Assert.That(doors.Lines.cups, Is.EqualTo("TODAY 8:00 PM"), "what was known stays");
+            Assert.That(doors.Marked, Is.EqualTo(marked), "what was known stays");
             clock.Ms += LobbyDoors.RETRY_MS;
             doors.Follow();
             Assert.That(Asked(), Is.EqualTo(4));
             cups.ListSaid = FakeCupsLink.Cups("list");
-            Lobby next = Make();
-            Assert.That(next.Doors.Lines.cups, Is.EqualTo("TODAY 8:00 PM"), "the next lobby");
-        }
-
-        /// The rooms are never asked for: the number a page with the live list showed stays for a minute after it is closed.
-        [Test]
-        public void RoomsSaysHowManyAreOpenAfterAPageHasSeenThem()
-        {
-            var rooms = new FakeRoomsLink();
-            RoomsHooks.Link = rooms;
-            for (int i = 0; i < 3; i++)
-                rooms.Listed.Add(new GDict { ["id"] = "host" + i, ["code"] = "10000" + i, ["size"] = 1L, ["filled"] = i < 2 ? 1L : 2L, ["total"] = 2L, ["sv"] = 9L });
-            Lobby view = Make();
-            LobbyDoors doors = view.Doors;
-            Assert.That(doors.Lines.rooms, Is.EqualTo(LobbyDoors.WITH_FRIENDS));
-            view.Dialogs.SelectMode();
-            UiLayout.SetMeta(view.Dialogs.Modal, "rooms_live", true);       // (RoomsHost, on its first step)
-            doors.Follow();
-            Assert.That(doors.Lines.rooms, Is.EqualTo("2 OPEN"), "two with a free place");
-            view.Dialogs.CloseModal();
-            rooms.Listed.Clear();                                           // (the list is heard no more)
-            clock.Ms += LobbyDoors.SEEN_MS;
-            doors.Follow();
-            Assert.That(doors.Lines.rooms, Is.EqualTo("2 OPEN"));
-            clock.Ms += 1000;
-            doors.Follow();
-            Assert.That(doors.Lines.rooms, Is.EqualTo(LobbyDoors.WITH_FRIENDS));
-            Assert.That(rooms.Calls, Is.Empty);
+            Assert.That(Make().Doors.Marked, Is.EqualTo(marked), "the next lobby");
         }
 
         [Test]

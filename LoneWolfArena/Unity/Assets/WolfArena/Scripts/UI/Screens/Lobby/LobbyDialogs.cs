@@ -632,8 +632,8 @@ namespace WolfArena.UI
                 new Color(1f, 1f, 1f, 0.12f), 10f, new[] { "tl" }));
             UiLayout.SetMouseFilter(panel, UiLayout.MOUSE_FILTER_STOP);
             panel.style.position = Position.Absolute;
-            panel.style.right = Length.Percent(100f - LobbyRules.FOOT_RIGHT * 100f);
-            panel.style.bottom = LobbyRules.FOOT_GAP + LobbyRules.FOOT_H + 6f;
+            panel.style.right = LobbyPlaces.R_MODE;
+            panel.style.bottom = LobbyPlaces.F_MODE + LobbyPlaces.MODE_H + 6f;
             panel.style.width = 418f;
             holder.Add(panel);
             var v = new UiBox(true) { name = "SizeBoxRows" };

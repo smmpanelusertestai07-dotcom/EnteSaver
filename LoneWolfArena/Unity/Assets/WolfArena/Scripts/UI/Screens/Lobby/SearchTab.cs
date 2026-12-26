@@ -16,25 +16,22 @@ namespace WolfArena.UI
     /// (Lobby.search_tab) and shows or hides it from what is searching (Lobby.search_kind); the tab itself only draws
     /// and counts." Round 8: "a yellow plate (UI.ACCENT) with dark text, the X in a darker square; the lobby music is
     /// ducked MUSIC_DUCK_DB while it searches, and match_found plays when the search hands over to the match
-    /// (Cloud.session_started while the tab is shown)." New here: when somebody is found the tab says so for a moment (Found): OPPONENT
-    /// FOUND, the clock stands, no X any more, the plate flashes from cream to teal and the phone buzzes. Node names: SearchTab,
-    /// SearchLine, SearchTimer, SearchPlayers, SearchCancel, SearchFlash. Its frame (Step: the drop, the flash) and its texts allocate
-    /// nothing but a new second's or count's words.
+    /// (Cloud.session_started while the tab is shown)." Here the X is bare strokes. Node names: SearchTab, SearchLine, SearchTimer,
+    /// SearchPlayers, SearchCancel. Its frame (Step: the drop) and its texts allocate nothing but a new second's or count's words.
     /// </summary>
     public sealed class SearchTab : UiPanel
     {
-        /// <summary>TAB_W: the tab's width; DROP_S: "the slide down from the top edge" (from DROP_FROM); MUSIC_DUCK_DB.</summary>
-        public const float TAB_W = 340f;
+        /// <summary>TAB_W: the tab's width (Godot: 340); DROP_S: "the slide down from the top edge" (from DROP_FROM); MUSIC_DUCK_DB.</summary>
+        public const float TAB_W = 300f;
         public const double DROP_S = 0.22;
         public const float DROP_FROM = -120f;
         public const double MUSIC_DUCK_DB = -6.0;
 
-        /// <summary>The moment somebody is found: the plate is cream and teal again after FLASH_S, and the lobby is seen with it for FOUND_S at
-        /// the most, then the match's page comes (Lobby.LoadMatch: the match loads meanwhile).</summary>
-        public const double FLASH_S = 0.25, FOUND_S = 0.45;
+        /// <summary>The line's size (Godot: 15), and the clock's (Godot: 38).</summary>
+        public const int LINE_SIZE = 17, TIMER_SIZE = 34;
 
-        /// <summary>The line's size (Godot: 15), and the found word's.</summary>
-        public const int LINE_SIZE = 17, FOUND_SIZE = 26;
+        /// <summary>The X: half its side, its strokes, its middle from the plate's right end.</summary>
+        const float X_HALF = 12f, X_STROKE = 4f, X_IN = 26f;
 
         /// <summary>INK_DARK: the words on the yellow plate.</summary>
         public static readonly Color INK_DARK = new Color(0.07f, 0.06f, 0.05f);
@@ -52,8 +49,6 @@ namespace WolfArena.UI
 
         string status = "";         // the caller's own line ("" = SEARCHING FOR PLAYERS)
         bool shown;
-        UiPanel flash;              // the cream plate over the teal one (null: never found anybody yet)
-        double flashT = -1.0;       // its time (below 0: none runs)
         double dropT = -1.0;        // the drop's time (below 0: none running)
         long timerShown = -1;       // the whole seconds Timer shows
         int foundShown = -1, neededShown = -1;
@@ -64,11 +59,11 @@ namespace WolfArena.UI
             name = "SearchTab";
             UiLayout.SetVisible(this, false);
             UiLayout.SetMouseFilter(this, UiLayout.MOUSE_FILTER_STOP);
-            // PRESET_CENTER_TOP, -TAB_W / 2 .. TAB_W / 2, offset_top 0, growing down (Lobby.PlaceTopTabs moves it beside the man's head)
+            // PRESET_CENTER_TOP, -TAB_W / 2 .. TAB_W / 2, offset_top 0, growing down (Lobby.PlaceTopTabs moves it clear of the wallets)
             UiKit.Anchor(this, 0.5f, 0f, 0.5f, 0f, -TAB_W * 0.5f, 0f, TAB_W * 0.5f, 0f);
             style.bottom = StyleKeyword.Auto;
             style.marginBottom = StyleKeyword.Null;
-            AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiKit.ACCENT, 14, 2, UiKit.ACCENT_EDGE, 10f, new[] { "bl", "br" }));
+            AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiKit.ACCENT, 12, 0, Color.clear, 6f, new[] { "tl", "br" }));
             var row = new UiBox(false) { name = "SearchRow", pickingMode = PickingMode.Ignore };
             row.Separation = 10;
             AddChild(row);
@@ -78,18 +73,26 @@ namespace WolfArena.UI
             row.AddChild(col);
             Line = CentredLabel("", LINE_SIZE, INK_DARK, "heavy", "SearchLine");
             col.AddChild(Line);
-            Timer = CentredLabel("0:00", 38, INK_DARK, "heavy", "SearchTimer");
+            Timer = CentredLabel("0:00", TIMER_SIZE, INK_DARK, "heavy", "SearchTimer");
             col.AddChild(Timer);
             Players = CentredLabel("", 15, UiColor.WithAlpha(INK_DARK, 0.75f), "bold", "SearchPlayers");
             UiLayout.SetVisible(Players, false);
             col.AddChild(Players);
-            Cancel = UiKit.CloseButton(UiKit.TOUCH_MIN);
-            Cancel.name = "SearchCancel";
-            // (the X in a darker square on the yellow plate)
-            Cancel.AddThemeStyleboxOverride("normal", UiKit.Box(new Color(0.1f, 0.085f, 0.05f, 0.92f), 4, 0, Color.clear, 0f));
-            Cancel.AddThemeStyleboxOverride("hover", UiKit.Box(new Color(0.18f, 0.15f, 0.09f, 0.95f), 4, 0, Color.clear, 0f));
+            Cancel = new UiButton { name = "SearchCancel", focusable = false, CustomMinimumSize = new Vector2(UiKit.TOUCH_MIN, UiKit.TOUCH_MIN) };
+            foreach (string st in UiButton.STYLE_NAMES)
+                Cancel.AddThemeStyleboxOverride(st, new StyleBoxEmpty());
+            var cross = new Canvas2D { name = "SearchCancelDraw", pickingMode = PickingMode.Ignore };
+            cross.Draw += ci =>
+            {
+                var c = new Vector2(ci.Size.x - X_IN, ci.Size.y * 0.5f);
+                Color col = Cancel.IsPressed() ? UiColor.WithAlpha(INK_DARK, 0.5f) : INK_DARK;
+                ci.DrawLine(c - new Vector2(X_HALF, X_HALF), c + new Vector2(X_HALF, X_HALF), col, X_STROKE);
+                ci.DrawLine(c + new Vector2(-X_HALF, X_HALF), c + new Vector2(X_HALF, -X_HALF), col, X_STROKE);
+            };
+            Cancel.Add(cross);
+            Cancel.Pressed += () => UiKit.Play("ui_back", -4.0);
             UiLayout.SetSizeFlagsVertical(Cancel, UiLayout.SIZE_SHRINK_CENTER);
-            Cancel.Pressed += () => OnCancel?.Invoke();     // (null from the frame somebody is found)
+            Cancel.Pressed += () => OnCancel?.Invoke();
             row.AddChild(Cancel);
             RegisterCallback<DetachFromPanelEvent>(_ => Exit());
         }
@@ -147,65 +150,11 @@ namespace WolfArena.UI
                 return false;
             shown = false;
             OnCancel = null;
-            if (IsFound)
-            {
-                IsFound = false;
-                Line.style.fontSize = LINE_SIZE;
-                EndFlash();
-            }
             dropT = -1.0;
             style.marginTop = 0f;
             UiLayout.SetVisible(this, false);
             Audio?.DuckMusic(0.0);
             return true;
-        }
-
-        /// <summary>Whether somebody is found and the tab says so (Found), until it goes.</summary>
-        public bool IsFound { get; private set; }
-
-        /// <summary>
-        /// The search the player looks at has found somebody, `team` a DUO's or SQUAD's: from this frame the tab says so (OPPONENT FOUND, or
-        /// MATCH FOUND), the time stands, the X is gone and does nothing any more, the plate is cream and turns teal again (not with the
-        /// phone's animations off), and the phone buzzes if its lobby switch is on. Whoever shows the tab keeps it for FOUND_S at the most.
-        /// False (and nothing happens) when the tab does not show.
-        /// </summary>
-        public bool Found(bool team)
-        {
-            if (!shown || IsFound)
-                return false;
-            IsFound = true;
-            OnCancel = null;
-            UiLayout.SetVisible(Cancel, false);
-            UiLayout.SetVisible(Players, false);
-            foundShown = neededShown = -1;          // (the next search's count is written again)
-            Line.style.fontSize = FOUND_SIZE;
-            Line.text = team ? LobbyRules.MATCH_FOUND : LobbyRules.OPPONENT_FOUND;
-            PaidInvitePopup.Buzz();
-            if (!CalmMotion.Calm)
-                Flash();
-            return true;
-        }
-
-        // the same plate in cream, over the teal one and under the words
-        void Flash()
-        {
-            if (flash == null)
-            {
-                flash = new UiPanel { name = "SearchFlash", pickingMode = PickingMode.Ignore };
-                flash.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiKit.TEXT, 14, 0, Color.clear, 0f, new[] { "bl", "br" }));
-                UiKit.FullRect(flash);
-                Insert(0, flash);
-            }
-            UiLayout.SetVisible(flash, true);
-            flash.style.opacity = 1f;
-            flashT = 0.0;
-        }
-
-        void EndFlash()
-        {
-            flashT = -1.0;
-            if (flash != null)
-                UiLayout.SetVisible(flash, false);
         }
 
         /// <summary>_on_found: "The search handed over to its match (the session started while the tab is shown):
@@ -266,17 +215,9 @@ namespace WolfArena.UI
         }
 
         /// <summary>The drop's tween (create_tween: offset_top from DROP_FROM to 0 over DROP_S, TRANS_CUBIC EASE_OUT),
-        /// stepped once a frame by the lobby after its own frame code, as Godot's tweens run; and the found plate's flash.</summary>
+        /// stepped once a frame by the lobby after its own frame code, as Godot's tweens run.</summary>
         public void Step(double delta)
         {
-            if (flashT >= 0.0)
-            {
-                flashT += delta;
-                if (flashT < FLASH_S)
-                    flash.style.opacity = (float)(1.0 - flashT / FLASH_S);
-                else
-                    EndFlash();
-            }
             if (dropT < 0.0)
                 return;
             dropT += delta;

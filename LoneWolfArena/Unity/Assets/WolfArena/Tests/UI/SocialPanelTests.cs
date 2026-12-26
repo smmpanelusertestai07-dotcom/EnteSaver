@@ -115,8 +115,9 @@ namespace WolfArena.UI.Tests
         {
             var arrow = Find<UiButton>("SocialArrow");
             Assert.That(arrow, Is.Not.Null, "the arrow at the right edge");
-            Assert.That(arrow.text, Is.EqualTo("<"));
-            Assert.That(arrow.GetThemeColor("font_color"), Is.EqualTo(UiKit.TEXT), "quiet: teal is PLAY's");
+            var ci = new RecordingCanvas { Size = new Vector2(LobbyPlaces.DOCK_W, UiKit.TOUCH_MIN) };
+            arrow.Q<Canvas2D>("SocialArrowDraw").DrawTo(ci);
+            Assert.That(ci.Calls.TrueForAll(c => c.Op == "draw_line" && (Color)c["color"] == UiKit.TEXT) && ci.Calls.Count == 2, Is.True, "two white strokes");
             social.Process(0.016);
             Assert.That(UiLayout.IsVisible(arrow), Is.True);
             kit.Link.Room = true;
@@ -352,55 +353,19 @@ namespace WolfArena.UI.Tests
             }
         }
 
-        // ---------------------------------------------------------------- the friends who are online, over the arrow (not in Godot)
-
-        string Faces()
-        {
-            social.Process(0.016);
-            var ids = new List<string>();
-            for (int i = 0; i < LobbyChatRules.FACES; i++)
-                ids.Add(social.Panel.FaceId(i).Length == 0 ? "-" : ((GDict)((GDict)kit.Game.Profile.Get("friends")).Get(social.Panel.FaceId(i))).Get("name", "").ToString());
-            return string.Join(" ", ids);
-        }
-
         [Test]
-        public void OnlineFriends_UpToThreeOverTheArrow_ATapAsksOne()
+        public void Arrow_IsAwayWhileTheTeamBoxLiesOverIt_AndInARoom()
         {
-            foreach (string f in new[] { "dora", "abby", "cleo", "bert", "eva" })
-                Friend(f, f.ToUpperInvariant());
-            Assert.That(Faces(), Is.EqualTo("- - -"), "nobody is online: nothing");
-            kit.Link.Online(Id("dora"), "DORA");
-            kit.Link.Online(Id("abby"), "ABBY");
-            kit.Link.Online(Id("zed"), "ZED");              // (no friend)
-            kit.Link.FirePeers();
-            Assert.That(Faces(), Is.EqualTo("ABBY DORA -"));
-            kit.Link.Online(Id("cleo"), "CLEO");
-            kit.Link.Online(Id("bert"), "BERT");
-            kit.Link.FirePeers();
-            Assert.That(Faces(), Is.EqualTo("ABBY DORA BERT"), "who stands there stays in his place");
-
-            kit.Env.Calls.Clear();
-            Find<UiButton>("OnlineFriend1").EmitPressed();
-            Assert.That(kit.Env.Calls, Is.EqualTo(new[] { "ask DORA" }), "one tap asks him");
-            social.Team.Sent.Ask(Id("dora"), "DORA");
-            Assert.That(Faces(), Is.EqualTo("ABBY DORA BERT"));
-            Find<UiButton>("OnlineFriend1").EmitPressed();
-            Assert.That(kit.Env.Calls.Count, Is.EqualTo(1), "asked: his answer comes, no second question");
-            var ci = new RecordingCanvas { Size = new Vector2(LobbyChatRules.DOCK_W, LobbyChatRules.FACE_STEP) };
-            social.Panel.PaintFace(ci, 1);
-            CanvasCall line = ci.Calls[ci.Calls.Count - 1];
-            Assert.That((Color)line["color"], Is.EqualTo(SocialTexts.ASKED_MARIGOLD));
-            Assert.That(((Rect)line["rect"]).width, Is.EqualTo(LobbyChatRules.FACE), "the line still has its whole length");
-
-            kit.Link.SetGroup("g1", (kit.Link.MyId, "ME"), (Id("dora"), "DORA"));
-            kit.Link.FireGroup();
-            Assert.That(Faces(), Is.EqualTo("ABBY BERT CLEO"), "he is in the team: the next one's turn");
+            var arrow = Find<UiButton>("SocialArrow");
+            social.Process(0.016);
+            Assert.That(UiLayout.IsVisible(arrow), Is.True);
             social.Panel.Covered = true;
-            Assert.That(Faces(), Is.EqualTo("- - -"), "the team-size box lies over the edge");
-            Assert.That(UiLayout.IsVisible(Find<UiButton>("SocialArrow")), Is.False);
+            social.Process(0.016);
+            Assert.That(UiLayout.IsVisible(arrow), Is.False);
             social.Panel.Covered = false;
             kit.Link.Room = true;
-            Assert.That(Faces(), Is.EqualTo("- - -"), "not in a custom room");
+            social.Process(0.016);
+            Assert.That(UiLayout.IsVisible(arrow), Is.False);
         }
 
         // ---------------------------------------------------------------- following the players

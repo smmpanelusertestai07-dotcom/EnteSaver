@@ -45,8 +45,11 @@ namespace WolfArena.UI
             s = owner;
         }
 
-        /// <summary>The right edge's holder: the arrow and the online friends' pictures, clear of a camera cutout (null before Build).</summary>
+        /// <summary>The right edge's holder: the arrow, clear of a camera cutout (null before Build).</summary>
         public VisualElement Edge { get; private set; }
+
+        /// <summary>A window of the lobby lies over the right edge (the team-size box): the arrow is not shown.</summary>
+        public bool Covered { get; set; }
 
         /// <summary>The arrow tab at the right edge (null before Build).</summary>
         public UiButton Arrow { get; private set; }
@@ -74,18 +77,17 @@ namespace WolfArena.UI
         /// GROUP CODE ask's notice (code_asked) is the group's screens'.</summary>
         public void Build(VisualElement root)
         {
-            // (not as Godot, whose arrow hung alone higher up: the lower half of the lobby's dock, LobbyChatRules; the lobby draws its plate)
+            // (not as Godot, whose arrow hung alone higher up: under ADD, on the ground the lobby draws for the two, LobbyPlaces)
             Edge = new VisualElement { name = "SocialEdge", pickingMode = PickingMode.Ignore };
             UiKit.FullRect(Edge);
             root.Add(Edge);
             UiKit.KeepClearOfCutout(Edge);
-            Arrow = new UiButton { name = "SocialArrow", text = "<", focusable = false };
-            UiKit.Anchor(Arrow, 1f, 0.5f, 1f, 0.5f, -LobbyChatRules.DOCK_W, LobbyChatRules.ADD_BOTTOM, 0f,
-                LobbyChatRules.ADD_BOTTOM + LobbyChatRules.DOCK_HALF);
-            Arrow.AddThemeFontOverride("heavy");
-            Arrow.AddThemeFontSizeOverride(32);
-            Arrow.AddThemeColorOverride("font_color", UiKit.TEXT);         // (teal is what goes: PLAY)
-            Arrow.AddThemeColorOverride("font_pressed_color", UiKit.ACCENT);
+            Arrow = new UiButton { name = "SocialArrow", focusable = false };
+            const float top = LobbyPlaces.M_DOCK + LobbyPlaces.ADD_H;
+            UiKit.Anchor(Arrow, 1f, 0.5f, 1f, 0.5f, -LobbyPlaces.R_DOCK - LobbyPlaces.DOCK_W, top, -LobbyPlaces.R_DOCK, top + UiKit.TOUCH_MIN);
+            var sign = new Canvas2D { name = "SocialArrowDraw", pickingMode = PickingMode.Ignore };
+            sign.Draw += PaintArrow;
+            Arrow.Add(sign);
             foreach (string k in UiButton.STYLE_NAMES)
                 Arrow.AddThemeStyleboxOverride(k, new StyleBoxEmpty());
             Arrow.Pressed += () =>
@@ -94,7 +96,6 @@ namespace WolfArena.UI
                 Open();
             };
             Edge.Add(Arrow);
-            BuildFaces(Edge);
             if (!soundsOn)
             {
                 soundsOn = true;
@@ -103,6 +104,16 @@ namespace WolfArena.UI
                 Link.FriendChatChanged += OnMessageSound;
                 Link.GroupChatChanged += OnGroupMessageSound;
             }
+        }
+
+        // two strokes, in the middle of its part of the ground and near its right end
+        void PaintArrow(ICanvas2D ci)
+        {
+            Color col = Arrow != null && Arrow.IsPressed() ? UiKit.ACCENT : UiKit.TEXT;
+            const float h = 10f;
+            var tip = new Vector2(ci.Size.x - 43f, LobbyPlaces.ARROW_H * 0.5f);
+            ci.DrawLine(tip, tip + new Vector2(h, -h), col, 3.5f);
+            ci.DrawLine(tip, tip + new Vector2(h, h), col, 3.5f);
         }
 
         /// <summary>The arrow's exit: the sounds' links go with it.</summary>
@@ -117,7 +128,6 @@ namespace WolfArena.UI
                 Link.GroupChatChanged -= OnGroupMessageSound;
             }
             Unlisten();
-            UnbuildFaces();
             Edge?.RemoveFromHierarchy();
             Edge = null;
             Arrow = null;
@@ -133,7 +143,6 @@ namespace WolfArena.UI
             if (listening && !Alive(list))
                 Unlisten();
             StepAsked(delta);
-            StepFaces(Arrow != null && UiLayout.IsVisible(Arrow));
             if (slideT >= 0.0 && frame != null)
             {
                 slideT += delta;

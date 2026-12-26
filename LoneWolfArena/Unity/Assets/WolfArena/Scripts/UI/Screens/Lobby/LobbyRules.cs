@@ -154,11 +154,6 @@ namespace WolfArena.UI
         /// INVITE.</summary>
         public static bool IsInvite(string why) => string.Equals(why, GATE_REASONS["duel_invite"], StringComparison.Ordinal);
 
-        /// <summary>The lobby's foot (the game's own arrangement: Tools/ported_from/look.txt): one joined bar at the lower
-        /// right, from FOOT_LEFT to FOOT_RIGHT of the width, FOOT_H tall and FOOT_GAP over the lower edge (84 to 96 % of a
-        /// 720 px canvas); its left FOOT_MODE is the chosen mode, the rest PLAY.</summary>
-        public const float FOOT_LEFT = 0.62f, FOOT_RIGHT = 0.98f, FOOT_H = 86f, FOOT_GAP = 29f, FOOT_MODE = 0.56f;
-
         /// <summary>Whether the mode page shows FREE and PAID side by side (its tiles Entry_free and Entry_paid stand ready between
         /// the team's tiles and PLAY): off while every match from there is free. A static readonly, as LAN_SHOWN.</summary>
         public static readonly bool ENTRY_SHOWN = false;
@@ -271,21 +266,12 @@ namespace WolfArena.UI
         }
 
         /// <summary>
-        /// lobby.gd mode_line: the second line of the lobby's mode, the arena's name: "Cargo Cage"; TRAINING GROUND with the
-        /// bot's level, "Cargo Cage  ·  Bot: Normal" (`hall`: the one picked for it, HallWord), GUN COUNTER the same, MONSOON BAY with
-        /// its players in the hall's place. `difficulty`: the setting difficulty (clamped to DIFFICULTY_NAMES).
+        /// lobby.gd mode_line: the second line of the lobby's mode, the arena's name: "Cargo Cage" (`hall`: the one picked for TRAINING GROUND
+        /// and GUN COUNTER, HallWord). MONSOON BAY is a place itself: how many play there. (Godot's names the bots' level too: it stands
+        /// where it is chosen.)
         /// </summary>
-        public static string ModeLine(string m, long difficulty, string hall = ARENA)
-        {
-            if (HasLevel(m))
-            {
-                if (string.Equals(m, BAY, StringComparison.Ordinal))
-                    hall = "20 players";
-                string level = GameState.DIFFICULTY_NAMES[(int)Math.Clamp(difficulty, 0L, GameState.DIFFICULTY_NAMES.Count - 1L)];
-                return GStr.Format("%s  ·  Bot: %s", hall, Capitalize(level));
-            }
-            return ARENA;
-        }
+        public static string ModeLine(string m, string hall = ARENA) =>
+            string.Equals(m, BAY, StringComparison.Ordinal) ? "20 players" : HasLevel(m) ? hall : ARENA;
 
         /// <summary>A hall's name as the lobby's card writes it, "Cargo Cage".</summary>
         public static string HallWord(string name)
@@ -401,11 +387,8 @@ namespace WolfArena.UI
 
         public const float PILL_W = 140f;
         public const float PILL_GAP = 6f;
-        public const float BAR_X = 312f;                      // where the lobby puts the wallet bar (right of the player card)
+        public const float BAR_X = LobbyPlaces.CARD_W + PILL_GAP;       // where the lobby puts the wallet bar (right of the player card)
         public const float BAR_W = PILL_W * 2f + PILL_GAP;
-        public const float NOTICE_W = 560f;                   // the notice line's width at most (narrower while a top tab is shown)
-        public const float NOTICE_STRIP_Y = 2f;               // the notice line's dark strip in its 56 px button
-        public const float NOTICE_STRIP_H = 30f;
 
         /// <summary>notice_now's line while an update is needed ("%s: TAP TO SEE" % Server.UPDATE_TITLE), made once: the
         /// lobby asks 4 times a second.</summary>
@@ -430,34 +413,11 @@ namespace WolfArena.UI
         /// wallet bar."</summary>
         public static float TabShift(float screenW, float w) => Math.Max(0f, BAR_X + BAR_W + 8f - (screenW - w) * 0.5f);
 
-        /// <summary>The search tab begins this far right of the player's man, as the plate that hangs under it (WarmUpOffer.BESIDE, of 720
-        /// units): his face stays in sight. Godot's stands in the middle, over his head.</summary>
-        public const float SEARCH_BESIDE = WarmUpOffer.BESIDE * 720f;
-
-        /// <summary>The left edge of the search tab `w` wide on a screen `screenW` wide, the man at `heroX` of it (LineupRules.HeroX): beside
-        /// his head, but clear of the wallets at its left and of the letters' button at its right.</summary>
-        public static float SearchLeft(float screenW, float w, float heroX)
-            => Math.Max(BAR_X + BAR_W + 8f, Math.Min(screenW * heroX + SEARCH_BESIDE, screenW + InboxButton.LEFT - 8f - w));
-
-        /// <summary>notice_w: "The notice line's width: NOTICE_W, or up to 8 px short of the left edge of a top tab
-        /// shown (`tab_lefts`), never narrower than the wallets."</summary>
-        public static float NoticeW(IReadOnlyList<float> tabLefts)
-        {
-            float right = BAR_X + NOTICE_W;
-            if (tabLefts != null)
-                for (int i = 0; i < tabLefts.Count; i++)
-                    right = Math.Min(right, tabLefts[i] - 8f);
-            return Math.Max(BAR_W, right - BAR_X);
-        }
-
         // ---------------------------------------------------------------- the search tab (lobby_search.gd)
 
         /// <summary>The search tab's own line. It promises no time: nobody has told this phone one (the Godot game wrote "ESTIMATED 0:10" for
         /// every mode alike, and "STILL SEARCHING..." when that was over).</summary>
         public const string SEARCHING = "SEARCHING FOR PLAYERS";
-
-        /// <summary>... and from the moment somebody is found: for the 1 vs 1, for a DUO or a SQUAD.</summary>
-        public const string OPPONENT_FOUND = "OPPONENT FOUND", MATCH_FOUND = "MATCH FOUND";
 
         /// <summary>PLAY's word while a match is looked for.</summary>
         public const string MATCHING = "MATCHING";
@@ -603,7 +563,7 @@ namespace WolfArena.UI
     /// </summary>
     public sealed class LobbyTap
     {
-        public const float TAP_S = 0.25f;
+        public const float TAP_S = 0.25f, HOLD_S = 0.45f;
 
         /// <summary>In pixels of the canvas (720 high): about a millimetre on a phone.</summary>
         public const float TAP_PX = 12f;
@@ -615,18 +575,25 @@ namespace WolfArena.UI
         /// <summary>Where the last finger went down (screen pixels, Unity's: y up).</summary>
         public Vector2 At { get; private set; }
 
+        /// <summary>True in the one frame in which a finger has rested on him for HOLD_S.</summary>
+        public bool Rested { get; private set; }
+
         /// <summary>One frame: the finger on the hero now (HeroDrag.NONE: none) and where it is, how many screen pixels a canvas
         /// pixel is, the frame's time. True in the frame in which a tap ended.</summary>
         public bool Step(int pointer, Vector2 at, float perCanvasPx, float delta)
         {
             bool tapped = false;
+            Rested = false;
             if (finger != HeroDrag.NONE)
             {
+                float before = held;
                 held += delta;
                 if (pointer != finger)
                     tapped = still && held <= TAP_S;
                 else if ((at - At).magnitude >= TAP_PX * perCanvasPx)
                     still = false;
+                else
+                    Rested = still && before < HOLD_S && held >= HOLD_S;
             }
             if (pointer != finger && pointer != HeroDrag.NONE)
             {

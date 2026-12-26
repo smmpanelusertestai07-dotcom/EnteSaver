@@ -42,13 +42,6 @@ namespace WolfArena.UI
         public const string MUSIC = "lobby_music";
         public const double MUSIC_DB = -4.0;
 
-        /// <summary>The team type's figure at the end of the foot's mode: a finger wide (Godot's card: 74 px behind a
-        /// divider).</summary>
-        public const float TEAM_ICON_W = UiKit.TOUCH_MIN;
-
-        /// <summary>How far the mode's picture runs on under PLAY, whose cut corner shows it: the two halves are one bar.</summary>
-        public const float FOOT_UNDER = 20f;
-
         /// <summary>update_start_gate runs this often (4 times a second).</summary>
         public const double GATE_S = 0.25;
 
@@ -94,12 +87,14 @@ namespace WolfArena.UI
         /// lobby itself (Godot's `ui` layer).</summary>
         public VisualElement MainUi { get; private set; }
 
-        /// <summary>The joined bar at the lower right: ModeCard, then PLAY.</summary>
+        /// <summary>The place at the lower right: ModeCard over PLAY.</summary>
         public VisualElement FootBar { get; private set; }
 
-        PlayPlate play;                         // PLAY and its reason
+        PlayPlate play;
         public UiButton StartButton => play?.Button;
-        public Label StartReason => play?.Reason;
+
+        /// <summary>Why PLAY is dimmed ("": it is not); a tap on it then shows the way on.</summary>
+        public string StartWhy => play?.Why ?? "";
         public UiPanel WaitLeader { get; private set; }
         public Label WaitLabel { get; private set; }
         public UiButton MatchingPlate { get; private set; }
@@ -143,9 +138,6 @@ namespace WolfArena.UI
         VisualElement searchHolder;             // the layer's full-rect holder, kept clear of a camera cutout
         string searchWas = "";                  // _search_was: the kind of search the tab shows
         readonly Action cancelSearch;           // cancel_search (the tab's X), made once
-        readonly float[] tabLeft = new float[1];    // keep_tabs_clear's `shown`: the search tab's left edge
-        readonly float[] roomLeft = new float[1];   // ... the room tab's
-        readonly float[] bothLeft = new float[2];   // ... both tabs' (the search tab's, the room tab's)
 
         public Lobby()
         {
@@ -232,16 +224,6 @@ namespace WolfArena.UI
             UiKit.FullRect(MainUi);
             Add(MainUi);
             UiKit.KeepClearOfCutout(MainUi);        // the menus, cards and START stay out of a camera cutout
-            // soft vignette so text reads over the 3D; light at the bottom, where the podium's glowing front edge shows
-            var top = UiKit.GradientRect(new[]
-            {
-                (0f, new Color(0f, 0f, 0f, 0.5f)), (0.16f, new Color(0f, 0f, 0f, 0f)),
-                (0.9f, new Color(0f, 0f, 0f, 0f)), (1f, new Color(0f, 0f, 0f, 0.25f)),
-            });
-            top.name = "Vignette";
-            top.pickingMode = PickingMode.Ignore;
-            UiKit.FullRect(top);
-            MainUi.Add(top);
             BuildTopBar(MainUi);
             BuildRightColumn(MainUi);
             BuildBottomBar(MainUi);
@@ -255,8 +237,7 @@ namespace WolfArena.UI
         /// The search tab hangs over everything the lobby opens (WARDROBE, PROFILE, SETTINGS, popups), so the search
         /// stays in sight and its X in reach while the player looks around: SearchLayer (full rect, touches pass)
         /// holds a full-rect holder kept clear of a camera cutout with the tab in it. LobbyCoins.keep_tabs_clear:
-        /// the tab stands clear of the wallet bar (the search tab beside the man's head: LobbyRules.SearchLeft), and the notice line runs up
-        /// to the tab while it shows (PlaceTopTabs).
+        /// the tab stands clear of the wallet bar (PlaceTopTabs).
         /// </summary>
         void BuildSearchLayer()
         {
@@ -275,9 +256,8 @@ namespace WolfArena.UI
             searchHolder.RegisterCallback<GeometryChangedEvent>(_ => PlaceTopTabs());     // (holder.resized)
         }
 
-        /// <summary>keep_tabs_clear's place: the search tab beside the man's head (LobbyRules.SearchLeft), the room's right of the wallet
-        /// bar (TabShift), and the notice line's width up to the one that shows (LobbyRules.NoticeW), on a holder laid out
-        /// (GeometryChangedEvent), a tab shown or hidden, or the line-up come or gone (he stands further left in it).</summary>
+        /// <summary>keep_tabs_clear's place: both top tabs, the search's and the room's, stand in the middle, further right where the wallet
+        /// bar needs it (LobbyRules.TabShift); on a holder laid out (GeometryChangedEvent) and when a tab is shown or hidden.</summary>
         void PlaceTopTabs()
         {
             if (searchHolder == null)
@@ -293,42 +273,22 @@ namespace WolfArena.UI
         {
             if (Search == null)
                 return;
-            tabLeft[0] = LobbyRules.SearchLeft(holderW, SearchTab.TAB_W, LineupRules.HeroX(lineupOn));
-            Search.style.marginLeft = tabLeft[0] - holderW * 0.5f;      // (anchored to the middle)
-            bool roomShown = false;
+            Search.style.marginLeft = -SearchTab.TAB_W * 0.5f + LobbyRules.TabShift(holderW, SearchTab.TAB_W);
             if (RoomTab != null)
-            {
-                float rw = RoomTab.TAB_W;
-                float rshift = LobbyRules.TabShift(holderW, rw);
-                RoomTab.style.marginLeft = -rw * 0.5f + rshift;
-                roomLeft[0] = holderW * 0.5f - rw * 0.5f + rshift;
-                roomShown = UiLayout.IsVisible(RoomTab);
-            }
-            if (NoticeLine != null)
-            {
-                bothLeft[0] = tabLeft[0];
-                bothLeft[1] = roomLeft[0];
-                NoticeLine.style.width = LobbyRules.NoticeW(Search.IsShown ? (roomShown ? bothLeft : tabLeft) : roomShown ? roomLeft : null);
-                RedrawOf(NoticeLine);
-            }
+                RoomTab.style.marginLeft = -RoomTab.TAB_W * 0.5f + LobbyRules.TabShift(holderW, RoomTab.TAB_W);
         }
 
-        /// <summary>_build_right_column, in the game's own arrangement: one joined bar (FootBar: LobbyRules.FOOT_LEFT ..
-        /// FOOT_RIGHT of the width), at its left the mode (BuildModeCard), at its right PLAY with its StartReason line, a
-        /// member's GroupWaitLeader in PLAY's place and the greyed MatchingPlate during a search.</summary>
+        /// <summary>_build_right_column, in the game's own arrangement (LobbyPlaces): the chosen mode's plate (BuildModeCard) over PLAY; a
+        /// member's GroupWaitLeader and the greyed MatchingPlate of a search stand in PLAY's place.</summary>
         void BuildRightColumn(VisualElement root)
         {
-            var bed = new Canvas2D { name = "FootBed", pickingMode = PickingMode.Ignore };
-            bed.Draw += DrawFootBed;
-            UiKit.Anchor(bed, LobbyRules.FOOT_LEFT, 1f, 1f, 1f, -FOOT_BED.x, -FOOT_BED.y, 0f, 0f);
-            root.Add(bed);
             FootBar = new VisualElement { name = "FootBar", pickingMode = PickingMode.Ignore };
-            UiKit.Anchor(FootBar, LobbyRules.FOOT_LEFT, 1f, LobbyRules.FOOT_RIGHT, 1f, 0f, -LobbyRules.FOOT_GAP - LobbyRules.FOOT_H,
-                0f, -LobbyRules.FOOT_GAP);
+            UiKit.Anchor(FootBar, 1f, 1f, 1f, 1f, -LobbyPlaces.R_MODE - LobbyPlaces.MODE_W, -LobbyPlaces.F_MODE - LobbyPlaces.MODE_H,
+                -LobbyPlaces.R_MODE, -LobbyPlaces.F_START);
             root.Add(FootBar);
             BuildModeCard(FootBar);
-            var least = new Vector2(180f, LobbyRules.FOOT_H);
-            play = new PlayPlate("StartButton", "StartReason", 54, least);
+            var least = new Vector2(LobbyPlaces.START_W, LobbyPlaces.START_H);
+            play = new PlayPlate("StartButton", null, LobbyPlaces.START_SIZE, least);
             PutInFoot(StartButton);
             StartButton.Pressed += PressStart;
             // A member's phone shows who starts in PLAY's place.
@@ -345,7 +305,7 @@ namespace WolfArena.UI
             BuildReady();
             PutInFoot(WaitLeader);
             // While a search runs, PLAY sleeps (the search tab at the top cancels it).
-            MatchingPlate = UiKit.HeroButton(LobbyRules.MATCHING, 36, least, "waiting");
+            MatchingPlate = UiKit.HeroButton(LobbyRules.MATCHING, 38, least, "waiting");
             MatchingPlate.name = "MatchingPlate";
             MatchingPlate.Disabled = true;
             UiLayout.SetVisible(MatchingPlate, false);
@@ -353,56 +313,20 @@ namespace WolfArena.UI
             RefreshMode();
         }
 
-        /// <summary>The dark bed behind the bar: how far it begins left of it and how high it is (px), and how dark it is at the
-        /// screen's foot. PLAY and the mode's words stand out from the bright wet ground.</summary>
-        public static readonly Vector2 FOOT_BED = new Vector2(68f, 168f);
-        /// <summary>... it is this dark where the bar begins, FOOT_BED_RISE px under its own upper edge.</summary>
-        public const float FOOT_BED_BAR = 0.7f, FOOT_BED_RISE = 60f;
-        public const float FOOT_BED_DARK = 0.9f;        // (the screen mixes light, not numbers: a bright ground needs this much)
-
-        // nothing at its upper edge and at its left one, dark from the bar's upper edge to the screen's foot
-        public static void DrawFootBed(ICanvas2D ci)
-        {
-            var s = ci.Size;
-            Bed(ci, 0f, FOOT_BED_RISE, 0f, FOOT_BED_BAR, s.x);
-            Bed(ci, FOOT_BED_RISE, s.y, FOOT_BED_BAR, FOOT_BED_DARK, s.x);
-        }
-
-        // one strip of the bed from y0 to y1, `a0` and `a1` dark there: its left end fades out, the rest is even
-        static void Bed(ICanvas2D ci, float y0, float y1, float a0, float a1, float w)
-        {
-            Color none = UiColor.WithAlpha(UiKit.INK, 0f), up = UiColor.WithAlpha(UiKit.INK, a0), down = UiColor.WithAlpha(UiKit.INK, a1);
-            veilPts[0] = new Vector2(0f, y0);
-            veilPts[1] = new Vector2(FOOT_BED.x, y0);
-            veilPts[2] = new Vector2(FOOT_BED.x, y1);
-            veilPts[3] = new Vector2(0f, y1);
-            veilCols[0] = veilCols[3] = none;
-            veilCols[1] = up;
-            veilCols[2] = down;
-            ci.DrawPolygon(veilPts, veilCols);
-            veilPts[0] = new Vector2(FOOT_BED.x, y0);
-            veilPts[1] = new Vector2(w, y0);
-            veilPts[2] = new Vector2(w, y1);
-            veilPts[3] = new Vector2(FOOT_BED.x, y1);
-            veilCols[0] = veilCols[1] = up;
-            veilCols[2] = veilCols[3] = down;
-            ci.DrawPolygon(veilPts, veilCols);
-        }
-
-        /// <summary>PLAY's place, the bar's right part.</summary>
+        /// <summary>PLAY's place, under the mode.</summary>
         void PutInFoot(VisualElement e)
         {
-            UiKit.Anchor(e, LobbyRules.FOOT_MODE, 0f, 1f, 1f);
+            UiKit.Anchor(e, 1f, 1f, 1f, 1f, -LobbyPlaces.START_W, -LobbyPlaces.START_H, 0f, 0f);
             FootBar.Add(e);
         }
 
-        /// <summary>The bar's left part: the mode's name (ModeName) over the arena's (ModeFormat) on the map's picture, the
-        /// team type's figure at its end (SizeBoxButton); a tap opens the mode page (a CUSTOM ROOM's page in a room; a
-        /// notice during a search), the figure the TEAM box. It runs FOOT_UNDER px on under PLAY.</summary>
+        /// <summary>The chosen mode: its picture small at the left, its name (ModeName) over the arena's (ModeFormat), the team type's figure
+        /// at its end (SizeBoxButton); a tap opens the mode page (a CUSTOM ROOM's page in a room; a notice during a search), the figure
+        /// the TEAM box.</summary>
         void BuildModeCard(VisualElement root)
         {
             ModeCard = DrawnButton("ModeCard", DrawModeCard);
-            UiKit.Anchor(ModeCard, 0f, 0f, LobbyRules.FOOT_MODE, 1f, 0f, 0f, FOOT_UNDER, 0f);
+            Place(ModeCard, 0f, 0f, LobbyPlaces.MODE_W, LobbyPlaces.MODE_H);
             ModeCard.Pressed += () =>
             {
                 UiKit.Play("ui_click", -4.0);
@@ -419,34 +343,16 @@ namespace WolfArena.UI
                 Dialogs.SelectMode();
             };
             root.Add(ModeCard);
-            var text = new UiBox(true) { name = "ModeText", pickingMode = PickingMode.Ignore };
-            text.Separation = -2;
-            text.style.position = Position.Absolute;
-            text.style.left = 20f;
-            text.style.top = 10f;
-            text.style.right = FOOT_UNDER + TEAM_ICON_W;
-            text.style.height = 66f;
-            ModeCard.Add(text);
-            // (a Label's own alignment, left and top: a UiButton centres its text and its children would inherit that)
-            ModeName = UiKit.Ellipsis(UiKit.Shadowed(UiKit.Label("", 30, UiKit.TEXT, "heavy")));
-            ModeName.name = "ModeName";
-            ModeName.style.unityTextAlign = TextAnchor.UpperLeft;
-            text.AddChild(ModeName);
-            ModeFormat = UiKit.Ellipsis(UiKit.Label("", 17, UiKit.TEXT, "semi"));
-            ModeFormat.name = "ModeFormat";
-            ModeFormat.style.unityTextAlign = TextAnchor.UpperLeft;
-            text.AddChild(ModeFormat);
-            // _build_size_box_button: the chosen type's figure on a small dark plate, light teal while held or while the TEAM box
-            // is open
+            // (a Label's own alignment, left: a UiButton centres its text and its children would inherit that)
+            ModeName = ModeLabel("ModeName", LobbyPlaces.MODE_SIZE, "heavy", 5f, 34f);
+            ModeFormat = ModeLabel("ModeFormat", LobbyPlaces.HALL_SIZE, "semi", 37f, 25f);
+            // _build_size_box_button: the chosen type's figure, the accent while held or while the TEAM box is open
             SizeBoxButton = DrawnButton("SizeBoxButton", (ci, b) =>
             {
-                var c = ci.Size * 0.5f;
-                bool hot = b.IsHovered() || b.IsPressed() || Dialogs.SizeBox != null;
-                UiKit.HeroPoints(new Rect(c.x - 23f, c.y - 25f, 46f, 50f), 8f, modePts);
-                ci.DrawColoredPolygon(modePts, UiColor.WithAlpha(UiKit.INK, b.IsPressed() ? 0.85f : 0.55f));
-                HudDraw.Icon(ci, HudDraw.Tex("v_team_" + TeamType()), c, new Vector2(40f, 40f), hot ? UiKit.ACCENT_LINE : UiKit.TEXT);
+                bool hot = b.IsPressed() || Dialogs.SizeBox != null;
+                HudDraw.Icon(ci, HudDraw.Tex("v_team_" + TeamType()), ci.Size * 0.5f, new Vector2(46f, 46f), hot ? UiKit.ACCENT : UiKit.TEXT);
             });
-            UiKit.Anchor(SizeBoxButton, 1f, 0f, 1f, 1f, -TEAM_ICON_W - FOOT_UNDER, 0f, -FOOT_UNDER, 0f);
+            Place(SizeBoxButton, LobbyPlaces.MODE_W - LobbyPlaces.FIGURE_W, 0f, LobbyPlaces.FIGURE_W, LobbyPlaces.MODE_H);
             SizeBoxButton.Pressed += () =>
             {
                 UiKit.Play("ui_click", -4.0);
@@ -459,55 +365,60 @@ namespace WolfArena.UI
             ModeCard.Add(SizeBoxButton);
         }
 
-        /// <summary>The mode's two lines end before this (px from the bar's left end; the longest: "Cargo Cage  ·  Bot: Normal").</summary>
-        public const float MODE_WORDS = 204f;
+        // one of the two lines on the mode's plate
+        Label ModeLabel(string node, int size, string kind, float y, float h)
+        {
+            Label l = UiKit.Ellipsis(UiKit.Label("", size, UiKit.TEXT, kind));
+            l.name = node;
+            l.style.unityTextAlign = TextAnchor.MiddleLeft;
+            l.pickingMode = PickingMode.Ignore;
+            Place(l, LobbyPlaces.WORDS_X, y, LobbyPlaces.MODE_W - LobbyPlaces.FIGURE_W - LobbyPlaces.WORDS_X - 4f, h);
+            ModeCard.Add(l);
+            return l;
+        }
 
-        /// <summary>How soon after the words the plate's colour is gone from the picture (px).</summary>
-        public const float SIGN_FALL = 60f;
+        static readonly Vector2[] signPts = new Vector2[4];
+        static readonly Color[] signCols = new Color[4];
 
-        static readonly Vector2[] modePts = new Vector2[5], signLine = new Vector2[6], veilPts = new Vector2[4];
-        static readonly Color[] veilCols = new Color[4];
+        /// <summary>The ground of the mode's plate: where (a share of its width) and which colour, from sand over deep to bright blue.</summary>
+        public static readonly (float at, Color col)[] SIGN =
+        {
+            (0f, new Color32(0xB9, 0xB4, 0x98, 0xFF)), (0.2f, new Color32(0x5C, 0x79, 0xBC, 0xFF)), (0.5f, new Color32(0x2B, 0x4C, 0xA8, 0xFF)),
+            (1f, new Color32(0x45, 0x90, 0xDA, 0xFF)),
+        };
 
-        /// <summary>_draw_mode_card in the game's own look, a painted sign: one dark plate with the house cut, the map's picture
-        /// on its right part coming out from under the plate's own colour (solid where the words stand), a thin cream line
-        /// inside the edge (light teal while touched) and the teal foot that leads on to PLAY.</summary>
+        /// <summary>_draw_mode_card in the game's own look: DrawModeSign for what is chosen.</summary>
         void DrawModeCard(ICanvas2D ci, UiButton c)
         {
             var game = Game;
-            DrawModeSign(ci, LobbyRules.Picked(game), c.IsHovered(), c.IsPressed(), TeamType(), GameMaps.OfPractice(game));
+            DrawModeSign(ci, LobbyRules.Picked(game), c.IsPressed(), TeamType(), GameMaps.OfPractice(game));
         }
 
-        /// <summary>DrawModeCard for a mode, a team type and TRAINING GROUND's hall (tests): the words stand on the first MODE_WORDS px, where at least
-        /// 0.8 of the ground is the plate's own colour.</summary>
-        public static void DrawModeSign(ICanvas2D ci, string mode, bool hot, bool held, string type = "solo", int hall = Maps.First)
+        /// <summary>DrawModeCard for a mode, a team type and TRAINING GROUND's hall (tests): a bright plate with a thin white edge and a yellow
+        /// end, the mode's picture small at its left, a line on each side of the words.</summary>
+        public static void DrawModeSign(ICanvas2D ci, string mode, bool held, string type = "solo", int hall = Maps.First)
         {
-            var s = ci.Size;
-            float cut = UiKit.HeroCut(s.y), from = s.x * 0.26f, words = Mathf.Max(s.x * 0.62f, MODE_WORDS);
-            UiKit.HeroPoints(new Rect(Vector2.zero, s), cut, modePts);
-            ci.DrawColoredPolygon(modePts, UiKit.CARD);
-            DrawModeArt(ci, mode, new Rect(from, 0f, s.x - from, s.y), type, hall);
-            Veil(ci, from, words, s.y, 1f, 0.8f);
-            Veil(ci, words, Mathf.Min(words + SIGN_FALL, s.x), s.y, 0.8f, 0.05f);       // (then the picture is clear)
+            Vector2 s = ci.Size;
+            for (int i = 0; i + 1 < SIGN.Length; i++)
+            {
+                float x0 = s.x * SIGN[i].at, x1 = s.x * SIGN[i + 1].at;
+                signPts[0] = new Vector2(x0, 0f);
+                signPts[1] = new Vector2(x1, 0f);
+                signPts[2] = new Vector2(x1, s.y);
+                signPts[3] = new Vector2(x0, s.y);
+                signCols[0] = signCols[3] = SIGN[i].col;
+                signCols[1] = signCols[2] = SIGN[i + 1].col;
+                ci.DrawPolygon(signPts, signCols);
+            }
+            var picture = new Rect(LobbyPlaces.HALL_X, (s.y - LobbyPlaces.HALL) * 0.5f, LobbyPlaces.HALL, LobbyPlaces.HALL);
+            DrawModeArt(ci, mode, picture, type, hall);
+            Color line = UiColor.WithAlpha(UiKit.TEXT, 0.55f);
+            ci.DrawRect(new Rect(LobbyPlaces.MODE_LINE, 10f, 1.5f, s.y - 20f), line);
+            ci.DrawRect(new Rect(s.x - LobbyPlaces.FIGURE_W, 10f, 1.5f, s.y - 20f), line);
             if (held)
-                ci.DrawColoredPolygon(modePts, new Color(0f, 0f, 0f, 0.2f));
-            UiKit.HeroPoints(new Rect(4f, 4f, s.x - FOOT_UNDER - 8f, s.y - 12f), cut - 2f, modePts);
-            for (int i = 0; i < 5; i++)
-                signLine[i] = modePts[i];
-            signLine[5] = modePts[0];
-            ci.DrawPolyline(signLine, held || hot ? UiKit.ACCENT_LINE : UiColor.WithAlpha(UiKit.TEXT, 0.45f), 1.5f, true);
-            ci.DrawRect(new Rect(0f, s.y - 4f, s.x, 4f), UiKit.ACCENT);
-        }
-
-        /// <summary>The plate's colour over the picture from x0 (`a0` of it) to x1 (`a1`), `h` tall.</summary>
-        static void Veil(ICanvas2D ci, float x0, float x1, float h, float a0, float a1)
-        {
-            veilPts[0] = new Vector2(x0, 0f);
-            veilPts[1] = new Vector2(x1, 0f);
-            veilPts[2] = new Vector2(x1, h);
-            veilPts[3] = new Vector2(x0, h);
-            veilCols[0] = veilCols[3] = UiColor.WithAlpha(UiKit.CARD, a0);
-            veilCols[1] = veilCols[2] = UiColor.WithAlpha(UiKit.CARD, a1);
-            ci.DrawPolygon(veilPts, veilCols);
+                ci.DrawRect(new Rect(Vector2.zero, s), new Color(0f, 0f, 0f, 0.25f));
+            ci.DrawRect(new Rect(0.75f, 0.75f, s.x - 1.5f, s.y - 1.5f), UiColor.WithAlpha(UiKit.TEXT, 0.85f), false, 1.5f);
+            ci.DrawRect(new Rect(s.x - 4f, 0f, 4f, s.y), UiKit.GOLD);
         }
 
         /// <summary>_own_pick: "A member's own mode and team type from before it followed its group's leader ({} when
@@ -578,7 +489,7 @@ namespace WolfArena.UI
             var game = Game;
             string m = LobbyRules.Picked(game);
             ModeName.text = LobbyRules.PickName(m);
-            ModeFormat.text = LobbyRules.ModeLine(m, LobbyRules.Difficulty(game), Halls.PracticeWord(game));
+            ModeFormat.text = LobbyRules.ModeLine(m, Halls.PracticeWord(game));
             RedrawOf(ModeCard);
             RedrawOf(SizeBoxButton);
             Dialogs.Modes?.Refresh();
@@ -1009,29 +920,25 @@ namespace WolfArena.UI
                 Loading.Asked();
                 CloseLayers();
             }
-            // The search the player looks at has found somebody: its tab says so for a moment, and the match's page, which loads from now on,
-            // comes into sight after it. (A card that is up already, a warm-up's, has covered the tab: the match's page takes its place at once.)
-            bool found = online && Match == null && Search != null && Search.Found(string.Equals(searchWas, "group", StringComparison.Ordinal));
+            if (online && Match == null && Search != null && Search.IsShown)
+                PaidInvitePopup.Buzz();                 // (the search he waits for has found somebody: the match's page comes at once)
             StartButton.Disabled = true;
             play.Caption = "LOADING";
             Match = Loading.StartMatch(this, Viewport);
-            if (found)
-                Match.HoldPicture(SearchTab.FOUND_S);
         }
 
         /// <summary>
         /// update_start_gate: "START or, for a member, who starts in its place; while a search runs (search_kind) the
         /// greyed MATCHING plate (MatchingPlate) for everyone [...] and on the leader's phone while its DUEL waits
         /// (duel_waiting). Polled 4 times a second." In a room START reads IN ROOM and the mode card is dimmed, a little less while a
-        /// search runs; the TEAM box's icon hides during a search. While the tab says OPPONENT FOUND everything stays as in the search.
+        /// search runs; the TEAM box's icon hides during a search.
         /// </summary>
         public void UpdateStartGate()
         {
             if (WaitLeader == null)
                 return;
             var game = Game;
-            bool found = Search != null && Search.IsFound;
-            bool searching = found || SearchKind().Length != 0;
+            bool searching = SearchKind().Length != 0;
             bool room = InRoom();
             bool member = IsMember();
             if (game != null && game.Way.Length != 0 && (room || member || GroupPlayers() > 1))
@@ -1048,7 +955,7 @@ namespace WolfArena.UI
                 WaitLabel.text = text;
             UiLayout.SetVisible(WaitLeader, text.Length != 0);
             bool waiting = LobbyHooks.Online != null && LobbyHooks.Online.DuelWaiting();
-            bool matching = found || ((searching || waiting) && !StartButton.Disabled && !room);
+            bool matching = (searching || waiting) && !StartButton.Disabled && !room;
             UiLayout.SetVisible(MatchingPlate, matching);
             UiLayout.SetVisible(StartButton, text.Length == 0 && !matching);
             string why = "";
@@ -1099,8 +1006,6 @@ namespace WolfArena.UI
         /// leader's)."</summary>
         public void CancelSearch()
         {
-            if (Search != null && Search.IsFound)
-                return;                     // (the seat is taken)
             if (string.Equals(SearchKind(), "group", StringComparison.Ordinal) && IsMember())
                 return;
             LobbyHooks.Online?.CancelSearch();
@@ -1110,21 +1015,12 @@ namespace WolfArena.UI
         /// _follow_search: "Every frame: the search tab follows what searches (shown, its X, the time, PLAYERS n/N)."
         /// A new kind of search counts from 0:00; a member's group search shows no X. The time is the online lane's
         /// (ILobbyOnline.SearchElapsed: NetMatch.elapsed) or, below 0, the frames counted since the tab showed (a group
-        /// search); its line and its PLAYERS n/N are the online lane's too. While the tab says that somebody is found it stays as it is
-        /// until the match's page is in sight. Allocates nothing.
+        /// search); its line and its PLAYERS n/N are the online lane's too. Allocates nothing.
         /// </summary>
         void FollowSearch(double delta)
         {
             if (Search == null)
                 return;
-            if (Search.IsFound)
-            {
-                if (Match != null && Match.Held)
-                    return;
-                Search.End();
-                searchWas = "";
-                PlaceTopTabs();
-            }
             string kind = SearchKind();
             var online = LobbyHooks.Online;
             if (kind.Length == 0 || online == null)

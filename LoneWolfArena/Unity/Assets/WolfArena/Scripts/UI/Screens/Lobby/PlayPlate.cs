@@ -5,9 +5,9 @@ using UnityEngine.UIElements;
 namespace WolfArena.UI
 {
     /// <summary>
-    /// PLAY, the big teal button that starts what is chosen, with the reason on its lower part when that cannot start now: one
-    /// stands in the lobby's foot (StartButton, StartReason), one on the mode page (ModePlay, ModePlayReason). lobby.gd
-    /// _show_gate: dimmed it can still be tapped, and shows the way on.
+    /// PLAY, the big button that starts what is chosen: one stands in the lobby's foot (StartButton), one on the mode page, there with the
+    /// reason on its lower part when that cannot start now (ModePlay, ModePlayReason). lobby.gd _show_gate: dimmed it can still be tapped,
+    /// and shows the way on.
     /// </summary>
     internal sealed class PlayPlate
     {
@@ -22,7 +22,12 @@ namespace WolfArena.UI
         const int CAPTION_LEAST = 22;
 
         public readonly UiButton Button;
+
+        /// <summary>The line that says why it is dimmed (null: this one has none).</summary>
         public readonly Label Reason;
+
+        /// <summary>Why it is dimmed ("": it is not).</summary>
+        public string Why => shown;
 
         static readonly PolyCanvas canvas = new PolyCanvas();
         static readonly Vector2[] plate = new Vector2[5];
@@ -45,6 +50,9 @@ namespace WolfArena.UI
                 canvas.DrawColoredPolygon(plate, new Color(0f, 0f, 0f, 1f - GATE_DIM));
                 canvas.Paint(mgc);
             };
+            Button.RegisterCallback<GeometryChangedEvent>(_ => Fit());
+            if (reasonName == null)
+                return;
             Reason = UiKit.Outlined(UiKit.Label("", 17, UiKit.TEXT, "heavy"), 3, new Color(0f, 0f, 0f, 0.45f));
             Reason.name = reasonName;
             Reason.style.unityTextAlign = TextAnchor.MiddleCenter;
@@ -52,7 +60,6 @@ namespace WolfArena.UI
             Reason.pickingMode = PickingMode.Ignore;
             UiLayout.SetVisible(Reason, false);
             Button.Add(Reason);
-            Button.RegisterCallback<GeometryChangedEvent>(_ => Fit());
         }
 
         /// <summary>The plate sleeps: a match is looked for (UiKit.DrawHero's "waiting").</summary>
@@ -86,7 +93,7 @@ namespace WolfArena.UI
         {
             if (!(UiKit.Child(Button, "Caption") is Label cap))
                 return;
-            int s = shown.Length != 0 ? Mathf.RoundToInt(size * SMALLER) : size;
+            int s = shown.Length != 0 && Reason != null ? Mathf.RoundToInt(size * SMALLER) : size;
             float room = Mathf.Max(Button.Size.x, Button.CustomMinimumSize.x) - 2f * SIDE;
             while (s > CAPTION_LEAST && UiKit.StringWidth("heavy", cap.text, s) > room)
                 s -= 2;
@@ -105,15 +112,18 @@ namespace WolfArena.UI
                 Color want = why.Length != 0 ? UiKit.TEXT : UiKit.HeroWord(Button.HeroStyle, Button.Disabled);
                 if (cap.style.color.value != want)
                     cap.style.color = want;
-                if (!string.Equals(shown, why, StringComparison.Ordinal))
+                if (Reason != null && !string.Equals(shown, why, StringComparison.Ordinal))
                     cap.style.bottom = why.Length != 0 ? REASON_FOOT + 16f : (float)(Button.CustomMinimumSize.y * UiKit.HERO_WATER * 0.5);
             }
             if (string.Equals(shown, why, StringComparison.Ordinal))
                 return;
             shown = why;
             Fit();
-            Reason.text = why;
-            UiLayout.SetVisible(Reason, why.Length != 0);
+            if (Reason != null)
+            {
+                Reason.text = why;
+                UiLayout.SetVisible(Reason, why.Length != 0);
+            }
             Button.MarkDirtyRepaint();
         }
     }
