@@ -578,7 +578,7 @@ namespace WolfArena.UI
             var game = Game;
             string m = LobbyRules.Picked(game);
             ModeName.text = LobbyRules.PickName(m);
-            ModeFormat.text = LobbyRules.ModeLine(m, LobbyRules.Difficulty(game), Halls.PracticeWord(game));
+            ModeFormat.text = LobbyRules.ModeLine(m, LobbyRules.Difficulty(game), Halls.PracticeWord(game), bayReal);
             RedrawOf(ModeCard);
             RedrawOf(SizeBoxButton);
             Dialogs.Modes?.Refresh();
@@ -597,6 +597,7 @@ namespace WolfArena.UI
         /// memory.</summary>
         public const int ART_GOES = 3;
         int artGoesIn;
+        bool bayReal;                       // (as the card says it: MONSOON BAY looks for real players)
 
         // how many of the large pictures are in memory now
         static int ArtHeld()
@@ -898,7 +899,8 @@ namespace WolfArena.UI
             PressStart();
         }
 
-        /// <summary>PLAY of MONSOON BAY: the match on the big map against bots, under the same conditions as TRAINING.</summary>
+        /// <summary>PLAY of MONSOON BAY, under the same conditions as TRAINING: real players are looked for while the server says that it is
+        /// open (LobbyOnline.Bay.cs), else the match on the big map against bots at once.</summary>
         public void StartBay()
         {
             if (!MayGo(LobbyRules.BAY_WAY.text, LobbyRules.BAY_MEMBER_TEXT))
@@ -912,6 +914,11 @@ namespace WolfArena.UI
             if (CupsHooks.AsksFirst(this, StartBay))
                 return;
             Dialogs.CloseModal();
+            if (LobbyHooks.BayOpen)
+            {
+                ((IBayOnline)LobbyHooks.Online).StartBay(this);
+                return;
+            }
             var game = Game;
             if (game != null)
                 game.Practice = false;
@@ -1037,6 +1044,12 @@ namespace WolfArena.UI
             if (game != null && game.Way.Length != 0 && (room || member || GroupPlayers() > 1))
             {
                 game.Way = "";              // (a team and a room play a mode: the card shows it, and RefreshMode comes back here)
+                RefreshMode();
+                return;
+            }
+            if (bayReal != LobbyHooks.BayOpen)
+            {
+                bayReal = !bayReal;         // (the server opened or closed MONSOON BAY: the card says who plays there, and back here)
                 RefreshMode();
                 return;
             }

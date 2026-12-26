@@ -46,7 +46,7 @@ namespace WolfArena.Game.Bay
             if (Hud != null)
                 Hud.MatchOver = true;
             Play("victory_sting", -2.0);
-            gameObject.AddComponent<BayWinView>().Show(You, eye);
+            gameObject.AddComponent<BayWinView>().Show(You.transform, eye);
         }
 
         // it is played: who is out hears who won
@@ -190,17 +190,17 @@ namespace WolfArena.Game.Bay
     sealed class BayWinView : MonoBehaviour
     {
         const float TURN_S = 5.5f, FAR = 3.3f, UP = 1.25f;
-        Player you;
-        Transform eye;
+        Transform you, eye;
         Camera cam;
         float at, from, fov;
 
-        public void Show(Player player, Transform camera)
+        /// <summary>`body`: the winner's, at his feet, his face to its front.</summary>
+        public void Show(Transform body, Transform camera)
         {
-            you = player;
+            you = body;
             eye = camera;
             cam = camera.GetComponent<Camera>();
-            Vector3 d = camera.position - player.transform.position;
+            Vector3 d = camera.position - body.position;
             from = Mathf.Atan2(d.x, d.z);
             fov = cam != null ? cam.fieldOfView : 60f;
         }
@@ -209,7 +209,7 @@ namespace WolfArena.Game.Bay
         {
             at += Time.deltaTime;
             float t = Mathf.Clamp01(at / TURN_S), ease = t * t * (3f - 2f * t);
-            Vector3 body = you.transform.position, face = you.transform.forward;
+            Vector3 body = you.position, face = you.forward;
             float to = Mathf.Atan2(face.x, face.z) + 0.42f, turn = from + Mathf.DeltaAngle(from * Mathf.Rad2Deg, to * Mathf.Rad2Deg) * Mathf.Deg2Rad * ease + at * 0.02f;
             Vector3 look = body + new Vector3(0f, 1.12f, 0f), dir = new Vector3(Mathf.Sin(turn), 0f, Mathf.Cos(turn));
             Vector3 want = look + dir * FAR + new Vector3(0f, UP - 0.9f - 0.35f * ease, 0f), way = want - look;

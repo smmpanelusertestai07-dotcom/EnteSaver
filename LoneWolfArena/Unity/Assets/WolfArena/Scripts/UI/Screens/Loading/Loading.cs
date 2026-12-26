@@ -5,6 +5,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Bay;
 using WolfArena.Game.Bay;
 using WolfArena.Core.Rules.Map;
 using WolfArena.Game;
@@ -452,7 +453,7 @@ namespace WolfArena.UI
             if (warmUp)
                 difficulty = SearchBehind.BotLevel(difficulty);
             var tm = game != null ? game.TeamMatch : null;
-            if (bay || BayStart.Wanted)
+            if (bay || BayStart.Wanted || BayOnline.Is(tm))
                 return BayPage(tm, LobbyRules.Difficulty(game));
             bool team = tm != null && !tm.IsEmpty();
             // (a seat of the match server, Searches.SeatMatch: Game.team_match holds the 1 vs 1's too, {size 1, online}; the

@@ -211,7 +211,7 @@ namespace WolfArena.UI
             var title = InRow(UiKit.Label(LobbyRules.PickName(m), TITLE_SIZE, UiKit.TEXT, "heavy"), 9f, 40f);
             title.name = "ModeTitle";
             b.Add(title);
-            var hint = InRow(UiKit.Label(LobbyRules.ModeHint(m), HINT_SIZE, UiColor.WithAlpha(UiKit.TEXT, 0.75f), "semi"), 49f, 26f);
+            var hint = InRow(UiKit.Label(LobbyRules.ModeHint(m, LobbyHooks.BayOpen), HINT_SIZE, UiColor.WithAlpha(UiKit.TEXT, 0.75f), "semi"), 49f, 26f);
             hint.name = "ModeHint";
             b.Add(hint);
             b.Pressed += () =>
@@ -240,7 +240,7 @@ namespace WolfArena.UI
         /// <summary>How far the picture of a row `w` wide comes out of the row's colour: to where the row's words end.</summary>
         public static float FallOf(string m, float w)
         {
-            float words = ROW_LEFT + Mathf.Max(UiKit.StringWidth("heavy", LobbyRules.PickName(m), TITLE_SIZE), UiKit.StringWidth("semi", LobbyRules.ModeHint(m), HINT_SIZE));
+            float words = ROW_LEFT + Mathf.Max(UiKit.StringWidth("heavy", LobbyRules.PickName(m), TITLE_SIZE), UiKit.StringWidth("semi", LobbyRules.ModeHint(m, LobbyHooks.BayOpen), HINT_SIZE));
             float art = w - Mathf.Round(w * (1f - ROW_ART));
             return Mathf.Clamp(words - (w - art), ROW_FALL, art);
         }
@@ -354,7 +354,7 @@ namespace WolfArena.UI
                 lobby.RedrawOf(b);
             }
             bool team = string.Equals(type, "duo", StringComparison.Ordinal) || string.Equals(type, "squad", StringComparison.Ordinal);
-            Facts.text = LobbyRules.ModeFacts(m, type, team ? Loading.TeamRoundsToWin() : game != null ? game.RoundsToWin() : GameState.ROUNDS_TO_WIN);
+            Facts.text = LobbyRules.ModeFacts(m, type, team ? Loading.TeamRoundsToWin() : game != null ? game.RoundsToWin() : GameState.ROUNDS_TO_WIN, LobbyHooks.BayOpen);
             if (!string.Equals(helpOf, m, StringComparison.Ordinal))
             {
                 Drop(help);
@@ -386,7 +386,7 @@ namespace WolfArena.UI
             UiBox team = Group("TEAM", "TypeTiles", types.Count);
             foreach (string t in types)
                 team.AddChild(dialogs.TypeTile(m, t, string.Equals(t, type, StringComparison.Ordinal), true));
-            if (LobbyRules.HasLevel(m))
+            if (LobbyRules.HasLevel(m, LobbyHooks.BayOpen))
             {
                 UiBox levels = Group("BOT LEVEL", "LevelTiles", GameState.DIFFICULTY_NAMES.Count);
                 for (int i = 0; i < GameState.DIFFICULTY_NAMES.Count; i++)

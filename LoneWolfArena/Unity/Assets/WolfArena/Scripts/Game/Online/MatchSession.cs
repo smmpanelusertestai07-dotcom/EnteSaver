@@ -116,6 +116,10 @@ namespace WolfArena.Game.Online
         /// off before its first Begin, and YOUR STATE is then drawn as it is.
         public bool Predict = true;
 
+        /// Makes that prediction (null: the one on the halls' maps, MatchPrediction.OnMap); set before the first Begin. The big map
+        /// has its own (Game/Online/OnlineBayView.cs).
+        public Func<MatchPrediction> Prediction;
+
         /// ws:// to 127.0.0.1 allowed (the tests' rooms, the local match stack): OnlineMatch sets it only when the game's
         /// server is a test server on this machine (LW_SERVER_URL, read in the Editor only); never in a phone's build.
         public bool AllowLocalWs
@@ -148,7 +152,7 @@ namespace WolfArena.Game.Online
             {
                 client?.Close();
                 // the own fighter predicted on the match's map (MatchPrediction: CARGO CAGE's boxes, the room's step)
-                client = new MatchClient(net, Predict ? MatchPrediction.OnMap() : null) { AllowLocalWs = allowLocalWs };
+                client = new MatchClient(net, !Predict ? null : Prediction != null ? Prediction() : MatchPrediction.OnMap()) { AllowLocalWs = allowLocalWs };
                 clientNet = net;
             }
             Wish = default;

@@ -38,7 +38,8 @@
 // WHOM IT MAY MEET: every ask says the player's block list and, for a quick match, DUEL CHALLENGES FROM (MatchMeeting.cs).
 //
 // THE MAP: every ask says which maps this game has (Maps.Ids, MAPS_KEY), so the match server never seats it on one it
-// has not got; the seat names the room's map (Seat.Map; the room's WELCOME has the last word).
+// has not got; the seat names the room's map (Seat.Map; the room's WELCOME has the last word). A search for one map names
+// that one alone (Quick's `maps`: the big map's, BaySearch), in its own fields, so a way back asks for the same.
 //
 // THE TICKET is a secret for its 120 s (MatchSocket.cs's head): it is kept in Seat only, for MatchSocket's HELLO (and a
 // reconnect), and nothing here logs, prints or writes it (MatchSeat.ToString leaves it out).
@@ -177,8 +178,9 @@ namespace WolfArena.Server
         // ------------------------------------------------------------------------------------- the search
 
         /// A new quick match search: {q, mode, proto, numbers, group?, outfit?} (TICKETS), the first ask at once.
-        /// `group`: the accounts of the player's group, itself in it (null: none); `outfit`: its outfit id ("" none).
-        public void Quick(int mode, int proto, int numbers, IList<string> group = null, string outfit = "")
+        /// `group`: the accounts of the player's group, itself in it (null: none); `outfit`: its outfit id ("" none);
+        /// `maps`: the only maps it is for (null: all this game has).
+        public void Quick(int mode, int proto, int numbers, IList<string> group = null, string outfit = "", IReadOnlyList<int> maps = null)
         {
             var body = new GDict();
             body["mode"] = (long)mode;
@@ -193,6 +195,8 @@ namespace WolfArena.Server
             }
             if (!string.IsNullOrEmpty(outfit))
                 body["outfit"] = outfit;
+            if (maps != null)
+                body[MAPS_KEY] = MapIds(maps);
             Start(body);
         }
 
@@ -295,7 +299,8 @@ namespace WolfArena.Server
             GDict body = ask.Duplicate();
             body["q"] = Q;
             body[APP_KEY] = APP;                // [sp-e2e] this port's players apart from the Godot game's (APP_KEY)
-            body[MAPS_KEY] = MapIds();
+            if (!body.Has(MAPS_KEY))
+                body[MAPS_KEY] = MapIds(Maps.Ids);
             // whom this player may meet: its BLOCKED list, DUEL CHALLENGES FROM and, for FRIENDS, its friends, as they are now
             // (MatchMeeting.cs); never in the search's own fields (MatchResume saves those)
             MatchMeeting.Add(body, Services.TryGet(out WolfArena.Save.GameState game) ? game : null);
@@ -314,12 +319,12 @@ namespace WolfArena.Server
             });
         }
 
-        // the maps this game has (THE MAP)
-        static List<object> MapIds()
+        // the maps an ask names (THE MAP)
+        static List<object> MapIds(IReadOnlyList<int> maps)
         {
-            var ids = new List<object>(Maps.Ids.Count);
-            foreach (int id in Maps.Ids)
-                ids.Add((long)id);
+            var ids = new List<object>(maps.Count);
+            for (int i = 0; i < maps.Count; i++)
+                ids.Add((long)maps[i]);
             return ids;
         }
 

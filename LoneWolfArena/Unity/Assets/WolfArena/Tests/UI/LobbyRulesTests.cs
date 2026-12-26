@@ -160,6 +160,12 @@ namespace WolfArena.UI.Tests
             Assert.That(LobbyRules.ModeHint("bay"), Is.EqualTo("20 players, 9 minutes, bots"));
             Assert.That(LobbyRules.ModeHint("counter"), Is.EqualTo("4 vs 4, buy guns each round, bots"));
             Assert.That(LobbyRules.ModeFacts("bay", "solo", 5), Is.EqualTo("20 PLAYERS  ·  BOTS  ·  9 MINUTES"));
+            Assert.That((LobbyRules.ModeHint("bay", true), LobbyRules.ModeFacts("bay", "solo", 5, true)),
+                Is.EqualTo(("Up to 20 real players, 9 minutes", "UP TO 20 PLAYERS  ·  ONLINE  ·  9 MINUTES")), "while real players are looked for there");
+            Assert.That((LobbyRules.ModeLine("bay", 0, "Coach Shed", true), LobbyRules.TypeSides("solo", "bay", true), LobbyRules.HasLevel("bay", true)),
+                Is.EqualTo(("Up to 20 players  ·  Online", "1 VS ALL", false)));
+            Assert.That((LobbyRules.ModeHint("counter", true), LobbyRules.ModeLine("counter", 2, "Coach Shed", true), LobbyRules.HasLevel("counter", true)),
+                Is.EqualTo((LobbyRules.ModeHint("counter"), LobbyRules.ModeLine("counter", 2, "Coach Shed"), true)), "it opens the big map and nothing else");
             Assert.That(LobbyRules.ModeFacts("counter", "squad", 5), Is.EqualTo("4 VS 4  ·  BOTS  ·  FIRST TO 4"), "the counter's own number of rounds");
             Assert.That((Core.Rules.Bay.BayTown.MEN, Core.Rules.Shop.ShopRules.ROUNDS), Is.EqualTo((20, 4)), "as the words say");
             Assert.That(LobbyRules.ModeFacts("lonewolf", "solo", 5), Is.EqualTo("1 VS 1  ·  ONLINE  ·  FIRST TO 5"));

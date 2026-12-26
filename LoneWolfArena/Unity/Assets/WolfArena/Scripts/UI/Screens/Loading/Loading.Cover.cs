@@ -9,6 +9,7 @@ using System.Collections.ObjectModel;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Bay;
 using WolfArena.Save;
 
 namespace WolfArena.UI
@@ -64,6 +65,7 @@ namespace WolfArena.UI
         /// BAY's. Its owner sets Reached and runs its frames (Process).</summary>
         public static Loading StartCover(VisualElement host, Vector2 viewport, bool bay = false)
         {
+            bay |= Services.TryGet<GameState>(out var game) && BayOnline.Is(game.TeamMatch);       // (against real players: its seat says so)
             var l = new Loading { Mode = COVER, name = "MatchLoading", bayCover = bay };
             host.Add(l);
             l.Ready(null, viewport);

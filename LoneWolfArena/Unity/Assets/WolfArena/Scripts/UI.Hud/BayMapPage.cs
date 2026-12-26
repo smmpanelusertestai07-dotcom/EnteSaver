@@ -15,7 +15,7 @@ namespace WolfArena.UI.Hud
         static readonly Color Ink = new Color32(0x0E, 0x23, 0x29, 240), Cream = new Color32(0xF3, 0xEB, 0xD8, 255), Dark = new Color32(0x0E, 0x23, 0x29, 255);
         static readonly Color Plate = new Color(0.055f, 0.137f, 0.161f, 0.74f);
         readonly HUD hud;
-        readonly BayMatch match;
+        readonly IBayScreen match;
         readonly Canvas2D page;
         readonly Vector2[] arrow = new Vector2[3], corner = new Vector2[4];
         const float ARROW = 25f, RIM = 5f;                      // from its middle to its point, and the dark edge round it
@@ -25,7 +25,7 @@ namespace WolfArena.UI.Hud
 
         public bool Open => page.style.display == DisplayStyle.Flex;
 
-        BayMapPage(HUD hud, BayMatch match)
+        BayMapPage(HUD hud, IBayScreen match)
         {
             this.hud = hud;
             this.match = match;
@@ -58,7 +58,7 @@ namespace WolfArena.UI.Hud
             Show(false);
         }
 
-        public static BayMapPage Attach(HUD hud, BayMatch match) => hud == null || hud.Minimap == null ? null : new BayMapPage(hud, match);
+        public static BayMapPage Attach(HUD hud, IBayScreen match) => hud == null || hud.Minimap == null ? null : new BayMapPage(hud, match);
 
         /// <summary>One's own mark for the small map (x east, z south).</summary>
         public Vector2? Mark => match.Mark is Vector3 m ? new Vector2(m.x, -m.z) : (Vector2?)null;
@@ -166,7 +166,7 @@ namespace WolfArena.UI.Hud
         }
 
         /// <summary>The places' names on a map whose middle is `mid` and that has `k` px for a metre.</summary>
-        internal static void Names(ICanvas2D ci, BayMatch match, Vector2 mid, float k)
+        internal static void Names(ICanvas2D ci, IBayScreen match, Vector2 mid, float k)
         {
             foreach (BayPlace p in match.World.Map.Places)
             {
@@ -196,8 +196,8 @@ namespace WolfArena.UI.Hud
                     BayPlace p = BayPlaces.Of(match.World.Map, i);
                     HudDraw.Text(ci, HUD.Num(Mathf.CeilToInt((float)(match.Water.BreakAt(i) - match.Clock))), mid + new Vector2(p.X, p.Z) * k + new Vector2(0f, 34f), 34, Marigold, 1, 4, "heavy");
                 }
-            Vector2 here = Stands(match.You.transform.localPosition, map);
-            float yaw = (float)match.You.AimYaw;
+            Vector2 here = Stands(match.YouAt, map);
+            float yaw = (float)match.YouYaw;
             var f = new Vector2(-Mathf.Sin(yaw), -Mathf.Cos(yaw));
             Arrow(ci, here, f, ARROW + RIM * 1.9f, ARROW * 0.62f + RIM, ARROW * 0.72f + RIM * 1.5f, Dark);
             Arrow(ci, here, f, ARROW, ARROW * 0.62f, ARROW * 0.72f, Color.white);

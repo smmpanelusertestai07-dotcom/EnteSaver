@@ -375,7 +375,8 @@ namespace WolfArena.Net.Protocol.Match
                     }
                     break;
                 default:
-                    View.OnMessage(m, nowMs);           // ROSTER, ROUND, KICK, ERROR, RESULT
+                    View.OnMessage(m, nowMs);           // ROSTER, ROUND, KICK, ERROR, RESULT, BAY, THINGS
+                    Own.Prediction?.Bay?.Take(View);    // (the big map: when the fight begins, what the water takes, the second gun)
                     break;
             }
         }
@@ -414,7 +415,9 @@ namespace WolfArena.Net.Protocol.Match
         void NewRound()
         {
             int team = View.Team;
-            roundResetYaw = team >= 0 && team % 2 == 1 ? SpawnBYaw : SpawnAYaw;
+            MatchPrediction p = Own.Prediction;
+            roundResetYaw = p?.Bay != null && p.OnTheMap ? p.Bay.LookFrom(View.Me.X, View.Me.Z)     // (each from his own landing)
+                : team >= 0 && team % 2 == 1 ? SpawnBYaw : SpawnAYaw;
             roundReset = true;
             RoundResets++;
             OwnShots.Forget();                                      // (the last round's: over)

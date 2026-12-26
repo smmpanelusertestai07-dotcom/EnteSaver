@@ -164,12 +164,12 @@ namespace WolfArena.UI
         public static readonly bool ENTRY_SHOWN = false;
 
         /// <summary>The mode page's small line under a mode's big word: who plays there.</summary>
-        public static string ModeHint(string m)
+        public static string ModeHint(string m, bool real = false)
         {
             switch (m)
             {
                 case "lonewolf": return "Real players online";
-                case BAY: return "20 players, 9 minutes, bots";
+                case BAY: return real ? "Up to 20 real players, 9 minutes" : "20 players, 9 minutes, bots";
                 case COUNTER: return "4 vs 4, buy guns each round, bots";
                 default: return "Bots, works without internet";
             }
@@ -177,10 +177,10 @@ namespace WolfArena.UI
 
         /// <summary>The line on the mode page's picture: the sides, who plays, the rounds a side needs
         /// ("2 VS 2  ·  ONLINE  ·  FIRST TO 4"); MONSOON BAY's has its players and its minutes.</summary>
-        public static string ModeFacts(string m, string type, int rounds)
+        public static string ModeFacts(string m, string type, int rounds, bool real = false)
         {
             if (string.Equals(m, BAY, StringComparison.Ordinal))
-                return "20 PLAYERS  ·  BOTS  ·  9 MINUTES";
+                return real ? "UP TO 20 PLAYERS  ·  ONLINE  ·  9 MINUTES" : "20 PLAYERS  ·  BOTS  ·  9 MINUTES";
             if (string.Equals(m, COUNTER, StringComparison.Ordinal))
                 rounds = Core.Rules.Shop.ShopRules.ROUNDS;
             bool duo = string.Equals(type, "duo", StringComparison.Ordinal), squad = string.Equals(type, "squad", StringComparison.Ordinal);
@@ -224,7 +224,8 @@ namespace WolfArena.UI
             : string.Equals(m, COUNTER, StringComparison.Ordinal) ? "squad" : game != null ? game.TeamType(m) : "solo";
 
         /// <summary>Whether it is played against bots of a level the player picks (BOT LEVEL's tiles).</summary>
-        public static bool HasLevel(string m) => IsWay(m) || string.Equals(m, "training", StringComparison.Ordinal);
+        public static bool HasLevel(string m, bool real = false) => string.Equals(m, BAY, StringComparison.Ordinal) ? !real
+            : IsWay(m) || string.Equals(m, "training", StringComparison.Ordinal);
 
         /// <summary>Whether it is played in the hall picked on the mode page (GameMaps.OfPractice).</summary>
         public static bool HasHalls(string m) => string.Equals(m, COUNTER, StringComparison.Ordinal) || string.Equals(m, "training", StringComparison.Ordinal);
@@ -238,7 +239,8 @@ namespace WolfArena.UI
         /// </summary>
         public static readonly bool LAN_SHOWN = false;
 
-        /// <summary>The big map's match against bots: its word, and the icon its row has where its picture is not in.</summary>
+        /// <summary>The big map's match, against real players while it is open (LobbyHooks.BayOpen: `real` below), else against bots: its
+        /// word, and the icon its row has where its picture is not in.</summary>
         public static readonly (string kind, string text, string icon) BAY_WAY = (BAY, "MONSOON BAY", "v_zone");
 
         /// <summary>GUN COUNTER: four against four with a counter before every round (Core.Rules/Shop), against bots on this
@@ -275,8 +277,10 @@ namespace WolfArena.UI
         /// bot's level, "Cargo Cage  ·  Bot: Normal" (`hall`: the one picked for it, HallWord), GUN COUNTER the same, MONSOON BAY with
         /// its players in the hall's place. `difficulty`: the setting difficulty (clamped to DIFFICULTY_NAMES).
         /// </summary>
-        public static string ModeLine(string m, long difficulty, string hall = ARENA)
+        public static string ModeLine(string m, long difficulty, string hall = ARENA, bool real = false)
         {
+            if (real && string.Equals(m, BAY, StringComparison.Ordinal))
+                return "Up to 20 players  ·  Online";
             if (HasLevel(m))
             {
                 if (string.Equals(m, BAY, StringComparison.Ordinal))
@@ -357,10 +361,10 @@ namespace WolfArena.UI
 
         /// <summary>The small line under a team type's word on its tile: how many play, or who (`m`: on MONSOON BAY one is against
         /// all others).</summary>
-        public static string TypeSides(string t, string m = "")
+        public static string TypeSides(string t, string m = "", bool real = false)
         {
             if (string.Equals(m, BAY, StringComparison.Ordinal))
-                return "1 VS 19";
+                return real ? "1 VS ALL" : "1 VS 19";
             switch (t)
             {
                 case "duo": return "2 VS 2";
@@ -469,12 +473,13 @@ namespace WolfArena.UI
             return GStr.Format("%d:%02d", t / 60, t % 60);
         }
 
-        /// <summary>SearchTab players_text: "PLAYERS n/N" (n clamped to N) while a group search counts, else "".</summary>
+        /// <summary>SearchTab players_text: "PLAYERS n/N" (n clamped to N) while a group search counts, else "". Of more than two
+        /// teams can be, everybody is on his own (MONSOON BAY): "n OF N PLAYERS".</summary>
         public static string PlayersText(int found, int needed)
         {
             if (needed <= 0)
                 return "";
-            return GStr.Format("PLAYERS %d/%d", (long)Math.Clamp(found, 0, needed), (long)needed);
+            return GStr.Format(needed > 8 ? "%d OF %d PLAYERS" : "PLAYERS %d/%d", (long)Math.Clamp(found, 0, needed), (long)needed);
         }
 
         // ---------------------------------------------------------------- the offline team match (team_arena.gd)

@@ -42,14 +42,14 @@ namespace WolfArena.UI.Hud
 
         void PlaceSign()
         {
-            Camera eye = match != null && match.You != null ? match.You.Camera : null;
-            bool shows = eye != null && match.Mark.HasValue && match.You.IsAlive && !match.Over && !match.Choosing;
+            Camera eye = match.There ? match.Eye : null;
+            bool shows = eye != null && match.Mark.HasValue && match.YouAlive && !match.Over && !match.Choosing;
             Show(sign, shows);
             if (!shows)
                 return;
             Vector2 vs = root.layout.size;
             float u = Unit(vs), w = u * 0.24f, h = u * 0.15f;
-            Vector2 at = SignAt(eye.WorldToViewportPoint(match.transform.TransformPoint(match.Mark.Value)), vs, out float way);
+            Vector2 at = SignAt(eye.WorldToViewportPoint(match.InScene(match.Mark.Value)), vs, out float way);
             sign.style.translate = new Translate(at.x - w * 0.5f, at.y - h * 0.5f);
             int metres = Mathf.RoundToInt(match.MarkMetres), turn = float.IsNaN(way) ? -1 : Mathf.RoundToInt(way * Mathf.Rad2Deg / 5f) + 100;
             if (metres == shownMetres && turn == shownWay && u == shownUnit)

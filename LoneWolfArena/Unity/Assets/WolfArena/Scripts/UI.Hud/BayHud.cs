@@ -17,7 +17,7 @@ namespace WolfArena.UI.Hud
         static readonly string[] Clocks = new string[601];
 
         readonly HUD hud;
-        readonly BayMatch match;
+        readonly IBayScreen match;
         readonly VisualElement root;
         readonly Canvas2D top, dry;
         readonly Vector2[] arrow = new Vector2[4];
@@ -27,7 +27,7 @@ namespace WolfArena.UI.Hud
         /// Where the HUD's plates begin on this map (of the height): under the place that floods next (DrawTop).
         public const double PLATES_TOP = 0.118;
 
-        BayHud(HUD hud, BayMatch match)
+        BayHud(HUD hud, IBayScreen match)
         {
             this.hud = hud;
             this.match = match;
@@ -42,7 +42,7 @@ namespace WolfArena.UI.Hud
             hud.PlatesTop = PLATES_TOP;
         }
 
-        public static BayHud Attach(HUD hud, BayMatch match) => hud == null || hud.Minimap == null ? null : new BayHud(hud, match);
+        public static BayHud Attach(HUD hud, IBayScreen match) => hud == null || hud.Minimap == null ? null : new BayHud(hud, match);
 
         Canvas2D Layer(string name, System.Action<ICanvas2D> draw)
         {
@@ -73,7 +73,7 @@ namespace WolfArena.UI.Hud
         // twenty times a second: which layer has something new
         void Look()
         {
-            if (match == null || match.You == null)
+            if (!match.There)
                 return;
             int clock = Mathf.CeilToInt((float)match.NextIn);
             if (clock != shownClock || match.AliveCount != shownAlive || match.YourKills != shownKills || match.NextPlace != shownPlace || match.NextIsRiver != shownRiver)
@@ -85,7 +85,7 @@ namespace WolfArena.UI.Hud
                 shownRiver = match.NextIsRiver;
                 top.QueueRedraw();
             }
-            bool shows = match.You.IsAlive && !match.Over && (match.DryGround.HasValue || match.NearestGun.HasValue);
+            bool shows = match.YouAlive && !match.Over && (match.DryGround.HasValue || match.NearestGun.HasValue);
             Show(dry, shows);
             if (shows)
                 dry.QueueRedraw();
@@ -126,7 +126,7 @@ namespace WolfArena.UI.Hud
                 return;
             Vector2 vs = ci.Size;
             float u = Unit(vs), s = 0.034f * u;
-            Vector3 way = (wet ? match.DryGround.Value : match.NearestGun.Value) - match.You.transform.localPosition, look = match.You.Camera.transform.forward;
+            Vector3 way = (wet ? match.DryGround.Value : match.NearestGun.Value) - match.YouAt, look = match.Eye.transform.forward;
             float a = Vector2.SignedAngle(new Vector2(way.x, way.z), new Vector2(look.x, look.z)) * Mathf.Deg2Rad;
             var f = new Vector2(Mathf.Sin(a), -Mathf.Cos(a));
             var side = new Vector2(-f.y, f.x);

@@ -827,7 +827,7 @@ namespace WolfArena.Game.Online
                 Revive(p);
 
             // the hand in YOUR STATE's kit: the round's gun (none yet: the fists, await_pick), the fists, the sidearm
-            Hands(p, m, OwnWeapon(in me), me.Knocked, feet, OWN_DRAW_DB);
+            Hands(p, m, OwnWeapon(in me, OnlineGuns.SideOf(view)), me.Knocked, feet, OWN_DRAW_DB);
 
             // the floor: the take-off (on_jump and its sound), the landing's sound; the movement as drawn
             // (MatchOwnFighter's: the prediction's, else YOUR STATE's)
@@ -884,18 +884,11 @@ namespace WolfArena.Game.Online
             }
         }
 
-        // YOUR STATE's hand as a weapon index (OnlineGuns): the kit's gun (none yet: the fists), the fists, the sidearm
-        static int OwnWeapon(in MatchSelf me)
+        // YOUR STATE's hand as a weapon index (OnlineGuns): the kit's gun, the fists, the `side` gun (none in it: the fists)
+        static int OwnWeapon(in MatchSelf me, int side)
         {
-            switch (me.Hand)
-            {
-                case MatchKit.Fists:
-                    return OnlineGuns.FistsIndex;
-                case MatchKit.Side:
-                    return OnlineGuns.SidearmIndex;
-                default:
-                    return me.Gun == MatchProtocol.None ? OnlineGuns.FistsIndex : me.Gun;
-            }
+            int w = OnlineGuns.IndexOfHand((int)me.Hand, me.Gun, side);
+            return w == MatchProtocol.None ? OnlineGuns.FistsIndex : w;
         }
 
         // MatchSession's capsule of the player is not drawn while its model is (found once, kept)

@@ -140,6 +140,9 @@ namespace WolfArena.UI
         /// <summary>The online lane's lobby (null: offline, a solo with no group).</summary>
         public static ILobbyOnline Online;
 
+        /// <summary>Whether MONSOON BAY looks for real players now (LobbyOnline.Bay.cs).</summary>
+        public static bool BayOpen => Online is IBayOnline { BayOpen: true };
+
         /// <summary>lobby_coins.gd process (LobbyFriends.process, every frame): called every frame while the lobby is
         /// bare (Lobby.Bare: nothing open over it) with whether this phone is busy for an invite (Lobby.BusyForInvites).
         /// The coins lane says COINS RESTORED and the WELCOME BONUS from it: CoinsPopups.BareLobby(lobby, busy).</summary>

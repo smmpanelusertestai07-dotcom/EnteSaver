@@ -127,6 +127,8 @@ namespace WolfArena.Server
                 output["adult_only"] = true;                 // (AdultOnly: false without it)
             if (c.Get("cups") is bool cups && cups)
                 output["cups"] = true;                       // (CupsOn: false without it)
+            if (c.Get(BAY_KEY) is bool bay && bay)
+                output[BAY_KEY] = true;                      // (BayOpen: false without it)
             return output;
         }
 

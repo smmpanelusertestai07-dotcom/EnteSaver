@@ -968,7 +968,7 @@ namespace WolfArena.UI.Hud
         /// At the plate's foot the 1 vs 1 has a thin line for each side's HP, DUO / SQUAD a row of pieces, one for each man.
         void DrawScoreBar(ICanvas2D ci, Vector2 vs, double u)
         {
-            if (arena is Game.Bay.BayMatch)
+            if (arena is Game.Bay.IBayScreen)
                 return;                                 // (no rounds and no two sides on the big map: BayHud)
             double cx = vs.x * 0.5;
             int mine = 0, theirs = 0, goal = GameState.ROUNDS_TO_WIN;

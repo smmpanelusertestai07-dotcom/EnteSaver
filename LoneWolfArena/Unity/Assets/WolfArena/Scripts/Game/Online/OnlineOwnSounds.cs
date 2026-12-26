@@ -91,7 +91,7 @@ namespace WolfArena.Game.Online
             {
                 if (reload && !reloading)
                 {
-                    OnlineGun gun = InHand(in me);
+                    OnlineGun gun = InHand(in me, OnlineGuns.SideOf(client.View));
                     if (gun != null && !gun.Infinite)
                     {
                         StartReloadSound(own, gun.ReloadSound);
@@ -133,18 +133,9 @@ namespace WolfArena.Game.Online
 
         static double HpMax(MatchView view) => view.HasWelcome && view.MaxHp > 0 ? view.MaxHp : 200.0;
 
-        static OnlineGun InHand(in MatchSelf me)
-        {
-            switch (me.Hand)
-            {
-                case MatchKit.Fists:
-                    return null;
-                case MatchKit.Side:
-                    return OnlineGuns.Of(OnlineGuns.SidearmIndex);
-                default:
-                    return me.Gun == MatchProtocol.None ? null : OnlineGuns.Of(me.Gun);
-            }
-        }
+        // the gun in his hand (null: his fists, or none in it)
+        static OnlineGun InHand(in MatchSelf me, int side) =>
+            me.Hand == MatchKit.Fists ? null : OnlineGuns.Of(OnlineGuns.IndexOfHand((int)me.Hand, me.Gun, side));
 
         // _heal_sound = Audio.play_at("heal", global_position, -6.0): the app's Audio gives the loop's player to stop
         // later; another IAudio (a test's) only hears it played (as FighterBase.StartHealSound)

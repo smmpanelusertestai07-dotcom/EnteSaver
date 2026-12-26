@@ -40,6 +40,11 @@ namespace WolfArena.Core.Rules.Bay
         /// <summary>One up with each change: who draws them looks again.</summary>
         public int Version { get; private set; }
 
+        /// <summary>Nothing lies there yet: the things of a match somebody else keeps (Put, Gone).</summary>
+        public BayLoot()
+        {
+        }
+
         public BayLoot(BayMap map, BayWater water, ulong seed)
         {
             var rng = new Pcg32 { Seed = seed ^ 0x9E3779B97F4A7C15UL };

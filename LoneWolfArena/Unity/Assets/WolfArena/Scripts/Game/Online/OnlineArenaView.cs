@@ -366,7 +366,8 @@ namespace WolfArena.Game.Online
                 return;
             setup = new ArenaSetup(this, Map, () => Hud?.ReloadLayout(), null, () => Hud);
             setup.Begin();
-            zoneWall ??= ZoneWall.Build(transform, Map, this);      // _build_zone(): the flood, made with the map and not in the first fight
+            if (!ownWater)
+                zoneWall ??= ZoneWall.Build(transform, Map, this);  // _build_zone(): the flood, made with the map and not in the first fight
         }
 
         /// The handlers on the session's view (a new client: moved over), its fighters and its round as they stand.
@@ -2017,6 +2018,11 @@ namespace WolfArena.Game.Online
         /// a voided one, nor one recorded already.
         public void RecordLeft()
         {
+            if (Books != null)
+            {
+                Books.Left();
+                return;
+            }
             if (!counted || resultShown || invalid)
                 return;
             MatchRecorded?.Invoke();            // (arena.gd record_left: the session file goes with the result recorded here)
@@ -2051,6 +2057,11 @@ namespace WolfArena.Game.Online
         /// ENDED (no win, no loss), once.
         public void RecordEnded()
         {
+            if (Books != null)
+            {
+                Books.Ended();
+                return;
+            }
             if (!counted || resultShown || invalid)
                 return;
             MatchRecorded?.Invoke();            // (as RecordLeft: the session file goes with it)
@@ -2070,6 +2081,11 @@ namespace WolfArena.Game.Online
         /// when the results open or sooner (AppPaused at the END); its result stays for the results (Result).
         public void RecordDecided()
         {
+            if (Books != null)
+            {
+                Books.Decided();
+                return;
+            }
             if (resultShown)
                 return;
             result = FinalResult();
@@ -2082,6 +2098,11 @@ namespace WolfArena.Game.Online
         /// OnlineScreens opens flow's ResultsScreen with no Arena behind it). Once.
         public void ShowResults()
         {
+            if (Books != null)
+            {
+                Books.Show();
+                return;
+            }
             if (resultsOpen)
                 return;
             ClosePause();

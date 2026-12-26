@@ -9,6 +9,7 @@
 // TODO(combat): the combat lane's port of weapons.gd (Core.Rules Combat Weapons) replaces this table when it merges;
 // Of(index) then reads Weapons.Def(id). The values are weapons.gd's as they stand on main; OnlineGunsTests checks them.
 using System;
+using WolfArena.Core.Rules.Bay;
 using WolfArena.Net.Protocol.Match;
 
 namespace WolfArena.Game.Online
@@ -130,16 +131,22 @@ namespace WolfArena.Game.Online
         }
 
         /// The protocol's weapon index of kit index `hand` (MatchKit) when the kit's gun is `gun`: the gun, the fists,
-        /// the sidearm (MatchProtocol.None: the kit has no gun yet).
-        public static int IndexOfHand(int hand, int gun)
+        /// the sidearm (MatchProtocol.None: the kit has no gun yet), or what the second hand holds in its place (SideOf).
+        public static int IndexOfHand(int hand, int gun, int side = SidearmIndex)
         {
             switch (hand)
             {
                 case FISTS: return FistsIndex;
-                case SIDE: return SidearmIndex;
+                case SIDE: return side;
                 default: return gun;
             }
         }
+
+        /// Whether the match in `view` is played on the big map: a hand may be empty there, and the second one holds any gun.
+        public static bool OnBigMap(MatchView view) => view != null && view.HasWelcome && view.Welcome.Map == BayOnline.MAP;
+
+        /// The gun in the second hand: the sidearm; on the big map what the room says of it (MatchProtocol.None: none).
+        public static int SideOf(MatchView view) => OnBigMap(view) ? view.Bay.Side : SidearmIndex;
 
         /// weapons.gd PICKABLE: the pick panel's guns, in the grid's order (the protocol's first 12).
         public static string[] Pickable()

@@ -29,11 +29,12 @@ namespace WolfArena.UI
             "Deep water hurts after 3 seconds.",
         });
 
-        /// <summary>The card of a match on the big map: everyone for himself against bots.</summary>
-        public static GDict BayInfo(long difficulty) => new GDict
+        /// <summary>The card of a match on the big map: everyone for himself, against bots or (`real`) against real players.</summary>
+        public static GDict BayInfo(long difficulty, bool real = false) => new GDict
         {
             ["mode"] = BAY_LINE, ["badge"] = "SOLO",
-            ["chips"] = new List<object> { GStr.Format("%d PLAYERS", (long)BayTown.MEN), "9 MINUTES", "BOT: " + Level(difficulty) },
+            ["chips"] = real ? new List<object> { GStr.Format("UP TO %d PLAYERS", (long)BayOnline.PLACES), "9 MINUTES", "ONLINE" }
+                : new List<object> { GStr.Format("%d PLAYERS", (long)BayTown.MEN), "9 MINUTES", "BOT: " + Level(difficulty) },
             ["desc"] = "Everyone for himself. The last one who stands wins.",
         };
 
@@ -43,7 +44,8 @@ namespace WolfArena.UI
         static Page BayPage(GDict match, long difficulty) => new Page
         {
             Match = match, Bay = true, Topic = BAY_TOPIC, Tip = BAY_TIPS[bayTurn++ % BAY_TIPS.Count], Arena = LobbyRules.BAY_WAY.text,
-            Info = BayInfo(difficulty), Desc = GV.Str(BayInfo(difficulty)["desc"]), Share = CoverAll ? CARD_SHARE : 1.0,
+            Info = BayInfo(difficulty, BayOnline.Is(match)), Desc = GV.Str(BayInfo(difficulty)["desc"]),
+            Share = CoverAll || BayOnline.Is(match) ? CARD_SHARE : 1.0,
         };
 
         public static partial class TeachCard

@@ -669,7 +669,7 @@ namespace WolfArena.UI
             string current = LobbyRules.PickType(game, m);
             foreach (string t in LobbyRules.BoxTypes(m))
                 row.AddChild(TypeTile(m, t, t == current, !member));
-            if (LobbyRules.HasLevel(m))
+            if (LobbyRules.HasLevel(m, LobbyHooks.BayOpen))
             {
                 var lv = new UiBox(false) { name = "LevelTiles" };
                 lv.Separation = 6;
@@ -787,7 +787,7 @@ namespace WolfArena.UI
                 var sz = ci.Size;
                 HudDraw.Icon(ci, HudDraw.Tex("v_team_" + t), new Vector2(sz.x * 0.5f, sz.y * 0.29f), new Vector2(36f, 36f), new Color(1f, 1f, 1f, 0.95f * a));
                 HudDraw.Text(ci, LobbyRules.TypeName(t), new Vector2(sz.x * 0.5f, sz.y * 0.61f), 17, UiColor.WithAlpha(UiKit.TEXT, a), 1, 0, "heavy");
-                HudDraw.Text(ci, LobbyRules.TypeSides(t, m), new Vector2(sz.x * 0.5f, sz.y * 0.805f), 14, UiColor.WithAlpha(UiKit.TEXT_DIM, a), 1, 0, "semi");
+                HudDraw.Text(ci, LobbyRules.TypeSides(t, m, LobbyHooks.BayOpen), new Vector2(sz.x * 0.5f, sz.y * 0.805f), 14, UiColor.WithAlpha(UiKit.TEXT_DIM, a), 1, 0, "semi");
             });
             b.CustomMinimumSize = new Vector2(0f, LobbyRules.TILE_H);
             UiLayout.SetSizeFlagsHorizontal(b, UiLayout.SIZE_EXPAND_FILL);
