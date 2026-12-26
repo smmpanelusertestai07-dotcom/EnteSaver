@@ -93,6 +93,8 @@ namespace WolfArena.Game.Tests
             var run = Golden.Named(motionGolden["runs"], "run_spawn_a_yaw");
             Assert.That(Golden.F(run["yaw"]), Is.EqualTo(map.SpawnAYaw).Within(1e-6f), "the run faces as spawn A does");
             var player = arena.Player;
+            player.SetLoadout("ak");                               // (Godot's run is one without a gun: an AK47 makes nobody faster or slower)
+            Assert.That(Core.Rules.Combat.Weapons.Def("ak").Move, Is.EqualTo(1.0));
             Settle(player);
             var expected = player.Motion;
             player.MoveDir = new Vector2(0f, 1f);

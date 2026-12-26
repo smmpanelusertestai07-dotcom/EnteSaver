@@ -334,6 +334,26 @@ namespace WolfArena.UI.Tests
         public event Action DirectoryChanged;
         public event Action GroupChanged;
         public event Action InviteCancelled;
+
+        // READY and the bell
+        public bool Ready = true, Paused;
+        public double BellWait;
+        public readonly List<string> Bells = new List<string>();
+        public event Action<string> BellRung;
+        public void FireBell(string id) => BellRung?.Invoke(id);
+        public bool ReadyWord() => Ready;
+        public void SetReady(bool on) => Ready = on;
+        public void PauseReady(bool on) => Paused = on;
+        public double BellIn() => BellWait;
+
+        public string RingBell(IReadOnlyList<string> ids)
+        {
+            if (BellWait > 0.0)
+                return "WAIT";
+            Bells.AddRange(ids);
+            return "";
+        }
+
         public event Action<string> Invited;
         public event Action<string> InviteFailed;
         public event Action<bool, string> InviteAnswered;

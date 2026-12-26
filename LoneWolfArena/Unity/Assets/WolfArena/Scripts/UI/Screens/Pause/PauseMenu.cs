@@ -115,7 +115,7 @@ namespace WolfArena.UI
         public void Ready(Vector2 viewport, Arena arena, Action leave)
         {
             MatchHud = arena.Hud;             // the scene's hud (_hide_match_hud: PauseMenu.HudEditor.cs)
-            Ready(viewport, () => new QuitState(arena.Mode, arena.Online, arena.Practice || arena.WarmUp, arena.Counted), arena.RecordLeft, leave);
+            Ready(viewport, () => new QuitState(arena.Mode, arena.Online, arena.Practice || arena.WarmUp || arena.Lesson, arena.Counted), arena.RecordLeft, leave);
         }
 
         /// <summary>Ready with the match's state and its record_left given (a test's, or any other match).</summary>

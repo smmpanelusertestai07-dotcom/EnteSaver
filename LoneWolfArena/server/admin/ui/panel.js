@@ -3409,7 +3409,7 @@
 
   // ---------------------------------------------------------------- SETTINGS
   const GROUPS = [
-    ['THE GAME', ['maintenance', 'notice', 'features', 'match_open', 'match_host', 'match_friends_only', 'paid_same_app', 'match_integrity_refuse']],
+    ['THE GAME', ['maintenance', 'notice', 'features', 'match_open', 'bay_open', 'match_host', 'match_friends_only', 'paid_same_app', 'match_integrity_refuse']],
     ['MONEY', ['packs', 'fees', 'paid_sizes', 'paid_rooms_day_max', 'withdraw_amounts', 'withdraw_min_bought', 'gift_amounts', 'gift_daily_max', 'signup_bonus']],
     ['GIFT RULES', ['gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max']],
     ['MONEY SAFETY', ['withdraw_restore_wait_h', 'paid_restore_wait_h', 'recovery_keyed']],
@@ -3417,7 +3417,7 @@
     ['PLAYERS AND UPDATES', ['max_accounts', 'min_version_code', 'update_url']],
     ['CHAT', ['chat_keep_h']],
     ['THE RELAY', ['relay_exact_subs', 'relay_replay_check', 'relay_signed_door']],
-    ['CUPS', ['cups', 'cups_paid', 'cup_house']],
+    ['CUPS', ['cups', 'cups_paid', 'cup_house', 'calendar', 'calendar_skip']],
     ['SUPPORT', ['support']],
     ['INBOX', ['notes']],
     ['ONLINE MATCHES ON CLOUDFLARE', ['room_pass', 'net_stats', 'paid_rtt_cap_ms']],
@@ -3623,6 +3623,20 @@
       what: 'How much of the entries a new cup keeps. The rest is prizes. A cup that exists keeps its own number.',
       old: SERVER_SIDE,
     },
+    calendar: {
+      title: 'A FREE CUP EVERY EVENING',
+      type: 'flag',
+      what: 'The server makes them by itself, three days ahead: at 10 PM, on Sunday at 9 PM. You can call each one off on the page CUPS.',
+      old: 'CUPS IN THE GAME must be on too. Off: no new one is made; those that are there stay.',
+    },
+    calendar_skip: {
+      title: 'EVENINGS WITHOUT A CUP',
+      type: 'text',
+      max: 380,
+      what: 'Dates on which no cup is made by itself, such as 2026-12-31, 2027-01-01. A cup that is there already stays.',
+      empty: 'Empty: every evening',
+      old: SERVER_SIDE,
+    },
     support: {
       title: 'SUPPORT IN THE GAME',
       type: 'flag',
@@ -3646,6 +3660,12 @@
       type: 'flag',
       what: 'OFF: no new match in the new game, free or paid: NOT AVAILABLE RIGHT NOW. Running ones go on.',
       old: 'The Godot versions play phone to phone: nothing changes for them.',
+    },
+    bay_open: {
+      title: 'MONSOON BAY ONLINE',
+      type: 'flag',
+      what: 'MONSOON BAY looks for real players first and offers the match against bots after 20 seconds.',
+      old: 'Turn on only once our own match server has the map open (MATCH_MAPS with 3). Off: bots at once.',
     },
     match_friends_only: {
       title: 'FRIENDS ONLY IN MATCHMAKING',

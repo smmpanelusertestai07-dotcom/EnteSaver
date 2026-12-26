@@ -34,8 +34,8 @@ namespace WolfArena.UI.Tests
             // GLYPHS
             "v_fire", "v_scope", "stance_jump", "stance_crouch", "stance_prone", "stance_sprint", "v_medkit", "v_wall",
             "item_grenade", "v_settings", "v_eye", "v_mag", "v_fist", "v_change_gun",
-            // GLYPH_FALLBACK
-            "v_prone", "v_sprint", "v_chevron",
+            // GLYPH_FALLBACK (but PRONE's and RUN's: their own signs are always there, and every match kept the spare ones in its memory)
+            "v_chevron",
             // EXTRA_ICONS (v_fist and v_mag are above; OUT_ICONS' v_zone, v_skull and item_grenade too)
             "v_headshot", "v_helmet", "v_vest", "v_zone", "badge_elim", "v_tick", "v_scope_on", "v_skull", "v_splat",
             // Weapons.icons(), in weapons.gd's order
@@ -220,6 +220,38 @@ namespace WolfArena.UI.Tests
             return new List<Dictionary<string, object>> { ring };
         }
 
+        /// The first game's own disc of a pressed button; ours is the cream of the texts (Tools/ported_from/cross.txt).
+        static readonly Color HisPress = new Color(0.3f, 0.31f, 0.33f, 0.66f);
+
+        static bool Pressed(string fn, List<object> a) =>
+            (fn == "button" || fn == "glyph_button") && a.Count > 4 && B(a[4]) || fn == "small_disc" && a.Count > 3 && B(a[3]);
+
+        /// What a pressed button is of Godot's calls: one cream disc in place of his grey ones, the same dark hairline, our ring outside
+        /// it, and the glyph where and as large as his, in ink.
+        static List<Dictionary<string, object>> OurPress(List<Dictionary<string, object>> godot, double r, double opacity)
+        {
+            List<object> Paint(Color c, double alpha) => new List<object> { (double)c.r, (double)c.g, (double)c.b, alpha };
+            var ours = new List<Dictionary<string, object>>();
+            var disc = new Dictionary<string, object>(godot[0]) { ["color"] = Paint(UiKit.TEXT, 0.8 * opacity) };
+            ours.Add(disc);
+            foreach (var c in godot)
+            {
+                if ((string)c["op"] == "draw_circle")
+                    continue;
+                if ((string)c["op"] == "draw_texture_rect")
+                    ours.Add(new Dictionary<string, object>(c) { ["modulate"] = Paint(UiKit.INK, D(((List<object>)c["modulate"])[3])) });
+                else
+                {
+                    ours.Add(c);
+                    ours.Add(new Dictionary<string, object>(c)
+                    {
+                        ["color"] = Paint(UiKit.TEXT, opacity), ["width"] = HudDraw.PRESS_RING, ["radius"] = r + HudDraw.PRESS_GAP + HudDraw.PRESS_RING * 0.5,
+                    });
+                }
+            }
+            return ours;
+        }
+
         // ------------------------------------------------------------------------------------- next to Godot
 
         /// Every case of every drawing helper makes Godot's calls, in Godot's order, with Godot's arguments (numbers
@@ -254,6 +286,8 @@ namespace WolfArena.UI.Tests
                 var want = CanvasGolden.Calls(c);
                 if (fn == "fire_frame")
                     want = OurFire(want, D(args[2]));
+                else if (Pressed(fn, args))
+                    want = OurPress(want, D(args[1]), D(args[fn == "small_disc" ? 2 : 3]));
                 if (rec.Calls.Count != want.Count)
                     failures.Add(at + N(rec.Calls.Count) + " calls, Godot made " + N(want.Count) + ": " + string.Join("; ", rec.Calls));
                 else
@@ -428,6 +462,10 @@ namespace WolfArena.UI.Tests
             {
                 switch (ours[kv.Key])
                 {
+                    case Color c when kv.Key == "BTN_BG_PRESSED":
+                        Assert.That(C(kv.Value), Is.EqualTo(HisPress), kv.Key + ": Godot's");
+                        Assert.That(c, Is.EqualTo(UiColor.WithAlpha(UiKit.TEXT, 0.8f)), kv.Key + ": ours");
+                        break;
                     case Color c when OurLook.Hud.TryGetValue(kv.Key, out var pair):
                         Assert.That(C(kv.Value), Is.EqualTo(pair.his), kv.Key + ": Godot's");
                         Assert.That(new[] { c.r, c.g, c.b, c.a }, Is.EqualTo(new[] { pair.ours.r, pair.ours.g, pair.ours.b, pair.ours.a }).Within(0.003f),
@@ -517,8 +555,8 @@ namespace WolfArena.UI.Tests
         // ----------------------------------------------------------------------------------------------- the marks
 
         /// Gold belongs to a reward alone (coins, a level, a win), so the match screen has one mark of it: an elimination's verb in
-        /// the feed, in the house's marigold itself. Every other colour keeps clear of it, and what is on, chosen or gone wrong
-        /// reads on the grounds it stands on (ours: Tools/ported_from/look.txt).
+        /// the feed, in the house's marigold itself. The number of one's own hit is warm too, and paler. Every other colour keeps clear
+        /// of it, and what is on, chosen or gone wrong reads on the grounds it stands on (ours: Tools/ported_from/look.txt).
         [Test]
         public void TheMatchScreensMarksKeepClearOfGoldAndRead()
         {
@@ -530,6 +568,12 @@ namespace WolfArena.UI.Tests
                     if (f.Name == nameof(HudDraw.FEED_ELIM))
                     {
                         Assert.That(c, Is.EqualTo(UiKit.GOLD), "an elimination's verb");
+                        continue;
+                    }
+                    if (f.Name == nameof(HudDraw.DMG_BODY))
+                    {
+                        Assert.That(c, Is.EqualTo((Color)new Color32(0xFF, 0xCC, 0x33, 0xFF)), "the number of one's own hit: warm, not the crosshair's cream");
+                        Assert.That(PaletteTests.Contrast(c, UiKit.GOLD), Is.GreaterThan(1.3), "and paler than the gold of a reward");
                         continue;
                     }
                     Color.RGBToHSV(c, out float hue, out float sat, out float val);
@@ -627,15 +671,20 @@ namespace WolfArena.UI.Tests
 
         // ----------------------------------------------------------------------------------------------- art
 
-        /// The icons that are ours (Tools/look/make_look.py, and the kill badge: Tools/look/make_pictures.py).
-        static readonly string[] OurIcons = { "v_fire", "badge_elim", "v_zone" };
+        /// The icons that are ours (Tools/look/make_look.py, and the kill badge: Tools/look/make_pictures.py; what the body does:
+        /// Tools/look/make_stances.py).
+        static readonly string[] OurIcons = { "v_fire", "badge_elim", "v_zone", "stance_sprint", "stance_jump", "stance_crouch", "stance_prone" };
 
         /// The pictures of the emotes on their wheel: only this game has them (tools/character/emotes_look.py), OWN_SIZE wide and high.
         static readonly string[] EmoteIcons =
         {
             "emote_wave", "emote_come", "emote_clap", "emote_laugh", "emote_salute", "emote_dhol", "emote_rain", "emote_champion",
+            "emote_sixer", "emote_kick", "emote_thok", "emote_swag",
         };
-        const float OWN_SIZE = 192f;
+        /// Our own glyph of a page, made as the emotes' pictures are (tools/guns/make_icon.py): the lobby's way to GUNS, GLYPH_SIZE
+        /// wide and high: it is drawn at a third of that.
+        static readonly string[] OwnGlyphs = { "v_guns" };
+        const float OWN_SIZE = 192f, GLYPH_SIZE = 96f;
 
         /// Resources/Art/Hud holds the HUD's icons, each Godot's file byte for byte (hud_draw_helpers.json's SHA-256; but
         /// OurIcons) at Godot's size, imported as its Godot .import says (HudImport: lossless, mipmapped, sampled between
@@ -650,7 +699,8 @@ namespace WolfArena.UI.Tests
                 copied.Add(Path.GetFileNameWithoutExtension(path));
             var all = new List<string>(HudIcons);
             all.AddRange(EmoteIcons);
-            Assert.That(copied, Is.EquivalentTo(all), "Resources/Art/Hud holds the HUD's icons, the emotes' and nothing else");
+            all.AddRange(OwnGlyphs);
+            Assert.That(copied, Is.EquivalentTo(all), "Resources/Art/Hud holds the HUD's icons, the emotes', our glyphs and nothing else");
             var emotes = new List<string>();
             for (int e = 0; e < WolfArena.Core.Rules.Character.Emotes.Count; e++)
                 emotes.Add("emote_" + WolfArena.Core.Rules.Character.Emotes.Id(e));
@@ -659,7 +709,7 @@ namespace WolfArena.UI.Tests
             foreach (var name in all)
             {
                 string path = IconsFolder + name + ".png";
-                bool own = Array.IndexOf(EmoteIcons, name) >= 0;
+                bool own = Array.IndexOf(EmoteIcons, name) >= 0 || Array.IndexOf(OwnGlyphs, name) >= 0;
                 Assert.That(sha.ContainsKey(name), Is.EqualTo(!own), name + ": one of Godot's icons (assets/ui/icons), or an emote's");
                 string file = Hex(hash.ComputeHash(File.ReadAllBytes(path)));
                 if (own)
@@ -686,14 +736,18 @@ namespace WolfArena.UI.Tests
                 Assert.That(ti.alphaIsTransparency, Is.True, at + "process/fix_alpha_border=true");
                 Assert.That(ti.npotScale, Is.EqualTo(TextureImporterNPOTScale.None), at + "process/size_limit=0: its own size");
                 Assert.That(ti.isReadable, Is.False, at + "GPU only");
-                Assert.That(ti.GetPlatformTextureSettings("Android").overridden, Is.False, at + "the phone takes these settings");
-                Assert.That(ti.GetAutomaticFormat("Android"), Is.EqualTo(TextureImporterFormat.RGBA32), at + "lossless on the phone too");
+                bool packed = name.StartsWith("weapon_", StringComparison.Ordinal) || name == "badge_elim";   // (HudPacked: UiArtTests.TheGunsPicturesArePackedAndLookTheSame)
+                Assert.That(ti.GetPlatformTextureSettings("Android").overridden, Is.EqualTo(packed), at + "the phone takes these settings");
+                if (!packed)
+                    Assert.That(ti.GetAutomaticFormat("Android"), Is.EqualTo(TextureImporterFormat.RGBA32), at + "lossless on the phone too");
                 var t = Resources.Load<Texture2D>(HudDraw.ICON_RESOURCES + name);
                 Assert.That(t, Is.Not.Null, at + "loads by name");
-                var size = own ? new List<object> { (double)OWN_SIZE, (double)OWN_SIZE } : (List<object>)sizes[name];
+                double side = Array.IndexOf(OwnGlyphs, name) >= 0 ? GLYPH_SIZE : OWN_SIZE;
+                var size = own ? new List<object> { side, side } : (List<object>)sizes[name];
                 Assert.That(new Vector2(t.width, t.height), Is.EqualTo(new Vector2((float)D(size[0]), (float)D(size[1]))), at + (own ? "the emotes' size" : "Godot's size"));
                 Assert.That(t.mipmapCount, Is.GreaterThan(1), at + "mipmapped");
-                Assert.That(t.format, Is.EqualTo(TextureFormat.RGBA32), at + "the PNG's own texels");
+                if (!packed)
+                    Assert.That(t.format, Is.EqualTo(TextureFormat.RGBA32), at + "the PNG's own texels");
                 Assert.That(HudDraw.Tex(name), Is.SameAs(t), at + "HudDraw.Tex");
             }
         }
@@ -762,6 +816,9 @@ namespace WolfArena.UI.Tests
             HudDraw.ItemArc(ci, new Vector2(900f, 500f), 40.0, 0.85, true);
             HudDraw.CountBadge(ci, new Vector2(900f, 500f), 40.0, 2, 0.85);
             HudDraw.CountBadge(ci, new Vector2(900f, 500f), 40.0, 0, 0.85);
+            HudDraw.Ground(ci, new Vector2(800f, 500f), 40.0, HudDraw.FIRE_BG, 0.85, 0.5, true, false);
+            HudDraw.OnRing(ci, new Vector2(800f, 500f), 40.0, 0.85);
+            HudDraw.NoneLeft(ci, new Vector2(800f, 500f), 40.0, 0.85);
             HudDraw.SmallDisc(ci, new Vector2(1200f, 60f), 20.0, 0.9);
             HudDraw.GlyphButton(ci, new Vector2(1200f, 60f), 20.0, gear, 0.9, false, 0.56, true);
             HudDraw.Ring(ci, c, 50.0, Color.white, 3.0, 0.25);
@@ -798,7 +855,7 @@ namespace WolfArena.UI.Tests
             c.Rebuild();
             int commands = c.Geometry.Commands.Count, texts = c.Geometry.Texts.Count;
             Assert.That(c.Errors, Is.EqualTo(0));
-            Assert.That(texts, Is.EqualTo(2 * 2 + 1 + 2 + 2 + 2 + 3 * 2), "every text drawn, its outline first");
+            Assert.That(texts, Is.EqualTo(3 * 2 + 1 + 2 + 2 + 2 + 3 * 2), "every text drawn, its outline first");
             QuietFrame.AllocatesNothing(c.Rebuild, "a frame of the HUD");
             Assert.That(c.Geometry.Commands.Count, Is.EqualTo(commands));
             Assert.That(c.Geometry.Texts.Count, Is.EqualTo(texts));

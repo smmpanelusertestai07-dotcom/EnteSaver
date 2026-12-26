@@ -16,6 +16,7 @@ using UnityEngine.Rendering;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Character;
 using WolfArena.Game;
 using WolfArena.Game.World;
 using WolfArena.UI;
@@ -58,6 +59,7 @@ namespace WolfArena.App
             public Transform Holder;
             public ICharacterModel Model;
             public LineupTween Scale;
+            public float Greets;        // he waves in so many seconds (0: he has; LobbyStage.Acts.cs)
         }
 
         readonly Dictionary<string, Member> members = new Dictionary<string, Member>(StringComparer.Ordinal);
@@ -335,6 +337,8 @@ namespace WolfArena.App
             ICharacterModel model = NewMember?.Invoke(holder.transform, bundle) ?? new CapsuleHero(holder.transform,
                 Std("MemberStandIn" + slot, new Color(0.86f, 0.86f, 0.9f), 0.7f, 0f), Std("MemberVisor" + slot, new Color(0.1f, 0.1f, 0.12f), 0.4f, 0f));
             model.Setup(bundle ?? "", false);
+            if (model is CharacterModel man)
+                man.PoseChoice = PoseIn(CharacterClips.EASY, bundle);       // (as the player's own man; Godot's stand in lobby_idle)
             model.PlayLobby(false);
             if (model is CharacterModel cm && cm.Playback.Current >= 0)
                 cm.Playback.Seek(Pcg32.Global.Randf() * cm.Playback.ClipLength(cm.Playback.Current));
@@ -344,6 +348,7 @@ namespace WolfArena.App
             holder.transform.localScale = Vector3.one * LineupRules.GONE_SCALE;
             m.Scale.Start(LineupRules.GONE_SCALE, LineupRules.MEMBER_SCALE, LineupRules.MEMBER_IN_S, false);
             members[id] = m;
+            Greet(m);
         }
 
         /// <summary>apply_bundle on a member whose outfit changed; his meshes go back on his layer, without a shadow.</summary>

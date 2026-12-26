@@ -15,7 +15,7 @@ const ZONE_REROUTE_S := 2.5
 ## share of bursts aimed at the head: with the head's hit zone the size of the head, NORMAL's 0.3 and
 ## HARD's 0.45 put about 6 % and 16 % of their hits on the head (tests/head_share_check.gd).
 const DIFF := [
-	{"reaction": 0.85, "error": 9.1, "head": 0.06, "burst_min": 3, "burst_max": 5, "pause": 0.75, "turn": 150.0, "strafe": 0.55, "shield": 0.2, "crouch": 0.0, "hear": 30.0, "sg_range": 5.0, "jump": 0.0, "grenade": 0.0},
+	{"reaction": 1.0, "error": 11.0, "head": 0.06, "burst_min": 2, "burst_max": 4, "pause": 1.0, "turn": 150.0, "strafe": 0.55, "shield": 0.2, "crouch": 0.0, "hear": 30.0, "sg_range": 5.0, "jump": 0.0, "grenade": 0.0},
 	{"reaction": 0.68, "error": 7.6, "head": 0.3, "burst_min": 3, "burst_max": 6, "pause": 0.6, "turn": 185.0, "strafe": 0.65, "shield": 0.3, "crouch": 0.08, "hear": 38.0, "sg_range": 6.0, "jump": 0.06, "grenade": 0.2},
 	{"reaction": 0.24, "error": 5.0, "head": 0.45, "burst_min": 6, "burst_max": 12, "pause": 0.28, "turn": 380.0, "strafe": 1.0, "shield": 0.75, "crouch": 0.35, "hear": 60.0, "sg_range": 9.0, "jump": 0.25, "grenade": 0.6},
 ]
@@ -84,7 +84,7 @@ var allies: Array[Fighter] = []
 const RETARGET_S := 0.5
 const REVIVE_QUIET_S := 1.5
 const REVIVE_SEEK_M := 15.0
-const FOLLOW_M := 7.0
+const FOLLOW_M := 10.0
 var _retarget_t := 0.0
 var _following := false
 

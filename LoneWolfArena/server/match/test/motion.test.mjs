@@ -9,6 +9,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import COACH from '../src/core/gen/map_coach.js';
 import { withSteps } from '../src/core/steps.js';
+import { FIGHTER } from '../src/core/gen/weapons.js';
+import { fighterNumbers, moveSpeed, MoveState } from '../src/core/motion.js';
 import { compare, loadGolden, mapWorld, replay, stageWorld } from './replay.mjs';
 
 const POS = 0.001; // m
@@ -98,6 +100,16 @@ test('the copy of the arena lane\'s vectors is the file itself (when both are in
   }
   const ours = new URL('./goldens/motion_vectors.json', import.meta.url);
   assert.ok(readFileSync(ours).equals(readFileSync(theirs)), 'copy test/goldens/motion_vectors.json again');
+});
+
+test('the stick: a light push walks, from 0.22 of the way he runs', () => {
+  const N = fighterNumbers(FIGHTER), m = new MoveState();
+  const at = (x, y) => { m.moveX = x; m.moveY = y; return moveSpeed(m, N); };
+  assert.equal(at(0, 0.25), 4.05);
+  assert.equal(at(0.25, 0), 4.05, 'to the side as well');
+  assert.equal(at(0, 1), 4.05);
+  assert.ok(Math.abs(at(0, 0.15) - 1.26) < 0.002, String(at(0, 0.15)));
+  assert.ok(Math.abs(at(0, 0.2199) - 1.85) < 0.001, 'the fastest walk');
 });
 
 test('a run replays the same twice (no state leaks between steps or worlds)', () => {

@@ -138,7 +138,7 @@ namespace WolfArena.UI.Tests
             { "DMG_HEAD", (new Color(0.898f, 0.224f, 0.208f), Palette.Danger) },
             { "FEED_HEAD", (new Color(1f, 0.6f, 0.18f), Palette.Bad) },
             // plain words, numbers and the health line
-            { "DMG_BODY", (new Color(0.93f, 0.86f, 0.36f), Palette.Text) },
+            { "DMG_BODY", (new Color(0.93f, 0.86f, 0.36f), new Color32(0xFF, 0xCC, 0x33, 0xFF)) },
             { "FEED_ELIM", (new Color(0.85f, 0.78f, 0.32f), Palette.Gold) },
             { "HP_WHITE", (new Color(0.933f, 0.886f, 0.851f), new Color(0.949f, 0.965f, 0.961f)) },
             // the grounds over the match
@@ -264,6 +264,12 @@ namespace WolfArena.UI.Tests
             ["Hold the big button to shoot; keep holding and drag to aim while firing."] =
                 "Red crosshair: press FIRE. Flick up while firing for one headshot.",
 
+            // friends who play together are a TEAM on every page (Tools/ported_from/growth.txt)
+            ["A DUEL IS FOR A GROUP OF TWO"] = "DUEL IS FOR TWO",
+            ["SOLO PLAYS WITHOUT A GROUP"] = "LEAVE TEAM FOR SOLO",
+            ["SOLO: a random player. DUEL: 1 VS 1 with the friend in your group. DUO and SQUAD: your group against real players. Pick one on the mode card's team icon."] =
+                "SOLO: a random player. DUEL: 1 VS 1 with the friend in your team. DUO and SQUAD: your team against real players. Pick one on the mode card's team icon.",
+
             // the closing zone is a flood here (Tools/ported_from/flood_ring.txt)
             ["THE CLOSING ZONE"] = "THE FLOOD",
             ["Where the round is fought"] = "Dry ground is safe, water hurts",
@@ -284,7 +290,7 @@ namespace WolfArena.UI.Tests
         };
 
         /// <summary>A text in our words: Said's, and the target dummy's page, whose rounds are filled in, has no flood.</summary>
-        static string Words(string text) =>
+        public static string Words(string text) =>
             Said.TryGetValue(text, out var ours) ? ours : text.Replace("no zone, no clock", "no flood, no clock", StringComparison.Ordinal);
 
         /// <summary>A text in our words, its words marked in our accent ("[color=#...]").</summary>
@@ -300,6 +306,8 @@ namespace WolfArena.UI.Tests
             foreach (string state in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color" })
                 Put(d, "props/theme_override_colors:" + state, open ? Palette.Ink : UiColor.WithAlpha(Palette.Text, UiKit.TAB_WORD));
             var props = (Dictionary<string, object>)d["props"];
+            if (props.TryGetValue("theme_override_fonts/font", out var letters))
+                ((Dictionary<string, object>)letters)["kind"] = UiKit.TAB_FONT;        // (the one letter of a page's title and its tabs)
             void Box(string state, Color bg)
             {
                 var box = (Dictionary<string, object>)props["theme_override_styles/" + state];

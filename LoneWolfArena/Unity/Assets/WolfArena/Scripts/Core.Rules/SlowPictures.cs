@@ -28,7 +28,7 @@ namespace WolfArena.Core.Rules
         /// <summary>The line comes right after the round is decided (it takes longer to read than the result's word), and the
         /// level goes down behind the dark screen with the scores, where a picture or two that take long are not seen
         /// (RoundRules' break).</summary>
-        public const double SAY_AT = 0.4, LOWER_AT = RoundRules.BREAK_SCORE_AT + 0.4;
+        public const double SAY_AT = 0.2, LOWER_AT = RoundRules.BREAK_SCORE_AT + 0.4;
 
         /// <summary>How long the line stays: up to the dark screen.</summary>
         public const double SAY_S = RoundRules.BREAK_SCORE_AT - SAY_AT;

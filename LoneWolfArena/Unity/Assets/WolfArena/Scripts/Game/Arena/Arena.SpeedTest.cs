@@ -2,6 +2,7 @@
 // an offline match that nobody wins or loses, so that every step of the test sees the same fight. A match that does not
 // call these is as it always was.
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -36,6 +37,35 @@ namespace WolfArena.Game
         {
             if (Phase == ArenaPhase.Fight)
                 TimeLeft = Math.Max(TimeLeft, 60.0);
+        }
+
+        /// <summary>
+        /// The way of the step that runs and fires: once round the hall's middle, from place to place as the bots walk, so round the crates
+        /// (Unity space, the arena's own). The hall is always the same, so the way is. A place nobody can walk to is left out.
+        /// </summary>
+        public List<Vector3> SpeedTestWay(int places, double reach)
+        {
+            var way = new List<Vector3>();
+            var path = new NavMeshPath();
+            Vector3 middle = Map.ZoneCenter, from = Vector3.zero;
+            bool begun = false;
+            for (int k = 0; k <= places; k++)
+            {
+                double a = 2.0 * Math.PI * (k % places) / places;
+                Vector3 at = transform.TransformPoint(new Vector3(middle.x + (float)(reach * Math.Sin(a)), 0f, middle.z + (float)(reach * Math.Cos(a))));
+                if (!NavMesh.SamplePosition(at, out NavMeshHit hit, 2.5f, NavMesh.AllAreas))
+                    continue;
+                if (begun)
+                {
+                    if (!NavMesh.CalculatePath(from, hit.position, NavMesh.AllAreas, path) || path.status != NavMeshPathStatus.PathComplete)
+                        continue;
+                    for (int i = 1; i < path.corners.Length; i++)
+                        way.Add(transform.InverseTransformPoint(path.corners[i]));
+                }
+                from = hit.position;
+                begun = true;
+            }
+            return way;
         }
 
         /// <summary>

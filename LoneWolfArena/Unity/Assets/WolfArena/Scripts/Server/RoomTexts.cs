@@ -122,7 +122,7 @@ namespace WolfArena.Server
 
         /// <summary>FREE_HELP up to its last sentence: the free list's guide while the paid rooms are hidden (PaidShown false: the
         /// PAID CUSTOM tab that sentence names is not there).</summary>
-        public const string FREE_HELP_ROOMS = "The free rooms open right now, live: a new room shows at once, a closed one goes. Tap one to join it (a password is asked only when it has a padlock), type a room ID, or QUICK JOIN a room with a free place and no password. The tabs on the left show one team size.";
+        public const string FREE_HELP_ROOMS = "The free rooms open right now, live: a new room shows at once, a closed one goes. Tap one to join it (a password is asked only when it has a padlock), type a room ID, or tap ANY OPEN ROOM for one with a free place and no password. The tabs on the left show one team size.";
 
         /// <summary>The free list's guide: FREE_HELP, without its PAID CUSTOM sentence while the paid rooms are hidden.</summary>
         public static string FreeHelp(bool paidShown) => paidShown ? FREE_HELP : FREE_HELP_ROOMS;
@@ -464,7 +464,7 @@ namespace WolfArena.Server
         public const string HELP_PUBLIC = "PUBLIC: every player online sees the room's name, your name and its ID in CUSTOM ROOM while it is open (a password stays yours; with one, they need it to join). PRIVATE: it is not listed; only players you give the ID and password join.";
         public const string HELP_FEE = "Coins every player pays to play, you too: the winners share the pool as diamonds, which can be withdrawn; every fee comes back if the match does not start or has no winner. Add coins on the COINS page.";
         public const string HELP_MODE = "Custom rooms play LONE WOLF in the hall you pick: rounds of one life each, the gun picked as the room's rules say.";
-        public const string HELP_GUN = "PICK: the pick panel as in every match (each side picks for two rounds). ONE GUN: everyone holds the chosen gun all match. RANDOM: a gun drawn for every two rounds, the same for everyone.";
+        public const string HELP_GUN = "PICK: the pick panel as in every match (each side picks for two rounds). ONE GUN: everyone holds the chosen gun all match. RANDOM: a gun drawn for every two rounds, the same for everyone. COUNTER (4 VS 4): before every round guns and armour are bought with points.";
 
         /// <summary>RoomCreate.create_caption.</summary>
         public static string CreateCaption(long fee) => fee <= 0 ? "CREATE ROOM" : "CREATE PAID ROOM";
@@ -745,13 +745,13 @@ namespace WolfArena.Server
         /// <summary>Not in Godot: the room BACK TO ROOM opens after its paid match: it is the same room, but nobody pays or wins in it.</summary>
         public const string PAID_OVER_TITLE = "CUSTOM ROOM";
         public const string PAID_OVER_TEXT = "THE PAID MATCH IS OVER. THIS ROOM IS FREE NOW: NO COINS, NO PRIZE. FOR COINS THE HOST CREATES A NEW PAID ROOM.";
-        public const string LEAVE_GROUP_TITLE = "LEAVE YOUR GROUP?";
+        public const string LEAVE_GROUP_TITLE = "LEAVE YOUR TEAM?";
 
         /// <summary>_ask_leave_group's text.</summary>
         public static string LeaveGroupText(bool leads) =>
-            "A custom room is a group of its own. " + (leads
-                ? "Your group ends when you go into a room: its players are back in their own lobbies."
-                : "You leave your group when you go into a room.");
+            "A custom room has its own players. " + (leads
+                ? "Your team closes when you go in: its players are back in their own lobbies."
+                : "You leave your team when you go in.");
 
         public static readonly string[] TEAM_NAMES = { "BLUE", "ORANGE" };
 
@@ -821,7 +821,7 @@ namespace WolfArena.Server
             return cls;
         }
 
-        const string SHARE_ID = "ROOM ID", SHARE_PIN = "PASSWORD", SHARE_TEAM = "GROUP CODE";
+        const string SHARE_ID = "ROOM ID", SHARE_PIN = "PASSWORD", SHARE_TEAM = "TEAM CODE", SHARE_TEAM_BEFORE = "GROUP CODE";
 
         /// <summary>lobby_friends.room_share_text: what COPY and INVITE give of the room.</summary>
         public static string ShareRoom(string code, bool host, string pin)
@@ -913,14 +913,15 @@ namespace WolfArena.Server
         /// <summary>What SHARE beside the team's GROUP CODE sends (not in Godot): the code as the game shows it (`shown`:
         /// Cloud.CodeDisplay), where it goes, and where to get the game.</summary>
         public static string ShareTeam(string shown, string downloadLink) =>
-            "JOIN MY TEAM! " + SHARE_TEAM + ": " + shown + ". IN THE LOBBY TAP THE ARROW ON THE RIGHT, THEN GROUP CODE, THEN PASTE."
+            "JOIN MY TEAM! " + SHARE_TEAM + ": " + shown + ". IN THE LOBBY TAP THE ARROW ON THE RIGHT, THEN " + SHARE_TEAM + ", THEN PASTE."
             + GetTheGame(downloadLink);
 
         /// <summary>The digits of the group code in a copied text: ShareTeam's (not the ones of the page behind it), else all there
         /// are.</summary>
         public static string TeamCodeIn(string text)
         {
-            int word = (text ?? "").IndexOf(SHARE_TEAM, StringComparison.OrdinalIgnoreCase);
+            text = (text ?? "").Replace(SHARE_TEAM_BEFORE, SHARE_TEAM, StringComparison.OrdinalIgnoreCase);    // an older app's text
+            int word = text.IndexOf(SHARE_TEAM, StringComparison.OrdinalIgnoreCase);
             if (word < 0)
                 return Digits(text);
             string code = "";

@@ -48,7 +48,7 @@ namespace WolfArena.UI
             cLines.RegisterCallback<GeometryChangedEvent>(_ => ChatLaidOut());
             cScroll.Add(cLines);
             UiKit.DragScroll(cScroll, cLines);
-            cNone = UiKit.Label("NO MESSAGES YET", 15, new Color(1f, 1f, 1f, 0.35f), "bold");
+            cNone = UiKit.Label("NO MESSAGES YET", 17, new Color(1f, 1f, 1f, 0.35f), "bold");
             cNone.name = "RoomChatNone";
             cLines.AddChild(cNone);
             cReply = DrawnButton("RoomChat", new Vector2(0f, UiKit.TOUCH_MIN), DrawReply, -4.0);
@@ -160,7 +160,7 @@ namespace WolfArena.UI
         Label ChatLine(List<object> e)
         {
             string host = link.GroupLeader();
-            var l = UiKit.Label("", 16, UiKit.TEXT, "bold");
+            var l = UiKit.Label("", 17, UiKit.TEXT, "bold");
             l.name = "RoomChatLine";
             l.style.whiteSpace = WhiteSpace.Normal;
             l.enableRichText = true;

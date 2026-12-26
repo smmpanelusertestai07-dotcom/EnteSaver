@@ -203,8 +203,13 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(presses, Is.EqualTo(new[] { MatchButtons.Fire }), "the release fires once");
             Assert.That(Held(MatchButtons.Ads), Is.True, "the sight stays up until the tap went");
             controls.Step(Frame);               // no room: no tap waits
+            Assert.That(controls.Ads, Is.True, "a moment more: the shot's end is seen in the lens");
+            Assert.That(Held(MatchButtons.Ads), Is.True);
+            Pass(0.71);
             Assert.That(controls.Ads, Is.False, "then the scope comes down");
             Assert.That(Held(MatchButtons.Ads), Is.False);
+            Pass(2.0);
+            Assert.That(controls.Ads, Is.False, "FIRE had opened it: it stays down");
 
             presses.Clear();
             controls.SetFiring(true);
@@ -217,7 +222,74 @@ namespace WolfArena.Game.Online.Tests
             controls.ToggleAds();
             Assert.That(controls.Ads, Is.True);
             controls.OwnShot(5, 1.0);
-            Assert.That(controls.Ads, Is.False, "the bolt action: the scope drops after a shot through it");
+            Assert.That(controls.Ads, Is.True, "a moment more");
+            Pass(0.71);
+            Assert.That(controls.Ads, Is.False, "the bolt action: the scope comes down");
+            Assert.That(Held(MatchButtons.Ads), Is.False);
+            Pass(0.75);
+            Assert.That(controls.Ads, Is.False);
+            Pass(0.08);
+            Assert.That(controls.Ads, Is.True, "SCOPE had opened it: it goes up again as the gun gets ready");
+            Assert.That(Held(MatchButtons.Ads), Is.True);
+        }
+
+        void Pass(double seconds)
+        {
+            for (int i = 0; i < (int)(seconds / Frame) + 1; i++)
+                controls.Step(Frame);
+        }
+
+        /// Whatever the thumb begins while the scope stays up after a shot takes it down at once; begun before it goes up again, it does not.
+        [TestCase("scope")]
+        [TestCase("run")]
+        [TestCase("jump")]
+        [TestCase("weapon")]
+        [TestCase("reload")]
+        [TestCase("item")]
+        [TestCase("knock")]
+        [TestCase("out")]
+        public void WhatTheThumbBeginsEndsTheScopesStay(string what)
+        {
+            void Begin()
+            {
+                switch (what)
+                {
+                    case "scope": controls.ToggleAds(); break;
+                    case "run": controls.SetSprint(true); break;
+                    case "jump": controls.DoJump(); break;
+                    case "weapon": controls.SelectWeapon(OnlineGuns.SIDE); break;
+                    case "reload": controls.DoReload(); break;
+                    case "item": controls.UseGrenade(); break;
+                    case "knock":
+                    case "out":
+                        MatchSelf me = Up(gun: 5);
+                        me.Flags = (byte)(what == "knock" ? me.Flags | MeFlags.Knocked : me.Flags & ~MeFlags.Alive);
+                        Have(me);
+                        break;
+                }
+            }
+
+            foreach (double after in new[] { 0.1, 0.9 })
+            {
+                MatchSelf up = Up(gun: 5);
+                up.Frags = 2;
+                Have(up);
+                controls.SetSprint(false);
+                if (controls.Current != OnlineGuns.GUN)
+                    controls.SelectWeapon(OnlineGuns.GUN);
+                controls.PutAwayItem();
+                if (!controls.Ads)
+                    controls.ToggleAds();
+                controls.OwnShot(5, 1.0);
+                Pass(after);
+                Assert.That(controls.Ads, Is.EqualTo(after < 0.7), what);
+                if (what == "scope" && after > 0.7)
+                    continue;                       // (a tap on SCOPE while it is down opens it)
+                Begin();
+                Assert.That(controls.Ads, Is.False, what + ": at once");
+                Pass(2.5);
+                Assert.That(controls.Ads, Is.False, what + ": and it does not come back");
+            }
         }
 
         /// FIRE held on a sniper while a med kit runs: the heal stops (HEAL asked once) and the scope stays up; a kit asked for
@@ -1175,6 +1247,50 @@ namespace WolfArena.Game.Online.Tests
             }, "a frame of the stick, SPRINT and the look");
         }
 
+        /// In the water outside the zone the room gives no med kit: MEDKIT sends nothing there; one going on it still stops; on dry
+        /// ground it is asked for as ever.
+        [Test]
+        public void NoMedKitIsAskedForInTheWater()
+        {
+            var view = new MatchView();
+            var msg = new MatchRoomMessage { Type = RoomMsg.Round };
+            msg.Round.Phase = (byte)MatchPhase.Fight;
+            msg.Round.Round = 1;
+            msg.Round.PhaseStart = msg.Round.FightStart = 600;
+            msg.Round.PhaseEnd = 600 + 110 * 60;
+            msg.Round.Teams = 2;
+            msg.Round.LastWinner = msg.Round.Gun = msg.Round.Picker = MatchProtocol.None;
+            msg.Round.Flags = RoundFlags.Zone;
+            msg.Round.ZoneStartR = MatchQuant.ZoneR16(29);
+            msg.Round.Stage2 = 90;
+            Assert.That(view.OnMessage(msg, 0.0), Is.True);
+            controls.View = view;
+            MatchSelf me = Up();
+            me.Medkits = 1;
+            me.Hp = 100.0;
+            me.X = 20.0;
+            me.Z = 0.0;
+            me.Tick = 600 + 19 * 60;                // (the last second before the horn)
+            Have(me);
+            controls.UseMedkit();
+            Assert.That(presses, Is.EqualTo(new[] { MatchButtons.Heal }), "the hall is dry");
+            presses.Clear();
+            me.Tick = 600 + 80 * 60;                // (the circle has closed to 10 m)
+            Have(me);
+            controls.UseMedkit();
+            Assert.That(presses, Is.Empty, "in the water");
+            me.HealS = 2.0;
+            Have(me);
+            controls.UseMedkit();
+            Assert.That(presses, Is.EqualTo(new[] { MatchButtons.Heal }), "a heal going on is stopped there too");
+            presses.Clear();
+            me.HealS = 0.0;
+            me.X = 5.0;
+            Have(me);
+            controls.UseMedkit();
+            Assert.That(presses, Is.EqualTo(new[] { MatchButtons.Heal }), "on dry ground");
+        }
+
         /// <summary>What the test above demands: a frame that allocates every time fails, however often it is measured.</summary>
         [Test]
         public void AFrameThatAllocatesEveryTimeIsStillCaught()
@@ -1704,6 +1820,49 @@ namespace WolfArena.Game.Online.Tests
                 Object.DestroyImmediate(its.gameObject);
                 Physics.SyncTransforms();
                 GraphicsLevels.Scale3D = scale3D;
+            }
+        }
+
+        [Test]
+        public void InASnipersScopeTheSignIsRedWhereTheBulletHits([Values] bool oldHelp)
+        {
+            Feel.OldHelp = oldHelp;
+            AssistMatch(40f);
+            Have(Up((byte)OnlineGuns.IndexOf("sniper")));
+            Vector3 beside = foe.ChestPosition + Vector3.right * 0.7f;
+            AimAt(beside);
+            controls.Step(Frame);
+            Assert.That(controls.CrosshairOnTarget, Is.True, "from the hip: the room's own margin");
+            controls.ToggleAds();
+            for (int i = 0; i < 20; i++)
+                FrameOn();
+            Assert.That(controls.IsScoped(), Is.True);
+            AimAt(beside);
+            controls.Step(Frame);
+            Assert.That(controls.CrosshairOnTarget, Is.False, "0.7 m beside him the bullet misses");
+            Assert.That(controls.OnTarget, Is.True, "(the spread asks the room's own)");
+            foreach (Vector3 at in new[] { foe.ChestPosition, foe.HeadPosition, foe.Position + Vector3.up * 0.4f })
+            {
+                AimAt(at);
+                controls.Step(Frame);
+                Assert.That(controls.CrosshairOnTarget, Is.True, "on him, " + at.y + " m up");
+            }
+            var wall = new GameObject("a low wall (test)", typeof(BoxCollider)) { layer = Layers.World };
+            try
+            {
+                wall.transform.position = foe.Position + new Vector3(0f, 0.4f, -2f);
+                wall.transform.localScale = new Vector3(4f, 0.8f, 0.4f);
+                Physics.SyncTransforms();
+                controls.Step(Frame);
+                Assert.That(controls.CrosshairOnTarget, Is.False, "his legs are behind it");
+                AimAt(foe.ChestPosition);
+                controls.Step(Frame);
+                Assert.That(controls.CrosshairOnTarget, Is.True, "over it");
+            }
+            finally
+            {
+                Object.DestroyImmediate(wall);
+                Physics.SyncTransforms();
             }
         }
 

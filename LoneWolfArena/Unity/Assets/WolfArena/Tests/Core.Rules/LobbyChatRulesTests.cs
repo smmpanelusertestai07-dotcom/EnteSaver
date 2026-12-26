@@ -28,8 +28,10 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(LobbyChatRules.FIRST_WORDS, Is.EqualTo(40));
             Assert.That(LobbyChatRules.NO_FRIEND, Is.EqualTo("BRING A FRIEND"));
             Assert.That((LobbyChatRules.ADD_LEFT, LobbyChatRules.ADD_TOP, LobbyChatRules.ADD_RIGHT, LobbyChatRules.ADD_BOTTOM),
-                Is.EqualTo((-84f, -10f, -14f, 60f)), "PRESET_CENTER_RIGHT, offsets -84 / -10 / -14 / 60");
-            Assert.That((LobbyChatRules.ADD_ICON_Y, LobbyChatRules.ADD_ICON, LobbyChatRules.ADD_CAPTION_Y), Is.EqualTo((22f, 36f, 60f)));
+                Is.EqualTo((-80f, -60f, 0f, 30f)), "not Godot's -84 / -10 / -14 / 60: the upper half of the dock at the right edge");
+            Assert.That((LobbyChatRules.DOCK_W, LobbyChatRules.DOCK_TOP, LobbyChatRules.DOCK_HALF), Is.EqualTo((80f, -60f, 90f)));
+            Assert.That((LobbyChatRules.FACES, LobbyChatRules.FACE, LobbyChatRules.FACE_STEP), Is.EqualTo((3, 54f, 62f)));
+            Assert.That((LobbyChatRules.ADD_ICON_Y, LobbyChatRules.ADD_ICON, LobbyChatRules.ADD_CAPTION_Y), Is.EqualTo((33f, 36f, 74f)));
             Assert.That((LobbyChatRules.ADD_CAPTION, LobbyChatRules.ADD_CAPTION_SIZE, LobbyChatRules.ADD_CAPTION_OUTLINE),
                 Is.EqualTo(("ADD", 18, 4)));
         }

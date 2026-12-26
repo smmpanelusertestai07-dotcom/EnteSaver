@@ -29,7 +29,7 @@
 //   node LoneWolfArena/Unity/Goldens/Match/predict_vectors.mjs > LoneWolfArena/Unity/Goldens/Match/predict_vectors.json
 //
 // THE FILE. weapons[]: the room's numbers of each weapon index (gen/weapons.js: combat.js moveMult, fire_move, equip,
-// interval, reload, mag, melee 1/0), which it steps by. runs[]: {name, welcome: {you, map, speed, jump}, first_seq, ticks,
+// interval, reload, mag, melee 1/0, reload with rounds left), which it steps by. runs[]: {name, welcome: {you, map, speed, jump}, first_seq, ticks,
 // snapshots, pairs}:
 //   ticks       every input tick phone 0 sent, seq first_seq + i: [mx, my, yaw, pitch, buttons, hand, stance] (wire)
 //   snapshots   every SNAPSHOT it read from the first of the prep on: [tick, phase, ack_seq, queue, then YOUR STATE's
@@ -38,7 +38,7 @@
 //               fighter at the end of snapshot k's ack_seq is not exactly (to the float) where snapshot k's YOUR STATE
 //               has it, that fighter after them: x, y, z, vx, vy, vz, stance, floor, sprint; timed 1: "plain"'s weapon
 //               in hand there is YOUR STATE's (the kit index, the cooldown and the reload to the ms, the magazine) and so
-//               is its med kit (going on or not); pushed 1: the room's body rules or
+//               is its med kit (going on or not) and its eye's height (to the mm); pushed 1: the room's body rules or
 //               the phone's (with them) moved the fighter in the pair's ticks (bodies.js counts each push); touched 1:
 //               "plain"'s move_and_slide ended a tick of them on a wall or under a ceiling (where two ports of Godot's
 //               single-precision touch test may tip a touch differently: the design's MOVEMENT)
@@ -66,7 +66,7 @@
 //               (MatchBodies.Begin)
 import { C as CT, S, BTN, PHASE, EV, q } from '../../../server/match/src/core/codec.js';
 import { World } from '../../../server/match/src/core/world.js';
-import { Mover, MoveState, setStance, setSprint, doJump, stepMove, DT } from '../../../server/match/src/core/motion.js';
+import { Mover, MoveState, setStance, easeEye, setSprint, doJump, stepMove, DT } from '../../../server/match/src/core/motion.js';
 import { PRONE_TURN_RATE, initBody, fitStance, moveBody, wrapAngle, depthInRoom, depthAmong } from '../../../server/match/src/core/bodies.js';
 import * as C from '../../../server/match/src/core/combat.js';
 import { WEAPONS, SHIELD } from '../../../server/match/src/core/gen/weapons.js';
@@ -81,7 +81,7 @@ const RUN_S = 30;
 /** YOUR STATE's wire fields the prediction reads, in the file's order. */
 export const ME_FIELDS = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'fnx', 'fny', 'fnz', 'stance', 'flags', 'stanceLock',
   'sinceShot', 'hand', 'gun', 'gunMag', 'gunReserve', 'sideMag', 'sideReserve', 'cooldown', 'reload', 'heal',
-  'revive', 'partner', 'extra', 'hp', 'medkits'];
+  'revive', 'partner', 'extra', 'hp', 'medkits', 'eye'];
 
 /**
  * test/predict.test.mjs's Prediction (its from, hold, keep and step as they stand), with the body rules switched by
@@ -143,6 +143,7 @@ class Prediction {
     this.awaitingPick = (me.flags & 128) !== 0;
     const own = this.kept && this.kept.seq === want.seq && this.kept.hand === me.hand ? this.kept : null;
     m.stanceLock = own && q.ms16(own.stanceLock) === me.stanceLock ? own.stanceLock : me.stanceLock / 1000;
+    m.eye = own && Math.round(own.eye * 1000) === me.eye ? own.eye : me.eye / 1000;
     this.gun = me.gun;
     // the kit as YOUR STATE has it (the gun's and the side arm's magazines and reserves); the two put away with the
     // cooldowns this step left them after the ack's tick (none at a new round's place: resetForRound's setLoadout)
@@ -190,7 +191,7 @@ class Prediction {
 
   keep(seq) {
     const w = this.ws[this.hand];
-    this.kept = { seq, hand: this.hand, stanceLock: this.m.stanceLock, cooldown: w.cooldown, reloading: w.reloading, reloadLeft: w.reloadLeft };
+    this.kept = { seq, hand: this.hand, stanceLock: this.m.stanceLock, eye: this.m.eye, cooldown: w.cooldown, reloading: w.reloading, reloadLeft: w.reloadLeft };
   }
 
   step(t, seq) {
@@ -231,6 +232,7 @@ class Prediction {
       this.wasFiring = false;
     }
     m.stanceLock = Math.max(m.stanceLock - DT, 0);
+    easeEye(m, N);
     this.since++;
     const w = this.ws[this.hand];
     if (m.alive && !this.frozen) {
@@ -295,7 +297,7 @@ class Prediction {
     const w = this.ws[this.hand];
     const mag = this.hand === C.GUN ? me.gunMag : this.hand === C.SIDE ? me.sideMag : w.ammo;
     return this.hand === me.hand && q.ms16(w.cooldown) === me.cooldown && (w.reloading ? q.ms16(w.reloadLeft) : 0) === me.reload
-      && w.ammo === mag && this.m.healing === (me.heal > 0);
+      && w.ammo === mag && this.m.healing === (me.heal > 0) && Math.abs(Math.round(this.m.eye * 1000) - me.eye) <= 1;
   }
 
   /** Where it is now: x, y, z, vx, vy, vz, stance, floor, sprint (the file's pairs). */
@@ -362,7 +364,7 @@ function cornered() {
 }
 
 /**
- * "kit": phone 0 in a room of the sniper alone (its interval 1.8 s over its equip 0.7 s), its fight scripted by the
+ * "kit": phone 0 in a room of the sniper alone (its interval 1.8 s over its equip 0.6 s), its fight scripted by the
  * fight's input tick (ft, from the first it sent in the fight): FIRE held to ft 112 (a shot at once, one at 1.8 s),
  * the side arm from 112 to 132 (the sniper put away on its cooldown) and the sniper again, FIRE held from 132 to 250
  * (its next shot on that cooldown, not on its equip), RELOAD at 270, HEAL at 310 (the reload stops), FIRE from 380 to
@@ -644,7 +646,7 @@ function bodyRun(name, seed, kind, scenes) {
   };
 }
 
-const weapons = WEAPONS.map((d) => [C.moveMult(d), d.fire_move, d.equip, d.interval, d.reload, d.mag, d.melee ? 1 : 0]);
+const weapons = WEAPONS.map((d) => [C.moveMult(d), d.fire_move, d.equip, d.interval, d.reload, d.mag, d.melee ? 1 : 0, d.reload_short]);
 
 if (process.argv[2] === 'bodies') {
   process.stdout.write(JSON.stringify({
@@ -655,8 +657,11 @@ if (process.argv[2] === 'bodies') {
     end_fields: ['seq', 'x', 'y', 'z', 'vx', 'vy', 'vz', 'stance', 'floor', 'sprint', 'body_yaw'],
     wall_fields: ['tick', 'up', 'id', 'x', 'y', 'z', 'yaw'],
     weapons,
-    runs: [bodyRun('wall', 37, 'wall', 10), bodyRun('corner', 32, 'corner', 10), bodyRun('gap', 33, 'gap', 8),
-      bodyRun('ramp', 34, 'ramp', 8), bodyRun('shield', 35, 'open', 6), bodyRun('bodies', 36, 'open', 12),
+    // (what a run shows depends on its chance: "corner" and "bodies" are the first of their numbers, from 32 and from 36 on, in
+    // which a lying man never stands exactly between the push of two walls and the other never leaves the way in mid-stretch,
+    // which no phone can know)
+    runs: [bodyRun('wall', 37, 'wall', 10), bodyRun('corner', 33, 'corner', 10), bodyRun('gap', 33, 'gap', 8),
+      bodyRun('ramp', 34, 'ramp', 8), bodyRun('shield', 35, 'open', 6), bodyRun('bodies', 52, 'open', 12),
       bodyRun('ledge', 580, 'ramp', 8), bodyRun('ledge2', 415, 'ramp', 8)],
   }) + '\n');
   process.exit(0);
@@ -667,7 +672,7 @@ const out = {
   made: 'node LoneWolfArena/Unity/Goldens/Match/predict_vectors.mjs (server/match: test/room_harness.mjs, src/core/motion.js, bodies.js, combat.js)',
   me_fields: ME_FIELDS,
   pair_fields: ['k', 'pushed', 'touched', 'timed', 'x', 'y', 'z', 'vx', 'vy', 'vz', 'stance', 'floor', 'sprint'],
-  weapon_fields: ['move_mult', 'fire_move', 'equip', 'interval', 'reload', 'mag', 'melee'],
+  weapon_fields: ['move_mult', 'fire_move', 'equip', 'interval', 'reload', 'mag', 'melee', 'reload_short'],
   weapons,
   runs: [run('move', 32, false), run('shoot', 22, true), run('corner', 23, false),
     run('kit', 26, false, { seconds: 42, rules: { gun: 'fixed', gun_id: 'sniper' }, script: kitScript })],

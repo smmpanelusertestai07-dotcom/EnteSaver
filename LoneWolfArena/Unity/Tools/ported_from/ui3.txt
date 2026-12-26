@@ -1,0 +1,129 @@
+Lane ui3 (25 December 2026): the lobby's man lives. Not in the Godot game, or not as there:
+
+  scripts/game.gd LOBBY_POSES, lobby_pose_clip      GameState.LOBBY_POSES, WardrobeRules.LobbyPoseClip: "" is AT EASE (the loop
+      lobby_easy, 6 s, tools/character/lobby_easy.py), Godot's is STAND TALL; STAND TALL has the id of its clip, "lobby_stance",
+      as the sixth of the list. Under an outfit with an aura "" stays STAND TALL (LobbyStage.PoseIn), for its outline.
+  assets/character/anims_extra2.glb                 Unity's file holds one clip more than Godot's: lobby_easy.
+  scripts/lobby.gd's acts of the hero               CharacterClips: his big acts by turns RAIN DANCE, the hand on the hip,
+      CHAMPION, DHOL, the cheer; a tap: WAVE, SALUTE, LAUGH, COME ON; under an aura and for a friend beside him WAVE, SALUTE, the
+      hand on the hip. In a row two acts begin 2.5 s apart at least (ActTurns.GAP).
+  scripts/lobby.gd _add_member                      a friend who comes waves after 0.35 s, the player's man looks at him for
+      1.2 s; a tap on a friend is answered by him (LobbyStage.Acts.cs, LobbyStage.Touch.cs).
+  scripts/lobby.gd _input's drag                    HeroSpin: he goes on turning when the finger lifts: the mean speed of its last
+      0.08 s, at most 4 rad/s, times exp(-10 t), until 0.05 rad/s.
+  scripts/lobby.gd _equip                           Wardrobe.GrowTick: the ticks grow from 0.4 to 1 in 0.18 s; the plate 30 %
+      brighter for 0.5 s, one nod of 0.45 s.
+  Tests: Tests/Core.Rules/Character/CharacterClipsTests.cs, Tests/UI/HeroSpinTests.cs, WardrobeTests.cs, WardrobeRulesTests.cs,
+  Tests/App/LobbyActsStageTests.cs.
+
+A team is filled without a window (not in the Godot game):
+  scripts/lobby_team.gd ask_friend, _show_invited, _follow_invited, on_answered      SocialTeam.AskFriend, SentInvites: no window
+      GROUP INVITE; the friend's own row says INVITED with three dots and a line that is empty after 25 s (Cloud's own time), then
+      IN YOUR TEAM, or DECLINED for 3 s; several friends are asked side by side.
+  Tests: Tests/UI/SentInvitesTests.cs, SocialGroupTests.cs, SocialPanelTests.cs.
+
+The friends' dock (scripts/lobby.gd's ADD stood alone over the strip; the arrow of the friends had a box of its own):
+  scripts/lobby.gd _build_chat_strip (lobby.txt)      LobbyChatRules.DOCK_*, ADD_*, Lobby.Chat.cs FitDock: one plate at the right
+      edge, 80 x 90 units, its upper half ADD, its lower half the arrow that opens the friends.
+  not in the Godot game                               LobbyChatRules.FACES, SocialPanel.Online.cs: over it up to three friends who
+      are online and not in the team, 54 units each; a tap asks one. Nothing stands there when nobody is online.
+  Tests: Tests/Core.Rules/LobbyChatRulesTests.cs, Tests/UI/LobbyChatTests.cs, SocialPanelTests.cs.
+
+READY (not in the Godot game, where a member's phone only said for whom it waited and every plate had the same tick):
+  the wire                                            Net.Protocol/Cloud/Cloud.Ready.cs: a member's beat says "rd": 0 while he is
+      not ready, the leader's roster "nr": who is not; without them (an older app) he is ready. The bell is a message "gbell" to
+      those it is for, one in 10 s from each player.
+  scripts/lobby_team.gd start_gate_text, GroupWaitLeader      Lobby.Ready.cs, LobbyRules (READY): in PLAY's place a member has
+      READY (teal) or NOT READY (cream) with a small line under it; a tap changes it. Who joins is ready; WARDROBE, PROFILE,
+      SETTINGS and another app in front pause it.
+  scripts/lobby_plate.gd's tick                       LobbyPlate.Ready, Waited, Bell: a teal tick, else an empty marigold ring; the
+      bell (56 units) at the plate of whoever the team waits for.
+  scripts/lobby.gd press_start                        PLAY asks its leader once for the same ones: RING THE BELL, START ANYWAY.
+  Tests: Tests/Net.Protocol/Social/CloudReadyTests.cs, Tests/UI/LobbyReadyTests.cs.
+
+The page after a match:
+  scripts/results_screen.gd _animate_in               ResultsTimes, ResultsScreen.Moves.cs: the title comes from the left (at 0.10 s, in
+      0.22 s, 45 units), the medal swells (at 0.25 s), the numbers come from the right (at 0.45 s, in 0.30 s, 60 units) and count up in
+      0.6 s with the level's bar (Godot's bar: 0.9 s), one light passes over a win's medal. A tap shows the end at once; with the
+      phone's animations off it stands from the start. Godot only fades the page in and swells the medal.
+  scripts/results_screen.gd _build_hero_view          ResultsTeam, HeroPlace, ModelHeroView.ShowTeam: after a DUO or SQUAD the mates
+      stand 0.75 m beside the player and 0.4 m behind him with their names over them, in a film of 1280 x 720, each made a frame after
+      the one before; the best of the team has the win's pose. On LOW and with 4 GB one mate. Godot shows the player alone.
+  not in the Godot game                               ResultsScreen.Friends.cs: a plus on every other real player's row sends the friend
+      request (REPORT beside it is a flag of the same size); ScoreboardRows says what each one wears ("bundle").
+  Tests: Tests/Core.Rules/ResultsTimesTests.cs, ResultsTeamTests.cs, Tests/UI/ResultsMovesTests.cs, ResultsFriendTests.cs,
+  ResultsReportTests.cs, Tests/App/Arena/ResultsSceneTests.cs.
+
+The page before a match:
+  scripts/loading.gd _build_match, _process_match     Loading.Cover.cs, OnlineCurtain.Reached, App NetarenaHooks (OnlineScreens.Cover): the
+      card's page stands again in an online match's own scene until the player is seen in it, word for word; the percent goes to 60 under
+      the card and on to 70, 85 and 95 with the server's welcome, the room's first words and the player's own body. Godot's match loads
+      under its card, whose line fills to 100; so does a match on this phone here.
+  scripts/loading.gd TIPS                             Loading.Tips.cs: three or four tips of at most 45 signs for each of the three
+      lessons, 24 px in plain letters on one line, under its drawing; ROUNDS, SHIELD WALL, THE FLOOD come in this order from the first
+      match on, and each time round with their next tip. Godot has twelve long tips in capitals, any of them under any drawing.
+  Tests: Tests/UI/LoadingCoverTests.cs, LoadingTests.cs, Tests/App/NetarenaHooksTests.cs, Tests/Game.Online/OnlineCurtainTests.cs.
+
+The start:
+  scripts/loading.gd _process_boot, boot_text         Loading.Way.cs, SceneFlow.Coming: the files fill the water to 70 %, and the login or
+      the lobby is asked for in the moment they are in; the percent goes on with it, to 95. Godot fills to 99 with the files alone and
+      then says PREPARING THE ARENA... for 0.3 s (STATUS_S, LAST_STATUS) before it asks for the page.
+  scripts/loading.gd _finish_boot (ShaderWarmup)      App StartWatch.cs: the warm-up waits for the next page's first picture and runs
+      behind that page (Godot's: under the boot screen, at once). Its work is spread there (ShaderWarmup.Gentle.cs): a frame for the
+      hall, one for each fighter, then one for each thing with a material of its own, seen from the third of the twelve views; the
+      twelve pictures come last, as Godot's. A match's card does what is left at once. The hall puts its look on when it is built: the
+      lobby's yard takes its own back in the same frame (LobbyStage.TakeTheLook). A line in the log says when the files were in, when
+      the page was built (and how long the lobby's yard and its page took of that) and when it was seen, in seconds.
+  Tests: Tests/UI/LoadingWayTests.cs, LoadingTests.cs, Tests/App/StartWatchTests.cs, LobbySceneTests.cs,
+      Tests/Game/World/ShaderWarmupTests.Gentle.cs, ShaderWarmupFightersTests.cs.
+
+What six players of a test app saw (25 December):
+  BACK  scripts/lobby.gd go_back                      UiKit.CloseTooltip: an open "?" closes first, and nothing else with it. The list of
+      CUSTOM ROOM and CUPS, opened from SELECT MODE, go back to SELECT MODE (RoomsHost, RoomsEnv.GoBack, LobbyDialogs.BackToModes), and
+      the button editor to SETTINGS, which opens on its HUD rows (LobbyHooks.SettingsNext). Godot closes the page under the tip, and
+      from all three it goes to the bare lobby.
+  Tests: Tests/UI/UiKitControlsTests.cs, RoomsHostTests.cs, CupsPageTests.cs, HudEditorTests.cs.
+  WORDS scripts/rooms_flow.gd quick_join              RoomsFlow.QuickJoin: a phone that is offline says the page's own offline line, not that
+      no room is free. scripts/social_friends.gd's search with an empty field (SocialFriends.cs) says TYPE A NAME OR ID; Godot does nothing.
+  Tests: Tests/UI/RoomsFlowTests.cs, SocialFriendsTests.cs.
+  ROOM  scripts/lobby_social.gd build                 SocialPanel.INSET: the search field, the rows and the words of an empty list stand 14 units
+      off the panel's two edges, on every list of it; Godot's touch them.
+  Tests: Tests/UI/SocialPanelTests.cs.
+  PLATE scripts/results_screen.gd _build's head       ResultsScreen.HeadPlate: a soft dark plate behind the match's three lines (mode, hall, VS)
+      on both pages. Godot's stand bare on the picture of the hall.
+  Tests: Tests/UI/ResultsScreenFitTests.cs.
+  BAR   Godot's ScrollContainer                       UiScroll.Follow: a list's bar is measured in the frame its rows change, not in the next one: a
+      short page after a long one never shows the long one's bar.
+  Tests: Tests/UI/UiKitControlsTests.cs.
+  HEAD  scripts/lobby_coins.gd keep_tabs_clear        LobbyRules.SearchLeft: the search tab stands beside the player's head, where the warm-up's
+      plate under it begins too (WarmUpOffer.BESIDE), clear of the wallets and of the letters' button. Godot's hangs in the middle of a
+      wide screen, over his face.
+  Tests: Tests/UI/LobbyRulesTests.cs (TheSearchTabStandsBesideTheMansHead), LobbyTests.cs.
+  HAND  scripts/lobby.gd _main_view / _move_camera    LobbyStage.Front.cs: while he raises an arm in the lobby the camera goes a little back and
+      up, so that the hand stays in the picture, and comes home slowly; Godot's cuts it off. When WARDROBE closes he turns to the front
+      again in 0.6 s; in Godot he stays as he was turned there.
+  Tests: Tests/App/LobbyStageFrontTests.cs, WardrobeSceneTests.cs.
+  EDIT  scripts/hud_editor.gd _build_panel / _input   HudEditor: the panel fades away while a finger drags a button (over FOLD_PX) and comes back when
+      it lifts; a finger on its title moves the panel itself, and HIDE / SHOW keep the place. Its first place is Godot's, where it lies over
+      two small buttons for good. scripts/hud.gd _draw_editor's sample line names a gun of the game (HudKit.Name), not one it does not have.
+  Tests: Tests/UI/HudEditorTests.cs, Tests/UI.Hud/HudInfoTests.cs.
+  HELP  scripts/how_to_play.gd page                   HowToPlay.BAR_GAP: 16 units stay free between the page and its scroll bar; in Godot the cards of
+      the right column touch it.
+  Tests: Tests/UI/HowToPlayTests.cs (NothingOfThePageTouchesItsBar).
+  HALL  scripts/lobby.gd MODE_ART                     Lobby.SHED_ART: TRAINING GROUND in COACH SHED shows that hall on the mode page and on the lobby's
+      plate (Resources/Art/map/coach_shed/practice.jpg: a view of the game itself, coloured for the evening; it lies with its hall, so a
+      match elsewhere has no part of it in memory). Godot has one hall and one picture.
+  Tests: Tests/UI/LobbyTests.cs (TheHallOfTheTrainingGroundIsPickedOnThePage), UiArtTests.cs.
+
+Chosen first, then PLAY (26 December):
+  MODES scripts/lobby.gd MODE_ORDER, _mode_page       ModePage.cs, LobbyRules.PAGE_MODES: SELECT MODE begins with four rows of one kind, LONE WOLF, MONSOON
+      BAY, GUN COUNTER and TRAINING GROUND, 84 high and 8 apart (two of 100), each with its own picture at its right end (ROW_ART 0.55 of the
+      row, ROW_VEIL 0.04 of the row's colour on it, ROW_QUIET 0.85 of its strength in a row that is not chosen) and the word at 32, the line
+      under it at 17. The chosen one has a frame of 2 units round it beside the teal bar. Under the wave: CUPS, CUSTOM ROOM, and TRAINING and
+      HOW TO PLAY side by side. MODE_ORDER itself is Godot's: the online side reads it.
+      A tap on a row only picks; PLAY starts what is picked, on the page and in the lobby, whose card and picture follow it. MONSOON BAY and
+      GUN COUNTER have one team each (SOLO, SQUAD) and the level of the bots, as TRAINING GROUND has. Before, their buttons started them at once.
+  WAY   scripts/game.gd settings                      GameState.Way ("way": "", "bay", "counter"; kept with the settings the Godot game does not know): the pick beside
+      the mode. A mode picked, a group or a room takes it back.
+  ART   Lobby.KeepOneArt, UiKit.Unload                 of the pages' large pictures only the one in sight stays in memory (ART_GOES 3 frames after the pick).
+  Tests: Tests/UI/LobbyRulesTests.cs, LobbyTests.cs, Tests/App/Bay/BayEntryTests.cs, MemoryScenesTests.cs, Tests/Save/SettingsTests.cs.

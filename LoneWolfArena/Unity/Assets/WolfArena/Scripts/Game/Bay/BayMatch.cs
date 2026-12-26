@@ -1,9 +1,12 @@
-// MONSOON BAY's match: the player with today's body, camera and HUD on the big map. For now the walk: no enemy, no end; the
-// name of a place shows as one comes into it. The HUD reads it as it reads the hall (IArenaView).
+// MONSOON BAY's match: the player with today's body, camera and HUD on the big map, nineteen bots (BayMatchBots.cs), what lies
+// on the ground (BayMatchLoot.cs) and the water by the clock (BayWater): the river rises in steps, the nine places are flooded
+// one after the other, each told before; the last one who stands has won. The HUD reads it as it reads the hall (IArenaView);
+// what is the bay's own on the screen is UI.Hud/BayHud.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Bay;
 using WolfArena.Core.Rules.Combat;
 using WolfArena.Core.Rules.Motion;
 using WolfArena.Save;
@@ -14,6 +17,8 @@ namespace WolfArena.Game.Bay
     public static class BayStart
     {
         public static bool Wanted { get; set; }
+        /// <summary>The next match's seed (0: any), once: the speed test plays always the same one.</summary>
+        public static ulong Seed { get; set; }
 
         public static void Go()
         {
@@ -30,13 +35,21 @@ namespace WolfArena.Game.Bay
             Wanted = false;
             return was;
         }
+
+        public static ulong TakeSeed()
+        {
+            ulong seed = Seed;
+            Seed = 0;
+            return seed;
+        }
     }
 
-    public sealed class BayMatch : MonoBehaviour, IArenaView
+    [DefaultExecutionOrder(-5)]                                   // (the water of a tick before the fighters' ticks)
+    public sealed partial class BayMatch : MonoBehaviour, IArenaView
     {
         static readonly IReadOnlyDictionary<int, string> NoPicks = new Dictionary<int, string>();
         static readonly IReadOnlyDictionary<string, int> NoCooldowns = new Dictionary<string, int>();
-        static readonly Color Cream = new Color32(0xF3, 0xEB, 0xD8, 255);
+        static readonly Color Cream = new Color32(0xF3, 0xEB, 0xD8, 255), Marigold = new Color32(0xF0, 0xA2, 0x1C, 255);
 
         ArenaSetup setup;
         IFighterView[] fighters = Array.Empty<IFighterView>();
@@ -47,10 +60,20 @@ namespace WolfArena.Game.Bay
         public MotionWorld Motion { get; private set; }
         public Player You { get; private set; }
         public IHud Hud { get; private set; }
-        public double Clock { get; private set; }
+        public BayWater Water { get; private set; }
+        public BayWaterView WaterView { get; private set; }
+        public double Clock => Town.Clock;
+        Transform eye;                                            // the camera
         public string Place => place;
+        /// <summary>More than the player are in it.</summary>
+        public bool Many => fighters.Length > 1;
+        public int AliveCount { get; private set; } = 1;
+        public int YourKills => Me.Kills;
+        /// <summary>One man stands: the match is played (the player may be out long before, BayMatchEnd.cs).</summary>
+        public bool Over => Town.Winner != null;
 
-        public static BayMatch Create(Transform parent, Camera camera, IHud hud)
+        /// <summary>The match with so many `bots` (0: the player walks alone) of a `level` (-1: the page's EASY, NORMAL, HARD).</summary>
+        public static BayMatch Create(Transform parent, Camera camera, IHud hud, ulong seed = 0, int bots = 0, int level = -1)
         {
             var go = new GameObject("Bay match");
             go.transform.SetParent(parent, false);
@@ -58,29 +81,50 @@ namespace WolfArena.Game.Bay
             m.World = new BayWorld();
             m.Motion = m.World.NewMotionWorld();
             m.World.Build(go.transform);
+            if (seed == 0)
+                seed = (ulong)DateTime.UtcNow.Ticks;
+            m.eye = camera != null ? camera.transform : go.transform;
+            m.Water = BayWater.Fair(m.World.Map, seed);
+            m.WaterView = new BayWaterView(m.World, m.Water, m.Motion);
+            m.KnowWays();
             Physics.SyncTransforms();
             m.You = Player.Create(go.transform, camera, m.Motion);
             m.You.DisplayName = Arena.ProfileName();
             m.You.ResetForRound(m.World.SpawnA, m.World.SpawnAYaw);
             string pick = Arena.Setting("last_pick") as string;
             m.You.SetLoadout(pick != null && Weapons.DEFS.ContainsKey(pick) ? pick : Weapons.DEFAULT_PICK);
-            m.You.EndlessHp = true;
             m.fighters = new IFighterView[] { m.You };
             m.World.Watch(camera);
             m.Hud = hud;
+            m.MakeMen(seed, bots, level);
             if (hud != null)
             {
                 hud.Bind(m.You, m);
                 hud.PausePressed += m.OpenPause;
+                if (bots > 0)
+                    hud.FeedLines = 3;
             }
             m.setup = new ArenaSetup(m, m.World, null, null, () => m.Hud);
             m.setup.Begin();
             return m;
         }
 
-        void FixedUpdate()
+        void FixedUpdate() => Tick();
+
+        /// <summary>One tick of the match: who thinks, the water, what lies there, how it stands (the bodies tick themselves).</summary>
+        public void Tick()
         {
-            Clock += FighterMotion.Dt;
+            MenTick(FighterMotion.Dt);
+            WaterTick(FighterMotion.Dt);
+            LootTick(FighterMotion.Dt);
+            MarkTick();
+            HitTick();
+            CountTick();
+            WatchTick();
+            OverTick();
+            WeaponState w = You.Weapon();
+            if (!Many && !w.Infinite() && w.Reserve < w.Def.Mag)
+                w.Reserve = w.Def.Reserve;                       // (alone there is nothing to pick up)
             if (You.transform.localPosition.y < -6f)
                 You.Place(World.SpawnA);
         }
@@ -88,6 +132,8 @@ namespace WolfArena.Game.Bay
         void Update()
         {
             World.Frame(Time.deltaTime);
+            WaterView.Frame(Time.deltaTime);
+            lootView?.Frame(eye, Time.deltaTime);
             placeIn -= Time.deltaTime;
             if (placeIn > 0f)
                 return;
@@ -97,8 +143,8 @@ namespace WolfArena.Game.Bay
             if (now == place)
                 return;
             place = now;
-            if (now != "")
-                Hud?.ShowCenter(now, 2.2f, Cream, 56);
+            if (now != "" && Clock > saidUntil && !InBoats)
+                Hud?.ShowPlace(now, 2.2f);
         }
 
         void OnDestroy()
@@ -106,6 +152,9 @@ namespace WolfArena.Game.Bay
             setup?.Leave();
             if (Hud != null)
                 Hud.PausePressed -= OpenPause;
+            WaterView?.Dispose();
+            lootView?.Dispose();
+            boats?.Dispose();
             World?.Dispose();
         }
 
@@ -122,17 +171,18 @@ namespace WolfArena.Game.Bay
         public int ScoreBot => 0;
         public string PickedWeapon => You.WeaponId(0);
         public string PickNote => "";
-        public string Mode => "training";
+        public string Mode => "bay";
         public string ModeName => World.MapName;
-        public bool Practice => true;
+        public bool Practice => false;
         public bool Online => false;
         public int Stage() => 1;
-        public float StageLeft() => (float)Clock;
-        public string ZoneState => "stationary";
+        public float StageLeft() => (float)NextIn;
+        public string ZoneState => Water.DryFields == 0 ? "closed" : Rising ? "shrinking" : "stationary";
         public float ZoneRadius => World.ZoneStartRadius;
         public Vector3 ZoneCenter => Vector3.zero;
-        public string ZoneWarning => "";
-        public float ZoneNext() => 0f;
+        public string ZoneWarning => ZoneDanger ? "DEEP WATER: GET TO DRY GROUND!" : "";
+        public bool ZoneDanger => You.Wet > 0.0 && You.IsAlive;
+        public float ZoneNext() => (float)NextIn;
         public bool InZone(Vector3 pos) => true;
         public bool QuietStageChange() => true;
         public IReadOnlyDictionary<int, string> Picks => NoPicks;
@@ -149,14 +199,6 @@ namespace WolfArena.Game.Bay
         public Texture MinimapTexture => World.MapPicture;
         public IReadOnlyList<Rect> Obstacles => World.Obstacles;
         public IReadOnlyList<GDict> ScoreboardRows() => Array.Empty<GDict>();
-        public void RecordLeft() { }
         public void Repick() { }
-
-        /// <summary>The HUD's pause button: out of the walk, back to the lobby.</summary>
-        public void OpenPause()
-        {
-            if (Services.TryGet<ISceneFlow>(out var flow))
-                flow.GotoLobby();
-        }
     }
 }

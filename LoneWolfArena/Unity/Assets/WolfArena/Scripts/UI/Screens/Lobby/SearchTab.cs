@@ -53,7 +53,7 @@ namespace WolfArena.UI
             name = "SearchTab";
             UiLayout.SetVisible(this, false);
             UiLayout.SetMouseFilter(this, UiLayout.MOUSE_FILTER_STOP);
-            // PRESET_CENTER_TOP, -TAB_W / 2 .. TAB_W / 2, offset_top 0, growing down (Lobby.PlaceTopTabs shifts it)
+            // PRESET_CENTER_TOP, -TAB_W / 2 .. TAB_W / 2, offset_top 0, growing down (Lobby.PlaceTopTabs moves it beside the man's head)
             UiKit.Anchor(this, 0.5f, 0f, 0.5f, 0f, -TAB_W * 0.5f, 0f, TAB_W * 0.5f, 0f);
             style.bottom = StyleKeyword.Auto;
             style.marginBottom = StyleKeyword.Null;

@@ -430,7 +430,8 @@ namespace WolfArena.Game
         public void OnFire()
         {
             EndEmote();
-            Locomotion.OnFire(Now());
+            Locomotion.OnFire(firedAt = Now());
+            wallWait = 0;                                       // (up with it now, wall or none)
             StartKick();
             TellShot(false);
         }
@@ -569,6 +570,7 @@ namespace WolfArena.Game
             if (Locomotion.TreeActive || falling)
                 PlaceHolster();
             TakeOutKit();
+            HandgunInHand();
             ShowAttachments();
             Posed?.Invoke();                // [sp-zones] the fighter's hit zones go on this pose (fighter.gd _process)
             if (!onPage)
@@ -692,6 +694,7 @@ namespace WolfArena.Game
         {
             if (graph.IsValid())
                 graph.Destroy();
+            ForgetThinned();
             TakeOffBody();
         }
 
@@ -700,6 +703,7 @@ namespace WolfArena.Game
         {
             if (graph.IsValid())
                 graph.Destroy();
+            ForgetThinned();
             TakeOffBody();
         }
 

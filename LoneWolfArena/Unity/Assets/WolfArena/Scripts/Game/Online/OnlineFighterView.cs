@@ -279,6 +279,8 @@ namespace WolfArena.Game.Online
         public Vector3 FeetMiddle => Model != null ? (Model.BonePosition("foot_l") + Model.BonePosition("foot_r")) * 0.5f : feet;
         public float AimYawGodot => yaw;
         public Vector3 Velocity => velocity;
+        /// Of the own fighter, as the phone steps him ahead (nobody asks for another's).
+        public bool InAir => IsPlayer && Client is MatchClient client && client.Own.Has && !client.Own.OnFloor;
 
         /// The aim's direction, Unity space (the yaw and pitch the room shows; the player's own look for the player).
         public Vector3 AimForward
@@ -315,7 +317,16 @@ namespace WolfArena.Game.Online
         /// fighter.gd eye_height(): the stance's eye height over the feet.
         public float EyeHeight => (float)FighterMotion.EyeHeight((MotionStance)(int)stance);
 
-        // the stance's eye height against the standing one's (the hit boxes come down with the body)
-        float StanceShare() => (float)(FighterMotion.EyeHeight((MotionStance)(int)stance) / FighterMotion.EYE_HEIGHT);
+        // how much of its standing height the stance leaves the head (the hit boxes come down with the body)
+        float StanceShare() => HeadShare[(int)stance];
+
+        static readonly float[] HeadShare = { 1f, Head(MotionStance.Crouch), Head(MotionStance.Prone) };
+
+        static float Head(MotionStance s)
+        {
+            StandInSkeleton.Zone(s, HitZone.HeadIndex, out GVec3 at, out _, out _, out _);
+            StandInSkeleton.Zone(MotionStance.Stand, HitZone.HeadIndex, out GVec3 stands, out _, out _, out _);
+            return at.y / stands.y;
+        }
     }
 }

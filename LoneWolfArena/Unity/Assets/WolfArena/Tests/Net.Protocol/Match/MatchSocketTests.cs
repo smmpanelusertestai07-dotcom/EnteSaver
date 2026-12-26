@@ -302,7 +302,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 link.Send(v.Bytes);
                 bytes += v.Bytes.Length;
             }
-            Assert.That(sent.Count, Is.EqualTo(9));
+            Assert.That(sent.Count, Is.EqualTo(13));
             s.Poll(100);
             int i = 0;
             while (s.Read())
@@ -338,7 +338,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 link.Send(v.Bytes);
                 bad++;
             }
-            Assert.That(bad, Is.EqualTo(24));
+            Assert.That(bad, Is.EqualTo(33));
             link.SendText("hello");                         // (a text frame: the room sends none; read as its UTF-8 bytes)
             link.Send(V("welcome"));
             s.Poll(10);

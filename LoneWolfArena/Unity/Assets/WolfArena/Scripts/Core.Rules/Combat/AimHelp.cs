@@ -168,6 +168,16 @@ namespace WolfArena.Core.Rules.Combat
         /// <summary>Half his own width as the camera sees it `dist` m away.</summary>
         public static double Width(double dist) => Math.Atan(HALF_WIDTH / Math.Max(dist, 0.5));
 
+        /// <summary>A sniper's scope is red where the bullet passes a man's hit zones by this at most (m): so much he may stand otherwise
+        /// in the match room than on the screen.</summary>
+        public const double SCOPE_M = 0.03;
+
+        /// <summary>
+        /// The sign in a sniper's scope: a scoped shot gets no help, so it is red where the bullet hits and nowhere else. `beside`: how
+        /// far the crosshair's line passes the nearest of his hit zones (m; 0: through one).
+        /// </summary>
+        public static bool ScopeRed(double beside) => beside <= SCOPE_M;
+
         // ------------------------------------------------------------------ the picture, in this order
 
         /// <summary>

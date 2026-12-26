@@ -163,9 +163,17 @@ namespace WolfArena.App.Tests
                 Is.EqualTo(0.0).Within(1e-6), "no lean standing");
         }
 
+        // the AK47: it makes nobody faster or slower, as Godot's recorded runs, which are without a gun
+        void AGunOfNoWeight()
+        {
+            player.SetLoadout("ak");
+            Assert.That(Core.Rules.Combat.Weapons.Def("ak").Move, Is.EqualTo(1.0));
+        }
+
         [UnityTest]
         public IEnumerator AFullRunPlaysTheRunWithTheLegsStriding()
         {
+            AGunOfNoWeight();
             player.ResetForRound(HallMiddle, D(Run(Golden, "run")["yaw"]));
             for (int i = 0; i < Settle; i++)
                 yield return null;
@@ -204,6 +212,7 @@ namespace WolfArena.App.Tests
         [UnityTest]
         public IEnumerator ALightPushWalksOnABlendOfTheIdleAndTheRun()
         {
+            AGunOfNoWeight();
             player.ResetForRound(HallMiddle, D(Run(Golden, "run")["yaw"]));
             for (int i = 0; i < Settle; i++)
                 yield return null;

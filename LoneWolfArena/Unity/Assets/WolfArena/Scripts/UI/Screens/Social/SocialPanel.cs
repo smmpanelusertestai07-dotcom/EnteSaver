@@ -14,13 +14,14 @@ using System.Text;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
 
 namespace WolfArena.UI
 {
     /// <summary>The lobby's social panel (LobbySocial, without its GROUP CODE keypad: the group's screens).</summary>
-    public sealed class SocialPanel
+    public sealed partial class SocialPanel
     {
         const float SLIDE_S = 0.16f;
         const float SLIDE_PX = 40f;
@@ -43,6 +44,9 @@ namespace WolfArena.UI
         {
             s = owner;
         }
+
+        /// <summary>The right edge's holder: the arrow and the online friends' pictures, clear of a camera cutout (null before Build).</summary>
+        public VisualElement Edge { get; private set; }
 
         /// <summary>The arrow tab at the right edge (null before Build).</summary>
         public UiButton Arrow { get; private set; }
@@ -70,20 +74,27 @@ namespace WolfArena.UI
         /// GROUP CODE ask's notice (code_asked) is the group's screens'.</summary>
         public void Build(VisualElement root)
         {
+            // (not as Godot, whose arrow hung alone higher up: the lower half of the lobby's dock, LobbyChatRules; the lobby draws its plate)
+            Edge = new VisualElement { name = "SocialEdge", pickingMode = PickingMode.Ignore };
+            UiKit.FullRect(Edge);
+            root.Add(Edge);
+            UiKit.KeepClearOfCutout(Edge);
             Arrow = new UiButton { name = "SocialArrow", text = "<", focusable = false };
-            UiKit.Anchor(Arrow, 1f, 0.30f, 1f, 0.30f, -40f, 0f, 0f, 72f);
+            UiKit.Anchor(Arrow, 1f, 0.5f, 1f, 0.5f, -LobbyChatRules.DOCK_W, LobbyChatRules.ADD_BOTTOM, 0f,
+                LobbyChatRules.ADD_BOTTOM + LobbyChatRules.DOCK_HALF);
             Arrow.AddThemeFontOverride("heavy");
-            Arrow.AddThemeFontSizeOverride(26);
+            Arrow.AddThemeFontSizeOverride(32);
             Arrow.AddThemeColorOverride("font_color", UiKit.TEXT);         // (teal is what goes: PLAY)
-            var st = UiKit.Chamfer(new Color(0.02f, 0.02f, 0.025f, 0.7f), 8, 1, UiColor.WithAlpha(UiKit.TEXT, 0.35f), 0f, new[] { "tl", "bl" });
-            foreach (string k in new[] { "normal", "hover", "pressed", "hover_pressed", "focus" })
-                Arrow.AddThemeStyleboxOverride(k, st);
+            Arrow.AddThemeColorOverride("font_pressed_color", UiKit.ACCENT);
+            foreach (string k in UiButton.STYLE_NAMES)
+                Arrow.AddThemeStyleboxOverride(k, new StyleBoxEmpty());
             Arrow.Pressed += () =>
             {
                 UiKit.Play("ui_click", -4.0);
                 Open();
             };
-            root.Add(Arrow);
+            Edge.Add(Arrow);
+            BuildFaces(Edge);
             if (!soundsOn)
             {
                 soundsOn = true;
@@ -106,7 +117,9 @@ namespace WolfArena.UI
                 Link.GroupChatChanged -= OnGroupMessageSound;
             }
             Unlisten();
-            Arrow?.RemoveFromHierarchy();
+            UnbuildFaces();
+            Edge?.RemoveFromHierarchy();
+            Edge = null;
             Arrow = null;
         }
 
@@ -115,9 +128,12 @@ namespace WolfArena.UI
         public void Process(double delta)
         {
             if (Arrow != null)
-                UiLayout.SetVisible(Arrow, GameState.TEAMS_ONLINE && !Link.InRoom() && !(s.Env.WardrobeOpen != null && s.Env.WardrobeOpen()));
+                UiLayout.SetVisible(Arrow, GameState.TEAMS_ONLINE && !Covered && !Link.InRoom()
+                    && !(s.Env.WardrobeOpen != null && s.Env.WardrobeOpen()));
             if (listening && !Alive(list))
                 Unlisten();
+            StepAsked(delta);
+            StepFaces(Arrow != null && UiLayout.IsVisible(Arrow));
             if (slideT >= 0.0 && frame != null)
             {
                 slideT += delta;
@@ -185,9 +201,10 @@ namespace WolfArena.UI
                 tabs.AddChild(b);
             }
             var tools = SocialKit.HBox(6);
+            Inset(tools);
             v.AddChild(tools);
             int status = SocialTexts.Status(Game);
-            var stb = UiKit.Button(SocialTexts.STATUS_NAMES[status], 13, "dark", new Vector2(132f, 56f));
+            var stb = UiKit.Button(SocialTexts.STATUS_NAMES[status], 17, "dark", new Vector2(132f, 56f));
             stb.name = "SocialStatus";
             stb.AddThemeColorOverride("font_color", SocialTexts.STATUS_COLORS[status]);
             stb.Pressed += () =>
@@ -197,7 +214,7 @@ namespace WolfArena.UI
                 Open();
             };
             tools.AddChild(stb);
-            var rf = UiKit.Button("REFRESH", 13, "dark", new Vector2(0f, 56f));
+            var rf = UiKit.Button("REFRESH", 17, "dark", new Vector2(0f, 56f));
             rf.name = "SocialRefresh";
             rf.Pressed += () =>
             {
@@ -205,14 +222,15 @@ namespace WolfArena.UI
                 Open();
             };
             tools.AddChild(rf);
-            var tc = UiKit.Button("GROUP CODE", 14, "light", new Vector2(0f, 56f));
+            var tc = UiKit.Button("TEAM CODE", 17, "light", new Vector2(0f, 56f));
             tc.name = "SocialGroupCode";
             UiLayout.SetSizeFlagsHorizontal(tc, UiLayout.SIZE_EXPAND_FILL);
             tc.Pressed += () => s.Env.OpenGroupCode?.Invoke();
             tools.AddChild(tc);
-            var search = new UiLineEdit { name = "SocialSearch", PlaceholderText = "SEARCH NAME OR ID", MaxLength = 24, Text = query };
-            UiLayout.SetCustomMinimumSize(search, new Vector2(0f, 56f));
-            search.AddThemeFontSizeOverride(16);
+            var search = SocialKit.TextField("SEARCH NAME OR ID", 24, 17);      // (the field of the page FRIENDS)
+            search.name = "SocialSearch";
+            search.Text = query;
+            Inset(search);
             search.TextSubmitted += t =>
             {
                 query = GStr.ToUpper(GStr.StripEdges(t));
@@ -220,6 +238,7 @@ namespace WolfArena.UI
             };
             v.AddChild(search);
             scroll = SocialKit.Scroll("SocialScroll");
+            Inset(scroll);
             v.AddChild(scroll);
             list = SocialKit.VBox(6);
             UiLayout.SetSizeFlagsHorizontal(list, UiLayout.SIZE_EXPAND_FILL);
@@ -234,6 +253,11 @@ namespace WolfArena.UI
             slideT = 0.0;
             panel.style.translate = new Translate(SLIDE_PX, 0f);
         }
+
+        /// <summary>Between the panel's edges and what stands in it under the tabs (px): no word is glued to an edge.</summary>
+        public const float INSET = 14f;
+
+        static void Inset(VisualElement e) => e.style.marginLeft = e.style.marginRight = INSET;
 
         void Listen()
         {
@@ -262,6 +286,9 @@ namespace WolfArena.UI
         }
 
         void OnChanged() => refillDue = true;
+
+        /// <summary>The panel is open with its rows.</summary>
+        public bool Shown => Alive(list);
 
         /// <summary>refresh: the open panel's rows again, where the list was scrolled to; nothing is rebuilt while what
         /// they show (_signature) is the same.</summary>
@@ -310,6 +337,7 @@ namespace WolfArena.UI
                     : (friends.Get(id) is GDict f ? GV.Str(f.Get("name", "")) : "");
                 sb.Append("|[").Append(id).Append(',').Append(Game.IsBlocked(id)).Append(',').Append(Game.IsFriend(id)).Append(',').Append(on)
                     .Append(',').Append(on && Link.PeerInMatch(id)).Append(',').Append(mates.Contains(id)).Append(',')
+                    .Append(s.Team == null ? 0 : (int)s.Team.Sent.Of(id)).Append(',')
                     .Append(GV.Str(card.Get("avatar", ""))).Append(',').Append(SocialTexts.Num(card.Get("level", 0L), 0)).Append(',')
                     .Append(Link.FriendAsked(id)).Append(',').Append(shown).Append(']');
             }
@@ -320,6 +348,7 @@ namespace WolfArena.UI
         /// filtered by the search; under the friends PLAYERS ONLINE (each with ADD FRIEND; a tap opens their card).</summary>
         void Fill()
         {
+            asked.Clear();
             var ids = new List<string>();
             var names = new Dictionary<string, string>(StringComparer.Ordinal);
             if (tab == "recent")
@@ -381,7 +410,7 @@ namespace WolfArena.UI
             List<string> others = SocialTexts.OnlinePlayers(Link, Game);
             if (others.Count == 0)
                 return;
-            var head = UiKit.Label("PLAYERS ONLINE", 15, UiKit.TEXT_DIM, "bold");
+            var head = UiKit.Label("PLAYERS ONLINE", 17, UiKit.TEXT_DIM, "bold");
             head.name = "SocialOnlineHead";
             list.AddChild(head);
             foreach (string id in others)
@@ -395,6 +424,53 @@ namespace WolfArena.UI
                 UiKit.OnTap(row, () => s.Profile.OpenPlayer(pid));
                 list.AddChild(row);
             }
+        }
+
+        // the rows of those who are asked (not in Godot): the line under the three dots gets shorter as the question's time goes by, a pixel at
+        // a time; a change of what a row shows fills the list again
+        readonly List<(string id, VisualElement line)> asked = new List<(string id, VisualElement line)>();
+        int askedSeen;
+
+        void StepAsked(double delta)
+        {
+            SentInvites sent = s.Team?.Sent;
+            if (sent == null)
+                return;
+            sent.Step(delta);
+            if (sent.Changes != askedSeen)
+            {
+                askedSeen = sent.Changes;
+                refillDue = true;
+            }
+            for (int i = 0; i < asked.Count; i++)
+            {
+                float w = Mathf.Ceil(PLUS * sent.Share(asked[i].id));
+                if (asked[i].line.style.width.value.value != w)
+                    asked[i].line.style.width = w;
+            }
+        }
+
+        /// <summary>The side of a row's "+", and of the plate with three dots that takes its place while the question stands.</summary>
+        public const float PLUS = 56f, ASKED_LINE = 4f;
+
+        VisualElement AskedPlate(string id, string code)
+        {
+            var plate = new Canvas2D { name = "SocialAsked_" + code, pickingMode = PickingMode.Ignore };
+            plate.style.width = plate.style.height = PLUS;
+            plate.Draw += ci =>
+            {
+                ci.DrawColoredPolygon(UiKit.ChamferPoints(new Rect(Vector2.zero, ci.Size), 8f), UiColor.WithAlpha(UiKit.TEXT, 0.10f));
+                for (int i = -1; i <= 1; i++)
+                    HudDraw.Disk(ci, ci.Size * 0.5f + new Vector2(i * 12f, -1f), 3.2f, UiKit.TEXT_DIM);
+            };
+            var line = new UiColorRect { Color = SocialTexts.ASKED_MARIGOLD, pickingMode = PickingMode.Ignore };
+            line.style.position = Position.Absolute;
+            line.style.left = line.style.bottom = 0f;
+            line.style.height = ASKED_LINE;
+            line.style.width = Mathf.Ceil(PLUS * s.Team.Sent.Share(id));
+            plate.Add(line);
+            asked.Add((id, line));
+            return plate;
         }
 
         /// <summary>_row: one player: picture, name, where they are, and the invite "+" (ADD FRIEND for a stranger).</summary>
@@ -415,8 +491,11 @@ namespace WolfArena.UI
             bool on = Link.Peers.Has(id);
             bool playing = on && Link.PeerInMatch(id);
             List<string> mates = Link.GroupMemberIds();
-            string where = SocialTexts.Where(mates.Contains(id), playing, on);
-            var wl = UiKit.Label(where, 13, where == "ONLINE" ? SocialTexts.ONLINE_GREEN : UiKit.TEXT_DIM, "bold");
+            bool mate = mates.Contains(id);
+            SentInvites.State sent = mate || s.Team == null ? SentInvites.State.None : s.Team.Sent.Of(id);
+            string where = sent == SentInvites.State.Asked ? "INVITED" : sent == SentInvites.State.Declined ? "DECLINED" : SocialTexts.Where(mate, playing, on);
+            var wl = UiKit.Label(where, 17, sent != SentInvites.State.None ? SocialTexts.ASKED_MARIGOLD : mate ? UiKit.ACCENT
+                : where == "ONLINE" ? SocialTexts.ONLINE_GREEN : UiKit.TEXT_DIM, "bold");
             wl.name = "SocialWhere";
             col.AddChild(wl);
             if (!Game.IsFriend(id))
@@ -424,7 +503,7 @@ namespace WolfArena.UI
                 // (RECENT: only a friend can be invited, so a stranger's row offers ADD FRIEND instead of a greyed "+";
                 // ASKED once the request went out)
                 bool asked = Link.FriendAsked(id);
-                var add = UiKit.Button(asked ? "ASKED" : "ADD FRIEND", 13, asked ? "dark" : "light", new Vector2(104f, 56f));
+                var add = UiKit.Button(asked ? "ASKED" : "ADD FRIEND", 17, asked ? "dark" : "light", new Vector2(112f, 56f));
                 add.name = "SocialAdd_" + code;
                 UiLayout.SetSizeFlagsVertical(add, UiLayout.SIZE_SHRINK_CENTER);
                 add.Disabled = asked;
@@ -437,9 +516,16 @@ namespace WolfArena.UI
                         Open();
                     }
                     else
-                        s.Toast("COULD NOT SEND THE REQUEST", "TRY AGAIN WHEN ONLINE", null);
+                        s.Toast("REQUEST NOT SENT", "Try again when you are online.", null);
                 };
                 row.AddChild(add);
+                return row;
+            }
+            if (sent == SentInvites.State.Asked)
+            {
+                VisualElement plate = AskedPlate(id, code);
+                UiLayout.SetSizeFlagsVertical(plate, UiLayout.SIZE_SHRINK_CENTER);
+                row.AddChild(plate);
                 return row;
             }
             var plus = UiKit.Button("+", 26, "primary", new Vector2(56f, 56f));

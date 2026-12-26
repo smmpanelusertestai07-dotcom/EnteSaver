@@ -9,7 +9,7 @@
 
 export const PROTO = 1;
 
-export const C = { HELLO: 0x01, INPUT: 0x02, PING: 0x03, PONG: 0x04, PICK: 0x05, READY: 0x06, LEAVE: 0x07 };
+export const C = { HELLO: 0x01, INPUT: 0x02, PING: 0x03, PONG: 0x04, PICK: 0x05, READY: 0x06, LEAVE: 0x07, TAKE: 0x08, DROP: 0x09 };
 export const S = {
   WELCOME: 0x81,
   SNAPSHOT: 0x82,
@@ -20,6 +20,9 @@ export const S = {
   KICK: 0x87,
   ERROR: 0x88,
   RESULT: 0x89,
+  BAY: 0x8a,                  // the big map's match alone (core/bay/told.js): who is left, the water as far as it is told
+  THINGS: 0x8b,               // ... and what lies round a phone's fighter
+  SHOP: 0x8c,                 // a room with a counter alone (core/shop.js): the counter of the reader's own team
 };
 
 // INPUT buttons (one tick's u16).
@@ -59,6 +62,7 @@ export const KICK = {
   SLOW_LINE: 17,              // a paid room's join whose round trip the room measured over the cap (ROUND TRIPS)
 };
 export const ERR = { MALFORMED: 1, UNKNOWN_TYPE: 2, NOT_NOW: 3, BAD_PICK: 4 };
+export const SHOP_FLAG = { HELMET: 1, HELMET_PAID: 2, BAGS: 4, FRAG: 8, KITS: 16, LAID: 32, READY: 64, LEFT: 128 };
 export const PHASE = { LOBBY: 0, PREP: 1, FIGHT: 2, BREAK: 3, END: 4, VOID: 5 };
 export const MODE = { SOLO: 1, DUO: 2, SQUAD: 3, BR: 4 };
 export const EV = {
@@ -147,6 +151,7 @@ const ME = [
   ['zoneOut', 'u16'],
   ['partner', 'u8'],
   ['extra', 'u8'],
+  ['eye', 'u16'],
 ];
 
 const OTHER = [
@@ -228,6 +233,8 @@ const CLIENT = {
   [C.PICK]: [['gun', 'u8']],
   [C.READY]: [['ready', 'u8']],
   [C.LEAVE]: [],
+  [C.TAKE]: [['id', 'u16']],
+  [C.DROP]: [['what', 'u8']],
 };
 
 const SERVER = {
@@ -302,10 +309,45 @@ const SERVER = {
     ['stage2', 'u16'],
     ['fightStart', 'u32'],
   ],
+  [S.BAY]: [
+    ['alive', 'u8'],
+    ['place', 'u8'],                    // this phone's own: 0 while it is still in
+    ['kills', 'u8'],
+    ['side', 'u8'],                     // the gun in its second hand, 255: none (YOUR STATE has its rounds: sideMag, sideReserve)
+    ['vest', 'u8'], ['helmet', 'u8'],   // what it wears: 0 none, level 1 or 2
+    ['order', ['u8list', 9]],           // the places that went under or were told to go, in their order
+    ['places', ['u8list', 255]],        // every slot's place, once the match is over
+  ],
+  [S.THINGS]: [
+    ['gone', ['list', [['id', 'u16']], 255]],
+    ['here', ['list', [['id', 'u16'], ['kind', 'u8'], ['gun', 'u8'], ['count', 'u8'], ...POS], 255]],
+  ],
   [S.KICK]: [['reason', 'u8']],
   [S.ERROR]: [
     ['code', 'u8'],
     ['about', 'u8'],
+  ],
+  [S.SHOP]: [
+    ['flags', 'u8'],                    // 1: the last round, everybody has the most
+    ['gotRound', 'u16'],                // the reader's own: what the round before brought it, and its kills
+    ['gotKills', 'u16'],
+    [
+      'men',
+      [
+        'list',
+        [
+          ['slot', 'u8'],
+          ['points', 'u16'],
+          ['gun', 'u8'],                // 255: none (the side arm)
+          ['gunOld', 'u8'],             // the gun it came to the counter with
+          ['gunPaid', 'u16'],           // paid here for the gun it has now
+          ['vest', 'u8'],               // 0, 1 light, 2 full; + 4 x the one it came with
+          ['vestPaid', 'u16'],
+          ['flags', 'u8'],              // SHOP_FLAG
+        ],
+        255,
+      ],
+    ],
   ],
   [S.RESULT]: [
     ['winner', 'u8'],
@@ -564,6 +606,7 @@ function readFields(r, layout, out) {
       }
       case 'u8list': {
         const n = r.scalar('u8');
+        if (n > kind[1]) throw new ProtoError('MALFORMED', `${name}: ${n} values`);
         const list = new Array(n);
         for (let i = 0; i < n; i++) list[i] = r.scalar('u8');
         out[name] = list;

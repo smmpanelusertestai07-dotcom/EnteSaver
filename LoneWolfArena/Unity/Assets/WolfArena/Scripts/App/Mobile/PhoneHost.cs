@@ -112,6 +112,7 @@ namespace WolfArena.App
 
         readonly HashSet<object> holds = new HashSet<object>();
         readonly HeatSteps heat = new HeatSteps();
+        readonly HeatCap heatCap = new HeatCap();
         readonly MemoryTrim trim = new MemoryTrim();
         readonly MemoryWatch memory = new MemoryWatch();
         readonly DiskWatch disk = new DiskWatch();
@@ -340,6 +341,8 @@ namespace WolfArena.App
         public void EnterScene(string name)
         {
             SceneName = name ?? "";
+            if (!DebugOverlay.IsMatchScene(SceneName))
+                MatchLeft();
             UiKit.NewScene();
             CoinsFrame.For(null);         // (the COINS page's frame is the last lobby's: it would keep that whole lobby in memory)
             int mb = MemoryMb();
@@ -482,6 +485,29 @@ namespace WolfArena.App
             int to = heat.Check(dt, status, level);
             if (to >= 0)
                 StepGraphics(game, to);
+            if (heatCap.Check(dt, status, level, DebugOverlay.IsMatchScene(SceneName)) && !Fighting())
+            {
+                heatCap.Begin();
+                Say("too hot on LOW: at most " + HeatCap.FPS.ToString(CultureInfo.InvariantCulture) + " pictures a second until this match ends");
+            }
+            HoldRate();
+        }
+
+        // The cap stands while its match does (a save of the settings sets the player's own rate again: DataServices.ApplySettings).
+        void HoldRate()
+        {
+            if (heatCap.On && (Application.targetFrameRate <= 0 || Application.targetFrameRate > HeatCap.FPS))
+                Application.targetFrameRate = HeatCap.FPS;
+        }
+
+        // A capped match is left: the player's own rate, and the line for the lobby.
+        void MatchLeft()
+        {
+            if (!heatCap.Leave())
+                return;
+            if (Services.TryGet(out GameState game))
+                DataServices.ApplySettings(game);
+            Note(HeatCap.NOTE);
         }
 
         /// <summary>The phone's answer about its memory: short, it counts as the warning that Android 14 and later do not send a
@@ -556,6 +582,7 @@ namespace WolfArena.App
             heatT = 0.0;
             memoryT = 0.0;
             heat.Forget();
+            heatCap.Forget();
             diskAsk = true;
         }
 

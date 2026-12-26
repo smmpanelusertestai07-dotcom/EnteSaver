@@ -49,6 +49,41 @@ namespace WolfArena.Core.Tests
         }
 
         [Test]
+        public void OnLowAHotPhoneGetsTheCapOnceNobodyFightsUntilTheMatchIsLeft()
+        {
+            var cap = new HeatCap();
+            Assert.That(cap.Check(5.0, HeatSteps.SEVERE, 0, true), Is.False, "the first hot reading starts the hold");
+            Assert.That(cap.Check(4.0, HeatSteps.SEVERE, 0, true), Is.False, "4 s hot");
+            Assert.That(cap.Check(1.0, HeatSteps.SEVERE + 1, 0, true), Is.True, "5 s hot");
+            Assert.That(cap.On, Is.False, "due: it begins when nobody fights");
+            Assert.That(cap.Check(5.0, HeatSteps.SEVERE - 1, 0, true), Is.False, "cooler before the break: nothing is due");
+            Assert.That(cap.Check(5.0, HeatSteps.SEVERE, 0, true), Is.False, "a new hold");
+            Assert.That(cap.Check(5.0, HeatSteps.SEVERE, 0, true), Is.True);
+            cap.Begin();
+            Assert.That(cap.On, Is.True);
+            Assert.That(cap.Check(5.0, 0, 0, true), Is.False);
+            Assert.That(cap.On, Is.True, "cool again: the match goes on as it is, the rate does not change twice in it");
+            Assert.That(cap.Leave(), Is.True, "the line is due");
+            Assert.That((cap.On, cap.Leave()), Is.EqualTo((false, false)), "once");
+        }
+
+        [Test]
+        public void TheCapIsForLowAndForAMatchAlone()
+        {
+            var cap = new HeatCap();
+            for (int i = 0; i < 9; i++)
+                Assert.That(cap.Check(5.0, HeatSteps.SEVERE, 1, true), Is.False, "MEDIUM: HeatSteps takes a level first");
+            for (int i = 0; i < 9; i++)
+                Assert.That(cap.Check(5.0, HeatSteps.SEVERE, 0, false), Is.False, "the lobby has its own rest");
+            Assert.That(cap.Check(5.0, HeatSteps.SEVERE, 0, true), Is.False, "and what was hot there does not count");
+            Assert.That(cap.Check(double.NaN, HeatSteps.SEVERE, 0, true), Is.False, "a bad time counts as none");
+            Assert.That(cap.Check(double.PositiveInfinity, HeatSteps.SEVERE, 0, true), Is.False);
+            Assert.That(cap.Check(5.0, HeatSteps.SEVERE, 0, true), Is.True);
+            cap.Forget();
+            Assert.That(cap.Check(5.0, HeatSteps.SEVERE, 0, true), Is.False, "the app was away: a new hold");
+        }
+
+        [Test]
         public void CoolingDownStartsTheHoldAgainAndNeverStepsUp()
         {
             var heat = new HeatSteps();

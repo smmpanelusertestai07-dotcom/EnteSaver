@@ -35,7 +35,7 @@ using static WolfArena.Game.Tests.World.WorldJson;
 
 namespace WolfArena.Game.Tests.World
 {
-    public class ShaderWarmupTests
+    public partial class ShaderWarmupTests
     {
         /// The SHA-256 of scripts/shader_warmup.gd at the pin 19eeff1 (its last commit 3226adb): a golden made from
         /// changed code fails here until the port follows it.

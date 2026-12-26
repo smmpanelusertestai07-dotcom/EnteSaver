@@ -23,8 +23,9 @@ namespace WolfArena.UI.Tests
         public void TheLobbysOwnPoseIsStandTallRandomTheRandomGestures()
         {
             // menus_unit.gd _poses: lobby_pose_clip("") == STANCE, ("random") == "", ("lobby_hip") == "lobby_hip"
-            Assert.That(WardrobeRules.LobbyPoseClip(""), Is.EqualTo(CharacterClips.STANCE), "the lobby's own pose is STAND TALL");
-            Assert.That(WardrobeRules.LobbyPoseClip(null), Is.EqualTo(CharacterClips.STANCE));
+            Assert.That(WardrobeRules.LobbyPoseClip(""), Is.EqualTo(CharacterClips.EASY), "the lobby's own pose: he stands at ease");
+            Assert.That(WardrobeRules.LobbyPoseClip(null), Is.EqualTo(CharacterClips.EASY));
+            Assert.That(WardrobeRules.LobbyPoseClip(CharacterClips.STANCE), Is.EqualTo(CharacterClips.STANCE), "STAND TALL by its own id");
             Assert.That(WardrobeRules.LobbyPoseClip("random"), Is.EqualTo(""), "RANDOM the random gestures");
             Assert.That(WardrobeRules.LobbyPoseClip("lobby_hip"), Is.EqualTo("lobby_hip"));
             Assert.That(CharacterClips.STANCE, Is.EqualTo("lobby_stance"));
@@ -37,8 +38,8 @@ namespace WolfArena.UI.Tests
             var gestures = Gestures();
             Assert.That(WardrobeRules.LOBBY_GESTURES, Is.EqualTo(gestures), "character_model.gd LOBBY_GESTURES, in its order");
             foreach (var clip in WardrobeRules.LOBBY_POSES)
-                Assert.That(clip.Length == 0 || clip == "random" || gestures.Contains(clip), Is.True, "lobby pose " + clip + " is a lobby gesture");
-            Assert.That(WardrobeRules.LOBBY_POSES, Is.EqualTo(new[] { "", "random", "lobby_hip", "lobby_shift", "lobby_look" }), "game.gd LOBBY_POSES");
+                Assert.That(clip.Length == 0 || clip == "random" || clip == CharacterClips.STANCE || gestures.Contains(clip), Is.True, "lobby pose " + clip + " is a lobby gesture");
+            Assert.That(WardrobeRules.LOBBY_POSES, Is.EqualTo(new[] { "", "random", "lobby_hip", "lobby_shift", "lobby_look", CharacterClips.STANCE }), "game.gd LOBBY_POSES, and STAND TALL by its own id");
             Assert.That(WardrobeRules.VICTORY_POSES, Is.EqualTo(new[] { "", "victory", "victory_pose" }), "game.gd VICTORY_POSES");
             foreach (var clip in WardrobeRules.VICTORY_POSES)
                 if (clip.Length != 0)
@@ -60,7 +61,7 @@ namespace WolfArena.UI.Tests
                 Assert.That(WardrobeRules.KeptPose("lobby_pose", v), Is.EqualTo(v), "known poses are kept (" + v + ")");
                 Assert.That(WardrobeRules.KeptPose("victory_pose", "victory"), Is.EqualTo("victory"));
             }
-            foreach (object bad in new object[] { "dance", 42L, null, new List<object> { "lobby_hip" }, "victory_pose ", CharacterClips.STANCE })
+            foreach (object bad in new object[] { "dance", 42L, null, new List<object> { "lobby_hip" }, "victory_pose ", CharacterClips.EASY })
             {
                 Assert.That(WardrobeRules.KeptPose("lobby_pose", bad), Is.EqualTo(""), "an unknown pose reads as the game's own (" + bad + ")");
                 Assert.That(WardrobeRules.KeptPose("victory_pose", bad), Is.EqualTo(""), "an unknown pose reads as the game's own (" + bad + ")");
@@ -128,14 +129,15 @@ namespace WolfArena.UI.Tests
             Assert.That(WardrobeRules.KINDS, Is.EqualTo(new[] { ("outfit", "OUTFIT"), ("lobby", "LOBBY POSE"), ("victory", "VICTORY POSE") }));
             Assert.That(WardrobeRules.PosesOf("lobby"), Is.SameAs(WardrobeRules.LOBBY_POSES));
             Assert.That(WardrobeRules.PosesOf("victory"), Is.SameAs(WardrobeRules.VICTORY_POSES));
-            var lobby = new[] { "STAND TALL", "RANDOM", "HAND ON HIP", "WEIGHT SHIFT", "LOOK AROUND" };
+            var lobby = new[] { "AT EASE", "RANDOM", "HAND ON HIP", "WEIGHT SHIFT", "LOOK AROUND", "STAND TALL" };
             for (int i = 0; i < lobby.Length; i++)
                 Assert.That(WardrobeRules.PoseInfo("lobby", WardrobeRules.LOBBY_POSES[i]).name, Is.EqualTo(lobby[i]));
             var victory = new[] { "THE GAME'S CHOICE", "CHEER", "FIST UP" };
             for (int i = 0; i < victory.Length; i++)
                 Assert.That(WardrobeRules.PoseInfo("victory", WardrobeRules.VICTORY_POSES[i]).name, Is.EqualTo(victory[i]));
-            Assert.That(WardrobeRules.PoseInfo("lobby", ""), Is.EqualTo(("STAND TALL", "Tall and calm, eyes front.")));
-            Assert.That(WardrobeRules.PoseInfo("lobby", null).name, Is.EqualTo("STAND TALL"));
+            Assert.That(WardrobeRules.PoseInfo("lobby", ""), Is.EqualTo(("AT EASE", "The weight on one leg, arms loose.")));
+            Assert.That(WardrobeRules.PoseInfo("lobby", CharacterClips.STANCE), Is.EqualTo(("STAND TALL", "Tall and calm, eyes front.")));
+            Assert.That(WardrobeRules.PoseInfo("lobby", null).name, Is.EqualTo("AT EASE"));
             Assert.That(WardrobeRules.PoseInfo("victory", "victory_pose"), Is.EqualTo(("FIST UP", "A fist up, a hand on the hip.")));
             Assert.That(WardrobeRules.PoseInfo("lobby", "lobby_dance"), Is.EqualTo(("LOBBY_DANCE", "")), "POSE_INFO.get(clip, [clip.to_upper(), \"\"])");
             Assert.That(WardrobeRules.PoseInfo("victory", "lobby_hip"), Is.EqualTo(("LOBBY_HIP", "")), "each category its own");

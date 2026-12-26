@@ -215,6 +215,21 @@ namespace WolfArena.Game
             return miss <= GMath.DegToRad(AimAssist.BUBBLE_DEG) ? "body" : "";
         }
 
+        /// <summary>
+        /// A sniper's bullet along the crosshair's line (from `camera` along `fwd`) hits `model`: nothing stands before him there, and it
+        /// goes through a hit zone of his (AimHelp.ScopeRed). It passes the middle line of his body by the angle `gap`, `dist` m away;
+        /// without a model that line is all there is of him.
+        /// </summary>
+        public static bool ScopeHits(ICharacterModel model, Vector3 camera, Vector3 fwd, double gap, double dist)
+        {
+            double beside = Math.Tan(Math.Min(gap, 1.0)) * dist;
+            if (beside > 1.0)
+                return false;                       // (no arm and no leg is as long as that)
+            float far = (float)dist;
+            return AimHelp.ScopeRed(model != null ? HitZone.Beside(model, camera, camera + fwd * (far + 2f)) : beside - 0.2)
+                && !Physics.Linecast(camera, camera + fwd * Mathf.Max(far - 0.3f, 0f), Layers.CamMask);
+        }
+
         /// <summary>His head is further along from his chest than it is over it.</summary>
         public static bool Lies(Vector3 chest, Vector3 head)
         {
@@ -320,7 +335,7 @@ namespace WolfArena.Game
                 recoil.Pitch = Math.Min(recoil.Pitch, ClimbCap());
             SyncRig();
             assistTarget = null;
-            crosshairOnTarget = false;
+            crosshairOnTarget = scopeRed = false;
             redTarget = null;
             aimZone = "";
             anchor = "";
@@ -329,7 +344,7 @@ namespace WolfArena.Game
                 return;
             Rig.CameraRay(out Vector3 camera, out Vector3 fwd);
             WeaponDef gun = Weapon().Def;
-            bool fire = firing || tapWaits;
+            bool fire = firing || tapWaits, scoped = IsScoped();
             // (the prep holds FIRE back: nothing to catch anybody for)
             help.Begin(delta, AssistActive() && !HoldFire && gun.Assist > 0.0, gun,
                 motion.Ads ? Math.Tan(Rig.Fov * DegToRad * 0.5) / Math.Tan(PlayerCamera.HipFov * DegToRad * 0.5) : 1.0,
@@ -351,6 +366,7 @@ namespace WolfArena.Game
                     crosshairOnTarget = true;
                     redTarget = f;
                 }
+                scopeRed = scopeRed || scoped && dist <= reach && ScopeHits(f.Model, camera, fwd, gap, dist);
                 if (help.Asks(f, zone, dist, gap, Vector3.Distance(eye, chest)))
                     help.Tell(ManFor(f, f.Knocked, zone, gap, dist, chest, head, eye, camera, fwd, recoilYaw, recoilPitch), Sees(f, chest, ref seen));
             }
@@ -399,7 +415,7 @@ namespace WolfArena.Game
         {
             SyncRig();
             assistTarget = null;
-            crosshairOnTarget = false;
+            crosshairOnTarget = scopeRed = false;
             redTarget = null;
             aimZone = "";
             onColumn = false;
@@ -419,8 +435,8 @@ namespace WolfArena.Game
                     continue;                   // (teammates: no assist, no red crosshair, no magnet: the team modes)
                 Vector3 chest = f.ChestPosition();
                 float dist = Vector3.Distance(camera, chest);
-                double miss = BodyMissAngle(f, camera, fwd);
-                string zone = ZoneOn(f, camera, fwd);
+                double gap = BodyGap(f, camera, fwd, out double lineDist), miss = MissOf(gap, lineDist);
+                string zone = ZoneAt(f.HeadPosition(), miss, camera, fwd);
                 int seen = -1;                  // (can_see(chest) or can_see(head): asked only where Godot's `or` asks)
                 // The red crosshair: on them or just beside them (the on-target margin) in the gun's reach and in sight,
                 // at any range; a shot fired then goes to them (MagnetDir). The assist works only inside maxRange.
@@ -429,6 +445,7 @@ namespace WolfArena.Game
                     crosshairOnTarget = true;
                     redTarget = f;
                 }
+                scopeRed = scopeRed || scoped && dist <= reach && ScopeHits(f.Model, camera, fwd, gap, lineDist);
                 if (dist > maxRange)
                     continue;
                 double cone = GMath.DegToRad(scoped ? AimAssist.CONE_SCOPE_DEG : AimAssist.CONE_DEG);

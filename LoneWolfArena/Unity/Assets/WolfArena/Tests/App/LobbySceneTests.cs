@@ -11,6 +11,7 @@ using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Character;
 using WolfArena.Game;
+using WolfArena.Game.World;
 using WolfArena.Save;
 using WolfArena.UI;
 using Object = UnityEngine.Object;
@@ -734,6 +735,80 @@ namespace WolfArena.App.Tests
             Assert.That(rests(), Is.False, "a match is drawn in every frame");
         }
 
+        /// <summary>The start's shader warm-up builds its hall while the yard is on the screen (StartWatch). What that changes for everybody
+        /// (the look of the world's shaders, the sky, the air) is the yard's again before the next picture, and stays so when the hall
+        /// goes. (Nothing is drawn here: the warm-up's own pictures are ShaderWarmupTests'.)</summary>
+        [UnityTest]
+        public IEnumerator TheYardTakesItsLookBackFromTheWarmUpsHall()
+        {
+            yield return LoadTheLobby();
+            yield return null;
+            Scene lobby = SceneManager.GetActiveScene();
+            string yard = TheLook(), hall = "", after = "";
+            Func<bool> gpuWas = ShaderWarmup.HasAGpu;
+            Action<Camera, RenderTexture> renderWas = ShaderWarmup.Render;
+            Action<Action> warmWas = StartWatch.WarmUp;
+            var keptWas = new List<Material>(ShaderWarmup.Kept);
+            var lines = new TestLines();
+            Services.Register<ILog>(lines);
+            GameMarks.ResetForTests();
+            Scene boot = SceneManager.CreateScene("LobbySceneTests.Boot");
+            try
+            {
+                ShaderWarmup.HasAGpu = () => true;                  // as on a phone
+                ShaderWarmup.Render = (camera, target) => { };
+                ShaderWarmup.NothingIsMade();
+                StartWatch.WarmUp = back => warmWas(() =>
+                {
+                    hall = TheLook();
+                    back();
+                    after = TheLook();
+                });
+                SceneManager.SetActiveScene(boot);
+                StartWatch.Begin();
+                SceneManager.SetActiveScene(lobby);
+                Assert.That(TheLook(), Is.EqualTo(yard));
+                for (int i = 0; i < 600 && (after == "" || ShaderWarmup.Running != null); i++)
+                {
+                    yield return null;
+                    Assert.That(TheLook(), Is.EqualTo(yard), "frame " + i);
+                }
+                Assert.That(hall, Is.Not.Empty.And.Not.EqualTo(yard), "the hall's look came on");
+                Assert.That(after, Is.EqualTo(yard), "and went at once");
+                Assert.That(ShaderWarmup.IsPrepared(), Is.True, "the next match finds its programs");
+                Assert.That(entry.Stage.Hero, Is.Not.Null, "the lobby went on meanwhile");
+                string line = lines.Lines.Find(l => l.StartsWith("print: [LoneWolf] start: files in at ", StringComparison.Ordinal));
+                Assert.That(line, Does.Match(@", lobby built at \d+\.\d s \(yard \d+\.\d\d s, page \d+\.\d\d s\), seen at \d+\.\d s$"), "the start's line");
+                Assert.That(entry.Took.yard > 0.0 && entry.Took.page > 0.0, Is.True);
+            }
+            finally
+            {
+                if (ShaderWarmup.Running != null)
+                    ShaderWarmup.Running.Finish();
+                ShaderWarmup.Kept.Clear();
+                ShaderWarmup.Kept.AddRange(keptWas);
+                ShaderWarmup.NothingIsMade();
+                ShaderWarmup.HasAGpu = gpuWas;
+                ShaderWarmup.Render = renderWas;
+                StartWatch.WarmUp = warmWas;
+                SceneManager.UnloadSceneAsync(boot);
+            }
+        }
+
+        // everything a picture of the world hangs on that is set once for all
+        static string TheLook()
+        {
+            var words = new List<string> { RenderSettings.skybox != null ? RenderSettings.skybox.name + RenderSettings.skybox.GetInstanceID() : "no sky",
+                RenderSettings.fog.ToString(), RenderSettings.ambientMode.ToString(), RenderSettings.ambientLight.ToString(),
+                RenderSettings.sun != null ? RenderSettings.sun.name : "no sun", "level " + QualitySettings.GetQualityLevel(), LobbyLook.IsOn.ToString() };
+            foreach (int id in new[] { MapLook.FogColorId, MapLook.FogParamsId, MapLook.ToneId, MapLook.AdjustId, MapLook.PassesId, LobbyLook.OwnLightId,
+                MapLook.AmbientHorizonId, MapLook.AmbientBelowId, MapLook.AmbientBelow2Id, MapLook.AmbientAboveId, MapLook.AmbientAbove2Id })
+                words.Add(Shader.GetGlobalVector(id).ToString("F5"));
+            foreach (int id in new[] { MapLook.LookOnId, MapLook.LowId, MapLook.FillSpecularId })
+                words.Add(Shader.GetGlobalFloat(id).ToString("F5"));
+            return string.Join(" | ", words);
+        }
+
         /// <summary>A match begins in the yard: the door behind the hero rolls up and light falls on his back, then the match card is
         /// seen. The card is there from the first picture on (it takes the touches, its time runs): the start takes no longer. With
         /// calm motion on the card comes at once.</summary>
@@ -884,9 +959,9 @@ namespace WolfArena.App.Tests
             Assert.That(stage.Root.transform.Find("Hero/HeroStandIn"), Is.Null, "no capsule stand-in");
             Assert.That(model.Bundle, Is.EqualTo(CharacterModel.BundleId("")), "no profile: a new install's outfit");
             Assert.That(model.Locomotion.ShowWeapon, Is.False, "setup(bundle, false): no gun");
-            Assert.That(model.PoseChoice, Is.EqualTo(CharacterClips.STANCE), "lobby_pose \"\": STAND TALL");
+            Assert.That(model.PoseChoice, Is.EqualTo(CharacterClips.EASY), "lobby_pose \"\": the game's own, at ease");
             Assert.That(model.Playback.InLobby, Is.True, "play_lobby(true)");
-            Assert.That(model.Playback.Current, Is.EqualTo(CharacterClips.LobbyStance), "the lobby's loop: the stance");
+            Assert.That(model.Playback.Current, Is.EqualTo(CharacterClips.LobbyEasy), "the lobby's loop: he stands at ease");
             Assert.That(IntegrationHooks.LobbyPoseClip("random"), Is.EqualTo(""), "a random gesture now and then");
             Assert.That(IntegrationHooks.LobbyPoseClip("lobby_hip"), Is.EqualTo("lobby_hip"));
             for (int i = 0; i < 5; i++)

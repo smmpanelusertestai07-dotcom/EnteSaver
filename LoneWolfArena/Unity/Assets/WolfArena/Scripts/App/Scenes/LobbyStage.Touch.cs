@@ -15,11 +15,13 @@ namespace WolfArena.App
         public const float THUMB_BEFORE = 0.7f;
 
         /// <summary>Whether the hero is at `screen` (pixels, y up). Allocates nothing.</summary>
-        public bool OnHero(Vector2 screen)
+        public bool OnHero(Vector2 screen) => On(heroHolder, screen);
+
+        bool On(Transform man, Vector2 screen)
         {
-            if (Camera == null || heroHolder == null)
+            if (Camera == null || man == null)
                 return false;
-            Vector3 feet = heroHolder.position, at = Camera.WorldToScreenPoint(feet), top = Camera.WorldToScreenPoint(feet + Vector3.up * HERO_H);
+            Vector3 feet = man.position, at = Camera.WorldToScreenPoint(feet), top = Camera.WorldToScreenPoint(feet + Vector3.up * HERO_H);
             if (at.z <= 0f)
                 return false;
             float metre = (top.y - at.y) / HERO_H, room = HERO_ROOM * metre;
@@ -31,15 +33,34 @@ namespace WolfArena.App
         {
             if (!OnHero(screen))
                 return false;
+            (Hero as CharacterModel)?.AnswerThumb(Before(heroHolder, screen));
+            return true;
+        }
+
+        /// <summary>A tap at `screen`: the friend of the row under it answers, he alone. Returns whether it was on one.</summary>
+        public bool TouchMember(Vector2 screen)
+        {
+            foreach (var kv in members)
+            {
+                Member m = kv.Value;
+                if (!On(m.Holder, screen))
+                    continue;
+                (m.Model as CharacterModel)?.AnswerThumb(Before(m.Holder, screen));
+                return true;
+            }
+            return false;
+        }
+
+        // the thumb at `screen`, held up before him
+        Vector3 Before(Transform man, Vector2 screen)
+        {
             Ray thumb = Camera.ScreenPointToRay(screen);
-            Vector3 toEye = Camera.transform.position - heroHolder.position;
+            Vector3 toEye = Camera.transform.position - man.position;
             toEye.y = 0f;
             toEye.Normalize();
             float along = Vector3.Dot(thumb.direction, toEye);
-            Vector3 there = Mathf.Abs(along) < 1e-4f ? Camera.transform.position
-                : thumb.GetPoint((THUMB_BEFORE - Vector3.Dot(thumb.origin - heroHolder.position, toEye)) / along);
-            (Hero as CharacterModel)?.AnswerThumb(there);
-            return true;
+            return Mathf.Abs(along) < 1e-4f ? Camera.transform.position
+                : thumb.GetPoint((THUMB_BEFORE - Vector3.Dot(thumb.origin - man.position, toEye)) / along);
         }
     }
 }

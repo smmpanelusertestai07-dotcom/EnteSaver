@@ -288,6 +288,79 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
+        public void InASnipersScopeTheSignIsRedWhereTheBulletHits([Values(15f, 40f, 80f)] float metres, [Values] bool oldHelp)
+        {
+            Feel.OldHelp = oldHelp;
+            foreach (Collider c in UnityEngine.Object.FindObjectsByType<Collider>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                if (c.gameObject.layer == Layers.World)
+                    c.enabled = false;                              // (the hall is not that long)
+            Player p = arena.Player;
+            p.HoldFire = false;
+            p.SetLoadout("sniper");
+            Bot b = BotAhead(metres);
+            p.ToggleAds();
+            SettleAimAt(p, b.HeadPosition);
+            p.Tick();
+            Assert.That(p.IsScoped(), Is.True);
+            Assert.That(p.CrosshairOnTarget, Is.True, "his head");
+            const int Side = 24;
+            const float Step = 0.025f;                              // m: 0.6 m to each side of him
+            var on = new bool[2 * Side + 1];
+            var hits = new bool[2 * Side + 1];
+            Vector3 leg = Vector3.zero;
+            foreach (float up in new[] { 0f, -0.75f })              // over his chest, and over his knees
+            {
+                for (int i = 0; i < on.Length; i++)
+                {
+                    Vector3 at = b.ChestPosition() + new Vector3(0f, up, (i - Side) * Step);
+                    SettleAimAt(p, () => at);
+                    p.Tick();
+                    on[i] = p.CrosshairOnTarget;
+                    hits[i] = p.CrosshairMeets(b);
+                    if (hits[i])
+                        leg = at;
+                }
+                Assert.That(hits, Does.Contain(true));
+                Assert.That(hits, Does.Contain(false));
+                for (int i = 0; i < on.Length; i++)
+                {
+                    string at = $"{up} m from his chest, {(i - Side) * Step:0.000} m to the side";
+                    if (hits[i])
+                        Assert.That(on[i], Is.True, "the bullet hits: " + at);
+                    bool near = false;
+                    for (int k = Math.Max(i - 2, 0); k <= Math.Min(i + 2, on.Length - 1); k++)
+                        near |= hits[k];
+                    if (!near)
+                        Assert.That(on[i], Is.False, "it misses: " + at);
+                }
+            }
+            // something stands before his legs: there the bullet ends
+            SettleAimAt(p, () => leg);
+            p.Tick();
+            Assert.That(p.CrosshairOnTarget, Is.True);
+            var crate = new GameObject("a crate (test)", typeof(BoxCollider)) { layer = Layers.World };
+            crate.transform.SetParent(parent.transform, false);
+            crate.transform.position = b.transform.position + new Vector3(-2f, 0.4f, 0f);
+            crate.transform.localScale = new Vector3(0.4f, 0.8f, 4f);
+            Physics.SyncTransforms();
+            p.Tick();
+            Assert.That(p.CrosshairMeets(b), Is.False);
+            Assert.That(p.CrosshairOnTarget, Is.False, "behind a crate");
+            SettleAimAt(p, b.ChestPosition);
+            p.Tick();
+            Assert.That(p.CrosshairOnTarget, Is.True, "over it");
+            // the help's own margin beside him is what the spread asks, and the crosshair from the hip
+            SettleAimAt(p, () => b.ChestPosition() + Vector3.forward * (0.45f + metres * 0.01f));
+            p.Tick();
+            Assert.That(p.OnTarget, Is.True);
+            Assert.That(p.CrosshairOnTarget, Is.False, "beside him");
+            p.ToggleAds();
+            SettleAimAt(p, () => b.ChestPosition() + Vector3.forward * (0.45f + metres * 0.01f));
+            p.Tick();
+            Assert.That(p.CrosshairOnTarget, Is.True, "from the hip as ever");
+        }
+
+        [Test]
         public void ASightThatOpensTurnsOntoHimOnceAndASniperRiflesDoesNot()
         {
             Player p = arena.Player;

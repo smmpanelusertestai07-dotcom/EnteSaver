@@ -46,6 +46,7 @@
 import { MODE, PROTO } from './codec.js';
 import { NUMBERS_V } from './gen/weapons.js';
 import { FIRST_MAP, MAPS_OF_MODE, mapFor, mapList } from './maps.js';
+import { BAY_MAP } from './bay/map.js';
 
 export const MM = {
   POLL_MS: 2000,             // retry_ms: a waiting phone asks again this often
@@ -199,7 +200,8 @@ export class Matchmaker {
    */
   constructor(host) {
     this.host = host;
-    this.open = host.open ?? [FIRST_MAP];
+    this.open = (host.open ?? [FIRST_MAP]).filter((id) => id !== BAY_MAP);   // (the big map is no custom room's)
+    this.bay = host.bay ?? null;     // {full, least, most}: BR is the big map's match, everybody alone (_formBay)
     this.buckets = new Map();        // bucket key -> Map account -> waiting entry
     this.where = new Map();          // account -> the bucket key it waits in
     this.seats = new Map();          // account -> {room, slot, team, mode, map, q, until}
@@ -293,7 +295,9 @@ export class Matchmaker {
     const shape = SHAPE[a.mode];
     if (!shape && a.mode !== MODE.BR) return { ok: false, err: 'bad' };
     const group = Array.isArray(a.group) && a.group.length > 1 ? [...new Set(a.group)].sort() : [a.account];
-    if (!group.includes(a.account) || group.length > (shape ?? MM.TEAM_MAX)) return { ok: false, err: 'group' };
+    const bay = a.mode === MODE.BR && this.bay;
+    if (!group.includes(a.account) || group.length > (shape ?? (bay ? 1 : MM.TEAM_MAX))) return { ok: false, err: 'group' };
+    if (bay && !a.maps.includes(BAY_MAP)) return { ok: false, err: 'version' };
     const key = this._bucket(a);
     if (this.where.get(a.account) !== key) this._unwait(a.account);
     let b = this.buckets.get(key);
@@ -316,6 +320,11 @@ export class Matchmaker {
     this._form(key, b, a, now);
     const seat = this.seats.get(a.account);
     if (seat) return this._answer(seat);
+    if (bay && now - b.get(a.account)?.since >= MM.BR_WAIT_MS && b.size < this.bay.least) {
+      this._unwait(a.account);                     // too few came in his minute: friendly words, and he is free again
+      this._search(MODE.BR, 'gone');
+      return { ok: false, err: 'few' };
+    }
     return { ok: true, wait: true, retry_ms: MM.POLL_MS, waiting: b.size };
   }
 
@@ -393,7 +402,7 @@ export class Matchmaker {
   _form(key, b, a, now) {
     const units = this._units(b, now);
     if (units.length === 0) return;
-    if (a.mode === MODE.BR) return this._formBr(key, b, units, a, now);
+    if (a.mode === MODE.BR) return this.bay ? this._formBay(key, b, units, a, now) : this._formBr(key, b, units, a, now);
     const size = SHAPE[a.mode];
     const starts = this._starts(units, a);
     const looked = size > 1 ? this._looked(units, size) : [];
@@ -514,12 +523,30 @@ export class Matchmaker {
     }
   }
 
-  _startBr(key, b, take, a, now) {
+  /**
+   * The big map's match: everybody alone. It begins at once with `full` people in the line (up to `most` of them), and with
+   * `least` once the oldest has waited BR_WAIT_MS.
+   */
+  _formBay(key, b, units, a, now) {
+    for (const first of this._starts(units, a)) {
+      const take = [];
+      for (let i = -1; i < units.length && take.length < this.bay.most; i++) {
+        const u = units[i < 0 ? first : i];
+        if (i !== first && this._fits(u, take, take.some((o) => o.picky))) take.push(u);
+      }
+      take.sort((x, y) => x.at - y.at);
+      if (take.length < this.bay.full && (take.length < this.bay.least || now - take[0].since < MM.BR_WAIT_MS)) continue;
+      if (!this._noRoom(MODE.BR, take.length)) this._startBr(key, b, take, a, now, BAY_MAP);
+      return;
+    }
+  }
+
+  _startBr(key, b, take, a, now, on = 0) {
     const players = [];
     take.forEach((u, team) => { for (const e of u.members) players.push({ account: e.account, q: e.q, team }); });
     players.forEach((p, slot) => { p.slot = slot; });
     const room = this.host.roomId(PREFIX.quick);
-    const map = this._mapOf(MODE.BR, take.flatMap((u) => u.members.map((e) => e.maps)));
+    const map = on || this._mapOf(MODE.BR, take.flatMap((u) => u.members.map((e) => e.maps)));
     this._make({ id: room, mode: MODE.BR, map, teams: take.length, maxPlayers: players.length, numbers: a.numbers, players, rules: null });
     this._seatAll(key, b, players, room, MODE.BR, map, now);
   }

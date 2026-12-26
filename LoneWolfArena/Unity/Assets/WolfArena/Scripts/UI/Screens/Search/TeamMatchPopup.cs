@@ -204,7 +204,7 @@ namespace WolfArena.UI
         }
 
         /// _fill_with_bots: nobody found (the search stopped already): this player's team against NORMAL bots on this
-        /// phone, counted as DUO / SQUAD; not while a match loads.
+        /// phone (EASY ones on a new player's first steps), counted as DUO / SQUAD; not while a match loads.
         void FillWithBots()
         {
             ShowTexts();
@@ -214,7 +214,7 @@ namespace WolfArena.UI
                 status.text = NO_PLAYER;
             int size = Bots.Size;
             GDict profile = game != null ? game.Profile : null;
-            var tm = Searches.OfflineMatch(size, size == 2 ? "duo" : "squad", 1,
+            var tm = Searches.OfflineMatch(size, size == 2 ? "duo" : "squad", game != null && game.OnFirstSteps() ? 0 : 1,
                 profile != null ? GV.Str(profile.Get("name", "")) : "", profile != null ? GV.Str(profile.Get("bundle", "")) : "");
             if (game != null)
                 game.TeamMatch = tm;

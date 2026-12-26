@@ -20,8 +20,8 @@ namespace WolfArena.UI.Hud
         /// The kind of the finger it takes (the router's claim).
         public const string KIND = "emote";
         /// Held this long (s), or moved this far (canvas units), the wheel opens.
-        public const double HOLD_S = 0.18;
-        public const float SWIPE = 16f;
+        public const double HOLD_S = EmoteWheel.HOLD_S;
+        public const float SWIPE = (float)EmoteWheel.PULL;
         /// The wheel's radius and how far right of QUICK CHAT the button is, parts of the HUD's unit (the screen's height).
         public const double WHEEL = 0.235, ASIDE = 0.196;
         /// How long the word under the button stays (s).
@@ -42,7 +42,7 @@ namespace WolfArena.UI.Hud
             hud = h ?? throw new ArgumentNullException(nameof(h));
             player = p;
             ReadWheel();
-            EmoteWheelDraw.Preload();
+            EmoteWheelDraw.Preload(wheel);
         }
 
         /// Its canvas over the network layer's buttons, under the panels.
@@ -53,6 +53,8 @@ namespace WolfArena.UI.Hud
 
         /// The wheel is open, and the field under the thumb (Emotes.None: the middle).
         public bool Open => open;
+        /// A finger is on its button.
+        internal bool Down => down;
         public int Field => field;
         /// The middle of the open wheel, its radius.
         public Vector2 Middle => middle;
@@ -96,7 +98,8 @@ namespace WolfArena.UI.Hud
 
         public bool TouchDown(int index, Vector2 position, ref TouchClaim claim)
         {
-            if (down || player == null || hud.EditorMode || !hud.Visible || !Shown || !hud.IsProcessingInput())
+            if (down || player == null || hud.EditorMode || !hud.Visible || !Shown || !hud.IsProcessingInput()
+                || hud.Net != null && hud.Net.Covered(position))
                 return false;
             float far = Vector2.Distance(position, Center());
             if (far > Reach || hud.ButtonDistance(position) < far / Mathf.Max(Reach / 1.15f, 1f))
@@ -104,6 +107,7 @@ namespace WolfArena.UI.Hud
             claim.Kind = KIND;
             claim.Id = KIND;
             down = true;
+            hud.ShowPress(KIND);
             finger = index;
             start = position;
             held = 0.0;
@@ -161,7 +165,10 @@ namespace WolfArena.UI.Hud
             if (player.PlayEmote(e))
                 noteT = 0.0;
             else
+            {
                 noteT = NOTE_S;
+                hud.ShowPress(KIND, true);
+            }
             HUD.Play("ui_click", -8.0);
         }
 
@@ -192,8 +199,9 @@ namespace WolfArena.UI.Hud
             Vector2 c = Center();
             float r = Radius;
             float o = (float)HUD.Opacity(hud.Widget("quickchat"));
-            HudDraw.SmallDisc(ci, c, r, o, down);
-            EmoteWheelDraw.Face(ci, c, r, new Color(1f, 1f, 1f, 0.95f * o), new Color(0.06f, 0.06f, 0.07f, o));
+            double press = hud.PressLevel(KIND);
+            HudDraw.SmallDisc(ci, c, r, o, press);
+            EmoteWheelDraw.Face(ci, c, r, HudDraw.Under(new Color(1f, 1f, 1f, 0.95f * o), press), HudNet.Hole(press, o));
             if (open)
                 EmoteWheelDraw.Wheel(ci, middle, WheelRadius, wheel, field, (int)(0.0185 * HudLayout.Unit(Vs)));
             else if (noteT > 0.0)

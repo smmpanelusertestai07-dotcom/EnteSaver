@@ -33,7 +33,9 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(FighterMotion.MoveSpeed(At(Stance.Prone)), Is.EqualTo(1.17), "the crawl");
             Assert.That(FighterMotion.MoveSpeed(At(sight: true)), Is.EqualTo(4.05 * 0.4).Within(1e-9), "the sight open");
             Assert.That(FighterMotion.MoveSpeed(At(heals: true)), Is.EqualTo(4.05 * 0.6).Within(1e-9), "a med kit in the hands");
-            Assert.That(FighterMotion.MoveSpeed(At(ahead: 0.4499f)), Is.EqualTo(1.85).Within(1e-3), "the walk of a light push");
+            Assert.That(FighterMotion.MoveSpeed(At(ahead: 0.2199f)), Is.EqualTo(1.85).Within(1e-3), "the walk of a light push");
+            Assert.That(FighterMotion.MoveSpeed(At(ahead: 0.15f)), Is.EqualTo(1.26).Within(0.002), "a lighter one: slower");
+            Assert.That(FighterMotion.MoveSpeed(At(ahead: 0.25f)), Is.EqualTo(4.05), "a quarter of the stick already runs");
             FighterMotionState down = At();
             down.Knocked = true;
             Assert.That(FighterMotion.MoveSpeed(down), Is.EqualTo(0.8), "knocked");
@@ -58,6 +60,7 @@ namespace WolfArena.Core.Rules.Tests
             {
                 Assert.That(FighterMotion.MoveSpeed(At()), Is.EqualTo(4.6));
                 Assert.That(FighterMotion.MoveSpeed(At(Stance.Prone, sight: true)), Is.EqualTo(0.7 * 0.7).Within(1e-9));
+                Assert.That(FighterMotion.MoveSpeed(At(ahead: 0.4499f)), Is.EqualTo(1.85).Within(1e-3), "he walked up to here then");
             }
             Assert.That(FighterMotion.MoveSpeed(At()), Is.EqualTo(4.05));
         }

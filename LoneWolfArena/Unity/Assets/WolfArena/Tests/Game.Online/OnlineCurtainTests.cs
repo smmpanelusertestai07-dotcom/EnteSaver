@@ -132,17 +132,22 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(curtain.Now, Is.EqualTo(OnlineCover.Loading), "up with the seat, before the scene's first picture");
             Assert.That(said, Is.EqualTo(new[] { OnlineCover.Loading }));
 
-            int frames = 0, ready = 0;
+            Assert.That(curtain.Reached, Is.EqualTo(0));
+            int frames = 0, ready = 0, reached = 0;
             while (curtain.Now != OnlineCover.None && frames < 120)
             {
                 bool read = WordsRead(), dressed = fighters.OwnReady, all = fighters.AllMade;
                 Assert.That(read && dressed && all, Is.False, "nothing left to wait for, and still up: frame " + frames);
                 Frame();
                 frames++;
+                Assert.That(curtain.Reached, Is.GreaterThanOrEqualTo(reached), "the join goes on, never back");
+                reached = curtain.Reached;
+                Assert.That(reached, Is.EqualTo(!WordsRead() ? session.Client.View.HasWelcome ? 1 : 0 : fighters.OwnReady ? 3 : 2), "what has come: frame " + frames);
                 if (made.Count > 0 && made[0].Calls.Contains("UpdateLocomotion"))
                     ready++;
             }
             Assert.That(curtain.Now, Is.EqualTo(OnlineCover.None), "gone by itself");
+            Assert.That(reached, Is.EqualTo(3));
             Assert.That(WordsRead(), Is.True, "WELCOME, ROSTER, ROUND and YOUR STATE read");
             Assert.That(ready, Is.GreaterThanOrEqualTo(2), "the player's own body driven in more than one frame");
             Assert.That(made[0].Made, Is.EqualTo("default"), "in the ROSTER's outfit");

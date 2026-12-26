@@ -872,3 +872,56 @@ NEW IN UNITY, no Godot source: who answers for the game and who sells its coins,
     IPlatform.OpenUrl, so a test-world build opens nothing (Tests/Server/OpenPlacesTests.cs).
   Tests: SupportRulesTests (The_Foot_Names_Who_Answers_Complaints), InboxPageTests, CoinsPageTests
   (TheLinkToTheSellerShowsWhileCoinsAreSold).
+NEW IN UNITY, no Godot source: a soft dark place under everybody's feet (Scripts/Game/Fighters/FighterFootShade.cs, Effects.ShadeMat,
+  WorldEffect.shader's _Billboard 6), so a fighter stands on the floor and does not float over it, on LOW and where the sun does not
+  come. It lies on what is under him (one ray down a frame), goes with his feet as his pose has them, is long under one who lies, gets
+  wider and thinner as he jumps and is gone a man's height up, and in the flood, where the water has its own ring round his legs. One
+  mesh and one material for all, a draw call each at most, nothing allocated in a frame; who is out or not drawn has none.
+  Tests: Tests/Game/Fighters/FighterFootShadeTests.cs, BotCheckSceneTests, OnlineFightersTests.
+NEW IN UNITY, no Godot source: a match's big moments have a sound each (Scripts/Game/Arena/RoundSounds.cs; the arena that runs on
+  the phone and the one a server runs both tell it what happened). A round won: round_won, lost: round_lost (-2.5 dB, 0.5 s after the
+  last kill), a draw: round_lost at -6 dB; Godot played the match's stings after every round, they are the match's alone now, and the
+  round that decides it has no other. match_point (-3 dB) as the break's band says MATCH POINT! or FINAL ROUND. knock (-3 dB) with the
+  knock's badge. kill_2 and kill_3 (-2.5 dB, 0.12 s after kill_confirm) with the badges DOUBLE and TRIPLE, not with the badges off.
+  In a team: down_self (-2 dB) as the player is knocked, mate_down (-5 dB, once a second at most) as one of his side is, revived
+  (-4 dB) as he is up again or has helped one up. flood_tick (-10 dB) in each of the last five seconds that the warning over the
+  fight names. At the counter: shop_buy (-4 dB, once in 0.12 s at most) for an order it took, ui_select for READY, shop_no (-6 dB)
+  for one it does not take; online the room's word decides, so one it refuses never sounds bought.
+  The match's own stings wait: victory_sting so that its chord (0.76 s into the file, RoundSounds.STING_CHORD) falls on the golden
+  VICTORY! (RoundRules.VICTORY_WORD_AT), at once where TIME UP is told; defeat_sting 0.4 s. Who leaves hears neither (Drop, Hush).
+  ui_click is a new one too (a soft tap on wood, 6 dB louder; as loud as ui_select and ui_back as they are played). All thirteen are made by
+  tools/media/make_match_sounds.py; assets/audio stays as it is and its ui_click is never copied over this one again.
+  Tests: Tests/Game/Arena/RoundSoundsTests.cs, ArenaRoundTests, ArenaTeamRoundsTests, ArenaShopTests, OnlineArenaViewTests,
+  OnlineEndTests, OnlineShopTests, HudShopTests, AudioTests.
+NEW IN UNITY, no Godot source: MONSOON BAY's match, twenty men on the big map against its water (offline, against bots)
+  THE WATER   Core.Rules/Bay/BayWater.cs: nine places behind dykes break one after the other in an order drawn from the match's
+    number, each told 45 s before; the river rises in four steps, and from 600 s on until no roof is dry. The same numbers as the
+    match server's (Goldens/Match/bay_water.json); in a match on the phone alone the side farthest from the last ones goes first
+    (BayWater.Fair). Water over the knee slows, deep water takes HP (BayWater.Wade, Cost).
+  THE MEN   Core.Rules/Bay/BayRules.cs (BayTown, BayMan): what each knows and wants, his way (BayWays.cs: over the map's way
+    points, one way looked for in a tick), and how two who are far from the player settle a fight (Strength). Game/Bay/BayBots.cs
+    and BayMatchBots.cs: the four to six nearest have their whole bodies with the hall bots' eyes, aim and mistakes, those within
+    120 m are drawn and moved, the others are not drawn.
+  THE THINGS   Core.Rules/Bay/BayLoot.cs: what lies there by the worth of its place, two levels of vests (VEST) and helmets
+    (HELMET); everybody begins with fists. Game/Bay/BayMatchLoot.cs, BayLootView.cs (one mesh, one draw), UI.Hud/BayHudLoot.cs.
+  THE SCREEN   UI.Hud/BayHud.cs, BayMapPage.cs, BayEndPage.cs (the place, WATCH, LAST ONE DRY, LEAVE THE MATCH?); the pause
+    button opens the hall's settings page (App/Scenes/BayEntry.cs), the match waits meanwhile.
+  Tests: Tests/Core.Rules/Bay (BayWaterTests, BayWaterGoldenTests, BayTownTests), Tests/App/Bay (BayWaterViewTests, BayMatchTests,
+  BayEntryTests; BayTableTests prints the table of many whole matches when it is asked for by name).
+
+NEW IN UNITY, no Godot source (OWNER CHANGE 25 Dec): GUNS, the lobby's page of every gun, and what a gun does in a fight
+  Scripts/Core.Rules/Combat/GunFacts.cs (engine-free: damage, hits and seconds through the vest at 10, 25 and 40 m, hits at the
+  head, the five bars HITS TO DOWN, TIME TO DOWN, REACH, STEADY, RELOAD; all worked out from the tables and the fight's own rules,
+  no number of its own but the distances and the bars' ends), Scripts/UI/Screens/Guns (GunsPage, GunsLayout, GunView with its
+  shaders GunShow and GunGround, GunTurn: 20 degrees a second, 3 s of rest after a finger, a tap looks 1.6 times closer; GunWindow,
+  GunBars, GunFactsDraw, GunWords: a gun in five words and one line). Its files: Resources/Art/guns (shapes, surfaces, and pick_*.png
+  for the cards) and Resources/Art/Hud/v_guns.png, made by LoneWolfArena/tools/guns from this game's own models.
+  Not Godot's in ported parts: the lobby's bottom bar has GUNS where Godot has PROFILE (Lobby.Bars.cs; PROFILE's door is the
+  player's own card, so its icon v_profile is not in the app); Lobby.StartPractice(gun), GameState.TryGun and Arena.TakeTryGun:
+  TRY IT starts the target dummy with that gun in hand, once, without the gun pick, and the next lobby opens the page on it again.
+  HudPanels (the gun pick before a match): the chosen gun's numbers are these five bars and its magazine where Godot has eight
+  stats of 100; the cards have the guns in colour where Godot has outlines; the row GUN (Godot: WEAPON) says what the gun is for (GunWords) and
+  its hits at 10 and 20 m and at the head. While the other side picks there is a strip in the top middle (HudPanels.WaitRect,
+  0.896 x 0.1 of the height, the taken gun shown for 0.75 s) where Godot opens the same window read-only.
+  Tests: Tests/Core.Rules/Combat/GunFactsTests, Tests/Game/Fighters/GunFactsFightTests, Tests/Game/Arena/ArenaTryGunTests,
+  Tests/UI/GunWordsTests, GunsPageTests, Tests/App/GunsSceneTests, Tests/App/Arena/ArenaStartFlowTests.

@@ -11,7 +11,8 @@ namespace WolfArena.Core.Rules.Character
         /// <summary>He thinks of it after this long (s), or up to SPREAD later.</summary>
         public const double SOONEST = 0.7, SPREAD = 1.3;
 
-        static readonly int[] cheers = { Emotes.Champion, Emotes.Laugh, Emotes.Dhol, Emotes.Clap, Emotes.Wave, Emotes.Salute };
+        static readonly int[] cheers = { Emotes.Champion, Emotes.Laugh, Emotes.Dhol, Emotes.Clap, Emotes.Wave, Emotes.Salute,
+            Emotes.Sixer, Emotes.TaalThok, Emotes.Swag };
 
         // what he answers to each (two choices)
         static readonly int[,] answers =
@@ -24,6 +25,10 @@ namespace WolfArena.Core.Rules.Character
             { Emotes.Dhol, Emotes.Clap },           // to DHOL
             { Emotes.RainDance, Emotes.Laugh },     // to RAIN DANCE
             { Emotes.Clap, Emotes.Champion },       // to CHAMPION
+            { Emotes.Clap, Emotes.Sixer },          // to SIXER
+            { Emotes.KickStart, Emotes.Laugh },     // to KICK START
+            { Emotes.TaalThok, Emotes.ComeOn },     // to TAAL THOK
+            { Emotes.Laugh, Emotes.Swag },          // to SWAG
         };
 
         uint dice;

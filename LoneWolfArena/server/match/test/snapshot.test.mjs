@@ -31,7 +31,7 @@ function compareEach(host, room) {
     }
     seen.snapshots++;
     for (const e of head.events) seen.kinds.add(e.kind);
-    seen.others = Math.max(seen.others, got[11 + 72]);
+    seen.others = Math.max(seen.others, got[11 + 74]);
     if (!room.match.fighters[p.slot].alive) seen.dead++;
     if (fresh) seen.fresh++;
     return got;
@@ -52,8 +52,8 @@ test('every snapshot of a SQUAD match is the codec\'s bytes: all event kinds, th
   const seen = compareEach(host, room);
   const phones = join(room, 8);
   phones.forEach((p) => p.send({ type: CT.READY, ready: 1 }));
-  // (the seed: a brawl that brings every kind of event up; of the seeds 3 to 10 three have no revive)
-  const fight = brawler(room, new Rng(3));
+  // (the seed: a brawl that brings every kind of event up; with some seeds, 3 among them now, nobody gets revived)
+  const fight = brawler(room, new Rng(4));
   const gone = [phones[5]];
   for (let s = 0; s < 150 && room.match.phase !== PHASE.END; s++) {
     if (s === 40) {                                // one phone drops and comes back: a fresh snapshot
@@ -96,7 +96,7 @@ const ME_KINDS = [
   ['hand', 'u8'], ['gun', 'u8'], ['gunMag', 'u8'], ['gunReserve', 'u16'], ['sideMag', 'u8'], ['sideReserve', 'u16'],
   ['cooldown', 'u16'], ['reload', 'u16'], ['bloom', 'u16'], ['burst', 'u8'],
   ['medkits', 'u8'], ['walls', 'u8'], ['frags', 'u8'], ['heal', 'u16'], ['throw', 'u16'], ['revive', 'u16'],
-  ['recoilPitch', 'i16'], ['recoilYaw', 'i16'], ['zoneOut', 'u16'], ['partner', 'u8'], ['extra', 'u8'],
+  ['recoilPitch', 'i16'], ['recoilYaw', 'i16'], ['zoneOut', 'u16'], ['partner', 'u8'], ['extra', 'u8'], ['eye', 'u16'],
 ];
 const RANGE = { u8: [0, 255], u16: [0, 65535], i16: [-32768, 32767] };
 
@@ -112,7 +112,7 @@ test('the writer at its limits: every field\'s whole range, 255 others, frags an
   // some not in the air: more than a snapshot may carry
   const fighters = [];
   for (let slot = 0; slot < 256; slot++) {
-    const w = { reloading: rng.next() < 0.5, id: rng.int(14) };
+    const w = { reloading: rng.next() < 0.5, ammo: rng.int(3), id: rng.int(14) };
     fighters.push({
       slot, alive: rng.next() < 0.8, knocked: rng.next() < 0.2, ads: rng.next() < 0.5, healing: rng.next() < 0.2,
       throwLeft: rng.next() < 0.3 ? 0.4 : 0, reviving: rng.next() < 0.2 ? 3 : -1, fired: rng.next() < 0.5, moved: rng.next() < 0.1,
@@ -153,12 +153,26 @@ test('the writer at its limits: every field\'s whole range, 255 others, frags an
     const air = frags.filter((g) => g.on).slice(0, 255).map((g) => ({ id: g.id, x: q.pos16(g.x), y: q.pos16(g.y), z: q.pos16(g.z) }));
     const want = Buffer.from(encodeServer({ type: S.SNAPSHOT, tick, ackSeq: ack, queue, phase, me, others, frags: air, events: events.slice(0, 255) }));
     assert.ok(got.equals(want), `round ${round}: ${nOthers} others, ${nEvents} events`);
-    assert.equal(got[11 + 72], Math.min(nOthers, 255));
+    assert.equal(got[11 + 74], Math.min(nOthers, 255));
   }
   // a position that is not a number: the codec refuses it, and so does the writer
   const bad = { ...Object.fromEntries(ME_KINDS.map(([n]) => [n, 0])), y: NaN };
   assert.throws(() => encodeServer({ type: S.SNAPSHOT, tick: 1, ackSeq: 1, queue: 0, phase: 0, me: bad, others: [], frags: [], events: [] }), TypeError);
   assert.throws(() => sw.begin(1, 1, 0, 0, bad), TypeError);
+});
+
+test('the others are told whether rounds are left in what he reloads (his reload is the short one)', () => {
+  const w = { reloading: false, ammo: 5, id: 0 };
+  const f = {
+    slot: 3, alive: true, knocked: false, ads: false, healing: false, throwLeft: 0, reviving: -1, fired: false, moved: false,
+    pitch: 0, hp: 200, knockHp: 0, m: { stance: 0, sprinting: false, yaw: 0, body: { x: 0, y: 0, z: 0, floor: true } }, weapon: () => w,
+  };
+  const told = () => otherRecord(f).flags & (32 | 16384);
+  assert.equal(told(), 0, 'no reload');
+  w.reloading = true;
+  assert.equal(told(), 32 | 16384);
+  w.ammo = 0;
+  assert.equal(told(), 32, 'an empty magazine');
 });
 
 /** An other's record (snapshot.js otherOf, seen clear) for a fake fighter. */

@@ -39,7 +39,7 @@ namespace WolfArena.UI.Tests
             link.On = false;
             screen.Lobby.ModeCard.EmitPressed();
             Assert.That(screen.Find("ModeWay_cups"), Is.Null);
-            Assert.That(screen.Find("ModeWays").childCount, Is.EqualTo(LobbyRules.MODE_WAYS.Count));
+            Assert.That(screen.Find("ModeWays").Query<UiButton>().ToList().Count, Is.EqualTo(LobbyRules.MODE_WAYS.Count));
             link.On = true;
             screen.Lobby.ModeCard.EmitPressed();
             screen.Settle();
@@ -48,6 +48,23 @@ namespace WolfArena.UI.Tests
             screen.Tap("ModeWay_cups");
             Assert.That(screen.Page, Is.Not.Null);
             Assert.That(screen.Text("PageTitle"), Is.EqualTo("CUPS"));
+            screen.Lobby.GoBack();
+            Assert.That(screen.Find("ModeRows"), Is.Not.Null, "back: the page it was opened from");
+        }
+
+        /// <summary>The phone's back over a "?"'s tooltip: the tooltip closes, the page under it stays.</summary>
+        [Test]
+        public void BackClosesAnOpenTooltipFirst()
+        {
+            screen.Lobby.ModeCard.EmitPressed();
+            screen.Settle();
+            var tip = UiKit.ShowTooltip(screen.Lobby.Dialogs.Modal, "WHAT THIS PAGE DOES");
+            Assert.That(tip.panel, Is.Not.Null);
+            screen.Lobby.GoBack();
+            Assert.That(tip.panel, Is.Null, "the tooltip is gone");
+            Assert.That(screen.Find("ModeRows"), Is.Not.Null, "and the page is there");
+            screen.Lobby.GoBack();
+            Assert.That(screen.Lobby.Dialogs.Modal, Is.Null, "then the page");
         }
 
         [Test]

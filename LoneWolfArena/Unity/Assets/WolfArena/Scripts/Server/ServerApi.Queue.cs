@@ -428,7 +428,11 @@ namespace WolfArena.Server
             DayCapped = !(parsed is GDict) && IsDayCapPage(text);    // (Cloudflare's page, not ours: DAY_CAP_ERR below)
             object now = data.Get("now");
             if (IsNum(now))
+            {
                 ServerOffset = GV.Int(now) - clock.UnixMs;
+                if (game != null)
+                    game.ServerClock = ServerOffset / 1000;         // (which day it is: TODAY's task)
+            }
             string err = data.Get("err") is string e ? e : "";
             bool ok = code == 200 && data.Get("ok") is bool yes && yes;
             if (!ok && code == 401 && err == "hello" && !Full && !job.HelloAgain && job.Path != HELLO_PATH)

@@ -215,6 +215,8 @@ namespace WolfArena.UI
         public Func<SocialLobby> Social = () => SocialHooks.Current;
         /// <summary>The page's X: back to the lobby.</summary>
         public Action Close = () => { };
+        /// <summary>The X and Android back of a page opened from another one (RoomsHost: SELECT MODE): that page again. Null: Close.</summary>
+        public Action GoBack;
         /// <summary>lobby_friends.gd _page_id is this page's: the page is the lobby's page now (not closed with X or back, not
         /// replaced by a popup of the lobby such as the ENTRY FEE question). A screen with no lobby: always.</summary>
         public Func<bool> Shown = () => true;

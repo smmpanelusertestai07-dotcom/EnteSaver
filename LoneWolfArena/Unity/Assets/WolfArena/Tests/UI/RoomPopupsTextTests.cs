@@ -285,7 +285,7 @@ namespace WolfArena.UI.Tests
                 Read(l, who + "MIC");
                 l.Rooms.Back();
                 l.Rooms.AskLeaveGroup(true, () => { }, () => { });
-                Read(l, who + "LEAVE YOUR GROUP?");
+                Read(l, who + "LEAVE YOUR TEAM?");
                 l.Tap("ConfirmCancel");
             }
             Assert.That(faults, Is.Empty, w + "x" + h + " " + left + "/" + right + ": " + faults.Count + " faults on " + pages + " pages\n" + string.Join("\n", faults) + "\n");

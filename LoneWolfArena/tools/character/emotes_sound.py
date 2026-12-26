@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The sounds of the emotes, made by this script alone (no recording, no sample): claps, a laugh without words, two drum
-strokes, a splash, heels, a stamp and a whistle. Mono, 44.1 kHz, 16 bit, into Resources/Audio/Emotes.
+strokes, a splash, heels, a stamp, a whistle, a ball off a bat, a small motor and a hand over cloth. Mono, 44.1 kHz, 16 bit, into Resources/Audio/Emotes.
 
     python3 emotes_sound.py            writes them all
     python3 emotes_sound.py --check    says how long and how loud each is, writes nothing
@@ -158,6 +158,39 @@ def whistle(seed=41):
     return (tone(f) + 0.10 * tone(2 * f)) * g + 0.16 * air * g
 
 
+def bat(seed=61):
+    """A ball off the middle of the bat: the short hollow knock of the wood, a little of the ground behind it."""
+    t = span(0.34)
+    wood = sum(g * np.sin(2 * np.pi * f * t) * hit(t, 0.001, 0.0003, d) for f, g, d in ((410, 0.8, 0.021), (905, 1.0, 0.014), (1580, 0.7, 0.008), (2650, 0.4, 0.005)))
+    crack = band(noise(len(t), seed), 1400, 7000) * hit(t, 0.001, 0.0002, 0.0035)
+    ground = band(noise(len(t), seed + 1), 300, 2400) * hit(t, 0.012, 0.006, 0.070)
+    return wood + 1.2 * crack + 0.18 * ground
+
+
+def motor(seed=67):
+    """A small motor with one cylinder: it catches, and the throttle is turned up three times (emotes.py: KICK_REVS, from the kick on)."""
+    t = span(1.30)
+    f = 46.0 + 16.0 * np.exp(-t / 0.09)
+    for at in (0.30, 0.65, 1.00):
+        u = t - at
+        f = f + 84.0 * np.where(u < 0, 0, np.minimum(u / 0.09, 1.0)) * np.exp(-np.maximum(u - 0.12, 0) / 0.075)
+    phase = np.cumsum(f) / RATE
+    stroke = phase % 1.0
+    # a stroke: the thump of the pipe, dying away before the next, and the air that goes with it; every second one a little weaker
+    strength = np.where(np.floor(phase) % 2 == 0, 1.0, 0.78) * (0.62 + 0.38 * np.clip((f - 46.0) / 84.0, 0, 1))
+    thump = (np.minimum(stroke / 0.05, 1.0) * np.exp(-stroke * 4.2) - 0.22) * strength
+    air = band(noise(len(t), seed), 220, 2600) * np.exp(-stroke * 6.0) * strength
+    x = band(thump, 60, 900) + 0.42 * band(np.tanh(3.0 * thump), 300, 1800) + 0.30 * air
+    return x * np.interp(t, (0, 0.02, 1.12, 1.30), (0.3, 1, 1, 0))
+
+
+def cloth(seed=71):
+    """A hand over cloth, once."""
+    t = span(0.15)
+    rub = np.interp(t, (0, 0.022, 0.050, 0.095, 0.15), (0, 1.0, 0.55, 0.30, 0))
+    return band(noise(len(t), seed), 1500, 6000) * rub + 0.5 * band(noise(len(t), seed + 1), 350, 1300) * rub ** 2
+
+
 SOUNDS = {
     "emote_clap": clap,
     "emote_laugh": laugh,
@@ -167,6 +200,9 @@ SOUNDS = {
     "emote_heels": heels,
     "emote_stamp": stamp,
     "emote_whistle": whistle,
+    "emote_bat": bat,
+    "emote_motor": motor,
+    "emote_cloth": cloth,
 }
 
 

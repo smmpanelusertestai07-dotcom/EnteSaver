@@ -1495,6 +1495,7 @@ ROUND 8 - THE MATCH
 - RoundRules: zone_start_for(map_rect, fallback, online) = 0.58 x the diagonal in training
   (Arena.zone_start_radius); online (cloud or local) the map's own MapBuilder.ZONE_START_R, as on
   1.9.x (each phone works out the zone itself and no app version travels; tests/sync_check.gd);
+  the Unity game and its match server start it just beyond the hall's farthest floor (MATCH_SERVER.txt);
   the match's end: MATCH_BAND_AT 2.5, VICTORY_WORD_AT 3.3, VICTORY_WORD_S 1.5, VICTORY_TOP_AT,
   RESULTS_WIN_AT 6.0, RESULTS_LOSS_AFTER 1.6; results_at(won), match_end_step(t, won): beat, band,
   (a win:) word, top, results. Arena.results_delay() = results_at(hud.result_won()). The break's
@@ -1590,7 +1591,7 @@ Lobby announce ("hi" on ROOT/lobby): {"t", "id", "name", "bundle", "pk", "im"?, 
   the name saved with the friend (never the announced one), "ts" 0, at most 1 a second ("hi-old" + id), until
   that friend's first signed announce this run (Cloud._hello_signers): a friend who has not updated shows and
   can be challenged and invited; a made-up one can only make that friend look online or IN A MATCH.
-DUO / SQUAD search ("gseek4", Cloud.GSEEK_KIND, on ROOT/mm/g<size>): signed, a fresh word against recorded ones, a silent host
+DUO / SQUAD search ("gseek5", Cloud.GSEEK_KIND, on ROOT/mm/g<size>): signed, a fresh word against recorded ones, a silent host
   skipped: design/GROUPS.txt section 2 (Matchmaking). Cloud.gseek_text, _mm_hears(id), _mm_word_ok(word),
   _mm_snub(id, now); consts MM_DECIDE_MS, MM_NONCE_S, MM_SNUB_MAX_MS. search_found counts this unit and the
   units that hear it.
@@ -1602,7 +1603,7 @@ Group room (ROOT/g/<gid>): the leader signs every message ("sg"), members check 
   a friend listed from an unsigned announce, _old_friend_hello, has "ts" 0 and names no key: it signs nothing).
   The group's voice topic carries tags of pair keys given in a signed "gvk" (Cloud._gvk_tick, _on_gvk, _gv_tag,
   _gv_tag_ok, gv_text): design/GROUPS.txt section 2.
-QUICK MATCH and the two-phone team search ("seek4", Cloud.SEEK_KIND, on ROOT/mm/seek, ROOT/mm/t<size>): {"t", "id", "pk", "saw":
+QUICK MATCH and the two-phone team search ("seek5", Cloud.SEEK_KIND, on ROOT/mm/seek, ROOT/mm/t<size>): {"t", "id", "pk", "saw":
   [id + the word that seeker said], "c": own word (changes every MM_NONCE_S), "ts": unix ms, "sig"}, signed over
   Cloud.seek_text(id, team (0 the 1 vs 1), saw, c, ts). Cloud._on_seek takes only a signed one newer than that
   seeker's last (one check a second per heard seeker, new ones share a budget; up to 2048 bytes) and
@@ -1619,8 +1620,8 @@ QUICK MATCH and the two-phone team search ("seek4", Cloud.SEEK_KIND, on ROOT/mm/
   SILENT_MS). Builds up to 1.11.0 say "seek" / "gseek", unsigned: this build does not hear those, and its
   own kinds are not heard by them (they would count this build's players as found and challenge them, and
   never get a match): the kinds search side by side, each keeps searching. Builds 1.12.0 and 1.13.0 say
-  "seek2" / "gseek2", builds with the gun numbers 2 (Weapons.NUMBERS_V) "seek3" / "gseek3": this build's
-  "seek4" / "gseek4" and theirs never find each other either.
+  "seek2" / "gseek2", builds with the gun numbers 2 (Weapons.NUMBERS_V) "seek3" / "gseek3", with 3 "seek4" /
+  "gseek4": this build's "seek5" / "gseek5" and theirs never find each other either.
 Friend requests and answers ("frq" / "fra"): one signed message, Cloud.waiting_msg(kind, to) = {"t", "from", "to",
   "name", "pk", "ts", "sig" over waiting_text}. Cloud._publish_waiting keeps it on the relay (retained, ROOT/fr or
   ROOT/fa) and sends the same to the inbox of a listed player; Cloud._on_waiting checks both the same way. An

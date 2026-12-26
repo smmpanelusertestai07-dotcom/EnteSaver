@@ -44,12 +44,13 @@ namespace WolfArena.UI
         // ONE BUTTON LANGUAGE for the whole HUD:
         //   ACTION buttons (button): a charcoal translucent TWO-TONE disc (two_tone: the inner DISC_INNER of
         //     the radius a little darker than a thin outer band) WITHOUT a bright rim (a dark
-        //     hairline keeps its edge on bright ground) and a white FILLED glyph; pressed: a lighter disc, the
-        //     glyph a little smaller; not usable now: the glyph at 38 %.
-        //   ON (one rule for every button): a toggle that is on (crouched, prone, scoped,
-        //     the sprint locked, TALK held, a panel open...) keeps its dark disc and only its GLYPH turns the
-        //     light teal ON_INK: no filled disc, no thick ring. The speaker and the mic tell it by their shape
-        //     too (struck through when off).
+        //     hairline keeps its edge on bright ground) and a white FILLED glyph; pressed: a cream disc, the glyph in
+        //     ink and a little smaller, and a cream ring outside the disc, where the thumb does not cover it
+        //     (vermilion: this press did nothing); not usable now: a thinner disc and a paler glyph (the HUD's OFF_GLYPH).
+        //   ON (one rule for every button): the GLYPH of a toggle that is on turns the light teal ON_INK; what the player is
+        //     in or has in hand (crouched, prone, in a jump, scoped, a wall, a frag) has a ring of it inside its edge too, on a
+        //     disc as dark as FIRE's (OnRing). A small button (TALK held, a panel open) keeps its disc and has no ring. The
+        //     speaker and the mic tell it by their shape too (struck through when off).
         //   ITEM buttons (item_arc + count_badge): the same disc, a thin white arc round its left side and the
         //     count as small digits at the lower right INSIDE the disc (red at none); the item in hand: the
         //     arc and the glyph ON_INK.
@@ -66,7 +67,13 @@ namespace WolfArena.UI
         public static readonly Color FIRE_BG = UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.92f);
         /// FIRE's ring: the game's teal, solid
         public static readonly Color FIRE_LINE = UiKit.ACCENT;
-        public static readonly Color BTN_BG_PRESSED = new Color(0.3f, 0.31f, 0.33f, 0.66f);
+        /// The disc under the thumb: cream, almost opaque ...
+        public static readonly Color BTN_BG_PRESSED = UiColor.WithAlpha(UiKit.TEXT, 0.8f);
+        /// ... and the ring that stands outside it meanwhile: how wide it is and how far from the disc (3 and 8 of 960; a canvas
+        /// is 720 high).
+        public const double PRESS_RING = 2.25, PRESS_GAP = 6.0;
+        /// The ring inside the edge of a button that is on (4 of 960), and what is left of the disc of one with nothing to do now.
+        public const double ON_RING = 3.0, OFF_DISC = 0.6;
         /// two_tone: the darker inner disc's share of the radius
         public const double DISC_INNER = 0.78;
         /// ... and the outer band's opacity as a share of the fill's
@@ -88,7 +95,8 @@ namespace WolfArena.UI
         public static readonly Color ORANGE = new Color(0.875f, 0.447f, 0.216f);
         public static readonly Color RED = UiKit.DANGER;
         public static readonly Color KILL_RED = new Color(0.792f, 0.306f, 0.259f);
-        public static readonly Color DMG_BODY = UiKit.TEXT;
+        /// a body hit's number: warm, so that it is not taken for a part of the cream crosshair and the cream marks of the hit
+        public static readonly Color DMG_BODY = new Color32(0xFF, 0xCC, 0x33, 0xFF);
         public static readonly Color DMG_HEAD = UiKit.DANGER;
         /// the verb of an elimination in the feed: marigold, the one warm mark of the match screen (a reward's colour)
         public static readonly Color FEED_ELIM = UiKit.GOLD;
@@ -296,37 +304,70 @@ namespace WolfArena.UI
         public static void Button(ICanvas2D ci, Vector2 c, double r, Texture glyph, double opacity, bool pressed = false,
             bool active = false, bool enabled = true, double glyphScale = 0.62, Vector2 glyphOffset = default, Color? fill = null)
         {
-            Color f = fill ?? BTN_BG;
-            Color bg = pressed ? BTN_BG_PRESSED : f;
-            if (Same(f, FIRE_BG))
-                Disk(ci, c, r, Alpha(bg, bg.a * opacity));      // (FIRE: one almost opaque disc, its frame round it)
-            else
-                TwoTone(ci, c, r, Alpha(bg, bg.a * opacity));
-            Ring(ci, c, r - 0.5, Alpha(BTN_EDGE, BTN_EDGE.a * opacity), 1.2);
-            Color gc = active ? ON_INK : GLYPH;
-            if (!enabled)
-                gc = new Color(1f, 1f, 1f, 0.38f);
-            double gs = r * 2.0 * glyphScale * (pressed ? 0.92 : 1.0);
-            Icon(ci, glyph, c + glyphOffset, new Vector2((float)gs, (float)gs), Alpha(gc, gc.a * opacity));
+            double press = pressed ? 1.0 : 0.0;
+            Ground(ci, c, r, fill ?? BTN_BG, opacity, press);
+            Sign(ci, c + glyphOffset, r * 2.0 * glyphScale, glyph, !enabled ? new Color(1f, 1f, 1f, 0.38f) : active ? ON_INK : GLYPH, opacity, press);
         }
+
+        /// What a round button's glyph stands on: its disc (FIRE_BG: one disc, FIRE's and that of a button that is on) and its dark
+        /// hairline. `press`: how much of a press is seen, 1 under the thumb and 0 at rest: the cream disc over it, and the ring
+        /// outside, in vermilion if the press did nothing (`refused`). Not `enabled`: nothing to do now, the disc is thinner.
+        public static void Ground(ICanvas2D ci, Vector2 c, double r, Color fill, double opacity, double press = 0.0, bool refused = false,
+            bool enabled = true, double edge = 1.2)
+        {
+            double rest = (1.0 - press) * (enabled ? 1.0 : OFF_DISC);
+            if (rest > 0.0)
+            {
+                Color bg = Alpha(fill, fill.a * opacity * rest);
+                if (Same(fill, FIRE_BG))
+                    Disk(ci, c, r, bg);
+                else
+                    TwoTone(ci, c, r, bg);
+            }
+            if (press > 0.0)
+                Disk(ci, c, r, Alpha(BTN_BG_PRESSED, BTN_BG_PRESSED.a * opacity * press));
+            Ring(ci, c, r - 0.5, Alpha(BTN_EDGE, BTN_EDGE.a * opacity), edge);
+            if (press > 0.0)
+                PressRing(ci, c, r, opacity * press, refused);
+        }
+
+        /// The ring outside the disc of a pressed button.
+        public static void PressRing(ICanvas2D ci, Vector2 c, double r, double opacity, bool refused) =>
+            Ring(ci, c, r + PRESS_GAP + PRESS_RING * 0.5, Alpha(refused ? UiKit.DANGER : UiKit.TEXT, opacity), PRESS_RING);
+
+        /// The colour of what stands on it: `col`, and ink while the cream disc is most of what is seen.
+        public static Color Under(Color col, double press) => press < 0.5 ? col : UiColor.WithAlpha(UiKit.INK, col.a);
+
+        /// The glyph on it, `side` wide, a little smaller under the thumb.
+        public static void Sign(ICanvas2D ci, Vector2 c, double side, Texture glyph, Color col, double opacity, double press = 0.0)
+        {
+            double gs = side * (1.0 - 0.08 * press);
+            Icon(ci, glyph, c, new Vector2((float)gs, (float)gs), Alpha(Under(col, press), col.a * opacity));
+        }
+
+        /// The ring of a button that is on, just inside its edge.
+        public static void OnRing(ICanvas2D ci, Vector2 c, double r, double opacity) =>
+            Ring(ci, c, r - ON_RING * 0.5, Alpha(ON_INK, opacity), ON_RING);
 
         /// The disc of a SMALL utility button (gear, voice, chat, marker, CHANGE GUN): the caller draws its glyph
         /// inside (white; ON_INK while the button is on: the disc itself never changes for that). No rim, no label.
-        public static void SmallDisc(ICanvas2D ci, Vector2 c, double r, double opacity, bool pressed = false)
-        {
-            Color bg = pressed ? BTN_BG_PRESSED : SMALL_BG;
-            TwoTone(ci, c, r, Alpha(bg, bg.a * opacity));
-            Ring(ci, c, r - 0.5, Alpha(BTN_EDGE, BTN_EDGE.a * opacity), 1.0);
-        }
+        public static void SmallDisc(ICanvas2D ci, Vector2 c, double r, double opacity, bool pressed = false) =>
+            SmallDisc(ci, c, r, opacity, pressed ? 1.0 : 0.0);
+
+        /// ... with how much of a press is seen (Ground); what the caller draws on it is in ink then (Under).
+        public static void SmallDisc(ICanvas2D ci, Vector2 c, double r, double opacity, double press) =>
+            Ground(ci, c, r, SMALL_BG, opacity, press, edge: 1.0);
 
         /// A SMALL utility button with an icon texture (the settings gear, CHANGE GUN).
         public static void GlyphButton(ICanvas2D ci, Vector2 c, double r, Texture glyph, double opacity, bool pressed = false,
-            double glyphScale = 0.64, bool on = false)
+            double glyphScale = 0.64, bool on = false) =>
+            GlyphButton(ci, c, r, glyph, opacity, pressed ? 1.0 : 0.0, glyphScale, on);
+
+        public static void GlyphButton(ICanvas2D ci, Vector2 c, double r, Texture glyph, double opacity, double press, double glyphScale = 0.64,
+            bool on = false)
         {
-            SmallDisc(ci, c, r, opacity, pressed);
-            double gs = r * 2.0 * glyphScale * (pressed ? 0.92 : 1.0);
-            Color gc = on ? ON_INK : GLYPH;
-            Icon(ci, glyph, c, new Vector2((float)gs, (float)gs), Alpha(gc, gc.a * opacity));
+            SmallDisc(ci, c, r, opacity, press);
+            Sign(ci, c, r * 2.0 * glyphScale, glyph, on ? ON_INK : GLYPH, opacity, press);
         }
 
         /// An ITEM button's thin arc round the left side of its disc (medkit, wall, grenade): white, ON_INK while the
@@ -412,14 +453,23 @@ namespace WolfArena.UI
             ci.DrawPolyline(DropPoints, line, (float)width, true);
         }
 
-        /// A picture of a match's score strip in `r`, for the pages that explain it: the dark house plate, `clock` in its middle, on
-        /// each side a drop for every round that wins (`rounds`), `ours` and `theirs` of them full from the clock outwards.
+        /// A picture of a match's score strip in `r`, for the pages that explain it: the dark house plate, `clock` in its middle,
+        /// beside it each side's rounds won (`ours`, `theirs`) as a number on a tab of its colour, outside it a drop for every round
+        /// that wins (`rounds`), full from the clock outwards.
         public static void StripPicture(ICanvas2D ci, Rect r, string clock, int ours, int theirs, int rounds)
         {
             double cut = r.height * 0.16, h = StripDropHeight(r, rounds), wide = Maxf(1.2, h * 0.045);
             CutPlate(ci, r, cut, UiKit.INK);
             CutEdge(ci, r, cut, Alpha(UiKit.TEXT, 0.25), 1.5);
-            Text(ci, clock, r.center, (int)(r.height * 0.42), UiKit.TEXT, 1, 0, "light");
+            Text(ci, clock, r.center, (int)(r.height * 0.42), UiKit.TEXT, 1, 0, "semi");
+            for (int side = -1; side <= 1; side += 2)
+            {
+                double w = r.height * STRIP_TAB, tall = r.height * 0.7, x = r.center.x + side * r.height * STRIP_CLOCK;
+                var tab = new Rect((float)(side < 0 ? x - w : x), (float)(r.center.y - tall * 0.5), (float)w, (float)tall);
+                Color col = side < 0 ? BLUE : ORANGE;
+                CutPlate(ci, tab, tall * 0.16, new Color(col.r * 0.8f, col.g * 0.8f, col.b * 0.8f));
+                Text(ci, GV.Str(side < 0 ? ours : theirs), tab.center, (int)(r.height * 0.6), UiKit.TEXT, 1, 2, "number", UiKit.INK);
+            }
             for (int i = 0; i < rounds; i++)
             {
                 Drop(ci, StripDrop(r, -1, i, rounds), h, i < ours ? 1.0 : 0.0, BLUE, Alpha(UiKit.TEXT, 0.7), wide);
@@ -427,13 +477,16 @@ namespace WolfArena.UI
             }
         }
 
-        /// The middle of drop `i` (0: beside the clock) of such a picture, on our side (`side` -1) or on theirs (1), and its height.
+        /// Half the clock's room, a tab's width and where the drops begin in such a picture (of its height).
+        const double STRIP_CLOCK = 0.72, STRIP_TAB = 0.62, STRIP_DROPS = 1.44;
+
+        /// The middle of drop `i` (0: beside the tab) of such a picture, on our side (`side` -1) or on theirs (1), and its height.
         public static Vector2 StripDrop(Rect r, int side, int i, int rounds)
-            => r.center + new Vector2((float)(side * (r.height * 0.6 + StripPitch(r, rounds) * (i + 0.5))), 0f);
+            => r.center + new Vector2((float)(side * (r.height * STRIP_DROPS + StripPitch(r, rounds) * (i + 0.5))), 0f);
 
         public static double StripDropHeight(Rect r, int rounds) => Minf(r.height * 0.52, StripPitch(r, rounds) * 1.15);
 
-        static double StripPitch(Rect r, int rounds) => Minf(r.height * 0.45, (r.width * 0.5 - r.height * 0.8) / rounds);
+        static double StripPitch(Rect r, int rounds) => Minf(r.height * 0.45, (r.width * 0.5 - r.height * (STRIP_DROPS + 0.2)) / rounds);
 
         // ------------------------------------------------------------------------------- plates and bands
 
@@ -461,17 +514,17 @@ namespace WolfArena.UI
             ci.DrawPolyline(Six, col, (float)width, true);
         }
 
-        /// Weapon slot background with its top-right corner cut off.
-        public static void SlotRect(ICanvas2D ci, Rect r, double chamfer, Color col)
+        /// Weapon slot background with its top-right corner cut off; with `foot` its lower left one (the match's panel).
+        public static void SlotRect(ICanvas2D ci, Rect r, double chamfer, Color col, bool foot = false)
         {
             if (col.a <= 0.003)
                 return;
             double c = Minf(chamfer, Minf(r.width, r.height) * 0.5);
             Five[0] = r.position;
-            Five[1] = new Vector2((float)(r.xMax - c), r.y);
-            Five[2] = new Vector2(r.xMax, (float)(r.y + c));
-            Five[3] = new Vector2(r.xMax, r.yMax);
-            Five[4] = new Vector2(r.x, r.yMax);
+            Five[1] = new Vector2((float)(foot ? r.xMax : r.xMax - c), r.y);
+            Five[2] = new Vector2(r.xMax, (float)(foot ? r.yMax : r.y + c));
+            Five[3] = new Vector2((float)(foot ? r.x + c : r.xMax), r.yMax);
+            Five[4] = new Vector2(r.x, (float)(foot ? r.yMax - c : r.yMax));
             ci.DrawColoredPolygon(Five, col);
         }
 
@@ -483,11 +536,24 @@ namespace WolfArena.UI
             Band(ci, new Rect(half.position + new Vector2(half.width, 0f), half.size), new Color(0f, 0f, 0f, (float)alpha), new Color(0f, 0f, 0f, 0f));
         }
 
-        /// Small count at the lower right inside an item button ("2" medkits): plain digits, no plate.
-        public static void CountBadge(ICanvas2D ci, Vector2 c, double r, long n, double opacity)
+        /// Small count at the lower right inside an item button ("2" medkits): plain digits, no plate (in ink on the disc of a press).
+        public static void CountBadge(ICanvas2D ci, Vector2 c, double r, long n, double opacity, double press = 0.0)
         {
             Color col = n > 0 ? new Color(1f, 1f, 1f, (float)(0.95 * opacity)) : new Color(1f, 0.45f, 0.4f, (float)(0.95 * opacity));
-            Text(ci, Count(n), c + new Vector2((float)(r * 0.6), (float)(r * 0.5)), Math.Max((int)(r * 0.5), 12), col, 1, 2, "number");
+            Text(ci, Count(n), c + new Vector2((float)(r * 0.6), (float)(r * 0.5)), Math.Max((int)(r * 0.5), 12), Under(col, press), 1,
+                press < 0.5 ? 2 : 0, "number");
+        }
+
+        /// None left (ours): a stroke through the glyph, 4 of 960 wide and half as light as it, and in the count's place a red 0 that is
+        /// larger than any count.
+        public const double NONE_FS = 0.7, NONE_LINE = 3.0;
+
+        public static void NoneLeft(ICanvas2D ci, Vector2 c, double r, double opacity, double press = 0.0)
+        {
+            var arm = new Vector2((float)(r * 0.5), (float)(-r * 0.5));
+            ci.DrawLine(c - arm, c + arm, Under(Alpha(UiKit.TEXT, 0.5 * opacity), press), (float)NONE_LINE, true);
+            Text(ci, Count(0), c + new Vector2((float)(r * 0.6), (float)(r * 0.5)), Math.Max((int)(r * NONE_FS), 12), Alpha(UiKit.DANGER, opacity), 1, 6,
+                "number");
         }
 
         /// Parallelogram from its top edge [x0, x1] at y0 to the bottom edge shifted by `slant`.

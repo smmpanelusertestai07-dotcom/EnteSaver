@@ -249,7 +249,7 @@ namespace WolfArena.UI.Hud.Tests
         }
 
         [Test]
-        public void TheOpenWheelShowsAllEightAndTheChosenOne()
+        public void TheOpenWheelShowsItsEightAndTheChosenOne()
         {
             Vector2 at = hud.EmoteButton.Center();
             Down(at);
@@ -259,9 +259,10 @@ namespace WolfArena.UI.Hud.Tests
             var ci = new RecordingCanvas();
             hud.EmoteButton.DrawOn(ci);
             string all = string.Join("\n", ci.Calls.Select(c => c.ToString()));
+            int[] wheel = EmoteWheel.Read("");
             for (int e = 0; e < Emotes.Count; e++)
-                Assert.That(all, Does.Contain(Emotes.Name(e)));
-            for (int e = 0; e < Emotes.Count; e++)
+                Assert.That(all.Contains(Emotes.Name(e)), Is.EqualTo(System.Array.IndexOf(wheel, e) >= 0), Emotes.Name(e));
+            foreach (int e in wheel)
             {
                 Texture2D picture = EmoteWheelDraw.Picture(e);
                 Assert.That(picture, Is.Not.Null, EmoteWheelDraw.PictureName(e));

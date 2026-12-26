@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
@@ -405,6 +406,23 @@ namespace WolfArena.Game.Tests.World
             }
         }
 
+        /// LOW leaves the small detail on the roof and the walls out, never the signs: they say whose start it is and where the way
+        /// out is.
+        [Test]
+        public void OnLow_TheSignsStayAndOnlyTheSmallDetailGoes()
+        {
+            Assert.That(MapStyle.Of(MapStyle.CARGO_CAGE).SignsOnLow && MapStyle.Of(MapStyle.COACH_SHED).SignsOnLow && !GodotRow.Row.SignsOnLow,
+                Is.True, "ours alone");
+            using (var b = new Built(MapStyle.Of(MapStyle.CARGO_CAGE)))
+                foreach (int level in new[] { 0, 1, 3, 0 })
+                {
+                    b.Map.ApplyQuality(level);
+                    Assert.That(b.Map.Batches["signs"].gameObject.activeInHierarchy, Is.True, "the signs on level " + level);
+                    foreach (string detail in new[] { "roof_detail", "wall_detail" })
+                        Assert.That(b.Map.Batches[detail].gameObject.activeInHierarchy, Is.EqualTo(level > 0), detail + " on level " + level);
+                }
+        }
+
         /// The hall's number is painted on both shutters and on both long walls, upright and the right way round for who stands
         /// before it, just in front of the metal and clear of the containers' tops; it is seen well on both, quietly, on LOW too,
         /// and it is drawn with the floor's marks: the map has no renderer and no material more than without it.
@@ -448,6 +466,8 @@ namespace WolfArena.Game.Tests.World
                     int[] quad = t.Skip(i).Take(6).ToArray();
                     Vector3 size = quad.Select(k => at[k]).Aggregate(Vector3.Max) - quad.Select(k => at[k]).Aggregate(Vector3.Min);
                     Vector3 middle = quad.Aggregate(Vector3.zero, (sum, k) => sum + at[k]) / 6f;       // (each corner of the diagonal twice)
+                    if (OnARamp(uv, quad))
+                        continue;                                            // (Ramps_AreSlatePlateWithBarsAndALineOnEachSide)
                     if (size.y < 0.1f)
                     {
                         Assert.That(quad.All(k => paint[k] == Color.white && uv[k].x <= 1f), Is.True, "a frame on the floor, as it was, at " + middle);
@@ -455,7 +475,9 @@ namespace WolfArena.Game.Tests.World
                     }
                     places.Add(middle);
                     Assert.That(Mathf.Abs(size.x - size.y), Is.LessThan(1e-3f), "as wide as high");
-                    Assert.That(middle.y - size.y / 2f, Is.GreaterThan(1.3f), "its foot");
+                    Assert.That(middle.y - size.y / 2f, Is.GreaterThan(2.6f), "its foot is over the containers' tops");
+                    Assert.That(middle.y + size.y / 2f, Is.LessThan(Mathf.Abs(Mathf.Abs(middle.x) - 6f) < 0.1f ? 5f : 6f),
+                        "its head: on the shutter under the door's beam, " + middle);
                     Assert.That(15f - Mathf.Abs(middle.z), Is.InRange(0.09f, 0.16f), "in front of the wall's metal, " + middle);
                     // who stands in the hall and looks at it (Unity space: his right is up x towards him, turned)
                     Vector3 right = Vector3.Cross(Vector3.up, new Vector3(0f, 0f, Mathf.Sign(middle.z)));
@@ -484,6 +506,127 @@ namespace WolfArena.Game.Tests.World
                             Assert.That((a - c).magnitude, Is.GreaterThan(15f), name + " on level " + level);
                             Assert.That(Chroma(a), Is.LessThan(LOUD), "quiet");
                         }
+            }
+        }
+
+        // whether this quad of the floor's marks is painted on a ramp: its corners lie together inside the number's stroke, where the
+        // picture is nothing but paint
+        static bool OnARamp(Vector2[] uv, int[] quad) => quad.All(k => Mathf.Abs(uv[k].x - 1.633f) < 0.02f && Mathf.Abs(uv[k].y - uv[quad[0]].y) < 0.02f);
+
+        /// How bright a colour looks (sRGB in, 0..255).
+        static float Bright(Vector3 srgb) => (0.299f * srgb.x + 0.587f * srgb.y + 0.114f * srgb.z) * 255f;
+
+        /// A crate is a light frame round a darker panel, not a wall of planks: one sees where a stack ends and the next one begins, on
+        /// every side of it, on LOW and with the sun's own pass.
+        [Test]
+        public void Crates_AreALightFrameRoundADarkerPanel()
+        {
+            MapStyle own = MapStyle.Of(MapStyle.CARGO_CAGE);
+            using (var b = new Built(own))
+            {
+                Vector3 wood = Mean("crate_wood");
+                var said = new StringBuilder();
+                float least = float.MaxValue, lit = float.MaxValue;
+                foreach (int level in new[] { 0, 2 })
+                {
+                    float best = 0f;
+                    foreach (Vector3 n in new[] { Vector3.left, Vector3.right, Vector3.forward, Vector3.back })
+                    {
+                        float frame = Bright(Shown(b.Map, Vector3.Scale(wood, Rgb(own.Crate)), n, level));
+                        float panel = Bright(Shown(b.Map, Vector3.Scale(wood, Rgb(own.CrateDark)), n, level));
+                        said.Append(" level " + level + " " + n + ": " + frame.ToString("F0", CultureInfo.InvariantCulture) + " and "
+                            + panel.ToString("F0", CultureInfo.InvariantCulture) + ";");
+                        least = Mathf.Min(least, frame - panel);
+                        best = Mathf.Max(best, frame - panel);
+                    }
+                    lit = Mathf.Min(lit, best);
+                }
+                TestContext.WriteLine("frame and panel:" + said);
+                Assert.That(lit, Is.GreaterThanOrEqualTo(45f), "on the side the light falls on:" + said);
+                Assert.That(least, Is.GreaterThanOrEqualTo(35f), "on every side:" + said);
+            }
+        }
+
+        /// A ramp is a slate steel plate with a big, shallow pattern, six bottle green bars across it and a marigold line along each
+        /// side, a centimetre over the plate and inside it: one sees from anywhere that it is a way up. The paint is drawn with the
+        /// floor's marks: no renderer and no material more; and what one walks on is as it was.
+        [Test]
+        public void Ramps_AreSlatePlateWithBarsAndALineOnEachSide()
+        {
+            MapStyle own = MapStyle.Of(MapStyle.CARGO_CAGE);
+            Assert.That(own.RampTread.HasValue && own.RampLine.HasValue && !GodotRow.Row.RampTread.HasValue && !GodotRow.Row.RampLine.HasValue,
+                Is.True, "ours alone");
+            Assert.That((Vector3.Scale(Mean("diamond_plate"), Rgb(own.RampPlate)) - Rgb(new Color32(0x8a, 0x93, 0x96, 255))).magnitude,
+                Is.LessThan(0.02f), "the plate is slate");
+            Vector3 cream = Mean("floor_hatch", 0.5f);
+            Assert.That((Vector3.Scale(cream, Rgb(own.RampTread.Value)) - Rgb(new Color32(0x55, 0x69, 0x5c, 255))).magnitude, Is.LessThan(0.06f), "the bars");
+            Vector3 line = Vector3.Scale(cream, Rgb(own.RampLine.Value));
+            Assert.That(line.x > line.y && line.y > 3f * line.z, Is.True, "the lines are marigold: " + line);
+            (int renderers, int materials, int colliders) Has(MapStyle row)
+            {
+                using (var b = new Built(row))
+                {
+                    MeshRenderer[] all = b.Map.Root.GetComponentsInChildren<MeshRenderer>(true);
+                    return (all.Length, all.Sum(r => r.sharedMaterials.Length), b.Map.Root.GetComponentsInChildren<Collider>(true).Length);
+                }
+            }
+            var bare = new MapStyle();
+            foreach (System.Reflection.FieldInfo f in typeof(MapStyle).GetFields())
+                if (!f.IsStatic && !f.IsLiteral)
+                    f.SetValue(bare, f.GetValue(own));
+            bare.RampTread = bare.RampLine = null;
+            Assert.That(Has(own), Is.EqualTo(Has(bare)), "renderers, their materials, colliders");
+            using (var b = new Built(own))
+            {
+                Mesh plates = b.Map.Batches["ramps"].GetComponent<MeshFilter>().sharedMesh;
+                int plate = Array.FindIndex(b.Map.Batches["ramps"].sharedMaterials, m => m.name == "diamond");
+                Vector3[] on = plates.vertices;
+                int[] p = plates.GetTriangles(plate);
+                MeshRenderer floor = b.Map.Batches["floor"];
+                Mesh mesh = floor.GetComponent<MeshFilter>().sharedMesh;
+                Vector3[] at = mesh.vertices;
+                Vector2[] uv = mesh.uv;
+                Color[] paint = mesh.colors;
+                int[] t = mesh.GetTriangles(Array.FindIndex(floor.sharedMaterials, m => m.name == "hatch"));
+                int ramps = 0;
+                for (int r = 0; r + 5 < p.Length; r += 6)
+                {
+                    Vector3[] deck = p.Skip(r).Take(6).Select(k => on[k]).ToArray();
+                    Vector3 middle = deck.Aggregate(Vector3.zero, (sum, v) => sum + v) / 6f, n = Vector3.Cross(deck[1] - deck[0], deck[2] - deck[0]).normalized;
+                    n *= Mathf.Sign(n.y);
+                    Vector3 across = Vector3.Cross(Vector3.up, n).normalized, up = Vector3.Cross(n, across).normalized;
+                    float half = deck.Max(v => Mathf.Abs(Vector3.Dot(v - middle, across))), reach = deck.Max(v => Mathf.Abs(Vector3.Dot(v - middle, up)));
+                    int bars = 0, lines = 0;
+                    for (int i = 0; i + 5 < t.Length; i += 6)
+                    {
+                        int[] quad = t.Skip(i).Take(6).ToArray();
+                        Vector3 c = quad.Aggregate(Vector3.zero, (sum, k) => sum + at[k]) / 6f - middle;
+                        if (!OnARamp(uv, quad) || Mathf.Abs(Vector3.Dot(c, across)) > half || Mathf.Abs(Vector3.Dot(c, up)) > reach || Mathf.Abs(Vector3.Dot(c, n)) > 0.5f)
+                            continue;
+                        foreach (int k in quad)
+                        {
+                            Vector3 v = at[k] - middle;
+                            Assert.That(Vector3.Dot(v, n), Is.EqualTo(0.01f).Within(1e-3f), "a centimetre over the plate");
+                            Assert.That(Mathf.Abs(Vector3.Dot(v, across)), Is.LessThan(half), "inside its sides");
+                            Assert.That(Mathf.Abs(Vector3.Dot(v, up)), Is.LessThan(reach + 1e-3f), "inside its ends");
+                        }
+                        bool bar = (Rgb(paint[quad[0]]) - Rgb(own.RampTread.Value)).magnitude < 0.01f;
+                        Assert.That(bar || (Rgb(paint[quad[0]]) - Rgb(own.RampLine.Value)).magnitude < 0.01f, Is.True, "its paint " + paint[quad[0]]);
+                        bars += bar ? 1 : 0;
+                        lines += bar ? 0 : 1;
+                    }
+                    Assert.That((bars, lines), Is.EqualTo((6, 2)), "the ramp at " + middle);
+                    ramps++;
+                }
+                Assert.That(ramps, Is.EqualTo(2), "one for each half of the hall");
+                // seen: the line and the bars against the plate, on LOW and with the sun's own pass
+                foreach (int level in new[] { 0, 2 })
+                {
+                    Vector3 steel = Lab(Shown(b.Map, Vector3.Scale(Mean("diamond_plate"), Rgb(own.RampPlate)), Vector3.up, level));
+                    Assert.That((Lab(Shown(b.Map, line, Vector3.up, level)) - steel).magnitude, Is.GreaterThan(30f), "the line on level " + level);
+                    Assert.That((Lab(Shown(b.Map, Vector3.Scale(cream, Rgb(own.RampTread.Value)), Vector3.up, level)) - steel).magnitude, Is.GreaterThan(8f),
+                        "a bar on level " + level);
+                }
             }
         }
 

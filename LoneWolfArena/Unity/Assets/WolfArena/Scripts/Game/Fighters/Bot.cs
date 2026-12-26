@@ -38,11 +38,16 @@ namespace WolfArena.Game
         /// <summary>bot.gd nav_ready: the arena's navigation has baked (arena.gd _on_nav_baked; its brain walks it: STEP 3).</summary>
         public bool NavReady { get; set; }
 
-        /// <summary>fighter.gd frozen: the stick is held at rest (its brain does not run: STEP 3).</summary>
+        /// <summary>fighter.gd frozen: the stick is held at rest (its brain does not run: STEP 3). Set either way, it waits for no doors
+        /// any more (Bot.Wait.cs).</summary>
         public bool Frozen
         {
             get => motion.Frozen;
-            set => motion.Frozen = value;
+            set
+            {
+                motion.Frozen = value;
+                wait.End();
+            }
         }
 
         /// <summary>
@@ -91,6 +96,7 @@ namespace WolfArena.Game
             {
                 bot.Body = bot.model.transform;
                 bot.model.SetLoadout(gunModel);
+                FighterFootShade.Add(bot.model);
             }
             else
             {

@@ -20,9 +20,7 @@ namespace WolfArena.UI.Hud
 
         readonly Vector2[] tri = new Vector2[3];
         readonly Vector2[] chevron = new Vector2[3];
-        readonly Vector2[] lemniscate = new Vector2[33];
         static readonly string[] Nums = new string[1000];
-        static readonly string[] Slashes = new string[1000];
         static readonly string[] PickingDots = { "Picking.", "Picking..", "Picking..." };
 
         /// A piece of hud.gd's _draw that changes by itself, on a canvas of its own (AddParts): so a round fired paints the gun's
@@ -89,6 +87,8 @@ namespace WolfArena.UI.Hud
             DrawVignette(ci, v);
             if (scoped)
                 DrawScope(ci, c, v);
+            else if (alive && Sighted)
+                DrawSight(ci, c);
             DrawDamageDirs(ci, c, u);
             DrawAway(ci, v, u);
             if (alive)
@@ -112,7 +112,7 @@ namespace WolfArena.UI.Hud
 
         void DrawGun(ICanvas2D ci)
         {
-            if (FightControls())
+            if (FightControls() && DownFade() > 0.0)
                 DrawWeaponPanel(ci, Vs);
         }
 
@@ -126,7 +126,9 @@ namespace WolfArena.UI.Hud
         {
             if (id == "sprint" && ItemInHand && FightControls())
                 DrawItemButtons(ci, Vs);
-            else if (id == "settings" ? player != null && ControlsShown() : FightControls() && ButtonVisible(id))
+            else if (id == "fire_r" && CallThere && FightControls())
+                DrawCall(ci);
+            else if (id == "settings" ? player != null && ControlsShown() : FightControls() && ButtonThere(id) && DownFade(id) > 0.0)
                 DrawButton(ci, id, Vs);
         }
 
@@ -137,7 +139,7 @@ namespace WolfArena.UI.Hud
             GDict run = W("sprint");
             double r = HudLayout.Radius(run, vs), o = Opacity(run), px = HudLayout.Unit(vs) / 960.0;
             string item = player.ReadyItem;
-            Disc(ci, V(ItemCenter(ITEM_USE, vs)), r, Glyph(item), o, IsPressed(ITEM_USE) || Held(ITEM_USE), false, !player.HoldFire,
+            Disc(ci, V(ItemCenter(ITEM_USE, vs)), r, Glyph(item), o, PressLevel(ITEM_USE), Refused(ITEM_USE), false, Works(ITEM_USE),
                 GLYPH_SCALE.TryGetValue(item, out double gs) ? gs : 0.6, Vector2.zero, HudDraw.BTN_BG);
             Vector2 c = V(ItemCenter(ITEM_AWAY, vs));
             HudDraw.Disk(ci, c, r, A(HudDraw.BTN_BG, HudDraw.BTN_BG.a * o));
@@ -159,6 +161,7 @@ namespace WolfArena.UI.Hud
             Vector2 v = size;
             if (HpSubject(out IFighterView other))
                 DrawHpBlock(ci, v, u, other);      // (out of the round: no HP 0/200; spectating: the watched fighter's)
+            DrawBackUp(ci, v, u);
             DrawKillFeed(ci, v, u);
             DrawScoreBar(ci, v, u);
             if (HasTeam)
@@ -175,6 +178,8 @@ namespace WolfArena.UI.Hud
             saidN = 0;
             saying = true;
             DrawZoneBanner(ci, v, u);
+            DrawPlace(ci, v, u);
+            DrawLastMan(ci, v, u);
             DrawPrep(ci, v, u);
             DrawBreak(ci, v, u);
             DrawMatchResult(ci, v, u);
@@ -183,6 +188,7 @@ namespace WolfArena.UI.Hud
             DrawSpectating(ci, v, u);
             DrawEliminatedBy(ci, v, u);
             DrawCenterText(ci, v, u);
+            DrawButtonWord(ci, u);
             DrawTips(ci, v, u);
             saying = false;
             if (SettingOn("show_fps", false))
@@ -283,8 +289,9 @@ namespace WolfArena.UI.Hud
         static readonly TextPart[] EditorFeed =
         {
             new TextPart("PLAYER  ", Color.white), new TextPart("Eliminated  ", HudDraw.FEED_ELIM), new TextPart("BOT", Color.white),
-            new TextPart("  (VIPER AR)", new Color(1f, 1f, 1f, 0.82f)),
+            new TextPart("  (" + HudKit.Name("ar") + ")", new Color(1f, 1f, 1f, 0.82f)),
         };
+        static readonly FeedLine EditorLine = new FeedLine { Parts = EditorFeed };
         static readonly Dictionary<string, string> OffLabels = new Dictionary<string, string>(StringComparer.Ordinal);
         readonly List<Rect> editorTaken = new List<Rect>(32), editorWidgets = new List<Rect>(40);
         readonly Vector2[] editorSpots = new Vector2[6];
@@ -304,7 +311,7 @@ namespace WolfArena.UI.Hud
             DrawZoneStrip(ci, v);
             int fs = (int)(0.03 * u);
             Vector2 feedC = P(v.x * 0.5, v.y * FEED_Y_SOLO);
-            double feedW = FeedText(ci, EditorFeed, feedC, fs, 0.8);
+            double feedW = FeedText(ci, EditorLine, feedC, fs, 0.8);
             DrawWeaponPanel(ci, vs);                   // as in a match: the panel, the buttons, the gear
             DrawControls(ci, vs);
             DrawButton(ci, "settings", vs);
@@ -488,14 +495,15 @@ namespace WolfArena.UI.Hud
                         {
                             Rect main = R(HudLayout.WeaponMain(w, vs));
                             main.position += origin;
-                            HudDraw.SlotRect(ci, main, main.height * 0.25, new Color(0f, 0f, 0f, (float)(0.5 * o)));
+                            double cut = SLOT_CUT * HudLayout.Unit(vs);
+                            HudDraw.SlotRect(ci, main, cut, new Color(0f, 0f, 0f, (float)(0.5 * o)), true);
                             HudDraw.Icon(ci, HudDraw.Tex("weapon_ar"), main.center, new Vector2(main.width * 0.5f, main.height * 0.7f),
                                 new Color(1f, 1f, 1f, (float)(0.9 * o)));
                             for (int k = 0; k < 3; k++)                 // HudLayout.weapon_slots(w, vs)
                             {
                                 Rect sr = R(HudLayout.WeaponSlot(w, vs, k));
                                 sr.position += origin;
-                                HudDraw.SlotRect(ci, sr, sr.height * 0.25, new Color(0f, 0f, 0f, (float)(0.42 * o)));
+                                HudDraw.SlotRect(ci, sr, cut, new Color(0f, 0f, 0f, (float)(0.42 * o)), true);
                             }
                             break;
                         }
@@ -519,6 +527,8 @@ namespace WolfArena.UI.Hud
                             else
                                 HudDraw.Button(ci, c, rad, GlyphOf(id), o, false, false, true,
                                     GLYPH_SCALE.TryGetValue(id, out double gs) ? gs : 0.62);
+                            if (OfTheBody(id))
+                                Rim(ci, c, rad, o, HudLayout.Unit(vs));
                             break;
                     }
                 }
@@ -554,36 +564,71 @@ namespace WolfArena.UI.Hud
             }
         }
 
-        /// A control with nothing to do now (RELOAD with a full magazine, no medkit left): its glyph's white, of the
-        /// button's opacity. Paler than one that works, and still plain to see on a bright floor.
-        public const double OFF_GLYPH = 0.62;
+        /// A control with nothing to do now (RELOAD with a full magazine, no medkit left): its glyph's white, of the button's
+        /// opacity, on a thinner disc (HudDraw.OFF_DISC). It stands out from its disc less than half as much as one that works, and is
+        /// still plain to see on a bright floor.
+        public const double OFF_GLYPH = 0.42;
+        /// FIRE's ring while it does nothing (before a round), of the button's opacity.
+        const double OFF_RING = 0.3;
+        /// The cream rim of the four buttons of the body (2 of 960 wide) and its light, of the button's opacity.
+        const double RIM = 2.0 / 960.0, RIM_LIGHT = 0.5;
+
+        /// In the air from his own jump: JUMP is on from the take-off to the landing, not when he steps off an edge. Only a jump goes up
+        /// that fast (m/s).
+        const double JUMP_RISE = 1.0;
+        bool jumped;
+
+        void TickJump() => jumped = player != null && player.Alive && player.InAir && (jumped || player.Rise > JUMP_RISE);
+
+        /// What a button does can be done now; DrawButton shows one that cannot paler, and a press on it has a vermilion ring.
+        bool Works(string id)
+        {
+            switch (id)
+            {
+                case "fire_r":
+                case "fire_l":
+                case ITEM_USE:
+                    return !player.HoldFire;
+                case "medkit":
+                    return player.Medkits > 0;
+                case "wall":
+                    return player.Shields > 0;
+                case "grenade":
+                    return player.Grenades > 0;
+                case "reload":
+                    // _panel_weapon(): the weapon in hand; with the fists out the round's gun, which is not the
+                    // hand's (grey: full, no reserve, fists out)
+                    return !HudKit.IsMelee(player.CurrentId) && (player.Reloading || player.CanReload());
+            }
+            return true;
+        }
 
         void DrawButton(ICanvas2D ci, string id, GVec2 vs)
         {
             GDict w = W(id);
             GVec2 c = HudLayout.Center(w, vs);
             double r = HudLayout.Radius(w, vs);
-            double o = Opacity(w);
-            bool pressed = IsPressed(id) || Held(id);
-            bool act = false;
-            bool en = true;
+            double o = Opacity(w) * DownFade(id);
+            double press = PressLevel(id);
+            // act: under way, or on; ring: on with a ring of its own (what he is in, or has in hand)
+            bool act = false, ring = false;
+            bool en = player == null || editorMode || Works(id);
             long count = -1;
             if (player != null && !editorMode)
             {
                 switch (id)
                 {
-                    case "fire_r":
-                    case "fire_l":
-                        en = !player.HoldFire;
-                        break;
                     case "scope":
-                        act = player.Ads;
+                        act = ring = player.Ads;
+                        break;
+                    case "jump":
+                        act = ring = jumped;
                         break;
                     case "crouch":
-                        act = player.Stance == HudPlayer.CROUCH;
+                        act = ring = player.Stance == HudPlayer.CROUCH;
                         break;
                     case "prone":
-                        act = player.Stance == HudPlayer.PRONE;
+                        act = ring = player.Stance == HudPlayer.PRONE;
                         break;
                     case "sprint":
                         // (a stick pushed past its ring keeps the run ready in a crouch too: it runs once he stands)
@@ -592,29 +637,20 @@ namespace WolfArena.UI.Hud
                     case "medkit":
                         count = player.Medkits;
                         act = player.Healing;
-                        en = count > 0;
                         break;
                     case "wall":
                         count = player.Shields;
-                        en = count > 0;
-                        act = player.ReadyItem == "wall";
+                        act = ring = player.ReadyItem == "wall";
                         break;
                     case "grenade":
                         count = player.Grenades;
-                        en = count > 0;
-                        act = player.ReadyItem == "grenade";
+                        act = ring = player.ReadyItem == "grenade";
                         break;
                     case "reload":
-                        // _panel_weapon(): the weapon in hand; with the fists out the round's gun, which is not the
-                        // hand's (grey: full, no reserve, fists out)
-                        bool melee = HudKit.IsMelee(player.CurrentId);
-                        act = !melee && player.Reloading;
-                        en = !melee && (player.Reloading || player.CanReload());
+                        act = en && player.Reloading;
                         break;
                 }
-                // Knocked down, nothing of the fight works: all of it pale and none of it lit (the eye still looks round).
-                if (id != "freelook" && Down())
-                    en = act = false;
+                en |= act;
             }
             else if (editorMode)
             {
@@ -631,13 +667,13 @@ namespace WolfArena.UI.Hud
             }
             if (id == "settings")
             {
-                HudDraw.GlyphButton(ci, V(c), r, Glyph(id), o, pressed);
+                HudDraw.GlyphButton(ci, V(c), r, Glyph(id), o, press);
                 return;
             }
             if (id == "repick")
             {
                 // CHANGE GUN (the target dummy): a small utility button without text; opens the weapon pick again.
-                HudDraw.GlyphButton(ci, V(c), r, Glyph(id), o, pressed, GLYPH_SCALE[id]);
+                HudDraw.GlyphButton(ci, V(c), r, Glyph(id), o, press, GLYPH_SCALE[id]);
                 return;
             }
             Texture2D glyph = Glyph(id);
@@ -678,30 +714,37 @@ namespace WolfArena.UI.Hud
             {
                 // FIRE: held, it grows (HudDraw.FIRE_BAND) instead of lighting up; the colours stay.
                 double k = !editorMode ? FireGrowth() : 1.0;
-                Disc(ci, V(c), r * k, glyph, o, false, act, en, gscale, V(goff), HudDraw.FIRE_BG);
-                HudDraw.FireFrame(ci, V(c), r, o, k);
+                Disc(ci, V(c), r * k, glyph, o, 0.0, false, act, en, gscale, V(goff), HudDraw.FIRE_BG);
+                HudDraw.FireFrame(ci, V(c), r, en ? o : o * OFF_RING, k);
+                if (press > 0.0 && Refused(id))
+                    HudDraw.PressRing(ci, V(c), r * k, o * press, true);        // (before a round)
                 return;
             }
             if (id == "scope" && act)
+                glyph = HudDraw.Tex("v_scope_on", "v_scope");      // (its corner brackets turned into four small triangles pointing outward)
+            bool run = id == "sprint" && player != null && !editorMode;
+            Disc(ci, V(c), r, run && act ? null : glyph, o, press, Refused(id), act, en, gscale, V(goff), ring ? HudDraw.FIRE_BG : HudDraw.BTN_BG);
+            bool rest = press < 0.5;
+            if (ring && rest)
+                HudDraw.OnRing(ci, V(c), r, o);
+            else if (rest && OfTheBody(id) && !(run && RunRing(act) > 0.0))
+                Rim(ci, V(c), r, o, HudLayout.Unit(vs));
+            if (run)
+                DrawRun(ci, V(c), r, glyph, o, gscale, act, press);
+            if (count > 0 || (count == 0 && act))
             {
-                // Scoped: a soft glow behind the lit reticle, its corner brackets turned into four small triangles
-                // pointing outward (v_scope_on).
-                glyph = HudDraw.Tex("v_scope_on", "v_scope");
-                HudDraw.Disk(ci, V(c + goff), r * 0.5, A(HudDraw.ON_INK, 0.1 * o));
-                HudDraw.Disk(ci, V(c + goff), r * 0.34, A(HudDraw.ON_INK, 0.1 * o));
-            }
-            Disc(ci, V(c), r, glyph, o, pressed, act, en, gscale, V(goff), HudDraw.BTN_BG);
-            if (count >= 0)
-            {
+                // (a wall or a frag in hand has its ring instead; the last medkit is under way, not gone)
                 if (id == "medkit" && KitInvites())
                     HudDraw.ItemArc(ci, V(c), r, o, HudDraw.HEAL_GREEN, KIT_ARC * HudLayout.Unit(vs));
-                else
-                    HudDraw.ItemArc(ci, V(c), r, o, act, en);
-                HudDraw.CountBadge(ci, V(c), r, count, o);
+                else if (!ring)
+                    HudDraw.ItemArc(ci, V(c), r, o, act);
+                HudDraw.CountBadge(ci, V(c), r, count, o, press);
             }
+            else if (count == 0)
+                HudDraw.NoneLeft(ci, V(c), r, o, press);
             if (zl != "")
                 HudDraw.Text(ci, zl, V(c + new GVec2(0f, (float)(r * 0.6))), Math.Max((int)(r * 0.46), 11),
-                    A(act ? HudDraw.ON_INK : Color.white, 0.95 * o), 1, 2, "number");
+                    A(HudDraw.Under(act ? HudDraw.ON_INK : Color.white, press), 0.95 * o), 1, rest ? 2 : 0, "number");
             if (id == "medkit" && act && player != null)
                 HudDraw.Ring(ci, V(c), r + 2.0, A(HudDraw.GOLD, 0.95 * o), 3.0, player.HealProgress());
             if (id == "reload" && act && player != null)
@@ -709,8 +752,10 @@ namespace WolfArena.UI.Hud
             if (id == "swap" || (id == "reload" && !act))
             {
                 // SWITCH: two arrows chasing each other (it trades the hand's slot); RELOAD: one round the magazine
-                // (while it reloads, the progress ring takes its place)
-                var mark = new Color(1f, 1f, 1f, (float)((en ? 0.85 : OFF_GLYPH) * o));
+                // (while it reloads, the progress ring takes its place), marigold while the magazine is nearly empty, as
+                // the ticks of the gun's panel are
+                bool low = id == "reload" && en && player != null && !editorMode && player.Ammo <= player.Mag * LOW_MAG;
+                Color mark = A(HudDraw.Under(low ? UiKit.GOLD : Color.white, press), (low ? 1.0 : en ? 0.85 : OFF_GLYPH) * o);
                 if (id == "swap")
                     DrawCycleArrows(ci, c, r, mark, 2, 80.0);
                 else
@@ -726,16 +771,20 @@ namespace WolfArena.UI.Hud
         bool KitInvites() => player != null && !editorMode && player.Alive && !Down() && !player.Healing && player.Medkits > 0 &&
             player.Hp <= player.HpMax * KIT_LIFE;
 
-        /// HudDraw.Button, its glyph in this HUD's grey (OFF_GLYPH) where the control has nothing to do now.
-        static void Disc(ICanvas2D ci, Vector2 c, double r, Texture glyph, double o, bool pressed, bool act, bool en, double scale, Vector2 off,
-            Color fill)
+        /// A round button's disc and glyph (HudDraw.Ground and Sign), `press` of it under the thumb; paler where the control has nothing
+        /// to do now.
+        static void Disc(ICanvas2D ci, Vector2 c, double r, Texture glyph, double o, double press, bool refused, bool act, bool en, double scale,
+            Vector2 off, Color fill)
         {
-            HudDraw.Button(ci, c, r, en ? glyph : null, o, pressed, act, en, scale, off, fill);
-            if (en)
-                return;
-            double gs = r * 2.0 * scale * (pressed ? 0.92 : 1.0);
-            HudDraw.Icon(ci, glyph, c + off, P(gs, gs), new Color(1f, 1f, 1f, (float)(OFF_GLYPH * o)));
+            HudDraw.Ground(ci, c, r, fill, o, press, refused, en);
+            Color ink = act ? HudDraw.ON_INK : en ? HudDraw.GLYPH : A(Color.white, press < 0.5 ? OFF_GLYPH : 0.7);
+            HudDraw.Sign(ci, c + off, r * 2.0 * scale, glyph, ink, o, press);
         }
+
+        static bool OfTheBody(string id) => id == "jump" || id == "crouch" || id == "prone" || id == "sprint";
+
+        static void Rim(ICanvas2D ci, Vector2 c, double r, double o, double u) =>
+            HudDraw.Ring(ci, c, r - RIM * 0.5 * u, A(UiKit.TEXT, RIM_LIGHT * o), RIM * u);
 
         // fire_scale() as GDScript's float
         double FireGrowth() => 1.0 + (FIRE_GROW - 1.0) * GMath.Smoothstep(0.0, 1.0, fireK);
@@ -759,6 +808,21 @@ namespace WolfArena.UI.Hud
                 tri[2] = V(tip - along * (float)hs * 0.3f - outward * (float)hs * 0.65f);
                 ci.DrawColoredPolygon(tri, col);
             }
+        }
+
+        double RunRing(bool act) => act ? 1.0 : player.Stance == HudPlayer.STAND ? GMath.Clampf(joyOutT / SPRINT_HOLD, 0.0, 1.0) : 0.0;
+
+        /// RUN's sign and the ring round it: the ring fills in cream while the thumb is past the stick's own, the sign is cream
+        /// while the stick holds the sprint; the ring is marigold where letting go keeps him running, the sign too once he does.
+        void DrawRun(ICanvas2D ci, Vector2 c, double r, Texture glyph, double o, double scale, bool act, double press)
+        {
+            double px = HudLayout.Unit(Vs) / 960.0;
+            bool stays = autoSprint || keepRun;
+            if (act)
+                HudDraw.Sign(ci, c, r * 2.0 * scale, glyph, autoSprint ? UiKit.GOLD : UiKit.TEXT, o, press);
+            double full = RunRing(act);
+            if (full > 0.0)
+                HudDraw.Ring(ci, c, r - 2.0 * px, A(stays ? UiKit.GOLD : UiKit.TEXT, o), (stays ? 4.0 : 3.0) * px, full);
         }
 
         /// The stick while a thumb holds it: its thumb's radius (of the ring's) and how solid it is, the ink ground under it, the
@@ -801,14 +865,14 @@ namespace WolfArena.UI.Hud
                 HudDraw.Disk(ci, V(c), r * 0.42, new Color(0.05f, 0.05f, 0.06f, (float)(0.34 * a)));
                 HudDraw.Disk(ci, V(c), r * 0.34, new Color(0.74f, 0.75f, 0.77f, (float)(0.66 * a)));
             }
-            // Sprint lock cue above the ring (drag / mixed run mode).
-            if (touching && SettingInt("run_mode", 2) != 0 && player != null)
+            // Sprint lock cue above the ring, where RUN's own sign is not shown (it tells the same: DrawRun).
+            if (touching && SettingInt("run_mode", 2) != 0 && player != null && !ButtonVisible("sprint") && !Down())
             {
                 GVec2 lc = c + new GVec2(0f, (float)(-r * 1.32));
                 double prog = GMath.Clampf(joyOutT / SPRINT_HOLD, 0.0, 1.0);
                 if (sprintLock || prog > 0.0)
                 {
-                    Color col = sprintLock ? HudDraw.GOLD : new Color(1f, 1f, 1f, 0.8f);
+                    Color col = keepRun ? UiKit.GOLD : sprintLock ? UiKit.TEXT : new Color(1f, 1f, 1f, 0.8f);
                     HudDraw.Disk(ci, V(lc), r * 0.24, new Color(0f, 0f, 0f, (float)(0.45 * a)));
                     HudDraw.Ring(ci, V(lc), r * 0.24, A(col, a), 2.0, sprintLock ? 1.0 : prog);
                     HudDraw.Icon(ci, Glyph("sprint"), V(lc), V(new GVec2((float)r, (float)r) * 0.32f), A(col, a));
@@ -821,7 +885,7 @@ namespace WolfArena.UI.Hud
         void DrawWeaponPanel(ICanvas2D ci, GVec2 vs)
         {
             GDict w = W("weapons");
-            double o = Opacity(w);
+            double o = Opacity(w) * DownFade();
             double s = HudLayout.SizePx(w, vs);
             GRect2 main = HudLayout.WeaponMain(w, vs);
             string id = HudKit.DEFAULT_PICK;
@@ -842,9 +906,10 @@ namespace WolfArena.UI.Hud
                 held = player.Current;
             }
             bool pressed = IsPressed(WEAPONS_MAIN);
-            // Dark slots, the main one with its top-right corner cut.
-            HudDraw.SlotRect(ci, R(main), s * 0.2, SlotInk(pressed, o));
-            HudDraw.Vband(ci, R(new GRect2(main.position, new GVec2((float)(main.size.x - s * 0.2), (float)(main.size.y * 0.4)))),
+            double u = HudLayout.Unit(vs), cut = SLOT_CUT * u;
+            // Dark slots, each with its lower left corner cut.
+            HudDraw.SlotRect(ci, R(main), cut, SlotInk(pressed, o), true);
+            HudDraw.Vband(ci, R(new GRect2(main.position, new GVec2(main.size.x, (float)(main.size.y * 0.4)))),
                 new Color(1f, 1f, 1f, (float)(0.05 * o)), new Color(1f, 1f, 1f, 0f));
             string picking = WeaponPicking();
             if (picking != "")
@@ -852,67 +917,56 @@ namespace WolfArena.UI.Hud
                 DrawPickingSlots(ci, w, vs, main, s, o, picking);
                 return;
             }
-            // The main slot shows the weapon IN HAND: a gun's big magazine number + small "/reserve", under it the hint,
-            // its silhouette large on the right and the thin bar of what is left of the magazine (AmmoBar); the fists:
-            // the infinity sign where the rounds go and the fist, no bar.
+            // The main slot shows the weapon IN HAND: the rounds in the gun large at the left, those in the bag small under them, its
+            // silhouette at the right and along the foot a tick for each round (Ticks); beside the bag's rounds a word when there is
+            // something to say. The fists: the fist alone, in the middle.
             double ax = main.position.x + s * 0.13;
-            double ay = main.position.y + s * 0.34;
             GVec2 mainEnd = End(main);
             if (HudKit.IsMelee(id))
             {
-                Infinity(ci, new GVec2((float)(ax + s * 0.34), (float)(ay + s * 0.04)), s * 0.3, new Color(1f, 1f, 1f, (float)(0.98 * o)));
-                HudDraw.Icon(ci, HudDraw.Tex("v_fist"), new Vector2((float)(mainEnd.x - main.size.x * 0.3), (float)(main.position.y + s * 0.46)),
-                    new Vector2((float)(main.size.x * 0.4), (float)(s * 0.62)), new Color(1f, 1f, 1f, (float)(0.97 * o)));
+                HudDraw.Icon(ci, HudDraw.Tex("v_fist"), V(Mid(main)), new Vector2((float)(main.size.x * 0.4), (float)(s * 0.62)), A(UiKit.TEXT, 0.97 * o));
             }
             else
             {
-                Color magCol = ammo > 0 ? new Color(1f, 1f, 1f, (float)(0.98 * o)) : new Color(1.0f, 0.36f, 0.3f, (float)o);
-                double aw = HudDraw.Text(ci, Num(ammo), new Vector2((float)ax, (float)ay), (int)(s * 0.52), magCol, 0, 2, ROUNDS_FACE);
-                HudDraw.Text(ci, Slash(reserve), new Vector2((float)(ax + aw + s * 0.03), (float)(ay + s * 0.08)), (int)(s * 0.3),
-                    new Color(1f, 1f, 1f, (float)(0.85 * o)), 0, 2, ROUNDS_FACE);
-                string status = "Reload";
-                var stCol = new Color(1f, 1f, 1f, (float)(0.98 * o));
-                if (reloading)
-                {
-                    status = "Reloading";
-                    stCol = A(HudDraw.YELLOW, o);
-                }
-                else if (ammo == 0 && mag > 0)
-                {
-                    stCol = new Color(1.0f, 0.33f, 0.28f, (float)o);
-                }
-                HudDraw.Text(ci, status, new Vector2((float)ax, (float)(main.position.y + s * 0.68)), (int)(s * 0.24), stCol, 0, 2, "semi");
-                HudDraw.Icon(ci, HudDraw.WeaponTex(HudKit.Def(id)), new Vector2((float)(mainEnd.x - main.size.x * 0.3), (float)(main.position.y + s * 0.4)),
-                    new Vector2((float)(main.size.x * 0.54), (float)(s * 0.7)), new Color(1f, 1f, 1f, (float)(0.97 * o)));
-                GRect2 ul = PanelBar(main, s);
-                ci.DrawRect(R(ul), new Color(0f, 0f, 0f, (float)(0.34 * o)));
-                if (reloading)
-                {
-                    ci.DrawRect(new Rect(ul.position.x, ul.position.y, (float)(ul.size.x * progress), ul.size.y), A(HudDraw.YELLOW, o));
-                }
-                else
-                {
-                    var (frac, low) = AmmoBar(ammo, mag);
-                    ci.DrawRect(new Rect(ul.position.x, ul.position.y, (float)(ul.size.x * frac), ul.size.y),
-                        low ? A(AMMO_LOW, o) : new Color(1f, 1f, 1f, (float)(0.92 * o)));
-                }
+                bool empty = ammo <= 0 && mag > 0;
+                HudDraw.Text(ci, Num(ammo), new Vector2((float)ax, (float)(main.position.y + s * 0.34)), (int)(s * 0.52),
+                    A(empty ? UiKit.DANGER : UiKit.TEXT, 0.98 * o), 0, 2, ROUNDS_FACE);
+                HudDraw.Text(ci, Num(reserve), new Vector2((float)ax, (float)(main.position.y + s * 0.71)), (int)(s * 0.28), A(UiKit.AMBER, o), 0, 2, ROUNDS_FACE);
+                string says = reloading ? "RELOADING" : empty ? "EMPTY" : "";
+                if (says != "")
+                    HudDraw.Text(ci, says, new Vector2((float)(mainEnd.x - s * 0.13), (float)(main.position.y + s * 0.71)), (int)(s * 0.24),
+                        A(reloading ? UiKit.GOLD : UiKit.DANGER, o), 2, 2, "bold");
+                HudDraw.Icon(ci, HudDraw.WeaponTex(HudKit.Def(id)), new Vector2((float)(mainEnd.x - main.size.x * 0.3), (float)(main.position.y + s * 0.36)),
+                    new Vector2((float)(main.size.x * 0.54), (float)(s * 0.62)), new Color(1f, 1f, 1f, (float)(0.97 * o)));
+                Rect foot = PanelBar(main, s, u);
+                ci.DrawRect(foot, new Color(0f, 0f, 0f, (float)(0.34 * o)));
+                (int of, int left, bool low) = Ticks(reloading ? (int)(mag * GMath.Clampf(progress, 0.0, 1.0)) : ammo, mag);
+                DrawTicks(ci, foot, of, left, TICK_GAP * u, A(reloading || low ? UiKit.GOLD : UiKit.TEXT, o));
             }
             // The small tiles in their order (HudKit.CYCLE: the gun, the sidearm, the fists), a tap takes that weapon.
-            // Each shows its silhouette: a gun with its rounds left (magazine and reserve) over a thin line, the fists with
-            // the infinity sign; the one in hand has its rounds in the big panel, and here a teal line at its foot.
+            // Each shows its silhouette: a gun with its rounds left (magazine and reserve), the fists alone; the one in hand has its
+            // rounds in the big panel, and here a teal line at its foot. Who came from the counter without a gun has the sidearm in
+            // the gun's place too: it is shown once.
+            bool twice = player != null && !editorMode && player.KitSize > HudKit.SIDE && player.WeaponId(HudKit.GUN) == HudKit.SIDEARM
+                && player.WeaponId(HudKit.SIDE) == HudKit.SIDEARM;
             for (int i = 0; i < 3; i++)
             {
                 GRect2 r = HudLayout.WeaponSlot(w, vs, i);
                 int wi = HudKit.CYCLE[i];
-                SlotCell(ci, r, IsPressed(WEAPON_SLOTS[i]), o);
+                SlotCell(ci, r, IsPressed(WEAPON_SLOTS[i]), o, cut);
                 if (wi == held)
                 {
-                    HeldTile(ci, r, s, id, o);
+                    HeldTile(ci, r, s, id, o, cut);
                     continue;
                 }
                 if (wi == HudKit.FISTS)
                 {
-                    FistTile(ci, r, s, 0.92 * o);
+                    FistTile(ci, r, 0.92 * o);
+                    continue;
+                }
+                if (twice && wi != (held == HudKit.SIDE ? HudKit.SIDE : HudKit.GUN))
+                {
+                    HudDraw.Text(ci, "--", V(Mid(r)), (int)(s * 0.34), new Color(1f, 1f, 1f, (float)(0.4 * o)), 1, 2, "number");
                     continue;
                 }
                 string sid = wi == HudKit.SIDE ? HudKit.SIDEARM : HudKit.DEFAULT_PICK;
@@ -922,14 +976,16 @@ namespace WolfArena.UI.Hud
                     sid = player.WeaponId(wi);
                     left = player.AmmoOf(wi) + player.ReserveOf(wi);
                 }
+                if (HudKit.IsMelee(sid))                         // (the big map: nothing in that hand yet)
+                {
+                    HudDraw.Text(ci, "--", V(Mid(r)), (int)(s * 0.34), new Color(1f, 1f, 1f, (float)(0.4 * o)), 1, 2, "number");
+                    continue;
+                }
                 GVec2 rEnd = End(r);
                 HudDraw.Icon(ci, HudDraw.WeaponTex(HudKit.Def(sid)), V(Mid(r) + new GVec2(0f, (float)(-s * 0.1))),
                     new Vector2((float)(r.size.x * (wi == HudKit.GUN ? 0.8 : 0.62)), (float)(r.size.y * 0.5)), new Color(1f, 1f, 1f, (float)(0.92 * o)));
                 HudDraw.Text(ci, Num(left), new Vector2((float)(r.position.x + s * 0.09), (float)(rEnd.y - s * 0.24)), (int)(s * 0.3),
-                    left > 0 ? new Color(1f, 1f, 1f, (float)(0.92 * o)) : new Color(1.0f, 0.36f, 0.3f, (float)o), 0, 2, ROUNDS_FACE);
-                // (a line under a tile's rounds)
-                ci.DrawRect(new Rect((float)(r.position.x + s * 0.09), (float)(rEnd.y - s * 0.09), (float)(r.size.x - s * 0.18),
-                    (float)Math.Max(1.5, s * 0.035)), new Color(1f, 1f, 1f, (float)(0.85 * o)));
+                    left > 0 ? A(UiKit.TEXT, 0.92 * o) : A(UiKit.DANGER, o), 0, 2, ROUNDS_FACE);
             }
         }
 
@@ -937,21 +993,35 @@ namespace WolfArena.UI.Hud
         /// clock keeps that.
         const string ROUNDS_FACE = "number";
 
-        /// The magazine bar's state (the thin bar under the rounds): `frac` of the magazine left, `low` (drawn orange,
-        /// AMMO_LOW) from half a magazine down; an empty or a magless weapon: 0.
-        public static (double frac, bool low) AmmoBar(int ammo, int mag)
+        /// The magazine along the foot of the panel: a tick for each round, for every two of a magazine over TICKS_MOST; `left` of them
+        /// are there, `low` (marigold) in the magazine's last quarter. A magless weapon has none.
+        public static (int of, int left, bool low) Ticks(int ammo, int mag)
         {
-            double frac = mag > 0 ? GMath.Clampf((double)ammo / mag, 0.0, 1.0) : 0.0;
-            return (frac, frac <= LOW_MAG);
+            if (mag <= 0)
+                return (0, 0, false);
+            int each = mag <= TICKS_MOST ? 1 : 2, held = Math.Max(Math.Min(ammo, mag), 0);
+            return ((mag + each - 1) / each, (held + each - 1) / each, held <= mag * LOW_MAG);
         }
 
-        /// The thin bar across the bottom of the weapon panel's main slot.
-        static GRect2 PanelBar(GRect2 main, double s) =>
-            new GRect2((float)(main.position.x + s * 0.13), (float)(End(main).y - s * 0.13), (float)(main.size.x - s * 0.26),
-                (float)Math.Max(2.5, s * 0.05));
+        /// The cut of a slot's corner, the ticks' height and the gap between two (of u).
+        const double SLOT_CUT = 12.0 / 960.0, TICK_H = 7.0 / 960.0, TICK_GAP = 2.0 / 960.0;
+        public const int TICKS_MOST = 30;
+
+        /// Where the magazine's ticks stand in the main slot.
+        static Rect PanelBar(GRect2 main, double s, double u) =>
+            Rc(main.position.x + s * 0.13, End(main).y - s * 0.13, main.size.x - s * 0.26, Math.Max(TICK_H * u, 2.0));
+
+        static void DrawTicks(ICanvas2D ci, Rect foot, int of, int left, double gap, Color col)
+        {
+            if (of <= 0)
+                return;
+            double wide = (foot.width - gap * (of - 1)) / of;
+            for (int i = 0; i < left; i++)
+                ci.DrawRect(Rc(foot.x + i * (wide + gap), foot.y, wide, foot.height), col);
+        }
 
         /// The tile of the weapon in hand (`id`): its silhouette in the middle, a teal line across its foot.
-        static void HeldTile(ICanvas2D ci, GRect2 r, double s, string id, double o)
+        static void HeldTile(ICanvas2D ci, GRect2 r, double s, string id, double o, double cut)
         {
             var white = new Color(1f, 1f, 1f, (float)(0.92 * o));
             if (HudKit.IsMelee(id))
@@ -959,7 +1029,7 @@ namespace WolfArena.UI.Hud
             else
                 TileGun(ci, r, id, Mid(r), white);
             double lh = Math.Max(2.0, s * 0.045);
-            ci.DrawRect(new Rect(r.position.x, (float)(End(r).y - lh), r.size.x, (float)lh), A(HudDraw.FIRE_LINE, o));
+            ci.DrawRect(Rc(r.position.x + cut, End(r).y - lh, r.size.x - cut, lh), A(HudDraw.FIRE_LINE, o));      // (from beside the cut corner)
         }
 
         /// A gun's silhouette in a tile, round `at` (a sidearm smaller than a long gun).
@@ -969,35 +1039,26 @@ namespace WolfArena.UI.Hud
             HudDraw.Icon(ci, HudDraw.WeaponTex(HudKit.Def(id)), V(at), new Vector2((float)(r.size.x * part), (float)(r.size.y * 0.5)), col);
         }
 
-        /// The fists' tile: the fist a little right of the middle, the infinity sign at the lower left where a gun's
-        /// rounds left go.
-        void FistTile(ICanvas2D ci, GRect2 r, double s, double a)
-        {
-            HudDraw.Icon(ci, HudDraw.Tex("v_fist"), V(Mid(r) + new GVec2((float)(r.size.x * 0.06), (float)(-s * 0.12))),
-                V(new GVec2(r.size.y, r.size.y) * 0.5f), new Color(1f, 1f, 1f, (float)a));
-            Infinity(ci, new GVec2((float)(r.position.x + s * 0.22), (float)(End(r).y - s * 0.24)), s * 0.13,
-                new Color(1f, 1f, 1f, (float)(0.96 * a)));
-        }
+        /// The fists' tile: the fist alone, in the middle.
+        static void FistTile(ICanvas2D ci, GRect2 r, double a) =>
+            HudDraw.Icon(ci, HudDraw.Tex("v_fist"), V(Mid(r)), V(new GVec2(r.size.y, r.size.y) * 0.5f), new Color(1f, 1f, 1f, (float)a));
 
         /// A slot's ground, as solid as the layout lets the panel be (its numbers stay readable before a bright window), a
         /// little lighter under a finger.
         static Color SlotInk(bool pressed, double o) => A(pressed ? UiColor.Lerp(HudDraw.SLOT_BG, Color.white, 0.14f) : HudDraw.SLOT_BG, o);
 
-        /// A small slot's cell: dark like the main slot and with the same cut corner, smaller.
-        static void SlotCell(ICanvas2D ci, GRect2 r, bool pressed, double o)
-        {
-            HudDraw.SlotRect(ci, R(r), r.size.y * 0.14, SlotInk(pressed, o));
-        }
+        /// A small slot's cell: dark like the main slot and with the same cut corner.
+        static void SlotCell(ICanvas2D ci, GRect2 r, bool pressed, double o, double cut) => HudDraw.SlotRect(ci, R(r), cut, SlotInk(pressed, o), true);
 
         /// The main slot in its picking state: no ammo, "Picking..." (the chosen gun's silhouette dimmed for the
         /// picker); the gun's small slot shows the same, or "--" until one is chosen, the sidearm's (it comes with the gun)
         /// its silhouette dimmed, the fists' is as ever.
         void DrawPickingSlots(ICanvas2D ci, GDict w, GVec2 vs, GRect2 main, double s, double o, string picking)
         {
-            double ax = main.position.x + s * 0.13;
+            double ax = main.position.x + s * 0.13, u = HudLayout.Unit(vs);
             HudDraw.Text(ci, "--", new Vector2((float)ax, (float)(main.position.y + s * 0.34)), (int)(s * 0.5),
                 new Color(1f, 1f, 1f, (float)(0.4 * o)), 0, 2, "number");
-            HudDraw.Text(ci, PickingDots[(int)(time * 2.0) % 3], new Vector2((float)ax, (float)(main.position.y + s * 0.68)), (int)(s * 0.24),
+            HudDraw.Text(ci, Wears != null ? "NO GUN" : PickingDots[(int)(time * 2.0) % 3], new Vector2((float)ax, (float)(main.position.y + s * 0.68)), (int)(s * 0.24),
                 A(HudDraw.YELLOW, o), 0, 2, "semi");
             if (picking != "picking")
             {
@@ -1005,32 +1066,20 @@ namespace WolfArena.UI.Hud
                 HudDraw.Icon(ci, HudDraw.WeaponTex(HudKit.Def(picking)), new Vector2((float)(mainEnd.x - main.size.x * 0.3), (float)(main.position.y + s * 0.4)),
                     new Vector2((float)(main.size.x * 0.54), (float)(s * 0.7)), new Color(1f, 1f, 1f, (float)(0.32 * o)));
             }
-            ci.DrawRect(R(PanelBar(main, s)), new Color(1f, 1f, 1f, (float)(0.22 * o)));
+            ci.DrawRect(PanelBar(main, s, u), new Color(1f, 1f, 1f, (float)(0.22 * o)));
             for (int i = 0; i < 3; i++)
             {
                 GRect2 r = HudLayout.WeaponSlot(w, vs, i);
-                SlotCell(ci, r, false, o);
+                SlotCell(ci, r, false, o, SLOT_CUT * u);
                 int wi = HudKit.CYCLE[i];
                 var dim = new Color(1f, 1f, 1f, (float)(0.4 * o));
                 if (wi == HudKit.FISTS)
-                    FistTile(ci, r, s, o);
-                else if (wi == HudKit.SIDE || picking != "picking")
+                    FistTile(ci, r, o);
+                else if ((wi == HudKit.SIDE && Wears == null) || picking != "picking")
                     TileGun(ci, r, wi == HudKit.SIDE ? HudKit.SIDEARM : picking, Mid(r), dim);
                 else
                     HudDraw.Text(ci, "--", V(Mid(r)), (int)(s * 0.34), dim, 1, 2, "number");
             }
-        }
-
-        /// "∞" drawn as a lemniscate (the UI fonts are latin subsets).
-        void Infinity(ICanvas2D ci, GVec2 c, double halfW, Color col)
-        {
-            for (int i = 0; i < 33; i++)
-            {
-                double t = TAU * i / 32.0;
-                double d = 1.0 + Math.Sin(t) * Math.Sin(t);
-                lemniscate[i] = V(c + new GVec2((float)(Math.Cos(t) / d), (float)(Math.Sin(t) * Math.Cos(t) / d * 1.25)) * (float)halfW);
-            }
-            ci.DrawPolyline(lemniscate, col, (float)Math.Max(1.6, halfW * 0.2), true);
         }
 
         /// str(n) without a new string each frame.
@@ -1039,14 +1088,6 @@ namespace WolfArena.UI.Hud
             if (n < 0 || n >= Nums.Length)
                 return n.ToString(CultureInfo.InvariantCulture);
             return Nums[n] ??= n.ToString(CultureInfo.InvariantCulture);
-        }
-
-        /// "/%d" % n
-        static string Slash(int n)
-        {
-            if (n < 0 || n >= Slashes.Length)
-                return "/" + n.ToString(CultureInfo.InvariantCulture);
-            return Slashes[n] ??= "/" + n.ToString(CultureInfo.InvariantCulture);
         }
     }
 }

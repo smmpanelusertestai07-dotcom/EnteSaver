@@ -95,6 +95,7 @@ namespace WolfArena.Net.Protocol.Match
         public double Equip;        // s before it may fire once drawn
         public double Interval;     // s between shots
         public double Reload;       // s
+        public double ReloadShort;  // s, with rounds left in the magazine
         public int Mag;             // -1: no magazine (the fists)
         public bool Melee;          // no sight
         public double RecoilV;      // recoil_v: degrees a shot kicks up
@@ -107,6 +108,7 @@ namespace WolfArena.Net.Protocol.Match
             Equip = d.Equip,
             Interval = d.Interval,
             Reload = d.Reload,
+            ReloadShort = d.ReloadShort,
             Mag = d.Mag,
             Melee = d.Melee,
             RecoilV = d.RecoilV,
@@ -118,6 +120,7 @@ namespace WolfArena.Net.Protocol.Match
     public struct MatchShotLine
     {
         public GVec3 At;                                // the feet
+        public double Eye;                              // how high over them it looked and shot from
         public double Yaw, Pitch;                       // the aim, radians
         public double RecoilPitchDeg, RecoilYawDeg;     // the room's part of the recoil on it
         public byte Weapon;                             // the weapon it was fired with (MatchProtocol.WeaponIds)
@@ -171,6 +174,7 @@ namespace WolfArena.Net.Protocol.Match
         readonly bool[] sentAt = new bool[Kept];
         readonly bool[] madeAt = new bool[Kept];
         readonly double[] lockAt = new double[Kept];
+        readonly double[] eyeAt = new double[Kept];
         readonly double[] coolAt = new double[Kept];
         readonly double[] reloadAt = new double[Kept];
         readonly bool[] reloadingAt = new bool[Kept];
@@ -228,6 +232,7 @@ namespace WolfArena.Net.Protocol.Match
         int quiet;                                  // the weapon in hand's
         // the room's part of the recoil after tick `at` and before it, degrees; the shots of the burst
         double recoilPitch, recoilYaw, recoilPitchBefore, recoilYawBefore;
+        double eyeBefore;                           // the eye's height before tick `at` (after it: m.Eye)
         int burst;
 
         /// A prediction on `world`: a map of the game (OnMap: `ofAMap`, MapWorld.Build's, whose spawn barriers stand until
@@ -279,6 +284,9 @@ namespace WolfArena.Net.Protocol.Match
         public double RecoilYawDeg => recoilYaw;
         public double RecoilPitchBeforeDeg => recoilPitchBefore;
         public double RecoilYawBeforeDeg => recoilYawBefore;
+        /// How high the fighter looks and shoots from after input tick Seq, and before it (FighterMotion.EaseEye).
+        public double Eye => m.Eye;
+        public double EyeBefore => eyeBefore;
         /// The shots of the burst going on (0: none).
         public int Burst => burst;
 
@@ -600,6 +608,7 @@ namespace WolfArena.Net.Protocol.Match
             before = m.Position;
             recoilPitchBefore = recoilPitch;
             recoilYawBefore = recoilYaw;
+            eyeBefore = m.Eye;
         }
 
         // the ticks of a weapon's since_shot, the shot's own first, until it is over `s`
@@ -642,6 +651,9 @@ namespace WolfArena.Net.Protocol.Match
             medkits = me.Medkits;
             // the timers come in whole ms: the phone keeps its own exact ones when they agree with them
             m.StanceLock = own && Ms(lockAt[i]) == Ms(me.StanceLockS) ? lockAt[i] : me.StanceLockS;
+            bool sameEye = made && Math.Abs(eyeAt[i] - me.EyeUp) < 0.00051;       // (whole mm)
+            m.Eye = sameEye ? eyeAt[i] : me.EyeUp;
+            if (!sameEye) eyeBefore = m.Eye;
             gun = me.Gun;
             magOf[(int)MatchKit.Gun] = me.GunMag;
             magOf[(int)MatchKit.Side] = me.SideMag;
@@ -739,6 +751,7 @@ namespace WolfArena.Net.Protocol.Match
             // 2. the stance change's lock (combat.js beginStep: FighterMotion.Step counts it down the same way), the
             // trigger (combat.js tryFire's gates), the weapon's timers
             double lockNow = Math.Max(m.StanceLock - dt, 0.0);
+            FighterMotion.EaseEye(ref m);
             bool fired = false;
             MatchShotLine line = default;
             since++;
@@ -756,6 +769,7 @@ namespace WolfArena.Net.Protocol.Match
                             m.Sprinting = false;
                             fired = true;
                             line.At = m.Position;
+                            line.Eye = m.Eye;
                             line.Yaw = m.AimYaw;
                             line.Pitch = MatchQuant.PitchOf16(t.Pitch);
                             line.RecoilPitchDeg = recoilPitch;
@@ -801,6 +815,7 @@ namespace WolfArena.Net.Protocol.Match
             {
                 madeAt[i] = true;
                 lockAt[i] = m.StanceLock;
+                eyeAt[i] = m.Eye;
                 coolAt[i] = cooldown;
                 reloadAt[i] = reloadLeft;
                 reloadingAt[i] = reloading;
@@ -949,7 +964,7 @@ namespace WolfArena.Net.Protocol.Match
             int reserve = reserveOf[hand];
             if (Infinite || reloading || magOf[hand] >= def.Mag || reserve == 0) return;
             reloading = true;
-            reloadLeft = def.Reload;
+            reloadLeft = magOf[hand] > 0 ? def.ReloadShort : def.Reload;
         }
 
         void OnFire()

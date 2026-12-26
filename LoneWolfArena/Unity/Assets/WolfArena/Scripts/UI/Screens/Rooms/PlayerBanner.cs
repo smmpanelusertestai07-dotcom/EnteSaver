@@ -120,14 +120,25 @@ namespace WolfArena.UI
             float x1 = pad + dp + sz.x * 0.35f;
             var clear = new Color(0f, 0f, 0f, 0f);
             ci.DrawPolygon(new[] { Vector2.zero, new Vector2(x1, 0f), new Vector2(x1, sz.y), new Vector2(0f, sz.y) }, new[] { SIDE_DIM, clear, clear, SIDE_DIM });
-            // the picture, framed
+            // the picture, framed: by the player's level (LevelFrame) or by a thin line
             var r = new Rect(pad, pad, dp, dp);
-            ci.DrawRect(r, new Color(0.07f, 0.07f, 0.08f, 0.95f));
-            Sprite av = Login.AvatarTexture(lk.Avatar);
-            if (av != null)
-                ci.DrawTextureRectRegion(av.texture, Grow(r, -2f), Login.RegionOf(av), Color.white);
-            ci.DrawRect(r, new Color(1f, 1f, 1f, 0.5f), false, 1.5f);
             long level = lk.Level;
+            Sprite av = Login.AvatarTexture(lk.Avatar);
+            if (LevelFrame.Has(level))
+            {
+                Rect room = Grow(r, pad * 0.75f), open = Grow(LevelFrame.Opening(room), 0.5f);
+                ci.DrawRect(open, new Color(0.07f, 0.07f, 0.08f, 0.95f));
+                if (av != null)
+                    ci.DrawTextureRectRegion(av.texture, open, Login.RegionOf(av), Color.white);
+                LevelFrame.Draw(ci, level, room);
+            }
+            else
+            {
+                ci.DrawRect(r, new Color(0.07f, 0.07f, 0.08f, 0.95f));
+                if (av != null)
+                    ci.DrawTextureRectRegion(av.texture, Grow(r, -2f), Login.RegionOf(av), Color.white);
+                ci.DrawRect(r, new Color(1f, 1f, 1f, 0.5f), false, 1.5f);
+            }
             if (seat)
             {
                 string id = info != null ? GV.Str(info.Get("id", "")) : "";
@@ -138,8 +149,7 @@ namespace WolfArena.UI
                 }
                 if (level > 0)
                 {
-                    HudDraw.Text(ci, level.ToString(System.Globalization.CultureInfo.InvariantCulture), new Vector2(sz.x - 34f, sz.y * 0.5f + 6f), 15, UiKit.TEXT, 1, 0, "number");
-                    HudDraw.Text(ci, "LV", new Vector2(sz.x - 34f, sz.y * 0.5f - 10f), 11, new Color(1f, 1f, 1f, 0.7f), 1, 0, "bold");
+                    HudDraw.Text(ci, "LV " + level.ToString(System.Globalization.CultureInfo.InvariantCulture), new Vector2(sz.x - 34f, sz.y * 0.5f), 17, UiKit.TEXT, 1, 0, "bold");
                 }
                 return;
             }
@@ -147,10 +157,10 @@ namespace WolfArena.UI
             {
                 // the level in a small badge on the picture's foot
                 string t = level.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                float tw = (float)HudDraw.TextWidth(ci, t, 13, "number") + 10f;
-                var badge = new Rect(r.x + (r.width - tw) * 0.5f, r.yMax - 15f, tw, 15f);
+                float tw = (float)HudDraw.TextWidth(ci, t, 17, "number") + 10f;
+                var badge = new Rect(r.x + (r.width - tw) * 0.5f, r.yMax - 19f, tw, 19f);
                 ci.DrawRect(badge, new Color(0f, 0f, 0f, 0.8f));
-                HudDraw.Text(ci, t, badge.center + new Vector2(0f, 1f), 13, UiKit.ACCENT, 1, 0, "number");
+                HudDraw.Text(ci, t, badge.center + new Vector2(0f, 1f), 17, UiKit.ACCENT, 1, 0, "number");
             }
             double p = lk.Progress;
             if (p >= 0.0)

@@ -44,8 +44,8 @@ namespace WolfArena.UI.Tests
         public void ADimmedStartSaysWhy()
         {
             Assert.That(LobbyRules.StartGate("lonewolf", 1, 0, true), Is.EqualTo("INVITE A FRIEND TO DUEL"));
-            Assert.That(LobbyRules.StartGate("lonewolf", 1, 3, true), Is.EqualTo("A DUEL IS FOR A GROUP OF TWO"));
-            Assert.That(LobbyRules.StartGate("lonewolf", 1, 2, false), Is.EqualTo("SOLO PLAYS WITHOUT A GROUP"));
+            Assert.That(LobbyRules.StartGate("lonewolf", 1, 3, true), Is.EqualTo("DUEL IS FOR TWO"));
+            Assert.That(LobbyRules.StartGate("lonewolf", 1, 2, false), Is.EqualTo("LEAVE TEAM FOR SOLO"));
             Assert.That(LobbyRules.StartGate("lonewolf", 1, 0, false), Is.EqualTo(""));
             Assert.That(LobbyRules.StartGate("lonewolf", 1, 2, true), Is.EqualTo(""));
             Assert.That(LobbyRules.StartGate("lonewolf", 4, 3, false), Is.EqualTo(""));
@@ -59,11 +59,10 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
-        public void StartsNoticesAreLobbyGds()
+        public void StartsNoticesSayWhatToDo()
         {
-            Assert.That(LobbyRules.DuelGroupText(3), Is.EqualTo("A DUEL is 1 VS 1 between you and one friend, and your group has 3 players. "
-                + "Pick DUO or SQUAD on the mode card's team icon to play together, or keep one friend in the group."));
-            Assert.That(LobbyRules.SOLO_GROUP_TEXT, Does.StartWith("SOLO is 1 VS 1 against a random player online"));
+            Assert.That(LobbyRules.DuelGroupText(3), Is.EqualTo("A DUEL is for two, and your team has 3. Pick DUO or SQUAD, or keep one friend."));
+            Assert.That(LobbyRules.SOLO_GROUP_TEXT, Does.StartWith("SOLO is played alone."));
             Assert.That(LobbyRules.TEAM_LATER_TITLE, Is.EqualTo("ONLINE DUO / SQUAD"));
             Assert.That(LobbyRules.CANCEL_SEARCH_FIRST, Is.EqualTo("CANCEL THE SEARCH FIRST"));
             Assert.That(LobbyRules.QUIT_TEXT, Is.EqualTo("Your name, outfits, settings and progress stay saved on this phone."));
@@ -90,7 +89,7 @@ namespace WolfArena.UI.Tests
             Assert.That(LobbyRules.FillNeeded(4, 4), Is.False);
             var (title, text) = LobbyRules.FillOffNotice(4);
             Assert.That(title, Is.EqualTo("LONE WOLF SQUAD"));
-            Assert.That(text, Does.StartWith("FILL EMPTY PLACES is off: no other players join your team, so only a whole team starts (4 players in SQUAD)."));
+            Assert.That(text, Does.StartWith("Only a whole team starts: 4 players in SQUAD."));
             Assert.That(LobbyRules.FillOffNotice(2).title, Is.EqualTo("LONE WOLF DUO"));
         }
 
@@ -108,12 +107,37 @@ namespace WolfArena.UI.Tests
             Assert.That(LobbyRules.MODE_ORDER, Is.EqualTo(new[] { "lonewolf", "training" }), "LONE WOLF first");
             // not as Godot (OWNER CHANGE 15 Dec): PLAY WITHOUT INTERNET hidden behind LAN_SHOWN
             Assert.That(LobbyRules.LAN_SHOWN, Is.False, "hidden until the LAN lane's U3 turns it on");
-            Assert.That(Ways(LobbyRules.MODE_WAYS), Is.EqualTo(new[] { "bay MONSOON BAY", "rooms CUSTOM ROOM", "training " + "TRAINING", "help HOW TO PLAY" }),
-                "one list for every way to play, the big map first");
+            Assert.That(Ways(LobbyRules.MODE_WAYS), Is.EqualTo(new[] { "rooms CUSTOM ROOM", "training " + "TRAINING", "help HOW TO PLAY" }), "under the four rows PLAY plays");
             Assert.That(Ways(LobbyRules.ModeWays(false)), Is.EqualTo(new[] { "rooms CUSTOM ROOM", "training " + "TRAINING", "help HOW TO PLAY" }));
             Assert.That(Ways(LobbyRules.ModeWays(true)), Is.EqualTo(new[] { "rooms CUSTOM ROOM", "local PLAY WITHOUT INTERNET", "training " + "TRAINING", "help HOW TO PLAY" }),
                 "turned on: Godot's row, in its order");
             Assert.That(LobbyRules.ModeWays(true)[1].icon, Is.EqualTo("v_online"));
+        }
+
+        /// The mode page's list has the big map and the counter between the modes; they are picked like a mode, and the setting `mode`, which
+        /// online play reads, never holds one.
+        [Test]
+        public void TheModePagesListHasTheBigMapAndTheCounterToo()
+        {
+            Assert.That(LobbyRules.PAGE_MODES, Is.EqualTo(new[] { "lonewolf", "bay", "counter", "training" }));
+            foreach (string m in LobbyRules.PAGE_MODES)
+            {
+                Assert.That(LobbyRules.IsWay(m), Is.EqualTo(!LobbyRules.MODE_ORDER.Contains(m)), m);
+                Assert.That(GameState.MODE_NAMES.ContainsKey(m), Is.EqualTo(!LobbyRules.IsWay(m)), m);
+            }
+            Assert.That(LobbyRules.IsWay(null) || LobbyRules.IsWay(""), Is.False);
+            Assert.That((LobbyRules.PickName("lonewolf"), LobbyRules.PickName("bay"), LobbyRules.PickName("counter"), LobbyRules.PickName("training")),
+                Is.EqualTo((GameState.MODE_NAMES["lonewolf"], "MONSOON BAY", "GUN COUNTER", GameState.MODE_NAMES["training"])));
+            Assert.That(LobbyRules.PickName("nobody knows"), Is.EqualTo(GameState.MODE_NAMES[GameState.DEFAULT_MODE]));
+            Assert.That((LobbyRules.HasLevel("lonewolf"), LobbyRules.HasLevel("bay"), LobbyRules.HasLevel("counter"), LobbyRules.HasLevel("training")),
+                Is.EqualTo((false, true, true, true)), "where bots play one picks how good they are");
+            Assert.That((LobbyRules.HasHalls("lonewolf"), LobbyRules.HasHalls("bay"), LobbyRules.HasHalls("counter"), LobbyRules.HasHalls("training")),
+                Is.EqualTo((false, false, true, true)), "and where it is played in a hall on this phone, which one");
+            Assert.That(LobbyRules.ModeLine("bay", 0, "Coach Shed"), Is.EqualTo("20 players  ·  Bot: Easy"));
+            Assert.That(LobbyRules.ModeLine("counter", 2, "Coach Shed"), Is.EqualTo("Coach Shed  ·  Bot: Hard"));
+            Assert.That(LobbyRules.Picked(null), Is.EqualTo(GameState.DEFAULT_MODE));
+            Assert.That(LobbyRules.PickType(null, "bay"), Is.EqualTo("solo"));
+            Assert.That(LobbyRules.PickType(null, "counter"), Is.EqualTo("squad"));
         }
 
         [Test]
@@ -133,6 +157,11 @@ namespace WolfArena.UI.Tests
         {
             Assert.That(LobbyRules.ModeHint("lonewolf"), Is.EqualTo("Real players online"));
             Assert.That(LobbyRules.ModeHint("training"), Is.EqualTo("Bots, works without internet"));
+            Assert.That(LobbyRules.ModeHint("bay"), Is.EqualTo("20 players, 9 minutes, bots"));
+            Assert.That(LobbyRules.ModeHint("counter"), Is.EqualTo("4 vs 4, buy guns each round, bots"));
+            Assert.That(LobbyRules.ModeFacts("bay", "solo", 5), Is.EqualTo("20 PLAYERS  ·  BOTS  ·  9 MINUTES"));
+            Assert.That(LobbyRules.ModeFacts("counter", "squad", 5), Is.EqualTo("4 VS 4  ·  BOTS  ·  FIRST TO 4"), "the counter's own number of rounds");
+            Assert.That((Core.Rules.Bay.BayTown.MEN, Core.Rules.Shop.ShopRules.ROUNDS), Is.EqualTo((20, 4)), "as the words say");
             Assert.That(LobbyRules.ModeFacts("lonewolf", "solo", 5), Is.EqualTo("1 VS 1  ·  ONLINE  ·  FIRST TO 5"));
             Assert.That(LobbyRules.ModeFacts("lonewolf", "duo", 4), Is.EqualTo("2 VS 2  ·  ONLINE  ·  FIRST TO 4"));
             Assert.That(LobbyRules.ModeFacts("lonewolf", "squad", 4), Is.EqualTo("4 VS 4  ·  ONLINE  ·  FIRST TO 4"));
@@ -155,6 +184,10 @@ namespace WolfArena.UI.Tests
         {
             Assert.That(LobbyRules.BoxTypes("lonewolf"), Is.EqualTo(new[] { "solo", "duo", "squad", "duel" }));
             Assert.That(LobbyRules.BoxTypes("training"), Is.EqualTo(new[] { "solo", "duo", "squad" }));
+            Assert.That(LobbyRules.BoxTypes("bay"), Is.EqualTo(new[] { "solo" }), "one tile, and no other to pick");
+            Assert.That(LobbyRules.BoxTypes("counter"), Is.EqualTo(new[] { "squad" }));
+            Assert.That((LobbyRules.TypeSides("solo", "bay"), LobbyRules.TypeSides("squad", "counter"), LobbyRules.TypeSides("solo", "training")),
+                Is.EqualTo(("1 VS 19", "4 VS 4", "1 VS 1")));
             Assert.That(LobbyRules.TileNode("solo"), Is.EqualTo("SizeTile_1"));
             Assert.That(LobbyRules.TileNode("duo"), Is.EqualTo("SizeTile_2"));
             Assert.That(LobbyRules.TileNode("squad"), Is.EqualTo("SizeTile_4"));
@@ -172,7 +205,7 @@ namespace WolfArena.UI.Tests
             Assert.That(LobbyRules.TeamRowsShown("lonewolf", false, true), Is.False, "never in a custom room");
             Assert.That(LobbyRules.TeamRowsShown("lonewolf", false, false, false), Is.False, "online teams off");
             Assert.That(LobbyRules.MemberModeText("ALPHA", "LONE WOLF", "duo"),
-                Is.EqualTo("ALPHA picks the mode while you are in their group: LONE WOLF DUO. EXIT GROUP to pick your own."));
+                Is.EqualTo("ALPHA picks the mode: LONE WOLF DUO. LEAVE TEAM to pick your own."));
             Assert.That(LobbyRules.MemberModeText("", "LONE WOLF", "solo"), Does.StartWith("The leader picks the mode"));
         }
 
@@ -191,6 +224,25 @@ namespace WolfArena.UI.Tests
             Assert.That(LobbyRules.NoticeW(new[] { 400f }), Is.EqualTo(LobbyRules.BAR_W), "never narrower than the wallets");
             Assert.That(LobbyRules.TabShift(1280f, 340f), Is.EqualTo(312f + 286f + 8f - 470f), "16:9: the tab moves right");
             Assert.That(LobbyRules.TabShift(1600f, 340f), Is.EqualTo(0f), "20:9: it clears the wallets where it is");
+        }
+
+        /// <summary>The search tab covers nobody's face: it begins 108 units right of the man, in the line-up too, but never on the
+        /// wallets' bar nor on the letters' button.</summary>
+        [TestCase(1280f, 0.5f, 666f)]
+        [TestCase(1440f, 0.5f, 826f)]
+        [TestCase(1560f, 0.5f, 888f)]
+        [TestCase(1600f, 0.5f, 908f)]
+        [TestCase(1600f, 0.42f, 780f)]
+        [TestCase(1280f, 0.42f, 645.6f)]
+        [TestCase(1000f, 0.5f, 606f)]
+        public void TheSearchTabStandsBesideTheMansHead(float screen, float heroX, float left)
+        {
+            float x = LobbyRules.SearchLeft(screen, SearchTab.TAB_W, heroX);
+            Assert.That(x, Is.EqualTo(left).Within(0.01f));
+            if (screen < 1280f)
+                return;                     // (no phone is so narrow: the wallets stay readable)
+            Assert.That(x - screen * heroX, Is.GreaterThan(25f), "past the middle of his head");
+            Assert.That(x + SearchTab.TAB_W, Is.LessThanOrEqualTo(screen + InboxButton.LEFT - 8f), "clear of the letters");
         }
 
         [Test]

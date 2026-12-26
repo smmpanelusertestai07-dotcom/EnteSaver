@@ -126,6 +126,7 @@ namespace WolfArena.Game
         public static IReadOnlyList<string> STICKERS => NetChat.STICKERS;
         public static string Clean(string t, long maxLen) => NetChat.Clean(t, maxLen);
         public static string QuickText(long id) => NetChat.QuickText(id);
+        public const long DOWN_HERE = NetChat.DOWN_HERE;
         public static bool StickerOk(long id) => NetChat.StickerOk(id);
 
         // ---- NetPing (net_ping.gd's rules; its drawing is the HUD's)
@@ -143,6 +144,8 @@ namespace WolfArena.Game
         public const string NO_INPUT_NOTE = NetVoice.NO_INPUT_NOTE;
         public const string NO_INPUT_MARK = NetVoice.NO_INPUT_MARK;    // [lan21] Godot's NO_INPUT_NOTE: the mic's mark
         public static IReadOnlyList<string> MODE_NAMES => NetVoice.MODE_NAMES;
+        /// [Unity only] What the player reads for them: the friends of a match are his TEAM.
+        public static readonly IReadOnlyList<string> MODE_WORDS = new[] { "OFF", "ALL", "TEAM" };
         public static int MicMode(GameState g) => NetVoice.MicMode(g);
         public static int SpeakerMode(GameState g) => NetVoice.SpeakerMode(g);
         public static bool PushToTalk(GameState g) => NetVoice.PushToTalk(g);

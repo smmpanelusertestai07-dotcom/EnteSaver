@@ -9,15 +9,18 @@
 //  - IT LOOKS A TENTH OF A SECOND AHEAD (COMES_S), at the present run and turn: a wall that will stand between then, and stays,
 //    has the camera on its way in already, so that it is seldom seen from behind.
 //  - WHAT ONLY PASSES DOES NOT PULL IT (LetPass): a post or a pole (THIN), and an edge that is gone within PASS_S at the present
-//    speed. Something thin that stays on the line for STAYS_S is in the way of the aim: it counts as a wall then.
+//    speed. Something thin that stays on the line for STAYS_S is in the way of the aim: it counts as a wall then. And never more
+//    than FILLS of the picture's width: what is wider there, or nearer to the lens than NEAR_LENS, has the arm in front of it, a
+//    thin thing with the very next picture (else the lens would go through it on its way in).
 //  - WHAT STANDS BESIDE THE LINE does not pull it either, as long as the lens itself is free (LENS_CLEAR: the corners of the
 //    near plane, and a little more). Pulled in once, it goes out only when the line is free by that much: a man who fires
 //    beside a crate has an edge that trembles in and out of the line with each shot.
-// One's own man, the nearer the camera: whole, then a chalk drawing one looks through (CHALK_FROM), and not at all only with
-// the camera in his head (HEAD_CLEAR): UpdateFade says which, CharacterModel.Chalk.cs draws it.
+// One's own man, the nearer the camera: whole, then with ever more pixels of what is near left out (Thinning); not at all only in
+// the scope and behind a 2x sight: UpdateFade says how much, CharacterModel.Thin.cs draws it.
 // Casts: in a picture at most four more than the arm's own sweep (a walk on open ground: two). Nothing is allocated. Tests: Tests/Game/Fighters/CameraAtWallsTests.cs walks the places where the man used to be gone.
 using System;
 using UnityEngine;
+using WolfArena.Core.Rules.Motion;
 
 namespace WolfArena.Game
 {
@@ -47,11 +50,20 @@ namespace WolfArena.Game
         /// <summary>How far beside the line (m) both sides of a thing must be free for it to be thin: a post, a pole.</summary>
         public const float THIN = 0.27f;
 
+        /// <summary>What is let pass takes at most this share of the picture's width ...</summary>
+        public const float FILLS = 1f / 6f;
+
+        /// <summary>... and is this far from the lens at least (m).</summary>
+        public const float NEAR_LENS = 1f;
+
+        /// <summary>
+        /// The layer of what is closed for the picture's arm alone: thin trigger boxes in the open windows of the big map's houses
+        /// (Game/Bay/BayPanes). A shot, a body and the aim's own arm know nothing of them.
+        /// </summary>
+        public const int PANE_LAYER = 14;
+
         /// <summary>How far ahead (s) the arm looks for a wall that comes between.</summary>
         public const float COMES_S = 0.1f;
-
-        /// <summary>One's own man is a chalk drawing with the camera nearer to his head than CHALK_FROM (m), whole again from CHALK_TO.</summary>
-        public const float CHALK_FROM = 1.3f, CHALK_TO = 1.4f;
 
         const float SHOULDER_IN = 0.9f;
         const float FREE_BY = 1e-3f;               // (m) nearer to the whole length than this: nothing is in the way
@@ -68,22 +80,22 @@ namespace WolfArena.Game
         Vector3 rigSpeed;                          // the run (m/s) and the turn (rad/s) now
         double yawSpeed, pitchSpeed;
         float pulled;                              // how much shorter than the spring the picture's arm is (m)
+        float hungFree;                            // how long the spring was in the picture before (m)
         float inSpeed, outSpeed;                   // its way in and out (m/s)
+        float nearer;                              // how much shorter it is for his stance (m)
         float letPass;                             // for how long something has been let pass (STAYS_S and more: it counts)
         bool atWall;                               // something holds the arm in: out only when the line is free by LENS_CLEAR
         bool sweptFree = true;                     // the arm's last sweep met nothing
         float sweptBall, sweptLine;                // how far its sphere and its ray came (m)
         float frameS;                              // the frame Follow draws (s)
-        bool chalkClose;
+        bool cutNow;                               // the picture is another view altogether (Moved): nothing eases into it
+        Thinning own;
 
         /// <summary>How far behind the pivot the camera hangs in the picture (m).</summary>
         public float DrawnLength { get; private set; } = CAM_DIST;
 
-        /// <summary>One's own man is a chalk drawing now: the camera is close to him, or he stands on the crosshair's line.</summary>
-        public bool OwnChalk { get; private set; }
-
-        /// <summary>How near the camera is to him, 0 (CHALK_FROM and further) to 1 (HEAD_CLEAR): the nearer, the fainter he is.</summary>
-        public float OwnNear { get; private set; }
+        /// <summary>What is left out of one's own man in the picture: the camera is close to him, or he stands on the crosshair's line.</summary>
+        public ref readonly Thinning Own => ref own;
 
         /// <summary>
         /// Whether a wall cuts the step to the shoulder short of SHOULDER_IN of its way (or it is not back out yet): only then
@@ -110,12 +122,35 @@ namespace WolfArena.Game
                 if (line < free)
                     ball = Mathf.Min(ball, line + ROOM_MARGIN);
             }
-            bool cut = !Moved(frameS);
-            float drawn = Mathf.Max(free - pulled, 0f), stop = free;
-            bool comes = false;
+            // a window behind him: it stops the arm as the wall beside it does, and it is never let pass
+            float pane = PaneFrom(springOrigin, springBack, free);
+            bool shut = pane < free - FREE_BY && pane <= line + FREE_BY;
+            if (shut)
+            {
+                line = pane;
+                ball = Mathf.Min(ball, RoomRig ? pane : pane + ROOM_MARGIN);
+            }
+            bool cut = cutNow = !Moved(frameS);
+            // the spring itself gets shorter (he lies down, he aims): a lens that a wall holds stays where it is
+            if (!cut)
+                pulled = Mathf.Max(pulled - Mathf.Max(hungFree - free, 0f), 0f);
+            hungFree = free;
+            if (Sighted)
+            {
+                // through a 2x sight: at the gun with the first picture (after it the arm swings out as from a wall), nearer where a
+                // wall is at his shoulder
+                DrawnLength = Mathf.Clamp(Mathf.Min(ball, line), 0f, SCOPE_DIST);
+                pulled = free - DrawnLength;
+                inSpeed = outSpeed = letPass = 0f;
+                atWall = false;
+                Camera.transform.position = springOrigin + springBack * DrawnLength;
+                return;
+            }
+            float drawn = Drawn(free), stop = free;
+            bool comes = false, atOnce = cut;
             if (line < free - FREE_BY)
             {
-                if (cut || drawn <= line + ARM_JUMP || !LetPass(line, free))
+                if (cut || shut || drawn <= line + ARM_JUMP || !LetPass(line, free, drawn, ref atOnce))
                 {
                     stop = RoomRig ? Mathf.Min(ball, line) : ball;
                     atWall = true;
@@ -134,24 +169,19 @@ namespace WolfArena.Game
                 if (!cut && stop >= free - FREE_BY)
                     comes = Comes(drawn, free, ball >= free - FREE_BY, ref stop);
             }
-            Ease(free - stop, cut, comes ? COMES_S : ARM_IN_S, comes ? 0f : ARM_IN_SPEED);
-            DrawnLength = Mathf.Max(free - pulled, 0f);
+            Ease(free - stop, atOnce, comes ? Mathf.Max(COMES_S - frameS, frameS) : ARM_IN_S, comes ? 0f : ARM_IN_SPEED);
+            DrawnLength = Drawn(free);
             Camera.transform.position = springOrigin + springBack * DrawnLength;
         }
 
-        // the watcher's and the fallen's view (PlayerCamera.Out.cs) hangs where its sweep says; the next picture starts from there
-        void HangAsSwept()
+        // the picture's arm where the aim's is `free` m long: short by what holds it in, or by his stance where that is more
+        float Drawn(float free) => Mathf.Max(free - Mathf.Max(pulled, nearer), 0f);
+
+        // `delta` seconds on, for a man in `stance` (aiming down a sight he is seen as standing)
+        void Nearer(Stance stance, float delta)
         {
-            pulled = Mathf.Max(springLength - hitLength, 0f);
-            DrawnLength = hitLength;
-            ShoulderIn = false;
-            inSpeed = outSpeed = letPass = 0f;
-            rigSpeed = Vector3.zero;
-            yawSpeed = pitchSpeed = 0.0;
-            hungRig = rigPosition;
-            hungYaw = armYaw;
-            hungPitch = armPitch;
-            hung = true;
+            float want = stance == Stance.Crouch ? CROUCH_NEARER : stance == Stance.Prone ? PRONE_NEARER : 0f;
+            nearer += (want - nearer) * (1f - (float)Math.Exp(-NEARER_RATE * delta));
         }
 
         // the run and the turn since the picture before; false for a cut (the first picture, a place far away, a view all
@@ -213,27 +243,41 @@ namespace WolfArena.Game
             }
         }
 
-        // Something stands `line` m behind him on the line, and the arm would jump: does it only pass? What counted once goes on
-        // counting until the line is free.
-        bool LetPass(float line, float free)
+        // Something stands `line` m behind him on the line, and the arm, `drawn` m long, would jump: does it only pass? What counted
+        // once goes on counting until the line is free. `atOnce`: something thin that is too near to the lens to be let pass.
+        bool LetPass(float line, float free, float drawn, ref bool atOnce)
         {
             if (letPass >= STAYS_S)
                 return false;
-            float at = line + CAM_RADIUS + ROOM_MARGIN;
+            if (Physics.CheckSphere(springOrigin + springBack * drawn, LENS_CLEAR, Layers.CamMask))
+            {
+                letPass = STAYS_S;                 // (behind it stands a wall, and the lens in that)
+                return false;
+            }
+            float at = line + CAM_RADIUS + ROOM_MARGIN, gap = drawn - at;
             Vector3 side = Vector3.Cross(springBack, Camera.transform.up);
-            bool passes = Beside(springOrigin, springBack, side, at, THIN) && Beside(springOrigin, springBack, side, at, -THIN);
+            if (gap < NEAR_LENS)
+            {
+                letPass = STAYS_S;
+                atOnce = Narrow(springOrigin, springBack, side, at, 2f * THIN);
+                return false;
+            }
+            // how wide a thing may be there (m): FILLS of the picture
+            float wide = FILLS * 2f * gap * Mathf.Tan(Camera.fieldOfView * 0.5f * Mathf.Deg2Rad) * Camera.aspect;
+            bool passes = Narrow(springOrigin, springBack, side, at, Mathf.Min(wide, 2f * THIN));
             if (!passes && letPass < PASS_S && Moves(free))
             {
                 Ahead(PASS_S - letPass, out Vector3 origin, out Vector3 back);
-                passes = LineFrom(origin, back, free) >= free - FREE_BY;
+                passes = LineFrom(origin, back, free) >= free - FREE_BY && Narrow(springOrigin, springBack, side, at, wide);
             }
             letPass = passes ? letPass + frameS : STAYS_S;
             return passes;
         }
 
         // The line is free now: will a wall stand on it a tenth of a second from now, and (with nothing beside the line yet:
-        // `clear`) still a tenth later? Something thin does not count, nor what lies nearer to the place he will be at than the
-        // way there: that is the wall he runs at, seen from beyond.
+        // `clear`) still a tenth later? Something thin with nothing behind it does not count, nor what he runs at himself: that is
+        // seen from beyond here. But whatever will be nearer to the lens than NEAR_LENS counts, however soon it is gone: the arm is
+        // in front of it before it has come.
         bool Comes(float drawn, float free, bool clear, ref float stop)
         {
             if (!Moves(free))
@@ -241,22 +285,38 @@ namespace WolfArena.Game
             Ahead(COMES_S, out Vector3 origin, out Vector3 back);
             float line = LineFrom(origin, back, free);
             float at = line + CAM_RADIUS + ROOM_MARGIN;
-            if (line >= drawn - ARM_JUMP || at <= Vector3.Distance(origin, springOrigin))
+            if (line >= free - FREE_BY || Physics.Linecast(springOrigin, origin, Layers.CamMask))
                 return false;
             float then = line;
-            if (clear)
+            if (drawn - at >= NEAR_LENS)
             {
-                Ahead(2f * COMES_S, out Vector3 later, out Vector3 laterBack);
-                then = LineFrom(later, laterBack, free);
-                if (then >= free - FREE_BY)
+                if (clear)
+                {
+                    Ahead(2f * COMES_S, out Vector3 later, out Vector3 laterBack);
+                    then = LineFrom(later, laterBack, free);
+                    if (then >= free - FREE_BY)
+                        return false;
+                }
+                Vector3 side = Vector3.Cross(back, Camera.transform.up);
+                bool rightwards = Vector3.Dot(origin + back * at - (springOrigin + springBack * at), side) > 0f;
+                if (!Physics.Raycast(origin + side * (rightwards ? THIN : -THIN), back, drawn, Layers.CamMask))
                     return false;
             }
-            Vector3 side = Vector3.Cross(back, Camera.transform.up);
-            bool rightwards = Vector3.Dot(origin + back * at - (springOrigin + springBack * at), side) > 0f;
-            if (Beside(origin, back, side, at, rightwards ? THIN : -THIN))
-                return false;
-            stop = then < drawn ? Mathf.Max(line, then) : line;
+            // (short enough already: it waits for it there)
+            stop = line >= drawn - ARM_JUMP ? Mathf.Max(line, drawn) : then < drawn ? Mathf.Max(line, then) : line;
             return true;
+        }
+
+        // Is the thing that stands on the line from `origin`, `at` m along it, at most `wide` m across? Its two ends are looked for, a quarter
+        // of that at a time (five rays at most, and only while the arm would jump).
+        static bool Narrow(Vector3 origin, Vector3 back, Vector3 side, float at, float wide)
+        {
+            int right = 1, left = 1;
+            while (right < 4 && !Beside(origin, back, side, at, right * wide * 0.25f))
+                right++;
+            while (right + left <= 4 && !Beside(origin, back, side, at, left * wide * -0.25f))
+                left++;
+            return right + left <= 4;
         }
 
         // free from `origin` past the thing that begins `at` m along `back`, `beside` m to the side of the line
@@ -278,8 +338,12 @@ namespace WolfArena.Game
             back = view * Vector3.back;
         }
 
-        // how far back the line is free from there, a wall's margin off (RoomShare's), `free` m at most
+        // how far back the line is free from there, a wall's margin off (RoomShare's), `free` m at most: walls and panes
         static float LineFrom(Vector3 origin, Vector3 back, float free) =>
-            free * RoomShare(origin, back * free, CAM_RADIUS + ROOM_MARGIN);
+            Mathf.Min(free * RoomShare(origin, back * free, CAM_RADIUS + ROOM_MARGIN), PaneFrom(origin, back, free));
+
+        static float PaneFrom(Vector3 origin, Vector3 back, float free) =>
+            Physics.Raycast(origin, back, out RaycastHit hit, free + CAM_RADIUS + ROOM_MARGIN, 1 << PANE_LAYER, QueryTriggerInteraction.Collide)
+                ? Mathf.Clamp(hit.distance - CAM_RADIUS - ROOM_MARGIN, 0f, free) : free;
     }
 }

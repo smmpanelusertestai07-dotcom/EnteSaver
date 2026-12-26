@@ -324,5 +324,192 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(C.STANCE, Is.EqualTo(C.ClipNames[C.LobbyStance]));
             Assert.That(new C().Loops(C.LobbyIdle) && !new C().Loops(C.Death), Is.True, "LOOP_ANIMS");
         }
+
+        // ------------------------------------------------------------------ the game's own stand, and his emotes among his acts
+
+        static C Easy(ulong seed, out Pcg32 rng, bool cheer = true, ActTurns turns = null)
+        {
+            C c = NewClips();
+            c.PoseChoice = C.EASY;
+            c.MakesEmotes = true;
+            c.Turns = turns;
+            rng = new Pcg32(seed);
+            c.PlayLobby(cheer, rng);
+            return c;
+        }
+
+        // what begins in the next `seconds`: 100 and more an emote, less a clip, and how long each went on (s)
+        static List<(double at, int act, double goes)> Made(C c, Pcg32 rng, double seconds, bool aura = false)
+        {
+            var acts = new List<(double at, int act, double goes)>();
+            int before = c.Current;
+            bool dances = c.EmoteAct != Emotes.None;
+            for (double t = 0.0; t < seconds; t += Dt)
+            {
+                c.ProcessLobby(Dt, rng, aura);
+                c.Process(Dt);
+                int e = c.TakeEmote();
+                if (e != Emotes.None)
+                {
+                    Assert.That(dances, Is.False, "one at a time");
+                    Assert.That(c.TakeEmote(), Is.EqualTo(Emotes.None), "it is given once");
+                    Assert.That(c.EmoteAct, Is.EqualTo(e));
+                    dances = true;
+                    acts.Add((t, 100 + e, -1.0));
+                }
+                else if (c.Current != before && c.Current != C.LobbyEasy)
+                {
+                    acts.Add((t, c.Current, -1.0));
+                }
+                before = c.Current;
+                if (c.TakeEmoteEnd())
+                {
+                    Assert.That(dances, Is.True);
+                    dances = false;
+                    if (acts.Count > 0)
+                        acts[acts.Count - 1] = (acts[acts.Count - 1].at, acts[acts.Count - 1].act, t - acts[acts.Count - 1].at);
+                }
+                if (dances)
+                    Assert.That(c.Acting && c.Current == C.LobbyEasy, Is.True, "an emote goes over the loop he stands in");
+            }
+            return acts;
+        }
+
+        [Test]
+        public void HeStandsEasyUnlessThePlayerPickedAnotherPose()
+        {
+            Assert.That(C.EASY, Is.EqualTo(C.ClipNames[C.LobbyEasy]));
+            C c = Easy(1UL, out _);
+            Assert.That(c.LobbyBase(), Is.EqualTo(C.LobbyEasy));
+            Assert.That(c.Current, Is.EqualTo(C.LobbyEasy));
+            Assert.That(c.Loops(C.LobbyEasy), Is.True);
+            c.SetHas(C.LobbyEasy, false);
+            Assert.That(c.LobbyBase(), Is.EqualTo(C.LobbyIdle), "a body without the loop stands as before");
+        }
+
+        [Test]
+        public void HisBigActsAreHisEmotesByTurnsEachForOneRound()
+        {
+            C c = Easy(7UL, out Pcg32 rng);
+            List<(double at, int act, double goes)> big = Made(c, rng, 200.0).FindAll(a => a.act >= 100 || a.act == C.LobbyHip || a.act == C.Victory);
+            int[] turn = { 100 + Emotes.RainDance, C.LobbyHip, 100 + Emotes.Champion, 100 + Emotes.Dhol, C.Victory, 100 + Emotes.Sixer };
+            int first = Array.IndexOf(turn, big[0].act);
+            Assert.That(big, Has.Count.GreaterThanOrEqualTo(9));
+            for (int i = 0; i < big.Count; i++)
+            {
+                Assert.That(big[i].act, Is.EqualTo(turn[(first + i) % turn.Length]), "big act " + i);
+                if (big[i].act >= 100 && i < big.Count - 1)
+                    Assert.That(big[i].goes, Is.EqualTo(Emotes.Seconds(big[i].act - 100) - EmotePlay.OUT).Within(0.05), "a dance goes round once");
+            }
+        }
+
+        [Test]
+        public void UnderAnAuraAndBesideTheOwnManNobodysArmsStayUp()
+        {
+            foreach (bool aura in new[] { true, false })
+            {
+                C c = Easy(3UL, out Pcg32 rng, cheer: aura);
+                var seen = new HashSet<int>();
+                foreach ((double at, int act, double goes) in Made(c, rng, 200.0, aura))
+                    seen.Add(act);
+                seen.ExceptWith(new[] { C.LobbyShift, C.LobbyLook });
+                Assert.That(seen, Is.EquivalentTo(new[] { 100 + Emotes.Wave, 100 + Emotes.Salute, C.LobbyHip }));
+            }
+        }
+
+        [Test]
+        public void ATapHasHimWaveSaluteLaughAndCallAndADanceGivesWay()
+        {
+            C c = Easy(2UL, out Pcg32 rng);
+            foreach (int e in new[] { Emotes.Wave, Emotes.Salute, Emotes.Laugh, Emotes.ComeOn, Emotes.Swag, Emotes.Wave })
+            {
+                Assert.That(c.Answer(0.5), Is.True);
+                List<(double at, int act, double goes)> acts = Made(c, rng, 0.2);
+                Assert.That(acts, Has.Count.EqualTo(1));
+                Assert.That(acts[0].act, Is.EqualTo(100 + e));
+                Assert.That(acts[0].at, Is.LessThanOrEqualTo(C.ANSWER_AFTER + Dt), "at once");
+                Assert.That(c.Answer(0.5), Is.False, "the answer itself is not cut short");
+                Made(c, rng, Emotes.Seconds(e));
+            }
+            Assert.That(c.Make(Emotes.RainDance), Is.True);
+            Assert.That(c.TakeEmote(), Is.EqualTo(Emotes.RainDance));
+            Assert.That(c.Answer(-0.5), Is.True, "a dance of his own gives way to the thumb");
+            Assert.That(c.TakeEmoteEnd(), Is.True, "at once");
+            c.ProcessLobby(0.11, rng, false);
+            Assert.That(c.TakeEmote(), Is.EqualTo(Emotes.Salute));
+            // the player picks one from the wheel over it (the same one, too: they are told apart by their count, EmoteMark): that one is
+            // not ended with his
+            c.Busy = true;
+            for (int i = 0; i < 300; i++)
+                c.ProcessLobby(Dt, rng, false);
+            Assert.That(c.Acting || c.TakeEmoteEnd(), Is.False);
+        }
+
+        [Test]
+        public void HisActEndsAtOnceWhenAPageOpensAndHisHeadAloneFollowsAFriend()
+        {
+            C c = Easy(2UL, out Pcg32 rng);
+            c.Make(Emotes.Dhol);
+            c.TakeEmote();
+            c.CutAct();
+            Assert.That(c.Acting, Is.False);
+            Assert.That(c.TakeEmoteEnd(), Is.True);
+            c.CutAct();
+            Assert.That(c.TakeEmoteEnd(), Is.False, "nothing to end");
+            c.LookTo(0.6, 1.2);
+            double held = 0.0;
+            for (int i = 0; i < 180; i++)
+            {
+                c.ProcessLobby(Dt, rng, false);
+                Assert.That(c.Acting, Is.False, "nothing else of him moves");
+                if (c.Look > 0.55)
+                    held += Dt;
+            }
+            Assert.That(held, Is.InRange(1.2, 1.5));
+            Assert.That(c.Look, Is.LessThan(0.1));
+        }
+
+        [Test]
+        public void WhileThePlayersOwnEmoteGoesOnHeBeginsNoneOfHis()
+        {
+            C c = Easy(4UL, out Pcg32 rng);
+            c.Busy = true;
+            Assert.That(Made(c, rng, 40.0), Is.Empty);
+            Assert.That(c.Make(Emotes.Wave), Is.False);
+            c.Busy = false;
+            List<(double at, int act, double goes)> acts = Made(c, rng, 20.0);
+            Assert.That(acts, Is.Not.Empty);
+            Assert.That(acts[0].at, Is.GreaterThan(2.9), "not on its heels");
+        }
+
+        [Test]
+        public void FourMenInARowNeverMoveAtOnce()
+        {
+            var turns = new ActTurns();
+            var men = new C[4];
+            var rngs = new Pcg32[4];
+            for (int i = 0; i < 4; i++)
+                men[i] = Easy((ulong)(i + 1), out rngs[i], i == 0, turns);
+            double last = -10.0;
+            int begun = 0;
+            var was = new bool[4];
+            for (double t = 0.0; t < 300.0; t += Dt)
+            {
+                turns.Step(Dt);
+                for (int i = 0; i < 4; i++)
+                {
+                    men[i].ProcessLobby(Dt, rngs[i], false);
+                    men[i].Process(Dt);
+                    if (men[i].Acting && !was[i])
+                    {
+                        Assert.That(t - last, Is.GreaterThan(ActTurns.GAP - 0.02));
+                        last = t;
+                        begun++;
+                    }
+                    was[i] = men[i].Acting;
+                }
+            }
+            Assert.That(begun, Is.GreaterThan(60), "and each of them does something");
+        }
     }
 }

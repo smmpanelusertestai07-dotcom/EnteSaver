@@ -388,18 +388,21 @@ SCENES (no Editor-made assets in lanes: PLAN 2.3)
     "WolfArena: frame rate at the first frame: targetFrameRate 60, vSyncCount 0, screen 60.00 Hz
     (Android), 60.00 Hz (Unity), frame pacing on").
     WHAT IS SLOW ON A PHONE (the same builds; App/SpeedTest/): THE SPEED TEST, a tap on SETTINGS > DISPLAY >
-    SPEED TEST (1 MINUTE), or without a tap
+    SPEED TEST (4 MINUTES), or without a tap
         am start -S -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
             --ez wa_speedtest true com.lonewolf.arena.unity
     (it starts 3 s after the login or the lobby is there). It plays TRAINING GROUND, 4 against 4 with bots,
-    turns the view the same way in every step, and measures the four graphics levels and then HIGH with one
-    thing after another off; its page and the log say what is slow and the level to play on, and every
+    and after it the same match on MONSOON BAY (BIG MAP: LOW, MEDIUM and HIGH at four places). In the hall it
+    turns the view the same way in every step, and measures the four graphics levels, then HIGH with one
+    thing after another off, and last MEDIUM while the player runs round the hall for 12 s, fires, reloads,
+    throws and puts up a wall; its page and the log say what is slow and the level to play on, and every
     setting is as before after it. `logcat -d -s Unity | grep SPEEDTEST`: the phone's facts, one line a step
-    ("SPEEDTEST 3/11 HIGH: fps 31.2 ms 32.1 slowest 88 over50 2 cpu 14.1 wait 16.0 draw 9.2 gpu 28.4
-    garbage 1": pictures a second, a picture's mean ms, the slowest one, how many took over 50 ms; the
+    ("SPEEDTEST 3/12 HIGH: fps 31.2 ms 32.1 slowest 88 over50 2 cpu 14.1 wait 16.0 draw 9.2 gpu 28.4
+    garbage 1 missed 0.4": pictures a second, a picture's mean ms, the slowest one, how many took over 50 ms; the
     middle ms of work of the game's thread, its wait for the screen, the work of the drawing thread and of
-    the graphics chip, "-" where the phone does not tell; collections of garbage), then SLOW PART, BEST
-    LEVEL and HELPS MOST. THE WATCH OVER LONG PICTURES, always on: one line for each picture over 50 ms
+    the graphics chip, "-" where the phone does not tell; collections of garbage; pictures a second that came
+    later than one and a half beats), then SLOW PART, BEST LEVEL, HELPS MOST and RUN AND FIRE (good: at most
+    0.5 missed and none over 80 ms). THE WATCH OVER LONG PICTURES, always on: one line for each picture over 50 ms
     outside of loading, 60 a match at most ("SLOWFRAME 134 ms: cpu 120.1 wait 3.0 draw 12.0 gpu -, garbage
     1, FIGHT 45.2 s, TeamArena, with heat, screen rate": its parts, the phase and the seconds since the
     round's fight began, the scene, and what else happened in that picture: Core/FrameMarks.cs, one mark a

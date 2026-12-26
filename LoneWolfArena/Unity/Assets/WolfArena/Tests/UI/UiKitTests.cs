@@ -49,6 +49,10 @@ namespace WolfArena.UI.Tests
                 string call = pair.Key;
                 if (call.StartsWith("glyph_button(", StringComparison.Ordinal))
                     OurLook.Put(pair.Value, "props/theme_override_colors:icon_pressed_color", UiKit.ACCENT_LINE);
+                if (call.StartsWith("plate_row(", StringComparison.Ordinal))                   // the grey line under a row's title: 18, his 15
+                    foreach (object n in Golden.List(Golden.Obj(Golden.List(Golden.Obj(Golden.List(Golden.Obj(pair.Value)["children"])[0])["children"])[0])["children"]))
+                        if (Golden.Obj(Golden.Obj(n)["props"]).TryGetValue("theme_override_font_sizes/font_size", out var size) && Golden.I(size) == 15)
+                            Golden.Obj(Golden.Obj(n)["props"])["theme_override_font_sizes/font_size"] = 18.0;
             }
             return g;
         }

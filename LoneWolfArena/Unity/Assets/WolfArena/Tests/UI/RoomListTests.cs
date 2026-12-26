@@ -484,7 +484,7 @@ namespace WolfArena.UI.Tests
             Assert.That(row.Q("PublicRoomOpen_111111").childCount, Is.EqualTo(0));
             Assert.That(row.Q("PublicJoin_111111").childCount, Is.EqualTo(0));
             Assert.That(row.Q<UiButton>("PublicJoin_111111").text, Is.EqualTo(""));
-            Assert.That(Words(row), Is.EqualTo(new[] { "CARGO CAGE", "ROOM 111111", "ID:111111", "HOST HOST h1", "LONE WOLF", "FIRST TO 5", "DUO", "1 / 4" }));
+            Assert.That(Words(row), Is.EqualTo(new[] { "CARGO CAGE", "ROOM 111111", "ID:111111", "HOST HOST h1", "LONE WOLF", "FIRST TO 5", "DUO", "1 / 4", "JOIN" }));
         }
     }
 }

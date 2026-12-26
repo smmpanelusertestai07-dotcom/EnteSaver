@@ -326,6 +326,27 @@ namespace WolfArena.Game.Tests
             }
         }
 
+        /// Another's legs keep their clip from CharacterModel.LEGS_FAR metres on. In a crouch the hips are lower than in the clip
+        /// (CharacterWeight.CROUCH_LOW), so his legs are bent to it as far off as he is drawn: his feet stand on the floor.
+        [TestCase(10f)]
+        [TestCase(45f)]
+        public void FarOffTooACrouchingManStandsOnHisFeet(float away)
+        {
+            CharacterModel m = Another("default");
+            At(m, away);
+            for (int i = 0; i < 60; i++)
+            {
+                m.Tick(default, WolfArena.Core.Rules.Motion.Stance.Crouch, true, false, false, 1.0 / 60.0);
+                m.Animate(1f / 60f);
+                m.EvaluateGraph();
+                m.UpdateSkeleton();
+            }
+            float floor = m.transform.position.y;
+            foreach (string foot in new[] { "foot_l", "foot_r" })
+                Assert.That(m.Bone(foot).position.y - floor, Is.GreaterThan(0.068f), foot + ": m its ankle is over the floor");
+            Assert.That(m.Bone("pelvis").position.y - floor, Is.LessThan(0.46f), "m his hips are over the floor");
+        }
+
         /// What the player sees from behind all the time: on LOW a man in a crouch is bent as on every other level. With two bones
         /// a point (LOW until test app 13) a long coat had a slot in its back and a shirt holes at the shoulders.
         [TestCaseSource(typeof(CharacterModel), nameof(CharacterModel.BundleIds))]

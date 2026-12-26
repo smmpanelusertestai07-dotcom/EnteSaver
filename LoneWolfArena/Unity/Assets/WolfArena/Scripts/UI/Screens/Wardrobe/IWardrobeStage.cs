@@ -39,6 +39,9 @@ namespace WolfArena.UI
         /// <summary>He plays a clip once, within `blend` s, and holds its end until Stand; nothing of the lobby's as in Stand.</summary>
         void Act(string clip, double blend);
 
+        /// <summary>EQUIP took what he shows: he nods once, and the plate under him gets brighter for a moment.</summary>
+        void Confirm() { }
+
         /// <summary>He looks down at what he wears, within `blend` s, until Stand; nothing of the lobby's as in Stand.</summary>
         void LookAtHimself(double blend);
 

@@ -20,9 +20,9 @@ namespace WolfArena.App
         /// <summary>Over the match's HUD, its pause menu and results.</summary>
         public const float LAYER = 200f;
 
-        const float ROW = 36f;
+        const float ROW = 33f, ROW_MANY = 27f;       // (with the big map's rows)
         const int TEXT = 18;
-        static readonly float[] WIDTHS = { 226f, 66f, 66f, 92f, 86f, 66f, 66f, 66f, 92f };       // (SpeedTestReport.COLUMNS)
+        static readonly float[] WIDTHS = { 230f, 62f, 62f, 90f, 86f, 82f, 62f, 66f, 62f, 90f };       // (SpeedTestReport.COLUMNS)
         const float FACT_NAME = 104f;
         static readonly Color GROUND = new Color(0.06f, 0.05f, 0.08f, 1f);
         static readonly Color STRIPE = new Color(1f, 1f, 1f, 0.05f);
@@ -38,14 +38,14 @@ namespace WolfArena.App
         public UiButton AgainButton { get; }
         public UiButton DoneButton { get; }
 
-        /// <summary>The page under `owner`: `again` and `done` are its two buttons.</summary>
-        public SpeedTestPage(Component owner, SpeedPhone phone, IReadOnlyList<SpeedRow> rows, Action again, Action done)
-            : this(UiRoot.Create(owner, null, "SpeedTestPage"), phone, rows, again, done)
+        /// <summary>The page under `owner`: `again` and `done` are its two buttons; `bay`: the big map's rows, under the others.</summary>
+        public SpeedTestPage(Component owner, SpeedPhone phone, IReadOnlyList<SpeedRow> rows, Action again, Action done, IReadOnlyList<SpeedRow> bay = null)
+            : this(UiRoot.Create(owner, null, "SpeedTestPage"), phone, rows, again, done, bay)
         {
         }
 
         /// <summary>The page on `doc` (tests give a document that draws into a picture).</summary>
-        public SpeedTestPage(UIDocument doc, SpeedPhone phone, IReadOnlyList<SpeedRow> rows, Action again, Action done)
+        public SpeedTestPage(UIDocument doc, SpeedPhone phone, IReadOnlyList<SpeedRow> rows, Action again, Action done, IReadOnlyList<SpeedRow> bay = null)
         {
             document = doc;
             document.sortingOrder = LAYER;
@@ -86,7 +86,13 @@ namespace WolfArena.App
             middle.Add(Table);
             Table.Add(Cells(SpeedTestReport.COLUMNS, Palette.TextDim, false));
             for (int i = 0; i < rows.Count; i++)
-                Table.Add(Cells(SpeedTestReport.Cells(rows[i]), i == best ? UiKit.ACCENT : UiKit.TEXT, i % 2 == 0));
+                Table.Add(Cells(SpeedTestReport.Cells(rows[i]), i == best ? UiKit.ACCENT
+                    : i == SpeedTestRules.RUN && !SpeedTestRules.RunsWell(rows[i]) ? UiKit.GOLD : UiKit.TEXT, i % 2 == 0));
+            for (int i = 0; bay != null && i < bay.Count; i++)
+                Table.Add(Cells(SpeedTestReport.Cells(bay[i]), SpeedTestRules.BayWell(bay[i]) ? UiKit.TEXT : UiKit.GOLD, (rows.Count + i) % 2 == 0));
+            if (bay != null && bay.Count > 0)
+                for (int i = 0; i < Table.childCount; i++)
+                    Table[i].style.height = ROW_MANY;
             Facts = new VisualElement { name = "Facts" };
             Facts.style.flexGrow = 1f;
             Facts.style.flexShrink = 1f;
