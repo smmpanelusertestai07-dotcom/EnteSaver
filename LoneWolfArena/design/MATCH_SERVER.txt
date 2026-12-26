@@ -671,10 +671,13 @@ BODIES (fighters solid to each other, never inside the map: src/core/bodies.js a
   (NetSmoother.AHEAD_MARGIN_MS), as one way may take longer than the other and nothing on a phone
   tells which. Erring long, two players running at each other stop a little short; once one is
   seen at rest there, each goes halfway across the gap left and waits for the other
-  (fighter.gd _standoff_with) rather than both stepping in at once, blind.
+  (fighter.gd _standoff_with) rather than both stepping in at once, blind. The other holds a move
+  back anywhere along its way ahead (fighter.gd _near_bodies), which at a sprint with a trip near
+  1 s is 7 m long and more: asked for at its two ends alone, it held nothing in between.
   tests/collide_check.gd (two phones in one, running and sprinting head on from 10 m apart, 0 ..
   750 ms on the way, and 1 s, the longest trip taken, from 20 m apart, where NetSmoother.AHEAD_MAX_MS
-  must hold it and the margin; the trip up to 250 ms longer than taken, 400 ms one way and 100 the
+  must hold it and the margin, also with the fists in hand, as fast as anyone runs; the trip up to
+  250 ms longer than taken, 400 ms one way and 100 the
   other): never through on either phone, at most 0.12 m deep with the trip as taken, at most 0.2 m
   with it longer (0.11 m measured); from rest 1.6 and 3 m apart, both at once, 100 ms on the way:
   never through (0.25 m deep). Not a guarantee: they can still pass through each other where neither

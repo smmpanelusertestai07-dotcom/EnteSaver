@@ -1360,15 +1360,17 @@ func _other_bodies() -> Array:
 
 
 ## The other bodies near enough to `pos` to touch a body there (_contacts_in's reach), as they are
-## or on their way ahead (ahead_motion).
+## or anywhere on their way ahead (ahead_motion): the way can be longer than twice that reach (a second
+## on the way at a sprint: 7 m), with its start still short of `pos` and its end past it already. Asked
+## at its two ends alone, such a one was near nobody just as the two were about to meet.
 func _near_bodies(pos: Vector3) -> Array:
 	var out: Array = []
 	for f: Fighter in _other_bodies():
 		var at := [f.global_position]
 		var motion := f.ahead_motion()
 		if not motion.is_empty():
-			at.append(motion[0])
-			at.append((motion[0] as Vector3) + (motion[1] as Vector3) * float(motion[2]))
+			var newest: Vector3 = motion[0]
+			at.append(Geometry3D.get_closest_point_to_segment(pos, newest, newest + (motion[1] as Vector3) * float(motion[2])))
 		for fp: Vector3 in at:
 			if Vector2(fp.x - pos.x, fp.z - pos.z).length() <= NEAR + 0.2 and absf(fp.y - pos.y) <= 3.0:
 				out.append(f)
