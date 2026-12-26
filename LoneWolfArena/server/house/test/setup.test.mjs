@@ -1,7 +1,8 @@
 // The start text, and what a machine makes of it (../start.sh, ../machine/setup.sh): in a folder, with stand-ins.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { numbersOf, rightFor } from '../../world/procs.mjs';
 import { newPair, open } from '../seal.mjs';
@@ -18,7 +19,7 @@ test('the start text holds what it was given, nothing secret, and fits every pro
   assert.ok(Buffer.byteLength(text) < LIMIT / 2, `${Buffer.byteLength(text)} bytes`);
   assert.match(text, /^#!\/bin\/bash\n/);
   assert.doesNotMatch(text, /@[A-Z_]+@/);
-  for (const line of ['NAME=g1', `HOST=${HOST}`, `API=${API}`, `REPO=${REPO}`, `COMMIT=${COMMIT}`, 'CORES=2', 'FREE_GB=200', `SEAL=${OP.seal.pub}`, `SIGN=${OP.sign.pub}`, 'CERTS=', 'JOINED=no',
+  for (const line of ['NAME=g1', `HOST=${HOST}`, `API=${API}`, `REPO=${REPO}`, `COMMIT=${COMMIT}`, 'CORES=2', 'FREE_GB=200', 'HOURS=', `SEAL=${OP.seal.pub}`, `SIGN=${OP.sign.pub}`, 'CERTS=', 'JOINED=no',
     'ORDERS=https://raw.githubusercontent.com/owner/repo/main/LoneWolfArena/server/house/orders/g1.txt',
     'RESERVE=https://api.github.com/repos/owner/repo/contents/LoneWolfArena/server/house/orders/g1.txt?ref=main']) assert.ok(text.includes(`\n${line}\n`), line);
   for (const secret of [OP.seal.key, OP.sign.key, 'MATCH_TICKET_KEY', 'MATCH_FULL_AT']) assert.ok(!text.includes(secret), 'nothing secret in it');
@@ -29,7 +30,7 @@ test('the start text holds what it was given, nothing secret, and fits every pro
 test('a value that has not its form does not come into the text', () => {
   for (const [k, v] of [
     ['name', 'G1'], ['name', 'g'], ['name', 'g1;reboot'], ['host', 'one'], ['host', 'a.b\nJOINED=yes'], ['host', 'A.in'], ['api', 'http://api.example.in'], ['api', 'https://api.example.in/x'],
-    ['commit', COMMIT.slice(1)], ['commit', 'main'], ['cores', '0'], ['cores', '2;'], ['free', 'much'], ['operator', 'seal AAAA'], ['operator', ''], ['mail', 'nobody'], ['orders', 'http://x.example.in/o'],
+    ['commit', COMMIT.slice(1)], ['commit', 'main'], ['cores', '0'], ['cores', '2;'], ['free', 'much'], ['hours', '0'], ['hours', '73'], ['hours', '6;'], ['operator', 'seal AAAA'], ['operator', ''], ['mail', 'nobody'], ['orders', 'http://x.example.in/o'],
     ['orders', 'https://x.example.in/$(id)'], ['reserve', 'ftp://x'], ['repo', `git${'@'}github.com:owner/repo.git`],
   ]) assert.throws(() => whole({ [k]: v }), Error, `${k}: ${v}`);
 });
@@ -38,6 +39,29 @@ test('the form of the text by itself does nothing', () => {
   const r = spawnSync('bash', [new URL('../start.sh', import.meta.url).pathname], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', ROOT: '/nowhere-at-all' } });
   assert.equal(r.status, 2);
   assert.match(r.stderr, /only the form/);
+});
+
+test('a machine for tests switches itself off: its clock stands before all else, and one without hours has none', () => {
+  const m = machine({ operator: OP, hours: 6 });
+  const s = m.run('start');
+  assert.equal(s.code, 0, s.said);
+  assert.deepEqual(s.calls, ['systemctl daemon-reload', 'systemctl enable --now house-clock.timer', 'systemctl daemon-reload', 'systemctl enable house.service', 'systemctl restart --no-block house.service']);
+  assert.match(m.read('/etc/systemd/system/house-clock.timer'), /^\[Timer\]\nOnBootSec=6h\n/);
+  assert.match(m.read('/etc/systemd/system/house-clock.service'), /\nExecStart=\/usr\/bin\/systemctl poweroff -i\n/);
+  m.run('begin');
+  // it says so (the machine is on since an hour), and no restart by night winds the clock up again
+  m.run('minute', ['facts']);
+  const ends = Number(/^ends (\d+)$/m.exec(m.read('facts/host'))[1]);
+  assert.ok(Math.abs(ends - Date.now() / 1000 - 5 * 3600) < 120, `${ends}`);
+  m.write('/run/reboot-required', '');
+  m.write('seen/match', `${Math.floor(Date.now() / 1000)} 0 0 0\n`);
+  writeFileSync(join(m.T, 'bin/date'), '#!/bin/bash\n[ "$*" != "-u +%H" ] || { echo 22; exit; }\nexec /usr/bin/date "$@"\n');
+  chmodSync(join(m.T, 'bin/date'), 0o755);
+  assert.ok(!m.run('night').calls.includes('systemctl reboot'));
+  m.write('house.env', m.read('house.env').replace('HOURS=6', 'HOURS='));
+  assert.ok(m.run('night').calls.includes('systemctl reboot'), 'and the one for players has its restart');
+  m.run('minute', ['facts']);
+  assert.doesNotMatch(m.read('facts/host'), /^ends /m);
 });
 
 test('a new machine: no SSH first, the kit by its commit, Docker by its key, the match server up, the keys in the box', () => {

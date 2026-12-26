@@ -49,6 +49,8 @@ export function look(s, now) {
   say(level(step.startsWith('FAILED'), !step.startsWith('done')), 'setup', `${step}; on since ${long(up)}; commit ${String(f.commit?.[0]).slice(0, 12)}`);
   say(joined ? 'ok' : 'look', 'joined', joined ? 'yes: players come here' : 'no: no player comes here yet (order join)');
 
+  if (f.ends) say(level(false, Number(f.ends[0]) - s.at < 3600), 'its clock', `it switches itself off in ${long(Number(f.ends[0]) - s.at)}, whoever plays`);
+
   // the three parts, and what the match server says
   const stopped = f.order.at(-1)?.[3] === 'stop' && f.order.at(-1)?.[2] === 'done';
   for (const [name, how, times, since, full] of f.part) {

@@ -5,7 +5,8 @@
 //
 //   /facts (reads)   host, words, check, load: texts of the machine; keys: sealed, for a day
 //   /seen (writes)   match: "<unix s> <rooms> <players> <reports that wait>"; load: the load test's lines
-//   /box (writes)    box: { v, name, at, keys, state }; well: there only while nothing is wrong
+//   /box (writes)    box: { v, name, at, keys, state }; well: there only while nothing is wrong; idle:
+//                    there only while nobody plays and no result waits, new every five seconds
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +16,7 @@ import { look } from './state.mjs';
 const EVERY_MS = 5000;
 const BOX_MS = 30000;
 const DAY_S = 86400;
+const GONE_MS = 60000;
 
 export class Keeper {
   /** dirs: { facts, seen, box }; url: the match server's GET /state; to: the operator's public key for sealing. */
@@ -22,6 +24,7 @@ export class Keeper {
     Object.assign(this, { name, to, url, dirs, now });
     this.most = null;                          // the most players at one time, in a day at most
     this.last = -Infinity;                     // when the box was written
+    this.gone = null;                          // since when no match server is there
     this.had = null;                           // whether the keys were in it
   }
 
@@ -65,6 +68,12 @@ export class Keeper {
       const plain = (t) => String(t).replace(/[^\n\x20-\x7e]/g, '?').slice(0, 400);
       this.write('seen', 'load', `${at} ${how} ${plain(l.failed || l.at).split('\n')[0]}\n${(l.lines ?? []).slice(-60).map(plain).join('\n')}\n`);
     }
+    // (a match server that is not there at all, for a minute, holds no match. One that only does not answer may)
+    if (!/^(?:ECONNREFUSED|ENOTFOUND|EAI_AGAIN)$/.test(why)) this.gone = null;
+    else this.gone ??= this.now();
+    const none = Array.isArray(match?.procs) ? match.procs.every((p) => !Number(p.rooms) && !Number(p.players) && !Number(p.outbox)) : this.gone !== null && this.now() - this.gone >= GONE_MS;
+    if (none) this.write('box', 'idle', 'idle\n');
+    else rmSync(join(this.dirs.box, 'idle'), { force: true });
     const keys = this.read('keys').trim();
     if (Math.abs(this.now() - this.last) < BOX_MS && this.had === (keys !== '')) return; // (abs: a clock may be put back)
     this.last = this.now();
