@@ -377,7 +377,7 @@ namespace WolfArena.UI.Tests
         {
             screen.Open("free_in");
             screen.Page.ShowTab(CupsPage.RULES);
-            Assert.That((screen.Modal.Query("CupLine").ToList().Count, screen.Modal.Query("CupRule").ToList().Count), Is.EqualTo((4, 12)), "how it goes first, then the twelve");
+            Assert.That((screen.Modal.Query("CupLine").ToList().Count, screen.Modal.Query("CupRule").ToList().Count), Is.EqualTo((5, 12)), "how it goes first, then the twelve");
         }
 
         [Test]
