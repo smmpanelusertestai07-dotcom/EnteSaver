@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><StartupObject>Sweep</StartupObject><Nullable>disable</Nullable><LangVersion>latest</LangVersion><EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>rigk</AssemblyName><RootNamespace>Rig</RootNamespace><NoWarn>$(NoWarn);CS0649;CS0169;CS0414;CS0067;CS1591;CS0660;CS0661;CS0108;CS8632;CS0162</NoWarn><InvariantGlobalization>true</InvariantGlobalization><AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <OutputPath>bin/</OutputPath><AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath><DefineConstants>$(DefineConstants);AFTER;RIGT</DefineConstants><SatelliteResourceLanguages>en</SatelliteResourceLanguages><Optimize>true</Optimize>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Src)/Scripts/Core/**/*.cs" /><Compile Include="$(Src)/Scripts/Core.Rules/**/*.cs" />
+    <Compile Include="$(Src)/Scripts/Game/Fighters/CharacterModel.Hands.cs;$(Src)/Scripts/Game/Fighters/CharacterModel.Moves.cs;$(Src)/Scripts/Game/Fighters/CharacterModel.Weight.cs;$(Src)/Scripts/Game/Fighters/CharacterModel.Kick.cs;$(Src)/Scripts/Game/Fighters/CharacterModel.Fall.cs;$(Src)/Scripts/Game/Fighters/CharacterModel.Reload.cs;$(Src)/Scripts/Game/Fighters/GunParts.cs" />
+    <Compile Include="$(Src)/Scripts/Game/Fighters/CharacterModel.Wall.cs" Condition="Exists('$(Src)/Scripts/Game/Fighters/CharacterModel.Wall.cs')" />
+    <Compile Include="../rig/UnityStub.cs;../rig/ModelRig.cs;../rig/Glb.cs;../rig/Program.cs;../rig/EmoteStub.cs;gen/*.cs;Sweep.cs" />
+  </ItemGroup>
+</Project>
