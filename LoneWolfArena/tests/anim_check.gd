@@ -650,6 +650,8 @@ func _check_free_look(arena: Node, p: Player) -> void:
 		if f != p:
 			others.append([f, f.frozen])
 			f.frozen = true
+			# (out of the centre bay: it never stands in the way of the player running there)
+			f.global_position = arena.call("closest_nav_point", (arena.get("map") as MapBuilder).zone_center + Vector3(-12.6, 0, -4.4))
 	p.assist_on = false
 	p.move_dir = Vector2.ZERO
 	p.global_position = arena.call("closest_nav_point", arena.get("zone_center"))
@@ -773,7 +775,7 @@ func _check_free_look(arena: Node, p: Player) -> void:
 	p.end_free_look()
 	Game.settings["freelook_button"] = was_btn
 	_expect(not hud.call("_button_visible", "freelook") or bool(was_btn), "the eye button is off again by default")
-	await _check_air_look(p, px_per_deg)
+	await _check_air_look(arena, p, px_per_deg)
 	await _check_sprint_look(arena, p, px_per_deg)
 	p.move_dir = Vector2.ZERO
 	p.assist_on = true
@@ -786,15 +788,16 @@ func _check_free_look(arena: Node, p: Player) -> void:
 ## swipe turns only the camera (past the side, to the face) while the aim, the run's direction and
 ## the body's facing stay; letting go eases the camera back behind the run; FIRE turns the aim to
 ## the camera's crosshair. Run mode MIXED: the same swipe turns the run (as on the floor).
-func _check_air_look(p: Player, px_per_deg: float) -> void:
+func _check_air_look(arena: Node, p: Player, px_per_deg: float) -> void:
 	var was_mode: Variant = Game.settings.get("run_mode", 2)
 	for mode: int in [0, 2]:
 		Game.settings["run_mode"] = mode
+		_along_bay(arena, p)
 		for i in 30:                                 # run ahead on the floor, facing the run
 			p.move_dir = Vector2(0, 1)
 			await get_tree().physics_frame
 		var keep := p.aim_yaw
-		var run_dir := Vector2(p.velocity.x, p.velocity.z).normalized()
+		var run_dir := _ahead(keep)
 		p.want_jump = true
 		for i in 4:
 			p.move_dir = Vector2(0, 1)
@@ -855,8 +858,7 @@ func _check_sprint_look(arena: Node, p: Player, px_per_deg: float) -> void:
 	for mode: int in [0, 1, 2]:
 		Game.settings["run_mode"] = mode
 		var mode_name := ["TAP", "DRAG", "MIXED"][mode] as String
-		p.global_position = arena.call("closest_nav_point", arena.get("zone_center"))    # (the open centre bay)
-		p.velocity = Vector3.ZERO
+		_along_bay(arena, p)
 		for i in 20:
 			p.move_dir = Vector2.ZERO
 			await get_tree().physics_frame
@@ -865,7 +867,7 @@ func _check_sprint_look(arena: Node, p: Player, px_per_deg: float) -> void:
 			p.set_sprint(true)
 			await get_tree().physics_frame
 		var keep := p.aim_yaw
-		var run_dir := Vector2(p.velocity.x, p.velocity.z).normalized()
+		var run_dir := _ahead(keep)
 		p.look_begin(false, true)
 		for i in 9:                                  # a swipe of 160 degrees
 			p.move_dir = Vector2(0, 1)
@@ -882,8 +884,8 @@ func _check_sprint_look(arena: Node, p: Player, px_per_deg: float) -> void:
 		else:
 			_expect(p.is_on_floor() and p.sprinting and absf(wrapf(p.aim_yaw - keep, -PI, PI)) < 0.01 and cam_off > 2.0
 				and now_dir.dot(run_dir) > 0.98 and absf(p.body_turn) < 0.1,
-				"sprint's free look (run mode %s): the camera went %.0f deg round, the aim (%.3f rad off), the run (%.3f) and the body's facing (%.2f rad) stayed (on the floor %s, sprinting %s)"
-				% [mode_name, rad_to_deg(cam_off), absf(wrapf(p.aim_yaw - keep, -PI, PI)), now_dir.dot(run_dir), p.body_turn, p.is_on_floor(), p.sprinting])
+				"sprint's free look (run mode %s): the camera went %.0f deg round, the aim (%.3f rad off), the run (%.3f) and the body's facing (%.2f rad) stayed (on the floor %s, sprinting %s, against a wall %s)"
+				% [mode_name, rad_to_deg(cam_off), absf(wrapf(p.aim_yaw - keep, -PI, PI)), now_dir.dot(run_dir), p.body_turn, p.is_on_floor(), p.sprinting, p.is_on_wall()])
 			p.set_sprint(false)                      # the sprint ends, the finger still down
 			var offs: Array = await _cam_offsets(p, 30, false)
 			_expect(_smooth_return(offs, 21) and absf(wrapf(p.aim_yaw - keep, -PI, PI)) < 0.01,
@@ -912,6 +914,24 @@ func _check_sprint_look(arena: Node, p: Player, px_per_deg: float) -> void:
 			p.move_dir = Vector2.ZERO
 			await get_tree().physics_frame
 	Game.settings["run_mode"] = was_mode
+
+
+## The player at rest at one end of the open centre bay, facing along it: 17 m of bare floor ahead, so
+## that nothing but the stick turns his run. (Across the bay a container's side stops him 3.9 m from the
+## middle: a sprint of 0.8 s aslant met it as soon as the first gun let him run a twentieth faster, and he
+## slid along it. The map's middle, not the safe zone's, which leaves the bay RoundRules.STAGE1_S s into
+## the fight.)
+func _along_bay(arena: Node, p: Player) -> void:
+	p.global_position = arena.call("closest_nav_point", (arena.get("map") as MapBuilder).zone_center + Vector3(1.5, 0, 6))
+	p.velocity = Vector3.ZERO
+	p.aim_yaw = 0.0
+	p.face_aim()
+
+
+## Where the stick pushed ahead sends a player who aims along `yaw`, flat (measured off his own speed
+## instead, a slide along a wall would pass for his run).
+func _ahead(yaw: float) -> Vector2:
+	return Vector2(-sin(yaw), -cos(yaw))
 
 
 ## The camera's yaw off the aim on each of n frames, the run going on (sprinting if sprint).
