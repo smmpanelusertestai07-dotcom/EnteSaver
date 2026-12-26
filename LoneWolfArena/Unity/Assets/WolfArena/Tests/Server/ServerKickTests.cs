@@ -414,10 +414,7 @@ namespace WolfArena.Server.Tests
             for (int i = 0; i < 20; i++)
                 api.Process(0.001);
             int calls = desk.Said.Count;
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 100; i++)
-                api.Process(0.001);
-            Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0L));
+            Allocations.AssertNone("100 frames in a paid room", () => api.Process(0.001), 100);
             Assert.That(desk.Said.Count, Is.EqualTo(calls), "no call went in these frames");
         }
 #endif

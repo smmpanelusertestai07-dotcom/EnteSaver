@@ -314,16 +314,16 @@ namespace WolfArena.Core.Rules.Tests
             g.Start(GVec3.ZERO);
             b.Step(Dt);
             g.Step(Dt, b.At[B.HandR], GVec3.ZERO, b);
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 90; i++)
+            Allocations.AssertNone("a fall of 90 steps and the next one's start", () =>
             {
-                b.Step(Dt);
-                g.Step(Dt, b.At[B.HandR], GVec3.ZERO, b);
-            }
-            b.Clear(Shots[1].Way, GVec3.ZERO);
-            b.Start(Shots[1].Way, GVec3.ZERO, 0.3);
-            long made = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.AreEqual(0L, made);
+                for (int i = 0; i < 90; i++)
+                {
+                    b.Step(Dt);
+                    g.Step(Dt, b.At[B.HandR], GVec3.ZERO, b);
+                }
+                b.Clear(Shots[1].Way, GVec3.ZERO);
+                b.Start(Shots[1].Way, GVec3.ZERO, 0.3);
+            }, warm: false);
         }
     }
 }

@@ -336,10 +336,7 @@ namespace WolfArena.Core.Rules.Tests
             var b = new Body { Turn = 4.0 };
             b.Tick(0.1);
             var c = new FootInClip { X = 0.1, Z = 0.2, Yaw = 0.3 };
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 200; i++)
-                b.F.Move(c, c, 0.0, 0.0, 0.0, 3.0, true, Dt);
-            Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0L));
+            Allocations.AssertNone("200 ticks", () => b.F.Move(c, c, 0.0, 0.0, 0.0, 3.0, true, Dt), 200, warm: false);
         }
     }
 }

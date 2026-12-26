@@ -630,14 +630,14 @@ namespace WolfArena.Core.Rules.Tests
             var m = new Man();
             m.Run(3.0, 2.0);
             m.Tick(0.1);
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 200; i++)
+            int i = 0;
+            Allocations.AssertNone("200 ticks", () =>
             {
                 m.W.Step(new GVec2(3f, 2f), i * 0.01, true, 0.2, 0.0, 0.5, 0.0, Dt, 0.5);
                 m.W.Swing(0.6, i * 0.01, 0.4, i * 0.013);
                 m.W.Centre(0.1, 0.0, 0.05, 0.0, Dt);
-            }
-            Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0L));
+                i++;
+            }, 200, warm: false);
         }
     }
 }
