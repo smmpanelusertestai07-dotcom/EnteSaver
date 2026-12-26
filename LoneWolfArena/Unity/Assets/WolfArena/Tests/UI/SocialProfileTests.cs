@@ -800,7 +800,7 @@ namespace WolfArena.UI.Tests
                 values.Add(InPlayer<Label>("PlayerCareer_" + i).text);
             Assert.That(values, Is.EqualTo(new[] { "40", "25", "120", "3.15", "27%", "12" }));
             Assert.That(InPlayer<Label>("PlayerCareer_3").style.color.value, Is.EqualTo(UiKit.TEXT), "every number in cream");
-            Assert.That(TextIn(social.Profile.PlayerBox, "HEADSHOT RATE"), Is.Not.Null);
+            Assert.That(TextIn(social.Profile.PlayerBox, "HEADSHOTS"), Is.Not.Null, "(the share of them, 27%; six columns have no room for more words that can be read)");
             Assert.That(InPlayer<Label>("CareerHidden"), Is.Null);
             social.Profile.OpenPlayer(b);
             Assert.That(InPlayer<Label>("CareerHidden").text, Is.EqualTo("This player does not show the career."), "SHOW MY CAREER off");
