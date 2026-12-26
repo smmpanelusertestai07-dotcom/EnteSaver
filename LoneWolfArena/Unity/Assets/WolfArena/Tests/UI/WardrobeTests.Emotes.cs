@@ -68,8 +68,6 @@ namespace WolfArena.UI.Tests
             Assert.That(game.EmoteWheelNow()[3], Is.EqualTo(Emotes.Laugh), "a finger that slid off it lays nothing");
         }
 
-        static bool Dotted(Lobby view, Wardrobe w, int emote) => Draws(view, w.Items[emote], "draw_circle") > 0;
-
         static int Draws(Lobby view, UiButton b, string op)
         {
             var ci = new RecordingCanvas { Size = new Vector2(123f, 126f) };
@@ -86,20 +84,17 @@ namespace WolfArena.UI.Tests
             w.ShowKind("emotes");
             UiButton row = w.Layer.Q<UiButton>("EmoteAfterWin");
             bool Ticked() => Draws(view, row, "draw_polyline") > 0;
-            bool Cornered(int e) => Draws(view, w.Items[e], "draw_colored_polygon") > 1;      // (the card itself is one)
             w.Items[Emotes.Dhol].EmitPressed();
             Assert.That(Ticked(), Is.False);
-            Assert.That(Cornered(Emotes.Champion), Is.True, "the game's own choice");
-            Assert.That(Cornered(Emotes.Dhol), Is.False);
             row.EmitPressed();
             Assert.That(game.VictoryEmoteNow(), Is.EqualTo(Emotes.Dhol));
-            Assert.That(Ticked() && Cornered(Emotes.Dhol) && !Cornered(Emotes.Champion), Is.True, "one of them at a time");
+            Assert.That(Ticked(), Is.True);
             w.Items[Emotes.Champion].EmitPressed();
             Assert.That(Ticked(), Is.False, "the shown one's tick");
             w.Items[Emotes.Dhol].EmitPressed();
             row.EmitPressed();
             Assert.That(game.VictoryEmoteNow(), Is.EqualTo(Emotes.None), "the tick taken away: the cheer");
-            Assert.That(Ticked() || Cornered(Emotes.Dhol) || Cornered(Emotes.Champion), Is.False);
+            Assert.That(Ticked(), Is.False);
         }
 
         [Test]
@@ -109,19 +104,29 @@ namespace WolfArena.UI.Tests
             LobbyHooks.OpenWardrobe(view);
             Wardrobe w = Wardrobe.Of(view);
             w.ShowKind("emotes");
-            Assert.That(w.Layer.Q<Label>("EmoteHint").text, Is.EqualTo("TAP A PLACE ON THE WHEEL TO PUT IT THERE."));
             w.Items[Emotes.Sixer].EmitPressed();
             Assert.That(stage.Emotes.Last(), Is.EqualTo(Emotes.Sixer), "a tap shows it on him, on the wheel or not");
             Assert.That(w.EmotePlaces.Marked, Is.EqualTo(-1));
-            Assert.That(Dotted(view, w, Emotes.Sixer), Is.False);
-            Assert.That(Dotted(view, w, Emotes.Clap), Is.True);
-            Assert.That(w.Layer.Q<Label>("EmoteHint").text, Is.EqualTo("PICK A PLACE FOR IT."));
             TapPlace(w.EmotePlaces, 2);
             Assert.That(EmoteWheel.Write(game.EmoteWheelNow()), Is.EqualTo("wave come sixer laugh salute dhol rain champion"));
             Assert.That(w.EmotePlaces.Marked, Is.EqualTo(2));
-            Assert.That(w.Layer.Q<Label>("EmoteHint").text, Is.EqualTo("TAP A PLACE ON THE WHEEL TO PUT IT THERE."));
-            Assert.That(Dotted(view, w, Emotes.Sixer), Is.True, "a dot on those that lie on it");
-            Assert.That(Dotted(view, w, Emotes.Clap), Is.False, "none on the one that had to go");
+        }
+
+        /// Less on the page: a card is its picture alone, the wheel has no names, and no line explains it.
+        [Test]
+        public void NothingIsExplainedThere()
+        {
+            Lobby view = Make();
+            LobbyHooks.OpenWardrobe(view);
+            Wardrobe w = Wardrobe.Of(view);
+            w.ShowKind("emotes");
+            foreach (UiButton card in w.Items)
+                Assert.That(Draws(view, card, "draw_string"), Is.EqualTo(0), card.name);
+            float r = w.EmotePlaces.Radius;
+            var ci = new RecordingCanvas { Size = new Vector2(2f * r, 2f * r) };
+            EmoteWheelDraw.Wheel(ci, ci.Size * 0.5f, r, w.EmotePlaces.Wheel, Emotes.None, 0);
+            Assert.That(ci.Calls.Any(c => c.Op == "draw_string"), Is.False);
+            Assert.That(w.Layer.Q("EmotePlaces").Query<Label>().ToList().Count(l => UiLayout.IsVisible(l) && l.text.Length != 0), Is.EqualTo(1), "the shown one's name");
         }
     }
 }

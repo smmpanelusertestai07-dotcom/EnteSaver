@@ -112,6 +112,7 @@ namespace WolfArena.App
         /// (LobbyStage.Front.cs). Allocates nothing.</summary>
         public void StepCamera(double delta)
         {
+            StepHall(delta);
             if (camT >= 1.0)
             {
                 StepRoom(delta);

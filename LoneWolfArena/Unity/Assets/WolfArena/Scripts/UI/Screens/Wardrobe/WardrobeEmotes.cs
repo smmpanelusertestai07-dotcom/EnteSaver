@@ -16,20 +16,17 @@ namespace WolfArena.UI
     internal sealed class WardrobeEmotes
     {
         public const string KIND = "emotes", CAPTION = "EMOTES";
-        public const string HINT = "TAP A PLACE ON THE WHEEL TO PUT IT THERE.", OFF = "PICK A PLACE FOR IT.", AFTER_WIN = "PLAY AFTER A WIN", HELD = "In a match and in the lobby: hold the face button, slide, let go.";
+        public const string AFTER_WIN = "PLAY AFTER A WIN";
         public const int COLUMNS = 4;
-        public const float DOT = 10f, CORNER = 24f;
         public const float WHEEL = 158f;                          // the wheel's radius
         public static readonly Vector2 TILE = new Vector2(123f, 126f);
         static readonly string[] BR = { "br" };
-        static readonly Vector2[] corner = { Vector2.zero, new Vector2(CORNER, 0f), new Vector2(0f, CORNER) };
         static readonly Vector2[] tick = new Vector2[3];
 
         readonly Lobby lobby;
         readonly Func<IWardrobeStage> stage;
-        readonly UiButton[] tiles = new UiButton[Emotes.Count];
         EmoteWheelView wheel;
-        Label shownName, hint;
+        Label shownName;
         UiButton afterWin;
 
         public WardrobeEmotes(Lobby owner, Func<IWardrobeStage> on)
@@ -55,7 +52,7 @@ namespace WolfArena.UI
         public VisualElement Make()
         {
             var row = new UiBox(false) { name = "EmotePlaces", Separation = 18 };
-            wheel = new EmoteWheelView(WHEEL, 13);
+            wheel = new EmoteWheelView(WHEEL, 0);
             wheel.Picked += Lay;
             row.AddChild(wheel);
             var words = new UiBox(true) { Separation = 8, Alignment = UiBox.AlignmentMode.Center };
@@ -63,10 +60,6 @@ namespace WolfArena.UI
             shownName = UiKit.Label("", 26, UiKit.ACCENT_LINE, "heavy");
             shownName.name = "EmoteShown";
             words.AddChild(shownName);
-            hint = Line(HINT, 17, UiKit.TEXT, "bold");
-            hint.name = "EmoteHint";
-            words.AddChild(hint);
-            words.AddChild(Line(HELD, 15, UiKit.TEXT_DIM, "semi"));
             afterWin = lobby.DrawnButton("EmoteAfterWin", (ci, b) => DrawAfterWin(ci, b.IsPressed(), ForAWin(Shown)));
             afterWin.CustomMinimumSize = new Vector2(0f, UiKit.TOUCH_MIN);
             UiLayout.SetSizeFlagsHorizontal(afterWin, UiLayout.SIZE_EXPAND_FILL);
@@ -78,30 +71,22 @@ namespace WolfArena.UI
             return row;
         }
 
-        static Label Line(string text, int size, Color col, string face)
-        {
-            var l = UiKit.Label(text, size, col, face);
-            l.style.whiteSpace = WhiteSpace.Normal;
-            return l;
-        }
-
         public void Forget()
         {
             Box = null;
             wheel = null;
-            shownName = hint = null;
+            shownName = null;
             afterWin = null;
         }
 
         /// One emote's tile.
         public UiButton Tile(int e, UiButtonGroup group, Action changed)
         {
-            var t = lobby.DrawnButton(TileNode(e), (ci, b) => DrawTile(ci, e, b.ButtonPressed, OnWheel(e), ForAWin(e)));
+            var t = lobby.DrawnButton(TileNode(e), (ci, b) => DrawTile(ci, e, b.ButtonPressed));
             t.ToggleMode = true;
             t.ButtonGroup = group;
             t.ButtonPressed = e == Shown;
             t.CustomMinimumSize = TILE;
-            tiles[e] = t;
             t.Toggled += _ => lobby.RedrawOf(t);
             t.Pressed += () =>
             {
@@ -113,8 +98,6 @@ namespace WolfArena.UI
             };
             return t;
         }
-
-        static bool OnWheel(int e) => Array.IndexOf(Game?.EmoteWheelNow() ?? EmoteWheel.Read(""), e) >= 0;
 
         static bool ForAWin(int e) => (Game?.VictoryEmoteNow() ?? WinnersEmote.FIRST) == e;
 
@@ -150,30 +133,18 @@ namespace WolfArena.UI
             UiKit.Play("ui_click", -4.0);
             g.SetVictoryEmote(ForAWin(Shown) ? Emotes.None : Shown);
             lobby.RedrawOf(afterWin);
-            RedrawTiles();
         }
 
-        void RedrawTiles()
-        {
-            foreach (UiButton t in tiles)
-                lobby.RedrawOf(t);
-        }
-
-        /// One emote's tile; `on`: it lies on the wheel (the small mark in its corner), `win`: he makes it after a win (the other corner).
-        public static void DrawTile(ICanvas2D ci, int e, bool shown, bool on, bool win)
+        /// One emote's tile: its picture alone, its name stands beside the wheel.
+        public static void DrawTile(ICanvas2D ci, int e, bool shown)
         {
             Vector2 s = ci.Size;
             ci.DrawColoredPolygon(UiKit.ChamferPoints(new Rect(Vector2.zero, s), 10f, BR), shown ? UiKit.CARD : WardrobeRules.ITEM_BG);
-            HudDraw.Icon(ci, EmoteWheelDraw.Picture(e), new Vector2(s.x * 0.5f, s.y * 0.42f), new Vector2(s.y * 0.72f, s.y * 0.72f), UiKit.TEXT);
-            HudDraw.Text(ci, Emotes.Name(e), new Vector2(s.x * 0.5f, s.y - 17f), 17, shown ? UiKit.ACCENT_LINE : UiKit.TEXT, 1, 0, "heavy");
+            HudDraw.Icon(ci, EmoteWheelDraw.Picture(e), s * 0.5f, new Vector2(s.y * 0.8f, s.y * 0.8f), UiKit.TEXT);
             if (shown)
                 ci.DrawRect(new Rect(1.5f, 1.5f, s.x - 3f, s.y - 3f), UiKit.ACCENT, false, 3f);
             else
                 ci.DrawRect(new Rect(0.5f, 0.5f, s.x - 1f, s.y - 1f), new Color(1f, 1f, 1f, 0.1f), false, 1f);
-            if (win)
-                ci.DrawColoredPolygon(corner, UiKit.GOLD);
-            if (on)
-                ci.DrawCircle(new Vector2(s.x - DOT * 1.5f, DOT * 1.5f), DOT * 0.5f, UiKit.ACCENT, true, -1f, true);
         }
 
         /// The shown emote goes into place `field`.
@@ -185,7 +156,6 @@ namespace WolfArena.UI
             UiKit.Play("ui_select", -6.0);
             g.LayEmote(field, Shown);
             Follow();
-            RedrawTiles();                                       // (one may be off the wheel now)
         }
 
         void Follow()
@@ -196,7 +166,6 @@ namespace WolfArena.UI
             if (g != null)
                 wheel.Wheel = g.EmoteWheelNow();
             wheel.Marked = Array.IndexOf(wheel.Wheel, Shown);
-            hint.text = wheel.Marked >= 0 ? HINT : OFF;
             lobby.RedrawOf(afterWin);
             shownName.text = Emotes.Name(Shown);
         }

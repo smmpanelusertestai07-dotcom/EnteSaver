@@ -26,8 +26,6 @@ namespace WolfArena.Game.World
         bool LineupOn { get; }
         /// <summary>Whether the WARDROBE is open.</summary>
         bool CameraOnWardrobe { get; }
-        /// <summary>Whether the hero is shown as the others see him in a match (WARDROBE's eye, LobbyStage.InMatch.cs).</summary>
-        bool InMatchOn { get; }
     }
 
     public sealed class LookFx : MonoBehaviour
@@ -41,9 +39,6 @@ namespace WolfArena.Game.World
 
         /// <summary>How fast an entrance that is cut goes over into the rest, and how softly a rest's pieces come (s).</summary>
         public const float CUT_S = 0.15f, COME_S = 0.4f;
-
-        /// <summary>How softly all but his clothes' light goes, and comes back, when he is shown as in a match (s).</summary>
-        public const float AWAY_S = 0.3f;
 
         /// <summary>The longest step of one frame (s): a long frame (the lobby's first) skips nothing of an entrance.</summary>
         public const float STEP_MAX_S = 0.05f;
@@ -101,7 +96,6 @@ namespace WolfArena.Game.World
         float at;                       // seconds since the start
         float cutting = -1f;            // seconds since the cut, under 0 while none
         float rested;                   // seconds the rest has gone on (its pieces come softly)
-        float away;                     // 1: as in a match, only his clothes' light, and that as dim as there; 0: all of it
         bool entrance, fromWardrobe, pictured = true;
 
         /// <summary>The show of the outfit he wears, null when it has none.</summary>
@@ -206,7 +200,7 @@ namespace WolfArena.Game.World
             entrance = its != null && plays;
             fromWardrobe = stage != null && stage.CameraOnWardrobe;
             cutting = -1f;
-            rested = away = 0f;
+            rested = 0f;
             at = plays ? 0f : REST_S;
             enabled = its != null;
             if (its != null)
@@ -268,10 +262,6 @@ namespace WolfArena.Game.World
             delta = Mathf.Clamp(delta, 0f, STEP_MAX_S);
             if (entrance && fromWardrobe && stage != null && !stage.CameraOnWardrobe)
                 Cut();                  // (he takes off what was only looked at: LobbyStage.DressStage)
-            bool inMatch = stage != null && stage.InMatchOn;
-            if (inMatch)
-                Cut();
-            away = Mathf.MoveTowards(away, inMatch ? 1f : 0f, delta / AWAY_S);
             at += delta;
             if (entrance && cutting < 0f && at >= ENTRANCE_S)
                 entrance = false;
@@ -296,7 +286,6 @@ namespace WolfArena.Game.World
             }
             bool small = pictured && (stage == null || !stage.LineupOn);
             frame.Fade = !small ? 0f : gone > 0f ? 1f - gone : at >= REST_S ? Mathf.Clamp01(rested / COME_S) : 1f;
-            frame.Fade *= 1f - away;
             show.Draw(frame, at);
             if (gone > 0f)
             {
@@ -310,12 +299,6 @@ namespace WolfArena.Game.World
                     frame.GlowReach = reach;
                     frame.GlowSoft = soft;
                 }
-            }
-            if (away > 0f)
-            {
-                frame.Glow = Mathf.Lerp(frame.Glow, CharacterModel.MATCH_GLOW, away);
-                frame.Plate *= 1f - away;
-                frame.Hall = Mathf.Lerp(frame.Hall, 1f, away);
             }
             frame.End();
             Write();
@@ -388,8 +371,7 @@ namespace WolfArena.Game.World
             if (back != null)
             {
                 back.color = Color.LerpUnclamped(backOwn, c, 0.6f * Mathf.Min(frame.Plate, 1f));
-                if (away <= 0f)
-                    back.intensity = backStrength * frame.Back;     // (as in a match: the stage dims its lamps itself)
+                back.intensity = backStrength * frame.Back;
             }
             LobbyLook.SetHall(frame.Hall);
         }
