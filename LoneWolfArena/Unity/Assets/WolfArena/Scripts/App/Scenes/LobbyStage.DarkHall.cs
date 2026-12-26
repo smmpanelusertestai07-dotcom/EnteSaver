@@ -1,4 +1,4 @@
-// The vault's hall (this game's own, not in the Godot game): while WARDROBE is open the yard behind him is dark, without its rain, and
+// The vault's hall (this game's own, not in the Godot game): while WARDROBE is open the yard behind him is dark, and
 // the lamps on him stay as they are, so that the eye goes to him and to his clothes. It gets dark on the camera's way there and light
 // again on the way home.
 using System;
@@ -10,9 +10,9 @@ namespace WolfArena.App
 {
     public sealed partial class LobbyStage
     {
-        /// <summary>What is left of the evening's light in the dark hall: the low sun, the light from all sides, the haze, the sky and the
+        /// <summary>What is left of the day's light in the dark hall: the sun, the light from all sides, the haze, the sky and the
         /// painted yard (a share).</summary>
-        public const float DARK_YARD = 0.08f;
+        public const float DARK_YARD = 0.42f;
 
         double dark;                            // 0: the yard as it is, 1: dark
         float sunWas;
@@ -20,7 +20,6 @@ namespace WolfArena.App
         static readonly string[] PICTURES = { "Skyline", "YardEmblem" };
         readonly Material[] pictures = new Material[PICTURES.Length];
         readonly Vector4[] picturesWere = new Vector4[PICTURES.Length];
-        Renderer rainFar, rainNear;
 
         /// <summary>How dark the hall is: 0 the yard as it is, 1 the vault's hall.</summary>
         public double Darkness => dark;
@@ -47,18 +46,12 @@ namespace WolfArena.App
                     pictures[i] = picture != null ? picture.GetComponent<Renderer>().sharedMaterial : null;
                     picturesWere[i] = pictures[i] != null ? pictures[i].GetVector(ColourId) : Vector4.zero;
                 }
-                rainFar = RainFar != null ? RainFar.GetComponent<Renderer>() : null;
-                rainNear = RainNear != null ? RainNear.GetComponent<Renderer>() : null;
             }
             dark = to;
             float yard = Mathf.Lerp(1f, DARK_YARD, (float)dark);
             if (Sun != null)
                 Sun.intensity = sunWas * yard;
             YardLight(yard);
-            if (rainFar != null)
-                rainFar.enabled = dark < 0.5;
-            if (rainNear != null)
-                rainNear.enabled = dark < 0.5;
         }
 
         // the ambient light and the haze, which are no lamps (the lobby's look has them: LobbyLook.Write), the sky and the yard's

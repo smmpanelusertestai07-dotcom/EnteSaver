@@ -295,7 +295,7 @@ namespace WolfArena.App.Tests
                 if (t.name == "LampHead")
                     heads++;
             Assert.That(heads, Is.EqualTo(1), "one lamp");
-            foreach (string part in new[] { "Post", "Arm", "LampHead", "LampGlow", "LampStreak" })
+            foreach (string part in new[] { "Post", "Arm", "LampHead" })
                 Assert.That(Child(Child(yard, "Lamp"), part).GetComponent<MeshRenderer>().enabled, Is.True, part);
             Assert.That(Child(yard, "StackShadows").GetComponent<MeshRenderer>().enabled, Is.True, "the stacks stand on their shadows");
 
@@ -494,7 +494,7 @@ namespace WolfArena.App.Tests
                 void Frame()
                 {
                     stage.StepCamera(0.016f);
-                    stage.StepYard(0.016f);
+                    stage.StepYard();
                     view.ProcessLineup(0.016);
                 }
                 for (int i = 0; i < 3; i++)

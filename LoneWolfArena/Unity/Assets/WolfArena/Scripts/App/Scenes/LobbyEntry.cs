@@ -143,7 +143,7 @@ namespace WolfArena.App
             }
             Drag();
             Stage?.StepCamera(Time.unscaledDeltaTime);  // lobby.gd _process's camera move
-            Stage?.StepYard(Time.unscaledDeltaTime);
+            Stage?.StepYard();
             Stage?.StepActs(Time.unscaledDeltaTime);
             View.Process(Time.unscaledDeltaTime);
         }
