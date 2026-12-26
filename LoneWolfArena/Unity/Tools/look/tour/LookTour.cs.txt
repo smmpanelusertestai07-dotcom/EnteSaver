@@ -1,0 +1,584 @@
+// scratch picture tour of the lobby and of both halls in one run (never committed): a plan of words, see Do. The plan's file
+// is read again when its end is reached, until a line "end" stands there or the time is up: new lines can be written while it runs.
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UIElements;
+using WolfArena.App;
+using WolfArena.Core;
+using WolfArena.EditorTools;
+using WolfArena.Game;
+using WolfArena.Save;
+using WolfArena.UI;
+using WolfArena.UI.Hud;
+
+namespace ZzCol
+{
+    [InitializeOnLoad]
+    public static class Tour
+    {
+        const BindingFlags ALL = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+        const float DT = 1f / 20f;
+        static string planFile, outDir, shotOut;
+        static int line, waitUntil = -1, snaps;
+        static bool started, following;
+        static double t0, giveUp, lastNew;
+        static Func<bool> until;
+        static readonly Dictionary<string, Action> keep = new Dictionary<string, Action>();
+        static LobbyEntry entry;
+        static Arena arena;
+
+        static Tour()
+        {
+            planFile = Environment.GetEnvironmentVariable("LW_COL_PLAN");
+            outDir = Environment.GetEnvironmentVariable("LW_LOOK_OUT");
+            shotOut = Environment.GetEnvironmentVariable("WA_SHOT_OUT");
+            if (!Application.isBatchMode || string.IsNullOrEmpty(planFile) || string.IsNullOrEmpty(shotOut) || !EditorApplication.isPlayingOrWillChangePlaymode)
+                return;
+            string s = Environment.GetEnvironmentVariable("LW_COL_SECONDS");
+            giveUp = EditorApplication.timeSinceStartup + (string.IsNullOrEmpty(s) ? 1150 : F(s));
+            EditorApplication.update += Tick;
+        }
+
+        static float F(string s) => float.Parse(s, CultureInfo.InvariantCulture);
+
+        static void Tick()
+        {
+            try { Step(); }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+                Say("line " + line + " FAILED: " + (e.InnerException ?? e));
+                if (!started || snaps == 0 && line > 40)
+                    End("FAILED: " + e.Message, 1);
+            }
+        }
+
+        static void Say(string s)
+        {
+            Debug.Log("tour: " + s);
+            try { File.AppendAllText(Path.Combine(outDir, "tour.txt"), (EditorApplication.timeSinceStartup - t0).ToString("0.0", CultureInfo.InvariantCulture) + " " + s + "\n"); } catch (Exception) { }
+        }
+
+        static void End(string how, int code)
+        {
+            EditorApplication.update -= Tick;
+            if (code == 0 && !File.Exists(shotOut))
+                File.WriteAllBytes(shotOut, new byte[] { 0 });
+            Say(how);
+            Debug.Log("WOLFARENA shot " + (code == 0 ? "ok: " : "FAILED: ") + how);
+            EditorApplication.Exit(code);
+        }
+
+        static void Step()
+        {
+            if (!EditorApplication.isPlaying)
+                return;
+            if (EditorApplication.timeSinceStartup > giveUp)
+            {
+                End("the time is up at line " + line, snaps > 0 ? 0 : 1);
+                return;
+            }
+            var overlay = DebugOverlay.Instance;
+            if (overlay != null && overlay.PlateShown)
+                overlay.PlateShown = false;
+            if (!started)
+            {
+                if (SceneManager.GetActiveScene().name != SceneNames.Lobby || !LobbyUp())
+                    return;
+                Directory.CreateDirectory(outDir);
+                t0 = EditorApplication.timeSinceStartup;
+                MethodInfo tick = typeof(Shot).GetMethod("Tick", BindingFlags.NonPublic | BindingFlags.Static);
+                EditorApplication.update -= (EditorApplication.CallbackFunction)Delegate.CreateDelegate(typeof(EditorApplication.CallbackFunction), tick);
+                EditorSettings.asyncShaderCompilation = false;
+                Time.captureDeltaTime = DT;
+                LobbyEntry.LobbyRests = false;
+                started = true;
+                waitUntil = Time.frameCount + 6;
+                lastNew = t0;
+                Say("begins");
+                return;
+            }
+            foreach (Action k in keep.Values.ToArray())
+                k();
+            if (until != null)
+            {
+                if (!until())
+                    return;
+                until = null;
+                waitUntil = Time.frameCount + 4;
+            }
+            if (Time.frameCount < waitUntil || ShaderUtil.anythingCompiling)
+                return;
+            string[] plan = File.ReadAllLines(planFile);
+            while (line < plan.Length)
+            {
+                lastNew = EditorApplication.timeSinceStartup;
+                following = false;
+                string l = plan[line].Trim();
+                line++;
+                if (l.Length == 0 || l[0] == '#')
+                    continue;
+                if (l == "end")
+                {
+                    End("tour of " + plan.Length + " lines, " + snaps + " pictures, " + (EditorApplication.timeSinceStartup - t0).ToString("0") + " s", 0);
+                    return;
+                }
+                if (!Do(l.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)))
+                    return;
+            }
+            // the plan's end without "end": new lines may come (nothing is drawn meanwhile)
+            if (!following)
+                Say("waits for more lines after line " + line);
+            following = true;
+            if (EditorApplication.timeSinceStartup - lastNew > 150)
+            {
+                End("nothing new, " + snaps + " pictures", 0);
+                return;
+            }
+            System.Threading.Thread.Sleep(400);
+        }
+
+        static bool LobbyUp()
+        {
+            entry = UnityEngine.Object.FindAnyObjectByType<LobbyEntry>();
+            return entry != null && entry.View != null && entry.Stage != null;
+        }
+
+        static bool ArenaUp()
+        {
+            arena = UnityEngine.Object.FindFirstObjectByType<Arena>();
+            if (arena == null || arena.Player == null || UnityEngine.Object.FindFirstObjectByType<HUD>() == null)
+            {
+                arena = null;
+                return false;
+            }
+            return true;
+        }
+
+        // ---- reflection
+        static object Root(string name)
+        {
+            switch (name)
+            {
+                case "hud": return UnityEngine.Object.FindFirstObjectByType<HUD>();
+                case "arena": return arena;
+                case "me": return arena.Player;
+                case "bot": return arena.Bot;
+                case "game": return Services.Get<GameState>();
+                case "stage": return entry.Stage;
+                case "view": return entry.View;
+                case "row": return WolfArena.Game.World.MapStyle.Current;
+                case "row1": return WolfArena.Game.World.MapStyle.Of(1);
+                case "row2": return WolfArena.Game.World.MapStyle.Of(2);
+            }
+            if (name[0] == 'f' && name.Length < 4)
+                return arena.Fighters[int.Parse(name.Substring(1))];
+            throw new Exception("no root " + name);
+        }
+
+        static MemberInfo Member(Type t, string name)
+        {
+            for (; t != null; t = t.BaseType)
+            {
+                FieldInfo f = t.GetField(name, ALL | BindingFlags.DeclaredOnly);
+                if (f != null) return f;
+                PropertyInfo p = t.GetProperty(name, ALL | BindingFlags.DeclaredOnly);
+                if (p != null) return p;
+                f = t.GetField("<" + name + ">k__BackingField", ALL | BindingFlags.DeclaredOnly);
+                if (f != null) return f;
+            }
+            return null;
+        }
+
+        static object Read(object o, string name)
+        {
+            MemberInfo m = Member(o.GetType(), name) ?? throw new Exception("no member " + name + " in " + o.GetType());
+            return m is FieldInfo f ? f.GetValue(o) : ((PropertyInfo)m).GetValue(o);
+        }
+
+        static void Write(object o, string name, object v)
+        {
+            MemberInfo m = Member(o.GetType(), name) ?? throw new Exception("no member " + name + " in " + o.GetType());
+            if (m is PropertyInfo p && !p.CanWrite)
+                m = Back(o.GetType(), name) ?? throw new Exception("cannot write " + name);
+            if (m is FieldInfo f) f.SetValue(o, v);
+            else ((PropertyInfo)m).SetValue(o, v);
+        }
+
+        static FieldInfo Back(Type t, string name)
+        {
+            for (; t != null; t = t.BaseType)
+            {
+                FieldInfo f = t.GetField("<" + name + ">k__BackingField", ALL | BindingFlags.DeclaredOnly);
+                if (f != null) return f;
+            }
+            return null;
+        }
+
+        static object Conv(string s, Type t)
+        {
+            if (s == "null") return null;
+            if (t == typeof(string)) return s == "\"\"" ? "" : s.Replace('_', ' ');
+            if (t == typeof(bool)) return s == "1" || s == "true";
+            string[] p = s.Split(',');
+            if (t == typeof(Color[])) return p.Select(Hex).ToArray();
+            if (t == typeof(Color)) return s.Length == 6 && p.Length == 1 ? Hex(s) : new Color(F(p[0]), F(p[1]), F(p[2]), p.Length > 3 ? F(p[3]) : 1f);
+            if (t == typeof(Vector2)) return new Vector2(F(p[0]), F(p[1]));
+            if (t == typeof(Vector3)) return new Vector3(F(p[0]), F(p[1]), F(p[2]));
+            if (t == typeof(Vector4)) return new Vector4(F(p[0]), F(p[1]), F(p[2]), F(p[3]));
+            if (t == typeof(WolfArena.Game.World.SkyLight)) return WolfArena.Game.World.SkyLight.From(new Vector3(F(p[0]), F(p[1]), F(p[2])), new Vector3(F(p[3]), F(p[4]), F(p[5])), new Vector3(F(p[6]), F(p[7]), F(p[8])));
+            if (t.IsEnum) return Enum.Parse(t, s);
+            if (t == typeof(object)) return s;
+            Type n = Nullable.GetUnderlyingType(t);
+            if (n != null) return Conv(s, n);
+            return Convert.ChangeType(s, t, CultureInfo.InvariantCulture);
+        }
+
+        static Color Hex(string s) => new Color(Convert.ToInt32(s.Substring(0, 2), 16) / 255f, Convert.ToInt32(s.Substring(2, 2), 16) / 255f, Convert.ToInt32(s.Substring(4, 2), 16) / 255f, 1f);
+
+        static (object, string) Way(string p)
+        {
+            string[] a = p.Split('.');
+            object o = Root(a[0]);
+            for (int i = 1; i < a.Length - 1; i++)
+                o = Read(o, a[i]);
+            return (o, a[a.Length - 1]);
+        }
+
+        static void Set(string path, string value)
+        {
+            var (o, name) = Way(path);
+            MemberInfo m = Member(o.GetType(), name) ?? throw new Exception("no member " + name);
+            Write(o, name, Conv(value, m is FieldInfo f ? f.FieldType : ((PropertyInfo)m).PropertyType));
+        }
+
+        static void Call(object o, string name, string[] a, int from)
+        {
+            for (Type t = o.GetType(); t != null; t = t.BaseType)
+                foreach (MethodInfo m in t.GetMethods(ALL | BindingFlags.DeclaredOnly))
+                {
+                    ParameterInfo[] ps = m.GetParameters();
+                    int given = a.Length - from;
+                    if (m.Name != name || given > ps.Length || ps.Skip(given).Any(x => !x.IsOptional) || ps.Any(x => x.ParameterType.IsByRef))
+                        continue;
+                    var args = new object[ps.Length];
+                    for (int i = 0; i < ps.Length; i++)
+                        args[i] = i < given ? Conv(a[from + i], ps[i].ParameterType) : ps[i].DefaultValue;
+                    m.Invoke(o, args);
+                    return;
+                }
+            throw new Exception("no method " + name + " in " + o.GetType());
+        }
+
+        static Type Named(string name)
+        {
+            foreach (Assembly x in AppDomain.CurrentDomain.GetAssemblies())
+                if (x.GetName().Name.StartsWith("WolfArena", StringComparison.Ordinal))
+                    foreach (Type t in x.GetTypes())
+                        if (t.Name == name || t.FullName == name)
+                            return t;
+            throw new Exception("no type " + name);
+        }
+
+        static IEnumerable<Renderer> Drawn(string name) =>
+            UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Include, FindObjectsSortMode.None).Where(r => r.name == name || r.transform.parent != null && r.transform.parent.name == name);
+
+        static CharacterModel ModelOf(string who) => (CharacterModel)(object)(who == "hero" ? entry.Stage.Hero : Read(Root(who), "Model"));
+
+        static void Reset(object f, Vector3 at, double yaw)
+        {
+            MethodInfo m = f.GetType().GetMethod("ResetForRound", ALL, null, new[] { typeof(Vector3), typeof(double) }, null) ?? throw new Exception("no ResetForRound");
+            m.Invoke(f, new object[] { at, yaw });
+        }
+
+        // false: go on at the next frame
+        static bool Do(string[] a)
+        {
+            switch (a[0])
+            {
+                case "say": Say(string.Join(" ", a.Skip(1))); return true;
+                case "frames": waitUntil = Time.frameCount + int.Parse(a[1]); return false;
+                case "wait": waitUntil = Time.frameCount + Mathf.CeilToInt(F(a[1]) / DT); return false;
+                case "snap": Snap(a[1], a.Length > 2 ? a[2] : "png"); return true;
+                // ---- the scene
+                case "scene":                       // scene Lobby | scene Arena <map> <practice 0/1>
+                {
+                    var game = Services.Get<GameState>();
+                    keep.Clear();
+                    if (a.Length > 2) game.TrainingMap = int.Parse(a[2]);
+                    if (a.Length > 3) game.Practice = a[3] == "1";
+                    entry = null; arena = null;
+                    SceneManager.LoadScene(a[1]);
+                    int from = Time.frameCount;
+                    if (a[1] == "Lobby") until = () => Time.frameCount > from + 1 && LobbyUp();
+                    else until = () => Time.frameCount > from + 1 && ArenaUp();
+                    return false;
+                }
+                case "level":
+                {
+                    var game = Services.Get<GameState>();
+                    game.Settings["graphics"] = long.Parse(a[1]);
+                    game.EmitSettingsChanged();
+                    return true;
+                }
+                // ---- values
+                case "static":                      // static <Type> <Field> <value>
+                {
+                    Type t = Named(a[1]);
+                    MemberInfo m = Member(t, a[2]) ?? throw new Exception("no " + a[2]);
+                    if (m is FieldInfo f) f.SetValue(null, Conv(a[3], f.FieldType));
+                    else ((PropertyInfo)m).SetValue(null, Conv(a[3], ((PropertyInfo)m).PropertyType));
+                    return true;
+                }
+                case "item":                        // item <Type> <array field> <index> <member> <value>: a struct or an object in a static array
+                {
+                    Type t = Named(a[1]);
+                    var list = (Array)((FieldInfo)Member(t, a[2])).GetValue(null);
+                    object o = list.GetValue(int.Parse(a[3]));
+                    var f = (FieldInfo)(Member(o.GetType(), a[4]) is FieldInfo x ? x : Back(o.GetType(), a[4]));
+                    f.SetValue(o, Conv(a[5], f.FieldType));
+                    list.SetValue(o, int.Parse(a[3]));
+                    return true;
+                }
+                case "fresh":                       // the paints and the look are made again from the row
+                    ((FieldInfo)Member(Named("MapMaterials"), "defs")).SetValue(null, null);
+                    ((FieldInfo)Member(Named("MapLook"), "written")).SetValue(null, null);
+                    return true;
+                case "shown":                       // shown <material> <0/1>: every renderer whose first material's name begins so
+                {
+                    int n = 0;
+                    foreach (Renderer r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                        if (r.sharedMaterial != null && r.sharedMaterial.name.StartsWith(a[1], StringComparison.Ordinal)) { r.enabled = a[2] == "1"; n++; Say("shown " + a[1] + " " + a[2] + ": " + r.name + " / " + r.sharedMaterial.name + ", " + r.sharedMaterials.Length + " materials"); }
+                    if (n == 0) Say("shown " + a[1] + ": NONE");
+                    return true;
+                }
+                case "clouds":                      // clouds <haze> <top> <band> <light> <dark> <sun x,y,z>: the big map's sky over this place, with a made picture of clouds
+                {
+                    var px = new byte[256 * 256];
+                    var rnd = new System.Random(7);
+                    var sum = new float[256 * 256];
+                    float amp = 1f, all = 0f;
+                    for (int cells = 4; cells <= 64; cells *= 2, amp *= 0.55f)
+                    {
+                        var g = new float[cells * cells];
+                        for (int i = 0; i < g.Length; i++) g[i] = (float)rnd.NextDouble();
+                        for (int y = 0; y < 256; y++)
+                            for (int x = 0; x < 256; x++)
+                            {
+                                float u = x * cells / 256f, v = y * cells / 256f; int x0 = (int)u, y0 = (int)v; float fx = u - x0, fy = v - y0; fx = fx * fx * (3f - 2f * fx); fy = fy * fy * (3f - 2f * fy);
+                                int x1 = (x0 + 1) % cells, y1 = (y0 + 1) % cells;
+                                sum[y * 256 + x] += amp * Mathf.Lerp(Mathf.Lerp(g[y0 * cells + x0], g[y0 * cells + x1], fx), Mathf.Lerp(g[y1 * cells + x0], g[y1 * cells + x1], fx), fy);
+                            }
+                        all += amp;
+                    }
+                    for (int i = 0; i < px.Length; i++) px[i] = (byte)Mathf.Clamp((sum[i] / all - 0.5f) * 1.5f * 255f + 127f, 0f, 255f);
+                    var pic = new Texture2D(256, 256, TextureFormat.R8, true, true) { name = "Zz clouds", wrapMode = TextureWrapMode.Repeat };
+                    pic.SetPixelData(px, 0); pic.Apply(true, true);
+                    var m = new Material(Resources.Load<Shader>("BaySky")) { name = "Zz sky" };
+                    m.SetTexture("_Clouds", pic);
+                    string[] f = { "_Haze", "_Top", "_Band", "_Light", "_Dark" };
+                    for (int i = 0; i < 5; i++) m.SetVector(f[i], Hex(a[1 + i]).linear);
+                    m.SetVector("_SunWay", ((Vector3)Conv(a[6], typeof(Vector3))).normalized);
+                    RenderSettings.skybox = m;
+                    return true;
+                }
+                case "dome":                        // dome <file> <light>: a painted sky round the hall (half a turn in the picture, from the horizon up)
+                {
+                    var pic = new Texture2D(2, 2, TextureFormat.RGB24, true); pic.LoadImage(File.ReadAllBytes(a[1])); pic.wrapModeU = TextureWrapMode.Repeat; pic.wrapModeV = TextureWrapMode.Clamp; pic.filterMode = FilterMode.Trilinear;
+                    const int AROUND = 48, UP = 12; const float FAR = 260f;
+                    var v = new List<Vector3>(); var uv = new List<Vector2>(); var t = new List<int>(); var nn = new List<Vector3>();
+                    for (int j = 0; j <= UP; j++)
+                        for (int i = 0; i <= AROUND; i++)
+                        {
+                            float az = i * 2f * Mathf.PI / AROUND, el = Mathf.Lerp(-0.06f, Mathf.PI * 0.5f, j / (float)UP);
+                            var d = new Vector3(Mathf.Cos(el) * Mathf.Cos(az), Mathf.Sin(el), Mathf.Cos(el) * Mathf.Sin(az)); v.Add(d * FAR); nn.Add(-d); uv.Add(new Vector2(i * 2f / AROUND, Mathf.Max(el, 0f) / (Mathf.PI * 0.5f)));
+                        }
+                    for (int j = 0; j < UP; j++)
+                        for (int i = 0; i < AROUND; i++) { int k = j * (AROUND + 1) + i; t.Add(k); t.Add(k + 1); t.Add(k + AROUND + 1); t.Add(k + 1); t.Add(k + AROUND + 2); t.Add(k + AROUND + 1); }
+                    var mesh = new Mesh { name = "Zz dome" }; mesh.SetVertices(v); mesh.SetNormals(nn); mesh.SetUVs(0, uv); mesh.SetTriangles(t, 0);
+                    float light = F(a[2]);
+                    var def = new WolfArena.Game.World.MapMaterialDef { Key = "Zz dome", Albedo = new Color(light, light, light, 1f), ShadingMode = 0, DisableFog = true, CullMode = 2 };
+                    var go = new GameObject("Zz dome", typeof(MeshFilter), typeof(MeshRenderer)); go.GetComponent<MeshFilter>().sharedMesh = mesh;
+                    var r = go.GetComponent<MeshRenderer>(); r.sharedMaterial = WolfArena.Game.World.MapMaterials.Standard(def, pic, null); r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
+                    return true;
+                }
+                case "globv": Shader.SetGlobalVector(a[1], (Vector4)Conv(a[2], typeof(Vector4))); return true;
+                case "keepv": { string n = a[1]; var v = (Vector4)Conv(a[2], typeof(Vector4)); keep[n] = () => Shader.SetGlobalVector(n, v); Shader.SetGlobalVector(n, v); return true; }
+                case "globf": Shader.SetGlobalFloat(a[1], F(a[2])); return true;
+                case "sayv": Say(a[1] + " = " + Shader.GetGlobalVector(a[1]).ToString("0.00000")); return true;
+                case "matv":                        // matv <renderer> <property> x,y,z,w
+                {
+                    int n = 0;
+                    foreach (Renderer r in Drawn(a[1]))
+                        foreach (Material m in r.sharedMaterials)
+                            if (m != null && m.HasProperty(a[2])) { m.SetVector(a[2], (Vector4)Conv(a[3], typeof(Vector4))); n++; }
+                    Say("matv " + a[1] + " " + a[2] + ": " + n);
+                    return true;
+                }
+                case "mattexof":                    // mattexof <material> <property> <file>: only materials whose name begins so
+                case "matvof":                      // matvof <material> <property> x,y,z,w
+                {
+                    Texture2D tex = null;
+                    if (a[0] == "mattexof") { tex = new Texture2D(2, 2, TextureFormat.RGBA32, true); tex.LoadImage(File.ReadAllBytes(a[3])); tex.wrapMode = TextureWrapMode.Repeat; tex.filterMode = FilterMode.Trilinear; }
+                    var seen = new HashSet<Material>();
+                    foreach (Renderer r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                        foreach (Material m in r.sharedMaterials)
+                            if (m != null && m.name.StartsWith(a[1], StringComparison.Ordinal) && m.HasProperty(a[2]) && seen.Add(m)) { if (tex != null) m.SetTexture(a[2], tex); else m.SetVector(a[2], (Vector4)Conv(a[3], typeof(Vector4))); }
+                    Say(a[0] + " " + a[1] + ": " + seen.Count);
+                    return true;
+                }
+                case "matf":
+                {
+                    int n = 0;
+                    foreach (Renderer r in Drawn(a[1]))
+                        foreach (Material m in r.sharedMaterials)
+                            if (m != null && m.HasProperty(a[2])) { m.SetFloat(a[2], F(a[3])); n++; }
+                    Say("matf " + a[1] + " " + a[2] + ": " + n);
+                    return true;
+                }
+                case "mattex":                      // mattex <renderer> <property> <file>
+                {
+                    var tex = new Texture2D(2, 2, TextureFormat.RGBA32, true, a.Length > 4 && a[4] == "linear");
+                    tex.LoadImage(File.ReadAllBytes(a[3]));
+                    int n = 0;
+                    foreach (Renderer r in Drawn(a[1]))
+                        foreach (Material m in r.sharedMaterials)
+                            if (m != null && m.HasProperty(a[2])) { Texture was = m.GetTexture(a[2]); if (was != null) { tex.wrapMode = was.wrapMode; tex.filterMode = was.filterMode; tex.anisoLevel = was.anisoLevel; } m.SetTexture(a[2], tex); n++; }
+                    Say("mattex " + a[1] + ": " + n);
+                    return true;
+                }
+                case "resat":                       // resat <resource> <file>: a picture of the game itself, its pixels replaced (all who show it)
+                {
+                    var was = Resources.Load<Texture2D>(a[1]);
+                    var fresh = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                    fresh.LoadImage(File.ReadAllBytes(a[2]));
+                    var rt = RenderTexture.GetTemporary(fresh.width, fresh.height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+                    var shown = new Texture2D(fresh.width, fresh.height, TextureFormat.RGBA32, true) { name = was.name, wrapMode = was.wrapMode, filterMode = was.filterMode, anisoLevel = was.anisoLevel };
+                    shown.SetPixels32(fresh.GetPixels32());
+                    shown.Apply(true);
+                    RenderTexture.ReleaseTemporary(rt);
+                    int n = 0;
+                    foreach (Renderer r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                        foreach (Material m in r.sharedMaterials)
+                            if (m != null)
+                                foreach (string p in m.GetTexturePropertyNames())
+                                    if (m.GetTexture(p) == was) { m.SetTexture(p, shown); n++; }
+                    Say("resat " + a[1] + " " + was.width + "x" + was.height + ": " + n);
+                    return true;
+                }
+                case "lamp":                        // lamp <light> <energy> r,g,b
+                    foreach (Light l in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                        if (l.name == a[1]) { l.intensity = F(a[2]); if (a.Length > 3) l.color = (Color)Conv(a[3], typeof(Color)); }
+                    return true;
+                case "shadows": QualitySettings.shadows = a[1] == "1" ? ShadowQuality.All : ShadowQuality.Disable;
+                    foreach (Light l in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Include, FindObjectsSortMode.None)) if (l.type == LightType.Directional) l.shadows = a[1] == "1" ? LightShadows.Soft : LightShadows.None;
+                    return true;
+                case "names":                       // the renderers of the scene, each with its material's first values
+                    foreach (var g in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).GroupBy(r => r.name))
+                        Say("renderer " + g.Key + " x" + g.Count() + " " + string.Join(";", g.First().sharedMaterials.Where(m => m != null).Select(m => m.name + (m.HasProperty("_BaseColor") ? " " + m.GetVector("_BaseColor").ToString("0.000") : ""))));
+                    return true;
+                case "show": foreach (Transform t in UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None)) if (t.name == a[1]) t.gameObject.SetActive(a[2] == "1"); return true;
+                case "ui": foreach (UIDocument d in UnityEngine.Object.FindObjectsByType<UIDocument>(FindObjectsSortMode.None)) if (d.rootVisualElement != null) d.rootVisualElement.style.opacity = F(a[1]); return true;
+                case "uistyle":                     // uistyle <element> <r,g,b>: its background
+                    foreach (UIDocument d in UnityEngine.Object.FindObjectsByType<UIDocument>(FindObjectsSortMode.None)) foreach (var v in d.rootVisualElement.Query(a[1]).ToList()) v.style.backgroundColor = (Color)Conv(a[2], typeof(Color));
+                    return true;
+                case "info": Say("info " + a[1] + ": draws " + UnityStats.drawCalls + ", batches " + UnityStats.batches + ", set passes " + UnityStats.setPassCalls + ", triangles " + UnityStats.triangles + ", vertices " + UnityStats.vertices); return true;
+                case "set": Set(a[1], a[2]); return true;
+                case "keep": { string p = a[1], v = a[2]; keep[p] = () => Set(p, v); Set(p, v); return true; }
+                case "letall": keep.Clear(); return true;
+                case "call": { var (o, n) = Way(a[1]); Call(o, n, a, 2); return true; }
+                case "wear": ModelOf(a[1]).ApplyBundle(a[2]); if (a[1] == "hero") entry.Stage.DressStage(); return true;
+                // ---- the lobby
+                case "press":
+                {
+                    var b = entry.Document.rootVisualElement.Q<UiButton>(a[1]) ?? throw new Exception("no button " + a[1]);
+                    b.EmitPressed();
+                    return true;
+                }
+                case "yaw": entry.Stage.TurnHero(LobbyStage.MODEL_YAW + F(a[1])); return true;
+                case "open": entry.View.OpenWardrobe(); return true;
+                case "close": { var w = Wardrobe.Find(entry.View); if (w != null && w.IsOpen) w.Leave(); else entry.View.Dialogs.CloseModal(); return true; }
+                case "kind": Wardrobe.Find(entry.View).ShowKind(a[1]); return true;
+                // ---- the hero alone, for a portrait
+                case "solo":                        // solo 1: nothing is drawn but the hero, from a camera of its own; solo 0: all as it was
+                {
+                    bool alone = a[1] == "1";
+                    Transform root = ((Component)(object)ModelOf("hero")).transform;
+                    foreach (Renderer r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                        if (!r.transform.IsChildOf(root)) r.forceRenderingOff = alone;
+                    entry.enabled = !alone;
+                    if (!alone) { entry.Stage.Camera.clearFlags = CameraClearFlags.Skybox; entry.Stage.Camera.fieldOfView = LobbyStage.CAM_FOV; entry.Stage.FollowViewport(); }
+                    return true;
+                }
+                case "back": entry.Stage.Camera.clearFlags = CameraClearFlags.SolidColor; entry.Stage.Camera.backgroundColor = (Color)Conv(a[1], typeof(Color)); return true;
+                case "cam":                         // cam x,y,z x,y,z fov: from where to where, as the Godot game counts (z toward the camera)
+                {
+                    var c = entry.Stage.Camera; Vector3 f = (Vector3)Conv(a[1], typeof(Vector3)), t = (Vector3)Conv(a[2], typeof(Vector3));
+                    c.transform.position = new Vector3(f.x, f.y, -f.z); c.transform.LookAt(new Vector3(t.x, t.y, -t.z)); c.fieldOfView = F(a[3]);
+                    return true;
+                }
+                case "effects": { var game = Services.Get<GameState>(); game.Settings["visual_effects"] = a[1] == "1"; game.EmitSettingsChanged(); return true; }
+                case "profile": { var game = Services.Get<GameState>(); game.Profile[a[1]] = long.TryParse(a[2], out long n) ? (object)n : a[2]; return true; }
+                // ---- the halls
+                case "quiet":                       // the bot off, no tips, the prep over, time enough
+                    if (arena.Bot != null) ((MonoBehaviour)(object)arena.Bot).enabled = false;
+                    foreach (string s in new[] { "hud.tipsTime 0", "arena.PrepLeft 0.01" })
+                        try { string[] q = s.Split(' '); Set(q[0], q[1]); } catch (Exception e) { Say("quiet: " + e.Message); }
+                    keep["time"] = () => Set("arena.TimeLeft", "90");
+                    return true;
+                case "win":                         // the player takes the round that decides the match
+                    keep.Remove("time");
+                    Write(arena, "ScorePlayer", (int)Convert.ToInt64(Read(arena, "RoundsToWin"), CultureInfo.InvariantCulture) - 1);
+                    arena.EndRound((IFighterView)(object)arena.Player, false, false, (IFighterView)(object)arena.Player);
+                    return true;
+                case "secure":                      // secure me.hp 90
+                {
+                    var (o, n) = Way(a[1]);
+                    object num = Read(o, n);
+                    num.GetType().GetMethod("SetValue", ALL).Invoke(num, new object[] { (double)F(a[2]) });
+                    return true;
+                }
+                case "place": Reset(Root(a[1]), new Vector3(F(a[2]), a.Length > 5 ? F(a[5]) : 0.05f, F(a[3])), F(a[4]) * Math.PI / 180.0); return true;
+                case "front":                       // front <who> <metres> [side]: he stands before the player, looking at him
+                {
+                    Transform c = arena.Player.Camera.transform;
+                    Vector3 d = c.forward; d.y = 0f; d.Normalize();
+                    Vector3 at = arena.Player.transform.position + d * F(a[2]) + Vector3.Cross(Vector3.up, d) * (a.Length > 3 ? F(a[3]) : 0f);
+                    Reset(Root(a[1]), at + Vector3.up * 0.05f, Math.Atan2(d.x, d.z));
+                    return true;
+                }
+                case "ground":                      // ground x z angle: he stands there and looks along the ground angle (0: +x, 90: down the map)
+                    Reset(Root("me"), new Vector3(F(a[1]), a.Length > 4 ? F(a[4]) : 0.05f, -F(a[2])), -(90.0 + F(a[3])) * Math.PI / 180.0);
+                    return true;
+                case "turn":
+                    Write(arena.Player, "AimYaw", -(90.0 + F(a[1])) * Math.PI / 180.0);
+                    Write(arena.Player, "AimPitch", F(a[2]) * Math.PI / 180.0);
+                    return true;
+                case "where": Say("me " + arena.Player.transform.position + " bot " + (arena.Bot != null ? ((Component)(object)arena.Bot).transform.position : Vector3.zero) + " phase " + arena.Phase + " level " + WolfArena.Game.World.MapLook.Level); return true;
+            }
+            throw new Exception("what is " + a[0]);
+        }
+
+        static void Snap(string name, string kind)
+        {
+            Texture2D screen = ScreenCapture.CaptureScreenshotAsTexture();
+            var rgb = new Texture2D(screen.width, screen.height, TextureFormat.RGB24, false);
+            rgb.SetPixels32(screen.GetPixels32());
+            rgb.Apply(false);
+            byte[] png = kind == "jpg" ? rgb.EncodeToJPG(92) : rgb.EncodeToPNG();
+            File.WriteAllBytes(Path.Combine(outDir, name + "." + kind), png);
+            if (!File.Exists(shotOut)) File.WriteAllBytes(shotOut, rgb.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(rgb);
+            UnityEngine.Object.DestroyImmediate(screen);
+            snaps++;
+            Say("picture " + name + " at frame " + Time.frameCount);
+        }
+    }
+}

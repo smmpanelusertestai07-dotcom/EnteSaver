@@ -1,0 +1,50 @@
+# ---------------- THE NEW DIRECTION: the lobby and both halls on a bright day
+wait 1.0
+press NameCancel
+wait 1.5
+level 2
+wait 1.0
+snap DL2_garaj
+wear hero default
+wait 0.5
+snap DL2_tee
+ui 0
+frames 3
+snap DL2_tee_bare
+frames 3
+wear hero shadow
+wait 0.5
+snap DL2_shadow_bare
+frames 3
+wear hero m_garaj
+wait 0.5
+snap DL2_garaj_bare
+ui 1
+open
+wait 1.0
+snap DL2_ward
+close
+wait 1.0
+ui 0
+frames 3
+level 0
+wait 0.5
+snap DL0_garaj_bare
+frames 3
+wear hero shadow
+wait 0.5
+snap DL0_shadow_bare
+frames 3
+wear hero default
+wait 0.5
+snap DL0_tee_bare
+frames 3
+ui 1
+frames 3
+snap DL0_tee
+open
+wait 1.0
+snap DL0_ward
+close
+wait 1.0
+end

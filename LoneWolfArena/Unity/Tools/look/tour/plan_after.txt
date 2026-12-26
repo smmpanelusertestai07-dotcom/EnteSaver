@@ -1,0 +1,327 @@
+wait 1.0
+press NameCancel
+wait 1.5
+# ---------------- LOBBY afterwards
+level 2
+wait 1.0
+names
+sayv _WorldFogColor
+sayv _WorldFogParams
+sayv _WorldTone
+sayv _WorldAdjust
+wear hero default
+wait 0.5
+snap L2_tee
+ui 0
+frames 3
+snap L2_tee_bare
+info L2
+frames 3
+wear hero shadow
+wait 0.5
+snap L2_shadow_bare
+frames 3
+wear hero m_garaj
+wait 0.5
+snap L2_garaj_bare
+ui 1
+open
+wait 1.0
+snap L2_ward
+press WardView
+wait 0.8
+snap L2_ward_near
+press WardView
+wait 0.8
+snap L2_ward_shoes
+press WardView
+wait 0.8
+wear hero shadow
+wait 0.5
+snap L2_ward_shadow
+wear hero wolf
+wait 1.0
+snap L2_ward_wolf
+wear hero w_jugnu
+wait 0.8
+snap L2_ward_jugnu1
+wait 3.0
+snap L2_ward_jugnu2
+wear hero default
+wait 0.5
+snap L2_ward_tee
+wear hero m_garaj
+close
+wait 1.0
+ui 0
+frames 3
+level 3
+solo 0
+wear hero default
+yaw 0.35
+wait 1.0
+solo 1
+cam 0.2,1.05,3.0 0.08,0.92,0 37
+frames 3
+back 0,0,0
+frames 3
+snap P_default_black
+back 0.5,0.5,0.5
+frames 3
+snap P_default_grey
+solo 0
+wear hero shadow
+yaw 0.35
+wait 1.0
+solo 1
+cam 0.2,1.05,3.0 0.08,0.92,0 37
+frames 3
+back 0,0,0
+frames 3
+snap P_shadow_black
+back 0.5,0.5,0.5
+frames 3
+snap P_shadow_grey
+solo 0
+yaw 0
+level 2
+wait 1.0
+wear hero m_garaj
+ui 1
+wait 1.0
+ui 0
+frames 3
+level 0
+wait 0.5
+info L0
+snap L0_garaj_bare
+ui 1
+open
+wait 1.0
+snap L0_ward
+wear hero shadow
+wait 0.5
+snap L0_ward_shadow
+close
+wait 1.0
+ui 0
+frames 3
+wear hero shadow
+wait 0.5
+snap L0_shadow_bare
+frames 3
+wear hero default
+wait 0.5
+snap L0_tee_bare
+frames 3
+ui 1
+frames 3
+snap L0_tee
+# ---------------- CARGO CAGE afterwards
+scene Arena 1 0
+where
+frames 6
+snap C0_start
+quiet
+frames 30
+where
+snap C0_gate
+wear bot shadow
+ground -20 0 0
+frames 10
+front bot 4 0.9
+frames 12
+snap C0_bot4
+front bot 38 0.9
+frames 12
+snap C0_bot38
+front bot 4 0.9
+frames 12
+frames 3
+ground -14 9 -35
+frames 25
+snap C0_view1
+ground -4 11.6 180
+frames 25
+snap C0_view2
+ground 6 -9 200
+frames 25
+snap C0_view3
+level 1
+frames 6
+snap C1_view3
+ground -4 11.6 180
+frames 25
+snap C1_view2
+ground -14 9 -35
+frames 25
+snap C1_view1
+ground -20 0 0
+frames 10
+front bot 4 0.9
+frames 12
+snap C1_bot4
+front bot 38 0.9
+frames 12
+snap C1_bot38
+front bot 4 0.9
+frames 12
+frames 3
+where
+level 2
+ground -14 9 -35
+frames 25
+snap C2_view1
+shadows 0
+frames 3
+snap C2_view1_nosun
+shadows 1
+frames 3
+ground -4 11.6 180
+frames 25
+snap C2_view2
+level 1
+frames 6
+ground -5 -5.8 197
+frames 25
+snap C1_rail1
+ground -13.5 -5.9 -17
+frames 25
+snap C1_rail2
+ground -10.6 -6.5 -7
+frames 25
+snap C1_rail3
+# ---------------- COACH SHED afterwards
+scene Arena 2 0
+frames 6
+snap S1_start
+quiet
+frames 30
+wear bot shadow
+ground -18 0 0
+frames 10
+front bot 4 0.9
+frames 12
+snap S1_bot4
+ground -14 9 -35
+frames 25
+snap S1_view1
+ground 6 -9 200
+frames 25
+snap S1_view2
+level 0
+frames 6
+snap S0_view2
+ground -14 9 -35
+frames 25
+snap S0_view1
+level 2
+frames 8
+snap S2_view1
+ground 6 -9 200
+frames 25
+snap S2_view2
+win
+wait 2.0
+snap R2_end
+wait 6.0
+snap R2_results
+level 0
+frames 8
+snap R0_results
+# ---------------- NEW DIRECTION, first try: clear daylight (the paints and lights set here, nothing of it is in the code yet)
+level 2
+set row1.BoxRiver 4f7596
+set row1.BoxRiver2 5e87a6
+set row1.BoxBottle 5c7d6a
+set row1.BoxBrick a2604f
+set row1.BoxClay a38a5e
+set row1.BoxClay2 ad9468
+set row1.BoxCream b9b7ab
+set row1.Barrels 5e7f99,a2604f,b9b7ab,6e787c,a8905a
+set row1.Floor 0.79,0.80,0.81
+set row1.WallLower 6485a0
+set row1.WallUpper c0c2c0
+set row1.Header c0c2c0
+set row1.Truss 66717a
+set row1.Purlin 545d64
+set row1.Forklift a8905a
+set row1.Steel 66747d
+set row1.Frame 56656e
+set row1.Iron 66747d
+set row1.Pipe 5a6b78
+set row1.Roof 0.66,0.71,0.75
+set row1.RoofGlow 0.28,0.31,0.34
+set row1.FloorLine e6e6e0
+set row1.Post d8d8d2
+set row1.RampSide b9bdbd
+set row1.SunColor 1,0.95,0.87
+set row1.FillColor 0.84,0.92,1
+set row1.Sky 0.74,0.80,0.86,0.62,0.66,0.69,0.46,0.45,0.42
+set row1.Haze bccdd8
+set row1.HazeMost 0.30
+set row1.SkyTop 5f93bd
+set row1.SkyHorizon d9e6ec
+fresh
+scene Arena 1 0
+frames 6
+quiet
+frames 30
+snap D2_gate
+ground -14 9 -35
+frames 25
+snap D2_view1
+ground -4 11.6 180
+frames 25
+snap D2_view2
+shown roof 0
+clouds d3e4ee 4f93cf 000000 ffffff c3d4e2 0.6,0.6,0.5
+frames 4
+snap D2_open2
+ground -14 9 -35
+frames 25
+snap D2_open1
+level 0
+frames 6
+snap D0_open1
+ground -4 11.6 180
+frames 25
+snap D0_open2
+shown roof 1
+frames 6
+snap D0_view2
+ground -14 9 -35
+frames 25
+snap D0_view1
+ground -23 0 0
+frames 25
+snap D0_start
+level 2
+set row2.SunColor 1,0.93,0.80
+set row2.FillColor 0.90,0.94,1
+set row2.Sky 0.72,0.76,0.80,0.60,0.62,0.62,0.46,0.43,0.38
+set row2.Haze c9d2d4
+set row2.HazeMost 0.28
+set row2.SkyTop 5f93bd
+set row2.SkyHorizon dfe8ea
+set row2.Shutter 0.60,0.68,0.74
+set row2.WindowLight 1.15,1.12,1.05
+fresh
+scene Arena 2 0
+frames 6
+quiet
+frames 30
+snap E2_start
+ground -14 9 -35
+frames 25
+snap E2_view1
+ground 6 -9 200
+frames 25
+snap E2_view2
+level 0
+frames 6
+snap E0_view2
+ground -14 9 -35
+frames 25
+snap E0_view1
+end
