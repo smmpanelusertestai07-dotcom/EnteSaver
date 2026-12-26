@@ -230,19 +230,19 @@ namespace WolfArena.UI
                 return;
             }
             View = a.View;
+            if (!CupsRules.CanCode(View))
+            {
+                typed = "";                         // (he has a team now, or the sign-up is over: the field goes, and does not come back by itself)
+                typing = false;
+            }
             if (what.Length != 0 && what != CupsRules.READY)
                 note = "";
             looking &= CupsRules.ActOf(View, false, true) == CupAct.Waiting || View.Next != null;
             viewAt = now + (long)(CupsRules.AgainS(View, looking, now) * 1000.0);
             if (what == CupsRules.JOIN || what == CupsRules.LEAVE || what == CupsRules.CHECK_IN)
                 listAt = 0;                         // (his card says it too)
-            if (what == CupsRules.JOIN)
-            {
-                typed = "";
-                typing = false;
-                if (View.Card.Teams)
-                    Tab = WHO;                      // (his team, with its code)
-            }
+            if (what == CupsRules.JOIN && View.Card.Teams)
+                Tab = WHO;                          // (his team, with its code)
             string said = Said(a.Data);
             if ((said != viewSaid && !Typing) || content == null)
             {
