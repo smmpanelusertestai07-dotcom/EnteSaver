@@ -728,7 +728,7 @@ namespace WolfArena.UI.Hud
             // The header: a dark bar with a small flag and TEAM, a thin light teal line under it.
             Rect head = Rc(pr.x, pr.y, pr.width, hh);
             ci.DrawRect(head, A(HUD.PLATE_INK, HUD.PLATE));
-            ci.DrawRect(Rc(head.x, head.yMax - 2.0, head.width, 2.0), A(HudDraw.YELLOW, 0.85));
+            ci.DrawRect(Rc(head.x, head.yMax - 2.0, head.width, 2.0), A(UiKit.ACCENT_LINE, 0.85));
             Flag(ci, P(head.x + 0.02 * u, head.center.y), 0.022 * u, Color.white);
             HudDraw.Text(ci, "TEAM", P(head.x + 0.042 * u, head.center.y), (int)(0.024 * u), Color.white, 0, 2, "bold");
             double y = head.yMax + 0.004 * u;
@@ -767,7 +767,7 @@ namespace WolfArena.UI.Hud
                 {
                     tp.Shake(calm, out double bx, out double by);
                     buzz = new Vector2((float)bx, (float)by);
-                    TalkLook.Rings(ci, box.center, box.height * 0.5f, tp, calm, HudDraw.YELLOW);
+                    TalkLook.Rings(ci, box.center, box.height * 0.5f, tp, calm, UiKit.ACCENT_LINE);
                 }
                 Rect shown = new Rect(box.position + buzz, box.size);
                 ci.DrawRect(shown, gone ? HUD.OUT_GREY : SlotColor(row.N));
@@ -777,7 +777,7 @@ namespace WolfArena.UI.Hud
                 double x = box.xMax + 0.008 * u;
                 double flagW = row.Leader ? 0.026 * u : 0.0;
                 double room = pr.xMax - x - 0.008 * u - flagW;
-                Color nameCol = gone ? HUD.OUT_WORD : row.Me ? HudDraw.YELLOW : Color.white;
+                Color nameCol = gone ? HUD.OUT_WORD : row.Me ? UiKit.ACCENT_LINE : Color.white;
                 string nm = row.NameUpper;
                 string tag = st == "knocked" ? "KNOCKED" : st == "out" ? "OUT" : st == "left" ? "LEFT" : "";
                 double tagW = tag != "" ? TextW(tag, (int)(fs * 0.85)) + 0.008 * u : 0.0;

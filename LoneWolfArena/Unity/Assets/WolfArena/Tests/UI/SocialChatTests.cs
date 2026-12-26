@@ -201,7 +201,9 @@ namespace WolfArena.UI.Tests
                 UiButton toast = social.Toast(wide + " COULD NOT BE REACHED", "INVITE AGAIN WHEN THEY ARE ONLINE", null);
                 window.LayOut();
                 Assert.That(toast.Q<Label>("ToastCaption").worldBound.xMax, Is.EqualTo(toast.worldBound.xMax - 18f).Within(1f), "the caption");
-                Assert.That(toast.Q<Label>("ToastText").layout.width, Is.EqualTo(358f).Within(4f), "Godot's room for the text");
+                // (his caption has letters of 14, ours of 17, no word is under that: the text has what they take less)
+                float larger = toast.Q<Label>("ToastCaption").layout.width * (17f - 14f) / 17f;
+                Assert.That(toast.Q<Label>("ToastText").layout.width, Is.EqualTo(358f - larger).Within(4f), "Godot's room for the text");
                 UiPanel ask = social.Group.AskToast(wide + wide + " WANTS TO JOIN", 30.0, () => { }, () => { });
                 window.LayOut();
                 Assert.That(ask.Q<UiButton>("AskDecline").worldBound.xMax, Is.EqualTo(ask.worldBound.xMax - 14f).Within(1f), "DECLINE");

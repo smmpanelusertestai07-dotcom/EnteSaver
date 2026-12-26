@@ -389,13 +389,13 @@ namespace WolfArena.UI.Hud
                     break;
             }
             editorTaken.Add(lr);
-            HudDraw.Text(ci, label, lr.center, lfs, sel ? A(HudDraw.YELLOW, 1.0) : new Color(1f, 1f, 1f, 0.8f), 1, 3, "bold");
+            HudDraw.Text(ci, label, lr.center, lfs, sel ? UiKit.ACCENT_LINE : new Color(1f, 1f, 1f, 0.8f), 1, 3, "bold");
             if (!sel)
                 return;
             if (round)
-                HudDraw.Ring(ci, r.center, r.width * 0.5 + 5.0, HudDraw.YELLOW, 2.5);
+                HudDraw.Ring(ci, r.center, r.width * 0.5 + 5.0, UiKit.ACCENT_LINE, 2.5);
             else
-                ci.DrawRect(GrowR(r, 5.0), HudDraw.YELLOW, false, 2.5f);
+                ci.DrawRect(GrowR(r, 5.0), UiKit.ACCENT_LINE, false, 2.5f);
         }
 
         /// A widget's label in the editor: SHORT_LABELS, else HudLayout.LABELS; " (OFF)" when SETTINGS > CONTROLS turned
@@ -603,7 +603,7 @@ namespace WolfArena.UI.Hud
                         break;
                     case "sprint":
                         // (he runs on by himself, or will when the thumb lets go here; a stick pushed past its ring says so itself)
-                        act = autoSprint || keepRun;
+                        act = (autoSprint || keepRun) && CanRun;
                         break;
                     case "medkit":
                         count = player.Medkits;
@@ -683,9 +683,10 @@ namespace WolfArena.UI.Hud
             }
             if (id == "fire_r")
             {
-                // FIRE: held, it grows (HudDraw.FIRE_BAND) instead of lighting up; the colours stay.
+                // FIRE: held, it grows (HudDraw.FIRE_BAND) instead of lighting up; the colours stay. Before the round its sign is as pale as
+                // that of any button with nothing to do.
                 double k = !editorMode ? FireGrowth() : 1.0;
-                Disc(ci, V(c), r * k, glyph, o, false, true, gscale, V(goff), HudDraw.FIRE_BG);
+                Disc(ci, V(c), r * k, glyph, o, false, en, gscale, V(goff), HudDraw.FIRE_BG);
                 HudDraw.FireFrame(ci, V(c), r, o, k);
                 return;
             }
@@ -713,8 +714,9 @@ namespace WolfArena.UI.Hud
             if (id == "swap" || (id == "reload" && !act))
             {
                 // SWITCH: two arrows chasing each other (it trades the hand's slot); RELOAD: one round the magazine
-                // (while it reloads, the progress ring takes its place)
-                Color mark = A(HudDraw.Under(Color.white, press), (en ? 0.85 : OFF_GLYPH) * o);
+                // (while it reloads, the progress ring takes its place). They are the button's ground: under the thumb the sign alone
+                // turns yellow.
+                Color mark = A(Color.white, (en ? 0.85 : OFF_GLYPH) * o);
                 if (id == "swap")
                     DrawCycleArrows(ci, c, r, mark, 2, 80.0);
                 else
@@ -770,6 +772,10 @@ namespace WolfArena.UI.Hud
             STICK_THUMB_REST = 0.27, STICK_RUN = 1.1, STICK_RUN_W = 0.37;
         static readonly Color StickThumb = new Color(0.79f, 0.79f, 0.79f);
 
+        /// A crouched or lying man only walks (FighterMotion.SetSprint), however far the stick is out: nothing says then that he runs,
+        /// not RUN, not the arc at the stick, not the sign above it.
+        bool CanRun => player != null && player.Stance == HudPlayer.STAND;
+
         void DrawJoystick(ICanvas2D ci, GVec2 vs)
         {
             GDict w = W("joystick");
@@ -798,7 +804,7 @@ namespace WolfArena.UI.Hud
             if (touching)
             {
                 Vector2 kp = V(c + joyVec.LimitLength(1f) * (float)r);
-                if (sprintLock)
+                if (sprintLock && CanRun)
                 {
                     double at = Math.Atan2(joyVec.y, joyVec.x);
                     ci.DrawArc(V(c), (float)(r * STICK_RUN), (float)(at - STICK_RUN_W), (float)(at + STICK_RUN_W), 16, new Color(1f, 1f, 1f, (float)(0.8 * o)), 2f, true);
@@ -811,7 +817,7 @@ namespace WolfArena.UI.Hud
                 HudDraw.Disk(ci, V(c), r * STICK_THUMB_REST, A(StickThumb, 0.36 * o));
             }
             // Sprint lock cue above the ring, where RUN's own sign is not shown (it tells the same: DrawRun).
-            if (touching && SettingInt("run_mode", 2) != 0 && player != null && !ButtonVisible("sprint") && !Down())
+            if (touching && SettingInt("run_mode", 2) != 0 && CanRun && !ButtonVisible("sprint") && !Down())
             {
                 GVec2 lc = c + new GVec2(0f, (float)(-r * 1.32));
                 double prog = GMath.Clampf(joyOutT / SPRINT_HOLD, 0.0, 1.0);

@@ -73,11 +73,11 @@ namespace WolfArena.UI.Hud
         static readonly string[] TeamCols = { "STATUS", "KILLS", "KNOCKS", "REVIVES", "DAMAGE", "HP" };
         static readonly TextPart[] BothUse =
         {
-            new TextPart("BOTH PLAYERS GET ", new Color(0.72f, 0.76f, 0.82f)), new TextPart("THIS GUN", HudDraw.YELLOW),
+            new TextPart("BOTH PLAYERS GET ", new Color(0.72f, 0.76f, 0.82f)), new TextPart("THIS GUN", UiKit.ACCENT_LINE),
         };
         static readonly TextPart[] OwnPick =
         {
-            new TextPart("EVERY PLAYER PICKS ", new Color(0.72f, 0.76f, 0.82f)), new TextPart("THEIR OWN GUN", HudDraw.YELLOW),
+            new TextPart("EVERY PLAYER PICKS ", new Color(0.72f, 0.76f, 0.82f)), new TextPart("THEIR OWN GUN", UiKit.ACCENT_LINE),
         };
         static readonly string[] RoundsWon = new string[32];
 
@@ -295,7 +295,7 @@ namespace WolfArena.UI.Hud
             var name = new Color(1.0f, 0.72f, 0.52f);
             waitWho = new[] { new TextPart(GStr.ToUpper(pickWatch), name), new TextPart(" IS PICKING", Color.white) };
             string span = pickLast > 0 ? RoundRules.PickSpan(pickRound, pickLast) : "";
-            waitFor = new[] { new TextPart(span.Length != 0 ? span + "  " : "", HudDraw.YELLOW), new TextPart("ONE GUN FOR BOTH", Grey) };
+            waitFor = new[] { new TextPart(span.Length != 0 ? span + "  " : "", UiKit.ACCENT_LINE), new TextPart("ONE GUN FOR BOTH", Grey) };
             waitRests.Clear();
             foreach (string id in pickOptions)
                 if (pickCooldown.ContainsKey(id))
@@ -309,10 +309,10 @@ namespace WolfArena.UI.Hud
         {
             Color white = Color.white;
             if (own)
-                return new[] { new TextPart("PICK YOUR GUN FOR ", white), new TextPart("ROUND " + GV.Str((long)r), HudDraw.YELLOW) };
+                return new[] { new TextPart("PICK YOUR GUN FOR ", white), new TextPart("ROUND " + GV.Str((long)r), UiKit.ACCENT_LINE) };
             if (last <= 0)
                 return new[] { new TextPart("PICK YOUR GUN", white) };
-            return new[] { new TextPart("PICK FOR ", white), new TextPart(RoundRules.PickSpan(r, last), HudDraw.YELLOW) };
+            return new[] { new TextPart("PICK FOR ", white), new TextPart(RoundRules.PickSpan(r, last), UiKit.ACCENT_LINE) };
         }
 
         /// finish_pick: on_pick once, with the current choice, and the panel closes.
@@ -684,7 +684,7 @@ namespace WolfArena.UI.Hud
                 DrawStrip(ci, a, u);
             // "| GUN", who uses it, and at the right end what the chosen one is for and how many hits it needs
             double ly = r.y + 0.11 * u + StripH();
-            ci.DrawRect(new Rect((float)(r.x + 0.025 * u), (float)(ly - 0.014 * u), (float)(0.007 * u), (float)(0.028 * u)), A(HudDraw.YELLOW, a));
+            ci.DrawRect(new Rect((float)(r.x + 0.025 * u), (float)(ly - 0.014 * u), (float)(0.007 * u), (float)(0.028 * u)), A(UiKit.ACCENT_LINE, a));
             double lw = HudDraw.Text(ci, "GUN", new Vector2((float)(r.x + 0.045 * u), (float)ly), (int)(0.03 * u), W(a), 0, 0, "bold");
             TextPart[] use = OwnPicks ? OwnPick : BothUse;
             double ux = r.x + 0.07 * u + lw;
@@ -714,7 +714,7 @@ namespace WolfArena.UI.Hud
             HudDraw.Ring(ci, cc, cr, W(0.18 * a), 3.0);
             double shown = RingSeconds();
             bool urgent = shown <= 3.0;
-            HudDraw.Ring(ci, cc, cr, A(urgent ? HudDraw.RED : HudDraw.YELLOW, a), 3.0, GMath.Clampf(shown / pickTotal, 0.0, 1.0));
+            HudDraw.Ring(ci, cc, cr, A(urgent ? HudDraw.RED : UiKit.ACCENT_LINE, a), 3.0, GMath.Clampf(shown / pickTotal, 0.0, 1.0));
             HudDraw.Text(ci, HUD.Num((int)Math.Max(GMath.Ceili(shown - 0.001), 0L)), cc, (int)(0.034 * u), urgent ? A(HudDraw.RED, a) : W(a), 1,
                 0, "number");
         }
@@ -801,9 +801,9 @@ namespace WolfArena.UI.Hud
                 DrawResting(ci, r, rest, a, u);
             if (sel)
             {
-                HudDraw.CutEdge(ci, r, CARD_CUT * u, A(HudDraw.YELLOW, a), Math.Max(2.0, 0.004 * u));
+                HudDraw.CutEdge(ci, r, CARD_CUT * u, A(UiKit.ACCENT_LINE, a), Math.Max(2.0, 0.004 * u));
                 var tcen = new Vector2((float)(r.xMax - 0.024 * u), (float)(r.y + 0.024 * u));
-                HudDraw.Disk(ci, tcen, 0.017 * u, A(HudDraw.YELLOW, a));
+                HudDraw.Disk(ci, tcen, 0.017 * u, A(UiKit.ACCENT_LINE, a));
                 HudDraw.Icon(ci, HudDraw.Tex("v_tick"), tcen, new Vector2((float)(0.022 * u), (float)(0.022 * u)), A(UiKit.INK, a));
             }
         }
@@ -833,7 +833,7 @@ namespace WolfArena.UI.Hud
             // (a darker bar holds the strip; a mark and "Rounds" at its left end)
             var bar = new Rect((float)(pr.x + 0.012 * u), (float)(cy - sh * 0.42), (float)(pr.width - 0.024 * u), (float)(sh * 0.84));
             ci.DrawRect(bar, new Color(0f, 0f, 0f, (float)(0.42 * a)));
-            ci.DrawRect(new Rect((float)(bar.x + 0.008 * u), (float)(cy - 0.013 * u), (float)(0.004 * u), (float)(0.026 * u)), A(HudDraw.YELLOW, a));
+            ci.DrawRect(new Rect((float)(bar.x + 0.008 * u), (float)(cy - 0.013 * u), (float)(0.004 * u), (float)(0.026 * u)), A(UiKit.ACCENT_LINE, a));
             HudDraw.Text(ci, "Rounds", new Vector2((float)(pr.x + 0.034 * u), (float)cy), (int)(0.027 * u), W(0.92 * a), 0, 0, "semi");
             double dr = 0.022 * u;
             long first = RoundRules.PickRoundOf(pickRound);
@@ -846,7 +846,7 @@ namespace WolfArena.UI.Hud
                     col = UiColor.Darkened(col, 0.45f);
                 HudDraw.Disk(ci, c, dr, A(col, a));
                 if (rr == first || rr == first + 1)
-                    HudDraw.Ring(ci, c, dr + 0.006 * u, A(HudDraw.YELLOW, a), Math.Max(2.0, 0.004 * u));
+                    HudDraw.Ring(ci, c, dr + 0.006 * u, A(UiKit.ACCENT_LINE, a), Math.Max(2.0, 0.004 * u));
                 HudDraw.Text(ci, HUD.Num(rr), c, (int)(0.024 * u), W(a), 1, 0, "number");
             }
             double nx = StripDisc(pickStrip.Count).x + 0.05 * u;
@@ -897,7 +897,7 @@ namespace WolfArena.UI.Hud
                 double ew = HudDraw.TextWidth(ci, chipEffects[i], cfs, "semi");
                 var box = new Rect((float)x, (float)(at.y - ch * 0.5), (float)(nw + ew + (pad * 2.0 + sep) * k), (float)ch);
                 ci.DrawRect(box, W(0.07 * a));
-                ci.DrawRect(new Rect(box.position, new Vector2((float)Math.Max(2.0, 0.004 * u), (float)ch)), A(HudDraw.YELLOW, 0.9 * a));
+                ci.DrawRect(new Rect(box.position, new Vector2((float)Math.Max(2.0, 0.004 * u), (float)ch)), A(UiKit.ACCENT_LINE, 0.9 * a));
                 HudDraw.Text(ci, chipNames[i], new Vector2((float)(x + pad * k), at.y), cfs, W(a), 0, 0, "bold");
                 HudDraw.Text(ci, chipEffects[i], new Vector2((float)(x + pad * k + nw + sep * k), at.y), cfs, grey, 0, 0, "semi");
                 x = box.xMax + gap;
@@ -938,7 +938,7 @@ namespace WolfArena.UI.Hud
             int arrow = mag.IndexOf(" -> ", StringComparison.Ordinal);
             magParts = arrow < 0
                 ? new[] { new TextPart(mag, Color.white) }
-                : new[] { new TextPart(mag.Substring(0, arrow), Grey), new TextPart("  ->  ", Grey), new TextPart(mag.Substring(arrow + 4), HudDraw.YELLOW) };
+                : new[] { new TextPart(mag.Substring(0, arrow), Grey), new TextPart("  ->  ", Grey), new TextPart(mag.Substring(arrow + 4), UiKit.ACCENT_LINE) };
             chipNames.Clear();
             chipEffects.Clear();
             foreach (object att in HudKit.Attach(id))
@@ -1000,7 +1000,7 @@ namespace WolfArena.UI.Hud
             rightParts = new[]
             {
                 new TextPart("ROUND " + GV.Str((long)round) + "   ·   FIRST TO ", new Color(1f, 1f, 1f, 0.85f)),
-                new TextPart(GV.Str((long)goal), HudDraw.YELLOW),
+                new TextPart(GV.Str((long)goal), UiKit.ACCENT_LINE),
             };
         }
 
@@ -1016,7 +1016,7 @@ namespace WolfArena.UI.Hud
             // The header: the title on the left, the round and the goal on the right; on a narrow board the mode
             // name goes first, then the title shrinks, so the two never run into each other.
             double hy = r.y + 0.045 * u;
-            ci.DrawRect(new Rect((float)(r.x + 0.03 * u), (float)(hy - 0.016 * u), (float)(0.007 * u), (float)(0.032 * u)), A(HudDraw.YELLOW, a));
+            ci.DrawRect(new Rect((float)(r.x + 0.03 * u), (float)(hy - 0.016 * u), (float)(0.007 * u), (float)(0.032 * u)), A(UiKit.ACCENT_LINE, a));
             int rfs = (int)(0.026 * u);
             double rightW = HudDraw.PartsWidth(ci, rightParts, rfs, "semi");
             double rightX = r.xMax - 0.1 * u;
@@ -1143,7 +1143,7 @@ namespace WolfArena.UI.Hud
                     double nw = HudDraw.TextWidth(ci, row.NameUpper, nfs, "bold");
                     if (nw > nameW - 0.05 * u)
                         nfs = Math.Max(9, (int)(nfs * (nameW - 0.05 * u) / nw));
-                    Color nameCol = row.Me ? HudDraw.YELLOW : Color.white;
+                    Color nameCol = row.Me ? UiKit.ACCENT_LINE : Color.white;
                     HudDraw.Text(ci, row.NameUpper, new Vector2((float)(x0 + 0.025 * u), cy), nfs, A(nameCol, (gone ? 0.55 : 1.0) * a), 0, 0, "bold");
                     Color stCol = row.Status == "up" ? HudDraw.HEAL_GREEN
                         : row.Status == "knocked" ? HUD.KNOCK_RED

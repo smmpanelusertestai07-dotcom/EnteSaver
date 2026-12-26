@@ -412,7 +412,8 @@ namespace WolfArena.UI.Tests
             Assert.That(hitKeys, Is.EquivalentTo(REMOVED_V12), "HIT FEEDBACK's settings: damage_numbers and the enemy outline's switch are INFORMATION's, the rest go");
             AssertInts(SettingsPanel.PREVIEW_TABS, Without(c["PREVIEW_TABS"], (double)HIT_FEEDBACK_PAGE), "PREVIEW_TABS");
             AssertStrings(SettingsPanel.SCENE_KEYS, Without(c["SCENE_KEYS"], "enemy_outline", "outline_color"), "SCENE_KEYS");
-            AssertStrings(SettingsPanel.NOT_SHOWN, c["NOT_SHOWN"], "NOT_SHOWN");
+            // (and one that only this game has: the big map's landing chosen last, which its own page asks for)
+            AssertStrings(SettingsPanel.NOT_SHOWN, new List<object>(Golden.List(c["NOT_SHOWN"])) { "bay_landing" }, "NOT_SHOWN");
             AssertStrings(SettingsPanel.GRAPHICS_CHOICES, c["GRAPHICS_CHOICES"], "GRAPHICS_CHOICES");
             AssertStrings(SettingsPanel.MINIMAP_NAMES, c["MINIMAP_NAMES"], "MINIMAP_NAMES");
             AssertStrings(SettingsPanel.MINIMAP_NOTES, c["MINIMAP_NOTES"], "MINIMAP_NOTES");
@@ -654,7 +655,7 @@ namespace WolfArena.UI.Tests
         }
 
         /// <summary>A golden page as this game writes it: its words (WORDS), CHOICE_LETTERS in every switch, each field at least as
-        /// wide as its word, and HELP_LETTERS in the grey help lines (Godot's: 14 to 17 and 15).</summary>
+        /// wide as its word, no letters under 17 on MIC TEST's START, and HELP_LETTERS in the grey help lines (Godot's: 14 to 17 and 15).</summary>
         static Dictionary<string, object> Readable(Dictionary<string, object> golden)
         {
             const string Size = "theme_override_font_sizes/font_size";
@@ -673,6 +674,8 @@ namespace WolfArena.UI.Tests
                         double word = UiKit.StringWidth("bold", (string)props["text"], SettingsPanel.CHOICE_LETTERS) + 22f;
                         props["custom_minimum_size"] = new List<object> { Math.Max(96.0, word), (double)UiKit.TOUCH_MIN };
                     }
+                    else if (n.TryGetValue("name", out var button) && (string)button == "MicTestButton")
+                        props[Size] = (double)SmalluiGolden.LEAST;
                     else if (n.TryGetValue("name", out var who) && (string)who == "Preview" && props.ContainsKey("offset_right"))
                         ShortPane(n, props);
                     else if (props.ContainsKey("autowrap_mode") && props.TryGetValue(Size, out var small) && Golden.I(small) == 15)
@@ -1757,7 +1760,7 @@ namespace WolfArena.UI.Tests
                 Assert.That(calls[4]["text"], Is.EqualTo(text), what);
                 Assert.That(calls[4]["font_size"], Is.EqualTo(17), what);
                 Assert.That(calls[4]["modulate"], Is.EqualTo(UiKit.BAD), what + ": in the error colour");
-                Assert.That(calls[4]["pos"], Is.EqualTo(new Vector2(0f, 18f + 12f + (9f - 3f) * 0.5f)), what + ": left, under the meter");
+                Assert.That(calls[4]["pos"], Is.EqualTo(new Vector2(0f, 18f + 12f + 17f * (0.75f - 0.25f) * 0.5f)), what + ": left, under the meter");
                 Assert.That(calls[3]["size"], Is.EqualTo(2), what + ": outlined");
             }
             var none = Draw(null, "");

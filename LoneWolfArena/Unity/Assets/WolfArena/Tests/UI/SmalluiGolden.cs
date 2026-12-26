@@ -94,6 +94,9 @@ namespace WolfArena.UI.Tests
             /// <summary>Whether Godot drew a text of that kind and size.</summary>
             public bool Drew(string kind, int size) => byKind.TryGetValue(kind, out var sizes) && Golden.Obj(sizes).ContainsKey(N(size));
 
+            /// <summary>... and that text itself.</summary>
+            public bool Measured(string kind, string text, int size) => Drew(kind, size) && Golden.Obj(At(kind, size)["widths"]).ContainsKey(text);
+
             Dictionary<string, object> At(string kind, int size)
             {
                 if (byKind.TryGetValue(kind, out var sizes) && Golden.Obj(sizes).TryGetValue(N(size), out var m))
@@ -112,6 +115,28 @@ namespace WolfArena.UI.Tests
             public float Ascent(string fontKind, int fontSize) => Golden.F(At(fontKind, fontSize)["ascent"]);
 
             public float Descent(string fontKind, int fontSize) => Golden.F(At(fontKind, fontSize)["descent"]);
+        }
+
+        /// <summary>No word of ours has letters under 17 units; he has some of 13 to 16.</summary>
+        public const int LEAST = 17;
+
+        /// <summary>His word `call` in our letters, where he has it: its left end (`end` 0), its middle (1) or its right end (2) and the middle of
+        /// its line stay where they are, `down` units lower when ours stands lower; `says`: our words, where larger letters are cut sooner
+        /// (null: his). A word of 17 and more stays as it is. Changes `call`.</summary>
+        public static void InOurLetters(Dictionary<string, object> call, ITextMetrics his, ITextMetrics ours, int end, float down = 0f, string says = null)
+        {
+            int size = Golden.I(call["font_size"]);
+            if (size >= LEAST)
+                return;
+            string kind = (string)Golden.Obj(call["font"])["font"], text = (string)call["text"];
+            says = says ?? text;
+            Vector2 at = CanvasGolden.V(call["pos"]);
+            float Low(ITextMetrics m, int s) => (m.Ascent(kind, s) - m.Descent(kind, s)) * 0.5f;
+            at.x += (his.StringWidth(kind, text, size) - ours.StringWidth(kind, says, LEAST)) * 0.5f * end;
+            at.y += Low(ours, LEAST) - Low(his, size) + down;
+            call["pos"] = new List<object> { (double)at.x, (double)at.y };
+            call["font_size"] = (double)LEAST;
+            call["text"] = says;
         }
 
         /// <summary>A canvas that records the calls, measuring text as Godot did.</summary>

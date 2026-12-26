@@ -187,6 +187,7 @@ namespace WolfArena.UI
         {
             b.CustomMinimumSize = new Vector2(0f, b.CustomMinimumSize.y);
             Share(b, 1f);
+            UiLayout.SetSizeFlagsHorizontal(b, UiLayout.SIZE_EXPAND_FILL);      // (the row gives a child its share by this flag)
             b.AddThemeFontSizeOverride(20);
             b.AddThemeConstantOverride("icon_max_width", 22);
             b.AddThemeConstantOverride("h_separation", 8);

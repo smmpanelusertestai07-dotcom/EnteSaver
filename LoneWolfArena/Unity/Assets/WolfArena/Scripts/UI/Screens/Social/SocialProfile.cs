@@ -379,8 +379,10 @@ namespace WolfArena.UI
             st.BorderColor = UiKit.ACCENT;
             plate.AddThemeStyleboxOverride("panel", st);
             UiLayout.SetSizeFlagsHorizontal(plate, UiLayout.SIZE_EXPAND_FILL);
-            UiLayout.SetCustomMinimumSize(plate, new Vector2(wide, 92f));
-            var v = SocialKit.VBox(-6);
+            // (a third of the list each, whatever its number says; the list is a little narrower than the words' room)
+            plate.style.flexBasis = 0f;
+            UiLayout.SetCustomMinimumSize(plate, new Vector2(0f, 92f));
+            var v = SocialKit.VBox(0);
             v.Alignment = UiBox.AlignmentMode.Center;
             plate.Add(v);
             var val = UiKit.Label(value, FitSize(value, "number", 44, 24, wide - 12f), value == "-" ? UiKit.TEXT_DIM : UiKit.TEXT, "number");

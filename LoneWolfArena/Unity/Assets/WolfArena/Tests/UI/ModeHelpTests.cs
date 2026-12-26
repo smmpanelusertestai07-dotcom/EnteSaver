@@ -225,6 +225,8 @@ namespace WolfArena.UI.Tests
                 ModeHelp.DrawPicture(rec, size, kind);
                 var his = Golden.List(c["calls"]);
                 OurLook.Discs(his);
+                // (his ground of a picture, not a small button's disc, which only has the same three numbers: OurLook made it that)
+                Golden.Obj(his[0])["color"] = new List<object> { 0.06, 0.065, 0.075, 0.96 };
                 if (kind == "duel")
                 {
                     // (between VS and YOU stand his two score boxes, "OBJECTIVE: 5" and ten dots, and our strip: the test below)

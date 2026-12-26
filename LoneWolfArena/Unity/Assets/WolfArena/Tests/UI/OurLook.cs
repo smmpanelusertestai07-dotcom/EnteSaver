@@ -127,7 +127,7 @@ namespace WolfArena.UI.Tests
         public static readonly Dictionary<string, (Color his, Color ours)> Hud = new Dictionary<string, (Color, Color)>(StringComparer.Ordinal)
         {
             // the round buttons' discs: black, and as dense as they have to be in linear light to look as dark as his
-            { "FIRE_BG", (new Color(0.09f, 0.071f, 0.051f, 0.92f), new Color(0f, 0f, 0f, 0.87f)) },
+            { "FIRE_BG", (new Color(0.09f, 0.071f, 0.051f, 0.92f), new Color(0f, 0f, 0f, 0.83f)) },
             { "BTN_BG", (new Color(0.075f, 0.08f, 0.09f, 0.44f), new Color(0f, 0f, 0f, 0.58f)) },
             { "SMALL_BG", (new Color(0.06f, 0.065f, 0.075f, 0.46f), new Color(0f, 0f, 0f, 0.58f)) },
             // danger and warnings
@@ -156,7 +156,8 @@ namespace WolfArena.UI.Tests
         }
 
         /// <summary>The round buttons of a golden picture (drawn with HudDraw.Button's own fill) on today's one flat disc: of the two layers of
-        /// the first game's BTN_BG (HudDraw.TwoToneAlphas) the outer one becomes ours, the inner one goes. Changes `calls`.</summary>
+        /// the first game's BTN_BG (HudDraw.TwoToneAlphas) the outer one becomes ours, the inner one goes. OfHud may have been here: then they
+        /// have our colour already, with his two alphas. Changes `calls`.</summary>
         public static void Discs(List<object> calls)
         {
             (Color his, Color ours) = Hud["BTN_BG"];
@@ -167,7 +168,8 @@ namespace WolfArena.UI.Tests
                 if ((string)c["op"] != "draw_circle")
                     continue;
                 var l = (List<object>)c["color"];
-                if (Mathf.Abs((float)(double)l[0] - his.r) > EPS || Mathf.Abs((float)(double)l[1] - his.g) > EPS || Mathf.Abs((float)(double)l[2] - his.b) > EPS)
+                bool Is(Color col) => Mathf.Abs((float)(double)l[0] - col.r) <= EPS && Mathf.Abs((float)(double)l[1] - col.g) <= EPS && Mathf.Abs((float)(double)l[2] - col.b) <= EPS;
+                if (!Is(his) && !Is(ours))
                     continue;
                 if (Mathf.Abs((float)(double)l[3] - was.y) < 0.002f) calls.RemoveAt(i);
                 else if (Mathf.Abs((float)(double)l[3] - was.x) < 0.002f) Set(l, ours);

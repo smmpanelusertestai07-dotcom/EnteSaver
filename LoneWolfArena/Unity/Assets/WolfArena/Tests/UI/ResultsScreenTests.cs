@@ -470,7 +470,7 @@ namespace WolfArena.UI.Tests
             r["today"] = Today(before, have, 5L);
             game.LastResult = r;
             var s = Open(r);
-            for (int i = 0; i < 40; i++)
+            for (int i = 0; i < 60; i++)            // (a win gives its hero the page first: ResultsTimes.WIN_LEAD)
             {
                 clock.Ms += 50;
                 s.Process(0.05);

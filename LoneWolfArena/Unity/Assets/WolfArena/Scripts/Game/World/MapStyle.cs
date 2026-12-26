@@ -62,6 +62,9 @@ namespace WolfArena.Game.World
         public Color Floor;
         /// The walls in two tones: the lower part to a man's height, the upper part and the flat sheets over the doors.
         public Color WallLower, WallUpper, Header;
+        /// The lower part at the second start: brick, lighter than a brick container by what the wall's dirt takes (as WallLower is
+        /// lighter than a green one), so that a man before it is seen as well as before the others.
+        public Color WallFar;
         public Color Truss, Purlin;
         /// The columns, the doors' rails and the walls' ironwork; the windows' frames; the dark iron of the containers, the
         /// forklift and the tank; the plates one walks up the ramps on.
@@ -169,6 +172,7 @@ namespace WolfArena.Game.World
             Barrels = new[] { Hex("6e787c"), Hex("96685a"), Hex("a89e88"), Hex("6e787c"), Hex("5f7466") },
             Floor = new Color(0.74f, 0.73f, 0.71f),
             WallLower = Hex("728777"),
+            WallFar = Hex("9d6d5e"),
             WallUpper = Hex("b5ab95"),
             Header = Hex("b5ab95"),
             Truss = Hex("6e5a4c"),

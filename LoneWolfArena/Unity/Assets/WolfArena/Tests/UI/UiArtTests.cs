@@ -92,6 +92,7 @@ namespace WolfArena.UI.Tests
             ["Resources/Art/UI/mode_lonewolf.jpg"] = "two of them aiming at each other in that hall (duel.jpg, small)",
             ["Resources/Art/UI/banners/banner_3.png"] = "in our own teal, not yellow (Tools/look/make_look.py)",
             ["Resources/Art/UI/banners/banner_5.png"] = "the same",
+            ["Resources/Boot/boot_splash.png"] = "the same sign on the pages' ink, one ground from the icon to the first page (Tools/ported_from/core.txt)",
             ["Resources/Art/Hud/v_fire.png"] = "FIRE's own sign, a rifle round with two pale sparks (Tools/look/make_look.py)",
             ["Resources/Art/Textures/muzzle_flash.png"] = "four single flashes of our own (Tools/art/make_pictures.py)",
             ["Resources/Art/Textures/hazard_stripes.png"] = "river gauge boards for the stripes (Tools/art/make_pictures.py)",

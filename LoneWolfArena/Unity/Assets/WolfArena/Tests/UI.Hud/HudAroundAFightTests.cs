@@ -80,20 +80,49 @@ namespace WolfArena.UI.Hud.Tests
                     fight.Next();
                 s.Game.Settings["left_fire"] = 0L;              // (always there, not only while aiming)
                 s.Game.Settings["freelook_button"] = true;      // (off until the player turns it on)
+                s.Player.ReloadingNow = false;                  // (the fight is in a reload now, and a button that is on is yellow already)
+                s.Player.ReloadNow = 0f;
+                s.Player.AmmoNow = 12;
                 s.Arena.PracticeNow = true;                     // (CHANGE GUN is there at the target dummy only)
                 Painted(s.Hud);
                 Assert.That(Painted(s.Hud), Is.Empty, "nothing changed");
+                string LetGo(string id)
+                {
+                    s.Fingers.Up(3);
+                    s.Hud.PollTouches(fight.Space);
+                    return string.Join(" | ", Painted(s.Hud, 1f));
+                }
                 foreach (string id in HUD.BUTTONS)
                 {
                     GVec2 at = HudLayout.Center((GDict)s.Hud.Layout[id], new GVec2(s.Hud.Size.x, s.Hud.Size.y));
                     s.Fingers.Down(3, fight.Space.ToScreen(new Vector2(at.x, at.y)));
                     s.Hud.PollTouches(fight.Space);
                     Assert.That(Painted(s.Hud, 0.05f), Does.Contain("Hud " + id), id + ": pressed (it lights up; FIRE grows)");
-                    s.Fingers.Up(3);
-                    s.Hud.PollTouches(fight.Space);
-                    Assert.That(Painted(s.Hud, 1f), Does.Contain("Hud " + id), id + ": let go");
+                    if (Yellow(s.Hud, id) && TurnsOn(id))
+                    {
+                        // (what he is in now is yellow as well as what is under the thumb: nothing to paint until the next press ends it)
+                        Assert.That(LetGo(id), Is.Empty, id + ": on, it stays as it is");
+                        Assert.That(Yellow(s.Hud, id), Is.True, id + ": on");
+                        s.Fingers.Down(3, fight.Space.ToScreen(new Vector2(at.x, at.y)));
+                        s.Hud.PollTouches(fight.Space);
+                        Painted(s.Hud, 0.05f);
+                    }
+                    Assert.That((" | " + LetGo(id) + " | "), Does.Contain(" | Hud " + id + " | "), id + ": let go");
+                    Assert.That(Yellow(s.Hud, id), Is.False, id + ": off");
                 }
             }
+        }
+
+        /// A press turns it on and the next one off.
+        static bool TurnsOn(string id) => id == "crouch" || id == "prone" || id == "sprint";
+
+        /// Whether the button's sign is yellow.
+        static bool Yellow(HUD hud, string id)
+        {
+            Canvas2D of = HudRedrawTests.Canvases(hud).First(c => c.name == "Hud " + id);
+            var rec = new RecordingCanvas(of.Metrics) { Size = hud.Size };
+            of.DrawTo(rec);
+            return rec.Calls.Exists(c => c.Op == "draw_texture_rect" && Mathf.Abs(((Color)c["modulate"]).b - HudDraw.ON_INK.b) < 0.01f);
         }
 
         /// What each canvas of the HUD draws now, in their order.

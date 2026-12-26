@@ -239,7 +239,42 @@ namespace WolfArena.UI.Hud.Tests
             }
         }
 
-        /// Pushed past the ring in a crouch the stick keeps the run ready, but he only walks: RUN is lit once he stands.
+        /// Pushed past the ring in a crouch the stick keeps the run ready, but he only walks: RUN is lit and the arc is at the stick once he
+        /// stands. Without RUN's button (run mode DRAG) the same goes for the sign above the stick.
+        [Test]
+        public void NothingSaysThatHeRunsWhileHeCrouchesOrLies([Values(HudPlayer.CROUCH, HudPlayer.PRONE)] int stance)
+        {
+            double r = HudLayout.Radius((GDict)hud.Layout["joystick"], Vs);
+            // (the arcs round the stick's middle, and those round the sign's 1.32 of its radius above it)
+            int Arcs(double radius, double above)
+            {
+                var canvas = new RecordingCanvas();
+                hud.DrawOn(canvas);
+                Vector2 c = hud.StickCenter - new Vector2(0f, (float)(above * r));
+                return canvas.Calls.Count(x => x.Op == "draw_arc" && (Vector2.Distance((Vector2)x["center"], c) < 0.1f)
+                    && Mathf.Abs((float)x["radius"] - (float)(radius * r)) < 0.1f);
+            }
+
+            foreach (long mode in new[] { 2L, 1L })
+            {
+                game.Settings["run_mode"] = mode;
+                player.StanceNow = stance;
+                Down(0, new Vector2(200f, 500f));
+                Frame();
+                Move(0, new Vector2(200f, 500f - (float)r * 1.3f));
+                for (int i = 0; i < 4; i++)
+                    Frame(0.05f);
+                Assert.That(hud.SprintLocked, Is.True, "ready");
+                Assert.That((Arcs(HUD.STICK_RUN, 0.0), Arcs(0.24, 1.32)), Is.EqualTo((0, 0)), "run mode " + mode + ": he only walks");
+                player.StanceNow = HudPlayer.STAND;
+                Frame(0.05f);
+                Assert.That((Arcs(HUD.STICK_RUN, 0.0), Arcs(0.24, 1.32)), Is.EqualTo((1, mode == 1L ? 1 : 0)), "run mode " + mode + ": he stands and runs");
+                source.Up(0);
+                Frame();
+            }
+        }
+
+        /// (the glyph of RUN's own button)
         [Test]
         public void RunIsNotLitWhileHeCrouches()
         {

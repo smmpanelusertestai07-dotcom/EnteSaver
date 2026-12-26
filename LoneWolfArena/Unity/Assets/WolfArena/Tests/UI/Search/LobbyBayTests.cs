@@ -41,6 +41,10 @@ namespace WolfArena.UI.Tests
             flow = new FakeSceneFlow();
             Services.Register<ISceneFlow>(flow);
             game = SearchGame.Make();
+            foreach (var pair in GameState.DEFAULT_SETTINGS)        // (a mode that is chosen is saved with all of them)
+                game.Settings[pair.Key] = pair.Value;
+            foreach (var pair in GameState.FIXED_SETTINGS)
+                game.Settings[pair.Key] = pair.Value;
             game.Profile["name_set"] = true;
             Services.Register(game);
             api = new ServerApi(null, new FakeClock(), new FakeFiles(), null, new FakeLog());

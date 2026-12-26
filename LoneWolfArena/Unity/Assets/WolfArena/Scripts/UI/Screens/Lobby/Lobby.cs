@@ -119,7 +119,7 @@ namespace WolfArena.UI
 
         double gateT;
         bool firstFrame = true;
-        float modeCardOpacity = 1f;
+        float modeCardOpacity = float.NaN;                  // (not said yet)
         string noticeKind = "", noticeText = "";
         (long deposit, long win, bool known, bool full, int account) walletsSeen = (-2L, -2L, false, false, -1);
         bool fullDue = true;        // PillFx._on_full is due: the first frame, or the server just turned full
