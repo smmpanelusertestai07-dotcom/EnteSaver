@@ -2,10 +2,11 @@
 // place, carts, stalls, boats, sacks, and the palms, reeds and rice round them. BayWorld builds the ground and the houses and leaves
 // out the shapes that have a finished form here.
 // HOW IT STAYS LIGHT. Every thing has three forms. At hand its whole form, from a small stock of renderers that move to the nearest
-// things; from there its far form, all things of a cell drawn as one; beyond that a few cards, all of the map drawn as one with the
-// far forms of the plants. The corners know the middle of their own thing, so the picture chip itself leaves out what another form
-// shows (BayProps.shader, _BayEye), and four times a second is enough for the rest. LOW has no whole forms: there the stock shows the
-// far forms of the nearest things and the cards begin right behind them.
+// things; from there its far form, all things of a cell drawn as one; beyond that a few cards, a quarter of the map drawn as one with
+// the far forms of the plants. What is as small as grass (reeds, stones) has one form, drawn by fields, and ends where the grass ends.
+// The corners know the middle of their own thing, so the picture chip itself leaves out what another form shows (BayProps.shader,
+// _BayEye), and four times a second is enough for the rest. LOW has no whole forms: there the stock shows the far forms of the
+// nearest things and the cards begin right behind them.
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
@@ -25,10 +26,10 @@ namespace WolfArena.Game.Bay
         public static readonly float[] HAND = { 24f, 13f, 19f, 27f };         // the form at hand: on LOW the far one, else the whole one
         public static readonly float[] CARD = { 0f, 42f, 56f, 74f };          // from here on its cards (LOW: where the form at hand ends)
         public static readonly float[] PLANT = { 0f, 17f, 25f, 36f };         // the whole form of a palm or a tree
-        public static readonly float[] SMALL = { 40f, 55f, 75f, 100f };       // rice, reeds, grass and lotus: nothing beyond
+        public static readonly float[] SMALL = { 40f, 55f, 75f, 100f };       // rice, reeds, grass, lotus and stones: nothing beyond
 
         public const int STOCK = 24;                                         // forms at hand at the same time
-        const float CELL = 50f, FIELD = 80f, ALL = 1000f;                    // what stands side by side is drawn as one, m: things, small plants, what is far away
+        const float CELL = 50f, FIELD = 80f, QUARTER = 200f, ALL = 1000f;    // what stands side by side is drawn as one, m: things, small plants, what is far away, landmarks
         const float SPAN = 64f, WIDE = 210f;                                 // a mesh's corners are kept as parts of this, m: a cell, the whole map
 
         /// <summary>One corner, twenty bytes: the place (and how far the wind moves it), the light side (and how much farther its
@@ -60,7 +61,7 @@ namespace WolfArena.Game.Bay
             public int Corners, Triangles;
         }
 
-        enum Set { ThingFar, Landmark, Wide, Plant, Grass }
+        enum Set { ThingFar, Landmark, Wide, Plant, Grass, Stone }
 
         struct Shown
         {
@@ -75,7 +76,7 @@ namespace WolfArena.Game.Bay
         readonly float[] reach;                      // by stand: 1 for a small thing, up to 4 for a landmark
         readonly List<Shown> shown = new List<Shown>();
         readonly List<UnityEngine.Object> made = new List<UnityEngine.Object>();
-        readonly List<int> things = new List<int>(); // the stands that are no plants
+        readonly List<int> things = new List<int>(); // the stands that have a form at hand
         readonly Mesh[,] hand;                       // by form (0 whole, 1 far) and thing, made when a level first shows it
         readonly MeshRenderer[] stock = new MeshRenderer[STOCK];
         readonly MeshFilter[] stockMesh = new MeshFilter[STOCK];
@@ -83,7 +84,7 @@ namespace WolfArena.Game.Bay
         readonly int[] slotOf;                       // by stand: its place in the stock, -1: none
         readonly int[] nearest = new int[STOCK + 1];
         readonly float[] nearestAt = new float[STOCK + 1];
-        Material far, landmark, wide, plant, small, handThing;
+        Material far, landmark, wide, plant, small, stone, handThing;
         GameObject root;
         int level = 2;
         float handTo;                                // how far the forms at hand reach this time
@@ -104,7 +105,7 @@ namespace WolfArena.Game.Bay
                 float size = Mathf.Max(Mathf.Max((t.MaxX - t.MinX) * s.SizeX, (t.MaxZ - t.MinZ) * s.SizeZ), (t.MaxY - t.MinY) * s.SizeY);
                 reach[i] = t.Plant ? 1f : Mathf.Clamp(size / 3.2f, 1f, 4f);
                 slotOf[i] = -1;
-                if (!t.Plant && here[i])
+                if (!t.Plant && here[i] && !OneForm(t))
                     things.Add(i);
             }
             Array.Fill(holds, -1);
@@ -158,7 +159,8 @@ namespace WolfArena.Game.Bay
             wide = Of("Bay far plants", true);
             plant = Of("Bay plants", true);
             small = Of("Bay grass", true);
-            var lots = new Dictionary<int, Lot>[5];
+            stone = Of("Bay stones", false);
+            var lots = new Dictionary<int, Lot>[6];
             for (int i = 0; i < lots.Length; i++)
                 lots[i] = new Dictionary<int, Lot>();
             void Add(Set set, int stand, float cell, in BayThingForm f)
@@ -176,19 +178,19 @@ namespace WolfArena.Game.Bay
                 if (!here[i])
                     continue;
                 BayThing t = List.Things[Stands.All[i].Thing];
-                if (!t.Plant && t.Afar.Triangles == 0)
+                if (OneForm(t))
+                    Add(t.Plant ? Set.Grass : Set.Stone, i, FIELD, t.Near);
+                else if (!t.Plant && t.Afar.Triangles == 0)
                     Add(Set.Landmark, i, ALL, t.Far);
                 else if (!t.Plant)
                 {
                     Add(Set.ThingFar, i, CELL, t.Far);
-                    Add(Set.Wide, i, ALL, t.Afar);
+                    Add(Set.Wide, i, QUARTER, t.Afar);
                 }
-                else if (t.Far.Triangles == t.Near.Triangles)
-                    Add(Set.Grass, i, FIELD, t.Near);
                 else
                 {
                     Add(Set.Plant, i, CELL, t.Near);
-                    Add(Set.Wide, i, ALL, t.Far);
+                    Add(Set.Wide, i, QUARTER, t.Far);
                 }
             }
             var corners = new NativeArray<Corner>(0, Allocator.Temp);
@@ -207,7 +209,9 @@ namespace WolfArena.Game.Bay
             ApplyQuality(level);
         }
 
-        BayThingForm Form(Set set, BayThing t) => set == Set.Wide ? (t.Plant ? t.Far : t.Afar) : set == Set.Plant || set == Set.Grass ? t.Near : t.Far;
+        // what is as small as grass
+        static bool OneForm(BayThing t) => t.Near.Triangles == t.Far.Triangles;
+        BayThingForm Form(Set set, BayThing t) => set == Set.Wide ? (t.Plant ? t.Far : t.Afar) : set == Set.Plant || set == Set.Grass || set == Set.Stone ? t.Near : t.Far;
 
         MeshRenderer Renderer(string name, Material m)
         {
@@ -236,7 +240,7 @@ namespace WolfArena.Game.Bay
                 y0 = Mathf.Min(y0, s.Y);
             }
             var at = new Vector3((x0 + x1) * 0.5f, y0, (z0 + z1) * 0.5f);
-            MeshRenderer r = Renderer(set + " " + key, set == Set.ThingFar ? far : set == Set.Landmark ? landmark : set == Set.Wide ? wide : set == Set.Plant ? plant : small);
+            MeshRenderer r = Renderer(set + " " + key, set == Set.ThingFar ? far : set == Set.Landmark ? landmark : set == Set.Wide ? wide : set == Set.Plant ? plant : set == Set.Stone ? stone : small);
             r.transform.localPosition = at;
             float span = set == Set.Landmark || set == Set.Wide ? WIDE : SPAN;
             r.transform.localScale = new Vector3(span, span, span);
@@ -342,6 +346,7 @@ namespace WolfArena.Game.Bay
             handThing.SetVector(RangeId, new Vector4(0f, 0f, none));
             plant.SetVector(RangeId, new Vector4(0f, 0f, tree));
             small.SetVector(RangeId, new Vector4(0f, 0f, SMALL[level]));
+            stone.SetVector(RangeId, new Vector4(0f, 0f, SMALL[level]));
             Reach(0f);
         }
 
@@ -388,7 +393,7 @@ namespace WolfArena.Game.Bay
             for (int i = 0; i < shown.Count; i++)
             {
                 Shown s = shown[i];
-                float end = s.Set == Set.ThingFar ? CARD[level] * s.Times : s.Set == Set.Plant ? PLANT[level] : s.Set == Set.Grass ? SMALL[level] : 1e6f;
+                float end = s.Set == Set.ThingFar ? CARD[level] * s.Times : s.Set == Set.Plant ? PLANT[level] : s.Set == Set.Grass || s.Set == Set.Stone ? SMALL[level] : 1e6f;
                 float dx = s.X - eye.x, dz = s.Z - eye.z, r = end + s.Reach;
                 bool on = end > 0f && dx * dx + dz * dz < r * r;
                 if (s.Renderer.enabled != on)

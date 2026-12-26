@@ -37,6 +37,24 @@ namespace WolfArena.Core.Rules.Bay.Tests
             Assert.AreEqual(-1, List().Find("nothing"));
         }
 
+        /// What stands by the hundred has one light form near and far: the app draws it by fields and only near by. With two forms its
+        /// far one would be drawn over the whole map, from everywhere.
+        [Test]
+        public void WhatIsAsSmallAsGrassHasOneForm()
+        {
+            var stands = Stands().All.GroupBy(s => s.Thing).ToDictionary(g => g.Key, g => g.Count());
+            for (int i = 0; i < List().Things.Length; i++)
+            {
+                BayThing t = List().Things[i];
+                bool one = t.Near.Triangles == t.Far.Triangles, little = t.Name == "reeds" || t.Name == "rice" || t.Name == "grass" || t.Name == "flowers" || t.Name == "lotus" || t.Name == "stone";
+                Assert.AreEqual(little, one, t.Name);
+                if (one)
+                    Assert.LessOrEqual(t.Near.Triangles, 24, t.Name);
+                else if (stands.TryGetValue(i, out int n))
+                    Assert.LessOrEqual(n * (t.Afar.Triangles > 0 ? t.Afar.Triangles : t.Far.Triangles), 6000, t.Name + ": what is seen from everywhere");
+            }
+        }
+
         [Test]
         public void EveryThingIsLightAndWhole()
         {

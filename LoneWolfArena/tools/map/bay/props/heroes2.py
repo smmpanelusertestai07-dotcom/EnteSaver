@@ -216,9 +216,10 @@ def water_pipe(name):
 
 
 def stone():
-    """a stone of the river's edge, a metre long and half as high; no two sides are alike, so that a turn makes another stone"""
+    """a stone of the river's edge, a metre long and half as high; no two sides are alike, so that a turn makes another stone. One form
+    near and far: the app draws it with the grass, up to where the grass ends"""
     t = Thing('stone', (128, 128), foot=.10, streak=0, moss=.75, wear=0, reach=.4)
-    for lod, line, n in (('n', [(.46, -.1), (.5, .14), (.35, .37), (0, .46)], 7), ('f', [(.48, -.1), (.42, .28), (0, .46)], 5)): t.lathe(line, n, 'concrete', 0x696E62, 'stone', lod, n)
+    t.lathe([(.48, -.1), (.44, .24), (0, .46)], 7, 'concrete', 0x696E62, 'stone', 'nf', 7)
     for f in t.F:
         for v in f['p']: a = math.atan2(v.y, v.x); k = 1 + .15 * math.cos(2 * a + .7) + .10 * math.cos(3 * a + 2.0); v.x, v.y, v.z = v.x * k, v.y * k * .8, v.z * (1 + .35 * v.x - .2 * v.y)
     return t

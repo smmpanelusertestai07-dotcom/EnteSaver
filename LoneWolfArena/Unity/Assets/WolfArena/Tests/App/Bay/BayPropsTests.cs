@@ -90,11 +90,12 @@ namespace WolfArena.App.Tests
         {
             Assert.LessOrEqual(BayProps.SMALL[0], 40f);
             props.ApplyQuality(0);
+            Assert.IsNotEmpty(root.GetComponentsInChildren<MeshRenderer>(true).Where(r => r.name.StartsWith("Stone")), "stones are drawn with the grass");
             foreach (BayPlace p in map.Places)
             {
                 var at = new Vector3(p.X, 9f, -p.Z);
                 props.Near(at);
-                foreach (MeshRenderer r in Drawn("Grass"))
+                foreach (MeshRenderer r in Drawn("Grass").Concat(Drawn("Stone")))
                     Assert.Less(Mathf.Sqrt(r.bounds.SqrDistance(new Vector3(at.x, r.bounds.center.y, at.z))), BayProps.SMALL[0] + 45f, p.Name);
             }
         }
@@ -109,6 +110,8 @@ namespace WolfArena.App.Tests
                 props.Near(at);
                 Vector4 Range(string kind) => root.GetComponentsInChildren<MeshRenderer>(true).First(r => r.name.StartsWith(kind)).sharedMaterial.GetVector("_Range");
                 Vector4 far = Range("ThingFar"), card = Range("Wide"), plant = Range("Plant"), landmark = Range("Landmark");
+                Assert.AreEqual(BayProps.SMALL[level], Range("Stone").z, "a stone ends where the grass ends");
+                Assert.AreEqual(BayProps.SMALL[level], Range("Grass").z);
                 Assert.That(far.x, Is.InRange(1f, BayProps.HAND[level]), "far forms begin where those at hand end");
                 Assert.AreEqual(level == 0 ? 0f : far.x, landmark.x);
                 Assert.AreEqual(far.z, card.x, "cards begin where the far forms end");
