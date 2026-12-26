@@ -1,8 +1,8 @@
 // What the CUPS page shows of a cup (CupsPage.cs), new in Unity (no Godot source; design/CUPS.txt): a cup's card in the list at
-// the left, its picture, how it goes, what it pays, its players or table, its tree, the player's own matches and the rules. All
-// of it is built when an answer of the server brought something new, never in a frame.
-// Node names: CupName, CupWhen, CupEntry, CupPlaces, CupMine (a card); CupPicture, CupTitle, CupFacts; CupLine, CupPay, CupPayRow,
-// CupPayIn; CupTeam, CupTeamCode, CupMate, CupMateName, CupMateCheck; CupRow, CupRowName, CupRowPoints; CupRound, CupNode (his own: CupNodeMine); CupResult; CupRule.
+// the left, its picture, what it pays, its players or table, its tree, the player's own matches and the rules. All of it is
+// built when an answer of the server brought something new, never in a frame.
+// Node names: CupName, CupWhen, CupEntry, CupTag (a card); CupPicture, CupTitle, CupFacts; CupFact, CupFactValue; CupPay, CupPayRow;
+// CupLine; CupTeam, CupTeamCode, CupMate, CupMateName, CupMateCheck; CupRow, CupRowName, CupRowPoints; CupRound, CupNode (his own: CupNodeMine); CupResult; CupRule.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -14,40 +14,38 @@ namespace WolfArena.UI
 {
     static class CupsDraw
     {
-        public const float CARD_H = 94f, PICTURE_H = 132f, FACT_H = 84f;
-        const float ROW_H = 40f, MY_ROW_H = 48f;
+        public const float CARD_H = 84f, PICTURE_H = 132f, FACT_H = 74f;
+        const float ROW_H = 40f, MY_ROW_H = 48f, PAY_ROW_H = 52f;
 
         internal static readonly string[] BR = { "br" };
 
         // ---------------------------------------------------------------- the list's cards
 
-        /// <summary>A cup in the list: its name, day and hour, what it costs, the places left and whether he is in it.</summary>
+        /// <summary>A cup in the list: its name and what it costs, its day and hour and one tag (CupsRules.TagText).</summary>
         public static UiButton Card(Lobby lobby, int i, CupCard c, bool chosen, long now)
         {
             UiButton b = lobby.DrawnButton("Cup_" + GStr.Format("%d", (long)i), (ci, btn) => DrawCard(ci, btn, chosen, c.Mine));
             b.CustomMinimumSize = new Vector2(0f, CARD_H);
             UiLayout.SetSizeFlagsHorizontal(b, UiLayout.SIZE_EXPAND_FILL);
-            b.Add(At(UiKit.Ellipsis(UiKit.Label(c.Name, 24, UiKit.TEXT, "heavy")), "CupName", 8f, 16f, 96f));
-            b.Add(At(UiKit.Ellipsis(UiKit.Label(CupsRules.WhenText(c.Start, now), 17, UiKit.TEXT, "semi")), "CupWhen", 38f, 16f, 96f));
-            b.Add(At(UiKit.Ellipsis(UiKit.Label(CupsRules.PlacesText(c), 15, UiKit.TEXT_DIM, "semi")), "CupPlaces", 63f, 16f, 130f));
+            b.Add(At(UiKit.Ellipsis(UiKit.Label(c.Name, 24, UiKit.TEXT, "heavy")), "CupName", 12f, 16f, 96f));
+            b.Add(At(UiKit.Ellipsis(UiKit.Label(CupsRules.WhenText(c.Start, now), 17, UiKit.TEXT, "semi")), "CupWhen", 47f, 16f, 150f));
             VisualElement entry = Entry(c, 20);
             entry.name = "CupEntry";
-            entry.style.position = Position.Absolute;
-            entry.style.top = 9f;
-            entry.style.right = 14f;
-            b.Add(entry);
-            string mine = CupsRules.MineText(c);
-            if (mine.Length != 0)
-            {
-                Label l = UiKit.Label(mine, 15, c.Next != null || (c.Phase == CupsRules.CHECK && !c.Checked) ? UiKit.GOLD : UiKit.ACCENT_LINE, "heavy");
-                l.name = "CupMine";
-                l.pickingMode = PickingMode.Ignore;
-                l.style.position = Position.Absolute;
-                l.style.top = 63f;
-                l.style.right = 14f;
-                b.Add(l);
-            }
+            Corner(b, entry, 13f);
+            bool his = c.Mine && c.Phase != CupsRules.OFF;
+            Label tag = UiKit.Label(CupsRules.TagText(c), 17, !his ? UiKit.TEXT_DIM : c.Next != null || (c.Phase == CupsRules.CHECK && !c.Checked) ? UiKit.GOLD : UiKit.ACCENT_LINE, "heavy");
+            tag.name = "CupTag";
+            tag.pickingMode = PickingMode.Ignore;
+            Corner(b, tag, 47f);
             return b;
+        }
+
+        static void Corner(VisualElement card, VisualElement e, float top)
+        {
+            e.style.position = Position.Absolute;
+            e.style.top = top;
+            e.style.right = 14f;
+            card.Add(e);
         }
 
         /// <summary>FREE, or a coin and the entry.</summary>
@@ -95,7 +93,7 @@ namespace WolfArena.UI
         // ---------------------------------------------------------------- the cup's head
 
         /// <summary>The game's own picture of a 1 against 1 with the cup's name and facts on it.</summary>
-        public static VisualElement Picture(CupCard c, long now)
+        public static VisualElement Picture(CupCard c)
         {
             var v = new VisualElement { name = "CupPicture", pickingMode = PickingMode.Ignore };
             UiLayout.SetCustomMinimumSize(v, new Vector2(0f, PICTURE_H));
@@ -111,12 +109,7 @@ namespace WolfArena.UI
             };
             v.Add(art);
             v.Add(OnPicture("CupTitle", c.Name, 36, "heavy", 28f));
-            v.Add(OnPicture("CupFacts", CupsRules.FactsText(c, now), 17, "semi", 9f));
-            VisualElement entry = Entry(c, 26);
-            entry.style.position = Position.Absolute;
-            entry.style.right = 18f;
-            entry.style.bottom = 18f;
-            v.Add(entry);
+            v.Add(OnPicture("CupFacts", CupsRules.FactsText(c), 17, "semi", 9f));
             return v;
         }
 
@@ -127,14 +120,14 @@ namespace WolfArena.UI
             l.pickingMode = PickingMode.Ignore;
             l.style.position = Position.Absolute;
             l.style.left = 18f;
-            l.style.right = 130f;
+            l.style.right = 18f;
             l.style.bottom = bottom;
             return l;
         }
 
-        // ---------------------------------------------------------------- the four facts, and the match he is called to
+        // ---------------------------------------------------------------- the facts, and the match he is called to
 
-        /// <summary>ENTRY, PRIZE, SEATS and STARTS side by side, before the cup begins.</summary>
+        /// <summary>ENTRY, PLACE 1 WINS, SEATS and STARTS side by side, before the cup begins.</summary>
         public static UiBox Facts(CupView v, long now)
         {
             var row = new UiBox(false) { name = "CupFactRow", pickingMode = PickingMode.Ignore };
@@ -149,15 +142,12 @@ namespace WolfArena.UI
                 var col = new UiBox(true) { pickingMode = PickingMode.Ignore };
                 col.Separation = 0;
                 box.AddChild(col);
-                col.AddChild(Quiet(f.Label, 16));
-                VisualElement value = f.Mark == 1 ? CoinsDraw.CoinLine(f.Value, 30, UiKit.TEXT) : f.Mark == 2 ? CoinsDraw.GemLine(f.Value, 30, UiKit.TEXT)
-                    : (VisualElement)UiKit.Ellipsis(UiKit.Label(f.Value, 30, UiKit.TEXT, "heavy"));
+                col.AddChild(UiKit.Ellipsis(Quiet(f.Label, 17)));
+                VisualElement value = f.Mark == 1 ? CoinsDraw.CoinLine(f.Value, 34, UiKit.TEXT) : f.Mark == 2 ? CoinsDraw.GemLine(f.Value, 34, UiKit.TEXT)
+                    : (VisualElement)UiKit.Ellipsis(UiKit.Label(f.Value, 34, UiKit.TEXT, "heavy"));
                 value.name = "CupFactValue";
                 value.pickingMode = PickingMode.Ignore;
                 col.AddChild(value);
-                Label sub = UiKit.Ellipsis(Quiet(f.Sub, 14, "semi"));
-                sub.name = "CupFactSub";
-                col.AddChild(sub);
                 row.AddChild(Wide(box));
             }
             return row;
@@ -215,7 +205,7 @@ namespace WolfArena.UI
 
         // ---------------------------------------------------------------- lines
 
-        /// <summary>One line of HOW IT GOES or of the rules (`n` over 0: its number).</summary>
+        /// <summary>One line of the rules (`n` over 0: its number).</summary>
         public static UiBox Bullet(string node, string text, int n)
         {
             var h = new UiBox(false) { name = node, pickingMode = PickingMode.Ignore };
@@ -264,29 +254,17 @@ namespace WolfArena.UI
 
         // ---------------------------------------------------------------- what it pays (only with an entry)
 
-        /// <summary>HOW IT PAYS: each place's prize with the players there are now, and with all of them; under it what came in and
-        /// what the game keeps.</summary>
-        public static VisualElement Pay(CupView v)
+        /// <summary>PRIZES: each place's prize with the players there are now, and with all of them (of a cup of teams what each of the
+        /// four wins).</summary>
+        public static void Pay(UiBox col, CupView v)
         {
-            var box = new UiPanel { name = "CupPay" };
-            box.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiKit.TAB_DARK, 10, 0, Color.clear, 14f, BR));
-            var col = new UiBox(true);
-            col.Separation = 4;
-            box.AddChild(col);
-            Label head = UiKit.Label("HOW IT PAYS", 20, UiKit.TEXT, "heavy");
-            col.AddChild(head);
             CupPay a = v.PayNow, b = v.PayFull;
             bool both = b != null && b.Players != a.Players && !v.Card.Began;
             bool teams = v.Card.Teams;
-            col.AddChild(PayRow("CupPayHead", "PLACE", Players(a, teams), both ? Players(b, teams) : "", true));
+            col.AddChild(PayRow("CupPayHead", teams ? "PLACE, EACH" : "PLACE", Players(a, teams), both ? Players(b, teams) : "", true));
             int n = both ? Math.Max(a.Places.Count, b.Places.Count) : a.Places.Count;
             for (int i = 0; i < n; i++)
                 col.AddChild(PayRow("CupPayRow", GStr.Format("%d", (long)(i + 1)), Prize(a, i), both ? Prize(b, i) : "", false));
-            Label sum = SocialKit.Wrapped((teams ? "FOR EACH OF THE FOUR. " : "") + GStr.Format("%d ENTRIES OF %d COINS: %d. THE GAME KEEPS %d, THE REST IS PAID OUT.", (long)a.Players * v.Card.Side, (long)v.Card.Entry, (long)a.In, (long)a.House),
-                15, UiKit.TEXT_DIM, "semi");
-            sum.name = "CupPayIn";
-            col.AddChild(sum);
-            return box;
         }
 
         static string Players(CupPay p, bool teams) =>
@@ -294,24 +272,36 @@ namespace WolfArena.UI
 
         static string Prize(CupPay p, int i) => i < p.Places.Count && p.Places[i] > 0 ? GStr.Format("%d", (long)p.Places[i]) : "-";
 
-        static UiBox PayRow(string node, string place, string now, string full, bool head)
+        static UiPanel PayRow(string node, string place, string now, string full, bool head)
         {
-            var h = new UiBox(false) { name = node, pickingMode = PickingMode.Ignore };
-            h.Separation = 6;
-            Label p = head ? Quiet(place) : UiKit.Label(place, 19, UiKit.TEXT, "heavy");
-            UiLayout.SetCustomMinimumSize(p, new Vector2(58f, 26f));
-            p.style.unityTextAlign = TextAnchor.MiddleLeft;
-            h.AddChild(p);
+            UiPanel row = head ? Head(node) : Row(node, false, PAY_ROW_H);
+            var h = new UiBox(false) { pickingMode = PickingMode.Ignore };
+            h.Separation = 8;
+            row.AddChild(h);
+            h.AddChild(Wide(head ? Quiet(place, 17) : Middle(UiKit.Label(place, 28, UiKit.TEXT, "heavy"))));
             h.AddChild(PayCell(now, head));
             if (full.Length != 0)
                 h.AddChild(PayCell(full, head));
-            return h;
+            return row;
         }
 
-        static VisualElement PayCell(string text, bool head)
+        static VisualElement PayCell(string text, bool head) =>
+            head ? Wide(Quiet(text, 17)) : text == "-" ? Wide(Middle(Quiet(text, 28))) : (VisualElement)Wide(CoinsDraw.GemLine(text, 28, UiKit.TEXT));
+
+        static Label Middle(Label l)
         {
-            VisualElement cell = head ? Quiet(text) : text == "-" ? Quiet(text, 19) : (VisualElement)CoinsDraw.GemLine(text, 19, UiKit.TEXT);
-            return Wide(cell);
+            l.style.unityTextAlign = TextAnchor.MiddleLeft;
+            return l;
+        }
+
+        // (the line of names over a table)
+        static UiPanel Head(string node)
+        {
+            var p = new UiPanel { name = node };
+            StyleBoxFlat none = UiKit.Chamfer(Color.clear, 0, 0, Color.clear, 12f, BR);
+            none.ContentMarginTop = none.ContentMarginBottom = 0f;
+            p.AddThemeStyleboxOverride("panel", none);
+            return p;
         }
 
         // ---------------------------------------------------------------- the players, the table
@@ -335,7 +325,7 @@ namespace WolfArena.UI
             {
                 var left = new UiBox(true) { pickingMode = PickingMode.Ignore, Alignment = UiBox.AlignmentMode.Center };
                 left.Separation = 0;
-                left.AddChild(Quiet("YOUR TEAM'S CODE", 15));
+                left.AddChild(Quiet("TEAM CODE", 17));
                 Label code = UiKit.Label(v.Code.Substring(0, 3) + " " + v.Code.Substring(3), 34, UiKit.ACCENT_LINE, "heavy");
                 code.name = "CupTeamCode";
                 code.pickingMode = PickingMode.Ignore;
@@ -349,12 +339,12 @@ namespace WolfArena.UI
                 CupMate m = i < v.Mates.Count ? v.Mates[i] : null;
                 var one = Wide(new UiBox(false) { name = "CupMate", pickingMode = PickingMode.Ignore });
                 one.Separation = 8;
-                Label name = Wide(UiKit.Ellipsis(m == null ? Quiet("A FRIEND IS MISSING", 17) : UiKit.Label(m.Name, 19, m.Me ? UiKit.ACCENT_LINE : UiKit.TEXT, "heavy")));
+                Label name = Wide(UiKit.Ellipsis(m == null ? Quiet("EMPTY", 17) : UiKit.Label(m.Name, 19, m.Me ? UiKit.ACCENT_LINE : UiKit.TEXT, "heavy")));
                 name.name = "CupMateName";
                 one.AddChild(name);
-                if (m != null && check)
+                if (m != null && m.Checked && check)
                 {
-                    Label at = m.Checked ? UiKit.Label("CHECKED IN", 15, UiKit.ACCENT_LINE, "heavy") : Quiet("NOT YET", 15);
+                    Label at = UiKit.Label("CHECKED IN", 17, UiKit.ACCENT_LINE, "heavy");
                     at.name = "CupMateCheck";
                     at.pickingMode = PickingMode.Ignore;
                     one.AddChild(at);
@@ -371,7 +361,7 @@ namespace WolfArena.UI
             bool began = v.Card.Began, teams = v.Card.Teams;
             if (v.Players.Count == 0)
             {
-                col.AddChild(Quiet(teams ? "NO TEAM YET. MAKE THE FIRST." : "NOBODY YET. BE THE FIRST.", 18));
+                col.AddChild(Quiet(teams ? "NO TEAM YET" : "NO PLAYER YET", 18));
                 return;
             }
             bool league = v.Card.League && began;
@@ -404,13 +394,7 @@ namespace WolfArena.UI
 
         static UiPanel TableRow(string node, string place, string name, string games, string wins, string points, string prize, bool me, bool head, string heads = "")
         {
-            UiPanel row = head ? new UiPanel { name = node } : Row(node, me);
-            if (head)
-            {
-                StyleBoxFlat none = UiKit.Chamfer(Color.clear, 0, 0, Color.clear, 12f, BR);
-                none.ContentMarginTop = none.ContentMarginBottom = 0f;
-                row.AddThemeStyleboxOverride("panel", none);
-            }
+            UiPanel row = head ? Head(node) : Row(node, me);
             var h = new UiBox(false) { pickingMode = PickingMode.Ignore };
             h.Separation = 8;
             row.AddChild(h);
@@ -512,7 +496,7 @@ namespace WolfArena.UI
         {
             if (v.Results.Count == 0)
             {
-                col.AddChild(Quiet("NO MATCH PLAYED YET.", 18));
+                col.AddChild(Quiet("NO MATCH PLAYED YET", 18));
                 return;
             }
             foreach (CupResult r in v.Results)

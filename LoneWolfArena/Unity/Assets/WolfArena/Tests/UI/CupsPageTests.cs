@@ -68,15 +68,14 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
-        public void EachCardSaysTheNameTheDayThePlacesAndWhatItCosts()
+        public void EachCardSaysTheNameTheDayWhatItCostsAndOneTag()
         {
             link.NowMs = START - 24 * 60 * MIN;
             screen.Open();
             Assert.That(screen.Texts("CupName"), Is.EqualTo(new[] { "EVENING CUP", "NIGHT CUP", "LATE CUP" }));
             Assert.That(screen.Texts("CupWhen"), Is.All.StartsWith("TOMORROW "));
-            Assert.That(screen.Texts("CupPlaces"), Is.EqualTo(new[] { "FULL", "1 PLACE LEFT", "15 PLACES LEFT" }));
-            Assert.That(screen.Texts("CupMine").Count, Is.EqualTo(3));
-            Assert.That(screen.Find("Cup_0").Query<Label>().ToList().Select(l => l.text), Does.Contain("FREE"));
+            Assert.That(screen.Texts("CupTag"), Is.All.EqualTo("YOU ARE IN"), "that comes before the places that are left");
+            Assert.That(screen.Find("Cup_0").Query<Label>().ToList().Select(l => l.text), Is.EqualTo(new[] { "EVENING CUP", "TOMORROW 8:00 PM", "FREE", "YOU ARE IN" }));
             Assert.That(screen.Find("Cup_1").Query<Label>().ToList().Select(l => l.text), Does.Contain("20"));
             Assert.That(screen.Page.Cid, Is.EqualTo(FREE), "the first one he is in");
             screen.Tap("Cup_1");
@@ -104,7 +103,7 @@ namespace WolfArena.UI.Tests
         {
             link.ListSaid = No("net");
             screen.Open();
-            Assert.That(screen.Words(), Does.Contain(CupsRules.NO_NET).And.Contain(CupsRules.NO_NET_SUB));
+            Assert.That(screen.Words(), Does.Contain(CupsRules.NO_NET));
             screen.After(4);
             Assert.That(link.Asked.Count(a => a == "list"), Is.EqualTo(1));
             screen.After(2);
@@ -127,14 +126,15 @@ namespace WolfArena.UI.Tests
         {
             link.Said["join"] = Cup("free_in");
             screen.Open("free_open");
-            Assert.That(screen.Page.Tab, Is.EqualTo(CupsPage.HOW));
-            Assert.That(screen.Caption("CupAct"), Is.EqualTo("SIGN UP FREE"));
+            Assert.That(screen.Page.Tab, Is.EqualTo(CupsPage.WHO));
+            Assert.That(screen.Page.Tabs, Is.EqualTo(new[] { CupsPage.WHO, CupsPage.RULES }), "a free cup has no prizes to show, and he has played no match yet");
+            Assert.That(screen.Caption("CupAct"), Is.EqualTo("SIGN UP"));
             Assert.That(screen.Shown("CupLeave"), Is.False);
             screen.Tap("CupAct");
             Assert.That(link.Asked, Does.Contain("join 0"));
             Assert.That(screen.Text("CupHead"), Is.EqualTo("YOU ARE IN"));
-            Assert.That((screen.Caption("CupAct"), screen.Modal.Q<UiButton>("CupAct").Disabled), Is.EqualTo(("YOU ARE IN", true)), "nothing to press now: the button says where he stands");
-            Assert.That(screen.Texts("CupFactSub").Count, Is.EqualTo(4));
+            Assert.That(screen.Shown("CupAct"), Is.False, "nothing to press now");
+            Assert.That(screen.Modal.Query("CupFact").ToList().Select(f => f.Query<Label>().ToList().Count), Is.EqualTo(new[] { 2, 2, 2 }), "a word and a number each");
             Assert.That(screen.Shown("CupLeave"), Is.True);
         }
 
@@ -175,22 +175,22 @@ namespace WolfArena.UI.Tests
             link.Said["join"] = Cup("team_one");
             link.Said[""] = open;
             screen.Open("", TEAMS);
-            Assert.That((screen.Caption("CupAct"), screen.Caption("CupCode"), screen.Page.Tab), Is.EqualTo(("MAKE A TEAM", "I HAVE A CODE", CupsPage.HOW)));
+            Assert.That((screen.Caption("CupAct"), screen.Caption("CupCode"), screen.Page.Tab), Is.EqualTo(("MAKE A TEAM", "I HAVE A CODE", CupsPage.WHO)));
             Assert.That(screen.Modal.Q("CupTeam"), Is.Null);
             screen.Tap("CupAct");
             Assert.That(link.Asked, Does.Contain("join 0"));
             Assert.That((screen.Page.Tab, screen.Text("CupTeamCode")), Is.EqualTo((CupsPage.WHO, "100 001")), "his team, with the code to read out");
-            Assert.That(screen.Texts("CupMateName"), Is.EqualTo(new[] { "P1", "A FRIEND IS MISSING", "A FRIEND IS MISSING", "A FRIEND IS MISSING" }));
+            Assert.That(screen.Texts("CupMateName"), Is.EqualTo(new[] { "P1", "EMPTY", "EMPTY", "EMPTY" }));
             Assert.That((screen.Caption("CupAct"), screen.Shown("CupCode"), screen.Shown("CupLeave")), Is.EqualTo(("SEND THE CODE", false, true)));
             screen.Tap("CupAct");
             Assert.That(link.Asked, Does.Contain("send 100001"));
-            Assert.That(screen.Text("CupSub"), Does.StartWith("SEND THE CODE 100001"));
+            Assert.That(screen.Shown("CupSub"), Is.False);
             link.Sheet = false;
             screen.Tap("CupAct");
             Assert.That(screen.Text("CupSub"), Is.EqualTo("COPIED. SEND IT TO YOUR FRIENDS."));
             Now(Cup("team_checked"));
             Assert.That(screen.Modal.Q("CupTeamCode"), Is.Null, "with four nobody needs the code any more");
-            Assert.That(screen.Texts("CupMateCheck"), Is.EqualTo(new[] { "CHECKED IN", "CHECKED IN", "NOT YET", "NOT YET" }));
+            Assert.That(screen.Texts("CupMateCheck"), Is.EqualTo(new[] { "CHECKED IN", "CHECKED IN" }), "the two who have done it");
             Assert.That(screen.Texts("CupRowName"), Is.EqualTo(new[] { "TEAM P5", "TEAM P9", "TEAM P1" }));
         }
 
@@ -284,7 +284,7 @@ namespace WolfArena.UI.Tests
             Assert.That(link.Asked, Has.None.EqualTo("leave"));
             screen.Tap("ConfirmOk");
             Assert.That(link.Asked, Does.Contain("leave"));
-            Assert.That(screen.Caption("CupAct"), Is.EqualTo("SIGN UP FREE"));
+            Assert.That(screen.Caption("CupAct"), Is.EqualTo("SIGN UP"));
             link.Said["join"] = No("full");
             screen.Tap("CupAct");
             Assert.That(screen.Text("CupSub"), Is.EqualTo(CupsRules.ErrorText(CupsRules.JOIN, "full", null, null)));
@@ -317,7 +317,8 @@ namespace WolfArena.UI.Tests
             foreach (string moment in new[] { "free_open", "free_check", "free_next", "free_table", "free_over" })
             {
                 screen.Open(moment);
-                foreach (string tab in new[] { CupsPage.HOW, CupsPage.WHO, CupsPage.MINE, CupsPage.RULES })
+                Assert.That(screen.Page.Tabs, Has.None.EqualTo(CupsPage.PRIZES));
+                foreach (string tab in screen.Page.Tabs.ToList())
                 {
                     screen.Page.ShowTab(tab);
                     foreach (string w in screen.Words())
@@ -329,13 +330,16 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
-        public void HowItPaysFollowsTheNumberOfPlayers()
+        public void ThePrizesFollowTheNumberOfPlayers_TheRulesSayWhatTheGameKeeps()
         {
             screen.Open("paid_in");
+            Assert.That(screen.Page.Tab, Is.EqualTo(CupsPage.PRIZES));
+            Assert.That(screen.Page.Tabs, Is.EqualTo(new[] { CupsPage.PRIZES, CupsPage.WHO, CupsPage.RULES }));
             var rows = screen.Modal.Query("CupPayRow").ToList();
             Assert.That(rows.Select(r => string.Join(" ", r.Query<Label>().ToList().Select(l => l.text))), Is.EqualTo(new[] { "1 82 94", "2 44 50" }));
             Assert.That(screen.Find("CupPayHead").Query<Label>().ToList().Select(l => l.text), Is.EqualTo(new[] { "PLACE", "7 PLAYERS", "8 PLAYERS" }));
-            Assert.That(screen.Text("CupPayIn"), Is.EqualTo("7 ENTRIES OF 20 COINS: 140. THE GAME KEEPS 14, THE REST IS PAID OUT."));
+            screen.Page.ShowTab(CupsPage.RULES);
+            Assert.That(screen.Words(), Does.Contain("7 ENTRIES OF 20 COINS: 140. THE GAME KEEPS 14, THE REST IS PAID OUT."));
         }
 
         [Test]
@@ -373,7 +377,7 @@ namespace WolfArena.UI.Tests
         {
             screen.Open("free_in");
             screen.Page.ShowTab(CupsPage.RULES);
-            Assert.That(screen.Modal.Query("CupRule").ToList().Count, Is.EqualTo(12));
+            Assert.That((screen.Modal.Query("CupLine").ToList().Count, screen.Modal.Query("CupRule").ToList().Count), Is.EqualTo((4, 12)), "how it goes first, then the twelve");
         }
 
         [Test]
@@ -383,10 +387,10 @@ namespace WolfArena.UI.Tests
             {
                 screen.Open(moment);
                 Moves("CupsCards");
-                foreach (string tab in new[] { CupsPage.HOW, CupsPage.WHO, CupsPage.MINE, CupsPage.RULES })
+                foreach (string tab in screen.Page.Tabs.ToList())
                 {
                     screen.Page.ShowTab(tab);
-                    Moves(tab == CupsPage.HOW ? "CupHow" : tab == CupsPage.WHO ? "CupWho" : tab == CupsPage.MINE ? "CupMine" : "CupRules");
+                    Moves(tab == CupsPage.PRIZES ? "CupPay" : tab == CupsPage.WHO ? "CupWho" : tab == CupsPage.MINE ? "CupMine" : "CupRules");
                 }
             }
         }
@@ -416,7 +420,7 @@ namespace WolfArena.UI.Tests
             screen.After(CupsRules.READY_S + 0.1);
             Assert.That(link.Asked, Does.Contain("door P2 186"));
             Assert.That(CupsHooks.Played, Is.EqualTo(FREE));
-            Assert.That(screen.Caption("CupAct"), Is.EqualTo("WAITING..."));
+            Assert.That((screen.Shown("CupAct"), screen.Text("CupHead"), screen.Caption("CupLeave")), Is.EqualTo((false, "WAITING FOR P2", "STOP")));
             screen.Tap("CupLeave");
             Assert.That(link.Asked[link.Asked.Count - 1], Is.EqualTo("leave the door"));
             Assert.That(CupsHooks.Played, Is.Empty);

@@ -597,12 +597,13 @@ namespace WolfArena.UI.Tests
             foreach (string moment in new[] { "free_open", "free_full", "free_queue", "free_check", "free_late", "free_next", "free_over", "paid_in", "paid_run", "paid_won", "paid_over", "few_off" })
                 On("CUPS " + moment, () => screen.Open(moment));
             foreach (string moment in new[] { "free_table", "paid_third" })
-                foreach (string tab in new[] { CupsPage.HOW, CupsPage.WHO, CupsPage.MINE, CupsPage.RULES })
-                    On("CUPS " + moment + " " + tab, () =>
-                    {
-                        screen.Open(moment);
-                        screen.Page.ShowTab(tab);
-                    });
+                foreach (string tab in new[] { CupsPage.PRIZES, CupsPage.WHO, CupsPage.MINE, CupsPage.RULES })
+                    if (moment != "free_table" || tab != CupsPage.PRIZES)
+                        On("CUPS " + moment + " " + tab, () =>
+                        {
+                            screen.Open(moment);
+                            screen.Page.ShowTab(tab);
+                        });
             // (the longest name of a cup and of a player, the dearest entry, the longest refusal)
             GDict cup = FakeCupsLink.Of("paid_in");
             ((GDict)cup["cup"])["name"] = new string('W', 24);
@@ -613,7 +614,7 @@ namespace WolfArena.UI.Tests
             foreach (object o in (List<object>)list["list"])
                 ((GDict)o)["name"] = new string('W', 24);
             link.ListSaid = new CupsAnswer { Ok = true, Data = list, List = CupsData.ListOf(list) };
-            foreach (string tab in new[] { CupsPage.HOW, CupsPage.WHO })
+            foreach (string tab in new[] { CupsPage.PRIZES, CupsPage.WHO, CupsPage.RULES })
                 On("CUPS the longest names " + tab, () =>
                 {
                     link.Said[""] = FakeCupsLink.With(cup);

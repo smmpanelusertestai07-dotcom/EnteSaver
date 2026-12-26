@@ -1,13 +1,14 @@
 // CUPS, new in Unity (no Godot source; design/CUPS.txt): the tournaments that run by themselves. At the left the cups (name, day
-// and hour in India's time, FREE or the entry, the places left), at the right the chosen one: its picture, HOW IT GOES (with an
-// entry also HOW IT PAYS), its players, table or tree, his own matches and the rules, and at the foot what he does next: sign
-// up, check in, find a match, play. The game's server runs the cup (server/src/cups.js); this page asks it again by itself as
-// often as the moment needs (CupsRules.AgainS) and stands still in between: nothing is built or allocated while nothing changes.
+// and hour in India's time, FREE or the entry, one tag), at the right the chosen one: its picture, its facts, with an entry its
+// prizes, its players, table or tree, his own matches and the rules, and at the foot where he stands and, when there is something
+// for him to do, the one button: sign up, check in, find a match, play. The game's server runs the cup (server/src/cups.js); this
+// page asks it again by itself as often as the moment needs (CupsRules.AgainS) and stands still in between: nothing is built or
+// allocated while nothing changes.
 // His match starts from here through the same door a room uses (CupsMatch.cs); a page that closes leaves the door.
 // In a cup of teams the first of the four makes the team and sends its code to his friends; they come with I HAVE A CODE, which
 // turns the foot into the field for it. While he types, nothing of the page is built anew under his finger.
-// Node names: CupsList, Cup_<n>; CupSide, CupTabs, CupContent; CupHow, CupWho, CupMine, CupRules; CupFoot, CupHead, CupSub, CupAct,
-// CupLeave, CupCode, CupCodeField; CupsNone (EmptySub); CupsLine. What is in them: CupsDraw.cs.
+// Node names: CupsList, Cup_<n>; CupSide, CupTabs, CupContent; CupPay, CupWho, CupMine, CupRules; CupFoot, CupHead, CupSub, CupAct,
+// CupLeave, CupCode, CupCodeField; CupsNone; CupsLine. What is in them: CupsDraw.cs.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -21,15 +22,13 @@ namespace WolfArena.UI
     {
         /// <summary>The page's mark on its modal.</summary>
         public const string META = "cups_page";
-        public const string HOW = "how", WHO = "who", MINE = "mine", RULES = "rules";
+        public const string PRIZES = "prizes", WHO = "who", MINE = "mine", RULES = "rules";
         const long FOLLOW_MS = 250, LIST_MS = 60000, RETRY_MS = 5000, NOTE_MS = 7000, LONGEST_MS = 150000;
         /// <summary>The list's part of the page's width.</summary>
         const float LIST_W = 0.29f;
         const float FOOT_H = 96f;
         /// <summary>A match that began is asked for this long (s): the server says when it is over.</summary>
         const double PLAYING_S = 1800.0, LATE_S = 10.0;
-
-        static readonly string[] TAB_KEYS = { HOW, WHO, MINE, RULES };
 
         readonly Lobby lobby;
         readonly ICupsLink link;
@@ -52,6 +51,10 @@ namespace WolfArena.UI
         public string Cid { get; private set; } = "";
         public CupView View { get; private set; }
         public string Tab { get; private set; } = "";
+        /// <summary>The chosen cup's tabs: the prizes of a cup with an entry, its players (then its table or tree), his matches once he has
+        /// played one, the rules.</summary>
+        public IReadOnlyList<string> Tabs => tabs;
+        readonly List<string> tabs = new List<string>(4);
         /// <summary>A league: this phone tells the server that he is ready for a match.</summary>
         public bool Looking => looking;
 
@@ -180,15 +183,14 @@ namespace WolfArena.UI
             {
                 // (a page that shows a cup keeps it: the list is asked for again soon, a cup of his is asked for by itself)
                 if (a.Off || (list == null && View == null && Cid.Length == 0))
-                    ShowNone(a.Off ? CupsRules.NO_CUPS : a.Err == "net" ? CupsRules.NO_NET : CupsRules.FAILED,
-                        a.Off ? CupsRules.NO_CUPS_SUB : a.Err == "net" ? CupsRules.NO_NET_SUB : CupsRules.FAILED_SUB);
+                    ShowNone(a.Off ? CupsRules.NO_CUPS : a.Err == "net" ? CupsRules.NO_NET : CupsRules.FAILED);
                 return;
             }
             bool paid = link.PaidShown;
             list = a.List.FindAll(c => c.Free || paid || c.Me.Length != 0);
             if (list.Count == 0 && View == null)
             {
-                ShowNone(CupsRules.NO_CUPS, CupsRules.NO_CUPS_SUB);
+                ShowNone(CupsRules.NO_CUPS);
                 return;
             }
             string said = Said(a.Data) + (paid ? "+" : "");
@@ -411,7 +413,7 @@ namespace WolfArena.UI
             CupView v = View;
             string cid = Cid;
             Lobby l = lobby;
-            l.Dialogs.Confirm("LEAVE " + v.Card.Name + "?", (v.Card.Teams ? "Your team needs another player then, or it has no place." : "Your place goes to the next player.") + (v.Card.Free ? "" : " Your entry comes back at once."),
+            l.Dialogs.Confirm("LEAVE " + v.Card.Name + "?", ((v.Card.Teams ? "Your team is one short then. " : "") + (v.Card.Free ? "" : "Your entry comes back at once.")).Trim(),
                 "LEAVE", () => Again(l, cid, v, CupsRules.LEAVE), () => Again(l, cid, v, ""));
         }
 
@@ -498,7 +500,7 @@ namespace WolfArena.UI
         }
 
         // no list: the whole page says why (it asks again by itself)
-        void ShowNone(string text, string more)
+        void ShowNone(string text)
         {
             Stop();
             list = null;
@@ -509,12 +511,7 @@ namespace WolfArena.UI
             cards.Clear();
             side.Clear();
             var v = Fill(new UiBox(true) { name = "CupsNone", Alignment = UiBox.AlignmentMode.Center });
-            v.Separation = 6;
             v.AddChild(SocialKit.EmptyState(text));
-            Label l = SocialKit.Wrapped(more, 18, UiKit.TEXT_DIM, "semi");
-            l.name = "EmptySub";
-            l.style.unityTextAlign = TextAnchor.UpperCenter;
-            v.AddChild(l);
             side.AddChild(v);
         }
 
@@ -557,18 +554,20 @@ namespace WolfArena.UI
                 return;
             float at = content != null ? content.ScrollVertical : 0f;
             CupCard c = View.Card;
-            if (Tab.Length == 0)
-                Tab = c.Began || (c.Teams && c.Mine) ? WHO : HOW;
+            MakeTabs();
             side.Clear();
-            side.AddChild(CupsDraw.Picture(c, link.NowMs));
+            side.AddChild(CupsDraw.Picture(c));
             if (View.Next != null)
                 side.AddChild(CupsDraw.Versus(View));
             else if (!c.Began && c.Phase != CupsRules.OFF)
                 side.AddChild(CupsDraw.Facts(View, link.NowMs));
-            string who = !c.Began ? c.Teams ? "TEAMS" : "PLAYERS" : c.League ? "TABLE" : "TREE";
-            UiBox tabs = UiKit.Segmented(new[] { "HOW IT GOES", who, "MY MATCHES", "RULES" }, Array.IndexOf(TAB_KEYS, Tab), i => ShowTab(TAB_KEYS[i]), 18, 150f);
-            tabs.name = "CupTabs";
-            side.AddChild(tabs);
+            var words = new string[tabs.Count];
+            for (int i = 0; i < words.Length; i++)
+                words[i] = tabs[i] == PRIZES ? "PRIZES" : tabs[i] == MINE ? "MY MATCHES" : tabs[i] == RULES ? "RULES"
+                    : !c.Began ? c.Teams ? "TEAMS" : "PLAYERS" : c.League ? "TABLE" : "TREE";
+            UiBox bar = UiKit.Segmented(words, tabs.IndexOf(Tab), i => ShowTab(tabs[i]), 18, 150f);
+            bar.name = "CupTabs";
+            side.AddChild(bar);
             content = SocialKit.Scroll("CupContent");
             UiLayout.SetSizeFlagsHorizontal(content, UiLayout.SIZE_EXPAND_FILL);
             side.AddChild(content);
@@ -584,6 +583,21 @@ namespace WolfArena.UI
             ShowFoot();
         }
 
+        // what there is to see of this cup, and the tab that is open: the prizes first, but the players once there is more to them
+        void MakeTabs()
+        {
+            CupCard c = View.Card;
+            tabs.Clear();
+            if (View.PayNow != null)
+                tabs.Add(PRIZES);
+            tabs.Add(WHO);
+            if (View.Results.Count > 0)
+                tabs.Add(MINE);
+            tabs.Add(RULES);
+            if (!tabs.Contains(Tab))
+                Tab = c.Began || (c.Teams && c.Mine) ? WHO : tabs[0];
+        }
+
         public void ShowTab(string tab)
         {
             Tab = tab;
@@ -595,29 +609,14 @@ namespace WolfArena.UI
         {
             content.Clear();
             content.ScrollVertical = 0f;
-            var col = new UiBox(true) { name = Tab == HOW ? "CupHow" : Tab == WHO ? "CupWho" : Tab == MINE ? "CupMine" : "CupRules" };
+            var col = new UiBox(true) { name = Tab == PRIZES ? "CupPay" : Tab == WHO ? "CupWho" : Tab == MINE ? "CupMine" : "CupRules" };
             col.Separation = 6;
             UiLayout.SetSizeFlagsHorizontal(col, UiLayout.SIZE_EXPAND_FILL);
             content.Add(col);
             switch (Tab)
             {
-                case HOW:
-                    UiBox lines = col;
-                    if (View.PayNow != null)
-                    {
-                        var h = new UiBox(false);
-                        h.Separation = 18;
-                        lines = Fill(new UiBox(true));
-                        lines.Separation = 6;
-                        h.AddChild(lines);
-                        VisualElement pay = CupsDraw.Pay(View);
-                        UiLayout.SetCustomMinimumSize(pay, new Vector2(340f, 0f));
-                        UiLayout.SetSizeFlagsVertical(pay, UiLayout.SIZE_SHRINK_BEGIN);
-                        h.AddChild(pay);
-                        col.AddChild(h);
-                    }
-                    foreach (string s in CupsRules.HowLines(View))
-                        lines.AddChild(CupsDraw.Bullet("CupLine", s, 0));
+                case PRIZES:
+                    CupsDraw.Pay(col, View);
                     break;
                 case WHO:
                     if (!View.Card.Began && CupsDraw.Team(View) is VisualElement team)
@@ -631,6 +630,8 @@ namespace WolfArena.UI
                     CupsDraw.Matches(col, View);
                     break;
                 default:
+                    foreach (string s in CupsRules.HowLines(View))
+                        col.AddChild(CupsDraw.Bullet("CupLine", s, 0));
                     IReadOnlyList<string> rules = CupsRules.Rules(View.Card);
                     for (int i = 0; i < rules.Count; i++)
                         col.AddChild(CupsDraw.Bullet("CupRule", rules[i], i + 1));
@@ -695,6 +696,7 @@ namespace WolfArena.UI
             bool at = AtDoor, type = Typing;
             CupLine line = CupsRules.StateOf(View, at, looking);
             CupAct a = CupsRules.ActOf(View, at, looking);
+            string word = type ? "JOIN" : CupsRules.ActText(a, View);
             head.text = line.Head;
             head.style.color = line.Mood > 0 ? UiKit.ACCENT_LINE : UiKit.TEXT;
             UiLayout.SetVisible(head, !type);
@@ -702,10 +704,10 @@ namespace WolfArena.UI
             sub.text = note.Length != 0 ? note : type ? "" : line.Sub;
             sub.style.color = note.Length == 0 ? UiKit.TEXT_DIM : good ? UiKit.ACCENT_LINE : UiKit.BAD;
             UiLayout.SetVisible(sub, sub.text.Length != 0);
-            // (the table or the tree is open already: a button to it would do nothing)
-            UiLayout.SetVisible(act, type || (a != CupAct.None && !(a == CupAct.See && Tab == WHO)));
-            UiKit.SetCaption(act, type ? "JOIN" : CupsRules.ActText(a, View));
-            act.Disabled = stepping || (type ? !CupsData.IsCode(typed) : a == CupAct.Waiting || a == CupAct.Stand);
+            // (where he stands is said at the left; the table or the tree is open already: a button to it would do nothing)
+            UiLayout.SetVisible(act, word.Length != 0 && (type || a != CupAct.See || Tab != WHO));
+            UiKit.SetCaption(act, word);
+            act.Disabled = stepping || (type && !CupsData.IsCode(typed));
             UiLayout.SetVisible(have, !type && CupsRules.CanCode(View));
             have.Disabled = stepping;
             bool stop = at || looking;
