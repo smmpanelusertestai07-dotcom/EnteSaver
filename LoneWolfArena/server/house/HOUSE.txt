@@ -22,7 +22,13 @@ WHAT IT IS
   house.mjs                THE OPERATOR'S TOOL: keys, text, paste, box, state, order
   check.mjs                THE CHECK FROM OUTSIDE, with a whole 1 v 1
   google.sh                Mumbai: one paste in the provider's browser shell
-  aws.sh                   Mumbai, for tests on AWS's Free plan: one paste in its browser shell (AWS)
+  login.sh                 AWS, once: one paste of the owner, and the agent can do the rest without him (AWS)
+  aws.sh                   Mumbai at AWS: makes, shows, renews, switches off and takes away one machine (AWS)
+  cloud.sh                 what these two have together;  github.txt: which repository the login is for
+  agent_policy.json        what the agent's login may do at AWS, and what it may never do
+  job.sh, order.txt        one word from GitHub for the machine at AWS: what it does, and the newest word
+  app.txt                  which commit's match server a new machine runs, and which world it is for
+  guard.sh                 NOT FOR NOW: a limit in dollars, for an account that can be charged (AWS)
   digitalocean.mjs         Bengaluru: one command over the provider's API
   operator.txt             the operator's two public keys (house.mjs keys makes it)
   orders/<machine>.txt     the newest order for each machine
@@ -34,7 +40,9 @@ BEFORE ANY ACCOUNT IS OPEN (once, 10 minutes)
     node house/house.mjs keys <private file> house/operator.txt
   makes the operator. The private file opens every machine's box and signs every order: it never goes into the
   repository, a chat or a log, and a second copy lies at another safe place. It is found by itself as
-  operator.json in the folder .lonewolf of the home folder (else --keys <file>). Lost? The machines go on, but
+  house_operator.json in the folder .lonewolf of the home folder (else --keys <file>), and
+    node house/house.mjs mine
+  says whether it is the other half of the operator.txt that lies here. Lost? The machines go on, but
   nobody can read or order them any more: a new operator, new machines, and the move below.
   operator.txt is public: it is committed and PUSHED, for a machine and the paste take it from the commit.
     node house/house.mjs paste --api https://<the live wa-api> --commit <that commit>
@@ -81,20 +89,63 @@ FROM "THE ACCOUNT IS OPEN" TO "PLAYERS ON IT"
   name, enough for a certificate. A name of the game's own is better for the long run, and not the one that the
   Cloudflare host may have: an A record without any proxy in front, then the order host (ORDERS).
 
-AWS (aws.sh: Mumbai, for tests, on an account with the Free plan)
-  THE LINE. The owner opens https://ap-south-1.console.aws.amazon.com/cloudshell/home?region=ap-south-1 , logged in with
-  the mail address that opened the account, waits for the sign $ and pastes, with the commit in both places:
+AWS (Mumbai, for tests, on an account with the Free plan)
+  THE OWNER PASTES ONCE, and is not needed again. He opens
+  https://ap-south-1.console.aws.amazon.com/cloudshell/home?region=ap-south-1 , logged in as the root user (with the mail
+  address that opened the account), waits for the sign $ and pastes, with the commit in both places:
     cd "$(mktemp -d)" && git init -q && git remote add origin https://github.com/<owner>/<repository>.git && git fetch
     -q --depth 1 --filter=blob:none origin <commit> && git checkout -q <commit> -- LoneWolfArena/server/house && bash
-    LoneWolfArena/server/house/aws.sh up --api https://<the live wa-api>
-  (all of it in one line). A question about pasting text of several lines: "Paste". It asks nothing itself, says each of
-  its 7 steps, and ends with one line for the chat, as google.sh does:
+    LoneWolfArena/server/house/login.sh
+  (all of it in one line). A question about pasting text of several lines: "Paste". It asks nothing, takes about a minute,
+  starts no machine and costs nothing. Its last line is READY and the number of the account. The text above it shows the
+  one other thing to do: the page of the repository where that number is put in as the secret HOUSE_ACCOUNT. It is no key,
+  but it is the owner's, and the repository is public. The same line again changes nothing, and says so.
+  WHAT login.sh MAKES
+    the trust       AWS takes the slip that GitHub signs for a job, made out to sts.amazonaws.com. No key exists anywhere
+    the login       house-agent, for one hour at a time, and only for a job of this repository on its branch main: by the
+                    form of the name that GitHub gives a repository made after 15 July 2026, with the numbers of owner and
+                    repository in it (github.txt), and by the same numbers once more. Without the numbers the name could
+                    be taken by somebody else after a rename
+    its rights      agent_policy.json: look; one of four small kinds, with a disk of 30 GB at most, encrypted, from
+                    Canonical's picture, in Mumbai, with our tag; and only what has our tag is stopped or taken away. The
+                    same list is its ceiling (permissions boundary). No users, no rights, no bills, no plan, no files
+    the account     new disks are encrypted, a machine's inner door needs a pass (IMDSv2), no file can be made public, and
+                    the ready network of Mumbai is there. A new account may not have all of these services yet: then it
+                    says NOT YET, and the same line a day later does the rest
+    it says         the plan, the credit, its last day, how many processor threads the account may use (fewer than 2: AWS
+                    is asked for 5, by the same paste), whether the root user has a key, and a second step at its login
+  "login.sh away" takes the login back (not while a machine is there); "away all" the protections too.
+  THE WORDS. The job "house" of .github/workflows/lonewolf-arena.yml does one word at a time (job.sh):
+    look            how it is, until when it runs, the plan, the credit, what it costs
+    up              made, or switched on when it is off. up-small, up-tiny: a smaller kind
+    again           off and on: when it hangs, or for six hours more. The address stays
+    off             switched off. Its address, its keys and its disk stay
+    away            machine, disk, address and group are taken back
+    guard           a machine that is on an hour after its clock is switched off. Every hour, by itself
+  off, again and away do nothing while somebody plays there (the machine says it itself: /house/idle), nor when something
+  answers there and does not say it; off-now, again-now and away-now do it all the same. A word is given in one of two ways:
+    a commit on main that changes order.txt (the same word once more: with another number behind it, "look 2"), or
+    the workflow started by hand on main with the word in the field "house"
+  THE ANSWER. The log of the job is public. It shows the order, the steps and whether it was done, and no address, number,
+  plan or credit. All that aws.sh said stands in it after SEALED, and the machine's box after THE BOX SEALED:
+    node house/house.mjs line <that text>                         opens it, with the operator's private file
+    node house/house.mjs line <the box's text> >box.txt, then house.mjs state <host> --at box.txt, and box the same way
+  The last line of the first is as google.sh writes it:
     HOUSE a1 203-0-113-7.sslip.io c7i-flex.large ap-south-1a ready
+  WHICH MATCH SERVER. app.txt says the commit that the app on the phones was built from ("this": that of app.txt itself);
+  nothing else does. A machine that is there keeps its own until the order run (ORDERS). The machine reports to nobody
+  until it is joined, and then to the world in app.txt; another world's address is private and is the secret HOUSE_API.
+  THE CLOCK. A machine switches ITSELF off six hours after each start (--hours 1 to 72): off, not away, so its keys, its
+  address and its name are the same the next time. The job guard is the second belt, an hour later. --no-clock is for the
+  one machine that players use, and is no word of the job. (GitHub ends the hourly look of a public repository in which
+  nothing has been done for 60 days; the machine's own clock does not need it.)
+  aws.sh BY HAND: the owner's line above, with "aws.sh up --api https://<wa-api>" in the place of login.sh, does the same as
+  the word up, and look, again, off, away and guard are its other words. It says each of its 7 steps, asks nothing.
   WHAT up DOES
-    1 the account   is the login good, is a machine there already, which plan. PAID: it stops before anything is made,
+    1 the account   is the login good, is a machine there already, which plan. PAID, or AWS does not say which plan or how
+                    much credit is left (it is asked three times when AWS is only busy): it stops before anything is made,
                     and goes on only with --paid at the end of the line; nor does up or again switch on a machine that is
-                    off without it. AWS does not say which plan? It asks three times when AWS is only busy, says so,
-                    goes on, and the last line has "(the plan is not known)"
+                    off without it. How many processor threads the account may use: fewer than 2, and it stops too
     2 the network   the one that AWS has ready (the default VPC). Is it missing, it says so and lets AWS make it
     3 the group     in: 80 and 443, nothing else, no SSH; out: all. Has an older group more open, it is said
     4 the picture   Ubuntu 24.04, by Canonical's public list; is that list refused, by Canonical's own number
@@ -105,16 +156,12 @@ AWS (aws.sh: Mumbai, for tests, on an account with the Free plan)
                     made one meanwhile (AWS takes the same order once in each zone, not once in all), the older one stays
     7 it waits      until the box answers, till 15 minutes after the paste at most: after 20 to 30 without a key
                     AWS closes the shell. The window may be closed
-  The same line again is always safe: it makes no second machine, puts right what is missing, switches on what is off,
+  The same word again is always safe: it makes no second machine, puts right what is missing, switches on what is off,
   and makes a new one when the old one was ended by hand. Are there two, the last line says "2 MACHINES".
   --size small is t3.small, tiny is t3.micro (1 GB: only to see whether the account may have a machine at all).
-  In the same words, with another one in the place of all from "up" on:
-    look     how it is, its address, the plan, the credit, what it costs a month (all of the name counted)
-    again    started anew when it hangs (AWS waits some minutes for it to end by itself, and then cuts it off)
-    away     machine, disk, address and group are taken back. It asks AWS once more, and only then says "nothing is left,
-             nothing costs". A default network that up let AWS make stays: it costs nothing. A machine of another name, or
-             one that somebody put in our group, is not taken: it is named, for it costs
-  All that it makes has the tag wolf-house=<name>, and it changes and takes away nothing else.
+  away asks AWS once more, and only then says "nothing of ours is left, nothing of ours costs". A default network that up
+  let AWS make stays: it costs nothing. A machine of another name, or one that somebody put in our group, is not taken: it
+  is named, for it costs. All that aws.sh makes has the tag wolf-house=<name>, and it changes and takes away nothing else.
   WHEN AWS SAYS NO. The owner reads one plain sentence and what to do; the last line has AWS's own word as well:
     PendingVerification, OptInRequired      the account is new, or its card is not accepted: the mail first. Then
                                             wait 4 hours, the same line again
@@ -122,8 +169,9 @@ AWS (aws.sh: Mumbai, for tests, on an account with the Free plan)
     UnauthorizedOperation                   not the login that opened the account, or the account is new
       ... "service control policy"          a rule AWS has set for the account (a Region or a service it may not use): no waiting
     ExpiredToken, NoCredentials             the shell's login is over: load the page anew
-    VcpuLimitExceeded                       too few processors. All kinds here need 2. More: the console, Service Quotas,
-                                            Amazon EC2, "Running On-Demand Standard (A, C, D, H, I, M, R, T, Z) instances"
+    VcpuLimitExceeded                       too few processors. All kinds here need 2. login.sh asks AWS for 5; by hand: the
+                                            console, Service Quotas, Amazon EC2, "Running On-Demand Standard (A, C, D, H,
+                                            I, M, R, T, Z) instances"
     InsufficientInstanceCapacity            no room in Mumbai, all three kinds asked: in an hour again
     InvalidParameterCombination             "not eligible for Free Tier": the next kind is asked for by itself
     RequestLimitExceeded, NoAnswer          in 10 minutes again
@@ -134,10 +182,16 @@ AWS (aws.sh: Mumbai, for tests, on an account with the Free plan)
   WHAT IT COSTS (list prices of 25 Dec 2026 in US dollars, before tax; a month has 730 hours)
     c7i-flex.large 0.08479 an hour = 61.90 a month, m7i-flex.large 0.10075 = 73.55, t3.small 0.0224 = 16.35, t3.micro
     0.0112 = 8.18; the address 0.005 = 3.65, also without a machine; the disk 0.0912 a GB = 0.91. 100 GB a month leave it
-    without a price, then 0.1093 a GB. t3 kinds may cost more than that when they work hard for hours ("unlimited"):
-    0.05 for each hour of a thread above their part, so up to 58 (small) or 66 (micro) a month more. The screen says it.
-    On the Free plan nothing is charged: it comes out of the credit. 100 dollars hold the first kind for about 45 days.
+    without a price, then 0.1093 a GB. The first kind from a start until its clock switches it off: about 0.55. Switched
+    off, address and disk go on costing, about 4.6 a month: off is for a day or two, away for longer. A t3 kind never
+    costs more than its price here (CpuCredits=standard); it has a fifth (small) or a tenth (micro) of its threads for
+    good, starts without anything saved, and is slow after that: it is for looking, not for players.
+    On the Free plan nothing is charged: it comes out of the credit. 100 dollars hold the first kind for about 45 days and
+    nights, or for about 180 times six hours.
     An account whose credit is gone (below 1 dollar) gets no machine from aws.sh: AWS would close it.
+    A limit in dollars is not set now: on the Free plan AWS cannot charge, and the clock bounds each start. guard.sh is for
+    the day when the plan is PAID and the machine without a clock stands there: 100 dollars a month, the credit left out of
+    the count, a mail at 50 %, and at 90 % no new machine and the running one switched off. It is not used until then.
     THEN, OR AFTER SIX MONTHS, AWS CLOSES THE ACCOUNT: 90 days later all in it is deleted. So no player's match belongs
     there for good, and away is said when a test is over.
     The plan ends for good, and money can be charged, when the account joins an Organization, sets up Control Tower, and by
@@ -150,10 +204,11 @@ AWS (aws.sh: Mumbai, for tests, on an account with the Free plan)
     1 owner      in the left list: Elastic IPs > Allocate Elastic IP address. At the end: Add new tag, key wolf-house,
                  value a1. Allocate. The address goes to the chat
     2 operator   house/house.mjs text --name a1 --host <the address with - for .>.sslip.io --api https://<the live wa-api>
-                 --commit <hash> --operator house/operator.txt --free-gb 100       and sends it as a file. Nothing in it is
-                 secret
+                 --commit <hash> --operator house/operator.txt --free-gb 100 --hours 6       and sends it as a file.
+                 Nothing in it is secret
     3 owner      in the left list: EC2 Dashboard > Launch instance
-                   Name and tags        "Add additional tags": key wolf-house, value a1, for Instances and Volumes
+                   Name and tags        "Add additional tags": key wolf-house, value a1, for Instances, Volumes and
+                                        Network interfaces; and key wolf-house-hours, value 6, for Instances
                    Application and OS   Quick Start: Ubuntu, Ubuntu Server 24.04 LTS, 64-bit (x86)
                    Instance type        c7i-flex.large (it must say "Free tier eligible")
                    Key pair             Proceed without a key pair
@@ -161,13 +216,13 @@ AWS (aws.sh: Mumbai, for tests, on an account with the Free plan)
                                         Remove. Add two rules: HTTP and HTTPS, each from Anywhere (0.0.0.0/0)
                    Configure storage    10 GiB, gp3. Advanced > the volume > Encrypted: Yes, KMS key: the default
                                         one, aws/ebs. The machine's own keys lie on this disk
-                   Advanced details     IAM instance profile: none. Metadata version: V2 only. Metadata response hop
-                                        limit: 1. User data, the last field: all of the file, from #!/bin/bash on. No tick
+                   Advanced details     Shutdown behavior: Stop. IAM instance profile: none. Metadata version: V2 only.
+                                        Metadata response hop limit: 1. User data, the last field: all of the file, from #!/bin/bash on. No tick
                                         at "User data has already been base64 encoded"
                  Launch instance
     4 owner      Elastic IPs: the address > Actions > Associate Elastic IP address > the machine > Associate
     5            10 minutes later https://<the name of 2>/house/box shows a text. When CloudShell opens later, the line
-                 finds this machine by its tag: look, again and away work. (away leaves the group that the form made: it
+                 finds this machine by its tag: look, again, off and away work. (away leaves the group that the form made: it
                  has no tag, and costs nothing)
     By hand taken back: Instances > Instance state > Terminate; then Elastic IPs > Actions > Release. Both, or the address
     goes on costing.
@@ -307,7 +362,8 @@ DEAD AT 21:00 ON A SUNDAY
       it answers           it says what is wrong. restart --now helps against most; run <the commit before> --now after a
                            new version
       nothing answers      off and on, as with a switch. Mumbai: the owner pastes the line with again in the place of up
-                           (and --host <name> in it, if the order host has given the machine another name since).
+                           (and --host <name> in it, if the order host has given the machine another name since). At AWS
+                           the word again, or again-now, in order.txt.
                            Bengaluru: digitalocean.mjs state, then again --go
   3 It is up again by itself after every restart: match server, front, certificate and keys stay. Its state is WELL,
     its two phones play: the panel back to OWN MACHINE.
@@ -317,9 +373,9 @@ DEAD AT 21:00 ON A SUNDAY
 
 THROWING EVERYTHING AWAY
   1 LEAVING 1 to 3.
-  2 Mumbai: the same line with away in the place of up (AWS: in the place of all from up on). Bengaluru:
+  2 Mumbai: the same line with away in the place of up (AWS: the word away). Bengaluru:
     node house/digitalocean.mjs away --go. Each says what it takes away, and ends with "nothing of it is left that costs
-    money" (AWS: "nothing is left, nothing costs"). At Google the budget stays, it costs nothing.
+    money" (AWS: "nothing of ours is left, nothing of ours costs"). At Google the budget stays, it costs nothing.
   3 npx wrangler secret delete MATCH_SERVER_KEY_NODE and MATCH_TICKET_KEY_NODE; house-<machine>*.json and
     orders/<machine>.txt deleted; the access token deleted in the provider's panel.
   The machine's keys and results exist nowhere else: gone is gone.
@@ -327,11 +383,13 @@ THROWING EVERYTHING AWAY
 WHAT IS OPEN, AND WHAT IS SHUT
   - Two ports, 80 and 443. SSH is off and masked before anything else starts, and nobody has a password: a key that
     nobody holds is registered where a provider would otherwise send one by mail, and taken out afterwards.
-  - The front knows four addresses: a match's socket (each needs a signed ticket), the signed ask of wa-api, the box,
-    and whether all is well. Anything else gets the same empty 404.
+  - The front knows five addresses: a match's socket (each needs a signed ticket), the signed ask of wa-api, the box,
+    whether all is well, and whether nobody plays now (/house/idle, one word). Anything else gets the same empty 404.
   - Inside, no container reaches the address where a provider tells a machine about itself. One caller gets 600
     connections at most and 50 new ones a second: enough for a whole mobile network behind one address.
   - The machine has no right in the account it stands in, and no key of the game but its own two.
+  - At AWS nobody holds a key, the agent neither. Whoever can write to the branch main can give the machine's words, and
+    no more than agent_policy.json allows; so main is what has to be guarded.
   - Updates come every night at about 03:35 in India, Docker's too. A restart that one of them needs happens between
     03:50 and 05:30, and only while no match runs; else the next night. After three nights the state says LOOK.
   - The parts run without rights, on a read-only disk, each with its limits. The images are named by their hash.
