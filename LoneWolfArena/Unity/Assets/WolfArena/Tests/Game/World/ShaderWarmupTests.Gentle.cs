@@ -82,7 +82,7 @@ namespace WolfArena.Game.Tests.World
             // (said by what is not seen, and not by how many things there are: the hall is joined into fewer and fewer pieces)
             Assert.That(unseen.Skip(ones), Is.All.Zero, "the twelve have everything");
             Assert.That(pictures.Take(ones).SelectMany(p => p).Except(pictures[ones]), Is.Empty, "and each of the things that were alone");
-            Assert.That(pictures.Skip(ones).Select(p => p.Count).Distinct().Single(), Is.GreaterThanOrEqualTo(ones - 1), "nothing was alone twice");
+            Assert.That(pictures.Take(ones).SelectMany(p => p).Distinct().Count(), Is.EqualTo(ones - 1), "nothing was alone twice");
             Assert.That(shadows.Distinct().Count(), Is.EqualTo(1), "every shadow is in every picture: " + string.Join(" ", shadows.Distinct()));
             Assert.That(drawn.All(d => d.LightsOn && d.SunIsMain && !d.Fog && d.IntoTheTarget && d.MapsSky), Is.True, "all as in the twelve");
             for (int i = 0; i < ones; i++)
