@@ -77,7 +77,7 @@ namespace WolfArena.Server
             if (c.Next != null && c.Me == CupsRules.IN)
             {
                 if (c.Next.Playing)
-                    return CupCallKind.Back;
+                    return c.Next.Without ? CupCallKind.None : CupCallKind.Back;     // (his team plays, and he has no seat there)
                 till = c.Next.Late;
                 return nowMs < till ? CupCallKind.Match : CupCallKind.None;
             }
@@ -86,6 +86,30 @@ namespace WolfArena.Server
             till = c.CloseAt;
             return CupCallKind.Check;
         }
+
+        /// A match of his own choice (PLAY, TRAINING, REMATCH) is asked about from so long before the start of his cup on.
+        public const long ASK_MS = 10 * 60000;
+
+        /// The cup of `list` such a match would come in the way of (null: none): he has checked in and it starts within ASK_MS, or it
+        /// runs and calls him. Of two the one that starts first.
+        public static CupCard Soon(IReadOnlyList<CupCard> list, long nowMs)
+        {
+            CupCard soon = null;
+            for (int i = 0; list != null && i < list.Count; i++)
+            {
+                CupCard c = list[i];
+                if (c.Me != CupsRules.IN || (soon != null && c.Start >= soon.Start))
+                    continue;
+                bool waits = (c.Phase == CupsRules.CHECK || c.Phase == CupsRules.SET) && c.Checked && nowMs >= c.Start - ASK_MS;
+                if (waits || (c.Phase == CupsRules.RUN && (c.Next != null || (!c.League && c.Still))))
+                    soon = c;
+            }
+            return soon;
+        }
+
+        /// The question then.
+        public static string SoonText(CupCard c) => c.Phase == CupsRules.RUN ? "YOUR CUP IS RUNNING. PLAY ANYWAY?"
+            : GStr.Format("YOUR CUP STARTS AT %s. PLAY ANYWAY?", CupsRules.TimeText(c.Start));
 
         /// Seconds until the list is asked for again; 0: never by itself (he is in no cup, or out of all of them).
         public static double AskS(IReadOnlyList<CupCard> list, long nowMs)

@@ -331,6 +331,8 @@ namespace WolfArena.UI.Tests
             AssertBox(v, column, "the column");
             var vk = Golden.List(column["children"]);
             Assert.That(v.childCount, Is.EqualTo(vk.Count), "the column's rows");
+            Assert.That(UiLayout.GetMouseFilter(ed.PanelHead), Is.EqualTo(UiLayout.MOUSE_FILTER_STOP), "the title takes the finger that moves the panel");
+            UiLayout.SetMouseFilter(ed.PanelHead, UiLayout.MOUSE_FILTER_IGNORE);     // (Godot's panel stood still)
             ScreenTree.AssertNode(v[0], Golden.Obj(vk[0]), "the top row");
             ScreenTree.AssertNode(v[1], Golden.Obj(vk[1]), "the selection's row");
             Assert.That(v[2], Is.SameAs(ed.Body), "_body");
@@ -585,15 +587,15 @@ namespace WolfArena.UI.Tests
             Assert.That(Under(ed, vs), Is.Not.Empty, "the panel's first place hides small buttons");
             Vector2 head = ed.PanelHead.worldBound.center;
             Press.Down(ed, head, false);
-            Slide(ed, head + new Vector2(20f, 220f));
-            Assert.That(ed.Panel.worldBound.x, Is.EqualTo(was.x + 20f).Within(0.01f));
+            Slide(ed, head + new Vector2(-60f, 220f));
+            Assert.That(ed.Panel.worldBound.x, Is.EqualTo(was.x - 60f).Within(0.01f));
             Assert.That(ed.Panel.worldBound.y, Is.EqualTo(was.y + 220f).Within(0.01f));
             Assert.That(ed.Panel.worldBound.size, Is.EqualTo(was.size));
             Assert.That(hud.EditorPanel.position, Is.EqualTo(ed.Panel.worldBound.position), "the names keep off it there");
             Assert.That(Under(ed, vs), Is.Empty, "every button is seen");
             Assert.That(ed.PanelFolded, Is.False);
             Assert.That(ed.DragIndex, Is.EqualTo(-1), "no control is dragged");
-            Press.Up(ed, head + new Vector2(20f, 220f), false);
+            Press.Up(ed, head + new Vector2(-60f, 220f), false);
             Slide(ed, head);
             Assert.That(ed.Panel.worldBound.y, Is.EqualTo(was.y + 220f).Within(0.01f), "let go: it stays");
             ed.HideButton.EmitPressed();

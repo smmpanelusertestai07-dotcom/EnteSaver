@@ -129,10 +129,6 @@ namespace WolfArena.Game
         static readonly Color PracticeGold = new Color(1f, 0.82f, 0.22f);
         const string PracticeLine = "TARGET DUMMY: IT NEVER GOES DOWN";
 
-        // _update_zone's line where stage 2 is announced, 1.6 s, size 64: the flood's words in our thin teal, 3FE0C5 (Godot: ZONE
-        // SHRINKING in light blue).
-        internal static readonly Color FloodTeal = new Color32(0x3F, 0xE0, 0xC5, 0xFF);
-
         static readonly IReadOnlyDictionary<string, int> NoCooldowns = new ReadOnlyDictionary<string, int>(new Dictionary<string, int>());
 
         // Physics.RaycastNonAlloc's results (dummy_spot runs on the main thread, once a fight)
@@ -705,7 +701,7 @@ namespace WolfArena.Game
 
         // _update_zone: the zone of a counted fight, each tick. Through stage 1 it holds over the whole hall (a warning
         // counts down its last 10 s, in the 1 vs 1, quiet_stage_change(), its last 5); from the first tick of stage 2 it
-        // shrinks (once: the horn, and THE FLOOD IS COMING where announced; the 1 vs 1's warning says WATER RISING), its
+        // shrinks (once: the horn, while the warning says WATER RISING), its
         // centre and radius zone_at(elapsed), closed once stage 2 has run out, the water placed round it. A custom room
         // without the zone has neither warning nor closing. Then every fighter the zone hurts (zone_hurts: the living)
         // counts its time outside and takes the zone's damage for it (ZoneDps a second, take_damage's "zone": no armour,
@@ -719,14 +715,13 @@ namespace WolfArena.Game
             }
             bool quiet = QuietStageChange();
             ZoneWarning = ZoneWarningAt(Elapsed, quiet);
+            sounds.Flood(ZoneWarning.Length != 0, RoundRules.STAGE1_S - Elapsed);
             if (Elapsed >= RoundRules.STAGE1_S)
             {
                 if (ZoneState == "stationary")
                 {
                     ZoneState = "shrinking";
                     Play(WaterSounds.HORN, WaterSounds.HORN_DB);
-                    if (!quiet)
-                        Hud?.ShowCenter(ArenaRules.FloodComes, 1.6f, FloodTeal, 64);
                 }
                 (GVec3 center, double radius) = ZoneAt(Elapsed);
                 ZoneCenterGodot = center;

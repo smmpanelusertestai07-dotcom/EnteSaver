@@ -196,6 +196,36 @@ namespace WolfArena.App.Tests
             }
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ACupsMatchFoundAgainAfterTheAppWasClosedIsStillTheCups(bool cup)
+        {
+            var seatFiles = new MemoryStore();
+            MatchSearch seated = SeatedSearch((int)MatchMode.Duo, Room, new List<GDict>());
+            GDict ask = seated.Fields;
+            if (cup)
+                ask["cup"] = true;
+            Assert.That(MatchResume.Save(seatFiles, seated.Seat, seated.Q, ask, 4992000L, MatchProtocol.Numbers, CountedNote()), Is.True);
+            var go = new GameObject("Online match (a cup's, found again)");
+            try
+            {
+                var m = go.AddComponent<OnlineMatch>();
+                m.SeatFiles = seatFiles;
+                m.UnixMs = () => 5000000L;
+                Assert.That(m.BeginResumed(seated, new ConnectingNet(), MatchResume.Load(seatFiles), false), Is.True);
+                game.TeamMatch = Searches.SeatMatch(seated.Seat);
+                NetarenaHooks.NewHud = _ => hud;
+                NetarenaHooks.Attach(entryGo.transform, m, null, null, null);
+                Assert.That(NetarenaHooks.Stake(), Is.EqualTo(cup ? MatchStake.Cup : MatchStake.None));
+                Assert.That(CupsHooks.Played, Is.EqualTo(cup ? CupsHooks.FOUND : ""));
+            }
+            finally
+            {
+                CupsHooks.Played = "";
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
         [Test]
         public void ARejoinPlaysTheHandedSeatCountedAsItWasAndKeepsItsNoteWithTheSeat()
         {
@@ -510,6 +540,10 @@ namespace WolfArena.App.Tests
             Assert.That(q.Online, Is.True);
             Assert.That(q.Practice, Is.False);
             Assert.That(q.Counted, Is.False, "nothing counted before round 1's fight");
+            Assert.That(q.Stake, Is.EqualTo(MatchStake.None), "no cup's match, no paid room's");
+            CupsHooks.Played = "ccccccccccccccc1";
+            Assert.That(screens.State().Stake, Is.EqualTo(MatchStake.Cup), "started from a cup's page");
+            CupsHooks.Played = "";
 
             Assert.That(madeUnder, Is.SameAs(entryGo.transform), "the HUD under the scene's entry");
             Assert.That(arena.Hud, Is.SameAs(hud));
@@ -1301,6 +1335,10 @@ namespace WolfArena.App.Tests
                 Assert.That(screens.CoverView, Is.SameAs(cover), "the player's body drawn once: not yet");
                 CoverFrames(m, 1);
                 Assert.That(screens.CoverView, Is.Null, "gone by itself");
+                Assert.That(cover.pickingMode, Is.EqualTo(PickingMode.Ignore), "touches are free at once");
+                screens.Process(CoverFade.SECONDS * 0.5);
+                Assert.That(cover.style.opacity.value, Is.EqualTo(0.5f).Within(1e-3f), "its picture fades");
+                screens.Process(CoverFade.SECONDS * 0.6);
                 Assert.That(cover.parent, Is.Null);
                 Assert.That(real.Visible, Is.True, "the HUD with the match");
                 Assert.That(real.PickOpen, Is.True, "and the gun page now");
@@ -1339,6 +1377,7 @@ namespace WolfArena.App.Tests
                 }
                 Assert.That(most, Is.InRange(61, 95));
                 Assert.That(screens.CoverView, Is.Null);
+                screens.Process(CoverFade.SECONDS);
                 Assert.That(cover.parent, Is.Null, "gone with the cover");
             }, () =>
             {
@@ -1428,7 +1467,7 @@ namespace WolfArena.App.Tests
                 for (int i = 0; i < 25; i++)
                     screens.Process(0.1);
                 Assert.That(cover.Q<Label>("SearchTimer").text, Is.EqualTo("0:02"), "it counts");
-                Assert.That(cover.Q<Label>("SearchLine").text, Does.StartWith("ESTIMATED"), "as in the lobby");
+                Assert.That(cover.Q<Label>("SearchLine").text, Is.EqualTo(LobbyRules.SEARCHING), "as in the lobby");
                 m.GetComponent<OnlineCurtain>().Step(60);
                 Assert.That(screens.CoverView, Is.SameAs(cover), "as long as the search goes on");
 

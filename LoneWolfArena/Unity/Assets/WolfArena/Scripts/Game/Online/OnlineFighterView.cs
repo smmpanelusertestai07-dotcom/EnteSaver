@@ -279,6 +279,8 @@ namespace WolfArena.Game.Online
         public Vector3 FeetMiddle => Model != null ? (Model.BonePosition("foot_l") + Model.BonePosition("foot_r")) * 0.5f : feet;
         public float AimYawGodot => yaw;
         public Vector3 Velocity => velocity;
+        /// Of the own fighter, as the phone steps him ahead (nobody asks for another's).
+        public bool InAir => IsPlayer && Client is MatchClient client && client.Own.Has && !client.Own.OnFloor;
 
         /// The aim's direction, Unity space (the yaw and pitch the room shows; the player's own look for the player).
         public Vector3 AimForward

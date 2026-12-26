@@ -110,7 +110,7 @@ namespace WolfArena.Core.Rules.Tests
         public void ItTakesAboutAMinute()
         {
             Assert.That(SpeedTestRules.Whole(), Is.EqualTo(11 * (SpeedTestRules.SETTLE_S + SpeedTestRules.MEASURE_S) + SpeedTestRules.SETTLE_S + SpeedTestRules.RUN_S));
-            Assert.That(SpeedTestRules.Whole(), Is.InRange(55.0, 75.0), "the button says 1 MINUTE");
+            Assert.That(SpeedTestRules.Whole(), Is.InRange(55.0, 75.0), "the hall takes about a minute");
         }
 
         [Test]
@@ -488,6 +488,30 @@ namespace WolfArena.Core.Rules.Tests
             {
                 "SPEEDTEST SLOW PART: GRAPHICS CHIP", "SPEEDTEST BEST LEVEL FOR THIS PHONE: LOW", "SPEEDTEST HELPS MOST: 3D SIZE HALF -18.0 ms",
                 "SPEEDTEST RUN AND FIRE: GOOD",
+            }));
+        }
+
+        [Test]
+        public void TheBigMapHasItsOwnRowsAndItsOwnMeasure()
+        {
+            Assert.That(SpeedTestRules.BayWhole(4), Is.EqualTo(148.5), "three levels, four places each");
+            Assert.That(SpeedTestRules.Whole() + SpeedTestRules.BayWhole(4), Is.InRange(190.0, 240.0), "with the ways in the button says 4 MINUTES");
+            var good = new SpeedRow { Name = SpeedTestRules.BAY_LEVELS[0], Fps = 59.8, Ms = 16.7, WorstMs = 41, Main = 11.2, Draw = 5, Gpu = 7.4, Garbage = 1 };
+            SpeedRow dark = good, main = good, chip = good, hangs = good;
+            dark.Main = dark.Gpu = double.NaN;               // (a phone that does not tell its parts)
+            main.Main = 12.1;
+            chip.Gpu = 8.1;
+            hangs.WorstMs = 51;
+            Assert.That(SpeedTestRules.BayWell(good) && SpeedTestRules.BayWell(dark), Is.True);
+            Assert.That(SpeedTestRules.BayWell(main) || SpeedTestRules.BayWell(chip) || SpeedTestRules.BayWell(hangs), Is.False);
+            SpeedRow[] rows = Rows(Row(0, 50, 9, 6, 19), Row(1, 38, 9, 7, 26), Row(2, 25, 10, 8, 39), Row(3, 18, 10, 8, 55));
+            hangs.Name = SpeedTestRules.BAY_LEVELS[1];
+            List<string> lines = SpeedTestReport.Lines(Phone(), rows, new[] { good, hangs }), without = SpeedTestReport.Lines(Phone(), rows);
+            Assert.That(lines.Take(without.Count), Is.EqualTo(without), "the hall's lines are as they were");
+            Assert.That(lines.Skip(without.Count), Is.EqualTo(new[]
+            {
+                "SPEEDTEST BIG MAP LOW: GOOD, main 11.2 ms, graphics chip 7.4 ms, slowest picture 41 ms, 59.8 a second, garbage 1",
+                "SPEEDTEST BIG MAP MEDIUM: TOO SLOW, main 11.2 ms, graphics chip 7.4 ms, slowest picture 51 ms, 59.8 a second, garbage 1",
             }));
         }
 

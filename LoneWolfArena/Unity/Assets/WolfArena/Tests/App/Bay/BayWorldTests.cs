@@ -1,11 +1,14 @@
 // MONSOON BAY as it is drawn: what is in view from its places and landings stays under the limits of the level, and the player stands.
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
+using WolfArena.Core;
 using WolfArena.Core.Rules.Bay;
 using WolfArena.Core.Rules.Map;
+using WolfArena.Core.Rules.Motion;
 using WolfArena.Game;
 using WolfArena.Game.Bay;
 using WolfArena.Game.World;
@@ -111,6 +114,35 @@ namespace WolfArena.App.Tests
             }
         }
 
+        /// <summary>The engine leaves a piece out of the picture by its box alone: the box holds all that is drawn in it.</summary>
+        [Test]
+        public void TheBoxOfEveryPieceHoldsAllOfIt()
+        {
+            BayWorld world = match.World;
+            var boxes = new List<Bounds>();
+            foreach (MeshRenderer r in world.Root.GetComponentsInChildren<MeshRenderer>(true))
+                if (r.name.StartsWith("Piece ") || r.name.StartsWith("Small ") || r.name.StartsWith("Fine "))
+                {
+                    Assert.Greater(r.bounds.size.magnitude, 0.01f, r.name + " has an empty box");
+                    boxes.Add(new Bounds(r.bounds.center, r.bounds.size + Vector3.one * 0.02f));
+                }
+            BayProps finished = BayProps.Load(world.Map);
+            int seen = 0;
+            for (int i = 0; i < world.Map.Shapes.Length; i++)
+            {
+                BayShape s = world.Map.Shapes[i];
+                if (s.Form != BayForm.Box || (s.Flags & (BayShape.HIDDEN | BayShape.GROUND)) != 0 || (s.Hides & 16) != 0 || (finished != null && finished.Takes(i))
+                    || !s.Body(out var c, out var h, out var x, out var y, out var z))
+                    continue;
+                Vector3 top = At(c) + At(y) * h.y, side = At(x) * h.x, front = At(z) * h.z;
+                Assert.IsTrue(boxes.Exists(b => b.Contains(top + side + front) && b.Contains(top + side - front) && b.Contains(top - side + front) && b.Contains(top - side - front)), "no piece reaches to all of shape " + i + " at " + top);
+                seen++;
+            }
+            finished?.Dispose();
+            Assert.Greater(seen, 1000);
+            Vector3 At(GVec3 v) => new Vector3(v.x, v.y, -v.z);
+        }
+
         [Test]
         public void NothingSmallIsMissingNearTheCamera()
         {
@@ -175,6 +207,149 @@ namespace WolfArena.App.Tests
             foreach (BayPlace p in match.World.Map.Places)
                 if (p.Field >= 0)
                     Assert.IsTrue(Physics.Raycast(new Vector3(p.X, 60f, -p.Z), Vector3.down, 60f, 1 << Layers.World), p.Name);
+        }
+    }
+
+    /// <summary>
+    /// The windows of the houses (BayPanes) are closed for the camera and for nothing else: each pane fills an opening of the map's own
+    /// walls, and a man with his back at a window is seen from his side of the wall.
+    /// </summary>
+    public class BayPanesTests
+    {
+        const float DT = 1f / 30f;
+
+        GameObject root;
+        BayMatch match;
+
+        [OneTimeSetUp]
+        public void Up()
+        {
+            root = new GameObject("Bay panes test");
+            var camera = new GameObject("Camera", typeof(Camera)).GetComponent<Camera>();
+            camera.transform.SetParent(root.transform, false);
+            match = BayMatch.Create(root.transform, camera, null);
+            Physics.SyncTransforms();
+        }
+
+        [OneTimeTearDown]
+        public void Down() => UnityEngine.Object.DestroyImmediate(root);
+
+        readonly struct Pane
+        {
+            public readonly Vector3 Middle, Through, Along;      // the middle of its outer face; into the house; sideways
+            public readonly float Half, High;
+            public Pane(BoxCollider outer, BoxCollider inner)
+            {
+                Transform t = outer.transform;
+                Vector3 a = t.TransformPoint(outer.center), b = t.TransformPoint(inner.center);
+                Through = (b - a).normalized;
+                Along = Vector3.Cross(Vector3.up, Through);
+                Middle = a;
+                Half = Mathf.Max(outer.size.x, outer.size.z) * 0.5f;
+                High = outer.size.y;
+            }
+        }
+
+        List<Pane> Panes()
+        {
+            var all = new List<Pane>();
+            foreach (Transform t in match.World.Root.GetComponentsInChildren<Transform>())
+                if (t.gameObject.layer == PlayerCamera.PANE_LAYER)
+                {
+                    BoxCollider[] of = t.GetComponents<BoxCollider>();
+                    for (int i = 0; i + 1 < of.Length; i += 2)
+                        all.Add(new Pane(of[i], of[i + 1]));
+                }
+            return all;
+        }
+
+        static bool Wall(Vector3 from, Vector3 through) => Physics.Raycast(from - through * 0.1f, through, 0.4f, 1 << Layers.World);
+
+        [Test]
+        public void EachPaneFillsAnOpeningOfTheMapsOwnWalls()
+        {
+            List<Pane> panes = Panes();
+            int floors = 0;
+            foreach (BayHouse h in match.World.Map.Houses)
+                floors += h.Floors == 1 ? 4 : 4 + 5 * (h.Floors - 1);
+            Assert.That(panes.Count, Is.EqualTo(floors).And.GreaterThan(40));
+            var wrong = new List<string>();
+            foreach (Pane p in panes)
+            {
+                Vector3 up = Vector3.up * (p.High * 0.5f);
+                int open = 0, shut = 0;
+                foreach (float x in new[] { -0.8f, 0f, 0.8f })
+                    foreach (float y in new[] { -0.8f, 0f, 0.8f })
+                        open += Wall(p.Middle + p.Along * (p.Half * x) + up * y, p.Through) ? 0 : 1;
+                foreach (Vector3 edge in new[] { p.Along * (p.Half + 0.05f), -p.Along * (p.Half + 0.05f), up * (1f + 0.05f / up.y), -up * (1f + 0.05f / up.y) })
+                    shut += Wall(p.Middle + edge, p.Through) ? 1 : 0;
+                if (open < 9 || shut < 4)
+                    wrong.Add($"{p.Middle}: open at {open} of 9 places, wall at {shut} of 4 edges");
+            }
+            Assert.That(wrong, Is.Empty, string.Join("\n", wrong));
+        }
+
+        [Test]
+        public void NothingButTheCameraMeetsAPane()
+        {
+            foreach (Pane p in Panes())
+            {
+                Vector3 from = p.Middle - p.Through * 0.1f;
+                Assert.That(Physics.Raycast(from, p.Through, 0.4f), Is.False, "a ray of anyone else's at " + p.Middle);
+                Assert.That(Physics.SphereCast(from, 0.1f, p.Through, out _, 0.4f), Is.False, "a throw");
+                Assert.That(Physics.Raycast(from, p.Through, 0.4f, Layers.HitscanMask, QueryTriggerInteraction.Collide), Is.False, "a shot");
+                Assert.That(Physics.Raycast(from, p.Through, 0.4f, 1 << PlayerCamera.PANE_LAYER, QueryTriggerInteraction.Collide), Is.True, "the camera");
+            }
+        }
+
+        // his back at the window, half a metre from the wall, on either side of it; then he walks along the wall past it
+        [Test]
+        public void HisBackAtAWindowHeIsSeenFromHisOwnSideOfTheWall([Values(false, true)] bool online, [Values(1, -1)] int side)
+        {
+            int asked = 0;
+            foreach (Pane p in Panes())
+            {
+                Vector3 off = -p.Through * side;       // (from the wall to him)
+                Vector3 face = side > 0 ? p.Middle : p.Middle + p.Through * 0.25f;
+                Vector3 feet = face + off * 0.5f;
+                feet.y = p.Middle.y - p.High * 0.5f - 0.95f;
+                if (Physics.CheckCapsule(feet + Vector3.up * 0.5f, feet + Vector3.up * 1.7f, 0.3f, 1 << Layers.World))
+                    continue;                          // (something stands there)
+                if (!Physics.Raycast(feet + Vector3.up * 0.5f, Vector3.down, 1f, 1 << Layers.World))
+                    continue;                          // (outside upstairs)
+                asked++;
+                PlayerCamera rig = NewRig(online);
+                double yaw = -Math.Atan2(off.x, off.z);
+                for (int i = -20; i <= 20; i++)
+                    foreach (double turn in new[] { 0.0, 0.5, -0.5 })
+                    {
+                        Picture(rig, feet + Vector3.Cross(Vector3.up, off) * (i * 0.08f), yaw + turn);
+                        Vector3 lens = rig.Camera.transform.position;
+                        Assert.That(Vector3.Dot(lens - face, off), Is.GreaterThan(-0.02f), $"the window at {p.Middle}, {i * 0.08f:0.00} m along the wall, turned {turn}: the lens at {lens}");
+                    }
+                UnityEngine.Object.DestroyImmediate(rig.Camera.gameObject);
+            }
+            TestContext.WriteLine(asked + " windows");
+            Assert.That(asked, Is.GreaterThan(20));
+        }
+
+        PlayerCamera NewRig(bool online)
+        {
+            var go = new GameObject("Bay panes test eye", typeof(Camera));
+            go.transform.SetParent(root.transform, false);
+            return new PlayerCamera(go.GetComponent<Camera>()) { RoomRig = online };
+        }
+
+        static void Picture(PlayerCamera rig, Vector3 feet, double yaw)
+        {
+            if (!rig.RoomRig && rig.NeedsSweep(yaw, 0.0))
+            {
+                rig.SyncAim(yaw, 0.0);
+                rig.ProcessSpring();
+            }
+            rig.Follow(feet, PlayerCamera.CAM_HEIGHT, yaw, 0.0, Stance.Stand, false, DT);
+            if (rig.RoomRig)
+                rig.SweepNow();
         }
     }
 }

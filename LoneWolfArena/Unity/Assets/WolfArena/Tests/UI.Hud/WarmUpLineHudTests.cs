@@ -145,7 +145,8 @@ namespace WolfArena.UI.Hud.Tests
                     player.Hit(bot, 60f, true, new Vector3(0f, 1.6f, 5f), true);
                     hud.AddKillFeed("NEO WOLF 7", "BOT VIPER", "M4A1", "", true, true);
                     hud.KillBanner("BOT VIPER", true);
-                    hud.Process(0.2f);
+                    hud.Process(0.1f);
+                    hud.Process((float)HUD.PLATE_IN_S);                 // (the warning's plate has slid to its place by now)
                     Assert.That(In(line, vs), Is.Empty, at + "a kill");
                     hud.Process(6f);
                 }

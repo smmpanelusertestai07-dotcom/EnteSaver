@@ -282,6 +282,100 @@ namespace WolfArena.Save.Tests
             Assert.That((gs.Today().Done, gs.Today().Days), Is.EqualTo((false, 0)), "from the next week on all is as ever");
         }
 
+        // The app starts again: the profile from its file, and the server has not answered yet.
+        void Start(double now)
+        {
+            gs.SaveProfile();
+            clock.UnixTime = now;
+            gs = Load();
+        }
+
+        [Test]
+        public void ADateThatRunsADayAheadGetsTheTrueDayInEveryStart()
+        {
+            clock.UnixTime = MONDAY + DAY;                      // it is Monday, the phone says Tuesday
+            gs = Load();
+            Assert.That(gs.Today().Today, Is.EqualTo(1), "a guess");
+            gs.ServerClock = (long)-DAY;
+            Assert.That((gs.Today().Today, gs.Today().Have, gs.Today().Done), Is.EqualTo((0, 0L, false)), "Monday's task, not done for nothing");
+            gs.RecordMatch(Result(rounds: 1));
+            Assert.That(gs.Today().Done, Is.True);
+            Assert.That(gs.Profile[GameState.CLOCK_KEY], Is.EqualTo((long)-DAY));
+            long xp = Xp;
+            Start(MONDAY + DAY + 3600);                         // the same day once more, without a network
+            Assert.That((gs.Today().Today, gs.Today().Done), Is.EqualTo((0, true)), "it knows its clock by now");
+            gs.ServerClock = (long)-DAY;
+            Assert.That((gs.Today().Today, gs.Today().Done, Xp), Is.EqualTo((0, true, xp)));
+            Start(MONDAY + 2 * DAY);                            // Tuesday, the phone says Wednesday
+            Assert.That((gs.Today().Today, gs.Today().Have), Is.EqualTo((1, 0L)));
+            gs.ServerClock = (long)-DAY;
+            Assert.That((gs.Today().Today, gs.Today().Days, gs.Today().Task.Id), Is.EqualTo((1, 1, DayBoard.TaskOf(DayBoard.DayOf((long)MONDAY) + 1, false).Id)));
+            gs.ServerClock = 2;
+            Assert.That(gs.Profile.Has(GameState.CLOCK_KEY), Is.False, "the date was put right: nothing to keep");
+        }
+
+        [Test]
+        public void ADateMovedByHandBringsBackTheDayItWas()
+        {
+            gs.ServerClock = 0;
+            gs.Today();
+            gs.RecordMatch(Result(rounds: 1));
+            long xp = Xp;
+            string monday = GodotJson.Stringify(gs.Profile["day"]);
+            Start(MONDAY + DAY);
+            Assert.That(gs.Today().Done, Is.False, "Tuesday, as the phone says");
+            Start(MONDAY + 2 * DAY);
+            Assert.That(gs.Today().Today, Is.EqualTo(2));
+            gs.ServerClock = (long)(-2 * DAY);
+            Assert.That((gs.Today().Done, GodotJson.Stringify(gs.Profile["day"])), Is.EqualTo((true, monday)), "Monday is done, and stays as it was");
+            GDict r = Result(rounds: 3);
+            gs.RecordMatch(r);
+            Assert.That((r.Has("day_xp"), Xp), Is.EqualTo((false, xp)));
+        }
+
+        [Test]
+        public void AMatchOnTheWrongDayIsCountedAndTheTrueDayGivesNothingMore()
+        {
+            gs.ServerClock = 0;
+            gs.Today();
+            Start(MONDAY + DAY);
+            gs.Today();
+            gs.RecordMatch(Result("training"));
+            gs.ServerClock = (long)-DAY;
+            Assert.That((gs.Today().Today, gs.Today().Done), Is.EqualTo((0, true)));
+        }
+
+        [Test]
+        public void TheWeeksDaysAndItsPointsStayWithTheTrueWeek()
+        {
+            gs.ServerClock = 0;
+            for (int d = 0; d < 3; d++)
+            {
+                clock.UnixTime = MONDAY + d * DAY;
+                gs.Today();
+                gs.RecordMatch(Result("training"));
+            }
+            Start(MONDAY + 8 * DAY);                            // Thursday; the phone says the Tuesday after
+            Assert.That(gs.Today().Days, Is.EqualTo(0));
+            gs.ServerClock = (long)(-5 * DAY);
+            Assert.That((gs.Today().Today, gs.Today().Days, gs.Today().Have), Is.EqualTo((3, 3, 0L)));
+            GDict r = Result("training");
+            gs.RecordMatch(r);
+            Assert.That(r["week_xp"], Is.EqualTo(DayBoard.WEEK_XP), "the fourth day of the week");
+        }
+
+        [Test]
+        public void ASavedOffsetThatMakesNoSenseIsForgotten()
+        {
+            foreach (object bad in new object[] { "x", 12L, 9e18, true })
+            {
+                gs.Today();
+                gs.Profile[GameState.CLOCK_KEY] = bad;
+                gs.SaveProfile();
+                Assert.That(Load().Profile.Has(GameState.CLOCK_KEY), Is.False, GV.Str(bad));
+            }
+        }
+
         // ---------------------------------------------------------------- the saved block
 
         [Test]

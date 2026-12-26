@@ -317,7 +317,7 @@ namespace WolfArena.UI
         /// <summary>NEW, for what he has not read.</summary>
         static Label NewMark(string node)
         {
-            Label l = UiKit.Label("NEW", 14, UiKit.INK, "heavy");
+            Label l = UiKit.Label("NEW", 17, UiKit.INK, "heavy");
             l.name = node;
             l.style.unityTextAlign = TextAnchor.MiddleCenter;
             StyleBoxFlat box = UiKit.Box(UiKit.ACCENT, 3, 0, null, 7f);
@@ -422,7 +422,7 @@ namespace WolfArena.UI
                 head.AddChild(NewMark("InboxNew"));
             if (n.Body != "")
                 col.AddChild(Text(n.Body, 17, UiColor.WithAlpha(UiKit.TEXT, 0.82f), "semi", "InboxBody"));
-            Label when = UiKit.Label(NotesRules.WhenText(n.At, now), 15, UiKit.TEXT_DIM, "semi");
+            Label when = UiKit.Label(NotesRules.WhenText(n.At, now), 17, UiKit.TEXT_DIM, "semi");
             when.name = "InboxWhen";
             UiLayout.SetSizeFlagsVertical(when, UiLayout.SIZE_SHRINK_CENTER);
             h.AddChild(when);
@@ -520,7 +520,7 @@ namespace WolfArena.UI
             }
             if (list.Off)
             {
-                v.AddChild(Nothing(SupportRules.OFF_TEXT, SupportRules.OFF_SUB));
+                v.AddChild(Nothing(SupportRules.OffText(), SupportRules.OffSub()));
                 v.AddChild(Complaints());
                 return;
             }
@@ -643,11 +643,11 @@ namespace WolfArena.UI
             if (t.Msgs.Count > 0)
             {
                 SupportMsg m = t.Msgs[t.Msgs.Count - 1];
-                Label last = UiKit.Ellipsis(UiKit.Label((m.Mine ? SupportRules.ME : SupportRules.TEAM) + ": " + m.Words.Replace('\n', ' '), 16, UiKit.TEXT_DIM, "semi"));
+                Label last = UiKit.Ellipsis(UiKit.Label((m.Mine ? SupportRules.ME : SupportRules.TEAM) + ": " + m.Words.Replace('\n', ' '), 17, UiKit.TEXT_DIM, "semi"));
                 last.name = "SupportLast";
                 col.AddChild(last);
             }
-            Label when = UiKit.Label(NotesRules.WhenText(t.Upd, now), 15, UiKit.TEXT_DIM, "semi");
+            Label when = UiKit.Label(NotesRules.WhenText(t.Upd, now), 17, UiKit.TEXT_DIM, "semi");
             when.name = "SupportWhen";
             UiLayout.SetSizeFlagsVertical(when, UiLayout.SIZE_SHRINK_CENTER);
             h.AddChild(when);
@@ -778,8 +778,8 @@ namespace WolfArena.UI
                 Label title = UiKit.Ellipsis(UiKit.Label(p.Title, 18, UiKit.TEXT, "bold"));
                 title.name = "SupportPickTitle";
                 col.AddChild(title);
-                col.AddChild(UiKit.Ellipsis(UiKit.Label(NotesRules.WhenText(p.At, now), 14, UiKit.TEXT_DIM, "semi")));
-                Label state = UiKit.Label(p.State, 16, UiKit.TEXT_DIM, "bold");
+                col.AddChild(UiKit.Ellipsis(UiKit.Label(NotesRules.WhenText(p.At, now), 17, UiKit.TEXT_DIM, "semi")));
+                Label state = UiKit.Label(p.State, 17, UiKit.TEXT_DIM, "bold");
                 UiLayout.SetSizeFlagsVertical(state, UiLayout.SIZE_SHRINK_CENTER);
                 h.AddChild(state);
                 b.Pressed += () =>
@@ -902,12 +902,12 @@ namespace WolfArena.UI
             string about = SupportRules.RefText(t.Ref);
             if (about != "")
             {
-                Label l = UiKit.Label(about, 16, UiKit.TEXT_DIM, "semi");
+                Label l = UiKit.Label(about, 17, UiKit.TEXT_DIM, "semi");
                 l.name = "SupportRef";
                 UiLayout.SetSizeFlagsVertical(l, UiLayout.SIZE_SHRINK_CENTER);
                 head.AddChild(l);
             }
-            Label number = UiKit.Label(SupportRules.NumberText(t.Id), 16, UiKit.TEXT_DIM, "semi");
+            Label number = UiKit.Label(SupportRules.NumberText(t.Id), 17, UiKit.TEXT_DIM, "semi");
             number.name = "SupportNumber";
             UiLayout.SetSizeFlagsVertical(number, UiLayout.SIZE_SHRINK_CENTER);
             head.AddChild(number);
@@ -970,8 +970,8 @@ namespace WolfArena.UI
             var head = new UiBox(false);
             head.Separation = 10;
             UiLayout.SetSizeFlagsHorizontal(head, side);
-            head.AddChild(UiKit.Label(m.Mine ? SupportRules.ME : SupportRules.TEAM, 16, m.Mine ? UiKit.ACCENT_LINE : CoinsDraw.GREEN, "bold"));
-            Label when = UiKit.Label(NotesRules.WhenText(m.At, now), 14, UiKit.TEXT_DIM, "semi");
+            head.AddChild(UiKit.Label(m.Mine ? SupportRules.ME : SupportRules.TEAM, 17, m.Mine ? UiKit.ACCENT_LINE : CoinsDraw.GREEN, "bold"));
+            Label when = UiKit.Label(NotesRules.WhenText(m.At, now), 17, UiKit.TEXT_DIM, "semi");
             UiLayout.SetSizeFlagsVertical(when, UiLayout.SIZE_SHRINK_CENTER);
             head.AddChild(when);
             col.AddChild(head);

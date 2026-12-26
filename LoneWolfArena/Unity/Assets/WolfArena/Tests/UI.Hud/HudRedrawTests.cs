@@ -303,6 +303,7 @@ namespace WolfArena.UI.Hud.Tests
                     s.Arena.ZoneRadiusNow = 30f;
                     s.Arena.InZoneNow = false;
                     Assert.That(Painted(1), Is.EqualTo(1), "the warning comes");
+                    Painted((int)(HUD.PLATE_IN_S * 60.0) + 1);  // (its plate slides down)
                     Assert.That(Painted(120), Is.InRange(4, 8), "on and off in two seconds");
                 });
             }

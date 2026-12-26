@@ -187,17 +187,19 @@ number_light.ttf; The Teko Project Authors), Bebas Neue (title.ttf; The Bebas Ne
 Resources/Art/character/*.glb - the character's base body, skin, hair and clothes
   From the MakeHuman / MPFB2 asset packs, CC0 1.0 (public domain dedication); assembled, recoloured,
   rigged and animated for this game. Copied from the Godot game (assets/character): the clips unchanged,
+  but for anims_extra2.glb, which has one clip more, how a man stands in the lobby
+  (tools/character/lobby_easy.py): written there as numbers, none is recorded; ours, CC0 like the clips;
   character.glb with its pictures beside it and the first outfit's shirt laid anew by our own script
   (tools/character/tee_shape.py). Credited in the notice as the Godot game does.
 
-Resources/Art/character/emotes.bytes - the eight emotes' keys
+Resources/Art/character/emotes.bytes - the twelve emotes' keys
   Made for this game with our own script (tools/character/emotes.py; December 2026): every movement is written there as
   numbers, none is recorded from a person or taken from a dance, a film, a sport or another game. Ours, CC0 like the clips.
 
 Resources/Art/Hud/emote_*.png - the pictures of the emotes on their wheel
   Drawn by our own script (tools/character/emotes_look.py, wheel) from those keys on one of the game's own bodies: ours.
 
-Resources/Audio/Emotes/emote_*.wav - the sounds of the emotes (a clap, a laugh, two drum strokes, a splash, heels, a stamp, a whistle)
+Resources/Audio/Emotes/emote_*.wav - the sounds of the emotes (a clap, a laugh, two drum strokes, a splash, heels, a stamp, a whistle, a ball off a bat, a small motor, a hand over cloth)
   Calculated by our own script (tools/character/emotes_sound.py; December 2026), without any recording or sample: ours.
 
 Resources/Art/weapons/*.glb - the guns in the fighters' hands and on their backs
@@ -391,7 +393,7 @@ the music), Resources/Boot/boot_splash.png
   and reload_*, new syntheses of ours.
 
 Resources/Art/Textures/sandbags.png (the shield wall's sand bags), hazard_stripes.png (the river gauge boards), signs.png
-(the enamel plates) and floor_hatch.png (the places painted on the floor, and the hall's number),
+(the enamel plates), floor_hatch.png (the places painted on the floor, and the hall's number) and floor_way.png (the ways on it),
 Resources/Art/Textures/window_view.png (the river and the palms outside the hall's windows)
   Made for this game with Tools/art/make_pictures.py, from arithmetic alone (shapes and seeded noise; no photo and no
   other picture goes in), December 2026: ours. The letters and numbers on the boards and plates are drawn with the
@@ -435,10 +437,11 @@ Resources/Art/map/bay/ (the big map MONSOON BAY: bay.bytes, bay_ground.png, bay_
   tiles ...) come from that script's numbers alone (Python, numpy, Pillow). Nothing in them was made by others: ours.
 
 Resources/Art/map/coach_shed/ (the hall COACH SHED: 31 GLB models, shed_atlas.png, shed_marks.png, shed_layout.json,
-hall.jpg)
+hall.jpg, practice.jpg)
   MODELS AND PICTURES. Made for this game by LoneWolfArena/tools/map/coach_shed, December 2026: the shapes and both
   pictures are drawn by its scripts from numbers alone (Python and numpy), and Blender works out the soft shade in their
-  corners. hall.jpg is a view of the finished hall in the game. Nothing in them was made by others: ours. Its floor is the
+  corners. hall.jpg is a view of the finished hall in the game, and so is practice.jpg, coloured for the evening by a script of
+  ours. Nothing in them was made by others: ours. Its floor is the
   first hall's concrete (Resources/Art/Textures/).
 
 Resources/Audio/: round_won, round_lost, match_point, knock, kill_2, kill_3 and ui_click (a round won and lost, the match
@@ -487,6 +490,6 @@ Resources/Art/character/anims_extra2.glb, the clip lobby_easy - how a man stands
   Made for this game with our own script (tools/character/lobby_easy.py; December 2026): written there as keyframes, nothing
   recorded and nothing copied. Ours (CC0, like the character); the other clips of the file are the Godot game's, as before.
 
-Resources/Art/Look/practice_shed.jpg - the hall COACH SHED in the evening, the picture of TRAINING GROUND there
-  A view of the game itself, taken in its own hall and coloured by our own script, December 2026. No photo and no picture of
-  others goes in: ours.
+Resources/Art/Hud/stance_sprint.png, stance_jump.png, stance_crouch.png, stance_prone.png - what the body does, on the match's buttons
+  Drawn for this game by Unity/Tools/look/make_stances.py from shapes and numbers, December 2026: a man in a hooded raincoat with
+  empty hands. No photo and no picture of others goes in: ours.

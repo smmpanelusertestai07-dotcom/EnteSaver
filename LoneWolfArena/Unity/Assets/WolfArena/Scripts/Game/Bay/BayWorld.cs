@@ -23,7 +23,7 @@ namespace WolfArena.Game.Bay
         public static readonly float[] FAR = { 120f, 180f, 260f, 260f };      // how far one sees on LOW, MEDIUM, HIGH, EXTREME
         public static readonly float[] SMALL = { 34f, 50f, 76f, 96f };        // how far the small things are drawn, to the nearest edge of their piece
         public static readonly float[] FINE = { 8f, 22f, 38f, 58f };          // and the finest, less than half a metre long (goods, handles, flowers)
-        static readonly float[] TILE = { 2.4f, 1.1f, 1.4f, 1.8f, 1.7f, 2.6f, 2.4f, 2.2f, 2.6f, 1.8f, 1.7f, 1.15f, 1.6f, 1.2f, 1.2f, 2f, 2.2f };
+        static readonly float[] TILE = { 2.4f, 1.1f, 1.4f, 1.8f, 1.7f, 2.6f, 2.4f, 2.2f, 2.6f, 1.8f, 1.7f, 1.15f, 1.6f, 1.2f, 1.2f, 2f, 2.2f, 1.25f };
         const int STAIRS = 16;                               // the grain of stone stairs: only on top of a way up, its sides are plain stone
         // the monsoon's evening: warm mist, slate-blue clouds, one bright band where the low sun stands behind the rain
         static readonly Color Haze = new Color32(0xC3, 0xC4, 0xB6, 255), SkyTop = new Color32(0x70, 0x80, 0x8B, 255), Band = new Color32(0xB4, 0x92, 0x58, 255),
@@ -80,12 +80,26 @@ namespace WolfArena.Game.Bay
 
         public BayWorld(BayMap map = null)
         {
-            Map = map ?? new BayMap(File("bay").bytes);
+            Map = map ?? new BayMap(Bytes("bay"));
             Slots = new int[Map.Shapes.Length];
         }
 
-        static TextAsset File(string name) => Resources.Load<TextAsset>("Art/map/bay/" + name)
-            ?? throw new InvalidOperationException("WolfArena: the big map's " + name + " is not in this build");
+        /// <summary>What the map is made of, for who reads it beside the game before it is made (names in Resources).</summary>
+        public static readonly string[] FILES =
+        {
+            "Art/map/bay/bay", "Art/map/bay/bay_detail", "Art/map/bay/bay_map", "Art/map/bay/bay_ground", BayProps.FOLDER + "things", BayProps.FOLDER + "stands",
+            BayProps.FOLDER + "props", BayProps.FOLDER + "plants", BayProps.FOLDER + "BayProps", "BayWorld", "BayWater", "BaySky", "BayFar", "BayAir", "BayRain", "WaterRipple",
+        };
+
+        // a list of numbers; its file leaves the memory at once
+        static byte[] Bytes(string name)
+        {
+            TextAsset file = Resources.Load<TextAsset>("Art/map/bay/" + name)
+                ?? throw new InvalidOperationException("WolfArena: the big map's " + name + " is not in this build");
+            byte[] all = file.bytes;
+            Resources.UnloadAsset(file);
+            return all;
+        }
 
         public GameObject Root { get; private set; }
         public Light Sun { get; private set; }
@@ -112,7 +126,15 @@ namespace WolfArena.Game.Bay
 
         public MotionWorld NewMotionWorld() => Map.NewWorld(Slots);
 
+        /// <summary>The whole map at once.</summary>
         public void Build(Transform parent)
+        {
+            foreach (float _ in Parts(parent)) { }
+        }
+
+        /// <summary>The map made part after part, each as short as it can be: after each how much is done (0..1). Until the last it is not
+        /// a map to stand on.</summary>
+        public IEnumerable<float> Parts(Transform parent)
         {
             Root = new GameObject("Monsoon Bay") { layer = Layers.World };
             Root.transform.SetParent(parent, false);
@@ -130,11 +152,13 @@ namespace WolfArena.Game.Bay
             Picture = Resources.Load<Texture2D>("Art/map/bay/bay_ground");
             MapPicture = Resources.Load<Texture2D>("Art/map/bay/bay_map");
             MapPicture.wrapMode = TextureWrapMode.Clamp;             // (past the edge its last colour, never the other bank)
-            var grain = new Texture2DArray(256, 256, STAIRS + 1, TextureFormat.R8, true, true) { name = "Bay grain", wrapMode = TextureWrapMode.Repeat, anisoLevel = 2 };
-            byte[] px = File("bay_detail").bytes;
-            for (int i = 0; i <= STAIRS; i++)
-                grain.SetPixelData(px, 0, i, (i == STAIRS ? 17 : i) * 65536);
+            var grain = new Texture2DArray(256, 256, TILE.Length, TextureFormat.R8, true, true) { name = "Bay grain", wrapMode = TextureWrapMode.Repeat, anisoLevel = 2 };
+            yield return 0.02f;
+            byte[] px = Bytes("bay_detail");
+            for (int i = 0; i < TILE.Length; i++)
+                grain.SetPixelData(px, 0, i, (i < STAIRS ? i : i + 1) * 65536);
             grain.Apply(true, true);
+            yield return 0.05f;
             land = Made(new Material(Resources.Load<Shader>("BayWorld")) { name = "Bay land" });
             land.SetTexture("_Detail", Made(grain));
             land.SetTexture("_Ground", Picture);
@@ -172,10 +196,18 @@ namespace WolfArena.Game.Bay
             }
             water.SetVector("_SunWay", toward.normalized);
             props = BayProps.Load(Map);
-            BuildPieces();
+            yield return 0.08f;
+            foreach (float done in BuildPieces())
+                yield return 0.08f + 0.67f * done;
             BuildWater();
+            yield return 0.76f;
             BuildFar();
-            props?.Build(Root.transform, land);
+            yield return 0.78f;
+            if (props != null)
+                foreach (float done in props.Parts(Root.transform, land))
+                    yield return 0.78f + 0.2f * done;
+            BayPanes.Build(Root.transform, Map.Houses);
+            yield return 0.985f;
             BuildAir(clouds);
             BuildRain();
             Paint();
@@ -191,7 +223,7 @@ namespace WolfArena.Game.Bay
 
         // Two rounds: first which shapes each piece holds, then one piece after the other is put into the same lists. So a phone never
         // holds the whole town twice while it loads.
-        void BuildPieces()
+        IEnumerable<float> BuildPieces()
         {
             int n = (int)(2f * BayMap.HALF / PIECE) + 2;
             var big = new Dictionary<int, List<int>>();
@@ -214,8 +246,11 @@ namespace WolfArena.Game.Bay
                 top[i] = -(Map.Shapes[i].Cy + Map.Shapes[i].Hy);
             }
             Array.Sort(top, order);                              // the highest first: what they hide costs no pixel
+            int seen = 0;
             foreach (int i in order)
             {
+                if ((++seen & 1023) == 0)
+                    yield return 0.1f * seen / order.Length;
                 BayShape s = Map.Shapes[i];
                 int kept = s.Group > 0 ? -s.Group : Key(s.Cx, s.Cz);                    // what a flood takes away: one piece a group
                 if (s.Body(out _, out _, out _, out _, out _))
@@ -253,10 +288,12 @@ namespace WolfArena.Game.Bay
                             p.Uv[k] += new Vector4(0f, 0f, 0f, 2f);
                 }
             }
+            float all = big.Count + little.Count + solid.Count, ready = 0f;
             foreach (var part in big)
             {
                 Fill(part.Key, part.Value);
                 Show("Piece ", part.Key, p);
+                yield return 0.1f + 0.9f * ++ready / all;
             }
             foreach (var part in little)
             {
@@ -264,6 +301,7 @@ namespace WolfArena.Game.Bay
                 bool fine = part.Key >= 10000;
                 MeshRenderer r = Show(fine ? "Fine " : "Small ", part.Key, p);
                 small.Add((r, r.bounds, fine));
+                yield return 0.1f + 0.9f * ++ready / all;
             }
             rooms = null;
             foreach (var part in solid)
@@ -276,6 +314,7 @@ namespace WolfArena.Game.Bay
                 m.SetVertices(p.At);
                 m.SetTriangles(p.Tri, 0);
                 Child("Body " + part.Key).AddComponent<MeshCollider>().sharedMesh = m;
+                yield return 0.1f + 0.9f * ++ready / all;
             }
         }
 
@@ -291,8 +330,11 @@ namespace WolfArena.Game.Bay
             Mesh m = Made(new Mesh { name = "Bay " + name + key, indexFormat = p.At.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 });
             int n = p.At.Count;
             var corners = new NativeArray<Corner>(n, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            Vector3 low = n > 0 ? p.At[0] : Vector3.zero, high = low;
             for (int i = 0; i < n; i++)
             {
+                low = Vector3.Min(low, p.At[i]);
+                high = Vector3.Max(high, p.At[i]);
                 Vector3 normal = p.Normal[i];
                 Vector4 uv = p.Uv[i];
                 corners[i] = new Corner
@@ -305,7 +347,7 @@ namespace WolfArena.Game.Bay
             m.SetVertexBufferData(corners, 0, 0, n);
             corners.Dispose();
             m.SetTriangles(p.Tri, 0);
-            m.RecalculateBounds();                               // (corners written as raw bytes leave the piece's room empty: it would vanish with the middle of the map)
+            m.bounds = new Bounds((low + high) * 0.5f, high - low);   // (raw corners alone leave it empty: the piece would go out of view with the middle of the map)
             m.UploadMeshData(true);
             Corners += n;
             GameObject go = Child(name + key);
@@ -900,6 +942,65 @@ namespace WolfArena.Game.Bay
             made.Clear();
             if (Root != null)
                 UnityEngine.Object.Destroy(Root);
+        }
+    }
+
+    /// <summary>
+    /// The windows of the houses are closed for the camera, and for it alone. The openings have no glass (tools/map/bay/make_bay.py house()),
+    /// and with a man outside, his back at a window, the camera's arm hung in the room behind it and showed four walls. In each
+    /// opening stand two thin panes, flush with the wall's two faces, so that a window stops the arm where the wall beside it does, whether
+    /// he is outside or in. They are trigger boxes on a layer of their own: no shot, throw, body or sight ray meets one, only
+    /// PlayerCamera.Arm.cs asks for them, for the picture. The doors stay open: he goes through one with the camera behind him.
+    /// </summary>
+    public static class BayPanes
+    {
+        // house()'s numbers: how thick a wall is, a storey with its floor, a window's height over the floor and its half width in the
+        // short walls; upstairs the doors' places are openings too, with a sill
+        const float WALL = 0.25f, STOREY = 3.05f, SILL = 0.95f, HEAD = 2.05f, SHORT = 0.7f, UP_SILL = 0.9f, UP_HEAD = 2.1f, UP_HALF = 0.8f;
+        const float THICK = 0.02f;
+
+        /// <summary>The panes of every house, under `parent`; how many windows were closed.</summary>
+        public static int Build(Transform parent, BayHouse[] houses)
+        {
+            int n = 0;
+            var root = new GameObject("Window panes").transform;
+            root.SetParent(parent, false);
+            foreach (BayHouse h in houses)
+            {
+                var house = new GameObject("House") { layer = PlayerCamera.PANE_LAYER };
+                house.transform.SetParent(root, false);
+                house.transform.localPosition = new Vector3(h.X, h.Y, -h.Z);
+                house.transform.localRotation = Quaternion.Euler(0f, -h.Yaw * Mathf.Rad2Deg, 0f);
+                float at = h.W * 0.25f, half = Mathf.Min(1.4f, at) * 0.5f, side = h.W * 0.5f, front = h.D * 0.5f;
+                for (int f = 0; f < h.Floors; f++)
+                {
+                    float y = f * STOREY;
+                    n += Window(house, new Vector3(at, y + SILL, -front), Vector3.forward, half, HEAD - SILL);
+                    n += Window(house, new Vector3(-at, y + SILL, front), Vector3.back, half, HEAD - SILL);
+                    n += Window(house, new Vector3(-side, y + SILL, 0f), Vector3.right, SHORT, HEAD - SILL);
+                    if (f == 0)
+                    {
+                        n += Window(house, new Vector3(side, y + SILL, 0f), Vector3.left, SHORT, HEAD - SILL);
+                        continue;                  // (upstairs that wall has the door to the stairs)
+                    }
+                    n += Window(house, new Vector3(-at, y + UP_SILL, -front), Vector3.forward, UP_HALF, UP_HEAD - UP_SILL);
+                    n += Window(house, new Vector3(at, y + UP_SILL, front), Vector3.back, UP_HALF, UP_HEAD - UP_SILL);
+                }
+            }
+            return n;
+        }
+
+        // `foot`: the middle of the opening's sill on the wall's outer face; `inwards` through the wall
+        static int Window(GameObject house, Vector3 foot, Vector3 inwards, float half, float high)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                var pane = house.AddComponent<BoxCollider>();
+                pane.isTrigger = true;
+                pane.center = foot + new Vector3(0f, high * 0.5f, 0f) + inwards * (i == 0 ? THICK * 0.5f : WALL - THICK * 0.5f);
+                pane.size = inwards.x != 0f ? new Vector3(THICK, high, half * 2f) : new Vector3(half * 2f, high, THICK);
+            }
+            return 1;
         }
     }
 }

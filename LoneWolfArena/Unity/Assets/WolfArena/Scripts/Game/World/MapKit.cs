@@ -296,7 +296,8 @@ namespace WolfArena.Game.World
 
         /// "Box of `size` placed by xf (centre). UVs in metres along each face (multiplied by uv_k), so tiled textures
         /// keep their scale. skip: faces to leave out ("+x", "-x", "+y", "-y", "+z", "-z")."
-        public void Box(string batch, string matKey, Vector3 size, GodotXform xf, double uvK = 1.0, string[] skip = null)
+        /// (col: its paint, for a material that takes its colour from the vertices.)
+        public void Box(string batch, string matKey, Vector3 size, GodotXform xf, double uvK = 1.0, string[] skip = null, Color? col = null)
         {
             Vector3 h = size * 0.5f;
             float k = (float)uvK;
@@ -321,7 +322,7 @@ namespace WolfArena.Game.World
                     new Vector2(0f, 2f * hv) * k, new Vector2(2f * hu, 2f * hv) * k, new Vector2(2f * hu, 0f) * k,
                     new Vector2(0f, 0f) * k,
                 };
-                Quad(batch, matKey, wp, uvs, (xf.Basis * n).normalized);
+                Quad(batch, matKey, wp, uvs, (xf.Basis * n).normalized, col);
             }
         }
 

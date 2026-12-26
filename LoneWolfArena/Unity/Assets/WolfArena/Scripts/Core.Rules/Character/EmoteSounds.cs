@@ -10,7 +10,7 @@ namespace WolfArena.Core.Rules.Character
 
         public const string CLAP = DIR + "emote_clap", LAUGH = DIR + "emote_laugh", DRUM_LOW = DIR + "emote_drum_low",
             DRUM_HIGH = DIR + "emote_drum_high", SPLASH = DIR + "emote_splash", HEELS = DIR + "emote_heels", STAMP = DIR + "emote_stamp",
-            WHISTLE = DIR + "emote_whistle";
+            WHISTLE = DIR + "emote_whistle", BAT = DIR + "emote_bat", MOTOR = DIR + "emote_motor", CLOTH = DIR + "emote_cloth";
 
         /// <summary>How loud in a match, and as far as this (m): under a step of somebody who runs, at any distance.</summary>
         public const double DB = -8.0, REACH = 26.0;
@@ -54,6 +54,14 @@ namespace WolfArena.Core.Rules.Character
                 new Beat(0.36, DRUM_HIGH, -4.0), new Beat(0.53, DRUM_HIGH, -3.0, 1.05), new Beat(0.70, DRUM_HIGH, -2.0, 1.10),
                 new Beat(0.86, DRUM_LOW, 1.0), new Beat(0.87, STAMP, -1.0), new Beat(1.70, DRUM_LOW, -4.0, 0.92),
             },
+            // the ball off the bat, a whistle after it
+            new[] { new Beat(0.93, BAT, 2.0), new Beat(1.35, WHISTLE, -2.0) },
+            // twice down on the starter: the second time it catches
+            new[] { new Beat(0.80, STAMP), new Beat(1.30, STAMP), new Beat(1.30, MOTOR, 1.0) },
+            // each thigh, and that foot down
+            new[] { new Beat(0.60, CLAP, 1.0, 0.75), new Beat(0.80, STAMP), new Beat(1.10, CLAP, 1.0, 0.78), new Beat(1.30, STAMP, 1.0) },
+            // twice over the shoulder, once the collar
+            new[] { new Beat(0.45, CLOTH, -2.0), new Beat(0.75, CLOTH, -2.0, 1.08), new Beat(1.30, CLOTH, 1.0, 0.72) },
         };
 
         // twelve beats of half a second: the deep skin on the beat, the high one between, a little late; a roll before each fourth

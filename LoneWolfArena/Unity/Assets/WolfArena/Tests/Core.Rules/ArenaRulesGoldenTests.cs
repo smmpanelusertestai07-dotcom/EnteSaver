@@ -297,8 +297,8 @@ namespace WolfArena.Core.Rules.Tests
         public void TheZoneWarningIsGodots()
         {
             // team_arena.gd shows the warning, whose words are the flood's here; arena.gd changes stages quietly
-            // (quiet_stage_change() true) and says nothing, where the 1 vs 1 here says it for its last 5 s and then WATER RISING for
-            // 2 s (Tools/ported_from/flood_ring.txt).
+            // (quiet_stage_change() true) and says nothing, where the 1 vs 1 here says it for its last 5 s. Then, in both, WATER
+            // RISING stands for 2 s where Godot's warning is empty (Tools/ported_from/flood_ring.txt).
             var m = new RulesMismatches(FILE);
             int n = 0;
             var rows = RulesGolden.Rows(FILE, "zone_warning");
@@ -310,12 +310,16 @@ namespace WolfArena.Core.Rules.Tests
                 string label = arena + " _update_zone at " + RulesGolden.Show(elapsed);
                 bool quiet = string.Equals(arena, "arena", StringComparison.Ordinal);
                 string want = RulesGolden.Text(row[2]).Replace("SAFE ZONE SHRINKS IN ", "FLOOD IN ", StringComparison.Ordinal);
+                double left = RoundRules.STAGE1_S - elapsed;
                 if (quiet)
                 {
                     m.Value(label, "Godot's quiet arena", "", want);
-                    double left = RoundRules.STAGE1_S - elapsed;
-                    want = left > 0.0 && left < 5.0 ? "FLOOD IN " + ((int)Math.Ceiling(left)).ToString(CultureInfo.InvariantCulture) + "s"
-                        : left <= 0.0 && left > -2.0 ? "WATER RISING" : "";
+                    want = left > 0.0 && left < 5.0 ? "FLOOD IN " + ((int)Math.Ceiling(left)).ToString(CultureInfo.InvariantCulture) + "s" : "";
+                }
+                if (left <= 0.0 && left > -2.0)
+                {
+                    m.Value(label, "Godot's first seconds of stage 2", "", want);
+                    want = "WATER RISING";
                 }
                 m.Value(label, "zone_warning", want, ArenaRules.ZoneWarning(elapsed, quiet));
                 m.Log(label, RulesGolden.Log(row[3], SCRIPT), log.Take());

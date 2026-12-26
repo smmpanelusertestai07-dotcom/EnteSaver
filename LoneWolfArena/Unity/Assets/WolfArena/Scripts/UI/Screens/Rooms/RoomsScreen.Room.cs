@@ -13,9 +13,9 @@
 // and CHANGE CODE where the seats stand later; AWAY on a seat; the status line says it, and START asks before it goes without them.
 // Node names: RoomHead (RoomMe), RoomInfo, RoomId, RoomCopyId, RoomShare, RoomArena, RoomMode (RoomModeLock), RoomClass, RoomRuleTable,
 // RoomRulesMore, RoomRulesAll, RoomPlayers, RoomCount, RoomStatus, RoomNote, SlotPanel (its own names), RoomInvite, RoomStart,
-// RoomStartWhy, RoomWait, RoomPaid, RoomInviteAll, RoomFeeWhen; PlayerMenu (RoomPlayerCard, CardProfile, CardAddFriend, CardMute,
+// RoomStartWhy, RoomWait, RoomPaid, RoomLeft (RoomLeftText), RoomInviteAll, RoomFeeWhen; PlayerMenu (RoomPlayerCard, CardProfile, CardAddFriend, CardMute,
 // SeatKick, SeatReport, ConfirmCancel); a join on its way: RoomJoin (JoinQuiet, JoinCancel, JoinChange); one that ended:
-// JoinState, JoinBack, JoinRetry.
+// JoinState, JoinFee, JoinBack, JoinRetry.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -49,9 +49,16 @@ namespace WolfArena.UI
         UiBox rJoin;                    // a player on the way in: why nobody answers, CANCEL and CHANGE CODE
         VisualElement rRulesAll;        // the unfolded rules (null: folded)
         SlotPanel rSeats;
-        Canvas2D rPaidArt;              // the ENTRY chip's drawing, of these three:
+        Canvas2D rPaidArt;              // the ENTRY chip's drawing, of these four:
         long rPaidFee, rPaidSize;
-        bool rPaidIs;
+        bool rPaidIs, rPaidHost;
+        UiPanel rLeftBox;               // a paid room's time (CLOSES IN m:ss), at the right end of the players' head
+        Label rLeft;
+        string leftTid = "";            // the paid room it is of ("" none), what the game's server said of it, when that is asked again
+        GDict leftPage = new GDict();
+        long leftAt, leftSaid = -1;     // (ticks; the second it shows, -1 none)
+        bool leftOut;                   // an ask is under way
+        string feeJoin = "";            // the room this phone's player paid for on the way in: a join that fails says that the fee comes back
         string rInviting = "";          // the paid room whose INVITE ALL ONLINE waits for its answer ("" none)
         bool rStarting;
         string rSig = "";
@@ -82,6 +89,9 @@ namespace WolfArena.UI
             rRulesAll = null;
             rSeats = null;
             rPaidArt = null;
+            rLeftBox = null;
+            rLeft = null;
+            leftSaid = -1;
             rAbsentText = null;
             rSig = "";
             ForgetChat();
@@ -149,6 +159,7 @@ namespace WolfArena.UI
                 Online = link.Online,
                 GuestThere = link.GuestThere(),
                 Plan = link.Plan(),
+                FeesWait = !server.RoomPaid().IsEmpty(),
             };
             foreach (GDict m in members)
             {
@@ -171,14 +182,12 @@ namespace WolfArena.UI
         static bool IsAway(GDict member) => GV.Truthy(member.Get("away", false));
 
         /// <summary>The names of the other players of the room who are.</summary>
-        List<string> AwayNow()
-        {
-            var away = new List<string>();
-            foreach (GDict m in link.Members())
-                if (IsAway(m))
-                    away.Add(GV.Str(m.Get("name", "PLAYER")));
-            return away;
-        }
+        List<string> AwayNow() => RoomsFlow.AwayOf(link.Members());
+
+        /// <summary>Whether this phone's player paid the entry fee of the room `code`, and no START took it: it comes back when he is
+        /// not in that room (a host's own fee is not taken before START).</summary>
+        bool FeeComesBack(string code) =>
+            code != "" && GV.Str(server.Paid.Get("code", "")) == code && GV.Str(server.Paid.Get("role", "")) != "host" && !server.PaidStartKnown();
 
         /// <summary>
         /// lobby_friends.gd _build_room_tab, a join that ended (Cloud.join_state wrong, full, none, closed, version) on the "room"
@@ -186,7 +195,8 @@ namespace WolfArena.UI
         /// (JoinBack: the join let go, the list) and, after a wrong password, TRY ANOTHER PASSWORD (JoinRetry: the join let go,
         /// ROOM PASSWORD again for the same room and host: Cloud.join_card). Not as Godot: on the way into a room (asking) the
         /// room's page is built (Show), not this page with JOINING ROOM n... and CANCEL; and to a join that brought no password the
-        /// same answer says that the room has one (RoomTexts.HasPassword, TYPE THE PASSWORD): nothing wrong was typed.
+        /// same answer says that the room has one (RoomTexts.HasPassword, TYPE THE PASSWORD): nothing wrong was typed. A join whose
+        /// entry fee was paid says under it that the fee comes back (JoinFee; the challenge itself is let go meanwhile: feeJoin).
         /// </summary>
         void BuildJoinEnded()
         {
@@ -200,6 +210,14 @@ namespace WolfArena.UI
             Label st = UiKit.Label(none ? RoomTexts.HasPassword(code) : RoomTexts.JoinStateText(join, code, false, false), 24, UiKit.TEXT, "heavy");
             st.name = "JoinState";
             col.AddChild(st);
+            if (FeeComesBack(code))
+                feeJoin = code;
+            if (code != "" && feeJoin == code)
+            {
+                Label fee = UiKit.Label(RoomTexts.FEE_BACK, 20, UiKit.ACCENT, "bold");
+                fee.name = "JoinFee";
+                col.AddChild(fee);
+            }
             var row = HBox(12);
             UiButton back = UiKit.Button("BACK TO THE ROOMS", 19, "light", new Vector2(240f, 56f));
             back.name = "JoinBack";
@@ -296,7 +314,7 @@ namespace WolfArena.UI
                 // not in the Godot game (NOTES 11.05): the phone's share sheet with the invite and the download page; when
                 // it does not open, the invite goes to the clipboard as COPY puts it there
                 idRow.AddChild(Gap());
-                UiButton share = UiKit.Button(RoomTexts.SHARE, 16, "dark", new Vector2(100f, UiKit.TOUCH_MIN));
+                UiButton share = UiKit.Button(RoomTexts.SHARE, 17, "dark", new Vector2(100f, UiKit.TOUCH_MIN));
                 share.name = "RoomShare";
                 share.Pressed += () =>
                 {
@@ -370,7 +388,7 @@ namespace WolfArena.UI
             for (int i = from; i < Math.Min(list.Count, to); i++)
             {
                 RoomRules.TableRow row = list[i];
-                Label k = UiKit.Ellipsis(UiKit.Label(row.Label, 16, UiKit.TEXT_DIM, "bold"));
+                Label k = UiKit.Ellipsis(UiKit.Label(row.Label, 17, UiKit.TEXT_DIM, "bold"));
                 k.name = "RuleKey_" + row.Key;
                 UiLayout.SetSizeFlagsHorizontal(k, UiLayout.SIZE_EXPAND_FILL);
                 g.Add(k);
@@ -463,6 +481,14 @@ namespace WolfArena.UI
             rStatus.style.unityTextAlign = TextAnchor.MiddleLeft;
             UiLayout.SetSizeFlagsHorizontal(rStatus, UiLayout.SIZE_EXPAND_FILL);
             head.AddChild(rStatus);
+            rLeftBox = new UiPanel { name = "RoomLeft", pickingMode = PickingMode.Ignore };      // (VIEW DETAILS' chip, as high as this head)
+            rLeftBox.Panel = UiKit.Chamfer(new Color(0f, 0f, 0f, 0.5f), 6, 1, UiColor.WithAlpha(PaidArt.GOLD_HI, 0.7f), 8f, new[] { "br" });
+            UiLayout.SetSizeFlagsVertical(rLeftBox, UiLayout.SIZE_SHRINK_CENTER);
+            rLeft = UiKit.Label("", 17, PaidArt.GOLD_HI, "heavy");
+            rLeft.name = "RoomLeftText";
+            rLeftBox.AddChild(rLeft);
+            rLeftBox.style.display = DisplayStyle.None;
+            head.AddChild(rLeftBox);
             v.AddChild(head);
             var rule = new UiColorRect { Color = new Color(1f, 1f, 1f, 0.12f), pickingMode = PickingMode.Ignore };
             UiLayout.SetCustomMinimumSize(rule, new Vector2(0f, 1f));
@@ -611,19 +637,19 @@ namespace WolfArena.UI
             UiKit.Anchor(rPaid, 0f, 0f, 0f, 0f, 360f, 6f, 660f, 66f);
             rPaidFee = -1;
             rPaidArt = new Canvas2D { name = "PaidChip" };
-            rPaidArt.Draw += ci => DrawPaidChip(ci, ci.Size, rPaidFee, rPaidSize, rPaidIs);
+            rPaidArt.Draw += ci => DrawPaidChip(ci, ci.Size, rPaidFee, rPaidSize, rPaidIs, rPaidHost);
             rPaid.Add(rPaidArt);
             rPaid.Add(new PaidMark("PaidMark", 38f).At(28f, 1f));
             rPaid.Pressed += OnPaidChip;
             root.Add(rPaid);
             if (!host)
                 return;
-            rInviteAll = UiKit.Button("INVITE ALL ONLINE", 16, "dark", new Vector2(250f, UiKit.TOUCH_MIN));
+            rInviteAll = UiKit.Button("INVITE ALL ONLINE", 17, "dark", new Vector2(250f, UiKit.TOUCH_MIN));
             rInviteAll.name = "RoomInviteAll";
             rInviteAll.Pressed += OnInviteAll;
             UiKit.Anchor(rInviteAll, 1f, 0f, 1f, 0f, -480f, PLAYERS_BOTTOM + 8f, -230f, PLAYERS_BOTTOM + 8f + UiKit.TOUCH_MIN);
             root.Add(rInviteAll);
-            rFeeWhen = UiKit.Label(RoomTexts.HOST_FEE_LINE.Replace(". ", ".\n"), 14, UiKit.ACCENT, "bold");      // (a sentence a line)
+            rFeeWhen = UiKit.Label(RoomTexts.HOST_FEE_LINE.Replace(". ", ".\n"), 17, UiKit.ACCENT, "bold");      // (a sentence a line)
             rFeeWhen.name = "RoomFeeWhen";
             rFeeWhen.pickingMode = PickingMode.Ignore;
             rFeeWhen.style.whiteSpace = WhiteSpace.Normal;
@@ -650,6 +676,8 @@ namespace WolfArena.UI
                 return;
             bool inside = InThisRoom;
             bool host = link.RoomCode != "";
+            if (inside && !host)
+                feeJoin = FeeComesBack(link.JoiningCode()) ? link.JoiningCode() : "";
             if (rBuiltAs.Length == 0)
             {
                 // (the create form: the room's page once this phone is in a room, CREATE ROOM's)
@@ -737,15 +765,17 @@ namespace WolfArena.UI
             if (paid)
             {
                 long fee = GV.Int(ps["fee"]), of = GV.Int(ps["size"]);
-                bool isPaid = GV.Truthy(ps["paid"]);
-                if (fee != rPaidFee || of != rPaidSize || isPaid != rPaidIs)
+                bool isPaid = GV.Truthy(ps["paid"]), hosts = GV.Truthy(ps["host"]);
+                if (fee != rPaidFee || of != rPaidSize || isPaid != rPaidIs || hosts != rPaidHost)
                 {
                     rPaidFee = fee;
                     rPaidSize = of;
                     rPaidIs = isPaid;
+                    rPaidHost = hosts;
                     rPaidArt.QueueRedraw();
                 }
             }
+            FollowLeft(!paid ? null : server.RoomPaid().IsEmpty() ? (GDict)ps["card"] : server.RoomPaid());
             if (rStart != null)
             {
                 // (a host's page: INVITE ALL ONLINE, the fee line and START)
@@ -783,11 +813,50 @@ namespace WolfArena.UI
             return sb.ToString();
         }
 
+        /// <summary>Not in Godot: the time the paid room `card` (null: none) has left before the game's server closes it, as VIEW DETAILS shows
+        /// it: the server says when, asked once (again every RoomTexts.POLL_S while it does not answer; until then from when the card says
+        /// that the room was made). Hidden while it is not known.</summary>
+        void FollowLeft(GDict card)
+        {
+            if (rLeft == null)
+                return;
+            string tid = TidOf(card);
+            if (tid != leftTid)
+            {
+                leftTid = tid;
+                leftPage = new GDict();
+                leftAt = 0;
+                leftOut = false;
+            }
+            long now = env.Ticks();
+            if (tid != "" && !leftOut && leftPage.IsEmpty() && now >= leftAt)
+            {
+                leftOut = true;
+                leftAt = now + RoomTexts.POLL_S * 1000;
+                server.FetchChallenge(tid, (ok, got) =>
+                {
+                    if (leftTid != tid)
+                        return;
+                    leftOut = false;
+                    if (ok && got != null && GV.Int(got.Get("deadline", 0L)) > 0)
+                        leftPage = got;
+                });
+            }
+            long ms = tid == "" ? -1 : RoomTexts.LeftMs(card, leftPage, env.UnixMs() + server.ServerOffset);
+            long said = ms < 0 ? -1 : ms / 1000;
+            if (said == leftSaid)
+                return;
+            leftSaid = said;
+            rLeftBox.style.display = said < 0 ? DisplayStyle.None : DisplayStyle.Flex;
+            rLeft.text = ServerApi.LeftText(ms);
+        }
+
         // ---------------------------------------------------------------- the actions
 
         /// <summary>_paid_parts' drawing without its mark (PaidMark): the ENTRY chip of a room of `size` a team for `fee` coins: PRIZE UP TO
-        /// behind our gem, ENTRY behind our coin, PAID or TAP TO PAY at its right end.</summary>
-        public static void DrawPaidChip(ICanvas2D ci, Vector2 sz, long fee, long size, bool paid)
+        /// behind our gem, ENTRY behind our coin, PAID or TAP TO PAY at its right end. Not as Godot: AT START on the page of its host
+        /// (`atStart`), whose fee is taken only then.</summary>
+        public static void DrawPaidChip(ICanvas2D ci, Vector2 sz, long fee, long size, bool paid, bool atStart = false)
         {
             Vector2[] plate = UiKit.ChamferPoints(new Rect(Vector2.zero, sz), 10f, new[] { "br" });
             ci.DrawColoredPolygon(plate, new Color(0.06f, 0.045f, 0.02f, 0.9f));
@@ -798,9 +867,9 @@ namespace WolfArena.UI
             PaidArt.DrawGem(ci, new Vector2(61f, 20f), 7.5f);
             HudDraw.Text(ci, RoomTexts.ChipPrize(fee, size), new Vector2(73f, 20f), 19, PaidArt.GEM_BLUE, 0, 0, "heavy");     // (before START: every place's fee at most)
             PaidArt.DrawCoin(ci, new Vector2(61f, 43f), 7f);
-            HudDraw.Text(ci, RoomTexts.ChipEntry(fee), new Vector2(73f, 43f), 16, UiKit.TEXT, 0, 0, "bold");
-            HudDraw.Text(ci, paid ? "PAID" : "TAP TO PAY", new Vector2(sz.x - 14f, sz.y * 0.5f), 15,
-                paid ? new Color(0.6f, 0.9f, 0.55f) : UiColor.Lightened(UiKit.BAD, 0.2f), 2, 0, "heavy");
+            HudDraw.Text(ci, RoomTexts.ChipEntry(fee), new Vector2(73f, 43f), 17, UiKit.TEXT, 0, 0, "bold");
+            HudDraw.Text(ci, atStart ? "AT START" : paid ? "PAID" : "TAP TO PAY", new Vector2(sz.x - 14f, sz.y * 0.5f), 17,
+                atStart ? UiKit.ACCENT : paid ? new Color(0.6f, 0.9f, 0.55f) : UiColor.Lightened(UiKit.BAD, 0.2f), 2, 0, "heavy");
         }
 
         void OnPaidChip()

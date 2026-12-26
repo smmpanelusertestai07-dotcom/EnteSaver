@@ -25,6 +25,8 @@ namespace WolfArena.Server
         public long Start, Ends;
         /// The entry in coins: 0 a free cup.
         public int Entry;
+        /// How many play on one side: 1, or 4 in a cup of teams. Least, Most, Players and Waiting count teams there.
+        public int Side = 1;
         public int Least, Most, Players, Waiting;
         /// What the winner gets besides coins ("": for honour).
         public string Award = "";
@@ -40,6 +42,7 @@ namespace WolfArena.Server
 
         public bool League => string.Equals(Kind, CupsRules.LEAGUE, StringComparison.Ordinal);
         public bool Free => Entry <= 0;
+        public bool Teams => Side > 1;
         /// It is over (its table or tree stays for two days).
         public bool Over => Phase == CupsRules.PAID || Phase == CupsRules.OFF;
         /// Its matches began.
@@ -52,14 +55,23 @@ namespace WolfArena.Server
         public long CloseAt => Start - CloseMin * 60000L;
     }
 
-    /// A player of a cup: a row of the list, the table or the places.
+    /// A player of a cup: a row of the list, the table or the places. In a cup of teams a team, by its first player's name.
     public sealed class CupPlayer
     {
         public string Id = "", Name = "", St = "";
+        /// Before the start, how many a team has.
+        public int Heads;
         /// 0: no place yet.
         public int Place, Games, Wins, Rounds, Outs, Prize;
         /// In tenths: 30 a win, 1 a round won.
         public int Points;
+    }
+
+    /// One of the four of this player's team.
+    public sealed class CupMate
+    {
+        public string Name = "";
+        public bool Checked, Me;
     }
 
     /// One of this player's matches that is over.
@@ -79,6 +91,8 @@ namespace WolfArena.Server
         public long At, Late;
         /// It has begun: the seat can be had again.
         public bool Playing;
+        /// It has begun without him: he came too late, his team plays with those who were there.
+        public bool Without;
     }
 
     /// One match of the tree.
@@ -107,7 +121,7 @@ namespace WolfArena.Server
         public CupCard Card = new CupCard();
         /// The check-in opens and closes (unix ms).
         public long Check, Close;
-        /// Why this player is out or left ("self", "late", "full", "ban", "admin").
+        /// Why this player is out or left ("self", "late", "full", "team", "ban", "admin").
         public string MeWhy = "";
         public bool Checked, Held;
         /// A knock-out: a match of his is still to come.
@@ -115,6 +129,9 @@ namespace WolfArena.Server
         public int Place, Prize;
         public readonly List<CupPlayer> Players = new List<CupPlayer>();
         public readonly List<CupResult> Results = new List<CupResult>();
+        /// A cup of teams: his team's code (six digits, only its own four are told it), and its players, the first one first.
+        public string Code = "";
+        public readonly List<CupMate> Mates = new List<CupMate>();
         /// null: no match now.
         public CupNext Next;
         /// A league: the matches this player still has.
@@ -146,7 +163,7 @@ namespace WolfArena.Server
                         c.Me = Word(d.Get("me"));
                         c.Checked = d.Get("checked") is bool y && y;
                         c.Place = Int(d.Get("place"));
-                        c.Next = Next(d.Get("next"), clean);
+                        c.Next = Next(d.Get("next"), Called(c, clean));
                         c.Still = !(d.Get("still") is bool st) || st;
                         output.Add(c);
                     }
@@ -163,6 +180,8 @@ namespace WolfArena.Server
                 return null;
             v.Check = Time(cup.Get("check"));
             v.Close = Time(cup.Get("close"));
+            Func<string, string> one = clean;
+            clean = Called(v.Card, clean);
             if (data.Get("me") is GDict me)
             {
                 v.Card.Me = Word(me.Get("st"));
@@ -172,6 +191,14 @@ namespace WolfArena.Server
                 v.Still = me.Get("still") is bool s && s;
                 v.Place = Int(me.Get("place"));
                 v.Prize = Int(me.Get("prize"));
+                if (v.Card.Teams && me.Get("team") is GDict team && team.Get("code") is string code && IsCode(code))
+                {
+                    v.Code = code;
+                    if (team.Get("players") is List<object> mates)
+                        foreach (object o in mates)
+                            if (o is GDict p && v.Mates.Count < v.Card.Side)
+                                v.Mates.Add(new CupMate { Name = NameOf(p.Get("name"), one), Checked = p.Get("checked") is bool c && c, Me = p.Get("me") is bool m && m });
+                }
             }
             if (data.Get("players") is List<object> players)
                 foreach (object o in players)
@@ -180,6 +207,7 @@ namespace WolfArena.Server
                         {
                             Id = id, Name = NameOf(p.Get("name"), clean), St = Word(p.Get("st")), Place = Int(p.Get("place")), Games = Int(p.Get("games")),
                             Wins = Int(p.Get("wins")), Rounds = Int(p.Get("rounds")), Outs = Int(p.Get("outs")), Points = Int(p.Get("pts")), Prize = Int(p.Get("prize")),
+                            Heads = Int(p.Get("n")),
                         });
             if (data.Get("games") is List<object> games)
                 foreach (object o in games)
@@ -213,7 +241,22 @@ namespace WolfArena.Server
             return v;
         }
 
-        // a card's own values into `c`; null when it has no id, name or time, or a kind or phase this game does not know
+        /// Whether `s` is a team's code: six digits.
+        public static bool IsCode(string s)
+        {
+            if (s == null || s.Length != CupsRules.CODE_LEN)
+                return false;
+            foreach (char ch in s)
+                if (ch < '0' || ch > '9')
+                    return false;
+            return true;
+        }
+
+        // the names of who plays in the cup `c`: a player's own, or "TEAM RAVI", the team of its first player
+        static Func<string, string> Called(CupCard c, Func<string, string> clean) =>
+            !c.Teams ? clean : name => "TEAM " + (clean == null ? name : clean(name));
+
+        // a card's own values into `c`; null when it has no id, name or time, or a kind, a phase or a size this game does not know
         static CupCard Card(GDict d, CupCard c)
         {
             string cid = d.Get("cid") as string;
@@ -229,6 +272,7 @@ namespace WolfArena.Server
             c.Players = Int(d.Get("n"));
             c.Waiting = Int(d.Get("waiting"));
             c.Award = Word(d.Get("award"));
+            c.Side = d.Has("team") ? (int)ServerApi.CleanInt(d.Get("team"), 1, 99, 0) : 1;
             if (d.Get("rules") is GDict r)
             {
                 c.CheckMin = Minutes(r.Get("check"), c.CheckMin);
@@ -236,14 +280,14 @@ namespace WolfArena.Server
                 c.LateMin = Minutes(r.Get("late"), c.LateMin);
                 c.GamesMax = Minutes(r.Get("games"), c.GamesMax);
             }
-            if (!IsId(cid) || c.Name.Length == 0 || c.Start == 0 || c.Most == 0 || (c.Kind != CupsRules.LEAGUE && c.Kind != CupsRules.KNOCKOUT) || !CupsRules.IsPhase(c.Phase))
+            if ((c.Side != 1 && c.Side != 4) || !IsId(cid) || c.Name.Length == 0 || c.Start == 0 || c.Most == 0 || (c.Kind != CupsRules.LEAGUE && c.Kind != CupsRules.KNOCKOUT) || !CupsRules.IsPhase(c.Phase))
                 return null;
             c.Cid = cid;
             return c;
         }
 
         static CupNext Next(object o, Func<string, string> clean) => o is GDict n && IsId(n.Get("gid") as string)
-            ? new CupNext { Gid = (string)n["gid"], Vs = NameOf(n.Get("vs"), clean), At = Time(n.Get("at")), Late = Time(n.Get("late")), Playing = n.Get("play") is bool p && p }
+            ? new CupNext { Gid = (string)n["gid"], Vs = NameOf(n.Get("vs"), clean), At = Time(n.Get("at")), Late = Time(n.Get("late")), Playing = n.Get("play") is bool p && p, Without = n.Get("without") is bool w && w }
             : null;
 
         static CupNode Node(GDict d, Func<string, string> clean) => new CupNode

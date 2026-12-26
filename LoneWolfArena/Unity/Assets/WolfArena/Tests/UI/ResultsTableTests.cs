@@ -174,10 +174,10 @@ namespace WolfArena.UI.Tests
 
         static Rect At(VisualElement e) => e.worldBound;
 
-        /// The rounds stand under the title's line and over the note, in the middle; the plate stands beside the hero, never on him, and
+        /// The rounds hang at both sides of the word, the note under the word's line; the plate stands beside the hero, never on him, and
         /// every word on it is whole; under it the best of the team; all of it clear of the medal, the status line and the buttons.
         [Test]
-        public void TheFirstPageHasTheRoundsInTheMiddleAndTheNumbersBesideTheHero([Values(1280f, 1606f, 1680f)] float width, [Values(false, true)] bool team)
+        public void TheFirstPageHasTheRoundsBesideTheWordAndTheNumbersBesideTheHero([Values(1280f, 1606f, 1680f)] float width, [Values(false, true)] bool team)
         {
             var r = Result(team, 4L);
             r["opponent_left"] = true;
@@ -186,8 +186,8 @@ namespace WolfArena.UI.Tests
             var s = FirstPage(r, width, rows, WIDEST);
             Rect score = At(s.Q("PageScore")), line = At(s.Q("Tagline")), note = At(s.Q("OpponentLeft")), plate = At(s.Q("HeroPlate"));
             Assert.That(score.center.x, Is.EqualTo(width * 0.5f).Within(2.5f), "(a pixel of the Editor's own view is more than one unit)");
-            Assert.That(score.yMin, Is.GreaterThanOrEqualTo(line.yMax), "under the title's line");
-            Assert.That(note.yMin, Is.GreaterThanOrEqualTo(score.yMax), "the note under the rounds");
+            Assert.That(score.yMax, Is.LessThanOrEqualTo(line.yMin), "beside the word, over its line");
+            Assert.That(note.yMin, Is.GreaterThanOrEqualTo(line.yMax), "the note under that line");
             for (int i = 0; i < 2; i++)
             {
                 Rect tile = At(s.Q("PageTile_" + i));
@@ -195,7 +195,7 @@ namespace WolfArena.UI.Tests
                 Assert.That(tile.height, Is.EqualTo(tile.width).Within(2f), "a square");
                 Assert.That(At(s.Q("PageRounds_" + i)).center.x, Is.EqualTo(tile.center.x).Within(2f), "its number in the middle");
             }
-            Assert.That(At(s.Q("PageTile_0")).xMax, Is.LessThan(At(s.Q("PageTile_1")).xMin), "his own first");
+            Assert.That(At(s.Q("PageTile_1")).xMin - At(s.Q("PageTile_0")).xMax, Is.EqualTo(2f * ResultsScreen.TILE_IN).Within(4f), "his own first, the word between them");
             // the hero's picture is as wide as four fifths of its height, in the middle; he himself fills less than half of that
             Assert.That(plate.xMin, Is.GreaterThan(width * 0.5f + 720f * 0.79f * 0.8f * 0.25f), "beside him");
             Assert.That(plate.xMax, Is.LessThan(width * 0.86f));

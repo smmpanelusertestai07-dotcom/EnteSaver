@@ -642,6 +642,37 @@ namespace WolfArena.Save.Tests
             Assert.That(gs.GraphicsPick, Is.EqualTo(-1), "a new install");
         }
 
+        /// Unity's own: what PLAY starts in place of the mode lies beside the settings too; a mode picked ends it.
+        [Test]
+        public void WhatPlayStartsInPlaceOfTheModeIsKeptBesideTheSettings()
+        {
+            var c = (GoldenObject)((GoldenObject)Expected["cases"])["default"];
+            MemoryFiles files = Phone(c);
+            GameState gs = Loaded(files, null);
+            string mode = gs.Mode;
+            Assert.That(gs.Way, Is.EqualTo(""), "none");
+            foreach (string w in GameState.WAYS)
+            {
+                gs.Way = w;
+                Assert.That((gs.Way, gs.Mode), Is.EqualTo((w, mode)), "the mode stays as it is");
+                gs.PersistSettings();
+                Assert.That(gs.Settings.Has("way"), Is.False, "no setting");
+                gs = Loaded(files, null);
+                Assert.That((gs.Way, gs.Mode), Is.EqualTo((w, mode)), "the next start");
+            }
+            gs.Way = "somewhere";
+            Assert.That(gs.Way, Is.EqualTo(""), "a word nobody knows");
+            gs.Way = "bay";
+            gs.Mode = "training";
+            Assert.That((gs.Way, gs.Mode), Is.EqualTo(("", "training")), "a mode picked ends it");
+            gs.Mode = mode;
+            gs.PersistSettings();
+            Assert.That(SettingsV13.AsV12(files.Files[Path0], "written"), Is.EqualTo(GoldenBytes("settings_v12/default.saved.json")), "gone again");
+            gs.Way = "counter";
+            gs.ResetSettings();
+            Assert.That(gs.Way, Is.EqualTo(""), "a new install");
+        }
+
         [Test]
         public void ResetIsANewInstallsSettingsWritesNothingAndDropsTheUnknownKeys()
         {

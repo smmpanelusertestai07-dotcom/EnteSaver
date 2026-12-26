@@ -13,18 +13,19 @@ using WolfArena.Save;
 
 namespace WolfArena.Game.Bay
 {
-    /// <summary>The way into the bay: the mode page asks for it, the Arena scene's entry takes it once.</summary>
+    /// <summary>The way into the bay: the lobby's PLAY asks for it, the Arena scene's entry takes it once.</summary>
     public static class BayStart
     {
         public static bool Wanted { get; set; }
+        /// <summary>The next match's seed (0: any), once: the speed test plays always the same one.</summary>
+        public static ulong Seed { get; set; }
 
+        /// <summary>The next match is the bay's. (The loading page goes on to its scene, or who asks does.)</summary>
         public static void Go()
         {
             Wanted = true;
             if (Services.TryGet<GameState>(out var game))
                 game.TeamMatch = new GDict();
-            if (Services.TryGet<ISceneFlow>(out var flow))
-                flow.GotoArena();
         }
 
         public static bool Take()
@@ -33,6 +34,13 @@ namespace WolfArena.Game.Bay
             Wanted = false;
             return was;
         }
+
+        public static ulong TakeSeed()
+        {
+            ulong seed = Seed;
+            Seed = 0;
+            return seed;
+        }
     }
 
     [DefaultExecutionOrder(-5)]                                   // (the water of a tick before the fighters' ticks)
@@ -40,7 +48,7 @@ namespace WolfArena.Game.Bay
     {
         static readonly IReadOnlyDictionary<int, string> NoPicks = new Dictionary<int, string>();
         static readonly IReadOnlyDictionary<string, int> NoCooldowns = new Dictionary<string, int>();
-        static readonly Color Cream = new Color32(0xF3, 0xEB, 0xD8, 255), Teal = new Color32(0x4F, 0xD8, 0xCC, 255), Marigold = new Color32(0xF0, 0xA2, 0x1C, 255);
+        static readonly Color Cream = new Color32(0xF3, 0xEB, 0xD8, 255), Marigold = new Color32(0xF0, 0xA2, 0x1C, 255);
 
         ArenaSetup setup;
         IFighterView[] fighters = Array.Empty<IFighterView>();
@@ -66,38 +74,60 @@ namespace WolfArena.Game.Bay
         /// <summary>The match with so many `bots` (0: the player walks alone) of a `level` (-1: the page's EASY, NORMAL, HARD).</summary>
         public static BayMatch Create(Transform parent, Camera camera, IHud hud, ulong seed = 0, int bots = 0, int level = -1)
         {
+            BayMatch m = Begin(parent, camera, () => hud, seed, bots, level);
+            m.Make();
+            return m;
+        }
+
+        /// <summary>The same match, made part after part under a page that says how far it is (BayMatchMake.cs): Make goes on with it. Its
+        /// screen `hud` is made last.</summary>
+        public static BayMatch Begin(Transform parent, Camera camera, Func<IHud> hud, ulong seed = 0, int bots = 0, int level = -1)
+        {
             var go = new GameObject("Bay match");
             go.transform.SetParent(parent, false);
             var m = go.AddComponent<BayMatch>();
-            m.World = new BayWorld();
-            m.Motion = m.World.NewMotionWorld();
-            m.World.Build(go.transform);
+            m.enabled = false;                                   // (no tick before all is there)
+            m.parts = m.Parts(camera, hud, seed, bots, level).GetEnumerator();
+            return m;
+        }
+
+        IEnumerable<float> Parts(Camera camera, Func<IHud> hud, ulong seed, int bots, int level)
+        {
+            World = new BayWorld();
+            yield return 0.03f;
+            Motion = World.NewMotionWorld();
+            yield return 0.05f;
+            foreach (float done in World.Parts(transform))
+                yield return 0.05f + 0.6f * done;
             if (seed == 0)
                 seed = (ulong)DateTime.UtcNow.Ticks;
-            m.eye = camera != null ? camera.transform : go.transform;
-            m.Water = BayWater.Fair(m.World.Map, seed);
-            m.WaterView = new BayWaterView(m.World, m.Water, m.Motion);
-            m.KnowWays();
+            eye = camera != null ? camera.transform : transform;
+            Water = BayWater.Fair(World.Map, seed);
+            WaterView = new BayWaterView(World, Water, Motion);
+            yield return 0.67f;
+            KnowWays();
             Physics.SyncTransforms();
-            m.You = Player.Create(go.transform, camera, m.Motion);
-            m.You.DisplayName = Arena.ProfileName();
-            m.You.ResetForRound(m.World.SpawnA, m.World.SpawnAYaw);
+            yield return 0.69f;
+            You = Player.Create(transform, camera, Motion);
+            You.DisplayName = Arena.ProfileName();
+            You.ResetForRound(World.SpawnA, World.SpawnAYaw);
             string pick = Arena.Setting("last_pick") as string;
-            m.You.SetLoadout(pick != null && Weapons.DEFS.ContainsKey(pick) ? pick : Weapons.DEFAULT_PICK);
-            m.fighters = new IFighterView[] { m.You };
-            m.World.Watch(camera);
-            m.Hud = hud;
-            m.MakeMen(seed, bots, level);
-            if (hud != null)
+            You.SetLoadout(pick != null && Weapons.DEFS.ContainsKey(pick) ? pick : Weapons.DEFAULT_PICK);
+            fighters = new IFighterView[] { You };
+            World.Watch(camera);
+            yield return 0.71f;
+            foreach (float done in MakeMen(seed, bots, level))
+                yield return 0.71f + 0.24f * done;
+            Hud = hud?.Invoke();                                 // (from here on in one part: who goes back meanwhile leaves no half screen)
+            if (Hud != null)
             {
-                hud.Bind(m.You, m);
-                hud.PausePressed += m.OpenPause;
+                Hud.Bind(You, this);
+                Hud.PausePressed += OpenPause;
                 if (bots > 0)
-                    hud.FeedLines = 3;
+                    Hud.FeedLines = 3;
             }
-            m.setup = new ArenaSetup(m, m.World, null, null, () => m.Hud);
-            m.setup.Begin();
-            return m;
+            setup = new ArenaSetup(this, World, null, null, () => Hud);
+            setup.Begin();
         }
 
         void FixedUpdate() => Tick();
@@ -108,7 +138,9 @@ namespace WolfArena.Game.Bay
             MenTick(FighterMotion.Dt);
             WaterTick(FighterMotion.Dt);
             LootTick(FighterMotion.Dt);
+            MarkTick();
             HitTick();
+            CountTick();
             WatchTick();
             OverTick();
             WeaponState w = You.Weapon();
@@ -133,11 +165,12 @@ namespace WolfArena.Game.Bay
                 return;
             place = now;
             if (now != "" && Clock > saidUntil && !InBoats)
-                Hud?.ShowCenter(now, 2.2f, Cream, 56);
+                Hud?.ShowPlace(now, 2.2f);
         }
 
         void OnDestroy()
         {
+            parts?.Dispose();
             setup?.Leave();
             if (Hud != null)
                 Hud.PausePressed -= OpenPause;
@@ -169,7 +202,8 @@ namespace WolfArena.Game.Bay
         public string ZoneState => Water.DryFields == 0 ? "closed" : Rising ? "shrinking" : "stationary";
         public float ZoneRadius => World.ZoneStartRadius;
         public Vector3 ZoneCenter => Vector3.zero;
-        public string ZoneWarning => You.Wet > 0.0 && You.IsAlive ? "DEEP WATER: GET TO DRY GROUND!" : "";
+        public string ZoneWarning => ZoneDanger ? "DEEP WATER: GET TO DRY GROUND!" : "";
+        public bool ZoneDanger => You.Wet > 0.0 && You.IsAlive;
         public float ZoneNext() => (float)NextIn;
         public bool InZone(Vector3 pos) => true;
         public bool QuietStageChange() => true;
@@ -187,7 +221,6 @@ namespace WolfArena.Game.Bay
         public Texture MinimapTexture => World.MapPicture;
         public IReadOnlyList<Rect> Obstacles => World.Obstacles;
         public IReadOnlyList<GDict> ScoreboardRows() => Array.Empty<GDict>();
-        public void RecordLeft() { }
         public void Repick() { }
     }
 }

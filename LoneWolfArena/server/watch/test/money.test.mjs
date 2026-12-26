@@ -89,10 +89,12 @@ describe('the coins fit the book', () => {
     clock.set(start);
     await c.tick(cid);
     const by = byId([a, b]);
-    for (let i = 0; i < 5 && c.cup(cid).state !== 'paid'; i++) {
+    for (let i = 0; i < 5 && c.cup(cid).state !== 'done'; i++) {
       for (const g of c.games(cid).filter((x) => x.state === 'call')) await c.play(g.gid, by, { winner: a });
       await c.tick(cid);
     }
+    await fits('played, and the prizes wait for a person');
+    await c.pay(cid);
     assert.deepEqual([c.cup(cid).state, c.book(cid)], ['paid', { in: 100, prize: 90, house: 10 }]);
     await fits('paid out');
     // coins that are really missing are seen all the same

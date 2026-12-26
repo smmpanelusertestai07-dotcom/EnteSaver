@@ -5,6 +5,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Game.Bay;
 using WolfArena.Core.Rules.Map;
 using WolfArena.Game;
 using WolfArena.Game.Online;
@@ -50,7 +51,7 @@ namespace WolfArena.UI
     {
         public const double TIMEOUT_S = 12.0;
         public const double LOADING_S = 0.3;           // boot: LOADING... with the bar empty, once the mark is gone
-        public const double VISIBLE_MIN = 1.0;         // boot: the bar's time floor (the screen is seen at least this long)
+        public const double VISIBLE_MIN = 0.8;         // boot: the bar's time floor (the screen is seen at least this long; Godot's 1.0)
         public const double MATCH_MIN_S = 1.2;
         public const double MATCH_MAX_S = 6.0;
 
@@ -138,6 +139,13 @@ namespace WolfArena.UI
         public double Progress;
         public bool Done;
 
+        /// <summary>Whether the studio mark plays over the boot screen first. Not in the app: the start's picture shows the same sign on
+        /// the same ground, and this page follows it at once (Godot's start has the mark: 1.3 s).</summary>
+        public static bool StudioMark;
+
+        /// <summary>Boot: how long the screen is seen at least, in s.</summary>
+        public double SeenAtLeast = VISIBLE_MIN;
+
         /// <summary>IntroSting.playing(self): whether the studio mark still plays over the screen (its times wait for
         /// it). Null: the screen's own mark (IntroSting.Playing); tests put a timeline's model of the mark here.</summary>
         public Func<bool> MarkPlaying;
@@ -198,6 +206,7 @@ namespace WolfArena.UI
         public static Loading StartMatch(VisualElement host, Vector2 viewport)
         {
             var l = new Loading { Mode = "match", name = "MatchLoading" };
+            cardAt = Time.realtimeSinceStartupAsDouble;
             UiLayout.MarkCanvasLayer(l, 100);   // (Godot: a CanvasLayer of its own, layer 100, on `host`)
             host.Add(l);
             l.Ready(null, viewport);
@@ -207,7 +216,7 @@ namespace WolfArena.UI
         /// <summary>
         /// loading.gd _ready for the boot screen: full screen, taking the touches (mouse_filter STOP), "[LoneWolf]
         /// boot screen", the screen built for a canvas of `viewport` (get_viewport_rect().size: UiRoot.CanvasSize),
-        /// the studio mark on top (IntroSting.play_over: the loads below run under it), then the loads started
+        /// (with StudioMark) the studio mark on top (IntroSting.play_over: the loads below run under it), then the loads started
         /// (`bootLoads`; none: nothing to wait for). The carry-over error goes over the screen, under the mark, when
         /// GameState.Unreadable has a line.
         /// </summary>
@@ -223,7 +232,8 @@ namespace WolfArena.UI
             }
             Mark("boot screen");
             BuildBoot(viewport);
-            sting = IntroSting.PlayOver(this);      // the studio mark on top: the loads below run under it
+            if (StudioMark)
+                sting = IntroSting.PlayOver(this);  // the studio mark on top: the loads below run under it
             ShowCarryOverNotice();
             loads = bootLoads;
             loads?.Start();
@@ -430,8 +440,8 @@ namespace WolfArena.UI
         }
 
         /// <summary>What the match's page says (Page), from the game as it stands now: _build_match's own reading. `lesson`: the topic (""
-        /// the one whose turn it is: Loading.Tips.cs).</summary>
-        Page ReadPage(string lesson)
+        /// the one whose turn it is: Loading.Tips.cs); `bay`: MONSOON BAY's (Loading.Bay.cs).</summary>
+        Page ReadPage(string lesson, bool bay = false)
         {
             var game = Services.TryGet<GameState>(out var g) ? g : null;
             var session = Session?.Invoke();
@@ -442,6 +452,8 @@ namespace WolfArena.UI
             if (warmUp)
                 difficulty = SearchBehind.BotLevel(difficulty);
             var tm = game != null ? game.TeamMatch : null;
+            if (bay || BayStart.Wanted)
+                return BayPage(tm, LobbyRules.Difficulty(game));
             bool team = tm != null && !tm.IsEmpty();
             // (a seat of the match server, Searches.SeatMatch: Game.team_match holds the 1 vs 1's too, {size 1, online}; the
             // Godot game's 1 vs 1 is no team_match, its card the duel's)
@@ -474,7 +486,7 @@ namespace WolfArena.UI
                 Info = info,
                 Desc = d0,
                 Rounds = (int)rounds,
-                Share = seat ? CARD_SHARE : 1.0,
+                Share = seat || CoverAll ? CARD_SHARE : 1.0,
             };
         }
 
@@ -503,10 +515,11 @@ namespace WolfArena.UI
             head.style.left = 48f;
             head.style.top = 40f;
             content.Add(head);
-            var title = UiKit.Section(TOPICS[topic].title, 32);
+            var words = topic == BAY_TOPIC ? BAY_WORDS : TOPICS[topic];
+            var title = UiKit.Section(words.title, 32);
             title.name = "TeachTitle";
             head.AddChild(title);
-            var sub = UiKit.Label(TOPICS[topic].sub, 19, UiKit.TEXT_DIM, "semi");
+            var sub = UiKit.Label(words.sub, 19, UiKit.TEXT_DIM, "semi");
             sub.name = "TeachSub";
             head.AddChild(sub);
             // Where and what is played, at the lower left, its foot over the percent: the arena's name, the match's own card
@@ -679,18 +692,18 @@ namespace WolfArena.UI
 
         /// <summary>boot_step: one frame of the boot screen's bar: the shown progress `shown` toward the loads'
         /// `target`, under a time floor that keeps the bar empty for LOADING_S of the `visT` seconds shown and lets
-        /// it fill by VISIBLE_MIN at the earliest.</summary>
-        public static double BootStep(double shown, double target, double visT, double delta)
+        /// it fill by VISIBLE_MIN (`least`) at the earliest.</summary>
+        public static double BootStep(double shown, double target, double visT, double delta, double least = VISIBLE_MIN)
         {
-            double floorP = Clamp01((visT - LOADING_S) / (VISIBLE_MIN - LOADING_S));
+            double floorP = Clamp01((visT - LOADING_S) / (least - LOADING_S));
             return StepProgress(shown, Math.Min(target, floorP), delta, BOOT_RATE);
         }
 
         /// <summary>boot_complete: whether the boot load counts as complete: every file in, the screen seen
-        /// VISIBLE_MIN and the bar all but full.</summary>
-        public static bool BootComplete(double shown, double target, double visT)
+        /// VISIBLE_MIN (`least`) and the bar all but full.</summary>
+        public static bool BootComplete(double shown, double target, double visT, double least = VISIBLE_MIN)
         {
-            return target >= 1.0 && visT >= VISIBLE_MIN && shown >= BOOT_DONE;
+            return target >= 1.0 && visT >= least && shown >= BOOT_DONE;
         }
 
         /// <summary>boot_text: the boot screen's one line over the water: LOADING... while the water still stands low (the
@@ -795,7 +808,9 @@ namespace WolfArena.UI
             bool online = GV.Truthy(tm.Get("online", false));
             bool training = string.Equals(GV.Str(tm.Get("mode_id", "")), "training", StringComparison.Ordinal);
             var chips = new List<object> { GStr.Format("FIRST TO %d", rounds), GStr.Format("%d VS %d", n, n) };
-            string desc = "Knock the other team down, revive your teammates, win the round together.";
+            bool counter = GV.Truthy(tm.Get("shop", false));             // (GUN COUNTER: Arena.Shop.cs)
+            string desc = counter ? "Spend your points before every round. Who lives keeps gun and armour."
+                : "Knock the other team down, revive your teammates, win the round together.";
             if (online && roster.Count == 0)
             {
                 // (a seat of the match server: the names this phone knows; both sides are players, never WITH <NAME> VS BOTS)
@@ -818,7 +833,7 @@ namespace WolfArena.UI
             }
             return new GDict
             {
-                ["mode"] = ModeNameOf(training ? "training" : "lonewolf"), ["badge"] = word,
+                ["mode"] = counter ? "GUN COUNTER" : ModeNameOf(training ? "training" : "lonewolf"), ["badge"] = word,
                 ["chips"] = chips, ["desc"] = desc,
             };
         }
@@ -837,6 +852,8 @@ namespace WolfArena.UI
             if (bar == null)
                 return;
             t += delta;
+            if (Held && (heldFor -= delta) <= 0.0)
+                ShowPicture();
             if (Mode == "boot")
                 ProcessBoot(delta);
             else if (Mode == COVER)
@@ -849,6 +866,34 @@ namespace WolfArena.UI
         }
 
         int cardFrames;                 // the match card's frames so far (its picture is on the screen by the third)
+        double heldFor;                 // how long its picture still waits (s)
+
+        /// <summary>Whether the match card is up and loads, and takes every touch, but is not seen yet (HoldPicture).</summary>
+        public bool Held => heldFor > 0.0;
+
+        /// <summary>The match card's picture comes after `seconds` only, or as the match's scene is asked for if that is sooner; its time
+        /// runs from now on, so nothing takes longer. The lobby stays in sight meanwhile: it says OPPONENT FOUND
+        /// (Lobby.LoadMatch).</summary>
+        public void HoldPicture(double seconds)
+        {
+            heldFor = seconds;
+            if (Held)
+                PictureSeen(false);
+        }
+
+        void ShowPicture()
+        {
+            heldFor = 0.0;
+            cardAt = Time.realtimeSinceStartupAsDouble;
+            PictureSeen(true);
+        }
+
+        // (the card itself has no look of its own: seen or not, it lies over the lobby and takes the touches)
+        void PictureSeen(bool on)
+        {
+            for (int i = 0; i < childCount; i++)
+                this[i].style.visibility = on ? StyleKeyword.Null : new StyleEnum<Visibility>(Visibility.Hidden);
+        }
 
         /// <summary>_process_match: the line eased toward its goal (the card's time over MATCH_MIN_S, of which a match of the match
         /// server's is CARD_SHARE: its scene's cover goes on from there; the arena is
@@ -858,13 +903,15 @@ namespace WolfArena.UI
         /// the card goes with the lobby's scene, its percent short of 100" (ISceneFlow.GotoArena).</summary>
         void ProcessMatch(double delta)
         {
-            bool loaded = leaving || ArenaPrepared(++cardFrames > 2);
+            bool loaded = leaving || ArenaPrepared(!Held && ++cardFrames > 2);       // (the programs' long frame waits for the picture)
             double goal = Clamp01(t / MATCH_MIN_S) * (loaded ? 1.0 : 0.85) * page.Share;
             Follow(goal, delta);
             double realS = (UiTime.TicksMs - startMs) / 1000.0;
             if (!leaving && realS >= DelayForTest && ((loaded && t >= MATCH_MIN_S) || realS >= MATCH_MAX_S))
             {
                 leaving = true;
+                if (Held)
+                    ShowPicture();
                 if (Services.TryGet<ISceneFlow>(out var flow))
                     flow.GotoArena();
                 else
@@ -886,8 +933,8 @@ namespace WolfArena.UI
             if (!Done)
             {
                 target = loads != null ? loads.Poll() : 1.0;   // _poll_boot (no files: all in)
-                Progress = BootStep(Progress, target, visT, delta);
-                if (BootComplete(Progress, target, visT))
+                Progress = BootStep(Progress, target, visT, delta, SeenAtLeast);
+                if (BootComplete(Progress, target, visT, SeenAtLeast))
                 {
                     Done = true;
                     FinishBoot();
@@ -908,9 +955,12 @@ namespace WolfArena.UI
             if (Done && !leaving && !HoldForTest && !markOn && notice == null)
             {
                 leaving = true;
-                // A cut: the next screen's first frame is drawn on the project's near-black clear colour.
+                // A cut: the next screen's first frame is drawn on the start's own ground (Palette.ClearColor).
                 if (Services.TryGet<ISceneFlow>(out var flow))
+                {
+                    wentOn = true;
                     flow.GotoLogin();
+                }
                 else
                     Debug.LogError("WolfArena: the boot screen is done, but no scene flow is registered (ISceneFlow): it stays");
             }
@@ -943,7 +993,11 @@ namespace WolfArena.UI
         internal static void Mark(string what) => GameMarks.Mark(what);
 
         /// <summary>Tests only: the marks already logged are forgotten (game.gd's _marks of a new run).</summary>
-        public static void ResetMarksForTests() => GameMarks.ResetForTests();
+        public static void ResetMarksForTests()
+        {
+            GameMarks.ResetForTests();
+            wentOn = false;
+        }
 
         /// <summary>
         /// TeachCard: "The teaching diagram (ours, drawn): ZONE the arena from above with the closing ring, SHIELD WALL
@@ -951,7 +1005,7 @@ namespace WolfArena.UI
         /// callouts to short labels." In the game's own look (Tools/ported_from/look.txt): the wall, the fighter and the medkit
         /// are the signs of the match's own buttons, water stands round the ring. Drawn once (touches pass through it).
         /// </summary>
-        public static class TeachCard
+        public static partial class TeachCard
         {
             static readonly List<Vector2> dashes = new List<Vector2>(64);
             static readonly Vector2[] tri = new Vector2[3];
@@ -979,6 +1033,9 @@ namespace WolfArena.UI
                         break;
                     case "rounds":
                         RoundsBand(ci, r, rounds);
+                        break;
+                    case BAY_TOPIC:
+                        Places(ci, r);
                         break;
                     default:
                         Zone(ci, r);
@@ -1082,22 +1139,22 @@ namespace WolfArena.UI
                     new Vector2(r.xMax + 30f, r.y + r.height * 0.82f), "WATER: YOU LOSE HP");
             }
 
-            /// <summary>The signs on the wall's drawing, those of the match's own buttons, and the part of its (square) picture each
-            /// one fills, in shares of it: they stand on the ground by it.</summary>
+            /// <summary>The signs on the wall's drawing, those of the match's own buttons, and the part of its (square) picture that is
+            /// drawn, in shares of it: all that is on it, of the low fighter's the man without the arrow over him.</summary>
             public static readonly (string name, Rect part) BAGS = ("v_wall", Part(10, 33, 183, 159, 192)),
-                LOW = ("stance_crouch", Part(32, 15, 224, 241, 256)), KIT = ("v_medkit", Part(21, 18, 171, 162, 192));
+                LOW = ("stance_crouch", Part(71, 69, 216, 243, 256)), KIT = ("v_medkit", Part(21, 18, 171, 162, 192));
 
             static Rect Part(int x0, int y0, int x1, int y1, float side) => Rect.MinMaxRect(x0 / side, y0 / side, x1 / side, y1 / side);
 
-            /// <summary>`sign` on the ground `g`, `high` px high, from `left` on, looking the other way when `turned`; where it is.</summary>
-            static Rect Stand(ICanvas2D ci, (string name, Rect part) sign, float left, float g, float high, Color col, bool turned = false)
+            /// <summary>`sign` on the ground `g`, `high` px high, from `left` on; where it is.</summary>
+            static Rect Stand(ICanvas2D ci, (string name, Rect part) sign, float left, float g, float high, Color col)
             {
                 Rect part = sign.part;
-                float side = high / part.height;
-                var at = new Rect(left, g - high, side * part.width, high);
+                var at = new Rect(left, g - high, high * part.width / part.height, high);
                 Texture picture = HudDraw.Tex(sign.name);
-                if (picture != null)                               // (a negative width: the picture mirrored, Godot's own rule)
-                    ci.DrawTextureRect(picture, new Rect(at.x - side * (turned ? 1f - part.xMax : part.x), at.y - side * part.y, turned ? -side : side, side), col);
+                if (picture != null)
+                    ci.DrawTextureRectRegion(picture, at, new Rect(part.x * picture.width, part.y * picture.height, part.width * picture.width,
+                        part.height * picture.height), col);
                 return at;
             }
 
@@ -1107,7 +1164,7 @@ namespace WolfArena.UI
                 ci.DrawRect(new Rect(r.x + 6f, g, r.width - 12f, r.yMax - g - 6f), UiKit.CARD);
                 // from the left: a medkit, the fighter low behind the wall, the wall of sand bags
                 Rect kit = Stand(ci, KIT, r.x + 18f, g, tall * 0.24f, HudDraw.HEAL_GREEN);
-                Rect low = Stand(ci, LOW, kit.xMax + 10f, g, tall * 0.66f, HudDraw.BLUE, true);
+                Rect low = Stand(ci, LOW, kit.xMax + 10f, g, tall * 0.66f, HudDraw.BLUE);
                 Rect wall = Stand(ci, BAGS, low.xMax + 6f, g, tall, UiKit.AMBER);
                 // shots from the right stop on it, one at each of its lower rows
                 for (int i = 0; i < 3; i++)

@@ -299,7 +299,7 @@ namespace WolfArena.Game
                 }
             }
             IFighterView heard = decided ? winner : won;
-            sounds.RoundOver(heard == null ? 0 : IsPlayer(heard) ? 1 : -1, decided, !decided && RoundSub(RoundIndex + 1) != "");
+            sounds.RoundOver(heard == null ? 0 : IsPlayer(heard) ? 1 : -1, decided, !decided && RoundSub(RoundIndex + 1) != "", !timedOut);
             CountBotRound(IsPlayer(won));
             keptPick.Write();                   // (both stand still now)
         }
@@ -418,6 +418,8 @@ namespace WolfArena.Game
             ClosePause();
             Time.timeScale = 1f;
             resultsOpen = true;
+            if (Player != null)
+                Player.EndEmote();              // (a dance he won with goes on until here)
             RecordDecided();
             Screens?.ShowResults(Result, this);
             Mark("results shown");
@@ -567,6 +569,7 @@ namespace WolfArena.Game
         {
             FreezeAll();
             standsStill = true;
+            sounds.Drop();
             LessonIsOver();
         }
 

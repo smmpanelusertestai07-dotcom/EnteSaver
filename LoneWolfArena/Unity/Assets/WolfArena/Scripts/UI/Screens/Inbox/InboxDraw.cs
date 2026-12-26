@@ -72,7 +72,7 @@ namespace WolfArena.UI
             var badge = UiKit.Child(host, "UnreadBadge") as Label;
             if (badge == null)
             {
-                badge = UiKit.Label("", 14, UiKit.TEXT, "heavy");
+                badge = UiKit.Label("", 17, UiKit.TEXT, "heavy");
                 badge.name = "UnreadBadge";
                 badge.pickingMode = PickingMode.Ignore;
                 badge.style.unityTextAlign = TextAnchor.MiddleCenter;
@@ -105,7 +105,7 @@ namespace WolfArena.UI
         public static Label StatePill(string state)
         {
             Color col = StateColor(state);
-            Label l = UiKit.Label(SupportRules.StateWord(state), 15, UiColor.Lightened(col, 0.2f), "heavy");
+            Label l = UiKit.Label(SupportRules.StateWord(state), 17, UiColor.Lightened(col, 0.2f), "heavy");
             l.name = "SupportState";
             l.style.unityTextAlign = TextAnchor.MiddleCenter;
             SocialKit.LabelBox(l, StateBox(col));

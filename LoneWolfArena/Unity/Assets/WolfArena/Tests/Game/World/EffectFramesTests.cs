@@ -457,7 +457,8 @@ namespace WolfArena.Game.Tests.World
                                 Color m = Effects.Modulate(sp), want = head ? Effects.HEAD_EDGE : Effects.HIT_EDGE;
                                 Check(Math.Abs(m.r - want.r) < 1e-5 && Math.Abs(m.g - want.g) < 1e-5 && Math.Abs(m.b - want.b) < 1e-5,
                                     one + ": its colour " + m + ", wanted " + want);
-                                Near(m.a, 1.0 - k, one + ": its alpha", 1e-5);
+                                double fades = Math.Max((k - Effects.SPLASH_HOLD) / (1.0 - Effects.SPLASH_HOLD), 0.0);
+                                Near(m.a, 1.0 - fades * fades * (3.0 - 2.0 * fades), one + ": its alpha", 1e-5);
                                 if (t < 1.0 - 1e-6 || t > 1.0 + 1.0 / fps / Effects.SPLASH_LIFE)
                                     Check(sp.activeSelf == t < 1.0, one + ": " + (sp.activeSelf ? "shown" : "hidden"));
                             }

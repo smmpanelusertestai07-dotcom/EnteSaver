@@ -66,7 +66,8 @@ namespace WolfArena.Core.Rules.Bay
         public const double BOATS_S = 10.0;                                       // in the boats, to look round
         public const double FAR_THINKS_S = 0.25;                                   // how often one without a body thinks
         const double RUN = 5.2;                                                   // m a second of a man who is not seen
-        const double LATE = 1.8;                                                  // the last ones settle an unseen fight so much faster
+        const double LATE = 1.15;                                                 // the last ones settle an unseen fight so much faster
+        const int LATE_MEN = 3;                                                   // so few look for each other at once, more only when the last places are told
         const double CROWD = 1.7;                                                 // on EASY the others are quicker done with each other: more often the player is there at the end
         const double DRY_S = 12.0, DRY_LATE_S = 4.0;                              // so long a bot looks for rounds: then he finds a last magazine
 
@@ -597,7 +598,7 @@ namespace WolfArena.Core.Rules.Bay
                 double dry = Math.Min(Water.KnownDry(region, Map.Ways[i].y, Clock) - d / 3.2, 150.0);
                 if (region == BayPlaces.RIVER ? Clock > 150.0 : region < BayPlaces.FIELDS && Clock > Water.BreakAt(region) - BayWater.WARN && region != Water.Order[8])
                     dry = Math.Min(dry, 40.0);                    // (a hill in the water is a trap: its bridges go too)
-                if (Clock > 265.0 && Clock < 420.0 && region < BayPlaces.FIELDS && Lasts(region) && !Water.Told(region))
+                if (Clock > BayWater.BREAKS[5] - 50.0 && Clock < BayWater.BREAKS[7] && region < BayPlaces.FIELDS && Lasts(region) && !Water.Told(region))
                     dry += 60.0;
                 if (dry <= 0.0)
                     continue;
@@ -642,7 +643,7 @@ namespace WolfArena.Core.Rules.Bay
         }
 
         // few are left, or the last three places are told: nobody hides any more, who has a gun looks for the nearest man
-        bool Late => Alive <= 5 || Clock > BayWater.BREAKS[6] - BayWater.WARN;
+        bool Late => Alive <= LATE_MEN || Clock > BayWater.BREAKS[6] - BayWater.WARN;
 
         BayMan Nearest(BayMan m)
         {
@@ -755,7 +756,7 @@ namespace WolfArena.Core.Rules.Bay
             m.Yaw = Math.Atan2(-d.x, -d.z);
             if (Clock < m.Reaction)
                 return;
-            double dist = d.Length(), hit = Strength(m.Fed ? m.BestGun : "", m.Level, dist) * (Late ? LATE : 1.0)
+            double dist = d.Length(), hit = Strength(m.Fed ? m.BestGun : "", Math.Min(m.Level, 1), dist) * (Late ? LATE : 1.0)   // (on HARD they are hard on the player, not on each other)
                 * (m.Level == 0 && !m.Beginner && !foe.Beginner ? CROWD : 1.0) * dt * Rng.RandfRange(0.2, 1.8);
             FarShot?.Invoke(m, foe);
             if (Rng.Randf() < 0.3)

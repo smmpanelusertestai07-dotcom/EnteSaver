@@ -21,6 +21,16 @@ namespace WolfArena.UI
         /// <summary>Who starts the arena's shader warm-up when the files are in, if not StartShaderWarmup at once (LoadingEntry).</summary>
         public Action WarmUp;
 
+        static bool wentOn;                     // the boot screen has gone on to its next page
+
+        /// <summary>Whether the page that opens now follows the boot screen (said once): it is there at once then, with a cut.</summary>
+        public static bool TakeBoot()
+        {
+            bool was = wentOn;
+            wentOn = false;
+            return was;
+        }
+
         double way;
 
         /// <summary>How far the water stands and the percent says: the boot's way with the next page's part, else Progress.</summary>

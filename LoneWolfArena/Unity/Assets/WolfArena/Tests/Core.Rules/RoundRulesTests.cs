@@ -181,13 +181,13 @@ namespace WolfArena.Core.Rules.Tests
             }
             Assert.That(order, Is.EqualTo(new[] { "beat", "result", "score", "band", "done" }),
                 "the break: a beat, the result, the score plates, the round band (" + string.Join(", ", order) + ")");
-            Assert.That(RoundRules.BREAK_RESULT_AT >= 1.0 && RoundRules.BREAK_RESULT_AT <= 3.0, Is.True, "the result band comes after a short beat");
+            Assert.That(RoundRules.BREAK_RESULT_AT, Is.InRange(0.8, 1.2), "the result band comes after a short beat");
             Assert.That(RoundRules.BREAK_S >= 5.5 && RoundRules.BREAK_S <= 6.5 && Facts.Float("arena.BREAK_TIME") == RoundRules.BREAK_S, Is.True,
                 "the break lasts 6 s, the arena's break too");
             Assert.That(RoundRules.BREAK_SCORE_AT - RoundRules.BREAK_RESULT_AT, Is.GreaterThanOrEqualTo(1.3), "time to read the result");
             Assert.That(RoundRules.BREAK_BAND_AT - RoundRules.BREAK_SCORE_AT, Is.GreaterThanOrEqualTo(2.0), "time to read the scores");
             Assert.That(RoundRules.BREAK_BAND_AT - RoundRules.BREAK_TICK_AT, Is.GreaterThanOrEqualTo(1.3), "and the new one");
-            Assert.That(RoundRules.BREAK_S - RoundRules.BREAK_BAND_AT, Is.GreaterThanOrEqualTo(1.3 - 1e-9), "time to read the next round's band");
+            Assert.That(RoundRules.BREAK_S - RoundRules.BREAK_BAND_AT, Is.GreaterThanOrEqualTo(1.8 - 1e-9), "time to read the next round's band");
             double toGo = RoundRules.BREAK_S + Facts.Float("arena.PREP_SHORT");
             Assert.That(toGo >= 10.5 && toGo <= 11.5, Is.True, GStr.Format("a round without a pick starts about 11 s after the kill (%.1f s)", toGo));
             Assert.That(RoundRules.BreakStep(RoundRules.BREAK_S - 0.01) == "band" && RoundRules.BreakStep(RoundRules.BREAK_BAND_AT - 0.01) == "score",

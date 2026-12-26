@@ -107,12 +107,37 @@ namespace WolfArena.UI.Tests
             Assert.That(LobbyRules.MODE_ORDER, Is.EqualTo(new[] { "lonewolf", "training" }), "LONE WOLF first");
             // not as Godot (OWNER CHANGE 15 Dec): PLAY WITHOUT INTERNET hidden behind LAN_SHOWN
             Assert.That(LobbyRules.LAN_SHOWN, Is.False, "hidden until the LAN lane's U3 turns it on");
-            Assert.That(Ways(LobbyRules.MODE_WAYS), Is.EqualTo(new[] { "bay MONSOON BAY", "counter GUN COUNTER", "rooms CUSTOM ROOM", "training " + "TRAINING", "help HOW TO PLAY" }),
-                "one list for every way to play, the big map first, then the counter");
+            Assert.That(Ways(LobbyRules.MODE_WAYS), Is.EqualTo(new[] { "rooms CUSTOM ROOM", "training " + "TRAINING", "help HOW TO PLAY" }), "under the four rows PLAY plays");
             Assert.That(Ways(LobbyRules.ModeWays(false)), Is.EqualTo(new[] { "rooms CUSTOM ROOM", "training " + "TRAINING", "help HOW TO PLAY" }));
             Assert.That(Ways(LobbyRules.ModeWays(true)), Is.EqualTo(new[] { "rooms CUSTOM ROOM", "local PLAY WITHOUT INTERNET", "training " + "TRAINING", "help HOW TO PLAY" }),
                 "turned on: Godot's row, in its order");
             Assert.That(LobbyRules.ModeWays(true)[1].icon, Is.EqualTo("v_online"));
+        }
+
+        /// The mode page's list has the big map and the counter between the modes; they are picked like a mode, and the setting `mode`, which
+        /// online play reads, never holds one.
+        [Test]
+        public void TheModePagesListHasTheBigMapAndTheCounterToo()
+        {
+            Assert.That(LobbyRules.PAGE_MODES, Is.EqualTo(new[] { "lonewolf", "bay", "counter", "training" }));
+            foreach (string m in LobbyRules.PAGE_MODES)
+            {
+                Assert.That(LobbyRules.IsWay(m), Is.EqualTo(!LobbyRules.MODE_ORDER.Contains(m)), m);
+                Assert.That(GameState.MODE_NAMES.ContainsKey(m), Is.EqualTo(!LobbyRules.IsWay(m)), m);
+            }
+            Assert.That(LobbyRules.IsWay(null) || LobbyRules.IsWay(""), Is.False);
+            Assert.That((LobbyRules.PickName("lonewolf"), LobbyRules.PickName("bay"), LobbyRules.PickName("counter"), LobbyRules.PickName("training")),
+                Is.EqualTo((GameState.MODE_NAMES["lonewolf"], "MONSOON BAY", "GUN COUNTER", GameState.MODE_NAMES["training"])));
+            Assert.That(LobbyRules.PickName("nobody knows"), Is.EqualTo(GameState.MODE_NAMES[GameState.DEFAULT_MODE]));
+            Assert.That((LobbyRules.HasLevel("lonewolf"), LobbyRules.HasLevel("bay"), LobbyRules.HasLevel("counter"), LobbyRules.HasLevel("training")),
+                Is.EqualTo((false, true, true, true)), "where bots play one picks how good they are");
+            Assert.That((LobbyRules.HasHalls("lonewolf"), LobbyRules.HasHalls("bay"), LobbyRules.HasHalls("counter"), LobbyRules.HasHalls("training")),
+                Is.EqualTo((false, false, true, true)), "and where it is played in a hall on this phone, which one");
+            Assert.That(LobbyRules.ModeLine("bay", 0, "Coach Shed"), Is.EqualTo("20 players  ·  Bot: Easy"));
+            Assert.That(LobbyRules.ModeLine("counter", 2, "Coach Shed"), Is.EqualTo("Coach Shed  ·  Bot: Hard"));
+            Assert.That(LobbyRules.Picked(null), Is.EqualTo(GameState.DEFAULT_MODE));
+            Assert.That(LobbyRules.PickType(null, "bay"), Is.EqualTo("solo"));
+            Assert.That(LobbyRules.PickType(null, "counter"), Is.EqualTo("squad"));
         }
 
         [Test]
@@ -132,6 +157,11 @@ namespace WolfArena.UI.Tests
         {
             Assert.That(LobbyRules.ModeHint("lonewolf"), Is.EqualTo("Real players online"));
             Assert.That(LobbyRules.ModeHint("training"), Is.EqualTo("Bots, works without internet"));
+            Assert.That(LobbyRules.ModeHint("bay"), Is.EqualTo("20 players, 9 minutes, bots"));
+            Assert.That(LobbyRules.ModeHint("counter"), Is.EqualTo("4 vs 4, buy guns each round, bots"));
+            Assert.That(LobbyRules.ModeFacts("bay", "solo", 5), Is.EqualTo("20 PLAYERS  ·  BOTS  ·  9 MINUTES"));
+            Assert.That(LobbyRules.ModeFacts("counter", "squad", 5), Is.EqualTo("4 VS 4  ·  BOTS  ·  FIRST TO 4"), "the counter's own number of rounds");
+            Assert.That((Core.Rules.Bay.BayTown.MEN, Core.Rules.Shop.ShopRules.ROUNDS), Is.EqualTo((20, 4)), "as the words say");
             Assert.That(LobbyRules.ModeFacts("lonewolf", "solo", 5), Is.EqualTo("1 VS 1  ·  ONLINE  ·  FIRST TO 5"));
             Assert.That(LobbyRules.ModeFacts("lonewolf", "duo", 4), Is.EqualTo("2 VS 2  ·  ONLINE  ·  FIRST TO 4"));
             Assert.That(LobbyRules.ModeFacts("lonewolf", "squad", 4), Is.EqualTo("4 VS 4  ·  ONLINE  ·  FIRST TO 4"));
@@ -154,6 +184,10 @@ namespace WolfArena.UI.Tests
         {
             Assert.That(LobbyRules.BoxTypes("lonewolf"), Is.EqualTo(new[] { "solo", "duo", "squad", "duel" }));
             Assert.That(LobbyRules.BoxTypes("training"), Is.EqualTo(new[] { "solo", "duo", "squad" }));
+            Assert.That(LobbyRules.BoxTypes("bay"), Is.EqualTo(new[] { "solo" }), "one tile, and no other to pick");
+            Assert.That(LobbyRules.BoxTypes("counter"), Is.EqualTo(new[] { "squad" }));
+            Assert.That((LobbyRules.TypeSides("solo", "bay"), LobbyRules.TypeSides("squad", "counter"), LobbyRules.TypeSides("solo", "training")),
+                Is.EqualTo(("1 VS 19", "4 VS 4", "1 VS 1")));
             Assert.That(LobbyRules.TileNode("solo"), Is.EqualTo("SizeTile_1"));
             Assert.That(LobbyRules.TileNode("duo"), Is.EqualTo("SizeTile_2"));
             Assert.That(LobbyRules.TileNode("squad"), Is.EqualTo("SizeTile_4"));
@@ -214,9 +248,8 @@ namespace WolfArena.UI.Tests
         [Test]
         public void TheSearchTabsWordsAreLobbySearchGds()
         {
-            Assert.That(LobbyRules.SearchLine(0.0), Is.EqualTo("ESTIMATED 0:10"));
-            Assert.That(LobbyRules.SearchLine(10.9), Is.EqualTo("ESTIMATED 0:10"));
-            Assert.That(LobbyRules.SearchLine(11.0), Is.EqualTo("STILL SEARCHING..."));
+            // (its line is ours: his said ESTIMATED 0:10 for every mode, a time nobody had told the phone)
+            Assert.That(LobbyRules.SEARCHING, Is.EqualTo("SEARCHING FOR PLAYERS"));
             Assert.That(LobbyRules.TimerText(0.0), Is.EqualTo("0:00"));
             Assert.That(LobbyRules.TimerText(75.9), Is.EqualTo("1:15"));
             Assert.That(LobbyRules.TimerText(-3.0), Is.EqualTo("0:00"));

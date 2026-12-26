@@ -43,6 +43,36 @@ namespace WolfArena.Server.Tests
             Assert.That(CupsCall.Of(list, n.Late).Kind, Is.EqualTo(CupCallKind.Check), "too late there: his other cup calls");
             n.Playing = true;
             Assert.That((CupsCall.Of(list, n.Late).Head, CupsCall.Of(list, n.Late).Urgent), Is.EqualTo(("YOUR MATCH IS ON", false)));
+            n.Without = true;
+            Assert.That(CupsCall.Of(list, n.Late).Kind, Is.EqualTo(CupCallKind.Check), "his team plays without him: nothing to go back to");
+        }
+
+        [Test]
+        public void AMatchOfHisOwnChoiceIsAskedAboutTenMinutesBeforeHisCupAndWhileItRuns()
+        {
+            CupCard c = Mine(CupsRules.SET);
+            var list = new List<CupCard> { c };
+            Assert.That(CupsCall.Soon(list, START - 5 * MIN), Is.Null, "he has not checked in: the bar says so");
+            c.Checked = true;
+            Assert.That(CupsCall.Soon(list, START - 10 * MIN - 1), Is.Null, "there is time for a match");
+            Assert.That(CupsCall.Soon(list, START - 10 * MIN), Is.SameAs(c));
+            Assert.That(CupsCall.SoonText(c), Is.EqualTo("YOUR CUP STARTS AT 8:00 PM. PLAY ANYWAY?"));
+            CupCard sooner = Mine(CupsRules.RUN, START - 20 * MIN);
+            list.Add(sooner);
+            Assert.That(CupsCall.Soon(list, START - 10 * MIN), Is.SameAs(sooner));
+            Assert.That(CupsCall.SoonText(sooner), Is.EqualTo("YOUR CUP IS RUNNING. PLAY ANYWAY?"));
+            sooner.Still = false;
+            Assert.That(CupsCall.Soon(list, START - 11 * MIN), Is.Null, "out of the knock-out: nothing calls him any more");
+            sooner.Kind = CupsRules.LEAGUE;
+            Assert.That(CupsCall.Soon(list, START - 11 * MIN), Is.Null, "a league calls him only when he asks for a match");
+            sooner.Next = new CupNext();
+            Assert.That(CupsCall.Soon(list, START - 11 * MIN), Is.SameAs(sooner));
+            foreach (string phase in new[] { CupsRules.DONE, CupsRules.PAID, CupsRules.OFF })
+            {
+                c.Phase = phase;
+                Assert.That(CupsCall.Soon(new[] { c }, START), Is.Null, phase);
+            }
+            Assert.That(CupsCall.Soon(null, START), Is.Null);
         }
 
         [Test]

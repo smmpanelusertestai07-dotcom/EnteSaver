@@ -122,6 +122,11 @@ namespace WolfArena.Save.Tests
                     Assert.That(buzz["enemy_shots"], Is.EqualTo("vibrate_enemy_shots"));
                     buzz.Remove("enemy_shots");
                     return new System.Collections.ObjectModel.ReadOnlyDictionary<string, string>(buzz);
+                case "LOBBY_POSES":                 // (STAND TALL by its own name, the last: the game's own pose is AT EASE here)
+                    var poses = new List<string>(GameState.LOBBY_POSES);
+                    Assert.That(poses[poses.Count - 1], Is.EqualTo("lobby_stance"));
+                    poses.RemoveAt(poses.Count - 1);
+                    return poses.AsReadOnly();
                 case "REMOVED_V12":                 // (the ENEMY OUTLINE's switch came back: Godot's list names it second)
                     var gone = new List<string>(GameState.REMOVED_V12);
                     gone.Insert(1, "enemy_outline");

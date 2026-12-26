@@ -103,7 +103,7 @@ namespace WolfArena.UI
             Send.name = "SupportSend";
             Send.Pressed += OnSend;
             side.AddChild(Send);
-            Along = UiKit.Label(SupportRules.ALONG, 15, UiKit.TEXT_DIM, "semi");
+            Along = UiKit.Label(SupportRules.ALONG, 17, UiKit.TEXT_DIM, "semi");
             Along.name = "SupportAlong";
             Along.style.whiteSpace = WhiteSpace.Normal;
             AddChild(Along);

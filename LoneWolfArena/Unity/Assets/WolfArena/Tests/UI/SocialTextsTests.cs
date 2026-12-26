@@ -236,6 +236,10 @@ namespace WolfArena.UI.Tests
                 Is.EqualTo(new[] { "DUO · VS RIVAL", "LONE WOLF" }));
             Assert.That(SocialTexts.HistoryTexts(new GDict { ["mode"] = "training", ["enemy"] = "ORANGE TEAM", ["size"] = 4L }, g),
                 Is.EqualTo(new[] { "SQUAD · VS BOTS", "TRAINING GROUND" }));
+            Assert.That(SocialTexts.HistoryTexts(new GDict { ["mode"] = "bay", ["result"] = "left", ["enemy"] = "", ["place"] = 9L, ["men"] = 20L }, g),
+                Is.EqualTo(new[] { "LEFT BEFORE THE END", "MONSOON BAY" }));
+            Assert.That(SocialTexts.HistoryTexts(new GDict { ["mode"] = "bay", ["result"] = "lost", ["enemy"] = "THE WATER" }, null),
+                Is.EqualTo(new[] { "OUT BY  THE WATER", "MONSOON BAY" }));
             Assert.That(SocialTexts.ResultColor("won"), Is.EqualTo(UiKit.GOLD));
             Assert.That(SocialTexts.ResultColor("draw"), Is.EqualTo(UiKit.TEXT));
         }

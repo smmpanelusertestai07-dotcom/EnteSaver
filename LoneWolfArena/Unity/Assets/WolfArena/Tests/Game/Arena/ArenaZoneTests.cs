@@ -384,10 +384,11 @@ namespace WolfArena.Game.Tests
             Assert.That(Arena.ZoneWarningAt(10.0, false), Is.EqualTo(""), "10 s before: not yet");
             Assert.That(Arena.ZoneWarningAt(10.001, false), Is.EqualTo("FLOOD IN 10s"));
             Assert.That(Arena.ZoneWarningAt(19.5, false), Is.EqualTo("FLOOD IN 1s"));
-            Assert.That(Arena.ZoneWarningAt(20.0, false), Is.EqualTo(""), "stage 2");
+            Assert.That(Arena.ZoneWarningAt(20.0, false), Is.EqualTo("WATER RISING"), "stage 2: in the same place, not across the middle");
+            Assert.That(Arena.ZoneWarningAt(22.0, false), Is.EqualTo(""));
             Assert.That(Arena.ZoneWarningAt(15.0, true), Is.EqualTo(""), "the 1 vs 1 not yet");
             Assert.That(Arena.ZoneWarningAt(15.001, true), Is.EqualTo("FLOOD IN 5s"));
-            Assert.That(Arena.ZoneWarningAt(20.0, true), Is.EqualTo("WATER RISING"), "and no line across its middle");
+            Assert.That(Arena.ZoneWarningAt(20.0, true), Is.EqualTo("WATER RISING"));
             Assert.That(Arena.ZoneWarningAt(22.0, true), Is.EqualTo(""));
         }
 

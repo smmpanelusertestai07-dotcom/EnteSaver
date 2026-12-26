@@ -1,12 +1,14 @@
 // The end of a match on MONSOON BAY on the screen: out, the place and who did it, with WATCH; the last man standing, LAST ONE
-// DRY over the camera's turn round him; then for both the match in four numbers, PLAY AGAIN and LOBBY. And the question the
-// pause button asks before it leaves a running match.
+// DRY over the camera's turn round him; then for both the match in four numbers, what it gave (XP, the level's bar, how far today's
+// task came), PLAY AGAIN and LOBBY. And the question the pause button asks before it leaves a running match.
 using System;
 using UnityEngine;
 using UnityEngine.UIElements;
+using WolfArena.Core;
 using WolfArena.Core.Rules.Bay;
 using WolfArena.Core.Rules.Combat;
 using WolfArena.Game.Bay;
+using WolfArena.Save;
 
 namespace WolfArena.UI.Hud
 {
@@ -14,6 +16,8 @@ namespace WolfArena.UI.Hud
     {
         /// <summary>s from the end to the page: a man falls first, the winner has his moment.</summary>
         public const float OUT_AFTER_S = 1.7f, WON_AFTER_S = 5.2f;
+        /// <summary>The level's bar begins so long after the page and fills in so long (s).</summary>
+        public const float FILL_AFTER_S = 0.35f, FILL_S = 0.8f;
         static readonly Color Ink = new Color32(0x0E, 0x23, 0x29, 236), Soft = new Color32(0x0E, 0x23, 0x29, 0), Cream = new Color32(0xF3, 0xEB, 0xD8, 255), Teal = new Color32(0x4F, 0xD8, 0xCC, 255);
         static readonly Color Marigold = new Color32(0xF0, 0xA2, 0x1C, 255), Quiet = new Color32(0xF3, 0xEB, 0xD8, 176), Line = new Color32(0xF3, 0xEB, 0xD8, 40);
         static readonly string[] Heads = { "KILLS", "DAMAGE", "BEST HIT", "TIME" };
@@ -27,6 +31,10 @@ namespace WolfArena.UI.Hud
         readonly Vector2[] beam = new Vector2[3], plate = new Vector2[4];
         readonly Color[] shade = { Ink, Soft, Soft, Ink };
         bool watching, counted, over;
+        string gain = "", task = "", far = "";
+        float gainAt, levelFrom, levelTo;
+        int levelWas;
+        bool taskDone, levelTold;
 
         /// <summary>The page with the place and the numbers is on.</summary>
         public bool Open => page.style.display == DisplayStyle.Flex;
@@ -97,12 +105,22 @@ namespace WolfArena.UI.Hud
                     Ask(false);
                 hud.ReleaseAll();
                 hud.SetProcessInput(false);
+                Rest(true);
                 Show(won, true);
             }
             if (On(won) && (since < WON_AFTER_S + 1.5f))
                 won.QueueRedraw();
             if (!counted && since > (match.Ended == BayEnd.Won ? WON_AFTER_S : OUT_AFTER_S))
                 Page(true);
+            if (Open && gain != "" && Time.unscaledTime < gainAt + FILL_S + 0.1f)
+            {
+                page.QueueRedraw();
+                if (!levelTold && BarAt(levelWas, levelFrom, levelTo, Time.unscaledTime - gainAt).Level > levelWas)
+                {
+                    levelTold = true;
+                    UiKit.Play(ResultsScreen.LEVEL_SOUND, -6.0);
+                }
+            }
             if (over || match.Ended == BayEnd.Won || match.OverAt <= 0f || Time.unscaledTime - match.OverAt < 3.6f)
                 return;
             over = true;                                        // (nobody left to watch)
@@ -119,6 +137,7 @@ namespace WolfArena.UI.Hud
                 numbers[1] = HUD.Num(match.YourDamage);
                 numbers[2] = HUD.Num(match.BestHit);
                 numbers[3] = match.YourTime / 60 + ":" + (match.YourTime % 60).ToString("00", System.Globalization.CultureInfo.InvariantCulture);
+                ReadGains();
             }
             watching = !on;
             page.BringToFront();
@@ -128,10 +147,55 @@ namespace WolfArena.UI.Hud
                 Ask(false);
             Show(page, on);
             Show(bar, !on);
+            Rest(on);
             hud.ReleaseAll();
             hud.SetProcessInput(false);
             Lay();
             page.QueueRedraw();
+        }
+
+        // what the match gave, as the profile has it by now: the words once, for they are drawn in every step of the bar
+        void ReadGains()
+        {
+            GDict r = match.Result;
+            if (r == null || !Services.TryGet<GameState>(out var game))
+                return;
+            const int PER = GameState.XP_PER_LEVEL;
+            long xp = Of(r, "xp") + Of(r, "day_xp") + Of(r, "week_xp"), before = Math.Max(Of(game.Profile, "xp") - xp, 0L);
+            gain = "+" + HUD.Num((int)xp) + " XP";
+            gainAt = Time.unscaledTime + FILL_AFTER_S;
+            levelWas = (int)(1 + before / PER);
+            levelFrom = (float)(before % PER) / PER;
+            levelTo = levelFrom + (float)xp / PER;
+            if (!(r.Get("today") is GDict t) || Of(t, "before") >= Of(t, "goal"))
+                return;                                          // (done in an earlier match: no news)
+            task = GV.Str(t.Get("words", ""));
+            taskDone = Of(t, "have") >= Of(t, "goal");
+            far = taskDone ? "DONE" : HUD.Num((int)Of(t, "have")) + " / " + HUD.Num((int)Of(t, "goal"));
+        }
+
+        static long Of(GDict d, string key) => GV.Int(d.Get(key, 0L));
+
+        /// <summary>The level the bar stands in and how full it is, `t` s after its start.</summary>
+        public static (int Level, float Part) BarAt(int level, float from, float to, float t)
+        {
+            float k = Mathf.Clamp01(t / FILL_S), v = Mathf.Lerp(from, to, k * k * (3f - 2f * k));
+            return (level + (int)v, v - (int)v);
+        }
+
+        // he is out: the fight's buttons and signs go; what tells of the one he watches (his health, his name, the small map) stays while
+        // no page lies over it
+        void Rest(bool all)
+        {
+            VisualElement root = page.parent;
+            for (int i = 0; i < root.childCount; i++)
+            {
+                VisualElement e = root[i];
+                if (e == page || e == won || e == bar || e == ask || e.name == "BayMapPage")
+                    continue;
+                bool tells = e == hud.Minimap.Element || e.name == "Hud Info" || e.name == "Hud Over" || e.name == "BayTop";
+                e.style.visibility = tells && !all ? Visibility.Visible : Visibility.Hidden;
+            }
         }
 
         /// <summary>WATCH: the page goes, the camera stands behind the one who beat the player.</summary>
@@ -174,9 +238,9 @@ namespace WolfArena.UI.Hud
             }
             At(again, x, y, w, h, u);
             At(lobby, x + w + gap, y, w * 0.72f, h, u);
-            float b = vs.x * 0.5f - (w * 1.5f + gap) * 0.5f;
-            At(next, b, vs.y - h * 1.25f, w * 0.75f, h, u);
-            At(away, b + w * 0.75f + gap, vs.y - h * 1.25f, w * 0.75f, h, u);
+            float b = vs.x - Left(vs) - w * 0.75f;              // (at the right, over the line of the watched man)
+            At(away, b, vs.y * 0.68f, w * 0.75f, h, u);
+            At(next, b - w * 0.75f - gap, vs.y * 0.68f, w * 0.75f, h, u);
             Vector2 c = vs * 0.5f;
             At(stay, c.x - w - gap * 0.5f, c.y + 0.045f * u, w, h, u);
             At(leave, c.x + gap * 0.5f, c.y + 0.045f * u, w, h, u);
@@ -225,6 +289,31 @@ namespace WolfArena.UI.Hud
                 HudDraw.Text(ci, numbers[i], at + new Vector2(0f, 0.06f * u), (int)(0.062f * u), i == 0 && me.Kills > 0 ? Teal : Cream, 0, 0, "heavy");
             }
             ci.DrawRect(new Rect(x, y + 0.155f * u, cell * 4f, 2f), Line);
+            if (gain != "")
+                DrawGains(ci, x, y + 0.2f * u, cell * 4f, u);
+        }
+
+        // "+186 XP", the level and its bar; under it today's task
+        void DrawGains(ICanvas2D ci, float x, float y, float wide, float u)
+        {
+            int size = (int)(0.027f * u);
+            (int level, float part) = BarAt(levelWas, levelFrom, levelTo, Time.unscaledTime - gainAt);
+            float at = x + (float)HudDraw.Text(ci, gain, new Vector2(x, y), (int)(0.045f * u), Marigold, 0, 0, "heavy") + 0.03f * u;
+            at += (float)HudDraw.Text(ci, "LV ", new Vector2(at, y), size, Quiet, 0, 0, "bold");
+            HudDraw.Text(ci, HUD.Num(level), new Vector2(at, y), size, Cream, 0, 0, "heavy");
+            at += 0.06f * u;
+            var bar = new Rect(at, y - 0.0055f * u, Mathf.Min(0.39f * u, x + wide - at), 0.011f * u);
+            ci.DrawRect(bar, Line);
+            bar.width *= part;
+            ci.DrawRect(bar, Teal);
+            if (level > levelWas)
+                HudDraw.Text(ci, "NEW LEVEL", new Vector2(x + wide, y), size, Marigold, 2, 0, "heavy");
+            if (task == "")
+                return;
+            y += 0.055f * u;
+            float w = (float)HudDraw.Text(ci, "TODAY", new Vector2(x, y), size, Marigold, 0, 0, "bold") + 0.022f * u;
+            w += (float)HudDraw.Text(ci, task, new Vector2(x + w, y), size, Cream, 0, 0, "bold") + 0.022f * u;
+            HudDraw.Text(ci, far, new Vector2(x + w, y), size, taskDone ? Teal : Quiet, 0, 0, "heavy");
         }
 
         void WhoLine(ICanvas2D ci, BayMan me, bool first, Vector2 at, float u)

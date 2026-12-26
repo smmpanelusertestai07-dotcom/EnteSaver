@@ -351,18 +351,18 @@ namespace WolfArena.UI
             if (lvText != "")
                 b.Draw += mgc =>
                 {
-                    float w = UiKit.StringWidth("heavy", lvText, 14);
-                    var r = new Rect(b.Size.x - 40f - w - 10f, b.Size.y - 20f, w + 10f, 18f);
+                    float w = UiKit.StringWidth("heavy", lvText, 17);
+                    var r = new Rect(b.Size.x - 40f - w - 10f, b.Size.y - 24f, w + 10f, 22f);
                     canvas.DrawRect(r, new Color(0f, 0f, 0f, 0.6f));
                     canvas.Paint(mgc);
                 };
             if (lvText != "")
             {
-                var l = UiKit.Label(lvText, 14, UiKit.ACCENT, "heavy");
+                var l = UiKit.Label(lvText, 17, UiKit.ACCENT, "heavy");
                 l.name = "RowLevel";
                 l.style.unityTextAlign = TextAnchor.MiddleCenter;
-                float w = UiKit.StringWidth("heavy", lvText, 14);
-                UiKit.Anchor(l, 1f, 1f, 1f, 1f, -40f - w - 10f, -20f, -40f, -2f);
+                float w = UiKit.StringWidth("heavy", lvText, 17);
+                UiKit.Anchor(l, 1f, 1f, 1f, 1f, -40f - w - 10f, -24f, -40f, -2f);
                 b.Add(l);
             }
         }
@@ -383,7 +383,7 @@ namespace WolfArena.UI
         public static Label StatusLabel(string tag)
         {
             string text = SocialTexts.StatusText(tag);
-            var l = UiKit.Ellipsis(UiKit.Label(text, 16, SocialTexts.StatusOn(text) ? UiKit.STATUS_ON : UiKit.TEXT_DIM, "bold"));
+            var l = UiKit.Ellipsis(UiKit.Label(text, 17, SocialTexts.StatusOn(text) ? UiKit.STATUS_ON : UiKit.TEXT_DIM, "bold"));
             l.name = "RowStatus";
             l.style.minWidth = 170f;
             l.style.width = 170f;
@@ -409,7 +409,7 @@ namespace WolfArena.UI
             var badge = UiKit.Child(row, "UnreadBadge") as Label;
             if (badge == null)
             {
-                badge = UiKit.Label("", 14, UiKit.TEXT, "heavy");
+                badge = UiKit.Label("", 17, UiKit.TEXT, "heavy");
                 badge.name = "UnreadBadge";
                 badge.style.unityTextAlign = TextAnchor.MiddleCenter;
                 LabelBox(badge, InboxDraw.CountBox());
@@ -432,7 +432,7 @@ namespace WolfArena.UI
                 return null;
             var box = new UiBox(true) { name = "PlayerCareer" };
             box.Separation = 4;
-            box.AddChild(UiKit.Label("CAREER", 13, UiKit.TEXT_DIM, "bold"));
+            box.AddChild(UiKit.Label("CAREER", 17, UiKit.TEXT_DIM, "bold"));
             var career = card.Get("career") as GDict ?? new GDict();
             if (career.IsEmpty())
             {
@@ -457,10 +457,10 @@ namespace WolfArena.UI
                 var c = new UiBox(true);
                 c.Separation = -2;
                 p.Add(c);
-                var cap = UiKit.Label(SocialTexts.CAREER_CAPTIONS[i], 12, UiKit.TEXT_DIM, "bold");
+                var cap = UiKit.Label(SocialTexts.CAREER_CAPTIONS[i], 17, UiKit.TEXT_DIM, "bold");
                 cap.style.unityTextAlign = TextAnchor.MiddleCenter;
                 c.AddChild(cap);
-                var val = UiKit.Label(values[i], 22, i == 3 || i == 4 ? UiKit.ACCENT : UiKit.TEXT, "number");
+                var val = UiKit.Label(values[i], 24, UiKit.TEXT, "number");
                 val.name = GStr.Format("PlayerCareer_%d", i);
                 val.style.unityTextAlign = TextAnchor.MiddleCenter;
                 c.AddChild(val);
@@ -526,7 +526,7 @@ namespace WolfArena.UI
             l.style.flexBasis = 0f;                // (an ellipsis label's minimum width is 0 in Godot: a long text is cut)
             UiLayout.SetSizeFlagsVertical(l, UiLayout.SIZE_FILL);
             row.AddChild(l);
-            var cap = UiKit.Label(caption, 14, UiKit.ACCENT, "bold");
+            var cap = UiKit.Label(caption, 17, UiKit.ACCENT, "bold");
             cap.name = "ToastCaption";
             cap.style.unityTextAlign = TextAnchor.MiddleRight;
             UiLayout.SetSizeFlagsVertical(cap, UiLayout.SIZE_FILL);

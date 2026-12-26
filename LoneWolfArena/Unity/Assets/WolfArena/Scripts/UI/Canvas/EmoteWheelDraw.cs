@@ -31,8 +31,14 @@ namespace WolfArena.UI
         /// The small white picture of an emote (tools/character/emotes_look.py made it from the move itself).
         public static Texture2D Picture(int emote) => HudDraw.Tex(PictureName(emote));
 
-        /// All eight, loaded before the wheel opens in a match.
-        public static void Preload() => HudDraw.PreloadIcons(pictures);
+        /// Those of a wheel, loaded before it opens in a match: no other's.
+        public static void Preload(int[] wheel)
+        {
+            var on = new string[wheel.Length];
+            for (int i = 0; i < on.Length; i++)
+                on[i] = PictureName(wheel[i]);
+            HudDraw.PreloadIcons(on);
+        }
 
         /// Where a field's own middle is on a wheel round `c`.
         public static Vector2 At(Vector2 c, float r, int f)

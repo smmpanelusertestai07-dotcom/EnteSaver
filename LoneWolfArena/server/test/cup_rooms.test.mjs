@@ -53,6 +53,22 @@ test('a round won counts, also one that ended without an out: the room\'s own ro
   assert.deepEqual([table[0].pid, table[0].pts], [G.a, CUP.WIN + CUP.ROUND * r.ra]);
 });
 
+test('a match of teams (rules.short): one of the eight never comes in, the others play it as every team match, and a side is all its players', () => {
+  const { host, room } = makeRoom({ perTeam: 4, rules: { short: true } });
+  const phones = join(room, 7);
+  const two = room.match.fighters.filter((f) => f.team === 1);
+  for (let i = 0; i < 400 && !room.match.result; i++) {
+    play(host, room, phones, 60);
+    if (room.match.phase === PHASE.FIGHT) for (const f of two) if (f.alive && !f.knocked) room.match.down(f, null, false, CAUSE.ZONE);
+  }
+  assert.equal(host.results.length, 1, 'one row for a room');
+  const row = host.results[0];
+  assert.deepEqual([row.players.length, row.players.filter((p) => !p.joined).map((p) => p.account)], [8, ['acct-7']]);
+  const sides = [0, 1].map((team) => row.players.filter((p) => p.team === team).map((p) => p.account));
+  const r = readReport({ a: '111111', b: '222222' }, JSON.stringify(row), sides);
+  assert.deepEqual([r.state, r.win, r.ra, r.rb, r.why], ['done', 0, makeRoom({ perTeam: 4 }).room.match.goal, 0, 'played']);
+});
+
 test('a lobby that waited in vain: who was there to its end has the match, whoever left it has lost it', () => {
   const of = (r) => [r.state, r.win, r.why];
   const [A, B, AGAIN] = [['done', 0, 'late'], ['done', 1, 'late'], ['void', undefined, 'broken']];

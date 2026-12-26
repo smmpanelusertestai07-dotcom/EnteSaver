@@ -1,10 +1,10 @@
-CUPS: tournaments that run by themselves (server/src/cups.js, server/src/prize.js, migration 0026_cups.sql)
-===========================================================================================================
+CUPS: tournaments that run by themselves (server/src/cups.js, server/src/prize.js, migrations 0026_cups.sql, 0027_cup_prizes.sql and 0028_cup_teams.sql)
+==============================================================================================================================
 Everything here is off until the owner turns it on. Three runtime settings (admin panel, SETTINGS):
   cups        the page CUPS in the game and its calls. Off: the list answers 404 "off"; a cup under way goes on to its end
   cups_paid   also cups with an entry (they need the paid rooms open too: features.paid, 18+, the least version)
   cup_house   the % a new cup keeps, 0 to 30 (10)
-A cup is 1 against 1. Coins are whole rupees of a player's wallet. A free cup moves no coin at all.
+A cup is 1 against 1, or 4 against 4 (TEAMS, below). Coins are whole rupees of a player's wallet. A free cup moves no coin at all.
 
 A CUP     a name, a kind, a start, an entry (0, 10, 20 or 50), the least and the most players, the part of the game,
           and what the winner gets besides coins: today only the honour (AWARDS in cups.js: a new one comes once the game shows it)
@@ -22,14 +22,32 @@ ITS LIFE
            A free place can still be taken until the start
   start    fewer than the least: called off
   run      the matches. Both are called; at the door within 3 minutes, or the match is lost (nobody there: lost for both).
+           While one of the two still plays a match of another cup, these minutes wait for him
            The room is made once both are at the door. Who leaves its lobby again has lost the match, and who waited in it to
            the end has it. The result is the match host's signed report, never a phone's word
   done     every match over: the places and the prizes are fixed. A free cup is over at once. A cup with an entry waits, however
            long, until a person presses PAY PRIZES in the panel: yes to the places he saw (cups.rev). A player taken out, or a ban,
-           makes new places and asks again; a prize the owner holds keeps the whole cup unpaid
+           makes new places and asks again; a prize the owner holds keeps the whole cup unpaid. His yes and the prizes are one
+           batch: the log says CUP PRIZES PAID only when they were
   paid     prizes into the winners' won coins, the part of the game into the cup's book
   off      called off: too few, nobody played, our own fault, or the owner. Everybody gets everything back, every part to
            the coins it came from, once
+
+TEAMS   a cup of 4 against 4 (cups.team). Nobody can make one before the game and the panel show it (TEAMS in cups.js). The team is
+  what a player is in a cup 1 against 1
+  the code   the first of a team signs up and gets its code (6 digits), three friends come with it, each with his own entry. Only
+             its own four see the code; everybody else knows a team by its first player
+  a place    has a team with its four: the one that has had them longest comes first. least, most and the waiting list count teams
+  LEAVE      (or a ban, or TAKE OUT) in the sign-up: he has his entry back, the others keep theirs in, lose the place and wait for
+             a new fourth. After the check-in closed nobody can come any more: the whole team is out, everybody has his entry back
+  check-in   all four, each for himself. A team that has not its four checked in is out when the check-in closes, entries back
+  the match  all eight are called; the room is made once all of them are at the door, or three minutes after the call with those
+             who are there if each side has one. The others have no seat in that match (their team plays without them). A side
+             with nobody there has lost. A side of the result is all its players taken together
+  one out    in a cup under way: the whole team is out with him, the entries stay in, the others move up
+  prizes     by the number of teams, as below, from all entries; a team's prize goes to its four in equal parts, the odd rupees one by
+             one to its first players
+  In a league one of the four says that they wait for a match, and all four are called.
 
 OUR OWN FAULT   a room that ended without a match although both came, or no report 25 minutes after a match began. A knock-out
   plays the match again, twice at most, then the cup is called off (the match for place 3 only: both have that place and share
@@ -58,9 +76,10 @@ STEPS     whoever comes pushes a cup forward: a player's call, a match's report,
   that is cut off never happened.
 
 BOOK      cup_book, one row for every coin moved: in, back, house, prize. When a cup is over in = back + house + prize.
-  tools/check_cups.sql checks all of it. (tools/check_money.sql also reads a database without cups and so knows none: once a cup
-  had an entry, its coins_off is minus what the cups hold and what the game kept.) test/cup_money.test.mjs plays whole evenings,
-  every call made twice at the same moment, and reads both after every step.
+  tools/check_cups.sql checks all of it, for teams too (every row is one player's). (tools/check_money.sql also reads a database
+  without cups and so knows none: once a cup had an entry, its coins_off is minus what the cups hold and what the game kept.)
+  test/cup_money.test.mjs plays whole evenings, 1 against 1 and 4 against 4, every call made twice at the same moment, and reads
+  both after every step.
 
 HOW IT PAYS (server/src/prize.js; test/prize.test.mjs)
   in       the entries that were really taken
@@ -86,9 +105,13 @@ ON THE PHONE (Unity/Assets/WolfArena/Scripts/UI/Screens/Cups, the words in Scrip
   THE CALL (CupBar.cs; when: Scripts/Server/CupsCall.cs): a bar at the top middle of the lobby and of every page over it, only
   while he must act: CHECK IN NOW, YOUR MATCH, in the last minute in vermilion. One tap checks him in, or takes him to the door.
   One sound and one short buzz for each call. No window opens by itself, no line counts down. The list is asked for every 30
-  seconds before the check-in of his cup, every 5 from there until he is out, never by a player who is in no cup.
+  seconds before the check-in of his cup, every 5 from there until he is out, once more after each sign-up, never by a player
+  who is in no cup. Over a page of the coins (buying, sending, paying out) the bar is not there; it comes when that page is closed.
+  A MATCH OF HIS OWN CHOICE: PLAY, TRAINING and PLAY AGAIN ask once, YOUR CUP STARTS AT 9:40 PM. PLAY ANYWAY?, when a cup he is
+  checked in for starts within 10 minutes (CupsCall.ASK_MS) or runs with a match of his to come.
   The mode page has the row CUPS only while the server's setting `cups` is on. The page: the cups at the left (name, day and
-  hour in India's time, FREE or the entry, the places left); at the right the chosen one with HOW IT GOES (with an entry also
+  hour in India's time, FREE or the entry, the places left), those to come first, then the ones that are over, the newest of
+  them first; at the right the chosen one with HOW IT GOES (with an entry also
   HOW IT PAYS: each place's prize with the players there are now and with all of them), PLAYERS / TABLE / TREE, MY MATCHES and
   RULES; before the start four facts, ENTRY, PLACE 1 WINS (a free cup: SIGN UP FREE, YOU PLAY FOR HONOUR), SEATS, STARTS; while his match is called YOU VS HIM
   with the round; at the foot where the player stands and the one thing he does next: SIGN UP, CHECK IN, FIND MY MATCH, PLAY, SEE
@@ -100,7 +123,15 @@ ON THE PHONE (Unity/Assets/WolfArena/Scripts/UI/Screens/Cups, the words in Scrip
   to its door by itself. STOP, or the page closed, takes that back at once. The match loads as from a room, and after it the
   cup's page comes back. Who closes the page leaves the door; the match itself stands until its three minutes are over.
   The page asks the server again by itself: every 30 seconds before the check-in, every 10 around it, every 6 while his cup
-  runs. Without the internet it says so and tries again.
+  runs. Without the internet it says so and tries again; a list that does not come leaves the cup that is open as it is.
+  Who missed the check-in reads that, and that his entry came back, also after the start.
+  A CUP OF TEAMS: 4 VS 4 under its name, TEAMS in place of PLAYERS. MAKE A TEAM signs him up and opens TEAMS with his own at the top: its
+  code, the four, who has checked in. SEND THE CODE is the button until it has its four (the phone's share sheet, else the
+  clipboard); a friend presses I HAVE A CODE and writes its six digits at the foot of the page. HOW IT PAYS says what each of the
+  four gets. At the door it waits for all eight; who comes too late reads YOUR TEAM PLAYS WITHOUT YOU.
+  QUIT MATCH in a cup's match says that the match is lost, from the moment the server counts it. When a match ends early the
+  notice says THE CUP DECIDES THIS MATCH, and its OK leads to the cup's page.
+  DELETE MY DATA leaves the cups that have not begun first, so their entries come back before the account goes.
 
 THE CALLS (every /v1 call is signed; each answer of a cup is its whole page)
   GET  /v1/cups                 the cards: to come, running, over for less than two days. Of a cup he is in also: checked, his
@@ -109,4 +140,8 @@ THE CALLS (every /v1 call is signed; each answer of a cup is its whole page)
                                 league's matches that count)
   GET  /v1/cup/<cid>            the page; in the tree `me` is his side of a match: 0, 1, or -1 (not his)
   POST /v1/cup/<cid>/join | leave | check | ready | stop
+                                (a cup of teams: cup.team 4, me.team {code, players: [{name, checked, me}]}, in players n: how many a team
+                                has; join {team: <code>} comes to a team, without it he makes one: 404 "code", 409 "team" it has its
+                                four, 409 "other" he is in another one)
   POST /v1/match/ticket {.., tid: <the match>, cup: true}   {wait, retry_ms} until both are there, then the seat, as in a paid room
+                                (teams: with n of 8 who are there; 409 "late": they began without him, next.without on the page)

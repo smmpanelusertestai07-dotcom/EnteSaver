@@ -80,6 +80,18 @@ namespace WolfArena.UI
             return d.magnitude <= radius ? EmoteWheel.FieldAt(d.x, d.y, radius * EmoteWheelDraw.MIDDLE) : Emotes.None;
         }
 
+        /// Field `f` lights up for a thumb that is not on the wheel itself: it held the button that opened it (Emotes.None: none).
+        public void Light(int f)
+        {
+            if (f == pressed)
+                return;
+            pressed = f;
+            canvas.QueueRedraw();
+        }
+
+        /// The field that is lit up.
+        public int Lit => pressed;
+
         /// A finger goes down at `at`: the field under it lights up. False: there is none.
         public bool Press(Vector2 at)
         {

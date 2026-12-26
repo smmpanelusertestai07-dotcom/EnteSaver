@@ -124,11 +124,11 @@ namespace WolfArena.Core.Rules.Tests
         [Test]
         public void TheOneVsOneSaysTheFloodShortlyAndTheTeamsAsLongAsBefore()
         {
-            // elapsed s, the 1 vs 1's words, a team arena's (its line across the middle comes at 20 s: THE FLOOD IS COMING)
+            // elapsed s, the 1 vs 1's words, a team arena's
             var steps = new (double at, string quiet, string team)[] {
                 (0.0, "", ""), (10.0, "", ""), (10.001, "", "FLOOD IN 10s"), (15.0, "", "FLOOD IN 5s"), (15.001, "FLOOD IN 5s", "FLOOD IN 5s"),
-                (16.5, "FLOOD IN 4s", "FLOOD IN 4s"), (19.999, "FLOOD IN 1s", "FLOOD IN 1s"), (20.0, "WATER RISING", ""),
-                (21.999, "WATER RISING", ""), (22.0, "", ""), (60.0, "", ""), (double.NaN, "", ""),
+                (16.5, "FLOOD IN 4s", "FLOOD IN 4s"), (19.999, "FLOOD IN 1s", "FLOOD IN 1s"), (20.0, "WATER RISING", "WATER RISING"),
+                (21.999, "WATER RISING", "WATER RISING"), (22.0, "", ""), (60.0, "", ""), (double.NaN, "", ""),
             };
             foreach (var (at, quiet, team) in steps)
             {
@@ -167,7 +167,7 @@ namespace WolfArena.Core.Rules.Tests
                     }
                 }
             });
-            Assert.That(shown, Is.EqualTo(2L * 599), "the team arena's warning shows between 10 s and 20 s (neither end)");
+            Assert.That(shown, Is.EqualTo(2L * (599 + 120)), "the team arena's warning shows between 10 s and 22 s");
             Assert.That(shownQuiet, Is.EqualTo(2L * (299 + 120)), "the 1 vs 1's between 15 s and 22 s");
             Assert.That(hurt, Is.GreaterThan(0.0), "the fighter outside the zone is hurt");
         }

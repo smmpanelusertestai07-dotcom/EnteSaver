@@ -21,6 +21,10 @@ namespace WolfArena.Game
         void ReleaseAll();
         bool ControlsShown();
         void ShowCenter(string text, float seconds, Color? color = null, int fsize = 96, string sub = "");
+        /// [Unity only] The big map's words, on a plate under its clock: the place he comes into, and what the flood does (`own`: at
+        /// the place he stands in).
+        void ShowPlace(string name, float seconds) { }
+        void ShowFlood(string text, string sub, bool own, float seconds) { }
         void ShowRoundBanner(int roundIndex, string area, string sub = "");
         void SkipRoundBanner();
         void ShowBreak(string title, int mine, int theirs, int won, int nextRound, string area, string sub = "");

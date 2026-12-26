@@ -39,7 +39,7 @@ namespace WolfArena.UI.Tests
             link.On = false;
             screen.Lobby.ModeCard.EmitPressed();
             Assert.That(screen.Find("ModeWay_cups"), Is.Null);
-            Assert.That(screen.Find("ModeWays").childCount, Is.EqualTo(LobbyRules.MODE_WAYS.Count));
+            Assert.That(screen.Find("ModeWays").Query<UiButton>().ToList().Count, Is.EqualTo(LobbyRules.MODE_WAYS.Count));
             link.On = true;
             screen.Lobby.ModeCard.EmitPressed();
             screen.Settle();
@@ -157,6 +157,124 @@ namespace WolfArena.UI.Tests
             Assert.That(screen.Text("CupHead"), Is.EqualTo("YOU ARE IN"));
         }
 
+        // ------------------------------------------------------------------ four against four
+
+        // (the page asks again and has this answer)
+        void Now(CupsAnswer a)
+        {
+            link.Said[""] = a;
+            screen.After(40);
+        }
+
+        [Test]
+        public void HeMakesATeam_ItsCodeGoesToHisFriends_AndThePageSaysWhoIsThere()
+        {
+            link.MyId = "mate1";
+            CupsAnswer open = Cup("team_open");
+            open.View.Card.Entry = 0;
+            link.Said["join"] = Cup("team_one");
+            link.Said[""] = open;
+            screen.Open("", TEAMS);
+            Assert.That((screen.Caption("CupAct"), screen.Caption("CupCode"), screen.Page.Tab), Is.EqualTo(("MAKE A TEAM", "I HAVE A CODE", CupsPage.HOW)));
+            Assert.That(screen.Modal.Q("CupTeam"), Is.Null);
+            screen.Tap("CupAct");
+            Assert.That(link.Asked, Does.Contain("join 0"));
+            Assert.That((screen.Page.Tab, screen.Text("CupTeamCode")), Is.EqualTo((CupsPage.WHO, "100 001")), "his team, with the code to read out");
+            Assert.That(screen.Texts("CupMateName"), Is.EqualTo(new[] { "P1", "A FRIEND IS MISSING", "A FRIEND IS MISSING", "A FRIEND IS MISSING" }));
+            Assert.That((screen.Caption("CupAct"), screen.Shown("CupCode"), screen.Shown("CupLeave")), Is.EqualTo(("SEND THE CODE", false, true)));
+            screen.Tap("CupAct");
+            Assert.That(link.Asked, Does.Contain("send 100001"));
+            Assert.That(screen.Text("CupSub"), Does.StartWith("SEND THE CODE 100001"));
+            link.Sheet = false;
+            screen.Tap("CupAct");
+            Assert.That(screen.Text("CupSub"), Is.EqualTo("COPIED. SEND IT TO YOUR FRIENDS."));
+            Now(Cup("team_checked"));
+            Assert.That(screen.Modal.Q("CupTeamCode"), Is.Null, "with four nobody needs the code any more");
+            Assert.That(screen.Texts("CupMateCheck"), Is.EqualTo(new[] { "CHECKED IN", "CHECKED IN", "NOT YET", "NOT YET" }));
+            Assert.That(screen.Texts("CupRowName"), Is.EqualTo(new[] { "TEAM P5", "TEAM P9", "TEAM P1" }));
+        }
+
+        [Test]
+        public void AFriendsCodeIsTypedInTheFoot_AWrongOneStaysThereToBeMended()
+        {
+            link.MyId = "mate2";
+            CupsAnswer open = Cup("team_open");
+            open.View.Card.Entry = 0;
+            link.Said[""] = open;
+            link.Said["join"] = No("code");
+            screen.Open("", TEAMS);
+            Assert.That(screen.Shown("CupCodeField"), Is.False);
+            screen.Tap("CupCode");
+            var field = screen.Modal.Q<UiLineEdit>("CupCodeField");
+            Assert.That((screen.Shown("CupCodeField"), screen.Shown("CupHead"), screen.Shown("CupCode"), screen.Caption("CupAct"), screen.Caption("CupLeave")),
+                Is.EqualTo((true, false, false, "JOIN", "BACK")));
+            Assert.That(screen.Modal.Q<UiButton>("CupAct").Disabled, Is.True, "not before all six digits are there");
+            field.Text = "10000";
+            field.EmitTextChanged();
+            Assert.That(screen.Modal.Q<UiButton>("CupAct").Disabled, Is.True);
+            Now(Cup("team_two"));
+            Assert.That((screen.Shown("CupCodeField"), screen.Shown("CupCode")), Is.EqualTo((false, false)), "he has a team now: no field any more");
+            Now(open);
+            Assert.That((screen.Shown("CupCodeField"), screen.Shown("CupCode")), Is.EqualTo((false, true)), "it does not come back by itself");
+            // what the server says while he types builds nothing anew under his finger
+            CupsAnswer more = Cup("team_open");
+            more.Data["cup"] = ((GDict)more.Data["cup"]).Duplicate();
+            ((GDict)more.Data["cup"])["n"] = 2L;
+            more.View.Card.Entry = 0;
+            screen.Tap("CupCode");
+            field = screen.Modal.Q<UiLineEdit>("CupCodeField");
+            field.Text = "100009";
+            field.EmitTextChanged();
+            Now(more);
+            Assert.That((ReferenceEquals(screen.Modal.Q<UiLineEdit>("CupCodeField"), field), field.Text), Is.EqualTo((true, "100009")));
+            screen.Tap("CupAct");
+            Assert.That(link.Asked, Does.Contain("join 0 100009"));
+            Assert.That((screen.Shown("CupCodeField"), screen.Modal.Q<UiLineEdit>("CupCodeField").Text, screen.Text("CupSub")),
+                Is.EqualTo((true, "100009", "NO TEAM OF THIS CUP HAS THIS CODE.")));
+            field = screen.Modal.Q<UiLineEdit>("CupCodeField");
+            field.Text = "100001";
+            field.EmitTextChanged();
+            Assert.That(screen.Shown("CupSub"), Is.False, "the refusal goes with the next digit");
+            link.Said["join"] = Cup("team_in");
+            screen.Tap("CupAct");
+            Assert.That(link.Asked, Does.Contain("join 0 100001"));
+            Assert.That((screen.Shown("CupCodeField"), screen.Text("CupHead"), screen.Page.Tab), Is.EqualTo((false, "YOUR TEAM IS IN", CupsPage.WHO)));
+        }
+
+        [Test]
+        public void WithAnEntryTheCodeIsAskedOnceMoreToo_AndBackLeavesTheField()
+        {
+            link.MyId = "mate2";
+            link.Said[""] = Cup("team_open");
+            link.Said["join"] = Cup("team_in");
+            screen.Open("", TEAMS);
+            screen.Tap("CupCode");
+            screen.Tap("CupLeave");
+            Assert.That((screen.Shown("CupCodeField"), screen.Shown("CupHead"), screen.Caption("CupAct"), screen.Shown("CupLeave")), Is.EqualTo((false, true, "MAKE A TEAM", false)));
+            screen.Tap("CupCode");
+            var field = screen.Modal.Q<UiLineEdit>("CupCodeField");
+            Assert.That(field.Text, Is.Empty);
+            field.Text = "100001";
+            field.EmitTextChanged();
+            screen.Tap("CupAct");
+            Assert.That(screen.Words().Any(w => w.Contains("Your entry is 20 coins, each of the four pays his own.")), Is.True);
+            Assert.That(link.Asked, Has.None.StartsWith("join"));
+            screen.Tap("ConfirmOk");
+            Assert.That(link.Asked, Does.Contain("join 20 100001"));
+            Assert.That(screen.Text("CupHead"), Is.EqualTo("YOUR TEAM IS IN"));
+        }
+
+        [TestCase("team_next", "YOUR TEAM", "TEAM P5", "PLAY")]
+        [TestCase("team_without", "YOUR TEAM", "TEAM P5", "")]
+        public void HisTeamsMatchIsShownAsTeams(string moment, string left, string right, string act)
+        {
+            link.MyId = moment == "team_next" ? "mate1" : "mate4";
+            link.Said[""] = Cup(moment);
+            screen.Open("", TEAMS);
+            Assert.That(screen.Modal.Q("CupVersus").Query<Label>().ToList().Select(l => l.text), Is.EqualTo(new[] { "FINAL", left, "VS", right }));
+            Assert.That(screen.Shown("CupAct") ? screen.Caption("CupAct") : "", Is.EqualTo(act));
+        }
+
         [Test]
         public void LeavingIsAskedOnceMore_AndARefusalIsSaidUnderHisState()
         {
@@ -235,6 +353,19 @@ namespace WolfArena.UI.Tests
             Assert.That(screen.Modal.Query("CupRound").ToList().Select(c => c.Query<UiPanel>("CupNodeMine").ToList().Select(p => ((StyleBoxFlat)p.Panel).BorderWidthLeft).ToArray()),
                 Is.EqualTo(new[] { new[] { 5 }, new[] { 5 }, new[] { 5 } }), "his own boxes are the bright ones, the match for place 3 too");
             Assert.That(screen.Words(), Does.Contain("QUARTER-FINALS").And.Contain("SEMI-FINALS").And.Contain("FINAL").And.Contain("PLACE 3").And.Contain("FREE PASS"));
+        }
+
+        [TestCase("paid_lost", "SEE THE TREE")]
+        [TestCase("paid_over", "SEE RESULT")]
+        [TestCase("free_over", "SEE RESULT")]
+        public void TheButtonToTheTableOrTheTreeIsThereOnlyWhileAnotherTabIsOpen(string sample, string word)
+        {
+            screen.Open(sample);
+            Assert.That((screen.Page.Tab, screen.Shown("CupAct")), Is.EqualTo((CupsPage.WHO, false)), "what it opens is open: a press would do nothing");
+            screen.Page.ShowTab(CupsPage.RULES);
+            Assert.That((screen.Shown("CupAct"), screen.Caption("CupAct")), Is.EqualTo((true, word)));
+            screen.Tap("CupAct");
+            Assert.That((screen.Page.Tab, screen.Shown("CupAct")), Is.EqualTo((CupsPage.WHO, false)));
         }
 
         [Test]
@@ -365,6 +496,24 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void APageThatShowsACupKeepsItWhenTheListDoesNotCome()
+        {
+            link.ListSaid = No("net");
+            screen.Open("paid_in");
+            Assert.That((screen.Page.Cid, screen.Text("CupHead")), Is.EqualTo((PAID, "YOU ARE IN")));
+            Assert.That(screen.Words(), Does.Not.Contain(CupsRules.NO_NET));
+            Assert.That(link.Asked, Does.Not.Contain("leave the door"));
+            link.ListSaid = Cups("list");
+            link.Asked.Clear();
+            screen.After(6);
+            Assert.That(link.Asked, Does.Contain("list"), "it is asked for again by itself");
+            Assert.That(screen.Page.Cid, Is.EqualTo(PAID));
+            link.ListSaid = No("off", true);
+            screen.After(61);
+            Assert.That(screen.Words(), Does.Contain(CupsRules.NO_CUPS), "the cups are off: that is said");
+        }
+
+        [Test]
         public void AfterItsMatchTheCupsPageComesBack()
         {
             CupsHooks.Played = PAID;
@@ -376,6 +525,21 @@ namespace WolfArena.UI.Tests
             screen.Lobby.Dialogs.Notice("A", "B");
             CupsHooks.Reopen(screen.Lobby, PAID);
             Assert.That(screen.Page, Is.Null, "not over a window that is open");
+            VisualElement notice = screen.Modal;
+            Assert.That((CupsHooks.AfterNotice(screen.Lobby, PAID, notice), screen.Page), Is.EqualTo((false, (CupsPage)null)), "he reads the notice of his match first");
+            screen.Lobby.Dialogs.CloseModal();
+            Assert.That(CupsHooks.AfterNotice(screen.Lobby, PAID, notice), Is.True);
+            screen.Settle();
+            Assert.That(screen.Page?.Cid, Is.EqualTo(PAID), "and then his cup");
+            screen.Lobby.Dialogs.OpenPage("ANOTHER PAGE", false);
+            Assert.That(CupsHooks.AfterNotice(screen.Lobby, PAID, notice), Is.True);
+            Assert.That(screen.Page, Is.Null, "he went on to another page: his stays");
+            screen.Lobby.Dialogs.CloseModal();
+            CupsHooks.Played = CupsHooks.FOUND;
+            CupsHooks.Back(screen.Lobby);
+            CupsHooks.Reopen(screen.Lobby, "");         // (a match found again after the app was closed: its cup is the one he is in)
+            screen.Settle();
+            Assert.That(link.ListSaid.List.Find(c => c.Cid == screen.Page?.Cid)?.Mine, Is.True);
         }
 
         // ------------------------------------------------------------------ by itself, and still

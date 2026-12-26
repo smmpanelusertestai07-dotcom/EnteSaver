@@ -9,7 +9,7 @@ import { handle } from '../match/src/cf/room_do.js';
 import { makeMatchmakerObject } from '../match/src/cf/mm_do.js';
 import { signedJson } from '../match/src/host/sign.js';
 import { Base, FakeCtx } from '../match/test/cf_fakes.mjs';
-import { callOff, holdPrize, loadCup, nextStep, payPrizes, pushCup, stepStatements, takeOut } from '../src/cups.js';
+import { CUP, callOff, holdPrize, loadCup, nextStep, payPrizes, pushCup, stepStatements, takeOut } from '../src/cups.js';
 import { settings } from '../src/settings.js';
 import { MIN, SEC, audit, clock, get, makeEnv, post, q, q1 } from './helpers.mjs';
 
@@ -37,10 +37,11 @@ export function cupWorld(cfg = {}, vars = {}) {
   /** A cup as the panel makes it. */
   w.make = (o = {}) => {
     const cid = String(++n).padStart(16, 'c');
-    const c = { name: 'NIGHT CUP', kind: 'knockout', start: Date.now() + 60 * MIN, ends: 0, entry: 0, house: 10, least: 2, most: 8, ...o };
+    const c = { name: 'NIGHT CUP', kind: 'knockout', start: Date.now() + 60 * MIN, ends: 0, entry: 0, house: 10, team: 1, least: 2, most: 8, ...o };
     if (c.kind === 'league' && !c.ends) c.ends = c.start + 105 * MIN;
     env.DB.db.prepare('INSERT INTO cups (cid, name, kind, start, ends, entry, house, least, most, made) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .run(cid, c.name, c.kind, c.start, c.ends, c.entry, c.house, c.least, c.most, Date.now());
+    if (c.team !== 1) env.DB.db.prepare('UPDATE cups SET team = ? WHERE cid = ?').run(c.team, cid);
     return cid;
   };
   w.cup = (cid) => q1(env, 'SELECT * FROM cups WHERE cid = ?', cid);
@@ -64,6 +65,22 @@ export function cupWorld(cfg = {}, vars = {}) {
   w.check = async (cid, ...list) => {
     for (const p of list) assert.equal((await w.do(p, cid, 'check')).status, 200, p.name);
   };
+  /** Four players make a team: the first gets its code, the others come with it. -> the code */
+  w.team = async (cid, [first, ...friends]) => {
+    await w.join(cid, first);
+    const code = w.of(cid, first).side;
+    for (const p of friends) {
+      const r = await w.do(p, cid, 'join', { team: code });
+      assert.equal(r.status, 200, JSON.stringify(r));
+      clock.add(10);
+    }
+    return code;
+  };
+  /** Who plays for each side of a match: a player each, or the teams' players (at: only those with a seat in its room). */
+  w.sides = (g) => [g.a, g.b].map((x) => {
+    const team = w.players(g.cid).filter((p) => p.side === x && (!g.bound || p.here > g.bound - CUP.HERE_MS));
+    return team.length ? team.map((p) => p.pid) : [x];
+  });
   /** One player at the door of a match: {wait} or his seat. */
   w.door = async (p, gid) => said(await post(env, p, '/v1/match/ticket', { proto: PROTO, numbers: NUMBERS_V, q: `q-${p.name}`, tid: gid }));
 
@@ -73,16 +90,16 @@ export function cupWorld(cfg = {}, vars = {}) {
     const res = await worker.fetch(new Request('http://wa.test/v1/match/report', { method: 'POST', headers: s.headers, body: s.body }), env);
     return { status: res.status, ...(await res.json()) };
   };
-  /** The host's signed report of the room `gid` plays in. o: {win (0, 1, -1), kills: [a, b], scores, reason, joined, left, stayed, damage, host, key} */
+  /** The host's signed report of the room `gid` plays in. o: {win (0, 1, -1), kills: [a, b], scores, reason, joined, left, stayed, damage, host, key}: each a side's */
   w.report = async (gid, o = {}) => {
     const g = q1(env, 'SELECT * FROM cup_games WHERE gid = ?', gid);
     const kills = o.kills ?? (o.win === 1 ? [2, 5] : o.win === 0 ? [5, 2] : [3, 3]);
     const row = {
       room: o.room ?? g.room, mode: 1, winner: o.win === 0 || o.win === 1 ? o.win : 255, reason: o.reason ?? 0, endTick: 9000, lateTicks: 0,
       ...(o.scores ? { scores: o.scores } : {}),
-      players: [g.a, g.b].map((account, slot) => ({
-        slot, team: slot, kills: kills[slot], deaths: kills[1 - slot], damage: o.damage?.[slot] ?? kills[slot] * 200, headshots: 0, flags: 0,
-        account, joined: o.joined?.[slot] ?? true, left: o.left?.[slot] ?? false, ...(o.stayed ? { stayed: o.stayed[slot] } : {}), counts: {}, measures: { enc: 0, r: [0, 0], s: [0, 0], h: [0, 0], a: [0, 0] },
+      players: w.sides(g).flatMap((side, team) => side.map((account, i) => ({ account, team, first: i === 0 }))).map(({ account, team, first }, slot) => ({
+        slot, team, kills: first ? kills[team] : 0, deaths: first ? kills[1 - team] : 0, damage: first ? o.damage?.[team] ?? kills[team] * 200 : 0, headshots: 0, flags: 0,
+        account, joined: o.joined?.[team] ?? true, left: o.left?.[team] ?? false, ...(o.stayed ? { stayed: o.stayed[team] } : {}), counts: {}, measures: { enc: 0, r: [0, 0], s: [0, 0], h: [0, 0], a: [0, 0] },
       })),
     };
     return w.hostSays(row, o);
@@ -90,9 +107,9 @@ export function cupWorld(cfg = {}, vars = {}) {
   /** All the called matches of a cup side by side: the players at their doors, then the reports. win(a, b): 0 or 1. */
   w.playAll = async (cid, by, win, o = {}) => {
     const open = w.games(cid).filter((g) => g.state === 'call');
-    for (const g of open) for (const pid of [g.a, g.b]) await w.door(by.get(pid), g.gid);
+    for (const g of open) for (const pid of w.sides(g).flat()) await w.door(by.get(pid), g.gid);
     clock.add((o.long ?? 6) * MIN);
-    for (const g of open) assert.equal((await w.report(g.gid, { win: win(by.get(g.a), by.get(g.b)) })).applied, true);
+    for (const g of open) assert.equal((await w.report(g.gid, { win: win(...w.sides(g).map(([first]) => by.get(first))) })).applied, true);
     return open.length;
   };
   /** Both come to the door and the host reports: `o` as report, or win: the player who wins. */

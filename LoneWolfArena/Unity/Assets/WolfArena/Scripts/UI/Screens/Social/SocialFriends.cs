@@ -157,12 +157,12 @@ namespace WolfArena.UI
             var myId = UiKit.Label(SocialTexts.MyIdText(Link.MyId), 20, UiKit.TEXT, "heavy");
             myId.name = "MyId";
             ids.AddChild(myId);
-            var part2 = UiKit.Label(SocialTexts.Part2Text(Link.MyId), 14, UiKit.TEXT_DIM, "bold");
+            var part2 = UiKit.Label(SocialTexts.Part2Text(Link.MyId), 17, UiKit.TEXT_DIM, "bold");
             part2.name = "MyIdPart2";
             ids.AddChild(part2);
             me.AddChild(UiKit.Spacer(0f));
             me.AddChild(ids);
-            var copy = UiKit.Button("COPY", 16, "light", new Vector2(96f, 56f));
+            var copy = UiKit.Button("COPY", 17, "light", new Vector2(96f, 56f));
             copy.name = "CopyId";
             copy.Pressed += () =>
             {
@@ -314,7 +314,7 @@ namespace WolfArena.UI
             if (!Game.IsFriend(id) && (Link.Peers.Has(id) || Link.Directory.Has(id)))
             {
                 bool asked = Link.FriendAsked(id);
-                var ab = UiKit.Button(asked ? "ASKED" : "ADD FRIEND", 16, asked ? "dark" : "light", new Vector2(SocialTexts.ADD_W, 56f));
+                var ab = UiKit.Button(asked ? "ASKED" : "ADD FRIEND", 17, asked ? "dark" : "light", new Vector2(SocialTexts.ADD_W, 56f));
                 ab.name = "Add_" + code;
                 ab.Disabled = asked;
                 ab.Pressed += () => AddFriend(id);
@@ -441,7 +441,7 @@ namespace WolfArena.UI
                 UiLayout.SetSizeFlagsHorizontal(t, UiLayout.SIZE_EXPAND_FILL);
                 UiLayout.SetSizeFlagsVertical(t, UiLayout.SIZE_FILL);
                 row.AddChild(t);
-                var ask = UiKit.Label("WANTS TO BE FRIENDS", 16, UiKit.STATUS_ON, "bold");
+                var ask = UiKit.Label("WANTS TO BE FRIENDS", 17, UiKit.STATUS_ON, "bold");
                 ask.style.unityTextAlign = TextAnchor.MiddleLeft;
                 UiLayout.SetSizeFlagsVertical(ask, UiLayout.SIZE_FILL);
                 row.AddChild(ask);
@@ -505,7 +505,7 @@ namespace WolfArena.UI
                 string hint = found == 0 ? SocialTexts.NobodyHint(friendQuery) : SocialTexts.IdSearchHint(friendQuery, byId);
                 if (hint != "")
                 {
-                    var hl = SocialKit.Wrapped(hint, 16, UiKit.TEXT_DIM, "semi");
+                    var hl = SocialKit.Wrapped(hint, 17, UiKit.TEXT_DIM, "semi");
                     hl.name = "IdSearchHint";
                     UiLayout.SetSizeFlagsHorizontal(hl, UiLayout.SIZE_EXPAND_FILL);
                     netList.AddChild(hl);

@@ -192,6 +192,7 @@ namespace WolfArena.EditorTools
             PlayerSettings.Android.preferredInstallLocation = AndroidPreferredInstallLocation.Auto;
             PlayerSettings.SplashScreen.show = false;
             PlayerSettings.SplashScreen.showUnityLogo = false;
+            PlayerSettings.SplashScreen.backgroundColor = Palette.BootBackground;   // (the phone's own first picture)
             PlayerSettings.colorSpace = ColorSpace.Linear;
             PlayerSettings.Android.forceInternetPermission = true;   // the game's server (UnityWebRequest)
             PlayerSettings.Android.optimizedFramePacing = true;      // steady 60 FPS (Android frame pacing)
@@ -587,10 +588,9 @@ namespace WolfArena.EditorTools
         }
 
         /// <summary>
-        /// What a scene's camera clears to: the boot splash's colour in the Bootstrap (project.godot
-        /// boot_splash/bg_color, Palette.BootBackground), Godot's default clear colour in every other scene
-        /// (environment/defaults/default_clear_color, Palette.ClearColor: what Godot shows where a scene draws
-        /// nothing).
+        /// What a scene's camera clears to: the start picture's ground in the Bootstrap (Palette.BootBackground), what stands
+        /// behind everything in every other scene (Palette.ClearColor). They are one colour; in Godot two near-blacks (project.godot
+        /// boot_splash/bg_color, environment/defaults/default_clear_color).
         /// </summary>
         public static Color SceneClearColor(string sceneName) =>
             sceneName == SceneNames.Bootstrap ? Palette.BootBackground : Palette.ClearColor;
@@ -660,7 +660,7 @@ namespace WolfArena.EditorTools
 
         /// <summary>
         /// The bootstrap scene as the first scene, made once: a camera that clears to the boot splash's colour
-        /// (project.godot boot_splash/bg_color, Palette.BootBackground) and the Bootstrap, which draws the rest in
+        /// (Palette.BootBackground) and the Bootstrap, which draws the rest in
         /// code and needs nothing set here. A scene made before is saved again (reserialized), so it keeps no
         /// field the Bootstrap has dropped (the fonts of its old title screen).
         /// </summary>
@@ -730,6 +730,10 @@ namespace WolfArena.EditorTools
                 Expect(!ReleaseMode.HoldsDefine(PlayerSettings.GetScriptingDefineSymbols(target), BuildInfo.TestWorldDefine),
                     "the scripting define symbols (" + target.TargetName + ") must not hold " + BuildInfo.TestWorldDefine
                     + ": only the release mode sets it, for the one test-world build (ServerConfig.TestWorld)");
+                // (nor its kind with money's: ServerConfig.TestWorldMoney)
+                Expect(!ReleaseMode.HoldsDefine(PlayerSettings.GetScriptingDefineSymbols(target), BuildInfo.TestWorldMoneyDefine),
+                    "the scripting define symbols (" + target.TargetName + ") must not hold " + BuildInfo.TestWorldMoneyDefine
+                    + ": only the release mode sets it, for the one test-world build with money (ServerConfig.TestWorldMoney)");
             }
             Expect(PlayerSettings.GetScriptingBackend(NamedBuildTarget.Android) == ScriptingImplementation.IL2CPP, "Android scripting backend must be IL2CPP");
             Expect(PlayerSettings.Android.targetArchitectures == (AndroidArchitecture.ARM64 | AndroidArchitecture.ARMv7), "Android architectures must be ARM64 + ARMv7");
@@ -751,6 +755,7 @@ namespace WolfArena.EditorTools
             Expect(PlayerSettings.Android.preferredInstallLocation == AndroidPreferredInstallLocation.Auto,
                 "Android install location must be auto (as the Godot game)");
             Expect(!PlayerSettings.SplashScreen.show, "the splash screen must be off");
+            Expect(PlayerSettings.SplashScreen.backgroundColor == Palette.BootBackground, "the splash screen's ground must be the start picture's (Palette.BootBackground)");
             Expect(PlayerSettings.Android.forceInternetPermission, "Android must ask for INTERNET (the game's server)");
             Expect(PlayerSettings.Android.optimizedFramePacing,
                 "Android frame pacing must be on (steady 60 FPS; App's FrameRateLog tells the log so)");

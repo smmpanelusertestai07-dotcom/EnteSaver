@@ -160,7 +160,9 @@ namespace WolfArena.UI.Hud.Tests
                     px[i] = new Color32((byte)(i * 2), (byte)(255 - i), (byte)(i * 5), 255);
                 picture.SetPixels32(px);
                 HudMinimap.Adjust(picture);
-                HudMinimap.AdjustBcs(px, 0.6f, 1.3f, 1.25f);
+                HudMinimap.AdjustBcs(px, 0.85f, 1.15f, 1.25f);
+                for (int i = 0; i < px.Length; i++)
+                    px[i] = HudMinimap.Over(px[i], new Color32(0x6B, 0x7F, 0x70, 255), 0.35f);     // the veil (HudMinimapPlanTests: the covers)
                 Assert.That(picture.GetPixels32(), Is.EqualTo(px), format.ToString());
             }
         }

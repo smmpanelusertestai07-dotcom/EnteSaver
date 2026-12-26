@@ -114,8 +114,9 @@ namespace WolfArena.App.Tests
             yield return new WaitForFixedUpdate();
             Assert.That(player.Stance, Is.EqualTo(0), "JUMP stands up from prone");
 
-            // the floating stick: a finger in the left 40 % below the top 34 %, pushed 60 px forward (inside the ring)
-            var stick = new Vector2(hud.Size.x * 0.2f, hud.Size.y * 0.75f);
+            // the floating stick: a finger in the left 40 % below the top 34 % and below the guns' window, which is open in the
+            // prep, pushed 60 px forward (inside the ring)
+            var stick = new Vector2(hud.Size.x * 0.2f, Mathf.Max(hud.Size.y * 0.75f, hud.Panels.PickRect().yMax + 20f));
             fingers.Down(1, ScreenAt(stick));
             yield return null;
             Assert.That(hud.StickHeld, Is.True, "the stick holds the finger");

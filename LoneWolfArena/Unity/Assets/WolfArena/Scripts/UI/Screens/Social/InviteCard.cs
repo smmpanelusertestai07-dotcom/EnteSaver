@@ -69,7 +69,7 @@ namespace WolfArena.UI
             var t = SocialKit.Wrapped(text, 22, UiKit.TEXT, "heavy", W - x - PAD);
             t.name = "GroupInviteText";
             words.AddChild(t);
-            var s = UiKit.Ellipsis(UiKit.Label(small, 16, UiKit.TEXT_DIM, "semi"));
+            var s = UiKit.Ellipsis(UiKit.Label(small, 17, UiKit.TEXT_DIM, "semi"));
             s.name = "InviteSmall";
             words.AddChild(s);
             At(words, x, HEAD + 14f).style.width = W - x - PAD;
@@ -182,8 +182,8 @@ namespace WolfArena.UI
                 ci.DrawLine(new Vector2(12f, y + 13f), new Vector2(17f, y + 19f), UiKit.TEXT, 3f);
                 ci.DrawLine(new Vector2(17f, y + 19f), new Vector2(27f, y + 7f), UiKit.TEXT, 3f);
             }
-            HudDraw.Text(ci, "QUIET FOR", new Vector2(42f, y + 4f), 15, UiKit.TEXT, 0, 0, "bold");
-            HudDraw.Text(ci, "5 MINUTES", new Vector2(42f, y + 21f), 15, UiKit.TEXT, 0, 0, "bold");
+            HudDraw.Text(ci, "QUIET FOR", new Vector2(42f, y + 2f), 17, UiKit.TEXT, 0, 0, "bold");
+            HudDraw.Text(ci, "5 MINUTES", new Vector2(42f, y + 22f), 17, UiKit.TEXT, 0, 0, "bold");
         }
 
         static void DrawDots(ICanvas2D ci)

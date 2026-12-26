@@ -2,7 +2,7 @@
 an empty inside, and an open flat half; both on one frame with wheels. Built on side A's place in the hall's metres."""
 import numpy as np
 
-from shedlib import (BLUE, BLUE_DK, BRICK, BRICK_DK, CREAM, CREAM_DK, GLOW, GREEN, IRON, LIGHT, RIVER, SLATE, STEEL, STEEL_DK,
+from shedlib import (BLUE, BLUE_DK, BOTTLE, BOTTLE_DK, BRICK, BRICK_DK, CREAM, CREAM_DK, GLOW, GREEN, IRON, LIGHT, RIVER, SLATE, STEEL, STEEL_DK,
                      Mesh, mix, rgb, side)
 
 X0, XE, X1 = -10.0, -1.0, 5.0       # closed end, end of the closed half, end of the flat half
@@ -341,7 +341,7 @@ def side_ramp(m):
 
 
 def coach(which=1, low=False):
-    body, dark = (BRICK, BRICK_DK) if which == 1 else (BLUE, BLUE_DK)
+    body, dark = (BRICK, BRICK_DK) if which == 1 else (BOTTLE, BOTTLE_DK)
     m = Mesh("coach_%d" % which, low, seed=11)
     m.push(-ORIGIN)
     band = mix(CREAM, LIGHT, 0.15)

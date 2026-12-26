@@ -133,13 +133,17 @@ namespace WolfArena.Game.Online.Tests
                 Assert.That(off, Is.LessThan(0.001), what + ": the crosshair's line passes " + off + " m beside the room's");
                 Assert.That(turn, Is.LessThan(2e-4), what + ": the view's turn");
                 Assert.That(Vector3.Dot(cam.forward, line), Is.GreaterThan(0f), what);
-                // never behind the room's camera; the same place in the open and at a wall met squarely
+                // never behind the room's camera; the same place in the open and at a wall met squarely, but for the step nearer behind
+                // one who crouches or lies
                 Assert.That(ahead, Is.GreaterThan(-0.001f), what + ": behind the room's camera");
-                if (ahead > 0.02f)
+                float low = ads ? 0f : stance == MatchStance.Crouch ? PlayerCamera.CROUCH_NEARER : stance == MatchStance.Prone ? PlayerCamera.PRONE_NEARER : 0f;
+                if (ahead > low + 0.02f)
                     nearer++;
                 bool square = D(r[Col.Yaw]) == 0 && D(r[Col.Pitch]) == 0 && D(r[Col.RecoilPitch]) == 0;
                 if (square)
-                    Assert.That(ahead, Is.LessThan(0.02f), what + ": the same place");
+                    Assert.That(ahead, Is.LessThan(low + 0.02f), what + ": the same place");
+                if (square && (string)MatchVectors.Obj(worlds[world])["name"] == "open")
+                    Assert.That(ahead, Is.EqualTo(low).Within(0.001f), what + ": nearer by his stance's step");
                 Assert.That(eye.Rig.Scoped, Is.EqualTo(D(r[Col.Scoped]) > 0), what);
                 Assert.That(eye.ViewCamera.fieldOfView, Is.EqualTo((float)(ads ? PlayerCamera.SightFov(gun.AdsFov) : PlayerCamera.HipFov)).Within(1e-3f),
                     what + ": the zoom");
@@ -238,8 +242,8 @@ namespace WolfArena.Game.Online.Tests
                 double yaw = D(r[9]) * Deg, pitch = D(r[10]) * Deg;
                 if (tick == 1)
                 {
-                    if ((int)D(r[2]) == 0)
-                        state.Eye = FighterMotion.EYE_HEIGHT;      // (he has stood for a while)
+                    if ((int)D(r[2]) == 0 && stance == MatchStance.Crouch)
+                        state.Eye = FighterMotion.EYE_HEIGHT;      // (the next man: he has only stood so far; else the eye goes on from the change before)
                     state.Stance = (Stance)(int)stance;
                     eye.Cut();
                 }
@@ -353,7 +357,7 @@ namespace WolfArena.Game.Online.Tests
             }
             Assert.That(own.Stance, Is.EqualTo(MatchStance.Crouch));
             eye.Step(10f);
-            AtRest(cam, own, 1.12, 0.7, -0.2);
+            AtRest(cam, own, 1.12, 0.7, -0.2, PlayerCamera.CROUCH_NEARER);
         }
 
         // The room's recoil on the view: YOUR STATE's word for it, smoothed, on top of the aim; the shake of the own shots and
@@ -507,13 +511,13 @@ namespace WolfArena.Game.Online.Tests
             }
         }
 
-        // the hip's view at rest: over the fighter's feet, `eyes` up, 0.55 to the right, 0.2 up and 3.25 back
-        static void AtRest(Transform cam, MatchOwnFighter own, double eyes, double yaw, double pitch)
+        // the hip's view at rest: over the fighter's feet, `eyes` up, 0.55 to the right, 0.2 up and 3.25 back, `nearer` less where he is low
+        static void AtRest(Transform cam, MatchOwnFighter own, double eyes, double yaw, double pitch, float nearer = 0f)
         {
             Vector3 forward = Forward(yaw, pitch);
             var right = new Vector3((float)Math.Cos(yaw), 0f, (float)Math.Sin(yaw));
             Vector3 up = Vector3.Cross(forward, right);
-            Vector3 want = new Vector3((float)own.X, (float)(own.Y + eyes + 0.02), -(float)own.Z) + right * 0.55f + up * 0.2f - forward * 3.25f;
+            Vector3 want = new Vector3((float)own.X, (float)(own.Y + eyes + 0.02), -(float)own.Z) + right * 0.55f + up * 0.2f - forward * (3.25f - nearer);
             Assert.That(Vector3.Distance(cam.position, want), Is.LessThan(0.002f), cam.position.ToString("F4") + ", not " + want.ToString("F4"));
             Assert.That(Vector3.Angle(cam.forward, forward), Is.LessThan(0.02f));
         }

@@ -108,6 +108,25 @@ namespace WolfArena.App
             }
         }
 
+        /// What goes with the match on now: the cup's whose page it was started from, or the entry of the paid room it is bound to.
+        public static MatchStake Stake() => CupsHooks.Played.Length != 0 ? MatchStake.Cup
+            : Services.TryGet(out ServerApi api) && api.PaidMatchNow() ? MatchStake.Entry : MatchStake.None;
+
+        /// The room has gone past its lobby: who leaves it from there on has lost.
+        public static bool Begun(MatchView view) => view != null && view.HasRound && view.Phase != MatchPhase.Lobby;
+
+        /// A mate of his is still in the match: his team plays on when he leaves.
+        public static bool Mates(MatchView view)
+        {
+            for (int i = 0; view != null && i < view.RosterCount; i++)
+            {
+                ref readonly MatchRosterPlayer p = ref view.Player(i);
+                if (view.IsMate(p.Slot) && (p.Flags & RosterFlags.Left) == 0)
+                    return true;
+            }
+            return false;
+        }
+
         /// The controls, the match's view, its HUD and the pause menu on the online match `match` that `entry` plays on
         /// `map`, seen through `view`. `stand` is the stand-in controls (OnlineControls): the switch of MatchControls, and
         /// muted once a HUD drives the player. Returns the match's view (null without a match).
@@ -127,6 +146,8 @@ namespace WolfArena.App
             if (Services.TryGet(out GameState game))
                 arena.ModeId = GV.Str(game.TeamMatch.Get("mode_id", ""));
             arena.Resume(match.Resumed);         // sp-net: a match rejoined after the app was closed counts as it did
+            if (match.Resumed != null && GV.Truthy(match.Resumed.Ask.Get("cup", false)))
+                CupsHooks.Played = CupsHooks.FOUND;     // (it was a cup's: so are its question, its end and the way back)
             arena.NoteMatch = match.NoteSeat;    // (cloud.gd note_match: the match's note kept with its seat on disk)
             arena.MatchRecorded = match.MatchRecorded;  // (cloud.gd match_recorded: the seat's file goes with the record)
             controls.Arena = arena;
@@ -140,11 +161,13 @@ namespace WolfArena.App
                 Out(end);
             };
             end.NobodyComes = () => NobodyComes(match);
+            end.Stake = Stake;                   // (a cup's match, a paid room's: the game's server settles it)
             match.HoldEnd();                     // (OnlineEnd tells the end: the scene stays for the results)
             var rematch = new OnlineRematch(match);
             var screens = go.AddComponent<OnlineScreens>();
             screens.Entry = entry;
-            screens.State = () => new PauseMenu.QuitState(arena.Mode, arena.Online, arena.Practice, arena.Counted);
+            screens.State = () => new PauseMenu.QuitState(arena.Mode, arena.Online, arena.Practice, arena.Counted,
+                PauseMenu.StakeOf(Stake(), Begun(arena.View)), Mates(arena.View));
             screens.RecordLeft = arena.RecordLeft;
             screens.Leave = () => Out(end);
             screens.Scoreboard = arena.ScoreboardRows;
@@ -277,6 +300,8 @@ namespace WolfArena.App
             OnlineMatch match = end != null ? end.Match : null;
             if (end != null)
                 end.Leaving = true;
+            if (end != null && end.Arena != null)
+                end.Arena.Hush();                // (no sting over the lobby that loads)
             OnlineTalk talk = match != null ? match.GetComponent<OnlineTalk>() : null;
             if (talk != null)
                 talk.Leave();                    // (arena.gd leave_session: out of the talk room for good)
@@ -349,6 +374,8 @@ namespace WolfArena.App
         Action menuClosed;
         ResultsScreen results;
         VisualElement cover;
+        double coverAt;                         // when it came, in s since the app's start
+        readonly CoverFade leaving = new CoverFade();
         Loading coverPage;                      // the join's cover: the match card's page (null while the scene searches itself)
         Label coverWords;                       // the search's (null: the page has its own)
         SearchTab search;                       // on the cover while the scene searches itself
@@ -382,7 +409,8 @@ namespace WolfArena.App
                 if (cover == null)
                     return;
                 EndSearch();
-                cover.RemoveFromHierarchy();
+                leaving.Begin(cover);               // (touches pass through it from now on)
+                Debug.Log(Loading.WayLine(coverAt, -1.0, Time.realtimeSinceStartupAsDouble));
                 cover = null;
                 coverPage = null;
                 coverWords = null;
@@ -417,6 +445,7 @@ namespace WolfArena.App
             else
                 coverPage = Loading.StartCover(c, Canvas());
             cover = c;
+            coverAt = Time.realtimeSinceStartupAsDouble;
             Root().Insert(0, c);
             ShowHud(false);
         }
@@ -560,6 +589,7 @@ namespace WolfArena.App
         /// tab's while the scene searches itself, the percent's while the match is joined.
         public void Process(double delta)
         {
+            leaving.Step(delta);
             if (search != null)
                 StepSearch(delta);
             if (coverPage != null)
@@ -636,7 +666,7 @@ namespace WolfArena.App
             LobbyOnline online = MatchmakeHooks.Online;
             if (online == null || online.InRoom() || online.IsMember() || online.GroupPlayers() > 1 || !Services.TryGet(out GameState game))
                 return;
-            if (!string.Equals(game.Mode, "lonewolf", StringComparison.Ordinal) || game.TeamSize != size || game.Duel)
+            if (game.Way.Length != 0 || !string.Equals(game.Mode, "lonewolf", StringComparison.Ordinal) || game.TeamSize != size || game.Duel)
             {
                 game.Mode = "lonewolf";         // (as the TEAM box picks it: LobbyDialogs.PickSize)
                 game.SetTeamType(GameState.SIZE_TYPES[size]);

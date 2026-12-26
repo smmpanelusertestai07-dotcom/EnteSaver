@@ -204,7 +204,7 @@ namespace WolfArena.UI
             Inset(tools);
             v.AddChild(tools);
             int status = SocialTexts.Status(Game);
-            var stb = UiKit.Button(SocialTexts.STATUS_NAMES[status], 13, "dark", new Vector2(132f, 56f));
+            var stb = UiKit.Button(SocialTexts.STATUS_NAMES[status], 17, "dark", new Vector2(132f, 56f));
             stb.name = "SocialStatus";
             stb.AddThemeColorOverride("font_color", SocialTexts.STATUS_COLORS[status]);
             stb.Pressed += () =>
@@ -214,7 +214,7 @@ namespace WolfArena.UI
                 Open();
             };
             tools.AddChild(stb);
-            var rf = UiKit.Button("REFRESH", 13, "dark", new Vector2(0f, 56f));
+            var rf = UiKit.Button("REFRESH", 17, "dark", new Vector2(0f, 56f));
             rf.name = "SocialRefresh";
             rf.Pressed += () =>
             {
@@ -222,12 +222,12 @@ namespace WolfArena.UI
                 Open();
             };
             tools.AddChild(rf);
-            var tc = UiKit.Button("TEAM CODE", 14, "light", new Vector2(0f, 56f));
+            var tc = UiKit.Button("TEAM CODE", 17, "light", new Vector2(0f, 56f));
             tc.name = "SocialGroupCode";
             UiLayout.SetSizeFlagsHorizontal(tc, UiLayout.SIZE_EXPAND_FILL);
             tc.Pressed += () => s.Env.OpenGroupCode?.Invoke();
             tools.AddChild(tc);
-            var search = SocialKit.TextField("SEARCH NAME OR ID", 24, 16);      // (the field of the page FRIENDS)
+            var search = SocialKit.TextField("SEARCH NAME OR ID", 24, 17);      // (the field of the page FRIENDS)
             search.name = "SocialSearch";
             search.Text = query;
             Inset(search);
@@ -410,7 +410,7 @@ namespace WolfArena.UI
             List<string> others = SocialTexts.OnlinePlayers(Link, Game);
             if (others.Count == 0)
                 return;
-            var head = UiKit.Label("PLAYERS ONLINE", 15, UiKit.TEXT_DIM, "bold");
+            var head = UiKit.Label("PLAYERS ONLINE", 17, UiKit.TEXT_DIM, "bold");
             head.name = "SocialOnlineHead";
             list.AddChild(head);
             foreach (string id in others)
@@ -494,7 +494,7 @@ namespace WolfArena.UI
             bool mate = mates.Contains(id);
             SentInvites.State sent = mate || s.Team == null ? SentInvites.State.None : s.Team.Sent.Of(id);
             string where = sent == SentInvites.State.Asked ? "INVITED" : sent == SentInvites.State.Declined ? "DECLINED" : SocialTexts.Where(mate, playing, on);
-            var wl = UiKit.Label(where, 13, sent != SentInvites.State.None ? SocialTexts.ASKED_MARIGOLD : mate ? UiKit.ACCENT
+            var wl = UiKit.Label(where, 17, sent != SentInvites.State.None ? SocialTexts.ASKED_MARIGOLD : mate ? UiKit.ACCENT
                 : where == "ONLINE" ? SocialTexts.ONLINE_GREEN : UiKit.TEXT_DIM, "bold");
             wl.name = "SocialWhere";
             col.AddChild(wl);
@@ -503,7 +503,7 @@ namespace WolfArena.UI
                 // (RECENT: only a friend can be invited, so a stranger's row offers ADD FRIEND instead of a greyed "+";
                 // ASKED once the request went out)
                 bool asked = Link.FriendAsked(id);
-                var add = UiKit.Button(asked ? "ASKED" : "ADD FRIEND", 13, asked ? "dark" : "light", new Vector2(104f, 56f));
+                var add = UiKit.Button(asked ? "ASKED" : "ADD FRIEND", 17, asked ? "dark" : "light", new Vector2(112f, 56f));
                 add.name = "SocialAdd_" + code;
                 UiLayout.SetSizeFlagsVertical(add, UiLayout.SIZE_SHRINK_CENTER);
                 add.Disabled = asked;

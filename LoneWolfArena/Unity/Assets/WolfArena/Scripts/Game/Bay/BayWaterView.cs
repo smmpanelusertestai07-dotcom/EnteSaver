@@ -19,7 +19,7 @@ namespace WolfArena.Game.Bay
         readonly BayWorld world;
         readonly BayWater water;
         readonly MotionWorld motion;
-        readonly Transform river, shore, between;
+        readonly Transform river, shore, between, canals;
         readonly Transform[] places = new Transform[BayPlaces.FIELDS];
         readonly GVec2[][] corners;
         readonly bool[] gone;
@@ -33,9 +33,7 @@ namespace WolfArena.Game.Bay
             this.motion = motion;
             gone = new bool[world.Map.Groups.Length];
             river = world.Root.transform.Find("River");
-            Transform canals = world.Root.transform.Find("Canals");
-            if (canals != null)
-                canals.gameObject.SetActive(false);              // (the plane between the places does its work at every level)
+            canals = world.Root.transform.Find("Canals");
             Material look = river.GetComponent<MeshRenderer>().sharedMaterial;
             GVec2[][] c = corners = new GVec2[BayPlaces.FIELDS][];
             for (int f = 0; f < c.Length; f++)
@@ -108,6 +106,13 @@ namespace WolfArena.Game.Bay
             Stand(river, water.Level(BayPlaces.RIVER));
             Stand(shore, water.Level(BayPlaces.RIVER));
             Stand(between, water.Level(BayPlaces.CANALS));
+            bool over = canals == null || water.Level(BayPlaces.CANALS) > BayWater.CANAL + 0.01f;
+            if (between.gameObject.activeSelf != over)           // (until the river comes in the map's own canals are seen: they run out into it)
+            {
+                between.gameObject.SetActive(over);
+                if (canals != null)
+                    canals.gameObject.SetActive(!over);
+            }
             for (int f = 0; f < places.Length; f++)
             {
                 bool wet = water.Broken(f);

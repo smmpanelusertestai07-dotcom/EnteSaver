@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using NUnit.Framework;
@@ -41,7 +42,6 @@ namespace WolfArena.UI.Tests
             ["duel.jpg"] = "two of our people aiming at each other in that hall, the picture of the 1 VS 1",
             ["squad.jpg"] = "all four of them running, the picture of a team's match",
             ["practice.jpg"] = "one of them shooting at a target, the picture of TRAINING GROUND",
-            ["practice_shed.jpg"] = "our second hall in the evening, the picture of TRAINING GROUND there",
         };
 
         /// <summary>Godot's icons that nothing here draws, so the app does not carry them, and why.</summary>
@@ -78,6 +78,10 @@ namespace WolfArena.UI.Tests
             ["Resources/Art/character/meshy/yellow.glb"] = "the same line",
             ["Resources/Art/Hud/v_wall.png"] = "the shield wall is a wall of sand bags here (Tools/look/make_look.py)",
             ["Resources/Art/Hud/v_zone.png"] = "the closing zone is a flood here: rain on waves (Tools/look/make_flood.py)",
+            ["Resources/Art/Hud/stance_sprint.png"] = "our own man in his hooded raincoat, with empty hands (Tools/look/make_stances.py)",
+            ["Resources/Art/Hud/stance_jump.png"] = "the same: over the arc he leaves the ground from",
+            ["Resources/Art/Hud/stance_crouch.png"] = "the same: under a small arrow down",
+            ["Resources/Art/Hud/stance_prone.png"] = "the same: flat over the water",
             ["Resources/Art/UI/lobby_skyline.png"] = "the lobby's own yard under a monsoon sky (Tools/look/monsoon_hall.py)",
             ["Resources/Art/UI/keyart_clean.jpg"] = "our four people in our own goods hall in the monsoon (Tools/ported_from/look.txt)",
             ["Resources/Art/UI/mode_lonewolf.jpg"] = "two of them aiming at each other in that hall (duel.jpg, small)",
@@ -129,6 +133,10 @@ namespace WolfArena.UI.Tests
             ["Resources/Art/Hud/emote_dhol.png"] = "the same",
             ["Resources/Art/Hud/emote_rain.png"] = "the same",
             ["Resources/Art/Hud/emote_champion.png"] = "the same",
+            ["Resources/Art/Hud/emote_sixer.png"] = "the same",
+            ["Resources/Art/Hud/emote_kick.png"] = "the same",
+            ["Resources/Art/Hud/emote_thok.png"] = "the same",
+            ["Resources/Art/Hud/emote_swag.png"] = "the same",
             ["Resources/Art/Look/sight_2x.png"] = "the ring of a 2x sight, which one looks through (Tools/look/make_sight.py)",
             ["Resources/Art/Hud/v_guns.png"] = "the lobby's way to GUNS, our own pistol's outline (tools/guns/make_icon.py)",
             ["Resources/Art/guns/pick_ar.png"] = "a gun of ours in colour, from its own model (tools/guns/paint_guns.py)",
@@ -146,6 +154,7 @@ namespace WolfArena.UI.Tests
             ["Resources/Art/guns/pick_sidearm.png"] = "the same",
             ["Resources/Art/Textures/sandbags.png"] = "the shield wall's sand bags (Tools/art/make_pictures.py)",
             ["Resources/Art/Textures/window_view.png"] = "the river outside the hall's windows (the same script)",
+            ["Resources/Art/Textures/floor_way.png"] = "the ways painted on the hall's floor (the same script)",
         };
 
         /// <summary>The folders in which every picture and every model is this game's own, and what makes them.</summary>
@@ -176,15 +185,14 @@ namespace WolfArena.UI.Tests
 
         static Dictionary<string, object> Files() => Obj(Load("ui_art.json", PIN)["files"]);
 
-        /// <summary>Every file of the folder (its path under it, '/'-separated), but the .meta files and the
-        /// README.txt core put there; ordinal order.</summary>
+        /// <summary>Every file of the folder (its path under it, '/'-separated), but the .meta files; ordinal order.</summary>
         static List<string> Copies()
         {
             var list = new List<string>();
             foreach (var file in Directory.GetFiles(FOLDER, "*", SearchOption.AllDirectories))
             {
                 string rel = file.Replace('\\', '/').Substring(FOLDER.Length);
-                if (rel.EndsWith(".meta", StringComparison.Ordinal) || rel == "README.txt") continue;
+                if (rel.EndsWith(".meta", StringComparison.Ordinal)) continue;
                 list.Add(rel);
             }
             list.Sort(StringComparer.Ordinal);
@@ -429,7 +437,7 @@ namespace WolfArena.UI.Tests
                 var import = Obj(g["import"]);
                 var size = List(g["size"]);
                 bool mips = (bool)import["mipmaps/generate"];
-                bool lossy = I(import["compress/mode"]) == 1, packed = lossy || Array.IndexOf(PackedHere, rel) >= 0;
+                bool lossy = I(import["compress/mode"]) == 1, packed = lossy || IsPackedHere(rel);
                 Assert.That(I(import["compress/mode"]), Is.EqualTo(0).Or.EqualTo(1), rel + ": lossless or lossy, the two modes the rule knows");
                 Assert.That((bool)import["process/fix_alpha_border"], Is.True, rel + ": Godot bleeds colour into the clear texels");
                 Assert.That(I(import["process/size_limit"]), Is.EqualTo(0), rel + ": Godot keeps its size");
@@ -474,14 +482,14 @@ namespace WolfArena.UI.Tests
             }
         }
 
-        /// <summary>The game's own pictures fill a page: imported as the key art is, packed on the phone, no mipmaps, never made
-        /// smaller.</summary>
+        /// <summary>The game's own pictures fill a page (and the one of the second hall, which lies with its hall): imported as the key art
+        /// is, packed on the phone, no mipmaps, never made smaller.</summary>
         [Test]
         public void TheGamesOwnPicturesAreImportedAsTheKeyArt()
         {
-            foreach (string file in Large.Keys)
+            foreach (string file in Large.Keys.Select(f => LOOK_FOLDER + f).Append("Resources/Art/map/coach_shed/practice.jpg"))
             {
-                string path = "Assets/WolfArena/" + LOOK_FOLDER + file;
+                string path = "Assets/WolfArena/" + file;
                 var ti = AssetImporter.GetAtPath(path) as TextureImporter;
                 Assert.That(ti, Is.Not.Null, file);
                 Assert.That((ti.sRGBTexture, ti.mipmapEnabled, ti.isReadable, ti.ignoreMipmapLimit), Is.EqualTo((true, false, false, true)), file);
@@ -495,14 +503,18 @@ namespace WolfArena.UI.Tests
             }
         }
 
-        /// <summary>Not as Godot, which keeps its pixels: a picture so big that the phone gets it packed all the same
-        /// (Tools/ported_from/gap_small_looks.txt).</summary>
-        static readonly string[] PackedHere = { "lobby_skyline.png" };
+        /// <summary>Not as Godot, which keeps their pixels: pictures so big that the phone gets them packed all the same
+        /// (Tools/ported_from/gap_small_looks.txt); and every outfit's portrait (bundle_*.png).</summary>
+        static readonly string[] PackedHere = { "lobby_skyline.png", "logo.png" };
+        const int PORTRAITS = 13;
+
+        static bool IsPackedHere(string rel) => Array.IndexOf(PackedHere, rel) >= 0 || rel.StartsWith("bundle_", StringComparison.Ordinal);
 
         /// <summary>
         /// The pictures that the phone gets packed really are, by what the import made of them: with its settings alone Unity
         /// leaves a picture with mipmaps as it is, and says nothing, when a side is no power of two (UiImport packs those itself).
-        /// The twelve name cards, the LONE WOLF picture and the lobby's skyline were 12.5 MB; they are 3.1.
+        /// The twelve name cards, the LONE WOLF picture and the lobby's skyline were 12.5 MB; they are 3.1. The logo and the
+        /// portraits were 9.1; they are 2.3.
         /// </summary>
         [Test]
         public void ThePackedPicturesArePackedOnThePhone()
@@ -512,7 +524,7 @@ namespace WolfArena.UI.Tests
             int count = 0;
             foreach (var rel in Copies())
             {
-                if (I(Obj(InGodot(files, rel)["import"])["compress/mode"]) != 1 && Array.IndexOf(PackedHere, rel) < 0) continue;
+                if (I(Obj(InGodot(files, rel)["import"])["compress/mode"]) != 1 && !IsPackedHere(rel)) continue;
                 count++;
                 var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(FOLDER + rel);
                 double bytes = 0.0;
@@ -532,7 +544,7 @@ namespace WolfArena.UI.Tests
             }
             TestContext.WriteLine(count + " packed pictures: " + (all / 1048576.0).ToString("F2", CultureInfo.InvariantCulture) + " MB, their pixels "
                 + (pixels / 1048576.0).ToString("F2", CultureInfo.InvariantCulture) + " MB");
-            Assert.That(count, Is.GreaterThanOrEqualTo(8 + 12 + 1 + PackedHere.Length), "the profile pictures, the name cards, LONE WOLF and the skyline");
+            Assert.That(count, Is.GreaterThanOrEqualTo(8 + 12 + 1 + PackedHere.Length + PORTRAITS), "the profile pictures, the name cards, LONE WOLF, the skyline, the logo and the portraits");
         }
 
         /// <summary>
@@ -552,13 +564,31 @@ namespace WolfArena.UI.Tests
             Assert.That(worst, Is.GreaterThan(44.0));
         }
 
-        /// <summary>The guns' pictures of the HUD lie packed on the phone too (HudPacked): 6 MB of plain pixels, 1.5 now, and each stays as
-        /// close to its file as the others above.</summary>
+        /// <summary>The logo too, which fills half the login page. A portrait is a busy picture of cloth and skin, shown at its own size or
+        /// smaller: it stays 42 dB from its file and more, still above what an eye may begin to see (38).</summary>
+        [Test]
+        public void TheLogoAndThePortraitsLookTheSame()
+        {
+            string[] portraits = Directory.GetFiles(FOLDER, "bundle_*.png");
+            Assert.That(portraits.Length, Is.GreaterThanOrEqualTo(PORTRAITS));
+            double worst = double.MaxValue;
+            foreach (string file in portraits)
+            {
+                double db = PackedDb(file.Replace('\\', '/'), TextureFormat.ASTC_4x4);
+                TestContext.WriteLine(Path.GetFileName(file) + ": " + db.ToString("F1", CultureInfo.InvariantCulture) + " dB");
+                worst = Math.Min(worst, db);
+            }
+            Assert.That(worst, Is.GreaterThan(42.0));
+            Assert.That(PackedDb(FOLDER + "logo.png", TextureFormat.ASTC_4x4), Is.GreaterThan(44.0), "the logo");
+        }
+
+        /// <summary>The guns' pictures of the HUD and the badge of an elimination lie packed on the phone too (HudPacked): 6.8 MB of plain
+        /// pixels, 1.7 now, and each stays as close to its file as the others above.</summary>
         [Test]
         public void TheGunsPicturesArePackedAndLookTheSame()
         {
-            string[] files = Directory.GetFiles(HUD_FOLDER, "weapon_*.png");
-            Assert.That(files.Length, Is.GreaterThanOrEqualTo(13));
+            var files = new List<string>(Directory.GetFiles(HUD_FOLDER, "weapon_*.png")) { HUD_FOLDER + "badge_elim.png" };
+            Assert.That(files.Count, Is.GreaterThanOrEqualTo(14));
             foreach (string file in files)
             {
                 string path = file.Replace('\\', '/');

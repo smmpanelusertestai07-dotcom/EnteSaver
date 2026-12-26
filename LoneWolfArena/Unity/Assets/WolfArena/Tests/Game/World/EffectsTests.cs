@@ -692,6 +692,131 @@ namespace WolfArena.Game.Tests.World
             }
         }
 
+        /// A blast of pellets is one thing on a wall: a few chips and a hole for each pellet and, in the middle of them, one cloud of dust
+        /// for all (off steel a little grey smoke); half as much of it on LOW. What went past the wall's edge moves it nowhere, and no more
+        /// than two clouds are in the air at once.
+        [Test]
+        public void ABlast_IsOneCloudAndAFewChipsAPellet()
+        {
+            EffectsRunner r = Runner;
+            var props = new List<GameObject>();
+            try
+            {
+                foreach (string kind in new[] { "metal", "wood", "" })
+                {
+                    GameObject cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    props.Add(cube);
+                    cube.layer = Layers.World;
+                    cube.transform.position = new Vector3(4f * props.Count, 1f, 5f);
+                    if (kind != "")
+                        ImpactGroup.Add(cube, kind);
+                }
+                Physics.SyncTransforms();
+                var looks = new (string chips, string cloud, int puffs)[]
+                {
+                    (Boxes(Effects.SPARK, true), Puffs(Effects.CLOUD_GREY), 4), (Boxes(Effects.SPLINTER), Puffs(Effects.CLOUD_WOOD), 10),
+                    (Boxes(Effects.CHIP), Puffs(Effects.CLOUD_STONE), 10),
+                };
+                void Over()
+                {
+                    for (int f = 0; f < 90; f++)
+                        r.Tick(1.0 / 60.0);
+                }
+                All(() =>
+                {
+                    foreach (double share in new[] { 1.0, 0.5 })
+                    {
+                        Effects.ParticleShare = share;
+                        for (int i = 0; i < props.Count; i++)
+                        {
+                            string what = "cube " + S(i) + ", share " + S(share) + ": ";
+                            int first = r.Bursts.Count, hole = r.NextHole;
+                            Vector3 face = props[i].transform.position + Vector3.back * 0.5f, middle = Vector3.zero;
+                            var blast = new Effects.Blast();
+                            for (int k = 0; k < 8; k++)
+                            {
+                                Vector3 at = face + new Vector3(0.1f * (k % 3), 0.05f * k, 0f);
+                                Effects.Impact(ctx.transform, at, Vector3.back, default, true);
+                                blast.Add(at, Vector3.back);
+                                middle += at / 8f;
+                            }
+                            blast.Add(face + Vector3.forward * 6f, Vector3.back);           // (one that went past it)
+                            blast.Add(face + Vector3.up * 0.4f, Vector3.up);                // (one on its top)
+                            blast.Cloud(ctx.transform);
+                            List<EffectBurst> made = r.Bursts.Skip(first).ToList();
+                            int holes = (r.NextHole - hole + Effects.MAX_HOLES) % Effects.MAX_HOLES;
+                            Check(made.Count == 9 && holes == 8, what + S(made.Count) + " bursts, " + S(holes) + " holes");
+                            Check(made.Take(8).All(b => !b.Puffs && b.Amount == (share == 1.0 ? 3 : 2) && b.Material.name == looks[i].chips), what + "the chips");
+                            EffectBurst cloud = made[8];
+                            Check(cloud.Puffs && cloud.Thins && cloud.Amount == (int)(looks[i].puffs * share) && cloud.Material.name == looks[i].cloud,
+                                what + "the cloud: " + S(cloud.Amount) + " of " + cloud.Material.name);
+                            NearV(GodotVec.ToUnity(cloud.GodotEmittedAt), middle + Vector3.back * 0.08f, what + "in their middle", 1e-3);
+                            Over();
+                            Check(!cloud.Showing && r.Bursts.Count == first, what + "over");
+                        }
+                    }
+                    Effects.ParticleShare = 1.0;
+                    for (int again = 0; again < 2; again++)
+                    {
+                        int first = r.Bursts.Count;
+                        for (int k = 0; k < 4; k++)
+                            Effects.BlastCloud(ctx.transform, new Vector3(0.4f * k, 1f, 9f), Vector3.back, new Vector3(0.4f * k, 1f, 9f));
+                        Check(r.Bursts.Count == first + 2, "four blasts at once: " + S(r.Bursts.Count - first) + " clouds");
+                        Over();
+                    }
+                    Effects.Impact(ctx.transform, new Vector3(0f, 1f, 9f), Vector3.back);
+                    Check(r.Bursts.All(b => !b.Thins), "a rifle's dust is as it was");
+                });
+            }
+            finally
+            {
+                foreach (GameObject p in props)
+                    UnityEngine.Object.DestroyImmediate(p);
+            }
+        }
+
+        /// A blast's cloud is thick for a moment and soon lets one see through: after a third of a second its thickest place hides less than
+        /// two thirds of who stands behind it, after 0.45 s less than half (on the average of twenty clouds).
+        [Test]
+        public void ACloud_HidesNobodyForAThirdOfASecond()
+        {
+            EffectsRunner r = Runner;
+            const int Clouds = 20, Side = 13;
+            var puff = new List<Vector2>();
+            All(() =>
+            {
+                foreach ((int frames, float most) in new[] { (20, 0.667f), (27, 0.5f) })
+                {
+                    var hidden = new float[Side * Side];
+                    for (int c = 0; c < Clouds; c++)
+                    {
+                        int first = r.Bursts.Count;
+                        Effects.BlastCloud(ctx.transform, new Vector3(0f, 1f, 9f), Vector3.back, new Vector3(0f, 1f, 9f));
+                        EffectBurst b = r.Bursts[first];
+                        for (int f = 0; f < frames; f++)
+                            r.Tick(1.0 / 60.0);
+                        b.Mesh.GetUVs(1, puff);
+                        Vector3[] at = b.Mesh.vertices;
+                        for (int i = 0; i < hidden.Length; i++)
+                        {
+                            var place = new Vector2(0.1f * (i % Side - Side / 2), 1f + 0.1f * (i / Side - Side / 2));
+                            float through = 1f;
+                            for (int k = 0; k < b.Amount; k++)
+                            {
+                                // (as the program draws a puff: WorldEffect.shader)
+                                float soft = Mathf.Max(0f, 1f - ((Vector2)at[k * 8] - place).sqrMagnitude / (puff[k * 8].x * puff[k * 8].x));
+                                through *= 1f - Effects.CLOUD_STONE.a * puff[k * 8].y * soft * soft;
+                            }
+                            hidden[i] += (1f - through) / Clouds;
+                        }
+                        for (int f = 0; f < 90; f++)
+                            r.Tick(1.0 / 60.0);
+                    }
+                    Check(hidden.Max() < most && hidden.Max() > 0.05f, "after " + S(frames) + " pictures its thickest place hides " + S(hidden.Max()));
+                }
+            });
+        }
+
         /// Dust, smoke and fire have no edges: each piece is a round puff that faces the camera (the program moves its eight corners out
         /// from its middle), grows, and thins out until nothing of it is left when its time is over, where a box went from one
         /// picture to the next. Its corners stand close round it: none of it is cut off, and a phone draws little that is empty.
@@ -1151,8 +1276,9 @@ namespace WolfArena.Game.Tests.World
 
         // ---------------------------------------------------------------- the hit splash
 
-        /// The player's own hit is a soft round glow and no red blot: marigold on a body, vermilion on a head, 25 to 55 cm wide in an
-        /// eighth of a second, over everything (as the Godot game's sprite), one of eight sprites in turn: a shotgun has as many pellets.
+        /// The player's own hit is a soft round glow and no red blot: marigold on a body, vermilion on a head, 50 to 95 cm wide in a
+        /// sixth of a second and whole for the first third of it, over everything (as the Godot game's sprite), one of eight sprites in
+        /// turn: a shotgun has as many pellets.
         [Test]
         public void HitSplash_IsAGlow([Values] bool kept)
         {
@@ -1200,30 +1326,34 @@ namespace WolfArena.Game.Tests.World
                     GameObject sp = used.First(u => (u.transform.position - at).magnitude < 1e-5f);
                     float Wide() => sp.GetComponent<MeshFilter>().sharedMesh.bounds.size.x * sp.transform.lossyScale.x;
                     Color c = Effects.Modulate(sp), want = head ? Effects.HEAD_EDGE : Effects.HIT_EDGE;
-                    Near(Wide(), 0.25, "its first width", 1e-4);
+                    Near(Wide(), 0.5, "its first width", 1e-4);
                     Check(sp.activeSelf && Mathf.Abs(c.r - want.r) + Mathf.Abs(c.g - want.g) + Mathf.Abs(c.b - want.b) < 1e-4f && c.a == 1f, "its colour " + c);
-                    for (int f = 0; f < 60; f++)
+                    for (int f = 0; f < 50; f++)
                         r.Tick(DT);
-                    Near(Wide(), 0.25 + 0.3 * 0.75, "half way", 5e-3);
-                    Near(Effects.Modulate(sp).a, 0.5, "half of it is left", 0.02);
-                    for (int f = 0; f < 59; f++)
+                    Near(Effects.Modulate(sp).a, 1.0, "all of it is left after a third of its time", 1e-3);
+                    for (int f = 0; f < 30; f++)
                         r.Tick(DT);
-                    Check(sp.activeSelf, "seen to its end");
-                    Near(Wide(), 0.55, "its last width", 5e-3);
+                    Near(Wide(), 0.5 + 0.45 * 0.75, "half way", 5e-3);
+                    Near(Effects.Modulate(sp).a, 0.865, "a little less of it", 0.02);
+                    for (int f = 0; f < 79; f++)
+                        r.Tick(DT);
+                    Check(sp.activeSelf && Effects.Modulate(sp).a < 0.01f, "seen to its end");
+                    Near(Wide(), 0.95, "its last width", 5e-3);
                     for (int f = 0; f < 3; f++)
                         r.Tick(DT);
-                    Check(!sp.activeSelf, "gone after 0.12 s");
+                    Check(!sp.activeSelf, "gone after 0.16 s");
                 }
             });
         }
 
-        /// A hit on somebody throws long bright streaks and no small red bits: eight off a body with a marigold edge, twelve off a head with
-        /// a vermilion one, both with a cream middle, drawn over the picture and not added to it; on LOW, which draws half of a burst, five
-        /// of them at least. Only the player's own hit has the glow.
+        /// A hit on somebody throws long bright streaks and no small red bits: ten off a body with a marigold edge, fourteen off a head with
+        /// a vermilion one, both with a cream middle, drawn over the picture and not added to it; on LOW, which draws half of a burst, eight
+        /// and ten. Most of them fly across his way of looking and not at him. Only the player's own hit has the glow.
         [Test]
         public void AHit_ThrowsStreaks([Values] bool kept)
         {
             EffectsRunner r = RunnerThat(kept);
+            int across = 0, thrown = 0;
             All(() =>
             {
                 foreach (double share in new[] { 1.0, 0.5 })
@@ -1235,8 +1365,8 @@ namespace WolfArena.Game.Tests.World
                         Effects.HitSpark(ctx.transform, U(0f, 1.3f, -5f), U(0f, 0f, 1f), head, false);
                         Check(r.Bursts.Count == first + 1 && !r.SplashSprites.Any(s => s.activeSelf), what + ": one burst, no glow");
                         EffectBurst b = r.Bursts[first];
-                        Check(b.Streaks && !b.Puffs && b.Amount == (share == 1.0 ? head ? 12 : 8 : head ? 6 : 5), what + ": " + S(b.Amount) + " streaks");
-                        Check(b.Size == new Vector3(0.012f, 0.16f, 0.012f) && b.Lifetime == 0.18 && b.VelocityMax == 5f, what + ": thin, long, fast, short");
+                        Check(b.Streaks && !b.Puffs && b.Amount == (share == 1.0 ? head ? 14 : 10 : head ? 10 : 8), what + ": " + S(b.Amount) + " streaks");
+                        Check(b.Size == new Vector3(0.02f, 0.26f, 0.02f) && b.Lifetime == 0.19 && b.VelocityMax == 5f, what + ": thin, long, fast, short");
                         Material m = b.Material;
                         Vector4 core = m.GetVector("_BaseColor"), edge = m.GetVector("_Modulate");
                         Color want = head ? Effects.HEAD_EDGE : Effects.HIT_EDGE;
@@ -1264,24 +1394,29 @@ namespace WolfArena.Game.Tests.World
                             return longest;
                         }
                         float new_ = Longest();
+                        for (int i = 0; i < b.Amount; i++, thrown++)
+                            if (Mathf.Abs(GodotVec.ToUnity(b.GodotVelocity(i)).normalized.z) < 0.6f)
+                                across++;
                         for (int f = 0; f < 120; f++)
                             r.Tick(DT);
                         float old = Longest();
-                        Check(new_ > 0.096f && new_ < 0.2f && old < 0.7f * new_, what + ": " + S(new_) + " m long at first, then " + S(old));
-                        for (int f = 0; f < 70; f++)
+                        Check(new_ > 0.156f && new_ < 0.32f && old < 0.7f * new_, what + ": " + S(new_) + " m long at first, then " + S(old));
+                        for (int f = 0; f < 80; f++)
                             r.Tick(DT);
                         Check(!b.Showing, what + ": over");
                         for (int f = 0; f < 220; f++)
                             r.Tick(DT);
                     }
+                Check(thrown == 42 && across > 28, S(across) + " of " + S(thrown) + " fly across his way of looking");
                 Effects.ParticleShare = 1.0;
                 Effects.HitSpark(ctx.transform, U(0f, 1.3f, -5f), U(0f, 0f, 1f), false, true);
                 Check(r.SplashSprites.Count(s => s.activeSelf) == 1, "the player's own hit has its glow");
+                Check(r.Bursts[r.Bursts.Count - 1].Material.renderQueue > r.SplashSprites[0].GetComponent<MeshRenderer>().sharedMaterial.renderQueue, "and its streaks fly over it");
             });
         }
 
         /// Every direction comes back out of the two numbers a streak's corner has for it; and the program opens them and turns the
-        /// strip to the camera as counted on, never thinner than two lines of a picture 960 high.
+        /// strip to the camera as counted on, never thinner than four lines of a picture 960 high.
         [Test]
         public void TheStreaksProgram_KnowsTheirWay()
         {
@@ -1328,6 +1463,8 @@ namespace WolfArena.Game.Tests.World
                         Check(b.Sum(x => x.Amount) < 78 * share, "fewer than there were");
                         EffectBurst ball = b[0], flame = b[1], fire = b[2], smoke = b[3], sparks = b[4];
                         Check(b.Take(4).All(x => x.Puffs) && sparks.Streaks && b.All(x => !Effects.Adds(x.Material)), "soft puffs and streaks, drawn over the picture");
+                        int[] drawn = new[] { smoke, flame, fire, ball, sparks }.Select(x => x.Material.renderQueue).ToArray();
+                        Check(drawn.Zip(drawn.Skip(1), (x, y) => x < y).All(x => x), "the white ball over the fire, the fire over the smoke, the sparks over all: " + string.Join(", ", drawn));
                         // what a phone has to paint for it: less than for the 40, 20 and 18 puffs it was
                         double paint = b.Take(4).Sum(x => x.Amount * (double)x.Size.x * x.Size.x), was = (40 * 0.12 * 0.12 + 20 * 0.25 * 0.25 + 18 * 0.6 * 0.6) * share;
                         Check(paint < was, "less to paint: " + S(Math.Round(paint, 2)) + ", it was " + S(Math.Round(was, 2)));
@@ -1449,7 +1586,8 @@ namespace WolfArena.Game.Tests.World
                         Effects.Impact(ctx.transform, new Vector3(10f, 0f, 0f), Vector3.up, new Vector3(-3f, 1.3f, 0f));
                         Check(r.NextHole == hole + 1 && r.Bursts.Count == first + 1, "in the flood: no hole, no dust");
                         EffectBurst drops = r.Bursts[first];
-                        Check(drops.Puffs && drops.Amount == (share == 1.0 ? 5 : 3) && drops.Material.name == Puffs(Effects.WATER), "drops: " + S(drops.Amount));
+                        Check(drops.Puffs && drops.Amount == (share == 1.0 ? 5 : 4) && drops.Material.name == Puffs(Effects.WATER), "drops: " + S(drops.Amount));
+                        Check(drops.Size.x >= 0.12f && drops.VelocityMax > 3f, "big and high enough to be seen from ten metres");
                         NearV(GodotVec.ToUnity(drops.GodotEmittedAt), new Vector3(10f - 13f * WaterSurface.LEVEL / 1.3f, WaterSurface.LEVEL, 0f), "where the shot goes in", 1e-3);
                     }
                     Effects.ParticleShare = 1.0;
@@ -1466,6 +1604,7 @@ namespace WolfArena.Game.Tests.World
                     Effects.Explosion(ctx.transform, new Vector3(12f, 0.05f, 4f));
                     List<EffectBurst> b = r.Bursts.Skip(first).ToList();
                     Check(b[0].Material.name == Puffs(Effects.WATER) && b.Sum(x => x.Amount) < 78, "it throws up water: " + S(b.Sum(x => x.Amount)) + " pieces in all");
+                    Check(b.Count(x => x.Material.renderQueue > b[0].Material.renderQueue) == 2, "over the fire, under the white ball and the sparks");
                     List<GameObject> made = Added(r, before);
                     Check(made.All(g => g.name != "Burn") && made.Any(g => g.name == "BlastLight" && Mathf.Abs(g.transform.position.y - WaterSurface.LEVEL - 0.012f) < 1e-4f),
                         "no mark, and its light on the water");
@@ -1600,9 +1739,10 @@ namespace WolfArena.Game.Tests.World
                 GameObject cam = made.FirstOrDefault(g => g.GetComponent<Camera>() != null);
                 List<GameObject> effects = made.Where(g => g != cam).ToList();
                 int bursts = effects.Count(g => g.name == "Burst"), lights = effects.Count(g => g.GetComponent<Light>() != null);
-                // (the explosion is the game's own: five bursts where Godot's is three, and two flat pieces on the floor for its ball)
+                // (the explosion is the game's own: five bursts where Godot's is three, and two flat pieces on the floor for its ball; and so
+                // is a blast's cloud)
                 int meshes = effects.Count(g => g.name == "Tracer" || g.name == "MuzzleFlash" || g.name == "BlastLight" || g.name == "Burn") - 1;
-                Check(bursts == Godot("CPUParticles3D") + 2, "bursts " + S(bursts) + ", Godot's " + S(Godot("CPUParticles3D")));
+                Check(bursts == Godot("CPUParticles3D") + 2 + 1, "bursts " + S(bursts) + ", Godot's " + S(Godot("CPUParticles3D")));
                 Check(lights == Godot("OmniLight3D"), "lights " + S(lights) + ", Godot's " + S(Godot("OmniLight3D")));
                 Check(meshes == Godot("MeshInstance3D") - wallNodes, "meshes " + S(meshes) + ", Godot's " + S(Godot("MeshInstance3D") - wallNodes)
                     + " (and the shield wall)");

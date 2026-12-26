@@ -8,8 +8,9 @@ using WolfArena.Core;
 
 namespace WolfArena.Server
 {
-    /// What the page's button does now. None: no button; Stand: nothing to press now, it says where he stands; See: the table or the tree.
-    public enum CupAct : byte { None, Join, Queue, Check, Ready, Play, Waiting, Stand, See }
+    /// What the page's button does now. None: no button; Stand: nothing to press now, it says where he stands; See: the table or the
+    /// tree; Send: his team's code to his friends.
+    public enum CupAct : byte { None, Join, Queue, Check, Ready, Play, Waiting, Stand, See, Send }
 
     /// One of the four facts of a cup that has not begun: what it costs, what it is played for, SEATS, STARTS.
     public struct CupFact
@@ -35,8 +36,8 @@ namespace WolfArena.Server
         public const string SIGN = "sign", CHECK = "check", SET = "set", RUN = "run", DONE = "done", PAID = "paid", OFF = "off";
         public const string IN = "in", WAIT = "wait", LEFT = "left", OUT = "out";
 
-        /// The places of the waiting list (server/src/cups.js CUP.WAITING).
-        public const int WAITING_MAX = 32;
+        /// The places of the waiting list (server/src/cups.js CUP.WAITING); the digits of a team's code.
+        public const int WAITING_MAX = 32, CODE_LEN = 6;
 
         public const string TITLE = "CUPS";
         public const string NO_CUPS = "NO CUP IS PLANNED NOW", NO_CUPS_SUB = "Look again later: new cups are shown here.";
@@ -114,21 +115,21 @@ namespace WolfArena.Server
             if (c.Phase == OFF)
                 return "CALLED OFF";
             if (c.Began)
-                return GStr.Format("%d PLAYERS", c.Players);
+                return GStr.Format(c.Teams ? "%d TEAMS" : "%d PLAYERS", c.Players);
             if (c.Left == 1)
-                return "1 PLACE LEFT";
-            return c.Left > 0 ? GStr.Format("%d PLACES LEFT", c.Left) : "FULL";
+                return c.Teams ? "1 TEAM PLACE LEFT" : "1 PLACE LEFT";
+            return c.Left > 0 ? GStr.Format(c.Teams ? "%d TEAM PLACES LEFT" : "%d PLACES LEFT", c.Left) : "FULL";
         }
 
         /// What this player is in the cup, on its card ("" nothing).
         public static string MineText(CupCard c) =>
-            !c.Mine ? "" : c.Next != null ? "YOUR MATCH" : c.Phase == CHECK && !c.Checked ? "CHECK IN NOW" : c.Place > 0 ? GStr.Format("YOUR PLACE: %d", (long)c.Place) : c.Me == WAIT ? "WAITING LIST" : "YOU ARE IN";
+            !c.Mine ? "" : c.Next != null ? "YOUR MATCH" : c.Phase == CHECK && !c.Checked ? "CHECK IN NOW" : c.Place > 0 ? GStr.Format("YOUR PLACE: %d", (long)c.Place) : c.Me == WAIT ? c.Teams ? "NO PLACE YET" : "WAITING LIST" : "YOU ARE IN";
 
         public static string KindText(CupCard c) => c.League ? "LEAGUE" : "KNOCK-OUT";
 
         /// Under the cup's name on its page: "TODAY 8:00 PM IST, 1 VS 1, LEAGUE UNTIL 9:30 PM".
         public static string FactsText(CupCard c, long nowMs) =>
-            WhenText(c.Start, nowMs) + " IST   1 VS 1   " + (c.League && c.Ends > 0 ? "LEAGUE UNTIL " + TimeText(c.Ends) : KindText(c));
+            WhenText(c.Start, nowMs) + (c.Teams ? " IST   4 VS 4   " : " IST   1 VS 1   ") + (c.League && c.Ends > 0 ? "LEAGUE UNTIL " + TimeText(c.Ends) : KindText(c));
 
         // ------------------------------------------------------------------ how it goes
 
@@ -137,9 +138,11 @@ namespace WolfArena.Server
         {
             CupCard c = v.Card;
             var l = new List<string>();
+            if (c.Teams)
+                l.Add("FOUR PLAY TOGETHER: ONE MAKES THE TEAM, THREE FRIENDS COME WITH ITS CODE" + (c.Free ? "." : ". EACH PAYS HIS OWN ENTRY."));
             if (c.League)
             {
-                l.Add(GStr.Format("PLAY %d MATCHES ANY TIME FROM %s TO %s, NEVER THE SAME PLAYER TWICE.", (long)c.GamesMax, TimeText(c.Start), TimeText(c.Ends)));
+                l.Add(GStr.Format(c.Teams ? "PLAY %d MATCHES ANY TIME FROM %s TO %s, NEVER THE SAME TEAM TWICE." : "PLAY %d MATCHES ANY TIME FROM %s TO %s, NEVER THE SAME PLAYER TWICE.", (long)c.GamesMax, TimeText(c.Start), TimeText(c.Ends)));
                 l.Add("A WIN GIVES 3 POINTS, EVERY ROUND YOU WIN 0.1. THE BEST OF THE TABLE WINS THE CUP.");
             }
             else
@@ -147,9 +150,9 @@ namespace WolfArena.Server
                 l.Add("WIN AND YOU GO ON. LOSE AND YOU ARE OUT.");
                 l.Add("THE TWO WHO LOSE THE SEMI-FINALS PLAY FOR PLACE 3.");
             }
-            l.Add(GStr.Format("WHEN YOUR MATCH IS CALLED, COME WITHIN %d MINUTES, OR IT IS LOST.", (long)c.LateMin));
-            l.Add(GStr.Format("CHECK IN FROM %s TO %s, OR YOUR PLACE GOES TO THE WAITING LIST.", TimeText(v.Check), TimeText(v.Close)));
-            l.Add(GStr.Format("AT LEAST %d PLAYERS, OR THE CUP IS CALLED OFF%s.", c.Least, c.Free ? "" : " AND EVERY ENTRY COMES BACK"));
+            l.Add(GStr.Format(c.Teams ? "WHEN YOUR MATCH IS CALLED, COME WITHIN %d MINUTES, OR YOUR TEAM PLAYS WITHOUT YOU." : "WHEN YOUR MATCH IS CALLED, COME WITHIN %d MINUTES, OR IT IS LOST.", (long)c.LateMin));
+            l.Add(GStr.Format(c.Teams ? "ALL FOUR CHECK IN FROM %s TO %s, OR THE PLACE GOES TO THE NEXT TEAM." : "CHECK IN FROM %s TO %s, OR YOUR PLACE GOES TO THE WAITING LIST.", TimeText(v.Check), TimeText(v.Close)));
+            l.Add(GStr.Format(c.Teams ? "AT LEAST %d TEAMS, OR THE CUP IS CALLED OFF%s." : "AT LEAST %d PLAYERS, OR THE CUP IS CALLED OFF%s.", c.Least, c.Free ? "" : " AND EVERY ENTRY COMES BACK"));
             return l;
         }
 
@@ -188,6 +191,16 @@ namespace WolfArena.Server
             string[] all = (string[])(c.Free ? FreeRules : EntryRules).Clone();
             if (!c.League)
                 all[8] = "THERE ARE NO TIES: EVERY MATCH HAS A WINNER. WHO GOES OUT IN THE SAME ROUND SHARES THE PLACE.";
+            if (c.Teams)
+            {
+                all[1] = c.Free ? "ALL FOUR CHECK IN 15 TO 5 MINUTES BEFORE THE START. IF ONE DOES NOT, THE PLACE GOES TO THE NEXT TEAM."
+                    : "ALL FOUR CHECK IN 15 TO 5 MINUTES BEFORE THE START. LEAVE BEFORE IT, OR NOT ALL FOUR THERE: YOUR ENTRY COMES BACK.";
+                all[2] = "THREE MINUTES LATE: YOUR TEAM PLAYS WITHOUT YOU. NOBODY OF IT THERE: THE MATCH IS LOST.";
+                all[3] = "PLAY TO WIN. NO HELP FOR THE OTHER SIDE, NO LOSING ON PURPOSE.";
+                if (!c.Free)
+                    all[9] = "A PERSON LOOKS AT THE MATCHES FIRST, THEN ALL PRIZES COME AT ONCE: A TEAM'S PRIZE IN FOUR EQUAL PARTS, INTO YOUR WALLETS.";
+                all[10] = "CHEATING: 7 DAYS OUT, THE SECOND TIME FOR GOOD. THE WHOLE TEAM IS OUT OF THE CUP, THE " + (c.Free ? "PLACE" : "PRIZE") + " GOES TO THE NEXT.";
+            }
             return new ReadOnlyCollection<string>(all);
         }
 
@@ -204,28 +217,44 @@ namespace WolfArena.Server
                     return CupAct.Check;
                 if (c.Phase == PAID || c.Phase == DONE)
                     return CupAct.See;
+                if (Short(v))
+                    return CupAct.Send;
                 if (c.Phase != RUN || c.Me != IN)
                     return c.Phase == OFF ? CupAct.None : CupAct.Stand;
                 if (v.Next != null)
-                    return door ? CupAct.Waiting : CupAct.Play;
+                    return v.Next.Without ? CupAct.See : door ? CupAct.Waiting : CupAct.Play;
                 if (c.League)
                     return v.GamesLeft <= 0 ? CupAct.See : looking ? CupAct.Waiting : CupAct.Ready;
                 return v.Still ? CupAct.Stand : CupAct.See;
             }
-            if (c.Me == OUT || !(c.Phase == SIGN || c.Phase == CHECK || c.Phase == SET))
+            if (c.Me == OUT || !(c.Phase == SIGN || c.Phase == CHECK || (c.Phase == SET && !c.Teams)))
                 return CupAct.None;
             if (c.Left > 0)
                 return CupAct.Join;
             return c.Phase != SET && c.Waiting < WAITING_MAX ? CupAct.Queue : CupAct.None;
         }
 
+        /// His team has not its four yet, and somebody can still come with its code.
+        public static bool Short(CupView v) => v.Card.Teams && v.Card.Mine && (v.Card.Phase == SIGN || v.Card.Phase == CHECK) && v.Mates.Count < v.Card.Side;
+
+        /// I HAVE A CODE stands beside the button: he can still come to a friend's team.
+        public static bool CanCode(CupView v) => v.Card.Teams && !v.Card.Mine && v.Card.Me != OUT && (v.Card.Phase == SIGN || v.Card.Phase == CHECK);
+
+        public const string HAVE_CODE = "I HAVE A CODE", CODE_HINT = "A FRIEND'S CODE: 6 DIGITS";
+
+        /// What goes to his friends: the code, and where it goes. Never a word about coins or prizes: an invite is not an advert.
+        public static string InviteText(CupView v, string downloadLink) =>
+            "PLAY THE " + v.Card.Name + " IN MY TEAM! CODE: " + v.Code + ". IN THE GAME OPEN MODES, CUPS, THIS CUP, THEN " + HAVE_CODE + "."
+            + (string.IsNullOrEmpty(downloadLink) ? "" : " GET THE GAME: " + downloadLink);
+
         /// The button's word ("" no button).
         public static string ActText(CupAct a, CupView v)
         {
             switch (a)
             {
-                case CupAct.Join: return v.Card.Free ? "SIGN UP FREE" : "SIGN UP";
-                case CupAct.Queue: return "JOIN WAITING LIST";
+                case CupAct.Join: return v.Card.Teams ? "MAKE A TEAM" : v.Card.Free ? "SIGN UP FREE" : "SIGN UP";
+                case CupAct.Queue: return v.Card.Teams ? "MAKE A TEAM" : "JOIN WAITING LIST";
+                case CupAct.Send: return "SEND THE CODE";
                 case CupAct.Check: return "CHECK IN";
                 case CupAct.Ready: return "FIND MY MATCH";
                 case CupAct.Play: return "PLAY";
@@ -248,10 +277,10 @@ namespace WolfArena.Server
                 new CupFact { Label = c.Free ? "SIGN UP" : "ENTRY", Value = c.Free ? FREE : GStr.Format("%d", (long)c.Entry), Sub = "", Mark = (byte)(c.Free ? 0 : 1) },
                 c.Free
                     ? new CupFact { Label = "YOU PLAY", Value = c.Award == "plate" ? "FOR THE PLATE" : "FOR HONOUR", Sub = "" }
-                    : new CupFact { Label = "PLACE 1 WINS", Value = GStr.Format("%d", (long)first), Sub = v.PayNow != null ? GStr.Format("WITH %d PLAYERS", (long)v.PayNow.Players) : "", Mark = 2 },
+                    : new CupFact { Label = "PLACE 1 WINS", Value = GStr.Format("%d", (long)first), Sub = v.PayNow != null ? GStr.Format(c.Teams ? "EACH, WITH %d TEAMS" : "WITH %d PLAYERS", (long)v.PayNow.Players) : "", Mark = 2 },
                 new CupFact
                 {
-                    Label = "SEATS", Value = GStr.Format("%d / %d", (long)c.Players, (long)c.Most),
+                    Label = c.Teams ? "TEAMS" : "SEATS", Value = GStr.Format("%d / %d", (long)c.Players, (long)c.Most),
                     Sub = c.Players < c.Least ? GStr.Format("NEEDS %d TO START", (long)c.Least) : c.Waiting > 0 ? GStr.Format("%d WAITING", (long)c.Waiting) : "",
                 },
                 new CupFact { Label = "STARTS", Value = TimeText(c.Start), Sub = DayText(c.Start, nowMs) },
@@ -288,7 +317,9 @@ namespace WolfArena.Server
         }
 
         /// LEAVE stands beside it until the cup begins.
-        public static bool CanLeave(CupView v) => v.Card.Mine && (v.Card.Phase == SIGN || v.Card.Phase == CHECK || v.Card.Phase == SET);
+        public static bool CanLeave(CupView v) => CanLeave(v.Card);
+
+        public static bool CanLeave(CupCard c) => c.Mine && (c.Phase == SIGN || c.Phase == CHECK || c.Phase == SET);
 
         // ------------------------------------------------------------------ this player's state
 
@@ -302,15 +333,23 @@ namespace WolfArena.Server
             if (c.Phase == OFF)
                 return Line(OffText(c.Why), c.Free || c.Me.Length == 0 ? "" : "EVERY ENTRY CAME BACK.", -1);
             if (c.Me == OUT)
-                return Line(v.MeWhy == "ban" ? "YOU ARE BANNED FROM MATCHES" : "THE TEAM TOOK YOU OUT OF THIS CUP", "WRITE TO US UNDER SUPPORT IF THIS IS WRONG.", -1);
+                return Line(v.MeWhy == "ban" ? "YOU ARE BANNED FROM MATCHES" : v.MeWhy == "team" ? "YOUR TEAM IS OUT OF THIS CUP" : "YOU WERE TAKEN OUT OF THIS CUP",
+                    v.MeWhy == "team" ? "ONE OF YOUR TEAM WAS TAKEN OUT." : "WRITE TO US UNDER SUPPORT IF THIS IS WRONG.", -1);
             if (c.Mine)
                 return c.Me == WAIT ? Queued(v) : Seated(v, door, looking);
-            if (c.Phase == PAID || c.Phase == DONE || c.Phase == RUN)
-                return Line(c.Phase == RUN ? "THIS CUP IS RUNNING" : "THIS CUP IS OVER", "");
+            // (his own place comes first, also once the cup has begun: the waiting list is nobody's word any more then)
             if (c.Me == LEFT && v.MeWhy == "late")
-                return Line("YOU DID NOT CHECK IN", "YOUR PLACE WENT TO THE WAITING LIST." + back, -1);
+                return Line("YOU DID NOT CHECK IN", c.Began ? back.Trim() : (c.Teams ? "YOUR TEAM HAS NO PLACE NOW." : "YOUR PLACE WENT TO THE WAITING LIST.") + back, -1);
+            if (c.Me == LEFT && v.MeWhy == "team")
+                return Line("YOUR TEAM WAS NOT COMPLETE", "ALL FOUR HAVE TO CHECK IN." + back, -1);
             if (c.Me == LEFT && v.MeWhy == "full")
-                return Line("NO PLACE CAME FREE", "THE WAITING LIST IS CLOSED." + back, -1);
+                return Line("NO PLACE CAME FREE", c.Began ? back.Trim() : "THE WAITING LIST IS CLOSED." + back, -1);
+            if (c.Me == LEFT && v.MeWhy == "self" && !c.Began)
+                return Line("YOU LEFT THIS CUP", (back + (ActOf(v, door, looking) == CupAct.None ? "" : " YOU CAN SIGN UP AGAIN.")).Trim());
+            if (c.Began)
+                return Line(c.Phase == RUN ? "THIS CUP IS RUNNING" : "THIS CUP IS OVER", "");
+            if (c.Teams && c.Phase == SET)
+                return Line("SIGN-UP IS CLOSED", GStr.Format("THE CUP STARTS AT %s.", TimeText(c.Start)));
             if (c.Left > 0)
                 return Line(PlacesText(c), c.Phase == SIGN ? GStr.Format("CHECK IN FROM %s TO %s", TimeText(v.Check), TimeText(v.Close)) : "WHO SIGNS UP NOW IS CHECKED IN.");
             return Line("FULL", c.Phase != SET && c.Waiting < WAITING_MAX ? GStr.Format("%d ON THE WAITING LIST", c.Waiting) : "NO PLACE IS LEFT.");
@@ -319,10 +358,24 @@ namespace WolfArena.Server
         static CupLine Queued(CupView v)
         {
             if (v.Card.Phase == CHECK && !v.Checked)
-                return Line("CHECK IN NOW", "ONLY WHO CHECKED IN CAN GET A FREE PLACE.");
+                return Line("CHECK IN NOW", v.Card.Teams ? GStr.Format("UNTIL %s, ALL FOUR OF YOU.", TimeText(v.Close)) : "ONLY WHO CHECKED IN CAN GET A FREE PLACE.");
+            if (Short(v))
+                return Line(GStr.Format("YOUR TEAM: %d OF %d", (long)v.Mates.Count, (long)v.Card.Side), GStr.Format("SEND THE CODE %s TO YOUR FRIENDS. ", v.Code)
+                    + (v.Card.Phase == SIGN ? "WITH FOUR YOU HAVE A PLACE." : GStr.Format("ALL FOUR HAVE TO BE IN BEFORE %s.", TimeText(v.Close))), 1);
+            if (v.Card.Teams)
+                return Line("YOUR TEAM IS ON THE WAITING LIST", v.Card.Phase == SIGN ? GStr.Format("CHECK IN FROM %s TO %s, ALL FOUR OF YOU.", TimeText(v.Check), TimeText(v.Close)) : AllChecked(v));
             if (v.Card.Phase == SIGN)
                 return Line("YOU ARE ON THE WAITING LIST", GStr.Format("CHECK IN FROM %s TO %s", TimeText(v.Check), TimeText(v.Close)));
             return Line("YOU ARE ON THE WAITING LIST", "WHO DOES NOT CHECK IN GIVES HIS PLACE TO YOU.");
+        }
+
+        // the check-in of his team: how many of the four have done it
+        static string AllChecked(CupView v)
+        {
+            int n = 0;
+            foreach (CupMate m in v.Mates)
+                n += m.Checked ? 1 : 0;
+            return n >= v.Card.Side ? "ALL FOUR OF YOU ARE CHECKED IN." : GStr.Format("%d OF %d ARE. ALL FOUR HAVE TO, BEFORE %s.", (long)n, (long)v.Card.Side, TimeText(v.Close));
         }
 
         static CupLine Seated(CupView v, bool door, bool looking)
@@ -330,13 +383,24 @@ namespace WolfArena.Server
             CupCard c = v.Card;
             switch (c.Phase)
             {
+                case SIGN when c.Teams:
+                    return Line("YOUR TEAM IS IN", GStr.Format("CHECK IN FROM %s TO %s, ALL FOUR OF YOU.", TimeText(v.Check), TimeText(v.Close)), 1);
+                case CHECK when c.Teams && !v.Checked:
+                    return Line("CHECK IN NOW", GStr.Format("UNTIL %s, ALL FOUR OF YOU, OR THE PLACE GOES TO THE NEXT TEAM.", TimeText(v.Close)));
+                case CHECK when c.Teams:
+                    return Line("YOU ARE CHECKED IN", AllChecked(v), 1);
+                case RUN when c.Teams && v.Next != null && v.Next.Without:
+                    return Line("YOUR TEAM PLAYS WITHOUT YOU", "YOU CAME TOO LATE FOR THIS MATCH. THE NEXT ONE IS YOURS AGAIN.");
+                case RUN when c.Teams && v.Next != null && !v.Next.Playing:
+                    return door ? Line("WAITING FOR ALL EIGHT", GStr.Format("YOU ARE HERE. AT %s IT STARTS WITH THOSE WHO ARE.", TimeText(v.Next.Late)), 1)
+                        : Line("YOUR MATCH: " + v.Next.Vs, GStr.Format("BE THERE BY %s, OR YOUR TEAM PLAYS WITHOUT YOU.", TimeText(v.Next.Late)), 1);
                 case SIGN:
                     return Line("YOU ARE IN", GStr.Format("CHECK IN FROM %s TO %s", TimeText(v.Check), TimeText(v.Close)), 1);
                 case CHECK when !v.Checked:
                     return Line("CHECK IN NOW", GStr.Format("UNTIL %s, OR YOUR PLACE GOES TO THE WAITING LIST.", TimeText(v.Close)));
                 case CHECK:
                 case SET:
-                    return Line("CHECKED IN", GStr.Format("THE CUP STARTS AT %s. STAY IN THE GAME.", TimeText(c.Start)), 1);
+                    return Line("CHECKED IN", GStr.Format("THE CUP STARTS AT %s. STAY IN THE MENU: WE CALL YOU HERE.", TimeText(c.Start)), 1);
                 case RUN when v.Next != null:
                     if (v.Next.Playing)
                         return Line("YOUR MATCH IS ON: " + v.Next.Vs, "PLAY TAKES YOU BACK INTO IT.", 1);
@@ -429,12 +493,15 @@ namespace WolfArena.Server
             {
                 case "net": return "NO INTERNET. TRY AGAIN.";
                 case "full": return "THE CUP AND ITS WAITING LIST ARE FULL.";
+                case "code": return "NO TEAM OF THIS CUP HAS THIS CODE.";
+                case "team": return "THIS TEAM HAS ITS FOUR ALREADY.";
+                case "other": return "YOU ARE IN ANOTHER TEAM OF THIS CUP. LEAVE IT FIRST.";
                 case "early": return v != null ? GStr.Format("CHECK IN FROM %s.", TimeText(v.Check)) : "THE CHECK-IN IS NOT OPEN YET.";
                 case "state": return what == JOIN ? "SIGN-UP IS CLOSED." : what == CHECK_IN ? "THE CHECK-IN IS CLOSED." : what == LEAVE ? "THE CUP HAS BEGUN." : "THAT IS NOT POSSIBLE NOW.";
                 case "coins": return v != null ? GStr.Format("YOU NEED %d COINS TO SIGN UP.", v.Card.Entry) : "YOU NEED MORE COINS TO SIGN UP.";
                 case "slow": return "TOO MANY TRIES. WAIT A LITTLE.";
                 case "banned": return "YOU ARE BANNED FROM MATCHES NOW.";
-                case "kicked": return "THE TEAM TOOK YOU OUT OF THIS CUP.";
+                case "kicked": return "YOU WERE TAKEN OUT OF THIS CUP.";
                 case "off" when data?.Get("what") is string part && part == "paid": return "CUPS WITH AN ENTRY ARE CLOSED NOW.";
                 case "none": case "off": return "THIS CUP IS NOT THERE ANY MORE.";
                 case "match_off": return "THE MATCH SERVER IS OFF. TRY AGAIN SOON.";

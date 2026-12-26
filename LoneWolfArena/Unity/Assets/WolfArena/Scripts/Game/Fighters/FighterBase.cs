@@ -1114,6 +1114,7 @@ namespace WolfArena.Game
         Vector3 IHudFighterView.ChestPosition => ChestPosition();
         float IHudFighterView.AimYawGodot => (float)motion.AimYaw;
         Vector3 IHudFighterView.Velocity => GodotSpace.ToUnity(motion.Velocity);
+        bool IHudFighterView.InAir => !motion.OnFloor;
 
         /// <summary>
         /// model.muzzle_position() (Unity space): the character model's once the zones stand on its bones (ZonesOnBones),
@@ -1242,6 +1243,7 @@ namespace WolfArena.Game
             Physics.SyncTransforms();               // the fighters moved since the last physics step
             Vector3 muzzle = MuzzlePosition();
             var tally = new ShotTally();
+            var blast = new Effects.Blast();
             float reach = (float)(d.Range * 1.6);
             GVec3 baseG = GodotSpace.ToGodot(baseDir);
             for (int i = 0; i < d.Pellets; i++)
@@ -1290,11 +1292,14 @@ namespace WolfArena.Game
                 }
                 else
                 {
-                    Effects.Impact(this, endPos, res.normal, muzzle);
+                    Effects.Impact(this, endPos, res.normal, muzzle, d.Pellets > 1);
+                    if (d.Pellets > 1)
+                        blast.Add(endPos, res.normal);
                     if (i == 0)
                         Effects.ImpactSound(this, endPos, col);
                 }
             }
+            blast.Cloud(this);
             if (!IsPlayerSelf && ArenaPlayer() is FighterBase me)
                 NearMiss(me, rayOrigin, baseDir, tally);
             AfterShot(w, ref tally);

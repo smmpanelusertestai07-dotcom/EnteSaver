@@ -28,6 +28,16 @@ namespace WolfArena.Core.Rules.Tests
                 Assert.That(LevelFrames.LEVELS[i], Is.GreaterThan(LevelFrames.LEVELS[i - 1]));
         }
 
+        [TestCase(0, 0)]
+        [TestCase(1, 0)]
+        [TestCase(2, 1)]
+        [TestCase(4, 1)]
+        [TestCase(5, 2)]
+        [TestCase(49, 7)]
+        [TestCase(50, -1)]
+        [TestCase(99, -1)]
+        public void TheNextFrameIsTheFirstAboveTheLevel(long level, int frame) => Assert.That(LevelFrames.Next(level), Is.EqualTo(frame));
+
         [TestCase(1, 2, "ROPE")]
         [TestCase(2, 3, "")]
         [TestCase(4, 5, "TIN")]

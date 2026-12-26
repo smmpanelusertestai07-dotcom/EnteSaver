@@ -41,7 +41,10 @@ namespace WolfArena.App
         public MatchScreens Screens { get; private set; }
 
         // In Start, as ArenaEntry: the scene's camera may not be enabled yet in SceneEntry's Awake.
-        void Start()
+        void Start() => MatchCover.Over(this, false, Build, () => Hud as HUD, () => Arena != null && Arena.Paused);
+
+        // the scene, under the loading page where the app has one
+        void Build()
         {
             var camera = Camera.main;
             if (camera == null)

@@ -81,6 +81,7 @@ namespace WolfArena.UI.Tests
             Loading.HoldForTest = false;
             IntroSting.AutomatedRun = false;
             IntroSting.ShowForTest = false;
+            Loading.StudioMark = false;
             Loading.ResetMarksForTests();
             CarryOver.ResetForTests();
             CarryOverNotice.ResetForTests();
@@ -354,14 +355,15 @@ namespace WolfArena.UI.Tests
             Assert.That(flow.Calls, Is.EqualTo(new[] { "goto_login" }));
         }
 
-        /// <summary>The studio mark (IntroSting, as the app plays it) over a boot screen with a notice: the mark's
+        /// <summary>The studio mark (IntroSting, as Godot's start plays it) over a boot screen with a notice: the mark's
         /// layer stays on top of the notice (Godot's CanvasLayer 90 over the screen's controls); Android back is the
         /// mark's while it plays (nothing in its first SKIP_AFTER, then it skips the mark) and leaves the notice under
         /// it up; the cut then waits for the notice as it does without the mark.</summary>
         [Test]
         public void TheStudioMarkPlaysOverTheNoticeAndBackIsTheMarksWhileItPlays()
         {
-            IntroSting.AutomatedRun = false;     // the app: the mark plays
+            IntroSting.AutomatedRun = false;     // Godot's start: the mark plays
+            Loading.StudioMark = true;
             Unreadable("settings.json", "settings_version 12 is newer than this game's 11");
             var view = Boot();
             var n = view.Notice;
