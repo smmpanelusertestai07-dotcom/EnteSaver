@@ -983,8 +983,8 @@ namespace WolfArena.UI.Hud
         /// One of the HUD's SMALL utility buttons (HudDraw's button language): a dark disc without a rim, a white glyph
         /// that turns HudDraw.ON_INK while the button is on, and no text label; the speaker and the mic are struck
         /// through when off: CHAT a filled bubble with three dots, MUTE an empty bubble (struck through in red while the
-        /// feed is muted), TALK a microphone between sound waves (the MIC mode button is the bare microphone). Under the thumb the
-        /// disc is cream and what is drawn on it ink.
+        /// feed is muted), TALK a microphone between sound waves (the MIC mode button is the bare microphone). Under the thumb what
+        /// is drawn on it is yellow too.
         void DrawButton(ICanvas2D ci, string id, Vector2 c)
         {
             if (id == "quickchat" || id == "marker")
@@ -1010,13 +1010,12 @@ namespace WolfArena.UI.Hud
             }
             float r = Radius(id);
             float o = Opacity(id);
-            double press = hud.PressLevel(id);
-            HudDraw.SmallDisc(ci, c, r, o, press);
-            Color ink = HudDraw.Under(on ? A(HudDraw.ON_INK, o) : new Color(1f, 1f, 1f, 0.95f * o), press);
+            HudDraw.SmallDisc(ci, c, r, o);
+            Color ink = on || hud.IsPressed(id) ? A(HudDraw.ON_INK, o) : new Color(1f, 1f, 1f, 0.95f * o);
             switch (id)
             {
                 case "chat":
-                    DrawBubble(ci, c, r, ink, true, Hole(press, ink.a));
+                    DrawBubble(ci, c, r, ink, true, Hole(ink.a));
                     break;
                 case "mute":
                     DrawBubble(ci, c, r, ink, false);
@@ -1068,13 +1067,15 @@ namespace WolfArena.UI.Hud
             float r = Radius(id);
             float o = Opacity(id);
             bool open = id == "quickchat" && bubble != null;
-            double press = hud.PressLevel(id);
-            HudDraw.SmallDisc(ci, c, r, o, press);
-            Color ink = HudDraw.Under(new Color(1f, 1f, 1f, 0.95f * o), press), hole = Hole(press, o);
+            if (id == "marker")
+                HudDraw.TwoDiscs(ci, c, r, o);
+            else
+                HudDraw.SmallDisc(ci, c, r, o);
+            Color ink = HudDraw.Under(new Color(1f, 1f, 1f, 0.95f * o), hud.IsPressed(id)), hole = Hole(o);
             if (open)
             {
                 float k = r * 0.36f;
-                Color onInk = HudDraw.Under(A(HudDraw.ON_INK, o), press);
+                Color onInk = A(HudDraw.ON_INK, o);
                 ci.DrawLine(c + new Vector2(-k, -k), c + new Vector2(k, k), onInk, 3f, true);
                 ci.DrawLine(c + new Vector2(-k, k), c + new Vector2(k, -k), onInk, 3f, true);
             }
@@ -1091,7 +1092,7 @@ namespace WolfArena.UI.Hud
             }
             else
             {
-                // The pin: a round head with a dark hole, narrowing to its point below the centre ...
+                // The pin: a round head with a dark hole, narrowing to its point below the centre.
                 float hr = r * 0.26f;
                 Vector2 hc = c + new Vector2(0f, -r * 0.1f);
                 ci.DrawCircle(hc, hr, ink, true, -1f, true);
@@ -1100,24 +1101,11 @@ namespace WolfArena.UI.Hud
                 tri[2] = c + new Vector2(0f, r * 0.42f);
                 ci.DrawColoredPolygon(tri, ink);
                 ci.DrawCircle(hc, hr * 0.42f, hole, true, -1f, true);
-                // ... and four small arrowheads at the disc's edge, pointing out.
-                Color arrow = HudDraw.Under(new Color(1f, 1f, 1f, 0.7f * o), press);
-                for (int k = 0; k < 4; k++)
-                {
-                    float a = k * Mathf.PI * 0.5f;
-                    var d = new Vector2(Mathf.Sin(a), -Mathf.Cos(a));          // Vector2.UP.rotated(a)
-                    Vector2 tip = c + d * r * 0.86f;
-                    Vector2 side = new Vector2(d.y, -d.x) * r * 0.09f;         // d.orthogonal()
-                    tri[0] = tip;
-                    tri[1] = tip - d * r * 0.12f + side;
-                    tri[2] = tip - d * r * 0.12f - side;
-                    ci.DrawColoredPolygon(tri, arrow);
-                }
             }
         }
 
-        /// What is cut out of a filled sign: dark in a white one, cream in the ink one of a pressed button.
-        internal static Color Hole(double press, double alpha) => press < 0.5 ? new Color(0.06f, 0.06f, 0.07f, (float)alpha) : A(UiKit.TEXT, alpha);
+        /// What is cut out of a filled sign.
+        internal static Color Hole(double alpha) => new Color(0.06f, 0.06f, 0.07f, (float)alpha);
 
         /// A speech bubble in a disc of radius `k` (filled with three dots in `hole`, or an outline).
         void DrawBubble(ICanvas2D ci, Vector2 c, float k, Color ink, bool filled, Color hole = default)

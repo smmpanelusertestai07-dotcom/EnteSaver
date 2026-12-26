@@ -1060,8 +1060,8 @@ namespace WolfArena.UI.Hud
             IFighterView rv = Reviving();
             bool on = rv != null;
             // (the HUD's button language: a charcoal disc without a bright rim; green while it revives)
-            double press = HUD.PressLook(pressRevive);
-            HudDraw.Ground(ci, c, r, A(HudDraw.BTN_BG, HUD.PLATE), 1.0, press);
+            bool press = pressRevive > 0.0;
+            HudDraw.Ground(ci, c, r, HudDraw.FIRE_BG, 1.0);
             if (on)
                 HudDraw.Ring(ci, c, r - 1.0, A(HudDraw.HEAL_GREEN, 0.95), 2.0);
             double s = r * 0.62;
@@ -1069,8 +1069,7 @@ namespace WolfArena.UI.Hud
             Color ink = HudDraw.Under(!on ? HudDraw.HEAL_GREEN : Color.white, press);
             ci.DrawRect(Rc(c.x - t * 0.5, c.y - s * 0.5 - r * 0.12, t, s), ink);
             ci.DrawRect(Rc(c.x - s * 0.5, c.y - t * 0.5 - r * 0.12, s, t), ink);
-            HudDraw.Text(ci, on ? "STOP" : "REVIVE", c + new Vector2(0f, (float)(r * 0.52)), (int)(0.021 * u), HudDraw.Under(Color.white, press), 1,
-                press < 0.5 ? 2 : 0, "bold");
+            HudDraw.Text(ci, on ? "STOP" : "REVIVE", c + new Vector2(0f, (float)(r * 0.52)), (int)(0.021 * u), HudDraw.Under(Color.white, press), 1, 2, "bold");
             if (on)
             {
                 HudDraw.Ring(ci, c, r + 4.0, new Color(0f, 0f, 0f, 0.5f), 6.0);

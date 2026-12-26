@@ -244,31 +244,21 @@ namespace WolfArena.UI.Hud.Tests
             HudTeamTests.Drop(me.CameraNow, film);
         }
 
-        /// The X that takes an item back: cream strokes on a button's dark disc with a thin vermilion ring, and the item's picture on
-        /// the button beside it, which is where RUN was.
+        /// A wall or a frag in hand: its own sign is on, and nothing else of the buttons changes. RUN stays, and no X stands beside it.
         [Test]
-        public void TheXBesideTheLeftThrowButtonIsCreamOnADarkDiscWithAVermilionRing()
+        public void AnItemInHandBringsNoButtonOfItsOwn()
         {
-            player.ReadyItemNow = "grenade";
-            List<CanvasCall> drawn = Drawn();
             GVec2 at = HudLayout.Center((GDict)hud.Layout["sprint"], new GVec2(1280f, 720f));
-            Vector2 run = new Vector2(at.x, at.y), x = run + new Vector2(105f, 0f);
-            List<CanvasCall> strokes = drawn.FindAll(c => c.Op == "draw_line"
-                && Vector2.Distance(((Vector2)c["from"] + (Vector2)c["to"]) * 0.5f, x) < 0.5f);
-            Assert.That(strokes.Count, Is.EqualTo(2));
-            foreach (CanvasCall c in strokes)
+            Vector2 run = new Vector2(at.x, at.y), beside = run + new Vector2(105f, 0f);
+            bool At(CanvasCall c, Vector2 p) => c.Op == "draw_circle" && Vector2.Distance((Vector2)c["position"], p) < 0.5f
+                || c.Op == "draw_line" && Vector2.Distance(((Vector2)c["from"] + (Vector2)c["to"]) * 0.5f, p) < 0.5f;
+            foreach (string item in new[] { "grenade", "wall" })
             {
-                Assert.That(Same(A1((Color)c["color"]), A1(UiKit.TEXT)), Is.True);
-                Assert.That((float)c["width"], Is.EqualTo(6f).Within(0.01f), "8 of 960");
+                player.ReadyItemNow = item;
+                List<CanvasCall> drawn = Drawn();
+                Assert.That(drawn.Exists(c => Shows(c, "stance_sprint")), Is.True, item + ": RUN stays");
+                Assert.That(drawn.Exists(c => At(c, beside)), Is.False, item + ": nothing beside it");
             }
-            Assert.That(drawn.Exists(c => c.Op == "draw_arc" && Vector2.Distance((Vector2)c["center"], x) < 0.5f
-                && Same(A1((Color)c["color"]), UiKit.DANGER)), Is.True, "the ring");
-            Assert.That(drawn.Exists(c => Shows(c, "item_grenade") && Vector2.Distance(((Rect)c["rect"]).center, run) < 1f), Is.True, "what it throws");
-            Assert.That(drawn.Exists(c => Shows(c, "stance_sprint")), Is.False, "RUN is away");
-            player.ReadyItemNow = "";
-            drawn = Drawn();
-            Assert.That(drawn.Exists(c => Shows(c, "stance_sprint")), Is.True);
-            Assert.That(drawn.Exists(c => c.Op == "draw_line" && Vector2.Distance(((Vector2)c["from"] + (Vector2)c["to"]) * 0.5f, x) < 0.5f), Is.False);
         }
 
         /// A headshot's sign goes with its number, directly at its left, and fades with it: nothing of it stands at the crosshair,
@@ -782,36 +772,6 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That((Lum(UiKit.TEXT.linear) + 0.05) / (Lum(plate) + 0.05), Is.GreaterThanOrEqualTo(4.5), "a sign on it");
         }
 
-        /// The arc round the medkit's disc.
-        CanvasCall KitArc()
-        {
-            GDict w = (GDict)hud.Layout["medkit"];
-            GVec2 c = HudLayout.Center(w, new GVec2(hud.Size.x, hud.Size.y));
-            return Drawn().Find(k => k.Op == "draw_arc" && Vector2.Distance((Vector2)k["center"], new Vector2(c.x, c.y)) < 0.01f
-                && (float)k["end_angle"] - (float)k["start_angle"] < 4.5f);
-        }
-
-        /// From half the health down a medkit that would help has a green arc, four pixels of 960 wide; it stands still.
-        [Test]
-        public void TheMedkitInvitesFromHalfTheHealthDown()
-        {
-            player.MedkitsNow = 2;
-            player.HpNow = 101f;
-            Assert.That(Same(A1((Color)KitArc()["color"]), Color.white), "more than half: white as ever");
-            player.HpNow = 100f;
-            CanvasCall arc = KitArc();
-            Assert.That(Same(A1((Color)arc["color"]), HudDraw.HEAL_GREEN), "half: green");
-            Assert.That((float)arc["width"], Is.EqualTo(3f).Within(0.01f), "4 of 960");
-            float a = ((Color)arc["color"]).a;
-            hud.Process(0.4f);
-            Assert.That(((Color)KitArc()["color"]).a, Is.EqualTo(a), "it stands still");
-            player.HealingNow = true;
-            Assert.That(Same(A1((Color)KitArc()["color"]), HudDraw.ON_INK), "one is in use");
-            player.HealingNow = false;
-            player.MedkitsNow = 0;
-            Assert.That(KitArc(), Is.Null, "none left: no arc");
-        }
-
         static Color A1(Color c) => new Color(c.r, c.g, c.b, 1f);
 
         /// The rounds in the gun's panel and its tiles are written in the number face, not in its light cut.
@@ -882,7 +842,7 @@ namespace WolfArena.UI.Hud.Tests
 
         // ------------------------------------------------------------------ the stick
 
-        /// The stick's discs, the largest first, and its ring; a thumb holds it `push` times the ring's radius to the right.
+        /// The stick's discs, the largest first, its ring, its dots and the arc of a run; a thumb holds it `push` times the ring's radius up.
         List<CanvasCall> Stick(double push)
         {
             var source = new ScriptedTouchSource();
@@ -901,36 +861,43 @@ namespace WolfArena.UI.Hud.Tests
             {
                 source.Down(1, space.ToScreen(new Vector2(c.x, c.y)));
                 hud.PollTouches(space);
-                source.Move(1, space.ToScreen(new Vector2((float)(c.x + HudLayout.Radius(w, vs) * push), c.y)));
+                source.Move(1, space.ToScreen(new Vector2(c.x, (float)(c.y - HudLayout.Radius(w, vs) * push))));
                 hud.PollTouches(space);
             }
-            hud.Process(0.016f);
+            for (int i = 0; i < 12; i++)                        // (a run is ready after an eighth of a second)
+                hud.Process(0.016f);
             float r = (float)HudLayout.Radius(w, vs);
             return Drawn().FindAll(k => (k.Op == "draw_circle" && Vector2.Distance((Vector2)k["position"], new Vector2(c.x, c.y)) < r * 1.2f)
                 || (k.Op == "draw_arc" && Vector2.Distance((Vector2)k["center"], new Vector2(c.x, c.y)) < 0.5f));
         }
 
-        /// Held, the stick's thumb is cream and goes out to the ring itself at full push, no further; at rest it is the grey one.
+        /// At rest the stick is nearly not there. Held, its ground is as dark as a button's, its thumb goes out to the line itself at full push,
+        /// no further, and an arc outside the line says that he runs.
         [Test]
-        public void TheSticksThumbGoesToTheRingAndTurnsCream()
+        public void TheStickIsFaintAtRestAndItsThumbGoesToTheLine()
         {
             GDict w = (GDict)HudLayout.DEFAULTS["joystick"];
             var vs = new GVec2(1600f, 720f);
             GVec2 c = HudLayout.Center(w, vs);
-            float r = (float)HudLayout.Radius(w, vs);
-            CanvasCall thumb = Stick(-1.0).FindLast(k => k.Op == "draw_circle");
-            Assert.That((Vector2)thumb["position"], Is.EqualTo(new Vector2(c.x, c.y)), "nobody holds it");
-            Assert.That(((Color)thumb["color"]).b, Is.GreaterThan(((Color)thumb["color"]).r), "grey");
-            foreach (double push in new[] { 0.5, 1.0, 1.4 })
+            float r = (float)HudLayout.Radius(w, vs), o = (float)GV.Float(w["o"]);
+            float A(CanvasCall k) => ((Color)k["color"]).a;
+            CanvasCall Run(List<CanvasCall> of) => of.Find(k => k.Op == "draw_arc" && (float)k["radius"] > r * 1.05f);
+            List<CanvasCall> rest = Stick(-1.0);
+            Assert.That((Vector2)rest.FindLast(k => k.Op == "draw_circle")["position"], Is.EqualTo(new Vector2(c.x, c.y)), "nobody holds it");
+            Assert.That(A(rest.Find(k => k.Op == "draw_circle")), Is.LessThan(0.25f * o));
+            Assert.That(A(rest.Find(k => k.Op == "draw_arc")), Is.LessThan(0.2f * o));
+            Assert.That(Run(rest), Is.Null);
+            foreach (double push in new[] { 0.5, 0.95, 1.4 })
             {
                 List<CanvasCall> stick = Stick(push);
-                thumb = stick.FindLast(k => k.Op == "draw_circle");
-                Assert.That(((Vector2)thumb["position"]).x - c.x, Is.EqualTo(r * Mathf.Min((float)push, 1f)).Within(0.6f), "pushed to " + push);
-                Assert.That((float)thumb["radius"], Is.EqualTo(r * 0.3f).Within(0.01f));
-                Color col = (Color)thumb["color"];
-                Assert.That(Same(A1(col), UiKit.TEXT), "cream");
-                Assert.That(((Color)stick.Find(k => k.Op == "draw_circle")["color"]).r, Is.LessThan(0.1f), "on ink");
-                Assert.That(((Color)stick.Find(k => k.Op == "draw_arc")["color"]).a, Is.GreaterThan(0.3f), "the ring stands out");
+                CanvasCall thumb = stick.FindLast(k => k.Op == "draw_circle"), ground = stick.Find(k => k.Op == "draw_circle");
+                Assert.That(c.y - ((Vector2)thumb["position"]).y, Is.EqualTo(r * Mathf.Min((float)push, 1f)).Within(0.6f), "pushed to " + push);
+                Assert.That((float)thumb["radius"], Is.EqualTo(r * 0.29f).Within(0.01f));
+                Assert.That(((Color)thumb["color"]).grayscale, Is.InRange(0.75f, 0.85f), "light grey");
+                Assert.That(Same(A1((Color)ground["color"]), Color.black));
+                Assert.That(A(ground), Is.EqualTo(0.55f * o).Within(0.01f));
+                Assert.That(A(stick.Find(k => k.Op == "draw_arc")), Is.GreaterThan(0.35f * o), "the line stands out");
+                Assert.That(Run(stick) != null, Is.EqualTo(push > 1.2), "he runs");
             }
         }
 

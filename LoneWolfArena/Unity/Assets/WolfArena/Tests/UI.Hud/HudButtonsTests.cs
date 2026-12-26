@@ -1,6 +1,6 @@
-// HUD, what a round button says (HUD.Draw.cs, HUD.Touch.cs, HudDraw.Ground): a press under the thumb and its way back to rest, a press that
-// did nothing, what is on, and what has nothing to do now. Scripted fingers on a 1280 x 720 canvas with the default layout, as
-// HudTouchTests; the colours are measured as they are drawn, over the palest floor.
+// HUD, what a round button says (HUD.Draw.cs, HUD.Touch.cs, HudDraw.Ground): dark glass with a white sign, a sign that is yellow under the
+// thumb and while the button is on, and a paler one where there is nothing to do now. Scripted fingers on a 1280 x 720 canvas with the
+// default layout, as HudTouchTests; the colours are measured as they are drawn, over the palest floor.
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
@@ -112,6 +112,8 @@ namespace WolfArena.UI.Hud.Tests
             return ci.Calls;
         }
 
+        static bool Same(Color a, Color b) => Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) < 0.01f;
+
         List<CanvasCall> Discs(string id) =>
             All().FindAll(c => c.Op == "draw_circle" && Vector2.Distance((Vector2)c["position"], Middle(id)) < 0.5f && (float)c["radius"] > Radius(id) * 0.5);
 
@@ -120,162 +122,107 @@ namespace WolfArena.UI.Hud.Tests
         CanvasCall Sign(string id) =>
             All().Find(c => c.Op == "draw_texture_rect" && Vector2.Distance(((Rect)c["rect"]).center, Middle(id)) < Radius(id) * 0.25);
 
-        static bool Same(Color a, Color b) => Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) < 0.01f;
+        Color Ink(string id) => (Color)Sign(id)["modulate"];
 
-        /// How strong the cream disc of a press is, of the button's own strength (0: none).
-        float Cream(string id)
-        {
-            CanvasCall c = Discs(id).Find(k => Same((Color)k["color"], UiKit.TEXT));
-            return c == null ? 0f : ((Color)c["color"]).a / Solid(id);
-        }
+        bool Yellow(string id) => Same(Ink(id), HudDraw.ON_INK);
 
-        /// The ring outside the disc of a press; null: none.
-        CanvasCall Outer(string id, double grown = 1.0) =>
-            Arcs(id).Find(k => Mathf.Abs((float)k["radius"] - (float)(Radius(id) * grown + 6.0 + 2.25 * 0.5)) < 0.01f && Mathf.Abs((float)k["width"] - 2.25f) < 0.001f);
-
-        /// The ring of what is on; null: none.
-        CanvasCall OnRing(string id) =>
-            Arcs(id).Find(k => Same((Color)k["color"], HudDraw.ON_INK) && Mathf.Abs((float)k["radius"] + (float)k["width"] * 0.5f - (float)Radius(id)) < 0.01f);
+        /// What a button is drawn on: its discs and everything round them.
+        string Ground(string id) => string.Join("\n", Discs(id).Concat(Arcs(id)).Select(c => c.ToString()));
 
         // ------------------------------------------------------------------ a press
 
-        /// At once a cream disc with the sign in ink, and a cream ring outside it, 3 of 960 wide and 8 away; it stays so for a tenth of a
-        /// second and is back at rest 0.12 s later in three steps, so that a tap paints a button five times and no more.
+        /// At once a yellow sign, for a tenth of a second at least; the glass under it stays as it was, and so does the sign's size.
         [TestCase("swap")]
         [TestCase("jump")]
         [TestCase("medkit")]
-        public void APressIsSeenAtOnceAndGoesBackInThreeSteps(string id)
+        public void UnderTheThumbTheSignIsYellow(string id)
         {
             player.HpNow = 90f;
-            float o = Solid(id);
-            Assert.That(Cream(id), Is.Zero);
-            Assert.That(Outer(id), Is.Null);
-            Assert.That(Same((Color)Sign(id)["modulate"], UiKit.INK), Is.False);
+            string rest = Ground(id);
+            var size = (Rect)Sign(id)["rect"];
+            Assert.That(Yellow(id), Is.False);
             source.Down(0, Space.ToScreen(Middle(id)));
             hud.PollTouches(Space);
-            Assert.That(Cream(id), Is.EqualTo(0.8f).Within(0.001f), "at once");
-            var ring = (Color)Outer(id)["color"];
-            Assert.That(Same(ring, UiKit.TEXT) && Mathf.Abs(ring.a - o) < 0.001f, "the ring outside it: " + ring);
-            Assert.That(Same((Color)Sign(id)["modulate"], UiKit.INK), "its sign in ink");
+            Assert.That(Yellow(id), Is.True, "at once");
+            Assert.That(Ink(id).a, Is.EqualTo(Solid(id)).Within(0.001f));
+            Assert.That(Ground(id), Is.EqualTo(rest), "nothing else changes");
+            Assert.That((Rect)Sign(id)["rect"], Is.EqualTo(size));
             source.Up(0);
             hud.PollTouches(Space);
-            var seen = new List<float> { Cream(id) };
-            double left = -1.0, back = -1.0;
-            for (int i = 1; i <= 30; i++)
+            double back = -1.0;
+            for (int i = 1; i <= 30 && back < 0.0; i++)
             {
                 hud.Process(0.01f);
-                float now = Cream(id);
-                if (Mathf.Abs(now - seen[seen.Count - 1]) < 0.001f)
-                    continue;
-                if (left < 0.0)
-                    left = i * 0.01;
-                back = i * 0.01;
-                seen.Add(now);
+                if (!Yellow(id))
+                    back = i * 0.01;
             }
-            Assert.That(seen, Is.EqualTo(new[] { 0.8f, 0.6f, 0.4f, 0.2f, 0f }).Within(0.001f));
-            Assert.That(left, Is.InRange(0.099, 0.15), "full for a tenth of a second at least");
-            Assert.That(back, Is.InRange(0.21, 0.24), "then at rest");
-            Assert.That(Outer(id), Is.Null);
+            Assert.That(back, Is.InRange(0.099, 0.13));
+            Assert.That(Ground(id), Is.EqualTo(rest));
         }
 
-        /// Tapped again on its way back it is full again.
+        /// FIRE grows under the thumb and keeps its colours; its band and its dots stay where they are.
         [Test]
-        public void TappedAgainItIsFullAgain()
-        {
-            Down("swap");
-            Up();
-            for (int i = 0; i < 10; i++)
-                Frame();
-            Assert.That(Cream("swap"), Is.InRange(0.1f, 0.7f), "on its way back");
-            Down("swap");
-            Assert.That(Cream("swap"), Is.EqualTo(0.8f).Within(0.001f));
-        }
-
-        /// FIRE grows under the thumb and stays ink: the cream disc is every other button's.
-        [Test]
-        public void FireStaysInkAndGrows()
+        public void FireGrowsAndKeepsItsColours()
         {
             float rest = Discs("fire_r").Max(k => (float)k["radius"]);
+            Color ink = Ink("fire_r");
+            CanvasCall Dots() => All().FindLast(c => c.Op == "draw_multiline" && ((IReadOnlyList<Vector2>)c["points"]).Count == 112);
+            string dots = Dots().ToString();
             Down("fire_r");
             for (int i = 0; i < 12; i++)
                 Frame();
-            Assert.That(Cream("fire_r"), Is.Zero);
-            Assert.That(Outer("fire_r"), Is.Null);
+            Assert.That(Ink("fire_r"), Is.EqualTo(ink));
             Assert.That(Discs("fire_r").Max(k => (float)k["radius"]) / rest, Is.EqualTo(1.22f).Within(0.01f));
+            Assert.That(Dots().ToString(), Is.EqualTo(dots));
         }
 
-        // ------------------------------------------------------------------ a press that did nothing
-
+        /// A press that does nothing is not answered: the sign stays as it was.
         [TestCase("reload", "the magazine is full")]
         [TestCase("medkit", "none left")]
-        [TestCase("medkit", "his health is full")]
         [TestCase("wall", "none left")]
         [TestCase("grenade", "none left")]
-        [TestCase("crouch", "no room for his body")]
-        [TestCase("prone", "no room for his body")]
-        [TestCase("sprint", "no room to get up")]
         [TestCase("fire_r", "before the round")]
-        public void APressThatDidNothingHasAVermilionRing(string id, string why)
+        public void APressThatDoesNothingIsNotAnswered(string id, string why)
         {
             if (why == "none left")
                 player.MedkitsNow = player.ShieldsNow = player.GrenadesNow = 0;
-            else if (why.StartsWith("no room"))
-                player.RoomForStance = false;
-            if (id == "sprint")
-                player.StanceNow = HudPlayer.CROUCH;
             player.HoldFireNow = why == "before the round";
             Frame();
+            string rest = Ground(id);
+            Color ink = Ink(id);
             source.Down(0, Space.ToScreen(Middle(id)));
             hud.PollTouches(Space);
-            var ring = (Color)Outer(id)["color"];
-            Assert.That(Same(ring, UiKit.DANGER) && Mathf.Abs(ring.a - Solid(id)) < 0.001f, why + ": " + ring);
-            source.Up(0);
-            for (int i = 0; i < 20; i++)
-                Frame();
-            Assert.That(Arcs(id).Exists(k => Same((Color)k["color"], UiKit.DANGER)), Is.False, "it goes with the press");
-        }
-
-        [TestCase("reload")]
-        [TestCase("medkit")]
-        [TestCase("wall")]
-        [TestCase("crouch")]
-        public void APressThatDidWhatItSaysHasACreamOne(string id)
-        {
-            player.AmmoNow = 12;
-            player.HpNow = 90f;
-            Frame();
-            Down(id);
-            Assert.That(Same((Color)Outer(id)["color"], UiKit.TEXT));
+            Assert.That(Ink(id), Is.EqualTo(ink), why);
+            Assert.That(Ground(id), Is.EqualTo(rest), why);
         }
 
         // ------------------------------------------------------------------ on
 
-        /// What he is in, or has in hand, has a teal ring just inside the edge, 4 of 960 wide, on a disc as dark as FIRE's, and its sign is
-        /// teal; no arc of a count beside the ring.
+        /// What he is in, or has in hand, has a yellow sign; the glass, its rings and its count stay as they are.
         [TestCase("crouch")]
         [TestCase("prone")]
         [TestCase("scope")]
         [TestCase("wall")]
         [TestCase("grenade")]
         [TestCase("jump")]
-        public void WhatIsOnHasATealRing(string id)
+        public void WhatIsOnHasAYellowSignAndNothingElse(string id)
         {
-            Assert.That(OnRing(id), Is.Null, "off");
-            Assert.That(Discs(id).Max(k => ((Color)k["color"]).a), Is.LessThan(0.85f * Solid(id)));
+            string rest = Ground(id);
+            List<string> Words() => All().FindAll(c => c.Op == "draw_string" && ((Vector2)c["pos"] - Middle(id)).magnitude < Radius(id) * 1.2f)
+                .Select(c => c.ToString()).ToList();
+            List<string> words = id == "scope" || id == "wall" || id == "grenade" ? Words() : null;
+            Assert.That(Yellow(id), Is.False, "off");
             player.StanceNow = id == "crouch" ? HudPlayer.CROUCH : id == "prone" ? HudPlayer.PRONE : HudPlayer.STAND;
             player.AdsNow = id == "scope";
-            player.ReadyItemNow = id == "wall" || id == "grenade" ? id : "";
             body.Up = id == "jump";
             body.Rise = 4.9f;
+            if (id == "wall" || id == "grenade")
+                player.ReadyItemNow = id;
             Frame();
-            CanvasCall ring = OnRing(id);
-            Assert.That(ring, Is.Not.Null);
-            Assert.That((float)ring["width"], Is.EqualTo(3f));
-            Assert.That(((Color)ring["color"]).a, Is.EqualTo(Solid(id)).Within(0.001f));
-            Assert.That((float)ring["end_angle"] - (float)ring["start_angle"], Is.EqualTo(Mathf.PI * 2f).Within(0.001f), "closed");
-            Assert.That(Discs(id).Select(k => ((Color)k["color"]).a).ToArray(), Is.EqualTo(new[] { 0.92f * Solid(id) }).Within(0.001f), "one dark disc");
-            Assert.That(Same((Color)Sign(id)["modulate"], HudDraw.ON_INK), "its sign");
-            Assert.That(Arcs(id).Count, Is.EqualTo(2), "the dark hairline and the ring");
+            Assert.That(Yellow(id), Is.True);
+            Assert.That(Ground(id), Is.EqualTo(rest));
+            if (words != null)
+                Assert.That(Words(), Is.EqualTo(words), "its count, or what it magnifies, stays white");
         }
 
         /// JUMP is on from the take-off to the landing, not when he steps off an edge.
@@ -287,7 +234,7 @@ namespace WolfArena.UI.Hud.Tests
                 body.Up = up;
                 body.Rise = rise;
                 Frame();
-                return OnRing("jump") != null;
+                return Yellow("jump");
             }
             Assert.That(On(false, 0f), Is.False, "on the floor");
             Assert.That(On(true, 4.6f), Is.True, "he took off");
@@ -304,73 +251,102 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(On(true, -2f), Is.False, "out of the round and in again: no jump of his");
         }
 
-        /// The four buttons of the body have a thin cream rim while they are off.
+        /// RUN is on while he runs by himself; a run that the stick asks for shows at the stick.
+        [Test]
+        public void RunIsYellowWhileHeRunsByHimself()
+        {
+            player.SprintingNow = true;
+            Frame();
+            Assert.That(Yellow("sprint"), Is.False, "the stick's run");
+            Down("sprint");
+            Up();
+            for (int i = 0; i < 20; i++)
+                Frame();
+            Assert.That(Yellow("sprint"), Is.True, "RUN was tapped");
+        }
+
+        // ------------------------------------------------------------------ what it stands on
+
+        /// One flat black disc and a dark hairline: no rim, no ring, no plate.
         [TestCase("jump")]
         [TestCase("crouch")]
         [TestCase("prone")]
         [TestCase("sprint")]
-        public void TheFourButtonsOfTheBodyHaveACreamRim(string id)
+        [TestCase("scope")]
+        [TestCase("reload")]
+        [TestCase("settings")]
+        public void AButtonIsOneDarkDisc(string id)
         {
-            CanvasCall rim = Arcs(id).Find(k => Same((Color)k["color"], UiKit.TEXT));
-            Assert.That(rim, Is.Not.Null);
-            Assert.That((float)rim["width"], Is.EqualTo(1.5f).Within(0.001f), "2 of 960");
-            Assert.That(((Color)rim["color"]).a, Is.EqualTo(0.5f * Solid(id)).Within(0.001f));
-            Assert.That((float)rim["radius"] + 0.75f, Is.EqualTo((float)Radius(id)).Within(0.01f), "inside its edge");
-            Assert.That(Arcs("medkit").Exists(k => Same((Color)k["color"], UiKit.TEXT)), Is.False, "no other button has one");
+            player.AmmoNow = 5;
+            Frame();
+            CanvasCall disc = Discs(id).Single();
+            Assert.That(Same((Color)disc["color"], Color.black), disc.ToString());
+            Assert.That((float)disc["radius"], Is.EqualTo((float)Radius(id)).Within(0.01f));
+            List<CanvasCall> rims = Arcs(id).FindAll(k => (float)k["radius"] > Radius(id) * 0.9);
+            Assert.That(rims.Count, Is.EqualTo(1), "the hairline");
+            Assert.That(Same((Color)rims[0]["color"], Color.black));
+        }
+
+        /// A medkit's and a frag's: a faint ring, its left quarter bright.
+        [TestCase("medkit")]
+        [TestCase("grenade")]
+        public void AnItemHasAFaintRingAndABrightQuarter(string id)
+        {
+            List<CanvasCall> white = Arcs(id).FindAll(k => Same((Color)k["color"], Color.white));
+            Assert.That(white.Count, Is.EqualTo(2));
+            Assert.That(((Color)white[0]["color"]).a, Is.LessThan(0.4f * Solid(id)));
+            Assert.That((float)white[0]["end_angle"] - (float)white[0]["start_angle"], Is.EqualTo(Mathf.PI * 2f).Within(0.001f), "all round");
+            float a = (float)white[1]["start_angle"], b = (float)white[1]["end_angle"];
+            Assert.That(((Color)white[1]["color"]).a, Is.GreaterThan(0.9f * Solid(id)));
+            Assert.That((b - a) * Mathf.Rad2Deg, Is.EqualTo(82f).Within(0.5f));
+            Assert.That((a + b) * 0.5f, Is.EqualTo(Mathf.PI).Within(0.01f), "at the left");
+        }
+
+        /// The wall's: a darker disc inside the glass, and four small marks between the two that point outwards.
+        [Test]
+        public void TheWallHasADiscInItsDisc()
+        {
+            List<CanvasCall> discs = Discs("wall");
+            Assert.That(discs.Count, Is.EqualTo(2));
+            float r = (float)Radius("wall"), inner = (float)discs[1]["radius"];
+            Assert.That(inner / r, Is.EqualTo(0.78f).Within(0.01f));
+            List<CanvasCall> marks = All().FindAll(c => c.Op == "draw_colored_polygon" && ((Vector2[])c["points"]).Length == 3
+                && Vector2.Distance(((Vector2[])c["points"])[0], Middle("wall")) < r);
+            Assert.That(marks.Count, Is.EqualTo(4));
+            foreach (CanvasCall m in marks)
+            {
+                float[] far = ((Vector2[])m["points"]).Select(q => Vector2.Distance(q, Middle("wall"))).ToArray();
+                Assert.That(far.Min(), Is.GreaterThan(inner));
+                Assert.That(far.Max(), Is.LessThan(r).And.EqualTo(far[0]), "its point is outside");
+            }
+            Assert.That(Arcs("wall").Exists(k => Same((Color)k["color"], Color.white)), Is.False, "no ring");
         }
 
         // ------------------------------------------------------------------ nothing to do now
 
-        /// None left: a stroke through the sign, a red 0 larger than a count is, and no arc.
+        /// None left: a paler sign and a red 0 where the count was.
         [TestCase("medkit")]
         [TestCase("wall")]
         [TestCase("grenade")]
-        public void NoneLeftIsStruckThrough(string id)
+        public void NoneLeftIsAPaleSignAndARedNought(string id)
         {
             float r = (float)Radius(id), o = Solid(id);
-            CanvasCall Stroke() => All().Find(c => c.Op == "draw_line" && Same((Color)c["color"], UiKit.TEXT) &&
-                Vector2.Distance(((Vector2)c["from"] + (Vector2)c["to"]) * 0.5f, Middle(id)) < 0.5f);
             CanvasCall Number() => All().Find(c => c.Op == "draw_string" && ((Vector2)c["pos"] - Middle(id)).magnitude < r * 1.2f
                 && ((string)c["text"]).All(char.IsDigit));
-            Assert.That(Stroke(), Is.Null);
-            int count = (int)Number()["font_size"];
-            Assert.That(Arcs(id).Count, Is.EqualTo(2), "the hairline and the arc of the count");
+            Assert.That(Same((Color)Number()["modulate"], Color.white));
             player.MedkitsNow = player.ShieldsNow = player.GrenadesNow = 0;
             Frame();
-            CanvasCall line = Stroke();
-            Assert.That(line, Is.Not.Null);
-            Assert.That((float)line["width"], Is.EqualTo(3f), "4 of 960");
-            Assert.That(((Color)line["color"]).a, Is.EqualTo(0.5f * o).Within(0.001f));
-            Assert.That(((Vector2)line["to"] - (Vector2)line["from"]).magnitude, Is.InRange(r * 1.2f, r * 1.6f), "through all of the sign");
             CanvasCall none = Number();
             Assert.That((string)none["text"], Is.EqualTo("0"));
-            Assert.That(Same((Color)none["modulate"], UiKit.DANGER), none.ToString());
-            Assert.That((int)none["font_size"], Is.EqualTo((int)(Radius(id) * 0.7)).And.GreaterThan(count));
-            Assert.That(Arcs(id).Count, Is.EqualTo(1), "the hairline alone");
+            Assert.That(((Color)none["modulate"]).g, Is.LessThan(0.5f), "red");
+            Assert.That(Ink(id).a, Is.EqualTo((float)HUD.OFF_GLYPH * o).Within(0.001f));
+            Assert.That(All().Exists(c => c.Op == "draw_line" && Vector2.Distance(((Vector2)c["from"] + (Vector2)c["to"]) * 0.5f, Middle(id)) < 0.5f), Is.False,
+                "nothing through it");
             if (id != "medkit")
                 return;
             player.HealingNow = true;                           // the last one is under way: not gone yet
             Frame();
-            Assert.That(Stroke(), Is.Null);
-            Assert.That(Same((Color)Sign(id)["modulate"], HudDraw.ON_INK));
-        }
-
-        /// RELOAD's arrow is marigold, as the ticks of the gun's panel are, in the last quarter of the magazine; it stands still.
-        [Test]
-        public void ReloadsArrowIsMarigoldWhileTheMagazineIsNearlyEmpty()
-        {
-            Color Arrow(int ammo)
-            {
-                player.AmmoNow = ammo;
-                Frame();
-                return (Color)Arcs("reload").Find(k => (float)k["radius"] < Radius("reload") * 0.9)["color"];
-            }
-            Assert.That(Same(Arrow(8), Color.white));
-            Color low = Arrow(7);
-            Assert.That(Same(low, UiKit.GOLD), low.ToString());
-            Assert.That(Same(Arrow(0), UiKit.GOLD));
-            hud.Process(0.4f);
-            Assert.That(Arcs("reload").Find(k => (float)k["radius"] < Radius("reload") * 0.9)["color"], Is.EqualTo(low), "it does not beat");
+            Assert.That(Yellow(id), Is.True);
         }
 
         // ------------------------------------------------------------------ how plain it is to see
@@ -389,17 +365,23 @@ namespace WolfArena.UI.Hud.Tests
         (Color disc, Color sign) Seen(string id)
         {
             Color disc = Discs(id).Aggregate(Floor.linear, (under, c) => Over(under, (Color)c["color"]));
-            return (disc, Over(disc, (Color)Sign(id)["modulate"]));
+            return (disc, Over(disc, Ink(id)));
         }
 
+        /// The floor keeps three quarters of its brightness under a button, half of it under FIRE, and a sign reads on both, white and yellow.
         [Test]
-        public void APressIsPlainToSeeOnThePalestFloor()
+        public void TheGlassLetsTheFloorThroughAndTheSignReads()
         {
-            (Color disc, Color _) = Seen("swap");
-            Down("swap");
-            (Color pressed, Color sign) = Seen("swap");
-            Assert.That(Contrast(pressed, disc), Is.GreaterThanOrEqualTo(3.0), "the disc against itself at rest");
-            Assert.That(Contrast(sign, pressed), Is.GreaterThanOrEqualTo(3.0), "the sign on it");
+            foreach ((string id, float least, float most) in new[] { ("jump", 0.7f, 0.8f), ("scope", 0.7f, 0.8f), ("fire_r", 0.5f, 0.58f), ("wall", 0.55f, 0.62f) })
+            {
+                (Color disc, Color sign) = Seen(id);
+                Assert.That(disc.gamma.grayscale / Floor.grayscale, Is.InRange(least, most), id);
+                Assert.That(Contrast(sign, disc), Is.GreaterThanOrEqualTo(4.5), id);
+            }
+            player.StanceNow = HudPlayer.CROUCH;
+            Frame();
+            (Color under, Color yellow) = Seen("crouch");
+            Assert.That(Contrast(yellow, under), Is.GreaterThanOrEqualTo(3.5), "a yellow one");
         }
 
         [Test]

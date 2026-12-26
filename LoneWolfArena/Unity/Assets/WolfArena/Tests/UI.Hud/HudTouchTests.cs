@@ -420,84 +420,60 @@ namespace WolfArena.UI.Hud.Tests
 
         // ------------------------------------------------------------------ an item in hand
 
-        /// Where the X stands: beside the left throw button, which has RUN's place.
-        Vector2 TheX => CenterOf("sprint") + new Vector2(105f, 0f);
-
-        /// With an item in hand RUN's place holds a throw button and an X; both go with RUN where the player put it, the X always
-        /// towards the middle, and neither the stick nor a look gets a tap on them.
+        /// A wall or a grenade in hand brings no button of its own: RUN stays where it is, FIRE throws once, when it is let go, and a tap on
+        /// the gun's panel puts the item back.
         [Test]
-        public void AnItemInHandHasAThrowButtonAndAnXInRunsPlace()
+        public void AnItemInHandIsThrownWithFireAndPutBackAtTheGun()
         {
+            GDict run = (GDict)hud.Layout["sprint"];
             foreach (string item in new[] { "grenade", "wall" })
             {
                 player.ReadyItemNow = item;
-                Assert.That(hud.WidgetAt(CenterOf("sprint")), Is.EqualTo(HUD.ITEM_USE), item);
-                Assert.That(hud.WidgetAt(TheX), Is.EqualTo(HUD.ITEM_AWAY), item);
-                Assert.That(hud.ButtonDistance(TheX), Is.EqualTo(0f).Within(0.01f), "the network layer leaves it the tap");
+                Assert.That(hud.WidgetAt(CenterOf("sprint")), Is.EqualTo("sprint"), item);
+                Assert.That(hud.WidgetAt(CenterOf("sprint") + new Vector2((float)HudLayout.TouchRadius(run, Vs) * 1.6f, 0f)), Is.EqualTo(""), "nothing beside it");
+                player.Log.Clear();
+                Down(0, CenterOf("fire_r"));
+                Frame();
+                Frame();
+                Assert.That(player.Log, Is.EqualTo(new[] { "SetFiring True" }));
+                source.Up(0);
+                Frame();
+                Assert.That(player.Log, Is.EqualTo(new[] { "SetFiring True", "SetFiring False" }), "thrown once");
+
+                player.ReadyItemNow = item;
+                player.Log.Clear();
+                GRect2 gun = HudLayout.WeaponMain((GDict)hud.Layout["weapons"], Vs);
+                Down(1, new Vector2(gun.position.x + gun.size.x * 0.5f, gun.position.y + gun.size.y * 0.5f));
+                Frame();
+                source.Up(1);
+                Frame();
+                Assert.That(player.Log, Is.EqualTo(new[] { "PutAwayItem" }), "no reload with it");
+                Assert.That(player.ReadyItemNow, Is.EqualTo(""));
             }
-            ((GDict)hud.Layout["sprint"])["y"] = 0.75;                                      // (on the stick, and in the right half)
-            Assert.That(hud.WidgetAt(TheX), Is.EqualTo(HUD.ITEM_AWAY), "RUN moved: the X with it");
-            Down(0, TheX);
-            Frame();
-            Assert.That(hud.StickHeld, Is.False);
-            Assert.That(player.Log, Does.Contain("PutAwayItem"));
-            ((GDict)hud.Layout["sprint"])["x"] = 0.9;
-            player.ReadyItemNow = "grenade";
-            Assert.That(hud.WidgetAt(CenterOf("sprint") - new Vector2(105f, 0f)), Is.EqualTo(HUD.ITEM_AWAY), "in the right half: at its left");
-            player.ReadyItemNow = "";
-            Assert.That(hud.WidgetAt(CenterOf("sprint")), Is.EqualTo("sprint"), "nothing in hand: RUN");
         }
 
-        /// Two thumbs: the right one holds FIRE with the grenade, the left one taps the X: it goes back, and FIRE let go asks for
-        /// nothing more than that. The left button alone throws once, when it is let go.
+        /// FIRE's left one held while the pause opens: every finger is let go, so it is drawn as before the press.
         [Test]
-        public void TheXTakesTheItemBackAndTheLeftButtonThrowsIt()
+        public void EveryFingerLetGoTheLeftFireIsNotDrawnPressed()
         {
-            player.ReadyItemNow = "grenade";
-            Down(0, CenterOf("fire_r"));
-            Frame();
-            Down(1, TheX);
-            Frame();
-            Assert.That(player.ReadyItemNow, Is.EqualTo(""));
-            source.Up(1);
-            source.Up(0);
-            Frame();
-            Assert.That(Calls("SetFiring").Count, Is.EqualTo(2), "held, and let go");
-            Assert.That(Calls("PutAwayItem").Count, Is.EqualTo(1));
-
-            player.Log.Clear();
-            player.ReadyItemNow = "grenade";
-            Down(2, CenterOf("sprint"));
-            Frame();
-            Frame();
-            Assert.That(player.Log, Is.EqualTo(new[] { "SetFiring True" }));
-            source.Up(2);
-            Frame();
-            Assert.That(player.Log, Is.EqualTo(new[] { "SetFiring True", "SetFiring False" }), "thrown once, and he does not run");
-        }
-
-        /// The throw button held while the pause opens: every finger is let go, so it is drawn as before the press.
-        [Test]
-        public void EveryFingerLetGoTheThrowButtonIsNotDrawnPressed()
-        {
-            string Discs()
+            hud.Game.Settings["left_fire"] = 0L;
+            string Sign()
             {
                 var ci = new RecordingCanvas();
                 hud.DrawOn(ci);
-                return string.Join("\n", ci.Calls.Where(c => c.Op == "draw_circle" && c["position"] is Vector2 at
-                    && (at - CenterOf("sprint")).magnitude < 0.5f).Select(c => c.ToString()));
+                return string.Join("\n", ci.Calls.Where(c => c.Op == "draw_texture_rect" && (((Rect)c["rect"]).center - CenterOf("fire_l")).magnitude < 0.5f)
+                    .Select(c => c.ToString()));
             }
-            player.ReadyItemNow = "grenade";
             Frame();
-            string idle = Discs();
+            string idle = Sign();
             Assert.That(idle, Is.Not.Empty);
-            Down(0, CenterOf("sprint"));
+            Down(0, CenterOf("fire_l"));
             for (int i = 0; i < 30; i++)                    // (past the flash of the press itself)
                 Frame();
-            Assert.That(Discs(), Is.Not.EqualTo(idle), "held");
+            Assert.That(Sign(), Is.Not.EqualTo(idle), "held");
             hud.ReleaseAll();
             Frame();
-            Assert.That(Discs(), Is.EqualTo(idle), "let go");
+            Assert.That(Sign(), Is.EqualTo(idle), "let go");
         }
 
         /// SCOPE goes while there is nothing to look through, the fists out or an item in hand, and is back in the same frame.

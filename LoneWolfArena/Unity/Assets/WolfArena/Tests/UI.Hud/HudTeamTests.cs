@@ -718,31 +718,6 @@ namespace WolfArena.UI.Hud.Tests
                 Assert.That(hud.ButtonVisible(id), Is.True, id + ": back");
         }
 
-        /// Before a round FIRE does nothing: its bright ring is pale like the rest of it.
-        [Test]
-        public void TheRingOfAFireThatDoesNothingIsPaleToo()
-        {
-            float Ring()
-            {
-                var canvas = new RecordingCanvas(new HalfEm());
-                hud.DrawOn(canvas);
-                GVec2 at = HudLayout.Center((GDict)hud.Layout["fire_r"], new GVec2(1280f, 720f));
-                CanvasCall c = canvas.Calls.Find(k => k.Op == "draw_arc" && Same((Color)k["color"], HudDraw.FIRE_LINE)
-                    && Vector2.Distance((Vector2)k["center"], new Vector2(at.x, at.y)) < 4f);
-                Assert.That(c, Is.Not.Null, "FIRE's ring");
-                return ((Color)c["color"]).a;
-            }
-            bool Same(Color a, Color b) => Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) < 0.01f;
-            Frame();
-            float bright = Ring();
-            player.HoldFireNow = true;
-            Frame();
-            Assert.That(Ring(), Is.LessThan(bright * 0.5f));
-            player.HoldFireNow = false;
-            Frame();
-            Assert.That(Ring(), Is.EqualTo(bright).Within(0.001f));
-        }
-
         [Test]
         public void TheFeedHasAMatesNumberBeforeHisName()
         {
@@ -1007,7 +982,7 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(arena.Log, Is.EqualTo(new[] { "StartRevive P1" }), "REVIVE starts the revive");
             var pressed = new RecordingCanvas(new HalfEm());
             hud.Team.DrawOn(pressed);
-            Assert.That(pressed.Calls.Exists(c => c.Op == "draw_circle" && (Color)c["color"] == UiColor.WithAlpha(UiKit.TEXT, 0.8f)), "cream under the thumb");
+            Assert.That(pressed.Calls.Exists(c => c.Op == "draw_string" && (string)c["text"] == "REVIVE" && (Color)c["modulate"] == HudDraw.ON_INK), "yellow under the thumb");
             Assert.That(player.Log, Does.Contain("CancelInput"), "standing still: the HUD lets go of its fingers");
             Assert.That(player.Log, Does.Not.Contain("SetFiring True"), "the HUD never saw the finger");
             slots[0].RevivingNow = slots[1];

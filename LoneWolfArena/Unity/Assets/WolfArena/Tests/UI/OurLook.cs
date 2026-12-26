@@ -126,13 +126,10 @@ namespace WolfArena.UI.Tests
         /// gives in its place.</summary>
         public static readonly Dictionary<string, (Color his, Color ours)> Hud = new Dictionary<string, (Color, Color)>(StringComparer.Ordinal)
         {
-            { "FIRE_BG", (new Color(0.09f, 0.071f, 0.051f, 0.92f), UiColor.WithAlpha(Palette.PageBottom, 0.92f)) },
-            // a round button's disc: the same grey, denser
-            { "BTN_BG", (new Color(0.075f, 0.08f, 0.09f, 0.44f), new Color(0.075f, 0.08f, 0.09f, 0.68f)) },
-            // what is on, chosen or worth a look
-            { "ON_INK", (new Color(0.996f, 0.886f, 0.475f), Palette.AccentLine) },
-            { "GOLD", (new Color(1f, 0.8f, 0.26f), Palette.AccentLine) },
-            { "YELLOW", (new Color(1f, 0.82f, 0.22f), Palette.AccentLine) },
+            // the round buttons' discs: black, and as dense as they have to be in linear light to look as dark as his
+            { "FIRE_BG", (new Color(0.09f, 0.071f, 0.051f, 0.92f), new Color(0f, 0f, 0f, 0.87f)) },
+            { "BTN_BG", (new Color(0.075f, 0.08f, 0.09f, 0.44f), new Color(0f, 0f, 0f, 0.58f)) },
+            { "SMALL_BG", (new Color(0.06f, 0.065f, 0.075f, 0.46f), new Color(0f, 0f, 0f, 0.58f)) },
             // danger and warnings
             { "RED", (new Color(0.93f, 0.2f, 0.18f), Palette.Danger) },
             { "DMG_HEAD", (new Color(0.898f, 0.224f, 0.208f), Palette.Danger) },
@@ -158,25 +155,22 @@ namespace WolfArena.UI.Tests
             return golden;
         }
 
-        /// <summary>The round buttons of a golden picture (drawn with HudDraw.Button's own fill at full opacity) on today's darker
-        /// disc: both layers of the first game's BTN_BG (HudDraw.TwoToneAlphas) become those of ours. Changes `golden`.</summary>
-        public static void Discs(object golden)
+        /// <summary>The round buttons of a golden picture (drawn with HudDraw.Button's own fill) on today's one flat disc: of the two layers of
+        /// the first game's BTN_BG (HudDraw.TwoToneAlphas) the outer one becomes ours, the inner one goes. Changes `calls`.</summary>
+        public static void Discs(List<object> calls)
         {
-            if (golden is Dictionary<string, object> d)
-                foreach (var v in d.Values) Discs(v);
-            else if (golden is List<object> l)
+            (Color his, Color ours) = Hud["BTN_BG"];
+            Vector2 was = HudDraw.TwoToneAlphas(his.a);
+            for (int i = calls.Count - 1; i >= 0; i--)
             {
-                (Color his, Color ours) = Hud["BTN_BG"];
-                if (l.Count == 4 && l[0] is double r && l[1] is double g && l[2] is double b && l[3] is double a)
-                {
-                    if (Mathf.Abs((float)r - his.r) > EPS || Mathf.Abs((float)g - his.g) > EPS || Mathf.Abs((float)b - his.b) > EPS)
-                        return;
-                    Vector2 was = HudDraw.TwoToneAlphas(his.a), now = HudDraw.TwoToneAlphas(ours.a);
-                    if (Mathf.Abs((float)a - was.x) < 0.002f) Set(l, UiColor.WithAlpha(ours, now.x));
-                    else if (Mathf.Abs((float)a - was.y) < 0.002f) Set(l, UiColor.WithAlpha(ours, now.y));
-                }
-                else
-                    foreach (var v in l) Discs(v);
+                var c = (Dictionary<string, object>)calls[i];
+                if ((string)c["op"] != "draw_circle")
+                    continue;
+                var l = (List<object>)c["color"];
+                if (Mathf.Abs((float)(double)l[0] - his.r) > EPS || Mathf.Abs((float)(double)l[1] - his.g) > EPS || Mathf.Abs((float)(double)l[2] - his.b) > EPS)
+                    continue;
+                if (Mathf.Abs((float)(double)l[3] - was.y) < 0.002f) calls.RemoveAt(i);
+                else if (Mathf.Abs((float)(double)l[3] - was.x) < 0.002f) Set(l, ours);
             }
         }
 

@@ -267,9 +267,6 @@ namespace WolfArena.UI.Hud
                         break;
                 }
             }
-            if (ItemInHand && (Reaches(r, ItemCenter(ITEM_USE, vs), HudLayout.Radius(W("sprint"), vs))
-                || Reaches(r, ItemCenter(ITEM_AWAY, vs), HudLayout.Radius(W("sprint"), vs))))
-                return false;
             IReadOnlyList<HudNet.NetButton> talk = netLayer?.ButtonCenters();
             for (int i = 0; talk != null && i < talk.Count; i++)
                 if (Reaches(r, G(talk[i].C), netLayer.Radius(talk[i].Id)))

@@ -61,11 +61,12 @@ NEW IN UNITY, no Godot source (the game's own look): THE SCORE STRIP
   Tests: Tests/UI.Hud/HudInfoTests.cs (TheScoreStripIsOneStraightDarkPlateAtTheTop and the seven after it),
   Tests/UI/Canvas/HudDrawTests.cs (ADropStandsOnItsBellyAndItsWaterStandsLevel).
 NEW IN UNITY, no Godot source (the game's own look): THE FIRE SIGN
-  The fire button is a dark disc in one solid teal ring, 7.5 % of its radius wide (HudDraw.FireFrame, FIRE_RING): no
-  dots round it, no ticks. The sign on it is a muzzle flash of six uneven points with a dark gap and a bright core
-  (Resources/Art/Hud/v_fire.png, painted by Tools/look/make_look.py, part "fire"), drawn at 0.64 of the button (0.54
-  before). FIRE_BG is the pages' lower ink. Place, size and touch of every button are as they were.
-  Tests: Tests/UI/Canvas/HudDrawTests.cs (TheFireSignIsOneSolidTealRing, TheFireSignIsAFlashOfSixPoints),
+  The fire button is a black disc (.87 in linear light: half of the floor's brightness is left) in a dark band out to 1.22 of
+  its radius (alpha .43; Godot .16), a thin pale ring (1.5 of 720, thicker in the upper left and the lower right quarter), its four
+  ticks and Godot's dots at 1.42 (HudDraw.FireFrame, FIRE_LINE). The sign on it is a rifle round that points to the upper left with
+  a pale spark on each side of its foot (Resources/Art/Hud/v_fire.png, painted by Tools/look/make_look.py, part "fire"), drawn
+  at 0.72 of the button (Godot 0.54).
+  Tests: Tests/UI/Canvas/HudDrawTests.cs (EveryCaseDrawsAsGodotDraws, OurFire; TheFireSignIsARoundWithTwoPaleSparks),
   Tests/UI/UiArtTests.cs (Differ).
 NEW IN UNITY, no Godot source (the game's own look): THE FOUR MEMBERS
   One set of four colours for a team's members, in the lobby's row and in the match alike (Core.Rules/LineupRules.cs
@@ -76,8 +77,8 @@ NEW IN UNITY, no Godot source (the game's own look): THE FOUR MEMBERS
   Tests: Tests/Core.Rules/LineupRulesTests.cs (TheFourMembersHaveOurFourColours), Tests/UI.Hud/HudTeamTests.cs
   (TheFourMembersAreToldApartAndRead, ATeammatesNumberReadsOnHisDotOnTheMinimap).
 NEW IN UNITY, no Godot source (the game's own look): THE MATCH SCREEN'S MARKS
-  HudDraw's colours (their names stay): what is on or chosen, in place of three yellows -> light teal 3FE0C5 (GOLD,
-  YELLOW, ON_INK); danger, a headshot's number and the last seconds -> E8452C (RED, DMG_HEAD); a headshot's line in
+  HudDraw's colours (their names stay): what is on or chosen is yellow as in the Godot game (GOLD, YELLOW, ON_INK);
+  danger, a headshot's number and the last seconds -> E8452C (RED, DMG_HEAD); a headshot's line in
   the list of eliminations -> FF7D66 (FEED_HEAD; the marks of a hit: cross.txt); the panel of the gun in hand (HUD.Draw.cs): a tick for each
   round along its foot, for every two over 30 (Godot: one bar), marigold in the last quarter of the magazine (Godot: orange from half of it),
   the bag's rounds in old cream CFC4AB under the gun's own (Godot: "/180" beside them), RELOADING in marigold and EMPTY in vermilion only while
@@ -89,36 +90,43 @@ NEW IN UNITY, no Godot source (the game's own look): THE MATCH SCREEN'S MARKS
   The pick between two rounds, its cards, SELECT and the scoreboard are the menus' plates with the house cut and without
   corner brackets or shine (HudPanels.cs); SELECT is teal with ink on it; the chosen card has a teal line and tick. The
   scoreboard says ROUND n and FIRST TO n and how it is closed (TAP THE SCORE TO CLOSE).
-  THE BOTTOM ROW READS ON A PALE FLOOR. A round button's disc .44 -> .68 (HudDraw.BTN_BG: in linear light a white glyph
-  has 5 : 1 on the hall's palest floor); the helmet's and the vest's sign without discs of their own, in cream, 24 of 720
-  high and level with the health line, on ONE dark plate with it, their level two strokes in a lighter teal (HUD.Info.cs
-  ARMOR_*); the rounds, the reserve and the tiles' rounds in the number face itself, 0.56 -> 0.52 of the panel (its light
-  cut is the clock's alone); the medkit's arc green and 4 of 960 wide from half the health down, while a kit is left and
-  none is in use (HUD.KitInvites): it stands still.
+  THE ROUND BUTTONS ARE DARK GLASS WITH A WHITE SIGN. One flat black disc, .58 (HudDraw.BTN_BG, SMALL_BG; Godot two grey ones of
+  .44): in linear light three quarters of the floor's brightness are left, and the sign has 4.5 : 1 on the hall's palest floor; a
+  hairline at its edge and nothing round it. Under the thumb, for 0.1 s at least (HUD.Touch.cs PRESS_T), and while a button is on (a
+  crouch, lying, the scope, an item in hand, RUN by itself, JUMP from the take-off to the landing) its sign is yellow (ON_INK) at its
+  own size; the disc, its rings and its count stay as they are (Godot: a darker disc and a smaller sign). A press that does nothing
+  is not answered. Nothing to do now: the sign at 0.3 of its white (HUD.OFF_GLYPH; Godot .38); none left: that and a red 0. A medkit's
+  and a frag's button: a faint ring at its edge with the left 82 degrees of it bright (HudDraw.ItemArc; Godot: a green or a white
+  arc); the wall's and the chat's mark: a second, darker disc of .78 inside the first and four small marks between the two
+  (HudDraw.TwoDiscs, INNER).
+  THE HEALTH LINE'S SIGNS: the helmet's and the vest's sign without discs of their own, in cream, 24 of 720 high and level with
+  the health line, on ONE dark plate with it, their level two strokes in a lighter teal (HUD.Info.cs ARMOR_*); the rounds, the
+  reserve and the tiles' rounds in the number face itself, 0.56 -> 0.52 of the panel (its light cut is the clock's alone).
   THE FEED IS READ AT A GLANCE. A team's line stays 3.5 s (before 6), what I did myself and who beat me 5 s (HUD.FEED_LIFE,
   FEED_LIFE_MINE); a line about my own kill has a teal bar at the left end of its plate (HUD.Info.cs FEED_MINE).
-  THE STICK SAYS HOW FAR IT IS PUSHED. Held, its thumb is cream and goes out to the ring itself (before .62 of the way, grey),
-  on ink, with a dark spot at the middle (HUD.Draw.cs STICK_*); at rest it is as it was, and what it does is as it was. The
+  THE STICK IS NEARLY AWAY AT REST. Then its ground is black at .22 (.55 while a thumb holds it, with a ring of dots inside the
+  line), its thumb light grey, .29 of the ring's radius (HUD.Draw.cs STICK_*); held, the thumb goes out to the line itself (Godot .62
+  of the way), and an arc outside the line at the thumb's side says that he runs by it. What the stick does is as it was. The
   medkit's place .1832 -> .27: right of the stick, where a thumb at full push does not touch it; a saved layout in which it was
   never moved follows (HudLayout.cs MOVED).
-  A wall or a frag in hand: RUN's place holds a button that throws it when it is let go and beside it, 140 of 960 towards the
-  middle, an X that takes it back (cream strokes of 8 on the buttons' disc, a vermilion ring of 3); both follow RUN. SCOPE is not
-  there while there is nothing to look through, the fists out or an item in hand (it was a paler button that did nothing). The
+  A wall or a frag in hand: its sign is yellow, FIRE throws it when it is let go, and a tap on the gun's panel takes it back
+  (HUD.Touch.cs WEAPONS_MAIN; Godot: a second tap on its button); RUN and the rest stay where they are. SCOPE is not there while there
+  is nothing to look through, the fists out or an item in hand (it was a paler button that did nothing). The
   frag's way was white dots from .45 up without an edge: marigold 6, .8 up, on ink 8; the ring where it lands white-red ->
   vermilion 5 on ink; on level ground a ring of 3 at .35 as far as the blast reaches, GrenadeRules.RADIUS (HUD.Info.cs
-  DrawItemAim, HUD.Draw.cs DrawItemButtons, HUD.Touch.cs ITEM_USE, ITEM_AWAY).
-  Tests: Tests/UI/Canvas/HudDrawTests.cs (TheMatchScreensMarksKeepClearOfGoldAndRead), Tests/UI.Hud/HudPanelsTests.cs
+  DrawItemAim).
+  Tests: Tests/UI/Canvas/HudDrawTests.cs (TheMatchScreensMarksAreYellowAndRead), Tests/UI.Hud/HudPanelsTests.cs
   (ThePickIsMadeOfTheMenusPlates, TheScoreboardSaysWhatTheRoundsAreFor), Tests/UI.Hud/HudInfoTests.cs
   (AHeadshotIsToldFromABodyHitAndFromAKill, TheHelmetTheVestAndTheHealthLineStandOnDarkPlates,
-  TheMedkitInvitesFromHalfTheHealthDown, TheRoundsAreInTheStrongNumberFace), HudDrawTests.cs
+  TheRoundsAreInTheStrongNumberFace), the buttons: Tests/UI.Hud/HudButtonsTests.cs, HudDrawTests.cs
   (ARoundButtonReadsOnThePalestFloor), Tests/UI/ModeHelpTests.cs; the feed: HudInfoTests.cs
   (TheVerbOfALineStandsOutAndMyOwnLinesHaveATealBar), HudTeamTests.cs (MyOwnLinesOfTheFeedStayLonger); the stick and the
   medkit: HudInfoTests.cs
-  (TheSticksThumbGoesToTheRingAndTurnsCream), Tests/Save/HudLayoutTests.cs (TheMedkitKeepsClearOfTheStick,
+  (TheStickIsFaintAtRestAndItsThumbGoesToTheLine), Tests/Save/HudLayoutTests.cs (TheMedkitKeepsClearOfTheStick,
   AMedkitAtItsOldPlaceTakesTheNewOne; HisPlaces: the goldens are held with the first game's place); an item in hand:
-  HudTouchTests.cs (AnItemInHandHasAThrowButtonAndAnXInRunsPlace, TheXTakesTheItemBackAndTheLeftButtonThrowsIt,
+  HudTouchTests.cs (AnItemInHandIsThrownWithFireAndPutBackAtTheGun,
   ScopeGoesWithTheFistsOutAndWithAnItemInHand), HudInfoTests.cs (AFragsWayReadsOnAPaleFloorAndShowsHowFarItReaches,
-  TheXBesideTheLeftThrowButtonIsCreamOnADarkDiscWithAVermilionRing), MatchControlsTests.cs and PlayerItemsTests.cs
+  AnItemInHandBringsNoButtonOfItsOwn), MatchControlsTests.cs and PlayerItemsTests.cs
   (AnItemPutAwayWhileFireIsHeldIsNotThrown).
 NEW IN UNITY, no Godot source (the game's own look): THE WARDROBE'S STRIP
   The strip under WARDROBE's items is a card of the kit over the page's ink (WardrobeRules.cs INFO_HEAD .05 .42 .48 ->
