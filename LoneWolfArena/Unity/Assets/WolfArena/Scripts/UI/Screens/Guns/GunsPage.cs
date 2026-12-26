@@ -272,7 +272,7 @@ namespace WolfArena.UI
 
         static void DrawOwnCorner(ICanvas2D ci)
         {
-            ci.DrawColoredPolygon(corner, UiKit.ACCENT_LINE);
+            ci.DrawColoredPolygon(corner, UiKit.ACCENT_FILL);
             LobbyPlate.DrawTick(ci, new Vector2(12.5f, 12.5f), 13f, UiKit.ON_ACCENT, tick);
         }
 
