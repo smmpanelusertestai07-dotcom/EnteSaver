@@ -45,9 +45,17 @@ namespace WolfArena.UI.Tests
             public float Descent(string kind, int size) => 0.25f * size;
         }
 
-        static List<CanvasCall> Drawn(LobbyTonight line)
+        // the game's own fonts
+        sealed class OwnLetters : ITextMetrics
         {
-            var ci = new RecordingCanvas(new PlainMetrics()) { Size = new Vector2(LobbyTonight.W, LobbyTonight.H) };
+            public float StringWidth(string kind, string text, int size) => UiKit.StringWidth(kind, text, size);
+            public float Ascent(string kind, int size) => 0.95f * size;
+            public float Descent(string kind, int size) => 0.25f * size;
+        }
+
+        static List<CanvasCall> Drawn(LobbyTonight line, ITextMetrics ruler = null)
+        {
+            var ci = new RecordingCanvas(ruler ?? new PlainMetrics()) { Size = new Vector2(LobbyTonight.W, LobbyTonight.H) };
             line.Tile.Q<Canvas2D>().DrawTo(ci);
             return ci.Calls;
         }
@@ -71,6 +79,34 @@ namespace WolfArena.UI.Tests
             string words = Words(Line(Make()));
             Assert.That(words, Does.StartWith("TONIGHT 8:00 PM | 50 COINS | YOU'RE IN | THE LAST NIGHT"));
             Assert.That(words, Does.EndWith("..."));
+        }
+
+        /// A name too long for its room is one size smaller before it loses a letter, and it never comes nearer than 10 to what is said beside
+        /// it: with a ruler of equal letters and with the game's own.
+        [Test]
+        public void ANameKeepsItsLettersAsLongAsTheyFitAndStaysClearOfTheNumber([Values(false, true)] bool ownLetters)
+        {
+            ITextMetrics ruler = ownLetters ? (ITextMetrics)new OwnLetters() : new PlainMetrics();
+            int whole = 0, smaller = 0, cut = 0;
+            for (int n = 1; n <= 24; n++)
+            {
+                CupBar.ResetForTests();
+                string name = "THE LAST MOON OF THE YEAR".Substring(0, n).Trim();
+                Said(Cup(name, 3, CupsRules.IN, 50));
+                List<CanvasCall> said = Drawn(Line(Make()), ruler).Where(c => c.Op == "draw_string").ToList();
+                CanvasCall how = said[2], shown = said[3];
+                string text = (string)shown["text"];
+                int size = Convert.ToInt32(shown["font_size"]);
+                double free = LobbyTonight.W - 26.0 - ruler.StringWidth("heavy", (string)how["text"], 17) - 10.0;
+                Assert.That(ruler.StringWidth("bold", text, size), Is.LessThanOrEqualTo(free + 0.01), text + " is clear of " + how["text"]);
+                Assert.That(size, Is.EqualTo(ruler.StringWidth("bold", name, 18) <= free ? 18 : 17), text);
+                Assert.That(text == name, Is.EqualTo(ruler.StringWidth("bold", name, 17) <= free), text);
+                if (text != name) cut++;
+                else if (size == 18) whole++;
+                else smaller++;
+            }
+            Assert.That(whole, Is.GreaterThanOrEqualTo("SUNDAY LEAGUE".Length), "most names are whole and large");
+            Assert.That(smaller + cut, Is.GreaterThan(0), "and the longest are not");
         }
 
         [Test]

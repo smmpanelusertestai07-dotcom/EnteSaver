@@ -15,7 +15,8 @@ namespace WolfArena.UI
         public const float X = LobbyToday.X, Y = LobbyToday.Y + LobbyToday.H + 4f, W = LobbyToday.W, H = 56f;
         public const int FOLLOW_MS = 1000;
         public const long OLD_MS = 600000;
-        const float PAD = 13f, EDGE = 3f;
+        const float PAD = 13f, EDGE = 3f, APART = 10f;
+        const int NAME_FS = 18, NAME_FS_LEAST = 17;
 
         readonly Lobby lobby;
         CupCard cup;
@@ -93,16 +94,19 @@ namespace WolfArena.UI
             HudDraw.Text(ci, when, new Vector2(PAD, 18f), 17, UiKit.GOLD, 0, 0, "heavy");
             HudDraw.Text(ci, price, new Vector2(W - PAD, 18f), 17, UiKit.TEXT, 2, 0, "heavy");
             double right = HudDraw.Text(ci, how, new Vector2(W - PAD, 40f), 17, UiKit.ACCENT_LINE, 2, 0, "heavy");
-            HudDraw.Text(ci, Short(ci, cup.Name, W - 2.0 * PAD - right - 8.0), new Vector2(PAD, 40f), 18, UiKit.TEXT, 0, 0, "bold");
+            // (a name too long for its room is one size smaller first, and only then cut)
+            double room = W - 2.0 * PAD - right - APART;
+            int size = HudDraw.TextWidth(ci, cup.Name, NAME_FS) <= room ? NAME_FS : NAME_FS_LEAST;
+            HudDraw.Text(ci, Short(ci, cup.Name, size, room), new Vector2(PAD, 40f), size, UiKit.TEXT, 0, 0, "bold");
         }
 
         // (a cup's name has at most 24 letters; one made by hand may need a cut)
-        static string Short(ICanvas2D ci, string t, double room)
+        static string Short(ICanvas2D ci, string t, int size, double room)
         {
-            if (HudDraw.TextWidth(ci, t, 18) <= room)
+            if (HudDraw.TextWidth(ci, t, size) <= room)
                 return t;
             int n = t.Length;
-            while (n > 1 && HudDraw.TextWidth(ci, t.Substring(0, n) + "...", 18) > room)
+            while (n > 1 && HudDraw.TextWidth(ci, t.Substring(0, n) + "...", size) > room)
                 n--;
             return t.Substring(0, n).TrimEnd() + "...";
         }
