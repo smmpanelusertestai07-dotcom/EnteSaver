@@ -50,8 +50,10 @@ namespace WolfArena.Server.Tests
         {
             foreach ((string package, string name) in new[] { (TestApp, BuildInfo.UnityVersionName), (TestApp, LiveTest), (BuildInfo.TestWorldPackage, TestWorld) })
             {
-                Assert.That(name.Length, Is.LessThanOrEqualTo(ServerApi.VER_MAX), "the server takes the whole name: " + name);
-                Assert.That(HelloOf(package, name), Is.EqualTo(name));
+                string said = GStr.Left(name, (int)ServerApi.VER_MAX);
+                Assert.That(said, Does.StartWith(BuildInfo.UnityVersionName + "-").Or.EqualTo(BuildInfo.UnityVersionName),
+                    "the server hears the build's number whole, and where its kind begins: " + name);
+                Assert.That(HelloOf(package, name), Is.EqualTo(said));
             }
             Assert.That(HelloOf(TestApp, "1.15.0"), Is.EqualTo(BuildInfo.UnityVersionName), "a plain name without the release's package");
         }

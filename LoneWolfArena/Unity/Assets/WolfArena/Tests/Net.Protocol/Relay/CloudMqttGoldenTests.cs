@@ -339,19 +339,27 @@ namespace WolfArena.Net.Protocol.Tests.Relay
 
         // ---------------------------------------------------------------- NetPing
 
+        static string Le(GColor col)
+        {
+            var b = new byte[16];
+            BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(0), BitConverter.SingleToInt32Bits(col.r));
+            BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(4), BitConverter.SingleToInt32Bits(col.g));
+            BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(8), BitConverter.SingleToInt32Bits(col.b));
+            BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(12), BitConverter.SingleToInt32Bits(col.a));
+            return Hex(b);
+        }
+
         [Test]
         public void NetPingIsGodots()
         {
+            // (where the first game turned yellow and red, this one takes the two tones of its own table of colours: Tones)
+            const string YELLOW = "0000803fcdcc4c3fcdcc4c3e0000803f", RED = "3333733f9a99993e8fc2753e0000803f";
             foreach (GoldenLine k in RelayGolden.MqttCases("net_ping"))
             {
                 long ms = RelayGolden.Long(k, "ms");
-                GColor col = NetPing.Color(ms);
-                var b = new byte[16];
-                BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(0), BitConverter.SingleToInt32Bits(col.r));
-                BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(4), BitConverter.SingleToInt32Bits(col.g));
-                BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(8), BitConverter.SingleToInt32Bits(col.b));
-                BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(12), BitConverter.SingleToInt32Bits(col.a));
-                Assert.That(Hex(b), Is.EqualTo(k.Get("color_le")), "color(" + ms + ")");
+                string godots = k.Get("color_le");
+                string ours = godots == YELLOW ? Le(NetPing.YELLOW) : godots == RED ? Le(NetPing.RED) : godots;
+                Assert.That(Le(NetPing.Color(ms)), Is.EqualTo(ours), "color(" + ms + ")");
                 Assert.That(NetPing.Bars(ms), Is.EqualTo(RelayGolden.Long(k, "bars")), "bars(" + ms + ")");
                 Assert.That(NetPing.Label(ms), Is.EqualTo(k.Get("label")), "label(" + ms + ")");
             }

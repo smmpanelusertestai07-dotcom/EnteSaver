@@ -1467,8 +1467,14 @@ why = a folder on our own machines, and the test world's names in our own accoun
 [our own machine's tag at the cloud company]
 do = KEEP
 files = server/house/**
-what = (?<![A-Za-z0-9-])wolf-house(?![A-Za-z0-9-])
+what = (?<![A-Za-z0-9-])wolf-house(?:-hours)?(?![A-Za-z0-9-])
 why = the tag by which aws.sh finds what it made in our own account, and nothing else; a machine made before the new name must be found after it
+
+[house: the folder of the pasted line]
+do = KEEP
+files = server/house/HOUSE.txt
+what = (?:rm -rf|git init -q|cd) wolf(?=;)
+why = the line the owner pastes at AWS makes a folder of this name there and throws it away the next time: nobody but he sees it
 
 [scripts: a folder in a path]
 do = KEEP
