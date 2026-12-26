@@ -1203,11 +1203,15 @@ func _puppet_on_slope() -> void:
 ## is a round trip of 500, taken to be 250 each way); and from rest a step apart, both at once.
 func _two_phones() -> void:
 	for sprint: bool in [false, true]:
-		# (750 ms is the longest trip with which each phone sees the other start before they meet
-		# from 10 m apart at a sprint of 5.5 m/s: a faster sprint starts as much further off)
 		var off := SEEN_START * maxf(1.0, Fighter.SPRINT_SPEED / 5.5) if sprint else SEEN_START
+		# (750 ms is the longest trip with which each phone sees the other start before they meet
+		# from 10 m apart at 5.5 m/s: a faster run starts as much further off, by the speed the two
+		# really have, the gun in their hands with it. By the sprint alone, the first gun, a
+		# twentieth faster than it, had them meet before the start was seen. The shorter trips are
+		# seen in time from `off` with any gun)
+		var seen := SEEN_START * maxf(1.0, _ahead_speed(sprint) / 5.5)
 		for lat: int in [0, 100, 250, 500, 750]:
-			await _head_on(lat, sprint, lat, -1, off)
+			await _head_on(lat, sprint, lat, -1, seen if lat == 750 else off)
 		# The longest trip arena.ahead_trip takes (AHEAD_TRIP_MAX_S, half a measured round trip of 2 s),
 		# from far enough apart that each phone sees the other start before they meet (from 10 m they
 		# would not: a blind start). Its newest state carried on that long and the margin must fit in
@@ -1304,6 +1308,17 @@ func _head_on(lat: int, sprint: bool, trip: int, lat_b := -1, apart0 := SEEN_STA
 	pup_a.queue_free()
 	pup_b.queue_free()
 	await _tick(3)
+
+
+## How fast the player goes straight ahead with what he has in hand, sprinting or not, by the fighters'
+## own rule (the other phone's player has the same gun).
+func _ahead_speed(sprint: bool) -> float:
+	p.move_dir = Vector2(0, 1)
+	p.sprinting = sprint
+	var v := p.move_speed()
+	p.move_dir = Vector2.ZERO
+	p.sprinting = false
+	return v
 
 
 func _tick_puppet(nm: String, local: Vector3, trip: int) -> TickPuppet:

@@ -208,8 +208,8 @@ const SIDEARM := "sidearm"
 ## SWITCH's order through the kit: the gun, the sidearm, the fists, and round again.
 const CYCLE := [GUN, SIDE, FISTS]
 
-## Movement speed with a weapon in hand, x the fighter's base speeds (Fighter.RUN_SPEED etc., which
-## are the M4A1's speeds). Every gun has its own (`move`, from the armoury's movement bar:
+## Movement speed with a weapon in hand, x the fighter's base speeds (Fighter.RUN_SPEED etc., a
+## rifle's of `move` 1.0). Every gun has its own (`move`, from the armoury's movement bar:
 ## stat_bars' MOVEMENT SPEED scale; the SMGs, the armoury's fastest, at GUN_MOVE_MAX, the pistols
 ## next), capped at GUN_MOVE_MAX (the SMGs' 1.16): nobody runs faster with
 ## a gun in his hands, and the fists stay clearly the
