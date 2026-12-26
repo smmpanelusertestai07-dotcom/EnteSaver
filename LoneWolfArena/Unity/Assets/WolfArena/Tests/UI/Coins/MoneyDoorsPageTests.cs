@@ -290,7 +290,7 @@ namespace WolfArena.UI.Tests
             api.FetchMe();
             Assert.That((api.Closed, api.AccountBlocked), Is.EqualTo((true, false)));
             Assert.That(LobbyWallets.NoticeNow(), Is.EqualTo(("moved", "COINS MOVED TO ANOTHER PHONE. NOT YOU? OPEN COINS")));
-            Assert.That(UiKit.StringWidth("bold", LobbyWallets.MOVED_LINE, 15), Is.LessThan(LobbyRules.NOTICE_W - 42f), "whole in the line");
+            Assert.That(UiKit.StringWidth("semi", LobbyWallets.MOVED_LINE, 17), Is.LessThan(1.8f * (LobbyPlaces.MODE_W - 54f)), "whole in its two lines");
             UiButton line = LobbyWallets.NoticeLine(new Lobby());
             Assert.That(UiLayout.IsVisible(line), Is.True);
             line.EmitPressed();

@@ -37,12 +37,16 @@ namespace WolfArena.UI.Tests
         };
 
         /// <summary>The constants no Unity code keeps yet, and whose they are.</summary>
+        const string PLACES = "LobbyPlaces.cs: the page's own places";
+
         static readonly Dictionary<string, string> NOT_HERE = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "LINEUP_TOP", LINEUP }, { "MEMBER_SCALE", LINEUP }, { "MEMBER_SPOTS", LINEUP }, { "MEMBER_YAWS", LINEUP },
             { "MEMBER_COLORS", LINEUP }, { "HERO_RING", LINEUP }, { "PLATFORM_R", LINEUP }, { "PLATFORM_R_MEMBER", LINEUP },
             { "HERO_X_GROUP", LINEUP }, { "CAM_GROUP_DIST", LINEUP }, { "CAM_GROUP_Y", LINEUP }, { "CAM_GROUP_LOOK_Y", LINEUP },
             { "CAM_GROUP_ASPECT", LINEUP }, { "MEMBER_LIGHT_BIT", LINEUP }, { "MEMBER_LIGHT", LINEUP },
+            // not as Godot (Tools/ported_from/ui3.txt, THE LOBBY'S PAGE): the player's strip is shorter, the notice stands over the mode's card
+            { "BAR_X", PLACES }, { "NOTICE_W", PLACES }, { "NOTICE_STRIP_Y", PLACES }, { "NOTICE_STRIP_H", PLACES },
             { "CHAT_W", CHAT_STRIP }, { "VOICE_PLACE_LEFT", CHAT_STRIP }, { "SOLO_PILL_GAP", CHAT_STRIP },
         };
 
@@ -52,7 +56,7 @@ namespace WolfArena.UI.Tests
             { LOBBY, new[] { "HERO_X", "WARD_X", "CARD_ICON_W", "MODE_ART", "GATE_REASONS", "MODE_CARD_DIM" } },
             { DIALOGS, new[] { "PAGE_TAB_W", "MODE_ORDER", "MODE_WAYS", "ARENA", "WAY_SIZE", "TILE_H", "LEVEL_TILE_H" } },
             { COINS, new[] {
-                "PILL_W", "PILL_GAP", "BAR_X", "BAR_W", "NOTICE_W", "NOTICE_STRIP_Y", "NOTICE_STRIP_H", "ONLINE_ROUTES",
+                "PILL_W", "PILL_GAP", "BAR_W", "ONLINE_ROUTES",
                 "COIN_DARK", "GEM_BIG_FILL", "GEM_SMALL_FILL", "GEM_BLUE", "GEM_EDGE", "GEM_PLATE", "COIN_PLATE", "GREEN",
                 "SHINE_S", "SHINE_LEN", "MINI_BODY_COL", "MINI_CROWN_COL", "MINI_MID_COL", "BURST_S", "PLUS_FROM",
                 "PLUS_FALL", "PLUS_HALF", "SCROLL_GAP", "OFF_BOTH", "TX_CHIPS", "TX_REASON_LINES", "WITHDRAW_FORM_W",
@@ -161,9 +165,8 @@ namespace WolfArena.UI.Tests
         {
             Same(Lobby.HERO_X, LOBBY, "HERO_X", "Lobby.HERO_X");
             Same(WardrobeRules.WARD_X, LOBBY, "WARD_X", "WardrobeRules.WARD_X");
-            // not as Godot (Tools/ported_from/look.txt, THE LOBBY'S FOOT): the team's figure stands in the joined bar, a finger wide
             Assert.That(Num(LOBBY, "CARD_ICON_W"), Is.EqualTo(74.0), "the card it had");
-            Assert.That(Lobby.TEAM_ICON_W, Is.EqualTo(UiKit.TOUCH_MIN));
+            Assert.That(LobbyPlaces.FIGURE_W, Is.GreaterThanOrEqualTo(UiKit.TOUCH_MIN), "the team's figure on the mode's card: a finger wide");
             Same(LobbyRules.MODE_CARD_DIM, LOBBY, "MODE_CARD_DIM", "LobbyRules.MODE_CARD_DIM");
 
             // MODE_ART: {mode: [the picture's file in assets/ui, the part of it shown (a Rect2)]}
@@ -220,11 +223,7 @@ namespace WolfArena.UI.Tests
         {
             Same(LobbyRules.PILL_W, COINS, "PILL_W", "LobbyRules.PILL_W");
             Same(LobbyRules.PILL_GAP, COINS, "PILL_GAP", "LobbyRules.PILL_GAP");
-            Same(LobbyRules.BAR_X, COINS, "BAR_X", "LobbyRules.BAR_X");
             Same(LobbyRules.BAR_W, COINS, "BAR_W", "LobbyRules.BAR_W");
-            Same(LobbyRules.NOTICE_W, COINS, "NOTICE_W", "LobbyRules.NOTICE_W");
-            Same(LobbyRules.NOTICE_STRIP_Y, COINS, "NOTICE_STRIP_Y", "LobbyRules.NOTICE_STRIP_Y");
-            Same(LobbyRules.NOTICE_STRIP_H, COINS, "NOTICE_STRIP_H", "LobbyRules.NOTICE_STRIP_H");
             Same(LobbyRules.ONLINE_ROUTES, COINS, "ONLINE_ROUTES", "LobbyRules.ONLINE_ROUTES");
 
             // the wallet pills' and the coins pages' colours, in every class that keeps a copy

@@ -794,55 +794,6 @@ namespace WolfArena.UI.Tests
             Assert.That(card.Q("MatchLogo"), Is.Not.Null, "the logo top right");
         }
 
-        /// <summary>A held card loads from its first moment and takes the touches; its picture comes later. The long frame that makes the graphics
-        /// programs waits for the picture.</summary>
-        [Test]
-        public void AHeldCardLoadsAtOnceAndIsSeenLater()
-        {
-            var host = new VisualElement { name = "Lobby" };
-            Func<bool, bool> was = Loading.ArenaPrepared;
-            try
-            {
-                int programs = 0;
-                double now = 0.0, asked = -1.0;
-                Loading.ArenaPrepared = start =>
-                {
-                    if (start && programs++ == 0)
-                        asked = now;
-                    return true;
-                };
-                var card = Loading.StartMatch(host, new Vector2(1280f, 720f));
-                card.HoldPicture(0.45);
-                Assert.That((card.Held, card.pickingMode), Is.EqualTo((true, PickingMode.Position)));
-                Assert.That(card.childCount, Is.GreaterThan(3));
-                foreach (var part in card.Children())
-                    Assert.That(part.style.visibility.value, Is.EqualTo(Visibility.Hidden), part.name);
-                int calls = flow.Calls.Count;
-                double seen = -1.0, left = -1.0;
-                while (now < 2.0)
-                {
-                    now += 0.02;
-                    card.Process(0.02);
-                    if (seen < 0.0 && !card.Held)
-                        seen = now;
-                    if (left < 0.0 && flow.Calls.Count > calls)
-                        left = now;
-                }
-                Assert.That(seen, Is.EqualTo(0.46).Within(0.021));
-                foreach (var part in card.Children())
-                    Assert.That(part.style.visibility.keyword, Is.EqualTo(StyleKeyword.Null), part.name);
-                Assert.That(asked, Is.GreaterThanOrEqualTo(seen), "the programs after it");
-                Assert.That(left, Is.EqualTo(Loading.MATCH_MIN_S).Within(0.021), "no later than a card that is seen at once");
-                var plain = Loading.StartMatch(host, new Vector2(1280f, 720f));
-                plain.HoldPicture(0.0);
-                Assert.That(plain.Held, Is.False);
-            }
-            finally
-            {
-                Loading.ArenaPrepared = was;
-            }
-        }
-
         /// <summary>The page is read from the lower left: the arena's name, the match's card, the percent over the water, all on one
         /// edge; the topic's title and drawing above and beside them, the tip under the drawing. Nothing lies on anything else,
         /// every word of every drawing stands on the page and every tip fits its one line.</summary>

@@ -256,8 +256,6 @@ namespace WolfArena.App.Tests
             Assert.That(painted, Is.GreaterThanOrEqualTo(3), "three of them have a colour in the rain");
             Assert.That(Hsv(LobbyStage.FLOOR).strong, Is.LessThan(0.15f), "the ground is grey");
             Assert.That(Hsv(LobbyStage.PODIUM_EDGE).strong, Is.LessThan(0.2f), "the podium's edge is quiet");
-            Assert.That(Hsv(LobbyStage.PLUS_COLOR).strong, Is.LessThan(0.2f), "and so is the plus over an empty place");
-            Assert.That(LobbyStage.PLUS_COLOR.a, Is.EqualTo(0.85f));
         }
 
         /// The boxes stand on the ground: under each stack that is not on another lies its own soft shadow, dark up to its foot and

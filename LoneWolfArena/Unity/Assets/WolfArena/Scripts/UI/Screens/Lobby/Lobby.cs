@@ -17,14 +17,14 @@ namespace WolfArena.UI
 {
     /// <summary>
     /// scripts/lobby.gd (main), class Lobby: the main screen's 2D half, built in code by the Lobby scene's entry (App
-    /// LobbyEntry, which also builds the 3D stage with the hero on the podium). Laid out as the Godot lobby: the soft
-    /// vignette; top left the player card (PlayerCard: picture, level, name with the pencil EditName, LV and the XP
-    /// line; a tap opens PROFILE), right of it the wallet bar (WalletBar: COINS and DIAMONDS, LobbyWallets) over the
-    /// server's one-line notice (LobbyNotice), FRIENDS and SETTINGS top right; bottom left the bar WARDROBE | PROFILE.
-    /// The lower right is the game's own (Tools/ported_from/look.txt): one joined bar (FootBar), its left half the chosen
-    /// mode on its map's picture (ModeCard: the mode's name over the arena's, a tap opens the mode page; the team type's
-    /// figure at its end, SizeBoxButton, opens the TEAM box), its right half PLAY (StartButton: dimmed with the reason
-    /// when the choice cannot start, MATCHING during a search, a member's GroupWaitLeader). No logo stands in the
+    /// LobbyEntry, which also builds the 3D stage with the hero on the podium). Its places are LobbyPlaces'
+    /// (Tools/ported_from/ui3.txt): at the top a thin dark strip with the player's picture, level and name (PlayerCard: a tap
+    /// opens PROFILE, where the name is changed) and his COINS and DIAMONDS (WalletBar, LobbyWallets), at its other end the bare
+    /// signs of the friends, the letters, the settings and the line; at the left CUPS and ROOMS (LobbyDoors); bottom left the
+    /// chat strip over the bar WARDROBE | GUNS. At the lower right the chosen mode (ModeCard: the mode's name over the hall's, a
+    /// tap opens the mode page; the team type's figure at its end, SizeBoxButton, opens the TEAM box) stands over PLAY
+    /// (StartButton: dimmed when the choice cannot start, MATCHING during a search, a member's GroupWaitLeader); the server's
+    /// notice (LobbyNotice) lies over the mode's card. No logo stands in the
     /// lobby: the player has read it on the way in. PLAY plays the choice (start_route): TRAINING GROUND
     /// loads the match card at once (SOLO against the bot; DUO / SQUAD with bot teammates against bots), the online
     /// routes go to the online lane's hook (LobbyHooks.Online). Android back closes the top-most layer, else asks

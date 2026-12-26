@@ -94,14 +94,11 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
-        public void TheModeCardsLineIsTheArenaAndTheBotsLevel()
+        public void TheModeCardsLineIsTheArena()
         {
-            Assert.That(LobbyRules.ModeLine("training", 1), Is.EqualTo("Cargo Cage  ·  Bot: Normal"));
-            Assert.That(LobbyRules.ModeLine("training", 0), Is.EqualTo("Cargo Cage  ·  Bot: Easy"));
-            Assert.That(LobbyRules.ModeLine("training", 2), Is.EqualTo("Cargo Cage  ·  Bot: Hard"));
-            Assert.That(LobbyRules.ModeLine("training", 9), Is.EqualTo("Cargo Cage  ·  Bot: Hard"), "clamped");
-            Assert.That(LobbyRules.ModeLine("training", -3), Is.EqualTo("Cargo Cage  ·  Bot: Easy"), "clamped");
-            Assert.That(LobbyRules.ModeLine("lonewolf", 1), Is.EqualTo("Cargo Cage"));
+            Assert.That(LobbyRules.ModeLine("training"), Is.EqualTo("Cargo Cage"));
+            Assert.That(LobbyRules.ModeLine("training", "Coach Shed"), Is.EqualTo("Coach Shed"), "the hall that was picked");
+            Assert.That(LobbyRules.ModeLine("lonewolf", "Coach Shed"), Is.EqualTo("Cargo Cage"));
             Assert.That(LobbyRules.Capitalize("NORMAL"), Is.EqualTo("Normal"));
             Assert.That(LobbyRules.Difficulty(null), Is.EqualTo(1));
             Assert.That(LobbyRules.MODE_ORDER, Is.EqualTo(new[] { "lonewolf", "training" }), "LONE WOLF first");
@@ -133,22 +130,19 @@ namespace WolfArena.UI.Tests
                 Is.EqualTo((false, true, true, true)), "where bots play one picks how good they are");
             Assert.That((LobbyRules.HasHalls("lonewolf"), LobbyRules.HasHalls("bay"), LobbyRules.HasHalls("counter"), LobbyRules.HasHalls("training")),
                 Is.EqualTo((false, false, true, true)), "and where it is played in a hall on this phone, which one");
-            Assert.That(LobbyRules.ModeLine("bay", 0, "Coach Shed"), Is.EqualTo("20 players  ·  Bot: Easy"));
-            Assert.That(LobbyRules.ModeLine("counter", 2, "Coach Shed"), Is.EqualTo("Coach Shed  ·  Bot: Hard"));
+            Assert.That(LobbyRules.ModeLine("bay", "Coach Shed"), Is.EqualTo("20 players"));
+            Assert.That(LobbyRules.ModeLine("counter", "Coach Shed"), Is.EqualTo("Coach Shed"));
             Assert.That(LobbyRules.Picked(null), Is.EqualTo(GameState.DEFAULT_MODE));
             Assert.That(LobbyRules.PickType(null, "bay"), Is.EqualTo("solo"));
             Assert.That(LobbyRules.PickType(null, "counter"), Is.EqualTo("squad"));
         }
 
         [Test]
-        public void TheLobbysFootIsABarAtTheLowerRight()
+        public void TheModeStandsOverPlayAtTheLowerRight()
         {
-            // (parts of the screen: 62 to 98 % of its width, 84 to 96 % of a canvas 720 high)
-            Assert.That(LobbyRules.FOOT_LEFT, Is.EqualTo(0.62f));
-            Assert.That(LobbyRules.FOOT_RIGHT, Is.EqualTo(0.98f));
-            Assert.That((720f - LobbyRules.FOOT_GAP - LobbyRules.FOOT_H) / 720f, Is.EqualTo(0.84f).Within(0.002f));
-            Assert.That((720f - LobbyRules.FOOT_GAP) / 720f, Is.EqualTo(0.96f).Within(0.002f));
-            Assert.That(LobbyRules.FOOT_MODE, Is.InRange(0.5f, 0.6f), "the mode's half and PLAY's");
+            Assert.That(LobbyPlaces.F_MODE, Is.GreaterThan(LobbyPlaces.F_START + LobbyPlaces.START_H), "the mode's card over PLAY");
+            Assert.That(LobbyPlaces.START_H, Is.GreaterThanOrEqualTo(UiKit.TOUCH_MIN));
+            Assert.That(LobbyPlaces.MODE_H, Is.GreaterThanOrEqualTo(UiKit.TOUCH_MIN));
             Assert.That(LobbyRules.PLAY, Is.EqualTo("PLAY"));
         }
 
@@ -219,30 +213,8 @@ namespace WolfArena.UI.Tests
             Assert.That(ServerApi.UPDATE_TITLE, Is.EqualTo("UPDATE NEEDED"));
             Assert.That(ServerApi.CLOSED_TEXT, Is.EqualTo("NOT AVAILABLE RIGHT NOW"), "an online START without the online lane");
             Assert.That(LobbyRules.BAR_W, Is.EqualTo(286f));
-            Assert.That(LobbyRules.NoticeW(null), Is.EqualTo(LobbyRules.NOTICE_W));
-            Assert.That(LobbyRules.NoticeW(new[] { 700f }), Is.EqualTo(700f - 8f - LobbyRules.BAR_X));
-            Assert.That(LobbyRules.NoticeW(new[] { 400f }), Is.EqualTo(LobbyRules.BAR_W), "never narrower than the wallets");
-            Assert.That(LobbyRules.TabShift(1280f, 340f), Is.EqualTo(312f + 286f + 8f - 470f), "16:9: the tab moves right");
+            Assert.That(LobbyRules.TabShift(1280f, 340f), Is.EqualTo(LobbyRules.BAR_X + 286f + 8f - 470f), "16:9: the tab moves right");
             Assert.That(LobbyRules.TabShift(1600f, 340f), Is.EqualTo(0f), "20:9: it clears the wallets where it is");
-        }
-
-        /// <summary>The search tab covers nobody's face: it begins 108 units right of the man, in the line-up too, but never on the
-        /// wallets' bar nor on the letters' button.</summary>
-        [TestCase(1280f, 0.5f, 666f)]
-        [TestCase(1440f, 0.5f, 826f)]
-        [TestCase(1560f, 0.5f, 888f)]
-        [TestCase(1600f, 0.5f, 908f)]
-        [TestCase(1600f, 0.42f, 780f)]
-        [TestCase(1280f, 0.42f, 645.6f)]
-        [TestCase(1000f, 0.5f, 606f)]
-        public void TheSearchTabStandsBesideTheMansHead(float screen, float heroX, float left)
-        {
-            float x = LobbyRules.SearchLeft(screen, SearchTab.TAB_W, heroX);
-            Assert.That(x, Is.EqualTo(left).Within(0.01f));
-            if (screen < 1280f)
-                return;                     // (no phone is so narrow: the wallets stay readable)
-            Assert.That(x - screen * heroX, Is.GreaterThan(25f), "past the middle of his head");
-            Assert.That(x + SearchTab.TAB_W, Is.LessThanOrEqualTo(screen + InboxButton.LEFT - 8f), "clear of the letters");
         }
 
         [Test]

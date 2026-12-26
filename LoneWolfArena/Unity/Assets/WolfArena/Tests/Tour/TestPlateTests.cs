@@ -197,7 +197,7 @@ namespace WolfArena.Tour.Tests
                 Press("ChatQuickButton");
             });
             yield return Page("the friends' panel", () => SocialHooks.OpenPanel("friends"));
-            yield return Page("the name editor", () => Press("EditName"));
+            yield return Page("the name editor", () => lobby.Dialogs.EditName());
             yield return Page("SELECT MODE", () => Press("ModeCard"));
             yield return Page("a mode's help", () =>
             {

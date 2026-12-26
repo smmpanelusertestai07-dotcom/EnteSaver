@@ -278,13 +278,13 @@ namespace WolfArena.Tour.Tests
             }
         }
 
-        /// <summary>Name edit from the pencil; a long name ends in "..." inside the player card.</summary>
+        /// <summary>The name's editor; a long name ends in "..." inside the player card.</summary>
         IEnumerator TourName()
         {
-            yield return Tap(lobby.Q("EditName"));
+            lobby.Dialogs.EditName();           // (its door is PROFILE's CardEditName)
             yield return Settle(0.5);
             UiLineEdit le = lobby.Q<UiLineEdit>("NameEdit");
-            Check(le != null, "the pencil opens the name editor");
+            Check(le != null, "the name editor opens");
             if (le == null)
                 yield break;
             yield return Shot("m03_name_edit");

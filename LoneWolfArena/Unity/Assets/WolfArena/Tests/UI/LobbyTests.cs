@@ -192,11 +192,10 @@ namespace WolfArena.UI.Tests
             Assert.That(Caption(view.StartButton), Is.EqualTo("PLAY"));
             Assert.That(view.Q("Logo"), Is.Null, "no logo in the lobby");
             Assert.That(view.StartButton.Disabled, Is.False);
-            Assert.That(UiLayout.IsVisible(view.StartReason), Is.False, "a bright START");
+            Assert.That(view.StartWhy, Is.EqualTo(""), "a bright START");
             Assert.That(view.ModeName.text, Is.EqualTo("TRAINING GROUND"));
-            Assert.That(view.ModeFormat.text, Is.EqualTo("Cargo Cage  ·  Bot: Easy"), "a new player's");
+            Assert.That(view.ModeFormat.text, Is.EqualTo("Cargo Cage"));
             Assert.That(view.PlayerName.text, Is.EqualTo("NEO WOLF 7"));
-            Assert.That(view.PlayerLevel.text, Is.EqualTo("LV 1"));
             Assert.That(view.WalletBar.Q<UiButton>("CoinPill"), Is.Not.Null);
             Assert.That(view.WalletBar.Q<UiButton>("GemPill"), Is.Not.Null);
             Assert.That(LobbyWallets.WalletText(false), Is.EqualTo("--"), "no server: not said yet");
@@ -226,9 +225,9 @@ namespace WolfArena.UI.Tests
             // a Godot Label inside a Button is left and top aligned; a UiButton centres its text, which its children
             // would inherit
             var view = Make();
-            foreach (var l in new[] { view.PlayerName, view.PlayerLevel, view.ModeName, view.ModeFormat })
-                Assert.That(l.style.unityTextAlign.value, Is.EqualTo(TextAnchor.UpperLeft), l.name);
-            Assert.That(view.StartReason.style.unityTextAlign.value, Is.EqualTo(TextAnchor.MiddleCenter), "StartReason: centred");
+            Assert.That(view.PlayerName.style.unityTextAlign.value, Is.EqualTo(TextAnchor.UpperLeft));
+            foreach (var l in new[] { view.ModeName, view.ModeFormat })
+                Assert.That(l.style.unityTextAlign.value, Is.EqualTo(TextAnchor.MiddleLeft), l.name);
         }
 
         [Test]
@@ -494,8 +493,7 @@ namespace WolfArena.UI.Tests
             GameScenes.SceneIn = s => s != SceneNames.TeamArena;     // a build whose team arena has no entry yet
             game.SetTeamType("squad");
             var view = Make();
-            Assert.That(UiLayout.IsVisible(view.StartReason), Is.True, "START dimmed");
-            Assert.That(view.StartReason.text, Is.EqualTo(LobbyHooks.STUB_TEXT));
+            Assert.That(view.StartWhy, Is.EqualTo(LobbyHooks.STUB_TEXT), "START dimmed");
             view.StartButton.EmitPressed();
             Assert.That(OpenTitle(view), Is.EqualTo("TRAINING GROUND SQUAD"), "never the 1 vs 1 in its place");
             Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo("NOT IN THIS BUILD YET"));
@@ -505,15 +503,15 @@ namespace WolfArena.UI.Tests
             view.Dialogs.CloseModal();
             game.SetTeamType("solo");
             view.RefreshMode();
-            Assert.That(UiLayout.IsVisible(view.StartReason), Is.False, "SOLO plays in the Arena");
+            Assert.That(view.StartWhy, Is.EqualTo(""), "SOLO plays in the Arena");
             game.Mode = "lonewolf";
             game.SetTeamType("duo");
             view.RefreshMode();
-            Assert.That(UiLayout.IsVisible(view.StartReason), Is.False, "LONE WOLF DUO is the online lane's");
+            Assert.That(view.StartWhy, Is.EqualTo(""), "LONE WOLF DUO is the online lane's");
             GameScenes.SceneIn = null;
             game.Mode = "training";
             view.RefreshMode();
-            Assert.That(UiLayout.IsVisible(view.StartReason), Is.False, "with the team arena in: the bright START");
+            Assert.That(view.StartWhy, Is.EqualTo(""), "with the team arena in: the bright START");
             view.StartButton.EmitPressed();
             Assert.That(view.Match, Is.Not.Null, "the match card");
             for (int f = 0; f < 80; f++)
@@ -596,7 +594,7 @@ namespace WolfArena.UI.Tests
             game.SetTeamType("duel");
             var view = Make();
             Assert.That(Caption(view.StartButton), Is.EqualTo("INVITE A FRIEND"));
-            Assert.That(UiLayout.IsVisible(view.StartReason), Is.False, "bright: it does what it says");
+            Assert.That(view.StartWhy, Is.EqualTo(""), "bright: it does what it says");
             var got = new List<string>();
             LobbyHooks.OpenFriends = (lobby, kind) => got.Add(kind);
             view.StartButton.EmitPressed();
@@ -610,8 +608,7 @@ namespace WolfArena.UI.Tests
             AssertStubPage(view, "FRIENDS");
             game.SetTeamType("solo");
             view.RefreshMode();
-            Assert.That(UiLayout.IsVisible(view.StartReason), Is.False, "the bright START back");
-            Assert.That(view.StartReason.text, Is.EqualTo(""));
+            Assert.That(view.StartWhy, Is.EqualTo(""), "the bright START back");
         }
 
         [Test]
@@ -663,113 +660,49 @@ namespace WolfArena.UI.Tests
             Assert.That(online.Starts, Is.Empty);
         }
 
-        // ------------------------------------------------------------------ the foot: the mode and PLAY in one bar
+        // ------------------------------------------------------------------ the lower right: the mode over PLAY
 
         [Test]
-        public void TheLobbyEndsInOneJoinedBarTheModeAtItsLeftAndPlayAtItsRight([Values(1280, 1600)] int w)
+        public void TheModeStandsOverPlayAtTheLowerRight([Values(1280, 1600)] int w)
         {
             using var window = new GodotWindow(fonts, w, 720);
             var view = new Lobby();
             view.Ready(new Vector2(w, 720f));
             window.Show(view);
             window.LayOut();
-            Rect bar = view.FootBar.worldBound, mode = view.ModeCard.worldBound, play = view.StartButton.worldBound;
-            Assert.That(bar.xMin / w, Is.EqualTo(0.62f).Within(0.002f));
-            Assert.That(bar.xMax / w, Is.EqualTo(0.98f).Within(0.002f));
-            Assert.That(bar.yMin / 720f, Is.EqualTo(0.84f).Within(0.002f));
-            Assert.That(bar.yMax / 720f, Is.EqualTo(0.96f).Within(0.002f));
-            foreach (Rect half in new[] { mode, play })
-            {
-                Assert.That(half.yMin, Is.EqualTo(bar.yMin).Within(0.5f), "one height");
-                Assert.That(half.yMax, Is.EqualTo(bar.yMax).Within(0.5f), "one height");
-            }
-            Assert.That(mode.xMin, Is.EqualTo(bar.xMin).Within(0.5f));
-            Assert.That(play.xMax, Is.EqualTo(bar.xMax).Within(0.5f));
-            Assert.That(mode.xMax - play.xMin, Is.EqualTo(Lobby.FOOT_UNDER).Within(1f), "the picture shows in PLAY's cut corner");
-            Assert.That(play.width, Is.GreaterThanOrEqualTo(200f));
+            Rect mode = view.ModeCard.worldBound, play = view.StartButton.worldBound;
+            Assert.That((w - mode.xMax, w - play.xMax), Is.EqualTo((LobbyPlaces.R_MODE, LobbyPlaces.R_START)));
+            Assert.That((mode.width, mode.height), Is.EqualTo((LobbyPlaces.MODE_W, LobbyPlaces.MODE_H)));
+            Assert.That((play.width, play.height), Is.EqualTo((LobbyPlaces.START_W, LobbyPlaces.START_H)));
+            Assert.That(mode.yMax, Is.LessThanOrEqualTo(play.yMin), "one over the other");
             foreach (VisualElement other in new VisualElement[] { view.WaitLeader, view.MatchingPlate })
-            {
                 Assert.That(other.style.left.value, Is.EqualTo(view.StartButton.style.left.value), other.name + " in PLAY's place");
-                Assert.That(other.parent, Is.SameAs(view.FootBar));
-            }
             // the words of each mode, whole beside the team's figure, which is a finger wide
             Rect figure = view.SizeBoxButton.worldBound;
             Assert.That(figure.width, Is.GreaterThanOrEqualTo(UiKit.TOUCH_MIN));
-            Assert.That(figure.xMax, Is.LessThanOrEqualTo(play.xMin + 0.5f));
             foreach (string m in LobbyRules.PAGE_MODES)
-                for (int level = 0; level < GameState.DIFFICULTY_NAMES.Count; level++)
-                {
-                    game.Mode = LobbyRules.IsWay(m) ? "training" : m;
-                    game.Way = m;
-                    game.PickBotLevel(level);
-                    view.RefreshMode();
-                    foreach ((Label l, string font, int size) in new[] { (view.ModeName, "heavy", 30), (view.ModeFormat, "semi", 17) })
-                    {
-                        float end = 20f + UiKit.StringWidth(font, l.text, size);
-                        Assert.That(end, Is.LessThanOrEqualTo(Lobby.MODE_WORDS), l.text + " ends where the ground is still the plate's");
-                        Assert.That(mode.xMin + end, Is.LessThanOrEqualTo(figure.xMin), l.text + " beside the figure");
-                    }
-                }
-        }
-
-        /// PLAY and the mode's words lie on a dark bed over the bright wet ground: nothing at its upper edge and its left one, dark at the
-        /// screen's foot, under the bar and never in a finger's way.
-        [Test]
-        public void ADarkBedLiesBehindPlay()
-        {
-            using var window = new GodotWindow(fonts, 1600, 720);
-            var view = new Lobby();
-            view.Ready(new Vector2(1600f, 720f));
-            window.Show(view);
-            window.LayOut();
-            var bed = view.Q<Canvas2D>("FootBed");
-            Assert.That(bed, Is.Not.Null);
-            Assert.That(bed.pickingMode, Is.EqualTo(PickingMode.Ignore));
-            Assert.That(bed.parent.IndexOf(bed), Is.LessThan(bed.parent.IndexOf(view.FootBar)), "behind the bar");
-            Rect at = bed.worldBound, bar = view.FootBar.worldBound;
-            Assert.That(at.xMin, Is.EqualTo(bar.xMin - Lobby.FOOT_BED.x).Within(0.6f), "it begins left of it");
-            Assert.That(at.yMin, Is.LessThan(bar.yMin - 30f), "and over it");
-            Assert.That(at.xMax >= bar.xMax && at.yMax >= bar.yMax, Is.True, "to the screen's corner");
-            var ci = new RecordingCanvas { Size = at.size };
-            Lobby.DrawFootBed(ci);
-            Assert.That(ci.Calls.Count, Is.EqualTo(4));
-            foreach (CanvasCall v in ci.Calls)
             {
-                var p = (Vector2[])v["points"];
-                var c = (Color[])v["colors"];
-                for (int i = 0; i < p.Length; i++)
-                {
-                    float dark = p[i].x <= 0f || p[i].y <= 0f ? 0f : p[i].y >= at.height ? Lobby.FOOT_BED_DARK : Lobby.FOOT_BED_BAR;
-                    Assert.That(c[i], Is.EqualTo(UiColor.WithAlpha(UiKit.INK, dark)), "at " + p[i]);
-                }
+                game.Mode = LobbyRules.IsWay(m) ? "training" : m;
+                game.Way = m;
+                view.RefreshMode();
+                foreach ((Label l, string font, int size) in new[] { (view.ModeName, "bold", LobbyPlaces.MODE_SIZE), (view.ModeFormat, "semi", LobbyPlaces.HALL_SIZE) })
+                    Assert.That(mode.xMin + LobbyPlaces.WORDS_X + UiKit.StringWidth(font, l.text, size), Is.LessThanOrEqualTo(figure.xMin), l.text + " beside the figure");
             }
-            Assert.That(at.yMin + Lobby.FOOT_BED_RISE, Is.EqualTo(bar.yMin).Within(12f), "dark from the bar's upper edge on");
-            Assert.That(Lobby.FOOT_BED_BAR, Is.InRange(0.6f, Lobby.FOOT_BED_DARK), "PLAY stands out from the bright ground beside it too");
         }
 
+        /// The mode's words lie on the deep part of its plate: read wherever they stand.
         [Test]
-        public void TheModesWordsReadOverTheBrightestPicture([Values("training", "lonewolf")] string mode, [Values(278f, 342f)] float w)
+        public void TheModesWordsReadOnItsPlate()
         {
-            var ci = new RecordingCanvas { Size = new Vector2(w, LobbyRules.FOOT_H) };
-            Lobby.DrawModeSign(ci, mode, false, false);
-            int art = ci.Calls.FindIndex(c => c.Op == "draw_texture_rect_region");
-            Assert.That(art, Is.GreaterThan(0), "the map's picture on the plate");
-            var veils = ci.Calls.FindAll(c => c.Op == "draw_polygon");
-            Assert.That(veils.Count, Is.EqualTo(2));
-            Assert.That(((Vector2[])veils[1]["points"])[1].x, Is.EqualTo(((Vector2[])veils[1]["points"])[0].x + Lobby.SIGN_FALL).Within(1e-3f), "after the words the picture is soon clear");
-            Assert.That(((Color[])veils[1]["colors"])[1].a, Is.LessThanOrEqualTo(0.05f));
-            for (float x = 20f; x <= Lobby.MODE_WORDS; x += 6f)
+            for (float x = LobbyPlaces.WORDS_X; x <= LobbyPlaces.MODE_W - LobbyPlaces.FIGURE_W; x += 6f)
             {
-                float cover = 1f;           // (left of the picture: the plate itself)
-                foreach (CanvasCall v in veils)
-                {
-                    var p = (Vector2[])v["points"];
-                    var c = (Color[])v["colors"];
-                    if (x >= p[0].x && x <= p[1].x)
-                        cover = Mathf.Lerp(c[0].a, c[1].a, (x - p[0].x) / (p[1].x - p[0].x));
-                }
-                Color ground = PaletteTests.Over(UiColor.WithAlpha(UiKit.CARD, cover), Color.white);
-                Assert.That(PaletteTests.Contrast(UiKit.TEXT, ground), Is.GreaterThanOrEqualTo(4.5), "at " + x + " px of " + w);
+                float at = x / LobbyPlaces.MODE_W;
+                int i = 0;
+                while (i + 2 < Lobby.SIGN.Length && at > Lobby.SIGN[i + 1].at)
+                    i++;
+                (float from, Color a) = Lobby.SIGN[i];
+                (float to, Color b) = Lobby.SIGN[i + 1];
+                Assert.That(PaletteTests.Contrast(UiKit.TEXT, Color.Lerp(a, b, (at - from) / (to - from))), Is.GreaterThanOrEqualTo(3.0), "at " + x + " px (large letters)");
             }
         }
 
@@ -1435,19 +1368,6 @@ namespace WolfArena.UI.Tests
             Assert.That(Make().Dialogs.Modal, Is.Null);
         }
 
-        [Test]
-        public void ThePencilEditsTheName()
-        {
-            var view = Make();
-            view.EditName.EmitPressed();
-            Assert.That(OpenTitle(view), Is.EqualTo("PLAYER NAME"));
-            Assert.That(Button(view.Dialogs.Modal, "NameCancel").text, Is.EqualTo("CANCEL"));
-            Button(view.Dialogs.Modal, "NameRandom").EmitPressed();
-            Assert.That(view.Dialogs.Modal.Q<UiLineEdit>("NameEdit").Text, Is.Not.EqualTo("NEO WOLF 7").And.Not.Empty);
-            Button(view.Dialogs.Modal, "NameCancel").EmitPressed();
-            Assert.That(game.Profile["name"], Is.EqualTo("NEO WOLF 7"), "CANCEL keeps it");
-        }
-
         // ------------------------------------------------------------------ the bare lobby (the coins lane's frame)
 
         [Test]
@@ -1647,15 +1567,6 @@ namespace WolfArena.UI.Tests
             Assert.That(view.ModeCard.style.opacity.value, Is.EqualTo(LobbyRules.MODE_CARD_DIM), "a room's lobby is as it was");
         }
 
-        /// <summary>Whether the match card is in sight (Loading.HoldPicture: it is up, and loads, before it is).</summary>
-        static bool InSight(VisualElement card)
-        {
-            foreach (var part in card.Children())
-                if (part.style.visibility.value == Visibility.Hidden)
-                    return false;
-            return true;
-        }
-
         FakePlatform OnAPhone()
         {
             var phone = new FakePlatform { Mobile = true };
@@ -1663,58 +1574,30 @@ namespace WolfArena.UI.Tests
             return phone;
         }
 
-        /// <summary>The search's seat loads its match at once; the lobby says OPPONENT FOUND for a moment before the match's page is there.
-        /// From that frame on nothing takes the seat back, and nothing is later than before.</summary>
+        /// <summary>The search's seat loads its match: the match's page is there in that frame and nothing is said before it; from then on nothing
+        /// takes the seat back.</summary>
         [Test]
-        public void SomebodyIsFoundTheTabSaysSoAndThenTheMatchsPageComes()
+        public void SomebodyIsFoundAndTheMatchsPageIsThere()
         {
             var phone = OnAPhone();
             var online = new FakeOnline { Searching = "quick", Elapsed = 7.2 };
             LobbyHooks.Online = online;
             var view = Make();
             view.Process(0.3);
-            var tab = view.Search;
             online.Searching = "";                  // (the search side: this search is over, its seat's match loads)
             view.LoadMatch(true);
-            Assert.That((tab.IsFound, tab.IsShown, tab.Line.text), Is.EqualTo((true, true, "OPPONENT FOUND")));
-            Assert.That(tab.Line.style.fontSize.value.value, Is.EqualTo(26f), "bigger than the line before");
-            Assert.That(tab.Timer.text, Is.EqualTo("0:07"));
-            Assert.That(phone.Buzzes, Is.EqualTo(new[] { 120 }), "the phone in a pocket too");
-            Assert.That(view.Match, Is.Not.Null, "it loads already");
-            Assert.That((view.Match.Held, InSight(view.Match)), Is.EqualTo((true, false)));
-            Assert.That(view.Match.pickingMode, Is.EqualTo(PickingMode.Position), "and the lobby takes no touch any more");
-            // the X is gone and dead, back does nothing
-            Assert.That((UiLayout.IsVisible(tab.Cancel), tab.OnCancel), Is.EqualTo((false, (Action)null)));
-            tab.Cancel.EmitPressed();
+            Assert.That(view.Match, Is.Not.Null);
+            Assert.That(view.Match.pickingMode, Is.EqualTo(PickingMode.Position), "the lobby takes no touch any more");
+            Assert.That(phone.Buzzes, Has.Count.EqualTo(1), "the phone in a pocket too");
             view.GoBack();
             view.CancelSearch();
             Assert.That((online.Cancels, view.Dialogs.Modal), Is.EqualTo((0, (VisualElement)null)), "nothing gives the seat back, nothing asks");
-            // the plate turns from cream to teal again; everything else stays as in the search
-            var flash = tab.Q("SearchFlash");
-            Assert.That((UiLayout.IsVisible(flash), flash.style.opacity.value), Is.EqualTo((true, 1f)));
-            Assert.That(tab.IndexOf(flash), Is.Zero, "under the words");
-            view.Process(0.125);
-            Assert.That(flash.style.opacity.value, Is.EqualTo(0.5f).Within(1e-4f));
-            view.Process(0.125);
-            Assert.That(UiLayout.IsVisible(flash), Is.False);
-            view.UpdateStartGate();
-            Assert.That((UiLayout.IsVisible(view.MatchingPlate), view.ModeCard.style.opacity.value), Is.EqualTo((true, LobbyRules.MODE_CARD_WAITS)));
-            view.Process(0.19);                     // 0.44 s
-            Assert.That((tab.IsShown, tab.Timer.text, view.Match.Held), Is.EqualTo((true, "0:07", true)), "the clock stands");
             view.Process(0.02);
-            Assert.That((view.Match.Held, InSight(view.Match)), Is.EqualTo((false, true)), "the page is there, the lobby under it");
-            view.Process(0.02);
-            Assert.That((tab.IsFound, tab.IsShown), Is.EqualTo((false, false)));
-            Assert.That(tab.Line.style.fontSize.value.value, Is.EqualTo(17f), "ready for the next search");
-            view.Process(0.7);                      // 1.18 s
-            Assert.That(flow.Calls, Is.Empty);
-            view.Process(0.04);
-            Assert.That(flow.Calls, Is.EqualTo(new[] { "goto_arena" }), "the match's scene is asked for at the time it always was");
-            Assert.That(phone.Buzzes, Has.Count.EqualTo(1));
+            Assert.That(view.Search.IsShown, Is.False);
         }
 
         [Test]
-        public void ATeamsSearchSaysMatchFoundAndTheSwitchKeepsThePhoneStill()
+        public void TheSwitchKeepsThePhoneStillWhenAMatchIsFound()
         {
             var phone = OnAPhone();
             game.Settings["vibration"] = false;
@@ -1725,30 +1608,7 @@ namespace WolfArena.UI.Tests
             Assert.That(UiLayout.IsVisible(view.Search.Players), Is.True);
             online.Searching = "";
             view.LoadMatch(true);
-            Assert.That((view.Search.IsFound, view.Search.Line.text), Is.EqualTo((true, "MATCH FOUND")));
-            Assert.That(UiLayout.IsVisible(view.Search.Players), Is.False, "3/4 was the last count, not the match's");
             Assert.That(phone.Buzzes, Is.Empty, "SETTINGS: no vibration out of a match");
-        }
-
-        [Test]
-        public void WithTheAnimationsOffThePlateDoesNotFlash()
-        {
-            CalmMotion.Forced = true;
-            try
-            {
-                var online = new FakeOnline { Searching = "quick" };
-                LobbyHooks.Online = online;
-                var view = Make();
-                view.Process(0.3);
-                view.LoadMatch(true);
-                Assert.That(view.Search.IsFound, Is.True);
-                Assert.That(view.Search.Q("SearchFlash"), Is.Null);
-                view.Process(0.1);
-            }
-            finally
-            {
-                CalmMotion.Forced = null;
-            }
         }
 
         /// <summary>A match that no search on the screen has found (a room's, a challenge's, a seat under a warm-up's card) loads as
@@ -1761,14 +1621,14 @@ namespace WolfArena.UI.Tests
             var view = Make();
             view.Process(0.3);
             view.LoadMatch(true);
-            Assert.That((view.Search.IsFound, view.Match.Held, InSight(view.Match)), Is.EqualTo((false, false, true)));
+            Assert.That(view.Match, Is.Not.Null);
             var online = new FakeOnline { Searching = "quick" };
             LobbyHooks.Online = online;
             var warmingUp = Make();
             warmingUp.Process(0.3);
             warmingUp.LoadMatch(false);
             warmingUp.LoadMatch(true);
-            Assert.That((warmingUp.Search.IsFound, warmingUp.Match.Held, InSight(warmingUp.Match)), Is.EqualTo((false, false, true)), "its tab was covered");
+            Assert.That(warmingUp.Match, Is.Not.Null, "its tab was covered");
             Assert.That(phone.Buzzes, Is.Empty);
         }
 
@@ -1813,27 +1673,17 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
-        public void TheSearchTabClearsTheWalletBarAndTheNoticeLineRunsUpToIt()
+        public void TheSearchTabStandsAtTheTopMiddleAndClearsTheWallets()
         {
-            var online = new FakeOnline { Searching = "quick" };
-            LobbyHooks.Online = online;
+            LobbyHooks.Online = new FakeOnline { Searching = "quick" };
             var view = Make();
-            Assert.That(view.NoticeLine.style.width.value.value, Is.EqualTo(LobbyRules.NoticeW(null)));
-            view.Process(0.016);                    // (shown: placed on the canvas the lobby was built for, 16:9)
-            float left = VIEW.x + InboxButton.LEFT - 8f - SearchTab.TAB_W;
-            Assert.That(left, Is.EqualTo(666f), "16:9: between the man's head and the letters' button");
-            Assert.That(view.Search.style.marginLeft.value.value, Is.EqualTo(left - 640f));
-            Assert.That(view.NoticeLine.style.width.value.value, Is.EqualTo(LobbyRules.NoticeW(new[] { left })), "the notice line runs up to the tab");
-            online.Searching = "";
-            view.Process(0.016);
-            Assert.That(view.NoticeLine.style.width.value.value, Is.EqualTo(LobbyRules.NoticeW(null)));
-            // a 19.5:9 screen: beside his head, where the warm-up's plate under it begins too
-            view.PlaceTopTabs(1560f);
-            Assert.That(view.Search.style.marginLeft.value.value, Is.EqualTo(108f).Within(0.01f));
-            online.Searching = "quick";
-            view.Search.Begin(null);
-            view.PlaceTopTabs(1560f);
-            Assert.That(view.Search.style.marginLeft.value.value, Is.EqualTo(108f).Within(0.01f), "shown too");
+            foreach (float wide in new[] { 1280f, 1600f })
+            {
+                view.PlaceTopTabs(wide);
+                float left = wide * 0.5f + view.Search.style.marginLeft.value.value;
+                Assert.That(left, Is.EqualTo((wide - SearchTab.TAB_W) * 0.5f + LobbyRules.TabShift(wide, SearchTab.TAB_W)).Within(0.01f), wide.ToString());
+                Assert.That(left, Is.GreaterThanOrEqualTo(LobbyRules.BAR_X + LobbyRules.BAR_W), "clear of the wallets");
+            }
         }
 
         [Test]

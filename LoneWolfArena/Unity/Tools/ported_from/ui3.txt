@@ -176,3 +176,23 @@ The search is quiet, and says when somebody is found (26 December):
       begins its time in the same frame; the card's picture comes 0.45 s later (Loading.HoldPicture), so nothing takes longer. Godot plays a sound and shows
       the card at once.
   Tests: Tests/UI/LobbyTests.cs, LoadingTests.cs, UiKitDrawTests.cs, PaletteTests.cs, Search/LobbyStartOnlineTests.cs, WarmUpOfferTests.cs.
+
+THE LOBBY'S PAGE (26 December, not finished: its words and pictures are still to come). Every place and size stands in LobbyPlaces.cs:
+  STRIP scripts/lobby.gd PlayerCard, WalletBar          LobbyPlaces.STRIP_*, CARD_W 250, NAME_*, XP_*, COIN_AT ...: one thin dark strip, 50 high, with his picture,
+      level, name and line of experience, his coins and his diamonds. Godot has two framed plates, "LV n" and a pencil beside the name: the name is
+      changed in PROFILE (CardEditName). LobbyRules.BAR_X is 256 (Godot: 312).
+  SIGNS scripts/lobby.gd TopRight                       SIGN 27, SIGN_STEP 50: friends, letters, settings and the line as bare signs without plates.
+  SAID  scripts/lobby_coins.gd notice_line              SAID_H 56, F_SAID: the server's notice is a plate of two lines over the mode's card; Godot has one line under
+      the wallets (NOTICE_W, NOTICE_STRIP_Y, NOTICE_STRIP_H, keep_tabs_clear).
+  DOORS not in the Godot game                           DOORS_*, DOOR_*: CUPS and ROOMS are two rows at the left, each as long as its word; a small square on CUPS while a
+      sign-up is open, or his own cup begins within 30 minutes or runs (LobbyDoors.Mark).
+  MODE  scripts/lobby.gd ModeCard, StartButton          MODE_* 352 x 69 over START_* 270 x 71 at the lower right; Godot has the card alone over a wide START. The card names
+      the hall only (Godot adds the bot's level); PLAY tells its reason when it is tapped, not under it.
+  CHAT  scripts/lobby.gd CHAT_W, ticker                 LobbyChatRules: CHAT_W 390, LEFT 8, FOOT 75, ICON 50 x 36, TICKER_X 70: "[FRIEND] NAME: words" on one line, nothing while nobody
+      has written. Godot: 470, 12, 76, 52 x 44, 62 and BRING A FRIEND.
+  ADD   scripts/lobby.gd AddFriendButton                DOCK_W 106, ADD_H 69, ARROW_H 33: ADD and the arrow of the friends' page on one dark ground at the right edge.
+  BAR   scripts/lobby.gd BottomBar                      BAR_X 8, F_BAR 19, BAR_H 46, BAR_DOOR 192 a door.
+  FIND  scripts/lobby_search.gd                         SearchTab: 300 wide at the top middle with two cut corners; a match that is found says nothing, its page comes at once.
+  REST  not in the Godot game                           LobbyTap.HOLD_S 0.45: alone, a finger that rests on the hero opens the emotes; beside friends the button does.
+  Tests: Tests/UI/LobbyTests.cs, LobbyRulesTests.cs, LobbyGoldenTests.cs, LobbyChatTests.cs, LobbyDoorsTests.cs, SocialPanelTests.cs, PillFxTests.cs,
+      Tests/Core.Rules/LobbyChatRulesTests.cs.

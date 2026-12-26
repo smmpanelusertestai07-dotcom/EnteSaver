@@ -203,9 +203,9 @@ namespace WolfArena.UI.Tests
             Assert.That(desk.Leaves, Is.EqualTo(0), "the seat is kept");
         }
 
-        /// <summary>OPPONENT FOUND: the seat is taken in that frame, once, whatever is tapped while the lobby is still in sight.</summary>
+        /// <summary>The seat is taken in the frame it is there, once, whatever is tapped then; the match's page comes in that frame.</summary>
         [Test]
-        public void TheSeatIsTakenAtOnceAndOnceWhileTheTabSaysOpponentFound()
+        public void TheSeatIsTakenAtOnceAndOnceAndTheMatchsPageIsThere()
         {
             game.Mode = "lonewolf";
             var view = Make();
@@ -213,7 +213,7 @@ namespace WolfArena.UI.Tests
             view.Process(0.3);
             MatchSearch searched = online.Quick.Search;
             desk.Seat((int)MatchMode.Solo);
-            Assert.That((view.Search.IsFound, view.Search.Line.text, view.Match.Held), Is.EqualTo((true, "OPPONENT FOUND", true)));
+            Assert.That(view.Match, Is.Not.Null, "the match's page");
             view.Search.Cancel.EmitPressed();
             view.CancelSearch();
             view.GoBack();

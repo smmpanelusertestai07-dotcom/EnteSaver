@@ -41,9 +41,5 @@ namespace WolfArena.UI
 
         // ---- a word of the server, over the mode
         public const float SAID_H = 56f, F_SAID = F_MODE + MODE_H + 6f;
-
-        /// Parts this lobby once had of its own that its page does not show: TODAY's card and the next cup's line under it, the two places on the
-        /// ground beside him, the faces of friends over ADD. (static readonly, not const: what they guard stays reachable code, as LobbyRules.LAN_SHOWN.)
-        public static readonly bool TODAY = false, PLACES = false, FACES = false;
     }
 }

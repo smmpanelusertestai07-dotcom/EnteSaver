@@ -121,15 +121,14 @@ namespace WolfArena.UI.Tests
             Services.Register(api);
             host = new GameObject("PillFxHost");
             root = UiRoot.Create(host.transform, fonts).rootVisualElement;
-            // ui3_unit.gd's top bar: a 1280 x 720 screen with the wallet bar at (BAR_X, 3) and the notice line under it
-            // at (BAR_X, 60), as the lobby places them
+            // a 1280 x 720 screen with the wallet bar in the strip at the top and the notice over the mode's card, as the lobby places them
             lobby = new Lobby();
             Lobby.Place(lobby, 0f, 0f, 1280f, 720f);
             bar = LobbyWallets.Pill(lobby);
             Lobby.Place(bar, LobbyRules.BAR_X, 3f, LobbyRules.BAR_W, UiKit.TOUCH_MIN);
             lobby.Add(bar);
             line = new VisualElement { name = "LobbyNotice" };
-            Lobby.Place(line, LobbyRules.BAR_X, 60f, LobbyRules.NOTICE_W, UiKit.TOUCH_MIN);
+            Lobby.Place(line, 1280f - LobbyPlaces.R_MODE - LobbyPlaces.MODE_W, 720f - LobbyPlaces.F_SAID - LobbyPlaces.SAID_H, LobbyPlaces.MODE_W, LobbyPlaces.SAID_H);
             lobby.Add(line);
             coinPill = bar.Q<UiButton>("CoinPill");
             gemPill = bar.Q<UiButton>("GemPill");
@@ -265,9 +264,7 @@ namespace WolfArena.UI.Tests
             Assert.That(toasts[0].text, Is.EqualTo("+100 COINS ADDED"));
             Assert.That(toasts[0].caption, Is.EqualTo("YOUR PAYMENT CAME THROUGH"));
             Assert.That(toasts[0].icon, Is.EqualTo("v_player"));
-            Assert.That(toasts[0].top, Is.EqualTo(coinFx.PlusBottom() + 8f), "over the bare lobby: under the wallets, the notice line and the +N");
-            float stripEnd = line.worldBound.y + LobbyRules.NOTICE_STRIP_Y + LobbyRules.NOTICE_STRIP_H;
-            Assert.That(toasts[0].top, Is.GreaterThan(stripEnd));
+            Assert.That(toasts[0].top, Is.EqualTo(coinFx.PlusBottom() + 8f), "over the bare lobby: under the wallets and the +N");
             toasts[0].tap();
             Assert.That(opened, Is.EqualTo(new[] { "" }), "a tap: the COINS page (open_page(lobby))");
             // a page open over the lobby: where every toast goes
@@ -299,43 +296,25 @@ namespace WolfArena.UI.Tests
         // ------------------------------------------------------------------ the "+N" (tests/ui3_unit.gd's top bar)
 
         [Test]
-        public void ABurstsPlusGoesUnderTheNoticeStripWhileTheLineShows()
+        public void ABurstsPlusStandsRightUnderItsWallet()
         {
             Show();
-            float stripEnd = line.worldBound.y + LobbyRules.NOTICE_STRIP_Y + LobbyRules.NOTICE_STRIP_H;
             coinFx.Burst(100);
-            float underStrip = coinFx.worldBound.y + coinFx.PlusY(0f) - PillFx.PLUS_HALF;
-            float low = coinFx.PlusBottom();
-            UiLayout.SetVisible(line, false);
-            coinFx.Burst(100);
-            float underPill = coinFx.worldBound.y + coinFx.PlusY(0f) - PillFx.PLUS_HALF;
-            float pillEnd = coinPill.worldBound.yMax;
-            Assert.That(underStrip, Is.GreaterThanOrEqualTo(stripEnd), "under the notice strip while the line shows");
-            Assert.That(underStrip - stripEnd, Is.LessThanOrEqualTo(8f), "right under it");
-            Assert.That(low, Is.GreaterThanOrEqualTo(underStrip + 2f * PillFx.PLUS_HALF), "plus_bottom: under the +N");
-            Assert.That(underPill, Is.GreaterThanOrEqualTo(pillEnd - 2f), "without the line: right under the pill");
-            Assert.That(underPill, Is.LessThan(stripEnd));
-            Assert.That(coinFx.PlusDrop, Is.EqualTo(0f));
-            // a hidden bar hides the line's words too: is_visible_in_tree
-            UiLayout.SetVisible(line, true);
-            UiLayout.SetVisible(lobby, false);
-            Assert.That(coinFx.NoticeDrop(), Is.EqualTo(0f));
+            float top = coinFx.worldBound.y + coinFx.PlusY(0f) - PillFx.PLUS_HALF;
+            Assert.That(top, Is.GreaterThanOrEqualTo(coinPill.worldBound.yMax - 2f));
+            Assert.That(coinFx.PlusBottom(), Is.GreaterThanOrEqualTo(top + 2f * PillFx.PLUS_HALF), "plus_bottom: under the +N");
         }
 
         [Test]
         public void ThePlusSumsAreGodots()
         {
-            // the lobby's places: the pill 3 .. 59, the notice line from 60 (its strip 62 .. 92)
-            Assert.That(PillFx.NoticeDrop(60f, 59f), Is.EqualTo(92f - 59f + 12f - 14f + 4f));
-            Assert.That(PillFx.NoticeDrop(60f, 59f), Is.EqualTo(35f));
-            Assert.That(PillFx.NoticeDrop(-200f, 59f), Is.EqualTo(0f), "a line above the pill: no drop");
-            Assert.That(PillFx.PlusY(0f, 56f, 35f), Is.EqualTo(56f + 35f + 14f));
-            Assert.That(PillFx.PlusY(1f, 56f, 0f), Is.EqualTo(56f + 14f + 10f), "PLUS_FALL over the burst");
+            Assert.That(PillFx.PlusY(0f, 56f), Is.EqualTo(56f + 14f));
+            Assert.That(PillFx.PlusY(1f, 56f), Is.EqualTo(56f + 14f + 10f), "PLUS_FALL over the burst");
             Assert.That(PillFx.BURST_S, Is.EqualTo(1.1f));
             Assert.That(PillFx.PLUS_FROM, Is.EqualTo(14f));
             Assert.That(PillFx.PLUS_FALL, Is.EqualTo(10f));
             Assert.That(PillFx.PLUS_HALF, Is.EqualTo(12f));
-            // the fx not laid out yet: a pill's height, the line at the top (no drop)
+            // the fx not laid out yet: a pill's height
             Assert.That(coinFx.PlusY(0f), Is.EqualTo(UiKit.TOUCH_MIN + PillFx.PLUS_FROM));
         }
 
@@ -381,7 +360,6 @@ namespace WolfArena.UI.Tests
             coinFx.Burst(7);
             Assert.That(coinFx.BurstT, Is.EqualTo(0f));
             Assert.That(coinFx.BurstN, Is.EqualTo(7));
-            Assert.That(coinFx.PlusDrop, Is.EqualTo(0f), "not laid out: no notice strip to go under");
             coinFx.Draw(rec);
             Assert.That(rec.Calls.Count, Is.EqualTo(9 * 3 + 1 + 2), "9 coins (a transform, 2 circles), the transform back, the +N");
             CanvasCall plus = Last(rec, "draw_string");
