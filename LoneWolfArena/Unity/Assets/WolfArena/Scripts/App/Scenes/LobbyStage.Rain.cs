@@ -148,8 +148,8 @@ namespace WolfArena.App
         /// alone.</summary>
         void SetRain(int graphics, bool effects)
         {
-            RainFar?.SetActive(effects);
-            RainNear?.SetActive(effects && graphics >= 1);
+            RainFar?.SetActive(false);
+            RainNear?.SetActive(false);
         }
 
         /// <summary>The yard's own life, `delta` seconds further: the shade under the shoes follows the feet, and the lamp flickers

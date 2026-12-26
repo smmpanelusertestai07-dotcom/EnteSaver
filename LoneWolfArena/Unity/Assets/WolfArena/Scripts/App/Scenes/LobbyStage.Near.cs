@@ -18,7 +18,7 @@ namespace WolfArena.App
         /// camera, 20 degrees inward) and its paint, a warm clay.</summary>
         public static readonly Vector3 NEAR_AT = new Vector3(-5.5f, 0f, -8.4f);
         public const float NEAR_YAW = -70f;
-        public static readonly Color NEAR_PAINT = new Color(0.88f, 0.62f, 0.44f);
+        public static readonly Color NEAR_PAINT = new Color(0.93f, 0.91f, 0.86f);
 
         /// <summary>The goods: the prop, its place (in the container's own space the first three, on the ground in Godot's the others)
         /// and its turn.</summary>
@@ -31,19 +31,19 @@ namespace WolfArena.App
 
         /// <summary>What the goods are made of: a crate's boards and its frame, a drum, and the containers' steel and seals.</summary>
         public static readonly Color NEAR_BOARDS = new Color(0.87f, 0.62f, 0.38f), NEAR_FRAME = new Color(0.68f, 0.47f, 0.28f),
-            NEAR_DRUM = new Color(0.20f, 0.52f, 0.62f), NEAR_STEEL = new Color(0.36f, 0.40f, 0.42f), NEAR_SEAL = new Color(0.12f, 0.14f, 0.15f);
+            NEAR_DRUM = new Color(0.16f, 0.50f, 0.80f), NEAR_STEEL = new Color(0.36f, 0.40f, 0.42f), NEAR_SEAL = new Color(0.12f, 0.14f, 0.15f);
 
         /// <summary>The lamp under the container's roof: its colour, how strong it is, and where it hangs (the container's own space): a
         /// tube along its middle, for its light four points of it.</summary>
         public static readonly Color NEAR_LAMP = new Color(1f, 0xC2 / 255f, 0x7A / 255f), NEAR_TUBE = new Color(1f, 0.94f, 0.80f);
-        public const float NEAR_LAMP_ENERGY = 2.1f, NEAR_LAMP_Y = 2.36f;
+        public const float NEAR_LAMP_ENERGY = 0.8f, NEAR_LAMP_Y = 2.36f;
         static readonly float[] NEAR_LAMP_X = { -1.6f, -0.6f, 0.4f, 1.4f };
         public static readonly Vector3 NEAR_TUBE_AT = new Vector3(0.2f, 2.38f, 0f), NEAR_TUBE_SIZE = new Vector3(1.4f, 0.07f, 0.16f);
 
         /// <summary>The warm air before its open end (its size) and its light on the wet ground, which runs toward the camera (its width
         /// and length).</summary>
         public static readonly Vector2 NEAR_GLOW = new Vector2(5.4f, 4.4f), NEAR_STREAK = new Vector2(3.2f, 6.4f);
-        public static readonly Color NEAR_GLOW_COLOR = new Color(1f, 0.70f, 0.40f, 0.30f), NEAR_STREAK_COLOR = new Color(1f, 0.66f, 0.36f, 0.55f);
+        public static readonly Color NEAR_GLOW_COLOR = new Color(0f, 0f, 0f, 0f), NEAR_STREAK_COLOR = new Color(0f, 0f, 0f, 0f);
 
         // the room in the container (its own space): from its closed end to its open one, half its width, its floor and its roof
         const float INSIDE_BACK = -2.96f, INSIDE_FRONT = 3.03f, INSIDE_HALF = 1.15f, INSIDE_FLOOR = 0.12f, INSIDE_ROOF = 2.47f;

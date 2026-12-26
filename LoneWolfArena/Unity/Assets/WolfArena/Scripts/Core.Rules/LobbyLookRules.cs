@@ -30,7 +30,7 @@ namespace WolfArena.Core.Rules
         /// fog_density 0.0045, fog_sky_affect 0 (the sky stays clear), the fog mode Godot's default, exponential. The colour is
         /// the game's own: the blue air of a monsoon evening, not lobby.gd's (0.86, 0.58, 0.5) of a dusk
         /// (Tools/ported_from/look.txt, THE LOBBY'S YARD).</summary>
-        public const float FOG_R = 0.50f, FOG_G = 0.66f, FOG_B = 0.72f;
+        public const float FOG_R = 0.74f, FOG_G = 0.86f, FOG_B = 0.94f;
         public const float FOG_LIGHT_ENERGY = 1f;
         public const float FOG_DENSITY = 0.0045f;
         public const float FOG_SKY_AFFECT = 0f;

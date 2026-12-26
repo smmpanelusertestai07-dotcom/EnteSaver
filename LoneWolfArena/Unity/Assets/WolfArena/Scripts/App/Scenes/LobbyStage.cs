@@ -49,31 +49,31 @@ namespace WolfArena.App
         public const float PODIUM_EDGE_H = 0.016f;
         /// <summary>How far the podium's soft shadow reaches past its foot (m).</summary>
         public const float PODIUM_SHADOW = 0.8f;
-        public static readonly Color PODIUM_POOL = new Color(0.93f, 0.84f, 0.68f, 0.24f);
+        public static readonly Color PODIUM_POOL = new Color(0.93f, 0.95f, 0.96f, 0.16f);
         /// <summary>The wet ground: dark, with the evening sky's blue in it.</summary>
-        public static readonly Color FLOOR = new Color(0.17f, 0.24f, 0.27f);
+        public static readonly Color FLOOR = new Color(0.42f, 0.51f, 0.56f);
         /// <summary>The wet ground's roughness: it gives the sky's band back, broken by the concrete's own grain.</summary>
         public const float FLOOR_ROUGHNESS = 0.3f;
         /// <summary>The podium's steel, worn and dull, a little lighter than the wet ground round it: dark trousers and shoes and the
         /// shade under them (LobbyStage.Feet.cs) stand out on it.</summary>
-        public static readonly Color PLATE = new Color(0.27f, 0.32f, 0.33f);
+        public static readonly Color PLATE = new Color(0.36f, 0.43f, 0.47f);
         public const float PLATE_ROUGHNESS = 0.5f, PLATE_METALLIC = 0.35f;
-        public static readonly Color SUN_COLOR = new Color(1f, 0.74f, 0.48f);
-        public const float SUN_ENERGY = 1.1f;
+        public static readonly Color SUN_COLOR = new Color(1f, 0.96f, 0.88f);
+        public const float SUN_ENERGY = 1f;
         public const float SUN_ANGLE_MAX = 30f, SUN_CURVE = 0.1f;     // its glow in the sky (sun_angle_max, sun_curve)
         /// <summary>sun.look_at(Vector3(-0.85, -0.17, 1.0)): "low sun behind the yard, to the right: backlight".</summary>
-        public static readonly Vector3 SUN_TOWARD_GODOT = new Vector3(-0.85f, -0.17f, 1f);
+        public static readonly Vector3 SUN_TOWARD_GODOT = new Vector3(-0.45f, -1f, -0.65f);
         // the sky: a deep blue, one warm band over the horizon
-        public static readonly Color SKY_TOP = new Color(0.25f, 0.37f, 0.45f);
-        public static readonly Color SKY_HORIZON = new Color(1f, 0.72f, 0.42f);
+        public static readonly Color SKY_TOP = new Color(0.18f, 0.47f, 0.76f);
+        public static readonly Color SKY_HORIZON = new Color(0.86f, 0.94f, 0.98f);
         public const float SKY_CURVE = 0.06f;
-        public static readonly Color GROUND_HORIZON = new Color(0.33f, 0.35f, 0.34f);
-        public static readonly Color GROUND_BOTTOM = new Color(0.05f, 0.07f, 0.075f);
+        public static readonly Color GROUND_HORIZON = new Color(0.62f, 0.72f, 0.78f);
+        public static readonly Color GROUND_BOTTOM = new Color(0.30f, 0.38f, 0.43f);
         public const float GROUND_CURVE = 0.02f;           // (ProceduralSkyMaterial's default)
         // ambient_light_source COLOR, "low, so white fabric keeps its folds and shading": the shade is cool. (Godot's energy is
         // 0.34: with it the shaded sides of the stacks were nearly black before the new sky)
-        public static readonly Color AMBIENT = new Color(0.54f, 0.62f, 0.64f);
-        public const float AMBIENT_ENERGY = 0.44f;
+        public static readonly Color AMBIENT = new Color(0.72f, 0.84f, 0.96f);
+        public const float AMBIENT_ENERGY = 0.62f;
 
         // the floor: "polished concrete", a 240 m plane, its texture 42 times across ("about 5.7 m per tile")
         public const float FLOOR_SIZE = 240f;
@@ -87,11 +87,11 @@ namespace WolfArena.App
         /// the rain too.</summary>
         public static readonly (string file, Vector3 position, float yaw, Color color)[] STACKS =
         {
-            ("container", new Vector3(-9.6f, 0f, -17f), 10f, new Color(0.22f, 0.70f, 0.52f)),          // river green
-            ("container", new Vector3(-16.5f, 0f, -24f), -4f, new Color(1f, 0.72f, 0.30f)),            // turmeric
-            ("container", new Vector3(10.6f, 0f, -18f), -8f, new Color(1f, 0.44f, 0.29f)),             // brick
-            ("container", new Vector3(17f, 0f, -26f), 4f, new Color(0.36f, 0.56f, 0.46f)),             // bottle green
-            ("container_40", new Vector3(2f, 0f, -33f), 0f, new Color(0.86f, 0.80f, 0.66f)),           // cream
+            ("container", new Vector3(-9.6f, 0f, -17f), 10f, new Color(0.16f, 0.50f, 0.78f)),          // river blue
+            ("container", new Vector3(-16.5f, 0f, -24f), -4f, new Color(1f, 0.74f, 0.24f)),            // turmeric
+            ("container", new Vector3(10.6f, 0f, -18f), -8f, new Color(0.93f, 0.36f, 0.24f)),             // vermilion
+            ("container", new Vector3(17f, 0f, -26f), 4f, new Color(0.20f, 0.62f, 0.60f)),             // teal green
+            ("container_40", new Vector3(2f, 0f, -33f), 0f, new Color(0.92f, 0.93f, 0.92f)),           // white
         };
         /// <summary>A stack's box when its prop is missing (BoxMesh 6.06 x 2.59 x 2.44, its foot on the floor).</summary>
         public static readonly Vector3 STACK_FALLBACK = new Vector3(6.06f, 2.59f, 2.44f);
@@ -119,29 +119,29 @@ namespace WolfArena.App
         public static readonly Vector3 LAMP_POS = new Vector3(-5.6f, 0f, -14.5f);
         public const float LAMP_H = 5f, LAMP_POST = 0.12f, LAMP_ARM = 0.9f;
         public static readonly Vector3 HEAD_SIZE = new Vector3(0.55f, 0.13f, 0.24f);
-        public static readonly Color HEAD = new Color(1f * 2.4f, 0.80f * 2.4f, 0.52f * 2.4f);
+        public static readonly Color HEAD = new Color(0.90f, 0.92f, 0.93f);
         public const float LAMP_GLOW = 2.4f;
-        public static readonly Color LAMP_GLOW_COLOR = new Color(1f, 0.76f, 0.46f, 0.5f);
+        public static readonly Color LAMP_GLOW_COLOR = new Color(0f, 0f, 0f, 0f);
         public static readonly Vector2 LAMP_STREAK = new Vector2(1.5f, 13f);
-        public static readonly Color LAMP_STREAK_COLOR = new Color(1f, 0.74f, 0.44f, 0.34f);
+        public static readonly Color LAMP_STREAK_COLOR = new Color(0f, 0f, 0f, 0f);
 
         // the hero's lights (_build_stage: "warm key from the side with the only shadow, cool + warm rims, soft fill";
         // face_light())
         public static readonly Vector3 KEY_POS = new Vector3(3.1f, 4f, 2.7f);
         public static readonly Vector3 KEY_AT = new Vector3(0f, 1f, 0f);
-        public const float KEY_ENERGY = 2.75f, KEY_RANGE = 12f, KEY_ANGLE = 28f;     // (its attenuation: StageLight)
-        public static readonly Color KEY_COLOR = new Color(1f, 0.9f, 0.8f);
+        public const float KEY_ENERGY = 2.5f, KEY_RANGE = 12f, KEY_ANGLE = 28f;     // (its attenuation: StageLight)
+        public static readonly Color KEY_COLOR = new Color(1f, 0.96f, 0.90f);
         public static readonly Vector3 RIM_POS = new Vector3(-2.6f, 3f, -2.6f);
         public static readonly Vector3 RIM_AT = new Vector3(0f, 1.25f, 0f);
         public const float RIM_ENERGY = 6f, RIM_RANGE = 10f, RIM_ANGLE = 30f;
-        public static readonly Color RIM_COLOR = new Color(0.55f, 0.80f, 0.86f);
+        public static readonly Color RIM_COLOR = new Color(0.72f, 0.87f, 1f);
         public static readonly Vector3 RIM2_POS = new Vector3(2.8f, 2.6f, -2.4f);
         public static readonly Vector3 RIM2_AT = new Vector3(0f, 1.2f, 0f);
         public const float RIM2_ENERGY = 5f, RIM2_RANGE = 10f, RIM2_ANGLE = 30f;
-        public static readonly Color RIM2_COLOR = new Color(1f, 0.70f, 0.42f);
+        public static readonly Color RIM2_COLOR = new Color(1f, 0.92f, 0.82f);
         public static readonly Vector3 FILL_POS = new Vector3(-1.6f, 1.5f, 2.6f);
         public const float FILL_ENERGY = 0.65f, FILL_RANGE = 6f;
-        public static readonly Color FILL_COLOR = new Color(0.76f, 0.88f, 0.90f);
+        public static readonly Color FILL_COLOR = new Color(0.80f, 0.90f, 1f);
         public static readonly Vector3 FACE_LIGHT_POS = new Vector3(0.45f, 2.25f, 2.7f);
         public static readonly Vector3 FACE_LIGHT_AT = new Vector3(0f, PODIUM_TOP + 1.63f, 0f);
         public const float FACE_LIGHT_ENERGY = 0.9f, FACE_LIGHT_RANGE = 5f, FACE_LIGHT_ANGLE = 9f;
