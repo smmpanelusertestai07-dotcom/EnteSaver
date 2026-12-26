@@ -36,15 +36,47 @@ a3e7d9f1  fe6937b6  HISTORY SHOWS THE CHOSEN MATCH beside the list. 1 commit, 9 
 b1f589f0  7bdc846c  THE BRANCH OF THE TEST APPS 7 TO 16: the exact source of each one. Only the version's number
                     and name differ from the app's own line; nothing to take over.
 
+OLDER RESTS, KEPT THE SAME WAY (looked at again on 26 December; nothing here is needed for the next app)
+BASE      LAST      WHAT IT IS, AND ITS STATE
+e54f2ce2  7ed00387  A SECOND RULE FOR RISING WATER in a hall: one rule that the match server and the phones work out alike
+                    (WaterRules.cs, core/water.js, 22 tests). 1 commit, 11 files, green on 23 December. The flood that is in
+                    the game is another, simpler one. Take this up only when a hall is to end by water.
+e54f2ce2  9bef73fd  COACH SHED'S OWN PAINT, rust, puddles and numbers. 1 commit, 19 files; nearly all of it is in the files.
+e54f2ce2  223645f4  EACH ROOM ON A MAP THAT EVERY PHONE IN IT HAS. 1 commit, 9 files; done again in the files.
+f8adb2f3  6f72cebd  AN ONLINE 1 VS 1 THROUGH THE TEAM ARENA. 3 commits, 6 files; two are done again, the third is one ignored test.
+efb194fc  3a33a51b  THE OLD GAME'S BODY RULES, cheaper. 5 commits, 8 files, old game only.
+ce7e3ae7  aad2ff34  PLAY WITHOUT INTERNET, joined once more by hand. 2 commits, 86 files; done again in the files (hidden).
+f84aa48a  4750504c  GLUE BETWEEN LOBBY, FIGHT AND CHARACTERS of 15 December. 6 commits, 23 files; done again in the files.
+dbf80c1b  a30abced  THE SAME, its first draft of 11 December. 1 commit, 12 files.
+f7d90c99  958034f0  A MEASURING BUILD of 23 December. 3 commits, 53 files; its three speed-ups are in the files.
+
 WHAT IS IN THE FILES (last commit of each branch)
   big map 39926c0d | a match on it 62bff54c | the same online, its first half 63b53ae3 | models and paint 321455d0
   how he stands, runs, falls b6610ad7 | guns in his hands 43cc7a92 | numbers of a fight, version 4 116da75d
   chat, friends, small pages e0368b12 | profile, history, days, mail e60e5dc3 | shop and vault 201721d2
   lobby and modes 698483e5 | buttons of the fight c00a3e40 | cups 7b5bc150, ee582de9 | light and colours 332d0dc8
 
-STATE OF THE JOINED APP
-  The Unity Editor compiles it with 0 errors. Its whole test lists have NOT run on this joined state: that is the
-  first work now (Unity/Tools/quick_editmode.txt, quick_playmode.txt). Numbers 4 / protocol 102: the app, the match
-  server and the accounts server of ONE commit belong together; older test apps cannot play with it.
+STATE OF THE JOINED APP (26 December 2026, 16:40 IST)
+  COMPILES: the Unity Editor builds it with 0 errors and 0 warnings, the phone's own assemblies too.
+  GREEN: all tests that need no engine (Core, Core.Rules 1,501, Net.Protocol 1,423, Save 294, Server 1,047, Tour 192,
+  the build checks), the test world's, and the servers' whole list (2,589; the one that was red is repaired). One
+  measurement of memory (MatchClockTests.NothingIsAllocatedPerTick) failed once on GitHub, in the first of two runs of
+  one job; it was green in the second and three times alone. Its cause is not known.
+  RED: the Editor's EDIT list for everything the join touched, 186 classes: 4,109 tests, 4,015 green, 94 RED. They are
+  NOT repaired: this is the first work now. The tests' numbers are the aim, not the thing to change.
+    the gun in his hands   GunHoldTests 16, GunClearOfBodyTests 7, FallTests 1, JumpTests 1: Core.Rules/Character/GunHold.cs
+    the man                HeadFitTests 2, PlayerEmoteTests 1, ZonesOnBonesTests 1, ArenaSensesTests 1
+    the lobby              LobbyTests 9 (rows of the mode page 50 high, 56 wanted), LobbyBayTests 3 (a missing key "graphics"),
+                           LobbyDoorsTests 2, LobbyLookTests 1, LobbyTonightTests 1, LoginTests 3, ModeHelpTests 1
+    results and rooms      ResultsTableTests 6 and ResultsReportTests 4 (HEADSHOTS and DAMAGE are wider than their columns),
+                           ResultsMovesTests 2, ResultsScreenTests 2, ResultsScreenFitTests 2, RoomChatBoxTests 5,
+                           RoomRowArtTests 1, PaidCardArtTests 1
+    the fight's screen     HudButtonsTests 2, HudPanelsTests 2, HudAroundAFightTests 1, HudNetTests 1, HudTouchTests 1,
+                           HudWordsTests 1, HudDrawTests 1, BayMapPagesTests 1
+    other pages            SettingsPanelTests 3 (bay_landing stands on no page), SocialProfileTests 3, WardrobeTests 1,
+                           LoadingTests 1, UiArtTests 1 (boot_splash.png), MapStyleTests 1, ShaderWarmupTests 1
+  NOT KNOWN: the PLAY list (Unity/Tools/quick_playmode.txt), any picture of it, an app made from it, a phone.
+  Numbers 4 / protocol 102: the app, the match server and the accounts server of ONE commit belong together; older
+  test apps cannot play with it.
   An online match on the big map cannot be shown yet (the app's view of it is not written): the switch bay_open
   stays off until it is.

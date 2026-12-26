@@ -92,6 +92,8 @@ export const FEATURES = [
   ['i-shirt', 'MAKE IT YOURS', 'Pick an outfit in the WARDROBE, set up your NAME CARD, and put the controls where you like.'],
 ];
 const OLD_GAME_ONLY = 'PLAY WITHOUT INTERNET'; // (the new game does not show it)
+// The new game's zone is water, and THE FLOOD is what its loading screen and its help call it.
+const inTheNewGame = (text) => text.replace('while the SAFE ZONE closes in', 'while THE FLOOD rises');
 
 // Our own icons (24 x 24, drawn with the current text colour).
 const SPRITE = `<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
@@ -245,7 +247,7 @@ ${d ? download(d, true) : notice(down)}
 }
 
 function features(d) {
-  const items = FEATURES.filter(([, title]) => !(d?.pub && title === OLD_GAME_ONLY)).map(([id, title, text]) => `<li class="card">${icon(id, 'feat-ic')}<h3>${esc(title)}</h3><p>${esc(text)}</p></li>`);
+  const items = FEATURES.filter(([, title]) => !(d?.pub && title === OLD_GAME_ONLY)).map(([id, title, text]) => `<li class="card">${icon(id, 'feat-ic')}<h3>${esc(title)}</h3><p>${esc(d?.pub ? inTheNewGame(text) : text)}</p></li>`);
   return section('game', 'THE GAME', 'HOW YOU PLAY', `<ul class="features">${items.join('')}</ul>`);
 }
 

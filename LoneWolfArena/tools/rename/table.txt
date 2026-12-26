@@ -1019,7 +1019,7 @@ do = WORDS
 scope = map
 old = CARGO CAGE
 most = 20
-files = Unity/** server/dl/** server/README.txt design/**
+files = Unity/** server/dl/** server/README.txt design/** tools/map/**
 why = the arena's name in the lobby, the rooms, the loading screen and the results: it is the second word of the old mode's look
 
 [word: the banner]
