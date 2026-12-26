@@ -99,13 +99,14 @@ namespace WolfArena.Core.Rules.Character
         }
 
         // A long gun: the butt plate in front of the right shoulder. Standing, his chest is turned 40 degrees to his right
-        // (CharacterWeight.CHEST_STANDS) and the gun lies nearly along his look, low at his right side: whoever looks on from
-        // behind, as the player does, sees its butt and its front beside him. Running, it hangs steeper before his belly.
-        static readonly GunPlace LongReady = new GunPlace(0f, -0.120f, 0.080f, 48f, 29f, 8f);
-        static readonly GunPlace LongRun = new GunPlace(-0.020f, -0.090f, 0.100f, 59f, 40f, 18f);
-        static readonly GunPlace LongSprint = new GunPlace(-0.034f, -0.098f, 0.089f, 59f, 20f, 18f);
+        // (CharacterWeight.CHEST_STANDS) and the gun lies nearly along his look, low at his right side, the muzzle well down:
+        // whoever looks on from behind, as the player does, sees its butt and its front beside him, between his arm and his
+        // ribs. Running, it lies across his chest, the muzzle down to his left.
+        static readonly GunPlace LongReady = new GunPlace(-0.023f, -0.152f, 0.012f, 44f, 44f, 4.5f);
+        static readonly GunPlace LongRun = new GunPlace(-0.045f, -0.045f, 0.085f, 63f, 36f, 15f);
+        static readonly GunPlace LongSprint = new GunPlace(-0.020f, -0.098f, 0.089f, 59f, 20f, 18f);
         static readonly GunPlace LongCrouch = new GunPlace(-0.109f, 0.010f, 0.071f, 65f, 9f, 4f);
-        static readonly GunPlace LongAir = new GunPlace(-0.094f, -0.055f, 0.083f, 67f, 20f, 12f);
+        static readonly GunPlace LongAir = new GunPlace(-0.080f, -0.065f, 0.085f, 65f, 26f, 12f);
 
         // A handgun: the grip before the belly, both hands on it.
         static readonly GunPlace HandReady = new GunPlace(-0.147f, -0.330f, 0.226f, 45f, 52f, 0f);
@@ -133,7 +134,7 @@ namespace WolfArena.Core.Rules.Character
 
         /// <summary>The butt plate off the right shoulder joint in the aim's frame, the gun at the shoulder: on his clothes, not before
         /// them.</summary>
-        public const float ShoulderX = -0.066f, ShoulderY = 0.045f, ShoulderZ = 0.110f;
+        public const float ShoulderX = -0.066f, ShoulderY = 0.045f, ShoulderZ = 0.116f;
 
         /// <summary>A handgun's grip off the middle between the shoulders in the aim's frame, both arms out.</summary>
         public const float HandX = 0.035f, HandY = 0.045f, HandZ = 0.430f;

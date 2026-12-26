@@ -132,7 +132,8 @@ namespace WolfArena.Game
                 GunPlace p = loco.LowGun(shape.Stock);
                 Vector3 lowAt = from + body * At(p);
                 Quaternion low = body * Turned(p);
-                at = Vector3.Lerp(lowAt, at, raised);
+                // (between the two the butt goes out round the front of his chest, not straight through it)
+                at = Vector3.Lerp(lowAt, at, raised) + aimed * new Vector3(0f, 0f, ButtRound * 4f * raised * (1f - raised) * (1f - (float)loco.ProneAmount));
                 // (as he goes down to the floor the barrel comes into his aim before the gun is at the shoulder: it would stand in it)
                 rot = Quaternion.Slerp(low, aimed, Mathf.Max(raised, 0.8f * (float)loco.ProneAmount));
             }
@@ -228,9 +229,10 @@ namespace WolfArena.Game
         // with no gun to bring along it comes down again behind it, to his fists
         static readonly Vector3 ElbowOver = new Vector3(0.15f, 1.5f, 0f), ElbowBehind = new Vector3(0.8f, 1f, -0.5f);
 
+        const float ButtRound = 0.062f;                 // how far out the butt is half way between low and the shoulder (m)
         // where his elbows point while the gun is low: out at his sides as he moves; of a man who stands with a long gun the right one
-        // hangs behind the hand, close to his ribs (else his arm hides the gun from behind)
-        static readonly Vector3 ElbowLow = new Vector3(0.55f, -0.75f, -0.35f), ElbowHangs = new Vector3(0.10f, -0.80f, -0.60f),
+        // is back and a little out, so that the gun is seen from behind between his arm and his ribs
+        static readonly Vector3 ElbowLow = new Vector3(0.55f, -0.75f, -0.35f), ElbowHangs = new Vector3(0.70f, -0.41f, -0.80f),
             LeftElbowLow = new Vector3(-0.5f, -0.85f, -0.1f), LeftElbowOut = new Vector3(-0.80f, -0.58f, -0.12f);
 
         // both hands on the gun, by the hold's weight (0 with none) and each by what it does besides (a throw, a heal, a gun
