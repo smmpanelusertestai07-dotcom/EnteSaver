@@ -472,13 +472,21 @@ namespace WolfArena.Game
         static readonly int[] HeadChain = { RNeck, RHead };
         static readonly double[] HeadWeights = { 0.35, 0.65 };
 
-        // the head looks where the crosshair looks while the gun is low too (the chest hardly follows the camera then), and a
-        // little down to the gun he loads
+        // his cheek comes to the stock of a gun at his shoulder: the head so far down to it and so far over to its side (rad)
+        const double CheekDown = 6.0 * System.Math.PI / 180.0, CheekOver = 5.0 * System.Math.PI / 180.0;
+
+        // the head looks where the crosshair looks while the gun is low too (the chest hardly follows the camera then), a
+        // little down to the gun he loads, and along the stock of the one he aims with
         void LookHead()
         {
-            double rest = (aimPitch * (1.0 - Locomotion.PitchScale) * 0.75 - LooksAtGun * Locomotion.Loading.Looks(Now())) * (1.0 - Locomotion.ProneAmount);
+            CharacterLocomotion loco = Locomotion;
+            double up = 1.0 - loco.ProneAmount;
+            double cheek = shape.Stock ? loco.GunRaised * GunWork.Smooth(loco.HoldWeight) * (1.0 - loco.Loading.Placed) * up : 0.0;
+            double rest = (aimPitch * (1.0 - loco.PitchScale) * 0.75 - LooksAtGun * loco.Loading.Looks(Now())) * up - CheekDown * cheek;
             if (System.Math.Abs(rest) >= 0.0001)
                 TurnChain(HeadChain, HeadWeights, BendAxis(), System.Math.Min(System.Math.Max(rest, -0.6), 0.6));
+            if (cheek > 0.0)
+                TurnChain(HeadChain, HeadWeights, Quaternion.AngleAxis(behind, Vector3.up) * AimRotation() * Vector3.forward, CheekOver * cheek);
         }
     }
 }

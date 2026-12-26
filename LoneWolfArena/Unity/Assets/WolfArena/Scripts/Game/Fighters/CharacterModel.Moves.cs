@@ -18,6 +18,7 @@ namespace WolfArena.Game
         public static readonly Quaternion GripL = new Quaternion(0.0287f, 0.6992f, 0.6324f, -0.3323f);
 
         const float ArmFull = 0.985f;             // an arm is straight from this share of its length on
+        const float ArmBent = 0.85f;              // the left arm of a man with his long gun low is stretched no farther (its hand comes nearer to the grip)
         const float ForearmTwist = 0.5f;          // how much of the hand's turn about the forearm the forearm takes
 
         // an arm as the rig has it at rest: its bones' lengths and which way they point and bend in their own space
@@ -227,6 +228,11 @@ namespace WolfArena.Game
         // with no gun to bring along it comes down again behind it, to his fists
         static readonly Vector3 ElbowOver = new Vector3(0.15f, 1.5f, 0f), ElbowBehind = new Vector3(0.8f, 1f, -0.5f);
 
+        // where his elbows point while the gun is low: out at his sides as he moves; of a man who stands with a long gun the right one
+        // hangs behind the hand, close to his ribs (else his arm hides the gun from behind)
+        static readonly Vector3 ElbowLow = new Vector3(0.55f, -0.75f, -0.35f), ElbowHangs = new Vector3(0.10f, -0.80f, -0.60f),
+            LeftElbowLow = new Vector3(-0.5f, -0.85f, -0.1f), LeftElbowOut = new Vector3(-0.80f, -0.58f, -0.12f);
+
         // both hands on the gun, by the hold's weight (0 with none) and each by what it does besides (a throw, a heal, a gun
         // change: GunWork; loading the gun: GunLoading)
         void HoldGun()
@@ -259,8 +265,8 @@ namespace WolfArena.Game
             Quaternion hand = gr * GripR;
             Vector3 grip = gp + gr * GunFrame(KNUCKLES);
             Vector3 wrist = grip - hand * rKnuckles;
-            Vector3 pole = Vector3.Lerp(Vector3.Lerp(new Vector3(0.55f, -0.75f, -0.35f), new Vector3(0.42f, -0.9f, -0.05f), raised),
-                new Vector3(0.9f, -0.35f, 0f), prone);
+            Vector3 pole = Vector3.Lerp(ElbowLow, ElbowHangs, shape.Stock ? (float)Locomotion.Quiet : 0f);
+            pole = Vector3.Lerp(Vector3.Lerp(pole, new Vector3(0.62f, -0.75f, -0.10f), raised), new Vector3(0.9f, -0.35f, 0f), prone);
             pole = Vector3.Lerp(pole, new Vector3(0.9f, -0.1f, -0.55f), stow) + ElbowOver * (4f * stow * (1f - stow) * prone);
             bool atWork = LoadRight(gp, gr, ref wrist, ref hand, ref pole);
             poleR = pole;
@@ -294,12 +300,15 @@ namespace WolfArena.Game
             Protract(roleBone[RUpperL], wrist, holdL, support);
             if (shape.Stock)
             {
-                float back = SlideBack(roleBone[RUpperL].position, wrist, gr * Vector3.forward, (holdL.Upper + holdL.Lower) * ArmFull);
-                back = Mathf.Min(back, Mathf.Max(0f, supportLocal.z - shape.ForeNear));
+                Vector3 from = roleBone[RUpperL].position, barrel = gr * Vector3.forward;
+                float arm = holdL.Upper + holdL.Lower;
+                float back = Mathf.Min(SlideBack(from, wrist, barrel, arm * ArmFull), Mathf.Max(0f, supportLocal.z - shape.ForeNear));
+                if (raised < 1f)
+                    back = Mathf.Max(back, Mathf.Min(SlideBack(from, wrist, barrel, arm * Mathf.Lerp(ArmBent, ArmFull, raised)), supportLocal.z - shape.BeforeMag));
                 wrist -= gr * new Vector3(0f, 0f, back);
                 mark -= gr * new Vector3(0f, 0f, back);
             }
-            pole = Vector3.Lerp(Vector3.Lerp(new Vector3(-0.5f, -0.85f, -0.1f), new Vector3(-0.3f, -0.95f, 0f), raised),
+            pole = Vector3.Lerp(Vector3.Lerp(shape.Stock ? LeftElbowOut : LeftElbowLow, new Vector3(-0.3f, -0.95f, 0f), raised),
                 new Vector3(-0.85f, -0.45f, 0f), prone);
             atWork = LoadLeft(gp, gr, 1f - (float)GunWork.Smooth(Locomotion.Work.Throwing), ref wrist, ref hand, ref pole);
             float down = (float)Locomotion.HandDown;

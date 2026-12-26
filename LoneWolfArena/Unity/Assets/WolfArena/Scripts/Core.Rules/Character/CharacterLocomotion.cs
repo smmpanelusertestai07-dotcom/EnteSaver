@@ -229,6 +229,10 @@ namespace WolfArena.Core.Rules.Character
             (float)CharacterGait.GaitWeight(speed, Stance.Stand, RunAuthored), (float)sprintAmt, (float)crouchAmt, (float)gunAir,
             (float)(StridePhase * 2.0 - 1.0));
 
+        /// How much he just stands there (1 .. 0 as he runs, sprints, is crouched or in the air), by the lowered gun's own shares.
+        public double Quiet => (1.0 - GMath.Clampf(CharacterGait.GaitWeight(speed, Stance.Stand, RunAuthored), 0.0, 1.0)) * (1.0 - sprintAmt)
+            * (1.0 - crouchAmt) * (1.0 - gunAir);
+
         /// The start of update_locomotion: a swap's gun due now (the old one is on the back; never while dead).
         /// True gives the model to put in the hands (equip_weapon), and forgets it.
         public bool TakeDueEquip(double now, out string model)
