@@ -3,7 +3,8 @@
 // seconds, and after PLAY AGAIN that was the page with the button just pressed, as if the tap were lost. Now the page of the match
 // card stands again in the scene's first picture (Loading.StartCover: same lesson, same tip, the percent goes on), as it does over the
 // match server's matches (NetarenaHooks). The match is built in the frame after it, its first DRAWN pictures are made under the page,
-// so that what a first picture costs is not seen either, and the page fades. Until it is gone a match against bots stands still: no
+// so that what a first picture costs is not seen either, and the page fades. The big map takes seconds: it is made part after part, a few
+// ms of each picture, while the percent goes on with it (BayEntry). Until the page is gone a match against bots stands still: no
 // bot moves, no gun page's clock runs. BACK takes the page away at once.
 using System;
 using UnityEngine;
@@ -66,35 +67,54 @@ namespace WolfArena.App
         /// <summary>The longest the page waits for them once the match is built, in s of real time: a hall's, the big map's.</summary>
         public const double HALL_S = 1.0, BAY_S = 6.0;
 
+        /// <summary>A match made in parts takes so many ms of a picture for them.</summary>
+        public const double PART_MS = 12.0;
+
+        /// <summary>The big map's page waits besides until so many pictures in a row each came within CALM_S, at most CALM_LIMIT_S.</summary>
+        public const int CALM = 3;
+        public const double CALM_S = 0.04, CALM_LIMIT_S = 4.0;
+
         /// <summary>Over the screens of the match (its warm-up's, its lesson's), under the keyboard's lift and the test build's numbers.</summary>
         public const float SORTING_ORDER = 6f;
 
         readonly CoverFade fade = new CoverFade();
         UIDocument document;
-        Action build;
+        Func<double> part;                  // (null once all is made)
         Func<HUD> hud;
         Func<bool> paused;
         double limit, since, scene, built;
-        int pictures;
-        bool holds, late, deaf;
+        int pictures, calm;
+        bool holds, late, deaf, big, stays;
 
         /// <summary>The page (null once it is gone).</summary>
         public Loading Page { get; private set; }
 
+        /// <summary>The app has its page over a match's scene (not: the tests' scenes, a run without the app's fonts).</summary>
+        public static bool On => Loading.CoverAll && Services.TryGet(out IUiFonts _);
+
         /// <summary>
-        /// The match of `entry`'s scene: with the app's page over it (Loading.CoverAll) `build` makes it one frame later, else at once.
+        /// The match of `entry`'s scene: with the app's page over it (On) `build` makes it one frame later, else at once.
         /// `bay`: the big map's page. `hud`: the match's (null: none to wait for); `paused`: something of the match's own holds the time
         /// (its menu).
         /// </summary>
-        public static MatchCover Over(Component entry, bool bay, Action build, Func<HUD> hud, Func<bool> paused)
-        {
-            if (!Loading.CoverAll || !Services.TryGet(out IUiFonts _))
+        public static MatchCover Over(Component entry, bool bay, Action build, Func<HUD> hud, Func<bool> paused) =>
+            Over(entry, bay, () =>
             {
                 build();
+                return 1.0;
+            }, hud, paused);
+
+        /// <summary>The same for a match made in parts: `part` makes the next one and says how much is done (1: all of it).</summary>
+        public static MatchCover Over(Component entry, bool bay, Func<double> part, Func<HUD> hud, Func<bool> paused)
+        {
+            if (!On)
+            {
+                while (part() < 1.0) { }
                 return null;
             }
             var cover = entry.gameObject.AddComponent<MatchCover>();
-            cover.build = build;
+            cover.part = part;
+            cover.big = bay;
             cover.hud = hud;
             cover.paused = paused;
             cover.limit = bay ? BAY_S : HALL_S;
@@ -121,12 +141,17 @@ namespace WolfArena.App
                     Gone();
                 return;
             }
-            if (build != null)
+            if (part != null)
             {
-                if (pictures++ == 0)
-                    Page.Process(delta);
-                else
+                if (pictures++ > 0)
                     Build();                            // (the page's own first picture is on its way to the glass)
+                if (part != null)
+                    Page.Process(delta);
+                return;
+            }
+            if (stays)
+            {
+                Page.Process(delta);
                 return;
             }
             HUD h = hud();
@@ -136,11 +161,14 @@ namespace WolfArena.App
             Page.Reached = pictures > 0 ? 3 : 2;
             Page.Process(delta);
             if (late)
+            {
                 since += delta;
+                calm = delta < CALM_S ? calm + 1 : 0;
+            }
             late = true;                                // (the first frame after it was built is as long as the building)
             if (back)
                 Gone();
-            else if (pictures >= DRAWN || since >= limit)
+            else if (pictures >= DRAWN && (!big || calm >= CALM || since >= CALM_LIMIT_S) || since >= limit)
             {
                 fade.Begin(Page);
                 Fingers(h, true);
@@ -158,19 +186,33 @@ namespace WolfArena.App
 
         void Build()
         {
-            Action make = build;
-            build = null;
-            pictures = 0;
+            double done = 1.0;                          // (a part that fails is the last)
             try
             {
-                make();
+                done = part();
             }
             finally
             {
-                built = Time.realtimeSinceStartupAsDouble;
+                if (done >= 1.0)
+                {
+                    part = null;
+                    pictures = 0;
+                    built = Time.realtimeSinceStartupAsDouble;
+                }
+                Page.Made = done;
                 if (holds)
                     Time.timeScale = 0f;                // (whatever its making set)
             }
+        }
+
+        /// <summary>BACK while the match is still made: no more of it is, and the page stays until the next scene is there.</summary>
+        public void Stay()
+        {
+            part = null;
+            stays = true;
+            if (holds)
+                Time.timeScale = 1f;
+            holds = false;
         }
 
         void Gone()

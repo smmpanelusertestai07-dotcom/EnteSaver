@@ -55,6 +55,10 @@ namespace WolfArena.UI
         /// <summary>How far the join is (OnlineCurtain.Reached), set by the cover's owner before each frame.</summary>
         public int Reached;
 
+        /// <summary>How much of a match made in parts is there (0..1), set by the cover's owner: its percent goes with it, from the scene's
+        /// step to the third.</summary>
+        public double Made;
+
         /// <summary>The match card's page again, on `host` in the match's own scene, for a canvas of `viewport`: as the card of this match
         /// left it, or, where it had none, read anew with the first lesson (a match on this phone: with the next one). `bay`: MONSOON
         /// BAY's. Its owner sets Reached and runs its frames (Process).</summary>
@@ -77,7 +81,11 @@ namespace WolfArena.UI
             return p;
         }
 
-        void ProcessCover(double delta) => Follow(COVER_STEPS[Math.Clamp(Reached, 0, COVER_STEPS.Count - 1)], delta);
+        void ProcessCover(double delta)
+        {
+            double step = COVER_STEPS[Math.Clamp(Reached, 0, COVER_STEPS.Count - 1)];
+            Follow(Math.Max(step, COVER_STEPS[0] + (COVER_STEPS[2] - COVER_STEPS[0]) * Math.Min(Made, 1.0)), delta);
+        }
 
         /// The shown percent one frame on toward `goal`, never back.
         void Follow(double goal, double delta)
