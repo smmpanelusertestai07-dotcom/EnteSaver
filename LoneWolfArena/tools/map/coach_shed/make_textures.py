@@ -211,7 +211,7 @@ def glass(h):
         a = 0.95 - 0.10 * step(0.55, 1.0, yy / h) + r.uniform(-0.05, 0.03) + 0.018 * n[:, i * w:(i + 1) * w]
         c = a[..., None] * np.array([0.98, 1.0, 0.985])
         if i in (2, 7):
-            c = c * np.array([0.86, 0.93, 0.92])                      # a newer, greener pane
+            c = c * np.array([0.86, 0.92, 0.97])                      # a newer, bluer pane
         e = np.minimum(xx, w - 1 - xx)
         c = lay(c, (0.42, 0.44, 0.43), step(3.6, 2.2, e))
         out[:, i * w:(i + 1) * w] = c
@@ -337,8 +337,8 @@ def marks():
         wet, water = step(0.09, 0.27, f) * lim, step(0.25, 0.28, f) * lim
         rim = water * step(0.36, 0.29, f)
         c = np.ones((h, w, 3)) * np.array([0.25, 0.27, 0.26])
-        c = lay(c, (0.33, 0.39, 0.39), water)
-        c = lay(c, (0.74, 0.79, 0.77), water * step(0.25, 1.5, noise(h, w, 1.8, seed + 1, 1.2, along=5.0)) * 0.75)
+        c = lay(c, (0.40, 0.52, 0.62), water)
+        c = lay(c, (0.84, 0.91, 0.96), water * step(0.25, 1.5, noise(h, w, 1.8, seed + 1, 1.2, along=5.0)) * 0.75)
         c = lay(c, (0.62, 0.66, 0.64), rim * 0.5)
         put(name, 0.40 * wet * (1 - water) + 0.66 * water, c)
 
@@ -409,11 +409,11 @@ def marks():
         a = t
 
     m = noise(h, N, 1.3, 480, 2, 90)
-    over(kit.WALL_BLUE * 0.45, 0.40 * step(0.62, 0.16, y) * (1 + 0.12 * m))                      # damp
+    over(kit.WALL_LOW * 0.45, 0.40 * step(0.62, 0.16, y) * (1 + 0.12 * m))                      # damp
     over((0.37, 0.34, 0.27), np.clip(0.42 - y + 0.13 * noise(h, N, 1.2, 481, 3, 80), 0, 1) ** 1.4 * 1.1)      # mud
-    over(kit.WALL_CREAM, 0.80 * step(0.062, 0.046, np.abs(y - 1.15)) * step(-1.5, -0.7, noise(h, N, 1.0, 482, 4, 120) + 0.5 * m))
-    over(kit.WALL_BLUE * 1.22, 0.85 * np.clip((0.006 + px / 2 - np.abs(d + 0.0185)) / px, 0, 1)[None])
-    over(kit.WALL_BLUE * 0.62, 0.95 * np.clip((0.0125 + px / 2 - np.abs(d)) / px, 0, 1)[None])
+    over(kit.WALL_HIGH, 0.80 * step(0.062, 0.046, np.abs(y - 1.15)) * step(-1.5, -0.7, noise(h, N, 1.0, 482, 4, 120) + 0.5 * m))
+    over(kit.WALL_LOW * 1.22, 0.85 * np.clip((0.006 + px / 2 - np.abs(d + 0.0185)) / px, 0, 1)[None])
+    over(kit.WALL_LOW * 0.62, 0.95 * np.clip((0.0125 + px / 2 - np.abs(d)) / px, 0, 1)[None])
     put("panel", a, c)
     return np.dstack([np.clip(rgb, 0, 1), al])
 

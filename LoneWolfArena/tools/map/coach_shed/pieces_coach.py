@@ -1,18 +1,18 @@
-"""COACH SHED: the two old coaches (brick red with a 1, slate blue with a 2). A closed half with doors, one open window,
+"""COACH SHED: the two old coaches (brick red with a 1, cobalt blue with a 2). A closed half with doors, one open window,
 an empty inside, and an open flat half; both on one frame with wheels. Built on side A's place in the hall's metres."""
 import numpy as np
 
-from shedlib import (BLUE, BLUE_DK, BOTTLE, BOTTLE_DK, BRICK, BRICK_DK, CREAM, CREAM_DK, GLOW, GREEN, IRON, LIGHT, RIVER, SLATE, STEEL, STEEL_DK,
+from shedlib import (BLUE, BLUE_DK, COBALT, COBALT_DK, BRICK, BRICK_DK, CREAM, CREAM_DK, GLOW, HARBOUR, IRON, LIGHT, PALE_BLUE, SLATE, STEEL, STEEL_DK,
                      Mesh, mix, rgb, side)
 
 X0, XE, X1 = -10.0, -1.0, 5.0       # closed end, end of the closed half, end of the flat half
 Z0, Z1 = 2.6, 6.0                   # platform side, lane side
 DECK, HEAD, TOP = 1.2, 3.6, 4.2     # floor, ceiling, roof
 ORIGIN = np.array([-2.5, 0.0, 4.3])
-WOOD = rgb("9C8B77")
-WOOD_DK = rgb("7C6B58")
-GLASS = rgb("5F7476")
-DARK = rgb("4F5655")
+WOOD = rgb("BC996F")
+WOOD_DK = rgb("967450")
+GLASS = rgb("7FA6C4")
+DARK = rgb("4F5862")
 
 
 def louvre(m, x0, x1, y0, y1, z, tint, n=7, deep=0.018):
@@ -148,8 +148,8 @@ def underframe(m, body, body_dk):
     if not m.low:
         # between the bogies: battery boxes, an air tank, a pipe
         for (x, w) in ((-4.55, 0.9), (0.02, 0.8)):
-            m.box((x, 0.58, -0.012), (w, 0.44, 0.07), 0.014, GREEN, skip="z", band="paint", wear=0.35)
-            m.box((x, 0.60, 0.026), (w - 0.16, 0.28, 0.012), 0.005, mix(GREEN, LIGHT, 0.12), skip="z", band="paint")
+            m.box((x, 0.58, -0.012), (w, 0.44, 0.07), 0.014, HARBOUR, skip="z", band="paint", wear=0.35)
+            m.box((x, 0.60, 0.026), (w - 0.16, 0.28, 0.012), 0.005, mix(HARBOUR, LIGHT, 0.12), skip="z", band="paint")
         m.cyl((-1.35, 0.60, -0.10), (-0.62, 0.60, -0.10), 0.14, 10, mix(BRICK_DK, STEEL, 0.4), "steel", caps="01", ch=0.03)
         m.cyl((X0 + 0.5, 0.80, 0.0), (X1 - 0.5, 0.80, 0.0), 0.022, 6, STEEL_DK, caps="")
         # stake pockets of the flat half
@@ -168,7 +168,7 @@ def underframe(m, body, body_dk):
             m.cyl((s, 1.02, 0.02), (s, 1.02, 0.044), 0.085, 8, STEEL_DK, caps="1")
             wheel(m, s, 0.45, 0.45, 0.0, IRON)
         m.box((0, 0.98, 0.012), (0.42, 0.34, 0.05), 0.012, IRON, skip="z", band="steel", wear=0.35)
-        m.box((0, 0.98, 0.036), (0.16, 0.20, 0.012), 0.004, rgb("343A3A"), skip="z", band="steel")
+        m.box((0, 0.98, 0.036), (0.16, 0.20, 0.012), 0.004, rgb("363C42"), skip="z", band="steel")
         m.pop()
 
 
@@ -203,7 +203,7 @@ def inside(m):
         ys = sorted({DECK, 2.12, HEAD, *(v for h in holes for v in h[2:])})
         keep = lambda x, y: not any(p < x < q and r < y < s for p, q, r, s in holes)          # noqa: E731
         m.sheet((0, 0, 0), (1, 0, 0), (0, 1, 0), xs, ys, keep=keep, cell=1.2,
-                paint=lambda x, y: (RIVER if y < 2.12 else mix(CREAM, LIGHT, 0.2), "paint"))
+                paint=lambda x, y: (PALE_BLUE if y < 2.12 else mix(CREAM, LIGHT, 0.2), "paint"))
         p = u0
         for (h0, h1, r, s) in sorted(holes) + [(u1, u1, 0, 9)]:
             if h1 > h0 and not (r < 2.12 < s):
@@ -250,7 +250,7 @@ def half_wall(m):
         m.push((x, 0, 0), side(letter))
         a, b = (z0, z1 - 0.10) if letter == "x" else (-(z1 - 0.10), -z0)
         m.sheet((0, 0, 0), (1, 0, 0), (0, 1, 0), [a, b], [DECK, 2.12, HEAD], cell=0.8,
-                paint=lambda u, y: (RIVER if y < 2.12 else mix(CREAM, LIGHT, 0.2), "paint"))
+                paint=lambda u, y: (PALE_BLUE if y < 2.12 else mix(CREAM, LIGHT, 0.2), "paint"))
         m.box(((a + b) / 2, 2.12, 0.012), (b - a, 0.09, 0.028), 0.008, WOOD_DK, "planks", skip="z", wear=0.3)
         m.box(((a + b) / 2, DECK + 0.05, 0.010), (b - a, 0.10, 0.02), 0.006, WOOD_DK, "planks", skip="zy", wear=0.3)
         m.ring((a + b) / 2 - 0.42, (a + b) / 2 + 0.42, 2.3, 3.2, 0.05, 0.0, 0.03, STEEL)
@@ -341,7 +341,7 @@ def side_ramp(m):
 
 
 def coach(which=1, low=False):
-    body, dark = (BRICK, BRICK_DK) if which == 1 else (BOTTLE, BOTTLE_DK)
+    body, dark = (BRICK, BRICK_DK) if which == 1 else (COBALT, COBALT_DK)
     m = Mesh("coach_%d" % which, low, seed=11)
     m.push(-ORIGIN)
     band = mix(CREAM, LIGHT, 0.15)
