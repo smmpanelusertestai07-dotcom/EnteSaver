@@ -3,6 +3,9 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UIElements;
+using WolfArena.Core;
+using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Character;
 using WolfArena.Game;
 using GodotVec = WolfArena.Game.World.GodotVec;
 using GraphicsLevels = WolfArena.Game.World.GraphicsLevels;
@@ -18,6 +21,12 @@ namespace WolfArena.UI
         /// <summary>Shows the hero in `box` (transparent over the stage) wearing `bundle`: for a win its victory pose
         /// `victoryClip` (ResultsScreen.VictoryClip), else the calm lobby stand.</summary>
         void Show(VisualElement box, bool victory, string bundle, string victoryClip);
+        /// <summary>The same after a DUO or a SQUAD (not in Godot): the player (`team`[0]) and his mates, each where ResultsTeam has him, in
+        /// a wide `box`; for a win the best of them has the pose, the others stand calm. A mate's name stands over his head.</summary>
+        void ShowTeam(VisualElement box, IReadOnlyList<ResultsTeam.One> team, bool victory, string victoryClip) =>
+            Show(box, victory, team[0].Bundle, victoryClip);
+        /// <summary>A win's hero cheers first; now he takes the pose that stays, `victoryClip`, and so does each mate who has one.</summary>
+        void TakePose() { }
         /// <summary>UPDATE_WHEN_VISIBLE: the hero is filmed only while page 1 shows.</summary>
         void SetActive(bool on);
     }
@@ -61,30 +70,36 @@ namespace WolfArena.UI
 
         static readonly Color DARK = new Color(0.03f, 0.07f, 0.08f, 0.62f);
 
+        /// <summary>The name over a mate's head: its size, and how high (m) it stands.</summary>
+        public const float NAME_W = 150f, NAME_H = 33f, NAME_HIGH = 1.92f;
+
         readonly VisualElement box, ground, mirror;
         readonly UiTextureRect shadow;
+        readonly float shape;                   // the film's width by its height
+        readonly List<(ResultsTeam.One who, VisualElement name, VisualElement shade)> mates = new List<(ResultsTeam.One, VisualElement, VisualElement)>();
 
         /// <summary>Shows `film`, the hero's camera picture (null: none is made), in his `box` and builds the place behind it on
-        /// the box's own page. Without the place's picture the page's own backdrop stays.</summary>
-        public static void Build(VisualElement box, RenderTexture film)
+        /// the box's own page. Without the place's picture the page's own backdrop stays. With a `team` (its first one is the player)
+        /// each mate has his own shadow and his name; the wet floor gives nobody back (it has one line for all their feet).</summary>
+        public static void Build(VisualElement box, RenderTexture film, IReadOnlyList<ResultsTeam.One> team = null)
         {
             if (film != null)
                 Film(box, film);
             var picture = box.parent != null ? Resources.Load<Texture2D>(PICTURE) : null;
             if (picture != null)
-                new HeroPlace(box, film, picture).Lay();
+                new HeroPlace(box, film, picture, team).Lay();
         }
 
-        HeroPlace(VisualElement box, RenderTexture film, Texture2D picture)
+        HeroPlace(VisualElement box, RenderTexture film, Texture2D picture, IReadOnlyList<ResultsTeam.One> team)
         {
             this.box = box;
+            shape = team == null ? (float)CapsuleHeroView.FILM_W / CapsuleHeroView.FILM_H : (float)CapsuleHeroView.TEAM_W / CapsuleHeroView.TEAM_H;
             VisualElement page = box.parent;
             UiTextureRect place = UiKit.Cover(picture);
             place.name = NODE;
             page.Insert(page.IndexOf(box), place);
             ground = new VisualElement { name = GROUND, pickingMode = PickingMode.Ignore };
-            UiKit.FullRect(ground);
-            ground.style.overflow = Overflow.Hidden;
+            UiKit.FullRect(ground);                             // (what hangs over the page's edge ends with the screen)
             page.Insert(page.IndexOf(box), ground);
             UiTextureRect veil = UiKit.GradientRect(Array.ConvertAll(VEIL_STOPS, s => (s.at, UiColor.WithAlpha(UiKit.PAGE_BOTTOM, s.ink))));
             veil.name = VEIL;
@@ -95,12 +110,14 @@ namespace WolfArena.UI
                 Array.ConvertAll(CORNER_STOPS, s => UiColor.WithAlpha(UiKit.PAGE_BOTTOM, s.ink)), 64, 64, Vector2.zero, new Vector2(1f, 0f), radial: true);
             UiKit.Anchor(corner, 0f, 0f, CORNER_W, CORNER_H);
             ground.Add(corner);
-            shadow = new UiTextureRect { name = SHADOW, pickingMode = PickingMode.Ignore, StretchMode = UiTextureRect.STRETCH_SCALE };
-            shadow.Gradient = new GradientTexture2D(new[] { 0f, 0.45f, 1f }, new[] { DARK, UiColor.WithAlpha(DARK, 0.36f), UiColor.WithAlpha(DARK, 0f) },
-                64, 64, new Vector2(0.5f, 0.5f), new Vector2(1f, 0.5f), radial: true);
-            shadow.style.position = Position.Absolute;
-            ground.Add(shadow);
-            if (film != null)
+            shadow = Shade(SHADOW);
+            for (int i = 1; team != null && i < team.Count; i++)
+            {
+                VisualElement name = Named(team[i], i);
+                page.Insert(page.IndexOf(box) + 1, name);
+                mates.Add((team[i], name, Shade(SHADOW + "_" + i)));
+            }
+            if (film != null && team == null)
             {
                 mirror = new VisualElement { name = MIRROR, pickingMode = PickingMode.Ignore };
                 mirror.style.position = Position.Absolute;
@@ -109,6 +126,41 @@ namespace WolfArena.UI
                 ground.Add(mirror);
             }
             box.RegisterCallback<GeometryChangedEvent>(_ => Lay());
+        }
+
+        UiTextureRect Shade(string node)
+        {
+            var on = new UiTextureRect { name = node, pickingMode = PickingMode.Ignore, StretchMode = UiTextureRect.STRETCH_SCALE };
+            on.Gradient = new GradientTexture2D(new[] { 0f, 0.45f, 1f }, new[] { DARK, UiColor.WithAlpha(DARK, 0.36f), UiColor.WithAlpha(DARK, 0f) },
+                64, 64, new Vector2(0.5f, 0.5f), new Vector2(1f, 0.5f), radial: true);
+            on.style.position = Position.Absolute;
+            ground.Add(on);
+            return on;
+        }
+
+        // a mate's name on ink, a line under it: marigold for the best of the team
+        static UiPanel Named(ResultsTeam.One who, int i)
+        {
+            var plate = new UiPanel { name = "MateName_" + i, Panel = UiKit.Box(UiColor.WithAlpha(UiKit.INK, 0.82f), 0, 0, Color.clear, 8f) };
+            plate.pickingMode = PickingMode.Ignore;
+            plate.style.position = Position.Absolute;
+            var l = UiKit.Ellipsis(UiKit.Label(GStr.ToUpper(who.Name), 18, UiKit.TEXT, "bold"));
+            l.name = "MateNameText";
+            l.style.unityTextAlign = TextAnchor.MiddleCenter;
+            plate.AddChild(l);
+            var line = new UiColorRect { Color = who.Best ? UiKit.GOLD : UiKit.ACCENT, name = "MateNameLine" };
+            UiKit.Anchor(line, 0f, 1f, 1f, 1f, 0f, -3f, 0f, 0f);
+            plate.Add(line);
+            return plate;
+        }
+
+        /// <summary>Where a point is in the picture of the hero's camera, shares of its width and height from its upper left corner: `x` m
+        /// to the right of his place, `high` m up, `back` m behind it. `shape`: the picture's width by its height.</summary>
+        public static Vector2 PointOf(float x, float high, float back, float shape)
+        {
+            Vector3 eye = CapsuleHeroView.CAMERA, ahead = (CapsuleHeroView.LOOK - eye).normalized, to = new Vector3(x, high, -back) - eye;
+            float half = Vector3.Dot(to, ahead) * Mathf.Tan(CapsuleHeroView.FOV * 0.5f * Mathf.Deg2Rad);
+            return new Vector2(0.5f + 0.5f * to.x / (half * shape), 0.5f - 0.5f * Vector3.Dot(to, Vector3.Cross(Vector3.right, ahead)) / half);
         }
 
         /// <summary>Where the ground under the hero is in his camera's picture, a share of its height from the top.</summary>
@@ -124,10 +176,13 @@ namespace WolfArena.UI
         }
 
         /// <summary>His camera's whole picture in the rectangle `at` of his box as it is drawn (as big as fits, in the middle).</summary>
-        public static Rect FilmIn(Rect at)
+        public static Rect FilmIn(Rect at) => FilmIn(at, (float)CapsuleHeroView.FILM_W / CapsuleHeroView.FILM_H);
+
+        /// <summary>The same for a picture that is `shape` times as wide as it is high.</summary>
+        public static Rect FilmIn(Rect at, float shape)
         {
-            float h = Mathf.Min(at.height, at.width * CapsuleHeroView.FILM_H / CapsuleHeroView.FILM_W);
-            float w = h * CapsuleHeroView.FILM_W / CapsuleHeroView.FILM_H;
+            float h = Mathf.Min(at.height, at.width / shape);
+            float w = h * shape;
             return new Rect(at.center.x - w * 0.5f, at.center.y - h * 0.5f, w, h);
         }
 
@@ -137,13 +192,21 @@ namespace WolfArena.UI
             Rect at = box.layout;
             if (float.IsNaN(at.width) || at.width <= 0f || at.height <= 0f)
                 return;
-            Rect film = FilmIn(at);
+            Rect film = FilmIn(at, shape);
             float lower = film.height * SINK;
             box.style.translate = new Translate(0f, lower);
             film.y += lower;
             float feet = film.y + film.height * GroundLine();
+            box.style.transformOrigin = new TransformOrigin(at.width * 0.5f, feet - lower - at.y, 0f);      // (whoever makes him larger: he stays on his shadow)
             float w = film.height * SHADOW_W, h = film.height * SHADOW_H;
             Put(shadow, new Rect(film.center.x - w * 0.5f, feet - h * 0.45f, w, h));
+            foreach ((ResultsTeam.One who, VisualElement name, VisualElement shade) in mates)
+            {
+                Vector2 on = PointOf(who.X, -STEP_DOWN, who.Back, shape), over = PointOf(who.X, NAME_HIGH, who.Back, shape);
+                float less = CapsuleHeroView.CAMERA.z / (CapsuleHeroView.CAMERA.z + who.Back);
+                Put(shade, new Rect(film.x + on.x * film.width - w * less * 0.5f, film.y + on.y * film.height - h * less * 0.45f, w * less, h * less));
+                Put(name, new Rect(film.x + over.x * film.width - NAME_W * 0.5f, film.y + over.y * film.height - NAME_H, NAME_W, NAME_H));
+            }
             if (mirror == null)
                 return;
             // the same rectangle turned over the line of his feet
@@ -209,6 +272,11 @@ namespace WolfArena.UI
         Camera camera;
         readonly List<Light> suns = new List<Light>();
 
+        /// <summary>What a winner does until TakePose: the cheer of the match's end, the raised gun in his hand.</summary>
+        public const string CHEER = "victory";
+        readonly List<(CharacterModel who, int pose)> cheering = new List<(CharacterModel, int)>(2);
+        bool posed;                             // (TakePose was called: who is made later stands in his pose at once)
+
         public GameObject Root => root;
         public RenderTexture Target => target;
         /// <summary>The character (null when the capsule stands in or nothing was made).</summary>
@@ -221,24 +289,97 @@ namespace WolfArena.UI
                 HeroPlace.Build(box, null);
                 return;
             }
+            Open();
+            Model = Stand("HeroModel", bundle, 0f, 0f, MODEL_YAW, victory, victoryClip);
+            Lights(60f);
+            KeepTheSunsOff(root, suns);
+            camera = CapsuleHeroView.Film(root, out target);
+            HeroPlace.Build(box, target);
+        }
+
+        /// <summary>The player and his mates: he with the page, each mate a frame after the one before him (MatesCome), so that no stop is
+        /// longer than one body's.</summary>
+        public void ShowTeam(VisualElement box, IReadOnlyList<ResultsTeam.One> team, bool victory, string victoryClip)
+        {
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null || !Application.isPlaying)
+            {
+                HeroPlace.Build(box, null, team);
+                return;
+            }
+            Open();
+            Model = Stand("HeroModel", team[0].Bundle, 0f, 0f, MODEL_YAW, victory && team[0].Best, victoryClip);
+            Lights(84f);
+            KeepTheSunsOff(root, suns);
+            camera = CapsuleHeroView.Film(root, out target, CapsuleHeroView.TEAM_W, CapsuleHeroView.TEAM_H);
+            HeroPlace.Build(box, target, team);
+            root.AddComponent<MatesCome>().Make = i =>
+            {
+                if (i >= team.Count || root == null)
+                    return false;
+                ResultsTeam.One who = team[i];
+                double from = Time.realtimeSinceStartupAsDouble;
+                // (each turned a little to the camera, wherever he stands)
+                CharacterModel mate = Stand("MateModel_" + i, who.Bundle, who.X, who.Back, Mathf.PI - 0.7f * who.X / (CapsuleHeroView.CAMERA.z + who.Back),
+                    victory && who.Best, "");
+                if (mate != null)
+                {
+                    Mates.Add(mate);
+                    OnHisLayer(mate.transform.parent.gameObject);
+                }
+                LongestMs = Math.Max(LongestMs, (Time.realtimeSinceStartupAsDouble - from) * 1000.0);
+                return i + 1 < team.Count;
+            };
+        }
+
+        /// <summary>The mates who stand there already, and how long (ms) the slowest of them took to make.</summary>
+        public readonly List<CharacterModel> Mates = new List<CharacterModel>();
+        public double LongestMs { get; private set; }
+
+        void Open()
+        {
             root = new GameObject("HeroView") { hideFlags = HideFlags.DontSave };
             root.transform.position = CapsuleHeroView.HOME;
-            var holder = new GameObject("HeroModel");
+        }
+
+        // one body, `x` m to the right and `back` m behind the hero's place (a capsule when there is no model)
+        CharacterModel Stand(string node, string bundle, float x, float back, float yaw, bool victory, string clip)
+        {
+            var holder = new GameObject(node);
             holder.transform.SetParent(root.transform, false);
-            holder.transform.localPosition = new Vector3(0f, -HeroPlace.STEP_DOWN, 0f);
-            holder.transform.localRotation = Quaternion.Euler(0f, GodotSpace.YawToUnityDeg(MODEL_YAW), 0f);
-            Model = CharacterModel.Create(holder.transform, bundle ?? "default");
-            if (Model != null)
-                Pose(Model, victory, victoryClip);
+            holder.transform.localPosition = GodotVec.ToUnity(new Vector3(x, -HeroPlace.STEP_DOWN, -back));
+            holder.transform.localRotation = Quaternion.Euler(0f, GodotSpace.YawToUnityDeg(yaw), 0f);
+            CharacterModel body = CharacterModel.Create(holder.transform, bundle ?? "default");
+            if (body != null)
+            {
+                int stays = CharacterClips.ClipOf(string.IsNullOrEmpty(clip) ? "victory_pose" : clip);
+                bool cheers = victory && !posed && stays >= 0 && stays != CharacterClips.Victory;
+                Pose(body, victory, cheers ? CHEER : clip);
+                if (cheers)
+                    cheering.Add((body, stays));
+            }
             else
-                CapsuleHeroView.Part(root, PrimitiveType.Capsule, "HeroStandIn", new Vector3(0f, 0.9f - HeroPlace.STEP_DOWN, 0f),
+                CapsuleHeroView.Part(root, PrimitiveType.Capsule, "HeroStandIn", GodotVec.ToUnity(new Vector3(x, 0.9f - HeroPlace.STEP_DOWN, -back)),
                     new Vector3(0.55f, 0.9f, 0.55f), CapsuleHeroView.BodyColor(bundle));
+            return body;
+        }
+
+        public void TakePose()
+        {
+            posed = true;
+            foreach ((CharacterModel who, int pose) in cheering)
+                if (who != null && who.Playback.Has(pose))
+                    who.Playback.Play(pose, 0.25);              // (the gun stays in his hand, unlike with play_victory)
+            cheering.Clear();
+        }
+
+        void Lights(float cone)
+        {
             // the key (a DirectionalLight3D in Godot's own world): a spot from its place, matched at the hero
             Vector3 keyFrom = GodotVec.ToUnity(KEY_FROM), keyAt = GodotVec.ToUnity(KEY_AT);
             Light key = StageLight("KeyLight", keyFrom, LightType.Spot, KEY_COLOR, 12f);
             key.transform.localRotation = Quaternion.LookRotation(keyAt - keyFrom);
-            key.spotAngle = 60f;
-            key.innerSpotAngle = 40f;
+            key.spotAngle = cone;
+            key.innerSpotAngle = cone - 20f;
             key.intensity = KEY_ENERGY * (keyAt - keyFrom).sqrMagnitude;
             Vector3 middle = new Vector3(0f, CapsuleHeroView.LOOK.y, 0f);
             foreach (var (at, color, name) in new[] { (RIM_SKY, RIM_SKY_COLOR, "RimSky"), (RIM_SUN, RIM_SUN_COLOR, "RimSun") })
@@ -247,23 +388,25 @@ namespace WolfArena.UI
                 // Godot's 1 / d as URP's 1 / d^2, the same at the hero's middle
                 rim.intensity = RIM_ENERGY * Vector3.Distance(GodotVec.ToUnity(at), middle);
             }
-            KeepTheSunsOff(root, suns);
-            camera = CapsuleHeroView.Film(root, out target);
-            HeroPlace.Build(box, target);
         }
 
         /// <summary>Puts everything under `stage` on the hero's own layer (LAYER) and takes that layer out of the scene's
         /// directional lights; those that had it go into `suns`.</summary>
         public static void KeepTheSunsOff(GameObject stage, List<Light> suns)
         {
-            foreach (Transform part in stage.GetComponentsInChildren<Transform>(true))
-                part.gameObject.layer = LAYER;
+            OnHisLayer(stage);
             foreach (Light l in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
                 if (l.type == LightType.Directional && (l.cullingMask & 1 << LAYER) != 0)
                 {
                     l.cullingMask &= ~(1 << LAYER);
                     suns.Add(l);
                 }
+        }
+
+        static void OnHisLayer(GameObject stage)
+        {
+            foreach (Transform part in stage.GetComponentsInChildren<Transform>(true))
+                part.gameObject.layer = LAYER;
         }
 
         /// <summary>Gives the lights of KeepTheSunsOff that layer back.</summary>
@@ -311,6 +454,8 @@ namespace WolfArena.UI
         public void Dispose()
         {
             Model = null;
+            Mates.Clear();
+            cheering.Clear();
             LetTheSunsIn(suns);
             CapsuleHeroView.Free(ref root, ref target);
         }
@@ -329,6 +474,22 @@ namespace WolfArena.UI
         }
     }
 
+    /// <summary>Makes the mates on the page after a team's match, one a frame, when the page's first picture is out.</summary>
+    sealed class MatesCome : MonoBehaviour
+    {
+        /// <summary>Makes mate n (1, 2...); false: there is none after him.</summary>
+        public Func<int, bool> Make;
+        int next, wait = 1;
+
+        void Update()
+        {
+            if (wait-- > 0)
+                return;
+            if (Make == null || !Make(++next))
+                Destroy(this);
+        }
+    }
+
     /// <summary>
     /// The stand-in without the character model: a capsule in its own corner of the world, filmed
     /// into a RenderTexture (camera: fov 36 from Godot's (0, 1.0, 3.9) at (0, 0.92, 0), the capsule turned PI - 0.15 about y as
@@ -342,6 +503,8 @@ namespace WolfArena.UI
         public static readonly Vector3 HOME = new Vector3(0f, 6000f, 0f);
         /// <summary>The camera's picture (pixels): more than the page shows of it, so his outline is smooth.</summary>
         public const int FILM_W = 768, FILM_H = 960;
+        /// <summary>The same for a whole team: wide.</summary>
+        public const int TEAM_W = 1280, TEAM_H = 720;
 
         GameObject root;
         RenderTexture target;
@@ -372,7 +535,7 @@ namespace WolfArena.UI
 
         /// <summary>The stage's camera (fov FOV from Godot's CAMERA at LOOK, a clear background) filming into a FILM_W x FILM_H
         /// target. Godot's camera stands on its +Z, the side a model turned PI faces: Unity's -Z (GodotVec).</summary>
-        internal static Camera Film(GameObject root, out RenderTexture target)
+        internal static Camera Film(GameObject root, out RenderTexture target, int w = FILM_W, int h = FILM_H)
         {
             var camGo = new GameObject("Camera");
             camGo.transform.SetParent(root.transform, false);
@@ -384,7 +547,7 @@ namespace WolfArena.UI
             cam.farClipPlane = 30f;
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0f, 0f, 0f, 0f);
-            target = new RenderTexture(FILM_W, FILM_H, 24, RenderTextureFormat.ARGB32) { name = "HeroView" };
+            target = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32) { name = "HeroView" };
             cam.targetTexture = target;
             GraphicsLevels.DrawsAtItsOwnSize(cam);
             return cam;

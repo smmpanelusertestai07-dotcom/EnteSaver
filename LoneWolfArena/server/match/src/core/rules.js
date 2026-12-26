@@ -20,6 +20,7 @@ import COACH from './gen/map_coach.js';
 import { withSteps } from './steps.js';
 import { FIRST_MAP } from './maps.js';
 import { PHASE, MODE, EV, BTN, NONE, q } from './codec.js';
+import { Counter, ORDER, SHOP, NO_GUN, itemsOf, vestStops, helmetStops } from './shop.js';
 
 export const TICK_HZ = 60;
 export const DT = 1 / TICK_HZ;
@@ -33,16 +34,20 @@ export const DOWN_BY = { FRAG: 254, ZONE: 253, FALL: 252, BLEED: 251 };
 export const DOWN_FLAG = { HEADSHOT: 1, KNOCKED: 2, OUT: 4 };
 export const ROUND_FLAG = { BARRIERS: 1, ZONE: 2 };
 export const RULE_FLAG = { AMMO: 1, WALLS: 2, FRAGS: 4, THROW: 8, ZONE: 16, AIM: 32 };
-export const GUN_MODE = { pick: 0, fixed: 1, random: 2 };
+export const GUN_MODE = { pick: 0, fixed: 1, random: 2, counter: 3 };   // (counter: the rule `shop`, core/shop.js)
 export const RESULT_REASON = { ROUNDS: 0, LEFT: 1, VOID: 2 };
 export const END_S = 10;                 // the sockets close this long after RESULT
 export const DEAL_PREP_S = 10;           // a dealt match's first prep; every later one is PREP_SHORT (nobody picks)
 /** The pick is over this long after the last SELECT, then the prep goes on as a round's without a pick (PREP_SHORT): one sees
  *  what was taken, and a phone with 200 ms to the room has the gun before PREPARE counts. */
 export const PICK_SEEN_S = 0.6;
+/** GUN COUNTER: everybody is READY, and the fight begins so much later (Arena.Shop.cs SHOP_READY_S). */
+export const SHOP_READY_S = 3;
 const STATUS = { UP: 0, KNOCKED: 1, OUT: 2 };
 const ZONE_DPS = [5, 10, 20];            // arena.gd _update_zone: < 10 s outside, < 20 s, after
 const ZONE_TELL_S = 1;                   // zone damage is told (HURT) once a second
+const START_DEEP = 6, START_HALF = 3;    // m: a start room behind the hall's end wall, its depth and half its width (map_builder.gd AL_D, AL_HW)
+const ZONE_BEYOND = 1.8;                 // m: the zone starts this far beyond the farthest floor of the hall (RoundRules.ZONE_BEYOND)
 const STEP_S = 0.45;                     // a running fighter's footstep (NOISE)
 const STEP_SPEED = 2.2;                  // m/s: slower is quiet
 const MAX_FRAGS = 64;
@@ -51,6 +56,17 @@ const N = C.N;
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const lerp = (a, b, t) => a + (b - a) * t;
+
+/**
+ * The zone's radius at the start of a round: just beyond the farthest floor (a corner of the hall, or of a start room), so that it
+ * is on its way as soon as stage 2 begins; never more than the map's own number, and that alone for a map without start rooms.
+ */
+export function zoneStartFor(map) {
+  if (!map.spawn_a) return map.zone_start_radius;
+  const K = map.constants;
+  const farthest = Math.max(Math.hypot(K.HX, K.HZ), Math.hypot(K.HX + START_DEEP, Math.abs(map.spawn_a[2]) + START_HALF));
+  return Math.min(map.zone_start_radius, farthest + ZONE_BEYOND);
+}
 
 // ---------------------------------------------------------------- the room's rules (room_rules.gd)
 
@@ -76,6 +92,7 @@ export function sanitizeRules(r = {}) {
     gun_id: pick(r.gun_id, KIT.PICKABLE, D.gun_id),
     zone: bool(r.zone, D.zone),
     aim: bool(r.aim, D.aim),
+    shop: r.gun === 'counter',                    // GUN COUNTER (a team room's: core/shop.js)
   };
 }
 
@@ -173,6 +190,8 @@ export class Match {
     this.mapId = config.map ?? FIRST_MAP;
     this.map = MAPS[this.mapId];
     if (!this.map) throw new Error(`no map ${this.mapId}`);
+    this.counter = this.team && this.rules.shop ? new Counter(config.players, this.teams) : null;   // GUN COUNTER
+    this.shopTold = 0;                            // the teams whose counter changed (a bit each: the room tells them)
     this.world = new World(this.map, Math.min(Math.max(32, this.maxPlayers * 2), 256));
     this.mover = new Mover(this.world);
     this.mover.fit = (m, s, force) => this._fit(m, s, force);
@@ -215,7 +234,7 @@ export class Match {
     this.picks = new Map();                       // pick round -> weapon index (the cooldowns)
     this.zoneFrom = { x: this.map.zone_center[0], z: this.map.zone_center[2] };
     this.zoneTo = { x: this.zoneFrom.x, z: this.zoneFrom.z };
-    this.zoneStartR = this.map.zone_start_radius;
+    this.zoneStartR = zoneStartFor(this.map);
     this.zoneR = this.zoneStartR;
     this.zoneX = this.zoneFrom.x; this.zoneZ = this.zoneFrom.z;
     this.fightStart = 0;
@@ -271,6 +290,7 @@ export class Match {
     this.gun = s.gun;
     this.picks = new Map(s.picks);
     if (this.deal) this.dealt = s.dealt;
+    if (this.counter) this.counter.load(s.shop);
     this.rng.s.set(s.rng);
     for (const x of s.fighters) {
       const f = x ? this.fighters[x.slot] : null;
@@ -295,6 +315,7 @@ export class Match {
       fighters: this.fighters.filter(Boolean).map((f) => ({ slot: f.slot, left: f.left, gunId: f.gunId, stats: { ...f.stats } })),
     };
     if (this.deal) this.roundSave.dealt = this.dealt;
+    if (this.counter) this.roundSave.shop = this.counter.save();
   }
 
   /** Nobody came, or a restart could not resume: VOID, nobody wins. */
@@ -314,6 +335,7 @@ export class Match {
   pick(slot, gun) {
     const f = this.fighter(slot);
     if (!f || f.left || this.phase !== PHASE.PREP) return 3;
+    if (this.counter) return this._order(f, gun);
     if (this.rules.gun !== 'pick') return 3;
     if (!this.team) {
       if (slot !== this.picker || this.gun !== C.NO_WEAPON) return 3;
@@ -330,20 +352,34 @@ export class Match {
     return 0;
   }
 
+  /** GUN COUNTER: one order (core/shop.js ORDER, in PICK's number). 0 when it is done, else 4 BAD_PICK. */
+  _order(f, code) {
+    if (!this.counter.order(f.slot, code)) return 4;
+    this._kit(f);
+    if (code >= ORDER.TAKE && code < ORDER.READY) this._kit(this.fighters[code - ORDER.TAKE]);
+    this.shopTold |= 1 << f.team;
+    this._pickIsOver();
+    return 0;
+  }
+
   /**
    * Everyone who picks has picked: nobody waits for the rest of the pick's time. The prep ends PICK_SEEN_S + PREP_SHORT from
    * now, never later than it would have; a pick that is changed after that moves nothing. Who is away has not picked: the
-   * others wait for it as long as the prep lasts anyway.
+   * others wait for it as long as the prep lasts anyway. (GUN COUNTER: everyone READY, SHOP_READY_S from now.)
    */
   _pickIsOver() {
-    if (this.phase !== PHASE.PREP || this.rules.gun !== 'pick') return;
-    if (this.team ? this.fighters.some((f) => f && !f.left && f.lastPick === NONE) : this.gun === C.NO_WEAPON) return;
-    if (this.pickOver) return;
+    if (this.phase !== PHASE.PREP || this.pickOver || !this._everyonePicked()) return;
     this.pickOver = true;
-    const end = this.tick + ticksOf(PICK_SEEN_S + ARENA.PREP_SHORT);
+    const end = this.tick + ticksOf(this.counter ? SHOP_READY_S : PICK_SEEN_S + ARENA.PREP_SHORT);
     if (end >= this.phaseEnd) return;
     this.phaseEnd = end;
     this.roundChanged = true;
+  }
+
+  _everyonePicked() {
+    if (this.counter) return this.counter.allReady();
+    if (this.rules.gun !== 'pick') return false;
+    return this.team ? !this.fighters.some((f) => f && !f.left && f.lastPick === NONE) : this.gun !== C.NO_WEAPON;
   }
 
   /** The slot is gone for good (LEAVE, or 30 s away): out for the rest of the match. */
@@ -352,6 +388,7 @@ export class Match {
     if (!f || f.left) return;
     f.left = true;
     f.gone = true;
+    if (this.counter) { this.counter.leave(slot); this.shopTold |= 1 << f.team; }
     if (this.phase === PHASE.END || this.phase === PHASE.VOID) return;
     if (f.alive) {
       this._cancelRevivesOf(f);
@@ -456,6 +493,7 @@ export class Match {
 
   /** arena.gd _apply_room_rules: the room's items and ammo on a fighter. */
   _kit(f) {
+    if (this.counter) return this._dress(f);
     const r = this.rules;
     if (!r.throw) {
       f.walls = 0;
@@ -465,6 +503,20 @@ export class Match {
       if (r.frags) f.frags = Math.min(9, ARENA.ROOM_SPAWN_CAP - f.fragsUsed);
     }
     if (r.ammo) for (const w of f.weapons) if (!w.infinite() && w.reserve < 300) w.reserve = 999;
+  }
+
+  /** GUN COUNTER: what the counter's book says of him, on the fighter: the gun (none: the side arm in its place), armour, things. */
+  _dress(f) {
+    const m = this.counter.men[f.slot], gun = m.gun === NO_GUN ? C.SIDEARM_ID : m.gun, it = itemsOf(m);
+    if (f.gunId !== gun || f.weapons[C.GUN].id !== gun) {
+      C.setLoadout(f, m.gun === NO_GUN ? C.DEFAULT_PICK : m.gun);
+      f.gunId = gun;
+      f.weapons[C.GUN].set(gun);
+      C.syncMove(f);
+    }
+    f.vest = vestStops(m.vest);
+    f.helmet = helmetStops(m.helmet);
+    f.walls = it.walls; f.frags = it.frags; f.medkits = it.medkits;
   }
 
   /** _next_round / _reset_round, then _start_prep. */
@@ -506,6 +558,11 @@ export class Match {
       }
     } else {
       prep = TEAM.TEAM_PREP_S;
+      if (this.counter) {
+        this.counter.begin(this.round, this.scores, this.goal);
+        this.shopTold = -1;
+        prep = SHOP.BUY_S;
+      }
       this.gun = forced;
       for (const f of this.fighters) {
         if (!f || f.left) continue;
@@ -526,6 +583,7 @@ export class Match {
 
   /** A dealt match's gun of this round, a custom room's ONE GUN or RANDOM at a pick (NONE: the pick as usual). */
   _forcedGun() {
+    if (this.counter) return NONE;
     if (this.deal) return this.dealt[Math.floor((this.round - 1) / ROUND.PICK_ROUNDS) % this.dealt.length];
     if (this.rules.gun === 'fixed') return WEAPON_IDS.indexOf(this.rules.gun_id);
     if (this.rules.gun === 'random') return this.rng.int(C.PICKABLE_COUNT);
@@ -548,6 +606,7 @@ export class Match {
     // the picks nobody made: the 1 v 1's DEFAULT_PICK or the first gun off cooldown; a team
     // fighter keeps the gun it had
     if (!this.team && this.gun === C.NO_WEAPON) this._applyRoundGun(legalPick(C.DEFAULT_PICK, this.round, this.picks));
+    if (this.counter) this.counter.close();
     for (const f of this.fighters) {
       if (!f || f.left) continue;
       if (f.awaitingPick) C.setLoadout(f, f.gunId === C.NO_WEAPON ? C.DEFAULT_PICK : f.gunId);
@@ -595,7 +654,8 @@ export class Match {
     for (const f of this.fighters) {
       if (!f || !f.alive) continue;
       const b = f.m.body;
-      if (Math.hypot(b.x - this.zoneX, b.z - this.zoneZ) <= this.zoneR) continue;
+      f.inFlood = Math.hypot(b.x - this.zoneX, b.z - this.zoneZ) > this.zoneR;
+      if (!f.inFlood) continue;
       f.outside += DT;
       const dps = ZONE_DPS[f.outside < 10 ? 0 : f.outside < 20 ? 1 : 2];
       const dealt = C.takeDamage(this, f, dps * DT, C.ZONE.STORM, null, C.CAUSE.ZONE);
@@ -635,6 +695,7 @@ export class Match {
     for (const f of this.fighters) if (f && f.reviving >= 0) this._endRevive(f);
     if (w >= 0) this.scores[w]++;
     this.lastWinner = w >= 0 ? w : DRAW;
+    if (this.counter) this.counter.over(w >= 0 ? w : -1, (s) => this.fighters[s].status !== STATUS.OUT);
     this._freezeAll();
     if (matchOverAfter(this.round, this.scores, this.goal)) {
       const top = Math.max(...this.scores);
@@ -711,7 +772,10 @@ export class Match {
     this._cancelRevivesOf(f);
     C.die(f);
     f.stats.deaths++;
-    if (by >= 0 && this.fighters[by].team !== f.team) this.fighters[by].stats.kills++;
+    if (by >= 0 && this.fighters[by].team !== f.team) {
+      this.fighters[by].stats.kills++;
+      if (this.counter) this.counter.kill(by);
+    }
     const killer = by >= 0 ? this.fighters[by] : null;
     this._event({ kind: EV.DOWN, victim: f.slot, by: by >= 0 ? by : NONE, weapon: this._downWeapon(killer, cause), flags: (headshot ? DOWN_FLAG.HEADSHOT : 0) | DOWN_FLAG.OUT });
   }

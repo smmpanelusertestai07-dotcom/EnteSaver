@@ -45,9 +45,9 @@ PARENT = {"player.gd": "fighter.gd"}
 # What the room reads, by group: [file, [constants]].
 WANT = {
     "FIGHTER": ["fighter.gd", [
-        "MAX_HP", "GRAVITY", "JUMP_V", "RUN_SPEED", "SPRINT_SPEED", "WALK_SPEED", "CROUCH_SPEED", "PRONE_SPEED",
+        "MAX_HP", "GRAVITY", "JUMP_V", "RUN_SPEED", "SPRINT_SPEED", "WALK_SPEED", "WALK_DEFLECT", "CROUCH_SPEED", "PRONE_SPEED",
         "ADS_MULT", "HEAL_MULT", "HEAL_WINDUP", "HEAL_RATE", "HEAL_AMOUNT", "FALL_SAFE", "FALL_DMG_PER_M",
-        "EYE_HEIGHT", "CROUCH_EYE", "PRONE_EYE", "STAND_HEIGHT", "CROUCH_HEIGHT", "PRONE_HEIGHT", "STANCE_TIME",
+        "EYE_HEIGHT", "CROUCH_EYE", "PRONE_EYE", "EYE_RATE", "STAND_HEIGHT", "CROUCH_HEIGHT", "PRONE_HEIGHT", "STANCE_TIME",
         "MELEE_RANGE", "THROW_RELEASE", "START_MEDKITS", "START_SHIELDS", "START_GRENADES", "KNOCK_HP", "BLEED_S",
         "KNOCK_SPEED", "REVIVE_S", "REVIVE_HP", "REVIVE_RANGE", "HEAD_RADIUS", "HEAD_LIFT",
     ]],
@@ -71,7 +71,7 @@ WANT = {
 # The fields of a weapon the room uses (the rest is the phone's: names, icons, models, sounds, attachments).
 WEAPON_FIELDS = [
     "class", "damage", "min_damage", "falloff_start", "range", "head_mult", "head_far_mult", "limb_mult", "pen",
-    "interval", "auto", "mag", "reserve", "reload", "pellets", "spread_hip", "spread_ads", "spread_move",
+    "interval", "auto", "mag", "reserve", "reload", "reload_short", "pellets", "spread_hip", "spread_ads", "spread_move",
     "spread_air", "spread_per_shot", "spread_max", "spread_free", "spread_recover", "recoil_v", "recoil_h", "recoil_ramp",
     "scope", "ads_fov", "fire_move", "equip", "assist", "move", "melee",
 ]

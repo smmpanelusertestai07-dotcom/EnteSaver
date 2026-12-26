@@ -123,6 +123,11 @@ namespace WolfArena.UI.Tests
         [TestCase(300f, 80f, "dark", "pressed")]
         [TestCase(300f, 80f, "dark", "disabled")]
         [TestCase(260f, 70f, "primary", "normal")]
+        [TestCase(300f, 80f, "waiting", "normal")]
+        [TestCase(300f, 80f, "waiting", "disabled")]
+        [TestCase(330f, 78f, UiKit.HERO_PLAY, "normal")]
+        [TestCase(330f, 78f, UiKit.HERO_PLAY, "pressed")]
+        [TestCase(330f, 78f, UiKit.HERO_PLAY, "disabled")]
         public void TheBigButtonIsOnePlateWithWaterAtItsFoot(float w, float h, string style, string state)
         {
             var b = new UiButton { HeroStyle = style, T0 = 0.0 };
@@ -133,16 +138,19 @@ namespace WolfArena.UI.Tests
             UiKit.DrawHero(b, ci, new Vector2(w, h));
             Assert.That(ci.Ops.Count, Is.EqualTo(4), "the plate, its water, the wave line, the outline: no gloss, no arrows");
             var plate = ci.Ops[0];
-            Assert.That(plate.Kind, Is.EqualTo(style == "primary" ? PolyCanvas.OpKind.Polygon : PolyCanvas.OpKind.ColoredPolygon));
+            bool waits = style == "waiting", play = style == UiKit.HERO_PLAY, lit = style == "primary" || play || waits;
+            Assert.That(plate.Kind, Is.EqualTo(lit ? PolyCanvas.OpKind.Polygon : PolyCanvas.OpKind.ColoredPolygon));
+            bool teal = style == "primary" || play;
+            play &= state != "disabled";            // (a PLAY that cannot be pressed is any teal button's)
             AssertPoints(OpPoints(ci, plate), UiKit.HeroPoints(new Rect(0f, 0f, w, h), UiKit.HeroCut(h)), "the plate");
-            var tone = style == "light" ? UiKit.LIGHT : style == "dark" ? UiColor.WithAlpha(UiKit.CARD, 0.95f) : UiKit.ACCENT;
-            float darker = state == "pressed" ? style == "primary" ? UiKit.TEAL_PRESSED : 0.12f : state == "disabled" ? 0.35f : 0f;
-            if (style != "primary")
+            var tone = style == "light" ? UiKit.LIGHT : style == "dark" ? UiColor.WithAlpha(UiKit.CARD, 0.95f) : waits ? Palette.Wait : play ? Palette.Play : UiKit.ACCENT;
+            float darker = waits ? 0f : state == "pressed" ? teal ? UiKit.TEAL_PRESSED : 0.12f : state == "disabled" ? 0.35f : 0f;
+            if (!lit)
                 AssertColor(plate.Color, UiColor.Darkened(tone, darker), "the plate, one colour");
             else
             {
                 // lit from above: the light teal at its upper edge, the main teal where the water stands, one slope
-                Color top = UiColor.Darkened(UiKit.ACCENT_TOP, darker), low = UiColor.Darkened(tone, darker), foot = ci.PointColors[plate.Start + 3];
+                Color top = UiColor.Darkened(waits ? Palette.WaitTop : play ? Palette.PlayTop : UiKit.ACCENT_TOP, darker), low = UiColor.Darkened(tone, darker), foot = ci.PointColors[plate.Start + 3];
                 AssertColor(ci.PointColors[plate.Start + 1], top, "its upper edge");
                 AssertColor(ci.PointColors[plate.Start + 2], top, "its upper edge");
                 AssertColor(ci.PointColors[plate.Start + 4], foot, "its foot");
@@ -151,6 +159,11 @@ namespace WolfArena.UI.Tests
             }
             var water = OpPoints(ci, ci.Ops[1]);
             Assert.That(ci.Ops[1].Kind, Is.EqualTo(PolyCanvas.OpKind.ColoredPolygon));
+            if (play)
+            {
+                AssertColor(ci.Ops[1].Color, UiColor.Darkened(Palette.PlayFoot, state == "pressed" ? 0.12f : 0f), "its water");
+                AssertColor(ci.Ops[2].Color, Palette.PlayLine, "the wave's line");
+            }
             Assert.That(water[water.Count - 2], Is.EqualTo(new Vector2(w, h)), "down to the plate's foot");
             Assert.That(water[water.Count - 1], Is.EqualTo(new Vector2(0f, h)));
             var line = OpPoints(ci, ci.Ops[2]);
@@ -188,6 +201,10 @@ namespace WolfArena.UI.Tests
             b.Disabled = true;
             first = At(0);
             AssertPoints(At(1500), first, "disabled: it stands");
+            b.Disabled = false;
+            b.HeroStyle = "waiting";
+            first = At(0);
+            AssertPoints(At(1500), first, "PLAY asleep: it stands");
         }
 
         [Test]
@@ -222,6 +239,10 @@ namespace WolfArena.UI.Tests
             AssertColor(Caption(cream), UiKit.INK, "cream, disabled");
             Assert.That(PaletteTests.Contrast(UiKit.INK, UiColor.Darkened(UiKit.LIGHT, 0.35f)), Is.GreaterThanOrEqualTo(4.5));
             AssertColor(Caption(UiKit.HeroButton("CANCEL", 30, new Vector2(220f, 64f), "dark")), UiKit.TEXT, "dark");
+            var asleep = UiKit.HeroButton("MATCHING", 36, new Vector2(180f, 88f), "waiting");
+            AssertColor(Caption(asleep), Palette.WaitText, "asleep");
+            asleep.Disabled = true;
+            AssertColor(Caption(asleep), Palette.WaitText, "asleep, disabled");
         }
 
         // ------------------------------------------------------------------ StyleBoxFlat's geometry

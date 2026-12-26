@@ -86,7 +86,7 @@ namespace WolfArena.Game.Tests.World
             Vector3 fog = MapLook.FogColor;
             Assert.That(Global(MapLook.FogColorId), Is.EqualTo(new Vector4(fog.x, fog.y, fog.z, 0f)), what + ": the map's fog");
             Assert.That(Global(MapLook.FogParamsId), Is.EqualTo(new Vector4(38f, 1f / 37f, 1f, 0.35f)), what + ": its depth fog");
-            Assert.That(Global(MapLook.ToneId), Is.EqualTo(new Vector4(1f, 1f / MapLook.Filmic(6f), 1f, 0f)), what + ": its tone");
+            Assert.That(Global(MapLook.ToneId), Is.EqualTo(new Vector4(1f, 1f / MapLook.Filmic(6f), 1f, MapStyle.Current.Depth)), what + ": its tone");
             Assert.That(Global(MapLook.AdjustId), Is.EqualTo(new Vector4(1.06f, 1.18f, 0f, 0f)), what + ": its adjustment");
             Assert.That((Vector3)Global(MapLook.AmbientBelowId), Is.EqualTo(MapLook.AMBIENT_BELOW_1), what + ": the sky's ambient");
             Assert.That(Shader.GetGlobalFloat(MapLook.FillSpecularId), Is.EqualTo(0.2f), what + ": its fill's specular");

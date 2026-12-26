@@ -27,11 +27,13 @@ namespace WolfArena.UI
             return t;
         }
 
+        static readonly List<GradientTexture2D> ramps = new List<GradientTexture2D>();
+
         /// <summary>
         /// ui.gd gradient_rect: a vertical (or horizontal) colour ramp, overlays that darken art. `stops` are
         /// (offset, colour) pairs in order. Godot draws a GradientTexture2D of 4 x 64 (64 x 4 across) stretched over
         /// the rect (STRETCH_SCALE); so does the port (GradientTexture2D, the same pixels). It lets touches through;
-        /// the caller places it (full_rect or anchors).
+        /// the caller places it (full_rect or anchors). A page that is built again has the ramp's picture of before.
         /// </summary>
         public static UiTextureRect GradientRect(IReadOnlyList<(float offset, Color color)> stops, bool horizontal = false)
         {
@@ -42,8 +44,11 @@ namespace WolfArena.UI
                 offsets[i] = stops[i].offset;
                 colors[i] = stops[i].color;
             }
-            var gt = new GradientTexture2D(offsets, colors, horizontal ? 64 : 4, horizontal ? 4 : 64,
-                Vector2.zero, horizontal ? new Vector2(1f, 0f) : new Vector2(0f, 1f));
+            int wide = horizontal ? 64 : 4;
+            GradientTexture2D gt = ramps.Find(r => r.Width == wide && r.Offsets.AsSpan().SequenceEqual(offsets) && r.Colors.AsSpan().SequenceEqual(colors));
+            if (gt == null)
+                ramps.Add(gt = new GradientTexture2D(offsets, colors, wide, horizontal ? 4 : 64,
+                    Vector2.zero, horizontal ? new Vector2(1f, 0f) : new Vector2(0f, 1f)));
             var t = new UiTextureRect();
             t.Gradient = gt;
             t.StretchMode = UiTextureRect.STRETCH_SCALE;

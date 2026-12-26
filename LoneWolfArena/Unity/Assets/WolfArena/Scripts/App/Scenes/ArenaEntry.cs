@@ -6,6 +6,7 @@ using WolfArena.Game;
 using WolfArena.Game.World;
 using WolfArena.Save;
 using WolfArena.UI;
+using WolfArena.UI.Hud;
 
 namespace WolfArena.App
 {
@@ -60,6 +61,9 @@ namespace WolfArena.App
         /// <summary>What a warm-up shows over its match (WARM UP WITH A BOT: the search goes on behind it), or null.</summary>
         public WarmUpScene WarmUp { get; private set; }
 
+        /// <summary>What the led first round shows over its match (SKIP, its last page), or null.</summary>
+        public LessonScene Lesson { get; private set; }
+
         // In Start, not Awake: SceneEntry adds this component in its own Awake, when the scene's camera may not be
         // enabled yet (Camera.main would miss it); Start still runs before the scene's first frame is drawn.
         void Start()
@@ -70,23 +74,32 @@ namespace WolfArena.App
                 enabled = false;
                 return;
             }
+            MatchCover.Over(this, false, Build, () => Hud as HUD, () => Arena != null && Arena.Paused);
+        }
+
+        // the scene, under the loading page where the app has one
+        void Build()
+        {
             var camera = Camera.main;
             if (camera == null)
                 camera = new GameObject("Main Camera", typeof(Camera)) { tag = "MainCamera" }.GetComponent<Camera>();
             // map_builder.gd _build_environment: background_mode BG_SKY (MapLook's sky is RenderSettings.skybox)
             camera.clearFlags = CameraClearFlags.Skybox;
             Hud = NewHud?.Invoke(transform);
-            bool warmUp = WarmUpScene.Begins();
-            int map = warmUp || !Services.TryGet(out GameState game) ? Maps.First : GameMaps.ToPlay(game, null);
-            Arena = Arena.Create(transform, GameMaps.Create(map), camera, Hud, !warmUp && PracticeToPlay(), warmUp);
+            bool lesson = LessonStart.Take();                   // (a new player's led first round: Arena.Lesson.cs)
+            bool warmUp = !lesson && WarmUpScene.Begins();
+            int map = lesson || warmUp || !Services.TryGet(out GameState game) ? Maps.First : GameMaps.ToPlay(game, null);
+            Arena = Arena.Create(transform, GameMaps.Create(map), camera, Hud, !lesson && !warmUp && PracticeToPlay(), warmUp, lesson);
             Screens = new MatchScreens(this);
             Arena.Screens = Screens;
             WarmUp = WarmUpScene.Over(this, Arena, Screens);
+            Lesson = LessonScene.Over(this, Arena, Screens);
             FirstMoment.InMatch(this, Hud, () => Screens.ResultsView);
             if (Hud == null && Arena.Player != null)        // (no player: the session ended during the load)
                 Driver = TempTouchDriver.Attach(gameObject, Arena.Player);
             Debug.Log("WolfArena: " + Arena.ModeName + " on " + Arena.Map.MapName + " against "
-                + (Arena.Online ? "the other player" : Arena.Practice ? "the target dummy" : Arena.WarmUp ? "the bot (a warm-up)" : "the bot")
+                + (Arena.Online ? "the other player" : Arena.Practice ? "the target dummy" : Arena.WarmUp ? "the bot (a warm-up)"
+                    : Arena.Lesson ? "the bot (the led first round)" : "the bot")
                 + ", the player at spawn A, "
                 + (Hud == null ? "the temporary touch driver on" : "the HUD bound"));
         }
@@ -96,6 +109,7 @@ namespace WolfArena.App
         void Update()
         {
             WarmUp?.Process(Time.unscaledDeltaTime);
+            Lesson?.Process();
             if (WarmUp == null || !WarmUp.Holds)
                 Screens?.Process(Time.unscaledDeltaTime);
         }

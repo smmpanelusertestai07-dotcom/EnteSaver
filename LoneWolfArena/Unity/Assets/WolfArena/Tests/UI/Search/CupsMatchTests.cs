@@ -116,8 +116,10 @@ namespace WolfArena.UI.Tests
             online.StartCup(GID, "P2", 120);
             desk.Fail("state");
             online.StartCup(GID, "P2", 120);
+            desk.Fail("late");                      // (a cup of teams: his team began without him)
+            online.StartCup(GID, "P2", 120);
             desk.Fail("player");
-            Assert.That(ended, Is.EqualTo(new[] { "state | ", "player | " + Searches.FailText("player") }));
+            Assert.That(ended, Is.EqualTo(new[] { "state | ", "late | ", "player | " + Searches.FailText("player") }));
             Assert.That(lobby.Dialogs.Modal, Is.Null, "no window over the page");
         }
 

@@ -254,6 +254,14 @@ namespace WolfArena.UI
         /// </summary>
         void BuildAddButton(VisualElement root)
         {
+            dock = new UiPanel { name = "FriendDock", pickingMode = PickingMode.Ignore };
+            dock.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiColor.WithAlpha(UiKit.INK, 0.78f), 8, 1, UiColor.WithAlpha(UiKit.TEXT, 0.22f), 0f,
+                new[] { "tl", "bl" }));
+            root.Add(dock);
+            dockLine = new UiColorRect { name = "FriendDockLine", Color = UiColor.WithAlpha(UiKit.TEXT, 0.14f), pickingMode = PickingMode.Ignore };
+            root.Add(dockLine);
+            UiKit.Anchor(dockLine, 1f, 0.5f, 1f, 0.5f, 10f - LobbyChatRules.DOCK_W, LobbyChatRules.ADD_BOTTOM - 0.5f, -10f, LobbyChatRules.ADD_BOTTOM + 0.5f);
+            FitDock(true, false);
             AddButton = DrawnButton("AddFriendButton", DrawAddButton);
             UiKit.Anchor(AddButton, 1f, 0.5f, 1f, 0.5f, LobbyChatRules.ADD_LEFT, LobbyChatRules.ADD_TOP, LobbyChatRules.ADD_RIGHT,
                 LobbyChatRules.ADD_BOTTOM);
@@ -261,8 +269,26 @@ namespace WolfArena.UI
             root.Add(AddButton);
         }
 
-        /// <summary>ADD's draw: the v_friend_add glyph (36 px, 22 down the middle) over "ADD" (heavy 18, a 4 px outline),
-        /// white, the accent while held.</summary>
+        // the plate behind ADD and the social panel's arrow (not in Godot): as high as what stands on it, and on to the screen's edge
+        // beside a camera cutout
+        const float DOCK_ON = 120f;
+        UiPanel dock;
+        UiColorRect dockLine;
+        int dockHalves = -1;
+
+        void FitDock(bool add, bool arrow)
+        {
+            int now = (add ? 1 : 0) + (arrow ? 2 : 0);
+            if (now == dockHalves)
+                return;
+            dockHalves = now;
+            UiLayout.SetVisible(dock, now != 0);
+            UiLayout.SetVisible(dockLine, now == 3);
+            UiKit.Anchor(dock, 1f, 0.5f, 1f, 0.5f, -LobbyChatRules.DOCK_W, add ? LobbyChatRules.DOCK_TOP : LobbyChatRules.ADD_BOTTOM, DOCK_ON,
+                LobbyChatRules.ADD_BOTTOM + (arrow ? LobbyChatRules.DOCK_HALF : 0f));
+        }
+
+        /// <summary>ADD's draw: the v_friend_add glyph over "ADD", white, the accent while held.</summary>
         void DrawAddButton(ICanvas2D ci, UiButton b)
         {
             Color col = b.IsPressed() ? UiKit.ACCENT : UiKit.TEXT;
@@ -354,6 +380,9 @@ namespace WolfArena.UI
             bool shown = LobbyChatRules.AddShown(Dialogs.SizeBox != null, grouped, room, players, link != null ? link.GroupMax : 0);
             if (UiLayout.IsVisible(AddButton) != shown)
                 UiLayout.SetVisible(AddButton, shown);
+            if (s != null)
+                s.Panel.Covered = Dialogs.SizeBox != null;
+            FitDock(shown, s?.Panel.Arrow != null && UiLayout.IsVisible(s.Panel.Arrow));
         }
     }
 }

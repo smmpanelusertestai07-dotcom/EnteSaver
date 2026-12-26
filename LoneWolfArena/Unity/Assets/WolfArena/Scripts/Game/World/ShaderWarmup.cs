@@ -171,17 +171,18 @@ namespace WolfArena.Game.World
                 return true;
             if (Running == null)
                 Create();
+            else
+                Running.DoTheRest();                // (it was spread over the frames of a page that is hidden now)
             return false;
         }
 
-        void Start() => Ready();
-
-        // (counted is a frame that was drawn: one made in a LateUpdate, the lobby's, has its first draw a frame later than the boot's)
-        void Update()
+        void Start()
         {
-            if (draws > frames)
-                Process();
+            if (!gentle)
+                Ready();
         }
+
+        void Update() => Tick();
 
         void LateUpdate() => Draw();
 
@@ -195,7 +196,9 @@ namespace WolfArena.Game.World
         /// (nothing kept, no mark).
         public void Ready()
         {
-            if (ready)
+            if (gentle)
+                DoTheRest();
+            if (ready || finished)
                 return;
             ready = true;
             try
@@ -204,29 +207,43 @@ namespace WolfArena.Game.World
             }
             catch (Exception e)
             {
-                Debug.LogError("WolfArena: the shader warm-up could not build its stage: " + e);
-                Made(LevelNow());
-                Free();
-                enabled = false;
-                Kill(gameObject);
+                GiveUp(e);
             }
         }
 
+        void GiveUp(Exception e)
+        {
+            Debug.LogError("WolfArena: the shader warm-up could not build its stage: " + e);
+            Made(LevelNow());
+            Free();
+            enabled = false;
+            Kill(gameObject);
+        }
+
         void BuildStage()
+        {
+            BuildHall();
+            BuildFighters();                       // (the fighters: ShaderWarmup.Fighters.cs)
+            OpenStage();
+        }
+
+        void BuildHall()
         {
             t0 = TicksMsec();
             GlowPass.Prepare();                    // (its trial waits for the GPU: here, not in a match's first frames)
             level = LevelNow();
             if (QualitySettings.GetQualityLevel() != level)
                 QualitySettings.SetQualityLevel(level, true);
-            var stageGo = new GameObject("Stage");
-            stageGo.SetActive(false);
-            stage = stageGo.transform;
+            stage = new GameObject("Stage").transform;
+            stage.gameObject.SetActive(false);
             stage.SetParent(transform, false);
             stage.position = STAGE;
             map = GameMaps.Create(Maps.First);
             map.Build(stage);
-            BuildFighters();                       // (the fighters: ShaderWarmup.Fighters.cs)
+        }
+
+        void OpenStage()
+        {
             foreach (Collider c in stage.GetComponentsInChildren<Collider>(true))
                 c.enabled = false;
             lights = stage.GetComponentsInChildren<Light>(true);
@@ -244,7 +261,7 @@ namespace WolfArena.Game.World
             camGo.AddComponent<Skybox>().material = MapLook.SkyMaterial;
             target = new RenderTexture(TargetAt(level)) { name = "ShaderWarmup" };
             cam.targetTexture = target;
-            stageGo.SetActive(true);
+            stage.gameObject.SetActive(true);
             Look(map.SpawnA);
         }
 
@@ -255,12 +272,11 @@ namespace WolfArena.Game.World
             if (!ready || finished)
                 return;
             frames++;
-            ChalkFrame(frames == FRAMES - 1);
+            ThinFrame(frames == FRAMES - 1);
             if (frames == FRAMES)
                 Look(map.SpawnB);
             else if (frames == FRAMES * 2)
-                Place(new GodotXform(GodotBasis.FromAxisAngle(new Vector3(1f, 0f, 0f), -Math.PI * 0.5),
-                    new Vector3(0f, 30f, 0f)));
+                FromAbove();
             else if (frames >= FRAMES * 3)
                 Finish();
         }
@@ -378,6 +394,9 @@ namespace WolfArena.Game.World
                         Kept.Add(m);
             }
         }
+
+        // the third view: from 30 m above the centre
+        void FromAbove() => Place(new GodotXform(GodotBasis.FromAxisAngle(new Vector3(1f, 0f, 0f), -Math.PI * 0.5), new Vector3(0f, 30f, 0f)));
 
         /// The camera at `spawn` (Unity space, the map's) 1.6 m up, looking at 1 m above the zone's centre: Godot's
         /// global_position and look_at(target, Vector3.UP), in Godot space.

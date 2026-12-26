@@ -32,6 +32,7 @@ namespace WolfArena.UI
         static Lobby backWaits;         // _back_to_room: the lobby whose popup in front of the room's page has not closed yet
         static Lobby heardBy;           // _connect_net: the lobby that hears this phone's room (room_changed) while it lives
         static Lobby roomsKindOn;       // lobby_friends.gd _net_kind in ["room", "rooms"]: the lobby whose last LobbyFriends page was CUSTOM ROOM's
+        static Lobby modesBehind;       // the lobby whose CUSTOM ROOM was opened from SELECT MODE: its X and back lead there again
         static Lobby seenOnPanel;       // the lobby Process last saw on its panel (lobby.is_inside_tree(): LobbyUp)
         static IRoomsLink heard;        // ... on this relay side (RoomsHooks.Link: one made later is heard from then on)
         static IRoomsServer heardServer;    // ... and the game's server (RoomsHooks.Server): out of a paid room (IRoomsServer.PutOut)
@@ -65,6 +66,14 @@ namespace WolfArena.UI
         /// LobbyRooms follows it), and a player's room page reads the PAID rooms again (its ENTRY chip).
         /// </summary>
         public static void Open(Lobby l, string kind)
+        {
+            VisualElement from = l?.Dialogs.Modal;
+            modesBehind = from != null && UiLayout.HasMeta(from, "mode_page") ? l : null;
+            OpenAgain(l, kind);
+        }
+
+        /// <summary>Open for a page that comes again after a question or a notice in its place: where its X leads stays as it was.</summary>
+        public static void OpenAgain(Lobby l, string kind)
         {
             if (l == null)
                 return;
@@ -158,8 +167,17 @@ namespace WolfArena.UI
                     if (screen != null && l.Dialogs.Modal != null && screen.parent == l.Dialogs.Modal)
                         l.Dialogs.CloseModal();
                 },
+                GoBack = () =>
+                {
+                    if (screen == null || l.Dialogs.Modal == null || screen.parent != l.Dialogs.Modal)
+                        return;
+                    if (ReferenceEquals(modesBehind, l))
+                        l.Dialogs.BackToModes();
+                    else
+                        l.Dialogs.CloseModal();
+                },
                 Shown = () => screen != null && ReferenceEquals(owner, l) && l.Dialogs.Modal != null && screen.parent == l.Dialogs.Modal,
-                Reopen = which => Open(l, which),
+                Reopen = which => OpenAgain(l, which),
                 Alive = () => LobbyUp(l),
                 ConfirmFee = (pc, ok, cancel) => CoinsPopups.ConfirmFee(l.Dialogs, pc, ok, cancel),
                 NotEnough = (need, back) => CoinsPopups.NotEnough(l.Dialogs, need, back),
@@ -373,9 +391,9 @@ namespace WolfArena.UI
             // (out of the room while its page was open: OK and back lead to the list of rooms)
             VisualElement n = l.Dialogs.Modal;
             UiLayout.SetMeta(n, "rooms_live", true);
-            l.Dialogs.OnBack = () => Open(l, "rooms");
+            l.Dialogs.OnBack = () => OpenAgain(l, "rooms");
             if (n.Q<UiButton>("NoticeOk") is UiButton ok)
-                ok.Pressed += () => Open(l, "rooms");
+                ok.Pressed += () => OpenAgain(l, "rooms");
         }
 
         /// <summary>The notice of a way out of the room this phone's player paid for: after a KICK the fee is back too (the host's KICK and
@@ -420,6 +438,8 @@ namespace WolfArena.UI
                 Unlisten();
             if (l == null || ReferenceEquals(l, roomsKindOn))
                 roomsKindOn = null;
+            if (l == null || ReferenceEquals(l, modesBehind))
+                modesBehind = null;
             if (l == null || ReferenceEquals(l, seenOnPanel))
                 seenOnPanel = null;
             if (l != null && !ReferenceEquals(l, owner) && !ReferenceEquals(l, backWaits))

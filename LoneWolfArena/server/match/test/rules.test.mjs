@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   Match, ticksOf, cooldownLeft, legalPick, pickMask, matchOverAfter, sanitizeRules, ruleFlags,
-  STATUS, DRAW, DOWN_FLAG, RESULT_REASON, PICK_SEEN_S,
+  STATUS, DRAW, DOWN_FLAG, RESULT_REASON, PICK_SEEN_S, MAPS, zoneStartFor,
 } from '../src/core/rules.js';
 import * as C from '../src/core/combat.js';
 import { PHASE, MODE, EV, BTN, NONE } from '../src/core/codec.js';
@@ -160,6 +160,24 @@ test('both down within DEATH_SETTLE_S: a draw; later, the first one down loses',
   assert.ok(m.fighters[1].alive, 'nothing hurts once the round is decided');
 });
 
+test('who was put out in the air begins the next round on his spawn with all his HP', () => {
+  const m = makeMatch(MODE.SOLO, 1);
+  m.begin(0);
+  until(m, PHASE.FIGHT);
+  const f = m.fighters[0], b = f.m.body;
+  b.place(b.x, b.y + 6, b.z);
+  run(m, 3);
+  assert.ok(!b.floor && f.alive, 'he falls');
+  kill(m, 0, 1);
+  until(m, PHASE.PREP);
+  run(m, 30);
+  assert.ok(b.floor, 'he stands on his spawn');
+  assert.deepEqual(m.fighters.map((o) => o.hp), [m.rules.hp, m.rules.hp]);
+  b.place(b.x + 3, b.y + 6, b.z);          // (a fall of the new round counts as ever)
+  run(m, ticksOf(2));
+  assert.ok(b.floor && f.hp < m.rules.hp, `${f.hp} HP after a fall of 6 m`);
+});
+
 test('time up: the higher HP wins; under 0.5 apart, a draw', () => {
   const m = makeMatch(MODE.SOLO, 1, { zone: false });
   m.begin(0);
@@ -181,6 +199,7 @@ test('the zone: closes in stage 2; outside it takes 5 HP a second, 10 after 10 s
   m.begin(0);
   until(m, PHASE.FIGHT);
   const f = m.fighters[0];
+  for (const o of m.fighters) o.hp = 1000;      // (both stay up in the water till then)
   run(m, ticksOf(ROUND.STAGE1_S) - 1);
   assert.equal(m.zoneR, m.zoneStartR, 'stage 1: the whole hall');
   run(m, ticksOf(ROUND.STAGE2_S / 2));
@@ -201,6 +220,52 @@ test('the zone: closes in stage 2; outside it takes 5 HP a second, 10 after 10 s
   assert.ok(told.every((e) => e.damage >= 5 - 5 / 60 - 1e-9), 'each tells a whole second');
   const toldSum = told.reduce((a, e) => a + e.damage, 0);
   assert.ok(Math.abs(toldSum + f.zoneHurt - (1000 - f.hp)) < 1e-6, 'told + not yet told = lost');
+});
+
+test('the zone starts just beyond the farthest floor: it is in the hall a few seconds after stage 2 begins', () => {
+  // each map's farthest floor from its middle (m), and how long after the horn it is outside, in a 1 v 1 and in teams
+  for (const [map, farthest] of [[1, Math.hypot(27, 3)], [2, Math.hypot(27, 14)]]) {
+    const start = zoneStartFor(MAPS[map]);
+    assert.ok(Math.abs(start - (farthest + 1.8)) < 1e-6, `map ${map}: ${start}`);
+    assert.ok(start < MAPS[map].zone_start_radius);
+    assert.ok(Math.hypot(MAPS[map].constants.HX, MAPS[map].constants.HZ) < start, 'the whole hall is inside in stage 1');
+    for (const [stage2, first] of [[ROUND.STAGE2_S, 6], [120, 8]]) {
+      const wetAt = stage2 * 1.8 / (start - ROUND.ZONE_FINAL_R);
+      assert.ok(wetAt > 4 && wetAt < first, `map ${map}, ${stage2} s: ${wetAt} s after the horn`);
+    }
+  }
+  // the tests' own maps: their number where the floor is farther
+  assert.equal(zoneStartFor({ constants: { HX: 90, HZ: 90 }, spawn_a: [0, 0, 0], zone_start_radius: 100 }), 100);
+  assert.equal(zoneStartFor({ constants: { HX: 200, HZ: 200 }, zone_start_radius: 600 }), 600, 'a map without start rooms: its own');
+  // a match starts with it, and tells it to the phones in ROUND
+  const m = makeMatch(MODE.SOLO, 1);
+  assert.equal(m.zoneStartR, zoneStartFor(m.map));
+});
+
+test('no med kit in the water: none is begun there, and the water stops the one going on', () => {
+  const m = makeMatch(MODE.SOLO, 1);
+  m.begin(0);
+  until(m, PHASE.FIGHT);
+  const f = m.fighters[0];
+  f.hp = 100;
+  assert.ok(C.useMedkit(f), 'on dry ground');
+  run(m, 80);
+  assert.ok(f.healing && f.medkits === FIGHTER.START_MEDKITS - 1 && f.hp > 100);
+  m.zoneStartR = 0.5; m.zoneFrom.x = 500; m.zoneTo.x = 500;         // (the circle far away: he stands in the water)
+  run(m, 1);
+  assert.ok(f.inFlood && !f.healing, 'the water stops it');
+  const left = f.medkits;
+  assert.ok(!C.useMedkit(f) && !f.healing);
+  assert.equal(f.medkits, left, 'and none is used up');
+  m.zoneStartR = 47; m.zoneFrom.x = 0; m.zoneTo.x = 0;
+  run(m, 1);
+  assert.ok(!f.inFlood && C.useMedkit(f) && f.healing, 'on dry ground again');
+  // the next round begins dry
+  f.inFlood = true;
+  kill(m, 0, 1);
+  until(m, PHASE.BREAK);
+  until(m, PHASE.PREP);
+  assert.ok(!f.inFlood);
 });
 
 test('a custom room: HP, speed, jump, ONE GUN, no throwables, endless ammo, no zone', () => {
@@ -502,13 +567,19 @@ test('a fighter\'s tick: the stick moves it, FIRE fires only in the fight, hand 
   assert.equal(f.current, C.SIDE);
   run(m, 1, (slot) => (slot === 0 ? { ...idle(m, 0), hand: C.SIDE } : null));
   assert.equal(f.current, C.SIDE);
-  // the stance: crouch on the change, then the lock holds fire
-  run(m, 1, (slot) => (slot === 0 ? { ...idle(m, 0), stance: 1 } : null));
+  // the stance: crouch on the change, and he shoots on; lying down the lock holds fire
+  run(m, 60, (slot) => (slot === 0 ? { ...idle(m, 0) } : null));
+  let before = eventsOf(m, EV.SHOT).length;
+  run(m, 1, (slot) => (slot === 0 ? { ...idle(m, 0), stance: 1, buttons: BTN.FIRE } : null));
   assert.equal(f.m.stance, 1);
+  assert.equal(eventsOf(m, EV.SHOT).length, before + 1, 'a crouch holds no shot back');
+  run(m, 60, (slot) => (slot === 0 ? { ...idle(m, 0), stance: 1 } : null));
+  run(m, 1, (slot) => (slot === 0 ? { ...idle(m, 0), stance: 2 } : null));
+  assert.equal(f.m.stance, 2);
   assert.ok(f.m.stanceLock > 0);
-  const before = eventsOf(m, EV.SHOT).length;
-  run(m, 3, (slot) => (slot === 0 ? { ...idle(m, 0), stance: 1, buttons: BTN.FIRE } : null));
-  assert.equal(eventsOf(m, EV.SHOT).length, before, 'the stance change holds fire');
+  before = eventsOf(m, EV.SHOT).length;
+  run(m, 3, (slot) => (slot === 0 ? { ...idle(m, 0), stance: 2, buttons: BTN.FIRE } : null));
+  assert.equal(eventsOf(m, EV.SHOT).length, before, 'lying down holds fire');
   // a jump from a crouch stands up; the wanted stance then simply follows
   run(m, 20, (slot) => (slot === 0 ? { ...idle(m, 0), stance: 1 } : null));
   run(m, 1, (slot) => (slot === 0 ? { ...idle(m, 0), stance: 1, buttons: BTN.JUMP } : null));

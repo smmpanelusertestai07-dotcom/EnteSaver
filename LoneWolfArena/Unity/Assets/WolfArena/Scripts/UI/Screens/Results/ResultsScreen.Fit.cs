@@ -29,13 +29,14 @@ namespace WolfArena.UI
         public static readonly Vector3 LUMA = new Vector3(0.299f, 0.587f, 0.114f);
         public static readonly Vector3 GREY_TINT = new Vector3(0.95f, 0.97f, 1.0f);
 
-        VisualElement[] shades = new VisualElement[0];
+        readonly List<VisualElement> shades = new List<VisualElement>(12);
+        VisualElement corner;                   // (the dark of the hall's upper left corner: it begins at the screen's own edge)
 
         /// <summary>_build: the shades behind the content reach under the cutout (_shades), the content stays clear of
         /// it (_fit_cutout at once, then every second).</summary>
         void FitCutout(params VisualElement[] shadeLayers)
         {
-            shades = shadeLayers;
+            shades.AddRange(shadeLayers);
             schedule.Execute(ApplyCutout).Every(1000);           // the Timer: wait_time 1.0, autostart
             RegisterCallback<AttachToPanelEvent>(_ => ApplyCutout());
             ApplyCutout();                                       // at once when already shown
@@ -51,11 +52,22 @@ namespace WolfArena.UI
             Vector2 m = UiKit.SafeMargins(this);
             style.left = m.x;                // offset_left = m.x
             style.right = m.y;               // offset_right = -m.y
-            for (int i = 0; i < shades.Length; i++)
+            for (int i = 0; i < shades.Count; i++)
             {
                 shades[i].style.left = -m.x;     // s.offset_left = -m.x
                 shades[i].style.right = -m.y;    // s.offset_right = m.y
             }
+            if (corner != null)
+                corner.style.left = -m.x;
+        }
+
+        /// <summary>The hall behind the hero and behind page 2's table reaches the screen's edges as the shades do: nothing of the match
+        /// stands in a strip beside a camera cutout.</summary>
+        void ToTheEdges(params VisualElement[] halls)
+        {
+            foreach (VisualElement e in halls)
+                if (e != null)
+                    shades.Add(e);
         }
 
         /// <summary>_build_table / _build_team_tables: resized.connect(_layout_table); _layout_table.call_deferred().</summary>
@@ -76,11 +88,12 @@ namespace WolfArena.UI
         }
 
         /// <summary>_layout_table's width: min(vw - 80, 1120), vw the screen's width once over 10 px (none yet: NaN), else
-        /// the canvas's (get_viewport_rect().size.x); `more`: what its rows have over Godot's (ReportRoom).</summary>
+        /// the canvas's (get_viewport_rect().size.x); `more`: what its rows have over Godot's (ReportRoom). With two signs at a row's
+        /// end a narrow screen gives it all but 12 at each side.</summary>
         public static float TableWidthFor(float screenWidth, float canvasWidth, float more = 0f)
         {
             float vw = screenWidth > 10f ? screenWidth : canvasWidth;
-            return Mathf.Min(vw - 80f, 1120f + more);
+            return Mathf.Min(vw - (more > 2f * REPORT_W ? 24f : 80f), 1120f + more);
         }
 
         // ---------------------------------------------------------------------------------------- _desaturate

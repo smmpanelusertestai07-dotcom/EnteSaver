@@ -50,6 +50,7 @@ using WolfArena.Net.Protocol.Match;
 using WolfArena.Save;
 using WolfArena.Server;
 using WolfArena.UI;
+using WolfArena.UI.Hud;
 
 namespace WolfArena.App
 {
@@ -114,10 +115,24 @@ namespace WolfArena.App
         /// The room has gone past its lobby: who leaves it from there on has lost.
         public static bool Begun(MatchView view) => view != null && view.HasRound && view.Phase != MatchPhase.Lobby;
 
+        /// A mate of his is still in the match: his team plays on when he leaves.
+        public static bool Mates(MatchView view)
+        {
+            for (int i = 0; view != null && i < view.RosterCount; i++)
+            {
+                ref readonly MatchRosterPlayer p = ref view.Player(i);
+                if (view.IsMate(p.Slot) && (p.Flags & RosterFlags.Left) == 0)
+                    return true;
+            }
+            return false;
+        }
+
         /// The controls, the match's view, its HUD and the pause menu on the online match `match` that `entry` plays on
         /// `map`, seen through `view`. `stand` is the stand-in controls (OnlineControls): the switch of MatchControls, and
-        /// muted once a HUD drives the player. Returns the match's view (null without a match).
-        public static OnlineArenaView Attach(Component entry, OnlineMatch match, OnlineControls stand, Camera view, IMapBuilder map)
+        /// muted once a HUD drives the player. Returns the match's view (null without a match). `through` (the big map's: BayNetEntry)
+        /// is given the HUD just made (null: none) and the view before they are bound, and gives what the view speaks to in its place.
+        public static OnlineArenaView Attach(Component entry, OnlineMatch match, OnlineControls stand, Camera view, IMapBuilder map,
+            Func<IHud, OnlineArenaView, IHud> through = null)
         {
             if (entry == null || match == null)
                 return null;
@@ -154,7 +169,7 @@ namespace WolfArena.App
             var screens = go.AddComponent<OnlineScreens>();
             screens.Entry = entry;
             screens.State = () => new PauseMenu.QuitState(arena.Mode, arena.Online, arena.Practice, arena.Counted,
-                PauseMenu.StakeOf(Stake(), Begun(arena.View)));
+                PauseMenu.StakeOf(Stake(), Begun(arena.View)), Mates(arena.View));
             screens.RecordLeft = arena.RecordLeft;
             screens.Leave = () => Out(end);
             screens.Scoreboard = arena.ScoreboardRows;
@@ -180,7 +195,8 @@ namespace WolfArena.App
             var talk = go.AddComponent<OnlineTalk>();
             talk.Arena = arena;
             talk.Net = Net;
-            talk.ServerRoom = () => SeatRoom(match);
+            if (through == null)
+                talk.ServerRoom = () => SeatRoom(match);     // (on the big map nobody talks: each is alone, and its room would hold twenty)
             arena.PlayerIdOf = talk.IdOf;
             arena.RoomId = () => SeatRoom(match);
             rematch.IdOf = talk.IdOf;
@@ -192,9 +208,12 @@ namespace WolfArena.App
             controls.Tell = talk.SendEmote;
             talk.EmoteSeen += bodies.PlayEmote;
             IHud hud = (NewHud ?? ArenaEntry.NewHud)?.Invoke(entry.transform);
+            if (through != null)
+                hud = through(hud, arena);
             if (hud != null)
             {
                 arena.BindHud(hud);
+                arena.CounterCame = () => HudShop.Attach(hud as HUD, arena);     // (GUN COUNTER's page: Arena.Shop.cs)
                 if (stand != null)
                     stand.Session = null;        // (the HUD's touch controls drive the player now; the switch stays on)
             }
@@ -210,6 +229,7 @@ namespace WolfArena.App
                 arena.Covered = screens.CoverView != null;
             };
             screens.Uncover = curtain.Drop;
+            screens.Reached = () => curtain.Reached;
             curtain.Step(0);                     // (over the scene's first picture already, above the HUD just made)
             return arena;
         }
@@ -285,6 +305,8 @@ namespace WolfArena.App
             OnlineMatch match = end != null ? end.Match : null;
             if (end != null)
                 end.Leaving = true;
+            if (end != null && end.Arena != null)
+                end.Arena.Hush();                // (no sting over the lobby that loads)
             OnlineTalk talk = match != null ? match.GetComponent<OnlineTalk>() : null;
             if (talk != null)
                 talk.Leave();                    // (arena.gd leave_session: out of the talk room for good)
@@ -317,7 +339,7 @@ namespace WolfArena.App
         public const string COVER_WORDS = "MatchCoverWords";
         public const string COVER_LOADING = "LOADING...";
         public const string COVER_MATCHING = "MATCHING...";
-        /// The cover's picture: the match card's (MakeCover).
+        /// The cover's picture while the scene searches itself: the match card's (DarkPicture).
         public const string COVER_ART = "MatchCoverArt";
         /// The cover's colour under it: the side tabs' near-black, with nothing of the match through it.
         public static readonly Color COVER_COLOR = new Color(UiKit.TAB_DARK.r, UiKit.TAB_DARK.g, UiKit.TAB_DARK.b, 1f);
@@ -349,13 +371,18 @@ namespace WolfArena.App
         /// The cover's end (OnlineCurtain.Drop), asked for before a page opens over the match: none opens under the cover, and the
         /// menu, which shows the HUD again as it found it, never finds it hidden; none: nothing covers.
         public Action Uncover;
+        /// How far the join is (OnlineCurtain.Reached), for the percent on the cover; none: it stands.
+        public Func<int> Reached;
 
         UIDocument document;
         PauseMenu menu;
         Action menuClosed;
         ResultsScreen results;
         VisualElement cover;
-        Label coverWords;
+        double coverAt;                         // when it came, in s since the app's start
+        readonly CoverFade leaving = new CoverFade();
+        Loading coverPage;                      // the join's cover: the match card's page (null while the scene searches itself)
+        Label coverWords;                       // the search's (null: the page has its own)
         SearchTab search;                       // on the cover while the scene searches itself
 
         /// The pause menu (null when none is open).
@@ -387,31 +414,49 @@ namespace WolfArena.App
                 if (cover == null)
                     return;
                 EndSearch();
-                cover.RemoveFromHierarchy();
+                leaving.Begin(cover);               // (touches pass through it from now on)
+                Debug.Log(Loading.WayLine(coverAt, -1.0, Time.realtimeSinceStartupAsDouble));
                 cover = null;
+                coverPage = null;
+                coverWords = null;
                 ShowHud(true);
                 return;
             }
             if (!Services.TryGet(out IUiFonts _))
                 return;                         // (without the app's start, a test's, nothing is drawn: as the HUD)
-            if (cover == null)
-                MakeCover();
             bool searching = what == OnlineCover.Search;
-            coverWords.text = searching ? COVER_MATCHING : COVER_LOADING;
+            if (cover == null)
+                MakeCover(searching);
+            if (coverWords != null)
+                coverWords.text = searching ? COVER_MATCHING : COVER_LOADING;
             if (!searching)
                 EndSearch();
             else if (search == null)
                 BeginSearch();
         }
 
-        // The match card (Loading.StartMatch) went with the scene it lay over. Its picture stands here again under the same dark, so
-        // that the player sees one loading page until the match; the card made it and it is kept (Loading.BlurredArt): nothing is
-        // loaded or drawn anew in the scene's first frame. (A match gone back to after the app was opened again had no card: the
-        // picture is made here then, once.)
-        void MakeCover()
+        // The match card (Loading.StartMatch) went with the scene it lay over. The same page stands here again (Loading.StartCover), so
+        // that the player sees one loading page until the match: the same lesson, tip and words, and a percent that goes on with what
+        // has come (Reached). The card's pictures are kept: nothing is loaded for it in the scene's first frame. (A match gone back
+        // to after the app was opened again had no card: the page is read and its picture made here then, once.) While the scene
+        // searches itself there is no match to tell of: the page's picture under the same dark, MATCHING... and the lobby's tab,
+        // and with the seat LOADING... in its place.
+        void MakeCover(bool searching)
         {
             var c = new UiColorRect { name = COVER, Color = COVER_COLOR };
             UiKit.FullRect(c);                  // (it takes every tap: nothing under it may be pressed)
+            if (searching)
+                DarkPicture(c);
+            else
+                coverPage = Loading.StartCover(c, Canvas());
+            cover = c;
+            coverAt = Time.realtimeSinceStartupAsDouble;
+            Root().Insert(0, c);
+            ShowHud(false);
+        }
+
+        void DarkPicture(UiColorRect c)
+        {
             Texture2D art = Loading.BlurredArt();
             if (art != null)
             {
@@ -435,10 +480,7 @@ namespace WolfArena.App
             words.style.unityTextAlign = TextAnchor.MiddleCenter;
             UiKit.Anchor(words, 0f, 0.5f, 1f, 0.5f, 0f, -24f, 0f, 24f);
             c.Add(words);
-            cover = c;
             coverWords = words;
-            Root().Insert(0, c);
-            ShowHud(false);
         }
 
         // the scene's own search: the lobby's search tab at the top of the cover, clear of a camera cutout as there, its X out of the
@@ -549,11 +591,17 @@ namespace WolfArena.App
 
         /// Each frame, the menu's and the results' timers (unscaled time, as flow's MatchScreens), and before them the
         /// match's side of the rematch (OnlineRematch.Step: the other player's "rm" and "bye" from the RESULT on); the search
-        /// tab's while the scene searches itself.
+        /// tab's while the scene searches itself, the percent's while the match is joined.
         public void Process(double delta)
         {
+            leaving.Step(delta);
             if (search != null)
                 StepSearch(delta);
+            if (coverPage != null)
+            {
+                coverPage.Reached = Reached != null ? Reached() : 0;
+                coverPage.Process(delta);
+            }
             (Rematch as OnlineRematch)?.Step();
             menu?.Process(delta);
             results?.Process(delta);
@@ -623,7 +671,7 @@ namespace WolfArena.App
             LobbyOnline online = MatchmakeHooks.Online;
             if (online == null || online.InRoom() || online.IsMember() || online.GroupPlayers() > 1 || !Services.TryGet(out GameState game))
                 return;
-            if (!string.Equals(game.Mode, "lonewolf", StringComparison.Ordinal) || game.TeamSize != size || game.Duel)
+            if (game.Way.Length != 0 || !string.Equals(game.Mode, "lonewolf", StringComparison.Ordinal) || game.TeamSize != size || game.Duel)
             {
                 game.Mode = "lonewolf";         // (as the TEAM box picks it: LobbyDialogs.PickSize)
                 game.SetTeamType(GameState.SIZE_TYPES[size]);

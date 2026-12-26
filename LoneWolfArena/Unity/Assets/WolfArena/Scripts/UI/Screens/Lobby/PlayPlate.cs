@@ -5,7 +5,7 @@ using UnityEngine.UIElements;
 namespace WolfArena.UI
 {
     /// <summary>
-    /// PLAY, the big teal button that starts what is chosen, with the reason on its lower part when that cannot start now: one
+    /// PLAY, the big button in the brightest teal that starts what is chosen, with the reason on its lower part when that cannot start now: one
     /// stands in the lobby's foot (StartButton, StartReason), one on the mode page (ModePlay, ModePlayReason). lobby.gd
     /// _show_gate: dimmed it can still be tapped, and shows the way on.
     /// </summary>
@@ -32,7 +32,7 @@ namespace WolfArena.UI
         public PlayPlate(string name, string reasonName, int captionSize, Vector2 minSize)
         {
             size = captionSize;
-            Button = UiKit.HeroButton(LobbyRules.PLAY, captionSize, minSize);
+            Button = UiKit.HeroButton(LobbyRules.PLAY, captionSize, minSize, UiKit.HERO_PLAY);
             Button.name = name;
             // (a dimmed plate: a shade over the big button's own drawing)
             Button.Draw += mgc =>
@@ -45,7 +45,7 @@ namespace WolfArena.UI
                 canvas.DrawColoredPolygon(plate, new Color(0f, 0f, 0f, 1f - GATE_DIM));
                 canvas.Paint(mgc);
             };
-            Reason = UiKit.Outlined(UiKit.Label("", 15, UiKit.TEXT, "heavy"), 3, new Color(0f, 0f, 0f, 0.45f));
+            Reason = UiKit.Outlined(UiKit.Label("", 17, UiKit.TEXT, "heavy"), 3, new Color(0f, 0f, 0f, 0.45f));
             Reason.name = reasonName;
             Reason.style.unityTextAlign = TextAnchor.MiddleCenter;
             UiKit.Anchor(Reason, 0f, 1f, 1f, 1f, 4f, -REASON_FOOT - 20f, -4f, -REASON_FOOT);
@@ -55,7 +55,20 @@ namespace WolfArena.UI
             Button.RegisterCallback<GeometryChangedEvent>(_ => Fit());
         }
 
-        /// <summary>The button's caption ("PLAY", "IN ROOM", "LOADING", "MATCHING...").</summary>
+        /// <summary>The plate sleeps: a match is looked for (UiKit.DrawHero's "waiting").</summary>
+        public bool Waiting
+        {
+            get => string.Equals(Button.HeroStyle, "waiting", StringComparison.Ordinal);
+            set
+            {
+                if (value == Waiting)
+                    return;
+                Button.HeroStyle = value ? "waiting" : UiKit.HERO_PLAY;
+                Button.MarkDirtyRepaint();
+            }
+        }
+
+        /// <summary>The button's caption ("PLAY", "IN ROOM", "LOADING", "MATCHING").</summary>
         public string Caption
         {
             get => UiKit.Child(Button, "Caption") is Label cap ? cap.text : "";
@@ -89,7 +102,7 @@ namespace WolfArena.UI
             why ??= "";
             if (UiKit.Child(Button, "Caption") is Label cap)
             {
-                Color want = why.Length != 0 || Button.Disabled ? UiKit.TEXT : UiKit.INK;     // (UiKit.HeroCaptionColor's)
+                Color want = why.Length != 0 ? UiKit.TEXT : UiKit.HeroWord(Button.HeroStyle, Button.Disabled);
                 if (cap.style.color.value != want)
                     cap.style.color = want;
                 if (!string.Equals(shown, why, StringComparison.Ordinal))

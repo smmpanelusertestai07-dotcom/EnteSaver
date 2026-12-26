@@ -77,10 +77,12 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 25 Dec): CUPS, tournaments that run 
   again after a match), CupsMatch.cs (the door of a cup's match: RoomTicket.Cup, LobbyOnline.StartCup, StopCup), CupBar.cs (the
   bar that calls him, over the lobby and its pages; when: Scripts/Server/CupsCall.cs, engine-free, ASK_MS 10 minutes),
   CupsResults.cs (BACK TO CUP on the results).
+  A cup of teams (4 against 4): CupsRules.Short, CanCode, InviteText, CupsData's CupMate and IsCode, CupsDraw.Team, the field
+  for a friend's code at the page's foot (CupCodeField), ICupsLink.Send (RoomsEnv.PhoneShare, else the clipboard).
   Not Godot's in ported parts: the row CUPS on the mode page (ModePage.MakeList; LobbyRules.MODE_WAYS stays as it is),
   LobbyDialogs.OnWay "cups", RoomTickets.cs (a cup's ticket is stopped and seated as a paid room's; what the page is told
   when it ended), ServerApi.CleanCfg "cups", IntegrationHooks (LobbyHooks.BackInLobby), PauseMenu.QUIT_CUP and QUIT_ENTRY (what
-  is lost, by OnlineEnd's MatchStake), OnlineEnd.CUP_DECIDES in place of NOTHING_COUNTED, the question of CupsHooks.AsksFirst at
+  is lost, by OnlineEnd's MatchStake; QUIT_CUP_TEAM and QUIT_ENTRY_TEAM while a mate is still in the match), OnlineEnd.CUP_DECIDES in place of NOTHING_COUNTED, the question of CupsHooks.AsksFirst at
   Lobby's PLAY and TRAINING and at the results' PLAY AGAIN and REMATCH, SettingsAccount.CUP_LEAVE_TEXT and the line IN A CUP of
   DELETE_TEXT (the cups are left before the account goes, CALL_OFF_WAIT_S at most).
   Tests: Tests/Server/CupsRulesTests.cs, TestWorldBuildTests.cs; Tests/UI/CupsPageTests.cs, CupsScreen.cs (their lobby and
@@ -870,3 +872,107 @@ NEW IN UNITY, no Godot source: who answers for the game and who sells its coins,
     IPlatform.OpenUrl, so a test-world build opens nothing (Tests/Server/OpenPlacesTests.cs).
   Tests: SupportRulesTests (The_Foot_Names_Who_Answers_Complaints), InboxPageTests, CoinsPageTests
   (TheLinkToTheSellerShowsWhileCoinsAreSold).
+NEW IN UNITY, no Godot source: a soft dark place under everybody's feet (Scripts/Game/Fighters/FighterFootShade.cs, Effects.ShadeMat,
+  WorldEffect.shader's _Billboard 6), so a fighter stands on the floor and does not float over it, on LOW and where the sun does not
+  come. It lies on what is under him (one ray down a frame), goes with his feet as his pose has them, is long under one who lies, gets
+  wider and thinner as he jumps and is gone a man's height up, and in the flood, where the water has its own ring round his legs. One
+  mesh and one material for all, a draw call each at most, nothing allocated in a frame; who is out or not drawn has none.
+  Tests: Tests/Game/Fighters/FighterFootShadeTests.cs, BotCheckSceneTests, OnlineFightersTests.
+NEW IN UNITY, no Godot source: a match's big moments have a sound each (Scripts/Game/Arena/RoundSounds.cs; the arena that runs on
+  the phone and the one a server runs both tell it what happened). A round won: round_won, lost: round_lost (-2.5 dB, 0.5 s after the
+  last kill), a draw: round_lost at -6 dB; Godot played the match's stings after every round, they are the match's alone now, and the
+  round that decides it has no other. match_point (-3 dB) as the break's band says MATCH POINT! or FINAL ROUND. knock (-3 dB) with the
+  knock's badge. kill_2 and kill_3 (-2.5 dB, 0.12 s after kill_confirm) with the badges DOUBLE and TRIPLE, not with the badges off.
+  In a team: down_self (-2 dB) as the player is knocked, mate_down (-5 dB, once a second at most) as one of his side is, revived
+  (-4 dB) as he is up again or has helped one up. flood_tick (-10 dB) in each of the last five seconds that the warning over the
+  fight names. At the counter: shop_buy (-4 dB, once in 0.12 s at most) for an order it took, ui_select for READY, shop_no (-6 dB)
+  for one it does not take; online the room's word decides, so one it refuses never sounds bought.
+  The match's own stings wait: victory_sting so that its chord (0.76 s into the file, RoundSounds.STING_CHORD) falls on the golden
+  VICTORY! (RoundRules.VICTORY_WORD_AT), at once where TIME UP is told; defeat_sting 0.4 s. Who leaves hears neither (Drop, Hush).
+  ui_click is a new one too (a soft tap on wood, 6 dB louder; as loud as ui_select and ui_back as they are played). All thirteen are made by
+  tools/media/make_match_sounds.py; assets/audio stays as it is and its ui_click is never copied over this one again.
+  Tests: Tests/Game/Arena/RoundSoundsTests.cs, ArenaRoundTests, ArenaTeamRoundsTests, ArenaShopTests, OnlineArenaViewTests,
+  OnlineEndTests, OnlineShopTests, HudShopTests, AudioTests.
+NEW IN UNITY, no Godot source: MONSOON BAY's match, twenty men on the big map against its water (offline, against bots)
+  THE WATER   Core.Rules/Bay/BayWater.cs: nine places behind dykes break one after the other in an order drawn from the match's
+    number, each told 45 s before; the river rises in four steps, and from 600 s on until no roof is dry. The same numbers as the
+    match server's (Goldens/Match/bay_water.json); in a match on the phone alone the side farthest from the last ones goes first
+    (BayWater.Fair). Water over the knee slows, deep water takes HP (BayWater.Wade, Cost), and where it does no med kit is begun and
+    its bite ends one going on, as in the hall's flood (FighterBase.InFlood; core/bay/match.js _wade).
+  THE MEN   Core.Rules/Bay/BayRules.cs (BayTown, BayMan): what each knows and wants, his way (BayWays.cs: over the map's way
+    points, one way looked for in a tick), and how two who are far from the player settle a fight (Strength). Game/Bay/BayBots.cs
+    and BayMatchBots.cs: the four to six nearest have their whole bodies with the hall bots' eyes, aim and mistakes, those within
+    120 m are drawn and moved, the others are not drawn.
+  THE THINGS   Core.Rules/Bay/BayLoot.cs: what lies there by the worth of its place, two levels of vests (VEST) and helmets
+    (HELMET); everybody begins with fists. Game/Bay/BayMatchLoot.cs, BayLootView.cs (one mesh, one draw), UI.Hud/BayHudLoot.cs.
+  THE SCREEN   UI.Hud/BayHud.cs, BayMapPage.cs, BayEndPage.cs (the place, WATCH, LAST ONE DRY, LEAVE THE MATCH?); the pause
+    button opens the hall's settings page (App/Scenes/BayEntry.cs), the match waits meanwhile.
+  Tests: Tests/Core.Rules/Bay (BayWaterTests, BayWaterGoldenTests, BayTownTests), Tests/App/Bay (BayWaterViewTests, BayMatchTests,
+  BayEntryTests; BayTableTests prints the table of many whole matches when it is asked for by name).
+
+NEW IN UNITY, no Godot source: MONSOON BAY against real players (up to twenty, everybody alone)
+  WHEN   The server's setting `bay_open` (GET /v1/status, off unless the server says otherwise: Scripts/Server/BayApi.cs). Off, PLAY
+    of MONSOON BAY is the match against bots at once, as above. On, its row, the page's picture and the lobby's card say who plays
+    there (up to 20 players, online), and there is no level of bots to pick (LobbyHooks.BayOpen, LobbyRules' `real`).
+  THE SEARCH   Game/Online/BaySearch.cs: QUICK MATCH's search for the match server's mode of up to twenty (4) on the big map (3) alone;
+    a seat in another match goes back. UI/Screens/Search/LobbyOnline.Bay.cs: the search tab says MONSOON BAY and n OF 20 (how many
+    wait, by the match server's word); PLAY WITH BOTS NOW comes under it after 20 s (after 6 s while the match server never answered),
+    and every search that ends without a match offers the same. A team's leader is told first that everybody plays alone there.
+  THE CARD   UI/Screens/Loading: MONSOON BAY, THE LAST ONE WINS, ALONE, UP TO 20 PLAYERS, REAL PLAYERS, 9 MINUTES.
+  THE OWN MAN'S STEP   Net.Protocol/Match/MatchBayGround.cs in MatchPrediction (OnBay): the map's own boxes, those of a place that breaks
+    gone at the tick the match server takes them (and back when a step is repeated from before it), the river's and a flooded place's
+    water at the server's pace (knee 0.85, hip 0.7 and no sprint, chest 0.4), the gun of the second hand with its own numbers.
+    Goldens/Match/predict_bay.mjs records the server's own room; the phone's step is within a centimetre of it.
+  ONE SCREEN   Game/Bay/IBayScreen.cs: what the big map's screen (UI.Hud/BayHud, BayMapPage, BayEndPage) reads of its match and asks of
+    it; the match against bots (BayMatch) answers it, the one against real players answers the same.
+  Tests: Tests/Server/BayOnlineTests.cs, Tests/UI/Search/LobbyBayTests.cs, Tests/UI/LoadingBayTests.cs,
+  Tests/Net.Protocol/Match/MatchPredictionBayTests.cs.
+
+NEW IN UNITY, no Godot source (OWNER CHANGE 25 Dec): GUNS, the lobby's page of every gun, and what a gun does in a fight
+  Scripts/Core.Rules/Combat/GunFacts.cs (engine-free: damage, hits and seconds through the vest at 10, 25 and 40 m, hits at the
+  head, the five bars HITS TO DOWN, TIME TO DOWN, REACH, STEADY, RELOAD; all worked out from the tables and the fight's own rules,
+  no number of its own but the distances and the bars' ends), Scripts/UI/Screens/Guns (GunsPage, GunsLayout, GunView with its
+  shaders GunShow and GunGround, GunTurn: 20 degrees a second, 3 s of rest after a finger, a tap looks 1.6 times closer; GunWindow,
+  GunBars, GunFactsDraw, GunWords: a gun in five words and one line). Its files: Resources/Art/guns (shapes, surfaces, and pick_*.png
+  for the cards) and Resources/Art/Hud/v_guns.png, made by LoneWolfArena/tools/guns from this game's own models.
+  Not Godot's in ported parts: the lobby's bottom bar has GUNS where Godot has PROFILE (Lobby.Bars.cs; PROFILE's door is the
+  player's own card, so its icon v_profile is not in the app); Lobby.StartPractice(gun), GameState.TryGun and Arena.TakeTryGun:
+  TRY IT starts the target dummy with that gun in hand, once, without the gun pick, and the next lobby opens the page on it again.
+  HudPanels (the gun pick before a match): the chosen gun's numbers are these five bars and its magazine where Godot has eight
+  stats of 100; the cards have the guns in colour where Godot has outlines; the row GUN (Godot: WEAPON) says what the gun is for (GunWords) and
+  its hits at 10 and 20 m and at the head. While the other side picks there is a strip in the top middle (HudPanels.WaitRect,
+  0.896 x 0.1 of the height, the taken gun shown for 0.75 s) where Godot opens the same window read-only.
+  Tests: Tests/Core.Rules/Combat/GunFactsTests, Tests/Game/Fighters/GunFactsFightTests, Tests/Game/Arena/ArenaTryGunTests,
+  Tests/UI/GunWordsTests, GunsPageTests, Tests/App/GunsSceneTests, Tests/App/Arena/ArenaStartFlowTests.
+
+NEW IN UNITY, no Godot source: MONSOON BAY's land and its light (Core.Rules/Bay/BayMap.cs, BoxCells.cs, Game/Bay/BayWorld.cs, the Bay*
+  shaders, Resources/Art/map/bay; the data and its pictures are made by tools/map/bay/make_bay.py, props/place.py and faces.py)
+  THE LAND   400 x 400 m with a river round it: nine sunk places behind one ring of dykes, each with a hill in its middle and four
+    sides of its own, a canal that turns between them, twenty landings, each with one straight way over the wall. A body asks only the
+    boxes of the cells about it (BoxCells).
+  THE LIGHT   one low sun from the north-west and one sky for all: SkyTop 6A8FAE, Haze BFCACA, CloudLight E4E4DA, CloudDark 71879A; the
+    light from above (0.58, 0.66, 0.76), from the side (0.34, 0.39, 0.47), from below (0.22, 0.21, 0.20), the sun (1.15, 0.99, 0.76).
+    The haze begins at 0.28 of the view's end (120, 180, 260 m by the level) and is whole at 0.96. The houses' and trees' shadows are
+    painted into the ground's picture (0.52, 0.58, 0.65 of its light is left in them); a lamp by daylight adds at most 0.35 there.
+  Tests: Tests/Core.Rules/Bay (BayMapTests, BayWalksTests, BayPropListTests), Tests/App/Bay (BayWorldTests, BayPropsTests).
+
+NEW IN UNITY, no Godot source: what a bullet, a blast and a wading man do to MONSOON BAY (Game/Effects/Effects.Ground.cs,
+  Game/Bay/BayGround.cs, BaySplashes.cs, Game/World/WaterSpots.cs)
+  THE GROUND   each box of the map knows what it is made of. Steel, wood and stone answer as in the halls; earth throws 5 clods 6E5A40
+    (3.5 m/s, 0.03 m, 0.3 s) and 4 low puffs 8F8069 at half (1 m/s, 0.12 m, 0.5 s), keeps no round hole and sounds as stone does at
+    0.62 of its pitch, 3 dB lower.
+  THE WATER   Effects.WaterHeight says how high it stands at a place at that moment (the river, the canals, a flooded place; the
+    halls' flood says it the same way): a shot into it throws up drops and a splash where it goes in, no dust and no hole, with one of
+    the four water steps at 1.25 of its pitch; a blast throws it up high.
+  WHO WADES   within 40 m of the camera he has the flood's ring of foam and a splash with its sound every 1.1 m in 0.05 to 1.2 m of
+    water, and one of 1.6 times the size where he falls in; at most 16 of them in the air, one draw while there is any, else none.
+  A FAR FIGHT   the shots of two who fight far from the player have their flash up to 120 m from the camera (BayBots.cs BayShot).
+  Tests: Tests/App/Bay/BayGroundTests.cs, Tests/Game/World (EffectsTests, WaterSurfaceTests, ZoneWallTests).
+
+NEW IN UNITY, no Godot source: a flat shadow of the sun beside each fighter in MONSOON BAY, from MEDIUM up
+  (Scripts/Game/Fighters/FighterFootShade.Sun.cs, WorldEffect.shader). The land there takes no shadow map; the halls' sun draws its
+  own. One more flat piece for each fighter in the mesh and the draw of the soft places under their feet: from his feet the way the
+  light goes, 1.9 m long, 1.3 m crouched, 0.4 m lying, with legs, trunk and head in its outline and a soft edge of 8 cm; 1E2430, 0.40 of
+  it at the feet and 0.28 at the head. It ends earlier where the ground lies more than 0.3 m off its slope, is half as dark where a wall
+  takes the sun from him, lies on water up to 0.45 m deep and is gone in deeper water, and fades from 34 to 42 m like the soft place.
+  Tests: Tests/Game/Fighters/FighterSunShadeTests.cs.

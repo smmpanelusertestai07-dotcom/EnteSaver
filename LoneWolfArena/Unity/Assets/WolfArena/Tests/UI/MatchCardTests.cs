@@ -55,6 +55,7 @@ namespace WolfArena.UI.Tests
             game = new GameState(new FakeFiles(), clock, new Guard("0123456789abcdef", "", new List<string>(), clock, log), log);
             game.AfterDeleteMyData();
             game.Profile["name"] = "ASHA";
+            game.PickBotLevel(1);                          // (the goldens' bot is NORMAL; a new player's first ones are easy: BotLadder)
             Services.Register(game);
             cloud = new Cloud(null, clock, null, null, null, null) { MyId = "a", Status = "online" };
             Services.Register(cloud);

@@ -15,8 +15,8 @@ the game. The Unity game shows them in every build under LICENCES at the foot of
 its tabs, and the mode page's help), and prints them to the system log (logcat on Android) at start as the Godot game
 does (scripts/licences.gd: Licences.publish()) in every build but a release, whose log takes no print line. The port of
 licences.gd (Scripts/App/Licences.cs) says, in this order, the game's own line ("an original game ... except the parts
-credited below"), the CHARACTER line (CC0), the FONTS line with Resources/Fonts/LICENSE.txt, how the outfits' own bodies
-and the game's pictures and sounds were made (BODIES, PICTURES, SOUNDS: three lines the Godot game's notice has not), "Made with Unity" (the
+credited below"), the CHARACTER line (CC0), the FONTS line with Resources/Fonts/LICENSE.txt, how the outfits' own bodies,
+the small things of the big map and the game's pictures and sounds were made (BODIES, THINGS, PICTURES, SOUNDS: four lines the Godot game's notice has not), "Made with Unity" (the
 engine), then every NOTICE entry below with its copyright lines, then the licence texts: the Apache License 2.0
 (with the LLVM Exceptions for libc++), the MIT licence (the Godot Engine, RadeonRays, the Sobol sampler,
 musl, Grisu2, FastNoiseLite, Robert Penner's Easing Functions, ThorVG), NVIDIA's FXAA licence (its conditions and
@@ -187,17 +187,26 @@ number_light.ttf; The Teko Project Authors), Bebas Neue (title.ttf; The Bebas Ne
 Resources/Art/character/*.glb - the character's base body, skin, hair and clothes
   From the MakeHuman / MPFB2 asset packs, CC0 1.0 (public domain dedication); assembled, recoloured,
   rigged and animated for this game. Copied from the Godot game (assets/character): the clips unchanged,
+  but for anims_extra2.glb, which has one clip more, how a man stands in the lobby
+  (tools/character/lobby_easy.py): written there as numbers, none is recorded; ours, CC0 like the clips;
   character.glb with its pictures beside it and the first outfit's shirt laid anew by our own script
   (tools/character/tee_shape.py). Credited in the notice as the Godot game does.
 
-Resources/Art/character/emotes.bytes - the eight emotes' keys
+Resources/Art/character/character_shadow_Top.jpg, _shadow_Pants.jpg, _shadow_Helmet.jpg, _shadow_Gloves.jpg, _hair.jpg -
+the dark outfit's cloth and the brown hair
+  Painted by our own script (tools/character/cloth_pictures.py; December 2026) from the clothes' own shapes: ours.
+
+Resources/Art/character/character_default_Top.jpg - the first outfit's shirt: its folds, seams and stripe
+  Painted by our own script (tools/character/cloth_pictures.py; December 2026) from the shirt's own shape: ours.
+
+Resources/Art/character/emotes.bytes - the twelve emotes' keys
   Made for this game with our own script (tools/character/emotes.py; December 2026): every movement is written there as
   numbers, none is recorded from a person or taken from a dance, a film, a sport or another game. Ours, CC0 like the clips.
 
 Resources/Art/Hud/emote_*.png - the pictures of the emotes on their wheel
   Drawn by our own script (tools/character/emotes_look.py, wheel) from those keys on one of the game's own bodies: ours.
 
-Resources/Audio/Emotes/emote_*.wav - the sounds of the emotes (a clap, a laugh, two drum strokes, a splash, heels, a stamp, a whistle)
+Resources/Audio/Emotes/emote_*.wav - the sounds of the emotes (a clap, a laugh, two drum strokes, a splash, heels, a stamp, a whistle, a ball off a bat, a small motor, a hand over cloth)
   Calculated by our own script (tools/character/emotes_sound.py; December 2026), without any recording or sample: ours.
 
 Resources/Art/weapons/*.glb - the guns in the fighters' hands and on their backs
@@ -247,9 +256,6 @@ so that the Unity game computes what the Godot game computes; compiled into the 
     back::out and linear::in (scene/animation/tween.cpp, easing_equations.h). The engine credits its easing
     equations as Robert Penner's Easing Functions, MIT: Copyright (c) 2001 Robert Penner, a copyright line
     that goes with the game too
-  - Scripts/UI/Screens/Pause/EliminatedTags.cs: a fixed-size billboard Label3D's place, size and outline on the
-    screen (scene/3d/label_3d.cpp; BaseMaterial3D's billboard and fixed_size code, scene/resources/material.cpp)
-    and a PropertyTweener's delayed fade (scene/animation/tween.cpp)
   - Scripts/UI/UiFocus.cs: the viewport's focus on a press (Viewport::_gui_input_event: the walk up from the
     control under the pointer to the first that takes the focus, ended by one that stops the mouse)
     (scene/main/viewport.cpp)
@@ -394,7 +400,7 @@ the music), Resources/Boot/boot_splash.png
   and reload_*, new syntheses of ours.
 
 Resources/Art/Textures/sandbags.png (the shield wall's sand bags), hazard_stripes.png (the river gauge boards), signs.png
-(the enamel plates) and floor_hatch.png (the places painted on the floor, and the hall's number),
+(the enamel plates), floor_hatch.png (the places painted on the floor, and the hall's number) and floor_way.png (the ways on it),
 Resources/Art/Textures/window_view.png (the river and the palms outside the hall's windows)
   Made for this game with Tools/art/make_pictures.py, from arithmetic alone (shapes and seeded noise; no photo and no
   other picture goes in), December 2026: ours. The letters and numbers on the boards and plates are drawn with the
@@ -404,7 +410,8 @@ Resources/Art/Textures/window_view.png (the river and the palms outside the hall
 Resources/Art/Look/results_place.jpg (the hall behind the results' hero) and, by the same script,
 Resources/Art/UI/lobby_skyline.png
   Made for this game with Tools/look/monsoon_hall.py, December 2026: a place of our own, built by the script and rendered with
-  Blender: ours. No photo, picture or model of others goes in.
+  Blender (the skyline: its clouds; the works before them are painted by Tools/look/yard_card.py): ours. No photo, picture or
+  model of others goes in.
 
 Resources/Art/Look/duel.jpg, squad.jpg and practice.jpg, Resources/Art/UI/keyart_clean.jpg and mode_lonewolf.jpg (the large
 pictures of the modes, of the first page and of the loading page)
@@ -424,7 +431,8 @@ the blue fire of NIGHT ALPHA's aura
   PICTURES. Copied unchanged from the Godot game (assets/ui, assets/textures).
   Not copied: the profile pictures (UI/avatars/), the name cards UI/banners/banner_7, 8, 9 and 12, the wave of light of
   the aura (Aura/aura_wolf.png) and the badge of an elimination (Hud/badge_elim.png). Drawn for this game by
-  Unity/Tools/look/make_pictures.py from shapes and numbers: ours, as the rest.
+  Unity/Tools/look/make_pictures.py from shapes and numbers: ours, as the rest. So is the ring of the 2x sight
+  (Look/sight_2x.png, Unity/Tools/look/make_sight.py), which only this game has.
   Not copied, new for this game: the sheet of the small pictures that fly round an outfit in the lobby (Aura/look_sheet.png:
   a feather, sparks, drops). Drawn by Unity/Tools/art/look_sheet.py from arithmetic alone, December 2026: ours.
   Not copied either: the portraits of the people of the flooded town (UI/bundle_w_jugnu.png, bundle_w_koel.png,
@@ -437,11 +445,41 @@ Resources/Art/map/bay/ (the big map MONSOON BAY: bay.bytes, bay_ground.png, bay_
   tiles ...) come from that script's numbers alone (Python, numpy, Pillow). Nothing in them was made by others: ours.
 
 Resources/Art/map/coach_shed/ (the hall COACH SHED: 31 GLB models, shed_atlas.png, shed_marks.png, shed_layout.json,
-hall.jpg)
+hall.jpg, practice.jpg)
   MODELS AND PICTURES. Made for this game by LoneWolfArena/tools/map/coach_shed, December 2026: the shapes and both
   pictures are drawn by its scripts from numbers alone (Python and numpy), and Blender works out the soft shade in their
-  corners. hall.jpg is a view of the finished hall in the game. Nothing in them was made by others: ours. Its floor is the
+  corners. hall.jpg is a view of the finished hall in the game, and so is practice.jpg, coloured for the evening by a script of
+  ours. Nothing in them was made by others: ours. Its floor is the
   first hall's concrete (Resources/Art/Textures/).
+
+Resources/Audio/: round_won, round_lost, match_point, knock, kill_2, kill_3 and ui_click (a round won and lost, the match
+point, an enemy knocked down, the second and the third kill of a round, the menus' tap)
+  Calculated by our own script (LoneWolfArena/tools/media/make_match_sounds.py; December 2026), without any recording or
+  sample: ours.
+
+Resources/Art/Look/level_frames.png and Resources/Audio/Pages/level_up.wav (the frames round a player's picture by his level, and
+the sound of a new level)
+  PICTURE AND SOUND. Made for this game by our own scripts, December 2026: the eight frames are painted by
+  Unity/Tools/art/level_frames.py and the four struck bowls are worked out by Unity/Tools/art/level_sound.py, from
+  arithmetic alone (Python, numpy, Pillow), without any photo, picture, recording or sample: ours.
+
+Resources/Art/map/bay/props/ (the things and the plants of MONSOON BAY: props.jpg, plants.png, things.bytes)
+  MODELS AND PICTURES. Made for this game, December 2026, by the scripts in LoneWolfArena/tools/map/bay/props (Python, numpy,
+  Pillow). The cinema front, the chimney, the water tank, the signal tower, the clock tower, the old bus, the bus stand, the pump
+  house, the tea shed, the timber rack, the chilli yard, the banyan, the crate, the sacks, the great pipes, the stones and all plants
+  come from those scripts alone: shapes from numbers, colours from arithmetic, words painted with the game's own fonts (Resources/Fonts): ours.
+  The boat, the tea stall, the rickshaw, the hand pump, the market stall, the wall corner, the nets, the trailer, the tractor, the
+  water pump, the clay mixer, the hand cart, the wall of sacks, the barrels, the trolley, the jute heap, the bricks and the cement
+  pipes were made for this game in Meshy (an AI tool that makes a 3D body from a picture) from our own grey blocks and drawings,
+  then cut down, closed and coloured anew by our own scripts: ours, but not made with those scripts alone.
+  No photo, picture or model of others went in; nothing in them shows a person, a brand or a place of the real world.
+  Credit: made with Meshy AI (meshy.ai).
+
+Resources/Art/guns/ (the thirteen guns of the page GUNS: a shape and two pictures each, .bytes, and pick_*.png, their
+pictures for the cards and the gun pick) and Resources/Art/Hud/v_guns.png (the page's glyph)
+  SHAPES AND PICTURES. Made for this game by LoneWolfArena/tools/guns, December 2026, from this game's own gun models
+  (tools/props): its scripts work out the wear of every edge, the grain of the wood and the dirt in the corners from the
+  shapes by their own rules, and draw the pictures. No picture and no model made by others is in them: ours.
 
 NOT SHIPPED (the Editor and the tests only; the goldens APK, the golden runner's test app that only the
 integrator's test phones get (PLAN 3.6), also holds the Test Framework's UnityEngine.TestRunner and NUnit)
@@ -455,3 +493,11 @@ com.unity.ext.nunit 2.0.5 (Unity's build of NUnit)
   Unity Package Distribution License.
 Dotnet/ (dotnet test, from NuGet): NUnit 3.14.0, NUnit3TestAdapter 4.6.0, Microsoft.NET.Test.Sdk 17.14.1
   MIT.
+
+Resources/Art/character/anims_extra2.glb, the clip lobby_easy - how a man stands in the lobby
+  Made for this game with our own script (tools/character/lobby_easy.py; December 2026): written there as keyframes, nothing
+  recorded and nothing copied. Ours (CC0, like the character); the other clips of the file are the Godot game's, as before.
+
+Resources/Art/Hud/stance_sprint.png, stance_jump.png, stance_crouch.png, stance_prone.png - what the body does, on the match's buttons
+  Drawn for this game by Unity/Tools/look/make_stances.py from shapes and numbers, December 2026: a man in a hooded raincoat with
+  empty hands. No photo and no picture of others goes in: ours.

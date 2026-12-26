@@ -129,8 +129,8 @@ namespace WolfArena.Game.Tests
             new Change { Name = "the fists", Go = t => t.m.PlaySwap("", 0.2f), Takes = 0.2, Gun = false },
             new Change { Name = "from the fists", Before = t => t.m.PlaySwap("", 0.2f), Go = t => t.m.PlaySwap(t.gun, 0.35f), Takes = 0.2 },
             new Change { Name = "a reload", Go = t => t.m.PlayReload(2.4f) },
-            // (a crouch takes a seventh of a second, not a fifth: 7 cm of the 41 in a picture)
-            new Change { Name = "crouching", Go = t => t.stance = Stance.Crouch, Head = 8f, Knee = 7f },
+            // (a crouch takes a seventh of a second, not a fifth: 8 cm of the 56 in a picture, 7 of 41 before it was 15 cm lower)
+            new Change { Name = "crouching", Go = t => t.stance = Stance.Crouch, Head = 8f, Knee = 8.5f },
             new Change { Name = "up from the crouch", Before = t => t.stance = Stance.Crouch, Go = t => t.stance = Stance.Stand, Head = 8f, Knee = 7f, Foot = 5f },
             new Change { Name = "lying down", Go = t => t.stance = Stance.Prone, Head = 11f, Knee = 13f, Foot = 15f, Takes = 0.25 },
             // (his gun goes low as he gets up, and his chest turns along)
@@ -199,6 +199,8 @@ namespace WolfArena.Game.Tests
             Quaternion turnWas = Quaternion.identity;
             Transform gunOf = null;
             double last = 0.0;
+            bool seen = true;
+            int went = 0;
             for (int i = 0; i <= 84; i++)
             {
                 Vector3 at = parent.transform.position;
@@ -220,7 +222,14 @@ namespace WolfArena.Game.Tests
                     last = i * Dt;
                 Transform w = m.Weapon;
                 if (c.Gun && i > 0)
-                    Assert.That(w != null && w.gameObject.activeSelf, Is.True, change + ": the gun is there, " + i + " pictures in");
+                {
+                    // (no holster holds a handgun: it is seen while his hand has it, AHandgunIsSeenOnlyWhileHisHandHasIt)
+                    bool there = w != null && w.gameObject.activeSelf;
+                    Assert.That(there || m.WeaponId == "weapon_pistol" || m.WeaponId == "weapon_sidearm", Is.True, change + ": the gun is there, " + i + " pictures in");
+                    if (seen && !there)
+                        went++;
+                    seen = there;
+                }
                 if (i > 1 && w != null && w == gunOf)
                 {
                     gunMost = Mathf.Max(gunMost, Vector3.Distance(w.position - at, gunWas) * 100f);
@@ -241,6 +250,8 @@ namespace WolfArena.Game.Tests
                 most[0], most[1], most[2], most[3], most[4], most[5], most[6], most[7], gunMost, gunTurn, last * 1000.0, low,
                 Mathf.Max(most[8], most[10]), Mathf.Max(most[9], most[11]));
             Debug.Log("WolfArena test: POSES " + change + " (" + weapon + "): " + said);
+            Assert.That(went, Is.LessThan(2), change + ": a handgun that his hand left is back once, and stays");
+            Assert.That(seen, Is.EqualTo(change != "a heal" || weapon != "weapon_pistol"), change + ": and is there at the end, but for a heal that goes on");
             for (int j = 0; j < Joints.Length; j++)
             {
                 float limit = j < 4 ? c.Hand : j < 6 ? c.Head : j < 8 ? c.Knee : c.Foot;
@@ -662,6 +673,132 @@ namespace WolfArena.Game.Tests
             Frames(0.5);
             Vector3 rests = m.Holster.position - m.Bone("spine_03").position;
             Assert.That(rests.z, Is.InRange(-0.30f, -0.08f), "it lies on the back");
+        }
+
+        /// <summary>With the gun up at his shoulder (he walks in a crouch, he is in the air) a wall where he aims has it down, too.</summary>
+        [Test]
+        public void AGunHeldUpGoesDownBeforeAWall([Values("weapon_ar", "weapon_sniper", "weapon_pistol")] string weapon)
+        {
+            void Up(double seconds, Action each = null)
+            {
+                for (int i = (int)Math.Round(seconds / Dt); i > 0; i--)
+                {
+                    m.RaiseGun();
+                    Frame();
+                    each?.Invoke();
+                }
+            }
+            m.SetLoadout(weapon);
+            Up(1.5);
+            Assert.That(m.Locomotion.GunRaised, Is.GreaterThan(0.95), "(it is up)");
+            float face = parent.transform.position.z + 0.45f, free = 9f;
+            Assert.That(m.Weapon.TransformPoint(m.MuzzleLocal).z, Is.GreaterThan(face), "(and reaches farther than the wall to come)");
+            var wall = new GameObject("wall") { layer = Layers.World };
+            try
+            {
+                wall.transform.position = new Vector3(parent.transform.position.x, 1f, face + 0.1f);
+                wall.AddComponent<BoxCollider>().size = new Vector3(6f, 4f, 0.2f);
+                Physics.SyncTransforms();
+                Up(0.5);
+                Up(0.5, () => free = Mathf.Min(free, face - Mathf.Max(m.Weapon.TransformPoint(m.MuzzleLocal).z, m.Weapon.position.z)));
+                Assert.That(m.Locomotion.GunRaised, Is.LessThan(0.01));
+                Assert.That(free, Is.GreaterThan(0.01f), "m the gun is before the wall");
+            }
+            finally
+            {
+                Object.DestroyImmediate(wall);
+                Physics.SyncTransforms();
+            }
+            Up(0.4);
+            Assert.That(m.Locomotion.GunRaised, Is.GreaterThan(0.95), "up again");
+        }
+
+        /// <summary>
+        /// Close to a wall at his left, before him or at his right no gun is in it, and both hands stay on it. A shot has the gun up at
+        /// his shoulder at once, and without the wall it is where it always was.
+        /// </summary>
+        [Test]
+        public void CloseToAWallHisGunIsNotInIt([Values("weapon_ar", "weapon_kar98k", "weapon_sniper", "weapon_pistol")] string weapon,
+            [Values(-90f, -40f, 0f, 60f)] float turned, [Values(Stance.Stand, Stance.Crouch)] Stance as_, [Values(0.38f, 0.6f)] float far)
+        {
+            stance = as_;
+            m.SetLoadout(weapon);
+            Frames(2.0);
+            Assert.That(m.WallNear, Is.EqualTo(0f), "no wall");
+            Vector3 to = Quaternion.Euler(0f, turned, 0f) * Vector3.forward, face = parent.transform.position + to * far;
+            float before = Vector3.Dot(face - m.Weapon.TransformPoint(m.MuzzleLocal), to);
+            var wall = new GameObject("wall") { layer = Layers.World };
+            try
+            {
+                wall.transform.SetPositionAndRotation(face + to * 0.1f + Vector3.up, Quaternion.LookRotation(to));
+                wall.AddComponent<BoxCollider>().size = new Vector3(6f, 4f, 0.2f);
+                Physics.SyncTransforms();
+                Frames(1.2);
+                float muzzle = 9f, grip = 9f, right = 0f, left = 0f;
+                for (int i = 0; i < 40; i++)
+                {
+                    Frame();
+                    muzzle = Mathf.Min(muzzle, Vector3.Dot(face - m.Weapon.TransformPoint(m.MuzzleLocal), to));
+                    grip = Mathf.Min(grip, Vector3.Dot(face - m.Weapon.position, to));
+                    right = Mathf.Max(right, m.HoldErrorRight);
+                    left = Mathf.Max(left, m.HoldErrorLeft);
+                }
+                string said = string.Format(CultureInfo.InvariantCulture, "m before the wall: the muzzle {0:F3} (it was {1:F3}), the grip {2:F3}; the hands off it {3:F3} and {4:F3}",
+                    muzzle, before, grip, right, left);
+                Debug.Log("WolfArena test: WALL " + weapon + " " + turned.ToString(CultureInfo.InvariantCulture) + " " + as_ + " " + far.ToString(CultureInfo.InvariantCulture) + ": " + said);
+                Assert.That(Mathf.Min(muzzle, grip), Is.GreaterThan(0.01f), said);
+                if (before < 0f)
+                    Assert.That(m.WallNear, Is.EqualTo(1f), "it stood in it");
+                if (before > 0.06f)
+                    Assert.That(m.WallNear, Is.EqualTo(0f), "a wall it does not reach changes nothing");
+                Assert.That(right, Is.LessThan(0.02f), "the firing hand on it");
+                Assert.That(left, Is.LessThan(0.05f), "the other one too");
+                m.OnFire();
+                Frames(0.2);
+                Assert.That(m.Locomotion.GunRaised, Is.GreaterThan(0.95), "a shot has it up");
+            }
+            finally
+            {
+                Object.DestroyImmediate(wall);
+                Physics.SyncTransforms();
+            }
+            Frames(0.7);
+            Assert.That(m.WallNear, Is.EqualTo(0f));
+        }
+
+        /// <summary>
+        /// No holster holds a handgun at his hip: it is seen while his hand has it and never hangs there alone, on the way from another
+        /// gun, from the fists or into a heal and out of it.
+        /// </summary>
+        [Test]
+        public void AHandgunIsSeenOnlyWhileHisHandHasIt([Values("from the rifle", "from the fists", "a heal", "a heal's end")] string change,
+            [Values(Stance.Stand, Stance.Crouch)] Stance as_)
+        {
+            stance = as_;
+            m.SetLoadout(change == "from the rifle" ? "weapon_ar" : "weapon_pistol");
+            if (change == "from the fists")
+                m.PlaySwap("", 0.2f);
+            if (change == "a heal's end")
+                m.PlayHeal(true);
+            Frames(2.0);
+            if (change.StartsWith("from", StringComparison.Ordinal))
+                m.PlaySwap("weapon_pistol", 0.3f);
+            else
+                m.PlayHeal(change == "a heal");
+            int seen = 0;
+            float most = 0f;
+            for (int i = 0; i < 60; i++)
+            {
+                Frame();
+                if (m.WeaponId != "weapon_pistol" || !m.WeaponShown)
+                    continue;
+                Assert.That(m.Weapon.gameObject.activeSelf, Is.True);
+                seen++;
+                most = Mathf.Max(most, Vector3.Distance(m.Bone("hand_r").position, m.Weapon.position));
+            }
+            Assert.That(most, Is.LessThan(0.24f), "m from his wrist to its grip, whenever it is seen");
+            Assert.That(seen, Is.GreaterThan(change == "a heal" ? 3 : 25), "pictures of the sixty it is seen in");
+            Assert.That(m.WeaponShown, Is.EqualTo(change != "a heal"), "at the end");
         }
 
         /// <summary>He gives way to the shot that hits him: from before him, from behind, from a side; nobody seen: to his front.</summary>

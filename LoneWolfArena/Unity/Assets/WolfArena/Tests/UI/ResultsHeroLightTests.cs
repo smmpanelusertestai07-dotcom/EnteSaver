@@ -14,12 +14,14 @@ namespace WolfArena.UI.Tests
         {
             int levelWas = MapLook.Level;
             var stage = new GameObject("ResultsHeroLightTests stage");
-            object[] film = { stage, null };
+            MethodInfo films = typeof(CapsuleHeroView).GetMethod("Film", BindingFlags.Static | BindingFlags.NonPublic);
+            ParameterInfo[] size = films.GetParameters();                    // (the last two: the film's own width and height)
+            object[] film = { stage, null, size[2].DefaultValue, size[3].DefaultValue };
             MapLook.Apply();
             try
             {
                 MapLook.SetLevel(level);
-                var camera = (Camera)typeof(CapsuleHeroView).GetMethod("Film", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, film);
+                var camera = (Camera)films.Invoke(null, film);
                 Assert.That(GraphicsLevels.HasLampsOfItsOwn(camera), Is.True);
                 StageLight.Follow(camera);
                 foreach (string shortProgram in WorldShort.KEYWORDS)

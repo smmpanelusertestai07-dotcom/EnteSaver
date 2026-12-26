@@ -5,13 +5,14 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { MIN, SEC, clock, give, makeKeys, players } from './helpers.mjs';
+import { CUP } from '../src/cups.js';
 import { byId, cupWorld } from './cup_kit.mjs';
 
 const FILE = new URL('../../Unity/Goldens/Server/cups_said.json', import.meta.url);
 const START = Date.UTC(2026, 11, 27, 14, 30);   // Sunday 27 December, 8:00 pm in India
 
 test('what a phone is told about the cups is what the game was tested with', async () => {
-  await makeKeys(9);
+  await makeKeys(12);
   clock.set(START - 60 * MIN);
   const w = cupWorld();
   const ps = await players(w.env, 9);
@@ -76,13 +77,69 @@ test('what a phone is told about the cups is what the game was tested with', asy
   await say('few_off', few);
   said.list_over = await w.list(me);
 
+  // four against four with an entry, in a world of its own: he makes a team, three friends come with its code; of the other two teams one
+  // has only two; one of his own comes too late to the match, and they win it without him
+  clock.set(START - 60 * MIN);
+  const w4 = cupWorld();
+  const all = await players(w4.env, 12);
+  all.forEach((p, i) => {
+    p.name = `P${i + 1}`;
+    w4.env.DB.db.prepare('UPDATE accounts SET name = ? WHERE id = ?').run(p.name, p.id);
+    give(w4.env, p, 40, 20);
+  });
+  const four4 = all.slice(0, 4);
+  const teams = w4.make({ name: 'TEAM CUP', kind: 'knockout', start: START, team: 4, least: 2, most: 4, entry: 20 });
+  const say4 = async (name, p = all[0]) => { said[name] = await w4.page(p, teams); };
+  await w4.team(teams, all.slice(4, 8));
+  await w4.team(teams, all.slice(8, 10));
+  await say4('team_open');
+  await w4.join(teams, all[0]);
+  await say4('team_one');
+  said.list_team = await w4.list(all[0]);
+  for (const p of four4.slice(1)) {
+    assert.equal((await w4.do(p, teams, 'join', { team: w4.of(teams, all[0]).side })).status, 200);
+    clock.add(10);
+  }
+  await say4('team_in');
+  said.team_code = await w4.do(all[10], teams, 'join', { team: w4.of(teams, all[0]).side });
+  clock.set(START - 12 * MIN);
+  await say4('team_check');
+  await w4.check(teams, all[0], all[1]);
+  await say4('team_checked');
+  await w4.check(teams, all[2], all[3], ...all.slice(4, 9));
+  await say4('team_all');
+  await say4('team_two', all[8]);
+  clock.set(START - 4 * MIN);
+  await say4('team_short', all[8]);
+  await say4('team_late', all[9]);
+  clock.set(START);
+  await w4.push(teams, { draw: (k) => k - 1 });
+  await say4('team_next');
+  const [final] = w4.games(teams);
+  for (const at of [final.at + CUP.LATE_MS - 5 * SEC, final.at + CUP.LATE_MS]) {
+    clock.set(at);
+    for (const p of [...four4.slice(0, 3), ...all.slice(4, 8)]) await w4.door(p, final.gid);
+  }
+  await say4('team_play');
+  await say4('team_without', all[3]);
+  await w4.report(final.gid, { win: w4.games(teams)[0].a === w4.of(teams, all[0]).side ? 0 : 1 });
+  await w4.push(teams);
+  await say4('team_over');
+
   // (ids and matches are drawn anew each time: their order of appearance stands for them)
   const ids = new Map();
   let text = JSON.stringify(said);
   for (const p of ps) ids.set(p.id, `player${ps.indexOf(p) + 1}`);
+  let nth = ids.size;
+  for (const p of all) ids.set(p.id, `mate${all.indexOf(p) + 1}`);
   text = text.replace(/"(?:id|gid)":"([0-9a-f]+)"/g, (all, id) => {
-    if (!ids.has(id)) ids.set(id, String(ids.size).padStart(16, '0'));
+    if (!ids.has(id)) ids.set(id, String(nth++).padStart(16, '0'));
     return all.replace(id, ids.get(id));
+  });
+  const codes = [];
+  text = text.replace(/"code":"(\d{6})"/g, (_, code) => {
+    if (!codes.includes(code)) codes.push(code);
+    return `"code":"${100001 + codes.indexOf(code)}"`;
   });
   const got = JSON.parse(text.replaceAll(/"cid":"c+(\d+)"/g, (_, k) => `"cid":"${String(Number(k)).padStart(16, 'c')}"`));
   const lines = Object.entries(got).map(([k, v]) => `"${k}": ${JSON.stringify(v)}`);

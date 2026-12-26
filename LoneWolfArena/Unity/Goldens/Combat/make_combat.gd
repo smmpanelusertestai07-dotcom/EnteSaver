@@ -24,7 +24,7 @@ extends SceneTree
 ##                  _update_hitboxes() placed it (its zone, shape, centre, local Y axis, radius and height), the bones
 ##                  they and the aim assist read (bone_position), head_up(), muzzle_position(), head_position(),
 ##                  chest_position(), eye_height(): the stand-in skeleton of the Unity fighters until the hero lane's
-##                  character model gives its own bones
+##                  character model gives its own bones; CROUCH with its hips lower (Fighter.CROUCH_LOW, tools/match/low_crouch.gd)
 ## Godot space throughout: right-handed, -Z forward, Y up, radians; GDScript floats are doubles, a Vector3's parts
 ## float32 (written as the doubles they are).
 ## Run from LoneWolfArena/ (imported once with --import), with the lane's own user folder:
@@ -52,6 +52,7 @@ const WS_PROGRAM := [
 	["ammo", 0], ["reserve", 0], ["reload"], ["fire"], ["tick", 0.5], ["ticks", 12, 0.04],
 ]
 
+var low_crouch_gd                       # tools/match/low_crouch.gd
 var weapons_gd                          # the game's scripts (untyped: their constants are read by name)
 var weapon_state_gd
 var fighter_gd
@@ -102,6 +103,7 @@ func _run() -> void:
 	weapons_gd = load("res://scripts/weapons.gd")
 	weapon_state_gd = load("res://scripts/weapon_state.gd")
 	fighter_gd = load("res://scripts/fighter.gd")
+	low_crouch_gd = load("res://tools/match/low_crouch.gd")
 	player_gd = load("res://scripts/player.gd")
 	bot_gd = load("res://scripts/bot.gd")
 	for s: Variant in [weapons_gd, weapon_state_gd, fighter_gd, player_gd, bot_gd]:
@@ -227,7 +229,7 @@ func _rows() -> Dictionary:
 		var fs := float(d.falloff_start)
 		var rg := float(d.range)
 		for dist: float in [0.0, 1.0, fs * 0.5, fs - 0.01, fs, fs + 0.01, (fs + rg) * 0.5, rg - 0.01, rg, rg + 5.0,
-				rg * 1.6, 500.0]:
+				rg * 1.6, 500.0, 10.0, 11.0, 20.0, 25.0]:
 			damage.append([id, float(d.damage), dist, w.damage_at(d, float(d.damage), dist)])
 			for z: String in ZONES:
 				zone.append([id, z, dist, w.zone_mult(d, z, dist)])
@@ -493,13 +495,24 @@ func _skeleton(p: Variant) -> Dictionary:
 				z["radius"] = (shape as CapsuleShape3D).radius
 				z["height"] = (shape as CapsuleShape3D).height
 			zones[key] = z
+		var at := {}
+		for bone: String in bones:
+			at[bone] = p.model.bone_position(bone)
+		var low := float(fighter_gd.CROUCH_LOW) if s == 1 else 0.0
+		if s == 1:                   # (the hips lower than in the clip: low_crouch.gd)
+			at = low_crouch_gd.bones(at, low)
+			for key: String in zones:
+				var z: Array = low_crouch_gd.zone(fighter_gd.HITBOX_DEFS[key], at, p.model.head_up(), fighter_gd.HEAD_LIFT)
+				zones[key]["centre"] = _v(z[0])
+				if zones[key]["shape"] == "capsule":
+					zones[key]["axis"] = _v(z[1])
 		var bone_pos := {}
 		for bone: String in bones:
-			bone_pos[bone] = _v(p.model.bone_position(bone))
+			bone_pos[bone] = _v(at[bone])
 		stances[str(s)] = {"position": _v(p.global_position), "aim_yaw": p.aim_yaw, "aim_pitch": p.aim_pitch,
 			"on_floor": p.is_on_floor(), "zones": zones, "bones": bone_pos, "head_up": _v(p.model.head_up()),
-			"muzzle": _v(p.model.muzzle_position()), "head_position": _v(p.head_position()),
-			"chest_position": _v(p.chest_position()), "eye_height": p.eye_height()}
+			"muzzle": _v(p.model.muzzle_position() + Vector3.DOWN * low), "head_position": _v(p.head_position() + Vector3.DOWN * low),
+			"chest_position": _v(p.chest_position() + Vector3.DOWN * low), "eye_height": p.eye_height()}
 	p.reset_for_round(Vector3.ZERO, 0.0)
 	return {"frames": SETTLE_FRAMES, "stances": stances}
 

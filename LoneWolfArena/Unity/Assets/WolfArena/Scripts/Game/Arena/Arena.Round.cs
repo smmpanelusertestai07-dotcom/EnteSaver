@@ -30,6 +30,7 @@ namespace WolfArena.Game
 
         double endT;                    // _end_t
         double breakT;                  // _break_t
+        readonly RoundSounds sounds = new RoundSounds();
         bool resultsOpen;               // _results_open: the results are up
         bool resultShown;               // _result_shown: the result is in (counts as shown)
         bool invalid;                   // _invalid: the integrity check voided the match
@@ -194,6 +195,8 @@ namespace WolfArena.Game
                 killer = null;
             if (NetDeath(victim, killer, headshot))
                 return;                         // online the host decides the round a moment later; the guest waits
+            if (LessonDied(victim, killer, headshot))
+                return;                         // the led first round goes on (Arena.Lesson.cs)
             IFighterView won = killer ?? (ReferenceEquals(victim, Bot) ? (IFighterView)Player : Bot);
             EndRound(won, headshot, false, killer);
         }
@@ -214,6 +217,7 @@ namespace WolfArena.Game
                 { "gun", cause == "frag" ? "FRAG" : combat.WeaponName(by) },
                 { "gun_id", gunId },
                 { "damage", GMath.Roundi(combat.RoundTaken(Player, by)) },
+                { "hp", (long)GMath.Roundi(by.Hp) },             // (this phone counts the match: it knows what he has left)
             };
         }
 
@@ -264,7 +268,7 @@ namespace WolfArena.Game
             }
             if (!decided)
             {
-                Hud?.ShowBreak(won == null ? "DRAW" : (IsPlayer(won) ? "VICTORY" : "DEFEAT"), mine, theirs,
+                Hud?.ShowBreak(won == null ? "DRAW" : (IsPlayer(won) ? "ROUND WON" : "ROUND LOST"), mine, theirs,
                     won == null ? 0 : (IsPlayer(won) ? 1 : -1), RoundIndex + 1, MapName, RoundSub(RoundIndex + 1));
             }
             else if (timedOut)
@@ -294,10 +298,9 @@ namespace WolfArena.Game
                         Hud?.OutBanner(Bot.DisplayName, cause);
                 }
             }
-            if (IsPlayer(won))
-                Play("victory_sting", 0.0);
-            else if (won != null)
-                Play("defeat_sting", 0.0);
+            IFighterView heard = decided ? winner : won;
+            sounds.RoundOver(heard == null ? 0 : IsPlayer(heard) ? 1 : -1, decided, !decided && RoundSub(RoundIndex + 1) != "", !timedOut);
+            CountBotRound(IsPlayer(won));
             keptPick.Write();                   // (both stand still now)
         }
 
@@ -357,6 +360,8 @@ namespace WolfArena.Game
                 Effects.Free(frag.gameObject);  // (_next_round: c is ShieldWall or c is Grenade: a frag still out too)
             Player.ResetForRound(Map.SpawnA, Map.SpawnAYaw);
             Bot.ResetForRound(Map.SpawnB, Map.SpawnBYaw);
+            if (!Online)
+                Bot.SetLevel(BotLevel(), FirstBot());
             NetSpawnSwap();                     // online the guest starts at the other end
             combat.SetRoundOver(Player, false);
             combat.SetRoundOver(Bot, false);
@@ -413,6 +418,8 @@ namespace WolfArena.Game
             ClosePause();
             Time.timeScale = 1f;
             resultsOpen = true;
+            if (Player != null)
+                Player.EndEmote();              // (a dance he won with goes on until here)
             RecordDecided();
             Screens?.ShowResults(Result, this);
             Mark("results shown");
@@ -534,6 +541,8 @@ namespace WolfArena.Game
         {
             if (Screens != null && (Screens.PauseOpen || resultsOpen))
                 Screens.Back();
+            else if (Lesson)
+                LessonBack?.Invoke();
             else if (Phase != ArenaPhase.End)
                 OpenPause();
         }
@@ -560,6 +569,8 @@ namespace WolfArena.Game
         {
             FreezeAll();
             standsStill = true;
+            sounds.Drop();
+            LessonIsOver();
         }
 
         bool standsStill;               // StandStill, HoldForLeave: no tick of this match any more

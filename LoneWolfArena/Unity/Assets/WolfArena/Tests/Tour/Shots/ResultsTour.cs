@@ -56,6 +56,7 @@ namespace WolfArena.Tour.Tests
                 ResultsScreen rs = results;
                 Scene shown = stage;
                 yield return Wait(ResultsTourRules.INTRO_S);
+                rs?.ShowTheEnd();                 // (a slow machine's pictures: the page's own clock counts no more than 0.1 s for each)
                 Check(rs != null && rs.Page == 1 && Visible(rs.Find("Page1")) && !Visible(rs.Find("Page2")),
                     ResultsTourRules.OnPage1(kind));
                 Check(HasCharacter(rs) && rs.Find("HeroPlate") != null, ResultsTourRules.HeroAndPlate(kind));
@@ -69,8 +70,9 @@ namespace WolfArena.Tour.Tests
                     ResultsTourRules.ContinueOpens(kind));
                 string s0 = LabelText(rs, "SideName_0");
                 string s1 = LabelText(rs, "SideName_1");
-                Check(!string.Equals(s0, s1, StringComparison.Ordinal) && IsSideName(s0) && IsSideName(s1),
-                    ResultsTourRules.TwoSides(kind, s0, s1));
+                bool team = GV.Truthy(rs?.Result.Get("team", false));        // (not as the script: one against one has the two players' names)
+                Check(!string.Equals(s0, s1, StringComparison.Ordinal) && (team ? IsSideName(s0) && IsSideName(s1)
+                    : s0 == ResultsTourRules.PLAYER && s1 == GStr.ToUpper(GV.Str(rs?.Result.Get("enemy", "")))), ResultsTourRules.TwoSides(kind, s0, s1));
                 yield return Shot(ResultsTourRules.PageShot(kind, 2));
                 rs?.GoBack();                     // rs.notification(NOTIFICATION_WM_GO_BACK_REQUEST)
                 yield return Wait(ResultsTourRules.BACK_S);

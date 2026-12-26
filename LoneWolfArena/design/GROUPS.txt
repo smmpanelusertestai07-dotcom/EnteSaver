@@ -101,7 +101,7 @@ member speaks in another's name there or silences it with a huge counter. A buil
                                                       that group (NetChat.group_*). Builds before 1.9
                                                       ignore it (no "gchat" case in their match).
 Matchmaking (never retained): ROOT/mm/g<size> ("g2" DUO, "g4" SQUAD), every SEEK_S from each
-searching LEADER (a solo searcher is a leader of 1): {"t":"gseek4","id","pk","m":[[id,name,bundle],..],
+searching LEADER (a solo searcher is a leader of 1): {"t":"gseek5","id","pk","m":[[id,name,bundle],..],
 "saw":[leader id + the word that leader said],"c":its own word,"ts":unix ms,"sig"}. SIGNED (sig over
 Cloud.gseek_text(id, size, m, saw, c, ts) by the key the id is the hash of; "ts" later with each one):
 an unsigned or made-up "gseek" is not heard. "c" is a random word the sender changes every MM_NONCE_S
@@ -114,7 +114,7 @@ hears, but sends no "gmatch" within MM_DECIDE_MS (6 s), is skipped MM_SNUB_MS (2
 time, Cloud._mm_snub) and the next lowest decides. Builds up to 1.11.0 say "gseek", unsigned: this build
 does not hear that kind, and they do not hear this one (they would count its units as found and never be
 matched with them): the kinds search side by side on the same topic (nobody waits for the other).
-Builds 1.12.0 and 1.13.0 say "gseek2", builds with the gun numbers 2 "gseek3" (Weapons.NUMBERS_V): no
+Builds 1.12.0 and 1.13.0 say "gseek2", builds with the gun numbers 2 and 3 "gseek3" and "gseek4" (Weapons.NUMBERS_V): no
 match either.
 The searching leader with the lowest id among those it sees becomes the MATCH HOST: it picks
 units (groups whole, never split) until 2 x size humans fit two teams, then sends each other unit's

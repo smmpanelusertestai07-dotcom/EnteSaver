@@ -48,7 +48,11 @@ namespace WolfArena.Game
         string ZoneState { get; }                    // "stationary" | "shrinking" | "closed"
         float ZoneRadius { get; }
         Vector3 ZoneCenter { get; }
+        /// [Unity only] The middle of the place that stays dry to this round's end; null: not known, or no flood.
+        Vector3? ZoneGoal => null;
         string ZoneWarning { get; }                  // text or ""
+        /// [Unity only] ZoneWarning is for who stands in the water (the big map's; the halls' HUD sees it by InZone).
+        bool ZoneDanger => false;
         float ZoneNext();
         bool InZone(Vector3 pos);
         bool QuietStageChange();
@@ -56,7 +60,7 @@ namespace WolfArena.Game
         IReadOnlyDictionary<string, int> PickCooldowns();   // gun id -> rounds left (RoundRules.cooldowns)
         string PreselectedPick();
         string LegalPick(string id);
-        GDict EliminatedBy { get; }                  // {} or {"cause", "name", "gun", "gun_id", "damage"}
+        GDict EliminatedBy { get; }                  // {} or {"cause", "name", "gun", "gun_id", "damage"}; in a team's round also "knock", the same of who took him down
         string WatchedPlayerId(IFighterView f);
         IReadOnlyList<IFighterView> Fighters { get; }
         IFighterView Player { get; }
@@ -138,5 +142,7 @@ namespace WolfArena.Game
         event Action<float, Vector3, bool, IFighterView> Damaged;
         /// stance_refused(stance): a jump from a crouch or prone found no room to stand up (the HUD says NO ROOM).
         event Action<int> StanceRefused;
+        /// [Unity only] There is no room for the shield wall that was asked for (the HUD says NO ROOM).
+        event Action WallRefused;
     }
 }

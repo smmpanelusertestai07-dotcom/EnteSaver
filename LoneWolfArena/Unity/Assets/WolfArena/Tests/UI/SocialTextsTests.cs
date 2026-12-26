@@ -180,8 +180,8 @@ namespace WolfArena.UI.Tests
             Assert.That(SocialTexts.IsIdQuery("WOLF 7"), Is.False);
             Assert.That(SocialTexts.IsIdQuery("ABCDEF1"), Is.False);
             Assert.That(SocialTexts.IdSearchHint("WOLF", 3), Is.EqualTo(""));
-            Assert.That(SocialTexts.IdSearchHint(SocialTexts.FriendCode(id), 1), Does.StartWith("FOUND BY THE START OF THE ID ONLY"));
-            Assert.That(SocialTexts.IdSearchHint(SocialTexts.FriendCode(id), 2), Does.StartWith("SEVERAL PLAYERS"));
+            Assert.That(SocialTexts.IdSearchHint(SocialTexts.FriendCode(id), 1), Does.StartWith("Found by the start of the ID only."));
+            Assert.That(SocialTexts.IdSearchHint(SocialTexts.FriendCode(id), 2), Does.StartWith("More than one player found."));
             Assert.That(SocialTexts.IdSearchHint(up, 1), Is.EqualTo(""));
             Assert.That(SocialTexts.IdSearchHint(SocialTexts.FriendCode(id), 0), Is.EqualTo(""));
 
@@ -193,7 +193,7 @@ namespace WolfArena.UI.Tests
             Assert.That(SocialTexts.FriendQuery(SocialTexts.FriendCode(id) + " " + GStr.ToLower(SocialTexts.IdPart2(id)), kit.Game), Is.EqualTo(code16));
             Assert.That(SocialTexts.FriendQuery("dead beef", kit.Game), Is.EqualTo("DEAD BEEF"), "a short name stays a name");
             Assert.That(SocialTexts.IdSearchHint(code16, 1), Is.EqualTo(""));
-            Assert.That(SocialTexts.IdSearchHint(code16, 2), Does.StartWith("SEVERAL PLAYERS"));
+            Assert.That(SocialTexts.IdSearchHint(code16, 2), Does.StartWith("More than one player found."));
             // [Unity only] the whole ID, and only that, names the player to ask for
             Assert.That(SocialTexts.WholeId(up), Is.EqualTo(id));
             foreach (string no in new[] { null, "", "WOLF 7", code16, up.Substring(1), up.Substring(1) + "G" })
@@ -236,6 +236,10 @@ namespace WolfArena.UI.Tests
                 Is.EqualTo(new[] { "DUO · VS RIVAL", "LONE WOLF" }));
             Assert.That(SocialTexts.HistoryTexts(new GDict { ["mode"] = "training", ["enemy"] = "ORANGE TEAM", ["size"] = 4L }, g),
                 Is.EqualTo(new[] { "SQUAD · VS BOTS", "TRAINING GROUND" }));
+            Assert.That(SocialTexts.HistoryTexts(new GDict { ["mode"] = "bay", ["result"] = "left", ["enemy"] = "", ["place"] = 9L, ["men"] = 20L }, g),
+                Is.EqualTo(new[] { "LEFT BEFORE THE END", "MONSOON BAY" }));
+            Assert.That(SocialTexts.HistoryTexts(new GDict { ["mode"] = "bay", ["result"] = "lost", ["enemy"] = "THE WATER" }, null),
+                Is.EqualTo(new[] { "OUT BY  THE WATER", "MONSOON BAY" }));
             Assert.That(SocialTexts.ResultColor("won"), Is.EqualTo(UiKit.GOLD));
             Assert.That(SocialTexts.ResultColor("draw"), Is.EqualTo(UiKit.TEXT));
         }
@@ -251,7 +255,7 @@ namespace WolfArena.UI.Tests
             Assert.That(sq[1], Does.StartWith("VIPER wants you in their SQUAD").And.Contain("2 BOTS"));
             Assert.That(SocialTexts.ChallengeText("VIPER", new GDict { ["size"] = 2L, ["coop"] = false })[1],
                 Is.EqualTo("VIPER wants a DUO match: each of you with bot teammates"));
-            Assert.That(SocialTexts.GroupInviteText("VIPER"), Is.EqualTo("VIPER invites you to their group"));
+            Assert.That(SocialTexts.GroupInviteText("VIPER"), Is.EqualTo("VIPER invites you to their team"));
             Assert.That(SocialTexts.PresenceTag("  ·  ONLINE", true), Is.EqualTo("  ·  IN A MATCH"));
             Assert.That(SocialTexts.PresenceTag("  ·  ONLINE", false), Is.EqualTo("  ·  ONLINE"));
             Assert.That(SocialTexts.PresenceTag("  ·  OFFLINE", true), Is.EqualTo("  ·  OFFLINE"));

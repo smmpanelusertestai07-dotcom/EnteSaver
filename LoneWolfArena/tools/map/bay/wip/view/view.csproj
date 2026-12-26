@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><LangVersion>9.0</LangVersion><Optimize>true</Optimize><Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems><AllowUnsafeBlocks>true</AllowUnsafeBlocks><InvariantGlobalization>true</InvariantGlobalization><TreatWarningsAsErrors>false</TreatWarningsAsErrors><NoWarn>CS0649;CS0169;CS0108;CS0660;CS0661;CS0659;CS0414;CS0067</NoWarn>
+    <R>$(MSBuildThisFileDirectory)../../../../../Unity</R><SRC Condition="'$(SRC)'==''">$(R)</SRC><SatelliteResourceLanguages>en</SatelliteResourceLanguages><TieredPGO>false</TieredPGO>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Stub.cs;Raster.cs" />
+    <Compile Include="$(SRC)/Assets/WolfArena/Scripts/Game/Bay/BayWorld.cs" />
+    <Compile Include="$(R)/Assets/WolfArena/Scripts/Game/Layers.cs" />
+    <Compile Include="$(SRC)/Assets/WolfArena/Scripts/Core.Rules/Bay/BayMap.cs" />
+    <Compile Include="$(SRC)/Assets/WolfArena/Scripts/Core.Rules/Bay/BayPropList.cs" />
+    <Compile Include="$(SRC)/Assets/WolfArena/Scripts/Game/Bay/BayProps.cs" />
+    <Reference Include="WolfArena.Core"><HintPath>$(R)/Dotnet/WolfArena.Core/bin/Debug/netstandard2.1/WolfArena.Core.dll</HintPath></Reference>
+    <Reference Include="WolfArena.Core.Rules"><HintPath>$(R)/Dotnet/WolfArena.Core.Rules/bin/Debug/netstandard2.1/WolfArena.Core.Rules.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

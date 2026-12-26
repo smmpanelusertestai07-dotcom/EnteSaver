@@ -52,6 +52,8 @@ namespace WolfArena.Net.Protocol.Tests.Match
             [ClientMsg.Pick] = new[] { "type", "gun" },
             [ClientMsg.Ready] = new[] { "type", "ready" },
             [ClientMsg.Leave] = new[] { "type" },
+            [ClientMsg.Take] = new[] { "type", "id" },
+            [ClientMsg.Drop] = new[] { "type", "what" },
         };
 
         static readonly string[] TickNames = MatchVectors.InputTickNames;
@@ -92,6 +94,12 @@ namespace WolfArena.Net.Protocol.Tests.Match
                     break;
                 case ClientMsg.Ready:
                     m.Ready = checked((byte)L(f["ready"]));
+                    break;
+                case ClientMsg.Take:
+                    m.Thing = checked((ushort)L(f["id"]));
+                    break;
+                case ClientMsg.Drop:
+                    m.What = checked((byte)L(f["what"]));
                     break;
             }
             return m;
@@ -139,6 +147,12 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 case ClientMsg.Ready:
                     f["ready"] = (long)m.Ready;
                     break;
+                case ClientMsg.Take:
+                    f["id"] = (long)m.Thing;
+                    break;
+                case ClientMsg.Drop:
+                    f["what"] = (long)m.What;
+                    break;
             }
             return f;
         }
@@ -173,9 +187,9 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 types.Add(m.Type);
                 n++;
             }
-            // The file's eight messages of the phone's (two INPUTs), every type the phone sends.
-            Assert.That(n, Is.EqualTo(8));
-            for (byte t = ClientMsg.Hello; t <= ClientMsg.Leave; t++) Assert.That(types.Contains(t), Is.True, "no vector of type " + S(t));
+            // The file's ten messages of the phone's (two INPUTs), every type the phone sends.
+            Assert.That(n, Is.EqualTo(10));
+            for (byte t = ClientMsg.Hello; t <= ClientMsg.Drop; t++) Assert.That(types.Contains(t), Is.True, "no vector of type " + S(t));
         }
 
         [Test]
@@ -207,6 +221,8 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(L(Message("ready").Fields["ready"]), Is.EqualTo(1));
             Same("ready", MatchCodec.WriteReady(buf, true));
             Same("leave", MatchCodec.WriteLeave(buf));
+            Same("take", MatchCodec.WriteTake(buf, checked((ushort)L(Message("take").Fields["id"]))));
+            Same("drop", MatchCodec.WriteDrop(buf, (MatchDrop)L(Message("drop").Fields["what"])));
             // READY 0: not ready.
             Assert.That(MatchCodec.WriteReady(buf, false), Is.EqualTo(MatchProtocol.ReadyBytes));
             Assert.That(HexOf(buf, 2), Is.EqualTo("0600"));
@@ -234,7 +250,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 Assert.That(diffs, Is.Empty, v.Name + " in a slice");
                 n++;
             }
-            Assert.That(n, Is.EqualTo(8));
+            Assert.That(n, Is.EqualTo(10));
             // A decode keeps nothing of the message before it: the ticket (a secret) is gone after the next one.
             Assert.That(MatchCodec.DecodeClient(Message("hello").Bytes, m), Is.EqualTo(MatchDecodeError.None));
             Assert.That(m.Ticket, Is.Not.Null);
@@ -272,8 +288,8 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 n++;
             }
             Assert.That(wrong, Is.Empty);
-            // The file's 26: each of the 8 one byte short and one long, and 10 more; every reason at least once.
-            Assert.That(n, Is.EqualTo(26));
+            // The file's 30: each of the 10 one byte short and one long, and 10 more; every reason at least once.
+            Assert.That(n, Is.EqualTo(30));
             Assert.That(reasons.Count, Is.EqualTo(3));
         }
 
@@ -371,7 +387,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             foreach (int count in new[] { 0, -1, MatchProtocol.MaxInputTicks + 1 })
                 Assert.Catch<ArgumentException>(() => MatchCodec.EncodeClient(new MatchClientMessage { Type = ClientMsg.Input, Count = count }), "count " + S(count));
             Assert.Catch<ArgumentException>(() => MatchCodec.EncodeClient(new MatchClientMessage { Type = ClientMsg.Hello, Proto = 1, Numbers = 2, Ticket = null }));
-            foreach (byte type in new byte[] { 0, 8, RoomMsg.Welcome, RoomMsg.Snapshot, 0xff })
+            foreach (byte type in new byte[] { 0, 10, RoomMsg.Welcome, RoomMsg.Snapshot, 0xff })
                 Assert.Catch<ArgumentException>(() => MatchCodec.EncodeClient(new MatchClientMessage { Type = type }), "type " + S(type));
             Assert.Catch<ArgumentNullException>(() => MatchCodec.EncodeClient(null));
         }

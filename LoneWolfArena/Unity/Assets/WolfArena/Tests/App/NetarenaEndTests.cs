@@ -957,6 +957,28 @@ namespace WolfArena.App.Tests
             Assert.That(end.WentBack, Is.True);
         }
 
+        [Test]
+        public void WhoLeavesAMatchWithAMateInItLeavesHisTeamToPlayOn()
+        {
+            Seat();
+            Frame();
+            ScriptedPeer p = net.Last;
+            Assert.That(NetarenaHooks.Mates(arena.View), Is.False, "nobody is there yet");
+            Join(p, MatchPhase.Lobby, 0, 0, 0);
+            Assert.That(NetarenaHooks.Mates(arena.View), Is.True);
+            Say(p, m =>
+            {
+                m.Type = RoomMsg.Roster;
+                for (int i = 0; i < 4; i++)
+                    m.Roster.Players[m.Roster.Count++] = new MatchRosterPlayer
+                    {
+                        Slot = (byte)i, Team = (byte)(i / 2), Flags = i == 1 ? RosterFlags.Left : RosterFlags.Connected, Name = "P" + i, Outfit = "default",
+                    };
+            });
+            Frame();
+            Assert.That(NetarenaHooks.Mates(arena.View), Is.False, "the mate has left: the match ends with him");
+        }
+
         [TestCase(true, "THE CUP DECIDES THIS MATCH", "THE CUP DECIDES THIS MATCH. LOOK AT YOUR CUP.")]
         [TestCase(false, "THE MATCH DID NOT START", "ORANGE TEAM left before the match began.")]
         public void AnEarlyEndOfACupsMatchAndOfAPaidRoomsNeverSaysThatNothingWasCounted(bool cup, string sub, string said)

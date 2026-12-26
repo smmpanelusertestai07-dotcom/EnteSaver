@@ -76,6 +76,8 @@ namespace WolfArena.App.Tests
                 yield return null;
             }
             player = entry.Arena.Player;
+            player.SetLoadout("ak");                               // (Godot's runs are without a gun: an AK47 makes nobody faster or slower)
+            Assert.That(Core.Rules.Combat.Weapons.Def("ak").Move, Is.EqualTo(1.0));
         }
 
         [UnityTest]

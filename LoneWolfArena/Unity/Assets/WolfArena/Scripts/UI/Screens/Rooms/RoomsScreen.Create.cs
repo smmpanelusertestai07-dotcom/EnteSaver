@@ -158,7 +158,7 @@ namespace WolfArena.UI
         static UiButton Radio(string text, bool on, string nodeName)
         {
             // (as wide as a finger needs, however short its word)
-            UiButton b = Option(nodeName, text, 16, new Vector2(UiKit.TOUCH_MIN, UiKit.TOUCH_MIN), on ? UiKit.TEXT : UiKit.TEXT_DIM, (ci, size) => DrawTag(ci, size, on));
+            UiButton b = Option(nodeName, text, 17, new Vector2(UiKit.TOUCH_MIN, UiKit.TOUCH_MIN), on ? UiKit.TEXT : UiKit.TEXT_DIM, (ci, size) => DrawTag(ci, size, on));
             var room = new StyleBoxEmpty { ContentMarginLeft = 26f, ContentMarginRight = 4f };
             foreach (string s in UiButton.STYLE_NAMES)
                 b.AddThemeStyleboxOverride(s, room);
@@ -227,7 +227,7 @@ namespace WolfArena.UI
         {
             var r = new Rect((ci.Size - new Vector2(30f, 30f)) * 0.5f, new Vector2(30f, 30f));
             ci.DrawRect(r, held ? new Color(0.78f, 0.78f, 0.8f) : new Color(0.62f, 0.62f, 0.64f));
-            HudDraw.Text(ci, "?", r.center, 16, UiKit.INK, 1, 0, "heavy");
+            HudDraw.Text(ci, "?", r.center, 17, UiKit.INK, 1, 0, "heavy");
         }
 
         /// <summary>The MAP row: every hall of the game as a picture with its name, the room's own with the teal frame and the tick
@@ -264,7 +264,7 @@ namespace WolfArena.UI
         /// <summary>room_create.gd _cell_label: an option's word.</summary>
         static Label CellLabel(string text)
         {
-            Label l = UiKit.Label(text, 16, UiKit.TEXT, "bold");
+            Label l = UiKit.Label(text, 17, UiKit.TEXT, "bold");
             UiLayout.SetCustomMinimumSize(l, new Vector2(LABEL_W, OPTION_H));
             l.style.width = LABEL_W;
             l.style.unityTextAlign = TextAnchor.MiddleLeft;
@@ -290,7 +290,7 @@ namespace WolfArena.UI
             var gap = new VisualElement { pickingMode = PickingMode.Ignore };
             UiLayout.SetCustomMinimumSize(gap, new Vector2(LABEL_W, 0f));
             row.AddChild(gap);
-            Label line = UiKit.Label(text, 14, col, "semi");
+            Label line = UiKit.Label(text, 17, col, "semi");
             line.name = nodeName;
             line.style.whiteSpace = WhiteSpace.Normal;
             UiLayout.SetSizeFlagsHorizontal(line, UiLayout.SIZE_EXPAND_FILL);
@@ -405,7 +405,7 @@ namespace WolfArena.UI
                 presets.AddChild(b);
             }
             form.AddChild(presets);
-            form.AddChild(UiKit.Label(RoomTexts.PresetLine(classic), 15, UiKit.TEXT, "semi"));
+            form.AddChild(UiKit.Label(RoomTexts.PresetLine(classic), 17, UiKit.TEXT, "semi"));
             var grid = new UiGrid { Columns = 4, HSeparation = 12, VSeparation = 8 };
             foreach (string key in RoomDraft.STEPS)
             {
@@ -421,7 +421,7 @@ namespace WolfArena.UI
             }
             form.AddChild(grid);
             var guns = HBox(16);
-            foreach (string[] g in new[] { new[] { "pick", "PICK" }, new[] { "fixed", "ONE GUN" }, new[] { "random", "RANDOM" } })
+            foreach (string[] g in d.GunChoices())
             {
                 string key = g[0];
                 UiButton b = Radio(g[1], GV.Str(r["gun"]) == key, "Rule_gun_" + key);

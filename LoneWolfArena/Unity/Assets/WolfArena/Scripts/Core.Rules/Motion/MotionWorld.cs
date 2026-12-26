@@ -193,7 +193,7 @@ namespace WolfArena.Core.Rules.Motion
 
         internal bool RayHits(V3 f, V3 t, int mask, bool hitFromInside)
         {
-            int listed = cells == null ? 0 : cells.Near(new V3(MathF.Min(f.x, t.x), 0f, MathF.Min(f.z, t.z)), new V3(MathF.Max(f.x, t.x), 0f, MathF.Max(f.z, t.z)), near);
+            int listed = cells == null ? 0 : cells.Near(new V3(MathF.Min(f.x, t.x), 0f, MathF.Min(f.z, t.z)), new V3(MathF.Max(f.x, t.x), 0f, MathF.Max(f.z, t.z)), near, false);
             for (int k = 0, i; (i = Next(k, listed)) < BoxCount; k++)
             {
                 ref Box b = ref Boxes[i];

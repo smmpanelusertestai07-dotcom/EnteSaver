@@ -161,7 +161,7 @@ namespace WolfArena.UI
         /// UiKit.TOUCH_MIN high).
         public static UiButton AddStopRow(SettingsPanel page, Action tap)
         {
-            var row = UiKit.Button(STOP_TEXT, 15, "dark", new Vector2(SettingsPanel.MENU_W - 48f, UiKit.TOUCH_MIN));
+            var row = UiKit.Button(STOP_TEXT, 17, "dark", new Vector2(SettingsPanel.MENU_W - 48f, UiKit.TOUCH_MIN));
             row.name = "StopSearching";
             float foot = -146f - UiKit.TOUCH_MIN - 8f;
             UiKit.Anchor(row, 0f, 1f, 0f, 1f, 24f, foot - UiKit.TOUCH_MIN, SettingsPanel.MENU_W - 24f, foot);

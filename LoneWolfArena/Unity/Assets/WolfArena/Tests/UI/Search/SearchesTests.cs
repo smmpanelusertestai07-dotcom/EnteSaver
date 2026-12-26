@@ -110,7 +110,7 @@ namespace WolfArena.UI.Tests
             game.Settings["challenges_from"] = GameState.CHALLENGES_NOBODY;
             var q = new QuickSearch(desk.NewSearch());
             Assert.That(q.Start(game), Is.EqualTo(QuickSearch.NOBODY_TEXT));
-            Assert.That(QuickSearch.NOBODY_TEXT, Is.EqualTo("DUEL CHALLENGES FROM IS NOBODY (SETTINGS, ONLINE): NOBODY CAN BE MATCHED WITH YOU."));
+            Assert.That(QuickSearch.NOBODY_TEXT, Is.EqualTo("Duels are off. Turn them on in Settings, Online."));
             Assert.That(q.Searching, Is.False);
             Assert.That(desk.Asks, Is.Empty);
         }
@@ -270,7 +270,7 @@ namespace WolfArena.UI.Tests
             Assert.That(BotFill.Word(2), Is.EqualTo("DUO"));
             Assert.That(BotFill.Word(4), Is.EqualTo("SQUAD"));
             Assert.That(BotFill.NobodyText(4), Is.EqualTo(
-                "DUEL CHALLENGES FROM IS NOBODY (SETTINGS, ONLINE): NOBODY CAN BE MATCHED WITH YOU. TRAINING GROUND PLAYS SQUAD AGAINST BOTS."));
+                "Duels are off. Turn them on in Settings, Online. TRAINING GROUND has SQUAD against bots."));
             Assert.That(Searches.ClockText(0.0), Is.EqualTo("0:00"));
             Assert.That(Searches.ClockText(65.9), Is.EqualTo("1:05"));
             Assert.That(Searches.ClockText(-3.0), Is.EqualTo("0:00"));

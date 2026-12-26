@@ -160,6 +160,7 @@ namespace WolfArena.App.Tests
             game.LoadAll();
             game.Profile["name"] = "TESTER";
             game.Profile["name_set"] = true;    // (a player who set a name: no name dialog over the lobby)
+            game.Profile["lesson_done"] = true;    // (and the led first round behind him: START does what the mode card says)
             Services.Register(game);
             http = new UnityHttp();
             Services.Register<IHttp>(http);

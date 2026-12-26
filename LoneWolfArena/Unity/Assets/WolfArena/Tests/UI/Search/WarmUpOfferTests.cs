@@ -139,6 +139,7 @@ namespace WolfArena.UI.Tests
             Run(0.4);
             Assert.That(Offered(), Is.True);
             Assert.That(Offer().Button.Disabled, Is.False);
+            Assert.That(Offer().Button.HeroStyle, Is.EqualTo("light"), "the search's plate is the one bright teal one");
             Assert.That(((Label)UiKit.Child(Offer().Button, "Caption")).text, Is.EqualTo("WARM UP WITH A BOT"));
             Assert.That(Offer().GoesOn.text, Is.EqualTo("THE SEARCH GOES ON"));
             EveryPage.Settle(view);
@@ -235,7 +236,7 @@ namespace WolfArena.UI.Tests
         [Test]
         public void ItsTapLoadsTheWarmUpWhichSaysWhatItIs([Values(0, 1, 2)] int difficulty)
         {
-            game.Settings["difficulty"] = (long)difficulty;
+            game.PickBotLevel(difficulty);
             Open();
             Search();
             Run(3.0);

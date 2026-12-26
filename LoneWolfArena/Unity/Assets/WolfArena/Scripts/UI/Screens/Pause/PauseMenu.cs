@@ -26,6 +26,9 @@ namespace WolfArena.UI
         /// <summary>A cup's match, and a paid room's once the room counts it (not Godot's: MatchStake).</summary>
         public const string QUIT_CUP = "Quit this match? You lose it, and it counts in your cup.";
         public const string QUIT_ENTRY = "Quit this match? The other side wins and your entry is lost.";
+        /// <summary>The same while a mate of his is still in the match.</summary>
+        public const string QUIT_CUP_TEAM = "Quit this match? Your team plays on without you, and it counts in your cup.";
+        public const string QUIT_ENTRY_TEAM = "Quit this match? Your team plays on without you, and your entry stays in.";
 
         /// <summary>The QUIT MATCH button's font colours (font, hover, pressed).</summary>
         public static readonly Color QuitColor = new Color(1f, 0.55f, 0.5f);
@@ -39,21 +42,23 @@ namespace WolfArena.UI
         Action recordLeft;
         Action leave;
 
-        /// <summary>What QUIT MATCH asks about the match: its mode id, whether it is online, the target dummy's, counted, and the cup
-        /// or the entry that goes with it.</summary>
+        /// <summary>What QUIT MATCH asks about the match: its mode id, whether it is online, the target dummy's, counted, the cup or
+        /// the entry that goes with it, and whether a mate of his plays on.</summary>
         public readonly struct QuitState
         {
             public readonly string Mode;
-            public readonly bool Online, Practice, Counted;
+            public readonly bool Online, Practice, Counted, Mates;
             public readonly MatchStake Stake;
 
-            public QuitState(string mode, bool online, bool practice, bool counted, MatchStake stake = MatchStake.None)
+            public QuitState(string mode, bool online, bool practice, bool counted, MatchStake stake = MatchStake.None,
+                bool mates = false)
             {
                 Mode = mode;
                 Online = online;
                 Practice = practice;
                 Counted = counted;
                 Stake = stake;
+                Mates = mates;
             }
         }
 
@@ -95,10 +100,11 @@ namespace WolfArena.UI
         /// counted on this phone or not (not in Godot).
         /// </summary>
         public static (string text, string warning)? QuitQuestion(bool asks, bool counted, string hostWarning = "",
-            MatchStake stake = MatchStake.None)
+            MatchStake stake = MatchStake.None, bool mates = false)
         {
             if (!asks) return null;
-            string text = stake == MatchStake.Cup ? QUIT_CUP : stake == MatchStake.Entry ? QUIT_ENTRY : counted ? QUIT_COUNTED : QUIT_NOT_BEGUN;
+            string text = stake == MatchStake.Cup ? (mates ? QUIT_CUP_TEAM : QUIT_CUP)
+                : stake == MatchStake.Entry ? (mates ? QUIT_ENTRY_TEAM : QUIT_ENTRY) : counted ? QUIT_COUNTED : QUIT_NOT_BEGUN;
             return (text, hostWarning);
         }
 
@@ -109,7 +115,7 @@ namespace WolfArena.UI
         public void Ready(Vector2 viewport, Arena arena, Action leave)
         {
             MatchHud = arena.Hud;             // the scene's hud (_hide_match_hud: PauseMenu.HudEditor.cs)
-            Ready(viewport, () => new QuitState(arena.Mode, arena.Online, arena.Practice || arena.WarmUp, arena.Counted), arena.RecordLeft, leave);
+            Ready(viewport, () => new QuitState(arena.Mode, arena.Online, arena.Practice || arena.WarmUp || arena.Lesson, arena.Counted), arena.RecordLeft, leave);
         }
 
         /// <summary>Ready with the match's state and its record_left given (a test's, or any other match).</summary>
@@ -162,7 +168,7 @@ namespace WolfArena.UI
                 warning = GV.Truthy(game.TeamMatch.Get("multi", false)) ? HOST_WARNING_ALL : HOST_WARNING;
             QuitState st = state();
             bool asks = warning.Length > 0 || AsksBeforeQuit(st.Mode, st.Online, st.Practice);
-            var q = QuitQuestion(asks, st.Counted, warning, st.Stake);
+            var q = QuitQuestion(asks, st.Counted, warning, st.Stake, st.Mates);
             if (q == null || settings == null)
             {
                 QuitNow();

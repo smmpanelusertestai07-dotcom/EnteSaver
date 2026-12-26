@@ -20,10 +20,16 @@
 // edge on (Effects.PuffAlpha is its C# twin); close before the camera it thins out and is gone (Effects.PuffNear). TEXCOORD1 is read
 // for them alone: no other mesh of the effects has it.
 // FLASHES (_Billboard 3, the game's own: Effects.MuzzleFlash): a billboard that keeps the model's turn about its own front, so a
-// flash is turned by chance, and never takes more than FLASH_MOST of the picture's height (Effects.FlashDrawn is its C# twin).
+// flash's tongue lies along its barrel (Effects.FlashTurn), and never takes more than FLASH_MOST of the picture's height (Effects.FlashDrawn is its C# twin).
 // TRAILS (_Billboard 4, the game's own: Effects.Tracer): a bullet's strip along the model's Z, turned to the camera about it, some
 // lines of the picture wide however far it is (Effects.TrailDrawn is its C# twin), _BaseColor in its middle and _Modulate at its
 // edges, thin where it begins; the length of the model's X says how much of it shows.
+// STREAKS (_Billboard 5, the game's own: a hit's sparks, EffectBurst.cs): a burst's strips along the way each of them flies, turned to
+// the camera about it as a trail is and coloured as one; every corner stands on its strip's middle line and has that way in TEXCOORD1
+// (EffectBurst.Way), and is moved out by half the strip's width: 1.2 cm, never less than two lines of a picture 960 high.
+// FLAT SHADES (_Billboard 6, the game's own: the dark place under a fighter's feet, FighterFootShade.cs): flat pieces that lie where
+// their corners are, drawn as a puff is: whole in the middle, nothing at the edge, TEXCOORD1.y of it left. Below 0 it is the sun's
+// shadow of a body (FighterFootShade.Sun.cs): uv.x across, 0.36 m to each side, uv.y from his feet to his head.
 // Ported from the Godot Engine (scene/resources/material.cpp, BaseMaterial3D's billboard code), MIT: Copyright (c)
 // 2014-present Godot Engine contributors (see AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. The
 // notice ships with the game (Assets/WolfArena/Licences.txt, "Godot Engine").
@@ -35,7 +41,7 @@ Shader "WolfArena/World Effect"
         _BaseColor ("Albedo (sRGB, as written)", Vector) = (1, 1, 1, 1)
         _BaseMap ("Albedo texture (sRGB)", 2D) = "white" {}
         _Modulate ("Instance colour (sRGB) and transparency", Vector) = (1, 1, 1, 1)
-        _Billboard ("Billboard, keeping the scale (1), a burst's puffs (2), a flash (3), a trail (4)", Float) = 0
+        _Billboard ("Billboard, keeping the scale (1), a burst's puffs (2), a flash (3), a trail (4), a burst's streaks (5), flat shades (6)", Float) = 0
         _SrcBlend ("Colour source blend", Float) = 5
         _DstBlend ("Colour destination blend", Float) = 1
         _SrcBlendA ("Alpha source blend", Float) = 5
@@ -94,7 +100,26 @@ Shader "WolfArena/World Effect"
             {
                 Varyings output;
                 output.left = input.puff.y;
-                if (_Billboard > 3.5)
+                if (_Billboard < 0.5 || _Billboard > 5.5)
+                {
+                    output.positionWS = TransformObjectToWorld(input.positionOS.xyz);
+                    output.positionCS = TransformWorldToHClip(output.positionWS);
+                }
+                else if (_Billboard > 4.5)
+                {
+                    float3 way = float3(input.puff, 1.0 - abs(input.puff.x) - abs(input.puff.y));
+                    if (way.z < 0.0)
+                        way.xy = (1.0 - abs(way.yx)) * float2(way.x < 0.0 ? -1.0 : 1.0, way.y < 0.0 ? -1.0 : 1.0);
+                    float3 positionVS = TransformWorldToView(TransformObjectToWorld(input.positionOS.xyz));
+                    float3 side = cross(mul((float3x3)UNITY_MATRIX_V, way), positionVS);
+                    side *= rsqrt(max(dot(side, side), 1e-6));
+                    float px = 2.0 * max(-positionVS.z, 0.0) / (abs(UNITY_MATRIX_P._m11) * 960.0);
+                    positionVS += side * ((input.uv.x - 0.5) * max(0.020, 4.0 * px));       // (Effects.STREAK_WIDE, STREAK_LEAST_PX)
+                    output.left = 1.0;
+                    output.positionWS = mul(UNITY_MATRIX_I_V, float4(positionVS, 1.0)).xyz;
+                    output.positionCS = TransformWViewToHClip(positionVS);
+                }
+                else if (_Billboard > 3.5)
                 {
                     // from a to b; what is nearer than 0.4 m, or behind the camera, is cut off
                     float3 a = TransformWorldToView(TransformObjectToWorld(float3(0.0, 0.0, -0.5)));
@@ -135,7 +160,7 @@ Shader "WolfArena/World Effect"
                     output.positionWS = mul(UNITY_MATRIX_I_V, float4(positionVS, 1.0)).xyz;
                     output.positionCS = TransformWViewToHClip(positionVS);
                 }
-                else if (_Billboard > 0.5)
+                else
                 {
                     // the camera's right and up at the model's origin, each axis scaled by the model's own scale
                     float3 scale = float3(length(UNITY_MATRIX_M._m00_m10_m20), length(UNITY_MATRIX_M._m01_m11_m21),
@@ -144,11 +169,6 @@ Shader "WolfArena/World Effect"
                     float3 positionVS = originVS + input.positionOS.xyz * scale;
                     output.positionWS = mul(UNITY_MATRIX_I_V, float4(positionVS, 1.0)).xyz;
                     output.positionCS = TransformWViewToHClip(positionVS);
-                }
-                else
-                {
-                    output.positionWS = TransformObjectToWorld(input.positionOS.xyz);
-                    output.positionCS = TransformWorldToHClip(output.positionWS);
                 }
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
                 return output;
@@ -162,13 +182,23 @@ Shader "WolfArena/World Effect"
 #else
                 float4 albedo = float4(LinearToSRGB(texel.rgb), texel.a) * _BaseColor * _Modulate;
 #endif
-                if (_Billboard > 1.5 && _Billboard < 2.5)
+                if ((_Billboard > 1.5 && _Billboard < 2.5) || _Billboard > 5.5)
                 {
                     float2 p = input.uv * 2.0 - 1.0;
                     float soft = saturate(1.0 - dot(p, p));
                     albedo.a *= soft * soft * input.left;
+                    UNITY_BRANCH
+                    if (input.left < 0.0)
+                    {
+                        // how far inside legs, trunk or head it lies (m; FighterFootShade.SUN_HALF, SUN_STANDS); 8 cm are the soft edge
+                        float x = abs(p.x) * 0.36, y = input.uv.y, wide = smoothstep(0.0, 0.5, y), legs = 0.065 + 0.04 * wide - abs(x - 0.15 + 0.10 * wide);
+                        float trunk = 0.17 + 0.085 * smoothstep(0.44, 0.66, y) - 0.15 * smoothstep(0.72, 0.86, y) - x;
+                        float inside = max(min(legs, (0.54 - y) * 1.9), min(trunk, (y - 0.42) * 1.9));
+                        inside = max(min(inside, min(y, 0.875 - y) * 1.9), 0.13 - length(float2(x, (y - 0.91) * 1.9)));
+                        albedo = float4(0.118, 0.141, 0.188, saturate(inside * 12.5 + 0.5) * -input.left);
+                    }
                 }
-                if (_Billboard > 3.5)
+                if (_Billboard > 3.5 && _Billboard < 5.5)
                 {
                     float across = abs(input.uv.x * 2.0 - 1.0);
                     albedo.rgb = lerp(_BaseColor.rgb, _Modulate.rgb, smoothstep(0.3, 0.6, across));

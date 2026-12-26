@@ -19,6 +19,7 @@ namespace WolfArena.Game.Tests
         Camera camera;
         Player player;
         CharacterModel body;
+        MotionWorld world;
         Func<double> clock;
         static double starts;
         double now;
@@ -32,7 +33,7 @@ namespace WolfArena.Game.Tests
             FighterBase.Clock = () => now;
             parent = new GameObject(nameof(PlayerEmoteTests));
             camera = new GameObject(nameof(PlayerEmoteTests) + " camera", typeof(Camera)).GetComponent<Camera>();
-            var world = new MotionWorld();
+            world = new MotionWorld();
             world.AddBox(new GVec3(0f, -0.5f, 0f), new GVec3(40f, 0.5f, 40f), 0f);     // a floor, its top at y = 0
             player = Player.Create(parent.transform, camera, world);
             body = player.GetComponentInChildren<CharacterModel>(true);
@@ -209,6 +210,95 @@ namespace WolfArena.Game.Tests
             player.ToggleProne();
             Go(1.0);
             Assert.That(player.PlayEmote(Emotes.Wave), Is.False, "he lies");
+        }
+
+        [Test]
+        public void HeWinsTheMatchWithHisEmoteSeenFromTheFront()
+        {
+            int begun = Emotes.None;
+            player.EmoteBegan += e => begun = e;
+            player.Win(Emotes.Dhol);
+            Assert.That(player.VictoryCam && player.WinsWithEmote, Is.True);
+            double yaw = player.AimYaw;
+            Go(WinnersEmote.AFTER - 3.0 * Dt);
+            player.LookBegin();
+            player.AddLook(new Vector2(60f, 0f), false, 720f);
+            player.LookEnd();
+            Assert.That(player.Emote, Is.EqualTo(Emotes.None), "the last shot is seen first");
+            Assert.That(Round(), Is.LessThan(25f), "from where he fired it");
+            Assert.That(player.AimYaw, Is.EqualTo(yaw), "no thumb turns the view any more");
+            Go(5.0 * Dt);
+            Assert.That(player.Emote, Is.EqualTo(Emotes.Dhol));
+            Assert.That(begun, Is.EqualTo(Emotes.Dhol));
+            Go(2.2);
+            Assert.That(Round(), Is.InRange(140f, 172f), "before his face");
+            Assert.That(player.PlayEmote(Emotes.Wave), Is.False, "the match is over: no other one");
+            Go(3.0);
+            Assert.That(player.Emote, Is.EqualTo(Emotes.Dhol), "as long as he is seen");
+            player.EndEmote();
+            Go(1.0);
+            Assert.That(player.Emote, Is.EqualTo(Emotes.None));
+            Assert.That(Round(), Is.InRange(140f, 172f), "the view stays there");
+            player.ResetForRound(Vector3.zero, 0.0);
+            Go(0.5);
+            Assert.That(player.WinsWithEmote || player.VictoryCam, Is.False);
+            Assert.That(Round(), Is.LessThan(25f), "the next match: behind him");
+        }
+
+        [Test]
+        public void TheWinnerStandsUpForIt([Values(true, false)] bool lies)
+        {
+            if (lies)
+                player.ToggleProne();
+            else
+                player.ToggleCrouch();
+            Go(1.2);
+            player.Win(Emotes.Dhol);
+            Go(WinnersEmote.LATEST + 0.1);
+            Assert.That(player.Emote, Is.EqualTo(Emotes.Dhol));
+            Assert.That(((IPlayerControls)player).Stance, Is.EqualTo(0), "he stands");
+        }
+
+        [Test]
+        public void WithoutAnEmoteOrTimeForItTheWinnerCheers()
+        {
+            player.Win(Emotes.None);
+            Assert.That(player.WinsWithEmote, Is.False);
+            Assert.That(body.Playback.Current, Is.EqualTo(CharacterClips.Victory), "at once, as ever");
+            Go(1.5);
+            Assert.That(Round(), Is.LessThan(25f), "and the view holds");
+
+            player.ResetForRound(new Vector3(0f, 400f, 0f), 0.0);
+            Go(0.1);
+            player.Win(Emotes.Dhol);
+            Go(WinnersEmote.LATEST - 0.2);
+            Assert.That(player.WinsWithEmote, Is.True, "he falls, and may still land");
+            Go(0.4);
+            Assert.That(player.WinsWithEmote, Is.False);
+            Assert.That(player.Emote, Is.EqualTo(Emotes.None));
+            Assert.That(body.Playback.Current, Is.EqualTo(CharacterClips.Victory));
+        }
+
+        [Test]
+        public void AWinnerWhoIsDownPlaysNothing()
+        {
+            player.TakeDamage(9999.0, "fall", null, player.transform.position, "fall");
+            Assert.That(player.IsAlive && !player.Knocked, Is.False, "down");
+            player.Win(Emotes.Dhol);
+            Go(1.0);
+            Assert.That(player.WinsWithEmote, Is.False);
+            Assert.That(player.Emote, Is.EqualTo(Emotes.None));
+            Assert.That(body.Playback.Current, Is.Not.EqualTo(CharacterClips.Victory));
+        }
+
+        [Test]
+        public void WithAWallBeforeHimTheViewStaysBehindTheWinner()
+        {
+            world.AddBox(new GVec3(0f, 1.5f, -1.3f), new GVec3(3f, 1.5f, 0.2f), 0f);
+            player.Win(Emotes.Dhol);
+            Go(2.0);
+            Assert.That(player.Emote, Is.EqualTo(Emotes.Dhol), "he makes it all the same");
+            Assert.That(Round(), Is.LessThan(25f));
         }
 
         [Test]

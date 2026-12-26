@@ -362,8 +362,7 @@ namespace WolfArena.Game.Online
                 case OnlineEndKind.EndedAway:
                     CallOff();
                     a?.RecordEnded();
-                    Say(MATCH_ENDED, Color.white, WHILE_AWAY);
-                    Notice(MATCH_ENDED, ENDED_AWAY_NOTICE);
+                    Early(MATCH_ENDED, Color.white, WHILE_AWAY, ENDED_AWAY_NOTICE);
                     break;
                 case OnlineEndKind.Lost:
                     // arena.gd _on_net_ended("connection lost"), or cloud.gd's rejoin_notice once a way back was tried

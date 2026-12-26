@@ -45,6 +45,19 @@ NEW IN UNITY, no Godot source: TWO OLD CLOTHES MENDED (the Godot game's files st
   Resources/Art/character/meshy/orange.glb: BLAZE RUNNER's hood had a hole of 3 by 4 cm on his left with the dark lining in
   it; tools/character/meshy_mend.py adds the one triangle that was missing. Tests: Tests/Game/Fighters/ClothesTests.cs, UiArtTests.cs
   (Differ), BodyLodsTests.cs.
+  Resources/Art/character/character_default_Top.jpg: ROOKIE's shirt is white cloth. The Godot game's file gives it one near-white
+  (F7F7F5) and no picture; under the lobby's lamp a third of his chest burnt out, and nothing of it was to be seen. Here it has
+  folds, seams, a hem and one teal stripe (0FA69B, 2.2 cm) in a picture of its own (tools/character/cloth_pictures.py), on an
+  off-white (D9D6CC, CharacterModel.TEE_CLOTH) from MEDIUM up and on white on LOW, which shows the same light darker
+  (TEE_CLOTH_LOW). Tests: StageLightTests.cs (the chest measured under our lamps), CharacterLookTests.cs,
+  CharacterPicturesTests.cs.
+NEW IN UNITY, no Godot source (the game's own look): DARK CLOTH IS CLOTH
+  A phone shows nothing of a black shirt but its outline. SHADOW OPS' four pieces (Resources/Art/character/
+  character_shadow_{Top,Pants,Helmet,Gloves}.jpg, middles of 7 to 23 of 255 in the Godot game) are dark grey-green cloth now with
+  painted folds, seams and a pocket (middles of 48 to 67), and the hair (character_hair.jpg) is brown: tools/character/
+  cloth_pictures.py, the same sizes. And nothing on a fighter is painted darker than CharacterModel.DARKEST (0.018, 0.020, 0.022,
+  linear), whatever picture he wears: of a darker paint half its own steps are left above it, so its folds stay
+  (CharacterModel.Cloth, Character.shader). Tests: CharacterPicturesTests.cs (TheDarkClothesShowTheirFolds), WorldShortTests.cs.
 NEW IN UNITY, no Godot source (the game's own look): THE LIGHT AND THE ENTRANCE OF AN OUTFIT
   The Godot game has one effect of an outfit, NIGHT ALPHA's aura. Here our own outfits have theirs, in the lobby and the WARDROBE:
   Scripts/Game/World/LookFx.cs (one mesh of at most 24 small pictures and one shadow: two draws), LookFxFrame.cs,

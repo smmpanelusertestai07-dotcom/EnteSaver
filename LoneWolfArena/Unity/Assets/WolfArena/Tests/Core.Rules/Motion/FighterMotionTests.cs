@@ -125,7 +125,8 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(FighterMotion.FALL_DMG_PER_M, Is.EqualTo(D(c["FALL_DMG_PER_M"])));
             var stanceTime = List(c["STANCE_TIME"]);
             Assert.That(FighterMotion.StanceTime(Stance.Stand), Is.EqualTo(D(stanceTime[0])));
-            Assert.That(FighterMotion.StanceTime(Stance.Crouch), Is.EqualTo(D(stanceTime[1])));
+            Assert.That(D(stanceTime[1]), Is.EqualTo(0.2), "(the recording's: a crouch held up a shot then)");
+            Assert.That(FighterMotion.StanceTime(Stance.Crouch), Is.EqualTo(0.0), "a crouch holds up no shot");
             Assert.That(FighterMotion.StanceTime(Stance.Prone), Is.EqualTo(D(stanceTime[2])));
             Assert.That(MotionWorld.LayerWorld, Is.EqualTo((int)D(c["LAYER_WORLD"])));
             Assert.That(MotionWorld.LayerShield, Is.EqualTo((int)D(c["LAYER_SHIELD"])));
@@ -252,6 +253,34 @@ namespace WolfArena.Core.Rules.Tests
         }
 
         [Test]
+        public void TheEyeGoesToItsStancesHeightInATenthOfASecond()
+        {
+            MotionWorld world = Stage();
+            var s = FighterMotion.Spawn(new GVec3(-51f, 0f, 8f), 0f, world);
+            Assert.That(s.Eye, Is.EqualTo(FighterMotion.EYE_HEIGHT));
+            foreach (Stance to in new[] { Stance.Crouch, Stance.Prone, Stance.Stand })
+            {
+                double from = s.Eye, goal = FighterMotion.EyeHeight(to), way = Math.Abs(goal - from), last = from;
+                Assert.That(FighterMotion.SetStance(ref s, to, world), Is.True, to.ToString());
+                Assert.That(s.Eye, Is.EqualTo(from), "the change itself moves it nowhere");
+                for (int tick = 1; tick <= 40; tick++)
+                {
+                    FighterMotion.EaseEye(ref s);
+                    double left = way * Math.Exp(-22.0 * tick / 60.0);
+                    Assert.That(Math.Abs(goal - s.Eye), Is.EqualTo(left).Within(1e-9), to + ", tick " + tick);
+                    Assert.That(Math.Abs(s.Eye - last), Is.LessThan(0.31 * way + 1e-9), "never more than a third of the way in one");
+                    last = s.Eye;
+                    if (tick == 6)
+                        Assert.That(left, Is.LessThan(0.12 * way), "nearly there in a tenth of a second");
+                }
+            }
+            FighterMotion.SetStance(ref s, Stance.Prone, world);
+            FighterMotion.EaseEye(ref s);
+            FighterMotion.ResetForRound(ref s, new GVec3(-51f, 0f, 8f), 0.0, world);
+            Assert.That(s.Eye, Is.EqualTo(FighterMotion.EYE_HEIGHT), "a new round: standing at once");
+        }
+
+        [Test]
         public void HeadRoomRefusesAStandUnderTheRoof()
         {
             MotionWorld world = Stage();
@@ -290,6 +319,33 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(s.WantJump, Is.False, "a knocked fighter does not jump");
             Assert.That(FighterMotion.FallDamage(4.0), Is.Zero);
             Assert.That(FighterMotion.FallDamage(6.5), Is.EqualTo(30.0).Within(1e-12));
+        }
+
+        [Test]
+        public void ANewRoundBeginsWithoutTheFallOfTheOneBefore()
+        {
+            MotionWorld world = Stage();
+            var floor = new GVec3(0f, 0f, 0f);
+            var s = FighterMotion.Spawn(floor, 0f, world);
+            double Falls(ref FighterMotionState f, int ticks)
+            {
+                double most = 0.0;
+                for (int i = 0; i < ticks; i++)
+                {
+                    f = FighterMotion.Step(f, world);
+                    most = Math.Max(most, f.LandDrop);
+                }
+                return most;
+            }
+            s.Position = new GVec3(0f, 6f, 0f);
+            Assert.That(Falls(ref s, 10), Is.Zero);
+            Assert.That(s.OnFloor, Is.False, "he falls");
+            FighterMotion.ResetForRound(ref s, floor, 0.0, world);
+            Assert.That(Falls(ref s, 60), Is.LessThan(0.05), "he stands on his spawn, not fallen from anywhere");
+            Assert.That(s.OnFloor, Is.True);
+            s.Position = new GVec3(0f, 6f, 0f);
+            Assert.That(Falls(ref s, 90), Is.EqualTo(6.0).Within(0.05), "a fall of the new round counts as ever");
+            Assert.That(s.OnFloor, Is.True);
         }
 
         [Test]

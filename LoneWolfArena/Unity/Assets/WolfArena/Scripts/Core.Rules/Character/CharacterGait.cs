@@ -26,6 +26,10 @@ namespace WolfArena.Core.Rules.Character
         public const double ROW_GAP = 1.0;              // and between shots no farther apart than this (s)
         public const double ROW_HOLD = 1.2;             // for so many times as long as it was from one to the next
         public const double SPRINT_HOLD = 0.2;          // s it stays up after a shot when he sprints on
+        public const double STEP_OFF = 0.62;            // of the legs' cycle: where a run begins out of a stand. The right foot, the one behind,
+                                                        // pushes him off and is far behind him as he dives into it; the left one lands first
+        public const double SPRINT_IN = 8.0;            // 1 / s: the sprint's own legs come in an eighth of a second (4 a second in the Godot game),
+        public const double SPRINT_OUT = 6.0;           // and go in a sixth
         public const double RAISE_TIME = 0.10;          // s from low to the shoulder for a shot or an aim,
         public const double READY_TIME = 0.25;          // and with no shot yet (a crouch walk, a jump)
         public const double LOWER_TIME = 0.18;          // s from the shoulder down

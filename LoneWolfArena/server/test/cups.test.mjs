@@ -108,7 +108,7 @@ test('a host\'s report: who won, the rounds, a player who never came, a match th
 test('a cup as the owner makes it: what is allowed', () => {
   const now = T0;
   const good = { name: ' NIGHT CUP ', kind: 'league', start: now + HOUR, ends: now + 3 * HOUR, entry: 0, house: 10, least: 4, most: 24 };
-  assert.deepEqual(cupOf(good, now), { ...good, name: 'NIGHT CUP', award: '' });
+  assert.deepEqual(cupOf(good, now), { ...good, name: 'NIGHT CUP', award: '', team: 1 });
   assert.equal(cupOf({ ...good, kind: 'knockout', most: 8, ends: 5 }, now).ends, 0);
   for (const [k, o] of [['name', { name: '' }], ['kind', { kind: 'x' }], ['start', { start: now }], ['start', { start: 'soon' }], ['entry', { entry: 15 }], ['house', { house: 31 }],
     ['most', { most: 65 }], ['most', { kind: 'knockout', most: 12 }], ['least', { least: 25 }], ['least', { least: 1 }], ['ends', { ends: now + HOUR }]]) {
@@ -255,6 +255,68 @@ test('three minutes late: lost; nobody came: both lost; both came and no room: p
     assert.deepEqual(did, i < CUP.AGAIN ? ['over', 'call'] : ['over', 'off']);
   }
   assert.deepEqual([w.cup(cid3).state, w.cup(cid3).why], ['off', 'broken']);
+});
+
+test('two who never come into their room, three times: both have lost it, the cup goes on and pays what it holds; the only two of a cup have everything back', async (t) => {
+  fresh(t);
+  const w = cupWorld();
+  const ps = await players(w.env, 4);
+  const by = byId(ps);
+  for (const p of ps) give(w.env, p, 30, 0);
+  const start = async (...list) => {
+    clock.set(T0);
+    const cid = w.make({ entry: 10, least: 2, most: 4, start: T0 + 60 * MIN });
+    await w.join(cid, ...list);
+    clock.set(T0 + 45 * MIN);
+    await w.check(cid, ...list);
+    clock.set(T0 + 60 * MIN);
+    await w.push(cid);
+    return cid;
+  };
+  // (the host's row of a room whose lobby ran out with nobody in it)
+  const empty = async (cid, gid) => {
+    await w.play(gid, by, { reason: 2, win: -1, joined: [false, false], empty: true, long: 1 });
+    await w.push(cid);
+  };
+  const thrice = async (cid, spot) => {
+    const last = () => w.games(cid).filter((g) => g.spot === spot).at(-1);
+    for (let i = 0; i <= CUP.AGAIN; i++) {
+      assert.deepEqual([last().again, last().state], [i, 'call']);
+      await empty(cid, last().gid);
+    }
+    return last();
+  };
+  const ended = (cid, one, two) => {
+    assert.deepEqual(w.games(cid).filter((g) => g.spot === two.spot).map((g) => [g.again, g.state, g.win, g.why]), [[0, 'void', null, 'empty'], [1, 'void', null, 'empty'], [2, 'done', -1, 'nobody']]);
+    assert.deepEqual([one.a, one.b, two.a, two.b].map((pid) => w.of(cid, by.get(pid)).place), [1, 2, 3, 3]);
+    assert.deepEqual([w.cup(cid).state, w.book(cid)], ['paid', { in: 40, house: 4, prize: 36 }]);
+  };
+  const both = async (g) => {
+    await w.door(by.get(g.a), g.gid);
+    assert.ok((await w.door(by.get(g.b), g.gid)).room);
+  };
+  const cid = await start(...ps);
+  const [one, two] = w.games(cid);
+  await both(one);
+  const last = await thrice(cid, two.spot);
+  assert.deepEqual([last.again, last.state, last.why, w.cup(cid).state], [2, 'void', 'empty', 'run'], 'the other two still play: what their room shows is waited for');
+  await w.report(one.gid, { win: 0 });
+  await w.push(cid);
+  ended(cid, one, two);
+  assert.deepEqual((await w.page(by.get(two.a), cid)).games, [{ vs: by.get(two.b).name, won: false, mine: 0, his: 0, why: 'nobody' }]);
+  // the same again, the step on its own: two pushes at once do it once
+  const next = await start(...ps);
+  const [g1, g2] = w.games(next);
+  await both(g1);
+  await thrice(next, g2.spot);
+  w.env.DB.db.prepare("UPDATE cup_games SET state = 'done', win = 0, ra = 5, why = 'played', ended = ? WHERE gid = ?").run(Date.now() + 1, g1.gid);
+  assert.deepEqual(await w.push(next), ['give', 'finish', 'pay']);
+  ended(next, g1, g2);
+  // a cup of two: nothing shows whether our rooms worked, so nobody has lost
+  const duel = await start(ps[0], ps[1]);
+  await thrice(duel, w.games(duel)[0].spot);
+  assert.deepEqual([w.cup(duel).state, w.cup(duel).why, w.book(duel)], ['off', 'broken', { in: 20, back: 20 }]);
+  w.sound();
 });
 
 test('a host that never reports: the match is played again; a league counts it for nobody', async (t) => {

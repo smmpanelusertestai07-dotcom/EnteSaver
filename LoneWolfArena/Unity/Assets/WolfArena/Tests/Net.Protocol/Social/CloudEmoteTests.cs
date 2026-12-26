@@ -153,7 +153,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(m.A.C.SendEmote(Emotes.None), Is.EqualTo(""), "he stops");
             m.R.Run(0.4);
             Assert.That(m.Seen, Is.EquivalentTo(new[] { "B:A:5", "C:A:5", "B:A:-1", "C:A:-1" }));
-            Assert.That(m.A.C.SendEmote(8), Is.EqualTo("EMPTY"));
+            Assert.That(m.A.C.SendEmote(Emotes.Count), Is.EqualTo("EMPTY"));
             Assert.That(m.A.C.SendEmote(-2), Is.EqualTo("EMPTY"));
             Assert.That(m.A.C.SendGroupEmote(0), Is.EqualTo("NO GROUP"));
             m.A.C.LeaveMatchTalk();
@@ -164,7 +164,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
         public void OnlyAnEmotesNumberCountsAndOneInAWhile()
         {
             var m = new Party(false);
-            foreach (object i in new object[] { 8L, 99L, -2L, 1.5, double.MaxValue, "3", true, null, new List<object> { 1L }, new GDict() })
+            foreach (object i in new object[] { (long)Emotes.Count, 99L, -2L, 1.5, double.MaxValue, "3", true, null, new List<object> { 1L }, new GDict() })
             {
                 m.A.C.RoomSend(new GDict { ["k"] = "em", ["i"] = i });
                 m.R.Run(0.1);
@@ -199,7 +199,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(m.A.C.SendGroupEmote(Emotes.Wave), Is.EqualTo(""));
             m.R.Run(0.4);
             Assert.That(m.Seen, Is.EqualTo(new[] { "A:B:team 7", "B:A:team 0" }));
-            Assert.That(m.A.C.SendGroupEmote(8), Is.EqualTo("EMPTY"));
+            Assert.That(m.A.C.SendGroupEmote(Emotes.Count), Is.EqualTo("EMPTY"));
             Assert.That(m.C.C.SendGroupEmote(0), Is.EqualTo("NO GROUP"));
             Assert.That(m.A.C.SendEmote(0), Is.EqualTo("OFF"), "no match");
         }

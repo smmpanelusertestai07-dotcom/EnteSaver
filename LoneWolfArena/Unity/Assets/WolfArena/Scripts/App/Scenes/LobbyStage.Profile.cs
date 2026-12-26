@@ -62,6 +62,8 @@ namespace WolfArena.App
                 GroupView.transform.localPosition = new Vector3(0f, y, 0f);
             if (Places != null)
                 Places.transform.localPosition = new Vector3(0f, y, 0f);
+            if (Near != null)
+                Near.transform.localPosition = new Vector3(0f, y, 0f);
             for (int i = 1; i < platforms.Length; i++)
                 if (platforms[i] != null)
                 {

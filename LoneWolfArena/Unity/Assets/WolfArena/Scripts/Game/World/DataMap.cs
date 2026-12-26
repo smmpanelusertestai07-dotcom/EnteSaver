@@ -158,6 +158,7 @@ namespace WolfArena.Game.World
             lookOn = true;
             Sun = MakeLight("Sun", style.SunDegrees, style.SunColor, style.SunEnergy, LightShadows.Soft, style.WallsLit);
             Fill = MakeLight("Fill", style.FillDegrees, style.FillColor, style.FillEnergy, LightShadows.None, false);
+            WorldShort.SetFill(Fill);           // (LOW to HIGH have it as numbers: this hall's, not those of the one before it)
             MapLook.SetFillSpecular(style.FillSpecular);
         }
 

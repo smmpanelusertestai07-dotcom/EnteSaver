@@ -440,24 +440,8 @@ namespace WolfArena.UI
             b.AddThemeConstantOverride("h_separation", 12);
             foreach (string c in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color" })
                 b.AddThemeColorOverride(c, UiKit.TEXT);
-            if (kind == "bay")
-                b.Add(WayNote(LobbyRules.BAY_NOTE));
             b.Pressed += () => OnWay(kind);
             return b;
-        }
-
-        // a quiet word at a row's right end, where CUSTOM ROOM has its count
-        static Label WayNote(string text)
-        {
-            var l = UiKit.Label(text, 14, UiKit.TEXT_DIM, "semi");
-            l.name = "WayNote";
-            l.pickingMode = PickingMode.Ignore;
-            l.style.position = Position.Absolute;
-            l.style.right = 14f;
-            l.style.top = 0f;
-            l.style.bottom = 0f;
-            l.style.unityTextAlign = TextAnchor.MiddleRight;
-            return l;
         }
 
         void OnWay(string kind)
@@ -467,9 +451,10 @@ namespace WolfArena.UI
             else if (kind == "training")
                 lobby.StartPractice();
             else if (kind == "cups")
-                CupsPage.Open(lobby);
-            else if (kind == "bay")
-                lobby.StartBay();
+            {
+                if (CupsPage.Open(lobby) != null)
+                    OnBack = BackToModes;
+            }
             else
                 lobby.OpenFriends(kind);
         }
@@ -506,6 +491,16 @@ namespace WolfArena.UI
             }
             words.text = n > 0 ? GStr.Format("%d OPEN", (long)Math.Min(n, 99)) : "";
             UiLayout.SetVisible(tag, n > 0);
+        }
+
+        /// <summary>The way back of a page opened from SELECT MODE (CUPS, CUSTOM ROOM): that page again; the lobby for a player who came
+        /// into a group meanwhile (its leader picks the mode).</summary>
+        public void BackToModes()
+        {
+            if (IsMember())
+                CloseModal();
+            else
+                SelectMode();
         }
 
         /// <summary>how_to_play: "HOW TO PLAY from the mode page: the help (HowToPlay.page()) as a full page; its X and
@@ -558,7 +553,8 @@ namespace WolfArena.UI
         /// <summary>_pick, the page stays: a mode picked in the mode page's list, or with a team tile (of the page or the TEAM
         /// box): kept (the setting "mode", saved with the team type and the bot's level), the lobby's foot and the open page
         /// follow; in a group the members' follow too (ILobbyOnline.SetGroupMode). A member's page closes: the leader's
-        /// choice stands.</summary>
+        /// choice stands. MONSOON BAY and GUN COUNTER (LobbyRules.IsWay) are picked the same way and stand beside the mode
+        /// (GameState.Way); with others in the team a notice says why not.</summary>
         public void Choose(string m)
         {
             if (IsMember())
@@ -570,7 +566,18 @@ namespace WolfArena.UI
             var game = Game;
             if (game == null)
                 return;
-            game.Mode = m;
+            if (!LobbyRules.IsWay(m))
+                game.Mode = m;                  // (which ends a way)
+            else if (!InGroup())
+                game.Way = m;
+            else
+            {
+                Notice(LobbyRules.PickName(m), string.Equals(m, LobbyRules.BAY, StringComparison.Ordinal) ? LobbyRules.BAY_TEAM_TEXT : LobbyRules.COUNTER_MEMBER_TEXT);
+                OnBack = BackToModes;
+                if (Modal.Q<UiButton>("NoticeOk") is UiButton ok)
+                    ok.Pressed += BackToModes;
+                return;
+            }
             game.SaveSettings();
             lobby.RefreshMode();
             if (InGroup())
@@ -632,7 +639,7 @@ namespace WolfArena.UI
             var v = new UiBox(true) { name = "SizeBoxRows" };
             v.Separation = 4;
             panel.Add(v);
-            string m = game.Mode;
+            string m = LobbyRules.Picked(game);
             bool grouped = online != null && online.GroupPlayers() > 1;
             bool inRoom = online != null && online.InRoom();
             if (LobbyRules.TeamRowsShown(m, grouped, inRoom))
@@ -659,10 +666,10 @@ namespace WolfArena.UI
             var row = new UiBox(false) { name = "TypeTiles" };
             row.Separation = 6;
             v.AddChild(row);
-            string current = game.TeamType(m);
+            string current = LobbyRules.PickType(game, m);
             foreach (string t in LobbyRules.BoxTypes(m))
                 row.AddChild(TypeTile(m, t, t == current, !member));
-            if (m == "training")
+            if (LobbyRules.HasLevel(m, LobbyHooks.BayOpen))
             {
                 var lv = new UiBox(false) { name = "LevelTiles" };
                 lv.Separation = 6;
@@ -780,7 +787,7 @@ namespace WolfArena.UI
                 var sz = ci.Size;
                 HudDraw.Icon(ci, HudDraw.Tex("v_team_" + t), new Vector2(sz.x * 0.5f, sz.y * 0.29f), new Vector2(36f, 36f), new Color(1f, 1f, 1f, 0.95f * a));
                 HudDraw.Text(ci, LobbyRules.TypeName(t), new Vector2(sz.x * 0.5f, sz.y * 0.61f), 17, UiColor.WithAlpha(UiKit.TEXT, a), 1, 0, "heavy");
-                HudDraw.Text(ci, LobbyRules.TypeSides(t), new Vector2(sz.x * 0.5f, sz.y * 0.805f), 14, UiColor.WithAlpha(UiKit.TEXT_DIM, a), 1, 0, "semi");
+                HudDraw.Text(ci, LobbyRules.TypeSides(t, m, LobbyHooks.BayOpen), new Vector2(sz.x * 0.5f, sz.y * 0.805f), 14, UiColor.WithAlpha(UiKit.TEXT_DIM, a), 1, 0, "semi");
             });
             b.CustomMinimumSize = new Vector2(0f, LobbyRules.TILE_H);
             UiLayout.SetSizeFlagsHorizontal(b, UiLayout.SIZE_EXPAND_FILL);
@@ -837,8 +844,8 @@ namespace WolfArena.UI
         /// only."</summary>
         public void PickType(string m, string t)
         {
-            if (!ContainsOrdinal(LobbyRules.BoxTypes(m), t))
-                return;
+            if (!ContainsOrdinal(LobbyRules.BoxTypes(m), t) || LobbyRules.IsWay(m))
+                return;                         // (MONSOON BAY and GUN COUNTER have one team type: the player's own stays for the modes)
             if (IsMember())
                 return;
             Game?.SetTeamType(t);
@@ -853,7 +860,7 @@ namespace WolfArena.UI
         }
 
         /// <summary>pick_level: "TRAINING GROUND's bot level picked on its TEAM box (the setting difficulty): kept, the
-        /// mode card follows."</summary>
+        /// mode card follows." (One level for all that is played against bots here: LobbyRules.HasLevel.)</summary>
         public void PickLevel(int idx)
         {
             if (IsMember() || idx < 0 || idx >= GameState.DIFFICULTY_NAMES.Count)
@@ -861,8 +868,9 @@ namespace WolfArena.UI
             var game = Game;
             if (game == null)
                 return;
-            game.Settings["difficulty"] = (long)idx;
-            Choose("training");
+            game.PickBotLevel(idx);
+            string m = LobbyRules.Picked(game);
+            Choose(LobbyRules.HasLevel(m) ? m : "training");
         }
 
         static bool ContainsOrdinal(IReadOnlyList<string> list, string s)

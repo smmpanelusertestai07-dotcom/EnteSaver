@@ -48,7 +48,7 @@ namespace WolfArena.Tour.Tests
             savedName = GV.Str(game.Profile.Get("name", ""));
             savedGuest = GV.Truthy(game.Profile.Get("guest_ok", false));
             sessionWas = Loading.Session;
-            game.Settings["difficulty"] = 1L;
+            game.PickBotLevel(1);
             game.Mode = "training";
             game.Practice = false;
             // The automated boot goes straight to the lobby; wait for it, then look at the boot screen.

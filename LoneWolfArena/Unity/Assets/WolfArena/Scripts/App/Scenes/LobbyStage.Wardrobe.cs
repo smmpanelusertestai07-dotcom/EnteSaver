@@ -104,14 +104,20 @@ namespace WolfArena.App
             camToPos = GodotSpace.ToUnity(pos);
             camToLook = GodotSpace.ToUnity(look);
             camT = 0.0;
+            ForgetTheRoom();
         }
 
         /// <summary>_process's camera: `delta` seconds further along the way (k = 1 - (1 - t)^3), the camera between its
-        /// start and the view, looking between where it looked and the view's point. Allocates nothing.</summary>
+        /// start and the view, looking between where it looked and the view's point. There it makes room for an arm he raises
+        /// (LobbyStage.Front.cs). Allocates nothing.</summary>
         public void StepCamera(double delta)
         {
+            StepHall(delta);
             if (camT >= 1.0)
+            {
+                StepRoom(delta);
                 return;
+            }
             camT = Math.Min(1.0, camT + delta / CAM_MOVE_S);
             if (Camera == null)
                 return;
@@ -130,6 +136,7 @@ namespace WolfArena.App
             camFromLook = camToLook;
             camFromPos = camToLook + (camToPos - camToLook) * (1f + CAM_HOME);
             camT = 0.0;
+            ForgetTheRoom();
             Camera.transform.position = camFromPos;
         }
 
@@ -144,6 +151,7 @@ namespace WolfArena.App
             {
                 Camera.transform.position = camToPos;
                 Camera.transform.LookAt(camToLook);
+                ForgetTheRoom();
             }
         }
     }

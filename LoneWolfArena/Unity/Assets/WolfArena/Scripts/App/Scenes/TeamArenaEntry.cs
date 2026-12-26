@@ -6,6 +6,7 @@ using WolfArena.Game;
 using WolfArena.Game.World;
 using WolfArena.Save;
 using WolfArena.UI;
+using WolfArena.UI.Hud;
 
 namespace WolfArena.App
 {
@@ -33,11 +34,17 @@ namespace WolfArena.App
         /// <summary>The player's controls while there is no HUD (null when the HUD binds them).</summary>
         public TempTouchDriver Driver { get; private set; }
 
+        /// <summary>The counter's page (GUN COUNTER, the team match's "shop"); null in every other match.</summary>
+        public HudShop Shop { get; private set; }
+
         /// <summary>The screens over the match: the pause menu and the results (arena.gd's pause_layer).</summary>
         public MatchScreens Screens { get; private set; }
 
         // In Start, as ArenaEntry: the scene's camera may not be enabled yet in SceneEntry's Awake.
-        void Start()
+        void Start() => MatchCover.Over(this, false, Build, () => Hud as HUD, () => Arena != null && Arena.Paused);
+
+        // the scene, under the loading page where the app has one
+        void Build()
         {
             var camera = Camera.main;
             if (camera == null)
@@ -47,6 +54,7 @@ namespace WolfArena.App
             GDict match = MatchToPlay();
             int map = GameMaps.ToPlay(Services.TryGet(out GameState game) ? game : null, match);
             Arena = Arena.CreateTeam(transform, GameMaps.Create(map), camera, match, Hud);
+            Shop = HudShop.Attach(Hud as HUD, Arena);
             Screens = new MatchScreens(this);
             Arena.Screens = Screens;
             FirstMoment.InMatch(this, Hud, () => Screens.ResultsView);
@@ -61,6 +69,8 @@ namespace WolfArena.App
         void Update()
         {
             Screens?.Process(Time.unscaledDeltaTime);
+            if (Shop == null && Arena != null && Arena.Shop != null)
+                Shop = HudShop.Attach(Hud as HUD, Arena);           // (the match's screen comes with its canvas)
         }
 
         /// <summary>

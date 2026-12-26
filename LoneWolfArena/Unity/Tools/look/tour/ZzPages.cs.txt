@@ -1,0 +1,556 @@
+// scratch picture tour of the lobby, the led round, a match and its results (never committed): a plan of words, see Do
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UIElements;
+using WolfArena.App;
+using WolfArena.Core;
+using WolfArena.EditorTools;
+using WolfArena.Game;
+using WolfArena.Game.Bay;
+using WolfArena.Save;
+using WolfArena.UI;
+using WolfArena.UI.Hud;
+
+namespace ZzPages
+{
+    public class ListProxy : DispatchProxy
+    {
+        public object Real;
+        public List<GDict> Rooms = new List<GDict>();
+        protected override object Invoke(MethodInfo m, object[] args)
+        {
+            switch (m.Name)
+            {
+                case "get_Online": return true;
+                case "get_OfflineLine": return "";
+                case "HiddenForTime": return 0L;
+                case "get_RoomsListenMs": return 0L;
+                case "Rooms":
+                {
+                    object list = Activator.CreateInstance(typeof(List<GDict>));
+                    foreach (GDict d in Rooms) ((List<GDict>)list).Add(d);
+                    return list;
+                }
+            }
+            try { return m.Invoke(Real, args); }
+            catch (Exception e) { Debug.Log("tour: link." + m.Name + ": " + e.Message); return m.ReturnType.IsValueType && m.ReturnType != typeof(void) ? Activator.CreateInstance(m.ReturnType) : null; }
+        }
+    }
+
+    public class CupsProxy : DispatchProxy
+    {
+        public List<WolfArena.Server.CupCard> Cups = new List<WolfArena.Server.CupCard>();
+        public static readonly long Now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 86400000L * 86400000L + 13L * 3600000L;      // 6:30 PM in India
+        protected override object Invoke(MethodInfo m, object[] args)
+        {
+            switch (m.Name)
+            {
+                case "get_On": return true;
+                case "get_PaidShown": return false;
+                case "get_MyId": return "";
+                case "get_NowMs": return Now;
+                case "List": ((Action<WolfArena.Server.CupsAnswer>)args[0])(new WolfArena.Server.CupsAnswer { Ok = true, List = Cups }); return null;
+                case "One": case "Step": ((Action<WolfArena.Server.CupsAnswer>)args[args.Length - 1])(new WolfArena.Server.CupsAnswer { Err = "net" }); return null;
+            }
+            return m.ReturnType == typeof(string) ? "" : m.ReturnType.IsValueType && m.ReturnType != typeof(void) ? Activator.CreateInstance(m.ReturnType) : null;
+        }
+    }
+
+    public class MateLink : DispatchProxy
+    {
+        protected override object Invoke(MethodInfo m, object[] args)
+        {
+            switch (m.Name)
+            {
+                case "get_InSession": case "get_SessionMulti": case "VoiceMate": return true;
+                case "get_MyId": return "me";
+                case "get_SessionRoster": return new List<GDict>();
+                case "get_Opponent": return new GDict();
+                case "VoiceMates": return 3L;
+                case "TeamLineMates": return (3L, 3L);
+                case "MatchPing": return 42L;
+                case "LinkTag": return "DIRECT";
+            }
+            return m.ReturnType == typeof(string) ? "" : m.ReturnType.IsValueType && m.ReturnType != typeof(void) ? Activator.CreateInstance(m.ReturnType) : null;
+        }
+    }
+
+    [InitializeOnLoad]
+    public static class PagesTour
+    {
+        const BindingFlags ALL = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+        static string outDir, shotOut;
+        static string[] plan;
+        static int line, waitUntil = -1, upFrame = -1;
+        static bool started;
+        static string until;
+        static Arena arena;
+        static HUD hud;
+        static LobbyEntry entry;
+        static BayEntry bay;
+        static double t0, giveUp, untilEnd;
+        static string burst;
+        static int bCols, bRows, bStep, bAt;
+        static Texture2D sheet;
+        static Camera own;
+        static readonly Dictionary<string, Action> keep = new Dictionary<string, Action>();
+
+        static PagesTour()
+        {
+            string planFile = Environment.GetEnvironmentVariable("LW_GROW_PLAN");
+            outDir = Environment.GetEnvironmentVariable("LW_LOOK_OUT");
+            shotOut = Environment.GetEnvironmentVariable("WA_SHOT_OUT");
+            if (!Application.isBatchMode || string.IsNullOrEmpty(planFile) || string.IsNullOrEmpty(shotOut) || !EditorApplication.isPlayingOrWillChangePlaymode)
+                return;
+            plan = File.ReadAllLines(planFile);
+            giveUp = EditorApplication.timeSinceStartup + 900;
+            EditorApplication.update += Tick;
+        }
+
+        static float F(string s) => float.Parse(s, CultureInfo.InvariantCulture);
+
+        static void Tick()
+        {
+            try { Step(); }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+                Debug.Log("tour: PAGES FAILED at line " + line + ": " + e);
+                EditorApplication.update -= Tick;
+                if (!ZzSmall.Tour.Go()) EditorApplication.Exit(1);
+            }
+        }
+
+        static bool InArena()
+        {
+            arena = UnityEngine.Object.FindFirstObjectByType<Arena>();
+            hud = UnityEngine.Object.FindFirstObjectByType<HUD>();
+            return arena != null && arena.Player != null && hud != null;
+        }
+
+        static bool InLobby()
+        {
+            if (SceneManager.GetActiveScene().name != SceneNames.Lobby)
+                return false;
+            entry = UnityEngine.Object.FindAnyObjectByType<LobbyEntry>();
+            return entry != null && entry.View != null;
+        }
+
+        static void Step()
+        {
+            if (!EditorApplication.isPlaying)
+                return;
+            if (EditorApplication.timeSinceStartup > giveUp)
+                throw new Exception("too long");
+            var overlay = DebugOverlay.Instance;
+            if (overlay != null && overlay.PlateShown)
+                overlay.PlateShown = false;
+            if (!started)
+            {
+                if (!InLobby())
+                    return;
+                if (upFrame < 0) { upFrame = Time.frameCount; return; }
+                if (Time.frameCount < upFrame + 8)
+                    return;
+                t0 = EditorApplication.timeSinceStartup;
+                MethodInfo tick = typeof(Shot).GetMethod("Tick", BindingFlags.NonPublic | BindingFlags.Static);
+                EditorApplication.update -= (EditorApplication.CallbackFunction)Delegate.CreateDelegate(typeof(EditorApplication.CallbackFunction), tick);
+                EditorSettings.asyncShaderCompilation = false;
+                Time.captureDeltaTime = 1f / 15f;
+                LobbyEntry.LobbyRests = false;
+                Directory.CreateDirectory(outDir);
+                started = true;
+                waitUntil = Time.frameCount + 4;
+                return;
+            }
+            if (until != null)
+            {
+                if (!(until == "arena" ? InArena() : until == "bay" ? InBay() : InLobby()))
+                {
+                    if (EditorApplication.timeSinceStartup > untilEnd)
+                        throw new Exception("no " + until + ", the scene is " + SceneManager.GetActiveScene().name);
+                    return;
+                }
+                until = null;
+                waitUntil = Time.frameCount + 4;
+            }
+            foreach (Action k in keep.Values.ToArray())
+                k();
+            if (Time.frameCount < waitUntil || ShaderUtil.anythingCompiling)
+                return;
+            if (burst != null)
+            {
+                Texture2D scr = ScreenCapture.CaptureScreenshotAsTexture();
+                int w = scr.width / 2, h = scr.height / 2;
+                Color32[] from = scr.GetPixels32();
+                var small = new Color32[w * h];
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                        small[y * w + x] = Color32.Lerp(from[2 * y * scr.width + 2 * x], from[(2 * y + 1) * scr.width + 2 * x + 1], 0.5f);
+                if (sheet == null) sheet = new Texture2D(bCols * w, bRows * h, TextureFormat.RGB24, false);
+                sheet.SetPixels32(bAt % bCols * w, (bRows - 1 - bAt / bCols) * h, w, h, small);
+                UnityEngine.Object.DestroyImmediate(scr);
+                if (arena != null && arena.Player != null)
+                {
+                    string said = "tour: burst " + bAt + " prep " + arena.PrepLeft.ToString("0.0", CultureInfo.InvariantCulture);
+                    foreach (FighterBase f in arena.Members(arena.Player.Team))
+                        if (f is Bot b) said += " | " + b.Wait.Now + " " + b.transform.position.ToString("0.00", CultureInfo.InvariantCulture) + " " + b.transform.eulerAngles.y.ToString("0", CultureInfo.InvariantCulture);
+                    Debug.Log(said);
+                }
+                bAt++;
+                waitUntil = Time.frameCount + bStep;
+                if (bAt == bCols * bRows)
+                {
+                    sheet.Apply(false);
+                    File.WriteAllBytes(System.IO.Path.Combine(outDir, burst + ".png"), sheet.EncodeToPNG());
+                    UnityEngine.Object.DestroyImmediate(sheet);
+                    burst = null;
+                }
+                return;
+            }
+            while (line < plan.Length)
+            {
+                string l = plan[line].Trim();
+                line++;
+                if (l.Length == 0 || l[0] == '#')
+                    continue;
+                if (!Do(l.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)))
+                    return;
+            }
+            EditorApplication.update -= Tick;
+            Debug.Log("tour: the pages are done, " + plan.Length + " lines, " + (EditorApplication.timeSinceStartup - t0).ToString("0") + " s");
+            if (!ZzSmall.Tour.Go()) EditorApplication.Exit(0);
+        }
+
+        static IEnumerable<VisualElement> Pages()
+        {
+            foreach (UIDocument d in UnityEngine.Object.FindObjectsByType<UIDocument>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                if (d.rootVisualElement != null)
+                    yield return d.rootVisualElement;
+        }
+
+        static T Named<T>(string n) where T : VisualElement
+        {
+            foreach (VisualElement p in Pages())
+            {
+                var b = p.Q<T>(n);
+                if (b != null)
+                    return b;
+            }
+            throw new Exception("nothing named " + n);
+        }
+
+        static object Val(string s) => s == "true" ? true : s == "false" ? false : long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out long n) ? (object)n : s.Replace('_', ' ');
+
+        static bool InBay()
+        {
+            bay = UnityEngine.Object.FindFirstObjectByType<BayEntry>();
+            return bay != null && bay.EndPage != null && bay.Match != null && bay.Match.You != null;
+        }
+
+        static object Root(string name)
+        {
+            switch (name)
+            {
+                case "hud": return hud;
+                case "arena": return arena;
+                case "me": return arena.Player;
+                case "bot": return arena.Bot;
+                case "game": return Services.Get<GameState>();
+                case "lobby": return entry.View;
+                case "entry": return entry;
+                case "bay": return bay;
+                case "match": return bay.Match;
+            }
+            if (name[0] == 'f')
+                return arena.Fighters[int.Parse(name.Substring(1))];
+            throw new Exception("no root " + name);
+        }
+
+        static MemberInfo Member(Type t, string name)
+        {
+            for (; t != null; t = t.BaseType)
+            {
+                FieldInfo f = t.GetField(name, ALL | BindingFlags.DeclaredOnly);
+                if (f != null) return f;
+                PropertyInfo p = t.GetProperty(name, ALL | BindingFlags.DeclaredOnly);
+                if (p != null) return p;
+                f = t.GetField("<" + name + ">k__BackingField", ALL | BindingFlags.DeclaredOnly);
+                if (f != null) return f;
+            }
+            return null;
+        }
+
+        static object Read(object o, string name)
+        {
+            MemberInfo m = Member(o.GetType(), name) ?? throw new Exception("no member " + name + " in " + o.GetType());
+            return m is FieldInfo f ? f.GetValue(o) : ((PropertyInfo)m).GetValue(o);
+        }
+
+        static void Write(object o, string name, object v)
+        {
+            MemberInfo m = Member(o.GetType(), name) ?? throw new Exception("no member " + name + " in " + o.GetType());
+            if (m is PropertyInfo p && !p.CanWrite)
+                m = Member2(o.GetType(), name) ?? throw new Exception("cannot write " + name);
+            if (m is FieldInfo f) f.SetValue(o, v);
+            else ((PropertyInfo)m).SetValue(o, v);
+        }
+
+        static FieldInfo Member2(Type t, string name)
+        {
+            for (; t != null; t = t.BaseType)
+            {
+                FieldInfo f = t.GetField("<" + name + ">k__BackingField", ALL | BindingFlags.DeclaredOnly);
+                if (f != null) return f;
+            }
+            return null;
+        }
+
+        static object Conv(string s, Type t)
+        {
+            if (s == "null") return null;
+            if (t == typeof(string)) return s == "\"\"" ? "" : s[0] == (char)61 ? s.Substring(1) : s.Replace('_', ' ');
+            if (t == typeof(bool)) return s == "1" || s == "true";
+            if (t == typeof(Vector2)) { string[] p = s.Split(','); return new Vector2(F(p[0]), F(p[1])); }
+            if (t == typeof(GVec2)) { string[] p = s.Split(','); return new GVec2(F(p[0]), F(p[1])); }
+            if (t == typeof(Vector3)) { if (s == "front") return Front(0f); if (s == "head") return Front(0.75f); string[] p = s.Split(','); return new Vector3(F(p[0]), F(p[1]), F(p[2])); }
+            if (t.IsEnum) return Enum.Parse(t, s);
+            if (t == typeof(object)) return s;
+            if (typeof(IFighterView).IsAssignableFrom(t) || typeof(FighterBase).IsAssignableFrom(t)) return Root(s);
+            Type n = Nullable.GetUnderlyingType(t);
+            if (n != null) return Conv(s, n);
+            return Convert.ChangeType(s, t, CultureInfo.InvariantCulture);
+        }
+
+        static void Reset(object f, Vector3 at, double yaw)
+        {
+            MethodInfo m = f.GetType().GetMethod("ResetForRound", ALL, null, new[] { typeof(Vector3), typeof(double) }, null) ?? throw new Exception("no ResetForRound");
+            m.Invoke(f, new object[] { at, yaw });
+        }
+
+        static Vector3 Front(float up) => arena.Bot != null ? ((Component)(object)arena.Bot).transform.position + Vector3.up * (1.1f + up) : Vector3.zero;
+
+        static (object, string) Path(string p)
+        {
+            string[] a = p.Split('.');
+            object o = Root(a[0]);
+            for (int i = 1; i < a.Length - 1; i++)
+                o = Read(o, a[i]);
+            return (o, a[a.Length - 1]);
+        }
+
+        static void Set(string path, string value)
+        {
+            var (o, name) = Path(path);
+            MemberInfo m = Member(o.GetType(), name) ?? throw new Exception("no member " + name);
+            Type t = m is FieldInfo f ? f.FieldType : ((PropertyInfo)m).PropertyType;
+            Write(o, name, Conv(value, t));
+        }
+
+        static void Call(string path, string[] a, int from)
+        {
+            var (o, name) = Path(path);
+            for (Type t = o.GetType(); t != null; t = t.BaseType)
+                foreach (MethodInfo m in t.GetMethods(ALL | BindingFlags.DeclaredOnly))
+                {
+                    ParameterInfo[] ps = m.GetParameters();
+                    int given = a.Length - from;
+                    if (m.Name != name || given > ps.Length || ps.Skip(given).Any(x => !x.IsOptional) || ps.Any(x => x.ParameterType.IsByRef))
+                        continue;
+                    var args = new object[ps.Length];
+                    for (int i = 0; i < ps.Length; i++)
+                        args[i] = i < given ? Conv(a[from + i], ps[i].ParameterType) : ps[i].DefaultValue;
+                    m.Invoke(o, args);
+                    return;
+                }
+            throw new Exception("no method " + path);
+        }
+
+        static bool Do(string[] a)
+        {
+            switch (a[0])
+            {
+                case "wait": waitUntil = Time.frameCount + Mathf.CeilToInt(F(a[1]) / Time.captureDeltaTime); return false;
+                case "until": until = a[1]; untilEnd = EditorApplication.timeSinceStartup + (a.Length > 2 ? F(a[2]) : 120f); return false;
+                case "press": Named<UiButton>(a[1]).EmitPressed(); return true;
+                case "trypress": try { Named<UiButton>(a[1]).EmitPressed(); } catch (Exception e) { Debug.Log("tour: " + e.Message); } return true;
+                case "names": foreach (VisualElement p in Pages()) foreach (UiButton b in p.Query<UiButton>().ToList()) Debug.Log("tour: button " + b.name + " [" + b.text + "] " + b.worldBound); return true;
+                case "boxes": foreach (string n in a.Skip(1)) { try { Debug.Log("tour: box " + n + " " + Named<VisualElement>(n).worldBound); } catch (Exception e) { Debug.Log("tour: " + e.Message); } } return true;
+                case "prof": Services.Get<GameState>().Profile[a[1]] = Val(a[2]); return true;
+                case "day":                         // day <task> <have> <mask>: TODAY's block as it would stand
+                {
+                    var g = Services.Get<GameState>();
+                    g.Today();
+                    var b = (GDict)g.Profile["day"];
+                    b["task"] = a[1]; b["have"] = long.Parse(a[2]); b["mask"] = long.Parse(a[3]);
+                    return true;
+                }
+                case "scroll": foreach (VisualElement p in Pages()) foreach (UiScroll s in p.Query<UiScroll>().ToList()) if (a[1] == "*" || s.name == a[1]) s.ScrollVertical = F(a[2]); return true;
+                case "mates":                       // mates <name>...: these friends stand with him in the lobby
+                {
+                    var l = new List<object> { new GDict { ["id"] = "p0", ["name"] = "ROOKIE", ["me"] = true, ["leader"] = true } };
+                    foreach (string n in a.Skip(1)) l.Add(new GDict { ["id"] = "p_" + n, ["name"] = n, ["bundle"] = "default", ["me"] = false, ["leader"] = false });
+                    entry.View.ShowGroupMembers(l);
+                    return true;
+                }
+                case "chat": SocialHooks.OpenChat(a[1], a[2], ""); return true;        // chat <id> <name>
+                case "friendspage": SocialHooks.OpenFriends(a[1]); return true;       // friendspage friends|requests|online
+                case "socialpanel": SocialHooks.OpenPanel(""); return true;
+                case "home": SceneManager.LoadScene("Lobby"); return true;      // back to the lobby, from anywhere
+                case "bay": BayStart.Go(); return true;                        // the match on the big map
+                case "bayhit": for (int i = 1; i <= int.Parse(a[1]); i++) ((FighterBase)bay.Match.Fighters[i]).TakeDamage(999.0, "body", bay.Match.You, bay.Match.You.transform.position); return true;
+                case "bayout": { var f = (FighterBase)bay.Match.Fighters[int.Parse(a[1])]; bay.Match.You.TakeDamage(999.0, "body", f, f.transform.position); return true; }
+                case "bayclock": bay.Match.ClockTo(F(a[1])); return true;
+                case "speed": Time.timeScale = F(a[1]); return true;
+                case "cup":                         // cup <name> <minutes from now> <players>: a free cup in the lobby's line
+                {
+                    var c = (object)CupsHooks.Link as CupsProxy;
+                    if (c == null) { CupsHooks.Link = DispatchProxy.Create<ICupsLink, CupsProxy>(); c = (CupsProxy)(object)CupsHooks.Link; }
+                    c.Cups.Add(new WolfArena.Server.CupCard { Cid = "c" + c.Cups.Count, Name = a[1].Replace('_', ' '), Kind = "duel", Phase = WolfArena.Server.CupsRules.SIGN, Least = 8, Most = 64, Players = int.Parse(a[3]),
+                        Start = CupsProxy.Now + long.Parse(a[2]) * 60000L });
+                    typeof(CupBar).GetMethod("ResetForTests", ALL).Invoke(null, null);
+                    return true;
+                }
+                case "openrooms": LobbyHooks.OpenRooms(entry.View, a[1]); return true;
+                case "goal":                        // he stands on the led round's chalk mark
+                {
+                    Reset(arena.Player, arena.LessonGoal + Vector3.up * 0.05f, Convert.ToDouble(Read(arena.Player, "AimYaw")));
+                    return true;
+                }
+                case "look":                        // he looks at the led round's dummy
+                {
+                    double off = (double)typeof(Arena).GetMethod("LookOff", ALL).Invoke(arena, null), yaw = Convert.ToDouble(Read(arena.Player, "AimYaw"));
+                    Reset(arena.Player, arena.Player.transform.position, yaw + off);
+                    return true;
+                }
+                case "close": entry.View.Dialogs.CloseModal(); return true;
+                case "results":                     // results key=value ...: the results page of such a match, recorded as the arena records it
+                {
+                    var g = Services.Get<GameState>();
+                    var r = (GDict)typeof(Arena).GetMethod("MatchResult", ALL).Invoke(arena, new object[] { a.Contains("won=true"), 260L, 120L });
+                    foreach (string kv in a.Skip(1)) { int i = kv.IndexOf('='); r[kv.Substring(0, i)] = Val(kv.Substring(i + 1)); }
+                    g.CountMatch();
+                    g.RecordMatch(r);
+                    arena.Screens.ShowResults(r, arena);
+                    return true;
+                }
+                case "rooms":                       // the rooms' list with rooms on it
+                {
+                    RoomsScreen page = null;
+                    foreach (VisualElement p in Pages()) page = page ?? p.Q<RoomsScreen>();
+                    if (page == null) throw new Exception("no rooms page");
+                    FieldInfo f = (FieldInfo)Member(typeof(RoomsScreen), "link");
+                    object proxy = typeof(DispatchProxy).GetMethods().First(m => m.Name == "Create" && m.IsGenericMethod).MakeGenericMethod(f.FieldType, typeof(ListProxy)).Invoke(null, null);
+                    var lp = (ListProxy)proxy;
+                    lp.Real = f.GetValue(page);
+                    string[] who = { "RAJU BHAI", "Priya", "Night Owl", "SUNNY 07", "Meera", "Old Banyan", "Kabir" };
+                    for (int i = 0; i < who.Length; i++)
+                    {
+                        long size = i % 3 == 0 ? 1 : i % 3 == 1 ? 2 : 4;
+                        lp.Rooms.Add(new GDict { ["code"] = "K7Q" + i + "X", ["id"] = new string((char)('a' + i % 6), 32), ["name"] = who[i] + "'S ROOM", ["host"] = who[i], ["size"] = size,
+                            ["filled"] = i == 2 ? size * 2 : 1L + i % 2, ["total"] = size * 2, ["pw"] = i == 3, ["sv"] = i == 5 ? 0L : WolfArena.Server.RoomTexts.SIGNS, ["playing"] = i == 4, ["rules"] = "FIRST TO 5",
+                            ["map"] = i % 2 == 0 ? "yard" : "bus_adda", ["ms"] = 0L, ["paid"] = false });
+                    }
+                    f.SetValue(page, proxy);
+                    page.FillList();
+                    return true;
+                }
+                case "frames": waitUntil = Time.frameCount + int.Parse(a[1]); return false;
+                case "place":                       // place <who> x z yaw
+                {
+                    Reset(Root(a[1]), new Vector3(F(a[2]), a.Length > 5 ? F(a[5]) : 0.05f, F(a[3])), F(a[4]) * Math.PI / 180.0);
+                    return true;
+                }
+                case "front":                       // front <who> <metres> [side]: he stands before the player, looking at him
+                {
+                    Transform c = arena.Player.Camera.transform;
+                    Vector3 d = c.forward; d.y = 0f; d.Normalize();
+                    Vector3 at = arena.Player.transform.position + d * F(a[2]) + Vector3.Cross(Vector3.up, d) * (a.Length > 3 ? F(a[3]) : 0f);
+                    Reset(Root(a[1]), at + Vector3.up * 0.05f, Math.Atan2(d.x, d.z));
+                    return true;
+                }
+                case "off": foreach (string s in a.Skip(1)) ((MonoBehaviour)Root(s)).enabled = false; return true;
+                case "on": foreach (string s in a.Skip(1)) ((MonoBehaviour)Root(s)).enabled = true; return true;
+                case "level": QualitySettings.SetQualityLevel(int.Parse(a[1]), true); return true;
+                case "set": Set(a[1], a[2]); return true;
+                case "try": try { Set(a[1], a[2]); } catch (Exception e) { Debug.Log("tour: not set " + a[1] + ": " + e.Message); } return true;
+                case "keep": { string p = a[1], v = a[2]; keep[p] = () => Set(p, v); Set(p, v); return true; }
+                case "secure":                      // secure me.hp 90: a counter of a fighter
+                {
+                    var (o, n) = Path(a[1]);
+                    object num = Read(o, n);
+                    num.GetType().GetMethod("SetValue", ALL).Invoke(num, new object[] { (double)F(a[2]) });
+                    return true;
+                }
+                case "rounds":                      // rounds <who> <magazine> <reserve>: of the weapon in his hands
+                {
+                    var w = Root(a[1]).GetType().GetMethod("Weapon", ALL, null, Type.EmptyTypes, null).Invoke(Root(a[1]), null);
+                    Write(w, "Ammo", int.Parse(a[2]));
+                    Write(w, "Reserve", int.Parse(a[3]));
+                    return true;
+                }
+                case "let": keep.Remove(a[1]); return true;
+                case "letall": keep.Clear(); return true;
+                case "call": Call(a[1], a, 2); return true;
+                case "trycall": try { Call(a[1], a, 2); } catch (Exception e) { Debug.Log("tour: not called " + a[1] + ": " + e.Message); } return true;
+                case "setting": Services.Get<WolfArena.Save.GameState>().Settings[a[1]] = GV.IsNum(a[2]) ? a[2] : (object)(a[2] == "true" ? true : a[2] == "false" ? false : (object)long.Parse(a[2])); return true;
+                case "say": try { var (o, n) = Path(a[1]); Debug.Log("tour: " + a[1] + " = " + Read(o, n)); } catch (Exception e) { Debug.Log("tour: " + a[1] + " cannot be read: " + e.Message); } return true;
+                case "where": Debug.Log("tour: me " + arena.Player.transform.position + " bot " + (arena.Bot != null ? ((Component)(object)arena.Bot).transform.position : Vector3.zero) + " phase " + arena.Phase); return true;
+                case "snap": Snap(a[1]); return true;
+                case "ui": foreach (VisualElement p in Pages()) p.style.display = a[1] == "1" ? DisplayStyle.Flex : DisplayStyle.None; return true;
+                case "burst":                       // burst <name> <columns> <rows> <frames between>: small pictures in one
+                    burst = a[1]; bCols = int.Parse(a[2]); bRows = int.Parse(a[3]); bStep = int.Parse(a[4]); bAt = 0; sheet = null;
+                    waitUntil = Time.frameCount + 1;
+                    return false;
+                case "teamcam":                     // teamcam <metres before them> <height> <aside>: a camera of its own on the player's team; teamcam off
+                {
+                    if (a[1] == "off") { if (own != null) UnityEngine.Object.Destroy(own.gameObject); own = null; return true; }
+                    Vector3 c = Vector3.zero; int n = 0;
+                    foreach (FighterBase f in arena.Members(arena.Player.Team)) { c += f.transform.position; n++; }
+                    c /= n;
+                    Vector3 fwd = arena.Player.transform.forward;
+                    if (own == null) { own = new GameObject("TourCam", typeof(Camera)).GetComponent<Camera>(); own.CopyFrom(arena.Player.Camera); own.depth = 50f; }
+                    own.cullingMask = ~0;
+                    own.transform.position = c + fwd * F(a[1]) + Vector3.up * F(a[2]) + Vector3.Cross(Vector3.up, fwd) * F(a[3]);
+                    own.transform.LookAt(c + Vector3.up * 0.95f);
+                    own.fieldOfView = 60f;
+                    foreach (FighterBase f in arena.Members(arena.Player.Team)) Debug.Log("tour: team " + f.Slot + " at " + f.transform.position + " facing " + f.transform.forward);
+                    Debug.Log("tour: teamcam at " + own.transform.position + " to " + c);
+                    return true;
+                }
+                case "bubble":                      // the quick panel of an online squad, with a link that says yes to everything
+                {
+                    var link = DispatchProxy.Create<IHudNetLink, MateLink>();
+                    typeof(HUD).GetMethod("DetachNet", ALL).Invoke(hud, null);
+                    var layer = new HudNet(hud, link, true);
+                    typeof(HUD).GetField("netLayer", ALL).SetValue(hud, layer);
+                    typeof(HUD).GetMethod("AddLayerElements", ALL).Invoke(hud, null);
+                    layer.OpenBubble();
+                    return true;
+                }
+            }
+            throw new Exception("what is " + a[0]);
+        }
+
+        static void Snap(string name)
+        {
+            Texture2D screen = ScreenCapture.CaptureScreenshotAsTexture();
+            var rgb = new Texture2D(screen.width, screen.height, TextureFormat.RGB24, false);
+            rgb.SetPixels32(screen.GetPixels32());
+            rgb.Apply(false);
+            byte[] png = rgb.EncodeToPNG();
+            File.WriteAllBytes(System.IO.Path.Combine(outDir, name + ".png"), png);
+            File.WriteAllBytes(shotOut, png);
+            UnityEngine.Object.DestroyImmediate(rgb);
+            UnityEngine.Object.DestroyImmediate(screen);
+            Debug.Log("tour: " + name + " at frame " + Time.frameCount + ", " + (EditorApplication.timeSinceStartup - t0).ToString("0") + " s");
+        }
+    }
+}

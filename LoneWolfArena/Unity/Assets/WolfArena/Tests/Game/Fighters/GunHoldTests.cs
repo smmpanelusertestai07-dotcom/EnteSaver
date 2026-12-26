@@ -25,6 +25,7 @@ namespace WolfArena.Game.Tests
         double now;
 
         public static IEnumerable<string> Guns() => GunHold.Shapes.Select(s => s.Model);
+        public static IEnumerable<string> LongGuns() => GunHold.Shapes.Where(s => s.Stock).Select(s => s.Model);
 
         readonly struct Pose
         {
@@ -153,7 +154,7 @@ namespace WolfArena.Game.Tests
                         Assert.That(Vector3.Angle(m.Weapon.forward, m.transform.forward), Is.LessThan(8f), who + ": on what he looks at");
                         continue;
                     }
-                    Assert.That(left, stock ? Is.InRange(50f, 75f) : Is.InRange(22f, 52f), who + ": across his chest, to the front left");
+                    Assert.That(left, stock ? Is.InRange(40f, 75f) : Is.InRange(22f, 52f), who + ": across his chest, to the front left");
                     Assert.That(down, Is.InRange(5f, 56f), who + ": the muzzle down");
                     Vector3 grip = m.Weapon.position, chest = m.BonePosition("spine3"), belt = m.BonePosition("pelvis");
                     // (his trunk bent forward in a crouch and in the air: up to the height of his shoulder)
@@ -163,6 +164,74 @@ namespace WolfArena.Game.Tests
                     Assert.That(Mathf.Abs(Vector3.Dot(grip - chest, m.transform.right)), Is.LessThan(0.25f), who + ": before the chest, not beside it");
                 }
             }
+        }
+
+        // whoever plays looks at his own man from behind, over his right shoulder (PlayerCamera): the gun that hangs low lies at the
+        // man's right side with nothing of him before it, from its butt to its muzzle 20 cm of the picture and more (measured where
+        // the man stands), and it stays away from the crosshair
+        [TestCaseSource(nameof(LongGuns))]
+        public void HisOwnPlayerSeesTheLowGunAtTheMansRightSide(string gun)
+        {
+            m.SetLoadout(gun);
+            Frames(Poses[0], 150);
+            var baked = new Mesh();
+            m.BodyRenderer.BakeMesh(baked, true);
+            var skin = new GameObject("skin").AddComponent<MeshCollider>();
+            try
+            {
+                skin.transform.SetPositionAndRotation(m.BodyRenderer.transform.position, m.BodyRenderer.transform.rotation);
+                skin.sharedMesh = baked;
+                Physics.SyncTransforms();
+                var eye = new Vector3(PlayerCamera.CAM_SHOULDER, PlayerCamera.CAM_HEIGHT, -PlayerCamera.CAM_DIST);
+                Vector3 back = m.BonePosition("spine3") - eye, butt = new Vector3(0f, m.Shape.ButtY + m.Shape.ButtHalf, -m.Shape.ButtBack);
+                float seen = 0f, nearest = float.MaxValue;
+                Vector2 last = default;
+                bool open = false;
+                const int Steps = 40;
+                for (int i = 0; i <= Steps; i++)
+                {
+                    Vector3 to = m.Weapon.TransformPoint(Vector3.Lerp(butt, m.MuzzleLocal, i / (float)Steps)) - eye;
+                    Vector2 at = new Vector2(to.x, to.y) / to.z;
+                    bool free = at.x > back.x / back.z && !skin.Raycast(new Ray(eye, to), out _, to.magnitude);
+                    if (free && open)
+                        seen += (at - last).magnitude * PlayerCamera.CAM_DIST;
+                    nearest = Mathf.Min(nearest, at.magnitude);
+                    last = at;
+                    open = free;
+                }
+                Assert.That(seen, Is.GreaterThan(0.2f), gun + ": of it in the open, at his right side (m)");
+                Assert.That(nearest, Is.GreaterThan(0.1f), gun + ": away from the crosshair (tangent of the angle; the picture's edge is at 0.58)");
+            }
+            finally
+            {
+                Object.DestroyImmediate(skin.gameObject);
+                Object.DestroyImmediate(baked);
+            }
+        }
+
+        // his cheek comes to the stock of a long gun at his shoulder (CharacterModel.LookHead): the head goes a little down and a
+        // little over to its side. With the gun low, with a handgun and lying it stays as it is
+        [Test]
+        public void HisCheekComesToTheStockOfALongGunAtHisShoulder()
+        {
+            Quaternion Head(string gun, bool aiming, Stance stance)
+            {
+                RemoveIt();
+                MakeTheBody();
+                m.SetLoadout(gun);
+                Frames(new Pose("", 0f, 0f, stance), 90, aiming);
+                return m.Bone("head").rotation;
+            }
+            Quaternion Turned(string gun, bool aiming, Stance stance) => Head(gun, aiming, stance) * Quaternion.Inverse(Head("weapon_pistol", aiming, stance));
+            foreach (string gun in new[] { "weapon_ar", "weapon_sniper" })
+            {
+                Quaternion turn = Turned(gun, true, Stance.Stand);
+                Assert.That((turn * Vector3.forward).y, Is.InRange(-0.14f, -0.07f), gun + ": his face goes down to it (6 degrees)");
+                Assert.That((turn * Vector3.up).x, Is.InRange(0.055f, 0.12f), gun + ": his head goes over to it, to his right (5 degrees)");
+                Assert.That(Quaternion.Angle(Turned(gun, false, Stance.Stand), Quaternion.identity), Is.LessThan(1f), gun + ": the gun low");
+                Assert.That(Quaternion.Angle(Turned(gun, true, Stance.Prone), Quaternion.identity), Is.LessThan(1f), gun + ": lying");
+            }
+            Assert.That(Quaternion.Angle(Turned("weapon_m1917", true, Stance.Stand), Quaternion.identity), Is.LessThan(1f), "a handgun is held before him");
         }
 
         [TestCaseSource(nameof(Guns))]

@@ -321,7 +321,7 @@ namespace WolfArena.UI
             v.style.flexBasis = 0f;     // WrapsInItsShare
             h.AddChild(v);
             v.AddChild(UiKit.Label(ServerApi.CLOSED_TEXT, 20, UiKit.ACCENT, "heavy"));
-            var t = UiKit.Label(why, 16, UiKit.TEXT, "semi");
+            var t = UiKit.Label(why, 17, UiKit.TEXT, "semi");
             t.name = "ClosedWhy";
             t.style.whiteSpace = WhiteSpace.Normal;
             v.AddChild(t);

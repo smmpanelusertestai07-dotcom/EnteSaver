@@ -4,7 +4,7 @@ model, no outside service. Deterministic: every run gives the same files.
 
   banners   banner_3 HIVE and banner_5 SHARDS: the shapes of LoneWolfArena/tools/media/make_banners.py in flood teal (the
             marigold of the first ones is kept for rewards)
-  fire      v_fire, the FIRE button's sign: a muzzle flash of six points round the open muzzle, white on nothing
+  fire      v_fire, the FIRE button's sign: a rifle round that points to the upper left and two pale sparks, white on nothing
   bags      v_wall, the shield wall's sign: a low wall of sand bags, white on nothing
 
 The files go to Unity's Assets/WolfArena/Resources/Art (their .meta stay as they are; UiArtTests names every picture that
@@ -61,29 +61,37 @@ def banners(out):
 
 
 # ---------------------------------------------------------------- FIRE
-FLASH = (95, 78, 90, 74, 93, 80)            # how far its six points reach (px of its 192), from the top round to the right
-
-
 def fire(out):
     n, k = 192, 8                           # its size, and how much finer it is drawn
+    c, q = np.cos(np.radians(45)), np.sin(np.radians(45))
 
-    def star(size):
-        """The flash's outline, `size` of its full size: six points of uneven length, turned a little."""
+    def at(along, across):
+        """A point of the round, which lies from the lower right (its foot) to the upper left (its tip)."""
+        return ((n / 2 - 4 - along * c + across * q) * k, (n / 2 - 4 - along * q - across * c) * k)
+
+    def body(draw, *half):
+        """One solid piece: (along, half its width there) from its foot to its head."""
+        draw.polygon([at(a, w) for a, w in half] + [at(a, -w) for a, w in reversed(half)], fill=255)
+
+    round_, sparks = Image.new("L", (n * k, n * k), 0), Image.new("L", (n * k, n * k), 0)
+    d = ImageDraw.Draw(round_)
+    body(d, (-88, 18), (-85, 21), (-78, 21))                                                          # the foot's rim
+    body(d, (-72, 17), (-69, 21), (6, 19.5), (20, 13), (27, 13))                                       # the case and its shoulder
+    tip = np.linspace(0, 1, 40)
+    body(d, *[(32 + 60 * t, 12.5 * (1 - t ** 2.1) ** 0.8) for t in tip])                               # the bullet
+    d = ImageDraw.Draw(sparks)
+    for side, size in ((1, 1.0), (-1, 0.74)):                                                          # a spark of four points on each side
+        x, y = at(-52, side * 49)
         pts = []
-        for i, reach in enumerate(FLASH):
-            for turn, r in ((60 * i + 10, reach), (60 * i + 40, 40)):
-                a = np.radians(turn)
-                pts.append(((n / 2 + np.sin(a) * r * size) * k, (n / 2 - np.cos(a) * r * size) * k))
-        return pts
-
-    img = Image.new("L", (n * k, n * k), 0)
-    draw = ImageDraw.Draw(img)
-    for size, ink in ((1.0, 255), (0.62, 0), (0.39, 255)):     # the flame, the dark gap in it, the bright core
-        draw.polygon(star(size), fill=ink)
-    # worn points: blurred by a pixel or so and cut again
-    soft = np.asarray(img.filter(ImageFilter.GaussianBlur(1.3 * k))) > 118
+        for i in range(8):
+            a = np.radians(45 * i + 12)
+            r = (29 if i % 4 == 0 else 22 if i % 2 == 0 else 7.5) * size * k
+            pts.append((x + np.sin(a) * r, y - np.cos(a) * r))
+        d.polygon(pts, fill=255)
+    a = np.asarray(round_.resize((n, n), Image.BOX)).astype(float)
+    b = np.asarray(sparks.resize((n, n), Image.BOX)).astype(float) * 0.55                              # they are paler than the round
     out_img = np.full((n, n, 4), 255, np.uint8)
-    out_img[..., 3] = np.asarray(Image.fromarray((soft * 255).astype(np.uint8)).resize((n, n), Image.BOX))
+    out_img[..., 3] = np.maximum(a, b).round()
     save(Image.fromarray(out_img), "Hud", "v_fire.png", out=out)
 
 

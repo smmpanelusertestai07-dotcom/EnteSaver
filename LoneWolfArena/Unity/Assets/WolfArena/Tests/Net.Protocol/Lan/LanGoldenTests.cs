@@ -1,5 +1,5 @@
 // The lan lane, STEP 1: the port's PLAY WITHOUT INTERNET protocol (Scripts/Net.Protocol/Lan: Lan.cs, LanPairing.cs)
-// against Godot's own answers (Goldens/Lan/lan.json, make_lan.gd at b0690450), under the golden's protocol number
+// against Godot's own answers (Goldens/Lan/lan.json, make_lan.gd at ead26469), under the golden's protocol number
 // (the Unity game has its own, so a Unity phone and a Godot phone never pair): the constants, what the local match
 // changes of Cloud, the pairing keys, the texts the pairing signs, the room keys, the frames, the host's beacons and a
 // JOIN's question byte for byte, every datagram read_beacon, is_seek and other_seek were given (those of other versions

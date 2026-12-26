@@ -137,6 +137,57 @@ namespace WolfArena.UI.Tests
             Assert.That(view.Dialogs.Modal, Is.Null, "Android back: the list's own X, back to the lobby");
         }
 
+        static bool OnModes(Lobby view) => view.Dialogs.Modal != null && UiLayout.HasMeta(view.Dialogs.Modal, "mode_page");
+
+        static void Way(Lobby view) => view.Dialogs.Modal.Q<UiButton>("ModeWay_rooms").EmitPressed();
+
+        /// <summary>CUSTOM ROOM opened on the mode page: its X and the phone's back lead there again, from the create form over the
+        /// list; opened from the lobby they lead to the lobby.</summary>
+        [Test]
+        public void CustomRoomOpenedFromTheModePageGoesBackThere()
+        {
+            var view = Make();
+            view.Dialogs.SelectMode();
+            Way(view);
+            RoomsScreen s = Shown(view);
+            view.GoBack();
+            Assert.That(OnModes(view), Is.True, "back: the mode page");
+            Way(view);
+            s.Q<UiButton>("RoomsClose").EmitPressed();
+            Assert.That(OnModes(view), Is.True, "its X too");
+            Way(view);
+            s.Q<UiButton>("RoomsCreate").EmitPressed();
+            Assert.That(s.Page, Is.EqualTo("room"));
+            view.GoBack();
+            Assert.That(Shown(view).Page, Is.EqualTo("rooms"), "the form's back is the list");
+            view.GoBack();
+            Assert.That(OnModes(view), Is.True);
+            view.GoBack();
+            Assert.That(view.Dialogs.Modal, Is.Null, "and the lobby");
+            view.OpenFriends("rooms");
+            view.GoBack();
+            Assert.That(view.Dialogs.Modal, Is.Null, "opened from the lobby: the lobby");
+        }
+
+        /// <summary>A question in the page's place (the ENTRY FEE) does not forget where the page was opened.</summary>
+        [Test]
+        public void AQuestionInBetweenKeepsTheWayBackToTheModePage()
+        {
+            var view = Make();
+            CoinsServer();
+            GDict pc = PaidRoom("444444", 20);
+            server.Open.Add(pc);
+            view.Dialogs.SelectMode();
+            Way(view);
+            RoomsScreen s = Shown(view);
+            s.Flow.JoinPaid(pc);
+            Assert.That(view.Dialogs.Modal.Q("FeeHead"), Is.Not.Null, "the coins lane's question");
+            view.GoBack();
+            Assert.That(Shown(view).Page, Is.EqualTo("rooms"), "the list again");
+            view.GoBack();
+            Assert.That(OnModes(view), Is.True);
+        }
+
         [Test]
         public void WithoutTheRelayOrTheServerTheStandInStays()
         {

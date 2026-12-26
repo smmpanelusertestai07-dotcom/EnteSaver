@@ -327,7 +327,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
         {
             var c = (GDict)data["constants"];
             return FighterMotion.Speeds(GV.Float(c["RUN_SPEED"]), GV.Float(c["SPRINT_SPEED"]), GV.Float(c["CROUCH_SPEED"]),
-                GV.Float(c["PRONE_SPEED"]), GV.Float(c["ADS_MULT"]));
+                GV.Float(c["PRONE_SPEED"]), GV.Float(c["ADS_MULT"]), GV.Float(c.Get("WALK_DEFLECT", 0.45)));    // (the older files do not name it)
         }
 
         /// A run of a movement file driven again on `world` from its own first row, as the match server's replay.mjs does it.
@@ -392,7 +392,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             // (played again at these, whatever the game's speeds are by then: SpeedsOf, the server's replay.mjs)
             o["constants"] = new GDict {
                 ["RUN_SPEED"] = FighterMotion.RUN_SPEED, ["SPRINT_SPEED"] = FighterMotion.SPRINT_SPEED, ["CROUCH_SPEED"] = FighterMotion.CROUCH_SPEED,
-                ["PRONE_SPEED"] = FighterMotion.PRONE_SPEED, ["ADS_MULT"] = FighterMotion.ADS_MULT,
+                ["PRONE_SPEED"] = FighterMotion.PRONE_SPEED, ["ADS_MULT"] = FighterMotion.ADS_MULT, ["WALK_DEFLECT"] = FighterMotion.WALK_DEFLECT,
             };
             var columns = new List<object>();
             columns.AddRange(COLUMNS);

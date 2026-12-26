@@ -175,6 +175,8 @@ namespace WolfArena.UI
 
             internal Picture(string path) => this.path = path;
 
+            internal bool IsLoaded => texture != null;
+
             /// <summary>The picture for the scene that is up now; null when there is none. Allocates nothing once it is loaded.</summary>
             public Texture2D Get()
             {
@@ -198,6 +200,15 @@ namespace WolfArena.UI
                 return t != null ? t : null;   // Unity's missing object is null here, as Godot's
             }
 
+            /// <summary>Lets go of the picture and frees its memory at once (Unload).</summary>
+            internal bool Free()
+            {
+                Texture2D t = texture;
+                if (!Forget(true)) return false;
+                Resources.UnloadAsset(t);
+                return true;
+            }
+
             /// <summary>Lets go of a picture that the scene that is up has not asked for, or (`its` too) of any; false when there is none.</summary>
             internal bool Forget(bool its)
             {
@@ -207,6 +218,13 @@ namespace WolfArena.UI
                 return true;
             }
         }
+
+        /// <summary>A large picture that is not shown any more leaves memory now, without a sweep over everything; asked for again it is
+        /// loaded again. One that still stands on the screen comes back by itself at its next draw. False: it was not in memory.</summary>
+        public static bool Unload(string path) => path != null && pictures.TryGetValue(path, out var p) && p.Free();
+
+        /// <summary>Whether a picture is in memory (tests).</summary>
+        public static bool Holds(string path) => path != null && pictures.TryGetValue(path, out var p) && p.IsLoaded;
 
         /// <summary>Another scene is up (PhoneHost.EnterScene): a picture is its own once it has asked for it.</summary>
         public static void NewScene() => scenes++;

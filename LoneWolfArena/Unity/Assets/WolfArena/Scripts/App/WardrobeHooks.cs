@@ -96,7 +96,7 @@ namespace WolfArena.App
         public void SetPoseChoice(string clip)
         {
             if (Stage.Hero is CharacterModel m && m != null)
-                m.PoseChoice = clip;
+                m.PoseChoice = LobbyStage.PoseIn(clip, m.Bundle);
         }
 
         /// <summary>model.play_lobby(cheer).</summary>
@@ -176,6 +176,21 @@ namespace WolfArena.App
         // and goes and a head turned aside goes back to the front (1/s)
         const double BOW_CHEST = 0.12, BOW_NECK = 0.2, BOW_HEAD = 0.36, HEAD_EASE = 6.0;
         double bow, bowTo;
+
+        // EQUIP: one short nod, so long (s) and so deep (a share of the bow)
+        const double NOD_S = 0.45, NOD = 0.55;
+        double nod = -1.0;                  // since it began (s), below 0: none
+
+        /// <summary>He nods once and the plate under him gets brighter for a moment (LobbyStage.BrightenPlate).</summary>
+        public void Confirm()
+        {
+            if (!(Stage.Hero is CharacterModel m) || m == null)
+                return;
+            nod = 0.0;
+            if (bends != m)
+                Follow(m);
+            Stage.BrightenPlate();
+        }
         CharacterModel bends;
         Transform chest, neck, head;
 
@@ -186,7 +201,8 @@ namespace WolfArena.App
         /// clips' EndLobby leaves it to the model's owner).</summary>
         public void Step(double delta)
         {
-            Stage.StepInMatch(delta);
+            if (nod >= 0.0 && (nod += delta) > NOD_S)
+                nod = -1.0;
             if (!(Stage.Hero is CharacterModel m) || m == null || m.Playback.InLobby)
                 return;
             double part = 1.0 - System.Math.Exp(-HEAD_EASE * delta);
@@ -218,29 +234,29 @@ namespace WolfArena.App
 
         void Bend()
         {
-            if (bow == 0.0 || bends == null)
+            double down = nod < 0.0 ? bow : System.Math.Max(bow, NOD * System.Math.Sin(System.Math.PI * nod / NOD_S));
+            if (down == 0.0 || bends == null)
                 return;
             Vector3 across = bends.transform.right;
-            Down(chest, BOW_CHEST, across);
-            Down(neck, BOW_NECK, across);
-            Down(head, BOW_HEAD, across);
+            Down(chest, BOW_CHEST * down, across);
+            Down(neck, BOW_NECK * down, across);
+            Down(head, BOW_HEAD * down, across);
         }
 
         void Down(Transform bone, double rad, Vector3 across)
         {
             if (bone != null)
-                bone.rotation = Quaternion.AngleAxis((float)(rad * bow) * Mathf.Rad2Deg, across) * bone.rotation;
+                bone.rotation = Quaternion.AngleAxis((float)rad * Mathf.Rad2Deg, across) * bone.rotation;
         }
 
-        /// <summary>lobby._move_camera(_ward_view()) or (_main_view()).</summary>
+        /// <summary>lobby._move_camera(_ward_view()) or (_main_view()); not as Godot, on the way home he turns to the front again.</summary>
         public void MoveCamera(bool wardrobe)
         {
             Stage.MoveCloser(false);
             Stage.MoveCamera(wardrobe);
+            if (!wardrobe)
+                Stage.TurnToFront();
         }
-
-        /// <summary>He turns round once in a dark hall (LobbyStage.InMatch.cs).</summary>
-        public void ShowInMatch(bool on) => Stage.ShowInMatch(on);
 
         /// <summary>WARDROBE's closer view (LobbyStage.Closer.cs).</summary>
         public void MoveCloser(bool closer) => Stage.MoveCloser(closer);

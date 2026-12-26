@@ -30,6 +30,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -1246,7 +1247,8 @@ namespace WolfArena.App.Tests
 
         // a DUO seated in its room whose socket is still being made, attached with the app's fonts and the game's own HUD, hidden
         // and shown as the app does it (SmalluiHooks.Install); the capsules are the bodies
-        void OnACoveredJoin(Action<OnlineMatch, OnlineArenaView, OnlineScreens, WolfArena.UI.Hud.HUD> check)
+        // (`before`: with the match known, before its scene opens)
+        void OnACoveredJoin(Action<OnlineMatch, OnlineArenaView, OnlineScreens, WolfArena.UI.Hud.HUD> check, Action before = null)
         {
             var fonts = new UiFonts();
             Services.Register<IUiFonts>(fonts);
@@ -1256,6 +1258,7 @@ namespace WolfArena.App.Tests
             PauseMenu.HudShown = h => ((WolfArena.UI.Hud.HUD)h).Visible;
             OnlineFighters.NewModel = null;
             game.TeamMatch = DuoMatch.Duplicate();
+            before?.Invoke();
             WolfArena.UI.Hud.HUD real = null;
             NetarenaHooks.NewHud = t => real = WolfArena.UI.Hud.HUD.Create(t, new ScriptedTouchSource(), false);
             var go = new GameObject("Online match (cover test)");
@@ -1315,52 +1318,80 @@ namespace WolfArena.App.Tests
                 Assert.That(cover.pickingMode, Is.EqualTo(PickingMode.Position), "it takes every tap");
                 Assert.That(((UiColorRect)cover).Color.a, Is.EqualTo(1f), "nothing of the match through it");
                 Assert.That(((UiColorRect)cover).Color.grayscale, Is.LessThan(0.1f), "dark");
-                Assert.That(cover.Q<Label>(OnlineScreens.COVER_WORDS).text, Is.EqualTo("LOADING..."));
+                Assert.That(cover.Q<Label>("ProgressStatus").text, Is.EqualTo("LOADING"));
+                Assert.That(cover.Q("TeachTitle").Q<Label>().text, Is.EqualTo(Loading.TOPICS["rounds"].title), "no card before it: the first lesson");
+                Label percent = cover.Q<Label>("ProgressPct");
                 Assert.That(real.Visible, Is.False, "the HUD is under it: it draws nothing and takes no finger");
 
                 CoverFrames(m, 20);
+                screens.Process(0.5);
+                Assert.That(percent.text, Is.EqualTo("60%"), "the scene is there");
                 Assert.That(screens.CoverView, Is.SameAs(cover), "the room has said nothing yet");
                 FirstWords(m);
                 Assert.That(real.PickOpen, Is.False, "round 1's gun page waits");
                 CoverFrames(m, 1);
+                screens.Process(0.5);
+                Assert.That(percent.text, Is.EqualTo("85%"), "its words are read");
                 Assert.That(screens.CoverView, Is.SameAs(cover), "the player's body drawn once: not yet");
                 CoverFrames(m, 1);
                 Assert.That(screens.CoverView, Is.Null, "gone by itself");
+                Assert.That(cover.pickingMode, Is.EqualTo(PickingMode.Ignore), "touches are free at once");
+                screens.Process(CoverFade.SECONDS * 0.5);
+                Assert.That(cover.style.opacity.value, Is.EqualTo(0.5f).Within(1e-3f), "its picture fades");
+                screens.Process(CoverFade.SECONDS * 0.6);
                 Assert.That(cover.parent, Is.Null);
                 Assert.That(real.Visible, Is.True, "the HUD with the match");
                 Assert.That(real.PickOpen, Is.True, "and the gun page now");
             });
         }
 
+        /// The page the player saw until the scene changed stands in the match's scene as it was, word for word, over the same picture:
+        /// one loading page, not two.
         [Test]
-        public void TheCoverShowsThePictureOfTheMatchCardUnderTheSameDark()
+        public void TheCoverIsTheMatchCardsPageAndItsPercentGoesOn()
         {
+            Loading card = null;
             OnACoveredJoin((m, arena, screens, real) =>
             {
                 VisualElement cover = screens.CoverView;
-                var host = new VisualElement();
-                var card = Loading.StartMatch(host, new Vector2(1280f, 720f));      // (what the player saw until the scene changed)
-                var picture = cover.Q<UiTextureRect>(OnlineScreens.COVER_ART);
-                Assert.That(picture, Is.Not.Null, "not a bare dark page");
-                Assert.That(picture.Texture, Is.Not.Null);
-                Assert.That(picture.Texture, Is.SameAs(card.Art.Texture), "the card's own copy, made once: nothing is made at the change");
-                Assert.That(picture.StretchMode, Is.EqualTo(card.Art.StretchMode));
-                // the two layers of dark over it are the card's: no jump of its light at the change either
-                int at = card.IndexOf(card.Art), mine = cover.IndexOf(picture);
-                GradientTexture2D theirs = ((UiTextureRect)card[at + 1]).Gradient, here = ((UiTextureRect)cover[mine + 1]).Gradient;
-                Assert.That(here.Offsets, Is.EqualTo(theirs.Offsets));
-                Assert.That(here.Colors, Is.EqualTo(theirs.Colors));
-                Assert.That(((UiColorRect)cover[mine + 2]).Color, Is.EqualTo(((UiColorRect)card[at + 2]).Color));
-                Assert.That(cover[mine + 3].name, Is.EqualTo(OnlineScreens.COVER_WORDS), "LOADING... over them");
-                foreach (VisualElement layer in cover.Children())
-                    Assert.That(layer.pickingMode, Is.EqualTo(PickingMode.Ignore), "the cover itself takes the taps");
+                var page = cover.Q<Loading>();
+                Assert.That(page, Is.Not.Null);
+                Assert.That(cover.Q(OnlineScreens.COVER_WORDS), Is.Null, "no second LOADING...");
+                Assert.That(Words(page), Is.EqualTo(Words(card)), "the lesson, the tip, the match, the percent");
+                Assert.That(Kinds(page), Is.EqualTo(Kinds(card)), "and nothing else on it");
+                Assert.That(page.Art != null && page.Art.Texture != null, Is.True, "not a bare dark page");
+                Assert.That(page.Art.Texture, Is.SameAs(card.Art.Texture), "the card's own copy, made once: nothing is made at the change");
+                int was = Percent(page);
+                Assert.That(was, Is.InRange(50, 60), "the card's part of the way");
+                screens.Process(0.016);
+                Assert.That(Percent(page), Is.InRange(was, 60), "on from there");
 
                 FirstWords(m);
-                CoverFrames(m, 2);
+                int most = 0;
+                for (int i = 0; i < 2 && screens.CoverView != null; i++)
+                {
+                    CoverFrames(m, 1);
+                    screens.Process(0.1);
+                    Assert.That(Percent(page), Is.GreaterThanOrEqualTo(Math.Max(most, was)), "never back");
+                    most = Percent(page);
+                }
+                Assert.That(most, Is.InRange(61, 95));
                 Assert.That(screens.CoverView, Is.Null);
+                screens.Process(CoverFade.SECONDS);
                 Assert.That(cover.parent, Is.Null, "gone with the cover");
+            }, () =>
+            {
+                card = Loading.StartMatch(new VisualElement(), new Vector2(1280f, 720f));
+                for (int i = 0; i < 70; i++)
+                    card.Process(1.0 / 60.0);
             });
         }
+
+        static List<string> Words(VisualElement page) => page.Query<Label>().ToList().ConvertAll(l => l.name + ": " + l.text);
+
+        static List<string> Kinds(VisualElement page) => page.Query<VisualElement>().ToList().ConvertAll(e => e.GetType().Name + " " + e.name);
+
+        static int Percent(Loading page) => int.Parse(page.Pct.text.TrimEnd('%'), CultureInfo.InvariantCulture);
 
         [Test]
         public void ThePauseMenuNeverOpensUnderTheCoverAndTheHudIsThereAfterIt()
@@ -1436,7 +1467,7 @@ namespace WolfArena.App.Tests
                 for (int i = 0; i < 25; i++)
                     screens.Process(0.1);
                 Assert.That(cover.Q<Label>("SearchTimer").text, Is.EqualTo("0:02"), "it counts");
-                Assert.That(cover.Q<Label>("SearchLine").text, Does.StartWith("ESTIMATED"), "as in the lobby");
+                Assert.That(cover.Q<Label>("SearchLine").text, Is.EqualTo(LobbyRules.SEARCHING), "as in the lobby");
                 m.GetComponent<OnlineCurtain>().Step(60);
                 Assert.That(screens.CoverView, Is.SameAs(cover), "as long as the search goes on");
 

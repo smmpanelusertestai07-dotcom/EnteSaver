@@ -75,6 +75,7 @@ namespace WolfArena.Game
         {
             base.ResetTeam();
             victoryCam = false;
+            win.Drop();
             Spectating = null;
             if (Rig != null)
                 Rig.ForgetWatched();

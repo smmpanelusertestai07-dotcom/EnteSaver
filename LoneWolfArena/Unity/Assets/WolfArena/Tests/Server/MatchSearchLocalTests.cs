@@ -28,7 +28,7 @@ namespace WolfArena.Server.Tests
 {
     public class MatchSearchLocalTests
     {
-        const int Proto = 1, Numbers = 3;             // MatchProtocol.Proto and Numbers (Net.Protocol's: not referenced here)
+        const int Proto = 1, Numbers = 4;             // MatchProtocol.Proto and Numbers (Net.Protocol's: not referenced here)
         const double WaitS = 20.0;
 
         Process stack;

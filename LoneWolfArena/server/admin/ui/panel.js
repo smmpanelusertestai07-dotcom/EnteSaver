@@ -2640,10 +2640,14 @@
   const CUP_KIND = { league: 'League', knockout: 'Knock-out' };
   const CUP_WHY = { few: 'too few players', nobody: 'nobody played', broken: 'our own fault: matches could not be played', admin: 'by an admin' };
   const CUP_ST = { in: 'in', wait: 'waiting list', left: 'left', out: 'taken out' };
-  const CUP_LEFT = { self: 'left by himself', late: 'did not check in', full: 'no place became free', admin: 'taken out by an admin', ban: 'banned' };
-  const CUP_END = { played: '', late: 'the other one came too late', nobody: 'nobody came', out: 'the other one was taken out', broken: 'our own fault' };
+  const CUP_LEFT = { self: 'left by himself', late: 'did not check in', full: 'no place became free', admin: 'taken out by an admin', ban: 'banned', team: 'the team has not its four' };
+  const CUP_END = { played: '', late: 'the other one came too late', nobody: 'nobody came', out: 'the other one was taken out', broken: 'our own fault', empty: 'nobody came into the room' };
   const CUP_AWARD = [['', 'FOR HONOUR', 'The first place of the cup, nothing more']];   // (src/cups.js AWARDS: only what the game can show)
   const CUP_ENTRY = [['0', 'FREE'], ['10', '10'], ['20', '20'], ['50', '50']];
+  // A cup of teams (team 4): its places, its least and its players are teams.
+  const cupSides = (c) => (c.team > 1 ? '4 AGAINST 4' : '1 AGAINST 1');
+  const cupHeads = (c) => (c.team > 1 ? 'TEAMS' : 'PLAYERS');
+  const cupMany = (c, n) => (c.team > 1 ? plural(n, 'team', 'teams') : plural(n, 'player', 'players'));
   const CUP_TABS = [['live', 'COMING AND RUNNING'], ['over', 'OVER']];
   const cupHref = (cid) => `#/cup/${encodeURIComponent(cid)}`;
   const cupAward = (c) => (CUP_AWARD.find(([k]) => k === c.award) || CUP_AWARD[0])[1];
@@ -2667,7 +2671,7 @@
     const first = await api('GET', 'cups', { view: v });
     if (!view.live()) return;
     if (!first.tables) {
-      view.show(emptyBox('cup', 'NOT READY YET', 'Apply the migrations 0026 and 0027 first: they make the tables of the cups.'));
+      view.show(emptyBox('cup', 'NOT READY YET', 'Apply the migrations 0026, 0027 and 0028 first: they make the tables of the cups.'));
       return;
     }
     const [list, more] = pager({
@@ -2694,7 +2698,7 @@
         ),
       ),
       h('p.lede', { text: 'Sign-up, check-in, matches, places and prizes go by themselves. All times are India time.' }),
-      h('div.btns', null, button('NEW CUP', 'plus', 'btn-primary', () => cupSheet({ name: 'EVENING CUP', kind: 'league', entry: 0, least: 4, most: 24, house: first.house }))),
+      h('div.btns', null, button('NEW CUP', 'plus', 'btn-primary', () => cupSheet({ name: 'EVENING CUP', kind: 'league', entry: 0, least: 4, most: 24, house: first.house, teams: first.teams }))),
       list,
       more,
     ));
@@ -2705,12 +2709,13 @@
       'div.room',
       null,
       h('div.room-top', null, h('a.name', { href: cupHref(c.cid), text: c.name }), cupBadge(c), c.holds ? badge('PRIZE HELD', 'warm') : null),
-      h('div.room-nums', null, fig('START', when(c.start)), fig('PLAYERS', `${num(c.n)} of ${num(c.most)}`), fig('ENTRY', c.entry ? money(c.entry, 'deposit') : 'FREE')),
+      h('div.room-nums', null, fig('START', when(c.start)), fig(cupHeads(c), `${num(c.n)} of ${num(c.most)}`), fig('ENTRY', c.entry ? money(c.entry, 'deposit') : 'FREE')),
       c.m_in ? h('div.room-nums', null, fig('MONEY IN', num(c.m_in)), fig('WENT BACK', num(c.m_back)), fig('PRIZES PAID', num(c.m_prize)), fig("THE GAME'S PART", num(c.m_house)), fig('HELD NOW', num(c.held))) : null,
       h(
         'div.meta',
         null,
         CUP_KIND[c.kind] || c.kind,
+        h('span.dotsep', { text: cupSides(c) }),
         h('span.dotsep', { text: `least ${num(c.least)}` }),
         c.waiting ? h('span.dotsep', { text: `${num(c.waiting)} waiting` }) : null,
         c.why ? h('span.dotsep', { text: CUP_WHY[c.why] || c.why }) : null,
@@ -2719,7 +2724,7 @@
     );
   }
 
-  // A new cup, filled with `c` (REPEAT: last week's, a week later).
+  // A new cup, filled with `c` (REPEAT: last week's, a week later, with its sides). c.teams: the owner's switch for cups of 4 against 4.
   function cupSheet(c) {
     const now = Date.now();
     const evening = istOf(dayOf(now), '20:00');
@@ -2732,6 +2737,8 @@
     const most = numInput({ value: String(c.most) });
     const house = numInput({ value: String(c.house) });
     const kind = choice('KIND', [['league', 'LEAGUE', 'From the start to its end: four matches each, the table decides'], ['knockout', 'KNOCK-OUT', '4, 8 or 16 places: who loses is out']], c.kind);
+    const side = choice('SIDES', [['1', '1 AGAINST 1', 'Everybody plays for himself'], ['4', '4 AGAINST 4', 'Teams of four friends; each of the four pays the entry']], String(c.team || 1));
+    const four = () => (c.teams ? side.value === '4' : c.team > 1);
     const entry = choice('ENTRY', CUP_ENTRY.map(([k, t]) => [k, t]), String(c.entry));
     const award = choice('THE WINNER OF A FREE CUP GETS', CUP_AWARD, CUP_AWARD.some(([k]) => k === c.award) ? c.award : '');
     const f = {
@@ -2739,8 +2746,8 @@
       start: field('DAY', day),
       from: field('START', from, { hint: 'India time. Check-in is from 15 to 5 minutes before.' }),
       ends: field('END', to, { hint: 'No new match begins after it.' }),
-      least: field('LEAST PLAYERS', least, { hint: 'Fewer at the start: the cup is called off, every entry goes back.' }),
-      most: field('PLACES', most),
+      least: field('LEAST', least, { hint: 'Fewer at the start: the cup is called off, every entry goes back.' }),
+      most: field('PLACES', most, c.teams ? { hint: 'For players, or for teams of four.' } : undefined),
       house: field("THE GAME'S PART", house, { hint: '% of the entries. 0: all of it goes to the players.' }),
     };
     const show = () => {
@@ -2753,7 +2760,7 @@
     changeSheet({
       title: c.start ? 'REPEAT THIS CUP' : 'NEW CUP',
       key: 'cup_make',
-      fields: [f.name, kind.el, f.start, f.from, f.ends, entry.el, award.el, f.least, f.most, f.house],
+      fields: [f.name, c.teams ? side.el : null, kind.el, f.start, f.from, f.ends, entry.el, award.el, f.least, f.most, f.house],
       submit: 'REVIEW',
       check() {
         const at = istOf(day.value, from.value);
@@ -2771,7 +2778,8 @@
         };
         const p = {
           name: name.value.trim(), kind: kind.value, start: at, ends, entry: Number(entry.value),
-          house: entry.value === '0' ? c.house : whole(house, 0, 30, f.house), least: whole(least, 2, 64, f.least), most: whole(most, 2, 64, f.most),
+          house: entry.value === '0' ? c.house : whole(house, 0, 30, f.house), team: four() ? 4 : 1,
+          least: whole(least, 2, 64, f.least), most: whole(most, 2, four() ? 16 : 64, f.most),
           award: entry.value === '0' ? award.value : '',
         };
         if (!p.name) throw new Problem('Write the name.', f.name);
@@ -2783,10 +2791,11 @@
           review: [
             kv([
               ['NAME', p.name],
+              ['SIDES', cupSides(p)],
               ['KIND', CUP_KIND[p.kind]],
               ['TIME', cupTime(p)],
               ['ENTRY', p.entry ? num(p.entry) : 'FREE'],
-              ['PLAYERS', `${num(p.least)} to ${num(p.most)}`],
+              [cupHeads(p), `${num(p.least)} to ${num(p.most)}`],
               p.entry ? ["THE GAME'S PART", `${num(p.house)} %`] : ['THE WINNER GETS', cupAward(p)],
             ].filter(Boolean)),
             h('p.help', { text: 'Players can sign up at once. The rest goes by itself.' }),
@@ -2864,10 +2873,12 @@
         call: 'cups/off', title: 'CALL OFF WITH EVERYTHING BACK', danger: true, yes: 'YES, CALL IT OFF', said: 'Called off.',
         top: [paid ? `${num(d.book.held)} COINS and DIAMONDS go back to ${plural(heldN, 'player', 'players')}, each to where it came from.` : 'A free cup: nothing was paid.', 'The cup ends at once. It cannot be opened again.'],
       });
+    const teamOut = c.state === 'open' ? `${paid ? 'The entry goes back. ' : ''}The other three stay, and have a place again once they are four.`
+      : c.state === 'set' ? `The whole team leaves${paid ? ', and every entry of it goes back' : ''}.` : `${paid ? 'The entries stay in. ' : ''}The whole team is out: the other teams go on and move up.`;
     const out = (p) =>
       cupChange(d, {
         call: 'cups/out', pid: p.pid, title: 'TAKE OUT', danger: true, yes: 'YES, TAKE OUT', said: `${p.name} is out.`,
-        top: [h('p', null, h('b', { text: p.name }), ' is out of this cup for good.'), c.state === 'open' || c.state === 'set' ? (paid ? 'The entry goes back.' : 'The first of the waiting list has the place.') : `${paid ? 'The entry stays in. ' : ''}The other players go on without this one and move up.`],
+        top: [h('p', null, h('b', { text: p.name }), ' is out of this cup for good.'), c.team > 1 ? teamOut : c.state === 'open' || c.state === 'set' ? (paid ? 'The entry goes back.' : 'The first of the waiting list has the place.') : `${paid ? 'The entry stays in. ' : ''}The other players go on without this one and move up.`],
       });
     const hold = (p) =>
       cupChange(d, {
@@ -2902,7 +2913,7 @@
         h('span', null, who(p.pid, p.name)),
         h('span.cell-r', null, p.hold && live ? badge('HELD', 'warm') : null, p.banned ? badge('BANNED', 'bad') : null),
         h('span.meta', {
-          text: [p.why ? CUP_LEFT[p.why] || p.why : CUP_ST[p.st] || p.st, p.st === 'in' && !c.began ? (p.checked ? 'checked in' : 'not checked in') : '', placeText(p), p.amt ? `entry ${num(p.amt)}${p.win_amt ? ` (${num(p.win_amt)} from DIAMONDS)` : ''}${p.held ? '' : p.st === 'left' || c.state === 'off' ? ', given back' : ''}` : '']
+          text: [p.team ? `team of ${p.team}` : '', p.why ? CUP_LEFT[p.why] || p.why : CUP_ST[p.st] || p.st, p.st === 'in' && !c.began ? (p.checked ? 'checked in' : 'not checked in') : '', placeText(p), p.amt ? `entry ${num(p.amt)}${p.win_amt ? ` (${num(p.win_amt)} from DIAMONDS)` : ''}${p.held ? '' : p.st === 'left' || c.state === 'off' ? ', given back' : ''}` : '']
             .filter(Boolean)
             .join(' · '),
         }),
@@ -2928,11 +2939,12 @@
         'cup',
         h('div', null, cupBadge(c)),
         kv([
+          ['SIDES', cupSides(c)],
           ['KIND', CUP_KIND[c.kind] || c.kind],
           ['TIME', cupTime(c)],
           ['ENTRY', paid ? num(c.entry) : 'FREE'],
           paid ? null : ['THE WINNER GETS', cupAward(c)],
-          ['PLAYERS', `${num(c.n)} of ${num(c.most)}, at least ${num(c.least)}${c.waiting ? `, ${num(c.waiting)} waiting` : ''}`],
+          [cupHeads(c), `${num(c.n)} of ${num(c.most)}, at least ${num(c.least)}${c.waiting ? `, ${num(c.waiting)} waiting` : ''}`],
           ['CHECK-IN', `${timeOf(c.check)} to ${timeOf(c.close)}`],
           c.why ? ['WHY', CUP_WHY[c.why] || c.why] : null,
           c.ended ? ['ENDED', when(c.ended)] : null,
@@ -2966,8 +2978,8 @@
               ["THE GAME'S PART", num(d.book.house)],
               ['DIFFERENCE', d.book.off === 0 ? '0' : badge(signed(d.book.off), 'bad')],
             ]),
-            d.pay ? h('p.help', { text: `Pays with ${plural(d.pay.now.players, 'player', 'players')}: ${pays(d.pay.now)}` }) : null,
-            d.pay && d.pay.full.players !== d.pay.now.players ? h('p.help', { text: `Pays when full, ${num(d.pay.full.players)}: ${pays(d.pay.full)}` }) : null,
+            d.pay ? h('p.help', { text: `Pays with ${cupMany(c, d.pay.now.players)}: ${pays(d.pay.now)}${c.team > 1 ? ', to each of the four' : ''}` }) : null,
+            d.pay && d.pay.full.players !== d.pay.now.players ? h('p.help', { text: `Pays when full, ${cupMany(c, d.pay.full.players)}: ${pays(d.pay.full)}${c.team > 1 ? ', to each of the four' : ''}` }) : null,
           )
         : null,
       d.table
@@ -3398,7 +3410,7 @@
 
   // ---------------------------------------------------------------- SETTINGS
   const GROUPS = [
-    ['THE GAME', ['maintenance', 'notice', 'features', 'match_open', 'match_host', 'match_friends_only', 'paid_same_app', 'match_integrity_refuse']],
+    ['THE GAME', ['maintenance', 'notice', 'features', 'match_open', 'bay_open', 'match_host', 'match_friends_only', 'paid_same_app', 'match_integrity_refuse']],
     ['MONEY', ['packs', 'fees', 'paid_sizes', 'paid_rooms_day_max', 'withdraw_amounts', 'withdraw_min_bought', 'gift_amounts', 'gift_daily_max', 'signup_bonus']],
     ['GIFT RULES', ['gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max']],
     ['MONEY SAFETY', ['withdraw_restore_wait_h', 'paid_restore_wait_h', 'recovery_keyed']],
@@ -3406,7 +3418,7 @@
     ['PLAYERS AND UPDATES', ['max_accounts', 'min_version_code', 'update_url']],
     ['CHAT', ['chat_keep_h']],
     ['THE RELAY', ['relay_exact_subs', 'relay_replay_check', 'relay_signed_door']],
-    ['CUPS', ['cups', 'cups_paid', 'cup_house']],
+    ['CUPS', ['cups', 'cups_paid', 'cups_teams', 'cup_house', 'calendar', 'calendar_skip']],
     ['SUPPORT', ['support']],
     ['INBOX', ['notes']],
     ['ONLINE MATCHES ON CLOUDFLARE', ['room_pass', 'net_stats', 'paid_rtt_cap_ms']],
@@ -3602,6 +3614,12 @@
       what: 'Also cups with an entry of 10, 20 or 50. Off: only free cups take players.',
       old: 'PAID ROOMS, 18+ and the least version for paid rooms count for these cups too.',
     },
+    cups_teams: {
+      title: 'CUPS OF 4 AGAINST 4',
+      type: 'flag',
+      what: 'NEW CUP on the page CUPS can also make cups for teams of four friends.',
+      old: 'An older app shows such a cup as one of single players: turn it on once the new app is out.',
+    },
     cup_house: {
       title: 'THE GAME\'S PART OF A CUP',
       type: 'int',
@@ -3610,6 +3628,20 @@
       unit: '%',
       zero: 'all of it goes to the players',
       what: 'How much of the entries a new cup keeps. The rest is prizes. A cup that exists keeps its own number.',
+      old: SERVER_SIDE,
+    },
+    calendar: {
+      title: 'A FREE CUP EVERY EVENING',
+      type: 'flag',
+      what: 'The server makes them three days ahead: 10 PM, on Sunday 9 PM. Call one off on the page CUPS.',
+      old: 'CUPS IN THE GAME must be on too. Off: no new one is made; those that are there stay.',
+    },
+    calendar_skip: {
+      title: 'EVENINGS WITHOUT A CUP',
+      type: 'text',
+      max: 380,
+      what: 'Days on which no cup is made by itself, such as 2026-12-31. A cup already there stays.',
+      empty: 'Empty: every evening',
       old: SERVER_SIDE,
     },
     support: {
@@ -3635,6 +3667,12 @@
       type: 'flag',
       what: 'OFF: no new match in the new game, free or paid: NOT AVAILABLE RIGHT NOW. Running ones go on.',
       old: 'The Godot versions play phone to phone: nothing changes for them.',
+    },
+    bay_open: {
+      title: 'MONSOON BAY ONLINE',
+      type: 'flag',
+      what: 'MONSOON BAY looks for real players first and offers the match against bots after 20 seconds.',
+      old: 'Turn on only once our own match server has the map open (MATCH_MAPS with 3). Off: bots at once.',
     },
     match_friends_only: {
       title: 'FRIENDS ONLY IN MATCHMAKING',

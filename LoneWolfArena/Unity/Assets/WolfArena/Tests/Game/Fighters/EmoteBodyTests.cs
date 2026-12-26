@@ -151,7 +151,7 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
-        public void TheHitZonesNeverSeeIt([Values(Emotes.Dhol, Emotes.RainDance, Emotes.Champion, Emotes.Laugh)] int e)
+        public void TheHitZonesNeverSeeIt([Values(Emotes.Dhol, Emotes.RainDance, Emotes.Champion, Emotes.Laugh, Emotes.Sixer, Emotes.TaalThok)] int e)
         {
             // (Posed: where the fighter puts his hit zones on the bones)
             string[] bones = { "head", "spine_03", "pelvis", "hand_l", "hand_r", "calf_l", "calf_r", "foot_l", "foot_r" };

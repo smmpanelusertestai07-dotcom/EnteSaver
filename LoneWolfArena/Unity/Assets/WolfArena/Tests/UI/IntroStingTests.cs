@@ -48,6 +48,7 @@ namespace WolfArena.UI.Tests
             Loading.HoldForTest = false;
             UiKit.MarginsForTest = new Vector2(-1f, -1f);
             IntroSting.AutomatedRun = true;      // an automated run: the mark only where a test shows it
+            Loading.StudioMark = true;           // (Godot's start: the app's own has no mark, LoadingTests)
             IntroSting.ShowForTest = false;
             CarryOver.ResetForTests();          // no save this run could not read (a notice is not this test's)
             CarryOverNotice.ResetForTests();
@@ -57,6 +58,7 @@ namespace WolfArena.UI.Tests
         public void DropTheServices()
         {
             Loading.HoldForTest = false;
+            Loading.StudioMark = false;
             IntroSting.AutomatedRun = false;
             IntroSting.ShowForTest = false;
             Loading.ResetMarksForTests();
@@ -664,7 +666,7 @@ namespace WolfArena.UI.Tests
             for (int i = 0; i < 180; i++)
                 Frame(ld, loads, ++k);
             Assert.That(ld.Done, Is.True, "the boot screen ran on (_boot_tour: LoadingTests)");
-            Assert.That(ld.Text.text, Is.EqualTo(Loading.LAST_STATUS));
+            Assert.That(ld.Text.text, Is.EqualTo(Loading.PctText(ld.Stand)));
             Assert.That(ld.Leaving, Is.False, "held for the tour");
             Assert.That(flow.Calls, Is.Empty);
         }

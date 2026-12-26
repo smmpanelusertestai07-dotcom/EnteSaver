@@ -39,7 +39,8 @@ namespace WolfArena.UI.Hud
 
         readonly IPlayerControls p;
         readonly IKitView kit;
-        readonly IHudFighterView body;
+        // (asked for each time: online the room gives the player his body after the HUD is bound, and a new one after a comeback)
+        IHudFighterView body => p as IHudFighterView ?? SafeFighter(p) as IHudFighterView;
         readonly IHudPlayerView view;
         readonly Player concrete;
         ulong missing;
@@ -48,7 +49,6 @@ namespace WolfArena.UI.Hud
         {
             p = controls ?? throw new ArgumentNullException(nameof(controls));
             kit = controls as IKitView;
-            body = controls as IHudFighterView ?? SafeFighter(controls) as IHudFighterView;
             view = controls as IHudPlayerView;
             concrete = controls as Player;
         }
@@ -238,6 +238,8 @@ namespace WolfArena.UI.Hud
         public bool Healing => Read(M.Healing, c => c.Healing, false);
         public float HealProgress() => Read(M.HealProgress, c => c.HealProgress(), 0f);
         public int Medkits => Read(M.Medkits, c => c.Medkits, 0);
+        /// He stands in the water: no med kit is begun there.
+        public bool InFlood => view != null && view.InFlood;
         public int Shields => Read(M.Shields, c => c.Shields, 0);
         public int Grenades => Read(M.Grenades, c => c.Grenades, 0);
         public string ReadyItem => Read(M.ReadyItem, c => c.ReadyItem, "") ?? "";
@@ -345,6 +347,10 @@ namespace WolfArena.UI.Hud
 
         /// hp_max (Fighter.MAX_HP while the player does not tell).
         public float HpMax => body != null ? ReadOf(M.HpMax, body, b => b.HpMax, MAX_HP) : MAX_HP;
+
+        /// His feet are off the floor, and how fast he goes up (m/s): a jump, a step off an edge.
+        public bool InAir => body?.InAir ?? false;
+        public float Rise => body?.Velocity.y ?? 0f;
 
         /// heal_left (0 while the player does not tell).
         public float HealLeft => body != null ? ReadOf(M.HealLeft, body, b => b.HealLeft, 0f) : 0f;

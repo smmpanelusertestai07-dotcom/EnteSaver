@@ -128,6 +128,84 @@ namespace WolfArena.UI.Tests
             Assert.That(Px(s[0].style.left), Is.EqualTo(-12f), "the shades as before");
         }
 
+        /// The hall behind the hero and behind page 2's table goes under the cutout as the shades do: no strip of the match beside it. The hero
+        /// stays in the middle of what the page's words stand in.
+        [Test]
+        public void TheHallReachesUnderTheCutoutOnBothPages()
+        {
+            ResultsScreen.HeroFactory = () => new ModelHeroView();
+            var s = Shown(Result(true));
+            UiKit.MarginsForTest = new Vector2(64f, 12f);
+            s.ApplyCutout();
+            foreach (string node in new[] { "HeroBackdrop", HeroPlace.NODE, HeroPlace.VEIL, "TablePlace", "TableInk" })
+            {
+                Assert.That(s.Find(node), Is.Not.Null, node);
+                Assert.That((Px(s.Find(node).style.left), Px(s.Find(node).style.right)), Is.EqualTo((-64f, -12f)), node);
+            }
+            Assert.That(Px(s.Find(HeroPlace.CORNER).style.left), Is.EqualTo(-64f), "the dark corner begins at the screen's own");
+            Assert.That(s.Find(HeroPlace.GROUND).style.overflow.keyword == StyleKeyword.Null || s.Find(HeroPlace.GROUND).style.overflow.value == Overflow.Visible, Is.True,
+                "nothing cuts it off there");
+            foreach (string node in new[] { "HeroStage", HeroPlace.GROUND })
+                Assert.That((Px(s.Find(node).style.left), Px(s.Find(node).style.right)), Is.EqualTo((0f, 0f)), node);
+        }
+
+        /// Page 2's table lies on the hall of page 1, under ink, not on the match behind the page.
+        [TestCase(true, ResultsScreen.TABLE_INK_WIN)]
+        [TestCase(false, ResultsScreen.TABLE_INK)]
+        public void TheTableLiesOnTheHallUnderInk(bool won, float ink)
+        {
+            var s = Shown(Result(won));
+            VisualElement page = s.Find("Page2");
+            Assert.That((page[0].name, page[1].name), Is.EqualTo(("TablePlace", "TableInk")), "behind everything of the page");
+            Assert.That(((UiTextureRect)page[0]).Texture, Is.SameAs(Resources.Load<Texture2D>(HeroPlace.PICTURE)).And.Not.Null, "page 1's own picture: no second one in memory");
+            Color c = ((UiColorRect)page[1]).Color;
+            Assert.That((c.r, c.g, c.b, c.a), Is.EqualTo((UiKit.INK.r, UiKit.INK.g, UiKit.INK.b, ink)));
+            Assert.That((page[0].pickingMode, page[1].pickingMode), Is.EqualTo((PickingMode.Ignore, PickingMode.Ignore)));
+            foreach (string side in new[] { "SideHead_0", "SideHead_1" })
+                Assert.That(((StyleBoxFlat)((UiPanel)s.Find(side)).Panel).BgColor.a, Is.EqualTo(1f), side + ": nothing shines through a side's name");
+        }
+
+        /// The two rounds hang at each side of the match's word, level with its letters, whatever the word: clear of it, of the match's own
+        /// lines and of the medal. What a page has to explain stands right under the word's line, over the heads of the team.
+        [Test]
+        public void TheRoundsHangBesideTheWordWhateverItIs([Values("victory", "defeat", "draw", "invalid")] string kind, [Values(1280, 1600)] int width)
+        {
+            using var window = new GodotWindow(fonts, width, 720);
+            GDict r = Result(kind == "victory");
+            r["draw"] = kind == "draw";
+            r["invalid"] = kind == "invalid";
+            r["opponent_left"] = kind == "victory";
+            r["mode"] = "TRAINING GROUND \u00B7 SQUAD";
+            r["enemy"] = "WWWWWWWWWWWWWWWW";
+            var s = new ResultsScreen { Scoreboard = () => null };
+            s.Setup(r, null, new Vector2(width, 720f));
+            window.Show(s);
+            s.ShowTheEnd();
+            for (int i = 0; i < 3; i++)
+                window.LayOut();
+            Assert.That(s.Kind, Is.EqualTo(kind));
+            var title = s.Q<Label>("Title");
+            float word = title.MeasureTextSize(title.text, float.NaN, VisualElement.MeasureMode.Undefined, float.NaN, VisualElement.MeasureMode.Undefined).x;
+            float half = word * 0.5f + 11f + 11f;                   // (its outline, and how far its slant leans over)
+            Rect blue = s.Q("PageTile_0").worldBound, orange = s.Q("PageTile_1").worldBound, at = title.worldBound;
+            TestContext.WriteLine(kind + " at " + width + ": the word " + word.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " wide, the tiles at " + blue + " and " + orange);
+            Assert.That(blue.xMax, Is.LessThan(width * 0.5f - half), "the own rounds left of it");
+            Assert.That(orange.xMin, Is.GreaterThan(width * 0.5f + half), "the other's right of it");
+            Assert.That(width * 0.5f - blue.xMax, Is.EqualTo(orange.xMin - width * 0.5f).Within(1f), "as far as the own ones");
+            foreach (Rect tile in new[] { blue, orange })
+            {
+                Assert.That((tile.width, tile.height), Is.EqualTo((ResultsScreen.TILE, ResultsScreen.TILE)).Within(1f));
+                Assert.That(tile.center.y, Is.EqualTo(at.center.y).Within(6f), "level with its letters");
+                Assert.That(tile.Overlaps(s.Q("HeadPlate").worldBound), Is.False, "clear of the match's three lines: " + tile + " / " + s.Q("HeadPlate").worldBound);
+                Assert.That(tile.Overlaps(s.Q("Medal").worldBound), Is.False, "clear of the medal");
+            }
+            VisualElement note = kind == "victory" ? s.Q("OpponentLeft") : kind == "invalid" ? s.Q("InvalidNote") : null;
+            if (note == null)
+                return;
+            Assert.That(note.worldBound.yMin, Is.GreaterThanOrEqualTo(s.Q("Tagline").worldBound.yMax));
+            Assert.That(note.worldBound.yMax, Is.LessThan(209f), "over the names of his mates");
+        }
+
         [Test]
         public void AScreenNotShownIsLeftAsItIs()
         {
@@ -135,6 +213,32 @@ namespace WolfArena.UI.Tests
             UiKit.MarginsForTest = new Vector2(64f, 12f);
             s.ApplyCutout();
             Assert.That(Px(s.style.left), Is.Zero, "is_inside_tree() false: nothing");
+        }
+
+        /// <summary>The match's three lines (mode, hall, VS) stand on a dark plate on both pages: under them in order, round all three, off
+        /// the word in the middle, whatever the mode's name.</summary>
+        [TestCase("TRAINING GROUND", 1280)]
+        [TestCase("TRAINING GROUND \u00B7 SQUAD", 1280)]
+        [TestCase("TRAINING GROUND \u00B7 SQUAD", 1600)]
+        public void TheMatchsLinesStandOnADarkPlate(string mode, int width)
+        {
+            using var window = new GodotWindow(fonts, width, 720);
+            GDict r = Result(false);
+            r["mode"] = mode;
+            var screen = new ResultsScreen { Scoreboard = () => null };
+            screen.Setup(r, null, new Vector2(width, 720f));
+            window.Show(screen);
+            window.LayOut();
+            VisualElement head = screen.Q("Head"), plate = screen.Q("HeadPlate");
+            Assert.That(screen.IndexOf(plate), Is.LessThan(screen.IndexOf(head)), "behind the words");
+            Rect at = plate.worldBound;
+            head.Query<Label>().ForEach(l =>
+            {
+                Rect line = l.worldBound;
+                Assert.That(at.xMin <= line.xMin - 20f && at.xMax >= line.xMax + 20f && at.yMin <= line.yMin && at.yMax >= line.yMax, Is.True,
+                    l.text + " " + line + " on " + at);
+            });
+            Assert.That(at.xMax, Is.LessThan(width * 0.5f - 130f), "the word in the middle has its own place");
         }
 
         [Test]

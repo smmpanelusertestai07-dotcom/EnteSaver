@@ -21,14 +21,17 @@ namespace WolfArena.Core.Rules.Character
         public const double LANDING = 0.05;         // s: and more and more from its touchdown to this long after it
         public const double STANDS = 1.0;           // m/s: slower than this he stands, and steps by himself
         public const double FAR_RUN = 0.34;         // m a foot may stay behind the clip's place at a run,
+        public const double FAR_LOW = 0.18;         // walking low in a crouch (the knee of a leg left behind him would be in the floor),
         public const double FAR_STAND = 0.16;       // and standing before it takes a step
         public const double TURN_STAND = 0.70;      // rad (40 degrees) the body may turn over a standing foot
         public const double TURN_RUN = 1.1;
         public const double STEP_TIME = 0.20;       // s a step takes
         public const double STEP_FAST = 0.13;       // when he turns fast
         public const double STEP_RUN = 0.12;        // of a foot that came to lie too far off at a run: up and to the clip's
+        public const double STEP_LOW = 0.16;        // low in a crouch
         public const double STEP_LIFT = 0.055;      // m it lifts the foot,
         public const double RUN_LIFT = 0.10;        // at a run
+        public const double LOW_LIFT = 0.06;        // low in a crouch (the leg is folded as it is)
         public const double AHEAD = 0.11;           // s of the turn a step reaches ahead
         public const double AHEAD_MAX = 0.45;       // rad
         public const double SETTLE = 0.45;          // s after the last turn he puts the feet right
@@ -51,6 +54,7 @@ namespace WolfArena.Core.Rules.Character
         }
 
         Foot left, right;
+        double farRun = FAR_RUN, stepRun = STEP_RUN, runLift = RUN_LIFT;     // (between a run's and those low in a crouch)
         bool have;
         double calm;                                // s since the body turned
         double lastX, lastZ;                        // the body's middle at the last picture
@@ -77,9 +81,12 @@ namespace WolfArena.Core.Rules.Character
         }
 
         /// One picture: where the clips have the feet, the body's middle on the floor, how fast he goes (m/s), how fast he
-        /// turns (rad/s, + = to the right), on the floor or in the air.
-        public void Move(in FootInClip l, in FootInClip r, double x, double z, double speed, double turn, bool onFloor, double delta)
+        /// turns (rad/s, + = to the right), on the floor or in the air, and how much of it is a walk low in a crouch (0..1).
+        public void Move(in FootInClip l, in FootInClip r, double x, double z, double speed, double turn, bool onFloor, double delta, double low = 0.0)
         {
+            farRun = FAR_RUN + (FAR_LOW - FAR_RUN) * low;
+            stepRun = STEP_RUN + (STEP_LOW - STEP_RUN) * low;
+            runLift = RUN_LIFT + (LOW_LIFT - RUN_LIFT) * low;
             if (!have || Math.Abs(l.X - left.LastX) + Math.Abs(l.Z - left.LastZ) > JUMP + speed * delta * 2.0)
             {
                 Let();
@@ -159,7 +166,7 @@ namespace WolfArena.Core.Rules.Character
                     double high = Math.Max(f.Lift, STEP_LIFT);
                     Pick(ref f, Math.Asin(f.Lift / high) / Math.PI, high);
                 }
-                f.Step += delta / (f.Quick ? STEP_RUN : Math.Abs(turn) > 3.0 ? STEP_FAST : STEP_TIME);
+                f.Step += delta / (f.Quick ? stepRun : Math.Abs(turn) > 3.0 ? STEP_FAST : STEP_TIME);
                 double k = Math.Min(f.Step, 1.0), way = f.Quick ? Math.Min(Math.Max((k - f.Goes) / (0.9 - f.Goes), 0.0), 1.0) : k;
                 way = way * way * (3.0 - 2.0 * way);
                 f.OffX = f.FromX + (f.AheadX - f.FromX) * way;
@@ -231,10 +238,10 @@ namespace WolfArena.Core.Rules.Character
                     f.AheadYaw = a;
                 }
             }
-            if (!stands && (far > FAR_RUN || turned > TURN_RUN))
+            if (!stands && (far > farRun || turned > TURN_RUN))
             {
                 // (he turns back or round at a run: it is not dragged along, he picks it up; off the floor before it goes)
-                Pick(ref f, 0.0, RUN_LIFT);
+                Pick(ref f, 0.0, runLift);
                 f.Goes = 0.12;
                 return;
             }

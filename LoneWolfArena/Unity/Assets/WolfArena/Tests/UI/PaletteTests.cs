@@ -44,6 +44,7 @@ namespace WolfArena.UI.Tests
             Assert.That(Hex(Palette.Accent), Is.EqualTo("0FA69B"), "flood teal");
             Assert.That(Hex(Palette.AccentEdge), Is.EqualTo("0A6F68"));
             Assert.That(Hex(Palette.AccentLine), Is.EqualTo("3FE0C5"));
+            Assert.That(Hex(Palette.PlayTop) + Hex(Palette.Play) + Hex(Palette.PlayFoot) + Hex(Palette.PlayLine), Is.EqualTo("45F0DA1FCDBB0C8379A8FFF0"), "PLAY's own teal");
             Assert.That(Hex(Palette.Gold), Is.EqualTo("F0A21C"), "marigold");
             Assert.That(Hex(Palette.GoldEdge), Is.EqualTo("A8660A"), "a coin's rim");
             Assert.That(Hex(Palette.Danger), Is.EqualTo("E8452C"), "vermilion");
@@ -61,6 +62,7 @@ namespace WolfArena.UI.Tests
             Assert.That(Hex(Palette.Light), Is.EqualTo("E3DAC5"));
             Assert.That(Hex(Palette.Text), Is.EqualTo("F3EBD8"), "cream");
             Assert.That(Hex(Palette.TextDim), Is.EqualTo("A9B3AE"));
+            Assert.That((Hex(Palette.WaitTop), Hex(Palette.Wait), Hex(Palette.WaitText)), Is.EqualTo(("0B5A55", "0A4643", "9FB5AC")), "PLAY asleep");
             Assert.That(Palette.Panel.a, Is.EqualTo(0.9f));
             Assert.That(Palette.Row.a, Is.EqualTo(0.62f));
             Assert.That(Palette.TabDark.a, Is.EqualTo(0.92f));
@@ -108,6 +110,23 @@ namespace WolfArena.UI.Tests
             foreach (var page in new[] { Palette.PageTop, Palette.PageBottom, Over(UiKit.PAGE_GLOW, Palette.PageTop), Over(Palette.TabDark, Palette.PageTop) })
                 Reads("the accent", Palette.Accent, "a page", page);
             Assert.That(Contrast(Palette.Accent, Palette.Card), Is.LessThan(READS), "(why there is AccentLine)");
+        }
+
+        /// <summary>PLAY is the brightest plate of the lobby and stays teal; its ink word reads on it, held too, and so does the cream
+        /// one over a dimmed plate (PlayPlate: 47 % of its light) and over one that cannot be pressed.</summary>
+        [Test]
+        public void PlaysWordReadsOnItsOwnBrighterTeal()
+        {
+            foreach (var plate in new[] { Palette.PlayTop, Palette.Play })
+            {
+                Color.RGBToHSV(plate, out float hue, out _, out _);
+                Assert.That(hue * 360f, Is.InRange(168f, 178f), "teal: what goes");
+                Assert.That(Luminance(plate), Is.GreaterThan(Luminance(Palette.AccentTop)), "brighter than any other button");
+                Reads("PLAY", Palette.Ink, "its plate", plate);
+                Reads("PLAY held", Palette.Ink, "its plate", UiColor.Darkened(plate, UiKit.TEAL_PRESSED));
+                Reads("a dimmed PLAY", Palette.Text, "its plate", new Color(plate.r * 0.47f, plate.g * 0.47f, plate.b * 0.47f));
+            }
+            Reads("a PLAY that waits", Palette.Text, "its plate", UiColor.Darkened(Palette.Accent, 0.35f));
         }
 
         [TestCase("primary")]
@@ -199,6 +218,17 @@ namespace WolfArena.UI.Tests
             {
                 Services.Reset();
             }
+        }
+
+        /// <summary>PLAY asleep is quiet, and its word reads all the same: it is a big one (3 is WCAG's measure from 24 px on), on the lightest
+        /// part of its plate too. Next to the search's plate nobody takes it for the one to press.</summary>
+        [Test]
+        public void ThePlateThatWaitsIsQuietAndItsBigWordReads()
+        {
+            Reads("its word", Palette.WaitText, "the plate over the water", Palette.Wait);
+            Assert.That(Contrast(Palette.WaitText, Palette.WaitTop), Is.GreaterThanOrEqualTo(3.0));
+            foreach (var plate in new[] { Palette.WaitTop, Palette.Wait })
+                Assert.That(Contrast(Palette.Accent, plate), Is.GreaterThan(2.0), "the bright teal stands out from it");
         }
 
         [Test]

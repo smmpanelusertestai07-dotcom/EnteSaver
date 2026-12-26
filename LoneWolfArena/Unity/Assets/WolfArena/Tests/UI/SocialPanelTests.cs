@@ -3,6 +3,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Save;
 
 namespace WolfArena.UI.Tests
@@ -185,6 +186,36 @@ namespace WolfArena.UI.Tests
             Assert.That(Plus(Id("alfa")).Disabled, Is.False, "a place is free");
         }
 
+        /// <summary>Nothing under the tabs is glued to an edge of the panel: the tools, the search field, a row and the empty line
+        /// keep SocialPanel.INSET from both, on both tabs, on the narrowest screen and on a wide one.</summary>
+        [TestCase(1280)]
+        [TestCase(1600)]
+        public void WordsAndFieldsKeepOffThePanelsEdges(int screen)
+        {
+            using var window = new GodotWindow(kit.Fonts, screen, 720);
+            window.Show(root);
+            foreach (string tab in new[] { "friends", "recent" })
+            {
+                social.Panel.Open(tab);
+                window.LayOut();
+                foreach (string part in new[] { "SocialStatus", "SocialGroupCode", "SocialSearch", "SocialEmpty" })
+                    KeepsOff(InPanel<VisualElement>(part), tab);
+            }
+            Friend("alfa", "ALFA");
+            social.Panel.Open("friends");
+            window.LayOut();
+            KeepsOff(InPanel<VisualElement>("SocialRow_" + Code(Id("alfa"))), "a friend's row");
+            Assert.That(InPanel<Label>("SocialName").layout.width, Is.GreaterThan(80f), "his name has its room");
+        }
+
+        void KeepsOff(VisualElement e, string where)
+        {
+            Rect panel = InPanel<VisualElement>("SocialPanel").worldBound, r = e.worldBound;
+            Assert.That(r.width, Is.GreaterThan(0f), where + ": " + e.name);
+            Assert.That(r.xMin, Is.GreaterThanOrEqualTo(panel.xMin + SocialPanel.INSET - 0.5f), where + ": " + e.name + ", left");
+            Assert.That(r.xMax, Is.LessThanOrEqualTo(panel.xMax - SocialPanel.INSET + 0.5f), where + ": " + e.name + ", right");
+        }
+
         [Test]
         public void Search_ByNameOrIdStart_TheEmptyLines_AddFriends()
         {
@@ -218,7 +249,7 @@ namespace WolfArena.UI.Tests
             kit.Game.RemoveFriend(Id("alfa"));
             kit.Game.RemoveFriend(Id("bravo"));
             social.Panel.Open("recent");
-            Assert.That(InPanel<Label>("SocialEmpty").text, Is.EqualTo("NO MATCHES PLAYED WITH OTHERS YET"));
+            Assert.That(InPanel<Label>("SocialEmpty").text, Is.EqualTo("You have not played with others yet."));
             Assert.That(InPanel<UiButton>("SocialAddFriends"), Is.Null, "ADD FRIENDS is FRIENDS' own");
             social.Panel.Open("friends");
             Assert.That(InPanel<Label>("SocialEmpty").text, Is.EqualTo("NO FRIENDS YET"));
@@ -252,8 +283,8 @@ namespace WolfArena.UI.Tests
             Assert.That(add.text, Is.EqualTo("ASKED"), "the panel again: the request went out");
             Assert.That(add.Disabled, Is.True);
             Tap(Row(r2).Q<UiButton>("SocialAdd_" + Code(r2)), "ADD FRIEND for a player never seen");
-            Assert.That(Find<Label>("ToastText").text, Is.EqualTo("COULD NOT SEND THE REQUEST"));
-            Assert.That(Find<Label>("ToastCaption").text, Is.EqualTo("TRY AGAIN WHEN ONLINE"));
+            Assert.That(Find<Label>("ToastText").text, Is.EqualTo("REQUEST NOT SENT"));
+            Assert.That(Find<Label>("ToastCaption").text, Is.EqualTo("Try again when you are online."));
             Assert.That(Row(r2).Q<UiButton>("SocialAdd_" + Code(r2)).text, Is.EqualTo("ADD FRIEND"));
         }
 
@@ -319,6 +350,57 @@ namespace WolfArena.UI.Tests
                 ev.target = e;
                 e.SendEvent(ev);
             }
+        }
+
+        // ---------------------------------------------------------------- the friends who are online, over the arrow (not in Godot)
+
+        string Faces()
+        {
+            social.Process(0.016);
+            var ids = new List<string>();
+            for (int i = 0; i < LobbyChatRules.FACES; i++)
+                ids.Add(social.Panel.FaceId(i).Length == 0 ? "-" : ((GDict)((GDict)kit.Game.Profile.Get("friends")).Get(social.Panel.FaceId(i))).Get("name", "").ToString());
+            return string.Join(" ", ids);
+        }
+
+        [Test]
+        public void OnlineFriends_UpToThreeOverTheArrow_ATapAsksOne()
+        {
+            foreach (string f in new[] { "dora", "abby", "cleo", "bert", "eva" })
+                Friend(f, f.ToUpperInvariant());
+            Assert.That(Faces(), Is.EqualTo("- - -"), "nobody is online: nothing");
+            kit.Link.Online(Id("dora"), "DORA");
+            kit.Link.Online(Id("abby"), "ABBY");
+            kit.Link.Online(Id("zed"), "ZED");              // (no friend)
+            kit.Link.FirePeers();
+            Assert.That(Faces(), Is.EqualTo("ABBY DORA -"));
+            kit.Link.Online(Id("cleo"), "CLEO");
+            kit.Link.Online(Id("bert"), "BERT");
+            kit.Link.FirePeers();
+            Assert.That(Faces(), Is.EqualTo("ABBY DORA BERT"), "who stands there stays in his place");
+
+            kit.Env.Calls.Clear();
+            Find<UiButton>("OnlineFriend1").EmitPressed();
+            Assert.That(kit.Env.Calls, Is.EqualTo(new[] { "ask DORA" }), "one tap asks him");
+            social.Team.Sent.Ask(Id("dora"), "DORA");
+            Assert.That(Faces(), Is.EqualTo("ABBY DORA BERT"));
+            Find<UiButton>("OnlineFriend1").EmitPressed();
+            Assert.That(kit.Env.Calls.Count, Is.EqualTo(1), "asked: his answer comes, no second question");
+            var ci = new RecordingCanvas { Size = new Vector2(LobbyChatRules.DOCK_W, LobbyChatRules.FACE_STEP) };
+            social.Panel.PaintFace(ci, 1);
+            CanvasCall line = ci.Calls[ci.Calls.Count - 1];
+            Assert.That((Color)line["color"], Is.EqualTo(SocialTexts.ASKED_MARIGOLD));
+            Assert.That(((Rect)line["rect"]).width, Is.EqualTo(LobbyChatRules.FACE), "the line still has its whole length");
+
+            kit.Link.SetGroup("g1", (kit.Link.MyId, "ME"), (Id("dora"), "DORA"));
+            kit.Link.FireGroup();
+            Assert.That(Faces(), Is.EqualTo("ABBY BERT CLEO"), "he is in the team: the next one's turn");
+            social.Panel.Covered = true;
+            Assert.That(Faces(), Is.EqualTo("- - -"), "the team-size box lies over the edge");
+            Assert.That(UiLayout.IsVisible(Find<UiButton>("SocialArrow")), Is.False);
+            social.Panel.Covered = false;
+            kit.Link.Room = true;
+            Assert.That(Faces(), Is.EqualTo("- - -"), "not in a custom room");
         }
 
         // ---------------------------------------------------------------- following the players

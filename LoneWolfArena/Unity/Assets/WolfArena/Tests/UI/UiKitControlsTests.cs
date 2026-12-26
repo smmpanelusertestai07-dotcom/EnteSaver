@@ -605,6 +605,15 @@ namespace WolfArena.UI.Tests
                 Assert.That(again, Is.Not.Null);
                 b.RemoveFromHierarchy();
                 Assert.That(again.panel, Is.Null, "gone with its button");
+                // the phone's back closes it, and says that there was one
+                Assert.That(UiKit.CloseTooltip(root.panel), Is.False, "none is open");
+                root.Add(b);
+                b.EmitPressed();
+                var third = top.Q<VisualElement>("HelpTip");
+                Assert.That(UiKit.CloseTooltip(root.panel), Is.True);
+                Assert.That(third.panel, Is.Null, "closed");
+                Assert.That(UiKit.CloseTooltip(root.panel), Is.False);
+                Assert.That(UiKit.CloseTooltip(null), Is.False, "a page on no panel");
             }
             finally
             {
@@ -673,6 +682,42 @@ namespace WolfArena.UI.Tests
             UiKit.DragScroll(dsc, content);
             const string CALL = "drag_scroll(sc, content) over [Button, Label, PanelContainer, label(), plate_row(..., Button)]";
             AssertNode(dsc, Kit(CALL), CALL);
+        }
+
+        /// <summary>A page whose rows are built again (SETTINGS: a short page after a long one) shows no bar of the page before, not even in
+        /// its first frame, and its rows have the whole width again; a long one after a short one shows its bar at once.</summary>
+        [Test]
+        public void TheBarComesAndGoesInTheFrameTheRowsChange()
+        {
+            using var window = new GodotWindow(fonts, 1280, 720);
+            var page = window.Show(new VisualElement());
+            var sc = new UiScroll();
+            UiKit.StyleScroll(sc);
+            sc.style.width = 600f;
+            sc.style.height = 300f;
+            page.Add(sc);
+            var rows = new UiBox(true) { Separation = 0 };
+            UiLayout.SetSizeFlagsHorizontal(rows, UiLayout.SIZE_EXPAND_FILL);
+            sc.Add(rows);
+            sc.UpdateScrollbars();
+            UiScrollBar bar = sc.GetVScrollBar();
+            foreach (int n in new[] { 8, 2, 5, 3 })
+            {
+                rows.Clear();
+                for (int i = 0; i < n; i++)
+                {
+                    var row = new VisualElement();
+                    row.style.height = 100f;
+                    rows.AddChild(row);
+                }
+                window.LayOut();
+                bool more = n > 3;
+                Assert.That(bar.resolvedStyle.display, Is.EqualTo(more ? DisplayStyle.Flex : DisplayStyle.None), n + " rows of 100 px in 300");
+                Assert.That(rows.layout.width, Is.EqualTo(more ? 592f : 600f), n + " rows: beside the bar, or as wide as the page");
+                Assert.That(bar.MaxValue, Is.EqualTo(n * 100.0));
+                sc.ScrollVertical = 150f;
+                Assert.That(sc.ScrollVertical, Is.EqualTo(more ? 150f : 0f), "nothing to scroll where all of it is there");
+            }
         }
 
         [Test]

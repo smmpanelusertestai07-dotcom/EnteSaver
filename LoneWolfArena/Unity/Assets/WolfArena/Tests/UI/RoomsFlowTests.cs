@@ -495,6 +495,15 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void Quick_Join_On_A_Phone_That_Is_Offline_Says_What_It_Waits_For()
+        {
+            link.Online = false;
+            link.OfflineLine = "NO INTERNET: RETRYING... TRAINING STILL WORKS";
+            flow.QuickJoin();
+            Assert.That(view.Log, Is.EqualTo(new[] { "note:NO INTERNET: RETRYING... TRAINING STILL WORKS" }), "a room could not be made either");
+        }
+
+        [Test]
         public void A_Player_In_A_Group_Is_Asked_Before_A_Join()
         {
             link.Group = true;

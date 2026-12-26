@@ -77,27 +77,28 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
-        public void TheSignsAreSmallAndStandInTheCardsUpperCorners()
+        public void NewIsSmallAndStandsInTheCardsUpperCorner()
         {
-            Vector2 size = WardrobeRules.CARD_SIZE;
-            foreach ((bool effect, bool isNew) in new[] { (true, false), (false, true), (true, true) })
+            var ci = new RecordingCanvas { Size = WardrobeRules.CARD_SIZE };
+            Wardrobe.DrawNew(ci);
+            Assert.That(ci.Calls.Where(c => c.Op == "draw_string").Select(c => c["text"]), Is.EqualTo(new object[] { "NEW" }));
+            var shapes = ci.Calls.Where(c => c.Op == "draw_colored_polygon").ToArray();
+            foreach (Vector2 p in shapes.SelectMany(c => (Vector2[])c["points"]))
             {
-                var ci = new RecordingCanvas { Size = size };
-                Wardrobe.DrawSigns(ci, effect, isNew);
-                var words = ci.Calls.Where(c => c.Op == "draw_string").ToArray();
-                Assert.That(words.Select(c => c["text"]), Is.EqualTo(isNew ? new object[] { "NEW" } : new object[0]));
-                var shapes = ci.Calls.Where(c => c.Op == "draw_colored_polygon").ToArray();
-                Assert.That(shapes.Any(c => c["color"].Equals(UiKit.GOLD)), Is.EqualTo(effect), "marigold: the effect's alone");
-                foreach (Vector2 p in shapes.SelectMany(c => (Vector2[])c["points"]))
-                {
-                    Assert.That(p.y, Is.InRange(0f, 40f), "at the top");
-                    Assert.That(p.x, Is.InRange(0f, 60f).Or.InRange(size.x - 40f, size.x), "in a corner, his face free");
-                }
-                Assert.That(ci.Calls.Count, Is.EqualTo(shapes.Length + words.Length), "nothing else");
+                Assert.That(p.y, Is.InRange(0f, 40f), "at the top");
+                Assert.That(p.x, Is.InRange(0f, 60f), "in the corner, his face free");
             }
-            var none = new RecordingCanvas { Size = size };
-            Wardrobe.DrawSigns(none, false, false);
-            Assert.That(none.Calls, Is.Empty);
+            Assert.That(ci.Calls.Count, Is.EqualTo(shapes.Length + 1), "nothing else");
+        }
+
+        /// A card says nothing: his clothes are its picture, the name stands once, in the strip under the list.
+        [Test]
+        public void ACardHasNoWordOnIt()
+        {
+            var ci = new RecordingCanvas { Size = WardrobeRules.CARD_SIZE };
+            Wardrobe.DrawCard(ci, Color.white, null, null, true, true, false);
+            Wardrobe.DrawCard(ci, Color.white, null, null, false, false, false);
+            Assert.That(ci.Calls.Any(c => c.Op == "draw_string"), Is.False);
         }
     }
 }

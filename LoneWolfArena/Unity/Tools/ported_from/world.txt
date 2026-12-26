@@ -82,7 +82,7 @@ scripts/perf_governor.gd 524c5cd 48db2df   sp-fixnow (R6-2, weak phones): the 3D
   stretched smoothly at every size (m_UpscalingFilter Linear, Godot's bilinear; URP's own choice takes hard squares at exactly
   half of it). Neither changes a picture today. Test: ProjectSetupTests.cs (TheRendererMakesNoCopyThatNothingNeeds)
   speed, the last step (24 Dec): what post.glsl does to every pixel of the finished 3D picture (srgb_to_linear, the filmic tone
-  map, linear_to_srgb, the contrast) is one fraction of the buffer's value here (WorldLook.hlsl WorldShortTone, WorldShort.cs),
+  map, linear_to_srgb, the contrast, and a hall's depth, own_look.txt) is one fraction of the buffer's value here (WorldLook.hlsl WorldShortTone, WorldShort.cs),
   fitted to it: within half a byte for every grey, a byte for every colour of a match, 1.3 for the lobby's most vivid ones; and
   the way back to linear light, for the screen and for the interface laid over the picture (UiComposite.shader), another
   (ShortCurve.hlsl), which gives each of the 256 numbers back as itself. The whole screen goes through both on every level with

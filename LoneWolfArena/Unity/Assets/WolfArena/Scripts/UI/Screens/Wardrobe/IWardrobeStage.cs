@@ -39,12 +39,11 @@ namespace WolfArena.UI
         /// <summary>He plays a clip once, within `blend` s, and holds its end until Stand; nothing of the lobby's as in Stand.</summary>
         void Act(string clip, double blend);
 
+        /// <summary>EQUIP took what he shows: he nods once, and the plate under him gets brighter for a moment.</summary>
+        void Confirm() { }
+
         /// <summary>He looks down at what he wears, within `blend` s, until Stand; nothing of the lobby's as in Stand.</summary>
         void LookAtHimself(double blend);
-
-        /// <summary>The hall gets dark and he turns round once, as the others see him in a match: without what only the lobby shows
-        /// of his outfit. It ends by itself after WardrobeRules.EYE_S; not `on`: at once.</summary>
-        void ShowInMatch(bool on);
 
         /// <summary>One frame of WARDROBE, `delta` s long.</summary>
         void Step(double delta);

@@ -109,10 +109,12 @@ namespace WolfArena.Game.Tests.World
 
         /// LOW's short way through the tone (WorldLook.hlsl WorldOutputLow and its twin LowDisplay) shows what the long way
         /// shows where the buffer clips at 1.0: every grey and a grid of colours, from black to over-bright, at most a byte
-        /// off and a quarter on average, the byte the sRGB target makes of its linear value.
+        /// off and a quarter on average, the byte the sRGB target makes of its linear value. With the maps' own values: the short way
+        /// is fitted to them (their depth), not to the Godot game's.
         [Test]
         public void LowsShortWay_ShowsTheSame()
         {
+            MapStyle.Current = MapStyle.Of(MapStyle.CARGO_CAGE);        // (TearDown puts back what was)
             double worst = 0.0, sum = 0.0;
             int n = 0;
             string at = "";
@@ -156,10 +158,10 @@ namespace WolfArena.Game.Tests.World
             string look = System.IO.File.ReadAllText("Assets/WolfArena/Shaders/WorldLook.hlsl");
             foreach (string line in new[]
             {
-                "half3 c = max(s * (half(0.56829) * s + half(1.49097)) - half(0.07398), half(0.0)) / (s * (half(0.94658) * s + half(0.43932)) + half(1.0));",
-                "half grey = (c.r + c.g + c.b) * (contrast * (half(1.0) - saturation) * half(0.333333)) + (half(0.5) - half(0.5) * contrast);",
-                "c = saturate(c * (contrast * saturation) + grey);",
-                "return c * (c * (c * (c * (c * half(0.75071) - half(1.77757)) + half(1.76922)) + half(0.19499)) + half(0.06643));",
+                "half3 c = max(s * (half(4.76172) * s + half(0.22171)) - half(0.03578), half(0.0)) / (s * (half(3.82017) * s + half(0.80437)) + half(1.0));",
+                "c = saturate(c * saturation + (c.r + c.g + c.b) * ((half(1.0) - saturation) * half(0.333333)));",
+                "return c * (c * (c * (c * (c * half(0.39368) - half(0.90669)) + half(1.12663)) + half(0.3318)) + half(0.06304));",
+                "c = 1.06 * PositivePow(max(c, 0.0), _WorldTone.w);",
                 "return s * (s * (s * half(74.882) + half(20.5001)) - half(0.0527)) / (s * (s * half(84.3097) + half(9.7737)) + half(1.0));",
             })
                 Assert.That(look, Does.Contain(line));

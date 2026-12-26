@@ -6,6 +6,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -99,6 +100,7 @@ namespace WolfArena.UI.Tests
             HudLayout.Inset = insetWas;
             ((GDict)HudLayout.DEFAULTS["medkit"])["x"] = medkitWas;
             HudLayout.MOVED["medkit"] = medkitMovedWas;
+            LobbyHooks.ResetForTests();
             services.Dispose();
         }
 
@@ -329,6 +331,8 @@ namespace WolfArena.UI.Tests
             AssertBox(v, column, "the column");
             var vk = Golden.List(column["children"]);
             Assert.That(v.childCount, Is.EqualTo(vk.Count), "the column's rows");
+            Assert.That(UiLayout.GetMouseFilter(ed.PanelHead), Is.EqualTo(UiLayout.MOUSE_FILTER_STOP), "the title takes the finger that moves the panel");
+            UiLayout.SetMouseFilter(ed.PanelHead, UiLayout.MOUSE_FILTER_IGNORE);     // (Godot's panel stood still)
             ScreenTree.AssertNode(v[0], Golden.Obj(vk[0]), "the top row");
             ScreenTree.AssertNode(v[1], Golden.Obj(vk[1]), "the selection's row");
             Assert.That(v[2], Is.SameAs(ed.Body), "_body");
@@ -483,6 +487,28 @@ namespace WolfArena.UI.Tests
             Assert.That(flow.Calls, Is.EqualTo(new[] { "goto_lobby" }), "saved: no question");
         }
 
+        /// <summary>The editor is opened on SETTINGS' page HUD, and its BACK leads there: the next lobby stands with SETTINGS open on that
+        /// page, only that one; a BACK that asks about unsaved changes leads nowhere yet.</summary>
+        [Test]
+        public void BackLeadsToThePageOfTheSettingsItWasOpenedFrom()
+        {
+            var ed = new HudEditor();
+            ed.Ready(VIEW);
+            ed.Nudge(GVec2.RIGHT);
+            ed.GoBack();
+            Assert.That(LobbyHooks.SettingsNext, Is.False, "asked first");
+            ed.GoBack();
+            var first = new Lobby();
+            first.Ready(VIEW);
+            Assert.That(first.FindSettings(), Is.Not.Null, "SETTINGS over the lobby");
+            Assert.That(SettingsPanel.TABS[first.FindSettings().Current], Is.EqualTo("HUD"));
+            first.GoBack();
+            Assert.That(first.FindSettings(), Is.Null, "and back again: the lobby");
+            var second = new Lobby();
+            second.Ready(VIEW);
+            Assert.That(second.FindSettings(), Is.Null, "only the lobby after the editor");
+        }
+
         /// <summary>The touches reach the editor as Godot's _input sees them, before the GUI: a press on a widget is the
         /// editor's (nothing under it sees it) and the mouse drags it as finger 0; a press on nothing goes on.</summary>
         [Test]
@@ -518,6 +544,94 @@ namespace WolfArena.UI.Tests
             Assert.That(ed.parent, Is.Null, "queue_free");
             Press.Down(screen, at, false);
             Assert.That(ed.SelectedId, Is.EqualTo("jump"), "a freed editor takes no more touches");
+        }
+
+        /// <summary>The panel is away while a control is dragged: what lies under it is seen and a second finger presses none of its
+        /// buttons. A tap only selects: the panel stays.</summary>
+        [Test]
+        public void ThePanelFoldsAwayWhileAControlIsDragged()
+        {
+            var ed = Host(VIEW);
+            var jump = HudLayout.Center(ed.Layout.Get("jump") as GDict, new GVec2(VIEW.x, VIEW.y));
+            var at = new Vector2(jump.x, jump.y);
+            Assert.That(ed.Touch(3, true, at), Is.True);
+            ed.Drag(3, at + new Vector2(HudEditor.FOLD_PX * 0.5f, 0f));
+            Assert.That(ed.PanelFolded, Is.False, "a finger that only taps");
+            ed.Drag(3, at + new Vector2(-40f, 0f));
+            Assert.That(ed.PanelFolded, Is.True, "a finger that drags");
+            Assert.That(ed.Panel.style.opacity.value, Is.EqualTo(0f));
+            Vector2 save = ed.SaveButton.worldBound.center;
+            Assert.That(ed.Touch(5, true, save), Is.True, "where SAVE was a second finger presses nothing");
+            ed.Touch(5, false, save);
+            Assert.That(ed.DragIndex, Is.EqualTo(3), "the first one still drags");
+            Assert.That(ed.PanelFolded, Is.True);
+            ed.Drag(3, save);
+            ed.Touch(3, false, save);
+            var now = HudLayout.Center(ed.Layout.Get("jump") as GDict, new GVec2(VIEW.x, VIEW.y));
+            Assert.That(now.x, Is.EqualTo(save.x).Within(0.01f), "JUMP put where the panel was");
+            Assert.That(ed.PanelFolded, Is.False, "let go");
+            Assert.That(ed.Panel.style.opacity.value, Is.EqualTo(1f));
+            Assert.That(ed.Touch(5, true, save), Is.False, "SAVE takes its finger again");
+        }
+
+        /// <summary>A finger on the panel's title takes the panel along, off the small buttons under it; it stays where it was put,
+        /// folded together or not, and never leaves the screen.</summary>
+        [Test]
+        public void ThePanelGoesWithTheFingerOnItsTitle()
+        {
+            var hud = new EditorHud();
+            HudEditor.NewHud = _ => hud;
+            var ed = Host(VIEW);
+            var vs = new GVec2(VIEW.x, VIEW.y);
+            Rect was = ed.Panel.worldBound;
+            Assert.That(Under(ed, vs), Is.Not.Empty, "the panel's first place hides small buttons");
+            Vector2 head = ed.PanelHead.worldBound.center;
+            Press.Down(ed, head, false);
+            Slide(ed, head + new Vector2(-60f, 220f));
+            Assert.That(ed.Panel.worldBound.x, Is.EqualTo(was.x - 60f).Within(0.01f));
+            Assert.That(ed.Panel.worldBound.y, Is.EqualTo(was.y + 220f).Within(0.01f));
+            Assert.That(ed.Panel.worldBound.size, Is.EqualTo(was.size));
+            Assert.That(hud.EditorPanel.position, Is.EqualTo(ed.Panel.worldBound.position), "the names keep off it there");
+            Assert.That(Under(ed, vs), Is.Empty, "every button is seen");
+            Assert.That(ed.PanelFolded, Is.False);
+            Assert.That(ed.DragIndex, Is.EqualTo(-1), "no control is dragged");
+            Press.Up(ed, head + new Vector2(-60f, 220f), false);
+            Slide(ed, head);
+            Assert.That(ed.Panel.worldBound.y, Is.EqualTo(was.y + 220f).Within(0.01f), "let go: it stays");
+            ed.HideButton.EmitPressed();
+            LayOut(ed);
+            Assert.That(ed.Panel.worldBound.y, Is.EqualTo(was.y + 220f).Within(0.01f), "HIDE leaves it there");
+            ed.HideButton.EmitPressed();
+            LayOut(ed);
+            Assert.That(ed.Panel.worldBound.y, Is.EqualTo(was.y + 220f).Within(0.01f), "SHOW too");
+            head = ed.PanelHead.worldBound.center;
+            Press.Down(ed, head, false);
+            Slide(ed, new Vector2(-300f, 3000f));
+            Assert.That(ed.Panel.worldBound.x, Is.EqualTo(HudEditor.PANEL_EDGE).Within(0.01f), "the screen's left edge");
+            Assert.That(ed.Panel.worldBound.yMax, Is.EqualTo(VIEW.y - HudEditor.PANEL_EDGE).Within(0.01f), "its foot");
+            Press.Up(ed, new Vector2(-300f, 3000f), false);
+            Assert.That(ed.Dirty, Is.False, "no control has moved");
+        }
+
+        static void Slide(HudEditor ed, Vector2 to)
+        {
+            using (var move = PointerMoveEvent.GetPooled(new Event { type = EventType.MouseDrag, mousePosition = to, button = 0 }))
+                ed.panel.visualTree.SendEvent(move);
+            ScreenTree.LayOut(ed);
+        }
+
+        // the round buttons under the panel
+        static List<string> Under(HudEditor ed, GVec2 vs)
+        {
+            var under = new List<string>();
+            Rect panel = ed.Panel.worldBound;
+            foreach (string id in new List<string>(HudLayout.ORDER.Concat(HudLayout.NET)))
+            {
+                GRect2 r = HudLayout.HitRect(id, ed.Layout.Get(id) as GDict, vs);
+                if (HudLayout.Kind(id) == "button" && panel.Overlaps(new Rect(r.position.x, r.position.y, r.size.x, r.size.y)))
+                    under.Add(id);
+            }
+            return under;
         }
 
         /// <summary>Godot's mouse drags only with its button down (a bare motion is no InputEventScreenDrag): when the

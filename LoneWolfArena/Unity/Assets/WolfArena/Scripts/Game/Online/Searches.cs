@@ -7,7 +7,7 @@
 // and in Scripts/UI/Screens/Search (the lobby's search side, whose answers ulane/lobby's search tab shows; the DUO /
 // SQUAD popup).
 //   QuickSearch   QUICK MATCH 1 vs 1: scripts/net_match.gd's visible half (start, cancel, stop, _exit_tree, _process,
-//                 status_line) over MatchSearch.Quick(SOLO)
+//                 status_line) over MatchSearch.Quick(SOLO). BaySearch.cs: the same for MONSOON BAY, the big map
 //   TeamSearch    LONE WOLF DUO / SQUAD of a unit: lobby.gd start_group, cloud.gd group_start's search, _search_begin
 //                 and group_search_stop (a solo, or a group whole with its accounts: each member's phone asks with the
 //                 same list; real players only: PLAYERS n/N, no bots: design/GROUPS.txt 1)
@@ -17,6 +17,7 @@
 using System;
 using System.Collections.Generic;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Bay;
 using WolfArena.Core.Rules.Map;
 using WolfArena.Net.Protocol;
 using WolfArena.Net.Protocol.Match;
@@ -71,15 +72,19 @@ namespace WolfArena.Game.Online
             long played = 0;
             if (game.Profile.Get("modes") is GDict modes)
                 foreach (KeyValuePair<string, object> m in modes)
-                    if (!string.Equals(m.Key, GameState.DEFAULT_MODE, StringComparison.Ordinal) && m.Value is GDict counts)
+                    if (WithPeople(m.Key) && m.Value is GDict counts)
                         played += Whole(counts.Get("matches"));
             if (played > 0 && game.Profile.Get("history") is List<object> history)
                 foreach (object o in history)
-                    if (o is GDict e && !string.Equals(e.Get("mode") as string, GameState.DEFAULT_MODE, StringComparison.Ordinal)
+                    if (o is GDict e && WithPeople(e.Get("mode") as string)
                         && string.Equals(e.Get("result") as string, "left", StringComparison.Ordinal))
                         played--;
             return played <= 0;
         }
+
+        // (TRAINING GROUND is against bots, and so is the big map until it is played online)
+        static bool WithPeople(string mode) =>
+            !string.Equals(mode, GameState.DEFAULT_MODE, StringComparison.Ordinal) && !string.Equals(mode, GameState.BAY_MODE, StringComparison.Ordinal);
 
         /// The search's CONNECTING...: no wait answer yet from the match server in this search, or its last ask failed
         /// on a passing error (Cloud.status != "online" in the Godot game: the relay not reached).
@@ -112,14 +117,14 @@ namespace WolfArena.Game.Online
         /// room plays (MatchSeat.Map), which that scene builds (Maps.OfMatch). And "vs", whom the
         /// match card names (Loading), where this phone knows anybody: a 1 vs 1's `other` player's name (a challenge's, a
         /// DUEL's, a SOLO room's, a quick match's from its seat: MatchSeat.Vs), a DUO's or SQUAD's {"with", "vs"} from its
-        /// quick match's seat (MatchSeat.With, Vs), else of the group or room it sits in (PlayersOf).
+        /// quick match's seat (MatchSeat.With, Vs), else of the group or room it sits in (PlayersOf). The big map's: BayOnline.
         public static GDict SeatMatch(MatchSeat seat, string other = "")
         {
             int size = SizeOf(seat != null ? seat.Mode : (int)MatchMode.Solo);
             var tm = new GDict();
             tm["size"] = (long)size;
             tm["online"] = true;
-            tm["mode_id"] = size >= 4 ? "squad" : size == 2 ? "duo" : "solo";
+            tm["mode_id"] = seat?.Map == BayOnline.MAP ? BayOnline.MODE_ID : size >= 4 ? "squad" : size == 2 ? "duo" : "solo";
             tm[Maps.MATCH_KEY] = (long)(seat?.Map ?? Maps.First);
             if (size > 1)
             {
@@ -283,17 +288,27 @@ namespace WolfArena.Game.Online
     /// itself; the match server's ends on a hard error (Failed: the lobby says why; MatchSearch's GIVE_UP_S for no
     /// answer at all). No opponent is known before the seat (the room's ROSTER names him), so status_line's OPPONENT
     /// FOUND has no moment here: the seat loads the match at once.
-    public sealed class QuickSearch
+    public class QuickSearch
     {
         /// net_match.gd start's notice when DUEL CHALLENGES FROM is NOBODY.
         public const string TITLE = "QUICK MATCH";
-        public const string NOBODY_TEXT = "DUEL CHALLENGES FROM IS NOBODY (SETTINGS, ONLINE): NOBODY CAN BE MATCHED WITH YOU.";
+        public const string NOBODY_TEXT = "Duels are off. Turn them on in Settings, Online.";
         public const string CONNECTING = "CONNECTING...";
         /// A longer frame is no frame: the app did not run in it (Process).
         public const double AWAY_S = 2.0;
 
-        public QuickSearch(MatchSearch search)
+        readonly MatchMode mode;
+        readonly IReadOnlyList<int> maps;
+
+        public QuickSearch(MatchSearch search) : this(search, MatchMode.Solo, null)
         {
+        }
+
+        /// The same search for another mode of one player, on these maps alone (null: every map of this game).
+        protected QuickSearch(MatchSearch search, MatchMode mode, IReadOnlyList<int> maps)
+        {
+            this.mode = mode;
+            this.maps = maps;
             Search = search ?? throw new ArgumentNullException(nameof(search));
             Search.Seated += OnSeated;
             Search.Failed += OnFailed;
@@ -313,10 +328,10 @@ namespace WolfArena.Game.Online
         public event Action<QuickSearch> Failed;
 
         /// start: "" when the search runs (a new one, or the one running goes on), else NOBODY_TEXT (DUEL CHALLENGES FROM
-        /// is NOBODY: no search, a running one stopped).
+        /// is NOBODY: no 1 vs 1, a running search stopped).
         public string Start(GameState game)
         {
-            if (Searches.ChallengesFrom(game) == GameState.CHALLENGES_NOBODY)
+            if (mode == MatchMode.Solo && Searches.ChallengesFrom(game) == GameState.CHALLENGES_NOBODY)
             {
                 Stop();
                 return NOBODY_TEXT;
@@ -326,7 +341,7 @@ namespace WolfArena.Game.Online
             Searching = true;
             Held = false;
             Elapsed = 0.0;
-            Search.Quick((int)MatchMode.Solo, MatchProtocol.Proto, MatchProtocol.Numbers, null, Searches.Outfit(game));
+            Search.Quick((int)mode, MatchProtocol.Proto, MatchProtocol.Numbers, null, Searches.Outfit(game), maps);
             return "";
         }
 
@@ -386,12 +401,21 @@ namespace WolfArena.Game.Online
         /// here the seat loads the match at once, whose card says VS <NAME>.
         public string StatusLine() => Searching && !Held && Searches.Connecting(Search) ? CONNECTING : "";
 
+        /// Whether the seat is one this search is for; else it goes back and the search ended without one.
+        protected virtual bool Takes(MatchSeat seat) => true;
+
         void OnSeated(MatchSeat seat)
         {
             if (!Searching)
                 return;
             Searching = false;
-            Found?.Invoke(this);
+            if (Takes(seat))
+            {
+                Found?.Invoke(this);
+                return;
+            }
+            Search.Leave();
+            Failed?.Invoke(this);
         }
 
         void OnFailed(string err)
@@ -535,7 +559,7 @@ namespace WolfArena.Game.Online
 
         /// start's _end text when DUEL CHALLENGES FROM is NOBODY.
         public static string NobodyText(int size) => GStr.Format(
-            "DUEL CHALLENGES FROM IS NOBODY (SETTINGS, ONLINE): NOBODY CAN BE MATCHED WITH YOU. TRAINING GROUND PLAYS %s AGAINST BOTS.", Word(size));
+            "Duels are off. Turn them on in Settings, Online. TRAINING GROUND has %s against bots.", Word(size));
 
         /// open and start: a search of another size stops first; "" when the search runs (or goes on), else why not
         /// (NobodyText: the popup ends with it).

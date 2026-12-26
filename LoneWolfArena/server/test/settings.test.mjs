@@ -76,6 +76,7 @@ describe('checkSetting: every key', () => {
       'recovery_keyed',
       'room_pass',
       'match_open',
+      'bay_open',
       'match_friends_only',
       'paid_same_app',
       'match_integrity_refuse',
@@ -90,7 +91,10 @@ describe('checkSetting: every key', () => {
       'support',
       'cups',
       'cups_paid',
+      'cups_teams',
       'cup_house',
+      'calendar',
+      'calendar_skip',
       'net_stats',
       'paid_rtt_cap_ms',
       'match_host',
@@ -112,16 +116,30 @@ describe('checkSetting: every key', () => {
     }
   });
 
-  test('cups, cups_paid: on or off, off at first; cup_house: 0 to 30 %, 10 at first', () => {
+  test('cups, cups_paid, cups_teams: on or off, off at first; cup_house: 0 to 30 %, 10 at first', () => {
     const d = defaults({});
-    assert.deepEqual([d.cups, d.cups_paid, d.cup_house], [false, false, 10]);
-    for (const k of ['cups', 'cups_paid']) {
+    assert.deepEqual([d.cups, d.cups_paid, d.cups_teams, d.cup_house], [false, false, false, 10]);
+    for (const k of ['cups', 'cups_paid', 'cups_teams']) {
       good(k, true);
       good(k, false);
       for (const v of [1, 0, 'on', null, {}]) badValue(k, v);
     }
     for (const v of [0, 10, 30]) good('cup_house', v);
     for (const v of [-1, 31, 1.5, '10', null, true]) badValue('cup_house', v);
+  });
+
+  test('calendar: on or off, off at first; calendar_skip: dates, kept rising and each once', () => {
+    const d = defaults({});
+    assert.deepEqual([d.calendar, d.calendar_skip], [false, '']);
+    good('calendar', true);
+    good('calendar', false);
+    for (const v of [1, 'on', null]) badValue('calendar', v);
+    good('calendar_skip', '');
+    good('calendar_skip', '2026-12-31');
+    good('calendar_skip', ' 2027-01-01 2026-12-31,2027-01-01, ', '2026-12-31, 2027-01-01');
+    const month = (n) => Array.from({ length: n }, (_, i) => new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10)).join(', ');
+    good('calendar_skip', month(31));
+    for (const v of [month(32), '2026-02-30', '2026-13-01', '31-12-2026', 'friday', '2026-12-31;2027-01-01', 20261231, null, [], true]) badValue('calendar_skip', v);
   });
 
   test('packs: 1 to 8 of {id, coins, inr}; the price as the gateway takes it ("10.00")', () => {
@@ -260,6 +278,14 @@ describe('checkSetting: every key', () => {
     }
     const d = defaults({});
     assert.deepEqual([d.withdraw_restore_wait_h, d.recovery_keyed, d.room_pass, d.match_friends_only, d.paid_same_app, d.match_integrity_refuse, d.relay_exact_subs, d.relay_replay_check, d.relay_signed_door], [0, false, false, false, false, false, false, false, false]);
+  });
+
+  test('bay_open: true or false; MONSOON BAY looks for real players only once the owner says so', () => {
+    good('bay_open', true);
+    good('bay_open', false);
+    for (const v of [1, 0, 'true', null, [], {}]) badValue('bay_open', v);
+    assert.equal(defaults({}).bay_open, false);
+    assert.equal(publicCfg(defaults({})).bay_open, false, 'the game asks it before it searches');
   });
 
   test('match_open: true or false; new online matches are on by default, and stay on when the stored value is none', () => {
@@ -466,7 +492,7 @@ describe('the loader', () => {
       'gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max',
       'withdraw_restore_wait_h', 'recovery_keyed', 'room_pass', 'match_friends_only',
       'paid_same_app', 'match_integrity_refuse', 'relay_exact_subs', 'relay_replay_check',
-      'relay_signed_door', 'reserved_names', 'net_stats', 'paid_rtt_cap_ms', 'match_host', 'paid_rooms_day_max', 'paid_restore_wait_h', 'cups_paid', 'cup_house',
+      'relay_signed_door', 'reserved_names', 'net_stats', 'paid_rtt_cap_ms', 'match_host', 'paid_rooms_day_max', 'paid_restore_wait_h', 'cups_paid', 'cups_teams', 'cup_house', 'calendar', 'calendar_skip',
     ]);
     for (const k of HIDDEN) assert.ok(SETTING_KEYS.includes(k), k);
     clock.set(T0);

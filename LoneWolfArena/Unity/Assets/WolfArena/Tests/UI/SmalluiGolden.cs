@@ -91,6 +91,9 @@ namespace WolfArena.UI.Tests
         {
             readonly Dictionary<string, object> byKind = Golden.Obj(G()["text_metrics"]);
 
+            /// <summary>Whether Godot drew a text of that kind and size.</summary>
+            public bool Drew(string kind, int size) => byKind.TryGetValue(kind, out var sizes) && Golden.Obj(sizes).ContainsKey(N(size));
+
             Dictionary<string, object> At(string kind, int size)
             {
                 if (byKind.TryGetValue(kind, out var sizes) && Golden.Obj(sizes).TryGetValue(N(size), out var m))

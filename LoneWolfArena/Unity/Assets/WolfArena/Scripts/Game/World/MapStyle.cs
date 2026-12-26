@@ -66,6 +66,9 @@ namespace WolfArena.Game.World
         /// The columns, the doors' rails and the walls' ironwork; the windows' frames; the dark iron of the containers, the
         /// forklift and the tank; the plates one walks up the ramps on.
         public Color Steel, Frame, Iron, RampPlate;
+        /// The seals of the containers' doors and the tyres; the small dark things (a forklift's seat, the feet of the posts): dark, never
+        /// a black hole.
+        public Color Rubber, Black;
         /// The roof's sheets from below, and the light of their own that keeps them from being a dark lid.
         public Color Roof, RoofGlow;
         /// The roll-up doors; the tubes under the roof: their colour and how strong they shine.
@@ -88,6 +91,13 @@ namespace WolfArena.Game.World
         public string RampSidePicture;
         public Vector2 RampSideTile;
         public Color RampSide;
+        /// The plate one walks up the ramps on (its paint: RampPlate): how many of its picture lie on a metre, and how deep the pattern
+        /// seems (1: as the picture says).
+        public float RampTile, RampBump;
+        /// The paint of the bars across the ramps, one for each step up, and of the line along each of their long sides. They are drawn
+        /// with the floor's marks, so each is a paint over the old cream of that picture (as NumberPaint); null: neither, as in the
+        /// Godot game.
+        public Color? RampTread, RampLine;
         /// Whether a plank lies slantwise across each side of a crate.
         public bool CrateBraces;
         /// The hall's number, painted on its shutters and walls: the colour of the paint, times the old cream of the floor marks'
@@ -95,6 +105,11 @@ namespace WolfArena.Game.World
         /// is: its left half (all of it in the Godot game's, which has no number).
         public Color? NumberPaint;
         public Vector2 HatchPart = new Vector2(0.5f, 1f);
+        /// Whether that picture takes paints: the hall's number has one, or the ramps have.
+        public bool MarksArePainted => NumberPaint.HasValue || RampTread.HasValue || RampLine.HasValue;
+        /// Whether the signs (whose start it is, the arrows to the way out) stay on LOW, which leaves the small detail on the roof
+        /// and the walls out. (The Godot game takes them away with it.)
+        public bool SignsOnLow;
 
         // ---- the two starts while they are closed (WorldBarrier.shader; colours in sRGB, light added to what is behind)
         /// The curtain across a start's mouth; how strong it is: everywhere, in level bands, in an upright grid, at its foot; and
@@ -137,37 +152,42 @@ namespace WolfArena.Game.World
         // ---- the picture (MapLook)
         /// The strength of the picture's colours (1: as the light makes them).
         public float Saturation;
+        /// How deep its dark parts are (MapLook.DEPTH). One number for every map: the phones' short programs are fitted to it
+        /// (WorldShort.HALL, WorldLook.hlsl WorldOutputLow). 0: as in the Godot game.
+        public float Depth = 1.2f;
 
         /// CARGO CAGE.
         static readonly MapStyle CargoCage = new MapStyle
         {
             BoxRiver = Hex("6b7f70"),
-            BoxRiver2 = Hex("788b7d"),
+            BoxRiver2 = Hex("56788c"),                           // river blue: the one cool box
             BoxBottle = Hex("5f7466"),
             BoxBrick = Hex("96685a"),
             BoxClay = Hex("8f8069"),
             BoxClay2 = Hex("998a73"),
             BoxCream = Hex("a89e88"),
             Barrels = new[] { Hex("6e787c"), Hex("96685a"), Hex("a89e88"), Hex("6e787c"), Hex("5f7466") },
-            Floor = new Color(0.82f, 0.79f, 0.74f),
+            Floor = new Color(0.74f, 0.73f, 0.71f),
             WallLower = Hex("728777"),
             WallUpper = Hex("b5ab95"),
             Header = Hex("b5ab95"),
             Truss = Hex("6e5a4c"),
             Purlin = Hex("5c4b40"),
             Steel = Hex("6e7d76"),
-            Frame = Hex("4b5852"),
+            Frame = Hex("5f6e67"),
             Iron = Hex("6e7d76"),
-            RampPlate = new Color(1.25f, 1.24f, 1.16f),
+            RampPlate = new Color(1.23f, 1.28f, 1.26f),          // slate, 8a9396
+            Rubber = Hex("2e3533"),
+            Black = Hex("2a302f"),
             Roof = new Color(0.62f, 0.66f, 0.66f),
             RoofGlow = new Color(0.24f, 0.26f, 0.26f),
-            Shutter = new Color(0.64f, 0.67f, 0.66f),
+            Shutter = new Color(0.50f, 0.66f, 0.78f),            // the river's blue
             Lamp = new Color(1f, 0.93f, 0.80f),
             LampEnergy = 1.6f,
             WindowPicture = "window_view",
-            WindowLight = new Color(1.2f, 1.2f, 1.2f),
-            Crate = new Color(1.09f, 1.26f, 1.48f),
-            CrateDark = new Color(0.94f, 1.07f, 1.24f),
+            WindowLight = new Color(1.1f, 1.1f, 1.1f),
+            Crate = new Color(1.05f, 1.20f, 1.40f),
+            CrateDark = new Color(0.63f, 0.72f, 0.83f),          // the panels inside the crates' light frames
             Pallet = new Color(1.11f, 1.29f, 1.52f),
             PalletDark = new Color(0.96f, 1.11f, 1.30f),
             WoodFloor = new Color(0.83f, 0.97f, 1.24f),
@@ -177,19 +197,24 @@ namespace WolfArena.Game.World
             FireBox = Hex("985446"),
             Forklift = Hex("5f7164"),
             Post = Hex("c4b9a1"),
-            DoorBand = "black",
+            DoorBand = "frame",
             GateBeam = "hazard_box",
             RampSidePicture = "metal_painted",
             RampSideTile = new Vector2(2f, 2f),
             RampSide = Hex("b9ae97"),
+            RampTile = 0.7f,
+            RampBump = 0.5f,
+            RampTread = new Color(0.39f, 0.51f, 0.51f),          // bottle green, 55695c
+            RampLine = new Color(1f, 0.78f, 0.155f),             // marigold, f0a21c
             CrateBraces = false,
             NumberPaint = new Color(0.40f, 0.525f, 0.53f),       // bottle green
-            GateCurtain = Hex("e3efe8"),
-            GateCurtainAmount = new Vector4(0.10f, 0f, 0f, 0.42f),
-            GateDrift = 0.12f,
+            SignsOnLow = true,
+            GateCurtain = Hex("9fe3db"),                         // (thin: a player looks at the hall through it, and plans)
+            GateCurtainAmount = new Vector4(0.02f, 0f, 0f, 0.42f),
+            GateDrift = 0.03f,
             GateLine = Hex("0fa69b"),
             GateLineAmount = new Vector4(0.25f, 0.75f, 0.12f, 0f),
-            GateAir = new Color(0.84f, 0.90f, 0.86f, 0.06f),
+            GateAir = new Color(0.84f, 0.90f, 0.86f, 0.02f),
             SunDegrees = new Vector3(-35f, -36f, 0f),
             SunColor = new Color(1f, 0.86f, 0.68f),
             SunEnergy = 0.5f,
@@ -201,19 +226,20 @@ namespace WolfArena.Game.World
             FillSpecular = 0f,
             Sky = SkyLight.From(new Vector3(0.72f, 0.79f, 0.84f), new Vector3(0.60f, 0.65f, 0.65f), new Vector3(0.43f, 0.40f, 0.34f)),
             SkyLow = 1.2f,
-            Haze = Hex("b9bfae"),
+            Haze = Hex("b4c4c8"),
             HazeBegin = 20f,
             HazeEnd = 60f,
-            HazeMost = 0.45f,
-            SkyTop = Hex("7c878c"),
-            SkyHorizon = Hex("c9c8b8"),
+            HazeMost = 0.35f,
+            SkyTop = Hex("6690ae"),
+            SkyHorizon = Hex("d6ded8"),
             GroundHorizon = Hex("8f8b7c"),
             GroundBottom = Hex("6b675b"),
-            Saturation = 1.05f,
+            Saturation = 0.95f,          // (the depth makes every colour stronger than this)
         };
 
-        /// COACH SHED: the first hall's row but for its light and its air. The coaches bring their own paint (CoachShedArt);
-        /// late in the day, the sun warmer and from the other side, and the hall a little darker, so nobody takes one for the other.
+        /// COACH SHED: the first hall's row but for its light, its air and its grey doors. The coaches bring their own paint
+        /// (CoachShedArt); late in the day, the sun warmer and from the other side, gold in the air and over the river, and the hall a
+        /// little darker, so nobody takes one for the other.
         static readonly MapStyle CoachShed = CargoCage.With(s =>
         {
             s.SunDegrees = new Vector3(-33f, 38f, 0f);
@@ -223,9 +249,12 @@ namespace WolfArena.Game.World
             s.FillColor = new Color(0.90f, 0.90f, 0.92f);
             s.FillEnergy = 0.26f;
             s.Sky = SkyLight.From(new Vector3(0.68f, 0.69f, 0.67f), new Vector3(0.58f, 0.57f, 0.51f), new Vector3(0.43f, 0.37f, 0.29f));
-            s.Haze = Hex("c3b69b");
-            s.SkyTop = Hex("94a09e");
-            s.SkyHorizon = Hex("e8d9b6");
+            s.Shutter = new Color(0.64f, 0.67f, 0.66f);
+            s.WindowLight = new Color(1.25f, 1.10f, 0.85f);
+            s.Haze = Hex("d2bc92");
+            s.HazeMost = 0.34f;
+            s.SkyTop = Hex("7f9cb0");
+            s.SkyHorizon = Hex("f2d7a0");
             s.GroundHorizon = Hex("94866f");
             s.GroundBottom = Hex("6f6352");
         });

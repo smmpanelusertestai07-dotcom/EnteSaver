@@ -71,6 +71,7 @@ describe('a change', () => {
       ['recovery_keyed', true, true],
       ['room_pass', true, true],
       ['match_open', false, false],
+      ['bay_open', true, true],
       ['match_friends_only', true, true],
       ['paid_same_app', true, true],
       ['match_integrity_refuse', true, true],
@@ -85,7 +86,10 @@ describe('a change', () => {
       ['support', true, true],
       ['cups', true, true],
       ['cups_paid', true, true],
+      ['cups_teams', true, true],
       ['cup_house', 0, 0],
+      ['calendar', true, true],
+      ['calendar_skip', '2027-01-01 2026-12-31', '2026-12-31, 2027-01-01'],
       ['net_stats', true, true],
       ['paid_rtt_cap_ms', 150, 150],
       ['match_host', 'node', 'node'],
@@ -283,11 +287,11 @@ test('SUPPORT is off by default and turns on only once migration 0022 is applied
   assert.equal((await settings(env, Date.now())).support, true);
 });
 
-test('CUPS is off by default and turns on only once migrations 0026 and 0027 are applied', async () => {
+test('CUPS is off by default and turns on only once migrations 0026 to 0028 are applied', async () => {
   clock.set(T0);
   const env = adminEnv({ TEST_MODE: 'false' }, {});
   const b = await loggedIn(env);
-  assert.deepEqual([defaults(env).cups, defaults(env).cups_paid, defaults(env).cup_house], [false, false, 10]);
+  assert.deepEqual([defaults(env).cups, defaults(env).cups_paid, defaults(env).cups_teams, defaults(env).cup_house], [false, false, false, 10]);
   assert.equal((await status(env)).cups, false, 'shown in /v1/status');
   env.DB.db.exec('ALTER TABLE cup_book RENAME TO not_yet');
   const r = await set(b, 'cups', true);

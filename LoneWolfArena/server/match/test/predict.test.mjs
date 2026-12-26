@@ -18,7 +18,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { C as CT, S, BTN, PHASE, q } from '../src/core/codec.js';
 import { World } from '../src/core/world.js';
-import { Mover, MoveState, setStance, setSprint, doJump, DT } from '../src/core/motion.js';
+import { Mover, MoveState, setStance, easeEye, setSprint, doJump, DT } from '../src/core/motion.js';
 import { NEAR, SOFT_PUSH, initBody, fitStance, moveBody } from '../src/core/bodies.js';
 import * as C from '../src/core/combat.js';
 import { WEAPONS, ARMOUR } from '../src/core/gen/weapons.js';
@@ -88,6 +88,7 @@ class Prediction {
     // the timers come in whole ms: the phone keeps its own exact ones when they agree with them
     const own = this.kept && this.kept.seq === want.seq && this.kept.hand === me.hand ? this.kept : null;
     m.stanceLock = own && q.ms16(own.stanceLock) === me.stanceLock ? own.stanceLock : me.stanceLock / 1000;
+    m.eye = own && q.ms16(own.eye) === me.eye ? own.eye : me.eye / 1000;   // (its eye's height, in whole mm, the same way)
     this.gun = me.gun;
     this.hold(me.hand);
     const w = this.w;                             // the weapon in hand, its timers from YOUR STATE
@@ -119,7 +120,7 @@ class Prediction {
   /** What it predicted for the end of seq (to keep its exact timers on the next snapshot). */
   keep(seq) {
     const w = this.w;
-    this.kept = { seq, hand: this.hand, stanceLock: this.m.stanceLock, cooldown: w.cooldown, reloading: w.reloading, reloadLeft: w.reloadLeft };
+    this.kept = { seq, hand: this.hand, stanceLock: this.m.stanceLock, eye: this.m.eye, cooldown: w.cooldown, reloading: w.reloading, reloadLeft: w.reloadLeft };
   }
 
   /** One input tick (seq's) as the room steps it (MOVEMENT 1 to 3 and BODIES; a shot as combat.js tryFire gates it). */
@@ -154,6 +155,7 @@ class Prediction {
       m.firing = false;
     }
     m.stanceLock = Math.max(m.stanceLock - DT, 0);
+    easeEye(m, N);
     this.since++;
     if (m.alive && !this.frozen) {
       if (fire) {
@@ -231,7 +233,7 @@ function recordSent(phones) {
 function tally() {
   return {
     off: [], moved: 0, air: 0, crouched: 0, prone: 0, sprinting: 0, side: 0, shots: 0, wrong: [],
-    near: 0, nearExact: 0, pushed: 0, corrected: 0, worstPush: 0, pushedWrong: [],
+    near: 0, nearExact: 0, pushed: 0, corrected: 0, worstPush: 0, pushedWrong: [], eyeOff: 0, eyes: 0,
   };
 }
 
@@ -270,6 +272,8 @@ function judge(ph, i, p, sent, pushesAt, out, start = 1, after = -1) {
     const want = [b.me.x, b.me.y, b.me.z, b.me.vx, b.me.vy, b.me.vz, b.me.stance, b.me.flags & 1, (b.me.flags >> 1) & 1];
     const off = got.some((v, j) => Math.fround(v) !== want[j]) ? Math.max(Math.hypot(got[0] - want[0], got[1] - want[1], got[2] - want[2]), 1e-9) : 0;
     out.off.push(off);
+    out.eyeOff = Math.max(out.eyeOff, Math.abs(q.ms16(p.m.eye) - b.me.eye));
+    if (b.me.eye % 10 !== 0) out.eyes++;
     const ticks = b.ackSeq - a.ackSeq;
     const reach = NEAR + 2 * ticks * FASTEST * DT + 1 / 32;
     const what = `phone ${i} tick ${b.tick}: ${got.map((v) => +v.toFixed(5))} against ${want.map((v) => +v.toFixed(5))}`;
@@ -331,6 +335,7 @@ function nearOnlyPushed(r) {
 test('a phone that moves predicts itself from YOUR STATE exactly: never corrected (but by a light push near another)', () => {
   const r = predictAll(false);
   assert.deepEqual(r.wrong, []);
+  assert.ok(r.eyeOff <= 1 && r.eyes > 100, `its eye within 1 mm of the room's in ${r.eyes} snapshots on its way: ${r.eyeOff} mm`);
   assert.ok(r.off.length > 5000 && r.off.length - r.near > 4000, `${r.off.length} snapshots predicted, ${r.off.length - r.near} with nobody near`);
   assert.ok(r.moved > 3000 && r.air > 1000 && r.crouched > 200 && r.prone > 40 && r.sprinting > 300 && r.side > 1000,
     `moving ${r.moved}, in the air ${r.air}, crouched ${r.crouched}, prone ${r.prone}, sprinting ${r.sprinting}, side arm ${r.side}`);
@@ -340,6 +345,7 @@ test('a phone that moves predicts itself from YOUR STATE exactly: never correcte
 test('a phone that shoots as it moves predicts itself exactly too (its own exact timers kept while they agree)', () => {
   const r = predictAll(true);
   assert.deepEqual(r.wrong, []);
+  assert.ok(r.eyeOff <= 1 && r.eyes > 100, `its eye within 1 mm of the room's in ${r.eyes} snapshots on its way: ${r.eyeOff} mm`);
   assert.ok(r.off.length > 5000 && r.off.length - r.near > 4000 && r.shots > 300,
     `${r.off.length} snapshots, ${r.off.length - r.near} with nobody near, ${r.shots} with shots`);
   nearOnlyPushed(r);
@@ -356,7 +362,7 @@ test('the chase: running into one walking ahead, who then runs on (the phone see
   const move = (ph) => {
     const a = ph.welcome.you === 0;
     if (stage === 'wait') return { yaw: EAST, pitch: -0.3, hand: C.GUN };
-    if (stage === 'bump') return { my: a ? 1 : 0.3, yaw: EAST, pitch: -0.3, hand: C.GUN };
+    if (stage === 'bump') return { my: a ? 1 : 0.15, yaw: EAST, pitch: -0.3, hand: C.GUN };
     return { my: 1, yaw: EAST, pitch: -0.3, buttons: BTN.SPRINT, hand: C.GUN };
   };
   for (let s = 0; s < 60 && room.match.phase !== PHASE.FIGHT; s++) play(host, room, phones, 60, move);

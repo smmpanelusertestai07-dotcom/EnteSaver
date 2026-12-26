@@ -271,6 +271,25 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void ASearchForNothingSaysWhatToTypeWithOrWithoutTheNet()
+        {
+            social.Friends.Open("friends");
+            Assert.That(Find<Label>("SearchEmpty"), Is.Null, "nothing was searched for yet");
+            foreach (string text in new[] { "", "   " })
+            {
+                Search(text);
+                Assert.That(Find<Label>("SearchEmpty").text, Is.EqualTo("TYPE A NAME OR ID"));
+                Assert.That(Find<Label>("EmptyText").text, Is.EqualTo("YOU HAVE NO FRIENDS YET"), "the page is as it was");
+            }
+            Search("QQQQ");
+            Assert.That(Find<Label>("SearchEmpty"), Is.Null, "a name was typed");
+            Search("");
+            Assert.That(Find<Label>("SearchEmpty"), Is.Not.Null);
+            social.Friends.Open("friends");
+            Assert.That(Find<Label>("SearchEmpty"), Is.Null, "the page opened again");
+        }
+
+        [Test]
         public void Search_ByNameAndById_AStartOfAnIdAsksFirst()
         {
             string y = Id("player-y"), b = Id("blocked-b");
@@ -328,7 +347,7 @@ namespace WolfArena.UI.Tests
             kit.Link.CardAnswer = "none";
             kit.Link.FireDirectory();
             social.Process(0.5);
-            Assert.That(Answer(), Is.EqualTo("NOBODY WITH THIS ID WAS ONLINE IN THE LAST 7 DAYS. CHECK THE ID, OR ASK YOUR FRIEND TO OPEN THE GAME ONCE."));
+            Assert.That(Answer(), Is.EqualTo("Not seen for 7 days. Check the ID, or ask them to open the game."));
             kit.Link.Card(z, "ZED", Now - 3 * 3600);
             kit.Link.CardAnswer = "here";
             kit.Link.FireDirectory();

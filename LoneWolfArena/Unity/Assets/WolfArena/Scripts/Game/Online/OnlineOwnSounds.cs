@@ -46,6 +46,8 @@ namespace WolfArena.Game.Online
         Sound3D healSound;              // _heal_sound: the loop's player (the app's Audio; it never ends by itself)
         Sound3D reloadSound;            // the gun's own reload (Unity only: it ends by itself, or as the reload is given up)
 
+        bool reloadCut;                 // (rounds left in the magazine: the sound ends before its bolt)
+
         /// Whether the heal's loop plays (fighter.gd: is_instance_valid(_heal_sound)).
         public bool HealSoundPlaying => healSound.Valid;
         /// Whether the reload's sound plays.
@@ -89,17 +91,20 @@ namespace WolfArena.Game.Online
             {
                 if (reload && !reloading)
                 {
-                    OnlineGun gun = InHand(in me);
+                    OnlineGun gun = InHand(in me, OnlineGuns.SideOf(client.View));
                     if (gun != null && !gun.Infinite)
+                    {
                         StartReloadSound(own, gun.ReloadSound);
+                        reloadCut = gun.ReloadOver(inMag > 0) < 1f;
+                    }
                 }
                 double passed = me.Tick > tick ? (me.Tick - tick) / (double)MatchProtocol.TickHz : 0.0;
                 if (healing && !heal && up && !reset
                     && (healLeft - passed <= RUN_OUT_S || me.Hp >= HpMax(client.View) - FULL_HP))
                     PlayAt("heal_done", own, HEAL_DONE_DB);
             }
-            if (reloading && !reload && (!up || reset || me.Hand != hand || inMag <= mag))
-                StopReloadSound();                      // (given up; one that is done has been heard to its end)
+            if (reloading && !reload && (!up || reset || me.Hand != hand || inMag <= mag || reloadCut))
+                StopReloadSound();                      // (given up, or done with rounds left, its bolt as it was; another has been heard to its end)
             if (!heal)
                 StopHealSound();
             else if (!healing || (!heard && !healSound.Valid))
@@ -128,18 +133,9 @@ namespace WolfArena.Game.Online
 
         static double HpMax(MatchView view) => view.HasWelcome && view.MaxHp > 0 ? view.MaxHp : 200.0;
 
-        static OnlineGun InHand(in MatchSelf me)
-        {
-            switch (me.Hand)
-            {
-                case MatchKit.Fists:
-                    return null;
-                case MatchKit.Side:
-                    return OnlineGuns.Of(OnlineGuns.SidearmIndex);
-                default:
-                    return me.Gun == MatchProtocol.None ? null : OnlineGuns.Of(me.Gun);
-            }
-        }
+        // the gun in his hand (null: his fists, or none in it)
+        static OnlineGun InHand(in MatchSelf me, int side) =>
+            me.Hand == MatchKit.Fists ? null : OnlineGuns.Of(OnlineGuns.IndexOfHand((int)me.Hand, me.Gun, side));
 
         // _heal_sound = Audio.play_at("heal", global_position, -6.0): the app's Audio gives the loop's player to stop
         // later; another IAudio (a test's) only hears it played (as FighterBase.StartHealSound)
@@ -176,8 +172,9 @@ namespace WolfArena.Game.Online
         void StopReloadSound()
         {
             if (reloadSound.Valid)
-                reloadSound.QueueFree();
+                reloadSound.FadeOut(FighterBase.RELOAD_FADE_S);
             reloadSound = default;
+            reloadCut = false;
         }
 
         static GVec3 Feet(MatchOwnFighter own) => new GVec3((float)own.X, (float)own.Y, (float)own.Z);

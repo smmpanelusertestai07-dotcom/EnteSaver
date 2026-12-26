@@ -24,11 +24,11 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(SpeedTestRules.STEPS.Select(s => s.Name), Is.EqualTo(new[]
             {
                 "LOW", "MEDIUM", "HIGH", "EXTREME", "HUD OFF", "SUN SHADOW OFF", "GLOW OFF", "EDGE SMOOTHING OFF", "EXTRA LAMPS OFF",
-                "3D SIZE HALF", "FIGHTERS HIDDEN",
+                "3D SIZE HALF", "FIGHTERS HIDDEN", "MEDIUM, RUN AND FIRE",
             }));
-            Assert.That(SpeedTestRules.STEPS.Select(s => s.Level), Is.EqualTo(new[] { 0, 1, 2, 3, 2, 2, 2, 2, 2, 2, 2 }));
+            Assert.That(SpeedTestRules.STEPS.Select(s => s.Level), Is.EqualTo(new[] { 0, 1, 2, 3, 2, 2, 2, 2, 2, 2, 2, 1 }));
             Assert.That(SpeedTestRules.STEPS.Take(4).Select(s => s.Off), Is.All.EqualTo(SpeedOff.Nothing));
-            Assert.That(SpeedTestRules.STEPS.Skip(4).Select(s => s.Off), Is.EqualTo(new[]
+            Assert.That(SpeedTestRules.STEPS.Skip(4).Take(7).Select(s => s.Off), Is.EqualTo(new[]
             {
                 SpeedOff.Hud, SpeedOff.SunShadow, SpeedOff.Glow, SpeedOff.EdgeSmoothing, SpeedOff.ExtraLamps, SpeedOff.HalfSize,
                 SpeedOff.Fighters,
@@ -41,10 +41,76 @@ namespace WolfArena.Core.Rules.Tests
         }
 
         [Test]
+        public void InTheLastStepHeRunsAndDoesWhatAFightHas()
+        {
+            Assert.That(SpeedTestRules.STEPS.Select(s => s.Run).ToList().IndexOf(true), Is.EqualTo(SpeedTestRules.RUN));
+            Assert.That(SpeedTestRules.STEPS.Count(s => s.Run), Is.EqualTo(1));
+            SpeedStep run = SpeedTestRules.STEPS[SpeedTestRules.RUN];
+            Assert.That((run.Level, run.Off, run.Seconds), Is.EqualTo((1, SpeedOff.Nothing, 12.0)));
+            Assert.That(SpeedTestRules.STEPS[0].Seconds, Is.EqualTo(SpeedTestRules.MEASURE_S));
+            Assert.That(SpeedTestRules.ACTS.Select(a => a.Act), Is.EqualTo(new[]
+            {
+                SpeedAct.Fire, SpeedAct.Stop, SpeedAct.Reload, SpeedAct.SideGun, SpeedAct.Gun, SpeedAct.TakeGrenade, SpeedAct.Throw, SpeedAct.Wall,
+            }), "one magazine, its reload, the other gun and back, a grenade, a wall");
+            for (int i = 1; i < SpeedTestRules.ACTS.Count; i++)
+                Assert.That(SpeedTestRules.ACTS[i].At, Is.GreaterThan(SpeedTestRules.ACTS[i - 1].At));
+            Assert.That(SpeedTestRules.ACTS[SpeedTestRules.ACTS.Count - 1].At, Is.LessThan(SpeedTestRules.RUN_S - 1.0), "the wall stands a while");
+        }
+
+        [Test]
+        public void HeTurnsToHisWayAtHisPaceAndTheShortWayRound()
+        {
+            Assert.That(SpeedTestRules.Turn(0.01, 0.1), Is.EqualTo(0.01).Within(1e-9), "he is nearly there");
+            Assert.That(SpeedTestRules.Turn(2.0, 0.1), Is.EqualTo(0.1 * SpeedTestRules.RUN_TURN).Within(1e-9));
+            Assert.That(SpeedTestRules.Turn(2.0 - GMath.TAU, 0.1), Is.EqualTo(0.1 * SpeedTestRules.RUN_TURN).Within(1e-9), "not the long way round");
+            Assert.That(SpeedTestRules.Turn(-2.0, 0.1), Is.EqualTo(-0.1 * SpeedTestRules.RUN_TURN).Within(1e-9));
+        }
+
+        [TestCase(0.5, 80.0, true, "RUN AND FIRE: GOOD")]
+        [TestCase(0.6, 80.0, false, "RUN AND FIRE: 0.6 PICTURES MISSING A SECOND, THE SLOWEST 80 MS")]
+        [TestCase(0.0, 81.0, false, "RUN AND FIRE: 0.0 PICTURES MISSING A SECOND, THE SLOWEST 81 MS")]
+        public void AtMostHalfAPictureASecondIsMissingAndNoneIsLongerThan80(double missed, double worst, bool good, string words)
+        {
+            var row = new SpeedRow { Missed = missed, WorstMs = worst };
+            Assert.That(SpeedTestRules.RunsWell(row), Is.EqualTo(good));
+            Assert.That(SpeedTestReport.RunLine(row), Is.EqualTo(words));
+        }
+
+        [Test]
+        public void APictureIsMissingWhereOneCameLaterThanABeatAndAHalf()
+        {
+            var m = new SpeedMeter();
+            m.Begin(0);
+            for (int i = 0; i < 100; i++)
+                m.Picture(1.0 / 60.0);
+            m.Picture(1.49 / 60.0);
+            m.Picture(1.51 / 60.0);
+            m.Picture(2.0 / 60.0);
+            Assert.That(m.Row("", 0).Missed, Is.EqualTo(2.0 / (105.0 / 60.0)).Within(1e-9));
+            m.Begin(0, 30.0);
+            m.Picture(1.0 / 30.0);
+            m.Picture(1.4 / 30.0);
+            Assert.That(m.Row("", 0).Missed, Is.Zero, "under a cap of 30 the beat is 30's");
+        }
+
+        [Test]
+        public void TheRunDoesNotChangeWhatTheOtherStepsSayOfThePhone()
+        {
+            SpeedRow[] rows = Rows(Row(0, 34, 9, 28, 8), Row(1, 33, 9, 29, 11), Row(2, 32, 9, 30, 15), Row(3, 31, 9, 31, 19));
+            var memory = new SpeedMemory { TotalMb = 3700, FreeMb = 100, AppMb = 400 };
+            (SlowPart, int, string) before = (SpeedTestRules.Slow(rows, 60, memory), SpeedTestRules.BestLevel(rows, 60), SpeedTestReport.HelpsLine(rows, 60));
+            rows[SpeedTestRules.RUN].Long = 300;
+            rows[SpeedTestRules.RUN].Garbage = 300;
+            rows[SpeedTestRules.RUN].Fps = 200;
+            rows[SpeedTestRules.RUN].Main = rows[SpeedTestRules.RUN].Gpu = 0.1;
+            Assert.That((SpeedTestRules.Slow(rows, 60, memory), SpeedTestRules.BestLevel(rows, 60), SpeedTestReport.HelpsLine(rows, 60)), Is.EqualTo(before));
+        }
+
+        [Test]
         public void ItTakesAboutAMinute()
         {
-            double s = SpeedTestRules.STEPS.Count * (SpeedTestRules.SETTLE_S + SpeedTestRules.MEASURE_S);
-            Assert.That(s, Is.InRange(55.0, 65.0), "the button says 1 MINUTE");
+            Assert.That(SpeedTestRules.Whole(), Is.EqualTo(11 * (SpeedTestRules.SETTLE_S + SpeedTestRules.MEASURE_S) + SpeedTestRules.SETTLE_S + SpeedTestRules.RUN_S));
+            Assert.That(SpeedTestRules.Whole(), Is.InRange(55.0, 75.0), "the hall takes about a minute");
         }
 
         [Test]
@@ -352,11 +418,12 @@ namespace WolfArena.Core.Rules.Tests
             var r = new SpeedRow
             {
                 Name = "HIGH", Fps = 31.24, Ms = 32.01, WorstMs = 88.4, Long = 2, Main = 14.06, Draw = 9.2, Gpu = double.NaN, Wait = 12.0, Garbage = 1,
+                Missed = 0.52,
             };
-            Assert.That(SpeedTestReport.Cells(r), Is.EqualTo(new[] { "HIGH", "31.2", "32.0", "88", "2", "14.1", "9.2", "-", "1" }));
+            Assert.That(SpeedTestReport.Cells(r), Is.EqualTo(new[] { "HIGH", "31.2", "32.0", "88", "2", "0.5", "14.1", "9.2", "-", "1" }));
             Assert.That(SpeedTestReport.COLUMNS, Has.Count.EqualTo(SpeedTestReport.Cells(r).Length));
             Assert.That(SpeedTestReport.Line(r, 3, 11),
-                Is.EqualTo("SPEEDTEST 3/11 HIGH: fps 31.2 ms 32.0 slowest 88 over50 2 cpu 14.1 wait 12.0 draw 9.2 gpu - garbage 1"));
+                Is.EqualTo("SPEEDTEST 3/11 HIGH: fps 31.2 ms 32.0 slowest 88 over50 2 cpu 14.1 wait 12.0 draw 9.2 gpu - garbage 1 missed 0.5"));
         }
 
         [Test]
@@ -411,14 +478,40 @@ namespace WolfArena.Core.Rules.Tests
             SpeedRow[] rows = Rows(Row(0, 50, 9, 6, 19), Row(1, 38, 9, 7, 26), Row(2, 25, 10, 8, 39), Row(3, 18, 10, 8, 55),
                 (SpeedTestRules.HALF_SIZE, Row(9, 45, 10, 8, 21)));
             List<string> lines = SpeedTestReport.Lines(Phone(), rows);
-            Assert.That(lines, Has.Count.EqualTo(9 + 11 + 3));
+            Assert.That(lines, Has.Count.EqualTo(9 + 12 + 4));
             Assert.That(lines, Is.All.StartsWith("SPEEDTEST "));
             Assert.That(lines[0], Is.EqualTo("SPEEDTEST PHONE: MAKER P 1"));
-            Assert.That(lines[9], Does.StartWith("SPEEDTEST 1/11 LOW: fps 50.0 "));
-            Assert.That(lines[19], Does.StartWith("SPEEDTEST 11/11 FIGHTERS HIDDEN: fps 25.0 "));
-            Assert.That(lines.Skip(20), Is.EqualTo(new[]
+            Assert.That(lines[9], Does.StartWith("SPEEDTEST 1/12 LOW: fps 50.0 "));
+            Assert.That(lines[19], Does.StartWith("SPEEDTEST 11/12 FIGHTERS HIDDEN: fps 25.0 "));
+            Assert.That(lines[20], Does.StartWith("SPEEDTEST 12/12 MEDIUM, RUN AND FIRE: fps "));
+            Assert.That(lines.Skip(21), Is.EqualTo(new[]
             {
                 "SPEEDTEST SLOW PART: GRAPHICS CHIP", "SPEEDTEST BEST LEVEL FOR THIS PHONE: LOW", "SPEEDTEST HELPS MOST: 3D SIZE HALF -18.0 ms",
+                "SPEEDTEST RUN AND FIRE: GOOD",
+            }));
+        }
+
+        [Test]
+        public void TheBigMapHasItsOwnRowsAndItsOwnMeasure()
+        {
+            Assert.That(SpeedTestRules.BayWhole(4), Is.EqualTo(148.5), "three levels, four places each");
+            Assert.That(SpeedTestRules.Whole() + SpeedTestRules.BayWhole(4), Is.InRange(190.0, 240.0), "with the ways in the button says 4 MINUTES");
+            var good = new SpeedRow { Name = SpeedTestRules.BAY_LEVELS[0], Fps = 59.8, Ms = 16.7, WorstMs = 41, Main = 11.2, Draw = 5, Gpu = 7.4, Garbage = 1 };
+            SpeedRow dark = good, main = good, chip = good, hangs = good;
+            dark.Main = dark.Gpu = double.NaN;               // (a phone that does not tell its parts)
+            main.Main = 12.1;
+            chip.Gpu = 8.1;
+            hangs.WorstMs = 51;
+            Assert.That(SpeedTestRules.BayWell(good) && SpeedTestRules.BayWell(dark), Is.True);
+            Assert.That(SpeedTestRules.BayWell(main) || SpeedTestRules.BayWell(chip) || SpeedTestRules.BayWell(hangs), Is.False);
+            SpeedRow[] rows = Rows(Row(0, 50, 9, 6, 19), Row(1, 38, 9, 7, 26), Row(2, 25, 10, 8, 39), Row(3, 18, 10, 8, 55));
+            hangs.Name = SpeedTestRules.BAY_LEVELS[1];
+            List<string> lines = SpeedTestReport.Lines(Phone(), rows, new[] { good, hangs }), without = SpeedTestReport.Lines(Phone(), rows);
+            Assert.That(lines.Take(without.Count), Is.EqualTo(without), "the hall's lines are as they were");
+            Assert.That(lines.Skip(without.Count), Is.EqualTo(new[]
+            {
+                "SPEEDTEST BIG MAP LOW: GOOD, main 11.2 ms, graphics chip 7.4 ms, slowest picture 41 ms, 59.8 a second, garbage 1",
+                "SPEEDTEST BIG MAP MEDIUM: TOO SLOW, main 11.2 ms, graphics chip 7.4 ms, slowest picture 51 ms, 59.8 a second, garbage 1",
             }));
         }
 

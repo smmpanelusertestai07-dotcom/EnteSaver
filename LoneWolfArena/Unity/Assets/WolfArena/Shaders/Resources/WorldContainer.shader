@@ -141,7 +141,8 @@ Shader "WolfArena/World Container"
                     // (in full numbers, as Godot's: Unity's shader compiler fails on step() of half ones)
                     float3 p = input.propPosition, side = normalize((float3)n);
                     float walls = step(0.4, -sign(p.z) * side.z) * step(abs(p.z), 1.2);
-                    float ceilIn = step(0.4, -side.y) * step(1.0, p.y) * step(p.y, 2.53);
+                    // (behind the wall's outer side alone, not as Godot's: its top rail's under-edge was black too, teeth along the roof)
+                    float ceilIn = step(0.4, -side.y) * step(1.0, p.y) * step(p.y, 2.53) * step(abs(p.z), 1.167);
                     float floorIn = step(0.4, side.y) * step(p.y, 0.3) * step(abs(p.z), 1.2);
                     float deep = smoothstep(0.1, 1.9, 3.03 - abs(p.x));
                     float up = smoothstep(0.4, 2.45, p.y);

@@ -12,7 +12,7 @@ namespace WolfArena.UI.Tests
 {
     public sealed class SocialAwayTests
     {
-        const string HINT = "Enter a friend's 10-digit GROUP CODE (with their JOIN BY CODE off, they are asked).";
+        const string HINT = "Enter your friend's 10-digit TEAM CODE. If JOIN BY CODE is off, they are asked first.";
 
         SocialTestKit kit;
         SocialDialogs dialogs;
@@ -64,7 +64,7 @@ namespace WolfArena.UI.Tests
             social.Group.OpenPad();
             Assert.That(Pad(), Is.EqualTo((HINT, false)));
             Type("4815162342");
-            Assert.That(Pad(), Is.EqualTo(("LOOKING FOR THE GROUP...", true)));
+            Assert.That(Pad(), Is.EqualTo(("LOOKING FOR THE TEAM...", true)));
             kit.Link.CodeQuietNow = true;           // (ten seconds without an answer)
             Assert.That(Pad(), Is.EqualTo(("NO ANSWER YET. THE LEADER MAY BE IN ANOTHER APP: ASK THEM TO OPEN THE GAME.\nOR IS THE CODE WRONG?", true)));
             Tap("CodePadCancel");
@@ -72,7 +72,7 @@ namespace WolfArena.UI.Tests
             Assert.That(Pad(), Is.EqualTo((HINT, false)), "the pad waits for a code again");
             Assert.That(social.Group.PadDigits, Is.EqualTo("4815162342"), "to put a digit right");
             Tap("CodeKeyGo");
-            Assert.That(Pad(), Is.EqualTo(("LOOKING FOR THE GROUP...", true)));
+            Assert.That(Pad(), Is.EqualTo(("LOOKING FOR THE TEAM...", true)));
             Assert.That(kit.Link.JoinedCodes, Is.EqualTo(new[] { "4815162342", "4815162342" }));
         }
 
@@ -85,7 +85,7 @@ namespace WolfArena.UI.Tests
             kit.Link.CodeStateNow = "waiting";
             Assert.That(Pad(), Is.EqualTo(("ASKED THE LEADER...", true)));
             kit.Link.CodeStateNow = "none";
-            Assert.That(Pad(), Is.EqualTo(("NO GROUP WITH THIS CODE", false)));
+            Assert.That(Pad(), Is.EqualTo(("NO TEAM WITH THIS CODE", false)));
             Tap("CodeKeyBack");
             Tap("CodeKey_9");
             Tap("CodeKeyGo");

@@ -35,8 +35,7 @@ namespace WolfArena.UI
         double SearchElapsed();
 
         /// <summary>The search tab's small line (SearchTab.set_status): NetMatch.status_line() for the QUICK MATCH,
-        /// "CONNECTING..." for a group search while the Cloud is not online; "" the tab's own (ESTIMATED 0:10, then
-        /// STILL SEARCHING...).</summary>
+        /// "CONNECTING..." for a group search while the Cloud is not online; "" the tab's own (LobbyRules.SEARCHING).</summary>
         string SearchStatus();
 
         /// <summary>The search tab's PLAYERS n/N (SearchTab.set_players): Cloud.search_found and search_needed for a DUO /
@@ -65,7 +64,7 @@ namespace WolfArena.UI
         /// <summary>lobby.gd in_room_now: this phone hosts a CUSTOM ROOM or sits in one.</summary>
         bool InRoom();
 
-        /// <summary>lobby.gd duel_waiting: the leader's DUEL challenge waits for the member's answer (MATCHING...).</summary>
+        /// <summary>lobby.gd duel_waiting: the leader's DUEL challenge waits for the member's answer (MATCHING).</summary>
         bool DuelWaiting();
 
         /// <summary>Cloud.code_open(): the group's JOIN BY CODE is on (the TEAM box's GroupCodeSwitch).</summary>
@@ -104,6 +103,10 @@ namespace WolfArena.UI
         /// the rooms' paid match's way of voting goes back to the phones' (RoomsHooks.EndMatch).</summary>
         public static Action<Lobby> BackInLobby;
 
+        /// <summary>The next lobby opens with SETTINGS over it (Lobby.Ready, which takes it): the button editor's BACK leads to the page
+        /// it was opened from, IN-MATCH's HUD, which SETTINGS opens on.</summary>
+        public static bool SettingsNext;
+
         /// <summary>lobby_wardrobe.gd open: WARDROBE.</summary>
         public static Action<Lobby> OpenWardrobe;
 
@@ -121,8 +124,24 @@ namespace WolfArena.UI
         /// mode), which the lobby puts in its HOW TO PLAY page or its mode's help popup.</summary>
         public static Func<string, VisualElement> HelpContent;
 
+        /// <summary>PLAY's first match is the led first round for who has not played yet (Lobby.StartLesson, GameState.LessonDue): the
+        /// app says so; the UI's own tests press PLAY without it.</summary>
+        public static bool FirstLesson;
+
+        /// <summary>The TODAY card stands under the player card (LobbyToday; Save/DayBoard.cs counts from then on): the app says so.</summary>
+        public static bool Today;
+
+        /// <summary>CUPS and ROOMS stand in one card under it (LobbyDoors): the app says so.</summary>
+        public static bool Doors;
+
+        /// <summary>A level's frame stands round a player's picture (LevelFrame): the app says so.</summary>
+        public static bool LevelFrames;
+
         /// <summary>The online lane's lobby (null: offline, a solo with no group).</summary>
         public static ILobbyOnline Online;
+
+        /// <summary>Whether MONSOON BAY looks for real players now (LobbyOnline.Bay.cs).</summary>
+        public static bool BayOpen => Online is IBayOnline { BayOpen: true };
 
         /// <summary>lobby_coins.gd process (LobbyFriends.process, every frame): called every frame while the lobby is
         /// bare (Lobby.Bare: nothing open over it) with whether this phone is busy for an invite (Lobby.BusyForInvites).
@@ -156,11 +175,16 @@ namespace WolfArena.UI
             OpenFriends = null;
             OpenRooms = null;
             BackInLobby = null;
+            SettingsNext = false;
             OpenWardrobe = null;
             OpenProfile = null;
             ProfileOpen = null;
             CloseProfile = null;
             HelpContent = null;
+            FirstLesson = false;
+            Today = Doors = false;
+            LobbyDoors.ResetForTests();
+            LevelFrames = false;
             Online = null;
             BareLobby = null;
             ServerFull = null;
@@ -168,6 +192,7 @@ namespace WolfArena.UI
             OpenLocal = null;
             OpenInbox = null;
             Lobby.ownPick = null;
+            GunsPage.Tried = "";
         }
 
         /// <summary>The words of a stand-in page: what is not in this build yet.</summary>

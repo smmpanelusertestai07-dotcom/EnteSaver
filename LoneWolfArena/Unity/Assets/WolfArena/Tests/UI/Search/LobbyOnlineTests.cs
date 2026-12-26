@@ -97,7 +97,7 @@ namespace WolfArena.UI.Tests
                     desk.Wait(1);
             }
             Assert.That(online.SearchElapsed(), Is.EqualTo(5.0).Within(1e-9), "the tab's time runs (ALONE_S)");
-            Assert.That(online.SearchStatus(), Is.EqualTo(""), "the tab's own ESTIMATED / STILL SEARCHING...");
+            Assert.That(online.SearchStatus(), Is.EqualTo(""), "the tab's own SEARCHING FOR PLAYERS");
             online.SearchPlayers(out int found, out int needed);
             Assert.That(found, Is.EqualTo(0));
             Assert.That(needed, Is.EqualTo(0), "no PLAYERS n/N for the 1 vs 1");
@@ -142,7 +142,7 @@ namespace WolfArena.UI.Tests
                 Assert.That(online.SearchElapsed(), Is.LessThan(0.0), "the tab counts the group search's time itself");
                 Assert.That(desk.Last.Get("mode"), Is.EqualTo((long)MatchMode.Duo));
                 desk.Wait(1);
-                Assert.That(online.SearchStatus(), Is.EqualTo(""), "the tab's ESTIMATED 0:10");
+                Assert.That(online.SearchStatus(), Is.EqualTo(""), "the tab's own line");
                 for (int i = 0; i < 14; i++)        // 3.5 s: longer than the old LW_FILL_S
                 {
                     online.Process(0.25);
@@ -183,9 +183,9 @@ namespace WolfArena.UI.Tests
             Assert.That(online.Start(lobby, "team_search", 2), Is.EqualTo("A MATCH IS ALREADY STARTING"));
             cloud.InSession = false;
             Group(cloud, 2, "b");
-            Assert.That(online.Start(lobby, "team_search", 2), Is.EqualTo("ONLY THE LEADER CAN START"));
+            Assert.That(online.Start(lobby, "team_search", 2), Is.EqualTo("Only the leader can start."));
             Group(cloud, 2, "a");
-            Assert.That(online.Start(lobby, "team_search", 1), Is.EqualTo("A GROUP CANNOT PLAY 1 VS 1: EXIT GROUP OR PICK DUO / SQUAD"));
+            Assert.That(online.Start(lobby, "team_search", 1), Is.EqualTo("A team cannot play 1 VS 1. Leave it, or pick DUO or SQUAD."));
             Assert.That(desk.Asks, Is.Empty);
             Assert.That(online.SearchKind(), Is.EqualTo(""));
         }
@@ -195,8 +195,8 @@ namespace WolfArena.UI.Tests
         {
             game.Settings["team_fill"] = false;
             Assert.That(online.Start(lobby, "team_search", 2), Is.EqualTo(
-                "FILL EMPTY PLACES is off: no other players join your team, so only a whole team starts (2 players in DUO). Invite more players, or tick FILL EMPTY PLACES in the TEAM box (the team icon on the mode card)."));
-            Assert.That(online.Start(lobby, "team_search", 4), Does.Contain("(4 players in SQUAD)"));
+                "Only a whole team starts: 2 players in DUO. Invite more, or turn on FILL EMPTY PLACES."));
+            Assert.That(online.Start(lobby, "team_search", 4), Does.Contain("4 players in SQUAD."));
             Assert.That(desk.Asks, Is.Empty);
             Assert.That(LobbyOnline.FillNeeded(2, 1), Is.True);
             Assert.That(LobbyOnline.FillNeeded(2, 2), Is.False, "a DUO pair only searches for opponents");
@@ -213,7 +213,7 @@ namespace WolfArena.UI.Tests
             cloud = NewCloud();
             cloud.RoomCode = "123456";
             Assert.That(online.InRoom(), Is.True, "in_room_now counts the code");
-            Assert.That(online.Start(lobby, "team_search", 2), Does.StartWith("FILL EMPTY PLACES is off"));
+            Assert.That(online.Start(lobby, "team_search", 2), Does.StartWith("Only a whole team starts"));
             Assert.That(desk.Asks, Is.Empty);
             Assert.That(online.SearchKind(), Is.EqualTo(""));
         }
@@ -489,17 +489,17 @@ namespace WolfArena.UI.Tests
         [Test]
         public void DuelsRefusalsAndTheFriendsToInvite()
         {
-            Assert.That(online.Start(lobby, "duel", 1), Is.EqualTo("A DUEL NEEDS A GROUP OF TWO"));
+            Assert.That(online.Start(lobby, "duel", 1), Is.EqualTo("DUEL IS FOR TWO"));
             cloud = NewCloud();
             Group(cloud, 3, "a");
-            Assert.That(online.Start(lobby, "duel", 1), Is.EqualTo("A DUEL NEEDS A GROUP OF TWO"));
+            Assert.That(online.Start(lobby, "duel", 1), Is.EqualTo("DUEL IS FOR TWO"));
             Group(cloud, 2, "b");
-            Assert.That(online.Start(lobby, "duel", 1), Is.EqualTo("ONLY THE LEADER CAN START"));
+            Assert.That(online.Start(lobby, "duel", 1), Is.EqualTo("Only the leader can start."));
             Group(cloud, 2, "a");
             cloud.SessionMulti = true;
             Assert.That(online.Start(lobby, "duel", 1), Is.EqualTo("A MATCH IS ALREADY STARTING"));
             cloud.SessionMulti = false;
-            Assert.That(online.Start(lobby, "duel", 1), Is.EqualTo("OFFLINE: THE MATCH NEEDS THE INTERNET"));
+            Assert.That(online.Start(lobby, "duel", 1), Is.EqualTo("You are offline. Turn on the internet and try again."));
             Assert.That(online.DuelWaiting(), Is.False);
             Assert.That(online.Start(lobby, "duel_invite", 1), Is.EqualTo(""));
             Assert.That(lobby.Friends, Is.EqualTo(new[] { "social" }), "the social panel's friends");

@@ -143,11 +143,11 @@ namespace WolfArena.Game.Tests
         }
 
         /// The edge light lies on the rim alone, more on the shoulders than under the arms, and it takes more of a fighter the
-        /// farther he is: a quarter of the rim near, 0.6 at 25 m and beyond.
+        /// farther he is: a twelfth of the rim near, where the clothes' own folds show, 0.6 at 25 m and beyond.
         [Test]
         public void TheEdgeLight_GrowsWithTheDistance()
         {
-            Assert.That(CharacterModel.EdgeCover(0f, 1f, 3f), Is.EqualTo(0.25f).Within(1e-5f), "a near fighter's shoulder");
+            Assert.That(CharacterModel.EdgeCover(0f, 1f, 3f), Is.EqualTo(0.08f).Within(1e-5f), "a near fighter's shoulder");
             Assert.That(CharacterModel.EdgeCover(0f, 1f, 25f), Is.EqualTo(0.6f).Within(1e-5f), "a far one's");
             Assert.That(CharacterModel.EdgeCover(0f, 1f, 60f), Is.EqualTo(0.6f).Within(1e-5f), "and no more");
             foreach (float up in new[] { -1f, 0f, 1f })
@@ -233,8 +233,8 @@ namespace WolfArena.Game.Tests
         [Test]
         public void AnOutfitShowsItsOwnPicturesAndNoOthers()
         {
-            // the materials that Godot's character.glb gives a colour and no picture
-            string[] plain = { "M_default_Top", "M_desert_Cap" };
+            // the material that has a colour and no picture (Godot's character.glb has none for the first shirt either: ours does)
+            string[] plain = { "M_desert_Cap" };
             foreach (string bundle in new[] { "default", "desert", "neon", "shadow", "royal" })
             {
                 var shown = new List<string>();
@@ -256,8 +256,28 @@ namespace WolfArena.Game.Tests
             {
                 "Art/character/character_skin_body", "Art/character/character_skin_head", "Art/character/character_eyebrows",
                 "Art/character/character_eyelashes", "Art/character/character_eyes", "Art/character/character_hair",
-                "Art/character/character_default_Shorts", "Art/character/character_default_Shoes",
+                "Art/character/character_default_Top", "Art/character/character_default_Shorts", "Art/character/character_default_Shoes",
             }), "ROOKIE");
+        }
+
+        /// The first shirt is cloth: a picture of our own has its folds and its stripe, and its white is the one that the level shows
+        /// well (StageLightTests.TheFirstShirtIsWhiteClothWithItsFolds measures both under the lobby's lamps).
+        [Test]
+        public void TheFirstShirtIsAsWhiteAsTheLevelShowsWell()
+        {
+            CharacterModel m = Make("default"), low = Make("default");
+            m.SetGlow(true);
+            low.SetGlow(false);
+            Material cloth = Named(m.BodyRenderer.sharedMaterials, "M_default_Top"), onLow = Named(low.BodyRenderer.sharedMaterials, "M_default_Top");
+            Assert.That(cloth.GetVector("_BaseColor"), Is.EqualTo((Vector4)CharacterModel.TEE_CLOTH), "MEDIUM and up");
+            Assert.That(onLow.GetVector("_BaseColor"), Is.EqualTo((Vector4)CharacterModel.TEE_CLOTH_LOW), "LOW");
+            Assert.That(cloth.GetTexture("_BaseMap"), Is.Not.Null.And.SameAs(onLow.GetTexture("_BaseMap")), "one picture");
+            m.SetGlow(false);
+            Assert.That(m.BodyRenderer.sharedMaterials, Is.EqualTo(low.BodyRenderer.sharedMaterials), "one set of materials a level");
+            CharacterModel other = Make("desert");
+            Material[] his = other.BodyRenderer.sharedMaterials;
+            other.SetGlow(false);
+            Assert.That(other.BodyRenderer.sharedMaterials, Is.EqualTo(his), "an outfit without that shirt has one set for all levels");
         }
 
         /// The low-memory step (App's PhoneHost): an outfit that no model wears any more goes, its mesh and materials at once,

@@ -83,12 +83,15 @@ namespace WolfArena.Core.Rules.Combat
 
         public bool CanReload() => !Infinite() && !Reloading && Ammo < Def.Mag && Reserve > 0;
 
+        /// <summary>The seconds a reload takes: with rounds left in the magazine a new one is all it needs ("reload_short").</summary>
+        public double ReloadTakes => Ammo > 0 ? Def.ReloadShort : Def.Reload;
+
         public bool StartReload()
         {
             if (!CanReload())
                 return false;
             Reloading = true;
-            ReloadLeft = Def.Reload;
+            ReloadLeft = ReloadTakes;
             return true;
         }
 
@@ -104,7 +107,7 @@ namespace WolfArena.Core.Rules.Combat
         {
             if (!Reloading)
                 return 0.0;
-            return GMath.Clampf(1.0 - ReloadLeft / Def.Reload, 0.0, 1.0);
+            return GMath.Clampf(1.0 - ReloadLeft / ReloadTakes, 0.0, 1.0);
         }
 
         public void OnFire()

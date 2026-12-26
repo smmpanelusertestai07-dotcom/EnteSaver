@@ -53,6 +53,22 @@ test('a round won counts, also one that ended without an out: the room\'s own ro
   assert.deepEqual([table[0].pid, table[0].pts], [G.a, CUP.WIN + CUP.ROUND * r.ra]);
 });
 
+test('a match of teams (rules.short): one of the eight never comes in, the others play it as every team match, and a side is all its players', () => {
+  const { host, room } = makeRoom({ perTeam: 4, rules: { short: true } });
+  const phones = join(room, 7);
+  const two = room.match.fighters.filter((f) => f.team === 1);
+  for (let i = 0; i < 400 && !room.match.result; i++) {
+    play(host, room, phones, 60);
+    if (room.match.phase === PHASE.FIGHT) for (const f of two) if (f.alive && !f.knocked) room.match.down(f, null, false, CAUSE.ZONE);
+  }
+  assert.equal(host.results.length, 1, 'one row for a room');
+  const row = host.results[0];
+  assert.deepEqual([row.players.length, row.players.filter((p) => !p.joined).map((p) => p.account)], [8, ['acct-7']]);
+  const sides = [0, 1].map((team) => row.players.filter((p) => p.team === team).map((p) => p.account));
+  const r = readReport({ a: '111111', b: '222222' }, JSON.stringify(row), sides);
+  assert.deepEqual([r.state, r.win, r.ra, r.rb, r.why], ['done', 0, makeRoom({ perTeam: 4 }).room.match.goal, 0, 'played']);
+});
+
 test('a lobby that waited in vain: who was there to its end has the match, whoever left it has lost it', () => {
   const of = (r) => [r.state, r.win, r.why];
   const [A, B, AGAIN] = [['done', 0, 'late'], ['done', 1, 'late'], ['void', undefined, 'broken']];
@@ -66,6 +82,51 @@ test('a lobby that waited in vain: who was there to its end has the match, whoev
   // both lines lost in the same moment, or the room itself went down: no player's doing, it is played again
   assert.deepEqual(of(lobby(([a, b], step) => { step(5); closed(a); closed(b); })), AGAIN);
   assert.deepEqual(of(lobby((ph, step, down) => { step(5); down(); return { phones: [] }; })), AGAIN);
+});
+
+test('a room nobody came into says so; one that went down in its lobby does not', () => {
+  assert.deepEqual(lobby(() => {}, 0), { state: 'void', why: 'empty' });
+  assert.deepEqual(lobby((ph, step, down) => { step(5); down(); }, 0), { state: 'void', why: 'broken' });
+});
+
+/** Four players in a knock-out, their two semi-finals called at 1000: `x` is what became of p2 against p3. */
+function four(x, kind = 'knockout') {
+  const c = { cid: 'c'.repeat(16), kind, state: 'run', entry: 10, start: 0, ends: 1e6, least: 4, most: 4, house: 10 };
+  const players = ['p1', 'p2', 'p3', 'p4'].map((pid, i) => ({ pid, name: pid, st: 'in', seed: i + 1, amt: 10, held: 1, place: 0, joined: i, ready: 0 }));
+  const game = (o) => ({ gid: `${o.a}${o.b}${o.again}`, round: 1, spot: 1, again: 0, at: 1000, bound: 1100, da: 1, db: 1, ra: 0, rb: 0, oa: 0, ob: 0, win: null, why: '', ended: 0, ...o });
+  return { c, players, reports: new Map(), games: [game({ a: 'p1', b: 'p4', ...x.other }), ...x.tries.map((why, i) => game({ a: 'p2', b: 'p3', spot: 2, again: i, at: 1000 * (i + 1), state: 'void', why, ended: 1000 * (i + 2) }))] };
+}
+
+test('two who never come into their room, three times: nobody has their match once another room of the cup was played, and the cup goes on', () => {
+  const played = { state: 'done', win: 0, why: 'played', ra: 5, rb: 2, ended: 2500 };
+  const EMPTY = ['empty', 'empty', 'empty'];
+  assert.equal(nextStep(four({ other: played, tries: EMPTY.slice(1) }), 9000).do, 'call', 'it is played again first, twice');
+  const s = four({ other: played, tries: EMPTY });
+  const step = nextStep(s, 9000);
+  assert.deepEqual(step, { do: 'give', games: ['p2p32'] });
+  Object.assign(s.games.at(-1), { state: 'done', win: -1, why: 'nobody' });      // (what the step writes)
+  const end = nextStep(s, 9000);
+  assert.deepEqual([end.do, end.ranks.map((r) => [r.pid, r.place])], ['finish', [['p1', 1], ['p4', 2], ['p2', 3], ['p3', 3]]], 'the final and the match for place 3 are free passes');
+  // who sat in his room alone proves it as well as a played match; a match that was decided at the door does not
+  assert.equal(nextStep(four({ other: { ...played, why: 'late' }, tries: EMPTY }), 9000).do, 'give');
+  assert.deepEqual(nextStep(four({ other: { ...played, why: 'late', bound: 0 }, tries: EMPTY }), 9000), { do: 'off', why: 'broken' });
+  // the other match is still going on: what it shows is waited for
+  assert.equal(nextStep(four({ other: { state: 'play' }, tries: EMPTY }), 9000), null);
+  // no room of the cup worked since, or one of the three was our own fault: everything back, as before
+  assert.deepEqual(nextStep(four({ other: { ...played, ended: 900 }, tries: EMPTY }), 9000), { do: 'off', why: 'broken' });
+  assert.deepEqual(nextStep(four({ other: played, tries: ['empty', 'broken', 'empty'] }), 9000), { do: 'off', why: 'broken' });
+});
+
+test('a league: two who never come into their room have lost that match both, and its empty rooms do not call the cup off', () => {
+  const played = { state: 'done', win: 0, why: 'played', ra: 5, rb: 2, ended: 2500 };
+  const s = four({ other: played, tries: ['empty', 'empty', 'empty'] }, 'league');
+  s.games.forEach((g, i) => Object.assign(g, { round: i + 1, spot: 1, again: 0 }));
+  assert.deepEqual(nextStep(s, 9000), { do: 'give', games: ['p2p32'] });
+  Object.assign(s.games.at(-1), { state: 'done', win: -1, why: 'nobody' });
+  assert.deepEqual(tableOf(s.players, s.games).map((r) => [r.pid, r.games, r.place]), [['p1', 1, 1], ['p4', 1, 2], ['p2', 1, 3], ['p3', 1, 3]]);
+  assert.equal(nextStep(s, 1e6).do, 'finish', 'two empty rooms are left beside one match that was played');
+  s.games.filter((g) => g.state === 'void').forEach((g) => Object.assign(g, { why: 'broken' }));
+  assert.deepEqual(nextStep(s, 1e6), { do: 'off', why: 'broken' }, 'two of our own faults beside one match are too many, as before');
 });
 
 test('a match that broke in the middle is nobody\'s: also when only one of the two had come back', () => {

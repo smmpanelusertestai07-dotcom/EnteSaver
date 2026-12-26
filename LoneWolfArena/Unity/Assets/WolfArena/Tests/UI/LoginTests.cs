@@ -795,6 +795,33 @@ namespace WolfArena.UI.Tests
             AssertFade(view.Modal, 0f, 0.12f, 0f, "quit_popup: 0 -> 1 over 0.12 s");
         }
 
+        /// After the start the page is there at once, on the ground the start had; from anywhere else it comes up out of that ground.
+        [Test]
+        public void AfterTheStartThePageIsThereAtOnce()
+        {
+            IntroSting.AutomatedRun = true;                     // (no warm-up of a test's own)
+            try
+            {
+                var start = new Loading();
+                start.Ready(null, new Vector2(1280f, 720f));
+                for (int i = 0; i < 120 && !start.Leaving; i++)
+                    start.Process(1.0 / 60.0);
+                Assert.That(start.Leaving, Is.True);
+                var view = Make(new Vector2(1280f, 720f));
+                Assert.That(view.Fade.style.display.value, Is.EqualTo(DisplayStyle.None));
+                Assert.That(view[view.childCount - 1], Is.SameAs(view.Fade));
+                view = Make(new Vector2(1280f, 720f));
+                Assert.That(view.Fade.style.display.keyword, Is.EqualTo(StyleKeyword.Null));
+                AssertFade(view.Fade, 1f, Login.FADE_S, 0f, "another way in");
+                Assert.That(Login.FADE_COLOR, Is.EqualTo(Palette.BootBackground));
+            }
+            finally
+            {
+                IntroSting.AutomatedRun = false;
+                Loading.ResetMarksForTests();
+            }
+        }
+
         static void AssertFade(VisualElement e, float from, float seconds, float delay, string what)
         {
             Assert.That(e.style.opacity.value, Is.EqualTo(from), what + ": where it starts");

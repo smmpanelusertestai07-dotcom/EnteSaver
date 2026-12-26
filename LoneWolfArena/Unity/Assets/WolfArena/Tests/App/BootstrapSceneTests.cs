@@ -57,7 +57,7 @@ namespace WolfArena.App.Tests
             Assert.That(boot.GetComponentsInChildren<Text>(true), Is.Empty, "no text: the version goes to the log");
             var camera = Camera.main;
             Assert.That(camera.clearFlags, Is.EqualTo(CameraClearFlags.SolidColor));
-            Assert.That(camera.backgroundColor, Is.EqualTo(new Color(0.05f, 0.05f, 0.07f, 1f)), "boot_splash/bg_color");
+            Assert.That(camera.backgroundColor == new Color(14f / 255f, 35f / 255f, 41f / 255f, 1f), Is.True, "the pages' own ground: " + camera.backgroundColor);
             for (int i = 0; i < Bootstrap.HandOffFrames + 3; i++)
                 yield return null;
             Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo(SceneNames.Bootstrap), "no hand-off while a test holds it");

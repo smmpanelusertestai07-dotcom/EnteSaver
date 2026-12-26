@@ -23,7 +23,10 @@ namespace WolfArena.Game
         static readonly GunPlace LyingTop = new GunPlace(0f, -0.010f, 0f, 8f, -3f, -16f);
         static readonly GunPlace LyingHand = new GunPlace(-0.020f, 0.010f, -0.060f, 14f, -16f, -58f);
 
-        static readonly Vector3 LyingElbow = new Vector3(-0.97f, 0.22f, 0f), LyingRound = new Vector3(-0.08f, 0f, 0f), CrouchedOver = new Vector3(-0.03f, 0.07f, 0f);
+        static readonly Vector3 LyingElbow = new Vector3(-0.97f, 0.22f, 0f), LyingRound = new Vector3(-0.08f, 0f, 0f), CrouchedElbow = new Vector3(-0.90f, -0.10f, -0.42f);
+        // (crouched: a magazine goes over the thigh; a shell or a clip nearly round the shoulder, out to the left)
+        static readonly Vector3 CrouchedOver = new Vector3(-0.03f, 0.12f, 0f), CrouchedAside = new Vector3(-0.10f, 0.05f, 0f);
+        const float CrouchedArc = 0.85f;
 
         const double LooksAtGun = 0.16;            // rad: how far the head turns down to the gun
         const float PartTurns = 0.35f;            // of its way open a bolt turns first, then it slides
@@ -93,19 +96,37 @@ namespace WolfArena.Game
             var home = new HandPlace { Wrist = wrist, Turn = hand, Elbow = pole };
             HandPlace a = LeftAt(m.From, V(m.FromOff), loading.Load, gp, gr, home), b = LeftAt(m.To, V(m.ToOff), loading.Load, gp, gr, home);
             // (lying the hand goes to his side round the shoulder, not through it, and the elbow stays out to the left all the time;
-            // crouched a magazine that hangs from it goes over the thigh)
-            float prone = (float)Locomotion.ProneAmount;
+            // crouched what it holds goes over the thigh, and the elbow is out over it at the pouch, which is near under his
+            // shoulder there: a hand that goes straight up past it, close by, throws the elbow round)
+            float prone = (float)Locomotion.ProneAmount, crouch = (float)Locomotion.CrouchAmount;
+            if (m.From == LoadSpot.Belt)
+                a.Elbow = Vector3.Lerp(a.Elbow, CrouchedElbow, crouch);
+            if (m.To == LoadSpot.Belt)
+                b.Elbow = Vector3.Lerp(b.Elbow, CrouchedElbow, crouch);
             a.Elbow = Vector3.Lerp(a.Elbow, m.From == LoadSpot.Gun ? home.Elbow : LyingElbow, prone);
             b.Elbow = Vector3.Lerp(b.Elbow, m.To == LoadSpot.Gun ? home.Elbow : LyingElbow, prone);
             Vector3 way = Vector3.Lerp(a.Wrist, b.Wrist, m.Share);
             if (m.From != m.To && (m.From == LoadSpot.Belt || m.To == LoadSpot.Belt))
-                way += rootScene.rotation * (LyingRound * prone + CrouchedOver * (loading.Load.FromBelow ? (float)Locomotion.CrouchAmount : 0f)) * (4f * m.Share * (1f - m.Share));
+            {
+                bool bare = !loading.Load.HasMagazine;
+                if (bare && crouch > 0f)
+                    way = Vector3.Lerp(way, Round(roleBone[RUpperL].position, a.Wrist, b.Wrist, m.Share), CrouchedArc * crouch);
+                way += rootScene.rotation * (LyingRound * prone + (bare ? CrouchedAside : CrouchedOver) * crouch) * (4f * m.Share * (1f - m.Share));
+            }
             wrist = Vector3.Lerp(home.Wrist, way, free);
             // (it turns away from him, not in the pouch: what is in it would go through his hip)
             float turned = m.To == LoadSpot.Belt ? 1f - (1f - m.Share) * (1f - m.Share) : m.From == LoadSpot.Belt ? m.Share * m.Share : m.Share;
             hand = Quaternion.Slerp(home.Turn, Quaternion.Slerp(a.Turn, b.Turn, turned), free);
             pole = Vector3.Lerp(home.Elbow, Vector3.Lerp(a.Elbow, b.Elbow, m.Share), free);
             return true;
+        }
+
+        // the way from a to b round `about`, as far from it as they are
+        static Vector3 Round(Vector3 about, Vector3 a, Vector3 b, float share)
+        {
+            Vector3 from = a - about, to = b - about;
+            Quaternion turn = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(from, to), share);
+            return about + turn * from.normalized * Mathf.Lerp(from.magnitude, to.magnitude, share);
         }
 
         HandPlace LeftAt(LoadSpot spot, Vector3 off, GunLoad load, Vector3 gp, Quaternion gr, in HandPlace home)
@@ -162,7 +183,7 @@ namespace WolfArena.Game
             Transform hips = roleBone[RPelvis];
             Quaternion part = hips != null ? hips.rotation * Quaternion.Inverse(pelvisRest) : transform.rotation;
             at = (hips != null ? hips.position : transform.position + Vector3.up)
-                + part * Vector3.Lerp(new Vector3(over ? -0.265f : -0.235f, over ? 0f : -0.050f, 0.075f), new Vector3(-0.300f, 0.045f, 0.040f), (float)Locomotion.CrouchAmount);
+                + part * Vector3.Lerp(new Vector3(over ? -0.265f : -0.235f, over ? 0f : -0.050f, 0.075f), new Vector3(-0.300f, 0.125f, 0.040f), (float)Locomotion.CrouchAmount);
             turn = part * (over ? HandTurned(true, new Vector3(0.20f, -0.30f, 0.93f), new Vector3(0.06f, -0.96f, -0.28f))
                 : HandTurned(true, new Vector3(0.22f, -0.92f, 0.30f), new Vector3(0.95f, 0.2f, -0.1f)));
             float prone = (float)Locomotion.ProneAmount;

@@ -78,15 +78,12 @@ namespace WolfArena.Core.Rules.Character
         /// <summary>The effect around it in the lobby and the WARDROBE, by its name (Looks.AURA); "": none.</summary>
         public readonly string Effect;
 
-        /// <summary>What the others see of its light in a match, one short line for the WARDROBE; "": nothing.</summary>
-        public readonly string InMatch;
-
         /// <summary>The light in its clothes; null: none, or its body's own picture has the colours in it (NIGHT ALPHA's, whose
         /// energy stands in manifest.json).</summary>
         public readonly LookGlow Glow;
 
         internal LookInfo(string id, string name, string rarity, string line, GColor color, char sex, string body, bool openSheets, int botPlace,
-            float shouldersIn = 0f, string effect = "", string inMatch = "", LookGlow glow = null)
+            float shouldersIn = 0f, string effect = "", LookGlow glow = null)
         {
             Id = id;
             Name = name;
@@ -99,7 +96,6 @@ namespace WolfArena.Core.Rules.Character
             BotPlace = botPlace;
             ShouldersIn = shouldersIn;
             Effect = effect;
-            InMatch = inMatch;
             Glow = glow;
         }
     }
@@ -147,20 +143,19 @@ namespace WolfArena.Core.Rules.Character
             new LookInfo("neon",    "NEON STRIKER", "epic",      "Street style with a cyan edge.",                  Rgb(0.22f, 0.86f, 0.96f), MAN, "",        false, 2,  0.036f),
             new LookInfo("shadow",  "SHADOW OPS",   "epic",      "Silent black-ops kit.",                           Rgb(0.92f, 0.33f, 0.30f), MAN, "",        false, 3,  0.036f),
             new LookInfo("royal",   "ROYAL GOLD",   "legendary", "White and gold. Pure flex.",                      Rgb(1f, 0.74f, 0.18f),    MAN, "",        false, 4,  0.036f),
-            new LookInfo("wolf",    "NIGHT ALPHA",  "legendary", "Black and neon blue. A spirit wolf at your back.", Rgb(0.20f, 0.56f, 1f),   MAN, "hero_75", false, 0,  effect: AURA,
-                         inMatch: "The blue lines of the suit glow faintly."),
+            new LookInfo("wolf",    "NIGHT ALPHA",  "legendary", "Black and neon blue. A spirit wolf at your back.", Rgb(0.20f, 0.56f, 1f),   MAN, "hero_75", false, 0,  effect: AURA),
             new LookInfo("blaze",   "BLAZE RUNNER", "epic",      "White hood, orange fire. Always first in.",       Rgb(1f, 0.52f, 0.12f),    MAN, "orange",  true,  6),
             new LookInfo("phantom", "VOID PHANTOM", "legendary", "Silver hair, a dark visor, a violet glow.",       Rgb(0.70f, 0.36f, 1f),    MAN, "purple",  true,  7),
             new LookInfo("strike",  "GOLD STRIKE",  "epic",      "Black cap, gold lightning. Fast and loud.",       Rgb(1f, 0.85f, 0.12f),    MAN, "yellow",  true,  8),
             // the people of the flooded town: made for this game alone, free for everybody from the first day
             new LookInfo("w_jugnu", "JUGNU",        "epic",      "Climbs the power poles. Brings the light back.",  Rgb(0.76f, 0.88f, 0.23f), WOMAN, "jugnu", false, 9,  0.028f, LAMPS,
-                         "The chest lamps and the strips glow faintly.", new LookGlow(MARIGOLD, 1.2f)),
+                         glow: new LookGlow(MARIGOLD, 1.2f)),
             new LookInfo("w_koel",  "KOEL",         "epic",      "Reads the flood warnings. Still on air.",         Rgb(0.80f, 0.68f, 0.94f), WOMAN, "koel",  false, 10, 0.028f, RADIO,
-                         "A small red lamp is lit on the radio.", new LookGlow(VERMILION, 1.25f)),
+                         glow: new LookGlow(VERMILION, 1.25f)),
             new LookInfo("m_garaj", "GARAJ",        "epic",      "Keeps the last water pump running.",              Rgb(0.27f, 0.68f, 0.68f), MAN,   "garaj", false, 11, 0.036f, PUMP,
-                         "Wet teal light runs up the overalls.", new LookGlow(TEAL, 0.75f, 0.7f, 0.2f, 0.75f)),
+                         glow: new LookGlow(TEAL, 0.75f, 0.7f, 0.2f, 0.75f)),
             new LookInfo("m_cheel", "CHEEL",        "epic",      "First to see the flood, from the water tank.",    Rgb(0.78f, 0.60f, 0.46f), MAN,   "cheel", false, 12, 0.036f, KITE,
-                         "The cream edges of the poncho glow faintly.", new LookGlow(LAMP_WHITE, 0.55f, 0.9f, 0.16f, 0.4f)),
+                         glow: new LookGlow(LAMP_WHITE, 0.55f, 0.9f, 0.16f, 0.4f)),
         });
 
         /// <summary>The ids, in the table's order.</summary>

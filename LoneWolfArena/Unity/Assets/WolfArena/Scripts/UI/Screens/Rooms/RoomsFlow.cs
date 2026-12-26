@@ -130,13 +130,14 @@ namespace WolfArena.UI
                 JoinPublic(code, pin, e, new GDict());
         }
 
-        /// <summary>quick_join: a room with a free place and no password, one by chance among the best known hosts'.</summary>
+        /// <summary>quick_join: a room with a free place and no password, one by chance among the best known hosts'. Not as Godot: a
+        /// phone that is offline knows no room, and the note says what it waits for.</summary>
         public void QuickJoin()
         {
             GDict e = link.QuickPick(env.Ticks(), RoomsSize);
             if (e == null || e.IsEmpty())
             {
-                view.Note(RoomTexts.NO_QUICK_ROOM);
+                view.Note(link.Online ? RoomTexts.NO_QUICK_ROOM : link.OfflineLine);
                 return;
             }
             JoinPublic(GV.Str(e.Get("code", "")), "", e, new GDict());

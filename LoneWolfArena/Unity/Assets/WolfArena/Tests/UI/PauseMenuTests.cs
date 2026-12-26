@@ -171,6 +171,10 @@ namespace WolfArena.UI.Tests
             {
                 Assert.That(PauseMenu.QuitQuestion(true, counted, "", MatchStake.Cup).Value.text, Is.EqualTo(cup));
                 Assert.That(PauseMenu.QuitQuestion(true, counted, "", MatchStake.Entry).Value.text, Is.EqualTo(entry));
+                Assert.That(PauseMenu.QuitQuestion(true, counted, "", MatchStake.Cup, true).Value.text,
+                    Is.EqualTo("Quit this match? Your team plays on without you, and it counts in your cup."));
+                Assert.That(PauseMenu.QuitQuestion(true, counted, "", MatchStake.Entry, true).Value.text,
+                    Is.EqualTo("Quit this match? Your team plays on without you, and your entry stays in."));
             }
             Assert.That(PauseMenu.StakeOf(MatchStake.Entry, false), Is.EqualTo(MatchStake.None), "the room waits for its players: every entry comes back");
             Assert.That(PauseMenu.StakeOf(MatchStake.Entry, true), Is.EqualTo(MatchStake.Entry));

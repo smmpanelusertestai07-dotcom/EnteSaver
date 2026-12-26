@@ -18,11 +18,12 @@
 // (SearchLobby: its Dialogs, StartButton.Disabled, LoadMatch, UpdateStartGate, OpenFriends; the paid invites' lobby_bare
 // only while the paid rooms show, W03), and each lobby shown is served (Serve: Attach) once its controls are built (a
 // member's search, a room's START and a seat need the lobby that loads the match). WARM UP WITH A BOT, the QUICK MATCH
-// that goes on behind a practice match, is LobbyOnline.WarmUp.cs's.
+// that goes on behind a practice match, is LobbyOnline.WarmUp.cs's; MONSOON BAY against real players LobbyOnline.Bay.cs's.
 using System;
 using System.Collections.Generic;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Bay;
 using WolfArena.Game.Online;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
@@ -47,7 +48,7 @@ namespace WolfArena.UI
         /// LobbyFriends._on_net_session loads it (every window on the lobby closed first: close_layers; Game.online).
         void LoadMatch(bool online);
 
-        /// update_start_gate: START, or the MATCHING... plate while a search or a DUEL waits.
+        /// update_start_gate: START, or the MATCHING plate while a search or a DUEL waits.
         void UpdateStartGate();
 
         /// _open_friends(kind) / social.open("friends") ("social": the social panel's friends).
@@ -77,12 +78,12 @@ namespace WolfArena.UI
         /// duel_waiting's notice.
         public const string DUEL_NOT_TAKEN = "%s did not take the duel: it did not start.";
         /// cloud.gd group_start's and group_duel's refusals.
-        public const string ONLY_LEADER = "ONLY THE LEADER CAN START";
-        public const string GROUP_NO_1V1 = "A GROUP CANNOT PLAY 1 VS 1: EXIT GROUP OR PICK DUO / SQUAD";
-        public const string DUEL_NEEDS_TWO = "A DUEL NEEDS A GROUP OF TWO";
-        public const string OFFLINE = "OFFLINE: THE MATCH NEEDS THE INTERNET";
+        public const string ONLY_LEADER = "Only the leader can start.";
+        public const string GROUP_NO_1V1 = "A team cannot play 1 VS 1. Leave it, or pick DUO or SQUAD.";
+        public const string DUEL_NEEDS_TWO = "DUEL IS FOR TWO";
+        public const string OFFLINE = "You are offline. Turn on the internet and try again.";
         /// start_group's notice when FILL EMPTY PLACES is off and the team needs players.
-        public const string FILL_OFF = "FILL EMPTY PLACES is off: no other players join your team, so only a whole team starts (%d players in %s). Invite more players, or tick FILL EMPTY PLACES in the TEAM box (the team icon on the mode card).";
+        public const string FILL_OFF = "Only a whole team starts: %d players in %s. Invite more, or turn on FILL EMPTY PLACES.";
         /// The match_found sound of the search tab's _on_found (the seat handed over to the match).
         public const double FOUND_DB = -2.0;
         /// [sp-e2e] How long a member's phone goes on asking once its leader took the group's seat (the roster's
@@ -298,7 +299,7 @@ namespace WolfArena.UI
         /// own team (a DUO group of 4 plays 2 VS 2 among itself).
         public static bool FillNeeded(int size, int groupN) => !(size == 2 && groupN == 4) && groupN < NetGroup.PerTeam(size);
 
-        /// start_duel: the group of two's DUEL (cloud.gd group_duel); the MATCHING... plate while it waits.
+        /// start_duel: the group of two's DUEL (cloud.gd group_duel); the MATCHING plate while it waits.
         string StartDuel()
         {
             var game = Game;
@@ -388,12 +389,14 @@ namespace WolfArena.UI
 
         // ------------------------------------------------------------------------------------- the search tab's answers
 
-        /// search_kind: "quick" (QUICK MATCH searching, behind a warm-up too), "group" (a DUO / SQUAD search: this phone's, or
-        /// its leader's that the group's roster says runs: Cloud.search_needed), "" nothing.
+        /// search_kind: "quick" (QUICK MATCH searching, behind a warm-up too), "bay" (MONSOON BAY's), "group" (a DUO / SQUAD
+        /// search: this phone's, or its leader's that the group's roster says runs: Cloud.search_needed), "" nothing.
         public string SearchKind()
         {
             if ((quick != null && quick.Searching) || Behind.Searching)
                 return "quick";
+            if (BaySearching)
+                return "bay";
             Cloud c = cloudOf();
             if (c != null && (c.InSession || c.SessionMulti))
                 return "";
@@ -411,6 +414,9 @@ namespace WolfArena.UI
                     Behind.Stop();                      // (a lobby that is not served yet: its plate shows already)
                     quick?.Cancel();
                     break;
+                case "bay":
+                    bay.Cancel();
+                    break;
                 case "group":
                     if (!IsMember())
                         StopTeam(cloudOf());            // (friends.cancel_search: Cloud.group_search_stop)
@@ -418,17 +424,20 @@ namespace WolfArena.UI
             }
         }
 
-        /// The search tab's time: QUICK MATCH's seconds (NetMatch.elapsed); -1 for a group search (the tab counts).
-        public double SearchElapsed() => quick != null && quick.Searching ? quick.Elapsed : Behind.Searching ? Behind.Elapsed : -1.0;
+        /// The search tab's time: QUICK MATCH's seconds (NetMatch.elapsed), MONSOON BAY's; -1 for a group search (the tab counts).
+        public double SearchElapsed() =>
+            quick != null && quick.Searching ? quick.Elapsed : Behind.Searching ? Behind.Elapsed : BaySearching ? bay.Elapsed : -1.0;
 
-        /// The search tab's line: NetMatch.status_line for QUICK MATCH, CONNECTING... for a group search before the
-        /// match server answers it; "" the tab's own.
+        /// The search tab's line: NetMatch.status_line for QUICK MATCH, CONNECTING... for another search before the
+        /// match server answers it, then MONSOON BAY's name for its own; "" the tab's own.
         public string SearchStatus()
         {
             switch (SearchKind())
             {
                 case "quick":
                     return quick != null ? quick.StatusLine() : "";
+                case "bay":
+                    return bay.StatusLine() is string line && line.Length != 0 ? line : BayTitle;
                 case "group":
                     return team != null && team.Searching && Searches.Connecting(team.Search) ? QuickSearch.CONNECTING : "";
                 default:
@@ -436,12 +445,18 @@ namespace WolfArena.UI
             }
         }
 
-        /// The search tab's PLAYERS n/N (Cloud.search_found / search_needed; a search with no Cloud: its own): 0, 0 but
-        /// for a group search.
+        /// The search tab's PLAYERS n/N (Cloud.search_found / search_needed; a search with no Cloud: its own), MONSOON BAY's n OF
+        /// 20 once the match server counted: 0, 0 for a QUICK MATCH.
         public void SearchPlayers(out int found, out int needed)
         {
             found = needed = 0;
-            if (!string.Equals(SearchKind(), "group", StringComparison.Ordinal))
+            string kind = SearchKind();
+            if (string.Equals(kind, "bay", StringComparison.Ordinal) && bay.Waiting > 0)
+            {
+                found = bay.Waiting;
+                needed = BayOnline.PLACES;
+            }
+            if (!string.Equals(kind, "group", StringComparison.Ordinal))
                 return;
             Cloud c = cloudOf();
             if (c != null && c.SearchNeeded > 0)
@@ -550,11 +565,11 @@ namespace WolfArena.UI
                     quick.Stop();
                 else
                 {
-                    quick.AnswerWaiting(c != null && (c.AnswerWaiting() || c.WaitingForId().Length != 0 || c.ChallengeRoomName().Length != 0)
-                        || CoinsBuy.Paying(lobby?.Dialogs?.Modal));
+                    quick.AnswerWaiting(AnswerOut(c));
                     quick.Process(delta);
                 }
             }
+            ProcessBay(c, delta);
             if (team != null && team.Searching)
             {
                 team.Process(delta);
@@ -574,8 +589,20 @@ namespace WolfArena.UI
             if (teamMatch != null)
                 teamMatch.Process(delta);
             SayGroupNotice(c);                          // [sp-e2e] out of a Godot leader's group: why, once (LobbyOnline.Apps.cs)
-            offer?.Follow(OffersWarmUp, delta);         // (WARM UP WITH A BOT on the search plate)
+            if (offer != null)
+            {
+                bool bots = OffersBots;
+                if (bots)
+                    offer.Say(BOTS_NOW, OR_WAIT);
+                else if (OffersWarmUp)
+                    offer.Say(WarmUpOffer.BUTTON_TEXT, WarmUpOffer.GOES_ON_TEXT);
+                offer.Follow(bots || OffersWarmUp, delta);         // (WARM UP WITH A BOT, PLAY WITH BOTS NOW on the search plate)
+            }
         }
+
+        // what a search of one player waits for: an answer of this player's or for him, or a payment's open page (Process)
+        bool AnswerOut(Cloud c) => c != null && (c.AnswerWaiting() || c.WaitingForId().Length != 0 || c.ChallengeRoomName().Length != 0)
+            || CoinsBuy.Paying(lobby?.Dialogs?.Modal);
 
         /// A member's phone in the lobby: the leader's roster says the group searches (Cloud.search_needed, _on_groster):
         /// this phone asks with the group's accounts too (the matchmaker forms a group once every member waits); the
@@ -629,6 +656,7 @@ namespace WolfArena.UI
         public void LobbyGone()
         {
             quick?.ExitTree();
+            bay?.ExitTree();
             if (team != null && team.Searching)
                 StopTeam(cloudOf());
             room?.Stop();
@@ -704,7 +732,7 @@ namespace WolfArena.UI
                 return;
             MatchSearch s = failedLater;
             ISearchLobby l = lobby;
-            bool again = (quick != null && quick.Searching) || (team != null && team.Searching);
+            bool again = (quick != null && quick.Searching) || (team != null && team.Searching) || BaySearching;
             if (!again && l != null && l.Dialogs != null && (l.Dialogs.Modal != null || l.StartDisabled))
                 return;
             failedLater = null;
@@ -724,7 +752,10 @@ namespace WolfArena.UI
                 BanNotice.ShowOver(l.Root, s.BanUntil, s.BanLevel, s.BanReason);
                 return;
             }
-            l.Dialogs.Notice(title, Searches.FailText(s.Err));
+            if (bay != null && bay.Search == s)
+                SayNoMatch(l);
+            else
+                l.Dialogs.Notice(title, Searches.FailText(s.Err));
         }
 
         // a group search ended (a seat, or an error): PLAYERS n/N gone, the leader's group "idle" with its roster sent at
@@ -755,6 +786,8 @@ namespace WolfArena.UI
         {
             if (quick != null && quick.Search == s)
                 LetQuick();
+            if (bay != null && bay.Search == s)
+                LetBay();
             if (team != null && team.Search == s)
             {
                 team.Seated -= onTeamFound;
@@ -802,7 +835,7 @@ namespace WolfArena.UI
             matchLoading = false;
             if (!RoomBusy())
                 GroupMatchOver(cloudOf());
-            offer = WarmUpOffer.Under(lobby.Root, WarmUp);
+            offer = WarmUpOffer.Under(lobby.Root, () => { if (OffersBots) PlayWithBots(); else WarmUp(); });
             TakeBack();                                 // (the search behind a warm-up comes back: LobbyOnline.WarmUp.cs)
         }
 

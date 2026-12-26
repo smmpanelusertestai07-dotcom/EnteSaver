@@ -17,7 +17,7 @@ namespace WolfArena.App
     /// time, wins over those defaults), then the DebugOverlay (FPS, frame time and server status above every
     /// scene; none in a release build). Its own screen is the Godot game's BOOT SPLASH (project.godot
     /// application/boot_splash): assets/ui/boot_splash.png at its own pixel size (stretch_mode 0, Disabled),
-    /// centred, on bg_color (0.05, 0.05, 0.07: the scene camera's clear colour, Palette.BootBackground), with no
+    /// centred, on the pages' own ground (the scene camera's clear colour, Palette.BootBackground), with no
     /// text (the version goes to the log). After its first frames it HANDS OVER (PLAN 2.3): to the Loading scene
     /// (scripts/loading.gd, the Godot game's main scene, which goes on to the login or the lobby through
     /// ISceneFlow), as the ui lane's scene flow is registered (App's RegisterUi); straight to the Arena (the arena
@@ -57,8 +57,8 @@ namespace WolfArena.App
         public const int HandOffFrames = 2;
 
         /// <summary>
-        /// The boot splash, loaded by name: Resources/Boot/boot_splash.png, a byte-for-byte copy of
-        /// assets/ui/boot_splash.png (512 x 512), imported as Godot draws it (Editor/BootSplashImport.cs).
+        /// The boot splash, loaded by name: Resources/Boot/boot_splash.png, the drawing of assets/ui/boot_splash.png (512 x 512)
+        /// on the pages' own ground, imported as Godot draws it (Editor/BootSplashImport.cs).
         /// </summary>
         public const string SplashPath = "Boot/boot_splash";
 

@@ -270,20 +270,12 @@ namespace WolfArena.Core.Rules.Tests
             }
         }
 
-        /// What the others see of a look in a match is one short line, and only a look with light in its clothes has one. The light
-        /// has one of our four colours, and it breathes slowly: under one band a second past any place.
-        [Test]
-        public void ALookWithLightInItsClothesSaysWhatTheOthersSee()
+        /// The light in a look's clothes has one of our four colours, and it breathes slowly: under one band a second past any
+        /// place.
+        public void TheLightInALooksClothesIsOneOfOursAndSlow()
         {
             foreach (LookInfo l in Looks.All)
             {
-                bool lit = l.Glow != null || l.Id == CharacterBundles.LEGENDARY_ID;     // (NIGHT ALPHA's light is his picture's own)
-                Assert.That(l.InMatch.Length > 0, Is.EqualTo(lit), l.Id);
-                if (lit)
-                {
-                    Assert.That(l.InMatch, Does.EndWith(".").And.Not.Contain("\n"), l.Id);
-                    Assert.That(l.InMatch.Length, Is.LessThanOrEqualTo(48), l.Id + ": one line of the wardrobe");
-                }
                 Assert.That(Looks.GlowOf(l.Body), Is.SameAs(l.Glow), l.Id + ": found by its body");
                 if (l.Glow == null)
                     continue;

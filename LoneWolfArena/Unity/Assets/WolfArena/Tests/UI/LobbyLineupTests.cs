@@ -464,14 +464,14 @@ namespace WolfArena.UI.Tests
             hero.Lineup = true;
             kit.Audio.Played.Clear();
             Assert.That(hero.Tap(hero.LeaveRect().center), Is.True);
-            Assert.That(view.Dialogs.Modal?.Q<Label>("Title")?.text, Is.EqualTo("DISBAND GROUP"), "the leader: everyone leaves");
+            Assert.That(view.Dialogs.Modal?.Q<Label>("Title")?.text, Is.EqualTo("CLOSE TEAM"), "the leader: everyone leaves");
             Assert.That(kit.Audio.Played, Does.Contain(("ui_click", -4.0)), "the plate's click");
             view.Dialogs.CloseModal();
             Assert.That(kit.Link.Leaves, Is.EqualTo(0), "asked first, never left at once");
             Group((ann, "ANN"), (Me, "NEO WOLF 7"));
             Rect r = hero.LeaveRect();
             Assert.That(hero.Tap(new Vector2(r.xMax + LineupRules.LEAVE_GROW - 1f, r.center.y)), Is.True, "the glyph grown 6 px");
-            Assert.That(view.Dialogs.Modal?.Q<Label>("Title")?.text, Is.EqualTo("EXIT GROUP"), "a member leaves alone");
+            Assert.That(view.Dialogs.Modal?.Q<Label>("Title")?.text, Is.EqualTo("LEAVE TEAM"), "a member leaves alone");
             view.Dialogs.CloseModal();
             kit.Link.Room = true;
             view.RefreshHeroPlate();
