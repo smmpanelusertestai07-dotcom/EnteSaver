@@ -232,6 +232,46 @@ namespace WolfArena.Game.Tests.World
             Assert.LessOrEqual(draws, Draws, "the hall's draws");
         }
 
+        /// The hall is painted for a sunny day: of what its models show as many square metres as are worth the word are blue, brick, apricot
+        /// and white, and nearly nothing is green or teal (hue 105 to 210 in Lab, and not nearly grey). Outside stand trees.
+        [Test]
+        public void NothingLargeIsGreenOrTeal()
+        {
+            Vector3 Lab(Color c)
+            {
+                float r = Mathf.GammaToLinearSpace(c.r), g = Mathf.GammaToLinearSpace(c.g), b = Mathf.GammaToLinearSpace(c.b);
+                float F(float v) => v > 0.008856f ? Mathf.Pow(v, 1f / 3f) : 7.787f * v + 16f / 116f;
+                float x = F((0.4124564f * r + 0.3575761f * g + 0.1804375f * b) / 0.95047f), y = F(0.2126729f * r + 0.7151522f * g + 0.0721750f * b),
+                    z = F((0.0193339f * r + 0.1191920f * g + 0.9503041f * b) / 1.08883f);
+                return new Vector3(116f * y - 16f, 500f * (x - y), 200f * (y - z));
+            }
+            float floor = 0f, floorArea = 0f;
+            foreach (string name in Models())
+            {
+                (Mesh mesh, Material[] _, Matrix4x4 _) = Model(name);
+                Vector3[] at = mesh.vertices;
+                Color[] paint = mesh.colors;
+                int[] t = mesh.triangles;
+                float all = 0f, green = 0f;
+                for (int i = 0; i + 2 < t.Length; i += 3)
+                {
+                    float area = Vector3.Cross(at[t[i + 1]] - at[t[i]], at[t[i + 2]] - at[t[i]]).magnitude * 0.5f;
+                    Vector3 lab = Lab((paint[t[i]] + paint[t[i + 1]] + paint[t[i + 2]]) / 3f);
+                    float hue = Mathf.Repeat(Mathf.Atan2(lab.z, lab.y) * Mathf.Rad2Deg, 360f);
+                    all += area;
+                    if (new Vector2(lab.y, lab.z).magnitude > 8f && hue > 105f && hue < 210f)
+                        green += area;
+                    if (name == "floor")
+                    {
+                        floor += lab.x * area;
+                        floorArea += area;
+                    }
+                }
+                Assert.That(green / all, Is.LessThan(name.StartsWith("outside", StringComparison.Ordinal) ? 0.1f : 0.03f), name + ": the green part");
+            }
+            Assert.That(floor / floorArea, Is.GreaterThan(85f), "the floor's paint is light (its picture is the first hall's concrete)");
+        }
+
         /// Two pictures of 1024 for the whole hall, in the phone's own compression, with their small copies.
         [Test]
         public void TheHallHasTwoPicturesOf1024()

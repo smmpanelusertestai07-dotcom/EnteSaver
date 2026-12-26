@@ -104,7 +104,6 @@ namespace WolfArena.App.Tests
         public void TheYardGetsDarkAsTheVaultOpensAndIsAsBeforeAfterwards()
         {
             float[] was = Light();
-            Renderer rain = stage.RainFar.GetComponent<Renderer>();
             float yaw = LobbyStage.HeroYaw;
             w.MoveCamera(true);
             Assert.That(Light(), Is.EqualTo(was), "no jump");
@@ -119,15 +118,13 @@ namespace WolfArena.App.Tests
             for (int i = stage.Lights.Length; i < was.Length - PAINTED; i++)
                 Assert.That(now[i], Is.EqualTo(LobbyStage.DARK_YARD * was[i]).Within(1e-4f), "the yard's light " + (i - stage.Lights.Length));
             for (int i = was.Length - PAINTED; i < was.Length; i++)
-                Assert.That(now[i], Is.GreaterThan(0f).And.LessThan(0.5f * was[i]), "the sky, the card behind the yard");
+                Assert.That(now[i], Is.InRange(0.6f * was[i], 0.72f * was[i]), "the sky, the card behind the yard: a day still, a third darker");
             Assert.That(stage.Aura.Shown, Is.True, "his outfit's own show stays");
             Assert.That(LobbyStage.HeroYaw, Is.EqualTo(yaw), "he stands as he stood");
-            Assert.That(rain.enabled, Is.False, "it does not rain in the hall");
             w.MoveCamera(false);
             Go(2.0 * LobbyStage.CAM_MOVE_S);
             Assert.That(stage.Darkness, Is.EqualTo(0.0));
             Assert.That(Light(), Is.EqualTo(was).Within(1e-5f), "all the light is back");
-            Assert.That(rain.enabled, Is.True);
         }
 
         /// Opened and closed in one breath: the light is the yard's own afterwards.

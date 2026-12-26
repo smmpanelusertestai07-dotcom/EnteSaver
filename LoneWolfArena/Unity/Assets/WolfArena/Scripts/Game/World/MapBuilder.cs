@@ -629,11 +629,11 @@ namespace WolfArena.Game.World
 
         /// "One wall run along a straight line: bays (MultiMesh), a collider, a white top cap for the minimap. a/b are
         /// the run ends ON the inner wall line, n = inward normal (all authored coords)." end: a wall at the hall's short end or round the
-        /// start there: the lower part of ours is brick at the second one, river green at the first and along the hall, so that one look
+        /// start there: the lower part of ours is brick at the second one, pale blue at the first and along the hall, so that one look
         /// says which way one faces.
         void WallRun(Vector3 a, Vector3 b, Vector3 n, bool end = false)
         {
-            Color paint = !Ours ? Color.white : end && side == 1 ? style.WallFar : style.WallLower;
+            Color paint = !Ours ? Color.white : end && side == 1 ? style.WallLower2 : style.WallLower;
             double length = Vector3.Distance(a, b);
             Vector3 along = (b - a) / (float)length;
             Vector3 wa = P(a);
@@ -1135,7 +1135,7 @@ namespace WolfArena.Game.World
             // bay; steel ramp + crate steps up its outer face, a crate as cover on its roof
             double cx = -(BAY_HW + C40.z * 0.5);
             double outer = cx - C40.z * 0.5;
-            Container("c40", V(cx, 0, 0), 90.0, west ? style.BoxRiver : style.BoxRiver2);
+            Container("c40", V(cx, 0, 0), 90.0, west ? style.BoxBlue : style.BoxSky);
             Ramp(V(outer - RAMP_RUN, 0, 2.75), V(outer, C_H, 2.75));
             Ao(V(outer - RAMP_RUN * 0.5, 0, 2.75), V2(RAMP_RUN, 2.4), 0.0, 0.5, 0.6);
             HazardStrip(V(outer - RAMP_RUN - 0.25, 0, 1.55), V(outer - RAMP_RUN - 0.25, 0, 3.95), 0.5);
@@ -1145,19 +1145,19 @@ namespace WolfArena.Game.World
             // the bay itself stays bare floor: dashed guide lines along both container bases
             DashedLine(V(-BAY_HW + 0.45, 0, -5.6), V(-BAY_HW + 0.45, 0, 5.6));
             // ---- long container along the south wall, walk-through container in the north-west
-            Container("c40", V(-4.4, 0, HZ - 1.75), 0.0, west ? style.BoxBottle : style.BoxBrick);
-            Container("copen", V(-9.2, 0, -8.7), 0.0, west ? style.BoxClay : style.BoxClay2);
+            Container("c40", V(-4.4, 0, HZ - 1.75), 0.0, west ? style.BoxOrange : style.BoxBrick);
+            Container("copen", V(-9.2, 0, -8.7), 0.0, west ? style.BoxOpen : style.BoxOpen2);
             // ---- north-west corner: 2-high stack of 20 ft containers on a hatched pad
-            Container("c20", V(-17.2, 0, -HZ + 1.75), 0.0, west ? style.BoxBrick : style.BoxBottle);
-            Container("c20", V(-17.0, C_H, -HZ + 1.8), 2.0, style.BoxCream, false);
+            Container("c20", V(-17.2, 0, -HZ + 1.75), 0.0, west ? style.BoxBrick : style.BoxOrange);
+            Container("c20", V(-17.0, C_H, -HZ + 1.8), 2.0, style.BoxWhite, false);
             Collider(V(6.2, C_H, 2.5), Xf(V(-17.1, C_H * 1.5, -HZ + 1.77)), false);
             HatchPad(V(-17.9, 0, -8.9), V2(4.6, 4.2));
             Pallets(-20.3, -10.2, 3, 90.0);
             Pallets(-17.6, -8.0, 1, 15.0);
             Barrels(new[] { -20.25, -6.1, 0 }, new[] { -20.2, -5.45, 0 }, new[] { -19.6, -5.8, 1.0 });
             // ---- south-west: support container + tilted container, forklift (east: tank) by the wall
-            Container("c20", V(-17.4, 0, HZ - 1.75), 0.0, west ? style.BoxRiver : style.BoxClay);
-            Tilted(V(-15.9, 0, 6.95), V(0, 0, 1), 27.0, west ? style.BoxBrick : style.BoxCream);
+            Container("c20", V(-17.4, 0, HZ - 1.75), 0.0, west ? style.BoxBlue : style.BoxOpen);
+            Tilted(V(-15.9, 0, 6.95), V(0, 0, 1), 27.0, west ? style.BoxBrick : style.BoxWhite);
             Ao(V(-15.9, 0, 9.65), V2(2.44, 5.4), 0.0, 0.7, 0.7);
             if (west)
                 kit.Add("forklift", Xf(V(-11.95, 0, 13.2), 90.0));

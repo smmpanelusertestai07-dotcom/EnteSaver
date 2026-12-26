@@ -75,8 +75,8 @@ namespace WolfArena.App
             Part("ShoeShades", Root.transform, shoeMesh, ShadowMaterial(), Vector3.zero, Vector3.one);
         }
 
-        /// <summary>The shades follow the feet, once a frame.</summary>
-        void StepShoes()
+        /// <summary>The yard's own life, once a frame: the shades follow the feet. Allocates nothing.</summary>
+        public void StepYard()
         {
             if (shoeMesh == null)
                 return;

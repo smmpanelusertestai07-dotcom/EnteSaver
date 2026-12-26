@@ -7,8 +7,8 @@ from shedlib import CREAM, INK, LIGHT, MARIGOLD, MARK_CELLS, MARKS, PANEL, PANEL
 
 PAINT = mix(LIGHT, WHITE, 0.20)
 OLD = mix(CREAM, LIGHT, 0.4)
-DULL = rgb("4E5A54")
-CHALK = rgb("DDD8CB")
+DULL = rgb("4C5A68")
+CHALK = rgb("ECE8DC")
 
 
 def shade_ring(m, x0, x1, z0, z1, y, d=0.6, a=1.0, open_sides=""):

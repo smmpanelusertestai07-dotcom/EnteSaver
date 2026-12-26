@@ -259,7 +259,7 @@ namespace WolfArena.Game.Tests
                 "a texel is about as wide as it is high");
         }
 
-        /// <summary>The bags are jute: warm, neither blue nor white, and dark only in the gaps between them.</summary>
+        /// <summary>The bags are jute: warm, neither blue (but for the faded stripes of some) nor white, and dark only in the gaps between them.</summary>
         [Test]
         public void TheBagsAreTheColourOfJute()
         {
@@ -285,7 +285,7 @@ namespace WolfArena.Game.Tests
                     + (g / n).ToString("0", CultureInfo.InvariantCulture) + ", " + (b / n).ToString("0", CultureInfo.InvariantCulture)
                     + " on average");
                 Assert.That(r > g && g > b && r / n < 185 && b / n > 80, Is.True, "clay to old cream");
-                Assert.That(blue / n, Is.LessThan(0.01f), "no blue in it (the sacks' stripes are a faded green)");
+                Assert.That(blue / n, Is.InRange(0.01f, 0.05f), "no blue in it but the sacks' thin faded stripes");
                 Assert.That(white, Is.Zero, "nor white");
                 Assert.That(dark / n, Is.InRange(0.02f, 0.16f), "the gaps between the bags, no more");
             }

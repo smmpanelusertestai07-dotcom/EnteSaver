@@ -52,10 +52,9 @@ scripts/lobby.gd c8cd64b 85611a0   unity/sp-lineup F05, the stage's looks: _buil
   acts follows, by turns; none while one plays. His own acts wait a new turn after it. Not in WARDROBE.
   LobbyRules.cs (LobbyTap), Scripts/App/Scenes/LobbyStage.Touch.cs, CharacterModel.AnswerThumb, CharacterClips.Answer.
   Tests: CharacterClipsTests.cs, ATapOnTheHeroIsShortAndStill, ATapOnTheHeroIsAnswered
-  It rains in the yard (24 Dec; Unity's own: the Godot game has dust alone): two layers of thin slanting streaks, a far one and a
-  near one (LOW: the far one alone; EFFECTS off: none), rings on the wet ground round the plate, drops from the lamp's edge. Two
-  meshes, two draws, moved by the shader from the time alone (Shaders/Resources/LobbyRain.shader). The lamp flickers once in 20 to
-  40 s: two short dips, never three in a second. LobbyStage.Rain.cs. Test: Tests/App/LobbyStageRainTests.cs
+  The yard stands dry, as in the Godot game (26 Dec): it rained there for two days, and the lamp flickered; now it is a sunny day
+  after the rain. The rain's meshes, its shader, the lamps' glow and their light on the ground are gone: five draws less on every
+  level. What moves in the yard is the shade under his shoes (StepYard, LobbyStage.Feet.cs). Test: Tests/App/LobbyStageDayTests.cs
   Coming home is soft (24 Dec; Unity's own: the Godot game cuts): when a page that covered the yard closes, the camera starts 5 %
   further back and settles in its 0.45 s, quick first; the page itself fades in 0.1 s when the player closes it (X, Android back),
   not when another page takes its place and not when a match is loaded. LobbyStage.Wardrobe.cs (ComeHome), LobbyDialogs.cs

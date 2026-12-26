@@ -401,7 +401,7 @@ the music), Resources/Boot/boot_splash.png
 
 Resources/Art/Textures/sandbags.png (the shield wall's sand bags), hazard_stripes.png (the river gauge boards), signs.png
 (the enamel plates), floor_hatch.png (the places painted on the floor, and the hall's number) and floor_way.png (the ways on it),
-Resources/Art/Textures/window_view.png (the river and the palms outside the hall's windows)
+Resources/Art/Textures/window_view.png (the harbour outside the hall's windows) and roof_sky.png (the sky over its glass roof)
   Made for this game with Tools/art/make_pictures.py, from arithmetic alone (shapes and seeded noise; no photo and no
   other picture goes in), December 2026: ours. The letters and numbers on the boards and plates are drawn with the
   game's own fonts (Resources/Fonts). "python3 Tools/art/make_pictures.py --check" says whether a file is what the
@@ -410,7 +410,8 @@ Resources/Art/Textures/window_view.png (the river and the palms outside the hall
 Resources/Art/Look/results_place.jpg (the hall behind the results' hero) and, by the same script,
 Resources/Art/UI/lobby_skyline.png
   Made for this game with Tools/look/monsoon_hall.py, December 2026: a place of our own, built by the script and rendered with
-  Blender (the skyline: its clouds; the works before them are painted by Tools/look/yard_card.py): ours. No photo, picture or
+  Blender (the skyline: the works are painted by Tools/look/yard_card.py, their day's colours, the blue sky and its clouds by
+  Tools/look/day_card.py): ours. No photo, picture or
   model of others goes in.
 
 Resources/Art/Look/duel.jpg, squad.jpg and practice.jpg, Resources/Art/UI/keyart_clean.jpg and mode_lonewolf.jpg (the large

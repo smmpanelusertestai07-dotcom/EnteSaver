@@ -87,7 +87,12 @@ namespace WolfArena.EditorTools.Tests
             }
         }
 
-        static Material GodotsSky() => LobbyStage.SkyMaterial(SKY_TOP, SKY_HORIZON, SKY_CURVE, GROUND_HORIZON, GROUND_BOTTOM, SunColor);
+        static Material GodotsSky() => LobbyStage.SkyMaterial(SKY_TOP, SKY_HORIZON, SKY_CURVE, GROUND_HORIZON, GROUND_BOTTOM, SunColor, SunEnergy, SunToward);
+
+        /// His sun's strength and the way it shines, as the golden has them: ours stands elsewhere.
+        static float SunEnergy => F(((GDict)L(Golden.Get("lights"))[0]).Get("energy"));
+
+        static Vector3 SunToward => V(((GDict)L(Golden.Get("lights"))[0]).Get("toward"));
 
         static Lamp[] Lamps()
         {
@@ -121,9 +126,12 @@ namespace WolfArena.EditorTools.Tests
             Lamp[] lamps = Lamps();
             Assert.That(lights.Count, Is.EqualTo(lamps.Length + 1), "the sun and the five lamps");
             var sun = (GDict)lights[0];
-            Assert.That(F(sun.Get("energy")), Is.EqualTo(LobbyStage.SUN_ENERGY).Within(1e-5f));
+            Assert.That(LobbyStage.SUN_ENERGY, Is.InRange(F(sun.Get("energy")) * 0.7f, F(sun.Get("energy")) * 0.85f),
+                "his stood low behind the yard; ours stands before it and lights the hero too, so it is weaker");
             Assert.That(F(sun.Get("specular")), Is.EqualTo(StageLight.SUN_SPECULAR));
-            Assert.That(Vector3.Distance(V(sun.Get("toward")), LobbyStage.SUN_TOWARD_GODOT.normalized), Is.LessThan(1e-5f));
+            Assert.That(V(sun.Get("toward")).z, Is.GreaterThan(0f), "his shines toward the camera");
+            Assert.That(LobbyStage.SUN_TOWARD_GODOT.z, Is.LessThan(0f), "ours away from it: the yard's near sides are the lit ones");
+            Assert.That(-LobbyStage.SUN_TOWARD_GODOT.normalized.y, Is.InRange(0.7f, 0.9f), "a day's height");
             for (int i = 0; i < lamps.Length; i++)
             {
                 Lamp l = lamps[i];
@@ -132,7 +140,7 @@ namespace WolfArena.EditorTools.Tests
                 Assert.That(Vector3.Distance(V(g.Get("at")), l.At), Is.LessThan(1e-5f), l.Name + ": its place");
                 float his = F(g.Get("energy"));
                 if (l.Name == "KeyLight")
-                    Assert.That(l.OurEnergy, Is.InRange(his * 1.05f, his * 1.15f), "the hero is seen before the yard, and his white shirt keeps its folds");
+                    Assert.That(l.OurEnergy, Is.InRange(his * 0.34f, his * 0.42f), "well under half of his: the sun does the rest, and the white shirt keeps its folds");
                 else if (l.Name == "FillLight")
                     Assert.That(l.OurEnergy, Is.InRange(his * 1.3f, his * 1.7f), "... and his shaded side is not black");
                 else
@@ -148,20 +156,21 @@ namespace WolfArena.EditorTools.Tests
             }
         }
 
-        /// ... in our colours: the key and the face light are warm as his; the hero's edges are lit cool from one side (the sky's shade)
-        /// and warm from the other (the low sun), and the fill is the shade's.
+        /// ... in our colours: the face light is warm as his, the key a day's warm white; the hero's edges are lit cool from one side (the
+        /// sky's shade) and warm from the other (the sun), and the fill is the shade's.
         [Test]
-        public void TheLampsColoursAreAMonsoonEvenings()
+        public void TheLampsColoursAreASunnyDays()
         {
             foreach (Lamp l in Lamps())
             {
                 bool cool = l.Name == "RimLight" || l.Name == "FillLight";
                 Assert.That(cool ? l.Ours.b > l.Ours.r && l.Ours.g > l.Ours.r : l.Ours.r > l.Ours.g && l.Ours.g > l.Ours.b, Is.True,
                     l.Name + (cool ? ": cool" : ": warm"));
-                if (l.Name == "KeyLight" || l.Name == "FaceLight")
+                if (l.Name == "FaceLight")
                     Assert.That(Vector3.Distance(new Vector3(l.Ours.r, l.Ours.g, l.Ours.b), l.Color), Is.LessThan(1e-5f), l.Name + ": as his");
-                Color.RGBToHSV(l.Ours, out float hue, out _, out _);
-                Assert.That(hue * 360f, Is.InRange(20f, 40f).Or.InRange(170f, 200f), l.Name + ": no purple, no pink");
+                Color.RGBToHSV(l.Ours, out float hue, out float strong, out _);
+                Assert.That(hue * 360f, Is.InRange(20f, 40f).Or.InRange(195f, 215f), l.Name + ": no purple, no pink, no teal");
+                Assert.That(strong, Is.LessThan(0.3f), l.Name + ": a day's light, nearly white");
             }
         }
 
@@ -459,7 +468,7 @@ namespace WolfArena.EditorTools.Tests
                 Vector3 at = V(plates[i]), normal = V(plates[i], 3);
                 Surface s = Of(L(materials[(int)F(L(plates[i])[6])]), normal, (camera - at).normalized);
                 Vector3 still = Vector3.Scale(Ambient, s.Diffuse) + extra(s, normal), key = Vector3.zero;
-                still += Vector3.Scale(LampOnto(s, -LobbyStage.SUN_TOWARD_GODOT.normalized, StageLight.SUN_SPECULAR), Light(SunColor, LobbyStage.SUN_ENERGY));
+                still += Vector3.Scale(LampOnto(s, -SunToward.normalized, StageLight.SUN_SPECULAR), Light(SunColor, SunEnergy));
                 foreach (Lamp l in lamps)
                 {
                     float arrives = Arrives(l, at, out Vector3 toLight);

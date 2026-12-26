@@ -55,19 +55,16 @@ namespace WolfArena.App.Tests
         public void ItCostsAPhoneAFewDrawsAndNoLamp()
         {
             Renderer[] drawn = stage.Near.GetComponentsInChildren<Renderer>(true);
-            Assert.That(drawn.Length, Is.EqualTo(5), "the paint, the goods, the light, the glow, the shadows");
+            Assert.That(drawn.Length, Is.EqualTo(4), "the paint, the goods, the light, the shadows");
             Assert.That(drawn.All(r => r.sharedMaterials.Length == 1), Is.True, "one draw each");
             Assert.That(drawn.All(r => r.shadowCastingMode == ShadowCastingMode.Off), Is.True);
             long triangles = drawn.Sum(r => (long)r.GetComponent<MeshFilter>().sharedMesh.triangles.Length / 3);
             TestContext.WriteLine("triangles " + triangles);
             Assert.That(triangles, Is.InRange(3000L, 8000L));
             Assert.That(stage.Near.GetComponentsInChildren<Light>(true), Is.Empty, "its light is worked out when the stage is built");
-            foreach (string added in new[] { "NearLight", "NearGlow" })
-            {
-                Material m = stage.Near.transform.Find(added).GetComponent<Renderer>().sharedMaterial;
-                Assert.That((m.GetFloat("_DstBlend"), m.GetFloat("_NoFog"), m.GetFloat("_Unshaded"), m.GetFloat("_UseVertexColor")),
-                    Is.EqualTo(((float)BlendMode.One, 1f, 1f, 1f)), added + ": added to what is behind it");
-            }
+            Material m = stage.Near.transform.Find("NearLight").GetComponent<Renderer>().sharedMaterial;
+            Assert.That((m.GetFloat("_DstBlend"), m.GetFloat("_NoFog"), m.GetFloat("_Unshaded"), m.GetFloat("_UseVertexColor")),
+                Is.EqualTo(((float)BlendMode.One, 1f, 1f, 1f)), "NearLight: added to what is behind it");
         }
 
         /// The lamp's light: warm everywhere, strongest under the roof by the lamp, less than half of that on the floor, and none
