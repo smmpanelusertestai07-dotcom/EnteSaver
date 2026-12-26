@@ -77,16 +77,20 @@ namespace WolfArena.UI.Tests
             Assert.That(PaletteTests.Contrast(UiKit.INK, UiKit.ACCENT), Is.GreaterThan(4.5), "JOIN on its plate");
         }
 
-        /// <summary>Godot's measures of what he drew, and a width for the one word he did not: JOIN, in the letters of its plate.</summary>
+        /// <summary>Godot's measures of what he drew, a width for the one word he did not: JOIN, in the letters of its plate, and the game's own
+        /// measures of the words he drew in smaller letters (SmalluiGolden.InOurLetters).</summary>
         sealed class WithJoin : ITextMetrics
         {
             const int SIZE = 22;
-            readonly ITextMetrics his = new SmalluiGolden.GodotMetrics();
+            readonly SmalluiGolden.GodotMetrics his = new SmalluiGolden.GodotMetrics();
+            readonly ITextMetrics own;
+
+            public WithJoin(UiFonts fonts) => own = new FontMetrics(fonts);
 
             static bool Ours(string fontKind, int fontSize) => fontKind == "heavy" && fontSize == SIZE;
 
             public float StringWidth(string fontKind, string text, int fontSize)
-                => text == "JOIN" && Ours(fontKind, fontSize) ? 48f : his.StringWidth(fontKind, text, fontSize);
+                => text == "JOIN" && Ours(fontKind, fontSize) ? 48f : (his.Measured(fontKind, text, fontSize) ? his : own).StringWidth(fontKind, text, fontSize);
 
             public float Ascent(string fontKind, int fontSize) => Ours(fontKind, fontSize) ? 20f : his.Ascent(fontKind, fontSize);
 
@@ -94,9 +98,16 @@ namespace WolfArena.UI.Tests
         }
 
         /// <summary>His calls with our colours in them: one plate where he had a ramp under three slanted white bands, PLAYING in
-        /// marigold, and nothing where he drew his flag with a plus (`flag`: he did): there JOIN stands on a plate.</summary>
-        static List<object> Ours(object calls, out bool flag)
+        /// marigold, and nothing where he drew his flag with a plus (`flag`: he did): there JOIN stands on a plate. His words of 13 to 16
+        /// are in letters of 17: the hall's name and the prize with its gem a unit higher on their band, which is 24 high (his: 22), the host's on the line of the ID; a host's name and
+        /// rules that are too long are cut sooner.</summary>
+        static List<object> Ours(object calls, RecordingCanvas ci, GDict room, out bool flag)
         {
+            var letters = new SmalluiGolden.GodotMetrics();
+            float w = ci.Size.x - RoomsScreen.PIC_W, nameW = w * 0.37f - 14f;
+            float idw = ci.StringWidth("bold", "ID:" + GV.Str(room.Get("code", "")), 17);
+            string host = RoomsScreen.Fit(ci, "HOST " + GV.Str(room.Get("host", "")), nameW - idw - 16f, 17, "bold");
+            string rules = RoomsScreen.Fit(ci, GV.Str(room.Get("rules", "")), w * 0.25f, 17, "bold");
             flag = false;
             var his = Golden.List(calls);
             var ours = new List<object>();
@@ -120,8 +131,28 @@ namespace WolfArena.UI.Tests
                     i += 3;                                             // (its cloth and the two bars of the plus)
                     continue;
                 }
+                else if (op == "draw_rect" && CanvasGolden.R(c["rect"]) == new Rect(0f, 62f, RoomsScreen.PIC_W, 22f))
+                    c["rect"] = new List<object> { 0.0, 60.0, (double)RoomsScreen.PIC_W, 24.0 };
                 else if (op == "draw_string" && (string)c["text"] == "PLAYING")
                     c["modulate"] = L(RoomsScreen.PLAYING_GOLD);
+                if (c.TryGetValue("text", out object said) && Golden.I(c["font_size"]) < SmalluiGolden.LEAST)
+                {
+                    var text = (string)said;
+                    float x = CanvasGolden.V(c["pos"]).x;
+                    if (text.StartsWith("HOST ", System.StringComparison.Ordinal))
+                        SmalluiGolden.InOurLetters(c, letters, ci.Metrics, 0, -1f, host);
+                    else if (text.StartsWith("PRIZE ", System.StringComparison.Ordinal))
+                    {
+                        SmalluiGolden.InOurLetters(c, letters, ci.Metrics, 1, -1f);
+                        var gem = Golden.Obj(ours[ours.Count - 1]);                 // (it stands before the word and goes with it)
+                        Rect r = CanvasGolden.R(gem["rect"]);
+                        gem["rect"] = new List<object> { (double)(r.x + CanvasGolden.V(c["pos"]).x - x), r.y - 1.0, (double)r.width, (double)r.height };
+                    }
+                    else if (text == WolfArena.Server.RoomTexts.MAP_NAME)
+                        SmalluiGolden.InOurLetters(c, letters, ci.Metrics, 1, -1f);
+                    else
+                        SmalluiGolden.InOurLetters(c, letters, ci.Metrics, 1, 0f, (string)Golden.Obj(c["font"])["font"] == "bold" ? rules : null);
+                }
                 ours.Add(c);
             }
             return ours;
@@ -157,11 +188,11 @@ namespace WolfArena.UI.Tests
             {
                 var c = Golden.Obj(o);
                 var size = CanvasGolden.V(c["size"]);
-                var rec = new RecordingCanvas(new WithJoin()) { Size = size };
+                var rec = new RecordingCanvas(new WithJoin(services.Fonts)) { Size = size };
                 RoomsScreen.DrawRow(rec, size, Card(c["room"]), (bool)c["map"] ? map : null, people, Card(c["paid"]), (bool)c["pressed"]);
                 string what = "draw_row, " + (string)c["case"] + ", at " + size;
                 var mine = new List<CanvasCall>(rec.Calls);
-                List<object> ours = Ours(c["calls"], out bool flag);
+                List<object> ours = Ours(c["calls"], rec, Card(c["room"]), out bool flag);
                 int join = mine.FindIndex(k => k.Op == "draw_string" && (string)k["text"] == "JOIN");
                 Assert.That(join >= 0, Is.EqualTo(flag), what + ": JOIN stands on every row that can be joined");
                 if (flag)
