@@ -224,8 +224,9 @@ namespace WolfArena.Game.Tests
             p.SeedRng(Seed);
             var twin = new Pcg32 { Seed = Seed };
             p.MoveDir = new Vector2(0f, 1f);             // forward: along the hall toward the bot
-            double shadow = p.StepTimer, feet = p.HeardTimer, pitch = 0.0;
-            string sound = "";
+            // (his first foot lands before the game's count draws its first sound: that one is the sound he starts with)
+            double shadow = p.StepTimer, feet = p.HeardTimer, pitch = 1.0;
+            string sound = FighterSteps.Sound(0u);
             int told = 0, steps = 0;
             for (int i = 0; i < 90; i++)
             {
