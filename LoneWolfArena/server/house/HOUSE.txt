@@ -106,9 +106,13 @@ AWS (Mumbai, for tests, on an account with the Free plan)
                     form of the name that GitHub gives a repository made after 15 July 2026, with the numbers of owner and
                     repository in it (github.txt), and by the same numbers once more. Without the numbers the name could
                     be taken by somebody else after a rename
-    its rights      agent_policy.json: look; one of four small kinds, with a disk of 30 GB at most, encrypted, from
-                    Canonical's picture, in Mumbai, with our tag; and only what has our tag is stopped or taken away. The
-                    same list is its ceiling (permissions boundary). No users, no rights, no bills, no plan, no files
+    its rights      agent_policy.json: look; one of four small kinds, on hardware that others use too, with disks of 30 GB
+                    at most, encrypted, of the speed that has no price, in Mumbai, with our tag on both; and only what has
+                    our tag is stopped or taken away. The same list is its ceiling (permissions boundary). No users, no
+                    rights, no bills, no plan, no files. The picture has to be Canonical's or one under the name
+                    "amazon", which AWS gives its own pictures and those of makers it has checked: which of the two it
+                    compares for Ubuntu is written nowhere, and the wrong one would stop every machine. So Amazon's own
+                    pictures, some of them with a licence that costs, are open to this login too; aws.sh asks for Ubuntu
     the account     new disks are encrypted, a machine's inner door needs a pass (IMDSv2), no file can be made public, and
                     the ready network of Mumbai is there. A new account may not have all of these services yet: then it
                     says NOT YET, and the same line a day later does the rest

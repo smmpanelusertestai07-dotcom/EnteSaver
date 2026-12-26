@@ -12,6 +12,7 @@ const fits = (form, text, flags = '') => new RegExp(`^${form.replace(/[.+?^${}()
 const RULES = {
   StringEquals: (x, v) => x !== undefined && v.includes(x),
   StringNotEquals: (x, v) => x === undefined || !v.includes(x),
+  NumericGreaterThan: (x, v) => x !== undefined && Number(x) > Number(v[0]),
   NumericLessThanEquals: (x, v) => x !== undefined && Number(x) <= Number(v[0]),
   Bool: (x, v) => x !== undefined && x === v[0],
   Null: (x, v) => (x === undefined) === (v[0] === 'true'),
@@ -36,6 +37,7 @@ function may(action, resource = '*', keys = {}) {
 const E = 'arn:aws:ec2:ap-south-1:1:';
 const UBUNTU = 'arn:aws:ec2:ap-south-1::image/ami-1';
 const NEW = { 'aws:RequestTag/wolf-house': 'a1', 'aws:RequestTag/wolf-house-hours': '6', 'ec2:MetadataHttpTokens': 'required' };
+const DISK = { 'aws:RequestTag/wolf-house': 'a1', 'ec2:VolumeSize': '10', 'ec2:VolumeType': 'gp3', 'ec2:Encrypted': 'true' };
 const OURS = { 'aws:ResourceTag/wolf-house': 'a1' };
 const EC2 = { 'kms:ViaService': 'ec2.ap-south-1.amazonaws.com' };
 const KEY = 'arn:aws:kms:ap-south-1:1:key/k';
@@ -49,7 +51,11 @@ test('what aws.sh does is allowed, each part of it', () => {
     ['ec2:CreateSecurityGroup', `${E}security-group/*`, { 'aws:RequestTag/wolf-house': 'a1' }], ['ec2:CreateSecurityGroup', `${E}vpc/vpc-1`], ['ec2:AuthorizeSecurityGroupIngress', `${E}security-group/sg-1`, OURS],
     ['ec2:AllocateAddress', `${E}elastic-ip/*`, { 'aws:RequestTag/wolf-house': 'a1' }],
     ...['t3.micro', 't3.small', 'c7i-flex.large', 'm7i-flex.large'].map((kind) => ['ec2:RunInstances', `${E}instance/*`, { ...NEW, 'ec2:InstanceType': kind }]),
-    ['ec2:RunInstances', `${E}volume/*`, { 'ec2:VolumeSize': '10', 'ec2:VolumeType': 'gp3', 'ec2:Encrypted': 'true' }], ['ec2:RunInstances', UBUNTU, { 'ec2:Owner': '099720109477' }],
+    ['ec2:RunInstances', `${E}volume/*`, DISK],
+    // (whether AWS names the hardware and the disk's speed when the order does not is not known: both ways have to pass)
+    ['ec2:RunInstances', `${E}instance/*`, { ...NEW, 'ec2:InstanceType': 't3.small', 'ec2:Tenancy': 'default' }], ['ec2:RunInstances', `${E}volume/*`, { ...DISK, 'ec2:VolumeIops': '3000', 'ec2:VolumeThroughput': '125' }],
+    // (Canonical's pictures carry AWS's alias for makers it has checked; which of the two words AWS compares is not known)
+    ['ec2:RunInstances', UBUNTU, { 'ec2:Owner': '099720109477' }], ['ec2:RunInstances', UBUNTU, { 'ec2:Owner': 'amazon' }],
     ['ec2:RunInstances', `${E}subnet/subnet-1`], ['ec2:RunInstances', `${E}network-interface/*`], ['ec2:RunInstances', `${E}security-group/sg-1`, OURS],
     ...['instance', 'volume', 'network-interface'].map((r) => ['ec2:CreateTags', `${E}${r}/x`, { 'ec2:CreateAction': 'RunInstances' }]),
     ['ec2:CreateTags', `${E}elastic-ip/x`, { 'ec2:CreateAction': 'AllocateAddress' }], ['ec2:CreateTags', `${E}security-group/x`, { 'ec2:CreateAction': 'CreateSecurityGroup' }],
@@ -70,9 +76,12 @@ test('another machine, another disk, another place, a thing that is not ours: re
     ['no', 'ec2:RunInstances', `${E}instance/*`, { 'ec2:InstanceType': 't3.small', 'ec2:MetadataHttpTokens': 'required' }],
     ['no', 'ec2:RunInstances', `${E}instance/*`, { ...NEW, 'aws:RequestTag/wolf-house-hours': undefined, 'ec2:InstanceType': 't3.small' }], // (it does not say its clock)
     ['no', 'ec2:RunInstances', `${E}instance/*`, { ...NEW, 'ec2:InstanceType': 't3.small', 'ec2:MetadataHttpTokens': 'optional' }],
-    ['no', 'ec2:RunInstances', `${E}volume/*`, { 'ec2:VolumeSize': '900', 'ec2:VolumeType': 'gp3', 'ec2:Encrypted': 'true' }], ['no', 'ec2:RunInstances', `${E}volume/*`, { 'ec2:VolumeSize': '10', 'ec2:VolumeType': 'io2', 'ec2:Encrypted': 'true' }],
-    ['no', 'ec2:RunInstances', `${E}volume/*`, { 'ec2:VolumeSize': '10', 'ec2:VolumeType': 'gp3', 'ec2:Encrypted': 'false' }],
-    ['no', 'ec2:RunInstances', UBUNTU, { 'ec2:Owner': 'aws-marketplace' }], ['no', 'ec2:RunInstances', UBUNTU, { 'ec2:Owner': 'amazon' }], ['no', 'ec2:RunInstances', `${E}security-group/sg-9`],
+    ['no', 'ec2:RunInstances', `${E}volume/*`, { ...DISK, 'ec2:VolumeSize': '900' }], ['no', 'ec2:RunInstances', `${E}volume/*`, { ...DISK, 'ec2:VolumeType': 'io2' }],
+    ['no', 'ec2:RunInstances', `${E}volume/*`, { ...DISK, 'ec2:Encrypted': 'false' }],
+    ['no', 'ec2:RunInstances', `${E}volume/*`, { ...DISK, 'aws:RequestTag/wolf-house': undefined }], // (away would not see it, and it would go on costing)
+    ['DENY', 'ec2:RunInstances', `${E}volume/*`, { ...DISK, 'ec2:VolumeIops': '3001' }], ['DENY', 'ec2:RunInstances', `${E}volume/*`, { ...DISK, 'ec2:VolumeThroughput': '126' }],
+    ...['dedicated', 'host'].map((t) => ['DENY', 'ec2:RunInstances', `${E}instance/*`, { ...NEW, 'ec2:InstanceType': 't3.small', 'ec2:Tenancy': t }]),
+    ['no', 'ec2:RunInstances', UBUNTU, { 'ec2:Owner': 'aws-marketplace' }], ['no', 'ec2:RunInstances', UBUNTU, { 'ec2:Owner': '123456789012' }], ['no', 'ec2:RunInstances', UBUNTU], ['no', 'ec2:RunInstances', `${E}security-group/sg-9`],
     ['DENY', 'ec2:DescribeInstances', '*', US], ['DENY', 'ec2:RunInstances', 'arn:aws:ec2:us-east-1:1:instance/*', { ...NEW, ...US, 'ec2:InstanceType': 't3.small' }],
     ...['TerminateInstances', 'StopInstances', 'RebootInstances'].map((a) => ['no', `ec2:${a}`, `${E}instance/i`]), ['no', 'ec2:ReleaseAddress', `${E}elastic-ip/x`],
     ['DENY', 'ec2:StartInstances', `${E}instance/i`, { ...OURS, 'ec2:InstanceType': 'm7i.4xlarge' }],
