@@ -1,5 +1,5 @@
-// Guns lane: the page GUNS of the lobby: every gun of the game, one at a time, big and turning, and its name: nothing to study
-// (the owner's word). MAKE IT MY GUN: the gun pick opens on it from then on; TRY IT: the training with that gun in hand, which
+// Guns lane: the page GUNS of the lobby: every gun of the game, one at a time, big and turning, and its name: nothing to
+// study. MAKE IT MY GUN: the gun pick opens on it from then on; TRY IT: the training with that gun in hand, which
 // shows what no table does, and back to it.
 using System;
 using System.Collections.Generic;
@@ -96,7 +96,7 @@ namespace WolfArena.UI
             for (int k = 0; k < GunWords.CLASSES.Count; k++)
             {
                 int at = k;
-                UiButton tab = UiKit.SideTab(GunWords.CLASSES[k].word, false, 20, new Vector2(GunsLayout.TAB_W, GunsLayout.TAB_H));
+                UiButton tab = UiKit.SideTab(GunWords.CLASSES[k].word, false, GunsLayout.TAB_TEXT, new Vector2(GunsLayout.TAB_W, GunsLayout.TAB_H));
                 tab.name = "GunClass_" + GunWords.CLASSES[k].of;
                 Put(tab, GunsLayout.Tab(k));
                 tab.Pressed += () => ShowClass(at);
@@ -231,18 +231,19 @@ namespace WolfArena.UI
 
         // ------------------------------------------------------------------ its look
 
-        static readonly Color PLATE = UiColor.WithAlpha(UiKit.TAB_DARK, 0.55f), CHOSEN = UiColor.WithAlpha(UiKit.CARD, 0.95f),
-            HELD = UiColor.WithAlpha(UiKit.CARD, 0.7f);
+        // (a card stands out from the page, chosen or not; the chosen one is teal, as in the gun pick of a match)
+        static readonly Color PLATE = UiColor.WithAlpha(UiKit.CARD, 0.6f), HELD = UiKit.CARD, CHOSEN = UiColor.Lerp(UiKit.CARD, UiKit.ACCENT, 0.3f);
 
         void DrawCard(ICanvas2D ci, UiButton b, string id)
         {
             var r = new Rect(Vector2.zero, GunsLayout.Card(0).size);
             bool on = string.Equals(id, Gun, StringComparison.Ordinal);
             HudDraw.CutPlate(ci, r, 10.0, on ? CHOSEN : b.ButtonPressed ? HELD : PLATE);
-            Picture(ci, id, new Rect(r.x + 8f, r.y + 14f, r.width - 16f, (r.width - 16f) * 0.375f), 1f);
-            HudDraw.Text(ci, Weapons.DefOrDefault(id).Name, new Vector2(r.center.x, r.yMax - 18f), 18, on ? UiKit.TEXT : UiKit.TEXT_DIM, 1, 0, "heavy");
+            Picture(ci, id, GunsLayout.CardPicture, 1f);
+            var foot = new Rect(r.x, r.yMax - GunsLayout.CARD_NAME_H, r.width, GunsLayout.CARD_NAME_H);
             if (on)
-                ci.DrawRect(new Rect(r.x, r.yMax - 3f, r.width, 3f), UiKit.ACCENT_TOP);
+                ci.DrawRect(foot, UiKit.ACCENT);
+            HudDraw.Text(ci, Weapons.DefOrDefault(id).Name, foot.center, GunsLayout.CARD_TEXT, on ? UiKit.INK : UiKit.TEXT, 1, 0, "bold");
             if (string.Equals(id, Own, StringComparison.Ordinal))
                 DrawOwnCorner(ci, new Vector2(r.xMax, r.y));
         }

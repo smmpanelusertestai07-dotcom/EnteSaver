@@ -80,6 +80,33 @@ namespace WolfArena.App.Tests
             yield return null;
         }
 
+        /// The gun page of this player has the screen: the small map, which its edge would cut, is away until the page closes. Who waits
+        /// for the other's pick keeps it.
+        [UnityTest]
+        public IEnumerator TheSmallMapIsAwayUnderTheGunPage()
+        {
+            yield return LoadTheArenaSceneWithTheHud();
+            yield return null;
+            bool Shown() => hud.Minimap.Element.resolvedStyle.visibility == UnityEngine.UIElements.Visibility.Visible;
+            hud.CloseWeaponPick();
+            yield return null;
+            yield return null;
+            Assert.That(Shown(), Is.True);
+            hud.OpenWeaponPick(HudKit.PICKABLE, "ar", 10f, null);
+            yield return null;
+            yield return null;
+            Assert.That(hud.Panels.PickRect().y, Is.LessThan(hud.Minimap.Element.layout.yMax), "the page's edge would cut it");
+            Assert.That(Shown(), Is.False);
+            hud.CloseWeaponPick();
+            yield return null;
+            yield return null;
+            Assert.That(Shown(), Is.True, "back with the page's end");
+            hud.WatchWeaponPick(HudKit.PICKABLE, 10f, "Rex");
+            yield return null;
+            yield return null;
+            Assert.That(Shown(), Is.True, "the strip hides nothing");
+        }
+
         [UnityTest]
         public IEnumerator TheHudBindsThePlayerAndItsControlsDriveIt()
         {

@@ -10,7 +10,8 @@ Resources/Art/guns/<id>.bytes         the shape: 'GUN1', corners, indices, then 
                                       space: the muzzle to +X, up +Y, the gun's right side toward -Z (GunView.cs).
 Resources/Art/guns/<id>_base.bytes    its colour (JPG), read only while the page shows this gun
 Resources/Art/guns/<id>_mask.bytes    its roughness, metal and height (JPG)
-Resources/Art/guns/pick_<id>.png      the gun's picture for the cards and the gun pick, 256 x 96: as large as a phone draws it
+Resources/Art/guns/pick_<id>.png      the gun's picture for the cards and the gun pick, cut to the gun, at most 512 x 288: as
+                                      large as a phone draws it
 """
 import io
 import os
@@ -24,6 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, '..', '..', 'Unity', 'Assets', 'WolfArena', 'Resources', 'Art')
 GUNS = ['ar', 'smg', 'lever', 'sg', 'pistol', 'sniper', 'ak', 'groza', 'bizon', 'm1917', 'sks', 'kar98k', 'sidearm']
 MOST = 6000         # triangles a gun
+PICK_FINER = 3      # (paint_guns.py)
 
 
 def shape(work, gid):
@@ -53,9 +55,10 @@ def jpg(path, quality, mode='RGB'):
     return b.getvalue()
 
 
-def small(path, w, h):
-    """The picture at its size, its colours not darkened at the edge by the clear ground."""
+def small(path):
+    """The picture at its size (paint_guns.py paints it PICK_FINER times as fine), its colours not darkened at the edge by the clear ground."""
     a = np.asarray(Image.open(path).convert('RGBA')).astype(np.float32) / 255.0
+    w, h = a.shape[1] // PICK_FINER, a.shape[0] // PICK_FINER
     a[..., :3] *= a[..., 3:]
     parts = [np.asarray(Image.fromarray(a[..., k], 'F').resize((w, h), Image.LANCZOS)) for k in range(4)]
     b = np.clip(np.stack(parts, 2), 0, 1)
@@ -76,7 +79,7 @@ def main():
             with open(os.path.join(OUT, *name.split('/')), 'wb') as f:
                 f.write(b)
             total += len(b)
-        small(os.path.join(work, gid + '.pick.png'), 256, 96).save(os.path.join(OUT, 'guns', 'pick_%s.png' % gid), optimize=True)
+        small(os.path.join(work, gid + '.pick.png')).save(os.path.join(OUT, 'guns', 'pick_%s.png' % gid), optimize=True)
         print('%-8s %5d triangles %5d corners  %s KB' % (gid, tris, corners, ' + '.join(str(len(b) // 1024) for b in files.values())))
     print('together %.1f MB' % (total / 1048576.0))
 

@@ -5,6 +5,7 @@
 // panel, and what the panels draw (a RecordingCanvas whose text is half an em wide per character).
 using System;
 using System.Collections.Generic;
+using System.IO;
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
@@ -170,9 +171,37 @@ namespace WolfArena.UI.Hud.Tests
                 Assert.That(canvas.Metrics.StringWidth("bold", name, (int)said["font_size"]), Is.LessThanOrEqualTo(card.width - 8f), name + " in its card");
                 CanvasCall picture = canvas.Calls.Find(c => c.Op == "draw_texture_rect" && card.Contains(((Rect)c["rect"]).center) && ((Texture2D)c["texture"]).name.StartsWith("pick_", StringComparison.Ordinal));
                 var at = (Rect)picture["rect"];
-                Assert.That(at.width >= card.width * 0.85f || at.height >= 85f, Is.True, name + "'s picture fills its card " + at + " " + card);
-                Assert.That(at.yMax, Is.LessThan(((Vector2)said["pos"]).y), name + " stands under it");
+                // the gun itself, not the frame of its picture: what is painted in it fills the room over the name
+                Rect gun = Painted(((Texture2D)picture["texture"]).name, at);
+                var room = Rect.MinMaxRect(card.x, card.y, card.xMax, card.yMax - 0.066f * 720f);
+                Assert.That(gun.width >= room.width * 0.8f || gun.height >= room.height * 0.8f, Is.True, name + " fills its card " + gun + " " + room);
+                Assert.That(gun.width * gun.height, Is.GreaterThanOrEqualTo(room.width * room.height * 0.4f), name + " is no thin strip " + gun + " " + room);
+                Assert.That(Encloses(room, gun), Is.True, name + " stands over its name " + gun + " " + room);
+                Assert.That(Vector2.Distance(gun.center, room.center), Is.LessThan(3f), name + " in the middle of it");
             }
+        }
+
+        static readonly Dictionary<string, Rect> painted = new Dictionary<string, Rect>(StringComparer.Ordinal);
+
+        /// What is painted of the gun picture `name` when it is drawn at `at`: its box without the clear edge.
+        static Rect Painted(string name, Rect at)
+        {
+            if (!painted.TryGetValue(name, out Rect of))
+            {
+                var t = new Texture2D(2, 2);
+                Assert.That(t.LoadImage(File.ReadAllBytes("Assets/WolfArena/Resources/Art/guns/" + name + ".png")), Is.True, name);
+                Color32[] px = t.GetPixels32();
+                int w = t.width, h = t.height, x0 = w, x1 = 0, y0 = h, y1 = 0;
+                for (int i = 0; i < px.Length; i++)
+                    if (px[i].a > 127)
+                    {
+                        (x0, x1) = (Math.Min(x0, i % w), Math.Max(x1, i % w + 1));
+                        (y0, y1) = (Math.Min(y0, h - 1 - i / w), Math.Max(y1, h - i / w));
+                    }
+                UnityEngine.Object.DestroyImmediate(t);
+                painted[name] = of = Rect.MinMaxRect(x0 / (float)w, y0 / (float)h, x1 / (float)w, y1 / (float)h);
+            }
+            return new Rect(at.x + of.x * at.width, at.y + of.y * at.height, of.width * at.width, of.height * at.height);
         }
 
         /// The strip while the other side picks: at the top, in the middle, clear of the sides at every width; its texts inside it,
@@ -444,7 +473,7 @@ namespace WolfArena.UI.Hud.Tests
             return all;
         }
 
-        /// The owner's word: nothing on the page but the choice. Whatever comes to it one day has to come here too.
+        /// Nothing on the page but the choice. Whatever comes to it one day has to come here too.
         [Test]
         public void ThePickSaysNothingButItsRoundsTheClockTheGunsNamesAndSelect()
         {
@@ -526,6 +555,58 @@ namespace WolfArena.UI.Hud.Tests
             hud.WatchWeaponPick(HudKit.PICKABLE, 10f, "Rex");
             Frame();
             Assert.That(hud.WidgetAt(At("jump")), Is.EqualTo("jump"), "who waits keeps them all");
+        }
+
+        /// The page has a clock of its own: the strip over it says the score alone, and the waiting player's empty gun panel does not say
+        /// again what the strip in the middle says.
+        [Test]
+        public void NothingIsSaidTwiceWhileAGunIsPicked()
+        {
+            arena.PrepLeftNow = 13f;
+            player.Picking = true;
+            Frame();
+            List<string> before = Texts(hud.DrawOn);
+            Assert.That(before, Does.Contain(HudDraw.TimeText(13.0)));
+            Assert.That(before.Exists(t => t.StartsWith("Picking", StringComparison.Ordinal)), Is.True, "nothing else says it yet");
+            hud.OpenWeaponPick(HudKit.PICKABLE, "ar", 14f, null);
+            Frame();
+            List<string> now = Texts(hud.DrawOn);
+            Assert.That(now, Does.Not.Contain(HudDraw.TimeText(13.0)).And.Contain("-"));
+            Assert.That(now.FindAll(t => t.Contains("PREPARE")), Is.Empty);
+            Assert.That(Texts(hud.Panels.DrawOn).FindAll(t => t == "13").Count, Is.EqualTo(1), "one clock");
+            hud.CloseWeaponPick();
+            hud.WatchWeaponPick(HudKit.PICKABLE, 14f, "Rex");
+            Frame();
+            now = Texts(hud.DrawOn);
+            Assert.That(now, Does.Contain(HudDraw.TimeText(13.0)), "who waits has the match's clock");
+            Assert.That(now.Exists(t => t.StartsWith("Picking", StringComparison.Ordinal)), Is.False, "the strip says who picks");
+        }
+
+        /// The ring moves in every frame, and only it: the page (twelve cards and their words) is not painted again for it.
+        [Test]
+        public void WhileOnlyTheClockMovesThePageIsNotPaintedAgain([Values(false, true)] bool waits)
+        {
+            string Drawn(Action<ICanvas2D> draw)
+            {
+                var canvas = new RecordingCanvas(new HalfEm());
+                draw(canvas);
+                Assert.That(canvas.Calls, Is.Not.Empty);
+                return string.Join("\n", canvas.Calls);
+            }
+            var p = new HudPanels { Size = new Vector2(1560f, 720f) };
+            p.OpenPick(HudKit.PICKABLE, "ar", 14.0, null, 1, null, waits ? "REX" : "", 9);
+            p.Tick(0.5, 0.5);
+            string page = Drawn(p.DrawPage), clock = Drawn(p.DrawClock);
+            for (int i = 0; i < 90; i++)
+            {
+                p.Tick(1.0 / 60.0, 1.0 / 60.0);
+                Assert.That(Drawn(p.DrawPage), Is.EqualTo(page), "frame " + i);
+                string now = Drawn(p.DrawClock);
+                Assert.That(now, Is.Not.EqualTo(clock), "the ring moves");
+                clock = now;
+            }
+            var element = p.MakeElement(null);
+            Assert.That(element.childCount, Is.EqualTo(1), "a canvas for the page and one over it for its clock");
         }
 
         /// Who moved FIRE to the left half presses with the left thumb: SELECT stands there.
@@ -726,11 +807,14 @@ namespace WolfArena.UI.Hud.Tests
         [Test]
         public void ThePickIsACalmGround()
         {
-            hud.OpenWeaponPick(HudKit.PICKABLE, "sniper", 10f, null);
+            hud.OpenWeaponPick(HudKit.PICKABLE, "sniper", 10f, null, new Dictionary<string, int> { ["ar"] = 2 });
             List<CanvasCall> calls = PanelCalls();
-            Assert.That(Plate(calls, hud.Panels.PickRect(), "the panel").a, Is.EqualTo(0.98f).Within(0.005f), "the arena does not show through");
+            Assert.That(Plate(calls, hud.Panels.PickRect(), "the panel").a, Is.EqualTo(1f), "the arena does not show through");
             for (int i = 0; i < HudKit.PICKABLE.Length; i++)
-                Assert.That(Plate(calls, hud.Panels.CardRect(i), "card " + i).a, Is.EqualTo(0.98f).Within(0.005f), "card " + i);
+                Assert.That(Plate(calls, hud.Panels.CardRect(i), "card " + i).a, Is.EqualTo(1f), "card " + i);
+            Color rests = Plate(calls, hud.Panels.CardRect(hud.Panels.CardOf("ar")), "the resting gun's card");
+            AssertRgb(rests, UiKit.INK, "a resting gun's card is a darker colour, no thinner one");
+            Assert.That(rests.grayscale, Is.LessThan(UiKit.CARD.grayscale));
             hud.Panels.ClosePick();
             Tap(hud.ScoreRect().center);
             Assert.That(Plate(PanelCalls(), hud.Panels.BoardRect(), "the scoreboard").a, Is.EqualTo(HudDraw.PANEL_BG.a).Within(0.005f));

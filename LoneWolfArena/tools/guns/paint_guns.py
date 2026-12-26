@@ -420,18 +420,25 @@ def paint(work, gid, names, table):
     print('%-8s %d pieces, %.0f pixels a metre, %d screws' % (gid, piece.max() + 1, scale, count), flush=True)
 
 
+PICK_WIDE, PICK_HIGH, PICK_EDGE, PICK_FINER = 512, 288, 2, 3       # the cards' picture: at most so large, clear at its sides, painted finer
 LAMPS = (((-1, -1.6, 1.5), (2.6, 2.184, 1.612)), ((1.3, 1.1, .9), (2.2, 1.716, 1.1)), ((-.9, 1.2, .5), (.975, 1.235, 1.235)), ((.9, -1.9, -.5), (.496, .72, .72)))
 
 
 def pick(work, gid):
-    """The gun's picture for the cards, 1024 x 384, turned 12 degrees, from its finished surfaces: a warm key, a thin warm rim, a cool sky."""
+    """The gun's picture for the cards from its finished surfaces: a warm key, a thin warm rim, a cool sky. It is turned 12 degrees and its
+    muzzle lifted (a long gun more, so that it uses a card's height too), and the picture ends where the gun ends (PICK_EDGE): a card is
+    filled by the gun, not by the empty room round it."""
     m = np.load(os.path.join(work, gid + '.mesh.npz'))
     base, mask = (np.asarray(Image.open(os.path.join(work, '%s.%s.png' % (gid, k))).convert('RGB')) / 255. for k in ('base', 'mask'))
-    a, wide, high = math.radians(-90 + 12), 1024, 384
-    turn = np.array([[math.cos(a), -math.sin(a), 0], [math.sin(a), math.cos(a), 0], [0, 0, 1]])
-    q, n = (m['pos'] - (m['pos'].min(0) + m['pos'].max(0)) / 2) @ turn.T, m['nor'] @ turn.T
-    scale = wide / max(np.ptp(m['pos'][:, 1]) * 1.07, np.ptp(m['pos'][:, 2]) * 1.10 * wide / high)
-    tri = m['tri']
+    a, tri = math.radians(-90 + 12), m['tri']
+    lift = math.radians(18 if np.ptp(m['pos'][:, 1]) > 2 * np.ptp(m['pos'][:, 2]) else 8)
+    turn = np.array([[math.cos(lift), 0, -math.sin(lift)], [0, 1, 0], [math.sin(lift), 0, math.cos(lift)]]) @ np.array(
+        [[math.cos(a), -math.sin(a), 0], [math.sin(a), math.cos(a), 0], [0, 0, 1]])
+    q, n = m['pos'] @ turn.T, m['nor'] @ turn.T
+    q -= (q[tri].reshape(-1, 3).min(0) + q[tri].reshape(-1, 3).max(0)) / 2
+    full, edge = np.ptp(q[tri].reshape(-1, 3), axis=0), 2 * PICK_EDGE * PICK_FINER
+    scale = min((PICK_WIDE * PICK_FINER - edge) / full[0], (PICK_HIGH * PICK_FINER - edge) / full[2])
+    wide, high = (PICK_FINER * math.ceil((full[k] * scale + edge) / PICK_FINER - 1e-6) for k in (0, 2))
     at, share = nearest(q[tri, 0] * scale + wide / 2, high / 2 - q[tri, 2] * scale, q[tri, 1], wide, high)
     on = at >= 0
     corner, share = tri[at[on]], share[on][:, :, None]

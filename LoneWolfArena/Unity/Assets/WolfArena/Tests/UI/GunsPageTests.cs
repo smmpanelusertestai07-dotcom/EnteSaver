@@ -147,7 +147,7 @@ namespace WolfArena.UI.Tests
             Assert.That(seen, Is.EquivalentTo(Guns), "every gun of the game, the one on the hip too");
         }
 
-        /// The owner's word: no tables, bars and lines of a gun. The page's words are its title, the classes, the guns' names, the two
+        /// No tables, bars and lines of a gun. The page's words are its title, the classes, the guns' names, the two
         /// buttons and MY GUN; no number stands on it but in a gun's name.
         [Test]
         public void ThePageSaysAGunsNameAndNothingToStudy()
@@ -352,7 +352,8 @@ namespace WolfArena.UI.Tests
         }
 
         /// pick_<id>: every gun of the game once, in colour, for the cards here and in the gun pick (tools/guns). A picture and no
-        /// glyph: packed on the phone, and as large as the phone draws it, so there are no smaller copies. (Its own .meta says so:
+        /// glyph: packed on the phone, and as large as the phone draws it, so there are no smaller copies, and cut to the gun: no empty
+        /// room round it that would make it small on its card. (Its own .meta says so:
         /// no import rule speaks for this folder.)
         [Test]
         public void EveryGunHasItsPictureInColourAndItIsALightOne()
@@ -371,7 +372,14 @@ namespace WolfArena.UI.Tests
                 Assert.That(ti.mipmapEnabled || ti.isReadable, Is.False, path + ": one copy in memory");
                 Assert.That(ti.wrapMode == TextureWrapMode.Clamp && ti.alphaIsTransparency, Is.True, path + ": clean edges");
                 ti.GetSourceTextureWidthAndHeight(out int w, out int h);
-                Assert.That((w, h), Is.EqualTo((256, 96)), path);
+                Assert.That(w == 512 && h <= 288 || h == 288 && w <= 512, Is.True, path + ": sharp on a tall screen " + w + "x" + h);
+                var t = new Texture2D(2, 2);
+                t.LoadImage(File.ReadAllBytes(path));
+                Color32[] px = t.GetPixels32();
+                UnityEngine.Object.DestroyImmediate(t);
+                bool Any(int x, int y, int dx, int dy, int n) => Enumerable.Range(0, n).Any(k => px[(y + dy * k) * w + x + dx * k].a > 60);
+                Assert.That(Enumerable.Range(0, 6).Any(k => Any(k, 0, 0, 1, h)) && Enumerable.Range(w - 6, 6).Any(k => Any(k, 0, 0, 1, h)), Is.True, path + ": the gun from side to side");
+                Assert.That(Enumerable.Range(0, 6).Any(k => Any(0, k, 1, 0, w)) && Enumerable.Range(h - 6, 6).Any(k => Any(0, k, 1, 0, w)), Is.True, path + ": and from top to bottom");
                 var canvas = new RecordingCanvas();
                 GunsPage.Picture(canvas, id, new Rect(0f, 0f, w, h), 1f);
                 Assert.That(((Texture2D)canvas.Calls[0]["texture"]).name, Is.EqualTo("pick_" + id), "the cards draw it");

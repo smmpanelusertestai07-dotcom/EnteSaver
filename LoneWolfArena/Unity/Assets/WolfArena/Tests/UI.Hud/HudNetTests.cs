@@ -388,6 +388,46 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(Ids(), Does.Not.Contain("speaker").And.Not.Contain("mic"), "no voice: no SPEAKER, no MIC");
         }
 
+        /// This player's gun page has the screen: SPEAKER, MIC and CHAT, which its upper edge would cut, are neither drawn nor pressed; the
+        /// ping stays beside the gear. Who waits for the other's pick keeps them all.
+        [Test]
+        public void UnderTheGunPageOnlyThePingIsLeft()
+        {
+            int Calls()
+            {
+                var canvas = new RecordingCanvas(new HalfEm());
+                Net.DrawOn(canvas);
+                return canvas.Calls.Count;
+            }
+            arena.PhaseNow = 0;
+            Frame();
+            int all = Calls();
+            hud.WatchWeaponPick(HudKit.PICKABLE, 10f, "Rex");
+            Frame();
+            Assert.That(Calls(), Is.EqualTo(all), "the strip hides none");
+            hud.CloseWeaponPick();
+            hud.OpenWeaponPick(HudKit.PICKABLE, "ar", 10f, null);
+            Frame();
+            Rect page = hud.Panels.PickRect();
+            var cut = new List<string>();
+            foreach (string id in Ids())
+                if (At(id).y - HudNet.R < page.y && At(id).y + HudNet.R > page.y)
+                    cut.Add(id);
+            Assert.That(cut, Is.Not.Empty, "the page's edge does run through some");
+            var canvas = new RecordingCanvas(new HalfEm());
+            Net.DrawOn(canvas);
+            Assert.That(canvas.Calls.Count, Is.InRange(1, all - Ids().Count));
+            foreach (CanvasCall c in canvas.Calls)
+                if (c.Has("rect") || c.Has("pos"))
+                    Assert.That((c.Has("rect") ? ((Rect)c["rect"]).yMax : ((Vector2)c["pos"]).y), Is.LessThan(page.y), "over the page: " + c);
+            long was = (long)game.Settings["speaker_mode"];
+            Tap(At("speaker"));
+            Assert.That((long)game.Settings["speaker_mode"], Is.EqualTo(was), "nor pressed");
+            hud.CloseWeaponPick();
+            Frame();
+            Assert.That(Calls(), Is.EqualTo(all), "back with the page's end");
+        }
+
         [Test]
         public void TheButtonsAreLayoutWidgetsDrawnAtTheirSizeWithAFullTouchArea()
         {

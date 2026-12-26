@@ -889,6 +889,8 @@ namespace WolfArena.UI.Hud
                 return;
             if (PingShown())
                 DrawPing(ci);
+            if (hud.GunPage)
+                return;                      // (the page would cut them, and they take no tap under it: Covered)
             ButtonCenters();
             for (int i = 0; i < centers.Count; i++)
                 if (centers[i].Id != "marker" || !CallsShow)
@@ -899,7 +901,7 @@ namespace WolfArena.UI.Hud
         void DrawMoving(ICanvas2D ci)
         {
             measure = ci;
-            if (preview || hud.Layout.IsEmpty())
+            if (preview || hud.Layout.IsEmpty() || hud.GunPage)
                 return;
             ButtonCenters();
             DrawSpeaking(ci);
@@ -911,7 +913,7 @@ namespace WolfArena.UI.Hud
         void DrawLines(ICanvas2D ci)
         {
             measure = ci;
-            if (preview || hud.Layout.IsEmpty())
+            if (preview || hud.Layout.IsEmpty() || hud.GunPage)
                 return;
             DrawFeed(ci);
             ButtonCenters();

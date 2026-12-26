@@ -67,6 +67,18 @@ namespace WolfArena.UI.Tests
             Rect gun = at.Window;
             Assert.That(gun.width / gun.height, Is.EqualTo((float)GunView.FILM_W / GunView.FILM_H).Within(0.01f), "the gun in its own shape, never stretched");
             Assert.That(gun.width, Is.GreaterThanOrEqualTo(w * 0.6f), "the gun is the page: " + gun);
+            foreach (string id in Guns)
+            {
+                // the gun itself in it, from the side: its shape's file tells its size (GunView.Shape)
+                byte[] head = Resources.Load<TextAsset>(GunView.FILES + id).bytes;
+                var full = new Vector3(BitConverter.ToSingle(head, 24), BitConverter.ToSingle(head, 28), BitConverter.ToSingle(head, 32));
+                float tall = GunView.Tall(full), high = full.y / tall * gun.height, wide = full.x / tall * gun.height;
+                Assert.That(wide >= w * 0.5f || high >= gun.height * 0.7f, Is.True, id + " is large on the page: " + wide + " x " + high);
+                Assert.That(GunView.MIDDLE + high / gun.height * 0.5f <= 0.97f && GunView.MIDDLE - high / gun.height * 0.5f >= 0.1f && wide <= gun.width * 0.9f, Is.True, id + " is whole in it");
+            }
+            Assert.That(GunsLayout.Tab(GunWords.CLASSES.Count - 1).yMax, Is.EqualTo(720f - GunsLayout.MARGIN).Within(1f), "the classes down to the page's foot");
+            Assert.That(GunsLayout.Card(3).yMax, Is.EqualTo(720f - GunsLayout.MARGIN).Within(1f), "and their guns");
+            Assert.That(GunsLayout.CARD_TEXT, Is.GreaterThanOrEqualTo(22), "a gun's name in large letters");
             Assert.That(gun.width * gun.height, Is.GreaterThanOrEqualTo(3f * (at.Mine.width * at.Mine.height + at.Try.width * at.Try.height + at.Name.width * at.Name.height)));
             Assert.That(gun.center.x, Is.EqualTo(at.Name.center.x).Within(0.05f), "in the middle of its room");
             Assert.That(Mathf.Min(at.Mine.height, at.Try.height), Is.GreaterThanOrEqualTo(60f), "large buttons");

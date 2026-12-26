@@ -89,7 +89,7 @@ namespace WolfArena.UI.Tests
                 foreach (var m in SettingsPanel.MENU)
                     Assert.That(Wide(UiKit.TAB_FONT, m.caption, 22), Is.LessThanOrEqualTo(SettingsPanel.MENU_W - 16f - 32f), m.caption);
                 foreach (var c in GunWords.CLASSES)
-                    Assert.That(Wide(UiKit.TAB_FONT, c.word, 20), Is.LessThanOrEqualTo(GunsLayout.TAB_W - 32f), c.word);
+                    Assert.That(Wide(UiKit.TAB_FONT, c.word, GunsLayout.TAB_TEXT), Is.LessThanOrEqualTo(GunsLayout.TAB_W - 32f), c.word);
                 foreach (string title in new[] { "CUSTOM ROOM", "SETTINGS", "PROFILE", "FRIENDS" })
                     Assert.That(Wide(UiKit.TAB_FONT, title, UiKit.PAGE_TITLE), Is.LessThanOrEqualTo(280f), title);
             }

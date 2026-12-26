@@ -1,6 +1,6 @@
 // HudPanels (hud lane): scripts/hud_panels.gd (main), the in-match HUD's overlay panels, drawn above everything else
 // (the minimap too):
-//  - the pre-round weapon pick, as simple as it can be (Unity only, the owner's word: nothing on it but the choice): a page
+//  - the pre-round weapon pick, as simple as it can be (Unity only: nothing on it but the choice): a page
 //    under the score with one short title that names its rounds (pick_header), the clock, the guns as large pictures in two
 //    rows of six with nothing but their names, and one large SELECT under the thumb that fires (the right one; the left one
 //    where the player moved FIRE to the left half). The choice is a teal card with a tick, a resting gun is dim and says
@@ -50,8 +50,8 @@ namespace WolfArena.UI.Hud
             "ar", "ak", "groza", "smg", "bizon", "sks",
             "lever", "sg", "pistol", "m1917", "sniper", "kar98k",
         };
-        /// The pick's plate and its cards: next to nothing of the arena behind them shows (the scoreboard lets more through).
-        static readonly Color PICK_BG = UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.98f), PICK_CARD = UiColor.WithAlpha(UiKit.CARD, 0.98f);
+        /// The pick's plate and its cards: solid, nothing of the arena shows through them. A resting gun's card is darker: the page's ink.
+        static readonly Color PICK_BG = UiKit.PAGE_BOTTOM, PICK_CARD = UiKit.CARD, PICK_REST = UiKit.INK;
 
         static readonly Color Grey = new Color(0.72f, 0.76f, 0.82f);
         static readonly Color HeadGrey = new Color(0.7f, 0.74f, 0.8f);
@@ -64,7 +64,7 @@ namespace WolfArena.UI.Hud
 
         HUD hud;
         IArenaView arena;
-        Canvas2D canvas;
+        Canvas2D canvas, clock;             // DrawPage's, and over it DrawClock's
 
         bool pickOpen;
         readonly List<string> pickOptions = new List<string>(16);
@@ -115,7 +115,13 @@ namespace WolfArena.UI.Hud
         }
 
         /// The panels' element (an absolute full-screen canvas over the HUD and its minimap) drawn with `fonts`.
-        public VisualElement MakeElement(IUiFonts fonts) => canvas = Canvas2D.ForMatch(fonts, "Panels", DrawOn);
+        /// The seconds have a small canvas of their own: their ring moves in every frame, and the whole page would be painted with it.
+        public VisualElement MakeElement(IUiFonts fonts)
+        {
+            canvas = Canvas2D.ForMatch(fonts, "Panels", DrawPage);
+            canvas.Add(clock = Canvas2D.ForMatch(fonts, "PanelsClock", DrawClock));
+            return canvas;
+        }
 
         Vector2 ownSize = new Vector2(UiRoot.VIEWPORT_WIDTH, UiRoot.VIEWPORT_HEIGHT);
 
@@ -346,7 +352,11 @@ namespace WolfArena.UI.Hud
         }
 
         /// Its canvas asks for a redraw (the HUD, in every frame, a closed panel's too: the last drawing goes. HUD.QueueRedraws).
-        public void QueueRedraw() => canvas?.QueueRedraw();
+        public void QueueRedraw()
+        {
+            canvas?.QueueRedraw();
+            clock?.QueueRedraw();
+        }
 
         void FetchRows()
         {
@@ -569,8 +579,15 @@ namespace WolfArena.UI.Hud
 
         // ------------------------------------------------------------------ drawing
 
-        /// _draw on `ci` (the panels' canvas; a test's RecordingCanvas).
+        /// _draw on `ci` (a test's RecordingCanvas): what the two canvases show, one over the other.
         public void DrawOn(ICanvas2D ci)
+        {
+            DrawPage(ci);
+            DrawClock(ci);
+        }
+
+        /// The panel that is open, or the strip, without its seconds.
+        public void DrawPage(ICanvas2D ci)
         {
             if (pickOpen)
                 DrawPick(ci);
@@ -580,6 +597,27 @@ namespace WolfArena.UI.Hud
                 DrawWait(ci);
         }
 
+        /// The seconds of the pick, on this player's page or in the strip.
+        public void DrawClock(ICanvas2D ci)
+        {
+            double u = U(), a = ShownK;
+            if (pickOpen)
+            {
+                Rect r = PickRect();
+                double x = CanClose ? PickCloseRect().x - 0.05 * u : r.xMax - PAD * u - 0.036 * u;
+                DrawSeconds(ci, new Vector2((float)(x + Slide(u)), (float)(r.y + HEAD_H * 0.5 * u)), 0.036 * u, a, u);
+            }
+            else if (Watching && !boardOpen)
+            {
+                Rect r = WaitRect();
+                DrawSeconds(ci, new Vector2((float)(r.xMax - 0.055 * u), r.center.y), 0.034 * u, a, u);
+            }
+        }
+
+        /// How much of the pick or its strip is there (0 to 1: it fades in), and how far the page still has to slide.
+        double ShownK => GMath.Clampf(anim / 0.18, 0.0, 1.0);
+        double Slide(double u) => (1.0 - ShownK) * -0.06 * u;
+
         static Color A(Color c, double a) => new Color(c.r, c.g, c.b, (float)a);
 
         static Color W(double a) => new Color(1f, 1f, 1f, (float)a);
@@ -587,21 +625,17 @@ namespace WolfArena.UI.Hud
         void DrawPick(ICanvas2D ci)
         {
             double u = U();
-            double a = GMath.Clampf(anim / 0.18, 0.0, 1.0);
-            double slide = (1.0 - a) * -0.06 * u;
-            ci.DrawSetTransform(new Vector2((float)slide, 0f));
+            double a = ShownK;
+            ci.DrawSetTransform(new Vector2((float)Slide(u), 0f));
             Rect r = PickRect();
             HudDraw.CutPlate(ci, r, CUT * u, A(PICK_BG, PICK_BG.a * a));
             float hy = (float)(r.y + HEAD_H * 0.5 * u);
             HudDraw.TextParts(ci, header, new Vector2((float)(r.x + PAD * u), hy), (int)(TITLE_TEXT * u), 0, 0, "bold", a);
-            double clock = r.xMax - PAD * u - 0.036 * u;
             if (CanClose)
             {
                 Rect xr = PickCloseRect();
                 HudDraw.CloseButton(ci, xr.center, xr.width * 0.5, a);
-                clock = xr.x - 0.05 * u;
             }
-            DrawSeconds(ci, new Vector2((float)clock, hy), 0.036 * u, a, u);
             for (int i = 0; i < pickOptions.Count; i++)
                 DrawCard(ci, i, a, u);
             Rect sr = SelectRect();
@@ -628,7 +662,7 @@ namespace WolfArena.UI.Hud
         void DrawWait(ICanvas2D ci)
         {
             double u = U();
-            double a = GMath.Clampf(anim / 0.18, 0.0, 1.0);
+            double a = ShownK;
             Rect r = WaitRect();
             bool taken = !Watching;
             if (taken)
@@ -640,14 +674,12 @@ namespace WolfArena.UI.Hud
                 double grown = GMath.Clampf((TAKEN_S - takenT) / POP_S, 0.0, 1.0);
                 double k = 1.0 + 0.2 * grown;
                 HudDraw.Text(ci, takenName, new Vector2(x, cy), Fit(ci, takenName, 0.046 * u, r.width * 0.5, "bold"), A(UiKit.TEXT, a), 0, 0, "bold");
-                var box = new Vector2((float)(0.2 * u * k), (float)(0.075 * u * k));
+                var box = new Vector2((float)(0.2 * u * k), (float)(0.078 * u * k));
                 var c = new Vector2((float)(r.xMax - 0.15 * u), cy);
                 GunsPage.Picture(ci, takenGun, new Rect(c - box * 0.5f, box), (float)a);
                 return;
             }
-            double right = r.xMax - 0.055 * u;
-            DrawSeconds(ci, new Vector2((float)right, cy), 0.034 * u, a, u);
-            double room = right - 0.055 * u - x;
+            double room = r.xMax - 0.11 * u - x;
             bool two = waitFor.Length != 0;
             HudDraw.TextParts(ci, waitWho, new Vector2(x, (float)(cy - (two ? 0.018 * u : 0.0))), FitParts(ci, waitWho, 0.038 * u, room, "bold"), 0, 0, "bold", a);
             if (two)
@@ -666,7 +698,7 @@ namespace WolfArena.UI.Hud
             Rect r = CardRect(i);
             bool sel = id == pickChoice, rests = pickCooldown.ContainsKey(id);
             float foot = (float)(NAME_H * u), pad = (float)(0.007 * u);
-            HudDraw.CutPlate(ci, r, CARD_CUT * u, A(PICK_CARD, (rests ? 0.45 : PICK_CARD.a) * a));
+            HudDraw.CutPlate(ci, r, CARD_CUT * u, A(rests ? PICK_REST : PICK_CARD, a));
             var name = new Rect(r.x, r.yMax - foot, r.width, foot);
             if (sel || flashCard == i && flashT > 0.0)
                 HudDraw.CutPlate(ci, r, CARD_CUT * u, A(UiKit.ACCENT, 0.3 * a));

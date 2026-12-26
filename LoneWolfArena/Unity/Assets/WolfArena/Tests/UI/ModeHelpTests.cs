@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
+using WolfArena.Core.Rules.Combat;
 using WolfArena.Save;
 
 namespace WolfArena.UI.Tests
@@ -253,6 +254,27 @@ namespace WolfArena.UI.Tests
                 }
                 SmalluiGolden.AssertCalls(rec.Calls, his, "_draw_picture(\"" + kind + "\") at " + size);
             }
+        }
+
+        /// <summary>The help's gun pick is the one the match has: guns with their names, the chosen one teal with a tick, one resting; no numbered
+        /// discs, no rest in numbers.</summary>
+        [Test]
+        public void ThePickPictureIsTheMatchsOwnPage()
+        {
+            var size = new Vector2(760f, 300f);
+            var rec = new RecordingCanvas(new FontMetrics(services.Fonts)) { Size = size };
+            ModeHelp.DrawPicture(rec, size, "pick");
+            var said = rec.Calls.FindAll(c => c.Op == "draw_string").ConvertAll(c => (string)c["text"]);
+            var want = new List<string> { "RESTING", "BOTH" };
+            foreach (string id in new[] { "ar", "smg", "sg", "sniper" })
+                want.Add(Weapons.DEFS[id].Name);
+            Assert.That(said, Is.EquivalentTo(want));
+            var drawn = rec.Calls.FindAll(c => c.Op == "draw_texture_rect").ConvertAll(c => ((Texture2D)c["texture"]).name);
+            Assert.That(drawn, Is.EquivalentTo(new[] { "pick_ar", "pick_smg", "pick_smg", "pick_sg", "pick_sniper", "v_tick" }));
+            CanvasCall band = rec.Calls.Find(c => c.Op == "draw_rect" && (Color)c["color"] == UiKit.ACCENT);
+            CanvasCall name = rec.Calls.Find(c => c.Op == "draw_string" && (string)c["text"] == Weapons.DEFS["smg"].Name);
+            Assert.That(band, Is.Not.Null);
+            Assert.That(((Rect)band["rect"]).Contains((Vector2)name["pos"]), Is.True, "the chosen gun's name on its band");
         }
 
         static readonly string FIRST_TO = "FIRST TO " + SmalluiGolden.N(GameState.ROUNDS_TO_WIN);

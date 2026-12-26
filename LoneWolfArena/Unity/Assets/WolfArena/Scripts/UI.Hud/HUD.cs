@@ -453,6 +453,7 @@ namespace WolfArena.UI.Hud
             if (minimap == null || !(layout.Get("minimap") is GDict w))
                 return;
             minimap.Place(R(HudLayout.MinimapRect(w, Vs)), Opacity(w));
+            minimap.Shown = !GunPage;
         }
 
         /// hud.gd bind(p, a): the player and the arena the HUD shows and drives, the player's hits and damage, the
@@ -663,9 +664,10 @@ namespace WolfArena.UI.Hud
             panels.OpenPick(options, "", seconds, null, Round(), null, string.IsNullOrEmpty(picker) ? "THE OTHER PLAYER" : picker, LastRound());
         }
 
-        /// This player's gun page is open (his pick, CHANGE GUN): it has the screen. The fight's buttons and the gun's panel are neither
-        /// drawn nor pressed under it, or its edges would cut them; the stick and the gear stay.
-        bool GunPage => panels.PageOpen;
+        /// This player's gun page is open (his pick, CHANGE GUN): it has the screen. The fight's buttons, the gun's panel, the small map
+        /// with what stands under it and the online match's buttons are neither drawn nor pressed under it, or its edges would cut them;
+        /// the stick, the gear and the ping beside it stay.
+        internal bool GunPage => panels.PageOpen;
 
         /// The player moved FIRE to the left half of the screen (the HUD's editor): the thumb that presses stands there.
         public bool LeftHanded => !layout.IsEmpty() && HudLayout.Center(W("fire_r"), Vs).x < size.x * 0.5f;
