@@ -10,7 +10,7 @@ namespace WolfArena.UI
     /// </summary>
     public readonly struct GunsLayout
     {
-        public const float MARGIN = 26f, TOP = 74f, TAB_W = 162f, TAB_H = 95f, TAB_STEP = 105f, CARD_W = 180f, CARD_H = 147f,
+        public const float MARGIN = 26f, TOP = 74f, TAB_W = 156f, TAB_H = 95f, TAB_STEP = 105f, CARD_W = 180f, CARD_H = 147f,
             CARD_STEP = 157.67f, CARD_NAME_H = 38f, NAME_H = 68f, MINE_W = 330f, TRY_W = 250f, BUTTON_H = 78f;
         /// <summary>The letters on a class's tab and of a gun's name on its card.</summary>
         public const int TAB_TEXT = 22, CARD_TEXT = 26;

@@ -420,9 +420,11 @@ namespace WolfArena.UI.Hud.Tests
             foreach (CanvasCall c in canvas.Calls)
                 if (c.Has("rect") || c.Has("pos"))
                     Assert.That((c.Has("rect") ? ((Rect)c["rect"]).yMax : ((Vector2)c["pos"]).y), Is.LessThan(page.y), "over the page: " + c);
-            long was = (long)game.Settings["speaker_mode"];
+            int asked = voice.Log.Count;
             Tap(At("speaker"));
-            Assert.That((long)game.Settings["speaker_mode"], Is.EqualTo(was), "nor pressed");
+            Tap(At("chat"));
+            Assert.That(voice.Log.Count, Is.EqualTo(asked), "nor pressed");
+            Assert.That(Net.Host.childCount, Is.EqualTo(0), "no window of the chat opened");
             hud.CloseWeaponPick();
             Frame();
             Assert.That(Calls(), Is.EqualTo(all), "back with the page's end");
