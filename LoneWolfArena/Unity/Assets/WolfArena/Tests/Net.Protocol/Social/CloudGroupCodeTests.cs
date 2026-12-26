@@ -1074,17 +1074,6 @@ namespace WolfArena.Net.Protocol.Tests.Social
 
         // ---------------------------------------------------------------- every frame in a group
 
-        static object sink;
-
-        static long Allocated(Action body, int times)
-        {
-            body();
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < times; i++)
-                body();
-            return GC.GetAllocatedBytesForCurrentThread() - before;
-        }
-
         /// _tick_group runs every frame in a group (Cloud.Connection's frame): on a frame that sends nothing (no beat
         /// due, the voice keys given, nobody silent, no invite waiting) it allocates nothing, the leader's and the
         /// member's alike (AGENTS.txt: nothing allocated a frame; _grp.beat_t and join_t are Cloud fields for it).
@@ -1108,24 +1097,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
                 a.C.TickGroup(0.001, now);
                 b.C.TickGroup(0.001, now);
             };
-            long probe = Allocated(() => sink = new byte[1024], 4);
-            if (probe >= 4 * 1024)
-            {
-                Assert.That(Allocated(frame, 10000), Is.EqualTo(0), "bytes allocated by 10000 frames of the leader and the member");
-            }
-            else
-            {
-#if UNITY_5_3_OR_NEWER
-                // Unity's Mono counts no thread's bytes: the Test Framework's GC.Alloc recorder does (MatchOwnFighterTests).
-                TestContext.WriteLine("GC.GetAllocatedBytesForCurrentThread counted " + probe.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                    + " of 4096 bytes: Unity's GC.Alloc recorder measures instead");
-                Assert.That(() => { sink = new byte[1024]; }, UnityEngine.TestTools.Constraints.Is.AllocatingGCMemory(), "Unity's GC.Alloc recorder, given a 1 KB array");
-                frame();
-                Assert.That(() => { for (int i = 0; i < 10000; i++) frame(); }, UnityEngine.TestTools.Constraints.ConstraintExtensions.AllocatingGCMemory(Is.Not), "10000 frames");
-#else
-                Assert.Fail("GC.GetAllocatedBytesForCurrentThread counted " + probe.ToString(System.Globalization.CultureInfo.InvariantCulture) + " of 4096 bytes on this runtime");
-#endif
-            }
+            Allocations.AssertNone("10000 frames of the leader and the member", frame, 10000);
             Assert.That(InGroupOf(b, a) && Members(a) == 2, Is.True, "still one group of two: nothing timed out, nothing was sent");
             Assert.That(a.C.GrpBeatT < 1e9 && b.C.GrpBeatT < 1e9, Is.True, "the beats were counted down");
         }

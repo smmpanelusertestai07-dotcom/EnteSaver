@@ -6,7 +6,6 @@
 // its end); over 2 m a cut (2 m itself smoothed); moved by the room a cut however small; a new socket's first YOUR STATE
 // a cut; Reset; nothing allocated.
 using System;
-using System.Globalization;
 using NUnit.Framework;
 using WolfArena.Net.Protocol.Match;
 
@@ -16,8 +15,6 @@ namespace WolfArena.Net.Protocol.Tests.Match
     public class MatchOwnFighterTests
     {
         const double Eps = 1e-12;
-
-        static object sink;
 
         static MatchSelf At(double x, double y, double z, uint tick = 0, bool moved = false) => new MatchSelf
         {
@@ -206,14 +203,6 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Shown(f, 3, 0, 0, "the next match's first YOUR STATE: a cut");
         }
 
-        static long Allocated(Action body, int times)
-        {
-            body();
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < times; i++) body();
-            return GC.GetAllocatedBytesForCurrentThread() - before;
-        }
-
         [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void NothingIsAllocated()
         {
@@ -227,24 +216,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 if (frame % 2 == 0) f.OnSnapshot(At(frame * 0.07, 0, (frame % 300 == 0) ? 5 : 0, (uint)frame, frame % 600 == 0), now);
                 f.Advance(now);
             };
-            long probe = Allocated(() => sink = new byte[1024], 4);
-            if (probe >= 4 * 1024)
-            {
-                Assert.That(Allocated(one, 10000), Is.EqualTo(0), "bytes allocated by 10000 frames");
-            }
-            else
-            {
-#if UNITY_5_3_OR_NEWER
-                // Unity's Mono counts no thread's bytes: the Test Framework's GC.Alloc recorder does (MatchOthersTests).
-                TestContext.WriteLine("GC.GetAllocatedBytesForCurrentThread counted " + probe.ToString(CultureInfo.InvariantCulture)
-                    + " of 4096 bytes: Unity's GC.Alloc recorder measures instead");
-                Assert.That(() => { sink = new byte[1024]; }, UnityEngine.TestTools.Constraints.Is.AllocatingGCMemory(), "Unity's GC.Alloc recorder, given a 1 KB array");
-                one();
-                Assert.That(() => { for (int i = 0; i < 10000; i++) one(); }, UnityEngine.TestTools.Constraints.ConstraintExtensions.AllocatingGCMemory(Is.Not), "10000 frames");
-#else
-                Assert.Fail("GC.GetAllocatedBytesForCurrentThread counted " + probe.ToString(CultureInfo.InvariantCulture) + " of 4096 bytes on this runtime");
-#endif
-            }
+            Allocations.AssertNone("10000 frames", one, 10000);
             Assert.That(f.Corrections, Is.GreaterThan(1000));
             Assert.That(f.Cuts, Is.GreaterThan(10));
         }

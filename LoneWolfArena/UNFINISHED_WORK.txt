@@ -60,8 +60,10 @@ STATE OF THE JOINED APP (26 December 2026, 16:40 IST)
   COMPILES: the Unity Editor builds it with 0 errors and 0 warnings, the phone's own assemblies too.
   GREEN: all tests that need no engine (Core, Core.Rules 1,501, Net.Protocol 1,423, Save 294, Server 1,047, Tour 192,
   the build checks), the test world's, and the servers' whole list (2,589; the one that was red is repaired). One
-  measurement of memory (MatchClockTests.NothingIsAllocatedPerTick) failed once on GitHub, in the first of two runs of
-  one job; it was green in the second and three times alone. Its cause is not known.
+  measurement of memory (MatchClockTests.NothingIsAllocatedPerTick) was red now and then on GitHub. The game's code was
+  right, the runtime's count was wrong: a collection that ran beside the test could add up to 8 KB to it. The tests that
+  need no engine all measure through one helper now that this cannot touch
+  (Unity/Assets/WolfArena/Tests/Core/Allocations.cs says why).
   RED: the Editor's EDIT list for everything the join touched, 186 classes: 4,109 tests, 4,015 green, 94 RED. They are
   NOT repaired: this is the first work now. The tests' numbers are the aim, not the thing to change.
     the gun in his hands   GunHoldTests 16, GunClearOfBodyTests 7, FallTests 1, JumpTests 1: Core.Rules/Character/GunHold.cs

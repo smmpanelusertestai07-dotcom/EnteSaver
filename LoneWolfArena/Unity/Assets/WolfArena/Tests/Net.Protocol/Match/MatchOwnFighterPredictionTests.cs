@@ -31,8 +31,6 @@ namespace WolfArena.Net.Protocol.Tests.Match
         const double FrameMs = 1000.0 / 60;
         const sbyte Full = 127;
 
-        static object sink;
-
         // a floor 120 m square, its top at y = 0 (the world's layer)
         static MotionWorld Floor()
         {
@@ -906,62 +904,40 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(room.Early + room.Duplicates + room.Dropped, Is.EqualTo(0));
         }
 
-        static long Allocated(Action body, int times)
-        {
-            body();
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < times; i++) body();
-            return GC.GetAllocatedBytesForCurrentThread() - before;
-        }
-
         [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void NothingIsAllocated()
         {
-            MotionWorld w = Floor();
-            MatchOwnFighter own = Predicting(w, out MatchPrediction p);
-            // (the last three thousand frames beside another and at a shield wall, lying down, crouching and standing up)
-            MatchOther[] beside = { Other(0.6, 0.3, MatchStance.Prone), Other(-0.8, 0.1) };
-            uint seq = 10;
-            double now = 0;
-            MatchSelf me = Me(0, 0);
-            Action one = () =>
+            // a fighter's frames, one a call, from input tick `seq` on
+            Action Frames(uint seq)
             {
-                // a frame: an input tick with a turn and the stick, a snapshot every other one acking 6 ticks behind
-                now += FrameMs;
-                bool close = seq > 7000;
-                MatchStance stance = close ? (MatchStance)(seq / 40 % 3) : MatchStance.Stand;
-                own.Sent(seq, Tick((sbyte)(seq % 50), close ? (sbyte)40 : Full, 0, stance, 0.001 * (seq % 600)), now);
-                if (seq % 2 == 0)
+                MatchOwnFighter own = Predicting(Floor(), out MatchPrediction p);
+                // (from tick 7000 on beside another and at a shield wall, lying down, crouching and standing up)
+                MatchOther[] beside = { Other(0.6, 0.3, MatchStance.Prone), Other(-0.8, 0.1) };
+                double now = 0;
+                MatchSelf me = Me(0, 0);
+                return () =>
                 {
-                    me.X = close ? 0 : (seq % 1000) * 0.01;
-                    me.Stance = close ? (MatchStance)((seq - 6) / 40 % 3) : MatchStance.Stand;
-                    if (seq % 500 == 0) p.WallUp(3, 0.3, 0, -0.9, 0.2);
-                    if (seq % 500 == 250) p.WallGone(3);
-                    p.See(beside, close ? 2 : 0);
-                    own.OnSnapshot(in me, seq - 6, MatchPhase.Fight, now);
-                }
-                own.Advance(now);
-                seq++;
-            };
-            long probe = Allocated(() => sink = new byte[1024], 4);
-            if (probe >= 4 * 1024)
-            {
-                Assert.That(Allocated(one, 10000), Is.EqualTo(0), "bytes allocated by 10000 frames");
+                    // a frame: an input tick with a turn and the stick, a snapshot every other one acking 6 ticks behind
+                    now += FrameMs;
+                    bool close = seq > 7000;
+                    MatchStance stance = close ? (MatchStance)(seq / 40 % 3) : MatchStance.Stand;
+                    own.Sent(seq, Tick((sbyte)(seq % 50), close ? (sbyte)40 : Full, 0, stance, 0.001 * (seq % 600)), now);
+                    if (seq % 2 == 0)
+                    {
+                        me.X = close ? 0 : (seq % 1000) * 0.01;
+                        me.Stance = close ? (MatchStance)((seq - 6) / 40 % 3) : MatchStance.Stand;
+                        if (seq % 500 == 0) p.WallUp(3, 0.3, 0, -0.9, 0.2);
+                        if (seq % 500 == 250) p.WallGone(3);
+                        p.See(beside, close ? 2 : 0);
+                        own.OnSnapshot(in me, seq - 6, MatchPhase.Fight, now);
+                    }
+                    own.Advance(now);
+                    seq++;
+                };
             }
-            else
-            {
-#if UNITY_5_3_OR_NEWER
-                // Unity's Mono counts no thread's bytes: the Test Framework's GC.Alloc recorder does (MatchOthersTests).
-                TestContext.WriteLine("GC.GetAllocatedBytesForCurrentThread counted " + probe.ToString(CultureInfo.InvariantCulture)
-                    + " of 4096 bytes: Unity's GC.Alloc recorder measures instead");
-                one();
-                Assert.That(() => { for (int i = 0; i < 10000; i++) one(); },
-                    UnityEngine.TestTools.Constraints.ConstraintExtensions.AllocatingGCMemory(Is.Not), "10000 frames");
-#else
-                Assert.Fail("GC.GetAllocatedBytesForCurrentThread counted " + probe.ToString(CultureInfo.InvariantCulture)
-                    + " of 4096 bytes on this runtime");
-#endif
-            }
+            Action before = Frames(6900);
+            for (int i = 0; i < 1000; i++) before();    // (a match before this one: what the program makes once is no frame's)
+            Allocations.AssertNone("10000 frames", Frames(10), 10000);
         }
     }
 }

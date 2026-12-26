@@ -22,7 +22,6 @@ namespace WolfArena.Net.Protocol.Tests.Match
     {
         const double TickMs = 1000.0 / 60;
         const double Eps = 1e-9;
-        static byte[] sink;
 
         static string S(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
 
@@ -628,14 +627,6 @@ namespace WolfArena.Net.Protocol.Tests.Match
 
         // --- no garbage ------------------------------------------------------------------------------------------------
 
-        static long Allocated(Action body, int times)
-        {
-            body();
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < times; i++) body();
-            return GC.GetAllocatedBytesForCurrentThread() - before;
-        }
-
         [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void NothingIsAllocatedPerSnapshotOrFrame()
         {
@@ -678,26 +669,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 for (int i = 0; i < m.Count; i++) if (m[i].X > 1e9) throw new InvalidOperationException();
                 if (m.TryGet(2, out MatchShownFighter f) && f.Z > 1e9) throw new InvalidOperationException();
             };
-            long probe = Allocated(() => sink = new byte[1024], 4);
-            if (probe >= 4 * 1024)
-            {
-                Assert.That(Allocated(frame, 10000), Is.EqualTo(0), "bytes allocated by 10000 frames");
-            }
-            else
-            {
-#if UNITY_5_3_OR_NEWER
-                // Unity's Mono (its Boehm collector) counts no thread's bytes: the Test Framework's GC.Alloc recorder
-                // does, if the profiler records here at all (it must see the 1 KB array first, else its "nothing"
-                // below would prove nothing). (Unity's Is and its extension method are named in full: a `using` of
-                // their namespace would make every Is in this file ambiguous.)
-                TestContext.WriteLine("GC.GetAllocatedBytesForCurrentThread counted " + S(probe) + " of 4096 bytes: Unity's GC.Alloc recorder measures instead");
-                Assert.That(() => { sink = new byte[1024]; }, UnityEngine.TestTools.Constraints.Is.AllocatingGCMemory(), "Unity's GC.Alloc recorder, given a 1 KB array");
-                frame();
-                Assert.That(() => { for (int i = 0; i < 10000; i++) frame(); }, UnityEngine.TestTools.Constraints.ConstraintExtensions.AllocatingGCMemory(Is.Not), "10000 frames");
-#else
-                Assert.Fail("GC.GetAllocatedBytesForCurrentThread counted " + S(probe) + " of 4096 bytes on this runtime");
-#endif
-            }
+            Allocations.AssertNone("10000 frames", frame, 10000);
             // (and the frames did what a match's do)
             Assert.That(m.Snapshots, Is.GreaterThan(4000));
             Assert.That(m.ShownInterpolated, Is.GreaterThan(30000));
