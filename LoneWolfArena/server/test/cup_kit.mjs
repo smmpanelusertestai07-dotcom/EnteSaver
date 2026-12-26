@@ -90,13 +90,14 @@ export function cupWorld(cfg = {}, vars = {}) {
     const res = await worker.fetch(new Request('http://wa.test/v1/match/report', { method: 'POST', headers: s.headers, body: s.body }), env);
     return { status: res.status, ...(await res.json()) };
   };
-  /** The host's signed report of the room `gid` plays in. o: {win (0, 1, -1), kills: [a, b], scores, reason, joined, left, stayed, damage, host, key}: each a side's */
+  /** The host's signed report of the room `gid` plays in. o: {win (0, 1, -1), kills: [a, b], scores, reason, joined, left, stayed, damage, host, key}: each a side's; empty: nobody ever came in */
   w.report = async (gid, o = {}) => {
     const g = q1(env, 'SELECT * FROM cup_games WHERE gid = ?', gid);
     const kills = o.kills ?? (o.win === 1 ? [2, 5] : o.win === 0 ? [5, 2] : [3, 3]);
     const row = {
       room: o.room ?? g.room, mode: 1, winner: o.win === 0 || o.win === 1 ? o.win : 255, reason: o.reason ?? 0, endTick: 9000, lateTicks: 0,
       ...(o.scores ? { scores: o.scores } : {}),
+      ...(o.empty ? { empty: true } : {}),
       players: w.sides(g).flatMap((side, team) => side.map((account, i) => ({ account, team, first: i === 0 }))).map(({ account, team, first }, slot) => ({
         slot, team, kills: first ? kills[team] : 0, deaths: first ? kills[1 - team] : 0, damage: first ? o.damage?.[team] ?? kills[team] * 200 : 0, headshots: 0, flags: 0,
         account, joined: o.joined?.[team] ?? true, left: o.left?.[team] ?? false, ...(o.stayed ? { stayed: o.stayed[team] } : {}), counts: {}, measures: { enc: 0, r: [0, 0], s: [0, 0], h: [0, 0], a: [0, 0] },

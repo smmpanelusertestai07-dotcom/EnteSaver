@@ -1226,8 +1226,10 @@ MATCHMAKING
 
 RESULTS
 - At END the room gives its host one row (room.js _resultRow): room, mode, winner (a team; 255
-  none), reason (0 rounds, 1 the other side left, 2 VOID), the end tick, and per player its slot,
-  team, kills, deaths, damage, headshots, account, joined, left, counts (inputs missing, late,
+  none), reason (0 rounds, 1 the other side left, 2 VOID), the end tick, the rounds each side won
+  (scores), of a VOID that nobody ever came in (empty), and per player its slot, team, kills,
+  deaths, damage, headshots, account, joined, left, of a VOID whether he waited in the lobby to
+  its end (stayed: a cup gives him the match), counts (inputs missing, late,
   duplicate, early; impossible values; messages dropped by the bucket) and aim measures
   (ANTI-CHEAT c). The host sends it to wa-api, POST /v1/match/report {id, host, kind: "result",
   row} (signed: HOSTS AND STORAGE); proven tampering goes the same way at once: {id, host, kind:

@@ -8,7 +8,7 @@ import { HttpError, ok } from './http.js';
 import { GATED, ID_RE, NEW_OP, PAGE, TID_RE, bad, change, cursorOf, newTok, opOf, page, stmt, textOf } from './db.js';
 import { Where } from './books.js';
 import { CUP_TABLE_MSG, cupTables } from './runtime.js';
-import { callOff, cupOf, holdPrize, howMany, loadCup, payNow, payPrizes, payable, phaseOf, pushCup, tableOf, takeOut, unitsOf, viewOf } from '../../src/cups.js';
+import { TEAMS, callOff, cupOf, holdPrize, howMany, loadCup, payNow, payPrizes, payable, phaseOf, pushCup, tableOf, takeOut, unitsOf, viewOf } from '../../src/cups.js';
 import { settings } from '../../src/settings.js';
 import { sha256Hex, utf8 } from '../../src/util.js';
 
@@ -31,9 +31,9 @@ async function tables(db) {
   if (!(await cupTables(db))) throw new HttpError(409, 'cups_table', { msg: `${CUP_TABLE_MSG}.` });
 }
 
-// GET cups?view=live|over&after= -> {list, next, counts, on, paid_on, house, tables}: live: the next to begin first; over:
+// GET cups?view=live|over&after= -> {list, next, counts, on, paid_on, teams, house, tables}: live: the next to begin first; over:
 // the newest first. Of each cup the coins that came in, went back, were paid as prizes and stayed with the game, out of its
-// book, and what it holds now. counts.asks: cups whose prizes wait for a person's yes. on, paid_on: the owner's switches;
+// book, and what it holds now. counts.asks: cups whose prizes wait for a person's yes. on, paid_on, teams: the owner's switches;
 // house: the % a new cup starts with; tables: false before 0026 to 0028.
 export async function cups(cx) {
   const s = cx.url.searchParams;
@@ -42,7 +42,7 @@ export async function cups(cx) {
   const after = cursorOf(s.get('after'), true);
   const db = cx.env.DB;
   const cfg = await settings(cx.env, cx.now);
-  const top = { on: cfg.cups, paid_on: cfg.cups_paid && cfg.features.paid, house: cfg.cup_house };
+  const top = { on: cfg.cups, paid_on: cfg.cups_paid && cfg.features.paid, teams: cfg.cups_teams, house: cfg.cup_house };
   if (!(await cupTables(db))) return ok({ list: [], next: null, counts: { live: 0, over: 0, asks: 0 }, tables: false, ...top });
   const [way, more] = view === 'live' ? ['ASC', '>'] : ['DESC', '<'];
   const w = new Where();
@@ -110,7 +110,7 @@ export async function makeCup(cx) {
   const b = cx.body;
   const db = cx.env.DB;
   await tables(db);
-  const c = cupOf(b, cx.now);
+  const c = cupOf(b, cx.now, (await settings(cx.env, cx.now)).cups_teams ? TEAMS : TEAMS.slice(0, 1));
   if (c.err) throw bad(...c.err);
   const op = opOf(b);
   const cid = (await sha256Hex(utf8(`cup:${op}`))).slice(0, 16);

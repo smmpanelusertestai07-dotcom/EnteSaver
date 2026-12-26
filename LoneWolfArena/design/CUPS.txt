@@ -33,8 +33,8 @@ ITS LIFE
   off      called off: too few, nobody played, our own fault, or the owner. Everybody gets everything back, every part to
            the coins it came from, once
 
-TEAMS   a cup of 4 against 4 (cups.team). Nobody can make one before the game and the panel show it (TEAMS in cups.js). The team is
-  what a player is in a cup 1 against 1
+TEAMS   a cup of 4 against 4 (cups.team), made with SIDES in the panel's NEW CUP. An app from before it shows such a cup as one of single
+  players: make the first one once the app with teams is out. The team is what a player is in a cup 1 against 1
   the code   the first of a team signs up and gets its code (6 digits), three friends come with it, each with his own entry. Only
              its own four see the code; everybody else knows a team by its first player
   a place    has a team with its four: the one that has had them longest comes first. least, most and the waiting list count teams
@@ -53,6 +53,10 @@ OUR OWN FAULT   a room that ended without a match although both came, or no repo
   plays the match again, twice at most, then the cup is called off (the match for place 3 only: both have that place and share
   its prize, and the cup goes on). A league counts a broken match for nobody; with more broken matches
   than played ones at its end it is called off. While online matches are switched off nobody is late.
+AN EMPTY ROOM   both were at the door and neither ever came into the room (the room's row says so: empty). It is played again as
+  above. After the third time both have lost that match and the cup goes on, if another room of the cup had somebody in it to
+  its end since the first of the three: our rooms worked then. The matches that still go on are waited for; if none of them
+  shows it, it was our own fault and the cup is called off.
 
 THE OWNER'S PAGE   admin panel, CUPS: NEW CUP (or REPEAT NEXT WEEK), and for each cup its players, its table or tree, its
   matches and its book. CALL OFF: everybody gets everything back. TAKE OUT a player. HOLD THE PRIZE of a player while the cup

@@ -91,6 +91,7 @@ describe('checkSetting: every key', () => {
       'support',
       'cups',
       'cups_paid',
+      'cups_teams',
       'cup_house',
       'calendar',
       'calendar_skip',
@@ -115,10 +116,10 @@ describe('checkSetting: every key', () => {
     }
   });
 
-  test('cups, cups_paid: on or off, off at first; cup_house: 0 to 30 %, 10 at first', () => {
+  test('cups, cups_paid, cups_teams: on or off, off at first; cup_house: 0 to 30 %, 10 at first', () => {
     const d = defaults({});
-    assert.deepEqual([d.cups, d.cups_paid, d.cup_house], [false, false, 10]);
-    for (const k of ['cups', 'cups_paid']) {
+    assert.deepEqual([d.cups, d.cups_paid, d.cups_teams, d.cup_house], [false, false, false, 10]);
+    for (const k of ['cups', 'cups_paid', 'cups_teams']) {
       good(k, true);
       good(k, false);
       for (const v of [1, 0, 'on', null, {}]) badValue(k, v);
@@ -491,7 +492,7 @@ describe('the loader', () => {
       'gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max',
       'withdraw_restore_wait_h', 'recovery_keyed', 'room_pass', 'match_friends_only',
       'paid_same_app', 'match_integrity_refuse', 'relay_exact_subs', 'relay_replay_check',
-      'relay_signed_door', 'reserved_names', 'net_stats', 'paid_rtt_cap_ms', 'match_host', 'paid_rooms_day_max', 'paid_restore_wait_h', 'cups_paid', 'cup_house', 'calendar', 'calendar_skip',
+      'relay_signed_door', 'reserved_names', 'net_stats', 'paid_rtt_cap_ms', 'match_host', 'paid_rooms_day_max', 'paid_restore_wait_h', 'cups_paid', 'cups_teams', 'cup_house', 'calendar', 'calendar_skip',
     ]);
     for (const k of HIDDEN) assert.ok(SETTING_KEYS.includes(k), k);
     clock.set(T0);
