@@ -117,7 +117,7 @@ namespace WolfArena.UI
         public static readonly ReadOnlyCollection<string> NOT_SHOWN = Array.AsReadOnly(new[]
         {
             "settings_version", "mode", "difficulty", "practice", "duel", "last_pick", "graphics_auto_done", "team_size", "team_status",
-            "team_fill", "mic_mode", "speaker_mode",
+            "team_fill", "mic_mode", "speaker_mode", "bay_landing",
         });
 
         public static readonly ReadOnlyCollection<string> GRAPHICS_CHOICES = Array.AsReadOnly(new[] { "AUTO", "LOW", "MEDIUM", "HIGH", "EXTREME" });
