@@ -146,6 +146,7 @@ namespace WolfArena.Net
                 return null;      // (HTTPRequest: "Invalid URL scheme": request() fails, nothing is sent)
             if (!ServerConfig.MayOpen(url))
                 return null;      // (a test-world build opens its own world's addresses only: TestWorldBuild)
+            FrameMarks.Set(FrameMarks.Server);
             UnityWebRequest r = null;
             try
             {

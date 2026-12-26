@@ -203,15 +203,15 @@ func _test_damage() -> void:
 	_near(Weapons.damage_at(ar, full, float(ar.range)), float(ar.min_damage), "AR min damage at max range")
 	var mid := Weapons.damage_at(ar, full, (float(ar.falloff_start) + float(ar.range)) * 0.5)
 	_check(mid < full and mid > float(ar.min_damage), "AR falloff in between")
-	_near(Weapons.zone_mult(ar, "head"), 2.6, "AR head multiplier")
+	_near(Weapons.zone_mult(ar, "head"), 3.6, "AR head multiplier")
 	# (changed on purpose in 1.14.0: the reference roster's April 2026 update took the limb
 	# multiplier away, legs take what the body takes; they took 0.75 x)
 	_near(Weapons.zone_mult(ar, "limb"), 1.0, "legs take what the body takes")
 	_near(Weapons.zone_mult(ar, "body"), 1.0, "body multiplier")
 	var smg: Dictionary = Weapons.DEFS.smg
 	_check(Weapons.zone_mult(smg, "head", 25.0) < Weapons.zone_mult(smg, "head", 5.0), "SMG headshot bonus decays with range")
-	# (level 2 armour as the reference roster's 2026 values: the vest stops 50 %, the helmet 45 %; was 35 % both)
-	_near(Weapons.after_armor(100.0, "body", Weapons.VEST_REDUCTION, Weapons.HELMET_REDUCTION), 50.0, "a Lv2 vest stops 50%")
+	# (level 2 armour: the vest stops 35 % flat since the hit numbers 3, the helmet 45 %)
+	_near(Weapons.after_armor(100.0, "body", Weapons.VEST_REDUCTION, Weapons.HELMET_REDUCTION), 65.0, "a Lv2 vest stops 35%")
 	_near(Weapons.after_armor(100.0, "head", Weapons.VEST_REDUCTION, Weapons.HELMET_REDUCTION), 55.0, "a Lv2 helmet stops 45%")
 	_near(Weapons.after_armor(10.0, "zone", 0.35, 0.35), 10.0, "zone ignores armor")
 	# (the AK47's armoury bar shows 10 % penetration since 1.14.0: the BIZON is the gun without any)
@@ -225,12 +225,11 @@ func _test_damage() -> void:
 	_check(_hits("ar", "body") >= 7 and _hits("ar", "body") <= 9, "M4A1: 7..9 body shots kill (%d)" % _hits("ar", "body"))
 	_check(_hits("ar", "head") == 3, "M4A1: 3 headshots kill (%d)" % _hits("ar", "head"))
 	_check(_hits("ak", "body") < _hits("ar", "body"), "AK47 hits harder than the M4A1")
-	# (the MP40's 2026 numbers, 48 a bullet and the 10 % penetration of that year's balance notes,
-	# take a body shot off: 8 through the vest; it was 9..11)
-	_check(_hits("smg", "body") == 8, "MP40: 8 body shots (%d)" % _hits("smg", "body"))
+	# (many light bullets, fifteen a second)
+	_check(_hits("smg", "body") == 13, "MP40: 13 body shots (%d)" % _hits("smg", "body"))
 	_check(_hits("pistol", "head") == 1, "hand cannon headshot is a one-tap through a Lv2 helmet")
 	_check(_hits("lever", "body") == 2, "M1887: two shells to the body")
-	_check(_hits("sg", "body") == 3, "M1014: three shells to the body")
+	_check(_hits("sg", "body") == 2, "M1014: two shells to the body")
 	_check(_hits("kar98k", "head") == 1 and _hits("sniper", "head") == 1, "bolt rifles one-tap the head")
 	_check(_hits("sniper", "body") == 2, "the heavy sniper's penetration: two body shots")
 	# (changed on purpose in 1.14.0: no limb multiplier any more, see above; leg shots needed more)
@@ -354,11 +353,12 @@ func _test_weapon_state() -> void:
 	_check(w.ammo == 30 and w.reserve == 120 and w.can_fire(), "AR starts full with reserve")
 	w.on_fire()
 	_check(w.ammo == 29 and not w.can_fire(), "cooldown after shot")
-	w.tick(0.11)
+	w.tick(0.17)
 	_check(w.can_fire(), "can fire after interval")
-	_check(w.bloom > 0.0, "bloom grows")
+	_check(w.bloom == 0.0, "the first bullets stay on the dot")
 	for i in 40:
 		w.on_fire()
+	_check(w.bloom > 0.0, "bloom grows")
 	_check(w.bloom <= float(w.def.spread_max) + 0.0001, "bloom capped")
 	w.ammo = 0
 	_check(not w.can_fire(), "empty mag can't fire")
@@ -383,7 +383,7 @@ func _test_weapon_state() -> void:
 ## reads both), the sidearm at 2, the same whatever the gun; SWITCH cycles gun -> sidearm -> fists;
 ## before a pick only the fists can be in hand (the sidearm comes with the gun); the sidearm is out
 ## of the pick grid, weaker per shot than every pickable pistol, 17 rounds and two spare magazines,
-## the quickest draw; it fires, runs dry and reloads like any gun; a new round refills it.
+## no gun up quicker; it fires, runs dry and reloads like any gun; a new round refills it.
 func _test_kit() -> void:
 	var sd: Dictionary = Weapons.DEFS[Weapons.SIDEARM]
 	var weakest := INF
@@ -394,8 +394,12 @@ func _test_kit() -> void:
 	_check(not Weapons.PICKABLE.has(Weapons.SIDEARM) and float(sd.damage) < weakest * 0.6 and int(sd.mag) == 17
 		and int(sd.reserve) in [17, 34] and String(sd["class"]) == "PISTOL" and Weapons.CYCLE == [Weapons.GUN, Weapons.SIDE, Weapons.FISTS],
 		"the sidearm: not in the pick grid, well under the pickable pistols per shot (%.0f vs %.0f), 17 + %d rounds" % [sd.damage, weakest, sd.reserve])
+	# (changed on purpose in numbers 4: a gun comes up by its kind, the handguns alike in 0.30 s; the sidearm was the quickest alone)
 	for id: String in Weapons.PICKABLE:
-		_check(float(sd.equip) < float(Weapons.DEFS[id].equip), "the sidearm draws quicker than the %s" % id)
+		if String(Weapons.DEFS[id]["class"]) == "PISTOL":
+			_check(float(sd.equip) == float(Weapons.DEFS[id].equip), "the sidearm draws as quick as the %s" % id)
+		else:
+			_check(float(sd.equip) < float(Weapons.DEFS[id].equip), "the sidearm draws quicker than the %s" % id)
 	for id: String in ["ar", "lever", "sniper"]:
 		var f := Bot.new()
 		f.set_loadout(id)
@@ -3637,11 +3641,13 @@ func _test_no_sprint_firing() -> void:
 	p.free()
 
 
-## Fists out, a fighter walks, runs, sprints and crouch-walks 15 % faster than with a rifle, clearly
+## Fists out, a fighter walks, runs, sprints and crouch-walks 20 % faster than with a rifle, clearly
 ## faster than with any gun; each gun its own speed in the armoury's order (SMGs fastest, pistols,
-## shotguns, rifles, marksman, snipers). Players and bots by the same rules.
+## shotguns, rifles, marksman, snipers), but the M4A1, the light rifle (1.05 x since numbers 4), which
+## runs with the shotguns. Players and bots by the same rules.
 func _test_move_speeds() -> void:
-	_check(Weapons.move_mult(Weapons.DEFS.fists) == 1.15 and Weapons.move_mult(Weapons.DEFS.ar) == 1.0, "fists 1.15 x, rifles 1.0 x")
+	_check(Weapons.move_mult(Weapons.DEFS.fists) == 1.2 and Weapons.move_mult(Weapons.DEFS.ak) == 1.0
+		and Weapons.move_mult(Weapons.DEFS.ar) == 1.05, "fists 1.2 x, rifles 1.0 x, the light one 1.05 x")
 	for f: Fighter in [Player.new(), Bot.new()]:
 		var who := "player" if f is Player else "bot"
 		var speeds := {}             # weapon id -> [walk, run, sprint, crouch]
@@ -3658,12 +3664,12 @@ func _test_move_speeds() -> void:
 		var fist_ok := true
 		var guns_slower := true
 		for i in 4:
-			fist_ok = fist_ok and is_equal_approx(speeds.fists[i] / speeds.ar[i], 1.15)
+			fist_ok = fist_ok and is_equal_approx(speeds.fists[i] / speeds.ak[i], 1.2)
 			for id: String in Weapons.PICKABLE:
-				guns_slower = guns_slower and speeds[id][i] * 1.05 < speeds.fists[i]
-		_check(fist_ok, "%s: fists out it moves 15 %% faster than with the rifle (%s vs %s)" % [who, speeds.fists, speeds.ar])
-		_check(guns_slower, "%s: no gun comes within 5 %% of the fists' speed" % who)
-		_near(speeds.ar[1], 4.6, "%s: with the rifle it runs as fast as before" % who)
+				guns_slower = guns_slower and speeds[id][i] * 1.03 < speeds.fists[i]
+		_check(fist_ok, "%s: fists out it moves 20 %% faster than with the rifle (%s vs %s)" % [who, speeds.fists, speeds.ak])
+		_check(guns_slower, "%s: no gun comes within 3 %% of the fists' speed" % who)
+		_near(speeds.ak[1], 4.05, "%s: with the rifle it runs at RUN_SPEED" % who)
 		# (2026: each gun its own movement speed, in the order of the armoury's movement bar, none
 		# faster than the fastest gun before; it was one speed per class. Changed on purpose in
 		# 1.14.0: the in-game armoury's bars, where the SMGs run fastest; the order came from an
@@ -3671,12 +3677,12 @@ func _test_move_speeds() -> void:
 		var fastest := 0.0
 		for id: String in Weapons.PICKABLE + [Weapons.SIDEARM]:
 			fastest = maxf(fastest, speeds[id][1])
-		_check(fastest <= Fighter.RUN_SPEED * 1.06 + 0.0001, "%s: no gun runs faster than the fastest gun before (%.3f m/s)" % [who, fastest])
+		_check(fastest <= Fighter.RUN_SPEED * 1.16 + 0.0001, "%s: no gun runs faster than 1.16 x the rifle (%.3f m/s)" % [who, fastest])
 		_check(speeds.smg[1] == speeds.bizon[1] and speeds.bizon[1] > speeds.pistol[1] and speeds.pistol[1] == speeds.m1917[1]
-			and speeds.m1917[1] == speeds[Weapons.SIDEARM][1] and speeds.pistol[1] > speeds.lever[1] and speeds.lever[1] > speeds.sg[1]
-			and speeds.sg[1] > speeds.ar[1] and speeds.ar[1] == speeds.ak[1] and speeds.ak[1] == speeds.groza[1]
+			and speeds.m1917[1] == speeds[Weapons.SIDEARM][1] and speeds.pistol[1] > speeds.lever[1] and speeds.lever[1] > speeds.ar[1]
+			and speeds.ar[1] > speeds.sg[1] and speeds.sg[1] > speeds.ak[1] and speeds.ak[1] == speeds.groza[1]
 			and speeds.groza[1] > speeds.sks[1] and speeds.sks[1] > speeds.kar98k[1] and speeds.kar98k[1] == speeds.sniper[1],
-			"%s: MP40 = BIZON > pistols > M1887 > M1014 > M4A1 = AK47 = GROZA > SKS > KAR98K = FALCON SR" % who)
+			"%s: MP40 = BIZON > pistols > M1887 > M4A1 > M1014 > AK47 = GROZA > SKS > KAR98K = FALCON SR" % who)
 		f.free()
 
 

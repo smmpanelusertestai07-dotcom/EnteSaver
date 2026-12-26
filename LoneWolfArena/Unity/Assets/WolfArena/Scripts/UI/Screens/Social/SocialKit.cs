@@ -40,20 +40,23 @@ namespace WolfArena.UI
                 l.generateVisualContent += text;
         }
 
-        /// <summary>ui.gd top_tab: a tab along the top of a panel: the open one a light tile with dark text and a hazard
-        /// stripe down its right edge; the others plain white caps.</summary>
+        /// <summary>ui.gd top_tab: a tab along the top of a panel: the open one a cream plate with the house cut and dark text, the
+        /// wave down its right edge; the others plain caps.</summary>
         public static UiButton TopTab(string text, bool on, int size = 22, Vector2? minSize = null)
         {
             var b = new UiButton { text = text, focusable = false };
             b.CustomMinimumSize = minSize ?? new Vector2(150f, 56f);
             b.AddThemeFontOverride("heavy");
             b.AddThemeFontSizeOverride(size);
-            var st = UiKit.Box(on ? new Color(0.92f, 0.92f, 0.92f) : new Color(0f, 0f, 0f, 0f), 0, 0, null, 12f);
+            var st = UiKit.Chamfer(on ? UiKit.LIGHT : Color.clear, 8, 0, Color.clear, 12f);
             var hv = (StyleBoxFlat)st.Duplicate();
             if (!on)
                 hv.BgColor = new Color(1f, 1f, 1f, 0.08f);
-            foreach (string s in new[] { "normal", "pressed", "hover_pressed" })
-                b.AddThemeStyleboxOverride(s, st);
+            var held = (StyleBoxFlat)st.Duplicate();
+            held.BgColor = on ? UiColor.Darkened(UiKit.LIGHT, 0.16f) : UiColor.WithAlpha(UiKit.CARD, UiKit.TAB_HELD);
+            b.AddThemeStyleboxOverride("normal", st);
+            foreach (string s in new[] { "pressed", "hover_pressed" })
+                b.AddThemeStyleboxOverride(s, held);
             b.AddThemeStyleboxOverride("hover", hv);
             b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
             Color fg = on ? UiKit.INK : UiKit.TEXT;
@@ -230,9 +233,7 @@ namespace WolfArena.UI
         /// <summary>The art of a profile picture (Login.avatar_texture; anything unknown is the emblem's).</summary>
         public static Sprite AvatarArt(string avatar, GameState game)
         {
-            string fallback = GV.Str(GameState.DEFAULT_PROFILE["avatar"]);
-            bool known = avatar != null && (game != null ? game.AvatarIds().Contains(avatar) : avatar == fallback);
-            return Login.AvatarTexture(known ? avatar : fallback);
+            return Login.AvatarTexture(GameState.ShownAvatar(game != null ? avatar : null));
         }
 
         /// <summary>The art of a name card (Login.banner_texture; the first banner's for an unknown one).</summary>
@@ -262,11 +263,20 @@ namespace WolfArena.UI
             GDict card = link?.Directory.Get(id) as GDict;
             string avatar = GV.Str(card != null ? card.Get("avatar", GameState.DEFAULT_PROFILE["avatar"]) : GameState.DEFAULT_PROFILE["avatar"]);
             Sprite art = AvatarArt(avatar, game);
+            long level = card != null ? SocialTexts.Num(card.Get("level", 0L), 0) : 0L;
             var av = new VisualElement { name = "RowAvatar", pickingMode = PickingMode.Ignore };
             UiLayout.SetCustomMinimumSize(av, new Vector2(60f, 64f));
             av.generateVisualContent += mgc =>
             {
                 var r = new Rect(6f, 5f, 54f, 54f);
+                if (LevelFrame.Has(level))
+                {
+                    var room = new Rect(2f, 1f, 62f, 62f);
+                    DrawAvatar(canvas, art, LevelFrame.Opening(room));
+                    LevelFrame.Draw(canvas, level, room);
+                    canvas.Paint(mgc);
+                    return;
+                }
                 canvas.DrawRect(r, new Color(0.1f, 0.09f, 0.11f));
                 DrawAvatar(canvas, art, new Rect(r.x + 2f, r.y + 2f, r.width - 4f, r.height - 4f));
                 canvas.DrawRect(r, new Color(1f, 1f, 1f, 0.85f), false, 2f);
@@ -341,18 +351,18 @@ namespace WolfArena.UI
             if (lvText != "")
                 b.Draw += mgc =>
                 {
-                    float w = UiKit.StringWidth("heavy", lvText, 14);
-                    var r = new Rect(b.Size.x - 40f - w - 10f, b.Size.y - 20f, w + 10f, 18f);
+                    float w = UiKit.StringWidth("heavy", lvText, 17);
+                    var r = new Rect(b.Size.x - 40f - w - 10f, b.Size.y - 24f, w + 10f, 22f);
                     canvas.DrawRect(r, new Color(0f, 0f, 0f, 0.6f));
                     canvas.Paint(mgc);
                 };
             if (lvText != "")
             {
-                var l = UiKit.Label(lvText, 14, UiKit.ACCENT, "heavy");
+                var l = UiKit.Label(lvText, 17, UiKit.ACCENT, "heavy");
                 l.name = "RowLevel";
                 l.style.unityTextAlign = TextAnchor.MiddleCenter;
-                float w = UiKit.StringWidth("heavy", lvText, 14);
-                UiKit.Anchor(l, 1f, 1f, 1f, 1f, -40f - w - 10f, -20f, -40f, -2f);
+                float w = UiKit.StringWidth("heavy", lvText, 17);
+                UiKit.Anchor(l, 1f, 1f, 1f, 1f, -40f - w - 10f, -24f, -40f, -2f);
                 b.Add(l);
             }
         }
@@ -373,7 +383,7 @@ namespace WolfArena.UI
         public static Label StatusLabel(string tag)
         {
             string text = SocialTexts.StatusText(tag);
-            var l = UiKit.Ellipsis(UiKit.Label(text, 16, SocialTexts.StatusOn(text) ? UiKit.STATUS_ON : UiKit.TEXT_DIM, "bold"));
+            var l = UiKit.Ellipsis(UiKit.Label(text, 17, SocialTexts.StatusOn(text) ? UiKit.STATUS_ON : UiKit.TEXT_DIM, "bold"));
             l.name = "RowStatus";
             l.style.minWidth = 170f;
             l.style.width = 170f;
@@ -399,13 +409,10 @@ namespace WolfArena.UI
             var badge = UiKit.Child(row, "UnreadBadge") as Label;
             if (badge == null)
             {
-                badge = UiKit.Label("", 14, UiKit.TEXT, "heavy");
+                badge = UiKit.Label("", 17, UiKit.TEXT, "heavy");
                 badge.name = "UnreadBadge";
                 badge.style.unityTextAlign = TextAnchor.MiddleCenter;
-                var st = UiKit.Box(UiKit.BAD, 12, 2, new Color(0f, 0f, 0f, 0.55f), 0f);
-                st.ContentMarginLeft = 5f;
-                st.ContentMarginRight = 5f;
-                LabelBox(badge, st);
+                LabelBox(badge, InboxDraw.CountBox());
                 UiLayout.SetCustomMinimumSize(badge, new Vector2(24f, 24f));
                 badge.style.position = Position.Absolute;
                 badge.style.left = 40f;
@@ -425,7 +432,7 @@ namespace WolfArena.UI
                 return null;
             var box = new UiBox(true) { name = "PlayerCareer" };
             box.Separation = 4;
-            box.AddChild(UiKit.Label("CAREER", 13, UiKit.TEXT_DIM, "bold"));
+            box.AddChild(UiKit.Label("CAREER", 17, UiKit.TEXT_DIM, "bold"));
             var career = card.Get("career") as GDict ?? new GDict();
             if (career.IsEmpty())
             {
@@ -450,10 +457,10 @@ namespace WolfArena.UI
                 var c = new UiBox(true);
                 c.Separation = -2;
                 p.Add(c);
-                var cap = UiKit.Label(SocialTexts.CAREER_CAPTIONS[i], 12, UiKit.TEXT_DIM, "bold");
+                var cap = UiKit.Label(SocialTexts.CAREER_CAPTIONS[i], 17, UiKit.TEXT_DIM, "bold");
                 cap.style.unityTextAlign = TextAnchor.MiddleCenter;
                 c.AddChild(cap);
-                var val = UiKit.Label(values[i], 22, i == 3 || i == 4 ? UiKit.ACCENT : UiKit.TEXT, "number");
+                var val = UiKit.Label(values[i], 24, UiKit.TEXT, "number");
                 val.name = GStr.Format("PlayerCareer_%d", i);
                 val.style.unityTextAlign = TextAnchor.MiddleCenter;
                 c.AddChild(val);
@@ -519,7 +526,7 @@ namespace WolfArena.UI
             l.style.flexBasis = 0f;                // (an ellipsis label's minimum width is 0 in Godot: a long text is cut)
             UiLayout.SetSizeFlagsVertical(l, UiLayout.SIZE_FILL);
             row.AddChild(l);
-            var cap = UiKit.Label(caption, 14, UiKit.ACCENT, "bold");
+            var cap = UiKit.Label(caption, 17, UiKit.ACCENT, "bold");
             cap.name = "ToastCaption";
             cap.style.unityTextAlign = TextAnchor.MiddleRight;
             UiLayout.SetSizeFlagsVertical(cap, UiLayout.SIZE_FILL);

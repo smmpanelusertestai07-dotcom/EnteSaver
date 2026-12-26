@@ -1,6 +1,6 @@
 // The CUSTOM ROOM list page, ported from scripts/room_list.gd: the kind tabs (CUSTOM ROOM / PAID CUSTOM), the team-size side tabs with
 // their live counts, the head's count and OPEN ONLY, the free rooms' rows (PublicRoom_<code>), their empty state and the bottom bar
-// (REFRESH, the room ID field, PASTE, SEARCH, QUICK JOIN, CREATE); the PAID cards are RoomsScreen.PaidCards.cs. The words are
+// (REFRESH, the room ID field, PASTE, which joins what an invitation says, JOIN, ANY OPEN ROOM, CREATE); the PAID cards are RoomsScreen.PaidCards.cs. The words are
 // Server/RoomTexts.cs's; a tap on a row's join mark joins (RoomsFlow.RoomTapped), on the rest of the row opens VIEW DETAILS.
 // Node names: RoomsKind_free|paid, RoomsTab_<0|1|2|4>, RoomsOpenOnly, RoomsCount, RoomsList, PublicRoom_<code> (PublicJoin_<code>),
 // RoomsMore, RoomsClock, RoomsEmpty (RoomsEmptyCreate), RoomsBar, RoomsRefresh, RoomsIdField, RoomsPaste, RoomsJoin, RoomsQuick,
@@ -18,7 +18,8 @@ namespace WolfArena.UI
     {
         public const float ROW_H = 88f;
         public const float JOIN_W = 104f;
-        public static readonly Color PLAYING_GOLD = new Color(1f, 0.8f, 0.28f);
+        /// <summary>PLAYING, on its row and in its sheet: marigold.</summary>
+        public static readonly Color PLAYING_GOLD = UiKit.GOLD;
 
         static long refreshUntil;                  // (the countdown outlives the page being built again)
         long refreshLeft;                          // the seconds REFRESH shows (0: its mark)
@@ -30,6 +31,8 @@ namespace WolfArena.UI
         UiButton refreshBtn;
         UiButton createBtn;
         UiLineEdit idField;
+        UiBox joinPlace;                           // JOIN's: another button once a whole ID stands in the field
+        bool joinReady;
         bool listPaidShown;                        // W03: the paid rooms showed when the page was built (FillList builds it again when not)
         List<string> shownRows = new List<string>();
         readonly List<RoomRow> freeRows = new List<RoomRow>();       // the free rooms' rows as they stand (each kept while its room is listed)
@@ -149,30 +152,22 @@ namespace WolfArena.UI
             idField = SocialKit.TextField("TAP TO ENTER A ROOM ID", 6, 20, digitsOnly: true);
             idField.name = "RoomsIdField";
             UiLayout.SetSizeFlagsHorizontal(idField, UiLayout.SIZE_FILL);
-            UiLayout.SetCustomMinimumSize(idField, new Vector2(330f, UiKit.TOUCH_MIN));
+            UiLayout.SetCustomMinimumSize(idField, new Vector2(300f, UiKit.TOUCH_MIN));
             idField.TextSubmitted += t => Flow.JoinById(t);
+            idField.TextChanged += _ => ShowJoin(false);
             bar.AddChild(idField);
-            UiButton paste = IconButton("RoomsPaste", DrawPaste);
-            paste.Pressed += () =>
-            {
-                string d = GStr.Left(RoomTexts.Digits(env.ClipboardGet()), 6);
-                if (d == "")
-                {
-                    Note(RoomTexts.NOTHING_TO_PASTE);
-                    return;
-                }
-                idField.Text = d;
-                idField.CaretColumn = d.Length;
-            };
+            // Not as Godot (Tools/ported_from/pages.txt): two words for its two small pictures
+            UiButton paste = UiKit.Button("PASTE", 19, "dark", new Vector2(100f, UiKit.TOUCH_MIN));
+            paste.name = "RoomsPaste";
+            paste.Pressed += Paste;
             bar.AddChild(paste);
-            UiButton go = SocialKit.SearchButton(UiKit.TOUCH_MIN);
-            go.name = "RoomsJoin";
-            go.Pressed += () => Flow.JoinById(idField.Text);
-            bar.AddChild(go);
+            joinPlace = HBox(0);
+            bar.AddChild(joinPlace);
+            ShowJoin(true);
             bar.AddChild(Gap());
             if (!Flow.RoomsPaid)
             {
-                var quick = UiKit.Button("QUICK JOIN", 19, "light", new Vector2(200f, UiKit.TOUCH_MIN));
+                var quick = UiKit.Button("ANY OPEN ROOM", 19, "light", new Vector2(200f, UiKit.TOUCH_MIN));
                 quick.name = "RoomsQuick";
                 quick.Pressed += Flow.QuickJoin;
                 bar.AddChild(quick);
@@ -254,14 +249,38 @@ namespace WolfArena.UI
         }
 
         /// <summary>icon_button's "paste": a clipboard.</summary>
-        static void DrawPaste(ICanvas2D ci, Color ink)
+        /// <summary>PASTE (the clipboard is read at this tap and at no other time): an invitation, or a room's ID alone, is joined at
+        /// once, with its password when it has one; six digits among other words only go into the field; anything else is
+        /// refused.</summary>
+        void Paste()
         {
-            Vector2 c = ci.Size * 0.5f;
-            var body = new Rect(c.x - 10f, c.y - 11f, 20f, 25f);
-            ci.DrawRect(body, ink, false, 2.5f);
-            ci.DrawRect(new Rect(c.x - 5f, c.y - 15f, 10f, 7f), ink);
-            for (int i = 0; i < 3; i++)
-                ci.DrawRect(new Rect(body.x + 5f, body.y + 9f + i * 5f, 10f, 1.5f), ink);
+            string text = env.ClipboardGet();
+            bool whole = RoomTexts.ReadPasted(text, out string code, out string pin);
+            string d = whole ? code : RoomTexts.Digits(text);
+            if (d.Length != RoomTexts.ID_LEN)
+            {
+                Note(RoomTexts.NOTHING_TO_PASTE);
+                return;
+            }
+            idField.Text = d;
+            idField.CaretColumn = d.Length;
+            ShowJoin(false);
+            if (whole)
+                Flow.JoinInvited(code, pin);
+        }
+
+        /// <summary>JOIN, teal once a whole ID stands in the field (a tap before says what is missing: RoomTexts.ENTER_ID).</summary>
+        void ShowJoin(bool first)
+        {
+            bool ready = idField.Text.Length == RoomTexts.ID_LEN;
+            if (!first && ready == joinReady)
+                return;
+            joinReady = ready;
+            joinPlace.Clear();
+            UiButton go = UiKit.Button("JOIN", 19, ready ? "primary" : "dark", new Vector2(110f, UiKit.TOUCH_MIN));
+            go.name = "RoomsJoin";
+            go.Pressed += () => Flow.JoinById(idField.Text);
+            joinPlace.AddChild(go);
         }
 
         /// <summary>The rows of the page, from the live list; made again only when what they show changed.</summary>
@@ -322,9 +341,9 @@ namespace WolfArena.UI
             if (rooms.Count == 0)
                 list.Add(EmptyState(online, offline, all.Count > 0, look));
             if (more > 0)
-                list.Add(UnderRows(RoomTexts.MoreText(more), 16, UiKit.TEXT_DIM, "RoomsMore"));
+                list.Add(UnderRows(RoomTexts.MoreText(more), 17, UiKit.TEXT_DIM, "RoomsMore"));
             if (hidden > 0)
-                list.Add(UnderRows(RoomTexts.ClockText(hidden), 15, UiKit.ACCENT, "RoomsClock"));
+                list.Add(UnderRows(RoomTexts.ClockText(hidden), 17, UiKit.ACCENT, "RoomsClock"));
             list.Sort();
             UiKit.DragScroll(listScroll, list);          // a finger drag on a row scrolls the list
         }

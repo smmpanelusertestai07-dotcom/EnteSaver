@@ -14,8 +14,9 @@
 //
 // The variable DUEL_GUN (host/mm.js duelGunOf) is read as the object starts; with a word it does not
 // know the object does not start: no ask is answered, and each one's error says which words there are.
+// So is MATCH_MAPS (openMapsOf), the maps the host of a custom room may pick.
 import { checkSigned } from '../host/sign.js';
-import { HostMatchmaker, MAX_ASK, MM_PATH, duelGunOf } from '../host/mm.js';
+import { HostMatchmaker, MAX_ASK, MM_PATH, bayStartOf, duelGunOf, openMapsOf } from '../host/mm.js';
 import { ownKey, whyOff } from './door.js';
 import { COUNT_PATH, Guard } from './guard.js';
 import { ALL_ASIA, ELSEWHERE, NEAR_INDIA, Place, SOUTH_EAST, atMm } from './place.js';
@@ -99,7 +100,10 @@ export function makeMatchmakerObject(Base, { where = null } = {}) {
       this.guard = new Guard(shelf, kept, env);
       this.place = new Place(shelf, kept.get('place'), where);
       const fits = () => this.guard.free();
-      this.mm = new HostMatchmaker((config) => this.makeRoom(config), undefined, { fits, full: () => !fits(), back: true, duelGun: duelGunOf(env.DUEL_GUN) });
+      this.mm = new HostMatchmaker((config) => this.makeRoom(config), undefined, {
+        fits, full: () => !fits(), back: true, duelGun: duelGunOf(env.DUEL_GUN), open: openMapsOf(env.MATCH_MAPS),
+        bay: bayStartOf(env.BAY_START, openMapsOf(env.MATCH_MAPS)),
+      });
       const { seats } = this.mm.mm;
       for (const [account, seat] of this.guard.seats.flatMap(Object.entries)) {
         seats.delete(account);                      // (the seat of his latest room counts: core/matchmaker.js _seat)

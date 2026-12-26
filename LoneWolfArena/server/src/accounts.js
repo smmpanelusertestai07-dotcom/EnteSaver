@@ -1,6 +1,6 @@
 // Accounts: status, hello (creates the account: the welcome bonus; daily coins), me, the lobby poll,
 // recovery.
-import { API_VERSION, DAILY_COINS, LEDGER_SHOWN, PK_MAX, RECOVERY_KEEP, START_COINS, returnCredit, testMode } from './config.js';
+import { API_VERSION, DAILY_COINS, LEDGER_SHOWN, MOVED_BAN, PK_MAX, RECOVERY_KEEP, START_COINS, returnCredit, testMode } from './config.js';
 import { apiLimits } from './limits.js';
 import { ACCOUNT_SQL, authHeaders, authenticate, checkAhead, keyFor, missingSql, present, readAccount, signedText, take, verifySig } from './auth.js';
 import { invitesStatement, card } from './challenges.js';
@@ -215,9 +215,12 @@ const MINE = Object.freeze({ mine: true });
 // old account keeps its own: an order of it paid later adds to both, src/pay.js credit), so a
 // player who bought on an old phone may still withdraw after restoring. The old account's gift
 // switches (accounts.gift_block, set in the admin panel; src/gift.js) carry over the same way: the
-// caller's account keeps its own and gets the old one's too. 404 "code"
+// caller's account keeps its own and gets the old one's too. So do the old account's bans, with their
+// reasons and ends: the owner's that hold now, and the automatic ones that were not lifted (an ended
+// one still counts for the number of the next: src/match.js earlierBans). 404 "code"
 // (no such code), 409 "self" (the caller's own code), 409 "busy" (that account is in a live
-// challenge), 409 "busy" {mine: true} (the caller's own account is: its fee is held there).
+// challenge, or checked in to a cup that is not over: seated), 409 "busy" {mine: true} (the caller's
+// own account is in a live challenge: its fee is held there).
 // ONE WELCOME BONUS PER PLAYER (the owner's rule, 5 Dec 2026): when the old account ever had a
 // welcome bonus (its own 'bonus' row, or the admin's BONUS TO ALL "Welcome bonus"), the caller's
 // own welcome bonus goes back in the same batch: a 'bonus' row (ref the old account, note "one per
@@ -227,6 +230,19 @@ const MINE = Object.freeze({ mine: true });
 // made: after an admin DELETE the same phone's new account has the same id, and the old rows stay
 // for the books. The caller may not be in a live challenge either (a due one is settled first): a
 // fee it paid is DEPOSIT out of the take-back's reach that comes back in full when the room ends.
+// (seated: once the account is closed nobody can play that place any more, and its entry would be lost. A place that
+// is not checked in stops nothing: its entry comes back by itself when the check-in closes, to where the coins are then)
+const SEATED = `EXISTS (SELECT 1 FROM cup_players p JOIN cups c ON c.cid = p.cid
+  WHERE p.pid = ?1 AND p.st IN ('in', 'wait') AND p.checked > 0 AND c.state IN ('open', 'set', 'run'))`;
+async function seated(db, pid) {
+  try {
+    return (await db.prepare(`SELECT ${SEATED} AS y`).bind(pid).first()).y === 1;
+  } catch (e) {
+    if (/no such table: cup/.test(e?.message ?? '')) return null; // (a database from before the cups: migration 0026)
+    throw e;
+  }
+}
+
 export async function recover(cx) {
   const letters = recoveryLetters(parseJson(cx.raw).code);
   if (!letters) throw bad();
@@ -255,6 +271,8 @@ export async function recover(cx) {
     old = (await oldAccount()) || old;
   }
   if (old.active) throw new HttpError(409, 'busy');
+  const seat = await seated(db, old.id);
+  if (seat) throw new HttpError(409, 'busy');
   if (acct.active) throw new HttpError(409, 'busy', MINE);
 
   const op = randomHex(16);
@@ -263,11 +281,11 @@ export async function recover(cx) {
   // ?1 the old account, ?2 op, ?3 the caller, ?4 now, ?5 the code's hash as that account keeps it
   const r = await db.batch([
     // the gate: the code still that account's, neither account in a live challenge (the caller may
-    // have joined one since the read)
+    // have joined one since the read), and that one not checked in to a cup
     db
       .prepare(`UPDATE accounts SET closed = 1, closed_at = ?4, moved_to = ?3, rec_hash = NULL, rec_old = NULL, rec_old_until = 0, op = ?2
         WHERE id = ?1 AND (rec_hash = ?5 OR (rec_old = ?5 AND rec_old_until > ?4)) AND closed = 0 AND id != ?3
-          AND NOT EXISTS (SELECT 1 FROM entries WHERE pid IN (?1, ?3) AND st IN ('paid', 'in'))
+          AND NOT EXISTS (SELECT 1 FROM entries WHERE pid IN (?1, ?3) AND st IN ('paid', 'in'))${seat === null ? '' : ` AND NOT ${SEATED}`}
           AND EXISTS (SELECT 1 FROM accounts m WHERE m.id = ?3 AND m.closed = 0)`)
       .bind(old.id, op, acct.id, now, old.hash),
     db
@@ -305,6 +323,17 @@ export async function recover(cx) {
         WHERE id = ?3 AND ${moved} AND EXISTS (SELECT 1 FROM ledger WHERE n = (SELECT MAX(n) FROM ledger)
           AND pid = ?3 AND kind = 'bonus' AND ref = ?1 AND at = ?4 AND d < 0)`)
       .bind(old.id, op, acct.id, now),
+    // its bans (copies: MOVED_BAN), in their order
+    db
+      .prepare(`INSERT INTO match_actions (report, account, at, reason, level, until, evidence, room)
+        SELECT '${MOVED_BAN}' || ?2 || ':' || id, ?3, at, reason, level, until, evidence, room FROM match_actions
+        WHERE account = ?1 AND level > 0 AND lifted = 0 AND ${moved} ORDER BY id`)
+      .bind(old.id, op, acct.id),
+    db
+      .prepare(`INSERT INTO player_bans (account, at, until, reason, note, admin, op)
+        SELECT ?3, at, until, reason, note, admin, '${MOVED_BAN}' || ?2 || ':' || id FROM player_bans
+        WHERE account = ?1 AND lifted = 0 AND (until = 0 OR until > ?4) AND ${moved} ORDER BY id`)
+      .bind(old.id, op, acct.id, Math.floor(now / 1000)),
     // a closed account's key is never handed back (restore.js)
     db.prepare(`DELETE FROM restores WHERE pid = ?1 AND ${moved}`).bind(old.id, op),
     ...(supportOn(await cfgOf(cx)) ? [moveTickets(db, old.id, op, acct.id)] : []),
@@ -319,7 +348,7 @@ export async function recover(cx) {
   if (r[0].meta.changes !== 1) {
     const again = await oldAccount();
     if (!again) throw new HttpError(404, 'code'); // used meanwhile
-    if (again.active) throw new HttpError(409, 'busy');
+    if (again.active || await seated(db, old.id)) throw new HttpError(409, 'busy');
     if (present(await readAccount(cx.env, acct.id)).active) throw new HttpError(409, 'busy', MINE); // joined one meanwhile
     throw new HttpError(409, 'state');
   }

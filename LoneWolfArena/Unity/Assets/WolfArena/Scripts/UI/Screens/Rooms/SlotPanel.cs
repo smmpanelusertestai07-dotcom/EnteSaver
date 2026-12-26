@@ -6,9 +6,11 @@
 // player): a tap on an empty place = SlotTapped(team, slot). Kick (the room's host): SlotKick_<n> on every other player =
 // KickTapped(id). Seats (a CUSTOM ROOM's page): the reference's seats instead, one numbered bar per place (a square number box
 // SeatNo_<n> + the bar), a column per side with its name in its colour above; an empty place is a plain dark bar, a taken one the
-// player's PlayerBanner. A tap: an empty place = SlotTapped, another player's = PlayerTapped, your own nothing.
+// player's PlayerBanner, dimmed with AWAY in his level's place while he is in another app (an entry's "away"; not in Godot:
+// Tools/ported_from/gap_away.txt). A tap: an empty place = SlotTapped, another player's = PlayerTapped, your own nothing.
 // The decisions are SlotSeats' (Server/RoomPrize.cs), held by tests.
-// Node names: SlotPanel, SlotTeam_<0|1>, Slot_<team>_<i>, SlotKick_<n> (n = team * per_team + i), SeatNo_<n>, HostTag.
+// Node names: SlotPanel, SlotTeam_<0|1>, Slot_<team>_<i>, SlotKick_<n> (n = team * per_team + i), SeatNo_<n>, SeatAway_<n> (its
+// number), HostTag.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -99,7 +101,7 @@ namespace WolfArena.UI
             h.AddChild(l);
             if (filled && GV.Truthy(e.Get("host", false)))
             {
-                UiPanelBox tag = Plate("HostTag", UiKit.Label(HostWord, 12, UiKit.INK, "heavy"), UiKit.Chamfer(UiKit.ACCENT, 4, 0, Color.clear, 4f, new[] { "br" }));
+                UiPanelBox tag = Plate("HostTag", UiKit.Label(HostWord, 17, UiKit.INK, "heavy"), UiKit.Chamfer(UiKit.ACCENT, 4, 0, Color.clear, 4f, new[] { "br" }));
                 UiLayout.SetSizeFlagsVertical(tag, UiLayout.SIZE_SHRINK_CENTER);
                 h.AddChild(tag);
             }
@@ -108,7 +110,7 @@ namespace WolfArena.UI
             row.AddChild(b);
             if (Kick && filled && !GV.Truthy(e.Get("me", false)) && !GV.Truthy(e.Get("host", false)))
             {
-                UiButton k = UiKit.Button("KICK", 15, "danger", new Vector2(84f, UiKit.TOUCH_MIN));
+                UiButton k = UiKit.Button("KICK", 17, "danger", new Vector2(84f, UiKit.TOUCH_MIN));
                 k.name = "SlotKick_" + (t * per + i);
                 k.Pressed += () => KickTapped?.Invoke(id);
                 row.AddChild(k);
@@ -123,6 +125,18 @@ namespace WolfArena.UI
             UiKit.SetPadding(plate, box);
             plate.Add(inner);
             return plate;
+        }
+
+        /// <summary>The place of a player who is in another app: his banner dimmed, and AWAY at its right end.</summary>
+        static void AwayMark(VisualElement bar, string nodeName)
+        {
+            bar.Add(UiKit.FullRect(new UiColorRect { Color = new Color(0f, 0f, 0f, 0.4f), pickingMode = PickingMode.Ignore }));
+            Label word = UiKit.Label(RoomTexts.AWAY, 17, UiKit.INK, "heavy");
+            word.style.unityTextAlign = TextAnchor.MiddleCenter;
+            word.style.flexGrow = 1f;
+            UiPanelBox tag = Plate(nodeName, word, UiKit.Chamfer(UiKit.ACCENT, 4, 0, Color.clear, 4f, new[] { "br" }));
+            UiKit.Anchor(tag, 1f, 0.5f, 1f, 0.5f, -63f, -19f, -5f, 19f);
+            bar.Add(tag);
         }
 
         /// <summary>A room's seat: the number box and the bar; a taken bar shows the player's banner.</summary>
@@ -156,9 +170,20 @@ namespace WolfArena.UI
             {
                 GDict info = BannerLook.FromMember(new GDict { ["id"] = e.Get("id", ""), ["name"] = e.Get("name", ""), ["me"] = e.Get("me", false),
                     ["leader"] = e.Get("host", false), ["lk"] = e.Get("lk", new List<object>()) });
+                bool away = GV.Truthy(e.Get("away", false));
+                if (away)
+                {
+                    info["level"] = 0L;             // (AWAY stands where his level and his talking mark are)
+                    info["id"] = "";
+                }
                 PlayerBanner ban = PlayerBanner.Make(info, 0f, SEAT_H);
                 UiKit.Anchor(ban, 0f, 0f, 1f, 1f);
                 b.Add(ban);
+                if (away)
+                {
+                    ban.NameLabel.style.marginRight = 68f;
+                    AwayMark(b, "SeatAway_" + n);
+                }
             }
             int tt = t, ii = i;
             b.Pressed += () => OnSlot(tt, ii);

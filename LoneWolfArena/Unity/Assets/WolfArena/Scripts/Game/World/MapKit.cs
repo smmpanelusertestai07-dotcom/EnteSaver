@@ -296,7 +296,8 @@ namespace WolfArena.Game.World
 
         /// "Box of `size` placed by xf (centre). UVs in metres along each face (multiplied by uv_k), so tiled textures
         /// keep their scale. skip: faces to leave out ("+x", "-x", "+y", "-y", "+z", "-z")."
-        public void Box(string batch, string matKey, Vector3 size, GodotXform xf, double uvK = 1.0, string[] skip = null)
+        /// (col: its paint, for a material that takes its colour from the vertices.)
+        public void Box(string batch, string matKey, Vector3 size, GodotXform xf, double uvK = 1.0, string[] skip = null, Color? col = null)
         {
             Vector3 h = size * 0.5f;
             float k = (float)uvK;
@@ -321,9 +322,15 @@ namespace WolfArena.Game.World
                     new Vector2(0f, 2f * hv) * k, new Vector2(2f * hu, 2f * hv) * k, new Vector2(2f * hu, 0f) * k,
                     new Vector2(0f, 0f) * k,
                 };
-                Quad(batch, matKey, wp, uvs, (xf.Basis * n).normalized);
+                Quad(batch, matKey, wp, uvs, (xf.Basis * n).normalized, col);
             }
         }
+
+        /// Whether the sun lights what is on a Unity layer: everything but the walls of a map whose row keeps it off them.
+        static bool SunReaches(int layer) => layer != Game.Layers.Walls || MapStyle.Current.WallsLit;
+
+        /// Whether the fill light does: everything but the walls (its culling mask: MapBuilder.BuildEnvironment).
+        static bool FillReaches(int layer) => layer != Game.Layers.Walls;
 
         /// The Unity layer of a renderer on these Godot visual layers (Layers.cs: one Unity layer per object).
         public static int UnityLayer(int godotLayers)
@@ -341,8 +348,8 @@ namespace WolfArena.Game.World
 
         /// "Builds every declared batch into MeshInstance3D nodes under parent. Returns name -> node." One GameObject
         /// "Batch_<name>" per batch with one submesh (and one material) per surface, on the Unity layer of its Godot
-        /// visual layers; the walls' materials are the ones the sun and the fill light leave out (map_builder.gd:
-        /// their cull masks skip LAYER_WALLS).
+        /// visual layers; the walls' materials are the ones the sun and the fill light leave out where the map's row says so
+        /// (SunReaches; map_builder.gd: their cull masks skip LAYER_WALLS).
         public Dictionary<string, MeshRenderer> BuildBatches(Transform parent)
         {
             var output = new Dictionary<string, MeshRenderer>(StringComparer.Ordinal);
@@ -356,7 +363,7 @@ namespace WolfArena.Game.World
                 go.GetComponent<MeshFilter>().sharedMesh = BatchMesh(b);
                 var mats = new Material[b.Surfaces.Count];
                 for (int i = 0; i < mats.Length; i++)
-                    mats[i] = Materials.Get(b.Surfaces[i].Mat, layer != Game.Layers.Walls);
+                    mats[i] = Materials.Get(b.Surfaces[i].Mat, SunReaches(layer), FillReaches(layer));
                 var mr = go.GetComponent<MeshRenderer>();
                 mr.sharedMaterials = mats;
                 mr.shadowCastingMode = b.Shadow ? ShadowCastingMode.On : ShadowCastingMode.Off;
@@ -638,8 +645,15 @@ namespace WolfArena.Game.World
                         continue;
                     drawn = new[] { FallbackMesh(s.Fallback) };
                 }
+                if (!MapStyle.Current.CrateBraces && string.Equals(s.Name, "crate", StringComparison.Ordinal))
+                {
+                    var straight = new PropPart[drawn.Count];
+                    for (int pi = 0; pi < straight.Length; pi++)
+                        straight[pi] = Straight(drawn[pi]);
+                    drawn = straight;
+                }
                 int layer = UnityLayer(s.Layers);
-                bool sunLit = layer != Game.Layers.Walls;
+                bool sunLit = SunReaches(layer), fillLit = FillReaches(layer);
                 var nodes = new MeshRenderer[drawn.Count];
                 for (int pi = 0; pi < drawn.Count; pi++)
                 {
@@ -655,7 +669,7 @@ namespace WolfArena.Game.World
                             mats[i] = ps.Own;
                             continue;
                         }
-                        mats[i] = Materials.Get(key, sunLit);
+                        mats[i] = Materials.Get(key, sunLit, fillLit);
                         // a material that reads vertex colours gets white where the set has none (Godot's COLOR)
                         colors |= MapMaterials.ReadsVertexColor(key);
                         prop |= MapMaterials.IsContainer(key);
@@ -675,6 +689,114 @@ namespace WolfArena.Game.World
                 output[s.Name] = nodes;
             }
             return output;
+        }
+
+        /// What the props with a collider are made of, for a bullet that hits one (ImpactGroup: its sound, and what flies off:
+        /// Effects.Impact); a set in neither list is concrete, as the floor and the walls are.
+        static readonly string[] Steel =
+            { "c40", "c20", "copen", "barrel", "forklift", "tank", "column", "door", "bollard", "fire_cabinet" };
+        static readonly string[] Wooden = { "crate", "pallet" };
+
+        /// Tells the map's colliders what they are (they have no names of their own): each whose middle lies in a prop of steel or
+        /// of wood is put in the group "metal" or "wood" (or within 2 cm of one: two crates on each other have one collider, its
+        /// middle where they touch). After BuildSets; `colliders` stand under the map's root.
+        public void GroupColliders(IReadOnlyList<BoxCollider> colliders)
+        {
+            foreach (PropSet s in sets)
+            {
+                string group = Array.IndexOf(Steel, s.Name) >= 0 ? "metal" : Array.IndexOf(Wooden, s.Name) >= 0 ? "wood" : null;
+                if (group == null || s.Parts.Length == 0)
+                    continue;
+                var low = Vector3.positiveInfinity;
+                var high = Vector3.negativeInfinity;
+                foreach (PropPart part in s.Parts)
+                    foreach (PartSurface surface in part.Surfaces)
+                        foreach (Vector3 v in surface.Positions)
+                        {
+                            Vector3 p = part.Local * v;
+                            low = Vector3.Min(low, p);
+                            high = Vector3.Max(high, p);
+                        }
+                foreach (GodotXform placed in s.Xforms)
+                {
+                    foreach (BoxCollider c in colliders)
+                    {
+                        Vector3 p = Within(placed, GodotVec.ToGodot(c.transform.localPosition));
+                        if (p.x > low.x - 0.02f && p.y > low.y - 0.02f && p.z > low.z - 0.02f
+                            && p.x < high.x + 0.02f && p.y < high.y + 0.02f && p.z < high.z + 0.02f)
+                            ImpactGroup.Add(c.gameObject, group);
+                    }
+                }
+            }
+        }
+
+        /// A point of the map in a placement's own space (a placement turns, leans and scales; its axes stay square).
+        static Vector3 Within(GodotXform placed, Vector3 point)
+        {
+            Vector3 x = placed.Basis.X, y = placed.Basis.Y, z = placed.Basis.Z, d = point - placed.Origin;
+            return new Vector3(Vector3.Dot(x, d) / x.sqrMagnitude, Vector3.Dot(y, d) / y.sqrMagnitude, Vector3.Dot(z, d) / z.sqrMagnitude);
+        }
+
+        /// A part without the planks that lie slantwise on it (a crate's braces): the triangles with two edges along the part's
+        /// own axes stay, as every plank laid straight has them, and the vertices they use.
+        static PropPart Straight(PropPart part)
+        {
+            var surfaces = new PartSurface[part.Surfaces.Length];
+            for (int si = 0; si < surfaces.Length; si++)
+            {
+                PartSurface all = part.Surfaces[si];
+                var kept = new List<int>();                      // the vertices that stay, by their number in `all`
+                var number = new Dictionary<int, int>();         // ... and their new one
+                var indices = new List<int>(all.Indices.Length);
+                for (int t = 0; t + 2 < all.Indices.Length; t += 3)
+                {
+                    Vector3 a = all.Positions[all.Indices[t]], b = all.Positions[all.Indices[t + 1]], c = all.Positions[all.Indices[t + 2]];
+                    if ((AlongAnAxis(b - a) ? 1 : 0) + (AlongAnAxis(c - b) ? 1 : 0) + (AlongAnAxis(a - c) ? 1 : 0) < 2)
+                        continue;
+                    for (int k = 0; k < 3; k++)
+                    {
+                        int from = all.Indices[t + k];
+                        if (!number.TryGetValue(from, out int to))
+                        {
+                            number[from] = to = kept.Count;
+                            kept.Add(from);
+                        }
+                        indices.Add(to);
+                    }
+                }
+                var s = new PartSurface
+                {
+                    Key = all.Key, GlbMaterial = all.GlbMaterial, Own = all.Own, Positions = new Vector3[kept.Count],
+                    Normals = new Vector3[kept.Count], Uvs = new Vector2[kept.Count], Indices = indices.ToArray(),
+                };
+                for (int k = 0; k < kept.Count; k++)
+                {
+                    s.Positions[k] = all.Positions[kept[k]];
+                    s.Normals[k] = all.Normals[kept[k]];
+                    s.Uvs[k] = all.Uvs[kept[k]];
+                }
+                surfaces[si] = s;
+            }
+            return new PropPart(part.Node, part.Local, surfaces);
+        }
+
+        /// Whether an edge runs along one of the three axes (within a third of a millimetre).
+        public static bool AlongAnAxis(Vector3 edge)
+        {
+            float x = Mathf.Abs(edge.x), y = Mathf.Abs(edge.y), z = Mathf.Abs(edge.z);
+            return x + y + z - Mathf.Max(x, Mathf.Max(y, z)) < 0.0003f;
+        }
+
+        /// How far along the view outside a wall bay's windows begin (metres, added to its U): where the bay on their left ends, so
+        /// the view goes on from window to window (MapStyle.WindowPicture). By whole bays, which the walls' own picture repeats by.
+        public static float AlongTheView(PropSet s, GodotXform placed)
+        {
+            if (MapStyle.Current.WindowPicture == null || !string.Equals(s.Name, "bay", StringComparison.Ordinal))
+                return 0f;
+            // (U runs to the right of who looks at the wall: along the bay's own -X)
+            double bays = Vector3.Dot(placed.Origin, placed.Basis * Vector3.left) / MapBuilder.BAY;
+            int n = (int)Math.Floor(bays + 0.25) % MapMaterials.WINDOW_BAYS;
+            return (float)((n < 0 ? n + MapMaterials.WINDOW_BAYS : n) * MapBuilder.BAY);
         }
 
         /// One part of a set as one Unity mesh: surface by surface (a submesh each), every placement's copy of the
@@ -711,11 +833,12 @@ namespace WolfArena.Game.World
                 {
                     GodotXform xf = xfs[i];
                     Color32 c = s.ColorsOn ? (Color32)s.Colors[i] : new Color32(255, 255, 255, 255);
+                    float along = AlongTheView(s, s.Xforms[i]);
                     for (int k = 0; k < nv; k++)
                     {
                         pos[at + k] = GodotVec.ToUnity(xf * ps.Positions[k]);
                         nrm[at + k] = GodotVec.ToUnity((xf.Basis * ps.Normals[k]).normalized);
-                        uv[at + k] = new Vector2(ps.Uvs[k].x, 1f - ps.Uvs[k].y);
+                        uv[at + k] = new Vector2(ps.Uvs[k].x + along, 1f - ps.Uvs[k].y);
                         if (col != null)
                             col[at + k] = c;
                         if (prop)

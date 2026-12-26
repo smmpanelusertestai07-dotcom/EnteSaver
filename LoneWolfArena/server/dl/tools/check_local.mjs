@@ -67,7 +67,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
         ...readdirSync(new URL('site/', DL)).filter((f) => /\.(webp|woff2|png)$/.test(f)).map((f) => ({ type: 'Data', path: at(`site/${f}`) })),
       ],
       compatibilityDate: '2026-11-01',
-      bindings: { TOKEN },
+      bindings: { TOKEN, NEW_HOME: '' }, // (the page that offers the file)
       kvNamespaces: ['KV'],
       d1Databases: ['DB'],
     },

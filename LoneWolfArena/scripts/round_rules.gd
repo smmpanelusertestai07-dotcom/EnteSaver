@@ -13,7 +13,7 @@ extends RefCounted
 ##    badge, the tag over the body; no slow motion, as the reference), the result band near the
 ##    top, a dimmed screen with the two score plates (the winner's number counts up from the old
 ##    score at BREAK_TICK_AT), then the next round's band; the prep follows (5 s, or the 15 s pick),
-##    so a round without a pick starts about 15.5 s after the kill;
+##    so a round without a pick starts about 11 s after the kill;
 ##  - the 1 vs 1 WEAPON COOLDOWN: a gun picked for a pair of rounds cannot be picked again for the
 ##    next COOLDOWN_ROUNDS rounds, whoever picks.
 
@@ -23,11 +23,11 @@ const SQUAD_STAGE2_S := 120.0
 const ZONE_FINAL_R := 0.5           # m: the zone's radius when stage 2 ends
 const COOLDOWN_ROUNDS := 4
 const PICK_ROUNDS := 2              # one pick holds for this many rounds
-const BREAK_S := 10.5               # the whole break, from the round's decision to the next prep
-const BREAK_RESULT_AT := 2.5        # the result band (VICTORY / DEFEAT / DRAW) near the top
-const BREAK_SCORE_AT := 5.0         # the dimmed screen with the two score plates
-const BREAK_TICK_AT := 6.0          # ... where the winner's number goes up
-const BREAK_BAND_AT := 8.0          # the next round's band (ROUND n / AREA), to the end of the break
+const BREAK_S := 6.0                # the whole break, from the round's decision to the next prep
+const BREAK_RESULT_AT := 1.2        # the result band (VICTORY / DEFEAT / DRAW) near the top
+const BREAK_SCORE_AT := 2.6         # the dimmed screen with the two score plates
+const BREAK_TICK_AT := 3.3          # ... where the winner's number goes up
+const BREAK_BAND_AT := 4.7          # the next round's band (ROUND n / AREA), to the end of the break
 
 
 ## The whole fight of a round (s): both stages.

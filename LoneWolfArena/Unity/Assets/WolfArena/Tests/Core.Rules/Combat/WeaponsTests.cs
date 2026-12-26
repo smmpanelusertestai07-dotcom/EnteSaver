@@ -3,6 +3,7 @@
 // recoil's cases the golden's burst does not reach (a held target, the pitch clamp).
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Combat;
@@ -31,18 +32,18 @@ namespace WolfArena.Core.Rules.Tests
         [Test]
         public void ABulletThroughTheLevelTwoArmour()
         {
-            // M4A1: 54 x 1.08 (pen 0.08 of the vest's half) = 58.32, half through the vest: 29
-            Assert.That(Hit("ar", "body", 10.0), Is.EqualTo(29.0));
-            // the head: 54 x 2.6 x (1 - 0.45 x 0.92) / 0.55 = 149.59, 55 % through the helmet: 82
-            Assert.That(Hit("ar", "head", 10.0), Is.EqualTo(82.0));
+            // M4A1: 36, the vest stops 0.35 of what pen 0.08 leaves to it: 24.41 -> 24
+            Assert.That(Hit("ar", "body", 10.0), Is.EqualTo(24.0));
+            // the head: 36 x 3.6 x (1 - 0.45 x 0.92) = 75.95 -> 76
+            Assert.That(Hit("ar", "head", 10.0), Is.EqualTo(76.0));
             // legs count as the body (limb_mult 1)
-            Assert.That(Hit("ar", "limb", 10.0), Is.EqualTo(29.0));
-            // at the end of its range: 32.4 x 1.08 / 2 = 17.5 -> 17 (roundf)
-            Assert.That(Hit("ar", "body", 200.0), Is.EqualTo(17.0));
-            // FALCON SR: 200 x 1.1 / 2 = 110 a body shot, the head 2.5 x 200 x (1 - 0.45 x 0.9) / 0.55 x 0.55 = 297.5 -> 298
-            Assert.That(Hit("sniper", "body", 30.0), Is.EqualTo(110.0));
-            Assert.That(Hit("sniper", "head", 30.0), Is.EqualTo(298.0));
-            // a punch: 39, half through the vest
+            Assert.That(Hit("ar", "limb", 10.0), Is.EqualTo(24.0));
+            // at the end of its range: 21.6 -> 14.64 -> 15 (roundf)
+            Assert.That(Hit("ar", "body", 200.0), Is.EqualTo(15.0));
+            // FALCON SR: 241 x (1 - 0.35 x 0.9) = 165.09 -> 165 a body shot, the head 2.5 x 241 x (1 - 0.45 x 0.9) = 358.49 -> 358
+            Assert.That(Hit("sniper", "body", 30.0), Is.EqualTo(165.0));
+            Assert.That(Hit("sniper", "head", 30.0), Is.EqualTo(358.0));
+            // a punch: 31, 65 % through the vest: 20.15 -> 20
             Assert.That(Hit("fists", "body", 1.0), Is.EqualTo(20.0));
             // the zone and falls keep their fractions and ignore the armour
             Assert.That(FighterRules.HitPoints(2.5, "zone"), Is.EqualTo(2.5));
@@ -69,16 +70,49 @@ namespace WolfArena.Core.Rules.Tests
             w.OnFire();
             Assert.That(w.Ammo, Is.EqualTo(29));
             Assert.That(w.CanFire(), Is.False, "the interval");
-            Assert.That(w.Tick(0.1), Is.False);
+            Assert.That(w.Tick(0.17), Is.False);
             Assert.That(w.CanFire(), Is.True);
             Assert.That(w.StartReload(), Is.True);
             Assert.That(w.CanFire(), Is.False, "reloading");
-            Assert.That(w.Tick(1.25), Is.False);
-            Assert.That(w.ReloadProgress(), Is.EqualTo(0.5));
-            Assert.That(w.Tick(1.25), Is.True, "the reload ends");
+            Assert.That(w.Tick(0.608), Is.False);
+            Assert.That(w.ReloadProgress(), Is.EqualTo(0.5), "rounds left: 1.216 s of its 1.6");
+            Assert.That(w.Tick(0.608), Is.True, "the reload ends");
             Assert.That(w.Ammo, Is.EqualTo(30));
             Assert.That(w.Reserve, Is.EqualTo(119));
             Assert.That(w.ReloadProgress(), Is.EqualTo(0.0));
+            w.Ammo = 0;
+            Assert.That(w.StartReload(), Is.True);
+            Assert.That(w.Tick(0.8), Is.False);
+            Assert.That(w.ReloadProgress(), Is.EqualTo(0.5), "an empty magazine: the whole of it");
+            Assert.That(w.Tick(0.8), Is.True);
+            Assert.That(w.Reserve, Is.EqualTo(89));
+        }
+
+        /// With rounds left in the magazine a new one is all it needs: 0.76 of the reload, for guns that have one. Those loaded
+        /// shell by shell, with a clip or by the bolt take the same time always.
+        [Test]
+        public void AReloadWithRoundsLeftIsShorterForAGunWithAMagazine()
+        {
+            foreach (string id in Weapons.PICKABLE.Concat(new[] { Weapons.SIDEARM }))
+            {
+                WeaponDef d = Weapons.Def(id);
+                double takes = id switch
+                {
+                    "ar" or "smg" or "groza" => 1.216, "ak" or "bizon" => 1.368, "pistol" => 1.0868, "sniper" => 2.052, "sidearm" => 0.874,
+                    _ => d.Reload,
+                };
+                foreach (int left in new[] { 0, 1, d.Mag - 1 })
+                {
+                    var w = new WeaponState(id) { Ammo = left };
+                    Assert.That(w.ReloadTakes, Is.EqualTo(left > 0 ? takes : d.Reload), id + " with " + left);
+                    Assert.That(w.StartReload(), Is.True);
+                    Assert.That(w.Tick(w.ReloadTakes - 0.001), Is.False, id + " with " + left);
+                    Assert.That(w.CanFire(), Is.False, id + " with " + left);
+                    Assert.That(w.Tick(0.0011), Is.True, id + " with " + left);
+                    Assert.That(w.Ammo, Is.EqualTo(d.Mag), id);
+                    Assert.That(w.Reserve, Is.EqualTo(d.Reserve - (d.Mag - left)), id);
+                }
+            }
         }
 
         [Test]
@@ -142,7 +176,7 @@ namespace WolfArena.Core.Rules.Tests
         [Test]
         public void HeldRecoilShowsLessAndStaysUnderTheCap()
         {
-            var w = new WeaponState("ak");
+            var w = new WeaponState("groza");       // (the rifle that climbs)
             var free = new PlayerRecoil();
             var held = new PlayerRecoil();
             double aimFree = 0.0, aimHeld = 0.0;

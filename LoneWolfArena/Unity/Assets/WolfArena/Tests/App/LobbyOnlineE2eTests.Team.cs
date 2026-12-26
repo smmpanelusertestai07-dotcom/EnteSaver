@@ -13,8 +13,8 @@
 //   too): the round the player's side's. Round 2: the teammate knocked and left to bleed out (the room's DOWN by
 //   bleeding), the other side wiped. Rounds 3 and 4: the other side wiped at once: TEAM_ROUNDS_TO_WIN 4, the room's
 //   RESULT (rounds, won), the results, HISTORY's DUO won, the player's revive counted, the host's report (the winner, the
-//   reason ROUNDS, no action). PLAY AGAIN: the TeamArenaNet scene again with a new DUO search; the three phones search
-//   again: everyone in one new room and its match starts; then everyone leaves.
+//   reason ROUNDS, no action). PLAY AGAIN: the Lobby scene again, whose own START searches for another DUO at once
+//   (NetarenaAgain); the three phones search again: everyone in one new room and its match starts; then everyone leaves.
 // - SQUAD: eight phones in one room, two sides of four; THE TEAM LIST's four rows; the player knocked and finished while
 //   its three teammates are up: SPECTATING the nearest of them, NEXT goes round the three; the other side leaves:
 //   OPPONENT LEFT, the RESULT a forfeit won, the results, HISTORY's SQUAD.
@@ -320,28 +320,34 @@ namespace WolfArena.App.Tests
                 Assert.That(GV.Int(row.Get("reason", -1L)), Is.EqualTo((long)ResultReason.RoundsWon), "RESULT_REASON.ROUNDS");
                 Assert.That((List<object>)report.Get("actions"), Is.Empty, "no ban, no kick for cheating: " + GodotJson.Stringify(report));
 
-                // h. PLAY AGAIN: the TeamArenaNet scene again, a new DUO search; the three phones search again: one new room
+                // h. PLAY AGAIN: the lobby again, its own START for another DUO at once; the three phones search again: one new room
                 Assert.That(results.PlayAgainButton, Is.Not.Null, "PLAY AGAIN on a new ticket");
                 results.PlayAgainButton.EmitPressed();
-                Assert.That(results.Find("MatchLoading"), Is.Not.Null, "the match card over the results");
-                yield return Until(() => flow.Calls.Count > 2, () => "the card goes on to the match scene");
-                Assert.That(flow.Calls, Is.EqualTo(new[] { "lobby", "arena", "arena" }), "goto_arena with team_match kept");
-                TeamArenaNetEntry next = null;
-                yield return Until(() => (next = Object.FindAnyObjectByType<TeamArenaNetEntry>()) != null && next != entry && next.Match != null,
-                    () => "PLAY AGAIN loads the next match");
-                Assert.That(next.Match.Mode, Is.EqualTo((int)MatchMode.Duo), "the same kind");
-                yield return Until(() => next.Match.Search != null && next.Match.Search.Asks >= 1, () => "the next match's search asks");
+                Assert.That(results.Find("MatchLoading"), Is.Null, "no match card: nobody is found yet");
+                Lobby home = null;
+                yield return TheLobby(null, l => home = l);
+                Assert.That(flow.Calls, Is.EqualTo(new[] { "lobby", "arena", "lobby" }), "never the match's scene without a match");
+                yield return Until(() => Lobby.SearchKind().Length != 0, () => "the lobby's START goes by itself");
+                Assert.That(Lobby.SearchKind(), Is.EqualTo("group"), "the same kind");
+                Assert.That(home.Dialogs.Modal, Is.Null, "nothing over the lobby");
+                MatchSearch search = MatchmakeHooks.Online.Team.Search;
+                yield return Until(() => search.State == MatchSearchState.Waiting, () => "the next match's search asks (" + search.State + ", err '" + search.Err + "')");
                 foreach (E2ePhone p in phones)
                 {
                     p.NextMatch();
                     p.TeamMatch(2);
                 }
-                yield return Until(() => next.Match.Search.Seat != null && phones.TrueForAll(p => p.Seat != null),
-                    () => "everyone seated again (" + next.Match.State + "; the others' " + Searching() + ")");
-                string again = next.Match.Search.Seat.Room;
+                yield return Until(() => search.Seat != null && phones.TrueForAll(p => p.Seat != null),
+                    () => "everyone seated again (" + search.State + " '" + search.Err + "'; the others' " + Searching() + ")");
+                string again = search.Seat.Room;
                 Assert.That(again, Is.Not.EqualTo(room), "a new room");
                 foreach (E2ePhone p in phones)
                     Assert.That(p.Seat.Room, Is.EqualTo(again), "one room again");
+                TeamArenaNetEntry next = null;
+                yield return Until(() => (next = Object.FindAnyObjectByType<TeamArenaNetEntry>()) != null && next.Match != null,
+                    () => "the match card over the lobby goes on to the next match (" + string.Join(", ", flow.Calls) + ")");
+                Assert.That(next.Match.Search, Is.SameAs(search), "the seat the lobby's search found");
+                Assert.That(next.Match.Mode, Is.EqualTo((int)MatchMode.Duo));
                 MatchClient nextClient = null;
                 yield return Until(() => (nextClient = next.Match.Session.Client) != null && nextClient.View.HasRound
                         && nextClient.View.Phase != MatchPhase.Lobby,

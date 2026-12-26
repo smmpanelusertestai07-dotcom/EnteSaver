@@ -11,9 +11,10 @@
 // motion.js are two ports of Godot's move_and_slide, and the single-precision touch test of a body pressed to a wall
 // tips one way in one and the other in the other now and then (a tick's 2.5 mm in the air, the speed into the wall
 // kept or cut; in a corner of the spawn room a stop or not, 6 mm): the design's "a phone and the room that part at an
-// edge meet again at the next correction". Jumping in that corner they part by up to a quarter metre (the "corner" run:
-// FighterMotion hangs on the walls there as Godot's own engine does and motion.js jumps free, a gap held under its
-// own bound until closed, in every run that comes into that corner: AtCorner). The prediction steps by the room's
+// edge meet again at the next correction". Pressed into corners all the time (the "corner" run) they part by up to
+// 3.5 cm, held under its own bound (CornerKnownMost), in every run that comes into that corner too: AtCorner. Both
+// jump free there: where Godot's own engine hangs on the walls FighterMotion makes the contact Godot's solver leaves
+// out (GodotCollision, FighterBodiesGoldenTests). The prediction steps by the room's
 // weapon numbers here (the file's "weapons", which the room steps by): where Core.Rules' Weapons (weapons.gd, which
 // the phone steps by: the HELLO's NUMBERS) has others, the test says so (TheRoomsWeaponNumbersAreTheGames), as the
 // room's must be the game's. Where the room's own weapons in the file's "plain" are its YOUR STATE's ("timed": the kit
@@ -35,7 +36,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
         const double PlaceMost = 0.001;     // m: motion_vectors.json's agreement (design MOVEMENT)
         const double SpeedMost = 0.01;      // m/s
         const double WallPlaceMost = 0.01;  // m: where a wall or a ceiling was touched (the file's head)
-        const double CornerKnownMost = 0.3; // m: the spawn room's corner, a gap of the two steps (the "corner" test)
+        const double CornerKnownMost = 0.07; // m: pressed into a corner, a gap of the two steps (the "corner" test)
         const double CornerX = -26.191, CornerZ = -2.559;   // the spawn room's corner: the "corner" run's crouch in it
         const double CornerNear = 0.1;      // m: feet this near it (flat) are in that corner (AtCorner)
 
@@ -70,16 +71,15 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(t.Reloading, Is.GreaterThan(20), t.ToString());
         }
 
-        /// "corner": the stick forward into the spawn room's corner, a jump every 100 ticks, a crouch in every 150. In the
-        /// open the step is the room's; pressed into that corner FighterMotion and the room's motion.js part by up to a
-        /// quarter metre (from a crouch at (-26.191, 0.0008, -2.559) the tick that stands and jumps: motion.js rises 0.127 m
-        /// off the floor with the speed into the walls cut and jumps free). Since the sp-body merge FighterMotion follows
-        /// Godot's own engine there: under .NET it hangs on the walls in the jump's tick as Godot's move_and_slide does
-        /// (FighterBodiesGoldenTests, Goldens/Body/body_corner.json), and the "move" run, which jumps in that corner too
-        /// (its tick 784), parts there as this one does. A gap of the two steps (the room's motion.js, in double
-        /// precision, slips off the walls where Godot's single-precision step does not), held under CornerKnownMost in
-        /// every run's pairs at that corner (AtCorner) until it is closed, when this run comes under WallPlaceMost with
-        /// the others.
+        /// "corner": the stick forward into the spawn room's corner, a jump every 104 ticks, a crouch in every 156. In the
+        /// open the step is the room's; pressed into a corner FighterMotion (single precision) and the room's motion.js
+        /// (double) meet one wall or the other a tick sooner or later and part by some centimetres, held under
+        /// CornerKnownMost. How many is the beat's doing, and any change of the way makes another beat: over twenty beats it
+        /// was 2.7 to 6.6 cm, at the run of 4.6 m/s that was before 2.2 to 6.8, and with the flat pallets as steps (the way
+        /// goes over one of them) over twenty-four beats 2.5 to 5.4. So the limit is what the beats gave, not what this one
+        /// gives.
+        /// From a crouch at (-26.191, 0.0008, -2.559) the tick that stands and jumps: both rise free, where Godot's own
+        /// move_and_slide hangs on the walls (FighterBodiesGoldenTests, Goldens/Body/body_corner.json).
         [Test]
         public void ACorneredPhoneIsTheRoomsStepInTheOpenAndPartsFromItInTheSpawnRoomsCorner()
         {
@@ -119,13 +119,13 @@ namespace WolfArena.Net.Protocol.Tests.Match
             {
                 MatchGunNumbers room = RoomNumbers(MatchVectors.Arr(rows[i])), game = p.NumbersOf(i);
                 if (room.MoveMult != game.MoveMult || room.FireMove != game.FireMove || room.Equip != game.Equip ||
-                    room.Interval != game.Interval || room.Reload != game.Reload || room.Mag != game.Mag ||
+                    room.Interval != game.Interval || room.Reload != game.Reload || room.ReloadShort != game.ReloadShort || room.Mag != game.Mag ||
                     room.Melee != game.Melee)
                     differ.Add(string.Format(CultureInfo.InvariantCulture,
-                        "{0}: the room's move {1} fire_move {2} equip {3} interval {4} reload {5} mag {6}; the game's " +
-                        "{7} {8} {9} {10} {11} {12}", MatchProtocol.WeaponIds[i], room.MoveMult, room.FireMove, room.Equip,
+                        "{0}: the room's move {1} fire_move {2} equip {3} interval {4} reload {5} mag {6} short {13}; the game's " +
+                        "{7} {8} {9} {10} {11} {12} {14}", MatchProtocol.WeaponIds[i], room.MoveMult, room.FireMove, room.Equip,
                         room.Interval, room.Reload, room.Mag, game.MoveMult, game.FireMove, game.Equip, game.Interval,
-                        game.Reload, game.Mag));
+                        game.Reload, game.Mag, room.ReloadShort, game.ReloadShort));
             }
             foreach (string d in differ) TestContext.WriteLine("the room's weapon numbers differ: " + d);
             // the fists and the AR, the kit every room has, are the same
@@ -141,6 +141,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Reload = MatchVectors.D(w[4]),
             Mag = (int)MatchVectors.L(w[5]),
             Melee = MatchVectors.L(w[6]) == 1,
+            ReloadShort = MatchVectors.D(w[7]),
         };
 
         sealed class Tally
@@ -265,6 +266,9 @@ namespace WolfArena.Net.Protocol.Tests.Match
                     t.Timed++;
                     int mag = after.Hand == MatchKit.Gun ? after.GunMag : after.Hand == MatchKit.Side ? after.SideMag : -1;
                     int reload = p.Reloading ? MatchQuant.Ms16(p.ReloadLeft) : 0;
+                    if (Math.Abs(p.Eye - after.EyeM) > 0.0016 && wrong.Count < 6)
+                        wrong.Add(string.Format(CultureInfo.InvariantCulture, "{0} pair {1} (tick {2}, acks {3}..{4}): the eye {5:F4} m up; the room's {6:F3}",
+                            name, k, MatchVectors.L(b[0]), ackA, ackB, p.Eye, after.EyeM));
                     if ((p.Hand != (byte)after.Hand || MatchQuant.Ms16(p.Cooldown) != MatchQuant.Ms16(after.CooldownS) ||
                          reload != MatchQuant.Ms16(after.ReloadS) || p.Mag != mag || p.Healing != after.Healing) &&
                         wrong.Count < 6)
@@ -339,6 +343,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 Revive = (ushort)L("revive"),
                 Partner = (byte)L("partner"),
                 Extra = (byte)L("extra"),
+                Eye = (ushort)(at.ContainsKey("eye") ? L("eye") : 0),
             };
             return MatchSelf.Of(in me, (uint)MatchVectors.L(s[0]));
         }

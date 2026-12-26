@@ -13,7 +13,8 @@ project.godot 2e3ed58 a37fd19
   (bg_color, show_image, image, stretch_mode 0 = Disabled; use_filter by default): App/Bootstrap.cs (its screen,
   the scene camera's clear colour) and Editor/BootSplashImport.cs. rendering/environment/defaults/
   default_clear_color: what every other scene's camera clears to (ProjectSetup.SceneClearColor,
-  Palette.ClearColor). run/main_scene (scenes/loading.tscn): the bootstrap hands over to Loading once a scene
+  Palette.ClearColor). Both colours are the pages' ink here, not Godot's near-blacks, so that the start shows no other colour before the
+  first page (ui3.txt, START). run/main_scene (scenes/loading.tscn): the bootstrap hands over to Loading once a scene
   flow is registered (Bootstrap.NextScene).
   Godot 4.7.2's defaults the file leaves as they are (a headless probe): display/window/energy_saving/
   keep_screen_on true -> Bootstrap.ScreenSleepTimeout (SleepTimeout.NeverSleep; the mobile lane's PhoneHost lets a
@@ -88,6 +89,8 @@ assets/fonts/title.ttf 19eeff1 571bf90
 assets/fonts/ui_bold.ttf 19eeff1 571bf90
 assets/fonts/ui_semibold.ttf 19eeff1 571bf90
 assets/audio/ar_shot.wav 19eeff1 571bf90
+  Since 23 Dec 2026 the shots, steps, bullet hits, explosion, punch_hit and match_ambience in Resources/Audio are the Unity
+  game's own (unity_only.txt): never copy these from assets/audio again. reload_mag, reload_shell and pump are not used there.
 assets/audio/bullet_whiz.wav 19eeff1 f49cdd9
 assets/audio/countdown_beep.wav 19eeff1 571bf90
 assets/audio/countdown_go.wav 19eeff1 571bf90
@@ -159,5 +162,5 @@ assets/props/weapon_pistol.glb 19eeff1 571bf90   sp-fixnow (R6-2, the duplicate 
 assets/props/weapon_sg.glb 19eeff1 571bf90   sp-fixnow (R6-2, the duplicate GLBs): this copy in Resources/Art/props went; the gun's one copy is Resources/Art/weapons/weapon_sg.glb (main's, 524c5cd: world.txt)
 assets/props/weapon_smg.glb 19eeff1 3154cff   sp-fixnow (R6-2, the duplicate GLBs): this copy in Resources/Art/props went; the gun's one copy is Resources/Art/weapons/weapon_smg.glb (main's, 524c5cd: world.txt)
 assets/props/weapon_sniper.glb 19eeff1 3154cff   sp-fixnow (R6-2, the duplicate GLBs): this copy in Resources/Art/props went; the gun's one copy is Resources/Art/weapons/weapon_sniper.glb (main's, 524c5cd: world.txt)
-assets/ui/boot_splash.png 19eeff1 ed20d82
+assets/ui/boot_splash.png 19eeff1 ed20d82   ui3 (26 Dec): the same sign, its ground now the pages' ink: no copy byte for byte any more
 # Godot tests ported: none (core's tests are its own; tests/server_unit.gd's _signing cases are the server lane's).

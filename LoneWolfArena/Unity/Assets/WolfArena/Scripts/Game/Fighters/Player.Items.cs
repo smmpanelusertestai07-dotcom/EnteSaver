@@ -44,6 +44,9 @@ namespace WolfArena.Game
             TakeItem("wall");
         }
 
+        /// <summary>There is no room for the shield wall that was asked for (the HUD's NO ROOM).</summary>
+        public event System.Action WallRefused;
+
         /// <summary>
         /// player.gd quick_wall(): a wall now (one charge) ahead along the aim (wall_distance()), the body to the
         /// crosshair and the toss; false when it could not (none left, eliminated, in the prep, knocked, reviving, no
@@ -59,7 +62,10 @@ namespace WolfArena.Game
                 CancelHeal();
             Vector3 f = AimForward();
             if (!DeployShield(new Vector3(f.x, 0f, f.z), (float)WallDistance()))
+            {
+                WallRefused?.Invoke();
                 return false;
+            }
             FaceAim();                      // (the toss goes where the wall stands, ahead along the aim)
             sinceAim = 0.0;
             PlayThrow();                    // the toss; the foam sets at once
@@ -88,6 +94,7 @@ namespace WolfArena.Game
             shotWait = -1.0;
             scopeHold = false;
             motion.Ads = false;
+            stay.Drop();
             motion.Sprinting = false;
             Play("ui_select", -10.0);
         }
@@ -97,6 +104,7 @@ namespace WolfArena.Game
         {
             ReadyItem = "";
             itemHeld = false;
+            EndStay();
             if (ghostRenderer != null)
                 ghostRenderer.enabled = false;
         }
@@ -117,6 +125,8 @@ namespace WolfArena.Game
                 Vector3 f = AimForward();
                 if (DeployShield(new Vector3(f.x, 0f, f.z), (float)WallDistance()))
                     PlayThrow();            // the toss; the foam sets at once
+                else
+                    WallRefused?.Invoke();
             }
             else if (item == "grenade")
             {

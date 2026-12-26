@@ -24,7 +24,7 @@ namespace WolfArena.UI.Tests
         {
             if (golden == null)
             {
-                golden = Golden.Obj(CanvasGolden.Load("Money", "paid_rooms.json"));
+                golden = OurLook.Coins(OurLook.Of(Golden.Obj(CanvasGolden.Load("Money", "paid_rooms.json"))));      // (in the game's own colours)
                 Assert.That((string)golden["pin"], Is.EqualTo(PIN), "paid_rooms.json is main " + PIN + "'s" + REGENERATE);
             }
             return golden;
@@ -157,7 +157,7 @@ namespace WolfArena.UI.Tests
                 string what = (paid ? "PAID CUSTOM" : "CUSTOM ROOM") + (on ? ", its list shown" : "");
                 RecordingCanvas rec = Canvas(CanvasGolden.V(c["size"]));
                 RoomsScreen.DrawKindTab(rec, paid, on);
-                (Vector2 center, float height, float glint) = AssertCalls(rec, c["calls"], what);
+                (Vector2 center, float height, float glint) = AssertCalls(rec, OurLook.Plates(Golden.List(c["calls"])), what);
                 Assert.That((center, height), Is.EqualTo(paid ? (new Vector2(32f, 28f), 34f) : (Vector2.zero, 0f)), what + ": the mark");
                 Assert.That(glint, Is.EqualTo(paid ? Glint(0.4) : 0f).Within(1e-4f), what + ": its glint");
             }
@@ -175,10 +175,24 @@ namespace WolfArena.UI.Tests
                 string what = "the ENTRY chip, " + fee + " coins, " + size + " a team, " + ((bool)c["paid"] ? "paid" : "not paid");
                 RecordingCanvas rec = Canvas(new Vector2(300f, 60f));
                 RoomsScreen.DrawPaidChip(rec, rec.Size, fee, size, (bool)c["paid"]);
-                (Vector2 center, float height, float glint) = AssertCalls(rec, c["calls"], what);
+                (Vector2 center, float height, float glint) = AssertCalls(rec, OurLook.Plates(Golden.List(c["calls"])), what);
                 Assert.That((center, height), Is.EqualTo((new Vector2(28f, 31f), 38f)), what + ": the mark");
                 Assert.That(glint, Is.EqualTo(Glint(0.0)).Within(1e-4f), what + ": its glint");
             }
+        }
+
+        /// On its host's page the ENTRY chip says AT START where a player's says PAID (not in Godot): nothing was taken from him yet.
+        [Test]
+        public void TheHostsEntryChipSaysWhenHisFeeIsTaken()
+        {
+            string Drawn(bool atStart)
+            {
+                var rec = new RecordingCanvas { Size = new Vector2(300f, 60f) };     // (words Godot never measured)
+                RoomsScreen.DrawPaidChip(rec, rec.Size, 20, 1, true, atStart);
+                return string.Join("|", rec.Calls.FindAll(c => c.Has("text")).ConvertAll(c => (string)c["text"]));
+            }
+            Assert.That(Drawn(false), Does.Contain("PAID").And.Not.Contain("AT START"));
+            Assert.That(Drawn(true), Does.Contain("AT START").And.Not.Contain("PAID"));
         }
 
         /// The mark itself, at rest and through its glint.

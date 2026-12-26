@@ -66,7 +66,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
         }
 
         /// The walls, a corner, a gap a lying body just fits, ramps, the ramps' edges (over which a lying body loses its lean, and the
-        /// room has its legs out of the ramp 26 and 38 cm further on in one tick: keepOut) and the own shield walls: nothing the
+        /// room has its legs out of the ramp 17 and 26 cm further on in one tick: keepOut) and the own shield walls: nothing the
         /// phone does not know, so it stands where the room has it.
         [Test]
         public void AtTheWallsThePhoneHasItsFighterWhereTheRoomHasIt(

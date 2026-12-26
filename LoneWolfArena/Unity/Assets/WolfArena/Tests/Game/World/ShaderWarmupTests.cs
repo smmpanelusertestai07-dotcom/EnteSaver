@@ -35,7 +35,7 @@ using static WolfArena.Game.Tests.World.WorldJson;
 
 namespace WolfArena.Game.Tests.World
 {
-    public class ShaderWarmupTests
+    public partial class ShaderWarmupTests
     {
         /// The SHA-256 of scripts/shader_warmup.gd at the pin 19eeff1 (its last commit 3226adb): a golden made from
         /// changed code fails here until the port follows it.
@@ -70,6 +70,7 @@ namespace WolfArena.Game.Tests.World
         float keepScale;
         Func<UniversalRenderPipelineAsset> keepPipeline;
         Func<RenderTextureDescriptor, int> keepGpu;
+        Func<bool> keepHasAGpu;
         GameObject sceneSunGo;
         Light sceneSun;
         ShaderWarmup warm;
@@ -92,6 +93,7 @@ namespace WolfArena.Game.Tests.World
             keepScale = GraphicsLevels.Scale3D;
             keepPipeline = GraphicsLevels.Pipeline;
             keepGpu = GraphicsLevels.GpuSamples;
+            keepHasAGpu = ShaderWarmup.HasAGpu;
             drawn.Clear();
             marks.Clear();
             now = 5000;
@@ -123,6 +125,8 @@ namespace WolfArena.Game.Tests.World
             ShaderWarmup.TicksMsec = keepTicks;
             ShaderWarmup.Mark = keepMark;
             ShaderWarmup.Render = keepRender;
+            ShaderWarmup.HasAGpu = keepHasAGpu;
+            ShaderWarmup.NothingIsMade();
             UnityEngine.Object.DestroyImmediate(sceneSunGo);
             RenderSettings.skybox = keepSkybox;
             RenderSettings.fog = keepFog;
@@ -391,6 +395,170 @@ namespace WolfArena.Game.Tests.World
             }
         }
 
+        // ---------------------------------------------------------------- each graphics level once in a run of the app
+
+        /// A run of the app on a phone (this Editor draws nothing), its settings at `graphics`; `run` with them.
+        void OnAPhone(int graphics, Action<GameState> run)
+        {
+            GameState game = AutoGraphicsTests.NewGame();
+            game.Settings["graphics"] = (long)graphics;
+            Services.Reset();
+            try
+            {
+                Services.Register(game);
+                ShaderWarmup.HasAGpu = () => true;
+                ShaderWarmup.NothingIsMade();
+                run(game);
+            }
+            finally
+            {
+                Services.Reset();
+            }
+        }
+
+        /// The frames of a page that waits for the level's programs (the match card, the lobby's plate), with the warm-up's own
+        /// Start, Update and LateUpdate: how many it waited (-1: more than 100).
+        int Wait(Action<int> eachFrame = null)
+        {
+            for (int frame = 0; frame <= 100; frame++)
+            {
+                if (ShaderWarmup.Prepare())
+                    return frame;
+                warm = ShaderWarmup.Running;
+                if (warm.Stage == null)
+                    warm.Ready();
+                else
+                    warm.Process();
+                if (warm != null)
+                    warm.Draw();
+                eachFrame?.Invoke(frame);
+            }
+            return -1;
+        }
+
+        /// The app starts with MEDIUM saved and makes its programs; then other levels are picked: each finds its own made before
+        /// the next match, and none is made twice. The materials that keep the shaders loaded are kept once, whatever the levels.
+        [Test]
+        public void EachLevelsProgramsAreMadeOnceBeforeTheMatchThatNeedsThem()
+        {
+            OnAPhone(1, game =>
+            {
+                RunFrames();                                            // the app's start
+                Assert.That(ShaderWarmup.IsPrepared(), Is.True, "MEDIUM, the level saved");
+                int kept = ShaderWarmup.Kept.Count;
+                var had = new HashSet<int> { 1 };
+                foreach (int level in new[] { 1, 2, 1, 2, 3, 0, 3 })
+                {
+                    bool first = had.Add(level);
+                    drawn.Clear();
+                    game.Settings["graphics"] = (long)level;
+                    Assert.That(ShaderWarmup.IsPrepared(), Is.EqualTo(!first), "level " + level);
+                    Assert.That(ShaderWarmup.IsMissing(), Is.EqualTo(first), "level " + level);
+                    int waited = Wait(_ => Assert.That(QualitySettings.GetQualityLevel(), Is.EqualTo(level), "drawn at its own level"));
+                    Assert.That(waited, Is.EqualTo(first ? 3 * ShaderWarmup.FRAMES + 1 : 0), "level " + level + ": the frames the card waits");
+                    Assert.That(drawn.Count, Is.EqualTo(first ? 3 * ShaderWarmup.FRAMES : 0), "level " + level);
+                    Assert.That(ShaderWarmup.Running == null, Is.True);
+                    Assert.That(ShaderWarmup.Kept.Count, Is.EqualTo(kept), "nothing kept twice");
+                }
+            });
+        }
+
+        /// EXTREME on a phone that does not hold it is HIGH: the same programs, so nothing is made twice.
+        [Test]
+        public void ExtremeNeedsNoProgramsOfItsOwnWhereItIsDrawnAsHigh()
+        {
+            ThisPhone.Mobile = () => true;
+            ThisPhone.MemoryMb = () => 3700;
+            ThisPhone.Gpu = () => "Mali-G57 MC2";
+            try
+            {
+                OnAPhone(2, game =>
+                {
+                    RunFrames();
+                    game.Settings["graphics"] = 3L;
+                    Assert.That((ShaderWarmup.LevelNow(), ShaderWarmup.IsMissing(), ShaderWarmup.IsPrepared()), Is.EqualTo((2, false, true)));
+                    ThisPhone.MemoryMb = () => 7400;
+                    ThisPhone.Gpu = () => "Adreno (TM) 740";
+                    Assert.That((ShaderWarmup.LevelNow(), ShaderWarmup.IsMissing()), Is.EqualTo((3, true)), "a phone that holds it");
+                });
+            }
+            finally
+            {
+                ThisPhone.AskTheDevice();
+            }
+        }
+
+        /// A level picked while another's programs are made: never two warm-ups at once, and the new one gets its own after it.
+        [Test]
+        public void ALevelPickedMeanwhileGetsItsOwnAfterwards()
+        {
+            OnAPhone(1, game =>
+            {
+                var warmUps = new HashSet<int>();
+                int waited = Wait(frame =>
+                {
+                    if (ShaderWarmup.Running != null)
+                        warmUps.Add(ShaderWarmup.Running.GetInstanceID());
+                    if (frame < 5)
+                        Assert.That(ShaderWarmup.IsMissing(), Is.False, "MEDIUM is on its way");
+                    if (frame == 5)
+                    {
+                        game.Settings["graphics"] = 2L;
+                        Assert.That(ShaderWarmup.IsMissing(), Is.True, "HIGH is not");
+                    }
+                });
+                Assert.That(waited, Is.EqualTo(2 * (3 * ShaderWarmup.FRAMES + 1)), "HIGH's own after MEDIUM's");
+                Assert.That(warmUps.Count, Is.EqualTo(2), "one after the other");
+                Assert.That(ShaderWarmup.IsPrepared(), Is.True, "HIGH");
+                game.Settings["graphics"] = 1L;
+                Assert.That(ShaderWarmup.IsPrepared(), Is.False, "MEDIUM's last draws were HIGH's");
+            });
+        }
+
+        /// A level that cannot be prepared (its stage cannot be built, its draws report errors) is not tried before every match:
+        /// the player would wait each time for nothing.
+        [Test]
+        public void ALevelThatCannotBePreparedIsTriedOnce()
+        {
+            OnAPhone(1, game =>
+            {
+                ShaderWarmup.TicksMsec = () => throw new InvalidOperationException("ShaderWarmupTests: no clock");
+                LogAssert.Expect(LogType.Error, new Regex("^WolfArena: the shader warm-up could not build its stage.*no clock"));
+                Assert.That(Wait(), Is.EqualTo(1));
+                Assert.That(Wait(), Is.EqualTo(0), "not again");
+                ShaderWarmup.TicksMsec = () => now;
+                game.Settings["graphics"] = 2L;
+                ShaderWarmup.Render = (cam, rt) =>
+                {
+                    Record(cam, rt);
+                    if (drawn.Count == 1)
+                        Debug.LogError("ShaderWarmupTests: the first draw");
+                };
+                LogAssert.Expect(LogType.Error, "ShaderWarmupTests: the first draw");
+                Assert.That(Wait(), Is.EqualTo(3 * ShaderWarmup.FRAMES + 1));
+                Assert.That(marks.Single(), Does.StartWith("shader warm-up DID NOT WORK"));
+                Assert.That(Wait(), Is.EqualTo(0), "not again");
+            });
+        }
+
+        /// Without a GPU (an automated run with -nographics) there is nothing to make and nothing to wait for. A match that is
+        /// drawn at a level makes its programs itself: there is no warm-up for it afterwards.
+        [Test]
+        public void NothingIsMadeWithoutAGpuNorAfterAMatchAtThatLevel()
+        {
+            OnAPhone(1, game =>
+            {
+                ShaderWarmup.HasAGpu = () => false;
+                Assert.That((ShaderWarmup.Prepare(), ShaderWarmup.IsPrepared(), ShaderWarmup.IsMissing()), Is.EqualTo((true, true, false)));
+                Assert.That(ShaderWarmup.Running == null, Is.True);
+                ShaderWarmup.HasAGpu = () => true;
+                Assert.That((ShaderWarmup.IsPrepared(), ShaderWarmup.IsMissing()), Is.EqualTo((false, true)));
+                ShaderWarmup.Made(1);                                   // (ArenaSetup.Apply)
+                Assert.That((ShaderWarmup.Prepare(), ShaderWarmup.IsMissing()), Is.EqualTo((true, false)));
+                Assert.That(ShaderWarmup.Running == null, Is.True);
+            });
+        }
+
         // ---------------------------------------------------------------- a draw that failed
 
         /// Unity reports a draw that failed as an error in the log and throws nothing (the phone test of 22 Dec: 24 error lines,
@@ -564,6 +732,7 @@ namespace WolfArena.Game.Tests.World
         [Test]
         public void Finish_KeepsWhatGodotKeeps()
         {
+            using IDisposable row = GodotRow.Use();
             Dictionary<string, object> kg = Obj(Golden["kept"]);
             var meshes = new List<Mesh>();
             var materials = new List<Material>();
@@ -619,6 +788,7 @@ namespace WolfArena.Game.Tests.World
         [Test]
         public void Finish_AtOnce()
         {
+            using IDisposable row = GodotRow.Use();
             warm = ShaderWarmup.Create();
             warm.Ready();
             ShaderWarmup w = warm;

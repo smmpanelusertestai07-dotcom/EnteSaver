@@ -5,7 +5,7 @@
 #   bash Tools/test_ci_unity_free.sh
 #
 # It checks that every step runs once, in order, with its command (dotnet_test.sh as itself, the tool tests with
-# bash); that a step that fails fails the run (exit 1) while the steps after it still run, and the end names
+# bash or python3); that a step that fails fails the run (exit 1) while the steps after it still run, and the end names
 # every failed step with its exit code; that steps named on the command line run alone and in that order, and an
 # unknown name runs nothing (exit 2); and that a step that hangs is stopped after CI_STEP_TIMEOUT_S and named.
 set -uo pipefail
@@ -13,12 +13,13 @@ here="$(cd "$(dirname "$0")" && pwd -P)"
 T="$(mktemp -d)" || { echo "test_ci_unity_free: no temporary folder (mktemp failed)"; exit 3; }
 [ -n "$T" ] && [ -d "$T" ] || { echo "test_ci_unity_free: no temporary folder (mktemp failed)"; exit 3; }
 trap 'rm -rf -- "${T:?}"' EXIT
-mkdir "${T:?}/Tools"
-cp "$here/ci_unity_free.sh" "${T:?}/Tools/"
+TOOLS="${T:?}/Unity/Tools"     # (as in the repository: one step's test stands beside Unity/, in tools/rename/)
+mkdir -p "$TOOLS" "${T:?}/tools/rename"
+cp "$here/ci_unity_free.sh" "$TOOLS/"
 # Each stand-in writes "<its name> <its arguments>" to $T/ran.txt, then fails with FAIL_<name> when that is set,
 # or sleeps when HANG_<name> is.
-for name in dotnet_test test_dotnet_test test_fastcheck test_uwrun test_build_apk_args test_ci_unity_free; do
-  cat > "${T:?}/Tools/$name.sh" <<EOF
+for name in dotnet_test test_dotnet_test test_fastcheck test_uwrun test_build_apk_args test_legal_texts test_ci_unity_free; do
+  cat > "$TOOLS/$name.sh" <<EOF
 #!/usr/bin/env bash
 echo "$name \$*" >> "$T/ran.txt"
 hang="\${HANG_$name:-}"
@@ -26,8 +27,9 @@ hang="\${HANG_$name:-}"
 exit "\${FAIL_$name:-0}"
 EOF
 done
-chmod +x "${T:?}/Tools/dotnet_test.sh"     # (the others are run with bash, as ci_unity_free.sh runs them)
-echo "open('$T/ran.txt', 'a').write('test_uwarm \\n')" > "${T:?}/Tools/test_uwarm.py"   # (the one in Python)
+chmod +x "$TOOLS/dotnet_test.sh"     # (the others are run with bash, as ci_unity_free.sh runs them)
+echo "open('$T/ran.txt', 'a').write('test_uwarm \\n')" > "$TOOLS/test_uwarm.py"                  # (the two in Python)
+echo "open('$T/ran.txt', 'a').write('test_rename \\n')" > "${T:?}/tools/rename/test_rename.py"
 FAILS=0
 ok() { echo "ok: $1"; }
 bad() { echo "FAILED: $1"; FAILS=$((FAILS + 1)); }
@@ -39,7 +41,7 @@ run() {  # <expected exit> <name> [env assignments...] -- [arguments...]: runs t
   shift
   rm -f "${T:?}/ran.txt"
   touch "${T:?}/ran.txt"
-  env "${envs[@]}" bash "${T:?}/Tools/ci_unity_free.sh" "$@" > "${T:?}/out.txt" 2>&1
+  env "${envs[@]}" bash "$TOOLS/ci_unity_free.sh" "$@" > "${T:?}/out.txt" 2>&1
   rc=$?
   if [ "$rc" = "$want" ]; then ok "$name (exit $rc)"; else bad "$name (exit $rc, wanted $want)"; sed 's/^/    /' "${T:?}/out.txt"; fi
 }
@@ -52,11 +54,11 @@ said() {  # <name> <text>
 said_not() {  # <name> <text>
   if grep -qF -- "$2" "${T:?}/out.txt"; then bad "$1 ('$2' said)"; else ok "$1"; fi
 }
-ALL="$(printf '%s\n' "dotnet_test " "test_dotnet_test " "test_fastcheck " "test_uwrun " "test_uwarm " "test_build_apk_args " "test_ci_unity_free ")"
+ALL="$(printf '%s\n' "dotnet_test " "test_dotnet_test " "test_fastcheck " "test_uwrun " "test_uwarm " "test_build_apk_args " "test_legal_texts " "test_rename " "test_ci_unity_free ")"
 
 run 0 "every step passes: the run passes" --
 ran_is "  ... each step ran once, in order" "$ALL"
-said "  ... and says so" "ci_unity_free: OK: 7 step(s) passed: dotnet_test test_dotnet_test test_fastcheck test_uwrun test_uwarm test_build_apk_args test_ci_unity_free"
+said "  ... and says so" "ci_unity_free: OK: 9 step(s) passed: dotnet_test test_dotnet_test test_fastcheck test_uwrun test_uwarm test_build_apk_args test_legal_texts test_rename test_ci_unity_free"
 said "  ... naming each step's command" "ci_unity_free: test_uwrun: bash test_uwrun.sh"
 
 run 1 "a failed step fails the run" FAIL_test_dotnet_test=1 --
@@ -79,7 +81,7 @@ ran_is "  ... (nothing ran)" ""
 
 run 2 "an unknown step name runs nothing" -- dotnet_test no_such_step
 ran_is "  ... not even the known ones" ""
-said "  ... and lists the steps" "no step 'no_such_step' (the steps: dotnet_test test_dotnet_test test_fastcheck test_uwrun test_uwarm test_build_apk_args test_ci_unity_free)"
+said "  ... and lists the steps" "no step 'no_such_step' (the steps: dotnet_test test_dotnet_test test_fastcheck test_uwrun test_uwarm test_build_apk_args test_legal_texts test_rename test_ci_unity_free)"
 
 run 2 "a CI_STEP_TIMEOUT_S that is not a number of seconds runs nothing" CI_STEP_TIMEOUT_S=soon --
 ran_is "  ... (nothing ran)" ""

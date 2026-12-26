@@ -1,0 +1,275 @@
+diff --git a/LoneWolfArena/Unity/Assets/WolfArena/Scripts/Core.Rules/ArenaLookRules.cs b/LoneWolfArena/Unity/Assets/WolfArena/Scripts/Core.Rules/ArenaLookRules.cs
+index 8697803..47ae0db 100644
+--- a/LoneWolfArena/Unity/Assets/WolfArena/Scripts/Core.Rules/ArenaLookRules.cs
++++ b/LoneWolfArena/Unity/Assets/WolfArena/Scripts/Core.Rules/ArenaLookRules.cs
+@@ -33,16 +33,16 @@ namespace WolfArena.Core.Rules
+         /// <summary>The graphics levels: LOW 0, MEDIUM 1, HIGH 2, EXTREME 3.</summary>
+         public const int LEVELS = 4;
+ 
+-        static readonly float[] SCALE_3D = { 0.7f, 0.85f, 1f, 1f };
++        static readonly float[] SCALE_3D = { 0.84f, 0.85f, 1f, 1f };
+ 
+         /// <summary>clampi(g, 0, 3).</summary>
+         public static int Level(long graphics) => (int)Math.Max(0L, Math.Min(graphics, LEVELS - 1));
+ 
+-        /// <summary>vp.scaling_3d_scale = [0.7, 0.85, 1.0, 1.0][clampi(g, 0, 3)].</summary>
++        /// <summary>vp.scaling_3d_scale = [0.7, 0.85, 1.0, 1.0][clampi(g, 0, 3)]; LOW's is the game's own (Tools/ported_from/world.txt).</summary>
+         public static float Scale3D(int g) => SCALE_3D[Level(g)];
+ 
+         // Unity's own (Tools/ported_from/world.txt): the most lines a level draws its 3D picture with.
+-        static readonly int[] LINES = { 540, 720, 900, 1080 };
++        static readonly int[] LINES = { 600, 720, 900, 1080 };
+ 
+         /// <summary>The most lines (pixels along the screen's short side) of a level's 3D picture in a match.</summary>
+         public static int Lines(int g) => LINES[Level(g)];
+@@ -51,8 +51,9 @@ namespace WolfArena.Core.Rules
+         /// more than its Lines. A share alone let one level draw four times the pixels on one phone than on another.</summary>
+         public static float Scale3D(int g, int shortSide) => PictureSize.Scale(Scale3D(g), Lines(g), shortSide);
+ 
+-        /// <summary>vp.msaa_3d = MSAA_2X if g >= 2 else MSAA_DISABLED: the samples, 1 for none.</summary>
+-        public static int Msaa(int g) => Level(g) >= 2 ? 2 : 1;
++        /// <summary>vp.msaa_3d = MSAA_2X if g >= 2 else MSAA_DISABLED: the samples, 1 for none; MEDIUM has them too here
++        /// (Tools/ported_from/world.txt).</summary>
++        public static int Msaa(int g) => Level(g) >= 1 ? 2 : 1;
+ 
+         /// <summary>sun.shadow_enabled = g >= 1.</summary>
+         public static bool SunShadow(int g) => Level(g) >= 1;
+diff --git a/LoneWolfArena/Unity/Assets/WolfArena/Scripts/Editor/ProjectSetup.cs b/LoneWolfArena/Unity/Assets/WolfArena/Scripts/Editor/ProjectSetup.cs
+index 752d425..4cd58af 100644
+--- a/LoneWolfArena/Unity/Assets/WolfArena/Scripts/Editor/ProjectSetup.cs
++++ b/LoneWolfArena/Unity/Assets/WolfArena/Scripts/Editor/ProjectSetup.cs
+@@ -306,7 +306,7 @@ namespace WolfArena.EditorTools
+             return new (string, object)[]
+             {
+                 ("m_SupportsHDR", false),
+-                ("m_MSAA", i >= 2 ? 2 : 1),
++                ("m_MSAA", i >= 1 ? 2 : 1),
+                 ("m_RenderScale", i == 0 ? 0.8f : 1f),
+                 ("m_UpscalingFilter", (int)UpscalingFilterSelection.Linear),
+                 ("m_MainLightShadowsSupported", shadows),
+diff --git a/LoneWolfArena/Unity/Assets/WolfArena/Settings/URP/WolfArena_MEDIUM.asset b/LoneWolfArena/Unity/Assets/WolfArena/Settings/URP/WolfArena_MEDIUM.asset
+index e25be9c..877a667 100644
+--- a/LoneWolfArena/Unity/Assets/WolfArena/Settings/URP/WolfArena_MEDIUM.asset
++++ b/LoneWolfArena/Unity/Assets/WolfArena/Settings/URP/WolfArena_MEDIUM.asset
+@@ -25,7 +25,7 @@ MonoBehaviour:
+   m_SupportsTerrainHoles: 1
+   m_SupportsHDR: 0
+   m_HDRColorBufferPrecision: 0
+-  m_MSAA: 1
++  m_MSAA: 2
+   m_RenderScale: 1
+   m_UpscalingFilter: 1
+   m_FsrOverrideSharpness: 0
+diff --git a/LoneWolfArena/Unity/Assets/WolfArena/Tests/App/LobbySceneTests.cs b/LoneWolfArena/Unity/Assets/WolfArena/Tests/App/LobbySceneTests.cs
+index 4462ad8..9d88868 100644
+--- a/LoneWolfArena/Unity/Assets/WolfArena/Tests/App/LobbySceneTests.cs
++++ b/LoneWolfArena/Unity/Assets/WolfArena/Tests/App/LobbySceneTests.cs
+@@ -183,7 +183,7 @@ namespace WolfArena.App.Tests
+         [UnityTest]
+         public IEnumerator TheStageHasItsOwnAntiAliasingAndAMatchHasTheLevelsOwnAfterIt([Values] bool gpuHasTwo)
+         {
+-            int[] match = { 1, 1, 2, 2 }, lobby = { 1, 2, 2, 4 };
++            int[] match = { 1, 2, 2, 2 }, lobby = { 1, 2, 2, 4 };
+             int two = gpuHasTwo ? 2 : 4;
+             int before = QualitySettings.GetQualityLevel();
+             Func<RenderTextureDescriptor, int> gpu = Game.World.GraphicsLevels.GpuSamples;
+diff --git a/LoneWolfArena/Unity/Assets/WolfArena/Tests/App/MatchSetupTests.cs b/LoneWolfArena/Unity/Assets/WolfArena/Tests/App/MatchSetupTests.cs
+index 0673779..1be4814 100644
+--- a/LoneWolfArena/Unity/Assets/WolfArena/Tests/App/MatchSetupTests.cs
++++ b/LoneWolfArena/Unity/Assets/WolfArena/Tests/App/MatchSetupTests.cs
+@@ -254,7 +254,7 @@ namespace WolfArena.App.Tests
+                     governor.Process(0.05, (int)ArenaPhase.Fight, 60, 60.0);
+                 Assert.That(GraphicsLevels.Scale3D, Is.LessThan(1f));
+                 Assert.That(DrawnMsaa(), Is.EqualTo(two), "HIGH, the 3D view smaller on a slow phone");
+-                foreach ((long level, int want) in new[] { (0L, 1), (3L, two), (1L, 1), (2L, two) })
++                foreach ((long level, int want) in new[] { (0L, 1), (3L, two), (1L, two), (2L, two) })
+                 {
+                     game.Settings["graphics"] = level;
+                     game.EmitSettingsChanged();
+diff --git a/LoneWolfArena/Unity/Assets/WolfArena/Tests/Core.Rules/ArenaLookRulesTests.cs b/LoneWolfArena/Unity/Assets/WolfArena/Tests/Core.Rules/ArenaLookRulesTests.cs
+index 7f72723..f824c25 100644
+--- a/LoneWolfArena/Unity/Assets/WolfArena/Tests/Core.Rules/ArenaLookRulesTests.cs
++++ b/LoneWolfArena/Unity/Assets/WolfArena/Tests/Core.Rules/ArenaLookRulesTests.cs
+@@ -22,13 +22,13 @@ namespace WolfArena.Core.Rules.Tests
+         public void EachLevelDrawsWhatApplyGraphicsGivesIt()
+         {
+             Assert.That(ArenaLookRules.LEVELS, Is.EqualTo(4));
+-            float[] scale = { 0.7f, 0.85f, 1f, 1f };
+-            int[] msaa = { 1, 1, 2, 2 };
++            float[] scale = { 0.84f, 0.85f, 1f, 1f };
++            int[] msaa = { 1, 2, 2, 2 };
+             int[] atlas = { 2048, 2048, 2048, 4096 };
+             for (int g = 0; g < ArenaLookRules.LEVELS; g++)
+             {
+                 Assert.That(ArenaLookRules.Scale3D(g), Is.EqualTo(scale[g]), "scaling_3d_scale, level " + g);
+-                Assert.That(ArenaLookRules.Msaa(g), Is.EqualTo(msaa[g]), "msaa_3d 2x from HIGH up, level " + g);
++                Assert.That(ArenaLookRules.Msaa(g), Is.EqualTo(msaa[g]), "msaa_3d 2x from MEDIUM up, level " + g);
+                 Assert.That(ArenaLookRules.SunShadow(g), Is.EqualTo(g >= 1), "the sun's shadow from MEDIUM up, level " + g);
+                 Assert.That(ArenaLookRules.ShadowAtlas(g), Is.EqualTo(atlas[g]), "the shadow atlas, level " + g);
+                 Assert.That(ArenaLookRules.SunSoftFilter(g),
+@@ -41,15 +41,15 @@ namespace WolfArena.Core.Rules.Tests
+ 
+         /// <summary>Unity's own (Tools/ported_from/world.txt): a share of the screen, and never more than the level's lines.
+         /// Two phones whose screens differ only in their pixels draw the same picture; a small screen is as before.</summary>
+-        [TestCase(1080, new[] { 540f / 1080f, 720f / 1080f, 900f / 1080f, 1f }, new[] { 540, 720, 900, 1080 })]
+-        [TestCase(1440, new[] { 540f / 1440f, 720f / 1440f, 900f / 1440f, 1080f / 1440f }, new[] { 540, 720, 900, 1080 })]
+-        [TestCase(720, new[] { 0.7f, 0.85f, 1f, 1f }, new[] { 504, 612, 720, 720 })]
+-        [TestCase(480, new[] { 0.7f, 0.85f, 1f, 1f }, new[] { 336, 408, 480, 480 })]
+-        [TestCase(0, new[] { 0.7f, 0.85f, 1f, 1f }, new[] { 0, 0, 0, 0 })]         // (the screen is not known: the share alone)
+-        public void ALevelDrawsNoMoreLinesThanItsOwn(int shortSide, float[] scale, int[] lines)
++        [TestCase(1080, new[] { 600f / 1080f, 720f / 1080f, 900f / 1080f, 1f }, new[] { 600f, 720f, 900f, 1080f })]
++        [TestCase(1440, new[] { 600f / 1440f, 720f / 1440f, 900f / 1440f, 1080f / 1440f }, new[] { 600f, 720f, 900f, 1080f })]
++        [TestCase(720, new[] { 600f / 720f, 0.85f, 1f, 1f }, new[] { 600f, 612f, 720f, 720f })]
++        [TestCase(480, new[] { 0.84f, 0.85f, 1f, 1f }, new[] { 403.2f, 408f, 480f, 480f })]
++        [TestCase(0, new[] { 0.84f, 0.85f, 1f, 1f }, new[] { 0f, 0f, 0f, 0f })]    // (the screen is not known: the share alone)
++        public void ALevelDrawsNoMoreLinesThanItsOwn(int shortSide, float[] scale, float[] lines)
+         {
+             Assert.That(new[] { ArenaLookRules.Lines(0), ArenaLookRules.Lines(1), ArenaLookRules.Lines(2), ArenaLookRules.Lines(3) },
+-                Is.EqualTo(new[] { 540, 720, 900, 1080 }));
++                Is.EqualTo(new[] { 600, 720, 900, 1080 }));
+             for (int g = 0; g < ArenaLookRules.LEVELS; g++)
+             {
+                 float got = ArenaLookRules.Scale3D(g, shortSide);
+@@ -64,8 +64,9 @@ namespace WolfArena.Core.Rules.Tests
+         [TestCase(1.0, 1080, 648)]                     // EXTREME on a 1080 screen
+         [TestCase(900.0 / 1080.0, 1080, 540)]          // HIGH
+         [TestCase(720.0 / 1080.0, 1080, 432)]          // MEDIUM
+-        [TestCase(540.0 / 1080.0, 1080, 405)]          // LOW: 0.6 of it would be 324; five steps of 27 leave 405
+-        [TestCase(0.7, 720, 403.2)]                    // LOW on a 720 screen: 302; four steps of 25.2
++        [TestCase(600.0 / 1080.0, 1080, 420)]          // LOW: 0.6 of it would be 360; six steps of 30 leave 420
++        [TestCase(600.0 / 720.0, 720, 420)]            // LOW on a 720 screen: the same lines
++        [TestCase(0.7, 720, 403.2)]                    // (a share of 0.7: 302; four steps of 25.2)
+         [TestCase(1.0, 720, 432)]
+         [TestCase(0.7, 480, 336)]                      // a level of fewer than 400 lines stays as it is
+         public void ASlowPhoneDrawsNoFewerThanFourHundredLines(double own, int shortSide, double lines)
+@@ -109,10 +110,10 @@ namespace WolfArena.Core.Rules.Tests
+         public void ALevelOutOfRangeIsClamped()
+         {
+             Assert.That(ArenaLookRules.Level(-1), Is.EqualTo(0));
+-            Assert.That(ArenaLookRules.Scale3D(-2, 1080), Is.EqualTo(0.5f), "LOW's");
++            Assert.That(ArenaLookRules.Scale3D(-2, 1080), Is.EqualTo(600f / 1080f), "LOW's");
+             Assert.That(ArenaLookRules.Lines(9), Is.EqualTo(1080), "EXTREME's");
+             Assert.That(ArenaLookRules.Level(12), Is.EqualTo(3));
+-            Assert.That(ArenaLookRules.Scale3D(-2), Is.EqualTo(0.7f), "LOW's scale");
++            Assert.That(ArenaLookRules.Scale3D(-2), Is.EqualTo(0.84f), "LOW's scale");
+             Assert.That(ArenaLookRules.ShadowAtlas(8), Is.EqualTo(4096), "EXTREME's atlas");
+             Assert.That(ArenaLookRules.SunSoftFilter(8), Is.EqualTo(ArenaLookRules.SoftFilter.SoftMedium));
+         }
+diff --git a/LoneWolfArena/Unity/Assets/WolfArena/Tests/Core.Rules/PhoneHoldsTests.cs b/LoneWolfArena/Unity/Assets/WolfArena/Tests/Core.Rules/PhoneHoldsTests.cs
+index 40c99e2..b948774 100644
+--- a/LoneWolfArena/Unity/Assets/WolfArena/Tests/Core.Rules/PhoneHoldsTests.cs
++++ b/LoneWolfArena/Unity/Assets/WolfArena/Tests/Core.Rules/PhoneHoldsTests.cs
+@@ -37,8 +37,8 @@ namespace WolfArena.Core.Rules.Tests
+         /// Which level is drawn for each of the four picked, and with how many samples a pixel, by the highest one the phone holds.
+         [TestCase(0, new[] { 0, 1, 2, 2 }, new[] { 1, 1, 1, 1 })]
+         [TestCase(1, new[] { 0, 1, 2, 2 }, new[] { 1, 1, 1, 1 })]          // sold with 4 GB: HIGH without its smooth edges
+-        [TestCase(2, new[] { 0, 1, 2, 2 }, new[] { 1, 1, 2, 2 })]          // HIGH is held: whole; EXTREME is drawn as HIGH
+-        [TestCase(3, new[] { 0, 1, 2, 3 }, new[] { 1, 1, 2, 2 })]
++        [TestCase(2, new[] { 0, 1, 2, 2 }, new[] { 1, 2, 2, 2 })]          // HIGH is held: whole; EXTREME is drawn as HIGH
++        [TestCase(3, new[] { 0, 1, 2, 3 }, new[] { 1, 2, 2, 2 })]
+         public void WhatIsDrawnForALevel(int most, int[] draws, int[] samples)
+         {
+             for (int level = 0; level < 4; level++)
+diff --git a/LoneWolfArena/Unity/Assets/WolfArena/Tests/Game/World/GlowPassTests.cs b/LoneWolfArena/Unity/Assets/WolfArena/Tests/Game/World/GlowPassTests.cs
+index e83baba..2468527 100644
+--- a/LoneWolfArena/Unity/Assets/WolfArena/Tests/Game/World/GlowPassTests.cs
++++ b/LoneWolfArena/Unity/Assets/WolfArena/Tests/Game/World/GlowPassTests.cs
+@@ -203,7 +203,7 @@ namespace WolfArena.Game.Tests.World
+         }
+ 
+         /// <summary>On Vulkan a GPU program is made for a target's formats and samples: the warm-up's texture has those of the
+-        /// match's view at the level the match plays on (2 samples from HIGH up, 4 on a chip that has no 2), or the first shot
++        /// match's view at the level the match plays on (2 samples from MEDIUM up, 4 on a chip that has no 2), or the first shot
+         /// makes its programs again, in the fight.</summary>
+         [Test]
+         public void TheEffectsWarmUpsTextureHasTheMatchsFormatsAndSamples([Values(0, 1, 2, 3)] int level, [Values(2, 4)] int fewest)
+@@ -217,7 +217,7 @@ namespace WolfArena.Game.Tests.World
+                 MapLook.Apply();
+                 MapLook.SetLevel(level);                // (ArenaSetup.Begin: before the warm-up)
+                 RenderTextureDescriptor view = GraphicsLevels.ViewTarget(64, 64, ArenaLookRules.Msaa(level));
+-                Assert.That(view.msaaSamples, Is.EqualTo(level < 2 ? 1 : fewest), "the match's view");
++                Assert.That(view.msaaSamples, Is.EqualTo(level < 1 ? 1 : fewest), "the match's view");
+                 Effects.WarmUp(ctx.transform);
+                 RenderTexture warm = Made(effects.GetComponentInChildren<Camera>().targetTexture);
+                 Assert.That(warm.antiAliasing, Is.EqualTo(view.msaaSamples), "samples");
+diff --git a/LoneWolfArena/Unity/Assets/WolfArena/Tests/Game/World/PerfGovernorTests.cs b/LoneWolfArena/Unity/Assets/WolfArena/Tests/Game/World/PerfGovernorTests.cs
+index fa11bd1..f87c58d 100644
+--- a/LoneWolfArena/Unity/Assets/WolfArena/Tests/Game/World/PerfGovernorTests.cs
++++ b/LoneWolfArena/Unity/Assets/WolfArena/Tests/Game/World/PerfGovernorTests.cs
+@@ -135,9 +135,9 @@ namespace WolfArena.Game.Tests.World
+         /// Unity's own (ported_from/world.txt): the governor's steps and its floor are shares of the level's own scale, so every
+         /// level goes down by the same steps on every screen, eight to 0.6 of its own size, or as many as leave it 400 lines
+         /// (every one a whole step: a bit of one would help too little and be taken back). And back up again.
+-        [TestCase(1080, new[] { 1.0, 900.0 / 1080.0, 720.0 / 1080.0, 0.5 }, new[] { 648, 540, 432, 405 }, new[] { 8, 8, 8, 5 })]
+-        [TestCase(1440, new[] { 0.75, 0.625, 0.5, 0.375 }, new[] { 648, 540, 432, 405 }, new[] { 8, 8, 8, 5 })]
+-        [TestCase(720, new[] { 1.0, 1.0, 0.85, 0.7 }, new[] { 432, 432, 428, 403 }, new[] { 8, 8, 6, 4 })]
++        [TestCase(1080, new[] { 1.0, 900.0 / 1080.0, 720.0 / 1080.0, 600.0 / 1080.0 }, new[] { 648, 540, 432, 420 }, new[] { 8, 8, 8, 6 })]
++        [TestCase(1440, new[] { 0.75, 0.625, 0.5, 600.0 / 1440.0 }, new[] { 648, 540, 432, 420 }, new[] { 8, 8, 8, 6 })]
++        [TestCase(720, new[] { 1.0, 1.0, 0.85, 600.0 / 720.0 }, new[] { 432, 432, 428, 420 }, new[] { 8, 8, 6, 6 })]
+         public void ASlowPhoneGoesDownByTheSameStepsWhateverTheScreen(int shortSide, double[] own, int[] lines, int[] steps)
+         {
+             GraphicsLevels.ShortSide = () => shortSide;
+diff --git a/LoneWolfArena/Unity/Assets/WolfArena/Tests/Game/World/PhoneSamplesTests.cs b/LoneWolfArena/Unity/Assets/WolfArena/Tests/Game/World/PhoneSamplesTests.cs
+index 73b175b..fabe1a6 100644
+--- a/LoneWolfArena/Unity/Assets/WolfArena/Tests/Game/World/PhoneSamplesTests.cs
++++ b/LoneWolfArena/Unity/Assets/WolfArena/Tests/Game/World/PhoneSamplesTests.cs
+@@ -103,7 +103,7 @@ namespace WolfArena.Game.Tests.World
+                 for (int g = 0; g < ArenaLookRules.LEVELS; g++)
+                 {
+                     MapLook.SetLevel(g);
+-                    Assert.That(MapLook.Samples, Is.EqualTo(g < 2 ? 1 : phone.samples), phone + ", level " + g);
++                    Assert.That(MapLook.Samples, Is.EqualTo(g < 1 ? 1 : phone.samples), phone + ", level " + g);
+                 }
+                 int asked = 0;
+                 Func<int> memory = ThisPhone.MemoryMb;
+diff --git a/LoneWolfArena/Unity/Assets/WolfArena/Tests/Game/World/PictureBudgetTests.cs b/LoneWolfArena/Unity/Assets/WolfArena/Tests/Game/World/PictureBudgetTests.cs
+index d1fe717..1fae9ca 100644
+--- a/LoneWolfArena/Unity/Assets/WolfArena/Tests/Game/World/PictureBudgetTests.cs
++++ b/LoneWolfArena/Unity/Assets/WolfArena/Tests/Game/World/PictureBudgetTests.cs
+@@ -41,8 +41,8 @@ namespace WolfArena.Game.Tests.World
+         static readonly double[] PICTURES_MB = { 52.0, 86.0, 86.0, 86.0 };
+         const long SOUNDS = 120;
+         const double SOUNDS_MB = 18.0;
+-        static readonly int[] LINES = { 540, 720, 900, 1080 }, SAMPLES = { 1, 1, 2, 2 }, LAMPS = { 1, 1, 1, 4 };
+-        static readonly float[] SIZES = { 0.7f, 0.85f, 1f, 1f };
++        static readonly int[] LINES = { 600, 720, 900, 1080 }, SAMPLES = { 1, 2, 2, 2 }, LAMPS = { 1, 1, 1, 4 };
++        static readonly float[] SIZES = { 0.84f, 0.85f, 1f, 1f };
+         const int SHADOW_MAP = 2048, BIG_SHADOW_MAP = 4096;
+ 
+         static readonly string[] Levels = { "LOW", "MEDIUM", "HIGH", "EXTREME" };
+diff --git a/LoneWolfArena/Unity/Assets/WolfArena/Tests/Game/World/ShaderWarmupTests.cs b/LoneWolfArena/Unity/Assets/WolfArena/Tests/Game/World/ShaderWarmupTests.cs
+index b3cee64..92a93fe 100644
+--- a/LoneWolfArena/Unity/Assets/WolfArena/Tests/Game/World/ShaderWarmupTests.cs
++++ b/LoneWolfArena/Unity/Assets/WolfArena/Tests/Game/World/ShaderWarmupTests.cs
+@@ -317,7 +317,7 @@ namespace WolfArena.Game.Tests.World
+                 Assert.AreEqual(match.sRGB, warmUp.sRGB, "sRGB");
+                 Assert.AreEqual(samples, warmUp.msaaSamples, "the samples a pixel");
+                 Assert.AreEqual(warmUp.msaaSamples, gpu(warmUp), "a count this GPU has: the texture gets what it asks for");
+-                Assert.AreEqual(level < 2 ? 1 : gpuHasTwo ? 2 : 4, warmUp.msaaSamples, "smooth edges from HIGH up");
++                Assert.AreEqual(level < 1 ? 1 : gpuHasTwo ? 2 : 4, warmUp.msaaSamples, "smooth edges from MEDIUM up");
+                 rt = new RenderTexture(warmUp);
+                 // URP's pass takes the target's own count while its asset has MSAA, else 1 (CreateCameraData, ImportBackBuffers)
+                 Assert.AreEqual(warmUp.msaaSamples, urp.msaaSampleCount > 1 ? rt.antiAliasing : 1, "the pass URP begins for it");
+@@ -351,7 +351,7 @@ namespace WolfArena.Game.Tests.World
+                 var at = new List<int>();
+                 RunFrames(beforeDraw: () => at.Add(QualitySettings.GetQualityLevel() * 10 + warm.Target.antiAliasing));
+                 Assert.AreEqual(3 * ShaderWarmup.FRAMES, at.Count, "the frames drawn");
+-                Assert.That(at.Distinct(), Is.EqualTo(new[] { level * 10 + (level < 2 ? 1 : 4) }), "the level and the target's samples");
++                Assert.That(at.Distinct(), Is.EqualTo(new[] { level * 10 + (level < 1 ? 1 : 4) }), "the level and the target's samples");
+             }
+             finally
+             {
+diff --git a/LoneWolfArena/Unity/Tools/ported_from/world.txt b/LoneWolfArena/Unity/Tools/ported_from/world.txt
+index 596976b..12afb21 100644
+--- a/LoneWolfArena/Unity/Tools/ported_from/world.txt
++++ b/LoneWolfArena/Unity/Tools/ported_from/world.txt
+@@ -103,6 +103,9 @@ scripts/perf_governor.gd 524c5cd 48db2df   sp-fixnow (R6-2, weak phones): the 3D
+   (GraphicsLevels.HasLampsOfItsOwn). The walls, which map_builder.gd's fill light leaves out, say so themselves
+   (_FillLit: MapMaterials.Get). Tests: WorldShortTests.cs (EachCamera_HasOneProgram, EachLevelsPrograms_CompileForThePhone,
+   TheTwoLightsOfAPixel_ShowWhatTheLongWayShows, TheFillLight_LeavesTheWallsOut and the rest), ResultsHeroLightTests.cs
++  cleaner edges on LOW and MEDIUM (26 Dec): LOW draws 600 lines (it was 540, and 504 on a screen of 720), a share of 0.84 where Godot
++  has 0.7, so that a shoulder and a gun some metres off have no steps; MEDIUM has two samples a pixel as HIGH has, on a phone that
++  holds HIGH. Tests: ArenaLookRulesTests, PhoneHoldsTests, PerfGovernorTests, PictureBudgetTests
+   speed, the samples of a small phone (24 Dec): Godot smooths the edges on HIGH and EXTREME on every phone (two samples a pixel).
+   Here a phone that does not hold HIGH has one sample in a match (PhoneHolds.Samples): the 3D picture's buffer (GraphicsLevels), the
+   glow's (GlowPass) and the pictures that make the programs before the first fight (Effects.WarmUp) all have the same number, which

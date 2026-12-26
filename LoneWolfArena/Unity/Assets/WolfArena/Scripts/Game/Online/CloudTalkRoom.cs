@@ -25,6 +25,8 @@ namespace WolfArena.Game.Online
         Action<long, string> stickerFrom;
         readonly Action<string, string, bool> onChat;
         readonly Action<long, string> onSticker;
+        Action<int, string> emoteFrom;
+        readonly Action<int, string> onEmote;
 
         /// <summary>`made`: the Cloud if one is made (null none); `service`: the Cloud, made on first use (null: `made`'s).</summary>
         public CloudTalkRoom(Func<Cloud> made, Func<Cloud> service = null)
@@ -33,6 +35,7 @@ namespace WolfArena.Game.Online
             this.service = service ?? made;
             onChat = (text, from, team) => chatFrom?.Invoke(text, from, team);
             onSticker = (id, from) => stickerFrom?.Invoke(id, from);
+            onEmote = (e, from) => emoteFrom?.Invoke(e, from);
         }
 
         Cloud Now => made();
@@ -84,6 +87,12 @@ namespace WolfArena.Game.Online
         {
             Cloud c = Talking;
             return c != null ? c.SendSticker(id) : OnlineNetView.OFF;
+        }
+
+        public string SendEmote(long e)
+        {
+            Cloud c = Talking;
+            return c != null ? c.SendEmote(e) : OnlineNetView.OFF;
         }
 
         public string SendMarker(GVec3 pos)
@@ -151,6 +160,16 @@ namespace WolfArena.Game.Online
             remove => stickerFrom -= value;
         }
 
+        public event Action<int, string> EmoteFrom
+        {
+            add
+            {
+                emoteFrom += value;
+                Hear(Now);
+            }
+            remove => emoteFrom -= value;
+        }
+
         // the Cloud's chat_from and sticker_from to this room's listeners (once per Cloud)
         void Hear(Cloud c)
         {
@@ -160,9 +179,11 @@ namespace WolfArena.Game.Online
             {
                 heard.ChatFrom -= onChat;
                 heard.StickerFrom -= onSticker;
+                heard.EmoteFrom -= onEmote;
             }
             c.ChatFrom += onChat;
             c.StickerFrom += onSticker;
+            c.EmoteFrom += onEmote;
             heard = c;
         }
     }

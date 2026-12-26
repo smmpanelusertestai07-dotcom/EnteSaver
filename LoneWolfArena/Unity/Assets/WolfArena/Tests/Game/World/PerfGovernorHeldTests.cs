@@ -1,8 +1,9 @@
 // World lane, Unity's own (no Godot source): the governor on a phone whose frames are held back from outside the game, by a
 // battery saver, a 30 Hz screen mode or a heat limit on the screen (PerfGovernor.HeldFromOutside). Godot's governor goes by
 // the frame time alone: AUTO graphics fell to LOW there and the 3D resolution went down and up again, for nothing. Such
-// frames take nothing off the picture here; a phone that really is too slow steps down exactly as in Godot. The last tests
-// play back the frames of the phone test of 22 Dec, a phone held at 30 from outside: the numbers of its log.
+// frames take nothing off the picture here, nor do frames that the processor makes long; a phone whose graphics chip really is
+// too slow steps down exactly as in Godot. The last tests play back the frames of the phone test of 22 Dec, a phone held at 30
+// from outside: the numbers of its log.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -29,7 +30,9 @@ namespace WolfArena.Game.Tests.World
         [SetUp]
         public void SetUp()
         {
+            PerfGovernor.KnowsTheBeat = false;                       // Godot's rule; ModelPhoneTests has the one that is on
             GraphicsLevels.Scale3D = 1f;
+            GraphicsLevels.ShortSide = () => 1080;
             Services.Reset();
             gameTiming = PerfGovernor.LatestTiming;
             lines.Clear();
@@ -39,6 +42,7 @@ namespace WolfArena.Game.Tests.World
         [TearDown]
         public void TearDown()
         {
+            PerfGovernor.KnowsTheBeat = true;
             Application.logMessageReceived -= Hear;
             PerfGovernor.LatestTiming = gameTiming;
             foreach (GameObject go in made)
@@ -46,6 +50,7 @@ namespace WolfArena.Game.Tests.World
                     UnityEngine.Object.DestroyImmediate(go);
             made.Clear();
             GraphicsLevels.Scale3D = 1f;
+            GraphicsLevels.ShortSide = GraphicsLevels.TheScreensShortSide;
             Services.Reset();
         }
 
@@ -186,7 +191,7 @@ namespace WolfArena.Game.Tests.World
             Assert.That(lines[1], Does.Contain("stays at 85 %").And.Contain("busy 8.5 ms"));
         }
 
-        /// A phone that really is too slow, or may be, steps down exactly as Godot's governor, which knows of no work.
+        /// A phone whose graphics chip really is too slow, or may be, steps down exactly as Godot's governor, which knows of no work.
         [Test]
         public void ASlowPhoneStepsDownAsInGodot()
         {
@@ -196,8 +201,6 @@ namespace WolfArena.Game.Tests.World
                 ["a GPU too slow at full size"] = (t, s) => (Math.Max(10.0, 25.0 * s * s), 8.0, Math.Max(10.0, 25.0 * s * s)),
                 ["the same with its frames paced"] = (t, s) => (Paced(25.0 * s * s), 8.0, 25.0 * s * s),
                 ["a very slow GPU"] = (t, s) => (60.0 * s * s, 8.0, 60.0 * s * s),
-                ["a slow CPU"] = (t, s) => (22.0, 21.0, 9.0),
-                ["a slow CPU with its frames paced"] = (t, s) => (AT30, 21.0, 9.0),
                 ["work near the target"] = (t, s) => (AT30, 9.0, 14.5),
                 ["a GPU that clocks itself down"] = (t, s) => (AT30, 9.0, 26.0),
                 ["a GPU without a timer"] = (t, s) => (AT30, 9.0, 0.0),
@@ -218,6 +221,43 @@ namespace WolfArena.Game.Tests.World
                 }
             });
             Assert.That(lines, Is.Empty, "none of them is held");
+        }
+
+        /// The processor is what makes the frames long, and the graphics chip is done well before it: a smaller picture gives nothing.
+        /// The size stays, where Godot's governor makes it smaller and bigger again, and a test build's log says once for a level why.
+        [Test]
+        public void ASlowProcessorKeepsTheSize()
+        {
+            var slow = new Dictionary<string, Phone>
+            {
+                ["a slow processor"] = (t, s) => (22.0, 21.0, 9.0),
+                ["the same with its frames paced"] = (t, s) => (AT30, 21.0, 9.0),
+                ["a little too slow, the chip not far behind"] = (t, s) => (AT30, 19.5, 13.0 * s * s),
+            };
+            All(() =>
+            {
+                foreach (KeyValuePair<string, Phone> p in slow)
+                {
+                    PerfGovernor g = NewGovernor();
+                    lines.Clear();
+                    List<string> godot = Play(g, 200.0, (t, s) => (p.Value(t, s).ms, 0.0, 0.0));
+                    g.ResetLevel(1.0);
+                    List<string> here = Play(g, 200.0, p.Value);
+                    Check(godot.Count > 4, p.Key + ": Godot's size goes down and up (" + string.Join(", ", godot) + ")");
+                    Check(here.Count == 0, p.Key + ": the size stays (" + string.Join(", ", here) + ")");
+                    Check(lines.Count == 1 && lines[0].StartsWith("WolfArena: the 3D resolution stays at 100 %: median frame ", StringComparison.Ordinal)
+                        && lines[0].Contains(" the graphics chip only "), p.Key + ": one line (" + string.Join("; ", lines) + ")");
+                }
+            });
+        }
+
+        /// A step down that did not help is taken back, once, also when it is the processor that turns out to be the slow part.
+        [Test]
+        public void AStepThatTheProcessorMadeUselessIsTakenBack()
+        {
+            PerfGovernor g = NewGovernor();
+            List<string> steps = Play(g, 200.0, (t, s) => (AT30, 21.0, t < 3.0 ? 25.0 : 10.0));
+            Assert.That(steps.Select(x => x.Substring(x.Length - 4)), Is.EqualTo(new[] { "0.95", "1.00" }), string.Join(", ", steps));
         }
 
         /// A battery saver that comes and goes: nothing is taken off while it holds the frames, and once it lets go the
@@ -300,10 +340,10 @@ namespace WolfArena.Game.Tests.World
             Assert.That(down, Is.GreaterThan(40), "most of them are long enough for a step");
         }
 
-        /// Every screen, every frame rate asked, a weak GPU and a weak CPU, a little and much too slow, its frames paced to whole
-        /// refreshes or not: the same steps at the same times as Godot's rule.
+        /// Every screen, every frame rate asked, a weak GPU, a little and much too slow, its frames paced to whole refreshes or not:
+        /// the same steps at the same times as Godot's rule. A weak CPU instead: the size stays.
         [Test]
-        public void EveryPhoneThatIsTooSlowStepsDownAsInGodot()
+        public void EveryPhoneWhoseGpuIsTooSlowStepsDownAsInGodot()
         {
             int phones = 0, stepped = 0;
             All(() =>
@@ -323,9 +363,9 @@ namespace WolfArena.Game.Tests.World
                                 List<string> here = Play(g, 40.0, (t, s) => (Ms(s), weakGpu ? 0.5 * target : Work(s), weakGpu ? Work(s) : 0.5 * target));
                                 phones++;
                                 stepped += godot.Count > 0 ? 1 : 0;
-                                Check(here.SequenceEqual(godot), hz + " Hz, " + fps + " FPS, " + Text(target * much, "0.0") + " ms of "
-                                    + (weakGpu ? "GPU" : "CPU") + " work" + (paced ? ", paced" : "") + ": " + string.Join(", ", here)
-                                    + ", Godot " + string.Join(", ", godot));
+                                Check(weakGpu ? here.SequenceEqual(godot) : here.Count == 0, hz + " Hz, " + fps + " FPS, "
+                                    + Text(target * much, "0.0") + " ms of " + (weakGpu ? "GPU" : "CPU") + " work" + (paced ? ", paced" : "")
+                                    + ": " + string.Join(", ", here) + ", Godot " + string.Join(", ", godot));
                             }
             });
             Assert.That(stepped, Is.GreaterThan(phones / 2), stepped + " of " + phones + " phones step down at all");
@@ -343,11 +383,11 @@ namespace WolfArena.Game.Tests.World
 
         // ---------------------------------------------------------------- what the timer tells
 
-        /// _process: each frame's work is FrameTimingManager's latest: the main thread's without its wait for the screen, or the
-        /// render thread's, and the GPU's. A timer with nothing to tell yet, a silent GPU, and a timer that stands still tell
-        /// nothing: the governor steps down as in Godot.
+        /// _process: each frame's work is FrameTimingManager's latest: the main thread's, which it tells without the wait for the screen
+        /// (`waitInside`: a phone that counts it in), or the render thread's, and the GPU's. A timer with nothing to tell yet, a silent
+        /// GPU, and a timer that stands still tell nothing: the governor steps down as in Godot.
         [Test]
-        public void TheWorkIsTheFrameTimersAndAStandingTimerTellsNothing()
+        public void TheWorkIsTheFrameTimersAndAStandingTimerTellsNothing([Values] bool waitInside)
         {
             PerfGovernor g = NewGovernor();
             ulong frame = 0;
@@ -360,7 +400,8 @@ namespace WolfArena.Game.Tests.World
                 t = new FrameTiming
                 {
                     frameStartTimestamp = frame * 33333,
-                    cpuMainThreadFrameTime = AT30,
+                    cpuFrameTime = AT30,
+                    cpuMainThreadFrameTime = waitInside ? AT30 : 9.0,
                     cpuMainThreadPresentWaitTime = AT30 - 9.0,
                     cpuRenderThreadFrameTime = 6.0,
                     gpuFrameTime = gpu,
@@ -387,6 +428,28 @@ namespace WolfArena.Game.Tests.World
             Assert.That(Lowest(60.0), Is.EqualTo(1.0));
             gpu = 0.0;
             Assert.That(Lowest(5.0), Is.EqualTo(0.95).Within(1e-9), "the GPU's time no longer told");
+        }
+
+        /// 19.5 ms of the main thread's work beside a wait of 13.8 for the screen, as the engine tells them, are 19.5 and not the 5.7 that
+        /// are left when the wait is taken off once more: too much for 60 a second, so nothing here is held from outside.
+        [Test]
+        public void TheWaitForTheScreenIsNotTakenOffTwice()
+        {
+            PerfGovernor g = NewGovernor();
+            PerfGovernor.LatestTiming = (out FrameTiming t) =>
+            {
+                t = new FrameTiming
+                {
+                    cpuFrameTime = AT30, cpuMainThreadFrameTime = 19.5, cpuMainThreadPresentWaitTime = AT30 - 19.5, cpuRenderThreadFrameTime = 1.0,
+                    gpuFrameTime = 13.0,
+                };
+                return true;
+            };
+            for (int i = 0; i < 30 * 60; i++)
+                g.Process(1.0 / 30.0, 1, 60, 60.0);
+            Assert.That(g.Scale, Is.EqualTo(1.0));
+            Assert.That(lines, Is.EqualTo(new[] { "WolfArena: the 3D resolution stays at 100 %: median frame 33.3 ms, busy 19.5 ms, "
+                + "target 16.7 ms, the graphics chip only 13.0 ms" }));
         }
 
         /// Every frame of a match asks the timer and keeps its answer: nothing of it is garbage, the look at a full window too.

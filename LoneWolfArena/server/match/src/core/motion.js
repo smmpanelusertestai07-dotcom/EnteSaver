@@ -10,7 +10,7 @@
 // of the map, around this step (bodies.js, as fighter.gd does around move_and_slide). Nothing here
 // allocates per step.
 
-import { LAYER_WORLD, LAYER_SHIELD, capsuleBoxContacts, gjkSeparated } from './world.js';
+import { LAYER_WORLD, LAYER_SHIELD, LAYER_STEP, capsuleBoxContacts, gjkSeparated } from './world.js';
 
 const f32 = Math.fround;
 
@@ -25,6 +25,7 @@ const CMP_EPSILON = 0.00001;
 const MARGIN_MIN = 0.0001;                       // TEST_MOTION_MARGIN_MIN_VALUE
 const MIN_CONTACT_DEPTH_FACTOR = 0.05;           // TEST_MOTION_MIN_CONTACT_DEPTH_FACTOR
 const MASK = LAYER_WORLD | LAYER_SHIELD;         // fighter.gd's collision_mask (LAYER_BODY: not here)
+const FEET = MASK | LAYER_STEP;                  // and the pallets' low steps, under a body on its feet (steps.js)
 const MAX_COLLISIONS = 6;
 
 // Godot's Math::acos (clamped)
@@ -165,6 +166,7 @@ export class Mover {
     this.pairs = new PairCollector();
     this.rest = new RestCollector();
     this.stats = { tests: 0, stuck: 0, fixes: 0 };
+    this.mask = MASK;           // what a motion meets
     this.fit = null;            // the room's stance fit (setStance), else none
   }
 
@@ -189,7 +191,7 @@ export class Mover {
     for (let attempts = 4; attempts > 0; attempts--) {
       pairs.n = 0;
       let collided = false;
-      const n = w.query(ax0, ay0, az0, ax1, ay1, az1, MASK);
+      const n = w.query(ax0, ay0, az0, ax1, ay1, az1, this.mask);
       for (let k = 0; k < n; k++) {
         if (capsuleBoxContacts(w, w.results[k], bx, by + h * 0.5, bz, r, h, margin, pairs)) collided = pairs.n > 0;
       }
@@ -221,7 +223,7 @@ export class Mover {
     {
       const n = w.query(
         Math.min(ax0, ax0 + mx), Math.min(ay0, ay0 + my), Math.min(az0, az0 + mz),
-        Math.max(ax1, ax1 + mx), Math.max(ay1, ay1 + my), Math.max(az1, az1 + mz), MASK);
+        Math.max(ax1, ax1 + mx), Math.max(ay1, ay1 + my), Math.max(az1, az1 + mz), this.mask);
       let stuck = false;
       let bestSafe = 1, bestUnsafe = 1;
       let swept = 1;
@@ -261,7 +263,7 @@ export class Mover {
       const rest = this.rest;
       rest.reset(maxCollisions, Math.min(motionLength, minContactDepth));
       const n = w.query(ax0 + mx * unsafe, ay0 + my * unsafe, az0 + mz * unsafe,
-        ax1 + mx * unsafe, ay1 + my * unsafe, az1 + mz * unsafe, MASK);
+        ax1 + mx * unsafe, ay1 + my * unsafe, az1 + mz * unsafe, this.mask);
       for (let k = 0; k < n; k++) {
         rest.box = w.results[k];
         capsuleBoxContacts(w, rest.box, ux, uy + h * 0.5, uz, r, h, margin, rest);
@@ -398,11 +400,13 @@ export class Mover {
     this._applyFloorSnap(b);
   }
 
-  /** CharacterBody3D::move_and_slide in grounded mode (no platforms on this map). */
-  moveAndSlide(b, dt = DT) {
+  /** CharacterBody3D::move_and_slide in grounded mode (no platforms on this map); on its feet a body meets the steps. */
+  moveAndSlide(b, dt = DT, feet = true) {
     const wasOnFloor = b.floor;
     b.floor = false; b.wall = false; b.ceiling = false;
+    this.mask = feet ? FEET : MASK;
     this._grounded(b, dt, wasOnFloor);
+    this.mask = MASK;
   }
 
   _grounded(b, dt, wasOnFloor) {
@@ -593,12 +597,13 @@ export const STAND = 0, CROUCH = 1, PRONE = 2;
  */
 export function fighterNumbers(F) {
   return {
-    gravity: F.GRAVITY, jumpV: F.JUMP_V, run: F.RUN_SPEED, sprint: F.SPRINT_SPEED, walk: F.WALK_SPEED,
+    gravity: F.GRAVITY, jumpV: F.JUMP_V, run: F.RUN_SPEED, sprint: F.SPRINT_SPEED, walk: F.WALK_SPEED, walkTo: F.WALK_DEFLECT,
     crouch: F.CROUCH_SPEED, prone: F.PRONE_SPEED, knock: F.KNOCK_SPEED, ads: F.ADS_MULT, heal: F.HEAL_MULT,
     fallSafe: F.FALL_SAFE, fallPerM: F.FALL_DMG_PER_M,
     heights: [f32(F.STAND_HEIGHT), f32(F.CROUCH_HEIGHT), f32(F.PRONE_HEIGHT)],
     radii: [f32(0.36), f32(0.36), f32(0.32)],
     eyes: [F.EYE_HEIGHT, F.CROUCH_EYE, F.PRONE_EYE],
+    eyeStep: 1 - Math.exp(-F.EYE_RATE * DT),
     stanceTime: F.STANCE_TIME,
   };
 }
@@ -612,6 +617,7 @@ export class MoveState {
     this.body = new Body();
     this.stance = STAND;
     this.stanceLock = 0;
+    this.eye = 0;                     // how high it looks and shoots from (easeEye; resetMove: standing)
     this.sprinting = false;
     this.wantJump = false;
     this.moveX = 0; this.moveY = 0;   // move_dir (the stick)
@@ -638,6 +644,7 @@ export class MoveState {
 export function resetMove(m, N, x, y, z, yaw) {
   m.body.place(x, y, z);
   m.body.vx = 0; m.body.vy = 0; m.body.vz = 0;
+  m.wasAir = false; m.peakY = m.body.y;       // (no fall of the round before goes on)
   m.yaw = yaw;
   m.sprinting = false;
   m.wantJump = false;
@@ -646,7 +653,17 @@ export function resetMove(m, N, x, y, z, yaw) {
   m.stance = STAND;
   m.body.r = N.radii[STAND]; m.body.h = N.heights[STAND];
   m.stanceLock = 0;
+  m.eye = N.eyes[STAND];
   m.fall = 0;
+}
+
+/**
+ * The eye on its way to its stance's height, once a tick before the tick's shot: the camera hangs on it and the shots
+ * leave along its line, so that both stay one through a change of the stance (the phone steps the same:
+ * FighterMotion.EaseEye). It is in YOUR STATE.
+ */
+export function easeEye(m, N) {
+  m.eye += (N.eyes[m.stance] - m.eye) * N.eyeStep;
 }
 
 const _ray = { t: 0, nx: 0, ny: 0, nz: 0, box: -1 };
@@ -701,7 +718,7 @@ export function moveSpeed(m, N) {
   if (m.stance === CROUCH) speed = N.crouch;
   else if (m.stance === PRONE) speed = N.prone;
   else if (m.sprinting && m.moveY > 0.3) speed = N.sprint;
-  else if (deflect < 0.45) speed = N.walk * deflect / 0.45;
+  else if (deflect < N.walkTo) speed = N.walk * deflect / N.walkTo;
   speed *= m.moveMult;
   if (m.ads) speed *= N.ads;
   if (m.firedRecently) speed *= m.fireMove;
@@ -726,7 +743,7 @@ export function stepMove(mover, m, N, dt = DT) {
   if (!m.alive) {
     b.vx = 0; b.vz = 0;
     if (!b.floor) b.vy = f32(b.vy - N.gravity * dt);
-    mover.moveAndSlide(b, dt);
+    mover.moveAndSlide(b, dt, m.stance !== PRONE);
     return 0;
   }
   // (the stance lock counts down in the fighter's own step, before it may fire: combat.js)
@@ -760,7 +777,7 @@ export function stepMove(mover, m, N, dt = DT) {
     m.peakY = Math.max(m.peakY, b.y);
   }
   m.wantJump = false;
-  mover.moveAndSlide(b, dt);
+  mover.moveAndSlide(b, dt, m.stance !== PRONE);
   const nowFloor = b.floor;
   let fall = 0;
   if (m.wasAir && nowFloor) {

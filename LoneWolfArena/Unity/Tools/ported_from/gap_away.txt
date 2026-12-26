@@ -1,0 +1,58 @@
+# The host in another app (23 Dec): "<path> <pin> <the file's last commit at the pin>", then what of it is ported here and where. The pin
+# is main when the lane began. The rest of each file is its own lane's (relay.txt, social.txt, rooms.txt).
+scripts/cloud.gd e54f2ce2 2e3ed582   _notification (APPLICATION_PAUSED, _RESUMED), _tick_room's part "Asking to join", _tick_group, _on_group, _tick_code: Scripts/Net.Protocol/Cloud/Cloud.Connection.cs, Cloud.Groups.cs, Cloud.GroupCode.cs, with what stands below. What a phone knows of the others who are away, and the times: Scripts/Net.Protocol/Rooms/GroupAway.cs.
+scripts/slot_panel.gd e54f2ce2 60df1a63   _seat_row: Scripts/UI/Screens/Rooms/SlotPanel.cs SeatRow, with AWAY.
+scripts/lobby_team.gd e54f2ce2 e1a6539d   _member_tile: Scripts/UI/Screens/Social/SocialTeam.cs MemberTile, with AWAY.
+scripts/lobby_plate.gd e54f2ce2 c9d17ea4   fit_size, _draw_row: Scripts/UI/Screens/Lobby/LobbyPlate.cs, with AWAY.
+scripts/room_page.gd e54f2ce2 c3824e5c   status, _players_panel (a join on its way), _action_row (START): Scripts/Server/RoomTexts.cs, Scripts/UI/Screens/Rooms/RoomsScreen.Room.cs, with what stands below.
+scripts/lobby_social.gd e54f2ce2 952c230e   open_pad, _follow_pad: Scripts/UI/Screens/Social/SocialGroup.cs OpenPad, FollowPad, with what stands below.
+
+Where this port differs, and why:
+  WHO COMES BACK THROWS NOBODY OUT   A phone in the background runs no frame, and one without a line hears nobody. In Godot its first
+    frame after that reads the others' last words as old as they are: a host who looked at another app for half a minute put his
+    whole room out as he came back, and a player who did so left it. Here, after a gap of more than GroupAway.GAP_MS (2 s) without a
+    frame on the relay, the silence of the others counts from now on (Cloud.CameBack), a place kept for a player on the way in is
+    kept for as long as it still had, and the phone's own beat or roster goes out at once. It is the tick clock that counts: the
+    wall clock is the player's to set. Who really left goes out after the group's own time as before, counted from there. Tests:
+    Tests/Net.Protocol/Social/CloudAwayTests.cs.
+  A PLACE IS KEPT FOR THREE MINUTES   In Godot who goes to another app says good-bye to the lobby alone; for his room or team he is
+    silent, and gone after the group's own time (GROUP_SLOW_TIMEOUT_MS, 35 s): the host who sends his room's ID to a friend lost the
+    ones he had. Here he says it to them too ("gaway" in the group's room, signed as his other words are: Cloud.SayAway), and they
+    keep his place for GroupAway.HOLD_MS (3 minutes) from there; his next word ends it. Whoever closes his room or leaves it is heard
+    at once as before, and without the word (no line, an empty battery) the group's own time stands. A phone that had no line itself
+    when the word came never hears it: there, who has been silent since in the group and in the lobby counts as away for as long
+    (Cloud.MayBeAway). Who is heard in the lobby after his word but not in the group had his game ended by Android meanwhile: he has
+    the group's own time from there. A room with an entry fee keeps a place for GroupAway.FEE_HOLD_MS (a minute and a half), its
+    host's as a player's; its own 20 minutes on the game's server run on, and out of it every fee comes back once, as ever. Before its
+    START it waits for whoever is AWAY, or its host puts him out (RoomTexts.AwayFeeLine, RoomsFlow.Start): START would put the fee of
+    a player who is not there into the match. A phone that does not know the word passes it over. Shown as AWAY on the player's seat, in the TEAM panel and on his plate in the lobby (where his
+    level or his mic is), and as the room's status line for its players: THE HOST IS IN ANOTHER APP (MAY BE, where the word was
+    missed). Tests: CloudAwayTests.cs, RoomTextsTests.cs, Tests/UI/RoomAwayTests.cs, SocialAwayTests.cs, LobbyLineupTests.cs.
+  THE GROUP CODE ON A NEW LINE   A leader listens for the asks with his GROUP CODE on a topic that Godot's _on_connack leaves out
+    when it asks again for the others, and _tick_code asks for it only when the code changes: once his line had been lost, nobody got
+    into his team by its code any more. Here a new line asks for it again (Cloud.CameBack). Tests: CloudAwayTests
+    AfterANewLineTheTeamsCodeStillLetsIn.
+  A JOIN WAITS FOR ITS HOST   In Godot a join that hears nothing ends after 15 s (JOIN_TIMEOUT_MS), one by a GROUP CODE after 8 s
+    (CODE_WAIT_MS): the friend who had just got the ID read NO ROOM FOUND, because the host was still in the app he had sent it with.
+    Here it goes on for GroupAway.WAIT_MS (3 minutes), with an ask every 2 s, after 20 s every 3 s, and the host's first answer lets the
+    player in without a tap; an answer that says no ends it at once as before, and the time runs only while the game does. The room's
+    page has CANCEL and CHANGE CODE from the start (RoomsScreen.Room.cs JoinBox) and says after 10 s why perhaps nobody answers; the
+    GROUP CODE keypad says it too and has CANCEL, closing it ends a join that nobody has answered, and another code takes the place of
+    the one before (Cloud.JoinGroupCode). Whoever takes a friend's GROUP INVITE meanwhile waits for the room no more
+    (Cloud.AnswerGroupInvite): its host would take him out of that team when he is back. Godot's waits stay where nobody would answer
+    however long one asks: a room or team that was closed, or that put this player out (GroupAway.Shut); and for a join that its host
+    holds, the own room after its match, a GROUP INVITE and a room with an entry fee. Tests: CloudAwayTests.cs, RoomTextsTests.cs,
+    RoomAwayTests.cs, SocialAwayTests.cs; on purpose not as in Godot any more: CloudRoomFlowTests NobodyHostsTheId, CloudGroupCodeTests
+    ACodeNobodyHolds, APlayerTheLeaderRemoved, GroupCode_GroupLobbyUnit (the times alone).
+  A TYPED ID IS JOINED WITHOUT A PASSWORD WINDOW   Godot asks for a password whenever a typed room ID is not on the list, "if the room has
+    one": but a room leaves the list too while its host is in another app, where he is just sending its ID to a friend, and the friend
+    was asked for a password nobody had set. Here the join goes with none (RoomTexts.JoinById). Only the room knows whether it has one,
+    and its answer to such a join reads ROOM n HAS A PASSWORD: ASK ITS HOST with TYPE THE PASSWORD (RoomTexts.HasPassword,
+    RoomsScreen.Room.cs BuildJoinEnded); after a typed one that was wrong the page reads as in Godot. A room on the list that shows a
+    lock asks first, as in Godot, and a room with an entry fee asks its password, then its fee, as its card's JOIN does
+    (RoomsFlow.PayAndJoin). The line after 10 s without an answer says to check the ID, or to ask the host to open the game; for a room
+    picked from the list only the second (RoomTexts.JoinQuietText). A player of a team is asked LEAVE YOUR GROUP? once for the room
+    he typed, not again after its password (AskPin's `left`; Godot asks with every try). Tests: RoomTextsTests.cs, RoomsFlowTests.cs,
+    RoomsHostTests.cs, RoomAwayTests.cs.
+  START ASKS WHILE A PLAYER IS AWAY   Godot's START goes at once. Here the host's status line says who is in another app, and START
+    asks first: START WITHOUT them, or wait. A tap on their seat has KICK, as ever. Tests: RoomTextsTests.cs, RoomAwayTests.cs.

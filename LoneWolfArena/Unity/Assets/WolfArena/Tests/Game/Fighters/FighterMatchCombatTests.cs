@@ -2,8 +2,10 @@ using System;
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Character;
 using WolfArena.Core.Rules.Combat;
 using WolfArena.Core.Rules.Motion;
+using WolfArena.Save;
 using Object = UnityEngine.Object;
 
 namespace WolfArena.Game.Tests
@@ -188,6 +190,23 @@ namespace WolfArena.Game.Tests
             Assert.That(player.VictoryCam, Is.False, "a bot's victory is no camera of the player's");
             combat.PlayVictory(player);
             Assert.That(player.VictoryCam, Is.True, "arena.gd _conclude: player.victory_cam = true (the view: FighterTeamTests)");
+        }
+
+        /// <summary>The arenas' win is this one call, alone and in a team: what he chose in the wardrobe is read there.</summary>
+        [Test]
+        public void TheWinnersEmoteIsTheOneHeChose()
+        {
+            var game = new GameState(new EmptyFiles(), null, null, new MatchLog());
+            Services.Register(game);
+            Assert.That(Player.WinEmote(), Is.EqualTo(Emotes.Champion), "the game's own choice");
+            combat.PlayVictory(player);
+            Assert.That(player.WinsWithEmote, Is.True);
+            player.ResetForRound(Vector3.zero, 0.0);
+            game.Profile["victory_emote"] = "";
+            combat.PlayVictory(player);
+            Assert.That(player.VictoryCam && !player.WinsWithEmote, Is.True, "the cheer");
+            game.Profile["victory_emote"] = "dhol";
+            Assert.That(Player.WinEmote(), Is.EqualTo(Emotes.Dhol));
         }
 
         sealed class SilentAudio : IAudio

@@ -108,8 +108,11 @@ namespace WolfArena.UI.Tests
                     : embolden > 0f ? FontStyle.Bold : slant != 0f ? FontStyle.Italic : FontStyle.Normal;
                 Assert.That(fonts.Style(kind), Is.EqualTo(expected), "'" + kind + "' style");
                 var asset = fonts.FontAsset(kind);
-                Assert.That(asset.boldStyleSpacing, Is.EqualTo(embolden * 100f / 64f).Within(1e-5f),
+                bool caps = v.Base == "title";      // the condensed caps have a thinner bold of their own, with more room
+                Assert.That(asset.boldStyleSpacing, Is.EqualTo(caps ? UiFonts.CAPS_SPACING : embolden * 100f / 64f).Within(1e-5f),
                     "'" + kind + "': Godot advances an emboldened glyph embolden / 64 em further");
+                Assert.That(asset.boldStyleSpacing, Is.EqualTo(UiFonts.BoldSpacing(kind)), "'" + kind + "': what the kit measures with");
+                Assert.That(asset.boldStyleWeight, Is.EqualTo(caps ? UiFonts.CAPS_WEIGHT : 0.75f), "'" + kind + "': how thick bold is");
                 if (slant != 0f)
                     Assert.That((int)asset.italicStyleSlant, Is.EqualTo(Mathf.RoundToInt(slant * 100f)), "'" + kind + "' slant");
             }

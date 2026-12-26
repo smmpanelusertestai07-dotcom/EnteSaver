@@ -5,6 +5,8 @@
 // colour goes back to linear light by the exact sRGB curve (so a pixel the UI covers keeps its number on the
 // screen, which stores it again as sRGB), premultiplied again, and blended One, OneMinusSrcAlpha. A uGUI overlay
 // draws it (pass 0, no lights), in a Resources folder so it ships and code loads it by name.
+// That curve costs three powers a pixel of the screen, so it is drawn as one fraction, which gives each of the 256 numbers back
+// as itself (ShortCurve.hlsl); EXACT_CURVE takes the curve itself (WorldShort.On false: UiCompositor).
 Shader "WolfArena/UI Composite"
 {
     Properties
@@ -27,7 +29,9 @@ Shader "WolfArena/UI Composite"
             CGPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag
+            #pragma multi_compile_local_fragment _ EXACT_CURVE
             #include "UnityCG.cginc"
+            #include "Assets/WolfArena/Shaders/ShortCurve.hlsl"
 
             sampler2D _MainTex;
 
@@ -51,6 +55,7 @@ Shader "WolfArena/UI Composite"
                 return o;
             }
 
+        #if defined(EXACT_CURVE)
             // The sRGB curve (IEC 61966-2-1): number to linear light.
             float3 SrgbToLinear(float3 c)
             {
@@ -67,6 +72,16 @@ Shader "WolfArena/UI Composite"
                 float3 straight = saturate(texel.rgb / texel.a);
                 return float4(SrgbToLinear(straight) * texel.a, texel.a);
             }
+        #else
+            half4 Frag(Varyings i) : SV_Target
+            {
+                half4 texel = tex2D(_MainTex, i.uv);
+                if (texel.a <= half(0.0))
+                    return half4(half(0.0), half(0.0), half(0.0), half(0.0));
+                half3 straight = saturate(texel.rgb / texel.a);
+                return half4(WorldShortLinear(straight) * texel.a, texel.a);
+            }
+        #endif
             ENDCG
         }
     }

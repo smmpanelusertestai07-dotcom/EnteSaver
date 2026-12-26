@@ -3,8 +3,8 @@
 // group_view (GroupMembers) with _build_member_lights (MemberLight_1 .. 3) and _sync_member_lights, show_group_members'
 // models (_add_member: GroupModel_<n> on its spot, its idle from a place of its own, scaled in; _drop_member:
 // GroupModelGone scaled out; an outfit changed in place; _share_looks' "cast no shadow"), _sync_lineup (the hex podium
-// and the yard's emblem out, the hero down onto his platform, the aura's line-up wolf, the key and fill lights for the
-// row, each platform scaled in or out) and _main_view's frame for the row (CAM_GROUP_*). The 2D lobby drives it
+// out, the hero down onto his platform, the aura's line-up wolf, the key and fill lights for the row, each platform
+// scaled in or out) and _main_view's frame for the row (CAM_GROUP_*). The 2D lobby drives it
 // (UI/Screens/Lobby/Lobby.Lineup.cs, ILineupStage); the decisions and numbers are Core.Rules' LineupRules.
 // A member's light lights him alone: Godot puts his meshes on render layer MEMBER_LIGHT_BIT << slot and the light's
 // cull mask on that layer only; here his renderers go on Unity layer MEMBER_LAYER + slot and the light's culling mask is
@@ -16,6 +16,7 @@ using UnityEngine.Rendering;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Character;
 using WolfArena.Game;
 using WolfArena.Game.World;
 using WolfArena.UI;
@@ -58,6 +59,7 @@ namespace WolfArena.App
             public Transform Holder;
             public ICharacterModel Model;
             public LineupTween Scale;
+            public float Greets;        // he waves in so many seconds (0: he has; LobbyStage.Acts.cs)
         }
 
         readonly Dictionary<string, Member> members = new Dictionary<string, Member>(StringComparer.Ordinal);
@@ -69,7 +71,7 @@ namespace WolfArena.App
         readonly bool[] slotTaken = new bool[LineupRules.SPOTS + 1];       // (scratch: 0 the hero, n member spot n)
         bool lineupOn;
         int graphicsLevel = 1;
-        GameObject hexPodium, yardEmblem;
+        GameObject hexPodium;
         Material plateMat;          // _plate_mat: the podium's diamond plate, which tops the round platforms too
 
         // ---------------------------------------------------------------- building (lobby.gd _build_lineup)
@@ -77,9 +79,10 @@ namespace WolfArena.App
         /// <summary>
         /// _build_lineup: LineUp (hidden) with Platform_0 under the hero (PLATFORM_R, HERO_RING) and Platform_1 .. 3 on
         /// the member spots (PLATFORM_R_MEMBER, MEMBER_COLORS): each a low disc of the podium's plate (LINEUP_TOP high,
-        /// 6 % wider at its foot, no shadow), a band round its side (bright at the top, dimmer at the foot: the band
-        /// gradient, added), a thin ring of light on its top (the ring gradient) and a pool of light on the floor
-        /// (glow.png, 3.4 x its radius), in its colour. Built once; nothing runs per frame.
+        /// 6 % wider at its foot, no shadow), a band round its side (the band gradient, added), a thin ring of light on its
+        /// top (the ring gradient) and a pool of light on the floor (glow.png, 3.4 x its radius), in its colour. Built once;
+        /// nothing runs per frame. Calmer than lobby.gd's (Tools/ported_from/look.txt, THE LOBBY'S YARD): one line round its
+        /// upper edge, one thin ring, little light on the ground.
         /// </summary>
         void BuildLineup()
         {
@@ -105,28 +108,29 @@ namespace WolfArena.App
                 Part("Ring", p.transform, Cylinder("LineupRing" + i, r + 0.012f, r * 1.06f + 0.012f, h, false, false),
                     Unshaded("LineupRing" + i, col, true, band), new Vector3(0f, h * 0.5f, 0f), Vector3.one);
                 Part("TopRing", p.transform, Quad("LineupTopRing" + i, new Vector2(r * 2f, r * 2f), true),
-                    Unshaded("LineupTopRing" + i, WithAlpha(col, 0.9f), true, ring), new Vector3(0f, h + 0.004f, 0f), Vector3.one);
+                    Unshaded("LineupTopRing" + i, WithAlpha(col, RING_ALPHA), true, ring), new Vector3(0f, h + 0.004f, 0f), Vector3.one);
                 if (glow != null)
                     Part("Pool", p.transform, Quad("LineupPool" + i, new Vector2(r * 3.4f, r * 3.4f), true),
-                        Unshaded("LineupPool" + i, WithAlpha(col, 0.75f), true, glow), new Vector3(0f, 0.012f, 0f), Vector3.one);
+                        Unshaded("LineupPool" + i, WithAlpha(col, POOL_ALPHA), true, glow), new Vector3(0f, 0.012f, 0f), Vector3.one);
                 p.SetActive(false);
             }
             LineUp.SetActive(false);
         }
 
+        /// <summary>How strong a platform's ring and its light on the ground are.</summary>
+        public const float RING_ALPHA = 0.7f, POOL_ALPHA = 0.26f;
+
         // the band round a platform's side, top to foot (GradientTexture2D 4 x 64, fill_from (0, 0) to (0, 1))
-        static readonly float[] BAND_OFFSETS = { 0f, 0.16f, 0.3f, 0.72f, 0.84f, 1f };
+        static readonly float[] BAND_OFFSETS = { 0f, 0.16f, 0.24f, 1f };
         static readonly Color[] BAND_COLORS =
         {
-            Color.white, new Color(1f, 1f, 1f, 0.95f), new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f),
-            new Color(0.5f, 0.5f, 0.5f, 0.5f), new Color(0.6f, 0.6f, 0.6f, 0.6f),
+            new Color(0.85f, 0.85f, 0.85f, 0.85f), new Color(0.8f, 0.8f, 0.8f, 0.8f), new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f),
         };
         // the ring on a platform's top, from its middle out (GradientTexture2D 128 x 128, FILL_RADIAL)
-        static readonly float[] RING_OFFSETS = { 0f, 0.6f, 0.7f, 0.75f, 0.8f, 0.9f, 0.95f, 1f };
+        static readonly float[] RING_OFFSETS = { 0f, 0.8f, 0.85f, 0.89f, 0.94f, 1f };
         static readonly Color[] RING_COLORS =
         {
-            new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f), new Color(0.35f, 0.35f, 0.35f, 0.35f), Color.white,
-            new Color(0.35f, 0.35f, 0.35f, 0.35f), new Color(0f, 0f, 0f, 0f), new Color(0.4f, 0.4f, 0.4f, 0.4f), new Color(0f, 0f, 0f, 0f),
+            new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f), Color.white, Color.white, new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f),
         };
 
         /// <summary>
@@ -333,6 +337,8 @@ namespace WolfArena.App
             ICharacterModel model = NewMember?.Invoke(holder.transform, bundle) ?? new CapsuleHero(holder.transform,
                 Std("MemberStandIn" + slot, new Color(0.86f, 0.86f, 0.9f), 0.7f, 0f), Std("MemberVisor" + slot, new Color(0.1f, 0.1f, 0.12f), 0.4f, 0f));
             model.Setup(bundle ?? "", false);
+            if (model is CharacterModel man)
+                man.PoseChoice = PoseIn(CharacterClips.EASY, bundle);       // (as the player's own man; Godot's stand in lobby_idle)
             model.PlayLobby(false);
             if (model is CharacterModel cm && cm.Playback.Current >= 0)
                 cm.Playback.Seek(Pcg32.Global.Randf() * cm.Playback.ClipLength(cm.Playback.Current));
@@ -342,6 +348,7 @@ namespace WolfArena.App
             holder.transform.localScale = Vector3.one * LineupRules.GONE_SCALE;
             m.Scale.Start(LineupRules.GONE_SCALE, LineupRules.MEMBER_SCALE, LineupRules.MEMBER_IN_S, false);
             members[id] = m;
+            Greet(m);
         }
 
         /// <summary>apply_bundle on a member whose outfit changed; his meshes go back on his layer, without a shadow.</summary>
@@ -410,8 +417,7 @@ namespace WolfArena.App
         /// _sync_lineup's stage for `on` (the row stands: members and no WARDROBE): "the hexagonal podium gives way to the
         /// round platforms (the hero steps down onto his, LINEUP_TOP; each taken spot's scales in, a spot left scales out),
         /// the aura's wolf draws in beside the hero (LobbyAura.set_lineup), the key and fill lights take the whole row
-        /// (KEY_ANGLE, FILL_POS) and the yard's emblem steps out of the gap beside the hero"; alone, the podium and the
-        /// emblem are back. Acts only on a change, or `force` (the spots may have changed), and then only on the
+        /// (KEY_ANGLE, FILL_POS)"; alone, the podium is back (the yard has no emblem here). Acts only on a change, or `force` (the spots may have changed), and then only on the
         /// platforms whose state changed.
         /// </summary>
         public void SyncLineup(bool on, bool force)
@@ -421,10 +427,6 @@ namespace WolfArena.App
             lineupOn = on;
             if (hexPodium != null)
                 hexPodium.SetActive(!on);
-            if (yardEmblem == null && Backdrop != null)
-                yardEmblem = Backdrop.transform.Find("YardEmblem")?.gameObject;
-            if (yardEmblem != null)
-                yardEmblem.SetActive(!on);
             if (heroHolder != null)
                 heroHolder.localPosition = new Vector3(0f, on ? LineupRules.LINEUP_TOP : PODIUM_TOP, 0f);
             Aura?.SetLineup(on);
@@ -481,6 +483,8 @@ namespace WolfArena.App
         {
             if (GroupView != null && GroupView.activeSelf != groupShown)
                 GroupView.SetActive(groupShown);
+            ShowPlaces(groupShown && members.Count == 0);       // (not in Godot)
+            ShowNear(groupShown && members.Count == 0);         // (nor this)
             foreach (var kv in members)
             {
                 Member m = kv.Value;

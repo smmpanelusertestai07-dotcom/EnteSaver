@@ -38,8 +38,29 @@ namespace WolfArena.Core.Rules
         /// <summary>NetChat.first_words(text, 40): a message's first words on the ticker.</summary>
         public const int FIRST_WORDS = 40;
 
-        /// <summary>The ticker with no friend's message to show.</summary>
-        public const string NO_FRIEND = "[FRIENDS] TAP TO CHAT WITH A FRIEND";
+        /// <summary>The ticker of a player with no friend yet; the strip does what ADD does then. (Not as Godot's: its line asked
+        /// him to chat with a friend he has not got.)</summary>
+        public const string NO_FRIEND = "BRING A FRIEND";
+
+        /// <summary>With a friend and no message yet: FRIENDS before the line.</summary>
+        public const string FRIENDS = "FRIENDS";
+        public const string FIRST_LINE = "TAP TO CHAT WITH A FRIEND";
+
+        /// <summary>Not in Godot: the small coloured word before the line says whose chat it is (TEAM, ROOM, the friend's name),
+        /// where Godot has "[TEAM] " in the line itself: its size, the gap after it, its widest.</summary>
+        public const int TAG_SIZE = 14;
+        public const float TAG_GAP = 8f;
+        public const float TAG_MAX = 130f;
+
+        /// <summary>Not in Godot: a new line comes in from the right in so long (s), quick first.</summary>
+        public const double SLIDE_S = 0.25;
+
+        /// <summary>How far right of its place a line that came `t` seconds ago stands, `width` wide.</summary>
+        public static float SlideX(double t, float width)
+        {
+            double left = 1.0 - Math.Min(Math.Max(t / SLIDE_S, 0.0), 1.0);
+            return (float)(width * left * left * left);
+        }
 
         /// <summary>add_route's answers: FRIENDS on PLAYERS (alone, in a room, or with the social panel's arrow hidden),
         /// the social panel's FRIENDS (a group's leader invites), the TEAM panel (a member, who cannot invite).</summary>
@@ -47,15 +68,27 @@ namespace WolfArena.Core.Rules
         public const string ROUTE_INVITE = "invite";
         public const string ROUTE_TEAM = "team";
 
-        /// <summary>ADD's place (PRESET_CENTER_RIGHT, offsets -84 / -10 / -14 / 60: 70 x 70 from the right edge's
-        /// middle), its glyph's middle (22 down, 36 px) and its caption's baseline (60 down, heavy 18, outline 4).</summary>
-        public const float ADD_LEFT = -84f;
-        public const float ADD_TOP = -10f;
-        public const float ADD_RIGHT = -14f;
-        public const float ADD_BOTTOM = 60f;
-        public const float ADD_ICON_Y = 22f;
+        /// <summary>The dock at the right edge (not as Godot, where ADD and the social panel's arrow were two small marks far from each
+        /// other): one plate, DOCK_TOP from the edge's middle, ADD its upper half and the arrow its lower one.</summary>
+        public const float DOCK_W = 80f;
+        public const float DOCK_TOP = -60f;
+        public const float DOCK_HALF = 90f;
+
+        /// <summary>Over it the friends who are online, this many at most: their pictures' side, and how far one stands over the
+        /// other.</summary>
+        public const int FACES = 3;
+        public const float FACE = 54f;
+        public const float FACE_STEP = 62f;
+
+        /// <summary>ADD's place, the dock's upper half (Godot: 70 x 70, offsets -84 / -10 / -14 / 60 from the right edge's middle), its
+        /// glyph's middle and size (Godot 22 down, 36 px) and its caption's baseline (Godot 60 down, heavy 18, outline 4).</summary>
+        public const float ADD_LEFT = -DOCK_W;
+        public const float ADD_TOP = DOCK_TOP;
+        public const float ADD_RIGHT = 0f;
+        public const float ADD_BOTTOM = DOCK_TOP + DOCK_HALF;
+        public const float ADD_ICON_Y = 33f;
         public const float ADD_ICON = 36f;
-        public const float ADD_CAPTION_Y = 60f;
+        public const float ADD_CAPTION_Y = 74f;
         public const int ADD_CAPTION_SIZE = 18;
         public const int ADD_CAPTION_OUTLINE = 4;
         public const string ADD_CAPTION = "ADD";
@@ -77,16 +110,15 @@ namespace WolfArena.Core.Rules
             return Math.Min(Math.Max((float)Math.Floor(free), MIN_W), CHAT_W);
         }
 
-        /// <summary>_refresh_chat_strip's line for a friend's newest message: "[FRIEND] NAME: text" (`name` this player's
-        /// own for a message he sent, else the friend's; `words` its first words).</summary>
-        public static string FriendLine(string name, string words) => "[FRIEND] " + name + ": " + words;
+        /// <summary>A friend's newest message (`words`: its first words) after his name: his own as it is, "YOU: " before one of this
+        /// player's.</summary>
+        public static string FriendLine(bool mine, string words) => mine ? "YOU: " + words : words;
 
-        /// <summary>In a team (or a custom room) with no line yet: "[TEAM] TAP TO CHAT WITH YOUR TEAM" (`tag` TEAM or
-        /// ROOM: LobbyNet.group_title).</summary>
-        public static string GroupInvite(string tag) => "[" + tag + "] TAP TO CHAT WITH YOUR " + tag;
+        /// <summary>In a team (or a custom room) with no line yet (`tag` TEAM or ROOM: LobbyNet.group_title).</summary>
+        public static string GroupInvite(string tag) => "TAP TO CHAT WITH YOUR " + tag;
 
-        /// <summary>In a team (or a custom room): its newest line, "[TEAM] NAME: text".</summary>
-        public static string GroupLine(string tag, string who, string words) => "[" + tag + "] " + who + ": " + words;
+        /// <summary>In a team (or a custom room): its newest line.</summary>
+        public static string GroupLine(string who, string words) => who + ": " + words;
 
         /// <summary>The unread badge's number: mini(n, 9) (none drawn at 0).</summary>
         public static long Badge(long unread) => Math.Min(unread, 9L);

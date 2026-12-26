@@ -70,8 +70,15 @@ namespace WolfArena.UI
         /// start_btn.disabled (false before the lobby's controls are built).
         public bool StartDisabled => Lobby.StartButton != null && Lobby.StartButton.Disabled;
 
-        /// load_match, or _on_net_session's for an online match (Lobby.LoadMatch(online)).
-        public void LoadMatch(bool online) => Lobby.LoadMatch(online);
+        /// load_match, or _on_net_session's for an online match (Lobby.LoadMatch(online)). A match card already over the lobby
+        /// goes when the new one is up (a seat that came under a warm-up's card).
+        public void LoadMatch(bool online)
+        {
+            Loading was = Lobby.Match;
+            Lobby.LoadMatch(online);
+            if (was != null && Lobby.Match != was)
+                was.RemoveFromHierarchy();
+        }
 
         /// update_start_gate (nothing before the lobby's controls are built).
         public void UpdateStartGate()
@@ -86,6 +93,12 @@ namespace WolfArena.UI
         /// lobby_bare, as the paid invites ask it ([sp-coins] not as Godot, W03: never while the paid rooms are hidden,
         /// CoinsPopups.PaidInvitesNow). Allocates nothing (every frame while an invite waits).
         public bool Bare => Lobby.Bare() && CoinsPopups.PaidInvitesNow();
+
+        /// lobby_bare. Allocates nothing (every frame while a QUICK MATCH searches).
+        public bool Uncovered => Lobby.Bare();
+
+        /// The match card over the lobby has asked for its scene (Loading.Leaving).
+        public bool Leaving => Lobby.Match != null && Lobby.Match.Leaving;
 
         /// LobbyFriends.join_invite(card): JoinPaid's ([sp-coins] RoomsFlow.JoinInvite opens the free list instead when
         /// the paid rooms went hidden since the invite showed).

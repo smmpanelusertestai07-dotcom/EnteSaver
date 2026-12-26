@@ -410,6 +410,7 @@ namespace WolfArena.Server.Tests
             Assert.That(GV.Str(api.Paid.Get("tid")), Is.EqualTo("t9"), "back on this phone");
             Assert.That(ServerApi.Flag(api.Paid, "started") && !api.PaidBound, Is.True, "started, its match still to come");
             Assert.That(GV.Int(api.Paid["team"]), Is.EqualTo(1));
+            Assert.That(GV.Int(api.Paid["players"]) == 2 && api.PaidMates == 1, Is.True, "whom its prize is shared with, as the server has it");
             Assert.That(GV.Str(api.Paid["rules"]), Is.EqualTo("rounds=7"), "its rules, which no room says any more");
             Assert.That(api.SeatLeft(), Is.InRange(28.0, 36.0), "a minute from the START, by the server's clock");
             int n = desk.Said.Count;

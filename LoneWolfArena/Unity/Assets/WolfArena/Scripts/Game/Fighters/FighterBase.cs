@@ -21,7 +21,9 @@ using System.Collections.Generic;
 using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Character;
 using WolfArena.Core.Rules.Combat;
+using WolfArena.Core.Rules.Shop;
 using WolfArena.Core.Rules.Motion;
 using MotionStance = WolfArena.Core.Rules.Motion.Stance;
 
@@ -151,6 +153,8 @@ namespace WolfArena.Game
         protected double thinkLock = -1.0;
 
         static readonly List<FighterBase> group = new List<FighterBase>();
+        /// What stops a bullet on its way from the gun to the point under the crosshair.
+        static readonly int CoverMask = FighterRules.COVER_RAY_MEETS_FIGHTERS ? Layers.HitscanMask : Layers.CamMask;
 
         readonly List<WeaponState> weapons = new List<WeaponState>(3);
         int current;
@@ -165,6 +169,8 @@ namespace WolfArena.Game
         double healT;
         bool healUsed;
         Sound3D healSound;              // _heal_sound: the heal's loop (the app's Audio's player; it never ends by itself)
+        Sound3D reloadSound;            // the gun's own reload: it goes with the fighter and stops when the reload is given up (Unity only)
+        bool reloadCut;                 // (rounds left: its bolt is not heard)
         Arena arena;                    // the arena the fighter is in (Godot's `arena`: its player hears the near misses)
         Transform zoneRoot;
         readonly HitZone[] zones = new HitZone[FighterRules.HITBOX_DEFS.Count];
@@ -256,6 +262,7 @@ namespace WolfArena.Game
         {
             group.Remove(this);
             StopHealSound();            // (Godot's loop goes with the scene that frees the fighter)
+            StopReloadSound();
             if (world != null && motion.BodyId != 0)
             {
                 world.Bodies.Remove(motion.BodyId);   // (out of the tree: fighter.gd _other_bodies is_inside_tree())
@@ -375,6 +382,7 @@ namespace WolfArena.Game
             if (weaponId == null || !Weapons.DEFS.ContainsKey(weaponId))
                 weaponId = Weapons.DEFAULT_PICK;
             AwaitingPick = false;
+            StopReloadSound();              // (the training ground's CHANGE GUN during a reload: it goes with the old gun)
             weapons.Clear();
             weapons.Add(new WeaponState(weaponId));
             weapons.Add(new WeaponState("fists"));
@@ -389,7 +397,7 @@ namespace WolfArena.Game
         {
             if (weapons.Count > Weapons.FISTS)
             {
-                Weapon().CancelReload();
+                GiveUpReload();
                 current = Weapons.FISTS;
             }
             AwaitingPick = true;
@@ -397,21 +405,24 @@ namespace WolfArena.Game
             OnWeaponSwitched();
         }
 
-        /// <summary>next_weapon(): the weapon SWITCH draws next (CYCLE), past what cannot be drawn now.</summary>
-        public int NextWeapon()
+        /// <summary>
+        /// next_weapon(): the weapon SWITCH draws next (NextOf; the Godot game's went on to the fists: Tools/ported_from/own_look.txt).
+        /// </summary>
+        public int NextWeapon() => NextOf(current, Loaded(Weapons.GUN), Loaded(Weapons.SIDE));
+
+        // can be drawn now and has a round left, in it or for it
+        bool Loaded(int index) => CanDraw(index) && weapons[index].Ammo + weapons[index].Reserve > 0;
+
+        /// <summary>
+        /// SWITCH's rule: the two guns change places, so twice is back again. A gun with no round left is passed by, and the fists
+        /// come when neither has one (before a round's gun is picked, too); else they have their own card. `gun`, `side`: whether that
+        /// one may be drawn and has a round left.
+        /// </summary>
+        public static int NextOf(int current, bool gun, bool side)
         {
-            int n = Weapons.CYCLE.Count;
-            int at = -1;
-            for (int i = 0; i < n; i++)
-                if (Weapons.CYCLE[i] == current)
-                    at = i;
-            for (int k = 1; k <= n; k++)
-            {
-                int i = Weapons.CYCLE[(((at + k) % n) + n) % n];
-                if (CanDraw(i))
-                    return i;
-            }
-            return current;
+            if (current == Weapons.GUN && side)
+                return Weapons.SIDE;
+            return gun ? Weapons.GUN : side ? Weapons.SIDE : Weapons.FISTS;
         }
 
         /// <summary>can_draw(index): before the pick only the fists.</summary>
@@ -422,7 +433,7 @@ namespace WolfArena.Game
         {
             if (index == current || !CanDraw(index) || !motion.Alive || motion.Knocked)
                 return;
-            Weapon().CancelReload();
+            GiveUpReload();
             current = index;
             WeaponState w = Weapon();
             w.Cooldown = GMath.Maxf(w.Cooldown, w.Def.Equip);
@@ -442,16 +453,45 @@ namespace WolfArena.Game
             WeaponState w = Weapon();
             if (!w.StartReload())
                 return false;
-            PlayAt(w.Def.Pellets == 1 ? "reload_mag" : "reload_shell", IsPlayerSelf ? -4.0 : -8.0);
-            Drawn?.PlayReload((float)w.Def.Reload);                 // model.play_reload(reload)
+            StartReloadSound(w.Def.ReloadSound);
+            Drawn?.PlayReload((float)w.Def.Reload, (float)(w.ReloadTakes / w.Def.Reload));     // model.play_reload(reload)
+            reloadCut = w.ReloadTakes < w.Def.Reload;
             return true;
         }
 
-        /// <summary>_on_reload_done(): a shotgun's pump.</summary>
-        protected void OnReloadDone()
+        /// <summary>A reload's sound that is over before its end fades out over this (s).</summary>
+        public const double RELOAD_FADE_S = 0.05;
+
+        /// <summary>Whether the reload's sound plays (Unity only).</summary>
+        public bool ReloadSoundPlaying => reloadSound.Valid;
+
+        // The gun's own reload, from the first click to the bolt or the pump, as long as the reload takes (as StartHealSound: another
+        // IAudio, a test's, only hears it played). Godot plays "reload_mag" or "reload_shell" here and "pump" as a shotgun is done.
+        void StartReloadSound(string sound)
         {
-            if (Weapon().Def.Pellets > 1)
-                PlayAt("pump", -5.0);
+            StopReloadSound();
+            if (!Services.TryGet<IAudio>(out var audio))
+                return;
+            double db = IsPlayerSelf ? -4.0 : -8.0;
+            if (audio is Audio app)
+                reloadSound = app.PlayAt(sound, GodotSpace.ToGodot(transform.position), db);
+            else
+                audio.PlayAt(sound, GodotSpace.ToGodot(transform.position), db);
+        }
+
+        void StopReloadSound()
+        {
+            if (reloadSound.Valid)
+                reloadSound.FadeOut(RELOAD_FADE_S);
+            reloadSound = default;
+            reloadCut = false;
+        }
+
+        /// <summary>The reload is given up (a switch, a med kit, a knock, the pick), and its sound with it.</summary>
+        void GiveUpReload()
+        {
+            Weapon().CancelReload();
+            StopReloadSound();
         }
 
         // ------------------------------------------------------------------ HP and items
@@ -467,9 +507,23 @@ namespace WolfArena.Game
         public int Grenades => (int)grenades.Value();
 
         /// <summary>
-        /// armor_mult(zone): the share of a hit that gets through the level 2 helmet and vest every fighter wears.
+        /// armor_mult(zone): the share of a hit that gets through the level 2 helmet and vest every fighter wears (at the GUN
+        /// COUNTER through what he bought: VestStops, HelmetStops).
         /// </summary>
-        public virtual double ArmorMult(string zone) => FighterRules.ArmorMult(zone);
+        public virtual double ArmorMult(string zone) => Weapons.AfterArmor(1.0, zone, VestStops, HelmetStops);
+
+        /// <summary>The share of a hit his vest and his helmet stop: level 2's, but at the GUN COUNTER (Arena.Shop.cs).</summary>
+        public double VestStops { get; private set; } = Weapons.VEST_REDUCTION;
+        public double HelmetStops { get; private set; } = Weapons.HELMET_REDUCTION;
+
+        public void SetArmor(double vest, double helmet)
+        {
+            VestStops = vest;
+            HelmetStops = helmet;
+        }
+
+        /// <summary>Weapons.PenMult for a hit on this fighter: what a gun's bullet goes through is his own armour.</summary>
+        double PenMult(WeaponDef d, string zone) => ShopRules.PenMult(d, zone, VestStops, HelmetStops);
 
         /// <summary>hit_points(amount, zone): whole points through the armour (the zone and falls keep fractions).</summary>
         public double HitPoints(double amount, string zone) => FighterRules.HitPoints(amount, zone, ArmorMult(zone));
@@ -513,8 +567,8 @@ namespace WolfArena.Game
                     RoundTaken[attacker] = before + dmg;
                 }
             }
-            if (motion.Healing && zone != "zone")
-                CancelHeal();
+            if (motion.Healing && (zone != "zone" || InFlood))
+                CancelHeal();                   // (no med kit in the flood)
             damaged?.Invoke((float)dmg, fromPos, head, attacker as IFighterView);
             if (HpValue <= 0.001)
             {
@@ -562,6 +616,7 @@ namespace WolfArena.Game
             motion.Alive = false;
             motion.Healing = false;
             StopHealSound();
+            StopReloadSound();
             motion.Ads = false;
             motion.Sprinting = false;
             motion.Velocity = new GVec3(0f, Math.Min(motion.Velocity.y, 0f), 0f);
@@ -585,10 +640,12 @@ namespace WolfArena.Game
             ResetTeam();
             LastAttacker = null;
             RoundTaken.Clear();
+            InFlood = false;
             throwing = false;
             throwAimed = false;
             CancelHeal();
             StopHealSound();
+            StopReloadSound();
             motion.Healing = false;
             hp.SetValue(HpMax);
             medkits.SetValue(FighterRules.START_MEDKITS);
@@ -602,13 +659,18 @@ namespace WolfArena.Game
             PlaceHitZones(0.0);
         }
 
+        /// <summary>He stands in the flood outside the zone (Arena.UpdateZone, each tick), on the big map in deep water (BayWade): no
+        /// med kit there.</summary>
+        public bool InFlood { get; set; }
+
         /// <summary>
         /// start_heal(): a medkit: HEAL_WINDUP s, then HEAL_RATE HP/s up to HEAL_AMOUNT (the sight drops); the heal's
-        /// loop plays where it began (-6 dB) until the heal ends.
+        /// loop plays where it began (-6 dB) until the heal ends. None in the flood outside the zone (combat.js
+        /// useMedkit; Tools/ported_from/flood_ring.txt).
         /// </summary>
         public bool StartHeal()
         {
-            if (motion.Healing || Medkits <= 0 || HpValue >= HpMax || !motion.Alive || motion.Knocked || motion.Reviving)
+            if (motion.Healing || Medkits <= 0 || HpValue >= HpMax || !motion.Alive || motion.Knocked || motion.Reviving || InFlood)
                 return false;
             motion.Healing = true;
             motion.Sprinting = false;
@@ -616,7 +678,7 @@ namespace WolfArena.Game
             healUsed = false;
             HealLeft = FighterRules.HEAL_TIME;
             motion.Ads = false;
-            Weapon().CancelReload();
+            GiveUpReload();
             Drawn?.PlayHeal(true);          // model.play_heal(true): the heal's loop, the kit in the left hand
             StartHealSound();
             return true;
@@ -697,6 +759,9 @@ namespace WolfArena.Game
 
         /// <summary>_throwing: a grenade is on its way out of the hand (THROW_RELEASE s after the throw).</summary>
         public bool Throwing => throwing;
+
+        /// <summary>The med kits the fighter has (the round starts with START_MEDKITS; at the GUN COUNTER with those he bought).</summary>
+        public void SetMedkits(int n) => medkits.SetValue(n);
 
         /// <summary>The shields the fighter has (the round starts with START_SHIELDS); tests and the online copy set it.</summary>
         public void SetShields(int n) => shields.SetValue(n);
@@ -843,7 +908,7 @@ namespace WolfArena.Game
         // ------------------------------------------------------------------ the tick
 
         /// <summary>
-        /// fighter.gd _physics_process's combat part after _think: the weapon's timers (a finished reload's pump), the
+        /// fighter.gd _physics_process's combat part after _think: the weapon's timers (its reload's sound goes along), the
         /// heal, then what the movement reads of them (is_firing_recently, move_mult, fire_move).
         /// </summary>
         protected void CombatTick(double delta)
@@ -858,10 +923,25 @@ namespace WolfArena.Game
             if (!motion.Alive)
                 return;
             Bleed(delta);
-            if (Weapon().Tick(delta))
-                OnReloadDone();
+            if (Weapon().Tick(delta) && reloadCut)
+                StopReloadSound();          // (rounds left: the magazine is in, and the bolt stays as it is)
+            if (reloadSound.Valid)
+                reloadSound.MoveTo(GodotSpace.ToGodot(transform.position));
             UpdateHeal(delta);
             SyncMotionFlags();
+        }
+
+        /// <summary>
+        /// fighter.gd _physics_process's take-off, asked before the tick's step (after _think, the weapon's timers and the
+        /// heal): a jump from the floor (CharacterLocomotion.TakesOff) is heard once, where the body leaves it, whoever
+        /// jumps and whether a model draws it or not. True: the tick then tells the model (model.on_jump()).
+        /// </summary>
+        protected bool TakeOff()
+        {
+            if (!CharacterLocomotion.TakesOff(motion))
+                return false;
+            PlayAt("jump", -9.0);
+            return true;
         }
 
         /// <summary>
@@ -1035,6 +1115,7 @@ namespace WolfArena.Game
         Vector3 IHudFighterView.ChestPosition => ChestPosition();
         float IHudFighterView.AimYawGodot => (float)motion.AimYaw;
         Vector3 IHudFighterView.Velocity => GodotSpace.ToUnity(motion.Velocity);
+        bool IHudFighterView.InAir => !motion.OnFloor;
 
         /// <summary>
         /// model.muzzle_position() (Unity space): the character model's once the zones stand on its bones (ZonesOnBones),
@@ -1163,6 +1244,7 @@ namespace WolfArena.Game
             Physics.SyncTransforms();               // the fighters moved since the last physics step
             Vector3 muzzle = MuzzlePosition();
             var tally = new ShotTally();
+            var blast = new Effects.Blast();
             float reach = (float)(d.Range * 1.6);
             GVec3 baseG = GodotSpace.ToGodot(baseDir);
             for (int i = 0; i < d.Pellets; i++)
@@ -1178,9 +1260,9 @@ namespace WolfArena.Game
                     float md = toEnd.magnitude;
                     if (md > 0.3f)
                     {
-                        // Cover between the gun and that point stops the shot; the target's own other hit zones don't
-                        // (the gun sits lower than the crosshair: a head on the crosshair is hit).
-                        if (Trace(muzzle, toEnd / md, md - 0.12f, Layers.HitscanMask, out RaycastHit res2) && res2.collider != res.collider)
+                        // Cover between the gun and that point stops the shot: the map and the walls (CoverMask), no man who
+                        // stands in the gun's own line beside the crosshair (the gun sits lower than it and to its side).
+                        if (Trace(muzzle, toEnd / md, md - 0.12f, CoverMask, out RaycastHit res2) && res2.collider != res.collider)
                         {
                             FighterBase owner2 = HitZone.OwnerOf(res2.collider);
                             if (owner2 == null || owner2 != HitZone.OwnerOf(res.collider))
@@ -1192,7 +1274,7 @@ namespace WolfArena.Game
                     }
                 }
                 if (i == 0 || i % 3 == 0)
-                    Effects.Tracer(this, muzzle, endPos);
+                    Effects.Tracer(this, muzzle, endPos, FoeOfPlayer);
                 if (!met)
                     continue;
                 Collider col = res.collider;
@@ -1200,7 +1282,7 @@ namespace WolfArena.Game
                 if (zone != null && zone.Owner != null)
                 {
                     float dist = Vector3.Distance(rayOrigin, endPos);
-                    double dmg = Weapons.DamageAt(d, d.Damage, dist) * Weapons.ZoneMult(d, zone.Zone, dist) * Weapons.PenMult(d, zone.Zone);
+                    double dmg = Weapons.DamageAt(d, d.Damage, dist) * Weapons.ZoneMult(d, zone.Zone, dist) * zone.Owner.PenMult(d, zone.Zone);
                     Land(ref tally, zone.Owner, zone.Zone, dmg, endPos);
                     Effects.HitSpark(this, endPos, -dir, zone.Zone == "head");
                 }
@@ -1211,16 +1293,20 @@ namespace WolfArena.Game
                 }
                 else
                 {
-                    Effects.Impact(this, endPos, res.normal);
+                    Effects.Impact(this, endPos, res.normal, muzzle, d.Pellets > 1);
+                    if (d.Pellets > 1)
+                        blast.Add(endPos, res.normal);
                     if (i == 0)
                         Effects.ImpactSound(this, endPos, col);
                 }
             }
+            blast.Cloud(this);
             if (!IsPlayerSelf && ArenaPlayer() is FighterBase me)
                 NearMiss(me, rayOrigin, baseDir, tally);
             AfterShot(w, ref tally);
             Drawn?.OnFire();                // model.on_fire(): the gun's kick
-            Effects.MuzzleFlash(this, muzzle, AimForward(), d.Pellets > 1);
+            if (!(this is Player self && self.LooksThrough))    // (through a scope one looks past the muzzle: no fire in the picture's middle)
+                Effects.MuzzleFlash(this, muzzle, AimForward(), Effects.FlashOf(d.Class), Drawn, !IsPlayerSelf);
             if (IsPlayerSelf)
                 Play(d.Sound, -1.0, d.Pitch * rng.RandfRange(0.96, 1.04));
             else
@@ -1238,6 +1324,9 @@ namespace WolfArena.Game
                 arena = GetComponentInParent<Arena>();
             return arena != null ? arena.Player : null;
         }
+
+        /// <summary>Of the other side, as the phone's player sees it: not he himself and not his team.</summary>
+        protected bool FoeOfPlayer => !IsPlayerSelf && !(ArenaPlayer() is FighterBase me && AllyOf(me));
 
         /// <summary>
         /// _near_miss(me, from, dir, tally): another fighter's shot from `from` along `dir` (the line before the spread;
@@ -1317,7 +1406,7 @@ namespace WolfArena.Game
             if (landed)
             {
                 WeaponDef d = w.Def;
-                Land(ref tally, zone.Owner, zone.Zone, d.Damage * Weapons.ZoneMult(d, zone.Zone) * Weapons.PenMult(d, zone.Zone), res.point);
+                Land(ref tally, zone.Owner, zone.Zone, d.Damage * Weapons.ZoneMult(d, zone.Zone) * zone.Owner.PenMult(d, zone.Zone), res.point);
                 Effects.HitSpark(this, res.point, -baseDir, zone.Zone == "head");
             }
             Drawn?.OnPunch();               // model.on_punch(): a jab, the right and the left hand in turn

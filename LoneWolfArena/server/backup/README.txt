@@ -78,16 +78,16 @@ HOW A RUN COPIES (src/snapshot.js has every query)
   night tries again).
 
 SIZE (public constants of src/snapshot.js)
-    BACKUP_MAX_BYTES  1000000  JSON bytes one run copies at most
+    BACKUP_MAX_BYTES  5000000  JSON bytes one run copies at most
     PART_BYTES         900000  a part at most (D1: a value at most 2,000,000 bytes)
     ROW_MAX           1900000  a row's JSON longer than this cannot be copied
     STEP_MAX             5000  rows in one part at most
     PARTS_MAX             250  parts of one run at most (one long row among short ones: small steps)
     KEEP_DAYS              56  days a run keeps its FULL parts (8 weeks)
     KEEP_BAD_DAYS          30  days a failed or killed run is kept
-  Every byte a run copies passes through the Worker inside its CPU time (Free: 10 ms for a cron
-  invocation; going over ends the whole invocation). Measured locally: about 5 ms of CPU per MB
-  moved, so about 2 MB fit; BACKUP_MAX_BYTES is half of that. Each run row keeps its bytes and its
+  Every byte a run copies passes through the Worker inside its CPU time (Workers Paid: 30 s
+  for a cron invocation; going over ends the whole invocation). Measured locally: about 5 ms of CPU
+  per MB moved. BACKUP_MAX_BYTES holds 2,000 accounts with a busy week. Each run row keeps its bytes and its
   took_ms, and HOME shows them for the live runs.
   A run never gives up for its size. What does not fit is left out and named, the rest is kept, the
   run is 'partial' and HOME says in red what is missing. Who gets the bytes first:
@@ -100,10 +100,10 @@ SIZE (public constants of src/snapshot.js)
   A growing (APPEND) table is not left out: its oldest new rows that fit are copied and the next
   nights go on from there, so a ledger of any length is whole after some nights.
   How far that reaches (rows measured: an account about 700 bytes, a ledger row 90, an order 290, a
-  room of 1v1 with its two entries 650): about 1,000 accounts with a busy week. From about 1,400
+  room of 1v1 with its two entries 650): 2,000 accounts with a busy week. From about 7,000
   accounts on, accounts alone is over the limit and is left out: a copy without it gives nobody his
-  coins back. HOME is red then; Workers Paid lets the CPU limit go up (limits.cpu_ms in
-  wrangler.toml) and BACKUP_MAX_BYTES with it. The owner decides, better before it is red. THE COPY
+  coins back. HOME is red then; raise BACKUP_MAX_BYTES before the player limit (max_accounts) goes
+  that far, and look at bytes and took_ms of the next run. THE COPY
   OUTSIDE with --live has no such limit: it holds every account.
   ('too_big' is a state of the first version's runs, which kept nothing in such a case.)
 

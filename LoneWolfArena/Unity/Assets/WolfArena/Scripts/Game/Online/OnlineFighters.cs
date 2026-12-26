@@ -2,11 +2,14 @@
 // The other fighters of an online match as character models: remote_fighter.gd's puppet, its model following what the
 // room shows of the fighter (MatchOthers: drawn a little in the past, at the render time) as remote_fighter.gd's follows
 // its phone's states, with fighter.gd's model calls on the way:
-//   the body        at the feet, facing the aim's yaw (the room sends no body turn: body_turn 0), lying on a slope along it
-//                   (_lean_on_floor: LeanOnFloor); update_locomotion with
+//   the body        at the feet, facing as his own phone draws him (the room sends the aim alone: Face, FacingMode): into the
+//                   way he runs, his gun low; along the aim in the sight, throwing, healing, knocked and FACE_RUN_DELAY s after a shot;
+//                   standing it keeps its facing while he looks round, at most STAND_OFF from the aim, the head after it. Lying
+//                   along the aim, on a slope along it (_lean_on_floor: LeanOnFloor). update_locomotion with
 //                   the velocity in the body's own frame (Basis(UP, drawn_yaw).inverse() * velocity: x right, y ahead),
-//                   the stance and the floor, after sprint and aiming (Gait); set_aim along the aim (_set_model_aim). A
-//                   move of more than 4 m in a frame, or one the room made (MOVED_BY_ROOM), is a jump: no run.
+//                   the stance and the floor, after sprint and aiming (Gait); set_aim along the aim (_set_model_aim), a
+//                   body turned off it its own way. A move of more than 4 m in a frame, or one the room made
+//                   (MOVED_BY_ROOM), is a jump: no run. Out, he falls the way he faced.
 //   the edges       apply_state's: the landing's sound ("land", -9 dB, where it touched down), on_jump on the take-off
 //                   (off the floor going up 2 cm or more), play_heal while it heals or revives (a revive plays the
 //                   healing motion); a hand switched (gun, sidearm, fists) as switch_weapon: play_swap with the
@@ -22,10 +25,11 @@
 //                   take_damage's play_hit on your HIT
 //   its steps       fighter.gd _footsteps (remote_fighter.gd: its phone sends no steps, they follow its movement here), with
 //                   or without a model, never while out or away: on the floor, a step at the pace of its horizontal speed
-//                   (every 0.3 s of a run's pace standing, 0.5 s lower; none under 1.4 m/s), a run's loud (1 dB, heard to
-//                   48 m) and showing it (on_footstep: OnlineArenaView.Footstep), a walk's or a crouch's only close by
-//                   (-11 dB, to 16 m); a jump of more than 4 m or a move the room made is no step
-//   the outline     arena.gd apply_outlines on main (always on, no setting): every enemy outlined, never a teammate
+//                   (every 0.3 s of a run's pace standing, 0.5 s lower; none under 1.4 m/s), a run's showing it (on_footstep:
+//                   OnlineArenaView.Footstep); what is heard falls with the feet of the drawn legs instead (FighterSteps.Heard:
+//                   0.37 s of a run's pace, 0.43 at a sprint), a run's loud (1 dB, heard to 48 m), a walk's or a crouch's only
+//                   close by (-11 dB, to 16 m); a jump of more than 4 m or a move the room made is no step
+//   the outline     arena.gd apply_outlines on main: every enemy is told so, never a teammate (the line: CharacterModel.Line.cs)
 //                   (team_arena.gd is_enemy: another team; the 1 vs 1's: anyone but the player). TODO(brain): the brain
 //                   lane's ApplyOutlines / IsEnemy is the rule; this follows it until there is one to call.
 //   the glow        arena.gd apply_graphics: set_glow from MEDIUM up (graphics >= 1), again when the settings change.
@@ -45,6 +49,9 @@
 // Once all are made, one a frame again: each gun's file read (a hidden model holds it for a moment; in a team match nobody
 // is told an unseen one's gun) and the round's gun in the hands of those out of sight, in every round (a pick holds for two);
 // where each has a gun of his own (a team match) the one he had in the round before: he keeps it unless he picks another.
+// OwnReady and AllMade say how far that is: the cover over the join (OnlineCurtain) waits for them, so nobody sees the player's
+// body in the one frame before its animator has run (spread arms, no gun), in another outfit than his, or the long frames in
+// which the others are made.
 // THE PLAYER'S OWN FIGHTER is a model too (player.gd's own, fighter.gd setup_fighter in the ROSTER's outfit, which the
 // room has from the player's ticket): at MatchOwnFighter's place (YOUR STATE as the screen shows it), driven by YOUR STATE
 // as fighter.gd drives the player's model:
@@ -64,14 +71,15 @@
 //                   steps (_footsteps: -12 dB heard to 40 m, at a run's pace from YOUR STATE's speed)
 //   out and back    play_death once YOUR STATE says it is out; a new round's revive()
 //   the victory     arena.gd / team_arena.gd _conclude: the match won (OnlineArenaView.VictoryCam), play_victory() once
-//   out of the way  player.gd _update_fade: hidden while the sniper's scope is up and while the camera is at its head (a
-//                   corner behind and beside it): PlayerCamera.UpdateFade's answer, the offline match's own, for the view
-//                   as this frame draws it (OnlineCamera's rig; Fade, in LateUpdate). Out, its fall is always shown
+//   out of the way  player.gd _update_fade: hidden while the sniper's scope is up, and with pixels left out of what is close to
+//                   the camera or on the crosshair's line: PlayerCamera.UpdateFade's answer (Thinning), the offline match's
+//                   own, for the view as this frame draws it (OnlineCamera's rig; Fade, in LateUpdate). Out, its fall is shown
 // never outlined (the player is nobody's enemy on its own phone); its capsule (MatchSession.Me) not drawn under it.
 // THE ORDER: after MatchSession (the client's frame, the capsules) and OnlineArenaView, before the models' own frame
 // (CharacterModel animates at order 100); Fade after the frame's view (OnlineCamera's LateUpdate, order 5). Nothing is
 // allocated per frame: a slot's place and model are made once, before the fight.
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
 using WolfArena.Core;
@@ -92,10 +100,6 @@ namespace WolfArena.Game.Online
         public const double TAKE_OFF_M = 0.02;
         /// The landing's sound (apply_state) and a hand switched (switch_weapon, another fighter's), dB.
         public const double LAND_DB = -9.0, DRAW_DB = -10.0;
-        /// fighter.gd RUN_SPEED and WALK_SPEED (m/s): the steps' pace, and a walk's quiet step under WALK_SPEED + 0.3.
-        public const double RUN_SPEED = 4.6, WALK_SPEED = 1.85;
-        /// _footsteps: no step under this horizontal speed (m/s); a step after this much of a run's pace (s), standing or lower.
-        public const double STEP_SPEED = 1.4, STEP_STAND_S = 0.3, STEP_LOW_S = 0.5;
         /// _footsteps for anyone but the player: a run's step (dB, heard to m) and a walk's or a crouch's.
         public const double STEP_LOUD_DB = 1.0, STEP_LOUD_M = 48.0, STEP_QUIET_DB = -11.0, STEP_QUIET_M = 16.0;
 
@@ -124,7 +128,12 @@ namespace WolfArena.Game.Online
             Visible = GameVisible;
         }
 
-        static ICharacterModel GameModel(Transform parent, string bundle) => CharacterModel.Create(parent, bundle);
+        static ICharacterModel GameModel(Transform parent, string bundle)
+        {
+            CharacterModel m = CharacterModel.Create(parent, bundle);
+            FighterFootShade.Add(m);
+            return m;
+        }
 
         static void GameGait(ICharacterModel m, bool sprint, bool aiming)
         {
@@ -140,6 +149,13 @@ namespace WolfArena.Game.Online
             if (m is CharacterModel c)
                 c.SetVisible(on);
         }
+
+        /// Another's drawn body: over this horizontal speed (m/s) he runs and faces the way he goes, until he is slower than this;
+        /// standing he is never drawn farther than this off his aim (rad: a third of a half turn), and with more than this between
+        /// the two his shots leave from the aim and not from his gun.
+        public const double RUNS_AT = 0.3, STANDS_AT = 0.15, STAND_OFF = Math.PI / 3.0, TURNED_AWAY = 0.35;
+        /// For so long (s) after a shot of another's his FIRE counts as held: on his own phone he turns to his aim fast while it is.
+        const double FIRE_HELD = 0.12;
 
         /// The match's view: its Session (the room's word, the capsules) and its fighters (their models).
         public OnlineArenaView Arena;
@@ -176,6 +192,16 @@ namespace WolfArena.Game.Online
             public Slope Slope;
             public bool Hidden;                 // the player's own: hidden in the scope or at the camera (Fade)
             public bool Victory;                // the player's own: play_victory() played this round
+            public int Emote = Emotes.None;     // another's emote on its way to his figure (PlayEmote)
+            public float EmoteLeft;             // how much longer it waits for him to stand, s
+
+            // another's facing (Face): the drawn body's turn off his aim and the head's after it, the aim the frame before (NaN:
+            // none), s since he aimed, shot or threw and since his last shot, how long shots in a row keep him on his aim, his
+            // shots told so far, the yaw he was drawn at; Fresh: he has just come into sight, nobody has seen him turn
+            public double Turn, Twist, Aim = double.NaN, SinceAim = 99.0, SinceShot = 99.0, Row, Faces;
+            public double Vx, Vz;               // (how he goes over the floor, smoothed)
+            public int Shots;
+            public bool Fresh = true, Runs;
         }
 
         // the slope a lying body is on (fighter.gd): _floor_n, the floor under it, smoothed (Godot space; zero: none yet, level);
@@ -195,7 +221,7 @@ namespace WolfArena.Game.Online
             public int Drawn;
             public bool Has;
             public double X, Y, Z;
-            public double Timer;
+            public double Timer, Heard;                 // the count of the game's steps, and of those that are heard
         }
 
         readonly Pace[] paces = new Pace[Ids];
@@ -221,8 +247,19 @@ namespace WolfArena.Game.Online
         // fighter.gd's sounds of the player's own reload and med kit, off YOUR STATE
         readonly OnlineOwnSounds ownSounds = new OnlineOwnSounds();
 
+        int ownDressed;                         // frames in a row the player's own body was drawn as he is (2: enough)
+
+        /// The player's own body can be shown: his model was drawn in the ROSTER's outfit in the frame before this one too (so its
+        /// animator has run), or its capsule where there is no model to wait for.
+        public bool OwnReady => ownDressed > 1;
+
+        /// Nothing is left to be made ahead of the fight (MADE BEFORE THE FIGHT): the newest frame had no such work.
+        public bool AllMade { get; private set; }
+
         /// Whether the player's own med kit's loop plays (fighter.gd: is_instance_valid(_heal_sound)).
         public bool HealSoundPlaying => ownSounds.HealSoundPlaying;
+        /// Whether the player's own reload is heard (tests).
+        public bool ReloadSoundPlaying => ownSounds.ReloadSoundPlaying;
 
         // team_arena.gd _update_shadow_cut: the far fighters' shadows at LOW and MEDIUM (the offline team match's own)
         readonly ShadowCut shadowCut = new ShadowCut(Ids);
@@ -254,10 +291,11 @@ namespace WolfArena.Game.Online
         void LateUpdate() => Fade();
 
         /// player.gd _update_fade for the player's own model, on the view this frame draws (LateUpdate's; the tests call it):
-        /// hidden in the sniper's scope and with the camera at its head; out of the round, the fall is shown. (The
-        /// see-through own body is not drawn, offline neither: Player.Draw says why.)
+        /// hidden in the sniper's scope; close to the camera, or on the crosshair's line, with pixels of it left out, as offline
+        /// (Player.Draw); out of the round, the fall is shown.
         public void Fade()
         {
+            ThinOthers(Arena != null && Arena.Controls != null && Arena.Controls.Eye != null ? Arena.Controls.Eye.Rig : null);
             Puppet p = ownSlot >= 0 ? puppets[ownSlot] : null;
             MatchSession session = Arena != null ? Arena.Session : null;
             MatchClient client = session != null ? session.Client : null;
@@ -266,13 +304,33 @@ namespace WolfArena.Game.Online
             bool alive = client.Own.Me.Alive;
             MatchControls controls = Arena.Controls;
             PlayerCamera rig = controls != null && controls.Eye != null ? controls.Eye.Rig : null;
-            bool gone = rig != null ? rig.UpdateFade(HitZone.CentreOnModel(p.Model, HitZone.HeadIndex), alive)
-                : controls != null && controls.IsScoped();
+            bool gone = controls != null && controls.IsScoped();
+            if (rig != null)
+            {
+                Vector3 head = HitZone.CentreOnModel(p.Model, HitZone.HeadIndex);
+                gone = rig.UpdateFade(head, alive && rig.ShoulderIn && HitZone.CoversCrosshair(p.Model, rig.Camera.transform, head,
+                    rig.Own.OnLine > 0f ? 2f * Player.COVER_GAP : Player.COVER_GAP), p.Model);
+            }
             gone &= alive;                      // (fighter.gd die: the sight is down)
+            if (!gone && rig != null && p.Model is CharacterModel own)
+                own.SetThinned(rig.Own);
             if (gone == p.Hidden)
                 return;
             p.Hidden = gone;
             Visible?.Invoke(p.Model, !gone);
+        }
+
+        bool othersThinned;                         // the last frame's view was one of who watches
+
+        // while the player watches: the men near the lens, as offline (Player.ThinOthers)
+        void ThinOthers(PlayerCamera rig)
+        {
+            if (rig == null || !rig.OutView && !othersThinned)
+                return;
+            othersThinned = rig.OutView;
+            for (int s = 0; s < Ids; s++)
+                if (s != ownSlot && puppets[s] != null && puppets[s].Shown && puppets[s].Model is CharacterModel man)
+                    rig.ThinWatched(man);
         }
 
         /// One frame of `delta` seconds (Update's; the tests call it): every other fighter the room shows now, and the
@@ -283,13 +341,14 @@ namespace WolfArena.Game.Online
             stamp++;
             MatchSession session = Arena != null ? Arena.Session : null;
             MatchClient client = session != null ? session.Client : null;
+            bool dressed = false;
+            AllMade = false;
             if (client != null && client.View.HasWelcome)
             {
                 MatchView view = client.View;
                 int round = view.HasRound ? view.Round.Round : 0;
                 MatchOthers drawn = client.Others;
-                if (NewModel != null)
-                    Make(view, drawn, round);
+                AllMade = NewModel == null || !Make(view, drawn, round);
                 for (int i = 0; i < drawn.Count; i++)
                 {
                     ref readonly MatchShownFighter f = ref drawn[i];
@@ -297,12 +356,14 @@ namespace WolfArena.Game.Online
                     Drive(view, session, in f, round, delta);
                 }
                 DriveOwn(view, session, round, delta);
+                dressed = OwnDressed(view, client.Own);
                 ownSounds.Step(client, round, delta);
                 if (view.TeamMode)
                     CutShadows(view.Slot, delta);
             }
             else
                 ownSounds.Quiet();
+            ownDressed = dressed ? Math.Min(ownDressed + 1, 2) : 0;
             for (int s = 0; s < Ids; s++)
             {
                 if (paces[s].Drawn != stamp)
@@ -320,15 +381,15 @@ namespace WolfArena.Game.Online
         // ------------------------------------------------------------------ before the fight
 
         // one piece of a frame's work ahead of the fight (MADE BEFORE THE FIGHT): a missing model, or a new outfit on one;
-        // when none is missing a gun's file, then the round's gun in the hands of a fighter out of sight
-        void Make(MatchView view, MatchOthers drawn, int round)
+        // when none is missing a gun's file, then the round's gun in the hands of a fighter out of sight. Whether there was one
+        bool Make(MatchView view, MatchOthers drawn, int round)
         {
             int me = view.Slot;
             // (not before the ROSTER names him: it says what he wears)
             if ((uint)me < Ids && (view.HasMe || view.TryGetPlayer(me, out _)) && Lacks(view, me))
             {
                 Dress(view, me);
-                return;
+                return true;
             }
             for (int i = 0; i < drawn.Count; i++)
             {
@@ -336,7 +397,7 @@ namespace WolfArena.Game.Online
                 if (slot != me && Lacks(view, slot))
                 {
                     Dress(view, slot);
-                    return;
+                    return true;
                 }
             }
             Puppet hidden = null, unarmed = null;
@@ -350,7 +411,7 @@ namespace WolfArena.Game.Online
                 if (Lacks(view, slot))
                 {
                     Dress(view, slot);
-                    return;
+                    return true;
                 }
                 Puppet p = puppets[slot];
                 if (slot == me || p.Model == null || p.Shown || p.Drawn == stamp)
@@ -364,17 +425,19 @@ namespace WolfArena.Game.Online
                 }
             }
             if (hidden == null)
-                return;
+                return false;
             for (int w = 0; w <= OnlineGuns.SidearmIndex; w++)
             {
                 if ((gunsRead & (1 << w)) != 0)
                     continue;
                 gunsRead |= 1 << w;
                 Hold(hidden, w, round);
-                return;
+                return true;
             }
-            if (unarmed != null)
-                Hold(unarmed, arm, round);
+            if (unarmed == null)
+                return false;
+            Hold(unarmed, arm, round);
+            return true;
         }
 
         // whether a slot has no model yet, or one in another outfit than the ROSTER's
@@ -382,6 +445,19 @@ namespace WolfArena.Game.Online
         {
             Puppet p = puppets[slot];
             return p == null || !string.Equals(BundleOf(view, slot), p.Bundle, StringComparison.Ordinal);
+        }
+
+        // whether this frame drew the player's own body as he is (OwnReady): YOUR STATE read, the ROSTER's word on what he wears,
+        // and his model in it; a body without a model (its capsule is the body) waits for nothing more
+        bool OwnDressed(MatchView view, MatchOwnFighter own)
+        {
+            int me = view.Slot;
+            if (!own.Has || (uint)me >= Ids || !view.TryGetPlayer(me, out _))
+                return false;
+            Puppet p = puppets[me];
+            if (NewModel == null || (p != null && p.NoModel))
+                return true;
+            return p != null && p.Model != null && p.Shown && p.Drawn == stamp && !Lacks(view, me);
         }
 
         // gun `w` in the hands of a model out of sight; what it held before is forgotten (Hands takes it from here when he is
@@ -471,7 +547,16 @@ namespace WolfArena.Game.Online
                 Revive(p);
             if (!dead || !seen)
                 LeanOnFloor(p, in f, feet, seen, delta);
-            p.Place.SetPositionAndRotation(feet, Facing(f.Yaw, p.Slope.Drawn));
+            double vx = 0, vz = 0;
+            if (!dead)
+            {
+                p.Fresh |= !seen;
+                bool ran = Ran(p, in f, delta, out vx, out vz);
+                Face(p, in f, ran, vx, vz, delta);
+            }
+            if (!dead || !seen)
+                p.Faces = f.Yaw + (dead ? 0.0 : p.Turn);
+            p.Place.SetPositionAndRotation(feet, Facing(p.Faces, p.Slope.Drawn));
             if (dead)
             {
                 if (!p.Dead)
@@ -508,8 +593,10 @@ namespace WolfArena.Game.Online
             {
                 OnlineGun held = OnlineGuns.Of(w);
                 if (held != null && !held.Infinite)
-                    m.PlayReload((float)held.Reload);
+                    m.PlayReload((float)held.Reload, held.ReloadOver((f.Flags & OtherFlags.RoundsLeft) != 0));
             }
+            else if (p.Reload && !reload && f.Knocked)
+                m.StopReload();                 // (knocked down while he loaded: FighterBase.Knock)
             p.Reload = reload;
             bool thrown = (f.Flags & OtherFlags.Throwing) != 0;
             if (thrown && !p.Throw)
@@ -517,7 +604,28 @@ namespace WolfArena.Game.Online
             p.Throw = thrown;
 
             // the run: the velocity in the body's frame, the aim
-            double vx = 0, vz = 0;
+            if (m is CharacterModel cm)
+            {
+                cm.Twist = p.Twist;
+                cm.ZonesTurn = p.Turn;          // (the room has his hit zones along his aim)
+            }
+            Gait?.Invoke(m, (f.Flags & OtherFlags.Sprinting) != 0, (f.Flags & OtherFlags.Ads) != 0);
+            m.UpdateLocomotion(LocalVelocity(vx, vz, p.Faces), (int)f.Stance, onFloor, delta);
+            AimOff(m, f.Yaw, f.Pitch, p.Turn);
+            if (p.Emote != Emotes.None)
+            {
+                p.EmoteLeft -= delta;
+                if (m.PlayEmote(p.Emote) || p.EmoteLeft <= 0f)
+                    p.Emote = Emotes.None;
+            }
+        }
+
+        // how fast he goes over the floor since the frame before (m/s, Godot's x and z). False: not known (he was not drawn, a
+        // jump of more than JUMP_M, a move the room made)
+        static bool Ran(Puppet p, in MatchShownFighter f, float delta, out double vx, out double vz)
+        {
+            vx = vz = 0;
+            bool known = false;
             if (p.HasLast && delta > 0f && (f.Flags & OtherFlags.MovedByRoom) == 0)
             {
                 double dx = f.X - p.LastX, dy = f.Y - p.LastY, dz = f.Z - p.LastZ;
@@ -525,15 +633,75 @@ namespace WolfArena.Game.Online
                 {
                     vx = dx / delta;
                     vz = dz / delta;
+                    known = true;
                 }
             }
             p.HasLast = true;
             p.LastX = f.X;
             p.LastY = f.Y;
             p.LastZ = f.Z;
-            Gait?.Invoke(m, (f.Flags & OtherFlags.Sprinting) != 0, (f.Flags & OtherFlags.Ads) != 0);
-            m.UpdateLocomotion(LocalVelocity(vx, vz, f.Yaw), (int)f.Stance, onFloor, delta);
-            m.SetAim((float)f.Pitch, AimForward(f.Yaw, f.Pitch));
+            return known;
+        }
+
+        // another's facing, as his own phone has it (FacingMode; see the file's head): the turn of his drawn body off his aim. In
+        // the first frame that knows how he runs he faces that way at once: nobody saw him before
+        void Face(Puppet p, in MatchShownFighter f, bool ran, double vx, double vz, double delta)
+        {
+            OnlineFighterView who = Arena != null ? Arena.FighterAt(f.Slot) : null;
+            bool told = who != null && who.Shots != p.Shots, shot = f.Fired || told;
+            p.SinceShot += delta;
+            if (told)
+            {
+                // (shots in a row from a slow gun: he does not turn away and back between two)
+                p.Shots = who.Shots;
+                p.Row = CharacterLocomotion.InARow(p.SinceShot);
+                p.SinceShot = 0.0;
+            }
+            bool acts = shot || p.SinceShot < FIRE_HELD || (f.Flags & (OtherFlags.Ads | OtherFlags.Throwing)) != 0;
+            double k = p.Fresh ? 1.0 : 1.0 - Math.Exp(-25.0 * delta), least = p.Runs ? STANDS_AT : RUNS_AT;
+            p.Vx += (vx - p.Vx) * k;
+            p.Vz += (vz - p.Vz) * k;
+            p.Runs = p.Vx * p.Vx + p.Vz * p.Vz > least * least;
+            bool aims = f.Knocked || f.Stance == MatchStance.Prone || (f.Flags & (OtherFlags.Healing | OtherFlags.Reviving)) != 0;
+            string mode = FacingMode(true, aims, false, acts, p.Runs, p.SinceShot < p.Row ? 0.0 : p.SinceAim);
+            p.SinceAim = acts ? 0.0 : p.SinceAim + delta;
+            if (mode != "aim" && !double.IsNaN(p.Aim))
+                p.Turn = GMath.Wrapf(p.Turn - GMath.Wrapf(f.Yaw - p.Aim, -Math.PI, Math.PI), -Math.PI, Math.PI);
+            p.Aim = f.Yaw;
+            double goal = mode == "run" ? GMath.Wrapf(Math.Atan2(-p.Vx, -p.Vz) - f.Yaw, -Math.PI, Math.PI)
+                : mode == "hold" ? GMath.Clampf(p.Turn, -STAND_OFF, STAND_OFF) : 0.0;
+            p.Turn = p.Fresh ? goal : Turned(p.Turn, goal, acts, delta);
+            p.Fresh &= !ran;
+            double want = mode == "hold" ? GMath.Clampf(-p.Turn, -Player.HEAD_FOLLOW, Player.HEAD_FOLLOW) : 0.0;
+            p.Twist = GMath.Lerp(p.Twist, want, 1.0 - Math.Exp(-6.0 * delta));
+            if (who != null)
+                who.TurnedAway = Math.Abs(p.Turn) > TURNED_AWAY;
+        }
+
+        // player.gd _update_body_turn's way to `goal` for a body turned by `turn` off the aim (rad): BODY_TURN_RATE, at most
+        // BODY_TURN_MAX rad/s; for a shot, the sight or an item as fast as the model comes round in practice (ComesRound)
+        static double Turned(double turn, double goal, bool acts, double delta)
+        {
+            double left = GMath.Wrapf(goal - turn, -Math.PI, Math.PI);
+            double step = acts ? left : left * (1.0 - Math.Exp(-Player.BODY_TURN_RATE * delta));
+            double most = (acts ? CharacterModel.ComesRound : Player.BODY_TURN_MAX) * delta;
+            turn = GMath.Wrapf(turn + GMath.Clampf(step, -most, most), -Math.PI, Math.PI);
+            return Math.Abs(GMath.Wrapf(goal - turn, -Math.PI, Math.PI)) < 0.003 ? goal : turn;
+        }
+
+        const float EMOTE_WAIT_S = 0.8f;        // (he is drawn a little later than he is, and gets up from a crouch for it)
+
+        /// Another player of the match, on slot `slot`, makes emote `e` (Emotes.None: he stops the one that goes on): it plays on
+        /// his figure as soon as that stands, and whatever he does ends it (CharacterModel.EmoteFits). One not drawn makes none.
+        public void PlayEmote(int slot, int e)
+        {
+            Puppet p = (uint)slot < Ids && slot != ownSlot ? puppets[slot] : null;
+            if (p == null || p.Model == null)
+                return;
+            p.Emote = Emotes.Known(e) ? e : Emotes.None;
+            p.EmoteLeft = EMOTE_WAIT_S;
+            if (p.Emote == Emotes.None)
+                p.Model.EndEmote();
         }
 
         // remote_fighter.gd _lean_on_floor and fighter.gd _draw_offsets: another's lying body leans with the slope it is on. The
@@ -659,7 +827,7 @@ namespace WolfArena.Game.Online
                 Revive(p);
 
             // the hand in YOUR STATE's kit: the round's gun (none yet: the fists, await_pick), the fists, the sidearm
-            Hands(p, m, OwnWeapon(in me), me.Knocked, feet, OWN_DRAW_DB);
+            Hands(p, m, OwnWeapon(in me, OnlineGuns.SideOf(view)), me.Knocked, feet, OWN_DRAW_DB);
 
             // the floor: the take-off (on_jump and its sound), the landing's sound; the movement as drawn
             // (MatchOwnFighter's: the prediction's, else YOUR STATE's)
@@ -686,8 +854,10 @@ namespace WolfArena.Game.Online
             {
                 OnlineGun held = OnlineGuns.Of(p.Weapon);
                 if (held != null && !held.Infinite)
-                    m.PlayReload((float)held.Reload);
+                    m.PlayReload((float)held.Reload, held.ReloadOver((me.Hand == MatchKit.Side ? me.SideMag : me.GunMag) > 0));
             }
+            else if (p.Reload && !reload && me.Knocked)
+                m.StopReload();
             p.Reload = reload;
             bool thrown = me.ThrowS > 0;
             if (thrown && !p.Throw)
@@ -709,22 +879,16 @@ namespace WolfArena.Game.Online
             if (victory && !p.Victory)
             {
                 p.Victory = true;
-                m.PlayVictory();
+                if (Arena.Controls == null || !Arena.Controls.Win(Player.WinEmote()))
+                    m.PlayVictory();            // (with an emote chosen for a win he makes that: MatchControls.Emote.cs)
             }
         }
 
-        // YOUR STATE's hand as a weapon index (OnlineGuns): the kit's gun (none yet: the fists), the fists, the sidearm
-        static int OwnWeapon(in MatchSelf me)
+        // YOUR STATE's hand as a weapon index (OnlineGuns): the kit's gun, the fists, the `side` gun (none in it: the fists)
+        static int OwnWeapon(in MatchSelf me, int side)
         {
-            switch (me.Hand)
-            {
-                case MatchKit.Fists:
-                    return OnlineGuns.FistsIndex;
-                case MatchKit.Side:
-                    return OnlineGuns.SidearmIndex;
-                default:
-                    return me.Gun == MatchProtocol.None ? OnlineGuns.FistsIndex : me.Gun;
-            }
+            int w = OnlineGuns.IndexOfHand((int)me.Hand, me.Gun, side);
+            return w == MatchProtocol.None ? OnlineGuns.FistsIndex : w;
         }
 
         // MatchSession's capsule of the player is not drawn while its model is (found once, kept)
@@ -841,7 +1005,8 @@ namespace WolfArena.Game.Online
         // player.gd _update_body_turn(delta) for the player's own model (Player.UpdateBodyTurn's rule, on the online
         // controls): holding, the aim's turn since the last frame goes into body_turn; otherwise body_turn goes to its
         // goal (0, or run_turn() running) at BODY_TURN_RATE, at most BODY_TURN_MAX rad/s; the held body's head toward the
-        // camera's look (aim_mod.twist, up to HEAD_FOLLOW)
+        // camera's look (aim_mod.twist, up to HEAD_FOLLOW). A shot, the sight or an item turns it to the aim as fast as the
+        // model comes round to it in practice (CharacterModel.ComesRound): the gun is on the aim for the first bullet
         void UpdateBodyTurn(double delta, double aimYaw, bool knocked, bool victory, ICharacterModel m)
         {
             if (double.IsPositiveInfinity(turnAim))
@@ -863,11 +1028,7 @@ namespace WolfArena.Game.Online
             else
             {
                 double goal = mode == "run" ? Math.Atan2(-move.x, move.y) : 0.0;
-                double step = GMath.Wrapf(goal - bodyTurn, -Math.PI, Math.PI) * (1.0 - Math.Exp(-Player.BODY_TURN_RATE * delta));
-                double most = Player.BODY_TURN_MAX * delta;
-                bodyTurn = GMath.Wrapf(bodyTurn + GMath.Clampf(step, -most, most), -Math.PI, Math.PI);
-                if (Math.Abs(GMath.Wrapf(goal - bodyTurn, -Math.PI, Math.PI)) < 0.003)
-                    bodyTurn = goal;
+                bodyTurn = Turned(bodyTurn, goal, acts, delta);
             }
             double want = mode == "hold" && Math.Abs(bodyTurn) < 1.9 ? GMath.Clampf(-bodyTurn, -Player.HEAD_FOLLOW, Player.HEAD_FOLLOW) : 0.0;
             if (lies)
@@ -880,9 +1041,11 @@ namespace WolfArena.Game.Online
         // fighter.gd _set_model_aim for the player's own model: along the aim; a body turned off it points its gun the
         // way it faces, the chest's bend after the pitch fading out with the turn; lying, the chest and the gun turn toward
         // the aim as far as PRONE_FIRE_CONE (within it the gun is along the aim)
-        void OwnAim(ICharacterModel m, double aimYaw, double aimPitch)
+        void OwnAim(ICharacterModel m, double aimYaw, double aimPitch) => AimOff(m, aimYaw, aimPitch, bodyTurn + ProneTwist());
+
+        // (the same for another: `off` is his body's turn off his aim)
+        static void AimOff(ICharacterModel m, double aimYaw, double aimPitch, double off)
         {
-            double off = bodyTurn + ProneTwist();
             if (Math.Abs(off) <= 0.01)
             {
                 m.SetAim((float)aimPitch, AimForward(aimYaw, aimPitch));
@@ -895,24 +1058,14 @@ namespace WolfArena.Game.Online
         // fighter.gd _footsteps for the player's own fighter (its speed as drawn): soft, never shown to anyone
         void OwnSteps(MatchOwnFighter me, Vector3 feet, float delta)
         {
-            if (!me.OnFloor)
-                return;
-            double hs = Math.Sqrt(me.Vx * me.Vx + me.Vz * me.Vz);
-            if (hs < STEP_SPEED)
-            {
-                ownStepTimer = 0;
-                return;
-            }
-            ownStepTimer += delta * (hs / RUN_SPEED);
-            if (ownStepTimer < (me.Stance == MatchStance.Stand ? STEP_STAND_S : STEP_LOW_S))
-                return;
-            ownStepTimer = 0;
-            PlayAt(StepSounds[UnityEngine.Random.Range(0, StepSounds.Length)], feet, OWN_STEP_DB, UnityEngine.Random.Range(0.9f, 1.1f),
-                OWN_STEP_M);
+            if (FighterSteps.Heard(ref ownStepTimer, delta, me.OnFloor, Math.Sqrt(me.Vx * me.Vx + me.Vz * me.Vz), (Stance)(int)me.Stance,
+                    me.Sprinting, out _))
+                PlayAt(StepSounds[UnityEngine.Random.Range(0, StepSounds.Length)], feet, OWN_STEP_DB, UnityEngine.Random.Range(0.9f, 1.1f),
+                    OWN_STEP_M);
         }
 
         // fighter.gd _footsteps for another fighter drawn now (see the file's head): not while out or away (remote_fighter.gd
-        // _physics_process returns first); in the air the pace is kept, under STEP_SPEED it starts again
+        // _physics_process returns first)
         void Steps(MatchView view, in MatchShownFighter f, float delta)
         {
             int slot = f.Slot;
@@ -937,23 +1090,13 @@ namespace WolfArena.Game.Online
             p.X = f.X;
             p.Y = f.Y;
             p.Z = f.Z;
-            if ((f.Flags & OtherFlags.OnFloor) == 0)
-                return;
-            if (hs < STEP_SPEED)
-            {
-                p.Timer = 0;
-                return;
-            }
-            p.Timer += delta * (hs / RUN_SPEED);
-            bool stand = f.Stance == MatchStance.Stand;
-            if (p.Timer < (stand ? STEP_STAND_S : STEP_LOW_S))
-                return;
-            p.Timer = 0;
-            bool quiet = !stand || hs < WALK_SPEED + 0.3;
-            Vector3 feet = GodotSpace.ToUnity(new GVec3((float)f.X, (float)f.Y, (float)f.Z));
-            PlayAt(StepSounds[UnityEngine.Random.Range(0, StepSounds.Length)], feet, quiet ? STEP_QUIET_DB : STEP_LOUD_DB,
-                UnityEngine.Random.Range(0.9f, 1.1f), quiet ? STEP_QUIET_M : STEP_LOUD_M);
-            if (!quiet && who != null)
+            bool onFloor = (f.Flags & OtherFlags.OnFloor) != 0;
+            var stance = (Stance)(int)f.Stance;
+            if (FighterSteps.Heard(ref p.Heard, delta, onFloor, hs, stance, (f.Flags & OtherFlags.Sprinting) != 0, out bool quiet))
+                PlayAt(StepSounds[UnityEngine.Random.Range(0, StepSounds.Length)],
+                    GodotSpace.ToUnity(new GVec3((float)f.X, (float)f.Y, (float)f.Z)), quiet ? STEP_QUIET_DB : STEP_LOUD_DB,
+                    UnityEngine.Random.Range(0.9f, 1.1f), quiet ? STEP_QUIET_M : STEP_LOUD_M);
+            if (FighterSteps.Step(ref p.Timer, delta, onFloor, hs, stance, out quiet) && !quiet && who != null)
                 Arena.Footstep(who);
         }
 
@@ -969,9 +1112,16 @@ namespace WolfArena.Game.Online
             p.Gun = -1;
             p.Reload = false;
             p.Throw = false;
+            p.Emote = Emotes.None;
             p.HasLast = false;
             p.Slope = default;                  // (upright)
             p.Lies = false;
+            p.Turn = p.Twist = p.Vx = p.Vz = 0.0;       // (reset_for_round: on his aim)
+            p.Runs = false;
+            p.Aim = double.NaN;
+            p.SinceAim = p.SinceShot = Player.FACE_RUN_DELAY;
+            p.Row = 0.0;
+            p.Fresh = true;
         }
 
         // a slot's model in its outfit (Make): made the first time (NewModel), out of sight and whole, the outfit changed on it
@@ -1021,7 +1171,7 @@ namespace WolfArena.Game.Online
                 view.Model = p.Model;
         }
 
-        // apply_outlines: an enemy's outline (every fighter, the dead too), never a teammate's or the player's own
+        // apply_outlines: whose side each is on (CharacterModel.Line.cs gives an enemy his line while he is up, near and not watched)
         static void Outline(MatchView view, Puppet p, int slot)
         {
             bool enemy = slot != view.Slot && (!view.TeamMode || view.TeamOf(slot) != view.Team);
@@ -1038,7 +1188,22 @@ namespace WolfArena.Game.Online
         {
             if (view.TryGetPlayer(slot, out MatchRosterPlayer r) && !string.IsNullOrEmpty(r.Outfit))
                 return r.Outfit;
-            return drawnOutfit[slot] ??= CharacterBundles.PickBotBundle(rng, (int)GV.Int(WolfArena.Game.Arena.Setting("graphics")));
+            return drawnOutfit[slot] ??= DrawBundle(view, slot);
+        }
+
+        // from the drawn one on, the first that nobody of his team, and then nobody of the match, wears (Arena.Team.cs does
+        // the same for the bots of a practice match)
+        string DrawBundle(MatchView view, int slot)
+        {
+            var team = new List<string>();
+            var others = new List<string>();
+            for (int s = 0; s < Ids; s++)
+            {
+                string worn = view.TryGetPlayer(s, out MatchRosterPlayer p) && !string.IsNullOrEmpty(p.Outfit) ? p.Outfit : drawnOutfit[s];
+                if (s != slot && !string.IsNullOrEmpty(worn))
+                    (view.TeamMode && view.TeamOf(s) == view.TeamOf(slot) ? team : others).Add(worn);
+            }
+            return CharacterBundles.PickBotBundle(rng, (int)GV.Int(WolfArena.Game.Arena.Setting("graphics")), team, others);
         }
 
         // not sent now: put away, and its floor and place forgotten (back, it starts again as a new state would)

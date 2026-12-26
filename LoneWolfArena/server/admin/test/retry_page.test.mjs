@@ -447,5 +447,5 @@ test('every sheet that changes something says whether it can be done twice', () 
   assert.ok(keyed.length > 18, `the sheets were read (${keyed.length})`);
   const names = (on) => keyed.filter((x) => x.fresh === on).map((x) => x.key).sort();
   assert.deepEqual(names(true), ['block', 'clear', 'crash', 'gift_block', 'logout_all', 'reset', 'set', 'unblock']);
-  assert.deepEqual(names(false), ['ban', 'bonus', 'bounced', 'claim', 'coins', 'credit', 'delete', 'gift_back', 'lift', 'refund', 'refunded', 'settled', 'ticket', 'wd']);
+  assert.deepEqual(names(false), ['ban', 'bonus', 'bounced', 'claim', 'coins', 'credit', 'cup', 'cup_make', 'delete', 'gift_back', 'lift', 'refund', 'refunded', 'settled', 'ticket', 'wd']);
 });

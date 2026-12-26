@@ -4,7 +4,7 @@ extends RefCounted
 ## - the zone over time: the whole hall and still through stage 1, closing evenly in stage 2 to
 ##   0.5 m exactly at its end, the centre sliding to the final spot; the circles are nested;
 ## - the break between rounds: its steps in order (beat, result, score plates with the tick, the next
-##   round's band) and about 10.5 s, so a round without a pick starts about 15.5 s after the kill;
+##   round's band) and 6 s, so a round without a pick starts about 11 s after the kill;
 ##   the band's FINAL ROUND / MATCH POINT! line;
 ## - the 1 vs 1 weapon cooldown: a gun picked for a pair of rounds rests for the next 4 rounds
 ##   (4 ROUNDS, then 2), whoever picked it; both phones replace a pick that breaks it alike, and a
@@ -106,10 +106,12 @@ func _break_steps() -> void:
 		at += 0.05
 	_check(order == ["beat", "result", "score", "band", "done"], "the break: a beat, the result, the score plates, the round band (%s)" % str(order))
 	_check(RoundRules.BREAK_RESULT_AT >= 1.0 and RoundRules.BREAK_RESULT_AT <= 3.0, "the result band comes after a short beat")
-	_check(RoundRules.BREAK_S >= 10.0 and RoundRules.BREAK_S <= 11.0 and ArenaCode.BREAK_TIME == RoundRules.BREAK_S,
-		"the break lasts 10-11 s, the arena's break too")
+	_check(RoundRules.BREAK_S >= 5.5 and RoundRules.BREAK_S <= 6.5 and ArenaCode.BREAK_TIME == RoundRules.BREAK_S,
+		"the break lasts 6 s, the arena's break too")
+	_check(RoundRules.BREAK_SCORE_AT - RoundRules.BREAK_RESULT_AT >= 1.3 and RoundRules.BREAK_BAND_AT - RoundRules.BREAK_SCORE_AT >= 2.0
+		and RoundRules.BREAK_S - RoundRules.BREAK_BAND_AT >= 1.3 - 1e-9, "time to read each of them: the result, the scores, the next round")
 	var to_go := RoundRules.BREAK_S + ArenaCode.PREP_SHORT
-	_check(to_go >= 15.0 and to_go <= 16.5, "a round without a pick starts about 16 s after the kill (%.1f s)" % to_go)
+	_check(to_go >= 10.5 and to_go <= 11.5, "a round without a pick starts about 11 s after the kill (%.1f s)" % to_go)
 	_check(RoundRules.break_step(RoundRules.BREAK_S - 0.01) == "band" and RoundRules.break_step(RoundRules.BREAK_BAND_AT - 0.01) == "score",
 		"the next round's band closes the break, before the prep")
 	_check(RoundRules.break_score(RoundRules.BREAK_SCORE_AT + 0.1, 2, 3) == 2 and RoundRules.break_score(RoundRules.BREAK_TICK_AT, 2, 3) == 3

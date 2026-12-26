@@ -9,7 +9,10 @@
 //   height; the muzzle, the head's up and the bones the aim assist reads are the model's; nothing is allocated
 // - a Bot's model played as Goldens/Combat/make_zones.gd plays the Godot game's (zones.json: 14 poses standing,
 //   crouched and lying, still, running, sprinting, in the air, turned and reloading) puts its bones and its zones
-//   where Godot's _update_hitboxes put them (Mecanim's clips against Godot's AnimationTree: within PoseNear)
+//   where Godot's _update_hitboxes put them (Mecanim's clips against Godot's AnimationTree: within PoseNear), but for what
+//   this app does otherwise on purpose (Tools/ported_from/body.txt): the weight of a man who moves is taken off for it
+//   (CharacterWeight.Off; WeightTests has it on), a man with his gun low stands as Godot's who aims, and a sprint has the
+//   aim's arms over Godot's legs, trunk and head
 // - shot at (ZonesOnBonesShotTests): the drawn head of a sprinting body is a headshot, a lying body's calf a limb hit,
 //   and the place the stand-in skeleton gives the head is no headshot when the drawn head is not there
 using System;
@@ -98,8 +101,23 @@ namespace WolfArena.Game.Tests
         // A posed bone or zone: the same clips at the same times (CharacterAnimTree is Godot's tree to the frame), mixed by
         // Mecanim instead of Godot's AnimationMixer: 2 cm.
         const float PoseNear = 0.02f;
+        // The arms of a sprint: these bones as far from the trunk's as in the aim's pose, and the hands from each other.
+        static readonly string[] Arms = { "upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r", "hand_l", "hand_r" };
+        static readonly string[] Trunk = { "neck", "spine2", "spine3" };
+
         // A capsule's axis and the head's up: within 5 degrees of Godot's.
         const float AxisDeg = 5f;
+        // Loading his gun, the head: it goes down to the gun no farther (Godot's went 30 degrees down and 7 cm off).
+        const float LoadsDeg = 10f;
+
+        // (recorded at the speeds of that day: these runs are played at them; the game's own: FighterSpeedsTests)
+        IDisposable speeds;
+
+        [OneTimeSetUp]
+        public void AtTheSpeedsOfTheRecording() => speeds = FighterMotion.Speeds(4.6, 5.5, 1.6, 0.7, 0.7);
+
+        [OneTimeTearDown]
+        public void BackToTheGamesSpeeds() => speeds.Dispose();
 
         GameObject parent;
         MotionWorld world;
@@ -300,6 +318,7 @@ namespace WolfArena.Game.Tests
             GDict c = ZonesGolden.Case(id);
             Bot b = NewBot(ZonesGolden.F(c["yaw"]));
             CharacterModel m = b.Model;
+            m.Locomotion.Weight.Off = true;
             LetTheGunDown();
             List<object> v = ZonesGolden.List(c["v"]);
             var vel = new GVec2(ZonesGolden.F(v[0]), ZonesGolden.F(v[1]));
@@ -310,13 +329,17 @@ namespace WolfArena.Game.Tests
             float reloadS = ZonesGolden.F(c["reload_s"]);
             var rows = new Dictionary<int, GDict>();
             int last = 0;
-            foreach (object o in ZonesGolden.List(c["rows"]))
+            // (the gun low: he stands as one who aims, no arm hangs; and so he does while his hands load it, ReloadTests)
+            bool loads = id == "reload";
+            foreach (object o in ZonesGolden.List((id == "stand_idle" || loads ? ZonesGolden.Case("stand_aim") : c)["rows"]))
             {
                 GDict row = ZonesGolden.Obj(o);
                 int frame = ZonesGolden.I(row["frame"]);
                 rows[frame] = row;
                 last = Math.Max(last, frame);
             }
+            bool aimsArms = id == "sprint";
+            GDict aimed = ZonesGolden.Obj(ZonesGolden.Obj(ZonesGolden.List(ZonesGolden.Case("stand_aim")["rows"])[0])["bones"]);
             Assert.That(rows.Count, Is.GreaterThan(0), id + ": its rows");
             float worstBone = 0f, worstZone = 0f, worstAxis = 0f, worstUp = 0f;
             string worstBoneAt = "", worstZoneAt = "";
@@ -332,8 +355,21 @@ namespace WolfArena.Game.Tests
                     continue;
                 string at = id + " frame " + f;
                 GDict bones = ZonesGolden.Obj(row["bones"]);
+                if (aimsArms)
+                {
+                    foreach (string arm in Arms)
+                        foreach (string trunk in Trunk)
+                            Assert.That(Vector3.Distance(m.BonePosition(arm), m.BonePosition(trunk)),
+                                Is.EqualTo(Vector3.Distance(ZonesGolden.U(aimed[arm]), ZonesGolden.U(aimed[trunk]))).Within(PoseNear),
+                                at + ": " + arm + " off " + trunk + " as in the aim's pose");
+                    Assert.That(Vector3.Distance(m.BonePosition("hand_l"), m.BonePosition("hand_r")),
+                        Is.EqualTo(Vector3.Distance(ZonesGolden.U(aimed["hand_l"]), ZonesGolden.U(aimed["hand_r"]))).Within(PoseNear),
+                        at + ": both hands round the gun");
+                }
                 foreach (string bone in Bones)
                 {
+                    if ((aimsArms || loads) && Array.IndexOf(Arms, bone) >= 0)
+                        continue;
                     float d = (m.BonePosition(bone) - ZonesGolden.U(bones[bone])).magnitude;
                     if (d > worstBone)
                     {
@@ -346,6 +382,8 @@ namespace WolfArena.Game.Tests
                 for (int i = 0; i < FighterRules.HITBOX_DEFS.Count; i++)
                 {
                     HitboxDef h = FighterRules.HITBOX_DEFS[i];
+                    if ((aimsArms || loads) && Array.IndexOf(Arms, h.BoneA) >= 0)
+                        continue;
                     GDict z = ZonesGolden.Obj(zones[h.Key]);
                     Transform t = b.ZoneAt(i).transform;
                     float d = (t.position - ZonesGolden.U(z["centre"])).magnitude;
@@ -374,7 +412,7 @@ namespace WolfArena.Game.Tests
                 + " deg, the head's up " + worstUp.ToString("F2", CultureInfo.InvariantCulture) + " deg");
             Assert.That(failures, Is.Empty, id + ": zones more than " + Mm(PoseNear) + " off Godot's");
             Assert.That(worstAxis, Is.LessThanOrEqualTo(AxisDeg), id + ": a capsule's axis off Godot's (deg)");
-            Assert.That(worstUp, Is.LessThanOrEqualTo(AxisDeg), id + ": the head's up off Godot's (deg)");
+            Assert.That(worstUp, Is.LessThanOrEqualTo(loads ? LoadsDeg : AxisDeg), id + ": the head's up off Godot's (deg)");
         }
     }
 
@@ -420,8 +458,10 @@ namespace WolfArena.Game.Tests
             throw new KeyNotFoundException(key);
         }
 
+        // (the Godot game's sprint took the head 25 cm away from the stand-in's; now he leans from the hips and stays where he
+        // can be hit online, CharacterWeight.Centre: both places are his head)
         [Test]
-        public void TheDrawnHeadOfASprintingBodyIsAHeadshotWhereTheStandInsHeadIsNot()
+        public void TheDrawnHeadOfASprintingBodyIsAHeadshotAndSoIsWhereTheStandInsHeadIs()
         {
             Player p = arena.Player;
             Bot b = BotAhead(10f);
@@ -436,18 +476,18 @@ namespace WolfArena.Game.Tests
             Vector3 standIn = b.HeadPosition();
             Pose(b, new GVec2(0f, 5.5f), Stance.Stand, true, false, 70);       // make_zones.gd "sprint": the body leans in
             Vector3 drawn = b.HeadPosition();
-            Assert.That((drawn - standIn).magnitude, Is.GreaterThan(0.12f + 0.05f),
-                "the sprint's head is clear of where the stand-in's is (" + drawn.ToString("F3") + " against " + standIn.ToString("F3") + ")");
-            Vector3 eye = p.EyePosition();
-            Vector3 line = (standIn - eye).normalized;
-            Vector3 across = (drawn - eye) - Vector3.Dot(drawn - eye, line) * line;
-            Assert.That(across.magnitude, Is.GreaterThan((float)FighterRules.HEAD_RADIUS + 0.02f),
-                "the line to the stand-in's head passes clear of the drawn head's sphere");
+            Assert.That((drawn - standIn).magnitude, Is.InRange(0.01f, (float)FighterRules.HEAD_RADIUS),
+                "the sprint's head is drawn within the stand-in's (" + drawn.ToString("F3") + " against " + standIn.ToString("F3") + ")");
             Assert.That(ShootAt(drawn), Is.True);
             Assert.That(hits.Count, Is.EqualTo(1), "the drawn head is hit");
             Assert.That(hits[0].Head, Is.True, "a headshot");
             hits.Clear();
-            ShootAt(standIn);
+            Assert.That(ShootAt(standIn), Is.True);
+            Assert.That(hits.Count == 1 && hits[0].Head, Is.True, "a headshot where the server has the head too");
+            hits.Clear();
+            // the zone is on the drawn head: past it there is none (to the right, where the line from the muzzle passes it too)
+            Vector3 past = Vector3.Cross(Vector3.up, drawn - p.EyePosition()).normalized;
+            ShootAt(drawn + past * ((float)FighterRules.HEAD_RADIUS + 0.03f));
             Assert.That(hits.Count == 0 || !hits[0].Head, Is.True, "no headshot where the head is not drawn");
         }
 

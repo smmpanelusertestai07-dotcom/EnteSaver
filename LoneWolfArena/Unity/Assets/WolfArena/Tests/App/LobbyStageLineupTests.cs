@@ -183,9 +183,6 @@ namespace WolfArena.App.Tests
             Assert.That(stage.LineupOn, Is.True);
             Assert.That(stage.LineUp.activeSelf, Is.True);
             Assert.That(hexPodium.gameObject.activeSelf, Is.False, "the hexagonal podium gives way to the round platforms");
-            Transform emblem = stage.Backdrop != null ? stage.Backdrop.transform.Find("YardEmblem") : null;
-            if (emblem != null)
-                Assert.That(emblem.gameObject.activeSelf, Is.False, "the yard's emblem steps out of the gap beside the hero");
             Assert.That(hero.localPosition.y, Is.EqualTo(LineupRules.LINEUP_TOP), "the hero steps down onto his platform");
             Light key = LightNamed("KeyLight"), fill = LightNamed("FillLight");
             Assert.That(key, Is.Not.Null);

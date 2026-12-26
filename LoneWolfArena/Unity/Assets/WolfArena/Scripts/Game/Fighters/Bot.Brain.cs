@@ -114,12 +114,21 @@ namespace WolfArena.Game
         /// the arena's too: CharacterBundles.PickBotBundle, worn by the bot's character model from Bot.Create on
         /// (Arena.SpawnFighters, the team arena's FighterFor).
         /// </summary>
-        public void Configure(long diff, FighterBase enemy)
+        public void Configure(long diff, FighterBase enemy, bool first = false)
         {
-            Difficulty = BotRules.Difficulty(diff);
-            Level = BotRules.DIFF[(int)Difficulty];
+            SetLevel(diff, first);
             Target = enemy;
             StrafeDir = rng.Randf() < 0.5 ? 1.0 : -1.0;
+        }
+
+        /// <summary>
+        /// The level alone (configure's half without the draw of the strafe's side): `diff`, or, for the first bot of a new
+        /// player (`first`, with EASY), BotRules.FIRST. The arena asks again before each round.
+        /// </summary>
+        public void SetLevel(long diff, bool first)
+        {
+            Difficulty = BotRules.Difficulty(diff);
+            Level = BotRules.Level(Difficulty, first);
         }
 
         /// <summary>
@@ -154,12 +163,17 @@ namespace WolfArena.Game
             Reaction = 0.0;
             TrackTime = 0.0;
             ResetFight();
+            ResetHunt();
+            Peek.ResetForRound();
+            ResetWay();
             CoverPoint = GVec3.INF;
             WanderPoint = GVec3.INF;
             ResetMoves();
             shieldCooldown = 0.0;
             decisionTimer = 0.0;
             grenadeTimer = 0.0;
+            StartsIn = 0.0;
+            wait.End();
             Zone.ResetForRound();           // _zone_goal, _zone_goal_timer, _zone_best, _zone_progress_t, _zone_turn
         }
 
@@ -175,7 +189,13 @@ namespace WolfArena.Game
             if (!motion.Alive)
                 return;
             motion.StanceLock = Math.Max(motion.StanceLock - delta, 0.0);
-            if (!motion.Frozen)
+            if (!motion.Frozen && wait.On)
+                WaitTick(delta);                // (before the doors open: Bot.Wait.cs)
+            else if (!motion.Frozen && StartsIn > 0.0)
+                StartsIn = Math.Max(StartsIn - delta, 0.0);
+            else if (!motion.Frozen && Head != null)
+                Head(this, delta);              // (MONSOON BAY's own: Bay/BayBots.cs)
+            else if (!motion.Frozen)
                 Think(delta);
             motion.StanceLock += delta;
         }
@@ -209,6 +229,7 @@ namespace WolfArena.Game
                     TeamArena.CancelRevive(this);
                 return;
             }
+            Hunt.Tick(delta);
             PerceiveTimer -= delta;
             if (PerceiveTimer <= 0.0)
             {
@@ -229,9 +250,24 @@ namespace WolfArena.Game
                 return;
             }
             Decide(delta);
+            wayLeft = SeeTarget || HasInfo ? 0.0 : wayLeft - delta;
+            if (State != BotRules.S.ENGAGE)
+                Peek.Stop();
+            // (it lay or crouched for a fight that is over: it would crawl through the hall until the next)
+            if (!SeeTarget && State != BotRules.S.HEAL && !Peek.On && motion.Stance != MotionStance.Stand && Now() - LastSeenTime > BotRules.UP_AGAIN_S)
+                TakeStance(MotionStance.Stand);
+            if (BreaksTheWall(delta))
+            {
+                ArmUp();
+                LoadUp();
+                return;
+            }
             if (ZonePressure(delta))
             {
                 // Get inside the safe zone first; keep shooting on the way if the enemy is in sight.
+                Peek.Stop();
+                Hunt.StopLooking();
+                throwLeft = 0.0;
                 if (motion.Healing)
                     CancelHeal();
                 if (State == BotRules.S.HEAL || State == BotRules.S.COVER)
@@ -253,11 +289,19 @@ namespace WolfArena.Game
                 else
                     FacePoint(Zone.Goal + GVec3.UP * 1.5f, delta, 0.6);
                 ArmUp();
-                ReloadEmpty();
+                LoadUp();
                 CheckStuck(delta);
                 return;
             }
+            if (TurnToThrow(delta))
+                return;
             MaybeGrenade();
+            if (HelpsNow() == null && LooksRound(delta))
+            {
+                ArmUp();
+                LoadUp();
+                return;
+            }
             if ((State == BotRules.S.SEARCH || State == BotRules.S.CHASE) && Allies.Count > 0)
             {
                 bool moved = false;
@@ -265,7 +309,7 @@ namespace WolfArena.Game
                 if (moved)
                 {
                     ArmUp();
-                    ReloadEmpty();
+                    LoadUp();
                     CheckStuck(delta);
                     return;
                 }
@@ -277,6 +321,7 @@ namespace WolfArena.Game
                     break;
                 case BotRules.S.CHASE:
                     MoveTo(LastSeenPos, delta);
+                    GoSoftly();
                     FacePoint(LastSeenPos + GVec3.UP * 1.4f, delta, 0.6);
                     break;
                 case BotRules.S.COVER:
@@ -299,17 +344,9 @@ namespace WolfArena.Game
                     break;
             }
             ArmUp();
-            ReloadEmpty();
+            LoadUp();
             ZoneClampMove();
             CheckStuck(delta);
-        }
-
-        // if weapon().ammo <= 0 and not weapon().reloading: start_reload()
-        void ReloadEmpty()
-        {
-            WeaponState w = Weapon();
-            if (w.Ammo <= 0 && !w.Reloading)
-                StartReload();
         }
 
         // --- perception -------------------------------------------------------------------------------------------
@@ -336,6 +373,7 @@ namespace WolfArena.Game
                 LastSeenPos = Pos(Target);
                 LastSeenTime = Now();
                 HasInfo = true;
+                Hunt.Saw(LastSeenPos);
                 if (!was)
                 {
                     BotLevel p = P;
@@ -353,16 +391,19 @@ namespace WolfArena.Game
 
         /// <summary>
         /// hear(pos, loudness): a sound at `pos` (Godot space) within the level's hearing x `loudness` tells the bot where to
-        /// look while it does not see its target (last seen a second ago at least: it goes there).
+        /// look while it does not see its target (last seen a second ago at least: it goes there). Nothing before the doors open.
         /// </summary>
         public void Hear(GVec3 pos, double loudness)
         {
+            if (wait.On)
+                return;
             if (BotSteer.Hears(motion.Position, pos, Level != null ? Level.Hear : BotSteer.HEAR_DEFAULT_M, loudness))
             {
                 if (!SeeTarget)
                 {
                     LastSeenPos = pos;
                     HasInfo = true;
+                    Hunt.Heard(pos);
                     if (Now() - LastSeenTime > 1.0)
                         LastSeenTime = Now() - 1.0;
                 }
@@ -378,7 +419,8 @@ namespace WolfArena.Game
         /// _decide(delta): low (under 42 % HP) with a medkit, every 3 s at most: a shield wall toward the target in sight
         /// and the heal behind it (the level's shield chance), else to cover (_find_cover) to heal there; under fire in
         /// the open (hit in the last 0.25 s, the target over 5 m away) a wall toward the shooter a third as often; then
-        /// ENGAGE the target in sight, CHASE where it was last seen or heard (12 s; SEARCH once there), else SEARCH.
+        /// ENGAGE the target in sight (or from behind a cover: Bot.Peek.cs), CHASE where it was last seen or heard (12 s; SEARCH once
+        /// there), else SEARCH.
         /// HEAL ends when shot at with the target in sight.
         /// </summary>
         public void Decide(double delta)
@@ -397,6 +439,11 @@ namespace WolfArena.Game
             if (low && Medkits > 0 && State != BotRules.S.COVER && decisionTimer <= 0.0)
             {
                 decisionTimer = 3.0;
+                if (Peek.Hidden)
+                {
+                    State = BotRules.S.HEAL;        // behind a cover already: there
+                    return;
+                }
                 if (SeeTarget && Shields > 0 && shieldCooldown <= 0.0 && rng.Randf() < P.Shield)
                 {
                     shieldCooldown = 8.0;
@@ -414,6 +461,11 @@ namespace WolfArena.Game
             }
             if (State == BotRules.S.COVER)
                 return;
+            if (Peek.On)
+            {
+                State = BotRules.S.ENGAGE;          // (from behind its cover, in sight of him or not: Bot.Peek.cs)
+                return;
+            }
             if (SeeTarget && Shields > 0 && shieldCooldown <= 0.0 && Now() - LastAttackedTime < 0.25
                 && motion.Position.DistanceTo(Pos(Target)) > 5.0 && rng.Randf() < P.Shield * 0.3)
             {
@@ -432,6 +484,7 @@ namespace WolfArena.Game
                 {
                     HasInfo = false;
                     State = BotRules.S.SEARCH;
+                    Hunt.LookRound(motion.AimYaw, BotHunt.LAST_MIN_S, BotHunt.LAST_MAX_S, rng);
                 }
             }
             else
@@ -481,11 +534,11 @@ namespace WolfArena.Game
                 FighterBase e = Enemies[i];
                 if (e != null && e.IsAlive && !KnockedOf(e))
                 {
-                    double d = motion.Position.DistanceTo(Pos(e));
-                    if (d < bestD && d < 85.0 && (CanSee(e.ChestPosition()) || CanSee(e.HeadPosition())))
+                    double d = motion.Position.DistanceTo(Pos(e)), counts = d + Crowded(e);
+                    if (counts < bestD && d < 85.0 && (CanSee(e.ChestPosition()) || CanSee(e.HeadPosition())))
                     {
                         best = e;
-                        bestD = d;
+                        bestD = counts;
                     }
                 }
             }
@@ -537,29 +590,35 @@ namespace WolfArena.Game
 
         // --- searching and cover ----------------------------------------------------------------------------------
 
+        /// A bot that searches and does not move for this long (s) takes another point.
+        const double SEARCH_STAND_S = 0.5;
+        double searchStood;
+
         /// <summary>
-        /// _search(delta): wander to a random navigation point (a new one once within 1.5 m), more than half the time
-        /// one near the target instead (within 12 m each way: bots hunt in Lone Wolf), looking ahead.
+        /// _search(delta): to one place after the other (OwnWay as a round starts, then NextPlace), looking ahead; at each it stands for
+        /// a moment and looks to both sides (LooksRound). Another place too (not in the Godot game) when it stands: right over or under its point, or where
+        /// the mesh leads no nearer.
         /// </summary>
         public void Search(double delta)
         {
             Arena a = BrainArena();
-            if (WanderPoint == GVec3.INF || motion.Position.DistanceTo(WanderPoint) < 1.5)
+            searchStood = motion.MoveDir.Length() < 0.2 ? searchStood + delta : 0.0;
+            bool none = WanderPoint == GVec3.INF;
+            if (none || motion.Position.DistanceTo(WanderPoint) < 1.5 || searchStood > SEARCH_STAND_S)
             {
-                WanderPoint = a != null ? RandomNavPoint(a) : motion.Position;
-                if (Target != null && rng.Randf() < 0.55)
+                searchStood = 0.0;
+                GVec3 way = none && a != null ? OwnWay(a) : GVec3.INF;
+                WanderPoint = way != GVec3.INF ? way : a != null ? NextPlace(a) : motion.Position;
+                if (!none)
                 {
-                    // Drift toward the opponent's general area (bots "hunt" in Lone Wolf).
-                    if (a != null)
-                    {
-                        GVec3 at = Pos(Target);
-                        float jx = (float)rng.RandfRange(-12, 12);
-                        float jz = (float)rng.RandfRange(-12, 12);
-                        WanderPoint = NavPoint(at + new GVec3(jx, 0f, jz));
-                    }
+                    Hunt.LookRound(motion.AimYaw, BotHunt.PLACE_MIN_S, BotHunt.PLACE_MAX_S, rng);
+                    motion.MoveDir = GVec2.ZERO;
+                    motion.Sprinting = false;
+                    return;
                 }
             }
             MoveTo(WanderPoint, delta);
+            GoSoftly();
             GVec3 look = WanderPoint + GVec3.UP * 1.5f;
             FacePoint(look, delta, 0.5);
         }

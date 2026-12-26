@@ -29,18 +29,23 @@ namespace WolfArena.Game.Tests.World
         [SetUp]
         public void SetUp()
         {
+            PerfGovernor.KnowsTheBeat = false;                       // Godot's rule; ModelPhoneTests has the one that is on
             GraphicsLevels.Scale3D = 1f;
+            GraphicsLevels.ShortSide = () => 1080;
             Services.Reset();
         }
 
         [TearDown]
         public void TearDown()
         {
+            PerfGovernor.KnowsTheBeat = true;
             foreach (GameObject go in made)
                 if (go != null)
                     UnityEngine.Object.DestroyImmediate(go);
             made.Clear();
             GraphicsLevels.Scale3D = 1f;
+            GraphicsLevels.ShortSide = GraphicsLevels.TheScreensShortSide;
+            ThisPhone.AskTheDevice();
             Services.Reset();
         }
 
@@ -76,12 +81,13 @@ namespace WolfArena.Game.Tests.World
                 Check(r.Lowest >= 0.949 && r.Below < 0.2, "CPU-bound frames: a step down that does not help is undone (lowest "
                     + r.Lowest.ToString("F2", CultureInfo.InvariantCulture) + ", lowered "
                     + (r.Below * 100.0).ToString("F0", CultureInfo.InvariantCulture) + " % of the time)");
-                // Room to spare: back up one slow step at a time to the level's own scale, never above it.
-                g.ResetLevel(0.85);
-                g.Scale = 0.6;
+                // Room to spare: back up one slow step at a time to the level's own scale, never above it. (Godot's test has a
+                // level of 0.85 and five steps from 0.6. A step is a share of the level's own scale here: ported_from/world.txt)
+                g.ResetLevel(1.0);
+                g.Scale = 0.75;
                 r = Govern(g, _ => t60, 60.0);
-                Near(r.Scale, 0.85, "frames on target: back up to the level's own scale");
-                Check(r.Highest <= 0.851 && r.Raises == 5, "0.05 at a time, never above it (" + Num(r.Raises) + " steps)");
+                Near(r.Scale, 1.0, "frames on target: back up to the level's own scale");
+                Check(r.Highest <= 1.001 && r.Raises == 5, "0.05 at a time, never above it (" + Num(r.Raises) + " steps)");
                 // Hysteresis: frames between FAST and SLOW x the target change nothing.
                 g.ResetLevel(1.0);
                 g.Scale = 0.8;
@@ -120,9 +126,203 @@ namespace WolfArena.Game.Tests.World
             Assert.That(again, Is.SameAs(g), "the scene's governor (added on the first call)");
             Assert.That(scene.transform.childCount, Is.EqualTo(1));
             Assert.That(again.Dynamic, Is.False, "measuring only (the lobby)");
-            Assert.That(again.Ceiling, Is.EqualTo(PerfGovernor.FLOOR).Within(1e-9), "a level's scale is FLOOR at the least");
-            Assert.That(again.Scale, Is.EqualTo(PerfGovernor.FLOOR).Within(1e-9), "reset to the level's scale");
+            Assert.That(again.Ceiling, Is.EqualTo(0.4).Within(1e-9), "a level's own scale, however small (LOW on a sharp screen)");
+            Assert.That(again.Scale, Is.EqualTo(0.4).Within(1e-9), "reset to the level's scale");
             Assert.That(PerfGovernor.Attach(scene, 1.5).Ceiling, Is.EqualTo(1.0).Within(1e-9), "... and 1 at the most");
+            Assert.That(PerfGovernor.Attach(scene, 0.01).Ceiling, Is.EqualTo(0.1).Within(1e-9), "... and what URP draws at the least");
+        }
+
+        /// Unity's own (ported_from/world.txt): the governor's steps and its floor are shares of the level's own scale, so every
+        /// level goes down by the same steps on every screen, eight to 0.6 of its own size, or as many as leave it 400 lines
+        /// (every one a whole step: a bit of one would help too little and be taken back). And back up again.
+        [TestCase(1080, new[] { 1.0, 900.0 / 1080.0, 720.0 / 1080.0, 0.5 }, new[] { 648, 540, 432, 405 }, new[] { 8, 8, 8, 5 })]
+        [TestCase(1440, new[] { 0.75, 0.625, 0.5, 0.375 }, new[] { 648, 540, 432, 405 }, new[] { 8, 8, 8, 5 })]
+        [TestCase(720, new[] { 1.0, 1.0, 0.85, 0.7 }, new[] { 432, 432, 428, 403 }, new[] { 8, 8, 6, 4 })]
+        public void ASlowPhoneGoesDownByTheSameStepsWhateverTheScreen(int shortSide, double[] own, int[] lines, int[] steps)
+        {
+            GraphicsLevels.ShortSide = () => shortSide;
+            PerfGovernor g = NewGovernor();
+            g.TargetS = 1.0 / 60.0;
+            for (int i = 0; i < own.Length; i++)
+            {
+                string what = shortSide + " lines, own scale " + own[i].ToString("F3", CultureInfo.InvariantCulture);
+                g.ResetLevel(own[i]);
+                int down = 0;
+                double last = g.Scale;
+                for (int f = 0; f < 60 * 60; f++)
+                {
+                    double s = g.Advance(0.06 * Math.Pow(g.Scale / own[i], 2.0), 99.0);       // a GPU far too slow
+                    Assert.That(s, Is.LessThanOrEqualTo(last + 1e-9), what + ": only down");
+                    if (s < last - 1e-9)
+                    {
+                        Assert.That(last - s, Is.LessThanOrEqualTo(own[i] * PerfGovernor.STEP + 0.0011), what + ": one step at a time");
+                        down++;
+                    }
+                    last = s;
+                }
+                Assert.That(g.Scale * shortSide, Is.EqualTo(lines[i]).Within(1.0), what + ": the lines it ends at");
+                Assert.That(g.Scale, Is.EqualTo(g.Lowest).Within(0.001), what);
+                Assert.That(down, Is.EqualTo(steps[i]), what + ": the steps down");
+                for (int f = 0; f < 60 * 600 && g.Scale < own[i] - 0.001; f++)
+                    g.Advance(1.0 / 60.0, 99.0);
+                Assert.That(g.Scale, Is.EqualTo(own[i]).Within(0.001), what + ": back up to the level's own size");
+            }
+        }
+
+        /// A match too slow for its level however small its 3D picture: it says so in the break and goes a level down there, never
+        /// in the fight, once a match. A phone whose frames a smaller picture does not shorten too, where it does not tell why
+        /// (AMatchThatTheProcessorSlowsKeepsItsLevel). One that runs as well as its level is worth keeps it, below the frame rate
+        /// asked for as well: every other picture of a screen of 60 Hz. A phone sold with 4 GB (`memoryMb`; 0: a computer) goes from EXTREME at once to MEDIUM, what it can
+        /// hold.
+        [TestCase(2, 0.05, true, 1, 0)]
+        [TestCase(2, 0.05, false, 1, 0)]
+        [TestCase(1, 1.0 / 25.0, false, 0, 0)]
+        [TestCase(3, 1.0 / 25.0, false, 2, 0)]
+        [TestCase(3, 1.0 / 25.0, false, 1, 3700)]
+        [TestCase(2, 1.0 / 30.0, false, 2, 0)]
+        [TestCase(1, 1.0 / 30.0, false, 1, 3700)]
+        [TestCase(0, 0.05, true, 0, 0)]
+        public void AMatchTooSlowForItsLevelGoesDownInTheBreak(int level, double frame, bool smallerHelps, int then, int memoryMb)
+        {
+            if (memoryMb > 0)
+            {
+                ThisPhone.Mobile = () => true;
+                ThisPhone.MemoryMb = () => memoryMb;
+                ThisPhone.Gpu = () => "Mali-G57 MC2";
+            }
+            GameState game = AutoGraphicsTests.NewGame();
+            game.Settings["graphics_auto"] = false;
+            game.Settings["graphics"] = (long)level;
+            int saves = 0;
+            PerfGovernor g = NewGovernor();
+            g.Auto = new AutoGraphics(game, () => { saves++; g.ResetLevel(1.0); });
+            var said = new List<string>();
+            g.Say = (line, why) => said.Add(line + "|" + why);
+            g.ResetLevel(1.0);
+            void Play(int phase, double seconds)
+            {
+                for (double t = 0.0; t < seconds; t += frame)
+                    g.Process(smallerHelps ? frame * (0.7 + 0.3 * g.Scale * g.Scale) : frame, phase, 60, 60.0);
+            }
+            for (int round = 0; round < 3; round++)
+            {
+                Play(0, 3.0);
+                Assert.That(PerfGovernor.LowersInThisBreak, Is.False, "before round " + round);
+                int before = (int)GV.Int(game.Settings["graphics"]);
+                Play(1, 90.0);
+                Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(before), "never in a fight, round " + round);
+                Assert.That(PerfGovernor.LowersInThisBreak, Is.False, "in round " + round);
+                Play(3, RoundRules.BREAK_SCORE_AT);
+                Assert.That(PerfGovernor.LowersInThisBreak, Is.EqualTo(round == 0 && then != level), "the screen with the scores is dark for it");
+                Play(3, RoundRules.BREAK_S - RoundRules.BREAK_SCORE_AT);
+                Assert.That(PerfGovernor.LowersInThisBreak, Is.EqualTo(round == 0 && then != level), "to its end");
+                Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(then), "after round " + round);
+            }
+            Assert.That(saves, Is.EqualTo(then == level ? 0 : 1), "once a match");
+            Assert.That(said, Is.EqualTo(then == level ? new string[0] : new[]
+            {
+                "GRAPHICS GO DOWN TO " + GameState.GRAPHICS_NAMES[then] + "|" + GameState.GRAPHICS_NAMES[level] + " IS TOO SLOW ON THIS PHONE",
+            }));
+        }
+
+        /// The processor is the slow part of a picture and the graphics chip is done long before it: a lower level would take the
+        /// looks and give nothing, so the match keeps its level and says nothing. The chip is the slow part, both are, or the
+        /// driver does not tell of the chip: down.
+        [TestCase(45.0, 20.0, 2)]
+        [TestCase(20.0, 45.0, 1)]
+        [TestCase(48.0, 46.0, 1)]
+        [TestCase(45.0, 0.0, 1)]
+        public void AMatchThatTheProcessorSlowsKeepsItsLevel(double cpuMs, double gpuMs, int then)
+        {
+            GameState game = AutoGraphicsTests.NewGame();
+            game.Settings["graphics_auto"] = false;
+            game.Settings["graphics"] = 2L;
+            PerfGovernor g = NewGovernor();
+            g.Auto = new AutoGraphics(game, () => { });
+            int said = 0;
+            g.Say = (line, why) => said++;
+            g.ResetLevel(1.0);
+            PerfGovernor.TimingSource timing = PerfGovernor.LatestTiming;
+            ulong frames = 0;
+            PerfGovernor.LatestTiming = (out FrameTiming t) =>
+            {
+                t = new FrameTiming
+                {
+                    frameStartTimestamp = ++frames, cpuFrameTime = 50.0, cpuMainThreadFrameTime = cpuMs, cpuMainThreadPresentWaitTime = 50.0 - cpuMs,
+                    gpuFrameTime = gpuMs,
+                };
+                return true;
+            };
+            try
+            {
+                for (double t = 0.0; t < 90.0; t += 0.05)
+                    g.Process(0.05, 1, 60, 60.0);
+                for (double t = 0.0; t < RoundRules.BREAK_S; t += 0.05)
+                    g.Process(0.05, 3, 60, 60.0);
+            }
+            finally
+            {
+                PerfGovernor.LatestTiming = timing;
+            }
+            Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(then));
+            Assert.That(said, Is.EqualTo(then == 2 ? 0 : 1));
+        }
+
+        /// The slow seconds of the pick before the first round, of the break itself and of the lobby (no dynamic resolution there)
+        /// are no fight's, and counting them leaves no garbage.
+        [Test]
+        public void OnlyAFightsSlowPicturesCount()
+        {
+            GameState game = AutoGraphicsTests.NewGame();
+            game.Settings["graphics_auto"] = false;
+            game.Settings["graphics"] = 2L;
+            PerfGovernor g = NewGovernor();
+            g.Auto = new AutoGraphics(game, () => { });
+            g.ResetLevel(1.0);
+            void Play(int phase, double seconds)
+            {
+                for (double t = 0.0; t < seconds; t += 0.05)
+                    g.Process(0.05, phase, 60, 60.0);
+            }
+            Play(0, 60.0);
+            Play(3, RoundRules.BREAK_S);
+            Play(2, 60.0);
+            Play(3, RoundRules.BREAK_S);
+            Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(2));
+            g.Dynamic = false;
+            Play(1, 60.0);
+            g.Dynamic = true;
+            Play(3, RoundRules.BREAK_S);
+            Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(2));
+            QuietFrame.AllocatesNothing(() => Play(1, 60.0), "a slow minute of a fight");
+        }
+
+        /// A phone that unfolds, or an app beside this one: the level's own scale is set again for the screen as it is now, and
+        /// the 3D view follows at once; a screen that stays as it is changes nothing and allocates nothing.
+        [Test]
+        public void AScreenThatChangesItsSizeSetsTheLevelsScaleAgain()
+        {
+            var scene = new GameObject("Arena");
+            made.Add(scene);
+            int side = 1080;
+            GraphicsLevels.ShortSide = () => side;
+            PerfGovernor g = PerfGovernor.Attach(scene, s => ArenaLookRules.Scale3D(2, s));
+            Assert.That(g.Ceiling, Is.EqualTo(900.0 / 1080.0).Within(1e-6), "HIGH: 900 lines of 1080");
+            g.Scale = 0.6;
+            GraphicsLevels.Scale3D = 0.6f;
+            Assert.That(g.FollowTheScreen(), Is.False);
+            Assert.That((g.Scale, GraphicsLevels.Scale3D), Is.EqualTo((0.6, 0.6f)), "the same screen: the governor's own step stays");
+            QuietFrame.AllocatesNothing(() => g.FollowTheScreen(), "a frame on the same screen");
+            side = 1800;
+            Assert.That(g.FollowTheScreen(), Is.True, "unfolded");
+            Assert.That(g.Ceiling * side, Is.EqualTo(900.0).Within(0.01), "900 lines there too");
+            Assert.That(g.Scale, Is.EqualTo(g.Ceiling));
+            Assert.That(GraphicsLevels.Scale3D * side, Is.EqualTo(900f).Within(0.01f), "the 3D view at once");
+            side = 0;
+            Assert.That(g.FollowTheScreen(), Is.False, "a screen that is not known: as it was");
+            side = 540;
+            Assert.That(g.FollowTheScreen(), Is.True, "half the screen");
+            Assert.That(GraphicsLevels.Scale3D, Is.EqualTo(1f), "fewer lines than the level draws: all of them");
         }
 
         /// _process: the frame target from the frame cap and the screen; automated runs and a frame of no length change
@@ -215,6 +415,68 @@ namespace WolfArena.Game.Tests.World
             Services.Reset();
             g.ResetLevel(1.0);
             Assert.That(g.RefreshRate(0.01), Is.EqualTo(Screen.currentResolution.refreshRateRatio.value), "no phone: Unity's reading");
+        }
+
+        /// The rule that knows the screen's beat asks when it matters: at a level's first frame, after a pause or a load, and before
+        /// late pictures change anything. While they are in time it does not ask at all.
+        [Test]
+        public void TheScreensRateIsAskedWhenItMattersAndNotEveryTwoSeconds()
+        {
+            PerfGovernor.KnowsTheBeat = true;
+            var phone = new ScreenPhone { Hz = 60f };
+            Services.Register<IPlatform>(phone);
+            PerfGovernor g = NewGovernor();
+            g.ResetLevel(1.0);
+            void Fight(double seconds, double frame)
+            {
+                for (double t = 0.0; t < seconds; t += frame)
+                    g.Process(frame, 1, 120, g.RefreshRate(frame));
+            }
+            Fight(60.0, 1.0 / 60.0);
+            Assert.That(phone.Asked, Is.EqualTo(1), "a minute in time: the first frame's");
+            g.WhilePaused(false);
+            Fight(10.0, 1.0 / 60.0);
+            Assert.That(phone.Asked, Is.EqualTo(2), "after a pause");
+            g.Process(1.0, 1, 120, g.RefreshRate(1.0));
+            Fight(10.0, 1.0 / 60.0);
+            Assert.That(phone.Asked, Is.EqualTo(3), "after a load");
+            phone.Hz = 30f;                                  // a battery saver sets the screen to 30
+            Fight(10.0, 1.0 / 30.0);
+            Assert.That((phone.Asked, g.Scale), Is.EqualTo((4, 1.0)), "late pictures: asked first, and then they are not late");
+        }
+
+        /// While a level's GPU programs are made (ShaderWarmup: on a slow phone the app's start reaches into the lobby) the frames
+        /// say nothing about the phone: AUTO measures after them, from the start.
+        [Test]
+        public void AutoMeasuresNothingWhileALevelsProgramsAreMade()
+        {
+            GameState game = AutoGraphicsTests.NewGame();
+            var auto = new AutoGraphics(game, () => { }, () => 1);
+            auto.StartAutoGraphics();
+            PerfGovernor g = NewGovernor();
+            g.Auto = auto;
+            g.ResetLevel(1.0);
+            for (int i = 0; i < 100; i++)
+                g.Process(1.0 / 60.0, 1, 60, 60.0);
+            ShaderWarmup warm = ShaderWarmup.Create();
+            try
+            {
+                for (int i = 0; i < 100; i++)
+                    g.Process(0.2, 1, 60, 60.0);
+                Assert.That(auto.AutoGraphicsPending, Is.True, "20 s of five frames a second: no answer from them");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(warm.gameObject);
+            }
+            int frames = 0;
+            while (auto.AutoGraphicsPending && frames < 2000)
+            {
+                g.Process(1.0 / 60.0, 1, 60, 60.0);
+                frames++;
+            }
+            Assert.That(frames, Is.InRange(230, 250), "the settle and the whole window after it");
+            Assert.That(GV.Int(game.Settings["graphics"]), Is.InRange(1, 2), "frames on target: not LOW");
         }
 
         /// _probe_frame (AUTO graphics): a settle of PROBE_SETTLE s and PROBE_SETTLE_FRAMES frames, then PROBE_TIME s of
@@ -488,6 +750,7 @@ namespace WolfArena.Game.Tests.World
         {
             gamePipeline = GraphicsLevels.Pipeline;
             scale3D = GraphicsLevels.Scale3D;
+            GraphicsLevels.ShortSide = () => 720;           // (a screen that HIGH and EXTREME draw at its own size)
             low.renderScale = 0.8f;
             high.renderScale = 1f;
             low.msaaSampleCount = 1;
@@ -525,6 +788,7 @@ namespace WolfArena.Game.Tests.World
             GraphicsLevels.RestoreRenderScales();
             GraphicsLevels.Pipeline = gamePipeline;
             GraphicsLevels.Scale3D = scale3D;
+            GraphicsLevels.ShortSide = GraphicsLevels.TheScreensShortSide;
             while (LobbyLook.IsOn)
                 LobbyLook.Clear();
             while (MapLook.IsOn)
@@ -542,6 +806,62 @@ namespace WolfArena.Game.Tests.World
             GraphicsLevels.Scale3D = 0.65f;
             Assert.That(low.renderScale, Is.EqualTo(0.65f), "the governor's step down reaches the picture");
             Assert.That(high.renderScale, Is.EqualTo(1f), "another level's asset is left alone");
+        }
+
+        /// URP has one render scale for every camera, so the minimap's picture and the results' hero lost as many pixels as the
+        /// 3D view. A camera that says it draws at a size of its own has the full one while it draws, and the 3D view its own
+        /// again right after; a project's asset the game has not written stays as it is.
+        [Test]
+        public void APictureInsideTheInterfaceKeepsItsOwnSize()
+        {
+            var picture = new GameObject("GraphicsLevelsTests picture").AddComponent<Camera>();
+            try
+            {
+                GraphicsLevels.SizeFor(picture, true);
+                Assert.That(low.renderScale, Is.EqualTo(0.8f), "a camera that has not said so");
+                GraphicsLevels.DrawsAtItsOwnSize(picture);
+                GraphicsLevels.SizeFor(picture, true);
+                Assert.That(low.renderScale, Is.EqualTo(0.8f), "an asset the game has not written");
+                GraphicsLevels.Scale3D = 0.5f;
+                GraphicsLevels.SizeFor(camera, true);
+                Assert.That(low.renderScale, Is.EqualTo(0.5f), "the game's own camera");
+                GraphicsLevels.SizeFor(camera, false);
+                ACameraDraws.Say(picture, () => Assert.That(low.renderScale, Is.EqualTo(1f), "the picture: full size"));
+                Assert.That(low.renderScale, Is.EqualTo(0.5f), "the 3D view after it");
+                GraphicsLevels.Scale3D = float.NaN;
+                GraphicsLevels.SizeFor(picture, false);
+                Assert.That(low.renderScale, Is.EqualTo(1f), "never a render target of no size");
+                GraphicsLevels.Scale3D = 0.5f;
+                QuietFrame.AllocatesNothing(() =>
+                {
+                    GraphicsLevels.SizeFor(picture, true);
+                    GraphicsLevels.SizeFor(picture, false);
+                    GraphicsLevels.SizeFor(camera, true);
+                    GraphicsLevels.SizeFor(camera, false);
+                }, "a frame of two cameras");
+                GraphicsLevels.End();
+                GraphicsLevels.SizeFor(picture, true);
+                Assert.That(low.renderScale, Is.EqualTo(0.8f), "play has ended: the project's own stays");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(picture.gameObject);
+            }
+        }
+
+        /// The render pipeline's own words that a camera begins and ends, said by a pipeline that draws nothing.
+        sealed class ACameraDraws : UnityEngine.Rendering.RenderPipeline
+        {
+            protected override void Render(UnityEngine.Rendering.ScriptableRenderContext context, List<Camera> cameras) { }
+
+            public static void Say(Camera camera, Action between)
+            {
+                GlowPass.Enabled = false;                           // (it would add its passes to a renderer that draws nothing)
+                BeginCameraRendering(default, camera);
+                between();
+                EndCameraRendering(default, camera);
+                GlowPass.Enabled = true;
+            }
         }
 
         [Test]
@@ -602,6 +922,76 @@ namespace WolfArena.Game.Tests.World
             GraphicsLevels.Msaa = 4;
             Assert.That(GraphicsLevels.Msaa, Is.EqualTo(4), "kept without a URP asset");
             Assert.That(high.msaaSampleCount, Is.EqualTo(2));
+        }
+
+        /// Unity's own: the sun's shadow map is the match's to set, on the asset that draws; each asset's own again as the match
+        /// goes, and as play ends.
+        [Test]
+        public void TheSunsShadowMapIsTheMatchsAndEachAssetGetsItsOwnBack()
+        {
+            low.mainLightShadowmapResolution = 1024;
+            high.mainLightShadowmapResolution = 2048;
+            Assert.That(GraphicsLevels.SunShadowMap, Is.EqualTo(0), "each asset's own, as the game starts");
+            GraphicsLevels.SunShadowMap = 1024;
+            Assert.That((low.mainLightShadowmapResolution, high.mainLightShadowmapResolution), Is.EqualTo((1024, 2048)), "as it is");
+            GraphicsLevels.Pipeline = () => high;                  // EXTREME, on a phone that holds its map
+            GraphicsLevels.SunShadowMap = 4096;
+            Assert.That((low.mainLightShadowmapResolution, high.mainLightShadowmapResolution), Is.EqualTo((1024, 4096)));
+            GraphicsLevels.SunShadowMap = 2048;                    // a second write keeps the first one's original
+            GraphicsLevels.SunShadowMap = 4096;
+            GraphicsLevels.SunShadowMap = 0;                       // the match goes
+            Assert.That((low.mainLightShadowmapResolution, high.mainLightShadowmapResolution), Is.EqualTo((1024, 2048)));
+            GraphicsLevels.SunShadowMap = 4096;
+            GraphicsLevels.End();                                  // the Editor's play mode ends in a match
+            Assert.That(high.mainLightShadowmapResolution, Is.EqualTo(2048), "the project's file is as it was");
+            GraphicsLevels.SunShadowMap = 4096;
+            Assert.That(high.mainLightShadowmapResolution, Is.EqualTo(2048), "and nothing is written after the end");
+            GraphicsLevels.Begin();                                // play begins again, in an Editor that keeps the last one's statics
+            Assert.That(GraphicsLevels.SunShadowMap, Is.EqualTo(0), "each asset's own again");
+            GraphicsLevels.SunShadowMap = 4096;
+            GraphicsLevels.Begin();                                // after a match that never went (an edit-mode test's)
+            Assert.That((GraphicsLevels.SunShadowMap, high.mainLightShadowmapResolution), Is.EqualTo((0, 2048)));
+        }
+
+        /// Unity's own: the assets hold the lamps of a match's objects; the lobby sets its stage's five while it is open, and the
+        /// results' hero, whose picture is drawn in a match, has all his while his camera draws. Each asset's own again after it.
+        [Test]
+        public void TheLobbysAndTheResultsHeroHaveAllTheirLamps()
+        {
+            low.maxAdditionalLightsCount = 1;
+            high.maxAdditionalLightsCount = 3;
+            Assert.That(GraphicsLevels.Lamps, Is.EqualTo(0), "each asset's own, as the game starts");
+            GraphicsLevels.Lamps = LobbyLookRules.LAMPS;
+            Assert.That((low.maxAdditionalLightsCount, high.maxAdditionalLightsCount), Is.EqualTo((5, 3)), "the asset that draws");
+            GraphicsLevels.Pipeline = () => high;                  // another level picked in the lobby
+            GraphicsLevels.Lamps = LobbyLookRules.LAMPS;
+            Assert.That(high.maxAdditionalLightsCount, Is.EqualTo(5));
+            GraphicsLevels.Lamps = 0;                              // the lobby goes
+            Assert.That((low.maxAdditionalLightsCount, high.maxAdditionalLightsCount), Is.EqualTo((1, 3)));
+
+            GraphicsLevels.Pipeline = () => low;
+            GraphicsLevels.Scale3D = 0.5f;                         // a match on LOW
+            var picture = new GameObject("GraphicsLevelsTests picture").AddComponent<Camera>();
+            try
+            {
+                GraphicsLevels.DrawsAtItsOwnSize(picture);
+                ACameraDraws.Say(camera, () => Assert.That(low.maxAdditionalLightsCount, Is.EqualTo(1), "the match's own camera"));
+                ACameraDraws.Say(picture, () => Assert.That(low.maxAdditionalLightsCount, Is.EqualTo(5), "the hero's"));
+                Assert.That(low.maxAdditionalLightsCount, Is.EqualTo(1), "the match after it");
+                GraphicsLevels.Lamps = 4;
+                ACameraDraws.Say(picture, () => { });
+                Assert.That(low.maxAdditionalLightsCount, Is.EqualTo(4), "and the scene's, where it has set one");
+                GraphicsLevels.End();                              // the Editor's play mode ends in the lobby
+                Assert.That(low.maxAdditionalLightsCount, Is.EqualTo(1), "the project's file is as it was");
+                GraphicsLevels.Begin();
+                Assert.That(GraphicsLevels.Lamps, Is.EqualTo(0), "play begins again: each asset's own");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(picture.gameObject);
+                GraphicsLevels.Begin();
+                GraphicsLevels.Lamps = 0;
+            }
         }
 
         // ---------------------------------------------------------------- the screen's own buffer
@@ -808,6 +1198,33 @@ namespace WolfArena.Game.Tests.World
                 UnityEngine.Object.DestroyImmediate(ctx);
                 if (picture != null)
                     UnityEngine.Object.DestroyImmediate(picture);
+            }
+        }
+
+        /// ... and where a level's own 3D picture is smaller than the screen, the view is in a texture anyway: there are no smooth
+        /// edges to keep on such a phone, so the level has its glow. HIGH in a match and MEDIUM in the lobby on a 1080 screen.
+        [TestCase(2, false, 1080, true)]
+        [TestCase(2, false, 720, false)]
+        [TestCase(3, false, 1080, false)]
+        [TestCase(3, false, 1440, true)]
+        [TestCase(1, true, 1080, true)]
+        [TestCase(1, true, 720, false)]
+        [TestCase(2, true, 1080, false)]
+        public void ALevelSmallerThanTheScreenHasItsGlowOnEveryPhone(int level, bool lobby, int shortSide, bool glows)
+        {
+            GraphicsLevels.ShortSide = () => shortSide;
+            GraphicsLevels.TexturesKeepSamples = () => false;       // (an older phone: smooth edges in the screen's buffer alone)
+            using (APhoneThatGlows(true))
+            {
+                if (lobby)
+                    LobbyLook.Apply(level, Vector3.up, Color.grey);
+                else
+                {
+                    MapLook.Apply();
+                    MapLook.SetLevel(level);
+                }
+                Assert.That(GlowPass.Draws(camera), Is.EqualTo(glows));
+                QuietFrame.AllocatesNothing(() => GlowPass.Draws(camera), "a frame's question");
             }
         }
 

@@ -1,0 +1,50 @@
+WORK THAT LIES IN THE HISTORY OF MAIN, NOT IN ITS FILES                                    26 December 2026
+
+On 26 December 2026 the work on the new app was closed in one go, so that one branch, main, holds everything.
+What is joined stands in the files of main. Eight branches were stopped in the middle. Their commits are in the
+history of main, so that nothing is lost, but their changes are NOT in the files: they are not compiled, not
+tested, or they meet newer work in the same lines.
+
+HOW TO TAKE ONE OF THEM UP AGAIN
+  git log -p <base>..<last>                      read it
+  git diff <base>..<last> | git apply -3         put its changes on top of today's files; clashes are marked
+  git cherry-pick -n <commit>                    or take one commit after the other
+  Never "git merge <last>": git counts these commits as merged and would answer "Already up to date".
+
+BASE      LAST      WHAT IT IS, AND ITS STATE
+698483e5  8e4f0dc8  THE LOBBY'S NEW PAGE: bare signs, fewer parts, one table for all places (LobbyPlaces.cs).
+                    3 commits, 46 files. Not compiled. Meets newer work in LobbyStage.Profile.cs, Lobby.cs,
+                    LobbyRules.cs, PlayPlate.cs. Still missing in it: the words START, VAULT, WEAPON, ADD.
+201721d2  c2db8d1c  THE VAULT'S NEW LAYOUT and the emote wheel in two halves, with nine new pictures of emotes.
+                    3 commits, 42 files. Not compiled: WardrobeTests still ask for the old names.
+7b5bc150  8a4634cd  THE PAGE CUPS WITH FEW WORDS: a word and a big number, one tag, one button.
+                    c027f82d and 8a4634cd are missing in the files (ee582de9 is in). Not compiled.
+698483e5  4b41c010  THE VIEW BEHIND THE FIGHTER: at his head's height, nearer and lower when he crouches or lies.
+                    1 commit, 15 files, in the app AND in the match server (server/match/src/core/combat.js):
+                    both go out together, or a shot lands beside the crosshair. The server's tests of a fight are
+                    green. One camera test is red (CameraAtWallsTests: 0.214, allowed 0.2), five changed
+                    expectations never ran. Look at the feet test before joining: one limit was raised (0.93 to
+                    0.99) and one case was taken out (looking up by 20 degrees); that needs a reason or goes back.
+be8b7ed3  ef6e15b8  TRIES WITH LIGHT: 9f56a5dc (in the wardrobe he stands in his light before a dark yard, with a
+                    magnifier for face and shoes; it meets the vault's dark hall of 201721d2: keep one of the two),
+                    f409c21e (both halls in clear daylight), affc9712 (the lobby by day, without rain),
+                    ef6e15b8 (the tour that takes the look's pictures and the ruler that measures them).
+                    7da7d11a and 332d0dc8 of the same branch are in the files. Nobody has seen a picture of the tries.
+a3e7d9f1  fe6937b6  HISTORY SHOWS THE CHOSEN MATCH beside the list. 1 commit, 9 files. Older than today's page.
+55122af5  ce8cc452  THE SPEED TEST ON REAL PHONES OF A PHONE LAB, started by one command (tools/ci/speedlab).
+                    8 commits, 31 files. Finished; it starts only when the owner has said yes.
+b1f589f0  7bdc846c  THE BRANCH OF THE TEST APPS 7 TO 16: the exact source of each one. Only the version's number
+                    and name differ from the app's own line; nothing to take over.
+
+WHAT IS IN THE FILES (last commit of each branch)
+  big map 39926c0d | a match on it 62bff54c | the same online, its first half 63b53ae3 | models and paint 321455d0
+  how he stands, runs, falls b6610ad7 | guns in his hands 43cc7a92 | numbers of a fight, version 4 116da75d
+  chat, friends, small pages e0368b12 | profile, history, days, mail e60e5dc3 | shop and vault 201721d2
+  lobby and modes 698483e5 | buttons of the fight c00a3e40 | cups 7b5bc150, ee582de9 | light and colours 332d0dc8
+
+STATE OF THE JOINED APP
+  The Unity Editor compiles it with 0 errors. Its whole test lists have NOT run on this joined state: that is the
+  first work now (Unity/Tools/quick_editmode.txt, quick_playmode.txt). Numbers 4 / protocol 102: the app, the match
+  server and the accounts server of ONE commit belong together; older test apps cannot play with it.
+  An online match on the big map cannot be shown yet (the app's view of it is not written): the switch bay_open
+  stays off until it is.

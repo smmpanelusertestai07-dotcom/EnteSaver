@@ -239,7 +239,8 @@ namespace WolfArena.Save.Tests
             Assert.That(CarryOver.MayWrite(12, GameState.SETTINGS_VERSION), Is.True);     // (1.14: settings v12) [sp-release]
             Assert.That(CarryOver.MayWrite(11, GameState.SETTINGS_VERSION), Is.True);
             Assert.That(CarryOver.MayWrite(1, GameState.SETTINGS_VERSION), Is.True);
-            Assert.That(CarryOver.MayWrite(13, GameState.SETTINGS_VERSION), Is.False);
+            Assert.That(CarryOver.MayWrite(13, GameState.SETTINGS_VERSION), Is.True);     // (settings v13: SettingsV13)
+            Assert.That(CarryOver.MayWrite(14, GameState.SETTINGS_VERSION), Is.False);
             Assert.That(CarryOver.MayWrite(3, GameState.PROFILE_VERSION), Is.True);
             Assert.That(CarryOver.MayWrite(4, GameState.PROFILE_VERSION), Is.False);
             Assert.That(CarryOver.MayWrite(long.MaxValue, GameState.SETTINGS_VERSION), Is.False);

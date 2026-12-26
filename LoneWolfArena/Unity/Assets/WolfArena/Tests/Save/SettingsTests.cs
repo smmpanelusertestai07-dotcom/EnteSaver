@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using NUnit.Framework;
 using WolfArena.Core;
 
@@ -44,9 +45,11 @@ namespace WolfArena.Save.Tests
                 {
                     CarryOver.ResetForTests();
                     var c = (GoldenObject)cases[name];
-                    GameState gs = Loaded(Phone(c), new RecordingLog());
+                    MemoryFiles files = Phone(c);
+                    string file = files.Files.ContainsKey(Path0) ? files.Text(Path0) : null;
+                    GameState gs = Loaded(files, new RecordingLog());
                     var loaded = (GoldenObject)c["loaded"];
-                    GuardDictTests.AssertTyped(gs.Settings, loaded["value"], loaded["types"], name);   // keys in Godot's order
+                    GuardDictTests.AssertTyped(SettingsV13.AsV12(gs.Settings, name, file), loaded["value"], loaded["types"], name);   // keys in Godot's order
                     Assert.That(gs.SettingsReadOnly, Is.EqualTo(Array.IndexOf(ReadOnlyCases, name) >= 0), name + ": read-only");
                 }
             });
@@ -74,7 +77,7 @@ namespace WolfArena.Save.Tests
                     // (a file whose unknown keys are only the settings version 6 or 12 dropped is written as Godot writes it)
                     List<string> kept = KeptUnknownKeys(c);
                     string golden = kept.Count > 0 ? (string)c["saved_with_unknown"] : (string)c["saved"];
-                    Assert.That(files.Files[Path0], Is.EqualTo(GoldenBytes(golden)), name + ": the text written (" + golden + ")");
+                    Assert.That(SettingsV13.AsV12(files.Files[Path0], name), Is.EqualTo(GoldenBytes(golden)), name + ": the text written (" + golden + ")");
                     // write_json's .bak step: the file read before becomes the .bak; with no file the .bak is untouched.
                     if (before.ContainsKey(Path0))
                         Assert.That(files.Files[Bak], Is.EqualTo(before[Path0]), name + ": the old file is the .bak");
@@ -87,7 +90,8 @@ namespace WolfArena.Save.Tests
                     Assert.That(gs.Unreadable, Is.Empty, name);
                     Assert.That(log.Lines, Is.Empty, name + ": nothing to say");
                     var loaded = (GoldenObject)c["loaded"];
-                    GuardDictTests.AssertTyped(gs.Settings, loaded["value"], loaded["types"], name + ": saving changes nothing in memory");
+                    string read = before.ContainsKey(Path0) ? Encoding.UTF8.GetString(before[Path0]) : null;
+                    GuardDictTests.AssertTyped(SettingsV13.AsV12(gs.Settings, name, read), loaded["value"], loaded["types"], name + ": saving changes nothing in memory");
                     written++;
                 }
                 Assert.That(written, Is.EqualTo(25));
@@ -102,7 +106,7 @@ namespace WolfArena.Save.Tests
             var kept = new List<string>();
             foreach (string k in ((GoldenObject)((GoldenObject)c["unknown_keys"])["value"]).Keys)
             {
-                if (!GameState.DROPPED_IN_V6.Contains(k) && !GameState.REMOVED_V12.Contains(k))
+                if (!GameState.DROPPED_IN_V6.Contains(k) && !GameState.REMOVED_V12.Contains(k) && !GameState.DEFAULT_SETTINGS.ContainsKey(k))
                     kept.Add(k);
             }
             var golden = new List<string>();
@@ -130,7 +134,7 @@ namespace WolfArena.Save.Tests
                 MemoryFiles files = Phone(c);
                 GameState gs = Loaded(files, null);
                 gs.PersistSettings();
-                Assert.That(files.Files[Path0], Is.EqualTo(GoldenBytes((string)c["saved"])), name + ": as Godot writes it");
+                Assert.That(SettingsV13.AsV12(files.Files[Path0], name), Is.EqualTo(GoldenBytes((string)c["saved"])), name + ": as Godot writes it");
                 foreach (string k in GameState.DROPPED_IN_V6)
                     Assert.That(files.Text(Path0), Does.Not.Contain("\"" + k + "\""), name + ": " + k);
             }
@@ -167,7 +171,7 @@ namespace WolfArena.Save.Tests
                     Assert.That(gs.Settings.Has(k), Is.False, name + ": " + k);
                     Assert.That(files.Text(Path0), Does.Not.Contain("\"" + k + "\""), name + ": " + k + " not written back");
                 }
-                Assert.That(files.Files[Path0], Is.EqualTo(GoldenBytes((string)(KeptUnknownKeys(c).Count > 0 ? c["saved_with_unknown"] : c["saved"]))),
+                Assert.That(SettingsV13.AsV12(files.Files[Path0], name), Is.EqualTo(GoldenBytes((string)(KeptUnknownKeys(c).Count > 0 ? c["saved_with_unknown"] : c["saved"]))),
                     name + ": as Godot writes it");
             }
             var v11 = (GoldenObject)((GoldenObject)((GoldenObject)cases["v11"])["loaded"])["value"];
@@ -198,7 +202,7 @@ namespace WolfArena.Save.Tests
                 byte[] once = files.Files[Path0];
                 GameState second = Loaded(files, null);
                 var loaded = (GoldenObject)c["loaded"];
-                GuardDictTests.AssertTyped(second.Settings, loaded["value"], loaded["types"], name + ": read back");
+                GuardDictTests.AssertTyped(SettingsV13.AsV12(second.Settings, name, Encoding.UTF8.GetString(once)), loaded["value"], loaded["types"], name + ": read back");
                 second.PersistSettings();
                 Assert.That(files.Files[Path0], Is.EqualTo(once), name + ": the same text again, unknown keys and all");
                 Assert.That(files.Files[Bak], Is.EqualTo(once), name + ": the .bak is the first write");
@@ -255,15 +259,47 @@ namespace WolfArena.Save.Tests
             GameState gs = Loaded(files, log);
 
             Assert.That(gs.SettingsReadOnly, Is.True);
-            Assert.That(gs.Unreadable, Is.EqualTo(new[] { "settings.json: settings_version 13 is newer than this game's 12" }));
-            Assert.That(log.Lines[0], Is.EqualTo("print: [LoneWolf] unreadable settings.json settings_version 13 is newer than this game's 12"));
+            Assert.That(gs.Unreadable, Is.EqualTo(new[] { "settings.json: settings_version 14 is newer than this game's 13" }));
+            Assert.That(log.Lines[0], Is.EqualTo("print: [LoneWolf] unreadable settings.json settings_version 14 is newer than this game's 13"));
             Assert.That(files.Files[Copy], Is.EqualTo(before[Path0]));
             var loaded = (GoldenObject)c["loaded"];
-            GuardDictTests.AssertTyped(gs.Settings, loaded["value"], loaded["types"], "v13: what could be read");
+            GuardDictTests.AssertTyped(SettingsV13.AsV12(gs.Settings, "a newer file"), loaded["value"], loaded["types"], "a newer file: what could be read");
             gs.SaveSettings();
             gs.PersistSettings();
             Assert.That(files.Files.Keys, Is.EquivalentTo(Names2(Copy, before.Keys)), "nothing written with a lower version");
             Assert.That(files.Files[Path0], Is.EqualTo(before[Path0]));
+        }
+
+        /// The switch of the line round enemies: a phone's own choice of 1.13 counts, a file without the key starts on, and what is no
+        /// yes or no is the default. Saved and read again it is what it was.
+        [Test]
+        public void EveryOlderFileGetsTheEnemyOutlinesSwitchAndAChoiceStays()
+        {
+            foreach ((string file, bool on) in new[]
+            {
+                ("{\"settings_version\": 11, \"enemy_outline\": false, \"outline_color\": 3}", false),
+                ("{\"settings_version\": 11, \"enemy_outline\": true}", true),
+                ("{\"settings_version\": 11}", true),
+                ("{\"settings_version\": 12, \"enemy_outline\": false}", false),
+                ("{\"settings_version\": 12, \"enemy_outline\": true}", true),
+                ("{\"settings_version\": 12, \"fps\": 30}", true),
+                ("{\"settings_version\": 13, \"enemy_outline\": false}", false),
+                ("{\"settings_version\": 13, \"enemy_outline\": 0}", true),
+                ("{\"settings_version\": 1}", true),
+            })
+            {
+                CarryOver.ResetForTests();
+                var files = new MemoryFiles();
+                files.Files[Path0] = new UTF8Encoding(false).GetBytes(file);
+                GameState gs = Loaded(files, null);
+                Assert.That(gs.SettingsReadOnly, Is.False, file);
+                Assert.That(gs.Settings["enemy_outline"], Is.EqualTo(on), file);
+                Assert.That(gs.Settings.Has("outline_color"), Is.False, file + ": one colour, no choice");
+                gs.PersistSettings();
+                Assert.That(Loaded(files, null).Settings["enemy_outline"], Is.EqualTo(on), file + ": saved and read again");
+            }
+            Assert.That(GameState.DEFAULT_SETTINGS["enemy_outline"], Is.EqualTo(true), "a new install");
+            Assert.That(GameState.BOOL_SETTINGS_R8, Does.Contain("enemy_outline"));
         }
 
         [Test]
@@ -271,11 +307,11 @@ namespace WolfArena.Save.Tests
         {
             // [settings_version as written, the line Unreadable shows (null: read and written as usual)]
             foreach (string[] t in new[] {
-                new[] { "1e20", "settings.json: settings_version 1E+20 is newer than this game's 12" },
-                new[] { "13.0", "settings.json: settings_version 13 is newer than this game's 12" },
-                new[] { "12.9", null },                // int(): 12
+                new[] { "1e20", "settings.json: settings_version 1E+20 is newer than this game's 13" },
+                new[] { "14.0", "settings.json: settings_version 14 is newer than this game's 13" },
+                new[] { "13.9", null },                // int(): 13
                 new[] { "-1e20", null },
-                new[] { "\"13\"", null } })            // not a number: version 1
+                new[] { "\"14\"", null } })            // not a number: version 1
             {
                 CarryOver.ResetForTests();
                 var files = new MemoryFiles();
@@ -296,7 +332,7 @@ namespace WolfArena.Save.Tests
                 else
                 {
                     Assert.That(files.Files.Keys, Is.EquivalentTo(new[] { Path0, Bak }), t[0] + ": written as usual");
-                    Assert.That(files.Text(Path0), Does.Contain("\t\"settings_version\": 12,\n"), t[0]);
+                    Assert.That(files.Text(Path0), Does.Contain("\t\"settings_version\": 13,\n"), t[0]);
                 }
             }
         }
@@ -330,7 +366,7 @@ namespace WolfArena.Save.Tests
             GameState gs = Loaded(files, null);
             Assert.That(gs.SettingsReadOnly, Is.False);
             gs.PersistSettings();
-            Assert.That(files.Files[Path0], Is.EqualTo(GoldenBytes("settings_v12/default.saved.json")));
+            Assert.That(SettingsV13.AsV12(files.Files[Path0], "a new install"), Is.EqualTo(GoldenBytes("settings_v12/default.saved.json")));
             Assert.That(files.Files.Keys, Is.EquivalentTo(new[] { Path0 }));
 
             var c = (GoldenObject)((GoldenObject)Expected["cases"])["bak_only"];
@@ -341,7 +377,7 @@ namespace WolfArena.Save.Tests
             Assert.That(gs.Settings["fps"], Is.EqualTo(30L));
             gs.PersistSettings();
             Assert.That(files.Files[Bak], Is.EqualTo(bak), "the first save leaves the .bak (write_json renames only an existing file)");
-            Assert.That(files.Files[Path0], Is.EqualTo(GoldenBytes((string)c["saved"])));
+            Assert.That(SettingsV13.AsV12(files.Files[Path0], "written"), Is.EqualTo(GoldenBytes((string)c["saved"])));
         }
 
         [Test]
@@ -496,8 +532,8 @@ namespace WolfArena.Save.Tests
             gs.PersistSettings();
             gs.Settings["fps"] = 90L;
             gs.PersistSettings();
-            Assert.That(files.Files[Path0], Is.EqualTo(GoldenBytes("settings_v12/two_saves.json")));
-            Assert.That(files.Files[Bak], Is.EqualTo(GoldenBytes("settings_v12/two_saves.bak.json")));
+            Assert.That(SettingsV13.AsV12(files.Files[Path0], "two saves"), Is.EqualTo(GoldenBytes("settings_v12/two_saves.json")));
+            Assert.That(SettingsV13.AsV12(files.Files[Bak], "the first save"), Is.EqualTo(GoldenBytes("settings_v12/two_saves.bak.json")));
             Assert.That(files.Files.ContainsKey(Tmp), Is.False, "write_json leaves no .tmp");
             Assert.That(files.Ops, Is.EqualTo(new[] {
                 "write " + Tmp, "rename " + Tmp + " " + Path0,
@@ -575,6 +611,68 @@ namespace WolfArena.Save.Tests
             Assert.That(calls, Is.EqualTo(new[] { "apply" }), "AUTO off: no guess");
         }
 
+        /// Unity's own: the level the player picked by hand that a match was too slow for, and in how many runs, lie beside the
+        /// settings in their file (no key of the pin's settings), come back with them and go with a reset.
+        [Test]
+        public void TheGraphicsPickThatWasTooSlowIsKeptBesideTheSettings()
+        {
+            var c = (GoldenObject)((GoldenObject)Expected["cases"])["default"];
+            MemoryFiles files = Phone(c);
+            GameState gs = Loaded(files, null);
+            Assert.That((gs.GraphicsPick, gs.GraphicsPickFailed), Is.EqualTo((-1L, 0L)), "none");
+            gs.PersistSettings();
+            Assert.That(SettingsV13.AsV12(files.Files[Path0], "written"), Is.EqualTo(GoldenBytes("settings_v12/default.saved.json")), "nothing more in the file");
+            gs.GraphicsPick = 3;
+            gs.GraphicsPickFailed = 1;
+            gs.Settings["graphics"] = 2L;
+            gs.PersistSettings();
+            Assert.That(gs.Settings.Has("graphics_pick"), Is.False, "no setting");
+            gs = Loaded(files, null);
+            Assert.That((gs.GraphicsPick, gs.GraphicsPickFailed, gs.Settings["graphics"]), Is.EqualTo((3L, 1L, (object)2L)), "the next start");
+            gs.GraphicsPick = 77;
+            gs.GraphicsPickFailed = 9;
+            Assert.That((gs.GraphicsPick, gs.GraphicsPickFailed), Is.EqualTo((3L, 2L)), "an edited file");
+            gs.GraphicsPick = -1;
+            gs.GraphicsPickFailed = 0;
+            gs.Settings["graphics"] = 1L;
+            gs.PersistSettings();
+            Assert.That(SettingsV13.AsV12(files.Files[Path0], "written"), Is.EqualTo(GoldenBytes("settings_v12/default.saved.json")), "gone again");
+            gs.GraphicsPick = 3;
+            gs.ResetSettings();
+            Assert.That(gs.GraphicsPick, Is.EqualTo(-1), "a new install");
+        }
+
+        /// Unity's own: what PLAY starts in place of the mode lies beside the settings too; a mode picked ends it.
+        [Test]
+        public void WhatPlayStartsInPlaceOfTheModeIsKeptBesideTheSettings()
+        {
+            var c = (GoldenObject)((GoldenObject)Expected["cases"])["default"];
+            MemoryFiles files = Phone(c);
+            GameState gs = Loaded(files, null);
+            string mode = gs.Mode;
+            Assert.That(gs.Way, Is.EqualTo(""), "none");
+            foreach (string w in GameState.WAYS)
+            {
+                gs.Way = w;
+                Assert.That((gs.Way, gs.Mode), Is.EqualTo((w, mode)), "the mode stays as it is");
+                gs.PersistSettings();
+                Assert.That(gs.Settings.Has("way"), Is.False, "no setting");
+                gs = Loaded(files, null);
+                Assert.That((gs.Way, gs.Mode), Is.EqualTo((w, mode)), "the next start");
+            }
+            gs.Way = "somewhere";
+            Assert.That(gs.Way, Is.EqualTo(""), "a word nobody knows");
+            gs.Way = "bay";
+            gs.Mode = "training";
+            Assert.That((gs.Way, gs.Mode), Is.EqualTo(("", "training")), "a mode picked ends it");
+            gs.Mode = mode;
+            gs.PersistSettings();
+            Assert.That(SettingsV13.AsV12(files.Files[Path0], "written"), Is.EqualTo(GoldenBytes("settings_v12/default.saved.json")), "gone again");
+            gs.Way = "counter";
+            gs.ResetSettings();
+            Assert.That(gs.Way, Is.EqualTo(""), "a new install");
+        }
+
         [Test]
         public void ResetIsANewInstallsSettingsWritesNothingAndDropsTheUnknownKeys()
         {
@@ -593,9 +691,9 @@ namespace WolfArena.Save.Tests
             Assert.That(files.Files.Keys, Is.EquivalentTo(before.Keys), "reset writes nothing");
             Assert.That(files.Files[Path0], Is.EqualTo(before[Path0]));
             var defaults = (GoldenObject)((GoldenObject)((GoldenObject)Expected["cases"])["default"])["loaded"];
-            GuardDictTests.AssertTyped(gs.Settings, defaults["value"], defaults["types"], "reset");
+            GuardDictTests.AssertTyped(SettingsV13.AsV12(gs.Settings, "reset"), defaults["value"], defaults["types"], "reset");
             gs.PersistSettings();
-            Assert.That(files.Files[Path0], Is.EqualTo(GoldenBytes("settings_v12/default.saved.json")), "as on a new install: no unknown keys");
+            Assert.That(SettingsV13.AsV12(files.Files[Path0], "written"), Is.EqualTo(GoldenBytes("settings_v12/default.saved.json")), "as on a new install: no unknown keys");
         }
 
         [Test]
@@ -635,7 +733,7 @@ namespace WolfArena.Save.Tests
                         continue;
                     }
                     Assert.That(files.Files.Keys, Is.EqualTo(new[] { Path0 }), what);
-                    Assert.That(files.Files[Path0], Is.EqualTo(GoldenBytes("settings_v12/default.saved.json")), what + ": as on a new install");
+                    Assert.That(SettingsV13.AsV12(files.Files[Path0], what), Is.EqualTo(GoldenBytes("settings_v12/default.saved.json")), what + ": as on a new install");
                 }
             }
         }
@@ -699,6 +797,10 @@ namespace WolfArena.Save.Tests
             var phone = (GoldenObject)c["phone"];
             foreach (string userName in phone.Keys)
                 files.Files["user://" + userName] = GoldenBytes((string)phone[userName]);
+            // (the golden's newer file says 13, which is this game's own version now: here it is one newer again)
+            string text = files.Files.ContainsKey(Path0) ? files.Text(Path0) : null;
+            if (text != null && text.Contains("\"settings_version\": 13"))
+                files.Files[Path0] = new UTF8Encoding(false).GetBytes(text.Replace("\"settings_version\": 13", "\"settings_version\": 14"));
             return files;
         }
 

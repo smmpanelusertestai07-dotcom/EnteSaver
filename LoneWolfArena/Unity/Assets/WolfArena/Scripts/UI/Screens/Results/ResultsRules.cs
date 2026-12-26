@@ -15,9 +15,10 @@ namespace WolfArena.UI
     /// </summary>
     public static class ResultsRules
     {
-        /// <summary>The 1 vs 1 table's columns (value labels: ValueName(column)).</summary>
-        public static readonly string[] COLUMNS = { "K/D/A", "DAMAGE", "HEADSHOTS", "ACCURACY", "TIME", "HP LEFT" };
-        public static readonly string[] TEAM_COLUMNS = { "K/D/A", "DAMAGE", "KNOCKS", "REVIVES", "HS", "ACC" };
+        /// <summary>The 1 vs 1 table's columns (value labels: ValueName(column)). Nobody counts assists, so there is no A.</summary>
+        public static readonly string[] COLUMNS = { "K / D", "DAMAGE", "HEADSHOTS", "ACCURACY", "TIME", "HP LEFT" };
+        /// <summary>A team's: what every row has a number for (how well the others aimed nobody tells a phone).</summary>
+        public static readonly string[] TEAM_COLUMNS = { "K / D", "DAMAGE", "KNOCKS", "REVIVES", "HEADSHOTS" };
         public const float NAME_W = 250f;
         public const float MEDAL_SCALE = 0.62f;
         public const int INVITE_DELAY_MS = 700;
@@ -25,14 +26,12 @@ namespace WolfArena.UI
         public const int GUEST_GRACE_MS = 2500;
         public const int REMATCH_GREY_MS = 5000;
 
-        /// <summary>SlotPanel.TEAM_NAMES: a custom room's two sides.</summary>
-        public static readonly string[] TEAM_NAMES = { "BLUE", "ORANGE" };
-
+        /// <summary>No name says a colour: a side is blue on its own phones and orange on the other's.</summary>
         public static readonly string[] SIDE_NAMES =
         {
-            "IRON WOLVES", "RED FANGS", "STORM RIDERS", "MIDNIGHT FOXES", "STEEL JACKALS", "ASH RAVENS",
+            "IRON WOLVES", "RIVER FANGS", "STORM RIDERS", "MIDNIGHT FOXES", "STEEL JACKALS", "ASH RAVENS",
             "GHOST PACK", "EMBER CLAWS", "FROST HOUNDS", "RUST VIPERS", "THUNDER MAWS", "SILENT TALONS", "CINDER BEARS",
-            "NEON LYNX", "GRIM COYOTES", "SAND HAWKS", "VOLT SHARKS", "DUSK PANTHERS", "CRIMSON OWLS", "JADE SCORPIONS",
+            "NEON LYNX", "GRIM COYOTES", "SAND HAWKS", "VOLT SHARKS", "DUSK PANTHERS", "NIGHT OWLS", "STONE SCORPIONS",
         };
 
         public static readonly IReadOnlyDictionary<string, string[]> TAGLINES = new Dictionary<string, string[]>(StringComparer.Ordinal)
@@ -80,25 +79,54 @@ namespace WolfArena.UI
             }
         }
 
-        /// <summary>honour(result): the tag under the XP, "" for an INVALID match.</summary>
-        public static string Honour(GDict r)
+        /// <summary>From how much damage on a match has a badge for it, and how many knocks and revives.</summary>
+        public const long HEAVY_FIRE = 500, HARD_HITTER = 3, LIFELINE = 2;
+
+        static long Num(GDict r, string key, long none = 0L) => GV.Int(r.Get(key, none));
+
+        static bool Is(GDict r, string key) => GV.Truthy(r.Get(key, false));
+
+        /// <summary>The rounds of a match that was played to its end: false where somebody left or it was called off, and for a match of
+        /// one round, whose score says nothing.</summary>
+        static bool PlayedOut(GDict r, out long own, out long their)
         {
-            if (GV.Truthy(r.Get("invalid", false))) return "";
-            bool alive = GV.Int(r.Get("hp_left", 0L)) > 0;
-            if (GV.Int(r.Get("headshots", 0L)) >= 2) return "SHARPSHOOTER";
-            if (GV.Int(r.Get("taken", 999L)) < 50 && alive) return "UNTOUCHABLE";
-            if (GV.Truthy(r.Get("won", false)) && alive && GV.Int(r.Get("hp_left", 0L)) < 30) return "CLUTCH";
-            return "FIGHTER";
+            own = Num(r, "score_player");
+            their = Num(r, "score_bot");
+            return !Is(r, "invalid") && !Is(r, "opponent_left") && !Is(r, "left") && !Is(r, "ended") && Math.Max(own, their) > 1;
         }
 
-        public static string HonourNote(string tag)
+        /// <summary>honour(result): the badge over the XP, the first that fits what the player did; "" where nothing does (and for an
+        /// INVALID match): a badge everybody gets says nothing.</summary>
+        public static string Honour(GDict r)
+        {
+            if (Is(r, "invalid")) return "";
+            bool won = Is(r, "won"), full = PlayedOut(r, out long own, out long their);
+            long hp = Num(r, "hp_left"), damage = Num(r, "damage");
+            if (won && full && their == 0) return "CLEAN SWEEP";
+            if (Num(r, "headshots") >= 2) return "SHARPSHOOTER";
+            // (whoever's opponent left before a shot fell was not hard to hit)
+            if (Num(r, "taken", 999L) < 50 && hp > 0 && !(Is(r, "opponent_left") && damage == 0)) return "UNTOUCHABLE";
+            if (won && hp > 0 && hp < 30) return "CLUTCH";
+            if (Num(r, "revives") >= LIFELINE) return "LIFELINE";
+            if (Num(r, "knocks") >= HARD_HITTER) return "HARD HITTER";
+            if (!won && full && their == own + 1) return "TO THE WIRE";
+            return damage >= HEAVY_FIRE ? "HEAVY FIRE" : "";
+        }
+
+        /// <summary>What the badge is for, with the match's own number.</summary>
+        public static string HonourNote(string tag, GDict r)
         {
             switch (tag)
             {
-                case "SHARPSHOOTER": return "2+ HEADSHOTS";
-                case "UNTOUCHABLE": return "UNDER 50 DAMAGE TAKEN";
-                case "CLUTCH": return "WON UNDER 30 HP";
-                default: return "STOOD YOUR GROUND";
+                case "CLEAN SWEEP": return Num(r, "score_player") + " - 0";
+                case "SHARPSHOOTER": return Num(r, "headshots") + " HEADSHOTS";
+                case "UNTOUCHABLE": return Num(r, "taken") + " DAMAGE TAKEN";
+                case "CLUTCH": return "WON WITH " + Num(r, "hp_left") + " HP";
+                case "LIFELINE": return Num(r, "revives") + " REVIVES";
+                case "HARD HITTER": return Num(r, "knocks") + " KNOCKS";
+                case "TO THE WIRE": return "LOST " + Num(r, "score_player") + " - " + Num(r, "score_bot");
+                case "HEAVY FIRE": return Num(r, "damage") + " DAMAGE";
+                default: return "";
             }
         }
 
@@ -106,11 +134,35 @@ namespace WolfArena.UI
         {
             switch (tag)
             {
+                case "CLEAN SWEEP": return "v_trophy";
                 case "SHARPSHOOTER": return "v_headshot";
                 case "UNTOUCHABLE": return "v_helmet";
                 case "CLUTCH": return "v_medkit";
+                case "LIFELINE": return "v_team_duo";
+                case "TO THE WIRE": return "v_timer";
+                case "HEAVY FIRE": return "v_fire";
                 default: return "v_fist";
             }
+        }
+
+        /// <summary>The best player of the player's own side (`ally`) or of the other: the row with the most points, 100 a kill, 40 a knock
+        /// and a revive, one for 4 damage; of two as good the lower slot. -1: nobody there did anything, or he left.</summary>
+        public static int BestOf(IReadOnlyList<GDict> rows, bool ally)
+        {
+            int best = -1;
+            long most = 0L, slot = 0L;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                GDict d = rows[i];
+                if (GV.Truthy(d.Get("ally", d.Get("me", false))) != ally || GV.Str(d.Get("status", "")) == "left") continue;
+                // (in quarters of a point: the damage's share is not cut)
+                long points = 400L * Num(d, "kills") + 160L * (Num(d, "knocks") + Num(d, "revives")) + Num(d, "damage"), at = Num(d, "slot", i);
+                if (points < most || points == 0L || (best >= 0 && points == most && at >= slot)) continue;
+                best = i;
+                most = points;
+                slot = at;
+            }
+            return best;
         }
 
         /// <summary>side_names(seed): two different SIDE_NAMES, always the same pair for the same number.</summary>
@@ -128,6 +180,39 @@ namespace WolfArena.UI
             var lines = TAGLINES.TryGetValue(kind, out var l) ? l : TAGLINES["draw"];
             return lines[(int)(Math.Abs(seed) % lines.Length)];
         }
+
+        /// <summary>The line under the title: what the rounds say of a close match or a clean one, else tagline's.</summary>
+        public static string TaglineOf(GDict r, string kind, long seed)
+        {
+            if (PlayedOut(r, out long own, out long their))
+            {
+                if (kind == "defeat" && their == own + 1) return "ONE ROUND AWAY";
+                if (kind == "victory" && own == their + 1) return "WON ON THE LAST ROUND";
+                if (kind == "victory" && their == 0) return "NOT ONE ROUND GIVEN";
+            }
+            return Tagline(kind, seed);
+        }
+
+        /// <summary>After a lost match: what was better than in the last one of the same kind (`history`: the profile's, this match first
+        /// when it is recorded), "" when nothing was.</summary>
+        public static string BetterThanLast(GDict r, System.Collections.IList history, bool recorded)
+        {
+            string mode = GV.Str(r.Get("mode_id", GameState.DEFAULT_MODE));
+            long size = GV.Truthy(r.Get("team", false)) ? Num(r, "team_size") : 0L;
+            for (int i = recorded ? 1 : 0; history != null && i < history.Count; i++)
+            {
+                if (!(history[i] is GDict last) || GV.Str(last.Get("mode", "")) != mode || Num(last, "size") != size) continue;
+                string way = GV.Str(last.Get("result", ""));
+                if (way != "won" && way != "lost" && way != "draw") continue;
+                return Better("ROUND", Num(last, "score"), Num(r, "score_player")) ?? Better("KILL", Num(last, "kills"), Num(r, "kills"))
+                    ?? Better("HEADSHOT", Num(last, "headshots"), Num(r, "headshots")) ?? Better("", Num(last, "damage"), Num(r, "damage")) ?? "";
+            }
+            return "";
+        }
+
+        static string Better(string what, long last, long now) => now <= last ? null
+            : what == "" ? GStr.Format("LAST TIME %d DAMAGE, NOW %d", last, now)
+            : GStr.Format("LAST TIME %d %s, NOW %d", last, last == 1 ? what : what + "S", now);
 
         /// <summary>sides_for(pair, team_match, swap): [this player's side name, the other side's].</summary>
         public static string[] SidesFor(string[] pair, GDict teamMatch, bool swap)
@@ -149,18 +234,11 @@ namespace WolfArena.UI
         /// other's] of the match's `pair`.</summary>
         public static string[] OwnFirst(string[] pair, int side) => new[] { pair[side], pair[1 - side] };
 
-        /// <summary>room_sides(team, team_match, swap): a custom room's match names its sides BLUE and ORANGE.</summary>
-        public static string[] RoomSides(long team, GDict teamMatch, bool swap)
-        {
-            if ((teamMatch == null || teamMatch.IsEmpty()) && (team == 0 || team == 1))
-                return new[] { TEAM_NAMES[team], TEAM_NAMES[1 - team] };
-            return SidesFor(TEAM_NAMES, teamMatch, swap);
-        }
+        /// <summary>The value under K / D.</summary>
+        public static string Kd(GDict row) => Num(row, "kills") + " / " + Num(row, "deaths");
 
-        public static string Kda(long kills, long deaths, long assists) => kills + "/" + deaths + "/" + assists;
-
-        /// <summary>value_name(column): "K/D/A" -> Value_KDA, "HP LEFT" -> Value_HP_LEFT.</summary>
-        public static string ValueName(string column) => "Value_" + column.Replace("/", "").Replace(" ", "_");
+        /// <summary>value_name(column): "K / D" -> Value_KD, "HP LEFT" -> Value_HP_LEFT.</summary>
+        public static string ValueName(string column) => "Value_" + column.Replace(" / ", "").Replace(" ", "_");
 
         /// <summary>_fmt: "time" as m:ss, else the rounded number ("%d" or "%d%%").</summary>
         public static string Fmt(double x, string fmt)
@@ -173,6 +251,10 @@ namespace WolfArena.UI
             string n = GMath.Roundi(x).ToString(System.Globalization.CultureInfo.InvariantCulture);
             return fmt == "%d%%" ? n + "%" : n;
         }
+
+        /// <summary>The ACCURACY of a scoreboard row that is not the player's own: "-" where nobody told this phone (no key: the match
+        /// server's RESULT has nobody's shots).</summary>
+        public static string Accuracy(GDict row) => row.Has("accuracy") ? Fmt(GV.Float(row["accuracy"]), "%d%%") : "-";
 
         /// <summary>won_line(text): a prize won ("+80 DIAMONDS WON").</summary>
         public static bool WonLine(string text) => text != null && text.StartsWith("+", StringComparison.Ordinal) && text.EndsWith(" WON", StringComparison.Ordinal);

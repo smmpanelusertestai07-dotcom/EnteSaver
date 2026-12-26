@@ -34,7 +34,7 @@ namespace WolfArena.App
         /// <summary>
         /// One popup stack: the coins pages open in the lobby's LobbyDialogs (CoinsFrame.LobbyFrame); the COINS pills
         /// open the COINS page (lobby_coins.gd open_page), the bare lobby says COINS RESTORED and the WELCOME BONUS
-        /// (CoinsPopups.BareLobby) and SERVER IS FULL (CoinsPopups.FullNotice).
+        /// (CoinsPopups.BareLobby) and SERVER IS FULL (CoinsPopups.FullNotice). INBOX and SUPPORT open there too (InboxPage).
         /// </summary>
         public static void InstallPopups()
         {
@@ -42,6 +42,9 @@ namespace WolfArena.App
             LobbyHooks.OpenCoins = (lobby, focus) => CoinsPage.Open(lobby, focus);
             LobbyHooks.BareLobby = (lobby, busy) => CoinsPopups.BareLobby(lobby, busy);
             LobbyHooks.ServerFull = lobby => CoinsPopups.FullNotice(lobby);
+            LobbyHooks.OpenInbox = (lobby, tab) => InboxPage.Open(lobby, tab);      // the envelope and SETTINGS' SUPPORT (not in Godot)
+            LobbyHooks.BackInLobby -= CupsHooks.Back;
+            LobbyHooks.BackInLobby += CupsHooks.Back;                               // a cup's match is over: its page again (not in Godot)
         }
 
         /// <summary>
@@ -67,7 +70,7 @@ namespace WolfArena.App
         /// </summary>
         public static ICharacterModel NewLobbyMember(Transform holder, string bundle) => CharacterModel.Create(holder, bundle ?? "", false);
 
-        /// <summary>game.gd lobby_pose_clip(v): "" (STAND TALL) the stance, "random" a gesture now and then (""), else
+        /// <summary>game.gd lobby_pose_clip(v): "" (here: AT EASE) the game's own, "random" a gesture now and then (""), else
         /// the clip itself (one rule: the wardrobe lane's WardrobeRules.LobbyPoseClip, which WARDROBE plays by).</summary>
         public static string LobbyPoseClip(string v) => WardrobeRules.LobbyPoseClip(v);
     }

@@ -28,9 +28,11 @@ namespace WolfArena.Server
         public const string VALID_FOR = "QR VALID FOR";
         public const string DOWNLOAD = "DOWNLOAD QR";
         public const string WAITING = "WAITING FOR YOUR PAYMENT...";
+        /// PayNote's words back in the game after the QR's end, until the server answered (PayWatch.Checking).
+        public const string CHECKING = "CHECKING YOUR PAYMENT...";
         public const string SAVED = "QR SAVED TO GALLERY - open your UPI app > Scan > upload from gallery";
         public const string SCREENSHOT = "TAKE A SCREENSHOT INSTEAD";
-        public const string RECEIVED_FMT = "PAYMENT RECEIVED  +%d COINS";
+        public const string RECEIVED_FMT = "PAYMENT RECEIVED  +%s";
         public const string FAILED = "PAYMENT FAILED";
         public const string EXPIRED = "QR EXPIRED";
         public const string HAVE_FMT = "YOU HAVE %s COINS";
@@ -45,9 +47,19 @@ namespace WolfArena.Server
             return GStr.Format("%02d:%02d", s / 60, s % 60);
         }
 
+        /// A number of coins: "1 COIN", "100 COINS" (not in Godot, whose smallest pack has many).
+        public static string Coins(long n) => GStr.Format(n == 1 ? "%d COIN" : "%d COINS", n);
+
         /// price_line: "₹100.00 · 100 COINS".
         public static string PriceLine(GDict order) =>
-            GStr.Format("₹%s · %d COINS", GV.Str(order.Get("inr", "")), GV.Int(order.Get("coins", 0L)));
+            GStr.Format("₹%s · %s", GV.Str(order.Get("inr", "")), Coins(GV.Int(order.Get("coins", 0L))));
+
+        /// PayEndSub, under PAYMENT RECEIVED: "YOU HAVE 210 COINS".
+        public static string HaveText(ServerApi api)
+        {
+            string n = DepositText(api);
+            return n == "1" ? "YOU HAVE 1 COIN" : GStr.Format(HAVE_FMT, n);
+        }
 
         /// ask_leave's question: BACK's (LEAVE PAYMENT?, LEAVE) or CANCEL's (CANCEL PAYMENT?, CANCEL PAYMENT).
         public static string LeaveTitle(bool cancel) => cancel ? "CANCEL PAYMENT?" : "LEAVE PAYMENT?";
@@ -58,7 +70,7 @@ namespace WolfArena.Server
         public static string EndText(string state, GDict order)
         {
             if (state == "paid")
-                return GStr.Format(RECEIVED_FMT, GV.Int(order.Get("coins", 0L)));
+                return GStr.Format(RECEIVED_FMT, Coins(GV.Int(order.Get("coins", 0L))));
             return state == "failed" ? FAILED : EXPIRED;
         }
 
@@ -83,6 +95,80 @@ namespace WolfArena.Server
             return cw >= 32 && ch >= 32;
         }
 
+        // ------------------------------------------------------------------ the test-world build with money (not in Godot)
+
+        /// This is the test app whose coins are test coins (TestWorldBuild.MoneyOn; a test may set it): its shop takes real rupees all
+        /// the same, for the payment service has no test payments, and its world pays nothing out. The pages say both.
+        public static bool TestMoney = TestWorldBuild.MoneyOn;
+
+        /// On the COINS page over the packs and on the PAY page beside the QR ("" in every other build).
+        public static string RealMoneyLine() => TestMoney ? REAL_MONEY : "";
+
+        public const string REAL_MONEY = "THIS IS A TEST APP, BUT BUYING TAKES REAL MONEY. 1 RUPEE IS ENOUGH TO TRY.";
+
+        /// On top of WITHDRAW ("" in every other build).
+        public static string NothingPaidLine() => TestMoney ? NOTHING_PAID : "";
+
+        public const string NOTHING_PAID = "TEST APP: NOTHING IS PAID OUT.";
+
+        /// What the pages of a withdrawal say there in the place of WITHDRAW_HOW, WITHDRAW_NEXT and the question's words, which
+        /// promise a payment.
+        public const string TEST_HOW = "Only diamonds (prizes of paid matches) can be withdrawn, not coins. In this test app no money is sent: soon after your request it is REJECTED and your diamonds come back. TRANSACTIONS shows it.";
+        public const string TEST_NEXT = "Test app: no money is sent. Soon this request is REJECTED and your diamonds come back. TRANSACTIONS shows it.";
+        public const string TEST_ASK_FMT = "₹%d to %s. Test app: no money is sent, and your diamonds come back soon.";
+
+        /// The DIAMONDS card's line, the packs' note and the hint about diamonds, which promise a payment in every other build.
+        public static string WinSub() => TestMoney ? "TEST APP: NOTHING IS PAID OUT" : "YOU CAN WITHDRAW THESE";
+
+        public static string PayNote() => TestMoney ? TEST_PAY_NOTE : PAY_NOTE;
+
+        public const string TEST_PAY_NOTE = "PAY WITH ANY UPI APP. COINS ARE FOR ENTRY FEES. IN THIS TEST APP NOTHING IS PAID OUT.";
+
+        public static string WinHintSub() => TestMoney ? TEST_WIN_HINT_SUB : WIN_HINT_SUB;
+
+        public const string TEST_WIN_HINT_SUB = "The winners of a paid match share its prize pool as diamonds. In this test app nothing is paid out.";
+
+        /// TRANSACTIONS' note of a request that waits (the server's says that it waits to be paid).
+        public const string TEST_WAITS = "Test app: no money is sent. Your diamonds come back soon.";
+
+        /// Whom a player tells when his coins do not come: nobody answers SUPPORT in the test world, and it has no address to write to.
+        public const string TEST_TELL = "TEST APP: TELL THE PERSON WHO GAVE YOU THE APP.";
+        public const string TEST_UTR = "Did you pay? Keep the UTR number.";
+
+        /// PayEndSure, under PAYMENT FAILED and QR EXPIRED: LEAVE_TEXT, and there also whom he tells.
+        public static string SureText() => TestMoney ? LEAVE_TEXT + "\n" + TEST_SURE : LEAVE_TEXT;
+
+        public const string TEST_SURE = "Paid, but no coins after 10 minutes? Tell the person who gave you the app. Keep the UTR number.";
+
+        // ------------------------------------------------------------------ while no money part shows (not in Godot)
+
+        /// `text` as it stands while some money part shows (ServerApi.MoneyShown); while none does, the same sentence about the coins
+        /// alone: what is switched off is not named either (the owner's rule W03; gap_doors.txt).
+        public static string Said(ServerApi api, string text) => api != null && !api.MoneyShown() ? CoinsAlone(text) : text;
+
+        /// "Your coins and diamonds are ..." -> "Your coins are ...".
+        public static string CoinsAlone(string text) => text.Replace(" AND DIAMONDS", "").Replace(" and diamonds", "");
+
+        /// The COINS card's line while no money part shows: what the coins are for (FOR ENTRY FEES) names one.
+        public const string COINS_SAFE = "SAFE ON THE GAME'S SERVER";
+
+        // ------------------------------------------------------------------ ARE YOU 18 OR OLDER? (not in Godot: gap_doors.txt)
+
+        public const string ADULT_ASK = "ARE YOU 18 OR OLDER?";
+        public const string ADULT_YES = "YES";
+        public const string ADULT_NO = "NO";
+
+        /// Why it is asked, by what the player is about to do (`what`: the server's "buy", "withdraw" or "paid"); nothing in it speaks
+        /// for either answer.
+        public static string AdultWhy(string what) =>
+            (what == "buy" ? "Adding coins is" : what == "withdraw" ? "Withdrawing is" : "Rooms with an entry fee are")
+            + " only for players of 18 or older. The rest of the game is open to you either way.";
+
+        /// YES could not be told to the server: why, and that nothing is kept.
+        public static string AdultNoAnswer(string err, GDict data) => string.IsNullOrEmpty(err) || err == "net" ? ADULT_NOT_SENT : ServerApi.ErrText(err, data);
+
+        public const string ADULT_NOT_SENT = "SERVER NOT REACHABLE: YOUR ANSWER IS NOT KEPT. TRY AGAIN, OR LATER.";
+
         // ------------------------------------------------------------------ lobby_coins.gd
 
         /// OFF_BOTH: adding coins and withdrawals both switched off, in one sentence.
@@ -92,6 +178,7 @@ namespace WolfArena.Server
         public const string PAY_NOTE = "PAY WITH ANY UPI APP. COINS ARE FOR ENTRY FEES: ONLY DIAMONDS CAN BE WITHDRAWN.";
         public const string FOUND = "PAYMENT FOUND: COINS ADDED";
         public const string NOT_FOUND = "NO NEW PAYMENT YET: IF YOU PAID, YOUR COINS COME AUTOMATICALLY";
+        public const string NOT_CHECKED = "COULD NOT CHECK YOUR PAYMENT: SERVER NOT REACHABLE";
         public const string TOTAL_HOW = "COINS + DIAMONDS. ENTRY FEES USE YOUR COINS FIRST, THEN YOUR DIAMONDS.";
         public const string TX_TITLE = "TRANSACTIONS";
         public const string TX_SUB = "COINS AND DIAMONDS, IN AND OUT";
@@ -102,8 +189,9 @@ namespace WolfArena.Server
         /// open_page's note while the orders not finished are asked about: "CHECKING 2 UNFINISHED PAYMENTS...".
         public static string CheckingNote(long n) => GStr.Format("CHECKING %d UNFINISHED PAYMENT%s...", n, n == 1 ? "" : "S");
 
-        /// .. and once check_orders answered: how many of them it found paid.
-        public static string CheckedNote(long paidN) => paidN > 0 ? FOUND : NOT_FOUND;
+        /// .. and once check_orders answered: how many of them it found paid (`unheard`, not in Godot: how many the server said nothing
+        /// about, ServerApi.OrdersUnheard: nobody knows then whether a payment came).
+        public static string CheckedNote(long paidN, long unheard = 0) => paidN > 0 ? FOUND : unheard > 0 ? NOT_CHECKED : NOT_FOUND;
 
         /// deposit_text / win_text: what a wallet holds as the pages write it ("--" until the server said both).
         public static string DepositText(ServerApi api) => api.WalletText(api.DepositCoins);
@@ -113,21 +201,48 @@ namespace WolfArena.Server
         /// The total under the wallets: "TOTAL  250".
         public static string TotalText(ServerApi api) => "TOTAL  " + api.WalletText(api.TotalCoins());
 
+        /// Our mail address, the one line of the game that has it ("" while there is none yet; no release is made without one). Made by
+        /// server/tools/legal.mjs from server/site/brand.json, as the PRIVACY POLICY's: never by hand.
+        public const string CONTACT = "";
+        /// Where a player writes to when the game itself cannot help him (an account that moved), as a sentence says it: the address, or
+        /// where he finds it while this build has none.
+        public const string WRITE_TO = CONTACT == "" ? "THE ADDRESS ON OUR WEBSITE" : CONTACT;
+
+        /// The old phone's line once its coins went to another one: where they are and (not in Godot: gap_doors.txt) what to do when
+        /// this player did not do it, and how this phone starts new when he did.
+        public const string MOVED_TEXT = "THIS PHONE'S RECOVERY CODE WAS USED ON ANOTHER PHONE: ITS COINS ARE THERE NOW.\n"
+            + "NOT YOU? DELETE NOTHING HERE. WRITE TO " + WRITE_TO + " TODAY, WITH YOUR PLAYER ID (SETTINGS, ACCOUNT).\n"
+            + "WAS IT YOU? DELETE MY DATA, ON THE SAME PAGE, STARTS NEW HERE.";
+
+        /// .. and in the test-world build with money, which has no address: whom he tells (TEST_TELL).
+        public static string MovedText() => TestMoney ? MOVED_TEXT.Replace("WRITE TO " + WRITE_TO, "TELL THE PERSON WHO GAVE YOU THE APP") : MOVED_TEXT;
+
         /// Why the server cannot be used from this page (CoinsOffline; "" when it can).
         public static string OfflineNote(ServerApi api)
         {
-            if (api.Full)
-                return api.FullText();
+            if (api.NoAccount)
+                return api.NoAccountText();
             if (api.AccountBlocked)
                 return GStr.Format("%s: ITS COINS AND ONLINE PLAY ARE OFF UNTIL IT IS UNBLOCKED", ServerApi.ErrText("blocked"));
             if (api.Closed)
-                return GStr.Format("%s: THIS PHONE'S RECOVERY CODE WAS USED ON ANOTHER PHONE, SO ITS COINS ARE THERE NOW", ServerApi.ErrText("closed"));
+                return MovedText();
             if (api.Coins < 0 && api.HelloWhy != "")
                 return api.HelloWhy;                     // (not in Godot: a name or a date the player puts right)
             if (api.Coins < 0)
-                return GStr.Format("%s: YOUR COINS AND DIAMONDS ARE KEPT ON THE GAME'S SERVER AND SHOW AGAIN ONCE IT ANSWERS", api.NoAnswerText());
+                return GStr.Format("%s: %s", api.NoAnswerText(), Said(api, "YOUR COINS AND DIAMONDS ARE KEPT ON THE GAME'S SERVER AND SHOW AGAIN ONCE IT ANSWERS"));
             return "";
         }
+
+        /// The money parts, each on its own switch (the owner's rule W03, not in Godot, which shows all of them always: a money part
+        /// that is switched off is hidden, not greyed). All of them show while the paid rooms do (`paidShown`: RoomTexts.PaidShown),
+        /// a closed one then says why, as in Godot. Without the paid rooms ADD COINS and the packs with their BUY show while the
+        /// server sells coins (`buyOn`: ServerApi.Feature("buy")) ..
+        public static bool AddShown(bool paidShown, bool buyOn, bool callsOn) => paidShown || (callsOn && buyOn);
+
+        /// .. and the DIAMONDS with their WITHDRAW for a player who owns some (`owns`: ServerApi.OwnsDiamonds), also while
+        /// withdrawals are switched off: he sees that they are there, and WITHDRAW says why it waits. `callsOn`
+        /// (RoomTexts.PaidCallsOn): this build may make the money calls to its server; a player build shows no money before that.
+        public static bool DiamondsShown(bool paidShown, bool owns, bool callsOn) => paidShown || (callsOn && owns);
 
         /// closed_words: why the parts `whats` are closed, in one text: the maintenance's (once), else each part's own
         /// sentence when it is switched off (adding coins and withdrawals both off: OFF_BOTH); "" when all are open.
@@ -156,7 +271,7 @@ namespace WolfArena.Server
         public static int PileOf(int i, int n) => n > 1 ? (int)GMath.Clampi(i * 4 / Math.Max(n, 1), 0, 3) : 1;
 
         /// A pack card's coins: "100 COINS".
-        public static string PackCoins(GDict pack) => GStr.Format("%d COINS", GV.Int(pack.Get("coins", 0L)));
+        public static string PackCoins(GDict pack) => Coins(GV.Int(pack.Get("coins", 0L)));
 
         /// The packs' grid: 4 in a row, more on a second row.
         public static int PackColumns(int n) => (int)GMath.Clampi(n, 1, 4);
@@ -170,7 +285,7 @@ namespace WolfArena.Server
         }
 
         /// PillFx._on_added's toast (a payment found paid: ServerApi.CoinsAdded): "+N COINS ADDED" ..
-        public static string AddedText(long n) => GStr.Format("+%d COINS ADDED", n);
+        public static string AddedText(long n) => "+" + Coins(n) + " ADDED";
 
         /// .. over this line (the toast's tap opens the COINS page). The toast itself is the lobby lane's (LobbyNet.toast).
         public const string ADDED_CAPTION = "YOUR PAYMENT CAME THROUGH";
@@ -178,11 +293,21 @@ namespace WolfArena.Server
         /// The SERVER IS FULL notice's title (PillFx._on_full: said once a run over the bare lobby).
         public const string FULL_TITLE = "SERVER IS FULL";
 
-        /// full_note: the SERVER IS FULL notice's text, with the server's own limit. Not as Godot (OWNER CHANGE 15 Dec:
-        /// PLAY WITHOUT INTERNET is hidden): its last sentence, Godot's "PRACTICE and PLAY WITHOUT INTERNET still work.",
-        /// says TRAINING, the lobby's own word.
+        /// The same notice when it is not full but makes no account on this phone's network today (ServerApi.Crowded; not in Godot:
+        /// gap_doors.txt).
+        public const string CROWDED_TITLE = "MANY NEW PLAYERS TODAY";
+        public const string CROWDED_NOTE = "Many new players joined on this network today, so this phone cannot play online yet. "
+            + "Try again tomorrow, or with another network: mobile data, or another Wi-Fi. The game also asks again by itself.\n\nTRAINING still works.";
+
+        public static string NoAccountTitle(ServerApi api) => api.Crowded ? CROWDED_TITLE : FULL_TITLE;
+
+        public static string NoAccountNote(ServerApi api) => api.Crowded ? CROWDED_NOTE : FullNote(api);
+
+        /// full_note: the SERVER IS FULL notice's text, with the server's own limit. Not as Godot: its first sentence no longer
+        /// calls the game a private test (gap_money.txt SERVER IS FULL), and (OWNER CHANGE 15 Dec: PLAY WITHOUT INTERNET is
+        /// hidden) its last one, Godot's "PRACTICE and PLAY WITHOUT INTERNET still work.", says TRAINING, the lobby's own word.
         public static string FullNote(ServerApi api) =>
-            GStr.Format("This is a private test with %d players max, and every spot is taken. The game asks again the next time it starts.\n\nTRAINING still works.",
+            GStr.Format("The server has room for %d players, and every spot is taken. The game asks again the next time it starts.\n\nTRAINING still works.",
                 GV.Int(api.Cfg.Get("max_accounts", ServerApi.MAX_ACCOUNTS)));
 
         // ------------------------------------------------------------------ TRANSACTIONS (open_tx, TxFollow, tx_row)
@@ -222,12 +347,13 @@ namespace WolfArena.Server
             return string.Join("  ·  ", bits);
         }
 
-        /// tx_row's withdrawal note (TxNote): "NOTE: <the operator's note>" ("" none).
+        /// tx_row's withdrawal note (TxNote): "NOTE: <the operator's note>" ("" none; a request that waits in the test-world build
+        /// with money: TEST_WAITS).
         public static string TxNote(GDict e)
         {
             if (!(e.Get("withdrawal") is GDict wd) || wd.IsEmpty() || GV.Str(wd.Get("note", "")) == "")
                 return "";
-            return GStr.Format("NOTE: %s", GV.Str(wd["note"]));
+            return GStr.Format("NOTE: %s", TestMoney && GV.Str(wd.Get("state", "")) == "requested" ? TEST_WAITS : GV.Str(wd["note"]));
         }
 
         /// Whether a row is a rejected withdrawal (its note is red).
@@ -267,13 +393,62 @@ namespace WolfArena.Server
         public const string UPI_HINT = "NAME@BANK";
         public const int UPI_MAX = 60;
         public const string SENDING = "SENDING...";
-        public const string WITHDRAW_HOW = "Only diamonds (prizes of paid matches) can be withdrawn, not coins. The game's operator checks each request and pays it by hand to your UPI ID. TRANSACTIONS shows its state: REQUESTED, then PAID, or REJECTED with the reason (the diamonds come back).";
-        public const string WITHDRAW_NEXT = "The game's operator checks it and pays it by hand to this UPI ID. TRANSACTIONS shows when it is PAID.";
+
+        // SEND COINS on a friend's card (not in Godot): ServerApi.GiftLimits and Gift.
+        public const string GIFT_TITLE = "SEND COINS";
+        public const string GIFT_ADDED = "ONLY COINS YOU ADDED CAN BE SENT.";
+        public const string GIFT_AGAIN = "NO ANSWER FROM THE SERVER. SEND THE SAME AGAIN: THE COINS GO ONLY ONCE.";
+
+        /// <summary>How many coins can go now (`limits`: GET /v1/gift/limits' answer): what may be sent, up to what is left of the day.</summary>
+        public static long GiftCan(GDict limits) =>
+            GiftWhy(limits) != "" ? 0 : Math.Max(0, Math.Min(GiftNum(limits, "sendable"), GiftNum(limits, "left")));
+
+        /// <summary>SEND COINS' line under the friend's name: how many coins can go now, or why none can.</summary>
+        public static string GiftNote(GDict limits)
+        {
+            string why = GiftWhy(limits);
+            return why != "" ? GiftErrText(why, limits) : "YOU CAN SEND " + Coins(GiftCan(limits)) + " NOW. " + GIFT_ADDED;
+        }
+
+        public static string GiftQuestion(long n, string who) => "SEND " + Coins(n) + " TO " + who + "? SENT COINS DO NOT COME BACK.";
+
+        public static string GiftSent(long n, string who) => Coins(n) + " SENT TO " + who + ".";
+
+        /// <summary>Why a gift was not made (the server's codes: server/src/gift.js), in plain words; `data`: the answer ("until": unix ms).</summary>
+        public static string GiftErrText(string err, GDict data)
+        {
+            long until = GiftNum(data, "until");
+            string from = until > 0 ? " YOU CAN SEND FROM " + ServerApi.IstText(until) + "." : "";
+            switch (err)
+            {
+                case "new": return "A NEW ACCOUNT CANNOT SEND COINS YET." + from;
+                case "held": return "COINS YOU ADDED WAIT A WHILE BEFORE THEY CAN BE SENT." + from;
+                case "restored": return "YOUR COINS CAME TO THIS PHONE A SHORT TIME AGO." + from;
+                case "bought":
+                case "deposit": return "NOT ENOUGH COINS TO SEND. " + GIFT_ADDED;
+                case "cap": return "THAT IS MORE THAN YOU CAN STILL SEND TODAY.";
+                case "to_full": return "THIS PLAYER CANNOT GET MORE COINS TODAY.";
+                case "to": return "THIS PLAYER CANNOT GET COINS.";
+                case "nosend": return "SENDING COINS IS SWITCHED OFF FOR YOUR ACCOUNT.";
+                case "off": return ServerApi.OFF_TEXT["gift"];
+                case "amount":
+                case "op":
+                case "state": return "NOTHING WAS SENT. TRY AGAIN.";
+                case "maintenance": return ServerApi.ErrText(err, data);
+                default: return ServerApi.NoWord(err) ? GIFT_AGAIN : ServerApi.ErrText(err, data);
+            }
+        }
+
+        static string GiftWhy(GDict limits) => limits == null ? "server" : limits.Get("why") as string ?? "";
+
+        static long GiftNum(GDict d, string key) => d != null && GV.IsNum(d.Get(key)) ? GV.Int(d.Get(key)) : 0;
+        public const string WITHDRAW_HOW = "Only diamonds (prizes of paid matches) can be withdrawn, not coins. We check each request and pay it by hand to your UPI ID within 7 days. TRANSACTIONS shows its state: REQUESTED, then PAID, or REJECTED with the reason (the diamonds come back).";
+        public const string WITHDRAW_NEXT = "We check it and pay it by hand to this UPI ID within 7 days. TRANSACTIONS shows when it is PAID.";
 
         /// withdraw_done's last line: what happens now to the request (`wd`: ServerApi.CleanWithdrawal's); one that was answered before
         /// this phone read of it has the operator's note there (not in Godot: gap_money.txt ASKED TWICE).
         public static string WithdrawNext(GDict wd) =>
-            GV.Str(wd.Get("state", "")) == "requested" ? WITHDRAW_NEXT : TxNote(new GDict { ["withdrawal"] = wd });
+            GV.Str(wd.Get("state", "")) == "requested" ? (TestMoney ? TEST_NEXT : WITHDRAW_NEXT) : TxNote(new GDict { ["withdrawal"] = wd });
 
         /// pick_amount: the amount WITHDRAW starts on: the one picked before when the server still offers it and the
         /// diamonds cover it, else the first one they cover, else the smallest (have: the diamonds, -1 not known); 0
@@ -313,6 +488,32 @@ namespace WolfArena.Server
             return NeedText(GV.Int(amounts[0]));
         }
 
+        /// The line under the amounts when this account has not bought enough coins yet to withdraw, in the words of the server's
+        /// refusal (ServerApi.WithdrawErr of 402 "buy"): `min` the rupees it needs (ServerApi.WithdrawMinBought), `bought` those it
+        /// has (ServerApi.Bought); "" when it has them, for 0 (no such rule) and while either is not known (-1: the server says
+        /// then). Not in Godot (gap_money.txt THE MINIMUM BEFORE A WITHDRAWAL).
+        public static string BuyFirstLine(long min, long bought)
+        {
+            if (min <= 0 || bought < 0 || bought >= min)
+                return "";
+            return bought > 0 ? GStr.Format(ServerApi.WITHDRAW_BUY_MORE_FMT, min - bought) : GStr.Format(ServerApi.WITHDRAW_BUY_FMT, min);
+        }
+
+        /// WITHDRAW_HOW with what must be bought first after its first sentence (`min` as BuyFirstLine's: 0 none, -1 without the
+        /// number). Not in Godot.
+        public static string WithdrawHow(long min)
+        {
+            string how = TestMoney ? TEST_HOW : WITHDRAW_HOW;
+            if (min == 0)
+                return how;
+            int first = how.IndexOf(". ", StringComparison.Ordinal) + 1;
+            return how.Substring(0, first)
+                + (min > 0 ? GStr.Format(WITHDRAW_BOUGHT_FMT, min) : WITHDRAW_BOUGHT) + how.Substring(first);
+        }
+
+        const string WITHDRAW_BOUGHT_FMT = " To withdraw, you must have bought coins for at least ₹%d in all.";
+        const string WITHDRAW_BOUGHT = " To withdraw, you must have bought coins before.";
+
         /// "YOU NEED 100 DIAMONDS TO WITHDRAW".
         public static string NeedText(long amount) => GStr.Format("YOU NEED %d DIAMONDS TO WITHDRAW", amount);
 
@@ -324,7 +525,7 @@ namespace WolfArena.Server
 
         /// .. and its text.
         public static string WithdrawAskText(long amount, string upi) =>
-            GStr.Format("₹%d to %s. The game's operator checks your request and pays it by hand; its state shows in TRANSACTIONS.",
+            GStr.Format(TestMoney ? TEST_ASK_FMT : "₹%d to %s. We check your request and pay it by hand within 7 days; its state shows in TRANSACTIONS.",
                 amount * ServerApi.DIAMOND_INR, upi);
 
         /// WithdrawRate: "100 DIAMONDS = ₹100" (the smallest amount offered).
@@ -347,17 +548,53 @@ namespace WolfArena.Server
         public const string SAVED_TITLE = "SAVED YOUR CODE?";
         public const string SAVED_TEXT = "The code is shown only here, once. Without it, coins and diamonds cannot move to a new phone.";
         public const string SAVED_OK = "I SAVED IT";
+        /// Beside every recovery code the game shows (not in Godot).
+        public const string NEVER_ASKED = "Nobody from the game ever asks for your code.";
         /// Godot's ends in "It is never sent anywhere.": RESTORE COINS sends it to the game's server, which gives the coins
         /// to whoever sends it.
-        public const string RECOVERY_WHY = "Write it down to keep your coins and diamonds on a new phone: RESTORE COINS there takes it. Show it to nobody: whoever has it can take them.";
-        public const string RESTORE_LINE = "Coins on an old phone? Type its recovery code here.";
+        public const string RECOVERY_WHY = "Write it down to keep your coins and diamonds on a new phone: RESTORE COINS there takes it. Show it to nobody: whoever has it can take them. "
+            + NEVER_ASKED;
+        /// The code's page that opens by itself (UI's CoinsCode; not in Godot: gap_doors.txt THE RECOVERY CODE COMES BY ITSELF): its title,
+        /// its one line and what puts it off, and those of a player with no code on this phone, whom it offers a new one.
+        public const string CODE_TITLE = "YOUR RECOVERY CODE";
+        public const string CODE_SAFE = "COINS ARE SAFE ONLY WITH THIS CODE. WRITE IT DOWN.";
+        public const string CODE_LATER = "LATER";
+        public const string CODE_SAFE_YOURS = "COINS ARE SAFE ONLY WITH YOUR RECOVERY CODE.";
+        public const string CODE_HAVE = "I HAVE IT";
+        /// Not Godot's words (gap_doors.txt), which speak of an old phone alone: the game installed again on the same phone starts a
+        /// new account too.
+        public const string RESTORE_LINE = "Had coins before, on another phone or before a reinstall? Type that recovery code here.";
         public const string RESTORE_TITLE = "RESTORE COINS";
         public const string RESTORE_TEXT = "Type the recovery code of your old phone: its coins and diamonds move onto this phone, and the old account closes.";
+        /// .. and what waits after it (RestoreText).
+        public const string RESTORE_WAIT_FMT = "%s open 3 days later.";
         public const string CODE_HINT = "ABCD-EFGH-JKLM";
         public const int CODE_MAX = 18;
         public const string CODE_SHORT = "THE CODE HAS 12 LETTERS, LIKE ABCD-EFGH-JKLM";
         public const string RESTORING = "RESTORING...";
         public const string RESTORED_TITLE = "COINS RESTORED";
+
+        /// What RESTORE COINS says before the code is typed: RESTORE_TEXT and (not in Godot) which of the parts that are switched on wait
+        /// three days after it. While no money part shows it names none (Said); in the test-world build with money nothing waits.
+        public static string RestoreText(ServerApi api)
+        {
+            string text = Said(api, RESTORE_TEXT);
+            if (!api.MoneyShown() || TestMoney)
+                return text;
+            var waits = new List<string>();
+            if (api.Feature("withdraw"))
+                waits.Add("withdrawals");
+            if (api.Feature("gift"))
+                waits.Add("gifts");
+            if (api.Feature("paid"))
+                waits.Add("paid rooms");
+            if (waits.Count == 0)
+                return text;
+            string last = waits[waits.Count - 1];
+            waits.RemoveAt(waits.Count - 1);
+            string all = waits.Count == 0 ? last : string.Join(", ", waits) + " and " + last;
+            return text + " " + GStr.Format(RESTORE_WAIT_FMT, GStr.ToUpper(GStr.Left(all, 1)) + all.Substring(1));
+        }
 
         /// restore_wait_text: RESTORE_MINE for a paid room this phone shows (Server.paid), else RESTORE_HELD_FMT with
         /// the longest a room holds a fee (an open one OPEN_MAX_MS, a started one MATCH_MAX_MS): 30 minutes.
@@ -401,7 +638,8 @@ namespace WolfArena.Server
         public const string NO_COINS_TITLE = "NOT ENOUGH COINS";
         public const string FEE_TITLE = "PAID CHALLENGE";
         /// FEE_RULES: what happens to a paid room's fees (Godot's: "... or no result is agreed.", its players' votes).
-        public const string FEE_RULES = "The winners share the prize pool as diamonds. Every fee comes back if the match does not start or has no winner.";
+        public const string FEE_RULES = "The winners share the prize pool as diamonds. Every fee comes back if the match does not start or has no winner. "
+            + "A side that leaves or stays offline for 30 seconds loses.";
 
         /// NOT ENOUGH COINS's text: with the room's fee when it is known (`need` > 0).
         public static string NotEnoughText(long need) => need > 0
@@ -451,11 +689,16 @@ namespace WolfArena.Server
 
         public const string BONUS_TITLE = "WELCOME BONUS";
         public const string BONUS_TEXT = "A welcome gift for your account: coins for the entry fees of PAID CUSTOM rooms, where the winners get diamonds.";
+        /// .. and what it says while the paid rooms do not show (not in Godot: gap_doors.txt).
+        public const string BONUS_PLAIN = "A welcome gift for your account. Your coins are safe on the game's server.";
+
+        public static string BonusText(bool paidShown) => paidShown ? BONUS_TEXT : BONUS_PLAIN;
+
         /// BONUS_RULE: RESTORE COINS from an old phone that had its own gives this account's back (one per player).
         public const string BONUS_RULE = "One welcome bonus per player: if you RESTORE COINS from an old phone that had one, you keep that phone's bonus and this one goes back.";
 
         /// The WELCOME BONUS's amount (BonusAmount): "+10 COINS".
-        public static string BonusAmount(long n) => GStr.Format("+%d COINS", n);
+        public static string BonusAmount(long n) => "+" + Coins(n);
 
         /// check_text: what CHECK LAST PAYMENT says of the last order's state.
         public static string CheckText(bool ok, string state, string err, long n)
@@ -465,7 +708,7 @@ namespace WolfArena.Server
             switch (state)
             {
                 case "paid":
-                    return GStr.Format("PAYMENT RECEIVED: +%d COINS", n);
+                    return "PAYMENT RECEIVED: +" + Coins(n);
                 case "failed":
                     return "PAYMENT FAILED";
                 case "expired":

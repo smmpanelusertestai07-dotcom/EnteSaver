@@ -117,7 +117,7 @@ namespace WolfArena.Tour.Tests
                 yield break;
             }
             at.Game.Practice = o.Practice;
-            at.Game.Settings["difficulty"] = 1L;
+            at.Game.PickBotLevel(1);
             yield return at.GotoArena();
             yield return at.Wait(1.0);
             arena = AutoTour.CurrentArena();

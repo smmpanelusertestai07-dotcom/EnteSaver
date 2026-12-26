@@ -56,7 +56,7 @@ CAPS
     day_max     1000    reports kept per IST day for the whole game (0: none)
     samples        5    whole reports kept per group
     sample_gap_h  24    hours at least between two samples of a group
-    code_max      31    the newest versionCode given out, the newest line of
+    code_max      NEWEST  the newest versionCode given out: NEWEST in src/diag.js, the newest line of
                         ../../tools/version_codes.txt (a test compares the two): a report from a
                         later one gets 503 "code" and no query (nobody signs a report: a made-up
                         code would stay its group's highest one and bring a FIXED group back)
@@ -126,10 +126,11 @@ DEPLOY (only on the owner's go; from server/diag; needs a Cloudflare login: npx 
      npx wrangler secret list must name DIAG_IP_KEY. Until it does, every report gets 503 and each
      phone waits retry_h hours: the Unity build with the crash reporter goes to players only after
      wa-diag answers 200 with its key set.
-  6. With every build of the Unity game that goes out, BEFORE it does: its line stands in
-     ../../tools/version_codes.txt, the same code is NEWEST in src/diag.js (npm test fails until it
-     is), and wa-diag is deployed with it. Until then its reports get 503 and the phones keep them,
-     but for 7 days at most.
+  6. With every build of the Unity game that goes out, BEFORE it does: write it into the lists,
+       python3 ../../tools/qa/release_codes.py add <code> <x.y.z>
+     (its line in ../../tools/version_codes.txt, its code as NEWEST in src/diag.js, the Unity
+     project's own list; npm test fails while the first two differ), commit them and deploy wa-diag.
+     Until then its reports get 503 and the phones keep them, but for 7 days at most.
   Rollback: npx wrangler rollback <the version of before: npx wrangler deployments list, the last one is
   what runs now; without a version a secret put since makes it the same code again>, or delete the Worker
   (its DIAG_IP_KEY goes with it) and the database

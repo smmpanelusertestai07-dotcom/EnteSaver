@@ -6,6 +6,8 @@ import { cancelWithdrawal, sweepWithdrawals, withdraw } from './withdraw.js';
 import { buy, buyState, done, sweepOrders, tx, webhook, webhookPath } from './pay.js';
 import { beat, cancel, create, getOne, invite, join, kick, leave, openList, result, start } from './challenges.js';
 import { RESTORE_BODY } from './config.js';
+import { fillCalendar } from './calendar.js';
+import { CUPS_PATH, CUP_PATH, cupCheck, cupJoin, cupLeave, cupList, cupOne, cupReady, cupStop, sweepCups } from './cups.js';
 import { HttpError, fail, readBody } from './http.js';
 import { NOTES_CRON, notesList, notesRead, sweepNotes } from './notify.js';
 import { REPORT_MAX, REPORT_PATH, TICKET_MAX, TICKET_PATH, report, ticket } from './match.js';
@@ -65,6 +67,8 @@ const ROUTES = new Map([
   [SUPPORT_PATH, ['GET', supportList]],
   [SUPPORT_SEND_PATH, ['POST', supportSend, '', SUPPORT_BODY]],
   [SUPPORT_READ_PATH, ['POST', supportRead]],
+  // (CUPS: 404 "off" by its own setting; a cup with an entry asks for the gate 'paid' itself, src/cups.js paidGate)
+  [CUPS_PATH, ['GET', cupList]],
 ]);
 
 const ACTIONS = {
@@ -81,6 +85,7 @@ const ACTIONS = {
   result: [result],
 };
 const TID_PATH = /^\/v1\/t\/([0-9a-f]{16})(?:\/(join|leave|kick|cancel|invite|start|beat|result))?$/;
+const CUP_ACTIONS = { join: cupJoin, leave: cupLeave, check: cupCheck, ready: cupReady, stop: cupStop };
 const OID_PATH = /^\/v1\/buy\/(WA[0-9A-F]{24})$/;
 
 function routeOf(path) {
@@ -88,6 +93,8 @@ function routeOf(path) {
   if (r) return r;
   const b = OID_PATH.exec(path);
   if (b) return ['GET', (cx) => buyState(cx, b[1])];
+  const k = CUP_PATH.exec(path);
+  if (k) return k[2] ? ['POST', (cx) => CUP_ACTIONS[k[2]](cx, k[1])] : ['GET', (cx) => cupOne(cx, k[1])];
   const m = TID_PATH.exec(path);
   if (!m) return null;
   const [, tid, action] = m;
@@ -180,6 +187,18 @@ export default {
       if (r.due || r.pruned) console.log(`wa-api sweep: ${r.settled}/${r.due} settled, ${r.failed} failed, ${r.pruned} ip rows pruned`);
     } catch (e) {
       console.error('wa-api sweep: the rooms part failed:', e && e.message ? e.message : String(e));
+    }
+    try {
+      const n = await fillCalendar(env, Date.now());
+      if (n) console.log(`wa-api sweep: ${n} cups of the calendar made`);
+    } catch (e) {
+      console.error('wa-api sweep: the calendar failed:', e && e.message ? e.message : String(e));
+    }
+    try {
+      const c = await sweepCups(env, Date.now());
+      if (c.cups || c.failed) console.log(`wa-api sweep: ${c.cups} cups pushed, ${c.failed} failed`);
+    } catch (e) {
+      console.error('wa-api sweep: the cups part failed:', e && e.message ? e.message : String(e));
     }
     try {
       const w = await sweepWithdrawals(env, Date.now());

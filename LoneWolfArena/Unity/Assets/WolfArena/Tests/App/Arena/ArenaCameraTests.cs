@@ -6,6 +6,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Combat;
 using WolfArena.Game;
 using static WolfArena.App.Tests.ArenaGolden;
 using Object = UnityEngine.Object;
@@ -20,8 +21,8 @@ namespace WolfArena.App.Tests
     /// view, the spring arm starting at Godot's pivot and as long as Godot's: the poses standing, crouched and prone,
     /// the pitch held at PITCH_MIN and PITCH_MAX, the spring arm pulled in against the floor, aiming down the sight
     /// (ADS_DIST, the gun's ads_fov); with Godot's walls round the feet, the pull-in (the step to the pivot and the
-    /// spring arm, the sphere's sweeps against the world's colliders) and the own model hidden with the camera at the
-    /// head (HEAD_CLEAR); the free look held round and let go. A turn handed over in the frame's input phase reaches
+    /// spring arm, the sphere's sweeps against the world's colliders), the own model drawn in all of them, with pixels left out
+    /// of what is near the lens (Thinning), and how evenly that comes and goes along a wall; the free look held round and let go. A turn handed over in the frame's input phase reaches
     /// the frame's physics tick, which turns the spring arm to it before it sweeps (player.gd _sync_aim_rig), so a view
     /// flicked toward a wall every frame never draws the camera past the wall's face (and the input phase runs before
     /// every physics step of its frame).
@@ -49,7 +50,11 @@ namespace WolfArena.App.Tests
 
         // No HUD (ArenaEntry.NewHud null): these tests drive the player themselves (the touch driver, or with it off).
         [TearDown]
-        public void TheHudBack() => ArenaEntry.NewHud = ArenaEntry.MatchHud;
+        public void TheHudBack()
+        {
+            Feel.All(false);
+            ArenaEntry.NewHud = ArenaEntry.MatchHud;
+        }
 
         [UnitySetUp]
         public IEnumerator LoadTheArenaScene()
@@ -73,6 +78,7 @@ namespace WolfArena.App.Tests
         [UnityTest]
         public IEnumerator TheCameraStandsWhereGodotsDoes([ValueSource(nameof(Poses))] string name)
         {
+            Feel.OldView = true;                // (the golden's view is 68 degrees high; its places are the game's)
             var pose = Named(Golden["poses"], name);
             TakePose(pose);
             yield return Still(2.5f);
@@ -82,6 +88,7 @@ namespace WolfArena.App.Tests
         [UnityTest]
         public IEnumerator TheCameraPullsInFromGodotsWalls([ValueSource(nameof(WallPoses))] string name)
         {
+            Feel.OldView = true;
             var pose = Named(Golden["wall_poses"], name);
             Assert.That(pose["ads"], Is.EqualTo(false), name + " is a hip pose");
             player.ResetForRound(HallMiddle, D(pose["yaw"]));
@@ -100,14 +107,104 @@ namespace WolfArena.App.Tests
             TakePose(pose);
             yield return Still(2.5f);
             Compare(name, pose);
-            Assert.That(player.ModelVisible, Is.EqualTo(pose["model_visible"]),
-                name + ": the own model shown (hidden with the camera within HEAD_CLEAR of the head)");
+            // Godot's man was gone with the camera within 0.45 m of his head; here he is drawn, and what is near of him is left out
+            float toHead = Vector3.Distance(player.Rig.Camera.transform.position, HitZone.CentreOnModel(player.Model, HitZone.HeadIndex));
+            Assert.That(player.ModelVisible, Is.True, name + ": he is always there");
+            if (!(bool)pose["model_visible"])
+                Assert.That(player.Rig.Own.Share(toHead - 0.13f), Is.LessThanOrEqualTo(Thinning.LEAST + 1e-3f), name + ": his head at the lens");
+            Assert.That(((CharacterModel)player.Model).IsThinned, Is.EqualTo(player.Rig.Own.On), name);
             Object.Destroy(walls);
+        }
+
+        // He runs along a wall and stands still against it, 0.2 m between his shoulders and the wall, looks round and runs away from it: how
+        // many pixels of each part of him are drawn never changes by more than a fifth from one picture to the next, and he is always there.
+        [UnityTest]
+        public IEnumerator AlongAWallHeIsThinnedAndWholeAgainWithoutAJump([Values("behind", "right", "corner")] string side)
+        {
+            player.ResetForRound(HallMiddle, 0.0);
+            Vector3 feet = player.transform.position;
+            var walls = new GameObject("WalkWalls");
+            const float gap = 0.4f + 0.2f;                       // half of him and the way to the wall's face
+            void Wall(Vector3 at, Vector3 size)
+            {
+                var box = new GameObject("Wall") { layer = Layers.World };
+                box.transform.SetParent(walls.transform, false);
+                box.transform.position = feet + at;
+                box.AddComponent<BoxCollider>().size = size;
+            }
+            // from 2 m to the right of where he stands on: a wall behind him, one at his right shoulder, or both
+            if (side != "right")
+                Wall(new Vector3(6f, 1.5f, -gap - 0.5f), new Vector3(8f, 3f, 1f));
+            if (side != "behind")
+                Wall(new Vector3(6f + gap + 0.5f, 1.5f, 4f), new Vector3(1f, 3f, 10f));
+            var own = (CharacterModel)player.Model;
+            var shares = new float[FighterRules.HITBOX_DEFS.Count];
+            float most = 0f, least = 1f;
+            int pictures = 0, thinned = 0, hidden = 0, apart = 0;
+            string at = "";
+            // (in the next frame's input phase: all of the picture before stands as it was drawn)
+            void Look()
+            {
+                Transform cam = player.Rig.Camera.transform;
+                hidden += player.ModelVisible ? 0 : 1;
+                for (int i = 0; i < shares.Length; i++)
+                {
+                    Vector3 to = HitZone.CentreOnModel(own, i) - cam.position;
+                    float share = player.Rig.Own.Share(to.magnitude, Vector3.Cross(to, cam.forward).magnitude);
+                    if (pictures > 0 && Mathf.Abs(share - shares[i]) > most)
+                    {
+                        most = Mathf.Abs(share - shares[i]);
+                        at = "part " + i + " in picture " + pictures;
+                    }
+                    shares[i] = share;
+                    least = Mathf.Min(least, share);
+                }
+                apart += own.IsThinned == player.Rig.Own.On ? 0 : 1;
+                thinned += own.IsThinned ? 1 : 0;
+                pictures++;
+            }
+            IPlayerControls controls = player;
+            Time.captureDeltaTime = 1f / 30f;                     // (a cheap phone's pictures: the hardest)
+            yield return null;
+            Action look = Look;
+            InputPhase.Add(look);
+            try
+            {
+                foreach ((Vector2 way, float s, double yaw) in new[]
+                {
+                    (new Vector2(1f, 0f), 1.4f, 0.0), (Vector2.zero, 0.6f, 0.0), (Vector2.zero, 0.5f, 0.6), (Vector2.zero, 0.5f, -0.6),
+                    (new Vector2(-1f, 0f), 0.7f, 0.0), (new Vector2(0f, 1f), 0.8f, 0.0),
+                })
+                {
+                    controls.MoveDir = way;
+                    for (float t = 0f; t < s; t += Time.deltaTime)
+                    {
+                        player.AimYaw += (yaw - player.AimYaw) * 0.3;
+                        yield return null;
+                    }
+                }
+            }
+            finally
+            {
+                InputPhase.Remove(look);
+                Time.captureDeltaTime = 0f;
+                controls.MoveDir = Vector2.zero;
+                Object.Destroy(walls);
+            }
+            Debug.Log("WolfArena test: a wall " + side + ": the most of a part of him that came or went in one picture " + Num(most) + " (" + at
+                + "), the fewest pixels " + Num(least) + ", thinned in " + GStr.Num(thinned) + " of " + GStr.Num(pictures) + " pictures");
+            Assert.That(pictures, Is.GreaterThan(100), "a look at every picture");
+            Assert.That(hidden, Is.Zero, "he is always there");
+            Assert.That(apart, Is.Zero, "drawn thinned in just the pictures the rig says so");
+            Assert.That(thinned, Is.GreaterThan(10), "the wall brought the lens to him");
+            Assert.That(most, Is.LessThanOrEqualTo(0.2f), at);
+            Assert.That(own.IsThinned, Is.False, "away from it: whole");
         }
 
         [UnityTest]
         public IEnumerator TheFreeLookTurnsTheCameraRoundAndBack()
         {
+            Feel.OldView = true;
             var look = (GDict)Golden["free_look"];
             float viewHeight = F(Golden["viewport_height"]);
             player.ResetForRound(HallMiddle, D(look["yaw"]));

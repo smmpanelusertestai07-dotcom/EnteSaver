@@ -1,6 +1,6 @@
 extends RefCounted
 ## Unit tests of PLAY WITHOUT INTERNET (scripts/lan.gd; run from tests/run_tests.gd, which counts the
-## checks), PROTOCOL 4: the pairing code; the discovery packets (a host's beacon checked field by
+## checks), PROTOCOL 6: the pairing code; the discovery packets (a host's beacon checked field by
 ## field, its key of the one form this game writes; a JOIN's question with a random number made for
 ## each search, never the player id; a host of another protocol listed as UPDATE NEEDED and never
 ## joined; a JOIN of another protocol noticed by the host, not answered; the beacon broadcast on the
@@ -108,9 +108,9 @@ func _discovery(key: CryptoKey, guest_key: CryptoKey) -> void:
 	var beacon := h.beacon()
 	var told := beacon.keys()
 	told.sort()
-	_check(told == ["bundle", "caps", "id", "lw", "name", "nonce", "pk", "port", "t", "v"] and beacon.lw == 4 and Lan.PROTOCOL == 4
+	_check(told == ["bundle", "caps", "id", "lw", "name", "nonce", "pk", "port", "t", "v"] and beacon.lw == 6 and Lan.PROTOCOL == 6
 		and str(beacon.caps) == "[]" and beacon.v == ProjectSettings.get_setting("application/config/version") and Lan.app_version() == beacon.v,
-		"PROTOCOL 4: a host's beacon carries the protocol, its fields, the game's version and the caps (%s, %s)" % [str(told), beacon.v])
+		"PROTOCOL 6: a host's beacon carries the protocol, its fields, the game's version and the caps (%s, %s)" % [str(told), beacon.v])
 	var b := Lan.read_beacon(JSON.stringify(beacon).to_utf8_buffer())
 	_check(b.get("id") == h.my_id and b.get("name") == "WIFI WOLF" and b.get("port") == Lan.GAME_PORT and b.get("nonce") == h._nonce
 		and b.get("bundle") == "default" and b.get("v") == Lan.app_version() and str(b.get("caps")) == "[]" and not b.has("update"),
@@ -124,8 +124,8 @@ func _discovery(key: CryptoKey, guest_key: CryptoKey) -> void:
 		"a key too long": ["pk", "X".repeat(1300)],
 		"not a beacon": ["t", "seek"],
 		"a kind that is a number": ["t", 7],
-		"a protocol that is text": ["lw", "4"],
-		"a protocol with a fraction": ["lw", 4.5],
+		"a protocol that is text": ["lw", "6"],
+		"a protocol with a fraction": ["lw", 6.5],
 		"no protocol": ["lw", null],
 	}
 	for what: String in bad:
@@ -173,7 +173,7 @@ func _discovery(key: CryptoKey, guest_key: CryptoKey) -> void:
 	_check(Lan.read_beacon(JSON.stringify(not_its).to_utf8_buffer()).is_empty(), "another protocol's beacon whose id is not its key's is dropped")
 	_check(Lan.read_beacon(JSON.stringify(newer_b).to_utf8_buffer(), 99).get("port") == Lan.GAME_PORT
 		and Lan.read_beacon(JSON.stringify(h.beacon()).to_utf8_buffer(), 99).get("update") == true,
-		"a phone of protocol 99 (an automated run's LW_LAN_PROTO) joins its own and lists PROTOCOL 4 as UPDATE NEEDED")
+		"a phone of protocol 99 (an automated run's LW_LAN_PROTO) joins its own and lists PROTOCOL 6 as UPDATE NEEDED")
 	_check(LobbyLan.update_text(older, Lan.PROTOCOL) == "OLDER GAME: UPDATE THAT PHONE"
 		and LobbyLan.update_text(newer, Lan.PROTOCOL) == "NEWER GAME (2.0.0): UPDATE THIS PHONE",
 		"UPDATE NEEDED says which phone needs it (%s / %s)" % [LobbyLan.update_text(older, Lan.PROTOCOL), LobbyLan.update_text(newer, Lan.PROTOCOL)])
@@ -393,8 +393,8 @@ func _quiet(key: CryptoKey) -> void:
 		("{\"lw\":1%s,\"t\":\"seek\"}" % "0".repeat(600)).to_utf8_buffer(),
 		PackedByteArray([0x7B]),
 		# The escape \u0000: the engine prints a line for each one it reads (a value, a key, at any depth).
-		"{\"lw\":4,\"t\":\"seek\",\"n\":\"0123456789abcdef\",\"v\":\"\\u0000\"}".to_utf8_buffer(),     # a seek otherwise right
-		("{\"lw\":4,\"t\":\"seek\",\"n\":\"%s\"}" % "\\u0000".repeat(38)).to_utf8_buffer(),        # as long as a seek may be
+		"{\"lw\":6,\"t\":\"seek\",\"n\":\"0123456789abcdef\",\"v\":\"\\u0000\"}".to_utf8_buffer(),     # a seek otherwise right
+		("{\"lw\":6,\"t\":\"seek\",\"n\":\"%s\"}" % "\\u0000".repeat(38)).to_utf8_buffer(),        # as long as a seek may be
 		beacon.replace("\"t\":\"host\"", "\"t\":\"host\",\"x\":\"\\u0000\"").to_utf8_buffer(),     # a beacon otherwise right
 		"{\"\\u0000\":1}".to_utf8_buffer(),
 		("[".repeat(500) + "\"\\u0000\"" + "]".repeat(500)).to_utf8_buffer(),
@@ -555,7 +555,7 @@ func _pairing(host_key: CryptoKey, guest_key: CryptoKey) -> void:
 	var sent := msg.keys()
 	sent.sort()
 	_check(sent == ["box", "bundle", "caps", "id", "lw", "name", "nonce", "pk", "sig", "t", "tag"] and msg.lw == Lan.PROTOCOL and str(msg.caps) == "[]",
-		"PROTOCOL 4: the pairing message carries the guest's caps, covered by its tag and signature (%s)" % str(sent))
+		"PROTOCOL 6: the pairing message carries the guest's caps, covered by its tag and signature (%s)" % str(sent))
 	var clock := 100000                       # (the host's clock here, ticks ms: it checks one try a second)
 	var r := h.check_pair(msg.duplicate(), clock)
 	_check(r.get("ok") == true and r.who.id == g.my_id and r.who.name == "GUEST" and r.keys[0] == made[1][0] and r.keys[1] == made[1][1]
@@ -588,7 +588,7 @@ func _pairing(host_key: CryptoKey, guest_key: CryptoKey) -> void:
 	crlf.id = String(crlf.pk).sha256_text().left(32)
 	_check(h.check_pair(crlf, clock).get("why") == "bad", "a pairing message with a key not in the form this game writes is refused")
 	var odd := {"caps": {"caps that are no list": "rules", "too many caps": range(Lan.CAPS_MAX + 1).map(func(i: int) -> String: return "c%d" % i)},
-		"lw": {"protocol 3": 3, "a protocol that is text": "4"}}
+		"lw": {"protocol 5": 5, "a protocol that is text": "6"}}
 	for field: String in odd:
 		for what: String in odd[field]:
 			var d := msg.duplicate()

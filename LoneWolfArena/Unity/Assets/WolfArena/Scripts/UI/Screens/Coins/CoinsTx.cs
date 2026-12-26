@@ -15,7 +15,8 @@ namespace WolfArena.UI
     /// that brought nothing), the server's reason, the day and time in IST, a payment's ORDER ID, UTR, the rupees and
     /// its status pill (PAID, PENDING, FAILED, EXPIRED), a withdrawal's state chip (REQUESTED, PAID, REJECTED) and its
     /// note. From GET /v1/tx (ServerApi.FetchTx) and the orders made on this phone; no answer: SERVER NOT REACHABLE
-    /// (TxError). Back: the COINS page.
+    /// (TxError). Back: the COINS page. Not as Godot (W03): while no money part shows (CoinsPage.MoneyShown), neither
+    /// WITHDRAWALS nor the diamonds' count does; both come while the page is open once one shows.
     /// </summary>
     public static class CoinsTx
     {
@@ -50,18 +51,10 @@ namespace WolfArena.UI
             {
                 string key = c[0];
                 UiButton b = Chip(c[1], Filter == key);
-                b.name = "TxFilter_" + key;
+                b.name = CHIP + key;
                 b.Pressed += () =>
                 {
                     Filter = key;
-                    for (int i = 0; i < chips.childCount; i++)
-                    {
-                        if (chips[i] is UiButton o)
-                        {
-                            UiLayout.SetMeta(o, "on", o.name == "TxFilter_" + key);
-                            CoinsPage.Redraw(o);
-                        }
-                    }
                     follow.Fill();
                 };
                 chips.AddChild(b);
@@ -84,18 +77,25 @@ namespace WolfArena.UI
             list.Separation = 6;
             list.style.marginRight = CoinsPage.SCROLL_GAP;            // (scrollbar_h_separation)
             sc.Add(list);
-            follow = new Follow(list, sc, bal, gems);
+            follow = new Follow(list, sc, chips, bal, gems);
             follow.Fill();
             api.AccountChanged += follow.Later;
             api.CoinsChanged += follow.LaterN;
+            api.ConfigChanged += follow.Later;
             CoinsPage.Until(frame, root, () =>
             {
                 api.AccountChanged -= follow.Later;
                 api.CoinsChanged -= follow.LaterN;
+                api.ConfigChanged -= follow.Later;
                 follow.Gone = true;
             });
-            api.FetchTx();
+            follow.Read();
         }
+
+        /// <summary>The rows are read again this long after the last time at the earliest (not in Godot, which reads them once a page).</summary>
+        internal const long READ_GAP_MS = 3000;
+
+        const string CHIP = "TxFilter_", WITHDRAWALS = "withdrawals";
 
         /// <summary>chip: a filter chip, a rounded tag, yellow when picked (meta "on").</summary>
         static UiButton Chip(string text, bool on)
@@ -130,20 +130,46 @@ namespace WolfArena.UI
         static bool On(VisualElement b) => UiLayout.GetMeta(b, "on", false) is bool on && on;
 
         /// <summary>TxFollow: keeps the list in step with GET /v1/tx and the filter (built again, once a frame at most);
-        /// it goes with the page.</summary>
+        /// it goes with the page. Not as Godot: the wallets changed while the page is open (a withdrawal came back, a prize, a gift):
+        /// the rows are read again, one question at a time, so that a row never says REQUESTED over diamonds that are back.</summary>
         sealed class Follow
         {
-            readonly UiBox list, balance, gems;
+            readonly UiBox list, chips, balance, gems;
             readonly UiScroll scroll;
             bool asked;
+            bool reading, again, waiting;              // GET /v1/tx is on its way; the wallets changed since; it waits for READ_GAP_MS
+            long readCoins, readWins, readMs;          // the wallets as the rows were last asked for, and when
             public bool Gone;
 
-            public Follow(UiBox list, UiScroll scroll, UiBox balance, UiBox gems)
+            public Follow(UiBox list, UiScroll scroll, UiBox chips, UiBox balance, UiBox gems)
             {
                 this.list = list;
                 this.scroll = scroll;
+                this.chips = chips;
                 this.balance = balance;
                 this.gems = gems;
+            }
+
+            /// <summary>The chips and the diamonds' count as the money parts show now; the filter the list follows (WITHDRAWALS picked
+            /// before it went: ALL).</summary>
+            string Filters()
+            {
+                bool money = CoinsPage.MoneyShown();
+                string filter = !money && Filter == WITHDRAWALS ? "all" : Filter;
+                UiLayout.SetVisible(gems, money);
+                for (int i = 0; i < chips.childCount; i++)
+                {
+                    if (!(chips[i] is UiButton o))
+                        continue;
+                    if (o.name == CHIP + WITHDRAWALS)
+                        UiLayout.SetVisible(o, money);
+                    bool on = o.name == CHIP + filter;
+                    if (On(o) == on)
+                        continue;
+                    UiLayout.SetMeta(o, "on", on);
+                    CoinsPage.Redraw(o);
+                }
+                return filter;
             }
 
             public void Later()
@@ -154,7 +180,52 @@ namespace WolfArena.UI
                 CoinsPage.Defer(list, Fill);
             }
 
-            public void LaterN(long _) => Later();
+            public void LaterN(long _)
+            {
+                Later();
+                ServerApi api = Api;
+                if (Gone || api == null || (api.Coins == readCoins && api.WinCoins == readWins))
+                    return;
+                again = true;
+                ReadAgain();
+            }
+
+            /// <summary>GET /v1/tx (its answer fills the list: AccountChanged).</summary>
+            public void Read()
+            {
+                ServerApi api = Api;
+                if (Gone || api == null)
+                    return;
+                reading = true;
+                again = false;
+                readCoins = api.Coins;
+                readWins = api.WinCoins;
+                readMs = UiTime.TicksMs;
+                api.FetchTx((_, __) =>
+                {
+                    reading = false;
+                    ReadAgain();
+                });
+            }
+
+            void ReadAgain()
+            {
+                if (!again || reading || waiting || Gone)
+                    return;
+                long wait = readMs + READ_GAP_MS - UiTime.TicksMs;
+                if (wait <= 0 || list.panel == null)   // (no panel: a test's)
+                {
+                    Read();
+                    return;
+                }
+                waiting = true;
+                list.schedule.Execute(() =>
+                {
+                    waiting = false;
+                    if (again && !reading)
+                        Read();
+                }).StartingIn(wait);
+            }
 
             public void Fill()
             {
@@ -166,6 +237,7 @@ namespace WolfArena.UI
                     bl.text = CoinsTexts.DepositText(api);
                 if (UiKit.Child(gems, "Text") is Label gl)
                     gl.text = CoinsTexts.WinText(api);
+                string filter = Filters();
                 list.Clear();
                 if (api.TxErr != "")
                 {
@@ -174,7 +246,7 @@ namespace WolfArena.UI
                     UiLayout.SetCustomMinimumSize(e, new Vector2(0f, api.Tx.Count > 0 ? 180f : 320f));
                     list.AddChild(e);
                 }
-                List<object> items = ServerApi.TxFilter(api.Tx, Filter);
+                List<object> items = ServerApi.TxFilter(api.Tx, filter);
                 if (items.Count == 0 && api.TxErr == "")
                 {
                     UiBox e = CoinsDraw.EmptyState(CoinsTexts.TxEmptyText(api.TxMs));

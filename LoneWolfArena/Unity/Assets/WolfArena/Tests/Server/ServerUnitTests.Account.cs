@@ -71,6 +71,35 @@ namespace WolfArena.Server.Tests
                 "server: a recovery code has the server's letters only (no digits, no I or O)");
         }
 
+        /// The rupees of coins this account bought ("bought": /v1/me, /v1/lobby, /v1/hello, /v1/recover, /v1/withdraw and a paid
+        /// order's answer), -1 until an answer says it; an answer without it changes nothing. Not in Godot (gap_money.txt THE
+        /// MINIMUM BEFORE A WITHDRAWAL).
+        [Test]
+        public void TheRupeesBoughtFollowTheServer()
+        {
+            using var env = new ServerUrlEnv(TestServer);
+            ServerApi api = Api();
+            Assert.That(api.Bought, Is.EqualTo(-1), "not known yet");
+            int told = 0;
+            api.CoinsChanged += _ => told++;
+            http.Answer(200, Dict("ok", true, "coins", 50L, "win_coins", 0L, "bought", 0L, "ledger", List()));
+            api.FetchMe();
+            Assert.That(api.Bought, Is.EqualTo(0));
+            told = 0;
+            http.Answer(200, Dict("ok", true, "coins", 50L, "win_coins", 0L, "bought", 10L, "ledger", List()));
+            api.FetchMe();
+            Assert.That(api.Bought, Is.EqualTo(10));
+            Assert.That(told, Is.EqualTo(1), "the pages hear of it, the coins the same");
+            foreach (object odd in new object[] { null, "20", -5L })
+            {
+                http.Answer(200, Dict("ok", true, "coins", 50L, "win_coins", 0L, "bought", odd, "ledger", List()));
+                api.FetchMe();
+                Assert.That(api.Bought, Is.EqualTo(10), "not a number of rupees: as it was (" + odd + ")");
+            }
+            api.Forget();
+            Assert.That(api.Bought, Is.EqualTo(-1), "DELETE MY DATA: the next account's total is not known yet");
+        }
+
         /// _wallets: THE TWO WALLETS: what each answer says of the balance and its WINNING part (the diamonds): hello,
         /// the lobby's poll, /v1/me, an old server's answers, an entry fee (a join, then START), a prize, a fee back, a
         /// withdrawal refused and made, a payment, DELETE MY DATA.

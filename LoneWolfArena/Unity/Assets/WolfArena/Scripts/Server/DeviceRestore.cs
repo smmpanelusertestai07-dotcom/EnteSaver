@@ -67,7 +67,7 @@
 //   nothing it did not have.
 // - Someone who gets the phone: a factory reset (what a phone sold or given away normally gets) makes new ids, so
 //   nothing comes back. Without a reset, a reinstall brings the progress back (never the account) as it would for its
-//   owner: DELETE MY DATA before giving the phone away prevents that (the Privacy Notice says so), and a copy older
+//   owner: DELETE MY DATA before giving the phone away prevents that (the Privacy Policy says so), and a copy older
 //   than MAX_AGE_MS is never taken.
 // - Two phones with one id: emulators and phones copied from one image (cloud phones, an emulator's instances) can
 //   share the per-user key the ids come from. Off on an emulator (looks_emulated) and on an id that is known to be
@@ -158,7 +158,7 @@ namespace WolfArena.Server
         public const string STATE_PATH = "user://restore_state.json";
         public const string OWED_PATH = "user://restore_forget.owed";    // (not a save extension: DELETE MY DATA's erase_files leaves it)
 
-        /// Everything a copy holds (the Privacy Notice lists it: tests/restore_unit.gd checks that).
+        /// Everything a copy holds (the Privacy Policy lists it: tests/restore_unit.gd checks that).
         public static readonly IReadOnlyList<string> FIELDS = Array.AsReadOnly(new[]
             { "id", "name", "outfit", "avatar", "banner", "xp", "matches", "wins", "kills", "at", "install" });
 

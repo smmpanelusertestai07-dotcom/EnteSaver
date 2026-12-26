@@ -104,6 +104,8 @@ namespace WolfArena.UI
         public bool StartDisabled => results.Loading;
 
         public bool Bare => false;
+        public bool Uncovered => false;
+        public bool Leaving => false;
 
         public void LoadMatch(bool online)
         {

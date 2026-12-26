@@ -52,7 +52,7 @@ autoload/guard.gd	verify_dict	PORTED	Save/Guard.cs:276
 scripts/aim_spine_modifier.gd	_process_modification_with_delta	PORTED	Game/Fighters/CharacterModel.Hands.cs:319
 scripts/aim_spine_modifier.gd	_turn	PORTED	Game/Fighters/CharacterModel.Hands.cs:330
 scripts/arena.gd	_bot_choice	PORTED	Game/Arena/Arena.cs:1211
-scripts/arena.gd	_build_zone	PORTED	Game/World/ZoneWall.cs:65
+scripts/arena.gd	_build_zone	PORTED	Game/World/ZoneWall.cs:59
 scripts/arena.gd	_conclude_from_host	PORTED	Game/Arena/Arena.Net.cs:984
 scripts/arena.gd	_end_round	PORTED	Game/Arena/Arena.Round.cs:240
 scripts/arena.gd	_final_result	PORTED	Game/Arena/Arena.Round.cs:436

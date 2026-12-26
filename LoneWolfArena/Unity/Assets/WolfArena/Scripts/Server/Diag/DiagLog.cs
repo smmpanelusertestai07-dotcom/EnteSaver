@@ -7,7 +7,9 @@
 //     its later repeats counted in memory and added to the queued report's count with the marker's next write.
 //   THE RUNNING MARKER (MARKER): {run, started, written, ver, code, scene, fg, clean, tail (the ring's last TAIL_MAX
 //     lines, scrubbed)}: written at start (fg, not clean), on pause (not fg) and resume (fg), on a scene change, every
-//     MARKER_GAP_S in the foreground when the ring changed, and on quit (clean).
+//     MARKER_GAP_S in the foreground when the ring changed, and on quit (clean). The minute's one is scrubbed and written
+//     beside the picture (FileJobs: a fight may be on); every other is written at once, after one still on its way, since
+//     the app may be closed right after it.
 //   THE PREVIOUS RUN (Start): its unclean marker and Android's exit reasons (newest first; null where Android cannot say:
 //     before Android 11, off Android) make at most one report (PreviousRun).
 //   SENDING: FIRST_FLUSH_S after start (at the first frame with a sender after a start crash: the previous run died in
@@ -47,7 +49,8 @@ namespace WolfArena.Server
 
         /// DELETE MY DATA, last part (SettingsAccount.EraseAll, once the files went). At the next frame (after the notice
         /// has looked for files left), a player's OFF is written again (a crash_prefs.json with nothing else; ON is a new
-        /// install's: no file) and so is this run's marker, with only what was logged since Forget.
+        /// install's: no file) and so is this run's marker, with only what was logged since Forget. No file is on its way
+        /// beside the picture (FileJobs) once this comes back: EraseAll's last look finds what one wrote after the files went.
         void AfterDeleteMyData();
     }
 
@@ -87,6 +90,9 @@ namespace WolfArena.Server
             }
             return m;
         }
+
+        /// The marker as it is now, for one who writes it later.
+        internal DiagMarker Copy() => (DiagMarker)MemberwiseClone();
 
         /// Writes the file (false: not written).
         public bool Save(IFileStore files)
@@ -151,6 +157,7 @@ namespace WolfArena.Server
         double markerT;
         double flushIn = -1.0;                               // seconds to the first flush (< 0: it went)
         bool? keptOn;                                        // the switch at Forget
+        bool forgetting;                                     // DELETE MY DATA, from Forget to WriteAfterDelete: the files go
         bool afterDelete;                                    // AfterDeleteMyData's writes for the next frame
 
         /// What reports say of the phone and the game now (CrashLog: BuildInfo, SystemInfo, the scene on screen).
@@ -176,7 +183,7 @@ namespace WolfArena.Server
 
         public DiagQueue Queue => queue;
 
-        /// This run's marker (null before Start).
+        /// This run's marker (null before Start). Its lines are only in the file.
         public DiagMarker Marker => marker;
 
         /// The previous run died in its first minute (its marker unclean and last written less than MARKER_GAP_S after
@@ -193,6 +200,7 @@ namespace WolfArena.Server
         /// time kept (crash_prefs.json last_exit_ts: a later start reads only newer ones), then this run's marker.
         public void Start(IList<DiagExit> exits)
         {
+            FileJobs.Wait();
             DiagMarker prev = DiagMarker.Load(files);
             DiagPrefs prefs = DiagPrefs.Load(files);
             DiagReport report = PreviousRun(prev, exits, prefs.LastExitTs, Device, NamesNow());
@@ -324,8 +332,9 @@ namespace WolfArena.Server
         // ------------------------------------------------------------------ the frame loop and the app's moments
 
         /// App's frame loop (main thread): the exceptions noted since the last frame made into reports; every
-        /// MARKER_GAP_S in the foreground the repeats counted meanwhile and, when the ring changed, the marker; the first
-        /// flush once its time came and a sender is there. Allocates nothing on a frame without these.
+        /// MARKER_GAP_S in the foreground the repeats counted meanwhile and, when the ring changed, the marker, beside the
+        /// picture (at once while DELETE MY DATA's files go: none may come after them); the first flush once its time came
+        /// and a sender is there. Allocates nothing on a frame without these.
         public void Process(double delta)
         {
             if (afterDelete)
@@ -340,7 +349,12 @@ namespace WolfArena.Server
                     markerT = 0.0;
                     SaveRepeats();
                     if (Volatile.Read(ref ringVersion) != markerVersion)
-                        WriteMarker();
+                    {
+                        if (forgetting)
+                            WriteMarker();
+                        else
+                            FileJobs.Add(MarkerJob());
+                    }
                 }
             }
             if (flushIn >= 0.0)
@@ -440,54 +454,77 @@ namespace WolfArena.Server
             }
         }
 
-        /// Writes this run's marker with the ring's last TAIL_MAX lines, scrubbed.
+        /// Writes this run's marker with the ring's last TAIL_MAX lines, scrubbed: at once, after one still on its way.
         void WriteMarker()
         {
             if (marker == null)
                 return;
-            long version = Volatile.Read(ref ringVersion);
-            marker.Tail = ScrubbedTail();
-            marker.Written = nowMs();
-            marker.Scene = Device.Scene ?? "";
-            marker.Save(files);
-            markerVersion = version;
+            FileJobs.Wait();
+            MarkerJob()();
         }
 
-        /// The ring's last TAIL_MAX lines scrubbed (DiagReport.Scrub with the names known now) and cut; a line scrubbed
-        /// for an earlier marker with the same names is not scrubbed again.
-        List<string> ScrubbedTail()
+        /// The marker's write as a job (FileJobs): what the game changes meanwhile is taken here, on the main thread (the
+        /// time, the scene, the names, the ring's last lines as they came); the job scrubs the lines and writes the file.
+        Func<bool> MarkerJob()
         {
-            IReadOnlyList<string> names = NamesNow();
-            var raw = new string[TAIL_MAX];
-            var done = new string[TAIL_MAX];
-            var slots = new int[TAIL_MAX];
-            int n;
+            markerVersion = Volatile.Read(ref ringVersion);
+            marker.Written = nowMs();
+            marker.Scene = Device.Scene ?? "";
+            DiagMarker now = marker.Copy();
+            TailLines lines = TakeTail(NamesNow());
+            return () =>
+            {
+                now.Tail = Scrubbed(lines);
+                return now.Save(files);
+            };
+        }
+
+        /// The ring's last lines for a marker: as they came, and as scrubbed for an earlier one with the same names (null:
+        /// not yet).
+        sealed class TailLines
+        {
+            public IReadOnlyList<string> Names;
+            public int Count;
+            public readonly string[] Raw = new string[TAIL_MAX], Done = new string[TAIL_MAX];
+            public readonly int[] Slots = new int[TAIL_MAX];
+        }
+
+        TailLines TakeTail(IReadOnlyList<string> names)
+        {
+            var t = new TailLines { Names = names };
             lock (gate)
             {
                 if (!SameNames(names, scrubbedNames))
                     Array.Clear(scrubbed, 0, RING_MAX);
                 scrubbedNames = names;
-                n = Math.Min(ringCount, TAIL_MAX);
-                for (int i = 0; i < n; i++)
+                t.Count = Math.Min(ringCount, TAIL_MAX);
+                for (int i = 0; i < t.Count; i++)
                 {
-                    slots[i] = (ringEnd - n + i + RING_MAX) % RING_MAX;
-                    raw[i] = ring[slots[i]];
-                    done[i] = scrubbed[slots[i]];
+                    t.Slots[i] = (ringEnd - t.Count + i + RING_MAX) % RING_MAX;
+                    t.Raw[i] = ring[t.Slots[i]];
+                    t.Done[i] = scrubbed[t.Slots[i]];
                 }
             }
-            var tail = new List<string>(n);
-            for (int i = 0; i < n; i++)
+            return t;
+        }
+
+        /// (any thread) The lines scrubbed (DiagReport.Scrub with their names) and cut; a line scrubbed for an earlier marker
+        /// with the same names is not scrubbed again.
+        List<string> Scrubbed(TailLines t)
+        {
+            var tail = new List<string>(t.Count);
+            for (int i = 0; i < t.Count; i++)
             {
-                if (done[i] == null)
-                    done[i] = DiagReport.Cut(DiagReport.Scrub(raw[i], names), DiagReport.LINE_MAX);
-                tail.Add(done[i]);
+                if (t.Done[i] == null)
+                    t.Done[i] = DiagReport.Cut(DiagReport.Scrub(t.Raw[i], t.Names), DiagReport.LINE_MAX);
+                tail.Add(t.Done[i]);
             }
             lock (gate)
             {
-                for (int i = 0; i < n; i++)
+                for (int i = 0; i < t.Count; i++)
                 {
-                    if (ReferenceEquals(ring[slots[i]], raw[i]) && ReferenceEquals(scrubbedNames, names))
-                        scrubbed[slots[i]] = done[i];
+                    if (ReferenceEquals(ring[t.Slots[i]], t.Raw[i]) && ReferenceEquals(scrubbedNames, t.Names))
+                        scrubbed[t.Slots[i]] = t.Done[i];
                 }
             }
             return tail;
@@ -529,6 +566,8 @@ namespace WolfArena.Server
 
         public void Forget()
         {
+            FileJobs.Wait();
+            forgetting = true;
             keptOn = DiagPrefs.Load(files).On;
             lock (gate)
             {
@@ -545,13 +584,18 @@ namespace WolfArena.Server
             WriteMarker();
         }
 
-        public void AfterDeleteMyData() => afterDelete = true;
+        public void AfterDeleteMyData()
+        {
+            FileJobs.Wait();
+            afterDelete = true;
+        }
 
         /// AfterDeleteMyData's writes: a player's OFF (DiagPrefs.Fresh(false): no counters, no tries, no hashes) and this
         /// run's marker.
         void WriteAfterDelete()
         {
             afterDelete = false;
+            forgetting = false;
             if (keptOn == false)
                 DiagPrefs.Fresh(false).Save(files);
             keptOn = null;

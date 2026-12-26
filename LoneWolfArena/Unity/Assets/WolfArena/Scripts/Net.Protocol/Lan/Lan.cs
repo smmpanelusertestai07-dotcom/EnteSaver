@@ -95,8 +95,8 @@ namespace WolfArena.Net.Protocol
         /// phone never pair: each lists the other as UPDATE NEEDED (the Unity game is the Godot game's update). The
         /// goldens' datagrams carry Godot's numbers (LanGoldenTests reads them with Proto, ReadBeacon's `mine`).
         /// From 100 on an optional feature goes through CAPS, not a new number; what both phones must agree on (the gun
-        /// numbers, the map, the rounds, the messages of a match) takes the next one.
-        public const long PROTOCOL = 100;
+        /// numbers, the map, the rounds, the messages of a match) takes the next one. 101: Weapons.NUMBERS_V 3, 102: 4.
+        public const long PROTOCOL = 102;
         public const long CODE_DIGITS = 4;
         public const long MAX_TRIES = 5;   // wrong codes before the host shows a new one (and locks the tries)
         public const long HOST_TIMEOUT_MS = 4500;   // a host not heard this long leaves the JOIN list

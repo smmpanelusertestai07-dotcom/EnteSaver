@@ -19,7 +19,7 @@ namespace WolfArena.Core.Rules.Combat
     /// grenade.gd: "Thrown frag grenade with a fuse; damages fighters in radius with line of sight. The blast (the
     /// reference's February 2025 update: at least 60 anywhere in the blast, and the level 2 vest stops a quarter of it,
     /// Weapons.VEST_EXPLOSION): from MAX_DAMAGE at the centre down to MIN_DAMAGE at 5 m and on to RADIUS. It goes out as a
-    /// body hit x Weapons.blast_mult (the vest's half then leaves the quarter), so through the vest: 97.5 at the centre as
+    /// body hit x Weapons.blast_mult (the vest then leaves three quarters of the blast), so through the vest: 97.5 at the centre as
     /// always, 45 at the edge."
     /// </summary>
     public static class GrenadeRules

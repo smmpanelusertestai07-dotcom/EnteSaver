@@ -21,7 +21,7 @@ namespace WolfArena.Server
         public static readonly IReadOnlyDictionary<string, string> WHY = new Dictionary<string, string>(System.StringComparer.Ordinal)
         {
             ["aim"] = "AIM HELP WAS FOUND IN YOUR MATCHES.",
-            ["tamper"] = "YOUR GAME SENT MATCH DATA THAT AN UNCHANGED GAME NEVER SENDS.",
+            ["tamper"] = "CHANGED GAME FILES OR A HELPER TOOL.",
             ["cheat"] = "CHEATING.",
             ["abuse_chat"] = "ABUSIVE CHAT.",
             ["abuse_voice"] = "ABUSIVE VOICE CHAT.",

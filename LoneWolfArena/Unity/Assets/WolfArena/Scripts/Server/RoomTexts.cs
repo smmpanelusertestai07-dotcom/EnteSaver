@@ -26,6 +26,9 @@ namespace WolfArena.Server
         NotEnough,
         /// <summary>Paid rooms are closed (NOT AVAILABLE RIGHT NOW and why).</summary>
         Closed,
+        /// <summary>A paid room's host has no room card on the list: it is looked for a moment longer (RoomsFlow.HOST_WAIT_MS), then
+        /// waited for (HOST_BACK_MS), then RoomTap.Note says what to do. Nothing is joined or paid before it is there.</summary>
+        NoHost,
     }
 
     /// <summary>One decision of RoomTexts.Tap / JoinById / JoinPaid.</summary>
@@ -34,7 +37,7 @@ namespace WolfArena.Server
         public readonly RoomTapKind Kind;
         public readonly string Note;
         public readonly long Need;
-        /// <summary>JoinById: the ID is not listed (a private room has a password; JOIN goes with what was typed).</summary>
+        /// <summary>JoinPaid: its host has no room card on the list (JOIN goes with what was typed, or with nothing).</summary>
         public readonly bool Maybe;
 
         public RoomTap(RoomTapKind kind, string note = "", long need = 0, bool maybe = false)
@@ -75,6 +78,14 @@ namespace WolfArena.Server
         public bool GuestThere;
         /// <summary>NetGroup.plan(members, size) for a DUO / SQUAD room ("match", "search", or the words it says).</summary>
         public string Plan = "match";
+        /// <summary>Not in the Godot game (Tools/ported_from/gap_away.txt): the host is in another app now, as he said himself, or he
+        /// may be (nothing is heard of him since this phone has a line again).</summary>
+        public bool HostAway, HostMayBeAway;
+        /// <summary>.. and the other players who are, or may be, by name.</summary>
+        public List<string> Away = new List<string>();
+        /// <summary>A paid room before its START (gap_away.txt): START puts every player's fee into the match, so it waits for the players
+        /// who are away.</summary>
+        public bool FeesWait;
     }
 
     public static class RoomTexts
@@ -111,7 +122,7 @@ namespace WolfArena.Server
 
         /// <summary>FREE_HELP up to its last sentence: the free list's guide while the paid rooms are hidden (PaidShown false: the
         /// PAID CUSTOM tab that sentence names is not there).</summary>
-        public const string FREE_HELP_ROOMS = "The free rooms open right now, live: a new room shows at once, a closed one goes. Tap one to join it (a password is asked only when it has a padlock), type a room ID, or QUICK JOIN a room with a free place and no password. The tabs on the left show one team size.";
+        public const string FREE_HELP_ROOMS = "The free rooms open right now, live: a new room shows at once, a closed one goes. Tap one to join it (a password is asked only when it has a padlock), type a room ID, or tap ANY OPEN ROOM for one with a free place and no password. The tabs on the left show one team size.";
 
         /// <summary>The free list's guide: FREE_HELP, without its PAID CUSTOM sentence while the paid rooms are hidden.</summary>
         public static string FreeHelp(bool paidShown) => paidShown ? FREE_HELP : FREE_HELP_ROOMS;
@@ -211,12 +222,16 @@ namespace WolfArena.Server
             return text;
         }
 
-        /// <summary>RoomList.paid_empty: SERVER NOT REACHABLE, or none; `sub` the line under it.</summary>
+        /// <summary>The PAID list on a phone the server makes no account for on this network today (ServerApi.CROWDED_TEXT, under it).</summary>
+        public const string PAID_NO_ACCOUNT = "NO PAID ROOMS ON THIS PHONE YET";
+
+        /// <summary>RoomList.paid_empty: SERVER NOT REACHABLE, or none; `sub` the line under it. serverFull: the server made no
+        /// account for this phone, and serverFullText says why (ServerApi.NoAccount, NoAccountText).</summary>
         public static string PaidEmptyText(bool reach, bool listNotEmpty, bool serverFull, string serverFullText, bool filtered, out string sub, out bool canCreate)
         {
             string text = reach || listNotEmpty ? "NO PAID ROOMS RIGHT NOW" : ServerApi.NO_ANSWER;
             if (serverFull)
-                text = ServerApi.ErrText("server_full");
+                text = serverFullText == ServerApi.CROWDED_TEXT ? PAID_NO_ACCOUNT : ServerApi.ErrText("server_full");
             if (serverFull)
                 sub = serverFullText;
             else if (text == ServerApi.NO_ANSWER)
@@ -282,7 +297,7 @@ namespace WolfArena.Server
             if (Playing(live))
                 return new RoomTap(RoomTapKind.Note, "ROOM " + code + " IS PLAYING A MATCH: JOIN IT WHEN THE MATCH ENDS");
             if (GV.Int(live.Get("sv", 1L)) < SIGNS)
-                return new RoomTap(RoomTapKind.Note, "ROOM " + code + ": ITS HOST MUST UPDATE THE GAME FIRST (AN OLDER VERSION)");
+                return new RoomTap(RoomTapKind.Note, OldHost(code));
             if (GV.Truthy(live.Get("pw", false)))
                 return new RoomTap(RoomTapKind.AskPin);
             return new RoomTap(RoomTapKind.Join);
@@ -290,19 +305,34 @@ namespace WolfArena.Server
 
         /// <summary>lobby_friends.gd join_by_id: a code that is not 6 characters says so; a listed room (`listed`, the hub's
         /// card of the ID, empty when none) is tapped as typed (room_tapped(e, true): full, playing, old version and
-        /// password are checked); an ID that is not listed asks the password (Maybe).</summary>
+        /// password are checked). Not as Godot, which asks for a password then (Tools/ported_from/gap_away.txt): an ID that is not
+        /// listed is joined as it is. A room is off the list too while its host is in another app, and only the room itself knows
+        /// whether it has a password (HasPassword).</summary>
         public static RoomTap JoinById(string code, GDict listed, long withCode = 1)
         {
             if ((code ?? "").Length != 6)
                 return new RoomTap(RoomTapKind.Note, ENTER_ID);
             if (listed != null && !listed.IsEmpty())
                 return Tap(code, listed, true, withCode, 0, false);
-            return new RoomTap(RoomTapKind.AskPin, "", 0, true);
+            return new RoomTap(RoomTapKind.Join);
         }
+
+        /// <summary>The host's app signs no answers (a card below SIGNS): it has to update before anybody joins it from here.</summary>
+        public static string OldHost(string code) => "ROOM " + code + ": ITS HOST MUST UPDATE THE GAME FIRST (AN OLDER VERSION)";
+
+        /// <summary>Not in Godot: a paid room whose host is not there to let a player in (no room card of it on the list): he sends its ID in
+        /// another app, most of the time. The popup that waits for him over the page, and what the page says once it waited in vain.</summary>
+        public const string NO_HOST = "THE HOST MAY BE IN ANOTHER APP: ASK THEM TO OPEN THE GAME, THEN TAP JOIN AGAIN.";
+        public const string HOST_WAIT_TITLE = "WAITING FOR THE HOST TO COME BACK";
+        public const string HOST_WAIT_TEXT = "The host may be in another app. Ask them to open the game: you go on by yourself when they are back. No coins are taken before that.";
 
         /// <summary>lobby_friends.gd join_paid: JOIN on a PAID CUSTOM card. closedWhy: ServerApi.ClosedWhy("paid");
         /// short: LobbyCoins.short_of(fee) (the coins and diamonds known not to cover it); alreadyPaid: this phone's
-        /// paid challenge is this card's; hostCard: the host's listed room card (null when this phone has none).</summary>
+        /// paid challenge is this card's; hostCard: the host's listed room card (null when this phone has none).
+        /// Not as Godot (which pays the fee, asks for 15 s in vain and has it back later: Tools/ported_from/gap_money.txt): a
+        /// paid room is always PUBLIC, so a host who can let a player in has a card, and without one nothing is paid (NoHost),
+        /// said before the coins (nobody buys coins for a room nobody is in). A fee paid already is not asked for again: the
+        /// room is joined as it is.</summary>
         public static RoomTap JoinPaid(GDict pc, string closedWhy, bool short_, bool alreadyPaid, GDict hostCard)
         {
             string code = GV.Str(pc.Get("code", ""));
@@ -310,11 +340,13 @@ namespace WolfArena.Server
                 return new RoomTap(RoomTapKind.Closed);
             if (PaidFull(pc))
                 return new RoomTap(RoomTapKind.Note, "ROOM " + code + " IS FULL");
+            GDict card = hostCard != null && GV.Str(hostCard.Get("code", "")) == code ? hostCard : null;
+            if (card == null && !alreadyPaid)
+                return new RoomTap(RoomTapKind.NoHost, NO_HOST);
             if (short_ && !alreadyPaid)
                 return new RoomTap(RoomTapKind.NotEnough, "", GV.Int(pc.Get("fee", 0L)));
-            GDict card = hostCard != null && GV.Str(hostCard.Get("code", "")) == code ? hostCard : null;
             if (card != null && GV.Int(card.Get("sv", 1L)) < SIGNS)
-                return new RoomTap(RoomTapKind.Note, "ROOM " + code + ": ITS HOST MUST UPDATE THE GAME FIRST (AN OLDER VERSION)");
+                return new RoomTap(RoomTapKind.Note, OldHost(code));
             if (GV.Truthy(pc.Get("pw", false)) || (card != null && GV.Truthy(card.Get("pw", false))))
                 return new RoomTap(RoomTapKind.AskPin, "", 0, card == null);
             return new RoomTap(RoomTapKind.Join);
@@ -322,6 +354,13 @@ namespace WolfArena.Server
 
         /// <summary>The room password question's JOIN: a password of 4 or more digits goes, or an empty one when `maybe`.</summary>
         public static bool PinOk(string pin, bool maybe) => (pin ?? "").Length >= 4 || (maybe && (pin ?? "") == "");
+
+        /// <summary>The room's answer to a join that brought no password (not in Godot, which calls it a wrong one), and the button that
+        /// asks for it; after one that was wrong: TRY_PASSWORD.</summary>
+        public static string HasPassword(string code) => "ROOM " + code + " HAS A PASSWORD: ASK ITS HOST";
+
+        public const string TYPE_PASSWORD = "TYPE THE PASSWORD";
+        public const string TRY_PASSWORD = "TRY ANOTHER PASSWORD";
 
         /// <summary>The password popup's first line.</summary>
         public static string PinHead(string roomName, string code) => roomName != "" ? roomName + "  ·  ID " + code : "ROOM ID " + code;
@@ -360,6 +399,46 @@ namespace WolfArena.Server
             return GStr.Format(fmt, code);
         }
 
+        // ---------------------------------------------------------------- somebody is in another app
+        // (not in the Godot game: Tools/ported_from/gap_away.txt)
+
+        /// <summary>The page of a join that has heard nothing for a while (Cloud.JoinQuiet): who typed the ID may have typed another one
+        /// than he was given; who picked the room from the list (`listed`) did not.</summary>
+        public static string JoinQuietText(bool listed) => listed ? JOIN_QUIET_LISTED : JOIN_QUIET;
+
+        public const string JOIN_QUIET = "NO ANSWER YET. CHECK THE ID, OR ASK THE HOST TO OPEN THE GAME.";
+        public const string JOIN_QUIET_LISTED = "NO ANSWER YET. THE HOST MAY BE IN ANOTHER APP: ASK THEM TO OPEN THE GAME.";
+        /// <summary>The same for a team joined by its GROUP CODE (Cloud.CodeQuiet), and the line under it.</summary>
+        public const string CODE_QUIET = "NO ANSWER YET. THE LEADER MAY BE IN ANOTHER APP: ASK THEM TO OPEN THE GAME.";
+        public const string JOIN_QUIET_CODE = "OR IS THE CODE WRONG?";
+        public const string CHANGE_CODE = "CHANGE CODE";
+
+        /// <summary>The mark on the place of a player who is in another app.</summary>
+        public const string AWAY = "AWAY";
+        public const string HOST_AWAY = "THE HOST IS IN ANOTHER APP";
+        public const string HOST_MAY_BE_AWAY = "THE HOST MAY BE IN ANOTHER APP";
+
+        /// <summary>The players of `away` in a sentence of capitals: the one's name, or how many they are.</summary>
+        static string WhoIsAway(List<string> away) => away.Count == 1 ? away[0] : GStr.Format("%d PLAYERS", away.Count);
+
+        /// <summary>The host's status line while players of his are away.</summary>
+        public static string AwayLine(List<string> away) =>
+            WhoIsAway(away) + (away.Count == 1 ? " IS AWAY" : " ARE AWAY") + ": WAIT, OR START WITHOUT THEM";
+
+        /// <summary>.. in a paid room before its START: it would take the fee of a player who may miss the match, so it waits for them;
+        /// a KICK gives the fee back.</summary>
+        public static string AwayFeeLine(List<string> away) =>
+            WhoIsAway(away) + (away.Count == 1 ? " IS AWAY" : " ARE AWAY") + ": WAIT, OR KICK THEM";
+
+        /// <summary>START while players are away asks first.</summary>
+        public static string StartAwayTitle(List<string> away) => GStr.Format("START WITHOUT %s?", WhoIsAway(away));
+
+        public static string StartAwayText(List<string> away) => away.Count == 1
+            ? GStr.Format("%s is away and may miss the match. Wait until the AWAY mark goes, or tap their seat to KICK them.", away[0])
+            : GStr.Format("%d players are away and may miss the match. Wait until their AWAY marks go, or tap a seat to KICK its player.", away.Count);
+
+        public const string START_ANYWAY = "START ANYWAY";
+
         // ---------------------------------------------------------------- the create page (room_create.gd)
 
         public const string PUBLIC_LINE = "LISTED FOR EVERY PLAYER ONLINE: THEY SEE THE ROOM'S NAME AND YOUR NAME";
@@ -378,14 +457,14 @@ namespace WolfArena.Server
             new[] { "throw", "WALLS AND FRAGS", "NO: nobody has shield walls or frags in this room." },
             new[] { "walls", "UNLIMITED WALLS", "Shield walls come back as they are used (up to 30 a round)." },
             new[] { "frags", "UNLIMITED FRAGS", "Frags come back as they are thrown (up to 30 a round)." },
-            new[] { "zone", "SAFE ZONE", "NO: the safe zone never closes; a round that runs out of time goes to the higher health." },
+            new[] { "zone", "FLOOD", "NO: the flood never comes; a round that runs out of time goes to the higher health." },
             new[] { "aim", "AIM ASSIST", "NO: manual aim for everyone, whatever their own setting says." },
         };
 
         public const string HELP_PUBLIC = "PUBLIC: every player online sees the room's name, your name and its ID in CUSTOM ROOM while it is open (a password stays yours; with one, they need it to join). PRIVATE: it is not listed; only players you give the ID and password join.";
         public const string HELP_FEE = "Coins every player pays to play, you too: the winners share the pool as diamonds, which can be withdrawn; every fee comes back if the match does not start or has no winner. Add coins on the COINS page.";
-        public const string HELP_MODE = "Custom rooms play LONE WOLF on CARGO CAGE: rounds of one life each, the gun picked as the room's rules say.";
-        public const string HELP_GUN = "PICK: the pick panel as in every match (each side picks for two rounds). ONE GUN: everyone holds the chosen gun all match. RANDOM: a gun drawn for every two rounds, the same for everyone.";
+        public const string HELP_MODE = "Custom rooms play LONE WOLF in the hall you pick: rounds of one life each, the gun picked as the room's rules say.";
+        public const string HELP_GUN = "PICK: the pick panel as in every match (each side picks for two rounds). ONE GUN: everyone holds the chosen gun all match. RANDOM: a gun drawn for every two rounds, the same for everyone. COUNTER (4 VS 4): before every round guns and armour are bought with points.";
 
         /// <summary>RoomCreate.create_caption.</summary>
         public static string CreateCaption(long fee) => fee <= 0 ? "CREATE ROOM" : "CREATE PAID ROOM";
@@ -402,7 +481,7 @@ namespace WolfArena.Server
 
         /// <summary>The preset line under CLASSIC / CUSTOM.</summary>
         public static string PresetLine(bool classic) =>
-            classic ? "Today's rules: the gun pick, 200 HP, the closing zone." : "Your own rules: every player in the room plays by them.";
+            classic ? "Today's rules: the gun pick, 200 HP, the flood." : "Your own rules: every player in the room plays by them.";
 
         /// <summary>room_create.gd's four stepped rules: key, label, format ("FIRST TO %d", "%d", "%d%%").</summary>
         public static string StepText(string key, long value)
@@ -629,7 +708,7 @@ namespace WolfArena.Server
         // FEE question and NOT ENOUGH COINS, are the coins lane's one copy: CoinsPopups, with CoinsTexts' words)
 
         /// <summary>LobbyCoins.FEE_RULES.</summary>
-        public const string FEE_RULES = "The winners share the prize pool as diamonds. Every fee comes back if the match does not start or has no winner.";
+        public const string FEE_RULES = CoinsTexts.FEE_RULES;
 
         /// <summary>LobbyCoins.fee_text: a paid room's fee and what happens to it (the room page's PAID chip).</summary>
         public static string FeeText(long fee) => GStr.Format("ENTRY FEE %d COINS. %s", fee, FEE_RULES);
@@ -654,13 +733,25 @@ namespace WolfArena.Server
         public const string LEAVE_PLAYER_TITLE = "LEAVE THIS ROOM?";
         public const string LEAVE_HOST_TEXT = "The room closes for everyone in it: they go back to the lobby.";
         public const string LEAVE_PLAYER_TEXT = "You leave the room. You can join it again while it is open.";
-        public const string LEAVE_GROUP_TITLE = "LEAVE YOUR GROUP?";
+
+        /// <summary>Not in Godot: what every way out of a paid room says before its START: the leave question, the notice of a room that
+        /// closed and a join that failed. A host's own fee is not taken before START, so his question names the players' (PAID_OFF_TEXT).</summary>
+        public const string FEE_BACK = "YOUR ENTRY FEE COMES BACK BY ITSELF.";
+
+        /// <summary>RoomPage.ask_leave's text; `fees`: a paid room before its START.</summary>
+        public static string LeaveText(bool host, bool fees) =>
+            (host ? LEAVE_HOST_TEXT : LEAVE_PLAYER_TEXT) + (!fees ? "" : "\n" + (host ? PAID_OFF_TEXT : FEE_BACK));
+
+        /// <summary>Not in Godot: the room BACK TO ROOM opens after its paid match: it is the same room, but nobody pays or wins in it.</summary>
+        public const string PAID_OVER_TITLE = "CUSTOM ROOM";
+        public const string PAID_OVER_TEXT = "THE PAID MATCH IS OVER. THIS ROOM IS FREE NOW: NO COINS, NO PRIZE. FOR COINS THE HOST CREATES A NEW PAID ROOM.";
+        public const string LEAVE_GROUP_TITLE = "LEAVE YOUR TEAM?";
 
         /// <summary>_ask_leave_group's text.</summary>
         public static string LeaveGroupText(bool leads) =>
-            "A custom room is a group of its own. " + (leads
-                ? "Your group ends when you go into a room: its players are back in their own lobbies."
-                : "You leave your group when you go into a room.");
+            "A custom room has its own players. " + (leads
+                ? "Your team closes when you go in: its players are back in their own lobbies."
+                : "You leave your team when you go in.");
 
         public static readonly string[] TEAM_NAMES = { "BLUE", "ORANGE" };
 
@@ -675,7 +766,9 @@ namespace WolfArena.Server
         public static string ModeLine(GDict rules, long size) =>
             "LONE WOLF  ·  " + (SizeWord(size) != "" ? SizeWord(size) : "SOLO") + "  ·  " + (RoomRules.IsClassic(rules, size > 1) ? "CLASSIC" : "CUSTOM");
 
-        /// <summary>RoomPage.status: whether the room can START now and the one line its players panel says about it.</summary>
+        /// <summary>RoomPage.status: whether the room can START now and the one line its players panel says about it. Not in Godot
+        /// (gap_away.txt): a player reads that the host is in another app, the host which players are. Everybody reads that the sides are
+        /// uneven, not the host alone.</summary>
         public static RoomStatus Status(RoomFacts f)
         {
             if (!f.InRoom)
@@ -684,6 +777,8 @@ namespace WolfArena.Server
                 return new RoomStatus(false, "STARTING...");
             if (!f.Online)
                 return new RoomStatus(false, "OFFLINE: RECONNECTING...");
+            if (!f.Host && (f.HostAway || f.HostMayBeAway))
+                return new RoomStatus(false, f.HostAway ? HOST_AWAY : HOST_MAY_BE_AWAY);
             string why = "";
             if (f.Size <= 1 && f.Host)
             {
@@ -699,10 +794,15 @@ namespace WolfArena.Server
             }
             if (why != "")
                 return new RoomStatus(false, why);
+            if (f.Host && f.FeesWait && f.Away.Count > 0)
+                return new RoomStatus(false, AwayFeeLine(f.Away));
+            if (f.Size > 1 && f.Blue != f.Orange)
+                return new RoomStatus(f.Host, GStr.Format(f.Host ? "THE SIDES ARE UNEVEN (%d VS %d): START WHEN READY"
+                    : "THE SIDES ARE UNEVEN (%d VS %d): THE HOST CAN START", f.Blue, f.Orange));
             if (!f.Host)
                 return new RoomStatus(false, "WAITING FOR THE HOST TO START");
-            if (f.Size > 1 && f.Blue != f.Orange)
-                return new RoomStatus(true, GStr.Format("THE SIDES ARE UNEVEN (%d VS %d): START WHEN READY", f.Blue, f.Orange));
+            if (f.Away.Count > 0)
+                return new RoomStatus(true, AwayLine(f.Away));
             return new RoomStatus(true, "READY: TAP START");
         }
 
@@ -721,13 +821,78 @@ namespace WolfArena.Server
             return cls;
         }
 
+        const string SHARE_ID = "ROOM ID", SHARE_PIN = "PASSWORD", SHARE_TEAM = "TEAM CODE", SHARE_TEAM_BEFORE = "GROUP CODE";
+
         /// <summary>lobby_friends.room_share_text: what COPY and INVITE give of the room.</summary>
         public static string ShareRoom(string code, bool host, string pin)
         {
-            string t = "JOIN MY CUSTOM ROOM! ROOM ID: " + code;
+            string t = "JOIN MY CUSTOM ROOM! " + SHARE_ID + ": " + code;
             if (host && pin != "")
-                t += " PASSWORD: " + pin;
+                t += " " + SHARE_PIN + ": " + pin;
             return t;
+        }
+
+        /// <summary>Not in Godot (Tools/ported_from/pages.txt): the one reader of ShareRoom's words, for a copied invitation and for a
+        /// friend's chat: the last one in `text`, whatever stands before it (a name, a time) or behind it (InviteText's page), its
+        /// room's ID and the password right behind the ID ("" none came with it).</summary>
+        public static bool ReadShare(string text, out string code, out string pin)
+        {
+            code = pin = "";
+            int at = Behind(text, (text ?? "").LastIndexOf(SHARE_ID, StringComparison.OrdinalIgnoreCase), SHARE_ID);
+            string id = Number(text, at);
+            if (id.Length != ID_LEN)
+                return false;
+            code = id;
+            int word = at + ID_LEN;
+            while (word < text.Length && !char.IsLetterOrDigit(text[word]))
+                word++;
+            if (string.Compare(text, word, SHARE_PIN, 0, SHARE_PIN.Length, StringComparison.OrdinalIgnoreCase) != 0)
+                return true;
+            string p = Number(text, Behind(text, word, SHARE_PIN));
+            if (p.Length <= ID_LEN && PinOk(p, false))
+                pin = p;
+            return true;
+        }
+
+        /// <summary>The room a copied text is about: an invitation (ReadShare), or a room's ID and nothing else ("482913", "482 913"). A
+        /// longer number is somebody's phone.</summary>
+        public static bool ReadPasted(string text, out string code, out string pin)
+        {
+            if (ReadShare(text, out code, out pin))
+                return true;
+            foreach (char c in text ?? "")
+            {
+                if ((c < '0' || c > '9') && c != '-' && !char.IsWhiteSpace(c))
+                    return false;
+            }
+            string d = Digits(text);
+            if (d.Length != ID_LEN)
+                return false;
+            code = d;
+            return true;
+        }
+
+        /// <summary>A room's ID has this many digits, its password at most as many.</summary>
+        public const int ID_LEN = 6;
+
+        /// <summary>Where what is named by `word`, found at `at` (-1: nowhere), begins.</summary>
+        static int Behind(string text, int at, string word)
+        {
+            if (at < 0)
+                return -1;
+            at += word.Length;
+            while (at < text.Length && (text[at] == ':' || char.IsWhiteSpace(text[at])))
+                at++;
+            return at;
+        }
+
+        /// <summary>The digits that stand together from `at` on.</summary>
+        static string Number(string text, int at)
+        {
+            int end = at;
+            while (at >= 0 && end < text.Length && text[end] >= '0' && text[end] <= '9')
+                end++;
+            return at < 0 ? "" : text.Substring(at, end - at);
         }
 
         // ---------------------------------------------------------------- the share sheet (not at the pin: NOTES 11.05)
@@ -741,7 +906,39 @@ namespace WolfArena.Server
         /// (cfg update_url, which ServerApi.CleanUrl keeps on the game's own download site; "" adds nothing). Never a word
         /// about coins or prizes: an invite is not an advert.</summary>
         public static string InviteText(string code, bool host, string pin, string downloadLink) =>
-            ShareRoom(code, host, pin) + (string.IsNullOrEmpty(downloadLink) ? "" : " GET THE GAME: " + downloadLink);
+            ShareRoom(code, host, pin) + GetTheGame(downloadLink);
+
+        static string GetTheGame(string downloadLink) => string.IsNullOrEmpty(downloadLink) ? "" : " GET THE GAME: " + downloadLink;
+
+        /// <summary>What SHARE beside the team's GROUP CODE sends (not in Godot): the code as the game shows it (`shown`:
+        /// Cloud.CodeDisplay), where it goes, and where to get the game.</summary>
+        public static string ShareTeam(string shown, string downloadLink) =>
+            "JOIN MY TEAM! " + SHARE_TEAM + ": " + shown + ". IN THE LOBBY TAP THE ARROW ON THE RIGHT, THEN " + SHARE_TEAM + ", THEN PASTE."
+            + GetTheGame(downloadLink);
+
+        /// <summary>The digits of the group code in a copied text: ShareTeam's (not the ones of the page behind it), else all there
+        /// are.</summary>
+        public static string TeamCodeIn(string text)
+        {
+            text = (text ?? "").Replace(SHARE_TEAM_BEFORE, SHARE_TEAM, StringComparison.OrdinalIgnoreCase);    // an older app's text
+            int word = text.IndexOf(SHARE_TEAM, StringComparison.OrdinalIgnoreCase);
+            if (word < 0)
+                return Digits(text);
+            string code = "";
+            for (; word >= 0; word = text.IndexOf(SHARE_TEAM, word + 1, StringComparison.OrdinalIgnoreCase))
+            {
+                int at = Behind(text, word, SHARE_TEAM), end = at;
+                while (end < text.Length && ((text[end] >= '0' && text[end] <= '9') || char.IsWhiteSpace(text[end])))
+                    end++;
+                string d = Digits(text.Substring(at, end - at));
+                if (d.Length != 0)
+                    code = d;                      // (the last one said: the newest, as with a room's invitation)
+            }
+            return code;
+        }
+
+        /// <summary>The keypad's answer to a room's invitation.</summary>
+        public const string ROOM_NOT_TEAM = "THAT IS AN INVITATION TO A CUSTOM ROOM: PASTE IT ON THE CUSTOM ROOM PAGE";
 
         /// <summary>RoomPage.start_coins_text: what START says when the host no longer has its own fee (402 "coins").</summary>
         public static string StartCoinsText(long fee) =>

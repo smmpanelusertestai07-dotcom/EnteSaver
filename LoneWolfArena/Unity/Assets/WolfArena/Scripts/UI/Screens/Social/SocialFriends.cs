@@ -1,7 +1,8 @@
 // Social lane: the FRIENDS window (scripts/lobby_friends.gd on main, its friends part): the page FRIENDS with the
 // side tabs FRIENDS (your ID and its 2ND PART with COPY, the search by ID or name, the requests link, the friends
 // with CHAT), REQUESTS (ACCEPT / DECLINE) and PLAYERS (players online now with DUEL 1 VS 1 and ADD FRIEND, then ALL
-// PLAYERS: every player card, last seen), BLOCKED at the foot (PROFILE's BLOCKED). A tap on a player's name opens their
+// PLAYERS: every player card, last seen), BLOCKED at the foot (PROFILE's BLOCKED). [Unity only: a search for a whole ID
+// asks for that one player's card, so it finds a friend this phone does not see.] A tap on a player's name opens their
 // card (SocialProfile.OpenPlayer). The online service's signals while the lobby is up: a friend request's popup (or a
 // notice over another popup; none with FRIEND REQUESTS off), a duel challenge's popup (DECLINE, ACCEPT, BLOCK), a
 // challenge that was declined, cancelled or could not get going, a friend's chat message as a notice (none with
@@ -30,6 +31,7 @@ namespace WolfArena.UI
         string netNote = "";
         double netRefreshT;
         string friendQuery = "";
+        bool askedNothing;              // the search was pressed with nothing in its field
         bool dirOn;
         string placeKind = "";
         float placeScroll;
@@ -85,6 +87,7 @@ namespace WolfArena.UI
             if (kind != "friends" && kind != "requests")
                 kind = "online";
             netKind = kind;
+            askedNothing = false;
             scrollBack = back && placeKind == kind ? placeScroll : -1f;
             scrollWait = 2;
             Link.StartLobby();
@@ -113,7 +116,10 @@ namespace WolfArena.UI
             page.foot.AddChild(blk);
             UiBox v = page.body;
             if (kind == "friends")
+            {
                 BuildFriendsTab(v);
+                AskWholeId();
+            }
             else
             {
                 var head = UiKit.Section(SocialTexts.PAGE_HEADS[kind], 21);
@@ -151,12 +157,12 @@ namespace WolfArena.UI
             var myId = UiKit.Label(SocialTexts.MyIdText(Link.MyId), 20, UiKit.TEXT, "heavy");
             myId.name = "MyId";
             ids.AddChild(myId);
-            var part2 = UiKit.Label(SocialTexts.Part2Text(Link.MyId), 14, UiKit.TEXT_DIM, "bold");
+            var part2 = UiKit.Label(SocialTexts.Part2Text(Link.MyId), 17, UiKit.TEXT_DIM, "bold");
             part2.name = "MyIdPart2";
             ids.AddChild(part2);
             me.AddChild(UiKit.Spacer(0f));
             me.AddChild(ids);
-            var copy = UiKit.Button("COPY", 16, "light", new Vector2(96f, 56f));
+            var copy = UiKit.Button("COPY", 17, "light", new Vector2(96f, 56f));
             copy.name = "CopyId";
             copy.Pressed += () =>
             {
@@ -179,6 +185,8 @@ namespace WolfArena.UI
             Action search = () =>
             {
                 friendQuery = SocialTexts.FriendQuery(le.Text, Game);
+                askedNothing = friendQuery == "";
+                AskWholeId();
                 netSig = "-";
                 Refresh();
             };
@@ -186,6 +194,24 @@ namespace WolfArena.UI
             le.TextSubmitted += _ => search();
             me.AddChild(go);
             v.AddChild(me);
+        }
+
+        /// <summary>[Unity only] A search for a whole ID asks for that one player's card: this phone sees only who is online and
+        /// keeps the newest Cloud.MAX_DIRECTORY cards of the others.</summary>
+        void AskWholeId()
+        {
+            string id = SocialTexts.WholeId(friendQuery);
+            Link.AskCard(id != "" && !Game.IsBlocked(id) ? id : "");
+        }
+
+        /// <summary>The window is gone: the player cards are let go.</summary>
+        void LetCardsGo()
+        {
+            if (!dirOn)
+                return;
+            dirOn = false;
+            Link.StopDirectory("window");
+            Link.AskCard("");
         }
 
         /// <summary>_refresh_friends: the open list follows the service (players, requests, invites, cards); rebuilt only
@@ -200,7 +226,7 @@ namespace WolfArena.UI
             GDict peers = Link.Peers;
             GDict blocked = Game.BlockedIds();
             List<string> listed = SocialTexts.ListedPeers(Link, Game);      // blocked players are left out
-            netStatus.text = SocialTexts.NetStatus(Link.Status, Link.OfflineLine(), waiting, netNote, netKind, listed.Count);
+            netStatus.text = SocialTexts.NetStatus(Link.Status, Link.OfflineLine(), waiting, netNote, netKind, listed.Count, Link.ChallengeAccepted());
             // ONLINE: the players-online heading is the list's first row, so it scrolls away with its section
             bool heading = netKind == "online" && (netStatus.text == SocialTexts.PLAYERS_ONLINE || netStatus.text == SocialTexts.LOOKING);
             UiLayout.SetVisible(netStatus, !heading && netStatus.text != "");
@@ -288,7 +314,7 @@ namespace WolfArena.UI
             if (!Game.IsFriend(id) && (Link.Peers.Has(id) || Link.Directory.Has(id)))
             {
                 bool asked = Link.FriendAsked(id);
-                var ab = UiKit.Button(asked ? "ASKED" : "ADD FRIEND", 16, asked ? "dark" : "light", new Vector2(SocialTexts.ADD_W, 56f));
+                var ab = UiKit.Button(asked ? "ASKED" : "ADD FRIEND", 17, asked ? "dark" : "light", new Vector2(SocialTexts.ADD_W, 56f));
                 ab.name = "Add_" + code;
                 ab.Disabled = asked;
                 ab.Pressed += () => AddFriend(id);
@@ -415,7 +441,7 @@ namespace WolfArena.UI
                 UiLayout.SetSizeFlagsHorizontal(t, UiLayout.SIZE_EXPAND_FILL);
                 UiLayout.SetSizeFlagsVertical(t, UiLayout.SIZE_FILL);
                 row.AddChild(t);
-                var ask = UiKit.Label("WANTS TO BE FRIENDS", 16, UiKit.STATUS_ON, "bold");
+                var ask = UiKit.Label("WANTS TO BE FRIENDS", 17, UiKit.STATUS_ON, "bold");
                 ask.style.unityTextAlign = TextAnchor.MiddleLeft;
                 UiLayout.SetSizeFlagsVertical(ask, UiLayout.SIZE_FILL);
                 row.AddChild(ask);
@@ -471,16 +497,26 @@ namespace WolfArena.UI
                 }
                 if (found == 0)
                 {
-                    netList.AddChild(UiKit.Label(GStr.Format("NO PLAYER MATCHES \"%s\"", friendQuery), 18, UiKit.TEXT_DIM, "semi"));
+                    var nobody = SocialKit.Wrapped(SocialTexts.NobodyText(friendQuery, Link, Game), 18, UiKit.TEXT_DIM, "semi");
+                    nobody.name = "SearchNobody";
+                    UiLayout.SetSizeFlagsHorizontal(nobody, UiLayout.SIZE_EXPAND_FILL);
+                    netList.AddChild(nobody);
                 }
-                string hint = SocialTexts.IdSearchHint(friendQuery, byId);
+                string hint = found == 0 ? SocialTexts.NobodyHint(friendQuery) : SocialTexts.IdSearchHint(friendQuery, byId);
                 if (hint != "")
                 {
-                    var hl = SocialKit.Wrapped(hint, 16, UiKit.TEXT_DIM, "semi");
+                    var hl = SocialKit.Wrapped(hint, 17, UiKit.TEXT_DIM, "semi");
                     hl.name = "IdSearchHint";
                     UiLayout.SetSizeFlagsHorizontal(hl, UiLayout.SIZE_EXPAND_FILL);
                     netList.AddChild(hl);
                 }
+            }
+            else if (askedNothing)
+            {
+                var type = SocialKit.Wrapped(SocialTexts.TYPE_FIRST, 18, UiKit.TEXT, "semi");
+                type.name = "SearchEmpty";
+                UiLayout.SetSizeFlagsHorizontal(type, UiLayout.SIZE_EXPAND_FILL);
+                netList.AddChild(type);
             }
             GDict friends = FriendsMap();
             if (friends.IsEmpty())
@@ -531,11 +567,7 @@ namespace WolfArena.UI
             Link.InviteAnswered -= OnAnswered;
             Link.FriendChatChanged -= OnFriendMessage;
             Dialogs.ModalClosed -= OnModalClosed;
-            if (dirOn)
-            {
-                dirOn = false;
-                Link.StopDirectory("window");
-            }
+            LetCardsGo();
             Link.CancelInvite();
         }
 
@@ -563,11 +595,8 @@ namespace WolfArena.UI
                     scrollBack = -1f;
                 }
             }
-            if (dirOn && Dialogs.Modal == null)
-            {
-                dirOn = false;
-                Link.StopDirectory("window");
-            }
+            if (Dialogs.Modal == null)
+                LetCardsGo();
             if (Alive(netList))
             {
                 netRefreshT -= delta;
@@ -579,8 +608,8 @@ namespace WolfArena.UI
             }
         }
 
-        /// <summary>_on_net_invited: a challenge came in: the popup at once, unless the open one is busy (a question
-        /// waiting for its answer, a text being typed): then it shows as soon as that one closes.</summary>
+        /// <summary>_on_net_invited: a challenge came in: the popup at once. Not as Godot (Tools/ported_from/pages.txt): an open
+        /// window is not taken away; a notice says who challenges, and the popup shows when that window closes.</summary>
         void OnInvited(string who)
         {
             if (!InviteTeam().IsEmpty() && !GameState.TEAMS_ONLINE)
@@ -591,18 +620,28 @@ namespace WolfArena.UI
             s.Play("ui_select", 0.0);
             if (GV.Truthy(Game.Settings.Get("vibration", true)))
                 s.Vibrate(250);
-            if (PopupBusy())
-                return;
-            ShowChallenge(who);
+            if (Dialogs.Modal == null)
+                ShowChallenge(who);
+            else
+                s.Toast(SocialTexts.ChallengeText(who, InviteTeam())[1], "TAP TO ANSWER", FromTheNotice, "v_friend_add");
         }
 
-        /// <summary>_popup_busy: the open popup must not be replaced (a confirmation, a text field in use).</summary>
+        /// <summary>The notice over an open window, tapped: the window makes room for the challenge (not a busy one: the challenge
+        /// waits for it).</summary>
+        void FromTheNotice()
+        {
+            if (Link.HasInvite() && !PopupBusy())
+                ShowChallenge(GV.Str(Link.InviteFrom().Get("name", "PLAYER")));
+        }
+
+        /// <summary>_popup_busy: the open popup must not be replaced (a confirmation, a text field in use; a coins page: an order may be
+        /// on it).</summary>
         public bool PopupBusy()
         {
             var m = Dialogs.Modal;
             if (m == null)
                 return false;
-            if (m.Q<UiButton>("ConfirmOk") != null)
+            if (m.Q<UiButton>("ConfirmOk") != null || PopupFrames.IsCoins(m))
                 return true;
             bool busy = false;
             m.Query<UiLineEdit>().ForEach(le =>
@@ -639,9 +678,13 @@ namespace WolfArena.UI
             netList = null;
             string[] words = SocialTexts.ChallengeText(who, InviteTeam());
             UiBox v = Dialogs.OpenModal(words[0], 680f);
+            bool accepted = false;
             Action decline = () =>
             {
-                Link.Answer(false);
+                if (accepted)
+                    Link.CallOffAccepted();      // (CONNECTING: the duel is still on its way)
+                else
+                    Link.Answer(false);
                 Dialogs.CloseModal();
             };
             Dialogs.OnBack = decline;
@@ -666,7 +709,9 @@ namespace WolfArena.UI
                     s.Env.ShowUpdatePanel?.Invoke();
                     return;
                 }
+                accepted = true;
                 yes.Disabled = true;
+                block.Disabled = true;           // (the challenge is answered: DECLINE or X ends it now)
                 UiKit.SetCaption(yes, "CONNECTING");
                 Link.Answer(true);
             };
@@ -702,10 +747,11 @@ namespace WolfArena.UI
 
         void OnDirectoryChanged() => netSig = "-";
 
-        /// <summary>_update_badge: the unread count on the lobby's FRIENDS button, redrawn when it changes.</summary>
+        /// <summary>_update_badge: the unread count on the lobby's FRIENDS button, redrawn when it changes. Not as Godot
+        /// (Tools/ported_from/gap_social.txt): the friend requests that wait for an answer count too, while the player takes any.</summary>
         void UpdateBadge()
         {
-            long n = Link.UnreadTotal();
+            long n = Link.UnreadTotal() + (Link.RequestsAllowed() ? Link.FriendRequests.Count : 0);
             if (n == badgeN)
                 return;
             var row = Dialogs.Root.Q<VisualElement>("FriendsButton");
@@ -718,7 +764,8 @@ namespace WolfArena.UI
 
         /// <summary>_on_friend_message: a friend's chat message came in: a notice with a soft sound ("NAME: first
         /// words", TAP TO OPEN), unless the chat panel is open, a match loads, FRIENDS CHAT is off or the friend is
-        /// blocked.</summary>
+        /// blocked. An invitation to a custom room is a card instead (not in Godot: SocialGroup.ShowRoomInvite), and nothing while
+        /// QUIET FOR 5 MINUTES holds: its ticket waits in the chat.</summary>
         void OnFriendMessage(string from)
         {
             badgeT = 0.0;
@@ -736,8 +783,13 @@ namespace WolfArena.UI
             if (msgs.Count == 0 || !(msgs[msgs.Count - 1] is List<object> last) || last.Count < 3 || GV.Truthy(last[1]))
                 return;
             string who = FriendsMap().Get(from) is GDict f ? GV.Str(f.Get("name", "PLAYER")) : "PLAYER";
+            string text = GV.Str(last[2]);
+            if (s.Chat.Hushed(from))
+                return;
             s.Play("ui_select", -12.0, 1.3);
-            s.Toast(GStr.Format("%s: %s", who, NetChat.FirstWords(GV.Str(last[2]))), "TAP TO OPEN", () => s.Env.OpenChat?.Invoke(from, who, ""));
+            if (SocialChat.ReadInvite(text, out string code, out string pin) && s.Group.ShowRoomInvite(from, who, code, pin))
+                return;
+            s.Toast(GStr.Format("%s: %s", who, NetChat.FirstWords(SocialChat.InOneLine(text))), "TAP TO OPEN", () => s.Env.OpenChat?.Invoke(from, who, ""));
         }
 
         /// <summary>

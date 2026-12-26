@@ -60,8 +60,8 @@
 //              it), and the rows of runs that failed or were killed, after KEEP_BAD_DAYS (they have no
 //              parts: parts are written only in the batch that ends a run 'ok' or 'partial')
 //   Q6 BACKUP  the run's took_ms and the backup database's size after Q5
-// SIZE. Every byte a run copies passes through the Worker inside its CPU time (Free: 10 ms for a
-// cron invocation, and going over ends the whole invocation): BACKUP_MAX_BYTES bounds a run's bytes
+// SIZE. Every byte a run copies passes through the Worker inside its CPU time (going
+// over it ends the whole invocation): BACKUP_MAX_BYTES bounds a run's bytes
 // and PARTS_MAX its statements. A run never gives up for it: what does not fit is left out and named
 // (the run is 'partial', HOME says it in red), the rest is kept. Who gets the bytes first (fitOf):
 //   1 accounts, withdrawals, pay_orders: who has how many coins, what went out, what came in
@@ -83,8 +83,8 @@ export const dateOf = (day) => new Date(day * DAY).toISOString().slice(0, 10);
 // THE SIZES (public constants).
 //   BACKUP_MAX_BYTES  the JSON bytes one run may copy. Measured: the Worker's side of moving 1 MB of
 //                     rows (the D1 result parsed into strings, the next batch written out again) took
-//                     about 5 ms of CPU on the lane's machine, so about 2 MB fit in 10 ms; this is half
-//                     of that. Each run row keeps its bytes and took_ms (HOME shows them), to set it
+//                     about 5 ms of CPU, and Workers Paid gives a cron 30 s: this holds 2,000
+//                     accounts with a busy week. Each run row keeps its bytes and took_ms (HOME shows them), to set it
 //                     again from what the live runs show.
 //   PART_BYTES        a part's size at most (the longest row times step; a value may be 2,000,000)
 //   ROW_MAX           a row's JSON longer than this cannot be copied
@@ -94,7 +94,7 @@ export const dateOf = (day) => new Date(day * DAY).toISOString().slice(0, 10);
 //   KEEP_DAYS         days a run keeps its FULL parts (8 weeks), and longer while no newer run has
 //                     that table whole
 //   KEEP_BAD_DAYS     days a failed or killed run is kept
-export const BACKUP_MAX_BYTES = 1000000;
+export const BACKUP_MAX_BYTES = 5000000;
 export const PART_BYTES = 900000;
 export const ROW_MAX = 1900000;
 export const STEP_MAX = 5000;
@@ -113,17 +113,18 @@ export const SKIP = Object.freeze([
   'support_tickets', 'support_msgs', 'support_days',
 ]);
 export const SKIP_PREFIXES = Object.freeze(['sqlite_', 'd1_', '_cf_']);
-export const APPEND = Object.freeze(['ledger', 'admin_log', 'pay_events', 'gifts', 'gift_backs']);
+export const APPEND = Object.freeze(['ledger', 'admin_log', 'pay_events', 'gifts', 'gift_backs', 'cup_book']);
 export const FULL = Object.freeze([
   'accounts', 'challenges', 'entries', 'pay_orders', 'withdrawals', 'config', 'match_paid', 'match_seats',
   'downloads', 'site_days', 'match_trust', 'match_actions', 'match_breaker', 'player_bans',
+  'cups', 'cup_players', 'cup_games',
 ]);
 // (the first four: in every copy, SIZE)
 export const CORE = Object.freeze(['accounts', 'withdrawals', 'pay_orders', 'ledger']);
 // (the rooms: whole, or only the rows of the rooms under way, all four alike: SIZE)
 export const ROOMS = Object.freeze(['challenges', 'entries', 'match_paid', 'match_seats']);
 export const UNDER_WAY = "tid IN (SELECT tid FROM challenges WHERE state IN ('open', 'started'))";
-export const MONEY = Object.freeze([...CORE, 'config', 'gifts', 'gift_backs', 'pay_events', ...ROOMS]);
+export const MONEY = Object.freeze([...CORE, 'config', 'gifts', 'gift_backs', 'pay_events', 'cups', 'cup_players', 'cup_book', ...ROOMS]);
 
 // skip, append or full (a table no list knows: full).
 export function kindOf(name) {

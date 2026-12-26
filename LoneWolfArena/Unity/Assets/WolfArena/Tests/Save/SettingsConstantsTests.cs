@@ -33,6 +33,13 @@ namespace WolfArena.Save.Tests
             { "LOBBY_POSES", "Game.LOBBY_POSES" },          // RANDOM (1.14): sp-fixnow, the wardrobe save
         };
 
+        /// The constants whose value is this game's own, on purpose (Tools/ported_from/gap_social.txt): name -> the value. The
+        /// golden keeps Godot's, which this one differs from.
+        static readonly Dictionary<string, object> OwnValues = new Dictionary<string, object>(StringComparer.Ordinal)
+        {
+            { "MAX_BLOCKED", 200 },                         // 50 in game.gd
+        };
+
         [Test]
         public void EveryConstantOfGameGdIsAGameStateMemberWithGodotsValueAndTypes()
         {
@@ -48,9 +55,16 @@ namespace WolfArena.Save.Tests
                 FieldInfo f = typeof(GameState).GetField(name, BindingFlags.Public | BindingFlags.Static);
                 Assert.That(f, Is.Not.Null, "GameState." + name);
                 Assert.That(f.IsLiteral || f.IsInitOnly, Is.True, name + " cannot be changed (const or static readonly)");
+                if (OwnValues.TryGetValue(name, out object own))
+                {
+                    Assert.That(f.GetValue(null), Is.EqualTo(own), name + ": this game's own");
+                    Assert.That(((GoldenObject)constants[name])["value"], Is.Not.EqualTo(own), name + ": not Godot's any more");
+                    ported.Add(name);
+                    continue;
+                }
                 var entry = (GoldenObject)(Array.IndexOf(SettingsV12, name) >= 0 ? v12[name]
                     : PastThePin.TryGetValue(name, out string key) ? later[key] : constants[name]);
-                AssertSame(f.GetValue(null), entry["value"], entry["types"], name, true);
+                AssertSame(AsV12(name, f.GetValue(null)), entry["value"], entry["types"], name, true);
                 ported.Add(name);
             }
             Assert.That(ported.Count, Is.EqualTo(48), string.Join(", ", ported));
@@ -70,14 +84,55 @@ namespace WolfArena.Save.Tests
                 Assert.That(f, Is.Not.Null, "GameState." + name);
                 Assert.That(f.IsLiteral || f.IsInitOnly, Is.True, name + " cannot be changed (const or static readonly)");
                 var entry = (GoldenObject)constants[name];
-                AssertSame(f.GetValue(null), entry["value"], entry["types"], name, true);
+                AssertSame(AsV12(name, f.GetValue(null)), entry["value"], entry["types"], name, true);
             }
-            Assert.That(GameState.SETTINGS_VERSION, Is.EqualTo(12));
+            Assert.That(GameState.SETTINGS_VERSION, Is.EqualTo(13));
             foreach (string k in GameState.REMOVED_V12)
             {
                 Assert.That(GameState.DEFAULT_SETTINGS.ContainsKey(k) || GameState.SETTING_RANGES.ContainsKey(k)
                     || GameState.BOOL_SETTINGS_R8.Contains(k) || GameState.BOOL_SETTINGS.Contains(k), Is.False, k + " is no setting");
             }
+        }
+
+        // a constant without what version 13 added (SettingsV13.Added), which is checked here: Godot's game is at version 12
+        static object AsV12(string name, object value)
+        {
+            var added = new List<string>();
+            foreach ((string key, object _) in SettingsV13.Added)
+                added.Add(key);
+            switch (name)
+            {
+                case "SETTINGS_VERSION":
+                    return (int)value - 1;
+                case "DEFAULT_SETTINGS":
+                    var d = new Dictionary<string, object>();
+                    foreach (KeyValuePair<string, object> e in GameState.DEFAULT_SETTINGS)
+                        if (!added.Contains(e.Key))
+                            d[e.Key] = e.Key == "settings_version" ? 12L : e.Value;
+                    Assert.That(GameState.DEFAULT_SETTINGS.Count, Is.EqualTo(d.Count + added.Count), "each added key has its default");
+                    return new System.Collections.ObjectModel.ReadOnlyDictionary<string, object>(d);
+                case "BOOL_SETTINGS_R8":
+                    var on = new List<string>();
+                    foreach (string k in GameState.BOOL_SETTINGS_R8)
+                        if (!added.Contains(k))
+                            on.Add(k);
+                    return on.AsReadOnly();
+                case "VIBRATE_KEYS":                // (this game's own row: an enemy's shot)
+                    var buzz = new Dictionary<string, string>(GameState.VIBRATE_KEYS);
+                    Assert.That(buzz["enemy_shots"], Is.EqualTo("vibrate_enemy_shots"));
+                    buzz.Remove("enemy_shots");
+                    return new System.Collections.ObjectModel.ReadOnlyDictionary<string, string>(buzz);
+                case "LOBBY_POSES":                 // (STAND TALL by its own name, the last: the game's own pose is AT EASE here)
+                    var poses = new List<string>(GameState.LOBBY_POSES);
+                    Assert.That(poses[poses.Count - 1], Is.EqualTo("lobby_stance"));
+                    poses.RemoveAt(poses.Count - 1);
+                    return poses.AsReadOnly();
+                case "REMOVED_V12":                 // (the ENEMY OUTLINE's switch came back: Godot's list names it second)
+                    var gone = new List<string>(GameState.REMOVED_V12);
+                    gone.Insert(1, "enemy_outline");
+                    return gone.AsReadOnly();
+            }
+            return value;
         }
 
         [Test]

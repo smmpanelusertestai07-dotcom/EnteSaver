@@ -3,6 +3,7 @@ using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Game;
+using WolfArena.Game.Online;
 
 namespace WolfArena.UI
 {
@@ -22,6 +23,12 @@ namespace WolfArena.UI
         public const string QUIT_CAPTION = "QUIT MATCH";
         public const string QUIT_COUNTED = "Quit this match? It counts as a defeat and shows as LEFT in HISTORY.";
         public const string QUIT_NOT_BEGUN = "Quit this match? It has not begun yet: nothing is counted.";
+        /// <summary>A cup's match, and a paid room's once the room counts it (not Godot's: MatchStake).</summary>
+        public const string QUIT_CUP = "Quit this match? You lose it, and it counts in your cup.";
+        public const string QUIT_ENTRY = "Quit this match? The other side wins and your entry is lost.";
+        /// <summary>The same while a mate of his is still in the match.</summary>
+        public const string QUIT_CUP_TEAM = "Quit this match? Your team plays on without you, and it counts in your cup.";
+        public const string QUIT_ENTRY_TEAM = "Quit this match? Your team plays on without you, and your entry stays in.";
 
         /// <summary>The QUIT MATCH button's font colours (font, hover, pressed).</summary>
         public static readonly Color QuitColor = new Color(1f, 0.55f, 0.5f);
@@ -35,20 +42,30 @@ namespace WolfArena.UI
         Action recordLeft;
         Action leave;
 
-        /// <summary>What QUIT MATCH asks about the match: its mode id, whether it is online, the target dummy's, counted.</summary>
+        /// <summary>What QUIT MATCH asks about the match: its mode id, whether it is online, the target dummy's, counted, the cup or
+        /// the entry that goes with it, and whether a mate of his plays on.</summary>
         public readonly struct QuitState
         {
             public readonly string Mode;
-            public readonly bool Online, Practice, Counted;
+            public readonly bool Online, Practice, Counted, Mates;
+            public readonly MatchStake Stake;
 
-            public QuitState(string mode, bool online, bool practice, bool counted)
+            public QuitState(string mode, bool online, bool practice, bool counted, MatchStake stake = MatchStake.None,
+                bool mates = false)
             {
                 Mode = mode;
                 Online = online;
                 Practice = practice;
                 Counted = counted;
+                Stake = stake;
+                Mates = mates;
             }
         }
+
+        /// <summary>What quitting loses besides the match: a cup's match counts in the cup from its lobby on (who waits there has won
+        /// it), a paid room's entry once its match is `begun`, past the room's lobby (before that every entry comes back).</summary>
+        public static MatchStake StakeOf(MatchStake match, bool begun) =>
+            match == MatchStake.Entry && !begun ? MatchStake.None : match;
 
         /// <summary>signal closed: the menu went away.</summary>
         public event Action Closed;
@@ -72,18 +89,23 @@ namespace WolfArena.UI
                 && GV.Truthy(teamMatch.Get("host", false));
         }
 
-        /// <summary>asks_before_quit(mode_id, online, practice): every match but TRAINING GROUND's target dummy.</summary>
+        /// <summary>asks_before_quit(mode_id, online, practice): every match but TRAINING GROUND's target dummy (and, as
+        /// `practice`, a warm-up: it counts for nothing).</summary>
         public static bool AsksBeforeQuit(string modeId, bool online, bool practice = false) =>
             online || !string.Equals(modeId, "training", StringComparison.Ordinal) || !practice;
 
         /// <summary>
         /// quit_question(asks, counted, host_warning): what QUIT MATCH asks first: null (the target dummy: it quits at
-        /// once), else the question's text and the host's warning ("" for none).
+        /// once), else the question's text and the host's warning ("" for none). A `stake` says what goes with the match,
+        /// counted on this phone or not (not in Godot).
         /// </summary>
-        public static (string text, string warning)? QuitQuestion(bool asks, bool counted, string hostWarning = "")
+        public static (string text, string warning)? QuitQuestion(bool asks, bool counted, string hostWarning = "",
+            MatchStake stake = MatchStake.None, bool mates = false)
         {
             if (!asks) return null;
-            return (counted ? QUIT_COUNTED : QUIT_NOT_BEGUN, hostWarning);
+            string text = stake == MatchStake.Cup ? (mates ? QUIT_CUP_TEAM : QUIT_CUP)
+                : stake == MatchStake.Entry ? (mates ? QUIT_ENTRY_TEAM : QUIT_ENTRY) : counted ? QUIT_COUNTED : QUIT_NOT_BEGUN;
+            return (text, hostWarning);
         }
 
         /// <summary>
@@ -93,12 +115,13 @@ namespace WolfArena.UI
         public void Ready(Vector2 viewport, Arena arena, Action leave)
         {
             MatchHud = arena.Hud;             // the scene's hud (_hide_match_hud: PauseMenu.HudEditor.cs)
-            Ready(viewport, () => new QuitState(arena.Mode, arena.Online, arena.Practice, arena.Counted), arena.RecordLeft, leave);
+            Ready(viewport, () => new QuitState(arena.Mode, arena.Online, arena.Practice || arena.WarmUp || arena.Lesson, arena.Counted), arena.RecordLeft, leave);
         }
 
         /// <summary>Ready with the match's state and its record_left given (a test's, or any other match).</summary>
         public void Ready(Vector2 viewport, Func<QuitState> state, Action recordLeft, Action leave)
         {
+            FrameMarks.Set(FrameMarks.Page);
             this.viewport = viewport;
             this.state = state;
             this.recordLeft = recordLeft;
@@ -145,7 +168,7 @@ namespace WolfArena.UI
                 warning = GV.Truthy(game.TeamMatch.Get("multi", false)) ? HOST_WARNING_ALL : HOST_WARNING;
             QuitState st = state();
             bool asks = warning.Length > 0 || AsksBeforeQuit(st.Mode, st.Online, st.Practice);
-            var q = QuitQuestion(asks, st.Counted, warning);
+            var q = QuitQuestion(asks, st.Counted, warning, st.Stake, st.Mates);
             if (q == null || settings == null)
             {
                 QuitNow();

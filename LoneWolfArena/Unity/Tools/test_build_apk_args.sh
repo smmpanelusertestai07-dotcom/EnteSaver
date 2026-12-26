@@ -3,7 +3,8 @@
 # THE LIVE-TEST BUILD's option (--live-test --accounts <ids>: the accounts' form, never with --release, the accounts
 # from the command line only, the -LIVETEST.apk file name) and its version-name marker; THE TEST-WORLD BUILD's
 # (--test-world <file>: the address' rule, from a file only and in no message, never with another kind of build, the
-# -TESTWORLD.apk file name) and its marks in an APK; with the release's options beside them. Each refusal must come
+# -TESTWORLD.apk file name) and its marks in an APK; with the release's options beside them, and what the release asks of
+# its save secret and of its key (stand-ins: no key is read). Each refusal must come
 # before the build's tools are looked for (exit 2); a command line that is accepted goes on to them and stops there (the
 # stand-in env.sh names no Android tools: "set ANDROID_BUILD_TOOLS"), so nothing is built. Takes a few seconds. The
 # whole script with a debug APK: Tools/test_build_apk.sh.
@@ -55,6 +56,43 @@ refused_secret "the real one, when nothing says which one that is" "$SECRET" "$T
 if [ "$(cd "$here/../.." && pwd -P)/tools/save_secret.sh" = "$SAVE_SECRET_SH" ] && [ -f "$SAVE_SECRET_SH" ]; then
   ok "  (the check is the Godot build's: LoneWolfArena/tools/save_secret.sh)"
 else bad "  (the check is the Godot build's: LoneWolfArena/tools/save_secret.sh)"; fi
+
+# THE RELEASE'S IDENTITY: the package and the certificate the repository names (LoneWolfArena/tools/release_identity.txt).
+# A release signed with another key installs over no game on any phone, so another key in the key folder builds nothing.
+CERT_A="$(printf 'a stand-in' | sha256sum | cut -c1-64)"
+CERT_B="$(printf 'another one' | sha256sum | cut -c1-64)"
+identity() {  # <name> <the file's text (printf's form)> <package | certificate> <what is read; empty: refused>
+  local got rc
+  printf "$2" > "$T/identity.txt"
+  got="$(release_identity "$3" "$T/identity.txt" 2> "$T/identity.err")"
+  rc=$?
+  if [ "$got" = "$4" ] && { { [ -n "$4" ] && [ "$rc" = 0 ]; } || { [ -z "$4" ] && [ "$rc" != 0 ] && grep -qF "does not name the release's $3" "$T/identity.err"; }; }; then
+    ok "the release's $3 is $([ -n "$4" ] && echo read || echo refused): $1"
+  else
+    bad "the release's $3 is $([ -n "$4" ] && echo read || echo refused): $1 (exit $rc, '$got')"
+  fi
+}
+BOTH="# words\n# package in.words\npackage com.example.game2\ncertificate $CERT_A\n"
+identity "one line each" "$BOTH" package com.example.game2
+identity "one line each" "$BOTH" certificate "$CERT_A"
+identity "no line" "# certificate $CERT_A\npackage com.example.game2\n" certificate ""
+identity "no line" "certificate $CERT_A\n" package ""
+identity "two lines" "${BOTH}certificate $CERT_B\n" certificate ""
+identity "one that is cut" "package com.example.game2\ncertificate ${CERT_A:0:63}\n" certificate ""
+identity "one in capitals" "package com.example.game2\ncertificate ${CERT_A^^}\n" certificate ""
+identity "a word after it" "package com.example.game2 x\ncertificate $CERT_A\n" package ""
+identity "one part alone" "package game\ncertificate $CERT_A\n" package ""
+rm -f "$T/identity.txt"
+if ! release_identity certificate "$T/identity.txt" > /dev/null 2>&1; then ok "  (nor without the file)"; else bad "  (nor without the file)"; fi
+if [ "$IDENTITY" = "$(cd "$here/../.." && pwd -P)/tools/release_identity.txt" ] && [ "$RELEASE_PACKAGE" = "$(sed -n 's/^package //p' "$IDENTITY")" ]; then
+  ok "  (build_apk.sh's package is the repository's: LoneWolfArena/tools/release_identity.txt)"
+else bad "  (build_apk.sh's package is the repository's: LoneWolfArena/tools/release_identity.txt)"; fi
+why="$(release_key_problem "$CERT_A" "$CERT_A")"
+if [ $? = 0 ] && [ -z "$why" ]; then ok "the release's own key is taken"; else bad "the release's own key is taken ('$why')"; fi
+why="$(release_key_problem "$CERT_B" "$CERT_A")"
+if [ $? != 0 ] && grep -qF "is NOT the release's" <<< "$why" && grep -qF "$CERT_A" <<< "$why" && grep -qF "$CERT_B" <<< "$why" \
+  && grep -qF "release_identity.py switch <package>" <<< "$why"; then ok "another key is refused: which one it is, which one is wanted, and the one switch to a new one"
+else bad "another key is refused: which one it is, which one is wanted, and the one switch to a new one ('$why')"; fi
 
 # The marker: a live-test build's version name ends in -LIVETEST, no other build's holds LIVETEST.
 for pair in "1.14.1-unity.2-LIVETEST 1 0" "1.14.1-unity.2 1 1" "1.14.1-LIVETEST-unity.2 1 1" "1.14.1-unity.2 0 0" \
@@ -164,9 +202,58 @@ done << 'EOF'
 1.14.1-unity.2-TESTWORLD|WOLF ARENA|0|1
 1.14.1-unity.2|WOLF WORLD TEST|0|1
 EOF
+# (.. and its kind with money: -MONEY before that end, which no other build has)
+while IFS='|' read -r name world money want; do
+  test_world_name_problem "$name" "$([ "$world" = 1 ] && echo "WOLF WORLD TEST" || echo "WOLF ARENA")" "$world" "$money" > /dev/null
+  got=$?
+  [ "$got" != 0 ] && got=1
+  if [ "$got" = "$want" ]; then ok "version name '$name' (test world $world, with money $money): $([ "$want" = 0 ] && echo taken || echo refused)"
+  else bad "version name '$name' (test world $world, with money $money): want $want, got $got"; fi
+done << 'EOF'
+1.14.1-unity.2-MONEY-TESTWORLD|1|1|0
+1.14.1-unity.2-TESTWORLD|1|0|0
+1.14.1-unity.2-TESTWORLD|1|1|1
+1.14.1-unity.2-MONEY-TESTWORLD|1|0|1
+1.14.1-TESTWORLD-MONEY|1|1|1
+1.14.1-unity.2-MONEY|0|0|1
+1.14.1-unity.2|0|0|0
+EOF
+# A RELEASE IS BUILT FROM A COMMIT and nothing else: which files of the project are in none (uncommitted: the question uwrun
+# asks for the APK's first log line), so that a build that would be refused at its end is not begun. A change beside the
+# Unity project, a file git ignores and a project git does not know say nothing.
+TREE="$T/tree"
+in_tree() { git -C "$TREE" -c user.name=stand-in -c user.email=stand-in -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"; }
+loose() {  # <what> <the lines, joined by "|">
+  local got
+  got="$(uncommitted "$TREE/game" | paste -sd'|')"
+  if [ "$got" = "$2" ]; then ok "files in no commit: $1"; else bad "files in no commit: $1 (want '$2', got '$got')"; fi
+}
+mkdir -p "$TREE/game/Assets"
+echo one > "$TREE/game/Assets/a.txt"
+echo one > "$TREE/beside.txt"
+printf '*.log\n' > "$TREE/.gitignore"
+loose "a project git does not know" ""
+git init -q "$TREE"
+loose "a repository without a commit" ""
+in_tree add -- .gitignore beside.txt game/Assets/a.txt && in_tree commit -q -m one
+loose "none" ""
+echo two > "$TREE/beside.txt"
+echo two > "$TREE/game/Assets/unity.log"
+loose "none (a change beside the project, a file git ignores)" ""
+echo two > "$TREE/game/Assets/a.txt"
+echo new > "$TREE/game/Assets/b.txt"
+loose "a change and a new file" " M game/Assets/a.txt|?? game/Assets/b.txt"
+in_tree add -- game/Assets/b.txt
+loose "a file that is added but in no commit yet" " M game/Assets/a.txt|A  game/Assets/b.txt"
+for n in 01 02 03 04 05 06 07 08 09 10 11 12; do echo new > "$TREE/game/Assets/c$n.txt"; done
+if [ "$(uncommitted "$TREE/game" | wc -l)" = 10 ]; then ok "  (the first ten of many)"; else bad "  (the first ten of many)"; fi
+ASKED='"${git[@]}" status --porcelain -- . 2> /dev/null'
+if grep -qF "$ASKED" "$here/uwrun.sh" && grep -qF "$ASKED" "$here/build_apk.sh"; then ok "  (asked as uwrun asks it: commit_of)"
+else bad "  (asked as uwrun asks it: commit_of)"; fi
+
 # (the script's own copies of them are the game's: BuildInfo.cs)
 for pair in "TestWorldPackage=$WORLD_PACKAGE" "TestWorldLabel=$WORLD_LABEL" "TestWorldBanner=$WORLD_BANNER" "TestWorldResource=$WORLD_TEXT" \
-  "TestWorldSuffix=-TESTWORLD"; do
+  "TestWorldSuffix=-TESTWORLD" "TestWorldMoneyMark=-MONEY" "TestWorldMoneyBanner=$WORLD_MONEY_BANNER"; do
   if grep -qF "const string ${pair%%=*} = \"${pair#*=}\";" "$here/../$BUILD_INFO"; then ok "BuildInfo.${pair%%=*} is '${pair#*=}'"
   else bad "BuildInfo.${pair%%=*} is '${pair#*=}'"; fi
 done
@@ -314,6 +401,25 @@ expect "  and in env.sh" 2 "UW_TEST_WORLD_FILE or WA_TEST_WORLD_FILE is set" \
 expect "a test-world build is never a fast build" 2 "WA_FAST" WA_FAST=1 -- --test-world "$T/world.txt" "$T/wt" "$WORLD_APK"
 expect "  nor one without frame pacing" 2 "WA_NO_PACING: this build always paces its frames" \
   WA_NO_PACING=1 -- --test-world "$T/world.txt" "$T/wt" "$WORLD_APK"
+# .. ITS KIND WITH MONEY: --test-money right after that file.
+MONEY_APK="$T/x-MONEY-TESTWORLD.apk"
+expect "--test-money after the file goes on to the build's tools" 1 "set ANDROID_BUILD_TOOLS in env.sh" \
+  -- --test-world "$T/world.txt" --test-money "$T/wt" "$MONEY_APK"
+expect "--test-money alone is refused" 2 "only a test-world build has a kind with money" -- --test-money "$T/wt" "$MONEY_APK"
+expect "  and before --test-world" 2 "only a test-world build has a kind with money" -- --test-money --test-world "$T/world.txt" "$T/wt" "$MONEY_APK"
+expect "  and with a release" 2 "only a test-world build has a kind with money" -- --release --version-code 33 --version-name 1.15.0 --test-money "$T/wt" "$MONEY_APK"
+expect "  and with a live-test build" 2 "only a test-world build has a kind with money" -- --live-test --accounts "$A1" --test-money "$T/wt" "$T/x-LIVETEST.apk"
+expect "  and a release after it" 2 "--test-world is never a release" \
+  -- --test-world "$T/world.txt" --test-money --release --version-code 33 --version-name 1.15.0 "$T/wt" "$MONEY_APK"
+expect "its APK's file name must end in -MONEY-TESTWORLD.apk" 2 "ends in -MONEY-TESTWORLD.apk" \
+  -- --test-world "$T/world.txt" --test-money "$T/wt" "$WORLD_APK"
+expect "  which the kind without money never does" 2 "only a test-world build with money" -- --test-world "$T/world.txt" "$T/wt" "$MONEY_APK"
+expect "  nor any other build" 2 "only a test-world build with money" -- "$T/wt" "$T/x-MONEY.apk"
+for value in 1 ""; do
+  expect "the switch in the environment is refused ('$value')" 2 "WA_TEST_WORLD_WITH_MONEY is set" \
+    WA_TEST_WORLD_WITH_MONEY="$value" -- --test-world "$T/world.txt" --test-money "$T/wt" "$MONEY_APK"
+  expect "  for a test build too" 2 "WA_TEST_WORLD_WITH_MONEY is set" WA_TEST_WORLD_WITH_MONEY="$value" -- "$T/wt" "$T/x.apk"
+done
 expect "a test build's command line goes on to the build's tools as before" 1 "set ANDROID_BUILD_TOOLS in env.sh" \
   -- "$T/wt" "$T/x.apk"
 expect "the release's options still come first" 2 "is only for the release" -- --version-code 33 "$T/wt" "$T/x.apk"

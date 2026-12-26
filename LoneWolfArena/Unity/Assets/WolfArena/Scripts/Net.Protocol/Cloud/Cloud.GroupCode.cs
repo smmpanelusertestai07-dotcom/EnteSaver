@@ -132,7 +132,8 @@ namespace WolfArena.Net.Protocol
                 return "CANCEL THE SEARCH FIRST";
             if (!Connected || Key == null)
                 return "OFFLINE: JOINING A GROUP NEEDS THE INTERNET";
-            if (CodeState == "asking" || CodeState == "waiting")
+            // [C#: another code while nobody has answered this one takes its place: it may go on asking for minutes]
+            if (CodeState == "waiting" || (CodeState == "asking" && code == GV.Str(Cjoin.Get("code", ""))))
                 return "A JOIN IS ALREADY UNDER WAY";
             long now = clock.TicksMs;
             CodeTries = CodeTries.FindAll(t => now - GV.Int(t) < 60000);
@@ -144,11 +145,32 @@ namespace WolfArena.Net.Protocol
                 CodeState = "";
             }
             CodeTries.Add(now);
-            Cjoin = new GDict { { "code", code }, { "key", CodeKey(code) }, { "t", now }, { "ask_t", 0.0 } };
+            Cjoin = new GDict { { "code", code }, { "key", CodeKey(code) }, { "t", now }, { "ask_t", 0.0 }, { "long", !away.IsShut(code) } };
             CodeState = "asking";
             GroupChanged?.Invoke();
             return "";
         }
+
+        /// [C#] CANCEL while a join by code is under way: it ends without a word (it may go on for minutes: GroupAway.WAIT_MS).
+        public void CancelGroupCode()
+        {
+            if (CodeState == "in" && GV.Truthy(Grp.Get("joining")) && !InRoom())
+                GroupClose(true);
+            else if (CodeState != "asking" && CodeState != "waiting")
+                return;
+            Cjoin = new GDict();
+            CodeState = "";
+            GroupChanged?.Invoke();
+        }
+
+        /// [C#] Whether a join by code has heard nothing yet for long enough to say why (GroupAway.QUIET_MS): the keypad.
+        public bool CodeQuiet() =>
+            CodeState == "asking" && Connected && GV.Truthy(Cjoin.Get("long")) && clock.TicksMs - GV.Int(Cjoin.Get("t")) > GroupAway.QUIET_MS;
+
+        /// How long a join by code goes on after its start, or after the leader was asked. [C#: with no answer at all he may be in
+        /// another app: GroupAway.WAIT_MS, but not where nobody lets this phone in again (GroupAway.Shut).]
+        long CodePatience() =>
+            CodeState == "waiting" ? CODE_ASK_WAIT_MS + 3000 : GV.Truthy(Cjoin.Get("long")) ? GroupAway.WAIT_MS : CODE_WAIT_MS;
 
         /// cloud.gd _code_ask_msg: the joiner's "gask" as it goes out.
         internal GDict CodeAskMsg()
@@ -170,7 +192,8 @@ namespace WolfArena.Net.Protocol
         }
 
         /// cloud.gd _tick_code: every frame: the leader listens on its code's bucket while code joins can come in (JOIN BY
-        /// CODE on, not in QUICK MATCH); a join by code asks every CODE_ASK_S until answered or CODE_WAIT_MS.
+        /// CODE on, not in QUICK MATCH); a join by code asks every CODE_ASK_S until answered or CODE_WAIT_MS. [C#: while it has no
+        /// answer at all as a room's join asks, GroupAway.AskS, and as long: CodePatience.]
         internal void TickCode(double delta, long now)
         {
             string want = "";
@@ -202,10 +225,10 @@ namespace WolfArena.Net.Protocol
                 Cjoin["ask_t"] = askT;
                 if (askT <= 0.0)
                 {
-                    Cjoin["ask_t"] = CODE_ASK_S;
+                    Cjoin["ask_t"] = CodeState == "waiting" ? CODE_ASK_S : GroupAway.AskS(now - GV.Int(Cjoin.Get("t")));
                     PublishJson(CodeTopic(GV.Str(Cjoin.Get("code", ""))), CodeAskMsg());
                 }
-                if (now - GV.Int(Cjoin.Get("t", 0L)) > (CodeState == "waiting" ? CODE_ASK_WAIT_MS + 3000 : CODE_WAIT_MS))
+                if (now - GV.Int(Cjoin.Get("t")) > CodePatience())
                 {
                     // (a leader that was asked and never answered is not "no group with this code")
                     bool asked = CodeState == "waiting";
@@ -263,6 +286,7 @@ namespace WolfArena.Net.Protocol
             }
             if (!GroupHas(from))
                 GrpTable("invited")[from] = clock.TicksMs;
+            LetIn(from, pk);
             string who = d.Get("name") is string name ? game.CleanName(name) : "";
             string b = SaveTables.BundleInfoId(d.Get("bundle") is string bundle ? bundle : "default");
             if (!Peers.Has(from) && Peers.Count < MAX_PEERS)
@@ -340,6 +364,7 @@ namespace WolfArena.Net.Protocol
                 {
                     CodeState = "waiting";
                     Cjoin["t"] = clock.TicksMs;
+                    Cjoin["ask_t"] = CODE_ASK_S;     // [C#] (the leader is there: his own pace from now on, _tick_code)
                     GroupChanged?.Invoke();
                 }
                 return;

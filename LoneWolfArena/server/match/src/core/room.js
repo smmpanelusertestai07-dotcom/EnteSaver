@@ -11,17 +11,19 @@
 // socket and start() once; after a restart it makes the room with MatchRoom.restore(host, its
 // last save) instead (PERSISTENCE).
 
-import { Match, TICK_HZ, END_S, ruleFlags, pickMask, GUN_MODE } from './rules.js';
+import { Match, TICK_HZ, END_S, ruleFlags, pickMask, GUN_MODE, RESULT_REASON } from './rules.js';
 import * as C from './combat.js';
 import { MASK_SIGHT } from './world.js';
 import {
   PROTO, C as CT, S, BTN, BTN_PRESSES, BTN_KNOWN, KICK, ERR, PHASE, EV, NONE, NO_SEQ,
-  MAX_CLIENT_BYTES, MAX_HELLO_BYTES, ProtoError, encodeServer, decodeClient, q,
+  MAX_CLIENT_BYTES, MAX_HELLO_BYTES, ProtoError, encodeServer, decodeClient, q, SHOP_FLAG,
 } from './codec.js';
 import { NUMBERS_V, WEAPON_IDS } from './gen/weapons.js';
 import { SnapshotWriter, meOf, otherOf } from './snapshot.js';
 import { Measures } from './measures.js';
 import { NET, KIND, isPaidRoom, capOf, tripOf } from './netcheck.js';
+import { BayMatch, isBay } from './bay/match.js';
+import * as BAY from './bay/told.js';
 
 export const LIMITS = {
   HELLO_MS: 5000,           // HELLO within 5 s of opening the socket (NO_HELLO)
@@ -160,6 +162,7 @@ class Player {
     this.wordAt = -1;            // ms: when the line it lost last said something
     this.cut = false;            // not here since every line was lost at once, and for long (_backAt)
     this.kept = false;           // not here because of the room's own standstills, one right after the other (_stoodStill)
+    this.stayed = false;         // waited in the lobby until it ran out (_whoStayed)
     this.shown = -1;             // the newest tick its phone said it was showing (INPUT's view)
     this.heard = -1;             // the tick up to which its phone surely got everything (the PINGs it answered)
     // The room stood still and its phone's clock went on: its ticks come early until it heard so (_badTick).
@@ -195,8 +198,9 @@ class Player {
 
 /**
  * config: { id (the room id), mode, map, teams, maxPlayers, numbers (NUMBERS_V), players:
- * [{slot, team, account}], rules (a custom room's, or null), deal (true: rules.js Match; else not
- * there) }. host: see the top of the file.
+ * [{slot, team, account}], rules (a custom room's, or null; {short: true}: a cup's match of teams, which
+ * has no rules of its own: _seatsOut), deal (true: rules.js Match; else not there) }. host: see the top of
+ * the file.
  */
 export class MatchRoom {
   constructor(host, config) {
@@ -207,14 +211,20 @@ export class MatchRoom {
     this.numbers = config.numbers ?? NUMBERS_V;
     this.maxPlayers = config.maxPlayers;
     this.teams = config.teams ?? 2;
-    this.match = new Match({
+    const Kind = isBay(config) ? BayMatch : Match;
+    this.match = new Kind({
       mode: config.mode, map: config.map ?? 1, teams: this.teams, maxPlayers: this.maxPlayers,
-      players: config.players.map((p) => ({ slot: p.slot, team: p.team })), rules: config.rules ?? null, deal: config.deal,
+      players: config.players.map((p) => ({ slot: p.slot, team: p.team })), rules: config.rules?.short === true ? null : config.rules ?? null, deal: config.deal,
       seed: host.seed,
     });
     this.snapEvery = this.maxPlayers <= 8 ? 2 : 3;
     this.inputBatch = this.maxPlayers <= 8 ? 2 : 4;
     this.checkEvery = this.maxPlayers <= 8 ? 1 : Math.ceil(TICK_HZ / this.snapEvery / 5);
+    // the big map's match: what its phones are told besides, and how far one sees there
+    this.sightM = this.match.bay ? BAY.SIGHT_M : LIMITS.SIGHT_M;
+    this.match.snapStep = this.snapEvery;
+    this.bay = this.match.bay ? new BAY.BayTold(this.match, this.maxPlayers, (v, t, n) => this.sees(v, t, n),
+      (slot, msg) => { if (this.players[slot].conn) this._send(this.players[slot].conn, msg); }, (slot, w) => this._push(this.players[slot], wallEvent(w))) : null;
     // THE HIDDEN NUMBERS (limits.js): the host's ROOM_LIMITS over LIMITS and MEASURE (none: the code's own)
     this.lim = { ...LIMITS, ...(host.limits?.room ?? {}) };
     this.players = [];
@@ -369,6 +379,12 @@ export class MatchRoom {
           this._flush(now);
         }
         return;
+      case CT.TAKE:
+      case CT.DROP: {
+        const m = this.match, code = !this.bay ? ERR.NOT_NOW : msg.type === CT.TAKE ? m.take(p.slot, msg.id) : m.drop(p.slot, msg.what);
+        if (code) this._send(c, { type: S.ERROR, code, about: msg.type });
+        return;
+      }
       case CT.LEAVE:
         this._kick(c, KICK.LEFT, '');
         this._leave(p, now);
@@ -519,6 +535,10 @@ export class MatchRoom {
       m.roundChanged = false;
       this._broadcast(this._roundMsg());
     }
+    if (m.shopTold !== 0) {
+      for (const p of this.slots) if (p.conn && (m.shopTold >> p.team) & 1) this._send(p.conn, this._shopMsg(p));
+      m.shopTold = 0;
+    }
     if (this.rosterChanged && wake) {
       this.rosterChanged = false;
       this._broadcast(this._rosterMsg());
@@ -631,8 +651,23 @@ export class MatchRoom {
       m.begin(this.tick);
       for (const p of this.slots) if (!p.conn) p.awaySince = now;     // the hold starts for the absent
     } else if (now - this.createdAt >= LIMITS.VOID_MS) {
+      this._whoStayed();
       m.voidMatch(this.tick);
     }
+  }
+
+  /**
+   * The lobby ran out, and the row says who waited in it (RESULTS: a cup gives him the match): whoever is here now; with nobody
+   * here any more, the last one to go. Nobody at all when it was no player's doing: the room itself went down in this lobby, or
+   * every line was lost at once and somebody did not find back for long (Player.cut).
+   */
+  _whoStayed() {
+    const all = this.slots.filter((p) => p.joined), here = all.filter((p) => p.conn && !p.left);
+    if (this.restarts || (here.length && all.some((p) => p.cut && !p.conn && !p.left))) return;
+    for (const p of here) p.stayed = true;
+    if (here.length) return;
+    const [last, before] = all.sort((a, b) => b.wordAt - a.wordAt);
+    if (last && (!before || before.left || last.left || last.wordAt - before.wordAt > LIMITS.AT_ONCE_MS)) last.stayed = true;
   }
 
   _close() {
@@ -708,7 +743,8 @@ export class MatchRoom {
     let resumed = false;
     try {
       this._players(s);
-      if (s.v === PERSIST.V && s.room === this.id && (s.restarts | 0) < PERSIST.RESTARTS && now - s.savedAt <= PERSIST.RESUME_MS) {
+      if (s.v === PERSIST.V && s.room === this.id && this.numbers === NUMBERS_V && (s.restarts | 0) < PERSIST.RESTARTS
+        && now - s.savedAt <= PERSIST.RESUME_MS) {
         this._resume(s, now);
         resumed = true;
       }
@@ -717,6 +753,7 @@ export class MatchRoom {
     }
     this.restarts = (s.restarts | 0) + 1;
     if (!resumed) {
+      this.numbers = NUMBERS_V;     // (a phone with the numbers before is told to update)
       this.zero = now - (this.tick * 1000) / TICK_HZ;
       this._tooLate();
     }
@@ -857,14 +894,16 @@ export class MatchRoom {
       type: S.WELCOME, proto: PROTO, numbers: this.numbers, you: p.slot, team: p.team, mode: m.mode,
       map: m.mapId, tickHz: TICK_HZ, snapEvery: this.snapEvery, inputBatch: this.inputBatch,
       maxPlayers: this.maxPlayers, tick: this.tick, nextSeq: p.nextSeq, rounds: m.goal,
-      ruleFlags: ruleFlags(r), hp: r.hp, speed: r.speed, jump: r.jump, gunMode: GUN_MODE[r.gun],
+      ruleFlags: ruleFlags(r), hp: r.hp, speed: r.speed, jump: r.jump, gunMode: m.counter ? GUN_MODE.counter : GUN_MODE[r.gun],
       gun: WEAPON_IDS.indexOf(r.gun_id),
     });
     this._send(c, this._rosterMsg());            // its own at once; everyone's with the next wake
     this.rosterChanged = true;
     this._send(c, this._roundMsg());
+    if (m.counter) this._send(c, this._shopMsg(p));
     this._missed(p);
     this.snap.prepare(m);
+    if (this.bay) this.bay.look(p.slot, this.tick);
     this._sendBytes(c, this._snapshotBytes(p, this.tick, true));
     if (this._ending()) this._send(c, this._resultMsg());
     this._lobby(now);
@@ -880,7 +919,8 @@ export class MatchRoom {
    */
   _missed(p) {
     p.events.length = 0;
-    for (const w of this.match.walls) if (w.on) this._push(p, wallEvent(w));
+    if (this.bay) this.bay.joined(p.slot);
+    for (const w of this.match.walls) if (w.on && (!this.bay || this.bay.wall(p.slot, w))) this._push(p, wallEvent(w));
     for (const id of this.wallsGone) this._push(p, { kind: EV.WALL_GONE, id });
     const had = p.shown - p.heard > LIMITS.DEAF ? p.heard : p.shown;
     for (const d of this.downs) if (d.at > had) this._push(p, d.e);
@@ -908,7 +948,9 @@ export class MatchRoom {
     p.ready = false;
     this.rosterChanged = true;
     this.saveTick = this.tick;
+    const lobby = this.match.phase === PHASE.LOBBY;
     this.match.leave(p.slot);
+    if (lobby && this.match.phase === PHASE.VOID) this._whoStayed();      // (the last one went: the lobby is over at once)
     if (flush) this._flush(now);
   }
 
@@ -1191,9 +1233,10 @@ export class MatchRoom {
    * and is VOID at VOID_MS when one is still out, so the room never plays a match short of a seat it
    * refused (the room's verdict is each seated player's vote: RESULTS, PAID ROOMS). With every seat
    * in at the start, no first join (no measure, no refusal) can come after it.
+   * Not in a cup's match of teams (rules.short, wa-api's src/cups.js): its result is the teams', who play with those they have there.
    */
   _seatsOut() {
-    return this._rttCap() > 0 && this.slots.some((p) => !p.left && !p.joined);
+    return this._rttCap() > 0 && this.config.rules?.short !== true && this.slots.some((p) => !p.left && !p.joined);
   }
 
   /** The cap (ms) on this room's first joins: 0 (off) unless a paid room's host gives one and its random numbers. */
@@ -1291,7 +1334,7 @@ export class MatchRoom {
   _sight(v, rig, t) {
     const b = t.m.body, vb = v.m.body;
     const dx = b.x - vb.x, dz = b.z - vb.z;
-    if (dx * dx + dz * dz + (b.y - vb.y) ** 2 > LIMITS.SIGHT_M * LIMITS.SIGHT_M) return false;
+    if (dx * dx + dz * dz + (b.y - vb.y) ** 2 > this.sightM * this.sightM) return false;
     const pose = C.POSES[t.m.stance], yaw = t.m.yaw;
     C.leanOf(t.m, _lean);                              // (a lying one lies along a slope)
     const hl = Math.hypot(dx, dz) || 1;
@@ -1354,8 +1397,8 @@ export class MatchRoom {
           let blind = null;          // for those who cannot see the fighter it met: where the map stops it
           for (const p of this.slots) {
             if (!p.conn) continue;
-            if (this.sees(p.slot, e.shooter, n)) {
-              if (e.victim < 0 || this.sees(p.slot, e.victim, n)) this._push(p, shot);
+            if (this._told(p, e.shooter, n)) {
+              if (e.victim < 0 || this._told(p, e.victim, n)) this._push(p, shot);
               else {
                 if (!blind) {
                   const end = C.shotMapEnd(m, s, e.line, _end);
@@ -1378,7 +1421,7 @@ export class MatchRoom {
           const vb = fs[e.victim].m.body;
           const known = Number.isFinite(e.sx);
           const dir = known && (e.sx !== vb.x || e.sz !== vb.z) ? q.dir8(Math.atan2(-(e.sx - vb.x), -(e.sz - vb.z))) : 0;
-          const from = e.by >= 0 && this.sees(e.victim, e.by, n) ? e.by : NONE;
+          const from = e.by >= 0 && this._told(p, e.by, n) ? e.by : NONE;
           this._push(p, { kind: EV.HURT, cause: e.cause, dir, damage: q.hp10(e.damage), zone: e.zone, from });
           break;
         }
@@ -1394,21 +1437,23 @@ export class MatchRoom {
             vx: q.vel16(e.vx), vy: q.vel16(e.vy), vz: q.vel16(e.vz),
           };
           const known = { ...base, thrower: e.thrower };
-          for (const p of this.slots) if (p.conn) this._push(p, this.sees(p.slot, e.thrower, n) ? known : base);
+          for (const p of this.slots) {
+            if (p.conn && (!this.bay || this.bay.near(p.slot, e, BAY.FRAG_M))) this._push(p, this._told(p, e.thrower, n) ? known : base);
+          }
           break;
         }
         case EV.BOOM:
-          this._all({ kind: EV.BOOM, id: e.id, x: q.pos16(e.x), y: q.pos16(e.y), z: q.pos16(e.z) });
+          this._all({ kind: EV.BOOM, id: e.id, x: q.pos16(e.x), y: q.pos16(e.y), z: q.pos16(e.z) }, (p) => this.bay.near(p.slot, e, BAY.SIGHT_M));
           break;
         case EV.WALL:
-          this._all(wallEvent(e));
+          this._all(wallEvent(e), (p) => this.bay.wall(p.slot, e));
           this.wallsGone.delete(e.id);                 // (the ids go round)
           break;
         case EV.WALL_HP:
-          this._all({ kind: EV.WALL_HP, id: e.id, hp: u16(Math.max(e.hp, 0)) });
+          this._all({ kind: EV.WALL_HP, id: e.id, hp: u16(Math.max(e.hp, 0)) }, (p) => this.bay.walls[p.slot].has(e.id));
           break;
         case EV.WALL_GONE:
-          this._all({ kind: EV.WALL_GONE, id: e.id });
+          this._all({ kind: EV.WALL_GONE, id: e.id }, (p) => this.bay.walls[p.slot].delete(e.id));
           this.wallsGone.add(e.id);
           break;
         case 'step': {
@@ -1431,8 +1476,13 @@ export class MatchRoom {
     p.events.push(e);
   }
 
-  _all(e) {
-    for (const p of this.slots) if (p.conn) this._push(p, e);
+  _all(e, near = null) {
+    for (const p of this.slots) if (p.conn && (!this.bay || !near || near(p))) this._push(p, e);
+  }
+
+  /** Whether p is told that it was this fighter: one it sees (and, on the big map, has in its snapshots). */
+  _told(p, slot, n) {
+    return this.sees(p.slot, slot, n) && (!this.bay || this.bay.room(p.slot, slot));
   }
 
   /** A DOWN or REVIVED of tick n, to everyone; kept for who is not there now (_missed), with the snapshot that takes it. */
@@ -1446,7 +1496,12 @@ export class MatchRoom {
   _snapshots(n) {
     this._interest(n);
     this.snap.prepare(this.match);
-    for (const p of this.slots) if (p.conn) this._sendBytes(p.conn, this._snapshotBytes(p, n, false));
+    for (const p of this.slots) {
+      if (!p.conn) continue;
+      if (this.bay) this.bay.look(p.slot, n);
+      this._sendBytes(p.conn, this._snapshotBytes(p, n, false));
+      if (this.bay) this.bay.tell(p.slot, n);
+    }
     for (const f of this.match.fighters) {
       if (!f) continue;
       f.fired = false;
@@ -1469,6 +1524,7 @@ export class MatchRoom {
    * takes one out twice.
    */
   _shows(p, o, n, fresh) {
+    if (this.bay) return this.bay.shows(p.slot, o.slot);
     return this.sees(p.slot, o.slot, n) || (fresh && !o.alive);
   }
 
@@ -1490,7 +1546,7 @@ export class MatchRoom {
       others.push(otherOf(o, seen));
     }
     const frags = [];
-    for (const g of m.frags) if (g.on) frags.push({ id: g.id, x: q.pos16(g.x), y: q.pos16(g.y), z: q.pos16(g.z) });
+    for (const g of m.frags) if (g.on && (!this.bay || this.bay.near(p.slot, g, BAY.FRAG_M))) frags.push({ id: g.id, x: q.pos16(g.x), y: q.pos16(g.y), z: q.pos16(g.z) });
     return {
       type: S.SNAPSHOT, tick: n, ackSeq: head.ackSeq, queue: head.queue,
       phase: m.phase, me: meOf(m, f, fresh), others: others.slice(0, 255), frags: frags.slice(0, 255), events: head.events,
@@ -1500,6 +1556,7 @@ export class MatchRoom {
   /** p's SNAPSHOT bytes, written straight from the room (this.snap prepared for this tick). */
   _snapshotBytes(p, n, fresh, head = this._snapHead(p)) {
     const m = this.match, fs = m.fighters, f = fs[p.slot], N = this.maxPlayers, sw = this.snap;
+    if (this.bay) sw.frags(m, (g) => this.bay.near(p.slot, g, BAY.FRAG_M));
     sw.begin(n, head.ackSeq, head.queue, m.phase, meOf(m, f, fresh));
     for (const o of fs) {
       if (!o || o === f || !this._shows(p, o, n, fresh)) continue;
@@ -1511,7 +1568,7 @@ export class MatchRoom {
   _roundMsg() {
     const m = this.match;
     let mask = 0;
-    if (m.phase === PHASE.PREP && m.rules.gun === 'pick') {
+    if (m.phase === PHASE.PREP && m.rules.gun === 'pick' && !m.counter) {
       if (!m.team && m.picker !== NONE && m.gun === C.NO_WEAPON) mask = pickMask(m.round, m.picks);
       else if (m.team) mask = (1 << C.PICKABLE_COUNT) - 1;
     }
@@ -1522,6 +1579,20 @@ export class MatchRoom {
       zoneFromX: q.pos16(m.zoneFrom.x), zoneFromZ: q.pos16(m.zoneFrom.z),
       zoneToX: q.pos16(m.zoneTo.x), zoneToZ: q.pos16(m.zoneTo.z),
       zoneStartR: q.zoneR16(m.zoneStartR), stage2: u16(m.stage2), fightStart: m.fightStart,
+    };
+  }
+
+  /** GUN COUNTER: the counter of p's own team, and what the round before brought p. */
+  _shopMsg(p) {
+    const k = this.match.counter, me = k.men[p.slot], F = SHOP_FLAG;
+    return {
+      type: S.SHOP, flags: k.full ? 1 : 0, gotRound: me.gotRound, gotKills: me.gotKills,
+      men: k.men.filter((x) => x && x.team === p.team).map((x) => ({
+        slot: x.slot, points: x.points, gun: x.gun, gunOld: x.gunOld, gunPaid: x.gunPaid,
+        vest: x.vest + 4 * x.vestOld, vestPaid: x.vestPaid,
+        flags: (x.helmet ? F.HELMET : 0) | (x.helmetPaid > 0 ? F.HELMET_PAID : 0) | (x.bags ? F.BAGS : 0) | (x.frag ? F.FRAG : 0)
+          | (x.kits ? F.KITS : 0) | (x.laid ? F.LAID : 0) | (x.ready ? F.READY : 0) | (x.left ? F.LEFT : 0),
+      })),
     };
   }
 
@@ -1556,9 +1627,13 @@ export class MatchRoom {
     return {
       room: this.id, mode: this.match.mode, winner: r.winner, reason: r.reason, endTick: r.tick,
       lateTicks: this.lateTicks,
+      ...(this.match.teams === 2 ? { scores: [...this.match.scores] } : {}),   // the rounds each side won (two sides only)
+      // (the lobby ran to its end in one go and nobody ever came in)
+      ...(r.reason === RESULT_REASON.VOID && !this.restarts && this.slots.every((p) => !p.joined) ? { empty: true } : {}),
       players: r.players.map((x) => {
         const p = this.players[x.slot];
-        return { ...x, account: p.account, joined: p.joined, left: p.left, counts: { ...p.counts }, measures: this.measures.of(x.slot) };
+        // (stayed: of a match that was VOID only)
+        return { ...x, account: p.account, joined: p.joined, left: p.left, ...(r.reason === RESULT_REASON.VOID ? { stayed: p.stayed } : {}), counts: { ...p.counts }, measures: this.measures.of(x.slot) };
       }),
     };
   }

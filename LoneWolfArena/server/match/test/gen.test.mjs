@@ -1,9 +1,10 @@
 // The generated tables (src/core/gen/, made by tools/match/gen_tables.py and make_match_data.gd from
-// the Godot game): what the room relies on is there and sane, so a re-run that goes wrong stops
-// here and not in a match.
+// the Godot game, and COACH SHED's list by the Unity game's own exporter): what the room relies on is
+// there and sane, so a re-run that goes wrong stops here and not in a match.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import MAP from '../src/core/gen/map_cargo.js';
+import CARGO from '../src/core/gen/map_cargo.js';
+import COACH from '../src/core/gen/map_coach.js';
 import HIT from '../src/core/gen/hit_shapes.js';
 import {
   ARENA, ARMOUR, FIGHTER, GRENADE, KIT, NUMBERS_V, PLAYER, ROOM, ROUND, SHIELD, TEAM, WEAPONS, WEAPON_IDS,
@@ -24,7 +25,7 @@ test('weapons: one row per id in the protocol\'s order, every number the room re
   for (const w of WEAPONS) {
     for (const f of ['damage', 'min_damage', 'falloff_start', 'range', 'head_mult', 'head_far_mult', 'limb_mult',
       'pen', 'interval', 'mag', 'reserve', 'reload', 'pellets', 'spread_hip', 'spread_ads', 'spread_move',
-      'spread_air', 'spread_per_shot', 'spread_max', 'spread_recover', 'recoil_v', 'recoil_h', 'recoil_ramp',
+      'spread_air', 'spread_per_shot', 'spread_max', 'spread_free', 'spread_recover', 'recoil_v', 'recoil_h', 'recoil_ramp',
       'fire_move', 'equip', 'assist']) {
       assert.equal(typeof w[f], 'number', `${w.id}.${f}`);
       const noAmmo = w.melee && (f === 'mag' || f === 'reserve');
@@ -62,21 +63,29 @@ test('the fighter, camera, kit and round numbers are all there', () => {
   assert.ok(ROOM.HP.includes(ROOM.DEFAULTS.hp));
 });
 
-test('CARGO CAGE: boxes with unit, square, right-handed axes and two spawn barriers', () => {
-  assert.equal(MAP.barriers.length, 2);
-  assert.ok(MAP.boxes.length > 50);
-  for (const b of [...MAP.boxes, ...MAP.barriers]) {
-    assert.equal(b.c.length, 3);
-    for (const h of b.h) assert.ok(h > 0);
-    for (const a of [b.ax, b.ay, b.az]) assert.ok(Math.abs(Math.hypot(...a) - 1) < 1e-6);
-    assert.ok(Math.abs(dot(b.ax, b.ay)) < 1e-6 && Math.abs(dot(b.ay, b.az)) < 1e-6 && Math.abs(dot(b.az, b.ax)) < 1e-6);
-    const z = cross(b.ax, b.ay);
-    assert.ok(Math.abs(dot(z, b.az) - 1) < 1e-6);
-  }
-  assert.equal(MAP.map_rect.length, 4);
-  assert.equal(MAP.spawn_a.length, 3);
-  assert.equal(MAP.spawn_b.length, 3);
-});
+for (const [name, map] of [['CARGO CAGE', CARGO], ['COACH SHED', COACH]]) {
+  test(`${name}: boxes with unit, square, right-handed axes and two spawn barriers`, () => {
+    assert.equal(map.map_name, name);
+    assert.equal(map.barriers.length, 2);
+    assert.ok(map.boxes.length > 50);
+    for (const b of [...map.boxes, ...map.barriers]) {
+      assert.equal(b.c.length, 3);
+      for (const h of b.h) assert.ok(h > 0);
+      for (const a of [b.ax, b.ay, b.az]) assert.ok(Math.abs(Math.hypot(...a) - 1) < 1e-6);
+      assert.ok(Math.abs(dot(b.ax, b.ay)) < 1e-6 && Math.abs(dot(b.ay, b.az)) < 1e-6 && Math.abs(dot(b.az, b.ax)) < 1e-6);
+      const z = cross(b.ax, b.ay);
+      assert.ok(Math.abs(dot(z, b.az) - 1) < 1e-6);
+    }
+    assert.equal(map.map_rect.length, 4);
+    assert.equal(map.spawn_a.length, 3);
+    assert.equal(map.spawn_b.length, 3);
+    // what a round's last circle reads (rules.js)
+    assert.ok(map.constants.HX > 10 && map.constants.HZ > 10);
+    assert.equal(map.zone_center.length, 3);
+    assert.ok(map.obstacles.length > 10);
+    for (const o of map.obstacles) assert.ok(o.length === 4 && o[2] > 0 && o[3] > 0);
+  });
+}
 
 test('hit zones: the three stances, a head on each, every shape a head, body or limb', () => {
   assert.deepEqual(Object.keys(HIT.stances), ['STAND', 'CROUCH', 'PRONE']);
@@ -92,4 +101,23 @@ test('hit zones: the three stances, a head on each, every shape a head, body or 
   }
   const heads = ['STAND', 'CROUCH', 'PRONE'].map((k) => HIT.stances[k].head[1]);
   assert.ok(heads[0] > heads[1] && heads[1] > heads[2], 'the head drops with the stance');
+});
+
+test('a crouching man kneels: all of him from the hips up is low, his legs reach his feet', () => {
+  const s = HIT.stances.CROUCH, up = HIT.stances.STAND, of = (key, from = s) => from.shapes.find((h) => h.key === key);
+  const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const top = s.head[1] + of('head').r, standing = up.head[1] + of('head').r;
+  assert.ok(top / standing > 0.64 && top / standing < 0.69, `his head's top ${top.toFixed(3)} m, two thirds of standing`);
+  assert.ok(Math.abs(of('hips').a[1] - 0.365) < 0.002, 'the hips');
+  for (const side of ['l', 'r']) {
+    const thigh = of(`thigh_${side}`), calf = of(`calf_${side}`), foot = of(`foot_${side}`);
+    assert.ok(far(thigh.a, of('hips')[side === 'l' ? 'a' : 'b']) < 0.001 && far(thigh.b, calf.a) < 0.001 && far(calf.b, foot.a) < 0.001,
+      `the ${side} leg hangs together`);
+    for (const bone of [thigh, calf]) {
+      const same = of(bone.key, up);
+      assert.ok(Math.abs(far(bone.a, bone.b) - far(same.a, same.b)) < 0.001, `${bone.key} is as long as standing`);
+    }
+    assert.ok(calf.a[1] > calf.r, `the ${side} knee is over the floor`);
+  }
+  assert.ok(s.eye_height > top - 0.1, 'the eye stays: he looks over what he looked over');
 });

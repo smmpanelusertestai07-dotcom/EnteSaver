@@ -26,10 +26,12 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(LobbyChatRules.TICKER_TRIM, Is.EqualTo(66f), "ticker.size.x = CHAT_W - 66");
             Assert.That(LobbyChatRules.REFRESH_S, Is.EqualTo(0.5), "_chat_t = 0.5");
             Assert.That(LobbyChatRules.FIRST_WORDS, Is.EqualTo(40));
-            Assert.That(LobbyChatRules.NO_FRIEND, Is.EqualTo("[FRIENDS] TAP TO CHAT WITH A FRIEND"));
+            Assert.That(LobbyChatRules.NO_FRIEND, Is.EqualTo("BRING A FRIEND"));
             Assert.That((LobbyChatRules.ADD_LEFT, LobbyChatRules.ADD_TOP, LobbyChatRules.ADD_RIGHT, LobbyChatRules.ADD_BOTTOM),
-                Is.EqualTo((-84f, -10f, -14f, 60f)), "PRESET_CENTER_RIGHT, offsets -84 / -10 / -14 / 60");
-            Assert.That((LobbyChatRules.ADD_ICON_Y, LobbyChatRules.ADD_ICON, LobbyChatRules.ADD_CAPTION_Y), Is.EqualTo((22f, 36f, 60f)));
+                Is.EqualTo((-80f, -60f, 0f, 30f)), "not Godot's -84 / -10 / -14 / 60: the upper half of the dock at the right edge");
+            Assert.That((LobbyChatRules.DOCK_W, LobbyChatRules.DOCK_TOP, LobbyChatRules.DOCK_HALF), Is.EqualTo((80f, -60f, 90f)));
+            Assert.That((LobbyChatRules.FACES, LobbyChatRules.FACE, LobbyChatRules.FACE_STEP), Is.EqualTo((3, 54f, 62f)));
+            Assert.That((LobbyChatRules.ADD_ICON_Y, LobbyChatRules.ADD_ICON, LobbyChatRules.ADD_CAPTION_Y), Is.EqualTo((33f, 36f, 74f)));
             Assert.That((LobbyChatRules.ADD_CAPTION, LobbyChatRules.ADD_CAPTION_SIZE, LobbyChatRules.ADD_CAPTION_OUTLINE),
                 Is.EqualTo(("ADD", 18, 4)));
         }
@@ -62,10 +64,15 @@ namespace WolfArena.Core.Rules.Tests
         [Test]
         public void TheTickersLines()
         {
-            Assert.That(LobbyChatRules.FriendLine("ANN", "SEE YOU AT NINE"), Is.EqualTo("[FRIEND] ANN: SEE YOU AT NINE"));
-            Assert.That(LobbyChatRules.GroupInvite("TEAM"), Is.EqualTo("[TEAM] TAP TO CHAT WITH YOUR TEAM"));
-            Assert.That(LobbyChatRules.GroupInvite("ROOM"), Is.EqualTo("[ROOM] TAP TO CHAT WITH YOUR ROOM"));
-            Assert.That(LobbyChatRules.GroupLine("TEAM", "BOB", "go go"), Is.EqualTo("[TEAM] BOB: go go"));
+            Assert.That(LobbyChatRules.FriendLine(false, "SEE YOU AT NINE"), Is.EqualTo("SEE YOU AT NINE"), "(his name stands before it)");
+            Assert.That(LobbyChatRules.FriendLine(true, "SEE YOU AT NINE"), Is.EqualTo("YOU: SEE YOU AT NINE"));
+            Assert.That(LobbyChatRules.GroupInvite("TEAM"), Is.EqualTo("TAP TO CHAT WITH YOUR TEAM"));
+            Assert.That(LobbyChatRules.GroupInvite("ROOM"), Is.EqualTo("TAP TO CHAT WITH YOUR ROOM"));
+            Assert.That(LobbyChatRules.GroupLine("BOB", "go go"), Is.EqualTo("BOB: go go"));
+            Assert.That(LobbyChatRules.SlideX(0.0, 400f), Is.EqualTo(400f), "a new line comes from the right ...");
+            Assert.That(LobbyChatRules.SlideX(LobbyChatRules.SLIDE_S * 0.5, 400f), Is.EqualTo(50f), "... most of the way at once ...");
+            Assert.That(LobbyChatRules.SlideX(LobbyChatRules.SLIDE_S, 400f), Is.Zero, "... and stands after a quarter of a second");
+            Assert.That(LobbyChatRules.SlideX(9.0, 400f), Is.Zero);
             Assert.That(LobbyChatRules.Badge(0), Is.EqualTo(0L));
             Assert.That(LobbyChatRules.Badge(3), Is.EqualTo(3L));
             Assert.That(LobbyChatRules.Badge(9), Is.EqualTo(9L));

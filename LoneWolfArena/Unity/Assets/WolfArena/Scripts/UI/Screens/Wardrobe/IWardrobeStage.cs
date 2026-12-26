@@ -24,12 +24,36 @@ namespace WolfArena.UI
         /// <summary>model.play_victory(clip).</summary>
         void PlayVictory(string clip);
 
+        /// <summary>Not in the Godot game: he makes emote `emote` (Core.Rules' Emotes) once, or till it is ended; Emotes.None ends
+        /// the one he makes. False: he cannot.</summary>
+        bool PlayEmote(int emote) => false;
+
         /// <summary>model.anim.play(clip, blend) when the model has the clip (anim.has_animation); false when it has
         /// not.</summary>
         bool PlayClip(string clip, double blend);
 
+        /// <summary>He stands tall and still, within `blend` s. From now on nothing moves him but WARDROBE: the lobby's own
+        /// gestures and looks round wait until PlayLobby.</summary>
+        void Stand(double blend);
+
+        /// <summary>He plays a clip once, within `blend` s, and holds its end until Stand; nothing of the lobby's as in Stand.</summary>
+        void Act(string clip, double blend);
+
+        /// <summary>EQUIP took what he shows: he nods once, and the plate under him gets brighter for a moment.</summary>
+        void Confirm() { }
+
+        /// <summary>He looks down at what he wears, within `blend` s, until Stand; nothing of the lobby's as in Stand.</summary>
+        void LookAtHimself(double blend);
+
+        /// <summary>One frame of WARDROBE, `delta` s long.</summary>
+        void Step(double delta);
+
         /// <summary>lobby._move_camera to the wardrobe's view (_ward_view) when `wardrobe`, else to the main view
         /// (_main_view), over the next 0.45 s.</summary>
         void MoveCamera(bool wardrobe);
+
+        /// <summary>From WARDROBE's view the camera comes to his head and chest when `closer`, else it goes back to the whole of him,
+        /// over the same time.</summary>
+        void MoveCloser(bool closer);
     }
 }

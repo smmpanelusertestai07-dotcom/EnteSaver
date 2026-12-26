@@ -52,9 +52,9 @@ namespace WolfArena.Server.Tests
             P("Net/StatusProbe.cs", Request, 1, "if (!ServerConfig.MayOpen(url))",
                 "the debug overlay's GET /v1/status, to ServerApi.BaseUrl"),
             P("Net/Transport/UnityWebSocketPeer.cs", Socket, 4, "if (!ServerConfig.MayOpen(url))",
-                "every WebSocket (NetFactory.NewWebSocket): the relay's link and the match's; and a refused request asked once more for "
-                + "its status (StatusAsync: a socket, its stream, its TLS), of the same url in the same link"),
-            P("Net/Transport/UnityWebSocketPeer.cs", LookUp, 1, "if (!ServerConfig.MayOpen(url))", "that second request's host: the url's own"),
+                "every WebSocket (NetFactory.NewWebSocket): the relay's link and the match's, opened by hand (a socket, its stream, its TLS) "
+                + "or, where that cannot be, by ClientWebSocket: to the url asked for alone"),
+            P("Net/Transport/UnityWebSocketPeer.cs", LookUp, 1, "if (!ServerConfig.MayOpen(url))", "that link's host: the url's own"),
             P("Net/Transport/UnityUdpPeer.cs", LookUp, 1, "ServerConfig.MayLookUp ? Dns.GetHostAddresses(host)",
                 "the raw sockets' one look-up of a name (UnityTcpPeer's too)"),
             P("Net/Transport/UnityUdpPeer.cs", Socket, 1, "this(LookUp)",
@@ -85,6 +85,7 @@ namespace WolfArena.Server.Tests
             P("Net/Transport/UnityWebSocketPeer.cs", Address, 4, "", "two schemes read"),
             P("Net.Protocol/Match/MatchSocket.cs", Address, 2, "", "two schemes read"),
             P("UI/Screens/Lobby/LobbyWallets.cs", Address, 1, "", "the update link's scheme read"),
+            P("UI/Screens/Coins/CoinsPage.cs", Address, 1, "phone.OpenUrl(SellerUrl)", "SELLER AND REFUNDS: the game's own website, opened by IPlatform.OpenUrl alone, which asks"),
         };
 
         static string Line(string file, string kind, int count) =>

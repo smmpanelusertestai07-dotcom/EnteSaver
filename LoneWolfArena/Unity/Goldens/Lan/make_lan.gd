@@ -47,7 +47,7 @@ extends SceneTree
 ## autoloads exist, and the game's code names them. Exit code: 0 written; 1 a Godot result failed this script's own
 ## checks; 2 usage.
 
-const MAIN := "a404eb58"
+const MAIN := "ead26469"
 const SOURCES := ["scripts/lan.gd", "scripts/cloud.gd", "autoload/game.gd", "scripts/character_model.gd",
 	"scripts/lobby_lan.gd", "tests/lan_unit_check.gd"]
 const TEST_KEY := "TEST KEY FOR GOLDENS ONLY\n"

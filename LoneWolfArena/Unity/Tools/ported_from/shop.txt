@@ -1,0 +1,18 @@
+# GUN COUNTER (Core.Rules/Shop, Game/Arena/Arena.Shop.cs, UI.Hud/HudShop.cs, Game/Online/OnlineArenaView.Shop.cs)
+NEW IN UNITY, no Godot source: four against four, first to 4, with a counter before every round. The match server's twin is
+server/match/src/core/shop.js; both are held together by Goldens/Shop/gun_counter.json (server/match/test/make_shop_golden.mjs).
+Its POINTS are a match's own: they begin with it, end with it, and nothing outside a match knows them.
+  THE COUNTER   12 s in the prep's place (TEAM_PREP_S 10 elsewhere); everybody READY: the fight 3 s later
+  POINTS        500 at the start; a round won 2,000; lost 1,900, +300 for each loss in a row, 2,800 at the most; a kill 200;
+                9,000 at the most; the last round (3 : 3) 9,000 for everybody
+  GUNS          BRUTE .50 500, M1917 700, MP40 1,100, BIZON 1,400, M1887 1,300, M1014 1,300, M4A1 1,800, AK47 2,000,
+                GROZA 2,300, SKS 2,200, KAR98K 2,400, FALCON SR 2,600; a class's price for a gun that comes later (ShopRules)
+  ARMOUR        light vest 600 (stops 0.20), full vest 1,200 (0.35, everybody's elsewhere), helmet 500 (0.45, everybody's
+                elsewhere); without one nothing is stopped
+  THINGS        sand bags 300 (2), grenade 400 (1), med kits 200 (2); in a fight none that were not bought
+  KEPT          who is not out when a round ends keeps gun, vest and helmet; things last one round
+The numbers come from server/match/load/shop_tune.mjs (2,000 matches of equal teams that save, spend half or spend all): who
+loses round 1 wins 37 to 38 of 100 matches (34.4 were the counter without weight), 14 to 16 of 100 end 4 : 0.
+In a custom room it is the rule `gun` "counter" (RoomRules.COUNTER), offered in a free room of 4 VS 4 (RoomDraft.GunChoices).
+Tests: ShopGoldenTests, ArenaShopTests, HudShopTests, OnlineShopTests, RoomCounterTests, TeamArenaSceneTests
+(AMatchWithACounterOpensItsPageAndGoesOnToTheFight); match/test/shop.test.mjs, shop_room.test.mjs.

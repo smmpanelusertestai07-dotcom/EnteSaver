@@ -84,7 +84,7 @@ namespace WolfArena.Server.Tests
             GDict back = restore.TakeCopy();
             if (back.Count > 0)
             {
-                restore.Apply(back, game.Profile, !GV.Truthy(game.Profile.Get("guest_ok", false)));
+                restore.Apply(back, game.Profile, !GV.Truthy(game.Profile.Get("guest_ok", false)) || GameState.PlayedMore(back, game.Profile));
                 game.SaveProfile();
             }
             restore.Settled(MyId, back);
@@ -198,7 +198,7 @@ namespace WolfArena.Server.Tests
             files.Put(KEY_PATH, key);
             if (back.Count > 0)
             {
-                Restore.Apply(back, game.Profile, !GV.Truthy(game.Profile.Get("guest_ok", false)));
+                Restore.Apply(back, game.Profile, !GV.Truthy(game.Profile.Get("guest_ok", false)) || GameState.PlayedMore(back, game.Profile));
                 game.SaveProfile();
             }
             Restore.Settled(MyId, back);

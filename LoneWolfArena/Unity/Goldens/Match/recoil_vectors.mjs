@@ -101,6 +101,6 @@ const out = {
   what: 'the recoil the room adds to a phone\'s aim, from the phone\'s own input ticks (design RECOIL)',
   made: 'node LoneWolfArena/Unity/Goldens/Match/recoil_vectors.mjs (server/match: test/room_harness.mjs, src/core/rules.js, combat.js)',
   me_fields: ME_FIELDS,
-  runs: [run('ak', 31, 40), run('pistol', 32, 30), run('sg', 33, 30), run('sniper', 34, 40)],
+  runs: [run('groza', 31, 40), run('m1917', 32, 40), run('sg', 33, 40), run('sniper', 34, 40)],
 };
 process.stdout.write(JSON.stringify(out).replace(/\],\[/g, '],\n[') + '\n');

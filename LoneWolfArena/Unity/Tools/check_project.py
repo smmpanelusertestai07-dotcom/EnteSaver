@@ -87,7 +87,12 @@
 - THE TEST-WORLD BUILD (test_world_switch_problems): the same for its define WA_TEST_WORLD (BuildInfo.TestWorldDefine,
   Dotnet/WolfArena.TestWorldBuild.Tests, Tools/build_apk.sh --test-world), which has two switches, one for each side that
   never sees the other: ServerConfig.TestWorld and RelayConfig.TestWorld; and the text with its world's address
-  (TestWorldAddress.*, BuildInfo.TestWorldResource: a secret) is never anywhere under Assets.
+  (TestWorldAddress.*, BuildInfo.TestWorldResource: a secret) is never anywhere under Assets. Its second kind, with money
+  (test_money_switch_problems): the same for the define beside it, WA_TEST_WORLD_MONEY (BuildInfo.TestWorldMoneyDefine,
+  ServerConfig.TestWorldMoney, Dotnet/WolfArena.TestWorldMoneyBuild.Tests, which alone sets both), and TestWorldBuild.cs
+  refuses to compile with it alone.
+- THE NAME OF THE GRIEVANCE OFFICER (officers_name_problems): a person's, and the repository is public. The text with it
+  (LegalOfficer.*, Login.OFFICER_RESOURCE), which a release alone carries, is never anywhere under Assets.
 - Packages: only from Unity (built in, or the registry https://packages.unity.com): no scopedRegistries,
   every manifest dependency a plain version (no git URL, file: path or tarball), every packages-lock.json
   entry built in or from that registry; no Unity service, analytics, cloud or AI package at any depth
@@ -488,11 +493,24 @@ TEST_WORLD_BUILD = OneBuild(
     "the test world's address is a secret and never in the project (the release mode writes it for the one test-world build "
     "and takes it away after)", "the one test-world build")
 
+# ITS SECOND KIND, WITH MONEY (Tools/build_apk.sh --test-world <file> --test-money): the same build with one define more, never
+# without the first: ServerConfig.TestWorldMoney, and TestWorldBuild.cs stops the compiler where it stands alone.
+TEST_MONEY_DEFINE = "WA_TEST_WORLD_MONEY"
+TEST_MONEY_TESTS = os.path.join("Dotnet", "WolfArena.TestWorldMoneyBuild.Tests", "WolfArena.TestWorldMoneyBuild.Tests.csproj")
+TEST_WORLD_RULES = os.path.join("Assets", "WolfArena", "Scripts", "Server", "TestWorldBuild.cs")
+TEST_MONEY_BUILD = OneBuild(
+    TEST_MONEY_DEFINE, "TestWorldMoneyDefine",
+    ((SERVER_CONFIG, "ServerConfig", "TestWorldMoney", "only the test-world build with money makes the money's calls to its world: "
+      "TestWorldBuild, ReleaseMode"),),
+    "ServerConfig reads", TEST_MONEY_TESTS, "the own tests of the test-world build with money", TEST_WORLD_ADDRESS,
+    TEST_WORLD_BUILD.asset_what, "the one test-world build with money")
+NEVER_ALONE = re.compile(r"^#if %s && !%s[ \t]*\n#error [^\n]+\n#endif[ \t]*$" % (TEST_MONEY_DEFINE, TEST_WORLD_DEFINE), re.M)
 
-def one_build_problems(root, build):
+
+def one_build_problems(root, build, also=()):
     """The build's define is what its switches read, and set by nothing in the project (the release mode alone sets it, for
     the one build): the same places release_switch_problems looks at for the live-writes define. Nor is the text the build
-    carries in the project."""
+    carries in the project. `also`: the dotnet projects of a build that has this define too."""
     out = []
     named = re.compile(r"\b%s\b" % build.define)
 
@@ -551,7 +569,7 @@ def one_build_problems(root, build):
         for name in sorted(files):
             path = os.path.join(base, name)
             shown = os.path.relpath(path, root)
-            if name.endswith((".csproj", ".props", ".targets", ".rsp")) and shown != build.tests:
+            if name.endswith((".csproj", ".props", ".targets", ".rsp")) and shown != build.tests and shown not in also:
                 with open(path, encoding="utf-8-sig", errors="replace") as f:
                     if named.search(f.read()):
                         out.append("%s: sets %s (only %s does: %s)" % (shown, build.define, build.tests, build.tests_what))
@@ -567,7 +585,30 @@ def live_test_switch_problems(root):
 
 def test_world_switch_problems(root):
     """The test-world build's define, its two switches (the server's and the relay's) and its world's address."""
-    return one_build_problems(root, TEST_WORLD_BUILD)
+    return one_build_problems(root, TEST_WORLD_BUILD, (TEST_MONEY_TESTS,))
+
+
+def test_money_switch_problems(root):
+    """The define of the test-world build with money: its switch, and that it never stands without the test world's."""
+    out = [p for p in one_build_problems(root, TEST_MONEY_BUILD) if TEST_WORLD_BUILD.asset_what not in p]   # (said once: above)
+    rules = os.path.join(root, TEST_WORLD_RULES)
+    if os.path.isfile(rules):
+        with open(rules, encoding="utf-8-sig", errors="replace") as f:
+            if NEVER_ALONE.search(f.read()) is None:
+                out.append("%s: no `#if %s && !%s` / `#error ...` / `#endif` (the money define never stands alone)"
+                           % (TEST_WORLD_RULES, TEST_MONEY_DEFINE, TEST_WORLD_DEFINE))
+    return out
+
+
+LEGAL_OFFICER = "LegalOfficer"   # Login.OFFICER_RESOURCE: the grievance officer's name, which a release carries (ReleaseMode)
+
+
+def officers_name_problems(root):
+    """The text with the grievance officer's name is in no folder of the project: the release mode writes it for one release."""
+    return ["%s: the grievance officer's name is a person's and never in the project (the release mode writes it for a release "
+            "and takes it away after)" % os.path.relpath(os.path.join(base, name), root)
+            for base, dirs, files in walk(os.path.join(root, "Assets")) for name in sorted(files)
+            if name.split(".", 1)[0] == LEGAL_OFFICER]
 
 
 def shipped_versions(text, field):
@@ -1352,7 +1393,7 @@ def main():
     for line in release_keys_problems(ROOT):
         problem(line)
     for check in (json_types_problems, manifest_value_problems, url_problems, hardening_problems, release_switch_problems,
-                  live_test_switch_problems, test_world_switch_problems):
+                  live_test_switch_problems, test_world_switch_problems, test_money_switch_problems, officers_name_problems):
         for line in check(ROOT):
             problem(line)
     for line in godot_version_problems(ROOT) + release_table_problems(ROOT) + port_map_problems(ROOT):

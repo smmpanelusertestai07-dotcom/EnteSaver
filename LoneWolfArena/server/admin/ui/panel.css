@@ -2427,7 +2427,8 @@ ul.adds li {
   border-top: 0;
 }
 
-.entry .meta {
+.entry .meta,
+.entry .btns {
   grid-column: 1 / -1;
 }
 

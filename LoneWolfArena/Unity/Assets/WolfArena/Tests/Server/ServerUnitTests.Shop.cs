@@ -125,7 +125,7 @@ namespace WolfArena.Server.Tests
             Assert.That(http.Sent.Count == 1 && PathOf(http.Sent[0]) == "/v1/buy/" + OID_B && api.Checking && done.Count == 0, Is.True,
                 "orders: the newest one asked at once");
             api.CheckOrders(n => done.Add(-1));
-            Assert.That(http.Sent.Count == 1 && done.Count == 0, Is.True, "orders: one run at a time (a second check asks nothing, and never says done)");
+            Assert.That(http.Sent.Count == 1 && done.Count == 0, Is.True, "orders: one run at a time (a second check asks nothing, and hears the end of the one that runs)");
             api.Process(ServerApi.CHECK_GAP_S / 2.0);    // frame 1, a long one ..
             http.Release();                              // .. its answer came: CHECK_GAP_S from frame 1's end on
             const double frame = ServerApi.CHECK_GAP_S / 4.0;
@@ -136,15 +136,17 @@ namespace WolfArena.Server.Tests
             Assert.That(http.Sent.Count == 2 && PathOf(http.Sent[1]) == "/v1/buy/" + OID_A, Is.True,
                 "orders: CHECK_GAP_S from the answer's frame on (all of its time counted), the next one");
             http.Release();
-            Assert.That(string.Join(",", done) == "0" && !api.Checking && api.OpenOrders().Count == 1 && GV.Str(((GDict)api.OpenOrders()[0])["oid"]) == OID_B, Is.True,
-                "orders: after the last one done(0); the expired one finished, the pending one still open");
+            // (an expired order stays open for its day: the bank may still confirm its payment; and a page opened meanwhile, whose
+            // words wait for the answer, is told as well)
+            Assert.That(string.Join(",", done) == "0,-1" && !api.Checking && api.OpenOrders().Count == 2, Is.True,
+                "orders: after the last one done(0), each caller's; the expired one and the pending one still open");
             for (int i = 0; i < 12; i++)
                 api.Process(frame);
             Assert.That(http.Sent.Count, Is.EqualTo(2), "orders: nothing more asked");
         }
 
         /// buy_state keeps a finished order so itself (CHECK LAST PAYMENT on the COINS page asks one order, not through
-        /// check_orders): failed or expired, it is not asked again; pending, or a state the game does not know, leaves
+        /// check_orders): failed, it is not asked again; expired, pending, or a state the game does not know, leaves
         /// it open.
         [Test]
         public void BuyStateKeepsAFinishedOrderSo()
@@ -168,7 +170,68 @@ namespace WolfArena.Server.Tests
                 && GV.Str(api.LastOrder()["state"]) == "failed", Is.True, "buy state: failed: kept so, not asked again");
             http.Answer(200, Dict("ok", true, "state", "expired"));
             api.BuyState(OID_A, States(states));
-            Assert.That(api.OpenOrders().Count == 0 && api.KeptOrders().Count == 2, Is.True, "buy state: expired: kept so (both finished, both still listed)");
+            Assert.That(api.OpenOrders().Count == 1 && api.KeptOrders().Count == 2, Is.True,
+                "buy state: expired: still open for its day (a late payment is added within a day)");
+            api.DropOrder();
+        }
+
+        /// An order whose QR ran out is asked about again; paid late, its coins are announced once.
+        [Test]
+        public void ALatePaymentOfAnExpiredOrderIsAnnounced()
+        {
+            using var env = new ServerUrlEnv(TestServer);
+            ServerApi api = Api();
+            api.OrderPath = ORDER_TEST;
+            api.KeepOrder(Dict("oid", OID_A, "coins", 100L, "inr", "100.00", "pack", "p100"));
+            var added = new List<long>();
+            api.CoinsAdded += added.Add;
+            http.Answer(200, Dict("ok", true, "state", "expired"));
+            api.BuyState(OID_A, States(new List<string>()));
+            http.Answer(200, Dict("ok", true, "state", "expired"));
+            api.CheckOrders();
+            Assert.That(added, Is.Empty);
+            http.Answer(200, Dict("ok", true, "state", "paid", "coins", 100L, "balance", 100L));
+            http.Answer(200, Dict("ok", true, "coins", 100L, "ledger", List()));
+            api.CheckOrders();
+            Assert.That(added, Is.EqualTo(new[] { 100L }), "+100 COINS ADDED");
+            Assert.That(api.OpenOrders(), Is.Empty);
+            clock.UnixMs += 5;
+            api.KeepOrder(Dict("oid", OID_B, "coins", 100L, "inr", "100.00", "pack", "p100"));
+            clock.UnixMs += ServerApi.ORDERS_AGE_MS + 1;
+            Assert.That(api.OpenOrders(), Is.Empty, "a day later nobody asks any more");
+            api.DropOrder();
+        }
+
+        /// Not in Godot: the orders the server said nothing about are counted (the COINS page then says that nothing could be checked),
+        /// and a payment is told once, whoever hears of it first (its PAY page, left meanwhile, or this check).
+        [Test]
+        public void AnOrderNobodyAnsweredForIsCountedAndAPaymentIsToldOnce()
+        {
+            using var env = new ServerUrlEnv(TestServer);
+            ServerApi api = Api();
+            api.OrderPath = ORDER_TEST;
+            api.KeepOrder(Dict("oid", OID_A, "coins", 1L, "inr", "1.00", "pack", "p1"));
+            clock.UnixMs += 5;
+            api.KeepOrder(Dict("oid", OID_B, "coins", 10L, "inr", "10.00", "pack", "p10"));
+            var added = new List<long>();
+            api.CoinsAdded += added.Add;
+            long unheard = -1;
+            foreach ((int code, string err, long n) in new[] { (500, "server", 2L), (429, "slow", 2L), (404, "none", 0L) })
+            {
+                http.Answer(code, Dict("ok", false, "err", err));
+                http.Answer(code, Dict("ok", false, "err", err));
+                api.CheckOrders(_ => unheard = api.OrdersUnheard);
+                Assert.That(unheard, Is.EqualTo(n), err);
+            }
+            http.Answer(200, Dict("ok", true, "state", "pending"));
+            http.Answer(200, Dict("ok", true, "state", "paid", "coins", 1L, "balance", 201L));
+            http.Answer(200, Dict("ok", true, "coins", 201L, "ledger", List()));
+            api.TellAdded(OID_A, 1);
+            Assert.That(added, Is.EqualTo(new[] { 1L }), "the PAY page he left heard it first");
+            long paid = -1;
+            api.CheckOrders(n => paid = n);
+            Assert.That((paid, api.OrdersUnheard), Is.EqualTo((1L, 0L)));
+            Assert.That(added, Is.EqualTo(new[] { 1L }), "told once");
             api.DropOrder();
         }
 

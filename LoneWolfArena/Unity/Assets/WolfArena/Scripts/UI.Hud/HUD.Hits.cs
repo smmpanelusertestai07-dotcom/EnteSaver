@@ -7,6 +7,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Game;
 using WolfArena.Save;
 
@@ -14,26 +15,33 @@ namespace WolfArena.UI.Hud
 {
     public sealed partial class HUD
     {
-        public const double HIT_T = 0.22;              // the hit marker's life
         public const int FLOAT_MAX = 10;
-        public const double FLOAT_RUN = 0.35;          // a hit within this long of the target's last number continues its run of lanes
+        /// Ours: a hit within FLOAT_RUN s of the last one on the same man adds to its number, which grows and stays; a man has
+        /// FLOAT_MAN numbers at most (a new one takes the oldest's place), each in a lane of its own.
+        public const double FLOAT_RUN = 0.35;
+        public const int FLOAT_MAN = 3;
+        /// How much a number pops when a hit is added to it (of the 0.08 s the pop lasts; a new number's is 4).
+        public const double FLOAT_GROW = 1.5;
         public const double DIR_LIFE = 1.6;
         public const double GUN_ALERT_M = 60.0;
         public const double GUN_ALERT_S = 1.2;
         public const double STEP_SHOW = 2.2;           // s a footprint stays on the minimap
         public const double SHOT_SHOW = 2.0;           // s a shot's mark fades over on the minimap
+        public const double SHOT_BUZZ_S = 0.15;       // the buzzes of enemies' shots are at least this far apart (a burst is no hum)
         public const double STEP_BUZZ_M = 20.0;        // an enemy's step this close buzzes (Game.vibrate "footsteps")
 
         static readonly string[] Grunts = { "grunt_1", "grunt_2", "grunt_3" };
 
-        /// One damage number (FLOAT): where it hit, how much, a headshot's, its age, its target, its lane, its tick.
+        /// One damage number (FLOAT): where it stands (where its first hit was, going with the man: Off from his feet), how much
+        /// in how many hits, a headshot's, how long since its last hit (T) and since its first (Age), its target, its lane,
+        /// its last hit's tick.
         public sealed class DmgNumber
         {
-            public Vector3 Pos;
-            public double Amount, T;
+            public Vector3 Pos, Off;
+            public double Amount, T, Age;
             public bool Head;
             public IFighterView Target;
-            public int Lane;
+            public int Lane, Hits;
             public long Tick;
         }
 
@@ -76,19 +84,17 @@ namespace WolfArena.UI.Hud
         bool hitHead;
         long hitTick = -1;                 // physics frame of the last hit report (a shot reports its head and body parts)
         double ringR;                      // the crosshair ring's radius as last drawn (the marker's ticks start outside it)
-        double headIconT;
         double flash;
         double zoneHurt;
         double hurtSoundT;
         double visT;
-        double hpLag = HudPlayer.MAX_HP;
-        double hpLast = HudPlayer.MAX_HP;
-        double lagHold;
+        HealthLag hpLag;                   // to where the health line is drawn: what the last hits took stands a moment longer
         double fpsSmooth = 60.0;
         readonly System.Random rng = new System.Random();
         Action<IFighterView, float, bool, Vector3, bool> onHitLanded;
         Action<float, Vector3, bool, IFighterView> onDamaged;
         Action<int> onStanceRefused;
+        Action onWallRefused;
 
         /// Engine.get_physics_frames(): the physics tick a hit is reported on (a shot's head and body parts come in the
         /// same tick). Unity counts no ticks, so the tick of the fixed clock's time; the tests set their own.
@@ -99,19 +105,20 @@ namespace WolfArena.UI.Hud
         {
             onHitLanded ??= OnHitLanded;
             onDamaged ??= OnDamaged;
-            onStanceRefused ??= _ => NoRoom();        // (JUMP from prone or a crouch)
+            onStanceRefused ??= _ => NoRoom("jump");  // (from prone or a crouch)
+            onWallRefused ??= () => NoRoom("wall");
             try
             {
                 p.HitLanded += onHitLanded;
                 p.Damaged += onDamaged;
                 p.StanceRefused += onStanceRefused;
+                p.WallRefused += onWallRefused;
             }
             catch (NotSupportedException e)
             {
                 Debug.Log("WolfArena: the HUD goes without the player's hits for now (" + e.Message + ")");
             }
-            hpLag = player.Hp;
-            hpLast = player.Hp;
+            hpLag.Set(player.Hp);
         }
 
         void DisconnectPlayer()
@@ -123,6 +130,7 @@ namespace WolfArena.UI.Hud
                 player.Controls.HitLanded -= onHitLanded;
                 player.Controls.Damaged -= onDamaged;
                 player.Controls.StanceRefused -= onStanceRefused;
+                player.Controls.WallRefused -= onWallRefused;
             }
             catch (NotSupportedException)
             {
@@ -136,10 +144,10 @@ namespace WolfArena.UI.Hud
             long tick = PhysicsFrames();
             bool sameShot = tick == hitTick;
             hitTick = tick;
-            hitT = HIT_T;                                  // (hit_marker: on in the fixed look)
+            if (!sameShot)
+                killMarkT = 0.0;                           // (the next man is hit: his mark, no longer the last kill's)
             hitHead = headshot || (sameShot && hitHead);
-            if (headshot)
-                headIconT = 0.7;
+            hitT = HudHits.Life(hitHead ? "head" : "body");      // (hit_marker: on in the fixed look)
             if (SettingOn("damage_numbers", true))
                 AddFloatNumber(target, amount, headshot, pos, tick);
             if (!sameShot)                                 // (hit_sound: on in the fixed look)
@@ -151,47 +159,70 @@ namespace WolfArena.UI.Hud
         /// The damage numbers now, oldest first.
         public IReadOnlyList<DmgNumber> DamageNumbers => dmgNumbers;
 
-        // hud.gd _add_float_number: every hit its own number at the point it hit; a shot's parts of one kind in the same
-        // physics frame add up (a shotgun shell); the quick hits of a run on one target take the lanes in turn.
+        // Ours (hud.gd _add_float_number gave every hit a number of its own): a shot's parts and a burst's hits of one kind on
+        // one man are one number that grows; the hits of the other kind and a later run get the lanes beside it.
         void AddFloatNumber(IFighterView target, double amount, bool headshot, Vector3 pos, long tick)
         {
-            int lane = 0;
-            for (int i = dmgNumbers.Count - 1; i >= 0; i--)
+            int his = 0, oldest = -1, lanes = 0;
+            for (int i = 0; i < dmgNumbers.Count; i++)
             {
                 DmgNumber o = dmgNumbers[i];
                 if (o.Target != target)
                     continue;
-                if (o.Tick == tick && o.Head == headshot)
+                if (o.Head == headshot && (o.Tick == tick || o.T < FLOAT_RUN))
                 {
-                    o.Amount += amount;                    // (the same shot's parts: one number)
+                    if (o.Tick != tick)
+                        o.Hits++;
+                    o.Amount += amount;
+                    o.T = 0.0;
+                    o.Tick = tick;
+                    dmgNumbers.RemoveAt(i);                // (the newest again: the last to go)
+                    dmgNumbers.Add(o);
                     return;
                 }
-                if (o.T < FLOAT_RUN)
-                    lane = o.Lane + 1;
-                break;
+                if (oldest < 0)
+                    oldest = i;
+                his++;
+                lanes |= 1 << o.Lane;
             }
+            if (his >= FLOAT_MAN)
+            {
+                lanes &= ~(1 << dmgNumbers[oldest].Lane);
+                DropNumber(oldest);
+            }
+            int lane = 0;
+            while ((lanes & (1 << lane)) != 0)
+                lane++;
             DmgNumber n = freeNumbers.Count > 0 ? freeNumbers.Pop() : new DmgNumber();
             n.Pos = pos;
+            n.Off = target != null ? pos - target.Position : Vector3.zero;
             n.Amount = amount;
             n.Head = headshot;
-            n.T = 0.0;
+            n.T = n.Age = 0.0;
             n.Target = target;
             n.Lane = lane;
+            n.Hits = 1;
             n.Tick = tick;
             dmgNumbers.Add(n);
             if (dmgNumbers.Count > FLOAT_MAX)
-            {
-                freeNumbers.Push(dmgNumbers[0]);
-                dmgNumbers.RemoveAt(0);
-            }
+                DropNumber(0);
         }
 
-        /// Whether a damage number is still shown (FLOAT: younger than HudHits.FLOAT_LIFE).
+        void DropNumber(int i)
+        {
+            freeNumbers.Push(dmgNumbers[i]);
+            dmgNumbers.RemoveAt(i);
+        }
+
+        /// Whether a damage number is still shown (FLOAT: its last hit is younger than HudHits.FLOAT_LIFE).
         public static bool DmgAlive(DmgNumber n) => n.T < HudHits.FLOAT_LIFE;
 
-        /// A number's place on screen relative to the point it hit, in px: its lane and its rise.
-        public static Vector2 DmgOffset(DmgNumber n, double u) =>
-            HudHits.FloatLane(n.Lane, u) - new Vector2(0f, (float)HudHits.FloatRise(n.T, u));
+        /// A number's place on screen relative to the point it hit, in px: over it and a little to the right, its lane and its rise.
+        public static Vector2 DmgOffset(DmgNumber n, double u)
+        {
+            double up = (n.Head ? HudHits.FLOAT_UP_HEAD_U : HudHits.FLOAT_UP_U) * u + HudHits.FloatRise(n.Age, u);
+            return HudHits.FloatLane(n.Lane, u) + new Vector2((float)(HudHits.FLOAT_RIGHT_U * u), (float)-up);
+        }
 
         /// hud.gd confirm_kill: the player's own kill (a shot or a frag; online the other phone reports it as its death):
         /// the red X there, the kill's marker, the kill sound and a short buzz.
@@ -214,6 +245,7 @@ namespace WolfArena.UI.Hud
                 {
                     hurtSoundT = 0.8;
                     Play("hurt", -10.0, Range(0.95, 1.05));
+                    Vibrate(25, "damage");
                 }
                 return;
             }
@@ -262,9 +294,13 @@ namespace WolfArena.UI.Hud
         public void ShotHeard(IFighterView f)
         {
             GunAlert(f);
+            ShotBuzz(f);
             if (f == null || (seen.TryGetValue(f, out bool s) && s))
                 return;
             Vector3 p = f.Position;
+            if (arena != null && player != null && !MapWindow.Whole(Math.Max(arena.MapRect.width, arena.MapRect.height))
+                && Vector3.Distance(p, player.Position) > MapWindow.SHOT_M)
+                return;                                   // (on a big map a far shot is not on the small one)
             AddMark(shotsHeard, new GVec2(p.x, -p.z), GVec2.ZERO, 0, SHOT_SHOW, 12);
         }
 
@@ -291,6 +327,18 @@ namespace WolfArena.UI.Hud
             gunAlerts.Add(new GunAlertMark { Who = f, Pos = f.Position, Dist = dist, T = GUN_ALERT_S });
             if (gunAlerts.Count > 4)
                 gunAlerts.RemoveAt(0);
+        }
+
+        double shotBuzz;            // seconds until an enemy's shot may buzz again
+
+        /// The vibration row ENEMY GUN SHOTS (off by default): a light buzz when an enemy fires within GUN_ALERT_M, on screen or not.
+        void ShotBuzz(IFighterView f)
+        {
+            if (shotBuzz > 0.0 || !SettingOn("vibrate_enemy_shots", false) || player == null || f == null || f == player.Fighter
+                || Vector3.Distance(f.Position, player.Position) > GUN_ALERT_M)
+                return;
+            shotBuzz = SHOT_BUZZ_S;
+            Vibrate(12, "enemy_shots");
         }
 
         /// The gunshot alerts on screen now.
@@ -334,6 +382,9 @@ namespace WolfArena.UI.Hud
         /// Whether `f` was in the player's sight at the last look (10 times a second).
         public bool Seen(IFighterView f) => f != null && seen.TryGetValue(f, out bool s) && s;
 
+        /// Everybody in the match (null: there is none).
+        internal IReadOnlyList<IFighterView> Fighters => arena?.Fighters;
+
         // hud.gd _update_seen
         void UpdateSeen()
         {
@@ -374,20 +425,8 @@ namespace WolfArena.UI.Hud
         void TickHits(double delta, double real)
         {
             if (player != null)
-            {
-                double hp = player.Hp, hpMax = player.HpMax;
-                if (hp < hpLast)
-                    lagHold = 0.35;
-                hpLast = hp;
-                lagHold = Math.Max(lagHold - real, 0.0);
-                hpLag = Math.Min(hpLag, hpMax);
-                if (hpLag <= hp)
-                    hpLag = hp;
-                else if (lagHold <= 0.0)
-                    hpLag = Math.Max(hp, hpLag - hpMax * 0.6 * real);
-            }
+                hpLag.Step(player.Hp, player.HpMax, real);
             hitT = Math.Max(hitT - real, 0.0);
-            headIconT = Math.Max(headIconT - real, 0.0);
             flash = Math.Max(flash - real * 1.1, 0.0);
             zoneHurt = Math.Max(zoneHurt - real, 0.0);
             hurtSoundT = Math.Max(hurtSoundT - real, 0.0);
@@ -395,11 +434,11 @@ namespace WolfArena.UI.Hud
             {
                 DmgNumber n = dmgNumbers[i];
                 n.T += real;
+                n.Age += real;
                 if (!DmgAlive(n))
-                {
-                    freeNumbers.Push(n);
-                    dmgNumbers.RemoveAt(i);
-                }
+                    DropNumber(i);
+                else if (n.Target != null && n.Target.Alive)
+                    n.Pos = n.Target.Position + n.Off;
             }
             for (int i = dmgDirs.Count - 1; i >= 0; i--)
             {
@@ -407,6 +446,8 @@ namespace WolfArena.UI.Hud
                 if (dmgDirs[i].T <= 0.0)
                     dmgDirs.RemoveAt(i);
             }
+            if (shotBuzz > 0.0)
+                shotBuzz -= real;
             for (int i = gunAlerts.Count - 1; i >= 0; i--)
             {
                 gunAlerts[i].T -= real;

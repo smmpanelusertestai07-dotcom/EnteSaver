@@ -55,6 +55,44 @@ namespace WolfArena.Server.Tests
             Assert.That(ops[5], Is.EqualTo(ops[4]), "refused: still the one that was confirmed");
         }
 
+        /// <summary>SEND COINS (not in Godot either): as a withdrawal, a confirmed gift has one ID until the server says that it made it; the
+        /// wallets are then those of its answer.</summary>
+        [Test]
+        public void AGiftIsSentAgainWithItsOwnOpUntilItIsMade()
+        {
+            using var env = new ServerUrlEnv(TestServer);
+            ServerApi api = Api();
+            string friend = new string('b', 32), other = new string('c', 32);
+            var said = new List<string>();
+            void Give(string to, long n) => api.Gift(to, n, r => said.Add(r.Ok ? "ok" : r.Err));
+            Give(friend, 5);                              // (no answer at all)
+            http.Answer(502, "<html>bad gateway</html>");
+            Give(friend, 5);
+            http.Answer(429, Dict("ok", false, "err", "cap", "left", 3L));
+            Give(friend, 5);
+            http.Answer(200, Dict("ok", true, "coins", 15L, "win_coins", 0L, "gift", Dict("to", friend, "name", "FINN", "amount", 5L)));
+            Give(friend, 5);
+            Assert.That(said[2], Is.EqualTo("cap"));
+            Assert.That(said[3], Is.EqualTo("ok"));
+            Assert.That(api.Coins, Is.EqualTo(15), "the wallet as the answer says it");
+            Give(friend, 5);
+            Give(friend, 1);
+            Give(other, 5);
+            var sent = new List<GDict>();
+            foreach (HttpReq r in http.Sent)
+            {
+                if (FakeHttp.PathOf(r) == "/v1/gift")
+                    sent.Add(BodyOf(r));
+            }
+            var ops = sent.ConvertAll(b => GV.Str(b.Get("op", "")));
+            Assert.That(ops.Count, Is.EqualTo(7));
+            Assert.That(ops[0], Does.Match("^[A-Za-z0-9_-]{16,64}$"), "the ID as the server takes it");
+            Assert.That(ops.GetRange(0, 4), Is.All.EqualTo(ops[0]), "the same confirmed gift each time");
+            Assert.That(new HashSet<string>(ops).Count, Is.EqualTo(4), "made, or another player or amount: another gift");
+            Assert.That(sent[0].Get("to"), Is.EqualTo(friend));
+            Assert.That(sent[0].Get("amount"), Is.EqualTo(5L));
+        }
+
         /// <summary>A refusal does not say that the request whose answer was lost was never made: it stays that one until the server says it
         /// made it, also when another one was confirmed in between.</summary>
         [TestCase(503, "maintenance", "")]

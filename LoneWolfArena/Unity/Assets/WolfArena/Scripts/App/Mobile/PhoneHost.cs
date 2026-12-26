@@ -13,13 +13,13 @@
 //  - a headset in or out: the music and ambience that should play go on (Audio.RouteChanged), so do the voice chat's
 //    players of the talkers (UnityVoiceIo.RouteChanged), and a running microphone opens again on the new device
 //    (NetVoice.RestartInput, as after the focus came back);
-//  - the phone too hot: the graphics level one step down with a line for the player (Core's HeatSteps; the level as
-//    SETTINGS sets it: lane sp-fixnow's AUTO stops, as a pick in SETTINGS stops it);
+//  - the phone too hot: the graphics down to the next level that draws less on this phone, with a line for the player (Core's
+//    HeatSteps, AutoGraphics.LevelUnder; the level as SETTINGS sets it: lane sp-fixnow's AUTO stops, as a pick there stops it);
 //  - memory low, at most every 30 s (Core's MemoryTrim): what the scene that is up does not use is let go of (in a match
 //    the lobby's pictures and music; in a menu the HUD's icons, the fight's sounds and the pictures of every page that is
 //    closed again; the outfits nobody wears: UiKit.ForgetPictures, Audio.LetGo, CharacterModel.ForgetOutfits), then the
 //    unused assets swept and the garbage collected: what is on the screen stays. Never a full sweep in a fight, where it
-//    would be a hitch: it waits for the round's end, the pause menu or the next scene. A phone with 3 GB of memory or less,
+//    would be a hitch: it waits for the round's end, the pause menu or the next scene. A phone with 4 GB of memory or less,
 //    or one that was short of it once, does not wait for a warning: as a scene comes it lets go
 //    of what the one before it used, with a sweep in the new scene's first frame, and of that one's sounds a moment later.
 //    From Android 14 on a running app is not warned at all: so the phone is asked for its memory every 10 s, on another
@@ -44,6 +44,7 @@ using System.Threading;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Game;
 using WolfArena.Game.Online;
 using WolfArena.Game.World;
@@ -72,8 +73,8 @@ namespace WolfArena.App
         public const string NET_ICON = "v_online";
         public const string INFO_ICON = "v_info";
 
-        /// <summary>A phone with this much memory (MB, as the system counts it: a "3 GB" phone has some 2800) or less is short of it.</summary>
-        public const int SMALL_PHONE_MB = 3072;
+        /// <summary>A phone with this much memory (MB, as the system counts it: a "4 GB" phone has 3500 to 3900) or less is short of it.</summary>
+        public const int SMALL_PHONE_MB = PhoneHolds.MIDDLE_MB;
         /// <summary>How often a sweep that waits for a fight's end looks whether it is over (seconds).</summary>
         public const double SWEEP_CHECK_S = 0.5;
         /// <summary>How long after a scene came a phone short of memory lets go of the sounds of the one before (seconds):
@@ -111,6 +112,7 @@ namespace WolfArena.App
 
         readonly HashSet<object> holds = new HashSet<object>();
         readonly HeatSteps heat = new HeatSteps();
+        readonly HeatCap heatCap = new HeatCap();
         readonly MemoryTrim trim = new MemoryTrim();
         readonly MemoryWatch memory = new MemoryWatch();
         readonly DiskWatch disk = new DiskWatch();
@@ -339,6 +341,8 @@ namespace WolfArena.App
         public void EnterScene(string name)
         {
             SceneName = name ?? "";
+            if (!DebugOverlay.IsMatchScene(SceneName))
+                MatchLeft();
             UiKit.NewScene();
             CoinsFrame.For(null);         // (the COINS page's frame is the last lobby's: it would keep that whole lobby in memory)
             int mb = MemoryMb();
@@ -395,6 +399,7 @@ namespace WolfArena.App
             if (callT <= 0.0)
             {
                 callT = CALL_CHECK_S;
+                FrameMarks.Set(FrameMarks.Call);
                 Life.SetCall(PhoneCall.IsCall(Calls.AudioMode()));
                 if (callPaused)
                     KeepCallQuiet();
@@ -416,6 +421,7 @@ namespace WolfArena.App
             if (memoryT <= 0.0)
             {
                 memoryT = MemoryWatch.CHECK_S;
+                FrameMarks.Set(FrameMarks.Memory);
                 Calls.AskMemory();
             }
             if (Calls.MemoryTold(out PhoneMemory told))
@@ -451,7 +457,11 @@ namespace WolfArena.App
             ShowLines();
         }
 
-        void CheckNet() => Life.SetNet(Calls.Net(KindOf(Reachability())));
+        void CheckNet()
+        {
+            FrameMarks.Set(FrameMarks.Network);
+            Life.SetNet(Calls.Net(KindOf(Reachability())));
+        }
 
         /// <summary>Unity's reachability as the game's network kinds.</summary>
         public static NetKind KindOf(NetworkReachability r) =>
@@ -460,6 +470,7 @@ namespace WolfArena.App
 
         void CheckHeat(double dt)
         {
+            FrameMarks.Set(FrameMarks.Heat);
             int status = Calls.ThermalStatus();
             Life.SetThermal(status);
             bool saver = Calls.PowerSave();
@@ -468,12 +479,35 @@ namespace WolfArena.App
                 powerSave = saver;
                 Say("battery saver " + (saver ? "on" : "off"));
             }
-            if (!Services.TryGet(out GameState game))
+            if (SpeedTest.Measuring || !Services.TryGet(out GameState game))      // (the speed test's levels are not the player's)
                 return;
             int level = (int)GV.Int(game.Settings.Get("graphics", 1L));
             int to = heat.Check(dt, status, level);
             if (to >= 0)
                 StepGraphics(game, to);
+            if (heatCap.Check(dt, status, level, DebugOverlay.IsMatchScene(SceneName)) && !Fighting())
+            {
+                heatCap.Begin();
+                Say("too hot on LOW: at most " + HeatCap.FPS.ToString(CultureInfo.InvariantCulture) + " pictures a second until this match ends");
+            }
+            HoldRate();
+        }
+
+        // The cap stands while its match does (a save of the settings sets the player's own rate again: DataServices.ApplySettings).
+        void HoldRate()
+        {
+            if (heatCap.On && (Application.targetFrameRate <= 0 || Application.targetFrameRate > HeatCap.FPS))
+                Application.targetFrameRate = HeatCap.FPS;
+        }
+
+        // A capped match is left: the player's own rate, and the line for the lobby.
+        void MatchLeft()
+        {
+            if (!heatCap.Leave())
+                return;
+            if (Services.TryGet(out GameState game))
+                DataServices.ApplySettings(game);
+            Note(HeatCap.NOTE);
         }
 
         /// <summary>The phone's answer about its memory: short, it counts as the warning that Android 14 and later do not send a
@@ -492,12 +526,15 @@ namespace WolfArena.App
                 Life.MemoryLow();
         }
 
-        /// <summary>The graphics level `level` as SETTINGS sets it (AUTO stops; saved; the scenes apply it at once) and
-        /// the player's line.</summary>
+        /// <summary>The graphics level `level`, or one further down where that one would draw the same, as SETTINGS sets it (AUTO stops;
+        /// saved; the scenes apply it at once) and the player's line.</summary>
         void StepGraphics(GameState game, int level)
         {
             if (Services.TryGet(out AutoGraphics auto))
+            {
+                level = Math.Min(level, auto.LevelUnder());
                 auto.StopAutoGraphics();
+            }
             else
                 game.Settings["graphics_auto"] = false;   // (AutoGraphics.StopAutoGraphics, before the world's step)
             game.Settings["graphics"] = (long)level;
@@ -545,6 +582,7 @@ namespace WolfArena.App
             heatT = 0.0;
             memoryT = 0.0;
             heat.Forget();
+            heatCap.Forget();
             diskAsk = true;
         }
 
@@ -698,6 +736,7 @@ namespace WolfArena.App
 
         static void Sweep()
         {
+            FrameMarks.Set(FrameMarks.Sweep);
             Resources.UnloadUnusedAssets();
             GC.Collect();
         }

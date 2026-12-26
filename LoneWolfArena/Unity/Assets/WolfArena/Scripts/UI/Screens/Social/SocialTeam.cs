@@ -22,6 +22,7 @@ using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
+using WolfArena.Server;
 
 namespace WolfArena.UI
 {
@@ -34,7 +35,13 @@ namespace WolfArena.UI
         public static readonly Color ONLINE_GREEN = new Color(0.38f, 0.86f, 0.44f);
         public const int GROUP_MAX_DEFAULT = 4;
         /// <summary>A member's line where the GROUP CODE would be while the leader's JOIN BY CODE is off.</summary>
-        public const string CODE_NOTE = "THE LEADER SHARES THE GROUP CODE";
+        public const string CODE_NOTE = "The leader shares the TEAM CODE.";
+        /// <summary>Under the code: whom it lets in (the leader's JOIN BY CODE).</summary>
+        public const string CODE_OPEN = "Open to anyone with the code.", CODE_ASKS = "YOU ARE ASKED FIRST";
+
+        /// <summary>The phone's share sheet, as a custom room's SHARE has it (RoomsEnv.PhoneShare; null: there is none, and no
+        /// SHARE).</summary>
+        public Func<string, bool> ShareText = RoomsEnv.PhoneShare();
         const float SLIDE_S = 0.16f;
         const float SLIDE_PX = 40f;
 
@@ -44,9 +51,6 @@ namespace WolfArena.UI
         VisualElement panelFrame;
         double slideT = -1.0;
         string sig = "";                      // what the panel shows now (drawn again only when it changes)
-        string invitedId = "";                // the friend the last GROUP INVITE went to
-        string invitedName = "";
-        Label invitedLabel;
         SlotPanel slotPanel;                  // the open TEAMS popup's panel
         readonly Vector2[] barPts = new Vector2[4];
         readonly Color[] barCols = new Color[4];
@@ -211,11 +215,11 @@ namespace WolfArena.UI
         {
             switch (state)
             {
-                case "asking": return "LOOKING FOR THE GROUP...";
-                case "in": return "JOINING THE GROUP...";
-                case "full": return "THE GROUP IS FULL";
-                case "none": return "NO GROUP WITH THIS CODE";
-                case "blocked": return "YOU BLOCKED THIS GROUP'S LEADER";
+                case "asking": return "LOOKING FOR THE TEAM...";
+                case "in": return "JOINING THE TEAM...";
+                case "full": return "THE TEAM IS FULL";
+                case "none": return "NO TEAM WITH THIS CODE";
+                case "blocked": return "YOU BLOCKED THIS TEAM'S LEADER";
                 case "failed": return "COULD NOT JOIN: TRY AGAIN";
             }
             return "";
@@ -275,7 +279,7 @@ namespace WolfArena.UI
             ci.DrawRect(new Rect(0f, y + h - 2f, sz.x - 10f, 2f), UiColor.WithAlpha(UiKit.ACCENT, 0.9f));
             int n = Math.Max(Members().Count, 1);
             HudDraw.Text(ci, "TEAM", new Vector2(12f, sz.y * 0.5f), 19, UiKit.TEXT, 0, 0, "heavy");
-            HudDraw.Text(ci, GStr.Format("%d/%d", n, GroupMax()), new Vector2(80f, sz.y * 0.5f), 15, UiColor.WithAlpha(UiKit.TEXT, 0.85f), 0, 0, "bold");
+            HudDraw.Text(ci, GStr.Format("%d/%d", n, GroupMax()), new Vector2(80f, sz.y * 0.5f), 17, UiColor.WithAlpha(UiKit.TEXT, 0.85f), 0, 0, "bold");
             var fc = new Vector2(sz.x - 30f, sz.y * 0.5f);
             ci.DrawCircle(fc, 13f, new Color(0f, 0f, 0f, 0.45f), true, -1f, true);
             DrawFlag(ci, fc, 15f, UiKit.ACCENT);
@@ -372,7 +376,13 @@ namespace WolfArena.UI
             head.AddChild(close);
             string code = Link.GroupCode();
             if (code != "" && (leader || Link.CodeOpen()))
+            {
                 panelV.AddChild(CodeRow(code, leader));
+                bool open = Link.CodeOpen();
+                var state = UiKit.Label(open ? CODE_OPEN : CODE_ASKS, 17, open ? UiKit.ACCENT_LINE : UiKit.TEXT_DIM, "bold");
+                state.name = "GroupCodeState";
+                panelV.AddChild(state);
+            }
             else if (!leader)
                 panelV.AddChild(CodeNote());
             for (int i = 0; i < list.Count; i++)
@@ -390,9 +400,9 @@ namespace WolfArena.UI
             if (GV.Truthy(acts["teams"]))
                 panelV.AddChild(ActionButton("TEAMS", "GroupTeams", "dark", OpenTeams));
             if (GV.Truthy(acts["exit"]))
-                panelV.AddChild(ActionButton("EXIT GROUP", "GroupExit", "light", AskExit));
+                panelV.AddChild(ActionButton("LEAVE TEAM", "GroupExit", "light", AskExit));
             if (GV.Truthy(acts["disband"]))
-                panelV.AddChild(ActionButton("DISBAND GROUP", "GroupDisband", "danger", AskDisband));
+                panelV.AddChild(ActionButton("CLOSE TEAM", "GroupDisband", "danger", AskDisband));
         }
 
         static StyleBoxFlat TileStyle(Color bg, Color edge)
@@ -405,7 +415,7 @@ namespace WolfArena.UI
             return st;
         }
 
-        /// <summary>_level_badge: the member's level in a small square (the member row's first mark): "LV" over the number.</summary>
+        /// <summary>_level_badge: the member's level in a small square (the member row's first mark).</summary>
         static UiPanel LevelBadge(int lv)
         {
             var p = new UiPanel();
@@ -417,12 +427,9 @@ namespace WolfArena.UI
             v.Alignment = UiBox.AlignmentMode.Center;
             v.pickingMode = PickingMode.Ignore;
             p.AddChild(v);
-            foreach (var (text, size, col) in new[] { ("LV", 10, UiKit.TEXT_DIM), (lv > 0 ? GStr.Num(lv) : "-", 17, UiKit.ACCENT) })
-            {
-                var l = UiKit.Label(text, size, col, "heavy");
-                l.style.unityTextAlign = TextAnchor.MiddleCenter;
-                v.AddChild(l);
-            }
+            var l = UiKit.Label("LV " + (lv > 0 ? GStr.Num(lv, 0) : "-"), 17, UiKit.ACCENT, "heavy");
+            l.style.unityTextAlign = TextAnchor.MiddleCenter;
+            v.AddChild(l);
             return p;
         }
 
@@ -433,7 +440,7 @@ namespace WolfArena.UI
             UiLayout.SetSizeFlagsHorizontal(v, UiLayout.SIZE_EXPAND_FILL);
             v.pickingMode = PickingMode.Ignore;
             v.AddChild(UiKit.Ellipsis(UiKit.Label(title, 20, titleColor, "heavy")));
-            v.AddChild(UiKit.Ellipsis(UiKit.Label(sub, 12, subColor, "bold")));
+            v.AddChild(UiKit.Ellipsis(UiKit.Label(sub, 17, subColor, "bold")));
             return v;
         }
 
@@ -451,7 +458,8 @@ namespace WolfArena.UI
             return box;
         }
 
-        /// <summary>_member_tile: a member (GroupMember_&lt;n&gt;): the level, the name (yellow for this player), YOU / MEMBER, a
+        /// <summary>_member_tile: a member (GroupMember_&lt;n&gt;): the level, the name (yellow for this player), YOU / MEMBER (and AWAY
+        /// while he is in another app; not in Godot: gap_away.txt), a
         /// free place for the speaking mark (SpeakMark_&lt;n&gt;), the leader's flag (LeaderTag) or, for the leader, REMOVE on
         /// the others.</summary>
         UiPanel MemberTile(int n, GDict m, bool canRemove)
@@ -471,8 +479,11 @@ namespace WolfArena.UI
                 tags.Add("LEADER");
             if (me)
                 tags.Add("YOU");
+            bool away = GV.Truthy(m.Get("away", false));
+            if (away)
+                tags.Add(RoomTexts.AWAY);
             VisualElement nameBlock = TileText(GV.Str(m.Get("name", "PLAYER")), me ? UiKit.ACCENT : UiKit.TEXT,
-                tags.Count > 0 ? string.Join("  ·  ", tags) : "MEMBER", UiKit.TEXT_DIM);
+                tags.Count > 0 ? string.Join("  ·  ", tags) : "MEMBER", away ? UiKit.ACCENT : UiKit.TEXT_DIM);
             h.AddChild(nameBlock);
             var speak = new VisualElement { name = "SpeakMark_" + n, pickingMode = PickingMode.Ignore };
             UiLayout.SetCustomMinimumSize(speak, new Vector2(24f, 24f));
@@ -496,11 +507,11 @@ namespace WolfArena.UI
             }
             else if (canRemove && !me)
             {
-                var rm = UiKit.Button("REMOVE", 13, "dark", new Vector2(84f, UiKit.TOUCH_MIN));
+                var rm = UiKit.Button("REMOVE", 17, "dark", new Vector2(92f, UiKit.TOUCH_MIN));
                 rm.name = "GroupRemove_" + n;
                 string id = GV.Str(m.Get("id", ""));
                 string who = GV.Str(m.Get("name", "PLAYER"));
-                rm.Pressed += () => s.Dialogs.Confirm("REMOVE FROM GROUP", GStr.Format("Remove %s from your group?", who), "REMOVE",
+                rm.Pressed += () => s.Dialogs.Confirm("REMOVE FROM TEAM", GStr.Format("Remove %s from your team?", who), "REMOVE",
                     () => Link.KickFromGroup(id), null, true);
                 h.AddChild(rm);
             }
@@ -509,7 +520,9 @@ namespace WolfArena.UI
 
         /// <summary>code_row: the GROUP CODE (GroupCodeRow) in the TEAM panel and on the mode card's TEAM panel: the group's
         /// flag, the code (GroupCode, grouped "12 3456 7890") and COPY (GroupCodeCopy: the bare digits; for the leader or a
-        /// solo it also turns JOIN BY CODE on, since copying means sharing).</summary>
+        /// solo it also turns JOIN BY CODE on, since copying means sharing). On a phone also SHARE (GroupCodeShare, not in Godot):
+        /// the code with where it goes, through the phone's share sheet; a sheet that does not open leaves it on the
+        /// clipboard.</summary>
         public UiPanel CodeRow(string code, bool leader)
         {
             var p = new UiPanel { name = "GroupCodeRow" };
@@ -524,21 +537,36 @@ namespace WolfArena.UI
             v.Alignment = UiBox.AlignmentMode.Center;
             UiLayout.SetSizeFlagsHorizontal(v, UiLayout.SIZE_EXPAND_FILL);
             v.pickingMode = PickingMode.Ignore;
-            v.AddChild(UiKit.Label("GROUP CODE", 11, UiKit.TEXT_DIM, "bold"));
+            v.AddChild(UiKit.Label("TEAM CODE", 17, UiKit.TEXT_DIM, "bold"));
             var l = UiKit.Label(Cloud.CodeDisplay(code), 20, UiKit.ACCENT, "heavy");
             l.name = "GroupCode";
             v.AddChild(l);
             h.AddChild(v);
-            var copy = UiKit.Button("COPY", 13, "dark", new Vector2(UiKit.TOUCH_MIN + 16f, UiKit.TOUCH_MIN));
+            var copy = UiKit.Button("COPY", 17, "dark", new Vector2(UiKit.TOUCH_MIN + 16f, UiKit.TOUCH_MIN));
             copy.name = "GroupCodeCopy";
-            copy.Pressed += () =>
+            void Copy(string text)
             {
-                s.Env.ClipboardSet?.Invoke(code);
+                s.Env.ClipboardSet?.Invoke(text);
                 if (leader)
                     Link.SetCodeJoin(true);
-                s.Toast("GROUP CODE COPIED", leader ? "JOIN BY CODE IS ON" : Cloud.CodeDisplay(code), null);
-            };
+                s.Toast("TEAM CODE COPIED", leader ? "JOIN BY CODE IS ON" : Cloud.CodeDisplay(code), null);
+            }
+            copy.Pressed += () => Copy(code);
             h.AddChild(copy);
+            if (ShareText == null)
+                return p;
+            var share = UiKit.Button(RoomTexts.SHARE, 17, "light", new Vector2(100f, UiKit.TOUCH_MIN));
+            share.name = "GroupCodeShare";
+            share.Pressed += () =>
+            {
+                string page = Services.TryGet(out ServerApi api) ? api.UpdateUrl() ?? "" : "";
+                string invite = RoomTexts.ShareTeam(Cloud.CodeDisplay(code), page);
+                if (!ShareText(invite))
+                    Copy(invite);
+                else if (leader)
+                    Link.SetCodeJoin(true);
+            };
+            h.AddChild(share);
             return p;
         }
 
@@ -549,7 +577,7 @@ namespace WolfArena.UI
             p.Panel = TileStyle(new Color(0.02f, 0.02f, 0.025f, 0.5f), new Color(1f, 1f, 1f, 0.1f));
             UiLayout.SetCustomMinimumSize(p, new Vector2(0f, 40f));
             p.pickingMode = PickingMode.Ignore;
-            var l = UiKit.Label(CODE_NOTE, 13, UiKit.TEXT_DIM, "bold");
+            var l = UiKit.Label(CODE_NOTE, 17, UiKit.TEXT_DIM, "bold");
             l.style.unityTextAlign = TextAnchor.MiddleLeft;
             UiLayout.SetSizeFlagsVertical(l, UiLayout.SIZE_FILL);
             p.AddChild(UiKit.Ellipsis(l));
@@ -582,72 +610,61 @@ namespace WolfArena.UI
 
         /// <summary>EXIT GROUP (a member), asked first.</summary>
         void AskExit() =>
-            s.Dialogs.Confirm("EXIT GROUP", GStr.Format("Leave %s's group? The others stay together.", LeaderName(Members())), "EXIT GROUP",
+            s.Dialogs.Confirm("LEAVE TEAM", GStr.Format("Leave %s's team? The others stay together.", LeaderName(Members())), "LEAVE TEAM",
                 Link.LeaveGroup, null, true);
 
         /// <summary>DISBAND GROUP (the leader), asked first: everyone leaves.</summary>
         void AskDisband() =>
-            s.Dialogs.Confirm("DISBAND GROUP", "Disband your group? Every member leaves it.", "DISBAND", Link.LeaveGroup, null, true);
+            s.Dialogs.Confirm("CLOSE TEAM", "Close your team? Every member leaves it.", "CLOSE", Link.LeaveGroup, null, true);
 
         // ---------------------------------------------------------------- invites
 
-        /// <summary>ask_friend: the GROUP INVITE goes to this friend (Cloud.group_invite; the social panel's "+"); then a
-        /// popup says INVITED &lt;NAME&gt; and, when it comes, their answer. One that cannot go out says so (a toast).</summary>
+        /// <summary>Whom this player has asked, and how it stands with each (the rows of the friends' panel show it).</summary>
+        public readonly SentInvites Sent = new SentInvites();
+
+        /// <summary>ask_friend: the GROUP INVITE goes to this friend (Cloud.group_invite; the social panel's "+"). Not as Godot, which
+        /// closed the list for a window with OK: his own row says it (Sent), and the next friend can be asked at once. One that
+        /// cannot go out says so (a toast).</summary>
         public void AskFriend(string id, string who)
         {
             if (!Link.GroupInvite(id))
             {
-                s.Toast(GStr.Format("%s COULD NOT BE REACHED", who), "INVITE AGAIN WHEN THEY ARE ONLINE", null);
+                s.Toast(GStr.Format("%s COULD NOT BE REACHED", who), "Invite again when they are online.", null);
                 return;
             }
-            invitedId = id;
-            invitedName = who;
-            ShowInvited();
+            Sent.Ask(id, who);
+            s.Panel?.Refresh();
         }
 
-        /// <summary>_show_invited: the popup after an invite went out: INVITED &lt;NAME&gt;, then JOINED / DECLINED.</summary>
-        void ShowInvited()
-        {
-            UiBox v = s.Dialogs.OpenModal("GROUP INVITE", 640f);
-            invitedLabel = SocialKit.Wrapped(GStr.Format("INVITED %s", invitedName), 28, UiKit.ACCENT, "heavy", 560f);
-            invitedLabel.name = "GroupInvited";
-            invitedLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
-            v.AddChild(invitedLabel);
-            var t = SocialKit.Wrapped("They join your group when they accept. Nothing starts until you press START.", 17, UiKit.TEXT_DIM, "semi", 560f);
-            t.style.unityTextAlign = TextAnchor.MiddleCenter;
-            v.AddChild(t);
-            var ok = UiKit.Button("OK", 22, "primary", new Vector2(240f, 56f));
-            ok.name = "GroupInvitedOk";
-            UiLayout.SetSizeFlagsHorizontal(ok, UiLayout.SIZE_SHRINK_CENTER);
-            ok.Pressed += s.Dialogs.CloseModal;
-            v.AddChild(ok);
-            FollowInvited();
-        }
-
-        /// <summary>_follow_invited: the invite's popup follows the answer: the friend in the group = JOINED.</summary>
+        // who has come is asked no more
         void FollowInvited()
         {
-            if (invitedId == "" || invitedLabel == null || !Alive(invitedLabel))
-                return;
             foreach (object o in Members())
-            {
-                if (o is GDict m && GV.Str(m.Get("id", "")) == invitedId)
-                {
-                    invitedLabel.text = GStr.Format("%s JOINED YOUR GROUP", invitedName);
-                    invitedId = "";
-                    return;
-                }
-            }
+                if (o is GDict m)
+                    Sent.Forget(GV.Str(m.Get("id", "")));
         }
 
-        /// <summary>on_answered: a declined (or unanswered) invite (SocialFriends hands Cloud.invite_answered on).</summary>
+        /// <summary>on_answered: a declined (or unanswered) invite (SocialFriends hands Cloud.invite_answered on): his row says so for a
+        /// moment; where the friends' panel is closed, a toast does.</summary>
         public void OnAnswered(bool accepted, string who)
         {
-            if (accepted || invitedName == "" || who != invitedName)
+            if (accepted || !Sent.Decline(who))
                 return;
-            invitedId = "";
-            if (invitedLabel != null && Alive(invitedLabel))
-                invitedLabel.text = GStr.Format("%s DECLINED", who);
+            if (s.Panel != null && s.Panel.Shown)
+                s.Panel.Refresh();
+            else
+                s.Toast(GStr.Format("%s DECLINED", who), "", null);
+        }
+
+        /// <summary>Member `id` rings (not in Godot; Cloud.Ready.cs): his name in a toast, the invite's sound and a short buzz.</summary>
+        public void OnBell(string id)
+        {
+            string who = "";
+            foreach (object o in Members())
+                if (o is GDict m && string.Equals(GV.Str(m.Get("id", "")), id, StringComparison.Ordinal))
+                    who = GV.Str(m.Get("name", ""));
+            s.Toast(GStr.Format("%s IS WAITING FOR YOU", who.Length != 0 ? who : "YOUR TEAM"), "", null);
+            s.Alert(true);
         }
 
         // ---------------------------------------------------------------- TEAMS
@@ -658,7 +675,7 @@ namespace WolfArena.UI
         public void OpenTeams()
         {
             bool leader = IsLeader();
-            UiBox v = s.Dialogs.OpenModal("GROUP TEAMS", 760f);
+            UiBox v = s.Dialogs.OpenModal("SPLIT TEAMS", 760f);
             v.name = "GroupTeamPanel";
             v.AddChild(SocialKit.Wrapped(leader ? "Tap a player, then a place, to move them. Empty places stay empty: no bots."
                 : "The leader sets the teams.", 17, UiKit.TEXT_DIM, "semi", 680f));

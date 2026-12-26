@@ -17,7 +17,7 @@ namespace WolfArena.Game.Tests
     /// The fight (unity/combat STEP 1: fighter.gd's combat half and player.gd's trigger on main 041233d) in the greybox's
     /// counted match: every fighter's kit, HP and items at a round's start; the hit zones (triggers on Layers.Hitbox where
     /// the stand-in skeleton has them, for each stance); perform_shot's bullets from the player to the bot 10 m away (a
-    /// headshot through the helmet 82, the chest and a leg through the vest 29: the hand-worked numbers of
+    /// headshot through the helmet 76, the chest and a leg through the vest 24: the hand-worked numbers of
     /// Core.Rules' WeaponsTests), the reports (hit_landed), the stats and round_taken, the clamp to the HP left, the death
     /// (died, the zones off, a dead fighter takes nothing) and the next round; the dummy's endless HP; the trigger (the
     /// first shot at once without the aim assist, the prep holding it, the recoil, the empty magazine's click and
@@ -95,6 +95,29 @@ namespace WolfArena.Game.Tests
             return p.PerformShot(from, dir);
         }
 
+        [Test]
+        public void AShotShowsItsFlash_ButNotThroughAScope()
+        {
+            Player p = arena.Player;
+            int Flashes()
+            {
+                int n = 0;
+                foreach (Transform t in Effects.Scene(p).transform)
+                    n += t.name == "MuzzleFlash" && t.gameObject.activeSelf ? 1 : 0;
+                return n;
+            }
+            p.HoldFire = false;
+            p.SetLoadout("sniper");
+            p.ToggleAds();
+            Assert.That(p.IsScoped(), Is.True);
+            Assert.That(ShootAt(p.EyePosition() + Vector3.up * 6f), Is.True, "through the scope");      // (up: past the bot)
+            Assert.That(Flashes(), Is.EqualTo(0), "no fire in the picture's middle");
+            p.ToggleAds();
+            Assert.That(p.IsScoped(), Is.False);
+            Assert.That(ShootAt(p.EyePosition() + Vector3.up * 6f), Is.True, "from the hip");
+            Assert.That(Flashes(), Is.EqualTo(1));
+        }
+
         // The zone of `f` whose key is `key`.
         static HitZone Zone(FighterBase f, string key)
         {
@@ -153,7 +176,7 @@ namespace WolfArena.Game.Tests
             Assert.That(p.ReloadProgress(), Is.Zero);
             Assert.That(p.ScopeType(), Is.EqualTo("reddot"));
             Assert.That(p.Sight, Is.EqualTo("reddot"), "sight_of: a red dot without SCOPE 2X");
-            Assert.That(p.Rig.AdsFov, Is.EqualTo(50f), "the M4A1's ads_fov");
+            Assert.That(p.Rig.AdsFov, Is.EqualTo(43.52f).Within(0.01f), "the M4A1's ads_fov (50) in the game's view");
             Assert.That(p.IsScoped(), Is.False);
             Assert.That(p.HealProgress(), Is.Zero);
             Assert.That(p.CrosshairOnTarget, Is.False);
@@ -198,6 +221,7 @@ namespace WolfArena.Game.Tests
                 Assert.That(body.ChestPosition, Is.EqualTo(f.ChestPosition()), "chest_position()");
                 Assert.That(body.Healing, Is.False);
                 Assert.That(body.Velocity, Is.EqualTo(Vector3.zero), "standing");
+                Assert.That(body.InAir, Is.EqualTo(!(f == p ? p.Motion.OnFloor : b.Motion.OnFloor)), "his feet");
             }
             Assert.That(((IHudFighterView)b).AimYawGodot, Is.EqualTo((float)(Math.PI * 0.5)), "aim_yaw: facing the player");
             Assert.That(((IHudFighterView)p).AimYawGodot, Is.EqualTo((float)p.AimYaw));
@@ -228,7 +252,7 @@ namespace WolfArena.Game.Tests
             Assert.That(view.ArcNormal, Is.EqualTo(p.ArcNormal));
 
             // the heal: healing and heal_left
-            p.TakeDamage(54.0 * 1.08, "body", b, b.transform.position);
+            p.TakeDamage(29.0 / (1.0 - Weapons.VEST_REDUCTION), "body", b, b.transform.position);
             p.UseMedkit();
             Assert.That(((IHudFighterView)p).Healing, Is.True);
             for (int i = 0; i < 30; i++)
@@ -285,7 +309,7 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
-        public void AHeadshotTakesEightyTwoThroughTheHelmetAndShowsAsOne()
+        public void AHeadshotTakesItsShareThroughTheHelmetAndShowsAsOne()
         {
             Player p = arena.Player;
             Bot b = BotAhead(10f);
@@ -294,19 +318,19 @@ namespace WolfArena.Game.Tests
             Assert.That(ShootAt(b.HeadPosition()), Is.True);
             Assert.That(hits.Count, Is.EqualTo(1), "one report: the head part");
             Assert.That(hits[0].Target, Is.SameAs(b));
-            Assert.That(hits[0].Amount, Is.EqualTo(82f), "M4A1: 54 x 2.6 x 0.92 pen, 55 % through the helmet");
+            Assert.That(hits[0].Amount, Is.EqualTo(76f), "M4A1: 36 x 3.6, the helmet");
             Assert.That(hits[0].Head, Is.True);
             Assert.That(hits[0].Killed, Is.False);
-            Assert.That(b.Hp, Is.EqualTo(118f));
+            Assert.That(b.Hp, Is.EqualTo(124f));
             Assert.That(b.Alive, Is.True);
             Assert.That(p.Ammo, Is.EqualTo(29));
             Assert.That(p.Stats.Shots, Is.EqualTo(1));
             Assert.That(p.Stats.Hits, Is.EqualTo(1));
             Assert.That(p.Stats.Headshots, Is.EqualTo(1));
-            Assert.That(p.Stats.Damage, Is.EqualTo(82.0));
-            Assert.That(b.Stats.Taken, Is.EqualTo(82.0));
+            Assert.That(p.Stats.Damage, Is.EqualTo(76.0));
+            Assert.That(b.Stats.Taken, Is.EqualTo(76.0));
             Assert.That(b.LastAttacker, Is.SameAs(p));
-            Assert.That(b.RoundTaken[p], Is.EqualTo(82.0), "round_taken: the ELIMINATED BY card's damage");
+            Assert.That(b.RoundTaken[p], Is.EqualTo(76.0), "round_taken: the ELIMINATED BY card's damage");
             Assert.That(b.LastDamageTime, Is.EqualTo(now));
             Assert.That(p.LastShotTime, Is.EqualTo(now));
             Assert.That(p.IsFiringRecently(), Is.True);
@@ -316,7 +340,7 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
-        public void TheChestAndALegTakeTwentyNineThroughTheVest()
+        public void TheChestAndALegTakeTheSameThroughTheVest()
         {
             Player p = arena.Player;
             Bot b = BotAhead(10f);
@@ -328,10 +352,10 @@ namespace WolfArena.Game.Tests
             foreach (Hit h in hits)
             {
                 Assert.That(h.Target, Is.SameAs(b));
-                Assert.That(h.Amount, Is.EqualTo(29f), "M4A1: 54 x 1.08 pen, half through the vest; legs count as the body");
+                Assert.That(h.Amount, Is.EqualTo(24f), "M4A1: 36 through the vest; legs count as the body");
                 Assert.That(h.Head, Is.False);
             }
-            Assert.That(b.Hp, Is.EqualTo(142f));
+            Assert.That(b.Hp, Is.EqualTo(152f));
             Assert.That(p.Stats.Headshots, Is.Zero);
             Assert.That(p.Stats.Hits, Is.EqualTo(2));
 
@@ -347,6 +371,40 @@ namespace WolfArena.Game.Tests
                 "through its own head");
         }
 
+        /// The gun sits lower than the eyes and to their right, so its own line to the point under the crosshair can touch a man
+        /// whom the crosshair passes: he is not hit for standing there (FighterRules.COVER_RAY_MEETS_FIGHTERS).
+        [Test]
+        public void AManBesideTheCrosshairIsNotHitForStandingInTheGunsOwnLine()
+        {
+            Player p = arena.Player;
+            Bot b = BotAhead(3f);
+            p.HoldFire = false;
+            var hits = RecordHits();
+            Vector3 eye = p.EyePosition(), gun = p.MuzzlePosition();
+            bool between = false;
+            for (float z = -1f; z <= 1f && !between; z += 0.01f)
+            {
+                b.Place(map.SpawnA + Vector3.right * 3f + Vector3.forward * z);
+                Physics.SyncTransforms();
+                Assert.That(p.Trace(eye, Vector3.right, 60f, Layers.HitscanMask, out RaycastHit seen), Is.True, "something ends the hall");
+                if (HitZone.OwnerOf(seen.collider) != null)
+                    continue;
+                Vector3 way = seen.point - gun;
+                between = p.Trace(gun, way.normalized, way.magnitude - 0.12f, Layers.HitscanMask, out RaycastHit first)
+                    && HitZone.OwnerOf(first.collider) == b;
+            }
+            Assert.That(between, Is.True, "he stands in the gun's line, beside the crosshair");
+            Assert.That(ShootAt(eye + Vector3.right * 10f), Is.True);
+            Assert.That(hits, Is.Empty);
+            Assert.That(b.Hp, Is.EqualTo(200f));
+            Assert.That(p.Stats.Shots, Is.EqualTo(1));
+
+            // and with the crosshair on him he is
+            Assert.That(ShootAt(b.ChestPosition()), Is.True);
+            Assert.That(hits.Count, Is.EqualTo(1));
+            Assert.That(b.Hp, Is.EqualTo(176f));
+        }
+
         [Test]
         public void ThreeHeadshotsKillTheLastTakingWhatWasLeft()
         {
@@ -358,9 +416,9 @@ namespace WolfArena.Game.Tests
             b.Died += (victim, killer, head) => deaths.Add((victim == b) + " " + (killer == p) + " " + head);
             ShootAt(b.HeadPosition());
             ShootAt(b.HeadPosition());
-            Assert.That(b.Hp, Is.EqualTo(36f));
+            Assert.That(b.Hp, Is.EqualTo(48f));
             ShootAt(b.HeadPosition());
-            Assert.That(hits.Select(h => h.Amount), Is.EqualTo(new[] { 82f, 82f, 36f }), "never more than the HP left");
+            Assert.That(hits.Select(h => h.Amount), Is.EqualTo(new[] { 76f, 76f, 48f }), "never more than the HP left");
             Assert.That(hits[2].Killed, Is.True);
             Assert.That(hits[2].Head, Is.True);
             Assert.That(b.Hp, Is.Zero);
@@ -448,10 +506,10 @@ namespace WolfArena.Game.Tests
             var hits = RecordHits();
             for (int i = 0; i < 4; i++)
                 ShootAt(b.HeadPosition());
-            Assert.That(hits.Select(h => h.Amount), Is.EqualTo(new[] { 82f, 82f, 82f, 82f }), "each shows what it would take");
+            Assert.That(hits.Select(h => h.Amount), Is.EqualTo(new[] { 76f, 76f, 76f, 76f }), "each shows what it would take");
             Assert.That(b.Hp, Is.EqualTo(200f));
             Assert.That(b.Alive, Is.True);
-            Assert.That(b.Stats.Taken, Is.EqualTo(328.0));
+            Assert.That(b.Stats.Taken, Is.EqualTo(304.0));
             Assert.That(p.Stats.Kills, Is.Zero);
         }
 
@@ -477,8 +535,8 @@ namespace WolfArena.Game.Tests
 
             b.Invulnerable = false;
             Assert.That(ShootAt(b.HeadPosition()), Is.True);
-            Assert.That(hits.Select(h => h.Amount), Is.EqualTo(new[] { 82f }), "switched off, the headshot lands");
-            Assert.That(b.Hp, Is.EqualTo(118f));
+            Assert.That(hits.Select(h => h.Amount), Is.EqualTo(new[] { 76f }), "switched off, the headshot lands");
+            Assert.That(b.Hp, Is.EqualTo(124f));
             Assert.That(p.Stats.Hits, Is.EqualTo(1));
         }
 
@@ -502,7 +560,7 @@ namespace WolfArena.Game.Tests
             Assert.That(p.Stats.Shots, Is.EqualTo(1));
             WeaponDef d = Weapons.Def("ar");
             double kick = d.RecoilV * (1.0 + d.RecoilRamp);             // the burst's first shot, from the hip, standing
-            Assert.That(p.Recoil.Punch, Is.EqualTo(kick).Within(1e-12), "the kick");
+            Assert.That(p.Recoil.Punch, Is.Zero, "no kick of the picture alone, as in a match");
             Assert.That(p.Recoil.Pitch, Is.EqualTo(kick * PlayerRecoil.CLIMB_SHARE).Within(1e-12), "the climb");
             Assert.That(Math.Abs(p.Recoil.Yaw), Is.LessThanOrEqualTo(d.RecoilH), "its sideways part");
             Assert.That(p.Recoil.Shake, Is.EqualTo(0.1).Within(1e-12));
@@ -558,7 +616,7 @@ namespace WolfArena.Game.Tests
             Assert.That(audio.Calls, Is.EqualTo(new[] { "Play dry_click -6" }));
             p.Tick();
             Assert.That(p.Reloading, Is.True, "_try_fire: an empty magazine reloads");
-            Assert.That(audio.Calls.Last(), Is.EqualTo("PlayAt reload_mag -4"));
+            Assert.That(audio.Calls.Last(), Is.EqualTo("PlayAt reload_ar -4"));
             p.SetFiring(false);
             int ticks = 1;
             while (p.Reloading && ticks < 400)
@@ -566,7 +624,7 @@ namespace WolfArena.Game.Tests
                 p.Tick();
                 ticks++;
             }
-            Assert.That(ticks, Is.InRange(150, 151), "M4A1: 2.5 s of 1/60 s ticks");
+            Assert.That(ticks, Is.InRange(96, 97), "M4A1: 1.6 s of 1/60 s ticks");
             Assert.That(p.Ammo, Is.EqualTo(30));
             Assert.That(p.Reserve, Is.EqualTo(90));
         }
@@ -581,11 +639,11 @@ namespace WolfArena.Game.Tests
             p.DoReload();
             Assert.That(p.Reloading, Is.True);
             Assert.That(p.ReloadProgress(), Is.Zero);
-            for (int i = 0; i < 75; i++)
+            for (int i = 0; i < 48; i++)
                 p.Tick();
-            Assert.That(p.ReloadProgress(), Is.EqualTo(0.5f).Within(1e-4f));
+            Assert.That(p.ReloadProgress(), Is.EqualTo((float)(0.8 / 1.216)).Within(1e-4f), "rounds left: 1.216 s");
             Assert.That(p.Ammo, Is.EqualTo(10));
-            for (int i = 0; i < 76; i++)
+            for (int i = 0; i < 25; i++)
                 p.Tick();
             Assert.That(p.Reloading, Is.False);
             Assert.That(p.Ammo, Is.EqualTo(30));
@@ -609,14 +667,14 @@ namespace WolfArena.Game.Tests
             p.SelectWeapon(Weapons.SIDE);
             Assert.That(p.Current, Is.EqualTo(Weapons.SIDE));
             Assert.That(p.WeaponId(p.Current), Is.EqualTo("sidearm"));
-            Assert.That(p.Weapon().Cooldown, Is.EqualTo(0.15), "WREN 9's equip");
+            Assert.That(p.Weapon().Cooldown, Is.EqualTo(0.3), "WREN 9's equip");
             Assert.That(p.Mag, Is.EqualTo(17));
             Assert.That(p.Ammo, Is.EqualTo(17));
             Assert.That(p.Reserve, Is.EqualTo(34));
             Assert.That(p.Ads, Is.False, "select_weapon: the sight down");
-            Assert.That(p.Rig.AdsFov, Is.EqualTo(58f));
+            Assert.That(p.Rig.AdsFov, Is.EqualTo(50.77f).Within(0.01f), "its ads_fov: 58");
             Assert.That(audio.Calls.Last(), Is.EqualTo("PlayAt weapon_draw -6"));
-            Assert.That(p.NextWeapon(), Is.EqualTo(Weapons.FISTS), "CYCLE: gun, sidearm, fists");
+            Assert.That(p.NextWeapon(), Is.EqualTo(Weapons.GUN), "SWITCH: back to the gun, never into the fists");
 
             p.SelectWeapon(Weapons.FISTS);
             Assert.That(p.Infinite, Is.True);
@@ -636,7 +694,7 @@ namespace WolfArena.Game.Tests
             Assert.That(p.WeaponId(Weapons.GUN), Is.EqualTo("sniper"));
             Assert.That(p.Current, Is.EqualTo(Weapons.GUN));
             Assert.That(p.Sight, Is.EqualTo("sniper"));
-            Assert.That(p.Rig.AdsFov, Is.EqualTo(14f));
+            Assert.That(p.Rig.AdsFov, Is.EqualTo(12f).Within(0.01f), "its ads_fov: 14");
         }
 
         [Test]
@@ -653,8 +711,38 @@ namespace WolfArena.Game.Tests
             Assert.That(p.Ammo, Is.EqualTo(7), "no shot while it is held");
             p.SetFiring(false);
             Assert.That(p.Ammo, Is.EqualTo(6), "letting go fires");
-            Assert.That(p.Ads, Is.False, "the bolt: the scope drops after the shot");
+            Assert.That(p.Ads, Is.True, "a moment more: the shot's end is seen in the lens");
             Assert.That(p.Weapon().Cooldown, Is.EqualTo(Weapons.Def("sniper").Interval));
+            void Pass(double s)
+            {
+                for (int i = 0; i < (int)(s / FighterMotion.Dt) + 1; i++)
+                    p.Tick();
+            }
+            Pass(0.71);
+            Assert.That(p.Ads, Is.False, "the bolt: the scope comes down");
+            Pass(1.5);
+            Assert.That(p.Ads, Is.False, "FIRE had opened it: it stays down");
+
+            // opened with SCOPE it goes up again as the gun gets ready; RUN ends that
+            p.ToggleAds();
+            p.SetFiring(true);
+            p.Tick();
+            p.SetFiring(false);
+            Assert.That(p.Ammo, Is.EqualTo(5), "through the open scope FIRE shoots at once");
+            Pass(0.75);
+            Assert.That(p.Ads, Is.False);
+            Pass(0.76);
+            Assert.That(p.Ads, Is.True);
+            Pass(0.4);
+            p.SetFiring(true);
+            p.Tick();
+            p.SetFiring(false);
+            Assert.That(p.Ammo, Is.EqualTo(4));
+            p.SetSprint(true);
+            Assert.That(p.Ads, Is.False, "RUN: at once");
+            p.SetSprint(false);
+            Pass(2.0);
+            Assert.That(p.Ads, Is.False, "and it does not come back");
 
             // cancel_input closes a held scope without the shot
             p.Weapon().Cooldown = 0.0;
@@ -663,7 +751,22 @@ namespace WolfArena.Game.Tests
             p.CancelInput();
             Assert.That(p.Ads, Is.False);
             p.SetFiring(false);
-            Assert.That(p.Ammo, Is.EqualTo(6));
+            Assert.That(p.Ammo, Is.EqualTo(4));
+        }
+
+        [Test]
+        public void AnotherGunInHandEndsTheHeldScope()
+        {
+            Player p = arena.Player;
+            p.HoldFire = false;
+            p.SetLoadout("sniper");
+            p.SetFiring(true);
+            Assert.That(p.Ads, Is.True);
+            p.SelectWeapon(Weapons.FISTS);
+            Assert.That(p.Ads, Is.False);
+            p.SetFiring(false);
+            Assert.That(p.Firing, Is.False);
+            Assert.That(p.ActsAlongAim(), Is.False, "nothing is held any more: his body and his emotes are free");
         }
 
         [Test]
@@ -673,7 +776,7 @@ namespace WolfArena.Game.Tests
             var taken = new List<string>();
             p.Damaged += (amount, from, head, attacker) =>
                 taken.Add(amount.ToString(CultureInfo.InvariantCulture) + " " + head + " " + (attacker == (IFighterView)arena.Bot));
-            Assert.That(p.TakeDamage(54.0 * 1.08, "body", arena.Bot, arena.Bot.transform.position), Is.EqualTo(29.0));
+            Assert.That(p.TakeDamage(29.0 / (1.0 - Weapons.VEST_REDUCTION), "body", arena.Bot, arena.Bot.transform.position), Is.EqualTo(29.0));
             Assert.That(taken, Is.EqualTo(new[] { "29 False True" }));
             Assert.That(p.Hp, Is.EqualTo(171f));
             p.UseMedkit();
@@ -697,10 +800,10 @@ namespace WolfArena.Game.Tests
             Assert.That(p.Healing, Is.False, "full HP: no heal");
 
             // a hit stops a heal
-            p.TakeDamage(54.0 * 1.08, "body", arena.Bot, arena.Bot.transform.position);
+            p.TakeDamage(29.0 / (1.0 - Weapons.VEST_REDUCTION), "body", arena.Bot, arena.Bot.transform.position);
             p.UseMedkit();
             Assert.That(p.Healing, Is.True);
-            p.TakeDamage(54.0 * 1.08, "body", arena.Bot, arena.Bot.transform.position);
+            p.TakeDamage(29.0 / (1.0 - Weapons.VEST_REDUCTION), "body", arena.Bot, arena.Bot.transform.position);
             Assert.That(p.Healing, Is.False);
             Assert.That(p.Medkits, Is.EqualTo(1), "stopped before the wind-up's end: the kit is kept");
         }
@@ -727,7 +830,7 @@ namespace WolfArena.Game.Tests
             w.Reserve = 30;
             practice.Tick(FighterMotion.Dt);
             Assert.That(w.Reserve, Is.EqualTo(30), "a magazine's worth is left as it is");
-            Assert.That(practice.Player.TakeDamage(100.0, "body", practice.Bot, Vector3.zero), Is.EqualTo(50.0), "shown");
+            Assert.That(practice.Player.TakeDamage(100.0, "body", practice.Bot, Vector3.zero), Is.EqualTo(65.0), "shown");
             Assert.That(practice.Player.Hp, Is.EqualTo(200f), "not taken");
         }
 
@@ -799,6 +902,51 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
+        public void TheReloadsSoundStopsWhenTheReloadIsGivenUp()
+        {
+            Audio sounds = Audio.CreateForTests();
+            try
+            {
+                Services.Register<IAudio>(sounds);
+                Player p = arena.Player;
+                void Reload()
+                {
+                    p.Weapon().Ammo = 1;
+                    Assert.That(p.StartReload(), Is.True);
+                    Assert.That(p.ReloadSoundPlaying, Is.True);
+                }
+                Assert.That(p.ReloadSoundPlaying, Is.False);
+                Reload();
+                p.SwitchWeapon(Weapons.FISTS);
+                Assert.That(p.ReloadSoundPlaying, Is.False, "switch_weapon");
+                p.SwitchWeapon(Weapons.GUN);
+                p.TakeDamage(100.0, "zone", null, p.transform.position, "zone");
+                Reload();
+                p.UseMedkit();
+                Assert.That(p.Healing, Is.True);
+                Assert.That(p.ReloadSoundPlaying, Is.False, "start_heal");
+                p.CancelHeal();
+                Reload();
+                p.TakeDamage(500.0, "zone", null, p.transform.position, "zone");
+                Assert.That(p.Alive, Is.False);
+                Assert.That(p.ReloadSoundPlaying, Is.False, "die");
+                p.ResetForRound(map.SpawnA, map.SpawnAYaw);
+                Reload();
+                p.ResetForRound(map.SpawnA, map.SpawnAYaw);
+                Assert.That(p.ReloadSoundPlaying, Is.False, "reset_for_round");
+                Reload();
+                p.SetLoadout("sg");
+                Assert.That(p.ReloadSoundPlaying, Is.False, "set_loadout: the training ground's CHANGE GUN");
+            }
+            finally
+            {
+                sounds.Shutdown();
+                UnityEngine.Object.DestroyImmediate(sounds.gameObject);
+                Services.Register<IAudio>(audio);
+            }
+        }
+
+        [Test]
         public void TheHealsLoopPlaysFromItsStartUntilTheHealEnds()
         {
             // fighter.gd _heal_sound: Audio.play_at("heal", global_position, -6.0), a loop (Audio.LOOPING) stopped by
@@ -826,7 +974,15 @@ namespace WolfArena.Game.Tests
 
                 p.UseMedkit();
                 Assert.That(p.HealSoundPlaying, Is.True);
-                p.TakeDamage(500.0, "zone", null, p.transform.position, "zone");    // (the zone's damage keeps a heal on)
+                p.TakeDamage(1.0, "zone", null, p.transform.position, "zone");      // (the big map's water leaves it on)
+                Assert.That(p.Healing && p.HealSoundPlaying, Is.True, "other water");
+                p.InFlood = true;                                                   // (the flood outside the zone ends it, as any hit)
+                p.TakeDamage(1.0, "zone", null, p.transform.position, "zone");
+                Assert.That(p.Healing || p.HealSoundPlaying, Is.False, "the flood");
+                p.InFlood = false;
+                p.UseMedkit();
+                Assert.That(p.HealSoundPlaying, Is.True);
+                p.TakeDamage(500.0, "zone", null, p.transform.position, "zone");
                 Assert.That(p.Alive, Is.False);
                 Assert.That(p.HealSoundPlaying, Is.False, "die");
 

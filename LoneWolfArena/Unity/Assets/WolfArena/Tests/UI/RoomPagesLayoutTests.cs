@@ -198,9 +198,10 @@ namespace WolfArena.UI.Tests
             At(root, "RoomsKind_paid", x0 + 230f, 76f, x0 + 480f, 132f);
             At(root, "RoomsOpenOnly", x1 - 230f, 76f, x1, 132f);
             At(root, "RoomsRefresh", x0, y1 - 56f, x0 + 56f, y1);
-            At(root, "RoomsIdField", x0 + 64f, y1 - 56f, x0 + 394f, y1);
-            At(root, "RoomsPaste", x0 + 402f, y1 - 56f, x0 + 458f, y1);
-            At(root, "RoomsJoin", x0 + 466f, y1 - 56f, x0 + 522f, y1);
+            // (not as Godot: PASTE and JOIN are words, 100 and 110 wide, not two squares; the field gave them 30 of its 330)
+            At(root, "RoomsIdField", x0 + 64f, y1 - 56f, x0 + 364f, y1);
+            At(root, "RoomsPaste", x0 + 372f, y1 - 56f, x0 + 472f, y1);
+            At(root, "RoomsJoin", x0 + 480f, y1 - 56f, x0 + 590f, y1);
             At(root, "RoomsQuick", x1 - 418f, y1 - 56f, x1 - 218f, y1);
             At(root, "RoomsCreate", x1 - 210f, y1 - 56f, x1, y1);
             AssertTaps(root, w, h);
@@ -237,7 +238,7 @@ namespace WolfArena.UI.Tests
             AssertOpens(a, "ROOM PASSWORD", 0.72f, 0.15f);
             int left = 0, back = 0;
             a.Rooms.AskLeaveGroup(true, () => left++, () => back++);
-            AssertOpens(a, "LEAVE YOUR GROUP?", 0.72f, 0.15f);
+            AssertOpens(a, "LEAVE YOUR TEAM?", 0.72f, 0.15f);
             Assert.That(a.Find<Label>("ConfirmText").style.fontSize.value.value, Is.EqualTo(20f));
             Assert.That(a.Find<UiButton>("ConfirmOk").CustomMinimumSize, Is.EqualTo(new Vector2(210f, 56f)));
             a.Tap("ConfirmCancel");

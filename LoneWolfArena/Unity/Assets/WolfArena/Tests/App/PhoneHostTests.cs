@@ -349,6 +349,77 @@ namespace WolfArena.App.Tests
             Assert.That(host.LinesWaiting, Is.Zero);
         }
 
+        /// On LOW there is no level left to take: from the match's next break on it runs at 30 pictures a second, and the lobby says so.
+        [Test]
+        public void AHotPhoneOnLowRunsTheRestOfTheMatchAtThirtyAndTheMenuSaysSo()
+        {
+            int rate = Application.targetFrameRate;
+            GameState game = GameWithGraphics(0);
+            game.Settings["fps"] = 60L;
+            Application.targetFrameRate = 60;
+            bool fight = true;
+            PhoneHost.Fighting = () => fight;
+            try
+            {
+                host.EnterScene(SceneNames.Arena);
+                phone.Thermal = HeatSteps.SEVERE;
+                for (int i = 0; i < 4; i++)
+                    host.Step(PhoneHost.HEAT_CHECK_S);
+                Assert.That(Application.targetFrameRate, Is.EqualTo(60), "never in the middle of a fight");
+                fight = false;
+                host.Step(PhoneHost.HEAT_CHECK_S);
+                Assert.That(Application.targetFrameRate, Is.EqualTo(HeatCap.FPS), "the round is over");
+                fight = true;
+                DataServices.ApplySettings(game);                    // (a save of the settings in the match)
+                host.Step(PhoneHost.HEAT_CHECK_S);
+                Assert.That(Application.targetFrameRate, Is.EqualTo(HeatCap.FPS), "it stands for the rest of the match");
+                Assert.That(host.LastNote, Is.Null, "nothing over the match's HUD");
+                Assert.That(GV.Int(game.Settings.Get("fps")), Is.EqualTo(60L), "the player's own row stays as he set it");
+                phone.Thermal = 0;
+                host.EnterScene(SceneNames.Login);
+                Assert.That(Application.targetFrameRate, Is.EqualTo(60), "the player's own rate again");
+                Assert.That(host.LastNote, Is.EqualTo(HeatCap.NOTE));
+                host.EnterScene(SceneNames.Arena);
+                host.Step(PhoneHost.HEAT_CHECK_S);
+                Assert.That(Application.targetFrameRate, Is.EqualTo(60), "the next match is as always");
+            }
+            finally
+            {
+                Application.targetFrameRate = rate;
+            }
+        }
+
+        /// A level that would draw the same on this phone (EXTREME and HIGH on a small screen without the big shadow) cools nothing: the
+        /// step goes past it.
+        [Test]
+        public void AHotPhoneSkipsALevelThatWouldDrawTheSame([Values(3, 2, 1)] int from)
+        {
+            GameState game = GameWithGraphics(from);
+            Services.Register(new AutoGraphics(game));
+            Func<int> shortSide = GraphicsLevels.ShortSide;
+            GraphicsLevels.ShortSide = () => 720;
+            ThisPhone.Mobile = () => true;
+            ThisPhone.MemoryMb = () => 5600;
+            ThisPhone.Gpu = () => "Mali-G57 MC2";
+            ThisPhone.Chip = () => "";
+            try
+            {
+                host.EnterScene(SceneNames.Login);
+                phone.Thermal = HeatSteps.SEVERE;
+                host.Step(PhoneHost.HEAT_CHECK_S);
+                host.Step(PhoneHost.HEAT_CHECK_S);
+                int to = from >= 2 ? 1 : 0;
+                Assert.That(GV.Int(game.Settings.Get("graphics")), Is.EqualTo((long)to));
+                Assert.That(host.LastNote, Is.EqualTo(HeatSteps.HOT_NOTE + GameState.GRAPHICS_NAMES[to]), "the line names the level it is now");
+                Assert.That(GV.Truthy(game.Settings.Get("graphics_auto")), Is.False);
+            }
+            finally
+            {
+                GraphicsLevels.ShortSide = shortSide;
+                ThisPhone.AskTheDevice();
+            }
+        }
+
         [Test]
         public void TheNetworkLineShowsInAMenuOnly()
         {
@@ -659,7 +730,7 @@ namespace WolfArena.App.Tests
         static readonly string[] PAGES =
         {
             "banners/banner_3.png", "banners/banner_5.png", "banners/banner_12.png", "avatars/howler.png", "avatars/toxic.png",
-            "settings/map_turn.png", "settings/info_hit.png", "bundle_blaze.png",
+            "avatars/visor.png", "avatars/feral.png", "bundle_blaze.png",
         };
         static readonly string[] ICONS = { "v_skull", "v_splat", "v_zone", "v_mag", "v_helmet", "v_scope_on" };
 
@@ -822,13 +893,13 @@ namespace WolfArena.App.Tests
             }
         }
 
-        /// <summary>A phone with 3 GB or less, or any that was short of memory once, does not keep a scene's pictures into
+        /// <summary>A phone with 4 GB or less, or any that was short of memory once, does not keep a scene's pictures into
         /// the next: they are gone from memory with its first frame; one with more keeps them, as the Godot game's caches do.</summary>
         [UnityTest]
-        public IEnumerator APhoneShortOfMemoryLetsGoOfEachScenesPictures([Values(1850, 2800, 3700)] int mb)
+        public IEnumerator APhoneShortOfMemoryLetsGoOfEachScenesPictures([Values(1850, 2800, 3700, 5600)] int mb)
         {
             PhoneHost.MemoryMb = () => mb;
-            bool small = mb <= PhoneHost.SMALL_PHONE_MB;
+            bool small = mb < 5000;
             yield return Resources.UnloadUnusedAssets();
             string card = NotInMemory(1, PAGES)[0], icon = NotInMemory(1, ICONS)[0];
             host.EnterScene(SceneNames.Lobby);
@@ -910,10 +981,10 @@ namespace WolfArena.App.Tests
 
         /// <summary>The outfits that nobody wears in the next scene as well, and its sounds a moment later.</summary>
         [Test]
-        public void APhoneShortOfMemoryLetsGoOfEachScenesSoundsAndOutfits([Values(2800, 3700)] int mb)
+        public void APhoneShortOfMemoryLetsGoOfEachScenesSoundsAndOutfits([Values(2800, 3700, 5600)] int mb)
         {
             PhoneHost.MemoryMb = () => mb;
-            bool small = mb <= PhoneHost.SMALL_PHONE_MB;
+            bool small = mb < 5000;
             Audio audio = Audio.CreateForTests();
             Services.Register(audio);
             var stage = new GameObject("PhoneHostTests stage");

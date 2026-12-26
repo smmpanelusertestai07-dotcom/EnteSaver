@@ -25,13 +25,69 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): REPORT A PLAYER, MY REPORTS
   searches (OnFailed, in place of the plain notice), its room tickets (OnRoomFailed: the room's page still hears the
   short line, RoomTickets.Ended), the DUO / SQUAD popup (TeamMatchPopup.OnFailed: NO MATCH with the short line, the
   notice over it); the lobby's Android back closes it first (Lobby.GoBack: BanNotice.Back()).
-  No HELP, FAQ or APPEAL button (OWNER CHANGE 15 Dec: not now). The Privacy Notice's "Reporting a player" says what a
-  report sends and the server keeps (Scripts/UI/Screens/Login/Login.cs PrivacySections, owner decision (d) of 17 Dec:
-  a draft for the owner's approval; Tests/UI/LoginTests.cs).
+  No HELP, FAQ or APPEAL button (OWNER CHANGE 15 Dec: not now). The Privacy Policy's CHAT, VOICE AND REPORTS says what
+  a report sends and ON OUR SERVERS how long the server keeps it (LoneWolfArena/legal/; Tests/UI/LoginTests.cs).
   Tests: Tests/Server/ReportRulesTests.cs, BanWordsTests.cs, ServerApiReportTests.cs, MatchSearchTests.cs (the
   ban's reason); Tests/UI/ReportSheetTests.cs, ReportEntryTests.cs, MyReportsTests.cs, BanNoticeTests.cs; the ban
   notice's places: Tests/UI/Search/LobbyOnlineTests.cs, RoomTicketsTests.cs, TeamMatchPopupTests.cs and
   Tests/UI/LobbyTests.cs BackClosesABanNoticeFirst.
+NEW IN UNITY, no Godot source (OWNER CHANGE 23 Dec): THE INBOX and SUPPORT, no support e-mail and no phone number
+  The messages the game's server keeps for a player (server/README.txt, THE INBOX) and the questions he asks the team
+  (server/src/support.js), each switched on by its own runtime setting ("notes", "support").
+  Scripts/Server/NotesRules.cs (engine-free: the messages cleaned, their time in India's clock, the page a tap leads
+  to, the counts of the lobby's answer, the words), SupportRules.cs (engine-free: the eight topics with the lines that
+  help at once, the words cleaned and counted as the server does it, the player's own orders, withdrawals and rooms to
+  pick from, the questions, a message's body, the words for every answer), ServerApi.Notes.cs (FetchNotes: GET
+  /v1/notes, ReadNotes: POST /v1/notes/read, InboxUnread, SupportUnread), ServerApi.Support.cs (FetchSupport: GET
+  /v1/support, SendSupport: POST /v1/support/send, ReadSupport: POST /v1/support/read).
+  Not Godot's in ported parts: the lobby's poll (ServerApi.PollLobby) names this game's version ("&v=32") and takes the
+  two counts of its answer; DELETE MY DATA forgets them (ServerApi.Forget); the five calls are on the test world's list
+  (TestWorldBuild.Calls).
+  A message on its way: InboxDrafts knows it, so its box opened again still says SENDING...; that it did not go is said by
+  the lobby's toast (PillFx.Toast) when the player looks at something else by then.
+  The page (Scripts/UI/Screens/Inbox): InboxPage.cs (INBOX and SUPPORT, two side tabs of one LobbyDialogs page: the
+  messages, read once they were shown; MY QUESTIONS and the eight topics; a topic with what helps at once and the
+  player's own orders, withdrawals or rooms to pick from; a question's talk), InboxWrite.cs (the box, its counter, what
+  goes along, SEND; while the phone's keyboard is up only the box and SEND stand, over it), UiTextBox.cs (the kit's
+  UiLineEdit with several lines), InboxDraw.cs (the envelope, the red count, a question's state, the topics' marks:
+  drawn, no picture files), InboxHooks.cs (what the page asks of the game: IInboxLink; the words typed and not sent,
+  kept in memory for this account until the game ends, never on disk: InboxDrafts), InboxButton.cs (the envelope in the
+  lobby's top bar, beside FRIENDS, hidden while both parts are off). While the owner has the money parts switched off
+  (W03 below: CoinsPage.MoneyShown) the topics PAYMENT, WITHDRAWAL and PAID ROOM are not there, unless the account has an
+  order, a withdrawal or a paid room of its own.
+  Not Godot's in ported parts: LobbyHooks.OpenInbox (Scripts/App/IntegrationHooks.cs sets it), Lobby.Letters
+  (Lobby.Bars.cs), the row "Support" of SETTINGS > ACCOUNT (SettingsAccount.cs, marked MyReports.NEW_IN_UNITY, none in a
+  match).
+  Tests: Tests/Server/NotesRulesTests.cs, SupportRulesTests.cs, ServerUnitTests.Queue.cs (the poll's path),
+  TestWorldBuildTests.cs; Tests/UI/InboxPageTests.cs, InboxWriteTests.cs, InboxTalkTests.cs, InboxLayoutTests.cs,
+  InboxButtonTests.cs, InboxScreen.cs (their lobby and their server's answers), EveryPage.Inbox (every text of it on
+  every screen size: PageTextTests.cs, PageBuildTests.cs); Tests/App/InboxIntegrationTests.cs (PlayMode: the Lobby scene
+  with the app's own hooks). On the server's own code: Goldens/Support/local_support.mjs (the real wa-api and the real
+  admin panel over one database in memory, on 127.0.0.1) with Tests/Server/SupportLocalTests.cs (the calls; it starts
+  the script itself, and is ignored without node or server/src/support.js) and InboxIntegrationTests' last test (the
+  page; the script is started beside the run).
+NEW IN UNITY, no Godot source (OWNER CHANGE 25 Dec): CUPS, tournaments that run by themselves (design/CUPS.txt)
+  The game's server runs them (server/src/cups.js, prize.js), switched on by its runtime settings ("cups", "cups_paid"; both
+  off). Scripts/Server/CupsData.cs (engine-free: the list and a cup's page read from its answers), CupsRules.cs (engine-free:
+  what the player can do now, every word of the page, how often it asks again: FAR_S 30, NEAR_S 10, RUN_S 6, READY_S 3),
+  CupsApi.cs (GET /v1/cups, GET /v1/cup/<cid>, POST /v1/cup/<cid>/join, leave, check, ready; CupsOn of the server's answer),
+  and on the test world's list (TestWorldBuild: the free ones alone).
+  The page (Scripts/UI/Screens/Cups): CupsPage.cs (the list at the left, the chosen cup at the right), CupsDraw.cs (a card, the
+  picture, how it pays, the table, the tree, the rules), CupsHooks.cs (what the page asks of the game: ICupsLink; its page
+  again after a match), CupsMatch.cs (the door of a cup's match: RoomTicket.Cup, LobbyOnline.StartCup, StopCup), CupBar.cs (the
+  bar that calls him, over the lobby and its pages; when: Scripts/Server/CupsCall.cs, engine-free, ASK_MS 10 minutes),
+  CupsResults.cs (BACK TO CUP on the results).
+  A cup of teams (4 against 4): CupsRules.Short, CanCode, InviteText, CupsData's CupMate and IsCode, CupsDraw.Team, the field
+  for a friend's code at the page's foot (CupCodeField), ICupsLink.Send (RoomsEnv.PhoneShare, else the clipboard).
+  Not Godot's in ported parts: the row CUPS on the mode page (ModePage.MakeList; LobbyRules.MODE_WAYS stays as it is),
+  LobbyDialogs.OnWay "cups", RoomTickets.cs (a cup's ticket is stopped and seated as a paid room's; what the page is told
+  when it ended), ServerApi.CleanCfg "cups", IntegrationHooks (LobbyHooks.BackInLobby), PauseMenu.QUIT_CUP and QUIT_ENTRY (what
+  is lost, by OnlineEnd's MatchStake; QUIT_CUP_TEAM and QUIT_ENTRY_TEAM while a mate is still in the match), OnlineEnd.CUP_DECIDES in place of NOTHING_COUNTED, the question of CupsHooks.AsksFirst at
+  Lobby's PLAY and TRAINING and at the results' PLAY AGAIN and REMATCH, SettingsAccount.CUP_LEAVE_TEXT and the line IN A CUP of
+  DELETE_TEXT (the cups are left before the account goes, CALL_OFF_WAIT_S at most).
+  Tests: Tests/Server/CupsRulesTests.cs, TestWorldBuildTests.cs; Tests/UI/CupsPageTests.cs, CupsScreen.cs (their lobby and
+  their server's answers: Goldens/Server/cups_said.json, written by server/test/cups_said.test.mjs), Search/CupsMatchTests.cs,
+  EveryPage.Cups (PageTextTests.cs, PageBuildTests.cs).
 NEW IN UNITY, no Godot source (the plan's S18 W04; Godot not patched): Cloudflare's daily request cap said as such
   Past the free plan's 100,000 requests a day (every Worker together) Cloudflare answers every call with its Error 1027
   page, not the server's JSON, until 00:00 UTC; Godot reads that as no answer ("net": SERVER NOT REACHABLE), so players
@@ -68,11 +124,26 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): crash reports
   Scripts/App/RegisterPlatform.cs), ExitReasons.cs. Settings > ONLINE has CRASH REPORTS after Godot's rows, before REPORTS (Scripts/UI/
   Screens/Settings/SettingsCrash.cs: ON as a new install's; OFF deletes the queued reports at once; not a settings.json key,
   so RESET leaves it); DELETE MY DATA forgets the log's lines, the queued reports and the marker's tail, and keeps a
-  player's OFF (SettingsAccount: ICrashReports.Forget, AfterDeleteMyData). The Privacy Notice's "Crash reports"
-  says what a report holds, the scrub, the caps and the service's keeping (Login.PrivacySections: owner decision (d)
-  of 17 Dec, a draft for the owner's approval). Tests: Tests/Server/DiagReportTests.cs,
+  player's OFF (SettingsAccount: ICrashReports.Forget, AfterDeleteMyData). The Privacy Policy's ON OUR SERVERS
+  says what a report holds, how long it is kept and where it is turned off (LoneWolfArena/legal/). Tests: Tests/Server/DiagReportTests.cs,
   DiagQueueTests.cs, DiagPrefsTests.cs, DiagLogTests.cs, ServerApiDiagTests.cs (dotnet); Tests/App/CrashLogTests.cs,
   ExitReasonsTests.cs, DeleteMyDataTests.cs (PlayMode); Tests/UI/SettingsCrashTests.cs, SettingsPanelTests.cs.
+NEW IN UNITY, no Godot source (the speed work before the release, 24 Dec): the files a match writes while it plays are
+  written beside the picture (frame)
+  Scripts/Server/FileJobs.cs (engine-free): one worker, its jobs one after the other in the order they were given. It writes
+  the seat's time (MatchResume.Touch: every 5 s of an online match) and the running marker's minute (DiagLog.Process: its
+  lines are taken in the frame, scrubbed and written by the worker). Whoever reads, writes or deletes one of these files waits
+  first until nothing is on its way (FileJobs.Wait); a pause, another scene and the end write in the frame, as before, and
+  so does DELETE MY DATA until its files are gone (DiagLog.Forget, AfterDeleteMyData), so that none comes back. All other
+  saves are written in the frame, as in Godot. FrameMarks.Set leaves out what another thread does.
+  A gun picked writes no file (Godot's _on_weapon_picked: save_settings, just before the fight or as it begins): last_pick is
+  kept in the settings at once, and their file is written, if it is another gun than before, once the round is over, the app
+  goes to the background or ends, or the match is left; the settings are not applied again and nobody is told, for no other
+  one changed. Scripts/Game/Arena/KeptPick.cs, for the match against bots and the one on the match server. Tests:
+  Tests/Game/Arena/ArenaPickTests.cs, ArenaTeamRoundsTests.cs; Tests/App/NetarenaHooksTests.cs, Arena/TeamArenaSceneTests.cs
+  (PlayMode).
+  Tests: Tests/Server/FileJobsTests.cs, MatchSearchTests.cs, DiagLogTests.cs (with a store that takes its time: SlowFiles in
+  ServerFakes.cs; dotnet); Tests/App/NetarenaHooksTests.cs, DeleteMyDataTests.cs (PlayMode).
 NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the speaking indicator (a player who talks: their mic, name
   or picture buzzes lightly like a phone on vibrate, with sound rings, in time with their voice)
   Scripts/Core.Rules/Net/TalkPulse.cs (engine-free: the motion from the voice's level, TALK held and muted, settled
@@ -150,14 +221,14 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the security of the Android
   whatever the switch says; one that cannot be opened is read as it is, so the carry-over rules keep it;
   CarryOver.EraseSnapshot reaches the files folder's store under the layer). Tests: Tests/Save/SealedFileStoreTests.cs
   (dotnet), Tests/App/SealedGameFilesTests.cs (PlayMode).
-  Scripts/Server/Diag/IntegritySignals.cs, Scripts/App/Platform/IntegrityStart.cs and MatchSearch's "integrity" (a
-  release build sends its phone's signals with each match ticket ask for the server to weigh for that match, never with
+  Scripts/Server/Diag/IntegritySignals.cs, Scripts/App/Platform/IntegrityStart.cs and the "integrity" of a match (a
+  release build sends its phone's signals with each match ticket ask, MatchSearch, and with the call that creates or joins a
+  paid room, ServerApi.Paid.cs, both through IntegrityReport.AddTo, for the server to weigh for that match, never with
   the hello: the signing certificate's state, a debugger, a tracer, su or Magisk, test keys, a hook framework's library;
   nothing on the phone acts on them; the Editor, the tests and test builds send none; the switch
-  IntegrityReport.SEND_SIGNALS is off until the owner approves the Privacy Notice's words for them, IntegrityReport.NOTICE,
-  which Login.PrivacySections' match server section shows exactly while it is on; while it is off nothing is probed or
-  sent). Tests: Tests/Server/IntegritySignalsTests.cs (dotnet), Tests/UI/LoginTests.cs
-  TheNoticeSaysWhatATicketAskCarriesExactlyWhileItCarriesIt.
+  IntegrityReport.SEND_SIGNALS is off until the owner approves the Privacy Policy's words for them, IntegrityReport.NOTICE;
+  while it is off nothing is probed or sent, and no release goes out while the switch and the policy say different things:
+  Login.ReleaseFault). Tests: Tests/Server/IntegritySignalsTests.cs (dotnet), Tests/UI/LegalTextsTests.cs.
 NEW IN UNITY, no Godot source (the phone test of 21 Dec: the login said CREATING... for about a minute): a new player's ID
   As in the Godot game, Cloud makes a new account's RSA-2048 key on a worker thread and takes it into use once
   DeviceRestore's first look-up for this phone's copy is over; until then the login shows CREATING... as the PLAYER ID.
@@ -194,18 +265,29 @@ NEW IN UNITY, no Godot source (the switch-over plan, 17 Dec): THE ONE RELEASE SW
   The Godot game keeps its release's package and version in export_presets.cfg and builds it as it is; the Unity
   project always holds the test app, and one switch makes the release: Tools/build_apk.sh --release --version-code
   <n> --version-name <x.y.z> (the code above every code the game went out with and at most 1000, the name not below
-  the last release's), handed by uwrun to that build's Editor alone with the release keys. Scripts/Editor/ReleaseMode.cs
+  the last release's), handed by uwrun to that build's Editor alone with the release keys. Whose release it is stands in
+  LoneWolfArena/tools/release_identity.txt (its package and its certificate's SHA-256; both builds refuse a key with
+  another certificate), and one command, tools/qa/release_identity.py switch, writes a new package and certificate there
+  and into every place that names them; without "switch" it says which place differs. Scripts/Editor/ReleaseMode.cs
   (Decide, Apply, WithDefines, Restore; BuildTools.BuildApk calls it for every build): the release is
   com.lonewolf.arena with that version and the define WA_LIVE_WRITES (BuildInfo.LiveWritesDefine), every other build
   the test app com.lonewolf.arena.unity with BuildInfo.UnityVersionName and UnityVersionCode (1000 + UnityBuild),
   live writes off. Scripts/Server/ServerConfig.cs LiveWrites: true only under that define. Scripts/Core/BuildInfo.cs:
   GodotReleases (every version/name and version/code the Godot game's export_presets.cfg went out with, from its
-  history: 1.0.0 = 1, then 1.8.0 = 21 to 1.14.1 = 32), UnityReleases (each Unity release, added after it went out),
+  history: 1.0.0 = 1, then 1.8.0 = 21 to 1.14.1 = 32), UnityReleases (each Unity release, written there before it goes
+  out by LoneWolfArena/tools/qa/release_codes.py add, which keeps it, tools/version_codes.txt and the crash server's
+  NEWEST the same and, without "add", says which one is behind and the next free code),
   IssuedTestCodes (every test APK code that went out: 31, 1001), TestCodeBase, UnityBuild, ReleaseCodeProblem,
-  ReleaseNameProblem. The version the game reports to the server stays Version and VersionCode (1.14.1 and 32: owner
-  decision (c), 17 Dec). ProjectSetup.Check: the project's package is the test app's, its code a test build's, no
-  project define holds WA_LIVE_WRITES. Tools/check_project.py release_switch_problems and release_table_problems.
-  Tests: Tests/Core/BuildInfoTests.cs (dotnet: the codes, the names, no two builds share a code), Tests/Editor/
+  ReleaseNameProblem. Version and VersionCode stay the last Godot game's (1.14.1 and 32: owner decision (c), 17 Dec);
+  the version the game tells its server (hello's "ver", which the server's paid_min_version is compared with) is the one
+  the app is installed with: BuildInfo.Reported, given by UI/Screens/Rooms/RoomsHooks.cs before the first scene. A
+  release says its --version-name (the Godot game: project.godot's), the Editor and a test build their name with its
+  "-unity." mark. BuildInfo.Reported lists every rule that compares versions. ProjectSetup.Check: the project's
+  package is the test app's, its code a test build's, no project define holds WA_LIVE_WRITES. Tools/check_project.py
+  release_switch_problems and release_table_problems.
+  Tests: Tests/Core/BuildInfoTests.cs (dotnet: the codes, the names, no two builds share a code, what each build tells
+  its server), Tests/Server/ServerVersionRulesTests.cs (each rule, the server's by its own code), Tests/App/
+  InstalledVersionTests.cs (PlayMode: before the first scene), Tests/Editor/
   ReleaseModeTests.cs and ProjectSetupTests.cs (EditMode), Dotnet/WolfArena.PlayerBuild.Tests (a test APK's
   LiveWrites is false), Dotnet/WolfArena.ReleaseBuild.Tests (the release's is true), Tools/test_build_apk.sh,
   test_uwrun.sh, test_release_fence.sh and test_check_project.py.
@@ -235,12 +317,12 @@ NEW IN UNITY, no Godot source (the switch-over plan, 17 Dec): THE ONE RELEASE SW
   (FromUnityTests: from_unity/ and read_by_godot.json) was made again and read with the game at 09a26717.
   THE NODE SUITES IN A UNITY SLOT (test health; tests and tools only): uwrun mirrors only the Unity project into a
   slot, so the suites that run the server's code with node (Tests/Server/Wa1NodeCheckTests, MatchSearchLocalTests,
-  ServerUnitTests.PacksMatchServer; Tests/Net.Protocol/Match/MatchLocalStackTests) find it through LW_SERVER_CODE, the
-  worktree's LoneWolfArena/server, which `uwrun test` gives the Editor (Tests/Server/ServerCode.cs and its Net.Protocol
-  copy; ServerCodeTests); their HTTP to the local stack goes on an IPv4 socket of its own (Tests/Server/LoopbackHttp.cs
-  and its Net.Protocol copy; LoopbackHttpTests), as the Editor's HttpClient opens a dual-stack IPv6 socket that a
-  machine without IPv6 refuses; Tests/Net/Transport/RelayEndToEndTests' mock relay is on the run's own local
-  LW_MQTT_URL port (RelayEndToEndPortTests). Tools/uwrun.sh and test_uwrun.sh.
+  SupportLocalTests, ServerUnitTests.PacksMatchServer; Tests/Net.Protocol/Match/MatchLocalStackTests) find it through
+  LW_SERVER_CODE, the worktree's LoneWolfArena/server, which `uwrun test` gives the Editor (Tests/Server/ServerCode.cs
+  and its Net.Protocol copy; ServerCodeTests); their HTTP to the local stack goes on an IPv4 socket of its own
+  (Tests/Server/LoopbackHttp.cs and its Net.Protocol copy; LoopbackHttpTests), as the Editor's HttpClient opens a
+  dual-stack IPv6 socket that a machine without IPv6 refuses; Tests/Net/Transport/RelayEndToEndTests' mock relay is on
+  the run's own local LW_MQTT_URL port (RelayEndToEndPortTests). Tools/uwrun.sh and test_uwrun.sh.
   THE LIVE-TEST BUILD (plan S28: the first online test on Cloudflare, two cloud test phones and their test accounts):
   one marked test APK that may talk to the live wa-api. Scripts/Server/LiveTestBuild.cs (its rules: GET /v1/status,
   POST /v1/hello, GET /v1/me, GET /v1/lobby and a custom room's POST /v1/match/ticket {code: "new" | six digits} or
@@ -263,7 +345,7 @@ NEW IN UNITY, no Godot source (the switch-over plan, 17 Dec): THE ONE RELEASE SW
   LiveTestAccountsProblem, LiveTestBanner, LiveTestAccountsResource); LiveTestBuild (Begin, BannerText, Label);
   Scripts/App/LiveTestStart.cs (at the start: the accounts the build carries, one log line) and
   Scripts/App/LiveTestBanner.cs (TEST BUILD - NOT FOR PLAYERS on every screen, the plain words for another
-  account); the login's version label (LiveTestBuild.Label). check_project.py refuses the accounts file in the
+  account); the login's version label (BuildInfo.Reported). check_project.py refuses the accounts file in the
   project. Tests: Tests/Core/BuildInfoTests.cs, Tests/Server/LiveTestBuildTests.cs, Tests/Editor/ReleaseModeTests.cs,
   Tests/App/LiveTestBannerTests.cs, Dotnet/WolfArena.LiveTestBuild.Tests, Tools/test_build_apk_args.sh (a step of
   Tools/ci_unity_free.sh), Tools/test_uwrun.sh, Tools/test_check_project.py.
@@ -286,7 +368,7 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 22 Dec: online matches of two test p
   FramePacingOff refuses the build without frame pacing.
   On the phone: Scripts/App/TestWorldStart.cs (the world it carries, one log line), Scripts/App/LiveTestBanner.cs ShowWords
   (TEST WORLD - NOT FOR PLAYERS on every screen, on a small plate at the bottom edge, or why nothing is sent on the wide
-  one), the login's version label (TestWorldBuild.Label),
+  one), the login's version label (BuildInfo.Reported),
   Editor/Shot.cs WA_SHOT_TEST_WORLD (the banner in an Editor's picture); an online match's network numbers in the debug
   overlay and one log line a match (App/DebugOverlay.cs NetNumbers, Scripts/Net.Protocol/Match/MatchNetMeter.cs,
   engine-free: ping, the server's tick, snapshots a second, lost and late ones, from what the match's client counts).
@@ -297,6 +379,15 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 22 Dec: online matches of two test p
   Tests/App/MatchNetOverlayTests.cs, Tests/Net.Protocol/Match/MatchNetMeterTests.cs, Tests/Editor/ReleaseModeTests.cs,
   FramePacingOffTests.cs and ShotTests.cs, Tools/test_build_apk_args.sh, test_build_apk.sh, test_uwrun.sh, test_uwarm.py and
   test_check_project.py (TestWorldSwitch).
+NEW IN UNITY, no Godot source (OWNER CHANGE 25 Dec: the money parts tried on that private world): the test-world build with money
+  Its second kind (Tools/AGENTS.txt, TEST-WORLD BUILD, the last paragraph): BuildInfo.TestWorldMoneyDefine beside the first
+  define, ServerConfig.TestWorldMoney, TestWorldBuild.MoneyOn with MoneyCalls and MoneyCall (the exact list of the money's calls
+  it sends its own world) and the ..In methods (each rule for either kind, for the tests); BuildInfo.TestWorldMoneyMark in the
+  version name and TestWorldMoneyBanner; ReleaseMode.TestMoneyVariable and Plan.TestMoney; Tools/build_apk.sh --test-money,
+  Tools/uwrun.sh. On the pages (CoinsTexts.TestMoney): CoinsRealMoney over the packs and PayRealMoney beside the QR (buying takes
+  real money), WithdrawTest on top of WITHDRAW and its three texts (nothing is paid out); no link to a web page
+  (CoinsPage.SellerUrl). Tests: those above, Dotnet/WolfArena.TestWorldMoneyBuild.Tests, Tests/Server/Coins/CoinsTextsTests.cs,
+  Tests/UI/Coins/CoinsPageTests.cs and CoinsPagesTests.cs.
 NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec: no problem from any phone setting or system service): the phone's life
   Lane sp-mobile. Scripts/Core/Mobile/PhoneLife.cs (engine-free: IPhoneLife, the app paused and back with the time
   away by the phone's clock since boot, the focus, the network as NetSample, a phone call, the heat, a new audio
@@ -317,8 +408,9 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec: no problem from any phone se
   it does when the app goes to the background; a new audio device restarts the looping music and ambience
   (Audio.RouteChanged), the voice chat's started players with their waiting words (UnityVoiceIo.RouteChanged,
   UnityVoicePlayer.PlayOn) and a running microphone; a hot phone lowers the graphics one step as SETTINGS does, AUTO
-  off, with a line for the player; a memory warning, at most every 30 s, lets go of what the scene that is up does
-  not use and frees the unused assets, never in a fight, and a phone with 3 GB or less does so as each scene comes
+  off, with a line for the player (past a level that would draw the same on this phone: AutoGraphics.LevelUnder); a memory
+  warning, at most every 30 s, lets go of what the scene that is up does
+  not use and frees the unused assets, never in a fight, and a phone with 4 GB or less does so as each scene comes
   (gap_memory.txt); a phone that sends no warning (Android 14 and later) is asked for its memory every 10 s, and when it is
   short that counts as one (gap_small_looks.txt); a line when the internet
   went, came back or a Wi-Fi needs a sign-in, from what the player last read (a state at the start or from a match
@@ -349,8 +441,9 @@ NEW IN UNITY, no Godot source (OWNER RULE W03: a money part that is switched off
   player build shows none while ServerConfig.LiveWrites is off; App/RoomsIntegration.cs sets CoinsPage.PaidCustomShown
   to it). F12: the PAID CHALLENGE INVITE over a bare lobby (SearchLobby.Bare asks CoinsPopups.PaidInvitesNow, the
   switch asked again at most every PAID_RECHECK_MS, so the every-frame check allocates nothing; an invite waits in the
-  list meanwhile) and Settings > ONLINE's "Paid challenge invites" row (SettingsOnline: CoinsPopups.PaidInvitesShown;
-  paid_invites stays a setting, RESET puts it back). Called by: RoomTickets.ProcessRooms (PaidInvitePopup.Process),
+  list meanwhile) and Settings > ONLINE's "Paid challenge invites" row (SettingsOnline: CoinsPopups.PaidInvitesShown and,
+  while the page is open, RowWhilePaid; paid_invites stays a setting, RESET puts it back). What shows before the server's first
+  answer: gap_doors.txt. Called by: RoomTickets.ProcessRooms (PaidInvitePopup.Process),
   SettingsOnline.Build. Tests: Tests/UI/Search/LobbyStartOnlineTests.cs
   (ThePaidInvitesShowOverTheLobbyOnlyWhileThePaidRoomsDo), Tests/UI/SettingsPanelTests.cs
   (ThePaidInvitesRowShowsOnlyWhileThePaidRoomsDo), Tests/App/RoomsIntegrationTests.cs (PlayMode, the app's own hooks:
@@ -388,18 +481,22 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): REPORT A PLAYER from a play
   sent to them, a group invite from them), then GameState.Block; with no Cloud made yet, only the profile's block.
   Tests: Tests/UI/ReportPlacesTests.cs (ReportPlacesTests, GameReportLinkTests; EditMode).
 NEW IN UNITY, no Godot source (OWNER RULE W03: a money part that is switched off is hidden, not greyed): the lobby's
-  DIAMONDS pill and the COINS page's money parts (unity/sp-zones). Godot shows them always; Unity shows them only while
-  money shows, on the one switch the paid rooms read (CoinsPage.MoneyShown: CoinsPage.PaidCustomShown, which
-  App/RoomsIntegration.cs sets to RoomsHooks.PaidShown of the game's server, so a player build shows none while
-  ServerConfig.LiveWrites is off; unset: off). Scripts/UI/Screens/Lobby/LobbyWallets.cs: the DIAMONDS pill (GemPill)
-  hidden while money is off, the COINS pill in its place; FollowMoney, called by FollowWallets (the lobby's 4 Hz look),
-  hides it and brings it back as the switch turns. Scripts/UI/Screens/Coins/CoinsPage.cs: while money is off the page
-  has the COINS card without ADD COINS, no DIAMONDS card (nor its WITHDRAW), no ADD COINS packs with their BUY and pay
-  note, and CoinsClosed says only a maintenance's text (no word of buying or withdrawing); the open page is built again
-  on the server's new settings, so it follows the switch. While money shows, all of it is lobby_coins.gd's (a BUY the
-  server switched off is greyed with its why, as there). The paid rooms' parts (PAID CUSTOM tab, CREATE PAID, the paid
-  invites and their Settings row) were the rooms and coins lanes'. Tests: Tests/UI/Coins/MoneySwitchTests.cs
-  (MoneySwitchTests, MoneySwitchLobbyTests; EditMode); CoinsPageTests run with money on.
+  DIAMONDS pill and the COINS page's money parts (unity/sp-zones; each on its own switch: unity/relfix, 23 Dec). Godot
+  shows them always. Here all of them show while the paid rooms do (CoinsPage.PaidCustomShown, which
+  App/RoomsIntegration.cs sets to RoomsHooks.PaidShown of the game's server), as lobby_coins.gd's (a BUY or a WITHDRAW the
+  server switched off is greyed with its why, as there). Without the paid rooms each part follows its own switch
+  (CoinsTexts.AddShown, DiamondsShown): ADD COINS and the packs with their BUY and pay note the server's buy switch, the
+  DIAMONDS what the player owns: who has some always sees them, and withdraws them while the server's withdraw switch is on
+  (off: greyed with its why). Before the server's first answer, and what the pages say while none of it shows: gap_doors.txt.
+  A player build shows none of it while ServerConfig.LiveWrites is off (RoomTexts.PaidCallsOn), nor while PaidCustomShown is
+  not set. Scripts/UI/Screens/Lobby/LobbyWallets.cs: the DIAMONDS pill (GemPill:
+  CoinsPage.DiamondsShown), the COINS pill in its place; FollowMoney, called by FollowWallets (the lobby's 4 Hz look), hides
+  it and brings it back. Scripts/UI/Screens/Coins/CoinsPage.cs: the COINS card without ADD COINS and no packs (AddShown), no
+  DIAMONDS card (nor its WITHDRAW: DiamondsShown), and CoinsClosed says no word of a part that does not show (a
+  maintenance's text always); the open page is built again on the server's new settings or coins, so it follows them. The
+  paid rooms' parts (PAID CUSTOM tab, CREATE PAID, the paid invites and their Settings row) were the rooms and coins lanes'.
+  Tests: Tests/UI/Coins/MoneySwitchTests.cs (MoneySwitchTests, MoneySwitchLobbyTests; EditMode); CoinsPageTests run with
+  money on.
 
 NEW IN UNITY, no Godot source (OWNER CHANGE of 5 Dec 22:40, the match server; sp-talk lane, 17 Dec): the talk room of a
   match on the match server (Godot's matches ran phone to phone in a relay room; the match server shares none)
@@ -562,6 +659,35 @@ NEW IN UNITY, no Godot source (B-01, the phone test of 21 Dec: 30 FPS on a 60 Hz
   frame takes a whole number of the screen's refreshes (16.7 or 33.3 ms at 60 Hz), so the one step down that PerfGovernor
   tries seldom makes the frames shorter (worked out from its rule, not yet seen on a phone). Tests:
   Tests/App/FrameRateLogTests.cs, Tests/Editor/ProjectSetupTests.cs, FramePacingOffTests.cs, Tools/test_uwrun.sh.
+NEW IN UNITY, no Godot source (OWNER CHANGE 23 Dec): a second arena, COACH SHED, and the map slot
+  The Godot game has one arena, CARGO CAGE (map 1). COACH SHED (map 2) is the game's own: a railway shed of 42 by 28 m with
+  a platform across its middle, two coaches to walk through on it, and the start rooms behind its short walls. Every map has
+  a number, the one the match server's WELCOME has always carried: Scripts/Core.Rules/Map/Maps.cs (each map by its
+  number), MapData.cs (its boxes, starts, zone and hall, engine-free), Scripts/Game/World/GameMaps.cs (the one switch that
+  makes the map of a number). CARGO CAGE is MapBuilder as before, its table MapColliders.
+  COACH SHED: Scripts/Core.Rules/Map/CoachShed.cs (its boxes: a piece and its copy turned by half a turn; HX 21, HZ 14,
+  WALL_H 9, a start room 6 by 6 m and 4.6 m high, the platform DECK 1.2 m), Scripts/Game/World/DataMap.cs (the scene of a
+  map of data: a collider for every box, the spawn barriers, the bots' navigation mesh and cover points, two lights
+  and air as MapBuilder's), CoachShedBuilder.cs with CoachShedArt.cs (its picture: the models of Resources/Art/map/coach_shed, made on
+  exactly these boxes by LoneWolfArena/tools/map/coach_shed; LOW takes their light versions). Its light and air are a row of their own in MapStyle.cs (CoachShed: a low sun of
+  the afternoon 1, 0.80, 0.55 at 0.5, a grey fill 0.26, warm air), warmer and a little darker than the first hall's, so that nobody
+  takes one for the other; the levels of the picture are the first hall's. Its navigation mesh climbs one cell, 0.25 m (CARGO
+  CAGE's two, 0.5 m, over its pallets, as Godot's bake really climbs: NavMeshSettings.UnityClimb), since nothing in the shed
+  is lower than a jump, and ends at 4.4 m, under the start rooms' ceilings. Its cover points stand only where a box of 0.9 m
+  or more is beside them (CARGO CAGE's stand round every obstacle).
+  The match server's list and movement file come from the game: Tests/Net.Protocol/Match/MapExport.cs writes
+  server/match/src/core/gen/map_coach.js and server/match/test/goldens/coach_motion.json (MapExportTests with
+  WA_WRITE_FROM_UNITY=1); CARGO CAGE's two stay the Godot game's own (tools/match/make_match_data.gd).
+  Choosing the hall: TRAINING GROUND's page (UI/Screens/Lobby/ModePage.Halls.cs; the pick is kept while the game runs) and
+  the free room's form (RoomsScreen.Create.cs, the row MAP) show each hall as a picture with its name
+  (UI/Screens/Rooms/Halls.cs); the room's list, its card and its loading page name the hall it is played in. A room's pick
+  is the rules' key "map" (RoomRules.MAP), the last value of their line of text, written only for another hall than the
+  first: a game that does not know it reads the line as before. A paid room is played in the first. The match server
+  plays the pick when its setting MATCH_MAPS has that hall open and every phone in the room has it, else its own list.
+  Tests: Tests/Core.Rules/Map/CoachShedTests.cs, MapsTests.cs, Tests/Net.Protocol/Match/MapExportTests.cs,
+  MatchPredictionMapTests.cs (dotnet and EditMode); Tests/Game/World/CoachShedMapTests.cs, GameMapsTests.cs (EditMode);
+  Tests/App/OnlineMapSceneTests.cs, Tests/App/Arena/OfflineMapSceneTests.cs, CoachShedBotsTests.cs (PlayMode); server/match/test/coach_shed.test.mjs,
+  maps.test.mjs.
 DIFFERENT FROM GODOT (settings_panel.gd's frame rates, game.gd fps_options_for): the rate they are offered by
   Godot's DisplayServer.screen_get_refresh_rate() is the rate the phone's screen runs at now, and the Godot game asks the
   screen for nothing, so there it is the screen's own. Here Android's frame pacing asks for a screen that fits the game's
@@ -640,3 +766,213 @@ DIFFERENT FROM GODOT (settings_account.gd DELETE_TEXT, done_text, _delete_all's 
   "Your data on this phone is deleted" (a request the server still owes an answer for stays until it came), and the relay is
   "the server for friends and chat". Scripts/UI/Screens/Settings/SettingsAccount.cs. Tests: Tests/UI/SettingsAccountTests.cs
   (TheConstantsAreGodotsAndTheTextsSayWhatGoesAndWhatStays), Tests/UI/EveryPage.cs ("SETTINGS delete, all full").
+NEW IN UNITY, no Godot source (OWNER CHANGE 23 Dec): real recordings for the guns, the steps, the bullet hits, the blast,
+  the punch and a new hall. Resources/Audio only; assets/audio stays as it is and is never copied over these again:
+  ar_shot smg_shot sg_shot pistol_shot sniper_shot footstep_1..4 impact_concrete impact_metal impact_wood explosion
+  punch_hit match_ambience (same names, new sounds) and ak_shot groza_shot bizon_shot lever_shot m1917_shot sidearm_shot
+  kar98k_shot sks_shot (new names: Godot plays these eight guns with another's shot at a pitch). Where the eight are
+  named: Core.Rules/Combat/Weapons.cs, Game/Online/OnlineGuns.cs, Audio.MATCH_SOUNDS, BootLoads.SOUNDS. Bullet hits play
+  at -6 dB (Godot -8). Tests: WeaponsGoldenTests.OWN_SHOTS leaves the eight out of its compare with Goldens/Combat/combat.json,
+  OnlineGunsTests, AudioTests, LicencesNoticeTests (the notice's line SOUNDS).
+  The same change, second part: three takes of each shot and each bullet hit (Audio.THREE_TAKES: name, name_2, name_3, one at
+  random and never the one before: Audio.TakeOf, NextTake for the tests), and each gun's own reload (reload_<weapon id>:
+  WeaponDef.ReloadSound, OnlineGun.ReloadSound), as long as its reload, with the bolt or the pump inside. It goes with the
+  fighter (Sound3D.MoveTo), stops when the reload is given up (FighterBase.GiveUpReload and SetLoadout, OnlineOwnSounds) and
+  plays its mono clip (Audio.StaysMono). Godot's reload_mag, reload_shell and pump are not in Resources/Audio any more. Online,
+  a shot out of sight (NOISE names no gun) is heard as the round's gun where all have the same, else as the M4A1
+  (OnlineArenaView.TellNoise). Tests: AudioTests (AShotTakesOneOfItsThreeTakes..., AReloadKeepsItsMonoClip...,
+  EachGunsReloadIsHeardAsLongAsItTakes), FighterCombatTests and OnlineFightersTests (the reload's sound), OnlineArenaViewTests
+  (WhereAllHaveTheSameGun...).
+NEW IN UNITY, no Godot source (the speed work before the release, 24 Dec): what is slow on a phone, in every test build, never in a release build
+  THE SPEED TEST (Scripts/App/SpeedTest/SpeedTest.cs, SpeedTestPage.cs, PhoneFacts.cs; the row on SETTINGS > DISPLAY:
+  SettingsPanel.SpeedTest, which App sets; the launch extra wa_speedtest): the four graphics levels and then HIGH with one
+  thing after another off, each measured for 4 s in a match on TRAINING GROUND (4 against 4 with bots) in which nobody can
+  die and the clock stands (Scripts/Game/Arena/Arena.SpeedTest.cs), the view turned the same way in every step; PerfGovernor
+  and PhoneHost's heat steps stand still meanwhile. Its steps, rules and texts are engine-free: Scripts/Core.Rules/
+  SpeedTestRules.cs, SpeedTestReport.cs. Everything it changes is as before when it is over, however it is left.
+  THE WATCH OVER LONG PICTURES (Scripts/App/SpeedTest/SlowFrames.cs, Scripts/Core.Rules/SlowFrameRules.cs): a log line
+  SLOWFRAME for each frame over 50 ms outside of loading, with what else happened in it (Scripts/Core/FrameMarks.cs: one
+  static int, a bit a suspect; one line each in PhoneHost, PerfGovernor, GraphicsLevels, ArenaSetup, the loaders, the pages,
+  Bot.Move, FileStore, DebugOverlay, ShieldWall, Effects, Cloud.SignWith, ArenaMinimap) and with how many ms of it the
+  game's thread was ready and the phone had no core free for it ("no core 28": CoreWait, the kernel's own count in
+  /proc/thread-self/schedstat; a phone without that file: no word). A release build sets the bits too, and nothing reads them
+  there. At a match's end two lines more: its pictures' sum, and the memory the app has then (PhoneFacts), so that one
+  match can be compared with the next.
+  THE PLATE (App/DebugOverlay.cs) also says how long the processor and the graphics chip work on a frame and the level.
+  All three read Unity's FrameTimingManager through one reader (Scripts/App/SpeedTest/FrameTimes.cs).
+  Tests: Tests/Core.Rules/SpeedTestRulesTests.cs, SlowFrameRulesTests.cs; Tests/App/SpeedTestWatchTests.cs,
+  DebugOverlayTests.cs; Tests/Tour/SpeedTestTourTests.cs (the whole test in a match, and left in its middle),
+  TestPlateTests.cs; Tests/UI/SettingsPanelTests.cs (the row).
+NEW IN UNITY, no Godot source (OWNER CHANGE 23 Dec): WARM UP WITH A BOT, the search for a real player goes on behind it
+  While a QUICK MATCH searches (1V1 alone: no group, no room, no challenge), a plate under the lobby's search tab offers a
+  practice match against one bot, THE SEARCH GOES ON: from 8 s on (SearchBehind.OFFER_S), at once to a player who never
+  finished a match against people (Searches.NeverMetPeople); nothing starts by itself (Scripts/UI/Screens/Search/
+  WarmUpOffer.cs, LobbyOnline.WarmUp.cs). Scripts/Game/Online/SearchBehind.cs then has the search: it asks the match server
+  every 4 s (ASK_S; the server forgets a waiting player it has not heard for 10 s), and gives the search back to the next
+  lobby with its clock, or its seat to the real match. One owner at any moment.
+  The match (Arena.WarmUp) counts for nothing: no match played, no record, no XP; its bot is NORMAL at the most
+  (SearchBehind.BOT_LEVEL_MAX) and QUIT leaves it at one tap, as the target dummy's. Scripts/UI/Screens/Search/WarmUpScene.cs
+  (App/Scenes/ArenaEntry.cs ticks it) shows over it: the line SEARCHING 0:42 under the score strip, or at the nearest place
+  the player's own button layout leaves free (WarmUpLine.cs); SEARCH STOPPED once, 6 s, when the search ended without a seat (the
+  next lobby says why); the row STOP SEARCHING on the pause page; the next warm-up 8 s after the results came; and with the
+  seat OPPONENT FOUND: the match stands still (Arena.StandStill), 3, 2, 1, then the real match's card. New texts: these, and
+  the match card's "A warm-up: nothing counts, and the search goes on." (Loading.WARM_UP_DESC).
+  A QUICK MATCH that nobody played (its opponent left before the first fight, or nobody came) is searched again by itself:
+  the notice says so and the lobby presses its own START (NetarenaHooks.SearchesAgain, NetarenaAgain). An opponent who left for
+  good while the room still waits for its players is not waited for (NetarenaHooks.NobodyComes).
+  Tests: Tests/UI/Search/SearchBehindTests.cs, SearchesTests.cs, LobbyWarmUpTests.cs, WarmUpOfferTests.cs, WarmUpLineTests.cs,
+  WarmUpSceneTests.cs, WarmUpPagesTests.cs; Tests/UI.Hud/WarmUpLineHudTests.cs; Tests/Game/Arena/ArenaWarmUpTests.cs;
+  Tests/App/WarmUpTests.cs, SearchAgainTests.cs, LobbyOnlineE2eTests.WarmUp.cs (two phones on the local match stack).
+DIFFERENT FROM GODOT (login.gd privacy_sections, terms_sections, _open_doc's loop, the consent line): the game's two texts are its own, and short
+  Godot's two texts say what the Godot game does (its phones vote on a match's winner, a match's chat goes to the opponent),
+  and what this game had made of them was too long to be read by a player. Now the PRIVACY POLICY has 8 parts and at most 768
+  words, a line for each thing that is kept (what, why, how long), and the TERMS OF USE 9 parts and at most 500. The one source
+  is LoneWolfArena/legal/privacy_en.txt and terms_en.txt (README.txt there: the rules, the form, how to change a text);
+  server/tools/legal.mjs makes Scripts/UI/Screens/Login/LegalTexts.cs of it, the website's two pages and the old link's, and
+  tests hold every made file to it. Login.Papers.cs shows them: PrivacySections and TermsSections, the name of the grievance
+  officer, which a release alone carries (Editor's ReleaseMode; every other build says that it follows), and ReleaseFault, what
+  still stops a release. Each line of a part is a label of its own (AddDocSections; Godot: a label a part). The consent line
+  accepts the Terms alone: "By playing you accept the Terms of Use. The Privacy Policy says what we keep.": a policy tells, it is
+  no deal to accept. The one mail address a player reads is CoinsTexts.CONTACT, made by the same tool, "" until there is one;
+  the game's sentences then say THE ADDRESS ON OUR WEBSITE (WRITE_TO).
+  Tests: Tests/UI/LegalTextsTests.cs, LoginTests.cs (TheTextsSayWhatLoginCheckChecks), Tests/Editor/ReleaseModeTests.cs;
+  server/test/legal.test.mjs, server/dl/test/legal.test.mjs, server/site/test.
+DIFFERENT FROM GODOT (login.gd GUEST_NOTE, GUEST_NOTE_BACK, NAME_HINT and _welcome_back's line, lobby_friends.gd _say_welcome_back's, lobby_coins.gd's money sentences and notice_now): what is true here
+  A REINSTALL   Godot's log-in page says that guest progress "comes back" (or that all of it is deleted), and WELCOME BACK that
+    "YOUR PROGRESS WAS RESTORED". The restore copy holds the name, the look and the level; the coins and diamonds are an account
+    of the game's server, which a new install reaches with the recovery code alone. So the two notes say both (Login.GUEST_NOTE,
+    GUEST_NOTE_BACK, one line each), and WELCOME BACK, on the login (BACK_AFTER_S, 3.2 s instead of 1.7) and as the lobby's
+    toast, says NAME, LOOK AND LEVEL ARE BACK. COINS: TYPE YOUR RECOVERY CODE (Login.BACK_LINE).
+  THE NAME   everybody online can open a player's card, so NAME_HINT, the login's and the name popup's (LobbyDialogs), asks for a
+    name that is not the real one.
+  CHAT AND CRASH REPORTS   END-TO-END is said of a friend's own chat alone: a group's and a room's keys come with its leader or its
+    password, so their notes and SETTINGS, ONLINE say ENCRYPTED (SocialChat, SettingsOnline). The servers "pass them on", not "only":
+    the last message to a friend who is offline waits a day. The crash row names the phone's model too (SettingsCrash.NOTE).
+  AN ACCOUNT THAT MOVED   Godot says it on COINS alone. Here the lobby's line says it by itself (LobbyWallets.MOVED_LINE, after
+    UPDATE NEEDED, before a maintenance and the owner's notice; a tap opens COINS), the friends' line leads there too (Cloud.
+    OfflineLine), and INBOX and SUPPORT, which nobody can write from on such a phone, say the page's own words (SupportRules.MOVED).
+  MONEY   a withdrawal says who pays it and by when: "We check it and pay it by hand to this UPI ID within 7 days."
+    (CoinsTexts.WITHDRAW_HOW, WITHDRAW_NEXT, WithdrawAskText), and FEE_RULES ends with who loses without a last kill: "A side that
+    leaves or stays offline for 30 seconds loses." (RoomTexts.FEE_RULES is the same constant). UPDATE NEEDED without the server's
+    address names the game's website once it has one (LobbyWallets.NEW_VERSION).
+  DELETE MY DATA   its question ends with what to do to have the account deleted too, and a phone that kept a file says "The game
+    could not delete ...", not the game's old name (SettingsAccount.DELETE_TEXT, LEFT_TEXT).
+  Tests: LoginTests (TheConstantsAreLoginGds, WithOwnWords), LoginTests.Profile.cs, SocialOnLobbyTests, MoneyDoorsPageTests
+  (APhoneWhoseCoinsMovedSaysSoInTheLobbyAndLeadsToCoins), CloudConnectionTests, CoinsTextsTests, RoomTextsTests, LobbyGoldenTests,
+  SettingsAccountTests, SupportRulesTests, SettingsPanelTests, SettingsCrashTests, SocialChatTests.
+NEW IN UNITY, no Godot source: who answers for the game and who sells its coins, where a player looks for it
+  THE FOOT OF SUPPORT   its first page ends with who answers complaints: "COMPLAINTS: <name>, GRIEVANCE OFFICER, <mail address>"
+    (SupportRules.Complaints, InboxPage), also while SUPPORT is closed or shut for this account. The name is the PRIVACY
+    POLICY's (Login.Officer: a release carries it, other builds say that it follows), the address CoinsTexts.CONTACT, left out
+    while there is none.
+  THE NUMBER OF A QUESTION   "QUESTION <n>" beside its topic and state on its own page (SupportRules.NumberText): the number the
+    server gave it, so that a player can name it when he writes or complains about it.
+  SELLER AND REFUNDS   a link under the packs of COINS (CoinsPage.SellerUrl) to the website's page /support, which names the
+    seller and says when money comes back. It shows while coins can be bought and the game has a website, and opens through
+    IPlatform.OpenUrl, so a test-world build opens nothing (Tests/Server/OpenPlacesTests.cs).
+  Tests: SupportRulesTests (The_Foot_Names_Who_Answers_Complaints), InboxPageTests, CoinsPageTests
+  (TheLinkToTheSellerShowsWhileCoinsAreSold).
+NEW IN UNITY, no Godot source: a soft dark place under everybody's feet (Scripts/Game/Fighters/FighterFootShade.cs, Effects.ShadeMat,
+  WorldEffect.shader's _Billboard 6), so a fighter stands on the floor and does not float over it, on LOW and where the sun does not
+  come. It lies on what is under him (one ray down a frame), goes with his feet as his pose has them, is long under one who lies, gets
+  wider and thinner as he jumps and is gone a man's height up, and in the flood, where the water has its own ring round his legs. One
+  mesh and one material for all, a draw call each at most, nothing allocated in a frame; who is out or not drawn has none.
+  Tests: Tests/Game/Fighters/FighterFootShadeTests.cs, BotCheckSceneTests, OnlineFightersTests.
+NEW IN UNITY, no Godot source: a match's big moments have a sound each (Scripts/Game/Arena/RoundSounds.cs; the arena that runs on
+  the phone and the one a server runs both tell it what happened). A round won: round_won, lost: round_lost (-2.5 dB, 0.5 s after the
+  last kill), a draw: round_lost at -6 dB; Godot played the match's stings after every round, they are the match's alone now, and the
+  round that decides it has no other. match_point (-3 dB) as the break's band says MATCH POINT! or FINAL ROUND. knock (-3 dB) with the
+  knock's badge. kill_2 and kill_3 (-2.5 dB, 0.12 s after kill_confirm) with the badges DOUBLE and TRIPLE, not with the badges off.
+  In a team: down_self (-2 dB) as the player is knocked, mate_down (-5 dB, once a second at most) as one of his side is, revived
+  (-4 dB) as he is up again or has helped one up. flood_tick (-10 dB) in each of the last five seconds that the warning over the
+  fight names. At the counter: shop_buy (-4 dB, once in 0.12 s at most) for an order it took, ui_select for READY, shop_no (-6 dB)
+  for one it does not take; online the room's word decides, so one it refuses never sounds bought.
+  The match's own stings wait: victory_sting so that its chord (0.76 s into the file, RoundSounds.STING_CHORD) falls on the golden
+  VICTORY! (RoundRules.VICTORY_WORD_AT), at once where TIME UP is told; defeat_sting 0.4 s. Who leaves hears neither (Drop, Hush).
+  ui_click is a new one too (a soft tap on wood, 6 dB louder; as loud as ui_select and ui_back as they are played). All thirteen are made by
+  tools/media/make_match_sounds.py; assets/audio stays as it is and its ui_click is never copied over this one again.
+  Tests: Tests/Game/Arena/RoundSoundsTests.cs, ArenaRoundTests, ArenaTeamRoundsTests, ArenaShopTests, OnlineArenaViewTests,
+  OnlineEndTests, OnlineShopTests, HudShopTests, AudioTests.
+NEW IN UNITY, no Godot source: MONSOON BAY's match, twenty men on the big map against its water (offline, against bots)
+  THE WATER   Core.Rules/Bay/BayWater.cs: nine places behind dykes break one after the other in an order drawn from the match's
+    number, each told 45 s before; the river rises in four steps, and from 600 s on until no roof is dry. The same numbers as the
+    match server's (Goldens/Match/bay_water.json); in a match on the phone alone the side farthest from the last ones goes first
+    (BayWater.Fair). Water over the knee slows, deep water takes HP (BayWater.Wade, Cost), and where it does no med kit is begun and
+    its bite ends one going on, as in the hall's flood (FighterBase.InFlood; core/bay/match.js _wade).
+  THE MEN   Core.Rules/Bay/BayRules.cs (BayTown, BayMan): what each knows and wants, his way (BayWays.cs: over the map's way
+    points, one way looked for in a tick), and how two who are far from the player settle a fight (Strength). Game/Bay/BayBots.cs
+    and BayMatchBots.cs: the four to six nearest have their whole bodies with the hall bots' eyes, aim and mistakes, those within
+    120 m are drawn and moved, the others are not drawn.
+  THE THINGS   Core.Rules/Bay/BayLoot.cs: what lies there by the worth of its place, two levels of vests (VEST) and helmets
+    (HELMET); everybody begins with fists. Game/Bay/BayMatchLoot.cs, BayLootView.cs (one mesh, one draw), UI.Hud/BayHudLoot.cs.
+  THE SCREEN   UI.Hud/BayHud.cs, BayMapPage.cs, BayEndPage.cs (the place, WATCH, LAST ONE DRY, LEAVE THE MATCH?); the pause
+    button opens the hall's settings page (App/Scenes/BayEntry.cs), the match waits meanwhile.
+  Tests: Tests/Core.Rules/Bay (BayWaterTests, BayWaterGoldenTests, BayTownTests), Tests/App/Bay (BayWaterViewTests, BayMatchTests,
+  BayEntryTests; BayTableTests prints the table of many whole matches when it is asked for by name).
+
+NEW IN UNITY, no Godot source: MONSOON BAY against real players (up to twenty, everybody alone)
+  WHEN   The server's setting `bay_open` (GET /v1/status, off unless the server says otherwise: Scripts/Server/BayApi.cs). Off, PLAY
+    of MONSOON BAY is the match against bots at once, as above. On, its row, the page's picture and the lobby's card say who plays
+    there (up to 20 players, online), and there is no level of bots to pick (LobbyHooks.BayOpen, LobbyRules' `real`).
+  THE SEARCH   Game/Online/BaySearch.cs: QUICK MATCH's search for the match server's mode of up to twenty (4) on the big map (3) alone;
+    a seat in another match goes back. UI/Screens/Search/LobbyOnline.Bay.cs: the search tab says MONSOON BAY and n OF 20 (how many
+    wait, by the match server's word); PLAY WITH BOTS NOW comes under it after 20 s (after 6 s while the match server never answered),
+    and every search that ends without a match offers the same. A team's leader is told first that everybody plays alone there.
+  THE CARD   UI/Screens/Loading: MONSOON BAY, THE LAST ONE WINS, ALONE, UP TO 20 PLAYERS, REAL PLAYERS, 9 MINUTES.
+  THE OWN MAN'S STEP   Net.Protocol/Match/MatchBayGround.cs in MatchPrediction (OnBay): the map's own boxes, those of a place that breaks
+    gone at the tick the match server takes them (and back when a step is repeated from before it), the river's and a flooded place's
+    water at the server's pace (knee 0.85, hip 0.7 and no sprint, chest 0.4), the gun of the second hand with its own numbers.
+    Goldens/Match/predict_bay.mjs records the server's own room; the phone's step is within a centimetre of it.
+  ONE SCREEN   Game/Bay/IBayScreen.cs: what the big map's screen (UI.Hud/BayHud, BayMapPage, BayEndPage) reads of its match and asks of
+    it; the match against bots (BayMatch) answers it, the one against real players answers the same.
+  Tests: Tests/Server/BayOnlineTests.cs, Tests/UI/Search/LobbyBayTests.cs, Tests/UI/LoadingBayTests.cs,
+  Tests/Net.Protocol/Match/MatchPredictionBayTests.cs.
+
+NEW IN UNITY, no Godot source (OWNER CHANGE 25 Dec): GUNS, the lobby's page of every gun, and what a gun does in a fight
+  Scripts/Core.Rules/Combat/GunFacts.cs (engine-free: damage, hits and seconds through the vest at 10, 25 and 40 m, hits at the
+  head, the five bars HITS TO DOWN, TIME TO DOWN, REACH, STEADY, RELOAD; all worked out from the tables and the fight's own rules,
+  no number of its own but the distances and the bars' ends), Scripts/UI/Screens/Guns (GunsPage, GunsLayout, GunView with its
+  shaders GunShow and GunGround, GunTurn: 20 degrees a second, 3 s of rest after a finger, a tap looks 1.6 times closer; GunWindow,
+  GunBars, GunFactsDraw, GunWords: a gun in five words and one line). Its files: Resources/Art/guns (shapes, surfaces, and pick_*.png
+  for the cards) and Resources/Art/Hud/v_guns.png, made by LoneWolfArena/tools/guns from this game's own models.
+  Not Godot's in ported parts: the lobby's bottom bar has GUNS where Godot has PROFILE (Lobby.Bars.cs; PROFILE's door is the
+  player's own card, so its icon v_profile is not in the app); Lobby.StartPractice(gun), GameState.TryGun and Arena.TakeTryGun:
+  TRY IT starts the target dummy with that gun in hand, once, without the gun pick, and the next lobby opens the page on it again.
+  HudPanels (the gun pick before a match): the chosen gun's numbers are these five bars and its magazine where Godot has eight
+  stats of 100; the cards have the guns in colour where Godot has outlines; the row GUN (Godot: WEAPON) says what the gun is for (GunWords) and
+  its hits at 10 and 20 m and at the head. While the other side picks there is a strip in the top middle (HudPanels.WaitRect,
+  0.896 x 0.1 of the height, the taken gun shown for 0.75 s) where Godot opens the same window read-only.
+  Tests: Tests/Core.Rules/Combat/GunFactsTests, Tests/Game/Fighters/GunFactsFightTests, Tests/Game/Arena/ArenaTryGunTests,
+  Tests/UI/GunWordsTests, GunsPageTests, Tests/App/GunsSceneTests, Tests/App/Arena/ArenaStartFlowTests.
+
+NEW IN UNITY, no Godot source: MONSOON BAY's land and its light (Core.Rules/Bay/BayMap.cs, BoxCells.cs, Game/Bay/BayWorld.cs, the Bay*
+  shaders, Resources/Art/map/bay; the data and its pictures are made by tools/map/bay/make_bay.py, props/place.py and faces.py)
+  THE LAND   400 x 400 m with a river round it: nine sunk places behind one ring of dykes, each with a hill in its middle and four
+    sides of its own, a canal that turns between them, twenty landings, each with one straight way over the wall. A body asks only the
+    boxes of the cells about it (BoxCells).
+  THE LIGHT   one low sun from the north-west and one sky for all: SkyTop 6A8FAE, Haze BFCACA, CloudLight E4E4DA, CloudDark 71879A; the
+    light from above (0.58, 0.66, 0.76), from the side (0.34, 0.39, 0.47), from below (0.22, 0.21, 0.20), the sun (1.15, 0.99, 0.76).
+    The haze begins at 0.28 of the view's end (120, 180, 260 m by the level) and is whole at 0.96. The houses' and trees' shadows are
+    painted into the ground's picture (0.52, 0.58, 0.65 of its light is left in them); a lamp by daylight adds at most 0.35 there.
+  Tests: Tests/Core.Rules/Bay (BayMapTests, BayWalksTests, BayPropListTests), Tests/App/Bay (BayWorldTests, BayPropsTests).
+
+NEW IN UNITY, no Godot source: what a bullet, a blast and a wading man do to MONSOON BAY (Game/Effects/Effects.Ground.cs,
+  Game/Bay/BayGround.cs, BaySplashes.cs, Game/World/WaterSpots.cs)
+  THE GROUND   each box of the map knows what it is made of. Steel, wood and stone answer as in the halls; earth throws 5 clods 6E5A40
+    (3.5 m/s, 0.03 m, 0.3 s) and 4 low puffs 8F8069 at half (1 m/s, 0.12 m, 0.5 s), keeps no round hole and sounds as stone does at
+    0.62 of its pitch, 3 dB lower.
+  THE WATER   Effects.WaterHeight says how high it stands at a place at that moment (the river, the canals, a flooded place; the
+    halls' flood says it the same way): a shot into it throws up drops and a splash where it goes in, no dust and no hole, with one of
+    the four water steps at 1.25 of its pitch; a blast throws it up high.
+  WHO WADES   within 40 m of the camera he has the flood's ring of foam and a splash with its sound every 1.1 m in 0.05 to 1.2 m of
+    water, and one of 1.6 times the size where he falls in; at most 16 of them in the air, one draw while there is any, else none.
+  A FAR FIGHT   the shots of two who fight far from the player have their flash up to 120 m from the camera (BayBots.cs BayShot).
+  Tests: Tests/App/Bay/BayGroundTests.cs, Tests/Game/World (EffectsTests, WaterSurfaceTests, ZoneWallTests).
+
+NEW IN UNITY, no Godot source: a flat shadow of the sun beside each fighter in MONSOON BAY, from MEDIUM up
+  (Scripts/Game/Fighters/FighterFootShade.Sun.cs, WorldEffect.shader). The land there takes no shadow map; the halls' sun draws its
+  own. One more flat piece for each fighter in the mesh and the draw of the soft places under their feet: from his feet the way the
+  light goes, 1.9 m long, 1.3 m crouched, 0.4 m lying, with legs, trunk and head in its outline and a soft edge of 8 cm; 1E2430, 0.40 of
+  it at the feet and 0.28 at the head. It ends earlier where the ground lies more than 0.3 m off its slope, is half as dark where a wall
+  takes the sun from him, lies on water up to 0.45 m deep and is gone in deeper water, and fades from 34 to 42 m like the soft place.
+  Tests: Tests/Game/Fighters/FighterSunShadeTests.cs.

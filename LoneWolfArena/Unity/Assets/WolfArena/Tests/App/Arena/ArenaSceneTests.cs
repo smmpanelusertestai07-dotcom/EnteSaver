@@ -32,6 +32,15 @@ namespace WolfArena.App.Tests
     /// </summary>
     public class ArenaSceneTests
     {
+        // (recorded at the speeds of that day: these runs are played at them; the game's own: FighterSpeedsTests)
+        IDisposable speeds;
+
+        [OneTimeSetUp]
+        public void AtTheSpeedsOfTheRecording() => speeds = FighterMotion.Speeds(4.6, 5.5, 1.6, 0.7, 0.7);
+
+        [OneTimeTearDown]
+        public void BackToTheGamesSpeeds() => speeds.Dispose();
+
         /// <summary>The golden runs of one input each from a standstill: walk, run, sprint, crouch, prone, strafe, back.</summary>
         public static readonly string[] Inputs = { "walk", "run", "sprint", "crouch", "prone", "strafe_left", "run_back" };
 
@@ -67,6 +76,8 @@ namespace WolfArena.App.Tests
                 yield return null;
             }
             player = entry.Arena.Player;
+            player.SetLoadout("ak");                               // (Godot's runs are without a gun: an AK47 makes nobody faster or slower)
+            Assert.That(Core.Rules.Combat.Weapons.Def("ak").Move, Is.EqualTo(1.0));
         }
 
         [UnityTest]
@@ -74,7 +85,7 @@ namespace WolfArena.App.Tests
         {
             var arena = entry.Arena;
             Assert.That(arena.Map, Is.InstanceOf<MapBuilder>(), "the world lane's CARGO CAGE");
-            Assert.That(arena.World.Count, Is.EqualTo(MapColliders.COUNT), "moving through its collider data");
+            Assert.That(arena.World.Count, Is.EqualTo(MapWorld.Count), "moving through its collider data");
             Assert.That(Camera.main.clearFlags, Is.EqualTo(CameraClearFlags.Skybox), "over the map's sky");
             Assert.That(entry.Driver, Is.Not.Null, "the temporary touch driver");
             Assert.That(entry.Driver.enabled, Is.True);

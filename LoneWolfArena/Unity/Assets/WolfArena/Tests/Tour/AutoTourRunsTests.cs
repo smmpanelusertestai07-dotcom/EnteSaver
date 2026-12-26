@@ -16,6 +16,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.TestTools;
+using WolfArena.Core.Rules.Combat;
 
 namespace WolfArena.Tour.Tests
 {
@@ -38,6 +39,7 @@ namespace WolfArena.Tour.Tests
             if (at != null)
                 yield return at.Close();
             at = null;
+            Feel.All(false);                // (the aim run's old ways, should it have been cut short)
             Environment.SetEnvironmentVariable("LW_ROUNDS_TO_WIN", roundsToWinWere);
             if (Directory.Exists(shots))
                 Directory.Delete(shots, true);

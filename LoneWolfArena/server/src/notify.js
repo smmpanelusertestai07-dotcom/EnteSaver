@@ -50,33 +50,45 @@ export const NOTES_CRON = '3,8,13,18,23,28,33,38,43,48,53,58 * * * *';
 const DAY_MS = 24 * 3600 * 1000;
 
 // kind -> [title, text, go (the game page it opens), alert (N1b: may go to the phone)]. A text may
-// hold {n}, the note's number. No UPI ID, link, price or game name in any of them.
+// hold {n}, the note's number, or, when that number is a time (minutes since 1970), {t}: India's clock then, and {t-5}: five
+// minutes before. No UPI ID, link, price or game name in any of them.
 export const KINDS = Object.freeze({
   paid: ['Coins added', 'Your payment went through: {n} coins are in your wallet.', 'coins', true],
-  paid_short: ['Payment too small', 'Your payment was less than the price of one coin, so no coins were added. Ask us for a refund.', 'tx', false],
+  paid_short: ['Payment too small', 'Your payment was less than the price of one coin, so no coins were added. Ask SUPPORT for a refund, with the bank\'s UTR number.', 'tx', false],
   paid_back: ['Coins from an earlier payment', '{n} coins from a payment made before this account are now in your wallet.', 'coins', false],
   room_refund: ['Room fee back', 'A room did not take place: its fee of {n} coins is back in your wallet.', 'tx', true],
   room_out: ['Room started without you', 'A room started without you: your fee of {n} coins is back in your wallet.', 'tx', true],
   room_kicked: ['Removed from a room', 'The host removed you from a room: your fee of {n} coins is back in your wallet.', 'tx', true],
   room_start: ['Your room started', 'A room you joined has started. Open the game to play.', 'room', true],
-  room_won: ['You won a room', '{n} coins from the room you won are in your WINNING wallet.', 'tx', true],
+  room_won: ['You won a room', '{n} diamonds from the room you won are in your wallet.', 'tx', true],
   room_lost: ['Room over', 'A room you played has ended. Its result is in your history.', 'tx', false],
   wd_late: ['Withdrawal returned', 'Your withdrawal was not paid in time: its {n} diamonds are back in your wallet.', 'tx', true],
   wd_paid: ['Withdrawal paid', 'Your withdrawal of {n} diamonds was paid.', 'tx', true],
   wd_back: ['Withdrawal returned', 'Your withdrawal was not paid: its {n} diamonds are back in your wallet.', 'tx', true],
   wd_bounced: ['Withdrawal returned', 'The payment of your withdrawal did not go through: its {n} diamonds are back in your wallet.', 'tx', true],
   gift: ['You got a gift', 'A player sent you {n} coins.', 'coins', true],
-  moved_away: ['Account moved', 'Your recovery code was used on another phone and your coins moved there. Not you? Contact us.', '', true],
+  moved_away: ['Account moved', 'Your recovery code was used on another phone and your coins moved there. Not you? Write to SUPPORT.', '', true],
   coins_add: ['Coins added', 'The team added {n} coins to your wallet.', 'coins', true],
   coins_minus: ['Coins taken back', 'The team took {n} coins from your wallet.', 'coins', true],
-  diamonds_minus: ['Diamonds taken back', 'The team took {n} diamonds from your WINNING wallet.', 'tx', true],
+  diamonds_minus: ['Diamonds taken back', 'The team took {n} diamonds from your wallet.', 'tx', true],
   bonus_all: ['Coins from the team', 'The team gave every player {n} coins.', 'coins', false],
+  cup_soon: ['Your cup begins at {t}', 'The check-in is open until {t-5}. Open the cup and press CHECK IN, or your place goes to the next player.', 'cup', true],
+  cup_won: ['You won the cup', 'Well played: place 1 is yours. The cup shows how it went.', 'cup', true],
+  cup_prize: ['You won a prize', 'Your place in the cup won {n} diamonds: they are in your wallet.', 'cup', true],
 });
 
 export const notesOn = (cfg) => cfg?.notes === true;
 
-// A note's text with {n} filled.
-export const render = (text, num) => String(text).replaceAll('{n}', String(num));
+// 960 -> "9:30 PM": a minute since 1970, by India's clock
+function clockText(min) {
+  const m = (((min + IST_OFFSET / 60000) % 1440) + 1440) % 1440;
+  const h = Math.floor(m / 60);
+  return `${h % 12 || 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+// A note's title or text with {n} and {t} filled.
+export const render = (text, num) =>
+  String(text).replaceAll('{n}', String(num)).replace(/\{t(-\d+)?\}/g, (_, d) => clockText(num + Number(d ?? 0)));
 
 // noteRows(db, cfg, o): [] while `notes` is off; else one INSERT ... SELECT of notes rows:
 //   kind    a KINDS key
@@ -84,7 +96,7 @@ export const render = (text, num) => String(text).replaceAll('{n}', String(num))
 //   where   that statement's WHERE (and at most a narrower condition of the hook's own)
 //   params  that statement's parameters (?1 .. ?k); the note's own follow them
 //   pid     the SQL of the player it goes to, ref of its ref ('' none), num of its {n}
-//   at      now (ms); wait: ms an alert waits (N1b)
+//   at      now (ms); wait: ms an alert waits (N1b); title: another title than its kind's
 export function noteRows(db, cfg, o) {
   if (!notesOn(cfg)) return [];
   const k = KINDS[o.kind];
@@ -94,7 +106,7 @@ export function noteRows(db, cfg, o) {
   const sql = `INSERT INTO notes (pid, kind, ref, num, title, body, go, at, push, next_at)
     SELECT ${o.pid}, ?${p + 1}, ${o.ref ?? "''"}, COALESCE(${o.num ?? '0'}, 0), ?${p + 2}, ?${p + 3}, ?${p + 4}, ?${p + 5}, ${push}, ?${p + 6}
     FROM ${o.from} WHERE ${o.where}`;
-  return [db.prepare(sql).bind(...o.params, o.kind, k[0], k[1], o.go ?? k[2], o.at, o.at + (o.wait ?? 0))];
+  return [db.prepare(sql).bind(...o.params, o.kind, o.title ?? k[0], k[1], o.go ?? k[2], o.at, o.at + (o.wait ?? 0))];
 }
 
 // The messages to everybody showing at ?2 (now) for version code ?3 (0: unknown, so none with a
@@ -126,7 +138,8 @@ async function needOn(cx) {
   if (!notesOn(await cfgOf(cx))) throw new HttpError(404, 'off');
 }
 
-const goOf = (go, ref) => (go === 'room' ? (ref ? `room:${ref}` : '') : go);
+// (a room and a cup: which one)
+const goOf = (go, ref) => (go === 'room' || go === 'cup' ? (ref ? `${go}:${ref}` : '') : go);
 
 // GET /v1/notes?v=<version code>
 export async function notesList(cx) {
@@ -143,7 +156,7 @@ export async function notesList(cx) {
   ]);
   const p = prefs.results[0] ?? { read_n: 0, cast_read: 0 };
   const notes = [
-    ...own.results.map((x) => ({ id: `n${x.n}`, kind: x.kind, title: x.title, body: render(x.body, x.num), go: goOf(x.go, x.ref), at: x.at, read: x.n <= p.read_n })),
+    ...own.results.map((x) => ({ id: `n${x.n}`, kind: x.kind, title: render(x.title, x.num), body: render(x.body, x.num), go: goOf(x.go, x.ref), at: x.at, read: x.n <= p.read_n })),
     ...casts.results.map((x) => ({ id: `c${x.id}`, kind: x.kind, title: x.title, body: x.body, go: x.go, at: x.at, read: x.at <= p.cast_read })),
   ].sort((a, b) => b.at - a.at || Number(b.id.slice(1)) - Number(a.id.slice(1)));
   const unread = Math.min(UNREAD_MAX, notes.filter((x) => !x.read).length);

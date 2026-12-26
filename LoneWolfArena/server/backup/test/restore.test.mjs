@@ -176,7 +176,7 @@ describe('a run that does not hold everything', () => {
     await cronAt(env, sunday(0));
     seed(env.DB, 10, 400, ['ledger']);
     for (let i = 10; i < 300; i++) insertRow(env.DB, 'challenges', { ...rowOf(env.DB, 'challenges', i), state: 'done' });
-    const cut = await backup(env, sunday(1), 45000);
+    const cut = await backup(env, sunday(1), 64000);
     assert.deepEqual([cut.state, cut.skipped_size, Object.keys(cut.behind)], ['partial', ['challenges', 'entries', 'match_paid', 'match_seats'], ['ledger']]);
     const dir = mkdtempSync(join(tmpdir(), 'wa-restore-'));
     try {

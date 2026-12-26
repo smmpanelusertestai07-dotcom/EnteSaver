@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Text;
@@ -6,6 +7,7 @@ using UnityEngine;
 using UnityEngine.TestTools;
 using WolfArena.Core;
 using WolfArena.Game;
+using WolfArena.Core.Rules.Motion;
 using static WolfArena.App.Tests.ArenaGolden;
 using Object = UnityEngine.Object;
 
@@ -23,6 +25,15 @@ namespace WolfArena.App.Tests
     /// </summary>
     public class ArenaStageTests
     {
+        // (recorded at the speeds of that day: these runs are played at them; the game's own: FighterSpeedsTests)
+        IDisposable speeds;
+
+        [OneTimeSetUp]
+        public void AtTheSpeedsOfTheRecording() => speeds = FighterMotion.Speeds(4.6, 5.5, 1.6, 0.7, 0.7);
+
+        [OneTimeTearDown]
+        public void BackToTheGamesSpeeds() => speeds.Dispose();
+
         public static readonly string[] Runs =
         {
             "step_0.10", "step_0.12", "step_0.14", "step_0.25", "ledge_0.30", "ledge_1.00",

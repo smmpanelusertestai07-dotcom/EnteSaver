@@ -61,11 +61,12 @@ namespace WolfArena.UI
             return v;
         }
 
-        public VisualElement Host(VisualElement page, Action back = null)
+        public VisualElement Host(VisualElement page, Action back = null, bool covers = false)
         {
             CloseModal();
             var m = new VisualElement { name = "Modal" };
             UiLayout.SetMeta(m, "page", true);
+            UiLayout.SetMeta(m, LobbyDialogs.COVERS, covers);
             UiKit.FullRect(m);
             UiLayout.SetMouseFilter(m, UiLayout.MOUSE_FILTER_STOP);
             Root.Add(m);
@@ -82,6 +83,7 @@ namespace WolfArena.UI
             CloseModal();
             var m = new VisualElement { name = "Modal" };
             UiLayout.SetMeta(m, "page", true);
+            UiLayout.SetMeta(m, LobbyDialogs.COVERS, true);
             UiKit.FullRect(m);
             UiLayout.SetMouseFilter(m, UiLayout.MOUSE_FILTER_STOP);
             Root.Add(m);
@@ -138,7 +140,7 @@ namespace WolfArena.UI
             if (onClose != null)
                 close.Pressed += onClose;
             parent.Add(close);
-            var t = UiKit.Label(GStr.ToUpper(title ?? ""), 30, UiKit.TEXT, "heavy");
+            var t = UiKit.Label(GStr.ToUpper(title ?? ""), UiKit.PAGE_TITLE, UiKit.TEXT, UiKit.TAB_FONT);
             t.name = "PageTitle";
             t.style.unityTextAlign = TextAnchor.MiddleRight;
             UiKit.Anchor(t, 1f, 0f, 1f, 0f, -420f, 4f, -84f, 64f);

@@ -1,7 +1,8 @@
 // tests only: Assets/WolfArena/Tests/UI/MatchCardTests.cs (EditMode, WolfArena.UI.Tests).
 // The match's own card on the loading screen (loading.gd _build_match) in a live panel:
 //   its place   beside where Godot 4.7 puts it: MatchCard, MatchChips, each chip and MatchDesc of main's loading.gd, read with
-//               get_global_rect in a headless run at 1280 x 720 and 1600 x 720 (the same on both: it stands on the left)
+//               get_global_rect in a headless run at 1280 x 720 and 1600 x 720 (the same on both: it stands on the left; how far
+//               down is ours, LoadingTests.WhereWhatAndHowFarStandAtTheLowerLeft)
 //   its names   whom an online DUO's or SQUAD's card names (team_info, which read the session's roster there; here
 //               Searches.PlayersOf: the group or room this phone sits in, the match server's list of a room's players)
 using System;
@@ -24,10 +25,11 @@ namespace WolfArena.UI.Tests
         const string LONG = "WWWWWWWWWWWWWW";     // the longest name a player can have, in the widest letter (NAME_MAX)
 
         // Godot's card for each match: its height, each chip's words, x, width and row, the lines of the sentence under them
+        // (the dummy's last chip said NO ZONE, 65 px wide: Tools/ported_from/flood_ring.txt)
         static readonly (string match, float height, (string words, float x, float width, int row)[] chips, int lines)[] GODOT =
         {
             ("training", 100f, new[] { ("FIRST TO 5", 60f, 75f, 0), ("1 VS BOT", 139f, 64f, 0), ("BOT: NORMAL", 207f, 92f, 0) }, 1),
-            ("dummy", 100f, new[] { ("TARGET DUMMY", 60f, 105f, 0), ("ENDLESS HP", 169f, 86f, 0), ("NO ZONE", 259f, 65f, 0) }, 1),
+            ("dummy", 100f, new[] { ("TARGET DUMMY", 60f, 105f, 0), ("ENDLESS HP", 169f, 86f, 0), ("NO FLOOD", 259f, 71f, 0) }, 1),
             ("squad training", 154f, new[] { ("FIRST TO 4", 60f, 76f, 0), ("4 VS 4", 140f, 53f, 0), ("VS BOTS", 197f, 64f, 0), ("BOT: NORMAL", 60f, 92f, 1) }, 2),
             ("squad, nobody found", 133f, new[] { ("FIRST TO 4", 60f, 76f, 0), ("4 VS 4", 140f, 53f, 0), ("VS BOTS", 197f, 64f, 0), ("BOT: NORMAL", 60f, 92f, 1) }, 1),
             ("duo with a friend", 154f, new[] { ("FIRST TO 4", 60f, 76f, 0), ("2 VS 2", 140f, 51f, 0), ("WITH " + LONG + " VS BOTS", 60f, 257f, 1) }, 2),
@@ -53,6 +55,7 @@ namespace WolfArena.UI.Tests
             game = new GameState(new FakeFiles(), clock, new Guard("0123456789abcdef", "", new List<string>(), clock, log), log);
             game.AfterDeleteMyData();
             game.Profile["name"] = "ASHA";
+            game.PickBotLevel(1);                          // (the goldens' bot is NORMAL; a new player's first ones are easy: BotLadder)
             Services.Register(game);
             cloud = new Cloud(null, clock, null, null, null, null) { MyId = "a", Status = "online" };
             Services.Register(cloud);
@@ -176,7 +179,7 @@ namespace WolfArena.UI.Tests
                 if (Mathf.Abs(card.x - CARD_X) > 1.5f || Mathf.Abs(card.width - CARD_W) > 1.5f)
                     wrong.AppendLine(m.what + ": the card's place is " + card);
                 if (card.xMax > l.Q("TeachCard").worldBound.x || card.yMax > l.Q("ProgressLine").worldBound.y - 40f)
-                    wrong.AppendLine(m.what + ": the card " + card + " lies over the diagram or the line at the foot");
+                    wrong.AppendLine(m.what + ": the card " + card + " lies over the diagram or the water at the foot");
             }
             Assert.That(wrong.ToString(), Is.EqualTo(""));
         }
@@ -293,7 +296,7 @@ namespace WolfArena.UI.Tests
             Together(2, ("a", "ASHA", 0, 0), ("b", "RAVI", 0, 1));
             game.TeamMatch = Searches.SeatMatch(Seat(MatchMode.Duo));
             Assert.That(Chips(), Does.Contain("WITH RAVI"));
-            game.TeamMatch.Erase("vs");                                    // (PLAY AGAIN on a new search: NetarenaHooks)
+            game.TeamMatch.Erase("vs");                                    // (nobody's name known)
             Assert.That(Chips(), Is.EqualTo("FIRST TO 4, 2 VS 2, VS PLAYER"));
             Together(2, ("a", "ASHA", 0, 0), ("b", "", 0, 1));
             game.TeamMatch = Searches.SeatMatch(Seat(MatchMode.Duo));
@@ -315,7 +318,7 @@ namespace WolfArena.UI.Tests
                 Assert.That(chip.worldBound.xMax, Is.LessThanOrEqualTo(INSIDE_X + INSIDE_W + 0.5f), chip.Q<Label>().text);
                 Assert.That(card.Contains(chip.worldBound.center), Is.True, chip.Q<Label>().text);
             }
-            Assert.That(card.yMax, Is.LessThan(l.Q("ProgressLine").worldBound.y - 40f), "well over the line at the foot");
+            Assert.That(card.yMax, Is.LessThan(l.Q("ProgressLine").worldBound.y - 40f), "well over the water at the foot");
         }
     }
 }

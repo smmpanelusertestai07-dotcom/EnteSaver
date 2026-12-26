@@ -14,24 +14,41 @@ WORD = the same in one word and small letters, DOMAIN = the bare domain. Before 
       keytool -list -v -keystore release.keystore -alias WORD -storepass:file release.pass | grep SHA256:
     The last line shows the certificate's NUMBER. It is public; it and the package go into Android's developer verification.
     Two copies at two places, one with the owner, compared by sha256sum: without this key the game never gets an update.
- 4. Every branch is merged, the tests are green, the tree is clean. words.sample.txt is copied out of the repository and filled in.
+ 4. Every branch is merged, the tests are green, the tree is clean. words.sample.txt is copied out of the repository and filled in:
+    how many characters a word may have says "most" in its row of table.txt. A word that counts as old and is to stay after all gets
+    the line "stays = yes" in its row there; without it step 5 calls it open.
  5. python3 LoneWolfArena/tools/rename/rename.py --name "NAME" --short FIRSTWORD --package a.b.c --domain DOMAIN \
       --cert NUMBER --words FILE --check
     It may say neither NOT KNOWN (a place without a row: the row goes into table.txt, no place is changed by hand) nor OPEN (an old
     word without a new one). Then the same with --write, and with --check again: 0 places. git diff --stat shows no .meta file, no
-    picture, and of the old game export_presets.cfg and tools/ci/emulator_test.sh alone. Commit. A branch merged later, or goldens
-    the old game writes again, bring old words back: this step again, each time. (A NAME with an abbreviation in it: "Two WDS".)
- 6. The new sign and logo, four drawings in a folder outside the repository: tools/mark/mark.py FOLDER --check, --sheet x.png (a
-    look at all of them), then --write: the icons, the start picture, the screens, the pages and their tests. What else is open
-    in art_list.txt. tools/save_secret.sh record KEYS/save_secret. Commit.
- 7. On the build machine LW_KEY_DIR = KEYS in env.sh, then Unity/Tools/install_uwrun.sh, install_uwarm.sh, install_fastcheck.sh
-    (their copies hold the name). While no build runs, Library/Bee/Android is deleted in every build slot (UW_SLOT_DIR in env.sh):
-    the old build stamp's class still lies there, it would get into the new APK, and the build would refuse that APK. All tests:
+    picture, and of the old game export_presets.cfg and tools/ci/emulator_test.sh alone. Commit. (A NAME with an abbreviation in it:
+    "Two WDS".) A branch that is merged later, or goldens the old game writes again, bring old words back: steps 5 and 6 again, each
+    time (test_rename.py is red until then). Where such a merge stops, a line of the branch stands beside a renamed one, and the
+    branch's side is right if only steps 5 and 6 changed this side since: git merge -X theirs BRANCH takes it at every such place.
+ 6. The new sign and logo, four drawings in a folder outside the repository (the logo and the icon may be painted pictures instead:
+    the head of mark.py says which files): tools/mark/mark.py FOLDER --check (it ends with 1 while
+    a picture is still the old one), --sheet x.png (a look at all of them), then --write: the icons, the start picture, the screens,
+    the pages and their tests. What else is open in art_list.txt. tools/save_secret.sh record KEYS/save_secret. Commit, and with it
+    the two NEW files by name: Unity/Tools/ported_from/mark.txt and tools/save_secret.sha256 (no release is built without that one).
+ 7. On the build machine (ENV = the full path of its env.sh) LW_KEY_DIR = KEYS in ENV, then UW_ENV=ENV Unity/Tools/install_uwrun.sh:
+    its copy holds the name; the ones of uwarm and fastcheck hold none and stay. It tests itself first (ten minutes on a full
+    machine) and installs nothing when a test fails: meanwhile no other program may give builds a share of the processor, its tests
+    of the shares would see that one's. From then on releases and pictures (uwrun shot) are for trees with the new name. While no
+    build runs, Library/Bee/Android is deleted in every build slot (UW_SLOT_DIR in ENV): the old build stamp's class still lies
+    there, it would get into the new APK, and the build would refuse that APK. All tests:
     tools/rename/test_rename.py, tools/qa/test_*.py, those in Unity/Tools (with test_build_apk.sh and test_release_fence.sh),
     dotnet_test.sh, the servers', the whole Unity suites.
- 8. A hardened test APK (WA_HARDEN=1 Unity/Tools/build_apk.sh ...) on a phone: the whole game once, a restart, the phone's log. From
-    the same commit the release: Unity/Tools/build_apk.sh --release --version-code N --version-name X.Y.Z ... Before that APK leaves
-    the machine: tools/qa/release_codes.py add N X.Y.Z, commit, and step 9 (the crash server takes no report of a build it does not know).
+ 8. THE TWO TEXTS FIRST: neither a release nor the website in state "live" is made from a draft (legal/README.txt). After the yes to
+    them: "status: final DAY" as the first line of legal/privacy_en.txt and of legal/terms_en.txt; "match_host" in
+    server/site/brand.json ("" while the matches run at Cloudflare); the game's switch IntegrityReport.SEND_SIGNALS as the policy
+    says it (both or neither, the build looks). Then in server/ node tools/legal.mjs, its tests, a commit. The officer's name is in
+    no commit: export WA_RELEASE_OFFICER_FILE = the full path of the file of server/SITE.txt, section 3, step 6.
+    TREE = the repository's folder, OUT = a file in a folder that is in no repository. A hardened test APK on a phone,
+    WA_HARDEN=1 UW_ENV=ENV Unity/Tools/build_apk.sh TREE OUT.apk: the whole game once, a restart, the phone's log. From the same
+    commit, with no change beside it, the release: UW_ENV=ENV Unity/Tools/build_apk.sh --release --version-code N
+    --version-name X.Y.Z TREE OUT.apk (tools/qa/release_codes.py says the next free code N). Before that APK leaves the machine:
+    tools/qa/release_codes.py add N X.Y.Z, commit, and step 9 (the crash server takes no report of a build it does not know). A
+    release takes its slot's whole build cache away with its keys: the next build there starts from nothing (6 GB of free disk).
  9. The servers are deployed from this commit: pay, diag, relay, match, dl, api (MATCH_CF_URL = https://match.DOMAIN), admin. The
     payment company's page gets the same path on pay.DOMAIN; one small real order is paid and its coins arrive.
 10. The website (server/SITE.txt): the APK's facts and the last names in site/brand.json; "live" when its own check says YES.

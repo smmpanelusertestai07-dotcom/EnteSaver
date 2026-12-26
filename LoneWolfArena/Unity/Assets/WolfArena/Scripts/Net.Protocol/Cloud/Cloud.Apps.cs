@@ -34,9 +34,9 @@ namespace WolfArena.Net.Protocol
         /// The notice's title (lobby_friends.gd _other_version's).
         public const string OTHER_APP_TITLE = "ANOTHER VERSION";
 
-        /// A leader's START while `%s` (a member's name) plays the Godot game.
+        /// A leader's PLAY (a room host's START) while `%s` (a member's name) plays the Godot game.
         public const string OTHER_APP_MEMBER =
-            "%s plays another version of the game: the match cannot start. Ask them to install the latest update, then press START again.";
+            "%s plays another version of the game: the match cannot start. Ask them to install the latest update, then start again.";
 
         /// A member that left its group because its leader `%s` plays the Godot game.
         public const string OTHER_APP_LEADER =

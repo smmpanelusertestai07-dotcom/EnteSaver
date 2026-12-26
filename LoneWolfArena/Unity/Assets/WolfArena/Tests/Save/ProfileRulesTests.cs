@@ -223,16 +223,17 @@ namespace WolfArena.Save.Tests
         public void AvatarIdsAreTheEmblemTheDrawnOnesAndEveryOutfit()
         {
             // The pin's (game_constants.json) and then the outfits' portraits the Godot game added after it (BLAZE RUNNER,
-            // VOID PHANTOM, GOLD STRIKE): all of them as Goldens/Save/wardrobe_save.json has them (make_wardrobe_save.gd).
+            // VOID PHANTOM, GOLD STRIKE): all of them as Goldens/Save/wardrobe_save.json has them (make_wardrobe_save.gd); then
+            // the portraits of this game's own looks (Core.Rules/Character/Looks.cs).
             var pin = (List<object>)((GoldenObject)((GoldenObject)GoldenJson.Load("Save", "game_constants.json"))["avatar_ids()"])["value"];
             var golden = (List<object>)((GoldenObject)GoldenJson.Load("Save", "wardrobe_save.json"))["Game.avatar_ids()"];
             var gs = new GameState(new MemoryFiles(), null, null, null);
-            List<string> ids = gs.AvatarIds();
-            Assert.That(ids, Is.EqualTo(golden));
+            List<string> ids = gs.AvatarIds(), all = gs.AvatarIds();
+            Assert.That(ids.GetRange(0, golden.Count), Is.EqualTo(golden));
             Assert.That(ids.GetRange(0, pin.Count), Is.EqualTo(pin), "the pin's first");
-            Assert.That(ids.GetRange(pin.Count, ids.Count - pin.Count), Is.EqualTo(new[] { "blaze", "phantom", "strike" }));
+            Assert.That(ids.GetRange(pin.Count, ids.Count - pin.Count), Is.EqualTo(new[] { "blaze", "phantom", "strike", "w_jugnu", "w_koel", "m_garaj", "m_cheel" }));
             ids.Clear();
-            Assert.That(gs.AvatarIds(), Is.EqualTo(golden), "a new list each call: a caller's change stays its own");
+            Assert.That(gs.AvatarIds(), Is.EqualTo(all), "a new list each call: a caller's change stays its own");
             Assert.That(gs.AvatarIds()[0], Is.EqualTo(GameState.DEFAULT_PROFILE["avatar"]));
             Assert.That(gs.AvatarIds().GetRange(1, GameState.AVATAR_ART.Count), Is.EqualTo(GameState.AVATAR_ART));
             Assert.That(gs.AvatarIds().GetRange(1 + GameState.AVATAR_ART.Count, SaveTables.BUNDLE_INFO_IDS.Count),
@@ -317,8 +318,9 @@ namespace WolfArena.Save.Tests
         }
 
         [Test]
-        public void BlocksKeepTheNameAndTimeFiftyAtMostTheOldestLiftedFirst()
+        public void BlocksKeepTheNameAndTimeTwoHundredAtMostTheOldestLiftedFirst()
         {
+            Assert.That(GameState.MAX_BLOCKED, Is.EqualTo(200), "(game.gd: 50)");
             GameState gs = Fresh(out MemoryFiles files);
             string foe = ProfileTests.Id("foe");
             gs.AddFriend(foe, "FOE");
@@ -361,6 +363,80 @@ namespace WolfArena.Save.Tests
             gs.Unblock(null);
             Assert.That(Saves(files), Is.EqualTo(saves + 1), "nothing unblocked, nothing saved");
             Assert.That(gs.IsBlocked(null), Is.False);
+        }
+
+        [Test]
+        public void MutesKeepTheNameAndTheDayTwoHundredAtMostTheOldestGoesFirst()
+        {
+            Assert.That(GameState.MAX_MUTED, Is.EqualTo(200));
+            GameState gs = Fresh(out MemoryFiles files);
+            string loud = ProfileTests.Id("loud");
+            gs.AddFriend(loud, "LOUD");
+            Assert.That(gs.Profile.Has("muted"), Is.False, "nobody muted: the profile is the one it always was");
+            int saves = Saves(files);
+            gs.Mute("not an id", "X");
+            gs.Mute(null);
+            gs.Unmute(loud);
+            gs.Unmute(null);
+            Assert.That(gs.Profile.Has("muted"), Is.False);
+            Assert.That(Saves(files), Is.EqualTo(saves), "nothing muted, nothing saved");
+            Assert.That(gs.IsMuted(loud) || gs.IsMuted(null), Is.False);
+            Assert.That(gs.MutedIds().Count, Is.EqualTo(0));
+
+            gs.Mute(loud, "  the loud one ");
+            Assert.That(Json(gs.Profile["muted"]), Is.EqualTo("[{\"id\":\"" + loud + "\",\"name\":\"THE LOUD ONE\",\"t\":1780000000}]"));
+            Assert.That(gs.IsMuted(loud), Is.True);
+            Assert.That(gs.IsFriend(loud) && !gs.IsBlocked(loud), Is.True, "a mute is no block: the friend stays one");
+            Assert.That(Json(gs.MutedIds()), Is.EqualTo("{\"" + loud + "\":true}"));
+            Assert.That(Saves(files), Is.EqualTo(saves + 1));
+            gs.Mute(loud, "again");
+            Assert.That(Muted(gs).Count, Is.EqualTo(1));
+            Assert.That(Saves(files), Is.EqualTo(saves + 1), "muted already: nothing changes");
+
+            for (int i = 1; i < GameState.MAX_MUTED; i++)
+                gs.Mute(ProfileTests.Id("m" + i.ToString(CultureInfo.InvariantCulture)));
+            Assert.That(Muted(gs).Count, Is.EqualTo(GameState.MAX_MUTED));
+            Assert.That(gs.IsMuted(loud), Is.True, "the list is full, nobody has gone yet");
+            gs.Mute(ProfileTests.Id("one more"), "LAST");
+            Assert.That(Muted(gs).Count, Is.EqualTo(GameState.MAX_MUTED));
+            Assert.That(gs.IsMuted(loud), Is.False, "one more: the oldest mute goes");
+            Assert.That(gs.IsMuted(ProfileTests.Id("m1")) && gs.IsMuted(ProfileTests.Id("one more")), Is.True);
+            Assert.That(((GDict)Muted(gs)[GameState.MAX_MUTED - 1])["name"], Is.EqualTo("LAST"), "the newest last");
+            Assert.That(((GDict)Muted(gs)[0])["name"], Is.EqualTo(""), "a mute without a name");
+
+            // A player may be muted and blocked at once; each list is its own.
+            gs.Block(ProfileTests.Id("m1"), "BOTH");
+            Assert.That(gs.IsMuted(ProfileTests.Id("m1")) && gs.IsBlocked(ProfileTests.Id("m1")), Is.True);
+            gs.Unblock(ProfileTests.Id("m1"));
+            Assert.That(gs.IsMuted(ProfileTests.Id("m1")), Is.True, "UNBLOCK lifts the block alone");
+
+            saves = Saves(files);
+            gs.Unmute(ProfileTests.Id("m1"));
+            Assert.That(gs.IsMuted(ProfileTests.Id("m1")), Is.False);
+            Assert.That(Saves(files), Is.EqualTo(saves + 1));
+            gs.Unmute(ProfileTests.Id("m1"));
+            Assert.That(Saves(files), Is.EqualTo(saves + 1), "nothing unmuted, nothing saved");
+            foreach (string id in gs.MutedIds().Keys())
+                gs.Unmute(id);
+            Assert.That(gs.Profile.Has("muted"), Is.False, "the last one unmuted: the key goes with it");
+            Assert.That(files.Text("user://profile.json"), Does.Not.Contain("muted"));
+        }
+
+        [Test]
+        public void IsMutedAnswersForTheListAsItIsNow()
+        {
+            // (The speaking indicators ask it every frame: it may not walk the list each time, and it may never be late.)
+            GameState gs = Fresh(out _);
+            string a = ProfileTests.Id("a"), b = ProfileTests.Id("b");
+            gs.Mute(a, "A");
+            Assert.That(gs.IsMuted(a) && !gs.IsMuted(b), Is.True);
+            gs.Unmute(a);
+            gs.Mute(b, "B");
+            Assert.That(!gs.IsMuted(a) && gs.IsMuted(b), Is.True, "one gone and one come: as many as before");
+            gs.Profile["muted"] = new List<object> { ProfileTests.Dict("id", a, "name", "A", "t", 1L) };
+            Assert.That(gs.IsMuted(a) && !gs.IsMuted(b), Is.True, "another list");
+            gs.Profile = GameState.DefaultProfile();            // DELETE MY DATA
+            Assert.That(gs.IsMuted(a) || gs.IsMuted(b), Is.False, "a new install has nobody muted");
         }
 
         // ------------------------------------------------------------ records
@@ -531,6 +607,8 @@ namespace WolfArena.Save.Tests
         static GDict Friends(GameState gs) => (GDict)gs.Profile["friends"];
 
         static List<object> Blocked(GameState gs) => (List<object>)gs.Profile["blocked"];
+
+        static List<object> Muted(GameState gs) => (List<object>)gs.Profile["muted"];
 
         static string Json(object v) => GodotJson.Stringify(v, "", false);
 

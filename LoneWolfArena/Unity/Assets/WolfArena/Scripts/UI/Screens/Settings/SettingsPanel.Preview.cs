@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using WolfArena.Core;
+using WolfArena.Save;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -8,24 +10,26 @@ namespace WolfArena.UI
     /// <summary>
     /// scripts/settings_panel.gd (pin 19eeff1), the preview pages' rows and picture (SENSITIVITY, CONTROLS, INFORMATION:
     /// PREVIEW_TABS): a row of such a page (_prow, node "Row_&lt;id&gt;") is selected by a tap on it or by its control
-    /// (its yellow outline); the picture left of the rows ("Preview") shows our HUD screenshot cropped round the row's
-    /// button, ringed in dashed yellow with a callout (or a drag on the right side for the camera's turn), and under it
-    /// the row's line ("PreviewText": the value in yellow, then what it does). The pin's live preview (HIT FEEDBACK's
-    /// _draw_live, live_numbers and the outlined fighter's 3D view) went with that page (the owner's decision of 4 Dec,
-    /// settings_panel.gd 1.14).
+    /// (its yellow outline); the picture left of the rows ("Preview") is the player's own screen, drawn: an empty hall with
+    /// the HUD as they have it (DrawLayout), the row's button ringed in dashed yellow (or a drag on the right side for the
+    /// camera's turn); the crosshair's row shows today's crosshair, large, the outline's a man with or without his line. Under it stands the row's line ("PreviewText":
+    /// the value in yellow, then what it does); no words on the picture. Godot's pictures were photographs of its own hall
+    /// and buttons.
     /// </summary>
     public sealed partial class SettingsPanel
     {
-        /// <summary>preview_info's dictionary: what the picture and its text show for a row's current value (Pic,
-        /// Spot, Callout, Value and Text). A field Godot's dictionary does not have is null.</summary>
+        /// <summary>preview_info's dictionary: what the picture and its text show for a row's current value (Spot, Value and
+        /// Text; Cross is this game's own). A field Godot's dictionary does not have is null.</summary>
         public sealed class PreviewInfo
         {
-            /// <summary>The screenshot under PIC_DIR ("hud.png" when null).</summary>
-            public string Pic;
-            /// <summary>The button ringed (a key of SPOTS; "swipe" or "": the drag on the right side).</summary>
+            /// <summary>What is ringed: a button of the HUD (HudLayout's id), "center" (the crosshair), "top" (where an elimination's
+            /// badge stands), "score" (the score's strip) or "feed" (the kill messages); "swipe" or "": the drag on the right side.</summary>
             public string Spot;
-            /// <summary>The yellow words by the ring.</summary>
-            public string Callout;
+            /// <summary>The crosshair's row: today's crosshair of the gun in hand (PaintCross), open as while its player walks
+            /// (true) or as it stays (false); null: no crosshair.</summary>
+            public bool? Cross;
+            /// <summary>The outline's row: a man in sight with the line round him (true) or without (false); null: no man.</summary>
+            public bool? Line;
             /// <summary>The value, in yellow before the text ("" or null: none).</summary>
             public string Value;
             /// <summary>What the row's value does.</summary>
@@ -34,19 +38,31 @@ namespace WolfArena.UI
             /// <summary>preview_info()'s {} (no row selected).</summary>
             internal static readonly PreviewInfo None = new PreviewInfo();
 
-            public static PreviewInfo Picture(string pic, string spot, string callout, string value, string text) =>
-                new PreviewInfo { Pic = pic, Spot = spot, Callout = callout, Value = value, Text = text };
+            public static PreviewInfo At(string spot, string value, string text) => new PreviewInfo { Spot = spot, Value = value, Text = text };
+
+            public static PreviewInfo Crosshair(bool widens, string value, string text) =>
+                new PreviewInfo { Spot = "center", Cross = widens, Value = value, Text = text };
+
+            public static PreviewInfo Man(bool line, string value, string text) =>
+                new PreviewInfo { Spot = "center", Line = line, Value = value, Text = text };
         }
 
         /// <summary>UI.ACCENT.to_html(false): the value's colour in the BBCode under the picture.</summary>
         static readonly string ACCENT_HTML = UiKit.ToHtml(UiKit.ACCENT).Substring(0, 6);
 
-        /// <summary>The spot a row without one is cropped round (no ring: the drag on the right side).</summary>
-        static readonly (double x, double y, double r) NO_SPOT = (0.62, 0.5, 0.0);
-
-        /// <summary>The dark plate under the picture, and a picture that is missing.</summary>
+        /// <summary>The dark plate under the picture; the hall on it: its wall, its floor and the line between them.</summary>
         static readonly Color PREVIEW_BG = new Color(0.03f, 0.025f, 0.035f, 0.85f);
-        static readonly Color NO_PICTURE = new Color(0.12f, 0.1f, 0.13f);
+        static readonly Color HALL_WALL = new Color32(0x5B, 0x6B, 0x69, 0xFF), HALL_FLOOR = new Color32(0x45, 0x50, 0x50, 0xFF),
+            HALL_EDGE = new Color32(0x37, 0x41, 0x42, 0xFF);
+        /// <summary>The man of the outline's row, and the line round an enemy as a phone shows it (CharacterModel.OUTLINE_COLOR).</summary>
+        static readonly Color MAN = new Color32(0x1B, 0x2B, 0x31, 0xFF);
+        public static readonly Color MAN_LINE = new Color32(0xF2, 0xD0, 0x60, 0xFF);
+        /// <summary>His body, legs, arms and gun: boxes from his middle, in heights of the picture (his head is a disc).</summary>
+        static readonly Rect[] MAN_PARTS =
+        {
+            new Rect(-0.052f, -0.15f, 0.104f, 0.19f), new Rect(-0.05f, 0.03f, 0.043f, 0.22f), new Rect(0.008f, 0.03f, 0.043f, 0.22f),
+            new Rect(-0.085f, -0.13f, 0.17f, 0.045f), new Rect(-0.15f, -0.1f, 0.14f, 0.026f),
+        };
 
         readonly Dictionary<string, (UiPanel row, Func<PreviewInfo> info)> prows =
             new Dictionary<string, (UiPanel, Func<PreviewInfo>)>(StringComparer.Ordinal);
@@ -63,7 +79,13 @@ namespace WolfArena.UI
         public UiPanel PreviewRow(string id) => prows.TryGetValue(id, out var p) ? p.row : null;
 
         /// <summary>_pic_h: the picture's height in a pane of `size` (the rest is its text).</summary>
-        public static float PicH(Vector2 size) => Mathf.Max(size.y - 90f, 120f);
+        public static float PicH(Vector2 size) => Mathf.Max(size.y - PREVIEW_TEXT_H, 120f);
+
+        /// <summary>The text's room under the picture: three lines.</summary>
+        const float PREVIEW_TEXT_H = 90f;
+
+        /// <summary>The pane's height at a width: a screen of 16 : 9 inside its edge of 4, and its text.</summary>
+        static float PaneH(float w) => (w - 8f) * 9f / 16f + 8f + PREVIEW_TEXT_H;
 
         /// <summary>
         /// _prow: "A row of a preview page: only the title and the control (the help is under the picture). `info`
@@ -119,80 +141,107 @@ namespace WolfArena.UI
             pane.QueueRedraw();
         }
 
+        /// <summary>The match's crosshair for the gun `gun` at `c` (App/SettingsHooks: the HUD's own painter, which this assembly does
+        /// not see), `u` as high as its screen, opened as by walking or as FIXED keeps it.</summary>
+        public delegate void CrossPainter(ICanvas2D ci, Vector2 c, double u, string gun, bool widens);
+        public static CrossPainter PaintCross;
+        /// <summary>How much larger than in a match the crosshair's row shows it.</summary>
+        const double CROSS_SCALE = 2.4;
+
+        /// <summary>An empty hall: a wall and a floor in the game's quiet colours.</summary>
+        static void DrawHall(ICanvas2D ci, Rect r)
+        {
+            float wall = r.height * 0.56f;
+            ci.DrawRect(new Rect(r.x, r.y, r.width, wall), HALL_WALL);
+            ci.DrawRect(new Rect(r.x, r.y + wall, r.width, r.height - wall), HALL_FLOOR);
+            ci.DrawRect(new Rect(r.x, r.y + wall - 1f, r.width, 2f), HALL_EDGE);
+        }
+
+        /// <summary>A man who stands in the middle of the screen `r`; with `line` a thin line runs round him, as the match draws it: he once
+        /// more behind himself, 2 px larger.</summary>
+        static void DrawMan(ICanvas2D ci, Rect r, bool line)
+        {
+            float h = r.height;
+            var head = r.center + new Vector2(0f, -0.19f * h);
+            for (int pass = line ? 0 : 1; pass < 2; pass++)
+            {
+                float grow = pass == 0 ? 2f : 0f;
+                Color c = pass == 0 ? MAN_LINE : MAN;
+                foreach (Rect part in MAN_PARTS)
+                    ci.DrawRect(new Rect(r.center.x + part.x * h - grow, r.center.y + part.y * h - grow, part.width * h + 2f * grow, part.height * h + 2f * grow), c);
+                ci.DrawCircle(head, 0.042f * h + grow, c);
+            }
+        }
+
+        /// <summary>Where `spot` is on the screen `r`, and how large: a button of the player's own layout, or a place of the HUD's
+        /// that never moves.</summary>
+        public static (Vector2 at, float radius) SpotOn(Rect r, string spot)
+        {
+            if (spot == "center")
+                return (r.center, r.height * 0.05f);
+            if (spot == "top")
+                return (new Vector2(r.center.x, r.y + r.height * 0.2f), r.height * 0.06f);
+            if (spot == "score")
+                return (new Vector2(r.center.x, r.y + r.height * 0.06f), r.height * 0.045f);
+            if (spot == "feed")
+                return (new Vector2(r.center.x, r.y + r.height * 0.77f), r.height * 0.05f);
+            GVec2 inset = HudLayout.Inset;              // (a picture has no camera cutout: HUD.DrawLayout)
+            HudLayout.Inset = GVec2.ZERO;
+            try
+            {
+                var vs = new GVec2(r.width, r.height);
+                var w = (GDict)HudLayout.Current(Game.HudLayout)[spot];
+                GVec2 c = HudLayout.Center(w, vs);
+                return (r.position + new Vector2((float)c.x, (float)c.y), (float)HudLayout.Radius(w, vs));
+            }
+            finally
+            {
+                HudLayout.Inset = inset;
+            }
+        }
+
+        /// <summary>clampf: `v` below `lo` is `lo`, above `hi` is `hi` (in that order, as Godot's).</summary>
+        static double Clampd(double v, double lo, double hi) => v < lo ? lo : v > hi ? hi : v;
+
         /// <summary>
-        /// _draw_preview: "The preview picture: our screenshot cropped around the row's button, the button ringed in
-        /// dashed yellow with a yellow callout; "swipe" draws a drag on the right side with the camera's turn arrows
-        /// instead." On the pane's dark plate. Public for the tests, which draw it on a RecordingCanvas.
+        /// _draw_preview: the preview picture on the pane's dark plate: the player's screen (DrawHall, DrawLayout), what the row
+        /// changes ringed in dashed yellow; "swipe" draws a drag on the right side with the camera's turn arrows instead; the
+        /// crosshair's row shows the crosshair alone, the outline's a man. No words on it: the line under it says it. Public for the tests, which draw
+        /// it on a RecordingCanvas.
         /// </summary>
         public void DrawPreview(ICanvas2D ci)
         {
             var size = ci.Size;
-            float w = size.x;
-            float ph = PicH(size);
             ci.DrawRect(new Rect(Vector2.zero, size), PREVIEW_BG);
-            var box = new Rect(4f, 4f, w - 8f, ph - 4f);
+            var box = new Rect(4f, 4f, size.x - 8f, PicH(size) - 8f);
+            DrawHall(ci, box);
             var inf = Info() ?? PreviewInfo.None;
-            var tex = UiKit.Texture(PIC_DIR + (inf.Pic ?? "hud.png"));
-            string spotId = inf.Spot ?? "";
-            var spot = SPOTS.TryGetValue(spotId, out var at) ? at : NO_SPOT;
-            if (tex == null)
+            string gun = GV.Str(Game.Settings.Get("last_pick"));
+            if (inf.Cross.HasValue)
             {
-                ci.DrawRect(box, NO_PICTURE);
+                PaintCross?.Invoke(ci, box.center, CROSS_SCALE * box.height, gun, inf.Cross.Value);
                 return;
             }
-            var ts = new Vector2(tex.width, tex.height);
-            var crop = new Rect(Vector2.zero, ts);
-            if ((double)ts.x / ts.y > (double)box.width / box.height)
-            {
-                crop.width = (float)((double)ts.y * box.width / box.height);
-                crop.x = (float)Clampd(spot.x * ts.x - crop.width * 0.5, 0.0, (double)ts.x - crop.width);
-            }
-            else
-            {
-                crop.height = (float)((double)ts.x * box.height / box.width);
-                crop.y = (float)Clampd(spot.y * ts.y - crop.height * 0.5, 0.0, (double)ts.y - crop.height);
-            }
-            ci.DrawTextureRectRegion(tex, box, crop, Color.white);
-            double k = (double)box.width / crop.width;
-            var p = box.position + (new Vector2((float)spot.x, (float)spot.y) * ts - crop.position) * (float)k;
-            string callout = inf.Callout ?? "";
+            if (inf.Line.HasValue)
+                DrawMan(ci, box, inf.Line.Value);
+            DrawLayout?.Invoke(ci, box);
+            if (inf.Line.HasValue)
+                return;
+            string spotId = inf.Spot ?? "";
             if (spotId == "swipe" || spotId == "")
             {
                 DrawSwipe(ci, box);
-                if (callout != "")
-                {
-                    double cw = ci.StringWidth("bold", callout, 18);
-                    Callout(ci, callout, new Vector2((float)(box.center.x - cw * 0.5), (float)(box.yMax - 22.0)));
-                }
                 return;
             }
-            double r = spot.r * ts.y * k + 8.0;
+            PaintCross?.Invoke(ci, box.center, box.height, gun, false);
+            var (p, radius) = SpotOn(box, spotId);
+            double r = radius + 6.0;
             const int n = 18;
             for (int i = 0; i < n; i++)
             {
                 double a0 = Math.PI * 2.0 * i / n;
                 ci.DrawArc(p, (float)r, (float)a0, (float)(a0 + Math.PI * 2.0 / n * 0.55), 6, UiKit.ACCENT, 3f, true);
             }
-            if (callout == "") return;
-            double cw2 = ci.StringWidth("bold", callout, 18);
-            var to = p.x > box.center.x ? new Vector2((float)(p.x - r - 10.0 - cw2), (float)(p.y + 6.0)) : new Vector2((float)(p.x + r + 10.0), (float)(p.y + 6.0));
-            to.x = (float)Clampd(to.x, box.x + 6.0, box.xMax - cw2 - 6.0);
-            if (to.x < p.x + r && to.x + cw2 > p.x - r)
-                to.y = (float)(p.y > box.center.y ? p.y - r - 10.0 : p.y + r + 24.0);     // no room beside it: above or below
-            to.y = (float)Clampd(to.y, box.y + 22.0, box.yMax - 8.0);
-            Callout(ci, callout, to);
-        }
-
-        /// <summary>clampf: `v` below `lo` is `lo`, above `hi` is `hi` (in that order, as Godot's).</summary>
-        static double Clampd(double v, double lo, double hi) => v < lo ? lo : v > hi ? hi : v;
-
-        /// <summary>_callout: the words on a dark band, with a dark shadow, in bold 18 yellow.</summary>
-        static void Callout(ICanvas2D ci, string text, Vector2 at)
-        {
-            double tw = ci.StringWidth("bold", text, 18);
-            ci.DrawRect(new Rect(at.x - 6f, at.y - 19f, (float)(tw + 12.0), 26f), new Color(0f, 0f, 0f, 0.55f));
-            ci.DrawString("bold", at + new Vector2(1.5f, 1.5f), text, HAlign.Left, -1f, 18, new Color(0f, 0f, 0f, 0.85f));
-            ci.DrawString("bold", at, text, HAlign.Left, -1f, 18, UiKit.ACCENT);
         }
 
         /// <summary>_draw_swipe: "A finger's drag on the right side (a white trail) and the camera's turn (two yellow

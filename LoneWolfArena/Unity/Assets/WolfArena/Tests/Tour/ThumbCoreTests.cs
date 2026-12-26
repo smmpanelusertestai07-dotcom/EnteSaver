@@ -240,5 +240,48 @@ namespace WolfArena.Tour.Tests
             Assert.That(thumb.Calls.Last(), Is.EqualTo("E"));
             Assert.That(thumb.AreaHeld, Is.False);
         }
+
+        // the game's own look in short: nothing over the first bit, then an even rate up and down, a rising one sideways
+        static double Axis(bool upDown, double d)
+        {
+            double far = Math.Max(Math.Abs(d) - 0.02, 0.0);
+            return Math.Sign(d) * (upDown ? 0.5 * far : 0.6 * far + 1.5 * far * far);
+        }
+
+        [Test]
+        public void WithEachAxisAloneTheDragsAreSizedByItAndTheViewStillComesToThePoint()
+        {
+            FakeThumb thumb = Auto(4);
+            thumb.Axes = Axis;
+            thumb.Still = 0.02;
+            thumb.Assist = true;
+            Assert.That(thumb.HeadDrag(), Is.EqualTo((0.075 + 0.5 * 0.18) * 0.9 + 0.02).Within(1e-12), "the still first bit more");
+            thumb.Assist = false;
+            double want = GMath.RadToDeg(Math.Atan2(1.62f - 1.6, 12.0) - Math.Atan2(1.3f - 1.6, 12.0));
+            Assert.That(Axis(true, thumb.HeadDrag()) * thumb.DegPerPx() * VH, Is.EqualTo(want).Within(1e-6));
+
+            // the finger's moves turn the camera as the game would
+            thumb.Reset();
+            double x = 0.0, y = 0.0, left = 0.0;
+            int told = 0;
+            for (int tick = 0; tick < 150; tick++)
+            {
+                left = thumb.TurnTo(new GVec3(5f, 3.5f, -10f));
+                for (; told < thumb.Calls.Count; told++)
+                {
+                    string[] parts = thumb.Calls[told].Split(':');
+                    if (parts[0] != "L0")
+                        continue;
+                    x += FakeThumb.FromBits(parts[1]) / VH;
+                    y += FakeThumb.FromBits(parts[2]) / VH;
+                }
+                double yaw = GMath.DegToRad(Axis(false, x) * VH * thumb.DegPerPx()), pitch = GMath.DegToRad(-Axis(true, y) * VH * thumb.DegPerPx());
+                double cy = Math.Cos(yaw), sy = Math.Sin(yaw), cp = Math.Cos(pitch), sp = Math.Sin(pitch);
+                thumb.BasisX = new GVec3((float)cy, 0f, (float)sy);
+                thumb.BasisY = new GVec3((float)(-sy * sp), (float)cp, (float)(cy * sp));
+                thumb.BasisZ = new GVec3((float)(-sy * cp), (float)-sp, (float)(cy * cp));
+            }
+            Assert.That(left, Is.LessThan(2.0), "degrees off the point");
+        }
     }
 }

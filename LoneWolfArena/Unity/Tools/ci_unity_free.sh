@@ -12,6 +12,10 @@
 #   test_uwarm        Tools/test_uwarm.py: uwarm.py's test (a stand-in for the Unity Editor)
 #   test_build_apk_args  Tools/test_build_apk_args.sh: the command lines build_apk.sh takes and refuses (its release
 #                     live-test and test-world options; a stand-in env.sh, nothing built)
+#   test_legal_texts  Tools/test_legal_texts.sh: the PRIVACY POLICY and TERMS OF USE of the game, the website and the
+#                     old link are what their one source (LoneWolfArena/legal/) says
+#   test_rename       tools/rename/test_rename.py: the program for the game's new name, and that its table knows every
+#                     place of this repository that holds an old word: a new text that it does not know is red here
 #   test_ci_unity_free  Tools/test_ci_unity_free.sh: this script's own test (stand-ins for the steps)
 # Not here, as each needs a Unity build: Tools/test_build_apk.sh (a debug APK, and it makes a throwaway key) and
 # Tools/test_release_fence.sh (a real release build with stand-in keys).
@@ -25,7 +29,7 @@
 # Its own test: bash Tools/test_ci_unity_free.sh (stand-ins for the steps), after any change here.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd -P)"
-STEPS=(dotnet_test test_dotnet_test test_fastcheck test_uwrun test_uwarm test_build_apk_args test_ci_unity_free)
+STEPS=(dotnet_test test_dotnet_test test_fastcheck test_uwrun test_uwarm test_build_apk_args test_legal_texts test_rename test_ci_unity_free)
 TIMEOUT_S="${CI_STEP_TIMEOUT_S:-1800}"
 say() { echo "ci_unity_free: $*"; }
 
@@ -37,6 +41,8 @@ step_command() {  # <step>: the step's command line, one word per line
     test_uwrun) printf '%s\n' bash "$here/test_uwrun.sh" ;;
     test_uwarm) printf '%s\n' python3 -I "$here/test_uwarm.py" ;;
     test_build_apk_args) printf '%s\n' bash "$here/test_build_apk_args.sh" ;;
+    test_legal_texts) printf '%s\n' bash "$here/test_legal_texts.sh" ;;
+    test_rename) printf '%s\n' python3 -I "$here/../../tools/rename/test_rename.py" ;;
     test_ci_unity_free) printf '%s\n' bash "$here/test_ci_unity_free.sh" ;;
     *) return 1 ;;
   esac

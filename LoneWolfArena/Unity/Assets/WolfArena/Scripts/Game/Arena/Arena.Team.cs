@@ -249,6 +249,12 @@ namespace WolfArena.Game
                 teamSlots.Add(null);
             teamFighters.Clear();
             var teams = new List<KeyValuePair<long, long>>(roster.Count);
+            // what each team wears already: a bot is given a look that nobody of his team wears, and if there is one, that
+            // nobody of the match wears
+            var worn = new[] { new List<string>(), new List<string>() };
+            foreach (object o in roster)
+                if (o is GDict dressed && GV.Str(dressed.Get("bundle", "")) != "")
+                    worn[TeamIn(dressed)].Add(GV.Str(dressed.Get("bundle", "")));
             foreach (object o in roster)
             {
                 if (!(o is GDict entry))
@@ -259,10 +265,14 @@ namespace WolfArena.Game
                 // var outfit := the entry's bundle, else BundleBody.pick_bot_bundle(_rng, graphics): drawn before the
                 // fighter is made, which wears it from the start (making it draws nothing of the arena's generator)
                 string outfit = GV.Str(entry.Get("bundle", ""));
+                int side = TeamIn(entry);
                 if (outfit == "")
-                    outfit = CharacterBundles.PickBotBundle(Rng, (int)Player.Setting("graphics", 1.0));
+                {
+                    outfit = CharacterBundles.PickBotBundle(Rng, (int)Player.Setting("graphics", 1.0), worn[side], worn[1 - side]);
+                    worn[side].Add(outfit);
+                }
                 FighterBase f = FighterFor(entry, camera, outfit, pick);
-                f.Team = (int)GMath.Clampi(GV.Int(entry.Get("team", 0L)), 0, 1);
+                f.Team = side;
                 f.Slot = s;
                 f.gameObject.name = s == MySlot ? "Player" : GStr.Format("Fighter%d", s);
                 string nm = GV.Str(entry.Get("name", ""));
@@ -315,7 +325,7 @@ namespace WolfArena.Game
                 if (f is Bot b)
                 {
                     IReadOnlyList<FighterBase> foes = Members(1 - f.Team);
-                    b.Configure(GV.Int(RosterEntry(f.Slot).Get("diff", Setting("difficulty"))), foes.Count > 0 ? foes[0] : null);
+                    b.Configure(TeamBotLevel(b), foes.Count > 0 ? foes[0] : null, b.Team != MyTeam && FirstBot());
                     b.JoinTeam(this);                   // b.enemies = foes; b.allies = mates
                     b.PerceiveTimer = Rng.Randf() * 0.1;        // their looks around fall on different frames
                     b.RetargetT = Rng.Randf() * BotRules.RETARGET_S;
@@ -333,7 +343,18 @@ namespace WolfArena.Game
             }
             Fighters = Array.AsReadOnly(views);
             Referee.Setup(teams);
+            ShopSetup(match);                           // (GUN COUNTER: Arena.Shop.cs)
             return true;
+        }
+
+        // A bot's level: its roster entry's "diff" (the setting difficulty), but offline a new player's first steps count
+        // (GameState.BotLevel) while that is the level everybody starts with. The other side's are the first bot then
+        // (FirstBot), his mates plain EASY: he is the one who wins the round.
+        long TeamBotLevel(Bot b)
+        {
+            long diff = GV.Int(RosterEntry(b.Slot).Get("diff", Setting("difficulty")));
+            return !Online && diff == BotLadder.UNTOUCHED && Services.TryGet<GameState>(out var game) && game.OnFirstSteps()
+                ? game.BotLevel() : diff;
         }
 
         // _on_nav_baked: super()'s (the navigation ready, the 1 vs 1's bot), then every bot's nav_ready
@@ -377,6 +398,9 @@ namespace WolfArena.Game
             }
             return SpawnSpot(f.Team == 0 ? Map.SpawnA : Map.SpawnB, YawFor(f.Team), index);
         }
+
+        // the team a roster entry is on
+        static int TeamIn(GDict entry) => (int)GMath.Clampi(GV.Int(entry.Get("team", 0L)), 0, 1);
 
         // _yaw_for(t): the facing of team t's alcove (into the hall)
         double YawFor(int t) => t == 0 ? Map.SpawnAYaw : Map.SpawnBYaw;
@@ -431,8 +455,8 @@ namespace WolfArena.Game
         public bool RunsHere(FighterBase f) => true;
 
         // _start_prep: the zone back over the hall, the settle off, the barriers up, the referee's new round (everyone up),
-        // the prep of TEAM_PREP_S, nobody's pick yet and the line EVERY FIGHTER PICKS A GUN, everyone holding fire and
-        // everyone but the player frozen, each bot's pick in 1.5 to 3.5 s; a custom room's ONE GUN / RANDOM rule gives
+        // the prep of TEAM_PREP_S, nobody's pick yet and the line EVERY FIGHTER PICKS A GUN, everyone holding fire (in the Godot game
+        // everyone but the player frozen too; here a bot waits like a person: Bot.Wait.cs), each bot's pick in 1.5 to 3.5 s; a custom room's ONE GUN / RANDOM rule gives
         // every fighter its gun at once (no panel), else the pick panel opens on the gun this player last picked until a
         // second before the prep's end; the profile's first match shows the HUD's tips; the "prep started" mark.
         // (_round_deaths, _net_spawns, _my_spawns and _apply_room_rules are the online lanes'.)
@@ -442,6 +466,7 @@ namespace WolfArena.Game
                 return false;
             ResetZone();
             downCause.Clear();
+            ForgetFalls();
             teamSettleT = -1.0;
             Phase = ArenaPhase.Prep;
             PrepLeft = TeamRules.TEAM_PREP_S;
@@ -456,10 +481,15 @@ namespace WolfArena.Game
                 FighterBase f = teamFighters[i];
                 f.HoldFire = true;
                 SetFrozen(f, f != Player);
-                if (f is Bot && RunsHere(f))
-                    SetPickTimer(f.Slot, Rng.RandfRange(1.5, 3.5));
+                if (f is Bot b && RunsHere(f))
+                {
+                    double pick = Rng.RandfRange(1.5, 3.5);
+                    SetPickTimer(f.Slot, pick);
+                    b.WaitForTheDoors(pick, Rng.State + (ulong)f.Slot);     // (dice of its own, from where these stand: no draw of them)
+                }
             }
-            string forced = ForcedPick();
+            bool counter = ShopPrep();                           // (GUN COUNTER: its page stands in the pick's place)
+            string forced = counter ? "" : ForcedPick();
             if (forced != "" && Weapons.DEFS.ContainsKey(forced))
             {
                 ClearPickTimers();
@@ -467,30 +497,28 @@ namespace WolfArena.Game
                     SetPick(teamFighters[i], forced);
                 PickNote = "WEAPON: " + Weapons.DEFS[forced].Name;
             }
-            else
+            else if (!counter)
             {
                 Hud?.OpenWeaponPick(Weapons.PICKABLE, LastPick(), (float)(PrepLeft - 1.0), OnTeamWeaponPicked);
             }
-            if (RoundIndex == 1 && ProfileMatches() < 1 && Hud != null)       // (the profile's first match only)
-                Hud.TipsTime = 9f;
+            if (Hud != null && HudTips.Due(RoundIndex, ProfileMatches()))       // (the profile's first two matches)
+                Hud.TipsTime = HudTips.SECONDS;
             Mark("prep started");
             return true;
         }
 
         /// <summary>
         /// team_arena.gd _on_weapon_picked(id): this phone's player picked (or the pick timer ran out): a gun of PICKABLE
-        /// (else DEFAULT_PICK), kept as the setting last_pick (saved), and the player's gun for this round.
+        /// (else DEFAULT_PICK), kept as the setting last_pick (KeptPick: its file is written when the round is over), and the
+        /// player's gun for this round.
         /// </summary>
         public void OnTeamWeaponPicked(string id)
         {
             if (!Pickable(id))
                 id = Weapons.DEFAULT_PICK;
-            if (Services.TryGet<GameState>(out var game))
-            {
-                game.Settings["last_pick"] = id;
-                game.SaveSettings();
-            }
+            keptPick.Set(id);
             SetPick(Player, id);
+            PickIsOver();
             Announce("pick", new List<object> { (long)MySlot, id, (long)RoundIndex });
         }
 
@@ -555,6 +583,7 @@ namespace WolfArena.Game
         {
             if (!IsTeamArena)
                 return false;
+            ShopClose();
             Phase = ArenaPhase.Fight;
             if (RoundIndex == 1 && !Counted)
             {
@@ -580,6 +609,7 @@ namespace WolfArena.Game
                 teamFighters[i].HoldFire = false;
                 SetFrozen(teamFighters[i], false);
             }
+            StartOneByOne();
             TimeLeft = RoundTime();
             ZoneWall.Visible = true;
             ResetZone();
@@ -589,6 +619,22 @@ namespace WolfArena.Game
                 Hud?.ShowRoundBanner(RoundIndex, MapName, RoundSub(RoundIndex));
             Play("countdown_go", 0.0);
             return true;
+        }
+
+        /// <summary>Between the first steps of two men of a team (s).</summary>
+        public const double START_GAP_S = 0.2;
+
+        // the bots of a team set off one after the other, another one first in each round (the Godot game lets them all go in
+        // one tick; nothing is drawn for it, so the arena's generator goes on as there)
+        void StartOneByOne()
+        {
+            for (int t = 0; t < 2; t++)
+            {
+                int n = 0;
+                for (int i = 0; i < teamFighters.Count; i++)
+                    if (teamFighters[i] is Bot b && b.Team == t)
+                        b.StartsIn = START_GAP_S * ((n++ + RoundIndex) % TeamSize);
+            }
         }
 
         // team_arena.gd _physics_process offline (Tick's guard), after the barriers the last tick switched: the prep (each
@@ -617,6 +663,7 @@ namespace WolfArena.Game
                         if (pickAt[s] <= 0.0)
                             BotPick(s);
                     }
+                    ShopTick(delta);
                     PrepLeft -= delta;
                     int n = (int)Math.Ceiling(PrepLeft);
                     if (PrepLeft <= 3.0 && n != lastCount && n > 0)

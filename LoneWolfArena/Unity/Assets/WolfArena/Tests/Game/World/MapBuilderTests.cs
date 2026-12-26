@@ -34,6 +34,7 @@ namespace WolfArena.Game.Tests.World
         static Dictionary<string, object> dump;
         GameObject parent;
         MapBuilder map;
+        IDisposable row;
 
         static Dictionary<string, object> Dump => dump ?? (dump = LoadObject("World", "map_dump.json"));
 
@@ -42,6 +43,7 @@ namespace WolfArena.Game.Tests.World
         [SetUp]
         public void SetUp()
         {
+            row = GodotRow.Use();           // the golden's own paints (what the game paints with: MapStyleTests)
             parent = new GameObject("MapBuilderTests");
             map = new MapBuilder();
             map.Build(parent.transform);
@@ -51,6 +53,7 @@ namespace WolfArena.Game.Tests.World
         public void TearDown()
         {
             map?.Dispose();
+            row?.Dispose();
             if (parent != null)
                 UnityEngine.Object.DestroyImmediate(parent);
         }
@@ -142,7 +145,9 @@ namespace WolfArena.Game.Tests.World
             Assert.AreEqual((int)Num(Counts["colliders_navigation"]), nav.childCount, "bodies under the navigation region");
             foreach (Transform body in nav)
             {
-                Assert.AreEqual(1, body.GetComponents<Component>().Length - 1, body.name + ": one collider, nothing else");
+                // (a collider, and where it is of steel or of wood the word for it, in place of Godot's group)
+                int more = body.GetComponent<ImpactGroup>() == null ? 0 : 1;
+                Assert.AreEqual(1 + more, body.GetComponents<Component>().Length - 1, body.name + ": one collider, nothing else");
                 Assert.IsNotNull(body.GetComponent<BoxCollider>(), body.name);
                 Assert.AreEqual(0, body.childCount, body.name);
             }
@@ -718,7 +723,8 @@ namespace WolfArena.Game.Tests.World
             if (Mathf.Abs(ge.x - e.x) > 1e-5f || Mathf.Abs(ge.y - e.y) > 1e-5f || Mathf.Abs(ge.z - e.z) > 1e-5f)
                 problems.Add(what + ": _Emission " + ge);
             int queue = d.Transparency == 1 ? (int)RenderQueue.Transparent
-                : d.Transparency == 2 ? (int)RenderQueue.AlphaTest : (int)RenderQueue.Geometry;
+                : d.Transparency == 2 ? (int)RenderQueue.AlphaTest
+                : d.Key == "void" ? (int)RenderQueue.Geometry + 100 : (int)RenderQueue.Geometry;
             if (m.renderQueue != queue)
                 problems.Add(what + ": render queue " + m.renderQueue + ", wanted " + queue);
             if (m.GetShaderPassEnabled("ShadowCaster") == (d.Transparency == 1))
@@ -755,6 +761,27 @@ namespace WolfArena.Game.Tests.World
                 problems.Add(what + ": not an opaque shadow caster");
         }
 
+        /// The ground round the building lies under the hall's whole floor and only the top-down map sees it. It is drawn after
+        /// every other solid thing and before the sky, so in the hall the floor has hidden it before it would be shaded. (The
+        /// two are surfaces of one batch, at one distance from the camera: nothing else puts one before the other.)
+        [Test]
+        public void TheGroundOutside_IsDrawnLastOfTheSolidThings()
+        {
+            Material ground = null;
+            var solid = new List<Material>();
+            foreach (Material m in map.Batches.Values.Concat(map.Props.Values.SelectMany(p => p)).SelectMany(r => r.sharedMaterials).Distinct())
+            {
+                if (m.name == "void")
+                    ground = m;
+                else if (m.renderQueue < (int)RenderQueue.AlphaTest)
+                    solid.Add(m);
+            }
+            Assert.IsNotNull(ground);
+            Assert.That(map.Batches["floor"].sharedMaterials, Does.Contain(ground), "in the floor's batch");
+            Assert.That(solid.Count, Is.GreaterThan(15));
+            Assert.That(ground.renderQueue, Is.GreaterThan(solid.Max(m => m.renderQueue)).And.LessThan((int)RenderQueue.AlphaTest));
+        }
+
         /// The world shaders are in Resources (so they ship) and compile for the phone's graphics APIs, every pass,
         /// with the graphics levels' keywords; uwrun's Editor runs without a GPU (-nographics), so nothing else compiles
         /// them for GLES 3 or Vulkan before a phone would draw the map magenta. On both APIs Unity compiles a pass's
@@ -771,7 +798,7 @@ namespace WolfArena.Game.Tests.World
             {
                 Array.Empty<string>(),
                 new[] { "_MAIN_LIGHT_SHADOWS_CASCADE", "_SHADOWS_SOFT_MEDIUM", "_ADDITIONAL_LIGHTS" },
-                new[] { "_MAIN_LIGHT_SHADOWS", "_SHADOWS_SOFT", "_CASTING_PUNCTUAL_LIGHT_SHADOW" },
+                new[] { "_MAIN_LIGHT_SHADOWS", "_SHADOWS_SOFT", "_CASTING_PUNCTUAL_LIGHT_SHADOW", MapMaterials.CUT_OUT },
             };
             var problems = new List<string>();
             int compiled = 0;
@@ -810,7 +837,7 @@ namespace WolfArena.Game.Tests.World
             }
             None(problems);
             Assert.AreEqual((3 + 3 + 1 + 1 + 1 + 1) * 2 * 3, compiled, "variants compiled (World Map and World Container: 3 "
-                + "passes, World Barrier, World Sky, World Zone and World Effect: 1)");
+                + "passes, World Barrier, World Sky, Water Foam and World Effect: 1)");
         }
 
         /// Whether a vertex-stage program holds the fragment stage as well (WorldShaders_CompileForThePhone says why):
@@ -825,6 +852,45 @@ namespace WolfArena.Game.Tests.World
             for (int at = text.IndexOf("LOMS", StringComparison.Ordinal); at >= 0; at = text.IndexOf("LOMS", at + 4, StringComparison.Ordinal))
                 modules++;
             return modules == 2;
+        }
+
+        /// A bullet hears what it hits (Effects.ImpactKind: the sound, and what flies off): steel on a container, a barrel, a
+        /// column, a ramp, wood on a crate and a pallet, concrete on the floor and the walls.
+        [Test]
+        public void Colliders_SayWhatTheyAre()
+        {
+            Physics.SyncTransforms();
+            var problems = new List<string>();
+            var found = new Collider[16];
+            var steel = new[] { "c40", "c20", "barrel", "forklift", "tank", "column" };
+            foreach (string set in steel.Concat(new[] { "crate", "pallet" }))
+            {
+                MapKit.PropSet s = map.Kit.FindSet(set);
+                Assert.Greater(s.Xforms.Count, 0, set);
+                string want = Array.IndexOf(steel, set) >= 0 ? "metal" : "wood";
+                foreach (GodotXform placed in s.Xforms)
+                {
+                    // (just over the prop's own floor, in its middle)
+                    Vector3 at = GodotVec.ToUnity(placed * new Vector3(0f, set == "pallet" ? 0.07f : 0.4f, 0f));
+                    int n = Physics.OverlapSphereNonAlloc(at, 0.02f, found, 1 << Layers.World, QueryTriggerInteraction.Ignore);
+                    if (n == 0)
+                        problems.Add(set + " at " + at + ": no collider");
+                    for (int i = 0; i < n; i++)
+                        if (Effects.ImpactKind(found[i]) != want)
+                            problems.Add(set + " at " + at + ": " + Effects.ImpactKind(found[i]) + ", not " + want);
+                }
+            }
+            string Hit(Vector3 godotFrom, Vector3 godotWay) => Physics.Raycast(GodotVec.ToUnity(godotFrom), GodotVec.ToUnity(godotWay),
+                out RaycastHit hit, 40f, 1 << Layers.World, QueryTriggerInteraction.Ignore) ? Effects.ImpactKind(hit.collider) : "nothing";
+            if (Hit(new Vector3(0f, 6.5f, 0f), new Vector3(0f, 0f, 1f)) != "concrete")
+                problems.Add("the long wall: " + Hit(new Vector3(0f, 6.5f, 0f), new Vector3(0f, 0f, 1f)));
+            if (Hit(new Vector3(-23f, 1f, 0f), Vector3.down) != "concrete")
+                problems.Add("the floor: " + Hit(new Vector3(-23f, 1f, 0f), Vector3.down));
+            None(problems);
+            int metal = map.Colliders.Count(c => Effects.ImpactKind(c) == "metal"), wood = map.Colliders.Count(c => Effects.ImpactKind(c) == "wood");
+            Assert.Greater(metal, 40, "colliders of steel");
+            Assert.Greater(wood, 15, "colliders of wood");
+            Assert.Greater(map.Colliders.Count - metal - wood, 10, "colliders of concrete");
         }
 
         // ---------------------------------------------------------------- prop sets
@@ -1309,7 +1375,7 @@ namespace WolfArena.Game.Tests.World
                     problems.Add(node + ": shadows " + light.shadows);
                 // light_specular (WorldLighting.hlsl: the fill's specular at _WorldFillSpecular)
                 Near(problems, node + " light_specular", Num(g["light_specular"]),
-                    node == "Sun" ? MapBuilder.SUN_SPECULAR : MapBuilder.FILL_SPECULAR, 1e-6);
+                    node == "Sun" ? MapBuilder.SUN_SPECULAR : GodotRow.Row.FillSpecular, 1e-6);
                 if (node == "Sun")
                 {
                     // the sun's shadow settings: the levels' URP assets take them from here (ProjectSetup LevelValues)
@@ -1334,7 +1400,7 @@ namespace WolfArena.Game.Tests.World
             None(problems);
             Assert.AreSame(map.Sun, Find("Sun").GetComponent<Light>());
             Assert.AreSame(map.Fill, Find("Fill").GetComponent<Light>());
-            Assert.AreEqual(MapBuilder.FILL_SPECULAR, Shader.GetGlobalFloat(MapLook.FillSpecularId), "the fill's specular, "
+            Assert.AreEqual(GodotRow.Row.FillSpecular, Shader.GetGlobalFloat(MapLook.FillSpecularId), "the fill's specular, "
                 + "for the world shaders");
         }
 

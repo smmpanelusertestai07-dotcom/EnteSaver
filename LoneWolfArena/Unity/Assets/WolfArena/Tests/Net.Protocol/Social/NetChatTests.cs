@@ -10,6 +10,7 @@
 // NetChatFileTests.cs.
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -96,13 +97,32 @@ namespace WolfArena.Net.Protocol.Tests.Social
                 case "CHAT_KEEP_HOURS": return NetChat.CHAT_KEEP_HOURS;
                 case "EXTRA": return new List<object>(NetChat.EXTRA);
                 case "QUICK": return new List<object>(NetChat.QUICK);
-                case "TEAM_QUICK": return new List<object>(NetChat.TEAM_QUICK);
+                case "TEAM_QUICK": return new List<object>(NetChat.TEAM_QUICK).GetRange(0, OLD_TEAM_QUICK);
                 case "TEAM_BASE": return NetChat.TEAM_BASE;
                 case "STICKERS": return new List<object>(NetChat.STICKERS);
                 case "CHAT_PATH": return NetChat.CHAT_PATH;
                 case "MAX_AGE_S": return NetChat.MAX_AGE_S;
                 default: throw new ArgumentException("no such constant: " + name);
             }
+        }
+
+        /// How many phrases of the team the Godot game has; the ones after them are this game's own (TheTeamsNewPhrases...).
+        const int OLD_TEAM_QUICK = 8;
+
+        // what the Godot game shows for an id: nothing for the ones it does not know
+        static string GodotQuickText(object id) =>
+            NetChat.QuickText(id) is string s && NetChat.TEAM_QUICK.IndexOf(s) >= OLD_TEAM_QUICK ? "" : NetChat.QuickText(id);
+
+        [Test]
+        public void TheTeamsNewPhrasesComeAfterTheOldOnes_WhoseNumbersStay()
+        {
+            Assert.That(new[] { 100L, 101L, 102L, 103L, 104L, 105L, 106L, 107L }.Select(i => NetChat.QuickText(i)), Is.EqualTo(new[]
+                { "NEED BACKUP", "ENEMY HERE", "ON MY WAY", "FALL BACK", "COVER ME", "NICE ONE", "HOLD", "PUSH NOW" }));
+            Assert.That(new[] { 108L, 109L, 110L, 111L }.Select(i => NetChat.QuickText(i)), Is.EqualTo(new[] { "THANKS", "SORRY", "ONE DOWN", "LOW HP" }));
+            Assert.That(NetChat.QuickText(108.0), Is.EqualTo("THANKS"), "as the wire gives it");
+            Assert.That(NetChat.TEAM_BASE + NetChat.TEAM_QUICK.Count, Is.EqualTo(NetChat.DOWN_HERE));
+            Assert.That(NetChat.QuickText(NetChat.DOWN_HERE), Is.EqualTo("DOWN HERE"), "CALL's own, not in the list");
+            Assert.That(NetChat.QuickText(NetChat.DOWN_HERE + 1), Is.EqualTo(""), "a number nobody knows: dropped");
         }
 
         [Test]
@@ -112,7 +132,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
         [Test]
         public void QuickTextAndStickerOk()
         {
-            Assert.That(SocialGolden.Check(FILE, "quick_text", c => NetChat.QuickText(SocialGolden.ToGodot(c.Args[0]))), Is.EqualTo(20));
+            Assert.That(SocialGolden.Check(FILE, "quick_text", c => GodotQuickText(SocialGolden.ToGodot(c.Args[0]))), Is.EqualTo(20));
             Assert.That(SocialGolden.Check(FILE, "sticker_ok", c => NetChat.StickerOk(SocialGolden.ToGodot(c.Args[0]))), Is.EqualTo(24));
         }
 
@@ -477,6 +497,8 @@ namespace WolfArena.Net.Protocol.Tests.Social
             foreach (string q in NetChat.QUICK)
                 Assert.That(NetChat.Clean(q, NetChat.MATCH_MAX), Is.EqualTo(q), "the quick messages are clean chat text");
             Assert.That(NetChat.QUICK, Does.Contain("GG").And.Contain("REMATCH?"));
+            foreach (string q in NetChat.CHAT_QUICK)        // [Unity] the lobby's chat has its own
+                Assert.That(NetChat.Clean(q, NetChat.FRIEND_MAX), Is.EqualTo(q));
         }
 
         /// tests/net_feature_check.gd _friend_chat (4ee92fe): seal and open_message with two keys. (What Cloud does with a

@@ -111,5 +111,48 @@ namespace WolfArena.Game
             GVec3 b = GodotSpace.ToGodot(Bone(model, i, true));
             return FighterRules.ZoneHeight(h, a.DistanceTo(b));
         }
+
+        /// <summary>
+        /// player.gd covers_crosshair(gap) for a model alone (the online player's own, which has no zones of its own in the
+        /// scene): whether one of its zones, or the gun in its hands, comes within `gap` m of the crosshair's ray from `cam` to a
+        /// little past the body (`head` m away + 1.2). Player.CoversCrosshair is the same on a fighter's zones.
+        /// </summary>
+        public static bool CoversCrosshair(ICharacterModel model, Transform cam, Vector3 head, float gap)
+        {
+            Vector3 from = cam.position;
+            Vector3 to = from + cam.forward * (Vector3.Distance(from, head) + 1.2f);
+            return Beside(model, from, to) < gap || FighterBase.SegmentDistance(from, to, model.BonePosition("hand_r"), model.MuzzlePosition()) < 0.05f + gap;
+        }
+
+        /// <summary>How far the line from `from` to `to` passes the nearest of `model`'s hit zones (m; 0: a bullet along it hits him).</summary>
+        public static float Beside(ICharacterModel model, Vector3 from, Vector3 to)
+        {
+            float nearest = float.MaxValue;
+            for (int i = 0; i < FighterRules.HITBOX_DEFS.Count; i++)
+            {
+                HitboxDef h = FighterRules.HITBOX_DEFS[i];
+                float r = (float)h.Radius;
+                OnModel(model, i, out Vector3 centre, out Vector3 axis);
+                Vector3 half = h.Sphere ? Vector3.zero : axis * Mathf.Max(BuiltHeight(model, i) * 0.5f - r, 0f);
+                nearest = Mathf.Min(nearest, FighterBase.SegmentDistance(from, to, centre - half, centre + half) - r);
+            }
+            return Mathf.Max(nearest, 0f);
+        }
+
+        /// <summary>How far `from` is from the nearest of a model's zones (m; 0 inside one): how near the lens is to him.</summary>
+        public static float NearestOnModel(ICharacterModel model, Vector3 from)
+        {
+            float nearest = float.MaxValue;
+            for (int i = 0; i < FighterRules.HITBOX_DEFS.Count; i++)
+            {
+                HitboxDef h = FighterRules.HITBOX_DEFS[i];
+                float r = (float)h.Radius;
+                OnModel(model, i, out Vector3 centre, out Vector3 axis);
+                float half = h.Sphere ? 0f : Mathf.Max(BuiltHeight(model, i) * 0.5f - r, 0f);
+                Vector3 on = centre + axis * Mathf.Clamp(Vector3.Dot(from - centre, axis), -half, half);
+                nearest = Mathf.Min(nearest, Vector3.Distance(from, on) - r);
+            }
+            return Mathf.Max(nearest, 0f);
+        }
     }
 }

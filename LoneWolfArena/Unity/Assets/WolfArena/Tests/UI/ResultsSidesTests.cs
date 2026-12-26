@@ -1,13 +1,16 @@
 // rematch lane, tests only: Assets/WolfArena/Tests/UI/ResultsSidesTests.cs (EditMode, WolfArena.UI.Tests).
 // results_screen.gd _pick_sides, side_names and tagline: page 2 names the two sides of a match, page 1 has a line under the
-// title, and every phone of the match shows the same name for the same side. Held:
+// title, and every phone of the match shows the same name for the same side. A 1 vs 1 has the two players' own names there (not as
+// Godot, which gave each of them a team's name). Held:
 //   the live game's    the names and the line of a number, and the number of a match (cloud.gd match_seed of the room's keys),
 //                      are the ones the Godot game's own functions give (Goldens/UI/results_sides.json, made by
 //                      make_results_sides.gd)
-//   the match server   every phone of a 1 vs 1 or a DUO has the number from its seat's room id (OnlineRematch.MatchSeed) and its
-//                      own side from its seat (OnlineRematch.Side): one pair of names, each phone's own side first
-//   a custom room      the room's BLUE and ORANGE, a SOLO's by the player's place in the room, a DUO's by its seat
-//   without internet   the number of the session the two phones play over (Arena.GameSession), the host's side the first name
+//   the match server   every phone of a match has the number from its seat's room id (OnlineRematch.MatchSeed): one line under the
+//                      title; the four of a DUO one pair of names, each phone's own side (its seat's: OnlineRematch.Side) first
+//   the small line     VS and the other side's name, the one that stands beside the score
+//   a custom room      the same names as every online match, not the room's BLUE and ORANGE (not as Godot: the own side's bar is
+//                      blue and the other's orange on every phone, so half of the players read ORANGE on the blue bar)
+//   without internet   the number of the session the two phones play over (Arena.GameSession)
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -72,7 +75,14 @@ namespace WolfArena.UI.Tests
 
         static List<object> Rows(GDict g, string key) => (List<object>)g[key];
 
-        static string[] Names(GDict row) => Rows(row, "names").ConvertAll(o => (string)o).ToArray();
+        /// <summary>Three of the Godot game's names said a colour, which was the wrong one on half of the phones: they have others in
+        /// their places of the list, so every number still gives the same two places.</summary>
+        static readonly Dictionary<string, string> RENAMED = new Dictionary<string, string>
+        {
+            { "RED FANGS", "RIVER FANGS" }, { "CRIMSON OWLS", "NIGHT OWLS" }, { "JADE SCORPIONS", "STONE SCORPIONS" },
+        };
+
+        static string[] Names(GDict row) => Rows(row, "names").ConvertAll(o => RENAMED.TryGetValue((string)o, out string now) ? now : (string)o).ToArray();
 
         static long SeedOf(GDict row) => long.Parse((string)row["seed"], System.Globalization.CultureInfo.InvariantCulture);
 
@@ -137,7 +147,7 @@ namespace WolfArena.UI.Tests
         }
 
         // its results: numbers of its own on every phone, as a match gives them
-        ResultsScreen Results(int slot, int size, IServerRematch server, bool won)
+        ResultsScreen Results(int slot, int size, IServerRematch server, bool won, bool left = false)
         {
             p.Game.Online = true;
             p.Game.TeamMatch = new GDict { { "size", (long)size }, { "online", true }, { "mode_id", size == 1 ? "solo" : "duo" } };
@@ -149,27 +159,45 @@ namespace WolfArena.UI.Tests
                 { "accuracy", 40.0 }, { "time", 140.0 + slot }, { "xp", 200L }, { "enemy", "PLAYER " + (3 - slot) }, { "enemy_id", "" },
                 { "mode", "LONE WOLF" }, { "mode_id", "lonewolf" }, { "team", size > 1 }, { "size", (long)size }, { "map", "CARGO CAGE" }, { "weapon", "M4" },
                 { "score_player", won ? 5L : 1L }, { "score_bot", won ? 1L : 5L }, { "hp_left", 50L }, { "difficulty", "ONLINE" }, { "taken", 150L },
-                { "deaths", 1L }, { "assists", 0L }, { "local", false }, { "opponent_left", false },
+                { "deaths", 1L }, { "assists", 0L }, { "local", false }, { "opponent_left", left },
             }, null, new Vector2(1280f, 720f));
             return s;
         }
 
         static string[] Sides(ResultsScreen s) => new[] { s.Q<Label>("SideName_0").text, s.Q<Label>("SideName_1").text };
 
+        // the small line under the map: VS and whom
+        static string Versus(ResultsScreen s) => s.Q("Head").Query<Label>().ToList().Find(l => l.text.StartsWith("VS ", StringComparison.Ordinal)).text;
+
         OnlineRematch Server(MatchView v, string room) => new OnlineRematch(null) { ViewOf = () => v, RoomId = () => room };
 
         [Test]
-        public void BothPhonesOfAOneVsOneShowTheSameNamesTheirOwnSideFirst()
+        public void AOneVsOneHasTheTwoPlayersNamesOnBothPhonesEachOnesOwnFirst()
         {
-            var row = (GDict)Rows(golden, "matches")[0];
-            string[] pair = Names(row);
-            var lines = (GDict)row["lines"];
+            var lines = (GDict)((GDict)Rows(golden, "matches")[0])["lines"];
+            p.Game.Profile["name"] = "Player 2";
             ResultsScreen a = Results(0, 1, Server(View(0, 1, 0), ROOM), true);
-            Assert.That(Sides(a), Is.EqualTo(pair), "team 0's side has the first name");
+            Assert.That(Sides(a), Is.EqualTo(new[] { "PLAYER 2", "PLAYER 3" }), "nobody plays for a team here");
+            Assert.That(Versus(a), Is.EqualTo("VS PLAYER 3  ·  ONLINE"));
+            Assert.That(a.Q("SideHead_0").Q<Label>().text, Is.EqualTo("PLAYER 2"), "over the own row");
             Assert.That(a.Tagline, Is.EqualTo(lines["victory"]));
+            p.Game.Profile["name"] = "Player 3";
             ResultsScreen b = Results(1, 1, Server(View(1, 1, 0), ROOM), false);
-            Assert.That(Sides(b), Is.EqualTo(new[] { pair[1], pair[0] }), "the other phone: its own side first, the same names");
+            Assert.That(Sides(b), Is.EqualTo(new[] { "PLAYER 3", "PLAYER 2" }), "the other phone: its own first");
+            Assert.That(Versus(b), Is.EqualTo("VS PLAYER 2  ·  ONLINE"));
             Assert.That(b.Tagline, Is.EqualTo(lines["defeat"]), "the line of the same number");
+        }
+
+        [Test]
+        public void ATeamHasOneNameOnTheWholePageAndAPlayerWhoLeftHasHisOwn()
+        {
+            string[] pair = Names((GDict)Rows(golden, "matches")[0]);
+            ResultsScreen s = Results(0, 2, Server(View(0, 2, 0), ROOM), true);
+            Assert.That(Versus(s), Is.EqualTo("VS " + pair[1] + "  ·  ONLINE"), "the name beside the score, not another one");
+            Assert.That(s.Q("SideHead_0").Q<Label>().text, Is.EqualTo(pair[0]));
+            Assert.That(s.Q("SideHead_1").Q<Label>().text, Is.EqualTo(pair[1]));
+            Assert.That(Results(0, 2, Server(View(0, 2, 0), ROOM), true, true).Q<Label>("OpponentLeft").text, Does.StartWith(pair[1] + " LEFT THE MATCH"));
+            Assert.That(Results(0, 1, Server(View(0, 1, 0), ROOM), true, true).Q<Label>("OpponentLeft").text, Does.StartWith("PLAYER 3 LEFT THE MATCH"));
         }
 
         [Test]
@@ -184,22 +212,22 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
-        public void ACustomRoomsMatchHasTheRoomsBlueAndOrange()
+        public void ACustomRoomsMatchHasTheNamesOfEveryOnlineMatchAndNoColourWords()
         {
-            string[] blue = { "BLUE", "ORANGE" }, orange = { "ORANGE", "BLUE" };
-            // a SOLO: the player's place in the room (the host sat on ORANGE here), whatever its seat
-            p.C.RoomAgain = new GDict { { "code", "483920" }, { "host", true }, { "team", 1L } };
-            Assert.That(Sides(Results(0, 1, Server(View(0, 1, 0), ROOM), true)), Is.EqualTo(orange));
-            p.C.RoomAgain = new GDict { { "code", "483920" }, { "host", false }, { "team", 0L } };
-            Assert.That(Sides(Results(1, 1, Server(View(1, 1, 0), ROOM), false)), Is.EqualTo(blue));
-            // its place not known: the host's side BLUE
-            p.C.RoomAgain = new GDict { { "code", "483920" }, { "host", false }, { "team", -1L } };
-            Assert.That(Sides(Results(1, 1, Server(View(1, 1, 0), ROOM), false)), Is.EqualTo(orange));
+            string[] pair = Names((GDict)Rows(golden, "matches")[0]), swapped = { pair[1], pair[0] };
+            // a SOLO, wherever the two sat in the room (the host on ORANGE; places not known): the two players
+            foreach (long place in new[] { 0L, 1L, -1L })
+            {
+                p.C.RoomAgain = new GDict { { "code", "483920" }, { "host", true }, { "team", place } };
+                Assert.That(Sides(Results(0, 1, Server(View(0, 1, 0), ROOM), true)), Is.EqualTo(new[] { "LEADA", "PLAYER 3" }), "place " + place);
+                p.C.RoomAgain = new GDict { { "code", "483920" }, { "host", false }, { "team", place < 0 ? place : 1 - place } };
+                Assert.That(Sides(Results(1, 1, Server(View(1, 1, 0), ROOM), false)), Is.EqualTo(new[] { "LEADA", "PLAYER 2" }), "the other phone, place " + place);
+            }
             // a DUO: its seat's team
             for (int slot = 0; slot < 4; slot++)
             {
                 p.C.RoomAgain = new GDict { { "code", "483920" }, { "host", slot == 0 }, { "team", (long)(slot / 2) } };
-                Assert.That(Sides(Results(slot, 2, Server(View(slot, 2, 0), ROOM), slot < 2)), Is.EqualTo(slot < 2 ? blue : orange), "slot " + slot);
+                Assert.That(Sides(Results(slot, 2, Server(View(slot, 2, 0), ROOM), slot < 2)), Is.EqualTo(slot < 2 ? pair : swapped), "slot " + slot);
             }
         }
 
@@ -209,7 +237,7 @@ namespace WolfArena.UI.Tests
             var row = (GDict)Rows(golden, "names")[9];
             Arena.GameSession = new SeedSession { Seed = SeedOf(row) };
             ResultsScreen s = Results(0, 1, null, true);
-            Assert.That(Sides(s), Is.EqualTo(Names(row)));
+            Assert.That(Sides(s), Is.EqualTo(new[] { "LEADA", "PLAYER 3" }), "one against one: the two players");
             Assert.That(s.Tagline, Is.EqualTo(((GDict)row["lines"])["victory"]));
             Assert.That(((SeedSession)Arena.GameSession).Asked, Is.EqualTo("sides"));
             p.Game.Online = false;

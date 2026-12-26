@@ -1,0 +1,56 @@
+status: draft
+
+PRIVACY POLICY
+{NAME}, 27 December 2026: first public version.
+
+WHO WE ARE
+One private person in India makes and runs {NAME} ("we").
+You play under a random player ID: no sign-up, real name, e-mail or phone number.
+No ads, no tracking, no selling of your data. No use of your location, contacts or camera.
+
+ON YOUR PHONE
+Profile, settings, last 20 matches, last coin orders, notes about your account (18+ answer, diamonds, coins bought), friends, recent, blocked and muted players, unsent crash reports, an unsaved recovery code, the secret key behind your player ID.
+Your last 50 messages with each friend, for 24 hours.
+
+WHAT OUR SERVERS KEEP, WHY, HOW LONG
+Cloudflare runs our servers, {MATCH_HOST} the match server; some stand outside India. Every connection is encrypted.
+Account (player ID, name, public key, scrambled recovery code, 18+ answer with its day, game version, first and last visit), for online play and to count players: until you have it deleted.
+Player card, friend requests, public room, so that others find you: at most 7 days after your last visit.
+Copy of your progress only this phone can open, a code for the phone and its player IDs, for reinstalls and lost coins: until DELETE MY DATA.
+Match results, fair-play score, bans, for fair matches: no end date.
+Coins, paid rooms, orders with the bank's number, withdrawals with the UPI ID you type, for payments: no end date.
+Questions to SUPPORT (your words, player ID, game version, phone model): 90 days after we close them. Mails to {CONTACT}: at most one year. An AI assistant from another company helps us answer.
+Messages in your INBOX: 30 days. Your last message to an offline friend: about 24 hours. Reports about players: 90 days.
+Crash reports (phone model, memory, graphics, Android version, log lines; no name, no player ID), to repair the game: 30 days. SETTINGS, ONLINE turns them off.
+Internet (IP) address, against abuse: only as a scrambled code, 2 days.
+Safety copies can hold all this up to 8 weeks longer.
+
+WHAT OTHER PLAYERS SEE
+Everyone online can see your player card (name, player ID, outfit, pictures, signature, level, last visit), whether you are online or in a match, and your public room. Also a paid room's fee, players and prizes, and your career unless you turn SHOW MY CAREER off.
+So never use your real name.
+
+MATCHES
+The match server gets your name, player ID, outfit, moves and internet address.
+A match search also sends the player IDs of your group, your blocked players and sometimes your friends. Against cheating, the game tells us whether it or your phone was changed. We keep none of this.
+
+CHAT, VOICE AND REPORTS
+Chat and voice leave your phone encrypted. Our servers pass them on; we do not hear, read or record them.
+Friend chat reaches your friend, group talk your group, talk on a room's page the whole room.
+In a match, talk reaches your team, strangers too. In a custom room, ALL reaches both teams; in 1 VS 1, nobody.
+The microphone is off until you turn MIC on; your choice is saved.
+SETTINGS, ONLINE turns match and friend chat off; SETTINGS, SOUND the voices.
+MUTE silences a player in matches, groups and rooms. BLOCK also stops their messages, requests and invites.
+REPORT sends us the player, the place, the reason, your words and, from a chat, up to 5 of their last lines. We never tell them who sent it.
+
+PAYMENTS
+You pay in your own UPI app; the game never sees your bank details. TranzUPI, which checks the payment, gets from us only the price and an order number.
+UPI can show us your real name when you pay or are paid.
+
+YOUR RIGHTS
+See and correct your profile; see HISTORY, TRANSACTIONS, SUPPORT and MY REPORTS.
+DELETE MY DATA (SETTINGS, ACCOUNT) clears this phone and, on our servers, only your card, waiting messages, progress copy and phone code. Uninstalling deletes nothing there.
+Your account too? Withdraw your diamonds, ask in SUPPORT, then use DELETE MY DATA. Account, questions and INBOX go; coins and diamonds left are lost. Records of coins, payments, rooms, matches, bans, reports and the deletion stay, some with your name, for fairness and our books.
+Without the game: write to {CONTACT} with your player ID and something that shows it is yours.
+Grievance (complaint) officer, for everybody: {OFFICER}, through SUPPORT or {CONTACT}. We confirm within 24 hours and answer within 7 days.
+Police and courts get data only when the law says so.
+Under 18? Read this with your parents.

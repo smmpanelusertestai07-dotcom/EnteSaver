@@ -25,7 +25,7 @@ import { HttpError, bad, ok, parseJson } from './http.js';
 import { ipDayHash, netOf } from './iphash.js';
 import { CLEAN_HOUR_IST, istHour } from './notify.js';
 import { VERSION_MAX, cfgOf } from './settings.js';
-import { isInt, istDay, randomHex, statement } from './util.js';
+import { TID_RE, isInt, istDay, randomHex, statement } from './util.js';
 
 export const SUPPORT_TABLES = Object.freeze(['support_tickets', 'support_msgs', 'support_days']);
 export const SUPPORT_PATH = '/v1/support';
@@ -120,15 +120,15 @@ export function messageOf(b) {
 // The statements share one list of parameters (util.js statement):
 //   ?1 the player, ?2 this call's op, ?3 now, ?4 the first moment of the IST day, ?5 the IST day,
 //   ?6 the address's row in ip_days, ?7 the words, ?8 the version code, ?9 the phone,
-//   ?10 the ticket's id (0: a new one), ?11 the topic, ?12 the ref asked for
+//   ?10 the ticket's id (0: a new one), ?11 the topic, ?12 the ref asked for, ?13 1: that is a cup of his (hisCup)
 // his messages of the day (a ticket he wrote in today changed today)
 const TODAY = `(SELECT COUNT(*) FROM support_tickets t JOIN support_msgs m ON m.ticket = t.id
   WHERE t.pid = ?1 AND t.upd >= ?4 AND m.who = 'me' AND m.at >= ?4)`;
 // (+state here and in SAME: found through the index of his own tickets, never the one of every
 // ticket that waits)
 const WAITING = "(SELECT COUNT(*) FROM support_tickets WHERE pid = ?1 AND +state = 'open')";
-// the ref, only when it is his own: an order, a withdrawal, a room he hosted or joined
-const HIS_REF = `CASE WHEN EXISTS (SELECT 1 FROM pay_orders WHERE oid = ?12 AND pid = ?1)
+// the ref, only when it is his own: an order, a withdrawal, a room he hosted or joined, a cup he signed up to
+const HIS_REF = `CASE WHEN ?13 = 1 OR EXISTS (SELECT 1 FROM pay_orders WHERE oid = ?12 AND pid = ?1)
   OR EXISTS (SELECT 1 FROM withdrawals WHERE wid = ?12 AND pid = ?1)
   OR EXISTS (SELECT 1 FROM entries WHERE tid = ?12 AND pid = ?1) THEN ?12 ELSE '' END`;
 // The same message a second time (its answer was lost and the game sends it again, or two calls at the
@@ -172,11 +172,22 @@ const dayStart = (now) => istDay(now) * DAY - IST_OFFSET;
 //   without id: a new ticket; with the id of one of his that is not closed: one more message in it
 //     (it waits for the team again)
 //   topic   TOPICS; words: WORDS_MIN to WORDS_MAX characters as cleanWords leaves them
-//   ref     an order, a withdrawal or a room of his (one that is not his is left out, without a word)
+//   ref     an order, a withdrawal, a room or a cup of his (one that is not his is left out, without a word)
 //   ver     the game's version code; device: the phone, one line
 //   400 "bad"; 429 "support_day" (DAY_PLAYER today); 409 "support_open" (OPEN_MAX of his wait
 //   already); 409 "support_closed" (that ticket is closed, gone, or not his); 503 "support_full" (the
 //   day's messages of the whole server, or of his address, are in)
+// (asked by itself: a message goes through also on a server that has no table of the cups yet)
+async function hisCup(db, pid, ref) {
+  if (!TID_RE.test(ref)) return 0;
+  try {
+    return (await db.prepare('SELECT 1 AS n FROM cup_players WHERE cid = ?1 AND pid = ?2').bind(ref, pid).first()) ? 1 : 0;
+  } catch (e) {
+    if (/no such table/i.test(String(e?.message ?? e))) return 0;
+    throw e;
+  }
+}
+
 export async function supportSend(cx) {
   await needOn(cx);
   const m = messageOf(parseJson(cx.raw));
@@ -188,7 +199,7 @@ export async function supportSend(cx) {
   // the address in a row of its own (no address begins with "support ", so it shares no count with
   // the restore look-ups of that address)
   const h = await ipDayHash(env, 'restore', `support ${netOf(cx.req.headers.get('cf-connecting-ip') || 'none')}`, now);
-  const P = [acct.id, randomHex(16), now, dayStart(now), day, h, m.words, m.ver, m.device, m.id, m.topic, m.ref];
+  const P = [acct.id, randomHex(16), now, dayStart(now), day, h, m.words, m.ver, m.device, m.id, m.topic, m.ref, await hisCup(db, acct.id, m.ref)];
   const s = (sql) => statement(db, sql, P);
   const list = () => [s(m.id ? MORE_SQL : NEW_SQL), s(WORDS_SQL), s(DAY_SQL), s(ADDRESS_SQL), s(TODAY_SQL)];
   // (once more only when the reason was gone by the time it was read: the team answered one of his

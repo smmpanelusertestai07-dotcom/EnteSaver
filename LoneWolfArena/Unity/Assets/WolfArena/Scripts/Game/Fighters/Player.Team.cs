@@ -8,10 +8,27 @@ namespace WolfArena.Game
     public sealed partial class Player
     {
         /// <summary>
-        /// COVER_GAP: the own body within this many m of the crosshair's ray is see-through (_update_fade; 0.06 more
-        /// to come back out).
+        /// COVER_GAP: with the own body within this many m of the crosshair's ray, what of him lies on it is left out (_update_fade;
+        /// 0.06 more to come back out).
         /// </summary>
         public const float COVER_GAP = 0.06f;
+
+        bool othersThinned;                        // the last picture was one of who watches
+
+        // while he watches: the men near the lens (PlayerCamera.ThinWatched), whole again with the first picture of his own view
+        void ThinOthers()
+        {
+            if (!Rig.OutView && !othersThinned)
+                return;
+            othersThinned = Rig.OutView;
+            var fighters = InPlay;
+            for (int i = 0; i < fighters.Count; i++)
+            {
+                CharacterModel man = fighters[i] != null && fighters[i] != this ? fighters[i].Model : null;
+                if (man != null)
+                    Rig.ThinWatched(man);
+            }
+        }
 
         /// <summary>
         /// player.gd knock(by, headshot): team modes: knocked down (FighterBase.Knock): the item in hand goes away, FIRE
@@ -50,10 +67,8 @@ namespace WolfArena.Game
         /// covers_crosshair(gap): true when the own body (any hit zone: head, torso, arms, legs) or the gun in hand comes
         /// within `gap` m of the crosshair's ray between the camera and a little past the body (the head's distance +
         /// 1.2 m): it would hide what the crosshair is on. The hand's segment is the right hand to the muzzle, 0.05 m
-        /// thick. _update_fade makes the own model see-through then (GeometryInstance3D.transparency 0.75), which the
-        /// Godot game's renderer (gl_compatibility, project.godot) does not draw: its body stays opaque, and so does this
-        /// port's, so nothing calls this each frame; it is the rule, kept and tested. No camera rig (a player made
-        /// without one): false.
+        /// thick. What of him lies on it is left out then (PlayerCamera.UpdateFade, Thinning); the Godot game's renderer never
+        /// drew its own see-through body. No camera rig (a player made without one): false.
         /// </summary>
         public bool CoversCrosshair(float gap = COVER_GAP)
         {

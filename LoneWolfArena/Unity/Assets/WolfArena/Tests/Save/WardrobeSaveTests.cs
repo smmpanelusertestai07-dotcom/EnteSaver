@@ -64,7 +64,7 @@ namespace WolfArena.Save.Tests
                 game.SanitizeProfile();
                 Assert.That(Text(game.Profile["lobby_pose"], v) && Text(game.Profile["victory_pose"], "victory"), "known poses are kept (" + v + ")");
             }
-            foreach (object bad in new object[] { "dance", 42L, null, List("lobby_hip"), "victory_pose ", CharacterClips.STANCE })
+            foreach (object bad in new object[] { "dance", 42L, null, List("lobby_hip"), "victory_pose ", CharacterClips.EASY })
             {
                 game.Profile["lobby_pose"] = bad;
                 game.Profile["victory_pose"] = bad;
@@ -83,7 +83,8 @@ namespace WolfArena.Save.Tests
             // menus_unit.gd _poses' last check: clip in ["", "random"] or CharacterModel.LOBBY_GESTURES.has(clip)
             var gestures = Gestures();
             foreach (string clip in GameState.LOBBY_POSES)
-                Assert.That(clip.Length == 0 || clip == "random" || gestures.Contains(clip), "lobby pose " + clip + " is a lobby gesture");
+                Assert.That(clip.Length == 0 || clip == "random" || clip == CharacterClips.STANCE || gestures.Contains(clip),
+                    "lobby pose " + clip + " is a lobby gesture (or STAND TALL, which has an id of its own here)");
             foreach (string clip in GameState.VICTORY_POSES)
                 Assert.That(clip.Length == 0 || CharacterClips.ClipOf(clip) >= 0, "victory pose " + clip + " is a clip of the model");
             Assert.That(GameState.VICTORY_POSES, Is.EqualTo(new[] { "", "victory", "victory_pose" }), "game.gd VICTORY_POSES");
@@ -93,7 +94,7 @@ namespace WolfArena.Save.Tests
         public void RandomIsAKnownLobbyPose()
         {
             // menus_unit.gd _poses: "random" is kept as the others (game.gd LOBBY_POSES since RANDOM, 1.14)
-            Assert.That(GameState.LOBBY_POSES, Is.EqualTo(new[] { "", "random", "lobby_hip", "lobby_shift", "lobby_look" }), "game.gd LOBBY_POSES");
+            Assert.That(GameState.LOBBY_POSES, Is.EqualTo(new[] { "", "random", "lobby_hip", "lobby_shift", "lobby_look", CharacterClips.STANCE }), "game.gd LOBBY_POSES, and STAND TALL by its own id");
             GameState game = new Autoload().Game;
             game.Profile["lobby_pose"] = "random";
             game.Profile["victory_pose"] = "victory";
@@ -142,20 +143,85 @@ namespace WolfArena.Save.Tests
             Assert.That(log.Lines, Is.Empty);
         }
 
+        /// A look only a newer game has (its id begins with w_ or m_): a player who opens an older copy of the game once does not
+        /// lose it, nor its portrait as the profile picture; both are saved again as they are.
+        [Test]
+        public void ANewerGamesLookAndPictureStayInTheSave()
+        {
+            foreach ((string look, string picture) in new[] { ("w_later", "m_later"), ("m_later", "w_later"), ("w_" + new string('a', 22), "wolf") })
+            {
+                var files = new MemoryFiles();
+                var first = new Autoload();
+                first.Game.Profile["bundle"] = look;
+                first.Game.Profile["avatar"] = picture;
+                first.Game.SaveProfile();
+                files.Files[ProfilePath] = first.Files.Files[ProfilePath];
+                for (int start = 1; start <= 3; start++)
+                {
+                    var log = new RecordingLog();
+                    GameState next = ProfileTests.Loaded(files, ProfileTests.TestGuard(log), log);
+                    Assert.That(next.Profile["bundle"], Is.EqualTo(look), "start " + start);
+                    Assert.That(next.Profile["avatar"], Is.EqualTo(picture), "start " + start);
+                    Assert.That(next.ProfileToShare()["bundle"], Is.EqualTo(look), "what the others hear");
+                    Assert.That(next.ProfileToShare()["avatar"], Is.EqualTo(picture));
+                    Assert.That(next.ProfileReadOnly, Is.False);
+                    Assert.That(log.Lines, Is.Empty);
+                    next.Profile["xp"] = (long)next.Profile["xp"] + 10L;
+                    next.SaveProfile();
+                }
+            }
+        }
+
+        [Test]
+        public void AnIdThatNamesNoLookReadsAsTheStartersAndTheEmblem()
+        {
+            GameState game = new Autoload().Game;
+            foreach (object id in new object[] { "xyz", "", null, 42L, new string('a', 200), "w_" + new string('a', 200), "W_LATER", "w_\u00e9", "w_a|b", "w_<b>", "m_", List("w_later") })
+            {
+                game.Profile["bundle"] = id;
+                game.Profile["avatar"] = id;
+                game.SanitizeProfile();
+                Assert.That(Text(game.Profile["bundle"], "default"), Str(id));
+                Assert.That(Text(game.Profile["avatar"], "emblem"), Str(id));
+                Assert.That(GameState.ShownAvatar(id as string), Is.EqualTo("emblem"), Str(id));
+            }
+        }
+
+        [Test]
+        public void TheShownPictureOfANewerLookIsThePortraitOfTheLookShownForIt()
+        {
+            foreach (string id in new[] { "w_later", "m_later" })
+            {
+                Assert.That(GameState.KeepAvatar(id), Is.EqualTo(id));
+                Assert.That(GameState.ShownAvatar(id), Is.EqualTo(Looks.Of(id).Id));
+                Assert.That(new Autoload().Game.AvatarIds(), Does.Contain(GameState.ShownAvatar(id)), "a picture this game has");
+            }
+            foreach (string id in new Autoload().Game.AvatarIds())
+            {
+                Assert.That(GameState.KeepAvatar(id), Is.EqualTo(id));
+                Assert.That(GameState.ShownAvatar(id), Is.EqualTo(id));
+            }
+        }
+
         // ------------------------------------------------------------------ against the Godot game (wardrobe_save.json)
 
         [Test]
         public void TheWardrobesTablesAreTheGodotGames()
         {
             Assert.That(Golden["pin"], Is.TypeOf<string>().And.Not.Empty);
-            Assert.That(SaveTables.BUNDLE_INFO_IDS, Is.EqualTo(Strings(Golden["CharacterModel.BUNDLE_INFO.id"])), "CharacterModel.BUNDLE_INFO's ids");
+            List<string> theirs = Strings(Golden["CharacterModel.BUNDLE_INFO.id"]), looks = new List<string>(SaveTables.BUNDLE_INFO_IDS);
+            Assert.That(looks.GetRange(0, theirs.Count), Is.EqualTo(theirs), "CharacterModel.BUNDLE_INFO's ids");
+            List<string> own = looks.GetRange(theirs.Count, looks.Count - theirs.Count);
+            Assert.That(own, Has.All.Match("^[wm]_[a-z0-9_]+$"), "then this game's own looks");
             var cases = (List<object>)Golden["CharacterModel.bundle_info(id).id"];
             Assert.That(cases.Count, Is.EqualTo(17));
             foreach (List<object> c in cases)
                 Assert.That(SaveTables.BundleInfoId((string)c[0]), Is.EqualTo((string)c[1]), "bundle_info(\"" + c[0] + "\").id");
-            AssertStrings(GameState.LOBBY_POSES, (GoldenObject)Golden["Game.LOBBY_POSES"], "LOBBY_POSES");
+            AssertStrings(new List<string>(GameState.LOBBY_POSES).GetRange(0, 5), (GoldenObject)Golden["Game.LOBBY_POSES"], "LOBBY_POSES (Godot's; the sixth is ours)");
             AssertStrings(GameState.VICTORY_POSES, (GoldenObject)Golden["Game.VICTORY_POSES"], "VICTORY_POSES");
-            Assert.That(new Autoload().Game.AvatarIds(), Is.EqualTo(Strings(Golden["Game.avatar_ids()"])), "Game.avatar_ids()");
+            List<string> pictures = Strings(Golden["Game.avatar_ids()"]);
+            pictures.AddRange(own);
+            Assert.That(new Autoload().Game.AvatarIds(), Is.EqualTo(pictures), "Game.avatar_ids(), then the portraits of this game's own looks");
             Assert.That(CharacterClips.STANCE, Is.EqualTo(Golden["CharacterModel.STANCE"]));
         }
 
@@ -174,8 +240,10 @@ namespace WolfArena.Save.Tests
                     game.Profile[k] = set[k];
                 game.SanitizeProfile();
                 string what = string.Join(", ", set.Keys.ConvertAll(k => k + "=" + Str(set[k])));
+                // (not as Godot, whose "" is STAND TALL: here "" is AT EASE, so STAND TALL is kept by its clip's name)
+                bool tall = set.Keys.Contains("lobby_pose") && Equals(set["lobby_pose"], CharacterClips.STANCE);
                 foreach (string k in kept.Keys)
-                    Assert.That(game.Profile[k], Is.EqualTo(kept[k]), what + ": " + k);
+                    Assert.That(game.Profile[k], Is.EqualTo(tall && k == "lobby_pose" ? CharacterClips.STANCE : kept[k]), what + ": " + k);
             }
         }
 

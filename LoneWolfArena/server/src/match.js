@@ -18,13 +18,16 @@
 // report is the vote of every roster player it seated and the challenge is then settled by the usual
 // rule (settle.js).
 import { authenticate } from './auth.js';
+import { cupDoor, cupHost, cupReported } from './cups.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
 import { loadSnap, refereedSql, settleTid } from './settle.js';
 import { cfgOf, settings } from './settings.js';
 import { ID_RE, TID_RE, isInt, randomHex } from './util.js';
+import { MOVED_BAN } from './config.js';
 import { REASONS, banHolds, breakerTrips, flagsOf, nextBan, scoreMatch } from '../match/src/core/anticheat.js';
 import { acOf } from './limits.js';
 import { MODE } from '../match/src/core/codec.js';
+import { mapList } from '../match/src/core/maps.js';
 import { MM, modeOfSides } from '../match/src/core/matchmaker.js';
 import { RULES_TEXT_MAX, rulesOfText } from '../match/src/core/rules_text.js';
 import { SEARCHES } from '../match/src/host/searches.js';
@@ -38,8 +41,8 @@ export const REPORT_MAX = 256 * 1024;            // bytes of one report (a 100-p
 // full). An id in a list is 35 bytes; the lists hold at most MM.BLOCKED_MAX and MM.FRIENDS_MAX of them.
 // All the rest of the largest ask the contract allows (askOfBody: each field in its form at its
 // longest, every character of the free texts, outfit 64 and rules 400, written as a 6-byte \u escape)
-// is 3,284 bytes; as the games' own JSON writes it (raw UTF-8, at most 3 bytes a character) 1,892. So
-// a player with 200 blocks and 50 friends sends at most 12,034 bytes: 16 KB holds that with room for
+// is 3,357 bytes; as the games' own JSON writes it (raw UTF-8, at most 3 bytes a character) 1,965. So
+// a player with 200 blocks and 50 friends sends at most 12,107 bytes: 16 KB holds that with room for
 // an encoder's spacing, and what wa-api sends on to a host stays under the host's own cap on an ask
 // (MAX_ASK, 16 KB: the free texts are raw by then, the integrity report and the tid stay here).
 export const TICKET_MAX = 16 * 1024;
@@ -202,7 +205,7 @@ async function asked(env, host, other, body, now) {
 // the matchmaker's refusals as this API's errors
 const REFUSED = {
   bad: [400, 'bad'], group: [400, 'group'], version: [409, 'version'], full: [503, 'full'], code: [404, 'code'],
-  owner: [403, 'owner'], sides: [409, 'sides'], player: [403, 'player'],
+  owner: [403, 'owner'], sides: [409, 'sides'], player: [403, 'player'], few: [409, 'few'],
 };
 
 // DUEL CHALLENGES FROM, as both games keep it (the setting challenges_from)
@@ -274,13 +277,15 @@ const NO_CODE = '000000';
 function askOfBody(b) {
   const a = {
     q: '', mode: 0, proto: 0, numbers: 0, group: null, outfit: '', code: null, team: null, rules: null, start: b.start === true,
-    tid: null, leave: b.leave === true, blocked: null, from: CHALLENGES.EVERYONE, friends: null, sig: null,
+    tid: null, leave: b.leave === true, blocked: null, from: CHALLENGES.EVERYONE, friends: null, sig: null, maps: null,
   };
   if (b.start !== undefined && typeof b.start !== 'boolean') return null;
   if (b.leave !== undefined && typeof b.leave !== 'boolean') return null;
   if (a.leave) return a;
   if (typeof b.q !== 'string' || !Q_RE.test(b.q) || !isInt(b.proto, 0, 0xffff) || !isInt(b.numbers, 0, 0xffff)) return null;
   Object.assign(a, { q: b.q, proto: b.proto, numbers: b.numbers });
+  if (b.maps !== undefined) a.maps = mapList(b.maps);
+  if (a.maps === undefined) return null;
   a.sig = integrityOf(b.integrity);
   a.blocked = idList(b.blocked, MM.BLOCKED_MAX);
   a.friends = idList(b.friends, MM.FRIENDS_MAX);
@@ -318,13 +323,13 @@ function askOfBody(b) {
   return a;
 }
 
-// The account's ban that holds now (the latest; lifted ones count for nothing) and whether it or
+// The account's ban that holds now (the one that lasts longest; lifted ones count for nothing) and whether it or
 // any member of its group is in the low-trust pool: one read.
 const STANDING_SQL = `SELECT
-  (SELECT level FROM match_actions WHERE account = ?1 AND level > 0 AND lifted = 0 AND (until = 0 OR until > ?2) ORDER BY id DESC LIMIT 1) AS level,
-  (SELECT until FROM match_actions WHERE account = ?1 AND level > 0 AND lifted = 0 AND (until = 0 OR until > ?2) ORDER BY id DESC LIMIT 1) AS until,
-  (SELECT reason FROM match_actions WHERE account = ?1 AND level > 0 AND lifted = 0 AND (until = 0 OR until > ?2) ORDER BY id DESC LIMIT 1) AS reason,
-  (SELECT at FROM match_actions WHERE account = ?1 AND level > 0 AND lifted = 0 AND (until = 0 OR until > ?2) ORDER BY id DESC LIMIT 1) AS at,
+  (SELECT level FROM match_actions WHERE account = ?1 AND level > 0 AND lifted = 0 AND (until = 0 OR until > ?2) ORDER BY until = 0 DESC, until DESC, id DESC LIMIT 1) AS level,
+  (SELECT until FROM match_actions WHERE account = ?1 AND level > 0 AND lifted = 0 AND (until = 0 OR until > ?2) ORDER BY until = 0 DESC, until DESC, id DESC LIMIT 1) AS until,
+  (SELECT reason FROM match_actions WHERE account = ?1 AND level > 0 AND lifted = 0 AND (until = 0 OR until > ?2) ORDER BY until = 0 DESC, until DESC, id DESC LIMIT 1) AS reason,
+  (SELECT at FROM match_actions WHERE account = ?1 AND level > 0 AND lifted = 0 AND (until = 0 OR until > ?2) ORDER BY until = 0 DESC, until DESC, id DESC LIMIT 1) AS at,
   (SELECT MAX(low) FROM match_trust WHERE account IN (SELECT value FROM json_each(?3))) AS low`;
 // The owner's ban that holds now (REPORTS in the admin panel, migration 0014: player_bans), the
 // longest: read in the same batch.
@@ -457,8 +462,9 @@ function meetingOf(a, cfg) {
 // -> a seat {room, slot, team, mode, url, ticket[, vs, with: an opponent's and a teammate's name, of a quick match]} | {wait, retry_ms, ...} | {left}.
 // 403 "banned" {until, level, reason} (standingOf) and 403 "integrity" (sig=mismatch while
 // match_integrity_refuse is on), neither ever for a paid room's seat; 403 "off" {what: "match", msg}
-// and 503 "maintenance" {msg} (ONLINE MATCHES CLOSED); 403 "nobody" (meetingOf); 503 "match_off" (no
-// host, or it cannot be reached).
+// and 503 "maintenance" {msg} (ONLINE MATCHES CLOSED); 403 "nobody" (meetingOf); 409 "few" (too few
+// players came for a match that needs many: he may ask again); 503 "match_off" (no host, or it cannot
+// be reached).
 export async function ticket(cx) {
   const a = askOfBody(parseJson(cx.raw));
   if (!a) throw bad();
@@ -489,13 +495,18 @@ export async function ticket(cx) {
   let host;
   let mode = a.mode;
   let paid = null;
-  if (a.tid) ({ host, mode, paid } = await paidRoom(cx, acct, a.tid, hosts));
+  if (a.tid) {
+    // (a cup's match comes through the same door: src/cups.js cupDoor)
+    const cup = await cupDoor(cx, acct, a.tid, hosts, ban);
+    if (cup?.wait) return ok(cup, now);
+    ({ host, mode, paid } = cup ?? (await paidRoom(cx, acct, a.tid, hosts)));
+  }
   else host = hostFor(hosts, a.mode, cfg.match_host);
   if (!host) throw new HttpError(503, 'match_off');
   const other = now - (switched?.results[0]?.at ?? -Infinity) < SWITCH_MS ? hosts[host.name === 'cf' ? 'node' : 'cf'] : null;
   let out;
   ({ host, out } = await asked(env, host, other, {
-    account: acct.id, name: acct.name, outfit: a.outfit, q: a.q, mode, proto: a.proto, numbers: a.numbers, low: st?.low === 1, paid, ...wants,
+    account: acct.id, name: acct.name, outfit: a.outfit, q: a.q, mode, proto: a.proto, numbers: a.numbers, low: st?.low === 1, paid, maps: a.maps, ...wants,
   }, now));
   if (shut && out.ok !== true) throw shut;
   if (out.ok !== true) {
@@ -518,7 +529,8 @@ export async function ticket(cx) {
   if (paid) await seat(env, a.tid, acct.id, now);
   const names = {};
   for (const k of ['vs', 'with']) if (typeof out[k] === 'string' && out[k] !== '') names[k] = out[k].slice(0, 64);
-  return ok({ room: out.room, slot: out.slot, team: out.team, mode: out.mode, url: wsUrl(host.url, out.room, pass), ticket: t, ...names }, now);
+  const map = isInt(out.map, 1, 255) ? { map: out.map } : {};         // (a host names it when it is not the first arena)
+  return ok({ room: out.room, slot: out.slot, team: out.team, mode: out.mode, ...map, url: wsUrl(host.url, out.room, pass), ticket: t, ...names }, now);
 }
 
 // ------------------------------------------------------------ the phones' votes on a referee's room
@@ -577,8 +589,10 @@ export async function breakerOn(env, reason, now) {
 
 // The breaker (anticheat.js BAN): more than BREAKER.ACCOUNTS established accounts (made MIN_AGE_D
 // days ago or more, with MIN_MATCHES refereed matches or more: match_trust.matches), or more than
-// ANY_ACCOUNTS accounts of any age, banned for one reason within WINDOW_S: lift those bans, and that
-// reason only kicks for OFF_S (a broken build, not cheaters). MIN_AGE_D and MIN_MATCHES both 0: every
+// ANY_ACCOUNTS accounts of any age, banned for one reason within WINDOW_S: lift those bans (for AIM the
+// scores behind them go to zero too), and that reason only kicks for OFF_S (a broken build, not
+// cheaters). A ban that came along with RESTORE COINS (MOVED_BAN) is lifted with them, never counted.
+// MIN_AGE_D and MIN_MATCHES both 0: every
 // account is an established one.
 export async function checkBreaker(env, reason, now) {
   const db = env.DB;
@@ -588,12 +602,16 @@ export async function checkBreaker(env, reason, now) {
     .prepare(`SELECT COUNT(DISTINCT m.account) AS n,
         COUNT(DISTINCT CASE WHEN a.created <= ?3 AND COALESCE(t.matches, 0) >= ?4 THEN m.account END) AS est
       FROM match_actions m LEFT JOIN accounts a ON a.id = m.account LEFT JOIN match_trust t ON t.account = m.account
-      WHERE m.reason = ?1 AND m.level > 0 AND m.lifted = 0 AND m.at >= ?2`)
+      WHERE m.reason = ?1 AND m.level > 0 AND m.lifted = 0 AND m.at >= ?2 AND m.report NOT LIKE '${MOVED_BAN}%'`)
     .bind(reason, since, now - Math.round(b.MIN_AGE_D * 86400000), b.MIN_MATCHES)
     .first();
   const est = b.MIN_AGE_D === 0 && b.MIN_MATCHES === 0 ? r.n : r.est;
   if (!breakerTrips(est, r.n, b)) return false;
   await db.batch([
+    ...(reason === 'AIM'
+      ? [db.prepare(`UPDATE match_trust SET t = 0, k = 0, low = 0 WHERE account IN
+          (SELECT account FROM match_actions WHERE reason = ?1 AND level > 0 AND lifted = 0 AND at >= ?2)`).bind(reason, since)]
+      : []),
     db.prepare('UPDATE match_actions SET lifted = 1 WHERE reason = ?1 AND level > 0 AND lifted = 0 AND at >= ?2').bind(reason, since),
     db
       .prepare('INSERT INTO match_breaker (reason, until, at) VALUES (?1, ?2, ?3) ON CONFLICT (reason) DO UPDATE SET until = excluded.until, at = excluded.at')
@@ -633,7 +651,7 @@ async function applyResult(env, id, host, r, now) {
   // another host writes nothing, so it can neither take the room's one result nor give its votes
   const tid = PAID_ROOM_RE.exec(r.room)?.[1] ?? null;
   if (tid) {
-    const bound = await db.prepare('SELECT host FROM match_paid WHERE tid = ?1 AND room = ?2').bind(tid, r.room).first('host');
+    const bound = (await db.prepare('SELECT host FROM match_paid WHERE tid = ?1 AND room = ?2').bind(tid, r.room).first('host')) ?? (await cupHost(env, r.room));
     if (bound !== null && bound !== host) {
       console.warn(`wa-api: report from a host the room is not bound to (room ${r.room})`);
       return false;
@@ -716,6 +734,7 @@ async function applyResult(env, id, host, r, now) {
   if (actions.some((x) => x.l > 0)) await checkBreaker(env, 'AIM', now);
   // (the report, or a vote it gave: what can be decided now is decided at once)
   if (tid && (res.at(-3).meta.changes > 0 || res.at(-2).meta.changes > 0)) await settleTid(env, tid, now);
+  else if (tid) await cupReported(env, tid, now);
   return true;
 }
 

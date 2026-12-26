@@ -122,8 +122,9 @@ namespace WolfArena.Tour.Tests
             yield return Settle(0.25);
             yield return Shot("m13_match_loading");
             Loading ov0 = FindOverlay();
-            Check(ov0 != null && LabelText(ov0, "ProgressStatus") == MenusRules.LOADING_TRAINING && ov0.Q("TeachCard") != null
-                && ov0.Q("MatchLogo") != null, "the match loading card: a teaching diagram, the logo, LOADING <MODE> (CARGO CAGE)... over the line");
+            Check(ov0 != null && LabelText(ov0, "ProgressStatus") == Loading.LOADING_TEXT && ov0.Q("TeachCard") != null && ov0.Q("MatchLogo") != null
+                && LabelText(ov0, "MatchArena") == GStr.ToUpper(LobbyRules.ARENA) && LabelText(ov0, "MatchMode") == MenusRules.TRAINING_NAME,
+                "the match loading page: the arena's name, the mode and LOADING at the lower left, a teaching diagram, the logo");
             Label caption = start != null ? UiKit.Child(start, "Caption") as Label : null;
             Check(start != null && start.Disabled && caption != null && caption.text == "LOADING",
                 "START says LOADING (not MATCHING) for a bot match");

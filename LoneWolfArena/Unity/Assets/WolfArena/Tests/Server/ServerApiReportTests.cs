@@ -131,13 +131,15 @@ namespace WolfArena.Server.Tests
                 said.Add(Send(api, Target(), "cheat", "").Text);
             }
             said.Add(Send(api, Target(), "cheat", "").Text);      // (FakeHttp has no answer left: no network)
+            using (new PhoneWithANetwork())
+                said.Add(Send(api, Target(), "cheat", "").Text);
             Assert.That(said, Is.EqualTo(new[]
             {
                 "YOU ALREADY REPORTED THIS PLAYER FOR THIS.", "YOU SENT TOO MANY REPORTS TODAY. TRY AGAIN TOMORROW.",
                 "THIS PLAYER NO LONGER EXISTS.", "REPORTS ARE PAUSED. TRY AGAIN LATER.", "YOUR REPORT WAS NOT SENT. TRY AGAIN LATER.",
-                "NO INTERNET: YOUR REPORT WAS NOT SENT.",
+                "NO INTERNET: YOUR REPORT WAS NOT SENT.", "SERVER NOT REACHABLE: YOUR REPORT WAS NOT SENT.",
             }));
-            Assert.That(http.Sent.Count, Is.EqualTo(6));
+            Assert.That(http.Sent.Count, Is.EqualTo(7));
         }
 
         [Test]

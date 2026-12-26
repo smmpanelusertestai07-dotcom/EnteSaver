@@ -2,14 +2,17 @@
 // left over the live lobby (PANEL_W of the screen, its "Frame"; a tap on the lobby beside it or its X closes it), as the
 // reference's chat: the tabs along the top (TEAM or ROOM first while in a group, then FRIENDS), the friends to chat with
 // in a column (avatar, name, unread count; a tap switches) or, on the group's channel, its players (the leader / host
-// marked), the conversation (each message a row: avatar, name, time, a dark bubble), our own quick phrases
-// (NetChat.QUICK) behind a square button left of SEND, a text field (NetChat.FRIEND_MAX characters) and the yellow SEND.
+// marked), the conversation (each message a row: avatar, name, time, a dark bubble), our own ready sentences
+// (NetChat.CHAT_QUICK) behind a square button left of SEND, a text field (NetChat.FRIEND_MAX characters) and SEND.
 // It is filled again when a message comes in (Cloud.friend_chat_changed / group_chat_changed), marks them read, and
 // listens to the player cards while it is open when the friend's key is not known yet. X and back go back to where it
 // was opened. Why a message did not go out is said under the conversation (REASONS).
 // Node names: ChatWindow (meta "id": the friend's id or GROUP), Frame, ChatOutside, ChatTab_<team|room|friends>, Close,
 // ChatPeople (ChatPerson_<code>, ChatMember_<n>), ChatConv, ChatWith, ChatStatus, ChatScroll, ChatList (ChatMine_<n>,
-// ChatTheirs_<n>, ChatEmpty), ChatNote, ChatQuickButton, ChatQuickList (Quick_<n>), ChatField, ChatSend.
+// ChatTheirs_<n>, ChatEmpty, ChatSaid: SocialChat.Said.cs, ChatTicket: SocialChat.Ticket.cs), ChatNote, ChatQuickButton, ChatQuickList (Quick_<n>),
+// ChatField, ChatSend.
+// New in Unity (Tools/ported_from/lobby.txt): the ready sentences stand in two columns and a tap puts one into the field
+// (Godot's sends it at once); the lines the chat says itself.
 // Lane sp-zones (new in Unity, OWNER CHANGE 15 Dec: REPORT A PLAYER): a tap on another player's line (ui.gd on_tap:
 // a drag scrolls) and a friend's REPORT beside their name (ChatReport) open the REPORT sheet over the chat, "chat" with
 // that player's lines in this conversation up to the line (the newest ReportRules.LINES_MAX go); Android back closes
@@ -28,7 +31,7 @@ using WolfArena.Server;
 namespace WolfArena.UI
 {
     /// <summary>The lobby's chat panel (LobbyNet's chat): a friend's conversation or the group's channel.</summary>
-    public sealed class SocialChat
+    public sealed partial class SocialChat
     {
         /// <summary>The chat panel's id for the TEAM / ROOM channel (the group this phone is in), not a friend's.</summary>
         public const string GROUP = "#group";
@@ -51,6 +54,10 @@ namespace WolfArena.UI
                 ["NO GROUP"] = "YOU ARE NOT IN A TEAM ANY MORE",
             });
 
+        /// <summary>EMPTY's words when something was typed, but nothing a chat can carry (NetChat.Clean: letters of another script,
+        /// an emoji); the match's chat says it too.</summary>
+        public const string ONLY_LETTERS = "ONLY A-Z LETTERS WORK HERE. WRITE: KAISE HO";
+
         readonly SocialLobby s;
         string id = "";
         string who = "";
@@ -70,7 +77,7 @@ namespace WolfArena.UI
         double slideT = -1.0;
         int scrollEndDue;
         bool listening;
-        bool dirOn;
+        string asked = "";                  // the friend whose player card (its key) this chat asked for ("": nobody)
         readonly StringBuilder sb = new StringBuilder();
 
         public SocialChat(SocialLobby owner)
@@ -240,13 +247,13 @@ namespace WolfArena.UI
             UiLayout.SetSizeFlagsHorizontal(nameL, UiLayout.SIZE_EXPAND_FILL);
             nameL.style.flexBasis = 0f;         // (an ellipsis label's minimum width is 0 in Godot: a wide name is cut, REPORT stays)
             head.AddChild(nameL);
-            status = UiKit.Label("", 16, UiKit.TEXT_DIM, "bold");
+            status = UiKit.Label("", 17, UiKit.TEXT_DIM, "bold");
             status.name = "ChatStatus";
             status.style.unityTextAlign = TextAnchor.MiddleRight;
             head.AddChild(status);
             if (!IsGroup() && ReportHooks.CanReport(id))       // [sp-zones] REPORT the friend, with their last lines
             {
-                var report = UiKit.Button(ReportRules.REPORT, 16, "dark", new Vector2(110f, 44f));
+                var report = UiKit.Button(ReportRules.REPORT, 17, "dark", new Vector2(110f, 44f));
                 report.name = "ChatReport";
                 UiLayout.SetSizeFlagsVertical(report, UiLayout.SIZE_SHRINK_CENTER);
                 report.Pressed += () => Report(id, who, null, -1);
@@ -258,15 +265,15 @@ namespace WolfArena.UI
             list.name = "ChatList";
             UiLayout.SetSizeFlagsHorizontal(list, UiLayout.SIZE_EXPAND_FILL);
             scroll.Add(list);
-            note = SocialKit.Wrapped(IsGroup() ? GStr.Format("END-TO-END ENCRYPTED WITH YOUR %s'S OWN KEY: ONLY ITS PLAYERS READ IT.", who)
-                : "END-TO-END ENCRYPTED. WHILE YOUR FRIEND IS OFFLINE, YOUR LAST MESSAGE WAITS FOR THEM.", 14, UiKit.TEXT_DIM, "semi");
+            note = SocialKit.Wrapped(IsGroup() ? GStr.Format("ENCRYPTED WITH YOUR %s'S OWN KEY.", who)
+                : "END-TO-END ENCRYPTED. WHILE YOUR FRIEND IS OFFLINE, YOUR LAST MESSAGE WAITS FOR THEM.", 17, UiKit.TEXT_DIM, "semi");
             note.name = "ChatNote";
             conv.AddChild(note);
             var row = SocialKit.HBox(8);
             conv.AddChild(row);
-            // Our own quick phrases behind a square button left of SEND (ChatQuickButton): a tap opens them as a list above
-            // it (ChatQuickList, Quick_<n>: a tap sends one), a tap beside the list closes it.
-            var qbtn = UiKit.Button("", 15, "dark", new Vector2(56f, 56f));
+            // Our own ready sentences behind a square button left of SEND (ChatQuickButton): a tap opens them as a list above
+            // it (ChatQuickList, Quick_<n>: a tap puts one into the field), a tap beside the list closes it.
+            var qbtn = UiKit.Button("", 17, "dark", new Vector2(56f, 56f));
             qbtn.name = "ChatQuickButton";
             var bubble = new Canvas2D { name = "ChatQuickIcon" };
             bubble.Draw += DrawQuickIcon;
@@ -285,8 +292,8 @@ namespace WolfArena.UI
             Listen();
             if (!IsGroup() && Link.FriendKey(id) == "")
             {
-                dirOn = true;
-                Link.StartDirectory("chat");       // their key comes with their player card
+                asked = id;
+                Link.AskCard(id);                  // their key comes with their player card: that one alone is asked for
             }
             Refresh();
         }
@@ -328,10 +335,11 @@ namespace WolfArena.UI
                 Link.GroupChatChanged -= OnGroupMessage;
                 Link.GroupChanged -= OnGroupChanged;
             }
-            if (dirOn)
+            if (asked != "")
             {
-                dirOn = false;
-                Link.StopDirectory("chat");
+                if (Link.CardAsked(asked) != "")
+                    Link.AskCard("");              // (not the FRIENDS page's own search, which may be open again by now)
+                asked = "";
             }
             window = null;
             frame = null;
@@ -345,8 +353,11 @@ namespace WolfArena.UI
             quickList = null;
         }
 
-        /// <summary>_toggle_quick: the quick phrases' list above the quick button (opened / closed by it; a tap beside it
-        /// closes it).</summary>
+        const float QUICK_W = 214f, QUICK_H = 50f, QUICK_GAP = 6f, QUICK_EDGE = 8f;
+
+        /// <summary>_toggle_quick: the ready sentences' list above the quick button (opened / closed by it; a tap beside it
+        /// closes it). Not as Godot's: two columns, and a tap puts the sentence into the field, where it can be read and changed
+        /// before SEND.</summary>
         void ToggleQuick(VisualElement qbtn)
         {
             if (quickList != null)
@@ -363,29 +374,35 @@ namespace WolfArena.UI
             root.Add(catcher);
             quickList = catcher;
             var panel = new UiPanel();
-            panel.Panel = UiKit.Box(new Color(0.05f, 0.045f, 0.06f, 0.97f), 8, 1, new Color(1f, 1f, 1f, 0.2f), 8f);
+            panel.Panel = UiKit.Box(new Color(0.05f, 0.045f, 0.06f, 0.97f), 8, 1, new Color(1f, 1f, 1f, 0.2f), QUICK_EDGE);
             UiLayout.SetMouseFilter(panel, UiLayout.MOUSE_FILTER_STOP);
             catcher.Add(panel);
-            var v = SocialKit.VBox(6);
+            var v = SocialKit.VBox((int)QUICK_GAP);
             panel.AddChild(v);
-            for (int i = 0; i < NetChat.QUICK.Count; i++)
+            UiBox line = null;
+            for (int i = 0; i < NetChat.CHAT_QUICK.Count; i++)
             {
-                string q = NetChat.QUICK[i];
-                var qb = UiKit.Button(q, 16, "dark", new Vector2(300f, 50f));
+                if (i % 2 == 0)
+                {
+                    line = SocialKit.HBox((int)QUICK_GAP);
+                    v.AddChild(line);
+                }
+                string q = NetChat.CHAT_QUICK[i];
+                var qb = UiKit.Button(q, 17, "dark", new Vector2(QUICK_W, QUICK_H));
                 qb.name = "Quick_" + i;
                 qb.style.unityTextAlign = TextAnchor.MiddleLeft;
                 qb.Pressed += () =>
                 {
                     ToggleQuick(qbtn);
-                    field.Text = q;
-                    Send();
+                    PutInField(q);
                 };
-                v.AddChild(qb);
+                line.AddChild(qb);
             }
             // above the button, kept on screen
             Rect at = qbtn.worldBound;
             Vector2 p0 = root.WorldToLocal(at.position);
-            float h = NetChat.QUICK.Count * 56f + 16f;
+            float h = (NetChat.CHAT_QUICK.Count + 1) / 2 * (QUICK_H + QUICK_GAP) - QUICK_GAP + 2f * QUICK_EDGE;
+            const float W = 2f * QUICK_W + QUICK_GAP + 2f * QUICK_EDGE;
             Vector2 vs = root.layout.size;
             if (float.IsNaN(vs.x) || float.IsNaN(p0.x))
             {
@@ -393,8 +410,21 @@ namespace WolfArena.UI
                 p0 = Vector2.zero;
             }
             panel.style.position = Position.Absolute;
-            panel.style.left = Mathf.Clamp(p0.x, 8f, Mathf.Max(vs.x - 324f, 8f));
-            panel.style.top = Mathf.Max(p0.y - h - 8f, 8f);
+            panel.style.left = Mathf.Clamp(p0.x, 8f, Mathf.Max(vs.x - W - 8f, 8f));
+            if (p0.y - h - 8f >= 8f)
+                panel.style.bottom = vs.y - p0.y + 8f;
+            else
+                panel.style.top = 8f;
+        }
+
+        /// <summary>A ready sentence into the field: in the place of one that stands there alone, behind what the player typed
+        /// himself (his words are never lost; more than a message holds is not taken).</summary>
+        void PutInField(string sentence)
+        {
+            string typed = field.Text.Trim();
+            string text = typed.Length == 0 || NetChat.CHAT_QUICK.Contains(typed) ? sentence : typed + " " + sentence;
+            if (GStr.Length(text) <= NetChat.FRIEND_MAX)
+                field.Text = text;
         }
 
         /// <summary>The quick phrases' list is open (tests).</summary>
@@ -495,8 +525,8 @@ namespace WolfArena.UI
                     if (unread > 0)
                     {
                         var c = new Vector2(sz.x - 16f, sz.y * 0.5f);
-                        ci.DrawCircle(c, 11f, UiKit.BAD);
-                        ci.DrawString("bold", c + new Vector2(-11f, 5f), GStr.Num(Math.Min(unread, 9)), HAlign.Center, 22f, 14, Color.white);
+                        ci.DrawCircle(c, 11f, UiKit.DANGER_FILL);
+                        ci.DrawString("bold", c + new Vector2(-11f, 5f), GStr.Num(Math.Min(unread, 9), 0), HAlign.Center, 22f, 14, Color.white);
                     }
                 };
                 b.Add(art2);
@@ -529,14 +559,14 @@ namespace WolfArena.UI
                 var gap = new VisualElement { pickingMode = PickingMode.Ignore };
                 UiLayout.SetCustomMinimumSize(gap, new Vector2(6f, 0f));
                 row.AddChild(gap);
-                var nm = UiKit.Ellipsis(UiKit.Label(GV.Str(m.Get("name", "PLAYER")), 16, GV.Truthy(m.Get("me", false)) ? UiKit.ACCENT : UiKit.TEXT, "bold"));
+                var nm = UiKit.Ellipsis(UiKit.Label(GV.Str(m.Get("name", "PLAYER")), 17, GV.Truthy(m.Get("me", false)) ? UiKit.ACCENT : UiKit.TEXT, "bold"));
                 UiLayout.SetSizeFlagsHorizontal(nm, UiLayout.SIZE_EXPAND_FILL);
                 nm.style.flexBasis = 0f;        // (a wide name is cut, as ChatWith)
                 nm.style.unityTextAlign = TextAnchor.MiddleLeft;
                 row.AddChild(nm);
                 if (GV.Truthy(m.Get("leader", false)))
                 {
-                    var tag = UiKit.Label(Link.InRoom() ? "HOST" : "LEAD", 11, UiKit.INK, "heavy");
+                    var tag = UiKit.Label(Link.InRoom() ? "HOST" : "LEAD", 17, UiKit.INK, "heavy");
                     SocialKit.LabelBox(tag, UiKit.Chamfer(UiKit.ACCENT, 3, 0, Color.clear, 4f, new[] { "br" }));
                     UiLayout.SetSizeFlagsVertical(tag, UiLayout.SIZE_SHRINK_CENTER);
                     row.AddChild(tag);
@@ -594,21 +624,48 @@ namespace WolfArena.UI
             status.style.color = online ? SocialTexts.ONLINE_GREEN : UiKit.TEXT_DIM;
             Link.MarkRead(id);
             RefreshPeople();
-            string key = GStr.Format("%d|%s", msgs.Count, msgs.Count > 0 ? GodotJson.Stringify(msgs[msgs.Count - 1]) : "");
+            string key = GStr.Format("%d|%d|%s", Today(), msgs.Count, msgs.Count > 0 ? GodotJson.Stringify(msgs[msgs.Count - 1]) : "");
             if (key == shown)
-                return;
-            shown = key;
-            list.Clear();
-            if (msgs.Count == 0)
             {
-                var e = UiKit.Label("NO MESSAGES YET. SAY HELLO!", 18, UiKit.TEXT_DIM, "semi");
-                e.name = "ChatEmpty";
-                list.AddChild(e);
+                FollowTickets();
+                return;
             }
+            shown = key;
+            Fill(msgs, NO_LINES, "NO MESSAGES YET. SAY HELLO!");
+        }
+
+        /// <summary>The conversation's rows, with the lines the chat says itself between them (SocialChat.Said.cs), and `empty`
+        /// while nobody said a thing.</summary>
+        void Fill(List<object> msgs, List<SaidLine> said, string empty)
+        {
+            list.Clear();
+            tickets.Clear();
+            bool group = IsGroup();
+            long today = Today();
+            bool warned = false;
+            int rows = 0, next = 0;
             for (int i = 0; i < msgs.Count; i++)
             {
-                if (msgs[i] is List<object> m && m.Count >= 3)
-                    list.AddChild(Bubble(GV.Truthy(m[1]), GV.Str(m[2]), GV.Int(m[0]), "", msgs, i));
+                if (!(msgs[i] is List<object> m) || m.Count < (group ? 4 : 3))
+                    continue;
+                if (!warned && Day(GV.Int(m[0])) >= today)
+                {
+                    warned = true;
+                    Say(CAUTION);
+                }
+                while (next < said.Count && msgs.IndexOf(said[next].After) < i)
+                    Say(said[next++].Text);
+                list.AddChild(Bubble(rows++, GV.Truthy(m[1]), GV.Str(m[group ? 3 : 2]), GV.Int(m[0]), group ? GV.Str(m[2]) : "", msgs, i));
+            }
+            if (!warned)
+                Say(CAUTION);
+            while (next < said.Count)
+                Say(said[next++].Text);
+            if (msgs.Count == 0)
+            {
+                var e = SocialKit.Wrapped(empty, 18, UiKit.TEXT_DIM, "semi");
+                e.name = "ChatEmpty";
+                list.AddChild(e);
             }
             UiKit.DragScroll(scroll, list);
             scrollEndDue = 2;
@@ -623,32 +680,23 @@ namespace WolfArena.UI
             status.style.color = SocialTexts.ONLINE_GREEN;
             Link.GroupMarkRead(gid);
             RefreshPeople();
-            string key = GStr.Format("g%s|%d|%s", gid, msgs.Count, msgs.Count > 0 ? GodotJson.Stringify(msgs[msgs.Count - 1]) : "");
+            List<SaidLine> said = SaidIn(gid);
+            string key = GStr.Format("g%s|%d|%d|%d|%s", gid, Today(), said.Count == 0 ? 0 : said[said.Count - 1].Number, msgs.Count,
+                msgs.Count > 0 ? GodotJson.Stringify(msgs[msgs.Count - 1]) : "");
             if (key == shown)
                 return;
             shown = key;
-            list.Clear();
-            if (msgs.Count == 0)
-            {
-                var e = SocialKit.Wrapped(GStr.Format("NO MESSAGES YET: SAY HI TO YOUR %s!", who), 18, UiKit.TEXT_DIM, "semi");
-                e.name = "ChatEmpty";
-                list.AddChild(e);
-            }
-            for (int i = 0; i < msgs.Count; i++)
-            {
-                if (msgs[i] is List<object> m && m.Count >= 4)
-                    list.AddChild(Bubble(GV.Truthy(m[1]), GV.Str(m[3]), GV.Int(m[0]), GV.Str(m[2]), msgs, i));
-            }
-            UiKit.DragScroll(scroll, list);
-            scrollEndDue = 2;
+            Fill(msgs, said, GStr.Format("NO MESSAGES YET: SAY HI TO YOUR %s!", who));
         }
 
-        UiBox Bubble(bool mine, string text, long ts, string sender = "", List<object> msgs = null, int at = -1)
+        UiBox Bubble(int n, bool mine, string text, long ts, string sender, List<object> msgs, int at)
         {
             var row = SocialKit.HBox(10);
             // numbered: a name repeated among siblings would be replaced by an automatic one
-            row.name = (mine ? "ChatMine_" : "ChatTheirs_") + list.childCount;
-            string from = mine || msgs == null ? "" : SenderOf(msgs, at);
+            row.name = (mine ? "ChatMine_" : "ChatTheirs_") + n;
+            string code = "", pin = "";
+            bool ticket = !IsGroup() && ReadInvite(text, out code, out pin);    // [Unity] an invitation to a room (SocialChat.Ticket.cs)
+            string from = mine || ticket ? "" : SenderOf(msgs, at);
             if (from != "" && ReportHooks.CanReport(from))
             {
                 // [sp-zones] a tap on their line: REPORT them, with their lines up to this one
@@ -673,8 +721,13 @@ namespace WolfArena.UI
             row.AddChild(col);
             var head = SocialKit.HBox(10);
             col.AddChild(head);
-            head.AddChild(UiKit.Label(mine ? GV.Str(Game.Profile.Get("name", "")) : (sender != "" ? sender : who), 16, mine ? UiKit.ACCENT : UiKit.TEXT, "bold"));
-            head.AddChild(UiKit.Label(TimeText(ts, s.Env.Now(), s.Env.Bias()), 14, UiKit.TEXT_DIM, "semi"));
+            head.AddChild(UiKit.Label(mine ? GV.Str(Game.Profile.Get("name", "")) : (sender != "" ? sender : who), 17, mine ? UiKit.ACCENT : UiKit.TEXT, "bold"));
+            head.AddChild(UiKit.Label(TimeText(ts, s.Env.Now(), s.Env.Bias()), 17, UiKit.TEXT_DIM, "semi"));
+            if (ticket)
+            {
+                col.AddChild(TicketFor(code, pin, mine, ts));
+                return row;
+            }
             var p = new UiPanel();
             UiLayout.SetSizeFlagsHorizontal(p, UiLayout.SIZE_SHRINK_BEGIN);
             p.Panel = UiKit.Box(UiKit.BUBBLE, 0, 1, new Color(1f, 1f, 1f, 0.22f), 12f);
@@ -793,13 +846,14 @@ namespace WolfArena.UI
             if (why == "")
             {
                 field.Text = "";
-                note.text = "SENT, END-TO-END ENCRYPTED.";
+                note.text = "SENT, ENCRYPTED.";
                 note.style.color = UiTheme.DEFAULT_FONT_COLOR;   // (remove_theme_color_override: a Label's own colour)
                 Refresh();
             }
             else
             {
-                note.text = REASONS.TryGetValue(why, out string r) ? r : why;
+                note.text = why == "EMPTY" && !string.IsNullOrWhiteSpace(field.Text) ? ONLY_LETTERS
+                    : REASONS.TryGetValue(why, out string r) ? r : why;
                 note.style.color = UiKit.ACCENT;
             }
         }

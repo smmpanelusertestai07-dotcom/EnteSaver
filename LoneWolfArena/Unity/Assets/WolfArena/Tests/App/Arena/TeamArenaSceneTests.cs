@@ -4,14 +4,17 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
 using WolfArena.Core.Rules.Character;
 using WolfArena.Core.Rules.Combat;
+using WolfArena.Core.Rules.Shop;
 using WolfArena.Game;
 using WolfArena.Game.World;
 using WolfArena.Save;
 using WolfArena.UI;
+using WolfArena.UI.Hud;
 using Object = UnityEngine.Object;
 
 namespace WolfArena.App.Tests
@@ -106,6 +109,59 @@ namespace WolfArena.App.Tests
             Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Prep), "the prep runs TEAM_PREP_S");
         }
 
+        /// GUN COUNTER in the real scene with the real HUD: the page opens with the counter, a tap buys, READY of everybody
+        /// begins the fight and the page is gone.
+        [UnityTest]
+        public IEnumerator AMatchWithACounterOpensItsPageAndGoesOnToTheFight()
+        {
+            folder = PlatformTestKit.NewFolder();
+            var game = new GameState(new FileStore(folder, new Log()), null, null, null);
+            game.LoadAll();
+            Services.Register(game);
+            GDict match = TeamRules.OfflineMatch(4, "training", 1, "ME", "default");
+            match["shop"] = true;
+            game.TeamMatch = match;
+            UiServices.Register();          // (the scene alone, without the Bootstrap's services: the HUD draws with them)
+            ArenaEntry.NewHud = hudBefore;
+            TeamArenaEntry entry = null;
+            yield return LoadTheScene(e => entry = e);
+            Arena arena = entry.Arena;
+            float until = Time.realtimeSinceStartup + 10f;
+            while ((entry.Shop == null || !entry.Shop.Open) && Time.realtimeSinceStartup < until)
+                yield return null;
+            Assert.That(entry.Shop, Is.Not.Null, "the counter's page");
+            Assert.That(entry.Shop.Open, Is.True);
+            yield return null;
+            entry.Shop.LayOut(entry.Shop.Page.layout.size);
+            entry.Shop.Tap(entry.Shop.BoxOf(ShopRules.HELMET).center);
+            Assert.That(arena.Shop.Man(arena.MySlot).Helmet, Is.True);
+            Assert.That(arena.Player.HelmetStops, Is.EqualTo(Weapons.HELMET_REDUCTION));
+            // LOOK puts the page down; a finger on the tab that brings it back presses nothing under the tab
+            Vector2 size = entry.Shop.Page.layout.size;
+            entry.Shop.Tap(new Vector2(size.x - 60f * size.y / 720f, 50f * size.y / 720f));
+            Assert.That(entry.Shop.Open, Is.False);
+            var fingers = new ScriptedTouchSource();
+            TouchRouter router = ((HUD)entry.Hud).Router;
+            router.SetSource(fingers);
+            yield return null;
+            yield return null;
+            Rect tab = entry.Shop.Page.parent.Q("HudShopTab").layout;
+            fingers.Down(0, CanvasSpace.OfScreen(Screen.width, Screen.height).ToScreen(tab.center));
+            yield return null;
+            yield return null;
+            Assert.That(router.TryGetClaim(0, out TouchClaim held) && ReferenceEquals(held.Owner, entry.Shop), Is.True, "the tab at " + tab);
+            fingers.Up(0);
+            yield return null;
+            entry.Shop.LayOut(size);
+            entry.Shop.Tap(entry.Shop.BoxOf(ShopRules.READY).center);
+            until = Time.realtimeSinceStartup + 25f;
+            while (arena.Phase == ArenaPhase.Prep && Time.realtimeSinceStartup < until)
+                yield return null;
+            Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Fight));
+            yield return new WaitForSecondsRealtime(0.2f);
+            Assert.That(entry.Shop.Open, Is.False);
+        }
+
         /// <summary>arena.gd _ready's return when the session ended during the load (Game.online, no session in it): the
         /// arena stays its map alone, with no fighters, so there is no player for the temporary touch driver (as in
         /// ArenaEntry), and the scene starts without an error.</summary>
@@ -180,6 +236,27 @@ namespace WolfArena.App.Tests
             Assert.That(player.Spectating, Is.SameAs(arena.SlotFighter(3)), "NEXT");
         }
 
+        /// <summary>Not Godot's, which saves all settings with the pick: the file is written when the round is over (KeptPick,
+        /// ArenaTeamRoundsTests), or here, as the match is left before that.</summary>
+        [UnityTest]
+        public IEnumerator AMatchLeftInItsRoundHasThePlayersPickInTheFile()
+        {
+            folder = PlatformTestKit.NewFolder();
+            var files = new FileStore(folder, new Log());
+            var game = new GameState(files, null, null, null);
+            game.LoadAll();
+            Services.Register(game);
+            TeamArenaEntry entry = null;
+            yield return LoadTheScene(e => entry = e);
+            entry.Arena.OnTeamWeaponPicked("sg");
+            Assert.That(game.Settings["last_pick"], Is.EqualTo("sg"));
+            yield return OwnScene.Only("TeamArenaSceneTests.Left");
+            Assert.That(entry == null, Is.True, "the match's scene is gone");
+            var next = new GameState(files, null, null, null);
+            next.LoadAll();
+            Assert.That(next.Settings["last_pick"], Is.EqualTo("sg"), "the panel stands on it after the app's next start");
+        }
+
         [UnityTest]
         public IEnumerator TheBotsWearOutfitsOnlyTheOtherTeamIsOutlinedAndTheReviverKneels()
         {
@@ -196,11 +273,16 @@ namespace WolfArena.App.Tests
             {
                 Assert.That(arena.SlotFighter(s).Model, Is.Not.Null, "bot " + s + "'s character model");
                 Assert.That(outfits, Does.Contain(arena.SlotFighter(s).Model.Bundle), "bot " + s + " wears a bot outfit");
+                for (int other = 0; other < s; other++)
+                    Assert.That(arena.SlotFighter(s).Model.Bundle, Is.Not.EqualTo(arena.SlotFighter(other).Model.Bundle),
+                        "fighters " + s + " and " + other + ": there are looks enough for four, so no two are dressed alike");
             }
-            // apply_outlines over team_arena.gd is_enemy (ENEMY OUTLINE on, as a new install has it): the other team only
+            // apply_outlines over team_arena.gd is_enemy (ENEMY OUTLINE on, as a new install has it): the other team only; the
+            // line itself is there once he is near (CharacterLineTests)
             Assert.That(p.Model.Outlined, Is.False, "never the player's own");
             Assert.That(arena.SlotFighter(1).Model.Outlined, Is.False, "never a teammate");
-            Assert.That(arena.SlotFighter(2).Model.Outlined && arena.SlotFighter(3).Model.Outlined, Is.True, "the other team");
+            Assert.That(arena.SlotFighter(2).Model.Side == FighterSide.Enemy && arena.SlotFighter(3).Model.Side == FighterSide.Enemy,
+                Is.True, "the other team");
 
             // start_revive's model.play_heal(true): the reviver kneels; _end_revive's play_heal(false) stands it up
             arena.PrepLeft = 0.05;

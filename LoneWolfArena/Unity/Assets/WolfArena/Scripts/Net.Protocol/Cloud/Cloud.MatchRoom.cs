@@ -191,11 +191,11 @@ namespace WolfArena.Net.Protocol
                 case "chat":
                 case "tc":
                 {
-                    // A chat line: only with CHAT on, never from a blocked player, at most one per NetChat.RATE_S (a
-                    // short burst of two), cleaned and cut to NetChat.MATCH_MAX. A TEAM line ("tc") only from a co-op
-                    // teammate, opened with its GROUP key.
+                    // A chat line: only with CHAT on, never from a blocked player [C#: or a muted one], at most one per
+                    // NetChat.RATE_S (a short burst of two), cleaned and cut to NetChat.MATCH_MAX. A TEAM line ("tc") only
+                    // from a co-op teammate, opened with its GROUP key.
                     object x = kind == "chat" ? d.Get("x") : TeamLineOpen(d.Get("s"), opp);
-                    if (!InSession || !(x is string text) || !ChatOn() || (game != null && game.IsBlocked(opp)))
+                    if (!InSession || !(x is string text) || !ChatOn() || Silenced(opp))
                         return;
                     long now = clock.TicksMs;
                     double tokens = Math.Min(2.0, GV.Float(ChatIn[0]) + (now - GV.Int(ChatIn[1])) / 1000.0 / NetChat.RATE_S);
@@ -208,6 +208,10 @@ namespace WolfArena.Net.Protocol
                     }
                     break;
                 }
+                case EMOTE_KIND:
+                    if (InSession)
+                        OnEmote(d, opp, false);      // (Cloud.Emotes.cs)
+                    break;
                 case "vp":
                 case "vk":
                     if (InSession)

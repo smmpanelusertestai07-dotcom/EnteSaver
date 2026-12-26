@@ -29,6 +29,59 @@ scripts/lobby.gd c8cd64b 85611a0   unity/sp-lineup F05, the stage's looks: _buil
   build's log says once for a level that it gets another count than it asks for. Tests: PerfGovernorTests.cs
   (GraphicsLevelsTests), LobbySceneTests.cs, Tests/App/MatchSetupTests.cs
   (HighAndExtremeHaveSmoothEdgesAlsoOnAGpuWithoutTwoSamples)
+  speed (23 Dec, weak phones): STAGE_QUALITY's 3D scales (0.85, 1, 1, 1) are shares of the screen; here the stage also has a
+  most of lines (pixels along the short side), as a match has (world.txt) and a step more: 720, 900, 1080 and 1080
+  (LobbyLookRules.Lines, Scale3D(g, shortSide)). LOW and MEDIUM draw a smaller picture on a 1080 screen, all four on a 1440
+  one; a 720 screen is as in Godot. Tests: Tests/Core.Rules/LobbyLookRulesTests.cs, LobbySceneTests.cs
+  The stage's five lamps besides its sun (key, two rims, fill, face) light an object on every level, as in Godot, though a
+  match's levels have fewer (world.txt): URP takes the most lamps of an object in one number, which the lobby sets while it is
+  open (LobbyLookRules.LAMPS, GraphicsLevels.Lamps). Test: LobbySceneTests.cs
+  The lobby rests (24 Dec; Unity's own, the Godot game draws every frame whole): behind a page that fills the screen (SETTINGS,
+  the dialogs' pages, START's match card, PROFILE on its blurred picture) the stage's camera draws black alone 0.25 s after the
+  page opened, when its fade is over, and the stage again in the frame that closes it; a lobby nobody touches is drawn every
+  second frame after 2 s, every frame again with a touch, a key or anything that opens. Neither while AUTO measures the phone.
+  The friends' side panel, the chat and the TEAM panel stand at one edge of the screen: the yard goes on beside them
+  (LobbyDialogs.COVERS; Host's covers). Test: BesideAPanelAtTheScreensEdgeTheYardIsStillDrawn
+  The hero does something by himself (24 Dec; Unity's own): the Godot game's STAND TALL, a new player's pose, holds still for
+  good, and its other poses gesture or look round every 5 to 9 s, with the cheer in 3 turns of 10. Here every pose has acts: the
+  first after 3 to 5.5 s, then one every 7.5 to 10 s, a small one (the weight over, a look round) and a big one (the cheer, the
+  hand on the hip, the fist up) by turns, each kind through its clips in turn; no raised arms under NIGHT ALPHA's aura.
+  Scripts/Core.Rules/Character/CharacterClips.cs (ProcessLobby). Tests: CharacterClipsTests.cs, Tests/Game/Fighters/LobbyActsTests.cs
+  He answers the thumb (24 Dec; Unity's own: in the Godot game a touch on him only turns him): a tap (under 0.25 s, under 12
+  canvas pixels; longer or further it is the drag, as before) turns his head to the thumb at once, and 0.1 s later one of his small
+  acts follows, by turns; none while one plays. His own acts wait a new turn after it. Not in WARDROBE.
+  LobbyRules.cs (LobbyTap), Scripts/App/Scenes/LobbyStage.Touch.cs, CharacterModel.AnswerThumb, CharacterClips.Answer.
+  Tests: CharacterClipsTests.cs, ATapOnTheHeroIsShortAndStill, ATapOnTheHeroIsAnswered
+  It rains in the yard (24 Dec; Unity's own: the Godot game has dust alone): two layers of thin slanting streaks, a far one and a
+  near one (LOW: the far one alone; EFFECTS off: none), rings on the wet ground round the plate, drops from the lamp's edge. Two
+  meshes, two draws, moved by the shader from the time alone (Shaders/Resources/LobbyRain.shader). The lamp flickers once in 20 to
+  40 s: two short dips, never three in a second. LobbyStage.Rain.cs. Test: Tests/App/LobbyStageRainTests.cs
+  Coming home is soft (24 Dec; Unity's own: the Godot game cuts): when a page that covered the yard closes, the camera starts 5 %
+  further back and settles in its 0.45 s, quick first; the page itself fades in 0.1 s when the player closes it (X, Android back),
+  not when another page takes its place and not when a match is loaded. LobbyStage.Wardrobe.cs (ComeHome), LobbyDialogs.cs
+  (PagesFade, Goes, FadeGround). Tests: AfterAPageTheLobbyComesBackSoftly, APageThePlayerClosesFades_OneThatIsReplacedDoesNot
+  Two empty places stand behind a player who is alone (24 Dec; Unity's own): pale round plates left and right of him, each with a
+  small cream plus; a tap does what ADD does. None with a friend in the line-up, none in WARDROBE. LobbyStage.Places.cs,
+  Lobby.Lineup.cs (IPlacesStage, EmptyPlaces). Test: AloneTwoEmptyPlacesStandBehindHim_ATapOnOneIsAdd
+  The chat line (24 Dec; not as Godot's "[FRIEND] NAME: text", "[TEAM] ...", "[FRIENDS] TAP TO CHAT WITH A FRIEND"): a small word in
+  teal (ROOM in marigold) says whose chat it is, FRIENDS, TEAM, ROOM or the friend's name, then the line, "YOU: ..." for this
+  player's own; without a friend it reads BRING A FRIEND and does what ADD does. A new line comes in from the right in 0.25 s
+  (not with the phone's animations off). LobbyChatRules.cs, Lobby.Chat.cs. Tests: LobbyChatRulesTests.cs, LobbyChatTests.cs
+  The chat panel (24 Dec): eight ready sentences of its own (NetChat.CHAT_QUICK; QUICK stays the match's, whose phrases travel as
+  their number) in two columns; a tap puts one into the field, SEND sends it (Godot's tap sends one of QUICK at once). The chat says
+  itself, in the middle and without a box, who came into the team or the room and who left it, the room's map, and before the first
+  message of the day "NEVER SEND A CODE OR MONEY TO ANYBODY"; nothing of this is sent. SocialChat.cs, SocialChat.Said.cs.
+  Tests: SocialChatTests.cs, NetChatTests.cs
+  An invitation is a ticket (24 Dec; Unity's own: the Godot game shows its words): the line INVITE sends a friend (RoomTexts.ShareRoom,
+  word for word) stands in his chat as a torn ticket: CUSTOM ROOM, the map, the room's ID and "1 OF 2" when the list of rooms says so,
+  JOIN; TOO LATE when the room is full or gone and after 30 min, SENT on the sender's phone. JOIN goes the way of an ID typed under
+  CUSTOM ROOM. Nothing new travels: an older version shows the line. In one line (the lobby's chat line, the toast) it reads "JOIN MY
+  CUSTOM ROOM!". SocialChat.Ticket.cs, SocialOnLobby.JoinRoom. Tests: SocialChatTests.cs, SocialOnLobbyTests.cs
+  A match begins in the yard (24 Dec; Unity's own: the Godot game cuts to its match card): the long container behind the hero opens in
+  0.7 s, light falls on his back (his rim lights 3 times as strong), the lobby's controls go in 0.15 s, then the match card. The card
+  is made and runs from the first moment, so the way into the match takes as long as before. None with the phone's animations off, nor
+  while the card has GPU programs to make, nor for a card that takes the place of another. LobbyStage.Door.cs, LobbyEntry.cs (TheDoor). Test: AMatchBeginsWithTheYardsDoor
+  Scripts/App/Scenes/LobbyEntry.cs (LobbyRests false: as Godot). Tests: LobbySceneTests.cs
 scripts/lobby_aura.gd c8cd64b cc4f139   unity/sp-lineup F05, the stage's look on the aura: _make_foot_glow's and _make_embers' disable_fog (Scripts/Game/World/LobbyAura.cs: MapMaterialDef.DisableFog) and its shader's fog_disabled with the stage's tone map and adjustment, as Godot's post pass tones it (Shaders/Resources/LobbyAura.shader: WorldDisplay while a look is on). The rest is the wardrobe lane's (wardrobe.txt)
 scripts/arena.gd c8cd64b 6e8fb98   unity/sp-lineup (audit F17), apply_graphics' look per graphics level as data: Scripts/Core.Rules/ArenaLookRules.cs (Level, Scale3D, Msaa, SunShadow, ShadowAtlas, Glow, BufferClips; test: Tests/Core.Rules/ArenaLookRulesTests.cs). Arena.ApplyGraphics keeps drawing the sun's shadow, the scale and the level's URP asset as it did; the glow itself is still not drawn (MapLook says why: a post pass on an HDR buffer, the integrator's URP side).
 scripts/map_builder.gd c8cd64b 03aa349   unity/sp-lineup (audit F17), apply_quality's directional soft-shadow filter per graphics level (ArenaLookRules.SunSoftFilter: SOFT_LOW below EXTREME, SOFT_MEDIUM on it) and _build_environment's glow values (ArenaLookRules.GLOW_INTENSITY, GLOW_STRENGTH, GLOW_BLOOM, GLOW_HDR_THRESHOLD); MapBuilder.SunShadowQuality hands the map's sun and the level to the integrator's URP side at each ApplyQuality (the light's UniversalAdditionalLightData.softShadowQuality). Not here: the levels' URP assets (soft shadows from MEDIUM up, not only HIGH and EXTREME) are core's ProjectSetup's.

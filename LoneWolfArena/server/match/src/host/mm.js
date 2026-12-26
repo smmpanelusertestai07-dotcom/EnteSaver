@@ -10,7 +10,11 @@
 // leaves the standstill out (as core/room.js _clock does), and those who wait keep their places, their time and their
 // lobby. A host that never says so (the Cloudflare host) keeps the plain clock.
 import { MODE } from '../core/codec.js';
+import { FIRST_MAP } from '../core/maps.js';
+import { BAY_MAP } from '../core/bay/map.js';
+import { PLACES } from '../core/bay/match.js';
 import { MM, Matchmaker, askOf } from '../core/matchmaker.js';
+import { MAPS } from '../core/rules.js';
 import { Searches } from './searches.js';
 
 export const MM_PATH = '/v1/mm';
@@ -32,16 +36,43 @@ export function duelGunOf(word) {
   throw new Error('DUEL_GUN: pick (one of the two players picks the gun of a quick 1 v 1) or deal (the server deals it)');
 }
 
+/**
+ * A host's setting MATCH_MAPS, the maps the host of a custom room may pick here: their numbers, with
+ * commas between them ("1,2"). The first arena is always one of them, and the only one when nothing is
+ * set. A number this server has no map for, or another word, stops the host's start.
+ */
+export function openMapsOf(word) {
+  if (word === undefined || word === '') return [FIRST_MAP];
+  const list = String(word).split(',').map((w) => w.trim());
+  if (!list.every((w) => /^[1-9][0-9]{0,2}$/.test(w) && Object.hasOwn(MAPS, w))) {
+    throw new Error(`MATCH_MAPS: numbers of this server's maps with commas (${Object.keys(MAPS).join(',')})`);
+  }
+  return [...new Set([FIRST_MAP, ...list.map(Number)])];
+}
+
 /** A 6-digit room code that does not start with 0 (easy to read out). */
 export const randomCode = () => String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+
+/**
+ * A host's setting BAY_START ("12,6"): the big map's match begins at once with so many people in the line, and after a minute
+ * with at least so many. Null when this host does not open the big map (MATCH_MAPS without it).
+ */
+export function bayStartOf(word, open) {
+  if (!open?.includes(BAY_MAP)) return null;
+  const [full, least] = word ? String(word).split(',').map((w) => (/^ *[0-9]{1,2} *$/.test(w) ? Number(w) : 0)) : [12, 6];
+  if (!(least >= 2 && full >= least && full <= PLACES)) throw new Error(`BAY_START: two numbers with a comma, 2 to ${PLACES}, the larger first`);
+  return { full, least, most: PLACES };
+}
 
 export class HostMatchmaker {
   /**
    * fits, full: the two questions of a host that can be full (none: it never is); back: a lobby
    * whose START got no room is there again (core/matchmaker.js; node/desk.js asks for it); duelGun:
-   * duelGunOf the host's setting (none: 'pick').
+   * duelGunOf the host's setting (none: 'pick'); maps: the host's own list of each mode's maps (none:
+   * the code's own, core/maps.js); open: openMapsOf the host's setting (none: the first arena alone);
+   * bay: bayStartOf the host's setting (none: 12 at once, 6 after a minute, where the big map is open).
    */
-  constructor(makeRoom, now = () => Date.now(), { fits, full, back, duelGun } = {}) {
+  constructor(makeRoom, now = () => Date.now(), { fits, full, back, duelGun, maps, open, bay = bayStartOf(null, open) } = {}) {
     this.makeRoom = makeRoom;
     this.hostNow = now;
     this.stood = 0;                   // ms the machine stood still, in all
@@ -60,6 +91,9 @@ export class HostMatchmaker {
       full,
       back,
       duelGun,
+      maps,
+      open,
+      bay,
     });
   }
 

@@ -286,6 +286,28 @@ namespace WolfArena.UI.Tests
             Assert.That(Word("DetailsState"), Is.EqualTo("ROOM CLOSED"));
         }
 
+        /// While the paid rooms do not show, a free room's sheet says nothing of an entry fee, and its players stand right beside the map;
+        /// the open sheet has it as soon as they show (the server's settings came).
+        [Test]
+        public void AFreeRoomsSheetNamesNoEntryFeeWhileThePaidRoomsDoNotShow()
+        {
+            List<string> Fee()
+            {
+                window.LayOut();
+                return new PageTexts(Sheet).All.ConvertAll(t => t.Text).FindAll(t => t == "ENTRY FEE" || t == "FREE" || t == RoomTexts.FREE_NOTE);
+            }
+            server.PaidOn = false;
+            Open(Room(4, 7));
+            Assert.That(Fee(), Is.Empty);
+            Rect map = page.Q("DetailsMap").worldBound, players = page.Q("DetailsPlayers").worldBound;
+            Assert.That(players.x, Is.EqualTo(map.xMax + 26f).Within(NEAR), "no empty column between them");
+            Assert.That(players.xMax, Is.EqualTo(Sheet.worldBound.xMax - 22f).Within(NEAR));
+            server.PaidOn = true;
+            page.DetailsTick();
+            Assert.That(Fee(), Is.EqualTo(new[] { "ENTRY FEE", "FREE", RoomTexts.FREE_NOTE }));
+            Assert.That(page.Q("DetailsPlayers").worldBound.x, Is.EqualTo(map.xMax + 26f + 320f + 26f).Within(NEAR), "the columns as in the game");
+        }
+
         static GDict Paid(long size, long paid, long fee) => new GDict
         {
             ["tid"] = "t1", ["code"] = "483920", ["host"] = "h7", ["host_name"] = "NEO WOLF 7", ["fee"] = fee, ["size"] = size, ["paid"] = paid,

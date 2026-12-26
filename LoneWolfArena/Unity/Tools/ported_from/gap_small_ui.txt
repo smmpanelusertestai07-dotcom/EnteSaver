@@ -2,6 +2,7 @@
 # commit at the pin>", then what of it is ported again here and where. The pin is main's (the Godot game as it is now). The
 # rest of each file is in ui.txt and its own lanes' trackers. What the phone's BACK does to the keyboard: unity_only.txt.
 scripts/ui.gd f6ddca5 686658f   drag_scroll's list under a finger (the engine's ScrollContainer): when the finger's speed is taken and how the list glides on with it: Scripts/UI/UiScroll.cs Step, Tick. Tests: Tests/UI/UiKitControlsTests.cs AFingersSpeedThrowsTheListAsFarAsGodots (the numbers below), Tests/App/ListGlideTests.cs (each frame of the app counts for its own time).
+scripts/hud.gd e54f2ce 766bef4   _no_room (NO ROOM, for a stance button or a JUMP the body has no room for: arena.txt): on purpose not as Godot's, whose show_center writes over whatever stands in the middle of the screen: while another message stands there (ZONE SHRINKING, a player's LEFT) Unity's NO ROOM is not shown, so that the message is read to its end: Scripts/UI.Hud/HUD.Touch.cs NoRoom. Tests: Tests/UI.Hud/HudNoRoomTests.cs AnotherMessageInTheMiddleStaysAndNoRoomWaits
 
 HOW FAR A FINGER THROWS A LIST, in Godot 4.7.2 (scroll_container.cpp, NOTIFICATION_INTERNAL_PROCESS). It takes the finger's
 speed once a frame, by the frame's own time: in the frame of the press, in every frame the list moved in, and in every frame

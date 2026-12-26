@@ -28,7 +28,7 @@ Shader "WolfArena/Glow"
         TEXTURE2D(_GlowLight);      // Finish: the glow
         float4 _GlowSides;          // xy: half a pixel of the picture the pass draws (Filter: a quarter of a pixel of
                                     // _GlowFrom, to the right and up), zw: _GlowFrom's size in pixels
-        float4 _GlowValues;         // x: glow_hdr_threshold, y: glow_bloom, z: glow_intensity, w: srgb_white
+        half4 _GlowValues;          // x: glow_hdr_threshold, y: glow_bloom, z: glow_intensity, w: srgb_white
         float4 _GlowFrame;          // xy: scale, zw: offset of the place read (the screen can be upside down)
         float _GlowEncoded;         // Finish: 1 when the target takes sRGB numbers as they are
 
@@ -128,7 +128,27 @@ Shader "WolfArena/Glow"
             #pragma vertex Vert
             #pragma fragment Frag
 
-            // the glow added in the buffer ("screen", up to the white point), then the frame's tone
+            // the glow added in the buffer ("screen", up to the white point), then the frame's tone, in one curve: this pass is
+            // drawn for every pixel of the screen, on every level with a glow, so nothing of it may be more than it must
+            half4 Frag(Varyings input) : SV_Target
+            {
+                half3 c = (half3)SAMPLE_TEXTURE2D_LOD(_GlowFrom, sampler_LinearClamp, input.uv, 0.0).rgb * half(4.0);
+                half3 light = (half3)SAMPLE_TEXTURE2D_LOD(_GlowLight, sampler_LinearClamp, input.uv, 0.0).rgb * (half(4.0) * _GlowValues.z);
+                light = min(light, _GlowValues.w);
+                c = WorldShortTone(c + light - c * light * (half(1.0) / _GlowValues.w));
+                return half4(_GlowEncoded > 0.5 ? c : WorldShortLinear(c), half(1.0));
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "FinishLong"
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
+
+            // the same the long way (WorldShort.On false)
             float4 Frag(Varyings input) : SV_Target
             {
                 float3 c = Read(input.uv) * 4.0;

@@ -17,7 +17,8 @@ namespace WolfArena.UI
     /// (Godot's LobbyCoins.process: a restore whose popup was gone before its answer came).
     /// Not in Godot (Tools/ported_from/gap_keep.txt): once no recovery code is kept here, ACCOUNT offers a new one
     /// (CoinsNewCodeRow: CoinsNewCodeLine, GET A NEW CODE: CoinsNewCode). It asks first (NewCodePopup), and the new code shows
-    /// at once with I SAVED IT (ShowNewCode), then in ACCOUNT like the first one.
+    /// at once with I SAVED IT (ShowNewCode), then in ACCOUNT like the first one. The code's page that opens by itself (CoinsCode)
+    /// shows the same plate and the same row.
     /// </summary>
     public static class CoinsAccount
     {
@@ -60,7 +61,7 @@ namespace WolfArena.UI
             h.AddChild(v);
             string code = api.KeptRecovery(id, api.RecoveryPath);
             if (code != "")
-                col.AddChild(RecoveryBox(frame, api, code));
+                col.AddChild(RecoveryBox(frame, api, code, () => CoinsPage.Open(frame), () => CoinsPage.Open(frame)));
             else if (api.OffersNewCode())
                 col.AddChild(NewCodeRow(frame, api));
             UiBox rrow = LineRow(CoinsTexts.RESTORE_LINE, UiKit.TEXT_DIM, out _);
@@ -93,9 +94,9 @@ namespace WolfArena.UI
         }
 
         /// <summary>_account's plate with the recovery code (CoinsRecovery: CoinsRecoveryCode) and I SAVED IT (CoinsSaved: it
-        /// asks first). The server's client is told that the code is on the screen (CodeShown: a new one's word goes then).
-        /// </summary>
-        static UiPanel RecoveryBox(IPopupFrame frame, ServerApi api, string code)
+        /// asks first; `saved` after its yes, `not` for its CANCEL). The server's client is told that the code is on the screen
+        /// (CodeShown: a new one's word goes then).</summary>
+        internal static UiPanel RecoveryBox(IPopupFrame frame, ServerApi api, string code, Action saved, Action not)
         {
             var box = new UiPanel { name = "CoinsRecovery" };
             box.AddThemeStyleboxOverride("panel", UiKit.Chamfer(RECOVERY_PLATE, 8, 2, UiKit.ACCENT, 14f, CoinsPage.BR));
@@ -113,16 +114,16 @@ namespace WolfArena.UI
             Label cl = UiKit.Label(code, 30, UiKit.TEXT, "number");
             cl.name = "CoinsRecoveryCode";
             cv.AddChild(cl);
-            UiButton saved = UiKit.Button(CoinsTexts.SAVED_OK, 18, "primary", new Vector2(170f, UiKit.TOUCH_MIN));
-            saved.name = "CoinsSaved";
-            UiLayout.SetSizeFlagsVertical(saved, UiLayout.SIZE_SHRINK_CENTER);
-            saved.Pressed += () => frame.Confirm(CoinsTexts.SAVED_TITLE, CoinsTexts.SAVED_TEXT, CoinsTexts.SAVED_OK, () =>
+            UiButton done = UiKit.Button(CoinsTexts.SAVED_OK, 18, "primary", new Vector2(170f, UiKit.TOUCH_MIN));
+            done.name = "CoinsSaved";
+            UiLayout.SetSizeFlagsVertical(done, UiLayout.SIZE_SHRINK_CENTER);
+            done.Pressed += () => frame.Confirm(CoinsTexts.SAVED_TITLE, CoinsTexts.Said(api, CoinsTexts.SAVED_TEXT), CoinsTexts.SAVED_OK, () =>
             {
                 Api?.CodeWrittenDown();
-                CoinsPage.Open(frame);
-            }, () => CoinsPage.Open(frame));
-            top.AddChild(saved);
-            Label why = UiKit.Label(api.KeptCodeIsNew() ? NewRecoveryCode.WHY : CoinsTexts.RECOVERY_WHY, 14, UiKit.TEXT, "semi");
+                saved();
+            }, not);
+            top.AddChild(done);
+            Label why = UiKit.Label(CoinsTexts.Said(api, api.KeptCodeIsNew() ? NewRecoveryCode.WHY : CoinsTexts.RECOVERY_WHY), 14, UiKit.TEXT, "semi");
             why.name = "CoinsRecoveryWhy";
             why.style.whiteSpace = WhiteSpace.Normal;
             bv.AddChild(why);
@@ -134,8 +135,8 @@ namespace WolfArena.UI
 
         /// <summary>No recovery code is kept on this phone: the line and GET A NEW CODE, or, on a server that has no such call,
         /// the line alone (TRY AGAIN LATER). What the player must know (an answer that never came, a code that is not the
-        /// newest) stands out.</summary>
-        static UiBox NewCodeRow(IPopupFrame frame, ServerApi api)
+        /// newest) stands out. `back`: NewCodePopup's.</summary>
+        internal static UiBox NewCodeRow(IPopupFrame frame, ServerApi api, Action back = null)
         {
             string text = api.NewCodeLine();
             UiBox row = LineRow(text, text == NewRecoveryCode.LINE ? UiKit.TEXT_DIM : UiKit.ACCENT, out Label line);
@@ -145,23 +146,23 @@ namespace WolfArena.UI
                 return row;
             UiButton ask = UiKit.Button(NewRecoveryCode.TITLE, 18, "light", new Vector2(220f, UiKit.TOUCH_MIN));
             ask.name = "CoinsNewCode";
-            ask.Pressed += () => NewCodePopup(frame);
+            ask.Pressed += () => NewCodePopup(frame, back);
             row.AddChild(ask);
             return row;
         }
 
         /// <summary>GET A NEW CODE's question (the code the player has then stops working), then POST /v1/recovery/new: the new
         /// code in the popup's place (ShowNewCode), or why not (NewCodeNote) and the popup usable again. Back: the COINS
-        /// page.</summary>
-        public static void NewCodePopup(IPopupFrame frame)
+        /// page. `back`: the page that asked instead, which shows the new code itself (CoinsCode).</summary>
+        public static void NewCodePopup(IPopupFrame frame, Action back = null)
         {
             ServerApi api = Api;
             if (api == null)
                 return;
             UiBox v = frame.OpenModal(NewRecoveryCode.TITLE, 680f);
             VisualElement modal = frame.Modal;
-            frame.OnBack = () => CoinsPage.Open(frame);
-            Label t = UiKit.Label(NewRecoveryCode.TEXT, 18, UiKit.TEXT, "semi");
+            frame.OnBack = back ?? (() => CoinsPage.Open(frame));
+            Label t = UiKit.Label(CoinsTexts.Said(api, NewRecoveryCode.TEXT), 18, UiKit.TEXT, "semi");
             t.name = "NewCodeText";
             t.style.whiteSpace = WhiteSpace.Normal;
             UiLayout.SetCustomMinimumSize(t, new Vector2(600f, 0f));
@@ -180,7 +181,7 @@ namespace WolfArena.UI
             UiButton go = UiKit.Button(NewRecoveryCode.GO, 22, "primary", new Vector2(210f, UiKit.TOUCH_MIN));
             go.name = "NewCodeGo";
             row.AddChild(go);
-            var follow = new NewCodeFollow(frame, modal, note, new[] { go, cancel }, modal.Q<UiButton>("Close"));
+            var follow = new NewCodeFollow(frame, modal, note, new[] { go, cancel }, modal.Q<UiButton>("Close"), back ?? (() => ShowNewCode(frame, api)));
             CoinsPage.Until(frame, modal, () => follow.Gone = true);
             go.Pressed += follow.Send;
         }
@@ -203,17 +204,20 @@ namespace WolfArena.UI
                 if (api.KeptRecovery(id, api.RecoveryPath) != code)
                     CoinsPage.Open(frame);
             }
-            v.AddChild(RecoveryBox(frame, api, code));
+            v.AddChild(RecoveryBox(frame, api, code, () => CoinsPage.Open(frame), () => CoinsPage.Open(frame)));
             api.AccountChanged += Follow;
             CoinsPage.Until(frame, frame.Modal, () => api.AccountChanged -= Follow);
         }
 
-        /// <summary>GET A NEW CODE's call.</summary>
+        /// <summary>GET A NEW CODE's call (`show`: the new code on the screen).</summary>
         sealed class NewCodeFollow : CallPopup
         {
-            public NewCodeFollow(IPopupFrame frame, VisualElement modal, Label note, UiButton[] locks, UiButton closeX)
+            readonly Action show;
+
+            public NewCodeFollow(IPopupFrame frame, VisualElement modal, Label note, UiButton[] locks, UiButton closeX, Action show)
                 : base(frame, modal, note, locks, closeX)
             {
+                this.show = show;
             }
 
             public void Send()
@@ -229,7 +233,7 @@ namespace WolfArena.UI
                     if (!IsOpen())
                         return;                                   // (the page shows it: AccountChanged)
                     if (r.Ok)
-                        ShowNewCode(frame, api);
+                        show();
                     else
                         note.text = api.NewCodeWhy(r.Err);
                 });
@@ -250,7 +254,8 @@ namespace WolfArena.UI
             UiBox v = frame.OpenModal(CoinsTexts.RESTORE_TITLE, 680f, true);
             VisualElement modal = frame.Modal;
             frame.OnBack = () => CoinsPage.Open(frame);
-            Label t = UiKit.Label(CoinsTexts.RESTORE_TEXT, 18, UiKit.TEXT, "semi");
+            Label t = UiKit.Label(CoinsTexts.RestoreText(api), 18, UiKit.TEXT, "semi");
+            t.name = "RestoreText";
             t.style.whiteSpace = WhiteSpace.Normal;
             UiLayout.SetCustomMinimumSize(t, new Vector2(600f, 0f));
             v.AddChild(t);
@@ -301,6 +306,7 @@ namespace WolfArena.UI
             readonly VisualElement modal;
             readonly UiButton[] locks;
             readonly UiButton closeX;
+            readonly Action back;                                // (the popup's own way back, while no call is out)
             protected bool sent;
             public bool Gone;
 
@@ -311,6 +317,7 @@ namespace WolfArena.UI
                 this.note = note;
                 this.locks = locks;
                 this.closeX = closeX;
+                back = frame.OnBack;
             }
 
             protected bool IsOpen() => !Gone && frame.Modal == modal;
@@ -326,7 +333,7 @@ namespace WolfArena.UI
                     closeX.style.opacity = on ? 0.35f : 1f;      // (it draws its own X: no greyed look of its own)
                 }
                 if (frame.Modal == modal)
-                    frame.OnBack = on ? (Action)Stay : () => CoinsPage.Open(frame);
+                    frame.OnBack = on ? Stay : back;
             }
         }
 
@@ -399,7 +406,7 @@ namespace WolfArena.UI
             GDict r = api.TakeRestored();
             if (r.IsEmpty())
                 return;
-            frame.Notice(CoinsTexts.RESTORED_TITLE, CoinsTexts.RestoredText(GV.Int(r.Get("coins", 0L)), GV.Int(r.Get("bonus_back", 0L))));
+            frame.Notice(CoinsTexts.RESTORED_TITLE, CoinsTexts.Said(api, CoinsTexts.RestoredText(GV.Int(r.Get("coins", 0L)), GV.Int(r.Get("bonus_back", 0L)))));
         }
 
         /// <summary>The bare lobby's COINS RESTORED (LobbyCoins.process): in the coins' frame of `host` (the lobby's UI

@@ -1,10 +1,11 @@
 // Social lane: the voice controls of the lobby, ported from scripts/voice_buttons.gd (NetVoice is net_voice.gd's port):
 //  - the lobby's pill (LobbyPill, "VoicePill"): a small dark pill [mic | speaker] where the lobby says (SocialEnv.PillPlace:
 //    in the group's line-up beside the player's name plate, alone at the left over the chat strip), else under the
-//    player's character (SocialEnv.HeroScreenPoint); hidden with the wardrobe or PROFILE open. A mic tap opens MIC MODE:
+//    player's character (SocialEnv.HeroScreenPoint); hidden with the wardrobe or PROFILE open, and while there is nobody to
+//    talk to (no lobby group, no custom room). A mic tap opens MIC MODE:
 //    OFF / ALL / GROUP and a PUSH TO TALK tick box (unticked by default); a speaker tap opens OFF / ALL / GROUP. The chosen
 //    item is yellow, a tap outside closes the popup. Under the modes: the players of the voice channel, each with a MUTE
-//    switch (kept for this session; a blocked player is always muted) and a speaking mark. With PUSH TO TALK and the mic on
+//    switch (kept until it is lifted; a blocked player is always muted) and a speaking mark. With PUSH TO TALK and the mic on
 //    in a lobby group or custom room (NetVoice's channel "group"), TALK beside the pill (LobbyTalk): the mic sends only
 //    while it is held; let go when it hides (the pill hidden, the mode changed, the group gone) or the lobby goes.
 //  - the icons (DrawMic, DrawSpeaker: ours, outline mic and speaker, a red slash when OFF, a small people mark for GROUP)
@@ -137,6 +138,8 @@ namespace WolfArena.UI
         public const float LIFT = 0.12f;                  // the pill's height over the character's feet (model units: the lobby's HeroScreenPoint)
         public static readonly Vector2 ITEM = new Vector2(78f, 70f);
         public static readonly Vector2 TALK = new Vector2(84f, 44f);    // the lobby's TALK beside the pill (PUSH TO TALK)
+        /// <summary>How long the pill takes to come and to go (s).</summary>
+        public const double FADE_S = 0.15;
         public const int OPEN_GRACE_MS = 300;             // a popup ignores the rest of the tap that opened it (phones send a tap twice)
 
         static readonly string[] FONT_STATES = { "font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color" };
@@ -193,7 +196,7 @@ namespace WolfArena.UI
             pickingMode = PickingMode.Position;       // MOUSE_FILTER_STOP
             // _draw: the dark pill (the game's StyleBoxFlat), then its divider and icons over it
             var box = new UiPanel { name = "VoicePillBox", pickingMode = PickingMode.Ignore };
-            box.Panel = UiKit.Box(new Color(0.02f, 0.02f, 0.025f, 0.66f), 22, 1, new Color(1f, 1f, 1f, 0.16f), 0f);
+            box.Panel = UiKit.Box(UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.7f), 22, 1, new Color(1f, 1f, 1f, 0.16f), 0f);
             box.style.position = Position.Absolute;
             box.style.left = 0f;
             box.style.top = 0f;
@@ -203,7 +206,7 @@ namespace WolfArena.UI
             art = new Canvas2D { name = "VoicePillArt" };
             art.Draw += DrawPill;
             Add(art);
-            Talk = UiKit.Button("TALK", 15, "dark", TALK);
+            Talk = UiKit.Button("TALK", 17, "dark", TALK);
             Talk.name = "LobbyTalk";
             Talk.focusable = false;
             Talk.style.position = Position.Absolute;
@@ -278,6 +281,12 @@ namespace WolfArena.UI
         public static bool TalkWanted() =>
             Voice.PushToTalk() && Voice.MicMode() != NetVoice.OFF && Voice.Channel() == "group";
 
+        /// <summary>Whether the pill is wanted: somebody is there to talk to (a lobby group or a custom room), or the note that the
+        /// microphone was refused still runs. A player alone has nothing to do with it (not as in Godot).</summary>
+        bool Wanted() => noteT > 0.0 || !string.IsNullOrEmpty(Voice.Channel());
+
+        double seen, drawnSeen = 1.0;       // how much of the pill is there (0 .. 1)
+
         /// <summary>_set_talk: TALK held (on) or let go.</summary>
         public void SetTalk(bool on)
         {
@@ -307,6 +316,14 @@ namespace WolfArena.UI
             bool on = hero.HasValue && !(s.Env.WardrobeOpen != null && s.Env.WardrobeOpen());
             if (s.Profile.Layer != null)
                 on = false;
+            bool wanted = on && Wanted();
+            seen = !on ? 0.0 : wanted ? Math.Min(seen + delta / FADE_S, 1.0) : Math.Max(seen - delta / FADE_S, 0.0);
+            on = wanted || seen > 0.0;       // (alone again: it fades where it stands)
+            if (seen != drawnSeen)
+            {
+                drawnSeen = seen;
+                style.opacity = (float)seen;
+            }
             Vector2? beside = on ? s.Env.PillPlace?.Invoke() : null;       // (the group's line-up: beside the hero's name plate)
             if (on && !beside.HasValue && s.Env.PillWaits != null && s.Env.PillWaits())
                 on = false;                  // (the lobby's first picture: its place comes with the first layout)
@@ -327,7 +344,7 @@ namespace WolfArena.UI
             }
             if (UiLayout.IsVisible(this) != on)
                 UiLayout.SetVisible(this, on);
-            bool talkOn = on && TalkWanted();
+            bool talkOn = wanted && on && TalkWanted();
             if (UiLayout.IsVisible(Talk) != talkOn)
                 UiLayout.SetVisible(Talk, talkOn);
             if (talking && !talkOn)
@@ -392,7 +409,7 @@ namespace WolfArena.UI
             }
             DrawSpeaker(ci, new Vector2(PILL.x * 0.75f, PILL.y * 0.5f), 20f, UiKit.TEXT, spk == NetVoice.OFF, spk == NetVoice.GROUP, speakerPoly);
             if (noteT > 0.0)
-                HudDraw.Text(ci, NoteText, new Vector2(PILL.x * 0.5f, PILL.y + 16f), 14, UiColor.WithAlpha(UiKit.BAD, Mathf.Min((float)noteT, 1f)), 1, 3);
+                HudDraw.Text(ci, NoteText, new Vector2(PILL.x * 0.5f, PILL.y + 16f), 17, UiColor.WithAlpha(UiKit.BAD, Mathf.Min((float)noteT, 1f)), 1, 3);
         }
 
         /// <summary>_gui_input: a press on the pill (not on TALK) opens MIC MODE on its left half, the speaker's on its right.</summary>
@@ -465,7 +482,7 @@ namespace WolfArena.UI
             var v = SocialKit.VBox(6);
             box.AddChild(v);
             if (kind == "mic")
-                v.AddChild(UiKit.Label("MIC MODE", 15, UiKit.TEXT, "bold"));
+                v.AddChild(UiKit.Label("MIC MODE", 17, UiKit.TEXT, "bold"));
             var row = SocialKit.HBox(4);
             v.AddChild(row);
             int current = kind == "mic" ? Voice.MicMode() : Voice.SpeakerMode();
@@ -489,7 +506,7 @@ namespace WolfArena.UI
             List<GDict> players = ChannelPlayers(pill?.s.Link);
             if (players.Count > 0)
             {
-                v.AddChild(UiKit.Label("PLAYERS", 13, UiKit.TEXT_DIM, "bold"));
+                v.AddChild(UiKit.Label("PLAYERS", 17, UiKit.TEXT_DIM, "bold"));
                 GameState game = pill?.s.Game;
                 foreach (GDict p in players)
                     v.AddChild(MuteRow(GV.Str(p["id"]), GV.Str(p["name"]), game));
@@ -536,7 +553,7 @@ namespace WolfArena.UI
             icon.style.left = ITEM.x * 0.5f - 18f;
             icon.style.top = 6f;
             b.Add(icon);
-            Label l = UiKit.Label(NetVoice.MODE_NAMES[m], 15, ink, "bold");
+            Label l = UiKit.Label(SocialTexts.InTeamWords(NetVoice.MODE_NAMES[m]), 17, ink, "bold");
             l.name = "ModeName";
             l.pickingMode = PickingMode.Ignore;
             l.style.unityTextAlign = TextAnchor.MiddleCenter;
@@ -557,7 +574,7 @@ namespace WolfArena.UI
                 ptt.AddThemeStyleboxOverride(st, new StyleBoxEmpty());
             ptt.ButtonPressed = Voice.PushToTalk();
             ptt.AddThemeFontOverride("bold");
-            ptt.AddThemeFontSizeOverride(15);
+            ptt.AddThemeFontSizeOverride(17);
             ptt.AddThemeColorOverride("font_color", UiKit.TEXT_DIM);
             ptt.AddThemeColorOverride("font_hover_color", UiKit.TEXT_DIM);
             ptt.AddThemeColorOverride("font_focus_color", UiKit.TEXT_DIM);
@@ -597,14 +614,14 @@ namespace WolfArena.UI
             var mark = new SpeakingMark(id);
             UiLayout.SetCustomMinimumSize(mark, new Vector2(18f, 30f));
             h.AddChild(mark);
-            Label l = UiKit.Label(who, 15, UiKit.TEXT, "semi");
+            Label l = UiKit.Label(who, 17, UiKit.TEXT, "semi");
             UiLayout.SetCustomMinimumSize(l, new Vector2(150f, 30f));
             l.style.width = 150f;
             l.style.overflow = Overflow.Hidden;  // (clip_text)
             l.style.unityTextAlign = TextAnchor.MiddleLeft;
             h.AddChild(l);
             bool blocked = id != "" && game != null && game.IsBlocked(id);
-            UiButton b = UiKit.Button(Voice.IsMuted(id) ? "MUTED" : "MUTE", 14, "dark", new Vector2(86f, 34f));
+            UiButton b = UiKit.Button(Voice.IsMuted(id) ? "MUTED" : "MUTE", 17, "dark", new Vector2(86f, 34f));
             b.name = "Mute";
             b.Disabled = blocked;
             b.Pressed += () =>

@@ -8,10 +8,12 @@
 // come with the two phones on the mock relay (STEP 2e). Godot's own values: CloudCardsGoldenTests.cs.
 // The phones are LobbyPhone's (CloudLobbyTests.cs); the Godot tests' Cloud.new() (a Cloud with no key: my_id "") is
 // Bare's. Their generate_rsa keys are Godot's test keys 1 to 3 here (RelayGolden.Key).
+// Unity only: one player's card asked for by the whole ID (AskCard), over the relay in memory (MemRelay).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text;
 using NUnit.Framework;
 using WolfArena.Core;
 using WolfArena.Core.Crypto;
@@ -34,6 +36,8 @@ namespace WolfArena.Net.Protocol.Tests.Social
         [TearDown]
         public void Forget()
         {
+            NetChat.ResetForTest();
+            NetChat.Link = null;
             Services.Reset();
             CarryOver.ResetForTests();
             Cloud.KeyTextsStrict = true;
@@ -434,6 +438,9 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(me.C.FriendRequests.IsEmpty() && changed == 0 && me.PublishCount() == 1
                 && Deletes(me, Cloud.ROOT + "/fr/" + me.Id + "/" + friend.Id) == 1, Is.True, "and one waiting on the relay is deleted there unread");
             me.Game.Settings["friend_requests"] = true;
+            me.C.TurnAway(true);
+            Assert.That(me.C.RequestsAllowed(), Is.False, "DELETE MY DATA waits for the relay: turned away, whatever the setting says");
+            me.C.TurnAway(false);
             Assert.That(me.C.RequestsAllowed(), Is.True);
             me.C.InboxBudget = 8.0;
             // (a straight request is the signed message too: an unsigned one, as `asker`'s, is nobody's)
@@ -594,6 +601,8 @@ namespace WolfArena.Net.Protocol.Tests.Social
         public void TheDirectoryKeepsTheNewestCardsAndAFriendsNewName()
         {
             FakeClock clock = NewClock();
+            NetChat.Link = new TestSocialLink { Autotest = "unit" };      // (chat.json is not written)
+            NetChat.ResetForTest();
             var me = new LobbyPhone(clock, 1, lobby: false, saves: true);
             CryptoKey key = RelayGolden.Key(2);
             string pk = Pem(key);
@@ -617,12 +626,15 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That((string)Entry(me.C, id)["name"] == "OLDER" && changes == 2, Is.True, "a newer one replaces it");
             me.C.CheckCard(GStr.Utf8(Cloud.CardJson(c, me.Id, me.C.PkPem, now + 5, me.C.Key)));
             Assert.That(me.C.Directory.Has(me.Id), Is.False, "never this phone's own card");
+            Assert.That(NetChat.CachedKey(id), Is.EqualTo(""), "a stranger's key is not kept");
             // A friend's card: the friend's new name, saved.
             me.Game.AddFriend(id, "OLDNAME");
             GDict renamed = c.Duplicate();
             renamed["name"] = "josé wolf";
             me.C.CheckCard(GStr.Utf8(Cloud.CardJson(renamed, id, pk, now + 2, key)));
             Assert.That(GV.Str(((GDict)((GDict)me.Game.Profile["friends"])[id])["name"]), Is.EqualTo("JOSE WOLF"), "a friend's new name");
+            me.C.Directory.Erase(id);
+            Assert.That(me.C.FriendKey(id), Is.EqualTo(pk), "a friend's key is kept: their chat needs no card any more");
             var saved = (GDict)GodotJson.ParseString(GStr.FromUtf8(me.Files.Files[GameState.PROFILE_PATH]));
             Assert.That(GV.Str(((GDict)((GDict)saved["friends"])[id])["name"]), Is.EqualTo("JOSE WOLF"), "... saved");
             GDict nameless = c.Duplicate();
@@ -638,6 +650,122 @@ namespace WolfArena.Net.Protocol.Tests.Social
             me.C.CheckCard(GStr.Utf8(Cloud.CardJson(c, id, pk, now + 4, key)));
             Assert.That(me.C.Directory.Count == Cloud.MAX_DIRECTORY && me.C.Directory.Has(id) && !me.C.Directory.Has(IdOf("listed-0"))
                 && me.C.Directory.Has(IdOf("listed-1")), Is.True, "a full list drops its oldest card");
+        }
+
+        // ---------------------------------------------------------------- [Unity only] one player's card, by the whole ID
+
+        /// Whose cards `p` asked the relay for (its SUBSCRIBEs to ROOT/p/...), from its WebSocket message `from` on.
+        static List<string> CardAsks(MemRelay.Phone p, int from)
+        {
+            string start = Cloud.ROOT + "/p/";
+            var asked = new List<string>();
+            for (int i = from; i < p.Ws.Sent.Count; i++)
+            {
+                foreach (byte[] packet in Mqtt.Split(p.Ws.Sent[i]))
+                {
+                    string s = Encoding.ASCII.GetString(packet);
+                    int at = packet[0] == 0x82 ? s.IndexOf(start, StringComparison.Ordinal) : -1;
+                    if (at >= 0)
+                        asked.Add(s.Substring(at + start.Length).TrimEnd('\0'));
+                }
+            }
+            return asked;
+        }
+
+        /// A player this phone does not see (offline, their card not among those it has) is found by the whole ID: the relay is
+        /// asked for that one card, nobody else's, and no longer than it takes; they can be asked to be a friend at once.
+        [Test]
+        public void APlayerIsFoundByTheWholeIdWithoutBeingSeen()
+        {
+            var r = new MemRelay();
+            MemRelay.Phone a = r.Add("A", 1, "ALPHA"), b = r.Add("B", 2, "BRAVO"), c = r.Add("C", 3, "CHARLIE");
+            r.Online();
+            b.Stopped = c.Stopped = true;
+            r.Run(Cloud.PEER_TIMEOUT_MS / 1000.0 + 1.0, 0.1);
+            Assert.That(a.C.Peers.IsEmpty() && a.C.Directory.IsEmpty() && !a.C.RequestFriend(b.Id), Is.True, "ALPHA sees nobody");
+            int told = 0, heard = a.Heard.Count, sent = a.Ws.Sent.Count;
+            a.C.DirectoryChanged += () => told++;
+            a.C.AskCard(b.Id);
+            Assert.That(a.C.CardAsked(b.Id), Is.EqualTo("asking"));
+            Assert.That(a.C.CardAsked(c.Id), Is.EqualTo(""), "nobody else");
+            r.Run(0.1);
+            Assert.That(a.C.CardAsked(b.Id), Is.EqualTo("here"));
+            Assert.That(GV.Str(Entry(a.C, b.Id)["name"]), Is.EqualTo("BRAVO"));
+            Assert.That(told, Is.GreaterThan(0), "the page is told");
+            Assert.That(a.Heard.GetRange(heard, a.Heard.Count - heard).FindAll(h => h.topic.StartsWith(Cloud.ROOT + "/p/", StringComparison.Ordinal))
+                .ConvertAll(h => h.topic), Is.EqualTo(new[] { Cloud.ROOT + "/p/" + b.Id }), "one card came, his");
+            Assert.That(a.Filters.Exists(f => f.StartsWith(Cloud.ROOT + "/p/", StringComparison.Ordinal)), Is.False, "and is not listened to any longer");
+            a.C.AskCard(b.Id);
+            r.Run(0.1);
+            Assert.That(CardAsks(a, sent), Is.EqualTo(new[] { b.Id }), "(he is here: nothing more to ask)");
+            Assert.That(a.C.RequestFriend(b.Id), Is.True, "ADD FRIEND");
+            a.C.AskCard("");
+            Assert.That(a.C.CardAsked(b.Id), Is.EqualTo(""));
+        }
+
+        /// Nobody has the ID: the relay is asked twice, then the answer is "none" (within a few seconds); asked again later, the
+        /// player who came meanwhile is found. Their own ID and what is no ID ask for nothing.
+        [Test]
+        public void AnIdNobodyHasGetsItsAnswer()
+        {
+            var r = new MemRelay();
+            MemRelay.Phone a = r.Add("A", 1, "ALPHA");
+            r.Online();
+            int sent = a.Ws.Sent.Count, told = 0;
+            a.C.DirectoryChanged += () => told++;
+            foreach (string none in new[] { a.Id, "", "abc", GStr.ToUpper(IdOf("somebody")), null })
+            {
+                a.C.AskCard(none);
+                Assert.That(a.C.CardAsked(none), Is.EqualTo(""), none);
+            }
+            MemRelay.Phone b = r.Add("B", 2, "BRAVO");             // (not started yet)
+            b.Stopped = true;
+            a.C.AskCard(b.Id);
+            r.Run(0.5);
+            Assert.That((a.C.CardAsked(b.Id), told), Is.EqualTo(("asking", 0)));
+            r.Run(3.0);
+            Assert.That((a.C.CardAsked(b.Id), told), Is.EqualTo(("none", 1)), "and the page is told");
+            Assert.That(CardAsks(a, sent), Is.EqualTo(new[] { b.Id, b.Id }));
+            Assert.That(a.Filters.Exists(f => f.StartsWith(Cloud.ROOT + "/p/", StringComparison.Ordinal)), Is.False);
+            b.Stopped = false;
+            r.Online();                                            // (BRAVO opens the game for the first time)
+            a.C.AskCard(b.Id);
+            r.Run(0.1);
+            Assert.That(a.C.CardAsked(b.Id), Is.EqualTo("here"), "SEARCH once more");
+        }
+
+        /// The link is lost with the ask on its way: it goes out again on the next one. A player found stays in a full directory
+        /// for as long as they are the one asked for.
+        [Test]
+        public void TheAskOutlivesItsLinkAndTheOneFoundStays()
+        {
+            var r = new MemRelay();
+            MemRelay.Phone a = r.Add("A", 1, "ALPHA"), b = r.Add("B", 2, "BRAVO");
+            r.Online();
+            b.Stopped = true;
+            r.Cut(a);
+            r.Frame();
+            a.C.AskCard(b.Id);
+            Assert.That(a.C.Status != "online" && a.C.CardAsked(b.Id) == "asking", Is.True);
+            r.Until(() =>
+            {
+                if (a.Ws.State == WsState.Connecting)
+                    a.Ws.State = WsState.Open;
+                return a.C.CardAsked(b.Id) != "asking";
+            }, 0.05, 2000);
+            Assert.That(a.C.CardAsked(b.Id), Is.EqualTo("here"));
+            long now = GV.Int(r.Clock.UnixTime);
+            CryptoKey key = RelayGolden.Key(3);
+            string pk = Pem(key);
+            GDict card = b.C.MyCard();
+            for (long i = 0; a.C.Directory.Count < Cloud.MAX_DIRECTORY; i++)
+                a.C.Directory[IdOf("listed-" + N(i))] = new GDict { { "name", "P" }, { "ts", now + 10 + i } };
+            a.C.CheckCard(GStr.Utf8(Cloud.CardJson(card, IdOf(pk), pk, now + 9, key)));
+            Assert.That(a.C.Directory.Count == Cloud.MAX_DIRECTORY && a.C.Directory.Has(b.Id) && !a.C.Directory.Has(IdOf(pk)), Is.True,
+                "his is the oldest card, and the next oldest goes");
+            a.C.AskCard("");
+            a.C.CheckCard(GStr.Utf8(Cloud.CardJson(card, IdOf(pk), pk, now + 9, key)));
+            Assert.That(a.C.Directory.Has(b.Id), Is.False, "nobody searches for him now: the oldest goes, as ever");
         }
 
         /// _publish_card: online, with the key, the card (card_json of my_card) is left on the relay (retained, ROOT/p/<id>),

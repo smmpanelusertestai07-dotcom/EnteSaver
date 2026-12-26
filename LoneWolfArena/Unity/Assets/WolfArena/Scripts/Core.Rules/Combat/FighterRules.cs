@@ -40,6 +40,9 @@ namespace WolfArena.Core.Rules.Combat
         public const double HEAL_AMOUNT = 75.0;
         public const double HEAL_TIME = HEAL_WINDUP + HEAL_AMOUNT / HEAL_RATE;
         public const double MELEE_RANGE = 2.0;
+        /// A shot's way from the gun to the point under the crosshair is checked against the map and the walls alone; true: a
+        /// fighter in it stops the shot too, as in the Godot game (the match server's combat.js has the same switch).
+        public const bool COVER_RAY_MEETS_FIGHTERS = false;
         public const double THROW_RELEASE = 0.43;      // s from the throw input to the grenade leaving the hand
         public const int START_MEDKITS = 2;            // the items every round starts with (2 med kits, 2 walls, a grenade)
         public const int START_SHIELDS = 2;

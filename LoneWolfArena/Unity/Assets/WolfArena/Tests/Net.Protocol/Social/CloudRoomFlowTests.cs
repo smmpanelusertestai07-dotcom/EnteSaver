@@ -6,7 +6,8 @@
 // first: RoomStartWith), CLOSE, KICK and a host that goes away; a wrong password, another build's gun numbers, and the
 // times a join waits: JOIN_TIMEOUT_MS with its asks again, ANSWER_WAIT_MS for an answer without a host tied,
 // HELD_GAP_MS while the host holds it ("rwait"), and its end ("rend"). What went on the wire is checked as Godot's
-// code makes and reads it (cloud.gd on main: the ask's fields, the signed answer's text, the tags).
+// code makes and reads it (cloud.gd on main: the ask's fields, the signed answer's text, the tags). Unity only: the room's
+// new keys when the host KICKs somebody (Tools/ported_from/gap_social.txt), for those in it, on the way in, or away then.
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -198,6 +199,27 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(a.C.RoomStartWhy(), Is.EqualTo("A MATCH IS ALREADY STARTING"));
         }
 
+        [Test]
+        public void SoloRoom_APlayerWhoNeverCameIn_IsNotItsOtherPlayerAnyMore()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
+            string code = Open(r, a, 1);
+            b.C.JoinRoom(code, Pin);
+            r.Until(() => b.SaidOn(R + "/c/" + code).Count > 0, 0.016, 200);
+            b.Stopped = true;                    // (CANCEL before the host's answer is there)
+            r.Until(() => !a.C.RoomGuest.IsEmpty(), 0.016, 200);
+            Assert.That(b.C.InRoom(), Is.False);
+            b.C.LeaveJoin();
+            b.Stopped = false;
+            int changed = 0;
+            a.C.RoomChanged += () => changed++;
+            r.Run(Cloud.INVITE_TIMEOUT_MS / 1000.0 + 2.0, 0.05);
+            Assert.That((a.C.RoomGuest.IsEmpty(), changed > 0), Is.EqualTo((true, true)), "the place is free again, and the page hears it");
+            Join(r, b, code);
+            r.Run(0.5);
+            Assert.That(GV.Str(a.C.RoomGuest["id"]), Is.EqualTo(b.Id), "who joins then is the other player");
+        }
+
         // ---------------------------------------------------------------- CLOSE, KICK, the host gone
 
         [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
@@ -264,6 +286,241 @@ namespace WolfArena.Net.Protocol.Tests.Social
             r.Run(Cloud.JOIN_TIMEOUT_MS / 1000.0, 0.1);
             Assert.That(c.C.JoinState, Is.EqualTo("none"));
             Assert.That(c.C.InRoom(), Is.False);
+        }
+
+        // ---------------------------------------------------------------- new keys when somebody is put out (Unity only)
+
+        /// The room's keys as `p` has them, in hex.
+        static string Keys(MemRelay.Phone p) => GStr.HexEncode((byte[])p.C.Grp["aes"]) + " " + GStr.HexEncode((byte[])p.C.Grp["mac"]);
+
+        /// What `p` said in the room from its message `from` on that `keys` open: the kinds.
+        static List<string> OpenedWith(string keys, MemRelay.Phone p, int from)
+        {
+            string[] k = keys.Split(' ');
+            var kinds = new List<string>();
+            for (int i = from; i < p.Said.Count; i++)
+            {
+                if (!p.Said[i].topic.StartsWith(R + "/g/", StringComparison.Ordinal))
+                    continue;
+                GDict d = p.C.Unseal(p.Said[i].payload, GStr.HexDecode(k[0]), GStr.HexDecode(k[1]));
+                if (!d.IsEmpty())
+                    kinds.Add(GV.Str(d["k"]));
+            }
+            return kinds;
+        }
+
+        /// Where `of` sits in the room as `on` shows it: the team and the slot ((-1, -1): not in it).
+        static (long, long) SeatOf(MemRelay.Phone on, MemRelay.Phone of)
+        {
+            GDict m = MemberOf(on, of.Id);
+            return m == null ? (-1L, -1L) : (GV.Int(m["team"]), GV.Int(m["slot"]));
+        }
+
+        /// `p`'s link is back: its Cloud makes a new socket, and the relay takes it.
+        static void Back(MemRelay r, MemRelay.Phone p) =>
+            r.Until(() =>
+            {
+                if (p.Ws.State == WsState.Connecting)
+                    p.Ws.State = WsState.Open;
+                return p.C.Connected;
+            }, 0.05, 2000);
+
+        /// A hosts a SQUAD room, B and C sit in it.
+        static (MemRelay r, MemRelay.Phone a, MemRelay.Phone b, MemRelay.Phone c, string code) RoomOfThree()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
+            MemRelay.Phone c = r.Add("C", 3, "THIRDC");
+            r.Online();
+            string code = Open(r, a, 4);
+            Join(r, b, code);
+            Join(r, c, code);
+            r.Until(() => Members(a) == 3 && Members(b) == 3 && Members(c) == 3, 0.016, 200);
+            return (r, a, b, c, code);
+        }
+
+        [Test]
+        public void AfterAKick_TheRoomHasNewKeys_AndTheOthersGoOn()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b, MemRelay.Phone c, string code) = RoomOfThree();
+            MemRelay.Phone d = r.Add("D", 0, "FOURTHD");
+            r.Online();
+            Join(r, d, code);
+            r.Until(() => Members(b) == 4 && Members(c) == 4 && Members(d) == 4, 0.016, 200);
+            string before = Keys(a);
+            Assert.That((Keys(b), Keys(c), Keys(d)), Is.EqualTo((before, before, before)), "one room, one pair of keys");
+            int said = a.Said.Count;
+
+            Assert.That(b.C.RoomTake(0, 3), Is.True);     // (B asks for a place in the very moment of the KICK)
+            long asked = GV.Int(b.C.Grp["seq"]);
+            a.C.KickFromGroup(c.Id);
+            r.Until(() => !c.C.InRoom() && Members(b) == 3 && Members(d) == 3, 0.016, 200);
+            Assert.That(c.C.RoomNotice, Is.EqualTo("THE HOST REMOVED YOU FROM ROOM " + code));
+            Assert.That(Keys(a), Is.Not.EqualTo(before));
+            Assert.That((Keys(b), Keys(d)), Is.EqualTo((Keys(a), Keys(a))), "everyone who stays has the new ones");
+            List<string> last = OpenedWith(before, a, said);
+            Assert.That(last.GetRange(0, 2), Is.EqualTo(new[] { "gkick", "gkey" }), "the KICK, and the new keys, wrapped for each of the others");
+            Assert.That(last.GetRange(2, last.Count - 2), Is.All.EqualTo("gkey"), "and once more for one who spoke under the former ones");
+            r.Until(() => SeatOf(b, b) == (0L, 3L) && SeatOf(d, b) == (0L, 3L), 0.016, 200);
+            Assert.That(GV.Int(((GDict)d.C.Grp["their"]).Get(b.Id, -1L)), Is.GreaterThanOrEqualTo(asked), "what was on its way then still counts");
+
+            // the room goes on under the new keys: nobody falls silent, a place taken shows on every phone
+            var from = new Dictionary<MemRelay.Phone, int> { [a] = a.Said.Count, [b] = b.Said.Count, [d] = d.Said.Count };
+            r.Run((Cloud.GROUP_SLOW_TIMEOUT_MS + 5000) / 1000.0, 0.05);
+            Assert.That((Members(a), Members(b), Members(d)), Is.EqualTo((3, 3, 3)));
+            Assert.That(d.C.RoomTake(1, 3), Is.True);
+            r.Until(() => SeatOf(a, d) == (1L, 7L) && SeatOf(b, d) == (1L, 7L), 0.016, 200);
+            foreach (KeyValuePair<MemRelay.Phone, int> p in from)
+                Assert.That(OpenedWith(before, p.Key, p.Value), Is.Empty, p.Key.Name + ": nothing is said under the former ones");
+            long heard = GV.Int(((GDict)b.C.Grp["their"]).Get(a.Id, -1L));
+            string[] k = before.Split(' ');
+            b.C.OnGroup(c.C.Seal(new GDict { { "k", "gchat" }, { "x", "HELLO" } }, a.Id, heard + 1000, GStr.HexDecode(k[0]), GStr.HexDecode(k[1])));
+            Assert.That(GV.Int(((GDict)b.C.Grp["their"]).Get(a.Id, -1L)), Is.EqualTo(heard), "nor taken");
+        }
+
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
+        public void AfterAKick_WhatComesUnderTheFormerKeysHasABudgetOfItsOwn()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b, MemRelay.Phone c, string _) = RoomOfThree();
+            string[] k = Keys(a).Split(' ');
+            a.C.KickFromGroup(c.Id);
+            r.Until(() => !c.C.InRoom() && Members(b) == 2 && Keys(b) == Keys(a), 0.016, 200);
+            long n = GV.Int(((GDict)a.C.Grp["their"]).Get(b.Id, -1L)) + 1000;
+            r.Turn = p =>                       // (every frame more comes under the former keys than is checked in it, none of it signed)
+            {
+                for (int i = 0; p == a && i < 5; i++)
+                    a.C.OnGroup(c.C.Seal(new GDict { { "k", "gbeat" }, { "sg", "none" } }, b.Id, n++, GStr.HexDecode(k[0]), GStr.HexDecode(k[1])));
+            };
+            r.Run(1.0);
+            Assert.That(b.C.RoomTake(0, 3), Is.True);
+            r.Until(() => SeatOf(a, b) == (0L, 3L) && SeatOf(b, b) == (0L, 3L), 0.016, 30);     // (what is said under the keys of now counts at once)
+        }
+
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
+        public void AFullRoomsNewKeys_FitOneMessage()
+        {
+            (MemRelay r, MemRelay.Phone a, _) = TwoPhones();
+            Open(r, a, 4);
+            var wraps = new GDict();
+            for (int i = 1; i < NetGroup.Cap(4, true); i++)
+                wraps[new string((char)('a' + i), 32)] = new string('A', 344);     // (64 bytes under a 2048-bit key, as base64)
+            Assert.That(a.C.GroupPacket(a.C.GroupKeysMsg(1000, wraps)).Length, Is.LessThanOrEqualTo((int)Cloud.MAX_MESSAGE));
+        }
+
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
+        public void APlayerAwayDuringAKick_HasTheNewKeysOnceBack()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b, MemRelay.Phone c, string code) = RoomOfThree();
+            string before = Keys(a);
+            r.Cut(b);
+            r.Frame();
+            a.C.KickFromGroup(c.Id);
+            r.Run(1.0);
+            Assert.That(Keys(b), Is.EqualTo(before), "B has heard nothing");
+            Back(r, b);
+            r.Until(() => Members(b) == 2, 0.016, 200);
+            Assert.That(Keys(b), Is.EqualTo(Keys(a)).And.Not.EqualTo(before));
+            Assert.That(b.C.InRoom() && b.C.JoinState == "in" && b.C.RoomNotice == "", Is.True);
+            Assert.That(b.C.RoomTake(0, 3), Is.True);
+            r.Until(() => SeatOf(a, b) == (0L, 3L) && SeatOf(b, b) == (0L, 3L), 0.016, 200);
+
+            // two KICKs while B is away: the keys of now, not those between
+            MemRelay.Phone d = r.Add("D", 0, "FOURTHD");
+            r.Online();
+            Join(r, d, code);
+            r.Until(() => Members(b) == 3, 0.016, 200);
+            string then = Keys(a);
+            a.C.RoomKicked.Erase(c.Id);
+            Join(r, c, code);
+            r.Until(() => Members(b) == 4, 0.016, 200);
+            r.Cut(b);
+            r.Frame();
+            a.C.KickFromGroup(c.Id);
+            r.Run(0.2);
+            a.C.KickFromGroup(d.Id);
+            Back(r, b);
+            r.Until(() => Members(b) == 2, 0.016, 200);
+            Assert.That(Keys(b), Is.EqualTo(Keys(a)).And.Not.EqualTo(then));
+        }
+
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
+        public void APlayerOnTheWayInDuringAKick_GetsIn()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
+            MemRelay.Phone c = r.Add("C", 3, "THIRDC");
+            r.Online();
+            string code = Open(r, a, 2);
+            Join(r, c, code);
+            string before = Keys(a);
+            b.C.JoinRoom(code, Pin);
+            r.Until(() => b.C.InRoom(), 0.016, 600);
+            Assert.That(Keys(b) == before && MemberOf(a, b.Id) == null, Is.True, "B has the keys, its place is not taken yet");
+            a.C.KickFromGroup(c.Id);
+            r.Until(() => Seated(b) && Members(a) == 2, 0.016, 200);
+            Assert.That(Keys(b), Is.EqualTo(Keys(a)).And.Not.EqualTo(before));
+            r.Until(() => Members(b) == 2, 0.016, 200);
+        }
+
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
+        public void AKickOfOneOnTheWayIn_ChangesTheKeysToo()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
+            string code = Open(r, a, 2);
+            string before = Keys(a);
+            a.C.KickFromGroup(new string('e', 32));
+            Assert.That(Keys(a), Is.EqualTo(before), "one who never had them");
+            b.C.JoinRoom(code, Pin);
+            r.Until(() => b.C.InRoom(), 0.016, 600);
+            a.C.KickFromGroup(b.Id);
+            Assert.That(Keys(a), Is.Not.EqualTo(before));
+            before = Keys(a);
+            a.C.KickFromGroup(b.Id);
+            Assert.That(Keys(a), Is.EqualTo(before), "once");
+            r.Run(2.0);
+            Assert.That(Members(a), Is.EqualTo(1), "he does not get in");
+        }
+
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
+        public void ABlockOfOneWhoIsNotInTheRoom_ChangesTheKeysHeWasLetInWith()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b, MemRelay.Phone c, string code) = RoomOfThree();
+            string before = Keys(a);
+            a.C.DropPlayer(new string('e', 32));
+            Assert.That(Keys(a), Is.EqualTo(before), "one who never had them");
+            c.C.LeaveJoin();
+            r.Until(() => Members(a) == 2 && Members(b) == 2, 0.016, 200);
+            Assert.That(Keys(a), Is.EqualTo(before), "he has gone by himself");
+            a.C.DropPlayer(c.Id);
+            r.Until(() => Keys(a) != before && Keys(b) == Keys(a), 0.016, 200);
+            before = Keys(a);
+            a.C.DropPlayer(c.Id);
+            Assert.That(Keys(a), Is.EqualTo(before), "once");
+
+            // the same for one on the way in, whose place is free again
+            MemRelay.Phone d = r.Add("D", 0, "FOURTHD");
+            r.Online();
+            d.C.JoinRoom(code, Pin);
+            r.Until(() => d.C.InRoom(), 0.016, 600);
+            Assert.That(MemberOf(a, d.Id), Is.Null);
+            a.C.DropPlayer(d.Id);
+            Assert.That(((GDict)a.C.Grp["invited"]).Has(d.Id), Is.False);
+            r.Until(() => Keys(a) != before && Keys(b) == Keys(a), 0.016, 200);
+            r.Run(1.0);
+            Assert.That((Members(a), Members(b)), Is.EqualTo((2, 2)));
+        }
+
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
+        public void APlayerKickedWhileAway_HearsItOnceBack()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b, MemRelay.Phone c, string code) = RoomOfThree();
+            r.Cut(c);
+            r.Frame();
+            a.C.KickFromGroup(c.Id);
+            r.Run(1.0);
+            Assert.That(c.C.InRoom(), Is.True);
+            Back(r, c);
+            r.Until(() => !c.C.InRoom(), 0.016, 200);
+            Assert.That(c.C.RoomNotice, Is.EqualTo("THE HOST REMOVED YOU FROM ROOM " + code));
+            Assert.That((Members(a), Members(b)), Is.EqualTo((2, 2)));
         }
 
         [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
@@ -399,6 +656,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
 
         // ---------------------------------------------------------------- the times a join waits
 
+        /// (Not as in the Godot game, where such a join ends after JOIN_TIMEOUT_MS: its host may be in another app, Rooms/GroupAway.cs.)
         [Test]
         public void NobodyHostsTheId_TheJoinAsksEveryTwoSecondsThenGivesUp()
         {
@@ -409,11 +667,12 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(b.C.JoinState, Is.EqualTo("asking"));
             Assert.That(changed, Is.EqualTo(1));
             r.Run(Cloud.JOIN_TIMEOUT_MS / 1000.0 - 0.5, 0.05);
-            Assert.That(b.C.JoinState, Is.EqualTo("asking"), "within JOIN_TIMEOUT_MS");
+            Assert.That(b.SaidOn(R + "/c/777777").Count, Is.InRange(7, 8), "an ask at once, then every 2 s");
+            r.Run((GroupAway.WAIT_MS - Cloud.JOIN_TIMEOUT_MS) / 1000.0, 0.05);
+            Assert.That(b.C.JoinState, Is.EqualTo("asking"), "within GroupAway.WAIT_MS");
             int asks = b.SaidOn(R + "/c/777777").Count;
-            Assert.That(asks, Is.InRange(7, 8), "an ask at once, then every 2 s");
             r.Run(1.0, 0.05);
-            Assert.That(b.C.JoinState, Is.EqualTo("none"), "past JOIN_TIMEOUT_MS: no such room");
+            Assert.That(b.C.JoinState, Is.EqualTo("none"), "past GroupAway.WAIT_MS: no such room");
             Assert.That(changed, Is.EqualTo(2));
             r.Run(4.0, 0.05);
             Assert.That(b.SaidOn(R + "/c/777777").Count, Is.EqualTo(asks), "no more asks once it ended");

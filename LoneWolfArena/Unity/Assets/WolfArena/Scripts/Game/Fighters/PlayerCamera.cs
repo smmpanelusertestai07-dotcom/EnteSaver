@@ -1,5 +1,7 @@
 using System;
 using UnityEngine;
+using WolfArena.Core.Rules.Combat;
+using WolfArena.Core.Rules.Motion;
 
 namespace WolfArena.Game
 {
@@ -11,7 +13,7 @@ namespace WolfArena.Game
     /// and CAM_RAISE up in the view's own axes, "so the crosshair's ray passes clear of the own body and the head sits
     /// below and left of the crosshair, never on it", and the camera hangs the spring's length behind that: CAM_DIST
     /// (x 0.9 prone), ADS_DIST aiming down a sight (the pivot then ADS_PIVOT), SCOPE_DIST through a sniper scope (first
-    /// person: no pivot). Godot's fov is vertical, as Unity's: FOV_HIP, eased to the gun's ads_fov while aiming.
+    /// person: no pivot). Godot's fov is vertical, as Unity's: HipFov, eased to the gun's ads_fov while aiming (SightFov).
     /// The pull-in: "a sphere this big (CAM_RADIUS) is swept from the head to the pivot (a container at the right
     /// side, a low roof) and the spring arm sweeps it behind (a wall at the back), against the map and the deployed
     /// walls (CAM_MASK: Layers.CamMask), so the view never cuts into a wall". Both sweeps are Godot's cast_motion
@@ -19,11 +21,11 @@ namespace WolfArena.Game
     /// stops where Godot's stops, a little short of the wall. As Godot's SpringArm3D, the spring arm sweeps at the
     /// physics tick (ProcessSpring, from where the last frame left the rig and with its pivot and length, turned to the
     /// aim of that moment first: SyncAim, player.gd _sync_aim_rig) and the camera keeps that length until the next
-    /// sweep, while the step to the pivot is swept every frame. Within HEAD_CLEAR of the head the own model is
-    /// hidden ("no view from inside it"), and in the scope. Yaw and pitch are Godot radians; places are Unity space.
-    /// Not here: the recoil's and the shake's turn (they come with the shots, STEP 2c), the eliminated player's and the
-    /// spectator's view (with the rounds, STEP 2b / 3), and the see-through own model (FADE_DIST, COVER_GAP: it fades the
-    /// character model's meshes and tests the hit zones against the crosshair's ray: with the fighter, STEP 2c).
+    /// sweep, while the step to the pivot is swept every frame. THAT IS THE AIM'S ARM; how far back the picture itself hangs is
+    /// the game's own (PlayerCamera.Arm.cs: no jumps, nothing that only passes pulls it in). In the scope
+    /// the own model is hidden ("no view from inside it"); with the camera near him, or his body on the crosshair's line, single
+    /// pixels of him are left out (Thinning; Godot's was gone altogether within HEAD_CLEAR of the head, 0.45 m). Yaw and pitch are Godot radians; places are Unity space.
+    /// Not here: the eliminated player's and the spectator's view (PlayerCamera.Out.cs).
     /// </summary>
     public sealed partial class PlayerCamera
     {
@@ -32,20 +34,45 @@ namespace WolfArena.Game
         public const float CAM_RAISE = 0.2f;
         public const float CAM_DIST = 3.25f;
         public const float CAM_RADIUS = 0.18f;     // the sphere both sweeps move (spring.shape, _cam_query.shape)
-        public const float HEAD_CLEAR = 0.45f;     // nearer than this to the head the own model is hidden
         public const float ADS_DIST = 1.5f;
-        public const float FOV_HIP = 68f;
+        public const float FOV_HIP = 60f;          // the view from the hip, degrees high: a fighter stands 1.168 times as tall ...
+        public const float FOV_HIP_OLD = 68f;      // ... as in the Godot game's (Feel.OldView)
         public const float PITCH_MIN = -70f;       // degrees
         public const float PITCH_MAX = 62f;
         public const float NEAR = 0.06f;           // _build_camera: camera.near, camera.far
         public const float FAR = 600f;
         public const float SCOPE_DIST = 0.05f;     // _process: "the scope view is first person"
 
+        /// <summary>
+        /// So much nearer than the arm of his aim the picture hangs behind a man who crouches or lies (m): 2.95 and 2.6 m from his
+        /// shoulder. Low on the ground he was a small figure in a wide room. The lens only goes along its line: the arm's sweep, the shot
+        /// and the match server's rig know nothing of it, and where a wall has it nearer still, that counts.
+        /// </summary>
+        public const float CROUCH_NEARER = 0.3f, PRONE_NEARER = 0.325f;
+
         /// <summary>_process's pivot while aiming down a sight (Godot space, in the pitch node's axes).</summary>
         public static readonly Vector3 ADS_PIVOT = new Vector3(0.42f, CAM_RAISE * 0.5f, 0f);
 
         /// <summary>The pivot from the hip: CAM_SHOULDER right, CAM_RAISE up (Godot space).</summary>
         public static readonly Vector3 HIP_PIVOT = new Vector3(CAM_SHOULDER, CAM_RAISE, 0f);
+
+        /// <summary>The view from the hip now, degrees high (Feel.OldView: the Godot game's).</summary>
+        public static double HipFov => Feel.OldView ? FOV_HIP_OLD : FOV_HIP;
+
+        /// <summary>
+        /// The view through a sight whose gun's table says `table` degrees. The tables (Weapons, OnlineGuns: ads_fov) stand for
+        /// a hip's view of FOV_HIP_OLD; every view goes narrower by the same share of the picture (its half's tangent x
+        /// tan(HipFov / 2) / tan(FOV_HIP_OLD / 2)), so that a sight zooms as much against the hip as it ever did. The hip's
+        /// own 68 gives HipFov.
+        /// </summary>
+        public static double SightFov(double table) => Feel.OldView ? table
+            : 2.0 * Math.Atan(Math.Tan(FOV_HIP * DegToRad * 0.5) / Math.Tan(FOV_HIP_OLD * DegToRad * 0.5) * Math.Tan(table * DegToRad * 0.5)) / DegToRad;
+
+        // How fast the rig's height goes to a new stance's eyes and the view to a sight's, 1/s (exponential). The shot leaves
+        // from the stance's own height at once, so the sooner the picture is there the truer the crosshair.
+        const double CAM_Y_RATE = 22.0, CAM_Y_RATE_OLD = 10.0;
+        const double FOV_RATE = 22.0, FOV_RATE_OLD = 14.0;
+        const double NEARER_RATE = 22.0;           // ... and the lens to its place behind him who crouches or lies
 
         // cast_motion's search (godot_space_3d.cpp): this many steps toward the first contact ("steps should be
         // customizable..", 8 in Godot 4.7.2)
@@ -56,8 +83,7 @@ namespace WolfArena.Game
         float springLength = CAM_DIST;             // spring.spring_length (a float property, as spring.position)
         float hitLength = CAM_DIST;                // where the spring arm's last sweep hung the camera (get_hit_length())
         Vector3 pivot = HIP_PIVOT;                 // spring.position (Godot space)
-        double fov = FOV_HIP;                      // _fov
-        bool hiddenClose;                          // _hidden_close
+        double fov = HipFov;                       // _fov
         Vector3 rigPosition;                       // rig.global_position
         Vector3 springOrigin;                      // the spring arm's place and its +Z (Godot's; Unity's back) as the
         Vector3 springBack;                        // last frame or the tick's SyncAim left them: a sweep goes from there
@@ -73,8 +99,18 @@ namespace WolfArena.Game
         /// </summary>
         public bool Scoped;
 
-        /// <summary>The gun in hand's ads_fov, which the view eases to while aiming (the player sets it with each weapon).</summary>
-        public float AdsFov = FOV_HIP;
+        /// <summary>
+        /// Aiming through a 2x sight (GROZA, SKS): the picture is taken at the gun, SCOPE_DIST behind where the arm begins, and one's
+        /// own man is not in it. Only the picture: the pivot, the arm's length and so the line a shot goes along are those of every
+        /// other sight (HitLength, CameraRay).
+        /// </summary>
+        public bool Sighted;
+
+        /// <summary>
+        /// The view through the gun in hand's sight (SightFov of its ads_fov), which the view eases to while aiming (the player
+        /// sets it with each weapon).
+        /// </summary>
+        public float AdsFov = (float)HipFov;
 
         /// <summary>
         /// The recoil's pitch on the view (radians, up), added after the aim's clamp as player.gd's pitch_node takes it:
@@ -82,6 +118,10 @@ namespace WolfArena.Game
         /// sets it before SyncAim and Follow (unity/combat).
         /// </summary>
         public double PitchAdd;
+
+        /// <summary>0: the camera hangs over his shoulder. 1: straight at him, he stands in the middle of the picture (an emote: EmoteLook).</summary>
+        public float Middle;
+        public static readonly Vector3 MIDDLE_PIVOT = new Vector3(0f, -0.28f, 0f);
 
         /// <summary>
         /// An online match's view (Game/Online/OnlineCamera.cs): pulled in as the match server's own rig is
@@ -96,7 +136,7 @@ namespace WolfArena.Game
         public PlayerCamera(Camera camera)
         {
             Camera = camera;
-            camera.fieldOfView = FOV_HIP;
+            camera.fieldOfView = (float)HipFov;
             camera.nearClipPlane = NEAR;
             camera.farClipPlane = FAR;
         }
@@ -120,9 +160,6 @@ namespace WolfArena.Game
 
         /// <summary>The rig's place (rig.global_position): the drawn feet, _cam_y up.</summary>
         public Vector3 RigPosition => rigPosition;
-
-        /// <summary>Whether the camera is at the head and the own model hidden (_hidden_close).</summary>
-        public bool HiddenClose => hiddenClose;
 
         /// <summary>The spring arm's length the camera eases to from the hip: CAM_DIST, 0.9 of it prone.</summary>
         public static double SpringFor(bool prone) => SpringFor(prone, false, false);
@@ -180,27 +217,35 @@ namespace WolfArena.Game
 
         /// <summary>
         /// One frame of player.gd _process for the living player's own camera: _cam_y, the spring's length and the
-        /// field of view ease toward their targets (1 - exp(-rate delta): 10, 12 or 30 in the scope, 14), the rig takes
+        /// field of view ease toward their targets (1 - exp(-rate delta): CAM_Y_RATE, 12 or 30 in the scope, FOV_RATE), the rig takes
         /// the drawn feet (`camYTarget` up: the eye height + 0.02), the view turns by `yaw` and `pitch` (the aim and the
         /// free look's offset), the pivot is swept from the head (a wall pulls it in at once, it eases back out), and the
-        /// camera hangs where the spring arm's last sweep put it. `delta` 0 places it without easing.
+        /// camera hangs where the spring arm's last sweep put it, and nearer behind a man who crouches or lies (`stance`).
+        /// `delta` 0 places it without easing.
         /// </summary>
-        public void Follow(Vector3 drawnFeet, double camYTarget, double yaw, double pitch, bool prone, bool ads, float delta)
+        public void Follow(Vector3 drawnFeet, double camYTarget, double yaw, double pitch, Stance stance, bool ads, float delta)
         {
+            bool prone = stance == Stance.Prone;
             if (FollowOut(drawnFeet, camYTarget, prone, ads, delta))
                 return;                            // eliminated or won: PlayerCamera.Out.cs
+            Vector3 whole = PivotFor(ads, Scoped);
+            if (Middle > 0f && !ads)
+                whole = Vector3.LerpUnclamped(whole, MIDDLE_PIVOT, Middle);
             // lerpf in doubles, as GDScript's; the spring's length and the pivot keep Godot's float properties
-            camY += (camYTarget - camY) * (1.0 - Math.Exp(-10.0 * delta));
+            // (online the height comes eased, as the room's shots have it)
+            camY = RoomRig ? camYTarget
+                : camY + (camYTarget - camY) * (1.0 - Math.Exp(-(Feel.OldView ? CAM_Y_RATE_OLD : CAM_Y_RATE) * delta));
             rigPosition = drawnFeet + Vector3.up * (float)camY;
             var view = ViewRotation(yaw, pitch, PitchAdd);
             bool scoped = Scoped;
             double rate = 1.0 - Math.Exp(-(scoped ? 30.0 : 12.0) * delta);
             springLength = (float)(springLength + (SpringFor(prone, ads, scoped) - springLength) * rate);
-            fov += ((ads ? AdsFov : FOV_HIP) - fov) * (1.0 - Math.Exp(-14.0 * delta));
+            Nearer(ads || Feel.OldView ? Stance.Stand : stance, delta);
+            fov += ((ads ? AdsFov : HipFov) - fov) * (1.0 - Math.Exp(-(Feel.OldView ? FOV_RATE_OLD : FOV_RATE) * delta));
             Camera.fieldOfView = (float)fov;
             // Keep the step to the pivot out of walls (the right side against a container, a low roof): the spring
             // arm only guards the line behind the pivot, not the step to it.
-            Vector3 want = PivotFor(ads, scoped);
+            Vector3 want = whole;
             bool walled = false;
             if (want != Vector3.zero)
             {
@@ -216,13 +261,17 @@ namespace WolfArena.Game
                 pivot = want;                      // pull in at once, ease back out
             else
                 pivot = Vector3.LerpUnclamped(pivot, want, (float)rate);
+            ShoulderIn = pivot.sqrMagnitude < SHOULDER_IN * SHOULDER_IN * whole.sqrMagnitude;
             springOrigin = rigPosition + view * Unity(pivot);
             springBack = view * Vector3.back;
             armYaw = yaw;
             armPitch = pitch;
             swept = false;
             placed = true;
-            Camera.transform.SetPositionAndRotation(springOrigin + springBack * hitLength, view);
+            frameS = delta;
+            Camera.transform.SetPositionAndRotation(springOrigin + springBack * DrawnLength, view);
+            if (!RoomRig)
+                Hang();                            // (online: SweepNow, on the sweep from this place)
         }
 
         /// <summary>
@@ -261,8 +310,14 @@ namespace WolfArena.Game
                 return;
             Vector3 arm = springBack * springLength;
             float share = CastMotion(springOrigin, arm);
+            sweptBall = springLength * share;
             if (RoomRig)
-                share = Mathf.Min(share, RoomShare(springOrigin, arm, CAM_RADIUS + ROOM_MARGIN));
+            {
+                float line = RoomShare(springOrigin, arm, CAM_RADIUS + ROOM_MARGIN);
+                sweptLine = springLength * line;
+                share = Mathf.Min(share, line);
+            }
+            sweptFree = share >= 1f;
             hitLength = springLength * share;
             swept = true;
             sweptYaw = armYaw;
@@ -270,7 +325,7 @@ namespace WolfArena.Game
         }
 
         /// <summary>
-        /// The spring arm swept from where this frame's Follow left it, and the camera hung there: for a view with no
+        /// The spring arm swept from where this frame's Follow left it, and the camera hung on it (Hang): for a view with no
         /// physics tick of its own (online), after each Follow. Nothing before the first Follow.
         /// </summary>
         public void SweepNow()
@@ -278,19 +333,35 @@ namespace WolfArena.Game
             if (!placed)
                 return;
             ProcessSpring();
-            Camera.transform.position = springOrigin + springBack * hitLength;
+            Hang();
         }
 
         /// <summary>
-        /// _update_fade's own model: hidden in the scope and with the camera within HEAD_CLEAR of `head` (0.05 m more to
-        /// come back out); true when it is hidden. `ownView`: alive (eliminated, the camera is on the fall).
+        /// _update_fade for this picture, after its Follow: true when the own model is hidden, in the scope and behind a 2x sight. Else
+        /// Own says what is left out of him: the more, the nearer the lens is to him (`head`; with his model `man` to the nearest
+        /// of his hit zones: of a man who lies that is a leg), and what lies on the crosshair's line while he `covers` it. After
+        /// the scope he comes in from nothing.
         /// </summary>
-        public bool UpdateFade(Vector3 head, bool ownView)
+        public bool UpdateFade(Vector3 head, bool covers = false, ICharacterModel man = null)
         {
-            float d = Vector3.Distance(Camera.transform.position, head);
-            hiddenClose = ownView && d < HEAD_CLEAR + (hiddenClose ? 0.05f : 0f);
-            return Scoped || hiddenClose;
+            if (Scoped || Sighted)
+            {
+                own.Step(Thinning.HIDDEN_M, false, frameS, true);
+                return true;
+            }
+            own.Step(FromLens(head, man), covers && !outView, frameS, cutNow);
+            return false;
         }
+
+        // how far the nearest of a man is from the lens (m); farther than a man is long, his head is near enough to it
+        float FromLens(Vector3 head, ICharacterModel man)
+        {
+            Vector3 lens = Camera.transform.position;
+            float metres = Vector3.Distance(lens, head) - HEAD_R;
+            return man == null || metres > Thinning.REST_M + MAN_LONG ? metres : Mathf.Min(metres, HitZone.NearestOnModel(man, lens));
+        }
+
+        const float HEAD_R = 0.13f, MAN_LONG = 1.7f;
 
         /// <summary>
         /// GodotPhysicsDirectSpaceState3D::cast_motion for the camera's sphere (CAM_RADIUS) moved by `motion` from `from`
@@ -304,7 +375,15 @@ namespace WolfArena.Game
             float length = motion.magnitude;
             if (length < 1e-6f)
                 return 1f;
-            int n = Physics.SphereCastNonAlloc(from, CAM_RADIUS, motion / length, hits, length, Layers.CamMask);
+            float contact = Contact(from, motion / length, length, CAM_RADIUS);
+            return contact > length ? 1f : SafeFraction(contact / length);
+        }
+
+        // how far a ball of `radius` gets from `from` along `dir` (Unity space, `length` m at most) before it touches something
+        // it was not inside at the start; infinite when it meets nothing
+        float Contact(Vector3 from, Vector3 dir, float length, float radius)
+        {
+            int n = Physics.SphereCastNonAlloc(from, radius, dir, hits, length, Layers.CamMask);
             float contact = float.PositiveInfinity;
             for (int i = 0; i < n; i++)
             {
@@ -315,7 +394,7 @@ namespace WolfArena.Game
                 if (hit.distance < contact)
                     contact = hit.distance;
             }
-            return contact > length ? 1f : SafeFraction(contact / length);
+            return contact;
         }
 
         /// <summary>

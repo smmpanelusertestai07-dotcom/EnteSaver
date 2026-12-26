@@ -26,6 +26,9 @@ namespace WolfArena.UI.Hud.Tests
         public int AmmoNow = 30, MagNow = 30, ReserveNow = 120, MedkitsNow = 2, ShieldsNow = 1, GrenadesNow = 1;
         public string ReadyItemNow = "";
         public float HpNow = 200f;
+        public bool ScopedNow, FreeLookingNow, OnTargetNow;
+        public string ScopeNow = "reddot";
+        public float ReloadNow, HealNow, SpreadNow;      // how far the reload and the medkit are (0..1), the spread (degrees)
 
         static string N(float v) => v.ToString("0.###", CultureInfo.InvariantCulture);
 
@@ -54,8 +57,14 @@ namespace WolfArena.UI.Hud.Tests
         }
 
         public void SetSprint(bool on) => Log.Add("SetSprint " + on);
-        public void AddLook(Vector2 relPx, bool fromFireButton = false) =>
+        /// The look drags as they came (AddLook's and AddFreeLook's), not rounded for the log.
+        public readonly List<Vector2> Drags = new List<Vector2>();
+
+        public void AddLook(Vector2 relPx, bool fromFireButton = false)
+        {
+            Drags.Add(relPx);
             Log.Add("AddLook " + N(relPx.x) + " " + N(relPx.y) + (fromFireButton ? " fire" : ""));
+        }
         public void LookBegin() => Log.Add("LookBegin");
         public void LookEnd() => Log.Add("LookEnd");
         public void SetFiring(bool on) => Act(nameof(SetFiring), "SetFiring " + on);
@@ -82,12 +91,25 @@ namespace WolfArena.UI.Hud.Tests
         public void SelectWeapon(int index) => Act(nameof(SelectWeapon), "SelectWeapon " + index);
         public void UseMedkit() => Act(nameof(UseMedkit), "UseMedkit");
         public void UseShield() => Act(nameof(UseShield), "UseShield");
+        public bool BlockedNow;
+        public Vector3 BlockedAtNow;
+        public bool CrosshairBlocked => BlockedNow;
+        public Vector3 CrosshairBlockedAt => BlockedAtNow;
         public void UseGrenade() => Act(nameof(UseGrenade), "UseGrenade");
+        public void PutAwayItem()
+        {
+            Act(nameof(PutAwayItem), "PutAwayItem");
+            ReadyItemNow = "";
+        }
         public void ForgetAimHold() => Act(nameof(ForgetAimHold), "ForgetAimHold");
         public void StartFreeLook() => Log.Add("StartFreeLook");
-        public void AddFreeLook(Vector2 relPx) => Log.Add("AddFreeLook " + N(relPx.x) + " " + N(relPx.y));
+        public void AddFreeLook(Vector2 relPx)
+        {
+            Drags.Add(relPx);
+            Log.Add("AddFreeLook " + N(relPx.x) + " " + N(relPx.y));
+        }
         public void EndFreeLook() => Log.Add("EndFreeLook");
-        public bool IsFreeLooking() => false;
+        public bool IsFreeLooking() => FreeLookingNow;
         public void CancelInput() => Log.Add("CancelInput");
         public bool Alive => AliveNow;
         public float Hp => Later(nameof(Hp), HpNow);
@@ -96,22 +118,22 @@ namespace WolfArena.UI.Hud.Tests
         public int Reserve => Later(nameof(Reserve), ReserveNow);
         public bool Infinite => Later(nameof(Infinite), false);
         public bool Reloading => Later(nameof(Reloading), ReloadingNow);
-        public float ReloadProgress() => Later(nameof(ReloadProgress), 0f);
+        public float ReloadProgress() => Later(nameof(ReloadProgress), ReloadNow);
         public int Current => Later(nameof(Current), CurrentNow);
         public string WeaponId(int index) => Later(nameof(WeaponId), index >= 0 && index < Kit.Length ? Kit[index] : "");
         public int Stance => StanceNow;
         public bool Sprinting => SprintingNow;
         public bool Ads => AdsNow;
-        public bool IsScoped() => Later(nameof(IsScoped), false);
-        public string ScopeType() => Later(nameof(ScopeType), "reddot");
+        public bool IsScoped() => Later(nameof(IsScoped), ScopedNow);
+        public string ScopeType() => Later(nameof(ScopeType), ScopeNow);
         public bool Healing => HealingNow;
-        public float HealProgress() => Later(nameof(HealProgress), 0f);
+        public float HealProgress() => Later(nameof(HealProgress), HealNow);
         public int Medkits => Later(nameof(Medkits), MedkitsNow);
         public int Shields => Later(nameof(Shields), ShieldsNow);
         public int Grenades => Later(nameof(Grenades), GrenadesNow);
         public string ReadyItem => ReadyItemNow;
-        public bool CrosshairOnTarget => Later(nameof(CrosshairOnTarget), false);
-        public float CurrentSpread() => Later(nameof(CurrentSpread), 0f);
+        public bool CrosshairOnTarget => Later(nameof(CrosshairOnTarget), OnTargetNow);
+        public float CurrentSpread() => Later(nameof(CurrentSpread), SpreadNow);
         public bool Firing => FiringNow;
         public bool HoldFire => HoldFireNow;
         public Camera CameraNow;
@@ -120,6 +142,7 @@ namespace WolfArena.UI.Hud.Tests
         public event Action<IFighterView, float, bool, Vector3, bool> HitLanded;
         public event Action<float, Vector3, bool, IFighterView> Damaged;
         public event Action<int> StanceRefused;
+        public event Action WallRefused;
 
         /// The player's hit_landed, as the combat lane's Player raises it.
         public void Hit(IFighterView target, float amount, bool headshot, Vector3 pos, bool killed) =>
@@ -127,6 +150,9 @@ namespace WolfArena.UI.Hud.Tests
 
         /// stance_refused.emit(STAND): the tick's jump found no room to stand up.
         public void RefuseStance() => StanceRefused?.Invoke(0);
+
+        /// There is no room for the shield wall.
+        public void RefuseWall() => WallRefused?.Invoke();
 
         /// The player's damaged.
         public void Hurt(float amount, Vector3 fromPos, bool headshot, IFighterView attacker) =>
@@ -173,7 +199,7 @@ namespace WolfArena.UI.Hud.Tests
         public bool PracticeNow;
         public string Picked = "";
         public float PrepLeftNow, StageLeftNow;
-        public int ScorePlayerNow, ScoreBotNow;
+        public int ScorePlayerNow, ScoreBotNow, RoundsToWinNow = 5;
         public string PickNoteNow = "";
         public IFighterView BotNow;
         public GDict EliminatedByNow = new GDict();
@@ -186,6 +212,12 @@ namespace WolfArena.UI.Hud.Tests
         public Func<IFighterView, string> Watched;
         /// Repick throws NotSupportedException (an arena without CHANGE GUN).
         public bool RepickUnsupported;
+        public string ZoneStateNow = "stationary", ZoneWarningNow = "";
+        public float ZoneRadiusNow, ZoneNextNow;
+        public Vector3 ZoneCenterNow;
+        public bool InZoneNow = true;
+        public Texture MinimapNow;
+        public Rect[] ObstaclesNow = Array.Empty<Rect>();
 
         public int Phase => PhaseNow;
         public float PrepLeft => PrepLeftNow;
@@ -193,7 +225,7 @@ namespace WolfArena.UI.Hud.Tests
         public float Elapsed => 0f;
         public float MatchTime => 0f;
         public int RoundIndex => RoundNow;
-        public int RoundsToWin => 5;
+        public int RoundsToWin => RoundsToWinNow;
         public int ScorePlayer => ScorePlayerNow;
         public int ScoreBot => ScoreBotNow;
         public string PickedWeapon => Picked;
@@ -202,14 +234,17 @@ namespace WolfArena.UI.Hud.Tests
         public string ModeName => "TRAINING GROUND";
         public bool Practice => PracticeNow;
         public bool Online => OnlineNow;
-        public int Stage() => 1;
+        public int StageNow = 1;
+        public int Stage() => StageNow;
         public float StageLeft() => StageLeftNow;
-        public string ZoneState => "stationary";
-        public float ZoneRadius => 0f;
-        public Vector3 ZoneCenter => Vector3.zero;
-        public string ZoneWarning => "";
-        public float ZoneNext() => 0f;
-        public bool InZone(Vector3 pos) => true;
+        public string ZoneState => ZoneStateNow;
+        public float ZoneRadius => ZoneRadiusNow;
+        public Vector3 ZoneCenter => ZoneCenterNow;
+        public string ZoneWarning => ZoneWarningNow;
+        public float ZoneNext() => ZoneNextNow;
+        public Vector3? GoalNow;
+        public Vector3? ZoneGoal => GoalNow;
+        public bool InZone(Vector3 pos) => InZoneNow;
         public bool QuietStageChange() => false;
         public IReadOnlyDictionary<int, string> Picks => new Dictionary<int, string>();
         public IReadOnlyDictionary<string, int> PickCooldowns() => new Dictionary<string, int>();
@@ -221,9 +256,10 @@ namespace WolfArena.UI.Hud.Tests
         public IFighterView Player => null;
         public IFighterView Bot => BotNow;
         public string MapName => "CARGO CAGE";
-        public Rect MapRect => new Rect(-40f, -40f, 80f, 80f);
-        public Texture MinimapTexture => null;
-        public IReadOnlyList<Rect> Obstacles => Array.Empty<Rect>();
+        public Rect MapRectNow = new Rect(-40f, -40f, 80f, 80f);
+        public Rect MapRect => MapRectNow;
+        public Texture MinimapTexture => MinimapNow;
+        public IReadOnlyList<Rect> Obstacles => ObstaclesNow;
         public IReadOnlyList<GDict> ScoreboardRows() =>
             RowsNotYet ? throw new NotSupportedException("WolfArena: Arena.ScoreboardRows comes with unity/arena STEP 2b") : Rows;
         public void OpenPause() => Log.Add("OpenPause");

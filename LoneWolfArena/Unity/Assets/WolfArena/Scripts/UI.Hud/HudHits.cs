@@ -1,16 +1,17 @@
-// HudHits (hud lane): scripts/hud_hits.gd (main), the hit feedback the HUD draws: the hit marker (four short diagonal
-// ticks round the crosshair that pop in and fade; a headshot's larger and in the headshot colour, a kill's larger still,
-// thicker and red), the damage numbers (bold slanted digits with a dark edge) and the incoming-damage marks (a tapered
-// red arc round the crosshair with a pointer toward the shooter). The HIT FEEDBACK settings page is going away in the
-// Godot game, so the look here is FIXED at its defaults: the marker WHITE, the headshot colour YELLOW, a body hit's
-// number YELLOW (HudDraw.DMG_BODY) and a headshot's red (number_color's rule: the yellow head colour is too close to
-// it), FLOAT numbers (each hit its own number rising from where it hit), the X without the ring bloom; the marker,
-// the hit sound and the damage direction always on. Of those settings only "Damage numbers" (damage_numbers) stays:
-// the HUD reads it. Per frame nothing is allocated (a number's digits are made once per value).
+// HudHits (hud lane): scripts/hud_hits.gd (main), the hit feedback the HUD draws: the hit marker (four wedges round the
+// crosshair that pop in and fade: HudCross.DrawMark, ours; the first game's were ticks), the damage numbers (bold slanted
+// digits with a dark edge) and the incoming-damage marks (a tapered red arc round the crosshair with a pointer toward the
+// shooter). The HIT FEEDBACK settings page is going away in the Godot game, so the look here is FIXED: the marker cream, a
+// headshot's and a kill's vermilion; a body hit's number marigold (HudDraw.DMG_BODY) and a headshot's vermilion
+// (HudDraw.DMG_HEAD): ours, the first game's were yellow (Tools/ported_from/look.txt); FLOAT numbers, which rise from over
+// the hit (a burst's are one that grows: HUD.Hits.cs); no ring bloom; the marker, the hit sound and the damage direction
+// always on. Of those settings only "Damage numbers" (damage_numbers) stays: the HUD reads it. Per frame nothing is
+// allocated (a number's digits are made once per value).
 using System;
 using System.Globalization;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Combat;
 
 namespace WolfArena.UI.Hud
 {
@@ -22,43 +23,49 @@ namespace WolfArena.UI.Hud
             new Color(1f, 1f, 1f), new Color(1.0f, 0.22f, 0.18f), new Color(1.0f, 0.86f, 0.16f), new Color(0.4f, 1.0f, 0.42f),
             new Color(0.22f, 0.92f, 1.0f),
         };
-        /// HEADSHOT COLOR's list (a headshot's ticks and its damage numbers): the first, YELLOW, is the fixed look's.
+        /// HEADSHOT COLOR's list (a headshot's ticks and its damage numbers); the fixed look has its own (HEAD_MARK).
         public static readonly Color[] HEAD_COLORS =
         {
             new Color(1.0f, 0.86f, 0.12f), new Color(1.0f, 0.55f, 0.12f), new Color(1.0f, 0.2f, 0.16f), new Color(1.0f, 0.42f, 0.8f),
             new Color(0.22f, 0.92f, 1.0f),
         };
+        /// The first marker's headshot ticks (Feel.OldCross): between a hit's white and a kill's red.
+        public static readonly Color HEAD_MARK = UiKit.BAD;
         /// DAMAGE COLOR's list (a body hit's damage number): the first, HudDraw.DMG_BODY, is the fixed look's.
         public static readonly Color[] DAMAGE_COLORS =
         {
             HudDraw.DMG_BODY, new Color(1f, 1f, 1f), new Color(1.0f, 0.62f, 0.22f), new Color(0.36f, 0.9f, 1.0f),
             new Color(0.5f, 1.0f, 0.45f),
         };
-        /// The kill's ticks: always this red.
+        /// The first marker's kill: always this red.
         public static readonly Color KILL_COLOR = new Color(1.0f, 0.13f, 0.1f);
         /// DAMAGE NUMBERS STYLE: FLOAT (the fixed look's) and STACK.
         public const int DMG_FLOAT = 0;
         public const int DMG_STACK = 1;
 
-        /// The fixed look: the first entry of each colour list, FLOAT numbers, the X alone (hit_ring off).
+        /// The fixed look: the first entry of the other two colour lists, FLOAT numbers, the X alone (hit_ring off).
         const int MARKER_COLOR = 0;
-        const int HEAD_COLOR = 0;
         const int DAMAGE_COLOR = 0;
         public const int DAMAGE_STYLE = DMG_FLOAT;
         public const bool HIT_RING = false;
 
-        /// The marker's life: a hit (and a headshot), a kill.
+        /// The marker's life: a hit, a headshot, a kill; the first marker's hit and headshot. A mark is whole until the last
+        /// MARK_FADE of its life.
+        public const double BODY_T = 0.28, HEAD_T = 0.34, KILL_T = 0.5;
         public const double MARK_T = 0.24;
-        public const double KILL_T = 0.5;
+        public const double MARK_FADE = 0.35;
         /// The pop: the ticks start this much larger and settle in POP_T s.
         public const double POP_T = 0.09;
         /// Tick length as a share of HudLayout.unit.
         public const double TICK_U = 0.018;
         public const double RING_GROW = 0.18;
 
-        /// FLOAT numbers: how far one rises (x u) over FLOAT_LIFE, and the lanes side by side of a quick run's numbers.
-        public const double FLOAT_LIFE = 0.8;
-        public const double FLOAT_RISE_U = 0.075;
+        /// FLOAT numbers: where one is born beside the point that was hit (x u, to the right and up; a headshot's, larger and with
+        /// longer marks at the crosshair, higher), clear of the crosshair and of that hit's marks; how far it rises then over
+        /// FLOAT_LIFE, and the lanes side by side of a quick run's numbers.
+        public const double FLOAT_RIGHT_U = 0.027, FLOAT_UP_U = 0.074, FLOAT_UP_HEAD_U = 0.092;
+        public const double FLOAT_LIFE = 1.1;
+        public const double FLOAT_RISE_U = 0.045;
         public static readonly double[] FLOAT_LANES = { 0.0, 1.0, -1.0, 2.0, -2.0 };
         public const double FLOAT_LANE_U = 0.046;
 
@@ -70,38 +77,24 @@ namespace WolfArena.UI.Hud
         /// SCALE[kind]
         static double Scale(string kind) => kind == "head" ? 1.28 : kind == "kill" ? 1.6 : 1.0;
 
-        /// The marker's colour for a "body" hit, a "head" hit or a "kill".
+        /// The marker's colour for a "body" hit, a "head" hit or a "kill" (told from a headshot by how long it stays, the sound
+        /// and the X on the man).
         public static Color MarkerColor(string kind)
         {
+            if (!Feel.OldCross)
+                return kind == "body" ? HudCross.REST : HudCross.HOT;
             if (kind == "kill")
                 return KILL_COLOR;
             if (kind == "head")
-                return HEAD_COLORS[HEAD_COLOR];
+                return HEAD_MARK;
             return MARKER_COLORS[MARKER_COLOR];
         }
 
-        /// A damage number's colour: the body's; for the head the headshot colour, or, when that is too close to the
-        /// body's to tell apart, red (orange next to a red body).
-        public static Color NumberColor(bool head)
-        {
-            Color body = DAMAGE_COLORS[DAMAGE_COLOR];
-            if (!head)
-                return body;
-            Color h = HEAD_COLORS[HEAD_COLOR];
-            if (CloseColors(h, body))
-                h = !CloseColors(HEAD_COLORS[2], body) ? HEAD_COLORS[2] : HEAD_COLORS[1];
-            return h;
-        }
-
-        /// Whether two colours are too alike to tell a headshot's number from a body hit's.
-        public static bool CloseColors(Color a, Color b)
-        {
-            float dr = a.r - b.r, dg = a.g - b.g, db = a.b - b.b;
-            return Math.Sqrt(dr * dr + dg * dg + db * db) < 0.35;
-        }
+        /// A damage number's colour: a body hit's, a headshot's.
+        public static Color NumberColor(bool head) => head ? HudDraw.DMG_HEAD : DAMAGE_COLORS[DAMAGE_COLOR];
 
         /// How long a marker of this kind stays.
-        public static double Life(string kind) => kind == "kill" ? KILL_T : MARK_T;
+        public static double Life(string kind) => kind == "kill" ? KILL_T : Feel.OldCross ? MARK_T : kind == "head" ? HEAD_T : BODY_T;
 
         /// The pop factor `age` s after the hit (POP[kind] down to 1 in POP_T, eased).
         public static double PopFactor(string kind, double age)
@@ -110,7 +103,7 @@ namespace WolfArena.UI.Hud
             return GMath.Lerp(Pop(kind), 1.0, 1.0 - Math.Pow(1.0 - e, 3.0));
         }
 
-        /// The marker's ticks: (inner radius, outer radius, line width) at `age` s, round a crosshair whose ring is
+        /// The first marker's ticks: (inner radius, outer radius, line width) at `age` s, round a crosshair whose ring is
         /// `gap` px (the ticks start just outside it).
         public static Vector3 TickGeometry(string kind, double age, double u, double gap)
         {
@@ -120,9 +113,18 @@ namespace WolfArena.UI.Hud
             return new Vector3((float)rIn, (float)(rIn + TICK_U * u * k), (float)w);
         }
 
-        /// Draws the hit marker of `kind` ("body", "head", "kill") `age` s old at `c` (u: HudLayout.unit; gap: the
-        /// crosshair ring's radius in px). `ring`: the ring bloom (off in the fixed look).
-        public static void DrawMarker(ICanvas2D ci, Vector2 c, double u, string kind, double age, double gap, bool ring = HIT_RING)
+        /// Draws the hit marker of `kind` ("body", "head", "kill") `age` s old at `c` (u: HudLayout.unit; gap: how far the
+        /// crosshair's forms stand from the middle, px).
+        public static void DrawMarker(ICanvas2D ci, Vector2 c, double u, string kind, double age, double gap)
+        {
+            if (Feel.OldCross)
+                DrawMarkerOld(ci, c, u, kind, age, Math.Max(gap, 10.0));
+            else
+                HudCross.DrawMark(ci, c, u, kind, age, gap);
+        }
+
+        /// The first marker: four diagonal ticks. `ring`: the ring bloom (off in the fixed look).
+        static void DrawMarkerOld(ICanvas2D ci, Vector2 c, double u, string kind, double age, double gap, bool ring = HIT_RING)
         {
             double lf = Life(kind);
             if (age < 0.0 || age >= lf)

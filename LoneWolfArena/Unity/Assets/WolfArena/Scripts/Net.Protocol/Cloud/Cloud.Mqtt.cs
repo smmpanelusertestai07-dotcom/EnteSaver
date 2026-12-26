@@ -500,6 +500,10 @@ namespace WolfArena.Net.Protocol
                         if (payload.Length <= MAX_MESSAGE)
                             OnPublish(topic, payload, (header & 0x01) != 0);
                         break;
+                    case 0x90:                 // SUBACK [Unity only: Godot reads none]
+                        if (body.Length >= 2)
+                            OnSuback((body[0] << 8) | body[1]);
+                        break;
                     case 0xD0:                 // PINGRESP: the relay's round trip, the link moves
                         OnPingresp(clock.TicksMs);
                         break;
@@ -529,6 +533,7 @@ namespace WolfArena.Net.Protocol
                 SendWithdrawals();                            // requests taken back while offline
                 game.SaveProfile();
             }
+            AskLinked();                                      // [Unity only] the one player's card asked for (Cloud.Cards.cs)
             if (!DirWants.IsEmpty())
                 Subscribe(ROOT + "/p/+");
             if (!RoomsWants.IsEmpty())

@@ -6,13 +6,15 @@
 // [3D scale, MSAA] per graphics level (STAGE_QUALITY) the stage has the scales (its MSAA steps are not ported:
 // LobbyEntry.ApplyQuality says why). A float is held as the float the port keeps: (float) of Godot's double, exactly,
 // but MODEL_YAW, which the port works out in float maths (Mathf.PI - 0.12f) and Godot in double (PI - 0.12): one float
-// step apart (3e-7 rad).
+// step apart (3e-7 rad). The stage's colours are the game's own (Tools/ported_from/look.txt, THE LOBBY'S YARD), so the three the
+// golden has are held to that.
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.UI;
 
 namespace WolfArena.App.Tests
 {
@@ -63,8 +65,9 @@ namespace WolfArena.App.Tests
         {
             Assert.That(LobbyStage.PODIUM_TOP, Is.EqualTo(F(Value("PODIUM_TOP"))), "PODIUM_TOP");
             Assert.That(LobbyStage.PODIUM_BACK, Is.EqualTo(F(Value("PODIUM_BACK"))), "PODIUM_BACK");
-            Assert.That(LobbyStage.PODIUM_EDGE, Is.EqualTo(C(Value("PODIUM_EDGE"))), "PODIUM_EDGE");
-            Assert.That(LobbyStage.PODIUM_POOL, Is.EqualTo(C(Value("PODIUM_POOL"))), "PODIUM_POOL");
+            Color.RGBToHSV(LobbyStage.PODIUM_EDGE, out _, out float loud, out _);
+            Assert.That(loud, Is.LessThan(0.2f), "PODIUM_EDGE: ours, worn slate");
+            Assert.That(LobbyStage.PODIUM_POOL.a, Is.LessThan(C(Value("PODIUM_POOL")).a * 0.5f), "PODIUM_POOL: ours, less than half as strong");
             Assert.That(LobbyStage.CAM_DIST, Is.EqualTo(F(Value("CAM_DIST"))), "CAM_DIST");
             Assert.That(LobbyStage.CAM_Y, Is.EqualTo(F(Value("CAM_Y"))), "CAM_Y");
             Assert.That(LobbyStage.CAM_LOOK_Y, Is.EqualTo(F(Value("CAM_LOOK_Y"))), "CAM_LOOK_Y");
@@ -80,7 +83,10 @@ namespace WolfArena.App.Tests
         [Test]
         public void TheLightsAreLobbyGdsAlone()
         {
-            Assert.That(LobbyStage.RIM2_COLOR, Is.EqualTo(C(Value("RIM2_COLOR"))), "RIM2_COLOR");
+            Color.RGBToHSV(LobbyStage.RIM2_COLOR, out float hue, out float strong, out _);
+            Color.RGBToHSV(C(Value("RIM2_COLOR")), out _, out float his, out _);
+            Assert.That(hue * 360f, Is.InRange(20f, 40f), "RIM2_COLOR: ours, the low sun's");
+            Assert.That(strong, Is.LessThan(his), "RIM2_COLOR: ... and paler");
             Assert.That(LobbyStage.KEY_ANGLE, Is.EqualTo(F(L(Value("KEY_ANGLE"))[0])), "KEY_ANGLE[0]: the key's cone alone");
             Assert.That(LobbyStage.FILL_POS, Is.EqualTo(V(L(Value("FILL_POS"))[0])), "FILL_POS[0]: the fill alone");
             Assert.That(LobbyStage.FILL_RANGE, Is.EqualTo(F(L(Value("FILL_RANGE"))[0])), "FILL_RANGE[0]: the fill alone");

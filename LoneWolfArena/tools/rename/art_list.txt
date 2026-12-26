@@ -23,7 +23,7 @@ U = LoneWolfArena/Unity/Assets/WolfArena      S = LoneWolfArena/server      a x 
  U/Icons/icon_mono_432.png             432 x 432  PNG, see-through       the one-colour icon (Android 13). New: the same mark as a white shape,
                                                                          inside the middle 264 x 264, its details cut out as holes
  U/Resources/Boot/boot_splash.png      512 x 512  PNG, no see-through    the first picture after a tap on the icon, shown at its own size on the
-                                                                         colour 13, 13, 18. New: the new mark, about 300 px, on just that colour
+                                                                         colour 14, 35, 41. New: the new mark, about 300 px, on just that colour
  U/Resources/Art/UI/emblem.png         256 x 256  PNG, see-through       the studio's mark at the start, the medal of the results, the default
                                                                          profile picture, the sign on the container behind the lobby (2.4 m)
  U/Resources/Art/UI/logo.png           900 x 266  PNG, see-through       the lobby's top bar (48 px high) and every loading screen. Now: a wolf
@@ -97,7 +97,8 @@ NOTHING TO DO
 TESTS THAT HOLD THE OLD PICTURES (they fail until they are told of the new ones; none of them is to be switched off)
 - Tests/UI/UiArtTests.cs: the sums and sizes of every file of Resources/Art/UI and of every picture that both games have. A picture
   that is new on purpose goes into its list of those that differ on purpose, with the reason; the old game's lists stay.
-- Tests/Editor/ProjectSetupIconsTests.cs: the four icons' sums. Tests/UI/LoadingTests.cs: logo.png is 900 x 266, emblem.png 256 x 256.
+- Tests/Editor/ProjectSetupIconsTests.cs: the four icons' sums. Tests/UI/LoadingTests.cs: emblem.png is 256 x 256, logo.png 900 x 266 or, a
+  painted one, 1024 x 512 at most.
 - Tests/Game/World/LobbyAuraTests.cs: aura_wolf.png is 512 x 512, clear of its edges, dim, and looks to the right with a bright eye and an
   open jaw: that last part describes the wolf and is written anew for the new sign.
 - Tests/Game/World/SharedArtTests.cs, Tests/Game/Fighters/CharacterLookTests.cs, Tests/App/Arena/ArenaCharacterLookTests.cs: the clothes.

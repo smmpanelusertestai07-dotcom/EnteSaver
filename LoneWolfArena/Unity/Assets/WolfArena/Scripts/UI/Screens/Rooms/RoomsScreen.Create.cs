@@ -12,6 +12,7 @@ using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Map;
 using WolfArena.Server;
 
 namespace WolfArena.UI
@@ -151,12 +152,13 @@ namespace WolfArena.UI
             return b;
         }
 
-        static readonly Vector2[] tagFilled = new Vector2[5], tagEdge = new Vector2[6], caret = new Vector2[3], tickMark = new Vector2[3];
+        static readonly Vector2[] tagFilled = new Vector2[5], tagEdge = new Vector2[6], caret = new Vector2[3];
 
         /// <summary>room_create.gd radio: a choice: a small notched tag (yellow and filled when chosen, else a grey outline) before its word.</summary>
         static UiButton Radio(string text, bool on, string nodeName)
         {
-            UiButton b = Option(nodeName, text, 16, new Vector2(0f, UiKit.TOUCH_MIN), on ? UiKit.TEXT : UiKit.TEXT_DIM, (ci, size) => DrawTag(ci, size, on));
+            // (as wide as a finger needs, however short its word)
+            UiButton b = Option(nodeName, text, 17, new Vector2(UiKit.TOUCH_MIN, UiKit.TOUCH_MIN), on ? UiKit.TEXT : UiKit.TEXT_DIM, (ci, size) => DrawTag(ci, size, on));
             var room = new StyleBoxEmpty { ContentMarginLeft = 26f, ContentMarginRight = 4f };
             foreach (string s in UiButton.STYLE_NAMES)
                 b.AddThemeStyleboxOverride(s, room);
@@ -225,47 +227,44 @@ namespace WolfArena.UI
         {
             var r = new Rect((ci.Size - new Vector2(30f, 30f)) * 0.5f, new Vector2(30f, 30f));
             ci.DrawRect(r, held ? new Color(0.78f, 0.78f, 0.8f) : new Color(0.62f, 0.62f, 0.64f));
-            HudDraw.Text(ci, "?", r.center, 16, UiKit.INK, 1, 0, "heavy");
+            HudDraw.Text(ci, "?", r.center, 17, UiKit.INK, 1, 0, "heavy");
         }
 
-        /// <summary>room_create.gd _map_tile: the map as a picture (CARGO CAGE, the only one: chosen, a yellow frame and a tick).</summary>
-        static VisualElement MapTile()
+        /// <summary>The MAP row: every hall of the game as a picture with its name, the room's own with the teal frame and the tick
+        /// (room_create.gd _map_tile, for its one). A paid room has the first.</summary>
+        UiBox MapTiles(RoomDraft d)
         {
-            var t = new VisualElement { name = "RoomMap", pickingMode = PickingMode.Ignore };
-            UiLayout.SetCustomMinimumSize(t, new Vector2(190f, 96f));
-            Texture2D pic = UiKit.Texture("mode_lonewolf.jpg");
+            UiBox row = HBox(10);
+            row.name = "RoomMap";
+            foreach (int map in Maps.Ids)
+                if (map == Maps.First || !d.Paid)
+                    row.AddChild(MapTile(d, map));
+            return row;
+        }
+
+        UiButton MapTile(RoomDraft d, int map)
+        {
+            bool on = map == d.HallPlayed;
+            var b = new UiButton { name = "RoomMap_" + N(map), focusable = false, Flat = true, CustomMinimumSize = new Vector2(190f, 96f) };
+            UiLayout.SetMeta(b, "on", on);
+            Texture2D pic = Halls.Picture(map);
             var art = new Canvas2D { name = "MapArt" };
-            art.Draw += ci => DrawMapTile(ci, pic);
-            t.Add(art);
-            return t;
-        }
-
-        public static void DrawMapTile(ICanvas2D ci, Texture pic)
-        {
-            var r = new Rect(Vector2.zero, ci.Size);
-            if (pic != null)
-                ci.DrawTextureRect(pic, r, Color.white);
-            ci.DrawRect(new Rect(0f, r.yMax - 24f, r.width, 24f), new Color(0f, 0f, 0f, 0.62f));
-            HudDraw.Text(ci, RoomTexts.MAP_NAME, new Vector2(r.center.x, r.yMax - 12f), 15, UiKit.TEXT, 1, 0, "heavy");
-            ci.DrawRect(new Rect(1.5f, 1.5f, r.width - 3f, r.height - 3f), UiKit.ACCENT, false, 3f);
-            // ui.gd draw_tick_corner, 26 px: the chosen tile's corner
-            const float s = 26f;
-            Vector2 e = ci.Size;
-            tickMark[0] = new Vector2(e.x, e.y - s);
-            tickMark[1] = e;
-            tickMark[2] = new Vector2(e.x - s, e.y);
-            ci.DrawColoredPolygon(tickMark, UiKit.ACCENT);
-            var a = new Vector2(e.x - s * 0.4f, e.y - s * 0.22f);
-            tickMark[0] = a + new Vector2(-s * 0.16f, -s * 0.14f);
-            tickMark[1] = a;
-            tickMark[2] = a + new Vector2(s * 0.26f, -s * 0.34f);
-            ci.DrawPolyline(tickMark, UiKit.INK, Mathf.Max(2f, s * 0.08f), true);
+            art.Draw += ci => Halls.DrawTile(ci, map, pic, on, b.IsPressed());
+            b.Add(art);
+            RedrawOnPress(b, art);
+            b.Pressed += () =>
+            {
+                UiKit.Play("ui_click", -4.0);
+                d.Hall = map;
+                Redraw();
+            };
+            return b;
         }
 
         /// <summary>room_create.gd _cell_label: an option's word.</summary>
         static Label CellLabel(string text)
         {
-            Label l = UiKit.Label(text, 16, UiKit.TEXT, "bold");
+            Label l = UiKit.Label(text, 17, UiKit.TEXT, "bold");
             UiLayout.SetCustomMinimumSize(l, new Vector2(LABEL_W, OPTION_H));
             l.style.width = LABEL_W;
             l.style.unityTextAlign = TextAnchor.MiddleLeft;
@@ -291,7 +290,7 @@ namespace WolfArena.UI
             var gap = new VisualElement { pickingMode = PickingMode.Ignore };
             UiLayout.SetCustomMinimumSize(gap, new Vector2(LABEL_W, 0f));
             row.AddChild(gap);
-            Label line = UiKit.Label(text, 14, col, "semi");
+            Label line = UiKit.Label(text, 17, col, "semi");
             line.name = nodeName;
             line.style.whiteSpace = WhiteSpace.Normal;
             UiLayout.SetSizeFlagsHorizontal(line, UiLayout.SIZE_EXPAND_FILL);
@@ -369,7 +368,7 @@ namespace WolfArena.UI
                 form.AddChild(LineRow(RoomTexts.FeeLine(d.FeeShown, d.Size), UiKit.ACCENT, "RoomFeeLine"));
             }
             form.AddChild(FormRow("GAME MODE", Field(RoomTexts.MODE_NAME, false, "RoomGameMode", WIDE_W), Help("mode", "GAME MODE", RoomTexts.HELP_MODE)));
-            form.AddChild(FormRow("MAP", MapTile()));
+            form.AddChild(FormRow("MAP", MapTiles(d)));
             var radios = HBox(26);
             foreach (object o in d.Paid ? server.PaidSizes() : EverySize)
             {
@@ -406,7 +405,7 @@ namespace WolfArena.UI
                 presets.AddChild(b);
             }
             form.AddChild(presets);
-            form.AddChild(UiKit.Label(RoomTexts.PresetLine(classic), 15, UiKit.TEXT, "semi"));
+            form.AddChild(UiKit.Label(RoomTexts.PresetLine(classic), 17, UiKit.TEXT, "semi"));
             var grid = new UiGrid { Columns = 4, HSeparation = 12, VSeparation = 8 };
             foreach (string key in RoomDraft.STEPS)
             {
@@ -422,7 +421,7 @@ namespace WolfArena.UI
             }
             form.AddChild(grid);
             var guns = HBox(16);
-            foreach (string[] g in new[] { new[] { "pick", "PICK" }, new[] { "fixed", "ONE GUN" }, new[] { "random", "RANDOM" } })
+            foreach (string[] g in d.GunChoices())
             {
                 string key = g[0];
                 UiButton b = Radio(g[1], GV.Str(r["gun"]) == key, "Rule_gun_" + key);

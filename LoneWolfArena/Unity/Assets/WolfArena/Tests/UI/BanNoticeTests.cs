@@ -73,7 +73,7 @@ namespace WolfArena.UI.Tests
         public void ABanWithoutAnEndIsForGood()
         {
             var n = BanNotice.Show(0, 3, "tamper", new VisualElement());
-            Assert.That(n.Why.text, Is.EqualTo("YOUR GAME SENT MATCH DATA THAT AN UNCHANGED GAME NEVER SENDS."));
+            Assert.That(n.Why.text, Is.EqualTo("CHANGED GAME FILES OR A HELPER TOOL."));
             Assert.That(n.Until.text, Is.EqualTo("FOR GOOD"));
         }
 

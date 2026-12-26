@@ -47,6 +47,7 @@ namespace WolfArena.Game.Tests
             Services.Reset();          // no GameState: a new install's settings
             NavMesh.RemoveAllNavMeshData();
             scale3D = GraphicsLevels.Scale3D;
+            GraphicsLevels.ShortSide = () => 720;       // (a screen every level's share of is under its lines: Godot's scales)
             qualityLevel = QualitySettings.GetQualityLevel();
             parent = new GameObject("ArenaMapTests");
             camera = new GameObject("ArenaMapTests camera", typeof(Camera)).GetComponent<Camera>();
@@ -65,6 +66,9 @@ namespace WolfArena.Game.Tests
             NavMesh.RemoveAllNavMeshData();
             Services.Reset();
             GraphicsLevels.Scale3D = scale3D;
+            GraphicsLevels.SunShadowMap = 0;            // (the edit mode sends no OnDestroy: the match never left)
+            GraphicsLevels.ShortSide = GraphicsLevels.TheScreensShortSide;
+            ThisPhone.AskTheDevice();
             if (QualitySettings.GetQualityLevel() != qualityLevel)
                 QualitySettings.SetQualityLevel(qualityLevel, true);
         }
@@ -95,7 +99,7 @@ namespace WolfArena.Game.Tests
         [Test]
         public void EachMapMovesItsFightersThroughItsOwnBoxes()
         {
-            Assert.That(Arena.WorldFor(new MapBuilder()).Count, Is.EqualTo(MapColliders.COUNT), "MapBuilder: MapWorld, its colliders as data");
+            Assert.That(Arena.WorldFor(new MapBuilder()).Count, Is.EqualTo(MapWorld.Count), "MapBuilder: MapWorld, its colliders as data");
             Assert.That(Arena.WorldFor(new GreyboxMap()).Count, Is.EqualTo(GreyboxMap.Boxes().Count), "the greybox: its shell");
             Assert.Throws<ArgumentNullException>(() => Arena.WorldFor(null));
             Assert.Throws<ArgumentException>(() => Arena.WorldFor(new RecordingMap()), "a map it does not know");
@@ -109,7 +113,7 @@ namespace WolfArena.Game.Tests
         {
             arena = Arena.Create(parent.transform, new MapBuilder(), camera);
             Assert.That(arena.Map, Is.InstanceOf<MapBuilder>());
-            Assert.That(arena.World.Count, Is.EqualTo(MapColliders.COUNT));
+            Assert.That(arena.World.Count, Is.EqualTo(MapWorld.Count));
             IReadOnlyList<Collider> barriers = arena.Map.BarrierBodies();
             Assert.That(barriers.Count, Is.EqualTo(MapColliders.BARRIER_COUNT));
             foreach (Collider c in barriers)
@@ -261,6 +265,33 @@ namespace WolfArena.Game.Tests
             Assert.That(hud.Reloads, Is.EqualTo(5));
             AssertQualityLevel(1, 1, "a gone arena's");
             arena = null;
+        }
+
+        /// Unity's own: EXTREME on a phone that does not hold it is drawn as HIGH, in everything (ThisPhone.Draws). The player's
+        /// setting stays EXTREME, and on a phone that holds it it is EXTREME.
+        [TestCase(3700, "Mali-G57 MC2", 2, 2048)]
+        [TestCase(3700, "Adreno (TM) 740", 2, 2048)]           // a strong chip with 4 GB
+        [TestCase(7400, "Mali-G57 MC2", 2, 2048)]              // memory to spare and a middle chip
+        [TestCase(7400, "Adreno (TM) 740", 3, 4096)]
+        public void ExtremeIsDrawnAsHighOnAPhoneThatDoesNotHoldIt(int memoryMb, string gpu, int level, int shadow)
+        {
+            ThisPhone.Mobile = () => true;
+            ThisPhone.MemoryMb = () => memoryMb;
+            ThisPhone.Gpu = () => gpu;
+            var game = new GameState(new NoFiles(), null, null, null);
+            game.Settings["graphics"] = 3L;
+            Services.Register(game);
+            var map = new RecordingMap();
+            arena = Arena.Create(parent.transform, map, GreyboxMap.NewMotionWorld(), camera);
+            Assert.That(map.Qualities, Is.EqualTo(new[] { level }), "map.apply_quality(g): its look, its lamps, its decoration");
+            AssertQualityLevel(level, 2, "EXTREME");
+            Assert.That(GraphicsLevels.SunShadowMap, Is.EqualTo(shadow), "the sun's shadow map");
+            Assert.That(ShaderWarmup.LevelNow(), Is.EqualTo(level), "the programs made before the match are this level's");
+            Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(3), "the setting is the player's");
+            game.Settings["graphics"] = 2L;
+            game.EmitSettingsChanged();
+            Assert.That(map.Qualities, Is.EqualTo(level == 2 ? new[] { 2 } : new[] { 3, 2 }), "HIGH after it: nothing new to set up where it was HIGH");
+            AssertQualityLevel(2, 2, "HIGH");
         }
 
         [Test]

@@ -225,6 +225,9 @@ namespace WolfArena.Net.Protocol
         /// (_settle_identity) The first run's key is settled once the restore look-up is over: saved and used as
         /// before, and a copy the look-up opened gives the profile its progress (DeviceRestore.apply: the name and
         /// the look too while the login has not made the profile yet; the copy never holds a key). Then online.
+        /// [C#, not as Godot (gap_social.txt): the name and the look come back to a made profile too when the copy has played
+        /// more: a name typed while the answer was on its way is an empty profile's, and the next copy would be saved with it
+        /// over the player's own.]
         /// [C#: a key file there now (none was when the key was begun) is the account (PLAN 2.5b): it is loaded and
         /// the new key dropped, never saved over it; nothing is taken from the look-up then (not a first run). The usec
         /// lane: so is a key store's note there now, and a dropped key in the key store is deleted from it.]
@@ -254,7 +257,8 @@ namespace WolfArena.Net.Protocol
                 log?.Print("Cloud: this account's key is in the phone's key store (" + held.Where() + ").");
             if (back.Count > 0)
             {
-                Restore.Apply(back, game.Profile, !GV.Truthy(game.Profile.Get("guest_ok", false)));
+                bool look = !GV.Truthy(game.Profile.Get("guest_ok", false)) || GameState.PlayedMore(back, game.Profile);
+                Restore.Apply(back, game.Profile, look);
                 game.SaveProfile();
             }
             Restore?.Settled(MyId, back);
@@ -415,8 +419,7 @@ namespace WolfArena.Net.Protocol
         // ---------------------------------------------------------------- signatures (cloud.gd 2900-2957)
 
         /// (_sign)
-        internal string Sign(string text) =>
-            GStr.Base64(GCrypto.Sign(HashType.Sha256, GStr.Sha256Buffer(text ?? ""), Key));
+        internal string Sign(string text) => SignWith(Key, text);
 
         /// This phone's signature over `text` (base64 of RSASSA-PKCS1-v1_5 / SHA-256 with its key, as every
         /// message it signs), "" while the key does not exist yet: the game's server checks its requests
@@ -425,8 +428,11 @@ namespace WolfArena.Net.Protocol
 
         /// (_sign_with) The signature `key` makes over `text`, as _sign's with this phone's key: the relay's login
         /// signs with it (relay_password), and the card a key signs (the social lane's card_for, cloud.gd 3061).
-        internal static string SignWith(CryptoKey key, string text) =>
-            GStr.Base64(GCrypto.Sign(HashType.Sha256, GStr.Sha256Buffer(text ?? ""), key));
+        internal static string SignWith(CryptoKey key, string text)
+        {
+            FrameMarks.Set(FrameMarks.Signature);
+            return GStr.Base64(GCrypto.Sign(HashType.Sha256, GStr.Sha256Buffer(text ?? ""), key));
+        }
 
         /// This phone's public key as it shares it (PEM text: its id is the hash of exactly this text).
         public string PublicKeyPem() => PkPem;

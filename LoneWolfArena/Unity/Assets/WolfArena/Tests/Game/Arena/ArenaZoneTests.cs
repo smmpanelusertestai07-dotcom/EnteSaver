@@ -107,7 +107,10 @@ namespace WolfArena.Game.Tests
             var arena = NewArena(new MapBuilder());
             Assert.That(arena.MapRect, Is.EqualTo(RectOf(c["map_rect"])), "map_rect");
             Golden.Near(arena.Map.ZoneCenter, Golden.U(c["zone_center"]), 0f, "zone_center");
-            Assert.That(arena.ZoneStartRadius, Is.EqualTo(Golden.Bits(c["zone_start_radius"])), "RoundRules.zone_start_for, offline");
+            // (Godot's starts at 0.58 of the diagonal, here just beyond the farthest floor: Tools/ported_from/flood_ring.txt)
+            var across = new GVec2(arena.MapRect.width, arena.MapRect.height);
+            Assert.That(0.58 * across.Length(), Is.EqualTo(Golden.Bits(c["zone_start_radius"])), "RoundRules.zone_start_for, offline: of the same diagonal");
+            Assert.That(arena.ZoneStartRadius, Is.EqualTo(RoundRules.ZONE_START_DIAG * across.Length()));
             List<Rect> obstacles = Rects(c["obstacles"]);
             Assert.That(arena.Obstacles.Count, Is.EqualTo(obstacles.Count), "the map's obstacles");
             for (int i = 0; i < obstacles.Count; i++)
@@ -171,7 +174,9 @@ namespace WolfArena.Game.Tests
             Assert.That(arena.Bot.DisplayName, Does.StartWith("BOT "), "_spawn_fighters: BOT and a name");
             Assert.That(Arena.BOT_NAMES, Does.Contain(arena.Bot.DisplayName.Substring(4)));
             Assert.That(arena.Bot.EndlessHp, Is.False);
-            CheckZoneWall(arena, Golden.Obj(fight["start"]), "the prep's zone");
+            // (the closing itself is Godot's: checked from Godot's own start)
+            Assert.That(arena.ZoneRadius, Is.EqualTo(arena.ZoneStartRadius), "the prep's zone");
+            arena.ZoneStartRadius = Golden.Bits(Golden.Obj(Zone["constants"])["zone_start_radius"]);
             Assert.That(arena.ZoneState, Is.EqualTo("stationary"));
 
             // make_zone.gd's arena has no fighters: endless HP keeps both up through the zone's damage (counted taken)
@@ -266,7 +271,8 @@ namespace WolfArena.Game.Tests
             Assert.That(arena.StageLeft(), Is.EqualTo(Golden.Bits(row["stage_left"])), at + "stage_left()");
             Assert.That(arena.ZoneNext(), Is.EqualTo(Golden.Bits(row["zone_next"])), at + "zone_next()");
             Assert.That(arena.ZoneState, Is.EqualTo(Golden.S(row["state"])), at + "zone_state");
-            Assert.That(arena.ZoneWarning, Is.EqualTo(Golden.S(row["warning"])), at + "zone_warning (the 1 vs 1: none)");
+            Assert.That(Golden.S(row["warning"]), Is.Empty, at + "zone_warning: Godot's 1 vs 1 says nothing");
+            Assert.That(arena.ZoneWarning, Is.EqualTo(arena.Phase == ArenaPhase.Fight ? ArenaRules.ZoneWarning(arena.Elapsed, true) : ""), at + "ours for a few seconds");
             Same(arena.ZoneCenterGodot, Golden.G(row["center"]), at + "zone_center");
             Assert.That(arena.ZoneRadius, Is.EqualTo(Golden.Bits(row["radius"])), at + "zone_radius");
             CheckZoneWall(arena, row, at);
@@ -275,13 +281,93 @@ namespace WolfArena.Game.Tests
             Assert.That(view.ZoneNext(), Is.EqualTo((float)arena.ZoneNext()), at + "IArenaView.ZoneNext");
         }
 
-        // _update_zone_mesh: the wall scaled to the radius across, standing 6 m over the zone's centre
+        // _update_zone_mesh: the flood round the circle Godot's wall of light stood on (scaled to the radius across, 6 m over the zone's
+        // centre)
         static void CheckZoneWall(Arena arena, GDict row, string at)
         {
-            Transform wall = arena.ZoneWall.Root.transform;
             GVec3 scale = Golden.G(row["mesh_scale"]);
-            Assert.That(wall.localScale, Is.EqualTo(new Vector3(scale.x, scale.y, scale.z)), at + "the wall's scale");
-            Golden.Near(wall.position, Golden.U(row["mesh_position"]), 1e-5f, at + "the wall's place");
+            Assert.That(new Vector3(arena.ZoneWall.Radius, 1f, arena.ZoneWall.Radius), Is.EqualTo(new Vector3(scale.x, scale.y, scale.z)), at + "the circle's radius");
+            Golden.Near(arena.ZoneWall.Center + Vector3.up * 6f, Golden.U(row["mesh_position"]), 1e-5f, at + "the circle's middle");
+        }
+
+        /// The rule's line and the water's are one: whoever the rule hurts stands in the water, with a ring of foam round him, and
+        /// whoever is safe stands on dry ground.
+        [Test]
+        public void WhoIsOutsideTheZoneStandsInTheWater()
+        {
+            var arena = NewArena(new MapBuilder());
+            arena.PrepLeft = 0.5 * FighterMotion.Dt;
+            arena.Tick(FighterMotion.Dt);
+            Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Fight));
+            ZoneWall flood = arena.ZoneWall;
+            for (int i = 0; i < 6; i++)
+                flood.Frame(1f / 60f);
+            Assert.That(flood.AnyWater || flood.Water.Drawn, Is.False, "the first seconds: the hall is dry");
+            Vector3 man = arena.Player.Position;
+            foreach (float off in new[] { -0.05f, 0.05f })
+            {
+                // a circle whose edge runs 5 cm before or behind him
+                Vector3 middle = man + new Vector3(8f + off, 0f, 0f);
+                flood.Place(middle, 8f);
+                flood.Frame(1f / 60f);
+                flood.Frame(1f / 60f);
+                bool wet = off > 0f;
+                Assert.That(flood.Water.LevelAt(man) > 0f, Is.EqualTo(wet));
+                Assert.That(Shader.GetGlobalVectorArray(WaterSurface.SpotsId)[0].w > 0f, Is.EqualTo(wet), "the ring round " + (wet ? "who stands in it" : "nobody"));
+            }
+        }
+
+        /// Every step a fighter takes in the water splashes, in the same tick and as quiet; on dry ground, on a ramp or a box over the
+        /// water none does. And the horn sounds once, as the flood starts to come: also in the 1 vs 1, which says no word then.
+        [Test]
+        public void EveryStepInTheWaterSplashesAndTheHornSoundsOnce([Values(1, 2, 3, 4)] int seed)
+        {
+            var arena = NewArena(new MapBuilder());
+            arena.Bot.SeedRng((ulong)seed);
+            arena.Rng.Seed = (ulong)seed;                           // (where a bot goes next is drawn from the arena's luck
+            Pcg32.Global.Seed = (ulong)seed;                        // and, on the walkable ground, from the game's)
+            arena.PrepLeft = 0.5 * FighterMotion.Dt;
+            arena.Tick(FighterMotion.Dt);
+            ZoneWall flood = arena.ZoneWall;
+            int dry = 0, water = 0, over = 0, horns = 0;
+            void Run(Func<bool> on, double until, bool wet, bool hunt)
+            {
+                while (on() && arena.Elapsed < until)
+                {
+                    Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Fight), "the round goes on");
+                    arena.Player.SetHp(arena.Player.HpMax);                 // (whatever the bot hits)
+                    audio.Calls.Clear();
+                    arena.Tick(FighterMotion.Dt);
+                    if (hunt)
+                        arena.Bot.Tick();
+                    if (wet)
+                        flood.Place(new Vector3(60f, 0f, 0f), 1f);          // (the whole hall lies outside)
+                    flood.Frame((float)FighterMotion.Dt);
+                    float feet = arena.Bot.transform.position.y;
+                    bool swims = wet && feet < WaterSurface.LEVEL;
+                    // as the floor's step, WaterSounds.STEP_DB quieter
+                    var want = audio.Calls.Where(c => c.StartsWith("PlayAt footstep_", StringComparison.Ordinal))
+                        .Select(c => double.Parse(c.Substring(c.LastIndexOf(' ')), CultureInfo.InvariantCulture) + WaterSounds.STEP_DB).ToList();
+                    var got = audio.Calls.Where(c => c.StartsWith("PlayAt " + WaterSounds.DIR, StringComparison.Ordinal))
+                        .Select(c => double.Parse(c.Substring(c.LastIndexOf(' ')), CultureInfo.InvariantCulture)).ToList();
+                    Assert.That(got, swims ? Is.EqualTo(want) : Is.Empty, "at " + arena.Elapsed.ToString("0.00") + " s, the feet at " + feet.ToString("0.00") + " m");
+                    water += got.Count;
+                    if (wet)
+                        over += want.Count - got.Count;
+                    else
+                        dry += want.Count;
+                    horns += audio.Calls.Count(c => c == "Play " + WaterSounds.HORN + " -12");
+                }
+            }
+            // (where the bot runs is his own affair: until he has taken a few steps)
+            Run(() => dry < 4, 9.0, false, true);
+            Assert.That(dry, Is.EqualTo(4), "the bot runs");
+            Run(() => water < 6, 18.0, true, true);
+            TestContext.WriteLine("seed " + seed + ": " + water + " steps in the water, " + over + " on something over it, by " + arena.Elapsed.ToString("0.0") + " s");
+            Assert.That(water, Is.EqualTo(6), "through the water too");
+            Assert.That(horns, Is.Zero);
+            Run(() => true, RoundRules.STAGE1_S + 3.0, false, false);
+            Assert.That(horns, Is.EqualTo(1));
         }
 
         [Test]
@@ -296,10 +382,52 @@ namespace WolfArena.Game.Tests
             Assert.That(Arena.ZoneDps(500.0), Is.EqualTo(20.0));
             // the announced stage change (DUO / SQUAD): the last 10 s of stage 1 counted down in whole seconds
             Assert.That(Arena.ZoneWarningAt(10.0, false), Is.EqualTo(""), "10 s before: not yet");
-            Assert.That(Arena.ZoneWarningAt(10.001, false), Is.EqualTo("SAFE ZONE SHRINKS IN 10s"));
-            Assert.That(Arena.ZoneWarningAt(19.5, false), Is.EqualTo("SAFE ZONE SHRINKS IN 1s"));
-            Assert.That(Arena.ZoneWarningAt(20.0, false), Is.EqualTo(""), "stage 2");
-            Assert.That(Arena.ZoneWarningAt(15.0, true), Is.EqualTo(""), "the 1 vs 1 says nothing");
+            Assert.That(Arena.ZoneWarningAt(10.001, false), Is.EqualTo("FLOOD IN 10s"));
+            Assert.That(Arena.ZoneWarningAt(19.5, false), Is.EqualTo("FLOOD IN 1s"));
+            Assert.That(Arena.ZoneWarningAt(20.0, false), Is.EqualTo("WATER RISING"), "stage 2: in the same place, not across the middle");
+            Assert.That(Arena.ZoneWarningAt(22.0, false), Is.EqualTo(""));
+            Assert.That(Arena.ZoneWarningAt(15.0, true), Is.EqualTo(""), "the 1 vs 1 not yet");
+            Assert.That(Arena.ZoneWarningAt(15.001, true), Is.EqualTo("FLOOD IN 5s"));
+            Assert.That(Arena.ZoneWarningAt(20.0, true), Is.EqualTo("WATER RISING"));
+            Assert.That(Arena.ZoneWarningAt(22.0, true), Is.EqualTo(""));
+        }
+
+        /// The water and a med kit: none is begun in it, one going on ends in it, and on dry ground it is as before. Every tick says
+        /// who stands in it; the next round begins dry.
+        [Test]
+        public void NoMedKitInTheWater()
+        {
+            var arena = NewArena(new MapBuilder());
+            arena.PrepLeft = 0.5 * FighterMotion.Dt;
+            arena.Tick(FighterMotion.Dt);
+            Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Fight));
+            Player man = arena.Player;
+            man.EndlessHp = arena.Bot.EndlessHp = true;
+            while (arena.Elapsed < RoundRules.STAGE1_S - 1.5 * FighterMotion.Dt)
+                arena.Tick(FighterMotion.Dt);
+            Assert.That(man.InFlood, Is.False, "stage 1: the hall is dry");
+            man.EndlessHp = false;
+            man.TakeDamage(100.0, "body", null, man.transform.position, "fall");
+            Assert.That(man.StartHeal(), Is.True);
+            // stage 2 with a circle of half a metre in the middle of the hall: he stands far outside it
+            arena.ZoneStartRadius = 0.5;
+            while (arena.Elapsed < RoundRules.STAGE1_S)
+                arena.Tick(FighterMotion.Dt);
+            Assert.That(man.InFlood, Is.True);
+            Assert.That(man.Healing, Is.False, "the water stops it");
+            int kits = man.Medkits;
+            Assert.That(man.StartHeal(), Is.False, "and none is begun in it");
+            Assert.That(man.Healing, Is.False);
+            Assert.That(man.Medkits, Is.EqualTo(kits), "none used up");
+            // on dry ground again
+            arena.ZoneStartRadius = 60.0;
+            arena.Tick(FighterMotion.Dt);
+            Assert.That(man.InFlood, Is.False);
+            Assert.That(man.StartHeal(), Is.True);
+            man.CancelHeal();
+            man.InFlood = true;
+            man.ResetForRound(arena.Map.SpawnA, arena.Map.SpawnAYaw);
+            Assert.That(man.InFlood, Is.False, "the next round begins dry");
         }
 
         [Test]

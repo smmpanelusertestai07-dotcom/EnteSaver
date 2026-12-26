@@ -32,6 +32,9 @@ namespace WolfArena.Tour.Tests
         public double Sens = 100.0;
         public bool Assist;
         public double Strength = 0.9;
+        /// <summary>The game's own look instead of Godot's: how far a finger `d` screen heights off turns, (up or down, d).</summary>
+        public Func<bool, double, double> Axes;
+        public double Still;
 
         /// <summary>The target's feet (Godot space); no target when false.</summary>
         public bool HasTarget = true;
@@ -101,6 +104,12 @@ namespace WolfArena.Tour.Tests
         protected override double SensFire() => Sens;
 
         protected override double LookTravel(double d) => Travel(d);
+
+        protected override bool AxesAlone => Axes != null;
+
+        protected override double AxisTravel(bool upDown, double d) => Axes(upDown, d);
+
+        protected override double DragStart => Still;
 
         protected override string ScopeType() => Scope;
 

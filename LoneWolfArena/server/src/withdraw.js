@@ -60,7 +60,7 @@ import { istTime, randomHex, rupeesOf, statement } from './util.js';
 const UPI_RE = /^[a-zA-Z0-9._-]{2,64}@[a-zA-Z]{2,32}$/;
 const OP_RE = /^[A-Za-z0-9_-]{16,64}$/;
 const WID_RE = /^WD[0-9A-F]{16}$/;
-export const WITHDRAW_NOTE = 'Withdrawal request received. It is paid to your UPI ID after the owner checks it.';
+export const WITHDRAW_NOTE = 'Withdrawal request received. We check it and pay it to your UPI ID within 7 days.';
 
 const span = (ms) => (ms % DAY === 0 ? `${ms / DAY} day${ms === DAY ? '' : 's'}` : `${Math.round(ms / (60 * MINUTE))} hours`);
 

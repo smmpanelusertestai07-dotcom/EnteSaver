@@ -86,7 +86,8 @@ namespace WolfArena.Game
             motion.WantJump = false;
             throwing = false;
             if (weapons.Count > 0)
-                Weapon().CancelReload();
+                GiveUpReload();
+            Drawn?.StopReload();                // (his hands too: he lies there with nothing to load)
             if (world != null)
             {
                 FighterMotion.SetStance(ref motion, MotionStance.Prone, world, true, true);  // (down where it fits best, wherever it is)
@@ -117,6 +118,11 @@ namespace WolfArena.Game
             double dmg = GMath.Clampf(HitPoints(amount, zone), 0.0, KnockHp);
             KnockHp -= dmg;
             Stats.Taken += dmg;
+            if (attacker != null && attacker != this)
+            {
+                RoundTaken.TryGetValue(attacker, out double before);       // (the card of who finished him says it)
+                RoundTaken[attacker] = before + dmg;
+            }
             LastDamageTime = Now();
             damaged?.Invoke((float)dmg, fromPos, head, attacker as IFighterView);
             if (KnockHp <= 0.001)

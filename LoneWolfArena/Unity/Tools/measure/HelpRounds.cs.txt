@@ -1,0 +1,216 @@
+// Matches of bots in COACH SHED, in PlayMode in a scene of their own and in the engine's own frame loop: the
+// same matches in every run, however busy the machine is (each from its own seed, as BotCheckSceneTests has it).
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.AI;
+using UnityEngine.TestTools;
+using WolfArena.Core;
+using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Combat;
+using WolfArena.Core.Rules.Map;
+using WolfArena.Core.Rules.Motion;
+using WolfArena.Game;
+using WolfArena.Game.World;
+using Object = UnityEngine.Object;
+
+namespace WolfArena.App.Tests
+{
+    /// <summary>
+    /// PlayMode: rounds of 4 vs 4 on map 2, all of them bots but the player, who goes down as each fight starts. While a round
+    /// runs no bot is stuck: none tries to get on for four seconds without getting a metre further, none runs about the same
+    /// spot for ten with nobody in sight. The bots use the hall: its platform, its coaches and both sides of it. The rounds
+    /// end by themselves, and the last circle is one the bots reach.
+    /// </summary>
+    public class ZzHelpRounds
+    {
+        const double Dt = FighterMotion.Dt;
+        const int Rounds = 6;
+
+        GameObject root;
+        Camera camera;
+        Arena arena;
+        TickClock clock;
+        float captureBefore;
+        Func<double> clockBefore;
+        ulong seedBefore, stateBefore;
+
+        /// <summary>The machine's time as a machine that keeps up has it: a tick's time each tick (BotCheckSceneTests').</summary>
+        [DefaultExecutionOrder(-32000)]
+        sealed class TickClock : MonoBehaviour, IClock
+        {
+            public double Now = 1000.0;
+
+            public long TicksUs => (long)(Now * 1000000.0);
+            public long TicksMs => TicksUs / 1000;
+            public double UnixTime => 1780000000.0 + Now;
+            public long UnixMs => (long)(UnixTime * 1000.0);
+
+            void FixedUpdate()
+            {
+                Now += Dt / Time.timeScale;
+            }
+        }
+
+        static string N(double v, string format = "F1") => v.ToString(format, CultureInfo.InvariantCulture);
+
+        [UnitySetUp]
+        public IEnumerator MakeASceneOfItsOwn()
+        {
+            captureBefore = Time.captureDeltaTime;
+            clockBefore = FighterBase.Clock;
+            seedBefore = Pcg32.Global.Seed;
+            stateBefore = Pcg32.Global.State;
+            Services.Reset();
+            yield return OwnScene.Only("ZzHelpRounds");
+            NavMesh.RemoveAllNavMeshData();
+            root = new GameObject("ZzHelpRounds");
+            camera = new GameObject("ZzHelpRounds camera", typeof(Camera)).GetComponent<Camera>();
+            Time.timeScale = 0f;
+            clock = root.AddComponent<TickClock>();
+            FighterBase.Clock = () => clock.Now;
+            Services.Register<IClock>(clock);
+        }
+
+        [UnityTearDown]
+        public IEnumerator RemoveTheScene()
+        {
+            Time.timeScale = 1f;
+            Time.captureDeltaTime = captureBefore;
+            FighterBase.Clock = clockBefore;
+            Pcg32.Global.Seed = seedBefore;
+            Pcg32.Global.State = stateBefore;
+            Services.Reset();
+            RemoveTheArena();
+            Object.Destroy(root);
+            Object.Destroy(camera.gameObject);
+            yield return null;
+            NavMesh.RemoveAllNavMeshData();
+        }
+
+        void RemoveTheArena()
+        {
+            if (arena == null)
+                return;
+            if (arena.Map is IDisposable map)
+                map.Dispose();
+            Object.Destroy(arena.gameObject);
+            arena = null;
+        }
+
+        [UnityTest, Timeout(15 * 60 * 1000)]
+        public IEnumerator HowOftenAKnockedPlayerIsHelpedUp([Values(1, 2)] int map)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            int knocks = 0, up = 0, chosen = 0, rounds = 0;
+            var log = new System.Text.StringBuilder();
+            for (int round = 0; round < Rounds && watch.Elapsed.TotalSeconds < 260.0; round++)
+            {
+                yield return NewRound(900 + 10 * round, map);
+                rounds++;
+                double longest = arena.TimeLeft + 30.0;
+                Player p = arena.Player;
+                bool down = false;
+                double since = 0.0, helpAt = -1.0, reviveAt = -1.0;
+                FighterBase who = null;
+                string start = "";
+                for (int ticks = 0; arena.Phase == ArenaPhase.Fight && ticks < longest / Dt; ticks++)
+                {
+                    yield return new WaitForFixedUpdate();
+                    double t = ticks * Dt;
+                    if (!p.IsAlive)
+                    {
+                        if (down)
+                            log.Append("  round ").Append(round).Append(": down ").Append(N(since)).Append(" s, helper after ").Append(N(helpAt < 0 ? -1 : helpAt - since)).Append(", revive after ")
+                                .Append(N(reviveAt < 0 ? -1 : reviveAt - since)).Append(", FINISHED after ").Append(N(t - since)).Append(" by ").Append(p.LastHitCause).Append(start).Append('\n');
+                        break;
+                    }
+                    if (p.Knocked != down)
+                    {
+                        down = p.Knocked;
+                        if (down)
+                        {
+                            knocks++;
+                            since = t;
+                            helpAt = reviveAt = -1.0;
+                            who = null;
+                            start = " | " + string.Join(", ", arena.Members(p.Team).OfType<Bot>().Select(b => b.IsAlive ? (b.Knocked ? "down " : b.State + " ") + N(Vector3.Distance(b.transform.position, p.transform.position)) + " m seen " + N(FighterBase.Clock() - b.LastSeenTime) : "out"));
+                        }
+                        else
+                        {
+                            up++;
+                            log.Append("  round ").Append(round).Append(": down ").Append(N(since)).Append(" s, helper after ").Append(N(helpAt - since)).Append(", revive after ").Append(N(reviveAt - since)).Append(", UP after ").Append(N(t - since)).Append(start).Append('\n');
+                        }
+                    }
+                    if (down)
+                    {
+                        FighterBase h = arena.HelperOf(p);
+                        if (h != null && who == null)
+                        {
+                            chosen++;
+                            who = h;
+                            helpAt = t;
+                        }
+                        if (p.RevivedBy != null && reviveAt < 0.0)
+                            reviveAt = t;
+                        continue;
+                    }
+                    // he stays by the first of his mates that is up, as somebody who follows his team
+                    FighterBase mate = arena.Members(p.Team).OfType<Bot>().FirstOrDefault(b => b.IsAlive && !b.Knocked);
+                    if (mate == null)
+                        continue;
+                    Vector3 to = mate.transform.position - mate.transform.forward * 2.5f - p.transform.position;
+                    to.y = 0f;
+                    if (to.magnitude > 0.5f)
+                    {
+                        double yaw = Math.Atan2(-to.x, to.z);
+                        p.AimYaw = yaw;
+                        p.MoveDir = new Vector2(0f, 1f);
+                        p.SetSprint(to.magnitude > 3f);
+                    }
+                    else
+                        p.MoveDir = Vector2.zero;
+                }
+                Debug.Log("WolfArena test: help, map " + map + ", round " + round + " over after " + N(watch.Elapsed.TotalSeconds) + " s: knocks so far " + knocks + ", up again " + up);
+                RemoveTheArena();
+                yield return null;
+            }
+            Debug.Log("WolfArena test: HELP on map " + map + ", " + rounds + " rounds: " + knocks + " knocks, a helper for " + chosen + ", up again " + up + "\n" + log);
+            Assert.That(knocks, Is.GreaterThan(0));
+            Assert.That(up / (double)knocks, Is.GreaterThanOrEqualTo(0.25), log.ToString());
+        }
+
+        // a new arena with its fight on, every generator from its own seed, the player out
+        IEnumerator NewRound(int seed, int map)
+        {
+            Time.timeScale = 0f;                         // no tick until all is set
+            Pcg32.Global.Seed = (ulong)seed;
+            arena = Arena.CreateTeam(root.transform, GameMaps.Create(map == 1 ? Maps.CargoCage : Maps.CoachShed), camera, TeamRules.OfflineMatch(4, "training", 1, "ME", "default"));
+            foreach (CharacterModel model in arena.GetComponentsInChildren<CharacterModel>(true))
+                model.enabled = false;                   // (the drawn bodies hold still: they go by the machine's frames)
+            double waited = 0.0;
+            while (!arena.NavReady && waited < 30.0)
+            {
+                yield return null;
+                waited += Math.Min(Time.unscaledDeltaTime, 0.1f);
+            }
+            Assert.That(arena.NavReady, Is.True, "the map's navigation baked within 30 s");
+            Pcg32.Global.Seed = (ulong)seed;
+            arena.Rng.Seed = (ulong)(seed + 1);
+            for (int i = 0; i < arena.Fighters.Count; i++)
+                ((FighterBase)arena.Fighters[i]).SeedRng((ulong)(seed + 2 + i));
+            arena.SetRoundsToWin(1);
+            arena.PrepLeft = 0.5 * Dt;
+            Time.captureDeltaTime = (float)Dt;
+            Time.timeScale = 1f;
+            for (int i = 0; i < 30 && arena.Phase != ArenaPhase.Fight; i++)
+                yield return new WaitForFixedUpdate();
+            Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Fight), "the fight is on");
+            Time.timeScale = 4f;
+        }
+    }
+}

@@ -1,5 +1,6 @@
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Map;
 using WolfArena.Game;
 using WolfArena.Game.Online;
 using WolfArena.Game.World;
@@ -14,8 +15,8 @@ namespace WolfArena.App
     /// The TeamArenaNet scene's entry (online lane STEP 2; game.gd arena_scene opens scenes/team_arena_net.tscn for an
     /// online team_match, SceneFlow.GotoArena this scene): it builds the scene in code when the scene loads. The Unity
     /// port's online team match is played on the match server (design/MATCH_SERVER.txt), not phone to phone as
-    /// team_arena_net.gd played it over the Cloud relay: the world lane's CARGO CAGE (MapBuilder, the map every room of
-    /// protocol 1 plays), an OnlineMatch (Game/Online: the seat from wa-api through the game's ServerApi, then the match
+    /// team_arena_net.gd played it over the Cloud relay: the room's map (GameMaps: the seat's, as the lobby found it; another
+    /// one when the seat came later, or the room's WELCOME, says so: RoomsMap), an OnlineMatch (Game/Online: the seat from wa-api through the game's ServerApi, then the match
     /// on it, MatchSession's capsules) of the mode game.gd's team_match asks for (size 2 DUO, 4 SQUAD: OnlineMatch.ModeFor),
     /// the player's controls (OnlineControls, until the HUD's), and the player's own view (OnlineCamera: player.gd's
     /// camera on the own fighter as the phone predicts it, pulled in as the room's own is, so that a shot goes where the
@@ -42,7 +43,7 @@ namespace WolfArena.App
 
         Camera view;
         OnlineCamera eye;           // the player's own view
-        MapBuilder map;
+        IGameMap map;
         bool barriers = true;
         bool over;                  // the match is over: the scene goes back at backAt
         float backAt;
@@ -64,14 +65,11 @@ namespace WolfArena.App
             if (view == null)
                 view = new GameObject("Main Camera", typeof(Camera)) { tag = "MainCamera" }.GetComponent<Camera>();
             view.clearFlags = CameraClearFlags.Skybox;       // map_builder.gd _build_environment: the map's sky
-            map = new MapBuilder();
-            map.Build(transform);
-            map.SetBarriers(true);
             eye = gameObject.AddComponent<OnlineCamera>();
             eye.ViewCamera = view;
-            Physics.SyncTransforms();                        // (the map just built, for the view's sweeps)
-            eye.Show(GodotSpace.ToGodot(map.SpawnA), MatchStance.Stand, map.SpawnAYaw, 0.0, 0.0, 0.0, false, null, 0f);
-            eye.Cut();
+            Services.TryGet(out GameState game);
+            GDict teamMatch = game?.TeamMatch;
+            Stand(Maps.OfMatch(teamMatch));                  // (a search of this scene's own: the last match's, till its seat comes)
 
             if (!Services.TryGet(out ServerApi api) || !Services.TryGet(out INetFactory net))
             {
@@ -80,12 +78,10 @@ namespace WolfArena.App
             }
             if (api.Cloud == null)
                 NetHost.CloudService();                     // the Cloud signs ServerApi's calls (the lobby makes it too)
-            Services.TryGet(out GameState game);
             var go = new GameObject("Online match");
             go.transform.SetParent(transform, false);
             Match = go.AddComponent<OnlineMatch>();
             Match.Done += OnDone;
-            GDict teamMatch = game?.TeamMatch;
             if (OnlineMatch.ResumeAsked(teamMatch))
                 Resume(net, teamMatch);                             // the lobby's REJOINING MATCH...: never a new search
             else if (!Match.BeginSeated(Searches.TakeSeated(), net))     // matchmake: the seat the lobby's search found, if any
@@ -100,10 +96,10 @@ namespace WolfArena.App
         }
 
         // sp-net: the match a closed app was in, as the lobby found it again (NetarenaRejoin: the seated search and the saved
-        // seat, OnlineMatch.OpenResume): played (BeginResumed); without them (the scene opened again later: PLAY AGAIN
-        // never asks a rejoin) the rejoin is lost, CONNECTION LOST and a counted match LEFT (ResumeLost), as cloud.gd's
-        // rejoin ends when its session ends before its arena. game.gd's team_match keeps its mode, not the rejoin: the
-        // results' PLAY AGAIN searches anew.
+        // seat, OnlineMatch.OpenResume): played (BeginResumed); without them the rejoin is lost, CONNECTION LOST and a
+        // counted match LEFT (ResumeLost), as cloud.gd's rejoin ends when its session ends before its arena. Nothing is
+        // searched for here: the results' PLAY AGAIN goes to the lobby, whose search starts by itself (NetarenaAgain).
+        // game.gd's team_match keeps its mode, not the rejoin.
         void Resume(INetFactory net, GDict teamMatch)
         {
             MatchSearch seated = Searches.TakeSeated();
@@ -115,6 +111,32 @@ namespace WolfArena.App
                 Match.ResumeLost("rejoin_late", seat ?? MatchResume.Load(files));
             }
             teamMatch.Erase(OnlineMatch.RESUME_KEY);
+        }
+
+        // map `id` built under the scene, the view at its spawn A (the player's own from his first snapshot on)
+        void Stand(int id)
+        {
+            map = GameMaps.Create(id);
+            map.Build(transform);
+            map.SetBarriers(barriers);
+            Physics.SyncTransforms();                        // (the map just built, for the view's sweeps)
+            eye.Show(GodotSpace.ToGodot(map.SpawnA), MatchStance.Stand, map.SpawnAYaw, 0.0, 0.0, 0.0, false, null, 0f);
+            eye.Cut();
+        }
+
+        // The room's map, when the scene stands on another: the seat came after the scene and names it, or the WELCOME does
+        // (it has the last word). A map this game has not got changes nothing: the ask said which it has.
+        void RoomsMap(MatchClient client)
+        {
+            int id = client != null && client.View.HasWelcome ? client.View.Welcome.Map : Match.Search?.Seat?.Map ?? map.Data.Id;
+            if (id == map.Data.Id || !Maps.Has(id))
+                return;
+            IGameMap before = map;
+            before.Root.SetActive(false);                    // (its walls out of the view's way now: Dispose's end with the frame)
+            before.Dispose();
+            Stand(id);
+            if (arena != null)
+                arena.PlayOn(map);
         }
 
         void OnDone(OnlineMatch match)
@@ -131,6 +153,7 @@ namespace WolfArena.App
             if (Input.GetKeyDown(KeyCode.Escape))
                 NetarenaHooks.Back(Match, arena);       // arena.gd _notification: the pause menu (out before the match)
             MatchClient client = Match.Session.Client;
+            RoomsMap(client);
             bool prep = client != null && client.View.HasRound && client.View.Phase == MatchPhase.Prep;
             if (prep != barriers)
             {

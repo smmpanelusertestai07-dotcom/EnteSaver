@@ -17,6 +17,15 @@ namespace WolfArena.Game.Tests.World
 {
     public class MapLookTests
     {
+        IDisposable row;
+
+        /// The golden's own values (what the game ships with: MapStyleTests).
+        [SetUp]
+        public void SetUp() => row = GodotRow.Use();
+
+        [TearDown]
+        public void TearDown() => row.Dispose();
+
         static Dictionary<string, object> golden;
 
         static Dictionary<string, object> Golden => golden ?? (golden = LoadObject("World", "look_dump.json"));
@@ -97,6 +106,108 @@ namespace WolfArena.Game.Tests.World
         }
 
         // ---------------------------------------------------------------- what a pixel shows
+
+        /// LOW's short way through the tone (WorldLook.hlsl WorldOutputLow and its twin LowDisplay) shows what the long way
+        /// shows where the buffer clips at 1.0: every grey and a grid of colours, from black to over-bright, at most a byte
+        /// off and a quarter on average, the byte the sRGB target makes of its linear value. With the maps' own values: the short way
+        /// is fitted to them (their depth), not to the Godot game's.
+        [Test]
+        public void LowsShortWay_ShowsTheSame()
+        {
+            MapStyle.Current = MapStyle.Of(MapStyle.CARGO_CAGE);        // (TearDown puts back what was)
+            double worst = 0.0, sum = 0.0;
+            int n = 0;
+            string at = "";
+            void Compare(Vector3 light)
+            {
+                Vector3 want = MapLook.Post(Vector3.Min(MapLook.Encode(light), Vector3.one)), got = MapLook.LowDisplay(light);
+                for (int k = 0; k < 3; k++)
+                {
+                    double off = Math.Abs(255.0 * want[k] - 255.0 * Mathf.LinearToGammaSpace(MapLook.LowLinear(got[k])));
+                    n++;
+                    sum += off;
+                    if (off > worst)
+                        (worst, at) = (off, light.ToString("F4") + ": " + S(255.0 * want[k]) + " by the long way");
+                }
+            }
+            for (int i = 0; i <= 2000; i++)
+            {
+                float v = i / 2000f;
+                Compare(Vector3.one * (v * v));
+            }
+            for (int r = 0; r <= 16; r++)
+                for (int g = 0; g <= 16; g++)
+                    for (int b = 0; b <= 16; b++)
+                        Compare(new Vector3(r * r, g * g, b * b) / 230f);
+            Assert.That(worst, Is.LessThan(1.0), at);
+            Assert.That(sum / n, Is.LessThan(0.3), "on average");
+        }
+
+        /// A texture's colour as the shaders get its sRGB value back (WorldTexelSrgb): every byte within 0.7 of itself.
+        [Test]
+        public void ATexturesBytes_ComeBack()
+        {
+            for (int b = 0; b < 256; b++)
+                Assert.That(255.0 * MapLook.TexelSrgb(Mathf.GammaToLinearSpace(b / 255f)), Is.EqualTo((double)b).Within(0.7), "byte " + b);
+        }
+
+        /// The shader has the twin's numbers.
+        [Test]
+        public void TheShortWay_IsTheShadersToo()
+        {
+            string look = System.IO.File.ReadAllText("Assets/WolfArena/Shaders/WorldLook.hlsl");
+            foreach (string line in new[]
+            {
+                "half3 c = max(s * (half(4.76172) * s + half(0.22171)) - half(0.03578), half(0.0)) / (s * (half(3.82017) * s + half(0.80437)) + half(1.0));",
+                "c = saturate(c * saturation + (c.r + c.g + c.b) * ((half(1.0) - saturation) * half(0.333333)));",
+                "return c * (c * (c * (c * (c * half(0.39368) - half(0.90669)) + half(1.12663)) + half(0.3318)) + half(0.06304));",
+                "c = 1.06 * PositivePow(max(c, 0.0), _WorldTone.w);",
+                "return s * (s * (s * half(74.882) + half(20.5001)) - half(0.0527)) / (s * (s * half(84.3097) + half(9.7737)) + half(1.0));",
+            })
+                Assert.That(look, Does.Contain(line));
+        }
+
+        /// The floor lies at a slant wherever one looks, and the graphics levels without a slant filter (their
+        /// QualitySettings) read its picture a little finer than its far side asks for: at least half a mip level, and from three
+        /// metres on never finer than one pixel across it, which would flicker. The levels with the filter read it as it is.
+        [Test]
+        public void TheFloor_IsSharperWhereThereIsNoSlantFilter()
+        {
+            var settings = new UnityEditor.SerializedObject(UnityEditor.AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/QualitySettings.asset")[0]);
+            UnityEditor.SerializedProperty levels = settings.FindProperty("m_QualitySettings");
+            Assert.That(levels.arraySize, Is.EqualTo(MapLook.SLANT_MIP.Length));
+            int before = MapLook.Level;
+            var parent = new GameObject("MapLookTests");
+            var map = new MapBuilder();
+            try
+            {
+                map.Build(parent.transform);
+                for (int level = 0; level < levels.arraySize; level++)
+                {
+                    bool filter = levels.GetArrayElementAtIndex(level).FindPropertyRelative("anisotropicTextures").intValue != 0;
+                    map.ApplyQuality(level);
+                    float finer = Shader.GetGlobalFloat(MapLook.SlantMipId);
+                    Assert.That(finer, Is.EqualTo(MapLook.SLANT_MIP[level]));
+                    if (filter)
+                    {
+                        Assert.That(finer, Is.Zero, "level " + level + " has the filter");
+                        continue;
+                    }
+                    Assert.That(finer, Is.LessThanOrEqualTo(-0.5f), "level " + level);
+                    // the camera 2 m up; one pixel covers the slant's (distance / height) times more of the floor along the view than across it
+                    for (float d = 3f; d <= 30f; d += 0.5f)
+                        Assert.That(Mathf.Log(Mathf.Sqrt(d * d + 4f) / 2f, 2f) + finer, Is.GreaterThanOrEqualTo(0f), "level " + level + ", " + d + " m away");
+                }
+                foreach (string key in new[] { "floor", "crate", "wall_upper", "diamond" })
+                    Assert.That(map.Kit.Materials.Get(key).GetFloat("_Slanted"), Is.EqualTo(key == "floor" ? 1f : 0f), key);
+            }
+            finally
+            {
+                map.Dispose();
+                MapLook.SetLevel(before);
+                UnityEngine.Object.DestroyImmediate(parent);
+            }
+        }
 
         /// The grey and coloured patches of the golden (unshaded, 10 m away: no fog) under the game's environment: the
         /// frame's bytes for the scene colour v. Within 1 byte where no channel passes the glow's threshold; above it the

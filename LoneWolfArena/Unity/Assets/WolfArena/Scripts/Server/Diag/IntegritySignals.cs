@@ -1,14 +1,14 @@
 // Not in Godot (Tools/ported_from/unity_only.txt, the sp-secure lane): the phone's integrity signals, which a release
-// build sends with each match ticket ask (MatchSearch) for the server to weigh for that match. They never stop anything
-// on the phone: offline play is never refused for them, and the server alone decides what an online signal means
-// (needs_integrator: its rule; it keeps none of them).
-//   - THE SWITCH (IntegrityReport.SEND_SIGNALS, off until the owner approves the Privacy Notice's words for the report,
-//     IntegrityReport.NOTICE): while it is off no build probes the phone or sends anything, and the notice says nothing
-//     of it; once it is on, Login.PrivacySections' match server section carries NOTICE, so the notice says what a
-//     ticket ask carries exactly while it carries it;
+// build sends with each match ticket ask (MatchSearch) and with the call that makes or joins a paid room (ServerApi.Paid.cs)
+// for the server to weigh for that match. They never stop anything on the phone: offline play is never refused for them, and
+// the server alone decides what an online signal means (needs_integrator: its rule; it keeps none of them).
+//   - THE SWITCH (IntegrityReport.SEND_SIGNALS, off until the owner approves the Privacy Policy's words for the report,
+//     IntegrityReport.NOTICE): while it is off no build probes the phone or sends anything. A release goes out only while
+//     the switch and the PRIVACY POLICY agree (Login.ReleaseFault), so it says what these calls carry exactly while they
+//     carry it;
 //   - only a release build (the release package, or a test APK built with WA_HARDEN=1) probes and sends; the Editor,
 //     the tests and every test build send nothing. The hello (the login) never carries the report: what it is for is
-//     a match, so only the ask for one does;
+//     a match, so only the calls for one do;
 //   - the signals: the signing certificate (Guard's state: ok, mismatch, unknown), a Java debugger attached, a tracer
 //     on the process (/proc/self/status TracerPid: a native debugger or a hook that attached), an su binary or
 //     Magisk's files, a ROM signed with the public test keys (Build.TAGS), a hook framework's library in the process
@@ -159,29 +159,24 @@ namespace WolfArena.Server
         }
     }
 
-    /// <summary>The report this run sends with each match ticket ask (MatchSearch's "integrity"), its switch and the
-    /// Privacy Notice's words for it: see the file's head.</summary>
+    /// <summary>The report this run sends with the calls for a match (AddTo: "integrity"), its switch and the Privacy Policy's
+    /// words for it: see the file's head.</summary>
     public static class IntegrityReport
     {
-        /// <summary>THE SWITCH: a release build probes its phone and sends the report with each match ticket ask. Off in
-        /// every build until the owner approves the Privacy Notice's words for it (NOTICE, which the notice shows exactly
-        /// while this is on): the release that turns it on changes this line, nothing else does.</summary>
+        /// <summary>THE SWITCH: a release build probes its phone and sends the report with each match ticket ask and each paid
+        /// room it makes or joins. Off in every build until the owner approves the Privacy Policy's words for it (NOTICE; a release
+        /// is refused while the two do not agree): the release that turns it on changes this line, nothing else does.</summary>
         public const bool SEND_SIGNALS = false;
 
         /// <summary>The switch for this run only (tests).</summary>
         public static bool SendAsked;
 
         /// <summary>
-        /// The Privacy Notice's words for the report, in the match server's section after what a ticket ask sends
-        /// (Login.PrivacySections, through NoticeWords): one phrase for each signal the report carries
-        /// (IntegritySignalsTests holds them together), and what the server does with them (needs_integrator: it keeps
-        /// none). A DRAFT FOR OWNER APPROVAL with the rest of the notice.
+        /// The PRIVACY POLICY's two sentences about the report, word for word (LoneWolfArena/legal/privacy_en.txt, MATCHES;
+        /// LegalTextsTests): the server keeps none of it. While this switch is off a release does not go out with them, and
+        /// while it is on none goes out without them (Login.ReleaseFault).
         /// </summary>
-        public const string NOTICE = "A release build of the game also adds a few checks of the phone and the app to "
-            + "each of these asks: whether the app is signed with the game's own certificate, whether a debugger or another "
-            + "program is attached to the game, whether the phone is rooted or runs a test build of Android, and whether a "
-            + "known cheating tool is loaded into the game. They say nothing about you or your files, and the server uses "
-            + "them only for that match: it does not keep them.";
+        public const string NOTICE = "Against cheating, the game tells us whether it or your phone was changed. We keep none of this.";
 
         static volatile string probed = "";
 
@@ -191,9 +186,6 @@ namespace WolfArena.Server
             bool on = SEND_SIGNALS;   // (a local: the const alone would make the rest unreachable code)
             return on || SendAsked;
         }
-
-        /// <summary>The notice's words for the report while this run would send it (a space, then NOTICE), else "".</summary>
-        public static string NoticeWords() => SendingOn() ? " " + NOTICE : "";
 
         /// <summary>
         /// The start's probe (App's IntegrityStart, once): the phone's signals for the report, only in a release build
@@ -209,8 +201,19 @@ namespace WolfArena.Server
         /// <summary>The phone's signals (ProbeAtStart): IntegritySignals.Probe's report; "" for none.</summary>
         public static void SetProbed(string signals) => probed = signals ?? "";
 
-        /// <summary>A ticket ask's "integrity": "" when this run sends none (sending off, or nothing probed: then the ask
-        /// carries none), else the version, the certificate's word as Guard knows it now, and the signals
+        /// <summary>A call for a match with the report in it: `body` with "integrity" (Text), or as it is while this run sends
+        /// none. The one place that puts it into a body: a match ticket's ask (MatchSearch), a paid room's create and join
+        /// (ServerApi.CreateChallenge, JoinChallenge).</summary>
+        public static GDict AddTo(GDict body)
+        {
+            string report = Text();
+            if (report != "")
+                body["integrity"] = report;
+            return body;
+        }
+
+        /// <summary>The report as a call carries it (AddTo): "" when this run sends none (sending off, or nothing probed: then the
+        /// call carries none), else the version, the certificate's word as Guard knows it now, and the signals
         /// ("v1 sig=ok dbg=0 trace=0 su=0 tk=0 hook=0").</summary>
         public static string Text()
         {

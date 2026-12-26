@@ -30,6 +30,7 @@ Shader "WolfArena/World Container"
         _Rib ("Rib shading", Range(0, 1)) = 0
         _OpenInside ("Darker inside (walk-through container)", Float) = 0
         _SunLit ("Lit by the sun and the fill light", Float) = 1
+        _FillLit ("Lit by the fill light (WorldMap)", Float) = 1
     }
 
     SubShader
@@ -51,6 +52,7 @@ Shader "WolfArena/World Container"
             half _Rib;
             half _OpenInside;
             half _SunLit;
+            half _FillLit;
         CBUFFER_END
 
         TEXTURE2D(_BaseMap);
@@ -71,8 +73,8 @@ Shader "WolfArena/World Container"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
-            // the lobby stage's light (WorldStage.hlsl), on while its look draws (StageLight)
-            #pragma multi_compile_fragment _ _WORLD_STAGE
+            // whose light, as the map's (WorldMap.shader)
+            #pragma multi_compile _ _WORLD_STAGE _WORLD_LOW _WORLD_MEDIUM _WORLD_HIGH
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Assets/WolfArena/Shaders/WorldLighting.hlsl"
 
@@ -93,8 +95,9 @@ Shader "WolfArena/World Container"
                 float3 positionWS : TEXCOORD1;
                 half3 normalWS : TEXCOORD2;
                 float3 propPosition : TEXCOORD3;
-                float3 propNormal : TEXCOORD4;
+                half3 propNormal : TEXCOORD4;
                 half4 color : TEXCOORD5;
+                WORLD_SHORT_PLACES(6, 7, 8, 9)
             };
 
             Varyings Vert(Attributes input)
@@ -107,42 +110,63 @@ Shader "WolfArena/World Container"
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 output.propPosition = input.propPosition;
-                output.propNormal = input.propNormal;
-                output.color = input.color;
+                output.propNormal = (half3)input.propNormal;
+                output.color = _InstanceColors > 0.5h ? half4(_Tint.rgb * input.color.rgb, 1.0h) : half4(_Tint.rgb, 1.0h);
+                WORLD_SHORT_PLACES_OUT(output)
                 return output;
             }
 
-            // _container_material's fragment(), in sRGB values: the paint and its shade
+            // _container_material's fragment(), in sRGB values: the paint (its tint and the container's own colour come from the vertex
+            // program) and its shade
             half3 PaintSrgb(Varyings input)
             {
-                float3 base = LinearToSRGB(SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv).rgb) * _Tint.rgb;
-                if (_InstanceColors > 0.5h)
-                    base *= input.color.rgb;
-                float3 n = normalize(input.propNormal);
-                float2 h = normalize(n.xz + float2(0.0001, 0.0));
-                float slope = abs(n.y) > 0.7 ? length(n.xz) * 1.6 : min(abs(h.x), abs(h.y));
-                float shade = 1.0 - _Rib * smoothstep(0.03, 0.3, slope);
-                if (_OpenInside > 0.5h)
+                half3 base = WorldTexelSrgb(SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv).rgb) * input.color.rgb;
+                half3 n = input.propNormal;
+                half shade = 1.0;
+                UNITY_BRANCH
+                if (_Rib > 0.0)
                 {
-                    float3 p = input.propPosition;
-                    float walls = step(0.4, -sign(p.z) * n.z) * step(abs(p.z), 1.2);
-                    float ceilIn = step(0.4, -n.y) * step(1.0, p.y) * step(p.y, 2.53);
-                    float floorIn = step(0.4, n.y) * step(p.y, 0.3) * step(abs(p.z), 1.2);
+                    // Godot: n = normalize(n); h = normalize(n.xz); slope = abs(n.y) > 0.7 ? length(n.xz) * 1.6 : min(abs(h.x), abs(h.y)),
+                    // and smoothstep(0.03, 0.3, slope) of the rib shade: here with one root, of the slope's square over / under
+                    half all = dot(n, n), flat = dot(n.xz, n.xz), least = min(abs(n.x), abs(n.z));
+                    bool top = n.y * n.y > half(0.49) * all;
+                    half over = top ? half(2.56) * flat : least * least, under = top ? all : flat;
+                    half slope = over * rsqrt(max(over * under, half(0.0001)));
+                    half t = saturate(slope * half(3.7037) - half(0.111111));
+                    shade = half(1.0) - _Rib * (t * t * (half(3.0) - half(2.0) * t));
+                }
+                UNITY_BRANCH
+                if (_OpenInside > 0.5)
+                {
+                    // (in full numbers, as Godot's: Unity's shader compiler fails on step() of half ones)
+                    float3 p = input.propPosition, side = normalize((float3)n);
+                    float walls = step(0.4, -sign(p.z) * side.z) * step(abs(p.z), 1.2);
+                    // (behind the wall's outer side alone, not as Godot's: its top rail's under-edge was black too, teeth along the roof)
+                    float ceilIn = step(0.4, -side.y) * step(1.0, p.y) * step(p.y, 2.53) * step(abs(p.z), 1.167);
+                    float floorIn = step(0.4, side.y) * step(p.y, 0.3) * step(abs(p.z), 1.2);
                     float deep = smoothstep(0.1, 1.9, 3.03 - abs(p.x));
                     float up = smoothstep(0.4, 2.45, p.y);
-                    shade *= 1.0 - max(walls, ceilIn) * (0.16 + 0.34 * deep) * (0.8 + 0.2 * up) - floorIn * 0.3 * deep;
+                    shade *= (half)(1.0 - max(walls, ceilIn) * (0.16 + 0.34 * deep) * (0.8 + 0.2 * up) - floorIn * 0.3 * deep);
                 }
-                return (half3)(base * shade);
+                return base * shade;
             }
 
             half4 Frag(Varyings input) : SV_Target
             {
                 // Godot's renderer makes ALBEDO linear after the shader code, with its srgb_to_linear (the cubic)
                 half3 albedo = WorldSrgbToLinear(PaintSrgb(input));
+                WORLD_SHORT_PLACES_IN(input, 1.0, 1.0)
+#if defined(WORLD_SHORT)
+                WorldFillLit = _FillLit;
+#endif
                 half3 sunLight;
                 half3 color = WorldLit(albedo, 1.0h, _Metallic, _Specular, _Roughness, normalize(input.normalWS),
                     input.positionWS, 1.0h, _SunLit, sunLight);
+#if defined(WORLD_SHORT)
+                return half4(WorldShortOut(color, sunLight, WorldHaze), 1.0h);
+#else
                 return half4(WorldOutputLit(color, sunLight, input.positionWS), 1.0h);
+#endif
             }
             ENDHLSL
         }

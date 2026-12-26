@@ -24,7 +24,7 @@ namespace WolfArena.UI.Hud
             WeaponId, Stance, Sprinting, Ads, IsScoped, ScopeType, Healing, HealProgress, Medkits, Shields, Grenades,
             ReadyItem, CrosshairOnTarget, CurrentSpread, Firing, HoldFire, Camera, KitSize, AmmoOf, ReserveOf,
             AwaitingPick, HpMax, HealLeft, HeadPosition, ChestPosition, SpectatingNow, KitAtDeath, LastShotTime, CanSee,
-            GrenadeArc, ArcNormal, AimYaw,
+            GrenadeArc, ArcNormal, AimYaw, PutAwayItem, CrosshairBlocked, CrosshairBlockedAt,
         }
 
         /// Fighter.Stance
@@ -39,7 +39,8 @@ namespace WolfArena.UI.Hud
 
         readonly IPlayerControls p;
         readonly IKitView kit;
-        readonly IHudFighterView body;
+        // (asked for each time: online the room gives the player his body after the HUD is bound, and a new one after a comeback)
+        IHudFighterView body => p as IHudFighterView ?? SafeFighter(p) as IHudFighterView;
         readonly IHudPlayerView view;
         readonly Player concrete;
         ulong missing;
@@ -48,7 +49,6 @@ namespace WolfArena.UI.Hud
         {
             p = controls ?? throw new ArgumentNullException(nameof(controls));
             kit = controls as IKitView;
-            body = controls as IHudFighterView ?? SafeFighter(controls) as IHudFighterView;
             view = controls as IHudPlayerView;
             concrete = controls as Player;
         }
@@ -201,6 +201,7 @@ namespace WolfArena.UI.Hud
         public void UseMedkit() => Call(M.UseMedkit, c => c.UseMedkit());
         public void UseShield() => Call(M.UseShield, c => c.UseShield());
         public void UseGrenade() => Call(M.UseGrenade, c => c.UseGrenade());
+        public void PutAwayItem() => Call(M.PutAwayItem, c => c.PutAwayItem());
         public void StartFreeLook() => Call(M.StartFreeLook, c => c.StartFreeLook());
 
         public void AddFreeLook(Vector2 relPx)
@@ -237,10 +238,14 @@ namespace WolfArena.UI.Hud
         public bool Healing => Read(M.Healing, c => c.Healing, false);
         public float HealProgress() => Read(M.HealProgress, c => c.HealProgress(), 0f);
         public int Medkits => Read(M.Medkits, c => c.Medkits, 0);
+        /// He stands in the water: no med kit is begun there.
+        public bool InFlood => view != null && view.InFlood;
         public int Shields => Read(M.Shields, c => c.Shields, 0);
         public int Grenades => Read(M.Grenades, c => c.Grenades, 0);
         public string ReadyItem => Read(M.ReadyItem, c => c.ReadyItem, "") ?? "";
         public bool CrosshairOnTarget => Read(M.CrosshairOnTarget, c => c.CrosshairOnTarget, false);
+        public bool CrosshairBlocked => Read(M.CrosshairBlocked, c => c.CrosshairBlocked, false);
+        public Vector3 CrosshairBlockedAt => Read(M.CrosshairBlockedAt, c => c.CrosshairBlockedAt, Vector3.zero);
         public float CurrentSpread() => Read(M.CurrentSpread, c => c.CurrentSpread(), 0f);
         public bool Firing => Read(M.Firing, c => c.Firing, false);
         public bool HoldFire => Read(M.HoldFire, c => c.HoldFire, false);
@@ -342,6 +347,10 @@ namespace WolfArena.UI.Hud
 
         /// hp_max (Fighter.MAX_HP while the player does not tell).
         public float HpMax => body != null ? ReadOf(M.HpMax, body, b => b.HpMax, MAX_HP) : MAX_HP;
+
+        /// His feet are off the floor, and how fast he goes up (m/s): a jump, a step off an edge.
+        public bool InAir => body?.InAir ?? false;
+        public float Rise => body?.Velocity.y ?? 0f;
 
         /// heal_left (0 while the player does not tell).
         public float HealLeft => body != null ? ReadOf(M.HealLeft, body, b => b.HealLeft, 0f) : 0f;
@@ -458,21 +467,10 @@ namespace WolfArena.UI.Hud
         /// fighter.gd can_draw(index): in the kit, and before the pick only the fists.
         public bool CanDraw(int index) => index >= 0 && index < KitSize && (!AwaitingPick || index == HudKit.FISTS);
 
-        /// fighter.gd next_weapon(): what SWITCH draws next (HudKit.CYCLE: gun -> sidearm -> fists -> gun), past what
-        /// cannot be drawn now.
-        public int NextWeapon()
-        {
-            int current = Current;
-            int n = HudKit.CYCLE.Length;
-            int at = Array.IndexOf(HudKit.CYCLE, current);
-            for (int k = 1; k <= n; k++)
-            {
-                int i = HudKit.CYCLE[(at + k) % n];
-                if (CanDraw(i))
-                    return i;
-            }
-            return current;
-        }
+        /// What SWITCH draws next, the fighter's own rule (FighterBase.NextOf): the two guns change places.
+        public int NextWeapon() => FighterBase.NextOf(Current, Loaded(HudKit.GUN), Loaded(HudKit.SIDE));
+
+        bool Loaded(int index) => CanDraw(index) && AmmoOf(index) + ReserveOf(index) > 0;
     }
 }
 

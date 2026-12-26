@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   Match, ticksOf, cooldownLeft, legalPick, pickMask, matchOverAfter, sanitizeRules, ruleFlags,
-  STATUS, DRAW, DOWN_FLAG, RESULT_REASON,
+  STATUS, DRAW, DOWN_FLAG, RESULT_REASON, PICK_SEEN_S, MAPS, zoneStartFor,
 } from '../src/core/rules.js';
 import * as C from '../src/core/combat.js';
 import { PHASE, MODE, EV, BTN, NONE } from '../src/core/codec.js';
@@ -81,7 +81,7 @@ test('a 1 v 1: the pick, the prep, the fight, the round to the one standing, fir
   assert.ok(m.fighters.every((f) => f.holdFire && !f.frozen), 'the prep: move, no fire');
   assert.ok(m.barriers);
   until(m, PHASE.FIGHT);
-  assert.equal(m.tick, ticksOf(ARENA.PREP_TIME));
+  assert.equal(m.tick, ticksOf(PICK_SEEN_S + ARENA.PREP_SHORT), 'picked at once: nobody waits out the pick');
   assert.ok(!m.barriers);
   assert.ok(m.fighters.every((f) => !f.holdFire && !f.frozen));
   assert.equal(m.phaseEnd - m.phaseStart, ticksOf(ROUND.STAGE1_S + ROUND.STAGE2_S));
@@ -160,6 +160,24 @@ test('both down within DEATH_SETTLE_S: a draw; later, the first one down loses',
   assert.ok(m.fighters[1].alive, 'nothing hurts once the round is decided');
 });
 
+test('who was put out in the air begins the next round on his spawn with all his HP', () => {
+  const m = makeMatch(MODE.SOLO, 1);
+  m.begin(0);
+  until(m, PHASE.FIGHT);
+  const f = m.fighters[0], b = f.m.body;
+  b.place(b.x, b.y + 6, b.z);
+  run(m, 3);
+  assert.ok(!b.floor && f.alive, 'he falls');
+  kill(m, 0, 1);
+  until(m, PHASE.PREP);
+  run(m, 30);
+  assert.ok(b.floor, 'he stands on his spawn');
+  assert.deepEqual(m.fighters.map((o) => o.hp), [m.rules.hp, m.rules.hp]);
+  b.place(b.x + 3, b.y + 6, b.z);          // (a fall of the new round counts as ever)
+  run(m, ticksOf(2));
+  assert.ok(b.floor && f.hp < m.rules.hp, `${f.hp} HP after a fall of 6 m`);
+});
+
 test('time up: the higher HP wins; under 0.5 apart, a draw', () => {
   const m = makeMatch(MODE.SOLO, 1, { zone: false });
   m.begin(0);
@@ -181,6 +199,7 @@ test('the zone: closes in stage 2; outside it takes 5 HP a second, 10 after 10 s
   m.begin(0);
   until(m, PHASE.FIGHT);
   const f = m.fighters[0];
+  for (const o of m.fighters) o.hp = 1000;      // (both stay up in the water till then)
   run(m, ticksOf(ROUND.STAGE1_S) - 1);
   assert.equal(m.zoneR, m.zoneStartR, 'stage 1: the whole hall');
   run(m, ticksOf(ROUND.STAGE2_S / 2));
@@ -201,6 +220,52 @@ test('the zone: closes in stage 2; outside it takes 5 HP a second, 10 after 10 s
   assert.ok(told.every((e) => e.damage >= 5 - 5 / 60 - 1e-9), 'each tells a whole second');
   const toldSum = told.reduce((a, e) => a + e.damage, 0);
   assert.ok(Math.abs(toldSum + f.zoneHurt - (1000 - f.hp)) < 1e-6, 'told + not yet told = lost');
+});
+
+test('the zone starts just beyond the farthest floor: it is in the hall a few seconds after stage 2 begins', () => {
+  // each map's farthest floor from its middle (m), and how long after the horn it is outside, in a 1 v 1 and in teams
+  for (const [map, farthest] of [[1, Math.hypot(27, 3)], [2, Math.hypot(27, 14)]]) {
+    const start = zoneStartFor(MAPS[map]);
+    assert.ok(Math.abs(start - (farthest + 1.8)) < 1e-6, `map ${map}: ${start}`);
+    assert.ok(start < MAPS[map].zone_start_radius);
+    assert.ok(Math.hypot(MAPS[map].constants.HX, MAPS[map].constants.HZ) < start, 'the whole hall is inside in stage 1');
+    for (const [stage2, first] of [[ROUND.STAGE2_S, 6], [120, 8]]) {
+      const wetAt = stage2 * 1.8 / (start - ROUND.ZONE_FINAL_R);
+      assert.ok(wetAt > 4 && wetAt < first, `map ${map}, ${stage2} s: ${wetAt} s after the horn`);
+    }
+  }
+  // the tests' own maps: their number where the floor is farther
+  assert.equal(zoneStartFor({ constants: { HX: 90, HZ: 90 }, spawn_a: [0, 0, 0], zone_start_radius: 100 }), 100);
+  assert.equal(zoneStartFor({ constants: { HX: 200, HZ: 200 }, zone_start_radius: 600 }), 600, 'a map without start rooms: its own');
+  // a match starts with it, and tells it to the phones in ROUND
+  const m = makeMatch(MODE.SOLO, 1);
+  assert.equal(m.zoneStartR, zoneStartFor(m.map));
+});
+
+test('no med kit in the water: none is begun there, and the water stops the one going on', () => {
+  const m = makeMatch(MODE.SOLO, 1);
+  m.begin(0);
+  until(m, PHASE.FIGHT);
+  const f = m.fighters[0];
+  f.hp = 100;
+  assert.ok(C.useMedkit(f), 'on dry ground');
+  run(m, 80);
+  assert.ok(f.healing && f.medkits === FIGHTER.START_MEDKITS - 1 && f.hp > 100);
+  m.zoneStartR = 0.5; m.zoneFrom.x = 500; m.zoneTo.x = 500;         // (the circle far away: he stands in the water)
+  run(m, 1);
+  assert.ok(f.inFlood && !f.healing, 'the water stops it');
+  const left = f.medkits;
+  assert.ok(!C.useMedkit(f) && !f.healing);
+  assert.equal(f.medkits, left, 'and none is used up');
+  m.zoneStartR = 47; m.zoneFrom.x = 0; m.zoneTo.x = 0;
+  run(m, 1);
+  assert.ok(!f.inFlood && C.useMedkit(f) && f.healing, 'on dry ground again');
+  // the next round begins dry
+  f.inFlood = true;
+  kill(m, 0, 1);
+  until(m, PHASE.BREAK);
+  until(m, PHASE.PREP);
+  assert.ok(!f.inFlood);
 });
 
 test('a custom room: HP, speed, jump, ONE GUN, no throwables, endless ammo, no zone', () => {
@@ -300,6 +365,71 @@ test('a revive stops when the reviver moves, fires or walks off', () => {
   enemy.m.body.place(f1.m.body.x - 1, f1.m.body.y, f1.m.body.z);
   run(m, 3, (s) => (s === 0 ? { ...idle(m, 0), buttons: BTN.REVIVE } : null));
   assert.equal(enemy.reviving, -1, 'never an enemy');
+});
+
+test('1 v 1: the prep goes on once the picker has a gun, never later than it would have ended', () => {
+  const full = ticksOf(ARENA.PREP_TIME), seen = ticksOf(PICK_SEEN_S + ARENA.PREP_SHORT);
+  assert.ok(PICK_SEEN_S >= 0.6, 'the choice is seen, and a slow phone has it, before PREPARE counts');
+  const at = (tick) => {
+    const m = makeMatch(MODE.SOLO, 1);
+    m.begin(0);
+    m.roundChanged = false;
+    if (tick >= 0) {
+      run(m, tick);
+      assert.equal(m.phaseEnd, full, 'till then the whole time to pick in');
+      assert.equal(m.pick(1, gun('sg')), 3, 'not the picker: it moves nothing');
+      assert.deepEqual([m.phaseEnd, m.roundChanged], [full, false]);
+      assert.equal(m.pick(0, gun('sg')), 0);
+      assert.equal(m.roundChanged, true, 'both phones are told');
+    }
+    const end = m.phaseEnd;
+    until(m, PHASE.FIGHT);
+    assert.equal(m.tick, end);
+    return end;
+  };
+  assert.equal(at(0), seen);
+  assert.equal(at(120), 120 + seen);
+  assert.equal(at(full - seen), full, 'just in time');
+  assert.equal(at(full - 60), full, 'a late pick makes nothing longer');
+  assert.equal(at(-1), full, 'who is away holds the other as long as ever');
+});
+
+test('a team match: the prep goes on once everyone has picked; who is away holds the others as long as ever', () => {
+  const full = ticksOf(TEAM.TEAM_PREP_S), seen = ticksOf(PICK_SEEN_S + ARENA.PREP_SHORT);
+  const m = makeMatch(MODE.DUO, 2);
+  m.begin(0);
+  run(m, 60);
+  for (const slot of [2, 0, 3]) assert.equal(m.pick(slot, gun('ak')), 0);
+  assert.equal(m.phaseEnd, full, 'one is still choosing');
+  run(m, 30);
+  assert.equal(m.pick(0, gun('sg')), 0, 'another gun meanwhile');
+  assert.equal(m.phaseEnd, full);
+  m.roundChanged = false;
+  assert.equal(m.pick(1, gun('smg')), 0);
+  assert.deepEqual([m.phaseEnd, m.roundChanged], [90 + seen, true], 'the last one');
+  run(m, 30);
+  m.roundChanged = false;
+  assert.equal(m.pick(1, gun('sniper')), 0, 'a change of mind');
+  assert.deepEqual([m.phaseEnd, m.roundChanged, m.fighters[1].gunId], [90 + seen, false, gun('sniper')], 'gives the gun and moves nothing');
+  until(m, PHASE.FIGHT);
+  assert.equal(m.tick, 90 + seen);
+  // the next round asks everyone again
+  for (const s of [1, 3]) kill(m, s, 0);
+  until(m, PHASE.PREP);
+  const from = m.tick;
+  assert.equal(m.phaseEnd, from + full);
+  for (const slot of [0, 1, 2]) m.pick(slot, gun('ak'));
+  assert.equal(m.phaseEnd, from + full);
+  run(m, 45);
+  m.leave(3);
+  assert.equal(m.phaseEnd, from + 45 + seen, 'the one the others waited for is gone');
+  // nobody picks where the guns are given
+  const one = makeMatch(MODE.DUO, 2, { gun: 'fixed', gun_id: 'sg' });
+  one.begin(0);
+  assert.deepEqual([0, 1, 2, 3].map((slot) => one.pick(slot, gun('ak'))), [3, 3, 3, 3]);
+  assert.equal(one.phaseEnd, full);
+  one.leave(3);
+  assert.equal(one.phaseEnd, full);
 });
 
 test('a 4 v 4 to the end: first to 4; time-up by the HP standing', () => {
@@ -427,23 +557,29 @@ test('a fighter\'s tick: the stick moves it, FIRE fires only in the fight, hand 
   run(m, 2, (slot) => (slot === 0 ? { ...idle(m, 0), buttons: BTN.FIRE } : null));
   assert.equal(eventsOf(m, EV.SHOT).length, 2);
   assert.equal(f.weapon().ammo, 28);
-  // a held FIRE fires at the gun's interval only (AR: 0.1 s), whatever the phone sends
+  // a held FIRE fires at the gun's interval only (AR: 0.166 s), whatever the phone sends
   const first = eventsOf(m, EV.SHOT).length;
   run(m, 60, (slot) => (slot === 0 ? { ...idle(m, 0), buttons: BTN.FIRE } : null));
   const shots = eventsOf(m, EV.SHOT).length - first;
-  assert.ok(shots >= 8 && shots <= 10, `${shots} shots in a second`);
+  assert.ok(shots >= 5 && shots <= 7, `${shots} shots in a second`);
   // the hand: acted on when it changes
   run(m, 1, (slot) => (slot === 0 ? { ...idle(m, 0), hand: C.SIDE } : null));
   assert.equal(f.current, C.SIDE);
   run(m, 1, (slot) => (slot === 0 ? { ...idle(m, 0), hand: C.SIDE } : null));
   assert.equal(f.current, C.SIDE);
-  // the stance: crouch on the change, then the lock holds fire
-  run(m, 1, (slot) => (slot === 0 ? { ...idle(m, 0), stance: 1 } : null));
+  // the stance: crouch on the change, and he shoots on; lying down the lock holds fire
+  run(m, 60, (slot) => (slot === 0 ? { ...idle(m, 0) } : null));
+  let before = eventsOf(m, EV.SHOT).length;
+  run(m, 1, (slot) => (slot === 0 ? { ...idle(m, 0), stance: 1, buttons: BTN.FIRE } : null));
   assert.equal(f.m.stance, 1);
+  assert.equal(eventsOf(m, EV.SHOT).length, before + 1, 'a crouch holds no shot back');
+  run(m, 60, (slot) => (slot === 0 ? { ...idle(m, 0), stance: 1 } : null));
+  run(m, 1, (slot) => (slot === 0 ? { ...idle(m, 0), stance: 2 } : null));
+  assert.equal(f.m.stance, 2);
   assert.ok(f.m.stanceLock > 0);
-  const before = eventsOf(m, EV.SHOT).length;
-  run(m, 3, (slot) => (slot === 0 ? { ...idle(m, 0), stance: 1, buttons: BTN.FIRE } : null));
-  assert.equal(eventsOf(m, EV.SHOT).length, before, 'the stance change holds fire');
+  before = eventsOf(m, EV.SHOT).length;
+  run(m, 3, (slot) => (slot === 0 ? { ...idle(m, 0), stance: 2, buttons: BTN.FIRE } : null));
+  assert.equal(eventsOf(m, EV.SHOT).length, before, 'lying down holds fire');
   // a jump from a crouch stands up; the wanted stance then simply follows
   run(m, 20, (slot) => (slot === 0 ? { ...idle(m, 0), stance: 1 } : null));
   run(m, 1, (slot) => (slot === 0 ? { ...idle(m, 0), stance: 1, buttons: BTN.JUMP } : null));
@@ -493,6 +629,43 @@ test('walls and frags in the room: a wall stands and takes bullets, a frag flies
   assert.ok(boom && boom.id === frag.id);
 });
 
+test('UNLIMITED WALLS with every place taken: the new wall stands, and the one with the least time left goes: his own, else his team\'s, else any', () => {
+  const m = makeMatch(MODE.SQUAD, 4, { walls: true });
+  m.begin(0);
+  until(m, PHASE.FIGHT);
+  const press = (who) => {
+    run(m, 1, (slot) => (slot === who ? { ...idle(m, who), buttons: BTN.WALL } : null));
+  };
+  const up = () => m.walls.filter((w) => w.on);
+  const full = m.walls.length;
+  /** Every place taken, by these players in turn; the later a wall, the more time it has left. */
+  const fill = (by) => {
+    for (const w of up()) m._removeWall(w, false);
+    for (let i = 0; i < full; i++) {
+      const f = m.fighters[by[i % by.length]];
+      f.wallsUsed = 0;
+      f.walls = 9;
+      run(m, 1);
+      press(f.slot);
+    }
+    assert.equal(up().length, full, 'every place is taken');
+    m.fighters[0].wallsUsed = 0;
+    m.fighters[0].walls = 9;
+  };
+  for (const [by, whose, why] of [[[1, 0, 2], 0, 'his own'], [[1, 2, 3], 2, 'his team\'s'], [[1, 3], 1, 'of all']]) {
+    fill(by);
+    const goes = up().filter((w) => w.by === whose).sort((x, y) => x.life - y.life)[0].id;
+    const stood = up().map((w) => w.id);
+    press(0);
+    const now = up().map((w) => w.id);
+    assert.equal(now.length, full, why);
+    assert.deepEqual(stood.filter((id) => !now.includes(id)), [goes], why);
+    assert.equal(up().filter((w) => w.by === 0 && !stood.includes(w.id)).length, 1, `${why}: the new one stands`);
+    assert.equal(eventsOf(m, EV.WALL_GONE).at(-1).id, goes, 'every phone hears it');
+    assert.equal(m.fighters[0].wallsUsed, 1);
+  }
+});
+
 test('rulesOfText: room_rules.gd text() read back; anything else is no rules', async () => {
   const { rulesOfText } = await import('../src/core/rules_text.js');
   const line = JSON.stringify([1, 5, true, false, true, false, 150, 1.2, 1, 'fixed', 'ar', true, false, 'MY ROOM']);
@@ -502,6 +675,10 @@ test('rulesOfText: room_rules.gd text() read back; anything else is no rules', a
   });
   for (const bad of [undefined, 5, '', 'FIRST TO 3, NO WALLS', '[2,5]', JSON.stringify([2, 5, true, false, true, false, 150, 1, 1, 'fixed', 'ar', true, false, 'x']),
     JSON.stringify([1, 5, true]), '[1, 5', `[${'1,'.repeat(250)}1]`]) assert.deepEqual(rulesOfText(bad), {}, String(bad).slice(0, 40));
+  // the map the room's host picked stands after them; the first arena, or none, says nothing
+  const picked = (...map) => rulesOfText(JSON.stringify([...JSON.parse(line), ...map])).map;
+  assert.deepEqual([picked(), picked(1), picked(2), picked(255), picked(0), picked(256), picked('2'), picked(2.5), picked(null)],
+    [undefined, undefined, 2, 255, undefined, undefined, undefined, undefined, undefined]);
   const odd = rulesOfText(JSON.stringify([1, { x: 1 }, [1], true, false, false, 100, 1, 1, 'pick', 'ar', false, false, 'n']));
   assert.equal('rounds' in odd, false, 'a value of another type is left out');
   assert.equal('ammo' in odd, false);

@@ -11,6 +11,28 @@ using WolfArena.Core;
 
 namespace WolfArena.Save.Tests
 {
+    /// The first game's place for the one widget that stands elsewhere in ours: the medkit, right of the stick
+    /// (Tools/ported_from/look.txt). While this is open the table has it at his, so that everything he measured, saved and
+    /// moved is held to the bit; our own place has its own tests (TheMedkitKeepsClearOfTheStick, AMedkitAtItsOldPlaceTakesTheNewOne).
+    internal sealed class HisPlaces : IDisposable
+    {
+        readonly GDict medkit = (GDict)HudLayout.DEFAULTS["medkit"];
+        readonly object ours, moved = HudLayout.MOVED["medkit"];
+
+        public HisPlaces()
+        {
+            ours = medkit["x"];
+            medkit["x"] = 0.1832;
+            HudLayout.MOVED.Erase("medkit");
+        }
+
+        public void Dispose()
+        {
+            medkit["x"] = ours;
+            HudLayout.MOVED["medkit"] = moved;
+        }
+    }
+
     [Category("Golden")]
     public class HudLayoutTests
     {
@@ -38,6 +60,7 @@ namespace WolfArena.Save.Tests
         [Test]
         public void TheTablesAreHudLayoutGds()
         {
+            using var his = new HisPlaces();
             GoldenObject g = V5;
             Assert.That(HudLayout.VERSION, Is.EqualTo((long)g["VERSION"]));
             foreach (KeyValuePair<string, double> c in new Dictionary<string, double>
@@ -71,6 +94,7 @@ namespace WolfArena.Save.Tests
         [Test]
         public void TheDefaultLayoutAndItsSaveAreGodots()
         {
+            using var his = new HisPlaces();
             GDict def = HudLayout.Resolve(new GDict());
             Assert.That(def.Keys(), Is.EqualTo(HudLayout.DEFAULTS.Keys()));
             foreach (string id in def.Keys())
@@ -83,6 +107,7 @@ namespace WolfArena.Save.Tests
         [Test]
         public void EveryDefaultWidgetsPixelsAreGodotsOnEveryScreenAndCutout()
         {
+            using var his = new HisPlaces();
             GDict def = HudLayout.Resolve(new GDict());
             var screens = (List<object>)Geometry["screens"];
             Assert.That(screens.Count, Is.EqualTo(16));
@@ -171,6 +196,7 @@ namespace WolfArena.Save.Tests
         [Test]
         public void EverySavedLayoutResolvesAndSavesAsGodot()
         {
+            using var his = new HisPlaces();
             var cases = (List<object>)Migrations["cases"];
             Assert.That(cases.Count, Is.EqualTo(42));
             foreach (GoldenObject c in cases)
@@ -396,6 +422,38 @@ namespace WolfArena.Save.Tests
             }
             HudLayout.Inset = GVec2.ZERO;
             Assert.That(GMath.IsEqualApprox(shifted, plain), "a camera cutout moves the edge-anchored widgets in by its width");
+        }
+
+        /// A thumb at full push stands on the stick's ring: the medkit keeps 40 pixels of 960 clear of it, with all the room
+        /// round its disc that counts as a tap, and it stays left of the health line's block on every screen.
+        [Test]
+        public void TheMedkitKeepsClearOfTheStick()
+        {
+            GDict def = HudLayout.Resolve(new GDict());
+            foreach (double aspect in new[] { 16.0 / 9.0, 18.0 / 9.0, 20.0 / 9.0, 22.0 / 9.0 })
+            {
+                var vs = new GVec2((float)Math.Round(960.0 * aspect), 960);
+                GDict stick = (GDict)def["joystick"], kit = (GDict)def["medkit"];
+                double apart = (HudLayout.Center(stick, vs) - HudLayout.Center(kit, vs)).Length();
+                Assert.That(apart - HudLayout.Radius(stick, vs) - HudLayout.TouchRadius(kit, vs) * 1.15, Is.GreaterThanOrEqualTo(40.0), "at " + Text(vs));
+                Assert.That(HudLayout.Center(kit, vs).x + HudLayout.Radius(kit, vs), Is.LessThan(vs.x * 0.39), "left of the health line, at " + Text(vs));
+            }
+        }
+
+        /// A saved layout whose medkit was never moved gets the new place, with the size and the opacity the player gave it; one
+        /// that was moved, by as little as the editor allows, stays.
+        [Test]
+        public void AMedkitAtItsOldPlaceTakesTheNewOne()
+        {
+            GDict old = HudLayout.Current(Json("{\"_v\": 5, \"medkit\": {\"x\": 0.1832, \"y\": 0.897, \"s\": 0.12, \"o\": 0.5, \"a\": \"l\"}}"));
+            Assert.That(D(old, "medkit", "x"), Is.EqualTo(D(HudLayout.DEFAULTS, "medkit", "x")));
+            Assert.That(D(old, "medkit", "s"), Is.EqualTo(0.12).Within(1e-5));
+            Assert.That(D(old, "medkit", "o"), Is.EqualTo(0.5).Within(1e-5));
+            foreach (string place in new[] { "\"x\": 0.1842, \"y\": 0.897, \"a\": \"l\"", "\"x\": 0.1832, \"y\": 0.89, \"a\": \"l\"" })
+            {
+                GDict own = HudLayout.Current(Json("{\"_v\": 5, \"medkit\": {" + place + "}}"));
+                Assert.That(D(own, "medkit", "x"), Is.LessThan(0.19), "the player's own place: " + place);
+            }
         }
 
         // ------------------------------------------------------------ helpers

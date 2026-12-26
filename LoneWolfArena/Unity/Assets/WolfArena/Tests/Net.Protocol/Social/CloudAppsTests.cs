@@ -114,7 +114,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(a.C.AppOf(b.Id), Is.False, "the leader heard B without the marker");
             Assert.That(a.C.OtherAppMember(), Is.EqualTo("JOINB"), "the leader's START names B (LobbyOnline refuses with it)");
             Assert.That(GStr.Format(GroupApps.OTHER_APP_MEMBER, a.C.OtherAppMember()), Is.EqualTo(
-                "JOINB plays another version of the game: the match cannot start. Ask them to install the latest update, then press START again."));
+                "JOINB plays another version of the game: the match cannot start. Ask them to install the latest update, then start again."));
             Assert.That(InGroupOf(b, a) && Members(a.C) == 2, Is.True, "B's phone stays: its leader is this port's (a Godot phone would too)");
             Assert.That(b.C.AppOf(a.Id), Is.True);
             Assert.That(b.C.AppsHeard.Notice, Is.EqualTo(""));

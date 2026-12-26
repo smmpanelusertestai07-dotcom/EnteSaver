@@ -32,6 +32,7 @@ namespace WolfArena.UI
         static Lobby backWaits;         // _back_to_room: the lobby whose popup in front of the room's page has not closed yet
         static Lobby heardBy;           // _connect_net: the lobby that hears this phone's room (room_changed) while it lives
         static Lobby roomsKindOn;       // lobby_friends.gd _net_kind in ["room", "rooms"]: the lobby whose last LobbyFriends page was CUSTOM ROOM's
+        static Lobby modesBehind;       // the lobby whose CUSTOM ROOM was opened from SELECT MODE: its X and back lead there again
         static Lobby seenOnPanel;       // the lobby Process last saw on its panel (lobby.is_inside_tree(): LobbyUp)
         static IRoomsLink heard;        // ... on this relay side (RoomsHooks.Link: one made later is heard from then on)
         static IRoomsServer heardServer;    // ... and the game's server (RoomsHooks.Server): out of a paid room (IRoomsServer.PutOut)
@@ -66,6 +67,14 @@ namespace WolfArena.UI
         /// </summary>
         public static void Open(Lobby l, string kind)
         {
+            VisualElement from = l?.Dialogs.Modal;
+            modesBehind = from != null && UiLayout.HasMeta(from, "mode_page") ? l : null;
+            OpenAgain(l, kind);
+        }
+
+        /// <summary>Open for a page that comes again after a question or a notice in its place: where its X leads stays as it was.</summary>
+        public static void OpenAgain(Lobby l, string kind)
+        {
             if (l == null)
                 return;
             IRoomsLink link = RoomsHooks.Link;
@@ -99,6 +108,11 @@ namespace WolfArena.UI
             UiLayout.SetMeta(m, "rooms_live", true);
             refreshT = REFRESH_S;
             s.Open(list ? "rooms" : "room");
+            if (!list && link.RoomWasPaid() && Inside(link))
+            {
+                link.RoomWasPaidSaid();         // (not in Godot: BACK TO ROOM after a paid match, once, on each phone: the room is free now)
+                s.Notice(RoomTexts.PAID_OVER_TITLE, RoomTexts.PAID_OVER_TEXT);
+            }
         }
 
         /// <summary>lobby_friends.gd join_invite: a PAID CUSTOM invite's JOIN (PaidInvitePopup): the PAID list, then that room's JOIN
@@ -140,8 +154,8 @@ namespace WolfArena.UI
             return screen;
         }
 
-        /// <summary>The page's surroundings on a lobby: its X closes the page; the ENTRY FEE question, NOT ENOUGH COINS and NOT
-        /// AVAILABLE RIGHT NOW are the coins lane's, in the lobby's own frame (LobbyDialogs: one popup stack, Godot's lobby.dialogs)
+        /// <summary>The page's surroundings on a lobby: its X closes the page; the ENTRY FEE question, ARE YOU 18 OR OLDER?, NOT ENOUGH
+        /// COINS and NOT AVAILABLE RIGHT NOW are the coins lane's, in the lobby's own frame (LobbyDialogs: one popup stack, Godot's lobby.dialogs)
         /// in the page's place, and their way back opens the page again as lobby_friends.gd open does (Shown, Reopen: Open); UPDATE
         /// NEEDED over the lobby, the player's name (Game.profile.name) and the phone's clipboard.</summary>
         public static RoomsEnv EnvFor(Lobby l)
@@ -153,12 +167,27 @@ namespace WolfArena.UI
                     if (screen != null && l.Dialogs.Modal != null && screen.parent == l.Dialogs.Modal)
                         l.Dialogs.CloseModal();
                 },
+                GoBack = () =>
+                {
+                    if (screen == null || l.Dialogs.Modal == null || screen.parent != l.Dialogs.Modal)
+                        return;
+                    if (ReferenceEquals(modesBehind, l))
+                        l.Dialogs.BackToModes();
+                    else
+                        l.Dialogs.CloseModal();
+                },
                 Shown = () => screen != null && ReferenceEquals(owner, l) && l.Dialogs.Modal != null && screen.parent == l.Dialogs.Modal,
-                Reopen = which => Open(l, which),
+                Reopen = which => OpenAgain(l, which),
                 Alive = () => LobbyUp(l),
                 ConfirmFee = (pc, ok, cancel) => CoinsPopups.ConfirmFee(l.Dialogs, pc, ok, cancel),
                 NotEnough = (need, back) => CoinsPopups.NotEnough(l.Dialogs, need, back),
                 ClosedNotice = back => CoinsPage.ClosedNotice(l.Dialogs, "paid", back),
+                AskAdult = (yes, no) =>
+                {
+                    CoinsAdult.Ask(l.Dialogs, "paid", yes, no);
+                    if (l.Dialogs.Modal != null)
+                        UiLayout.SetMeta(l.Dialogs.Modal, "rooms_live", true);      // (the list behind it stays live, as behind the ENTRY FEE)
+                },
                 Notice = (title, text) => l.Dialogs.Notice(title, text),
                 ShowUpdateNeeded = () => LobbyWallets.UpdatePanel(l),
                 PlayerName = () => Services.TryGet(out GameState g) ? GV.Str(g.Profile.Get("name", "PLAYER")) : "PLAYER",
@@ -362,18 +391,22 @@ namespace WolfArena.UI
             // (out of the room while its page was open: OK and back lead to the list of rooms)
             VisualElement n = l.Dialogs.Modal;
             UiLayout.SetMeta(n, "rooms_live", true);
-            l.Dialogs.OnBack = () => Open(l, "rooms");
+            l.Dialogs.OnBack = () => OpenAgain(l, "rooms");
             if (n.Q<UiButton>("NoticeOk") is UiButton ok)
-                ok.Pressed += () => Open(l, "rooms");
+                ok.Pressed += () => OpenAgain(l, "rooms");
         }
 
-        /// <summary>The notice of a KICK out of the room this phone's player paid for: the fee is back too (the host's KICK and this
-        /// phone's own /leave both give it back; not once its START came, which put the fee in the match). Every other notice as it
-        /// is.</summary>
+        /// <summary>The notice of a way out of the room this phone's player paid for: after a KICK the fee is back too (the host's KICK and
+        /// this phone's own /leave both give it back), and out of a room that closed, or whose host is gone, it comes back by itself
+        /// (this phone's /leave). Not once its START came, which put the fee in the match. Every other notice as it is.</summary>
         static string OutOfPaid(string why)
         {
             string code = heardServer != null && !heardServer.PaidStartKnown() ? GV.Str(heardServer.Paid.Get("code", "")) : "";
-            return code != "" && Cloud.SaysKicked(why, code) ? GStr.Format(ServerApi.REMOVED_FMT, code) : why;
+            if (code == "" || why.IndexOf(code, StringComparison.Ordinal) < 0)
+                return why;
+            if (Cloud.SaysKicked(why, code))
+                return GStr.Format(ServerApi.REMOVED_FMT, code);
+            return GV.Str(heardServer.Paid.Get("role", "")) == "host" ? why : why + ". " + RoomTexts.FEE_BACK;
         }
 
         /// <summary>IRoomsServer.PutOut: the game's server has this phone's account out of its paid room (KICKed, or the room closed)
@@ -405,6 +438,8 @@ namespace WolfArena.UI
                 Unlisten();
             if (l == null || ReferenceEquals(l, roomsKindOn))
                 roomsKindOn = null;
+            if (l == null || ReferenceEquals(l, modesBehind))
+                modesBehind = null;
             if (l == null || ReferenceEquals(l, seenOnPanel))
                 seenOnPanel = null;
             if (l != null && !ReferenceEquals(l, owner) && !ReferenceEquals(l, backWaits))

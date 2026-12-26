@@ -163,7 +163,8 @@ namespace WolfArena.Server.Tests
             p["friend_out"] = new GDict { ["2123456789abcdef0123456789abcdef"] = new GDict { ["name"] = "MEERA", ["t"] = 1L } };
             p["recent"] = new List<object> { new GDict { ["id"] = "3123456789abcdef0123456789abcdef", ["name"] = "KABIR", ["t"] = 1L } };
             p["blocked"] = new List<object> { new GDict { ["id"] = "4123456789abcdef0123456789abcdef", ["name"] = "", ["t"] = 1L } };
-            Assert.That(DiagReport.NamesOf(game), Is.EqualTo(new[] { "WOLF KING", "KABIR", "MEERA", "ASHA", "RAVI" }));
+            p["muted"] = new List<object> { new GDict { ["id"] = "5123456789abcdef0123456789abcdef", ["name"] = "ANANYA", ["t"] = 1L } };
+            Assert.That(DiagReport.NamesOf(game), Is.EqualTo(new[] { "WOLF KING", "ANANYA", "KABIR", "MEERA", "ASHA", "RAVI" }));
             Assert.That(DiagReport.NamesOf(null), Is.Empty);
         }
 

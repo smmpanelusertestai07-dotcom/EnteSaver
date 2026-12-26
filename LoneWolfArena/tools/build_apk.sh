@@ -32,7 +32,9 @@
 # ~/.lonewolf/release.keystore is used (password in release.pass next to it, both outside the
 # repository); the owner keeps a backup of the three files to restore in a new environment. A new
 # key is only made with LW_NEW_KEY=1 (updates signed with it no longer install over the game
-# already on phones). Never commit keystores or passwords.
+# already on phones). Never commit keystores or passwords. tools/release_identity.txt (committed) names
+# the SHA-256 of the certificate the releases are signed with: a key with another one stops the build.
+# A new game's own goes in there first (tools/qa/release_identity.py switch, with its package).
 # The certificate's SHA-256 goes into the game, which refuses to count matches when it runs
 # from an APK signed with another key. Stores that re-sign the APKs they deliver (Google Play
 # App Signing) use their own key: list its SHA-256 (from the store's console) in
@@ -169,6 +171,16 @@ export -n LW_KEY_PASS 2>/dev/null || true
 SIGNER="$(LW_KEY_PASS="$LW_KEY_PASS" keytool -list -v -keystore "$LW_KEYSTORE" -alias "$LW_KEY_ALIAS" -storepass:env LW_KEY_PASS 2>/dev/null \
   | grep -m1 "SHA256:" | sed 's/.*SHA256: *//' | tr -d ':' | tr 'A-F' 'a-f')"
 [[ "$SIGNER" =~ ^[0-9a-f]{64}$ ]] || { echo "could not read the certificate fingerprint"; exit 1; }
+# (the key of the game's releases, or nothing is built: tools/release_identity.txt)
+WANTED="$(sed -n 's/^certificate //p' tools/release_identity.txt)"
+if [ "$SIGNER" != "$WANTED" ]; then
+  echo "ERROR: $LW_KEYSTORE is NOT the key of the game's releases: the SHA-256 of its certificate is"
+  echo "$SIGNER, the releases' is"
+  echo "${WANTED:-(none)} (tools/release_identity.txt). No phone that has the game installs a build signed with"
+  echo "another key: restore the owner's backup. Only a new game takes a new key, after"
+  echo "  python3 tools/qa/release_identity.py switch <package> <the new certificate's SHA-256>"
+  exit 1
+fi
 SIGNERS="\"$SIGNER\""
 for extra in ${LW_EXTRA_SIGNERS:-}; do
   extra="$(echo "$extra" | tr -d ':' | tr 'A-F' 'a-f')"

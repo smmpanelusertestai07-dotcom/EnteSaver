@@ -19,16 +19,21 @@
 //   OtherLeft    RESULT, the other side left before the first fight began here (the room ends it from the first PREP):
 //                team_arena_net.gd's OPPONENT LEFT "THE MATCH DID NOT START", nothing recorded, the notice "<the
 //                opponent, or the other team> left before the match began. Nothing was counted.", back after the words
+//                (new in Unity: also when the only other player of this phone's own QUICK MATCH has left while the room still
+//                waits for its players: NobodyComes, App/NetarenaHooks.cs)
 //   CalledOff    RESULT VOID (nobody came, everyone away, a restart that could not resume) or KICK RESTARTED: counted,
 //                _end_as_ended("MATCH CALLED OFF"): ENDED, no win, no loss ("THE MATCH ENDED"); not counted, "THE MATCH DID
 //                NOT START" and nothing recorded
 //   Lost         the line lost and the way back closed (not back within the room's 30 s, its refusal on the way back:
-//                ROOM_CLOSED, LEFT once the slot is out, the tickets refused), REPLACED (another socket took the slot),
+//                LEFT once the slot is out, the tickets refused), REPLACED (another socket took the slot),
 //                and a match rejoined after the app was closed that did not come back (OnlineMatch.RejoinLost: its seat
 //                never came to the scene, or another room's; or the room's refusal before its WELCOME): arena.gd's
 //                CONNECTION LOST (UI.BAD) "THE MATCH COUNTS AS LEFT" (record_left: LEFT, a defeat; a rejoin's from its
 //                saved note) or "THE MATCH DID NOT START"; the lobby's notice as cloud.gd's rejoin_notice says it once a
 //                way back was tried (a lost line's, or the rejoin's), as arena.gd's otherwise
+//   EndedAway    KICK ROOM_CLOSED for a counted match: the room decided it and closed while this phone was away, so the
+//                phone does not know who won: THE MATCH ENDED "WHILE YOU WERE AWAY", recorded as ENDED (no win, no loss),
+//                never as LEFT
 //   Update       KICK BAD_VERSION, BAD_NUMBERS: ServerApi's UPDATE NEEDED, its text the lobby's notice
 //   RoomFull     KICK ROOM_FULL, ROOM_CLOSED before the match was counted: room_details.gd's ROOM FULL, ROOM CLOSED
 //   RoomClosed
@@ -39,8 +44,11 @@
 //                session): arena.gd _on_tampered, the words and the ways of Banned with the guard's reason ("signature",
 //                "speed", "memory"). The room is left at once, so the other side wins it (in the Godot game this phone's
 //                player stood still there until its results were left). A match decided already only does not count.
-//   Left, NoSeat the player left (back: a counted match recorded as LEFT, as QUIT MATCH records it), the search found no
-//                seat: Done told (TeamArenaNetEntry's way back)
+//   Left         the player left (back: a counted match recorded as LEFT, as QUIT MATCH records it): Done told
+//                (TeamArenaNetEntry's way back)
+//   NoSeat       the scene's own search ended without a seat: NO MATCH FOUND "THE MATCH DID NOT START", the reason as the
+//                lobby's searches say it (Searches.FailText, BannedText; ServerApi's UPDATE NEEDED for a version the server no
+//                longer takes) the lobby's notice, and Done told: back on the entry's way
 // Back to the lobby is the app's (Back: NetarenaHooks, game.gd goto_lobby's team_match cleared); none set (the tests),
 // the scene stays and WentBack says it went. Leaving (the app leaves the scene itself: QUIT MATCH, the results' LOBBY or
 // PLAY AGAIN) stops all of it.
@@ -48,8 +56,12 @@
 // app's one, Arena.MatchNotice (Arena.Net.cs: the 1 vs 1 between phones says its own ends there); the lobby shows it
 // once and empties it as it opens (unity/sp-start: UI's GameScenes.TakePendingNotice, which Lobby.Ready shows:
 // lobby_friends.gd on_lobby_ready).
-// New words (the Godot game has none for a match the room calls off, nor for one that could not start): CALLED_OFF
-// ("MATCH CALLED OFF"), NOT_STARTED_NOTICE ("The match could not start. Nothing was counted.").
+// New words (the Godot game has none for a match the room calls off, for one that could not start, nor for a search that ends in
+// the match's scene): CALLED_OFF ("MATCH CALLED OFF"), NOT_STARTED_NOTICE ("The match could not start. Nothing was counted."),
+// NO_MATCH ("NO MATCH FOUND"), WHILE_AWAY ("WHILE YOU WERE AWAY") and ENDED_AWAY_NOTICE.
+// A CUP'S MATCH AND A PAID ROOM'S (Stake, new in Unity) are settled by the game's server, whatever this phone counted: an early
+// end of a cup's match says CUP_NOTICE ("THE CUP DECIDES THIS MATCH. LOOK AT YOUR CUP."), a paid room's leaves out "Nothing was
+// counted." (the lobby adds the PAID MATCH line under it: Lobby.SayPaidEnd).
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -75,6 +87,15 @@ namespace WolfArena.Game.Online
         NoSeat = 9,         // the search found no seat
         OtherLeft = 10,     // RESULT, the other side left, before the first fight began here
         Tampered = 11,      // this phone's guard found something (arena.gd _on_tampered)
+        EndedAway = 12,     // KICK ROOM_CLOSED once the match was counted: it ended while this phone was away
+    }
+
+    /// What goes with an online match besides the match itself: a cup's match, a paid room's entry.
+    public enum MatchStake : byte
+    {
+        None = 0,
+        Cup = 1,
+        Entry = 2,
     }
 
     /// The end of the online match and the ways back (see the file's head).
@@ -88,11 +109,21 @@ namespace WolfArena.Game.Online
         /// The title of a match the room called off (new: see the file's head).
         public const string CALLED_OFF = "MATCH CALLED OFF";
         /// The lobby's notice for a match that could not start (new: see the file's head).
-        public const string NOT_STARTED_NOTICE = "The match could not start. Nothing was counted.";
+        public const string NOT_STARTED_NOTICE = "The match could not start." + NOTHING_COUNTED;
+        /// What a notice of a match not counted on this phone ends with.
+        public const string NOTHING_COUNTED = " Nothing was counted.";
+        /// Under the words and in the lobby's notice of a cup's match that ended early (new: see the file's head).
+        public const string CUP_DECIDES = "THE CUP DECIDES THIS MATCH";
+        public const string CUP_NOTICE = "THE CUP DECIDES THIS MATCH. LOOK AT YOUR CUP.";
+        /// The title of a search that ended without a seat (new: see the file's head).
+        public const string NO_MATCH = "NO MATCH FOUND";
         /// arena.gd's sub-lines under the words.
         public const string COUNTS_AS_LEFT = "THE MATCH COUNTS AS LEFT";
         public const string DID_NOT_START = "THE MATCH DID NOT START";
         public const string MATCH_ENDED = "THE MATCH ENDED";
+        /// Under MATCH_ENDED, and the lobby's notice, for a match that was over before this phone was back (new: see the file's head).
+        public const string WHILE_AWAY = "WHILE YOU WERE AWAY";
+        public const string ENDED_AWAY_NOTICE = "The match ended while you were away. In your profile it counts as ENDED: no win, no loss.";
         /// team_arena_net.gd's title when the other side left.
         public const string OPPONENT_LEFT = "OPPONENT LEFT";
 
@@ -111,6 +142,11 @@ namespace WolfArena.Game.Online
         public Action Back;
         /// The session's clock in ms (MatchSession.Clock's; null: real time, as MatchSession's).
         public Func<double> Clock;
+        /// What goes with this match (NetarenaHooks; null: nothing ever): its early end is told by who settles it.
+        public Func<MatchStake> Stake;
+        /// Whether nobody comes any more though the room still waits for its players (null: never asked): OtherLeft then (the
+        /// file's head).
+        public Func<bool> NobodyComes;
 
         double endT;
         bool wentBack, told;
@@ -240,7 +276,7 @@ namespace WolfArena.Game.Online
                 case OnlineMatchState.Playing:
                     // the room's RESULT is read with the socket still open (it closes it 10 s later)
                     if (!ended)
-                        return OnlineEndKind.None;
+                        return NobodyComes != null && NobodyComes() ? OnlineEndKind.OtherLeft : OnlineEndKind.None;
                     break;
                 default:
                     if (!m.OverForGood)
@@ -280,8 +316,8 @@ namespace WolfArena.Game.Online
                     return OnlineEndKind.Banned;
                 if (!counted && kick == MatchKick.RoomFull)
                     return OnlineEndKind.RoomFull;
-                if (!counted && kick == MatchKick.RoomClosed)
-                    return OnlineEndKind.RoomClosed;
+                if (kick == MatchKick.RoomClosed)
+                    return counted ? OnlineEndKind.EndedAway : OnlineEndKind.RoomClosed;
             }
             return OnlineEndKind.Lost;
         }
@@ -318,26 +354,26 @@ namespace WolfArena.Game.Online
                     {
                         // _end_as_ended(title)
                         a.RecordEnded();
-                        Say(CALLED_OFF, Color.white, MATCH_ENDED);
-                        Notice(CALLED_OFF, CALLED_OFF + " - THE MATCH ENDED. It counts as ENDED: no win, no loss.");
+                        Early(CALLED_OFF, Color.white, MATCH_ENDED, CALLED_OFF + " - THE MATCH ENDED. It counts as ENDED: no win, no loss.");
                     }
                     else
-                    {
-                        Say(CALLED_OFF, Color.white, DID_NOT_START);
-                        Notice(CALLED_OFF, NOT_STARTED_NOTICE);
-                    }
+                        Early(CALLED_OFF, Color.white, DID_NOT_START, NOT_STARTED_NOTICE);
+                    break;
+                case OnlineEndKind.EndedAway:
+                    CallOff();
+                    a?.RecordEnded();
+                    Early(MATCH_ENDED, Color.white, WHILE_AWAY, ENDED_AWAY_NOTICE);
                     break;
                 case OnlineEndKind.Lost:
                     // arena.gd _on_net_ended("connection lost"), or cloud.gd's rejoin_notice once a way back was tried
                     CallOff();
                     a?.RecordLeft();
-                    Say("CONNECTION LOST", OnlineArenaView.BAD, counts ? COUNTS_AS_LEFT : DID_NOT_START);
-                    if (m.LinesLost > 0 || Rejoin(m))
-                        Notice("CONNECTION LOST", counts ? "The match could not be rejoined in time: it counts as LEFT (a defeat)."
-                            : "The match could not be rejoined in time. Nothing was counted.");
-                    else
-                        Notice("CONNECTION LOST", counts ? "The connection was lost: the match counts as LEFT (a defeat)."
-                            : "The connection was lost before the match began. Nothing was counted.");
+                    string lost = m.LinesLost > 0 || Rejoin(m)
+                        ? counts ? "The match could not be rejoined in time: it counts as LEFT (a defeat)."
+                            : "The match could not be rejoined in time." + NOTHING_COUNTED
+                        : counts ? "The connection was lost: the match counts as LEFT (a defeat)."
+                            : "The connection was lost before the match began." + NOTHING_COUNTED;
+                    Early("CONNECTION LOST", OnlineArenaView.BAD, counts ? COUNTS_AS_LEFT : DID_NOT_START, lost);
                     break;
                 case OnlineEndKind.Update:
                     CallOff();
@@ -348,8 +384,7 @@ namespace WolfArena.Game.Online
                 case OnlineEndKind.RoomClosed:
                     CallOff();
                     string title = kind == OnlineEndKind.RoomFull ? "ROOM FULL" : "ROOM CLOSED";
-                    Say(title, Color.white, DID_NOT_START);
-                    Notice(title, NOT_STARTED_NOTICE);
+                    Early(title, Color.white, DID_NOT_START, NOT_STARTED_NOTICE);
                     break;
                 case OnlineEndKind.Banned:
                 case OnlineEndKind.Tampered:
@@ -366,17 +401,38 @@ namespace WolfArena.Game.Online
                     // team_arena_net.gd _on_net_ended("left") before _counted: arena.gd's called off (nothing recorded),
                     // its OPPONENT LEFT words and notice
                     CallOff();
-                    Say(OPPONENT_LEFT, Color.white, DID_NOT_START);
-                    Notice(OPPONENT_LEFT, (a != null ? a.OtherSideName : "PLAYER") + " left before the match began. Nothing was counted.");
+                    Early(OPPONENT_LEFT, Color.white, DID_NOT_START,
+                        (a != null ? a.OtherSideName : "PLAYER") + " left before the match began." + NOTHING_COUNTED);
                     break;
                 case OnlineEndKind.Left:
                     a?.RecordLeft();        // (record_left: a counted match left counts as LEFT; once, QUIT MATCH's first)
                     Tell();
                     break;
                 case OnlineEndKind.NoSeat:
+                    CallOff();
+                    bool old = string.Equals(m.Err, "version", StringComparison.Ordinal);
+                    string none = old ? ServerApi.UPDATE_TITLE : NO_MATCH;
+                    Say(none, OnlineArenaView.BAD, DID_NOT_START);
+                    Notice(none, old ? ServerApi.UPDATE_TEXT : string.Equals(m.Err, "banned", StringComparison.Ordinal)
+                        ? Searches.BannedText(m.Search.BanUntil) : Searches.FailText(m.Err));
                     Tell();
                     break;
             }
+        }
+
+        /// The lobby's notice of a match that ended early, its `text` as every match has it: what a cup settles says so, a paid
+        /// room's never says that nothing was counted.
+        public static string Settled(string text, MatchStake stake) =>
+            stake == MatchStake.Cup ? CUP_NOTICE : stake == MatchStake.Entry ? text.Replace(NOTHING_COUNTED, "") : text;
+
+        MatchStake StakeNow() => Stake != null ? Stake() : MatchStake.None;
+
+        // an early end: its words over the HUD and the lobby's notice (Settled)
+        void Early(string title, Color color, string sub, string text)
+        {
+            MatchStake stake = StakeNow();
+            Say(title, color, stake == MatchStake.Cup ? CUP_DECIDES : sub);
+            Notice(title, Settled(text, stake));
         }
 
         // a match rejoined after the app was closed that never came back into the room (cloud.gd's rejoin_notice): its seat

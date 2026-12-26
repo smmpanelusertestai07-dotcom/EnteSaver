@@ -119,6 +119,7 @@ test('the scripted players: with the world\'s public address only, as a phone; t
   assert.equal(fill, check, 'the address the check has, and nothing more');
   assert.equal(valueOf(s.fill, 'command'), '["until [ -e $$AT/packages.ready ]; do sleep 1; done; umask 077; echo $$URL >/tmp/world; : >/tmp/world.test; exec node $$AT/match/load/fill.mjs /tmp/world --again"]');
   assert.ok(s.match.includes('  DUEL_GUN: "${DUEL_GUN:-}"'), 'empty: a player picks it, as without the setting');
+  for (const file of Object.keys(FILES)) assert.ok(servicesOf(text(file)).match.includes('  MATCH_MAPS: "1,2"'), `${file}: both halls are open`);
 });
 
 // Everything the live game is deployed from, runs from or is started with: the folders of its Workers, the kit of its

@@ -10,8 +10,9 @@
 //
 // HOW IT IS USED (the scene's entry; the tests):
 //   Begin(api, net, mode)      a quick match of `mode` (MatchMode: Duo for a team of 2, Squad for 4: ModeFor), with
-//                              this build's protocol and numbers (MatchProtocol.Proto, Numbers): the search's first ask
-//                              goes at once; the seat's socket comes from `net` (the game's INetFactory)
+//                              this build's protocol and numbers (MatchProtocol.Proto, Numbers) and in the player's outfit
+//                              (Searches.Outfit), as the lobby's searches ask: the first ask goes at once; the seat's socket
+//                              comes from `net` (the game's INetFactory)
 //   State                      Searching, Joining (the socket is being made, HELLO, no WELCOME yet), Playing, then Over
 //                              (the socket ended: End, Kick) or Failed (the search failed: Err, the search's word)
 //   Session                    the match as it is drawn (MatchSession: its Wish is the player's input, its Client the
@@ -119,7 +120,7 @@ namespace WolfArena.Game.Online
             Search.Failed += OnSearchFailed;
             State = OnlineMatchState.Searching;
             Debug.Log("WolfArena: online: asking for a seat (mode " + mode.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")");
-            Search.Quick(mode, MatchProtocol.Proto, MatchProtocol.Numbers);
+            Search.Quick(mode, MatchProtocol.Proto, MatchProtocol.Numbers, null, Searches.Outfit(Services.TryGet(out GameState game) ? game : null));
         }
 
         /// Leaving for good (the file's head). Before a seat: the match is Over at once.

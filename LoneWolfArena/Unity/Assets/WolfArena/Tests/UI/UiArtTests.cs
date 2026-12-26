@@ -2,12 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Profiling;
+using WolfArena.Core.Rules.Character;
 using static WolfArena.UI.Tests.Golden;
 
 namespace WolfArena.UI.Tests
@@ -31,15 +33,148 @@ namespace WolfArena.UI.Tests
         const string ICONS = GODOT_FOLDER + "icons/";
         const string HUD_FOLDER = "Assets/WolfArena/Resources/Art/Hud/";
 
+        /// <summary>The game's own pictures that fill a page, none of them Godot's: their folder, each file and what it shows
+        /// (Tools/ported_from/look.txt).</summary>
+        const string LOOK_FOLDER = "Resources/Art/Look/";
+        static readonly Dictionary<string, string> Large = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["results_place.jpg"] = "the hall the results' hero stands in",
+            ["duel.jpg"] = "two of our people aiming at each other in that hall, the picture of the 1 VS 1",
+            ["squad.jpg"] = "all four of them running, the picture of a team's match",
+            ["practice.jpg"] = "one of them shooting at a target, the picture of TRAINING GROUND",
+        };
+
+        /// <summary>Godot's icons that nothing here draws, so the app does not carry them, and why.</summary>
+        static readonly Dictionary<string, string> Undrawn = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["v_profile"] = "the lobby's PROFILE button: the player's own card is that page's one door",
+            ["v_prone"] = "hud.gd's spare sign of PRONE (GLYPH_FALLBACK): its own sign is always there, and every match kept this one in its memory",
+            ["v_sprint"] = "the same of RUN",
+        };
+
         /// <summary>The pictures and models of the game that are not Godot's file, and why.</summary>
         static readonly Dictionary<string, string> Differ = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["Resources/Art/character/character.glb"] = "without its 21 pictures: they lie beside it, packed for the phone (CharacterPictures.cs)",
+            ["Resources/Art/UI/avatars/night_mask.png"] = "our own profile pictures (Tools/look/make_pictures.py): a man, his scarf and a lamp",
+            ["Resources/Art/UI/avatars/howler.png"] = "the same: the moon over flood water",
+            ["Resources/Art/UI/avatars/frostbite.png"] = "the same: a rain hood",
+            ["Resources/Art/UI/avatars/neon_fang.png"] = "the same: a neon sign",
+            ["Resources/Art/UI/avatars/feral.png"] = "the same: a welder's mask",
+            ["Resources/Art/UI/avatars/claw_mark.png"] = "the same: a steel plate with three holes",
+            ["Resources/Art/UI/avatars/visor.png"] = "the same: the helmet, its visor mirrors the works",
+            ["Resources/Art/UI/avatars/toxic.png"] = "the same: the gas mask, smoke before a tiled wall",
+            ["Resources/Art/UI/banners/banner_7.png"] = "our own name cards (the same script): a night train",
+            ["Resources/Art/UI/banners/banner_8.png"] = "the same: the red moon over the works",
+            ["Resources/Art/UI/banners/banner_9.png"] = "the same: a storm over the power line",
+            ["Resources/Art/UI/banners/banner_12.png"] = "the same: the gold cup on teal rays",
+            ["Resources/Art/Aura/aura_wolf.png"] = "our own light behind his shoulder (the same script): a breaking wave",
+            ["Resources/Art/Hud/badge_elim.png"] = "our own badge of an elimination (the same script): a flash of six points on a dark plate",
+            ["Resources/Art/UI/bundle_default.png"] = "ROOKIE's portrait in the shirt that hangs (tests/portrait_bundle.gd)",
+            ["Resources/Art/character/character.glb"] = "without its 21 pictures: they lie beside it, packed for the phone (CharacterPictures.cs); the first shirt hangs (tools/character/tee_shape.py)",
+            ["Resources/Art/character/character_shadow_Top.jpg"] = "dark cloth with its folds, seams and pocket, not black (tools/character/cloth_pictures.py)",
+            ["Resources/Art/character/character_shadow_Pants.jpg"] = "the same",
+            ["Resources/Art/character/character_shadow_Helmet.jpg"] = "the same",
+            ["Resources/Art/character/character_shadow_Gloves.jpg"] = "the same",
+            ["Resources/Art/character/character_hair.jpg"] = "the same script: dark brown, not black",
+            ["Resources/Art/character/anims_extra2.glb"] = "Godot's clips and one of our own, lobby_easy (tools/character/lobby_easy.py)",
             ["Resources/Art/character/meshy/hero_75.glb"] = "the header's line about the tool that made it; the rest is Godot's",
-            ["Resources/Art/character/meshy/orange.glb"] = "the same line",
+            ["Resources/Art/character/meshy/orange.glb"] = "the same line, and the hole in his hood is closed (tools/character/meshy_mend.py)",
             ["Resources/Art/character/meshy/purple.glb"] = "the same line",
             ["Resources/Art/character/meshy/yellow.glb"] = "the same line",
+            ["Resources/Art/Hud/v_wall.png"] = "the shield wall is a wall of sand bags here (Tools/look/make_look.py)",
+            ["Resources/Art/Hud/v_zone.png"] = "the closing zone is a flood here: rain on waves (Tools/look/make_flood.py)",
+            ["Resources/Art/Hud/stance_sprint.png"] = "our own man in his hooded raincoat, with empty hands (Tools/look/make_stances.py)",
+            ["Resources/Art/Hud/stance_jump.png"] = "the same: over the arc he leaves the ground from",
+            ["Resources/Art/Hud/stance_crouch.png"] = "the same: under a small arrow down",
+            ["Resources/Art/Hud/stance_prone.png"] = "the same: flat over the water",
+            ["Resources/Art/UI/lobby_skyline.png"] = "the lobby's own yard under a monsoon evening's sky (Tools/look/monsoon_hall.py, yard_card.py)",
+            ["Resources/Art/UI/keyart_clean.jpg"] = "our four people in our own goods hall in the monsoon (Tools/ported_from/look.txt)",
+            ["Resources/Art/UI/mode_lonewolf.jpg"] = "two of them aiming at each other in that hall (duel.jpg, small)",
+            ["Resources/Art/UI/banners/banner_3.png"] = "in our own teal, not yellow (Tools/look/make_look.py)",
+            ["Resources/Art/UI/banners/banner_5.png"] = "the same",
+            ["Resources/Art/Hud/v_fire.png"] = "FIRE's own sign, a rifle round with two pale sparks (Tools/look/make_look.py)",
+            ["Resources/Art/Textures/muzzle_flash.png"] = "four single flashes of our own (Tools/art/make_pictures.py)",
+            ["Resources/Art/Textures/hazard_stripes.png"] = "river gauge boards for the stripes (Tools/art/make_pictures.py)",
+            ["Resources/Art/Textures/signs.png"] = "plain enamel plates (the same script)",
+            ["Resources/Art/Textures/floor_hatch.png"] = "the floor's worn frame and the hall's number (the same script)",
         };
+
+        /// <summary>The pictures that only this game has, and what paints them.</summary>
+        static readonly Dictionary<string, string> Ours = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["Resources/Art/Look/practice_small.jpg"] = "practice.jpg, small: TRAINING GROUND's row on the mode page",
+            ["Resources/Art/UI/bundle_w_jugnu.png"] = "the portrait of a look of our own, as the others' (tests/portrait_bundle.gd with her body)",
+            ["Resources/Art/UI/bundle_w_koel.png"] = "the same",
+            ["Resources/Art/UI/bundle_m_garaj.png"] = "the same",
+            ["Resources/Art/UI/bundle_m_cheel.png"] = "the same",
+            ["Shaders/Resources/WaterRipple.png"] = "the slope of the flood's small waves (tools/media/make_water.py)",
+            ["Resources/Art/character/character_default_Top.jpg"] = "the first shirt's folds, seams and stripe (tools/character/cloth_pictures.py)",
+            ["Resources/Art/character/meshy/jugnu.glb"] = "the body of a look of our own (Licences.txt)",
+            ["Resources/Art/character/meshy/jugnu_albedo.jpg"] = "her colours",
+            ["Resources/Art/character/meshy/jugnu_normal.png"] = "her relief",
+            ["Resources/Art/character/meshy/jugnu_orm.jpg"] = "how rough and how much of metal",
+            ["Resources/Art/character/meshy/koel.glb"] = "the body of a look of our own (Licences.txt)",
+            ["Resources/Art/character/meshy/koel_albedo.jpg"] = "her colours",
+            ["Resources/Art/character/meshy/koel_normal.png"] = "her relief",
+            ["Resources/Art/character/meshy/koel_orm.jpg"] = "how rough and how much of metal",
+            ["Resources/Art/character/meshy/garaj.glb"] = "the body of a look of our own (Licences.txt)",
+            ["Resources/Art/character/meshy/garaj_albedo.jpg"] = "his colours",
+            ["Resources/Art/character/meshy/garaj_normal.png"] = "his relief",
+            ["Resources/Art/character/meshy/garaj_orm.jpg"] = "how rough and how much of metal",
+            ["Resources/Art/character/meshy/cheel.glb"] = "the body of a look of our own (Licences.txt)",
+            ["Resources/Art/character/meshy/cheel_albedo.jpg"] = "his colours",
+            ["Resources/Art/character/meshy/cheel_normal.png"] = "his relief",
+            ["Resources/Art/character/meshy/cheel_orm.jpg"] = "how rough and how much of metal",
+            ["Resources/Art/Look/level_frames.png"] = "the frames that a level puts round a player's picture (Tools/art/level_frames.py)",
+            ["Resources/Art/Aura/look_sheet.png"] = "the small pictures that fly round an outfit in the lobby (Tools/art/look_sheet.py)",
+            ["Resources/Art/character/meshy/cheel_glow.png"] = "where the light in his clothes is (Tools/art/look_glow.py)",
+            ["Resources/Art/character/meshy/garaj_glow.png"] = "the same",
+            ["Resources/Art/character/meshy/koel_glow.png"] = "the same, hers",
+            ["Resources/Art/character/meshy/jugnu_glow.png"] = "the same, hers",
+            ["Resources/Art/Hud/emote_wave.png"] = "an emote's picture on the wheel, drawn from its own move (tools/character/emotes_look.py)",
+            ["Resources/Art/Hud/emote_come.png"] = "the same",
+            ["Resources/Art/Hud/emote_clap.png"] = "the same",
+            ["Resources/Art/Hud/emote_laugh.png"] = "the same",
+            ["Resources/Art/Hud/emote_salute.png"] = "the same",
+            ["Resources/Art/Hud/emote_dhol.png"] = "the same",
+            ["Resources/Art/Hud/emote_rain.png"] = "the same",
+            ["Resources/Art/Hud/emote_champion.png"] = "the same",
+            ["Resources/Art/Hud/emote_sixer.png"] = "the same",
+            ["Resources/Art/Hud/emote_kick.png"] = "the same",
+            ["Resources/Art/Hud/emote_thok.png"] = "the same",
+            ["Resources/Art/Hud/emote_swag.png"] = "the same",
+            ["Resources/Art/Look/sight_2x.png"] = "the ring of a 2x sight, which one looks through (Tools/look/make_sight.py)",
+            ["Resources/Art/Hud/v_guns.png"] = "the lobby's way to GUNS, our own pistol's outline (tools/guns/make_icon.py)",
+            ["Resources/Art/guns/pick_ar.png"] = "a gun of ours in colour, from its own model (tools/guns/paint_guns.py)",
+            ["Resources/Art/guns/pick_smg.png"] = "the same",
+            ["Resources/Art/guns/pick_lever.png"] = "the same",
+            ["Resources/Art/guns/pick_sg.png"] = "the same",
+            ["Resources/Art/guns/pick_pistol.png"] = "the same",
+            ["Resources/Art/guns/pick_sniper.png"] = "the same",
+            ["Resources/Art/guns/pick_ak.png"] = "the same",
+            ["Resources/Art/guns/pick_groza.png"] = "the same",
+            ["Resources/Art/guns/pick_bizon.png"] = "the same",
+            ["Resources/Art/guns/pick_m1917.png"] = "the same",
+            ["Resources/Art/guns/pick_sks.png"] = "the same",
+            ["Resources/Art/guns/pick_kar98k.png"] = "the same",
+            ["Resources/Art/guns/pick_sidearm.png"] = "the same",
+            ["Resources/Art/Textures/sandbags.png"] = "the shield wall's sand bags (Tools/art/make_pictures.py)",
+            ["Resources/Art/Textures/window_view.png"] = "the river outside the hall's windows (the same script)",
+            ["Resources/Art/Textures/floor_way.png"] = "the ways painted on the hall's floor (the same script)",
+        };
+
+        /// <summary>The folders in which every picture and every model is this game's own, and what makes them.</summary>
+        static readonly Dictionary<string, string> OursWhole = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["Resources/Art/map/"] = "the halls and lands that only this game has (tools/map)",
+        };
+
+        /// <summary>The portrait of a look that only this game has: it is imported as the other outfits' portraits are.</summary>
+        static bool OwnPortrait(string rel) => rel.StartsWith("bundle_", StringComparison.Ordinal) && Ours.ContainsKey("Resources/Art/UI/" + rel);
+
+        /// <summary>What ui_art.json says of a picture of Resources/Art/UI; of our own portraits what it says of the first of the others.</summary>
+        static Dictionary<string, object> InGodot(Dictionary<string, object> files, string rel) =>
+            Obj(files[GODOT_FOLDER + (OwnPortrait(rel) ? "bundle_default.png" : rel)]);
 
         /// <summary>Where the game's pictures come from: a folder here -> Godot's.</summary>
         static readonly string[,] Folders =
@@ -52,19 +187,18 @@ namespace WolfArena.UI.Tests
 
         static readonly string[] Pictures = { ".png", ".jpg", ".jpeg", ".webp", ".svg", ".tga", ".exr", ".hdr", ".glb" };
 
-        const string PIN = "c75d998";        // make_ui.gd's ART_PIN
+        const string PIN = "fb63d34";        // make_ui.gd's ART_PIN
 
         static Dictionary<string, object> Files() => Obj(Load("ui_art.json", PIN)["files"]);
 
-        /// <summary>Every file of the folder (its path under it, '/'-separated), but the .meta files and the
-        /// README.txt core put there; ordinal order.</summary>
+        /// <summary>Every file of the folder (its path under it, '/'-separated), but the .meta files; ordinal order.</summary>
         static List<string> Copies()
         {
             var list = new List<string>();
             foreach (var file in Directory.GetFiles(FOLDER, "*", SearchOption.AllDirectories))
             {
                 string rel = file.Replace('\\', '/').Substring(FOLDER.Length);
-                if (rel.EndsWith(".meta", StringComparison.Ordinal) || rel == "README.txt") continue;
+                if (rel.EndsWith(".meta", StringComparison.Ordinal)) continue;
                 list.Add(rel);
             }
             list.Sort(StringComparer.Ordinal);
@@ -95,21 +229,30 @@ namespace WolfArena.UI.Tests
             Assert.That(copies, Does.Contain("logo.png"));
             Assert.That(copies, Does.Contain("emblem.png"));
             // ui.gd icon() and glyph_button(): any icon by name, from here or, when the HUD draws it, from Art/Hud
-            int icons = 0, huds = 0;
+            int icons = 0, huds = 0, undrawn = 0;
             foreach (var path in files.Keys)
             {
                 if (!path.StartsWith(ICONS, StringComparison.Ordinal)) continue;
                 icons++;
                 string rel = path.Substring(GODOT_FOLDER.Length), name = Path.GetFileNameWithoutExtension(path);
+                if (Undrawn.TryGetValue(name, out string why))
+                {
+                    undrawn++;
+                    Assert.That(copies.Contains(rel) || File.Exists(HUD_FOLDER + name + ".png"), Is.False, name + ": " + why);
+                    continue;
+                }
                 if (!copies.Contains(rel)) huds++;
                 // hud_draw.gd tex() and ui.gd icon_texture(): every icon, the guns' too, and Godot's file wherever it lies
                 Texture2D drawn = HudDraw.Tex(name);
                 Assert.That(drawn, Is.Not.Null, "HudDraw.Tex(" + name + ")");
                 Assert.That(UiKit.IconTexture(name), Is.SameAs(drawn), "the icon " + path);
                 Assert.That(AssetDatabase.GetAssetPath(drawn), Is.EqualTo((copies.Contains(rel) ? FOLDER + "icons/" : HUD_FOLDER) + name + ".png"), "the icon " + path);
-                Assert.That(Sha256(AssetDatabase.GetAssetPath(drawn)), Is.EqualTo((string)Obj(files[path])["sha256"]), name + " as the HUD draws it");
+                string at = AssetDatabase.GetAssetPath(drawn);
+                if (!Differ.ContainsKey(at.Substring("Assets/WolfArena/".Length)))
+                    Assert.That(Sha256(at), Is.EqualTo((string)Obj(files[path])["sha256"]), name + " as the HUD draws it");
             }
             Assert.That(icons, Is.EqualTo(60), "assets/ui/icons at the pin");
+            Assert.That(undrawn, Is.EqualTo(Undrawn.Count));
             // login.gd avatar_texture and banner_texture: every drawn profile picture, every name card and the
             // outfits' portraits (bundle_<id>.png, cropped)
             int art = 0;
@@ -124,19 +267,25 @@ namespace WolfArena.UI.Tests
             }
             // (the nine outfits' portraits are main's of 63d87e2, WARDROBE's: the wardrobe lane's entries in ui_art.json)
             Assert.That(art, Is.EqualTo(8 + 12 + 9), "assets/ui/avatars, banners and the bundles' portraits at the pin");
-            // settings_panel.gd DISPLAY: the arena at each graphics level (gfx_<level>.png), the two minimaps; the preview
-            // pages' pictures (our HUD, with the free look eye, and INFO_PIC's gunshot marks and, 1.14's for Damage numbers
-            // by the owner's decision of 4 Dec, its hit) and the arena behind the HUD page's tile
-            var pics = new[] { "gfx_0.png", "gfx_1.png", "gfx_2.png", "gfx_3.png", "map_turn.png", "map_north.png", "hud.png", "hud_eye.png",
-                "info_gunshot.png", "info_hit.png", "arena.png" };
-            foreach (var pic in pics)
-                Assert.That(copies, Does.Contain("settings/" + pic), "the settings picture " + pic);
+            // settings_panel.gd's pictures are photographs of Godot's own hall and buttons: our pages draw the player's own screen
+            Assert.That(copies, Has.None.StartsWith("settings/"), "no photograph on the settings pages");
             // lobby.gd: MODE_ART's LONE WOLF picture (the mode card, SELECT MODE) and the stage's SKYLINE card
             var lobby = new[] { "mode_lonewolf.jpg", "lobby_skyline.png" };
             foreach (var pic in lobby)
                 Assert.That(copies, Does.Contain(pic), "the lobby's picture " + pic);
-            Assert.That(copies.Count, Is.EqualTo(3 + (60 - huds) + 29 + pics.Length + lobby.Length),
-                "only what the kit, LOADING, the studio mark, the login, the settings and the lobby draw (the other lanes copy theirs)");
+            // and the looks that only this game has: a portrait each
+            int own = 0;
+            foreach (string id in CharacterBundles.Ids)
+            {
+                string portrait = "bundle_" + id + ".png";
+                Assert.That(copies, Does.Contain(portrait), id + ": its portrait");
+                if (files.ContainsKey(GODOT_FOLDER + portrait)) continue;
+                own++;
+                Assert.That(OwnPortrait(portrait), Is.True, id + ": named in Ours");
+            }
+            Assert.That(own, Is.EqualTo(CharacterBundles.Ids.Length - 9), "the looks after the Godot game's nine");
+            Assert.That(copies.Count, Is.EqualTo(3 + (60 - huds - undrawn) + 29 + lobby.Length + own),
+                "only what the kit, LOADING, the studio mark, the login and the lobby draw (the other lanes copy theirs)");
         }
 
         /// <summary>One file for an icon that the screens and the HUD show: the HUD's, which both load. A second one here was never
@@ -162,8 +311,10 @@ namespace WolfArena.UI.Tests
                 {
                     Texture2D icon = UiKit.IconTexture(item.Icon);
                     Assert.That(icon, Is.Not.Null, item.Title + ": " + item.Icon);
-                    Assert.That(Sha256(AssetDatabase.GetAssetPath(icon)), Is.EqualTo((string)Obj(files[ICONS + item.Icon + ".png"])["sha256"]),
-                        item.Title + ": " + item.Icon + " is Godot's present picture");
+                    string path = AssetDatabase.GetAssetPath(icon);
+                    if (!Differ.ContainsKey(path.Substring("Assets/WolfArena/".Length)))
+                        Assert.That(Sha256(path), Is.EqualTo((string)Obj(files[ICONS + item.Icon + ".png"])["sha256"]),
+                            item.Title + ": " + item.Icon + " is Godot's present picture");
                     if (item.Icon.StartsWith("weapon_", StringComparison.Ordinal)) guns++;
                 }
             Assert.That(guns, Is.EqualTo(1), "THE KIT's sidearm");
@@ -176,18 +327,37 @@ namespace WolfArena.UI.Tests
             var golden = Load("pictures.json", PIN);
             var godot = Obj(golden["files"]);
             var parts = Obj(golden["binary_parts"]);
+            var large = new HashSet<string>(StringComparer.Ordinal);
             var wrong = new List<string>();
             var differ = new HashSet<string>(StringComparer.Ordinal);
+            var ours = new HashSet<string>(StringComparer.Ordinal);
+            var wholes = new HashSet<string>(StringComparer.Ordinal);
             int same = 0;
             foreach (string file in Directory.GetFiles(ROOT, "*", SearchOption.AllDirectories))
             {
                 string rel = file.Replace('\\', '/').Substring(ROOT.Length);
                 if (Array.IndexOf(Pictures, Path.GetExtension(rel).ToLowerInvariant()) < 0) continue;
+                if (Ours.ContainsKey(rel))
+                {
+                    ours.Add(rel);
+                    continue;
+                }
+                string whole = null;
+                foreach (string folder in OursWhole.Keys)
+                    if (rel.StartsWith(folder, StringComparison.Ordinal))
+                        whole = folder;
+                if (whole != null)
+                {
+                    wholes.Add(whole);
+                    continue;
+                }
                 string his = null;
                 for (int i = 0; i < Folders.GetLength(0) && his == null; i++)
                     if (rel.StartsWith(Folders[i, 0], StringComparison.Ordinal))
                         his = Folders[i, 1] + rel.Substring(Folders[i, 0].Length);
-                if (his == null || !godot.ContainsKey(his))
+                if (rel.StartsWith(LOOK_FOLDER, StringComparison.Ordinal) && Large.ContainsKey(rel.Substring(LOOK_FOLDER.Length)))
+                    large.Add(rel.Substring(LOOK_FOLDER.Length));
+                else if (his == null || !godot.ContainsKey(his))
                     wrong.Add(rel + ": the Godot game has no such picture (any more)");
                 else if (Sha256(file) == (string)godot[his])
                     same++;
@@ -196,18 +366,42 @@ namespace WolfArena.UI.Tests
                 else
                     wrong.Add(rel + ": not the file of " + his);
             }
+            Assert.That(large, Is.EquivalentTo(Large.Keys), "the game's own pictures that fill a page");
             Assert.That(wrong, Is.Empty, "pictures that are older than the game's, or its no more");
             Assert.That(differ, Is.EquivalentTo(Differ.Keys), "the ones that differ on purpose");
-            // the four bodies: another line in the header, the meshes and the pictures are Godot's to the byte
+            Assert.That(ours, Is.EquivalentTo(Ours.Keys), "the game's own pictures");
+            Assert.That(wholes, Is.EquivalentTo(OursWhole.Keys), "the folders of the game's own pictures");
+            // the four bodies: another line in the header, the meshes and the pictures are Godot's to the byte (but for the one
+            // point and the one triangle that close a hood's hole)
             foreach (string rel in Differ.Keys)
             {
                 if (!rel.Contains("/meshy/")) continue;
                 byte[] glb = File.ReadAllBytes(ROOT + rel);
                 int bin = 20 + BitConverter.ToInt32(glb, 12);
-                Assert.That(Sha256(glb, bin + 8, BitConverter.ToInt32(glb, bin)),
-                    Is.EqualTo((string)parts["assets/character/" + rel.Substring("Resources/Art/character/".Length)]), rel + ": its binary part");
+                byte[] part = new ArraySegment<byte>(glb, bin + 8, BitConverter.ToInt32(glb, bin)).ToArray();
+                if (rel.EndsWith("/orange.glb", StringComparison.Ordinal))
+                    part = BeforeTheMend(part);
+                Assert.That(Sha256(part, 0), Is.EqualTo((string)parts["assets/character/" + rel.Substring("Resources/Art/character/".Length)]), rel + ": its binary part");
             }
             TestContext.WriteLine(same + " pictures and models are Godot's files, " + differ.Count + " differ on purpose, the Godot game has " + godot.Count);
+        }
+
+        /// <summary>BLAZE RUNNER's body before the hole in his hood was closed (tools/character/meshy_mend.py): each of its five tables
+        /// of points and its triangles without the last one, which that added; all the rest as it is.</summary>
+        static byte[] BeforeTheMend(byte[] part)
+        {
+            const int POINTS = 14918, TRIANGLES = 17694;
+            var was = new List<byte>();
+            int at = 0;
+            foreach (int row in new[] { 12, 12, 8, 4, 16 })                 // bytes of a point: place, normal, place on the map, bones, weights
+            {
+                was.AddRange(new ArraySegment<byte>(part, at, POINTS * row));
+                at += (POINTS + 1) * row;
+            }
+            was.AddRange(new ArraySegment<byte>(part, at, TRIANGLES * 6));
+            at += ((TRIANGLES + 1) * 6 + 3) / 4 * 4;
+            was.AddRange(new ArraySegment<byte>(part, at, part.Length - at));
+            return was.ToArray();
         }
 
         [Test]
@@ -219,16 +413,19 @@ namespace WolfArena.UI.Tests
             foreach (var rel in copies)
             {
                 string godot = GODOT_FOLDER + rel;
-                Assert.That(files.ContainsKey(godot), Is.True, rel + " is a file of the game's assets/ui at the pin");
-                var g = Obj(files[godot]);
-                Assert.That(Sha256(FOLDER + rel), Is.EqualTo((string)g["sha256"]), rel + ": the pin's bytes");
+                Assert.That(files.ContainsKey(godot), Is.EqualTo(!OwnPortrait(rel)), rel + " is a file of the game's assets/ui at the pin, or our own portrait");
+                var g = InGodot(files, rel);
+                if (!Differ.ContainsKey("Resources/Art/UI/" + rel) && !OwnPortrait(rel))
+                    Assert.That(Sha256(FOLDER + rel), Is.EqualTo((string)g["sha256"]), rel + ": the pin's bytes");
                 Assert.That((string)g["importer"], Is.EqualTo("texture"), rel);
                 Assert.That((string)g["type"], Is.EqualTo("CompressedTexture2D"), rel);
                 var size = List(g["size"]);
                 var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(FOLDER + rel);
                 Assert.That(tex, Is.Not.Null, rel + " is imported as a texture");
-                Assert.That(tex.width, Is.EqualTo(I(size[0])), rel + ": width");
-                Assert.That(tex.height, Is.EqualTo(I(size[1])), rel + ": height");
+                if (rel == "logo.png" && tex.height != I(size[1]))   // a painted one of ours has a form of its own: LoadingTests.ThePicturesAreTheGamesCopies
+                    Assert.That(tex.width <= 1024 && tex.height <= 512, Is.True, rel + ": a painted logo's size (" + tex.width + " x " + tex.height + ")");
+                else
+                    Assert.That((tex.width, tex.height), Is.EqualTo((I(size[0]), I(size[1]))), rel + ": its size");
                 // UiKit.Texture's name for it ("icons/v_star.png" -> "Art/UI/icons/v_star") finds this file
                 var loaded = Resources.Load<Texture2D>(UiKit.ResourcePathOf(rel));
                 Assert.That(loaded, Is.Not.Null, rel + ": Resources.Load(" + UiKit.ResourcePathOf(rel) + ")");
@@ -242,11 +439,11 @@ namespace WolfArena.UI.Tests
             var files = Files();
             foreach (var rel in Copies())
             {
-                var g = Obj(files[GODOT_FOLDER + rel]);
+                var g = InGodot(files, rel);
                 var import = Obj(g["import"]);
                 var size = List(g["size"]);
                 bool mips = (bool)import["mipmaps/generate"];
-                bool lossy = I(import["compress/mode"]) == 1, packed = lossy || Array.IndexOf(PackedHere, rel) >= 0;
+                bool lossy = I(import["compress/mode"]) == 1, packed = lossy || IsPackedHere(rel);
                 Assert.That(I(import["compress/mode"]), Is.EqualTo(0).Or.EqualTo(1), rel + ": lossless or lossy, the two modes the rule knows");
                 Assert.That((bool)import["process/fix_alpha_border"], Is.True, rel + ": Godot bleeds colour into the clear texels");
                 Assert.That(I(import["process/size_limit"]), Is.EqualTo(0), rel + ": Godot keeps its size");
@@ -291,14 +488,39 @@ namespace WolfArena.UI.Tests
             }
         }
 
-        /// <summary>Not as Godot, which keeps its pixels: a picture so big that the phone gets it packed all the same
-        /// (Tools/ported_from/gap_small_looks.txt).</summary>
-        static readonly string[] PackedHere = { "lobby_skyline.png" };
+        /// <summary>The game's own pictures fill a page (and the one of the second hall, which lies with its hall): imported as the key art
+        /// is, packed on the phone, no mipmaps, never made smaller.</summary>
+        [Test]
+        public void TheGamesOwnPicturesAreImportedAsTheKeyArt()
+        {
+            foreach (string file in Large.Keys.Select(f => LOOK_FOLDER + f).Append("Resources/Art/map/coach_shed/practice.jpg"))
+            {
+                string path = "Assets/WolfArena/" + file;
+                var ti = AssetImporter.GetAtPath(path) as TextureImporter;
+                Assert.That(ti, Is.Not.Null, file);
+                Assert.That((ti.sRGBTexture, ti.mipmapEnabled, ti.isReadable, ti.ignoreMipmapLimit), Is.EqualTo((true, false, false, true)), file);
+                Assert.That((ti.npotScale, ti.wrapMode), Is.EqualTo((TextureImporterNPOTScale.None, TextureWrapMode.Clamp)), file);
+                Assert.That(ti.textureCompression, Is.EqualTo(TextureImporterCompression.CompressedHQ), file);
+                var android = ti.GetPlatformTextureSettings("Android");
+                Assert.That((android.overridden, android.format), Is.EqualTo((true, TextureImporterFormat.ASTC_4x4)), file + ": packed on the phone");
+                var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+                Assert.That(Math.Max(tex.width, tex.height), Is.InRange(1024, 2048), file + ": as sharp as a page needs");
+                Assert.That(new FileInfo(path).Length, Is.LessThan(600000), file + ": a small file in the app");
+            }
+        }
+
+        /// <summary>Not as Godot, which keeps their pixels: pictures so big that the phone gets them packed all the same
+        /// (Tools/ported_from/gap_small_looks.txt); and every outfit's portrait (bundle_*.png).</summary>
+        static readonly string[] PackedHere = { "lobby_skyline.png", "logo.png" };
+        const int PORTRAITS = 13;
+
+        static bool IsPackedHere(string rel) => Array.IndexOf(PackedHere, rel) >= 0 || rel.StartsWith("bundle_", StringComparison.Ordinal);
 
         /// <summary>
         /// The pictures that the phone gets packed really are, by what the import made of them: with its settings alone Unity
         /// leaves a picture with mipmaps as it is, and says nothing, when a side is no power of two (UiImport packs those itself).
-        /// The twelve name cards, the LONE WOLF picture and the lobby's skyline were 12.5 MB; they are 3.1.
+        /// The twelve name cards, the LONE WOLF picture and the lobby's skyline were 12.5 MB; they are 3.1. The logo and the
+        /// portraits were 9.1; they are 2.3.
         /// </summary>
         [Test]
         public void ThePackedPicturesArePackedOnThePhone()
@@ -308,7 +530,7 @@ namespace WolfArena.UI.Tests
             int count = 0;
             foreach (var rel in Copies())
             {
-                if (I(Obj(Obj(files[GODOT_FOLDER + rel])["import"])["compress/mode"]) != 1 && Array.IndexOf(PackedHere, rel) < 0) continue;
+                if (I(Obj(InGodot(files, rel)["import"])["compress/mode"]) != 1 && !IsPackedHere(rel)) continue;
                 count++;
                 var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(FOLDER + rel);
                 double bytes = 0.0;
@@ -328,7 +550,7 @@ namespace WolfArena.UI.Tests
             }
             TestContext.WriteLine(count + " packed pictures: " + (all / 1048576.0).ToString("F2", CultureInfo.InvariantCulture) + " MB, their pixels "
                 + (pixels / 1048576.0).ToString("F2", CultureInfo.InvariantCulture) + " MB");
-            Assert.That(count, Is.GreaterThanOrEqualTo(8 + 12 + 1 + PackedHere.Length), "the profile pictures, the name cards, LONE WOLF and the skyline");
+            Assert.That(count, Is.GreaterThanOrEqualTo(8 + 12 + 1 + PackedHere.Length + PORTRAITS), "the profile pictures, the name cards, LONE WOLF, the skyline, the logo and the portraits");
         }
 
         /// <summary>
@@ -346,6 +568,44 @@ namespace WolfArena.UI.Tests
                 worst = Math.Min(worst, db);
             }
             Assert.That(worst, Is.GreaterThan(44.0));
+        }
+
+        /// <summary>The logo too, which fills half the login page. A portrait is a busy picture of cloth and skin, shown at its own size or
+        /// smaller: it stays 42 dB from its file and more, still above what an eye may begin to see (38).</summary>
+        [Test]
+        public void TheLogoAndThePortraitsLookTheSame()
+        {
+            string[] portraits = Directory.GetFiles(FOLDER, "bundle_*.png");
+            Assert.That(portraits.Length, Is.GreaterThanOrEqualTo(PORTRAITS));
+            double worst = double.MaxValue;
+            foreach (string file in portraits)
+            {
+                double db = PackedDb(file.Replace('\\', '/'), TextureFormat.ASTC_4x4);
+                TestContext.WriteLine(Path.GetFileName(file) + ": " + db.ToString("F1", CultureInfo.InvariantCulture) + " dB");
+                worst = Math.Min(worst, db);
+            }
+            Assert.That(worst, Is.GreaterThan(42.0));
+            Assert.That(PackedDb(FOLDER + "logo.png", TextureFormat.ASTC_4x4), Is.GreaterThan(44.0), "the logo");
+        }
+
+        /// <summary>The guns' pictures of the HUD and the badge of an elimination lie packed on the phone too (HudPacked): 6.8 MB of plain
+        /// pixels, 1.7 now, and each stays as close to its file as the others above.</summary>
+        [Test]
+        public void TheGunsPicturesArePackedAndLookTheSame()
+        {
+            var files = new List<string>(Directory.GetFiles(HUD_FOLDER, "weapon_*.png")) { HUD_FOLDER + "badge_elim.png" };
+            Assert.That(files.Count, Is.GreaterThanOrEqualTo(14));
+            foreach (string file in files)
+            {
+                string path = file.Replace('\\', '/');
+                var android = ((TextureImporter)AssetImporter.GetAtPath(path)).GetPlatformTextureSettings("Android");
+                Assert.That((android.overridden, android.format), Is.EqualTo((true, TextureImporterFormat.ASTC_4x4)), path);
+                var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+                Assert.That((tex.mipmapCount > 1, tex.filterMode, tex.ignoreMipmapLimit), Is.EqualTo((true, FilterMode.Trilinear, true)), path);
+                if (EditorUserBuildSettings.activeBuildTarget == BuildTarget.Android)
+                    Assert.That(tex.format, Is.EqualTo(TextureFormat.ASTC_4x4), path + ": packed");
+                Assert.That(PackedDb(path, TextureFormat.ASTC_4x4), Is.GreaterThan(44.0), path + ": looks the same");
+            }
         }
 
         /// <summary>How close a picture stays to its file, packed as the import packs it: the signal to noise ratio (dB) of what

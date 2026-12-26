@@ -7,8 +7,8 @@
 // - b. the other side leaves (their QUIT MATCH: LEAVE) once the first fight began: the room ends the match at once
 //   (RESULT: the other side left): OPPONENT LEFT / YOU WIN, the results over the match (flow's ResultsScreen with the
 //   match's rows: no REMATCH, no PLAY AGAIN TOGETHER, PLAY AGAIN on a new ticket), HISTORY's match won by forfeit
-//   (left_by_them), the scene kept after the room closes the socket 10 s later; a2. PLAY AGAIN there: the TeamArenaNet
-//   scene again, a new match searching for the same kind (game.gd's team_match kept);
+//   (left_by_them), the scene kept after the room closes the socket 10 s later; a2. PLAY AGAIN there: the old room left, the
+//   Lobby scene, and its own START searching for the same kind (NetarenaAgain; the lobby's search side as the app has it);
 // - the other side gone in the first PREP (the room ends it all the same): OPPONENT LEFT / THE MATCH DID NOT START,
 //   nothing recorded, the old room left and back to the lobby after the words;
 // - the line lost (the socket closed here without LEAVE) and back on the seat's ticket: the room's WELCOME on the new
@@ -50,6 +50,7 @@ namespace WolfArena.App.Tests
 
         string urlBefore;
         int frameRateBefore;
+        bool matchmakeInstalled;
         string folder;
         UnityHttp http;
         ServerApi api;
@@ -134,6 +135,7 @@ namespace WolfArena.App.Tests
         {
             urlBefore = Environment.GetEnvironmentVariable("LW_SERVER_URL");
             frameRateBefore = Application.targetFrameRate;
+            matchmakeInstalled = LobbyHooks.Online != null && ReferenceEquals(LobbyHooks.Online, MatchmakeHooks.Online);
             others.Clear();
             otherTeams.Clear();
             OnlineEnd.MatchNotice = new List<object>();
@@ -154,9 +156,15 @@ namespace WolfArena.App.Tests
                     e.Match.Quit();
                 Object.DestroyImmediate(e.gameObject);
             }
+            foreach (LobbyEntry e in Object.FindObjectsByType<LobbyEntry>(FindObjectsSortMode.None))
+                Object.DestroyImmediate(e.gameObject);
             if (madeHere != null)
                 Object.DestroyImmediate(madeHere);
             madeHere = null;
+            NetarenaAgain.Forget();
+            MatchmakeHooks.ResetForTests();
+            if (matchmakeInstalled)
+                MatchmakeHooks.Install();       // (the app's hooks as the run had them)
             NetarenaHooks.NewHud = null;
             OnlineEnd.MatchNotice = new List<object>();
             Services.Reset();
@@ -271,6 +279,7 @@ namespace WolfArena.App.Tests
             Services.Register<IServerLink>(api);
             Services.Register<INetFactory>(net);
             game = new GameState(new FileStore(folder, log), null, null, null);
+            game.LoadAll();                 // (as the app starts: PLAY AGAIN's lobby saves the mode card)
             Services.Register(game);
             flow = new WatchedFlow();
             Services.Register<ISceneFlow>(flow);
@@ -393,26 +402,45 @@ namespace WolfArena.App.Tests
             Assert.That(History().Count, Is.EqualTo(1), "recorded once");
             Assert.That(flow.Calls, Is.EqualTo(new[] { "arena" }), "only the way in so far");
 
-            // a2. PLAY AGAIN: the TeamArenaNet scene again, a new match searching for the same kind
+            // a2. PLAY AGAIN: the old room left and the lobby at once, whose own START searches for the same kind on a new ticket
+            game.Profile["name_set"] = true;        // (a player who set a name: no name dialog over the lobby)
+            MatchmakeHooks.Install();               // (the lobby's search side as the app has it; its frames are the test's: no Pump)
             results.PlayAgainButton.EmitPressed();
             Assert.That(end.Leaving, Is.True);
-            Assert.That(results.Find("MatchLoading"), Is.Not.Null, "the match card over the results");
-            Assert.That(flow.Calls, Is.EqualTo(new[] { "arena" }), "not before its time");
-            yield return Until(() => flow.Calls.Count > 1, () => "the card goes on to the match scene", 5f);
-            Assert.That(flow.Calls, Is.EqualTo(new[] { "arena", "arena" }), "goto_arena with team_match kept");
-            TeamArenaNetEntry next = null;
-            yield return Until(() => (next = Object.FindAnyObjectByType<TeamArenaNetEntry>()) != null && next != entry && next.Match != null,
-                () => "PLAY AGAIN loads the next match");
-            Assert.That(next.Match, Is.Not.SameAs(match));
-            Assert.That(next.Match.Mode, Is.EqualTo((int)MatchMode.Duo), "the same kind");
-            Assert.That(GV.Truthy(game.TeamMatch.Get("online", false)), Is.True, "game.gd's team_match kept");
-            Assert.That(GV.Int(game.TeamMatch.Get("size", 0L)), Is.EqualTo(2L));
-            yield return Until(() => next.Match.Search.Asks >= 1, () => "the next match's search asks: a new ticket");
-            Assert.That(next.Match.State, Is.EqualTo(OnlineMatchState.Searching));
+            Assert.That(results.Find("MatchLoading"), Is.Null, "no match card: nobody is found yet");
+            Assert.That(flow.Calls, Is.EqualTo(new[] { "arena", "lobby" }), "the lobby, never the match's scene without a match");
+            yield return Until(() =>
+            {
+                LobbyFrame();
+                return Lobby.SearchKind().Length != 0;
+            }, () => "the lobby's START goes by itself");
+            Lobby lobby = MatchmakeHooks.Served;
+            Assert.That(lobby, Is.Not.Null);
+            Assert.That(Lobby.SearchKind(), Is.EqualTo("group"), "a DUO again");
+            Assert.That(game.Mode + " " + game.TeamSize, Is.EqualTo("lonewolf 2"), "the mode card too");
+            Assert.That(lobby.Dialogs.Modal, Is.Null, "nothing over the lobby");
+            yield return Until(() =>
+            {
+                LobbyFrame();
+                return lobby.Search.IsShown && MatchmakeHooks.Online.SearchStatus().Length == 0;
+            }, () => "the match server answers the new search ('" + MatchmakeHooks.Online.SearchStatus() + "')");
+            MatchmakeHooks.Online.SearchPlayers(out int found, out int needed);
+            Assert.That(needed, Is.EqualTo(4), "PLAYERS n/4");
+            Assert.That(found, Is.InRange(1, 3));
+            Assert.That(UiLayout.IsVisible(lobby.MatchingPlate), Is.True, "MATCHING... in START's place");
+            Assert.That(UiLayout.IsVisible(lobby.Search.Cancel), Is.True, "and the X");
             Assert.That(History().Count, Is.EqualTo(1));
+            lobby.Search.Cancel.EmitPressed();
+            Assert.That(Lobby.SearchKind(), Is.EqualTo(""));
             flow.Loads = false;
-            next.Match.Leave();
             yield return For(0.5f);
+        }
+
+        // what App's Pump runs in a lobby for its searches
+        static void LobbyFrame()
+        {
+            MatchmakeHooks.Step(Time.unscaledDeltaTime);
+            NetarenaAgain.Step(Time.unscaledDeltaTime);
         }
 
         // ------------------------------------------------------------------ the other side gone before the first fight

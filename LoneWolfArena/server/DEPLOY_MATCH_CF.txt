@@ -159,7 +159,7 @@ THE ORDER
     matches a day                             20      100      300    1,000
     dollars a month on top of the 5            0        1       15       32
   With 1,000 rooms a day (for paid rooms a quarter more) this host costs at most about 3.00 dollars a day, and
-  5.30 if every one of them were a 4 v 4 as long as the rules let a match last (25 minutes); the rounding adds
+  5.20 if every one of them were a 4 v 4 as long as the rules let a match last (25 minutes); the rounding adds
   less than 13 dollars to a month. The brake (2 c) ends that too. Its 25 dollars are reached with about 750
   matches of 1 v 1 a day, all month long: raise it in time, for friends and chat stop with it.
 

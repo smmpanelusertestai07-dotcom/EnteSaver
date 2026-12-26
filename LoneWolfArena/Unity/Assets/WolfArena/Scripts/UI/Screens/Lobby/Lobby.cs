@@ -4,7 +4,11 @@ using System.Collections.ObjectModel;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Map;
+using WolfArena.Game;
 using WolfArena.Game.Online;
+using WolfArena.Game.World;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
 using WolfArena.Server;
@@ -16,11 +20,12 @@ namespace WolfArena.UI
     /// LobbyEntry, which also builds the 3D stage with the hero on the podium). Laid out as the Godot lobby: the soft
     /// vignette; top left the player card (PlayerCard: picture, level, name with the pencil EditName, LV and the XP
     /// line; a tap opens PROFILE), right of it the wallet bar (WalletBar: COINS and DIAMONDS, LobbyWallets) over the
-    /// server's one-line notice (LobbyNotice), the logo at about 0.75 of the width, FRIENDS and SETTINGS top right;
-    /// bottom left the bar WARDROBE | PROFILE; bottom right START (the hero button: pulsing, dimmed with the reason
-    /// when the mode card's choice cannot start, MATCHING... during a search, a member's GroupWaitLeader) under the
-    /// mode card (ModeCard: the mode's name over the arena's, a tap opens SELECT MODE; its right end SizeBoxButton,
-    /// the team type's figure, opens the TEAM box). START plays the mode card's choice (start_route): TRAINING GROUND
+    /// server's one-line notice (LobbyNotice), FRIENDS and SETTINGS top right; bottom left the bar WARDROBE | PROFILE.
+    /// The lower right is the game's own (Tools/ported_from/look.txt): one joined bar (FootBar), its left half the chosen
+    /// mode on its map's picture (ModeCard: the mode's name over the arena's, a tap opens the mode page; the team type's
+    /// figure at its end, SizeBoxButton, opens the TEAM box), its right half PLAY (StartButton: dimmed with the reason
+    /// when the choice cannot start, MATCHING during a search, a member's GroupWaitLeader). No logo stands in the
+    /// lobby: the player has read it on the way in. PLAY plays the choice (start_route): TRAINING GROUND
     /// loads the match card at once (SOLO against the bot; DUO / SQUAD with bot teammates against bots), the online
     /// routes go to the online lane's hook (LobbyHooks.Online). Android back closes the top-most layer, else asks
     /// before quitting. The popups are LobbyDialogs'; the pages other lanes build open through LobbyHooks.
@@ -37,32 +42,50 @@ namespace WolfArena.UI
         public const string MUSIC = "lobby_music";
         public const double MUSIC_DB = -4.0;
 
-        /// <summary>CARD_ICON_W: the mode card's right end, the team-type icon's width behind a thin divider.</summary>
-        public const float CARD_ICON_W = 74f;
+        /// <summary>The team type's figure at the end of the foot's mode: a finger wide (Godot's card: 74 px behind a
+        /// divider).</summary>
+        public const float TEAM_ICON_W = UiKit.TOUCH_MIN;
 
-        /// <summary>START's pulse: 1 + sin(t x PULSE_RATE) x PULSE (scale about its centre) while it can be pressed.</summary>
-        public const double PULSE_RATE = 3.2;
-        public const double PULSE = 0.012;
+        /// <summary>How far the mode's picture runs on under PLAY, whose cut corner shows it: the two halves are one bar.</summary>
+        public const float FOOT_UNDER = 20f;
 
         /// <summary>update_start_gate runs this often (4 times a second).</summary>
         public const double GATE_S = 0.25;
 
-        /// <summary>_show_gate: a dimmed START's slab (self_modulate) and caption (modulate) colours.</summary>
-        public static readonly Color GATE_DIM = new Color(0.47f, 0.47f, 0.47f);
-        public static readonly Color GATE_CAPTION = new Color(0.55f, 0.5f, 0.4f);
-
         /// <summary>HERO_X: where the hero stands on the screen (a share of its width); the drag zone is round it.</summary>
         public const float HERO_X = 0.5f;
 
-        /// <summary>MODE_ART: "The art each mode shows (mode card, SELECT MODE): [texture, the part of it to show]. LONE
-        /// WOLF is the two fighters facing off, TRAINING GROUND our hero aiming at a far-off target." (Resources
-        /// Art/UI: UiKit.Texture.)</summary>
+        /// <summary>MODE_ART: "The art each mode shows (the lobby's foot, the mode page): [texture, the part of it to show]. LONE
+        /// WOLF is the two fighters facing off, TRAINING GROUND our hero aiming at a far-off target." Both are this game's own
+        /// people in its own hall, wide enough for the mode page (Tools/ported_from/look.txt, THE PICTURES OF THE MODES).</summary>
         public static readonly ReadOnlyDictionary<string, (string path, Rect part)> MODE_ART =
             new ReadOnlyDictionary<string, (string path, Rect part)>(new Dictionary<string, (string path, Rect part)>(StringComparer.Ordinal)
             {
-                { "training", ("keyart_clean.jpg", new Rect(380f, 150f, 1320f, 660f)) },
-                { "lonewolf", ("mode_lonewolf.jpg", new Rect(0f, 30f, 640f, 320f)) },
+                { "training", (UiKit.LOOK_DIR + "practice.jpg", new Rect(0f, 0f, 1600f, 800f)) },
+                { "lonewolf", (UiKit.LOOK_DIR + "duel.jpg", new Rect(0f, 0f, 1600f, 800f)) },
             });
+
+        /// <summary>What LONE WOLF shows when a team plays it: four of our people who run together, not two against each other.</summary>
+        public static readonly (string path, Rect part) TEAM_ART = (UiKit.LOOK_DIR + "squad.jpg", new Rect(0f, 0f, 1600f, 800f));
+
+        /// <summary>What TRAINING GROUND shows when COACH SHED is the hall picked for it (it lies with its hall: a match elsewhere has no
+        /// part of it in memory).</summary>
+        public static readonly (string path, Rect part) SHED_ART = (UiKit.MAP_DIR + "coach_shed/practice.jpg", new Rect(0f, 0f, 1600f, 800f));
+
+        /// <summary>MONSOON BAY's and GUN COUNTER's pictures, taken in the game itself: the land in the water, the counter in the hall.</summary>
+        public static readonly (string path, Rect part) BAY_ART = (UiKit.LOOK_DIR + "bay.jpg", new Rect(0f, 0f, 1600f, 800f));
+        public static readonly (string path, Rect part) COUNTER_ART = (UiKit.LOOK_DIR + "counter.jpg", new Rect(0f, 0f, 1600f, 800f));
+
+        /// <summary>The large pictures of what PLAY plays. The lobby holds one of them, the one it shows, and a second only while a page
+        /// over it shows another (KeepOneArt).</summary>
+        public static readonly ReadOnlyCollection<string> LARGE_ART = Array.AsReadOnly(new[]
+        {
+            MODE_ART["lonewolf"].path, TEAM_ART.path, MODE_ART["training"].path, SHED_ART.path, BAY_ART.path, COUNTER_ART.path,
+        });
+
+        /// <summary>Of what a low, wide place cuts away of a mode's picture, this share goes at its upper edge (Godot: half): the
+        /// people's heads stand high in it, so the rest goes at their feet.</summary>
+        public const float ART_UP = 0.2f;
 
         /// <summary>The popups and pages (lobby_dialogs.gd).</summary>
         public LobbyDialogs Dialogs { get; }
@@ -71,8 +94,12 @@ namespace WolfArena.UI
         /// lobby itself (Godot's `ui` layer).</summary>
         public VisualElement MainUi { get; private set; }
 
-        public UiButton StartButton { get; private set; }
-        public Label StartReason { get; private set; }
+        /// <summary>The joined bar at the lower right: ModeCard, then PLAY.</summary>
+        public VisualElement FootBar { get; private set; }
+
+        PlayPlate play;                         // PLAY and its reason
+        public UiButton StartButton => play?.Button;
+        public Label StartReason => play?.Reason;
         public UiPanel WaitLeader { get; private set; }
         public Label WaitLabel { get; private set; }
         public UiButton MatchingPlate { get; private set; }
@@ -90,10 +117,8 @@ namespace WolfArena.UI
         /// <summary>The canvas the lobby was built for (get_viewport_rect().size).</summary>
         public Vector2 Viewport { get; private set; }
 
-        double time;
         double gateT;
         bool firstFrame = true;
-        string gateShown;
         float modeCardOpacity = 1f;
         string noticeKind = "", noticeText = "";
         (long deposit, long win, bool known, bool full, int account) walletsSeen = (-2L, -2L, false, false, -1);
@@ -146,21 +171,33 @@ namespace WolfArena.UI
             UiKit.FullRect(this);
             pickingMode = PickingMode.Ignore;
             var game = Game;
+            string tried = GunsPage.Tried;          // (the gun of the training this lobby comes from: back to its page, once)
+            GunsPage.Tried = "";
             if (game != null)
             {
+                game.TryGun = "";
                 game.TeamMatch = new GDict();       // a team match is set up by START or a team invite, never left over
                 game.Practice = false;              // the target dummy is the TRAINING button's match only (start_practice)
             }
+            LessonStart.Take();                     // (nor is the led first round anybody's but its own match's)
+            WolfArena.Game.Bay.BayStart.Take();     // (nor the big map)
+            Loading.TakeBoot();                     // (a login after this lobby does not follow the start)
+            afterLesson = LessonStart.TakeNext();
             LobbyHooks.BackInLobby?.Invoke(this);
             LobbyHooks.WearAura?.Invoke(this);
             Server?.UnbindPaid();                   // G1: a lobby again: no match is the paid challenge's now
             BuildUi();
+            if (LobbyHooks.SettingsNext)
+                OpenSettings();                     // (back from the button editor; under what has to be said first)
+            LobbyHooks.SettingsNext = false;
             if (game != null && !GV.Truthy(game.Profile.Get("name_set", false)))
                 Dialogs.EditName(true);             // (Godot: call_deferred, after the build)
             var notice = GameScenes.TakePendingNotice();    // (taken: shown once, and emptied)
             if (notice.HasValue)        // (over the name editor too: lobby_friends.gd's deferred notice opens in its place)
                 Dialogs.Notice(notice.Value.title, notice.Value.text);     // a match that could not start or ended early says why
             SayPaidEnd(notice);
+            if (tried.Length != 0 && Dialogs.Modal == null)
+                GunsPage.Open(this, tried);
             if (Services.TryGet<IAudio>(out var audio))
                 audio.PlayMusic(MUSIC, MUSIC_DB);
             GameMarks.Mark("lobby ready");
@@ -218,8 +255,8 @@ namespace WolfArena.UI
         /// The search tab hangs over everything the lobby opens (WARDROBE, PROFILE, SETTINGS, popups), so the search
         /// stays in sight and its X in reach while the player looks around: SearchLayer (full rect, touches pass)
         /// holds a full-rect holder kept clear of a camera cutout with the tab in it. LobbyCoins.keep_tabs_clear:
-        /// the tab moves right on a screen too narrow for it to clear the wallet bar, the logo hides while the tab
-        /// would cover it, and the notice line runs up to the tab while it shows (PlaceTopTabs).
+        /// the tab stands clear of the wallet bar (the search tab beside the man's head: LobbyRules.SearchLeft), and the notice line runs up
+        /// to the tab while it shows (PlaceTopTabs).
         /// </summary>
         void BuildSearchLayer()
         {
@@ -235,32 +272,29 @@ namespace WolfArena.UI
             searchHolder.Add(Search);
             RoomTab = new RoomTab(OpenRoomPage);
             searchHolder.Add(RoomTab);
-            searchHolder.RegisterCallback<GeometryChangedEvent>(_ => PlaceTopTabs(false));     // (holder.resized)
+            searchHolder.RegisterCallback<GeometryChangedEvent>(_ => PlaceTopTabs());     // (holder.resized)
         }
 
-        /// <summary>keep_tabs_clear's place: the search tab shifted right of the wallet bar (LobbyRules.TabShift) and
-        /// the notice line's width up to it while it shows (LobbyRules.NoticeW), on a holder laid out
-        /// (GeometryChangedEvent) or a tab shown or hidden; on a tab shown or hidden (`shownChanged`) the logo hides
-        /// while the tab covers it.</summary>
-        void PlaceTopTabs(bool shownChanged)
+        /// <summary>keep_tabs_clear's place: the search tab beside the man's head (LobbyRules.SearchLeft), the room's right of the wallet
+        /// bar (TabShift), and the notice line's width up to the one that shows (LobbyRules.NoticeW), on a holder laid out
+        /// (GeometryChangedEvent), a tab shown or hidden, or the line-up come or gone (he stands further left in it).</summary>
+        void PlaceTopTabs()
         {
             if (searchHolder == null)
                 return;
             float w = searchHolder.layout.width;
             if (float.IsNaN(w) || w <= 0f)
                 w = Viewport.x;             // (not laid out yet: the canvas the lobby was built for)
-            PlaceTopTabs(w, shownChanged);
+            PlaceTopTabs(w);
         }
 
         /// <summary>keep_tabs_clear's place on a holder `holderW` wide (tests).</summary>
-        public void PlaceTopTabs(float holderW, bool shownChanged)
+        public void PlaceTopTabs(float holderW)
         {
             if (Search == null)
                 return;
-            float tw = SearchTab.TAB_W;
-            float shift = LobbyRules.TabShift(holderW, tw);
-            Search.style.marginLeft = -tw * 0.5f + shift;
-            tabLeft[0] = holderW * 0.5f - tw * 0.5f + shift;
+            tabLeft[0] = LobbyRules.SearchLeft(holderW, SearchTab.TAB_W, LineupRules.HeroX(lineupOn));
+            Search.style.marginLeft = tabLeft[0] - holderW * 0.5f;      // (anchored to the middle)
             bool roomShown = false;
             if (RoomTab != null)
             {
@@ -277,76 +311,98 @@ namespace WolfArena.UI
                 NoticeLine.style.width = LobbyRules.NoticeW(Search.IsShown ? (roomShown ? bothLeft : tabLeft) : roomShown ? roomLeft : null);
                 RedrawOf(NoticeLine);
             }
-            if (!shownChanged || Logo == null)
-                return;
-            // (the logo's place on the lobby's root, which has the holder's width: LOGO_X of it, logoW wide)
-            float lx = holderW * LOGO_X - logoW * 0.5f;
-            float x0 = tabLeft[0], x1 = x0 + tw;
-            UiLayout.SetVisible(Logo, !(Search.IsShown && x1 > lx && x0 < lx + logoW));
         }
 
-        /// <summary>_build_right_column: START (bottom right) with its StartReason line, a member's GroupWaitLeader in
-        /// its place, the greyed MatchingPlate during a search, and the mode card above it.</summary>
+        /// <summary>_build_right_column, in the game's own arrangement: one joined bar (FootBar: LobbyRules.FOOT_LEFT ..
+        /// FOOT_RIGHT of the width), at its left the mode (BuildModeCard), at its right PLAY with its StartReason line, a
+        /// member's GroupWaitLeader in PLAY's place and the greyed MatchingPlate during a search.</summary>
         void BuildRightColumn(VisualElement root)
         {
-            StartButton = UiKit.HeroButton("START", 52, new Vector2(330f, 78f));
-            StartButton.name = "StartButton";
-            UiKit.Anchor(StartButton, 1f, 1f, 1f, 1f, -342f, -90f, -12f, -12f);
+            var bed = new Canvas2D { name = "FootBed", pickingMode = PickingMode.Ignore };
+            bed.Draw += DrawFootBed;
+            UiKit.Anchor(bed, LobbyRules.FOOT_LEFT, 1f, 1f, 1f, -FOOT_BED.x, -FOOT_BED.y, 0f, 0f);
+            root.Add(bed);
+            FootBar = new VisualElement { name = "FootBar", pickingMode = PickingMode.Ignore };
+            UiKit.Anchor(FootBar, LobbyRules.FOOT_LEFT, 1f, LobbyRules.FOOT_RIGHT, 1f, 0f, -LobbyRules.FOOT_GAP - LobbyRules.FOOT_H,
+                0f, -LobbyRules.FOOT_GAP);
+            root.Add(FootBar);
+            BuildModeCard(FootBar);
+            var least = new Vector2(180f, LobbyRules.FOOT_H);
+            play = new PlayPlate("StartButton", "StartReason", 54, least);
+            PutInFoot(StartButton);
             StartButton.Pressed += PressStart;
-            // a dimmed START (_show_gate): its slab at GATE_DIM (Godot's self_modulate), drawn over the hero's slab
-            StartButton.Draw += mgc =>
-            {
-                if (!string.IsNullOrEmpty(gateShown))
-                {
-                    gateCanvas.Clear();
-                    var r = new Rect(Vector2.zero, StartButton.Size);
-                    UiKit.HeroPoints(r, Mathf.Min(r.height * 0.24f, 22f), gatePts);     // (drawn every frame: no new array)
-                    gateCanvas.DrawColoredPolygon(gatePts, new Color(0f, 0f, 0f, 1f - GATE_DIM.r));
-                    gateCanvas.Paint(mgc);
-                }
-            };
-            root.Add(StartButton);
-            StartReason = UiKit.Outlined(UiKit.Label("", 15, UiKit.TEXT, "heavy"), 3, new Color(0f, 0f, 0f, 0.45f));
-            StartReason.name = "StartReason";
-            StartReason.style.unityTextAlign = TextAnchor.MiddleCenter;
-            UiKit.Anchor(StartReason, 0f, 1f, 1f, 1f, 18f, -28f, -50f, -8f);
-            StartReason.pickingMode = PickingMode.Ignore;
-            UiLayout.SetVisible(StartReason, false);
-            StartButton.Add(StartReason);
-            // A member's phone shows who starts in START's place.
+            // A member's phone shows who starts in PLAY's place.
             WaitLeader = new UiPanel { name = "GroupWaitLeader" };
-            UiKit.Anchor(WaitLeader, 1f, 1f, 1f, 1f, -342f, -90f, -12f, -12f);
-            WaitLeader.AddThemeStyleboxOverride("panel", UiKit.Chamfer(new Color(0.02f, 0.02f, 0.025f, 0.8f), 12, 2,
-                UiColor.WithAlpha(UiKit.ACCENT, 0.7f), 10f, new[] { "tl", "br" }));
+            WaitLeader.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
             UiLayout.SetMouseFilter(WaitLeader, UiLayout.MOUSE_FILTER_STOP);
             UiLayout.SetVisible(WaitLeader, false);
-            WaitLabel = UiKit.Label("", 21, UiKit.ACCENT, "heavy");
+            // (not as Godot, whose plate only said for whom he waits: he says here whether he is ready, Lobby.Ready.cs)
+            WaitLabel = UiKit.Ellipsis(UiKit.Label("", 15, UiKit.INK, "heavy"));
             WaitLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
-            WaitLabel.style.whiteSpace = WhiteSpace.Normal;
-            WaitLabel.style.flexGrow = 1f;
+            WaitLabel.pickingMode = PickingMode.Ignore;
+            UiKit.Anchor(WaitLabel, 0f, 1f, 1f, 1f, 8f, -30f, -8f, -8f);
             WaitLeader.Add(WaitLabel);
-            root.Add(WaitLeader);
-            // While a search runs, START is a greyed plate (the search tab at the top cancels it).
-            MatchingPlate = UiKit.HeroButton("MATCHING...", 40, new Vector2(330f, 78f));
+            BuildReady();
+            PutInFoot(WaitLeader);
+            // While a search runs, PLAY sleeps (the search tab at the top cancels it).
+            MatchingPlate = UiKit.HeroButton(LobbyRules.MATCHING, 36, least, "waiting");
             MatchingPlate.name = "MatchingPlate";
             MatchingPlate.Disabled = true;
-            UiKit.Anchor(MatchingPlate, 1f, 1f, 1f, 1f, -342f, -90f, -12f, -12f);
             UiLayout.SetVisible(MatchingPlate, false);
-            root.Add(MatchingPlate);
-            BuildModeCard(root);
+            PutInFoot(MatchingPlate);
             RefreshMode();
         }
 
-        static readonly PolyCanvas gateCanvas = new PolyCanvas();
-        static readonly Vector2[] gatePts = new Vector2[5];
+        /// <summary>The dark bed behind the bar: how far it begins left of it and how high it is (px), and how dark it is at the
+        /// screen's foot. PLAY and the mode's words stand out from the bright wet ground.</summary>
+        public static readonly Vector2 FOOT_BED = new Vector2(68f, 168f);
+        /// <summary>... it is this dark where the bar begins, FOOT_BED_RISE px under its own upper edge.</summary>
+        public const float FOOT_BED_BAR = 0.7f, FOOT_BED_RISE = 60f;
+        public const float FOOT_BED_DARK = 0.9f;        // (the screen mixes light, not numbers: a bright ground needs this much)
 
-        /// <summary>The mode card above START: the mode's name (ModeName) over the arena's (ModeFormat), the team-type
-        /// icon at its right end (SizeBoxButton); a tap opens SELECT MODE (a CUSTOM ROOM's page in a room; a notice
-        /// during a search), the icon the TEAM box.</summary>
+        // nothing at its upper edge and at its left one, dark from the bar's upper edge to the screen's foot
+        public static void DrawFootBed(ICanvas2D ci)
+        {
+            var s = ci.Size;
+            Bed(ci, 0f, FOOT_BED_RISE, 0f, FOOT_BED_BAR, s.x);
+            Bed(ci, FOOT_BED_RISE, s.y, FOOT_BED_BAR, FOOT_BED_DARK, s.x);
+        }
+
+        // one strip of the bed from y0 to y1, `a0` and `a1` dark there: its left end fades out, the rest is even
+        static void Bed(ICanvas2D ci, float y0, float y1, float a0, float a1, float w)
+        {
+            Color none = UiColor.WithAlpha(UiKit.INK, 0f), up = UiColor.WithAlpha(UiKit.INK, a0), down = UiColor.WithAlpha(UiKit.INK, a1);
+            veilPts[0] = new Vector2(0f, y0);
+            veilPts[1] = new Vector2(FOOT_BED.x, y0);
+            veilPts[2] = new Vector2(FOOT_BED.x, y1);
+            veilPts[3] = new Vector2(0f, y1);
+            veilCols[0] = veilCols[3] = none;
+            veilCols[1] = up;
+            veilCols[2] = down;
+            ci.DrawPolygon(veilPts, veilCols);
+            veilPts[0] = new Vector2(FOOT_BED.x, y0);
+            veilPts[1] = new Vector2(w, y0);
+            veilPts[2] = new Vector2(w, y1);
+            veilPts[3] = new Vector2(FOOT_BED.x, y1);
+            veilCols[0] = veilCols[1] = up;
+            veilCols[2] = veilCols[3] = down;
+            ci.DrawPolygon(veilPts, veilCols);
+        }
+
+        /// <summary>PLAY's place, the bar's right part.</summary>
+        void PutInFoot(VisualElement e)
+        {
+            UiKit.Anchor(e, LobbyRules.FOOT_MODE, 0f, 1f, 1f);
+            FootBar.Add(e);
+        }
+
+        /// <summary>The bar's left part: the mode's name (ModeName) over the arena's (ModeFormat) on the map's picture, the
+        /// team type's figure at its end (SizeBoxButton); a tap opens the mode page (a CUSTOM ROOM's page in a room; a
+        /// notice during a search), the figure the TEAM box. It runs FOOT_UNDER px on under PLAY.</summary>
         void BuildModeCard(VisualElement root)
         {
             ModeCard = DrawnButton("ModeCard", DrawModeCard);
-            UiKit.Anchor(ModeCard, 1f, 1f, 1f, 1f, -430f, -170f, -12f, -98f);
+            UiKit.Anchor(ModeCard, 0f, 0f, LobbyRules.FOOT_MODE, 1f, 0f, 0f, FOOT_UNDER, 0f);
             ModeCard.Pressed += () =>
             {
                 UiKit.Play("ui_click", -4.0);
@@ -366,31 +422,31 @@ namespace WolfArena.UI
             var text = new UiBox(true) { name = "ModeText", pickingMode = PickingMode.Ignore };
             text.Separation = -2;
             text.style.position = Position.Absolute;
-            text.style.left = 22f;
-            text.style.top = 5f;
-            text.style.width = 418f - CARD_ICON_W - 30f;
-            text.style.height = 62f;
+            text.style.left = 20f;
+            text.style.top = 10f;
+            text.style.right = FOOT_UNDER + TEAM_ICON_W;
+            text.style.height = 66f;
             ModeCard.Add(text);
             // (a Label's own alignment, left and top: a UiButton centres its text and its children would inherit that)
-            ModeName = UiKit.Ellipsis(UiKit.Shadowed(UiKit.Label("", 30, UiKit.ACCENT, "heavy")));
+            ModeName = UiKit.Ellipsis(UiKit.Shadowed(UiKit.Label("", 30, UiKit.TEXT, "heavy")));
             ModeName.name = "ModeName";
             ModeName.style.unityTextAlign = TextAnchor.UpperLeft;
             text.AddChild(ModeName);
-            ModeFormat = UiKit.Ellipsis(UiKit.Label("", 19, new Color(0.85f, 0.84f, 0.88f), "semi"));
+            ModeFormat = UiKit.Ellipsis(UiKit.Label("", 17, UiKit.TEXT, "semi"));
             ModeFormat.name = "ModeFormat";
             ModeFormat.style.unityTextAlign = TextAnchor.UpperLeft;
             text.AddChild(ModeFormat);
-            // _build_size_box_button: the chosen type's figure, white, yellow while held or while the TEAM box is open
+            // _build_size_box_button: the chosen type's figure on a small dark plate, light teal while held or while the TEAM box
+            // is open
             SizeBoxButton = DrawnButton("SizeBoxButton", (ci, b) =>
             {
-                var s = ci.Size;
-                var c = s * 0.5f + new Vector2(2f, 0f);
+                var c = ci.Size * 0.5f;
                 bool hot = b.IsHovered() || b.IsPressed() || Dialogs.SizeBox != null;
-                if (b.IsPressed())
-                    ci.DrawRect(new Rect(new Vector2(2f, 4f), s - new Vector2(4f, 8f)), new Color(1f, 1f, 1f, 0.1f));
-                HudDraw.Icon(ci, HudDraw.Tex("v_team_" + TeamType()), c, new Vector2(46f, 46f), hot ? UiKit.ACCENT : Color.white);
+                UiKit.HeroPoints(new Rect(c.x - 23f, c.y - 25f, 46f, 50f), 8f, modePts);
+                ci.DrawColoredPolygon(modePts, UiColor.WithAlpha(UiKit.INK, b.IsPressed() ? 0.85f : 0.55f));
+                HudDraw.Icon(ci, HudDraw.Tex("v_team_" + TeamType()), c, new Vector2(40f, 40f), hot ? UiKit.ACCENT_LINE : UiKit.TEXT);
             });
-            UiKit.Anchor(SizeBoxButton, 1f, 0f, 1f, 1f, -CARD_ICON_W, 0f, 0f, 0f);
+            UiKit.Anchor(SizeBoxButton, 1f, 0f, 1f, 1f, -TEAM_ICON_W - FOOT_UNDER, 0f, -FOOT_UNDER, 0f);
             SizeBoxButton.Pressed += () =>
             {
                 UiKit.Play("ui_click", -4.0);
@@ -403,34 +459,55 @@ namespace WolfArena.UI
             ModeCard.Add(SizeBoxButton);
         }
 
-        static readonly Color[] cardColors = new Color[5];
-        static readonly List<Vector2> cardFrame = new List<Vector2>(6);
+        /// <summary>The mode's two lines end before this (px from the bar's left end; the longest: "Cargo Cage  ·  Bot: Normal").</summary>
+        public const float MODE_WORDS = 204f;
 
-        /// <summary>_draw_mode_card: "the purple to blue ramp with its cut top-left corner, a 2 px yellow frame, the
-        /// thin divider before the team-type icon."</summary>
+        /// <summary>How soon after the words the plate's colour is gone from the picture (px).</summary>
+        public const float SIGN_FALL = 60f;
+
+        static readonly Vector2[] modePts = new Vector2[5], signLine = new Vector2[6], veilPts = new Vector2[4];
+        static readonly Color[] veilCols = new Color[4];
+
+        /// <summary>_draw_mode_card in the game's own look, a painted sign: one dark plate with the house cut, the map's picture
+        /// on its right part coming out from under the plate's own colour (solid where the words stand), a thin cream line
+        /// inside the edge (light teal while touched) and the teal foot that leads on to PLAY.</summary>
         void DrawModeCard(ICanvas2D ci, UiButton c)
         {
+            var game = Game;
+            DrawModeSign(ci, LobbyRules.Picked(game), c.IsHovered(), c.IsPressed(), TeamType(), GameMaps.OfPractice(game));
+        }
+
+        /// <summary>DrawModeCard for a mode, a team type and TRAINING GROUND's hall (tests): the words stand on the first MODE_WORDS px, where at least
+        /// 0.8 of the ground is the plate's own colour.</summary>
+        public static void DrawModeSign(ICanvas2D ci, string mode, bool hot, bool held, string type = "solo", int hall = Maps.First)
+        {
             var s = ci.Size;
-            float a = c.IsPressed() ? 0.98f : 0.92f;
-            var pts = UiKit.ChamferPoints(new Rect(Vector2.zero, s), 12f, new[] { "tl" });
-            var purple = new Color(0.37f, 0.21f, 0.58f, a);        // (#5E3595)
-            var blue = new Color(0.23f, 0.33f, 0.77f, a);          // (#3B55C4)
-            cardColors[0] = purple;
-            cardColors[1] = UiColor.Lerp(purple, blue, 0.6f);
-            cardColors[2] = blue;
-            cardColors[3] = UiColor.Lerp(blue, purple, 0.3f);
-            cardColors[4] = purple;
-            if (pts.Length == cardColors.Length)
-                ci.DrawPolygon(pts, cardColors);
-            else
-                ci.DrawColoredPolygon(pts, purple);
-            float dx = s.x - CARD_ICON_W;
-            ci.DrawLine(new Vector2(dx, 12f), new Vector2(dx, s.y - 12f), new Color(1f, 1f, 1f, 0.42f), 1.5f);
-            bool hot = c.IsHovered() || c.IsPressed();
-            cardFrame.Clear();
-            cardFrame.AddRange(pts);
-            cardFrame.Add(pts[0]);
-            ci.DrawPolyline(cardFrame, hot ? UiColor.Lightened(UiKit.ACCENT, 0.3f) : UiKit.ACCENT, 2f, true);
+            float cut = UiKit.HeroCut(s.y), from = s.x * 0.26f, words = Mathf.Max(s.x * 0.62f, MODE_WORDS);
+            UiKit.HeroPoints(new Rect(Vector2.zero, s), cut, modePts);
+            ci.DrawColoredPolygon(modePts, UiKit.CARD);
+            DrawModeArt(ci, mode, new Rect(from, 0f, s.x - from, s.y), type, hall);
+            Veil(ci, from, words, s.y, 1f, 0.8f);
+            Veil(ci, words, Mathf.Min(words + SIGN_FALL, s.x), s.y, 0.8f, 0.05f);       // (then the picture is clear)
+            if (held)
+                ci.DrawColoredPolygon(modePts, new Color(0f, 0f, 0f, 0.2f));
+            UiKit.HeroPoints(new Rect(4f, 4f, s.x - FOOT_UNDER - 8f, s.y - 12f), cut - 2f, modePts);
+            for (int i = 0; i < 5; i++)
+                signLine[i] = modePts[i];
+            signLine[5] = modePts[0];
+            ci.DrawPolyline(signLine, held || hot ? UiKit.ACCENT_LINE : UiColor.WithAlpha(UiKit.TEXT, 0.45f), 1.5f, true);
+            ci.DrawRect(new Rect(0f, s.y - 4f, s.x, 4f), UiKit.ACCENT);
+        }
+
+        /// <summary>The plate's colour over the picture from x0 (`a0` of it) to x1 (`a1`), `h` tall.</summary>
+        static void Veil(ICanvas2D ci, float x0, float x1, float h, float a0, float a1)
+        {
+            veilPts[0] = new Vector2(x0, 0f);
+            veilPts[1] = new Vector2(x1, 0f);
+            veilPts[2] = new Vector2(x1, h);
+            veilPts[3] = new Vector2(x0, h);
+            veilCols[0] = veilCols[3] = UiColor.WithAlpha(UiKit.CARD, a0);
+            veilCols[1] = veilCols[2] = UiColor.WithAlpha(UiKit.CARD, a1);
+            ci.DrawPolygon(veilPts, veilCols);
         }
 
         /// <summary>_own_pick: "A member's own mode and team type from before it followed its group's leader ({} when
@@ -495,15 +572,17 @@ namespace WolfArena.UI
         }
 
         /// <summary>_refresh_mode: "The mode card follows Game.mode, the team type and the bot's level (the TEAM box,
-        /// SELECT MODE)", then START's gate.</summary>
+        /// SELECT MODE)", the open mode page too, then PLAY's gate.</summary>
         public void RefreshMode()
         {
             var game = Game;
-            string m = game != null ? game.Mode : GameState.DEFAULT_MODE;
-            ModeName.text = game != null ? game.ModeName() : GameState.MODE_NAMES[GameState.DEFAULT_MODE];
-            ModeFormat.text = LobbyRules.ModeLine(m, LobbyRules.Difficulty(game));
+            string m = LobbyRules.Picked(game);
+            ModeName.text = LobbyRules.PickName(m);
+            ModeFormat.text = LobbyRules.ModeLine(m, LobbyRules.Difficulty(game), Halls.PracticeWord(game), bayReal);
             RedrawOf(ModeCard);
             RedrawOf(SizeBoxButton);
+            Dialogs.Modes?.Refresh();
+            artGoesIn = ART_GOES;
             UpdateStartGate();
         }
 
@@ -511,23 +590,67 @@ namespace WolfArena.UI
         static string TeamType()
         {
             var game = Game;
-            return game != null ? game.TeamType() : "solo";
+            return LobbyRules.PickType(game, LobbyRules.Picked(game));
+        }
+
+        /// <summary>So many frames after another picture is shown (the card and the page have drawn it by then) the one before goes out of
+        /// memory.</summary>
+        public const int ART_GOES = 3;
+        int artGoesIn;
+        bool bayReal;                       // (as the card says it: MONSOON BAY looks for real players)
+
+        // how many of the large pictures are in memory now
+        static int ArtHeld()
+        {
+            int n = 0;
+            for (int i = 0; i < LARGE_ART.Count; i++)
+                if (UiKit.Holds(LARGE_ART[i]))
+                    n++;
+            return n;
+        }
+
+        /// <summary>Of the large pictures (LARGE_ART) only the one PLAY's mode shows stays in memory; one asked for again is loaded
+        /// again.</summary>
+        public static void KeepOneArt()
+        {
+            var game = Game;
+            string kept = ArtOf(LobbyRules.Picked(game), TeamType(), GameMaps.OfPractice(game)).path;
+            foreach (string path in LARGE_ART)
+                if (!string.Equals(path, kept, StringComparison.Ordinal))
+                    UiKit.Unload(path);
         }
 
         /// <summary>
         /// draw_mode_art: "Draws a mode's art into `dest` of `ci`, cut from its MODE_ART part to dest's shape
-        /// (centred)"; without the texture the plain ground.
+        /// (centred)"; without the texture the plain ground. (Not centred in its height here: ART_UP.)
         /// </summary>
-        public static void DrawModeArt(ICanvas2D ci, string m, Rect dest)
+        public static void DrawModeArt(ICanvas2D ci, string m, Rect dest, string type = "solo", int hall = Maps.First)
         {
-            var art = MODE_ART.TryGetValue(m ?? "", out var found) ? found : MODE_ART[GameState.DEFAULT_MODE];
-            var tex = UiKit.Texture(art.path);
-            if (tex == null)
-            {
-                ci.DrawRect(dest, new Color(0.12f, 0.11f, 0.1f));
+            var art = ArtOf(m, type, hall);
+            if (!DrawArt(ci, art.path, art.part, dest, Color.white))
+                DrawNoArt(ci, m, dest, 0.5f);
+        }
+
+        /// <summary>Where a mode's picture would stand while it is not in: the plain ground, and the icon of what has one
+        /// (MONSOON BAY, GUN COUNTER) in its middle, `share` of the place's height.</summary>
+        public static void DrawNoArt(ICanvas2D ci, string m, Rect dest, float share)
+        {
+            ci.DrawRect(dest, LobbyRules.IsWay(m) ? UiKit.CARD : new Color(0.12f, 0.11f, 0.1f));
+            if (!LobbyRules.IsWay(m))
                 return;
-            }
-            var src = art.part;
+            string icon = string.Equals(m, LobbyRules.BAY, StringComparison.Ordinal) ? LobbyRules.BAY_WAY.icon : LobbyRules.COUNTER_WAY.icon;
+            float s = Mathf.Min(dest.height, dest.width) * share;
+            HudDraw.Icon(ci, UiKit.IconTexture(icon), dest.center, new Vector2(s, s), UiColor.WithAlpha(UiKit.ACCENT_LINE, 0.55f));
+        }
+
+        /// <summary>A picture's `part` over `dest`, cut to its shape (ART_UP) and multiplied with `tint`; false: there is no such
+        /// picture.</summary>
+        public static bool DrawArt(ICanvas2D ci, string path, Rect part, Rect dest, Color tint)
+        {
+            var tex = UiKit.Texture(path);
+            if (tex == null)
+                return false;
+            var src = part;
             float want = dest.width / Mathf.Max(dest.height, 1f);
             if (src.width / src.height > want)
             {
@@ -537,9 +660,24 @@ namespace WolfArena.UI
             else
             {
                 float h = src.width / want;
-                src = new Rect(src.x, src.y + (src.height - h) * 0.5f, src.width, h);
+                src = new Rect(src.x, src.y + (src.height - h) * ART_UP, src.width, h);
             }
-            ci.DrawTextureRectRegion(tex, dest, src, Color.white);
+            ci.DrawTextureRectRegion(tex, dest, src, tint);
+            return true;
+        }
+
+        /// <summary>The picture of a mode for a team type ("solo", "duel", "duo", "squad") and the hall that TRAINING GROUND is played
+        /// in (Maps; the other modes have one).</summary>
+        public static (string path, Rect part) ArtOf(string m, string type, int hall = Maps.First)
+        {
+            if (hall == Maps.CoachShed && string.Equals(m, "training", StringComparison.Ordinal))
+                return SHED_ART;
+            if (LobbyRules.IsWay(m))
+                return string.Equals(m, LobbyRules.BAY, StringComparison.Ordinal) ? BAY_ART : COUNTER_ART;
+            bool team = string.Equals(type, "duo", StringComparison.Ordinal) || string.Equals(type, "squad", StringComparison.Ordinal);
+            if (team && string.Equals(m, "lonewolf", StringComparison.Ordinal))
+                return TEAM_ART;
+            return MODE_ART.TryGetValue(m ?? "", out var found) ? found : MODE_ART[GameState.DEFAULT_MODE];
         }
 
         // ---------------------------------------------------------------- START
@@ -554,6 +692,7 @@ namespace WolfArena.UI
         /// </summary>
         public void PressStart()
         {
+            Loading.Asked();
             if (StartButton.Disabled)
                 return;
             if (InRoom())
@@ -570,9 +709,28 @@ namespace WolfArena.UI
             int groupN = GroupPlayers();
             string route = LobbyRules.StartRoute(game.Mode, size, GameState.TEAMS_ONLINE, groupN, game.Duel);
             var server = Server;
-            if (LobbyRules.IsOnlineRoute(route) && server != null && server.UpdateNeeded())
+            if (game.Way.Length == 0 && LobbyRules.IsOnlineRoute(route) && server != null && server.UpdateNeeded())
             {
                 LobbyWallets.UpdatePanel(this);     // (a version the server no longer takes: online play waits for the update)
+                return;
+            }
+            string way = game.Way;
+            // (not in Godot: a cup of his starts soon or runs: asked once, then this press again; the big map and the gun counter ask
+            // where they start)
+            if (way.Length == 0 && (LobbyRules.IsOnlineRoute(route) || route.StartsWith("training", StringComparison.Ordinal))
+                && CupsHooks.AsksFirst(this, PressStart))
+                return;
+            if (LobbyHooks.FirstLesson && game.LessonDue() && groupN < 2 && (way.Length != 0 || LobbyRules.IsLessonRoute(route)))
+            {
+                StartLesson(true);                      // (a new player's first PLAY)
+                return;
+            }
+            if (way.Length != 0)
+            {
+                if (string.Equals(way, LobbyRules.BAY, StringComparison.Ordinal))
+                    StartBay();
+                else
+                    StartCounter();
                 return;
             }
             switch (route)
@@ -590,7 +748,7 @@ namespace WolfArena.UI
                     Dialogs.Notice(LobbyRules.TEAM_LATER_TITLE, LobbyRules.TEAM_LATER_TEXT);
                     break;
                 case "training_team":
-                    var team = LobbyRules.OfflineMatch(size, "training", LobbyRules.Difficulty(game),
+                    var team = LobbyRules.OfflineMatch(size, "training", easyOnce ? 0 : LobbyRules.Difficulty(game),
                         GV.Str(game.Profile.Get("name", "")), GV.Str(game.Profile.Get("bundle", "")));
                     if (!GameScenes.ArenaIn(team))
                     {
@@ -606,7 +764,8 @@ namespace WolfArena.UI
                     LoadMatch();
                     break;
                 default:
-                    StartOnline(route, size, groupN);
+                    if (!AsksAboutReady(groupN, () => StartOnline(route, size, groupN)))
+                        StartOnline(route, size, groupN);
                     break;
             }
         }
@@ -670,30 +829,13 @@ namespace WolfArena.UI
         /// endless HP, no zone, no clock, nothing counted), whatever the mode card holds; not while a search runs or
         /// for a group member (the leader's lobby)."
         /// </summary>
-        public void StartPractice()
+        public void StartPractice() => StartPractice("");
+
+        /// <summary>The same with the gun `gun` in hand, without the gun pick (the page GUNS' TRY IT; "": as ever), and the way back
+        /// to that page (Ready).</summary>
+        public void StartPractice(string gun)
         {
-            if (InRoom())
-            {
-                OpenRoomPage();             // (a match here would close the room for everyone in it)
-                return;
-            }
-            if (SearchKind().Length != 0)
-            {
-                Dialogs.Notice(LobbyRules.PRACTICE_TITLE, LobbyRules.CANCEL_SEARCH_FIRST);
-                return;
-            }
-            if ((LobbyHooks.Online != null && LobbyHooks.Online.DuelWaiting())
-                || (Services.TryGet(out Cloud cloud) && cloud.WaitingForId().Length != 0))
-            {
-                Dialogs.Notice(LobbyRules.PRACTICE_TITLE, LobbyRules.WAIT_DUEL_FIRST);   // (a challenge out: its match may start any moment)
-                return;
-            }
-            if (IsMember())
-            {
-                Dialogs.Notice(LobbyRules.PRACTICE_TITLE, LobbyRules.PRACTICE_MEMBER_TEXT);
-                return;
-            }
-            if (StartButton.Disabled)
+            if (!MayGo(LobbyRules.PRACTICE_TITLE, LobbyRules.PRACTICE_MEMBER_TEXT) || CupsHooks.AsksFirst(this, () => StartPractice(gun)))
                 return;
             Dialogs.CloseModal();
             var game = Game;
@@ -701,7 +843,144 @@ namespace WolfArena.UI
                 return;
             game.Practice = true;
             game.TeamMatch = new GDict();
+            game.TryGun = gun;
             LoadMatch();
+            GunsPage.Tried = game.TryGun;           // ("" when it may not start: LoadMatch)
+        }
+
+        LessonAfter afterLesson;        // what the led round's SKIP or its last page leaves for this lobby to do
+
+        /// <summary>The led first round at once (Game/Arena/Arena.Lesson.cs), under the same conditions as TRAINING: a new player's
+        /// first PLAY, and PLAY THE LESSON on HOW TO PLAY.</summary>
+        public void StartLesson(bool byPlay = false)
+        {
+            if (!MayGo(LobbyRules.LESSON_TITLE, LobbyRules.LESSON_MEMBER_TEXT) || CupsHooks.AsksFirst(this, () => StartLesson(byPlay)))
+                return;
+            CloseLayers();
+            var game = Game;
+            if (game == null)
+                return;
+            game.Practice = false;
+            game.TeamMatch = new GDict();
+            LessonStart.Ask(byPlay);
+            LoadMatch();
+            if (!StartButton.Disabled)
+                LessonStart.Take();             // (a paid challenge holds this phone: LoadMatch said so)
+        }
+
+        bool easyOnce;                  // the match PLAY starts now has its bots on EASY, whatever BOT LEVEL says
+
+        // PLAY presses itself once the lobby stands with nothing open over it: as the mode card says, or for a real player whatever it
+        // says, or for the first team fight against bots: they are on EASY this once, his BOT LEVEL stays as it is.
+        void PlayAfterLesson()
+        {
+            bool real = afterLesson == LessonAfter.RealPlayer, squad = afterLesson == LessonAfter.Squad;
+            afterLesson = LessonAfter.Nothing;
+            var game = Game;
+            if (game == null)
+                return;
+            if (squad)
+            {
+                game.TeamSize = 4;
+                game.Duel = false;
+                Dialogs.Choose("training");
+                easyOnce = true;
+                PressStart();
+                easyOnce = false;
+                return;
+            }
+            if (real && (game.Way.Length != 0
+                || !LobbyRules.FindsAPlayer(LobbyRules.StartRoute(game.Mode, game.TeamSize, GameState.TEAMS_ONLINE, GroupPlayers(), game.Duel))))
+            {
+                game.TeamSize = 1;
+                game.Duel = false;
+                Dialogs.Choose("lonewolf");
+            }
+            PressStart();
+        }
+
+        /// <summary>PLAY of MONSOON BAY, under the same conditions as TRAINING: real players are looked for while the server says that it is
+        /// open (LobbyOnline.Bay.cs), else the match on the big map against bots at once.</summary>
+        public void StartBay()
+        {
+            if (!MayGo(LobbyRules.BAY_WAY.text, LobbyRules.BAY_MEMBER_TEXT))
+                return;
+            string why = Server?.LocalMatchWhy() ?? "";
+            if (why.Length != 0)
+            {
+                Dialogs.Notice(ServerApi.PAID_MATCH_TITLE, why);
+                return;
+            }
+            if (CupsHooks.AsksFirst(this, StartBay))
+                return;
+            Dialogs.CloseModal();
+            if (LobbyHooks.BayOpen)
+            {
+                ((IBayOnline)LobbyHooks.Online).StartBay(this);
+                return;
+            }
+            var game = Game;
+            if (game != null)
+                game.Practice = false;
+            WolfArena.Game.Bay.BayStart.Go();
+            LoadMatch();
+        }
+
+        /// <summary>PLAY of GUN COUNTER: four against four with bots and a counter before every round (Arena.Shop.cs).</summary>
+        public void StartCounter()
+        {
+            var game = Game;
+            if (game == null || !MayGo(LobbyRules.COUNTER_WAY.text, LobbyRules.COUNTER_MEMBER_TEXT))
+                return;
+            string why = Server?.LocalMatchWhy() ?? "";
+            if (why.Length != 0)
+            {
+                Dialogs.Notice(ServerApi.PAID_MATCH_TITLE, why);
+                return;
+            }
+            if (CupsHooks.AsksFirst(this, StartCounter))
+                return;
+            var team = LobbyRules.OfflineMatch(4, "training", LobbyRules.Difficulty(game),
+                GV.Str(game.Profile.Get("name", "")), GV.Str(game.Profile.Get("bundle", "")));
+            team["shop"] = true;
+            if (!GameScenes.ArenaIn(team))
+            {
+                var (t, text) = GameScenes.ArenaMissing(team);
+                Dialogs.Notice(t, text);
+                return;
+            }
+            Dialogs.CloseModal();
+            game.Practice = false;
+            game.TeamMatch = team;
+            LoadMatch();
+        }
+
+        // Whether the target dummy or the big map may start now: no room, no search, no duel's answer awaited, no group's member; a
+        // notice under `title` says why not.
+        bool MayGo(string title, string memberText)
+        {
+            if (InRoom())
+            {
+                OpenRoomPage();             // (a match here would close the room for everyone in it)
+                return false;
+            }
+            if (SearchKind().Length != 0)
+            {
+                Dialogs.Notice(title, LobbyRules.CANCEL_SEARCH_FIRST);
+                return false;
+            }
+            if ((LobbyHooks.Online != null && LobbyHooks.Online.DuelWaiting())
+                || (Services.TryGet(out Cloud cloud) && cloud.WaitingForId().Length != 0))
+            {
+                Dialogs.Notice(title, LobbyRules.WAIT_DUEL_FIRST);   // (a challenge out: its match may start any moment)
+                return false;
+            }
+            if (IsMember())
+            {
+                Dialogs.Notice(title, memberText);
+                return false;
+            }
+            return !StartButton.Disabled;
         }
 
         /// <summary>load_match: "The match on this phone loads now (Game.team_match set by the caller: {} for the 1 vs
@@ -724,6 +1003,7 @@ namespace WolfArena.UI
                 {
                     game.Practice = false;
                     game.TeamMatch = new GDict();
+                    game.TryGun = "";
                 }
                 Dialogs.Notice(ServerApi.PAID_MATCH_TITLE, why);
                 return;
@@ -731,38 +1011,61 @@ namespace WolfArena.UI
             if (game != null)
                 game.Online = online;
             if (online)
+            {
+                WolfArena.Game.Bay.BayStart.Take();     // (the seat goes first)
+                Loading.Asked();
                 CloseLayers();
+            }
+            // The search the player looks at has found somebody: its tab says so for a moment, and the match's page, which loads from now on,
+            // comes into sight after it. (A card that is up already, a warm-up's, has covered the tab: the match's page takes its place at once.)
+            bool found = online && Match == null && Search != null && Search.Found(string.Equals(searchWas, "group", StringComparison.Ordinal));
             StartButton.Disabled = true;
-            UiKit.SetCaption(StartButton, "LOADING");
+            play.Caption = "LOADING";
             Match = Loading.StartMatch(this, Viewport);
+            if (found)
+                Match.HoldPicture(SearchTab.FOUND_S);
         }
 
         /// <summary>
         /// update_start_gate: "START or, for a member, who starts in its place; while a search runs (search_kind) the
-        /// greyed MATCHING... plate (MatchingPlate) for everyone [...] and on the leader's phone while its DUEL waits
-        /// (duel_waiting). Polled 4 times a second." In a room START reads IN ROOM and the mode card is dimmed; the
-        /// TEAM box's icon hides during a search.
+        /// greyed MATCHING plate (MatchingPlate) for everyone [...] and on the leader's phone while its DUEL waits
+        /// (duel_waiting). Polled 4 times a second." In a room START reads IN ROOM and the mode card is dimmed, a little less while a
+        /// search runs; the TEAM box's icon hides during a search. While the tab says OPPONENT FOUND everything stays as in the search.
         /// </summary>
         public void UpdateStartGate()
         {
             if (WaitLeader == null)
                 return;
             var game = Game;
-            bool searching = SearchKind().Length != 0;
+            bool found = Search != null && Search.IsFound;
+            bool searching = found || SearchKind().Length != 0;
             bool room = InRoom();
             bool member = IsMember();
+            if (game != null && game.Way.Length != 0 && (room || member || GroupPlayers() > 1))
+            {
+                game.Way = "";              // (a team and a room play a mode: the card shows it, and RefreshMode comes back here)
+                RefreshMode();
+                return;
+            }
+            if (bayReal != LobbyHooks.BayOpen)
+            {
+                bayReal = !bayReal;         // (the server opened or closed MONSOON BAY: the card says who plays there, and back here)
+                RefreshMode();
+                return;
+            }
             string text = "";
             if (member && !searching && !room)
-                text = LobbyRules.StartGateText(true, false, LobbyHooks.Online?.LeaderName() ?? "");
+                text = LobbyRules.ReadyLine(SaysReady(), LobbyHooks.Online?.LeaderName() ?? "");
+            StepReady();
             if (!string.Equals(WaitLabel.text, text, StringComparison.Ordinal))
                 WaitLabel.text = text;
             UiLayout.SetVisible(WaitLeader, text.Length != 0);
             bool waiting = LobbyHooks.Online != null && LobbyHooks.Online.DuelWaiting();
-            bool matching = (searching || waiting) && !StartButton.Disabled && !room;
+            bool matching = found || ((searching || waiting) && !StartButton.Disabled && !room);
             UiLayout.SetVisible(MatchingPlate, matching);
             UiLayout.SetVisible(StartButton, text.Length == 0 && !matching);
             string why = "";
-            if (!member && !StartButton.Disabled && !room && game != null)
+            if (!member && !StartButton.Disabled && !room && game != null && game.Way.Length == 0)
             {
                 string m = game.Mode;
                 int size = game.TeamSize;
@@ -772,15 +1075,14 @@ namespace WolfArena.UI
                 if (why.Length == 0 && !TeamArenaIn(m, size, groupN, duel))
                     why = LobbyHooks.STUB_TEXT;
             }
-            ShowGate(why);
+            bool invite = LobbyRules.IsInvite(why);         // (a DUEL without a friend: the bright button is the way to one)
+            play.Show(invite ? "" : why);
             if (!StartButton.Disabled)
-            {
-                var cap = UiKit.Child(StartButton, "Caption") as Label;
-                string want = room ? "IN ROOM" : "START";
-                if (cap != null && !string.Equals(cap.text, want, StringComparison.Ordinal))
-                    UiKit.SetCaption(StartButton, want);
-            }
-            float dim = room ? LobbyRules.MODE_CARD_DIM : 1f;
+                play.Caption = room ? "IN ROOM" : invite ? LobbyRules.INVITE : LobbyRules.PLAY;
+            Dialogs.FollowModePage(member || room, matching, why);
+            if (artGoesIn == 0 && Dialogs.Modal == null && ArtHeld() > 1)
+                artGoesIn = ART_GOES;           // (a page that showed another one is closed)
+            float dim = room ? LobbyRules.MODE_CARD_DIM : matching ? LobbyRules.MODE_CARD_WAITS : 1f;
             if (modeCardOpacity != dim)
             {
                 modeCardOpacity = dim;
@@ -801,25 +1103,6 @@ namespace WolfArena.UI
             return !string.Equals(route, "training_team", StringComparison.Ordinal) || GameScenes.SceneIsIn(SceneNames.TeamArena);
         }
 
-        /// <summary>_show_gate: "START dimmed with `why` on its lower part (StartReason) [...]; "" gives the bright
-        /// START back. Still tappable: _start shows the way on." The caption moves up 22 px and drops to 40 px.</summary>
-        void ShowGate(string why)
-        {
-            if (string.Equals(StartReason.text, why, StringComparison.Ordinal) && UiLayout.IsVisible(StartReason) == (why.Length != 0)
-                && string.Equals(gateShown ?? "", why, StringComparison.Ordinal))
-                return;
-            gateShown = why;
-            StartReason.text = why;
-            UiLayout.SetVisible(StartReason, why.Length != 0);
-            if (UiKit.Child(StartButton, "Caption") is Label cap)
-            {
-                cap.style.bottom = why.Length != 0 ? 22f : 0f;
-                cap.style.fontSize = why.Length != 0 ? 40 : 52;
-                cap.style.color = why.Length != 0 ? UiKit.INK * GATE_CAPTION : UiKit.INK;
-            }
-            StartButton.MarkDirtyRepaint();
-        }
-
         // ---------------------------------------------------------------- the online lane's answers (offline: a solo)
 
         /// <summary>lobby.gd search_kind (LobbyHooks.Online; "" offline).</summary>
@@ -829,6 +1112,8 @@ namespace WolfArena.UI
         /// leader's)."</summary>
         public void CancelSearch()
         {
+            if (Search != null && Search.IsFound)
+                return;                     // (the seat is taken)
             if (string.Equals(SearchKind(), "group", StringComparison.Ordinal) && IsMember())
                 return;
             LobbyHooks.Online?.CancelSearch();
@@ -838,18 +1123,27 @@ namespace WolfArena.UI
         /// _follow_search: "Every frame: the search tab follows what searches (shown, its X, the time, PLAYERS n/N)."
         /// A new kind of search counts from 0:00; a member's group search shows no X. The time is the online lane's
         /// (ILobbyOnline.SearchElapsed: NetMatch.elapsed) or, below 0, the frames counted since the tab showed (a group
-        /// search); its line and its PLAYERS n/N are the online lane's too. Allocates nothing.
+        /// search); its line and its PLAYERS n/N are the online lane's too. While the tab says that somebody is found it stays as it is
+        /// until the match's page is in sight. Allocates nothing.
         /// </summary>
         void FollowSearch(double delta)
         {
             if (Search == null)
                 return;
+            if (Search.IsFound)
+            {
+                if (Match != null && Match.Held)
+                    return;
+                Search.End();
+                searchWas = "";
+                PlaceTopTabs();
+            }
             string kind = SearchKind();
             var online = LobbyHooks.Online;
             if (kind.Length == 0 || online == null)
             {
                 if (Search.End())
-                    PlaceTopTabs(true);
+                    PlaceTopTabs();
                 searchWas = "";
                 return;
             }
@@ -862,7 +1156,7 @@ namespace WolfArena.UI
             bool member = string.Equals(kind, "group", StringComparison.Ordinal) && IsMember();
             changed |= Search.Begin(member ? null : cancelSearch);
             if (changed)
-                PlaceTopTabs(true);
+                PlaceTopTabs();
             double elapsed = online.SearchElapsed();
             Search.Elapsed = elapsed >= 0.0 ? elapsed : Search.Elapsed + delta;
             Search.SetStatus(online.SearchStatus());
@@ -880,7 +1174,7 @@ namespace WolfArena.UI
                 return;
             bool clear = Bare() && !Search.IsShown && !StartButton.Disabled;
             if (RoomTab.Follow(RoomsHooks.Link, clear))
-                PlaceTopTabs(false);
+                PlaceTopTabs();
         }
 
         /// <summary>Godot's canvas layers, as the lobby's children drawn in order (UiLayout.KeepCanvasLayers): over whatever
@@ -927,6 +1221,7 @@ namespace WolfArena.UI
             var sp = new SettingsPanel();
             Add(sp);
             sp.Ready(Viewport);
+            sp.Closed += () => Dialogs.FadeGround(sp);
         }
 
         /// <summary>_find_settings: the SETTINGS panel open over the lobby, or null.</summary>
@@ -997,6 +1292,9 @@ namespace WolfArena.UI
             LobbyHooks.StubPage(this, "WARDROBE");
         }
 
+        /// <summary>GUNS: every gun of the game, big, with what it does (Unity's own: the Godot game has no such page).</summary>
+        public void OpenGuns() => GunsPage.Open(this);
+
         /// <summary>_open_profile: PROFILE (its lane's); a stand-in without it.</summary>
         public void OpenProfile()
         {
@@ -1057,7 +1355,7 @@ namespace WolfArena.UI
         }
 
         /// <summary>
-        /// _process: one frame of `delta` seconds: START's pulse (and its hero slab drawn again: the light sweep), the
+        /// _process: one frame of `delta` seconds: PLAY drawn again (its water moves; the mode page's too), the
         /// drawn buttons that changed state redrawn, the search tab following what searches (FollowSearch, its drop),
         /// START's gate 4 times a second, the coins lane's frame over the bare lobby (LobbyHooks.ServerFull,
         /// BareLobby), then what is open over the lobby (WARDROBE, SETTINGS, the match card) runs its own frame, and the
@@ -1068,18 +1366,16 @@ namespace WolfArena.UI
         {
             if (StartButton == null)
                 return;
-            time += delta;
             PollDrawn();
-            if (!StartButton.Disabled)
-            {
-                float s = (float)(1.0 + Math.Sin(time * PULSE_RATE) * PULSE);
-                StartButton.style.scale = new Scale(new Vector3(s, s, 1f));
-            }
             StartButton.MarkDirtyRepaint();
+            Dialogs.Modes?.Step();
+            Dialogs.Step(delta);
             Ping?.Process(delta);
             FollowSearch(delta);
             Search?.Step(delta);
             FollowRoom();
+            Doors?.Stand(SearchKind().Length == 0 && Search?.IsShown != true && !InRoom() && Dialogs.SizeBox == null
+                && (Dialogs.Modal == null || !UiLayout.HasMeta(Dialogs.Modal, "page")));
             ProcessLineup(delta);                   // [sp-lineup] the group's line-up and its plates (Lobby.Lineup.cs)
             ProcessChat(delta);                     // [sp-lineup] the chat strip twice a second, ADD shown (Lobby.Chat.cs)
             gateT -= delta;
@@ -1089,6 +1385,8 @@ namespace WolfArena.UI
                 UpdateStartGate();
                 LobbyWallets.Follow(this, ref noticeKind, ref noticeText);
                 LobbyWallets.FollowWallets(this, ref walletsSeen);
+                if (afterLesson != LessonAfter.Nothing && Bare())
+                    PlayAfterLesson();
                 bool full = Server != null && Server.Full;
                 if (full && !fullSeen)
                     fullDue = true;         // (full_changed)
@@ -1102,21 +1400,24 @@ namespace WolfArena.UI
             }
             fullDue = false;
             Wardrobe.Find(this)?.Process();         // wardrobe_ui.process()
+            GunsPage.Of(this)?.Process(delta);
             FindSettings()?.Process(delta);
             Match?.Process(delta);
             KeepLayersOnTop();
+            if (artGoesIn > 0 && --artGoesIn == 0)
+                KeepOneArt();
             firstFrame = false;
         }
 
         /// <summary>
-        /// Android back (NOTIFICATION_WM_GO_BACK_REQUEST): "closes the top-most layer (settings, the TEAM box, a popup:
+        /// Android back (NOTIFICATION_WM_GO_BACK_REQUEST): a "?"'s open tooltip first, then "closes the top-most layer (settings, the TEAM box, a popup:
         /// its own way back, PROFILE, the wardrobe); with nothing open it cancels a running search (the search tab's X),
         /// else asks before quitting; while START's match loading runs it does nothing." The port's own: a ban notice
         /// (BanNotice, over the lobby's UI document) is the top-most layer and closes first.
         /// </summary>
         public void GoBack()
         {
-            if (BanNotice.Back())
+            if (UiKit.CloseTooltip(panel) || BanNotice.Back())
                 return;
             if (StartButton == null || StartButton.Disabled)
                 return;                     // the match is loading
@@ -1128,6 +1429,8 @@ namespace WolfArena.UI
             }
             if (Dialogs.Modal != null)
                 Dialogs.Back();
+            else if (CloseEmotes())
+                return;                     // the emotes' wheel
             else if (Dialogs.SizeBox != null)
                 Dialogs.CloseSizeBox();
             else if (ProfileToClose())

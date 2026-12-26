@@ -192,6 +192,7 @@ namespace WolfArena.EditorTools
             PlayerSettings.Android.preferredInstallLocation = AndroidPreferredInstallLocation.Auto;
             PlayerSettings.SplashScreen.show = false;
             PlayerSettings.SplashScreen.showUnityLogo = false;
+            PlayerSettings.SplashScreen.backgroundColor = Palette.BootBackground;   // (the phone's own first picture)
             PlayerSettings.colorSpace = ColorSpace.Linear;
             PlayerSettings.Android.forceInternetPermission = true;   // the game's server (UnityWebRequest)
             PlayerSettings.Android.optimizedFramePacing = true;      // steady 60 FPS (Android frame pacing)
@@ -288,32 +289,36 @@ namespace WolfArena.EditorTools
 
         /// <summary>
         /// What the URP asset of the graphics level `i` holds: ApplyRendering writes it, Check() holds the asset to it. HDR off
-        /// everywhere, MSAA off (LOW, MEDIUM) or 2x (HIGH, EXTREME). The shadows are the Godot game's, from MEDIUM up:
-        /// map_builder.gd's sun (48 m in two splits, the first to 0.22 of them, gone from 0.8 on), arena.gd apply_graphics'
-        /// shadow map (2048, 4096 on EXTREME; URP lays its two splits side by side in half of it), soft on each level
-        /// (map_builder.gd apply_quality: the finer filter on EXTREME; Game/World/SunShadow.cs gives it to the sun itself), and
-        /// the shadow of the lobby's key light (lobby.gd _apply_quality). An object takes five lights besides the sun: four of a
-        /// kind as in the Godot game (project.godot max_lights_per_object) and the one of the other kind beside them (the
-        /// lobby's fill light, the map's); with fewer the lobby's hero loses his face light and his fill light.
+        /// everywhere, MSAA off (LOW, MEDIUM) or 2x (HIGH, EXTREME). A smaller 3D picture is stretched smoothly at every size
+        /// (URP's own choice takes hard squares at exactly half of it, a size a slow phone does get to). The shadows are the
+        /// Godot game's, from MEDIUM up: map_builder.gd's sun (48 m in two splits, the first to 0.22 of them, gone from 0.8 on),
+        /// arena.gd apply_graphics' shadow map (2048; URP lays its two splits side by side in half of it), soft on each level
+        /// (map_builder.gd apply_quality), and the shadow of the lobby's key light (lobby.gd _apply_quality). EXTREME's bigger map
+        /// and finer filter are for the phones that hold them: a match gives them to the asset and the sun as it plays
+        /// (ArenaLookRules.SunShadowMap, Game/World/GraphicsLevels.cs, SunShadow.cs). An object takes one light besides the sun, the
+        /// map's fill light, and on EXTREME three more, for the lights of shots and blasts (ArenaLookRules.Lamps): each is
+        /// worked out for every pixel of it. The lobby's hero stands in five, four of a kind as in
+        /// the Godot game (project.godot max_lights_per_object) and the fill light beside them: the lobby asks for them while it
+        /// is open (GraphicsLevels.Lamps).
         /// </summary>
         static (string field, object value)[] LevelValues(int i)
         {
             bool shadows = i > 0;
-            int filter = (int)(i == 3 ? SoftShadowQuality.Medium : SoftShadowQuality.Low);
             return new (string, object)[]
             {
                 ("m_SupportsHDR", false),
                 ("m_MSAA", i >= 2 ? 2 : 1),
                 ("m_RenderScale", i == 0 ? 0.8f : 1f),
+                ("m_UpscalingFilter", (int)UpscalingFilterSelection.Linear),
                 ("m_MainLightShadowsSupported", shadows),
-                ("m_MainLightShadowmapResolution", i == 3 ? 4096 : 2048),
+                ("m_MainLightShadowmapResolution", 2048),
                 ("m_SoftShadowsSupported", shadows),
-                ("m_SoftShadowQuality", filter),
+                ("m_SoftShadowQuality", (int)SoftShadowQuality.Low),
                 ("m_ShadowDistance", MapBuilder.SUN_SHADOW_MAX_DISTANCE),
                 ("m_ShadowCascadeCount", MapBuilder.SUN_SHADOW_SPLITS),
                 ("m_Cascade2Split", MapBuilder.SUN_SHADOW_SPLIT_1),
                 ("m_CascadeBorder", (float)Math.Round(1.0 - MapBuilder.SUN_SHADOW_FADE_START, 3)),      // (the part that fades)
-                ("m_AdditionalLightsPerObjectLimit", 5),
+                ("m_AdditionalLightsPerObjectLimit", i >= 3 ? 4 : 1),
                 ("m_AdditionalLightShadowsSupported", shadows),
                 ("m_AdditionalLightsShadowmapResolution", KeyShadowTexels),
                 ("m_AdditionalLightsShadowResolutionTierHigh", KeyShadowTexels),      // (what a light asks for by default)
@@ -325,21 +330,36 @@ namespace WolfArena.EditorTools
         }
 
         /// <summary>What a graphics level's URP asset holds otherwise than LevelValues: empty when all is well.</summary>
-        static IEnumerable<string> LevelProblems(int i)
+        static IEnumerable<string> LevelProblems(int i) =>
+            AssetProblems(LevelAsset(i), QualityNames[i] + "'s URP asset", LevelValues(i));
+
+        /// <summary>
+        /// What the levels' one renderer holds. The whole picture is drawn into a texture of its own first only where something
+        /// needs it there (Auto): the glow's passes ask for it themselves, and so does a 3D picture smaller than the screen. As
+        /// URP makes it (Always), the first renderer feature anyone adds would bring that extra copy to every level, on LOW too.
+        /// </summary>
+        static readonly (string field, object value)[] RendererValues =
         {
-            string path = LevelAsset(i);
-            var asset = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(path);
+            ("m_RenderingMode", 0),                     // Forward
+            ("m_DepthPrimingMode", 0),                  // off
+            ("m_IntermediateTextureMode", (int)IntermediateTextureMode.Auto),
+        };
+
+        // what the asset at `path` (`name` for people) holds otherwise than `values`
+        static IEnumerable<string> AssetProblems(string path, string name, (string field, object value)[] values)
+        {
+            var asset = AssetDatabase.LoadMainAssetAtPath(path);
             if (asset == null)
             {
                 yield return "no " + path + " (`uwrun setup` makes it)";
                 yield break;
             }
             var so = new SerializedObject(asset);
-            foreach (var (field, value) in LevelValues(i))
+            foreach (var (field, value) in values)
             {
                 var property = so.FindProperty(field);
                 if (property == null || !Holds(property, value))
-                    yield return QualityNames[i] + "'s URP asset: " + field + " must be "
+                    yield return name + ": " + field + " must be "
                         + Convert.ToString(value, CultureInfo.InvariantCulture) + " (`uwrun setup` writes it)";
             }
         }
@@ -360,8 +380,8 @@ namespace WolfArena.EditorTools
                 AssetDatabase.CreateAsset(renderer, RendererPath);
             }
             var rso = new SerializedObject(renderer);
-            Set(rso, "m_RenderingMode", 0);           // Forward
-            Set(rso, "m_DepthPrimingMode", 0);        // off
+            foreach (var (field, value) in RendererValues)
+                Set(rso, field, value);
             rso.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(renderer);
 
@@ -420,7 +440,7 @@ namespace WolfArena.EditorTools
                 SetRelative(level, "lodBias", new[] { 0.7f, 1f, 1.5f, 2f }[i]);
                 SetRelative(level, "globalTextureMipmapLimit", i == 0 ? 1 : 0);   // LOW: half-size textures
                 SetRelative(level, "anisotropicTextures", i >= 2 ? 1 : 0);
-                SetRelative(level, "skinWeights", i == 0 ? 2 : 4);
+                SetRelative(level, "skinWeights", 4);                      // (LOW: two for a far fighter alone, CharacterModel.Detail.cs)
                 SetRelative(level, "softParticles", false);
                 SetRelative(level, "realtimeReflectionProbes", false);
             }
@@ -568,10 +588,9 @@ namespace WolfArena.EditorTools
         }
 
         /// <summary>
-        /// What a scene's camera clears to: the boot splash's colour in the Bootstrap (project.godot
-        /// boot_splash/bg_color, Palette.BootBackground), Godot's default clear colour in every other scene
-        /// (environment/defaults/default_clear_color, Palette.ClearColor: what Godot shows where a scene draws
-        /// nothing).
+        /// What a scene's camera clears to: the start picture's ground in the Bootstrap (Palette.BootBackground), what stands
+        /// behind everything in every other scene (Palette.ClearColor). They are one colour; in Godot two near-blacks (project.godot
+        /// boot_splash/bg_color, environment/defaults/default_clear_color).
         /// </summary>
         public static Color SceneClearColor(string sceneName) =>
             sceneName == SceneNames.Bootstrap ? Palette.BootBackground : Palette.ClearColor;
@@ -641,7 +660,7 @@ namespace WolfArena.EditorTools
 
         /// <summary>
         /// The bootstrap scene as the first scene, made once: a camera that clears to the boot splash's colour
-        /// (project.godot boot_splash/bg_color, Palette.BootBackground) and the Bootstrap, which draws the rest in
+        /// (Palette.BootBackground) and the Bootstrap, which draws the rest in
         /// code and needs nothing set here. A scene made before is saved again (reserialized), so it keeps no
         /// field the Bootstrap has dropped (the fonts of its old title screen).
         /// </summary>
@@ -711,6 +730,10 @@ namespace WolfArena.EditorTools
                 Expect(!ReleaseMode.HoldsDefine(PlayerSettings.GetScriptingDefineSymbols(target), BuildInfo.TestWorldDefine),
                     "the scripting define symbols (" + target.TargetName + ") must not hold " + BuildInfo.TestWorldDefine
                     + ": only the release mode sets it, for the one test-world build (ServerConfig.TestWorld)");
+                // (nor its kind with money's: ServerConfig.TestWorldMoney)
+                Expect(!ReleaseMode.HoldsDefine(PlayerSettings.GetScriptingDefineSymbols(target), BuildInfo.TestWorldMoneyDefine),
+                    "the scripting define symbols (" + target.TargetName + ") must not hold " + BuildInfo.TestWorldMoneyDefine
+                    + ": only the release mode sets it, for the one test-world build with money (ServerConfig.TestWorldMoney)");
             }
             Expect(PlayerSettings.GetScriptingBackend(NamedBuildTarget.Android) == ScriptingImplementation.IL2CPP, "Android scripting backend must be IL2CPP");
             Expect(PlayerSettings.Android.targetArchitectures == (AndroidArchitecture.ARM64 | AndroidArchitecture.ARMv7), "Android architectures must be ARM64 + ARMv7");
@@ -732,6 +755,7 @@ namespace WolfArena.EditorTools
             Expect(PlayerSettings.Android.preferredInstallLocation == AndroidPreferredInstallLocation.Auto,
                 "Android install location must be auto (as the Godot game)");
             Expect(!PlayerSettings.SplashScreen.show, "the splash screen must be off");
+            Expect(PlayerSettings.SplashScreen.backgroundColor == Palette.BootBackground, "the splash screen's ground must be the start picture's (Palette.BootBackground)");
             Expect(PlayerSettings.Android.forceInternetPermission, "Android must ask for INTERNET (the game's server)");
             Expect(PlayerSettings.Android.optimizedFramePacing,
                 "Android frame pacing must be on (steady 60 FPS; App's FrameRateLog tells the log so)");
@@ -784,6 +808,7 @@ namespace WolfArena.EditorTools
             Expect(GraphicsSettings.defaultRenderPipeline is UniversalRenderPipelineAsset, "the render pipeline must be URP");
             for (int i = 0; i < QualityNames.Length; i++)
                 problems.AddRange(LevelProblems(i));
+            problems.AddRange(AssetProblems(RendererPath, "the renderer", RendererValues));
 
             string project = ReadProjectFile("ProjectSettings/ProjectSettings.asset");
             Expect(!Regex.IsMatch(project, @"^\s*cloudProjectId:[ \t]*\S", RegexOptions.Multiline),

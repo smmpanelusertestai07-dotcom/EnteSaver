@@ -137,6 +137,57 @@ namespace WolfArena.UI.Tests
             Assert.That(view.Dialogs.Modal, Is.Null, "Android back: the list's own X, back to the lobby");
         }
 
+        static bool OnModes(Lobby view) => view.Dialogs.Modal != null && UiLayout.HasMeta(view.Dialogs.Modal, "mode_page");
+
+        static void Way(Lobby view) => view.Dialogs.Modal.Q<UiButton>("ModeWay_rooms").EmitPressed();
+
+        /// <summary>CUSTOM ROOM opened on the mode page: its X and the phone's back lead there again, from the create form over the
+        /// list; opened from the lobby they lead to the lobby.</summary>
+        [Test]
+        public void CustomRoomOpenedFromTheModePageGoesBackThere()
+        {
+            var view = Make();
+            view.Dialogs.SelectMode();
+            Way(view);
+            RoomsScreen s = Shown(view);
+            view.GoBack();
+            Assert.That(OnModes(view), Is.True, "back: the mode page");
+            Way(view);
+            s.Q<UiButton>("RoomsClose").EmitPressed();
+            Assert.That(OnModes(view), Is.True, "its X too");
+            Way(view);
+            s.Q<UiButton>("RoomsCreate").EmitPressed();
+            Assert.That(s.Page, Is.EqualTo("room"));
+            view.GoBack();
+            Assert.That(Shown(view).Page, Is.EqualTo("rooms"), "the form's back is the list");
+            view.GoBack();
+            Assert.That(OnModes(view), Is.True);
+            view.GoBack();
+            Assert.That(view.Dialogs.Modal, Is.Null, "and the lobby");
+            view.OpenFriends("rooms");
+            view.GoBack();
+            Assert.That(view.Dialogs.Modal, Is.Null, "opened from the lobby: the lobby");
+        }
+
+        /// <summary>A question in the page's place (the ENTRY FEE) does not forget where the page was opened.</summary>
+        [Test]
+        public void AQuestionInBetweenKeepsTheWayBackToTheModePage()
+        {
+            var view = Make();
+            CoinsServer();
+            GDict pc = PaidRoom("444444", 20);
+            server.Open.Add(pc);
+            view.Dialogs.SelectMode();
+            Way(view);
+            RoomsScreen s = Shown(view);
+            s.Flow.JoinPaid(pc);
+            Assert.That(view.Dialogs.Modal.Q("FeeHead"), Is.Not.Null, "the coins lane's question");
+            view.GoBack();
+            Assert.That(Shown(view).Page, Is.EqualTo("rooms"), "the list again");
+            view.GoBack();
+            Assert.That(OnModes(view), Is.True);
+        }
+
         [Test]
         public void WithoutTheRelayOrTheServerTheStandInStays()
         {
@@ -450,7 +501,7 @@ namespace WolfArena.UI.Tests
 
             s.Open("rooms");
             server.Defer = true;
-            s.Flow.JoinPaid(PaidCard("555555", 20));
+            s.Flow.JoinPaid(PaidRoom("555555", 20));
             view.Dialogs.Modal.Q<UiButton>("ConfirmOk").EmitPressed();
             Details(RoomTexts.PAYING);
             CloseDetails(RoomTexts.PAYING);
@@ -574,6 +625,30 @@ namespace WolfArena.UI.Tests
             Assert.That(view.Dialogs.Modal, Is.Null, "(call_deferred)");
             RoomsHost.Process(view, 0.0);
             Assert.That(Shown(view).Page, Is.EqualTo("room"), "a player waits to be let in again");
+        }
+
+        /// <summary>Back in the room after its paid match (IRoomsLink.RoomWasPaid): its page says once, to its host and to a player who is on
+        /// his way in again, that it is free now.</summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void BackFromAPaidMatchTheRoomSaysOnceThatItIsFree(bool host)
+        {
+            if (host)
+                InMyRoom();
+            else
+                link.JoinState = "asking";
+            link.WasPaid = true;
+            var view = Make();
+            RoomsHost.LobbyReady(view, true);
+            RoomsHost.Process(view, 0.0);
+            RoomsScreen s = Shown(view);
+            Assert.That(s.Page, Is.EqualTo("room"));
+            Assert.That(s.Q("Notice").Q<Label>("NoticeText").text,
+                Is.EqualTo("THE PAID MATCH IS OVER. THIS ROOM IS FREE NOW: NO COINS, NO PRIZE. FOR COINS THE HOST CREATES A NEW PAID ROOM."));
+            s.Q("Notice").Q<UiButton>("NoticeOk").EmitPressed();
+            Assert.That((s.PopupOpen, link.WasPaid), Is.EqualTo((false, false)));
+            view.OpenRoomPage();
+            Assert.That(Shown(view).PopupOpen, Is.False, "once");
         }
 
         [Test]
@@ -964,6 +1039,7 @@ namespace WolfArena.UI.Tests
         {
             link.JoinState = "asking";
             link.Joining = "246810";
+            link.Locked = true;                         // (one was typed)
             var view = Make();
             view.OpenRoomPage();
             RoomsScreen s = Shown(view);
@@ -989,6 +1065,27 @@ namespace WolfArena.UI.Tests
             s.Q<UiLineEdit>("RoomPinAsk").Text = "4321";
             s.Q<UiButton>("RoomPinJoin").EmitPressed();
             Assert.That(link.Calls, Has.Member("join:246810:4321:-"), "the same room joined with the new password");
+        }
+
+        /// <summary>The same answer to a join that brought no password: the room has one, and its page asks for it (not in Godot).</summary>
+        [Test]
+        public void ARoomThatHasAPasswordSaysSoToWhoTypedNone()
+        {
+            link.JoinState = "wrong";
+            link.Joining = "246810";
+            var view = Make();
+            view.OpenRoomPage();
+            RoomsScreen s = Shown(view);
+            Assert.That(s.JoinEndedShown, Is.True);
+            Assert.That(s.Q<Label>("JoinState").text, Is.EqualTo("ROOM 246810 HAS A PASSWORD: ASK ITS HOST"));
+            Assert.That((s.Q<UiButton>("JoinBack").text, s.Q<UiButton>("JoinRetry").text), Is.EqualTo(("BACK TO THE ROOMS", "TYPE THE PASSWORD")));
+            s.Q<UiButton>("JoinRetry").EmitPressed();
+            Assert.That((s.PopupOpen, s.Q("PinMaybe") == null), Is.EqualTo((true, true)), "ROOM PASSWORD, which wants one now");
+            s.Q<UiButton>("RoomPinJoin").EmitPressed();
+            Assert.That(link.Calls, Has.None.StartsWith("join:"), "not with an empty field");
+            s.Q<UiLineEdit>("RoomPinAsk").Text = "4321";
+            s.Q<UiButton>("RoomPinJoin").EmitPressed();
+            Assert.That(link.Calls, Has.Member("join:246810:4321:-"));
         }
 
         /// <summary>lobby_friends.gd _build_room_tab, a join that ended other than by a wrong password (FULL, NOT FOUND, CLOSED,
@@ -1077,6 +1174,113 @@ namespace WolfArena.UI.Tests
             link.RoomNotice = "THE HOST REMOVED YOU FROM ROOM 123456";
             link.Fire();
             Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo("THE HOST REMOVED YOU FROM ROOM 123456"), "its match has started: the fee is in it");
+        }
+
+        /// <summary>The two notices of a room that is over say to whoever paid for it that the fee comes back; not once its match has
+        /// started, not to its host, whose fee is taken at START, and not of another room.</summary>
+        [TestCase("THE HOST CLOSED ROOM 123456")]
+        [TestCase("THE HOST OF ROOM 123456 LEFT")]
+        public void APaidRoomThatIsOverSaysThatTheFeeComesBack(string why)
+        {
+            var view = Make();
+            RoomsHost.LobbyReady(view, false);
+            string Said(string role, string code, bool started)
+            {
+                server.PaidNow = new GDict { ["tid"] = "t1", ["code"] = code, ["role"] = role, ["fee"] = 20L };
+                server.StartKnownNow = started;
+                link.RoomNotice = why;
+                link.Fire();
+                string text = view.Dialogs.Modal.Q<Label>("NoticeText").text;
+                view.Dialogs.CloseModal();
+                return text;
+            }
+            Assert.That(Said("player", "123456", false), Is.EqualTo(why + ". YOUR ENTRY FEE COMES BACK BY ITSELF."));
+            Assert.That(Said("player", "123456", true), Is.EqualTo(why));
+            Assert.That(Said("player", "654321", false), Is.EqualTo(why));
+            Assert.That(Said("host", "123456", false), Is.EqualTo(why));
+        }
+
+        /// <summary>The question at the X of a paid room's page says that the fee comes back, before its START only.</summary>
+        [Test]
+        public void LeavingAPaidRoomSaysThatTheFeeComesBack()
+        {
+            link.JoinState = "in";
+            link.Joining = "123456";
+            link.InRoomNow = true;
+            server.PaidNow = server.RoomPaidNow = new GDict { ["tid"] = "t1", ["code"] = "123456", ["role"] = "player", ["fee"] = 20L, ["size"] = 1L };
+            var view = Make();
+            view.OpenRoomPage();
+            RoomsScreen s = Shown(view);
+            s.Q<UiButton>("RoomsClose").EmitPressed();
+            Assert.That(s.Q<Label>("ConfirmText").text, Is.EqualTo("You leave the room. You can join it again while it is open.\nYOUR ENTRY FEE COMES BACK BY ITSELF."));
+            s.Q<UiButton>("ConfirmCancel").EmitPressed();
+            server.StartKnownNow = true;
+            s.Q<UiButton>("RoomsClose").EmitPressed();
+            Assert.That(s.Q<Label>("ConfirmText").text, Is.EqualTo("You leave the room. You can join it again while it is open."));
+        }
+
+        /// <summary>A join that failed once its fee was paid says that the fee comes back, also when the challenge was let go meanwhile and the
+        /// page is built again; a later join of the same room with no fee says nothing of one.</summary>
+        [Test]
+        public void AJoinThatFailedAfterItsFeeWasPaidSaysThatItComesBack()
+        {
+            link.JoinState = "asking";
+            link.Joining = "135790";
+            server.PaidNow = new GDict { ["tid"] = "t1", ["code"] = "135790", ["role"] = "player", ["fee"] = 20L };
+            var view = Make();
+            view.OpenRoomPage();
+            RoomsScreen s = Shown(view);
+            link.JoinState = "full";
+            link.Fire();
+            Assert.That(s.Q<Label>("JoinState").text, Is.EqualTo("ROOM 135790 IS FULL"));
+            Assert.That(s.Q<Label>("JoinFee").text, Is.EqualTo("YOUR ENTRY FEE COMES BACK BY ITSELF."));
+            server.PaidNow = new GDict();
+            view.OpenRoomPage();
+            Assert.That(Shown(view).Q<Label>("JoinFee"), Is.Not.Null, "(ServerApi.FollowPaid let it go)");
+
+            link.JoinState = "asking";
+            view.OpenRoomPage();
+            link.JoinState = "full";
+            link.Fire();
+            Assert.That(Shown(view).JoinEndedShown, Is.True);
+            Assert.That(Shown(view).Q<Label>("JoinFee"), Is.Null, "a free one");
+        }
+
+        /// <summary>A paid room's page shows how long the room stays open, to its host and to a player: the server is asked once when it closes
+        /// (its card's own time until it answers). A free room has no such chip.</summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void APaidRoomsPageShowsHowLongItStaysOpen(bool host)
+        {
+            if (host)
+                InMyRoom();
+            else
+            {
+                link.JoinState = "in";
+                link.Joining = "123456";
+                link.InRoomNow = true;
+            }
+            var view = Make();
+            view.OpenRoomPage();
+            RoomsScreen s = Shown(view);
+            Assert.That(UiLayout.IsVisible(s.Q("RoomLeft")), Is.False, "a free room");
+            long Now() => System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            server.RoomPaidNow = new GDict { ["tid"] = "t1", ["code"] = "123456", ["role"] = host ? "host" : "player", ["fee"] = 20L, ["size"] = 1L };
+            RoomsHost.Process(view, RoomsHost.REFRESH_S);
+            Assert.That(UiLayout.IsVisible(s.Q("RoomLeft")), Is.False, "not known: not shown");
+            Assert.That(server.PageAsks, Is.EqualTo(new[] { "t1" }));
+            server.PageNow = new GDict { ["state"] = "open", ["deadline"] = Now() + 750000 };
+            for (int i = 0; i < 40; i++)
+            {
+                clock.Ms += 400;
+                RoomsHost.Process(view, RoomsHost.REFRESH_S);
+            }
+            Assert.That(UiLayout.IsVisible(s.Q("RoomLeft")), Is.True);
+            Assert.That(s.Q<Label>("RoomLeftText").text, Does.Match("^CLOSES IN 12:[0-3][0-9]$"));
+            Assert.That(server.PageAsks, Is.EqualTo(new[] { "t1", "t1" }), "asked again once, until it answered");
+            server.RoomPaidNow = new GDict();
+            RoomsHost.Process(view, RoomsHost.REFRESH_S);
+            Assert.That(UiLayout.IsVisible(s.Q("RoomLeft")), Is.False, "its START went, or it is a free one now");
         }
 
         /// <summary>The game's server says that this phone's player is out of the paid room (IRoomsServer.PutOut) while the relay's
@@ -1183,9 +1387,99 @@ namespace WolfArena.UI.Tests
 
         static GDict PaidCard(string code, long fee) => new GDict
         {
-            ["tid"] = "t" + code, ["code"] = code, ["host"] = "h1", ["fee"] = fee, ["size"] = 1L, ["paid"] = 1L, ["total"] = 2L,
+            ["tid"] = "t" + code, ["code"] = code, ["host"] = "p" + code, ["fee"] = fee, ["size"] = 1L, ["paid"] = 1L, ["total"] = 2L,
             ["name"] = "PAID " + code, ["pw"] = false, ["rules"] = "",
         };
+
+        /// <summary>A paid room whose host is there: his room card is on the relay's list.</summary>
+        GDict PaidRoom(string code, long fee)
+        {
+            GDict pc = PaidCard(code, fee);
+            link.Listed.Add(Room(code, GV.Str(pc["host"])));
+            return pc;
+        }
+
+        /// <summary>JOIN on a PAID CUSTOM card whose host has no room card on the list (not as Godot: Tools/ported_from/gap_money.txt):
+        /// the page's line looks for him a moment, then a popup waits for him, with CANCEL, and after three minutes the line says what to
+        /// do; no ENTRY FEE question, nothing paid or joined. His card come meanwhile, the question opens by itself (the page's
+        /// refresh: RoomsHost.Process, RoomsChanged).</summary>
+        [Test]
+        public void APaidRoomWhoseHostIsNotThereIsSaidOnThePageAndAsksNoFee()
+        {
+            var view = Make();
+            CoinsServer();
+            GDict pc = PaidCard("444444", 20);
+            server.Open.Add(pc);
+            view.OpenFriends("rooms");
+            RoomsScreen s = Shown(view);
+            s.Flow.JoinPaid(pc);
+            RoomsHost.Process(view, RoomsHost.REFRESH_S);
+            Assert.That(s.NoteText, Is.EqualTo(RoomTexts.LookingAt("444444")));
+            void Wait()
+            {
+                clock.Ms += RoomsFlow.HOST_WAIT_MS;
+                RoomsHost.Process(view, RoomsHost.REFRESH_S);
+                Assert.That(Shown(view), Is.SameAs(s), "the page stays: no ENTRY FEE question");
+                Assert.That(s.Q("HostWait"), Is.Not.Null, "the popup that waits");
+                Assert.That(s.Q("HostWait").Q<Label>("Title").text, Is.EqualTo("WAITING FOR THE HOST TO COME BACK"));
+                Assert.That(s.Q("HostWait").Q<UiButton>("ConfirmCancel").text, Is.EqualTo("CANCEL"));
+            }
+            Wait();
+            for (int i = 0; i < 180; i++)
+            {
+                clock.Ms += 1000;
+                RoomsHost.Process(view, RoomsHost.REFRESH_S);
+            }
+            Assert.That(s.PopupOpen, Is.False, "three minutes: over");
+            Assert.That(s.NoteText, Is.EqualTo(RoomTexts.NO_HOST));
+
+            s.Flow.JoinPaid(pc);
+            Wait();
+            s.Q("HostWait").Q<UiButton>("ConfirmCancel").EmitPressed();
+            Assert.That((s.PopupOpen, s.NoteText), Is.EqualTo((false, "")), "CANCEL");
+            RoomsHost.Process(view, RoomsHost.REFRESH_S);
+            Assert.That(s.PopupOpen, Is.False);
+
+            s.Flow.JoinPaid(pc);
+            Wait();
+            PaidRoom("444444", 20);
+            link.Fire();
+            Assert.That(view.Dialogs.Modal.Q("FeeHead"), Is.Not.Null, "his card came: the question");
+            Assert.That(server.Calls, Has.None.StartsWith("pay:"));
+            Assert.That(link.Calls, Has.None.StartsWith("join:"));
+        }
+
+        /// <summary>A paid room's JOIN on a phone that is offline itself says what the phone waits for (RoomsFlow.AwaitHost), only as long as
+        /// it does: online again the line goes, on the paid list and on the free one (a typed ID), whose status line has no other.</summary>
+        [Test]
+        public void TheOfflineLineOfAPaidJoinGoesOnceThePhoneIsOnlineAgain()
+        {
+            var view = Make();
+            CoinsServer();
+            view.OpenFriends("rooms");
+            RoomsScreen s = Shown(view);
+            foreach (bool paidList in new[] { true, false })
+            {
+                s.Flow.RoomsPaid = paidList;
+                s.Open("rooms");
+                link.Online = false;
+                link.OfflineLine = "CONNECTING...";
+                s.Flow.JoinPaid(PaidCard("444444", 20));
+                Assert.That(s.NoteText, Is.EqualTo("CONNECTING..."), "paid list " + paidList);
+                link.OfflineLine = "NO INTERNET: RETRYING... TRAINING STILL WORKS";
+                RoomsHost.Process(view, RoomsHost.REFRESH_S * 1.1);
+                Assert.That(s.NoteText, Is.EqualTo(link.OfflineLine), "what it waits for now, paid list " + paidList);
+                link.Online = true;
+                RoomsHost.Process(view, RoomsHost.REFRESH_S * 1.1);
+                Assert.That(s.NoteText, Is.EqualTo(""), "online again, paid list " + paidList);
+
+                link.Online = false;
+                s.Flow.JoinPaid(PaidCard("444444", 20));
+                s.Open("rooms");
+                Assert.That(s.NoteText, Is.EqualTo(paidList ? link.OfflineLine : ""), "the page opened again has no note, paid list " + paidList);
+                link.Online = true;
+            }
+        }
 
         /// <summary>
         /// audit_money F10 (lobby_friends.gd _pay_entry: LobbyCoins.confirm_fee(lobby, ...)): a PAID CUSTOM room's JOIN asks its
@@ -1198,7 +1492,7 @@ namespace WolfArena.UI.Tests
         {
             var view = Make();
             CoinsServer();
-            GDict pc = PaidCard("444444", 20);
+            GDict pc = PaidRoom("444444", 20);
             server.Open.Add(pc);
             view.OpenFriends("rooms");
             RoomsScreen s = Shown(view);
@@ -1232,8 +1526,106 @@ namespace WolfArena.UI.Tests
             Assert.That(server.Calls, Does.Contain("pay:t444444"));
             Assert.That(link.Calls, Has.None.StartsWith("join:"), "not before the fee is taken");
             server.Pending[0](null);
-            Assert.That(link.Calls, Does.Contain("join:444444::-"), "the fee taken: the room joined");
+            Assert.That(link.Calls, Does.Contain("join:444444::card"), "the fee taken: the room joined");
             Assert.That(Shown(view).Page, Is.EqualTo("room"));
+        }
+
+        /// <summary>A server that takes every call (POST /v1/adult: the player's YES).</summary>
+        sealed class TakesAll : IHttp
+        {
+            public readonly List<string> Sent = new List<string>();
+
+            public void Send(HttpReq req, System.Action<HttpResp> done)
+            {
+                Sent.Add(req.Method + " " + req.Url.Substring(ServerApi.BaseUrl().Length));
+                done(new HttpResp { Code = 200, Body = System.Text.Encoding.UTF8.GetBytes("{\"ok\":true}") });
+            }
+        }
+
+        /// <summary>The game's server, whose owner has asked that paid rooms are for players of 18 or older.</summary>
+        ServerApi AdultServer(TakesAll http)
+        {
+            var api = new ServerApi(http, clock, new FakeFiles(), game, log) { Cloud = new MoneyPhone() };
+            api.SetCfg(ServerApi.CleanCfg(new GDict { ["adult_only"] = true }));
+            Services.Register(api);
+            return api;
+        }
+
+        /// <summary>The question in the lobby's own frame, in the page's place, with the list behind it live.</summary>
+        static VisualElement AdultAsked(Lobby view)
+        {
+            VisualElement q = view.Dialogs.Modal;
+            Assert.That(q?.Q("AdultAsk"), Is.Not.Null, "ARE YOU 18 OR OLDER?");
+            Assert.That(q.Q<Label>("Title").text, Is.EqualTo(CoinsTexts.ADULT_ASK));
+            Assert.That(q.Q<Label>("AdultWhy").text, Is.EqualTo(CoinsTexts.AdultWhy("paid")));
+            Assert.That(q.Q<RoomsScreen>("RoomsScreen"), Is.Null, "one popup stack");
+            Assert.That(UiLayout.HasMeta(q, "rooms_live"), Is.True, "the list behind it stays live");
+            Assert.That(view.Query("Modal").ToList().Count, Is.EqualTo(1));
+            return q;
+        }
+
+        /// <summary>ARE YOU 18 OR OLDER? (Tools/ported_from/gap_doors.txt) before a PAID CUSTOM room's JOIN (RoomsHost.EnvFor's AskAdult): the
+        /// coins lane's question in the lobby's own frame; NO and the phone's back open the list again with nothing sent; YES goes to the
+        /// server and leads to the ENTRY FEE.</summary>
+        [Test]
+        public void APaidRoomAsksForEighteenFirstInTheLobbysFrame()
+        {
+            var view = Make();
+            var http = new TakesAll();
+            ServerApi api = AdultServer(http);
+            var real = new ServerRoomsAdapter(api);
+            server.AdultAsked = real.AsksAdult();
+            Assert.That(server.AdultAsked, Is.True);
+            GDict pc = PaidRoom("444444", 20);
+            server.Open.Add(pc);
+            view.OpenFriends("rooms");
+            RoomsScreen s = Shown(view);
+            s.Flow.JoinPaid(pc);
+            AdultAsked(view).Q<UiButton>("AdultNo").EmitPressed();
+            Assert.That(Shown(view), Is.SameAs(s), "NO: the list again");
+            s.Flow.JoinPaid(pc);
+            AdultAsked(view);
+            view.GoBack();
+            Assert.That(Shown(view).Page, Is.EqualTo("rooms"), "the phone's back: the list again");
+            Assert.That(http.Sent, Has.None.EqualTo("POST /v1/adult"));
+
+            s.Flow.JoinPaid(pc);
+            VisualElement q = AdultAsked(view);
+            server.AdultAsked = false;              // (as the adapter says once the server has it: below)
+            q.Q<UiButton>("AdultYes").EmitPressed();
+            Assert.That(http.Sent, Has.Exactly(1).EqualTo("POST /v1/adult"));
+            Assert.That(real.AsksAdult(), Is.False);
+            Assert.That(view.Dialogs.Modal.Q("FeeHead"), Is.Not.Null, "YES: the ENTRY FEE, with no second JOIN");
+            Assert.That(server.Calls, Has.None.StartsWith("pay:"));
+            view.Dialogs.Modal.Q<UiButton>("ConfirmOk").EmitPressed();
+            Assert.That(server.Calls, Does.Contain("pay:t444444"));
+            Assert.That(Shown(view).Page, Is.EqualTo("room"));
+        }
+
+        /// <summary>INVITE ALL ONLINE the server refuses because it has no YES of this account (403 "adult"): the question in the page's
+        /// place; NO: the room's page, to be tapped again; YES: the invites go with no second tap.</summary>
+        [Test]
+        public void InviteAllAsksForEighteenWhenTheServerDoes()
+        {
+            InMyRoom();
+            server.RoomPaidNow = new GDict { ["fee"] = 20L, ["size"] = 1L, ["role"] = "host", ["tid"] = "t1" };
+            server.NextInvite = new ServerReply { Err = ServerApi.ADULT_ERR, Code = 403 };
+            var view = Make();
+            var http = new TakesAll();
+            AdultServer(http);
+            view.OpenFriends("rooms");
+            UiButton Invite() => Shown(view).Q<UiButton>("RoomInviteAll");
+            Invite().EmitPressed();
+            AdultAsked(view).Q<UiButton>("AdultNo").EmitPressed();
+            Assert.That((Shown(view).Page, Invite().text, Invite().Disabled), Is.EqualTo(("room", "INVITE ALL ONLINE", false)), "NO: the room's page");
+            Assert.That(http.Sent, Has.None.EqualTo("POST /v1/adult"));
+            Invite().EmitPressed();
+            VisualElement q = AdultAsked(view);
+            server.NextInvite = new ServerReply { Ok = true };
+            q.Q<UiButton>("AdultYes").EmitPressed();
+            Assert.That(http.Sent, Has.Exactly(1).EqualTo("POST /v1/adult"));
+            Assert.That((Shown(view).Page, Invite().text), Is.EqualTo(("room", "INVITED")));
+            Assert.That(server.Calls.FindAll(c => c == "invite_all").Count, Is.EqualTo(3));
         }
 
         /// <summary>audit_money F10 (lobby_friends.gd join_paid: LobbyCoins.not_enough): a PAID CUSTOM room's JOIN with too few
@@ -1245,7 +1637,7 @@ namespace WolfArena.UI.Tests
             var view = Make();
             CoinsServer();
             server.Total = 5;
-            GDict pc = PaidCard("444444", 20);
+            GDict pc = PaidRoom("444444", 20);
             view.OpenFriends("rooms");
             RoomsScreen s = Shown(view);
             s.Flow.JoinPaid(pc);
@@ -1406,7 +1798,7 @@ namespace WolfArena.UI.Tests
 
             var next = Make();                          // (the next lobby: an entry fee paid, then it leaves too)
             server.PaidNow = new GDict();
-            GDict pc = PaidCard("444444", 20);
+            GDict pc = PaidRoom("444444", 20);
             server.Open.Add(pc);
             next.OpenFriends("rooms");
             Shown(next).Flow.JoinPaid(pc);
@@ -1443,7 +1835,7 @@ namespace WolfArena.UI.Tests
             // the same answer while the page is open goes on: the fee is asked
             view.OpenFriends("rooms");
             s.Flow.JoinPublic("444444", "", new GDict(), new GDict());
-            server.CodeAsks[1](true, new List<object> { PaidCard("444444", 20) });
+            server.CodeAsks[1](true, new List<object> { PaidRoom("444444", 20) });
             Assert.That(view.Dialogs.Modal?.Q("FeeHead"), Is.Not.Null);
         }
 
@@ -1454,7 +1846,7 @@ namespace WolfArena.UI.Tests
         {
             var view = Make();
             CoinsServer();
-            GDict pc = PaidCard("444444", 20);
+            GDict pc = PaidRoom("444444", 20);
             server.NextJoin = new ServerReply { Ok = false, Err = "busy" };
             server.Defer = true;
             view.OpenFriends("rooms");
@@ -1490,11 +1882,12 @@ namespace WolfArena.UI.Tests
             server.NextJoin = new ServerReply { Ok = false, Err = "busy" };
             server.Defer = true;
             link.Listed.Add(Room("111111"));
+            GDict pc = PaidRoom("444444", 20);
             view.OpenFriends("rooms");
             RoomsScreen s = Shown(view);
             void Pay()
             {
-                s.Flow.JoinPaid(PaidCard("444444", 20));
+                s.Flow.JoinPaid(pc);
                 view.Dialogs.Modal.Q<UiButton>("ConfirmOk").EmitPressed();
                 Assert.That(s.NoteText, Is.EqualTo(RoomTexts.PAYING));
             }
@@ -1524,7 +1917,7 @@ namespace WolfArena.UI.Tests
         {
             var view = Make();
             CoinsServer();
-            GDict pc = PaidCard("444444", 20);
+            GDict pc = PaidRoom("444444", 20);
             server.NextJoin = new ServerReply { Ok = false, Err = ServerApi.OTHER_APP, Code = 409 };
             view.OpenFriends("rooms");
             RoomsScreen s = Shown(view);

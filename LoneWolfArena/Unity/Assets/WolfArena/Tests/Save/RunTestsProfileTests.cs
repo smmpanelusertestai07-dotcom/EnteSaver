@@ -184,7 +184,10 @@ namespace WolfArena.Save.Tests
             var pals = new GDict();
             for (int i = 0; i < 55; i++)
                 pals[(string)ids[i]] = Dict("name", "pal " + N(i));
-            var blocked = ids.GetRange(0, 60);
+            var pests = new List<object>();
+            for (int i = 0; i < GameState.MAX_BLOCKED + 10; i++)        // (game.gd's check: 60 of its 50)
+                pests.Add(i < ids.Count ? ids[i] : Id("pest" + N(i)));
+            var blocked = pests.GetRange(0, pests.Count);
             blocked.AddRange(List(ids[0], "zz", 42L));
             var withdrawn = List(ids[3], 7L, "zz", ids[3]);
             withdrawn.AddRange(ids.GetRange(4, 56));
@@ -210,9 +213,9 @@ namespace WolfArena.Save.Tests
             Assert.That(r0.Count == GameState.MAX_RECENT && Eq(r0[0], Dict("id", ids[0], "name", "FOE 0", "t", 1700000000L))
                 && Eq(D(r0[1])["id"], ids[1]) && Eq(D(r0[19])["id"], ids[19]), "profile: 20 recent players at most, newest first, each once");
             List<object> b0 = A(p["blocked"]);
-            Assert.That(b0.Count == GameState.MAX_BLOCKED && Eq(b0.ConvertAll(e => D(e)["id"]), ids.GetRange(0, 50))
+            Assert.That(b0.Count == GameState.MAX_BLOCKED && Eq(b0.ConvertAll(e => D(e)["id"]), pests.GetRange(0, 200))
                 && Eq(b0[0], Dict("id", ids[0], "name", "", "t", 0L)),
-                "profile: 50 blocks at most, valid ids each once; a bare id is a block without a name");
+                "profile: 200 blocks at most (game.gd: 50), valid ids each once; a bare id is a block without a name");
             Assert.That(Eq(p["withdrawn"], ids.GetRange(3, 50)),
                 "profile: 50 requests to delete at most, valid ids each once (" + N(A(p["withdrawn"]).Count) + ")");
             foreach (string k in new[] { "friend_in", "friend_out" })

@@ -18,7 +18,8 @@ namespace WolfArena.UI
     /// The server is read when the lobby asks (Follow, 4 times a second), not through its signals: nothing is left
     /// connected to it when the lobby goes.
     /// [sp-zones] Not as Godot (the owner's rule W03: a money part switched off is hidden, not greyed): the DIAMONDS pill
-    /// shows only while money does (CoinsPage.MoneyShown: the paid rooms' one switch), followed with the wallets.
+    /// shows while the paid rooms do, and always for a player who owns diamonds (CoinsPage.DiamondsShown), followed with the
+    /// wallets.
     /// </summary>
     public static class LobbyWallets
     {
@@ -39,14 +40,14 @@ namespace WolfArena.UI
         public static void DrawCoin(ICanvas2D ci, Vector2 c, float r)
         {
             HudDraw.Disk(ci, c + new Vector2(0f, r * 0.14f), r, COIN_DARK);     // (its edge, seen under it)
-            HudDraw.Disk(ci, c, r, UiKit.ACCENT_EDGE);
-            HudDraw.Disk(ci, c, r * 0.84f, UiKit.ACCENT);
-            HudDraw.Ring(ci, c, r * 0.6f, UiKit.ACCENT_EDGE, Math.Max(1.5f, r * 0.1f));
+            HudDraw.Disk(ci, c, r, UiKit.GOLD_EDGE);
+            HudDraw.Disk(ci, c, r * 0.84f, UiKit.GOLD);
+            HudDraw.Ring(ci, c, r * 0.6f, UiKit.GOLD_EDGE, Math.Max(1.5f, r * 0.1f));
             float k = r * 0.3f;
             fang[0] = c + new Vector2(-k, -k * 0.75f);
             fang[1] = c + new Vector2(k, -k * 0.75f);
             fang[2] = c + new Vector2(0f, k * 1.15f);
-            ci.DrawColoredPolygon(fang, UiKit.ACCENT_EDGE);
+            ci.DrawColoredPolygon(fang, UiKit.GOLD_EDGE);
         }
 
         /// <summary>draw_gem: "Our gem (a DIAMOND: the WINNING wallet) centred on `c`, `r` as draw_coin's: 2.2 r across
@@ -66,7 +67,7 @@ namespace WolfArena.UI
 
         /// <summary>pill: "The top bar's two wallets (WalletBar, BAR_W wide, placed by the lobby at BAR_X): COINS
         /// (CoinPill: the DEPOSIT wallet) and DIAMONDS (GemPill: the WINNING wallet) side by side." [sp-zones] W03: the
-        /// DIAMONDS pill hidden (not greyed) while money is off (FollowMoney); the COINS pill keeps its place.</summary>
+        /// DIAMONDS pill hidden (not greyed) while they do not show (FollowMoney); the COINS pill keeps its place.</summary>
         public static VisualElement Pill(Lobby lobby)
         {
             var bar = new VisualElement { name = "WalletBar", pickingMode = PickingMode.Ignore };
@@ -77,17 +78,17 @@ namespace WolfArena.UI
             var gems = WalletPill(lobby, true);
             Lobby.Place(gems, LobbyRules.PILL_W + LobbyRules.PILL_GAP, 0f, LobbyRules.PILL_W, UiKit.TOUCH_MIN);
             bar.Add(gems);
-            UiLayout.SetVisible(gems, CoinsPage.MoneyShown());       // [sp-zones] W03
+            UiLayout.SetVisible(gems, CoinsPage.DiamondsShown());    // [sp-zones] W03
             return bar;
         }
 
-        /// <summary>[sp-zones] W03: the DIAMONDS pill (GemPill) of the wallet bar `bar` shown while money is (CoinsPage.MoneyShown),
-        /// hidden while it is off, and drawn again when it comes back (FollowWallets asks 4 times a second).</summary>
+        /// <summary>[sp-zones] W03: the DIAMONDS pill (GemPill) of the wallet bar `bar` shown while the diamonds are
+        /// (CoinsPage.DiamondsShown), else hidden, and drawn again when it comes back (FollowWallets asks 4 times a second).</summary>
         public static void FollowMoney(VisualElement bar)
         {
             if (bar == null || !(UiKit.Child(bar, "GemPill") is UiButton gems))
                 return;
-            bool on = CoinsPage.MoneyShown();
+            bool on = CoinsPage.DiamondsShown();
             if (UiLayout.IsVisible(gems) == on)
                 return;
             UiLayout.SetVisible(gems, on);
@@ -181,12 +182,22 @@ namespace WolfArena.UI
 
         // ---------------------------------------------------------------- the notice line
 
-        /// <summary>notice_now of the app's server ("" none without one).</summary>
+        /// UPDATE NEEDED without the server's address of the update: where the new version is (this game's website once it has one).
+        public const string NEW_VERSION = LegalTexts.DOMAIN == "" ? "GET THE NEW VERSION WHERE YOU GOT THE GAME. " : "GET THE NEW VERSION FROM " + LegalTexts.DOMAIN + ". ";
+
+        /// Not in Godot: this phone's recovery code was used on another phone (ServerApi.Closed). Its player must not have to find
+        /// that out by himself: the page COINS says what to do (CoinsTexts.MOVED_TEXT).
+        public const string MOVED_LINE = "COINS MOVED TO ANOTHER PHONE. NOT YOU? OPEN COINS";
+
+        /// <summary>notice_now of the app's server ("" none without one); not in Godot: a moved account's line ("moved"), which only
+        /// UPDATE NEEDED comes before.</summary>
         public static (string kind, string text) NoticeNow()
         {
             var server = Server;
             if (server == null)
                 return ("", "");
+            if (server.Closed && !server.AccountBlocked && !server.UpdateNeeded())
+                return ("moved", MOVED_LINE);
             return LobbyRules.NoticeNow(server.UpdateNeeded(), server.Maintenance(), server.Notice());
         }
 
@@ -271,7 +282,7 @@ namespace WolfArena.UI
         }
 
         /// <summary>notice_tap: "A tap on the lobby's line: the UPDATE NEEDED panel, the maintenance's notice, or the
-        /// whole notice."</summary>
+        /// whole notice." A moved account's: the COINS page.</summary>
         public static void NoticeTap(Lobby lobby)
         {
             UiKit.Play("ui_click", -4.0);
@@ -282,6 +293,8 @@ namespace WolfArena.UI
                 ClosedNotice(lobby, "");
             else if (said.kind == "notice")
                 lobby.Dialogs.Notice("NOTICE", Server?.Notice() ?? "");
+            else if (said.kind == "moved")
+                lobby.OpenCoins();
         }
 
         // ---------------------------------------------------------------- NOT AVAILABLE, UPDATE NEEDED
@@ -308,7 +321,7 @@ namespace WolfArena.UI
             v.style.flexBasis = 0f;     // WrapsInItsShare
             h.AddChild(v);
             v.AddChild(UiKit.Label(ServerApi.CLOSED_TEXT, 20, UiKit.ACCENT, "heavy"));
-            var t = UiKit.Label(why, 16, UiKit.TEXT, "semi");
+            var t = UiKit.Label(why, 17, UiKit.TEXT, "semi");
             t.name = "ClosedWhy";
             t.style.whiteSpace = WhiteSpace.Normal;
             v.AddChild(t);
@@ -369,7 +382,7 @@ namespace WolfArena.UI
             UiLayout.SetCustomMinimumSize(t, new Vector2(560f, 0f));
             tv.AddChild(t);
             string url = Server?.UpdateUrl() ?? "";
-            var o = UiKit.Label(url.Length != 0 ? ServerApi.UPDATE_OFFLINE : "GET THE NEW VERSION WHERE YOU GOT THE GAME. " + ServerApi.UPDATE_OFFLINE,
+            var o = UiKit.Label(url.Length != 0 ? ServerApi.UPDATE_OFFLINE : NEW_VERSION + ServerApi.UPDATE_OFFLINE,
                 17, UiKit.TEXT_DIM, "bold");
             o.name = "UpdateOffline";
             o.style.whiteSpace = WhiteSpace.Normal;

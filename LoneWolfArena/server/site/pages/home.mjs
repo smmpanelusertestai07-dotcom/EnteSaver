@@ -93,6 +93,7 @@ export function home(s) {
 <p class="say"><span>Free gun fights on your phone:</span> <span>${nb('1 vs 1, duo or squad.')}</span></p>
 <div class="act">
 ${action(s)}
+<p class="facts">For players from 16. Under 18? Read <a href="/privacy">Privacy</a> and <a href="/terms">Terms</a> with your parents.</p>
 </div>
 </div>
 </section>

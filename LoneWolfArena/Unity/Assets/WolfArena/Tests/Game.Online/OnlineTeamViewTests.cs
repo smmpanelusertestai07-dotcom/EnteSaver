@@ -397,6 +397,15 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(arena.KnownIdOf(3), Is.EqualTo(""), "FOE2's phone never came: no id");
             Assert.That(arena.KnownIdOf(0), Is.EqualTo(""), "(this phone's own seat is no opponent)");
             Assert.That(GV.Str(arena.MatchResult(false, 0, 0)["enemy_id"]), Is.EqualTo(foe.Id), "the results' enemy_id");
+            // [pmatch] each other player's row of the results says his account, the result the match's room: REPORT is for exactly him
+            Assert.That(arena.MatchResult(false, 0, 0).Get("match_room"), Is.EqualTo(""), "no room told");
+            arena.RoomId = () => server;
+            GDict result = arena.MatchResult(false, 0, 0);
+            Assert.That(result.Get("match_room"), Is.EqualTo(server));
+            var said = new List<string>();
+            foreach (object row in (List<object>)result["rows"])
+                said.Add(GV.Str(((GDict)row).Get("id", "says none")));
+            Assert.That(said, Is.EqualTo(new[] { "", mate.Id, foe.Id, "" }), "the player's own row, MATE's, FOE1's, and FOE2's, whose phone never came");
             Assert.That(net.VoiceMate(mate.Id) && !net.VoiceMate(foe.Id), Is.True, "MATE is a teammate, FOE1 is not");
             Assert.That(net.VoiceMates(), Is.EqualTo(1));
             Assert.That(net.SessionRoster[1].Get("id"), Is.EqualTo(mate.Id), "the HUD's roster carries the heard ids");
@@ -525,6 +534,47 @@ namespace WolfArena.Game.Online.Tests
             RosterOf((0, 0, "WOLF", 0), (1, 0, "MATE", On), (2, 1, "FOE1", On), (3, 1, "FOE2", On));
             Assert.That(arena.FighterAt(0).Away, Is.False, "never the player's own");
         }
+
+        [Test]
+        public void WhoIsNotInTheRoomYetIsWaitedForAndNotCalledAway()
+        {
+            Duo(foe1: 0);
+            Round(MatchPhase.Lobby, 0, 0, 0);
+            Assert.That(arena.FighterAt(2).Away, Is.False, "he never was there: no RECONNECTING...");
+            Assert.That(arena.PickNote, Is.EqualTo("WAITING FOR THE OTHER PLAYERS..."));
+            Round(MatchPhase.Prep, 1, 0, 600);
+            Assert.That(arena.FighterAt(2).Away, Is.True, "the room has his name: he was in, and his line dropped");
+            Assert.That(arena.PickNote, Is.EqualTo(OnlineArenaView.TEAM_PICK_NOTE));
+        }
+
+        /// A team's match begins without a player who takes too long. The room has a place for him, and no name before he is in.
+        [Test]
+        public void WhoNeverCameDoesNotReconnect()
+        {
+            Welcome(MatchMode.Duo);
+            FirstFoe("", 0);
+            Round(MatchPhase.Prep, 1, 0, 600);
+            Assert.That(arena.FighterAt(2).Away, Is.False, "nobody has been there: no RECONNECTING...");
+            FirstFoe("FOE1", On);
+            Assert.That(arena.FighterAt(2).Away, Is.False, "in after all");
+            FirstFoe("FOE1", 0);
+            Assert.That(arena.FighterAt(2).Away, Is.True, "his line dropped");
+        }
+
+        [Test]
+        public void WhoComesLastIntoATeamsMatchReadsNoWaiting()
+        {
+            const int ready = On | RosterFlags.Ready;
+            Welcome(MatchMode.Duo);
+            RosterOf((0, 0, "WOLF", On), (1, 0, "MATE", ready), (2, 1, "FOE1", RosterFlags.Left), (3, 1, "FOE2", ready));
+            Round(MatchPhase.Lobby, 0, 0, 0);
+            Assert.That(arena.PickNote, Is.EqualTo(""), "everybody else is in and ready, or has left");
+            RosterOf((0, 0, "WOLF", On), (1, 0, "MATE", ready), (2, 1, "FOE1", RosterFlags.Left), (3, 1, "FOE2", On));
+            Assert.That(arena.PickNote, Is.EqualTo("WAITING FOR THE OTHER PLAYERS..."), "FOE2's phone still loads");
+        }
+
+        void FirstFoe(string name, int flags) =>
+            RosterOf((0, 0, "WOLF", On), (1, 0, "MATE", On), (2, 1, name, flags), (3, 1, "FOE2", On));
 
         // ------------------------------------------------------------------ the revive
 
@@ -878,7 +928,7 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(view.fieldOfView, Is.InRange(zoomed, 45f), "the zoom too");
             for (int i = 0; i < 100; i++)
                 DrawOut(eye);
-            Assert.That(view.fieldOfView, Is.EqualTo(PlayerCamera.FOV_HIP).Within(0.01f));
+            Assert.That(view.fieldOfView, Is.EqualTo((float)PlayerCamera.HipFov).Within(0.01f));
             Assert.That(Vector3.Distance(view.transform.position, arena.Player.Position + Vector3.up * 0.6f),
                 Is.EqualTo(Mathf.Sqrt(OnlineArenaView.DEAD_VIEW_DIST * OnlineArenaView.DEAD_VIEW_DIST + PlayerCamera.HIP_PIVOT.sqrMagnitude)).Within(0.01f));
 

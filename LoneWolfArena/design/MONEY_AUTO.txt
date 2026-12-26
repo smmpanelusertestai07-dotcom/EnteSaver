@@ -177,7 +177,7 @@ D4  THE WEBHOOK NEVER COMES, THE APP IS CLOSED (and other players leave unpaid o
             final check: an answered check after the order's last time closes it (a run every 5 minutes
             makes a second one pointless). The reasons read "QR expired. If you paid, your coins are added
             by themselves within a day." and "Payment received: <n> coins added." A closed order is still
-            credited by its webhook (D8). The run asks at most ORDER_SWEEP_N (5) orders, earliest due first.
+            credited by its webhook (D8). The run asks at most ORDER_SWEEP_N (40) orders, earliest due first.
     Test:   money_auto.test.mjs "D4" (no longer todo); deposits.test.mjs "the order checks": an order
             nobody pays is asked at minutes 5, 10, 30, 60, 180, 360, 720 and 1440 of a cron every 5 minutes,
             then closed, with its reason at each step; twelve orders and three newer ones: run by run, the
@@ -600,13 +600,13 @@ E2  A GATEWAY CALL THAT NEVER ANSWERS                                           
             error with one order", "the cron: the rooms part and the orders part each run".
 
 E3  MANY ROOMS OR ORDERS DUE AT ONCE                                       BUILT for orders, OK for rooms
-    Today:  5 rooms a run (src/config.js:49 CRON_BATCH, the free plan's few D1 queries a run) and 5 orders
-            a run: 60 of each an hour. Fine for the private test (at most 100 accounts); a backlog after an
+    Today:  5 rooms a run (src/config.js:49 CRON_BATCH, the free plan's few D1 queries a run) and 40
+            orders a run: 60 rooms and 480 orders an hour. Fine for the private test (at most 100 accounts); a backlog after an
             outage clears in a few runs.
     Rule:   D4's earliest-first schedule; at a bigger scale (the paid plan) a larger budget a run. Players
             never wait on it for their own room: their reads settle it.
-    Built:  for orders, D4's schedule. 5 a run is 1440 checks a day and an order nobody pays takes 8 or 9 of
-            them: about 160 unpaid orders a day keep their times; beyond that each check comes later, none
+    Built:  for orders, D4's schedule. 40 a run is 11520 checks a day and an order nobody pays takes 8 or 9 of
+            them: about 1,300 unpaid orders a day keep their times; beyond that each check comes later, none
             is passed over (paid orders end at their first SUCCESS, by the webhook or the PAY page's read,
             and leave the queue). Rooms: unchanged (STEP 3: a room nobody entered is due NOSTART after
             START, R8). Withdrawals (STEP 3): WITHDRAW_SWEEP_N (5) a run, the oldest first, in their own
@@ -891,14 +891,13 @@ R9  SOME ROSTER PLAYERS NEVER ENTER THE MATCH (no beat at all after START)      
               another player came he shares its result, as a player who leaves a match does (R11). The
               game should send its first beat as soon as the match is on screen and tell a team when a
               player did not come (WANTED FROM THE GAME LANE).
-            - "came" is what reached the server: a side none of whose calls did counts as not come,
-              and the match is void although it was played. The TODO above closes it; in a challenge
-              of the Unity game the seat already is the server's own record.
+            - "came" is what the server knows: a beat or a report since START; in a challenge of the
+              Unity game the seat, which is the server's own record (the TODO above: such a record for
+              every match). A side it knows nothing of did not come, and every fee goes back.
             - the votes rule stands as before: reports that do not agree refund everybody ('split',
               R10), with or without missing players.
             - 1.12-1.14 send the first beat 30 s after the match is on screen (server_api.gd BEAT_S):
-              a player who leaves before it counts as missing (in a 1v1 the match is then void; had he
-              left after it, he would lose: R11).
+              the server counts a player as come from that beat on.
 
 R10 NO MAJORITY OF VOTES                                                                                OK
     Today:  refund when everyone present reported without a majority, or at the deadline, why 'split'

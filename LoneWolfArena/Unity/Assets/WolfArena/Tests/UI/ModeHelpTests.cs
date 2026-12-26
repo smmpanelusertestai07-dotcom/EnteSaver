@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
+using WolfArena.Save;
 
 namespace WolfArena.UI.Tests
 {
@@ -220,9 +221,65 @@ namespace WolfArena.UI.Tests
                 var c = Golden.Obj(o);
                 var size = CanvasGolden.V(c["size"]);
                 string kind = (string)c["kind"];
-                var rec = SmalluiGolden.Canvas(size);
+                var rec = new RecordingCanvas(new WithOurStrip(services.Fonts)) { Size = size };
                 ModeHelp.DrawPicture(rec, size, kind);
-                SmalluiGolden.AssertCalls(rec.Calls, c["calls"], "_draw_picture(\"" + kind + "\") at " + size);
+                var his = Golden.List(c["calls"]);
+                OurLook.Discs(his);
+                if (kind == "duel")
+                {
+                    // (between VS and YOU stand his two score boxes, "OBJECTIVE: 5" and ten dots, and our strip: the test below)
+                    int from = his.FindIndex(x => Says(x, "draw_string", "VS")) + 1;
+                    his.RemoveRange(from, his.FindIndex(x => Says(x, "draw_string_outline", "YOU")) - from);
+                    from = rec.Calls.FindIndex(x => x.Op == "draw_string" && (string)x["text"] == "VS") + 1;
+                    rec.Calls.RemoveRange(from, rec.Calls.FindIndex(x => x.Op == "draw_string_outline" && (string)x["text"] == "YOU") - from);
+                }
+                SmalluiGolden.AssertCalls(rec.Calls, his, "_draw_picture(\"" + kind + "\") at " + size);
+            }
+        }
+
+        static readonly string FIRST_TO = "FIRST TO " + SmalluiGolden.N(GameState.ROUNDS_TO_WIN);
+
+        /// <summary>Godot's measures of what he drew, and the game's own of the words only our strip has: its clock, each side's
+        /// number and FIRST TO 5.</summary>
+        sealed class WithOurStrip : ITextMetrics
+        {
+            readonly SmalluiGolden.GodotMetrics his = new SmalluiGolden.GodotMetrics();
+            readonly ITextMetrics own;
+
+            public WithOurStrip(UiFonts fonts) => own = new FontMetrics(fonts);
+
+            static bool Ours(string fontKind, string text) => text == FIRST_TO || text == "1:05" || fontKind == "number" && (text == "3" || text == "4");
+
+            ITextMetrics Of(string fontKind, int fontSize) => his.Drew(fontKind, fontSize) ? his : own;
+
+            public float StringWidth(string fontKind, string text, int fontSize)
+                => (Ours(fontKind, text) ? own : his).StringWidth(fontKind, text, fontSize);
+
+            public float Ascent(string fontKind, int fontSize) => Of(fontKind, fontSize).Ascent(fontKind, fontSize);
+
+            public float Descent(string fontKind, int fontSize) => Of(fontKind, fontSize).Descent(fontKind, fontSize);
+        }
+
+        static bool Says(object call, string op, string text)
+        {
+            var c = Golden.Obj(call);
+            return (string)c["op"] == op && (string)c["text"] == text;
+        }
+
+        /// <summary>The duel's picture shows the score as a match does (HUD.Info.cs): one dark strip, the clock, a drop for each of the
+        /// five rounds a side needs, three of ours and four of theirs full, and the words FIRST TO 5.</summary>
+        [Test]
+        public void TheDuelsPictureShowsTheMatchsOwnStrip()
+        {
+            foreach (var size in new[] { new Vector2(760f, 300f), new Vector2(828.5f, 300f) })
+            {
+                var rec = new RecordingCanvas(new WithOurStrip(services.Fonts)) { Size = size };
+                ModeHelp.DrawPicture(rec, size, "duel");
+                int full(Color c) => rec.Calls.FindAll(x => x.Op == "draw_colored_polygon" && (Color)x["color"] == c && ((Vector2[])x["points"]).Length > 6).Count;
+                Assert.That(full(HudDraw.BLUE), Is.EqualTo(3), "ours");
+                Assert.That(full(HudDraw.ORANGE), Is.EqualTo(4), "theirs");
+                var words = rec.Calls.FindAll(x => x.Op == "draw_string").ConvertAll(x => (string)x["text"]);
+                Assert.That(words, Is.EqualTo(new[] { "VS", "1:05", "3", "4", FIRST_TO, "YOU", "THEM" }));
             }
         }
 

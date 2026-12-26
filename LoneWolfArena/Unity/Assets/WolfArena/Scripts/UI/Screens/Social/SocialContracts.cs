@@ -42,6 +42,16 @@ namespace WolfArena.UI
         void StartLobby();
         void StartDirectory(string by);
         void StopDirectory(string by);
+
+        /// <summary>[Unity only] Cloud.AskCard and CardAsked: one player's card asked for by the whole ID ("" nobody any more), and
+        /// what came of it: "asking", "here" (in Directory), "none" (nobody has this ID), "" not the one asked for.</summary>
+        void AskCard(string id);
+        string CardAsked(string id);
+
+        /// <summary>[Unity only] Cloud.RefuseChallengeCode: a no after ACCEPT, while the duel is still on its way: its room is left
+        /// and the challenger told.</summary>
+        void CallOffAccepted();
+
         bool PeerInMatch(string id);
         bool FriendAsked(string id);
         bool RequestFriend(string id);
@@ -54,6 +64,8 @@ namespace WolfArena.UI
         bool FriendChangesKept();
 
         string WaitingFor();
+        /// <summary>That player has accepted: his match with this phone is being made (Cloud.ChallengeAccepted).</summary>
+        bool ChallengeAccepted();
         bool Invite(string id);
         void CancelInvite();
         bool HasInvite();
@@ -82,6 +94,8 @@ namespace WolfArena.UI
 
         /// <summary>Cloud.group: {} | {"gid", "leader", "members", "status", "mode", "size"} (+ "room" in a room).</summary>
         GDict Group { get; }
+        /// <summary>The rules of the custom room this phone is in, its host's (Cloud.RoomRulesNow; {} without one).</summary>
+        GDict RoomRulesNow { get; }
 
         /// <summary>Cloud.group_members(): [{"id", "name", "bundle", "leader", "me", "team", "slot"}], leader first.</summary>
         List<object> GroupMembers();
@@ -106,6 +120,11 @@ namespace WolfArena.UI
         /// <summary>Cloud.join_group_code(code): "" when the join went out, else why not (a notice).</summary>
         string JoinGroupCode(string code);
 
+        /// <summary>Not in Godot (Tools/ported_from/gap_away.txt): the join by code has heard nothing for a while: the leader may be in
+        /// another app (Cloud.CodeQuiet), and it ends at this player's word (Cloud.CancelGroupCode).</summary>
+        bool CodeQuiet();
+        void CancelGroupCode();
+
         /// <summary>Cloud.answer_code_ask(id, yes): the answer sent ({"t": "gin" ...} let in; {} the ask ran out).</summary>
         GDict AnswerCodeAsk(string id, bool accept);
 
@@ -128,6 +147,22 @@ namespace WolfArena.UI
         /// <summary>Cloud.send_friend_chat(id, text) / send_group_chat(text): "" sent, else the reason (NetChat).</summary>
         string SendFriendChat(string id, string text);
         string SendGroupChat(string text);
+
+        /// <summary>The player's emote in the lobby to his group (not in Godot; Cloud.SendGroupEmote): "" sent, else the reason.</summary>
+        string SendGroupEmote(long emote) => "NO GROUP";
+
+        /// <summary>Who of the team is ready, and the bell (not in Godot; Cloud.Ready.cs; who is not has "ready" false in
+        /// GroupMembers): this player's own word, a page of the lobby that pauses it, seconds until he can ring again, his ring for
+        /// these members ("" it went, else why not), and one for him: whose.</summary>
+        bool ReadyWord() => true;
+        void SetReady(bool on) { }
+        void PauseReady(bool on) { }
+        double BellIn() => 0.0;
+        string RingBell(IReadOnlyList<string> ids) => "NO GROUP";
+        event Action<string> BellRung { add { } remove { } }
+
+        /// <summary>A friend of the group makes one in his lobby: which, his id.</summary>
+        event Action<int, string> GroupEmoteFrom { add { } remove { } }
 
         /// <summary>NetChat.mark_read(id), group_messages(gid) ([ts, mine, who, text]), group_unread(gid),
         /// group_mark_read(gid).</summary>
@@ -211,6 +246,9 @@ namespace WolfArena.UI
         /// <summary>The lobby's own controls while PROFILE covers them (false: hidden).</summary>
         public Action<bool> ShowLobby;
 
+        /// <summary>A friend of the group makes an emote (his id, which): on his figure in the line-up (Lobby.ShowEmote).</summary>
+        public Action<string, int> ShowEmote;
+
         /// <summary>lobby.wardrobe != null: the WARDROBE is open (the social arrow hides).</summary>
         public Func<bool> WardrobeOpen;
 
@@ -219,6 +257,10 @@ namespace WolfArena.UI
 
         /// <summary>lobby.dialogs.refresh_size_box(): the mode card's TEAM box follows the group.</summary>
         public Action RefreshSizeBox;
+
+        /// <summary>JOIN on an invitation in a friend's chat (SocialChat.Ticket.cs; not in Godot): the room's ID and the password
+        /// that came with it ("" none).</summary>
+        public Action<string, string> JoinRoom;
 
         /// <summary>The voice pill's place under the hero (voice_buttons.gd _process): the camera's unproject_position of
         /// the hero's feet + LIFT in panel points, null when there is no camera or hero or the point is behind the camera.</summary>
@@ -270,8 +312,10 @@ namespace WolfArena.UI
         UiBox OpenModal(string title, float width = 980f, bool top = false);
 
         /// <summary>LobbyDialogs.Host: a layer the caller builds whole (the social panel), shown as the open popup (one
-        /// at a time, touches stop there); `back` is its own way back (null: it closes). Returns the modal.</summary>
-        VisualElement Host(VisualElement page, Action back = null);
+        /// at a time, touches stop there); `back` is its own way back (null: it closes). `covers`: it fills the whole screen
+        /// (LobbyDialogs.COVERS); the friends' side panel, the chat and the TEAM panel leave most of the yard in sight, so false
+        /// is what it is when nothing is said. Returns the modal.</summary>
+        VisualElement Host(VisualElement page, Action back = null, bool covers = false);
         SocialPage OpenPage(string title, bool sideTabs = true);
         void CloseModal();
         void Back();

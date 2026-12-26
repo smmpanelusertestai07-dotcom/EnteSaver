@@ -609,8 +609,8 @@ namespace WolfArena.Net.Protocol
                 case "tc":
                 {
                     // ALL (plain: not while strangers' talk is off; sealed "ac": with no stranger playing), or a TEAM line
-                    // ("tc": only a teammate's, opened with its GROUP key).
-                    if (kind == "chat" && !strangers && !sealedAll)
+                    // ("tc": only a teammate's, opened with its GROUP key). Not from a player muted here.
+                    if ((kind == "chat" && !strangers && !sealedAll) || Silenced(f))
                         return;
                     object x = kind == "chat" ? d.Get("x") : TeamLineOpen(d.Get("s"), f);
                     if (InSession && x is string text && ChatOn() && Bucket("c" + f, 1.0 / NetChat.RATE_S, 2.0))
@@ -624,6 +624,10 @@ namespace WolfArena.Net.Protocol
                     }
                     break;
                 }
+                case EMOTE_KIND:
+                    if (InSession)
+                        OnEmote(d, f, false);         // (Cloud.Emotes.cs)
+                    break;
                 case "vp":
                 case "vk":
                     if (InSession)

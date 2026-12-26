@@ -359,21 +359,29 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         }
 
         /// Godot's lines, but for the OWNER CHANGE of 15 Dec: PLAY WITHOUT INTERNET is hidden in this game (UI's
-        /// LobbyRules.LAN_SHOWN), so where Godot's line points to it this one says TRAINING STILL WORKS.
+        /// LobbyRules.LAN_SHOWN), so where Godot's line points to it this one says TRAINING STILL WORKS. And an account whose coins
+        /// moved to another phone is asked whether it was this player, and led to COINS, which says what to do.
         [Test]
         public void OfflineLineIsGodots()
         {
-            int changed = 0;
+            const string moved = "MOVED TO ANOTHER PHONE: NO ONLINE PLAY HERE.", asked = "MOVED TO ANOTHER PHONE. NOT YOU? OPEN COINS.";
+            int changed = 0, led = 0;
             foreach (GoldenLine c in RelayGolden.LoginCases("offline_line"))
             {
                 var cloud = new Cloud(null, new FakeClock(), null, null, null, null) { Status = c.Get("status"), RelayRefused = c.Get("relay_refused") };
                 string want = OwnerChange15Dec(c.Get("line"));
                 if (want != c.Get("line"))
                     changed++;
+                if (want.Contains(moved))
+                {
+                    want = want.Replace(moved, asked);
+                    led++;
+                }
                 Assert.That(cloud.OfflineLine(), Is.EqualTo(want), Say(c));
                 Assert.That(cloud.OfflineLine(), Does.Not.Contain("WITHOUT INTERNET"), Say(c));
             }
             Assert.That(changed, Is.GreaterThanOrEqualTo(4), "the four lines Godot points to PLAY WITHOUT INTERNET with");
+            Assert.That(led, Is.GreaterThanOrEqualTo(1), "Godot's line of an account that moved");
         }
 
         /// Godot's offline line as this game says it (OWNER CHANGE 15 Dec): "OR TAP PLAY WITHOUT INTERNET" and "PLAY
@@ -967,6 +975,9 @@ namespace WolfArena.Net.Protocol.Tests.Relay
                     Assert.That(r.C.FailN, Is.EqualTo(n));
                     Assert.That(r.C.RetryT, Is.EqualTo(Math.Pow(2.0, n - 1)), "retry_delay " + n);
                     Assert.That(r.C.OfflineLine(), Is.EqualTo("NO INTERNET: RETRYING... TRAINING STILL WORKS"));
+                    Services.Register<IPhoneLife>(new PhoneLife(new FakeClock()));      // (a phone with a network)
+                    Assert.That(r.C.OfflineLine(), Is.EqualTo("SERVER NOT REACHABLE: RETRYING... TRAINING STILL WORKS"));
+                    Services.Reset();
                     r.FramesUntil(() => r.Net.Made.Count == n + 1, 0.25, 40);
                 }
                 Assert.That(r.Server.Hellos, Is.EqualTo(0));
@@ -1027,13 +1038,39 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             r.C.Connect();
             Assert.That(r.C.Ws, Is.Null);
             Assert.That(r.C.RelayRefused, Is.EqualTo("closed"), "a closed account: no link");
-            Assert.That(r.C.OfflineLine(), Does.Contain("MOVED TO ANOTHER PHONE"), "the lobby says why");
+            Assert.That(r.C.OfflineLine(), Is.EqualTo("THIS ACCOUNT MOVED TO ANOTHER PHONE. NOT YOU? OPEN COINS. TRAINING STILL WORKS"), "the lobby says why, and where to look");
             r.Server.AccountBlocked = true;
             r.C.Connect();
             Assert.That(r.C.RelayRefused, Is.EqualTo("blocked"));
             Assert.That(r.C.OfflineLine(), Does.StartWith("THIS ACCOUNT IS BLOCKED"));
             Assert.That(r.Net.Made, Is.Empty);
             Assert.That(r.Server.Hellos, Is.EqualTo(0), "no hello for it either");
+        }
+
+        /// Not in Godot (gap_doors.txt NO ACCOUNT FOR THIS PHONE): the server made no account because of the network this phone is on
+        /// today. The relay takes only phones with an account, so it is not asked; the line says the server's reason; and once the
+        /// account is made the link opens within a second, not REFUSED_RETRY_S later.
+        [Test]
+        public void ManyNewPlayersOnTheNetwork_TheLineSaysSoAndTheLinkOpensOnceTheAccountIsMade()
+        {
+            const string MANY = "MANY NEW PLAYERS ON THIS NETWORK TODAY: TRY AGAIN TOMORROW, OR WITH ANOTHER NETWORK";
+            var r = new RelayRig(1);
+            r.Server.HelloOk = false;
+            r.Server.Full = true;
+            r.Server.Why = MANY;
+            r.C.StartLobby();
+            for (int k = 0; k < 400; k++)
+                r.Frame(1.0);
+            Assert.That(r.Net.Made, Is.Empty, "no link while there is no account");
+            Assert.That(r.Server.Hellos, Is.EqualTo(0), "the game's server is asked at its own times");
+            Assert.That(r.C.OfflineLine(), Is.EqualTo(MANY), "the friends' and the rooms' page");
+            r.Server.Full = false;
+            r.Server.HelloOk = true;
+            r.Server.Why = "";
+            for (int k = 0; k < 5; k++)
+                r.Frame(0.25);
+            Assert.That(r.Net.Made.Count, Is.EqualTo(1), "the account is made: online soon");
+            Assert.That(r.C.OfflineLine(), Is.EqualTo("CONNECTING..."));
         }
 
         /// _connect's socket: Godot's WebSocketPeer for the relay, and _link_reset's state for a new link.

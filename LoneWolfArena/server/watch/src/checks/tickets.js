@@ -13,7 +13,7 @@ export default {
   again: 24,
   says: {
     many: ['{same} players wrote about the same thing since yesterday.', 'Mostly that means that something is broken for all of them.', 'Nothing: the agent reads them first.'],
-    old: ['{n} players wait for an answer, the oldest for {h} hours.', 'We say that we answer within a day.', 'In the panel: SUPPORT: read what the agent wrote and send it.'],
+    old: ['{n} players wait for an answer, the oldest for {h} hours.', 'We say that we answer within 7 days.', 'In the panel: SUPPORT: read what the agent wrote and send it.'],
   },
   over: 'Every player who wrote has an answer.',
   async look(cx) {

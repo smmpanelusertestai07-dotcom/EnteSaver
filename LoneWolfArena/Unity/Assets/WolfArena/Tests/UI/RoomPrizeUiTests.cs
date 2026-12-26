@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
@@ -57,6 +58,54 @@ namespace WolfArena.UI.Tests
             ci.Clear();
             PrizeBanner.Draw(ci, SIZE, PrizeBannerRules.Numbers(Paid(20, 2)), 2.0);
             Assert.That(Strings(ci), Does.Contain("40 EACH"), "a team game: each winner's share");
+        }
+
+        /// <summary>A phone in the room 424242: whose seats, and nothing else of the relay.</summary>
+        sealed class RoomPhone : ICloudLink
+        {
+            public string MyId => "a0000000000000000000000000000001";
+            public bool HasIdentity() => true;
+            public bool InMatchNow() => false;
+            public void ProgressBack() { }
+            public string PublicKeyPem() => "";
+            public string SignText(string text) => "c2ln";
+            public string RoomTid => "";
+            public string JoinState => "in";
+            public string JoiningCode() => "424242";
+            public string RoomStartedCode() => "";
+            public bool InSession() => false;
+            public bool SessionMulti => false;
+            public GDict Group { get; } = new GDict();
+        }
+
+        /// <summary>The game's server: yes to every call.</summary>
+        sealed class YesHttp : IHttp
+        {
+            public void Send(HttpReq req, Action<HttpResp> done) =>
+                done(new HttpResp { Result = 0, Code = 200, Body = System.Text.Encoding.UTF8.GetBytes("{\"ok\": true, \"coins\": 90, \"win_coins\": 0}") });
+        }
+
+        /// <summary>A DUO room of three starts: the match's banner (HUD: PrizeBanner.Follow) says what this phone's player gets when his
+        /// side wins, as the server pays it: all of the pot alone against two, half of it as one of the two. Not as Godot
+        /// (gap_money.txt THE PRIZE OF UNEVEN SIDES).</summary>
+        [TestCase(0L, "PRIZE 30")]
+        [TestCase(1L, "PRIZE 15 EACH")]
+        public void Banner_Of_Uneven_Sides_Says_What_This_Players_Win_Pays(long team, string words)
+        {
+            var phone = new RoomPhone();
+            var api = new ServerApi(new YesHttp(), new FakeClock { Ms = 1000 }, new FakeFiles(), null, new FakeLog()) { Cloud = phone };
+            Services.Register(api);
+            GDict Seat(string id, long side, long slot) => new GDict { ["id"] = id, ["team"] = side, ["slot"] = slot };
+            api.JoinChallenge(new GDict { ["tid"] = "t5", ["fee"] = 10L, ["code"] = "424242", ["host"] = "b", ["size"] = 2L, ["name"] = "N" });
+            phone.Group["members"] = new List<object> { Seat(phone.MyId, team, 0), Seat("b", 1, 1), Seat("c", 1 - team, 1) };
+            api.FollowPaid();
+            var banner = new PrizeBanner();
+            banner.Follow(0.1, new Vector2(1280f, 720f), 720f);
+            Assert.That(banner.style.display.value, Is.EqualTo(DisplayStyle.None), "before the match: no banner");
+            api.MatchStarting(phone);
+            banner.Follow(0.1, new Vector2(1280f, 720f), 720f);
+            Assert.That(banner.style.display.value, Is.EqualTo(DisplayStyle.Flex));
+            Assert.That(PrizeBannerRules.PrizeText(banner.Info, banner.Info.Prize), Is.EqualTo(words));
         }
 
         [Test]
@@ -163,7 +212,7 @@ namespace WolfArena.UI.Tests
             Assert.That(Strings(ci), Does.Contain("2"), "a strip: the level in a badge");
             ci.Clear();
             PlayerBanner.Paint(ci, ci.Size, seat.Look, seat.Info, true, 4f, 48f);
-            Assert.That(Strings(ci), Is.EquivalentTo(new[] { "12", "LV" }), "a seat: the level at the right end");
+            Assert.That(Strings(ci), Is.EquivalentTo(new[] { "LV 12" }), "a seat: the level at the right end");
         }
 
         static List<GDict> Entries() => new List<GDict>

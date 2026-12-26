@@ -16,12 +16,15 @@
 // Destroying it (the scene ends) closes the socket here: no LEAVE, so the slot waits 30 s for a reconnect (RECONNECT;
 // the reconnect itself and the kicks' dialogs are STEP 3c).
 //
-// THE FRAME (Update): a new round's reset (MatchClient.TakeRoundReset, when the room moved the fighter to its spawn) goes
-// into Wish as fighter.gd reset_for_round resets the fighter (MatchClient.ResetForRound: the look to the side's spawn yaw
-// with pitch 0, nothing held, standing, the gun in hand; the stick stays) and RoundReset tells the controls, which drop
-// their own toggles (ADS, sprint, crouch, prone) and the held FIRE until a new press, as Godot's reset does; then Wish
-// into the client, the client's frame at the phone's clock (Clock, real time unless a test gives its own), then the
-// drawing. The phone's clock is real time, never Unity's scaled time: the input clock keeps time with the room's (TIMING).
+// THE FRAME (Update): Wish into the client and the client's frame at the phone's clock (Clock, real time unless a test gives
+// its own), which reads what the room sent; then a new round's reset, read in this very frame (MatchClient.TakeRoundReset,
+// when the room moved the fighter to its spawn), into Wish as fighter.gd reset_for_round resets the fighter (MatchClient.
+// ResetForRound: the look to the side's spawn yaw with pitch 0, nothing held, standing, the gun in hand; the stick stays),
+// and RoundReset tells the controls, which drop their own toggles (ADS, sprint, crouch, prone) and the held FIRE until a new
+// press, as Godot's reset does; then the drawing. In this order the first picture of a round looks where the round begins:
+// the capsules, the models and the camera (OnlineFighters, OnlineCamera: later in the frame) all draw Wish's look. (What
+// goes to the room is right in every order: the client resets its own input as it reads the move.) The phone's clock is
+// real time, never Unity's scaled time: the input clock keeps time with the room's (TIMING).
 //
 // THE DRAWING, capsules: the bodies' fallback. OnlineFighters draws the character models (character_model.gd) over
 // them, every fighter's and the player's own, and hides each capsule under a model; without the models' GLBs the
@@ -113,6 +116,10 @@ namespace WolfArena.Game.Online
         /// off before its first Begin, and YOUR STATE is then drawn as it is.
         public bool Predict = true;
 
+        /// Makes that prediction (null: the one on the halls' maps, MatchPrediction.OnMap); set before the first Begin. The big map
+        /// has its own (Game/Online/OnlineBayView.cs).
+        public Func<MatchPrediction> Prediction;
+
         /// ws:// to 127.0.0.1 allowed (the tests' rooms, the local match stack): OnlineMatch sets it only when the game's
         /// server is a test server on this machine (LW_SERVER_URL, read in the Editor only); never in a phone's build.
         public bool AllowLocalWs
@@ -145,7 +152,7 @@ namespace WolfArena.Game.Online
             {
                 client?.Close();
                 // the own fighter predicted on the match's map (MatchPrediction: CARGO CAGE's boxes, the room's step)
-                client = new MatchClient(net, Predict ? MatchPrediction.OnMap() : null) { AllowLocalWs = allowLocalWs };
+                client = new MatchClient(net, !Predict ? null : Prediction != null ? Prediction() : MatchPrediction.OnMap()) { AllowLocalWs = allowLocalWs };
                 clientNet = net;
             }
             Wish = default;
@@ -174,19 +181,19 @@ namespace WolfArena.Game.Online
 
         void Update() => Step(Now());
 
-        /// One frame at the phone's nowMs (Update's; the tests may call it): a new round's reset into Wish (and
-        /// RoundReset), Wish into the client, its frame, then the drawing.
+        /// One frame at the phone's nowMs (Update's; the tests may call it): Wish into the client, its frame, a new round's
+        /// reset read in it into Wish (and RoundReset), then the drawing.
         public void Step(double nowMs)
         {
             if (client == null) return;
             Frames++;
+            client.Input = Wish;
+            client.Frame(nowMs);
             if (client.TakeRoundReset(out double yaw))
             {
                 MatchClient.ResetForRound(ref Wish, yaw);
                 RoundReset?.Invoke();
             }
-            client.Input = Wish;
-            client.Frame(nowMs);
             Draw();
         }
 

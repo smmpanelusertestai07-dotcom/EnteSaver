@@ -1,4 +1,5 @@
 using System;
+using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Server;
 
@@ -9,6 +10,14 @@ namespace WolfArena.UI
     {
         public static IRoomsLink Link;
         public static IRoomsServer Server;
+
+        /// <summary>
+        /// The version this app tells its server it has (BuildInfo.Reported), by the package and the version name it is installed
+        /// with: a release's own, which PAID ROOMS NEED VERSION is compared with. Before the first scene, so the first hello of
+        /// the app already says it. (The installed versionCode: BackInLobby.)
+        /// </summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void TellTheVersion() => BuildInfo.SetInstalled(Application.identifier, Application.version);
 
         /// <summary>
         /// THE ONE TICKET HOOK. The online lane's ticket client starts a paid room's match here (the room's t-&lt;tid&gt; ticket) and answers

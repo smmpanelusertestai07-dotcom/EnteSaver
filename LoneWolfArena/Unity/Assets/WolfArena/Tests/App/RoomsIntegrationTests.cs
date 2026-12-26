@@ -82,6 +82,7 @@ namespace WolfArena.App.Tests
             Services.Register<AutoGraphics>(new AutoGraphics(game, null, () => 1) { Autotest = "unit" });
             UiKit.MarginsForTest = new Vector2(-1f, -1f);
             api = new ServerApi(null, clock, files, game, log);     // (no transport: a call is answered "net")
+            api.SetCfg(ServerApi.DefaultCfg());                     // (its settings came: every money part is on)
             Services.Register(api);
             // the relay's rooms side as social's SocialRooms.Link sets it (RoomsIntegration's MakeSides keeps one set
             // before): a Cloud that is online and whose key lookup never ends, so it opens no socket
@@ -142,6 +143,22 @@ namespace WolfArena.App.Tests
             return c;
         }
 
+        /// The room card of the paid room's host on the relay's list, as NetRooms keeps one it heard.
+        void HearTheHostOf(GDict paid)
+        {
+            var e = new GDict();
+            foreach (string k in new[] { "name", "code", "size", "total", "pw" })
+                e[k] = paid[k];
+            e["id"] = paid["host"];
+            e["host"] = paid["host_name"];
+            e["filled"] = paid["paid"];
+            e["rules"] = "";
+            e["sv"] = NetRooms.SIGNS;
+            e["ts"] = 1L;
+            e["seen"] = clock.TicksMs;
+            NetRooms.Hub().Cards[GV.Str(paid["host"])] = e;
+        }
+
         static string Caption(UiButton b) => UiKit.Child(b, "Caption") is Label cap ? cap.text : b.text;
 
         static string LineText(VisualElement line) => ((Label)UiKit.Child(line, "Text")).text;
@@ -178,6 +195,10 @@ namespace WolfArena.App.Tests
             Assert.That(RoomsHost.Owner, Is.SameAs(view));
             Assert.That(s.Page, Is.EqualTo("rooms"), "the CUSTOM ROOM list");
             Assert.That(s.Flow.RoomsPaid, Is.True, "on its PAID CUSTOM tab");
+            Assert.That(ListShown(view), Is.SameAs(s), "its host's room card is looked for first: the list has just begun to listen");
+            Assert.That(s.NoteText, Is.EqualTo(RoomTexts.LookingAt("424242")));
+            HearTheHostOf(PaidInvite());
+            s.Tick();
             VisualElement q = view.Dialogs.Modal;
             Assert.That(q, Is.Not.Null, "the card's ENTRY FEE asked first");
             Assert.That(q.Q("PaidInvite"), Is.Null, "the invite closed first");
@@ -277,7 +298,7 @@ namespace WolfArena.App.Tests
         sealed class LobbyHooksKept
         {
             readonly Action<Lobby, string> openCoins = LobbyHooks.OpenCoins, openFriends = LobbyHooks.OpenFriends,
-                openRooms = LobbyHooks.OpenRooms;
+                openRooms = LobbyHooks.OpenRooms, openInbox = LobbyHooks.OpenInbox;
             readonly Action<Lobby> backInLobby = LobbyHooks.BackInLobby, openWardrobe = LobbyHooks.OpenWardrobe,
                 openProfile = LobbyHooks.OpenProfile, serverFull = LobbyHooks.ServerFull, wearAura = LobbyHooks.WearAura,
                 openLocal = LobbyHooks.OpenLocal;
@@ -292,6 +313,7 @@ namespace WolfArena.App.Tests
                 LobbyHooks.OpenCoins = openCoins;
                 LobbyHooks.OpenFriends = openFriends;
                 LobbyHooks.OpenRooms = openRooms;
+                LobbyHooks.OpenInbox = openInbox;
                 LobbyHooks.BackInLobby = backInLobby;
                 LobbyHooks.OpenWardrobe = openWardrobe;
                 LobbyHooks.OpenProfile = openProfile;

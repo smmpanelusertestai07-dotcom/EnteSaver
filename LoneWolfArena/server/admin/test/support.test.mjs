@@ -3,6 +3,7 @@
 // one line of the audit log without the words, never sent twice and never over what another admin or
 // the player wrote meanwhile; HOME's line; a player's tickets go with his account.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 import { AUTO_CLOSE_D, KEEP_D, SUPPORT_TABLES, TOPICS, cleanWords, sweepSupport } from '../../src/support.js';
 import {
@@ -177,6 +178,10 @@ describe('a ticket', () => {
     env.DB.db.prepare('UPDATE accounts SET closed = 1, blocked = 1 WHERE id = ?').run(p.id);
     t = await open(b, id);
     assert.deepEqual([t.player.state, t.player.auto_ban, t.player.owner_ban], ['blocked', s + 500, 0]);
+    // an automatic one for good holds, whatever shorter one came after it (a restored account brings its bans along)
+    auto.run('r4', p.id, Date.now(), 0, 0);
+    auto.run('r5', p.id, Date.now(), s + 700, 0);
+    assert.equal((await open(b, id)).player.auto_ban, 0);
     // his other tickets, the newest change first; a talk longer than the page shows
     const others = Array.from({ length: OTHERS_SHOWN + 2 }, (_, i) => addTicket(env, p.id, { state: 'closed', at: T0 - DAY + i }));
     for (let i = 0; i < TALK_SHOWN + 5; i++) env.DB.db.prepare("INSERT INTO support_msgs (ticket, who, at, words) VALUES (?, 'me', ?, ?)").run(id, T0 + i, `Line ${i}`);
@@ -282,6 +287,24 @@ describe('a ticket', () => {
       assert.deepEqual(ready.map((r) => r.key).sort(), READY.map((r) => r.key).sort(), topic);
       assert.deepEqual(Object.keys(ready[0]), ['key', 'title', 'text', 'note']);
     }
+  });
+
+  test('the ready answers promise what the Privacy Policy and the Terms of Use promise, and nothing else', () => {
+    const of = (key) => READY.find((r) => r.key === key);
+    const policy = readFileSync(new URL('../../../legal/privacy_en.txt', import.meta.url), 'utf8');
+    const terms = readFileSync(new URL('../../../legal/terms_en.txt', import.meta.url), 'utf8');
+    // one number of days for money, for an answer and for an account, in the texts and here
+    for (const text of [policy, terms]) assert.match(text, /\b7 days\b/);
+    assert.match(of('coins_wait').text, /you get the coins or your money back within 7 days\.$/);
+    assert.match(of('wd_way').text, /so it can take up to 7 days\./);
+    for (const r of READY) for (const [, n] of r.text.matchAll(/\b(\d+) days\b/g)) assert.equal(n, '7', r.key);
+    // the game asks for the recovery code itself, in one place: nobody else ever does
+    assert.match(of('recovery').text, /Never send your code to anyone, not even to us: whoever has it can take your coins\. Type it only into RESTORE COINS\.$/);
+    // an account goes only after its diamonds are paid, its records stay, and the phone keeps its files until its own button
+    assert.match(of('delete').text, /Withdraw them first: we delete it only after they are paid\./);
+    assert.match(of('delete').text, /records of payments, coins, rooms, matches, bans and reports stay/);
+    assert.match(of('delete').text, /After that tap DELETE MY DATA in SETTINGS, ACCOUNT: it clears your phone\.$/);
+    assert.match(of('delete').note, /Pay a waiting withdrawal first/);
   });
 });
 

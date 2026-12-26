@@ -2,12 +2,14 @@
 # owner's phone), newest first: code, version name, date. tools/build_apk.sh builds only the next free
 # one: two builds with one code cannot be told apart, neither by Android (it installs no update over the
 # same or a higher code) nor by the server's min_version_code.
-# Before a build leaves the machine, its line goes in here and into the repository, and its code into
-# server/diag/src/diag.js (NEWEST: the crash server takes no report from a later one; a test compares
-# the two); the next build then needs a new version/code and version/name (tools/build_apk.sh,
-# "Version rule"). A code that was
-# skipped gets its line too. No line is ever changed or taken out. (The codes 1, 1.0.0, to 21, 1.8.0, were
-# given out before the history this repository keeps.)
+# Before a build leaves the machine, its line goes in here and into the repository, with the two other lists
+# of the releases (the crash server's NEWEST, server/diag/src/diag.js: it takes no report from a later build;
+# the Unity game's BuildInfo.UnityReleases: its next release goes above them). One command writes all three:
+#   python3 LoneWolfArena/tools/qa/release_codes.py add <code> <x.y.z>
+# and without "add" it says which one is behind and which code is the next free one (tests ask it). The next
+# build of the Godot game then needs a new version/code and version/name (tools/build_apk.sh, "Version rule").
+# A code that nobody got has its line too: "skipped" for its name. No line is ever changed or taken out. (The
+# codes 1, 1.0.0, to 21, 1.8.0, were given out before the history this repository keeps.)
 31 1.14.0 2026-12-05
 30 1.13.0 2026-12-04
 29 1.12.0 2026-12-03

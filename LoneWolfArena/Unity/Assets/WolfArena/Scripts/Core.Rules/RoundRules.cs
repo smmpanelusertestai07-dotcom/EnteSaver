@@ -22,8 +22,8 @@ namespace WolfArena.Core.Rules
     ///    long, in steps: a beat (the elimination at normal speed: the kill feed line, a small badge, the tag over
     ///    the body; no slow motion, as the reference), the result band near the top, a dimmed screen with the two
     ///    score plates (the winner's number counts up from the old score at BREAK_TICK_AT), then the next round's
-    ///    band; the prep follows (5 s, or the 15 s pick), so a round without a pick starts about 15.5 s after the
-    ///    kill;
+    ///    band; the prep follows (5 s, or the pick: 15 s at most, PICK_SEEN_S + 5 s once everyone has picked), so a
+    ///    round without a pick starts about 11 s after the kill;
     ///  - the 1 vs 1 WEAPON COOLDOWN: a gun picked for a pair of rounds cannot be picked again for the next
     ///    COOLDOWN_ROUNDS rounds, whoever picks.
     ///
@@ -41,11 +41,16 @@ namespace WolfArena.Core.Rules
         public const double ZONE_FINAL_R = 0.5;           // m: the zone's radius when stage 2 ends
         public const long COOLDOWN_ROUNDS = 4;
         public const long PICK_ROUNDS = 2;                // one pick holds for this many rounds
-        public const double BREAK_S = 10.5;               // the whole break, from the round's decision to the next prep
-        public const double BREAK_RESULT_AT = 2.5;        // the result band (VICTORY / DEFEAT / DRAW) near the top
-        public const double BREAK_SCORE_AT = 5.0;         // the dimmed screen with the two score plates
-        public const double BREAK_TICK_AT = 6.0;          // ... where the winner's number goes up
-        public const double BREAK_BAND_AT = 8.0;          // the next round's band (ROUND n / AREA), to the end of the break
+        public const double BREAK_S = 6.0;                // the whole break, from the round's decision to the next prep
+        // (the marks inside it are the phone's alone: a room knows the whole break, not its steps. Godot's: 1.2, 2.6, 3.3, 4.7)
+        public const double BREAK_RESULT_AT = 0.9;        // the result band (ROUND WON / ROUND LOST / DRAW) near the top
+        public const double BREAK_SCORE_AT = 2.2;         // the dimmed screen with the two score plates
+        public const double BREAK_TICK_AT = 2.9;          // ... where the winner's number goes up
+        public const double BREAK_BAND_AT = 4.2;          // the next round's band (ROUND n / AREA), to the end of the break
+
+        /// Once everyone who picks has picked, nobody waits for the rest of the pick's time: the prep goes on as a round's
+        /// without a pick this long after the last SELECT (one sees what was taken). Unity's own; in a room the server does it.
+        public const double PICK_SEEN_S = 0.6;
 
         /// The whole fight of a round (s): both stages.
         public static double FightTime(double stage2) => STAGE1_S + stage2;
@@ -65,19 +70,23 @@ namespace WolfArena.Core.Rules
         public static double ZoneT(double elapsed, double stage2) =>
             GMath.Clampf((elapsed - STAGE1_S) / GMath.Maxf(stage2, 0.01), 0.0, 1.0);
 
-        /// The zone's starting radius on a map (round 8): outside the walls, 0.58 x the diagonal of map_rect, so the
-        /// circle comes onto the whole-arena minimap some way into stage 2; `fallback` (the map's own,
-        /// MapBuilder.ZONE_START_R) for a map without a rect, and ONLINE (cloud or local): each phone works the zone
-        /// out itself and the session carries no app version, so a 1.9.x phone (fallback) and this build must agree;
-        /// the new start goes online only once both phones can say they have it (a protocol field), until then
-        /// training alone uses it.
-        public const double ZONE_START_DIAG = 0.58;
+        /// The zone's starting radius on a map: just beyond its farthest floor, so that the flood is in the hall a few
+        /// seconds after stage 2 begins (Godot: 0.58 x the diagonal of map_rect, half a minute after its horn;
+        /// Tools/ported_from/flood_ring.txt). 0.457 x the diagonal, or ZONE_BEYOND beyond `farthest` where that is more
+        /// (MapData.FarthestFloor, m from the zone's first middle; 0: not known): a hall with its start rooms in the
+        /// corners is dry in them until the horn too. `fallback` (the map's own, MapBuilder.ZONE_START_R) for a map
+        /// without a rect, and ONLINE from phone to phone (cloud or local), where each phone works the zone out itself; a
+        /// match server's room does it with the same reach (rules.js zoneStartFor) and tells its phones in ROUND.
+        public const double ZONE_START_DIAG = 0.457;
+        /// m: how far beyond the farthest floor.
+        public const double ZONE_BEYOND = 1.8;
 
-        public static double ZoneStartFor(GRect2 mapRect, double fallback, bool online = false)
+        public static double ZoneStartFor(GRect2 mapRect, double fallback, bool online = false, double farthest = 0.0)
         {
             if (online || !mapRect.HasArea())
                 return fallback;
-            return ZONE_START_DIAG * mapRect.size.Length();      // (the diagonal in float32, as Godot's length())
+            double start = ZONE_START_DIAG * mapRect.size.Length();      // (the diagonal in float32, as Godot's length())
+            return farthest > 0.0 ? Math.Max(start, farthest + ZONE_BEYOND) : start;
         }
 
         /// The zone's radius at `elapsed`: `start` (the whole hall) through stage 1, then evenly down to ZONE_FINAL_R

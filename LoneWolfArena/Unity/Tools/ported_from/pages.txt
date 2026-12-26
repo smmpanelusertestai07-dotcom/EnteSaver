@@ -1,0 +1,67 @@
+# The pages lane (25 Dec): what the results, the rooms, the team and the gun pick have that the Godot game has not, or has
+# otherwise. No Godot source is newly ported here.
+NEW IN UNITY, no Godot source: THE RESULTS SAY WHAT HAPPENED
+  scripts/results_screen.gd told the rounds on its second page only, gave everybody who had done nothing special the badge
+  FIGHTER, and wrote K/D/A though nobody counts assists. Now (Scripts/UI/Screens/Results):
+  THE ROUNDS         stand on page 1 at the title's left and right (PageScore, two tiles of 63 in the sides' colours; first under its
+                     line: ui3.txt, TILES), and VICTORY or DEFEAT over the table of page 2 (TableTitle). The other side's heading is
+                     half ink.
+  THE LINE           ONE ROUND AWAY, WON ON THE LAST ROUND, NOT ONE ROUND GIVEN where the rounds say so
+                     (ResultsRules.TaglineOf); else the Godot game's lines, by the same number.
+  THE PLATE          stands beside the hero (0.64 to 0.84 of the width, 296 at least), not over his hips, and has HEADSHOTS as well.
+  THE BADGE          is for something the player did, with the match's own number, or there is none (ResultsRules.Honour):
+                     CLEAN SWEEP, SHARPSHOOTER, UNTOUCHABLE, CLUTCH, LIFELINE (2 revives), HARD HITTER (3 knocks), TO THE WIRE
+                     (lost by one round), HEAVY FIRE (500 damage).
+  THE BEST           of each side of a DUO or SQUAD has BEST before his name, and page 1 names the one of the own side
+                     (ResultsRules.BestOf: 100 a kill, 40 a knock and a revive, damage / 4).
+  THE TABLES         K / D; a team's rows have five numbers (without ACC, which was a dash for everybody else after an online
+                     match), all 22 high.
+  THE NAMES          RED FANGS, CRIMSON OWLS and JADE SCORPIONS are RIVER FANGS, NIGHT OWLS and STONE SCORPIONS, in the same
+                     places of the list: a side is blue on its own phones and orange on the other's.
+  THE LIGHT          the shades over the match are ink, a win's a third as strong; behind the hero of a win a marigold glow.
+  A NEW LEVEL        LEVEL n in a band over the XP for 1.5 s as the bar passes it (LevelBand).
+  THE LETTERS        none is smaller than 14.
+  Tests: Tests/UI/ResultsScreenTests.cs, ResultsTableTests.cs, ResultsSidesTests.cs (RENAMED).
+NEW IN UNITY, no Godot source: A COPIED INVITATION IS JOINED AT ONCE
+  scripts/room_list.gd put the first six digits of any copied text into the field and left the password behind; its PASTE and its
+  SEARCH were two small pictures. Now:
+  THE READER         one for all: RoomTexts.ReadShare (Scripts/Server) finds the room's ID and the password in the words of
+                     ShareRoom, whatever stands before or behind them (the page to get the game from); a friend's chat asks it
+                     for the ticket (SocialChat.ReadInvite: the very words alone).
+  PASTE              an invitation, or a room's ID and nothing else, is joined at once with its password (RoomsFlow.JoinInvited);
+                     six digits among other words go into the field; anything else, a longer number too, is refused. The
+                     clipboard is read at the tap only.
+  THE BAR            PASTE and JOIN are words, 100 and 110 wide; JOIN is teal once six digits stand in the field (300, was 330).
+  THE TEAM'S CODE    SHARE beside COPY sends the code with where it goes through the phone's share sheet (SocialTeam.CodeRow,
+                     RoomTexts.ShareTeam), and turns JOIN BY CODE on as COPY does; the keypad's PASTE finds the code in it
+                     (RoomTexts.TeamCodeIn). Under the code: OPEN TO ANYONE WITH THE CODE or YOU ARE ASKED FIRST.
+  THE CHATS          a text without one letter a chat can carry is told so (SocialChat.ONLY_LETTERS), not TYPE A MESSAGE FIRST.
+  Tests: Tests/Server/RoomTextsTests.cs, Tests/UI/RoomListTests.cs, RoomPagesLayoutTests.cs, SocialGroupTests.cs, SocialChatTests.cs,
+  Tests/UI.Hud/HudNetTests.cs.
+NEW IN UNITY, no Godot source: THE GUNS OF THE PICK STAND BY THEIR KIND
+  scripts/hud.gd _draw_pick showed the guns in the order of Weapons.PICKABLE over the match (0.9), with an X that sent the choice.
+  Now (Scripts/UI.Hud/HudPanels.cs):
+  THE ORDER          for the eye only (SHELF): rifles, submachine guns and SKS, then shotguns, pistols and sniper rifles. The numbers a
+                     match sends are still the places in Weapons.PICKABLE, and the gun chosen at first is still the first free one there.
+  THE FIRST CHIP     how far a gun is for, by its RANGE of 100: CLOSE below 40, MID below 83, FAR from there on; 0.044 u high, its letters
+                     0.0215 u.
+  THE GROUND         the page's ink at 0.98 and the cards at 0.98 (PICK_BG, PICK_CARD); the scoreboard keeps PANEL_BG.
+  THE STATS          their names 0.023 u (0.018).
+  THE X              only where it closes something: while watching the others' picks, and against the target dummy. Everywhere else it
+                     sent the choice as SELECT does.
+  Tests: Tests/UI.Hud/HudPanelsTests.cs.
+NEW IN UNITY, no Godot source: AN INVITATION IS A CARD AT THE LOBBY'S EDGE
+  scripts/lobby_friends.gd opened a window over the blurred lobby for a GROUP INVITE, and a room's invitation was a line at the top.
+  Now both are one card (Scripts/UI/Screens/Social/InviteCard.cs), 558 x 248, 12 from the right edge, over PLAY; it slides in in
+  0.16 s, and everything beside it can be tapped:
+  THE TIME           a thin line empties: the 25 s a GROUP INVITE waits (Cloud.INVITE_TIMEOUT_MS; it goes when the service says so),
+                     10 s for a room, whose ticket stays in the chat.
+  THE ANSWERS        NOT NOW, ACCEPT or JOIN (the ticket's own way, with the password). BLOCK is behind three dots and still asks.
+  QUIET              FOR 5 MINUTES: a GROUP INVITE is answered with no and a room's stays in the chat, without a sound. Of this phone and
+                     this run of the app; nobody is told.
+  OVER A WINDOW      it is a notice at the top (its tap lets the card in); a GROUP INVITE's card comes when the window closes. A window
+                     opened while the card is up has the screen as well. The Godot game took the window away.
+  A DUEL CHALLENGE   over an open window is that notice too, and its popup comes when the window closes; no tap closes a coins page.
+  A ROOM'S CARD      is not shown to a player who is BUSY, beside a GROUP INVITE, or for a room that is full, playing or his own: then it
+                     is the notice of every message.
+  Tests: Tests/UI/SocialGroupTests.cs, EveryPage.cs (GROUP INVITE, ROOM INVITE).

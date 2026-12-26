@@ -25,7 +25,7 @@ extends SceneTree
 ## Nothing goes online and no socket is opened: the Lan is never in the tree, and only its static functions and
 ## is_seek run. Exit code: 0 written; 1 a Godot result failed this script's own checks; 2 usage.
 
-const MAIN := "a404eb58"
+const MAIN := "ead26469"
 const SOURCES := ["scripts/lan.gd", "tests/lan_unit_check.gd"]
 const OWN_N := "a1b2c3d4e5f60789"       # the host's own last JOIN's number (is_seek: not answered)
 const N := "0123456789abcdef"           # another phone's
@@ -230,7 +230,7 @@ func _is_seek(old: Dictionary, proto: int) -> Array:
 		["with_an_id_too", {"id": "someone"}], ["number_capitals", {"n": N.to_upper()}], ["number_short", {"n": N.left(15)}],
 		["number_long", {"n": N + "0"}], ["number_not_hex", {"n": N.left(15) + "g"}], ["number_a_number", {"n": 1234}],
 		["number_null", {"n": null}], ["kind_number", {"t": 7}], ["kind_host", {"t": "host"}], ["protocol_2", {"lw": 2}],
-		["protocol_4", {"lw": 4}], ["protocol_100", {"lw": 100}], ["protocol_whole_float", {"lw": float(proto)}],
+		["protocol_6", {"lw": 6}], ["protocol_100", {"lw": 100}], ["protocol_whole_float", {"lw": float(proto)}],
 		["protocol_fraction", {"lw": proto + 0.5}], ["protocol_text", {"lw": str(proto)}], ["protocol_0", {"lw": 0}]]
 	for c: Array in changed:
 		var d := seek.duplicate()
@@ -258,7 +258,7 @@ func _is_seek(old: Dictionary, proto: int) -> Array:
 		rows.append([c[0], (c[1] as PackedByteArray).hex_encode(), host.is_seek(c[1])])
 	host.free()
 	for r: Array in rows:
-		var want: bool = String(r[0]) in ["seek", "with_a_version", "with_an_id_too", "protocol_4", "protocol_whole_float", "size_256",
+		var want: bool = String(r[0]) in ["seek", "with_a_version", "with_an_id_too", "protocol_6", "protocol_whole_float", "size_256",
 			"golden/seek", "golden/version_missing", "golden/version_odd", "golden/size_256"]
 		if bool(r[2]) != want:
 			_fail("is_seek(%s) gave %s" % [r[0], r[2]])

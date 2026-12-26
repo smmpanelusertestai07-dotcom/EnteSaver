@@ -20,7 +20,7 @@ extends SceneTree
 
 const CASES := 600
 const HEAD_CLEAR_M := 0.12        # bot.gd's
-const LEVEL_ERROR := [6.5, 5.4, 2.0]   # bot.gd DIFF's "error", EASY to HARD
+const LEVEL_ERROR := [11.0, 7.6, 5.0]   # bot.gd DIFF's "error", EASY to HARD
 
 
 func _initialize() -> void:

@@ -24,7 +24,8 @@ namespace WolfArena.Server
     public static class MatchMeeting
     {
         /// The server's MM.BLOCKED_MAX and MM.FRIENDS_MAX: one id more, or one that is no account's, and the ask is "bad".
-        public const int BLOCKED_MAX = 50;
+        /// Everyone the player blocked (GameState.MAX_BLOCKED) and every friend (MAX_FRIENDS).
+        public const int BLOCKED_MAX = 200;
         public const int FRIENDS_MAX = 50;
 
         /// Adds what `game` says (null: nothing) to an ask's body.

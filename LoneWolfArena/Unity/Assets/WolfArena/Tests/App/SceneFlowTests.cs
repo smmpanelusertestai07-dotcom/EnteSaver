@@ -82,5 +82,24 @@ namespace WolfArena.App.Tests
             yield return Until(2, 30);
             Assert.That(CountedLobby.Built, Is.EqualTo(2), "once it is there, LOBBY builds it again");
         }
+
+        [UnityTest]
+        public IEnumerator ItSaysWhetherASceneIsOnItsWay()
+        {
+            var flow = new SceneFlow();
+            Assert.That(flow.OnItsWay, Is.False, "nothing asked for");
+            flow.GotoLobby();
+            Assert.That(flow.OnItsWay, Is.True, "from the tap on");
+            float end = Time.realtimeSinceStartup + 30f;
+            while (CountedLobby.Built == 0 && Time.realtimeSinceStartup < end)
+            {
+                Assert.That(flow.OnItsWay, Is.True, "until the scene is there");
+                yield return null;
+            }
+            Assert.That(CountedLobby.Built, Is.EqualTo(1));
+            yield return null;
+            yield return null;
+            Assert.That(flow.OnItsWay, Is.False, "there");
+        }
     }
 }

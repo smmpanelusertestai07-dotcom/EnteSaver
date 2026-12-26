@@ -3,11 +3,12 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 
 namespace WolfArena.UI.Tests
 {
     /// <summary>
-    /// smallui STEP 2: room_list.gd draw_row, fit and draw_lock (main b2353d6), with lobby_team.gd's draw_flag and
+    /// smallui STEP 2: room_list.gd draw_row, fit and draw_lock (main b2353d6), with
     /// lobby_coins.gd's draw_coin and draw_gem, against Goldens/UI/smallui_help.json's room_row (make_smallui.gd: Godot
     /// 4.7.2 ran the game's own draw_row for rooms open, pressed, full, of an older version, playing, with a password and
     /// long texts, of each team size, PAID and with the map, and fit() on given texts), and the art over the row's two
@@ -52,12 +53,6 @@ namespace WolfArena.UI.Tests
             return e;
         }
 
-        static void AssertColor(Color mine, object godot, string what)
-        {
-            Color g = CanvasGolden.C(godot);
-            Assert.That(new[] { mine.r, mine.g, mine.b, mine.a }, Is.EqualTo(new[] { g.r, g.g, g.b, g.a }).Within(SmalluiGolden.TOLERANCE), what);
-        }
-
         [Test]
         public void TheRowsLookIsGodots()
         {
@@ -65,11 +60,74 @@ namespace WolfArena.UI.Tests
             Assert.That(RoomsScreen.PIC_W, Is.EqualTo(Golden.F(c["PIC_W"])), "PIC_W");
             Assert.That(RoomsScreen.ROW_H, Is.EqualTo(Golden.F(c["ROW_H"])), "ROW_H");
             Assert.That(RoomsScreen.JOIN_W, Is.EqualTo(Golden.F(c["JOIN_W"])), "JOIN_W: the join mark's part of the row");
-            AssertColor(RoomsScreen.PLATE_A, c["PLATE_A"], "PLATE_A");
-            AssertColor(RoomsScreen.PLATE_B, c["PLATE_B"], "PLATE_B");
-            AssertColor(RoomsScreen.PLAYING_GOLD, c["PLAYING_GOLD"], "PLAYING_GOLD");
             Assert.That(WolfArena.Server.RoomTexts.MAP_NAME, Is.EqualTo((string)c["MAP_NAME"]), "MAP_NAME");
         }
+
+        /// <summary>The row's colours are the house's, not the Godot game's (Tools/ported_from/growth.txt): one dark teal plate, and
+        /// PLAYING in marigold; the words read on them.</summary>
+        [Test]
+        public void TheRowsColoursAreOurs()
+        {
+            Assert.That(RoomsScreen.PLATE, Is.EqualTo(new Color(0x0E / 255f, 0x3B / 255f, 0x43 / 255f, 0.96f)));
+            Assert.That(RoomsScreen.PLAYING_GOLD, Is.EqualTo(new Color(0xF0 / 255f, 0xA2 / 255f, 0x1C / 255f)));
+            Color plate = RoomsScreen.PLATE;
+            plate.a = 1f;
+            Assert.That(PaletteTests.Contrast(UiKit.TEXT, plate), Is.GreaterThan(7.0));
+            Assert.That(PaletteTests.Contrast(RoomsScreen.PLAYING_GOLD, plate), Is.GreaterThan(4.5));
+            Assert.That(PaletteTests.Contrast(UiKit.INK, UiKit.ACCENT), Is.GreaterThan(4.5), "JOIN on its plate");
+        }
+
+        /// <summary>Godot's measures of what he drew, and a width for the one word he did not: JOIN, in the letters of its plate.</summary>
+        sealed class WithJoin : ITextMetrics
+        {
+            const int SIZE = 22;
+            readonly ITextMetrics his = new SmalluiGolden.GodotMetrics();
+
+            static bool Ours(string fontKind, int fontSize) => fontKind == "heavy" && fontSize == SIZE;
+
+            public float StringWidth(string fontKind, string text, int fontSize)
+                => text == "JOIN" && Ours(fontKind, fontSize) ? 48f : his.StringWidth(fontKind, text, fontSize);
+
+            public float Ascent(string fontKind, int fontSize) => Ours(fontKind, fontSize) ? 20f : his.Ascent(fontKind, fontSize);
+
+            public float Descent(string fontKind, int fontSize) => Ours(fontKind, fontSize) ? 6f : his.Descent(fontKind, fontSize);
+        }
+
+        /// <summary>His calls with our colours in them: one plate where he had a ramp under three slanted white bands, PLAYING in
+        /// marigold, and nothing where he drew his flag with a plus (`flag`: he did): there JOIN stands on a plate.</summary>
+        static List<object> Ours(object calls, out bool flag)
+        {
+            flag = false;
+            var his = Golden.List(calls);
+            var ours = new List<object>();
+            for (int i = 0; i < his.Count; i++)
+            {
+                var c = new Dictionary<string, object>(Golden.Obj(his[i]));
+                var op = (string)c["op"];
+                if (op == "draw_polygon")
+                {
+                    c["op"] = "draw_colored_polygon";
+                    c["color"] = L(RoomsScreen.PLATE);
+                    c.Remove("colors");
+                    c["uvs"] = new List<object>();
+                    c["texture"] = null;
+                }
+                else if (op == "draw_colored_polygon" && CanvasGolden.C(c["color"]) is Color band && band.r == 1f && band.a < 0.08f)
+                    continue;
+                else if (op == "draw_rect" && CanvasGolden.R(c["rect"]).size == new Vector2(3f, 30f))
+                {
+                    flag = true;
+                    i += 3;                                             // (its cloth and the two bars of the plus)
+                    continue;
+                }
+                else if (op == "draw_string" && (string)c["text"] == "PLAYING")
+                    c["modulate"] = L(RoomsScreen.PLAYING_GOLD);
+                ours.Add(c);
+            }
+            return ours;
+        }
+
+        static List<object> L(Color c) => new List<object> { (double)c.r, (double)c.g, (double)c.b, (double)c.a };
 
         /// <summary>fit(): a text that fits is kept; else cut a character at a time (code points) until it fits with
         /// "...", never below one character, its edges stripped before the "...".</summary>
@@ -99,9 +157,23 @@ namespace WolfArena.UI.Tests
             {
                 var c = Golden.Obj(o);
                 var size = CanvasGolden.V(c["size"]);
-                var rec = SmalluiGolden.Canvas(size);
+                var rec = new RecordingCanvas(new WithJoin()) { Size = size };
                 RoomsScreen.DrawRow(rec, size, Card(c["room"]), (bool)c["map"] ? map : null, people, Card(c["paid"]), (bool)c["pressed"]);
-                SmalluiGolden.AssertCalls(rec.Calls, c["calls"], "draw_row, " + (string)c["case"] + ", at " + size);
+                string what = "draw_row, " + (string)c["case"] + ", at " + size;
+                var mine = new List<CanvasCall>(rec.Calls);
+                List<object> ours = Ours(c["calls"], out bool flag);
+                int join = mine.FindIndex(k => k.Op == "draw_string" && (string)k["text"] == "JOIN");
+                Assert.That(join >= 0, Is.EqualTo(flag), what + ": JOIN stands on every row that can be joined");
+                if (flag)
+                {
+                    // the word in ink on a button's plate, inside the part of the row whose tap joins
+                    Assert.That((Color)mine[join]["modulate"], Is.EqualTo(UiKit.INK), what);
+                    Assert.That((Color)mine[join - 1]["color"], Is.EqualTo(UiKit.ACCENT), what);
+                    foreach (Vector2 p in (Vector2[])mine[join - 2]["points"])
+                        Assert.That(p.x > size.x - RoomsScreen.JOIN_W && p.x < size.x && p.y > 0f && p.y < RoomsScreen.ROW_H - 10f, Is.True, what + ": JOIN's plate at " + p);
+                    mine.RemoveRange(join - 2, 3);
+                }
+                SmalluiGolden.AssertCalls(mine, ours, what);
             }
         }
 
@@ -151,10 +223,15 @@ namespace WolfArena.UI.Tests
             art.Size = new Vector2(1000f, RoomsScreen.ROW_H);
             art.Rebuild();
             Assert.That(Texts(art), Is.EqualTo(new[] { "CARGO CAGE", "NEO WOLF DEN", "ID:483920", "HOST NEO WOLF 7", "LONE WOLF",
-                "NO GRENADES", "SOLO", "1 / 2" }), "draw_row's texts, in its order");
+                "NO GRENADES", "SOLO", "1 / 2", "JOIN" }), "draw_row's texts, in its order, and what a tap does");
             card = Room(true);
             art.Rebuild();
             Assert.That(Texts(art), Does.Contain("2 / 2"), "drawn again: the room as it is then");
+            GDict rules = RoomRules.Classic(1);
+            rules[RoomRules.MAP] = 2L;
+            card["full_rules"] = rules;
+            art.Rebuild();
+            Assert.That(Texts(art)[0], Is.EqualTo("COACH SHED"), "the hall its host picked");
         }
 
         /// <summary>While a finger holds either button the row is drawn a little lighter (draw_row's is_pressed); a full

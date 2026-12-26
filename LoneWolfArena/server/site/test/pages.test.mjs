@@ -7,6 +7,7 @@ import { RIGHTS } from '../pages/check.mjs';
 import { legalHtml, legalText } from '../pages/legal.mjs';
 import { siteOf } from '../src/brand.js';
 import { moneyWord } from '../../dl/src/build.js';
+import { source } from '../../tools/legal.mjs';
 import { OPEN_PAGES, headline, siteFiles } from '../tools/files.mjs';
 import { RAW, finished, read } from './helpers.mjs';
 import { attributes, elements, pageOf, textOf } from './html.mjs';
@@ -284,7 +285,12 @@ test('/support: how to reach us, who answers complaints and how fast, and the pl
   const page = html(made(), '/support');
   const text = textOf(page);
   assert.match(text, /Our grievance officer is Asha Example: support@kelpvarn\.example/);
-  for (const t of ['24 hours', '7 days', '36 hours', '2 hours', 'spam folder', 'Auto Blocker', 'we show you the button OPEN IN CHROME', 'There is no version for iPhone']) assert.ok(text.includes(t), t);
+  for (const t of ['24 hours', '7 days', 'these go before everything else', 'spam folder', 'Auto Blocker', 'we show you the button OPEN IN CHROME', 'There is no version for iPhone']) assert.ok(text.includes(t), t);
+  assert.doesNotMatch(text, /36 hours|2 hours/, 'no hour is promised that nobody measures');
+  assert.match(text, /My child plays\. What can I do\? The game is for players from 16\./);
+  // where the help sends for what stays: the Privacy page has that part, with that address
+  assert.match(page, /<a href="\/privacy#delete-my-account">/);
+  assert.match(html(made(), '/privacy'), /<h2 id="delete-my-account">Delete my account<\/h2>/);
   assert.match(read('pages/help.mjs'), /\/\/ THE FORM WITHOUT LOGIN comes here in a later step[^\n]*\n[^\n]*\nconst LATER_FORM = '';/);
   assert.match(read('pages/help.mjs'), /\$\{LATER_FORM\}<h3>Complaints<\/h3>/, 'between the ways to reach us and the complaints');
   // Cloudflare must not put a script in the place of an address
@@ -314,6 +320,10 @@ test('/support names the seller as soon as something is sold in the game, and no
   assert.match(textOf(sold), /Seller What is sold in the game is sold by Ravi Sample, 12 Example Street, Example Town 100001\. Customer care: \+91 00000-00000, 10 AM to 6 PM, or support@kelpvarn\.example\./);
   assert.match(sold, / href="tel:\+910000000000"/);
   assert.doesNotMatch(textOf(page(null)), /seller|customer care/i);
+  // the game's link SELLER AND REFUNDS opens this page: it leads on to the terms, and they say when money comes back
+  const part = (p) => /<h3>Seller<\/h3>[\s\S]*?<\/section>/.exec(p)?.[0] ?? '';
+  assert.match(part(sold), /<a href="\/terms">Terms<\/a>/);
+  assert.match(source('terms').parts.flat(2).join(' '), /coins or money back within 7 days/);
 });
 
 test('/privacy and /terms show the texts of legal/, whatever stands there', () => {

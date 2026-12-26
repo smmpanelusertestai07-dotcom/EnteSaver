@@ -289,11 +289,29 @@ namespace WolfArena.Core.Rules.Tests
                 var actual = new List<object>();
                 foreach (RoomRules.TableRow r in RoomRules.Table(input, team))
                     actual.Add(new List<object> { r.Key, r.Label, r.Value, r.Differs });
-                m.Value(label, "rows", RulesGolden.Value(row[2]), actual);
+                m.Value(label, "rows", Flooded(RulesGolden.Value(row[2])), actual);
                 m.Log(label, RulesGolden.Log(row[3], SCRIPT), log.Take());
                 n++;
             }
             m.AssertNone(n, rows.Count);
+        }
+
+        /// The rows and lines of the closing zone, a flood here (Tools/ported_from/flood_ring.txt), in this game's words; the
+        /// rule's own name stays "zone".
+        static object Flooded(object godot)
+        {
+            foreach (object row in (List<object>)godot)
+                if (row is List<object> r && (string)r[0] == "zone")
+                {
+                    Assert.That(r[1], Is.EqualTo("SAFE ZONE"));
+                    r[1] = "FLOOD";
+                    if ((string)r[2] == "CLOSES")
+                        r[2] = "COMES";
+                }
+            int i = ((List<object>)godot).IndexOf("NO ZONE");
+            if (i >= 0)
+                ((List<object>)godot)[i] = "NO FLOOD";
+            return godot;
         }
 
         [Test]
@@ -307,7 +325,7 @@ namespace WolfArena.Core.Rules.Tests
                 var input = (GDict)RulesGolden.Value(row[0]);
                 bool team = (bool)row[1];
                 string label = "summary(" + RulesGolden.Show(input) + ", " + (team ? "true" : "false") + ")";
-                m.Value(label, "lines", RulesGolden.Value(row[2]), Boxed(RoomRules.Summary(input, team)));
+                m.Value(label, "lines", Flooded(RulesGolden.Value(row[2])), Boxed(RoomRules.Summary(input, team)));
                 m.Log(label, RulesGolden.Log(row[3], SCRIPT), log.Take());
                 n++;
             }

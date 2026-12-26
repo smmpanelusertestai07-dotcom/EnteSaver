@@ -123,6 +123,12 @@ namespace WolfArena.Game
         /// <summary>signal sticker_from(id, from_id): a sticker (NetChat.STICKERS id) of the other player.</summary>
         event Action<long, string> StickerFrom;
 
+        /// <summary>An emote of the other player's (this game's own; Emotes.None: he stops one that goes on), from_id.</summary>
+        event Action<int, string> EmoteFrom { add { } remove { } }
+
+        /// <summary>This phone's player makes one: "" when it went out, else "WAIT", "OFF" or "EMPTY".</summary>
+        string SendEmote(long emote) => "OFF";
+
         /// <summary>send_chat(text, team_only): "" when it went out, else why not ("WAIT", "OFF", "EMPTY", "NO TEAM").</summary>
         string SendChat(string text, bool teamOnly = false);
 

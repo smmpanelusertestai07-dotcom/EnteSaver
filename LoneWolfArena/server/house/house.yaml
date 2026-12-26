@@ -1,14 +1,14 @@
 # A MATCH HOST ON A MACHINE OF ITS OWN (HOUSE.txt in this folder), laid over world/match_only.yaml and
 # world/many.yaml by machine/lib.sh, which says what is in the variables. What is different from there:
 #   code     the machine itself has fetched the commit (start.sh): after a restart nothing waits for a network
-#   match    ROOM_LIMITS and DUEL_GUN too; and as long as no order says join, a stand-in for wa-api in its container (nobody.mjs)
+#   match    ROOM_LIMITS, DUEL_GUN and MATCH_MAPS too; and as long as no order says join, a stand-in for wa-api in its container (nobody.mjs)
 #   front    one address more, /house/box (Caddyfile); inside it is known by its public name, too
 #   keeper   asks the match server how it is, and seals that and what the machine says of itself (keeper.mjs)
 services:
   code: { profiles: ["no"] }
   match:
     volumes: ["${HOUSE:?}/at:/code:ro"]
-    environment: { ROOM_LIMITS: "${ROOM_LIMITS:-}", DUEL_GUN: "${DUEL_GUN:-}", WITH: "${WITH:-}" }
+    environment: { ROOM_LIMITS: "${ROOM_LIMITS:-}", DUEL_GUN: "${DUEL_GUN:-}", MATCH_MAPS: "1,2", WITH: "${WITH:-}" }
     command: ["cd $$AT; exec node --disable-warning=ExperimentalWarning $$WITH match/src/node/main.js"]
   front:
     volumes: ["${HOUSE:?}/at:/code:ro", "${HOUSE:?}/box:/box:ro"]

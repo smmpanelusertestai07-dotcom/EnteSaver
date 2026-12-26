@@ -24,8 +24,8 @@
 //   MatchSeed(what)     cloud.gd match_seed, an HMAC of `what` with the room's key: of the talk room made from the seat's
 //                       room id (MatchTalkKeys), so it needs no talk room up and outlives the match
 // ANY OTHER MATCH (a DUO / SQUAD, no id on the other seat, a match the room called off or put this phone out of): nobody to
-// ask. PLAY AGAIN is the next match of the same kind on a NEW ticket (a new search: game.gd's team_match kept, the TeamArenaNet
-// scene again, whose OnlineMatch asks wa-api for a seat as the first one did), the old room left first (LeaveSession).
+// ask. PLAY AGAIN is the next match of the same kind on a NEW ticket: the old room left first (LeaveSession), then the lobby,
+// whose own START searches for it at once (App/NetarenaHooks.cs NetarenaAgain).
 //   Together            PLAY AGAIN TOGETHER: the match was the lobby group's own (its DUO / SQUAD search, its DUEL or
 //                       its own match; not a custom room's) and the group still holds the player: it goes back to its
 //                       lobby, where the leader's START goes again and the members follow it (unity/sp-start,
@@ -34,7 +34,7 @@
 //                       there"). Unset, GroupMatch says it for this match (the app's: where its seat came from; none:
 //                       false, PLAY AGAIN alone), so a grouped player's 1 vs 1 with someone else is PLAY AGAIN alone. A
 //                       group's DUEL is a 1 vs 1: REMATCH, while its other player's id is known.
-//   ModeOf(team_match)  the mode PLAY AGAIN searches: a 1 vs 1 (team_match size 1) SOLO, else OnlineMatch.ModeFor (DUO,
+//   ModeOf(team_match)  the mode of a team_match: a 1 vs 1 (team_match size 1) SOLO, else OnlineMatch.ModeFor (DUO,
 //                       SQUAD). OnlineMatch.ModeFor itself is the online lane's (its file only gained `partial` here):
 //                       TODO(matchmake): its entry line (Searches.ModeFor) asks SOLO for size 1 the same way; until it is
 //                       in, TeamArenaNetEntry searches a DUO for it.

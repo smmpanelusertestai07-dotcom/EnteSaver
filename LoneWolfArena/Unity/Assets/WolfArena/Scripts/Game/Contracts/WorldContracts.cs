@@ -72,6 +72,10 @@ namespace WolfArena.Game
         void OnPunch();
         void OnJump();
         void PlayReload(float seconds);
+        /// With rounds left in the magazine: done at this share of the seconds (the new one is in, nobody pulls the bolt).
+        void PlayReload(float seconds, float over) => PlayReload(seconds);
+        /// The reload is given up with nothing else in the hands (a knock-down). PlayHeal and PlaySwap end it themselves.
+        void StopReload() { }
         void PlayHeal(bool on);
         void PlaySwap(string modelName, float seconds);
         void PlayHit();
@@ -80,6 +84,11 @@ namespace WolfArena.Game
         void Revive();
         void PlayVictory(string clip = "victory");
         void PlayLobby(bool cheer = false);
+        /// An emote (Core.Rules.Character.Emotes) over all he does, a picture and nothing else; false: he does something else, or
+        /// there is no such one. Whatever he does next ends it; Emote is the one he makes, -1 for none.
+        bool PlayEmote(int emote) => false;
+        void EndEmote() { }
+        int Emote => -1;
         Vector3 HeadUp();
         void EmptyHands();
         void EquipWeapon(string modelName);

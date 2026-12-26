@@ -1,9 +1,10 @@
 // The tours lane (STEP 2): the MENUS tour's modes (tests/shots_menus.gd main 8dca1cd _tour_modes, _tour_mode_help): the
-// mode card shows TRAINING GROUND (the default) over "Cargo Cage · Bot: Normal"; the mode page offers both modes as
-// picture cards (LONE WOLF first, no chips) and the bottom row of its ways (Godot's four; three while PLAY WITHOUT
-// INTERNET is hidden, not as Godot: OWNER CHANGE 15 Dec, LobbyRules.LAN_SHOWN); each card's "?" opens its picture help,
-// whose pages a swipe, a dot and the arrow turn; LONE WOLF's START searches for an opponent (QUICK MATCH); the TEAM box
-// picks the bot's level and DUO (no TEAM bar for TRAINING DUO); back to TRAINING GROUND SOLO at the end.
+// lobby's foot shows TRAINING GROUND (the default) over "Cargo Cage · Bot: Normal"; the mode page lists both modes in big
+// words (LONE WOLF first, no chips) over its other ways to play (Godot's four; three while PLAY WITHOUT INTERNET is
+// hidden, not as Godot: OWNER CHANGE 15 Dec, LobbyRules.LAN_SHOWN) and shows the picked one in one large picture, whose "?"
+// opens the mode's picture help (its pages a swipe, a dot and the arrow turn); LONE WOLF's PLAY searches for an opponent
+// (QUICK MATCH); the TEAM box picks the bot's level and DUO (no TEAM bar for TRAINING DUO); back to TRAINING GROUND SOLO
+// at the end. (The page's arrangement is not Godot's: Tools/ported_from/look.txt.)
 using System.Collections;
 using UnityEngine.UIElements;
 using WolfArena.Core;
@@ -19,62 +20,71 @@ namespace WolfArena.Tour.Tests
             VisualElement card = lobby.Q("ModeCard");
             Check(lobby.Q("PracticeButton") == null && lobby.Q("Difficulty") == null, "the lobby has no opponent chips of its own");
             Check(card != null && LabelText(card, "ModeName") == MenusRules.TRAINING_NAME && LabelText(card, "ModeFormat") == MenusRules.FORMAT_NORMAL,
-                GStr.Format("the mode card: TRAINING GROUND over the arena and the bot's level (%s)", LabelText(card, "ModeFormat")));
-            // The mode page from the mode card: both modes as picture cards, no chips; the ways (three while PLAY WITHOUT
+                GStr.Format("the foot's mode: TRAINING GROUND over the arena and the bot's level (%s)", LabelText(card, "ModeFormat")));
+            // The mode page from the foot's mode: both modes in the list, no chips; the ways (three while PLAY WITHOUT
             // INTERNET is hidden: LobbyRules.LAN_SHOWN, OWNER CHANGE 15 Dec).
             yield return Tap(card);
             yield return Settle(0.6);
             VisualElement popup = lobby.Dialogs.Modal;
             VisualElement tg = popup?.Q("Mode_training");
             VisualElement lw = popup?.Q("Mode_lonewolf");
-            Check(popup != null && tg != null && lw != null && lw.worldBound.x < tg.worldBound.x,
-                "the mode card opens the mode page: LONE WOLF's card, then TRAINING GROUND's");
+            Check(popup != null && tg != null && lw != null && lw.worldBound.yMax <= tg.worldBound.yMin && popup.Q("ModeRows").childCount == 4,
+                "the foot's mode opens the mode page: LONE WOLF at the top of the list, TRAINING GROUND at its end, the big map and the counter between them");
             Check(popup != null && popup.Q("Difficulty") == null && popup.Q("Sizes") == null && popup.Q("ModeStats") == null,
-                "no size or level chips, no numbers on the mode cards");
+                "no size or level chips, no numbers in the list");
+            VisualElement picture = popup?.Q("ModePicture");
+            Check(picture != null && lw != null && picture.worldBound.xMin >= lw.worldBound.xMax && picture.worldBound.width > 0.6f * Canvas().x,
+                "one large picture at the list's right");
             VisualElement ways = popup?.Q("ModeWays");
-            Check(ways != null && ways.childCount == (LobbyRules.LAN_SHOWN ? 4 : 3) && UiKit.Child(ways, "ModeWay_training") != null
-                && (UiKit.Child(ways, "ModeWay_local") != null) == LobbyRules.LAN_SHOWN,
-                LobbyRules.LAN_SHOWN ? "the mode page's bottom row: CUSTOM ROOM, PLAY WITHOUT INTERNET, TRAINING, HOW TO PLAY"
-                    : "the mode page's bottom row: CUSTOM ROOM, TRAINING, HOW TO PLAY (PLAY WITHOUT INTERNET hidden)");
+            Check(ways != null && ways.Q("ModeWay_rooms") != null && ways.Q("ModeWay_training") != null && ways.Q("ModeWay_help") != null
+                && (ways.Q("ModeWay_local") != null) == LobbyRules.LAN_SHOWN,
+                LobbyRules.LAN_SHOWN ? "under the modes: CUSTOM ROOM, PLAY WITHOUT INTERNET, TRAINING, HOW TO PLAY"
+                    : "under the modes: CUSTOM ROOM, TRAINING, HOW TO PLAY (PLAY WITHOUT INTERNET hidden)");
             yield return Shot("m02b_select_mode");
             yield return TourModeHelp();
             // LONE WOLF.
-            popup = lobby.Dialogs.Modal;
-            if (popup != null)
-            {
-                yield return TapArt(popup.Q("Mode_lonewolf"));
-                yield return Settle(0.5);
-            }
-            Check(game.Mode == "lonewolf" && lobby.Dialogs.Modal == null && GV.Str(game.Settings.Get("mode", "")) == "lonewolf",
-                "picking LONE WOLF keeps it and closes the page");
+            yield return PickMode("lonewolf");
             Check(LabelText(card, "ModeName") == MenusRules.LONE_WOLF_NAME && LabelText(card, "ModeFormat") == MenusRules.FORMAT_ARENA
-                && game.TeamType() == "solo", "the mode card: LONE WOLF over the arena, SOLO");
+                && game.TeamType() == "solo", "the foot's mode: LONE WOLF over the arena, SOLO");
             yield return Shot("m02c_lobby_lone_wolf");
             yield return TourLoneWolfStart();
             // And back to TRAINING GROUND.
             yield return Tap(card);
             yield return Settle(0.5);
-            popup = lobby.Dialogs.Modal;
-            if (popup != null)
-            {
-                yield return TapArt(popup.Q("Mode_training"));
-                yield return Settle(0.5);
-            }
+            yield return PickMode("training");
             Check(game.Mode == "training" && LabelText(card, "ModeName") == MenusRules.TRAINING_NAME
                 && LabelText(card, "ModeFormat") == MenusRules.FORMAT_NORMAL, "TRAINING GROUND is picked again");
             yield return TourTeamBox(card);
         }
 
+        /// <summary>A tap on the mode's word on the open mode page picks it at once (kept as a setting) and the page stays: its
+        /// picture and facts are the mode's; the X goes back to the lobby.</summary>
+        IEnumerator PickMode(string m)
+        {
+            VisualElement popup = lobby.Dialogs.Modal;
+            if (popup != null)
+            {
+                yield return Tap(popup.Q("Mode_" + m));
+                yield return Settle(0.4);
+            }
+            Check(game.Mode == m && GV.Str(game.Settings.Get("mode", "")) == m && lobby.Dialogs.Modes != null
+                && popup?.Q("Help_" + m) != null && LabelText(popup, "ModeFacts").Length != 0,
+                GStr.Format("a tap on %s picks it and the page shows it", game.ModeName(m)));
+            yield return Tap(lobby.Dialogs.Modal?.Q("Close"));
+            yield return Settle(0.4);
+            Check(lobby.Dialogs.Modal == null && game.Mode == m, "the page's X goes back to the lobby, the mode stays picked");
+        }
+
         /// <summary>
-        /// LONE WOLF's START searches for a random opponent (QUICK MATCH: the search tab at the top with the time and its
+        /// LONE WOLF's PLAY searches for a random opponent (QUICK MATCH: the search tab at the top with the time and its
         /// X; no popup, no match loads by itself); the X stops the search. TODO(matchmake): the search (NetMatch,
-        /// LobbyHooks.Online): until it is in, START answers with a notice that the online play is not available, which
+        /// LobbyHooks.Online): until it is in, PLAY answers with a notice that the online play is not available, which
         /// is closed with its OK; the search's checks and PNG are skipped. With it in, its tab and its X are checked
         /// (its search kind standing in for NetMatch.searching and the cloud's seeking).
         /// </summary>
         IEnumerator TourLoneWolfStart()
         {
-            const string tabWhat = "LONE WOLF's START shows the QUICK MATCH search tab (no popup)";
+            const string tabWhat = "LONE WOLF's PLAY shows the QUICK MATCH search tab (no popup)";
             const string stopWhat = "the search tab's X stops the search";
             bool online = LobbyHooks.Online != null;
             UiButton start = lobby.StartButton;
@@ -86,11 +96,11 @@ namespace WolfArena.Tour.Tests
                     && LobbyScreen.SearchKind().Length != 0 && !start.Disabled, tabWhat);
             else
                 Skip("matchmake", tabWhat);
-            Check(FindOverlay() == null, "LONE WOLF's START loads no match");
+            Check(FindOverlay() == null, "LONE WOLF's PLAY loads no match");
             if (online)
                 yield return Shot("m02d_lone_wolf_start");
             else
-                SkipShot("matchmake", "m02d_lone_wolf_start", "the QUICK MATCH search tab after LONE WOLF's START");
+                SkipShot("matchmake", "m02d_lone_wolf_start", "the QUICK MATCH search tab after LONE WOLF's PLAY");
             if (online)
             {
                 if (tab != null)
@@ -105,13 +115,13 @@ namespace WolfArena.Tour.Tests
             VisualElement ok = lobby.Dialogs.Modal?.Q("NoticeOk");
             if (ok != null)
             {
-                Note("LONE WOLF's START without the online play: its notice closed with OK");
+                Note("LONE WOLF's PLAY without the online play: its notice closed with OK");
                 yield return Tap(ok);
                 yield return Settle(0.4);
             }
         }
 
-        /// <summary>The TEAM box from the team-type icon at the card's right end: HARD, then DUO (the box stays open on
+        /// <summary>The TEAM box from the team's figure at the mode's right end: HARD, then DUO (the box stays open on
         /// each pick), then NORMAL and SOLO, and a tap outside closes it.</summary>
         IEnumerator TourTeamBox(VisualElement card)
         {
@@ -120,7 +130,7 @@ namespace WolfArena.Tour.Tests
             LobbyDialogs dialogs = lobby.Dialogs;
             VisualElement box = dialogs.SizeBox;
             Check(box != null && box.Q("SizeTile_2") != null && box.Q("LevelTile_HARD") != null && dialogs.Modal == null,
-                "the mode card's icon opens the TEAM box (not the mode page)");
+                "the mode's team figure opens the TEAM box (not the mode page)");
             yield return Tap(box?.Q("LevelTile_HARD"));
             yield return Settle(0.4);
             Check(GV.Int(game.Settings.Get("difficulty", 0L)) == 2 && dialogs.SizeBox != null
@@ -148,8 +158,8 @@ namespace WolfArena.Tour.Tests
         }
 
         /// <summary>
-        /// _tour_mode_help: the "?" on each SELECT MODE card opens its picture help (mode_help.gd ModeHelp: the smallui
-        /// lane's, through LobbyHooks.HelpContent) on page 1, the mode not picked; one dot a page and no page before the
+        /// _tour_mode_help: each mode picked in the list, then the "?" on its picture opens its picture help (mode_help.gd
+        /// ModeHelp: the smallui lane's, through LobbyHooks.HelpContent) on page 1; one dot a page and no page before the
         /// first; a swipe to the left across the picture, a dot and the arrow turn to pages 2, 3 and 4 (a PNG of each);
         /// no page after the last; the back arrow turns back one; X (LONE WOLF) and Android back (TRAINING GROUND) go back
         /// to SELECT MODE. (sp-fixnow R6-2: no longer skipped as TODO(smallui).)
@@ -159,10 +169,12 @@ namespace WolfArena.Tour.Tests
             foreach (string m in MenusRules.HELP_MODES)
             {
                 VisualElement popup = lobby.Dialogs.Modal;
+                yield return Tap(popup?.Q("Mode_" + m));
+                yield return Settle(0.4);
                 string modeWas = game.Mode;
                 VisualElement q = popup?.Q("Help_" + m);
                 Check(q != null && q.layout.width >= UiKit.TOUCH_MIN && q.layout.height >= UiKit.TOUCH_MIN,
-                    GStr.Format("the %s card has a ? with a 56 px touch area", m));
+                    GStr.Format("the picture of %s has a ? with a 56 px touch area", m));
                 yield return Tap(q);
                 yield return Settle(0.5);
                 popup = lobby.Dialogs.Modal;

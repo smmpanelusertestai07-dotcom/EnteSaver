@@ -42,6 +42,26 @@ namespace WolfArena.UI
     /// make, in the frame the coins pages are in).</summary>
     public static class PopupFrames
     {
+        // a coins page's or popup's own node, one of them in each
+        static readonly string[] COINS =
+        {
+            "CoinsPage", "PayPage", "BuyWait", "TxPage", "WithdrawPage", "WithdrawDone", "AdultAsk", "CodePage", "CoinsRecovery",
+            "NewCodeText", "RestoreCode", "NoCoins", "WelcomeBonus", "ClosedNotice", "FeeText",
+        };
+
+        /// <summary>`modal` (a frame's Modal) is one of the coins pages or popups: no notice's tap closes it.</summary>
+        public static bool IsCoins(VisualElement modal)
+        {
+            if (modal == null)
+                return false;
+            foreach (string name in COINS)
+            {
+                if (modal.Q(name) != null)
+                    return true;
+            }
+            return false;
+        }
+
         /// <summary>confirm: a yes / no question: CANCEL (and X, back) calls `onCancel`, else just closes; the OK button
         /// (yellow, red when `danger`) calls `onOk` after closing. Returns the popup's CANCEL (ConfirmCancel).</summary>
         public static UiButton Confirm(this IPopupFrame frame, string title, string text, string okText, Action onOk, Action onCancel = null,

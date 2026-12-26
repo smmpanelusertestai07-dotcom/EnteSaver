@@ -1,5 +1,4 @@
 {
- "about": "Characters made in Meshy, fitted onto our skeleton by tools/character/meshy_fit.py: the bones of character.glb as they are (names, hierarchy, rest pose), each body re-posed and re-proportioned onto them. The clips of character.glb, anims_extra.glb and anims_extra2.glb play on them unchanged, on an unchanged skeleton.",
  "characters": [
   {
    "key": "hero_75",
@@ -55,10 +54,10 @@
   {
    "key": "orange",
    "file": "orange.glb",
-   "triangles": 17694,
-   "vertices": 14918,
+   "triangles": 17695,
+   "vertices": 14919,
    "material": "M_Char_orange",
-   "open_edges": 800,
+   "open_edges": 798,
    "double_sided": true,
    "textures": {
     "albedo": "orange_albedo.jpg"
@@ -176,6 +175,190 @@
    "palm_twist_deg": {
     "hand_l": 3.4,
     "hand_r": -3.1
+   }
+  },
+  {
+   "key": "jugnu",
+   "file": "jugnu.glb",
+   "triangles": 19700,
+   "vertices": 14560,
+   "material": "M_Char_jugnu",
+   "open_edges": 0,
+   "double_sided": false,
+   "textures": {
+    "albedo": "jugnu_albedo.jpg",
+    "normal": "jugnu_normal.png",
+    "orm": "jugnu_orm.jpg"
+   },
+   "texture_px": {
+    "albedo": 2048,
+    "normal": 1024,
+    "orm": 1024
+   },
+   "skeleton": "character.glb",
+   "height_m": 1.801,
+   "head_center_m": [
+    0.0012,
+    1.6643,
+    0.0499
+   ],
+   "source": {
+    "hip_height_m": 0.9636,
+    "arm_length_m": 0.4848,
+    "shoulder_width_m": 0.3237,
+    "torso_m": 0.5674
+   },
+   "stretch": {
+    "thigh": 1.023,
+    "shin": 0.994,
+    "neck": 1.031,
+    "clavicle": 1.291,
+    "upperarm": 1.208,
+    "forearm": 1.017,
+    "hand": 0.914,
+    "torso": 0.994
+   },
+   "palm_twist_deg": {
+    "hand_l": 45.0,
+    "hand_r": -45.2
+   }
+  },
+  {
+   "key": "koel",
+   "file": "koel.glb",
+   "triangles": 19900,
+   "vertices": 14759,
+   "material": "M_Char_koel",
+   "open_edges": 0,
+   "double_sided": false,
+   "textures": {
+    "albedo": "koel_albedo.jpg",
+    "normal": "koel_normal.png",
+    "orm": "koel_orm.jpg"
+   },
+   "texture_px": {
+    "albedo": 2048,
+    "normal": 1024,
+    "orm": 1024
+   },
+   "skeleton": "character.glb",
+   "height_m": 1.801,
+   "head_center_m": [
+    -0.0004,
+    1.6649,
+    0.05
+   ],
+   "source": {
+    "hip_height_m": 0.999,
+    "arm_length_m": 0.4954,
+    "shoulder_width_m": 0.3236,
+    "torso_m": 0.5322
+   },
+   "stretch": {
+    "thigh": 0.992,
+    "shin": 0.942,
+    "neck": 1.054,
+    "clavicle": 1.36,
+    "upperarm": 1.119,
+    "forearm": 1.043,
+    "hand": 0.873,
+    "torso": 1.06
+   },
+   "palm_twist_deg": {
+    "hand_l": 53.2,
+    "hand_r": -48.7
+   }
+  },
+  {
+   "key": "garaj",
+   "file": "garaj.glb",
+   "triangles": 19900,
+   "vertices": 15282,
+   "material": "M_Char_garaj",
+   "open_edges": 0,
+   "double_sided": false,
+   "textures": {
+    "albedo": "garaj_albedo.jpg",
+    "normal": "garaj_normal.png",
+    "orm": "garaj_orm.jpg"
+   },
+   "texture_px": {
+    "albedo": 2048,
+    "normal": 1024,
+    "orm": 1024
+   },
+   "skeleton": "character.glb",
+   "height_m": 1.801,
+   "head_center_m": [
+    -0.0023,
+    1.6649,
+    0.0497
+   ],
+   "source": {
+    "hip_height_m": 0.9076,
+    "arm_length_m": 0.4696,
+    "shoulder_width_m": 0.4503,
+    "torso_m": 0.625
+   },
+   "stretch": {
+    "thigh": 1.13,
+    "shin": 1.023,
+    "neck": 0.909,
+    "clavicle": 0.946,
+    "upperarm": 1.429,
+    "forearm": 0.951,
+    "hand": 0.697,
+    "torso": 0.903
+   },
+   "palm_twist_deg": {
+    "hand_l": 39.9,
+    "hand_r": -36.7
+   }
+  },
+  {
+   "key": "cheel",
+   "file": "cheel.glb",
+   "triangles": 19900,
+   "vertices": 15345,
+   "material": "M_Char_cheel",
+   "open_edges": 0,
+   "double_sided": false,
+   "textures": {
+    "albedo": "cheel_albedo.jpg",
+    "normal": "cheel_normal.png",
+    "orm": "cheel_orm.jpg"
+   },
+   "texture_px": {
+    "albedo": 2048,
+    "normal": 1024,
+    "orm": 1024
+   },
+   "skeleton": "character.glb",
+   "height_m": 1.801,
+   "head_center_m": [
+    -0.0041,
+    1.6757,
+    0.0501
+   ],
+   "source": {
+    "hip_height_m": 0.9221,
+    "arm_length_m": 0.5104,
+    "shoulder_width_m": 0.3238,
+    "torso_m": 0.6115
+   },
+   "stretch": {
+    "thigh": 1.073,
+    "shin": 1.042,
+    "neck": 0.989,
+    "clavicle": 1.381,
+    "upperarm": 0.96,
+    "forearm": 1.148,
+    "hand": 0.926,
+    "torso": 0.922
+   },
+   "palm_twist_deg": {
+    "hand_l": 53.4,
+    "hand_r": -53.8
    }
   }
  ]

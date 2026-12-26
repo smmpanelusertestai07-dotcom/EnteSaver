@@ -21,7 +21,7 @@ namespace WolfArena.UI
     public static class WardrobeRules
     {
         /// <summary>CARD_SIZE: an outfit card.</summary>
-        public static readonly Vector2 CARD_SIZE = new Vector2(168f, 222f);
+        public static readonly Vector2 CARD_SIZE = new Vector2(168f, 156f);
 
         /// <summary>POSE_SIZE: a pose tile.</summary>
         public static readonly Vector2 POSE_SIZE = new Vector2(258f, 96f);
@@ -33,23 +33,14 @@ namespace WolfArena.UI
         /// <summary>The layer's fade in: modulate:a from 0 to 1 over 0.2 s.</summary>
         public const float FADE_S = 0.2f;
 
-        /// <summary>The page's line top left.</summary>
-        public const string NOTE = "EVERYTHING IS FREE AND UNLOCKED";
-
         /// <summary>The page frame's title beside its X.</summary>
         public const string TITLE = "WARDROBE";
 
         /// <summary>EQUIP and what it turns into on the equipped item; the info strip's mark of the equipped item.</summary>
         public const string EQUIP = "EQUIP";
         public const string EQUIPPED = "EQUIPPED";
-        public const string BACK = "BACK";
 
         // ---------------------------------------------------------------- the layout (open)
-
-        /// <summary>The note's place (position) and height (custom_minimum_size.y).</summary>
-        public static readonly Vector2 NOTE_AT = new Vector2(26f, 22f);
-        public const float NOTE_H = 36f;
-        public const int NOTE_FONT = 15;
 
         /// <summary>WardTabs: down the left from (26, 74), 8 px apart; each tab 150 x 58, its caption 18 px.</summary>
         public static readonly Vector2 TABS_AT = new Vector2(26f, 74f);
@@ -68,47 +59,41 @@ namespace WolfArena.UI
         public const float COL_TOP = 74f;
         public const float COL_BOTTOM = -16f;
 
-        /// <summary>The info strip: the header's teal (its top-left corner cut) and the body's near-black (bottom-right).</summary>
-        public static readonly Color INFO_HEAD = new Color(0.05f, 0.42f, 0.48f, 0.95f);
-        public static readonly Color INFO_BODY = new Color(0.06f, 0.06f, 0.07f, 0.9f);
+        /// <summary>The info strip: its header a card of the kit's with the upper left corner cut, its body the page's deep ink.</summary>
+        public static readonly Color INFO_HEAD = UiColor.WithAlpha(UiKit.CARD, 0.95f);
+        public static readonly Color INFO_BODY = UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.9f);
 
-        /// <summary>The row of BACK and EQUIP bottom right: its offsets from the bottom-right corner, 14 px apart; BACK
-        /// light 170 x 64 (26 px), EQUIP the hero button 240 x 64 (38 px).</summary>
-        public static readonly Rect ROW_OFFSETS = Rect.MinMaxRect(-460f, -80f, -20f, -14f);
-        public const int ROW_GAP = 14;
-        public static readonly Vector2 BACK_SIZE = new Vector2(170f, 64f);
-        public const int BACK_FONT = 26;
+        /// <summary>The word on the card of a look that is new (NewLooks).</summary>
+        public const string NEW = "NEW";
+
+        /// <summary>EQUIP, bottom right: its place from the screen's corner, its size (240 x 64) and its caption's (38 px). No BACK
+        /// beside it: the X in the corner and Android's back leave.</summary>
+        public static readonly Rect ROW_OFFSETS = Rect.MinMaxRect(-260f, -80f, -20f, -14f);
         public static readonly Vector2 EQUIP_SIZE = new Vector2(240f, 64f);
         public const int EQUIP_FONT = 38;
-
-        /// <summary>WardrobeTag: 300 x 44 under the hero (anchors WARD_X and the bottom; offsets -150 / -140 / 150 / -96),
-        /// 20 px heavy, on a dark chamfered plate with a 3 px lower edge in the item's colour.</summary>
-        public static readonly Rect TAG_OFFSETS = Rect.MinMaxRect(-150f, -140f, 150f, -96f);
-        public const int TAG_FONT = 20;
-        public static readonly Color TAG_BG = new Color(0.03f, 0.03f, 0.035f, 0.78f);
-        public const int TAG_EDGE = 3;
 
         /// <summary>The shade over the left of the screen (gradient_rect across: dark to 0.66 of the width, clear
         /// beyond), so the items read over the stage.</summary>
         public static readonly ReadOnlyCollection<(float offset, Color color)> SHADE = Array.AsReadOnly(new[]
         {
-            (0f, new Color(0.03f, 0.03f, 0.04f, 0.94f)),
-            (0.5f, new Color(0.03f, 0.03f, 0.04f, 0.88f)),
-            (0.66f, new Color(0f, 0f, 0f, 0f)),
-            (1f, new Color(0f, 0f, 0f, 0f)),
+            (0f, UiColor.WithAlpha(UiKit.INK, 0.94f)),
+            (0.5f, UiColor.WithAlpha(UiKit.INK, 0.86f)),
+            (0.66f, UiColor.WithAlpha(UiKit.INK, 0f)),
+            (1f, UiColor.WithAlpha(UiKit.INK, 0f)),
         });
 
         // ---------------------------------------------------------------- the items' drawing
 
         /// <summary>A card's and a tile's ground.</summary>
-        public static readonly Color ITEM_BG = new Color(0.075f, 0.072f, 0.07f, 0.97f);
+        public static readonly Color ITEM_BG = new Color(0x12 / 255f, 0x30 / 255f, 0x3A / 255f, 0.97f);
 
-        /// <summary>A card: its glow's alpha (Color(rc, 0.62)), the floor glow's (rc lightened 0.15 at 0.5), the name
-        /// strip's black (0.6), the colour bar's height (5) and the strip's (48, from 52 px over the bottom).</summary>
+        /// <summary>A card: the part of the outfit's picture that is over the whole card, from the cap to the belt (shares of it:
+        /// x 25 to 275, y 0 to 232 of 300 x 400), the alpha of the outfit's colour as a glow behind it (how high, how dark) and the colour's
+        /// bar under it.</summary>
+        public static readonly Rect CARD_PART = new Rect(25f / 300f, 0f, 250f / 300f, 232f / 400f);
         public const float GLOW_A = 0.62f;
-        public const float FLOOR_LIGHTEN = 0.15f;
-        public const float FLOOR_A = 0.5f;
-        public const float STRIP_A = 0.6f;
+        /// <summary>The colour's line at a card's foot.</summary>
+        public const float BAR_H = 3f;
 
         /// <summary>The tick corner's size on a card (34) and on a tile (30).</summary>
         public const float CARD_TICK = 34f;
@@ -118,50 +103,50 @@ namespace WolfArena.UI
 
         /// <summary>OUTFIT_COLORS: "Each outfit's own accent (card glow and bar, its name in the lobby): a colour that goes
         /// with the clothes, not a rank."</summary>
-        public static readonly ReadOnlyDictionary<string, Color> OUTFIT_COLORS = new ReadOnlyDictionary<string, Color>(
-            new Dictionary<string, Color>(StringComparer.Ordinal)
-            {
-                { "default", new Color(0.80f, 0.82f, 0.86f) },      // ROOKIE: white tee, light grey
-                { "desert", new Color(0.88f, 0.67f, 0.38f) },       // DESERT FOX: sand
-                { "neon", new Color(0.22f, 0.86f, 0.96f) },         // NEON STRIKER: its cyan edge
-                { "shadow", new Color(0.92f, 0.33f, 0.30f) },       // SHADOW OPS: red night light
-                { "royal", new Color(1f, 0.74f, 0.18f) },           // ROYAL GOLD: gold
-                { "wolf", new Color(0.20f, 0.56f, 1f) },            // NIGHT ALPHA: its neon blue (bluer than NEON STRIKER's cyan)
-                { "blaze", new Color(1f, 0.52f, 0.12f) },           // BLAZE RUNNER: its orange trim
-                { "phantom", new Color(0.70f, 0.36f, 1f) },         // VOID PHANTOM: violet
-                { "strike", new Color(1f, 0.85f, 0.12f) },          // GOLD STRIKE: its yellow (paler than ROYAL GOLD's gold)
-            });
+        public static readonly ReadOnlyDictionary<string, Color> OUTFIT_COLORS = ColorsOfLooks();
 
-        /// <summary>
-        /// character_model.gd BUNDLE_INFO's name, rarity and line of each outfit, in its order (CharacterBundles.Ids).
-        /// TODO(chars): CharacterBundles holds the ids, bodies and aura only; these belong beside them.
-        /// </summary>
-        public static readonly ReadOnlyCollection<(string id, string name, string rarity, string line)> OUTFITS = Array.AsReadOnly(new[]
+        /// <summary>character_model.gd BUNDLE_INFO's name, rarity and line of each outfit, in its order (the table Looks).</summary>
+        public static readonly ReadOnlyCollection<(string id, string name, string rarity, string line)> OUTFITS = TextsOfLooks();
+
+        /// <summary>WARDROBE > OUTFIT's cards in their order: the people made for this game first (Looks: w_ and m_), then the
+        /// Godot game's nine as they were.</summary>
+        public static readonly ReadOnlyCollection<(string id, string name)> CARDS = CardsOfLooks();
+
+        static ReadOnlyCollection<(string id, string name)> CardsOfLooks()
         {
-            ("default", "ROOKIE", "common", "The classic starter look."),
-            ("desert", "DESERT FOX", "rare", "Sun-baked tactical gear."),
-            ("neon", "NEON STRIKER", "epic", "Street style with a cyan edge."),
-            ("shadow", "SHADOW OPS", "epic", "Silent black-ops kit."),
-            ("royal", "ROYAL GOLD", "legendary", "White and gold. Pure flex."),
-            ("wolf", "NIGHT ALPHA", "legendary", "Black and neon blue. A spirit wolf at your back."),
-            ("blaze", "BLAZE RUNNER", "epic", "White hood, orange fire. Always first in."),
-            ("phantom", "VOID PHANTOM", "legendary", "Silver hair, a dark visor, a violet glow."),
-            ("strike", "GOLD STRIKE", "epic", "Black cap, gold lightning. Fast and loud."),
-        });
+            var own = new List<(string id, string name)>();
+            var others = new List<(string id, string name)>();
+            foreach (LookInfo l in Looks.All)
+                (l.Id.Length > 2 && l.Id[1] == '_' ? own : others).Add((l.Id, l.Name));
+            own.AddRange(others);
+            return own.AsReadOnly();
+        }
+
+        static ReadOnlyDictionary<string, Color> ColorsOfLooks()
+        {
+            var colors = new Dictionary<string, Color>(StringComparer.Ordinal);
+            foreach (LookInfo l in Looks.All)
+                colors.Add(l.Id, new Color(l.Color.r, l.Color.g, l.Color.b, l.Color.a));
+            return new ReadOnlyDictionary<string, Color>(colors);
+        }
+
+        static ReadOnlyCollection<(string id, string name, string rarity, string line)> TextsOfLooks()
+        {
+            var texts = new List<(string id, string name, string rarity, string line)>();
+            foreach (LookInfo l in Looks.All)
+                texts.Add((l.Id, l.Name, l.Rarity, l.Line));
+            return texts.AsReadOnly();
+        }
 
         /// <summary>outfit_color: an outfit's accent colour (OUTFIT_COLORS; the plain text colour for an unknown id).</summary>
-        public static Color OutfitColor(string id) => id != null && OUTFIT_COLORS.TryGetValue(id, out var c) ? c : UiKit.TEXT;
+        public static Color OutfitColor(string id) => Looks.Named(id) is LookInfo l ? OUTFIT_COLORS[l.Id] : UiKit.TEXT;
 
         /// <summary>CharacterModel.bundle_info(id)'s name and line: the outfit with exactly that id, else the first
         /// (ROOKIE).</summary>
         public static (string name, string line) OutfitInfo(string id)
         {
-            foreach (var o in OUTFITS)
-            {
-                if (string.Equals(o.id, id, StringComparison.Ordinal))
-                    return (o.name, o.line);
-            }
-            return (OUTFITS[0].name, OUTFITS[0].line);
+            LookInfo l = Looks.Of(id);
+            return (l.Name, l.Line);
         }
 
         // ---------------------------------------------------------------- the categories and the poses
@@ -175,7 +160,7 @@ namespace WolfArena.UI
         });
 
         /// <summary>
-        /// game.gd LOBBY_POSES: what WARDROBE > LOBBY POSE offers, "" the game's own (STAND TALL), "random" a gesture now
+        /// game.gd LOBBY_POSES: what WARDROBE > LOBBY POSE offers, "" the game's own (AT EASE), "random" a gesture now
         /// and then: the profile's own list (GameState.LOBBY_POSES), so a saved RANDOM is kept at the next load.
         /// </summary>
         public static readonly ReadOnlyCollection<string> LOBBY_POSES = GameState.LOBBY_POSES;
@@ -193,11 +178,12 @@ namespace WolfArena.UI
                 {
                     {
                         "lobby", Poses(
-                            ("", "STAND TALL", "Tall and calm, eyes front."),
+                            ("", "AT EASE", "The weight on one leg, arms loose."),
                             ("random", "RANDOM", "A new gesture now and then."),
                             ("lobby_hip", "HAND ON HIP", "A hand on the hip."),
                             ("lobby_shift", "WEIGHT SHIFT", "From one foot to the other."),
-                            ("lobby_look", "LOOK AROUND", "A look round the yard."))
+                            ("lobby_look", "LOOK AROUND", "A look round the yard."),
+                            (CharacterClips.STANCE, "STAND TALL", "Tall and calm, eyes front."))
                     },
                     {
                         "victory", Poses(
@@ -232,12 +218,13 @@ namespace WolfArena.UI
         /// <summary>
         /// game.gd lobby_pose_clip(v): "What a LOBBY POSE value (LOBBY_POSES) has the hero do
         /// (CharacterModel.pose_choice): "" stands tall (CharacterModel.STANCE), "random" makes a random gesture now and
-        /// then (""), a gesture clip is itself."
+        /// then (""), a gesture clip is itself." Not as Godot: "" stands at ease (CharacterClips.EASY), and STAND TALL has an id
+        /// of its own, its clip's.
         /// </summary>
         public static string LobbyPoseClip(string v)
         {
             if (string.IsNullOrEmpty(v))
-                return CharacterClips.STANCE;
+                return CharacterClips.EASY;
             return string.Equals(v, "random", StringComparison.Ordinal) ? "" : v;
         }
 
@@ -273,12 +260,12 @@ namespace WolfArena.UI
         // ---------------------------------------------------------------- the drag (lobby.gd _in_drag_zone)
 
         /// <summary>lobby.gd _in_drag_zone with the wardrobe open: "Where a drag turns the character": right of the items,
-        /// clear of the top bar and of EQUIP / BACK and the tag (`p` in pixels of a `vs` screen, from its top left).</summary>
+        /// clear of the top bar and of EQUIP (`p` in pixels of a `vs` screen, from its top left).</summary>
         public static bool InDragZone(Vector2 p, Vector2 vs)
         {
             float x = p.x / vs.x;
             float y = p.y / vs.y;
-            return x > 0.62f && y > 0.1f && y < 0.68f;
+            return x > 0.62f && y > 0.1f && y < 0.86f;
         }
     }
 }

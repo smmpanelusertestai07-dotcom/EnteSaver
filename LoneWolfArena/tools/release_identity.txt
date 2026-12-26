@@ -1,0 +1,15 @@
+# THE RELEASE'S IDENTITY: which app the game's release is for a phone, and whose it is. Both lines are public:
+# anyone reads them from the APK. A phone takes an update only when it has the same package and is signed with
+# the same certificate.
+#   package       the release's Android package
+#   certificate   the SHA-256 of the certificate its APK is signed with ("apksigner verify --print-certs"
+#                 prints it for a release). Never the key itself: that is in no repository
+# Unity/Tools/build_apk.sh --release builds this package alone, and nothing at all when the key in the key folder
+# has another certificate (nor does the old game's tools/build_apk.sh); the download page shows the certificate, and
+# its server/dl/tools/pack.sh publishes nothing signed with another one.
+# THE ONE SWITCH to a new package and a new certificate (a new name of the game):
+#   python3 LoneWolfArena/tools/qa/release_identity.py switch <package> <the certificate's SHA-256>
+# It writes these two lines and every place that has to say the same; without "switch" it says which of them does
+# not (tests ask it). No place is changed by hand.
+package com.lonewolf.arena
+certificate 5083e7479cc27806a62abb04fe370c4780a3b57c7dce70d37449b52e7743e2b6

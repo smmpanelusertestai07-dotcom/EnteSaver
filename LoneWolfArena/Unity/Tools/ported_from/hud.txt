@@ -63,13 +63,11 @@ assets/ui/icons/v_headshot.png 19eeff1 3154cff
 assets/ui/icons/v_helmet.png 19eeff1 3154cff
 assets/ui/icons/v_mag.png 19eeff1 3154cff
 assets/ui/icons/v_medkit.png 19eeff1 3154cff
-assets/ui/icons/v_prone.png 19eeff1 3154cff
 assets/ui/icons/v_scope.png 19eeff1 0a0c5df
 assets/ui/icons/v_scope_on.png 19eeff1 4ebd752
 assets/ui/icons/v_settings.png 19eeff1 3154cff
 assets/ui/icons/v_skull.png 19eeff1 3154cff
 assets/ui/icons/v_splat.png 19eeff1 2657aef
-assets/ui/icons/v_sprint.png 19eeff1 3154cff
 assets/ui/icons/v_tick.png 19eeff1 3154cff
 assets/ui/icons/v_vest.png 19eeff1 3154cff
 assets/ui/icons/v_wall.png 19eeff1 3154cff
@@ -120,10 +118,11 @@ scripts/hud.gd 041233d 65f9cbc
   kit's GradientTexture2D), _draw_heal, _draw_vignette, _draw_zone_splats, _edge_glow, _draw_damage_dirs,
   _draw_damage_numbers, _draw_kill_x, _bottom_limits, hp_subject, _hp_full, hp_label, hp_geometry, _draw_hp_block
   with the bar's lag, _armor_icon, _draw_kill_feed, _draw_feed_line, _draw_score_bar, _draw_zone_strip,
-  _draw_zone_banner, _draw_noise_cue, the FPS); HUD.Bands.cs (_draw_prep, _draw_spectating, _draw_eliminated_by,
-  death_card_rect, _fit_fs, _draw_round_banner, _draw_round_band, _draw_break, _draw_match_result,
+  _draw_zone_banner, _draw_noise_cue (taken out again: cross.txt), the FPS); HUD.Bands.cs (_draw_prep, _draw_spectating,
+  _draw_eliminated_by, death_card_rect, _fit_fs, _draw_round_banner, _draw_round_band, _draw_break, _draw_match_result,
   _draw_victory_word, _draw_victory_top, _draw_result_band, _draw_break_score, split_band_rect, _draw_split_score,
-  _draw_sparks, _their_name, the kill, knock and out banners, _draw_center_text, _draw_tips, _draw_team_matchup,
+  _draw_sparks, _their_name, the kill, knock and out banners, _draw_center_text, _draw_tips, _draw_team_matchup (all moved
+  apart and onto plates of their own: cross.txt),
   team_matchup_lines); the score bar's team HP (team.team_hp); HUD.Hits.cs
   (_on_hit_landed, confirm_kill, _add_float_number, dmg_alive, dmg_offset, _on_damaged, add_damage_dir, reveal,
   shot_heard, gun_alert, gun_alert_alpha, footstep, _update_seen and _process's hit timers; of the hit settings

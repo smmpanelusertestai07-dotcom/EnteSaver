@@ -1,0 +1,63 @@
+# The social lane of 23 Dec (the login's player ID, mutes that last, a friend by his ID, a room's keys): "<path> <pin> <the
+# file's last commit at the pin>", then what of it is ported here and where. The pin is main when the lane began. The rest of
+# each file is its own lane's (relay.txt, social.txt, ui.txt, data.txt).
+scripts/login.gd e54f2ce2 c04d65bc   _open_profile: Game.cloud_service() is Login.CloudService, which App/Scenes/LoginEntry.cs sets to NetHost.CloudService (on a first start nothing made the Cloud before). The privacy text names the muted players among what the phone keeps.
+scripts/cloud.gd e54f2ce2 2e3ed582   _settle_identity: whose name and look a profile keeps when a restore copy comes (Scripts/Net.Protocol/Cloud/Cloud.Identity.cs SettleIdentity, GameState.PlayedMore). _on_talk, _on_gchat, live_markers and the match's "chat" and "tc": Cloud.Silenced (Cloud.Chat.cs) stands where Godot asks for a block alone. _on_card and _check_card: one player's card asked for by the whole ID (Cloud.Cards.cs AskCard, CardAsked). kick_from_group, _group_send, _on_group, _on_room_ask, _on_code_ask and "dec": a group's new keys when somebody is put out (Cloud.RoomCrypto.cs NEW KEYS, Cloud.Groups.cs, Cloud.Rooms.cs, Cloud.GroupCode.cs, Cloud.Lobby.cs).
+autoload/game.gd e54f2ce2 f660128b   block and its list: Scripts/Save/GameState.cs, with its own length (below), and the muted players beside it.
+scripts/net_voice.gd e54f2ce2 faf0b6b4   set_muted and is_muted: Scripts/Net.Protocol/Voice/NetVoice.cs (SetMuted, IsMuted, Muted), over the save's list.
+scripts/net_chat.gd e54f2ce2 40655386   group_messages and group_unread: Scripts/Net.Protocol/Chat/NetChat.cs, without the lines of a muted or blocked player.
+scripts/lobby_profile.gd e54f2ce2 fb35d02b   _fill_blocked and _blocked_key: Scripts/UI/Screens/Social/SocialProfile.cs, the muted players under the blocked ones. _build_card: its note says that other players see the career too, unless SHOW MY CAREER is off (Godot: that it stays on this phone; a card has carried it since version 3).
+scripts/lobby_friends.gd e54f2ce2 c3824e5c   _refresh_friends, the search: Scripts/UI/Screens/Social/SocialFriends.cs (AskWholeId) and SocialTexts.cs (NobodyText, NobodyHint, WholeId), with what a search says that lists nobody. PAGE_HELP: the FRIENDS tab's guide names the whole ID.
+
+Where this port differs, and why:
+  WELCOME BACK BRINGS THE NAME TOO   A new install looks for this phone's copy from PLAY AS GUEST on, and the player may type a
+    name and press CONFIRM before the server has answered. Godot then adds the copy's numbers to the new profile and keeps the
+    new name and look, and its next copy is saved with them over the player's own. Here the name and the look belong to the
+    one that has played more (XP, then matches): an empty new profile takes the copy's, a profile that has as much as the copy
+    or more keeps its own (its key was lost, not its progress). Tests: Tests/Net.Protocol/Relay/CloudIdentityTests.cs
+    (TheFullerOneKeepsItsNameAndLook), Tests/UI/LoginRestoreTests.cs.
+  A MUTE IS KEPT   The Godot game forgets every mute when it is closed. Here the muted players are in the save as the blocked ones
+    are: the profile's "muted", at most 200 of them (GameState.MAX_MUTED), each with the name and the day, the oldest goes
+    first. The key is in a profile only while somebody is muted, so every other profile is what Godot writes, byte for byte.
+    The profile's version stays 3: an older build of this app reads the file, keeps the key it does not know and writes it
+    back, and the Godot game reads it (Goldens/Save/from_unity/muted, read by Godot 4.7.2) and lets go of the mutes at its
+    next save. Tests: Tests/Save/ProfileRulesTests.cs, ProfileTests.cs, FromUnityTests.cs.
+  A MUTE STOPS ALL A PLAYER SAYS   In Godot a mute silences the voice, and the match's feed leaves the lines out. Here a muted
+    player's voice, typed and quick lines, stickers and map markers are dropped as they come, in a match, a team and a room;
+    a marker that stands goes at once; and what they said before in the team's or room's chat is in no window, strip or count
+    until the mute is lifted (nor is a blocked player's). A friend's own chat is not touched: BLOCK is for that. A mute is
+    lifted where it was made, or in PROFILE > BLOCKED, whose second part lists the muted players with UNMUTE. Tests:
+    Tests/Net.Protocol (NetVoiceTalkTests, CloudMatchTalkTests, LanTalkTests, CloudChatTests), Tests/UI (SocialChatTests,
+    LobbyChatTests, SocialProfileTests).
+  A FRIEND BY THE WHOLE ID   In Godot a search looks through the players this phone sees online and the newest cards it keeps
+    (cloud.gd MAX_DIRECTORY); a friend who is in neither is NO PLAYER MATCHES, though the ID is right. Here a search for a
+    whole ID (32 characters, what COPY gives) also asks the relay for that one player's card, which it hands over when it
+    keeps one. The page says LOOKING FOR THIS PLAYER..., then shows the player, or says that nobody with this ID was online in
+    the last 7 days (Cloud.RELAY_KEEP_DAYS, as long as the relay keeps a card). The player's own ID, a blocked player's and a
+    search while offline have their own words. A name and the start of an ID are looked for as before, and a start that finds
+    nobody says that the whole ID does. Nothing is asked for while no whole ID is searched for, and it ends with the window.
+    Tests: Tests/Net.Protocol/Social/CloudCardsTests.cs, Tests/UI/SocialFriendsTests.cs, SocialTextsTests.cs.
+  A ROOM CHANGES ITS KEYS   A group (a custom room is one) has keys of its own, and in Godot they stay for its life. Here they
+    change when its leader puts somebody out (REMOVE, a room's KICK, BLOCK; a BLOCK also of one who has left, or is on the way
+    in): the leader makes new ones and says them once ("gkey"), under the keys so far, wrapped for each player who is in or on
+    the way in and signed with the leader's own key, and from then on all of them talk under the new ones. The group stays what
+    it is: its id, chat, code and seats. A player who was away just then comes back under the former keys (a phone keeps the
+    last 4 pairs, GroupKeys.KEPT), which count with that player's own signature alone, and gets the keys of now from the leader;
+    one who was put out while away is told so once back. An invite from before the change still lets the friend in. Nothing
+    changes when a player leaves or drops out. A phone of the Godot game does not know "gkey" and drops out of the group then:
+    no match with one in the group starts anyway (Cloud.Apps.cs, MIXED APPS IN ONE GROUP). Tests:
+    Tests/Net.Protocol/Social/CloudRoomFlowTests.cs, CloudGroupCodeTests.cs.
+  THE NUMBER ON FRIENDS   Godot counts the unread messages alone, so a friend request that came while a window lay over its notice
+    was seen by nobody. Here the requests that wait for an answer count too, for a player who takes requests
+    (SocialFriends.UpdateBadge). Tests: Tests/UI/SocialFriendsTests.cs (TheNumberOnFriendsCountsTheRequests...).
+  AFTER A YES   In Godot the match was there with the other phone's YES. Here it is made on the match server first, which takes some
+    seconds, and the challenger went on reading WAITING FOR <NAME> TO ACCEPT... Now both lines (FRIENDS and the rooms' pages) read
+    <NAME> ACCEPTED. STARTING THE MATCH... from the YES on (Cloud.ChallengeAccepted). Tests: Tests/UI/SocialTextsTests.cs,
+    RoomStatusLineTests.cs.
+  WHAT IS OPEN STAYS ON TOP   Back from a custom room's match Godot opens the room's page a frame later (call_deferred), over the arrow
+    of PLAYERS, the TEAM bar and the voice pill. Here the page is there before these three are built, so they go under the window
+    that is open (SocialLobby.Under). Tests: Tests/UI/SocialOnLobbyTests.cs (AWindowThatIsOpenAlready...).
+  200 BLOCKED PLAYERS   GameState.MAX_BLOCKED is 200 (game.gd: 50), and MatchMeeting.BLOCKED_MAX with it: an ask for a match names
+    everyone this player blocked. The match server and wa-api take as many (MM.BLOCKED_MAX, TICKET_MAX); one that takes 50
+    refuses the ask of a player with more, so both are live before an app with this. The Godot game reads a longer list and
+    keeps its first 50.

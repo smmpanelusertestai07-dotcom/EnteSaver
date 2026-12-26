@@ -8,6 +8,7 @@
 // and calls LobbyRooms where Godot's lobby does; on_lobby_ready's room_resume and a room match's room_keep are the
 // Cloud's RoomResume and RoomKeep. Held to that by SocialRoomsTests (EditMode).
 using System;
+using WolfArena.Core;
 using WolfArena.Net.Protocol;
 using WolfArena.Server;
 
@@ -25,6 +26,7 @@ namespace WolfArena.UI
         {
             if (cloud == null)
                 throw new ArgumentNullException(nameof(cloud));
+            cloud.AskFeePaid(code => api != null && code != "" && GV.Str(api.Paid.Get("code", "")) == code);     // (such a room keeps its own waits)
             return new RoomOps
             {
                 RefreshRooms = cloud.RefreshRooms,

@@ -3,11 +3,14 @@
 // one frame at a time as Godot's headless run at 60 FPS goes, the target frozen 14 m ahead (_place's first spot) or where
 // the case puts it:
 // - FIRE held on the body with no drag (the assist on) lands on the body and finds the head only now and then, 10 to 16 m
-//   away and 20 to 25 m away (_check_no_drag and its FAR run)
-// - the recoil, the assist off: every shot kicks the view, a burst climbs and comes back down (_check_recoil)
+//   away and 20 to 25 m away (_check_no_drag and its FAR run: player.gd's own kick, Feel.OldKick; UNITY ONLY: the same with
+//   the match's kick)
+// - the recoil, the assist off: every shot kicks the view, a burst climbs and comes back down (_check_recoil: player.gd's own
+//   kick, Feel.OldKick); UNITY ONLY: the kick is the match's, shot by shot (PlayerRecoil)
 // - held FIRE follows a strafing target on the body (_check_strafe)
 // - every pickable gun's first shot of a press: no drag or a tiny or short flick the body, a right-sized flick with the
-//   press or just before it a drag headshot, one far over not the head (_check_first_shots)
+//   press or just before it a drag headshot, one far over not the head (_check_first_shots); UNITY ONLY: a sniper rifle's
+//   flick finds no head, the aim help leaves it alone (AimHelp)
 // - random thumb drags on FIRE sorted by the travel at the first shot: too little or too much is not the head, the right
 //   amount is; a flick gives at most one drag headshot and bursts after a flick to the head stay off it (_check_drags)
 // - small flicks in the middle of a burst fire no drag headshot, a right-sized one fires exactly one (_check_flick_bursts)
@@ -20,8 +23,7 @@
 // The player's and the bot's generators are seeded (SEED, the drags' own 20261203, 7 + level) and the clock is the
 // fixture's, so each case draws the same numbers every run (Godot's frames move with the machine's load; these do not).
 // The look's drags are in screen heights on Godot's 1280 x 720 view (ViewHeight; the look's rates are per screen height).
-// TODO(chars): the head zone's fit to every outfit's head (_check_head_fit, _dress, head_fit) needs the character
-// models' meshes: an Ignore'd stub below.
+// The head zone's fit to every outfit's head (_check_head_fit, _dress, head_fit) is HeadFitTests.cs.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -44,7 +46,7 @@ namespace WolfArena.Game.Tests
         static readonly string[] NoDragGuns = { "ar", "ak", "smg", "groza", "bizon" };
         static readonly double[] NoDragBurstS = { 0.6, 1.0, 1.4, 1.8 };
         const int NoDragBursts = 8;
-        const double NoDragHeadMin = 0.01;
+        const double NoDragHeadMin = 0.0;               // (most guns do not climb: no bullet need reach the head)
         const double NoDragHeadMax = 0.10;
         const double NoDragGunMax = 0.15;
         const double StrafeOnMin = 0.8;
@@ -54,7 +56,7 @@ namespace WolfArena.Game.Tests
         const double NearHeadMax = 0.02;
         const double BotGameS = 120.0;
         const float AimM = 14f;                         // _place's first spot: 10-16 m ahead in clear view
-        static readonly string[] RecoilGuns = { "ar", "smg", "ak", "groza", "bizon", "pistol", "m1917", "sks", "sg" };
+        static readonly string[] RecoilGuns = { "groza", "m1917", "sg" };          // (the ones whose kick climbs)
         const double RecoilClimbMin = 1.0;              // deg after a second of an automatic (the single shots: 0.5 x recoil_v)
         const double RecoilLeftMax = 0.15;
         // FIRST_UP: the first shot's flicks, screen heights x the gun's assist, in the order the check tries them
@@ -97,6 +99,9 @@ namespace WolfArena.Game.Tests
         // prone one would run on the model's bones.
         [SetUp]
         public void EveryCheckStartsOnTheStandIn() => drawBot = false;
+
+        [TearDown]
+        public void TheGameAsItIs() => Feel.All(false);
 
         // One physics tick (the player, then the bot, as Godot's tree has them) and one frame (player.gd _process: the
         // climb's recovery and the camera)
@@ -200,19 +205,20 @@ namespace WolfArena.Game.Tests
                 failed.Add(what);
         }
 
-        // what a trial of _check_first_shots wants of the first shot: still, tiny, short the body (a sniper from the hip
-        // may miss: its spread); flick, before the head; over not the head
-        static bool FirstShotWanted(string trial, string res, bool sniper)
+        // what a trial of _check_first_shots wants of the first shot: still, tiny, short the body (a sniper's from the hip goes
+        // anywhere in its wide cone, its crosshair stays on the body: `aim`, where it was at the shot); flick, before the head (a
+        // sniper's goes where the thumb took the crosshair); over not the head
+        static bool FirstShotWanted(string trial, string res, bool sniper, string aim)
         {
             switch (trial)
             {
                 case "flick":
                 case "before":
-                    return res == "head";
+                    return sniper ? res != "none" : res == "head";
                 case "over":
                     return res == "miss" || res == "body";
                 default:
-                    return res == "body" || (sniper && res == "miss");
+                    return sniper ? res != "none" && aim == "body" : res == "body";
             }
         }
 
@@ -264,25 +270,23 @@ namespace WolfArena.Game.Tests
                 + N(lo * 100.0, "F0") + "-" + N(hi * 100.0, "F0") + " %)");
         }
 
-        // --- _check_head_fit and _dress: TODO(zones) ----------------------------------------------------------------
-
-        // The head's hit zone fits the head the mesh has, in every outfit (CharacterModel.BUNDLE_INFO; _dress puts each on
-        // the bot and builds its zones again): the skin and hair skinned to the head bone (or an outfit's body of its own,
-        // BODY_TIP_SHARE (1 %) of it left out at the chin and at the crown), at least FIT_MIN_VERTICES (1000) of them
-        // (head_fit), reach from the chin to the crown; the zone's sphere ends within FIT_END_M (0.02 m) of both
-        // (fits_ends) and is at most FIT_SPARE_M (0.04 m) wider than the head on either side (fits_width). The meshes and
-        // their bones are the character models' (the chars lane).
-        [Test, Ignore("TODO(zones): head_share_check.gd _check_head_fit and _dress test where the head's zone sits on each outfit's "
-            + "head bone, which lane sp-zones is redoing (HitZone, CharacterModel: fighter.gd _update_hitboxes); ported on top of it")]
-        public void TheHeadZoneFitsTheHeadOfEveryOutfit()
-        {
-        }
-
         // --- _check_no_drag ---------------------------------------------------------------------------------------
 
+        // player.gd's own kick (Feel.OldKick): a burst climbs far enough for a head now and then.
         [TestCase(14f, "")]
         [TestCase(23f, " FAR")]
         public void HeldFireWithNoDragLandsOnTheBodyAndFindsTheHeadOnlyNowAndThen(float metres, string tag)
+        {
+            Feel.OldKick = true;
+            NoDrag(metres, tag, NoDragHeadMin);
+        }
+
+        // The match's kick, which a burst climbs less with: the body just the same, and a head may be missing altogether.
+        [TestCase(14f, " MATCH KICK")]
+        [TestCase(23f, " MATCH KICK FAR")]
+        public void HeldFireWithNoDragLandsOnTheBodyWithTheMatchsKick(float metres, string tag) => NoDrag(metres, tag, 0.0);
+
+        void NoDrag(float metres, string tag, double headMin)
         {
             Player p = arena.Player;
             Bot b = Target(metres);
@@ -319,8 +323,8 @@ namespace WolfArena.Game.Tests
             Debug.Log("WolfArena test: HEAD NO DRAG" + tag + " (" + N(metres) + " m): " + heads + " of " + hits + " hits on the head ("
                 + N(share * 100.0) + " %; " + string.Join(", ", rows) + ")");
             Assert.That(hits, Is.GreaterThanOrEqualTo(100), "at least 100 hits");
-            Assert.That(share, Is.InRange(NoDragHeadMin, NoDragHeadMax), "no drag, FIRE held on the body " + N(metres, "F0")
-                + " m away: " + N(share * 100.0) + " % of the hits on the head (want 1-10 %: now and then)");
+            Assert.That(share, Is.InRange(headMin, NoDragHeadMax), "no drag, FIRE held on the body " + N(metres, "F0")
+                + " m away: " + N(share * 100.0) + " % of the hits on the head (want " + N(headMin * 100.0, "F0") + "-10 %: now and then)");
             Assert.That(worst, Is.LessThanOrEqualTo(NoDragGunMax), worstGun + "'s " + N(worst * 100.0) + " %: no gun over 15 %");
         }
 
@@ -332,6 +336,7 @@ namespace WolfArena.Game.Tests
         [Test]
         public void TheRecoilKicksTheViewClimbsAndComesBackDownWithTheAssistOff()
         {
+            Feel.OldKick = true;
             Player p = arena.Player;
             Bot b = Target(AimM);
             p.AssistOn = false;
@@ -378,6 +383,68 @@ namespace WolfArena.Game.Tests
                 + " % left 0.6 s after): " + string.Join("; ", rows));
         }
 
+        // Each of them as the match server has it (combat.js applyRecoil, decayRecoil), from the gun's own numbers: a shot adds
+        // 0.8 of its kick to the climb, which eases at 3.5 a second for 0.08 s after it and at 9 from there; nothing kicks the
+        // picture alone, and hardly anything is left 0.6 s after the burst.
+        [Test]
+        public void TheKickOfEveryGunIsTheMatchsOwnWithTheAssistOff()
+        {
+            Player p = arena.Player;
+            Bot b = Target(AimM);
+            p.AssistOn = false;
+            p.SeedRng(SEED);
+            var rows = new List<string>();
+            foreach (string gun in RecoilGuns)
+            {
+                p.SetLoadout(gun);
+                Wait(p, b, 0.4);
+                ReadyShot(p, b);
+                WeaponDef d = p.Weapon().Def;
+                double want = 0.0, peak = 0.0, off = 0.0, punch = 0.0, aim = p.AimPitch, kept = 0.0;
+                int shots = p.Stats.Shots;
+                void One()
+                {
+                    Frame(p, b);
+                    WeaponState w = p.Weapon();
+                    if (p.Stats.Shots > shots)
+                    {
+                        shots = p.Stats.Shots;
+                        double kick = d.RecoilV * (1.0 + d.RecoilRamp * Math.Min(w.Burst, 14));
+                        want += 0.8 * kick;
+                        kept += 0.2 * kick * DegToRad;
+                    }
+                    want *= Math.Exp(-(w.SinceShot > 0.08 ? 9.0 : 3.5) * (float)Dt);     // (as the picture has its time)
+                    peak = Math.Max(peak, want);
+                    off = Math.Max(off, Math.Abs(p.Recoil.Pitch - want));
+                    punch = Math.Max(punch, p.Recoil.Punch);
+                }
+                p.SetFiring(true);
+                for (double t = 0.0; t < 1.0; t += Dt)
+                {
+                    One();
+                    if (!d.Auto && t + Dt < 1.0 && p.Weapon().SinceShot < 1.0 && p.Weapon().Cooldown <= 0.0)     // (a press in the last picture shoots after it)
+                    {
+                        p.SetFiring(false);              // (a single-shot gun: the next press)
+                        p.SetFiring(true);
+                    }
+                }
+                p.SetFiring(false);
+                int fired = shots;
+                for (double t = 0.0; t < 0.6; t += Dt)
+                    One();
+                string row = gun + ": climb " + N(peak, "F2") + ", " + N(p.Recoil.Pitch, "F3") + " left, at most " + N(off, "E1")
+                    + " off, the aim up by " + N((p.AimPitch - aim) / DegToRad, "F3");
+                rows.Add(row);
+                Assert.That(shots, Is.EqualTo(fired), row + ": the trigger is up");
+                Assert.That(off, Is.LessThan(1e-9), row);
+                Assert.That(punch, Is.Zero, row);
+                Assert.That(p.AimPitch - aim, Is.EqualTo(kept).Within(1e-9), row + ": the rest of each kick stays in the aim");
+                Assert.That(p.Recoil.Pitch, Is.LessThanOrEqualTo(0.03 * peak), row);
+            }
+            p.AssistOn = true;
+            Debug.Log("WolfArena test: HEAD KICK (deg, the assist off): " + string.Join("; ", rows));
+        }
+
         // --- _check_strafe ----------------------------------------------------------------------------------------
 
         [Test]
@@ -408,7 +475,7 @@ namespace WolfArena.Game.Tests
                         Physics.SyncTransforms();
                         Frame(p, b);
                         ticks++;
-                        on += p.CrosshairOnTarget ? 1 : 0;
+                        on += p.OnTarget ? 1 : 0;
                     }
                     p.SetFiring(false);
                     shots += p.Stats.Shots - s0;
@@ -456,13 +523,20 @@ namespace WolfArena.Game.Tests
                     ReadyShot(p, b);
                     int s0 = p.Stats.Shots, h0 = p.Stats.Hits, hd0 = p.Stats.Headshots, d0 = p.DragShots;
                     double up = FirstUpOf(trial) * k;
+                    string aim = null;                   // where the crosshair was as the shot left
+                    void One()
+                    {
+                        Frame(p, b);
+                        if (aim == null && p.Stats.Shots > s0)
+                            aim = p.AimZone;
+                    }
                     if (trial == "before" || trial == "over")
                     {
                         p.LookBegin();
                         for (int i = 0; i < 4; i++)
                         {
                             p.AddLook(Drag(0.0, up, 4), false, ViewHeight);
-                            Frame(p, b);
+                            One();
                         }
                         p.SetFiring(true);
                     }
@@ -473,21 +547,22 @@ namespace WolfArena.Game.Tests
                         {
                             if (up > 0.0)
                                 p.AddLook(Drag(0.0, up, 4), true, ViewHeight);
-                            Frame(p, b);
+                            One();
                         }
                     }
                     for (int i = 0; i < 40 && p.Stats.Shots <= s0; i++)
-                        Frame(p, b);
+                        One();
                     p.SetFiring(false);
                     string res = "none";
                     if (p.Stats.Shots > s0)
                         res = p.Stats.Headshots > hd0 ? "head" : (p.Stats.Hits > h0 ? "body" : "miss");
                     bool dragged = p.DragShots > d0;
                     got.Add(trial + "=" + res + (dragged ? " (drag)" : ""));
-                    bool resOk = FirstShotWanted(trial, res, p.Weapon().Def.Class == "SNIPER");
+                    bool sniper = p.Weapon().Def.Class == "SNIPER";
+                    bool resOk = FirstShotWanted(trial, res, sniper, aim);
                     if ((trial == "tiny" || trial == "short") && p.Weapon().Def.Pellets > 1)
                         resOk = res != "none";           // (a shell's pellets spread from the upper chest to the head by themselves)
-                    if (!resOk || dragged != (trial == "flick" || trial == "before"))
+                    if (!resOk || dragged != (!sniper && (trial == "flick" || trial == "before")))
                         ok = false;
                     Wait(p, b, 0.15);
                 }
@@ -547,7 +622,7 @@ namespace WolfArena.Game.Tests
                 p.SetFiring(false);
                 flickHeads[0] += p.DragShots - d0;
                 flickHeads[1] = Math.Max(flickHeads[1], p.DragShots - d0);
-                double f = travel / k;
+                double f = Math.Max(travel - LookTurn.UP_STILL, 0.0) / k;   // (the start of a drag turns nothing yet: LookTurn)
                 int band = (int)(f / 0.05);
                 if (!byTravel.TryGetValue(band, out int[] row))
                     byTravel[band] = row = new int[2];

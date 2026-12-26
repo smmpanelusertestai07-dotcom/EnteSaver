@@ -177,9 +177,6 @@ namespace WolfArena.Tour.Tests
         public const string FORMAT_HARD = "Cargo Cage  ·  Bot: Hard";
         public const string FORMAT_ARENA = "Cargo Cage";
 
-        /// <summary>The bot match's card status (Loading.MatchStatus of TRAINING GROUND).</summary>
-        public const string LOADING_TRAINING = "LOADING TRAINING GROUND (CARGO CAGE)...";
-
         public const string QUIT_MATCH = "QUIT MATCH";
 
         /// <summary>The 14-character name the pencil's editor gets (GameState.NAME_MAX).</summary>
@@ -214,9 +211,6 @@ namespace WolfArena.Tour.Tests
         public const int DRAG_STEPS = 6;
         public const double DRAG_STEP_PX = 30.0;
         public const double DRAG_TURN = 0.3;
-
-        /// <summary>A tap on a mode card's art: its middle, this far down from its top (never the DUEL tick or the "?").</summary>
-        public const double TAP_ART_Y = 90.0;
 
         /// <summary>A tap on the player card: this far into it from its top left.</summary>
         public const double CARD_TAP_X = 34.0;
@@ -366,14 +360,15 @@ namespace WolfArena.Tour.Tests
             };
         }
 
-        /// <summary>The honour checks at the end: [result, the honour it earns, the check's words].</summary>
+        /// <summary>The honour checks at the end: [result, the honour it earns, the check's words]. The last two had Godot's FIGHTER,
+        /// which everybody got who had earned nothing: there is no badge then.</summary>
         public static List<(GDict result, string honour, string what)> HonourCases() => new List<(GDict, string, string)>
         {
             (new GDict { { "headshots", 2L }, { "hp_left", 50L }, { "taken", 150L } }, "SHARPSHOOTER", "honour SHARPSHOOTER"),
             (new GDict { { "headshots", 0L }, { "hp_left", 180L }, { "taken", 20L } }, "UNTOUCHABLE", "honour UNTOUCHABLE"),
             (new GDict { { "won", true }, { "headshots", 1L }, { "hp_left", 12L }, { "taken", 188L } }, "CLUTCH", "honour CLUTCH"),
-            (new GDict { { "won", false }, { "headshots", 1L }, { "hp_left", 12L }, { "taken", 188L } }, "FIGHTER", "no CLUTCH without a win"),
-            (new GDict { { "headshots", 0L }, { "hp_left", 0L }, { "taken", 200L } }, "FIGHTER", "honour FIGHTER"),
+            (new GDict { { "won", false }, { "headshots", 1L }, { "hp_left", 12L }, { "taken", 188L } }, "", "no CLUTCH without a win"),
+            (new GDict { { "headshots", 0L }, { "hp_left", 0L }, { "taken", 200L } }, "", "no honour for nothing"),
         };
     }
 }

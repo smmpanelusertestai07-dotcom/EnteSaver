@@ -6,6 +6,7 @@
 // what runs every frame (Allocations).
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Character;
@@ -24,6 +25,22 @@ namespace WolfArena.Core.Rules.Tests
 
         static List<object> Group(params GDict[] members) => new List<object>(members);
 
+        static string Hex(GColor c) => FormattableString.Invariant(
+            $"{(int)Math.Round(c.r * 255.0):X2}{(int)Math.Round(c.g * 255.0):X2}{(int)Math.Round(c.b * 255.0):X2}");
+
+        /// The four members' colours are the game's own (Tools/ported_from/look.txt, THE FOUR MEMBERS), the same in the lobby and in
+        /// the match: the hero stands in the first, the others in the next three.
+        [Test]
+        public void TheFourMembersHaveOurFourColours()
+        {
+            Assert.That(LineupRules.MATE_COLORS.Select(Hex).ToArray(), Is.EqualTo(new[] { "F2F6F5", "A8D92A", "3F8CFF", "118877" }), "white, lime, blue, dark teal");
+            Assert.That(LineupRules.MATE_COLORS.All(c => c.a == 1f), Is.True, "solid");
+            Assert.That(LineupRules.HERO_RING, Is.EqualTo(LineupRules.MATE_COLORS[0]));
+            Assert.That(LineupRules.MEMBER_COLORS.ToArray(), Is.EqualTo(LineupRules.MATE_COLORS.Skip(1).ToArray()), "one for each spot beside him");
+            Assert.That(LineupRules.MEMBER_COLORS, Has.Count.EqualTo(LineupRules.SPOTS));
+            Assert.That(Hex(LineupRules.CROWN), Is.EqualTo("3FE0C5"), "the leader's crown: our light teal, no gold");
+        }
+
         [Test]
         public void TheConstantsAreLobbyGds()
         {
@@ -36,10 +53,6 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(LineupRules.MEMBER_YAWS[0], Is.EqualTo((float)(Math.PI - 0.14)));
             Assert.That(LineupRules.MEMBER_YAWS[1], Is.EqualTo((float)(Math.PI + 0.3)));
             Assert.That(LineupRules.MEMBER_YAWS[2], Is.EqualTo((float)(Math.PI - 0.36)));
-            Assert.That(LineupRules.MEMBER_COLORS[0], Is.EqualTo(new GColor(0.7f, 0.32f, 1f)));
-            Assert.That(LineupRules.MEMBER_COLORS[1], Is.EqualTo(new GColor(1f, 0.45f, 0.08f)));
-            Assert.That(LineupRules.MEMBER_COLORS[2], Is.EqualTo(new GColor(1f, 0.8f, 0.1f)));
-            Assert.That(LineupRules.HERO_RING, Is.EqualTo(new GColor(0.16f, 0.58f, 1f)));
             Assert.That(new[] { LineupRules.PLATFORM_R, LineupRules.PLATFORM_R_MEMBER }, Is.EqualTo(new[] { 0.54f, 0.5f }));
             Assert.That(new[] { LineupRules.HERO_X, LineupRules.HERO_X_GROUP }, Is.EqualTo(new[] { 0.5f, 0.42f }));
             Assert.That(new[] { LineupRules.CAM_GROUP_DIST, LineupRules.CAM_GROUP_Y, LineupRules.CAM_GROUP_LOOK_Y, LineupRules.CAM_GROUP_ASPECT },
@@ -57,7 +70,6 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(new[] { LineupRules.LIFT, LineupRules.LEAVE_W, LineupRules.MIC_W, LineupRules.PILL_GAP },
                 Is.EqualTo(new[] { 0.12f, 30f, 30f, 6f }));
             Assert.That(LineupRules.LINEUP_FRONT, Is.EqualTo(0.55));
-            Assert.That(LineupRules.CROWN, Is.EqualTo(new GColor(1f, 0.78f, 0.16f)));
         }
 
         [Test]

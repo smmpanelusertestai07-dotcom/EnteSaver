@@ -25,7 +25,7 @@
 // - a lying body along the slope it is on (the player's own from the floor YOUR STATE tells, another's from a ray down at
 //   its feet, remote_fighter.gd _lean_on_floor): eased over and up again, at once for who comes into sight lying, as it
 //   fell once out, upright in a new round, level in the air;
-// - apply_outlines: every enemy outlined, never a teammate; apply_graphics: the glow from MEDIUM up (a new install's
+// - apply_outlines: every enemy told so, never a teammate; apply_graphics: the glow from MEDIUM up (a new install's
 //   graphics 1), the outlines put again;
 // - the hands: a new gun in them at once (set_loadout), a switch as switch_weapon (play_swap over the weapon's equip time,
 //   "weapon_draw" at -10 dB), none while knocked, the round's first hand of fists as await_pick (empty_hands);
@@ -54,6 +54,8 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.Rendering;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Motion;
+using WolfArena.Game.World;
 using WolfArena.Net.Protocol.Match;
 using WolfArena.Net.Protocol.Tests.Match;
 
@@ -63,7 +65,7 @@ namespace WolfArena.Game.Online.Tests
     // component main has now.
     using HitZone = WolfArena.Net.Protocol.Match.HitZone;
 
-    public class OnlineFightersTests
+    public partial class OnlineFightersTests
     {
         const double TickMs = 1000.0 / MatchProtocol.TickHz;
         const ushort Up = OtherFlags.Seen | OtherFlags.OnFloor;
@@ -699,6 +701,7 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(foe.Animating, Is.True);
             Assert.That(foe.WeaponId, Is.EqualTo(OnlineGuns.Of(2).Model));
             Assert.That(after, Is.EqualTo(before), "no object, mesh, material, picture or renderer is made for him");
+            Assert.That(fighters.GetComponentInChildren<FighterFootShade>()?.Followed, Is.GreaterThan(1), "a shade under everybody's feet");
         }
 
         // every model of a match is made now, whoever is seen: with the match they go, all they were made of too
@@ -808,14 +811,14 @@ namespace WolfArena.Game.Online.Tests
             others[0] = O(1, 2, 0, weapon: OnlineGuns.SidearmIndex);
             Frame();
             Assert.That(mate.Calls, Has.Member("PlaySwap weapon_sidearm"), "switch_weapon: play_swap");
-            Assert.That(mate.LastSwapSeconds, Is.EqualTo(0.15f).Within(1e-6f), "over the sidearm's equip time");
+            Assert.That(mate.LastSwapSeconds, Is.EqualTo(0.3f).Within(1e-6f), "over the sidearm's equip time");
             Assert.That(Count(audio.Calls, Draw), Is.EqualTo(1), "weapon_draw, another's: -10 dB");
 
             mate.Calls.Clear();
             others[0] = O(1, 2, 0, weapon: 0);
             Frame();
             Assert.That(mate.Calls, Has.Member("PlaySwap weapon_ar"), "back to the gun: a switch, not a new loadout");
-            Assert.That(mate.LastSwapSeconds, Is.EqualTo(0.35f).Within(1e-6f));
+            Assert.That(mate.LastSwapSeconds, Is.EqualTo(0.45f).Within(1e-6f));
 
             mate.Calls.Clear();
             others[0] = O(1, 2, 0, weapon: OnlineGuns.FistsIndex);
@@ -899,9 +902,59 @@ namespace WolfArena.Game.Online.Tests
             Frame();
             Assert.That(Count(mate.Calls, "PlayReload"), Is.EqualTo(1), "start_reload: once");
             Assert.That(mate.LastReload, Is.EqualTo((float)OnlineGuns.Of(0).Reload), "over the gun's reload time");
+            Assert.That(mate.LastReloadOver, Is.EqualTo(1f), "all of it: the room told of an empty magazine");
+            others[0] = O(1, 2, 0);
+            Frame();
+            others[0] = O(1, 2, 0, Up | OtherFlags.Reloading | OtherFlags.RoundsLeft);
+            Frame();
+            Assert.That(Count(mate.Calls, "PlayReload"), Is.EqualTo(2));
+            Assert.That(mate.LastReloadOver, Is.EqualTo(0.76f).Within(1e-4f), "rounds left: over once the new magazine is in");
+            // (the player's own: his magazine says it)
+            me.GunMag = 0;
+            me.Reload = 1600;
+            Frame();
+            Assert.That(Model(0).LastReloadOver, Is.EqualTo(1f));
+            me.Reload = 0;
+            Frame();
+            me.GunMag = 12;
+            me.Reload = 1216;
+            Frame();
+            Assert.That(Count(Model(0).Calls, "PlayReload"), Is.EqualTo(2));
+            Assert.That(Model(0).LastReloadOver, Is.EqualTo(0.76f).Within(1e-4f));
+            me.Reload = 0;
             others[0] = O(1, 2, 0, Up | OtherFlags.Throwing);
             Frame();
             Assert.That(mate.Calls, Has.Member("PlayThrow"), "throw_grenade: play_throw");
+        }
+
+        /// <summary>The room ends a reload with the knock-down: nobody's hands go on loading while he crawls.</summary>
+        [Test]
+        public void AKnockDownEndsTheReloadThatIsDrawn()
+        {
+            DuoFighting();
+            others.Add(O(1, 2, 0));
+            Frame();
+            FakeModel mate = Model(1), own = Model(0);
+            others[0] = O(1, 2, 0, Up | OtherFlags.Reloading);
+            me.Reload = 1200;
+            Frame();
+            Assert.That(mate.Calls, Has.Member("PlayReload"));
+            Assert.That(own.Calls, Has.Member("PlayReload"));
+            others[0] = O(1, 2, 0);
+            me.Reload = 0;
+            Frame();
+            Assert.That(mate.Calls, Has.No.Member("StopReload"), "loaded: the motion ends by itself");
+            Assert.That(own.Calls, Has.No.Member("StopReload"));
+            others[0] = O(1, 2, 0, Up | OtherFlags.Reloading);
+            me.Reload = 1200;
+            Frame();
+            others[0] = O(1, 2, 0, Up | OtherFlags.Knocked, hp: 100);
+            me.Reload = 0;
+            me.Flags = MeFlags.Alive | MeFlags.OnFloor | MeFlags.Knocked;
+            Frame();
+            Frame();
+            Assert.That(Count(mate.Calls, "StopReload"), Is.EqualTo(1), "a team-mate");
+            Assert.That(Count(own.Calls, "StopReload"), Is.EqualTo(1), "the player");
         }
 
         // ------------------------------------------------------------------ the run
@@ -938,6 +991,138 @@ namespace WolfArena.Game.Online.Tests
             others[0] = O(1, 5, -2, Up | OtherFlags.MovedByRoom, yaw: Math.PI / 2);
             Frame(0.5f);
             Assert.That(mate.LastMove, Is.EqualTo(Vector2.zero), "a move the room made: no run");
+        }
+
+        // `n` frames of 0.05 s in which MATE (slot 1; his aim along -Z) goes on by `dx`, `dz` m a frame from where he is
+        void Go(int n, double dx, double dz, ushort flags = Up, double yaw = 0, double pitch = 0)
+        {
+            for (int k = 0; k < n; k++)
+            {
+                goX += dx;
+                goZ += dz;
+                others[0] = O(1, goX, goZ, flags, yaw: yaw, pitch: pitch);
+                Frame(0.05f);
+            }
+        }
+
+        double goX, goZ;
+
+        // how far MATE's drawn body is turned off his aim (degrees, + = to his left)
+        float OffAim(int slot = 1)
+        {
+            Assert.That(View.Others.TryGet((byte)slot, out MatchShownFighter shown), Is.True);
+            return Mathf.DeltaAngle(fighters.PlaceOf(slot).eulerAngles.y, GodotSpace.YawToUnityDeg((float)shown.Yaw));
+        }
+
+        // The room sends no turn of the body, so another who backed off or ran to the side was drawn gliding backward with his face
+        // and his gun along his aim, while on his own phone he turned round and ran.
+        [TestCase(0.0, 0.2, 180.0)]
+        [TestCase(-0.2, 0.0, 90.0)]
+        [TestCase(0.2, 0.0, -90.0)]
+        [TestCase(0.14, 0.14, -135.0)]
+        [TestCase(0.0, -0.2, 0.0)]
+        public void AnotherTurnsIntoTheWayHeRuns(double dx, double dz, double off)
+        {
+            DuoFighting();
+            goX = goZ = 0;
+            others.Add(O(1, 0, 0));
+            Frame();
+            Go(8, dx, dz, pitch: 0.4);
+            FakeModel mate = Model(1);
+            Assert.That(Mathf.Abs(Mathf.DeltaAngle(OffAim(), (float)off)), Is.LessThan(3f), "0.4 s later he faces the way he runs");
+            // (the room tells places in whole 64ths of a metre: 4 m/s are 12 or 13 of them in a twentieth of a second)
+            Assert.That(mate.LastMove.y, Is.EqualTo((float)(Math.Sqrt(dx * dx + dz * dz) / 0.05)).Within(0.32f), "he runs ahead");
+            Assert.That(mate.LastMove.x, Is.EqualTo(0f).Within(0.25f), "not to the side");
+            Assert.That(Vector3.Angle(mate.LastAimDir, fighters.PlaceOf(1).forward), Is.LessThan(off == 0.0 ? 24f : 3f),
+                "his gun goes round with him, his chest no longer up or down after the aim");
+            Assert.That(arena.FighterAt(1).AimYawGodot, Is.EqualTo(0f).Within(1e-3f), "his aim is where it was");
+        }
+
+        [Test]
+        public void AnotherWhoAimsOrHasJustShotFacesHisAimWhileHeBacksOff()
+        {
+            DuoFighting();
+            goX = goZ = 0;
+            others.Add(O(1, 0, 0));
+            Frame();
+            Go(8, 0, 0.2, Up | OtherFlags.Ads);
+            Assert.That(OffAim(), Is.EqualTo(0f).Within(0.5f), "in the sight he backs off");
+            Assert.That(Model(1).LastMove.y, Is.EqualTo(-4f).Within(0.32f), "backward");
+            Go(18, 0, 0.2);
+            Assert.That(Mathf.Abs(OffAim()), Is.GreaterThan(170f), "out of the sight for half a second he turns round and runs");
+            arena.TellShot(new MatchShot { Shooter = 1, Weapon = 0, X = 0, Y = 1, Z = -9, What = ShotWhat.Nothing });
+            Go(4, 0, 0.2);
+            Assert.That(OffAim(), Is.EqualTo(0f).Within(4f), "a shot turns him to his aim, a half turn in two tenths of a second");
+            Go(4, 0, 0.2);
+            Assert.That(OffAim(), Is.EqualTo(0f).Within(0.5f), "where he stays for a moment");
+            Go(12, 0, 0.2);
+            Assert.That(Mathf.Abs(OffAim()), Is.GreaterThan(170f), "then he runs on");
+            Go(6, 0, 0.2, Up | OtherFlags.Throwing);
+            Assert.That(OffAim(), Is.EqualTo(0f).Within(0.5f), "a throw goes along the aim");
+        }
+
+        [Test]
+        public void AnotherWhoStandsKeepsHisFacingButNeverFarOffHisAim()
+        {
+            DuoFighting();
+            goX = goZ = 0;
+            others.Add(O(1, 0, 0));
+            Frame();
+            Go(3, 0, 0, yaw: 0.5);
+            Assert.That(OffAim(), Is.EqualTo(-0.5f * Mathf.Rad2Deg).Within(0.5f), "he looks round: his feet stay");
+            Assert.That(Model(1).LastMove, Is.EqualTo(Vector2.zero));
+            Go(8, 0, 0, yaw: 1.6);
+            Assert.That(OffAim(), Is.EqualTo(-60f).Within(1f), "farther than that he comes along");
+            Go(8, 0, 0.2);
+            Go(12, 0, 0);
+            Assert.That(Mathf.Abs(OffAim()), Is.EqualTo(60f).Within(1f), "stopped after a run away from his aim he turns back toward it");
+        }
+
+        [Test]
+        public void OutHeFallsTheWayHeRanAndTheNextRoundHasHimOnHisAim()
+        {
+            DuoFighting();
+            goX = goZ = 0;
+            others.Add(O(1, 0, 0));
+            Frame();
+            Go(8, 0, 0.2);
+            Quaternion ran = fighters.PlaceOf(1).rotation;
+            others[0] = O(1, goX, goZ, OtherFlags.Dead | OtherFlags.OnFloor | OtherFlags.Seen, hp: 0);
+            Frame();
+            Assert.That(Model(1).Calls, Has.Member("PlayDeath"));
+            Assert.That(Quaternion.Angle(fighters.PlaceOf(1).rotation, ran), Is.LessThan(0.5f), "he does not spin round as he falls");
+            Round(MatchPhase.Prep, 2, (uint)tick, (uint)tick + 600);
+            others[0] = O(1, 0, 0, Up | OtherFlags.MovedByRoom);
+            Frame();
+            Assert.That(OffAim(), Is.EqualTo(0f).Within(0.5f));
+        }
+
+        [Test]
+        public void WhoComesIntoSightRunningAwayIsDrawnRunningAtOnce()
+        {
+            DuoFighting();
+            goX = goZ = 0;
+            others.Add(O(1, 0, 0));
+            Frame();
+            Go(1, 0, 0.2);
+            Go(1, 0, 0.2);
+            Assert.That(Mathf.Abs(OffAim()), Is.GreaterThan(170f), "no swing round in front of whoever sees him");
+        }
+
+        // A shot is told before the picture has the man on his aim: it leaves from there all the same.
+        [Test]
+        public void AShotOfOneWhoStillTurnsLeavesFromHisAim()
+        {
+            DuoFighting();
+            goX = goZ = 0;
+            others.Add(O(1, 0, 0));
+            Frame();
+            OnlineFighterView mate = arena.FighterAt(1);
+            Assert.That(mate.MuzzlePosition, Is.EqualTo(FakeModel.Muzzle), "on his aim: the model's muzzle");
+            Go(8, 0, 0.2);
+            Vector3 off = mate.MuzzlePosition - GodotSpace.ToUnity(new GVec3((float)goX, 0f, (float)goZ));
+            Assert.That(off.z, Is.GreaterThan(0.2f), "ahead of him along the aim (-Z is Unity's +Z), not behind his back");
+            Assert.That(off.y, Is.EqualTo(OnlineFighterView.MUZZLE_Y).Within(0.05f));
         }
 
         // the footsteps heard since the calls were cleared, as their dB (each one of footstep_1 .. footstep_4)
@@ -982,48 +1167,60 @@ namespace WolfArena.Game.Online.Tests
             audio.Calls.Clear();
             hud.Calls.Clear();
 
-            // both run standing at 5 m/s (0.5 m a 0.1 s frame): 0.109 of a run's pace (4.6 m/s) a frame, a step past 0.3
-            for (int k = 1; k <= 3; k++)
+            // both run standing at 4.5 m/s (0.45 m a 0.1 s frame): 0.111 of a run's pace (4.05 m/s) a frame. The small map has them
+            // past 0.3 of it, as in the first game; the foot of the drawn legs lands, and is heard, past 0.37
+            for (int k = 1; k <= 4; k++)
             {
-                others[0] = O(1, 10, -0.5 * k);
-                others[1] = O(2, 0, -0.5 * k);
+                others[0] = O(1, 10, -0.45 * k);
+                others[1] = O(2, 0, -0.45 * k);
                 Frame(0.1f);
                 if (k < 3)
+                    Assert.That(hud.Calls, Has.No.Member("Footstep FOE1"), "not yet");
+                if (k == 3)
+                {
+                    Assert.That(hud.Calls, Has.Member("Reveal FOE1|1"), "on_footstep: the enemy shows for a second");
+                    Assert.That(hud.Calls, Has.Member("Footstep FOE1"), "its footprints on the minimap");
+                }
+                if (k < 4)
                     Assert.That(StepsHeard(), Is.Empty, "not yet");
             }
             Assert.That(StepsHeard(), Is.EqualTo(new[] { "1", "1" }), "a run's step for each, loud (1 dB)");
-            Assert.That(hud.Calls, Has.Member("Reveal FOE1|1"), "on_footstep: the enemy shows for a second");
-            Assert.That(hud.Calls, Has.Member("Footstep FOE1"), "its footprints on the minimap");
             Assert.That(hud.Calls, Has.No.Member("Reveal MATE|1"), "never a teammate");
             Assert.That(hud.Calls, Has.No.Member("Footstep MATE"));
 
-            // crouched, the same run: a quiet step (-11 dB) every 0.5 s of the pace, nobody shown
+            // (under 1.4 m/s both counts start again)
+            double z = Run(1, -1.8, 0.125);
+
+            // crouched, a run of 5 m/s: a quiet step (-11 dB) every 0.5 s of the pace, nobody shown
             audio.Calls.Clear();
             hud.Calls.Clear();
-            double z = Run(4, -1.5, 0.5, Up | (ushort)MatchStance.Crouch);
-            Assert.That(StepsHeard(), Is.Empty, "0.43 of the pace");
+            z = Run(4, z, 0.5, Up | (ushort)MatchStance.Crouch);
+            Assert.That(StepsHeard(), Is.Empty, "0.49 of the pace");
             z = Run(1, z, 0.5, Up | (ushort)MatchStance.Crouch);
             Assert.That(StepsHeard(), Is.EqualTo(new[] { "-11" }));
             Assert.That(hud.Calls, Has.No.Member("Footstep FOE1"), "a quiet step shows nobody");
 
-            // a walk standing at 1.875 m/s (under WALK_SPEED + 0.3): quiet, every 0.3 s of the pace (8 frames)
+            // a walk standing at 1.875 m/s (under WALK_SPEED + 0.3): quiet, and as slow as his legs, which go no slower than at
+            // 2.43 m/s: 0.06 of the pace a frame
+            z = Run(1, z, 0.125);
             audio.Calls.Clear();
             hud.Calls.Clear();
-            z = Run(7, z, 0.1875);
+            z = Run(6, z, 0.1875);
             Assert.That(StepsHeard(), Is.Empty);
             z = Run(9, z, 0.1875);
-            Assert.That(StepsHeard(), Is.EqualTo(new[] { "-11", "-11" }), "frames 8 and 16");
+            Assert.That(StepsHeard(), Is.EqualTo(new[] { "-11", "-11" }), "frames 7 and 13");
             Assert.That(hud.Calls, Has.No.Member("Footstep FOE1"));
 
             // under 1.4 m/s the pace starts again; in the air it is kept
-            audio.Calls.Clear();
-            z = Run(2, z, 0.5);
             z = Run(1, z, 0.125);
-            z = Run(2, z, 0.5);
+            audio.Calls.Clear();
+            z = Run(3, z, 0.45);
+            z = Run(1, z, 0.125);
+            z = Run(3, z, 0.45);
             Assert.That(StepsHeard(), Is.Empty, "the slow frame started the pace again");
-            z = Run(1, z, 0.5, OtherFlags.Seen);
+            z = Run(1, z, 0.45, OtherFlags.Seen);
             Assert.That(StepsHeard(), Is.Empty, "no step in the air");
-            z = Run(1, z, 0.5);
+            z = Run(1, z, 0.45);
             Assert.That(StepsHeard(), Is.EqualTo(new[] { "1" }), "the pace kept through the air");
 
             // a jump of more than 4 m is no step; out, or away (its line dropped), it makes none
@@ -1036,6 +1233,99 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(arena.FighterAt(2).Away, Is.True);
             Run(6, z, 0.5);
             Assert.That(StepsHeard(), Is.Empty, "away");
+        }
+
+        /// His steps are heard as often as his feet land, at a run and at a sprint; the small map has him as often as before.
+        [Test]
+        public void AnothersStepsAreHeardAsHisFeetLand()
+        {
+            OnlineFighters.NewModel = null;
+            var hud = new OnlineArenaViewTests.ArenaHud();
+            arena.BindHud(hud);
+            DuoFighting();
+            others.Add(O(1, 10, -1.5));
+            others.Add(O(2, 0, 0));
+            Frame(0.1f);
+            foreach ((string how, double perFrame, ushort flags, int least, int most) in new[]
+            {
+                ("a run", FighterMotion.RUN_SPEED * 0.1, Up, 8, 8), ("a sprint", FighterMotion.SPRINT_SPEED * 0.1, (ushort)(Up | OtherFlags.Sprinting), 9, 10),
+            })
+            {
+                Run(1, 0, 6);                                        // (a jump: both counts start again)
+                audio.Calls.Clear();
+                hud.Calls.Clear();
+                Run(30, -6, perFrame, flags);
+                Assert.That(StepsHeard().Count, Is.InRange(least, most), how + ": heard in 3 s");
+                Assert.That(StepsHeard(), Is.All.EqualTo("1"), how + ": loud");
+                Assert.That(hud.Calls.FindAll(c => c == "Footstep FOE1").Count, Is.InRange(8, 10), how + ": footprints on the small map in 3 s");
+            }
+        }
+
+        /// In the flood each of those steps, and each of the player's own, splashes too, in the same picture and as quiet: after a crouch,
+        /// a jump, a run over a box and a move of the room's as well, so that nobody sounds like two.
+        [Test]
+        public void InTheFloodEveryStepSplashesInItsOwnPicture()
+        {
+            DuoFighting();
+            others.Add(O(1, 10, 0));
+            others.Add(O(2, 0, 0));
+            for (int i = 0; i < 8; i++)
+                Frame(0.1f);                                         // (a model a frame)
+            ZoneWall flood = ZoneWall.Build(arena.transform, null, arena);
+            try
+            {
+                flood.Visible = true;
+                flood.Place(new Vector3(500f, 0f, 0f), 1f);          // (everybody stands outside)
+                double z = 0;
+                int Go(int pictures, double perFrame, ushort flags = Up, double y = 0, double x = 0, bool wet = true)
+                {
+                    int splashes = 0;
+                    for (int k = 0; k < pictures; k++)
+                    {
+                        z -= perFrame;
+                        others[1] = O(2, x, z, flags, y: y);
+                        audio.Calls.Clear();
+                        Frame(0.07f);
+                        flood.Frame(0.07f);
+                        var want = new List<string>();
+                        foreach (string db in StepsHeard())
+                            want.Add((double.Parse(db, System.Globalization.CultureInfo.InvariantCulture) + WaterSounds.STEP_DB).ToString(
+                                System.Globalization.CultureInfo.InvariantCulture));
+                        var got = new List<string>();
+                        foreach (string c in audio.Calls)
+                            if (c.StartsWith("PlayAt " + WaterSounds.DIR, StringComparison.Ordinal))
+                                got.Add(c.Substring(c.LastIndexOf(' ') + 1));
+                        if (!wet)
+                            want.RemoveAll(db => db == "-4" || db == "-16");      // (his; the player's own is -17)
+                        Assert.That(got, Is.EquivalentTo(want), "picture " + k + " at " + z);
+                        splashes += got.Count;
+                    }
+                    return splashes;
+                }
+                const ushort AIR = OtherFlags.Seen;
+                Go(1, 0);                                            // (in the game the flood is there before anybody runs)
+                Assert.That(Go(25, 0.35), Is.GreaterThan(4), "a run");
+                Assert.That(Go(32, 0.2, Up | (ushort)MatchStance.Crouch), Is.GreaterThan(1), "crouched");
+                Go(1, 0.35, AIR, 0.06);                              // a jump: off the floor, and still as low as the water
+                Go(4, 0.35, AIR, 0.8);
+                Go(1, 0.35, AIR, 0.06);
+                Assert.That(Go(9, 0.35), Is.GreaterThan(1), "and on");
+                Assert.That(Go(10, 0.35, Up, 2.6, wet: false), Is.Zero, "on a box");
+                Assert.That(Go(9, 0.35), Is.GreaterThan(1), "down again");
+                Go(1, 6);
+                Go(2, 0.35, Up | OtherFlags.MovedByRoom);
+                Assert.That(Go(32, 0.12), Is.GreaterThan(1), "a walk");
+                me.Vz = -4.6f;
+                Assert.That(Go(20, 0.35), Is.GreaterThan(7), "both of them");
+                me.Vz = 0f;
+                flood.Place(new Vector3(500f, 0f, 0f), 497f);        // the hall's middle is wet, x 60 is 50 m inside
+                Assert.That(flood.AnyWater, Is.True);
+                Assert.That(Go(12, 0.35, Up, -0.01, 60, wet: false), Is.Zero, "on dry ground, his feet a hair under the floor");
+            }
+            finally
+            {
+                flood.Dispose();
+            }
         }
 
         [Test]
@@ -1123,6 +1413,7 @@ namespace WolfArena.Game.Online.Tests
             string drawn = Model(1).Made;
             Assert.That(Array.IndexOf(CharacterModel.BundleIds, drawn), Is.GreaterThanOrEqualTo(0),
                 "team_arena.gd: BundleBody.pick_bot_bundle's outfit");
+            Assert.That(drawn, Is.Not.EqualTo("default"), "one that nobody of the match wears: the three others are in the first look");
             Frame();
             Frame();
             Assert.That(Model(1).Calls, Has.No.Member("ApplyBundle " + drawn).And.No.Member("ApplyBundle default"), "drawn once for the slot");
@@ -1215,6 +1506,33 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(fighters.OwnFacing, Is.EqualTo("aim"), "0.2 s after: still along the aim");
             Frame();
             Assert.That(fighters.OwnFacing, Is.EqualTo("run"), "0.5 s after, past FACE_RUN_DELAY: where it runs again");
+        }
+
+        /// <summary>The first bullet leaves about 8 pictures (at 60 a second) after the finger.</summary>
+        [TestCase(-1f, 0f)]
+        [TestCase(1f, 0f)]
+        [TestCase(0.7f, -0.7f)]
+        [TestCase(0f, -1f)]
+        public void AShotHasTheRunningPlayersBodyOnTheAimInTimeForItsFirstBullet(float x, float y)
+        {
+            DuoFighting();
+            session.Wish.Yaw = 0.4;
+            session.Wish.MoveX = x;
+            session.Wish.MoveY = y;
+            for (int i = 0; i < 60; i++)
+                Frame(1f / 60f);
+            Assert.That(fighters.OwnFacing, Is.EqualTo("run"));
+            Assert.That(Math.Abs(fighters.OwnBodyTurn), Is.GreaterThan(1.5), "he runs another way than he looks");
+            double before = fighters.OwnBodyTurn;
+            arena.Controls.SetFiring(true);
+            Frame(1f / 60f);
+            Assert.That(Math.Abs(GMath.Wrapf(fighters.OwnBodyTurn - before, -Math.PI, Math.PI)), Is.LessThan(0.35), "he comes round to it: no jump");
+            for (int i = 1; i < 8; i++)
+                Frame(1f / 60f);
+            Assert.That(Math.Abs(fighters.OwnBodyTurn), Is.LessThan(0.5), "on the aim, or nearly, when the bullet leaves");
+            Frame(1f / 60f);
+            Frame(1f / 60f);
+            Assert.That(fighters.OwnBodyTurn, Is.EqualTo(0.0).Within(1e-9));
         }
 
         [Test]
@@ -1542,7 +1860,7 @@ namespace WolfArena.Game.Online.Tests
         static List<string> Seen(FakeModel m) => m.Calls.FindAll(c => c.StartsWith("Visible", StringComparison.Ordinal));
 
         [Test]
-        public void ThePlayersOwnModelHidesWithTheCameraAtItsHead()
+        public void ThePlayersOwnModelStaysWithTheCameraAtItsHead()
         {
             DuoFighting();
             Frame();
@@ -1555,17 +1873,11 @@ namespace WolfArena.Game.Online.Tests
                 cam.position = head + new Vector3(0.6f, 0f, -0.8f) * m;
                 fighters.Fade();
             }
-            Assert.That(PlayerCamera.HEAD_CLEAR, Is.EqualTo(0.45f));
-            At(0.46f);
-            Assert.That(Seen(own), Is.Empty, "0.46 m from the head: shown");
-            At(0.44f);
-            Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0" }), "_update_fade: no view from inside the head");
-            At(0.49f);
-            Assert.That(Seen(own).Count, Is.EqualTo(1), "5 cm more to come back: no flicker at the edge");
-            At(0.51f);
-            Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0", "Visible 1" }));
-            At(0.46f);
-            Assert.That(Seen(own).Count, Is.EqualTo(2), "shown still");
+            foreach (float m in new[] { 0.36f, 0.34f, 0.1f, 0.41f, 2f })
+            {
+                At(m);
+                Assert.That(Seen(own), Is.Empty, m + " m from the head: what is near is left out, not he");
+            }
         }
 
         [Test]
@@ -1581,25 +1893,30 @@ namespace WolfArena.Game.Online.Tests
             // a wall close behind (the player looks along Unity's +Z): the camera beside the head
             Wall(new Vector3(0f, 1.5f, -1.45f), new Vector3(20f, 6f, 2f));
             Frame();
+            Frame();                                // (the arm is in within 0.07 s)
             Assert.That(Vector3.Distance(eye.ViewCamera.transform.position, own.Bones["head"]), Is.InRange(0.5f, 1f));
             Assert.That(Seen(own), Is.Empty, "the shoulder's step keeps it clear of the head");
             // and one at the right shoulder: the camera at the head
             Wall(new Vector3(1.4f, 1.5f, 0f), new Vector3(2f, 6f, 20f));
-            Frame();
+            for (int i = 0; i < Thinned; i++)
+                Frame();
             Assert.That(Vector3.Distance(eye.ViewCamera.transform.position, own.Bones["head"]), Is.LessThan(0.45f));
-            Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0" }), "_update_fade: a wall behind and beside it");
+            Assert.That(Seen(own), Is.Empty, "a wall behind and beside it: he is there");
+            Assert.That(eye.Rig.Own.On, Is.True, "... with pixels left out");
+            Assert.That(eye.Rig.Own.Share(0.1f), Is.LessThan(Thinning.LEAST), "no view from inside the head");
             // out of the round there: the fall is shown
             own.Calls.Clear();
             me.Flags = MeFlags.OnFloor;
             Frame();
             Assert.That(own.Calls, Has.Member("PlayDeath"));
-            Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 1" }), "dead: the camera is on the fall");
+            Assert.That(Seen(own), Is.Empty, "dead: the camera is on the fall");
             // the next round, still in that corner: at the head again
             own.Calls.Clear();
             me.Flags = MeFlags.Alive | MeFlags.OnFloor;
             Round(MatchPhase.Prep, 2, 7200, 7800);
             Frame();
-            Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0" }));
+            Assert.That(Seen(own), Is.Empty);
+            Assert.That(eye.Rig.Own.On, Is.True);
         }
 
         [Test]
@@ -1619,6 +1936,9 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(own.Calls, Has.Member("PlayDeath"));
             Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0", "Visible 1" }), "fighter.gd die: the sight is down, the fall seen");
         }
+
+        // so many pictures until a man at the lens is thinned: a long one counts as Thinning.PICTURE_S (and two for the arm's way in)
+        const int Thinned = 2 + (int)((Thinning.REST_M - Thinning.FULL_M) / (Thinning.SPEED * Thinning.PICTURE_S) + 1f);
 
         // two walls close behind and beside a fighter at `at` that looks along Unity's +Z: the camera is held at its head
         void Corner(Vector3 at)
@@ -1641,7 +1961,7 @@ namespace WolfArena.Game.Online.Tests
             Vector3.Distance(eye.ViewCamera.transform.position, m.Bones["head"] + m.Up * OnlineFighterView.HEAD_LIFT);
 
         [Test]
-        public void InEveryStanceTheOwnModelHidesInACornerAndIsBackInTheOpen([Values(0, 1, 2)] int stance)
+        public void InEveryStanceTheOwnModelIsThinnedInACornerAndWholeInTheOpen([Values(0, 1, 2)] int stance)
         {
             DuoFighting();
             AnEye();
@@ -1656,21 +1976,25 @@ namespace WolfArena.Game.Online.Tests
             {
                 own.Calls.Clear();
                 Corner(fighters.PlaceOf(0).position);
-                Frame();
-                Assert.That(FromHead(own), Is.LessThan(PlayerCamera.HEAD_CLEAR));
-                Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0" }));
-                // the scope up and down there: hidden all along
+                for (int i = 0; i < Thinned; i++)
+                    Frame();
+                Assert.That(FromHead(own), Is.LessThan(0.45f));
+                Assert.That(Seen(own), Is.Empty);
+                Assert.That(eye.Rig.Own.Share(0.1f), Is.LessThan(Thinning.LEAST), "what is at the lens is gone");
+                // the scope up and down there: hidden while it is up
                 arena.Controls.ToggleAds();
                 Assert.That(arena.Controls.IsScoped(), Is.True);
                 Frame();
+                Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0" }));
                 arena.Controls.ToggleAds();
                 Frame();
-                Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0" }), "the camera is at the head still");
+                Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0", "Visible 1" }), "down: he is there again");
                 NoWalls();
                 for (int i = 0; i < 20; i++)
                     Frame();
                 Assert.That(FromHead(own), Is.GreaterThan(2f), "the arm is out again");
-                Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0", "Visible 1" }));
+                Assert.That(eye.Rig.Own.On, Is.False, "whole");
+                Assert.That(Seen(own).Count, Is.EqualTo(2));
             }
         }
 
@@ -1700,7 +2024,7 @@ namespace WolfArena.Game.Online.Tests
         }
 
         [Test]
-        public void TheOneWatchedIsDrawnHoweverNearItsHeadTheCameraIs()
+        public void TheOneWatchedInACornerIsSeenFromFarEnough()
         {
             DuoFighting();
             AnEye();
@@ -1719,8 +2043,8 @@ namespace WolfArena.Game.Online.Tests
                 fighters.Fade();
             }
             Assert.That(arena.Spectated(), Is.SameAs(arena.FighterAt(1)));
-            Assert.That(FromHead(mate), Is.LessThan(PlayerCamera.HEAD_CLEAR), "the walls hold the camera at its head");
-            Assert.That(Seen(mate), Is.Empty, "player.gd _update_fade: only the own model hides");
+            Assert.That(FromHead(mate), Is.GreaterThan(PlayerCamera.WATCH_ROOM), "the view has swung to where there is room (PlayerCamera.Out.cs)");
+            Assert.That(Seen(mate), Is.Empty, "he is there");
             Assert.That(Seen(own), Is.Empty, "the own fall is drawn too");
         }
 
@@ -1760,14 +2084,31 @@ namespace WolfArena.Game.Online.Tests
             for (int i = 0; i < 40; i++)
                 Frame();
             Assert.That(Drawn(own), Is.EqualTo(whole), "all of it again");
+            // a wall behind, a step away: pixels of him are left out; whole again in the open
+            Assert.That(own.IsThinned, Is.False);
+            Wall(fighters.PlaceOf(0).position + new Vector3(0f, 1.5f, -1.6f), new Vector3(20f, 6f, 2f));
+            Frame();
+            Frame();
+            Assert.That(own.IsThinned, Is.True, "the camera close behind him");
+            Assert.That(Drawn(own), Is.EqualTo(whole), "all of him is drawn so");
+            NoWalls();
+            for (int i = 0; i < 20; i++)
+                Frame();
+            Assert.That(own.IsThinned, Is.False);
             Corner(fighters.PlaceOf(0).position);
             Frame();
+            Frame();
             Assert.That(Vector3.Distance(eye.ViewCamera.transform.position, WolfArena.Game.HitZone.CentreOnModel(own, 0)),
-                Is.LessThan(PlayerCamera.HEAD_CLEAR));
-            Assert.That(Drawn(own), Is.EqualTo(0), "the camera at its head");
+                Is.LessThan(0.45f));
+            Assert.That(Drawn(own), Is.EqualTo(whole), "the camera at its head: he is there");
+            Assert.That(own.IsThinned, Is.True);
             me.Heal = 2000;
             Frame();
-            Assert.That(Drawn(own), Is.EqualTo(0), "nor a med kit in its hand");
+            Frame();
+            Assert.That(Drawn(own), Is.GreaterThanOrEqualTo(2), "with the med kit in its hand");
+            foreach (Renderer r in own.GetComponentsInChildren<Renderer>(false))
+                if (r.enabled)
+                    Assert.That(r.sharedMaterial.shader.name, Is.EqualTo("WolfArena/Thinned"), r.name);
         }
 
         // ------------------------------------------------------------------ the hit boxes
@@ -1897,10 +2238,10 @@ namespace WolfArena.Game.Online.Tests
             return heard;
         }
 
-        List<string> OwnHands() => Heard("reload_mag", "reload_shell", "pump", "heal", "heal_done");
+        List<string> OwnHands() => Heard("reload_ar", "reload_lever", "heal", "heal_done");      // (the first gun and the first shotgun)
 
         [Test]
-        public void TheOwnReloadIsHeardOnceAndAShotgunsPumpAsItIsDone()
+        public void TheOwnReloadIsHeardOnceAsTheGunsOwn()
         {
             DuoFighting();
             me.GunMag = 12;
@@ -1911,13 +2252,13 @@ namespace WolfArena.Game.Online.Tests
                 Frame();
                 fighters.Step(0.05f);                   // (a frame with no new YOUR STATE)
             }
-            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_mag -4" }), "start_reload, once for the whole reload");
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_ar -4" }), "start_reload, once for the whole reload");
             me.Reload = 0;
             me.GunMag = 30;
             Frame();
             Assert.That(OwnHands().Count, Is.EqualTo(1), "a magazine's end is silent");
 
-            // the shotgun: its shells, then the pump as the magazine is full
+            // the shotgun: its shells and its pump, one sound
             audio.Calls.Clear();
             me.Gun = (byte)Shotgun();
             me.GunMag = 2;
@@ -1930,7 +2271,7 @@ namespace WolfArena.Game.Online.Tests
             me.GunMag = 7;
             Frame();
             Frame();
-            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_shell -4", "PlayAt pump -5" }), "_on_reload_done");
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_lever -4" }), "the pump is in it");
 
             // put somewhere by the room on the tick it starts: heard all the same
             audio.Calls.Clear();
@@ -1939,12 +2280,12 @@ namespace WolfArena.Game.Online.Tests
             me.Extra = MeFlags.ExtraMovedByRoom;
             Frame();
             me.Extra = 0;
-            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_shell -4" }));
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_lever -4" }));
             me.Reload = 0;
             me.GunMag = 7;
             Frame();
 
-            // given up for the sidearm, then for a knock: no pump
+            // given up for the sidearm, then for a knock
             audio.Calls.Clear();
             me.GunMag = 3;
             me.Reload = 900;
@@ -1960,7 +2301,7 @@ namespace WolfArena.Game.Online.Tests
             me.Reload = 0;
             me.Flags = MeFlags.Alive | MeFlags.OnFloor | MeFlags.Knocked;
             Frame();
-            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_shell -4", "PlayAt reload_shell -4" }), "given up: no pump");
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_lever -4", "PlayAt reload_lever -4" }), "each its start alone");
         }
 
         [Test]
@@ -2009,7 +2350,7 @@ namespace WolfArena.Game.Online.Tests
             Frame();
             me.Reload = 900;
             Frame();
-            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_shell -4" }));
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_lever -4" }));
 
             // the connection lost and back in the middle of it: the same reload goes on
             audio.Calls.Clear();
@@ -2024,7 +2365,7 @@ namespace WolfArena.Game.Online.Tests
             me.Reload = 0;
             me.GunMag = 7;
             Frame();
-            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt pump -5" }), "its end is heard");
+            Assert.That(OwnHands(), Is.Empty, "its end is in the sound that began it");
 
             // a round's end in the middle of a reload and of a med kit: the next round starts with full hands, unheard
             audio.Calls.Clear();
@@ -2037,7 +2378,60 @@ namespace WolfArena.Game.Online.Tests
             me.GunMag = 7;
             Frame();
             Frame();
-            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_shell -4" }), "reset_for_round is no reload done");
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_lever -4" }), "reset_for_round is no reload done");
+        }
+
+        [Test]
+        public void TheOwnReloadsSoundStopsWhenItIsGivenUp()
+        {
+            Audio sounds = Audio.CreateForTests();
+            try
+            {
+                Services.Register<IAudio>(sounds);
+                DuoFighting();
+                me.GunMag = 3;
+                Frame();
+                Assert.That(fighters.ReloadSoundPlaying, Is.False);
+                me.Reload = 900;
+                Frame();
+                Assert.That(fighters.ReloadSoundPlaying, Is.True);
+                me.Reload = 0;
+                me.Hand = (byte)MatchKit.Side;
+                me.SideMag = 12;
+                Frame();
+                Assert.That(fighters.ReloadSoundPlaying, Is.False, "a switch");
+                me.Hand = (byte)MatchKit.Gun;
+                Frame();
+                me.Reload = 900;
+                Frame();
+                Assert.That(fighters.ReloadSoundPlaying, Is.True);
+                me.Reload = 0;
+                me.Flags = MeFlags.OnFloor;
+                Frame();
+                Assert.That(fighters.ReloadSoundPlaying, Is.False, "out");
+                me.Flags = MeFlags.Alive | MeFlags.OnFloor;
+                Frame();
+                me.Reload = 900;
+                Frame();
+                me.Reload = 0;
+                me.GunMag = 30;
+                Frame();
+                Assert.That(fighters.ReloadSoundPlaying, Is.False, "done with rounds left in the gun: over before its bolt");
+                me.GunMag = 0;
+                Frame();
+                me.Reload = 900;
+                Frame();
+                me.Reload = 0;
+                me.GunMag = 30;
+                Frame();
+                Assert.That(fighters.ReloadSoundPlaying, Is.True, "done with an empty one: it is heard to its end");
+            }
+            finally
+            {
+                sounds.Shutdown();
+                UnityEngine.Object.DestroyImmediate(sounds.gameObject);
+                Services.Register<IAudio>(audio);
+            }
         }
 
         [Test]
@@ -2108,7 +2502,7 @@ namespace WolfArena.Game.Online.Tests
             Frame();
             me.Reload = 900;
             Frame();
-            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_shell -4" }));
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_lever -4" }));
 
             // the line lost and back while the room went on: that reload is long done
             audio.Calls.Clear();
@@ -2118,7 +2512,7 @@ namespace WolfArena.Game.Online.Tests
             me.Reload = 0;
             me.GunMag = 7;
             Frame();
-            Assert.That(OwnHands(), Is.Empty, "_on_reload_done was seconds ago: no pump now");
+            Assert.That(OwnHands(), Is.Empty, "done seconds ago: nothing now");
 
             // and one that began meanwhile (an empty magazine): under way already
             BackOnANewSocket();
@@ -2129,7 +2523,7 @@ namespace WolfArena.Game.Online.Tests
             me.Reload = 0;
             me.GunMag = 7;
             Frame();
-            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt pump -5" }), "its end is heard");
+            Assert.That(OwnHands(), Is.Empty, "its end is in the sound that began it");
 
             // a med kit that ended meanwhile
             me.Hp = MatchQuant.Hp10(80);
@@ -2206,7 +2600,7 @@ namespace WolfArena.Game.Online.Tests
             Frame();
             me.Reload = 900;
             Frame();
-            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_mag -4" }));
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_ar -4" }));
             // the round's last YOUR STATE (still reloading) and the next ROUND, read in one frame
             for (int i = 0; i < SnapsAFrame; i++)
                 Snap();
@@ -2373,7 +2767,7 @@ namespace WolfArena.Game.Online.Tests
             public float LastAimPitch;
             public Vector3 LastAimDir;
             public float LastSwapSeconds = -1f;
-            public float LastReload = -1f;
+            public float LastReload = -1f, LastReloadOver = 1f;
             /// The bones where a test puts them (BonePosition; any other one metre over the model, as CharacterModel's
             /// fallback) and the head's up (HeadUp).
             public readonly Dictionary<string, Vector3> Bones = new Dictionary<string, Vector3>();
@@ -2428,12 +2822,19 @@ namespace WolfArena.Game.Online.Tests
             public void OnPunch() => Say("OnPunch");
             public void OnJump() => Say("OnJump");
 
+            public void PlayReload(float seconds, float over)
+            {
+                PlayReload(seconds);
+                LastReloadOver = over;
+            }
+
             public void PlayReload(float seconds)
             {
                 LastReload = seconds;
                 Say("PlayReload");
             }
 
+            public void StopReload() => Say("StopReload");
             public void PlayHeal(bool on) => Say(on ? "PlayHeal 1" : "PlayHeal 0");
 
             public void PlaySwap(string modelName, float seconds)
@@ -2454,6 +2855,20 @@ namespace WolfArena.Game.Online.Tests
             public Vector3 MuzzlePosition() => Muzzle;
             public bool ArmsUp() => false;
             public void PlaceGun() { }
+
+            /// An emote is taken while a test lets him stand for it.
+            public bool Stands = true;
+            public int Emote { get; private set; } = -1;
+
+            public bool PlayEmote(int emote)
+            {
+                if (Stands)
+                    Emote = emote;
+                return Stands;
+            }
+
+            public void EndEmote() => Emote = -1;
+
             public Vector3 BonePosition(string role) =>
                 Bones.TryGetValue(role, out Vector3 at) ? at : Root.transform.position + Vector3.up;
         }

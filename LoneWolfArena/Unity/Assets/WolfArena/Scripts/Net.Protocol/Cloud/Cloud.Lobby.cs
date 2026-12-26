@@ -472,8 +472,7 @@ namespace WolfArena.Net.Protocol
                         InviteUnanswered = false;
                         InviteAnswered?.Invoke(false, whoOut);
                     }
-                    else if (!Grp.IsEmpty() && Grp.Get("invited") is GDict asked && asked.Has(from)
-                             && Tagged(d, new GDict { { "mac", Grp.Get("mac") }, { "room", Grp.Get("gid") } }, "dec", from))
+                    else if (!Grp.IsEmpty() && Grp.Get("invited") is GDict asked && asked.Has(from) && GroupInviteDeclined(d, from))
                     {
                         asked.Erase(from);           // a group invite declined (or busy there)
                         GroupChanged?.Invoke();

@@ -158,17 +158,20 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(b.C.JoinGroupCode("1234567899"), Is.EqualTo(""), "a minute later: tries again");
         }
 
+        /// (Not as in the Godot game, where such a join asks every CODE_ASK_S and ends after CODE_WAIT_MS: the leader may be in another
+        /// app, Rooms/GroupAway.cs.)
         [Test]
-        public void ACodeNobodyHolds_NoGroupAfterTheWait_AndTheAsksEveryCodeAskS()
+        public void ACodeNobodyHolds_NoGroupAfterTheWait_AndTheAsksEveryTwoSeconds()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
             string code = CodeOf(r, a);
             string other = code.Substring(0, 2) + (code.Substring(2, 1) == "9" ? "0" : "9") + code.Substring(3);   // A's bucket, not A's code
             Assert.That(b.C.JoinGroupCode(other), Is.EqualTo(""));
-            r.Run(Cloud.CODE_WAIT_MS / 1000.0 - 0.5);
-            Assert.That(b.C.CodeState, Is.EqualTo("asking"), "still asking before CODE_WAIT_MS");
+            r.Run(7.5);
             int asks = a.HeardOn(Cloud.CodeTopic(code)).Count;
-            Assert.That(asks, Is.InRange(5, 6), "an ask every CODE_ASK_S (1.5 s) for 7.5 s");
+            Assert.That(asks, Is.EqualTo(4), "an ask at once, then every 2 s, for 7.5 s");
+            r.Run(GroupAway.WAIT_MS / 1000.0 - 8.0, 0.05);
+            Assert.That(b.C.CodeState, Is.EqualTo("asking"), "still asking before GroupAway.WAIT_MS");
             Assert.That(b.HeardOn(R + "/u/" + b.Id).Find(d => GV.Str(d.Get("t", "")).StartsWith("g", StringComparison.Ordinal)), Is.Null,
                 "A stays silent: the tag is not its code's");
             r.Run(1.0);
@@ -303,21 +306,21 @@ namespace WolfArena.Net.Protocol.Tests.Social
             a.C.SetCodeJoin(true);
             a.C.CodeKicked[b.Id] = true;
             Assert.That(b.C.JoinGroupCode(code), Is.EqualTo(""));
-            r.Run(Cloud.CODE_WAIT_MS / 1000.0 + 0.5);
+            r.Run(GroupAway.WAIT_MS / 1000.0 + 0.5, 0.1);
             Assert.That(b.C.CodeState, Is.EqualTo("none"), "a REMOVEd player's asks are never answered");
 
             a.C.CodeKicked.Clear();
             a.Game.Block(b.Id, "JOINB");
             b.C.CodeTries.Clear();
             Assert.That(b.C.JoinGroupCode(code), Is.EqualTo(""));
-            r.Run(Cloud.CODE_WAIT_MS / 1000.0 + 0.5);
+            r.Run(GroupAway.WAIT_MS / 1000.0 + 0.5, 0.1);
             Assert.That(b.C.CodeState, Is.EqualTo("none"), "nor a blocked one's");
 
             a.Game.Unblock(b.Id);
             a.Game.Settings["challenges_from"] = GameState.CHALLENGES_NOBODY;
             b.C.CodeTries.Clear();
             Assert.That(b.C.JoinGroupCode(code), Is.EqualTo(""));
-            r.Run(Cloud.CODE_WAIT_MS / 1000.0 + 0.5);
+            r.Run(GroupAway.WAIT_MS / 1000.0 + 0.5, 0.1);
             Assert.That(b.C.CodeState, Is.EqualTo("none"), "nor anyone's with DUEL CHALLENGES FROM: NOBODY");
             Assert.That(a.C.InGroup(), Is.False);
         }
@@ -375,6 +378,81 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(invitedBy, Is.EqualTo("LEADA"));
             b.C.AnswerGroupInvite(true);
             r.Until(() => InGroupOf(b, a) && Members(a) == 2, 0.016, 400);
+        }
+
+        // ---------------------------------------------------------------- new keys when the leader REMOVEs somebody (Unity only)
+
+        /// The group's keys as `p` has them, in hex.
+        static string Keys(MemRelay.Phone p) => GStr.HexEncode((byte[])p.C.Grp["aes"]) + " " + GStr.HexEncode((byte[])p.C.Grp["mac"]);
+
+        [Test]
+        public void AfterARemove_TheGroupHasNewKeys_AndTheOthersStay()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
+            MemRelay.Phone c = r.Add("C", 3, "THIRDC");
+            r.Online();
+            string code = CodeOf(r, a);
+            a.C.SetCodeJoin(true);
+            Assert.That((b.C.JoinGroupCode(code), c.C.JoinGroupCode(code)), Is.EqualTo(("", "")));
+            r.Until(() => Members(a) == 3 && Members(b) == 3 && Members(c) == 3, 0.016, 400);
+            string before = Keys(a);
+            Assert.That((Keys(b), Keys(c)), Is.EqualTo((before, before)));
+
+            a.C.KickFromGroup(c.Id);
+            r.Until(() => c.C.Group.IsEmpty() && Members(b) == 2, 0.016, 200);
+            Assert.That(Keys(a), Is.Not.EqualTo(before));
+            Assert.That(Keys(b), Is.EqualTo(Keys(a)));
+            r.Run((Cloud.GROUP_SLOW_TIMEOUT_MS + 5000) / 1000.0, 0.05);
+            Assert.That(InGroupOf(b, a) && Members(a) == 2, Is.True, "the group goes on");
+            a.C.SetGroupMode("lonewolf", 4);
+            r.Until(() => GV.Int(b.C.Group["size"]) == 4, 0.016, 200);
+            string now = Keys(a);
+            b.C.LeaveGroup();
+            r.Until(() => Members(a) <= 1, 0.016, 200);
+            Assert.That(a.C.Group.IsEmpty() || Keys(a) == now, Is.True, "EXIT GROUP puts nobody out");
+        }
+
+        /// A leads B (by its code), C has A's GROUP INVITE on the screen, and A REMOVEs B.
+        static (MemRelay r, MemRelay.Phone a, MemRelay.Phone c) InviteOutDuringARemove()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
+            MemRelay.Phone c = r.Add("C", 3, "THIRDC");
+            r.Online();
+            string code = CodeOf(r, a);
+            a.C.SetCodeJoin(true);
+            Assert.That(b.C.JoinGroupCode(code), Is.EqualTo(""));
+            r.Until(() => InGroupOf(b, a) && Members(a) == 2, 0.016, 400);
+            a.Game.AddFriend(c.Id, "THIRDC");
+            c.Game.AddFriend(a.Id, "LEADA");
+            r.Until(() => a.C.Peers.Has(c.Id) && c.C.Peers.Has(a.Id), 0.05, 600);
+            string invitedBy = "";
+            c.C.GroupInvited += who => invitedBy = who;
+            Assert.That(a.C.GroupInvite(c.Id), Is.True);
+            r.Until(() => invitedBy != "", 0.016, 200);
+            string before = Keys(a);
+            a.C.KickFromGroup(b.Id);
+            Assert.That(Keys(a), Is.Not.EqualTo(before));
+            r.Until(() => b.C.Group.IsEmpty(), 0.016, 200);
+            Assert.That(a.C.Group.IsEmpty(), Is.False, "the invite is still out");
+            return (r, a, c);
+        }
+
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
+        public void AnInviteFromBeforeARemove_StillLetsTheFriendIn()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone c) = InviteOutDuringARemove();
+            c.C.AnswerGroupInvite(true);
+            r.Until(() => InGroupOf(c, a) && Members(a) == 2, 0.016, 400);
+            Assert.That(Keys(c), Is.EqualTo(Keys(a)));
+        }
+
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
+        public void AnInviteFromBeforeARemove_DeclinedFreesItsPlaceAtOnce()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone c) = InviteOutDuringARemove();
+            c.C.AnswerGroupInvite(false);
+            r.Until(() => a.C.Group.IsEmpty(), 0.016, 60);
+            Assert.That(c.C.Group.IsEmpty(), Is.True);
         }
 
         // ---------------------------------------------------------------- an outfit changed in the group (Unity only)
@@ -751,7 +829,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Cloud lost = s.Peer();
             Assert.That(lost.JoinGroupCode("4200000001"), Is.EqualTo(""), "a wrong code still asks");
             Assert.That(host.OnCodeAsk(lost.CodeAskMsg()).IsEmpty(), Is.True, "another code's ask is not answered");
-            lost.Cjoin["t"] = s.Now - Cloud.CODE_WAIT_MS - 10;
+            lost.Cjoin["t"] = s.Now - GroupAway.WAIT_MS - 10;       // (not as in the Godot game: Rooms/GroupAway.cs)
             lost.TickCode(0.0, s.Now);
             Assert.That(lost.CodeState, Is.EqualTo("none"), "a wrong code: NO GROUP WITH THIS CODE");
             // Full: four in the group (members and places waiting) answer "gno".

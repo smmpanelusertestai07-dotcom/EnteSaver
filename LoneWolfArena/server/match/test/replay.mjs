@@ -1,5 +1,5 @@
-// Replays the Godot movement goldens with the room's motion.js (test/motion.test.mjs and the
-// tools that look into a run).
+// Replays the movement goldens (the Godot game's, and the phone's own for its later maps) with the
+// room's motion.js (test/motion.test.mjs and the tools that look into a run).
 import { readFileSync } from 'node:fs';
 import { World } from '../src/core/world.js';
 import {
@@ -8,7 +8,7 @@ import {
 import { FIGHTER } from '../src/core/gen/weapons.js';
 import MAP from '../src/core/gen/map_cargo.js';
 
-export const N = fighterNumbers(FIGHTER);
+export const N = fighterNumbers({ ...FIGHTER, WALK_DEFLECT: 0.45, ...loadGolden('motion_vectors.json').constants })   // the speeds of the day they were recorded;
 
 export function loadGolden(name) {
   return JSON.parse(readFileSync(new URL(`./goldens/${name}`, import.meta.url), 'utf8'));
@@ -22,8 +22,9 @@ export function stageWorld(golden) {
   return new World({ boxes, barriers: [], map_rect: [-100, -100, 200, 200] }, 1);
 }
 
-export function mapWorld() {
-  return new World(MAP, 1);
+/** A map's list as a world (the first arena's when none is named), its barriers down. */
+export function mapWorld(map = MAP) {
+  return new World(map, 1);
 }
 
 /**
@@ -31,6 +32,7 @@ export function mapWorld() {
  * tick's inputs and the step. Returns the rows the room computes, as the golden's columns.
  */
 export function replay(world, golden, run) {
+  const n = golden.constants ? fighterNumbers({ ...FIGHTER, WALK_DEFLECT: 0.45, ...golden.constants }) : N;     // (at the speeds it was recorded with)
   const cols = golden.row_columns;
   const at = (row, name) => row[cols.indexOf(name)];
   const mover = new Mover(world);
@@ -51,7 +53,7 @@ export function replay(world, golden, run) {
   m.yaw = run.yaw;
   m.peakY = b.y;
   m.wasAir = !b.floor;
-  stepMove(mover, m, N);              // the idle tick between "first" and tick 0
+  stepMove(mover, m, n);              // the idle tick between "first" and tick 0
   const out = [];
   for (let t = 0; t < run.ticks.length; t++) {
     for (const e of run.inputs) {
@@ -60,13 +62,13 @@ export function replay(world, golden, run) {
         case 'move': m.moveX = e[2]; m.moveY = e[3]; break;
         case 'sprint': setSprint(m, e[2] !== 0); break;
         case 'jump': doJump(m); break;
-        case 'crouch': toggleCrouch(mover, m, N); break;
-        case 'prone': toggleProne(mover, m, N); break;
+        case 'crouch': toggleCrouch(mover, m, n); break;
+        case 'prone': toggleProne(mover, m, n); break;
         case 'yaw': m.yaw = e[2]; break;
         default: throw new Error(`unknown input ${e[1]}`);
       }
     }
-    stepMove(mover, m, N);
+    stepMove(mover, m, n);
     const row = { x: b.x, y: b.y, z: b.z, vx: b.vx, vy: b.vy, vz: b.vz, floor: b.floor ? 1 : 0,
       fnx: b.floor ? b.fnx : 0, fny: b.floor ? b.fny : 0, fnz: b.floor ? b.fnz : 0,
       stance: m.stance, sprint: m.sprinting ? 1 : 0 };

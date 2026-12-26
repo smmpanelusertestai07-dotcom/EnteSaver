@@ -82,6 +82,7 @@ namespace WolfArena.App.Tests
         [SetUp]
         public void AMatchOnTheTestsSockets()
         {
+            FileJobs.AtOnce = true;             // (the seat's time in the file when Touch comes back: its store has no lock)
             Services.Reset();
             OnlineEnd.MatchNotice = new List<object>();
             game = new GameState(new NetarenaHooksTests.MemoryStore(), new NetarenaHooksTests.StillClock(), null, new NetarenaHooksTests.LinesLog());
@@ -119,6 +120,8 @@ namespace WolfArena.App.Tests
         [TearDown]
         public void NothingLeft()
         {
+            FileJobs.Wait();
+            FileJobs.AtOnce = false;
             NetarenaHooks.NewHud = null;
             OnlineEnd.MatchNotice = new List<object>();
             if (matchGo != null)
@@ -758,6 +761,54 @@ namespace WolfArena.App.Tests
         }
 
         [Test]
+        public void ARoomClosedWhileThisPhoneWasAwayIsAnEndAndNoDefeat()
+        {
+            NetarenaHooksTests.MemoryStore files = SeatFiles();
+            ScriptedPeer first = InRoundOnesFight();
+            Close(first, Kick(MatchKick.Idle));
+            Frame();
+            Assert.That(match.Rejoining, Is.True);
+            ScriptedPeer back = net.Last;
+            back.Open();
+            Frame();
+            Close(back, Kick(MatchKick.RoomClosed));
+            Frame();
+            Frame();
+            Assert.That(end.Kind, Is.EqualTo(OnlineEndKind.EndedAway));
+            Assert.That(hud.Words, Has.Member("ShowCenter THE MATCH ENDED|WHILE YOU WERE AWAY"));
+            Assert.That(hud.Words, Has.No.Member("ShowCenter CONNECTION LOST|THE MATCH COUNTS AS LEFT"));
+            Assert.That(History().Count, Is.EqualTo(1));
+            Assert.That(((GDict)History()[0]).Get("result"), Is.EqualTo("ended"), "no win, no loss: this phone was not told who won");
+            Assert.That(Notice(), Is.EqualTo("THE MATCH ENDED / " + OnlineEnd.ENDED_AWAY_NOTICE));
+            Assert.That(files.Exists(MatchResume.PATH), Is.False, "the seat's file goes with the record");
+            Run(2700);
+            Assert.That(end.WentBack, Is.True);
+            Assert.That(History().Count, Is.EqualTo(1), "once");
+        }
+
+        [Test]
+        public void APickMadeWhileTheLineWasDownGoesWithTheWayBackOnce()
+        {
+            Seat();
+            Frame();
+            ScriptedPeer first = net.Last;
+            Join(first, MatchPhase.Lobby, 0, 0, 0);
+            Round(first, MatchPhase.Prep, 1, 0, 1200);
+            Frame();
+            Close(first, 1006);
+            Frame();
+            Assert.That(arena.SendPick("smg"), Is.False, "the line is down");
+            ScriptedPeer back = net.Last;
+            Join(back, MatchPhase.Prep, 1, 0, 1200);
+            List<byte[]> Picks() => back.Out.FindAll(b => b[0] == ClientMsg.Pick);
+            Assert.That(Picks().Count, Is.EqualTo(1), "back in the same PREP: it goes");
+            Assert.That(Picks()[0][1], Is.EqualTo((byte)OnlineGuns.IndexOf("smg")));
+            Round(back, MatchPhase.Prep, 1, 0, 1200);
+            Run(500);
+            Assert.That(Picks().Count, Is.EqualTo(1), "once");
+        }
+
+        [Test]
         public void KickBadVersionSaysUpdateNeededAndRecordsNothing()
         {
             Seat();
@@ -904,6 +955,60 @@ namespace WolfArena.App.Tests
             Assert.That(History().Count, Is.EqualTo(0));
             Run(2700);
             Assert.That(end.WentBack, Is.True);
+        }
+
+        [Test]
+        public void WhoLeavesAMatchWithAMateInItLeavesHisTeamToPlayOn()
+        {
+            Seat();
+            Frame();
+            ScriptedPeer p = net.Last;
+            Assert.That(NetarenaHooks.Mates(arena.View), Is.False, "nobody is there yet");
+            Join(p, MatchPhase.Lobby, 0, 0, 0);
+            Assert.That(NetarenaHooks.Mates(arena.View), Is.True);
+            Say(p, m =>
+            {
+                m.Type = RoomMsg.Roster;
+                for (int i = 0; i < 4; i++)
+                    m.Roster.Players[m.Roster.Count++] = new MatchRosterPlayer
+                    {
+                        Slot = (byte)i, Team = (byte)(i / 2), Flags = i == 1 ? RosterFlags.Left : RosterFlags.Connected, Name = "P" + i, Outfit = "default",
+                    };
+            });
+            Frame();
+            Assert.That(NetarenaHooks.Mates(arena.View), Is.False, "the mate has left: the match ends with him");
+        }
+
+        [TestCase(true, "THE CUP DECIDES THIS MATCH", "THE CUP DECIDES THIS MATCH. LOOK AT YOUR CUP.")]
+        [TestCase(false, "THE MATCH DID NOT START", "ORANGE TEAM left before the match began.")]
+        public void AnEarlyEndOfACupsMatchAndOfAPaidRoomsNeverSaysThatNothingWasCounted(bool cup, string sub, string said)
+        {
+            Seat();
+            end.Stake = () => cup ? MatchStake.Cup : MatchStake.Entry;
+            Frame();
+            ScriptedPeer p = net.Last;
+            Join(p, MatchPhase.Lobby, 0, 0, 0);
+            Assert.That(NetarenaHooks.Begun(arena.View), Is.False, "the room waits for its players");
+            Round(p, MatchPhase.Prep, 1, 0, 600);
+            Frame();
+            Assert.That(NetarenaHooks.Begun(arena.View), Is.True, "from the first preparation on the room counts it");
+            Say(p, m =>
+            {
+                m.Type = RoomMsg.Result;
+                m.Result.Winner = 0;
+                m.Result.Reason = (byte)ResultReason.OtherSideLeft;
+                m.Result.Tick = 300;
+            });
+            Frame();
+            Assert.That(end.Kind, Is.EqualTo(OnlineEndKind.OtherLeft));
+            Assert.That(hud.Words, Has.Member("ShowCenter OPPONENT LEFT|" + sub));
+            Assert.That(Notice(), Is.EqualTo("OPPONENT LEFT / " + said));
+            foreach (string text in new[] { OnlineEnd.NOT_STARTED_NOTICE, "The connection was lost before the match began. Nothing was counted." })
+            {
+                Assert.That(OnlineEnd.Settled(text, MatchStake.Cup), Is.EqualTo(OnlineEnd.CUP_NOTICE));
+                Assert.That(OnlineEnd.Settled(text, MatchStake.Entry), Is.EqualTo(text.Replace(" Nothing was counted.", "")));
+                Assert.That(OnlineEnd.Settled(text, MatchStake.None), Is.EqualTo(text));
+            }
         }
 
         [Test]
@@ -1058,15 +1163,18 @@ namespace WolfArena.App.Tests
             Assert.That(done, Is.EqualTo(1), "once");
         }
 
-        [Test]
-        public void NoSeatTellsDoneAtOnce()
+        [TestCase("nobody", "NO MATCH FOUND", QuickSearch.NOBODY_TEXT)]
+        [TestCase("banned", "NO MATCH FOUND", Searches.BANNED_FOR_GOOD)]
+        [TestCase("version", ServerApi.UPDATE_TITLE, ServerApi.UPDATE_TEXT)]
+        public void NoSeatTellsDoneAtOnceAndSaysWhy(string err, string title, string text)
         {
-            replies[0](new ServerReply { Ok = false, Err = "banned" });
+            replies[0](new ServerReply { Ok = false, Err = err });
             Frame();
             Assert.That(match.State, Is.EqualTo(OnlineMatchState.Failed));
             Assert.That(end.Kind, Is.EqualTo(OnlineEndKind.NoSeat));
             Assert.That(done, Is.EqualTo(1));
-            Assert.That(hud.Words, Is.Empty);
+            Assert.That(hud.Words, Is.EqualTo(new[] { "ShowCenter " + title + "|THE MATCH DID NOT START" }));
+            Assert.That(OnlineEnd.MatchNotice, Is.EqualTo(new List<object> { title, text }), "the lobby says why");
             Assert.That(History().Count, Is.EqualTo(0));
         }
 
@@ -1162,7 +1270,7 @@ namespace WolfArena.App.Tests
         }
 
         /// The match's sockets: each one the match makes is a ScriptedPeer (Last: the newest); RefuseNew: closed as made.
-        sealed class ScriptedNet : INetFactory
+        internal sealed class ScriptedNet : INetFactory
         {
             public readonly List<ScriptedPeer> Peers = new List<ScriptedPeer>();
             public bool RefuseNew;
@@ -1182,7 +1290,7 @@ namespace WolfArena.App.Tests
 
         /// One socket, the room's side in the test's hands: Open, Say (a room message, encoded), Gone (the room closes it
         /// with a code); what the phone sent (Out) and whether it closed it (ClosedHere).
-        sealed class ScriptedPeer : IWebSocketPeer
+        internal sealed class ScriptedPeer : IWebSocketPeer
         {
             readonly Queue<byte[]> inbox = new Queue<byte[]>();
             public readonly List<byte[]> Out = new List<byte[]>();

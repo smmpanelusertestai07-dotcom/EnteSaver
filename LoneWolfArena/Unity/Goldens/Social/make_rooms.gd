@@ -18,7 +18,7 @@ extends SceneTree
 ## The game's scripts are loaded by path once the autoloads exist: a script run with -s is compiled before
 ## them, so it never names the game's classes itself.
 
-const MAIN := "25416e0"
+const MAIN := "ead26469"
 const ID_A := "0123456789abcdef0123456789abcdef"
 const ID_B := "fedcba9876543210fedcba9876543210"
 ## A stand-in for a public key where only its text matters (never loaded): an asker's id is its SHA-256.
@@ -181,9 +181,9 @@ func _helpers() -> void:
 			["rin", "123456", ID_B, "0a1b2c3d", false, SEC, 0, 9007199254740993]]:
 		_case("room_answer_text", p, Cl.room_answer_text(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]))
 	_note("same_numbers(d) and answer_other_numbers(d): a handshake's or an answer's gun numbers, d off the wire")
-	for d: Variant in _wire([{}, {"wv": 2}, {"wv": 3}, {"wv": "2"}, {"wv": 2.5}, {"wv": null}, {"wv": true}, {"wv": -2},
-			{"wv": 0}, {"t": "rin"}, {"t": "rin", "wv": 2}, {"t": "rin", "wv": 3}, {"t": "rno"}, {"t": "rno", "wv": 2},
-			{"t": "rno", "wv": 3}, {"t": "rno", "full": true, "wv": 1}, {"t": "rwait", "wv": 2}, {"t": "rend", "wv": "x"}]):
+	for d: Variant in _wire([{}, {"wv": 3}, {"wv": 4}, {"wv": "4"}, {"wv": 4.5}, {"wv": null}, {"wv": true}, {"wv": -4},
+			{"wv": 0}, {"t": "rin"}, {"t": "rin", "wv": 3}, {"t": "rin", "wv": 4}, {"t": "rno"}, {"t": "rno", "wv": 3},
+			{"t": "rno", "wv": 4}, {"t": "rno", "full": true, "wv": 1}, {"t": "rwait", "wv": 4}, {"t": "rend", "wv": "x"}]):
 		_case("same_numbers", [d], Cl.same_numbers(d))
 		_case("answer_other_numbers", [d], Cl.answer_other_numbers(d))
 	_note("answer_wv(msg, says_wv): a host's answer with its gun numbers when its asker said its own")
@@ -235,7 +235,7 @@ func _answers() -> void:
 	c0.free()
 	var host := {"id": ID_A, "code": "123456", "pin": "4321", "rules": {}, "kicked": [], "guest": {}}
 	var ask := {"t": "ask", "from": b_id, "name": "SWIFTWOLF42", "bundle": "default", "pk": PK_TEXT, "mac": right, "rv": 1,
-		"an": "0a1b2c3d4e5f6071", "hv": 1, "wv": 2}
+		"an": "0a1b2c3d4e5f6071", "hv": 1, "wv": 4}
 	var cases: Array = [
 		[host, ask],
 		[host, _with(ask, {"mac": wrong})],

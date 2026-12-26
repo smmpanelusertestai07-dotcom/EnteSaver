@@ -139,6 +139,11 @@ namespace WolfArena.Net.Protocol
             }
         }
 
+        /// [Unity only] While DELETE MY DATA waits for the relay every challenge and friend request is turned away. For this run
+        /// alone: the player's settings stay as they are.
+        bool turnsAway;
+        public void TurnAway(bool on) => turnsAway = on;
+
         /// DUEL CHALLENGES FROM (setting challenges_from): may this challenge (`d`, from `from`) be shown?
         /// Everyone, friends only or nobody; the rest are declined at once (the challenger reads
         /// DECLINED), so a player who wants quiet is never interrupted. Every challenge must prove its
@@ -150,7 +155,7 @@ namespace WolfArena.Net.Protocol
         {
             if (!InviteProven(d, from))
                 return false;        // whoever may challenge: only a challenge that proves its sender
-            if (game == null)
+            if (game == null || turnsAway)
                 return false;
             long whoMay = GV.Int(game.Settings.Get("challenges_from", GameState.CHALLENGES_EVERYONE));
             if (whoMay == GameState.CHALLENGES_EVERYONE)
@@ -192,6 +197,10 @@ namespace WolfArena.Net.Protocol
 
         public string WaitingFor() => GV.Str(Outgoing.Get("name", ""));
 
+        /// Whether the player WaitingFor names has said yes: his match with this phone is being made, and the challenge stays this
+        /// phone's one challenge until it begins (HoldChallenge). Not in the Godot game, whose match was there with the answer.
+        public bool ChallengeAccepted() => GV.Truthy(Outgoing.Get("took"));
+
         /// The id of the player this phone's challenge or team invite waits for ("" when none).
         public string WaitingForId() => GV.Str(Outgoing.Get("id", ""));
 
@@ -229,6 +238,12 @@ namespace WolfArena.Net.Protocol
                     LeaveGroup();              // (the group's leader blocked: this phone leaves it)
                 else if (IsGroupLeader())
                     KickFromGroup(id);
+            }
+            else if (!Group.IsEmpty() && IsGroupLeader() && GrpTable("pks").Has(id))
+            {
+                GrpTable("invited").Erase(id);
+                NewGroupKeys(id);              // [C#: let in once and not in the list, gone again or on the way in: Cloud.RoomCrypto.cs]
+                GroupChanged?.Invoke();
             }
         }
 
@@ -324,6 +339,7 @@ namespace WolfArena.Net.Protocol
             HiNew.Clear();
             Directory.Clear();
             DirWants.Clear();
+            ForgetAsk();
             RoomsWants.Clear();
             NetRooms.Hub().Reset();
             RoomAgain = new GDict();           // (no room to come back to: room_resume)

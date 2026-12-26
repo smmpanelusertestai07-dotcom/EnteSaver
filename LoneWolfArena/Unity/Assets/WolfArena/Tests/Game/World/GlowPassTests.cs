@@ -427,8 +427,8 @@ namespace WolfArena.Game.Tests.World
             Assert.That(shader.keywordSpace.keywordNames.Where(k => k.IndexOf("STEREO", StringComparison.Ordinal) < 0), Is.Empty,
                 "no variants: nothing a build could leave out");
             ShaderData.Subshader sub = ShaderUtil.GetShaderData(shader).GetSubshader(0);
-            Assert.That(Enumerable.Range(0, sub.PassCount).Select(i => sub.GetPass(i).Name), Is.EqualTo(new[] { "Filter", "Down", "Up", "Finish" }));
-            Assert.That(new[] { GlowPass.FILTER, GlowPass.DOWN, GlowPass.UP, GlowPass.FINISH }, Is.EqualTo(new[] { 0, 1, 2, 3 }));
+            Assert.That(Enumerable.Range(0, sub.PassCount).Select(i => sub.GetPass(i).Name), Is.EqualTo(new[] { "Filter", "Down", "Up", "Finish", "FinishLong" }));
+            Assert.That(new[] { GlowPass.FILTER, GlowPass.DOWN, GlowPass.UP, GlowPass.FINISH, GlowPass.FINISH_LONG }, Is.EqualTo(new[] { 0, 1, 2, 3, 4 }));
             for (int i = 0; i < sub.PassCount; i++)
                 foreach (ShaderCompilerPlatform api in PhoneApis)
                     foreach (ShaderType stage in new[] { ShaderType.Vertex, ShaderType.Fragment })
@@ -441,8 +441,9 @@ namespace WolfArena.Game.Tests.World
         [Test]
         public void EveryShaderOfTheWorld_WritesIntoTheGlowsBuffer()
         {
-            // (UiComposite is the interface's, over the camera's picture; the glow's own reads the buffer)
-            var others = new HashSet<string> { "UiComposite", "Glow" };
+            // (UiComposite is the interface's, over the camera's picture; the glow's own reads the buffer; the gun of the page GUNS and
+            // its ground are drawn into that page's own film, whose camera gets no glow: GlowPass.Wanted)
+            var others = new HashSet<string> { "UiComposite", "Glow", "GunShow", "GunGround" };
             var problems = new List<string>();
             int drawn = 0;
             foreach (string guid in AssetDatabase.FindAssets("t:Shader", new[] { "Assets/WolfArena" }))

@@ -1173,7 +1173,7 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
         {
             Asked();
             // (its first room message, on the connection before the host's player answers)
-            ((FakeTcp)guest.Tcp).Write(Lan.Frame(guest.Cloud.RoomPacket(new GDict { ["k"] = "join", ["wv"] = 2L })));
+            ((FakeTcp)guest.Tcp).Write(Lan.Frame(guest.Cloud.RoomPacket(new GDict { ["k"] = "join", ["wv"] = 4L })));
             Frame(host);
             Assert.That(host.Asking.Rx, Is.Not.Empty, "it waits with the ask");
             Assert.That(hostStarted, Is.Empty);

@@ -47,10 +47,11 @@ namespace WolfArena.Game
     public sealed partial class Player : FighterBase, IPlayerControls, IFighterView, IKitView, IHudPlayerView
     {
         // player.gd LOOK: the full look rate in degrees per screen height of drag at sensitivity 0, what each 100 of
-        // sensitivity adds, and pitch's share of the yaw's rate; game.gd's defaults of sens_general and sens_fire.
+        // sensitivity adds, and pitch's share of the yaw's rate (the eye button's and an even stroke's: a drag turns by
+        // LookTurn's tables); game.gd's defaults of sens_general and sens_fire.
         public const double LOOK_YAW = 136.0;
         public const double LOOK_PER_100 = 0.5;
-        public const double LOOK_PITCH = 0.72;
+        public const double LOOK_PITCH = LookTurn.EVEN_PITCH;
         public const double SENS_GENERAL_DEFAULT = 65.0;
         public const double SENS_FIRE_DEFAULT = 100.0;
         public const float MOVE_FACE_MIN = 0.12f;      // stick deflection from which the body counts as moving (the HUD's dead zone)
@@ -69,15 +70,6 @@ namespace WolfArena.Game
         public const double HEAD_FOLLOW = 0.9;         // rad the held body's head turns at most toward the camera's look
         public const float HEAD_LIFT = (float)FighterRules.HEAD_LIFT;     // fighter.gd: the head hit zone's centre this far along head_up() over the head bone
 
-        // LOOK.curve: "the rate as a share of the full one at each distance (screen heights) of the finger from where it
-        // went down, straight lines between: a slow first stretch (fine aim, and a thumb settling on FIRE does not shake
-        // the view), the full rate from there, and faster and faster past a third of the screen (a long swipe turns right
-        // round)". [distance, rate]
-        static readonly double[,] LookCurve =
-        {
-            { 0.0, 0.26 }, { 0.0833, 0.26 }, { 0.0833, 1.0 }, { 0.347, 1.0 }, { 0.521, 1.8 }, { 0.729, 2.32 },
-        };
-
         const double DegToRad = Math.PI / 180.0;
 
         // The capsule's colour until the character model: map_builder.gd's DEEP_BLUE.
@@ -88,12 +80,15 @@ namespace WolfArena.Game
         bool firing;                   // player.gd firing
         double shotWait = -1.0;        // _shot_wait: s since the press while the first shot waits (-1: none waits)
         bool scopeHold;                // _scope_hold: a sniper's FIRE held through the scope (hold_fire_scope)
+        ScopeStay stay;                // the scope after a shot through it
+        bool scopeByFire, sprintAsked; // FIRE held it open (then it does not come back); SetSprint's last word
         bool crosshairOnTarget;        // crosshair_on_target: the crosshair's line meets a fighter (the red crosshair)
+        bool scopeRed;                 // ... and a sniper's bullet, which gets no help, hits him there (the sign in the scope)
+        EarlyJump earlyJump;           // JUMP pressed in the air, on its way to the floor
         readonly PlayerRecoil recoil = new PlayerRecoil();
         double shakeX, shakeY;          // the last drawn frame's shake (degrees), sideways and up
         bool lookHeld;                 // player.gd _look_held: a look stroke (the look area, not FIRE) is down
-        readonly Vector2[] stroke = new Vector2[2];    // _stroke: the finger from where it went down (screen heights): a
-        readonly bool[] strokePlain = new bool[2];     // look stroke, FIRE's drag; _stroke_plain: that one at the full rate
+        readonly LookStroke[] strokes = new LookStroke[2];     // _stroke: the finger from where it went down: a look stroke, FIRE's drag
         bool freeLook;                 // free_look: the eye button held: the camera turns round, the aim stays
         Vector2 free;                  // _free: the free look's camera yaw / pitch offset (radians)
         bool airLook;                  // _air_look: the look stroke going on is the run's free look
@@ -170,6 +165,7 @@ namespace WolfArena.Game
             {
                 player.Body = player.model.transform;
                 player.model.SetLoadout(CharacterModel.GunModel(GunPick()));
+                FighterFootShade.Add(player.model);
             }
             else
             {
@@ -198,13 +194,16 @@ namespace WolfArena.Game
             firing = false;
             shotWait = -1.0;
             scopeHold = false;
-            crosshairOnTarget = false;
+            crosshairOnTarget = scopeRed = false;
+            earlyJump.Forget();
             recoil.Reset();
             freeLook = false;
             free = Vector2.zero;
             airLook = false;
             freeAir = false;
             lookSprint = false;
+            emoteNext = Emotes.None;
+            emoteLook.Drop();
             lookHeld = false;
             ResetAssist();
             transform.localPosition = GodotSpace.ToUnity(motion.Position);
@@ -213,7 +212,7 @@ namespace WolfArena.Game
             sinceAim = FACE_RUN_DELAY;
             PutAwayItem();
             ShowStance();
-            Rig.Follow(transform.position, CamYTarget(), AimYaw, AimPitch, motion.Stance == MotionStance.Prone, motion.Ads, 0f);
+            Rig.Follow(transform.position, CamYTarget(), AimYaw, AimPitch, motion.Stance, motion.Ads, 0f);
         }
 
         void FixedUpdate()
@@ -254,9 +253,13 @@ namespace WolfArena.Game
                     Think(FighterMotion.Dt);
                 thinkLock = -1.0;
                 CombatTick(FighterMotion.Dt);
+                StayTick(FighterMotion.Dt);
             }
-            // the take-off (a jump from the floor standing calls model.on_jump()), after _think, the weapon and the heal
-            bool takeOff = CharacterLocomotion.TakesOff(motion);
+            else
+                stay.Drop();
+            // the take-off (a jump from the floor standing: its sound, and model.on_jump() below), after _think, the weapon
+            // and the heal
+            bool takeOff = TakeOff();
             motion.ProneGoalYaw = ProneGoalYaw();   // (fighter.gd _turn_prone asks it after _think)
             motion = FighterMotion.Step(motion, world);
             transform.localPosition = GodotSpace.ToUnity(motion.Position);
@@ -268,6 +271,8 @@ namespace WolfArena.Game
             ticked = true;
             TellStanceRefused();                    // stance_refused.emit(STAND): the HUD says NO ROOM
             Landing();                              // fighter.gd: if _was_air and now_floor: _land()
+            if (earlyJump.Goes(motion.OnFloor, FighterMotion.Dt) && motion.Alive)
+                FighterMotion.DoJump(ref motion);   // (JUMP came just before the feet were down: the next tick takes off)
             if (motion.Alive)
                 TurnToAim();
             PlaceHitZones(motion.BodyTurn);
@@ -280,6 +285,7 @@ namespace WolfArena.Game
                 model.Tick(v, motion.Stance, motion.OnFloor, motion.Sprinting, motion.Ads, FighterMotion.Dt);
                 SetModelAim();
             }
+            EmoteTick();
         }
 
         /// <summary>
@@ -349,21 +355,28 @@ namespace WolfArena.Game
                 shakeY = (Pcg32.Global.Randf() - 0.5) * recoil.Shake * 0.6;
             }
             Rig.Scoped = IsScoped();
+            Rig.Sighted = motion.Ads && Sight == "2x";
+            Rig.Middle = EmoteLook.Share(emoteLook, free);
             Rig.PitchAdd = (recoil.Pitch + shakeY + recoil.Punch) * DegToRad;
             Rig.Follow(drawn, CamYTarget(), AimYaw + free.x + (recoil.Yaw + shakeX) * DegToRad, AimPitch + free.y,
-                motion.Stance == MotionStance.Prone, motion.Ads, delta);
+                motion.Stance, motion.Ads, delta);
             // _update_fade: head_position() is the head's hit zone, which Godot's _process puts on the drawn model's
             // bones (fighter.gd _update_hitboxes: the head bone HEAD_LIFT along head_up()); without the character model
-            // the stand-in's zone (FighterBase's, at the tick's place) where the body is drawn. The see-through of the
-            // own body near the camera (GeometryInstance3D.transparency 0.75) is not ported: the game's Compatibility
-            // renderer ignores it (a Forward+ feature), so the Godot game draws the body opaque.
+            // the stand-in's zone (FighterBase's, at the tick's place) where the body is drawn. Close to the camera, or on
+            // the crosshair's line (only a wall at his right shoulder brings him there), pixels of him are left out (Thinning).
             Vector3 head = model != null ? model.BonePosition("head") + model.HeadUp() * HEAD_LIFT
                 : bodyAt + (HeadPosition() - transform.position);
-            bool gone = Rig.UpdateFade(head, motion.Alive);
+            bool covers = motion.Alive && Rig.ShoulderIn && CoversCrosshair(Rig.Own.OnLine > 0f ? 2f * COVER_GAP : COVER_GAP);
+            bool gone = Rig.UpdateFade(head, covers, model);
             if (model != null)
+            {
                 model.SetVisible(!gone);
+                if (!gone)
+                    model.SetThinned(Rig.Own);
+            }
             else if (bodyRenderer.enabled == gone)
                 bodyRenderer.enabled = !gone;
+            ThinOthers();
         }
 
         /// <summary>
@@ -520,6 +533,8 @@ namespace WolfArena.Game
         // AIR_LOOK_RETURN after the run's free look, which ends once it is nearly back).
         void EaseFreeLook(float delta)
         {
+            if (emoteLook.Frame(ref free, AimPitch, ShownFromTheFront(), StickMoves(), delta))
+                return;
             if (airLook)
             {
                 if (motion.Sprinting)
@@ -614,65 +629,18 @@ namespace WolfArena.Game
 
         /// <summary>
         /// player.gd look_deg_per_px() on a view `viewHeight` pixels high: the hip's or the sight's sensitivity (sens_key),
-        /// and through a sight the zoom ("the same speed across the screen").
+        /// and through a sight the zoom ("the same speed across the screen") and the sight's own share (LookTurn.SightShare).
         /// </summary>
         public double LookDegPerPx(float viewHeight)
         {
             double rate = LookDegPerPx(viewHeight, Setting(SensKey(Sight, motion.Ads), SENS_GENERAL_DEFAULT));
             if (motion.Ads)
-                rate *= Math.Tan(Rig.Fov * DegToRad * 0.5) / Math.Tan(PlayerCamera.FOV_HIP * DegToRad * 0.5);
+                rate *= Math.Tan(Rig.Fov * DegToRad * 0.5) / Math.Tan(PlayerCamera.HipFov * DegToRad * 0.5) * LookTurn.SightShare(Sight);
             return rate;
         }
 
-        /// <summary>The number of LOOK.curve's points, and each point's distance (screen heights) and rate.</summary>
-        public static int LookCurvePoints => LookCurve.GetLength(0);
-
-        public static double LookCurveDistance(int i) => LookCurve[i, 0];
-
-        public static double LookCurveRate(int i) => LookCurve[i, 1];
-
-        /// <summary>
-        /// player.gd look_travel(): LOOK.curve summed up from 0 to `d` (screen heights from where the finger went down):
-        /// the drag at the full rate that turns the view as far.
-        /// </summary>
-        public static double LookTravel(double d)
-        {
-            int n = LookCurve.GetLength(0);
-            double sum = 0.0;
-            for (int i = 0; i < n - 1; i++)
-            {
-                double a0 = LookCurve[i, 0], a1 = LookCurve[i, 1];
-                double b0 = LookCurve[i + 1, 0], b1 = LookCurve[i + 1, 1];
-                if (d <= a0)
-                    return sum;
-                if (b0 > a0)
-                {
-                    double x = Math.Min(d, b0);
-                    double atX = a1 + (b1 - a1) * ((x - a0) / (b0 - a0));
-                    sum += (x - a0) * (a1 + atX) * 0.5;
-                }
-            }
-            return sum + Math.Max(d - LookCurve[n - 1, 0], 0.0) * LookCurve[n - 1, 1];
-        }
-
-        /// <summary>
-        /// player.gd _stroke_rate(): the rate (a share of the full one) of a move (screen heights) of stroke `k` (0 the
-        /// look area's, 1 FIRE's drag), which takes the finger from one distance from where it went down to another:
-        /// exact for any size of move; the stroke goes on from there.
-        /// </summary>
-        double StrokeRate(int k, Vector2 move)
-        {
-            if (strokePlain[k])
-                return 1.0;
-            Vector2 from = stroke[k];
-            Vector2 to = from + move;
-            stroke[k] = to;
-            double d0 = from.magnitude;
-            double d1 = to.magnitude;
-            if (Math.Abs(d1 - d0) < 1e-5)
-                return (LookTravel(d0 + 0.001) - LookTravel(Math.Max(d0 - 0.001, 0.0))) / (0.001 + Math.Min(d0, 0.001));
-            return (LookTravel(d1) - LookTravel(d0)) / (d1 - d0);
-        }
+        /// <summary>player.gd look_travel(), the old look's (OnlineControls' stroke still turns by it): LookTurn.TravelOld.</summary>
+        public static double LookTravel(double d) => LookTurn.TravelOld(d);
 
         /// <summary>
         /// add_look's turn without the aim assist (the TRAINING GROUND has no target): `rel` pixels of drag (y down) at
@@ -717,39 +685,77 @@ namespace WolfArena.Game
         }
 
         /// <summary>player.gd set_sprint(): never crouched or prone, aiming, healing or firing.</summary>
-        public void SetSprint(bool on) => FighterMotion.SetSprint(ref motion, on, firing);
+        public void SetSprint(bool on)
+        {
+            if (on && !sprintAsked)
+                EndStay();
+            sprintAsked = on;
+            FighterMotion.SetSprint(ref motion, on, firing);
+        }
+
+        // RUN, a jump, the reload, another gun, a medkit and what else the thumb begins while the scope stays up after a shot: it comes
+        // down at once, and it does not come back.
+        void EndStay()
+        {
+            if (stay.Up)
+                motion.Ads = false;
+            stay.Drop();
+        }
+
+        // The scope after a shot through it (ScopeStay): up a moment, down, and up again where SCOPE had opened it.
+        void StayTick(double delta)
+        {
+            if (stay.Up && !motion.Ads)
+                stay.Drop();                    // (something else took it down)
+            int step = stay.Step(delta);
+            if (step < 0)
+                motion.Ads = false;
+            else if (step > 0 && !sprintAsked && !motion.Healing && !motion.Knocked && !motion.Reviving && ReadyItem == "" && !itemHeld
+                && !Weapon().Reloading && ScopeType() == "sniper")
+                motion.Ads = true;
+        }
 
         /// <summary>player.gd add_look() on the screen (the drag and Screen.height in the same pixels).</summary>
         public void AddLook(Vector2 relPx, bool fromFireButton = false) => AddLook(relPx, fromFireButton, Screen.height);
 
         /// <summary>
-        /// player.gd add_look(): a look drag of `rel` pixels (y down) on a view `viewHeight` pixels high. Its rate follows
-        /// the finger's distance from where it went down (LOOK.curve); a drag on FIRE turns at Fire Button Drag percent of
+        /// player.gd add_look(): a look drag of `rel` pixels (y down) on a view `viewHeight` pixels high. How far it turns
+        /// follows the finger's place from where it went down (LookTurn); a drag on FIRE turns at Fire Button Drag percent of
         /// the view's own (sens_fire); a look-area stroke that starts to move in a sprint, or in a jump while running
         /// (air_look_allowed), turns only the camera, the run's free look, until it ends. On a target the aim assist's friction, column and
         /// drag regions turn it (AssistedLook).
         /// </summary>
         public void AddLook(Vector2 rel, bool fromFireButton, float viewHeight)
         {
-            if (!motion.Alive)
-                return;
+            if (!motion.Alive || (WinsWithEmote && !emoteLook.On))
+                return;                         // (won: the view holds until it goes round to his front)
             float vh = Mathf.Max(viewHeight, 1f);
             double degPerPx = LookDegPerPx(viewHeight);
+            if (!fromFireButton && emoteLook.On)
+            {
+                // An emote: the camera goes round him where the thumb takes it, his aim stays (EmoteLook).
+                emoteLook.Take();
+                strokes[0].Move(rel.x / (double)vh, rel.y / (double)vh, out double about, out double over);
+                free.x = (float)(free.x - about * vh * degPerPx * DegToRad);
+                free.y = ClampFreePitch(free.y - over * vh * degPerPx * DegToRad);
+                return;
+            }
             if (!fromFireButton && lookHeld && (airLook || AirLookAllowed()))
             {
                 // The run's free look: the camera goes round, the aim (the run) stays.
                 airLook = true;
                 freeAir = true;
                 lookSprint = lookSprint || motion.Sprinting;
-                double r = StrokeRate(0, rel / vh);
-                free.x = (float)(free.x - rel.x * degPerPx * r * DegToRad);
-                free.y = ClampFreePitch(free.y - rel.y * degPerPx * LOOK_PITCH * r * DegToRad);
+                strokes[0].Move(rel.x / (double)vh, rel.y / (double)vh, out double round, out double low);
+                free.x = (float)(free.x - round * vh * degPerPx * DegToRad);
+                free.y = ClampFreePitch(free.y - low * vh * degPerPx * DegToRad);
                 return;
             }
             if (fromFireButton)
                 degPerPx *= Math.Max(Setting("sens_fire", SENS_FIRE_DEFAULT), 1.0) / 100.0;
-            double rate = StrokeRate(fromFireButton ? 1 : 0, rel / vh);
-            AssistedLook(rel, degPerPx, rate, viewHeight);
+            int k = fromFireButton ? 1 : 0;
+            strokes[k].Move(rel.x / (double)vh, rel.y / (double)vh, out double side, out double down);
+            AssistedLook(rel, degPerPx, side, down, strokes[k].UpRate, vh);
         }
 
         /// <summary>player.gd look_begin(): a look stroke starts (the look area's finger went down).</summary>
@@ -762,8 +768,7 @@ namespace WolfArena.Game
         public void LookBegin(bool fromFireButton, bool plain)
         {
             int k = fromFireButton ? 1 : 0;
-            stroke[k] = Vector2.zero;
-            strokePlain[k] = plain;
+            strokes[k].Begin(plain);
             if (k == 0)
             {
                 lookHeld = true;
@@ -817,8 +822,17 @@ namespace WolfArena.Game
         /// <summary>player.gd is_free_looking(): the eye button held, or the camera not yet back behind the shoulder.</summary>
         public bool IsFreeLooking() => freeLook || free.magnitude > 0.02f;
 
-        /// <summary>player.gd do_jump(): the next tick on the floor jumps (from a crouch or prone it stands up).</summary>
-        public void DoJump() => FighterMotion.DoJump(ref motion);
+        /// <summary>
+        /// player.gd do_jump(): the next tick on the floor jumps (from a crouch or prone it stands up). Pressed in the air it
+        /// waits a moment for the floor (EarlyJump; player.gd's is lost, Feel.OldJump).
+        /// </summary>
+        public void DoJump()
+        {
+            EndStay();
+            if (!Feel.OldJump && motion.Alive && !motion.Knocked && !motion.OnFloor)
+                earlyJump.Press();                  // (the tick in the air drops it: it waits for the floor)
+            FighterMotion.DoJump(ref motion);
+        }
 
         /// <summary>
         /// player.gd toggle_crouch(): stand from a crouch, else crouch (from prone too); false when the body has no room
@@ -928,7 +942,11 @@ namespace WolfArena.Game
         public void SetFiring(bool on)
         {
             if (on)
+            {
                 LookBegin(true, false);
+                EndEmote();
+                emoteLook.Drop();
+            }
             // A wall or grenade in hand: FIRE puts it down / throws it when it is let go (a hold aims it first, the fire
             // button's drag still turns the view).
             if (ReadyItem != "" || itemHeld)
@@ -949,7 +967,9 @@ namespace WolfArena.Game
             firing = on && motion.Alive && !motion.Knocked;
             if (firing && !was)
             {
-                ForgetAimHold();                        // a new press: the chest (or the head it is on) until the thumb drags
+                if (tapWaits)
+                    TapGoes();                          // (the tap before still has its shot)
+                ForgetAimHold();                        // a new press: whom FIRE catches, and where, is decided afresh
                 pressDrag = dragHeadLeft > 0.0;         // (a flick just before the press: its first shot)
                 WeaponState w = Weapon();
                 if (!Weapons.IsMelee(w.Def) && !w.Infinite() && w.Ammo <= 0)
@@ -962,8 +982,12 @@ namespace WolfArena.Game
                 shotWait = 0.0;
             else if (!firing && was && shotWait >= 0.0)
             {
-                shotWait = -1.0;
-                FireOnce();                             // a quick tap still fires
+                tapWaits = TapWaits();                  // a quick tap still fires (beside an enemy: once the crosshair is on him, Think)
+                if (!tapWaits)
+                {
+                    shotWait = -1.0;
+                    FireOnce();
+                }
             }
             if (firing && motion.Healing)
                 CancelHeal();
@@ -985,8 +1009,10 @@ namespace WolfArena.Game
             }
             if (ScopeType() == "sniper" && holdScope)
             {
-                if (firing && !was && !motion.Ads)
+                if (firing && !was && (!motion.Ads || (stay.Up && scopeByFire)))
                 {
+                    scopeByFire = !stay.Returns;    // (SCOPE had it open and it was to come back: it still does)
+                    stay.Drop();
                     motion.Ads = true;
                     scopeHold = true;
                     firing = false;
@@ -995,7 +1021,8 @@ namespace WolfArena.Game
                 {
                     scopeHold = false;
                     FireOnce();
-                    motion.Ads = false;
+                    if (!stay.Up)
+                        motion.Ads = false;         // (no shot: down at once)
                 }
             }
         }
@@ -1015,7 +1042,17 @@ namespace WolfArena.Game
         {
             if (!motion.Alive || motion.Healing || motion.Knocked || ReadyItem != "" || Weapons.IsMelee(Weapon().Def))
                 return;
+            EndEmote();
+            if (emoteLook.On || EmoteLook.Share(emoteLook, free) > 0f)
+            {
+                emoteLook.Drop();       // (round him, or on its way back: a sight looks where he aims)
+                free = Vector2.zero;
+            }
             motion.Ads = !motion.Ads;
+            stay.Drop();
+            scopeByFire = false;
+            if (motion.Ads)
+                help.OpenSight();       // (somebody near the crosshair: the view turns onto him once)
             motion.Sprinting = false;
             scopeHold = false;
             FaceAim();
@@ -1035,6 +1072,7 @@ namespace WolfArena.Game
             PutAwayItem();
             SwitchWeapon(index);
             motion.Ads = false;
+            scopeHold = false;
         }
 
         /// <summary>player.gd use_medkit(): the heal starts, or stops when one goes on.</summary>
@@ -1060,23 +1098,32 @@ namespace WolfArena.Game
         /// <summary>player.gd is_scoped(): aiming through a sniper scope.</summary>
         public bool IsScoped() => motion.Ads && ScopeType() == "sniper";
 
+        /// <summary>The picture is taken at the gun, through a scope or a 2x sight: the man and his muzzle are not in it.</summary>
+        public bool LooksThrough => motion.Ads && (Sight == "2x" || IsScoped());
+
         /// <summary>player.gd scope_type(): the gun in hand's scope, "reddot", "sniper" or "none".</summary>
         public string ScopeType() => Weapon().Def.Scope;
 
-        /// <summary>crosshair_on_target: the crosshair's line meets a fighter within the gun's reach (the red crosshair).</summary>
-        public bool CrosshairOnTarget => crosshairOnTarget;
+        /// <summary>
+        /// The HUD's red crosshair: crosshair_on_target (the crosshair's line meets a fighter within the gun's reach), or FIRE would
+        /// catch somebody now (the aim help: Player.Assist.cs). In a sniper's scope: the bullet hits (AimHelp.ScopeRed).
+        /// </summary>
+        public bool CrosshairOnTarget => IsScoped() ? scopeRed : crosshairOnTarget || (!Feel.OldHelp && help.PullReady);
+        public bool CrosshairBlocked => cover.Blocked && motion.Alive;
+        public Vector3 CrosshairBlockedAt => cover.At;
 
         /// <summary>player.gd current_spread() (degrees), as the HUD's crosshair draws it.</summary>
         public float CurrentSpread() => (float)SpreadNow();
 
         /// <summary>
-        /// player.gd current_spread(): fighter.gd's, then the player's own (PlayerRecoil.PlayerSpread): on the target (or
-        /// held on its column) with the aim assist the spray's growth counts a quarter and the cone shrinks with the
-        /// assist's strength; the first bullet after a pause with half the cone.
+        /// player.gd current_spread(): fighter.gd's, then the player's own (PlayerRecoil.PlayerSpread): on the target with the
+        /// aim assist, as the match has it (combat.js currentSpread; player.gd, Feel.OldKick: also held on its column), the
+        /// spray's growth counts a quarter and the cone shrinks with the assist's strength; the first bullet after a pause with
+        /// half the cone.
         /// </summary>
         public override double SpreadNow()
         {
-            bool onTarget = (crosshairOnTarget || (onColumn && (anchor == "body" || anchor == "head"))) && AssistActive();
+            bool onTarget = (crosshairOnTarget || (Feel.OldKick && onColumn && (anchor == "body" || anchor == "head"))) && AssistActive();
             return PlayerRecoil.PlayerSpread(base.SpreadNow(), Weapon(), onTarget, AssistStrength());
         }
 
@@ -1098,7 +1145,7 @@ namespace WolfArena.Game
             WeaponDef d = Weapon().Def;
             Sight = SightOf(d);
             if (Rig != null)
-                Rig.AdsFov = (float)d.AdsFov;
+                Rig.AdsFov = (float)PlayerCamera.SightFov(d.AdsFov);
             base.OnWeaponSwitched();
         }
 
@@ -1109,6 +1156,7 @@ namespace WolfArena.Game
         public override void Die(FighterBase killer, bool headshot = false)
         {
             PutAwayItem();
+            earlyJump.Forget();
             if (motion.Alive)
                 KitAtDeath = new GDict { ["walls"] = (long)Shields, ["frags"] = (long)Grenades, ["medkits"] = (long)Medkits };
             base.Die(killer, headshot);
@@ -1131,13 +1179,22 @@ namespace WolfArena.Game
             vDrag = 0.0;
             xDrag = 0.0;
             UpdateAimAssist(delta);
+            LookPastTheGun(delta);
             UpdateDragHead(up, side, delta);
-            if (firing && shotWait >= 0.0)
+            if (tapWaits)
+            {
+                shotWait += delta;
+                if (help.Caught == null || help.Arrived || shotWait >= AimHelp.SHOT_S - 1e-9)
+                    TapGoes();
+            }
+            else if (firing && shotWait >= 0.0)
             {
                 shotWait += delta;
                 pressDrag = pressDrag || dragHeadLeft > 0.0;
-                // just beside a target: the pull puts the crosshair on it first (at most DRAG_SHOT_WINDOW)
-                bool settling = assistTarget != null && aimZone == "" && !onColumn && shotWait < AimAssist.DRAG_SHOT_WINDOW;
+                // beside a target: the help puts the crosshair on it first (the old one's pull: at most DRAG_SHOT_WINDOW)
+                bool settling = Feel.OldHelp
+                    ? assistTarget != null && aimZone == "" && !onColumn && shotWait < AimAssist.DRAG_SHOT_WINDOW
+                    : help.Caught != null && !help.Arrived && shotWait < AimHelp.SHOT_S - 1e-9;
                 if (!AssistActive() || ((shotWait >= AimAssist.DRAG_SHOT_WINDOW
                     || (shotWait >= AimAssist.DRAG_SHOT_START && sinceVMove >= 0.03)) && !settling))
                 {
@@ -1199,17 +1256,15 @@ namespace WolfArena.Game
                     dragShots++;
                     dragHeadLeft = 0.0;                 // one per flick: the next bullets are the body hold's
                     flickSpent = true;
+                    help.HeadshotGone();
                 }
                 // The climb; the assist on a target takes in all but recoil_show of it, and on the body (not while a
                 // drag headshot holds the head) never more than up to the top (_climb_top) over the hold.
                 bool held = AssistEngaged();
-                double cap = held && anchor != "head"
-                    ? GMath.RadToDeg(Math.Max(ClimbTop() - Math.Max(holdF, 0.0) * Math.Max(headLo - chestP, 0.0), 0.0))
-                    : double.NaN;
-                if (recoil.Apply(w, motion.Ads, motion.Stance, rng, held, cap, ref AimPitch))
+                if (recoil.Apply(w, motion.Ads, motion.Stance, rng, held, held ? ClimbCap() : double.NaN, ref AimPitch))
                     Vibrate(25, "shooting");            // a shotgun's or a sniper rifle's shot
                 if (ScopeType() == "sniper" && motion.Ads && !scopeHold)
-                    motion.Ads = false;
+                    stay.Shot(w.Def.Id, w.Def.Interval, !scopeByFire);
             }
         }
 
@@ -1241,7 +1296,7 @@ namespace WolfArena.Game
         /// </summary>
         void SyncRig()
         {
-            if (!motion.Alive || VictoryCam)
+            if (!motion.Alive || (VictoryCam && !WinsWithEmote))
                 return;                         // the eliminated and the victory view turn in the frame (Player.Spectate.cs)
             Rig.PitchAdd = recoil.Pitch * DegToRad;
             Rig.SyncAim(AimYaw + free.x + recoil.Yaw * DegToRad, AimPitch + free.y);

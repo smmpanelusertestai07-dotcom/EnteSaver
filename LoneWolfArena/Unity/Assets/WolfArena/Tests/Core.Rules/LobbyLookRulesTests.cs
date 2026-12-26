@@ -17,7 +17,8 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That((LobbyLookRules.TONEMAP_EXPOSURE, LobbyLookRules.TONEMAP_WHITE), Is.EqualTo((0.95f, 4f)), "FILMIC, 0.95, 4.0");
             Assert.That((LobbyLookRules.ADJUSTMENT_BRIGHTNESS, LobbyLookRules.ADJUSTMENT_CONTRAST, LobbyLookRules.ADJUSTMENT_SATURATION),
                 Is.EqualTo((1f, 1.1f, 1.18f)), "brightness (default), contrast, saturation");
-            Assert.That((LobbyLookRules.FOG_R, LobbyLookRules.FOG_G, LobbyLookRules.FOG_B), Is.EqualTo((0.86f, 0.58f, 0.5f)), "fog_light_color");
+            Assert.That((LobbyLookRules.FOG_R, LobbyLookRules.FOG_G, LobbyLookRules.FOG_B), Is.EqualTo((0.50f, 0.66f, 0.72f)),
+                "the haze: ours, an evening's blue air (Tools/ported_from/look.txt, THE LOBBY'S YARD)");
             Assert.That((LobbyLookRules.FOG_LIGHT_ENERGY, LobbyLookRules.FOG_DENSITY, LobbyLookRules.FOG_SKY_AFFECT),
                 Is.EqualTo((1f, 0.0045f, 0f)), "fog_light_energy (default), fog_density, fog_sky_affect");
             Assert.That((LobbyLookRules.GLOW_INTENSITY, LobbyLookRules.GLOW_BLOOM, LobbyLookRules.GLOW_HDR_THRESHOLD),
@@ -44,6 +45,21 @@ namespace WolfArena.Core.Rules.Tests
                 Assert.That(LobbyLookRules.BufferClips(g), Is.EqualTo(g == 0), "no glow: the 8-bit buffer clips, level " + g);
                 Assert.That(LobbyLookRules.Motes(g, true), Is.EqualTo(g >= 1), "the motes from MEDIUM up, level " + g);
                 Assert.That(LobbyLookRules.Motes(g, false), Is.False, "VISUAL EFFECTS off drops the motes, level " + g);
+            }
+        }
+
+        /// <summary>Unity's own (Tools/ported_from/lobby.txt): the stage's share of the screen, and never more than its lines, a
+        /// step more than a match has.</summary>
+        [TestCase(1080, new[] { 720, 900, 1080, 1080 })]
+        [TestCase(1440, new[] { 720, 900, 1080, 1080 })]
+        [TestCase(720, new[] { 612, 720, 720, 720 })]
+        public void TheStageHasNoMoreLinesThanItsLevels(int shortSide, int[] lines)
+        {
+            for (int g = 0; g < LobbyLookRules.LEVELS; g++)
+            {
+                Assert.That(LobbyLookRules.Scale3D(g, shortSide) * shortSide, Is.EqualTo(lines[g]).Within(0.01f), "level " + g);
+                Assert.That(LobbyLookRules.Scale3D(g, shortSide), Is.LessThanOrEqualTo(LobbyLookRules.Scale3D(g)), "its share, level " + g);
+                Assert.That(LobbyLookRules.Lines(g), Is.GreaterThanOrEqualTo(ArenaLookRules.Lines(g)), "no less than a match, level " + g);
             }
         }
 

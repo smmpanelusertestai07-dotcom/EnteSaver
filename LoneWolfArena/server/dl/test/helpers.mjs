@@ -74,6 +74,7 @@ export class KVShim {
         pull(ctl) {
           if (at >= v.length) {
             ctl.close();
+            ctl.byobRequest?.respond(0); // (a reader with a buffer of its own hears of the end so)
             return;
           }
           ctl.enqueue(new Uint8Array(v.subarray(at, Math.min(v.length, at + size))));
@@ -97,7 +98,7 @@ export function newDb() {
 }
 
 export function dlEnv(o = {}) {
-  const env = { TOKEN, KV: new KVShim(), ...o };
+  const env = { TOKEN, KV: new KVShim(), NEW_HOME: '', ...o }; // (the page that offers the file: home.test.mjs has the other)
   if (!('DB' in o)) env.DB = newDb();
   return env;
 }

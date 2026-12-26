@@ -97,13 +97,13 @@ namespace WolfArena.Net.Protocol
 
         /// (_on_talk) The quick-chat bubble's messages from a match player: a quick phrase by id ("qc" {"i"} to all,
         /// "tq" sealed for the own team), a sticker ("stk" {"i"}) and a teammate's map marker ("tm", sealed: x, y, z).
-        /// Never from a blocked player; phrases and stickers with CHAT on and the chat's rate (NetChat.RATE_S, a burst
-        /// of two), markers at most one per MARKER_EVERY_MS. Unknown ids, other teams' markers and points that are not
-        /// finite or far out are dropped.
+        /// Never from a blocked player [C#: or a muted one, Silenced]; phrases and stickers with CHAT on and the chat's rate
+        /// (NetChat.RATE_S, a burst of two), markers at most one per MARKER_EVERY_MS. Unknown ids, other teams' markers and
+        /// points that are not finite or far out are dropped.
         internal void OnTalk(GDict d, string f)
         {
             string kind = GV.Str(d.Get("k", ""));
-            if (f == "" || f == MyId || (game != null && game.IsBlocked(f)))
+            if (f == "" || f == MyId || Silenced(f))
                 return;
             if (kind == "tm")
             {
@@ -275,14 +275,15 @@ namespace WolfArena.Net.Protocol
         }
 
         /// live_markers' test of one marker: gone at `now` (MARKER_MS old, or someone's who is no teammate now), else
-        /// its point ("p"). [C#: an entry that is not the {"p", "t"} Dictionary this file writes counts as gone.]
+        /// its point ("p"). [C#: an entry that is not the {"p", "t"} Dictionary this file writes counts as gone, and so does
+        /// the marker of a player muted since.]
         bool MarkerGone(string id, long now, out object p)
         {
             p = null;
             if (!(Markers.Get(id) is GDict m) || !GV.IsNum(m.Get("t")))
                 return true;
             p = m.Get("p");
-            return now - GV.Int(m.Get("t")) >= MARKER_MS || (id != MyId && !VoiceMate(id));
+            return now - GV.Int(m.Get("t")) >= MARKER_MS || (id != MyId && (!VoiceMate(id) || NetVoice.Muted(id, game)));
         }
 
         /// (team_line_open) A teammate's TEAM line ("tc" "s") as text; null from anyone else, under a key it did not

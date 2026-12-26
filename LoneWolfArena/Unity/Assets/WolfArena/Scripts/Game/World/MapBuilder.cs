@@ -23,10 +23,11 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using WolfArena.Core.Rules.Map;
 
 namespace WolfArena.Game.World
 {
-    public sealed class MapBuilder : IMapBuilder, IDisposable
+    public sealed class MapBuilder : IGameMap
     {
         public const double HX = 21.0;                 // half length of the hall interior (x)
         public const double HZ = 15.0;                 // half width (z)
@@ -45,17 +46,17 @@ namespace WolfArena.Game.World
         public const double RAMP_RUN = 4.76;           // horizontal run of the steel ramps up to the container roofs
         public const int LAYER_ROOF = 2;
         public const int LAYER_FX = 4;                 // same bit as CharacterModel.LAYER_ACTORS (not in the minimap)
-        /// Corrugated walls, columns and lintels: excluded from the sun's cull mask (soft ambient only, no harsh
-        /// grazing-light stripes on the real corrugation) and from the minimap camera.
+        /// Corrugated walls, columns and lintels: not in the minimap camera's picture; whether the sun reaches them is the map's
+        /// row's (MapStyle.WallsLit: a low sun does not graze their corrugation; Godot's high one did, and left them out).
         public const int LAYER_WALLS = 16;
         public static readonly double[] TRUSS_X = { -15.0, -9.0, -3.0, 3.0, 9.0, 15.0 };
 
-        public static readonly Color LIGHT_BLUE = Html("67b2e6");
-        public static readonly Color LIGHT_BLUE2 = Html("7dc3ec");
-        public static readonly Color DEEP_BLUE = Html("2c5aa6");
-        public static readonly Color RUST = Html("a63f2c");
-        public static readonly Color ORANGE = Html("e27a24");
-        public static readonly Color CREAM = Html("e4d5aa");
+        /// The row of paints this map is built with (MapStyle: one row a map; map_builder.gd kept its own here).
+        readonly MapStyle style = MapStyle.Current;
+
+        /// Whether it is a row of our own: then the hall has what the Godot game's has not, the crane, the painted ways and an end in another
+        /// colour.
+        bool Ours => style.MarksArePainted;
 
         /// The safe zone's radius through stage 1 and as stage 2 begins: well outside the hall (about 1.12 x its 42 m
         /// long side; the corners are 25.8 m, the spawn alcoves 27.2 m from the centre), so the evenly closing circle
@@ -64,16 +65,9 @@ namespace WolfArena.Game.World
         public const double ZONE_START_R = 47.0;
         public const string MAP_NAME = "CARGO CAGE";
 
-        // _build_environment's lights (rotation_degrees, light_energy, light_color; the environment is MapLook's)
-        public static readonly Vector3 SUN_ROTATION_DEGREES = new Vector3(-66f, -36f, 0f);
-        public const float SUN_ENERGY = 1.05f;
-        public static readonly Color SUN_COLOR = new Color(1.0f, 0.97f, 0.92f);
-        public static readonly Vector3 FILL_ROTATION_DEGREES = new Vector3(-22f, 144f, 0f);
-        public const float FILL_ENERGY = 0.34f;
-        public static readonly Color FILL_COLOR = new Color(0.88f, 0.92f, 1.0f);
-        // light_specular: the fill lights the specular at a fifth (WorldLighting.hlsl, _WorldFillSpecular)
+        // _build_environment's lights: where they stand, their colours and strengths are the map's row's (MapStyle; the
+        // environment is MapLook's). light_specular: the fill's is the row's too
         public const float SUN_SPECULAR = 1.0f;
-        public const float FILL_SPECULAR = 0.2f;
         // The sun's shadow, Godot's values (shadow_bias, shadow_normal_bias, shadow_blur; directional_shadow_mode
         // PARALLEL_2_SPLITS with split_1 0.22, max_distance 48 m, fade_start 0.8). URP keeps a shadow's reach, its splits,
         // its fade and its map's size in the level's URP asset: ProjectSetup's LevelValues writes these numbers there
@@ -113,6 +107,8 @@ namespace WolfArena.Game.World
         public Light Sun { get; private set; }
         /// map_builder.gd `fill`: the weak shadowless counter-light.
         public Light Fill { get; private set; }
+        /// CARGO CAGE is map 1 of the game (Core.Rules.Map.Maps).
+        public MapData Data => Maps.Of(Maps.CargoCage);
         public string MapName => MAP_NAME;
         /// Minimap area: the hall interior plus both spawn alcoves (and the wall caps around them). Godot X / Z.
         public Rect MapRect => new Rect((float)(-HX - AL_D - 0.6), (float)(-HZ - 0.6), (float)((HX + AL_D + 0.6) * 2.0),
@@ -184,6 +180,7 @@ namespace WolfArena.Game.World
             CollectQualityGroups();
             MakeCoverPoints();
             colliders.AddRange(nav.GetComponentsInChildren<BoxCollider>(true));
+            kit.GroupColliders(colliders);           // steel or wood, for the bullets (the rest is concrete)
             colliders.AddRange(barrierShapes);
             foreach (BoxCollider cs in barrierShapes)
                 if (!barrierBodies.Contains(cs))
@@ -244,31 +241,29 @@ namespace WolfArena.Game.World
 
         static double Rad(double deg) => deg * (Math.PI / 180.0);
 
-        /// Color(html) as Godot parses "rrggbb".
-        static Color Html(string rrggbb) => new Color(Convert.ToInt32(rrggbb.Substring(0, 2), 16) / 255f,
-            Convert.ToInt32(rrggbb.Substring(2, 2), 16) / 255f, Convert.ToInt32(rrggbb.Substring(4, 2), 16) / 255f, 1f);
-
         // ---------------------------------------------------------------- environment / API
 
         /// _build_environment: the WorldEnvironment (its sky, ambient light, fog, tone map and adjustments: MapLook, on
         /// for every world shader until Dispose; the sky is RenderSettings.skybox, which a camera shows with clearFlags
-        /// Skybox) and the two lights, Sun and Fill. Godot's light_cull_mask leaves LAYER_WALLS out: the wall renderers
-        /// have the materials those lights do not reach (MapMaterials.Get sunLit false), and the Unity culling masks say
-        /// the same.
+        /// Skybox) and the two lights, Sun and Fill, as the map's row has them (MapStyle). Where the row keeps the sun off the
+        /// walls (Godot's light_cull_mask leaves LAYER_WALLS out), the wall renderers have the materials it does not reach
+        /// (MapMaterials.Get sunLit false), and its culling mask says the same. The fill's leaves the walls out always: a light
+        /// more on each wall would cost every pixel of it, and the sky's light is enough there.
         void BuildEnvironment()
         {
             MapLook.Apply();
             lookOn = true;
-            // High, slightly warm daylight through the roof lights: crisp container / crate shadows.
-            Sun = MakeLight("Sun", SUN_ROTATION_DEGREES, SUN_COLOR, SUN_ENERGY, true);
+            // One low warm sun: long, soft-coloured container and crate shadows.
+            Sun = MakeLight("Sun", style.SunDegrees, style.SunColor, style.SunEnergy, true, style.WallsLit);
             // Weak, shadowless counter-light from the other side, low (daylight bounced off the far walls): faces the
             // sun never reaches keep some direction in their shading, so container ribs and crate edges still read on
             // the shaded sides.
-            Fill = MakeLight("Fill", FILL_ROTATION_DEGREES, FILL_COLOR, FILL_ENERGY, false);
-            MapLook.SetFillSpecular(FILL_SPECULAR);     // [sp-lineup] kept for when the map's look draws again after the lobby's
+            Fill = MakeLight("Fill", style.FillDegrees, style.FillColor, style.FillEnergy, false, false);
+            WorldShort.SetFill(Fill);
+            MapLook.SetFillSpecular(style.FillSpecular);     // [sp-lineup] kept for when the map's look draws again after the lobby's
         }
 
-        Light MakeLight(string name, Vector3 rotationDegrees, Color color, float energy, bool shadows)
+        Light MakeLight(string name, Vector3 rotationDegrees, Color color, float energy, bool shadows, bool walls)
         {
             var go = new GameObject(name) { layer = Layers.World };
             go.transform.SetParent(Root.transform, false);
@@ -279,7 +274,7 @@ namespace WolfArena.Game.World
             light.color = color;
             light.intensity = energy;
             light.shadows = shadows ? LightShadows.Soft : LightShadows.None;
-            light.cullingMask = ~(1 << Layers.Walls);
+            light.cullingMask = walls ? ~0 : ~(1 << Layers.Walls);
             return light;
         }
 
@@ -310,19 +305,27 @@ namespace WolfArena.Game.World
         /// EXTREME only (containers, ramps and the high ground always do; props flat against the walls - roll-up doors,
         /// fire cabinets - and the thin bollards never do: their shadows are hardly visible but cost two draw calls per
         /// part)." The minor decoration: the batches signs, roof_detail, wall_detail; the small props: the sets crate,
-        /// barrel, pallet, forklift, tank.
+        /// barrel, pallet, forklift, tank. The signs stay on LOW where the map's row says so (MapStyle.SignsOnLow: ours does).
         /// Godot's apply_quality also sets the sun's soft-shadow filter (directional_soft_shadow_filter_set_quality:
         /// SOFT_LOW, the Compatibility renderer's 5-tap PCF, below EXTREME; SOFT_MEDIUM, 13 taps, on EXTREME), and arena.gd
         /// turns the sun's shadows on from MEDIUM up: soft from there up in the levels' URP assets (ProjectSetup), and the
         /// filter with the light, SunShadow.cs, to which SunShadowQuality hands the sun and the level.
         /// [sp-lineup] Each level's choice is Core.Rules ArenaLookRules (SunShadow, SunSoftFilter, ShadowAtlas).
         /// The look follows the level too (MapLook.SetLevel): arena.gd's apply_graphics turns the sun's shadows on from
-        /// MEDIUM up (Godot then draws the sun in a pass of its own) and the glow off on LOW (its 3D buffer clips at 1.0).
+        /// MEDIUM up (Godot then draws the sun in a pass of its own) and the glow off on LOW (its 3D buffer clips at 1.0). On
+        /// LOW, without that pass, the sun and the sky's light have the strengths the map's row has for it (MapStyle SunLow, SkyLow).
+        /// The fill light is off where a short program draws the level: it has that light as a number (WorldShort.SetFill), and a
+        /// second lamp would only be sorted and handed to every object for nothing.
         public void ApplyQuality(int g)
         {
             MapLook.SetLevel(g);
+            if (Fill != null)
+                Fill.enabled = !WorldShort.Draws(g);
             if (Sun != null)
+            {
+                Sun.intensity = style.SunEnergy * (MapLook.SunHasItsOwnPass(g) ? 1f : style.SunLow);
                 SunShadowQuality?.Invoke(Sun, g);       // [sp-lineup]
+            }
             foreach (GameObject n in minor)
                 if (n != null)
                     n.SetActive(g >= 1);
@@ -334,7 +337,7 @@ namespace WolfArena.Game.World
         void CollectQualityGroups()
         {
             foreach (string key in new[] { "signs", "roof_detail", "wall_detail" })
-                if (batchRenderers.TryGetValue(key, out MeshRenderer mr))
+                if ((key != "signs" || !style.SignsOnLow) && batchRenderers.TryGetValue(key, out MeshRenderer mr))
                     minor.Add(mr.gameObject);
             foreach (string key in new[] { "crate", "barrel", "pallet", "forklift", "tank" })
                 if (setRenderers.TryGetValue(key, out MeshRenderer[] nodes))
@@ -432,11 +435,11 @@ namespace WolfArena.Game.World
                 B("paint", 6.058, 2.591, 0.07, 0, 1.3, 1.18), B("wood_floor", 6.0, 0.12, 2.3, 0, 0.06, 0));
             kit.SetConfig("crate", "crate", O("wooddark", "crate_dark", "wood", "crate"), 1);
             kit.SetFallback("crate", B("crate", CRATE, CRATE, CRATE, 0, CRATE * 0.5, 0));
-            kit.SetConfig("bay", "wall_bay", O("walllower", "wall_lower", "wallupper", "wall_upper", "steel", "steel", "frame", "frame", "glass", "window"), 0, LAYER_WALLS);
+            kit.SetConfig("bay", "wall_bay", O("walllower", "wall_lower", "wallupper", "wall_upper", "steel", "steel", "frame", "frame", "glass", "window"), 0, LAYER_WALLS, Ours);
             kit.SetFallback("bay", B("wall_lower", 6.0, 2.6, 0.25, 0, 1.3, 0), B("wall_upper", 6.0, 6.4, 0.25, 0, 5.8, 0));
             kit.SetConfig("column", "wall_column", O("steel", "steel"), 0, LAYER_WALLS);
             kit.SetFallback("column", B("steel", 0.32, 9.0, 0.32, 0, 4.5, 0));
-            kit.SetConfig("door", "rollup_door", O("shutter", "shutter", "steel", "steel", "yellow", "yellow", "black", "black"), 1);
+            kit.SetConfig("door", "rollup_door", O("shutter", "shutter", "steel", "steel", "yellow", style.DoorBand, "black", "black"), 1);
             kit.SetFallback("door", B("shutter", 4.4, 5.0, 0.12, 0, 2.5, -0.12), B("steel", 5.0, 0.6, 0.45, 0, 5.3, -0.22));
             kit.SetConfig("truss", "roof_truss", O("truss", "truss"), 0, LAYER_ROOF);
             kit.SetFallback("truss", B("truss", 30.0, 0.17, 0.17, 0, 0.085, 0), B("truss", 30.0, 0.15, 0.15, 0, 1.2, 0),
@@ -542,7 +545,8 @@ namespace WolfArena.Game.World
             var pts = new Vector3[4];
             for (int i = 0; i < 4; i++)
                 pts[i] = P(c + b * loc[i] + V(0, 0.01, 0));
-            kit.Quad("floor", "hatch", pts, new[] { V2(0, 0), V2(1, 0), V2(1, 1), V2(0, 1) }, Vector3.up);
+            kit.Quad("floor", "hatch", pts, new[] { V2(0, 0), V2(1, 0), V2(1, 1), V2(0, 1) }, Vector3.up,
+                style.MarksArePainted ? Color.white : (Color?)null);
         }
 
         void HazardStrip(Vector3 a, Vector3 b, double width = 0.45)
@@ -624,9 +628,12 @@ namespace WolfArena.Game.World
         // ---------------------------------------------------------------- hall shell (per half)
 
         /// "One wall run along a straight line: bays (MultiMesh), a collider, a white top cap for the minimap. a/b are
-        /// the run ends ON the inner wall line, n = inward normal (all authored coords)."
-        void WallRun(Vector3 a, Vector3 b, Vector3 n)
+        /// the run ends ON the inner wall line, n = inward normal (all authored coords)." end: a wall at the hall's short end or round the
+        /// start there: the lower part of ours is brick at the second one, river green at the first and along the hall, so that one look
+        /// says which way one faces.
+        void WallRun(Vector3 a, Vector3 b, Vector3 n, bool end = false)
         {
+            Color paint = !Ours ? Color.white : end && side == 1 ? style.BoxBrick : style.WallLower;
             double length = Vector3.Distance(a, b);
             Vector3 along = (b - a) / (float)length;
             Vector3 wa = P(a);
@@ -637,7 +644,7 @@ namespace WolfArena.Game.World
             GodotBasis basis = GodotBasis.Yaw(yaw);
             long bays = (long)Math.Round(length / BAY, MidpointRounding.AwayFromZero);
             for (long i = 0; i < bays; i++)
-                kit.Add("bay", new GodotXform(basis, wa + wal * (float)(BAY * (i + 0.5)) - wn * 0.045f));
+                kit.Add("bay", new GodotXform(basis, wa + wal * (float)(BAY * (i + 0.5)) - wn * 0.045f), paint);
             // collider: inner face 0.08 in front of the cladding crests, 0.7 thick
             Vector3 mid = (wa + wb) * 0.5f + wn * (float)(0.08 - 0.35) + V(0, WALL_H * 0.5, 0);
             GodotBasis cb = GodotBasis.Yaw(yaw);
@@ -668,12 +675,12 @@ namespace WolfArena.Game.World
             // wall with its alcove (the copy becomes the east wall + alcove B).
             WallRun(V(-HX, 0, -HZ), V(HX, 0, -HZ), V(0, 0, 1));
             // short wall (west) with the alcove opening in the middle bay
-            WallRun(V(-HX, 0, -HZ), V(-HX, 0, -AL_HW), V(1, 0, 0));
-            WallRun(V(-HX, 0, AL_HW), V(-HX, 0, HZ), V(1, 0, 0));
+            WallRun(V(-HX, 0, -HZ), V(-HX, 0, -AL_HW), V(1, 0, 0), true);
+            WallRun(V(-HX, 0, AL_HW), V(-HX, 0, HZ), V(1, 0, 0), true);
             // spawn alcove: back + two sides
-            WallRun(V(-HX - AL_D, 0, -AL_HW), V(-HX - AL_D, 0, AL_HW), V(1, 0, 0));
-            WallRun(V(-HX - AL_D, 0, -AL_HW), V(-HX, 0, -AL_HW), V(0, 0, 1));
-            WallRun(V(-HX - AL_D, 0, AL_HW), V(-HX, 0, AL_HW), V(0, 0, -1));
+            WallRun(V(-HX - AL_D, 0, -AL_HW), V(-HX - AL_D, 0, AL_HW), V(1, 0, 0), true);
+            WallRun(V(-HX - AL_D, 0, -AL_HW), V(-HX, 0, -AL_HW), V(0, 0, 1), true);
+            WallRun(V(-HX - AL_D, 0, AL_HW), V(-HX, 0, AL_HW), V(0, 0, -1), true);
             // columns at the bay joints (in front of the wall, flanges toward the hall)
             double off = 0.24;
             for (int i = 0; i < 8; i++)
@@ -686,11 +693,11 @@ namespace WolfArena.Game.World
                 Column(V(-HX + off, 0, z), -90.0);
             Column(V(-HX - AL_D + off, 0, -AL_HW + off), -90.0);
             Column(V(-HX - AL_D + off, 0, AL_HW - off), -90.0);
-            // lintel above the alcove mouth + hazard-striped header beam + alcove ceiling (layer 2)
+            // lintel above the alcove mouth + header beam with a gauge board (Godot's: hazard stripes) + alcove ceiling (layer 2)
             kit.BatchConfig("shell", LAYER_WALLS, false);
             Vector3 lintel = V(0.25, WALL_H - AL_H, AL_HW * 2.0 + 0.5);
             kit.Box("shell", "header", lintel, Xf(V(-HX - 0.08, AL_H + lintel.y * 0.5, 0)), 1.0, new[] { "-x" });
-            kit.Box("shell", "hazard", V(0.36, 0.32, AL_HW * 2.0 + 0.4), Xf(V(-HX + 0.06, AL_H - 0.12, 0)), 1.0);
+            kit.Box("shell", style.GateBeam, V(0.36, 0.32, AL_HW * 2.0 + 0.4), Xf(V(-HX + 0.06, AL_H - 0.12, 0)), 1.0);
             kit.BatchConfig("ceiling", LAYER_ROOF, false);
             kit.Box("ceiling", "roof", V(AL_D + 0.2, 0.15, AL_HW * 2.0 + 0.3), Xf(V(-HX - AL_D * 0.5, AL_H + 0.075, 0)), 0.5);
             // flush ceiling lights in the alcove
@@ -711,13 +718,36 @@ namespace WolfArena.Game.World
             WallProp("fire_cabinet", V(-12.9, 0, -HZ), V(0, 0, 1));
             Collider(V(0.8, 1.0, 0.3), Xf(V(-12.9, 1.38, -HZ + 0.15)), false);
             WallDetails();
-            // signs: area letter over the alcove, SAFE inside, chevrons toward the exit
-            Sign(side == 0 ? 0 : 1, V(-HX + 0.1, 6.7, 0), V(1, 0, 0), 2.0);
+            // signs: area letter over the alcove (ours is read from the other end of the hall), SAFE inside, chevrons toward the exit
+            Sign(side == 0 ? 0 : 1, V(-HX + 0.1, Ours ? 6.8 : 6.7, 0), V(1, 0, 0), Ours ? 3.2 : 2.0);
             Sign(7, V(-HX - AL_D + 0.08, 3.0, 0), V(1, 0, 0), 1.5);
             Sign(6, V(-HX - 1.6, 1.45, -AL_HW + 0.08), V(0, 0, 1), 0.75);
             Sign(6, V(-HX - 1.6, 1.45, AL_HW - 0.08), V(0, 0, -1), 0.75, true);
             Sign(side == 0 ? 2 : 3, V(-12.0, 4.1, -HZ + 0.1), V(0, 0, 1), 1.5);
             Sign(4, V(-HX + 0.1, 2.0, 9.0 - 1.0), V(1, 0, 0), 0.9);
+            // the hall's number: on the shutter (between the top of the container before it and the door's beam, so it is whole to
+            // who stands in the hall), and on the wall three bays further
+            WallNumber(V(-6.0, 3.85, -HZ + 0.15), V(0, 0, 1), 2.0);
+            WallNumber(V(12.0, 4.5, -HZ + 0.1), V(0, 0, 1), 2.4);
+        }
+
+        /// The hall's number (MapStyle.NumberPaint) on a wall or a shutter: centre c, facing n, its height in metres (470 of the
+        /// picture's 512 pixels). It is part of the floor marks' picture and drawn with them, on every graphics level: no
+        /// material and no draw call more.
+        void WallNumber(Vector3 c, Vector3 n, double height)
+        {
+            if (!style.NumberPaint.HasValue)
+                return;
+            Vector3 wn = Dir(n).normalized;
+            Vector3 right = Vector3.Cross(Vector3.up, wn).normalized;    // viewer's right when facing it
+            Vector3 wc = P(c);
+            float hs = (float)(height * 0.5 * 512.0 / 470.0);
+            var pts = new[]
+            {
+                wc - right * hs + Vector3.up * hs, wc + right * hs + Vector3.up * hs, wc + right * hs - Vector3.up * hs,
+                wc - right * hs - Vector3.up * hs,
+            };
+            kit.Quad("floor", "hatch", pts, new[] { V2(1, 0), V2(2, 0), V2(2, 1), V2(1, 1) }, wn, style.NumberPaint);
         }
 
         /// "Pipes, conduits, electrical boxes and lamps on the walls (visual only)."
@@ -878,6 +908,11 @@ namespace WolfArena.Game.World
             foreach (double x in TRUSS_X)
                 foreach (double z in new[] { -10.5, -4.5, 4.5, 10.5 })
                     kit.Add("lamps", new GodotXform(GodotBasis.Identity, V(x, WALL_H, z)));
+            if (Ours)
+            {
+                kit.BatchConfig(YardCrane.BATCH, LAYER_ROOF, false);
+                YardCrane.Build(kit);
+            }
         }
 
         // ---------------------------------------------------------------- layout (per half)
@@ -968,14 +1003,12 @@ namespace WolfArena.Game.World
             }
         }
 
-        static readonly Color[] BarrelColors = { Html("2f63b0"), Html("c0362c"), Html("e6b422"), Html("2f63b0"), Html("3d8a52") };
-
         void Barrels(params double[][] spots)
         {
             for (int i = 0; i < spots.Length; i++)
             {
                 double[] sp = spots[i];
-                Color col = sp.Length > 2 ? BarrelColors[(int)sp[2] % BarrelColors.Length] : BarrelColors[i % BarrelColors.Length];
+                Color col = style.Barrels[(sp.Length > 2 ? (int)sp[2] : i) % style.Barrels.Length];
                 kit.Add("barrel", Xf(V(sp[0], 0, sp[1]), i * 47.0), col);
                 Ao(V(sp[0], 0, sp[1]), V2(0.45, 0.45), 0.0, 0.3, 0.6);
                 Collider(V(0.6, 0.9, 0.6), Xf(V(sp[0], 0.45, sp[1])), true);
@@ -1014,6 +1047,7 @@ namespace WolfArena.Game.World
             // deck (top surface flush with the collider)
             var deck = new[] { wa - sideV * hw, wa + sideV * hw, wb + sideV * hw, wb - sideV * hw };
             kit.Quad("ramps", "diamond", deck, new[] { V2(0, length), V2(width, length), V2(width, 0), V2(0, 0) }, n);
+            RampPaint(wa, d, sideV, n, length, width);
             // side plates (vertical triangles from the floor to the deck edge) + a top rail strip
             foreach (double sg in new[] { -1.0, 1.0 })
             {
@@ -1033,7 +1067,7 @@ namespace WolfArena.Game.World
             double ext = 0.6;
             GodotBasis basis = GodotBasis.FromColumns(d, n, Vector3.Cross(d, n));
             Vector3 centre = wa + d * (float)((length - ext) * 0.5) - n * (float)(t * 0.5);
-            Body(new GodotXform(basis, centre), V(length + ext, t, width));
+            ImpactGroup.Add(Body(new GodotXform(basis, centre), V(length + ext, t, width)).gameObject, "metal");
             // footprint = the visible ramp's floor rectangle
             Vector3 p0 = wa - sideV * hw;
             Vector3 p1 = wa + sideV * hw;
@@ -1042,6 +1076,38 @@ namespace WolfArena.Game.World
             var mn = new Vector2(Math.Min(Math.Min(p0.x, p1.x), Math.Min(p2.x, p3.x)), Math.Min(Math.Min(p0.z, p1.z), Math.Min(p2.z, p3.z)));
             var mx = new Vector2(Math.Max(Math.Max(p0.x, p1.x), Math.Max(p2.x, p3.x)), Math.Max(Math.Max(p0.z, p1.z), Math.Max(p2.z, p3.z)));
             obstacles.Add(new Rect(mn, mx - mn));
+        }
+
+        /// Bars across a ramp, evenly from its foot to its top, and how wide one is, metres.
+        const int RAMP_BARS = 6;
+        const double RAMP_BAR = 0.06;
+
+        /// The line along each long side, metres wide, and how far from the deck's edge it stays.
+        const double RAMP_LINE = 0.10, RAMP_EDGE = 0.02;
+
+        /// Where the floor marks' picture is nothing but paint (inside the number's stroke).
+        static readonly Vector2[] PAINT_UV = { new Vector2(1.625f, 0.531f), new Vector2(1.641f, 0.531f), new Vector2(1.641f, 0.547f), new Vector2(1.625f, 0.547f) };
+
+        /// What is painted on a ramp's deck (MapStyle.RampTread, RampLine): the bars and the two lines, a centimetre over the plate, from
+        /// its foot (bottom edge centre `foot`) along `up`. Drawn with the floor's marks: no material and no draw call more.
+        void RampPaint(Vector3 foot, Vector3 up, Vector3 across, Vector3 n, double length, double width)
+        {
+            void Paint(double from, double to, double left, double right, Color paint)
+            {
+                Vector3 o = foot + n * 0.01f;
+                Vector3 low = up * (float)from, high = up * (float)to, l = across * (float)left, r = across * (float)right;
+                kit.Quad("floor", "hatch", new[] { o + high + l, o + high + r, o + low + r, o + low + l }, PAINT_UV, n, paint);
+            }
+            double side = width * 0.5 - RAMP_EDGE, inner = side - RAMP_LINE;
+            if (style.RampTread.HasValue)
+                for (int i = 0; i < RAMP_BARS; i++)
+                {
+                    double at = length * (i + 0.5) / RAMP_BARS;
+                    Paint(at - RAMP_BAR * 0.5, at + RAMP_BAR * 0.5, -inner, inner, style.RampTread.Value);
+                }
+            if (style.RampLine.HasValue)
+                foreach (double sg in new[] { -1.0, 1.0 })
+                    Paint(0.0, length, sg < 0.0 ? -side : inner, sg < 0.0 ? -inner : side, style.RampLine.Value);
         }
 
         /// "20 ft container leaning lengthwise: low end on the floor at `low` (bottom edge centre), long axis toward
@@ -1069,7 +1135,7 @@ namespace WolfArena.Game.World
             // bay; steel ramp + crate steps up its outer face, a crate as cover on its roof
             double cx = -(BAY_HW + C40.z * 0.5);
             double outer = cx - C40.z * 0.5;
-            Container("c40", V(cx, 0, 0), 90.0, west ? LIGHT_BLUE : LIGHT_BLUE2);
+            Container("c40", V(cx, 0, 0), 90.0, west ? style.BoxRiver : style.BoxRiver2);
             Ramp(V(outer - RAMP_RUN, 0, 2.75), V(outer, C_H, 2.75));
             Ao(V(outer - RAMP_RUN * 0.5, 0, 2.75), V2(RAMP_RUN, 2.4), 0.0, 0.5, 0.6);
             HazardStrip(V(outer - RAMP_RUN - 0.25, 0, 1.55), V(outer - RAMP_RUN - 0.25, 0, 3.95), 0.5);
@@ -1079,19 +1145,19 @@ namespace WolfArena.Game.World
             // the bay itself stays bare floor: dashed guide lines along both container bases
             DashedLine(V(-BAY_HW + 0.45, 0, -5.6), V(-BAY_HW + 0.45, 0, 5.6));
             // ---- long container along the south wall, walk-through container in the north-west
-            Container("c40", V(-4.4, 0, HZ - 1.75), 0.0, west ? DEEP_BLUE : RUST);
-            Container("copen", V(-9.2, 0, -8.7), 0.0, west ? ORANGE : Html("e8892e"));
+            Container("c40", V(-4.4, 0, HZ - 1.75), 0.0, west ? style.BoxBottle : style.BoxBrick);
+            Container("copen", V(-9.2, 0, -8.7), 0.0, west ? style.BoxClay : style.BoxClay2);
             // ---- north-west corner: 2-high stack of 20 ft containers on a hatched pad
-            Container("c20", V(-17.2, 0, -HZ + 1.75), 0.0, west ? RUST : DEEP_BLUE);
-            Container("c20", V(-17.0, C_H, -HZ + 1.8), 2.0, CREAM, false);
+            Container("c20", V(-17.2, 0, -HZ + 1.75), 0.0, west ? style.BoxBrick : style.BoxBottle);
+            Container("c20", V(-17.0, C_H, -HZ + 1.8), 2.0, style.BoxCream, false);
             Collider(V(6.2, C_H, 2.5), Xf(V(-17.1, C_H * 1.5, -HZ + 1.77)), false);
             HatchPad(V(-17.9, 0, -8.9), V2(4.6, 4.2));
             Pallets(-20.3, -10.2, 3, 90.0);
             Pallets(-17.6, -8.0, 1, 15.0);
             Barrels(new[] { -20.25, -6.1, 0 }, new[] { -20.2, -5.45, 0 }, new[] { -19.6, -5.8, 1.0 });
             // ---- south-west: support container + tilted container, forklift (east: tank) by the wall
-            Container("c20", V(-17.4, 0, HZ - 1.75), 0.0, west ? LIGHT_BLUE : ORANGE);
-            Tilted(V(-15.9, 0, 6.95), V(0, 0, 1), 27.0, west ? RUST : CREAM);
+            Container("c20", V(-17.4, 0, HZ - 1.75), 0.0, west ? style.BoxRiver : style.BoxClay);
+            Tilted(V(-15.9, 0, 6.95), V(0, 0, 1), 27.0, west ? style.BoxBrick : style.BoxCream);
             Ao(V(-15.9, 0, 9.65), V2(2.44, 5.4), 0.0, 0.7, 0.7);
             if (west)
                 kit.Add("forklift", Xf(V(-11.95, 0, 13.2), 90.0));
@@ -1128,6 +1194,39 @@ namespace WolfArena.Game.World
             DashedLine(V(-13.0, 0, -6.4), V(-3.6, 0, -6.4));
             DashedLine(V(-13.0, 0, 6.4), V(-8.0, 0, 6.4));
             DashedLine(V(-19.6, 0, -4.6), V(-19.6, 0, 4.6));
+            if (Ours)
+                Ways();
+        }
+
+        /// How wide a painted way is, and how high over the floor its paint lies, metres.
+        public const double WAY_WIDE = 1.8, WAY_Y = 0.008;
+
+        /// The lengths of paint a way is made of from the end of the hall to its middle, and the worn gap after each, metres.
+        static readonly double[] WAY_RUNS = { 4.9, 4.5, 5.2, 4.85 }, WAY_GAPS = { 0.35, 0.25, 0.45, 0.0 };
+
+        /// The ways painted on the floor, round the containers in the middle: one along each side of the hall and one across before each
+        /// start (floor_way.png: a whole length of it is one picture, turned so that no two in a row look the same).
+        void Ways()
+        {
+            foreach (double z in new[] { -6.4, 6.4 })
+            {
+                double x = -19.6 - WAY_WIDE * 0.5;
+                for (int i = 0; i < WAY_RUNS.Length; i++)
+                {
+                    Way(V(x, WAY_Y, z), V(x + WAY_RUNS[i], WAY_Y, z), i + (z > 0.0 ? 1 : 0));
+                    x += WAY_RUNS[i] + WAY_GAPS[i];
+                }
+            }
+            Way(V(-19.6, WAY_Y, -5.5), V(-19.6, WAY_Y, -0.2), 1);
+            Way(V(-19.6, WAY_Y, 0.2), V(-19.6, WAY_Y, 5.5), 2);
+        }
+
+        void Way(Vector3 a, Vector3 b, int turn)
+        {
+            Vector3 wa = P(a), wb = P(b), across = Vector3.Cross(Vector3.up, wb - wa).normalized * (float)(WAY_WIDE * 0.5);
+            float from = turn & 1, left = (turn >> 1) & 1;
+            kit.Quad("floor", MapMaterials.WAY, new[] { wa - across, wb - across, wb + across, wa + across },
+                new[] { V2(from, left), V2(1f - from, left), V2(1f - from, 1f - left), V2(from, 1f - left) }, Vector3.up);
         }
 
         // ---------------------------------------------------------------- AI helpers

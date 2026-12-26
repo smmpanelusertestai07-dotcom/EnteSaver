@@ -211,15 +211,19 @@ namespace WolfArena.Game.Online
         public IFighterView Reviving => reviving;
 
         /// RemoteFighter.away: another player whose line dropped (the ROSTER: not connected, not left); the room holds
-        /// its fighter, standing, until it is back or RECONNECT's wait ends (then LEFT). Never the player's own.
+        /// its fighter, standing, until it is back or RECONNECT's wait ends (then LEFT). Never the player's own; nobody while the
+        /// room waits for its players before the first round (LOBBY): who is not there yet has not been there, and the match says whom
+        /// it waits for (OnlineArenaView.PickNote); and in a team's match that began without him nobody the room has no name for: it
+        /// learns a player's name as he comes in.
         public bool Away
         {
             get
             {
                 MatchClient client = Client;
-                if (client == null || IsPlayer || !client.View.TryGetPlayer(Slot, out MatchRosterPlayer p))
+                if (client == null || IsPlayer || (client.View.HasRound && client.View.Phase == MatchPhase.Lobby)
+                    || !client.View.TryGetPlayer(Slot, out MatchRosterPlayer p))
                     return false;
-                return (p.Flags & RosterFlags.Connected) == 0 && (p.Flags & RosterFlags.Left) == 0;
+                return (p.Flags & RosterFlags.Connected) == 0 && (p.Flags & RosterFlags.Left) == 0 && !string.IsNullOrEmpty(p.Name);
             }
         }
 
@@ -275,6 +279,8 @@ namespace WolfArena.Game.Online
         public Vector3 FeetMiddle => Model != null ? (Model.BonePosition("foot_l") + Model.BonePosition("foot_r")) * 0.5f : feet;
         public float AimYawGodot => yaw;
         public Vector3 Velocity => velocity;
+        /// Of the own fighter, as the phone steps him ahead (nobody asks for another's).
+        public bool InAir => IsPlayer && Client is MatchClient client && client.Own.Has && !client.Own.OnFloor;
 
         /// The aim's direction, Unity space (the yaw and pitch the room shows; the player's own look for the player).
         public Vector3 AimForward
@@ -286,9 +292,16 @@ namespace WolfArena.Game.Online
             }
         }
 
+        /// Another's shots told so far (OnlineArenaView.TellShot): OnlineFighters turns his drawn body to his aim for each.
+        public int Shots { get; set; }
+
+        /// His drawn body faces another way than his aim (OnlineFighters: he runs another way): his gun points there too, and a
+        /// shot told now leaves from his aim all the same.
+        public bool TurnedAway { get; set; }
+
         /// Where its shots leave the gun (see the file's head).
         public Vector3 MuzzlePosition =>
-            Model != null ? Model.MuzzlePosition() : feet + Vector3.up * (MUZZLE_Y * StanceShare()) + AimForward * MUZZLE_AHEAD;
+            Model != null && !TurnedAway ? Model.MuzzlePosition() : feet + Vector3.up * (MUZZLE_Y * StanceShare()) + AimForward * MUZZLE_AHEAD;
 
         /// The character model drawn for it (OnlineFighters puts it while it draws one; null: none, the capsule).
         public ICharacterModel Model { get; set; }
@@ -304,7 +317,16 @@ namespace WolfArena.Game.Online
         /// fighter.gd eye_height(): the stance's eye height over the feet.
         public float EyeHeight => (float)FighterMotion.EyeHeight((MotionStance)(int)stance);
 
-        // the stance's eye height against the standing one's (the hit boxes come down with the body)
-        float StanceShare() => (float)(FighterMotion.EyeHeight((MotionStance)(int)stance) / FighterMotion.EYE_HEIGHT);
+        // how much of its standing height the stance leaves the head (the hit boxes come down with the body)
+        float StanceShare() => HeadShare[(int)stance];
+
+        static readonly float[] HeadShare = { 1f, Head(MotionStance.Crouch), Head(MotionStance.Prone) };
+
+        static float Head(MotionStance s)
+        {
+            StandInSkeleton.Zone(s, HitZone.HeadIndex, out GVec3 at, out _, out _, out _);
+            StandInSkeleton.Zone(MotionStance.Stand, HitZone.HeadIndex, out GVec3 stands, out _, out _, out _);
+            return at.y / stands.y;
+        }
     }
 }

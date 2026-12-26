@@ -15,6 +15,7 @@ import { CLAIM_WAIT, DAY, WITHDRAW_WAIT } from '../../src/config.js';
 import { istTime } from '../../src/util.js';
 import { BACK_NOTES, untilOf } from '../../src/withdraw.js';
 import { collusionRules, marksOf } from './collusion.js';
+import { cupTables } from './runtime.js';
 import { ADMIN_WAIT_MS, noteRows } from '../../src/notify.js';
 import { settings } from '../../src/settings.js';
 
@@ -53,6 +54,28 @@ export const courseOf = (w) => ({
   bounced_at: w.bounced_at, bounced_by: w.bounced_by,
 });
 
+// What the review marks read of the cups whose prizes the player of w took since `since` (SQL inside the list's own; me: his
+// place there, also one he had before RESTORE COINS moved him here; b: its prize in the cup's book). A match has two sides, a
+// player each, or in a cup of teams a team each (its code): SIDE.
+const SIDE = (x) => `CASE ${x}.side WHEN '' THEN ${x}.pid ELSE ${x}.side END`;
+function cupMarks(since) {
+  const mine = `cup_players me JOIN cup_book b ON b.cid = me.cid AND b.kind = 'prize' AND b.pid = me.pid AND b.at >= ${since}`;
+  const his = "me.prize > 0 AND me.pid IN (SELECT w.pid UNION ALL SELECT r.ref FROM ledger r WHERE r.pid = w.pid AND r.kind = 'recover_in')";
+  const won = `g.cid = me.cid AND g.state = 'done' AND ((g.win = 0 AND g.a = ${SIDE('me')}) OR (g.win = 1 AND g.b = ${SIDE('me')}))`;
+  return {
+    // the players he won a match against (o), once a match
+    lost: `FROM ${mine} JOIN cup_games g ON ${won} AND g.why IN ('played', 'late')
+      JOIN cup_players o ON o.cid = me.cid AND ${SIDE('o')} = CASE g.win WHEN 0 THEN g.b ELSE g.a END WHERE ${his} AND o.pid != w.pid`,
+    // the part of his prizes that came from players who never bought coins: as much as their entries are of all the cup kept
+    free: `(SELECT COALESCE(SUM((SELECT b.amount * SUM(CASE WHEN x.pid != me.pid AND oa.bought_paise = 0 THEN CASE x.kind WHEN 'in' THEN x.amount ELSE -x.amount END ELSE 0 END)
+        / SUM(CASE x.kind WHEN 'in' THEN x.amount ELSE -x.amount END)
+        FROM cup_book x LEFT JOIN accounts oa ON oa.id = x.pid WHERE x.cid = me.cid AND x.kind IN ('in', 'back'))), 0) FROM ${mine} WHERE ${his})`,
+    // the cups he won it in without one match played
+    alone: `(SELECT COUNT(*) FROM ${mine} WHERE ${his} AND EXISTS (SELECT 1 FROM cup_games g WHERE ${won} AND g.why = 'late')
+      AND NOT EXISTS (SELECT 1 FROM cup_games g WHERE g.cid = me.cid AND g.why = 'played' AND ${SIDE('me')} IN (g.a, g.b)))`,
+  };
+}
+
 // GET withdrawals?state=requested|paid|rejected|all&after= -> {list, next, counts}. Waiting ones
 // oldest first (paid in the order asked; the ones nobody claimed also come back by themselves in
 // that order), the others newest first. Each one's bought_inr: the player's BOUGHT total now
@@ -62,14 +85,18 @@ export const courseOf = (w) => ({
 // upi: null on a request with auto_return that waits unclaimed (CLAIM answers it with its UPI ID).
 // Its player's last GIFTS_SEEN_D days, in this life of the account (since its created; all of them
 // null when it is deleted): gifts_in, gifts_from (the coins it got as gifts, from how many
-// players); won (its paid-room prizes); won_free (in the rooms of those prizes, the entry fees of
-// the players who lost and never bought coins: bought_paise 0, which follows RESTORE COINS; a
-// player deleted since is not counted). And its review marks (money v3 M12, collusion.js; they
-// never hold or refuse anything): marks, the words that apply (same_loser, gift_loser, free_coins,
-// no_show, new_upi); loser {pid, name, n}: the player who lost the most of those rooms (null: none);
-// gifts_losers: the coins it got as gifts from players who lost those rooms; no_shows: how many of
-// those rooms had nobody of the losing side in the match (no beat after START and no report:
-// src/settle.js isMissing).
+// players); won (its prizes, of paid rooms and of cups); won_free (in the rooms of those prizes, the
+// entry fees of the players who lost and never bought coins: bought_paise 0, which follows RESTORE
+// COINS; a player deleted since is not counted; of a cup's prize as much as the entries of such
+// players are of all its entries). And its review marks (money v3 M12, collusion.js; they never hold
+// or refuse anything): marks, the words that apply (same_loser, gift_loser, free_coins, no_show,
+// new_upi); loser {pid, name, n}: the player who lost the most of those rooms, and of the matches it
+// won in the cups of those prizes (null: none); gifts_losers: the coins it got as gifts from players
+// who lost those rooms or matches; no_shows: how many of those rooms had nobody of the losing side in
+// the match (no beat after START and no report: src/settle.js isMissing), and how many of those cups
+// it won a prize in without one match played, the other side of a match never being there. ban {until (unix s, 0: for good), reason}: its ban that holds now, automatic or
+// the owner's, the one that lasts longest (null: none); ban_before: it once had a ban for fair play that was
+// not lifted. Both inform only, as the marks.
 export async function withdrawals(cx) {
   const s = cx.url.searchParams;
   const state = s.get('state') || 'requested';
@@ -82,9 +109,11 @@ export async function withdrawals(cx) {
   const dir = up ? 'ASC' : 'DESC';
   const db = cx.env.DB;
   const since = `MAX(?${w.params.length + 1}, a.created)`; // (bound after the filter's values)
+  const nowS = `?${w.params.length + 2}`;
   const seen = `l.pid = w.pid AND l.at >= ${since}`;
   // (the rooms whose prize it took and who lost them: o)
   const lost = `FROM ledger l JOIN entries o ON o.tid = l.ref AND o.st = 'lost' AND o.pid != w.pid WHERE ${seen} AND l.kind = 'prize'`;
+  const cups = (await cupTables(db)) ? cupMarks(since) : null; // (null: a database from before the cups)
   const [l, c] = await db.batch([
     db
       .prepare(`SELECT w.wid, w.pid, a.name, a.closed, a.blocked, a.bought_paise, ${UPI_SHOWN('w')} AS upi, w.amount, w.state, w.created,
@@ -94,18 +123,25 @@ export async function withdrawals(cx) {
           CASE WHEN a.id IS NULL THEN NULL ELSE (SELECT COALESCE(SUM(l.d), 0) FROM ledger l WHERE ${seen} AND l.kind = 'prize') END AS won,
           CASE WHEN a.id IS NULL THEN NULL ELSE (SELECT COALESCE(SUM(o.amt), 0) FROM ledger l
             JOIN entries o ON o.tid = l.ref AND o.st = 'lost' JOIN accounts oa ON oa.id = o.pid
-            WHERE ${seen} AND l.kind = 'prize' AND oa.bought_paise = 0) END AS won_free,
-          CASE WHEN a.id IS NULL THEN NULL ELSE (SELECT json_object('pid', o.pid, 'name', MAX(o.name), 'n', COUNT(*)) ${lost}
+            WHERE ${seen} AND l.kind = 'prize' AND oa.bought_paise = 0)${cups ? ` + ${cups.free}` : ''} END AS won_free,
+          CASE WHEN a.id IS NULL THEN NULL ELSE (SELECT json_object('pid', o.pid, 'name', MAX(o.name), 'n', COUNT(*))
+            FROM (SELECT o.pid, o.name ${lost}${cups ? ` UNION ALL SELECT o.pid, o.name ${cups.lost}` : ''}) o
             GROUP BY o.pid ORDER BY COUNT(*) DESC, o.pid LIMIT 1) END AS loser,
           CASE WHEN a.id IS NULL THEN NULL ELSE (SELECT COALESCE(SUM(g.d), 0) FROM ledger g WHERE g.pid = w.pid AND g.at >= ${since}
-            AND g.kind = 'gift' AND g.d > 0 AND EXISTS (SELECT 1 ${lost} AND o.pid = g.ref)) END AS gifts_losers,
+            AND g.kind = 'gift' AND g.d > 0 AND (EXISTS (SELECT 1 ${lost} AND o.pid = g.ref)${cups ? ` OR EXISTS (SELECT 1 ${cups.lost} AND o.pid = g.ref)` : ''})) END AS gifts_losers,
           CASE WHEN a.id IS NULL THEN NULL ELSE (SELECT COUNT(*) FROM ledger l JOIN challenges c ON c.tid = l.ref AND c.started > 0
             WHERE ${seen} AND l.kind = 'prize' AND NOT EXISTS (SELECT 1 FROM entries o WHERE o.tid = l.ref AND o.st = 'lost'
-              AND (o.vote IS NOT NULL OR o.cheat = 1 OR o.beat > c.started))) END AS no_shows,
+              AND (o.vote IS NOT NULL OR o.cheat = 1 OR o.beat > c.started)))${cups ? ` + ${cups.alone}` : ''} END AS no_shows,
           CASE WHEN a.id IS NULL OR w.upi = '' THEN NULL ELSE (SELECT lower(f.upi) != lower(w.upi) FROM withdrawals f
-            WHERE f.pid = w.pid AND f.created >= a.created AND f.upi != '' ORDER BY f.created, f.wid LIMIT 1) END AS new_upi
+            WHERE f.pid = w.pid AND f.created >= a.created AND f.upi != '' ORDER BY f.created, f.wid LIMIT 1) END AS new_upi,
+          (SELECT json_object('until', b.until, 'reason', b.reason) FROM
+            (SELECT until, reason FROM match_actions WHERE account = w.pid AND level > 0 AND lifted = 0
+              UNION ALL SELECT until, reason FROM player_bans WHERE account = w.pid AND lifted = 0) b
+            WHERE b.until = 0 OR b.until > ${nowS} ORDER BY b.until = 0 DESC, b.until DESC LIMIT 1) AS ban,
+          (EXISTS (SELECT 1 FROM match_actions WHERE account = w.pid AND level > 0 AND lifted = 0)
+            OR EXISTS (SELECT 1 FROM player_bans WHERE account = w.pid AND lifted = 0 AND reason = 'cheat')) AS ban_before
         FROM withdrawals w LEFT JOIN accounts a ON a.id = w.pid WHERE ${w.sql} ORDER BY w.created ${dir}, w.wid ${dir} LIMIT ${PAGE + 1}`)
-      .bind(...w.params, cx.now - GIFTS_SEEN_D * DAY),
+      .bind(...w.params, cx.now - GIFTS_SEEN_D * DAY, Math.floor(cx.now / 1000)),
     db.prepare('SELECT state, COUNT(*) AS n, COALESCE(SUM(amount), 0) AS coins FROM withdrawals GROUP BY state'),
   ]);
   const counts = Object.fromEntries(STATES.map((k) => [k, { n: 0, coins: 0 }]));
@@ -118,6 +154,7 @@ export async function withdrawals(cx) {
       bought_inr: x.bought_paise === null ? null : inrOf(x.bought_paise), ...courseOf(x),
       gifts_in: x.gifts_in, gifts_from: x.gifts_from, won: x.won, won_free: x.won_free,
       marks: marksOf(x, rules), loser: x.loser, gifts_losers: x.gifts_losers, no_shows: x.no_shows,
+      ban: x.ban ? JSON.parse(x.ban) : null, ban_before: x.ban_before === 1,
     })),
     (x) => `${x.created}.${x.wid}`,
   );

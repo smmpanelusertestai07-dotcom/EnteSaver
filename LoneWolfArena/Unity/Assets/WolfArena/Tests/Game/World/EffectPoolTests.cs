@@ -127,26 +127,30 @@ namespace WolfArena.Game.Tests.World
             Run(2.0);
         }
 
-        // perform_shot of a shotgun at a wall 12 m ahead: 8 impacts, the tracers of the first pellet and every third, one flash
+        // perform_shot of a shotgun at a wall 12 m ahead: 8 pellets' chips and holes and their one cloud, the tracers of the first pellet
+        // and every third, one flash
         void BlastAtTheWall()
         {
             var muzzle = new Vector3(0f, 1.4f, 0f);
+            var blast = new Effects.Blast();
             for (int i = 0; i < 8; i++)
             {
                 var end = new Vector3(-0.7f + 0.2f * i, 1f + 0.1f * (i % 4), 12f);
                 if (i % 3 == 0)
                     Effects.Tracer(ctx.transform, muzzle, end);
-                Effects.Impact(ctx.transform, end, Vector3.back);
+                Effects.Impact(ctx.transform, end, Vector3.back, muzzle, true);
+                blast.Add(end, Vector3.back);
                 Effects.ImpactSound(ctx.transform, end, wallCollider);
             }
-            Effects.MuzzleFlash(ctx.transform, muzzle, Vector3.forward, true);
+            blast.Cloud(ctx.transform);
+            Effects.MuzzleFlash(ctx.transform, muzzle, Vector3.forward, Effects.Flash.Big);
         }
 
         void BlastOnABody()
         {
             for (int i = 0; i < 8; i++)
                 Effects.HitSpark(ctx.transform, new Vector3(0.05f * i, 1.2f, 6f), Vector3.back, i == 0, true);
-            Effects.MuzzleFlash(ctx.transform, new Vector3(0f, 1.4f, 0f), Vector3.forward, true);
+            Effects.MuzzleFlash(ctx.transform, new Vector3(0f, 1.4f, 0f), Vector3.forward, Effects.Flash.Big);
         }
 
         void AWallAndAFrag()
@@ -187,6 +191,22 @@ namespace WolfArena.Game.Tests.World
             int[] seen = Things();
             Run(2.5);
             return seen;
+        }
+
+        // (what a test build's log names when the picture took long: App/SpeedTest/SlowFrames)
+        [Test]
+        public void ABlastAndABodyMarkTheirPicture()
+        {
+            Effects.Configure(2, true);
+            Warmed();
+            FrameMarks.Take();
+            BlastAtTheWall();
+            Assert.That(FrameMarks.Take() & (FrameMarks.Blast | FrameMarks.Fall), Is.Zero, "a shot is no heavy moment");
+            Effects.Explosion(ctx.transform, new Vector3(-3f, 0.2f, 8f));
+            Assert.That(FrameMarks.Take() & (FrameMarks.Blast | FrameMarks.Fall), Is.EqualTo(FrameMarks.Blast));
+            Effects.Eliminated(ctx.transform, new Vector3(0f, 0f, 6f));
+            Assert.That(FrameMarks.Take() & (FrameMarks.Blast | FrameMarks.Fall), Is.EqualTo(FrameMarks.Fall));
+            Run(2.5);
         }
 
         [Test]
@@ -235,14 +255,14 @@ namespace WolfArena.Game.Tests.World
             Warmed();
             void Everybody()
             {
-                for (int i = 0; i < 10; i++)
+                for (int i = 0; i < 20; i++)
                     BlastAtTheWall();
                 AWallAndAFrag();
                 AWallAndAFrag();
             }
             int[] ready = Things();
             int[] most = ThingsInTheAir(Everybody);
-            Assert.That(most[1], Is.GreaterThan(ready[1]), "ten blasts in one frame: more than were ready");
+            Assert.That(most[1], Is.GreaterThan(ready[1]), "twenty blasts in one frame: more than were ready");
             Assert.That(Things(), Is.EqualTo(most), "none of them goes");
             Assert.That(ThingsInTheAir(Everybody), Is.EqualTo(most), "and as many again make nothing");
         }
@@ -285,20 +305,28 @@ namespace WolfArena.Game.Tests.World
             var vertices = new List<Vector3[]>();
             bounds = new List<Bounds>();
             indices = new List<uint>();
+            var puff = new List<Vector2>();
             foreach (EffectBurst b in r.Bursts)
             {
+                if (b.Wait > 0.0)
+                {
+                    Assert.That(b.Showing, Is.False, "an explosion's smoke comes later: nothing of what it was before is seen meanwhile");
+                    continue;
+                }
+                b.Mesh.GetUVs(1, puff);                 // (a box's corners are where they are; a puff's reach out from its middle, a streak's too)
                 Vector3[] all = b.Mesh.vertices;
                 Array.Resize(ref all, b.Amount * 8);
                 vertices.Add(all);
                 Bounds of = b.Mesh.bounds;
                 bounds.Add(of);
                 Vector3 low = Vector3.positiveInfinity, high = Vector3.negativeInfinity;
-                foreach (Vector3 v in all)
+                for (int v = 0; v < all.Length; v++)
                 {
-                    low = Vector3.Min(low, v);
-                    high = Vector3.Max(high, v);
+                    Vector3 reach = Vector3.one * (b.Puffs ? puff[v].x : b.Streaks ? EffectBurst.STREAK_REACH : 0f);
+                    low = Vector3.Min(low, all[v] - reach);
+                    high = Vector3.Max(high, all[v] + reach);
                 }
-                Assert.That((of.min - low).magnitude + (of.max - high).magnitude, Is.LessThan(1e-4f), "the bounds of the boxes it draws");
+                Assert.That((of.min - low).magnitude + (of.max - high).magnitude, Is.LessThan(1e-4f), "the bounds of the pieces it draws");
                 indices.Add(b.Mesh.GetIndexCount(0));
                 Assert.That(b.Showing, Is.True);
             }
@@ -308,8 +336,13 @@ namespace WolfArena.Game.Tests.World
         [Test]
         public void WhatComesAgainHasNothingOfItsLastTime()
         {
-            Warmed();                                   // (the warm-up drew everything on the actors' layer, and the ball grew)
+            Warmed();                                   // (the warm-up drew everything on the actors' layer, and the light on the floor went)
+            var floor = new GameObject("Floor") { layer = Layers.World };
+            floor.AddComponent<BoxCollider>().size = new Vector3(6f, 0.1f, 6f);
+            floor.transform.position = new Vector3(-3f, 0f, 8f);
+            Physics.SyncTransforms();
             Effects.Explosion(ctx.transform, new Vector3(-3f, 0.2f, 8f));
+            UnityEngine.Object.DestroyImmediate(floor);
             BlastAtTheWall();
             EffectsRunner r = Runner;
             int seen = 0;
@@ -320,9 +353,9 @@ namespace WolfArena.Game.Tests.World
                 seen++;
                 foreach (Transform part in t.GetComponentsInChildren<Transform>(true))
                     Assert.That(part.gameObject.layer, Is.EqualTo(Layers.World), part.name + ": the default layer");
-                if (t.name == "Fireball")
+                if (t.name == "BlastLight" || t.name == "Burn")
                 {
-                    Assert.That(t.localScale, Is.EqualTo(Vector3.one), "the ball: small");
+                    Assert.That(t.localScale.x, Is.EqualTo(t.name == "Burn" ? Effects.BURN_M : Effects.BLAST_LIGHT_M), t.name + ": as wide as ever");
                     Assert.That(Effects.Modulate(t.gameObject), Is.EqualTo(Color.white), "and whole");
                 }
                 if (t.name == "ExplosionLight")
@@ -330,8 +363,8 @@ namespace WolfArena.Game.Tests.World
                 if (t.name == "MuzzleLight")
                     Assert.That(t.GetComponent<Light>().intensity, Is.EqualTo(2.2f), "a shotgun's flash");
             }
-            Assert.That(seen, Is.EqualTo(3 + 2 + 16 + 3 + 2), "tracers, the flash and its light, the bursts, the frag's, its ball and light");
-            Run(3.0);
+            Assert.That(seen, Is.EqualTo(3 + 2 + 9 + 5 + 3), "tracers, the flash and its light, the bursts, the frag's, its light, that on the floor, its mark");
+            Run(Effects.BURN_S + 0.5);
             foreach (Transform t in r.transform)
                 Assert.That(t.gameObject.activeSelf, Is.EqualTo(t.gameObject == r.Holes), t.name + ": over");
         }

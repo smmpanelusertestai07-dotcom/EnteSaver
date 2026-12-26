@@ -289,7 +289,7 @@ namespace WolfArena.App.Tests
         }
 
         /// <summary>A lobby of the search side's with no scene: its LoadMatch only greys START (no match scene loads).</summary>
-        sealed class StubLobby : ISearchLobby
+        internal sealed class StubLobby : ISearchLobby
         {
             public readonly List<bool> Loads = new List<bool>();
 
@@ -312,6 +312,8 @@ namespace WolfArena.App.Tests
             public void UpdateStartGate() { }
             public void OpenFriends(string kind) { }
             public bool Bare => Dialogs.Modal == null;
+            public bool Uncovered => Bare;
+            public bool Leaving => false;
             public void JoinInvite(GDict card) { }
             public void Toast(string text, string caption) { }
         }

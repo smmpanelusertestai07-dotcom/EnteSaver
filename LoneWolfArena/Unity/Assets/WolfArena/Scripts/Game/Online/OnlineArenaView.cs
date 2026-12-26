@@ -11,7 +11,7 @@
 //   StageLeft()           top clock (MatchView.Stage, StageLeftS)
 //   the zone              MatchView.ZoneAt: "stationary" through stage 1 (and in a round whose zone does not close),
 //                         "shrinking", "closed"; team_arena.gd's warning (SAFE ZONE SHRINKS IN n s) and ZONE SHRINKING line
-//                         with its beep (quiet_stage_change: the 1 vs 1 says nothing); the zone's wall (ZoneWall) on it
+//                         with its beep (quiet_stage_change: the 1 vs 1 says nothing); the flood round it (ZoneWall)
 //   the score             ROUND's scores: your team's (ScorePlayer) and the best other side's (ScoreBot)
 //   RoundIndex, RoundsToWin  ROUND's round, WELCOME's rounds
 //   Mode, ModeName        team_match's mode_id (ModeId), else the room's mode: "duo" / "squad" as LONE WOLF · DUO / SQUAD
@@ -20,7 +20,7 @@
 //                         team match's first enemy
 // THE PICK (design/MATCH_SERVER.txt PICK, ROUND's gun, picker and pick mask; arena.gd _start_prep and team_arena.gd's):
 //   - a team match: every fighter picks in the PREP ("EVERY FIGHTER PICKS A GUN"), the panel on the player's last_pick,
-//     PREP - 1 s, no cooldowns; a pick (or the panel's time out) saves last_pick and goes as PICK (picking again before
+//     PREP - 1 s, no cooldowns; a pick (or the panel's time out) keeps last_pick and goes as PICK (picking again before
 //     the fight is the room's rule too);
 //   - the 1 vs 1: the round's picker picks (the panel on preselected_pick(), the guns on cooldown marked, the rounds'
 //     strip); the other one watches ("<NAME> IS PICKING THE WEAPON", then "<NAME> PICKED: <GUN>"); a round that keeps its
@@ -28,10 +28,11 @@
 //   - a room's fixed or drawn gun (GunMode Fixed, Random): no panel, "WEAPON: <GUN>";
 //   - the fight closes a panel still open (the room took the gun the fighter had, or DEFAULT_PICK: a PICK in the fight
 //     is NOT_NOW, so the Godot game's late pick of last_pick at the fight has no room counterpart);
+//   - under the match's cover (Covered: OnlineCurtain) the panel waits and opens as the cover goes, for the PREP left;
 //   - ERROR BAD_PICK (not offered, or on cooldown): the panel again on the first gun the room allows, for the PREP left;
 //     ERROR NOT_NOW (wrong phase, or not yours): the panel closes. No new text: Godot never meets either.
 // THE ROUND'S FLOW: a new round's PREP (the HUD's match_over off, the first match's tips), the countdown's beeps in its
-// last 3 s, the FIGHT (round 1's: the match counted, GameState.CountMatch, and its band; "countdown_go"), the BREAK
+// last 3 s, the FIGHT (the first one here: the match counted, GameState.CountMatch; round 1's band; "countdown_go"), the BREAK
 // (show_break: VICTORY, DEFEAT or DRAW with the scores, the next round and its sub-line; the stings), the END (the HUD
 // lets go; the match's band and stings come with the RESULT: THE END). The pause menu closes at the BREAK and the END
 // (close_pause).
@@ -52,7 +53,8 @@
 //                    results open or sooner when the app goes to the background at the END (AppPaused)
 //   ShowResults      _show_results: the pause closes, the record, the results over the match (Screens.ShowResults(result,
 //                    null): no Arena behind; the app's OnlineScreens opens flow's ResultsScreen with this view's rows)
-//   RecordEnded      _end_as_ended's record: a counted match called off (a VOID) as ENDED, no win, no loss
+//   RecordEnded      _end_as_ended's record: a counted match called off (a VOID), or over while this phone was away, as
+//                    ENDED, no win, no loss
 //   Invalidate       _on_tampered: the room banned this phone's socket: INTEGRITY CHECK FAILED, the match does not count
 // THE EVENTS, as the Godot game draws them for its fighters:
 //   SHOT     another's: remote_fighter.gd remote_shot (its model's kick, the tracer from the muzzle to where the room's
@@ -61,9 +63,11 @@
 //            yours: fighter.gd perform_shot's drawing in two parts, for the room's word of it is 115 to 200 ms away.
 //            On the input tick it goes out on (the prediction fires it: MatchClient.ShotPredicted, TellPredicted, Step)
 //            MatchControls.OwnShot (the recoil kept, the HUD's noise clock), the model's kick, the tracer down the line it was
-//            aimed along, the flash, the sound at -1 dB; the fists' jab and swish. With the SHOT what the room alone
+//            aimed along, the flash, the sound at -1 dB; the dust and the sound of the map it meets, when nobody seen
+//            stands in its cone before it (WallAnswers); the fists' jab and swish. With the SHOT what the room alone
 //            knows: the spark on a fighter with the player's red splash, a head's in yellow (its HITs come just before
-//            it), the shield's hit on a wall, the impact on the map; the fists' spark and hit. One the room never made:
+//            it), the shield's hit on a wall, the hole in the map (and its dust and sound, if they waited); the fists'
+//            spark and hit. One the room never made:
 //            what its kick left in the aim goes again (TellRefusedShot). One it made that was not shown (no prediction, or
 //            the prediction had none there): all of it with the SHOT. A shotgun's other pellets, which the SHOT does not
 //            tell, are drawn in this phone's own cone round the line of the shot's own input tick (OtherPellets, ShotLine):
@@ -84,8 +88,9 @@
 //            flash; at 0 it breaks), down; a new round's or an expired one goes quietly
 //   NOISE    someone the room does not show (rounded to 2 m): on_gunshot's or on_footstep's marks on a stand-in fighter
 //            placed there, and the sound (a footstep's as fighter.gd's loud run; a shot's, whose gun the room does not
-//            say, as the M4A1's: NOISE_SHOT_SOUND); a fighter the room shows makes its own steps here (OnlineFighters, its
-//            run's on_footstep: Footstep)
+//            say, as the round's gun where all have the same, in the 1 vs 1 and with a room's one gun, else as the M4A1's:
+//            NOISE_SHOT_SOUND); a fighter the room shows makes its own steps here (OnlineFighters, its run's on_footstep:
+//            Footstep)
 // THE PAUSE (arena.gd open_pause / close_pause online, pause_menu.gd _process): the gear opens flow's PauseMenu through
 // Screens (IMatchScreens: the app's OnlineScreens) and the match never stands still: the HUD lets go of everything and the
 // controls take nothing while it is open; the end of a round (a BREAK) or of the match (END) closes it, as arena.gd
@@ -103,7 +108,9 @@
 // so PlayerIdOf is the ids the match's talk room heard on the seats (NetarenaHooks: OnlineTalk.IdOf); with none known
 // (or PlayerIdOf unset) there is nobody to ask (no ADD FRIEND), as Godot shows none without the opponent's id. The same
 // ids (KnownIdOf) are the results' "enemy_id" (_match_result: the 1 vs 1's opponent; a team match's other-team player
-// last in the roster whose id is known, by name): HISTORY's "id", RECENT and the results' ADD FRIEND.
+// last in the roster whose id is known, by name): HISTORY's "id", RECENT and the results' ADD FRIEND. And each other
+// player's row says his ("id": ScoreboardRows), the result the match's room ("match_room": RoomId): REPORT on the results
+// is for exactly that player and that match (new in Unity: pmatch lane).
 // THE VICTORY (arena.gd / team_arena.gd _conclude): the match won (a forfeit too) sets VictoryCam, a team's only with the
 // player up (alive, not knocked): OnlineFighters plays the player's model's victory pose (play_victory), and the scene's
 // camera holds its turn (player.gd victory_cam: the view stays as it was).
@@ -131,9 +138,7 @@ namespace WolfArena.Game.Online
         public const string ENEMY_TEAM_NAME = "ORANGE TEAM";
         /// team_arena.gd _start_prep's line under PREPARE.
         public const string TEAM_PICK_NOTE = "EVERY FIGHTER PICKS A GUN";
-        /// arena.gd's tips on the profile's first match (hud.tips_time).
-        public const float FIRST_TIPS_S = 9f;
-        /// A shot NOISE's sound: the room does not say the gun (see the file's head).
+        /// A shot NOISE's sound where each fighter has a gun of his own: the room does not say which (see the file's head).
         public const string NOISE_SHOT_SOUND = "ar_shot";
         /// How far a hidden attacker is put along a HURT's direction, metres (a frag's blast: FRAG_FROM_M).
         public const float HIDDEN_FROM_M = 10f;
@@ -146,7 +151,7 @@ namespace WolfArena.Game.Online
         const float HEAD_MARK_M = 0.2f;
         /// A fighter's body round its axis for the pellets only this phone draws (OtherPellets), metres, looked at in
         /// BODY_STEPS places from the feet to the head.
-        const float BODY_M = 0.3f;
+        const float BODY_M = 0.3f, ASIDE_M = 0.25f;
         const int BODY_STEPS = 6;
         readonly Pcg32 pelletRng = new Pcg32();
         /// combat.js: how fast a kick settles once the gun is quiet (1 - exp(-9 dt)); what a refused shot's left in the aim
@@ -159,15 +164,16 @@ namespace WolfArena.Game.Online
             public MatchOwnShot Shot;       // (Id 0: none)
             public bool Waits;              // for this frame's Step to draw it
             public double Kept;             // of its kick, in the aim (radians)
+            public bool Scoped;             // fired through a scope (which is down by the time it is drawn)
             // what it was drawn with, so that each pellet's mark comes where its tracer went
             public double Spread;           // its cone, degrees
             public Vector3 Muzzle, Eye, Aim;
             public ulong Pellets;           // pelletRng's place before them
+            public bool Dusted;             // the wall answered it at once (WallAnswers): the room's word adds the holes alone
         }
 
         const int Ids = 256;
         const int UnseenCount = 8;
-        static readonly Color ZoneBlue = new Color(0.5f, 0.75f, 1f);
         /// UI.BAD (ui.gd): INTEGRITY CHECK FAILED's and CONNECTION LOST's words.
         public static readonly Color BAD = new Color(0.95f, 0.30f, 0.24f);
         static readonly string[] Pickable = OnlineGuns.Pickable();
@@ -182,7 +188,7 @@ namespace WolfArena.Game.Online
         public IHud Hud;
         /// The screens over the match (the pause menu: the app's OnlineScreens).
         public IMatchScreens Screens;
-        /// The map built (the zone's wall, the walls' movement boxes, the minimap's rect).
+        /// The map built (the flood, the walls' movement boxes, the minimap's rect).
         public IMapBuilder Map;
         /// The room's tick now, with its fraction (null: the client's clock; the tests' own).
         public Func<double> TickClock;
@@ -206,6 +212,8 @@ namespace WolfArena.Game.Online
         MotionWorld wallWorld;
         bool noWallWorld;
         ZoneWall zoneWall;
+        /// The flood round the zone's circle (null: no map yet).
+        public ZoneWall Flood => zoneWall;
         ArenaSetup setup;               // the match's set-up (SetUp), the offline match's own
         readonly OnlineFragSounds fragSounds = new OnlineFragSounds();      // grenade.gd's first bounce, heard
 
@@ -247,12 +255,16 @@ namespace WolfArena.Game.Online
         string zoneState = "stationary";
         string zoneWarning = "";
         double zoneX, zoneZ, zoneR;
-        bool fought;                    // a fight was seen: the zone's wall shows from then on
+        bool fought;                    // a fight was seen: the flood shows from then on
 
         // the pick
         int sentRound = -1;             // the round of the last PICK sent
         int sentGun = -1;               // its weapon index (-1: none, or the room refused it)
+        bool pickOwed;                  // it did not go out (the line was down)
+        readonly KeptPick keptPick = new KeptPick();    // the player's own pick, until its file has it
         bool pickPanel;                 // the pick panel (or the watching one) is open this PREP
+        bool covered;                   // the match is under its cover (Covered)
+        bool pickWaits;                 // this PREP's pick waits for the cover to go
         string pickNote = "";
         readonly Dictionary<long, string> pickHistory = new Dictionary<long, string>();
         readonly Dictionary<int, string> picks = new Dictionary<int, string>();
@@ -323,6 +335,7 @@ namespace WolfArena.Game.Online
         public void Step(float delta)
         {
             Bind();
+            sounds.Tick(delta);
             for (int i = 0; i < fighters.Count; i++)
                 ((OnlineFighterView)fighters[i]).Refresh();
             DrawOwnShots();
@@ -351,8 +364,10 @@ namespace WolfArena.Game.Online
         {
             if (setup != null || Map == null)
                 return;
-            setup = new ArenaSetup(this, Map, () => Hud?.ReloadLayout());
+            setup = new ArenaSetup(this, Map, () => Hud?.ReloadLayout(), null, () => Hud);
             setup.Begin();
+            if (!ownWater)
+                zoneWall ??= ZoneWall.Build(transform, Map, this);  // _build_zone(): the flood, made with the map and not in the first fight
         }
 
         /// The handlers on the session's view (a new client: moved over), its fighters and its round as they stand.
@@ -405,9 +420,11 @@ namespace WolfArena.Game.Online
             v.Welcomed += onWelcomed;
             v.RoundChanged += onRound;
             v.Refused += onRefused;
+            v.ShopTold += onShop ??= TellShop;
             v.Ended += onEnded;
             v.RosterChanged += onRoster;
             RebuildFighters();
+            TellShop();
             if (v.HasRound)
                 TellRound(in v.Round);
             if (v.HasEnded)
@@ -432,6 +449,7 @@ namespace WolfArena.Game.Online
             v.Welcomed -= onWelcomed;
             v.RoundChanged -= onRound;
             v.Refused -= onRefused;
+            v.ShopTold -= onShop;
             v.Ended -= onEnded;
             v.RosterChanged -= onRoster;
         }
@@ -449,8 +467,12 @@ namespace WolfArena.Game.Online
             hud.Bind(Controls, this);
         }
 
+        /// The player leaves for good: what still waits of the match's sounds is not heard while the lobby loads.
+        public void Hush() => sounds.Drop();
+
         void OnDestroy()
         {
+            keptPick.Write();               // (the match left before its round was over)
             if (Hud != null && onPause != null)
                 Hud.PausePressed -= onPause;
             if (bound != null)
@@ -563,9 +585,16 @@ namespace WolfArena.Game.Online
                     if (newRound || was != MatchPhase.Prep)
                         StartPrep(in r, had && r.Round > 1);
                     else
+                    {
                         PickChanged(in r);
+                        // (back in the same PREP: the pick made while the line was down goes now)
+                        if (pickOwed && sentGun >= 0 && sentRound == round)
+                            SendPick(OnlineGuns.Of(sentGun).Id);
+                    }
                     break;
                 case MatchPhase.Fight:
+                    if (had && r.Round != wasRound)
+                        ResetRound(in r);           // (its PREP went by while the line was down)
                     if (newRound || was != MatchPhase.Fight)
                         StartFight(in r, had);
                     break;
@@ -587,27 +616,50 @@ namespace WolfArena.Game.Online
             picks[(int)pickRound] = id;
         }
 
-        // _next_round's mark and _start_prep: the HUD's match_over off, the pick, the first match's tips.
-        void StartPrep(in MatchRoundInfo r, bool next)
+        // a new round's marks as its PREP sets them: everyone in again, nothing of the round before, the HUD's match_over off
+        void ResetRound(in MatchRoundInfo r)
         {
             lastCount = 0;
-            pickPanel = false;
             sentGun = -1;
+            pickOwed = false;
             lastGun = r.Gun;
             Array.Clear(takenFrom, 0, Ids);
+            Array.Clear(fallCounted, 0, Ids);
+            fallDown = null;
             eliminatedBy = new GDict();
             oppOut = oppOutByMe = oppOutHeadshot = roundEnded = roundWon = bannerShown = false;
             oppOutCause = "";
             for (int i = 0; i < fighters.Count; i++)
                 ((OnlineFighterView)fighters[i]).MarkUp();
             ResetSpectate();
-            if (next)
-                Mark(GStr.Format("round %d", (long)r.Round));
             if (Hud != null)
                 Hud.MatchOver = false;
-            MatchView v = View;
-            float seconds = v != null ? (float)v.PhaseLeftS(RoomTick()) - 1f : 0f;
+        }
+
+        // _next_round's mark and _start_prep: the round's marks, the pick, the first match's tips.
+        void StartPrep(in MatchRoundInfo r, bool next)
+        {
+            pickPanel = false;
+            ResetRound(in r);
+            if (next)
+                Mark(GStr.Format("round %d", (long)r.Round));
             pickNote = "";
+            pickWaits = covered;
+            if (!pickWaits)
+                StartPick(in r, false);
+            if (Hud != null && HudTips.Due(r.Round, ProfileMatches()))
+                Hud.TipsTime = HudTips.SECONDS;
+            Mark("prep started");
+        }
+
+        // the PREP's gun: the gun page (the other side's pick: the page to watch), or the line that says which it is. `waited`: only
+        // now, because the match was under its cover (Covered)
+        void StartPick(in MatchRoundInfo r, bool waited)
+        {
+            MatchView v = View;
+            if (HasCounter)
+                return;                             // (the guns are bought: OnlineArenaView.Shop.cs)
+            float seconds = v != null ? (float)v.PhaseLeftS(RoomTick()) - 1f : 0f;
             OnlineGun forced = ForcedGun(in r);
             if (TeamMode)
             {
@@ -624,6 +676,11 @@ namespace WolfArena.Game.Online
                 pickNote = "WEAPON: " + forced.Name;
             else if (r.Picker != MatchProtocol.None && v != null && v.HasWelcome)
             {
+                if (waited && r.Gun < MatchProtocol.PickableCount)
+                {
+                    pickNote = PickedNote(in r, v);     // (picked meanwhile)
+                    return;
+                }
                 RefreshCooldowns(in r);
                 bool mine = r.Picker == v.Slot;
                 bool firstPair = (r.Round - 1) / RoundRules.PICK_ROUNDS % 2 == 0;
@@ -654,9 +711,23 @@ namespace WolfArena.Game.Online
                 if (g != null && !g.Melee)
                     pickNote = "WEAPON: " + g.Name;
             }
-            if (Hud != null && r.Round == 1 && ProfileMatches() < 1)
-                Hud.TipsTime = FIRST_TIPS_S;
-            Mark("prep started");
+        }
+
+        /// The match is still under its cover (OnlineCurtain, told by the app): a round's gun page waits until the cover goes and
+        /// opens then, with the time that is left, so that no finger on the dark cover picks a gun behind it.
+        public bool Covered
+        {
+            get => covered;
+            set
+            {
+                covered = value;
+                if (value || !pickWaits)
+                    return;
+                pickWaits = false;
+                MatchView v = View;
+                if (v != null && v.HasRound && phase == MatchPhase.Prep)
+                    StartPick(in v.Round, true);
+            }
         }
 
         // The 1 vs 1's gun picked in this PREP (_apply_pick, as ROUND brings it): "<NAME> PICKED: <GUN>" when the other
@@ -671,9 +742,13 @@ namespace WolfArena.Game.Online
             OnlineGun g = r.Gun < MatchProtocol.PickableCount ? OnlineGuns.Of(r.Gun) : null;
             if (g == null || r.Picker == MatchProtocol.None)
                 return;
-            pickNote = r.Picker == v.Slot ? "" : GStr.Format("%s PICKED: %s", v.NameOf(r.Picker), g.Name);
+            pickNote = PickedNote(in r, v);
             Mark("weapon picked: " + g.Id);
         }
+
+        // _apply_pick's line for a round's gun picked: the other side's pick; the player's own needs none
+        static string PickedNote(in MatchRoundInfo r, MatchView v) =>
+            r.Picker == v.Slot ? "" : GStr.Format("%s PICKED: %s", v.NameOf(r.Picker), OnlineGuns.Of(r.Gun).Name);
 
         // A room's fixed or drawn gun (WELCOME's GunMode): every fighter gets it, no panel.
         OnlineGun ForcedGun(in MatchRoundInfo r)
@@ -684,11 +759,13 @@ namespace WolfArena.Game.Online
             return OnlineGuns.Of(r.Gun != MatchProtocol.None ? r.Gun : v.Welcome.Gun);
         }
 
-        // _start_fight: round 1's counts the match, a pick panel still open closes, round 1's band, the go sound. A
-        // phone that first hears of the match in a fight (it joined late) shows none of it.
+        // _start_fight: the first one this phone is in counts the match (round 1's, or a later one it came back into), a
+        // pick panel still open closes, round 1's band, the go sound. A phone that first hears of the match in a fight (it
+        // joined late) shows none of it.
         void StartFight(in MatchRoundInfo r, bool seenBefore)
         {
-            if (seenBefore && r.Round == 1 && !counted)
+            pickOwed = false;
+            if (!counted)
             {
                 counted = true;
                 if (Services.TryGet(out GameState game))
@@ -697,7 +774,7 @@ namespace WolfArena.Game.Online
             Note(r.Round);                  // (arena.gd _start_fight: the session file's note)
             if (Hud != null && (pickPanel || !string.IsNullOrEmpty(Hud.WeaponPicking())))
                 Hud.CloseWeaponPick();
-            pickPanel = false;
+            pickPanel = pickWaits = false;
             pickNote = "";
             fought = true;
             Mark("match started");
@@ -708,7 +785,9 @@ namespace WolfArena.Game.Online
             Play("countdown_go", 0.0);
         }
 
-        // _end_round / _end_team_round: the pause closes, the HUD lets go and stops, the break's show and stings (the
+        readonly RoundSounds sounds = new RoundSounds();
+
+        // _end_round / _end_team_round: the pause closes, the HUD lets go and stops, the break's show and sounds (the
         // match's end: its band and stings come with the RESULT, right after: TellEnded), the 1 vs 1's banner.
         void EndRound(in MatchRoundInfo r, bool decided)
         {
@@ -720,7 +799,7 @@ namespace WolfArena.Game.Online
                 if (pickPanel)
                     Hud.CloseWeaponPick();
             }
-            pickPanel = false;
+            pickPanel = pickWaits = false;
             int mine = ScorePlayer, theirs = ScoreBot;
             Note(r.Round + 1);              // (arena.gd _end_round: the score so far, the round to play on)
             MatchView v = View;
@@ -730,18 +809,15 @@ namespace WolfArena.Game.Online
             if (!decided)
             {
                 Mark("round over");
-                Hud?.ShowBreak(draw ? "DRAW" : (won ? "VICTORY" : "DEFEAT"), mine, theirs, draw ? 0 : (won ? 1 : -1), r.Round + 1,
+                Hud?.ShowBreak(draw ? "DRAW" : (won ? "ROUND WON" : "ROUND LOST"), mine, theirs, draw ? 0 : (won ? 1 : -1), r.Round + 1,
                     MapName, RoundSub(r.Round + 1));
             }
             roundEnded = true;
             roundWon = won;
             SoloBanner();
-            if (decided)
-                return;
-            if (won)
-                Play("victory_sting", 0.0);
-            else if (!draw)
-                Play("defeat_sting", 0.0);
+            keptPick.Write();               // (nobody moves now)
+            if (!decided)
+                sounds.RoundOver(draw ? 0 : won ? 1 : -1, false, RoundSub(r.Round + 1) != "");
         }
 
         // arena.gd _end_round's banner (the 1 vs 1): the player's kill of the opponent, or the line of an opponent gone by
@@ -784,7 +860,7 @@ namespace WolfArena.Game.Online
                 if (pickPanel)
                     Hud.CloseWeaponPick();
             }
-            pickPanel = false;
+            pickPanel = pickWaits = false;
             if (e.Void)
             {
                 Mark("match over: void");
@@ -807,7 +883,7 @@ namespace WolfArena.Game.Online
                 if (!TeamMode)
                 {
                     Hud?.ShowResult("VICTORY!", line);
-                    Play("victory_sting", 0.0);
+                    sounds.RoundOver(1, true, false);
                 }
                 Hud?.ShowCenter("OPPONENT LEFT", 2.5f, Color.white, 80, "YOU WIN");
                 return;
@@ -832,10 +908,7 @@ namespace WolfArena.Game.Online
                 Hud?.ShowResult("VICTORY!", line);
             else
                 Hud?.ShowResult("DEFEAT", line);
-            if (roundMine)
-                Play("victory_sting", 0.0);
-            else if (!roundDraw)
-                Play("defeat_sting", 0.0);
+            sounds.RoundOver(draw ? 0 : won ? 1 : -1, true, false, !TimedOut());
         }
 
         // the deciding round ended on the fight's clock (_timeout): its time ran out and two sides or more still had
@@ -876,7 +949,7 @@ namespace WolfArena.Game.Online
                     return "by your own frag";
                 case "zone":
                 case "bleed":
-                    return "in the zone";
+                    return "in the flood";
             }
             string name = GV.Str(eliminatedBy.Get("name", ""));
             return "by " + (name.Length > 0 ? name : (bot != null ? bot.DisplayName : ""));
@@ -893,7 +966,7 @@ namespace WolfArena.Game.Online
             }
         }
 
-        // _update_zone's state, warning and line (the team modes'), the zone's wall on its circle once fought
+        // _update_zone's state, warning and line (the team modes'), the flood round its circle once fought
         void UpdateZone(MatchView v, double tick)
         {
             if (!v.ZoneAt(tick, out zoneX, out zoneZ, out zoneR))
@@ -906,15 +979,12 @@ namespace WolfArena.Game.Online
             bool quiet = QuietStageChange();
             bool fight = v.Phase == MatchPhase.Fight;
             zoneWarning = fight && closes ? ArenaRules.ZoneWarning(e, quiet) : "";
-            if (fight && closes && !quiet && zoneState == "stationary" && state != "stationary")
-            {
-                Hud?.ShowCenter("ZONE SHRINKING", 1.6f, ZoneBlue, 64);
-                Play("countdown_beep", -6.0, 0.7);
-            }
+            sounds.Flood(zoneWarning.Length != 0, RoundRules.STAGE1_S - e);
+            if (fight && closes && zoneState == "stationary" && state != "stationary" && e < RoundRules.STAGE1_S + 2.0)
+                Play(WaterSounds.HORN, WaterSounds.HORN_DB);        // (not for who comes back into a round whose flood came long ago)
             zoneState = state;
-            if (fought && Map != null)
+            if (fought && zoneWall != null)
             {
-                zoneWall ??= ZoneWall.Build(transform);
                 zoneWall.Visible = true;
                 zoneWall.Place(GodotSpace.ToUnity(new GVec3((float)zoneX, 0f, (float)zoneZ)), (float)zoneR);
             }
@@ -936,7 +1006,7 @@ namespace WolfArena.Game.Online
 
         // ------------------------------------------------------------------ the pick
 
-        // the player's pick (or the panel's time out): last_pick saved, PICK to the room (team_arena.gd and arena.gd
+        // the player's pick (or the panel's time out): last_pick kept (KeptPick), PICK to the room (team_arena.gd and arena.gd
         // _on_weapon_picked)
         void Picked(string id)
         {
@@ -945,11 +1015,7 @@ namespace WolfArena.Game.Online
                 id = Array.IndexOf(Pickable, id) >= 0 ? id : OnlineGuns.DEFAULT_PICK;
             else
                 id = LegalPick(OnlineGuns.Of(id) != null ? id : OnlineGuns.DEFAULT_PICK);
-            if (Services.TryGet(out GameState game))
-            {
-                game.Settings["last_pick"] = id;
-                game.SaveSettings();
-            }
+            keptPick.Set(id);
             SendPick(id);
         }
 
@@ -962,7 +1028,9 @@ namespace WolfArena.Game.Online
                 return false;
             sentRound = round;
             sentGun = gun;
-            return c.Socket.SendPick((byte)gun);
+            bool sent = c.Socket.SendPick((byte)gun);
+            pickOwed = !sent;
+            return sent;
         }
 
         /// ERROR (as it arrives): about a PICK, BAD_PICK opens the panel again on the first gun the room allows, for the
@@ -973,7 +1041,8 @@ namespace WolfArena.Game.Online
                 return;
             int wasSent = sentGun;
             sentGun = -1;
-            if (Hud == null)
+            pickOwed = false;
+            if (ShopRefused() || Hud == null)
                 return;
             MatchView v = View;
             if (e.Code == MatchErrorCode.NotNow)
@@ -1050,18 +1119,21 @@ namespace WolfArena.Game.Online
             if (!f.Alive)
                 return;
             Vector3 muzzle = f.MuzzlePosition;
+            f.Shots++;                      // (OnlineFighters: his drawn body comes to his aim)
             f.Model?.OnFire();              // (remote_shot: the model's kick, OnlineFighters' puppet)
             if (d.Melee)
                 return;                      // (remote_shot: the fists show nothing more)
-            Effects.Tracer(this, muzzle, end);
+            Effects.Tracer(this, muzzle, end, View == null || !View.IsMate(e.Shooter));
             if (e.What == ShotWhat.Map || e.What == ShotWhat.Wall)
             {
                 Vector3 normal = SurfaceAt(muzzle, end, out Collider col);
-                Effects.Impact(this, end, normal);
+                Effects.Impact(this, end, normal, muzzle, d.Pellets > 1);
+                if (d.Pellets > 1)
+                    Effects.BlastCloud(this, end, normal, end);
                 Effects.ImpactSound(this, end, col);
             }
             NearMiss(f, end, e.What == ShotWhat.Fighter);
-            Effects.MuzzleFlash(this, muzzle, f.AimForward, d.Pellets > 1);
+            Effects.MuzzleFlash(this, muzzle, f.AimForward, Effects.FlashOf(d.Class), f.Model, true);
             PlayAt(d.Sound, muzzle, 2.0, d.Pitch * UnityEngine.Random.Range(0.95f, 1.05f), 120.0);
             Gunshot(f);
         }
@@ -1080,6 +1152,7 @@ namespace WolfArena.Game.Online
             o.Waits = true;
             o.Kept = 0;
             o.Spread = Controls != null ? Controls.CurrentSpread() : 0.0;   // (before this shot's own bloom)
+            o.Scoped = Controls != null && Controls.LooksThrough;
             if (Controls == null)
                 return;
             double pitch = Session.Wish.Pitch;
@@ -1123,9 +1196,10 @@ namespace WolfArena.Game.Online
             }
         }
 
-        // perform_shot's and _melee's drawing of your own shot as far as it is the shooter's alone: whom and what it met is the
-        // room's to say. Its bullet goes down the middle of its cone here (the room draws the spread: no nearer guess of
-        // the true end), a shotgun's other pellets where their marks will be (OtherPellets).
+        // perform_shot's and _melee's drawing of your own shot as far as it is the shooter's alone: whom it met is the room's to
+        // say. Its bullet goes down the middle of its cone here (the room draws the spread: no nearer guess of the true end), a
+        // shotgun's other pellets where their marks will be (OtherPellets). A wall with nobody before it answers in the same picture
+        // (WallAnswers): its dust and its sound do not wait for the room.
         void DrawOwnShot(ref OwnShown o)
         {
             o.Waits = false;
@@ -1143,6 +1217,7 @@ namespace WolfArena.Game.Online
             o.Aim = me.AimForward;
             o.Eye = ShotLine(true, in o.Shot.Line, me, ref o.Aim);
             o.Pellets = pelletRng.State;
+            o.Dusted = false;
             float reach = Reach(d);
             GVec3 cone = GodotSpace.ToGodot(o.Aim);
             for (int i = 0; i < d.Pellets; i++)
@@ -1150,10 +1225,52 @@ namespace WolfArena.Game.Online
                 Vector3 dir = i == 0 ? o.Aim : GodotSpace.ToUnity(Weapons.SpreadDir(cone, o.Spread, pelletRng));
                 if (i % 3 != 0)
                     continue;
-                Pellet(o.Eye, dir, o.Muzzle, reach, out _, out Vector3 end);
+                bool met = Pellet(o.Eye, dir, o.Muzzle, reach, out RaycastHit at, out Vector3 end);
                 Effects.Tracer(this, o.Muzzle, end);
+                if (i == 0)
+                    o.Dusted = met && WallAnswers(d, o.Eye, o.Muzzle, end, o.Spread, in at);
+                else if (o.Dusted && met && at.collider.GetComponentInParent<ShieldWall>() == null)
+                    Effects.ImpactDust(this, end, at.normal, o.Muzzle, true);
             }
-            Fire(me, d, o.Muzzle);
+            Fire(me, d, o.Muzzle, o.Scoped);
+        }
+
+        // The middle of your shot's cone met the map at `at`, and nobody alive who is seen stands in the cone before it: what it throws
+        // up there and its sound now, in the picture of the flash. False: that waits for the room's word (a shield wall; somebody in the
+        // way, whom only the room can say it hit or missed).
+        bool WallAnswers(OnlineGun d, Vector3 eye, Vector3 muzzle, Vector3 end, double spread, in RaycastHit at)
+        {
+            if (at.collider.GetComponentInParent<ShieldWall>() != null)
+                return false;
+            float opens = Mathf.Tan((float)spread * Mathf.Deg2Rad);
+            for (int i = 0; i < fighters.Count; i++)
+                if (fighters[i] is OnlineFighterView f && f != player && f.Shown && f.Alive && (InTheCone(f, eye, end, opens) || InTheCone(f, muzzle, end, opens)))
+                    return false;
+            bool many = d.Pellets > 1;
+            Effects.ImpactDust(this, end, at.normal, muzzle, many);
+            if (many)
+                Effects.BlastCloud(this, end, at.normal, end);
+            Effects.ImpactSound(this, end, at.collider);
+            return true;
+        }
+
+        // Whether fighter `f` as he is drawn stands in the cone from `from` to `end` that opens by `opens` a metre, or so near it
+        // (ASIDE_M) that the room may have him in it.
+        static bool InTheCone(OnlineFighterView f, Vector3 from, Vector3 end, float opens)
+        {
+            Vector3 line = end - from, top = f.HeadPosition, foot = f.FeetMiddle;
+            float len = line.magnitude;
+            if (len < 0.01f)
+                return false;
+            line /= len;
+            for (int k = 0; k <= BODY_STEPS; k++)
+            {
+                Vector3 p = Vector3.LerpUnclamped(foot, top, (float)k / BODY_STEPS) - from;
+                float along = Vector3.Dot(p, line);
+                if (along > 0f && along < len + BODY_M && (p - line * along).magnitude < BODY_M + ASIDE_M + opens * along)
+                    return true;
+            }
+            return false;
         }
 
         OnlineFighterView Me => player ?? FighterAt(View != null ? View.Slot : -1);
@@ -1161,10 +1278,11 @@ namespace WolfArena.Game.Online
         static float Reach(OnlineGun d) => (float)(Weapons.Def(d.Id).Range * 1.6);
 
         // the shooter's own half of perform_shot: the model's kick, the flash, the sound
-        void Fire(OnlineFighterView me, OnlineGun d, Vector3 muzzle)
+        void Fire(OnlineFighterView me, OnlineGun d, Vector3 muzzle, bool scoped)
         {
             me.Model?.OnFire();
-            Effects.MuzzleFlash(this, muzzle, me.AimForward, d.Pellets > 1);
+            if (!scoped)                                       // (as FighterBase.PerformShot: none through a scope)
+                Effects.MuzzleFlash(this, muzzle, me.AimForward, Effects.FlashOf(d.Class), me.Model);
             Play(d.Sound, -1.0, d.Pitch * UnityEngine.Random.Range(0.96f, 1.04f));
         }
 
@@ -1193,6 +1311,7 @@ namespace WolfArena.Game.Online
                 DrawOwnShot(ref ownShown[k]);
             Vector3 aim = me != null ? me.AimForward : Vector3.forward;     // (before this shot's own kick)
             double spread = Controls != null ? Controls.CurrentSpread() : 0.0;
+            bool scoped = Controls != null && Controls.LooksThrough;
             if (!shown)
                 Controls?.OwnShot(e.Weapon, AppSeconds());
             if (me == null)
@@ -1214,6 +1333,8 @@ namespace WolfArena.Game.Online
             if (!shown)
                 Effects.Tracer(this, muzzle, end);
             Vector3 back = (muzzle - end).normalized;
+            bool dusted = shown && ownShown[k].Dusted;
+            var blast = new Effects.Blast();
             switch (e.What)
             {
                 case ShotWhat.Fighter:
@@ -1224,7 +1345,13 @@ namespace WolfArena.Game.Online
                     break;
                 case ShotWhat.Map:
                     Vector3 normal = SurfaceAt(muzzle, end, out Collider col);
-                    Effects.Impact(this, end, normal);
+                    if (dusted)
+                    {
+                        Effects.ImpactHole(this, end, normal);
+                        break;
+                    }
+                    Effects.Impact(this, end, normal, muzzle, d.Pellets > 1);
+                    blast.Add(end, normal);
                     Effects.ImpactSound(this, end, col);
                     break;
             }
@@ -1233,22 +1360,24 @@ namespace WolfArena.Game.Online
                 ref readonly OwnShown o = ref ownShown[k];
                 ulong next = pelletRng.State;
                 pelletRng.State = o.Pellets;
-                OtherPellets(in e, d, o.Eye, muzzle, o.Aim, o.Spread, false);
+                OtherPellets(in e, d, o.Eye, muzzle, o.Aim, o.Spread, false, dusted, ref blast);
                 pelletRng.State = next;
                 return;
             }
             MatchShotLine line = default;
             bool known = Client?.Own.Prediction?.ShotAt(seq, out line) ?? false;
             Vector3 eye = ShotLine(known, in line, me, ref aim);
-            OtherPellets(in e, d, eye, muzzle, aim, spread, true);
-            Fire(me, d, muzzle);
+            OtherPellets(in e, d, eye, muzzle, aim, spread, true, false, ref blast);
+            Fire(me, d, muzzle, scoped);
         }
 
         // perform_shot's other pellets: a SHOT tells the first one's end alone, so your shotgun's others are drawn where
         // this phone's own cone round the shot's line lands them (every third's tracer unless it was shown already, each one's
         // mark). A picture only: whom they hit and for how much is the room's (HIT). A fighter this shot's HITs name stops those
-        // that pass through it.
-        void OtherPellets(in MatchShot e, OnlineGun d, Vector3 eye, Vector3 muzzle, Vector3 aim, double spread, bool tracers)
+        // that pass through it. `dusted`: the wall answered already, only their holes are left to come; else its one cloud comes now,
+        // with `blast` the first pellet's part of it.
+        void OtherPellets(in MatchShot e, OnlineGun d, Vector3 eye, Vector3 muzzle, Vector3 aim, double spread, bool tracers, bool dusted,
+            ref Effects.Blast blast)
         {
             OnlineFighterView f = headTick == e.Tick || bodyTick == e.Tick ? FighterAt(hitSlot) : null;
             GVec3 cone = GodotSpace.ToGodot(aim);
@@ -1265,9 +1394,16 @@ namespace WolfArena.Game.Online
                     Effects.HitSpark(this, end, -dir, head && headTick == e.Tick, true);
                 else if (met && at.collider.GetComponentInParent<ShieldWall>() != null)
                     Effects.ShieldHit(this, end, at.normal);
+                else if (met && dusted)
+                    Effects.ImpactHole(this, end, at.normal);
                 else if (met)
-                    Effects.Impact(this, end, at.normal);
+                {
+                    Effects.Impact(this, end, at.normal, muzzle, true);
+                    blast.Add(end, at.normal);
+                }
             }
+            if (d.Pellets > 1 && !dusted)
+                blast.Cloud(this);
         }
 
         // where a pellet that starts at `eye` along `dir` ends on the map or a wall (`at`), or at its reach (false); cover
@@ -1490,11 +1626,21 @@ namespace WolfArena.Game.Online
             {
                 // team_arena.gd _apply_knock
                 victim.MarkKnocked(true);
+                if (victim.IsPlayer)
+                {
+                    fallDown = FallRow(cause, by == victim ? null : by, e.Weapon);
+                    Array.Copy(takenFrom, fallCounted, Ids);
+                }
+                if (victim.IsPlayer || (player != null && victim.Team == player.Team))
+                    sounds.Down(victim.IsPlayer);
                 if (enemy)
                 {
                     knocksOf[by.Slot]++;
                     if (by.IsPlayer)
+                    {
                         Hud?.KnockBanner(victim.DisplayName);
+                        sounds.Knock();
+                    }
                 }
                 TeamFeed(by, victim, cause, e.Headshot, "KNOCKED", e.Weapon);
                 Mark(GStr.Format("knocked: slot %d", (long)e.Victim));
@@ -1509,8 +1655,17 @@ namespace WolfArena.Game.Online
                 // team_arena.gd _apply_out (its own frag: nobody's)
                 if (by == victim)
                     by = null;
+                if (victim.IsPlayer)
+                {
+                    eliminatedBy = FallRow(cause, by, e.Weapon);
+                    if (fallDown != null)
+                        eliminatedBy["knock"] = fallDown;
+                }
                 if (enemy && by.IsPlayer)
+                {
                     Hud?.KillBanner(victim.DisplayName, e.Headshot);
+                    sounds.Kill(RoundIndex);
+                }
                 TeamFeed(by, victim, cause, e.Headshot, "", e.Weapon);
                 Mark(GStr.Format("out: slot %d", (long)e.Victim));
                 return;
@@ -1581,6 +1736,8 @@ namespace WolfArena.Game.Online
                 Hud.AddTeamFeed(by.DisplayName, IsAlly(by), victim.DisplayName, victimAlly, frag ? "FRAG" : (g != null ? g.Name : ""),
                     frag ? "item_grenade" : (g != null ? g.Icon : ""), headshot, by.IsPlayer, verb);
             }
+            bool alone = cause == "left" || (by == null && cause == "bleed");      // (his own name stands first then)
+            Hud.FeedFighters(alone ? victim : by, alone ? null : victim);
         }
 
         // team_arena.gd ally(f): on the player's team
@@ -1604,6 +1761,22 @@ namespace WolfArena.Game.Online
             };
         }
 
+        // The player's card of a team's round (eliminatedBy; "knock" is its first row): who took him down and who finished him,
+        // with what, and the damage each did since the row before. Unity's own: the Godot game showed it in the 1 vs 1 alone.
+        GDict fallDown;
+        readonly double[] fallCounted = new double[Ids];
+
+        GDict FallRow(string cause, OnlineFighterView by, byte weapon)
+        {
+            OnlineGun g = by != null && cause == "gun" ? KillGun(weapon, by) : null;
+            return new GDict
+            {
+                { "cause", cause }, { "name", by != null ? by.DisplayName : "" },
+                { "gun", cause == "frag" ? "FRAG" : (g != null ? g.Name : "") }, { "gun_id", g != null ? g.Id : "" },
+                { "damage", by != null ? GMath.Roundi(takenFrom[by.Slot] - fallCounted[by.Slot]) : 0L },
+            };
+        }
+
         /// REVIVED: team_arena.gd _apply_revive's feed line.
         public void TellRevived(in MatchRevived e)
         {
@@ -1611,9 +1784,16 @@ namespace WolfArena.Game.Online
             if (f == null)
                 return;
             f.MarkKnocked(false);
+            if (f.IsPlayer)
+            {
+                fallDown = null;
+                Array.Copy(takenFrom, fallCounted, Ids);
+            }
             OnlineFighterView by = FighterAt(e.By);
             if (by != null)
                 revivesOf[by.Slot]++;
+            if (f.IsPlayer || (by != null && by.IsPlayer))
+                sounds.Revived();
             if (Hud != null)
             {
                 if (by == null)
@@ -1669,6 +1849,8 @@ namespace WolfArena.Game.Online
             ShieldWall w = ShieldWall.Place(wallsRoot, world, at, forward);     // its foam: its own _announce
             walls[e.Id] = w;
             Wear(w, e.Hp);
+            if (Controls != null)
+                Controls.WallGhost.Came(w.transform.position);      // (mine: its ghost stood there since the tap)
         }
 
         // the map's movement world for the walls' boxes (made once; none for a map Arena.WorldFor does not know)
@@ -1727,7 +1909,9 @@ namespace WolfArena.Game.Online
                 }
                 return;
             }
-            PlayAt(NOISE_SHOT_SOUND, at, 2.0, UnityEngine.Random.Range(0.95f, 1.05f), 120.0);
+            MatchView v = View;
+            OnlineGun all = v != null && v.HasRound && v.Round.Gun < MatchProtocol.PickableCount ? OnlineGuns.Of(v.Round.Gun) : null;
+            PlayAt(all != null ? all.Sound : NOISE_SHOT_SOUND, at, 2.0, UnityEngine.Random.Range(0.95f, 1.05f), 120.0);
             Gunshot(f);
         }
 
@@ -1801,6 +1985,7 @@ namespace WolfArena.Game.Online
         /// (_notification: the app may never come back to open the results).
         public void AppPaused()
         {
+            keptPick.Write();
             Screens?.AppPaused();
             if (Phase == 1)
                 Hud?.ReleaseAll();
@@ -1833,6 +2018,11 @@ namespace WolfArena.Game.Online
         /// a voided one, nor one recorded already.
         public void RecordLeft()
         {
+            if (Books != null)
+            {
+                Books.Left();
+                return;
+            }
             if (!counted || resultShown || invalid)
                 return;
             MatchRecorded?.Invoke();            // (arena.gd record_left: the session file goes with the result recorded here)
@@ -1863,13 +2053,24 @@ namespace WolfArena.Game.Online
             Mark("match left");
         }
 
-        /// _end_as_ended's record: a counted match called off goes into the profile as ENDED (no win, no loss), once.
+        /// _end_as_ended's record: a counted match called off, or over while this phone was away, goes into the profile as
+        /// ENDED (no win, no loss), once.
         public void RecordEnded()
         {
+            if (Books != null)
+            {
+                Books.Ended();
+                return;
+            }
             if (!counted || resultShown || invalid)
                 return;
+            MatchRecorded?.Invoke();            // (as RecordLeft: the session file goes with it)
             resultShown = true;
-            GDict r = MatchResult(false, 0L, ShownHp());
+            MatchView v = View;
+            // (a rejoin lost before the room spoke: the saved note's score and opponent)
+            GDict r = resumed != null && (v == null || !v.HasWelcome) ? MatchResume.LeftResult(resumed) : null;
+            r ??= MatchResult(false, 0L, ShownHp());
+            r["left"] = false;
             r["ended"] = true;
             result = r;
             if (Services.TryGet(out GameState game))
@@ -1880,6 +2081,11 @@ namespace WolfArena.Game.Online
         /// when the results open or sooner (AppPaused at the END); its result stays for the results (Result).
         public void RecordDecided()
         {
+            if (Books != null)
+            {
+                Books.Decided();
+                return;
+            }
             if (resultShown)
                 return;
             result = FinalResult();
@@ -1892,10 +2098,17 @@ namespace WolfArena.Game.Online
         /// OnlineScreens opens flow's ResultsScreen with no Arena behind it). Once.
         public void ShowResults()
         {
+            if (Books != null)
+            {
+                Books.Show();
+                return;
+            }
             if (resultsOpen)
                 return;
             ClosePause();
             resultsOpen = true;
+            if (Controls != null)
+                Controls.EndEmote();            // (a dance he won with goes on until here)
             RecordDecided();
             result ??= FinalResult();
             Screens?.ShowResults(result, null);
@@ -2021,7 +2234,7 @@ namespace WolfArena.Game.Online
                 { "weapon", g != null ? g.Name : "" }, { "score_player", (long)ScorePlayer }, { "score_bot", (long)ScoreBot },
                 { "hp_left", hpLeft }, { "difficulty", "ONLINE" }, { "taken", (long)taken }, { "shots", (long)shots },
                 { "hits", (long)shotHits }, { "deaths", room ? (long)rp.Deaths : (long)(v != null ? v.Deaths(me) : 0) },
-                { "enemy_id", enemyId }, { "local", false }, { "opponent_left", false },
+                { "enemy_id", enemyId }, { "local", false }, { "opponent_left", false }, { "match_room", RoomId?.Invoke() ?? "" },
             };
             if (TeamMode)
             {
@@ -2178,7 +2391,61 @@ namespace WolfArena.Game.Online
             }
         }
 
-        public string PickNote => pickNote;
+        /// pick_note; and, not in Godot (Tools/ported_from/pmatch.txt), while the room waits for its players before the first round
+        /// (LOBBY) whom it waits for (WaitNote).
+        public string PickNote => hasPhase && phase == MatchPhase.Lobby ? WaitNote() : pickNote;
+
+        string waitName, waitNote = "";
+        bool waitGone;
+
+        // "WAITING FOR <NAME>..." while somebody is missing; "<NAME> LEFT" once the 1 vs 1's other player has left for good (the room
+        // calls such a match off, within a minute). Made once a name: the HUD asks every frame.
+        string WaitNote()
+        {
+            MatchView v = View;
+            if (v == null)
+                return "";
+            bool gone = !TeamMode && bot != null && v.TryGetPlayer(bot.Slot, out MatchRosterPlayer p) && (p.Flags & RosterFlags.Left) != 0;
+            string name = gone || OthersMissing(v) ? WaitName() : "";
+            if (gone != waitGone || !string.Equals(name, waitName, StringComparison.Ordinal))
+            {
+                waitGone = gone;
+                waitName = name;
+                waitNote = name.Length == 0 ? "" : GStr.Format(gone ? "%s LEFT" : "WAITING FOR %s...", name);
+            }
+            return waitNote;
+        }
+
+        // The 1 vs 1's other player: the room's name for him (it has none before he is in), else the one this phone was matched with
+        // (team_match's "vs", what the loading page showed), else YOUR OPPONENT. A team match: the others.
+        string WaitName()
+        {
+            if (TeamMode)
+                return "THE OTHER PLAYERS";
+            string name = bot != null ? bot.DisplayName : "";
+            if (string.IsNullOrEmpty(name) && Services.TryGet(out GameState game))
+                name = game.TeamMatch.Get("vs") as string;
+            return string.IsNullOrEmpty(name) ? "YOUR OPPONENT" : name;
+        }
+
+        // Whether the room waits for anybody but this phone: a player who is not in, or in and not ready yet (his scene still loads).
+        // Not for one who left for good; and who comes last finds the others in and ready: the round begins with his own word, so no
+        // WAITING FOR flashes by before it.
+        static bool OthersMissing(MatchView v)
+        {
+            const int ready = RosterFlags.Connected | RosterFlags.Ready;
+            bool listed = false;
+            for (int i = 0; i < v.RosterCount; i++)
+            {
+                ref readonly MatchRosterPlayer p = ref v.Player(i);
+                if (p.Slot == v.Slot)
+                    continue;
+                listed = true;
+                if ((p.Flags & RosterFlags.Left) == 0 && (p.Flags & ready) != ready)
+                    return true;
+            }
+            return !listed;                     // (the room's list is not there yet)
+        }
 
         /// team_match's mode_id; else the room's mode ("duo", "squad"; the 1 vs 1 "lonewolf"). A SOLO room (or team_match's
         /// "solo") is the 1 vs 1's "lonewolf", the mode GameState counts and records it under.
@@ -2206,7 +2473,9 @@ namespace WolfArena.Game.Online
             {
                 string m = Mode;
                 int key;
-                if (string.Equals(m, "lonewolf", StringComparison.Ordinal))
+                if (HasCounter)
+                    key = 5;                                                            // (OnlineArenaView.Shop.cs)
+                else if (string.Equals(m, "lonewolf", StringComparison.Ordinal))
                     key = 0;
                 else if (View != null && View.HasWelcome)
                     key = View.Mode == MatchMode.Squad ? 4 : 2;
@@ -2216,7 +2485,7 @@ namespace WolfArena.Game.Online
                 {
                     modeNameKey = key;
                     modeNameMode = m;
-                    modeName = key == 0 ? GameState.MODE_NAMES["lonewolf"]
+                    modeName = key == 5 ? Arena.COUNTER_NAME : key == 0 ? GameState.MODE_NAMES["lonewolf"]
                         : (string.Equals(m, "training", StringComparison.Ordinal) ? "TRAINING GROUND" : "LONE WOLF")
                           + " · " + (key == 4 ? "SQUAD" : "DUO");
                 }
@@ -2235,6 +2504,9 @@ namespace WolfArena.Game.Online
         public float ZoneRadius => (float)zoneR;
         public Vector3 ZoneCenter => GodotSpace.ToUnity(new GVec3((float)zoneX, 0f, (float)zoneZ));
         public string ZoneWarning => zoneWarning;
+
+        /// Where the room's flood ends this round (ROUND says it as the round begins).
+        public Vector3? ZoneGoal => HasRound ? U(View.Round.ZoneToX, 0.0, View.Round.ZoneToZ) : (Vector3?)null;
 
         public float ZoneNext()
         {
@@ -2289,6 +2561,10 @@ namespace WolfArena.Game.Online
         /// saying them is an owner question.
         public Func<int, string> PlayerIdOf;
 
+        /// The match's room on the match server, its seat's (NetarenaHooks; "" or unset: not known): the results' "match_room",
+        /// the match a REPORT names.
+        public Func<string> RoomId;
+
         /// watched_player_id(f): the account id behind the opponent watched (arena.gd: the 1 vs 1's bot, online, a player
         /// id the game knows as one), "" for anyone else or when it is not known.
         public string WatchedPlayerId(IFighterView f)
@@ -2326,7 +2602,9 @@ namespace WolfArena.Game.Online
         /// [{name, me, alive, hp, kills, damage, headshots, accuracy, rounds, weapon, deaths}] and team_arena.gd's keys: the
         /// player first, then the player's team, then the others: what this phone was told (damage and headshots its own
         /// only) until the room's RESULT is in, then the room's kills, deaths, damage, headshots and leavers for every
-        /// fighter (RoomRow: team_arena_net.gd's tables from the "fin" numbers, the same on every phone); accuracy its own.
+        /// fighter (RoomRow: team_arena_net.gd's tables from the "fin" numbers, the same on every phone); accuracy only in its own
+        /// row (nobody tells it anyone else's shots: the results say "-").
+        /// And "id": the account behind another player's row where it is known (KnownIdOf, "" else and on the own).
         public IReadOnlyList<GDict> ScoreboardRows()
         {
             var rows = new List<GDict>(fighters.Count);
@@ -2347,19 +2625,22 @@ namespace WolfArena.Game.Online
                     bool room = RoomRow(f.Slot, out MatchResultPlayer rp);
                     bool left = (v.TryGetPlayer(f.Slot, out MatchRosterPlayer p) && (p.Flags & RosterFlags.Left) != 0)
                         || (room && (rp.Flags & ResultFlags.Left) != 0);
-                    rows.Add(new GDict
+                    var row = new GDict
                     {
                         { "name", f.DisplayName }, { "me", me }, { "alive", f.Alive }, { "hp", f.Alive ? GMath.Roundi(f.Hp) : 0L },
                         { "hp_max", (double)f.HpMax }, { "kills", room ? (long)rp.Kills : (long)v.Kills(f.Slot) },
                         { "damage", room ? (long)rp.Damage : (me ? GMath.Roundi(v.MyDamage) : 0L) },
                         { "headshots", room ? (long)rp.Headshots : (me ? (long)headshots : 0L) },
-                        { "accuracy", me && shots > 0 ? GMath.Roundi((double)shotHits / shots * 100.0) : 0L },
                         { "rounds", (long)(team >= 0 ? v.Score(team) : 0) }, { "weapon", g != null ? g.Name : "" },
                         { "deaths", room ? (long)rp.Deaths : (long)v.Deaths(f.Slot) }, { "team", (long)team }, { "ally", ally },
-                        { "slot", (long)f.Slot },
+                        { "slot", (long)f.Slot }, { "id", me ? "" : KnownIdOf(f.Slot) },
                         { "status", left ? "left" : (!f.Alive ? "out" : (f.Knocked ? "knocked" : "up")) },
                         { "knocks", (long)knocksOf[f.Slot] }, { "revives", (long)revivesOf[f.Slot] }, { "bot", false },
-                    });
+                        { "bundle", p.Outfit ?? "" },           // (what he wears: he stands on the results' page)
+                    };
+                    if (me)
+                        row["accuracy"] = shots > 0 ? GMath.Roundi((double)shotHits / shots * 100.0) : 0L;
+                    rows.Add(row);
                 }
             }
             return rows;

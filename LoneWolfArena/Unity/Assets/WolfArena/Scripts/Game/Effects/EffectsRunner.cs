@@ -68,40 +68,53 @@ namespace WolfArena.Game
         /// The kinds of nodes an effect shows for a moment (the bursts aside: EffectBurst).
         internal enum Kind
         {
-            Tracer, Flash, MuzzleLight, Fireball, ExplosionLight,
+            Tracer, Flash, MuzzleLight, ExplosionLight, BlastLight, Burn,
         }
 
-        /// One of them: its node, what an effect sets on it, and its tween (the explosion's ball and light).
+        /// One of them: its node, what an effect sets on it, and its tween (the explosion's light, its light on the floor and its mark there).
         internal sealed class Piece
         {
             public GameObject Node;
             public Transform At;
-            public Transform Box;               // a tracer's box, under its node
             public MeshFilter Filter;
+            public MeshRenderer Renderer;       // a flash's, a trail's
             public Light Light;
             public Tween Tween;
             public Action Rest;                 // its time is over: switched off and kept for the next one, or freed
+            // a flash: whose muzzle it is at (none: Place), where it goes from there, its width, its luck (0 to 1: how it is turned), how
+            // long and in how many pictures it was seen; a trail: from Place all the way along Dir, Size metres
+            public ICharacterModel Gun;
+            public bool Seen;                   // at the muzzle as it is drawn (another's gun)
+            public Vector3 Place, Dir;
+            public float Size, Luck;
+            public double Age;
+            public int Pictures;
         }
 
-        /// The bursts kept: up to so many particles, and how many of each (an impact's two of 7 and 4, a hit's 6 or 10, a
-        /// wall's 8 .. 46, an explosion's 18 .. 40: whatever the graphics level leaves of them, so a level changed in a fight
-        /// makes nothing new). An impact's two are there for 0.42 and 0.65 s: a shotgun fired as fast as it goes has some 40 of
-        /// them on the wall at once, a rifle a dozen.
+        /// The bursts kept: up to so many particles, and how many of each (an impact's two of 7 and 4, a blast's cloud of 10, a hit's 6
+        /// or 10, a wall's 8 .. 46, an explosion's 1 .. 16: whatever the graphics level leaves of them, so a level changed in a fight
+        /// makes nothing new). An impact's two are there for 0.42 and 0.65 s, a shotgun's nine for 0.42 and its cloud for 1 s: a rifle
+        /// fired as fast as it goes has half a dozen of them on the wall at once, an MP40 or a shotgun sixteen; the eight guns of a
+        /// SQUAD match at once some 100. A blast on somebody is eight of the middle size for 0.4 s: two such at once, and a grenade.
         static readonly int[] BurstRoom = { 8, 16, 48 };
-        static readonly int[] BurstsReady = { 96, 10, 4 };
-        /// How many of each Kind are ready.
-        static readonly int[] PiecesReady = { 16, 8, 8, 1, 1 };
+        static readonly int[] BurstsReady = { 112, 32, 2 };
+        /// How many of each Kind are ready. (Flashes: one for each of a SQUAD match's eight guns, and one more for each of four
+        /// MP40s: at 15 shots a second the next one is lit in the picture in which the one before goes out.)
+        static readonly int[] PiecesReady = { 32, 12, 8, 1, 2, 3 };
 
         readonly List<Timed> timed = new List<Timed>();
         readonly List<EffectBurst> bursts = new List<EffectBurst>();
         readonly List<Tween> tweens = new List<Tween>();
+        readonly List<Piece> flashes = new List<Piece>(16), trails = new List<Piece>(64);
         double processDelta;
 
         // what waits for the next effect (KEPT FOR THE NEXT SHOT): by Kind, and the bursts by their room
-        readonly List<Piece>[] resting = NewLists<Piece>(5);
+        readonly List<Piece>[] resting = NewLists<Piece>(PiecesReady.Length);
         readonly List<EffectBurst>[] restingBursts = NewLists<EffectBurst>(3);
         /// impact_sound()'s sound by what was hit (a collider's name is a new string each time it is asked for).
         internal readonly Dictionary<int, string> ImpactNames = new Dictionary<int, string>();
+        /// The shotguns' clouds in the air (Effects.BlastCloud): one that is over, or was taken for another effect, is a free place.
+        internal readonly EffectBurst[] Clouds = new EffectBurst[Effects.CLOUDS];
 
         // the bullet holes of this scene (effects.gd's static _hole_mmi, _hole_born, _hole_next: one layer per scene)
         internal GameObject HoleNode;
@@ -210,7 +223,7 @@ namespace WolfArena.Game
                 for (int i = 0; i < BurstsReady[k]; i++)
                     PutBy(k, NewBurst(k));
             }
-            while (Splash.Count < Effects.SPLASH_POOL && Effects.SplashTex != null)
+            while (Splash.Count < Effects.SPLASH_POOL && Effects.GlowTex != null)
                 Effects.NewSplash(this);
         }
 
@@ -320,6 +333,88 @@ namespace WolfArena.Game
             }
             StepTimers(delta);
             StepTweens(delta);
+            StepFlashes(delta);
+            StepTrails(delta);
+        }
+
+        /// A bullet's trail, as new.
+        internal Piece TakeTrail()
+        {
+            Piece p = Take(Kind.Tracer);
+            p.Age = 0.0;
+            p.Pictures = 0;
+            trails.Add(p);
+            return p;
+        }
+
+        /// The bullets' trails of this frame, likewise: Effects.TRAIL_S and TRAIL_PICTURES, each picture farther along the shot.
+        void StepTrails(double delta)
+        {
+            int n = trails.Count, w = 0;
+            for (int i = 0; i < n; i++)
+            {
+                Piece p = trails[i];
+                if (p.Node == null)
+                    continue;
+                if (p.Pictures > 0)
+                    p.Age += delta;
+                if (p.Pictures >= Effects.TRAIL_PICTURES && p.Age >= Effects.TRAIL_S)
+                {
+                    p.Rest();
+                    continue;
+                }
+                p.Pictures++;
+                Effects.DrawTrail(p);
+                trails[w++] = p;
+            }
+            Compact(trails, n, w);
+        }
+
+        /// A flash for a shot of `gun` (null: nobody's), as new: the one still at its muzzle, else one that waited.
+        internal Piece TakeFlash(ICharacterModel gun)
+        {
+            Piece p = null;
+            for (int i = 0; i < flashes.Count && p == null; i++)
+                if (gun != null && ReferenceEquals(flashes[i].Gun, gun) && flashes[i].Node != null)
+                    p = flashes[i];
+            if (p == null)
+            {
+                p = Take(Kind.Flash);
+                flashes.Add(p);
+            }
+            p.Gun = gun;
+            p.Age = 0.0;
+            p.Pictures = 0;
+            return p;
+        }
+
+        /// The flashes of this frame, after everything else in it has moved: one made in it is seen from its start on
+        /// (Effects.FLASH_S), at the muzzle where the gun is drawn now.
+        void StepFlashes(double delta)
+        {
+            int n = flashes.Count, w = 0;
+            for (int i = 0; i < n; i++)
+            {
+                Piece p = flashes[i];
+                if (p.Node == null)
+                    continue;
+                if (p.Pictures > 0)
+                    p.Age += delta;
+                if (p.Pictures >= Effects.FLASH_PICTURES && p.Age >= Effects.FLASH_S)
+                {
+                    p.Gun = null;
+                    p.Rest();
+                    continue;
+                }
+                p.Pictures++;
+                if (p.Gun is UnityEngine.Object o && o == null)
+                    p.Gun = null;                 // (its fighter is gone: it stays where it was)
+                if (p.Gun != null)
+                    p.Place = p.Seen && p.Gun is CharacterModel m && m.Weapon != null ? m.Weapon.TransformPoint(m.MuzzleLocal) : p.Gun.MuzzlePosition();
+                Effects.DrawFlash(p, p.Place);
+                flashes[w++] = p;
+            }
+            Compact(flashes, n, w);
         }
 
         /// The particles' internal process, oldest first: a burst made outside the physics step was passed by in the

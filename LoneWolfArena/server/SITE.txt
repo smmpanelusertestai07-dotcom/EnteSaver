@@ -18,7 +18,9 @@ needs none.
   site/private.json        NOT in this repository, because everybody can read it: the real name of the
                            person who answers complaints, and who sells, once something is sold in the
                            game (section 3, step 6). The pages show them; git does not take the file
-  site/legal/*.txt         the texts of /privacy and /terms ("status: draft" or "status: final <day>")
+  site/legal/*.txt         the texts of /privacy and /terms ("status: draft" or "status: final <day>"). Never write
+                           into them: tools/legal.mjs makes them from the one source, LoneWolfArena/legal/
+                           (its README.txt), which the game and the old link show too
   site/pictures/           the pictures, and list.json: what each must show, its size and weight
   site/links.json          the short links (/tg, /yt1, ...), one for each place where we put a link
   site/pages/              the pages and the style sheet;  site/src/ the Worker
@@ -50,6 +52,8 @@ needs none.
      other deploys (applied later in its turn, it changes nothing):
        npx wrangler d1 execute wolf-arena --remote --file migrations/0023_site.sql
      Without the table the site works too; only the numbers are not kept.
+     When brand.json gets its names (and "match_host", the company whose machine runs the matches; "" while
+     they run at Cloudflare too), run  node tools/legal.mjs  : the texts of the game have them too.
   5. Before the launch the account is on the plan "Workers Paid". The free plan ends at 100,000 calls a
      day for all our servers together, and then no download starts until 05:30 in India. (The pages stay
      even then: they are static files, free and without a limit.)
@@ -62,6 +66,8 @@ needs none.
                      "phone": "+91 ...", "hours": "10 AM to 6 PM, Monday to Friday" } }
      Keep the file with the keys: a new computer needs it too. Never put it into brand.json or into a
      commit: what once stood in this repository stays readable for ever.
+     A release of the game needs it as well: export WA_RELEASE_OFFICER_FILE=<the path of private.json>
+     before Unity/Tools/build_apk.sh --release (the texts in the game name that person; no other build does).
   7. "in_game" of the contact in brand.json is false. Set it to true, and deploy, when both are there:
      the game people download has SETTINGS, ACCOUNT, SUPPORT, and the server's setting "support" is on.
      The help then names it as the quickest way to us, and as the way to have an account deleted. If
@@ -84,6 +90,9 @@ needs none.
   5. node site/tools/ready.mjs --after              asks the real site: every line must say YES
                                                     (a new domain can need some minutes)
   6. Open the site once on a real phone, download, install, play one match.
+  7. The old link leads here: NEW_HOME in dl/src/page.js = "https://<domain>", the tests of dl/, then
+     npx wrangler deploy -c dl/wrangler.toml. Its page is then one line and one button. Do it before the
+     panel's UPDATE LINK: the old game opens no other address. Back: npx wrangler rollback -c dl/wrangler.toml
   Every deploy sends the pages, the numbers on them and the address of the file together.
 
 
@@ -159,7 +168,7 @@ needs none.
   small letters, digits or "-"), run the tests, deploy. /app is kept for the UPDATE button inside the
   game: the panel's UPDATE LINK takes our address only once DOMAIN stands in src/settings.js
   UPDATE_HOSTS and in the game's own list of that name (DEPLOY_MONEY_V3.txt 15). Until then the
-  UPDATE LINK is a page of the download site.
+  UPDATE LINK is a page of the download site, and that page leads here (section 4, step 7).
   A new post carries a code that was never posted before: chat apps keep the picture and the text of
   an address they have seen once, so an old code would still show the page from before the launch.
   The numbers, per day in India:

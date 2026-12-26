@@ -15,16 +15,16 @@ the game. The Unity game shows them in every build under LICENCES at the foot of
 its tabs, and the mode page's help), and prints them to the system log (logcat on Android) at start as the Godot game
 does (scripts/licences.gd: Licences.publish()) in every build but a release, whose log takes no print line. The port of
 licences.gd (Scripts/App/Licences.cs) says, in this order, the game's own line ("an original game ... except the parts
-credited below"), the CHARACTER line (CC0), the FONTS line with Resources/Fonts/LICENSE.txt, how the outfits' own bodies
-and the game's pictures were made (BODIES, PICTURES: two lines the Godot game's notice has not), "Made with Unity" (the
+credited below"), the CHARACTER line (CC0), the FONTS line with Resources/Fonts/LICENSE.txt, how the outfits' own bodies,
+the small things of the big map and the game's pictures and sounds were made (BODIES, THINGS, PICTURES, SOUNDS: four lines the Godot game's notice has not), "Made with Unity" (the
 engine), then every NOTICE entry below with its copyright lines, then the licence texts: the Apache License 2.0
 (with the LLVM Exceptions for libc++), the MIT licence (the Godot Engine, RadeonRays, the Sobol sampler,
 musl, Grisu2, FastNoiseLite, Robert Penner's Easing Functions, ThorVG), NVIDIA's FXAA licence (its conditions and
 disclaimer word for word), the Boost and zlib
-licences, the Unicode License v3 (word for word). The texts come from the packages' own "Third Party
+licences, the Unicode License v3 (word for word); the Tcl licence stands with its part's copyright lines. The texts come from the packages' own "Third Party
 Notices" and LICENSE files (Library/PackageCache; copied word for word into Resources/Licences/LicenceTexts.txt),
-for the Android libraries the Apache License 2.0, and for the Unicode License v3 WolfArena.Core's
-GodotNotices.UnicodeLicenseV3 (GodotNotices.cs also lists the
+for the Android libraries the Apache License 2.0, and for the Unicode License v3 and the Tcl licence WolfArena.Core's
+GodotNotices.UnicodeLicenseV3 and GodotNotices.TclLicence (GodotNotices.cs also lists the
 Godot runtime's parts with their copyright lines); they are shipped inside the game, never downloaded.
 
 SHIPPED IN THE APK
@@ -54,10 +54,34 @@ of them).
     thirdparty/grisu2 prints): MIT (Expat) and Apache License 2.0, Copyright (c) 2009 Florian Loitsch,
     Copyright (c) 2013-2022 Niels Lohmann, Copyright (c) 2018-2023 The simdjson authors (Godot 4.7.2
     credits its Grisu2 to Florian Loitsch and the simdjson authors, Expat and Apache-2.0). NOTICE.
-  - Tcl's strtod as Godot carries it (GodotNumbers.cs): the Tcl licence (BSD-style), Copyright (c)
-    1988-1993 The Regents of the University of California, Copyright (c) 1994 Sun Microsystems, Inc.
-    NOTICE: the notice prints these copyright lines; no text of the Tcl licence is in the project
-    (Godot 4.7.2's own copyright data has no entry for it), so it prints none (the integrator decides).
+  - Tcl's strtod as Godot carries it (GodotNumbers.cs): Copyright (c) 1988-1993 The Regents of the
+    University of California, Copyright (c) 1994 Sun Microsystems, Inc. NOTICE: the notice prints the
+    licence whole under these lines, as it asks (GodotNotices.TclLicence: the file license.terms of Tcl
+    8.4.20, which Tcl's strtod.c names; Godot 4.7.2's own copyright data has no entry for this part).
+    It is the Tcl licence (BSD-style):
+    This software is copyrighted by the Regents of the University of California, Sun Microsystems, Inc.,
+    Scriptics Corporation, ActiveState Corporation and other parties. The following terms apply to all
+    files associated with the software unless explicitly disclaimed in individual files. The authors
+    hereby grant permission to use, copy, modify, distribute, and license this software and its
+    documentation for any purpose, provided that existing copyright notices are retained in all copies
+    and that this notice is included verbatim in any distributions. No written agreement, license, or
+    royalty fee is required for any of the authorized uses. Modifications to this software may be
+    copyrighted by their authors and need not follow the licensing terms described here, provided that
+    the new terms are clearly indicated on the first page of each file where they apply. IN NO EVENT
+    SHALL THE AUTHORS OR DISTRIBUTORS BE LIABLE TO ANY PARTY FOR DIRECT, INDIRECT, SPECIAL, INCIDENTAL,
+    OR CONSEQUENTIAL DAMAGES ARISING OUT OF THE USE OF THIS SOFTWARE, ITS DOCUMENTATION, OR ANY
+    DERIVATIVES THEREOF, EVEN IF THE AUTHORS HAVE BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGE. THE
+    AUTHORS AND DISTRIBUTORS SPECIFICALLY DISCLAIM ANY WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+    IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT. THIS
+    SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, AND THE AUTHORS AND DISTRIBUTORS HAVE NO OBLIGATION TO
+    PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS. GOVERNMENT USE: If you are
+    acquiring this software on behalf of the U.S. government, the Government shall have only "Restricted
+    Rights" in the software and related documentation as defined in the Federal Acquisition Regulations
+    (FARs) in Clause 52.227.19 (c) (2). If you are acquiring the software on behalf of the Department of
+    Defense, the software shall be classified as "Commercial Computer Software" and the Government shall
+    have only "Restricted Rights" as defined in Clause 252.227-7013 (c) (1) of DFARs. Notwithstanding
+    the foregoing, the authors grant the U.S. Government and others acting in its behalf permission to
+    use and distribute the software in accordance with the terms specified in this license.
   - The Mbed TLS base64 decoder's rules (GStr.cs): Apache License 2.0, Copyright The Mbed TLS
     Contributors. NOTICE.
   - Unicode's simple case mappings (GodotCaseTable.cs: Godot's String.to_upper / to_lower tables, made
@@ -162,21 +186,49 @@ number_light.ttf; The Teko Project Authors), Bebas Neue (title.ttf; The Bebas Ne
 
 Resources/Art/character/*.glb - the character's base body, skin, hair and clothes
   From the MakeHuman / MPFB2 asset packs, CC0 1.0 (public domain dedication); assembled, recoloured,
-  rigged and animated for this game. Copied unchanged from the Godot game (assets/character). Credited
-  in the notice as the Godot game does.
+  rigged and animated for this game. Copied from the Godot game (assets/character): the clips unchanged,
+  but for anims_extra2.glb, which has one clip more, how a man stands in the lobby
+  (tools/character/lobby_easy.py): written there as numbers, none is recorded; ours, CC0 like the clips;
+  character.glb with its pictures beside it and the first outfit's shirt laid anew by our own script
+  (tools/character/tee_shape.py). Credited in the notice as the Godot game does.
+
+Resources/Art/character/character_shadow_Top.jpg, _shadow_Pants.jpg, _shadow_Helmet.jpg, _shadow_Gloves.jpg, _hair.jpg -
+the dark outfit's cloth and the brown hair
+  Painted by our own script (tools/character/cloth_pictures.py; December 2026) from the clothes' own shapes: ours.
+
+Resources/Art/character/character_default_Top.jpg - the first outfit's shirt: its folds, seams and stripe
+  Painted by our own script (tools/character/cloth_pictures.py; December 2026) from the shirt's own shape: ours.
+
+Resources/Art/character/emotes.bytes - the twelve emotes' keys
+  Made for this game with our own script (tools/character/emotes.py; December 2026): every movement is written there as
+  numbers, none is recorded from a person or taken from a dance, a film, a sport or another game. Ours, CC0 like the clips.
+
+Resources/Art/Hud/emote_*.png - the pictures of the emotes on their wheel
+  Drawn by our own script (tools/character/emotes_look.py, wheel) from those keys on one of the game's own bodies: ours.
+
+Resources/Audio/Emotes/emote_*.wav - the sounds of the emotes (a clap, a laugh, two drum strokes, a splash, heels, a stamp, a whistle, a ball off a bat, a small motor, a hand over cloth)
+  Calculated by our own script (tools/character/emotes_sound.py; December 2026), without any recording or sample: ours.
 
 Resources/Art/weapons/*.glb - the guns in the fighters' hands and on their backs
   Made for this game with the scripts in the Godot game's source (tools/props): ours. Copied unchanged from
   the Godot game (assets/props/weapon_*.glb).
 
 Resources/Art/character/meshy/ - the bodies of the outfits that wear one of their own (wolf, blaze, phantom,
-strike): the GLBs, their maps and manifest.json
+strike, w_jugnu, w_koel, m_garaj, m_cheel): the GLBs, their maps and manifest.json
   Made for this game in Meshy (an AI tool that makes a 3D body from a picture), then fitted onto the character's
-  skeleton and painted over with the scripts in the Godot game's source (tools/character/meshy_fit.py, meshy_paint.py
-  and, for wolf's glowing trim, meshy_glow.py): ours, but not made with those scripts alone, so this game's notice says
-  it in a line of its own (BODIES). Copied from the Godot game (assets/character/meshy) unchanged but for each GLB's
-  asset.generator, which names the tool alone.
+  skeleton and painted over with our own scripts: ours, but not made with those scripts alone, so this game's notice says
+  it in a line of its own (BODIES).
+  wolf, blaze, phantom and strike: the scripts are in the Godot game's source (tools/character/meshy_fit.py,
+  meshy_paint.py and, for wolf's glowing trim, meshy_glow.py). Copied from the Godot game (assets/character/meshy)
+  unchanged but for each GLB's asset.generator, which names the tool alone, and for blaze's orange.glb, where one triangle
+  more closes a hole in his hood (tools/character/meshy_mend.py).
+  The people of the flooded town (w_jugnu, w_koel, m_garaj, m_cheel): new, December 2026, for this game alone. Made on a
+  paid plan of the tool from our own words and the pictures it drew of them, no picture from outside: no person of the
+  real world. Fitted with meshy_fit.py; their colours, their hair and the light and dark of their cloth painted over by us;
+  JUGNU's long hair is built by our own tools/character/jugnu_hair.py.
   Credit: made with Meshy AI (meshy.ai).
+  The glow pictures <body>_glow.png but wolf's (where the light in an outfit's clothes is): made by Unity/Tools/art/look_glow.py
+  from the body's own colours and shape, December 2026: ours.
 
 Godot Engine (godotengine.org, the engine the Godot game is made with): routines of Godot 4.7.2 ported to C#,
 so that the Unity game computes what the Godot game computes; compiled into the game's code (libil2cpp.so)
@@ -204,9 +256,6 @@ so that the Unity game computes what the Godot game computes; compiled into the 
     back::out and linear::in (scene/animation/tween.cpp, easing_equations.h). The engine credits its easing
     equations as Robert Penner's Easing Functions, MIT: Copyright (c) 2001 Robert Penner, a copyright line
     that goes with the game too
-  - Scripts/UI/Screens/Pause/EliminatedTags.cs: a fixed-size billboard Label3D's place, size and outline on the
-    screen (scene/3d/label_3d.cpp; BaseMaterial3D's billboard and fixed_size code, scene/resources/material.cpp)
-    and a PropertyTweener's delayed fade (scene/animation/tween.cpp)
   - Scripts/UI/UiFocus.cs: the viewport's focus on a press (Viewport::_gui_input_event: the walk up from the
     control under the pointer to the first that takes the focus, ended by one that stops the mouse)
     (scene/main/viewport.cpp)
@@ -293,10 +342,9 @@ Scripts/Core.Rules/Motion/ShieldWallBoxes.cs - Basis::looking_at, its Euler angl
 shield wall's boxes stand where the Godot game's stand;
 Scripts/Game/Fighters/PlayerCamera.cs (SafeFraction, ProcessSpring) - GodotPhysics3D's cast_motion search and
 SpringArm3D's sweep at the physics tick, ported to C# so the camera stops at a wall where the Godot game's stops;
-Scripts/Game/Arena/ShieldWallMesh.cs, Scripts/Game/Arena/Resources/ShieldIce.shader and
-Scripts/Game/Arena/Resources/ShieldGhost.shader - the shield wall's mesh as SurfaceTool's generate_normals() and
-index() and the RenderingServer's normals make it, and the Compatibility renderer's light_compute and
-srgb_to_linear in the wall's shaders;
+Scripts/Game/Arena/ShieldWallMesh.cs and Scripts/Game/Arena/Resources/ShieldGhost.shader - the shield wall's mesh as
+SurfaceTool's generate_normals() and index() and the RenderingServer's normals make it, and the Compatibility
+renderer's srgb_to_linear in the preview's shader;
 Scripts/Core.Rules/Combat/GrenadeRules.cs (CcdFast, CcdVelocity) and Scripts/Game/Fighters/Grenade.cs
 (ContinuousVelocity) - GodotBodyPair3D::_test_ccd, a rigid body's continuous collision detection, so a thrown grenade
 stops at the floor where the Godot game's stops;
@@ -314,8 +362,8 @@ Easing Functions), the ease of the wall's rise
   Compiled into the game's code (libil2cpp.so, named above).
 
 Scripts/Game/Arena/FastNoiseLite.cs - FastNoiseLite's OpenSimplex2S noise with its FBM fractal, as the Godot Engine
-4.7.2 bundles it (thirdparty/misc/FastNoiseLite.h) under its FastNoiseLite resource, ported to C# so a shield
-wall's foam has the Godot game's shape
+4.7.2 bundles it (thirdparty/misc/FastNoiseLite.h) under its FastNoiseLite resource, ported to C# so the shield
+wall has the Godot game's shape
   MIT, Copyright (c) 2023 Jordan Peck and Contributors. Altered (C#, only the noise and fractal the resource's
   defaults take), as the file says. The copyright line and the MIT licence text go with the game. NOTICE.
   Compiled into the game's code (libil2cpp.so, named above).
@@ -328,11 +376,49 @@ Image.load_svg_from_buffer), ported to C# so the payment QR has the Godot game's
   file says. The copyright line and the MIT licence text go with the game. NOTICE.
   Compiled into the game's code (libil2cpp.so, named above).
 
-Resources/Art/props/*.glb and *_colliders.json, Resources/Art/Textures/*.png, Resources/Audio/* (sounds and
-music), Resources/Boot/boot_splash.png
+Resources/Audio/: the gun shots (*_shot, *_shot_2, *_shot_3), the steps (footstep_*), the bullet hits (impact_*), explosion, punch_hit
+  Made for this game from free recordings: the gun shots from Still North Media's library of firearm sound effects,
+  their mechanics, the steps, the bullet hits, the blast and the punch from the USC Sound Effect Archive (Internet
+  Archive); the blast and the punch also hold our own synthesis. Both libraries: CC0 1.0 (public domain dedication),
+  https://creativecommons.org/publicdomain/zero/1.0/. Cut, joined and processed by us. CC0 asks for no notice; the
+  notice names them on its line SOUNDS as thanks.
+
+Resources/Audio/Water/: the steps in water (water_step_*), the lapping of the flood (water_loop) and its horn (water_horn)
+  The steps and the lapping: made for this game from free recordings of the USC Sound Effect Archive (Internet Archive):
+  of its Red Library "Footsteps 2: Running in Water", of its SSE Library "Water: large water flowing movement" and
+  "Flood waters, big flood". CC0 1.0 (public domain dedication), https://creativecommons.org/publicdomain/zero/1.0/.
+  Cut, joined and processed by us. The horn is our own synthesis: tools/media/make_water_horn.py.
+
+Shaders/Resources/WaterRipple.png (the flood's small waves)
+  Made for this game with tools/media/make_water.py, from arithmetic alone: ours.
+
+Resources/Art/props/*.glb and *_colliders.json, Resources/Art/Textures/*.png, Resources/Audio/* (the other sounds and
+the music), Resources/Boot/boot_splash.png
   Made for this game with the scripts in the Godot game's source (the props: tools/props; the textures:
   tools/media/make_textures.py and make_warehouse_textures.py; the boot splash: tools/media/make_icon.py):
-  ours. Copied unchanged from the Godot game (assets/props, assets/textures, assets/audio, assets/ui).
+  ours. Copied unchanged from the Godot game (assets/props, assets/textures, assets/audio, assets/ui), but match_ambience
+  and reload_*, new syntheses of ours.
+
+Resources/Art/Textures/sandbags.png (the shield wall's sand bags), hazard_stripes.png (the river gauge boards), signs.png
+(the enamel plates), floor_hatch.png (the places painted on the floor, and the hall's number) and floor_way.png (the ways on it),
+Resources/Art/Textures/window_view.png (the river and the palms outside the hall's windows)
+  Made for this game with Tools/art/make_pictures.py, from arithmetic alone (shapes and seeded noise; no photo and no
+  other picture goes in), December 2026: ours. The letters and numbers on the boards and plates are drawn with the
+  game's own fonts (Resources/Fonts). "python3 Tools/art/make_pictures.py --check" says whether a file is what the
+  script makes.
+
+Resources/Art/Look/results_place.jpg (the hall behind the results' hero) and, by the same script,
+Resources/Art/UI/lobby_skyline.png
+  Made for this game with Tools/look/monsoon_hall.py, December 2026: a place of our own, built by the script and rendered with
+  Blender (the skyline: its clouds; the works before them are painted by Tools/look/yard_card.py): ours. No photo, picture or
+  model of others goes in.
+
+Resources/Art/Look/duel.jpg, squad.jpg and practice.jpg, Resources/Art/UI/keyart_clean.jpg and mode_lonewolf.jpg (the large
+pictures of the modes, of the first page and of the loading page)
+  Made for this game, December 2026: our own people (the outfits w_jugnu, w_koel, m_garaj, m_cheel) with our own gun in our own
+  hall. Our scripts set the bodies into the empty hall of Tools/look/monsoon_hall.py as a drawing; an AI image model painted over
+  it (through Meshy, meshy.ai, a paid account), and what it got wrong was mended by us. No photo and no picture of others went in,
+  and no person of the real world is shown. Ours, but not made with our scripts alone, so this game's notice says so (PICTURES).
 
 Resources/Art/UI/ with its avatars/, banners/, icons/ and settings/, Resources/Art/Hud/*.png and
 Resources/Art/Aura/*.png - the game's own pictures: the logo and the wolf emblem, the key art, the mode card, the
@@ -343,6 +429,57 @@ the blue fire of NIGHT ALPHA's aura
   from the game's own models and arena, some with a drawn finish (tools/media: render_keyart.py with make_keyart.py,
   render_silhouettes.py; tests/portrait_bundle.gd, tests/shots_settings_pics.gd): ours. The notice's line for them is
   PICTURES. Copied unchanged from the Godot game (assets/ui, assets/textures).
+  Not copied: the profile pictures (UI/avatars/), the name cards UI/banners/banner_7, 8, 9 and 12, the wave of light of
+  the aura (Aura/aura_wolf.png) and the badge of an elimination (Hud/badge_elim.png). Drawn for this game by
+  Unity/Tools/look/make_pictures.py from shapes and numbers: ours, as the rest. So is the ring of the 2x sight
+  (Look/sight_2x.png, Unity/Tools/look/make_sight.py), which only this game has.
+  Not copied, new for this game: the sheet of the small pictures that fly round an outfit in the lobby (Aura/look_sheet.png:
+  a feather, sparks, drops). Drawn by Unity/Tools/art/look_sheet.py from arithmetic alone, December 2026: ours.
+  Not copied either: the portraits of the people of the flooded town (UI/bundle_w_jugnu.png, bundle_w_koel.png,
+  bundle_m_garaj.png, bundle_m_cheel.png), rendered from their own bodies by the Godot game's tests/portrait_bundle.gd as
+  the other outfits' were: ours.
+
+Resources/Art/map/bay/ (the big map MONSOON BAY: bay.bytes, bay_ground.png, bay_map.png, bay_detail.bytes)
+  SHAPES AND PICTURES. Made for this game by LoneWolfArena/tools/map/bay/make_bay.py, December 2026: every house, bank,
+  bridge and boat, the ground seen from above, the small map and the sixteen grey patterns of the walls (brick, planks,
+  tiles ...) come from that script's numbers alone (Python, numpy, Pillow). Nothing in them was made by others: ours.
+
+Resources/Art/map/coach_shed/ (the hall COACH SHED: 31 GLB models, shed_atlas.png, shed_marks.png, shed_layout.json,
+hall.jpg, practice.jpg)
+  MODELS AND PICTURES. Made for this game by LoneWolfArena/tools/map/coach_shed, December 2026: the shapes and both
+  pictures are drawn by its scripts from numbers alone (Python and numpy), and Blender works out the soft shade in their
+  corners. hall.jpg is a view of the finished hall in the game, and so is practice.jpg, coloured for the evening by a script of
+  ours. Nothing in them was made by others: ours. Its floor is the
+  first hall's concrete (Resources/Art/Textures/).
+
+Resources/Audio/: round_won, round_lost, match_point, knock, kill_2, kill_3 and ui_click (a round won and lost, the match
+point, an enemy knocked down, the second and the third kill of a round, the menus' tap)
+  Calculated by our own script (LoneWolfArena/tools/media/make_match_sounds.py; December 2026), without any recording or
+  sample: ours.
+
+Resources/Art/Look/level_frames.png and Resources/Audio/Pages/level_up.wav (the frames round a player's picture by his level, and
+the sound of a new level)
+  PICTURE AND SOUND. Made for this game by our own scripts, December 2026: the eight frames are painted by
+  Unity/Tools/art/level_frames.py and the four struck bowls are worked out by Unity/Tools/art/level_sound.py, from
+  arithmetic alone (Python, numpy, Pillow), without any photo, picture, recording or sample: ours.
+
+Resources/Art/map/bay/props/ (the things and the plants of MONSOON BAY: props.jpg, plants.png, things.bytes)
+  MODELS AND PICTURES. Made for this game, December 2026, by the scripts in LoneWolfArena/tools/map/bay/props (Python, numpy,
+  Pillow). The cinema front, the chimney, the water tank, the signal tower, the clock tower, the old bus, the bus stand, the pump
+  house, the tea shed, the timber rack, the chilli yard, the banyan, the crate, the sacks, the great pipes, the stones and all plants
+  come from those scripts alone: shapes from numbers, colours from arithmetic, words painted with the game's own fonts (Resources/Fonts): ours.
+  The boat, the tea stall, the rickshaw, the hand pump, the market stall, the wall corner, the nets, the trailer, the tractor, the
+  water pump, the clay mixer, the hand cart, the wall of sacks, the barrels, the trolley, the jute heap, the bricks and the cement
+  pipes were made for this game in Meshy (an AI tool that makes a 3D body from a picture) from our own grey blocks and drawings,
+  then cut down, closed and coloured anew by our own scripts: ours, but not made with those scripts alone.
+  No photo, picture or model of others went in; nothing in them shows a person, a brand or a place of the real world.
+  Credit: made with Meshy AI (meshy.ai).
+
+Resources/Art/guns/ (the thirteen guns of the page GUNS: a shape and two pictures each, .bytes, and pick_*.png, their
+pictures for the cards and the gun pick) and Resources/Art/Hud/v_guns.png (the page's glyph)
+  SHAPES AND PICTURES. Made for this game by LoneWolfArena/tools/guns, December 2026, from this game's own gun models
+  (tools/props): its scripts work out the wear of every edge, the grain of the wood and the dirt in the corners from the
+  shapes by their own rules, and draw the pictures. No picture and no model made by others is in them: ours.
 
 NOT SHIPPED (the Editor and the tests only; the goldens APK, the golden runner's test app that only the
 integrator's test phones get (PLAN 3.6), also holds the Test Framework's UnityEngine.TestRunner and NUnit)
@@ -356,3 +493,11 @@ com.unity.ext.nunit 2.0.5 (Unity's build of NUnit)
   Unity Package Distribution License.
 Dotnet/ (dotnet test, from NuGet): NUnit 3.14.0, NUnit3TestAdapter 4.6.0, Microsoft.NET.Test.Sdk 17.14.1
   MIT.
+
+Resources/Art/character/anims_extra2.glb, the clip lobby_easy - how a man stands in the lobby
+  Made for this game with our own script (tools/character/lobby_easy.py; December 2026): written there as keyframes, nothing
+  recorded and nothing copied. Ours (CC0, like the character); the other clips of the file are the Godot game's, as before.
+
+Resources/Art/Hud/stance_sprint.png, stance_jump.png, stance_crouch.png, stance_prone.png - what the body does, on the match's buttons
+  Drawn for this game by Unity/Tools/look/make_stances.py from shapes and numbers, December 2026: a man in a hooded raincoat with
+  empty hands. No photo and no picture of others goes in: ours.

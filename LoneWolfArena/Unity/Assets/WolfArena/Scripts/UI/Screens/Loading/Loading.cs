@@ -5,7 +5,12 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Bay;
+using WolfArena.Game.Bay;
+using WolfArena.Core.Rules.Map;
+using WolfArena.Game;
 using WolfArena.Game.Online;
+using WolfArena.Game.World;
 using WolfArena.Save;
 
 namespace WolfArena.UI
@@ -14,25 +19,26 @@ namespace WolfArena.UI
     /// scripts/loading.gd (main), class Loading: the BOOT screen, the Godot game's main scene, built in code
     /// by the Loading scene's entry (App LoadingEntry). loading.gd: "BOOT: on launch the studio mark (IntroSting)
     /// plays on top; then this screen is cut in (no fade): ONE static key art (assets/ui/keyart_clean.jpg, a soft
-    /// dark vignette over its foot), the logo small in the top-right corner (make_logo / place_logo: about 18 % of
-    /// the width) and a hair-thin progress line near the bottom (draw_line_bar: a 4 px fill on an 8 px hatched
-    /// track, 86 % of the width, 4.5 % above the bottom edge, a spark at its head) with one line of small white caps
-    /// centred over it (boot_text): LOADING... while the bar is still empty, then the percent, then the last status
-    /// sentence once the files are in. No tips and no version here (the version is on the login screen, the tips on
+    /// dark vignette over its foot), the logo [...]": small in the top-right corner there (make_logo / place_logo: about 18 % of
+    /// the width), as on our match card; here large in the middle of the picture's sky, and on the login page too (MakeBigLogo). Also
+    /// our own (Tools/ported_from/look.txt, THE LOGO, THE LOADING PAGE): the progress as water that rises at the
+    /// picture's foot (DrawWater) with one line at the lower left over it (boot_text): LOADING... while the water still
+    /// stands low, then the percent, with the files and on with the next page (Loading.Way.cs). "No tips and no version here
+    /// (the version is on the login screen, the tips on
     /// the match card). Meanwhile the heavy resources (character + animation GLBs, the props the arena and the
     /// fighters use, every sound) load on worker threads [...] Then a cut to Game.goto_login() (the guest login, or
     /// the lobby). It never hangs: after TIMEOUT_S it moves on anyway [...] The screen's own times (LOADING_S,
-    /// VISIBLE_MIN, STATUS_S) count from when the mark is gone [...] The percent never runs backwards
+    /// VISIBLE_MIN) count from when the mark is gone [...] The percent never runs backwards
     /// (step_progress) and never reads 100 % (pct_text: the screen is cut away when the load is complete)."
     /// The loads are IBootLoads (BootLoads: Resources.LoadAsync, kept by the LoadingCache); the way on is
     /// ISceneFlow.GotoLogin (App's SceneFlow: game.gd goto_login); the studio mark is IntroSting (intro_sting.gd),
     /// over the screen from its start, run in the screen's frame. The MATCH card (StartMatch, the lobby's way into a
     /// match): "Loading.start_match(host) puts the card on top of `host`, cut in: the key art dark and blurred
-    /// (blurred_art), a teaching card in the middle (one of TOPICS drawn by us with dashed callouts) with ONE tip line
-    /// under it (the tips live here), the topic's title and the match's own card top left (the mode, "TRAINING
-    /// GROUND" or "LONE WOLF", with the match's chips, see match_info(), or for DUO / SQUAD team_info()), the logo top
-    /// right as at boot, "LOADING &lt;MODE&gt; (CARGO CAGE)..." over the left end of the same progress line and the
-    /// percent over its right end. It loads the arena scene [...] for at least MATCH_MIN_S, then Game.goto_arena()"
+    /// (blurred_art)", over it the page in our own order (BuildMatch): at the lower left the arena's name, the match's own
+    /// card (the mode, "TRAINING GROUND" or "LONE WOLF", with the match's chips, see match_info(), or for DUO / SQUAD
+    /// team_info()) and the percent over the rising water, a tip at the right of it, above a teaching card (one of TOPICS
+    /// drawn by us with dashed callouts) with its title. "It loads the arena scene [...] for at least MATCH_MIN_S, then
+    /// Game.goto_arena()"
     /// (ISceneFlow.GotoArena; the arenas are built in code when their scene loads, so there is nothing to load ahead
     /// here: the card is up MATCH_MIN_S). The online match's session (Game.session: the opponent) is the online
     /// lane's (Loading.Session). Game.autotest (automated runs of the Godot editor binary) has no Unity counterpart: the boot always runs (the
@@ -42,13 +48,11 @@ namespace WolfArena.UI
     /// or from when the load is complete for a line that came during the boot, and the cut waits until the player
     /// has closed it.
     /// </summary>
-    public sealed class Loading : VisualElement
+    public sealed partial class Loading : VisualElement
     {
         public const double TIMEOUT_S = 12.0;
         public const double LOADING_S = 0.3;           // boot: LOADING... with the bar empty, once the mark is gone
-        public const double VISIBLE_MIN = 1.0;         // boot: the bar's time floor (the screen is seen at least this long)
-        public const double STATUS_S = 0.3;            // boot: the last status sentence before the cut
-        public const string LAST_STATUS = "PREPARING THE ARENA...";
+        public const double VISIBLE_MIN = 0.8;         // boot: the bar's time floor (the screen is seen at least this long; Godot's 1.0)
         public const double MATCH_MIN_S = 1.2;
         public const double MATCH_MAX_S = 6.0;
 
@@ -62,45 +66,28 @@ namespace WolfArena.UI
             "medkit", "grenade", "shield_wall",
         });
 
-        /// <summary>The match card's tips (one under its progress line, in capitals), as on main (two changed since
-        /// the goldens' pin: the headshot and the frag numbers), but for the legs: main's "legs take less" is not so since
-        /// the guns' new numbers (Weapons: LimbMult is 1 on every gun; Tools/ported_from/gap_keep.txt).</summary>
-        public static readonly ReadOnlyCollection<string> TIPS = Array.AsReadOnly(new[]
-        {
-            "Hold FIRE and drag to keep aiming while you shoot.",
-            "Headshots hit 2 to 2.6 times harder, legs count as the body. Aim for the head.",
-            "A medkit heals 75 HP over 4 seconds. Firing cancels it.",
-            "One tap on WALL puts up a shield wall. Tap the frag, then FIRE to throw it.",
-            "Put up a shield wall, then heal behind it.",
-            "Push the joystick past the ring to sprint.",
-            "Pick the gun in the prep: a 1 VS 1 shares it (15 s), DUO and SQUAD pick their own (10 s).",
-            "In a 1 VS 1 a gun picked for two rounds rests for the 4 rounds after.",
-            "Magazine empty up close? SWITCH to the WREN 9 sidearm: quicker than a reload.",
-            "The first 20 seconds the zone covers the hall; then it closes until the clock runs out. Stay inside.",
-            "Crouch or go prone to make yourself a smaller target.",
-            "A frag does up to 130 damage after a 3-second fuse. A vest stops a quarter.",
-        });
-
-        // The progress line: x from BAR_X over BAR_W of the width, its centre BAR_Y down (boot); on the match card a
-        // little higher and shorter (MATCH_BAR_Y, MATCH_BAR_W) with the percent right of its end, the status over it
-        // and the tip under it.
-        public const double BAR_X = 0.07;
-        public const double BAR_W = 0.86;
-        public const double BAR_Y = 0.955;
-        public const double MATCH_BAR_Y = 0.913;
-        public const double MATCH_BAR_W = 0.826;
+        // The progress is water at the page's foot (the game's own look: Tools/ported_from/look.txt, THE LOADING PAGE): it stands
+        // WATER_LOW of the place over its bed high at the start and fills it at the end; the words' last line stands over it.
+        public const double WATER_H = 0.12;            // the water's place, of the page's height
+        public const float WATER_BED = 12f;            // px: its lowest part, always under water: a plain ground
+        public const double WATER_LOW = 0.18;          // how high it stands over the bed at the start
+        public const float EDGE_X = 48f;               // the words' left edge, and the tip's right one from the other side (px)
+        public const float FOOT_DARK = 0.6f;           // from here down the picture grows dark, for the words
         const float INSIDE_W = 280f;                   // the match card's chips and sentence (px): its 304 with the frame around them
-        public const double TRACK = 8.0;               // the hatched track's height (px)
-        public const double FILL = 4.0;                // the fill's height (px)
-        public const double SHOWN_MAX = 0.99;          // the line and the percent stop short of full: the screen is cut away
+        public const double SHOWN_MAX = 0.99;          // the water and the percent stop short of full: the screen is cut away
         public const double BOOT_RATE = 10.0;          // boot: how fast the shown progress follows its goal (1/s)
         public const double BOOT_DONE = 0.97;          // boot: the shown progress at which the load counts as complete
-        // The logo in the top-right corner (boot, match card, login): its width a share of the screen's, at most
-        // LOGO_MAX_H of the height, LOGO_RIGHT from the right edge, LOGO_TOP from the top.
+        // The match card's logo in the top-right corner: its width a share of the screen's, at most LOGO_MAX_H of the
+        // height, LOGO_RIGHT from the right edge, LOGO_TOP from the top.
         public const double LOGO_W = 0.18;
         public const double LOGO_MAX_H = 0.12;
         public const double LOGO_RIGHT = 0.06;
         public const double LOGO_TOP = 0.022;
+        // The boot page and the login page are one picture, and the sky between its people is the logo's: in the middle,
+        // BIG_TOP from the top, as large as BIG_W of the screen's width and BIG_H of its height let it be.
+        public const double BIG_W = 0.32;
+        public const double BIG_H = 0.26;
+        public const double BIG_TOP = 0.022;
 
         /// <summary>static var hold_for_test: screenshot tours set this to keep the boot screen up (no way on).</summary>
         public static bool HoldForTest;
@@ -115,7 +102,15 @@ namespace WolfArena.UI
                 WolfArena.Game.World.ShaderWarmup.Create();
         };
 
-        /// <summary>"boot" (the boot screen) or "match" (the match card, StartMatch).</summary>
+        /// <summary>The match card's question in each of its frames: whether the arena finds the GPU programs of its graphics level.
+        /// The boot made those of the level saved then; another one's (picked in SETTINGS, or by AUTO) are made here, not in the
+        /// first fight, as soon as the card is on the screen (true: they may be started now; ShaderWarmup.Prepare). Nothing is
+        /// made outside play or in an automated run. Tests put theirs in.</summary>
+        public static Func<bool, bool> ArenaPrepared = start => !Application.isPlaying || IntroSting.AutomatedRun
+            || (start ? WolfArena.Game.World.ShaderWarmup.Prepare() : WolfArena.Game.World.ShaderWarmup.IsPrepared());
+
+        /// <summary>"boot" (the boot screen), "match" (the match card, StartMatch) or "cover" (the same page in the match's own scene,
+        /// StartCover: Loading.Cover.cs).</summary>
         public string Mode = "boot";
 
         /// <summary>static var topic_for_test: the match card's topic (a key of TOPICS) instead of a random one.</summary>
@@ -136,7 +131,7 @@ namespace WolfArena.UI
         public static readonly ReadOnlyDictionary<string, (string title, string sub)> TOPICS =
             new ReadOnlyDictionary<string, (string title, string sub)>(new Dictionary<string, (string title, string sub)>(StringComparer.Ordinal)
             {
-                { "zone", ("THE CLOSING ZONE", "Where the round is fought") },
+                { "zone", ("THE FLOOD", "Dry ground is safe, water hurts") },
                 { "wall", ("SHIELD WALL", "Cover you carry with you") },
                 { "rounds", ("ROUNDS", "How a match is won") },
             });
@@ -145,6 +140,13 @@ namespace WolfArena.UI
         public double Progress;
         public bool Done;
 
+        /// <summary>Whether the studio mark plays over the boot screen first. Not in the app: the start's picture shows the same sign on
+        /// the same ground, and this page follows it at once (Godot's start has the mark: 1.3 s).</summary>
+        public static bool StudioMark;
+
+        /// <summary>Boot: how long the screen is seen at least, in s.</summary>
+        public double SeenAtLeast = VISIBLE_MIN;
+
         /// <summary>IntroSting.playing(self): whether the studio mark still plays over the screen (its times wait for
         /// it). Null: the screen's own mark (IntroSting.Playing); tests put a timeline's model of the mark here.</summary>
         public Func<bool> MarkPlaying;
@@ -152,7 +154,6 @@ namespace WolfArena.UI
         double target;
         double t;
         double visT;                  // boot: seconds shown (the mark gone)
-        double doneAt;                // boot: visT when the load was complete
         bool leaving;
         long startMs;
         double drawnFrac = -1.0;
@@ -165,13 +166,12 @@ namespace WolfArena.UI
         Label pct;                    // match: the percent right of the line's end
         Label status;                 // match: LOADING <MODE> (CARGO CAGE)... over it
         Label tip;                    // match: the one tip line
-        int tipI;
         string topic = "";
 
         /// <summary>The key art (null without its picture).</summary>
         public UiTextureRect Art { get; private set; }
 
-        /// <summary>The progress line (drawn by DrawLineBar).</summary>
+        /// <summary>The progress: the water at the page's foot (DrawWater).</summary>
         public Canvas2D Bar => bar;
 
         /// <summary>The one line over the bar.</summary>
@@ -207,6 +207,7 @@ namespace WolfArena.UI
         public static Loading StartMatch(VisualElement host, Vector2 viewport)
         {
             var l = new Loading { Mode = "match", name = "MatchLoading" };
+            cardAt = Time.realtimeSinceStartupAsDouble;
             UiLayout.MarkCanvasLayer(l, 100);   // (Godot: a CanvasLayer of its own, layer 100, on `host`)
             host.Add(l);
             l.Ready(null, viewport);
@@ -216,7 +217,7 @@ namespace WolfArena.UI
         /// <summary>
         /// loading.gd _ready for the boot screen: full screen, taking the touches (mouse_filter STOP), "[LoneWolf]
         /// boot screen", the screen built for a canvas of `viewport` (get_viewport_rect().size: UiRoot.CanvasSize),
-        /// the studio mark on top (IntroSting.play_over: the loads below run under it), then the loads started
+        /// (with StudioMark) the studio mark on top (IntroSting.play_over: the loads below run under it), then the loads started
         /// (`bootLoads`; none: nothing to wait for). The carry-over error goes over the screen, under the mark, when
         /// GameState.Unreadable has a line.
         /// </summary>
@@ -225,7 +226,6 @@ namespace WolfArena.UI
             UiKit.FullRect(this);
             pickingMode = PickingMode.Position;
             startMs = UiTime.TicksMs;
-            tipI = UnityEngine.Random.Range(0, TIPS.Count);
             if (Mode != "boot")
             {
                 BuildMatch(viewport);       // (the arena is built when its scene loads: nothing to load ahead)
@@ -233,7 +233,8 @@ namespace WolfArena.UI
             }
             Mark("boot screen");
             BuildBoot(viewport);
-            sting = IntroSting.PlayOver(this);      // the studio mark on top: the loads below run under it
+            if (StudioMark)
+                sting = IntroSting.PlayOver(this);  // the studio mark on top: the loads below run under it
             ShowCarryOverNotice();
             loads = bootLoads;
             loads?.Start();
@@ -280,10 +281,11 @@ namespace WolfArena.UI
         // ---------------------------------------------------------------- layout
 
         /// <summary>_backdrop: "The key art over the whole screen (cover), static: sharp at boot, blurred under the match
-        /// card; a light shade at the top (the logo) and a soft dark vignette over the foot (the progress line)."</summary>
+        /// card; a light shade at the top (the logo) and a soft dark vignette over the foot", from FOOT_DARK down: the words
+        /// stand there.</summary>
         void Backdrop(bool blur)
         {
-            var bg = new UiColorRect { Color = new Color(0.06f, 0.05f, 0.08f) };
+            var bg = new UiColorRect { Color = UiKit.PAGE_TOP };
             UiKit.FullRect(bg);
             Add(bg);
             var tex = blur ? BlurredArt() : UiKit.Texture("keyart_clean.jpg");
@@ -297,7 +299,7 @@ namespace WolfArena.UI
             var shade = UiKit.GradientRect(new[]
             {
                 (0f, new Color(0f, 0f, 0f, 0.28f)), (0.14f, new Color(0f, 0f, 0f, 0f)),
-                (0.86f, new Color(0f, 0f, 0f, 0f)), (1f, new Color(0f, 0f, 0f, 0.7f)),
+                (FOOT_DARK, new Color(0f, 0f, 0f, 0f)), (1f, new Color(0f, 0f, 0f, 0.7f)),
             });
             UiKit.FullRect(shade);
             Add(shade);
@@ -352,7 +354,12 @@ namespace WolfArena.UI
         }
 
         /// <summary>make_logo: the logo for the top-right corner (place_logo), or null without the picture.</summary>
-        public static UiTextureRect MakeLogo(string nodeName, Vector2 vs)
+        public static UiTextureRect MakeLogo(string nodeName, Vector2 vs) => MakeLogo(nodeName, vs, PlaceLogo);
+
+        /// <summary>The logo of the boot page and of the login page (PlaceBigLogo), or null without the picture.</summary>
+        public static UiTextureRect MakeBigLogo(string nodeName, Vector2 vs) => MakeLogo(nodeName, vs, PlaceBigLogo);
+
+        static UiTextureRect MakeLogo(string nodeName, Vector2 vs, Action<UiTextureRect, Vector2> place)
         {
             var tex = UiKit.Texture("logo.png");
             if (tex == null)
@@ -362,18 +369,19 @@ namespace WolfArena.UI
             // expand_mode IGNORE_SIZE, STRETCH_KEEP_ASPECT; texture_filter LINEAR_WITH_MIPMAPS: the copy's mipmaps (UiImport)
             lg.StretchMode = UiTextureRect.STRETCH_KEEP_ASPECT;
             lg.pickingMode = PickingMode.Ignore;
-            PlaceLogo(lg, vs);
+            place(lg, vs);
             return lg;
         }
+
+        static double LogoAspect(UiTextureRect lg) =>
+            lg.Texture != null && lg.Texture.height > 0 ? (double)lg.Texture.width / lg.Texture.height : 3.4;
 
         /// <summary>place_logo: puts the logo small in the top-right corner of a `vs` screen: LOGO_W of its width (at
         /// most LOGO_MAX_H of its height), LOGO_RIGHT from the right edge, LOGO_TOP from the top. The offsets are
         /// Godot's (float32, each a whole pixel).</summary>
         public static void PlaceLogo(UiTextureRect lg, Vector2 vs)
         {
-            double aspect = 3.4;
-            if (lg.Texture != null && lg.Texture.height > 0)
-                aspect = (double)lg.Texture.width / lg.Texture.height;
+            double aspect = LogoAspect(lg);
             double w = Math.Min(vs.x * LOGO_W, vs.y * LOGO_MAX_H * aspect);
             float right = (float)-Round(vs.x * LOGO_RIGHT);
             float left = (float)(right - Round(w));
@@ -382,16 +390,25 @@ namespace WolfArena.UI
             UiKit.Anchor(lg, 1f, 0f, 1f, 0f, left, top, right, bottom);
         }
 
+        /// <summary>Puts the logo in the middle of the sky of the boot page's picture on a `vs` screen: BIG_TOP from the top, BIG_W of
+        /// its width at most and BIG_H of its height, whole pixels. A name on one line and one on two both fit.</summary>
+        public static void PlaceBigLogo(UiTextureRect lg, Vector2 vs)
+        {
+            double aspect = LogoAspect(lg);
+            double w = Round(Math.Min(vs.x * BIG_W, vs.y * BIG_H * aspect));
+            double left = -Round(w / 2.0), top = Round(vs.y * BIG_TOP);
+            UiKit.Anchor(lg, 0.5f, 0f, 0.5f, 0f, (float)left, (float)top, (float)(left + w), (float)(top + Round(w / aspect)));
+        }
+
         void BuildBoot(Vector2 viewport)
         {
             Backdrop(false);
-            content = ContentLayer();
-            var lg = MakeLogo("BootLogo", viewport);
+            var lg = MakeBigLogo("BootLogo", viewport);     // on the picture itself, not moved by a camera's cutout: the login page has it there too
             if (lg != null)
-                content.Add(lg);
-            BuildLine(BAR_Y, BAR_W);
-            text = SmallCaps("LOADING...", "ProgressText", 0.2f, 0.8f, (float)BAR_Y, -34f, -10f);
-            text.style.unityTextAlign = TextAnchor.MiddleCenter;   // horizontal_alignment CENTER
+                Add(lg);
+            BuildWater();
+            content = ContentLayer();
+            text = SmallCaps("LOADING...", "ProgressText", 0f, 0.6f, -54f, -8f, 30, EDGE_X);
         }
 
         /// <summary>_content_layer: everything but the art, kept clear of a camera cutout (the art runs on under it).</summary>
@@ -404,15 +421,16 @@ namespace WolfArena.UI
             return c;
         }
 
-        /// <summary>_small_caps: a line of small white caps with a soft dark shadow (the loading screens' text) in the
-        /// content layer: from `left` to `right` of the width, `top` .. `bottom` px about `y` of the height, in the
-        /// middle of that height (vertical_alignment CENTER), one line cut at the label's edge with an ellipsis
-        /// (clip_text, OVERRUN_TRIM_ELLIPSIS).</summary>
-        Label SmallCaps(string s, string nodeName, float left, float right, float y, float top, float bottom, int px = 16)
+        /// <summary>_small_caps: a line of caps with a soft dark shadow (the loading screens' text) in the content layer: from
+        /// `left` to `right` of the width (`leftPx`, `rightPx` from there), `top` .. `bottom` px from where the water's place begins,
+        /// in the middle of that height (vertical_alignment CENTER), one line cut at the label's edge with an ellipsis (clip_text,
+        /// OVERRUN_TRIM_ELLIPSIS).</summary>
+        Label SmallCaps(string s, string nodeName, float left, float right, float top, float bottom, int px, float leftPx = 0f, float rightPx = 0f, string font = "heavy")
         {
-            var l = UiKit.Shadowed(UiKit.Label(s, px, UiKit.TEXT, "heavy"), new Vector2(0f, 1f), new Color(0f, 0f, 0f, 0.8f));
+            const float y = (float)(1.0 - WATER_H);
+            var l = UiKit.Shadowed(UiKit.Label(s, px, UiKit.TEXT, font), new Vector2(0f, 1f), new Color(0f, 0f, 0f, 0.8f));
             l.name = nodeName;
-            UiKit.Anchor(l, left, y, right, y, 0f, top, 0f, bottom);
+            UiKit.Anchor(l, left, y, right, y, leftPx, top, rightPx, bottom);
             l.style.unityTextAlign = TextAnchor.MiddleLeft;
             l.style.whiteSpace = WhiteSpace.NoWrap;
             l.style.overflow = Overflow.Hidden;
@@ -422,28 +440,21 @@ namespace WolfArena.UI
             return l;
         }
 
-        /// <summary>
-        /// _build_match: "The match card is a teaching card, as the reference's loading screen: over the key art dark
-        /// and blurred, the topic's title by a yellow bar with a grey line under it (top left), a big diagram of it
-        /// drawn by us with dashed yellow callouts (TeachCard), the logo top right as at boot, the match's own card
-        /// (MatchCard: the mode, the chips, one line) under the title; at the foot the progress line with "LOADING
-        /// &lt;MODE&gt; (CARGO CAGE)..." centred over it on a soft dark band, the percent right of its end and ONE tip
-        /// in caps under it (the tips live here, not at boot)."
-        /// </summary>
-        void BuildMatch(Vector2 viewport)
+        /// <summary>What the match's page says (Page), from the game as it stands now: _build_match's own reading. `lesson`: the topic (""
+        /// the one whose turn it is: Loading.Tips.cs); `bay`: MONSOON BAY's (Loading.Bay.cs).</summary>
+        Page ReadPage(string lesson, bool bay = false)
         {
-            Backdrop(true);
-            var shade = new UiColorRect { Color = new Color(0.02f, 0.02f, 0.04f, 0.45f) };   // the blurred art dark behind the diagram
-            shade.pickingMode = PickingMode.Ignore;
-            UiKit.FullRect(shade);
-            Add(shade);
-            content = ContentLayer();
             var game = Services.TryGet<GameState>(out var g) ? g : null;
             var session = Session?.Invoke();
             bool online = game != null && game.Online && session != null;
             string opponent = online ? session.Value.opponent ?? "" : "";
-            long difficulty = game != null ? GV.Int(game.Settings.Get("difficulty", 1L)) : 1L;
+            long difficulty = game != null ? game.BotLevel() : 1L;
+            bool warmUp = LobbyHooks.Online is LobbyOnline side && side.Behind.CardUp();       // (WARM UP WITH A BOT's match: its bot's level)
+            if (warmUp)
+                difficulty = SearchBehind.BotLevel(difficulty);
             var tm = game != null ? game.TeamMatch : null;
+            if (bay || BayStart.Wanted || BayOnline.Is(tm))
+                return BayPage(tm, LobbyRules.Difficulty(game));
             bool team = tm != null && !tm.IsEmpty();
             // (a seat of the match server, Searches.SeatMatch: Game.team_match holds the 1 vs 1's too, {size 1, online}; the
             // Godot game's 1 vs 1 is no team_match, its card the duel's)
@@ -457,10 +468,47 @@ namespace WolfArena.UI
             }
             else if (team)
                 rounds = seat && game.RoomRules.Count > 0 ? game.RoundsToWin(true) : TeamRoundsToWin();   // (a room's own number)
-            var info = team ? TeamInfo(tm, rounds)
+            bool first = LessonStart.Asked && !online && !team;                // (the led first round)
+            var info = first ? LessonInfo() : team ? TeamInfo(tm, rounds)
                 : MatchInfo(online || duel, opponent.Length != 0 ? opponent : "PLAYER", game != null && game.Practice && !online && !duel,
                     difficulty, rounds, !duel && online && session.Value.local);
-            topic = TOPICS.ContainsKey(TopicForTest ?? "") ? TopicForTest : TOPIC_KEYS[UnityEngine.Random.Range(0, TOPIC_KEYS.Count)];
+            string d0 = warmUp ? WARM_UP_DESC : GV.Str(info["desc"]);
+            long n = Math.Max(0L, game != null ? GV.Int(game.Profile.Get("matches", 0L)) : 0L);
+            if (lesson == "")
+                lesson = LessonOf(n = TakeTurn(n));
+            if (TOPICS.ContainsKey(TopicForTest ?? ""))
+                lesson = TopicForTest;
+            return new Page
+            {
+                Match = tm,
+                Topic = lesson,
+                Tip = TipOf(lesson, n),
+                Arena = Halls.Name(warmUp || first ? Maps.First : GameMaps.ToPlay(game, tm)),
+                Info = info,
+                Desc = d0,
+                Rounds = (int)rounds,
+                Share = seat || CoverAll ? CARD_SHARE : 1.0,
+            };
+        }
+
+        /// <summary>
+        /// _build_match, in our own order (Tools/ported_from/look.txt, THE LOADING PAGE): over the key art, dark and blurred, at the
+        /// lower left where the match is played (the arena's name), what is played (MatchCard: the mode, the chips, one line) and
+        /// the percent, over the water that rises at the page's foot; ONE tip at the right of the percent, about what the diagram
+        /// shows (the tips live here, not at boot). Above, at the left, the topic's title and its line, right of it a big diagram of it drawn by us
+        /// with dashed callouts (TeachCard), the logo small at the top right.
+        /// </summary>
+        void BuildMatch(Vector2 viewport)
+        {
+            Backdrop(true);
+            var shade = new UiColorRect { Color = UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.5f) };   // the blurred art dark behind the diagram
+            shade.pickingMode = PickingMode.Ignore;
+            UiKit.FullRect(shade);
+            Add(shade);
+            BuildWater();
+            content = ContentLayer();
+            page = Mode == COVER ? PageAgain() : (last = ReadPage(""));
+            topic = page.Topic;
             // The topic's title and line, top left.
             var head = new UiBox(true) { name = "TeachHead", pickingMode = PickingMode.Ignore };
             head.Separation = 2;
@@ -468,35 +516,48 @@ namespace WolfArena.UI
             head.style.left = 48f;
             head.style.top = 40f;
             content.Add(head);
-            var title = UiKit.Section(TOPICS[topic].title, 32);
+            var words = topic == BAY_TOPIC ? BAY_WORDS : TOPICS[topic];
+            var title = UiKit.Section(words.title, 32);
             title.name = "TeachTitle";
             head.AddChild(title);
-            var sub = UiKit.Label(TOPICS[topic].sub, 19, UiKit.TEXT_DIM, "semi");
+            var sub = UiKit.Label(words.sub, 19, UiKit.TEXT_DIM, "semi");
             sub.name = "TeachSub";
             head.AddChild(sub);
-            head.AddChild(UiKit.Spacer(14f));
-            // The match's own card under it: the mode, the chips, one line.
+            // Where and what is played, at the lower left, its foot over the percent: the arena's name, the match's own card
+            // (the mode, the chips, one line).
+            var foot = new VisualElement { name = "MatchFoot", pickingMode = PickingMode.Ignore };
+            UiKit.Anchor(foot, 0f, 0f, 0.4f, (float)(1.0 - WATER_H), EDGE_X, 0f, 0f, -58f);
+            foot.style.justifyContent = Justify.FlexEnd;
+            content.Add(foot);
+            var place = new UiBox(true) { name = "MatchPlace", pickingMode = PickingMode.Ignore };
+            place.Separation = 4;
+            foot.Add(place);
+            var arena = UiKit.Shadowed(UiKit.Label(page.Arena, 46, UiKit.TEXT, "heavy"), new Vector2(0f, 2f), new Color(0f, 0f, 0f, 0.7f));
+            arena.name = "MatchArena";
+            arena.style.whiteSpace = WhiteSpace.NoWrap;
+            UiLayout.SetSizeFlagsHorizontal(arena, UiLayout.SIZE_SHRINK_BEGIN);        // (no wider than its words)
+            place.AddChild(arena);
             var card = new UiPanel { name = "MatchCard" };
-            card.AddThemeStyleboxOverride("panel", UiKit.Chamfer(new Color(0.07f, 0.065f, 0.06f, 0.82f), 10, 1,
-                new Color(1f, 1f, 1f, 0.1f), 12f, new[] { "br" }));
+            card.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.86f), 10, 1,
+                new Color(1f, 1f, 1f, 0.1f), 12f));
             UiLayout.SetCustomMinimumSize(card, new Vector2(300f, 0f));
             UiLayout.SetSizeFlagsHorizontal(card, UiLayout.SIZE_SHRINK_BEGIN);
-            head.AddChild(card);
+            place.AddChild(card);
             var bv = new UiBox(true);
             bv.Separation = 4;
             card.AddChild(bv);
             var tRow = new UiBox(false);
             tRow.Separation = 10;
-            var badge = UiKit.Label(GStr.Format(" %s ", GV.Str(info["badge"])), 14, UiKit.INK, "heavy");
+            var badge = UiKit.Label(GStr.Format(" %s ", GV.Str(page.Info["badge"])), 14, UiKit.INK, "heavy");
             badge.name = "MatchBadge";
-            // (Godot: the label's own "normal" box, cut at its lower right; the kit's labels draw no cut corners
+            // (Godot: the label's own "normal" box; the kit's labels draw no cut corners
             // (UiKit.SetLabelStyle), so the box is a plate under the label, MatchBadgePlate)
             var plate = new UiPanel { name = "MatchBadgePlate", pickingMode = PickingMode.Ignore };
-            plate.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiKit.ACCENT, 5, 0, Color.clear, 4f, new[] { "br" }));
+            plate.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiKit.ACCENT, 5, 0, Color.clear, 4f));
             UiLayout.SetSizeFlagsVertical(plate, UiLayout.SIZE_SHRINK_CENTER);
             plate.AddChild(badge);
             tRow.AddChild(plate);
-            var modeL = UiKit.Label(GV.Str(info["mode"]), 24, UiKit.AMBER, "heavy");
+            var modeL = UiKit.Label(GV.Str(page.Info["mode"]), 24, UiKit.AMBER, "heavy");
             modeL.name = "MatchMode";
             tRow.AddChild(modeL);
             bv.AddChild(tRow);
@@ -508,7 +569,7 @@ namespace WolfArena.UI
             chips.style.flexWrap = Wrap.Wrap;
             chips.style.marginBottom = -4f;
             chips.style.width = INSIDE_W;
-            foreach (var c in (List<object>)info["chips"])
+            foreach (var c in (List<object>)page.Info["chips"])
             {
                 var cp = new UiPanel();
                 cp.AddThemeStyleboxOverride("panel", UiKit.Chamfer(new Color(1f, 1f, 1f, 0.1f), 4, 0, Color.clear, 8f, new string[0]));
@@ -518,95 +579,89 @@ namespace WolfArena.UI
                 chips.Add(cp);
             }
             bv.AddChild(chips);
-            string d0 = GV.Str(info["desc"]);
+            string d0 = page.Desc;
             bool said = d0.StartsWith("NO PLAYER FOUND", StringComparison.Ordinal);    // the team search found nobody: said plainly
-            var desc = UiKit.Label(d0, said ? 16 : 14, said ? UiKit.ACCENT : UiKit.TEXT_DIM, said ? "heavy" : "semi");
+            var desc = UiKit.Label(d0, said ? 16 : 14, said ? UiKit.ACCENT_LINE : UiKit.TEXT_DIM, said ? "heavy" : "semi");
             desc.name = "MatchDesc";
             desc.style.whiteSpace = WhiteSpace.Normal;
             UiLayout.SetCustomMinimumSize(desc, new Vector2(INSIDE_W, 0f));
             desc.style.width = INSIDE_W;
             bv.AddChild(desc);
-            // The logo, top right (the boot screen's place and size).
+            // The logo, top right.
             var lg = MakeLogo("MatchLogo", viewport);
             if (lg != null)
                 content.Add(lg);
-            // The diagram in the middle.
-            var teach = TeachCard.New(topic, (int)rounds);
-            UiKit.Anchor(teach, 0.33f, 0.2f, 0.75f, 0.8f);
+            // The diagram, clear of the words at the left (its labels stand out at both its sides).
+            var teach = TeachCard.New(topic, page.Rounds);
+            UiKit.Anchor(teach, 0.42f, 0.17f, 0.79f, 0.77f);
             content.Add(teach);
-            // The foot: the status centred over the line on a soft dark band, the percent right of the line's end, one
-            // tip under it.
-            BuildLine(MATCH_BAR_Y, MATCH_BAR_W);
-            var band = UiKit.GradientRect(new[]
-            {
-                (0f, new Color(0f, 0f, 0f, 0f)), (0.22f, new Color(0f, 0f, 0f, 0.55f)), (0.78f, new Color(0f, 0f, 0f, 0.55f)),
-                (1f, new Color(0f, 0f, 0f, 0f)),
-            }, true);
-            band.name = "StatusBand";
-            band.pickingMode = PickingMode.Ignore;
-            UiKit.Anchor(band, 0.29f, (float)MATCH_BAR_Y, 0.71f, (float)MATCH_BAR_Y, 0f, -44f, 0f, -12f);
-            content.Add(band);
-            status = SmallCaps(MatchStatus(GV.Str(info["mode"])), "ProgressStatus", 0.22f, 0.78f, (float)MATCH_BAR_Y, -44f, -12f, 18);
-            status.style.unityTextAlign = TextAnchor.MiddleCenter;
-            pct = SmallCaps("0%", "ProgressPct", (float)(BAR_X + MATCH_BAR_W + 0.008), 0.985f, (float)MATCH_BAR_Y, -14f, 14f, 17);
-            tip = SmallCaps(GStr.ToUpper(TIPS[tipI % TIPS.Count]), "ProgressTip", 0.05f, 0.95f, (float)MATCH_BAR_Y, 10f, 38f, 17);
-            tip.style.unityTextAlign = TextAnchor.MiddleCenter;
+            // The last line over the water: the percent, LOADING beside it; one tip at the right, under the diagram.
+            pct = SmallCaps(PctText(Progress), "ProgressPct", 0f, 0f, -54f, -8f, 38, EDGE_X, EDGE_X + 92f);
+            status = SmallCaps(LOADING_TEXT, "ProgressStatus", 0f, 0f, -48f, -8f, 17, EDGE_X + 96f, EDGE_X + 220f);
+            tip = SmallCaps(page.Tip, "ProgressTip", 0.42f, 1f, -52f, -8f, TIP_SIZE, 0f, -EDGE_X, "bold");
+            tip.style.unityTextAlign = TextAnchor.MiddleRight;
         }
 
-        /// <summary>_match_status: "LOADING &lt;MODE&gt; (CARGO CAGE)..."</summary>
-        public static string MatchStatus(string mode) => GStr.Format("LOADING %s (CARGO CAGE)...", mode);
+        /// <summary>The word beside the percent of a match's loading.</summary>
+        public const string LOADING_TEXT = "LOADING";
 
-        /// <summary>_build_line: the progress line, `w` of the width from BAR_X, its centre `y` down, drawn by
-        /// draw_line_bar with the shown fraction (touches pass through it).</summary>
-        void BuildLine(double y, double w)
+        /// <summary>The match card's line of a warm-up (new in Unity: the search goes on behind it).</summary>
+        public const string WARM_UP_DESC = "A warm-up: nothing counts, and the search goes on.";
+
+        /// <summary>The water's place at the page's foot, WATER_H of its height and over its whole width (under a camera cutout too):
+        /// the bed, deep water that never changes (a plain ground: a test build has its line of numbers there, App DebugOverlay),
+        /// and over it what is drawn with the shown progress. Touches pass through both.</summary>
+        void BuildWater()
         {
+            var bed = new UiColorRect { name = "WaterBed", Color = UiColor.WithAlpha(WATER_DEEP, 1f), pickingMode = PickingMode.Ignore };
+            UiKit.Anchor(bed, 0f, 1f, 1f, 1f, 0f, -WATER_BED - 1f, 0f, 0f);        // (1 px up under the drawn water: no gap between them)
+            Add(bed);
             bar = new Canvas2D { name = "ProgressLine", pickingMode = PickingMode.Ignore };
-            UiKit.Anchor(bar, (float)BAR_X, (float)y, (float)(BAR_X + w), (float)y, 0f, (float)(-TRACK * 0.5), 0f, (float)(TRACK * 0.5));
+            UiKit.Anchor(bar, 0f, (float)(1.0 - WATER_H), 1f, 1f, 0f, 0f, 0f, -WATER_BED);
             bar.Draw += ci =>
             {
-                drawnFrac = Math.Min(Progress, SHOWN_MAX);
-                DrawLineBar(ci, ci.Size, drawnFrac);
+                drawnFrac = Math.Min(Stand, SHOWN_MAX);
+                DrawWater(ci, ci.Size, drawnFrac);
             };
-            content.Add(bar);
+            Add(bar);
         }
 
-        static readonly List<Vector2> Hatch = new List<Vector2>(1024);
+        const double CREST = 4.0;                      // px: how high a wave stands over the water's level
+        static readonly List<Vector2> crest = new List<Vector2>(256), body = new List<Vector2>(258);
+        static readonly List<Color> depth = new List<Color>(258);
 
-        /// <summary>draw_line_bar: the line in `ci` (`s`: the track): a near-black track with fine diagonal hatching,
-        /// the fill FILL px tall through its middle in the accent yellow with a lighter top edge, and at the fill's
-        /// head a small bright spark with a few short ticks trailing it. (GDScript's numbers are doubles, the
-        /// vectors and colours float32: computed so, cast where Godot stores them.)</summary>
-        public static void DrawLineBar(ICanvas2D ci, Vector2 s, double frac)
+        /// <summary>The water's colours: the wave behind, the one before it (the picture shows through both near the top), and both
+        /// where it is deep, over the bed.</summary>
+        public static readonly Color WATER_BEHIND = UiColor.WithAlpha(UiKit.ACCENT_EDGE, 0.6f), WATER = UiColor.WithAlpha(UiKit.ACCENT, 0.66f),
+            WATER_DEEP = UiColor.WithAlpha(Color.Lerp(UiKit.ACCENT_EDGE, UiKit.PAGE_BOTTOM, 0.4f), 0.95f);
+
+        /// <summary>The progress as water in `ci` (`s`: its place): a dark wave behind, the teal one before it with a light edge, both
+        /// clear at the top and deep at the foot. The waves run along as the water rises; nothing else moves them, so the
+        /// page draws only when the progress changed. Allocates nothing.</summary>
+        public static void DrawWater(ICanvas2D ci, Vector2 s, double frac)
         {
-            ci.DrawRect(new Rect(0f, 0f, s.x, s.y), new Color(0.07f, 0.07f, 0.08f, 0.9f));
-            Hatch.Clear();
-            double x = 0.0;
-            while (x + s.y <= s.x)
-            {
-                Hatch.Add(new Vector2((float)x, s.y));
-                Hatch.Add(new Vector2((float)(x + s.y), 0f));
-                x += 4.0;
-            }
-            if (Hatch.Count >= 2)
-                ci.DrawMultiline(Hatch, new Color(1f, 1f, 1f, 0.07f), 1f);
-            double w = s.x * (frac < 0.0 ? 0.0 : frac > 1.0 ? 1.0 : frac);
-            if (w < 1.0)
-                return;
-            double y0 = (s.y - FILL) * 0.5;
-            ci.DrawRect(new Rect(0f, (float)y0, (float)w, (float)FILL), UiKit.ACCENT);
-            ci.DrawRect(new Rect(0f, (float)y0, (float)w, 1f), new Color(1f, 0.88f, 0.5f, 0.95f));
-            var head = new Vector2((float)w, (float)(s.y * 0.5));
-            ci.DrawCircle(head, 8f, new Color(1f, 0.78f, 0.3f, 0.2f));
-            ci.DrawCircle(head, 2.5f, new Color(1f, 0.97f, 0.86f));
-            for (int i = 0; i < 3; i++)
-            {
-                double tx = w - 5.0 - i * 5.0;
-                if (tx <= 1.0)
-                    break;
-                var c = new Color(1f, 0.9f, 0.6f, (float)(0.6 - i * 0.16));
-                ci.DrawLine(new Vector2((float)tx, (float)(y0 - 3.0)), new Vector2((float)tx, (float)(y0 - 1.0)), c, 1f);
-                ci.DrawLine(new Vector2((float)(tx - 2.5), (float)(y0 + FILL + 1.0)), new Vector2((float)(tx - 2.5), (float)(y0 + FILL + 3.0)), c, 1f);
-            }
+            double y = WaterTop(s.y, frac);
+            Wave(ci, s, y - CREST * 0.8, 420.0, 0.35 - frac, WATER_BEHIND);
+            Wave(ci, s, y, 330.0, frac * 1.5, WATER);
+            ci.DrawPolyline(crest, UiKit.ACCENT_LINE, 2f, true);
+        }
+
+        /// <summary>Where the water's level stands in a place `h` high at the progress `frac`: from the top, room for the waves
+        /// left.</summary>
+        public static double WaterTop(double h, double frac) => 2.0 * CREST + (h - 2.0 * CREST) * (1.0 - WATER_LOW) * (1.0 - Clamp01(frac));
+
+        static void Wave(ICanvas2D ci, Vector2 s, double y, double length, double turns, Color color)
+        {
+            UiKit.WavePoints(crest, 0.0, s.x, y, CREST, length, turns);
+            body.Clear();
+            body.AddRange(crest);
+            body.Add(s);
+            body.Add(new Vector2(0f, s.y));
+            depth.Clear();
+            for (int i = 0; i < crest.Count; i++) depth.Add(color);
+            depth.Add(WATER_DEEP);
+            depth.Add(WATER_DEEP);
+            ci.DrawPolygon(body, depth);
         }
 
         // ---------------------------------------------------------------- the numbers
@@ -638,26 +693,24 @@ namespace WolfArena.UI
 
         /// <summary>boot_step: one frame of the boot screen's bar: the shown progress `shown` toward the loads'
         /// `target`, under a time floor that keeps the bar empty for LOADING_S of the `visT` seconds shown and lets
-        /// it fill by VISIBLE_MIN at the earliest.</summary>
-        public static double BootStep(double shown, double target, double visT, double delta)
+        /// it fill by VISIBLE_MIN (`least`) at the earliest.</summary>
+        public static double BootStep(double shown, double target, double visT, double delta, double least = VISIBLE_MIN)
         {
-            double floorP = Clamp01((visT - LOADING_S) / (VISIBLE_MIN - LOADING_S));
+            double floorP = Clamp01((visT - LOADING_S) / (least - LOADING_S));
             return StepProgress(shown, Math.Min(target, floorP), delta, BOOT_RATE);
         }
 
         /// <summary>boot_complete: whether the boot load counts as complete: every file in, the screen seen
-        /// VISIBLE_MIN and the bar all but full.</summary>
-        public static bool BootComplete(double shown, double target, double visT)
+        /// VISIBLE_MIN (`least`) and the bar all but full.</summary>
+        public static bool BootComplete(double shown, double target, double visT, double least = VISIBLE_MIN)
         {
-            return target >= 1.0 && visT >= VISIBLE_MIN && shown >= BOOT_DONE;
+            return target >= 1.0 && visT >= least && shown >= BOOT_DONE;
         }
 
-        /// <summary>boot_text: the boot screen's one line over the bar: LOADING... while the bar is still empty (the
-        /// first LOADING_S shown), then the percent, then the last status sentence once the files are in.</summary>
-        public static string BootText(double visT, double shown, bool complete)
+        /// <summary>boot_text: the boot screen's one line over the water: LOADING... while the water still stands low (the
+        /// first LOADING_S shown), then the percent. (Godot's says a last sentence once the files are in: Loading.Way.cs.)</summary>
+        public static string BootText(double visT, double shown)
         {
-            if (complete)
-                return LAST_STATUS;
             if (visT < LOADING_S || shown < 0.01)
                 return "LOADING...";
             return PctText(shown);
@@ -682,22 +735,30 @@ namespace WolfArena.UI
                 {
                     ["mode"] = ModeNameOf("lonewolf"), ["badge"] = "1 VS 1",
                     ["chips"] = new List<object> { GStr.Format("FIRST TO %d", rounds), local ? "1 VS 1 LOCAL" : "1 VS 1 ONLINE", "VS " + opponent },
-                    ["desc"] = "Win the duel before the zone closes in.",
+                    ["desc"] = "Win the duel before the flood closes in.",
                 };
             if (dummy)
                 return new GDict
                 {
                     ["mode"] = ModeNameOf("training"), ["badge"] = "TRAINING",
-                    ["chips"] = new List<object> { "TARGET DUMMY", "ENDLESS HP", "NO ZONE" },
+                    ["chips"] = new List<object> { "TARGET DUMMY", "ENDLESS HP", "NO FLOOD" },
                     ["desc"] = "Practise your aim: the dummy never goes down.",
                 };
             return new GDict
             {
                 ["mode"] = ModeNameOf("training"), ["badge"] = "1 VS 1",
                 ["chips"] = new List<object> { GStr.Format("FIRST TO %d", rounds), "1 VS BOT", "BOT: " + Level(difficulty) },
-                ["desc"] = "Win the duel before the zone closes in.",
+                ["desc"] = "Win the duel before the flood closes in.",
             };
         }
+
+        /// <summary>The card of the led first round (this game's own).</summary>
+        public static GDict LessonInfo() => new GDict
+        {
+            ["mode"] = "YOUR FIRST ROUND", ["badge"] = "LEARN",
+            ["chips"] = new List<object> { "5 STEPS", "1 EASY BOT", "NOTHING COUNTS" },
+            ["desc"] = "Learn the buttons, then win your first fight.",
+        };
 
         /// <summary>team_rounds_to_win: "The rounds a DUO / SQUAD match is played to: TeamArena.TEAM_ROUNDS_TO_WIN, or
         /// LW_ROUNDS_TO_WIN in test runs of the editor binary (never an exported game)" (IPlatform's "template").</summary>
@@ -748,7 +809,9 @@ namespace WolfArena.UI
             bool online = GV.Truthy(tm.Get("online", false));
             bool training = string.Equals(GV.Str(tm.Get("mode_id", "")), "training", StringComparison.Ordinal);
             var chips = new List<object> { GStr.Format("FIRST TO %d", rounds), GStr.Format("%d VS %d", n, n) };
-            string desc = "Knock the other team down, revive your teammates, win the round together.";
+            bool counter = GV.Truthy(tm.Get("shop", false));             // (GUN COUNTER: Arena.Shop.cs)
+            string desc = counter ? "Spend your points before every round. Who lives keeps gun and armour."
+                : "Knock the other team down, revive your teammates, win the round together.";
             if (online && roster.Count == 0)
             {
                 // (a seat of the match server: the names this phone knows; both sides are players, never WITH <NAME> VS BOTS)
@@ -771,7 +834,7 @@ namespace WolfArena.UI
             }
             return new GDict
             {
-                ["mode"] = ModeNameOf(training ? "training" : "lonewolf"), ["badge"] = word,
+                ["mode"] = counter ? "GUN COUNTER" : ModeNameOf(training ? "training" : "lonewolf"), ["badge"] = word,
                 ["chips"] = chips, ["desc"] = desc,
             };
         }
@@ -790,34 +853,66 @@ namespace WolfArena.UI
             if (bar == null)
                 return;
             t += delta;
+            if (Held && (heldFor -= delta) <= 0.0)
+                ShowPicture();
             if (Mode == "boot")
                 ProcessBoot(delta);
+            else if (Mode == COVER)
+                ProcessCover(delta);
             else
                 ProcessMatch(delta);
-            if (Math.Min(Progress, SHOWN_MAX) != drawnFrac)
+            if (Math.Min(Stand, SHOWN_MAX) != drawnFrac)
                 bar.QueueRedraw();
             sting?.Process(delta);
         }
 
-        /// <summary>Whether the arena's scene is loaded: always (the arenas are built in code when their scene loads).</summary>
-        static bool ArenaLoaded() => true;
+        int cardFrames;                 // the match card's frames so far (its picture is on the screen by the third)
+        double heldFor;                 // how long its picture still waits (s)
 
-        /// <summary>_process_match: the line eased toward its goal (the card's time over MATCH_MIN_S; the arena is
-        /// built when its scene loads, so it is always "loaded"), the percent over it; once the card has been up
+        /// <summary>Whether the match card is up and loads, and takes every touch, but is not seen yet (HoldPicture).</summary>
+        public bool Held => heldFor > 0.0;
+
+        /// <summary>The match card's picture comes after `seconds` only, or as the match's scene is asked for if that is sooner; its time
+        /// runs from now on, so nothing takes longer. The lobby stays in sight meanwhile: it says OPPONENT FOUND
+        /// (Lobby.LoadMatch).</summary>
+        public void HoldPicture(double seconds)
+        {
+            heldFor = seconds;
+            if (Held)
+                PictureSeen(false);
+        }
+
+        void ShowPicture()
+        {
+            heldFor = 0.0;
+            cardAt = Time.realtimeSinceStartupAsDouble;
+            PictureSeen(true);
+        }
+
+        // (the card itself has no look of its own: seen or not, it lies over the lobby and takes the touches)
+        void PictureSeen(bool on)
+        {
+            for (int i = 0; i < childCount; i++)
+                this[i].style.visibility = on ? StyleKeyword.Null : new StyleEnum<Visibility>(Visibility.Hidden);
+        }
+
+        /// <summary>_process_match: the line eased toward its goal (the card's time over MATCH_MIN_S, of which a match of the match
+        /// server's is CARD_SHARE: its scene's cover goes on from there; the arena is
+        /// built when its scene loads: it counts as loaded once its GPU programs are there, ArenaPrepared), the percent over it;
+        /// once the card has been up
         /// MATCH_MIN_S (and DelayForTest real seconds), or MATCH_MAX_S of real time at the latest, "A cut to the arena:
         /// the card goes with the lobby's scene, its percent short of 100" (ISceneFlow.GotoArena).</summary>
         void ProcessMatch(double delta)
         {
-            bool loaded = ArenaLoaded();
-            double goal = Clamp01(t / MATCH_MIN_S) * (loaded ? 1.0 : 0.85);
-            Progress = StepProgress(Progress, goal, delta, 8.0);
-            string p = PctText(Progress);
-            if (!string.Equals(pct.text, p, StringComparison.Ordinal))
-                pct.text = p;
+            bool loaded = leaving || ArenaPrepared(!Held && ++cardFrames > 2);       // (the programs' long frame waits for the picture)
+            double goal = Clamp01(t / MATCH_MIN_S) * (loaded ? 1.0 : 0.85) * page.Share;
+            Follow(goal, delta);
             double realS = (UiTime.TicksMs - startMs) / 1000.0;
             if (!leaving && realS >= DelayForTest && ((loaded && t >= MATCH_MIN_S) || realS >= MATCH_MAX_S))
             {
                 leaving = true;
+                if (Held)
+                    ShowPicture();
                 if (Services.TryGet<ISceneFlow>(out var flow))
                     flow.GotoArena();
                 else
@@ -827,8 +922,8 @@ namespace WolfArena.UI
 
         /// <summary>_process_boot: the boot screen's own time runs from when the mark is gone: LOADING... with the
         /// bar empty for LOADING_S, then the real progress with a time floor (seen at least VISIBLE_MIN), the percent
-        /// over the bar; once the files are in, the last status sentence for STATUS_S, then a cut to the login (or
-        /// the lobby). The loads themselves run from the start, under the mark too. TIMEOUT_S counts real time
+        /// over the bar; once the files are in, the login (or the lobby) is on its way at once, and the percent goes on with it
+        /// (GoOn). The loads themselves run from the start, under the mark too. TIMEOUT_S counts real time
         /// (Time.get_ticks_msec: UiTime), so it never hangs. (The port's carry-over error, while it is open, holds
         /// the cut: the player reads it and closes it first.)</summary>
         void ProcessBoot(double delta)
@@ -839,32 +934,34 @@ namespace WolfArena.UI
             if (!Done)
             {
                 target = loads != null ? loads.Poll() : 1.0;   // _poll_boot (no files: all in)
-                Progress = BootStep(Progress, target, visT, delta);
-                if (BootComplete(Progress, target, visT))
+                Progress = BootStep(Progress, target, visT, delta, SeenAtLeast);
+                if (BootComplete(Progress, target, visT, SeenAtLeast))
                 {
                     Done = true;
-                    doneAt = visT;
                     FinishBoot();
                     ShowCarryOverNotice();      // a line that came during the boot
                 }
                 else if ((UiTime.TicksMs - startMs) / 1000.0 > TIMEOUT_S)   // real time: never hangs
                 {
                     Done = true;
-                    doneAt = visT;
                     Mark("boot timeout");
                     FinishBoot();
                     ShowCarryOverNotice();
                 }
             }
-            string line = BootText(visT, Progress, Done);
+            GoOn(delta);
+            string line = BootText(visT, way);
             if (!string.Equals(text.text, line, StringComparison.Ordinal))
                 text.text = line;
-            if (Done && !leaving && !HoldForTest && !markOn && notice == null && visT - doneAt >= STATUS_S)
+            if (Done && !leaving && !HoldForTest && !markOn && notice == null)
             {
                 leaving = true;
-                // A cut: the next screen's first frame is drawn on the project's near-black clear colour.
+                // A cut: the next screen's first frame is drawn on the start's own ground (Palette.ClearColor).
                 if (Services.TryGet<ISceneFlow>(out var flow))
+                {
+                    wentOn = true;
                     flow.GotoLogin();
+                }
                 else
                     Debug.LogError("WolfArena: the boot screen is done, but no scene flow is registered (ISceneFlow): it stays");
             }
@@ -875,7 +972,7 @@ namespace WolfArena.UI
         /// cache holds each sound's clip without its data (the import preloads none), nothing of it read or unpacked yet.
         /// Audio.Stream does that when a sound is first asked for, a menu's at its first play, a match's under its LOADING
         /// card (Audio.ReadyForMatch); one that the import keeps packed is unpacked as it plays.
-        /// Then the arena's shader warm-up under the root (StartShaderWarmup, sp-fixnow), but not for a test that holds the
+        /// Then the arena's shader warm-up under the root (StartShaderWarmup, sp-fixnow, or as WarmUp has it), but not for a test that holds the
         /// screen or an automated run (Game.autotest: IntroSting.AutomatedRun). Not here yet:
         /// CharacterModel.extra_animations (character_model.gd waits for the hero lane, PLAN 0.2).</summary>
         void FinishBoot()
@@ -889,7 +986,7 @@ namespace WolfArena.UI
             // "The arena's shaders compile now, under the boot screen, not in a match's first frames (an online match
             // waits for a loading phone only so long). Under the root: it outlives the boot."
             if (!HoldForTest && !IntroSting.AutomatedRun)
-                StartShaderWarmup?.Invoke();
+                (WarmUp ?? StartShaderWarmup)?.Invoke();
         }
 
         /// <summary>game.gd mark(): "[LoneWolf] <what>" once per run (the emulator test reads these from the log):
@@ -897,20 +994,23 @@ namespace WolfArena.UI
         internal static void Mark(string what) => GameMarks.Mark(what);
 
         /// <summary>Tests only: the marks already logged are forgotten (game.gd's _marks of a new run).</summary>
-        public static void ResetMarksForTests() => GameMarks.ResetForTests();
+        public static void ResetMarksForTests()
+        {
+            GameMarks.ResetForTests();
+            wentOn = false;
+        }
 
         /// <summary>
         /// TeachCard: "The teaching diagram (ours, drawn): ZONE the arena from above with the closing ring, SHIELD WALL
-        /// a fighter crouched behind a wall with shots stopping on it, ROUNDS the score band; each with dashed yellow
-        /// callouts to short labels." Drawn once (touches pass through it).
+        /// a fighter crouched behind a wall with shots stopping on it, ROUNDS the score band; each with dashed teal
+        /// callouts to short labels." In the game's own look (Tools/ported_from/look.txt): the wall, the fighter and the medkit
+        /// are the signs of the match's own buttons, water stands round the ring. Drawn once (touches pass through it).
         /// </summary>
-        public static class TeachCard
+        public static partial class TeachCard
         {
             static readonly List<Vector2> dashes = new List<Vector2>(64);
             static readonly Vector2[] tri = new Vector2[3];
-            static readonly Vector2[] quad = new Vector2[4];
-            static readonly Vector2[] hazardRect = new Vector2[4], hazardStripe = new Vector2[4];
-            static readonly List<Vector2> hazardClipped = new List<Vector2>(8), hazardScratch = new List<Vector2>(8);
+            const double CUT = 18.0;
 
             /// <summary>The diagram of `topic` (a key of TOPICS) on a canvas of its own (node "TeachCard"); ROUNDS shows
             /// `rounds` pips a side.</summary>
@@ -921,12 +1021,12 @@ namespace WolfArena.UI
                 return c;
             }
 
-            /// <summary>_draw: the dark card with its white frame, then the topic's drawing.</summary>
+            /// <summary>_draw: the dark card, a house plate with a thin line round it, then the topic's drawing.</summary>
             public static void Paint(ICanvas2D ci, string topic, int rounds)
             {
                 var r = new Rect(Vector2.zero, ci.Size);
-                ci.DrawRect(r, new Color(0.05f, 0.05f, 0.06f, 0.85f));
-                ci.DrawRect(r, new Color(1f, 1f, 1f, 0.85f), false, 3f);
+                HudDraw.CutPlate(ci, r, CUT, UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.88f));
+                HudDraw.CutEdge(ci, r, CUT, UiColor.WithAlpha(UiKit.TEXT, 0.4f), 2.0);
                 switch (topic)
                 {
                     case "wall":
@@ -934,6 +1034,9 @@ namespace WolfArena.UI
                         break;
                     case "rounds":
                         RoundsBand(ci, r, rounds);
+                        break;
+                    case BAY_TOPIC:
+                        Places(ci, r);
                         break;
                     default:
                         Zone(ci, r);
@@ -968,139 +1071,125 @@ namespace WolfArena.UI
                 ci.DrawMultiline(dashes, color, width);
             }
 
-            /// <summary>ui.gd draw_hazard on a canvas: `col` stripes (`stripe` px wide, as far apart) over `bg`, each cut
-            /// to the rect.</summary>
-            static void Hazard(ICanvas2D ci, Rect r, float stripe, Color col, Color bg)
-            {
-                if (bg.a > 0f)
-                    ci.DrawRect(r, bg);
-                hazardRect[0] = r.position;
-                hazardRect[1] = new Vector2(r.xMax, r.y);
-                hazardRect[2] = r.max;
-                hazardRect[3] = new Vector2(r.x, r.yMax);
-                double x = r.x - r.height;
-                while (x < r.xMax)
-                {
-                    hazardStripe[0] = new Vector2((float)x, r.yMax);
-                    hazardStripe[1] = new Vector2((float)(x + r.height), r.y);
-                    hazardStripe[2] = new Vector2((float)(x + r.height + stripe), r.y);
-                    hazardStripe[3] = new Vector2((float)(x + stripe), r.yMax);
-                    UiMesh.ClipConvex(hazardStripe, hazardRect, hazardClipped, hazardScratch);
-                    if (hazardClipped.Count >= 3)
-                        ci.DrawColoredPolygon(hazardClipped, col);
-                    x += stripe * 2.0;
-                }
-            }
-
             static void Callout(ICanvas2D ci, Vector2 at, Vector2 to, string text)
             {
-                DashedLine(ci, at, to, UiKit.ACCENT, 3f, 9f);
-                ci.DrawCircle(at, 5f, UiKit.ACCENT);
+                DashedLine(ci, at, to, UiKit.ACCENT_LINE, 3f, 9f);
+                ci.DrawCircle(at, 5f, UiKit.ACCENT_LINE);
                 bool right = to.x >= at.x;
                 HudDraw.Text(ci, text, to + new Vector2(right ? 8f : -8f, 0f), 18, UiKit.TEXT, right ? 0 : 2, 3, "heavy");
             }
 
             static readonly (float x, float y, float wide, float tall, Color c)[] Blocks =
             {
-                (0.12f, 0.15f, 0.22f, 0.1f, new Color(0.62f, 0.22f, 0.16f)), (0.6f, 0.12f, 0.1f, 0.24f, new Color(0.18f, 0.36f, 0.62f)),
-                (0.18f, 0.66f, 0.1f, 0.22f, new Color(0.7f, 0.48f, 0.14f)), (0.58f, 0.7f, 0.26f, 0.1f, new Color(0.24f, 0.5f, 0.3f)),
-                (0.42f, 0.42f, 0.14f, 0.14f, new Color(0.5f, 0.5f, 0.52f)),
+                (0.12f, 0.15f, 0.22f, 0.1f, new Color(0.588f, 0.408f, 0.353f)), (0.6f, 0.12f, 0.1f, 0.24f, new Color(0.42f, 0.498f, 0.439f)),
+                (0.18f, 0.66f, 0.1f, 0.22f, new Color(0.561f, 0.502f, 0.412f)), (0.58f, 0.7f, 0.26f, 0.1f, new Color(0.333f, 0.412f, 0.361f)),
+                (0.42f, 0.42f, 0.14f, 0.14f, new Color(0.812f, 0.769f, 0.671f)),
             };
+
+            /// <summary>The hall's dry floor, the muddy water round it, and the foam on its edge.</summary>
+            public static readonly Color FLOOR = new Color(0.180f, 0.216f, 0.220f), WATER = new Color32(0x6A, 0x5C, 0x3A, 0xFF), FOAM = new Color32(0xF3, 0xEB, 0xD8, 0xFF);
+            const int WAVES = 13;
+            static readonly List<Vector2> wave = new List<Vector2>(128);
 
             static void Zone(ICanvas2D ci, Rect r)
             {
                 var c = r.center;
                 float s = Mathf.Min(r.width, r.height);
-                // the hall from above: the floor, its containers
+                // the hall from above: water over its floor, a round of it dry; its containers stand in both
                 var floorR = new Rect(c - new Vector2(s * 0.42f, s * 0.42f), new Vector2(s * 0.84f, s * 0.84f));
-                ci.DrawRect(floorR, new Color(0.2f, 0.21f, 0.24f));
+                var ringC = c + new Vector2(s * 0.05f, s * 0.03f);
+                float ringR = s * 0.3f;
+                ci.DrawRect(floorR, WATER);
+                for (int i = 0; i < WAVES; i++)
+                {
+                    UiKit.WavePoints(wave, floorR.x, floorR.xMax, floorR.y + floorR.height * (i + 0.5f) / WAVES, 2.5, s * 0.14f, i * 0.37);
+                    ci.DrawPolyline(wave, UiColor.WithAlpha(UiKit.TEXT, 0.22f), 1.5f, true);
+                }
+                ci.DrawCircle(ringC, ringR, FLOOR);
                 foreach (var b in Blocks)
                     ci.DrawRect(new Rect(floorR.position + Vector2.Scale(new Vector2(b.x, b.y), floorR.size),
                         Vector2.Scale(new Vector2(b.wide, b.tall), floorR.size)), b.c);
-                // outside the ring: the zone's colour; the ring and where it closes to
-                var ringC = c + new Vector2(s * 0.05f, s * 0.03f);
-                float ringR = s * 0.3f;
-                ci.DrawRect(floorR, new Color(0.3f, 0.45f, 0.95f, 0.22f));
-                ci.DrawCircle(ringC, ringR, new Color(0.2f, 0.21f, 0.24f, 0.55f));
-                ci.DrawArc(ringC, ringR, 0f, Mathf.PI * 2f, 72, new Color(1f, 1f, 1f, 0.95f), 3f, true);
-                ci.DrawArc(ringC, ringR * 0.45f, 0f, Mathf.PI * 2f, 48, new Color(1f, 1f, 1f, 0.6f), 2f, true);
+                // the water's edge: a torn line of foam, streaks of it on the water behind; and where it closes to
+                wave.Clear();
+                for (int i = 0; i <= 96; i++)
+                {
+                    float a = Mathf.PI * 2f * (i % 96) / 96f;
+                    wave.Add(ringC + FromAngle(a) * (ringR + s * (0.006f * Mathf.Sin(9f * a) + 0.005f * Mathf.Sin(17f * a + 1f))));
+                }
+                ci.DrawPolyline(wave, FOAM, 5f, true);
+                for (int i = 0; i < 11; i++)
+                {
+                    float a = i * 0.58f;
+                    ci.DrawArc(ringC, ringR + s * (0.026f + 0.011f * (i % 3)), a, a + 0.2f + 0.07f * (i % 4), 9, UiColor.WithAlpha(FOAM, 0.55f), 2.5f, true);
+                }
+                ci.DrawArc(ringC, ringR * 0.45f, 0f, Mathf.PI * 2f, 48, UiColor.WithAlpha(FOAM, 0.6f), 2f, true);
                 for (int i = 0; i < 4; i++)
                 {
                     float a = Mathf.PI * 2f * i / 4f + 0.6f;
                     var p0 = ringC + FromAngle(a) * ringR * 0.92f;
                     var p1 = ringC + FromAngle(a) * ringR * 0.55f;
-                    ci.DrawLine(p0, p1, new Color(1f, 1f, 1f, 0.7f), 2f, true);
+                    ci.DrawLine(p0, p1, UiColor.WithAlpha(FOAM, 0.75f), 2f, true);
                     tri[0] = p1;
                     tri[1] = p1 + FromAngle(a + 2.6f) * 9f;
                     tri[2] = p1 + FromAngle(a - 2.6f) * 9f;
-                    ci.DrawColoredPolygon(tri, new Color(1f, 1f, 1f, 0.7f));
+                    ci.DrawColoredPolygon(tri, UiColor.WithAlpha(FOAM, 0.75f));
                 }
-                Callout(ci, ringC + new Vector2(-ringR * 0.2f, -ringR * 0.1f), new Vector2(r.x - 30f, r.y + r.height * 0.55f), "SAFE ZONE");
+                Callout(ci, ringC + new Vector2(-ringR * 0.66f, ringR * 0.05f), new Vector2(r.x - 30f, r.y + r.height * 0.55f), "DRY GROUND");
                 Callout(ci, ringC + FromAngle(-0.7f) * ringR, new Vector2(r.xMax + 30f, r.y + r.height * 0.18f), "IT CLOSES IN");
                 Callout(ci, floorR.position + Vector2.Scale(floorR.size, new Vector2(0.92f, 0.92f)),
-                    new Vector2(r.xMax + 30f, r.y + r.height * 0.82f), "OUTSIDE: YOU LOSE HP");
+                    new Vector2(r.xMax + 30f, r.y + r.height * 0.82f), "WATER: YOU LOSE HP");
+            }
+
+            /// <summary>The signs on the wall's drawing, those of the match's own buttons, and the part of its (square) picture that is
+            /// drawn, in shares of it: all that is on it, of the low fighter's the man without the arrow over him.</summary>
+            public static readonly (string name, Rect part) BAGS = ("v_wall", Part(10, 33, 183, 159, 192)),
+                LOW = ("stance_crouch", Part(71, 69, 216, 243, 256)), KIT = ("v_medkit", Part(21, 18, 171, 162, 192));
+
+            static Rect Part(int x0, int y0, int x1, int y1, float side) => Rect.MinMaxRect(x0 / side, y0 / side, x1 / side, y1 / side);
+
+            /// <summary>`sign` on the ground `g`, `high` px high, from `left` on; where it is.</summary>
+            static Rect Stand(ICanvas2D ci, (string name, Rect part) sign, float left, float g, float high, Color col)
+            {
+                Rect part = sign.part;
+                var at = new Rect(left, g - high, high * part.width / part.height, high);
+                Texture picture = HudDraw.Tex(sign.name);
+                if (picture != null)
+                    ci.DrawTextureRectRegion(picture, at, new Rect(part.x * picture.width, part.y * picture.height, part.width * picture.width,
+                        part.height * picture.height), col);
+                return at;
             }
 
             static void Wall(ICanvas2D ci, Rect r)
             {
-                float g = r.y + r.height * 0.78f;
-                ci.DrawRect(new Rect(r.x + 6f, g, r.width - 12f, r.yMax - g - 6f), new Color(0.18f, 0.18f, 0.2f));
-                // the wall: a tall panel with its hazard stripes
-                var wall = new Rect(r.x + r.width * 0.52f, r.y + r.height * 0.34f, r.width * 0.06f, g - r.y - r.height * 0.34f);
-                ci.DrawRect(wall, new Color(0.35f, 0.62f, 0.95f, 0.85f));
-                ci.DrawRect(wall, new Color(0.8f, 0.9f, 1f), false, 2f);
-                Hazard(ci, new Rect(wall.x, wall.y, wall.width, 10f), 6f, UiKit.ACCENT, new Color(0.05f, 0.05f, 0.05f, 0.9f));
-                // the fighter crouched behind it (a simple figure of ours)
-                float fx = r.x + r.width * 0.4f;
-                var col = new Color(0.92f, 0.92f, 0.94f);
-                ci.DrawCircle(new Vector2(fx, g - r.height * 0.3f), r.height * 0.045f, col);
-                quad[0] = new Vector2(fx - r.width * 0.05f, g - r.height * 0.25f);
-                quad[1] = new Vector2(fx + r.width * 0.04f, g - r.height * 0.25f);
-                quad[2] = new Vector2(fx + r.width * 0.06f, g - r.height * 0.1f);
-                quad[3] = new Vector2(fx - r.width * 0.06f, g - r.height * 0.1f);
-                ci.DrawColoredPolygon(quad, col);
-                ci.DrawRect(new Rect(fx - r.width * 0.06f, g - r.height * 0.1f, r.width * 0.12f, r.height * 0.1f), UiColor.Darkened(col, 0.25f));
-                // the medkit's cross by it
-                var mk = new Vector2(fx - r.width * 0.13f, g - r.height * 0.06f);
-                ci.DrawRect(new Rect(mk - new Vector2(14f, 14f), new Vector2(28f, 28f)), new Color(0.9f, 0.2f, 0.2f));
-                ci.DrawRect(new Rect(mk - new Vector2(3f, 10f), new Vector2(6f, 20f)), Color.white);
-                ci.DrawRect(new Rect(mk - new Vector2(10f, 3f), new Vector2(20f, 6f)), Color.white);
-                // shots from the right stopping on it
+                float g = r.y + r.height * 0.84f, tall = Mathf.Min(r.width * 0.34f, r.height * 0.5f);
+                ci.DrawRect(new Rect(r.x + 6f, g, r.width - 12f, r.yMax - g - 6f), UiKit.CARD);
+                // from the left: a medkit, the fighter low behind the wall, the wall of sand bags
+                Rect kit = Stand(ci, KIT, r.x + 18f, g, tall * 0.24f, HudDraw.HEAL_GREEN);
+                Rect low = Stand(ci, LOW, kit.xMax + 10f, g, tall * 0.66f, HudDraw.BLUE);
+                Rect wall = Stand(ci, BAGS, low.xMax + 6f, g, tall, UiKit.AMBER);
+                // shots from the right stop on it, one at each of its lower rows
                 for (int i = 0; i < 3; i++)
                 {
-                    float y = wall.y + wall.height * (0.25f + 0.25f * i);
-                    DashedLine(ci, new Vector2(r.xMax - 20f, y - 10f + i * 6f), new Vector2(wall.xMax + 4f, y), new Color(1f, 0.6f, 0.2f, 0.9f), 2f, 12f);
-                    ci.DrawCircle(new Vector2(wall.xMax + 2f, y), 4f, new Color(1f, 0.85f, 0.4f));
+                    float y = wall.y + wall.height * (0.47f + 0.22f * i);
+                    DashedLine(ci, new Vector2(r.xMax - 16f, y - 10f + i * 6f), new Vector2(wall.xMax + 5f, y), HudDraw.ORANGE, 2.5f, 10f);
+                    ci.DrawCircle(new Vector2(wall.xMax + 3f, y), 4f, UiKit.TEXT);
                 }
-                Callout(ci, wall.position + new Vector2(wall.width * 0.5f, 4f), new Vector2(r.xMax + 30f, r.y + r.height * 0.16f), "SHIELD WALL");
-                Callout(ci, mk, new Vector2(r.x - 30f, r.y + r.height * 0.5f), "HEAL BEHIND IT");
-                Callout(ci, new Vector2(wall.xMax + 2f, wall.y + wall.height * 0.75f), new Vector2(r.xMax + 30f, r.y + r.height * 0.74f), "SHOTS STOP HERE");
+                Callout(ci, new Vector2(wall.x + wall.width * 0.7f, wall.y + 6f), new Vector2(r.xMax + 30f, r.y + r.height * 0.16f), "SHIELD WALL");
+                Callout(ci, new Vector2(kit.center.x, kit.y), new Vector2(r.x - 30f, r.y + r.height * 0.5f), "HEAL BEHIND IT");
+                Callout(ci, new Vector2(wall.xMax + 3f, wall.y + wall.height * 0.91f), new Vector2(r.xMax + 30f, r.y + r.height * 0.88f), "SHOTS STOP HERE");
             }
 
+            /// The strip at the top of a match, large: the clock, a drop for each round a side needs, the won ones full.
             static void RoundsBand(ICanvas2D ci, Rect r, int rounds)
             {
                 var c = r.center;
-                var band = new Rect(c.x - r.width * 0.4f, c.y - 44f, r.width * 0.8f, 88f);
-                ci.DrawRect(band, new Color(0.08f, 0.08f, 0.1f, 0.95f));
-                float half = band.width * 0.5f;
-                ci.DrawRect(new Rect(band.position, new Vector2(half - 30f, band.height)), new Color(0.18f, 0.4f, 0.85f, 0.85f));
-                ci.DrawRect(new Rect(band.position + new Vector2(half + 30f, 0f), new Vector2(half - 30f, band.height)), new Color(0.9f, 0.42f, 0.14f, 0.85f));
-                HudDraw.Text(ci, "3", new Vector2(band.x + half * 0.5f, c.y), 56, Color.white, 1, 4, "number");
-                HudDraw.Text(ci, "2", new Vector2(band.xMax - half * 0.5f, c.y), 56, Color.white, 1, 4, "number");
-                HudDraw.Text(ci, "VS", c, 22, UiKit.TEXT_DIM, 1, 0, "heavy");
-                // the round pips under the band: won ones lit
+                var band = new Rect(r.x + r.width * 0.06f, c.y - 44f, r.width * 0.88f, 88f);
                 int n = Mathf.Clamp(rounds, 1, 9);
-                for (int side = 0; side < 2; side++)
-                    for (int i = 0; i < n; i++)
-                    {
-                        bool won = i < (side == 0 ? 3 : 2);
-                        float x = side == 0 ? band.x + 18f + i * 22f : band.xMax - 18f - i * 22f;
-                        var pc = new Vector2(x, band.yMax + 22f);
-                        ci.DrawCircle(pc, 7f, won ? (side == 0 ? new Color(0.4f, 0.65f, 1f) : new Color(1f, 0.6f, 0.3f)) : new Color(1f, 1f, 1f, 0.18f));
-                    }
-                Callout(ci, new Vector2(band.x + half * 0.5f, band.y), new Vector2(r.x - 30f, r.y + r.height * 0.62f), "YOUR ROUNDS");
-                Callout(ci, new Vector2(band.xMax - half * 0.5f, band.y), new Vector2(r.xMax + 30f, r.y + r.height * 0.15f), "THEIRS");
-                Callout(ci, new Vector2(band.x + 18f + (n - 1) * 22f, band.yMax + 22f), new Vector2(r.xMax + 30f, r.y + r.height * 0.86f),
+                HudDraw.StripPicture(ci, band, "1:05", Mathf.Min(n - 1, 3), Mathf.Min(n - 1, 2), n);
+                var half = new Vector2(0f, (float)HudDraw.StripDropHeight(band, n) * 0.6f);
+                Callout(ci, HudDraw.StripDrop(band, -1, 0, n) + half, new Vector2(r.x - 30f, r.y + r.height * 0.8f), "YOUR ROUNDS");
+                Callout(ci, HudDraw.StripDrop(band, 1, 0, n) - half, new Vector2(r.xMax + 30f, r.y + r.height * 0.15f), "THEIRS");
+                Callout(ci, HudDraw.StripDrop(band, 1, n - 1, n) + half, new Vector2(r.xMax + 30f, r.y + r.height * 0.86f),
                     GStr.Format("FIRST TO %d WINS", (long)n));
             }
         }

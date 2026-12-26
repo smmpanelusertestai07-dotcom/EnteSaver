@@ -38,12 +38,23 @@ namespace WolfArena.Game
         /// <summary>bot.gd nav_ready: the arena's navigation has baked (arena.gd _on_nav_baked; its brain walks it: STEP 3).</summary>
         public bool NavReady { get; set; }
 
-        /// <summary>fighter.gd frozen: the stick is held at rest (its brain does not run: STEP 3).</summary>
+        /// <summary>fighter.gd frozen: the stick is held at rest (its brain does not run: STEP 3). Set either way, it waits for no doors
+        /// any more (Bot.Wait.cs).</summary>
         public bool Frozen
         {
             get => motion.Frozen;
-            set => motion.Frozen = value;
+            set
+            {
+                motion.Frozen = value;
+                wait.End();
+            }
         }
+
+        /// <summary>
+        /// How long (s) he still stands after the arena let him go. The team arena gives each man of a team another moment
+        /// (Arena.StartOneByOne): let go in one tick, all of them ran off on the same foot, like dolls on one string.
+        /// </summary>
+        public double StartsIn { get; set; }
 
         /// <summary>aim_yaw: Godot radians about +Y (0 faces Godot's -Z), a GDScript float.</summary>
         public double AimYaw
@@ -85,6 +96,7 @@ namespace WolfArena.Game
             {
                 bot.Body = bot.model.transform;
                 bot.model.SetLoadout(gunModel);
+                FighterFootShade.Add(bot.model);
             }
             else
             {
@@ -141,8 +153,9 @@ namespace WolfArena.Game
             bool alive = motion.Alive;
             BrainTick(FighterMotion.Dt);            // stance_lock, then _think unless frozen (Bot.Brain.cs)
             CombatTick(FighterMotion.Dt);           // (its _think, the brain: STEP 3)
-            // the take-off (the brain's want_jump: bot.gd's jump-strafe, STEP 3), after the weapon's timers and the heal
-            bool takeOff = CharacterLocomotion.TakesOff(motion);
+            // the take-off (the brain's want_jump: bot.gd's jump-strafe, STEP 3; its sound), after the weapon's timers and
+            // the heal
+            bool takeOff = TakeOff();
             motion = FighterMotion.Step(motion, world);
             transform.localPosition = GodotSpace.ToUnity(motion.Position);
             TellStanceRefused();                    // stance_refused.emit(STAND) (nobody listens to a bot's)

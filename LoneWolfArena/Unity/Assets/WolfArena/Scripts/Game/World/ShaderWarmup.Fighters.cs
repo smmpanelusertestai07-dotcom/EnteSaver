@@ -38,6 +38,8 @@ namespace WolfArena.Game.World
     {
         /// WARM_OPEN_BODY: the outfit whose body warms the double-sided bodies' shader (bundle_body.gd).
         public const string WARM_OPEN_BODY = "blaze";
+        /// ROOKIE's: an outfit made of character.glb's pieces, some of them cut out (MapMaterials.SetCutOut).
+        public const string WARM_PIECES = "default";
         /// How far the player's fighter stands in front of spawn A, towards the zone's centre (m).
         public const float FIGHTER_AHEAD = 3f;
         /// The gap between two fighters side by side, along the spawn camera's right (m).
@@ -51,7 +53,9 @@ namespace WolfArena.Game.World
 
         /// The outfits of the fighters _ready builds for a profile wearing `bundle`, in order, and whether each has the
         /// enemy outline: the player's outfit twice (the second outlined), then LEGENDARY_ID and WARM_OPEN_BODY twice each
-        /// (the second outlined) but the one the player wears (bundle_info(bundle).id: an unknown id is ROOKIE's).
+        /// (the second outlined) but the one the player wears (bundle_info(bundle).id: an unknown id is ROOKIE's). A player in
+        /// a body of its own: WARM_PIECES twice more, for the program of the brows and lashes, which no body has and every
+        /// match does (Godot's one shader for all needed no such pair).
         public static List<(string bundle, bool outlined)> FighterLooks(string bundle)
         {
             bundle = bundle ?? "";
@@ -64,6 +68,9 @@ namespace WolfArena.Game.World
                 for (int i = 0; i < 2; i++)
                     looks.Add((id, i == 1));
             }
+            if (CharacterBundles.Body(own).Length > 0)
+                for (int i = 0; i < 2; i++)
+                    looks.Add((WARM_PIECES, i == 1));
             return looks;
         }
 
@@ -86,19 +93,40 @@ namespace WolfArena.Game.World
         // their places; a model that cannot be made (no character GLB) is left out, the others keep their places
         void BuildFighters()
         {
-            if (!Services.TryGet<GameState>(out GameState game))
-                return;
-            List<(string bundle, bool outlined)> looks = FighterLooks(GV.Str(game.Profile.Get("bundle", "default")));
-            Vector3[] places = FighterPlaces(GodotVec.ToGodot(map.SpawnA), GodotVec.ToGodot(map.ZoneCenter), looks.Count);
+            PlanFighters();
             for (int i = 0; i < looks.Count; i++)
-            {
-                CharacterModel m = CharacterModel.Create(stage, looks[i].bundle, true);
-                if (m == null)
-                    continue;
-                m.SetOutline(looks[i].outlined);
-                m.transform.localPosition = GodotVec.ToUnity(places[i]);
-                models.Add(m);
-            }
+                BuildFighter(i);
+        }
+
+        // who is to be built, and where they stand
+        List<(string bundle, bool outlined)> looks;
+        Vector3[] places;
+
+        void PlanFighters()
+        {
+            looks = Services.TryGet<GameState>(out GameState game) ? FighterLooks(GV.Str(game.Profile.Get("bundle", "default")))
+                : new List<(string bundle, bool outlined)>();
+            places = FighterPlaces(GodotVec.ToGodot(map.SpawnA), GodotVec.ToGodot(map.ZoneCenter), looks.Count);
+        }
+
+        void BuildFighter(int i)
+        {
+            CharacterModel m = CharacterModel.Create(stage, looks[i].bundle, true);
+            if (m == null)
+                return;
+            m.SetOutline(looks[i].outlined);
+            if (looks[i].outlined)
+                m.KeepLine();               // (the setting may be off now: its program is ready when it is switched on)
+            m.transform.localPosition = GodotVec.ToUnity(places[i]);
+            models.Add(m);
+        }
+
+        // the last frame of the first view: the player's fighter as he is with a wall at his back, pixels of him left out
+        // (CharacterModel.Thin.cs), in the outfit and with the gun he plays in, so that the first wall costs nothing
+        void ThinFrame(bool on)
+        {
+            if (models.Count > 0 && models[0] != null && models[0].IsThinned != on)
+                models[0].SetThinned(Thinning.At(on ? Thinning.FULL_M : Thinning.REST_M));
         }
 
         // finish()'s fighters, as the stage is freed: no frame of them after it, a body's materials out of Kept (but the

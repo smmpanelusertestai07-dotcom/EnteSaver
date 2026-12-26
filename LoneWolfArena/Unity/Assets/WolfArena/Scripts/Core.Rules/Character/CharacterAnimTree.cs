@@ -41,6 +41,10 @@ namespace WolfArena.Core.Rules.Character
             "reload", "throw", "pump", "swap", "punch_r", "punch_l", "hit_react",
         };
 
+        /// The clip a node plays in the app: Godot's, but for the carry's arms, which are the aim's here: both hands round the
+        /// gun and the fingers closed on it under every gait (CharacterModel.Moves.cs bends them to where the gun is).
+        public static string Played(int clip) => clip == CarryA || clip == CarryB ? ClipNames[Idle] : ClipNames[clip];
+
         /// character_model.gd LOOP_ANIMS: these loop (LOOP_LINEAR); every other clip plays once and holds its end.
         public static readonly string[] LoopAnims =
         {
@@ -124,7 +128,7 @@ namespace WolfArena.Core.Rules.Character
         // filter groups (Tracks bits): none (full body) for the landing and the stand-up, the left arm for pump
         static readonly int[] ShotMask = { 0, 0, MaskUpper, MaskUpper, MaskArmOnly, MaskUpper, MaskUpper, MaskUpper, MaskUpper };
 
-        const int RequestNone = 0, RequestFire = 1, RequestAbort = 2, RequestFadeOut = 3;
+        const int RequestNone = 0, RequestFire = 1, RequestAbort = 2, RequestFadeOut = 3, RequestLeave = 4;
 
         // ---------------------------------------------------------------- parameters (the tree's, by Godot name)
 
@@ -146,7 +150,8 @@ namespace WolfArena.Core.Rules.Character
         public double CrouchScale = 1.0;  // parameters/crouch_ts/scale
         public double ProneScale = 1.0;   // parameters/prone_ts/scale
         public double SprintScale = 1.0;  // parameters/sprint_ts/scale
-        /// parameters/<action>_ts/scale of the upper-body one-shots (by shot; the landing and the stand-up have none).
+        public double JumpScale = 1.0;    // how fast the jump's clip goes (the Godot game's: as it is)
+        /// parameters/<action>_ts/scale of the one-shots (by shot; the Godot game's landing and stand-up have none).
         public readonly double[] ShotScale = { 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0 };
 
         // ---------------------------------------------------------------- state
@@ -190,6 +195,23 @@ namespace WolfArena.Core.Rules.Character
         /// Where the clip is (s), after the last Process().
         public double ClipTime(int clip) => time[clip];
 
+        /// The run's legs, whichever way they go, go on from this share of their cycle (the left foot lands at 0, the right one at 0.5).
+        public void LegsFrom(double share)
+        {
+            for (int clip = RunFwd; clip <= RunRight; clip++)
+                time[clip] = share * length[clip];
+        }
+
+        /// The sprint's legs in step with the run's: the ones that are not seen take the others' place in the cycle, so that the
+        /// first step of a sprint is the run's next one. (In the Godot game each went on from where it was left.)
+        public void KeepStep()
+        {
+            if (weight[Sprint] <= 0f)
+                time[Sprint] = time[RunFwd] / length[RunFwd] * length[Sprint];
+            else if (SprintBlend >= 1.0)
+                LegsFrom(time[Sprint] / length[Sprint]);
+        }
+
         /// The clip's weight in its layer: in the base, its share of the whole pose (the base's sum to 1); in a layer,
         /// its share of the layer.
         public float ClipWeight(int clip) => weight[clip];
@@ -203,12 +225,28 @@ namespace WolfArena.Core.Rules.Character
         /// parameters/<shot>_shot/request = ONE_SHOT_REQUEST_FADE_OUT.
         public void FadeOut(int shot) => request[shot] = RequestFadeOut;
 
+        /// FadeOut from as far in as the shot has come. (Godot's begins at the whole of it: one that was still coming in stood
+        /// there whole in one picture.)
+        public void Leave(int shot) => request[shot] = RequestLeave;
+
         /// parameters/jump_seek/seek_request.
         public void SeekJump(double seconds) => jumpSeek = seconds;
 
         /// tree.active = true after a clip outside the tree (revive): AnimationTree._set_active starts it again, so its
         /// next process seeks every clip to its start, as the first one does.
         public void Restart() => started = false;
+
+        /// No one-shot plays or is asked for any more (a new round: one that a death broke off would start over with the tree).
+        public void DropShots()
+        {
+            for (int s = 0; s < ShotCount; s++)
+            {
+                request[s] = RequestNone;
+                active[s] = internalActive[s] = false;
+                fadeInRemaining[s] = fadeOutRemaining[s] = 0.0;
+            }
+            jumpSeek = -1.0;
+        }
 
         /// parameters/<shot>_shot/active: the shot plays (fading out too).
         public bool ShotActive(int shot) => active[shot];
@@ -316,12 +354,12 @@ namespace WolfArena.Core.Rules.Character
                 fadeOutRemaining[s] = 0.0;
                 isShooting = false;
             }
-            else if (req == RequestFadeOut && !isFadingOut)
+            else if ((req == RequestFadeOut || req == RequestLeave) && !isFadingOut)
             {
                 if (curActive)
                 {
                     isFadingOut = true;
-                    fadeOutRem = fadeOut;
+                    fadeOutRem = req == RequestLeave ? fadeOut * (1.0 - fadeInRem / fadeIn) : fadeOut;
                     fadeInRem = 0.0;
                 }
                 else
@@ -372,7 +410,7 @@ namespace WolfArena.Core.Rules.Character
             double mainDelta = Frozen(main, mainSeek) ? 0.0 : d;
             // the shot: weight `blend` (CMP_EPSILON at 0, so its first key counts), FILTER_PASS, sync
             float sw = IsZero(b) ? (float)GMath.CMP_EPSILON : b;
-            double scale = layer == LayerBase ? 1.0 : ShotScale[s];
+            double scale = ShotScale[s];
             if (doStart)
                 Leaf(clip, d, true, 0.0);
             else if (seek)
@@ -430,7 +468,7 @@ namespace WolfArena.Core.Rules.Character
             // air_blend: input 1 the jump (jump_seek)
             float air = (float)AirBlend;
             Tracks wJump = w.Scaled(air);
-            double dJump = Frozen(wJump, seek) ? 0.0 : d;
+            double dJump = Frozen(wJump, seek) ? 0.0 : seek ? d : d * JumpScale;
             if (GreaterOrEqualApprox(jumpSeek, 0.0))
             {
                 Leaf(JumpAir, time[JumpAir] - jumpSeek, true, jumpSeek);

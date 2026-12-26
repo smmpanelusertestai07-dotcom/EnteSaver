@@ -76,7 +76,7 @@ namespace WolfArena.Save.Tests
             GameState game = new Autoload().Game;
             var d = GameState.DEFAULT_SETTINGS;
             // (run_tests.gd 1.14.1: version 12, ported by sp-release)
-            Assert.That(GameState.SETTINGS_VERSION == 12 && Int(d["settings_version"], 12), "settings version 12 (version 8: LEFT FIRE while aiming, "
+            Assert.That(GameState.SETTINGS_VERSION == 13 && Int(d["settings_version"], 13), "settings version 13 (this game's own rows: SettingsV13; version 8: LEFT FIRE while aiming, "
                 + "tests/hud_feedback_unit.gd; version 9: the reference's sensitivity scale; version 10: PAID CHALLENGE INVITES, "
                 + "tests/server_unit.gd; version 11: HIT FEEDBACK; version 12: its settings gone, one fixed look, tests/hit_feedback_unit.gd)");
             Assert.That(Text(d["mode"], "training") && Bool(d["graphics_auto"], true) && Int(d["graphics"], 1) && Int(d["fps"], 60)
@@ -103,12 +103,12 @@ namespace WolfArena.Save.Tests
                 "the crosshair keeps the size the HUD drew before");
             bool everyBuzz = true;
             foreach (string k in GameState.VIBRATE_KEYS.Values)
-                everyBuzz &= d.ContainsKey(k) && GameState.BOOL_SETTINGS.Contains(k);
+                everyBuzz &= d.ContainsKey(k) && (GameState.BOOL_SETTINGS.Contains(k) || GameState.BOOL_SETTINGS_R8.Contains(k));
             Assert.That(everyBuzz, "every kind of buzz has its on/off setting");
             // What each kind of buzz needs.
             SetDefaults(game);
             Assert.That(game.VibrationOn("footsteps") && !game.VibrationOn("damage") && !game.VibrationOn("shooting") && game.VibrationOn("lobby")
-                && !game.VibrationOn("nope"), "a new install buzzes for footsteps and in the lobby only");
+                && !game.VibrationOn("enemy_shots") && !game.VibrationOn("nope"), "a new install buzzes for footsteps and in the lobby only");
             game.Settings.Merge(Dict("vibrate_damage", true, "vibrate_footsteps", false), true);
             Assert.That(game.VibrationOn("damage") && !game.VibrationOn("footsteps"), "each row turns its own buzz on and off");
             // Ranges and on/off values.

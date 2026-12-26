@@ -16,6 +16,10 @@
 #            ends in "~" is written as the old one was there (capitals, a line end inside, escaped dots, "a" or "an"); \1 a group;
 #            @domain_alone~@ for a pattern: the domain, but not where the package holds the same letters
 #            @title_fits~@ @bar_fits~@ a size in a style sheet: the old one, or a smaller one for a long name
+#            @size:DUO@ the new word of the words file's line  size | DUO | ... ; @size:<w>@ that of the old word which the group w holds
+#   with     words of the words file, written in the same way: like one that `becomes` names, each must have a new word before the
+#            row does anything; without it the place is left to the rows below, which go word by word and say what is open
+#   column   of a WORDS row: "yes" = in a table, what stands behind the word keeps its column
 #   words    of a LOOK row: small letters; one of them is in everything the row finds (how the program finds its way fast)
 #   stays    of a WORDS row: "yes" = it holds no wolf's word, so without a new one it stays and nothing is open
 #   most     of a WORDS row: how many characters the new one may have (how much room its screens give it)
@@ -134,6 +138,21 @@ files = Unity/Goldens/Relay/session_file.txt
 in = hex
 what = (?s).+
 why = what the old game wrote into a session file: the sealed file stands beside it (the relay's address in the file's first line is the game's own and changes)
+
+[a sealed packet's text]
+do = KEEP
+files = Unity/Goldens/Relay/room_crypto.txt
+in = hex
+what = (?s)\A\{(?=.*"f":"[0-9a-f]*").+
+why = what the old game sealed into a room's packet: the sealed packet stands beside it (what the end of a match writes down, in the
+  same file, changes)
+
+[the words of the sealed packet, in its test]
+do = KEEP
+files = Unity/Assets/WolfArena/Tests/Net.Protocol/Relay/CloudRoomCryptoTests.cs
+line = ^\s*\["rules"\] = new GDict
+what = TRAINING GROUND
+why = the test seals the old game's own words again and compares the packet byte for byte with the old game's: they stay as they were sealed
 
 [a player's name in a saved profile]
 do = KEEP
@@ -537,7 +556,7 @@ why = the same (a number that was given wrongly is replaced: the website's own c
 do = CHANGE
 files = Unity/Tools/ported_from/unity_only.txt
 what = \Z
-becomes = \n# THE NEW NAME (LoneWolfArena/tools/rename: its table.txt says what changed at each kind of place, and what stayed)\n  The app is @NAME@, an app of its own: the package @package@ (the Godot game on old phones keeps com.lonewolf.arena) and the servers'\n  names on @domain@ (the old addresses stay on for the Godot game's phones). The names of modes, maps, outfits, avatars,\n  banners, sides and phrases are the new ones where the words file gave one; the ids behind them, in the profile and on\n  the wire, are the Godot game's. The goldens that hold these texts were changed with them; no value of a rule changed.\n
+becomes = \n# THE NEW NAME (LoneWolfArena/tools/rename: its table.txt says what changed at each kind of place, and what stayed)\n  The app is @NAME@, an app of its own: the package @package@ (the Godot game on old phones keeps com.lonewolf.arena) and the servers'\n  names on @domain@ (the old addresses stay on for the Godot game's phones). The names of modes, team sizes,\n  guns, maps, outfits, avatars, banners, sides and phrases are the new ones where the words file gave one; the ids behind\n  them, in the profile and on the wire, are the Godot game's. The goldens that hold these texts were changed with them; no value of a rule changed.\n
 once = yes
 done = # THE NEW NAME \(LoneWolfArena/tools/rename(?:.*\n)*?.*no value of a rule changed\.
 why = a value of the Unity app that differs from the Godot game has its line there
@@ -624,8 +643,9 @@ why = a helper app for our own test phones
 [labels on the wire]
 do = KEEP
 files = Unity/** server/** design/**
-what = lonewolfarena(?:/v1|-(?:gcode|room|lan)\b)|lonewolf-direct-(?:mac|aes)|wolf-arena/(?:device-id|restore|rec|ip-day|phone)/v[0-9]|wolfarena goldens 1
-why = they are signed, hashed or a topic of the relay: both ends must have the same, the phones out there too; no player sees them
+what = lonewolfarena(?:/v1|-(?:gcode|room|lan)\b)|lonewolf-direct-(?:mac|aes)|wolf-arena/[a-z]+(?:-[a-z]+)*/v[0-9]|wolfarena goldens 1
+why = they are signed, hashed (wolf-arena/ip-day/v2, and every label of that form) or a topic of the relay: both ends must have the
+  same, the phones out there and the rows already stored too; no player sees them
 
 [the servers' own names]
 do = KEEP
@@ -721,7 +741,214 @@ why = the APK's file name in a visitor's downloads, and the folder and the name 
 #    paid_rooms.json) hold the widths that the tests' own stand-in font gives a text: the text there is renamed, its
 #    number stays, for it only says "as wide as in the old picture"; the real widths come from the font at run time.
 #    near = the file that holds the list of its kind: a word that stands there already is refused.
+#    A team size has room for 5 letters (SQUAD), a gun for 9 (BRUTE .50, FALCON SR), the way to the target dummy for 16.
+#
+#    THE SENTENCES STAND FIRST (the rows "text: ..."): a text that holds several of the words, or that would read oddly with
+#    the new one put in its place. What no such row knows goes word by word.
 # ======================================================================================================================
+[a room's name that a player typed]
+do = KEEP
+files = Unity/Assets/WolfArena/Tests/** Unity/Goldens/**
+what = SQUAD NIGHT
+why = a sample of what a player types, no word of the game
+
+[a squad of friends]
+do = KEEP
+files = server/dl/src/page.js
+what = WITH YOUR SQUAD
+why = the words under a picture of friends in the lobby: here it is a plain word, not the team size
+
+[text: what a custom room plays]
+do = CHANGE
+files = Unity/**
+words = lone
+what = Custom rooms play LONE WOLF on CARGO CAGE
+becomes = Custom rooms play @size:SOLO@, @size:DUO@ or @size:SQUAD@ in @map:CARGO CAGE@
+why = the help beside GAME MODE on NEW ROOM
+
+[text: in the hall]
+do = CHANGE
+files = Unity/** design/**
+words = cargo
+what = @start@on CARGO CAGE
+becomes = in @map:CARGO CAGE@
+why = players are in a hall, not on it
+
+[text: alone against anyone]
+do = CHANGE
+files = Unity/**
+words = solo
+what = SOLO is played alone\.
+becomes = @size:SOLO@ is played alone.
+why = the notice when a team presses PLAY
+
+[text: no group in it]
+do = CHANGE
+files = Unity/**
+words = solo
+what = LEAVE TEAM FOR SOLO
+becomes = LEAVE TEAM FOR @size:SOLO@
+why = what stands under the dimmed PLAY then
+
+[text: a group and the match of two]
+do = CHANGE
+files = Unity/**
+words = duo
+what = A team cannot play 1 VS 1(?=\. Leave it)
+becomes = A team cannot play @size:SOLO@
+why = the same, said by the search
+
+[text: who shares the gun]
+do = CHANGE
+files = Unity/**
+words = duo
+what = a 1 VS 1 shares it \(15 s\), DUO and SQUAD pick their own
+becomes = @size:SOLO@ shares it (15 s), @size:DUO@ and @size:SQUAD@ pick their own
+why = a tip of the loading screen: three sizes, written in one way
+
+[text: how long the second stage is]
+do = CHANGE
+files = Unity/**
+words = squad
+what = \(SQUAD 120 s\)
+becomes = (@size:SQUAD@: 120 s)
+why = two numbers side by side on HOW TO PLAY
+
+[text: which matches HISTORY shows]
+do = CHANGE
+files = Unity/**
+words = training
+what = TRAINING GROUND against bots, LONE WOLF online, SOLO, DUO and SQUAD\.
+becomes = @mode:TRAINING GROUND@ against bots, and @size:SOLO@, @size:DUO@ and @size:SQUAD@ online.
+why = the empty HISTORY
+
+[text: a team's invite]
+do = CHANGE
+files = Unity/**
+words = squad
+what = (?<="DUO team" : ")SQUAD(?=")|(?<=wants you in their )SQUAD(?! team)
+becomes = @size:SQUAD@ team
+why = "wants you in their 4V4" is no English; the smaller team's words say team already
+
+[text: practice works all the same]
+do = CHANGE
+files = Unity/**
+words = training
+what = @start@TRAINING(?P<r> STILL WORKS| still works)
+becomes = @mode:TRAINING GROUND@\g<r>
+why = what a phone without the server says: the mode against bots needs no internet
+
+[text: the target dummy on HOW TO PLAY]
+do = CHANGE
+files = Unity/**
+words = training
+what = TRAINING on the mode page is the TARGET DUMMY: it never goes down, no (?P<z>zone|flood)
+becomes = @way:TRAINING@ on the mode page never goes down: no \g<z>
+why = the button's new word names the dummy itself
+
+[text: the target dummy in the mode's help]
+do = CHANGE
+files = Unity/**
+words = training
+what = TRAINING on the mode page: the dummy, nothing counted
+becomes = @way:TRAINING@ on the mode page: nothing counted
+why = the same
+
+[text: the target dummy's match card]
+do = CHANGE
+files = Unity/Assets/WolfArena/Scripts/UI/Screens/Loading/Loading.cs Unity/Goldens/UI/loading.json
+what = (?<=\["badge"\] = ")TRAINING(?=")|(?<="badge": ")TRAINING(?=")
+becomes = AIM
+with = @way:TRAINING@
+why = the small plate beside the mode's name while it loads; the dummy has its own words behind it
+
+[text: the target dummy's strip in the fight]
+do = CHANGE
+files = Unity/Assets/WolfArena/Scripts/UI.Hud/HUD.Info.cs
+what = (?<=TextPart\(")TRAINING(?=")
+becomes = @mode:TRAINING GROUND@
+why = where a match shows the zone's clock: as long as the old word, the strip is narrow
+
+[text: the button on the settings' SENSITIVITY page]
+do = CHANGE
+files = Unity/Assets/WolfArena/Scripts/UI/Screens/Settings/SettingsPanel.cs
+what = (?<=UiKit\.Button\(")TRAINING(?=", 18, "light")
+becomes = @mode:TRAINING GROUND@
+why = it opens the mode against bots at once, as the line beside it says; the target dummy is another way in
+
+[text: a size once, a room's details]
+do = CHANGE
+files = Unity/Assets/WolfArena/Scripts/Server/RoomTexts.cs
+what = return \(w != "" \? w : "SOLO"\) \+ "  ·  " \+ N\(per\) \+ " VS " \+ N\(per\);
+becomes = return w != "" ? w : "@size:SOLO@";
+done = return w != "" \? w : "[^"]+";
+why = 2V2 says 2 VS 2 already: TEAM SIZE on VIEW DETAILS
+
+[text: a size once, a new room]
+do = CHANGE
+files = Unity/Assets/WolfArena/Scripts/UI/Screens/Rooms/RoomsScreen.Create.cs
+what = Radio\(RoomTexts\.SizeWord\(size\) \+ " \(" \+ N\(n\) \+ " VS " \+ N\(n\) \+ "\)", d\.Size
+becomes = Radio(RoomTexts.SizeWord(size), d.Size
+with = @size:SOLO@ @size:DUO@ @size:SQUAD@
+done = Radio\(RoomTexts\.SizeWord\(size\), d\.Size
+why = the same: the three buttons of TEAM SIZE on NEW ROOM
+
+[text: a size once, a paid room's invite]
+do = CHANGE
+files = Unity/Assets/WolfArena/Scripts/UI/Screens/Search/PaidInvitePopup.cs
+what = GStr\.Format\(SIZE_FMT, word\.Length != 0 \? word : "SOLO", size, size\), "InviteSize"
+becomes = word.Length != 0 ? word : "@size:SOLO@", "InviteSize"
+done = "TEAM SIZE", word\.Length != 0 \? word : "[^"]+", "InviteSize"
+why = the same: TEAM SIZE of the invite
+
+[text: a size once, a paid room's card]
+do = CHANGE
+files = Unity/Assets/WolfArena/Scripts/UI/Screens/Rooms/RoomsScreen.PaidCards.cs
+what = "ID:%s  ·  LONE WOLF %s %d VS %d", GV\.Str\(c\.Get\("code", ""\)\), word != "" \? word : "SOLO", size, size\)
+becomes = "ID:%s  ·  @mode:LONE WOLF@ %s", GV.Str(c.Get("code", "")), word != "" ? word : "@size:SOLO@")
+done = "ID:%s  ·  [^"%]+ %s", GV\.Str\(c\.Get\("code", ""\)\), word != "" \? word : "[^"]+"\)
+why = the same: the line under the host's name
+
+[text: a size once, tests and goldens]
+do = CHANGE
+files = Unity/Assets/WolfArena/Tests/** Unity/Goldens/Money/** Unity/Goldens/UI/**
+in = string text
+words = solo duo squad
+what = (?<![0-9_])@start@(?P<w>SOLO|DUO|SQUAD) (?P<o>\()?(?: ·  )?(?P<n>[124]) VS (?P=n)(?(o)\))(?![0-9])
+becomes = @size:<w>@
+why = what the four rows above make is what the tests expect
+
+[text: the help's tile of the match of two]
+do = CHANGE
+files = Unity/Assets/WolfArena/Scripts/UI/Screens/Help/ModeHelp.cs Unity/Goldens/UI/smallui_help.json
+what = (?<=")1 VS 1  ·  RANDOM(?=")
+becomes = RANDOM PLAYER
+with = @size:SOLO@
+why = the small line under the tile's word, which says 1 VS 1 already
+
+[text: the help's tiles of the teams]
+do = CHANGE
+files = Unity/Assets/WolfArena/Scripts/UI/Screens/Help/ModeHelp.cs Unity/Goldens/UI/smallui_help.json
+what = (?<=")(?P<n>[24]) VS (?P=n)(?=")
+becomes = \g<n> A SIDE
+with = @size:DUO@ @size:SQUAD@
+why = the same
+
+[text: the download page's card]
+do = CHANGE
+files = server/dl/src/page.js server/dl/test/page.test.mjs
+what = (?<=')LONE WOLF(?=')
+becomes = @size:SOLO@
+why = its text is about the match of two alone; the teams have the next card
+
+[text: the download page's card, its line]
+do = CHANGE
+files = server/dl/src/page.js
+what = 1 vs 1 against real players online
+becomes = You against one real player online
+with = @size:SOLO@
+why = the word above it says 1 vs 1 already
+
 [word: the mode]
 do = WORDS
 scope = mode
@@ -729,7 +956,63 @@ old = LONE WOLF
 most = 16
 near = Unity/Assets/WolfArena/Scripts/Save/GameState.cs
 files = Unity/** server/dl/** server/README.txt design/**
-why = the online mode, on its card, in the lobby, the rooms, the career, the texts of help and on the download page
+why = the online mode with all its team sizes, on its card, in the lobby, the rooms, the career, the texts of help: the new word
+  stands beside a size too (ONLINE 2V2), so it says none
+
+[word: the mode against bots]
+do = WORDS
+scope = mode
+old = TRAINING GROUND
+most = 16
+near = Unity/Assets/WolfArena/Scripts/Save/GameState.cs
+files = Unity/** server/dl/** server/README.txt design/**
+why = the mode that needs no internet, in the same places
+
+[word: the way to the target dummy]
+do = WORDS
+scope = way
+old = TRAINING
+most = 16
+files = Unity/Assets/WolfArena/Scripts/UI/Screens/Lobby/** Unity/Assets/WolfArena/Tests/UI/** Unity/Goldens/UI/lobby.json
+what = (?<=")TRAINING(?=")
+why = the button under the modes and its notices: beside the mode's new word it says what it is
+
+[word: the size SOLO]
+do = WORDS
+scope = size
+old = SOLO
+most = 5
+near = Unity/Assets/WolfArena/Scripts/Save/GameState.cs
+files = Unity/Assets/WolfArena/Scripts/** Unity/Assets/WolfArena/Tests/** Unity/Goldens/{UI,Save,Money}/** Unity/Tools/ported_from/** server/dl/src/** server/dl/test/** design/**
+not = Unity/Assets/WolfArena/Tests/Net.Protocol/**
+in = string text
+what = (?<![0-9_])@start@SOLO(?![A-Za-z0-9_])
+why = a team size on its tile, in the rooms, the searches and the results. The names on the wire (MODE.SOLO, "solo") stay, and so do
+  comments of the C# code, which speak of those
+
+[word: the size DUO]
+do = WORDS
+scope = size
+old = DUO
+most = 5
+near = Unity/Assets/WolfArena/Scripts/Save/GameState.cs
+files = Unity/Assets/WolfArena/Scripts/** Unity/Assets/WolfArena/Tests/** Unity/Goldens/{UI,Save,Money}/** Unity/Tools/ported_from/** server/dl/src/** server/dl/test/** design/**
+not = Unity/Assets/WolfArena/Tests/Net.Protocol/**
+in = string text
+what = (?<![0-9_])@start@DUO(?![A-Za-z0-9_])
+why = the same
+
+[word: the size SQUAD]
+do = WORDS
+scope = size
+old = SQUAD
+most = 5
+near = Unity/Assets/WolfArena/Scripts/Save/GameState.cs
+files = Unity/Assets/WolfArena/Scripts/** Unity/Assets/WolfArena/Tests/** Unity/Goldens/{UI,Save,Money}/** Unity/Tools/ported_from/** server/dl/src/** server/dl/test/** design/**
+not = Unity/Assets/WolfArena/Tests/Net.Protocol/**
+in = string text
+what = (?<![0-9_])@start@SQUAD(?![A-Za-z0-9_])
+why = the same
 
 [word: the map]
 do = WORDS
@@ -858,7 +1141,8 @@ old = RED FANGS
 most = 14
 near = Unity/Assets/WolfArena/Scripts/UI/Screens/Results/ResultsRules.cs
 files = Unity/**
-why = the same
+what = (?<![A-Za-z])(?:RED|RIVER) FANGS(?![A-Za-z])
+why = the same: RED FANGS in the old game and its goldens, RIVER FANGS in this one (no side's name says a colour)
 
 [word: the side GHOST PACK]
 do = WORDS
@@ -967,6 +1251,123 @@ files = Unity/Assets/WolfArena/Scripts/Save/GameState.cs
 what = (?<=")WOLF(?=")
 why = the second word of the name a new player is given (SWIFT WOLF); names players have already stay theirs
 
+[names that the game made]
+do = CHANGE
+files = Unity/Goldens/Save/names.json
+what = (?<=[A-Z])(?P<w>WOLF|JACKAL)(?=\d\d")
+becomes = @name part:<w>@
+why = new players' names after a known seed, as their test expects them: a word, a second word and two digits, joined (TURBOJACKAL58)
+
+[word: the gun M4A1]
+do = WORDS
+scope = gun
+old = M4A1
+most = 9
+near = Unity/Assets/WolfArena/Scripts/Core.Rules/Combat/Weapons.cs
+files = Unity/** design/**
+column = yes
+what = (?<![0-9_])@start@M4A1(?![A-Za-z0-9_])
+why = a gun's name in the pick, on the weapon panel, in the feed and the results; its id and the names of its model and picture (weapon_ar) stay
+
+[word: the gun AK47]
+do = WORDS
+scope = gun
+old = AK47
+most = 9
+near = Unity/Assets/WolfArena/Scripts/Core.Rules/Combat/Weapons.cs
+files = Unity/** design/**
+column = yes
+what = (?<![0-9_])@start@AK47(?![A-Za-z0-9_])
+why = the same
+
+[word: the gun GROZA]
+do = WORDS
+scope = gun
+old = GROZA
+most = 9
+near = Unity/Assets/WolfArena/Scripts/Core.Rules/Combat/Weapons.cs
+files = Unity/** design/**
+column = yes
+what = (?<![0-9_])@start@GROZA(?![A-Za-z0-9_])
+why = the same
+
+[word: the gun MP40]
+do = WORDS
+scope = gun
+old = MP40
+most = 9
+near = Unity/Assets/WolfArena/Scripts/Core.Rules/Combat/Weapons.cs
+files = Unity/** design/**
+column = yes
+what = (?<![0-9_])@start@MP40(?![A-Za-z0-9_])
+why = the same
+
+[word: the gun BIZON]
+do = WORDS
+scope = gun
+old = BIZON
+most = 9
+near = Unity/Assets/WolfArena/Scripts/Core.Rules/Combat/Weapons.cs
+files = Unity/** design/**
+column = yes
+what = (?<![0-9_])@start@BIZON(?![A-Za-z0-9_])
+why = the same
+
+[word: the gun M1887]
+do = WORDS
+scope = gun
+old = M1887
+most = 9
+near = Unity/Assets/WolfArena/Scripts/Core.Rules/Combat/Weapons.cs
+files = Unity/** design/**
+column = yes
+what = (?<![0-9_])@start@M1887(?![A-Za-z0-9_])
+why = the same
+
+[word: the gun M1014]
+do = WORDS
+scope = gun
+old = M1014
+most = 9
+near = Unity/Assets/WolfArena/Scripts/Core.Rules/Combat/Weapons.cs
+files = Unity/** design/**
+column = yes
+what = (?<![0-9_])@start@M1014(?![A-Za-z0-9_])
+why = the same
+
+[word: the gun M1917]
+do = WORDS
+scope = gun
+old = M1917
+most = 9
+near = Unity/Assets/WolfArena/Scripts/Core.Rules/Combat/Weapons.cs
+files = Unity/** design/**
+column = yes
+what = (?<![0-9_])@start@M1917(?![A-Za-z0-9_])
+why = the same
+
+[word: the gun SKS]
+do = WORDS
+scope = gun
+old = SKS
+most = 9
+near = Unity/Assets/WolfArena/Scripts/Core.Rules/Combat/Weapons.cs
+files = Unity/** design/**
+column = yes
+what = (?<![0-9_])@start@SKS(?![A-Za-z0-9_])
+why = the same
+
+[word: the gun KAR98K]
+do = WORDS
+scope = gun
+old = KAR98K
+most = 9
+near = Unity/Assets/WolfArena/Scripts/Core.Rules/Combat/Weapons.cs
+files = Unity/** design/**
+column = yes
+what = (?<![0-9_])@start@KAR98K(?![A-Za-z0-9_])
+why = the same
+
 # ======================================================================================================================
 # 8. WHAT STAYS: names only a programmer sees
 # ======================================================================================================================
@@ -997,8 +1398,15 @@ why = no wolf's pack
 [the match server's own data]
 do = KEEP
 files = server/match/**
-what = CARGO CAGE
-why = made from the old game's map by its program, and its tests' titles: the server sends the map's number, and the app has the name
+what = CARGO CAGE|GROZA(?= 0\.6 degrees at the hip)
+why = made from the old game's map by its program, and its tests' titles and notes: the server sends the map's and the gun's id, and
+  the app has the name
+
+[a team size in the servers' code]
+do = KEEP
+files = server/src/**
+what = (?<![A-Za-z0-9_.])MODE\.(?:SOLO|DUO|SQUAD)(?![A-Za-z0-9_])
+why = the mode's name in the servers' own code (MODE in server/match/src/core/codec.js): on the wire it is a number
 
 [objects, classes and folders with the project's name]
 do = KEEP
@@ -1055,6 +1463,12 @@ do = KEEP
 files = server/** tools/**
 what = (?<![A-Za-z0-9])\.lonewolf\b|(?<=:-)wolf-world(?=\})
 why = a folder on our own machines, and the test world's names in our own account
+
+[our own machine's tag at the cloud company]
+do = KEEP
+files = server/house/**
+what = (?<![A-Za-z0-9-])wolf-house(?![A-Za-z0-9-])
+why = the tag by which aws.sh finds what it made in our own account, and nothing else; a machine made before the new name must be found after it
 
 [scripts: a folder in a path]
 do = KEEP
@@ -1113,8 +1527,8 @@ why = the old name's own word, in any spelling and inside any longer word
 [look: the old names of things]
 do = LOOK
 files = **
-words = wolf cargo alpha fang howler wolves pack
-what = (?i)@start@(?:LONE@_@WOLF|CARGO@_@CAGE|NIGHT@_@ALPHA|NEON@_@FANG|HOWLER|IRON@_@WOLVES|RED@_@FANGS|GHOST@_@PACK|PACK@_@FOLLOWS)(?![a-z])
+words = wolf cargo alpha fang howler wolves pack training
+what = (?i)@start@(?:LONE@_@WOLF|TRAINING@_@GROUND|CARGO@_@CAGE|NIGHT@_@ALPHA|NEON@_@FANG|HOWLER|IRON@_@WOLVES|RED@_@FANGS|GHOST@_@PACK|PACK@_@FOLLOWS)(?![a-z])
 why = the old names of section 7, wherever they stand
 
 [look: words that hint at a wolf]
@@ -1124,6 +1538,28 @@ files = Unity/Assets/WolfArena/Scripts/** Unity/Assets/WolfArena/Resources/** se
 in = string text
 what = \b(?:LONE|ALPHA|HOWL[A-Z]*|FANGS?|PACK)\b
 why = the new name must not hint at a wolf: a new text in capitals with one of these words wants a row
+
+[look: training alone]
+do = LOOK
+files = Unity/Assets/WolfArena/Scripts/**
+words = training
+in = string
+what = (?<![0-9_])@start@TRAINING(?![A-Za-z0-9_])
+why = the word alone means the mode against bots in one text and the target dummy in the next: a new text wants a row (section 7)
+
+[look: the old names of the team sizes]
+do = LOOK
+files = server/{src,dl/src,pay/src,admin/src,admin/ui,site/pages,site/src}/**
+words = solo duo squad
+what = (?<![0-9_])@start@(?:SOLO|DUO|SQUAD)(?![A-Za-z0-9_])
+why = a new text of a server or a page with a team size (the app's own are all changed by section 7)
+
+[look: the old names of the guns]
+do = LOOK
+files = Unity/** design/** server/**
+words = m4a1 ak47 groza mp40 bizon m1887 m1014 m1917 sks kar98k
+what = (?<![0-9_])@start@(?:M4A1|AK47|GROZA|MP40|BIZON|M1887|M1014|M1917|SKS|KAR98K)(?![A-Za-z0-9_])
+why = the guns' names of section 7, wherever a player or a tester reads them
 
 [look: the old certificate]
 do = LOOK

@@ -11,23 +11,26 @@ namespace WolfArena.UI
     /// </summary>
     public static partial class UiKit
     {
-        /// <summary>draw_page_bg's warm glow up right: radial_glow of this colour.</summary>
-        public static readonly Color PAGE_GLOW = new Color(0.85f, 0.45f, 0.25f, 0.14f);
+        /// <summary>draw_page_bg's glow up right: a low sun behind the clouds (cream, faint: the words on it stay readable).</summary>
+        public static readonly Color PAGE_GLOW = UiColor.WithAlpha(Palette.Text, 0.04f);
+
+        /// <summary>How wide the teal bar at a chosen row's left edge is.</summary>
+        public const float TAB_BAR = 4f;
 
         /// <summary>radial_glow's size in pixels (a 128 x 128 GradientTexture2D).</summary>
         public const int GLOW_SIZE = 128;
 
-        static readonly PolyCanvas tabCanvas = new PolyCanvas();   // side tabs' draw signal scratch (one thread)
         static readonly Dictionary<string, GradientTexture2D> glows = new Dictionary<string, GradientTexture2D>(StringComparer.Ordinal);
         static readonly Vector2[] pageQuad = new Vector2[4];
         static readonly Color[] pageColors = new Color[4];
-        static readonly Vector2[] notch = new Vector2[3];
+        static readonly Vector2[] tabBar = new Vector2[4];
 
         /// <summary>
-        /// ui.gd side_tab: "A boxed side tab of a full page (FRIENDS, PROFILE): a dark box with a light lower edge;
-        /// the open one solid yellow with dark text, black hazard stripes down its left edge and a cut corner. Call
-        /// it again with `on` to restyle (style_side_tab)." The caption from the left (alignment LEFT), wrapped
-        /// between words; a tap plays "ui_select".
+        /// ui.gd side_tab: a boxed side tab of a full page (FRIENDS, PROFILE, SETTINGS): a quiet dark box and a quiet
+        /// word; the open one a teal plate with a word in ink: one look tells where you are. Its letters are the ones of the
+        /// page's title (TAB_FONT). Call it
+        /// again with `on` to restyle (style_side_tab). The caption from the left (alignment LEFT), wrapped between
+        /// words; a tap plays "ui_select".
         /// </summary>
         public static UiButton SideTab(string text, bool on, int size = 22, Vector2? minSize = null)
         {
@@ -37,57 +40,58 @@ namespace WolfArena.UI
             b.style.unityTextAlign = TextAnchor.MiddleLeft;   // alignment HORIZONTAL_ALIGNMENT_LEFT
             b.CustomMinimumSize = minSize ?? new Vector2(200f, 64f);
             b.style.whiteSpace = WhiteSpace.Normal;           // autowrap_mode WORD_SMART
-            b.AddThemeFontOverride("heavy");
+            b.AddThemeFontOverride(TAB_FONT);
             b.AddThemeFontSizeOverride(size);
-            b.Draw += mgc =>
-            {
-                if (!(UiLayout.GetMeta(b, "on") is bool isOn) || !isOn) return;
-                DrawTabSelected(tabCanvas, b.Size);
-                tabCanvas.Paint(mgc);
-            };
             StyleSideTab(b, on);
             b.Pressed += () => Play("ui_select", -6.0);
             return b;
         }
 
-        /// <summary>ui.gd style_side_tab: the tab open (yellow, dark caption, the marks of draw_tab_selected) or not
-        /// (TAB_DARK with a light lower edge, a lighter box under the finger); meta "on" says which.</summary>
+        /// <summary>The one letter of a page's title and of its side tabs, and the title's size.</summary>
+        public const string TAB_FONT = "bold";
+        public const int PAGE_TITLE = 28;
+
+        /// <summary>How strong a closed tab's box and its word are, and its box under the finger.</summary>
+        public const float TAB_OFF = 0.55f, TAB_WORD = 0.8f, TAB_HELD = 0.85f;
+
+        /// <summary>ui.gd style_side_tab: the tab open (a teal plate on its darker foot, the word in ink, as the main button) or
+        /// not (a quiet box and word, a card under the finger); meta "on" says which.</summary>
         public static void StyleSideTab(UiButton b, bool on)
         {
             UiLayout.SetMeta(b, "on", on);
-            var tone = on ? ACCENT : TAB_DARK;
-            var st = Chamfer(tone, 10, 0, Color.clear, 0f, new[] { "br" });
+            var st = Chamfer(on ? ACCENT : UiColor.WithAlpha(TAB_DARK, TAB_OFF), 10, 0, Color.clear, 0f);
             st.ContentMarginLeft = 22f;
             st.ContentMarginRight = 10f;
-            if (!on)
+            if (on)
             {
-                st.BorderWidthBottom = 2;
-                st.BorderColor = new Color(1f, 1f, 1f, 0.16f);
+                st.BorderWidthBottom = 3;
+                st.BorderColor = ACCENT_EDGE;
             }
             var hover = (StyleBoxFlat)st.Duplicate();
-            hover.BgColor = on ? UiColor.Lightened(tone, 0.08f) : new Color(0.16f, 0.13f, 0.17f, 0.95f);
-            foreach (var state in new[] { "normal", "pressed", "hover_pressed", "disabled" })
+            hover.BgColor = on ? UiColor.Lightened(ACCENT, 0.08f) : UiColor.WithAlpha(CARD, 0.7f);
+            var held = (StyleBoxFlat)st.Duplicate();
+            held.BgColor = on ? UiColor.Darkened(ACCENT, TEAL_PRESSED) : UiColor.WithAlpha(CARD, TAB_HELD);
+            foreach (var state in new[] { "normal", "disabled" })
                 b.AddThemeStyleboxOverride(state, st);
+            foreach (var state in new[] { "pressed", "hover_pressed" })
+                b.AddThemeStyleboxOverride(state, held);
             b.AddThemeStyleboxOverride("hover", hover);
             b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
-            var fg = on ? INK : TEXT;
+            var fg = on ? INK : UiColor.WithAlpha(TEXT, TAB_WORD);
             foreach (var c in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color" })
                 b.AddThemeColorOverride(c, fg);
             b.MarkDirtyRepaint();
         }
 
-        /// <summary>ui.gd draw_tab_selected: "Marks of a selected (yellow) tab, like the reference vault tabs: black
-        /// hazard stripes down the left edge, a thin cut line across the top-left corner and a dark notch
-        /// bottom-right", for a tab of `s`.</summary>
-        public static void DrawTabSelected(PolyCanvas ci, Vector2 s)
+        /// <summary>ui.gd draw_tab_selected: the mark of the chosen row in the mode page's list, a teal bar down its left edge (its
+        /// top follows the plate's cut), for a row of `s`. (PLAY stands on that page: a whole teal row would be a second one.)</summary>
+        public static void DrawTabSelected(ICanvas2D ci, Vector2 s)
         {
-            DrawHazard(ci, new Rect(0f, 0f, 9f, s.y), 4f, UiColor.WithAlpha(INK, 0.85f), Color.clear);
-            ci.DrawLine(new Vector2(9f, 15f), new Vector2(24f, 0f), UiColor.WithAlpha(INK, 0.55f), 1.5f, true);
-            const float n = 13f;
-            notch[0] = new Vector2(s.x - n - 4f, s.y);
-            notch[1] = new Vector2(s.x - 4f, s.y - n);
-            notch[2] = new Vector2(s.x - 4f, s.y);
-            ci.DrawColoredPolygon(notch, UiColor.WithAlpha(INK, 0.5f));
+            tabBar[0] = new Vector2(0f, 10f);
+            tabBar[1] = new Vector2(TAB_BAR, 10f - TAB_BAR);
+            tabBar[2] = new Vector2(TAB_BAR, s.y);
+            tabBar[3] = new Vector2(0f, s.y);
+            ci.DrawColoredPolygon(tabBar, ACCENT);
         }
 
         /// <summary>ui.gd radial_glow: "Soft radial glow (cached per colour): `col` in the middle fading out at the
@@ -106,9 +110,9 @@ namespace WolfArena.UI
             return g;
         }
 
-        /// <summary>ui.gd draw_page_bg: "A full page's backdrop: the dark purple-brown ramp with a soft warm glow up
-        /// right", over `s` (PAGE_TOP top-left to PAGE_BOTTOM bottom-right, the other corners between), the glow
-        /// (RadialGlow(PAGE_GLOW)) over (0.45, -0.35) of s, 0.7 x 0.9 of it.</summary>
+        /// <summary>ui.gd draw_page_bg: a full page's backdrop: the ink ramp with a soft light glow up right, over `s`
+        /// (PAGE_TOP top-left to PAGE_BOTTOM bottom-right, the other corners between), the glow (RadialGlow(PAGE_GLOW))
+        /// over (0.45, -0.35) of s, 0.7 x 0.9 of it.</summary>
         public static void DrawPageBg(PolyCanvas ci, Vector2 s)
         {
             pageQuad[0] = Vector2.zero;

@@ -30,8 +30,9 @@ export const QUESTIONS = (s) => [
   ['May I send the file to a friend?', `Please send the address instead: <b>${esc(s.domain)}</b>. A file that comes through a chat could be anybody's, and nobody can see from the outside what was changed in it.`],
   ['I installed the game again. Is my progress gone?', 'Not on the same phone with Android 8 or newer: your name, your look and your level come back by themselves as soon as you are online. You get a new player ID, so add your friends again. On an older phone they do not come back. The number with the plus beside your name comes back only with your code: see the next question.'],
   ['I have a new phone, or I played the old test game', `Your account lives on one phone, without a password. The number with the plus beside your name comes over with a code; your name, your look and your level start new. On the old phone, or in the old test game: in the lobby, tap that number, go down to ACCOUNT and write down the <b class="nb">RECOVERY CODE</b>. Show it to nobody. In the new game go to the same place and type it in. Keep the old game until that has worked. No code there? Tap <b class="nb">GET A NEW CODE</b>. No such button? Write to ${mail(s)} with your old player ID.`],
-  ['How do I delete my account?', `${s.inGame ? `Ask for it in the game: Settings, ACCOUNT, <b>SUPPORT</b>, <b class="nb">MY DATA &amp; PRIVACY</b>. Without the game write to ${mail(s)} with your player ID and something that shows it is yours. We answer you, and then we delete the account, with all you own in the game. When you have our answer, tap <b class="nb">DELETE MY DATA</b> (Settings, ACCOUNT)`
-    : `Write to ${mail(s)} with your player ID (Settings, ACCOUNT shows it) and something that shows it is yours. We delete the account, with all you own in the game, and tell you when it is done. Then tap <b class="nb">DELETE MY DATA</b> in the same place`}: it clears your phone, your player card, waiting messages and the copy of your progress, and it asks twice. That button alone does not delete the account. Some records stay for fair play, such as match results, bans and reports.`],
+  ['How do I delete my account?', `${s.inGame ? `Ask for it in the game: Settings, ACCOUNT, <b>SUPPORT</b>, <b class="nb">MY DATA &amp; PRIVACY</b>. Without the game write to ${mail(s)} with your player ID and something that shows it is yours. We answer you, and we delete the account within 7 days, with all you own in the game. When you have our answer, tap <b class="nb">DELETE MY DATA</b> (Settings, ACCOUNT)`
+    : `Write to ${mail(s)} with your player ID (Settings, ACCOUNT shows it) and something that shows it is yours. We delete the account within 7 days, with all you own in the game, and tell you when it is done. Then tap <b class="nb">DELETE MY DATA</b> in the same place`}: it clears your phone, your player card, waiting messages and the copy of your progress, and it asks twice. That button alone does not delete the account. Some records stay, for fairness and our books: <a href="/privacy#delete-my-account">Privacy, Delete my account</a>, says which.`],
+  ['My child plays. What can I do?', `The game is for players from 16. The microphone is off until somebody turns it on. Chat and friend requests: Settings, ONLINE. Other players' voices: Settings, SOUND. MUTE, BLOCK and REPORT are in the game. To close an account, write to ${mail(s)} with its player ID.`],
 ];
 
 // [the ways to reach us, the quickest first]
@@ -51,7 +52,7 @@ const LATER_FORM = '';
 // sold): name, place and a telephone number, as the rules for online shops in India ask.
 export const telephone = (s) => `tel:${String(s.seller.phone).replace(/[^+\d]/g, '')}`;
 const seller = (s) => (s.seller ? `<h3>Seller</h3>
-<p>What is sold in the game is sold by <b>${esc(s.seller.name)}</b>, ${esc(s.seller.address)}. Customer care: <a class="nb" href="${esc(telephone(s))}">${esc(s.seller.phone)}</a>, ${nb(esc(s.seller.hours))}, or ${mail(s)}.</p>
+<p>What is sold in the game is sold by <b>${esc(s.seller.name)}</b>, ${esc(s.seller.address)}. Customer care: <a class="nb" href="${esc(telephone(s))}">${esc(s.seller.phone)}</a>, ${nb(esc(s.seller.hours))}, or ${mail(s)}. What holds for it, also when something goes wrong, stands in the <a href="/terms">Terms</a>.</p>
 ` : '');
 
 export function help(s) {
@@ -75,9 +76,8 @@ ${LATER_FORM}<h3>Complaints</h3>
 <ul class="times">
 <li><b>24 hours</b> until you know that we have your complaint</li>
 <li><b>7 days</b> at most until it is settled</li>
-<li><b>36 hours</b> for content that is against the law</li>
-<li><b>2 hours</b> for nude pictures of you, or somebody who pretends to be you</li>
 </ul>
+<p>Naked pictures of you, or somebody posing as you: tell us at once, these go before everything else.</p>
 ${seller(s)}</section>
 </div>`;
   return page(s, {

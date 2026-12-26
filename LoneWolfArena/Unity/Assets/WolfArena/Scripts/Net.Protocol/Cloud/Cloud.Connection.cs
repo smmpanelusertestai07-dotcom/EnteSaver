@@ -316,7 +316,10 @@ namespace WolfArena.Net.Protocol
         /// The ONLINE window's line while this phone is not online: what it waits for, in the player's words. Not as
         /// Godot (OWNER CHANGE 15 Dec): PLAY WITHOUT INTERNET is hidden (UI's LobbyRules.LAN_SHOWN), so these lines say
         /// TRAINING, the lobby's own word, where Godot's say PLAY WITHOUT INTERNET. And a test build says that it never
-        /// goes online, whatever it is doing (GateShut: never a release build's line).
+        /// goes online, whatever it is doing (GateShut: never a release build's line). And a phone whose account was refused for
+        /// another reason than SERVER IS FULL says that one (INoAccountWhy; gap_doors.txt NO ACCOUNT FOR THIS PHONE). And a phone
+        /// whose account moved to another one leads to COINS, which says what to do (Godot's: NO ONLINE PLAY HERE). And NO INTERNET
+        /// is said only by a phone without a network: with one it is SERVER NOT REACHABLE (NoAnswer).
         public string OfflineLine()
         {
             if (GateShut())
@@ -328,16 +331,17 @@ namespace WolfArena.Net.Protocol
             switch (RelayRefused)
             {
                 case "full":
-                    return "SERVER IS FULL: ONLINE PLAY NEEDS A SPOT. TRAINING STILL WORKS";
+                    string why = (server as INoAccountWhy)?.NoAccountLine() ?? "";
+                    return why != "" ? why : "SERVER IS FULL: ONLINE PLAY NEEDS A SPOT. TRAINING STILL WORKS";
                 case "closed":
-                    return "THIS ACCOUNT MOVED TO ANOTHER PHONE: NO ONLINE PLAY HERE. TRAINING STILL WORKS";
+                    return "THIS ACCOUNT MOVED TO ANOTHER PHONE. NOT YOU? OPEN COINS. TRAINING STILL WORKS";
                 case "blocked":
                     return "THIS ACCOUNT IS BLOCKED: NO ONLINE PLAY. TRAINING STILL WORKS";
                 case "hello":
                 case "refused":
                     return "THE GAME'S SERVER HAS NOT LET THIS PHONE IN YET: RETRYING...";
             }
-            return "NO INTERNET: RETRYING... TRAINING STILL WORKS";
+            return NoAnswer.Line("NO INTERNET: RETRYING... TRAINING STILL WORKS");
         }
 
         /// Whether THE LIVE RELAY GATE keeps this build off the relay it would log in to: a test build's (ServerConfig.
@@ -528,6 +532,7 @@ namespace WolfArena.Net.Protocol
             {
                 PausedUnix = clock.UnixTime;
                 NetRooms.Hub().Away(this);      // (a PUBLIC room hosted here leaves the list while the app sleeps)
+                SayAway();                      // [C#] (this phone's room or team hears it: Rooms/GroupAway.cs)
                 if (Connected && WantLobby)
                     SayBye();                   // (the others take this phone off their lists while it sleeps)
                 if (Ws != null)
@@ -539,6 +544,7 @@ namespace WolfArena.Net.Protocol
                 PausedUnix = 0.0;
                 if (WantLobby)
                     AnnounceSoon(0.0);          // back: listed again by the others at once
+                GrpBeatT = 0.0;                 // [C#] (and in its room or team)
                 if (Ws == null && RelayRefused == "")
                     RetryT = Math.Min(RetryT, 0.5);     // (offline: the network may be back with the app)
             }
@@ -563,11 +569,13 @@ namespace WolfArena.Net.Protocol
                 if ((WantLobby || InSession) && Key != null)
                 {
                     if ((RelayRefused == "hello" && (server.HelloOk || server.Full || server.Closed))
-                        || (RelayRefused == "blocked" && server.HelloOk && !server.Closed))
+                        || (RelayRefused == "blocked" && server.HelloOk && !server.Closed)
+                        || (RelayRefused == "full" && server.HelloOk && !server.Full))
                     {
                         RelayRefused = "";
                         // (the server answered: the account exists now, the relay again; or there is none,
-                        // and _connect says so without asking the relay: SERVER IS FULL, a closed account)
+                        // and _connect says so without asking the relay: SERVER IS FULL, a closed account. Not in Godot,
+                        // where a full server is asked at the next start only: one that made the account at last)
                         RetryT = Math.Min(RetryT, randf() * (1.0 - 0.2) + 0.2);     // randf_range(0.2, 1.0)
                     }
                     RetryT -= delta;
@@ -657,6 +665,7 @@ namespace WolfArena.Net.Protocol
                 DirQueue.RemoveAt(0);
                 CheckCard((byte[])payload);
             }
+            TickAsk(clock.TicksMs);         // [Unity only] the one player's card asked for (Cloud.Cards.cs)
             TickHellos();
             if (WantLobby)
                 TickPresence(delta, clock.TicksMs);
@@ -697,7 +706,24 @@ namespace WolfArena.Net.Protocol
 
         /// (_tick_room) Every frame while connected (now: the tick clock): the room handshake (and how long a
         /// challenge accepted here may take), the keep-alive while the match loads, the custom-room join.
-        internal void TickRoom(double delta) => TickRoom(delta, clock.TicksMs);
+        internal void TickRoom(double delta)
+        {
+            long now = clock.TicksMs;
+            if (away.WasAway(now, Ws, out long gap, out bool missed))
+                CameBack(now, gap, missed);     // [C#: the app was in the background, or the line was gone: Rooms/GroupAway.cs]
+            TickRoom(delta, now);
+        }
+
+        /// How long this phone's join of a room goes on after its host's last word (or from its start: none yet).
+        long JoinPatience()
+        {
+            if (RoomHeld())
+                return HELD_GAP_MS;             // (a join its host holds while the room's match runs, "rwait": for as long as the host says so)
+            if (RoomWaitingHost())
+                return REJOIN_TIMEOUT_MS;
+            // [C#] (who has the ID from a friend: he may be in the app he sent it with, Rooms/GroupAway.cs)
+            return JoinWaits() ? GroupAway.WAIT_MS : JOIN_TIMEOUT_MS;
+        }
 
         internal void TickRoom(double delta, long now)
         {
@@ -766,7 +792,7 @@ namespace WolfArena.Net.Protocol
                 Join["ask_t"] = GV.Float(Join["ask_t"]) - delta;
                 if (GV.Float(Join["ask_t"]) <= 0.0 && (JoinState == "asking" || JoinState == "in") && !seated)
                 {
-                    Join["ask_t"] = JoinState == "asking" ? 2.0 : 5.0;
+                    Join["ask_t"] = JoinState == "asking" ? GroupAway.AskS(now - GV.Int(Join["t"])) : 5.0;
                     // (the ask goes to the room's host, another phone: the data lane's rule 1, Tools/ported_from/
                     // data.txt, takes its name and bundle from GameState.ProfileToShare(), never Profile: a profile
                     // that did not verify then sends Godot's, its name and the "default" bundle. No GameState (a
@@ -780,9 +806,7 @@ namespace WolfArena.Net.Protocol
                         { "an", GV.Str(Join.Get("an", "")) }, { "hv", 1L }, { "wv", NumbersV() },
                     });
                 }
-                // (a join its host holds while the room's match runs, "rwait": for as long as the host says so)
-                long patience = RoomHeld() ? HELD_GAP_MS : (RoomWaitingHost() ? REJOIN_TIMEOUT_MS : JOIN_TIMEOUT_MS);
-                if (now - GV.Int(Join["t"]) > patience && (JoinState == "asking" || JoinState == "in"))
+                if (now - GV.Int(Join["t"]) > JoinPatience() && (JoinState == "asking" || JoinState == "in"))
                 {
                     JoinState = "none";
                     RoomChanged?.Invoke();

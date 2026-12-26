@@ -32,10 +32,24 @@ namespace WolfArena.App.Tests
         [UnityTearDown]
         public IEnumerator TheMatchEnds()
         {
+            ThisPhone.AskTheDevice();
             MapLook.SetLevel(levelWas);
             effects.Release();
             Object.Destroy(effects.gameObject);
             Object.Destroy(match);
+            yield return null;
+        }
+
+        /// A phone sold with 4 GB draws HIGH without smooth edges (PhoneHolds.Samples), and so does the warm-up.
+        [UnityTest]
+        public IEnumerator ItHasTheSamplesThatThePhoneDrawsWith()
+        {
+            ThisPhone.Mobile = () => true;
+            ThisPhone.MemoryMb = () => 3700;
+            ThisPhone.Gpu = () => "Mali-G52";
+            MapLook.SetLevel(2);
+            Effects.WarmUp(match.transform);
+            Assert.That(effects.GetComponentsInChildren<Camera>().Last().targetTexture.antiAliasing, Is.EqualTo(1));
             yield return null;
         }
 

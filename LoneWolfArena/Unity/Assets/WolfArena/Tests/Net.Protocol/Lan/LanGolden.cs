@@ -1,5 +1,5 @@
 // The lan lane, STEP 1: the LAN golden (Goldens/Lan/lan.json, made by Goldens/Lan/make_lan.gd with the real Godot game
-// at main a404eb58: what scripts/lan.gd and lobby_lan.gd give for PLAY WITHOUT INTERNET's protocol), read by
+// at ead26469: what scripts/lan.gd and lobby_lan.gd give for PLAY WITHOUT INTERNET's protocol), read by
 // LanGoldenTests; and what the lane's tests share (a Lan on the test's fakes with a golden key, a connection that records
 // what is put on it). Beside it Goldens/Lan/lan_main.json (make_lan_main.gd, the same main), the golden of what comes
 // from the network: read_json, _numbers_tame, the seek's random number and is_seek.
@@ -21,12 +21,12 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
     internal static class LanGolden
     {
         /// The main commit both goldens were made at (Tools/ported_from/lan.txt, gap_lan_page.txt).
-        internal const string Main = "a404eb58";
+        internal const string Main = "ead26469";
 
         /// lan.gd's, lobby_lan.gd's and lan_unit_check.gd's last commits at that main.
-        internal const string LanGdCommit = "c75d9989";
+        internal const string LanGdCommit = "ead26469";
         internal const string LobbyLanGdCommit = "99d87503";
-        internal const string LanCheckCommit = "3c6a4cf0";
+        internal const string LanCheckCommit = "ead26469";
 
         static string dir;
         static GDict data;

@@ -51,7 +51,9 @@ namespace WolfArena.Game
             cam.farClipPlane = 60f;
             cam.clearFlags = CameraClearFlags.Skybox;
             cam.targetTexture = target;
+            World.GraphicsLevels.DrawsAtItsOwnSize(cam);
             yield return new WaitForEndOfFrame();
+            FrameMarks.Set(FrameMarks.MapPicture);
             RenderTexture before = RenderTexture.active;
             RenderTexture.active = target;
             Texture2D image = NewImage(w, h);

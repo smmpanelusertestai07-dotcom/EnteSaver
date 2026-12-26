@@ -201,8 +201,8 @@ export function claims(s, o = {}) {
   };
 }
 
-/** A started room of `perTeam` a side (teams 0 and 1 alternating by slot), its host and tickets. */
-export function makeRoom({ perTeam = 1, mode = null, rules = null, seed = 7, admit = null, limits = undefined } = {}) {
+/** A started room of `perTeam` a side (teams 0 and 1 alternating by slot) on `map`, its host and tickets. */
+export function makeRoom({ perTeam = 1, mode = null, map = 1, rules = null, seed = 7, admit = null, limits = undefined } = {}) {
   const players = [];
   const tickets = {};
   const m = mode ?? (perTeam === 1 ? MODE.SOLO : perTeam === 2 ? MODE.DUO : MODE.SQUAD);
@@ -212,7 +212,7 @@ export function makeRoom({ perTeam = 1, mode = null, rules = null, seed = 7, adm
   }
   const host = new FakeHost({ seed, tickets, admit });
   if (limits) host.limits = limits;          // THE HIDDEN NUMBERS (core/limits.js roomLimitsOf)
-  const room = new MatchRoom(host, { id: 'room-1', mode: m, map: 1, teams: 2, maxPlayers: perTeam * 2, players, rules });
+  const room = new MatchRoom(host, { id: 'room-1', mode: m, map, teams: 2, maxPlayers: perTeam * 2, players, rules });
   room.start();
   return { host, room };
 }

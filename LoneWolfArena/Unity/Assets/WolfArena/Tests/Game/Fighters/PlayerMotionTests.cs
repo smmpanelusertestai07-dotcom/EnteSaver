@@ -3,6 +3,7 @@ using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Character;
+using WolfArena.Core.Rules.Combat;
 using WolfArena.Core.Rules.Motion;
 using Object = UnityEngine.Object;
 
@@ -18,6 +19,15 @@ namespace WolfArena.Game.Tests
     /// </summary>
     public class PlayerMotionTests
     {
+        // (recorded at the speeds of that day: these runs are played at them; the game's own: FighterSpeedsTests)
+        IDisposable speeds;
+
+        [OneTimeSetUp]
+        public void AtTheSpeedsOfTheRecording() => speeds = FighterMotion.Speeds(4.6, 5.5, 1.6, 0.7, 0.7);
+
+        [OneTimeTearDown]
+        public void BackToTheGamesSpeeds() => speeds.Dispose();
+
         GDict motionGolden;
         GDict cameraGolden;
         GameObject parent;
@@ -45,6 +55,7 @@ namespace WolfArena.Game.Tests
         [TearDown]
         public void RemoveTheScene()
         {
+            Feel.All(false);
             foreach (var r in parent.GetComponentsInChildren<Renderer>())
                 Object.DestroyImmediate(r.sharedMaterial);
             Object.DestroyImmediate(parent);
@@ -82,6 +93,8 @@ namespace WolfArena.Game.Tests
             var run = Golden.Named(motionGolden["runs"], "run_spawn_a_yaw");
             Assert.That(Golden.F(run["yaw"]), Is.EqualTo(map.SpawnAYaw).Within(1e-6f), "the run faces as spawn A does");
             var player = arena.Player;
+            player.SetLoadout("ak");                               // (Godot's run is one without a gun: an AK47 makes nobody faster or slower)
+            Assert.That(Core.Rules.Combat.Weapons.Def("ak").Move, Is.EqualTo(1.0));
             Settle(player);
             var expected = player.Motion;
             player.MoveDir = new Vector2(0f, 1f);
@@ -131,6 +144,64 @@ namespace WolfArena.Game.Tests
             Assert.That(peak, Is.EqualTo(godotPeak).Within(0.01f), "the jump's apex (m)");
             Assert.That(player.Motion.OnFloor, Is.True, "landed within 60 ticks");
             Assert.That(player.transform.position.y, Is.EqualTo(0f).Within(0.002f));
+        }
+
+        [Test]
+        public void AJumpPressedJustBeforeTheLandingTakesOffWithTheTickAfterIt([Values] bool oldJump)
+        {
+            Feel.OldJump = oldJump;
+            var player = arena.Player;
+            Settle(player);
+            player.DoJump();
+            int landing = 0;                                    // the jump's tick that ends on the floor
+            do
+            {
+                player.Tick();
+                landing++;
+            }
+            while (!player.Motion.OnFloor && landing < 90);
+            Assert.That(landing, Is.InRange(30, 89), "one jump's ticks");
+
+            // JUMP again so many ticks before the landing's end: 0.1 s before it goes, 0.133 s before it is lost
+            foreach ((int early, bool goes) in new[] { (0, true), (1, !oldJump), (6, !oldJump), (8, false) })
+            {
+                string what = early + " ticks early";
+                player.ResetForRound(map.SpawnA, map.SpawnAYaw);
+                Settle(player);
+                player.DoJump();
+                for (int t = 1; t <= landing; t++)
+                {
+                    if (t == landing - early + 1)
+                        player.DoJump();
+                    player.Tick();
+                }
+                Assert.That(player.Motion.OnFloor, Is.True, what + ": down");
+                if (early == 0)
+                    player.DoJump();
+                player.Tick();
+                Assert.That(player.Motion.OnFloor, Is.EqualTo(!goes), what);
+                int more = 0;
+                for (int t = 0; t < 2 * landing; t++)
+                {
+                    bool floor = player.Motion.OnFloor;
+                    player.Tick();
+                    if (floor && !player.Motion.OnFloor)
+                        more++;
+                }
+                Assert.That(more, Is.Zero, what + ": once");
+            }
+
+            // a new round: it is forgotten
+            player.DoJump();
+            for (int t = 1; t < landing - 3; t++)
+                player.Tick();
+            player.DoJump();
+            player.ResetForRound(map.SpawnA, map.SpawnAYaw);
+            for (int t = 0; t < 10; t++)
+            {
+                player.Tick();
+                Assert.That(player.transform.position.y, Is.LessThan(0.01f), "tick " + t + " of the new round: still on the floor");
+            }
         }
 
         [Test]

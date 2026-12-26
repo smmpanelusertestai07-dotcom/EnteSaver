@@ -12,8 +12,8 @@ using WolfArena.Save;
 namespace WolfArena.Game
 {
     /// <summary>
-    /// audio.gd: sound effects and music, the sounds by their Godot names (the file stems of assets/audio,
-    /// copied by core to Resources/Audio and loaded by name). Godot's 14 AudioStreamPlayers on bus "SFX" for
+    /// audio.gd: sound effects and music, the sounds by their names (the file stems of Resources/Audio: Godot's of
+    /// assets/audio, and the ones only the Unity game has). Godot's 14 AudioStreamPlayers on bus "SFX" for
     /// Play, one for the music (bus "Music") and one for the ambience (bus "SFX"); PlayAt's AudioStreamPlayer3D
     /// in the scene; game.gd's buses Master, Music, SFX and Voice with apply_settings' volumes.
     ///
@@ -39,7 +39,7 @@ namespace WolfArena.Game
     ///    player's own loud sounds (the camera is about 3.8 m from the player: with the effects at 90% the
     ///    player's gunshot, +2 dB, is 1.23; a reload, heal_done or grenade throw, -4 dB, 1.16), for a gunshot
     ///    within about 8 m and an explosion within about 10 m. A sound whose gain is above 1.0 when it starts plays
-    ///    the stereo copy of its clip instead: for a stereo clip Unity's pan is a balance (each channel stays on
+    ///    the stereo copy of its clip instead (not a reload: StaysMono): for a stereo clip Unity's pan is a balance (each channel stays on
     ///    its own side; L = min(1, 1 - p), R = min(1, 1 + p) of the volume), so the volume is Godot's louder
     ///    channel and the pan makes the other one (StereoOut): Godot's two channels, each up to 1.0. (Godot's
     ///    loudest, max_db +3 straight ahead, is 0.999 in each.)
@@ -270,6 +270,7 @@ namespace WolfArena.Game
                 return null;
             if (cache.TryGetValue(soundName, out var known))
                 return known;
+            FrameMarks.Set(FrameMarks.Sound);
             var s = Resources.Load<AudioClip>(DIR + soundName);
             if (s != null)
                 s.LoadAudioData();
@@ -285,12 +286,15 @@ namespace WolfArena.Game
         /// <summary>
         /// The sounds of a match (the arenas', the fighters', the items', the HUD's), each with the loudest volume_db it is
         /// played at on the screen (play), or IN_WORLD. AudioTests holds the list to the code of the fight. The ambience is
-        /// not among them: it loads as it starts, under the same LOADING card.
+        /// not among them: it loads as it starts, under the same LOADING card. Nor are the flood's: WaterSounds makes them
+        /// ready as the match loads (OfAMatch knows them all).
         /// </summary>
         public static readonly ReadOnlyCollection<(string Name, double LoudestDb)> MATCH_SOUNDS = Array.AsReadOnly(new[]
         {
             ("ar_shot", IN_WORLD), ("smg_shot", IN_WORLD), ("sg_shot", IN_WORLD), ("pistol_shot", IN_WORLD), ("sniper_shot", IN_WORLD),
-            ("weapon_draw", IN_WORLD), ("reload_mag", IN_WORLD), ("reload_shell", IN_WORLD), ("pump", IN_WORLD), ("dry_click", -6.0),
+            ("ak_shot", IN_WORLD), ("groza_shot", IN_WORLD), ("bizon_shot", IN_WORLD), ("lever_shot", IN_WORLD), ("m1917_shot", IN_WORLD),
+            ("sidearm_shot", IN_WORLD), ("kar98k_shot", IN_WORLD), ("sks_shot", IN_WORLD),
+            ("weapon_draw", IN_WORLD), ("dry_click", -6.0),
             ("punch_swish", IN_WORLD), ("punch_hit", IN_WORLD), ("bullet_whiz", IN_WORLD), ("explosion", IN_WORLD),
             ("impact_concrete", IN_WORLD), ("impact_metal", IN_WORLD), ("impact_wood", IN_WORLD),
             ("footstep_1", IN_WORLD), ("footstep_2", IN_WORLD), ("footstep_3", IN_WORLD), ("footstep_4", IN_WORLD),
@@ -298,8 +302,79 @@ namespace WolfArena.Game
             ("heal", IN_WORLD), ("heal_done", IN_WORLD),
             ("hit_body", -6.0), ("hit_head", -2.0), ("hurt", -6.0), ("grunt_1", -8.0), ("grunt_2", -8.0), ("grunt_3", -8.0),
             ("kill_confirm", 0.0), ("countdown_beep", -2.0), ("countdown_go", 0.0), ("victory_sting", 0.0), ("defeat_sting", 0.0),
-            ("ui_select", -6.0), ("ui_click", -4.0), ("ui_back", -6.0),
+            ("ui_select", -2.0), ("ui_click", -4.0), ("ui_back", -6.0),
+            // a match's big moments (RoundSounds): at these volumes none needs a stereo copy (Outgrows)
+            ("round_won", -2.5), ("round_lost", -2.5), ("match_point", -3.0), ("knock", -3.0), ("kill_2", -2.5), ("kill_3", -2.5),
+            ("down_self", -2.0), ("mate_down", -5.0), ("revived", -4.0), ("flood_tick", -10.0), ("shop_buy", -4.0), ("shop_no", -6.0),
+            // the second and third takes (THREE_TAKES), each gun's own reload (StaysMono)
+            ("ar_shot_2", IN_WORLD), ("ar_shot_3", IN_WORLD), ("smg_shot_2", IN_WORLD), ("smg_shot_3", IN_WORLD),
+            ("lever_shot_2", IN_WORLD), ("lever_shot_3", IN_WORLD), ("sg_shot_2", IN_WORLD), ("sg_shot_3", IN_WORLD),
+            ("pistol_shot_2", IN_WORLD), ("pistol_shot_3", IN_WORLD), ("sniper_shot_2", IN_WORLD), ("sniper_shot_3", IN_WORLD),
+            ("ak_shot_2", IN_WORLD), ("ak_shot_3", IN_WORLD), ("groza_shot_2", IN_WORLD), ("groza_shot_3", IN_WORLD),
+            ("bizon_shot_2", IN_WORLD), ("bizon_shot_3", IN_WORLD), ("m1917_shot_2", IN_WORLD), ("m1917_shot_3", IN_WORLD),
+            ("sks_shot_2", IN_WORLD), ("sks_shot_3", IN_WORLD), ("kar98k_shot_2", IN_WORLD), ("kar98k_shot_3", IN_WORLD),
+            ("sidearm_shot_2", IN_WORLD), ("sidearm_shot_3", IN_WORLD), ("impact_concrete_2", IN_WORLD), ("impact_concrete_3", IN_WORLD),
+            ("impact_metal_2", IN_WORLD), ("impact_metal_3", IN_WORLD), ("impact_wood_2", IN_WORLD), ("impact_wood_3", IN_WORLD),
+            ("reload_ar", IN_WORLD), ("reload_smg", IN_WORLD), ("reload_lever", IN_WORLD), ("reload_sg", IN_WORLD),
+            ("reload_pistol", IN_WORLD), ("reload_sniper", IN_WORLD), ("reload_ak", IN_WORLD), ("reload_groza", IN_WORLD),
+            ("reload_bizon", IN_WORLD), ("reload_m1917", IN_WORLD), ("reload_sks", IN_WORLD), ("reload_kar98k", IN_WORLD),
+            ("reload_sidearm", IN_WORLD),
         });
+
+        /// <summary>
+        /// The sounds with three recordings, `name`, `name`_2 and `name`_3 (Unity only): Play and PlayAt take one of them for `name`,
+        /// never the one before. A burst of one and the same recording sounds like a machine.
+        /// </summary>
+        public static readonly ReadOnlyCollection<string> THREE_TAKES = Array.AsReadOnly(new[]
+        {
+            "ar_shot", "smg_shot", "lever_shot", "sg_shot", "pistol_shot", "sniper_shot", "ak_shot",
+            "groza_shot", "bizon_shot", "m1917_shot", "sks_shot", "kar98k_shot", "sidearm_shot",
+            "impact_concrete", "impact_metal", "impact_wood",
+        });
+
+        /// <summary>
+        /// The long, soft sounds: each gun's own reload, 2 to 3 s (Unity only). They play their mono clip at every volume, at most 1.0 in a
+        /// channel (the player's own at -4 dB would be 1.16): their stereo copies would hold 12 MB of a phone's memory.
+        /// </summary>
+        public static bool StaysMono(string soundName) => soundName.StartsWith("reload_", StringComparison.Ordinal);
+
+        sealed class Takes
+        {
+            public readonly string[] Names;
+            public int Last;
+
+            public Takes(string name)
+            {
+                Names = new[] { name, name + "_2", name + "_3" };
+            }
+        }
+
+        readonly Dictionary<string, Takes> takes = MakeTakes();
+
+        static Dictionary<string, Takes> MakeTakes()
+        {
+            var made = new Dictionary<string, Takes>(StringComparer.Ordinal);
+            foreach (string name in THREE_TAKES)
+                made.Add(name, new Takes(name));
+            return made;
+        }
+
+        static readonly System.Random takeDice = new System.Random();
+
+        /// <summary>
+        /// The take played after take `last` of `count`: any but `last`. Tests may stand in for it (always 0: the sound by its own name);
+        /// put DefaultNextTake back after.
+        /// </summary>
+        public static Func<int, int, int> NextTake = DefaultNextTake;
+        public static int DefaultNextTake(int last, int count) => (last + 1 + takeDice.Next(count - 1)) % count;
+
+        string TakeOf(string soundName)
+        {
+            if (soundName == null || !takes.TryGetValue(soundName, out Takes t))
+                return soundName;
+            t.Last = NextTake(t.Last, t.Names.Length);
+            return t.Names[t.Last];
+        }
 
         /// <summary>
         /// A scene has opened (OnActiveSceneChanged; tests call it). A match's: the screen still shows its LOADING card, and its
@@ -332,7 +407,7 @@ namespace WolfArena.Game
                 var clip = Stream(name);
                 if (clip == null || CopyOf(name) != null)
                     continue;
-                if (clip.channels == 1 && !stereoCopies.ContainsKey(name) && Outgrows(loudestDb))
+                if (clip.channels == 1 && !StaysMono(name) && !stereoCopies.ContainsKey(name) && Outgrows(loudestDb))
                 {
                     if (StereoCopy(name, clip) != null && !Ringing(clip))
                         clip.UnloadAudioData();
@@ -382,7 +457,7 @@ namespace WolfArena.Game
             foreach ((string name, double _) in MATCH_SOUNDS)
                 if (name == soundName)
                     return true;
-            return soundName == "match_ambience";
+            return soundName == "match_ambience" || soundName.StartsWith(World.WaterSounds.DIR, StringComparison.Ordinal);
         }
 
         /// <summary>Whether a source is playing the clip (a sound still ringing out), or the music or the ambience goes on with it.</summary>
@@ -429,6 +504,7 @@ namespace WolfArena.Game
         /// </summary>
         public void Play(string soundName, double volumeDb = 0.0, double pitch = 1.0)
         {
+            soundName = TakeOf(soundName);
             var s = Stream(soundName);
             if (s == null)
                 return;
@@ -543,11 +619,12 @@ namespace WolfArena.Game
         /// <summary>
         /// audio.gd play_at(): "Plays a sound at a place in the world; returns its player (freed when it finishes,
         /// so a looping sound must be stopped by the caller), or null." `godotPos` is in Godot's space (GodotSpace
-        /// turns it). The sound stays where it started, heard from the camera, and goes with the scene (Godot's
-        /// player is a child of the current scene). Default when there is no such sound.
+        /// turns it). The sound stays where it started (or goes where Sound3D.MoveTo puts it), heard from the camera, and
+        /// goes with the scene (Godot's player is a child of the current scene). Default when there is no such sound.
         /// </summary>
         public Sound3D PlayAt(string soundName, GVec3 godotPos, double volumeDb = 0.0, double pitch = 1.0, double maxDistance = 90.0)
         {
+            soundName = TakeOf(soundName);
             var s = Stream(soundName);
             if (s == null)
                 return default;
@@ -558,6 +635,7 @@ namespace WolfArena.Game
             v.Position = GodotSpace.ToUnity(godotPos);
             v.VolumeDb = volumeDb;
             v.MaxDistance = maxDistance;
+            v.FadeS = v.FadeLeft = 0.0;
             var src = v.Source;
             var ears = Ears();
             src.clip = s;
@@ -565,7 +643,8 @@ namespace WolfArena.Game
             // stereo copy, whose balance law gives them up to 1.0 each (the class's HOW IT SOUNDS LIKE GODOT); one that
             // has its copy plays it at every volume.
             if (s.channels == 1)
-                src.clip = CopyOf(soundName) ?? (HeardFrom(v, ears, out double gain, out _) && gain > 1.0 ? StereoCopy(soundName, s) ?? s : s);
+                src.clip = CopyOf(soundName) ?? (!StaysMono(soundName) && HeardFrom(v, ears, out double gain, out _) && gain > 1.0
+                    ? StereoCopy(soundName, s) ?? s : s);
             v.TwoChannels = src.clip.channels == 2;
             src.loop = Looping(soundName);
             src.pitch = pitch > 0.0 ? (float)pitch : 1f;   // a new Godot player: pitch_scale 1.0 unless set
@@ -590,11 +669,29 @@ namespace WolfArena.Game
         internal bool Holds(int index, int serial)
             => index >= 0 && index < voices3D.Count && voices3D[index].InUse && voices3D[index].Serial == serial;
 
+        /// <summary>The 3D sound goes to `godotPos`: heard from there from the next frame on (Tick).</summary>
+        internal void Move3D(int index, int serial, GVec3 godotPos)
+        {
+            if (Holds(index, serial))
+                voices3D[index].Position = GodotSpace.ToUnity(godotPos);
+        }
+
         /// <summary>Stops and frees the 3D sound (Godot: queue_free on its player).</summary>
         internal void Free3D(int index, int serial)
         {
             if (Holds(index, serial))
                 Release(voices3D[index]);
+        }
+
+        /// <summary>The 3D sound goes quiet over `seconds`, evenly, and is freed.</summary>
+        internal void Fade3D(int index, int serial, double seconds)
+        {
+            if (!Holds(index, serial))
+                return;
+            if (seconds <= 0.0)
+                Release(voices3D[index]);
+            else if (voices3D[index].FadeS <= 0.0)
+                voices3D[index].FadeS = voices3D[index].FadeLeft = seconds;
         }
 
         void Release(Voice3D v)
@@ -663,6 +760,8 @@ namespace WolfArena.Game
             if (!Placed(v, ears, out gain, out sinAzimuth))
                 return false;
             gain = gain * busSfx * busMaster;
+            if (v.FadeS > 0.0)
+                gain *= Math.Max(v.FadeLeft / v.FadeS, 0.0);
             return true;
         }
 
@@ -990,7 +1089,9 @@ namespace WolfArena.Game
                 var v = voices3D[i];
                 if (!v.InUse)
                     continue;
-                if (!v.Source.loop && !IsPlaying(v.Source))
+                if (v.FadeS > 0.0)
+                    v.FadeLeft -= delta;
+                if ((!v.Source.loop && !IsPlaying(v.Source)) || (v.FadeS > 0.0 && v.FadeLeft <= 0.0))
                 {
                     Release(v);
                     continue;
@@ -1209,6 +1310,7 @@ namespace WolfArena.Game
             public Vector3 Position;      // Unity space
             public double VolumeDb;
             public double MaxDistance;
+            public double FadeS, FadeLeft;       // (Fade3D: over how long it goes quiet, and what is left of it; 0: it does not)
             public bool TwoChannels;      // its clip is stereo (the stereo copy of a loud sound): Hear's balance law
         }
 
@@ -1267,6 +1369,20 @@ namespace WolfArena.Game
         {
             if (Owner != null)
                 Owner.Free3D(Index, Serial);
+        }
+
+        /// <summary>It goes quiet over `seconds` and ends (Unity only: a reload that is done before its sound).</summary>
+        public void FadeOut(double seconds)
+        {
+            if (Owner != null)
+                Owner.Fade3D(Index, Serial, seconds);
+        }
+
+        /// <summary>It goes on at another place (Unity only: a reload in a runner's hands).</summary>
+        public void MoveTo(GVec3 godotPos)
+        {
+            if (Owner != null)
+                Owner.Move3D(Index, Serial, godotPos);
         }
     }
 }

@@ -53,7 +53,6 @@ namespace WolfArena.Game.Tests.World
         Func<bool> keepInPhysics;
         double keepLastDelta, keepShare;
         bool keepLights;
-        Texture2D keepSplash, standIn;
         System.Random random;
 
         [SetUp]
@@ -64,7 +63,6 @@ namespace WolfArena.Game.Tests.World
             keepLastDelta = Effects.LastFrameDelta;
             keepLights = Effects.LightsEnabled;
             keepShare = Effects.ParticleShare;
-            keepSplash = Effects.SplashTex;
             random = new System.Random(19);
             Effects.Randf = () => (float)random.NextDouble();
             Effects.InPhysics = () => inPhysics;
@@ -82,9 +80,6 @@ namespace WolfArena.Game.Tests.World
             Effects.LastFrameDelta = keepLastDelta;
             Effects.LightsEnabled = keepLights;
             Effects.ParticleShare = keepShare;
-            Effects.SplashTex = keepSplash;
-            if (standIn != null)
-                UnityEngine.Object.DestroyImmediate(standIn);
         }
 
         // ---------------------------------------------------------------- the frames
@@ -143,16 +138,6 @@ namespace WolfArena.Game.Tests.World
         /// A job for frame 0 made where `made` says ("physics" or "process").
         void FrameWith(EffectsRunner r, int fps, int frame, string made, Action job) =>
             Frame(r, fps, frame == 0 && made == "physics" ? job : null, frame == 0 && made == "process" ? job : null);
-
-        /// The splash texture (the hud lane's copy of v_splat.png), or a stand-in of its size until the project has it.
-        void SplashStandIn()
-        {
-            Effects.LoadTextures();
-            if (Effects.SplashTex != null)
-                return;
-            standIn = new Texture2D(192, 192, TextureFormat.RGBA32, false) { name = "v_splat (stand-in)" };
-            Effects.SplashTex = standIn;
-        }
 
         // ---------------------------------------------------------------- the goldens
 
@@ -275,7 +260,7 @@ namespace WolfArena.Game.Tests.World
             switch (name)
             {
                 case "tracer": Effects.Tracer(c, u, GodotVec.ToUnity(at + new Vector3(0f, 0f, -5f))); break;
-                case "muzzle_flash": Effects.MuzzleFlash(c, u, U(0f, 0f, -1f), false); break;
+                case "muzzle_flash": Effects.MuzzleFlash(c, u, U(0f, 0f, -1f)); break;
                 case "impact": Effects.Impact(c, u, U(0f, 0f, 1f)); break;
                 case "hit_spark": Effects.HitSpark(c, u, Vector3.up, false); break;
                 case "shield_hit": Effects.ShieldHit(c, u, U(0f, 0f, 1f)); break;
@@ -312,6 +297,8 @@ namespace WolfArena.Game.Tests.World
                     {
                         Dictionary<string, object> call = Obj(e);
                         string name = Str(call["call"]), made = Str(call["made"]);
+                        if (name == "explosion")
+                            continue;                                          // (the game's own, but for its light: below, and EffectsTests)
                         string what = S(fps) + " fps, " + name + " made in the " + made;
                         EffectsRunner r = Fresh(fps, kept);
                         var things = new List<Thing>();
@@ -351,7 +338,8 @@ namespace WolfArena.Game.Tests.World
                                 + " things more than Godot");
                         }
                         int last = Arr(call["things"]).Max(t => (int)Num(Arr(Obj(t)["shown"])[1]));
-                        for (int f = 0; f <= last + 2; f++)
+                        int look = last + (name == "tracer" ? 6 : 2);           // (the game's own trail goes on longer, below)
+                        for (int f = 0; f <= look; f++)
                         {
                             FrameWith(r, fps, f, made, Make);
                             foreach (Thing t in things)
@@ -375,6 +363,15 @@ namespace WolfArena.Game.Tests.World
                                 break;
                             Thing t = things[k++];
                             double[] shown = Nums(g["shown"]);
+                            // a bullet's trail is seen for a tenth of a second (EffectsTests), Godot's for half of it
+                            if (name == "tracer")
+                                shown[1] = shown[0] + (fps == 30 ? 2 : 5);
+                            // the game's own flash is seen longer than Godot's: some 67 ms (MuzzleFlashTests)
+                            if (name == "muzzle_flash" && t.Class == "MeshInstance3D")
+                                shown[1] = fps == 30 ? 1 : 3;
+                            // and a hit's streaks are its own (EffectsTests): over after STREAK_S, in the picture Godot's end would have
+                            if (name == "hit_spark")
+                                shown[1] = Math.Floor(Effects.STREAK_S * fps) - (made == "physics" ? 2 : 1);
                             Check(t.First == (int)shown[0] && t.Last == (int)shown[1] && !t.Gap, what + ": its " + t.Class + " "
                                 + S(k - 1) + " drawn in frames [" + S(t.First) + ", " + S(t.Last) + "]" + (t.Gap ? " with a gap" : "")
                                 + ", Godot's [" + S((int)shown[0]) + ", " + S((int)shown[1]) + "]");
@@ -385,11 +382,9 @@ namespace WolfArena.Game.Tests.World
             TestContext.WriteLine("not ported, not checked: " + string.Join(", ", skipped));
         }
 
-        /// explosion() made in a physics step: the ball's scale, the light's energy and the ball's alpha (Godot's own
-        /// material's, effects.gd 7305756; the port's shared material's x its own modulate) frame by frame (null once
-        /// freed).
+        /// explosion() made in a physics step: its light's energy frame by frame (null once freed).
         [Test]
-        public void Explosion_FrameByFrame([Values] bool kept)
+        public void ExplosionsLight_FrameByFrame([Values] bool kept)
         {
             All(() =>
             {
@@ -398,7 +393,7 @@ namespace WolfArena.Game.Tests.World
                     Dictionary<string, object> x = Obj(Golden(fps)["explosion"]);
                     string what = S(fps) + " fps";
                     EffectsRunner r = Fresh(fps, kept);
-                    GameObject ball = null, light = null;
+                    GameObject light = null;
                     foreach (object row in Arr(x["frames"]))
                     {
                         List<object> a = Arr(row);
@@ -407,22 +402,9 @@ namespace WolfArena.Game.Tests.World
                         {
                             List<GameObject> before = Nodes(r);
                             Effects.Explosion(ctx.transform, U(0f, 0.2f, -8f));
-                            foreach (GameObject go in Nodes(r).Where(g => !before.Contains(g)))
-                            {
-                                if (go.name == "Fireball")
-                                    ball = go;
-                                else if (go.name == "ExplosionLight")
-                                    light = go;
-                            }
+                            light = Nodes(r).First(g => g.name == "ExplosionLight" && !before.Contains(g));
                         });
                         string at = what + ", frame " + S(f);
-                        Check(There(ball) == (a[1] != null), at + ": the ball " + (There(ball) ? "there" : "gone"));
-                        if (There(ball) && a[1] != null)
-                        {
-                            Near(ball.transform.localScale.x, Num(a[1]), at + ": the ball's scale", 1e-5);
-                            Near(ball.GetComponent<MeshRenderer>().sharedMaterial.GetVector("_BaseColor").w * Effects.Modulate(ball).a,
-                                Num(a[3]), at + ": the ball's alpha", 1e-5);
-                        }
                         Check(There(light) == (a[2] != null), at + ": the light " + (There(light) ? "there" : "gone"));
                         if (There(light) && a[2] != null)
                             Near(light.GetComponent<Light>().intensity, Num(a[2]), at + ": the light's energy", 1e-5);
@@ -431,56 +413,57 @@ namespace WolfArena.Game.Tests.World
             });
         }
 
-        /// hit_splash() faster than its pool: six splashes in one physics step (the fifth and the sixth reuse sprites 0
-        /// and 1: a head hit over a body hit and a body hit over a head hit), and four with a fifth three frames later
-        /// (sprite 0 again, its first tween still running: killed). Every sprite every frame: its place, scale, colour,
-        /// alpha and whether it shows.
+        /// hit_splash() faster than its pool: two more splashes in one physics step than there are sprites (the last two take sprites 0
+        /// and 1 again: a head hit over a body hit and a body hit over a head hit), and as many as there are with one more three frames
+        /// later (sprite 0 again, its first tween still running: killed). Every sprite every frame: its place, how wide it is, its
+        /// colour, its alpha and whether it shows, all from its own last hit on, with the time of Godot's tween (its first step is in the
+        /// picture it is made in: Goldens/World/fx_frames_*.json "splash"); how wide, how long and what colour are the game's own.
         [Test]
-        public void HitSplash_PoolAsGodots([Values] bool kept)
+        public void HitSplash_TakenAgainShowsItsNewHitAlone([Values] bool kept)
         {
-            SplashStandIn();
+            const int POOL = Effects.SPLASH_POOL;
             All(() =>
             {
                 foreach (int fps in Rates)
-                {
-                    Dictionary<string, object> splash = Obj(Golden(fps)["splash"]);
-                    foreach (string scenario in new[] { "same_frame", "later" })
+                    foreach (bool later in new[] { false, true })
                     {
-                        Dictionary<string, object> s = Obj(splash[scenario]);
-                        string what = S(fps) + " fps, " + scenario;
+                        string what = S(fps) + " fps, " + (later ? "later" : "same frame");
+                        // (the frame, the place, a head's)
+                        var calls = new List<(int frame, float x, bool head)>();
+                        for (int i = 0; i < (later ? POOL : POOL + 2); i++)
+                            calls.Add((0, 0.1f * i, later ? i % 2 == 1 : i % 2 == 1 != i >= POOL));
+                        if (later)
+                            calls.Add((fps == 60 ? 3 : 1, 0.1f * POOL, true));
                         EffectsRunner r = Fresh(fps, kept);
-                        List<List<object>> calls = Arr(s["calls"]).Select(Arr).ToList();
-                        foreach (object row in Arr(s["frames"]))
+                        for (int f = 0; f < (int)(Effects.SPLASH_LIFE * fps) + 7; f++)
                         {
-                            List<object> a = Arr(row);
-                            int f = (int)Num(a[0]);
                             Frame(r, fps, () =>
                             {
-                                foreach (List<object> c in calls)
-                                    if ((int)Num(c[0]) == f)
-                                        Effects.HitSplash(ctx.transform, U((float)Num(c[1]), 1.2f, -4f), Bool(c[2]));
+                                foreach ((int frame, float x, bool head) in calls)
+                                    if (frame == f)
+                                        Effects.HitSplash(ctx.transform, U(x, 1.2f, -4f), head);
                             }, null);
-                            List<object> sprites = Arr(a[1]);
                             string at = what + ", frame " + S(f);
-                            Check(r.SplashSprites.Count == sprites.Count, at + ": " + S(r.SplashSprites.Count) + " sprites, Godot's " + S(sprites.Count));
-                            for (int i = 0; i < Math.Min(sprites.Count, r.SplashSprites.Count); i++)
+                            Check(r.SplashSprites.Count == POOL, at + ": " + S(r.SplashSprites.Count) + " sprites");
+                            for (int i = 0; i < r.SplashSprites.Count; i++)
                             {
-                                double[] g = Nums(Arr(sprites[i]).Take(6).ToList());
-                                bool visible = Bool(Arr(sprites[i])[6]);
+                                (int frame, float x, bool head) = calls.Where((c, n) => n % POOL == i && c.frame <= f).Last();
+                                double t = (f - frame + 1) / (double)fps / Effects.SPLASH_LIFE, k = Math.Min(t, 1.0);
                                 GameObject sp = r.SplashSprites[i];
                                 string one = at + ", sprite " + S(i);
-                                Near(GodotVec.ToGodot(sp.transform.position).x, g[0], one + ": its place", 1e-5);
-                                Near(sp.transform.localScale.x, g[1], one + ": its scale", 1e-5);
-                                Color m = Effects.Modulate(sp);
-                                Check(Math.Abs(m.r - g[2]) < 1e-5 && Math.Abs(m.g - g[3]) < 1e-5 && Math.Abs(m.b - g[4]) < 1e-5,
-                                    one + ": its colour " + m + ", Godot's (" + S(g[2]) + ", " + S(g[3]) + ", " + S(g[4]) + ")");
-                                Near(m.a, g[5], one + ": its alpha", 1e-5);
-                                Check(sp.activeSelf == visible, one + ": " + (sp.activeSelf ? "shown" : "hidden") + ", Godot's "
-                                    + (visible ? "shown" : "hidden"));
+                                Near(GodotVec.ToGodot(sp.transform.position).x, x, one + ": its place", 1e-5);
+                                Near(sp.GetComponent<MeshFilter>().sharedMesh.bounds.size.x * sp.transform.localScale.x,
+                                    Effects.SPLASH_FROM + (Effects.SPLASH_TO - Effects.SPLASH_FROM) * k * (2.0 - k), one + ": how wide", 1e-5);
+                                Color m = Effects.Modulate(sp), want = head ? Effects.HEAD_EDGE : Effects.HIT_EDGE;
+                                Check(Math.Abs(m.r - want.r) < 1e-5 && Math.Abs(m.g - want.g) < 1e-5 && Math.Abs(m.b - want.b) < 1e-5,
+                                    one + ": its colour " + m + ", wanted " + want);
+                                double fades = Math.Max((k - Effects.SPLASH_HOLD) / (1.0 - Effects.SPLASH_HOLD), 0.0);
+                                Near(m.a, 1.0 - fades * fades * (3.0 - 2.0 * fades), one + ": its alpha", 1e-5);
+                                if (t < 1.0 - 1e-6 || t > 1.0 + 1.0 / fps / Effects.SPLASH_LIFE)
+                                    Check(sp.activeSelf == t < 1.0, one + ": " + (sp.activeSelf ? "shown" : "hidden"));
                             }
                         }
                     }
-                }
             });
         }
 

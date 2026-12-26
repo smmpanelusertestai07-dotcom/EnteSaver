@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
@@ -21,19 +22,27 @@ namespace WolfArena.UI
     /// REMATCH is off. A 1 vs 1 on the match server works the same with Server, the match's talk room as its session
     /// (Game/Online/OnlineRematch.cs), and the challenge's match is made on the match server (RematchLobby.cs) where Godot's began
     /// in the challenge's own session (_on_session). New in Unity (REPORT A PLAYER, no Godot source: OWNER CHANGE 15 Dec): REPORT, a small dark button left
-    /// of ADD FRIEND's place, for the other real player (friends and blocked players too), opens the REPORT sheet.
+    /// of ADD FRIEND's place, for the other real player (friends and blocked players too), opens the REPORT sheet. After a DUO or SQUAD
+    /// on the match server it stands on every other player's own row of the two tables instead, a teammate's as well as the other team's.
     /// </summary>
     public sealed partial class ResultsScreen
     {
         /// <summary>LobbyFriends.session_team_match(cloud): the team match of the session that started (the lobby lane's); null until it lands.</summary>
         public static Func<Cloud, GDict> SessionTeamMatch;
 
-        /// <summary>The result's referee room id of a match the game's server refereed (the online lanes' result gives it;
+        /// <summary>The result's referee room id of a match the game's server refereed (OnlineArenaView.MatchResult writes it;
         /// none: the report names no match, the server takes the day).</summary>
         public const string MATCH_ROOM_KEY = "match_room";
+        /// <summary>A row's account id where the match's view was told it (OnlineArenaView.ScoreboardRows; none: no REPORT on it).</summary>
+        public const string ROW_ID_KEY = "id";
+        /// <summary>The place at the end of a team table's row for its REPORT, and the button in it.</summary>
+        public const float REPORT_W = 72f;
+        const float ROW_W = REPORT_W;           // (the plus beside it has the same: ResultsScreen.Friends.cs)
+        static readonly Vector2 ON_ROW = new Vector2(68f, 44f);
 
         UiButton rematch, friend, reportButton;
-        long reportT;
+        long reportT;                   // when the screen came up: the match's end for a report
+        readonly HashSet<string> rowReports = new HashSet<string>(StringComparer.Ordinal);     // the accounts with REPORT on their own row
         Label status;
         bool want, theyWant, theyTake = true, starting, loading, rematchOver;
         long inviteMs, awaitMs, greyAtMs, blockLookMs;
@@ -54,6 +63,8 @@ namespace WolfArena.UI
         static Cloud Cl() => Services.TryGet<Cloud>(out var c) ? c : null;
 
         bool CoopAgain => teamAgain && GV.Truthy(againTeam.Get("coop", false));
+        /// The other one's phone takes no duels: there is no rematch, and it is his to change. (This phone's own: QuickSearch.NOBODY_TEXT.)
+        public const string FRIEND_DUELS_OFF = "Your friend has duels turned off. No rematch.";
         string Caption => CoopAgain ? "PLAY AGAIN TOGETHER" : "REMATCH";
         string Word => CoopAgain ? "PLAY AGAIN" : "REMATCH";
         string What => CoopAgain ? "THE NEXT MATCH" : "THE REMATCH";
@@ -64,8 +75,14 @@ namespace WolfArena.UI
 
         public bool Loading => loading;
         public bool Starting => starting;
-        /// <summary>REPORT (node "Report"; null when there is nobody to report).</summary>
+        /// <summary>REPORT (node "Report"; null when there is nobody to report, or each player has it on his own row).</summary>
         public UiButton ReportButton => reportButton;
+
+        /// <summary>The team tables' rows have a place for REPORT (a "Report" on each TeamRow_i whose player can be reported).</summary>
+        bool RowReports => rowReports.Count > 0;
+
+        /// <summary>What the two tables need beside Godot's 1120 for it and for the plus (as much of it as the screen has).</summary>
+        float ReportRoom => (RowReports ? 2f * REPORT_W : 0f) + (RowFriends ? 2f * ROW_W : 0f);
 
         void MakeStatus()
         {
@@ -157,20 +174,42 @@ namespace WolfArena.UI
             AddFriendButton();
         }
 
-        /// <summary>REPORT for `id` (another real player: ReportHooks.CanReport), left of ADD FRIEND on the head of the
-        /// opponent's table, else left of its place in the button band: the REPORT sheet over this screen for the match
-        /// ("match": the referee's room id when the result has one, the time the screen came up as the match's end).</summary>
+        bool CanReport(string id) => game != null && game.IsPlayerId(id) && ReportHooks.CanReport(id);
+
+        /// <summary>The REPORT sheet over this screen for exactly `id`, called `who`, and the match ("match": the referee's room id
+        /// when the result has one, the time the screen came up as the match's end).</summary>
+        void Report(string id, string who) => ReportHooks.Open(new ReportTarget
+        {
+            Id = id, Name = who, Ctx = ReportRules.CTX_MATCH, CtxId = ReportRules.CtxIdOf(GV.Str(result.Get(MATCH_ROOM_KEY, ""))), CtxT = reportT,
+        }, this);
+
+        /// <summary>The account REPORT on a team table's row is for: another real player's whose id the match's view was told ("": none; the
+        /// own row, a bot's, one that says no id).</summary>
+        string ReportIdOf(GDict row)
+        {
+            if (GV.Truthy(row.Get("me", false)) || GV.Truthy(row.Get("bot", false))) return "";
+            string id = GV.Str(row.Get(ROW_ID_KEY, ""));
+            return CanReport(id) ? id : "";
+        }
+
+        /// <summary>That row's REPORT (null: none).</summary>
+        UiButton ReportButtonOf(GDict row)
+        {
+            string id = ReportIdOf(row), who = GV.Str(row.Get("name", ""));
+            if (id == "") return null;
+            UiButton b = RowButton("Report", "dark", DrawFlag);
+            b.Pressed += () => Report(id, who);
+            return b;
+        }
+
+        /// <summary>REPORT for `id` (another real player: ReportHooks.CanReport) without a row of his own that has it, left of ADD FRIEND on
+        /// the head of the opponent's table, else left of its place in the button band.</summary>
         void AddReportButton(string id, string who)
         {
-            if (game == null || !game.IsPlayerId(id) || !ReportHooks.CanReport(id)) return;
-            reportT = Services.TryGet<IClock>(out var clock) ? clock.UnixMs : 0L;
+            if (!CanReport(id) || rowReports.Contains(id)) return;
             reportButton = UiKit.Button(ReportRules.REPORT, 20, "dark", new Vector2(0f, 46f));
             reportButton.name = "Report";
-            reportButton.Pressed += () => ReportHooks.Open(new ReportTarget
-            {
-                Id = id, Name = who, Ctx = ReportRules.CTX_MATCH, CtxId = ReportRules.CtxIdOf(GV.Str(result.Get(MATCH_ROOM_KEY, ""))),
-                CtxT = reportT,
-            }, this);
+            reportButton.Pressed += () => Report(id, who);
             if (friendSlot != null)
             {
                 UiLayout.SetCustomMinimumSize(reportButton, new Vector2(130f, 44f));
@@ -207,7 +246,7 @@ namespace WolfArena.UI
 
         void OnRematch()
         {
-            if (starting || rematch.Disabled || rematchOver) return;
+            if (starting || rematch.Disabled || rematchOver || CupFirst()) return;
             var cl = Cl();
             if (cl != null && cl.HasInvite() && ResultsRules.IsRematchInvite(cl.InviteFrom(), peerId, WantedTeam))
             {
@@ -256,14 +295,14 @@ namespace WolfArena.UI
             if (teamAgain && !guestTakes)
             {
                 StopWanting();
-                Say("DUEL CHALLENGES FROM LEAVES THE HOST OUT: NO " + Word, UiKit.BAD);
+                Say(host ? FRIEND_DUELS_OFF : QuickSearch.NOBODY_TEXT, UiKit.BAD);
                 SetRematch(Caption, false);
                 return;
             }
             if (!guestTakes && !hostTakes)
             {
                 StopWanting();
-                Say("DUEL CHALLENGES ARE OFF ON BOTH PHONES: NO REMATCH", UiKit.BAD);
+                Say(QuickSearch.NOBODY_TEXT, UiKit.BAD);
                 SetRematch("REMATCH", false);
                 return;
             }
@@ -312,7 +351,7 @@ namespace WolfArena.UI
             }
             serverLobby?.Open();
             if (!(teamAgain ? cl.TeamInvite(peerId, GV.Int(againTeam.Get("size", 0L)), GV.Truthy(againTeam.Get("coop", false))) : cl.Invite(peerId)))
-                GiveUp("COULD NOT SEND THE CHALLENGE: TAP " + Caption + " AGAIN");
+                GiveUp("The challenge was not sent. Tap " + Caption + " again.");
             else Say(Word + ": WAITING FOR " + PeerName + "...", UiKit.ACCENT);
         }
 
@@ -478,12 +517,8 @@ namespace WolfArena.UI
         {
             if (friend == null || friend.Disabled) return;
             var cl = Cl();
-            if (cl != null && cl.RequestFriend(enemyId))
-            {
-                friend.text = "REQUEST SENT";
-                friend.Disabled = true;
-            }
-            else Say("COULD NOT SEND THE FRIEND REQUEST: TRY AGAIN", UiKit.BAD);
+            if (cl != null && cl.RequestFriend(enemyId)) Asked(enemyId);
+            else Say(SocialTexts.NOT_SENT, UiKit.BAD);
         }
 
         void StepRematch()

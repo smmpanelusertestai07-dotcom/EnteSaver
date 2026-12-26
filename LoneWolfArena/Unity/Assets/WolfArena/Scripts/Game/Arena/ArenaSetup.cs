@@ -28,6 +28,7 @@ namespace WolfArena.Game
         readonly IMapBuilder map;
         readonly Action always;
         readonly Action<int> onLevel;
+        readonly Func<IHud> hud;
         GameState watched;                          // whose settings_changed the match follows
         (int level, bool effects)? on;              // _graphics_on: the graphics level and the visual effects last set up
         float scaleBefore = float.NaN;              // the 3D scale of the scene before (NaN: not changed yet)
@@ -38,9 +39,10 @@ namespace WolfArena.Game
         /// <summary>
         /// The set-up of the match `match` on `map` (built). `always`: what apply_graphics does on every call (the HUD's
         /// layout again, the outlines); `onLevel`: what else hangs on the graphics level 0..3 when that or the visual
-        /// effects changed (the outfits' glow). Either may be null.
+        /// effects changed (the outfits' glow); `hud`: the match's HUD now, which says when the level goes down by itself.
+        /// Each may be null.
         /// </summary>
-        public ArenaSetup(MonoBehaviour match, IMapBuilder map, Action always = null, Action<int> onLevel = null)
+        public ArenaSetup(MonoBehaviour match, IMapBuilder map, Action always = null, Action<int> onLevel = null, Func<IHud> hud = null)
         {
             if (match == null)
                 throw new ArgumentNullException(nameof(match));
@@ -48,6 +50,7 @@ namespace WolfArena.Game
             this.map = map ?? throw new ArgumentNullException(nameof(map));
             this.always = always;
             this.onLevel = onLevel;
+            this.hud = hud;
         }
 
         /// <summary>minimap_texture: the picture of the floor plan; null until it is drawn (and without graphics).</summary>
@@ -96,11 +99,13 @@ namespace WolfArena.Game
         /// Game.settings_changed. Every time `always`; the rest only when the level or the visual effects changed, so any
         /// other save (the gun pick's last_pick, the pause menu's sensitivity) leaves the frame-rate governor's lowered
         /// scale and its measurements alone: the level's Unity quality level (QualitySettings: LOW, MEDIUM, HIGH, EXTREME,
-        /// each with its URP asset, which holds the level's MSAA, 2x from HIGH up as vp.msaa_3d, and its main light's
-        /// shadow map, the shadow atlas Godot sizes with directional_shadow_atlas_set_size), the level's 3D scale
-        /// (Arena.LEVEL_SCALE_3D as the viewport's float, GraphicsLevels.Scale3D) handed to PerfGovernor.Attach, the sun's
+        /// each with its URP asset, which holds the level's MSAA, 2x from HIGH up as vp.msaa_3d), its main light's
+        /// shadow map (the shadow atlas Godot sizes with directional_shadow_atlas_set_size; EXTREME's big one only on a phone
+        /// that holds it: ArenaLookRules.SunShadowMap, GraphicsLevels.SunShadowMap), the level's 3D scale
+        /// (ArenaLookRules.Scale3D: arena.gd's LEVEL_SCALE_3D as the viewport's float, and no more lines than the level's;
+        /// GraphicsLevels.Scale3D) handed to PerfGovernor.Attach, the sun's
         /// shadows from MEDIUM up (sun.shadow_enabled = g >= 1: soft, as the map makes them), `onLevel` (the outfits' glow:
-        /// set_glow(g >= 1)), the effects (Effects.configure: lights on shots and blasts from HIGH up with VISUAL EFFECTS
+        /// set_glow(g >= 1)), the effects (Effects.configure: lights on shots and blasts on EXTREME with VISUAL EFFECTS
         /// on, half the sparks on LOW and half again with VISUAL EFFECTS off), then the map's quality (map.apply_quality:
         /// its look's level, the minor decoration, the small props' shadows). The environment's glow (glow_enabled from
         /// MEDIUM up) follows the look's level (MapLook.SetLevel, drawn by GlowPass), and a far body's LOD bias
@@ -114,21 +119,24 @@ namespace WolfArena.Game
                 Unwatch();
                 return;
             }
-            int g = (int)GV.Int(Arena.Setting("graphics"));
+            // (EXTREME on a phone that does not hold it is HIGH in everything below)
+            int g = ThisPhone.Draws((int)GV.Int(Arena.Setting("graphics")));
             always?.Invoke();
             bool effects = GV.Truthy(Arena.Setting("visual_effects"));
             if (on.HasValue && on.Value.level == g && on.Value.effects == effects)
                 return;
             on = (g, effects);
+            FrameMarks.Set(FrameMarks.Level);
             int level = ArenaLookRules.Level(g);
-            // first: the level's URP asset (its MSAA, its shadow map) draws the match, and the switch undoes nothing
-            // set below
+            // first: the level's URP asset (its MSAA) draws the match, and the switch undoes nothing set below
             QualitySettings.SetQualityLevel(level, true);
-            float scale = (float)Arena.LEVEL_SCALE_3D[level];
+            ShaderWarmup.Made(level);                           // (from here on the match itself draws with its programs)
+            GraphicsLevels.SunShadowMap = ArenaLookRules.SunShadowMap(level, ThisPhone.HoldsTheBigShadow());
             if (float.IsNaN(scaleBefore))
                 scaleBefore = GraphicsLevels.Scale3D;
-            GraphicsLevels.Scale3D = scale;
-            PerfGovernor.Attach(match.gameObject, scale);       // lowers it while frames run long (and AUTO measures)
+            GraphicsLevels.Scale3D = ArenaLookRules.Scale3D(level, GraphicsLevels.ShortSide());
+            // lowers it while frames run long (and AUTO measures)
+            PerfGovernor.Attach(match.gameObject, side => ArenaLookRules.Scale3D(level, side)).Say = Say;
             if (map.Sun != null)
                 map.Sun.shadows = g >= 1 ? LightShadows.Soft : LightShadows.None;
             onLevel?.Invoke(g);
@@ -157,12 +165,17 @@ namespace WolfArena.Game
             if (!float.IsNaN(scaleBefore))
                 GraphicsLevels.Scale3D = scaleBefore;
             scaleBefore = float.NaN;
+            GraphicsLevels.SunShadowMap = 0;                    // each asset's own again
             if (effectsBefore.HasValue)
                 (Effects.LightsEnabled, Effects.ParticleShare) = effectsBefore.Value;
             effectsBefore = null;
             on = null;
             FreeMinimap();
         }
+
+        // the graphics level goes down by itself between two rounds (PerfGovernor)
+        void Say(string line, string why) =>
+            hud?.Invoke()?.ShowCenter(line, (float)SlowPictures.SAY_S, Color.white, 48, why);
 
         // the game ends: the URP assets have their own render scales back by then (GraphicsLevels), nothing to put back
         void KeepScale() => scaleBefore = float.NaN;

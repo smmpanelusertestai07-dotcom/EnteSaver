@@ -175,6 +175,24 @@ namespace WolfArena.Core.Rules.Tests
         }
 
         [Test]
+        public void OnLowAFarFightersPointsFollowTwoBones()
+        {
+            double wide = FarDetail.WidthAtOne(60.0, 1600.0 / 720.0), scope = FarDetail.WidthAtOne(8.0, 1600.0 / 720.0);
+            // a phone of 1600 by 720: from about ten metres on
+            double border = FarDetail.TWO_BONES_OFF * FarDetail.FAR_LOD_BIAS * 1600.0 / wide;
+            Assert.That(border, Is.InRange(9.0, 11.0), "metres");
+            Assert.That(FarDetail.TwoBones(border * 0.99, wide, 1600, 0, false), Is.False);
+            Assert.That(FarDetail.TwoBones(border * 1.01, wide, 1600, 0, false), Is.True);
+            Assert.That(FarDetail.TwoBones(0.0, wide, 1600, 0, false), Is.False, "the eye in the fighter's box");
+            // all four again a tenth nearer: nobody flickers at the border
+            Assert.That(FarDetail.TwoBones(border * 0.92, wide, 1600, 0, true), Is.True);
+            Assert.That(FarDetail.TwoBones(border * 0.88, wide, 1600, 0, true), Is.False);
+            Assert.That(FarDetail.TwoBones(border * 1.5, scope, 1600, 0, true), Is.False, "a scope brings the fighter near");
+            foreach (int graphics in new[] { 1, 2, 3 })
+                Assert.That(FarDetail.TwoBones(500.0, wide, 1600, graphics, true), Is.False, "never from MEDIUM on");
+        }
+
+        [Test]
         public void TheOutfitsStepsGrowAndEveryOneTakesALevelAPieceHas()
         {
             float[] steps = FarDetail.OutfitSteps;

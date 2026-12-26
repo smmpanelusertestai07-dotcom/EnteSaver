@@ -6,7 +6,7 @@
 // the stand-in that reads the fingers until a HUD binds these (NetarenaHooks). The room moves, fires, reloads and heals
 // the fighter, and these only ask as player.gd's input asks its own fighter.
 // player.gd's input rules on main, as the room hears them (design/MATCH_SERVER.txt INPUT; rules.js _input):
-//   - the stick (move_dir) and the look (add_look: LOOK.curve's stroke, the sight's sensitivity, FIRE's drag at
+//   - the stick (move_dir) and the look (add_look: LookTurn's stroke, the sight's sensitivity, FIRE's drag at
 //     sens_fire, the run's free look of run modes TAP and DRAG) go into Wish every frame they move; the eye button's free
 //     look (start/add/end_free_look) turns only the camera (FreeYaw, FreePitch);
 //   - FIRE held is the FIRE bit, and a new press is also a FIRE tap (a press and its release between two ticks still
@@ -36,7 +36,13 @@ using WolfArena.Core;
 using WolfArena.Core.Rules.Motion;
 using WolfArena.Net.Protocol.Match;
 using AimAssist = WolfArena.Core.Rules.Combat.AimAssist;
+using Emotes = WolfArena.Core.Rules.Character.Emotes;
+using EarlyJump = WolfArena.Core.Rules.Combat.EarlyJump;
+using Feel = WolfArena.Core.Rules.Combat.Feel;
+using LookStroke = WolfArena.Core.Rules.Combat.LookStroke;
+using LookTurn = WolfArena.Core.Rules.Combat.LookTurn;
 using MotionStance = WolfArena.Core.Rules.Motion.Stance;
+using ScopeStay = WolfArena.Core.Rules.ScopeStay;
 
 namespace WolfArena.Game.Online
 {
@@ -50,6 +56,8 @@ namespace WolfArena.Game.Online
         public const long ASK_LATE_TICKS = 60;
         /// Seconds an ask waits when the room's clock is not known (no seqs to count).
         public const double ASK_WAIT_S = 1.0;
+        /// A heal with less than this left (s) is let run out: HEAL would come after its end, and begin another.
+        public const double HEAL_STOP_LEAST_S = 0.3;
         /// The kit's size (Weapons.GUN, FISTS, SIDE).
         public const int KIT_SIZE = 3;
 
@@ -90,26 +98,30 @@ namespace WolfArena.Game.Online
 
         // player.gd's own state
         bool ads, firing, scopeHold, itemHeld, adsUntilTap;
+        ScopeStay stay;                // the scope after a shot through it
+        bool scopeByFire, sprintAsked; // FIRE held it open (then it does not come back); SetSprint's last word
         string readyItem = "";
         readonly OnlineWallGhost wallGhost = new OnlineWallGhost();
         bool freeLook, lookHeld, airLook, freeAir, lookSprint;
         Vector2 free;
-        readonly Vector2[] stroke = new Vector2[2];
-        readonly bool[] strokePlain = new bool[2];
+        readonly LookStroke[] strokes = new LookStroke[2];      // _stroke: a look stroke, FIRE's drag
         long stanceAsk = -1, handAsk = -1;          // the seq an ask went at (-1: none)
         double stanceAskS, handAskS;                // and the real time (no clock)
         long jumpAsk = -1;                          // a jump's from a crouch or prone: the room stands the fighter up
         double jumpAskS;
         bool stanceAskQuiet;                        // the jump's answer is the one told
+        long healAsk = -1;                          // the HEAL that stops a heal for the held scope
+        double healAskS;
         // what the controls saw last
         bool wasAlive = true, wasKnocked;
         int burst;
+        EarlyJump earlyJump;            // JUMP pressed in the air, on its way to the floor
         double lastOwnShotS = -99.0;
         double lastShotTime = -99.0;
         double reloadFull;
         int lastWalls, lastFrags, lastMedkits;
         GDict kitAtDeath = new GDict();
-        bool onTarget;
+        bool onTarget, scopeRed;
         // the grenade's arc: one array per length, made once
         readonly Vector3[][] arcs = new Vector3[ArcSteps + 2][];
         readonly Vector3[] arcWork = new Vector3[ArcSteps + 2];
@@ -160,9 +172,13 @@ namespace WolfArena.Game.Online
             {
                 if (!HasMe)
                     return OnlineGuns.Of(OnlineGuns.FistsIndex);      // (a default YOUR STATE's gun 0 is no M4A1)
-                return OnlineGuns.Of(OnlineGuns.IndexOfHand(CurrentHand(), Me.Gun)) ?? OnlineGuns.Of(OnlineGuns.FistsIndex);
+                return OnlineGuns.Of(OnlineGuns.IndexOfHand(CurrentHand(), Me.Gun, OnlineGuns.SideOf(View))) ?? OnlineGuns.Of(OnlineGuns.FistsIndex);
             }
         }
+
+        // On the big map a hand may hold nothing (whatever the room says of its rounds then); in the halls none ever does.
+        bool Empty(int index) => index != OnlineGuns.FISTS && HasMe && OnlineGuns.OnBigMap(View)
+            && (index == OnlineGuns.SIDE ? OnlineGuns.SideOf(View) : Me.Gun) == MatchProtocol.None;
 
         void OnEnable()
         {
@@ -189,8 +205,10 @@ namespace WolfArena.Game.Online
         // OnlineCamera's Update came before)
         void LateUpdate()
         {
-            if (Session != null)
-                wallGhost.Show(readyItem == "wall", Session.Client, Session.Wish.Yaw, Session.Wish.Pitch, transform);
+            if (Session == null)
+                return;
+            wallGhost.Wait(Time.deltaTime);
+            wallGhost.Show(readyItem == "wall", Session.Client, Session.Wish.Yaw, Session.Wish.Pitch, transform);
         }
 
         /// The see-through wall of a wall in hand.
@@ -228,15 +246,21 @@ namespace WolfArena.Game.Online
                 // _update_item_preview: the item goes away once it cannot be used
                 if (readyItem.Length > 0 && (!me.Alive || me.HoldFire || ItemCount(readyItem) <= 0))
                     PutAwayItem();
-                if (me.Healing && ads)
+                if (!me.Healing)
+                    healAsk = -1;
+                else if (scopeHold)
+                    StopHeal(me);       // (FIRE holds the scope: the heal goes, not the sight)
+                else if (ads)
                     ads = false;        // start_heal: the sight comes down
                 FollowAsks(ref w, me);
             }
             if (adsUntilTap && !TapWaiting())
             {
                 adsUntilTap = false;
-                ads = false;
+                if (!stay.Up)
+                    ads = false;
             }
+            StayTick(delta);
             // _process: a sprint's free look lasts while the sprint does
             if (airLook)
             {
@@ -248,6 +272,9 @@ namespace WolfArena.Game.Online
                     lookSprint = false;
                 }
             }
+            if (earlyJump.Goes(OnFloor(), delta) && On && !Knocked)
+                Jump();
+            EmoteTick(delta);
             EaseFreeLook(delta);
             ThinkAssist(delta);
             SetHeld(ref w, MatchButtons.Fire, firing && shotWait < 0.0);
@@ -308,6 +335,16 @@ namespace WolfArena.Game.Online
             return Time.realtimeSinceStartupAsDouble - atS > ASK_WAIT_S;
         }
 
+        // HEAL stops the heal going on, asked once (it is a switch: a second one would begin the next heal)
+        void StopHeal(in MatchSelf me)
+        {
+            if (me.HealS < HEAL_STOP_LEAST_S || (healAsk >= 0 && !Answered(healAsk) && !AskDone(healAsk, healAskS, me)))
+                return;
+            healAsk = NextSeq();
+            healAskS = Time.realtimeSinceStartupAsDouble;
+            Press(MatchButtons.Heal);
+        }
+
         // the seq the next INPUT tick takes (0: no clock, so that nothing says what YOUR STATE has in it)
         long NextSeq()
         {
@@ -334,13 +371,18 @@ namespace WolfArena.Game.Online
             stanceAskS = handAskS = Time.realtimeSinceStartupAsDouble;
             stanceAskQuiet = true;
             ads = firing = scopeHold = itemHeld = adsUntilTap = false;
+            stay.Drop();
             readyItem = "";
             freeLook = airLook = freeAir = lookSprint = false;
             free = Vector2.zero;
+            EndEmote();
+            emoteLook.Drop();
+            win.Drop();
             burst = 0;
             wasAlive = true;
             wasKnocked = false;
             kitAtDeath = new GDict();
+            earlyJump.Forget();
             ResetAssist();
         }
 
@@ -353,6 +395,7 @@ namespace WolfArena.Game.Online
             adsUntilTap = false;
             ads = false;
             freeLook = false;
+            earlyJump.Forget();
             ResetAssist();
         }
 
@@ -405,8 +448,8 @@ namespace WolfArena.Game.Online
             if (d.Pellets > 1 || d.Class == "SNIPER")
                 Player.Vibrate(25, "shooting");
             ShotSpends();                       // a shot asked as a drag headshot spends the flick
-            if (d.Scope == "sniper" && ads && !scopeHold && !adsUntilTap)
-                ads = false;            // bolt action: the scope drops after each shot
+            if (d.Scope == "sniper" && ads && !scopeHold)
+                stay.Shot(d.Id, GunDef.Interval, !scopeByFire);     // (bolt action: up a moment more, then down)
         }
 
         /// HIT: hit_landed for the HUD (its marker, its numbers, the kill's confirmation).
@@ -438,6 +481,9 @@ namespace WolfArena.Game.Online
         {
             if (!On)
                 return;
+            if (on && !sprintAsked)
+                EndStay();
+            sprintAsked = on;
             SetHeld(ref Session.Wish, MatchButtons.Sprint,
                 on && (MatchStance)Session.Wish.Stance == MatchStance.Stand && !ads && !Healing && !firing);
         }
@@ -448,33 +494,43 @@ namespace WolfArena.Game.Online
         /// player.gd add_look(): a drag of `rel` pixels (y down) on a view `viewHeight` high (on a target, the assist's turn).
         public void AddLook(Vector2 rel, bool fromFireButton, float viewHeight)
         {
-            if (!On || !Alive)
-                return;
+            if (!On || !Alive || (win.On && !emoteLook.On))
+                return;                         // (won: the view holds until it goes round to his front)
             float vh = Mathf.Max(viewHeight, 1f);
             double degPerPx = LookDegPerPx(vh);
+            if (!fromFireButton && emoteLook.On)
+            {
+                // an emote: the camera goes round him where the thumb takes it, his aim stays (EmoteLook)
+                emoteLook.Take();
+                strokes[0].Move(rel.x / (double)vh, rel.y / (double)vh, out double about, out double over);
+                free.x = (float)(free.x - about * vh * degPerPx * Deg);
+                free.y = ClampFreePitch(free.y - over * vh * degPerPx * Deg);
+                return;
+            }
             if (!fromFireButton && lookHeld && (airLook || AirLookAllowed()))
             {
                 // the run's free look: the camera goes round, the aim (the run) stays
                 airLook = true;
                 freeAir = true;
                 lookSprint = lookSprint || Sprinting;
-                double r = StrokeRate(0, rel / vh);
-                free.x = (float)(free.x - rel.x * degPerPx * r * Deg);
-                free.y = ClampFreePitch(free.y - rel.y * degPerPx * Player.LOOK_PITCH * r * Deg);
+                strokes[0].Move(rel.x / (double)vh, rel.y / (double)vh, out double round, out double low);
+                free.x = (float)(free.x - round * vh * degPerPx * Deg);
+                free.y = ClampFreePitch(free.y - low * vh * degPerPx * Deg);
                 return;
             }
             if (fromFireButton)
                 degPerPx *= Math.Max(Player.Setting("sens_fire", Player.SENS_FIRE_DEFAULT), 1.0) / 100.0;
-            double rate = StrokeRate(fromFireButton ? 1 : 0, rel / vh);
-            AssistedLook(rel, degPerPx, rate, vh);
+            int k = fromFireButton ? 1 : 0;
+            strokes[k].Move(rel.x / (double)vh, rel.y / (double)vh, out double side, out double down);
+            AssistedLook(rel, degPerPx, side, down, strokes[k].UpRate, vh);
         }
 
-        /// look_deg_per_px(): the hip's or the sight's sensitivity, and through a sight the zoom.
+        /// look_deg_per_px(): the hip's or the sight's sensitivity, and through a sight the zoom and the sight's own share.
         public double LookDegPerPx(float viewHeight)
         {
             double rate = Player.LookDegPerPx(viewHeight, Player.Setting(Player.SensKey(Gun.Sight, ads), Player.SENS_GENERAL_DEFAULT));
             if (ads && ViewCamera != null)
-                rate *= Math.Tan(ViewCamera.fieldOfView * Deg * 0.5) / Math.Tan(PlayerCamera.FOV_HIP * Deg * 0.5);
+                rate *= Math.Tan(ViewCamera.fieldOfView * Deg * 0.5) / Math.Tan(PlayerCamera.HipFov * Deg * 0.5) * LookTurn.SightShare(Gun.Sight);
             return rate;
         }
 
@@ -485,8 +541,7 @@ namespace WolfArena.Game.Online
         public void LookBegin(bool fromFireButton, bool plain)
         {
             int k = fromFireButton ? 1 : 0;
-            stroke[k] = Vector2.zero;
-            strokePlain[k] = plain;
+            strokes[k].Begin(plain);
             if (k == 0)
             {
                 lookHeld = true;
@@ -509,7 +564,11 @@ namespace WolfArena.Game.Online
             if (!On)
                 return;
             if (on)
+            {
                 LookBegin(true, false);
+                EndEmote();
+                emoteLook.Drop();
+            }
             if (readyItem.Length > 0 || itemHeld)
             {
                 if (on && Alive)
@@ -552,17 +611,23 @@ namespace WolfArena.Game.Online
             if (sniper && Player.Setting("hold_fire_scope", 1.0) != 0.0)
             {
                 // holding FIRE scopes in, releasing shoots
-                if (firing && !was && !ads)
+                if (firing && !was && (!ads || (stay.Up && scopeByFire)))
                 {
+                    scopeByFire = !stay.Returns;    // (SCOPE had it open and it was to come back: it still does)
+                    stay.Drop();
                     ads = true;
                     scopeHold = true;
                     firing = false;
+                    if (Healing)
+                        StopHeal(Me);           // (no FIRE goes yet, which would stop it in the room)
                 }
                 else if (!on && scopeHold)
                 {
                     scopeHold = false;
                     FireOnce();
-                    adsUntilTap = true;         // (the scope comes down once the tap went)
+                    adsUntilTap = true;         // (the scope is up at least until the tap went)
+                    if (Ammo > 0)
+                        stay.Shot(d.Id, GunDef.Interval, !scopeByFire);
                 }
             }
             if (firing && !was && shotWait < 0.0)
@@ -584,7 +649,17 @@ namespace WolfArena.Game.Online
         {
             if (!On || !Alive || Healing || Knocked || readyItem.Length > 0 || Gun.Melee)
                 return;
+            EndEmote();
+            if (emoteLook.On || EmoteLook.Share(emoteLook, free) > 0f)
+            {
+                emoteLook.Drop();       // (round him, or on its way back: a sight looks where he aims)
+                free = Vector2.zero;
+            }
             ads = !ads;
+            stay.Drop();
+            scopeByFire = false;
+            if (ads)
+                help.OpenSight();       // (somebody near the crosshair: the view turns onto him once)
             SetHeld(ref Session.Wish, MatchButtons.Sprint, false);
             scopeHold = false;
             adsUntilTap = false;
@@ -592,13 +667,30 @@ namespace WolfArena.Game.Online
             Play("ui_select", -10.0);
         }
 
-        /// do_jump(): want_jump unless knocked (from a crouch or prone the room stands the fighter up).
+        /// do_jump(): want_jump unless knocked (from a crouch or prone the room stands the fighter up). Pressed in the air it
+        /// waits a moment for the floor (EarlyJump; player.gd's is lost, Feel.OldJump).
         public void DoJump()
         {
             if (!On || Knocked)
                 return;
+            EndStay();
+            if (!Feel.OldJump && Alive && !OnFloor())
+                earlyJump.Press();
+            else
+                Jump();
+        }
+
+        // The floor under the own fighter as the phone steps it ahead: the room's last word of it is some ticks old
+        bool OnFloor()
+        {
+            MatchClient client = Session.Client;
+            return client != null && client.Own.Has && !StateOverride.HasValue ? client.Own.OnFloor : !HasMe || Me.OnFloor;
+        }
+
+        void Jump()
+        {
             MatchSelf me = Me;
-            if (me.Alive && me.OnFloor && !me.Healing
+            if (me.Alive && (Feel.OldJump ? me.OnFloor : OnFloor()) && !me.Healing
                 && (me.Stance != MatchStance.Stand || (MatchStance)Session.Wish.Stance != MatchStance.Stand))
             {
                 jumpAsk = NextSeq();
@@ -675,7 +767,7 @@ namespace WolfArena.Game.Online
         }
 
         /// use_medkit(): the item away; HEAL stops a heal going on, or starts one (start_heal: a med kit, HP to heal, up,
-        /// not reviving: the sight comes down and the sprint ends).
+        /// not reviving, on dry ground: the sight comes down and the sprint ends).
         public void UseMedkit()
         {
             if (!On)
@@ -689,7 +781,10 @@ namespace WolfArena.Game.Online
             MatchSelf me = Me;
             if (Medkits <= 0 || me.Hp >= HpMax() || !Alive || Knocked || Reviving)
                 return;
+            if (View != null && !OnlineGuns.OnBigMap(View) && !View.InZone(me.X, me.Z, me.Tick))
+                return;                     // (in the water outside the zone the room gives none: combat.js useMedkit; the big map has no zone)
             ads = false;
+            scopeHold = false;
             SetHeld(ref Session.Wish, MatchButtons.Sprint, false);
             SetHeld(ref Session.Wish, MatchButtons.Ads, false);
             Press(MatchButtons.Heal);
@@ -706,11 +801,26 @@ namespace WolfArena.Game.Online
                 if (!Alive || HoldFire || Knocked || Reviving || Shields <= 0)
                     return;
                 PutAwayItem();
-                Press(MatchButtons.Wall);
+                AskForWall();
                 return;
             }
             TakeItem("wall");
         }
+
+        // A wall goes down now: its ghost stands at its place in the next picture, and the room's own wall takes that place. Where
+        // the room has no place for one nothing is sent, and the HUD says why. A tap before the answer asks for no second one.
+        void AskForWall()
+        {
+            if (wallGhost.Waits)
+                return;
+            if (wallGhost.Ask(Session.Client, Session.Wish.Yaw, Session.Wish.Pitch, transform))
+                Press(MatchButtons.Wall);
+            else
+                WallRefused?.Invoke();
+        }
+
+        /// There is no room for the shield wall that was asked for (the HUD's NO ROOM).
+        public event Action WallRefused;
 
         /// use_grenade(): the grenade in hand (FIRE throws it).
         public void UseGrenade()
@@ -739,6 +849,7 @@ namespace WolfArena.Game.Online
             scopeHold = false;
             adsUntilTap = false;
             ads = false;
+            stay.Drop();
             SetHeld(ref Session.Wish, MatchButtons.Fire, false);
             SetHeld(ref Session.Wish, MatchButtons.Ads, false);
             SetHeld(ref Session.Wish, MatchButtons.Sprint, false);
@@ -754,15 +865,39 @@ namespace WolfArena.Game.Online
             if (!Alive)
                 return;
             if (item == "wall")
-                Press(MatchButtons.Wall);
+                AskForWall();
             else if (item == "grenade")
                 Press(MatchButtons.Throw);
         }
 
-        void PutAwayItem()
+        /// The item in hand goes back into the bag; letting go of a FIRE that is held then throws nothing.
+        public void PutAwayItem()
         {
             readyItem = "";
             itemHeld = false;
+            EndStay();
+        }
+
+        // RUN, a jump, the reload, another gun, a medkit and what else the thumb begins while the scope stays up after a shot: it comes
+        // down at once, and it does not come back.
+        void EndStay()
+        {
+            if (stay.Up)
+                ads = false;
+            stay.Drop();
+        }
+
+        // The scope after a shot through it (ScopeStay): up a moment, down, and up again where SCOPE had opened it.
+        void StayTick(double delta)
+        {
+            if (stay.Up && !ads && !adsUntilTap)
+                stay.Drop();                    // (something else took it down)
+            int step = stay.Step(delta);
+            if (step < 0)
+                ads = false;
+            else if (step > 0 && !sprintAsked && On && Alive && !Knocked && !Healing && !Reviving && readyItem.Length == 0 && !itemHeld
+                && !(HasMe && Me.Reloading) && Gun.Scope == "sniper")
+                ads = true;
         }
 
         int ItemCount(string item) => item == "wall" ? Shields : Grenades;
@@ -842,21 +977,6 @@ namespace WolfArena.Game.Online
         static float ClampFreePitch(double p) =>
             (float)GMath.Clampf(p, Player.FREE_PITCH_MIN * Deg, Player.FREE_PITCH_MAX * Deg);
 
-        // _stroke_rate(k, move): exact for any size of move; the stroke goes on from there
-        double StrokeRate(int k, Vector2 move)
-        {
-            if (strokePlain[k])
-                return 1.0;
-            Vector2 from = stroke[k];
-            Vector2 to = from + move;
-            stroke[k] = to;
-            double d0 = from.magnitude;
-            double d1 = to.magnitude;
-            if (Math.Abs(d1 - d0) < 1e-5)
-                return (Player.LookTravel(d0 + 0.001) - Player.LookTravel(Math.Max(d0 - 0.001, 0.0))) / (0.001 + Math.Min(d0, 0.001));
-            return (Player.LookTravel(d1) - Player.LookTravel(d0)) / (d1 - d0);
-        }
-
         // air_look_allowed(): run modes TAP and DRAG, up, the stick moving, sprinting or in the air, nothing that acts
         // along the aim, not the eye button's free look
         bool AirLookAllowed()
@@ -872,6 +992,8 @@ namespace WolfArena.Game.Online
         // _process: the free look's offset eases back once nothing holds it (AIR_LOOK_RETURN after the run's)
         void EaseFreeLook(float delta)
         {
+            if (emoteLook.Frame(ref free, Session.Wish.Pitch, ShownFromTheFront(), MoveDir.magnitude > Player.MOVE_FACE_MIN, delta))
+                return;
             if (freeLook || airLook)
                 return;
             var wrapped = new Vector2((float)GMath.Wrapf(free.x, -Math.PI, Math.PI), free.y);
@@ -931,9 +1053,12 @@ namespace WolfArena.Game.Online
 
         public int Current => CurrentHand();
 
-        /// weapons[i].def id: the round's gun ("" before it is given), the fists, the sidearm.
+        /// weapons[i].def id: the round's gun ("" before it is given), the fists, the sidearm; on the big map what each hand holds,
+        /// "fists" for an empty one.
         public string WeaponId(int index)
         {
+            if (Empty(index))
+                return "fists";
             switch (index)
             {
                 case OnlineGuns.GUN:
@@ -942,7 +1067,7 @@ namespace WolfArena.Game.Online
                 case OnlineGuns.FISTS:
                     return "fists";
                 case OnlineGuns.SIDE:
-                    return "sidearm";
+                    return OnlineGuns.Of(OnlineGuns.SideOf(View)).Id;
             }
             return "";
         }
@@ -952,6 +1077,8 @@ namespace WolfArena.Game.Online
         public bool Ads => ads;
         public bool IsScoped() => ads && Gun.Scope == "sniper";
         public string ScopeType() => Gun.Scope;
+        /// Player.LooksThrough: the picture is taken at the gun, through a scope or a 2x sight.
+        public bool LooksThrough => ads && (Gun.Scope2x || Gun.Scope == "sniper");
         public bool Healing => HasMe && Me.Healing;
 
         /// heal_progress(): the med kit's way (HEAL_TIME) while healing.
@@ -962,7 +1089,11 @@ namespace WolfArena.Game.Online
         public int Shields => HasMe ? Me.Walls : 0;
         public int Grenades => HasMe ? Me.Frags : 0;
         public string ReadyItem => readyItem;
-        public bool CrosshairOnTarget => onTarget;
+        /// The HUD's red crosshair: on an enemy, or FIRE would catch one now (the help: MatchControls.Assist.cs). In a sniper's
+        /// scope: the bullet hits (AimHelp.ScopeRed; the room gives a scoped shot no help).
+        public bool CrosshairOnTarget => IsScoped() ? scopeRed : onTarget || (!Feel.OldHelp && help.PullReady);
+        public bool CrosshairBlocked => cover.Blocked && Alive;
+        public Vector3 CrosshairBlockedAt => cover.At;
 
         /// current_spread(): the sight's or the hip's, the run's share of the move's, the air's, the stance's, the
         /// bloom (the room's), on the target a quarter of it and a narrower cone, and half for a first bullet after a pause.
@@ -1002,6 +1133,8 @@ namespace WolfArena.Game.Online
         /// weapons[i].ammo: the magazine (-1: the fists).
         public int AmmoOf(int index)
         {
+            if (Empty(index))
+                return 0;
             MatchSelf me = Me;
             switch (index)
             {
@@ -1014,6 +1147,8 @@ namespace WolfArena.Game.Online
         /// weapons[i].reserve: -1 the fists; the room's endless reserve (the ammo rule) shows as the arena's 999.
         public int ReserveOf(int index)
         {
+            if (Empty(index))
+                return 0;
             MatchSelf me = Me;
             switch (index)
             {
@@ -1104,6 +1239,16 @@ namespace WolfArena.Game.Online
         {
             Vector3 e = GodotEye(Me);
             return GodotSpace.ToUnity(new GVec3(e.x, e.y, e.z));
+        }
+
+        // how fast the player goes, Unity space
+        Vector3 OwnVelocity()
+        {
+            MatchClient client = Session.Client;
+            if (client != null && client.Own.Has && !StateOverride.HasValue)
+                return GodotSpace.ToUnity(new GVec3((float)client.Own.Vx, (float)client.Own.Vy, (float)client.Own.Vz));
+            MatchSelf me = Me;
+            return GodotSpace.ToUnity(new GVec3((float)me.Vx, (float)me.Vy, (float)me.Vz));
         }
     }
 }

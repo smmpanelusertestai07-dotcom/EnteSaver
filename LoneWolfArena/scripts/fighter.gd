@@ -43,14 +43,15 @@ const MASK_ROOM := LAYER_WORLD | LAYER_SHIELD
 const MAX_HP := 200.0
 const GRAVITY := 22.0
 const JUMP_V := 7.6              # apex ~1.3 m: a 1.2 m crate can be jumped onto
-## Base speeds (m/s) with a rifle in hand, what the M4A1 always ran at; Weapons.move_mult scales
-## them per weapon in hand (fists 1.15 x, each gun its own, none faster than 1.06 x).
-const RUN_SPEED := 4.6
-const SPRINT_SPEED := 5.5
+## Base speeds (m/s) with a rifle in hand, the M4A1's; Weapons.move_mult scales
+## them per weapon in hand (fists 1.2 x, each gun its own, none faster than 1.16 x).
+const RUN_SPEED := 4.05
+const SPRINT_SPEED := 5.65
 const WALK_SPEED := 1.85
-const CROUCH_SPEED := 1.6
-const PRONE_SPEED := 0.7
-const ADS_MULT := 0.7
+const WALK_DEFLECT := 0.22   # a lighter push of the stick walks, from here on he runs
+const CROUCH_SPEED := 2.35
+const PRONE_SPEED := 1.17
+const ADS_MULT := 0.4
 const HEAL_MULT := 0.6
 const HEAL_WINDUP := 1.0
 const HEAL_RATE := 25.0          # HP/s after the wind-up
@@ -60,13 +61,20 @@ const FALL_SAFE := 4.0
 const FALL_DMG_PER_M := 12.0
 const EYE_HEIGHT := 1.6
 const CROUCH_EYE := 1.12
+## A crouching man's hips are this much lower than in his clip, his hit zones with them (m, since
+## Weapons.NUMBERS_V 4). The match server and the Unity game have it (tools/match/low_crouch.gd); this
+## game's own model keeps the clip. The eye stays: the view over a crate is as it was.
+const CROUCH_LOW := 0.15
 const PRONE_EYE := 0.40
+## 1/s: how fast the eye comes to its stance's height, for the camera and for the line the shots leave along alike
+## (90 % of the way in 0.1 s).
+const EYE_RATE := 22.0
 const STAND_HEIGHT := 1.8
 const CROUCH_HEIGHT := 1.25
 const PRONE_HEIGHT := 0.7
 const BODY_RADIUS := 0.36        # the movement capsule's radius standing and crouched ...
 const PRONE_RADIUS := 0.32       # ... and prone (the pads below hold the rest of the lying body)
-const STANCE_TIME := [0.0, 0.2, 0.45]
+const STANCE_TIME := [0.0, 0.0, 0.45]
 ## Prone, the body lies along the floor, far past the round capsule (its hit zones reach 0.72 m
 ## ahead of the feet and 1.24 m behind, 0.51 m to the side): three pads of PRONE_PAD_R go with the
 ## capsule, at these points in the lying body's frame (x right, -z ahead, from the feet): the head
@@ -963,7 +971,7 @@ func start_reload() -> bool:
 	if w.start_reload():
 		Audio.play_at("reload_mag" if int(w.def.pellets) == 1 else "reload_shell", global_position, -4.0 if is_player else -8.0)
 		if model:
-			model.play_reload(float(w.def.reload))
+			model.play_reload(w.reload_takes())
 		return true
 	return false
 
@@ -1905,8 +1913,8 @@ func move_speed() -> float:
 		_:
 			if sprinting and move_dir.y > 0.3:
 				speed = SPRINT_SPEED
-			elif deflect < 0.45:
-				speed = WALK_SPEED * deflect / 0.45      # a light push walks, a normal push runs
+			elif deflect < WALK_DEFLECT:
+				speed = WALK_SPEED * deflect / WALK_DEFLECT      # a light push walks, a normal push runs
 	var d := weapon().def
 	speed *= Weapons.move_mult(d)
 	if ads:

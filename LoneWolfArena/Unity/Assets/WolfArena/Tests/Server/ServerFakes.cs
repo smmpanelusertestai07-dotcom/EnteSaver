@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using System.Threading;
 using NUnit.Framework;
 using WolfArena.Core;
 using WolfArena.Core.Crypto;
@@ -360,6 +361,133 @@ namespace WolfArena.Server.Tests
 
         static string Name(string userPath) =>
             userPath.StartsWith("user://", StringComparison.Ordinal) ? userPath.Substring(7) : userPath;
+    }
+
+    /// <summary>
+    /// A phone's storage that takes its time (FileJobs' tests): files in memory that any thread may ask for. A write empties
+    /// the file first and fills it at its end, and a rename takes the old file away first, as a program stopped between would
+    /// leave them; between the two it takes WriteMs, and a write waits for LetGo while the store is held (Hold), HELD_MS at the
+    /// longest (nobody lets a write go that runs on the test's own thread). It counts the calls that are inside at the same time
+    /// (Most) and the writes that ended (Written).
+    /// </summary>
+    public sealed class SlowFiles : IFileStore
+    {
+        public const int HELD_MS = 3000;
+
+        readonly Dictionary<string, string> text = new Dictionary<string, string>(StringComparer.Ordinal);
+        readonly ManualResetEventSlim free = new ManualResetEventSlim(true);
+        int inside, most, begun, written;
+
+        public int WriteMs;
+        public int Most => Volatile.Read(ref most);
+        public int Written => Volatile.Read(ref written);
+
+        public void Hold() => free.Reset();
+        public void LetGo() => free.Set();
+
+        /// <summary>Gives a job (`give`) and comes back once the phone is at its `step`-th write or rename.</summary>
+        public void During(int step, Action give)
+        {
+            int until = Volatile.Read(ref begun) + step;
+            give();
+            Assert.That(SpinWait.SpinUntil(() => Volatile.Read(ref begun) >= until, 20000), Is.True, "the phone is at it");
+        }
+
+        public string Root => "memory";
+        public string Abs(string userPath) => userPath;
+        public bool Exists(string userPath) => Inside(() => Kept(userPath) != null);
+        public string ReadText(string userPath) => Inside(() => Kept(userPath));
+        public byte[] ReadBytes(string userPath) => Inside(() => Kept(userPath) is string t ? Encoding.UTF8.GetBytes(t) : null);
+        public bool WriteBytes(string userPath, byte[] data) => data != null && WriteText(userPath, Encoding.UTF8.GetString(data));
+
+        public bool WriteText(string userPath, string t) => t != null && Inside(() =>
+        {
+            Keep(userPath, "");
+            TakeTime();
+            free.Wait(HELD_MS);
+            Keep(userPath, t);
+            Interlocked.Increment(ref written);
+            return true;
+        });
+
+        public bool Rename(string fromUserPath, string toUserPath) => Inside(() =>
+        {
+            string t = Kept(fromUserPath);
+            if (t == null)
+                return false;
+            lock (text)
+                text.Remove(toUserPath);
+            TakeTime();
+            lock (text)
+            {
+                text.Remove(fromUserPath);
+                text[toUserPath] = t;
+            }
+            return true;
+        });
+
+        void TakeTime()
+        {
+            Interlocked.Increment(ref begun);
+            if (WriteMs > 0)
+                Thread.Sleep(WriteMs);
+        }
+
+        public bool Remove(string userPath) => Inside(() =>
+        {
+            lock (text)
+                return text.Remove(userPath);
+        });
+
+        public string[] List(string userDirPath) => Inside(() =>
+        {
+            var names = new List<string>();
+            lock (text)
+            {
+                foreach (string p in text.Keys)
+                {
+                    if (p.StartsWith(userDirPath, StringComparison.Ordinal))
+                        names.Add(p.Substring(userDirPath.Length));
+                }
+            }
+            names.Sort(StringComparer.Ordinal);
+            return names.ToArray();
+        });
+
+        string Kept(string userPath)
+        {
+            lock (text)
+                return text.TryGetValue(userPath, out string t) ? t : null;
+        }
+
+        void Keep(string userPath, string t)
+        {
+            lock (text)
+                text[userPath] = t;
+        }
+
+        T Inside<T>(Func<T> call)
+        {
+            int now = Interlocked.Increment(ref inside);
+            lock (text)
+                most = Math.Max(most, now);
+            try
+            {
+                return call();
+            }
+            finally
+            {
+                Interlocked.Decrement(ref inside);
+            }
+        }
+    }
+
+    /// <summary>A phone that has a network, as the app registers it (IPhoneLife), for the length of a `using`.</summary>
+    public sealed class PhoneWithANetwork : IDisposable
+    {
+        public PhoneWithANetwork() => Services.Register<IPhoneLife>(new PhoneLife(new TestClock()));
+
+        public void Dispose() => Services.Reset();
     }
 
     /// <summary>A clock the test sets (Time.get_ticks_msec / Cloud.unix_ms()).</summary>

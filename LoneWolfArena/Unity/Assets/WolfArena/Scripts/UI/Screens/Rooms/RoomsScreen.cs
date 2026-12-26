@@ -34,6 +34,7 @@ namespace WolfArena.UI
         bool popupOfPage;           // VIEW DETAILS: a sheet of the page itself (room_details.gd), not a popup in its place
         string page = "";
         string pageNote = "";       // lobby_friends.gd _net_note
+        bool noteOffline;           // (the page's note is what this phone waits for: only as long as it is offline)
         static readonly PolyCanvas pageCanvas = new PolyCanvas();   // the scratch of what the pages draw themselves (their ramp, an option's mark)
         string signature = "";
 
@@ -117,7 +118,7 @@ namespace WolfArena.UI
         public bool Hearing => hearing;
 
         /// <summary>The page's X: a room page asks first (CLOSE THIS ROOM? / LEAVE THIS ROOM?); a popup closes first; the create
-        /// form's goes to the list; else the lobby (the list, a join that ended).</summary>
+        /// form's goes to the list; else the lobby (the list, a join that ended), or SELECT MODE when it was opened there.</summary>
         void OnClose()
         {
             if (popup != null)
@@ -136,7 +137,7 @@ namespace WolfArena.UI
                 Show("rooms");
                 return;
             }
-            env.Close();                        // (the list's X, and a join that ended's: its page sets no on_back, X closes it)
+            (env.GoBack ?? env.Close)();        // (the list's X, and a join that ended's: its page sets no on_back, X closes it)
         }
 
         /// <summary>Android back and X: an open REPORT sheet closes, the voice's modes do; the open popup's own back, else the page's X.</summary>
@@ -163,6 +164,7 @@ namespace WolfArena.UI
             ClosePopup();
             page = which;
             pageNote = "";
+            noteOffline = false;
             signature = "";
             body.Clear();
             ForgetRoomPage();
@@ -269,6 +271,7 @@ namespace WolfArena.UI
                 RefreshRoomPage();
             }
             ShowStatusLine();
+            Flow.Follow();                      // (a paid room's host looked for: last, it may open another page)
         }
 
         /// <summary>lobby_friends.gd _on_room_changed, the page's part (the notice of a room gone is the lobby's: RoomsHost): the
@@ -281,6 +284,7 @@ namespace WolfArena.UI
         public void Note(string text)
         {
             pageNote = text ?? "";
+            noteOffline = pageNote != "" && !link.Online && pageNote == link.OfflineLine;    // (RoomsFlow.AwaitHost, Follow)
             ShowStatusLine();
         }
 
@@ -290,8 +294,14 @@ namespace WolfArena.UI
         /// the offline line in their own place: the free list (its EmptyState) and the room's page (its RoomNote).</summary>
         void ShowStatusLine()
         {
+            if (noteOffline)
+            {
+                noteOffline = !link.Online;
+                pageNote = noteOffline ? link.OfflineLine : "";
+            }
             bool ownPlace = (page == "rooms" && !Flow.RoomsPaid) || rNote != null;
-            noteLabel.text = SocialTexts.NetStatus(link.Online ? "online" : "", ownPlace ? pageNote : link.OfflineLine, link.WaitingFor(), pageNote, "friends", 0);
+            noteLabel.text = SocialTexts.NetStatus(link.Online ? "online" : "", ownPlace ? pageNote : link.OfflineLine, link.WaitingFor(), pageNote, "friends", 0,
+                link.ChallengeAccepted());
             bool shown = noteLabel.text != "" && (rNote == null || link.Online);
             UiLayout.SetVisible(noteLabel, shown);
             if (rNote != null)
@@ -411,13 +421,31 @@ namespace WolfArena.UI
             v.AddChild(row);
         }
 
-        /// <summary>ROOM PASSWORD: JOIN goes with 4 or more digits (an empty one when the room is not listed).</summary>
-        public void AskPin(string code, string roomName, bool maybe, GDict card, GDict pc)
+        /// <summary>Not in Godot: the host of the paid room that JOIN was tapped on is not there (RoomsFlow.Follow): the popup that waits for
+        /// him, for as long as it is open. CANCEL, X and back: the wait is over.</summary>
+        public void WaitForHost()
+        {
+            UiBox v = OpenPopup(RoomTexts.HOST_WAIT_TITLE, 720f, null);
+            popup.name = "HostWait";
+            v.AddChild(Wrapped(RoomTexts.HOST_WAIT_TEXT, 20, UiKit.TEXT, "semi", 640f, "HostWaitText"));
+            v.AddChild(UiKit.Spacer(4f));
+            v.AddChild(ButtonRow("CANCEL", Back, null, null, null, 0f, null));
+        }
+
+        public void HostWaitOver()
+        {
+            if (popup != null && popup.name == "HostWait")
+                ClosePopup();
+        }
+
+        /// <summary>ROOM PASSWORD: JOIN goes with 4 or more digits (`maybe`: an empty one too). `left`: LEAVE YOUR GROUP? was asked for this
+        /// room already (its ID was typed, and the room or its card said later that it has a password), so not a second time.</summary>
+        public void AskPin(string code, string roomName, bool maybe, GDict card, GDict pc, bool left = false)
         {
             UiBox v = OpenPopup("ROOM PASSWORD", 620f, () => Open("rooms"), true);
             v.AddChild(UiKit.Label(RoomTexts.PinHead(roomName, code), 20, UiKit.TEXT, "heavy"));
             if (maybe)
-                v.AddChild(Wrapped(RoomTexts.PIN_MAYBE, 16, UiKit.TEXT_DIM, "semi", 560f, "PinMaybe"));
+                v.AddChild(Wrapped(RoomTexts.PIN_MAYBE, 17, UiKit.TEXT_DIM, "semi", 560f, "PinMaybe"));
             UiLineEdit pin = SocialKit.TextField("PASSWORD", 6, digitsOnly: true);
             pin.name = "RoomPinAsk";
             v.AddChild(pin);
@@ -429,7 +457,7 @@ namespace WolfArena.UI
                     return;
                 string typed = pin.Text;
                 ClosePopup();
-                Flow.JoinPublic(code, typed, card, pc);
+                Flow.JoinPublic(code, typed, card, pc, false, left);
             };
             var row = new UiBox(false) { Alignment = UiBox.AlignmentMode.End };
             row.AddChild(go);
@@ -449,15 +477,20 @@ namespace WolfArena.UI
         /// frame (RoomsEnv.ClosedNotice).</summary>
         public void ClosedNotice(Action back) => env.ClosedNotice(back);
 
+        /// <summary>ARE YOU 18 OR OLDER? before a paid step (the coins lane's, in the lobby's frame: RoomsEnv.AskAdult; not in Godot).</summary>
+        public void AskAdult(Action yes, Action no) => env.AskAdult(yes, no);
+
         /// <summary>_ask_leave_group: LEAVE YOUR GROUP? before a room is joined or created from a group.</summary>
         public void AskLeaveGroup(bool leads, Action then, Action back) =>
-            Ask(RoomTexts.LEAVE_GROUP_TITLE, RoomTexts.LeaveGroupText(leads), "LEAVE GROUP", then, back: back);
+            Ask(RoomTexts.LEAVE_GROUP_TITLE, RoomTexts.LeaveGroupText(leads), "LEAVE TEAM", then, back: back);
 
-        /// <summary>RoomPage.ask_leave: the host CLOSE THIS ROOM?, a player LEAVE THIS ROOM?; leaving closes or leaves the room and goes back to the list.</summary>
+        /// <summary>RoomPage.ask_leave: the host CLOSE THIS ROOM?, a player LEAVE THIS ROOM?; leaving closes or leaves the room and goes back to the list.
+        /// Not in Godot: before the START of a paid room it says what becomes of the entry fees.</summary>
         void AskLeave()
         {
             bool host = link.RoomCode != "";
-            Ask(host ? RoomTexts.LEAVE_HOST_TITLE : RoomTexts.LEAVE_PLAYER_TITLE, host ? RoomTexts.LEAVE_HOST_TEXT : RoomTexts.LEAVE_PLAYER_TEXT, "OK", () =>
+            bool fees = !server.RoomPaid().IsEmpty() && !server.PaidStartKnown();
+            Ask(host ? RoomTexts.LEAVE_HOST_TITLE : RoomTexts.LEAVE_PLAYER_TITLE, RoomTexts.LeaveText(host, fees), "OK", () =>
             {
                 if (host)
                     link.CloseRoom();
@@ -470,7 +503,7 @@ namespace WolfArena.UI
 
         // ---------------------------------------------------------------- small builders
 
-        static Label Dim(string text, int size = 15) => UiKit.Label(text, size, UiKit.TEXT_DIM, "semi");
+        static Label Dim(string text, int size = 17) => UiKit.Label(text, size, UiKit.TEXT_DIM, "semi");
 
         static UiBox HBox(int sep = 10)
         {

@@ -139,7 +139,7 @@ namespace WolfArena.Save.Tests
                     foreach (string written in Writes(c))
                     {
                         GameState gs = RoundTripSettings(written);
-                        GuardDictTests.AssertTyped(gs.Settings, loaded["value"], loaded["types"], written + ": what Godot held when it wrote it");
+                        GuardDictTests.AssertTyped(SettingsV13.AsV12(gs.Settings, written, new UTF8Encoding(false).GetString(GoldenBytes(written))), loaded["value"], loaded["types"], written + ": what Godot held when it wrote it");
                         roundTrips++;
                     }
                 }
@@ -174,13 +174,14 @@ namespace WolfArena.Save.Tests
                         continue;
                     // What the game held when it wrote the case's save: its phone loaded (as SettingsTests and
                     // ProfileTests check against what Godot held), then saved (which stamps "created" on a first
-                    // save; a read-only profile is not written and holds what it read).
+                    // save; a read-only profile is not written and holds what it read). Of more than Godot's 50 blocks
+                    // (out_of_range) Godot's text holds the first 50.
                     CarryOver.ResetForTests();
                     GameState first = ProfileTests.Loaded(SettingsTests.Phone(c), ProfileTests.TestGuard(null), null);
                     first.SaveProfile();
                     foreach (string written in writes)
                     {
-                        GDict held = first.Profile.Duplicate(true);
+                        GDict held = ProfileTests.AsGodotKeepsIt(first.Profile.Duplicate(true));
                         byte[] text = GoldenBytes(written);
                         if (NameCutAfterASpace.TryGetValue(written, out string stripped))
                         {
@@ -244,7 +245,7 @@ namespace WolfArena.Save.Tests
             gs.LoadAll();
             Assert.That(gs.SettingsReadOnly, Is.False, written + ": this version: writable");
             gs.PersistSettings();
-            Assert.That(files.Files[SettingsPath], Is.EqualTo(text), written + ": written back byte for byte");
+            Assert.That(SettingsV13.AsV12(files.Files[SettingsPath], written), Is.EqualTo(text), written + ": written back byte for byte");
             Assert.That(files.Files[SettingsPath + ".bak"], Is.EqualTo(text), written + ": the file read is the .bak");
             Assert.That(files.Files.Keys, Is.EquivalentTo(new[] { SettingsPath, SettingsPath + ".bak" }), written + ": nothing else");
             Assert.That(gs.Unreadable, Is.Empty, written);

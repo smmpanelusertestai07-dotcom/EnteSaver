@@ -125,7 +125,8 @@ namespace WolfArena.App.Tests
             Assert.That(Platform.HasFeatureOf("template_release", Phone(Architecture.Arm64, BuildInfo.ReleasePackage)), Is.True);
             Assert.That(Platform.HasFeatureOf("template_release", Phone(Architecture.Arm64, BuildInfo.ReleasePackage + ".unity")),
                 Is.False, "only the real game's package is a release");
-            Assert.That(Platform.HasFeatureOf("template_release", Phone(Architecture.Arm64, "com.lonewolf.ARENA")), Is.False);
+            Assert.That(Platform.HasFeatureOf("template_release", Phone(Architecture.Arm64,
+                BuildInfo.ReleasePackage.ToUpperInvariant())), Is.False, "and that to the letter");
             var editorRelease = LinuxEditor();
             editorRelease.PackageId = BuildInfo.ReleasePackage;
             Assert.That(Platform.HasFeatureOf("template_release", editorRelease), Is.False, "the Editor is never a release");

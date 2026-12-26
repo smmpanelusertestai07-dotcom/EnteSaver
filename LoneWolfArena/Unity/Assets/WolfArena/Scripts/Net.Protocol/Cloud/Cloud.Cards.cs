@@ -24,6 +24,8 @@
 //   missing, a career that is no dictionary), this reads it with Get and goes on with the empty value.
 // - int(Time.get_unix_time_from_system()) is GV.Int of the IClock's UnixTime; int(x) and %d of a float truncate
 //   (GV.Int); Godot's int arithmetic wraps (unchecked here).
+// - UNITY ONLY (Tools/ported_from/gap_social.txt A FRIEND BY THE WHOLE ID): AskCard and CardAsked, one player's card asked for
+//   by the whole ID. Godot finds only the players it sees online and the MAX_DIRECTORY newest cards.
 // - PER FRAME: _process asks card_key(my_card()) != _card_sig every frame, which builds the card each time.
 //   CardChanged() answers the same without building it: nothing is allocated (for the frame in Cloud.Connection.cs).
 using System;
@@ -36,6 +38,22 @@ using WolfArena.Save;
 
 namespace WolfArena.Net.Protocol
 {
+    /// One player's card asked for by the whole ID (Cloud.AskCard), and what came of it.
+    sealed class CardAsk
+    {
+        /// How long the answer may take once the relay took the ask: it hands over the card it keeps right behind its SUBACK.
+        internal const long ANSWER_MS = 1000;
+        /// How often the relay is asked before nobody has the ID: what it hands one phone at once has an end, and every player's
+        /// card (StartDirectory) may have used that up a moment before.
+        internal const int TIMES = 2;
+
+        internal string Id = "";         // the player asked for ("" nobody)
+        internal string State = "";      // "asking", "here", "none"; "" nobody asked for
+        internal int Times;              // how often the relay was asked for them on this link
+        internal long Pid = -1;          // the SUBSCRIBE the relay has not taken yet: its packet id (-1 none)
+        internal long TakenMs;           // when it took it (the tick clock)
+    }
+
     public sealed partial class Cloud
     {
         // ---------------------------------------------------------------- player cards (ALL PLAYERS) (cloud.gd 2880-3217)
@@ -242,12 +260,112 @@ namespace WolfArena.Net.Protocol
         {
             if (payload.Length == 0)
             {
-                if (Directory.Erase(Slice(topic, 3)))
+                string gone = Slice(topic, 3);
+                if (gone == cardAsk.Id && cardAsk.State == "here")
+                    cardAsk.State = "none";
+                if (Directory.Erase(gone))
                     DirectoryChanged?.Invoke();
+                return;
+            }
+            if (cardAsk.State == "asking" && Slice(topic, 3) == cardAsk.Id)
+            {
+                CheckCard(payload);
+                if (Directory.Has(cardAsk.Id))
+                    AskOver("here");
                 return;
             }
             if (!DirWants.IsEmpty() && DirQueue.Count < MAX_DIRECTORY * 2)
                 DirQueue.Add(payload);
+        }
+
+        // ---------------------------------------------------------------- [Unity only] one player's card, by the whole ID
+
+        readonly CardAsk cardAsk = new CardAsk();
+
+        /// Asks the relay for the card of the player `id` alone, whether this phone sees them or not, and keeps it in the
+        /// directory while they are the one asked for ("": nobody any more). DirectoryChanged says when CardAsked changes. The
+        /// relay keeps no card of a player who was not online for RELAY_KEEP_DAYS.
+        public void AskCard(string id)
+        {
+            if (!IsIdText(id) || id == MyId)
+                id = "";
+            if (id == cardAsk.Id && cardAsk.State != "none")
+                return;                          // (on its way, or here)
+            if (cardAsk.State == "asking")
+                StopAsking();
+            cardAsk.Id = id;
+            cardAsk.State = id == "" ? "" : Directory.Has(id) ? "here" : "asking";
+            cardAsk.Times = 0;
+            cardAsk.Pid = -1;
+            cardAsk.TakenMs = clock.TicksMs;
+            if (cardAsk.State == "asking" && Connected)
+                AskRelay();                      // (else as soon as there is a link: _on_connack)
+        }
+
+        /// What came of asking for the card of `id`: "asking", "here" (in the directory), "none" (the relay has none), or "" when
+        /// it is not the one asked for.
+        public string CardAsked(string id) => !string.IsNullOrEmpty(id) && id == cardAsk.Id ? cardAsk.State : "";
+
+        string AskTopic() => ROOT + "/p/" + cardAsk.Id;
+
+        void AskRelay()
+        {
+            StopAsking();                        // (what this phone listens to already brings nothing again)
+            cardAsk.Times++;
+            Subscribe(AskTopic());
+            cardAsk.Pid = Pid;
+        }
+
+        void StopAsking()
+        {
+            string topic = AskTopic();
+            if (Connected && Subs.Has(topic))
+                Unsubscribe(topic);
+        }
+
+        void AskOver(string state)
+        {
+            StopAsking();
+            cardAsk.State = state;
+            cardAsk.Pid = -1;
+            DirectoryChanged?.Invoke();
+        }
+
+        /// A new link (_on_connack): what was asked for is asked for again.
+        internal void AskLinked()
+        {
+            if (cardAsk.State != "asking")
+                return;
+            cardAsk.Times = 0;
+            AskRelay();
+        }
+
+        /// The relay took a SUBSCRIBE (its SUBACK's packet id): from here on its answer counts.
+        internal void OnSuback(int pid)
+        {
+            if (cardAsk.Pid < 0 || pid != cardAsk.Pid)
+                return;
+            cardAsk.Pid = -1;
+            cardAsk.TakenMs = clock.TicksMs;
+        }
+
+        /// Every frame while connected.
+        internal void TickAsk(long now)
+        {
+            if (cardAsk.State != "asking" || cardAsk.Pid >= 0 || now - cardAsk.TakenMs < CardAsk.ANSWER_MS)
+                return;
+            if (cardAsk.Times < CardAsk.TIMES)
+                AskRelay();
+            else
+                AskOver("none");
+        }
+
+        /// DELETE MY DATA (forget_me): nobody is asked for any more.
+        void ForgetAsk()
+        {
+            cardAsk.Id = "";
+            cardAsk.State = "";
+            cardAsk.Pid = -1;
         }
 
         /// A card off the relay (any player can publish one): checked field by field, its signature verified
@@ -255,7 +373,8 @@ namespace WolfArena.Net.Protocol
         /// then listed with every shown value cleaned. A card over MAX_MESSAGE bytes, wrong types, an
         /// over-long field, a "|" inside a v2 field (it would blur where the signed fields part) or a level
         /// that is not a whole number from 0 up reject the whole card; an avatar or banner this build does
-        /// not have shows as the default one (a newer build may have more), the level is kept to
+        /// not have shows as the default one (a newer build may have more; a newer build's look keeps its id:
+        /// GameState.KeepAvatar, SaveTables.BundleInfoId), the level is kept to
         /// 1..CARD_LEVEL_MAX and the signature goes through Game.clean_text (SIGNATURE_MAX).
         internal void CheckCard(byte[] payload)
         {
@@ -327,7 +446,7 @@ namespace WolfArena.Net.Protocol
             {
                 { "name", clean != "" ? clean : "PLAYER" }, { "bundle", SaveTables.BundleInfoId(bundle) }, { "pk", pk }, { "ts", ts },
                 { "v", v3 ? 3L : (v2 ? 2L : 1L) }, { "career", career },
-                { "avatar", game.AvatarIds().Contains(avatar) ? avatar : GV.Str(GameState.DEFAULT_PROFILE["avatar"]) },
+                { "avatar", GameState.KeepAvatar(avatar) },
                 { "banner", GameState.BANNERS.Contains(banner) ? banner : GV.Str(GameState.DEFAULT_PROFILE["banner"]) },
                 { "level", v2 ? GMath.Clampi(level, 1, CARD_LEVEL_MAX) : 0L },
                 { "signature", v2 ? game.CleanText(signature, GameState.SIGNATURE_MAX) : "" },
@@ -338,6 +457,8 @@ namespace WolfArena.Net.Protocol
                 long oldestTs = 0;
                 foreach (KeyValuePair<string, object> e in Directory)
                 {
+                    if (e.Key == cardAsk.Id)
+                        continue;                // [Unity only] (the player searched for stays)
                     long t = IntOrZero((e.Value as GDict)?.Get("ts"));
                     if (oldest == "" || t < oldestTs)
                     {
@@ -347,6 +468,8 @@ namespace WolfArena.Net.Protocol
                 }
                 Directory.Erase(oldest);
             }
+            if (game.IsFriend(id))
+                NetChat.CacheKey(id, pk);           // [Unity only] (their chat needs it while they are offline: FriendKey)
             if (clean != "" && game.IsFriend(id) && (game.Profile.Get("friends") as GDict)?.Get(id) is GDict friend
                 && GV.Str(friend.Get("name", "")) != clean)
                 game.AddFriend(id, clean);          // a friend's new name
@@ -415,7 +538,7 @@ namespace WolfArena.Net.Protocol
         /// FRIEND REQUESTS (setting friend_requests): off, a request (straight or waiting on the relay) is
         /// ignored: not listed, not answered, its waiting copy deleted. A friend's own request still gets
         /// its yes again; the requests already listed stay to be answered. [C#: false without a GameState.]
-        public bool RequestsAllowed() => game != null && (!game.Settings.TryGetValue("friend_requests", out object v) || GV.Truthy(v));
+        public bool RequestsAllowed() => game != null && !turnsAway && (!game.Settings.TryGetValue("friend_requests", out object v) || GV.Truthy(v));
 
         // ---------------------------------------------------------------- [C#] per frame
 

@@ -129,9 +129,6 @@ namespace WolfArena.Game
         static readonly Color PracticeGold = new Color(1f, 0.82f, 0.22f);
         const string PracticeLine = "TARGET DUMMY: IT NEVER GOES DOWN";
 
-        // _update_zone's ZONE SHRINKING line where stage 2 is announced: Color(0.5, 0.75, 1.0), 1.6 s, size 64.
-        static readonly Color ZoneBlue = new Color(0.5f, 0.75f, 1f);
-
         static readonly IReadOnlyDictionary<string, int> NoCooldowns = new ReadOnlyDictionary<string, int>(new Dictionary<string, int>());
 
         // Physics.RaycastNonAlloc's results (dummy_spot runs on the main thread, once a fight)
@@ -163,7 +160,6 @@ namespace WolfArena.Game
         bool barriersWanted;            // set_barriers' last state: the movement's world takes it at the next tick's start
         ArenaSetup setup;               // the match's set-up (the graphics, the sound, the minimap), the online match's too
         readonly double[] outside = new double[TeamRules.MAX_FIGHTERS];     // _outside: their seconds outside the zone, in fighters' order
-        long warnedSeconds;             // the seconds ZoneWarning's text names
 
         public IMapBuilder Map { get; private set; }
 
@@ -211,6 +207,12 @@ namespace WolfArena.Game
         public bool Practice { get; private set; }
 
         /// <summary>
+        /// A warm-up (new in Unity: the QUICK MATCH search goes on behind it, Game/Online/SearchBehind.cs): the match against
+        /// the bot as ever, but it counts for nothing (no match played, no record, no XP) and its bot is NORMAL at the most.
+        /// </summary>
+        public bool WarmUp { get; private set; }
+
+        /// <summary>
         /// online: a 1 vs 1 against another phone over Game.session (Arena.Net.cs: Session, PLAY WITHOUT INTERNET's; the
         /// online match on the match server is the unet and netarena lanes').
         /// </summary>
@@ -231,10 +233,13 @@ namespace WolfArena.Game
         /// <summary>pick_note: the prep's line under PREPARE (who picks the gun, or which it is).</summary>
         public string PickNote { get; private set; } = "";
 
-        /// <summary>zone_center (Godot space), zone_radius, zone_start_radius, zone_state and zone_warning.</summary>
+        /// <summary>
+        /// zone_center (Godot space), zone_radius, zone_start_radius, zone_state and zone_warning. (The start radius can be
+        /// set between rounds: a zone of its own size, as the tests want one.)
+        /// </summary>
         public GVec3 ZoneCenterGodot { get; private set; }
         public double ZoneRadius { get; private set; } = 999.0;
-        public double ZoneStartRadius { get; private set; } = 30.0;
+        public double ZoneStartRadius { get; set; } = 30.0;
         public string ZoneState { get; private set; } = "stationary";
         public string ZoneWarning { get; private set; } = "";
 
@@ -242,7 +247,10 @@ namespace WolfArena.Game
         /// </summary>
         public GVec3 ZoneFinal { get; private set; }
 
-        /// <summary>_zone_mesh: the safe zone's wall (_build_zone: the world lane's ZoneWall), shown in a counted fight.
+        /// <summary>The same for the HUD's small map (Unity space); null outside a counted fight.</summary>
+        public Vector3? ZoneGoal => Phase == ArenaPhase.Fight && !Practice ? GodotSpace.ToUnity(ZoneFinal) : (Vector3?)null;
+
+        /// <summary>_zone_mesh: the flood round the safe zone (_build_zone: the world lane's ZoneWall), shown in a counted fight.
         /// </summary>
         public ZoneWall ZoneWall { get; private set; }
 
@@ -270,10 +278,11 @@ namespace WolfArena.Game
         /// An arena under `parent` on `map` (built here, and freed with the arena when it is IDisposable: the world lane's
         /// MapBuilder), the fighters moving through the map's boxes as data (WorldFor), its player seen through `camera`,
         /// bound to `hud` when there is one (arena.gd _ready); `practice`: against the target dummy, else the counted match
-        /// against the bot (see the other Create).
+        /// against the bot, or the uncounted one (`warmUp`: see WarmUp and the other Create).
         /// </summary>
         public static Arena Create(Transform parent, IMapBuilder map, Camera camera, IHud hud = null,
-            bool practice = true) => Create(parent, map, WorldFor(map), camera, hud, practice);
+            bool practice = true, bool warmUp = false, bool lesson = false) =>
+            Create(parent, map, WorldFor(map), camera, hud, practice, warmUp, lesson);
 
         /// <summary>
         /// An arena under `parent` on `map` (built here, and freed with the arena when it is IDisposable) whose boxes as
@@ -287,7 +296,7 @@ namespace WolfArena.Game
         /// practice until then.
         /// </summary>
         public static Arena Create(Transform parent, IMapBuilder map, MotionWorld world, Camera camera, IHud hud = null,
-            bool practice = true)
+            bool practice = true, bool warmUp = false, bool lesson = false)
         {
             if (map == null)
                 throw new ArgumentNullException(nameof(map));
@@ -295,9 +304,10 @@ namespace WolfArena.Game
                 throw new ArgumentNullException(nameof(world));
             if (camera == null)
                 throw new ArgumentNullException(nameof(camera));
-            bool mapWorld = map is MapBuilder;
-            if (mapWorld && world.Count < MapColliders.COUNT)
-                throw new ArgumentException("WolfArena: the world lane's map moves through its MapWorld (Arena.WorldFor)", nameof(world));
+            MapData data = GameMaps.DataOf(map);
+            bool mapWorld = data != null;
+            if (mapWorld && world.Map != data.Id)
+                throw new ArgumentException("WolfArena: " + data.Name + " moves through its own MapWorld (Arena.WorldFor)", nameof(world));
             var go = new GameObject("Arena");
             go.transform.SetParent(parent, false);
             var arena = go.AddComponent<Arena>();
@@ -308,8 +318,10 @@ namespace WolfArena.Game
             arena.worldBarriers = mapWorld;
             map.Build(go.transform);
             arena.ZoneCenterGodot = GodotSpace.ToGodot(map.ZoneCenter);
-            arena.ZoneStartRadius = ZoneStartFor(map.MapRect, map.ZoneStartRadius, arena.Online);
+            arena.ZoneStartRadius = ZoneStartFor(map.MapRect, map.ZoneStartRadius, arena.Online, data?.FarthestFloor ?? 0.0);
             arena.Practice = practice && !arena.Online;
+            arena.WarmUp = warmUp && !practice && !arena.Online;
+            arena.Lesson = lesson && !practice && !warmUp && !arena.Online;     // (Arena.Lesson.cs)
             arena.Mode = arena.Online ? "lonewolf" : "training";
             arena.ModeName = GameState.RECORD_MODES[arena.Mode];        // Game.mode_name(mode)
             if (game != null)
@@ -317,7 +329,7 @@ namespace WolfArena.Game
             arena.Rules = RoomRules.Active(arena.Online, game?.RoomRules);
             if (arena.NetLoading())
                 return arena;               // the session ended during the load: back to the lobby (the map alone here)
-            arena.ZoneWall = ZoneWall.Build(go.transform);              // _build_zone()
+            arena.ZoneWall = ZoneWall.Build(go.transform, map, arena);  // _build_zone(): the flood
             arena.Combat = new FighterMatchCombat();                    // (what the round's end reads of the fighters)
             arena.SpawnFighters(camera);
             if (hud != null)
@@ -329,7 +341,7 @@ namespace WolfArena.Game
             arena.BakeNavigation();
             // apply_graphics(), now and on Game.settings_changed; Audio.stop_music(), Audio.play_ambience(...);
             // _render_minimap.call_deferred()
-            arena.setup = new ArenaSetup(arena, map, arena.OnApplyGraphics, arena.OnGraphicsLevel);
+            arena.setup = new ArenaSetup(arena, map, arena.OnApplyGraphics, arena.OnGraphicsLevel, () => arena.Hud);
             arena.setup.Begin();
             WarmUpEffects?.Invoke(arena);                           // Effects.warm_up(self)
             if (arena.NetReady())
@@ -349,8 +361,8 @@ namespace WolfArena.Game
         };
 
         /// <summary>
-        /// The boxes `map` moves its fighters through as data: the world lane's MapBuilder's are its collider table
-        /// (MapWorld: MapColliders, the barriers off as Godot builds them), the greybox's its own shell.
+        /// The boxes `map` moves its fighters through as data: a map of the game's are its collider table (MapWorld:
+        /// MapData.Boxes, the barriers off as Godot builds them), the greybox's its own shell.
         /// </summary>
         public static MotionWorld WorldFor(IMapBuilder map)
         {
@@ -358,8 +370,8 @@ namespace WolfArena.Game
             {
                 case null:
                     throw new ArgumentNullException(nameof(map));
-                case MapBuilder _:
-                    return MapWorld.Build();
+                case IGameMap game:
+                    return MapWorld.Build(game.Data);
                 case GreyboxMap _:
                     return GreyboxMap.NewMotionWorld();
                 default:
@@ -370,6 +382,8 @@ namespace WolfArena.Game
 
         void OnDestroy()
         {
+            ForgetEmotes();
+            keptPick.Write();                   // (the match left before its round was over)
             // _exit_tree: the ambience off; then the map goes with the arena (Godot frees it with its node tree; Unity
             // keeps its meshes, materials, look and navigation until MapBuilder.Dispose), and with it the minimap
             setup?.Leave();
@@ -396,8 +410,9 @@ namespace WolfArena.Game
         // OnFighterDied).
         void SpawnFighters(Camera camera)
         {
+            tryGun = TakeTryGun();
             if (TeamSpawnFighters(camera)) return;      // DUO / SQUAD (Arena.CreateTeam): Arena.Team.cs
-            string pick = LastPick();
+            string pick = tryGun.Length != 0 ? tryGun : LastPick();
             if (!Weapons.DEFS.ContainsKey(pick))
                 pick = Weapons.DEFAULT_PICK;
             Player = Player.Create(transform, camera, World);
@@ -407,13 +422,14 @@ namespace WolfArena.Game
             Player.HoldFire = true;
             // (the draws in Godot's order: the name, then BundleBody.pick_bot_bundle's outfit)
             string botName = "BOT " + BOT_NAMES[(int)(Rng.Randi() % (uint)BOT_NAMES.Count)];
-            string botBundle = CharacterBundles.PickBotBundle(Rng, (int)Player.Setting("graphics", 1.0));
+            string botBundle = CharacterBundles.PickBotBundle(Rng, (int)Player.Setting("graphics", 1.0), Array.Empty<string>(),
+                new[] { Player.ProfileBundle() });      // (never the player's own look)
             Bot = Online ? RemoteFighter.Create(transform, World, NetOpponentBundle(), CharacterModel.GunModel(pick))
                 : Bot.Create(transform, World, botBundle, CharacterModel.GunModel(pick));
             Bot.DisplayName = botName;
             Bot.ResetForRound(Map.SpawnB, Map.SpawnBYaw);
             Bot.SetLoadout(pick);
-            Bot.Configure(GV.Int(Setting("difficulty")), Player);      // bot.configure(Game.settings.difficulty, player)
+            Bot.Configure(BotLevel(), Player, FirstBot());     // bot.configure(Game.settings.difficulty, player)
             Bot.HoldFire = true;
             Bot.Frozen = true;
             if (Practice)
@@ -430,6 +446,28 @@ namespace WolfArena.Game
             Player.Footstep += OnFootstep;
             Bot.Footstep += OnFootstep;
             NetSpawned();                       // online: the guest's ends, the opponent; _rules_to_fighters
+        }
+
+        // int(Game.settings.difficulty): the bot's level, 0 EASY, 1 NORMAL, 2 HARD (a warm-up's: SearchBehind.BotLevel); a
+        // new player's is EASY until his first match won (GameState.BotLevel: Core.Rules' BotLadder)
+        long BotLevel()
+        {
+            if (Lesson)
+                return 0L;                  // (the led round's page says 1 EASY BOT, also to who plays it again with HARD ones set)
+            long level = Services.TryGet<GameState>(out var game) ? game.BotLevel() : GV.Int(Setting("difficulty"));
+            return WarmUp ? WolfArena.Game.Online.SearchBehind.BotLevel(level) : level;
+        }
+
+        // The bot across from a new player is the first bot (BotRules.FIRST) until he has won three rounds against bots, and so is
+        // the led round's, whoever plays it. Asked when a match begins and before each of its rounds.
+        bool FirstBot() => Lesson || !Online && Services.TryGet<GameState>(out var game) && game.FirstBot();
+
+        // A round against bots is over: won by the player's side it counts for his first steps (a warm-up's too; not the
+        // dummy's, nor a match that is void).
+        void CountBotRound(bool won)
+        {
+            if (won && !Practice && !Online && !invalid && Services.TryGet<GameState>(out var game))
+                game.CountBotRound();
         }
 
         // died(victim, killer, headshot) -> _on_fighter_died: the fighters are the round flow's IFighterViews (a null
@@ -459,11 +497,11 @@ namespace WolfArena.Game
         }
 
         /// <summary>
-        /// RoundRules.zone_start_for(map_rect, fallback, online): offline, 0.58 x the diagonal of the map's rect (outside
-        /// the walls); online, or for a map without a rect, the map's own (the foundation lane's RoundRules).
+        /// RoundRules.zone_start_for(map_rect, fallback, online): offline, just beyond the hall's `farthest` floor (0: not
+        /// known); online, or for a map without a rect, the map's own (the foundation lane's RoundRules).
         /// </summary>
-        public static double ZoneStartFor(Rect mapRect, double fallback, bool online) =>
-            RoundRules.ZoneStartFor(new GRect2(mapRect.x, mapRect.y, mapRect.width, mapRect.height), fallback, online);
+        public static double ZoneStartFor(Rect mapRect, double fallback, bool online, double farthest = 0.0) =>
+            RoundRules.ZoneStartFor(new GRect2(mapRect.x, mapRect.y, mapRect.width, mapRect.height), fallback, online, farthest);
 
         // _reset_zone: the zone as a round starts, over the whole hall and still, its wall placed on it. The prep resets it
         // too, so the strip and the map never show the round before's closing zone; the fight's start then draws the spot
@@ -478,7 +516,7 @@ namespace WolfArena.Game
             UpdateZoneMesh();
         }
 
-        // _update_zone_mesh: the wall scaled to the zone's radius across, standing 6 m over its centre (ZoneWall.LIFT).
+        // _update_zone_mesh: the water outside the zone's circle, from the next picture on.
         void UpdateZoneMesh()
         {
             ZoneWall.Place(transform.TransformPoint(GodotSpace.ToUnity(ZoneCenterGodot)), (float)ZoneRadius);
@@ -494,6 +532,7 @@ namespace WolfArena.Game
         void StartPrep()
         {
             if (TeamStartPrep()) return;                // DUO / SQUAD: Arena.Team.cs
+            if (LessonStarts()) return;                 // the led first round: Arena.Lesson.cs
             EliminatedBy = new GDict();
             downCause.Clear();
             NetPrep();                          // the round's deaths and items used, the room's rules (_apply_room_rules)
@@ -509,11 +548,14 @@ namespace WolfArena.Game
             PickNote = "";
             botPickT = -1.0;
             repickOpen = false;                 // (a new prep: no panel of the dummy's CHANGE GUN is up)
-            string forced = pickRound && !Practice ? ForcedPick() : "";
+            string forced = pickRound && !Practice ? ForcedPick() : tryGun;
+            tryGun = "";                        // (once: the training's next prep starts with the panel)
             if (forced != "" && Weapons.DEFS.ContainsKey(forced))
             {
                 ApplyPick(forced);
                 PickNote = "WEAPON: " + Weapons.DEFS[forced].Name;
+                if (Practice)
+                    PickIsOver();               // (nothing to wait for: the gate opens as after a pick)
             }
             else if (pickRound)
             {
@@ -540,8 +582,8 @@ namespace WolfArena.Game
             {
                 PickNote = "WEAPON: " + Player.Gun().Def.Name;
             }
-            if (RoundIndex == 1 && ProfileMatches() < 1 && Hud != null)       // (the profile's first match only)
-                Hud.TipsTime = 9f;
+            if (Hud != null && HudTips.Due(RoundIndex, ProfileMatches()))       // (the profile's first two matches)
+                Hud.TipsTime = HudTips.SECONDS;
             Mark("prep started");
         }
 
@@ -568,8 +610,14 @@ namespace WolfArena.Game
         /// </summary>
         public void Tick(double delta)
         {
+            if (standsStill)
+                return;                                 // (StandStill: Arena.Round.cs)
+            sounds.Tick(delta);
+            if (Player != null)
+                EmotesTick(delta);                      // (Arena.Emotes.cs)
             CheckBeforeTheMatch();
             if (TeamTick(delta)) return;                // DUO / SQUAD: Arena.Team.cs
+            if (LessonTick(delta)) return;              // the led first round: Arena.Lesson.cs
             if (worldBarriers && MapWorld.BarriersOn(World) != barriersWanted)
                 MapWorld.SetBarriers(World, barriersWanted);
             NetPhysics(delta);                  // the room's rules; online the player's state (or "back") goes out
@@ -582,7 +630,10 @@ namespace WolfArena.Game
                     {
                         botPickT -= delta;
                         if (botPickT <= 0.0)
+                        {
                             ApplyPick(BotChoice());
+                            PickIsOver();
+                        }
                     }
                     PrepLeft -= delta;
                     int n = (int)Math.Ceiling(PrepLeft);
@@ -648,12 +699,13 @@ namespace WolfArena.Game
                 w.Reserve = w.Def.Reserve;
         }
 
-        // _update_zone: the zone of a counted fight, each tick. Through stage 1 it holds over the whole hall (where stage 2
-        // is announced, a warning counts down its last 10 s: never in the 1 vs 1, quiet_stage_change()); from the first
-        // tick of stage 2 it shrinks (once: the ZONE SHRINKING line and a beep where announced), its centre and radius
-        // zone_at(elapsed), closed once stage 2 has run out, the wall placed on it. A custom room without the zone has
-        // neither warning nor closing. Then every fighter the zone hurts (zone_hurts: the living) counts its time outside
-        // and takes the zone's damage for it (ZoneDps a second, take_damage's "zone": no armour, the fractions kept).
+        // _update_zone: the zone of a counted fight, each tick. Through stage 1 it holds over the whole hall (a warning
+        // counts down its last 10 s, in the 1 vs 1, quiet_stage_change(), its last 5); from the first tick of stage 2 it
+        // shrinks (once: the horn, while the warning says WATER RISING), its
+        // centre and radius zone_at(elapsed), closed once stage 2 has run out, the water placed round it. A custom room
+        // without the zone has neither warning nor closing. Then every fighter the zone hurts (zone_hurts: the living)
+        // counts its time outside and takes the zone's damage for it (ZoneDps a second, take_damage's "zone": no armour,
+        // the fractions kept), and stands in the flood: no med kit there.
         void UpdateZone(double delta)
         {
             if (!Rules.Zone())
@@ -662,30 +714,14 @@ namespace WolfArena.Game
                 return;
             }
             bool quiet = QuietStageChange();
-            double toStart = RoundRules.STAGE1_S - Elapsed;
-            if (toStart > 0.0 && toStart < 10.0 && !quiet)
-            {
-                long n = GMath.Ceili(toStart);
-                if (n != warnedSeconds || ZoneWarning.Length == 0)
-                {
-                    warnedSeconds = n;           // (a new text only when its number changes: no string a tick)
-                    ZoneWarning = ZoneWarningAt(Elapsed, false);
-                }
-            }
-            else
-            {
-                ZoneWarning = "";
-            }
+            ZoneWarning = ZoneWarningAt(Elapsed, quiet);
+            sounds.Flood(ZoneWarning.Length != 0, RoundRules.STAGE1_S - Elapsed);
             if (Elapsed >= RoundRules.STAGE1_S)
             {
                 if (ZoneState == "stationary")
                 {
                     ZoneState = "shrinking";
-                    if (!quiet)
-                    {
-                        Hud?.ShowCenter("ZONE SHRINKING", 1.6f, ZoneBlue, 64);
-                        Play("countdown_beep", -6.0, 0.7);
-                    }
+                    Play(WaterSounds.HORN, WaterSounds.HORN_DB);
                 }
                 (GVec3 center, double radius) = ZoneAt(Elapsed);
                 ZoneCenterGodot = center;
@@ -697,24 +733,24 @@ namespace WolfArena.Game
             for (int i = 0; i < Fighters.Count; i++)
             {
                 IFighterView f = Fighters[i];
-                if (ZoneHurts(f) && !InZone(transform.InverseTransformPoint(f.Position)))
+                var fighter = f as FighterBase;
+                bool wet = ZoneHurts(f) && !InZone(transform.InverseTransformPoint(f.Position));
+                if (fighter != null)
+                    fighter.InFlood = wet;
+                if (wet)
                 {
                     outside[i] += delta;
-                    if (f is FighterBase fighter)
-                        fighter.TakeDamage(ZoneDps(outside[i]) * delta, "zone", null, f.Position, "zone");
+                    fighter?.TakeDamage(ZoneDps(outside[i]) * delta, "zone", null, f.Position, "zone");
                 }
             }
         }
 
         /// <summary>
-        /// _update_zone's warning `elapsed` s into the fight: "SAFE ZONE SHRINKS IN n s" through the last 10 s of stage 1
-        /// where stage 2 is announced (n the whole seconds left, rounded up), "" otherwise and wherever it comes quietly.
+        /// _update_zone's warning `elapsed` s into the fight (ArenaRules.ZoneWarning: no string made in a tick): "FLOOD IN
+        /// n s" through the last 10 s of stage 1 where stage 2 is announced (n the whole seconds left, rounded up); where it
+        /// comes `quiet`ly, the 1 vs 1, its last 5 s, then WATER RISING for 2 s; "" otherwise.
         /// </summary>
-        public static string ZoneWarningAt(double elapsed, bool quiet)
-        {
-            double toStart = RoundRules.STAGE1_S - elapsed;
-            return toStart > 0.0 && toStart < 10.0 && !quiet ? GStr.Format("SAFE ZONE SHRINKS IN %ds", GMath.Ceili(toStart)) : "";
-        }
+        public static string ZoneWarningAt(double elapsed, bool quiet) => ArenaRules.ZoneWarning(elapsed, quiet);
 
         /// <summary>
         /// The zone's damage a second to a fighter `outside` s outside it this round (_update_zone): 5 HP for the first
@@ -767,22 +803,32 @@ namespace WolfArena.Game
         /// drawn with the arena's _rng (Rng), a new one every round (online every phone draws the same from the room's key
         /// and the round: the online lanes').
         /// </summary>
-        public GVec3 ZoneFinalFor(int r) =>
-            Online ? NetZoneFinalFor(r) : ZoneFinalFor(Rng.Randi(), Map.Obstacles, GodotSpace.ToGodot(Map.ZoneCenter));
+        public GVec3 ZoneFinalFor(int r) => Online ? NetZoneFinalFor(r)
+            : ZoneFinalFor(Rng.Randi(), HallX, HallZ, Map.Obstacles, GodotSpace.ToGodot(Map.ZoneCenter));
+
+        // the hall's half length and half width (map.HX, map.HZ), inside which the last circle stays: the map's own; the
+        // first arena's for a map of no number (the greybox has its shell)
+        double HallX => GameMaps.DataOf(Map)?.HX ?? MapBuilder.HX;
+        double HallZ => GameMaps.DataOf(Map)?.HZ ?? MapBuilder.HZ;
 
         /// <summary>
         /// zone_final_for's draw from the seed `seed` (what _rng.randi() gave): a RandomNumberGenerator seeded with it draws
-        /// up to ZONE_FINAL_TRIES spots of the hall's floor (x, then z) with the last circle inside the walls (MapBuilder.HX
-        /// / HZ less ZONE_EDGE and a metre) and takes the first off the cover (no obstacle grown by 1 m holds it), else the
+        /// up to ZONE_FINAL_TRIES spots of the hall's floor (x, then z) with the last circle inside the walls (the hall's half
+        /// length and half width, `hx` and `hz`: the first arena's MapBuilder.HX / HZ without them; less ZONE_EDGE and a
+        /// metre) and takes the first off the cover (no obstacle grown by 1 m holds it), else the
         /// map's centre `zoneCenter` at y 0. (The start circle, from the map's centre, always holds the final one, and the
         /// circles of stage 2 are nested: the centre moves at most 18.9 m in stage 2, less than the 46.5 m the radius
         /// shrinks.) `obstacles` are Godot X / Z footprints (IMapBuilder.Obstacles); Godot's float32 throughout.
         /// </summary>
-        public static GVec3 ZoneFinalFor(uint seed, IReadOnlyList<Rect> obstacles, GVec3 zoneCenter)
+        public static GVec3 ZoneFinalFor(uint seed, IReadOnlyList<Rect> obstacles, GVec3 zoneCenter) =>
+            ZoneFinalFor(seed, MapBuilder.HX, MapBuilder.HZ, obstacles, zoneCenter);
+
+        /// <summary>ZoneFinalFor in a hall of half length `hx` and half width `hz`.</summary>
+        public static GVec3 ZoneFinalFor(uint seed, double hx, double hz, IReadOnlyList<Rect> obstacles, GVec3 zoneCenter)
         {
             var rng = new Pcg32(seed);
-            double mx = MapBuilder.HX - ZONE_EDGE - 1.0;
-            double mz = MapBuilder.HZ - ZONE_EDGE - 1.0;
+            double mx = hx - ZONE_EDGE - 1.0;
+            double mz = hz - ZONE_EDGE - 1.0;
             for (int i = 0; i < ZONE_FINAL_TRIES; i++)
             {
                 float x = (float)rng.RandfRange(-mx, mx);
@@ -819,7 +865,7 @@ namespace WolfArena.Game
         public string RoundSub(int r) => RoundRules.RoundSub(r, LastRound(), ScorePlayer, ScoreBot, RoundsToWin);
 
         // _start_fight: a counted match is counted as round 1's fight starts (Game.count_match(mode), once: never against
-        // the dummy); the barriers down, everyone may move and fire, the clock at round_time(), the zone's wall shown in a
+        // the dummy, never a warm-up); the barriers down, everyone may move and fire, the clock at round_time(), the zone's wall shown in a
         // counted fight (hidden against the dummy), the zone over the hall and the spot it closes on drawn (zone_final:
         // every round, against the dummy too, so the arena's draws stay Godot's), the "match started" mark; then against
         // the dummy, the dummy in sight of the player, the zone off (radius 999) and the centre line; in a counted match,
@@ -830,7 +876,7 @@ namespace WolfArena.Game
         {
             if (TeamStartFight()) return;               // DUO / SQUAD: Arena.Team.cs
             Phase = ArenaPhase.Fight;
-            if (!Practice && RoundIndex == 1 && !Counted)
+            if (!Practice && !WarmUp && RoundIndex == 1 && !Counted)
             {
                 if (Services.TryGet<GameState>(out var game))
                     game.CountMatch(Mode);
@@ -896,15 +942,22 @@ namespace WolfArena.Game
         /// </summary>
         public Vector3 DummySpot()
         {
+            return ClearSpot(GodotSpace.ToGodot(Map.SpawnA), Map.SpawnAYaw, DUMMY_SIDES, DUMMY_DISTS, out Vector3 spot) ? spot
+                : GodotSpace.ToUnity(ClosestNavPoint(ZoneCenterGodot));
+        }
+
+        // dummy_spot's search: the first place on the floor of `from` (Godot space) where a figure can stand and is seen whole
+        // from there, at `sides` degrees from straight ahead of `yaw` and `dists` metres away, in their order.
+        bool ClearSpot(GVec3 from, float yaw, IReadOnlyList<double> sides, IReadOnlyList<double> dists, out Vector3 spot)
+        {
             Physics.SyncTransforms();        // (the map's colliders as they stand now)
-            GVec3 from = GodotSpace.ToGodot(Map.SpawnA);
             GVec3 eye = from + Up((float)FighterMotion.EYE_HEIGHT);
-            GVec3 ahead = TurnY(new GVec3(0f, 0f, -1f), Map.SpawnAYaw);
+            GVec3 ahead = TurnY(new GVec3(0f, 0f, -1f), yaw);
             GVec3 across = TurnY(ahead, (float)(Math.PI * 0.5));
             IReadOnlyList<Collider> skip = Map.BarrierBodies();
-            foreach (double side in DUMMY_SIDES)
+            foreach (double side in sides)
             {
-                foreach (double dist in DUMMY_DISTS)
+                foreach (double dist in dists)
                 {
                     GVec3 want = from + TurnY(ahead, (float)(side * (Math.PI / 180.0))) * (float)dist;
                     GVec3 at = ClosestNavPoint(want);
@@ -916,10 +969,14 @@ namespace WolfArena.Game
                     if (!Ray(at + Up(1.2f), at + Up(-1.8f), skip, out GVec3 feet) || Math.Abs((double)feet.y - from.y) > FLOOR_LEVEL)
                         continue;
                     if (InSight(eye, feet, across, skip))
-                        return GodotSpace.ToUnity(feet);
+                    {
+                        spot = GodotSpace.ToUnity(feet);
+                        return true;
+                    }
                 }
             }
-            return GodotSpace.ToUnity(ClosestNavPoint(ZoneCenterGodot));
+            spot = default;
+            return false;
         }
 
         // dummy_spot's sight check: every point of the figure standing at `feet` seen from `eye` (the first blocked one
@@ -1158,6 +1215,7 @@ namespace WolfArena.Game
         int cooldownsRound = -1, cooldownsPicks = -1;
         static readonly IReadOnlyList<bool> NoStrip = Array.AsReadOnly(new bool[0]);
         readonly List<string> botFree = new List<string>();
+        readonly KeptPick keptPick = new KeptPick();        // this player's own pick, until its file has it (a team match's too)
         double botPickT = -1.0;         // _bot_pick_t: the bot's pick in (s), offline, while it picks this prep's gun
 
         // The pick panel Repick opened is up (hud.panels.pick_open, which the arena cannot ask: IHud has no such member):
@@ -1178,6 +1236,19 @@ namespace WolfArena.Game
             Services.TryGet<GameState>(out var game) && game.Settings.TryGetValue("last_pick", out object v) && v is string id
                 ? id
                 : Weapons.DEFAULT_PICK;
+
+        // The gun the page GUNS wants to try (GameState.TryGun), taken once at the match's start: against the dummy it is in hand
+        // from the first prep on, without the pick panel, and never kept as this player's own pick. "": none, or one that is no gun.
+        string tryGun = "";
+
+        string TakeTryGun()
+        {
+            if (!Services.TryGet<GameState>(out var game))
+                return "";
+            string id = game.TryGun;
+            game.TryGun = "";
+            return Practice && Weapons.GunIds().Contains(id) ? id : "";
+        }
 
         // forced_pick(): a custom room's gun for this pick round without the pick panel (RoomRules.ForcedGun: its fixed gun
         // or one drawn), "" for the panel; offline the draw is the arena's _rng's (online the match's seed: Arena.Net.cs).
@@ -1235,7 +1306,8 @@ namespace WolfArena.Game
 
         /// <summary>
         /// arena.gd _on_weapon_picked(id): this phone's player picked (or the pick timer ran out on its turn): the legal
-        /// gun, kept as the setting last_pick (saved), and every fighter gets it (_apply_pick).
+        /// gun, kept as the setting last_pick (KeptPick: its file is written when the round is over), and every fighter gets
+        /// it (_apply_pick).
         /// </summary>
         public void OnWeaponPicked(string id)
         {
@@ -1243,13 +1315,20 @@ namespace WolfArena.Game
             if (id == null || !Weapons.DEFS.ContainsKey(id))
                 id = Weapons.DEFAULT_PICK;
             id = LegalPick(id);
-            if (Services.TryGet<GameState>(out var game))
-            {
-                game.Settings["last_pick"] = id;
-                game.SaveSettings();
-            }
+            keptPick.Set(id);
             ApplyPick(id);
+            PickIsOver();
             NetPicked(id);                      // online: the pick to the other phone ("pick")
+        }
+
+        // Nobody is left who picks (the round's one pick in a 1 vs 1; DUO and SQUAD here have one player, their bots pick
+        // meanwhile): the prep goes on as a round's without a pick, PICK_SEEN_S later, and never lasts longer than it would
+        // have. Against the target dummy nobody gets ready behind the gate: it opens as soon as the gun was seen. `late`: s
+        // the news took from the other phone. Unity's own: the Godot game waits out the pick's time.
+        void PickIsOver(double late = 0.0)
+        {
+            if (Phase == ArenaPhase.Prep)
+                PrepLeft = Math.Min(PrepLeft, RoundRules.PICK_SEEN_S + (Practice ? 0.0 : PREP_SHORT) - late);
         }
 
         // _apply_pick(id): the round's gun (it rests for the next rounds' picks in a counted match), every fighter's kit

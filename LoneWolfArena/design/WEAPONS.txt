@@ -27,30 +27,92 @@ tests/run_tests.gd (damage, falloff, armour, the move order), tests/shots_pick.g
 pick at 1280x720 and 1560x720), tests/gun_models_unit.gd (every gun its own model and icon,
 section 9).
 
+## 0. The numbers now (numbers 4, 25 December 2026)
+These decide every hit. Sections 1 to 6 keep what numbers 2 were and where each came from (the
+armoury's bars); where a number there differs from this table, this table holds. What changed on
+purpose, and the armoury's order between the guns stays: a fight is longer (a rifle wants 7 to 9
+body shots at 6 a second, before 5 to 7 at 10), a hit on the head is worth more, the vest stops 35 %
+(before 50 %; the helmet 45 % as before), a reload takes 1.2 to 3 s with an empty gun and three
+quarters of that with rounds left in a magazine, a gun is up in 0.3 to 0.6 s by its kind (numbers 3:
+0.5 to 0.75 s) and shoots as soon as it is in both hands, and the first rounds of a burst go where
+the sight points (the cone opens only after `spread_free` of them). The view climbs by itself
+(recoil_v) with the shotguns and the two bolt rifles, a little with the GROZA, the M1917 and the
+WREN 9; with the others it stays where the thumb holds it.
+Since numbers 4 each of these four has a job: the M1887 is for one room (two shells up to 10 m, three
+from 11 m on), the MP40 comes with a MAGAZINE, so that one load is enough at 25 m, the M4A1 is the
+light rifle, quick on foot and while it fires, and the WREN 9 carries across a hall. No gun is the
+quickest at 8, 12 and 20 m, and none is the slowest at all three.
+
+             damage     at its      falloff       head  between rounds/ reload     up    speed  while
+  gun        (HP)       least       (m)                shots  spare   (s)        in    in hand firing
+  M4A1       36         21.6       45.1-112.9    3.6   0.166  30/120  1.6/1.22   0.45  1.05   0.86
+  AK47       44         26.4       41.7-104.3    3.5   0.183  30/120  1.8/1.37   0.45  1      0.76
+  GROZA      38         22.8       44-110        3.4   0.166  30/120  1.6/1.22   0.45  1      0.76
+  MP40       24         9.6        10.9-27.1     3.8   0.066  28/160  1.6/1.22   0.38  1.16   0.85
+  BIZON      31         16         11.4-33       3.2   0.099  25/150  1.8/1.37   0.38  1.16   0.85
+  M1887      8 x 23.75  8 x 7.125  8-16          2.2   0.332  2/24    1.7        0.45  1.052  0.8
+  M1014      8 x 21.3   8 x 6.39   5.7-14.3      2     0.399  6/30    2.4        0.45  1.031  0.8
+  BRUTE .50  90         45         46.29-115.71  4.1   0.533  7/35    1.43/1.09  0.3   1.103  0.85
+  FALCON SR  241        192.8      55.94-139.86  2.5   1.799  7/21    2.7/2.05   0.6   0.923  0.55
+  KAR98K     157.5      126        48-120        2.5   1.449  5/20    3          0.6   0.923  0.55
+  SKS        95         71.25      53.89-134.71  3.8   0.449  10/40   2.15       0.5   0.948  0.62
+  M1917      41.5       20.75      6-30          3.5   0.166  12/60   2.25       0.3   1.103  0.85
+  WREN 9     23         13         10-44         3.2   0.199  17/34   1.15/0.87  0.3   1.103  0.9
+
+  A reload with two times: the first with an empty gun, the second (0.76 of it) with a round or more left:
+  the magazine is in, no bolt to pull (Weapons `reload_short`; a gun loaded by hand, clip or shell has one).
+
+  SHOTS TO KILL (body/head, 200 HP, helmet and vest of level 2), the time to kill with body shots,
+  one shot's body / head hit at 5 m, the cone from the hip / with the sight up (degrees) and what a
+  burst adds to it
+  gun        5 m      15 m     30 m     kill 5 / 15 / 30 m (s)  hit 5 m    hip / sight   a burst
+  M4A1       9/3      9/3      9/3      1.33 / 1.33 / 1.33     24 / 76      0.35 / 0.25   after 8 rounds +0.25, at most 0.5
+  AK47       7/3      7/3      7/3      1.10 / 1.10 / 1.10     30 / 92      0.4 / 0.299   after 6 rounds +0.426, at most 0.85
+  GROZA      7/3      7/3      7/3      1.00 / 1.00 / 1.00     29 / 89      0.35 / 0.08   after 8 rounds +0.085, at most 0.4
+  MP40       13/4     15/5     29/12    0.79 / 0.92 / 3.45     16 / 54      0.7 / 0.504   after 10 rounds +0.309, at most 0.9
+  BIZON      10/4     11/5     17/8     0.89 / 0.99 / 1.58     20 / 55      0.6 / 0.302   after 10 rounds +0.228, at most 0.7
+  M1887      2/1      5/3      5/4      0.33 / 4.73 / 4.73     128 / 248    2.8 / 2.2     -
+  M1014      2/2      7/5      7/5      0.40 / 4.79 / 4.79     112 / 184    2.8 / 2.2     -
+  BRUTE .50  4/1      4/1      4/1      1.60 / 1.60 / 1.60     59 / 203     0.5 / 0.368   +0.564, at most 0.6
+  FALCON SR  2/1      2/1      2/1      1.80 / 1.80 / 1.80     165 / 358    6 / 0         -
+  KAR98K     2/1      2/1      2/1      1.45 / 1.45 / 1.45     132 / 312    5.5 / 0       -
+  SKS        4/1      4/1      4/1      1.35 / 1.35 / 1.35     65 / 215     0.5 / 0.014   +0.046, at most 0.3
+  M1917      7/3      9/3      14/5     1.00 / 1.33 / 4.41     30 / 93      0.55 / 0.431  after 4 rounds +0.337, at most 0.7
+  WREN 9     14/5     15/6     19/7     2.59 / 2.79 / 4.73     15 / 40      0.5 / 0.385   after 4 rounds +0.3, at most 0.6
+
+  The fists: 31 a punch, x 1.9 on the head, 0.45 s apart; with them in hand x 1.2 (GUN_MOVE_MAX for a
+  gun: 1.16, the MP40 and the BIZON). A rifle's speeds (Fighter): run 4.05 m/s, sprint 5.65, crouching
+  2.35, lying 1.17, with the sight up x 0.4. BOTS (scripts/bot.gd DIFF): their aim is wider (11.0,
+  7.6 and 5.0 degrees for EASY, NORMAL, HARD) and fewer bursts go for the head (0.06, 0.3, 0.45), so
+  that a duel with NORMAL takes as long as one with a player and EASY takes twice as long (about 12 s
+  with a rifle at 8 m: it answers after 1.0 s and fires 2 to 4 shots, then waits a second).
+
 ## 1. The stat panel's scales (Weapons.stat_bars(id) / stats_of(def): one scale for every gun)
 A longer bar is always the better number. The pick shows the chosen gun's eight stats under the
 cards (HudPanels): a bar 0-100 and its whole number, the MAGAZINE as its rounds. "The armoury's
 bar" below is its px / 1.42 (0-100).
 
-  DAMAGE             one trigger pull before the armour (damage x pellets): 1:1 up to 60 HP, then
-                     60 + (HP - 60) x 40 / 160 (Weapons.DAMAGE_CURVE; 220 HP = 100). Our damage
-                     is our own (section 6): the armoury's order holds, not its lengths.
+  DAMAGE             one trigger pull before the armour (damage x pellets) through
+                     Weapons.DAMAGE_CURVE, straight between 0 -> 0, 36 -> 39.4, 90 -> 66.2,
+                     220 -> 100 (numbers 2: 1:1 up to 60 HP, 220 HP = 100). Our damage is our own
+                     (section 6): the armoury's order holds, not its lengths.
   RATE OF FIRE       trigger pulls a second (1 / interval) through Weapons.RATE_CURVE, straight
-                     between 0 -> 0, 0.75 -> 27, 10 -> 57, 14.5 -> 85 (57 is the M4A1's bar: its
-                     0.1 s as before). Our tempos are our own: the armoury's order holds.
+                     between 0 -> 0, 0.5 -> 16.2, 2 -> 32.4, 6 -> 56.1 (the M4A1's), 12 -> 79.3,
+                     16 -> 91.6 (numbers 2: 10 a second = 57). Our tempos are our own: the
+                     armoury's order holds.
   RANGE              the middle of the falloff in metres, (falloff_start + range) / 2, 1:1. Our
                      own metres: the armoury's order holds.
-  RELOAD SPEED       170.4 - 40 x the reload's seconds: the armoury's bar (the M4A1's 2.5 s = its
-                     100 px = 70.4)
+  RELOAD SPEED       111.8 / the reload's seconds: the M4A1's 1.6 s = 69.9, the armoury's bar
+                     (numbers 2: 170.4 - 40 x the seconds, its 2.5 s = 70.4)
   MAGAZINE           not a bar: the rounds ("30"; "5 -> 7" when the kit has the MAGAZINE: the bare
                      gun's `mag_base`, then the kit's `mag`; Weapons.magazine_text)
   ACCURACY           100 x e^(-cone / 0.75), cone = spread_ads + min(spread_per_shot, spread_max):
                      the aimed cone in degrees of a shot after the first; the armoury's bar
-  MOVEMENT SPEED     68.3 + (move - 1) x 21.8 / 0.06: the armoury's bar (a rifle's 97 px = 68.3 at
-                     1.0, the SMGs' 128 px = 90.1 at GUN_MOVE_MAX 1.06)
+  MOVEMENT SPEED     68.3 + (move - 1) x 21.8 / 0.16: the armoury's bar (a rifle's 97 px = 68.3 at
+                     1.0, the SMGs' 128 px = 90.1 at GUN_MOVE_MAX 1.16; numbers 2: 1.06)
   ARMOR PENETRATION  pen x 100: the armoury's bar
 
-From the armoury to our numbers (each scale backwards; bar = px / 1.42):
+From the armoury to numbers 2 (each scale of theirs backwards; bar = px / 1.42):
   reload         = (170.4 - bar) / 40, to 0.05 s
   mag            = the armoury's rounds; reserve: the spare magazines the gun had (where the
                    magazine changed: the SKS 4 as in 1.13.0, the BRUTE .50 3, the WREN 9 2)
@@ -68,12 +130,12 @@ Damage = damage_at(distance) (falloff from falloff_start to range, down to min_d
 (head x head_mult, the rest x 1: since the reference's April 2026 update a leg takes what the body
 takes and the vest covers it, so `limb_mult` is 1.0 on every weapon; it was 0.75 / 0.8) x pen_mult
 (the target's armour stops only (1 - pen) of its share), then the armour: the level 2 helmet stops
-45 %, the vest 50 % (Weapons.after_armor); each hit is rounded to whole points
+45 %, the vest 35 % (50 % in numbers 2; Weapons.after_armor); each hit is rounded to whole points
 (Fighter.hit_points). 200 HP.
 SHOTS TO KILL below: body / head / limb at 5, 15 and 30 m, every pellet on the target. TIME TO
 KILL: body shots, (shots - 1) x interval + a reload for every magazine emptied on the way.
 
-## 3. Gun by gun
+## 3. Gun by gun, as numbers 2 (section 0 has the numbers now)
 Bars: the armoury's px (of 142) -> ours (stat_bars). Numbers: 1.13.0 -> now; a number not named is
 unchanged since 1.13.0 (limb_mult 1.0 everywhere: section 2; `move`: every gun had its class's
 before, section 5). A hit: one trigger pull through the armour at 5 m. Kills: before = 1.13.0.
@@ -274,7 +336,7 @@ WREN 9 (sidearm, every round's kit, not in the pick)  compact 9 mm semi-automati
 
 FISTS  damage 30 -> 39 a punch before the armour: through the new vest the 19.5 (20) it always did.
 
-## 4. Shots and time to kill at a glance (body/head/limb; time to kill with body shots)
+## 4. Numbers 2: shots and time to kill at a glance (body/head/limb; time to kill with body shots)
   gun        5 m        15 m       30 m       time to kill 5 / 15 / 30 m
   M4A1       7/3/7      7/3/7      7/3/7      0.60 / 0.60 / 0.60
   AK47       6/3/6      6/3/6      6/3/6      0.53 / 0.53 / 0.53
@@ -302,32 +364,33 @@ with them; only the MAGAZINE has its own number ("5 -> 7").
 
 MOVEMENT. `move`: a gun's own multiplier of the fighter's speeds while it is in hand (Fighter
 RUN_SPEED etc. are a rifle's), from the armoury's MOVEMENT SPEED bar, for players and bots alike
-(Fighter.move_speed -> Weapons.move_mult), never above GUN_MOVE_MAX 1.06, the fastest gun before
-(the SMG class): no gun makes anyone faster than before. Order (the armoury's): MP40 = BIZON 1.06
-> BRUTE .50 = M1917 = WREN 9 1.039 > M1887 1.019 > M1014 1.012 > M4A1 = AK47 = GROZA 1.0 > SKS
-0.981 > KAR98K = FALCON SR 0.971. The fists keep CLASS_MOVE's 1.15. Before 1.14.0: by class (SMG
+(Fighter.move_speed -> Weapons.move_mult), never above GUN_MOVE_MAX 1.16. Order (the armoury's):
+MP40 = BIZON 1.16 > BRUTE .50 = M1917 = WREN 9 1.103 > M1887 1.052 > M1014 1.031 > M4A1 = AK47 =
+GROZA 1.0 > SKS 0.948 > KAR98K = FALCON SR 0.923. The fists have CLASS_MOVE's 1.2. Numbers 2: the
+same order between 1.06 and 0.971, the fists 1.15. Before 1.14.0: by class (SMG
 1.06, rifle and pistol 1.0, shotgun 0.97, marksman 0.95, sniper 0.92).
 
 THE ROUND'S KIT (every round, every mode), the reference's Lone Wolf against ours:
   HP              200                        -> 200 (Fighter.MAX_HP, unchanged)
   helmet          level 2, stops 45 %        -> 45 %, was 35 % (Weapons.HELMET_REDUCTION)
-  vest            level 2, stops 50 %, 25 %  -> 50 %, was 35 % (Weapons.VEST_REDUCTION); 25 % of an
+  vest            level 2, stops 50 %, 25 %  -> 35 % (Weapons.VEST_REDUCTION; 50 % in numbers 2); 25 % of an
                   of an explosion               explosion (Weapons.VEST_EXPLOSION)
   wall            2 a round, 600 HP          -> 2 SHIELD WALLS, was 3 (Fighter.START_SHIELDS);
                                                 600 HP (ShieldWall.MAX_HP, unchanged)
   med kit         75 HP in 4 s, 2 a round    -> 2 x 75 HP in 4 s (START_MEDKITS, HEAL_AMOUNT,
-                                                HEAL_TIME, unchanged)
+                                                HEAL_TIME, unchanged); none in the flood (the
+                                                Unity game and its match server, numbers 4)
   grenade         1 a round, at least 60     -> 1 FRAG (START_GRENADES, unchanged)
 Decisions:
 - The armour takes the level 2 shares. The FRAG (Grenade.blast_at): 130 at the centre down to 60
   at 5 m and on to the blast's edge at 6 m (MAX_DAMAGE / MIN_DAMAGE: the reference's minimum 60 of
   Feb 2025; its maximum and radius are not published, so the centre keeps what it did through the
   vest); the level 2 vest stops a quarter of a blast (Feb 2025: 15 % -> 25 %). A blast goes out as a
-  body hit x Weapons.blast_mult (1.5: the vest's half then leaves the quarter, and both phones agree
-  as for penetration), so through the vest: 97.5 at the centre as before, 45 from 5 m to the edge
-  (it was 39 at 5 m, fading to nothing at 6 m). The online caps on a reported body hit take the
-  blast's centre (Grenade.blast_at(0)), 195 as before. The fists: 30 -> 39 a punch (19.5 through the
-  vest, as before).
+  body hit x Weapons.blast_mult (0.75 / 0.65: the vest's share then leaves the quarter, and both
+  phones agree as for penetration), so through the vest: 97.5 at the centre as before, 45 from 5 m to
+  the edge (it was 39 at 5 m, fading to nothing at 6 m). The online caps on a reported body hit take
+  the blast's centre (Grenade.blast_at(0)): 150 (195 with the vest of numbers 2). The fists: 31 a punch
+  (20 through the vest; 39 in numbers 2, 19.5 through its vest).
 - Two walls a round: the reference's Lone Wolf kit (two sources). An online room's caps follow
   (Arena's throw cap is Fighter.START_SHIELDS).
 - HOW TO PLAY and the loading tips say the kit as it is (tests/weapons_unit.gd checks them).
@@ -360,8 +423,8 @@ A hit is worked out on the shooter's phone (damage, falloff, zone, penetration: 
 and its armour on the target's, and each phone bounds the other's reports by its own numbers
 (Weapons.hit_cap / hit_rate, the walls' and frags' caps). Two builds with different gun numbers
 would play neither's, so they never play each other:
-- Weapons.NUMBERS_V (2; builds up to 1.13.0 had the numbers before and say none) travels as "wv"
-  in every room handshake ("join" / "joined"); Cloud.same_numbers checks it. A 1 vs 1 or two-phone
+- Weapons.NUMBERS_V (4 since the evening of 25 December 2026, 3 that morning; 2 came with 1.14.0, builds up to 1.13.0 had the
+  numbers before and say none) travels as "wv" in every room handshake ("join" / "joined"); Cloud.same_numbers checks it. A 1 vs 1 or two-phone
   DUO with another build: no match on either side (this phone says "bye" and leaves the room) and
   the lobby says ANOTHER VERSION (Cloud.numbers_clash). An all-human match: such a member is LEFT
   from the start (the host starts as soon as every other member has joined, not 15 s later); a host
@@ -377,11 +440,17 @@ would play neither's, so they never play each other:
   the second line.
 - REJOIN after the app was closed: the session file says "wv"; a file of another build (an update
   installed mid-match) is dropped and its match counts as LEFT, never played on with these numbers.
-- QUICK MATCH searches under new kinds (Cloud.SEEK_KIND "seek3", GSEEK_KIND "gseek3"): a build
-  searching as "seek2" never finds this one.
-- PLAY WITHOUT INTERNET: Lan.PROTOCOL 2 -> 3, so the two never see each other.
+- QUICK MATCH searches under new kinds (Cloud.SEEK_KIND "seek5", GSEEK_KIND "gseek5"): a build
+  searching as "seek4", "seek3" or "seek2" never finds this one.
+- PLAY WITHOUT INTERNET: Lan.PROTOCOL 6 here, 102 in the Unity game (5 and 101 with numbers 3): a
+  phone of another one is listed as UPDATE NEEDED and never paired.
+- The MATCH SERVER makes a room for one number (gen/weapons.js NUMBERS_V). A search or a room ticket
+  with another is refused before a seat is given, so before any fee is taken, and a phone that comes
+  to a room all the same is told to update (BAD_NUMBERS; design/MATCH_SERVER.txt). A room that was
+  saved with other numbers is called off (VOID) when the server starts again.
 - Weapon ids are unchanged (saved last pick, room rules, messages between phones).
-When a number that decides a hit changes again: NUMBERS_V 3, "seek4" / "gseek4", Lan.PROTOCOL 4.
+When a number that decides a hit changes again: NUMBERS_V 5, "seek6" / "gseek6", Lan.PROTOCOL 7 (the
+Unity game's 103). Never back to a number that was out: older numbers come back under a new one.
 
 ## 8. For a second engine
 Everything here is plain data. Copy this file and scripts/weapons.gd: DEFS (every number; `model`

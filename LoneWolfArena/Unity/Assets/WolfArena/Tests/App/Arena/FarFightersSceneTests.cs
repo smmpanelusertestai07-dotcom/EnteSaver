@@ -4,7 +4,7 @@
 // MEDIUM and HIGH, each with the simpler meshes off and on, in a window as wide as that bench's and in a phone's (the wider
 // the picture, the nearer a simpler mesh must wait). The triangles and vertices are the fighters' own meshes' (every run
 // counts them, uwrun test's Editor without a renderer too); with a renderer also the frame's draw calls and triangles,
-// every pass in. FAR lines in the test's output.
+// every pass in, which stay under a limit (the speed lane, 24 Dec). FAR lines in the test's output.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -27,8 +27,17 @@ namespace WolfArena.App.Tests
     public class FarFightersSceneTests
     {
         static readonly string[] Levels = { "LOW", "MEDIUM", "HIGH" };
+        // the places are those of the bench, laid out for a view of 68 degrees; the view is 60 now, and so much farther away a
+        // fighter is as tall in the picture as he was there (tan 34 / tan 30)
+        const double FARTHER = 1.17;
         static readonly (int w, int h)[] Windows = { (1560, 720), (2400, 1080) };
-        static readonly string[] Bodies = { "wolf", "blaze", "phantom", "strike" }, Outfits = { "default", "desert", "neon", "shadow", "royal" };
+        static readonly string[] Bodies = { "wolf", "blaze", "phantom", "strike" }, People = { "w_jugnu", "w_koel", "m_garaj", "m_cheel" },
+            Outfits = { "default", "desert", "neon", "shadow", "royal" };
+
+        // the most a picture of such a fight may take on LOW, MEDIUM and HIGH, its shadows in it (what its pieces may take:
+        // PictureBudgetTests). The old outfits are made of parts, so they need more draws
+        static readonly long[] BodiesDraws = { 100, 150, 180 }, BodiesTriangles = { 210000, 345000, 500000 };
+        static readonly long[] OutfitsDraws = { 150, 265, 285 }, OutfitsTriangles = { 230000, 385000, 425000 };
 
         Func<Transform, IHud> hudBefore;
         string folder;
@@ -48,9 +57,15 @@ namespace WolfArena.App.Tests
             Pump.ResetForTests();
         }
 
-        [TearDown]
-        public void PutBack()
+        [UnityTearDown]
+        public IEnumerator LeaveAnEmptyScene()
         {
+            var arena = SceneManager.GetSceneByName(SceneNames.TeamArena);      // (its eight fighters wear what the next tests count)
+            if (arena.IsValid() && arena.isLoaded)
+            {
+                SceneManager.SetActiveScene(SceneManager.CreateScene("FarFightersSceneTests.Empty"));
+                yield return SceneManager.UnloadSceneAsync(arena);
+            }
             CharacterModel.DetailEnabled = true;
             ArenaEntry.NewHud = hudBefore;
             ResetServices();
@@ -102,7 +117,7 @@ namespace WolfArena.App.Tests
                 bot.HoldFire = true;
                 bot.Invulnerable = true;
                 int i = s - 1, row = i < 4 ? 0 : 1, col = i % 4;
-                bot.Place(GodotSpace.ToUnity(arena.ClosestNavPoint(new GVec3((float)(-2.4 + col * 1.6 + row * 0.8), 0f, (float)(5.2 - 4.5 - row * 3.0)))));
+                bot.Place(GodotSpace.ToUnity(arena.ClosestNavPoint(new GVec3((float)(-2.4 + col * 1.6 + row * 0.8), 0f, (float)(5.2 - (4.5 + row * 3.0) * FARTHER)))));
                 bot.AimYaw = Math.PI;
                 others.Add(bot);
             }
@@ -129,7 +144,8 @@ namespace WolfArena.App.Tests
             using (var draws = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Draw Calls Count"))
             using (var triangles = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Triangles Count"))
             {
-                foreach (string[] set in new[] { Bodies, Outfits })
+                Cost[] bodies = new Cost[Levels.Length], whole = new Cost[Levels.Length];
+                foreach (string[] set in new[] { Bodies, People, Outfits })
                 {
                     for (int i = 0; i < others.Count; i++)
                         Model(others[i]).ApplyBundle(set[i % set.Length]);
@@ -153,14 +169,34 @@ namespace WolfArena.App.Tests
                             cost[on].FrameTriangles = triangles.LastValue;
                             Assert.That(Model(arena.Player).Detail, Is.Zero, "the player's own model is never simplified");
                         }
-                        string name = window + ", " + (set == Bodies ? "bodies" : "outfits") + " on " + Levels[g];
+                        string name = window + ", " + (set == Bodies ? "bodies" : set == People ? "our own people" : "outfits") + " on " + Levels[g];
                         string line = "FAR " + name + ": the seven others' triangles " + cost[0].Triangles + " -> " + cost[1].Triangles
                             + ", vertices to skin " + cost[0].Vertices + " -> " + cost[1].Vertices
                             + (drawn ? "; the frame's triangles " + cost[0].FrameTriangles + " -> " + cost[1].FrameTriangles
                                 + ", draw calls " + cost[0].FrameDraws + " -> " + cost[1].FrameDraws : "");
                         TestContext.WriteLine(line);
-                        Assert.That(cost[1].Triangles, Is.LessThan(cost[0].Triangles * (g < 2 ? 0.7 : 1.0)), name);
-                        Assert.That(cost[1].Vertices, Is.LessThan(cost[0].Vertices * (g < 2 ? 0.8 : 1.0)), name + ": vertices");
+                        if (drawn)
+                        {
+                            Assert.That(cost[1].FrameDraws, Is.LessThanOrEqualTo((set == Outfits ? OutfitsDraws : BodiesDraws)[g]),
+                                name + ": the draws of a picture: more than a cheap phone's processor has time for");
+                            Assert.That(cost[1].FrameTriangles, Is.LessThanOrEqualTo((set == Outfits ? OutfitsTriangles : BodiesTriangles)[g]),
+                                name + ": the triangles of a picture: more than a cheap graphics chip has time for");
+                        }
+                        // (on HIGH in the wide window the second row stands too near for anybody's simpler mesh but NIGHT ALPHA's:
+                        // our own people are drawn whole there, like the other three of the first bodies)
+                        bool some = set != People || g < 2 || window == Windows[0].w + "x" + Windows[0].h;
+                        Assert.That(cost[1].Triangles, Is.LessThan(some ? cost[0].Triangles * (g < 2 ? 0.7 : 1.0) : cost[0].Triangles + 1), name);
+                        Assert.That(cost[1].Vertices, Is.LessThan(some ? cost[0].Vertices * (g < 2 ? 0.8 : 1.0) : cost[0].Vertices + 1), name + ": vertices");
+                        if (set == Bodies)
+                            (whole[g], bodies[g]) = (cost[0], cost[1]);
+                        if (set != People)
+                            continue;
+                        // seven of our own people beside seven of the four first bodies (each of those is once or twice there)
+                        // (on HIGH a simpler mesh waits farther away, at each body's own distance: which one stands before its line in the
+                        // second row is chance. What the whole picture may have there is held above)
+                        Assert.That(cost[1].Triangles, Is.LessThanOrEqualTo((some ? bodies : whole)[g].Triangles * (g < 2 ? 1.08 : 1.2)), name + ": the first bodies' triangles");
+                        Assert.That(cost[1].Vertices, Is.LessThanOrEqualTo(bodies[g].Vertices * 1.08), name + ": the first bodies' vertices");
+                        Assert.That(cost[1].FrameDraws, Is.LessThanOrEqualTo(bodies[g].FrameDraws), name + ": the first bodies' draw calls");
                     }
                 }
             }

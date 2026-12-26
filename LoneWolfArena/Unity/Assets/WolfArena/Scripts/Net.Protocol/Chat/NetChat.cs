@@ -77,10 +77,19 @@ namespace WolfArena.Net.Protocol
         public const long CHAT_KEEP_HOURS = 24;
         public static readonly ReadOnlyCollection<string> EXTRA = Texts(",", "!", "?", "'", ":", "(", ")", "+", "/", "#");
         public static readonly ReadOnlyCollection<string> QUICK = Texts("GG", "NICE SHOT!", "WAIT!", "REMATCH?", "GOOD LUCK!", "WELL PLAYED", "OOPS!", "HELLO!");
+        /// [Unity] The ready sentences of the lobby's chat (a friend's, a team's, a room's): what one writes there. QUICK
+        /// is the match's: its phrases travel as their number, so its order and its words stay.
+        public static readonly ReadOnlyCollection<string> CHAT_QUICK = Texts("HELLO!", "ONE MORE MATCH?", "I MAKE A ROOM", "2 MINUTES", "MIC ON PLEASE",
+            "GOOD LUCK!", "GOOD GAME", "SEE YOU TOMORROW");
         /// The match's quick-chat bubble (round 8, HudNet): a DUO / SQUAD's own team set (ids from TEAM_BASE),
         /// and the stickers (ids 0..5); both travel as ids, never as text: each phone shows its own copy.
-        public static readonly ReadOnlyCollection<string> TEAM_QUICK = Texts("NEED BACKUP", "ENEMY HERE", "ON MY WAY", "FALL BACK", "COVER ME", "NICE ONE", "HOLD", "PUSH NOW");
+        public static readonly ReadOnlyCollection<string> TEAM_QUICK = Texts("NEED BACKUP", "ENEMY HERE", "ON MY WAY", "FALL BACK", "COVER ME", "NICE ONE", "HOLD", "PUSH NOW",
+            "THANKS", "SORRY", "ONE DOWN", "LOW HP");     // [Unity] from THANKS on this game's own: a game that does not know a number drops it
         public const long TEAM_BASE = 100;
+        /// [Unity] What a player who lies knocked down calls to his side: CALL in the match says it, no button of the bubble. A game
+        /// that does not know the number drops it.
+        public const long DOWN_HERE = 112;
+        const string DownHereText = "DOWN HERE";
         public static readonly ReadOnlyCollection<string> STICKERS = Texts("THUMBS UP", "LAUGH", "ANGRY", "CRY", "WAVE", "GG");
         public const string CHAT_PATH = "user://chat.json";
         public const long MAX_AGE_S = 30 * 86400;       // a waiting message older than this is dropped (Cloud.REQUEST_MAX_AGE_S)
@@ -119,7 +128,7 @@ namespace WolfArena.Net.Protocol
 
         // --- the match chat's words -------------------------------------------------------------------------------
 
-        /// A quick phrase's text by its id (QUICK, or TEAM_QUICK from TEAM_BASE); "" for any other id.
+        /// A quick phrase's text by its id (QUICK, TEAM_QUICK from TEAM_BASE, or DOWN_HERE); "" for any other id.
         public static string QuickText(object id)
         {
             if (!Whole(id))
@@ -129,7 +138,7 @@ namespace WolfArena.Net.Protocol
                 return QUICK[(int)i];
             if (i >= TEAM_BASE && i < TEAM_BASE + TEAM_QUICK.Count)
                 return TEAM_QUICK[(int)(i - TEAM_BASE)];
-            return "";
+            return i == DOWN_HERE ? DownHereText : "";
         }
 
         /// Whether a sticker id is one this game has.
@@ -739,7 +748,9 @@ namespace WolfArena.Net.Protocol
         // characters, one message a second from a phone (the others drop faster ones: Cloud's group rate).
         // Kept in memory only, for the group it was said in (a new group starts empty): [[ts, mine, name,
         // text, sender id], ...], the last HISTORY_MAX (the id: what a ROOM chat's [HOST] goes by, never the
-        // name, which any player may take).
+        // name, which any player may take). [C#: the lines of a player muted or blocked here are left out and not
+        // counted, for every view that reads them (the chat window, the lobby's strip and counts, the room's page), and
+        // are there again once that is lifted.]
 
         /// _group's {"gid", "msgs", "unread"}.
         sealed class GroupChat
@@ -766,10 +777,43 @@ namespace WolfArena.Net.Protocol
         }
 
         /// The group's messages, oldest first ([] for another group than the one they were said in).
-        public static List<object> GroupMessages(string gid) =>
-            gid != "" && Group.Gid == gid ? new List<object>(Group.Msgs) : new List<object>();
+        public static List<object> GroupMessages(string gid)
+        {
+            var said = new List<object>();
+            if (gid != "" && Group.Gid == gid)
+            {
+                foreach (object line in Group.Msgs)
+                {
+                    if (!Hidden((List<object>)line))
+                        said.Add(line);
+                }
+            }
+            return said;
+        }
 
-        public static long GroupUnread(string gid) => gid != "" && Group.Gid == gid ? Group.Unread : 0;
+        public static long GroupUnread(string gid)
+        {
+            if (gid == "" || Group.Gid != gid)
+                return 0;
+            long unread = Group.Unread, theirs = 0;
+            for (int i = Group.Msgs.Count - 1; i >= 0 && theirs < Group.Unread; i--)      // (the newest ones are the unread)
+            {
+                var line = (List<object>)Group.Msgs[i];
+                if ((bool)line[1])
+                    continue;
+                theirs++;
+                if (Hidden(line))
+                    unread--;
+            }
+            return unread;
+        }
+
+        /// A line of a player this phone's player muted or blocked.
+        static bool Hidden(List<object> line)
+        {
+            var from = (string)line[4];
+            return !(bool)line[1] && !string.IsNullOrEmpty(from) && (NetVoice.MutedThisSession(from) || (Link != null && Link.IsBlocked(from)));
+        }
 
         public static void GroupMarkRead(string gid)
         {

@@ -13,7 +13,13 @@ namespace WolfArena.Server.Tests
     {
         const string OID = "WA0123456789ABCDEF01234567";
 
-        static ServerApi Api() => new ServerApi(null, new TestClock(), new MemoryFiles(), null, new TestLog()) { InTree = false };
+        /// <summary>A phone whose server said its settings: every part on (before that no money part shows: MoneyDoorsTests).</summary>
+        static ServerApi Api()
+        {
+            var api = new ServerApi(null, new TestClock(), new MemoryFiles(), null, new TestLog()) { InTree = false };
+            api.SetCfg(ServerApi.DefaultCfg());
+            return api;
+        }
 
         [Test]
         public void ThePayPagesWords()
@@ -26,6 +32,8 @@ namespace WolfArena.Server.Tests
             var order = new GDict { ["oid"] = OID, ["inr"] = "100.00", ["coins"] = 100L };
             Assert.That(CoinsTexts.PriceLine(order), Is.EqualTo("₹100.00 · 100 COINS"));
             Assert.That(CoinsTexts.PriceLine(new GDict()), Is.EqualTo("₹ · 0 COINS"));
+            Assert.That(CoinsTexts.PriceLine(new GDict { ["inr"] = "1.00", ["coins"] = 1L }), Is.EqualTo("₹1.00 · 1 COIN"));
+            Assert.That(CoinsTexts.EndText("paid", new GDict { ["coins"] = 1L }), Is.EqualTo("PAYMENT RECEIVED  +1 COIN"));
             Assert.That(CoinsTexts.EndText("paid", order), Is.EqualTo("PAYMENT RECEIVED  +100 COINS"));
             Assert.That(CoinsTexts.EndText("failed", order), Is.EqualTo("PAYMENT FAILED"));
             Assert.That(CoinsTexts.EndText("expired", order), Is.EqualTo("QR EXPIRED"));
@@ -62,6 +70,10 @@ namespace WolfArena.Server.Tests
             Assert.That(CoinsTexts.CheckedNote(0), Is.EqualTo("NO NEW PAYMENT YET: IF YOU PAID, YOUR COINS COME AUTOMATICALLY"));
             Assert.That(CoinsTexts.PAY_NOTE, Is.EqualTo("PAY WITH ANY UPI APP. COINS ARE FOR ENTRY FEES: ONLY DIAMONDS CAN BE WITHDRAWN."));
             Assert.That(CoinsTexts.PackCoins(new GDict { ["id"] = "p100", ["coins"] = 100L, ["inr"] = 100L }), Is.EqualTo("100 COINS"));
+            Assert.That(CoinsTexts.PackCoins(new GDict { ["id"] = "p1", ["coins"] = 1L, ["inr"] = 1L }), Is.EqualTo("1 COIN"));
+            Assert.That(ServerApi.PackText(new GDict { ["id"] = "p1", ["coins"] = 1L, ["inr"] = 1L }), Is.EqualTo("1 COIN ₹1"));
+            Assert.That(CoinsTexts.CheckedNote(0, 1), Is.EqualTo("COULD NOT CHECK YOUR PAYMENT: SERVER NOT REACHABLE"), "nobody knows whether a payment came");
+            Assert.That(CoinsTexts.CheckedNote(1, 1), Is.EqualTo("PAYMENT FOUND: COINS ADDED"));
             Assert.That(ServerApi.InrText(100L), Is.EqualTo("₹100"));
             Assert.That(ServerApi.InrText(10.5), Is.EqualTo("₹10.50"));
             // pile_of: the smallest to the biggest pile whatever the number of packs; one pack: pile 1
@@ -87,6 +99,53 @@ namespace WolfArena.Server.Tests
             Assert.That(CoinsTexts.OfflineNote(api), Is.EqualTo(""));
             api.TakeCoins(new GDict { ["coins"] = 250L, ["win_coins"] = 70L });
             Assert.That(CoinsTexts.DepositText(api) + "|" + CoinsTexts.WinText(api) + "|" + CoinsTexts.TotalText(api), Is.EqualTo("180|70|TOTAL  250"));
+        }
+
+        /// <summary>The phone its coins went away from (RESTORE COINS on another one: 403 "closed") says where they are, what to do when it was
+        /// not this player, and how this phone starts new when it was; its own recovery code is used up and shows no more. The line at RESTORE
+        /// COINS also speaks to a player who installed the game again on the same phone.</summary>
+        [Test]
+        public void TheOldPhoneAndAPhoneInstalledAgainAreSpokenTo()
+        {
+            using var env = new ServerUrlEnv("http://127.0.0.1:47844");
+            var http = new FakeHttp();
+            var api = new ServerApi(http, new TestClock(), new MemoryFiles(), null, new TestLog()) { InTree = false, Cloud = new TestCloud() };
+            Assert.That(api.KeepRecovery("ABCD-EFGH-JKLM", api.Cloud.MyId), Is.True);
+            http.Answer(403, new GDict { ["ok"] = false, ["err"] = "closed" });
+            api.FetchMe();
+            Assert.That(api.Closed && !api.AccountBlocked, Is.True);
+            Assert.That(CoinsTexts.OfflineNote(api), Is.EqualTo("THIS PHONE'S RECOVERY CODE WAS USED ON ANOTHER PHONE: ITS COINS ARE THERE NOW.\n"
+                + "NOT YOU? DELETE NOTHING HERE. WRITE TO THE ADDRESS ON OUR WEBSITE TODAY, WITH YOUR PLAYER ID (SETTINGS, ACCOUNT).\n"
+                + "WAS IT YOU? DELETE MY DATA, ON THE SAME PAGE, STARTS NEW HERE."));
+            Assert.That(CoinsTexts.OfflineNote(api), Does.Contain("WRITE TO " + CoinsTexts.WRITE_TO + " TODAY"), "the address stands in one place");
+            Assert.That(api.KeptRecovery(api.Cloud.MyId), Is.EqualTo(""), "nothing to write down: that code works no more");
+            Assert.That(CoinsTexts.WaitingCode(api), Is.False, "nor a dot on the coin pill");
+            http.Answer(403, new GDict { ["ok"] = false, ["err"] = "blocked" });
+            var other = new ServerApi(http, new TestClock(), new MemoryFiles(), null, new TestLog()) { InTree = false, Cloud = new TestCloud() };
+            other.KeepRecovery("ABCD-EFGH-JKLM", other.Cloud.MyId);
+            other.FetchMe();
+            Assert.That(other.AccountBlocked && other.KeptRecovery(other.Cloud.MyId) == "ABCD-EFGH-JKLM", Is.True, "a blocked account's code is still its own");
+            Assert.That(CoinsTexts.RESTORE_LINE, Is.EqualTo("Had coins before, on another phone or before a reinstall? Type that recovery code here."));
+        }
+
+        /// <summary>RESTORE COINS says before the code is sent what waits three days after it: the parts that are switched on, by name.</summary>
+        [Test]
+        public void RestoreCoinsSaysWhatWaitsThreeDays()
+        {
+            const string first = "Type the recovery code of your old phone: its coins and diamonds move onto this phone, and the old account closes.";
+            ServerApi api = Api();
+            Assert.That(CoinsTexts.RestoreText(api), Is.EqualTo(first + " Withdrawals, gifts and paid rooms open 3 days later."));
+            var features = (GDict)api.Cfg["features"];
+            features["gift"] = false;
+            Assert.That(CoinsTexts.RestoreText(api), Is.EqualTo(first + " Withdrawals and paid rooms open 3 days later."));
+            features["withdraw"] = false;
+            Assert.That(CoinsTexts.RestoreText(api), Is.EqualTo(first + " Paid rooms open 3 days later."));
+            features["paid"] = false;
+            Assert.That(CoinsTexts.RestoreText(api), Is.EqualTo(first), "adding coins alone is on: nothing waits");
+            features["buy"] = false;
+            Assert.That(CoinsTexts.RestoreText(api), Is.EqualTo("Type the recovery code of your old phone: its coins move onto this phone, and the old account closes."));
+            features["withdraw"] = features["gift"] = true;
+            Assert.That(CoinsTexts.RestoreText(api), Does.Not.Contain("days").And.Not.Contain("ithdraw"), "no money part shows: none is named");
         }
 
         [Test]
@@ -153,6 +212,18 @@ namespace WolfArena.Server.Tests
                 + CoinsTexts.PillTone("EXPIRED") + CoinsTexts.PillTone("REJECTED"), Is.EqualTo("greenaccentaccentbadbadbad"));
         }
 
+        /// ADDED: every kind of coins that came, the server's start and daily coins too (Godot lists those under ALL alone).
+        [Test]
+        public void StartAndDailyCoinsStandUnderAddedToo()
+        {
+            var items = new List<object>();
+            foreach (string kind in new[] { "start", "daily", "bonus", "buy", "fee", "prize", "withdraw" })
+                items.Add(new GDict { ["kind"] = kind, ["d"] = kind == "fee" || kind == "withdraw" ? -5L : 5L });
+            string Kinds(string filter) => string.Join(" ", ServerApi.TxFilter(items, filter).ConvertAll(v => (string)((GDict)v)["kind"]));
+            Assert.That(Kinds("added"), Is.EqualTo("start daily bonus buy"));
+            Assert.That(Kinds("matches") + " | " + Kinds("withdrawals"), Is.EqualTo("fee prize | withdraw"));
+        }
+
         // ------------------------------------------------------------------ WITHDRAW (tests/ui3_unit.gd _wallet_ui)
 
         static List<object> Amounts(params long[] n)
@@ -161,6 +232,79 @@ namespace WolfArena.Server.Tests
             foreach (long x in n)
                 list.Add(x);
             return list;
+        }
+
+        /// The test-world build with money (TestMoney): the words of a withdrawal there promise no payment, and the two plain lines
+        /// are there; in every other build they are "" and the texts are Godot's.
+        [Test]
+        public void ATestAppsMoneyTextsSayWhatIsRealAndWhatIsNot()
+        {
+            Assert.That(CoinsTexts.TestMoney, Is.False);
+            Assert.That(CoinsTexts.RealMoneyLine() + CoinsTexts.NothingPaidLine(), Is.EqualTo(""));
+            try
+            {
+                CoinsTexts.TestMoney = true;
+                Assert.That(CoinsTexts.RealMoneyLine(), Is.EqualTo("THIS IS A TEST APP, BUT BUYING TAKES REAL MONEY. 1 RUPEE IS ENOUGH TO TRY."));
+                Assert.That(CoinsTexts.NothingPaidLine(), Is.EqualTo("TEST APP: NOTHING IS PAID OUT."));
+                foreach (string text in new[] { CoinsTexts.WithdrawHow(0), CoinsTexts.WithdrawHow(10), CoinsTexts.WithdrawHow(-1), CoinsTexts.WithdrawAskText(100, "a@b"),
+                    CoinsTexts.WithdrawNext(new GDict { ["state"] = "requested" }) })
+                {
+                    Assert.That(text, Does.Contain("no money is sent").And.Contain("diamonds come back").And.Not.Contain("%"), text);
+                    Assert.That(text, Does.Not.Contain("7 days").And.Not.Contain("by hand"), text);
+                }
+                Assert.That(CoinsTexts.WithdrawHow(10), Does.StartWith("Only diamonds (prizes of paid matches) can be withdrawn, not coins. To withdraw, you must have bought coins for at least ₹10 in all. "));
+            }
+            finally
+            {
+                CoinsTexts.TestMoney = false;
+            }
+        }
+
+        /// The other pages that speak of a withdrawal, of the wait after RESTORE COINS or of whom to write to: true in the test-world
+        /// build with money too, and as they were in every other build.
+        [Test]
+        public void ATestAppsOtherMoneyTextsPromiseNothingEither()
+        {
+            var api = new ServerApi(null, new TestClock(), new MemoryFiles(), null, new TestLog()) { InTree = false };
+            api.SetCfg(ServerApi.DefaultCfg());
+            GDict Waits(string state) => new GDict { ["kind"] = "withdraw", ["withdrawal"] = new GDict { ["state"] = state, ["note"] = "Waiting to be paid." } };
+            string All() => string.Join("\n", CoinsTexts.WinSub(), CoinsTexts.PayNote(), CoinsTexts.WinHintSub(), CoinsTexts.TxNote(Waits("requested")), CoinsTexts.SureText(),
+                CoinsTexts.RestoreText(api), CoinsTexts.MovedText(), SupportRules.MOVED, SupportRules.OffText(), SupportRules.OffSub(),
+                string.Join("\n", SupportRules.HelpOf("payment")), string.Join("\n", SupportRules.HelpOf("withdraw")));
+            string before = All();
+            Assert.That(before, Is.EqualTo(string.Join("\n", "YOU CAN WITHDRAW THESE", CoinsTexts.PAY_NOTE, CoinsTexts.WIN_HINT_SUB, "NOTE: Waiting to be paid.", CoinsTexts.LEAVE_TEXT,
+                CoinsTexts.RESTORE_TEXT + " Withdrawals, gifts and paid rooms open 3 days later.", CoinsTexts.MOVED_TEXT, CoinsTexts.MOVED_TEXT, SupportRules.OFF_TEXT, SupportRules.OFF_SUB,
+                "Coins come by themselves, mostly within a minute after you pay. You can close the game meanwhile.",
+                "Paid, but no coins yet? The server keeps asking the payment service. Look again in 10 minutes: COINS, TRANSACTIONS.",
+                "Your bank says paid, but the order says EXPIRED or FAILED? Write to us, with the bank's UTR number.",
+                "The team checks every request and pays it by hand to your UPI ID within 7 days.",
+                "COINS, TRANSACTIONS shows REQUESTED, then PAID. If it is not paid, your diamonds come back, with the reason.",
+                "Only diamonds can be withdrawn, not coins.")));
+            try
+            {
+                CoinsTexts.TestMoney = true;
+                string test = All();
+                foreach (string promise in new[] { "UPI ID", "7 days", "by hand", "CAN WITHDRAW", "CAN BE WITHDRAWN", "Waiting to be paid", "3 days", "then PAID", "rite to us", "WRITE TO", "WEBSITE" })
+                    Assert.That(test, Does.Not.Contain(promise));
+                Assert.That(CoinsTexts.WinSub(), Is.EqualTo("TEST APP: NOTHING IS PAID OUT"));
+                Assert.That(CoinsTexts.PayNote(), Is.EqualTo("PAY WITH ANY UPI APP. COINS ARE FOR ENTRY FEES. IN THIS TEST APP NOTHING IS PAID OUT."));
+                Assert.That(CoinsTexts.TxNote(Waits("requested")), Is.EqualTo("NOTE: Test app: no money is sent. Your diamonds come back soon."));
+                Assert.That(CoinsTexts.TxNote(Waits("rejected")), Is.EqualTo("NOTE: Waiting to be paid."), "an answered request: the server's own note");
+                Assert.That(CoinsTexts.RestoreText(api), Is.EqualTo(CoinsTexts.RESTORE_TEXT), "nothing waits there");
+                Assert.That(CoinsTexts.MovedText(), Does.Contain("NOT YOU? DELETE NOTHING HERE. TELL THE PERSON WHO GAVE YOU THE APP TODAY, WITH YOUR PLAYER ID"));
+                Assert.That(CoinsTexts.SureText(), Does.StartWith(CoinsTexts.LEAVE_TEXT).And.Contain("Tell the person who gave you the app. Keep the UTR number."));
+                Assert.That(SupportRules.OffText() + " " + SupportRules.OffSub(), Is.EqualTo("TEST APP: TELL THE PERSON WHO GAVE YOU THE APP. Did you pay? Keep the UTR number."));
+                foreach (string topic in new[] { "payment", "withdraw" })
+                {
+                    Assert.That(SupportRules.HelpOf(topic).Count, Is.EqualTo(3), topic);
+                    foreach (string line in SupportRules.HelpOf(topic))
+                        Assert.That(GStr.Length(line), Is.InRange(20, 140), line);
+                }
+            }
+            finally
+            {
+                CoinsTexts.TestMoney = false;
+            }
         }
 
         [Test]
@@ -188,9 +332,20 @@ namespace WolfArena.Server.Tests
             Assert.That(CoinsTexts.NeedLine(Amounts(100), -1), Is.EqualTo(""));
             Assert.That(CoinsTexts.NeedLine(Amounts(200, 500), 150), Is.EqualTo("YOU NEED 200 DIAMONDS TO WITHDRAW"));
             Assert.That(CoinsTexts.NeedLine(Amounts(), 0), Is.EqualTo(""));
+            // what must be bought first (not in Godot): the page's line, and its sentence in how it works
+            Assert.That(CoinsTexts.BuyFirstLine(10, 0), Is.EqualTo("BUY COINS FOR AT LEAST ₹10 FIRST, THEN WITHDRAW"), "as the server's refusal says it");
+            Assert.That(CoinsTexts.BuyFirstLine(25, 10), Is.EqualTo("BUY COINS FOR ₹15 MORE FIRST, THEN WITHDRAW"));
+            Assert.That(CoinsTexts.BuyFirstLine(10, 10) + CoinsTexts.BuyFirstLine(10, 500) + CoinsTexts.BuyFirstLine(0, 0), Is.EqualTo(""), "enough bought, or no such rule");
+            Assert.That(CoinsTexts.BuyFirstLine(-1, 0) + CoinsTexts.BuyFirstLine(10, -1), Is.EqualTo(""), "not known yet: the server says then");
+            Assert.That(CoinsTexts.WithdrawHow(0), Is.EqualTo(CoinsTexts.WITHDRAW_HOW), "no such rule: as Godot's");
+            Assert.That(CoinsTexts.WithdrawHow(10), Does.StartWith("Only diamonds (prizes of paid matches) can be withdrawn, not coins. "
+                + "To withdraw, you must have bought coins for at least ₹10 in all. We check each request"));
+            Assert.That(CoinsTexts.WithdrawHow(-1), Does.StartWith("Only diamonds (prizes of paid matches) can be withdrawn, not coins. "
+                + "To withdraw, you must have bought coins before. We check each request"), "a server that has not said how much");
+            Assert.That(CoinsTexts.WithdrawHow(10).Replace(" To withdraw, you must have bought coins for at least ₹10 in all.", ""), Is.EqualTo(CoinsTexts.WITHDRAW_HOW), "the rest as it was");
             Assert.That(CoinsTexts.WithdrawAsk(100), Is.EqualTo("WITHDRAW 100 DIAMONDS?"));
             Assert.That(CoinsTexts.WithdrawAskText(100, "name@bank"),
-                Is.EqualTo("₹100 to name@bank. The game's operator checks your request and pays it by hand; its state shows in TRANSACTIONS."));
+                Is.EqualTo("₹100 to name@bank. We check your request and pay it by hand within 7 days; its state shows in TRANSACTIONS."));
             Assert.That(CoinsTexts.WithdrawRate(100), Is.EqualTo("100 DIAMONDS = ₹100"));
             Assert.That(CoinsTexts.WithdrawAmountText(200), Is.EqualTo("200 DIAMONDS  =  ₹200"));
             Assert.That(ServerApi.UPI_ERR_TEXT, Is.EqualTo("CHECK UPI ID"));
@@ -257,17 +412,19 @@ namespace WolfArena.Server.Tests
         {
             ServerApi api = Api();
             string note = CoinsTexts.FullNote(api);
-            Assert.That(note, Is.EqualTo("This is a private test with 100 players max, and every spot is taken. The game asks again the next time it starts.\n\n"
+            Assert.That(note, Is.EqualTo("The server has room for 100 players, and every spot is taken. The game asks again the next time it starts.\n\n"
                 + "TRAINING still works."), "OWNER CHANGE 15 Dec: Godot's last sentence is \"PRACTICE and PLAY WITHOUT INTERNET still work.\"");
+            foreach (string said in new[] { note, api.FullText(), ServerApi.SERVER_FULL_TEXT })
+                Assert.That(GStr.ToUpper(said), Does.Not.Contain("PRIVATE").And.Not.Contain("TEST"), "the game is open to everybody");
             Assert.That(note, Does.Not.Contain("WITHOUT INTERNET"));
             Assert.That(GStr.ToUpper(note), Does.Not.Contain("OWNER"));
             Assert.That(note, Does.Contain("asks again"));
             api.SetCfg(ServerApi.CleanCfg(new GDict { ["max_accounts"] = 300L }));
-            Assert.That(CoinsTexts.FullNote(api), Does.Contain("300 players max"));
+            Assert.That(CoinsTexts.FullNote(api), Does.Contain("room for 300 players"));
             Assert.That(CoinsTexts.FULL_TITLE, Is.EqualTo("SERVER IS FULL"));
             // PillFx._on_added's toast
             Assert.That(CoinsTexts.AddedText(250), Is.EqualTo("+250 COINS ADDED"));
-            Assert.That(CoinsTexts.AddedText(1), Is.EqualTo("+1 COINS ADDED"));
+            Assert.That(CoinsTexts.AddedText(1), Is.EqualTo("+1 COIN ADDED"));
             Assert.That(CoinsTexts.ADDED_CAPTION, Is.EqualTo("YOUR PAYMENT CAME THROUGH"));
         }
 
@@ -316,6 +473,7 @@ namespace WolfArena.Server.Tests
             Assert.That(CoinsTexts.BONUS_RULE, Does.Contain("RESTORE COINS"));
             Assert.That(CoinsTexts.BONUS_RULE, Does.Contain("this one goes back"));
             Assert.That(CoinsTexts.BonusAmount(10), Is.EqualTo("+10 COINS"));
+            Assert.That(CoinsTexts.BonusAmount(1), Is.EqualTo("+1 COIN"));
             Assert.That(CoinsTexts.BONUS_TITLE, Is.EqualTo("WELCOME BONUS"));
         }
 
@@ -389,10 +547,168 @@ namespace WolfArena.Server.Tests
             Assert.That(asked.Oids.Count, Is.EqualTo(2), "paid: no more questions");
             // after BUY_LATE_S: no more questions
             var late = new PayWatch(new GDict { ["oid"] = OID, ["until_ms"] = until }, asked.Ask);
-            late.Step(until + 60_001, 10.0, out _);
-            Assert.That(asked.Oids.Count, Is.EqualTo(2));
-            late.Step(until + 59_999, 10.0, out _);
+            late.Step(until, 0.0, out _);
+            late.Step(until + 1_000, 10.0, out _);
             Assert.That(asked.Oids.Count, Is.EqualTo(3), "within BUY_LATE_S: asked");
+            asked.Answers[2](true, "expired", "");
+            for (long t = 2_000; t <= 60_000; t += 1_000)
+                late.Step(until + t, 0.0, out _);
+            late.Step(until + 60_001, 10.0, out _);
+            Assert.That(asked.Oids.Count, Is.EqualTo(3), "a page left open: nothing after BUY_LATE_S");
+        }
+
+        /// Back from the UPI app long after the QR's end (a page opened then as well): the server is asked first, and PAID and FAILED
+        /// are the end at once. (The case above held until now that such a return asks nothing.)
+        [TestCase("paid", "paid")]
+        [TestCase("failed", "failed")]
+        public void BackAfterTheQrsEndTheServerIsAskedFirst(string answer, string end)
+        {
+            foreach (bool open in new[] { true, false })
+            {
+                var asked = new Asked();
+                const long until = 1_000_000;
+                var watch = new PayWatch(new GDict { ["oid"] = OID, ["until_ms"] = until }, asked.Ask);
+                var ends = new List<string>();
+                watch.Ends += ends.Add;
+                if (open)
+                    watch.Step(until - 100_000, 0.01, out _);
+                Assert.That(watch.Checking, Is.False);
+                watch.Step(until + 90_000, 0.01, out _);
+                Assert.That((asked.Oids.Count, watch.Checking, ends.Count), Is.EqualTo((1, true, 0)), "asked at once, no end told yet");
+                watch.Step(until + 90_016, 0.016, out _);
+                asked.Answers[0](false, "", "net");
+                Assert.That((watch.Checking, ends.Count), Is.EqualTo((true, 0)), "no network is no answer");
+                watch.Step(until + 90_032, ServerApi.BUY_POLL_S, out _);
+                Assert.That(asked.Oids.Count, Is.EqualTo(2), "asked again");
+                asked.Answers[1](true, answer, "");
+                Assert.That(ends, Is.EqualTo(new[] { end }));
+                Assert.That(watch.Checking, Is.False);
+                watch.Step(until + 90_048, 10.0, out _);
+                Assert.That(asked.Oids.Count, Is.EqualTo(2), "answered: BUY_LATE_S is over");
+            }
+        }
+
+        static PayWatch Watch(Asked asked, long until, List<string> ends)
+        {
+            var watch = new PayWatch(new GDict { ["oid"] = OID, ["until_ms"] = until }, asked.Ask);
+            watch.Ends += ends.Add;
+            return watch;
+        }
+
+        /// ON ONE PHONE: the QR saved, paid in the UPI app, back in the game after the QR's end, and the payment service takes its time.
+        /// The late time (BUY_LATE_S) counts from the return: until it is over the page checks on every BUY_POLL_S, whatever the server
+        /// says but paid or failed, and QR EXPIRED is told only then.
+        [TestCase("expired")]
+        [TestCase("pending")]
+        public void BackAfterTheQrsEndItChecksForTheWholeLateTime(string answer)
+        {
+            const long until = 1_000_000, back = until + 90_000;
+            foreach (bool open in new[] { true, false })
+            {
+                foreach (bool paid in new[] { true, false })
+                {
+                    var asked = new Asked();
+                    var ends = new List<string>();
+                    PayWatch watch = Watch(asked, until, ends);
+                    if (open)
+                        watch.Step(until - 100_000, 0.01, out _);
+                    int answered = 0;
+                    for (long t = 0; t <= 60_000; t += 1_000)
+                    {
+                        watch.Step(back + t, 1.0, out _);
+                        Assert.That((watch.Checking, ends.Count), Is.EqualTo((true, 0)), "CHECKING YOUR PAYMENT... " + t);
+                        for (; answered < asked.Answers.Count; answered++)
+                            asked.Answers[answered](true, paid && t >= 50_000 ? "paid" : answer, "");
+                        if (ends.Count > 0)
+                            break;
+                    }
+                    Assert.That(ends, Is.EqualTo(paid ? new[] { "paid" } : new string[0]), "a payment the service says 50 s later is the only end told");
+                    Assert.That(asked.Oids.Count, Is.InRange(paid ? 17 : 20, paid ? 19 : 21), "asked every 3 s");
+                    int n = asked.Oids.Count;
+                    watch.Step(back + 60_001, 0.001, out _);
+                    Assert.That(ends, Is.EqualTo(new[] { paid ? "paid" : "expired" }), "the late time is over");
+                    Assert.That(watch.Checking, Is.False);
+                    for (long t = 61_000; t < 90_000; t += 1_000)
+                        watch.Step(back + t, 1.0, out _);
+                    Assert.That(asked.Oids.Count, Is.EqualTo(n), "no more questions");
+                }
+            }
+        }
+
+        /// No network, or a server that is busy, at work or has a fault, says nothing about the payment: the page checks on, longer than
+        /// the late time too, until the server has said something.
+        [TestCase("net")]
+        [TestCase("")]
+        [TestCase("server")]
+        [TestCase("slow")]
+        [TestCase("maintenance")]
+        [TestCase(ServerApi.DAY_CAP_ERR)]
+        public void AnErrorIsNoAnswerAboutThePayment(string err)
+        {
+            const long until = 1_000_000, back = until + 5_000;
+            foreach (string said in new[] { "paid", "expired" })
+            {
+                var asked = new Asked();
+                var ends = new List<string>();
+                PayWatch watch = Watch(asked, until, ends);
+                watch.Step(until - 100_000, 0.01, out _);
+                int answered = 0;
+                for (long t = 0; t <= 150_000; t += 1_000)
+                {
+                    watch.Step(back + t, 1.0, out _);
+                    for (; answered < asked.Answers.Count; answered++)
+                        asked.Answers[answered](false, "", err);
+                    Assert.That((watch.Checking, ends.Count), Is.EqualTo((true, 0)), err + " " + t);
+                }
+                Assert.That(asked.Oids.Count, Is.InRange(49, 52), "asked every 3 s all the while");
+                watch.Step(back + 151_000, ServerApi.BUY_POLL_S, out _);
+                asked.Answers[answered](true, said, "");
+                watch.Step(back + 151_016, 0.016, out _);
+                Assert.That(ends, Is.EqualTo(new[] { said }), "the server's first word after the late time");
+            }
+        }
+
+        /// Back shortly before the QR's end: he may have paid as well, so the end is not told for the late time of that return; a page he
+        /// never left says QR EXPIRED at once, as before.
+        [Test]
+        public void BackShortlyBeforeTheQrsEndItChecksOnAfterIt()
+        {
+            const long until = 1_000_000;
+            var asked = new Asked();
+            var ends = new List<string>();
+            PayWatch watch = Watch(asked, until, ends);
+            watch.Step(until - 100_000, 0.01, out _);
+            watch.Step(until - 20_000, 0.01, out _);
+            Assert.That((asked.Oids.Count, watch.Checking), Is.EqualTo((1, false)), "asked at once; the QR still counts: WAITING FOR YOUR PAYMENT...");
+            asked.Answers[0](true, "pending", "");
+            for (long t = -19_000; t <= 40_000; t += 1_000)
+                watch.Step(until + t, 0.0, out _);
+            Assert.That((watch.Checking, ends.Count), Is.EqualTo((true, 0)));
+            watch.Step(until + 40_001, 0.0, out _);
+            Assert.That(ends, Is.EqualTo(new[] { "expired" }));
+            watch.Step(until + 41_000, ServerApi.BUY_POLL_S, out _);
+            asked.Answers[1](true, "paid", "");
+            Assert.That(ends, Is.EqualTo(new[] { "expired", "paid" }), "and a late payment still shows");
+        }
+
+        /// A question on its way as the game went to the back does not count: its answer may be from before the payment.
+        [Test]
+        public void AQuestionFromBeforeTheQrsEndIsNotTheAnswer()
+        {
+            var asked = new Asked();
+            const long until = 1_000_000;
+            var watch = new PayWatch(new GDict { ["oid"] = OID, ["until_ms"] = until }, asked.Ask);
+            var ends = new List<string>();
+            watch.Ends += ends.Add;
+            watch.Step(until - 100_000, ServerApi.BUY_POLL_S, out _);
+            watch.Step(until + 90_000, 0.01, out _);
+            Assert.That(asked.Oids.Count, Is.EqualTo(1), "one question at a time");
+            asked.Answers[0](true, "pending", "");
+            Assert.That((watch.Checking, ends.Count), Is.EqualTo((true, 0)));
+            watch.Step(until + 90_016, 0.016, out _);
+            Assert.That(asked.Oids.Count, Is.EqualTo(2));
+            asked.Answers[1](true, "paid", "");
+            Assert.That(ends, Is.EqualTo(new[] { "paid" }));
         }
 
         /// PAYMENT RECEIVED says the coins the payment brought (the answer's), not the pack's of the order; an answer that does not
@@ -435,6 +751,24 @@ namespace WolfArena.Server.Tests
             Assert.That(gone.Ended, Is.EqualTo(""));
         }
 
+        /// Paid, but the page went while the question was on its way (LEAVE PAYMENT?): PaidLater says the coins it brought, for the
+        /// order is finished by then and nobody asks about it again. Any other answer there says nothing.
+        [TestCase("paid", 120L, "120")]
+        [TestCase("paid", -1L, "100")]
+        [TestCase("pending", -1L, "")]
+        [TestCase("failed", -1L, "")]
+        public void APaymentThatComesAfterThePageWentIsStillSaid(string state, long coins, string said)
+        {
+            var asked = new Asked { Coins = coins };
+            var watch = new PayWatch(new GDict { ["oid"] = OID, ["coins"] = 100L, ["until_ms"] = 100_000L }, asked.Ask);
+            var later = new List<string>();
+            watch.PaidLater += n => later.Add(n.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            watch.Step(0, 3.0, out _);
+            watch.InTree = false;
+            asked.Answers[0](true, state, "");
+            Assert.That(string.Join(",", later), Is.EqualTo(said));
+        }
+
         [Test]
         public void TheClocksTextIsMadeOnceASecond()
         {
@@ -446,6 +780,30 @@ namespace WolfArena.Server.Tests
             string b = watch.Step(901_000, 0.0, out _);
             Assert.That(b, Is.EqualTo("01:39"));
             Assert.That(b, Is.Not.SameAs(a));
+        }
+
+        [Test]
+        public void SendCoinsSaysHowManyCanGoOrWhyNone()
+        {
+            static GDict Limits(long sendable, long left, string why = "", long until = 0) =>
+                new GDict { ["ok"] = true, ["sendable"] = sendable, ["left"] = left, ["why"] = why, ["until"] = until };
+            Assert.That(CoinsTexts.GiftCan(Limits(7, 50)), Is.EqualTo(7));
+            Assert.That(CoinsTexts.GiftCan(Limits(70, 3)), Is.EqualTo(3), "what is left of the day");
+            Assert.That(CoinsTexts.GiftCan(Limits(70, 3, "held", 1)), Is.EqualTo(0), "none now");
+            Assert.That(CoinsTexts.GiftCan(null), Is.EqualTo(0));
+            Assert.That(CoinsTexts.GiftNote(Limits(1, 50)), Is.EqualTo("YOU CAN SEND 1 COIN NOW. ONLY COINS YOU ADDED CAN BE SENT."));
+            Assert.That(CoinsTexts.GiftNote(Limits(0, 50, "bought")), Is.EqualTo("NOT ENOUGH COINS TO SEND. ONLY COINS YOU ADDED CAN BE SENT."));
+            long until = 1_766_600_000_000L;
+            Assert.That(CoinsTexts.GiftNote(Limits(5, 50, "held", until)),
+                Is.EqualTo("COINS YOU ADDED WAIT A WHILE BEFORE THEY CAN BE SENT. YOU CAN SEND FROM " + ServerApi.IstText(until) + "."));
+            Assert.That(CoinsTexts.GiftQuestion(1, "FINN"), Is.EqualTo("SEND 1 COIN TO FINN? SENT COINS DO NOT COME BACK."));
+            Assert.That(CoinsTexts.GiftSent(5, "FINN"), Is.EqualTo("5 COINS SENT TO FINN."));
+            // every code of the server's gift has words of its own (server/src/gift.js), an answer that did not come says that it goes once
+            var said = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string err in new[] { "new", "held", "restored", "bought", "cap", "to_full", "to", "nosend", "off", "op", "maintenance" })
+                Assert.That(said.Add(CoinsTexts.GiftErrText(err, null)), Is.True, err);
+            foreach (string err in new[] { "net", "server", "" })
+                Assert.That(CoinsTexts.GiftErrText(err, null), Is.EqualTo(CoinsTexts.GIFT_AGAIN), err);
         }
 
         static object sink;

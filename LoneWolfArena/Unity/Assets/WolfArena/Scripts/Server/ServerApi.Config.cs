@@ -16,6 +16,14 @@ namespace WolfArena.Server
         /// (_cfg_wait) GET /v1/status is out or queued: no other one.
         internal bool CfgWait;
 
+        /// The parts that take coins or pay money out. They count as switched off until this run knows the server's own word on them
+        /// (SettingsKnown); every other setting is the built-in one until then. Not in Godot (gap_doors.txt).
+        public static readonly IReadOnlyList<string> MONEY_PARTS = new[] { "buy", "paid", "withdraw", "gift" };
+
+        /// Whether this run has the server's settings (a good answer of GET /v1/status: SetCfg). A later question without an answer
+        /// leaves the last ones as they are. Nothing of them is kept for the next run: a part may have been switched off since.
+        public bool SettingsKnown { get; private set; }
+
         /// The built-in settings (every key; what a run uses until GET /v1/status answers).
         public static GDict DefaultCfg()
         {
@@ -112,8 +120,22 @@ namespace WolfArena.Server
                         sizes.Add(size);
             if (sizes.Count > 0)
                 output["paid_sizes"] = sizes;                // (PaidSizes: every size without it)
+            long bought = CleanInt(c.Get("withdraw_min_bought"), 0, AMOUNT_MAX, -1);
+            if (bought >= 0)
+                output["withdraw_min_bought"] = bought;      // (WithdrawMinBought: not known without it)
+            if (c.Get("adult_only") is bool only && only)
+                output["adult_only"] = true;                 // (AdultOnly: false without it)
+            if (c.Get("cups") is bool cups && cups)
+                output["cups"] = true;                       // (CupsOn: false without it)
+            if (c.Get(BAY_KEY) is bool bay && bay)
+                output[BAY_KEY] = true;                      // (BayOpen: false without it)
             return output;
         }
+
+        /// The rupees an account must have bought coins for before it can withdraw (the server's setting withdraw_min_bought;
+        /// 0: no such rule), -1 while the server has not said it. Bought is held to it. Not in Godot (gap_money.txt THE MINIMUM
+        /// BEFORE A WITHDRAWAL).
+        public long WithdrawMinBought() => Cfg.TryGetValue("withdraw_min_bought", out object v) ? GV.Int(v) : -1;
 
         /// Whether a JSON value is a number (an int or a float: never a bool).
         public static bool IsNum(object v) => GV.IsNum(v);
@@ -232,7 +254,8 @@ namespace WolfArena.Server
 
         /// GET /v1/status (unsigned: before an account exists too): the runtime settings (Cfg; a server with no
         /// `cfg`: the defaults) and the test mode. Again CFG_REFRESH_S later (CFG_MAINT_S in a maintenance;
-        /// CFG_RETRY_S when it did not answer). done(reply) once it is in (Godot's done gets reply.Ok only).
+        /// CFG_RETRY_S when it did not answer; not as Godot, while no answer came this run: HELLO_RETRY_S, as the first
+        /// hello, and soon after a hello was answered). done(reply) once it is in (Godot's done gets reply.Ok only).
         public void FetchConfig(Action<ServerReply> done = null)
         {
             if (CfgWait)
@@ -246,17 +269,30 @@ namespace WolfArena.Server
                 {
                     TestMode = r.Data.Get("test_mode") is bool test && test;   // (not a bool: false, as OnReply's "ok")
                     CfgMs = clock.TicksMs;
-                    SetCfg(CleanCfg(r.Data.Get("cfg")));
+                    GDict c = CleanCfg(r.Data.Get("cfg"));
+                    bool opens = !SettingsKnown && GV.Equal(c, Cfg);
+                    SetCfg(c);
+                    if (opens)
+                        ConfigChanged?.Invoke();     // (the built-in settings, now the server's word: the money parts show)
                     CfgT = Maintenance() != "" ? CFG_MAINT_S : CFG_REFRESH_S;
                 }
                 else
-                    CfgT = CFG_RETRY_S;
+                    CfgT = SettingsKnown ? CFG_RETRY_S : HELLO_RETRY_S;
                 done?.Invoke(r);
             });
         }
 
-        /// Takes cleaned settings (CleanCfg's); config_changed when anything in them changed.
+        /// Takes the server's own settings (CleanCfg's): from now on they are known (SettingsKnown); config_changed when
+        /// anything in them changed.
         public void SetCfg(GDict c)
+        {
+            SettingsKnown = true;
+            TakeCfg(c);
+        }
+
+        /// Settings that are not (all) the server's own word: another call's answer or this phone's storage changed one of them
+        /// (ClosedNow, HoldForStorage). Whether the server's settings are known stays as it was.
+        void TakeCfg(GDict c)
         {
             if (GV.Equal(c, Cfg))
                 return;
@@ -275,7 +311,7 @@ namespace WolfArena.Server
                 c["maintenance"] = msg != "" ? msg : MAINTENANCE_TEXT;
             else if (Has(FEATURES, what))
                 ((GDict)c["features"])[what] = false;
-            SetCfg(c);
+            TakeCfg(c);
             CfgSoon();
         }
 
@@ -312,16 +348,26 @@ namespace WolfArena.Server
         /// The amounts WITHDRAW offers now, in diamonds.
         public List<object> WithdrawAmounts() => (List<object>)Cfg["withdraw_amounts"];
 
-        /// Whether a part of the server is switched on ("buy", "paid", "withdraw", "gift"; any other: on). A live-test
-        /// build keeps the money parts off whatever the server says (LiveTestBuild.MoneyOff) [sp-release], and so does a
-        /// test-world build (TestWorldBuild.MoneyOff).
-        public bool Feature(string what)
+        /// Whether a part of the server is switched on ("buy", "paid", "withdraw", "gift"; any other: on). Not as Godot, where
+        /// each is on until the server says otherwise: the money parts (MONEY_PARTS) are off until the server's settings are
+        /// known (SettingsKnown), so that nothing shows that the owner may have switched off.
+        public bool Feature(string what) => !SwitchedOff(what) && (SettingsKnown || !Has(MONEY_PARTS, what));
+
+        /// Whether a part is switched off, as the server or this build says it: a live-test build keeps the money parts off
+        /// whatever the server says (LiveTestBuild.MoneyOff) [sp-release], and so does a test-world build
+        /// (TestWorldBuild.MoneyOff), but for its kind with money, where its own world's word counts.
+        bool SwitchedOff(string what)
         {
             bool liveTest = ServerConfig.LiveTest, world = ServerConfig.TestWorld;
             if ((liveTest && LiveTestBuild.MoneyOff(what)) || (world && TestWorldBuild.MoneyOff(what)))
-                return false;
-            return GV.Truthy(((GDict)Cfg["features"]).Get(what, true));
+                return true;
+            return !GV.Truthy(((GDict)Cfg["features"]).Get(what, true));
         }
+
+        /// Whether any money part shows on this phone now (W03: one that is switched off is hidden, not greyed): the paid rooms
+        /// or adding coins are on, or this account owns diamonds, in a build that makes the money calls to its server. None: no
+        /// page names one (CoinsTexts.Said). The screens' own look: CoinsPage.MoneyShown. Not in Godot.
+        public bool MoneyShown() => RoomTexts.PaidCallsOn(BaseUrl()) && (Feature("paid") || Feature("buy") || OwnsDiamonds());
 
         /// Whether a free match's direct path may go to a player who is not a friend (Cloud.direct_peer_ok in the
         /// Godot game): cfg.features' "direct_strangers", on unless the owner switched it off (a server that does not
@@ -339,28 +385,29 @@ namespace WolfArena.Server
         /// Whether this build is too old for the server: the online parts say UPDATE NEEDED.
         public bool UpdateNeeded() => GV.Int(Cfg["min_version_code"]) > InstalledCode;
 
-        /// The versionCode this app is installed with (RoomsHooks.BackInLobby gives the phone's). VERSION_CODE until it is
-        /// known, and for a test build: its codes are above every release's (BuildInfo.TestCodeBase), so it stands for the
-        /// release it was made from.
+        /// The versionCode this app is installed with (RoomsHooks.BackInLobby gives the phone's). A test build's codes are above
+        /// every release's (BuildInfo.TestCodeBase): it stands for the newest release it knows (BuildInfo.HighestRelease: the
+        /// last Godot game's VERSION_CODE until a release of this game is in the table), and so does a code not known (yet).
         public long InstalledCode
         {
             get => installedCode;
-            set => installedCode = value >= 1 && value <= BuildInfo.TestCodeBase ? value : VERSION_CODE;
+            set => installedCode = value >= 1 && value <= BuildInfo.TestCodeBase ? value : BuildInfo.HighestRelease().Code;
         }
 
-        long installedCode = VERSION_CODE;
+        long installedCode = BuildInfo.HighestRelease().Code;
 
         /// Where the update is ("" no link; a build that opens no web page has none: ServerConfig.MayOpenPage).
         public string UpdateUrl() => ServerConfig.MayOpenPage ? GV.Str(Cfg["update_url"]) : "";
 
         /// Why the part `what` cannot be used now ("" when it can): the maintenance text, else its OFF_TEXT when the
-        /// owner switched it off. Withdrawals are off too while a pack sells a coin for less than a diamond pays out
-        /// (WithdrawPriced): no rupee rate is shown for diamonds then.
+        /// owner switched it off (said only once the server said it: before its first answer a money part does not show,
+        /// Feature, and nothing calls it switched off). Withdrawals are off too while a pack sells a coin for less than a
+        /// diamond pays out (WithdrawPriced): no rupee rate is shown for diamonds then.
         public string ClosedWhy(string what = "")
         {
             if (Maintenance() != "")
                 return Maintenance();
-            if (what != "" && !Feature(what))
+            if (what != "" && SwitchedOff(what))
                 return OFF_TEXT.TryGetValue(what, out string off) ? off : CLOSED_TEXT;
             if (what == "withdraw" && !WithdrawPriced())
                 return OFF_TEXT["withdraw"];

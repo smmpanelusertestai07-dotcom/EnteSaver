@@ -5,6 +5,7 @@ using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Core.Rules.Character;
 using WolfArena.Core.Rules.Combat;
 using WolfArena.Core.Rules.Motion;
@@ -240,6 +241,30 @@ namespace WolfArena.Game.Tests
             Assert.That(hud.Centers.Count, Is.EqualTo(1));
         }
 
+        /// Nobody gets ready behind the gate against the dummy: once the gun is picked it opens (the Godot game waits out the pick's
+        /// 15 s, a match against somebody the short prep: ArenaPickTests).
+        [Test]
+        public void OnceTheGunIsPickedTheGateOpens()
+        {
+            var hud = new RecordingHud();
+            var arena = NewArena(hud);
+            for (int i = 0; i < 120; i++)
+                TickAll(arena);
+            Assert.That(arena.PrepLeft, Is.EqualTo(Arena.PREP_TIME - 2.0).Within(1e-9), "till then the whole time to pick in");
+            hud.PickDone("sg");
+            Assert.That(arena.PrepLeft, Is.EqualTo(RoundRules.PICK_SEEN_S), "long enough to see what was taken");
+            int ticks = 0;
+            while (arena.Phase == ArenaPhase.Prep && ticks < 1000)
+            {
+                TickAll(arena);
+                ticks++;
+            }
+            Assert.That(ticks * FighterMotion.Dt, Is.EqualTo(RoundRules.PICK_SEEN_S).Within(2 * FighterMotion.Dt), "then the fight");
+            foreach (FighterBase f in new FighterBase[] { arena.Player, arena.Bot })
+                Assert.That(f.WeaponId(Weapons.GUN), Is.EqualTo("sg"), f.name);
+            Assert.That(hud.PickClosed, Is.Zero, "the panel closed itself with the pick");
+        }
+
         [Test]
         public void WithoutAHudTheFightStartsAllTheSame()
         {
@@ -308,23 +333,27 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
-        public void TheProfilesFirstMatchShowsTheTips()
+        public void TheProfilesFirstTwoMatchesShowTheTips()
         {
-            // a new install (no GameState yet: game.gd DEFAULT_PROFILE's matches 0): hud.tips_time = 9.0 as the prep starts
+            // a new install (no GameState yet: game.gd DEFAULT_PROFILE's matches 0): hud.tips_time as the prep starts
             var hud = new RecordingHud();
             NewArena(hud);
-            Assert.That(hud.TipsTime, Is.EqualTo(9f), "the first match: the HUD's tips for 9 s");
+            Assert.That(hud.TipsTime, Is.EqualTo(12f), "the first match: the HUD's tips for 12 s of play");
 
             // the profile's matches: a counted match played, no tips (the TRAINING GROUND counts none, so it keeps them)
             var game = new GameState(new NoFiles(), null, null, new RecordingLog());
             Services.Register(game);
             hud = new RecordingHud();
             NewArena(hud);
-            Assert.That(hud.TipsTime, Is.EqualTo(9f), "matches 0");
+            Assert.That(hud.TipsTime, Is.EqualTo(12f), "matches 0");
             game.Profile["matches"] = 1L;
             hud = new RecordingHud();
             NewArena(hud);
-            Assert.That(hud.TipsTime, Is.Zero, "matches 1: none");
+            Assert.That(hud.TipsTime, Is.EqualTo(12f), "matches 1: the second match too");
+            game.Profile["matches"] = 2L;
+            hud = new RecordingHud();
+            NewArena(hud);
+            Assert.That(hud.TipsTime, Is.Zero, "matches 2: none");
         }
 
         [Test]
@@ -342,6 +371,7 @@ namespace WolfArena.Game.Tests
             // _spawn_fighters' draws: the bot's name, then BundleBody.pick_bot_bundle's outfit
             Assert.That(CharacterBundles.BotBundles, Does.Contain(model.Bundle), "one of BOT_BUNDLES");
             Assert.That(CharacterBundles.BotBundlesFor((int)Player.Setting("graphics", 1.0)), Does.Contain(model.Bundle));
+            Assert.That(model.Bundle, Is.Not.EqualTo(Player.ProfileBundle()), "never the player's own look");
             Golden.Near(body.position, arena.Map.SpawnB, 1e-4f, "standing on the floor at spawn B");
             // drawn only, FighterMotion moves it as data: its only colliders are the hit zones the shots ask for (triggers
             // on Layers.Hitbox: the combat lane's FighterBase)
@@ -365,12 +395,13 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
-        public void TheZoneStartsOutsideTheWallsOffline()
+        public void TheZoneStartsJustBeyondTheFarthestFloorOffline()
         {
             var map = new GreyboxMap();
             Rect r = map.MapRect;
             double diagonal = Math.Sqrt((double)r.width * r.width + (double)r.height * r.height);
-            Assert.That(Arena.ZoneStartFor(r, 30.0, false), Is.EqualTo(0.58 * diagonal).Within(1e-5), "0.58 x the rect's diagonal");
+            Assert.That(Arena.ZoneStartFor(r, 30.0, false), Is.EqualTo(0.457 * diagonal).Within(1e-5), "0.457 x the rect's diagonal");
+            Assert.That(Arena.ZoneStartFor(r, 30.0, false, diagonal), Is.EqualTo(diagonal + 1.8).Within(1e-5), "or beyond a farther floor");
             Assert.That(Arena.ZoneStartFor(r, 30.0, true), Is.EqualTo(30.0), "online: the map's own");
             Assert.That(Arena.ZoneStartFor(new Rect(0f, 0f, 0f, 5f), 30.0, false), Is.EqualTo(30.0), "no area: the map's own");
             Assert.That(Arena.ZoneStartFor(new Rect(0f, 0f, -4f, 5f), 30.0, false), Is.EqualTo(30.0), "no area: the map's own");

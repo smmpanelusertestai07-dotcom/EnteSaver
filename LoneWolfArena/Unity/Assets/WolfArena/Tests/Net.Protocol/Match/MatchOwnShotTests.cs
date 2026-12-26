@@ -264,7 +264,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
         [TestCase(16)]
         public void ATriggerThatReachesTheRoomLateIsTheSameShotLater(int held)
         {
-            var f = new Fight("ar", 40);
+            var f = new Fight("bizon", 40);         // (ten shots a second: more of them are on the way when the first is told)
             f.Room.Hold = true;                     // the line holds what the phone sends (one packet lost)
             f.Frames(2);
             f.Trigger(true);
@@ -561,6 +561,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 me.Vz = f.Velocity.z;
                 me.Flags = (byte)(MeFlags.Alive | (f.OnFloor ? MeFlags.OnFloor : 0) | (f.Ads ? MeFlags.Ads : 0));
                 me.StanceLock = MatchQuant.Ms16(f.StanceLock);
+                me.Eye = (ushort)Math.Round(f.Eye * 1000);
                 if (shotTick >= 0) me.SinceShot = MatchQuant.Ms16((room.Tick - shotTick) / 60.0);
                 me.GunMag = (byte)fighter.Mag;
                 me.Cooldown = MatchQuant.Ms16(fighter.Cooldown);

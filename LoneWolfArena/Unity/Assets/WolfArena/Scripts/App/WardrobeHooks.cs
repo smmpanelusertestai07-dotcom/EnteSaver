@@ -7,6 +7,7 @@
 // lobby's start) dresses the Lobby scene's stage for the hero's outfit (LobbyStage.DressStage: NIGHT ALPHA's aura and
 // the stage's cyan), and each wear dresses it again.
 using UnityEngine;
+using WolfArena.Core;
 using WolfArena.Core.Rules.Character;
 using WolfArena.Game;
 using WolfArena.UI;
@@ -33,6 +34,7 @@ namespace WolfArena.App
         {
             if (lobby == null)
                 return;
+            NewLooks.Start();
             var entry = EntryOf(lobby);
             if (entry != null && entry.Stage != null)
                 entry.Stage.DressStage();
@@ -54,7 +56,7 @@ namespace WolfArena.App
         }
 
         /// <summary>The Lobby scene's entry whose screen `lobby` is (null: none).</summary>
-        static LobbyEntry EntryOf(Lobby lobby)
+        internal static LobbyEntry EntryOf(Lobby lobby)
         {
             foreach (var e in Object.FindObjectsByType<LobbyEntry>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
                 if (e.View == lobby)
@@ -94,14 +96,27 @@ namespace WolfArena.App
         public void SetPoseChoice(string clip)
         {
             if (Stage.Hero is CharacterModel m && m != null)
-                m.PoseChoice = clip;
+                m.PoseChoice = LobbyStage.PoseIn(clip, m.Bundle);
         }
 
         /// <summary>model.play_lobby(cheer).</summary>
         public void PlayLobby(bool cheer)
         {
+            bow = bowTo = 0.0;
+            Follow(null);
             if (Worn != null)
                 Stage.Hero.PlayLobby(cheer);
+        }
+
+        /// <summary>He makes the emote; Emotes.None: the one he makes ends.</summary>
+        public bool PlayEmote(int emote)
+        {
+            if (Worn == null)
+                return false;
+            if (emote >= 0)
+                return Stage.Hero.PlayEmote(emote);
+            Stage.Hero.EndEmote();
+            return true;
         }
 
         /// <summary>model.play_victory(clip).</summary>
@@ -123,7 +138,127 @@ namespace WolfArena.App
             return true;
         }
 
-        /// <summary>lobby._move_camera(_ward_view()) or (_main_view()).</summary>
-        public void MoveCamera(bool wardrobe) => Stage.MoveCamera(wardrobe);
+        /// <summary>He stands tall and still. The lobby's idle ends (PlayLobby starts it again), so none of its gestures, cheers and
+        /// looks round comes into it.</summary>
+        public void Stand(double blend)
+        {
+            if (Stage.Hero is CharacterModel m && m != null)
+                Play(m, m.Playback.Has(CharacterClips.LobbyStance) ? CharacterClips.LobbyStance : CharacterClips.Idle, blend);
+        }
+
+        /// <summary>He plays a clip once.</summary>
+        public void Act(string clip, double blend)
+        {
+            int c = CharacterClips.ClipOf(clip);
+            if (c >= 0 && Stage.Hero is CharacterModel m && m != null && m.Playback.Has(c))
+                Play(m, c, blend);
+        }
+
+        /// <summary>He looks down at what he wears: the clip turns him to his own shoulder with a hand's move, and his head bows, with a
+        /// little of his chest (Bend).</summary>
+        public void LookAtHimself(double blend)
+        {
+            if (Stage.Hero is CharacterModel m && m != null && m.Playback.Has(CharacterClips.LobbyLook))
+            {
+                Play(m, CharacterClips.LobbyLook, blend);
+                bowTo = 1.0;
+            }
+        }
+
+        void Play(CharacterModel m, int clip, double blend)
+        {
+            m.Playback.EndLobby();
+            m.Playback.Play(clip, blend);
+            bowTo = 0.0;
+        }
+
+        // how far he bows to look at himself (rad: the chest's part first, then the neck's and the head's), how fast the bow comes
+        // and goes and a head turned aside goes back to the front (1/s)
+        const double BOW_CHEST = 0.12, BOW_NECK = 0.2, BOW_HEAD = 0.36, HEAD_EASE = 6.0;
+        double bow, bowTo;
+
+        // EQUIP: one short nod, so long (s) and so deep (a share of the bow)
+        const double NOD_S = 0.45, NOD = 0.55;
+        double nod = -1.0;                  // since it began (s), below 0: none
+
+        /// <summary>He nods once and the plate under him gets brighter for a moment (LobbyStage.BrightenPlate).</summary>
+        public void Confirm()
+        {
+            if (!(Stage.Hero is CharacterModel m) || m == null)
+                return;
+            nod = 0.0;
+            if (bends != m)
+                Follow(m);
+            Stage.BrightenPlate();
+        }
+        CharacterModel bends;
+        Transform chest, neck, head;
+
+        /// <summary>How far he bows now (0: upright, 1: he looks at himself).</summary>
+        public double Bow => bow;
+
+        /// <summary>One frame: the bow comes and goes, and a head that the lobby's idle had turned aside goes back to the front (the
+        /// clips' EndLobby leaves it to the model's owner).</summary>
+        public void Step(double delta)
+        {
+            if (nod >= 0.0 && (nod += delta) > NOD_S)
+                nod = -1.0;
+            if (!(Stage.Hero is CharacterModel m) || m == null || m.Playback.InLobby)
+                return;
+            double part = 1.0 - System.Math.Exp(-HEAD_EASE * delta);
+            if (m.Twist != 0.0)
+                m.Twist = Eased(m.Twist, 0.0, part);
+            if (bow == bowTo)
+                return;
+            bow = Eased(bow, bowTo, part);
+            if (bends != m)
+                Follow(m);
+        }
+
+        static double Eased(double from, double to, double part) =>
+            System.Math.Abs(to - from) < 0.001 ? to : GMath.Lerp(from, to, part);
+
+        // the hero whose bones bow, null: none (his clips put them anew each frame: CharacterModel.Posed comes after that)
+        void Follow(CharacterModel m)
+        {
+            if (bends != null)
+                bends.Posed -= Bend;
+            bends = m;
+            if (m == null)
+                return;
+            chest = m.Bone("spine_03");
+            neck = m.Bone("neck_01");
+            head = m.Bone("head");
+            m.Posed += Bend;
+        }
+
+        void Bend()
+        {
+            double down = nod < 0.0 ? bow : System.Math.Max(bow, NOD * System.Math.Sin(System.Math.PI * nod / NOD_S));
+            if (down == 0.0 || bends == null)
+                return;
+            Vector3 across = bends.transform.right;
+            Down(chest, BOW_CHEST * down, across);
+            Down(neck, BOW_NECK * down, across);
+            Down(head, BOW_HEAD * down, across);
+        }
+
+        void Down(Transform bone, double rad, Vector3 across)
+        {
+            if (bone != null)
+                bone.rotation = Quaternion.AngleAxis((float)rad * Mathf.Rad2Deg, across) * bone.rotation;
+        }
+
+        /// <summary>lobby._move_camera(_ward_view()) or (_main_view()); not as Godot, on the way home he turns to the front again.</summary>
+        public void MoveCamera(bool wardrobe)
+        {
+            Stage.MoveCloser(false);
+            Stage.MoveCamera(wardrobe);
+            if (!wardrobe)
+                Stage.TurnToFront();
+        }
+
+        /// <summary>WARDROBE's closer view (LobbyStage.Closer.cs).</summary>
+        public void MoveCloser(bool closer) => Stage.MoveCloser(closer);
     }
 }

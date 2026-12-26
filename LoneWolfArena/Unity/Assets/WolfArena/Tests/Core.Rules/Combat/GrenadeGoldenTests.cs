@@ -90,8 +90,8 @@ namespace WolfArena.Core.Rules.Tests
                 Assert.That(FighterRules.MAX_HP - Math.Min(points, FighterRules.MAX_HP), Gd(r[4]), at + ": the HP after");
                 Assert.That(S(r[5]), Is.EqualTo("frag"));
             }
-            Assert.That(GrenadeRules.BlastAt(0.0), Is.EqualTo(195.0), "130 x 1.5 at the centre");
-            Assert.That(GrenadeRules.BlastAt(6.0), Is.EqualTo(90.0), "60 x 1.5 up to the edge");
+            Assert.That(GrenadeRules.BlastAt(0.0), Is.EqualTo(150.0).Within(1e-9), "130 x 0.75 / 0.65 at the centre: 98 through the vest");
+            Assert.That(GrenadeRules.BlastAt(6.0), Is.EqualTo(60.0 * 0.75 / 0.65).Within(1e-9), "60 x 0.75 / 0.65 up to the edge");
             Assert.That(GrenadeRules.BlastAt(6.001), Is.Zero, "past RADIUS");
         }
 

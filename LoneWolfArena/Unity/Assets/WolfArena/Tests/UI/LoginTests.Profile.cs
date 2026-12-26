@@ -9,6 +9,7 @@ using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
+using WolfArena.Server;
 
 namespace WolfArena.UI.Tests
 {
@@ -81,8 +82,9 @@ namespace WolfArena.UI.Tests
         // ------------------------------------------------------------------ the golden's own facts
 
         /// The outfits the Godot game added after login.json's pin (Goldens/Save/wardrobe_save.json, the later commit's
-        /// Game.avatar_ids(): the Save tests' WardrobeSaveTests): their portraits are profile pictures after the pin's.
-        static readonly string[] OutfitsAfterThePin = { "blaze", "phantom", "strike" };
+        /// Game.avatar_ids(): the Save tests' WardrobeSaveTests) and then this game's own looks (Core.Rules/Character/Looks.cs):
+        /// their portraits are profile pictures after the pin's.
+        static readonly string[] OutfitsAfterThePin = { "blaze", "phantom", "strike", "w_jugnu", "w_koel", "m_garaj", "m_cheel" };
 
         [Test]
         public void TheProfileGoldenWasMadeFromThisGamesData()
@@ -150,13 +152,14 @@ namespace WolfArena.UI.Tests
             Assert.That(view.childCount, Is.EqualTo(Golden.I(t["children"])), key + ": the screen's children");
             Assert.That((bool)t["fade_last"], Is.True);
             Assert.That(view[view.childCount - 1], Is.SameAs(view.Fade), key + ": the Fade last");
-            ScreenTree.AssertNode(view.ProfileStep, WithTheOutfitsAfterThePin(WithThePortsLeftColumn(Golden.Obj(t["profile_ui"]), key), key), key);
+            ScreenTree.AssertNode(view.ProfileStep, WithTheOutfitsAfterThePin(WithThePortsLeftColumn(WithOwnWords(Golden.Obj(t["profile_ui"]), "NameHint", "NAME_HINT", Login.NAME_HINT, key), key), key), key);
         }
 
         /// <summary>
         /// The golden step with the picture grid this game's data makes: each outfit after the pin (OutfitsAfterThePin,
         /// Goldens/Save/wardrobe_save.json's Game.avatar_ids()) adds its portrait's tile after the pin's fifteen, a tile
-        /// as every outfit's (the golden's own "Avatar_wolf"). Six to a row, the grid keeps its three rows.
+        /// as every outfit's (the golden's own "Avatar_wolf"). Six to a row, this game's own looks begin a fourth row: it is on
+        /// the screen as the others are (TheProfileTourLaidOut).
         /// </summary>
         static Dictionary<string, object> WithTheOutfitsAfterThePin(Dictionary<string, object> step, string what)
         {
@@ -173,7 +176,7 @@ namespace WolfArena.UI.Tests
                 tile["name"] = "Avatar_" + id;
                 tiles.Add(tile);
             }
-            Assert.That((tiles.Count + columns - 1) / columns, Is.EqualTo((15 + columns - 1) / columns), what + ": as many rows");
+            Assert.That((tiles.Count + columns - 1) / columns, Is.EqualTo((15 + columns - 1) / columns + 1), what + ": one row more");
             return step;
         }
 
@@ -310,9 +313,13 @@ namespace WolfArena.UI.Tests
 
         // ------------------------------------------------------------------ the die, the easing, LineEdit's theme
 
+        /// <summary>The die's shape is login.gd's, pixel for pixel; it was drawn in the first game's ink and light grey, so each
+        /// pixel lies as far between our ink and our cream as the golden's between those two.</summary>
         [Test]
         public void TheDieIsLoginGdsPixelForPixel()
         {
+            Color hisInk = new Color(0.07f, 0.065f, 0.05f), hisLight = new Color(0.847f, 0.847f, 0.847f);
+            int inks = 0, pips = 0;
             var d = Golden.Obj(P()["dice"]);
             var size = Golden.List(d["size"]);
             Assert.That(Golden.I(d["format"]), Is.EqualTo(5), "Image.FORMAT_RGBA8");
@@ -323,8 +330,25 @@ namespace WolfArena.UI.Tests
             for (int i = 0; i < px.Length; i++)
             {
                 var want = new Color32((byte)Golden.I(rgba[i * 4]), (byte)Golden.I(rgba[i * 4 + 1]), (byte)Golden.I(rgba[i * 4 + 2]), (byte)Golden.I(rgba[i * 4 + 3]));
-                Assert.That(px[i], Is.EqualTo(want), "the pixel (" + (i % w) + ", " + (i / w) + ")");
+                string at = "the pixel (" + (i % w) + ", " + (i / w) + ")";
+                Assert.That(px[i].a, Is.EqualTo(want.a), at + ": how solid");
+                if (want.a == 0)
+                    continue;
+                float light = Mathf.Clamp01((want.r / 255f - hisInk.r) / (hisLight.r - hisInk.r));
+                Color ours = Color.Lerp(UiKit.INK, UiKit.LIGHT, light);
+                // (between the two the golden's byte says how far only to one step)
+                foreach (var (mine, wanted) in new[] { (px[i].r, ours.r), (px[i].g, ours.g), (px[i].b, ours.b) })
+                    Assert.That(Mathf.Abs(mine - wanted * 255f), Is.LessThanOrEqualTo(1.6f), at + ": " + px[i] + ", not " + (Color32)ours);
+                if (want.r == 17)
+                {
+                    Assert.That(px[i], Is.EqualTo(new Color32(((Color32)UiKit.INK).r, ((Color32)UiKit.INK).g, ((Color32)UiKit.INK).b, want.a)), at + ": ink");
+                    inks++;
+                }
+                else if (want.r == 215)
+                    pips++;
             }
+            Assert.That(inks, Is.GreaterThan(400), "the die");
+            Assert.That(pips, Is.GreaterThan(30), "its three pips");
             var tex = Login.DiceTexture();
             Assert.That(Login.DiceTexture(), Is.SameAs(tex), "made once");
             Assert.That(new Vector2(tex.width, tex.height), Is.EqualTo(new Vector2(w, h)));
@@ -446,6 +470,231 @@ namespace WolfArena.UI.Tests
             Assert.That(again.MyId, Is.EqualTo(cloud.MyId), "the next start loads the same player ID");
         }
 
+        // ------------------------------------------------------------------ the first look (this game's own)
+
+        [Test]
+        public void ANewPlayerBeginsAsOneOfOurOwnPeopleAndIsNotAsked()
+        {
+            game.Profile = null;                 // a new install's
+            var view = OpenedProfile(new Vector2(1280f, 720f));
+            Field(view).Text = "NEO";
+            Field(view).EmitTextChanged();
+            Assert.That(game.Profile["bundle"], Is.EqualTo("default"), "nothing before CONFIRM");
+            Button(view, "ConfirmButton").EmitPressed();
+            string look = GV.Str(game.Profile["bundle"]);
+            Assert.That(new[] { "w_jugnu", "w_koel", "m_garaj", "m_cheel" }, Does.Contain(look));
+            var again = new GameState(files, clock, new Guard("0123456789abcdef", "", new List<string>(), clock, log), log);
+            again.LoadAll();
+            Assert.That(again.Profile["name"], Is.EqualTo("NEO"));
+            Assert.That(again.Profile["bundle"], Is.EqualTo(look), "saved with the name");
+            Login.FirstLook(game);
+            Assert.That(game.Profile["bundle"], Is.EqualTo(look), "and never chosen a second time");
+        }
+
+        [Test]
+        public void HalfOfTheNewPlayersAreWomenAndEachOfTheFourComesAsOftenAsTheNext()
+        {
+            const int PLAYERS = 4000;
+            var times = new Dictionary<string, int>(StringComparer.Ordinal);
+            int women = 0;
+            Pcg32.Global.Seed = 20261227;
+            for (int i = 0; i < PLAYERS; i++)
+            {
+                game.Profile = null;
+                Login.FirstLook(game);
+                string look = GV.Str(game.Profile["bundle"]);
+                times[look] = times.TryGetValue(look, out int n) ? n + 1 : 1;
+                women += look[0] == 'w' ? 1 : 0;
+            }
+            Pcg32.Global.Randomize();
+            Assert.That(times, Has.Count.EqualTo(4));
+            Assert.That(women, Is.InRange(PLAYERS * 46 / 100, PLAYERS * 54 / 100));
+            foreach (var t in times)
+                Assert.That(t.Value, Is.InRange(PLAYERS * 21 / 100, PLAYERS * 29 / 100), t.Key);
+        }
+
+        [TestCase("guest_ok", true, "default")]
+        [TestCase("name_set", true, "default")]
+        [TestCase("xp", 40L, "default")]
+        [TestCase("matches", 1L, "default")]
+        [TestCase("bundle", "neon", "neon")]
+        [TestCase("bundle", "m_garaj", "m_garaj")]
+        [TestCase("bundle", "w_later", "w_later")]
+        public void WhoHasPlayedOrHasALookKeepsIt(string key, object value, string look)
+        {
+            for (int i = 0; i < 8; i++)
+            {
+                game.Profile = null;
+                game.Profile[key] = value;
+                Login.FirstLook(game);
+                Assert.That(game.Profile["bundle"], Is.EqualTo(look), key);
+            }
+        }
+
+        // ------------------------------------------------------------------ the first mode (this game's own)
+
+        /// <summary>The way to the server on this phone: Answer (code and JSON body) to each call at once; Code 0: none, as without the
+        /// internet; Late: the answer waits.</summary>
+        sealed class ServerWay : IHttp
+        {
+            public readonly List<string> Asked = new List<string>();
+            public int Code = 200;
+            public string Cfg = "{}";
+            public bool Late;
+
+            public void Send(HttpReq req, Action<HttpResp> done)
+            {
+                Asked.Add(req.Method + " " + new Uri(req.Url).AbsolutePath);
+                if (!Late)
+                    done(Code == 0 ? new HttpResp { Result = 2 }
+                        : new HttpResp { Code = Code, Body = System.Text.Encoding.UTF8.GetBytes("{\"ok\": true, \"cfg\": " + Cfg + "}") });
+            }
+        }
+
+        /// <summary>The app's server and phone (RegisterServer's, RegisterMobile's), and the player whose install is new.</summary>
+        ServerWay ANewInstall(bool network = true)
+        {
+            var way = new ServerWay();
+            Services.Register(new ServerApi(way, clock, files, game, log));
+            var phone = new PhoneLife(clock);
+            phone.SetNet(network ? NetSample.Up(NetKind.Mobile) : NetSample.Offline);
+            Services.Register<IPhoneLife>(phone);
+            game.LoadAll();             // (the app's own start without a file: every setting is there, the profile is new)
+            return way;
+        }
+
+        static void Confirms(Login view)
+        {
+            Field(view).Text = "NEO";
+            Field(view).EmitTextChanged();
+            Button(view, "ConfirmButton").EmitPressed();
+            Assert.That(view.Step, Is.EqualTo("welcome"));
+        }
+
+        string StartRoute() => LobbyRules.StartRoute(game.Mode, game.TeamSize, duel: game.Duel);
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ANewPlayersPlayStandsOnTheOnlineMatchAgainstAPerson(bool answerIsLate)
+        {
+            ServerWay way = ANewInstall();
+            way.Late = answerIsLate;
+            var view = OpenedProfile(new Vector2(1280f, 720f));
+            Assert.That(way.Asked, Is.EqualTo(new[] { "GET /v1/status" }), "is online play open? One question, when the step opens");
+            Assert.That(StartRoute(), Is.EqualTo("training"), "nothing before CONFIRM");
+            Confirms(view);
+            Assert.That(game.Mode, Is.EqualTo("lonewolf"));
+            Assert.That(game.TeamSize, Is.EqualTo(1));
+            Assert.That(game.Duel, Is.False);
+            Assert.That(StartRoute(), Is.EqualTo("quick"), "START: QUICK MATCH");
+            Assert.That(way.Asked, Has.Count.EqualTo(1));
+            var again = new GameState(files, clock, new Guard("0123456789abcdef", "", new List<string>(), clock, log), log);
+            again.LoadAll();
+            Assert.That(again.Mode, Is.EqualTo("lonewolf"), "kept for the next start");
+            Assert.That(GameState.DEFAULT_MODE, Is.EqualTo("training"), "the settings themselves begin as before");
+        }
+
+        [TestCase("no network", 200, "{}")]
+        [TestCase("no answer", 0, "{}")]
+        [TestCase("no good answer", 500, "{}")]
+        [TestCase("closed for work", 200, "{\"maintenance\": \"BACK AT 6 PM\"}")]
+        [TestCase("a newer version only", 200, "{\"min_version_code\": 999999}")]
+        public void WhileNoOnlineMatchCanBeFoundPlayStandsOnThePracticeAsBefore(string why, int code, string cfg)
+        {
+            ServerWay way = ANewInstall(why != "no network");
+            way.Code = code;
+            way.Cfg = cfg;
+            Confirms(OpenedProfile(new Vector2(1280f, 720f)));
+            Assert.That(StartRoute(), Is.EqualTo("training"), why);
+            Assert.That(game.TeamSize, Is.EqualTo(1));
+        }
+
+        /// <summary>One question that was lost, or a network that he switches on while he types his name, does not keep a new player on
+        /// the practice: a server that gave no answer is asked again, and one that did is not.</summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void AServerThatWasSilentIsAskedAgainWhileTheNameIsTyped(bool network)
+        {
+            ServerWay way = ANewInstall(network);
+            way.Code = 0;
+            var view = OpenedProfile(new Vector2(1280f, 720f));
+            if (!network)
+                Types(view, 60.0);
+            way.Code = 200;
+            Assert.That(Services.TryGet(out IPhoneLife phone), Is.True);
+            ((PhoneLife)phone).SetNet(NetSample.Up(NetKind.Mobile));
+            int asked = way.Asked.Count;
+            Types(view, 4.2);
+            Assert.That(way.Asked, Has.Count.EqualTo(asked + 1), "again after 4 s, however long it had no network");
+            Types(view, 60.0);
+            Assert.That(way.Asked, Has.Count.EqualTo(asked + 1), "it has answered");
+            Confirms(view);
+            Assert.That(StartRoute(), Is.EqualTo("quick"));
+        }
+
+        [Test]
+        public void AServerThatStaysSilentIsAskedLessAndLess()
+        {
+            ServerWay way = ANewInstall();
+            way.Code = 0;
+            var view = OpenedProfile(new Vector2(1280f, 720f));
+            Types(view, 60.0);
+            Assert.That(way.Asked, Has.Count.EqualTo(5), "as the step opens, then after 4, 8, 16 and 20 s");
+            Confirms(view);
+            Assert.That(StartRoute(), Is.EqualTo("training"));
+            Types(view, 60.0);
+            Assert.That(way.Asked, Has.Count.EqualTo(5), "not after CONFIRM: the lobby asks");
+        }
+
+        static void Types(Login view, double seconds)
+        {
+            for (double t = 0; t < seconds; t += 0.1)
+                view.Process(0.1);
+        }
+
+        [TestCase("mode", "lonewolf", 2)]
+        [TestCase("mode", "training", 4)]
+        [TestCase("duel", true, 1)]
+        public void WhoHasChosenAModeOrATeamKeepsIt(string key, object value, int size)
+        {
+            ANewInstall();
+            game.Settings[key] = value;
+            game.TeamSize = size;
+            string mode = game.Mode;
+            bool duel = game.Duel;
+            Confirms(OpenedProfile(new Vector2(1280f, 720f)));
+            Assert.That(new object[] { game.Mode, game.TeamSize, game.Duel }, Is.EqualTo(new object[] { mode, size, duel }));
+        }
+
+        [TestCase("name_set", true)]
+        [TestCase("matches", 3L)]
+        [TestCase("xp", 40L)]
+        public void AnOldPlayersTrainingGroundStays(string key, object value)
+        {
+            ANewInstall();
+            game.Profile[key] = value;
+            Confirms(OpenedProfile(new Vector2(1280f, 720f)));
+            Assert.That(StartRoute(), Is.EqualTo("training"), "he has played with it (" + key + ")");
+        }
+
+        [Test]
+        public void ProgressThatComesBackBringsNoSettingsSoPlayStandsOnTheOnlineMatchToo()
+        {
+            ANewInstall();
+            var view = OpenedProfile(new Vector2(1280f, 720f));
+            bool notice = false;
+            view.RestoreNotice = () => notice;
+            view.ClearRestoreNotice = () => notice = false;
+            foreach (string key in new[] { "guest_ok", "name_set" })
+                game.Profile[key] = true;
+            game.Profile["name"] = "WOLFIE";
+            game.Profile["xp"] = 4321L;
+            notice = true;
+            view.Process(0.1);
+            Assert.That(view.Step, Is.EqualTo("welcome"));
+            Assert.That(StartRoute(), Is.EqualTo("quick"));
+        }
+
         // ------------------------------------------------------------------ CONFIRM
 
         [Test]
@@ -476,7 +725,7 @@ namespace WolfArena.UI.Tests
             // a name again: the rules come back
             field.Text = "NEO";
             field.EmitTextChanged();
-            ScreenTree.AssertNode(Hint(view), Golden.Obj(g["hint_after_refresh"]), "the hint after a name");
+            ScreenTree.AssertNode(Hint(view), WithOwnWords(Golden.Obj(g["hint_after_refresh"]), "NameHint", "NAME_HINT", Login.NAME_HINT, "the hint after a name"), "the hint after a name");
         }
 
         /// <summary>
@@ -591,8 +840,14 @@ namespace WolfArena.UI.Tests
             Assert.That(game.Level(), Is.GreaterThan(1));
             Assert.That(GameMarks.Marked("profile restored"), Is.True);
             Assert.That(view.ProfileBox.Q<Label>("Welcome").text, Is.EqualTo("WELCOME BACK"));
-            Assert.That(((Label)view.ProfileBox[view.ProfileBox.childCount - 1]).text, Is.EqualTo("YOUR PROGRESS WAS RESTORED"));
+            Assert.That(((Label)view.ProfileBox[view.ProfileBox.childCount - 1]).text, Is.EqualTo("NAME, LOOK AND LEVEL ARE BACK. COINS: TYPE YOUR RECOVERY CODE"), "(Godot's: YOUR PROGRESS WAS RESTORED)");
             Assert.That(GameMarks.Marked("profile created"), Is.False, "nothing made: the progress is the restore copy's");
+            // (its line says what to do about the coins: it stays 3.2 s, not WELCOME's 1.7)
+            Assert.That(UiKit.StringWidth("bold", Login.BACK_LINE, 24), Is.LessThan(Login.COL_W + 32f + Login.CARD.x), "one line under the card");
+            view.Tweens.Step(3.1);
+            Assert.That(flow.Calls, Is.Empty, "3.1 s: still to read");
+            view.Tweens.Step(0.2);
+            Assert.That(flow.Calls, Is.EqualTo(new[] { "goto_lobby" }), "3.3 s: the lobby");
         }
 
         /// <summary>

@@ -52,9 +52,9 @@ namespace WolfArena.Game.Tests
             Frames(m, 2);
             p.SwitchWeapon(Weapons.SIDE);
             Assert.That(m.Locomotion.PendingEquip, Is.EqualTo("weapon_sidearm"), "switch_weapon: model.play_swap(model, equip)");
-            Assert.That(m.WeaponId, Is.EqualTo("weapon_ar"), "the sidearm comes at the clip's lowest point, not before");
+            Assert.That(m.WeaponId, Is.EqualTo("weapon_ar"), "the sidearm comes once the gun is on the back, not before");
             Frames(m, 1);
-            Assert.That(m.Locomotion.Tree.ShotActive(T.ShotSwap), Is.True, "the swap clip plays");
+            Assert.That(m.Locomotion.Work.Stow, Is.GreaterThan(0.0), "the gun is on its way there");
         }
 
         [Test]
@@ -71,7 +71,7 @@ namespace WolfArena.Game.Tests
             Assert.That(tree.ShotActive(T.ShotReload), Is.True, "start_reload: model.play_reload(the gun's reload time)");
             Assert.That(p.TakeDamage(20.0, "body", b, b.transform.position), Is.GreaterThan(0.0));
             Frames(m, 1);
-            Assert.That(tree.ShotActive(T.ShotHitReact), Is.True, "take_damage: model.play_hit(), the flinch");
+            Assert.That(m.Locomotion.Flinch.Forward, Is.LessThan(0.0), "take_damage: model.play_hit(), the flinch");
             Assert.That(p.StartHeal(), Is.True);
             Assert.That(m.Locomotion.Healing, Is.True, "start_heal: model.play_heal(true)");
             Assert.That(m.KitShown, Is.True, "the medkit in the left hand");
@@ -102,12 +102,13 @@ namespace WolfArena.Game.Tests
             Assert.That(p.ThrowGrenade(), Is.True);
             Frames(m, 1);
             Assert.That(m.Locomotion.Tree.ShotActive(T.ShotThrow), Is.True, "throw_grenade: model.play_throw()");
-            Assert.That(m.WeaponShown, Is.False, "the gun hidden for most of the throw");
+            Assert.That(m.WeaponShown, Is.True, "the gun stays with him");
+            Assert.That(m.Locomotion.Work.Throwing, Is.GreaterThan(0.0), "in the left hand");
         }
 
         /// <summary>The clips go by the fighters' clock (FighterBase.Clock; Godot has one clock for both), so a test's time drives them
-        /// too: the gun comes down again READY_HOLD s after a shot, and at a swap the other gun is in the hand from the clip's
-        /// lowest point on, however long the machine takes.</summary>
+        /// too: the gun comes down again READY_HOLD s after a shot, and at a swap the other gun is in the hand once the first one is
+        /// on the back, however long the machine takes.</summary>
         [Test]
         public void TheClipsGoByTheFightersClock()
         {
@@ -115,7 +116,7 @@ namespace WolfArena.Game.Tests
             p.HoldFire = false;
             CharacterModel m = ModelOf(p);
             Assert.That(m.GunUp(), Is.True, "up as the round starts");
-            now += Gait.READY_HOLD + 0.01;
+            now += 0.51;                                    // (the first half second)
             Assert.That(m.GunUp(), Is.False, "carried low");
             p.Weapon().Cooldown = 0.0;
             Assert.That(p.PerformShot(p.EyePosition(), p.AimForward()), Is.True, "a shot");
@@ -125,7 +126,7 @@ namespace WolfArena.Game.Tests
             Assert.That(m.GunUp(), Is.False, "then down again");
             p.SwitchWeapon(Weapons.SIDE);
             Frames(m, 30);
-            Assert.That(m.WeaponId, Is.EqualTo("weapon_ar"), "no time has gone by: not at the clip's lowest point yet");
+            Assert.That(m.WeaponId, Is.EqualTo("weapon_ar"), "no time has gone by: it waits for the gun to be on the back");
             now += 2.0;
             Frames(m, 1);
             Assert.That(m.WeaponId, Is.EqualTo("weapon_sidearm"), "past it");
@@ -140,10 +141,12 @@ namespace WolfArena.Game.Tests
             CharacterModel bm = ModelOf(b);
             b.Die(p);
             Assert.That(bm.Locomotion.Dead, Is.True, "die: model.play_death()");
-            Assert.That(bm.Playback.Current, Is.EqualTo(C.Death), "the death clip over the tree");
-            Assert.That(bm.WeaponShown, Is.False, "the gun goes");
+            Assert.That(bm.Fall, Is.Not.Null, "he falls by his own weight (no clip: FallTests)");
+            Assert.That(bm.Locomotion.TreeActive, Is.False, "and the tree poses him no more");
+            Assert.That(bm.WeaponShown, Is.True, "the gun falls with him");
             b.ResetForRound(map.SpawnB, map.SpawnBYaw);
             Assert.That(bm.Locomotion.Dead, Is.False, "reset_for_round: model.revive()");
+            Assert.That(bm.Fall, Is.Null, "on his feet again");
             Assert.That(bm.Locomotion.TreeActive, Is.True, "the tree poses the body again");
             Assert.That(bm.Playback.Enabled, Is.False);
             Assert.That(bm.WeaponId, Is.EqualTo("weapon_ar"), "then set_loadout: the round's gun in the hands");

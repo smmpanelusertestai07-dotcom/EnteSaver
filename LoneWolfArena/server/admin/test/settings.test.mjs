@@ -71,6 +71,7 @@ describe('a change', () => {
       ['recovery_keyed', true, true],
       ['room_pass', true, true],
       ['match_open', false, false],
+      ['bay_open', true, true],
       ['match_friends_only', true, true],
       ['paid_same_app', true, true],
       ['match_integrity_refuse', true, true],
@@ -83,6 +84,12 @@ describe('a change', () => {
       ['buy_day_max_inr', 500, 500],
       ['notes', true, true],
       ['support', true, true],
+      ['cups', true, true],
+      ['cups_paid', true, true],
+      ['cups_teams', true, true],
+      ['cup_house', 0, 0],
+      ['calendar', true, true],
+      ['calendar_skip', '2027-01-01 2026-12-31', '2026-12-31, 2027-01-01'],
       ['net_stats', true, true],
       ['paid_rtt_cap_ms', 150, 150],
       ['match_host', 'node', 'node'],
@@ -196,6 +203,38 @@ describe('a change', () => {
     assert.equal((await b.get('home')).body.packs_cheap, false);
   });
 
+  test('a change made on an older page is refused: 409 "changed" with the value in force, nothing written; the same press again still answers again', async () => {
+    clock.set(T0);
+    const env = adminEnv({ TEST_MODE: 'false' }, {});
+    const b = await loggedIn(env);
+    const all = { buy: true, paid: true, withdraw: true, gift: true, direct_strangers: true };
+    const shown = (await b.get('settings')).body.list.find((x) => x.key === 'features').value;
+    const save = (value, was, op = newOp()) => b.post('settings', { key: 'features', value, was, op });
+    const op = newOp();
+    assert.equal((await save({ ...all, withdraw: false }, shown, op)).status, 200, 'the value the page showed is in force');
+    const rows = () => [q(env, 'SELECT * FROM config'), q1(env, 'SELECT COUNT(*) AS n FROM admin_log').n];
+    const had = rows();
+    const late = await save({ ...all, gift: false }, shown);
+    assert.deepEqual([late.status, late.body.err, late.body.value], [409, 'changed', { ...all, withdraw: false }]);
+    assert.match(late.body.msg, /^NOT saved: this setting was changed since this page was loaded\./);
+    const reset = await b.post('settings/reset', { key: 'features', was: shown, op: newOp() });
+    assert.deepEqual([reset.status, reset.body.err], [409, 'changed']);
+    assert.deepEqual(rows(), had, 'nothing written');
+    assert.deepEqual((await save({ ...all, withdraw: false }, shown, op)).body, { ok: true, again: true, value: { ...all, withdraw: false } });
+    // one that comes in between the look at the old value and the save
+    const real = env.DB.batch.bind(env.DB);
+    env.DB.batch = async (list) => {
+      env.DB.batch = real;
+      setCfg(env, 'features', { ...all, withdraw: false, buy: false });
+      return real(list);
+    };
+    const crossed = await save({ ...all, withdraw: false, gift: false }, { ...all, withdraw: false });
+    assert.deepEqual([crossed.status, crossed.body.err, crossed.body.value], [409, 'changed', { ...all, withdraw: false, buy: false }]);
+    // with the value in force it goes on
+    const now = await b.post('settings/reset', { key: 'features', was: { ...all, withdraw: false, buy: false }, op: newOp() });
+    assert.deepEqual([now.status, now.body.value], [200, all]);
+  });
+
   test('RESET puts the default back (the row goes) with an audit row', async () => {
     clock.set(T0);
     const env = adminEnv({ TEST_MODE: 'false' }, {});
@@ -246,6 +285,24 @@ test('SUPPORT is off by default and turns on only once migration 0022 is applied
   env.DB.db.exec('ALTER TABLE not_yet RENAME TO support_days');
   assert.deepEqual((await set(b, 'support', true)).body, { ok: true, again: false, value: true });
   assert.equal((await settings(env, Date.now())).support, true);
+});
+
+test('CUPS is off by default and turns on only once migrations 0026 to 0028 are applied', async () => {
+  clock.set(T0);
+  const env = adminEnv({ TEST_MODE: 'false' }, {});
+  const b = await loggedIn(env);
+  assert.deepEqual([defaults(env).cups, defaults(env).cups_paid, defaults(env).cups_teams, defaults(env).cup_house], [false, false, false, 10]);
+  assert.equal((await status(env)).cups, false, 'shown in /v1/status');
+  env.DB.db.exec('ALTER TABLE cup_book RENAME TO not_yet');
+  const r = await set(b, 'cups', true);
+  assert.deepEqual([r.status, r.body.err], [409, 'cups_table']);
+  assert.match(r.body.msg, /migration 0026/);
+  assert.equal(q1(env, "SELECT k FROM config WHERE k = 'cups'"), null, 'nothing stored');
+  assert.deepEqual((await set(b, 'cups', false)).body, { ok: true, again: false, value: false }, 'off is always taken');
+  env.DB.db.exec('ALTER TABLE not_yet RENAME TO cup_book');
+  assert.deepEqual((await set(b, 'cups', true)).body, { ok: true, again: false, value: true });
+  assert.equal((await settings(env, Date.now())).cups, true);
+  assert.equal((await set(b, 'cup_house', 31)).status, 400, 'never more than 30');
 });
 
 describe('wa-api obeys', () => {

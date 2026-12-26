@@ -30,6 +30,7 @@ namespace WolfArena.Game
 
         double endT;                    // _end_t
         double breakT;                  // _break_t
+        readonly RoundSounds sounds = new RoundSounds();
         bool resultsOpen;               // _results_open: the results are up
         bool resultShown;               // _result_shown: the result is in (counts as shown)
         bool invalid;                   // _invalid: the integrity check voided the match
@@ -194,6 +195,8 @@ namespace WolfArena.Game
                 killer = null;
             if (NetDeath(victim, killer, headshot))
                 return;                         // online the host decides the round a moment later; the guest waits
+            if (LessonDied(victim, killer, headshot))
+                return;                         // the led first round goes on (Arena.Lesson.cs)
             IFighterView won = killer ?? (ReferenceEquals(victim, Bot) ? (IFighterView)Player : Bot);
             EndRound(won, headshot, false, killer);
         }
@@ -214,6 +217,7 @@ namespace WolfArena.Game
                 { "gun", cause == "frag" ? "FRAG" : combat.WeaponName(by) },
                 { "gun_id", gunId },
                 { "damage", GMath.Roundi(combat.RoundTaken(Player, by)) },
+                { "hp", (long)GMath.Roundi(by.Hp) },             // (this phone counts the match: it knows what he has left)
             };
         }
 
@@ -264,7 +268,7 @@ namespace WolfArena.Game
             }
             if (!decided)
             {
-                Hud?.ShowBreak(won == null ? "DRAW" : (IsPlayer(won) ? "VICTORY" : "DEFEAT"), mine, theirs,
+                Hud?.ShowBreak(won == null ? "DRAW" : (IsPlayer(won) ? "ROUND WON" : "ROUND LOST"), mine, theirs,
                     won == null ? 0 : (IsPlayer(won) ? 1 : -1), RoundIndex + 1, MapName, RoundSub(RoundIndex + 1));
             }
             else if (timedOut)
@@ -294,10 +298,10 @@ namespace WolfArena.Game
                         Hud?.OutBanner(Bot.DisplayName, cause);
                 }
             }
-            if (IsPlayer(won))
-                Play("victory_sting", 0.0);
-            else if (won != null)
-                Play("defeat_sting", 0.0);
+            IFighterView heard = decided ? winner : won;
+            sounds.RoundOver(heard == null ? 0 : IsPlayer(heard) ? 1 : -1, decided, !decided && RoundSub(RoundIndex + 1) != "", !timedOut);
+            CountBotRound(IsPlayer(won));
+            keptPick.Write();                   // (both stand still now)
         }
 
         /// <summary>_how_down(victim, killer): how the player went down, for the ELIMINATED line.</summary>
@@ -314,7 +318,7 @@ namespace WolfArena.Game
                 case "self":
                     return "by your own frag";
             }
-            return "in the zone";
+            return "in the flood";
         }
 
         // _conclude: the match is over (phase END): the most rounds won wins, level is a DRAW.
@@ -356,6 +360,8 @@ namespace WolfArena.Game
                 Effects.Free(frag.gameObject);  // (_next_round: c is ShieldWall or c is Grenade: a frag still out too)
             Player.ResetForRound(Map.SpawnA, Map.SpawnAYaw);
             Bot.ResetForRound(Map.SpawnB, Map.SpawnBYaw);
+            if (!Online)
+                Bot.SetLevel(BotLevel(), FirstBot());
             NetSpawnSwap();                     // online the guest starts at the other end
             combat.SetRoundOver(Player, false);
             combat.SetRoundOver(Bot, false);
@@ -412,6 +418,8 @@ namespace WolfArena.Game
             ClosePause();
             Time.timeScale = 1f;
             resultsOpen = true;
+            if (Player != null)
+                Player.EndEmote();              // (a dance he won with goes on until here)
             RecordDecided();
             Screens?.ShowResults(Result, this);
             Mark("results shown");
@@ -455,7 +463,7 @@ namespace WolfArena.Game
         {
             if (IsTeamArena && !teamSuper) return TeamMatchResult(won, xp, hpLeft);    // DUO / SQUAD: Arena.TeamRounds.cs
             MatchStats st = combat.Stats(Player);
-            long level = Math.Max(0L, Math.Min(GV.Int(Setting("difficulty")), (long)GameState.DIFFICULTY_NAMES.Count - 1));
+            long level = Math.Max(0L, Math.Min(BotLevel(), (long)GameState.DIFFICULTY_NAMES.Count - 1));
             return NetResult(new GDict          // (online: the host's time, ONLINE / LOCAL, the opponent's id, a forfeit)
             {
                 { "won", won }, { "draw", draw }, { "invalid", invalid }, { "kills", (long)st.Kills },
@@ -533,6 +541,8 @@ namespace WolfArena.Game
         {
             if (Screens != null && (Screens.PauseOpen || resultsOpen))
                 Screens.Back();
+            else if (Lesson)
+                LessonBack?.Invoke();
             else if (Phase != ArenaPhase.End)
                 OpenPause();
         }
@@ -540,6 +550,7 @@ namespace WolfArena.Game
         /// <summary>NOTIFICATION_APPLICATION_PAUSED: a decided match is recorded before the app may go; a fight pauses.</summary>
         public void AppPaused()
         {
+            keptPick.Write();
             Screens?.AppPaused();
             if (Phase == ArenaPhase.End && !resultsOpen && NetRecordsAsAppGoes())   // (not a match called off)
                 RecordDecided();
@@ -553,12 +564,39 @@ namespace WolfArena.Game
                 GoBack();
         }
 
-        /// <summary>QUIT MATCH: nobody moves or fires while the lobby loads.</summary>
-        public void HoldForLeave() => FreezeAll();
+        /// <summary>QUIT MATCH: nobody moves or fires while the lobby loads, and no clock runs on (no fight begins, no round).</summary>
+        public void HoldForLeave()
+        {
+            FreezeAll();
+            standsStill = true;
+            sounds.Drop();
+            LessonIsOver();
+        }
+
+        bool standsStill;               // StandStill, HoldForLeave: no tick of this match any more
+
+        /// <summary>
+        /// This match is over where it stands (new in Unity: the search behind a warm-up found the real one): an open pause menu
+        /// closes, the controls let go, nobody moves, the clock and every timer stop until the scene goes, and no page of the
+        /// match opens any more (the pause menu, the results). Nothing is recorded.
+        /// </summary>
+        public void StandStill()
+        {
+            if (standsStill)
+                return;
+            standsStill = true;
+            ClosePause();
+            Screens = null;
+            Hud?.ReleaseAll();
+            FreezeAll();
+            Paused = true;
+            Time.timeScale = 0f;
+        }
 
         // NOTIFICATION_WM_CLOSE_REQUEST: a decided match is recorded before the app closes.
         void OnApplicationQuit()
         {
+            keptPick.Write();
             if (Phase == ArenaPhase.End && !resultsOpen && NetRecordsAsAppGoes())   // (not a match called off)
                 RecordDecided();
         }

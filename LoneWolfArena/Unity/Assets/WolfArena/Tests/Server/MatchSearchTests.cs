@@ -6,12 +6,14 @@
 // sp-net: the seat on disk (MatchResume: its q, fields, gun numbers and note, never its ticket; offered only in the
 // room's 30 s and with these numbers; a counted seat too late counts as LEFT once) and the lobby's way back
 // (MatchRejoin: the saved q asked at once, the same room's seat taken; another room, a new search, a refusal or the
-// window passing lose it with cloud.gd's rejoin notice; LEAVE MATCH gives it up without one).
+// window passing lose it with cloud.gd's rejoin notice; LEAVE MATCH gives it up without one). The seat's time while the
+// match is on is written beside the picture (FileJobs), and whoever uses the file after it finds it written.
 using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Map;
 using WolfArena.Save;
 
 namespace WolfArena.Server.Tests
@@ -26,6 +28,16 @@ namespace WolfArena.Server.Tests
         readonly List<GDict> asked = new List<GDict>();
         readonly List<Action<ServerReply>> pending = new List<Action<ServerReply>>();
         int qs;
+
+        [SetUp]
+        public void TheSeatsTimeAtOnce() => FileJobs.AtOnce = true;    // (the tests of the worker take it back)
+
+        [TearDown]
+        public void NoFileOnItsWay()
+        {
+            FileJobs.Wait();
+            FileJobs.AtOnce = false;
+        }
 
         MatchSearch NewSearch()
         {
@@ -179,6 +191,34 @@ namespace WolfArena.Server.Tests
                 Assert.That(team.State, Is.EqualTo(MatchSearchState.Seated));
                 Assert.That((team.Seat.With, team.Seat.Vs), Is.EqualTo((want, "KABIR")));
                 Assert.That(team.Seat.ToString(), Does.Not.Contain("WOLF7").And.Not.Contain("KABIR"));
+            }
+        }
+
+        [Test]
+        public void EveryAskSaysWhichMapsThisGameHasAndTheSeatNamesItsRoomsMap()
+        {
+            MatchSearch s = NewSearch();
+            s.Quick(2, 1, 2);
+            var here = new List<object>();
+            foreach (int id in Maps.Ids)
+                here.Add((long)id);
+            Assert.That(asked[0].Get("maps"), Is.EqualTo(here), "every map of this game");
+            Assert.That(GodotJson.Stringify(asked[0]), Does.Contain("\"maps\":[1"), "whole numbers, the first arena's first");
+            Assert.That(s.Fields.Has("maps"), Is.False, "never in the search's own fields (a saved seat asks with this game's maps)");
+            Give(Ok(WaitAnswer(1000)));
+            Frames(s, 1.1);
+            Assert.That(asked[1].Get("maps"), Is.EqualTo(here), "the next ask too");
+            Give(Ok(SeatAnswer()));
+            Assert.That(s.Seat.Map, Is.EqualTo(Maps.First), "a seat that names none: the first arena");
+
+            foreach ((object said, int want) in new (object, int)[] { (7.0, 7), (1.0, 1), (0.0, 1), (256.0, 1), (1.5, 1), ("7", 1) })
+            {
+                GDict answer = SeatAnswer();
+                answer["map"] = said;
+                MatchSeat seat = MatchSearch.SeatOf(answer);
+                Assert.That(seat, Is.Not.Null);
+                Assert.That(seat.Map, Is.EqualTo(want), GodotJson.Stringify(answer));
+                Assert.That(seat.ToString(), want == 1 ? Does.Not.Contain("map") : Does.Contain(" map 7 in "));
             }
         }
 
@@ -529,7 +569,7 @@ namespace WolfArena.Server.Tests
 
         // a seat on disk as OnlineMatch keeps it: a DUO's (mode 2) found with q1 at `t`, played with gun numbers 2,
         // with `note` (null: none yet)
-        MatchSearch SavedSeat(Files files, long t, GDict note = null, double mode = 2)
+        MatchSearch SavedSeat(IFileStore files, long t, GDict note = null, double mode = 2)
         {
             MatchSearch s = NewSearch();
             s.Quick((int)mode, 1, 2);
@@ -587,6 +627,71 @@ namespace WolfArena.Server.Tests
             Assert.That(MatchResume.Note(files, CountedNote()), Is.False, "no seat: no note");
             Assert.That(MatchResume.Touch(files, 1011000L), Is.False);
             Assert.That(files.Exists(MatchResume.PATH), Is.False);
+        }
+
+        /// The match plays on while a slow phone writes the seat's time (the worker's: FileJobs), and the file is whole after.
+        [Test]
+        public void TheSeatsTimeIsWrittenBesideThePicture()
+        {
+            var files = new SlowFiles();
+            SavedSeat(files, 1000000L, CountedNote());
+            FileJobs.AtOnce = false;
+            int before = files.Written;
+            files.Hold();
+            Assert.That(MatchResume.Touch(files, 1005000L), Is.True, "given");
+            Assert.That(MatchResume.Touch(files, 1010000L), Is.True, "and the next one, the first still being written");
+            Assert.That(files.Written, Is.EqualTo(before), "back before the phone has written anything");
+            files.LetGo();
+            FileJobs.Wait();
+            Assert.That(files.Written, Is.EqualTo(before + 2));
+            Assert.That(files.List("user://"), Is.EqualTo(new[] { "match_seat.json" }), "written whole, then renamed");
+            MatchResumeSeat seat = MatchResume.Load(files);
+            Assert.That(seat, Is.Not.Null);
+            Assert.That((seat.Room, seat.Q, seat.T, seat.Counted), Is.EqualTo((Room, "q1", 1010000L, true)), "the last time, the rest as it was");
+            Assert.That(files.Most, Is.EqualTo(1));
+            Assert.That(MatchResume.Touch(null, 1015000L), Is.False, "nothing is kept without a store");
+        }
+
+        /// Everything else that is done with the seat's file comes after a time still on its way: it is read with it, a note
+        /// and the time never undo each other, a new seat's file stays its own, and a file that is gone does not come back.
+        [Test]
+        public void WhoeverUsesTheSeatAfterItsTimeFindsItWritten()
+        {
+            var files = new SlowFiles();
+            GameState game = NewGame();
+            MatchSearch s = SavedSeat(files, 1000000L);
+            FileJobs.AtOnce = false;
+            files.WriteMs = 40;
+            // (the time is written beside the seat's file, step 1, and then takes its place, step 2)
+            void OnItsWay(int step, long t) => files.During(step, () => MatchResume.Touch(files, t));
+
+            OnItsWay(1, 1005000L);
+            Assert.That(MatchResume.Load(files)?.T, Is.EqualTo(1005000L), "Load");
+
+            OnItsWay(2, 1020000L);
+            Assert.That(MatchResume.Offer(files, 1020000L + 28000L, 2, game)?.T, Is.EqualTo(1020000L), "Offer: 28 s after it, still offered");
+
+            OnItsWay(1, 1025000L);
+            Assert.That(MatchResume.Note(files, CountedNote()), Is.True);
+            FileJobs.Wait();
+            MatchResumeSeat seat = MatchResume.Load(files);
+            Assert.That((seat.T, seat.Counted), Is.EqualTo((1025000L, true)), "Note: both are in the file");
+
+            OnItsWay(1, 1030000L);
+            Assert.That(MatchResume.Save(files, s.Seat, "q9", s.Fields, 1031000L, 2), Is.True);
+            FileJobs.Wait();
+            seat = MatchResume.Load(files);
+            Assert.That((seat.Q, seat.T, seat.Counted), Is.EqualTo(("q9", 1031000L, false)), "Save: the file is the new seat's");
+
+            OnItsWay(1, 1035000L);
+            MatchResume.Clear(files);
+            FileJobs.Wait();
+            Assert.That(files.List("user://"), Is.Empty, "Clear: over for good, and the time on its way brings nothing back");
+            MatchResume.Touch(files, 1040000L);
+            FileJobs.Wait();
+            Assert.That(files.List("user://"), Is.Empty, "nor does a later one");
+            Assert.That(HistoryCount(game), Is.EqualTo(0));
+            Assert.That(files.Most, Is.EqualTo(1), "never two at the file at once");
         }
 
         [Test]

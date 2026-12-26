@@ -33,7 +33,7 @@ import { isPaidRoom } from '../core/netcheck.js';
 import { WS } from './ws.js';
 import { Desk, clock } from './desk.js';
 import { heard, newPlace } from './place.js';
-import { AddressLimits, NODE, answer, configOf, door, enter, json, listen, pathOf, refuse, reply, serverOf } from './server.js';
+import { AddressLimits, NODE, answer, configOf, door, enter, json, listen, mapsWord, pathOf, refuse, reply, serverOf } from './server.js';
 import { SIDE_FILES, fileOf, filesBeside } from './store.js';
 
 export const MACHINE = {
@@ -309,6 +309,7 @@ export class Machine {
     this.numbers = { ...MACHINE, ...numbers };
     this.limit = cfg.fullAt ?? this.numbers.FULL_AT;
     this.duelGun = cfg.duelGun ?? 'pick';
+    this.open = cfg.open;                      // (MATCH_MAPS; none: the first arena alone)
     this.n = 0;
     this.began = clock();
     this.stopping = false;
@@ -322,6 +323,7 @@ export class Machine {
     this.addresses = new AddressLimits(limits, clock);
     this.desk = new Desk({
       procs: this.procs, where: this.where, limit: this.limit, count: cfg.procs, makeMs: this.numbers.MAKE_MS, now: clock, log, duelGun: this.duelGun,
+      open: this.open, bay: cfg.bay,
     });
     const way = { key: cfg.serverKey, now: () => Date.now(), log, ask: (v) => (this.stopping ? { ok: false, err: 'off' } : this.desk.ask(v)), told: () => this.desk.mm.told() };
     this.server = serverOf(
@@ -366,7 +368,7 @@ export class Machine {
     if (this.stopping) return;
     const a = await listen(this.server, this.cfg.port, this.cfg.host);
     this.last = this._states();
-    this.log(`wa-match: machine on ${a.address} port ${a.port}; ${this.procs.length} processes; ${this.where.size} rooms restored; DUEL_GUN=${this.duelGun}`);
+    this.log(`wa-match: machine on ${a.address} port ${a.port}; ${this.procs.length} processes; ${this.where.size} rooms restored; DUEL_GUN=${this.duelGun}${mapsWord(this.open)}`);
   }
 
   // ------------------------------------------------------------ the way in

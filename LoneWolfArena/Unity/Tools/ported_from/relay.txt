@@ -54,8 +54,8 @@ engine:modules/websocket 19eeff1 godot-4.7.2.stable.official.ed1daf0bf
   CONNECTING or with -1), the other side's close (OPEN straight to CLOSED, what came with it gone), a break without
   a close (-1), a message over inbound_buffer_size (1009), the subprotocol check, the defaults) and wslay's
   ordering of what is sent before a close; String.parse_url (core/string/ustring.cpp) as connect_to_url reads a
-  URL: Scripts/Net/Transport/UnityWebSocketPeer.cs on ClientWebSocket (STEP 2e). heartbeat_interval is
-  ClientWebSocket's KeepAliveInterval: a PING each interval, as Godot's, but no PONG waited for (a link whose
+  URL: Scripts/Net/Transport/UnityWebSocketPeer.cs on .NET's WebSocket (STEP 2e; how it opens: pmatch.txt). heartbeat_interval
+  is its keepAliveInterval: a PING each interval, as Godot's, but no PONG waited for (a link whose
   PONG never comes stays OPEN: the file's header). Not ported: the server half (accept_stream), TLS options,
   handshake_headers (cloud.gd sets none)
   goldens (STEP 2e): Goldens/Relay/transport.txt (make_transport.gd: Godot's own client against Godot's own
@@ -167,8 +167,8 @@ scripts/cloud.gd 19eeff1 ab0fb96
   env == "")). When make_relay_login.gd makes it again at a pin with Godot's guard and it says ws://127.0.0.1:9,
   that test reads every case as a run's that is no player build (RelayUrlFrom(env, false); RelayConfig.DeadUrl
   without the variable) and leaves RELAY_URL to APlayerBuildTalksToRelayUrlWhateverTheEnvironmentSays and
-  PlayerBuildRelayTests. CATCH-UP direct: net_direct.gd is not ported (its STUN_SERVERS' hosts are only the privacy
-  text's, Login.STUN_HOSTS); its port gives a run that is no player build the same dead default for those hosts as
+  PlayerBuildRelayTests. CATCH-UP direct: net_direct.gd is not ported (nothing here names its
+  STUN_SERVERS' hosts any more); its port gives a run that is no player build the same dead default for those hosts as
   Godot's guard gives its direct link, and a player build Godot's hosts. CATCH-UP data: _tick_room's room join ask
   takes its name and bundle from GameState.ProfileToShare() (the data lane's rule 1, data 33f93e0 on; until the merge
   Profile, the line marked "CATCH-UP data: ProfileToShare"), with a test at the merge: a profile that did not
@@ -294,7 +294,10 @@ scripts/cloud.gd 19eeff1 ab0fb96
   unity/ua (Not as Godot, OWNER CHANGE 15 Dec): PLAY WITHOUT INTERNET hidden behind UI's LobbyRules.LAN_SHOWN, so
   offline_line's four lines that point to it (SERVER IS FULL, MOVED TO ANOTHER PHONE, BLOCKED, NO INTERNET) end in
   TRAINING STILL WORKS (Cloud.Connection.cs OfflineLine); CloudConnectionGoldenTests.OfflineLineIsGodots takes
-  Godot's lines through that one change (OwnerChange15Dec)
+  Godot's lines through that one change (OwnerChange15Dec), and the line of an account that moved through one more: where
+  Godot's says NO ONLINE PLAY HERE it says NOT YOU? OPEN COINS (unity_only.txt, the paragraph of the true sentences)
+  unity/25 Dec: NO INTERNET is said only by a phone that has no network; with one the line begins with SERVER NOT REACHABLE
+  (Core/Mobile/PhoneLife.cs NoAnswer.Line; the INBOX, SUPPORT and REPORT pages ask it too)
 scripts/net_ping.gd 19eeff1 9c801cd
   Its engine-free half (STEP 2d): GOOD_MS, FAIR_MS, MAX_MS, the colours (GColor), color, bars, label, smooth and
   match_ms: Scripts/Net.Protocol/Ping/NetPing.cs (Cloud's _rtt_sample smooths with it). Not here: the engine half

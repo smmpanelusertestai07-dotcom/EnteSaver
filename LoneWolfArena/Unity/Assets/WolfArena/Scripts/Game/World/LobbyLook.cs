@@ -46,6 +46,20 @@ namespace WolfArena.Game.World
         /// The ambient light (linear: ambient_light_color made linear, times its energy), the same from every side.
         public static Color Ambient { get; private set; }
 
+        /// How much of its light the hall has now (1: all of it): an outfit's entrance darkens it for a moment (LookFx.cs).
+        public static float Hall { get; private set; } = 1f;
+
+        /// The hall's light, everything the lobby draws with it; the same share again changes nothing.
+        public static void SetHall(float share)
+        {
+            share = Mathf.Clamp(share, 0.1f, 1f);
+            if (share == Hall)
+                return;
+            Hall = share;
+            if (MapLook.LobbyDraws)
+                WriteTone();
+        }
+
         /// Turns the lobby's look on (LobbyStage.Build): `level` the graphics level, `keyLight` the key light's position,
         /// `ambient` the environment's ambient light (linear). It draws over a map's look that is on (MapLook). Each
         /// Apply is undone by one Clear; the look stays on while any lobby stage is not disposed (the last Apply's values).
@@ -72,6 +86,7 @@ namespace WolfArena.Game.World
         {
             if (users == 0 || --users > 0)
                 return;
+            Hall = 1f;
             MapLook.LobbyTurnedOff();
         }
 
@@ -81,10 +96,10 @@ namespace WolfArena.Game.World
             Vector3 fog = FogColor;
             Shader.SetGlobalVector(MapLook.FogColorId, new Vector4(fog.x, fog.y, fog.z, LobbyLookRules.FOG_DENSITY));
             Shader.SetGlobalVector(MapLook.FogParamsId, Vector4.zero);       // (the depth fog's, unused by the exponential)
-            Shader.SetGlobalVector(MapLook.ToneId, new Vector4(LobbyLookRules.TONEMAP_EXPOSURE,
-                1f / MapLook.Filmic(LobbyLookRules.TONEMAP_WHITE), LobbyLookRules.ADJUSTMENT_BRIGHTNESS, 0f));
+            WriteTone();
             Shader.SetGlobalVector(MapLook.AdjustId, new Vector4(LobbyLookRules.ADJUSTMENT_CONTRAST,
                 LobbyLookRules.ADJUSTMENT_SATURATION, 0f, 0f));
+            WorldShort.WriteTone(WorldShort.LOBBY, WorldShort.LOBBY_F, LobbyLookRules.ADJUSTMENT_SATURATION);
             Shader.SetGlobalVector(MapLook.AmbientHorizonId, new Vector4(Ambient.r, Ambient.g, Ambient.b, 0f));
             Shader.SetGlobalVector(MapLook.AmbientBelowId, Vector4.zero);
             Shader.SetGlobalVector(MapLook.AmbientBelow2Id, Vector4.zero);
@@ -97,6 +112,10 @@ namespace WolfArena.Game.World
             Shader.SetGlobalFloat(MapLook.LookOnId, 1f);
             StageLight.Write();
         }
+
+        // the tone map's numbers; the hall's share of its light goes into the exposure
+        static void WriteTone() => Shader.SetGlobalVector(MapLook.ToneId, new Vector4(LobbyLookRules.TONEMAP_EXPOSURE * Hall,
+            1f / MapLook.Filmic(LobbyLookRules.TONEMAP_WHITE), LobbyLookRules.ADJUSTMENT_BRIGHTNESS, 0f));
 
         // ---------------------------------------------------------------- the maths (WorldLook.hlsl's twin, the lobby's values)
 

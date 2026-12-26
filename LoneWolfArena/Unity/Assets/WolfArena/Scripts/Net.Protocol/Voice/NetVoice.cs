@@ -33,6 +33,9 @@
 // MIC_OFF_NOTE), and AskMic in a LOCAL match, which asks nothing (LOBBY_FIRST_NOTE); MicNote carries both notes
 // (NetVoiceMicCheckTests). [lan21: VC-RISK-04, GAP-F3] NO_INPUT_NOTE says why the microphone gives nothing
 // (Godot's text is its head, NO_INPUT_MARK: NetVoiceGoldenTests' NOT_AS_GODOT), and MicNote says it for the match HUD.
+// UNITY ONLY (Tools/ported_from/gap_social.txt): a mute is kept in the save until it is lifted (SetMuted: GameState.Mute),
+// where Godot's lasts as long as the app runs, and it is every talk's: the typed and quick lines, stickers and marks of a
+// muted player are dropped as a blocked player's are (Cloud's match room and group chat, NetChat's team chat).
 // Held to Godot by NetVoiceTests (Goldens/Relay/voice.txt, make_voice.gd: the consts, the codec, the gate, the tables,
 // the capture's cut, the tone; and the cases of tests/voice_unit.gd, by name).
 using System;
@@ -63,7 +66,7 @@ namespace WolfArena.Net.Protocol
     ///    loud (shots, steps: OUT_LOUD_DB on the SFX or Voice bus); PUSH TO TALK (setting push_to_talk) sends only while TALK is held (`ptt_held`) and
     ///    runs the microphone only then.
     ///  - SPEAKER MODE (setting speaker_mode): OFF / ALL / GROUP (only teammates: Cloud.voice_from's
-    ///    `mate`). A player muted for this session (`set_muted`) or blocked is never played.
+    ///    `mate`). A player muted (`set_muted`) or blocked is never played.
     ///  - Each talker gets an AudioStreamGenerator of its own (so two talkers mix) on the bus OUT_BUS,
     ///    whose volume is SOUND > VOICE CHAT > VOICE (setting vol_voice, Game.apply_settings), with a
     ///    small jitter buffer (START_FRAMES before it starts, MAX_QUEUE at most). `speaking(id)`: a frame
@@ -180,7 +183,8 @@ namespace WolfArena.Net.Protocol
         /// [C#: LW_VOICE_TONE is read where Godot reads it (not OS.has_feature("template")): the Unity Editor and
         /// dotnet, never a player build; SETTINGS' hidden test switch sets it there.]
         public static bool ToneSource = ToneFromEnvironment();
-        static readonly HashSet<string> muted = new HashSet<string>(StringComparer.Ordinal);   // (_muted) players muted for this session
+        /// (_muted) Muted for this run only: whom the save cannot name (SetMuted).
+        static readonly HashSet<string> muted = new HashSet<string>(StringComparer.Ordinal);
 
         public bool Capturing;                         // the microphone (or the test tone) runs
         public bool Sending;                           // frames go out now: the gate is open, or TALK is held
@@ -356,23 +360,46 @@ namespace WolfArena.Net.Protocol
         /// push_to_talk() with this hub's settings.
         public bool PushToTalk() => PushToTalk(game);
 
-        /// Muted for this session (V4), or blocked: never played.
-        public static bool IsMuted(string id, GameState g) => muted.Contains(id) || (id != "" && g.IsBlocked(id));
+        /// Muted (V4), or blocked: never played, and nothing they say is shown.
+        public static bool IsMuted(string id, GameState g) => Muted(id, g) || (id != "" && g.IsBlocked(id));
+
+        /// Muted here with a MUTE button (`g`: the game whose player it is, null: none). Asked every frame: a set's answer,
+        /// nothing allocated.
+        internal static bool Muted(string id, GameState g) => id != null && (muted.Contains(id) || (g != null && g.IsMuted(id)));
 
         /// is_muted(id) with this hub's profile.
         public bool IsMuted(string id) => IsMuted(id, game);
 
+        /// MUTE and UNMUTE. [Unity only: kept in the save (GameState.Mute, with the name this phone knows the player by), so
+        /// it holds after a restart, until it is lifted here or in PROFILE > BLOCKED. Without the game's state, or for an id
+        /// that is no player's, it lasts as long as the app runs, as Godot's does.]
         public static void SetMuted(string id, bool on)
         {
-            if (on)
-                muted.Add(id);
-            else
+            GameState g = Player();
+            if (!on)
+            {
                 muted.Remove(id);
+                g?.Unmute(id);
+            }
+            else if (g != null && g.IsPlayerId(id))
+                g.Mute(id, NameOf(id));
+            else
+                muted.Add(id);
             if (Hub != null)
             {
                 Hub.DropTalker(id);
                 Hub.Changed?.Invoke();
             }
+        }
+
+        /// This phone's player: the hub's game, else the app's (null: neither is there yet).
+        static GameState Player() => Hub != null ? Hub.game : Services.TryGet(out GameState g) ? g : null;
+
+        /// The name a player goes by in the match, the team or room, or the lobby now ("": in none of them).
+        static string NameOf(string id)
+        {
+            string who = Hub?.SessionCloud()?.NameOf(id) ?? "";
+            return who != "" ? who : Hub?.cloudOf?.Invoke()?.NameOf(id) ?? "";
         }
 
         /// Whether that player was heard within SPEAKING_MS (ME: this phone's own voice going out).
@@ -391,7 +418,7 @@ namespace WolfArena.Net.Protocol
             return lin <= 0.001 ? 0.0 : Math.Max(lin, 0.001);
         }
 
-        /// Tests only: no player muted for this session, no hub, no Game.session or Game.lan.
+        /// Tests only: no player muted for this run, no hub, no Game.session or Game.lan.
         public static void ResetForTests()
         {
             muted.Clear();
@@ -1378,23 +1405,23 @@ namespace WolfArena.Net.Protocol
         /// goes out (the open microphone's gate open, or TALK held) or the MIC TEST runs. Another player: the frame of
         /// theirs this phone's speaker plays now (a frame pushed into the generator plays once the ones before it have:
         /// Feed notes when), so the indicator moves with what is heard, not ahead of it. Asked every frame, so nothing
-        /// here allocates: a session mute is the set's (SetMuted drops the talker too); a blocked player's frames never
-        /// reach a talker (OnVoice asks IsMuted for each one), and the screens show a muted player's icon from IsMuted.
+        /// here allocates: a mute is a set's (SetMuted drops the talker too); a blocked player's frames never reach a
+        /// talker (OnVoice asks IsMuted for each one), and the screens show a muted player's icon from IsMuted.
         public double TalkLevel(string id)
         {
             if (id == null)
                 return 0.0;
             if (id == ME)
                 return Capturing && (Sending || TestLoop) ? Level : 0.0;
-            if (MutedThisSession(id))
+            if (Muted(id, game))
                 return 0.0;
             Talker t = TalkerOf(id);
             return t != null ? t.LevelAt(clock.TicksMs) : 0.0;
         }
 
-        /// [sp-voice] Muted here for this session (a MUTE button): what the speaking indicators ask every frame (a set,
-        /// nothing allocated; IsMuted also asks the profile's blocked list).
-        public static bool MutedThisSession(string id) => id != null && muted.Contains(id);
+        /// [sp-voice] Muted here (a MUTE button, in this session or an earlier one): what the speaking indicators ask every
+        /// frame (nothing allocated; IsMuted also asks the profile's blocked list).
+        public static bool MutedThisSession(string id) => Muted(id, Player());
 
         /// [sp-voice] PUSH TO TALK's TALK is held while the microphone runs: this phone's indicator shows even in silence.
         /// (push_to_talk() read without a boxed default: asked every frame, it allocates nothing.)

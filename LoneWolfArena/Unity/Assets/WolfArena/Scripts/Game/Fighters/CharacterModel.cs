@@ -8,7 +8,7 @@
 // and the filtered layers (carry, fists, heal, the upper-body one-shots) an AnimationLayerMixerPlayable whose layers are
 // masked to their filters' bones. The physics tick drives it as fighter.gd drives the model (Tick: update_locomotion),
 // the frame advances the tree (Update: the AnimationTree's idle process), and after the Animator has posed the bones
-// LateUpdate fixes the base clips' toes (_fix_base_toes), leans the body into turns (_update_lean) and runs the
+// LateUpdate fixes the base clips' toes (_fix_base_toes), gives him his weight (CharacterModel.Weight.cs) and runs the
 // skeleton's modifiers as Godot's skeleton update does (CharacterModel.Hands.cs: the aim and look bend, both hands on the
 // gun, a body's fit, the gun placed, the holster and the medkit). The clips outside the tree (death, the victory, the
 // lobby's idle: CharacterClips, Godot's AnimationPlayer) play on a full-body layer over the tree's. Per frame nothing is
@@ -38,7 +38,7 @@ namespace WolfArena.Game
         static readonly string[] ExtraGlbPaths = { "Art/character/anims_extra", "Art/character/anims_extra2" };
 
         /// <summary>BUNDLE_INFO's ids, in its order (an unknown id wears the first: ROOKIE).</summary>
-        public static readonly string[] BundleIds = { "default", "desert", "neon", "shadow", "royal", "wolf", "blaze", "phantom", "strike" };
+        public static readonly string[] BundleIds = CharacterBundles.Ids;
 
         public const float HAIR_SPECULAR = 0.2f;    // the sculpted hair's own little sheen
 
@@ -122,6 +122,7 @@ namespace WolfArena.Game
             go.transform.SetParent(parent, false);
             var model = go.AddComponent<CharacterModel>();
             model.Locomotion.ShowWeapon = withWeapon;       // setup(bundle_id, with_weapon): show_weapon
+            model.onPage = !withWeapon;
             model.Build(src, bundleId);
             return model;
         }
@@ -136,6 +137,7 @@ namespace WolfArena.Game
         public void Setup(string bundleId, bool withWeapon = true)
         {
             Locomotion.ShowWeapon = withWeapon;
+            onPage = !withWeapon;
             if (rootScene != null)
             {
                 ApplyBundle(bundleId);
@@ -151,6 +153,7 @@ namespace WolfArena.Game
             if (!glbLoaded)
             {
                 glbLoaded = true;
+                FrameMarks.Set(FrameMarks.Asset);
                 glb = Resources.Load<GameObject>(GlbPath);
             }
             return glb;
@@ -207,7 +210,7 @@ namespace WolfArena.Game
             CharacterAnimTree tree = Locomotion.Tree;
             for (int c = 0; c < CharacterAnimTree.ClipCount; c++)
             {
-                AnimationClip clip = Clip(CharacterAnimTree.ClipNames[c]) ?? Clip("idle");
+                AnimationClip clip = Clip(CharacterAnimTree.Played(c)) ?? Clip("idle");
                 if (clip != null)
                     tree.SetClipLength(c, clip.length);
             }
@@ -256,6 +259,10 @@ namespace WolfArena.Game
             r.sharedMaterials = own;
         }
 
+        /// How metallic and how rough a gun is as a whole: the middle of what the thirteen guns' own pictures say (0.14 to 0.55 and
+        /// 0.39 to 0.57 over a gun's surface).
+        public const float GUN_METALLIC = 0.34f, GUN_ROUGHNESS = 0.49f;
+
         // A GLB's material as Godot imports it (a gun's, the holster's, the medkit's, a frag's: the map's shader,
         // MapMaterials.Standard): albedo colour sRGB, its texture, normal map, roughness, metallic, two-sided as the glTF
         // says; MASK and BLEND become alpha scissor 0.45 and two-sided.
@@ -282,6 +289,13 @@ namespace WolfArena.Game
                     d.Metallic = src.GetFloat("metallicFactor");
                 if (src.HasProperty("roughnessFactor"))
                     roughness = src.GetFloat("roughnessFactor");
+                // A gun's GLB says in a second picture which of its parts are metal and how rough they are. The map's shader reads
+                // none, and all of the gun was bare metal, which no light of a match reaches but the sun's highlight: a black shape.
+                if (src.HasProperty("metallicRoughnessTexture") && src.GetTexture("metallicRoughnessTexture") != null)
+                {
+                    d.Metallic *= GUN_METALLIC;
+                    roughness *= GUN_ROUGHNESS;
+                }
                 d.CullMode = TwoSided(src) ? 2 : 0;      // doubleSided: cull_mode disabled
                 if (Scissored(src))
                 {
@@ -297,7 +311,7 @@ namespace WolfArena.Game
         // ------------------------------------------------------------------ bundles
 
         /// <summary>bundle_info(id).id: a known bundle's id, else ROOKIE's ("default").</summary>
-        public static string BundleId(string id) => Array.IndexOf(BundleIds, id) >= 0 ? id : BundleIds[0];
+        public static string BundleId(string id) => CharacterBundles.Id(id);
 
         /// <summary>
         /// apply_bundle(): wears a bundle: its own body (bundle_body.gd, BundleBody.key_of: NIGHT ALPHA and the three
@@ -309,6 +323,7 @@ namespace WolfArena.Game
         {
             bundleId = BundleId(bundleId);
             Bundle = bundleId;
+            SetupPagePose();
             if (body == null)
                 return;
             string key = BodyOf(bundleId);
@@ -393,9 +408,11 @@ namespace WolfArena.Game
             Locomotion.Sprint = sprint;
             Locomotion.Aiming = aiming;
             Locomotion.StridePhase = StridePhase();
-            Locomotion.UpdateLocomotion(v, stance, onFloor, delta, now, GodotYaw());
+            emoteStands = stance == MotionStance.Stand;
+            v = AsDrawn(v, delta, out double yaw);
+            Locomotion.UpdateLocomotion(v, stance, onFloor, delta, now, yaw);
             if (!Locomotion.Dead && weapon != null && Locomotion.HasWeapon)
-                weaponShown = Locomotion.GunShown(now);      // weapon_node.visible
+                weaponShown = Locomotion.GunShown();         // weapon_node.visible
         }
 
         /// <summary>update_locomotion() (ICharacterModel's form).</summary>
@@ -403,13 +420,28 @@ namespace WolfArena.Game
             Tick(new GVec2(v.x, v.y), (MotionStance)stance, onFloor, Locomotion.Sprint, Locomotion.Aiming, delta);
 
         /// <summary>on_jump(): the take-off.</summary>
-        public void OnJump() => Locomotion.OnJump();
+        public void OnJump()
+        {
+            EndEmote();
+            Locomotion.OnJump();
+        }
 
-        /// <summary>on_fire(): the gun up along the aim and a kick.</summary>
-        public void OnFire() => Locomotion.OnFire(Now());
+        /// <summary>on_fire(): the gun up along the aim and a kick, the man's (his chest's) and the gun's own (StartKick).</summary>
+        public void OnFire()
+        {
+            EndEmote();
+            Locomotion.OnFire(firedAt = Now());
+            wallWait = 0;                                       // (up with it now, wall or none)
+            StartKick();
+            TellShot(false);
+        }
 
         /// <summary>raise_gun().</summary>
-        public void RaiseGun() => Locomotion.RaiseGun(Now());
+        public void RaiseGun()
+        {
+            EndEmote();
+            Locomotion.RaiseGun(Now());
+        }
 
         /// <summary>gun_up().</summary>
         public bool GunUp() => Locomotion.GunUp(Now());
@@ -425,7 +457,7 @@ namespace WolfArena.Game
         {
             if (footL == null || footR == null)
                 return 0.5;
-            float d = Vector3.Dot(footL.position - footR.position, transform.forward);
+            float d = Vector3.Dot(footL.position - footR.position, Stands * Vector3.forward);
             return Math.Min(Math.Max(0.5 + d / 1.1, 0.0), 1.0);     // the long run stride spreads the feet up to ~0.55 m
         }
 
@@ -448,6 +480,7 @@ namespace WolfArena.Game
         {
             if (animator == null)
                 return;
+            skeletonDelta += delta;
             if (!graph.IsValid())
                 BuildGraph();
             if (Locomotion.TreeActive)
@@ -463,8 +496,11 @@ namespace WolfArena.Game
                         t = Math.Min(t, Math.Max(0.0, tree.ClipLength(c) - EndGap));
                     clipPlayables[c].SetTime(t);
                 }
+                // (his hands load the gun: CharacterModel.Reload.cs; and while he stands, the carry's arms are the stand's own,
+                // so that their layer rests: a clip less to sample for each man who stands)
+                bool stands = tree.ClipWeight(CharacterAnimTree.Idle) > 0.9999f;
                 for (int l = 1; l < CharacterAnimTree.LayerCount; l++)
-                    layerMixer.SetInputWeight(l, tree.LayerWeight(l));
+                    layerMixer.SetInputWeight(l, l == CharacterAnimTree.LayerReload || (stands && l == CharacterAnimTree.LayerCarry) ? 0f : tree.LayerWeight(l));
             }
             // the model's _process (the lobby's idle), then the AnimationPlayer's (Godot processes a parent first)
             if (Playback.InLobby)
@@ -494,28 +530,51 @@ namespace WolfArena.Game
         }
 
         /// <summary>
-        /// Godot's skeleton update on the pose the Animator gave the bones: the toes of the base clips, the lean (the
-        /// root scene's roll), then the modifiers in their order (the aim and look bend, both hands on the gun, a body's
-        /// fit), the gun placed on the modified pose (skeleton_updated); bone_position() reads the pose from before the modifiers
+        /// Godot's skeleton update on the pose the Animator gave the bones: the toes of the base clips, the weight of a man
+        /// who moves (CharacterModel.Weight.cs), then the modifiers in their order (the aim and look bend, a body's fit, both
+        /// hands on the gun; on a page our own people's shoulders, CharacterModel.PagePose.cs), the gun placed on the modified
+        /// pose (skeleton_updated); bone_position() reads the pose from before the modifiers
         /// (Godot puts it back after its update). Then the holster on the back, as update_locomotion places it.
         /// LateUpdate runs it; a test in the editor calls it after it evaluated the graph.
         /// </summary>
         public void UpdateSkeleton()
         {
             FixToes();
-            rootScene.localRotation = Quaternion.Euler(0f, 0f, (float)(-Locomotion.Lean * Mathf.Rad2Deg));
+            OverLastThrow();
+            LieOnFloor();
+            CarryWeight();
+            if (falling)
+                FallDown(poseDelta);
+            else
+                KeepOffFloor();
             CachePose();
             inPass = true;
             AimSpine();
-            HoldGun();
+            LookHead();
             if (bodyLook != null)
                 FitBody(Time.deltaTime);
+            KickFrame();
+            HoldGun();
+            if (!falling)
+            {
+                HealHands();
+                KeepElbows();
+                ArmsOffFloor();
+            }
+            if (onPage)
+                DrawEmote();
+            if (ShouldersIn > 0f)
+                PagePose();
             OnSkeletonUpdated();
             inPass = false;
-            if (Locomotion.TreeActive)
+            if (Locomotion.TreeActive || falling)
                 PlaceHolster();
+            TakeOutKit();
+            HandgunInHand();
             ShowAttachments();
             Posed?.Invoke();                // [sp-zones] the fighter's hit zones go on this pose (fighter.gd _process)
+            if (!onPage)
+                DrawEmote();                // (a picture over it: CharacterModel.Emote.cs)
         }
 
         /// <summary>
@@ -598,7 +657,7 @@ namespace WolfArena.Game
             for (int c = 0; c < CharacterAnimTree.ClipCount; c++)
             {
                 // _anim_node: a clip the GLBs lack plays the idle
-                if (!all.TryGetValue(CharacterAnimTree.ClipNames[c], out AnimationClip clip))
+                if (!all.TryGetValue(CharacterAnimTree.Played(c), out AnimationClip clip))
                     clip = idle;
                 AnimationClipPlayable p = AnimationClipPlayable.Create(graph, clip);
                 p.SetApplyFootIK(false);
@@ -635,6 +694,7 @@ namespace WolfArena.Game
         {
             if (graph.IsValid())
                 graph.Destroy();
+            ForgetThinned();
             TakeOffBody();
         }
 
@@ -643,6 +703,7 @@ namespace WolfArena.Game
         {
             if (graph.IsValid())
                 graph.Destroy();
+            ForgetThinned();
             TakeOffBody();
         }
 
@@ -656,10 +717,12 @@ namespace WolfArena.Game
             Add(GlbPath);
             foreach (string path in ExtraGlbPaths)
                 Add(path);
+            EmoteKeys();
             return clips;
 
             static void Add(string path)
             {
+                FrameMarks.Set(FrameMarks.Asset);
                 foreach (AnimationClip clip in Resources.LoadAll<AnimationClip>(path))
                     if (clip != null && !clips.ContainsKey(clip.name))
                         clips.Add(clip.name, clip);

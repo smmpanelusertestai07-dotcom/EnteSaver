@@ -43,8 +43,8 @@ namespace WolfArena.App.Tests
         static readonly string[] Saves =
         {
             GameState.SETTINGS_PATH, GameState.PROFILE_PATH, GameState.HUD_PATH, NetChat.CHAT_PATH,
-            ServerApi.ORDER_PATH, ServerApi.BONUS_PATH, ServerApi.RECOVERY_PATH, DeviceRestore.STATE_PATH,
-            DiagPrefs.PATH, DiagLog.MARKER, MatchResume.PATH,
+            ServerApi.ORDER_PATH, ServerApi.BONUS_PATH, ServerApi.RECOVERY_PATH, ServerApi.KEPT_PATH, DeviceRestore.STATE_PATH,
+            DiagPrefs.PATH, DiagLog.MARKER, MatchResume.PATH, NewLooks.PATH,
             "user://net_identity.key", "user://net_identity_host.key", "user://match_resume.bin", "user://match_resume_host.bin",
             "user://net_identity_keystore.json", "user://net_identity_host_keystore.json",
         };
@@ -686,6 +686,40 @@ namespace WolfArena.App.Tests
                 Assert.That(prefs.MadeToday, Is.EqualTo(0), "fresh counters");
                 Assert.That(prefs.HashesToday, Is.Empty);
                 Assert.That(SettingsCrash.On, Is.EqualTo(on), "the switch shows it");
+            }
+            finally
+            {
+                CrashLog.Stop();
+                Pump.ResetForTests();
+            }
+        }
+
+        /// A phone whose storage takes its time: the minute's marker, written beside the picture (FileJobs), is on its way as
+        /// the player deletes his data, and another falls due before the files go. Neither is there after them: the notice may
+        /// say that everything is deleted. The frame after writes this run's marker, with only what was logged since.
+        [Test]
+        public void AMarkerOnItsWayDoesNotComeBackAfterTheFilesWent()
+        {
+            var store = new SlowStore(FileStore.OpenForGame(dir, Version, clock, log), 150);
+            Services.Register<IFileStore>(store);
+            try
+            {
+                CrashLog.Start(store, clock, null);
+                Debug.Log("WolfArena: SECRET-LINE logged");
+                Pump.StepForTests(DiagLog.MARKER_GAP_S);
+                SettingsAccount.ForgetEverything();
+                Debug.Log("WolfArena: logged as the data goes");
+                Pump.StepForTests(DiagLog.MARKER_GAP_S);
+                SettingsAccount.EraseAll(store);
+                Assert.That(SettingsAccount.Left(store), Is.Empty, "the notice may say everything is deleted");
+                FileJobs.Wait();
+                Assert.That(SettingsAccount.Left(store), Is.Empty, "and nothing comes after it");
+                Pump.StepForTests(0.0);
+                DiagMarker marker = DiagMarker.Load(store);
+                Assert.That(marker, Is.Not.Null, "this run's marker is written again");
+                Assert.That(marker.Tail, Has.Some.Match("I WolfArena: logged as the data goes$"));
+                foreach (KeyValuePair<string, byte[]> f in PlatformTestKit.Files(dir))
+                    Assert.That(Encoding.UTF8.GetString(f.Value), Does.Not.Contain("SECRET-LINE"), f.Key);
             }
             finally
             {

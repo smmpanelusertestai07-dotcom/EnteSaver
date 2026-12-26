@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Character;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
+using WolfArena.Server;
 
 namespace WolfArena.UI
 {
@@ -35,6 +37,12 @@ namespace WolfArena.UI
 
         /// <summary>_welcome: the cut to the lobby comes 1.7 s after CONFIRM.</summary>
         public const double LOBBY_AFTER_S = 1.7;
+        /// WELCOME BACK stays longer: its line says what to do about the coins (BACK_LINE), two sentences to read.
+        public const double BACK_AFTER_S = 3.2;
+
+        /// <summary>A server that gave no answer is asked again so long after it while the profile step is open (AskServer; not in Godot),
+        /// each time after twice as long, up to the lobby's wait (ServerApi.HELLO_RETRY_S).</summary>
+        public const double ASK_AGAIN_S = 4.0;
 
         /// <summary>The left column's width as Godot 4.7.2 lays it out. _build_profile sizes it (COL_W, 0) before it is
         /// in the tree, where Godot measures a label in the engine's own fallback font at 16 px: the name rules' line
@@ -57,9 +65,16 @@ namespace WolfArena.UI
                 back.Notice = false;
         };
 
+        /// <summary>Game.cloud_service() (App's LoginEntry gives NetHost.CloudService, as the lobby's SocialEnv has it): the
+        /// game's Cloud, made on its first use. PLAY AS GUEST asks for the player's key with it: on a first start nothing
+        /// has made the Cloud before. Null (a page of a test): the Cloud Services has, if any.</summary>
+        public Func<Cloud> CloudService;
+
         double idT;
         string avatar = "", banner = "";
         bool markProfile;
+        bool serverSilent;               // the server was asked (AskServer) and gave no good answer (OnlineOpen)
+        double askT, askGap;             // s until a silent server is asked again, and the wait after that question
         float boxW;
         string shownId = "", shownCode = "";
         VisualElement profileUi;
@@ -108,20 +123,20 @@ namespace WolfArena.UI
         /// <summary>Game (the autoload): the app's GameState, which RegisterData registers first thing.</summary>
         static GameState Game() => Services.Get<GameState>();
 
-        /// <summary>Game.cloud_service(): the app's Cloud, which RegisterNet registers; null where there is none yet
-        /// (then no key is made here and the player ID stays CREATING).</summary>
-        static Cloud CloudService() => Services.TryGet<Cloud>(out var c) ? c : null;
+        /// <summary>Game.cloud: the game's Cloud once something made it (CloudService), null until then.</summary>
+        static Cloud GameCloud() => Services.TryGet<Cloud>(out var c) ? c : null;
 
         /// <summary>Game.cloud.restore's notice: the app's Cloud's DeviceRestore (Cloud.Restore, Core's IRestoreNotice);
         /// null with no Cloud, before RegisterNet gave it one, or with a restore that has no notice.</summary>
-        static IRestoreNotice CloudRestore() => CloudService()?.Restore as IRestoreNotice;
+        static IRestoreNotice CloudRestore() => GameCloud()?.Restore as IRestoreNotice;
 
         // ---------------------------------------------------------------- shared helpers
 
         /// <summary>
         /// avatar_texture: "A profile picture's art: the game's emblem, a drawn picture (assets/ui/avatars/&lt;id&gt;.png)
         /// or an outfit portrait's head and shoulders; null for an id the game does not know." Made once per id, as a
-        /// Sprite: the whole picture, or a portrait's PORTRAIT_CROP of bundle_&lt;id&gt;.png (Godot's AtlasTexture).
+        /// Sprite: the whole picture, or a portrait's PORTRAIT_CROP of bundle_&lt;id&gt;.png (Godot's AtlasTexture). A look of
+        /// a newer game has the picture of the look shown for it (Looks.Of).
         /// </summary>
         public static Sprite AvatarTexture(string id)
         {
@@ -133,6 +148,8 @@ namespace WolfArena.UI
                 t = Whole(UiKit.Texture("emblem.png"));
             else if (GameState.AVATAR_ART.Contains(id))
                 t = Whole(UiKit.Texture("avatars/" + id + ".png"));
+            else if (Looks.Newer(id))
+                return AvatarTexture(Looks.Of(id).Id);
             else
             {
                 // the outfits' portraits: Game.avatar_ids() is the app's GameState's (none yet: no answer kept)
@@ -189,6 +206,64 @@ namespace WolfArena.UI
             return new Rect(r.x, s.texture.height - r.y - r.height, r.width, r.height);
         }
 
+        /// <summary>The look a new player begins with (this game's own: Tools/ported_from/people.txt): one of our own people, a
+        /// woman or a man by chance, half and half (Looks.First). Nobody is asked, and the WARDROBE changes it at once. Only in a
+        /// new install's profile (no CONFIRM yet, no name given, the first look, nothing played): who has a look keeps it. The
+        /// boot calls it before it asks for the look's files (BootLoads.Start), CONFIRM once more (after DELETE MY DATA the
+        /// login comes back without a boot).</summary>
+        public static void FirstLook(GameState game)
+        {
+            var p = game.Profile;
+            if (!NewPlayer(p) || GV.Str(p.Get("bundle", "")) != Looks.All[0].Id)
+                return;
+            p["bundle"] = Looks.First(Pcg32.Global.Randi(), Pcg32.Global.Randi());
+        }
+
+        /// <summary>A new install's profile: no CONFIRM yet, no name given, nothing played.</summary>
+        static bool NewPlayer(GDict p) =>
+            !GV.Truthy(p.Get("guest_ok", false)) && !GV.Truthy(p.Get("name_set", false)) && !GameState.PlayedMore(p, null);
+
+        /// <summary>The mode a new player's PLAY stands on (this game's own: Tools/ported_from/gap_doors.txt): LONE WOLF SOLO, the online
+        /// 1 vs 1 against a person, while one can be looked for (`online`: OnlineOpen); else the practice, as the settings begin
+        /// (GameState.DEFAULT_MODE stays what it is: also what a match without a mode counts as). Only over the first settings: who has
+        /// chosen a mode, a team size or DUEL keeps them.</summary>
+        public static void FirstMode(GameState game, bool online)
+        {
+            if (!online || game.Mode != GameState.DEFAULT_MODE || game.TeamSize != 1 || game.Duel)
+                return;
+            game.Mode = "lonewolf";
+            game.SaveSettings();
+        }
+
+        /// <summary>Whether an online match can be looked for, as far as this phone knows: it has a network and the server did not stay
+        /// silent (AskServer; not heard yet counts as there), this build may ask for a seat, and the server is not being
+        /// worked on, not over its day and not closed to this version or this phone's account.</summary>
+        bool OnlineOpen()
+        {
+            if (serverSilent || !HasNetwork() || !Services.TryGet(out ServerApi server))
+                return false;
+            return server.Maintenance() == "" && !server.UpdateNeeded() && !server.DayCapped && !server.NoAccount && !server.Closed
+                && ServerConfig.MaySend("POST", MatchSearch.TICKET_PATH, ServerApi.BaseUrl());
+        }
+
+        static bool HasNetwork() => !Services.TryGet(out IPhoneLife phone) || phone.Net.Online;
+
+        /// <summary>GET /v1/status, for what CONFIRM has to know (OnlineOpen). One question that was lost, or a network that comes while
+        /// the name is typed, does not keep a new player on the practice: a silent server is asked again (UpdateId). The waits grow only
+        /// while the phone has a network: without one the question ends on the phone itself.</summary>
+        void AskServer()
+        {
+            askT = askGap;
+            if (Services.TryGet(out ServerApi server))
+                server.FetchConfig(answer =>
+                {
+                    serverSilent = !answer.Ok;
+                    askT = askGap;
+                    if (HasNetwork())
+                        askGap = Math.Min(askGap * 2.0, ServerApi.HELLO_RETRY_S);
+                });
+        }
+
         /// <summary>create_profile: "What CONFIRM writes: the name (cleaned; an empty one keeps the current name), the
         /// picture and the card (unknown ids keep the current ones), name_set and guest_ok, then the signed save."</summary>
         public static void CreateProfile(GameState game, string playerName, string avatar, string banner)
@@ -209,14 +284,18 @@ namespace WolfArena.UI
         // ---------------------------------------------------------------- the step
 
         /// <summary>_open_profile (PLAY AS GUEST): the profile step (built the first time) in place of the guest step,
-        /// fading in over 0.25 s; the phone starts making its key (Cloud.prepare_identity: the player ID). The markers
-        /// on the next frame (_mark_profile).</summary>
+        /// fading in over 0.25 s; the phone starts making its key (Cloud.prepare_identity: the player ID) and looks for the
+        /// progress it had before a reinstall. The markers on the next frame (_mark_profile). Not in Godot: the server is asked for its
+        /// settings here, not in the lobby first (the same one question; again only while it gives no answer: AskServer), so that CONFIRM
+        /// knows whether online play is open (OnlineOpen).</summary>
         void OpenProfile()
         {
             if (step != "guest" || modal != null)
                 return;
             step = "profile";
-            CloudService()?.PrepareIdentity();
+            (CloudService?.Invoke() ?? GameCloud())?.PrepareIdentity();
+            askGap = ASK_AGAIN_S;
+            AskServer();
             if (profileUi == null)
                 BuildProfile();
             UiLayout.SetVisible(profileUi, true);
@@ -632,8 +711,10 @@ namespace WolfArena.UI
                 WelcomeBack();
                 return;
             }
+            if (step == "profile" && serverSilent && (askT -= delta) <= 0.0)
+                AskServer();
             idT += delta;
-            var cloud = CloudService();
+            var cloud = GameCloud();
             string id = cloud != null ? cloud.MyId ?? "" : "";
             if (id != "")
             {
@@ -662,7 +743,7 @@ namespace WolfArena.UI
         }
 
         /// <summary>_confirm (CONFIRM): no name yet says so in the rules' line, in red, and shakes the field; else the
-        /// profile is made (create_profile) and WELCOME shows.</summary>
+        /// profile is made (create_profile) and WELCOME shows. Not in Godot: a new player's look (FirstLook) and mode (FirstMode).</summary>
         void Confirm()
         {
             if (step != "profile")
@@ -680,7 +761,11 @@ namespace WolfArena.UI
                 return;
             }
             nameField.ReleaseFocus();     // (the blur puts the keyboard away)
+            bool newPlayer = NewPlayer(game.Profile);      // (CreateProfile ends that)
+            FirstLook(game);
             CreateProfile(game, n, avatar, banner);
+            if (newPlayer)
+                FirstMode(game, OnlineOpen());
             GameMarks.Mark("profile created");
             Welcome();
         }
@@ -692,7 +777,8 @@ namespace WolfArena.UI
         void SetFieldX(float x) => nameField.style.translate = new Translate(x, 0f);
 
         /// <summary>_welcome_back: "This phone's progress came back from its restore copy while the profile step was
-        /// open (DeviceRestore): the card shows it, and WELCOME BACK says so (the lobby does not say it again)."</summary>
+        /// open (DeviceRestore): the card shows it, and WELCOME BACK says so (the lobby does not say it again)." The copy brings no
+        /// settings, so the mode is a new player's (FirstMode).</summary>
         void WelcomeBack()
         {
             ClearRestoreNotice?.Invoke();
@@ -704,13 +790,14 @@ namespace WolfArena.UI
             banner = GV.Str(p.Get("banner"));
             cardLv.text = "LV " + UiKit.IntText(game.Level());
             Refresh();
+            FirstMode(game, OnlineOpen());
             GameMarks.Mark("profile restored");
-            Welcome("WELCOME BACK", "YOUR PROGRESS WAS RESTORED");
+            Welcome("WELCOME BACK", BACK_LINE, BACK_AFTER_S);
         }
 
         /// <summary>_welcome: "WELCOME (title): the choices fade, the name card moves to the middle and grows, the title
         /// pops in above it, `line` below; then a cut to the lobby." (Game.goto_lobby 1.7 s later, no fade.)</summary>
-        void Welcome(string title = "WELCOME", string line = "YOUR PROFILE IS READY")
+        void Welcome(string title = "WELCOME", string line = "YOUR PROFILE IS READY", double lobbyAfter = LOBBY_AFTER_S)
         {
             step = "welcome";
             nameField.Editable = false;
@@ -743,7 +830,7 @@ namespace WolfArena.UI
             pop.Property(() => Opacity(hi), a => hi.style.opacity = a, 1f, 0.2, 0.25);
             pop.Property(() => ScaleOf(hi), s => hi.style.scale = new Scale(new Vector2(s, s)), 1f, 0.3, 0.25, UiTween.Ease.BackOut);
             pop.Property(() => Opacity(readyL), a => readyL.style.opacity = a, 1f, 0.25, 0.45);
-            tweens.Create().Interval(LOBBY_AFTER_S).Callback(GotoLobby);   // a cut to the lobby (no fade)
+            tweens.Create().Interval(lobbyAfter).Callback(GotoLobby);   // a cut to the lobby (no fade)
         }
 
         static void GotoLobby()

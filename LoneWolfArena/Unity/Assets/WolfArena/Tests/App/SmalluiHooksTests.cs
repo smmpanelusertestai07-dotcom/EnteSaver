@@ -33,7 +33,6 @@ namespace WolfArena.App.Tests
             fonts = new UiFonts();
             Services.Register<IUiFonts>(fonts);
             keepWarmUp = Effects.WarmUpExtra;
-            keepTag = Effects.EliminatedTag;
             keepHelp = LobbyHooks.HelpContent;
             keepNewHud = HudEditor.NewHud;
             keepHudShown = PauseMenu.HudShown;
@@ -45,7 +44,6 @@ namespace WolfArena.App.Tests
         public void DropTheFonts()
         {
             Effects.WarmUpExtra = keepWarmUp;
-            Effects.EliminatedTag = keepTag;
             LobbyHooks.HelpContent = keepHelp;
             HudEditor.NewHud = keepNewHud;
             PauseMenu.HudShown = keepHudShown;
@@ -56,14 +54,10 @@ namespace WolfArena.App.Tests
         }
 
         [Test]
-        public void TheEffectsGetTheTagAndTheWall()
+        public void TheEffectsGetTheWall()
         {
             Effects.WarmUpExtra = null;
-            Effects.EliminatedTag = null;
             SmalluiHooks.Install();
-            Assert.That(Effects.EliminatedTag, Is.Not.Null, "eliminated()'s ELIMINATED tag");
-            Assert.That(Effects.EliminatedTag.Method.DeclaringType, Is.EqualTo(typeof(EliminatedTags)));
-            Assert.That(Effects.EliminatedTag.Method.Name, Is.EqualTo(nameof(EliminatedTags.Show)));
             Assert.That(Effects.WarmUpExtra, Is.Not.Null, "warm_up()'s shield wall");
             GameObject wall = Effects.WarmUpExtra();
             try
@@ -96,7 +90,7 @@ namespace WolfArena.App.Tests
         }
 
         /// <summary>settings_panel.gd draw_layout: SETTINGS' MY HUD picture draws the player's own layout with the HUD's
-        /// drawing (HUD.DrawLayout); before, nothing set it and the picture showed the arena alone.</summary>
+        /// drawing (HUD.DrawLayout); before, nothing set it and the picture showed the empty hall alone.</summary>
         [Test]
         public void SettingsMyHudPictureGetsTheHudsDrawing()
         {
@@ -105,7 +99,7 @@ namespace WolfArena.App.Tests
             Assert.That(SettingsPanel.DrawLayout, Is.Not.Null, "the HUD page's picture draws the layout");
             // (no GameState registered: the default layout with the default settings' buttons)
             var rec = new RecordingCanvas { Size = new Vector2(760f, 457.5f) };
-            SettingsPanel.DrawHudTile(rec, null);
+            SettingsPanel.DrawHudTile(rec);
             int textures = 0;
             foreach (CanvasCall c in rec.Calls)
                 if (c.Op == "draw_texture_rect")

@@ -64,6 +64,7 @@ namespace WolfArena.UI.Tests
         {
             ResultsScreen.HeroFactory = () => new ModelHeroView();
             CarryOver.ResetForTests();
+            LobbyHooks.ResetForTests();
             Services.Reset();
             fonts.Dispose();
         }
@@ -108,20 +109,114 @@ namespace WolfArena.UI.Tests
             Assert.That(ResultsRules.INVALID_NOTE, Is.EqualTo("INTEGRITY CHECK FAILED  -  THIS MATCH DOES NOT COUNT"));
         }
 
+        /// A badge is for something the player did, the first of the list that fits, and its note holds the match's own number.
         [Test]
-        public void TheHonourTagGoesByHeadshotsDamageTakenAndHp()
+        public void ABadgeIsForWhatThePlayerDidAndSaysHowMuch()
         {
-            Assert.That(ResultsRules.Honour(new GDict { { "invalid", true } }), Is.EqualTo(""));
-            Assert.That(ResultsRules.Honour(new GDict { { "headshots", 2L }, { "hp_left", 10L } }), Is.EqualTo("SHARPSHOOTER"));
-            Assert.That(ResultsRules.Honour(new GDict { { "taken", 49L }, { "hp_left", 100L } }), Is.EqualTo("UNTOUCHABLE"));
-            Assert.That(ResultsRules.Honour(new GDict { { "taken", 49L }, { "hp_left", 0L } }), Is.EqualTo("FIGHTER"), "dead is not untouchable");
-            Assert.That(ResultsRules.Honour(new GDict { { "won", true }, { "taken", 100L }, { "hp_left", 29L } }), Is.EqualTo("CLUTCH"));
-            Assert.That(ResultsRules.Honour(new GDict { { "won", true }, { "taken", 100L }, { "hp_left", 30L } }), Is.EqualTo("FIGHTER"));
-            Assert.That(ResultsRules.Honour(new GDict()), Is.EqualTo("FIGHTER"));
-            Assert.That(ResultsRules.HonourNote("SHARPSHOOTER"), Is.EqualTo("2+ HEADSHOTS"));
-            Assert.That(ResultsRules.HonourNote("UNTOUCHABLE"), Is.EqualTo("UNDER 50 DAMAGE TAKEN"));
-            Assert.That(ResultsRules.HonourNote("CLUTCH"), Is.EqualTo("WON UNDER 30 HP"));
-            Assert.That(ResultsRules.HonourNote("FIGHTER"), Is.EqualTo("STOOD YOUR GROUND"));
+            GDict R(params object[] more)
+            {
+                var r = Result(false);                         // lost 1 to 3: 412 damage, 1 headshot, 140 taken
+                r["score_player"] = 1L;
+                r["score_bot"] = 3L;
+                for (int i = 0; i < more.Length; i += 2) r[(string)more[i]] = more[i + 1];
+                return r;
+            }
+            void Badge(GDict r, string tag, string note)
+            {
+                Assert.That(ResultsRules.Honour(r), Is.EqualTo(tag), note);
+                Assert.That(ResultsRules.HonourNote(tag, r), Is.EqualTo(note), tag);
+                if (tag != "") Assert.That(UiKit.IconTexture(ResultsRules.HonourIcon(tag)), Is.Not.Null, tag + ": its picture");
+            }
+            Badge(R("won", true, "score_player", 5L, "score_bot", 0L, "headshots", 3L), "CLEAN SWEEP", "5 - 0");
+            Badge(R("headshots", 2L, "hp_left", 10L), "SHARPSHOOTER", "2 HEADSHOTS");
+            Badge(R("taken", 49L), "UNTOUCHABLE", "49 DAMAGE TAKEN");
+            Badge(R("won", true, "score_player", 3L, "score_bot", 1L, "hp_left", 29L), "CLUTCH", "WON WITH 29 HP");
+            Badge(R("revives", 2L), "LIFELINE", "2 REVIVES");
+            Badge(R("knocks", 3L), "HARD HITTER", "3 KNOCKS");
+            Badge(R("score_player", 4L, "score_bot", 5L, "damage", 900L), "TO THE WIRE", "LOST 4 - 5");
+            Badge(R("damage", 800L), "HEAVY FIRE", "800 DAMAGE");
+            // what everybody has is no badge
+            Badge(R(), "", "");
+            Badge(R("damage", 0L, "kills", 0L), "", "");
+            Badge(R("damage", 499L, "knocks", 2L, "revives", 1L, "headshots", 1L, "taken", 50L), "", "");
+            Badge(R("taken", 20L, "hp_left", 0L), "", "");         // dead is not untouchable
+            Badge(R("won", true, "score_player", 3L, "hp_left", 30L, "score_bot", 1L), "", "");
+            Badge(new GDict(), "", "");
+            Badge(R("invalid", true, "headshots", 5L), "", "");
+        }
+
+        [Test]
+        public void AMatchThatWasNotPlayedToItsEndHasNoBadgeForItsScore()
+        {
+            foreach (string way in new[] { "opponent_left", "left", "ended" })
+            {
+                var won = Result(true);
+                won[way] = true;
+                won["score_player"] = 2L;
+                won["score_bot"] = 0L;
+                Assert.That(ResultsRules.Honour(won), Is.EqualTo(""), way + ": no clean sweep");
+                Assert.That(ResultsRules.TAGLINES["victory"], Does.Contain(ResultsRules.TaglineOf(won, "victory", 7)), way);
+                var lost = Result(false);
+                lost[way] = true;
+                lost["score_player"] = 1L;
+                lost["score_bot"] = 2L;
+                Assert.That(ResultsRules.Honour(lost), Is.EqualTo(""), way + ": not to the wire");
+                Assert.That(ResultsRules.TAGLINES["defeat"], Does.Contain(ResultsRules.TaglineOf(lost, "defeat", 7)), way);
+            }
+            var gone = Result(true);
+            gone["opponent_left"] = true;
+            gone["taken"] = 0L;
+            gone["damage"] = 0L;
+            Assert.That(ResultsRules.Honour(gone), Is.EqualTo(""), "nobody shot at him: he left at once");
+        }
+
+        /// The line under the title says how close it was; where the score says nothing it is one of the old lines.
+        [Test]
+        public void TheLineUnderTheTitleFitsTheScore()
+        {
+            string Line(string kind, long own, long their)
+            {
+                var r = Result(kind == "victory", kind == "draw");
+                r["score_player"] = own;
+                r["score_bot"] = their;
+                return ResultsRules.TaglineOf(r, kind, 0);
+            }
+            Assert.That(Line("defeat", 4, 5), Is.EqualTo("ONE ROUND AWAY"));
+            Assert.That(Line("victory", 5, 4), Is.EqualTo("WON ON THE LAST ROUND"));
+            Assert.That(Line("victory", 5, 0), Is.EqualTo("NOT ONE ROUND GIVEN"));
+            Assert.That(Line("defeat", 3, 5), Is.EqualTo("SHAKE IT OFF AND HUNT AGAIN"));
+            Assert.That(Line("defeat", 0, 5), Is.EqualTo("SHAKE IT OFF AND HUNT AGAIN"));
+            Assert.That(Line("victory", 5, 3), Is.EqualTo("THE ARENA IS YOURS"));
+            Assert.That(Line("victory", 1, 0), Is.EqualTo("THE ARENA IS YOURS"), "one round: the score says nothing");
+            Assert.That(Line("draw", 3, 3), Is.EqualTo("NEITHER SIDE BACKED DOWN"));
+            GDict close = Result(false);
+            close["score_player"] = 4L;
+            close["score_bot"] = 5L;
+            Assert.That(TextOf(Open(close), "Tagline"), Is.EqualTo("ONE ROUND AWAY"));
+        }
+
+        static GDict TeamRow(bool ally, long slot, long kills, long knocks, long revives, long damage, string status = "") => new GDict
+        {
+            { "me", ally && slot == 0 }, { "ally", ally }, { "slot", slot }, { "name", (ally ? "mate" : "foe") + slot }, { "kills", kills }, { "knocks", knocks },
+            { "revives", revives }, { "damage", damage }, { "status", status },
+        };
+
+        [Test]
+        public void TheBestOfASideIsTheOneWithTheMostPoints()
+        {
+            var rows = new List<GDict>
+            {
+                TeamRow(true, 0, 2, 1, 0, 400), TeamRow(true, 1, 1, 0, 4, 480), TeamRow(false, 2, 0, 0, 0, 0), TeamRow(false, 3, 0, 0, 0, 0),
+            };
+            Assert.That(ResultsRules.BestOf(rows, true), Is.EqualTo(1), "200 + 40 + 100 against 100 + 160 + 120");
+            Assert.That(ResultsRules.BestOf(rows, false), Is.EqualTo(-1), "nobody there did anything");
+            rows[2] = TeamRow(false, 2, 0, 0, 0, 3);
+            Assert.That(ResultsRules.BestOf(rows, false), Is.EqualTo(2), "3 damage is something");
+            rows[3] = TeamRow(false, 1, 0, 0, 0, 3);
+            Assert.That(ResultsRules.BestOf(rows, false), Is.EqualTo(3), "as good: the lower slot, wherever its row stands");
+            rows[3] = TeamRow(false, 1, 9, 9, 9, 999, "left");
+            Assert.That(ResultsRules.BestOf(rows, false), Is.EqualTo(2), "not one who left");
+            Assert.That(ResultsRules.BestOf(new List<GDict>(), true), Is.EqualTo(-1));
         }
 
         [Test]
@@ -135,6 +230,11 @@ namespace WolfArena.UI.Tests
                 Assert.That(ResultsRules.SIDE_NAMES, Does.Contain(a[0]));
             }
             Assert.That(ResultsRules.SIDE_NAMES.Length, Is.EqualTo(20));
+            Assert.That(ResultsRules.SIDE_NAMES, Is.Unique);
+            // the same side is blue on its own phones and orange on the other's: no name says a colour
+            foreach (string side in ResultsRules.SIDE_NAMES)
+                Assert.That(side.Split(' '), Has.None.EqualTo("RED").And.None.EqualTo("CRIMSON").And.None.EqualTo("JADE").And.None.EqualTo("BLUE").And.None.EqualTo("ORANGE")
+                    .And.None.EqualTo("GREEN").And.None.EqualTo("GOLD").And.None.EqualTo("BLACK").And.None.EqualTo("WHITE"), side);
         }
 
         [Test]
@@ -145,16 +245,15 @@ namespace WolfArena.UI.Tests
             Assert.That(ResultsRules.SidesFor(pair, new GDict(), true), Is.EqualTo(new[] { "B", "A" }));
             var tm = new GDict { { "my_slot", 2L }, { "roster", new List<object> { new GDict { { "slot", 0L }, { "team", 0L } }, new GDict { { "slot", 2L }, { "team", 1L } } } } };
             Assert.That(ResultsRules.SidesFor(pair, tm, false), Is.EqualTo(new[] { "B", "A" }), "team 1 takes the second name, its own side first");
-            Assert.That(ResultsRules.RoomSides(0, new GDict(), false), Is.EqualTo(new[] { "BLUE", "ORANGE" }));
-            Assert.That(ResultsRules.RoomSides(1, new GDict(), false), Is.EqualTo(new[] { "ORANGE", "BLUE" }));
-            Assert.That(ResultsRules.RoomSides(-1, new GDict(), true), Is.EqualTo(new[] { "ORANGE", "BLUE" }));
+            Assert.That(ResultsRules.OwnFirst(pair, 0), Is.EqualTo(new[] { "A", "B" }), "the match server's seat says the side");
+            Assert.That(ResultsRules.OwnFirst(pair, 1), Is.EqualTo(new[] { "B", "A" }));
         }
 
         [Test]
         public void TheNumbersAreFormattedAsTheTableShowsThem()
         {
-            Assert.That(ResultsRules.Kda(3, 1, 0), Is.EqualTo("3/1/0"));
-            Assert.That(ResultsRules.ValueName("K/D/A"), Is.EqualTo("Value_KDA"));
+            Assert.That(ResultsRules.Kd(new GDict { { "kills", 3L }, { "deaths", 1L }, { "assists", 2L } }), Is.EqualTo("3 / 1"), "nobody counts assists: none are told");
+            Assert.That(ResultsRules.ValueName("K / D"), Is.EqualTo("Value_KD"));
             Assert.That(ResultsRules.ValueName("HP LEFT"), Is.EqualTo("Value_HP_LEFT"));
             Assert.That(ResultsRules.Fmt(187.9, "time"), Is.EqualTo("3:07"));
             Assert.That(ResultsRules.Fmt(61, "time"), Is.EqualTo("1:01"));
@@ -226,11 +325,20 @@ namespace WolfArena.UI.Tests
             Assert.That(TextOf(s, "HeroName"), Is.EqualTo("NEO WOLF 7"));
             Assert.That(TextOf(s, "HeroKills"), Is.EqualTo("3"));
             Assert.That(TextOf(s, "HeroDamage"), Is.EqualTo("412"));
+            Assert.That(TextOf(s, "HeroHeadshots"), Is.EqualTo("1"));
+            Assert.That(TextOf(s, "PageRounds_0"), Is.EqualTo("3"), "his rounds, on the page he sees first");
+            Assert.That(TextOf(s, "PageRounds_1"), Is.EqualTo("1"));
+            Assert.That(s.Q("PageScore").parent.name, Is.EqualTo("Page1"));
+            Assert.That(s.Q("TeamBest"), Is.Null, "a duel has no team");
             Assert.That(TextOf(s, "XpGain"), Is.EqualTo("+250 XP"));
             // 1130 XP is the profile's total and the result is not the recorded one: the bar starts from it.
             Assert.That(TextOf(s, "XpNote"), Is.EqualTo("380 / 500 XP"));
             Assert.That(TextOf(s, "LevelLabel"), Is.EqualTo("LV 3"));
-            Assert.That(s.Q<VisualElement>("Honour"), Is.Not.Null, "an honour tag");
+            Assert.That(s.Q<VisualElement>("Honour"), Is.Null, "nothing to praise: no badge");
+            var fine = Result(true);
+            fine["damage"] = 640L;
+            var praised = Open(fine);
+            Assert.That(TextOf(praised, "HonourNote"), Is.EqualTo("640 DAMAGE"));
             Assert.That(s.Q<VisualElement>("OpponentLeft"), Is.Null);
             Assert.That(s.Q<VisualElement>("InvalidNote"), Is.Null);
         }
@@ -243,6 +351,245 @@ namespace WolfArena.UI.Tests
             var s = Open(r);
             Assert.That(TextOf(s, "XpNote"), Is.EqualTo("130 / 500 XP"), "1130 total, 250 of it won now: 880 -> 1130");
             Assert.That(TextOf(s, "LevelLabel"), Is.EqualTo("LV 2"), "it fills over the next level");
+        }
+
+        /// What TODAY and the week gave with this match stands in the bar's numbers and is named beside them.
+        [TestCase(150L, 0L, "TODAY +150")]
+        [TestCase(0L, 500L, "WEEK +500")]
+        [TestCase(150L, 500L, "TODAY +150   WEEK +500")]
+        public void TodaysPointsAreInTheBarAndNamed(long day, long week, string said)
+        {
+            Assert.That(Open(Result(true)).Q("XpToday"), Is.Null, "nothing on another match");
+            var r = Result(true);
+            if (day > 0)
+                r["day_xp"] = day;
+            if (week > 0)
+                r["week_xp"] = week;
+            game.Profile["xp"] = 1130L + day + week;
+            game.LastResult = r;
+            var s = Open(r);
+            Assert.That(TextOf(s, "XpToday"), Is.EqualTo(said));
+            Assert.That(TextOf(s, "XpGain"), Is.EqualTo("+" + (250 + day + week) + " XP"));
+            Assert.That(TextOf(s, "LevelLabel"), Is.EqualTo("LV 2"), "from the 880 before this match");
+            Assert.That(TextOf(s, "XpNote"), Is.EqualTo((1130 + day + week) % 500 + " / 500 XP"));
+        }
+
+        /// A new level has its moment: a band over the XP as the bar passes it, gone by itself; no tap, no second page.
+        [Test]
+        public void ANewLevelIsShownOverTheXpForAMomentAndGoesByItself()
+        {
+            var plain = Open(Result(true));                    // 1130 + 250: level 3 before and after
+            Assert.That(plain.Q("LevelBand"), Is.Null);
+            var r = Result(true);
+            game.LastResult = r;                               // 880 -> 1130: level 2 to 3
+            var s = Open(r);
+            var band = s.Q("LevelBand");
+            Assert.That(TextOf(s, "LevelBandText"), Is.EqualTo("LEVEL 3"));
+            Assert.That(UiLayout.IsVisible(band), Is.False, "not before the bar is there");
+            Assert.That(band.pickingMode, Is.EqualTo(PickingMode.Ignore), "nothing to tap");
+            double shownS = 0.0;
+            bool seen = false;
+            for (int i = 0; i < 80; i++)
+            {
+                clock.Ms += 50;
+                s.Process(0.05);
+                if (!UiLayout.IsVisible(band)) continue;
+                seen = true;
+                shownS += 0.05;
+                Assert.That(TextOf(s, "LevelLabel"), Is.EqualTo("LV 3"));
+            }
+            Assert.That(seen, Is.True);
+            Assert.That(shownS, Is.EqualTo(ResultsScreen.LEVEL_BAND_S).Within(0.11));
+            Assert.That(UiLayout.IsVisible(band), Is.False, "gone by itself");
+            Assert.That(s.Page, Is.EqualTo(1));
+        }
+
+        /// A level that brings a frame shows it beside the level, and a tap anywhere ends the moment.
+        [Test]
+        public void ANewLevelShowsTheFrameItBringsAndATapEndsIt()
+        {
+            LobbyHooks.LevelFrames = true;
+            var r = Result(true);
+            game.Profile["xp"] = 2100L;                        // 1850 -> 2100: level 4 to 5
+            game.LastResult = r;
+            var s = Open(r);
+            Assert.That(TextOf(s, "LevelBandText"), Is.EqualTo("LEVEL 5"));
+            Assert.That(TextOf(s, "LevelBandNew"), Is.EqualTo("NEW FRAME: TIN"));
+            var band = s.Q("LevelBand");
+            for (int i = 0; i < 60 && !UiLayout.IsVisible(band); i++)
+            {
+                clock.Ms += 50;
+                s.Process(0.05);
+            }
+            Assert.That(UiLayout.IsVisible(band), Is.True);
+            s.EndLevelBand();
+            Assert.That(UiLayout.IsVisible(band), Is.False);
+            game.Profile["xp"] = 1130L;                        // level 2 to 3: no new frame, so the next one is named
+            s = Open(r);
+            Assert.That(s.Q("LevelBandNew"), Is.Null);
+            Assert.That(TextOf(s, "LevelBandNext"), Is.EqualTo("TIN FRAME AT LEVEL 5"));
+            Assert.That(s.Q("LevelBandNext").style.fontSize.value.value, Is.GreaterThanOrEqualTo(17f));
+            game.Profile["xp"] = 500L * 59 + 20L;              // level 59 to 60: there is no frame any more
+            s = Open(r);
+            Assert.That(TextOf(s, "LevelBandText"), Is.EqualTo("LEVEL 60"));
+            Assert.That(s.Q("LevelBandNext") ?? s.Q("LevelBandNew"), Is.Null);
+            LobbyHooks.LevelFrames = false;
+            game.Profile["xp"] = 1130L;
+            Assert.That(Open(r).Q("LevelBandNext"), Is.Null, "only the app has frames");
+        }
+
+        // What the strip TODAY draws: its words, and the two parts of its bar (0 to 1).
+        static (string Words, float Old, float Added) Strip(ResultsScreen s)
+        {
+            var row = s.Q<Canvas2D>("TodayRow");
+            var ci = new RecordingCanvas(new StripMetrics()) { Size = new Vector2(440f, 46.8f) };
+            row.DrawTo(ci);
+            var bars = ci.Calls.Where(c => c.Op == "draw_rect").ToList();
+            float whole = ((Rect)bars[0]["rect"]).width;
+            float Part(float alpha) => bars.Skip(1).Where(c => Mathf.Approximately(((Color)c["color"]).a, alpha)).Select(c => ((Rect)c["rect"]).width / whole).FirstOrDefault();
+            Assert.That(ci.Calls.Where(c => c.Op == "draw_string").All(c => Convert.ToInt32(c["font_size"]) >= 17), Is.True, "nothing small");
+            return (string.Join(" | ", ci.Calls.Where(c => c.Op == "draw_string").Select(c => (string)c["text"])), Part(0.5f), Part(1f));
+        }
+
+        sealed class StripMetrics : ITextMetrics
+        {
+            public float StringWidth(string kind, string text, int size) => 0.55f * size * (text?.Length ?? 0);
+            public float Ascent(string kind, int size) => 0.95f * size;
+            public float Descent(string kind, int size) => 0.25f * size;
+        }
+
+        static GDict Today(long before, long have, long goal) =>
+            new GDict { ["words"] = "GET 5 KILLS", ["before"] = before, ["have"] = have, ["goal"] = goal, ["days"] = 2L };
+
+        [TestCase(0L, 0L, "TODAY | GET 5 KILLS | 0 / 5", 0f, 0f)]
+        [TestCase(1L, 3L, "TODAY | GET 5 KILLS | 3 / 5", 0.2f, 0.4f)]
+        [TestCase(3L, 5L, "TODAY | GET 5 KILLS | +150 XP", 0.6f, 0.4f)]
+        public void TheDaysTaskIsSaidAfterEachMatchWithWhatTheMatchAdded(long before, long have, string words, float old, float added)
+        {
+            var r = Result(true);
+            r["today"] = Today(before, have, 5L);
+            game.LastResult = r;
+            var s = Open(r);
+            for (int i = 0; i < 40; i++)
+            {
+                clock.Ms += 50;
+                s.Process(0.05);
+            }
+            var strip = Strip(s);
+            Assert.That(strip.Words, Is.EqualTo(words));
+            Assert.That(strip.Old, Is.EqualTo(old).Within(0.01f));
+            Assert.That(strip.Added, Is.EqualTo(added).Within(0.01f));
+        }
+
+        [Test]
+        public void WhatTheMatchAddedGrowsOnceTheLevelsBarStands()
+        {
+            var r = Result(true);
+            r["today"] = Today(1L, 3L, 5L);
+            game.LastResult = r;
+            var s = Open(r);
+            Assert.That(Strip(s).Added, Is.Zero);
+            float most = 0f;
+            int steps = 0;
+            for (int i = 0; i < 60; i++)
+            {
+                clock.Ms += 50;
+                s.Process(0.05);
+                float now = Strip(s).Added;
+                Assert.That(now, Is.GreaterThanOrEqualTo(most));
+                if (now > most) steps++;
+                most = now;
+                Assert.That(s.ComesIn && now > 0f, Is.False, "not while the page still comes in");
+            }
+            Assert.That(steps, Is.GreaterThan(3));
+            Assert.That(most, Is.EqualTo(0.4f).Within(0.01f));
+        }
+
+        [Test]
+        public void ADoneTaskAndAMatchThatWasLeftHaveNoStrip()
+        {
+            var r = Result(true);
+            Assert.That(Open(r).Q("TodayRow"), Is.Null, "a match that did not count");
+            r["today"] = Today(5L, 5L, 5L);
+            Assert.That(Open(r).Q("TodayRow"), Is.Null, "done in a match before");
+        }
+
+        [Test]
+        public void TheStripCoversNeitherTheHonourNorTheLevelsBar([Values(1280, 1600)] int wide, [Values(false, true)] bool honour)
+        {
+            var r = Result(true);
+            r["today"] = Today(1L, 3L, 5L);
+            if (honour)
+                r["taken"] = 0L;
+            game.LastResult = r;
+            using var window = new GodotWindow(fonts, wide, 720);
+            var s = new ResultsScreen();
+            window.Show(s);
+            s.Setup(r, null, new Vector2(wide, 720f));
+            window.LayOut();
+            Assert.That(s.Q("HonourSlot") != null, Is.EqualTo(honour));
+            Rect strip = s.Q("TodayRow").worldBound;
+            foreach (string other in new[] { "HonourSlot", "XpRow", "PlayAgain", "Continue" })
+                if (s.Q(other) is VisualElement e)
+                    Assert.That(e.worldBound.Overlaps(strip), Is.False, other + " " + e.worldBound + " and " + strip);
+        }
+
+        [Test]
+        public void TheFirstMatchEverWonSaysSo()
+        {
+            var r = Result(true);
+            Assert.That(TextOf(Open(r), "Tagline"), Is.Not.EqualTo(ResultsScreen.FIRST_WIN));
+            r["first_win"] = true;
+            Assert.That(TextOf(Open(r), "Tagline"), Is.EqualTo("YOUR FIRST WIN"));
+        }
+
+        /// After a lost match the line under the title is one that is true: what went better than the last time in that mode.
+        [Test]
+        public void ALostMatchSaysWhatWentBetterThanTheLastTime()
+        {
+            GDict Last(long score, long kills, long headshots, long damage, string mode = "training", string how = "lost") => new GDict
+            {
+                ["result"] = how, ["mode"] = mode, ["score"] = score, ["kills"] = kills, ["headshots"] = headshots, ["damage"] = damage,
+            };
+            GDict now = Result(false);                         // 412 damage, 3 kills, 1 headshot
+            now["score_player"] = 2L;
+            now["score_bot"] = 5L;
+            string Line(params GDict[] before) => ResultsRules.BetterThanLast(now, new List<object>(before), false);
+            Assert.That(Line(Last(0, 9, 9, 999)), Is.EqualTo("LAST TIME 0 ROUNDS, NOW 2"));
+            Assert.That(Line(Last(2, 1, 9, 999)), Is.EqualTo("LAST TIME 1 KILL, NOW 3"));
+            Assert.That(Line(Last(2, 3, 0, 999)), Is.EqualTo("LAST TIME 0 HEADSHOTS, NOW 1"));
+            Assert.That(Line(Last(2, 3, 1, 120)), Is.EqualTo("LAST TIME 120 DAMAGE, NOW 412"));
+            Assert.That(Line(Last(2, 3, 1, 412)), Is.EqualTo(""), "nothing was better: the old lines");
+            Assert.That(Line(), Is.EqualTo(""));
+            Assert.That(Line(Last(0, 0, 0, 0, "lonewolf"), Last(1, 9, 9, 999)), Is.EqualTo("LAST TIME 1 ROUND, NOW 2"), "of the same mode");
+            Assert.That(Line(Last(0, 0, 0, 0, "training", "left"), Last(1, 9, 9, 999)), Is.EqualTo("LAST TIME 1 ROUND, NOW 2"), "and played to its end");
+            Assert.That(ResultsRules.BetterThanLast(now, new List<object> { Last(0, 0, 0, 0), Last(1, 9, 9, 999) }, true), Is.EqualTo("LAST TIME 1 ROUND, NOW 2"),
+                "this match itself is the first of a recorded profile's");
+            game.Profile["history"] = new List<object> { Last(1, 9, 9, 999) };
+            Assert.That(TextOf(Open(now), "Tagline"), Is.EqualTo("LAST TIME 1 ROUND, NOW 2"));
+        }
+
+        /// No word of either page is smaller than 14: on a phone that is under a millimetre.
+        [Test]
+        public void NoWordOfTheResultsIsTooSmallToRead()
+        {
+            var rows = new List<object> { TeamRow(true, 0, 2, 1, 1, 300), TeamRow(true, 1, 1, 0, 0, 90, "left"), TeamRow(false, 2, 1, 0, 0, 200), TeamRow(false, 3, 0, 0, 0, 0) };
+            var team = Result(true);
+            team["team"] = true;
+            team["team_size"] = 2L;
+            team["rows"] = rows;
+            var left = OnlineResult(true);
+            var foe = new List<GDict> { new GDict { { "me", true } }, new GDict { { "me", false }, { "name", "Viper" }, { "kills", 1L } } };
+            foreach (var s in new[] { Open(Result(true), () => foe), Open(Result(false), () => foe), Open(Result(false, false, true)), Open(team), Open(left, () => foe) })
+            {
+                int words = 0;
+                s.Query<Label>().ForEach(l =>
+                {
+                    words++;
+                    Assert.That(l.style.fontSize.value.value, Is.GreaterThanOrEqualTo(14f), l.name + " '" + l.text + "'");
+                });
+                Assert.That(words, Is.GreaterThan(20));
+            }
         }
 
         /// The title fades from its kind's first colour to its second (Loading.gradient_text_material), its outline dark.
@@ -296,18 +643,44 @@ namespace WolfArena.UI.Tests
             Assert.That(TextOf(s, "SideRounds_0"), Is.EqualTo("3"));
             Assert.That(TextOf(s, "SideRounds_1"), Is.EqualTo("1"));
             var mine = s.Q<VisualElement>("YourRow");
-            Assert.That(TextOf(mine, "Value_KDA"), Is.EqualTo("3/1/0"));
+            Assert.That(TextOf(mine, "Value_KD"), Is.EqualTo("3 / 1"));
             Assert.That(TextOf(mine, "Value_DAMAGE"), Is.EqualTo("412"));
             Assert.That(TextOf(mine, "Value_HEADSHOTS"), Is.EqualTo("1"));
             Assert.That(TextOf(mine, "Value_ACCURACY"), Is.EqualTo("42%"));
             Assert.That(TextOf(mine, "Value_TIME"), Is.EqualTo("3:07"));
             Assert.That(TextOf(mine, "Value_HP_LEFT"), Is.EqualTo("120"));
             var theirs = s.Q<VisualElement>("EnemyRow");
-            Assert.That(TextOf(theirs, "Value_KDA"), Is.EqualTo("1/3/0"));
+            Assert.That(TextOf(theirs, "Value_KD"), Is.EqualTo("1 / 3"));
             Assert.That(TextOf(theirs, "Value_ACCURACY"), Is.EqualTo("30%"));
             Assert.That(TextOf(theirs, "Value_HP_LEFT"), Is.EqualTo("0"));
-            Assert.That(s.Q<VisualElement>("SideHead_0"), Is.Not.Null);
-            Assert.That(s.Q<VisualElement>("SideHead_1"), Is.Not.Null);
+            Assert.That(TextOf(s, "TableTitle"), Is.EqualTo("VICTORY"), "who won stands over the table too");
+            // how far a side's colour is from the page's ink; no heading lets what is behind it shine through
+            float Strength(ResultsScreen of, int side)
+            {
+                Color c = ((StyleBoxFlat)((UiPanel)of.Q("SideHead_" + side)).Panel).BgColor, ink = UiKit.INK;
+                Assert.That(c.a, Is.GreaterThan(0.9f), "side " + side);
+                return Mathf.Abs(c.r - ink.r) + Mathf.Abs(c.g - ink.g) + Mathf.Abs(c.b - ink.b);
+            }
+            Assert.That(Strength(s, 0), Is.GreaterThan(Strength(s, 1) + 0.3f), "the winner's name stands out");
+            var lost = Open(Result(false), () => rows);
+            Assert.That(TextOf(lost, "TableTitle"), Is.EqualTo("DEFEAT"));
+            Assert.That(Strength(lost, 1), Is.GreaterThan(Strength(lost, 0) + 0.3f));
+            var even = Open(Result(false, true), () => rows);
+            Assert.That((Strength(even, 0), Strength(even, 1)), Is.EqualTo((Strength(s, 0), Strength(lost, 1))), "a draw has no winner: both in their full colour");
+        }
+
+        [Test]
+        public void AnAccuracyNobodyToldThisPhoneIsADash()
+        {
+            var foe = new GDict { { "me", false }, { "name", "Viper" }, { "kills", 1L }, { "deaths", 3L }, { "damage", 200L } };
+            var s = Open(Result(true), () => new[] { new GDict { { "me", true }, { "name", "NEO WOLF 7" } }, foe });
+            s.ShowPage(2);
+            Assert.That(TextOf(s.Q<VisualElement>("YourRow"), "Value_ACCURACY"), Is.EqualTo("42%"));
+            Assert.That(TextOf(s.Q<VisualElement>("EnemyRow"), "Value_ACCURACY"), Is.EqualTo("-"), "not 0 %: he may have hit with every shot");
+            foe["accuracy"] = 0L;
+            var known = Open(Result(true), () => new[] { foe });
+            known.ShowPage(2);
+            Assert.That(TextOf(known.Q<VisualElement>("EnemyRow"), "Value_ACCURACY"), Is.EqualTo("0%"), "known: he hit with none");
         }
 
         [Test]
@@ -336,8 +709,14 @@ namespace WolfArena.UI.Tests
             Assert.That(s.Q<VisualElement>("Stats"), Is.Null, "no 1 vs 1 table");
             var row0 = s.Q<VisualElement>("TeamRow_0");
             Assert.That(TextOf(row0, "Name"), Is.EqualTo("ME"));
-            Assert.That(TextOf(row0, "Value_0"), Is.EqualTo("2/1/1"));
-            Assert.That(TextOf(row0, "Value_5"), Is.EqualTo("50%"));
+            Assert.That(TextOf(row0, "Value_0"), Is.EqualTo("2 / 1"));
+            Assert.That(TextOf(row0, "Value_4"), Is.EqualTo("1"), "headshots");
+            Assert.That(row0.Q("Value_5"), Is.Null, "no column of dashes: nobody tells a phone how well the others aimed");
+            Assert.That(row0.Q("Best"), Is.Not.Null, "the best of his side");
+            Assert.That(s.Q("TeamRow_1").Q("Best"), Is.Null);
+            Assert.That(s.Q("TeamTable_1").Q("Best"), Is.Null, "nobody of the other side did anything");
+            Assert.That(TextOf(s, "TeamBestName"), Is.EqualTo("OF THE TEAM: YOU"), "and on page 1");
+            Assert.That(s.Q("TeamBest").parent.name, Is.EqualTo("Page1"));
             Assert.That(s.Q<VisualElement>("TeamTable_0").Q<VisualElement>("TeamRow_1"), Is.Not.Null, "the ally in the player's team");
             Assert.That(s.Q<VisualElement>("TeamTable_1").Q<VisualElement>("TeamRow_2"), Is.Not.Null);
             Assert.That(s.Q<VisualElement>("TeamTable_1").Q<VisualElement>("LeftMark"), Is.Not.Null, "a player who left");
@@ -420,7 +799,8 @@ namespace WolfArena.UI.Tests
             Assert.That(s.RematchButton, Is.Null);
             Assert.That(s.LobbyButton.name, Is.EqualTo("BackToRoom"));
             Assert.That(s.LobbyButton.text, Is.EqualTo("BACK TO ROOM"));
-            Assert.That(s.Sides, Is.EqualTo(new[] { "BLUE", "ORANGE" }), "the room's own side names");
+            Assert.That(s.Sides, Is.EqualTo(new[] { "NEO WOLF 7", "VIPER" }), "one against one: the two players");
+            Assert.That(s.Sides, Has.None.EqualTo("BLUE").And.None.EqualTo("ORANGE"), "no colour words: the player's own bar is the blue one");
             s.ShowPage(2);
             s.LobbyButton.EmitPressed();
             Assert.That(flow.Count("goto_lobby"), Is.EqualTo(1));
@@ -743,13 +1123,11 @@ namespace WolfArena.UI.Tests
         {
             Assert.That(ModelHeroView.MODEL_YAW, Is.EqualTo(Mathf.PI - 0.15f), "faces the camera, a little turned");
             Assert.That(GodotSpace.YawToUnityDeg(ModelHeroView.MODEL_YAW), Is.EqualTo(-171.4056f).Within(1e-3f));
-            Assert.That(ModelHeroView.KEY_ENERGY, Is.EqualTo(1.25f));
+            Assert.That(ModelHeroView.KEY_ENERGY, Is.InRange(0.6f, 1f), "ours, less than Godot's 1.25: white cloth keeps its folds");
             Assert.That(ModelHeroView.KEY_FROM, Is.EqualTo(new Vector3(2f, 3f, 3f)));
             Assert.That(ModelHeroView.RIM_ENERGY, Is.EqualTo(3f));
             Assert.That(ModelHeroView.RIM_RANGE, Is.EqualTo(6f));
-            Assert.That(ModelHeroView.DISC_ALPHA, Is.EqualTo(0.45f));
             Assert.That(CapsuleHeroView.FOV, Is.EqualTo(36f));
-            Assert.That(CapsuleHeroView.DISC_RADIUS, Is.EqualTo(0.62f));
             var hero = new ModelHeroView();
             var box = new VisualElement { name = "HeroView" };
             hero.Show(box, true, "default", "victory_pose");      // (edit mode: no stage, no picture)

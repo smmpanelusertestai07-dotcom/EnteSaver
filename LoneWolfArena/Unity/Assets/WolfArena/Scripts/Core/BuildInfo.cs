@@ -5,14 +5,12 @@ using System.Globalization;
 namespace WolfArena.Core
 {
     /// <summary>
-    /// The game's version, the same numbers as the Godot game: project.godot application/config/version
-    /// and the Android version code (export_presets.cfg version/code, scripts/server_api.gd VERSION_CODE:
-    /// the number the server's cfg.min_version_code is compared with). They change together with every
-    /// release. Version and VersionCode are what the game REPORTS to the server, in every build (the owner's
-    /// decision (c) of 17 Dec: the Unity game is the Godot game's 1.14.1); the Android versionCode and version
-    /// name an APK carries are separate numbers, stamped into each build by WolfArena.EditorTools.ReleaseMode:
-    /// a test build's UnityVersionCode and UnityVersionName, a release build's the ones Tools/build_apk.sh
-    /// --release is given (ReleaseCodeProblem and ReleaseNameProblem say which it takes).
+    /// The game's versions. Version and VersionCode are the last Godot game's (project.godot application/config/version and
+    /// the Android version code: export_presets.cfg version/code, scripts/server_api.gd VERSION_CODE); Tools/check_project.py
+    /// holds them to its files. The Android versionCode and version name an APK of this game carries are separate numbers,
+    /// stamped into each build by WolfArena.EditorTools.ReleaseMode: a test build's UnityVersionCode and UnityVersionName, a
+    /// release build's the ones Tools/build_apk.sh --release is given (ReleaseCodeProblem and ReleaseNameProblem say which it
+    /// takes). What the game tells its server it is goes by those: Reported.
     /// </summary>
     public static class BuildInfo
     {
@@ -27,19 +25,22 @@ namespace WolfArena.Core
         /// n: its code then goes into IssuedTestCodes, and a test (BuildInfoTests) holds the next build above them all.
         /// </summary>
         public const int TestCodeBase = 1000;
-        public const int UnityBuild = 2;
+        public const int UnityBuild = 5;
         public const int UnityVersionCode = TestCodeBase + UnityBuild;
-        public const string UnityVersionName = Version + "-unity.2";   // "-unity." + UnityBuild (a test checks)
+        public const string TestNameMark = "-unity.";
+        public const string UnityVersionName = Version + TestNameMark + "5";   // ... + UnityBuild (a test checks)
 
         /// <summary>
         /// The Android versionCodes test builds of the Unity game already went out with (com.lonewolf.arena.unity):
         /// 31, an early test APK of 1.14.0 (before the 1000 + n numbering), and 1001, UNITY-TEST-1 of 11 Dec
         /// ("1.14.0-unity.1"). No new test build takes one of these again: UnityVersionCode is above them all.
         /// </summary>
-        public static readonly int[] IssuedTestCodes = { 31, 1001 };
+        public static readonly int[] IssuedTestCodes = { 31, 1001, 1002, 1003, 1004 };
 
         /// <summary>
-        /// The real game's Android package (the Godot game's, export_presets.cfg package/unique_name). Only a
+        /// The real game's Android package (the Godot game's, export_presets.cfg package/unique_name). It stands in
+        /// LoneWolfArena/tools/release_identity.txt with the release's certificate; the one switch to a new package and
+        /// certificate, tools/qa/release_identity.py, writes it there, here and everywhere else it is named. Only a
         /// RELEASE build has it: Tools/build_apk.sh --release builds nothing else, and only for the carry-over
         /// rehearsal and the switch-over (PLAN 2.11). Every test build is com.lonewolf.arena.unity (the golden
         /// runner com.lonewolf.arena.unity.goldens), a development build or not, so at run time the package
@@ -92,7 +93,7 @@ namespace WolfArena.Core
         /// test world its build names (TestWorldUrl) and nothing else, never a live server. Only the release mode sets it,
         /// for the one build Tools/build_apk.sh --test-world asks for, never with the release keys, the live-writes or the
         /// live-test define; Tools/check_project.py refuses it anywhere else (as LiveTestDefine: the project's defines, a
-        /// .rsp file, an asmdef, a #define, a Dotnet project but WolfArena.TestWorldBuild.Tests).
+        /// .rsp file, an asmdef, a #define, a Dotnet project but WolfArena.TestWorldBuild.Tests and the money kind's).
         /// </summary>
         public const string TestWorldDefine = "WA_TEST_WORLD";
 
@@ -104,6 +105,20 @@ namespace WolfArena.Core
         /// (WolfArena.Server.TestWorldBuild.Banner).
         /// </summary>
         public const string TestWorldBanner = "TEST WORLD - NOT FOR PLAYERS";
+
+        /// <summary>
+        /// The scripting define that turns WolfArena.Server.ServerConfig.TestWorldMoney on (its #if): THE TEST-WORLD BUILD WITH
+        /// MONEY, the second kind of that build, which makes the game's money calls to its own world too (that world's own test
+        /// coins; TestWorldBuild has the list). Only the release mode sets it, beside TestWorldDefine and never without it, for the
+        /// one build Tools/build_apk.sh --test-world with --test-money asks for; Tools/check_project.py refuses it anywhere else.
+        /// </summary>
+        public const string TestWorldMoneyDefine = "WA_TEST_WORLD_MONEY";
+
+        /// <summary>What stands before TestWorldSuffix in the version name of a test-world build with money.</summary>
+        public const string TestWorldMoneyMark = "-MONEY";
+
+        /// <summary>TestWorldBanner's words in a test-world build with money.</summary>
+        public const string TestWorldMoneyBanner = "TEST WORLD: TEST COINS";
 
         /// <summary>
         /// The test-world build's own Android package and its name on the phone: an app of its own beside the test app and
@@ -165,6 +180,46 @@ namespace WolfArena.Core
             return string.Equals(packageId, ReleasePackage, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// The version the game tells its server it has: hello's "ver" (WolfArena.Server.ServerApi.HelloBodyFor), which the server
+        /// keeps with the account. The installed app's own (SetInstalled): a release's version name, a test build's or the Editor's
+        /// name with its "-unity." mark. Version until the app is known: what the Godot game says (its goldens).
+        ///
+        /// THE RULES THAT COMPARE VERSIONS (Tests/Server/ServerVersionRulesTests.cs):
+        ///   by this name   PAID ROOMS NEED VERSION (the server's paid_min_version, server/src/settings.js verAtLeast): number by
+        ///                  number ("1.15" is "1.15.0"); a name with a mark is older than every minimum, and none set takes every game.
+        ///                  BUY COINS without its QR (server/src/pay.js PAGE_GAME): the Godot game 1.12 alone, no name a release can have
+        ///   by the code    MINIMUM GAME VERSION (the server's min_version_code): the app says UPDATE NEEDED below it
+        ///                  (ServerApi.UpdateNeeded with InstalledCode); crash reports (server/diag/src/diag.js: code_max, the code a
+        ///                  crash is FIXED in); a message to everybody from or up to a version (server/src/notify.js: "v=" of the call);
+        ///                  the next build on the download site (server/dl/tools/pack.sh); Android's own update
+        /// The numbers of the online matches (Cloud, MatchSearch) and of PLAY WITHOUT INTERNET (Lan) are protocol numbers, no
+        /// version's.
+        /// </summary>
+        public static string Reported { get; private set; } = Version;
+
+        /// <summary>
+        /// The app this code runs in, by its package and version name (Application.identifier and Application.version), given
+        /// before the first scene (WolfArena.UI.RoomsHooks), so before the first hello.
+        /// </summary>
+        public static void SetInstalled(string packageId, string versionName) => Reported = ReportedVersion(packageId, versionName);
+
+        /// <summary>
+        /// What an app installed as `packageId` `versionName` tells its server it is: a release (the release package with a plain
+        /// version name: what Tools/build_apk.sh --version-name was given) its own version name; every other app its name with the
+        /// test builds' mark ("1.14.1-unity.2", "...-LIVETEST", "...-TESTWORLD"), or UnityVersionName when it has none, so nothing
+        /// but a release ever passes for one.
+        /// </summary>
+        public static string ReportedVersion(string packageId, string versionName)
+        {
+            if (IsReleasePackage(packageId) && TryVersionNumbers(versionName, out _))
+                return versionName;
+            return versionName != null && versionName.StartsWith(Version + TestNameMark, StringComparison.Ordinal) ? versionName : UnityVersionName;
+        }
+
+        /// <summary>Reported as it is before the app is known (tests: the value outlives a play mode in the same Editor).</summary>
+        public static void ResetForTests() => Reported = Version;
+
         /// <summary>One version the real game's package went out with: its version name and Android versionCode.</summary>
         public readonly struct ShippedVersion
         {
@@ -203,8 +258,10 @@ namespace WolfArena.Core
         };
 
         /// <summary>
-        /// The Unity game's releases of com.lonewolf.arena (none yet): after each release build that goes out to players,
-        /// the integrator adds its line here, so the next release must carry a higher code again.
+        /// The Unity game's releases of com.lonewolf.arena, from the oldest to the newest, so the next release must carry a
+        /// higher code again. LoneWolfArena/tools/qa/release_codes.py add writes each one here before it goes out, and into the
+        /// two other lists of the versions that went out (tools/version_codes.txt; the crash server's NEWEST); without "add" it
+        /// says which list is behind (ServerVersionRulesTests asks it).
         /// </summary>
         public static readonly ShippedVersion[] UnityReleases = { };
 
@@ -227,9 +284,9 @@ namespace WolfArena.Core
 
         /// <summary>
         /// Why `code` cannot be a release build's Android versionCode, or null when it can: it must be above every code
-        /// the real game's package went out with (HighestRelease: 32, the Godot game's 1.14.1, today), or Android refuses
-        /// the update over the installed game; and at most TestCodeBase, below every test build's code (1000 + n), so no
-        /// two builds of the game ever share a code.
+        /// the real game's package went out with (HighestRelease: the last Godot game's, 32, until a release of this game is
+        /// in UnityReleases), or Android refuses the update over the installed game; and at most TestCodeBase, below every
+        /// test build's code (1000 + n), so no two builds of the game ever share a code.
         /// </summary>
         public static string ReleaseCodeProblem(int code)
         {

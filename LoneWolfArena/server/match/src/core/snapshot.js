@@ -8,7 +8,7 @@
 import { Writer, EVENT_LAYOUTS, S, NONE, q } from './codec.js';
 import * as C from './combat.js';
 
-export const ME_SIZE = 72;
+export const ME_SIZE = 74;
 export const OTHER_SIZE = 14;
 const FRAG_SIZE = 7;
 const HEAD = 11;                                  // type, tick, ack_seq, queue, phase
@@ -49,20 +49,21 @@ export function meOf(m, f, fresh) {
     recoilPitch: i16(f.recoilPitch * 100), recoilYaw: i16(f.recoilYaw * 100),
     zoneOut: q.ms16(f.outside), partner,
     extra: (f.moved || fresh ? 1 : 0) | (f.flickSpent ? 2 : 0),
+    eye: u16(mv.eye * 1000),
   };
 }
 
 /** Another fighter as a phone draws it (SNAPSHOT others). */
 export function otherOf(o, seen) {
-  const mv = o.m, b = mv.body;
+  const mv = o.m, b = mv.body, w = o.weapon();
   const flags = mv.stance | (mv.sprinting ? 4 : 0) | (o.ads ? 8 : 0) | (b.floor ? 16 : 0)
-    | (o.weapon().reloading ? 32 : 0) | (o.healing ? 64 : 0) | (o.throwLeft > 0 ? 128 : 0)
+    | (w.reloading ? (w.ammo > 0 ? 32 | 16384 : 32) : 0) | (o.healing ? 64 : 0) | (o.throwLeft > 0 ? 128 : 0)
     | (o.knocked ? 256 : 0) | (o.reviving >= 0 ? 512 : 0) | (!o.alive ? 1024 : 0) | (o.fired ? 2048 : 0)
     | (seen ? 4096 : 0) | (o.moved ? 8192 : 0);
   const hp = o.alive ? (o.knocked ? o.knockHp : o.hp) : 0;
   return {
     slot: o.slot, x: q.pos16(b.x), y: q.pos16(b.y), z: q.pos16(b.z), yaw: q.yaw16(mv.yaw), pitch: q.pitch8(o.pitch),
-    flags, weapon: o.weapon().id, hp: Math.min(255, Math.ceil(Math.max(hp, 0))),
+    flags, weapon: w.id, hp: Math.min(255, Math.ceil(Math.max(hp, 0))),
   };
 }
 
@@ -71,7 +72,7 @@ function f32(dv, at, v, name) {
   dv.setFloat32(at, v, true);
 }
 
-/** YOUR STATE's 72 bytes at `at` (codec.js's ME layout, field by field). */
+/** YOUR STATE's 74 bytes at `at` (codec.js's ME layout, field by field). */
 function writeMe(dv, at, s) {
   f32(dv, at, s.x, 'x'); f32(dv, at + 4, s.y, 'y'); f32(dv, at + 8, s.z, 'z');
   f32(dv, at + 12, s.vx, 'vx'); f32(dv, at + 16, s.vy, 'vy'); f32(dv, at + 20, s.vz, 'vz');
@@ -87,6 +88,7 @@ function writeMe(dv, at, s) {
   dv.setUint16(at + 58, s.heal, true); dv.setUint16(at + 60, s.throw, true); dv.setUint16(at + 62, s.revive, true);
   dv.setInt16(at + 64, s.recoilPitch, true); dv.setInt16(at + 66, s.recoilYaw, true);
   dv.setUint16(at + 68, s.zoneOut, true); dv.setUint8(at + 70, s.partner); dv.setUint8(at + 71, s.extra);
+  dv.setUint16(at + 72, s.eye, true);
 }
 
 /** An OTHER record's 14 bytes at `at` (codec.js's OTHER layout). */
@@ -117,10 +119,15 @@ export class SnapshotWriter {
   /** Every fighter's record as others see it (seen clear) and the frags in the air, now. */
   prepare(match) {
     for (const o of match.fighters) if (o) writeOther(this.recDv, o.slot * OTHER_SIZE, otherOf(o, false));
+    this.frags(match);
+  }
+
+  /** The frags in the air that the snapshots written from now on carry: all, or those `told` says yes to. */
+  frags(match, told = null) {
     let k = 0;
     const dv = this.fragDv;
     for (const g of match.frags) {
-      if (!g.on || k >= MAX_LIST) continue;
+      if (!g.on || k >= MAX_LIST || (told && !told(g))) continue;
       const at = k * FRAG_SIZE;
       dv.setUint8(at, g.id);
       dv.setInt16(at + 1, q.pos16(g.x), true); dv.setInt16(at + 3, q.pos16(g.y), true); dv.setInt16(at + 5, q.pos16(g.z), true);

@@ -37,6 +37,7 @@ namespace WolfArena.Save.Tests
         [Test]
         public void EveryGoldenHudLayoutFileLoadsAsGodotReadsItAndIsSavedAsGodotSavesIt()
         {
+            using var his = new HisPlaces();
             var cases = (GoldenObject)Expected["cases"];
             Assert.That(cases.Keys, Is.EquivalentTo(new[] { "default", "edited", "v6", "broken" }));
             GuardTests.InEachCulture(() =>
@@ -80,6 +81,7 @@ namespace WolfArena.Save.Tests
         [Test]
         public void EverySavedFileGodotKnowsIsReadAsGodotReadsItOrKeptReadOnly()
         {
+            using var his = new HisPlaces();
             var cases = (List<object>)HudLayoutTests.Migrations["cases"];
             Assert.That(cases.Count, Is.EqualTo(42));
             int readOnlyCount = 0;
@@ -128,6 +130,7 @@ namespace WolfArena.Save.Tests
         [Test]
         public void TwoHudEditorSavesWriteTheFilesGodotWroteByteForByte()
         {
+            using var his = new HisPlaces();
             // from_godot/: the files Game.write_json wrote for two HUD editor saves, the default layout first (now
             // the .bak), then the player's own (custom_layout as it was in memory).
             var files = new MemoryFiles();
@@ -230,6 +233,7 @@ namespace WolfArena.Save.Tests
         [Test]
         public void ABakAloneIsReadAndAMissingFileIsAFirstRun()
         {
+            using var his = new HisPlaces();
             var files = new MemoryFiles();
             files.Files[Bak] = Encoding.UTF8.GetBytes("{\n\t\"_v\": 5,\n\t\"jump\": {\n\t\t\"a\": \"c\",\n\t\t\"x\": 0.5,\n\t\t\"y\": 0.5\n\t}\n}");
             GameState gs = Loaded(files, new RecordingLog());
@@ -274,6 +278,7 @@ namespace WolfArena.Save.Tests
         [Test]
         public void DeleteMyDataLiftsAReadOnlyHudLayoutOnceItsFileIsGone()
         {
+            using var his = new HisPlaces();
             foreach (bool refused in new[] { false, true })
             {
                 string what = refused ? "hud_layout.json not removed" : "removed";

@@ -357,8 +357,8 @@ namespace WolfArena.Net.Protocol
         }
 
         /// net_group.gd _bundle: an outfit off the wire as this game knows it (CharacterModel.bundle_info of its
-        /// first 32 characters: an unknown one is the first outfit's, "default"). CATCH-UP hero: the outfits are
-        /// the hero lane's (SaveTables.BUNDLE_INFO_IDS keeps their ids).
+        /// first 32 characters: an unknown one is the first outfit's, "default"; a look only a newer game has keeps
+        /// its id). CATCH-UP hero: the outfits are the hero lane's (SaveTables.BUNDLE_INFO_IDS keeps their ids).
         internal static string Bundle(object v) => SaveTables.BundleInfoId(GStr.Left(GV.Str(v), 32));
 
         /// MATCHMAKING ("gseek"): which searching units make one match. `units` [{"n": players}, ...] with

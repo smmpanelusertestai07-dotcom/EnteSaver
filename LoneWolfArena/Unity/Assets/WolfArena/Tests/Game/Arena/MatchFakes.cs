@@ -153,4 +153,46 @@ namespace WolfArena.Game.Tests
         public bool Remove(string userPath) => false;
         public string[] List(string userDirPath) => Array.Empty<string>();
     }
+
+    /// <summary>A user folder in memory that counts how often each file was written (a save writes a file beside the old one and
+    /// puts it in its place: GameState.WriteJson).</summary>
+    sealed class KeptFiles : IFileStore
+    {
+        readonly Dictionary<string, string> text = new Dictionary<string, string>(StringComparer.Ordinal);
+        readonly List<string> written = new List<string>();
+
+        /// <summary>How often `userPath` was written so far.</summary>
+        public int Written(string userPath) => written.FindAll(p => p == userPath).Count;
+
+        public string Root => "";
+        public string Abs(string userPath) => userPath;
+        public bool Exists(string userPath) => text.ContainsKey(userPath);
+        public string ReadText(string userPath) => text.TryGetValue(userPath, out string t) ? t : null;
+
+        public byte[] ReadBytes(string userPath) =>
+            text.TryGetValue(userPath, out string t) ? System.Text.Encoding.UTF8.GetBytes(t) : null;
+
+        public bool WriteText(string userPath, string t)
+        {
+            if (t == null)
+                return false;
+            text[userPath] = t;
+            written.Add(userPath);
+            return true;
+        }
+
+        public bool WriteBytes(string userPath, byte[] data) =>
+            data != null && WriteText(userPath, System.Text.Encoding.UTF8.GetString(data));
+
+        public bool Rename(string fromUserPath, string toUserPath)
+        {
+            if (!text.TryGetValue(fromUserPath, out string t))
+                return false;
+            text.Remove(fromUserPath);
+            return WriteText(toUserPath, t);
+        }
+
+        public bool Remove(string userPath) => text.Remove(userPath);
+        public string[] List(string userDirPath) => Array.Empty<string>();
+    }
 }

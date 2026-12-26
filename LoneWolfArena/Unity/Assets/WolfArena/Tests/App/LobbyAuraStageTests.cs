@@ -127,7 +127,7 @@ namespace WolfArena.App.Tests
         }
 
         [Test]
-        public void NightAlphasAuraTurnsTheStageCyanAndAnotherOutfitBringsTheAmberBack()
+        public void NightAlphasAuraTurnsTheStageCyanAndAnotherOutfitBringsItsOwnColoursBack()
         {
             LobbyWardrobeStage w = Build("");
             MeshRenderer edge = stage.PodiumEdge, pool = stage.PodiumPool;
@@ -138,7 +138,7 @@ namespace WolfArena.App.Tests
 
             w.Wear("neon");
             Assert.That(stage.Aura == null && Albedo(edge) == LobbyStage.PODIUM_EDGE && Albedo(pool) == LobbyStage.PODIUM_POOL
-                && rim2.color == LobbyStage.RIM2_COLOR, Is.True, "no aura for an outfit without one: the amber podium, the warm rim light");
+                && rim2.color == LobbyStage.RIM2_COLOR, Is.True, "no aura for an outfit without one: the stage's own podium and warm rim light");
 
             w.Wear(CharacterBundles.LEGENDARY_ID);
             LobbyAura aura = stage.Aura;

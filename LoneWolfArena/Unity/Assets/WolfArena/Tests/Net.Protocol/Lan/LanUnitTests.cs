@@ -175,6 +175,21 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(h.CheckPair(asks).Get("why"), Is.EqualTo("code"), "the player's own text is read as before");
         }
 
+        /// The look of a player with a newer game (its id begins with w_ or m_) keeps its id in the list of games and in a join.
+        [Test]
+        public void ANewerGamesLookKeepsItsIdWithoutInternetToo()
+        {
+            Lan h = Host();
+            GDict beacon = h.Beacon();
+            beacon["bundle"] = "w_later";
+            GDict listed = Lan.ReadBeacon(Bytes(beacon), game);
+            Assert.That(listed["bundle"], Is.EqualTo("w_later"));
+            game.Profile["bundle"] = "m_later";
+            GDict join = h.CheckPair(Msg(Guest().PairMessage(listed, h.Code)));
+            Assert.That(join.Get("ok"), Is.EqualTo(true));
+            Assert.That(((GDict)join["who"])["bundle"], Is.EqualTo("m_later"));
+        }
+
         [Test]
         public void ABeaconsNameIsCleanedAndAnUnknownOutfitIsTheDefault()
         {
@@ -392,7 +407,7 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             // Two phones of one protocol whose gun numbers differ find each other, pair, and only then part (Cloud's room
             // message "wv": the note then blames MOBILE DATA). So whoever changes Weapons.NUMBERS_V raises Lan.PROTOCOL in
             // the same commit, and both phones say UPDATE NEEDED instead (Tools/ported_from/gap_lan_page.txt).
-            var pairs = new Dictionary<long, long> { [2] = 100 };       // NUMBERS_V: the PROTOCOL it came with
+            var pairs = new Dictionary<long, long> { [2] = 100, [3] = 101, [4] = 102 };       // NUMBERS_V: the PROTOCOL it came with
             Assert.That(pairs.ContainsKey(Weapons.NUMBERS_V), Is.True, "new gun numbers: raise Lan.PROTOCOL and add both here");
             Assert.That(Lan.PROTOCOL, Is.GreaterThanOrEqualTo(pairs[Weapons.NUMBERS_V]));
         }
@@ -400,15 +415,15 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
         [Test]
         public void TheProtocolIsTheUnityGamesOwn()
         {
-            // The 21 Dec LAN fixes: 100, the Unity game's first, in every discovery and pairing message. lan.gd keeps the
+            // 100 was the Unity game's first, 101 has the gun numbers 3, 102 has 4; in every discovery and pairing message. lan.gd keeps the
             // Godot game's numbers below 100 ("the Unity game's start at 100, so the two engines never pair"), so a Unity
             // phone and a Godot phone never pair (LanGoldenTests TheProtocolIsTheUnityGamesOwnAboveEveryGodotOne).
-            Assert.That(Lan.PROTOCOL, Is.EqualTo(100));
+            Assert.That(Lan.PROTOCOL, Is.EqualTo(102));
             Lan h = Host(), g = Guest();
-            Assert.That(h.Proto, Is.EqualTo(100));
-            Assert.That(h.Beacon()["lw"], Is.EqualTo(100), "the beacon");
-            Assert.That(g.SeekMsg()["lw"], Is.EqualTo(100), "the seek");
-            Assert.That(Msg(g.PairMessage(Listed(h), h.Code))["lw"], Is.EqualTo(100), "the pairing message");
+            Assert.That(h.Proto, Is.EqualTo(102));
+            Assert.That(h.Beacon()["lw"], Is.EqualTo(102), "the beacon");
+            Assert.That(g.SeekMsg()["lw"], Is.EqualTo(102), "the seek");
+            Assert.That(Msg(g.PairMessage(Listed(h), h.Code))["lw"], Is.EqualTo(102), "the pairing message");
         }
 
         [Test]
@@ -697,14 +712,14 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
         {
             Lan g = Guest();
             void No(string rest) => g.OnFrame(GStr.Utf8("{\"t\":\"no\"," + rest + "}"));
-            No("\"why\":\"version\",\"lw\":101,\"v\":\"1.16.0\"");
-            Assert.That(g.RefusedProto, Is.EqualTo(101));
+            No("\"why\":\"version\",\"lw\":103,\"v\":\"1.16.0\"");
+            Assert.That(g.RefusedProto, Is.EqualTo(103));
             Assert.That(g.RefusedVersion, Is.EqualTo("1.16.0"));
-            No("\"why\":\"version\",\"lw\":\"101\",\"v\":\"<b>\"");
+            No("\"why\":\"version\",\"lw\":\"103\",\"v\":\"<b>\"");
             Assert.That(g.RefusedProto, Is.EqualTo(-1), "no number");
             Assert.That(g.RefusedVersion, Is.EqualTo(""), "no version");
-            No("\"why\":\"version\",\"lw\":101,\"v\":\"1.16.0\"");
-            No("\"why\":\"code\",\"lw\":101,\"v\":\"1.16.0\"");
+            No("\"why\":\"version\",\"lw\":103,\"v\":\"1.16.0\"");
+            No("\"why\":\"code\",\"lw\":103,\"v\":\"1.16.0\"");
             Assert.That(g.RefusedProto, Is.EqualTo(-1), "another reason says nothing of a version");
             Assert.That(g.RefusedVersion, Is.EqualTo(""));
         }

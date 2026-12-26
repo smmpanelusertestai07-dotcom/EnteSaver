@@ -26,7 +26,7 @@ import { isPaidRoom } from '../core/netcheck.js';
 import { MODE, S, KICK, encodeServer } from '../core/codec.js';
 import { KEY_MIN, ticketAdmit } from '../host/ticket.js';
 import { HOST_KEY, SHARED_KEY, checkSigned, hostKey } from '../host/sign.js';
-import { HostMatchmaker, MAX_ASK, MM_PATH, duelGunOf } from '../host/mm.js';
+import { HostMatchmaker, MAX_ASK, MM_PATH, bayStartOf, duelGunOf, openMapsOf } from '../host/mm.js';
 import { OUTBOX } from '../host/report.js';
 import { clock } from './desk.js';
 import { Meter, choose, costOf, heard, newPlace } from './place.js';
@@ -35,9 +35,9 @@ import { SEARCHES } from '../host/searches.js';
 import { ServerSocket, WS, checkUpgrade, switching } from './ws.js';
 
 export const NODE = {
-  PER_ADDRESS: 256,          // sockets open at once from one address, at most
-  RATE: 20,                  // new sockets a second from one address, on average ...
-  BURST: 200,                // ... and at once (a whole room coming back after a restart)
+  PER_ADDRESS: 600,          // sockets open at once from one address, at most
+  RATE: 50,                  // new sockets a second from one address, on average ...
+  BURST: 400,                // ... and at once (many rooms coming back after a restart); all three as the machine's firewall has them
   SOCKETS: 8192,             // sockets open at once on the host, at most
   LINGER_MS: 120000,         // a closed room still answers a late socket with its KICK this long
   HEADERS_MS: 10000,         // an HTTP request's headers come within this ...
@@ -284,7 +284,7 @@ async function answerAsk(req, res, key, now, ask, told) {
 export class NodeHost {
   constructor({
     ticketKey, serverKey, store, now = () => Date.now(), steady = clock, log = (line) => console.error(line), limits = NODE, ws = WS,
-    roomLimits = ROOM_DEFAULTS, fullAt = null, measure = fullAt !== null, duelGun = 'pick',
+    roomLimits = ROOM_DEFAULTS, fullAt = null, measure = fullAt !== null, duelGun = 'pick', open, bay,
   }) {
     this.roomLimits = roomLimits;
     this.store = store;
@@ -302,8 +302,9 @@ export class NodeHost {
     if (measure) this._measure();
     const fits = (mode, n) => this._takes(n, { br: mode === MODE.BR ? 0 : this.mm.gathering() });
     this.duelGun = duelGun;
+    this.open = open;                           // (MATCH_MAPS; none: the first arena alone)
     this.mm = new HostMatchmaker((config) => this.make(config), steady, {
-      duelGun, ...(fullAt === null ? {} : { fits, full: (mode, n) => !fits(mode, n) }),
+      duelGun, open, bay, ...(fullAt === null ? {} : { fits, full: (mode, n) => !fits(mode, n) }),
     });
     this.stopping = false;
     const way = { key: serverKey, now, log, ask: (v) => this.mm.ask(v), told: () => this.mm.told() };
@@ -509,7 +510,9 @@ const LOCAL_RE = /^http:\/\/(127\.0\.0\.1|localhost)(:[0-9]{1,5})?$/;
  * host, the shared MATCH_SERVER_KEY when it is not set: sign.js hostKey). MATCH_FULL_AT (30 to 95):
  * no new room past this many % of a core (place.js); none: never full. MATCH_PROCS (1 to 32, or
  * auto: three quarters of the cores): so many processes (machine.js). DUEL_GUN (pick or deal): who
- * says the gun of a quick 1 v 1 (host/mm.js duelGunOf). Throws on a value that cannot be right;
+ * says the gun of a quick 1 v 1 (host/mm.js duelGunOf). MATCH_MAPS ("1,2"): the maps a custom room's
+ * host may pick (openMapsOf). BAY_START ("12,6"): when a match on the big map begins, where MATCH_MAPS
+ * opens it (bayStartOf). Throws on a value that cannot be right;
  * warnings for what is missing (the host runs, refusing what needs it, as the Cloudflare host does).
  * An optional setting is in the answer only when it is set.
  */
@@ -538,6 +541,9 @@ export function configOf(env) {
     if (config.fullAt < 30 || config.fullAt > 95) throw new Error('MATCH_FULL_AT: 30 to 95 (% of a core)');
   }
   if (env.DUEL_GUN) config.duelGun = duelGunOf(env.DUEL_GUN);
+  if (env.MATCH_MAPS) config.open = openMapsOf(env.MATCH_MAPS);
+  const bay = env.BAY_START ? bayStartOf(env.BAY_START, config.open) : null;
+  if (bay) config.bay = bay;
   const procs = env.MATCH_PROCS ?? '';
   if (procs !== '') {
     config.procs = /^[0-9]{1,2}$/.test(procs) ? Number(procs) : 0;
@@ -546,6 +552,9 @@ export function configOf(env) {
   }
   return config;
 }
+
+/** The log line's word on MATCH_MAPS: nothing when it is not set. */
+export const mapsWord = (open) => (open ? `; MATCH_MAPS=${open.join(',')}` : '');
 
 /** A POST to wa-api (the outbox's way): the Response, its body read (the connection is free again). */
 export const postTo = (base) => async (path, headers, body) => {
@@ -560,7 +569,7 @@ export async function startNodeHost(cfg, log = (line) => console.error(line)) {
   const store = new NodeStore({ file: cfg.db, post: cfg.api ? postTo(cfg.api) : null, key: cfg.serverKey, log });
   const host = new NodeHost({
     ticketKey: cfg.ticketKey, serverKey: cfg.serverKey, store, log, roomLimits: cfg.roomLimits ?? ROOM_DEFAULTS, fullAt: cfg.fullAt ?? null,
-    duelGun: cfg.duelGun,
+    duelGun: cfg.duelGun, open: cfg.open, bay: cfg.bay,
   });
   host.restore();
   try {
@@ -570,6 +579,6 @@ export async function startNodeHost(cfg, log = (line) => console.error(line)) {
     log(`wa-match: the folder of ${basename(cfg.db)} cannot be listed (${e.code}): files of more processes would not be named here`);
   }
   const a = await host.listen(cfg.port, cfg.host);
-  log(`wa-match: listening on ${a.address} port ${a.port}; ${host.rooms.size} rooms restored; DUEL_GUN=${host.duelGun}`);
+  log(`wa-match: listening on ${a.address} port ${a.port}; ${host.rooms.size} rooms restored; DUEL_GUN=${host.duelGun}${mapsWord(host.open)}`);
   return host;
 }

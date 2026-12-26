@@ -309,6 +309,14 @@ class HowItIsWritten(unittest.TestCase):
         t.put(path, "sum=%s\nx=%s\n" % ("0123456789abcdef" * 4, "a" + b"WOLF".hex() + "b"))
         t.run("--check", code=0)
 
+    def test_a_label_that_goes_into_a_hash_stays_whichever_it_is(self):
+        """What was counted, stored or signed under a label is found again only with the same one: a new one needs no new row."""
+        t = Tree(self, "labels on the wire", "the servers' own names", "name")
+        text = "const PHONE_LABEL = 'wolf-arena/phone/v1', IPS = 'wolf-arena/ip-day/v2|', ROOM = 'lonewolfarena-room'; // Wolf Arena\n"
+        t.becomes(GAME + "server/src/new.js", text, text.replace("Wolf Arena", "Sample Named"))
+        t.put(GAME + "server/src/new.js", "say('wolf-arena/phone');\n")
+        self.assertIn("server/src/new.js:1", t.run("--check", code=1))
+
     def test_the_words_of_a_sealed_sample_stay(self):
         """A packet that the old game sealed or signed holds these words: beside it they stay as they were."""
         t = Tree(self, "a sealed sample's words", "name")
@@ -321,6 +329,11 @@ class HowItIsWritten(unittest.TestCase):
         head, sealed = "meta\trelay=wss://%s/mqtt\n", "json_hex=%s\n" % b'{"mode":"LONE WOLF","relay":"wss://wa-relay.wolfarena.workers.dev/mqtt"}'.hex()
         t.becomes(GAME + "Unity/Goldens/Relay/session_file.txt", head % "wa-relay.wolfarena.workers.dev" + sealed,
                   head % "relay.sample-named.example" + sealed, words="mode | LONE WOLF | TRIAL MODE\n")
+        # a packet's text stays beside its sealed bytes; what the end of a match writes down, in the same file, goes with the game
+        t = Tree(self, "a sealed packet's text", "word: the mode")
+        packet, end = "seal\tpacket_b64=QUJD\tafter_hex=%s\n" % b'{"cj":false,"f":"0a36","k":"groster","map":"LONE WOLF","n":9}'.hex(), "end\trecorded_hex=%s\n"
+        t.becomes(GAME + "Unity/Goldens/Relay/room_crypto.txt", packet + end % b'{"kind":"online","mode":"LONE WOLF"}'.hex(),
+                  packet + end % b'{"kind":"online","mode":"TRIAL MODE"}'.hex(), words="mode | LONE WOLF | TRIAL MODE\n")
         t = Tree(self, "a player's name in a saved profile", "word: the outfit")
         saved = '{"name": "NIGHT ALPHA", "bundle": "wolf"}\n'
         t.put(GAME + "Unity/Goldens/Save/new.json", saved)
@@ -520,6 +533,12 @@ class TheWordsFile(unittest.TestCase):
         t.run("--write", code=3, words="outfit line | Black and neon blue. A spirit wolf at your back. | Black and neon blue. Calm, and first in.\n")
         self.assertEqual(t.text(SCRIPTS + "UI/Screens/Wardrobe/WardrobeRules.cs"), '"Black and neon blue. Calm, and first in."\n')
 
+    def test_a_phrase_with_a_comma_may_have_one_again(self):
+        t = Tree(self, "word: the phrase CLEAN WORK, WOLF", "word: the side IRON WOLVES")
+        t.becomes(self.RULES, '"CLEAN WORK, WOLF"\n', '"CLEAN WORK, BOSS"\n', words="phrase | CLEAN WORK, WOLF | CLEAN WORK, BOSS\n")
+        for words in ("side | IRON WOLVES | IRON, HOOKS\n", "phrase | CLEAN WORK, WOLF | CLEAN WORK , BOSS\n", "phrase | CLEAN WORK, WOLF | CLEAN WORK,\n"):
+            self.assertIn("capital letters", t.run("--check", words=words, code=2), words)
+
     def test_a_branch_that_comes_later_gets_the_new_words_too(self):
         """After each merge the same run again (how_to.txt): the new word stands beside the old one then, in the list of its kind too."""
         t, words = self.tree(), "short | OLD WORD | NEW WORD\nside | IRON WOLVES | IRON BOARS\n"
@@ -532,6 +551,16 @@ class TheWordsFile(unittest.TestCase):
         said = t.run("--check", words=words.replace("NEW WORD", "2ND WORD"), code=3)
         self.assertIn('LOOK AT: short "OLD WORD": neither it nor "2ND WORD" stands in LoneWolfArena/Unity/', said)
         self.assertNotIn('LOOK AT: side "IRON WOLVES"', said)
+
+    def test_the_names_that_the_game_makes(self):
+        """A new player's name is a word, a second word and two digits, joined: its golden holds some, made after a known seed."""
+        t = Tree(self, "word: a new player's name", "word: a new player's name, the wolf's cousin", "names that the game made")
+        words = "name part | WOLF | STAG\nname part | JACKAL | ORCA\n"
+        t.becomes(SCRIPTS + "Save/GameState.cs", '"BISON", "EAGLE", "JACKAL", "WOLF" };\n', '"BISON", "EAGLE", "ORCA", "STAG" };\n', words=words)
+        golden, made = GAME + "Unity/Goldens/Save/names.json", '{"names": ["TURBOJACKAL58", "SWIFTWOLF07", "GHOSTRAVEN29"], "typed": ["JACKAL", "JACKAL58"]}\n'
+        t.becomes(golden, made, made.replace("TURBOJACKAL", "TURBOORCA").replace("SWIFTWOLF", "SWIFTSTAG"), words=words)
+        self.assertIn("CHANGE: 0 places", t.run("--check", words=words, code=0))
+        t.becomes(golden, made, made.replace("SWIFTWOLF", "SWIFTSTAG"), words="name part | WOLF | STAG\n")      # (a word that stays has no line)
 
     def test_what_a_words_file_may_not_say(self):
         t = self.tree()
@@ -551,6 +580,144 @@ class TheWordsFile(unittest.TestCase):
         self.assertIn('has a "RAVENS" already', t.run("--write", words="short | OLD WORD | RAVENS\n", code=2))
         t.put(self.RULES, before[self.RULES][0])
         self.assertEqual(t.all(), before)
+
+
+class TheFightsWords(unittest.TestCase):
+    """The names of the modes, the team sizes and the guns, and the sentences that hold them."""
+
+    WORDS = ("mode | LONE WOLF | ONLINE\nmode | TRAINING GROUND | PRACTICE\nway | TRAINING | TARGET DUMMY\nmap | CARGO CAGE | GODOWN 9\n"
+             "size | SOLO | 1V1\nsize | DUO | 2V2\nsize | SQUAD | 4V4\n")
+    GUNS = "gun | M4A1 | ROAR\ngun | AK47 | BREAKER\ngun | SKS | DRIFT\ngun | BIZON | CASCADE\n"
+    MINE = [name for name in ROWS if name.startswith(("text: ", "word: the mode", "word: the way", "word: the map", "word: the size", "a room's name", "a squad"))]
+    LOOK = ("look: wolf", "look: the old names of things", "look: training alone", "look: the old names of the guns")
+
+    def tree(self, *more):
+        return Tree(self, "names in the code", "ids and names of files in the app", *self.MINE, *more, look=self.LOOK)
+
+    def reads(self, path, before, after, code=0, words=WORDS, t=None):
+        (t or self.tree()).becomes(path, before + "\n", after + "\n", words=words, code=code)
+
+    def test_modes_and_sizes_in_their_places(self):
+        for path, before, after in (
+                (SCRIPTS + "Save/GameState.cs", '"training", "TRAINING GROUND", "lonewolf", "LONE WOLF", "duo", "LONE WOLF DUO", "squad", "LONE WOLF SQUAD");',
+                 '"training", "PRACTICE", "lonewolf", "ONLINE", "duo", "ONLINE 2V2", "squad", "ONLINE 4V4");'),
+                (SCRIPTS + "Save/GameState.cs", '"solo", "SOLO", "duo", "DUO", "squad", "SQUAD", "duel", "DUEL"); // LONE WOLF\'s DUO',
+                 '"solo", "1V1", "duo", "2V2", "squad", "4V4", "duel", "DUEL"); // ONLINE\'s DUO'),
+                (SCRIPTS + "Game/Arena/Arena.Team.cs", '(t ? "TRAINING GROUND" : "LONE WOLF") + " · " + (n == 4 ? "SQUAD" : "DUO")', '(t ? "PRACTICE" : "ONLINE") + " · " + (n == 4 ? "4V4" : "2V2")'),
+                (SCRIPTS + "UI/Screens/Lobby/LobbyRules.cs", '"ONLINE DUO / SQUAD", "Online DUO and SQUAD come later. Play them now against bots in TRAINING GROUND."',
+                 '"ONLINE 2V2 / 4V4", "Online 2V2 and 4V4 come later. Play them now against bots in PRACTICE."'),
+                (SCRIPTS + "UI/Screens/Search/TeamMatchPopup.cs", '"A random player who pressed PLAY in LONE WOLF %s too"', '"A random player who pressed PLAY in ONLINE %s too"'),
+                (GAME + "Unity/Goldens/UI/loading.json", '{"badge": "DUO", "text": "LOADING TRAINING GROUND (CARGO CAGE)..."}', '{"badge": "2V2", "text": "LOADING PRACTICE (GODOWN 9)..."}'),
+                (GAME + "design/GROUPS.txt", "a DUO of 4 plays at once; a LONE WOLF match, a TRAINING GROUND match", "a 2V2 of 4 plays at once; an ONLINE match, a PRACTICE match")):
+            with self.subTest(before):
+                self.reads(path, before, after)
+
+    def test_ids_wire_words_and_typed_names_stay(self):
+        t = self.tree()
+        kept = ((SCRIPTS + "Net.Protocol/Match/MatchProtocol.cs", 'Solo = 1, Duo = 2 /* DUO */ ["solo", "duo", "squad", "training", "SQUAD_SIZE"]'),
+                (GAME + "Unity/Assets/WolfArena/Tests/Net.Protocol/Match/MatchProtocolTests.cs", '{ "SOLO", 1 }, { "DUO", 2 }, { "SQUAD", 3 }'),
+                (GAME + "Unity/Goldens/Match/protocol_v1.json", '{"MODE": {"SOLO": 1, "DUO": 2, "SQUAD": 3}}'),
+                (GAME + "Unity/Goldens/Rules/room_rules.json", '["SQUAD NIGHT", "SOLO"]'),
+                (GAME + "Unity/Assets/WolfArena/Tests/Core.Rules/RoomRulesTests.cs", 'Is.EqualTo("SQUAD NIGHT")'),
+                (GAME + "server/match/src/core/codec.js", "export const MODE = { SOLO: 1, DUO: 2, SQUAD: 3, BR: 4 };"))
+        for path, text in kept:
+            t.put(path, text + "\n")
+        t.run("--write", words=self.WORDS, code=0)
+        for path, text in kept:
+            self.assertEqual(t.text(path), text + "\n")
+
+    def test_sentences_that_would_read_oddly_have_their_own(self):
+        s = SCRIPTS + "UI/Screens/"
+        for path, before, after in (
+                (SCRIPTS + "Server/RoomHelp.cs", '"Custom rooms play LONE WOLF on CARGO CAGE: rounds of one life each."', '"Custom rooms play 1V1, 2V2 or 4V4 in GODOWN 9: rounds of one life each."'),
+                (s + "Help/ModeHelp.cs", '"You against another player on CARGO CAGE."', '"You against another player in GODOWN 9."'),
+                (s + "Help/ModeHelp.cs", '"DUO and SQUAD put bot teammates beside you. TRAINING on the mode page: the dummy, nothing counted."',
+                 '"2V2 and 4V4 put bot teammates beside you. TARGET DUMMY on the mode page: nothing counted."'),
+                (s + "Help/HowToPlay.cs", '"TRAINING on the mode page is the TARGET DUMMY: it never goes down, no zone, no clock, nothing counted;"', '"TARGET DUMMY on the mode page never goes down: no zone, no clock, nothing counted;"'),
+                (s + "Help/HowToPlay.cs", '"TRAINING on the mode page is the TARGET DUMMY: it never goes down, no flood, no clock, nothing counted;"', '"TARGET DUMMY on the mode page never goes down: no flood, no clock, nothing counted;"'),
+                (s + "Help/HowToPlay.cs", '"then 90 s (SQUAD 120 s) while it closes"', '"then 90 s (4V4: 120 s) while it closes"'),
+                (s + "Lobby/LobbyRules.cs", '"SOLO is played alone. Pick DUEL, DUO or SQUAD to play together, or LEAVE TEAM."',
+                 '"1V1 is played alone. Pick DUEL, 2V2 or 4V4 to play together, or LEAVE TEAM."'),
+                (s + "Lobby/LobbyRules.cs", '{ "solo_group", "LEAVE TEAM FOR SOLO" }', '{ "solo_group", "LEAVE TEAM FOR 1V1" }'),
+                (s + "Loading/Loading.cs", '"Pick the gun in the prep: a 1 VS 1 shares it (15 s), DUO and SQUAD pick their own (10 s)."', '"Pick the gun in the prep: 1V1 shares it (15 s), 2V2 and 4V4 pick their own (10 s)."'),
+                (s + "Search/LobbyOnline.cs", '"A team cannot play 1 VS 1. Leave it, or pick DUO or SQUAD."', '"A team cannot play 1V1. Leave it, or pick 2V2 or 4V4."'),
+                (s + "Social/SocialProfile.cs", '"TRAINING GROUND against bots, LONE WOLF online, SOLO, DUO and SQUAD. A match you quit counts"', '"PRACTICE against bots, and 1V1, 2V2 and 4V4 online. A match you quit counts"'),
+                (s + "Social/SocialTexts.cs", 'word = size <= 2 ? "DUO team" : "SQUAD"; f("%s wants a %s match", size <= 2 ? "DUO" : "SQUAD")', 'word = size <= 2 ? "2V2 team" : "4V4 team"; f("%s wants a %s match", size <= 2 ? "2V2" : "4V4")'),
+                (GAME + "Unity/Assets/WolfArena/Tests/UI/SocialTextsTests.cs", '"VIPER wants you in their SQUAD", "in their DUO team"', '"VIPER wants you in their 4V4 team", "in their 2V2 team"'),
+                (SCRIPTS + "Server/BanWords.cs", '"TRAINING STILL WORKS."', '"PRACTICE STILL WORKS."'),
+                (SCRIPTS + "Server/Coins/CoinsTexts.cs", '"again by itself.\\n\\nTRAINING still works."', '"again by itself.\\n\\nPRACTICE still works."'),
+                (GAME + "server/dl/src/page.js", "['i-target', 'LONE WOLF', '1 vs 1 against real players online, first to five rounds. Warm up against bots in TRAINING GROUND.'], 'WITH YOUR SQUAD'",
+                 "['i-target', '1V1', 'You against one real player online, first to five rounds. Warm up against bots in PRACTICE.'], 'WITH YOUR SQUAD'")):
+            with self.subTest(before):
+                self.reads(path, before, after)
+
+    def test_the_target_dummy_is_not_called_as_the_mode(self):
+        s = SCRIPTS + "UI/Screens/"
+        for path, before, after in (
+                (s + "Lobby/LobbyRules.cs", '("training", "TRAINING", "v_crosshair")', '("training", "TARGET DUMMY", "v_crosshair")'),
+                (GAME + "Unity/Goldens/UI/lobby.json", '["training","TRAINING","v_crosshair"]', '["training","TARGET DUMMY","v_crosshair"]'),
+                (s + "Loading/Loading.cs", '["badge"] = "TRAINING",', '["badge"] = "AIM",'),
+                (GAME + "Unity/Goldens/UI/loading.json", '{"badge": "TRAINING"}', '{"badge": "AIM"}'),
+                (SCRIPTS + "UI.Hud/HUD.Info.cs", 'zoneParts.Add(new TextPart("TRAINING", HudDraw.YELLOW));', 'zoneParts.Add(new TextPart("PRACTICE", HudDraw.YELLOW));')):
+            with self.subTest(before):
+                self.reads(path, before, after)
+
+    def test_a_new_text_with_training_alone_is_not_known(self):
+        t = self.tree()
+        t.put(SCRIPTS + "UI/Screens/Lobby/New.cs", '"TRAINING IS OPEN"; // the TRAINING page\n')
+        said = t.run("--check", words=self.WORDS, code=1)
+        self.assertIn('New.cs:1: "TRAINING IS OPEN"', said)
+        self.assertEqual(said.count("New.cs"), 1, said)
+
+    def test_a_size_is_not_said_twice(self):
+        s = SCRIPTS + "UI/Screens/"
+        for path, before, after in (
+                (SCRIPTS + "Server/RoomTexts.cs", 'return (w != "" ? w : "SOLO") + "  ·  " + N(per) + " VS " + N(per);', 'return w != "" ? w : "1V1";'),
+                (s + "Rooms/RoomsScreen.Create.cs", 'Radio(RoomTexts.SizeWord(size) + " (" + N(n) + " VS " + N(n) + ")", d.Size == size, "RoomMode_" + N(n));',
+                 'Radio(RoomTexts.SizeWord(size), d.Size == size, "RoomMode_" + N(n));'),
+                (s + "Search/PaidInvitePopup.cs", 'Row(grid, "TEAM SIZE", GStr.Format(SIZE_FMT, word.Length != 0 ? word : "SOLO", size, size), "InviteSize");',
+                 'Row(grid, "TEAM SIZE", word.Length != 0 ? word : "1V1", "InviteSize");'),
+                (s + "Rooms/RoomsScreen.PaidCards.cs", 'GStr.Format("ID:%s  ·  LONE WOLF %s %d VS %d", GV.Str(c.Get("code", "")), word != "" ? word : "SOLO", size, size)',
+                 'GStr.Format("ID:%s  ·  ONLINE %s", GV.Str(c.Get("code", "")), word != "" ? word : "1V1")'),
+                (GAME + "Unity/Assets/WolfArena/Tests/UI/RoomDetailsTests.cs", '"DUO  ·  2 VS 2", "SQUAD (4 VS 4)", "ID:483920  ·  LONE WOLF DUO 2 VS 2"', '"2V2", "4V4", "ID:483920  ·  ONLINE 2V2"'),
+                (GAME + "Unity/Goldens/Money/paid_rooms.json", '{"ID:483920  ·  LONE WOLF SOLO 1 VS 1": 218.0}', '{"ID:483920  ·  ONLINE 1V1": 218.0}'),
+                (s + "Help/ModeHelp.cs", '{ "solo", "SOLO", "1 VS 1  ·  RANDOM" }, { "duel", "DUEL", "1 VS 1  ·  FRIEND" }, { "duo", "DUO", "2 VS 2" }',
+                 '{ "solo", "1V1", "RANDOM PLAYER" }, { "duel", "DUEL", "1 VS 1  ·  FRIEND" }, { "duo", "2V2", "2 A SIDE" }')):
+            with self.subTest(before):
+                t = self.tree()
+                self.reads(path, before, after, t=t)
+                self.assertIn("CHANGE: 0 places", t.run("--check", words=self.WORDS, code=0))
+        t = self.tree()                     # the line that a row knows was written anew: the run stops, and says which row
+        t.put(SCRIPTS + "Server/RoomTexts.cs", 'return SizeWord(per) + " OF " + N(per);\n')
+        self.assertIn("its place is gone", t.run("--check", words=self.WORDS, code=1))
+
+    def test_a_sentence_waits_for_all_its_words(self):
+        """One of its words has no new one: the rows below decide word by word, and say what is open."""
+        t, page = self.tree(), SCRIPTS + "UI/Screens/Lobby/LobbyRules.cs"
+        before = '"SOLO is 1 VS 1 against a random player online", "TRAINING STILL WORKS", "LONE WOLF"\n'
+        t.put(page, before)
+        said = t.run("--write", words="mode | LONE WOLF | ONLINE\nmap | CARGO CAGE | GODOWN 9\n", code=3)
+        self.assertIn("size | SOLO | ?", said)
+        self.assertEqual(t.text(page), before.replace("LONE WOLF", "ONLINE"))
+
+    def test_the_guns(self):
+        guns = [name for name in ROWS if name.startswith("word: the gun ")]
+        self.assertEqual(len(guns), 10)
+        t, words = self.tree(*("word: the gun " + g for g in ("M4A1", "AK47", "SKS", "BIZON"))), self.WORDS + self.GUNS
+        t.becomes(SCRIPTS + "Core.Rules/Combat/Weapons.cs", '["ar"] = "M4A1", ["sks"] = "SKS", "weapon_sks" /* an M4A1, an SKS, as an AK47 */\n',
+                  '["ar"] = "ROAR", ["sks"] = "DRIFT", "weapon_sks" /* a ROAR, a DRIFT, as a BREAKER */\n', words=words)
+        t.becomes(GAME + "Unity/Goldens/World/glb_dump.json", '{"name": "Weapon_BIZON"}\n', '{"name": "Weapon_BIZON"}\n', words=words)
+        t.put(GAME + "server/src/new.js", "say('M4A1');\n")
+        self.assertIn("server/src/new.js:1: say('M4A1');", t.run("--check", words=words, code=1))
+
+    def test_a_table_in_a_paper_keeps_its_columns(self):
+        t, words = self.tree("word: the gun AK47", "word: the gun SKS"), self.WORDS + "gun | AK47 | BREAKER\ngun | SKS | DRIFT\n"
+        t.becomes(GAME + "design/WEAPONS.txt", "  AK47       6/3/6      the SKS  and\n  SKS        3/2/3\n  SKS  x\n", "  BREAKER    6/3/6      the DRIFT and\n  DRIFT      3/2/3\n  DRIFT x\n", words=words)
+
+    def test_a_row_names_only_words_that_the_table_has(self):
+        row = "[x]\ndo = CHANGE\nfiles = **\nwords = one\nwhat = ONE\nbecomes = @size:DOU@\nwhy = y\n"
+        for bad, why in (("@size:DOU@", 'no size "DOU"'), ("@sizes:DUO@", 'no sizes "DUO"'), ("ONE\nwith = @size:TRIO@", 'no size "TRIO"'), ("@team:<w>@", 'no team "<w>"')):
+            self.assertIn(why, Tree(self, "name", "word: the size DUO", more=row.replace("@size:DOU@", bad)).run("--check", code=2), bad)
 
 
 class WhatIsAsked(unittest.TestCase):
@@ -701,9 +868,14 @@ class ThePapers(unittest.TestCase):
         coming = {"server/SITE.txt": "server/site/", "site/brand.json": "server/site/", "tools/qa/release_codes.py": "tools/qa/release_identity.py",
                   "server/DEPLOY_MATCH_CF.txt": "server/world/look_match_cf.mjs", "tools/mark/mark.py": "tools/mark/"}
         coming = {name for name, neighbour in coming.items() if not any(f.startswith(GAME + neighbour) for f in files)}
+        made = {"Unity/Tools/ported_from/mark.txt": "tools/mark/mark.py"}       # (a file that a step makes: its program names it)
+        for name, program in made.items():
+            if program not in coming:
+                with open(os.path.join(REPO, GAME, program), encoding="utf-8") as f:
+                    self.assertIn(name, f.read())
         named = set(re.findall(r"[\w*][\w./*-]*\.(?:py|sh|txt|cfg|json)\b", text)) - {"env.sh"}      # (env.sh is the build machine's own)
         self.assertGreater(len(named), 15)
-        for name in sorted(named - coming):
+        for name in sorted(named - coming - set(made)):
             self.assertTrue([f for f in files if fnmatch.fnmatch("/" + f, "*/" + name)], name)
         run = re.search(r"(?s)rename\.py --name.*?--check\n", text).group(0)
         with open(rename.__file__, encoding="utf-8") as f:
@@ -759,7 +931,7 @@ class TheRepository(unittest.TestCase):
         package = self.read(core + "BuildInfo.cs", r'ReleasePackage\s*=\s*"([^"]+)"')
         args = [*SAMPLE, "--cert", CERT, "--words", os.path.join(HERE, "words.sample.txt")]
         renamed = package != "com.lonewolf.arena"
-        if renamed:                         # the name this repository has now: the same run again changes nothing
+        if renamed:                         # the name this repository has now: the same run again changes nothing, and nothing is open
             args = ["--name", self.read("Unity/ProjectSettings/ProjectSettings.asset", r"^  productName: (.+?)\s*$"),
                     "--short", self.read(core + "BuildInfo.cs", r'TestWorldLabel\s*=\s*"(\S+)'), "--package", package,
                     "--domain", self.read(core + "TestWorldUrl.cs", r'GAME_DOMAIN\s*=\s*"([^"]+)"'),
@@ -767,7 +939,9 @@ class TheRepository(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             code = rename.main([*args, "--check", "--root", REPO])
-        self.assertIn(code, (0, 3) if renamed else (0,), out.getvalue()[-6000:])
+        self.assertEqual(code, 0, ("NOT KNOWN: a text holds an old word that no row of tools/rename/table.txt knows: it wants a row there (how: at the top"
+                                   " of that file).\nOPEN: an old word came back after the new name: tools/rename/how_to.txt, step 5, once more.\n")
+                         + out.getvalue()[-6000:])
         self.assertEqual("CHANGE: 0 places in 0 files" in out.getvalue(), renamed)
 
 

@@ -15,7 +15,8 @@ namespace WolfArena.UI
     /// derived "heavy" (emboldened title: main buttons), "italic" (heavy + slant: banners) and "number_italic"
     /// (slanted digits), which Godot makes as FontVariations. Here a derived kind draws its file's asset with
     /// TextCore's synthesized style (IUiFonts.Style): bold for the embolden, italic for the slant, set on each
-    /// font asset to Godot's numbers (VARIATIONS). Every other kind is "bold", as in ui.gd.</para>
+    /// font asset to Godot's numbers (VARIATIONS), but the condensed caps' bold is the game's own (CAPS_WEIGHT). Every
+    /// other kind is "bold", as in ui.gd.</para>
     /// </summary>
     public sealed class UiFonts : IUiFonts, IDisposable
     {
@@ -165,12 +166,17 @@ namespace WolfArena.UI
             asset.faceInfo = face;
         }
 
+        /// <summary>The bold of the condensed caps (kinds "heavy" and "italic": titles, tabs, main buttons): how much TextCore
+        /// thickens their strokes (it takes 0.75 where nobody says) and the room after each letter in hundredths of an em. At
+        /// 0.75 and Godot's 0.8 the letters of TRAINING and OUTFIT ran together on a phone.</summary>
+        public const float CAPS_WEIGHT = 0.35f, CAPS_SPACING = 3f;
+
         /// <summary>
-        /// The derived kinds drawn from this file get Godot's numbers on its asset (both settings act only on
-        /// bold / italic text, so the file's own kind is unchanged): the extra advance of a bold glyph, in
-        /// hundredths of an em (TextCore's boldStyleSpacing: Godot advances an emboldened glyph embolden / 64
-        /// em further), and the slant of italic text, in hundredths (italicStyleSlant: Godot's Transform2D
-        /// shifts x by slant per unit of height). TextCore's bold also thickens the strokes (an SDF dilation).
+        /// The derived kinds drawn from this file get their numbers on its asset (all of them act only on
+        /// bold / italic text, so the file's own kind is unchanged): the extra advance of a bold glyph
+        /// (TextCore's boldStyleSpacing: BoldSpacing), how much bold thickens the strokes (boldStyleWeight, an SDF
+        /// dilation), and the slant of italic text, in hundredths (italicStyleSlant: Godot's Transform2D
+        /// shifts x by slant per unit of height).
         /// </summary>
         static void ApplyVariations(TFontAsset asset, string file)
         {
@@ -178,13 +184,17 @@ namespace WolfArena.UI
             {
                 var v = pair.Value;
                 if (FileOf(v.Base) != file) continue;
-                if (v.Embolden > 0f) asset.boldStyleSpacing = BoldSpacing(v.Embolden);
+                if (v.Embolden > 0f) asset.boldStyleSpacing = BoldSpacing(pair.Key);
+                if (v.Embolden > 0f && v.Base == "title") asset.boldStyleWeight = CAPS_WEIGHT;
                 if (v.Slant != 0f) asset.italicStyleSlant = SlantPercent(v.Slant);
             }
         }
 
-        /// <summary>TextCore boldStyleSpacing (hundredths of an em) for a Godot embolden.</summary>
-        public static float BoldSpacing(float embolden) => embolden * 100f / 64f;
+        /// <summary>The room after each glyph of a kind that is drawn bold (TextCore's boldStyleSpacing, hundredths of an em): the
+        /// caps' own, else as Godot advances an emboldened glyph, embolden / 64 em further; 0 for a kind that is not bold.</summary>
+        public static float BoldSpacing(string kind) =>
+            kind == null || !VARIATIONS.TryGetValue(kind, out var v) || !(v.Embolden > 0f) ? 0f
+                : v.Base == "title" ? CAPS_SPACING : v.Embolden * 100f / 64f;
 
         /// <summary>TextCore italicStyleSlant (hundredths) for a Godot slant.</summary>
         public static byte SlantPercent(float slant) => (byte)Mathf.RoundToInt(slant * 100f);

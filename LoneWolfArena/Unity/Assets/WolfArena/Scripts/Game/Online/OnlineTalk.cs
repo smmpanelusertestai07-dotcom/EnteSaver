@@ -83,6 +83,11 @@ namespace WolfArena.Game.Online
         /// chat_from(text, from_id, team_only) and sticker_from(id, from_id).
         event Action<string, string, bool> ChatFrom;
         event Action<long, string> StickerFrom;
+        /// Cloud.SendEmote(e): an emote of this phone's player to everyone in the match (Emotes.None: he stops one that goes
+        /// on): "" when it went, else "WAIT", "OFF" or "EMPTY".
+        string SendEmote(long e) => OnlineNetView.OFF;
+        /// Cloud.EmoteFrom(e, from_id): another player's.
+        event Action<int, string> EmoteFrom { add { } remove { } }
     }
 
     /// <summary>
@@ -128,6 +133,7 @@ namespace WolfArena.Game.Online
         readonly List<KeyValuePair<string, GVec3>> marks = new List<KeyValuePair<string, GVec3>>();
         Action<string, string, bool> onChat;
         Action<long, string> onSticker;
+        Action<int, string> onEmote;
 
         /// The room (unset: Services' IMatchTalkRoom, the Cloud's: CloudTalkRoom [sp-talk]; none: no talk).
         public IMatchTalkRoom Room
@@ -161,6 +167,7 @@ namespace WolfArena.Game.Online
         {
             onChat = OnChat;
             onSticker = OnSticker;
+            onEmote = OnEmote;
         }
 
         void Update() => Step();
@@ -202,8 +209,10 @@ namespace WolfArena.Game.Online
                 Unhear();
                 onChat ??= OnChat;
                 onSticker ??= OnSticker;
+                onEmote ??= OnEmote;
                 r.ChatFrom += onChat;
                 r.StickerFrom += onSticker;
+                r.EmoteFrom += onEmote;
                 heardFrom = r;
             }
             entered = server;
@@ -291,6 +300,7 @@ namespace WolfArena.Game.Online
                 return;
             heardFrom.ChatFrom -= onChat;
             heardFrom.StickerFrom -= onSticker;
+            heardFrom.EmoteFrom -= onEmote;
             heardFrom = null;
         }
 
@@ -304,6 +314,24 @@ namespace WolfArena.Game.Online
         void OnChat(string text, string fromId, bool teamOnly) => Net?.HearChat(text, fromId, teamOnly);
 
         void OnSticker(long id, string fromId) => Net?.HearSticker(id, fromId);
+
+        /// A player of the match, on seat `slot`, makes emote `e` (Emotes.None: he stops): (slot, e).
+        public event Action<int, int> EmoteSeen;
+
+        void OnEmote(int e, string fromId)
+        {
+            for (int s = 0; s < Ids; s++)
+            {
+                if (ids[s] != null && ids[s].Length > 0 && string.Equals(ids[s], fromId, StringComparison.Ordinal))
+                {
+                    EmoteSeen?.Invoke(s, e);
+                    return;
+                }
+            }
+        }
+
+        /// This phone's player makes emote `e` in the match (Emotes.None: he stops one that goes on), for everyone in it.
+        public string SendEmote(int e) => InSession ? room.SendEmote(e) : OnlineNetView.OFF;
 
         static long TeamSize(MatchMode mode) => mode == MatchMode.Squad ? 4 : mode == MatchMode.Duo ? 2 : 1;
 

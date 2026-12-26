@@ -14,6 +14,7 @@ namespace WolfArena.App
         static partial void RegisterUi()
         {
             UiServices.Register();
+            Loading.CoverAll = true;                    // (the loading page stands over every match's scene: MatchCover)
             Services.Register<ISceneFlow>(new SceneFlow());
             KeyboardLift.Ensure();
             Pump.Add(KeyboardLift.Step);

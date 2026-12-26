@@ -52,8 +52,8 @@
 // sidearm, would take them back into the new round on its next tick. So the wanted input is reset with the look
 // (ResetForRound: the look, pitch 0, nothing held, standing, the gun; the stick stays, the player's thumb): the input
 // of the ticks still to come at once, and the player's own input (the engine's side owns the aim and the controls)
-// through TakeRoundReset. (The design's +71 names only the look: a gap reported to the matchsrv lane.) The map's yaws
-// are map_builder.gd's (CARGO CAGE at the pin 19eeff1) until the session is given the built map's.
+// through TakeRoundReset. (The design's +71 names only the look: a gap reported to the matchsrv lane.) The yaws are
+// the map's that WELCOME names (Core.Rules.Map.Maps; CARGO CAGE's: map_builder.gd at the pin 19eeff1).
 // The first YOUR STATE of every socket has the bit as well, whatever the fighter did meanwhile (room.js _admitted: draw it
 // there at once). On a way back (RECONNECT) it is a new round's place only when a round began since the YOUR STATE before
 // it: ROUND has another number, or the same round is in an earlier phase, or in the same one begun again (a restarted room
@@ -96,6 +96,7 @@
 // does either.
 using System;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Map;
 
 namespace WolfArena.Net.Protocol.Match
 {
@@ -110,7 +111,8 @@ namespace WolfArena.Net.Protocol.Match
         /// buttons, hand and stance; its ViewTick is the frame's render time, set by Frame). Presses go through Press.
         public MatchInputSample Input;
 
-        /// The map's spawn yaws (Godot radians), for the look a move by the room turns to (the file's head).
+        /// The room's map's spawn yaws (Godot radians; WELCOME's map, the first arena's until it came), for the look a move by
+        /// the room turns to (the file's head).
         public double SpawnAYaw = CargoSpawnAYaw;
         public double SpawnBYaw = CargoSpawnBYaw;
 
@@ -336,6 +338,9 @@ namespace WolfArena.Net.Protocol.Match
                     int restarts = Others.Restarts;
                     View.OnMessage(m, nowMs);
                     Own.OnWelcome(in m.Welcome);
+                    MapData map = Maps.OrFirst(m.Welcome.Map);
+                    SpawnAYaw = map.SpawnAYaw;
+                    SpawnBYaw = map.SpawnBYaw;
                     OwnShots.Forget();
                     ownWaits = false;
                     freshSocket = true;
@@ -370,7 +375,8 @@ namespace WolfArena.Net.Protocol.Match
                     }
                     break;
                 default:
-                    View.OnMessage(m, nowMs);           // ROSTER, ROUND, KICK, ERROR, RESULT
+                    View.OnMessage(m, nowMs);           // ROSTER, ROUND, KICK, ERROR, RESULT, BAY, THINGS
+                    Own.Prediction?.Bay?.Take(View);    // (the big map: when the fight begins, what the water takes, the second gun)
                     break;
             }
         }
@@ -409,7 +415,9 @@ namespace WolfArena.Net.Protocol.Match
         void NewRound()
         {
             int team = View.Team;
-            roundResetYaw = team >= 0 && team % 2 == 1 ? SpawnBYaw : SpawnAYaw;
+            MatchPrediction p = Own.Prediction;
+            roundResetYaw = p?.Bay != null && p.OnTheMap ? p.Bay.LookFrom(View.Me.X, View.Me.Z)     // (each from his own landing)
+                : team >= 0 && team % 2 == 1 ? SpawnBYaw : SpawnAYaw;
             roundReset = true;
             RoundResets++;
             OwnShots.Forget();                                      // (the last round's: over)

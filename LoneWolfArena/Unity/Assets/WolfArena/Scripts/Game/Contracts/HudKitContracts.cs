@@ -44,6 +44,8 @@ namespace WolfArena.Game
         float AimYawGodot { get; }
         /// velocity, Unity space (a footstep's footprint points along it).
         Vector3 Velocity { get; }
+        /// [Unity only] The feet are off the floor (the HUD's JUMP is on from the take-off to the landing).
+        bool InAir => false;
     }
 
     /// Read-only view of the player for the HUD (player.gd), beyond IPlayerControls. Without it: no spectating, no kit
@@ -64,5 +66,7 @@ namespace WolfArena.Game
         Vector3[] GrenadeArc();
         /// arc_normal: the surface the last GrenadeArc() ends on (Unity space, unit length).
         Vector3 ArcNormal { get; }
+        /// [Unity only] He stands in the water where no med kit is begun (FighterBase.InFlood; online as the room has it).
+        bool InFlood => false;
     }
 }

@@ -77,12 +77,28 @@ namespace WolfArena.Net.Protocol.Tests
             var settings = (GDict)expected["settings"];
             Assert.That(settings.Count, Is.GreaterThan(40), "the whole settings file");
             foreach (var setting in settings)
-                Assert.That(Text(game.Settings.Get(setting.Key)), Is.EqualTo(Text(setting.Value)), "settings." + setting.Key);
+                if (setting.Key != "settings_version")
+                    Assert.That(Text(game.Settings.Get(setting.Key)), Is.EqualTo(Text(setting.Value)), "settings." + setting.Key);
+            Assert.That(Text(settings.Get("settings_version")), Is.EqualTo("12"));
+            Assert.That(Text(game.Settings.Get("settings_version")), Is.EqualTo("13"));
+            foreach (var row in NewRows)
+                Assert.That(game.Settings.Get(row.Key), Is.EqualTo(row.Value), row.Key + ", a row the Godot game did not have, stands on its default");
             Assert.That(game.SettingsReadOnly, Is.False, "read whole: the game may save it again");
             game.PersistSettings();
-            Assert.That(files.Files["user://settings.json"], Is.EqualTo(written["user://settings.json"]),
-                "its next save writes the file as the Godot game wrote it (settings v12 both)");
+            string was = Encoding.UTF8.GetString(written["user://settings.json"]), now = Encoding.UTF8.GetString(files.Files["user://settings.json"]);
+            Assert.That(Lines(now), Is.EqualTo(Lines(was.Replace("\"settings_version\": 12", "\"settings_version\": 13"))),
+                "its next save writes the file as the Godot game wrote it, with today's number and the new rows");
         }
+
+        // the settings' rows that came after the Godot game's version 12
+        static readonly Dictionary<string, object> NewRows = new Dictionary<string, object>
+        {
+            { "enemy_outline", true }, { "team_names", true }, { "auto_calls", true }, { "kill_feed_full", true }, { "scoreboard_hold", false }, { "bay_landing", -1L }, { "vibrate_enemy_shots", false },
+        };
+
+        // the lines of a settings file but the new rows (the last line's missing comma does not count)
+        static string[] Lines(string json) => Array.ConvertAll(
+            Array.FindAll(json.Split('\n'), l => !NewRows.ContainsKey(l.Split(':')[0].Trim().Trim('"'))), l => l.TrimEnd(','));
 
         [Test]
         public void TheProfileComesOverWholeAndItsSignatureVerifiesOnTheSamePhone()

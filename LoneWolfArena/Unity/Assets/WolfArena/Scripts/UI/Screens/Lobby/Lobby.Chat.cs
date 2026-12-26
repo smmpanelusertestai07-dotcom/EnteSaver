@@ -20,6 +20,12 @@ namespace WolfArena.UI
         /// <summary>The chat strip's one-line ticker ("ChatTicker": the newest message, or how to start a chat).</summary>
         public Label ChatTicker { get; private set; }
 
+        /// <summary>The small coloured word before it ("ChatTag": whose chat it is; hidden with no friend).</summary>
+        public Label ChatTag { get; private set; }
+
+        VisualElement chatClip, chatRow;        // the strip's room for the two, and the row of them that slides in it
+        double chatSlide = -1.0;                // how long ago a new line came (s; -1: it stands)
+
         /// <summary>_add_btn: ADD on the right edge ("AddFriendButton").</summary>
         public UiButton AddButton { get; private set; }
 
@@ -29,7 +35,8 @@ namespace WolfArena.UI
         UiButton chatButton;                    // ChatStrip as the button it is
         float chatW = LobbyChatRules.CHAT_W;
         double chatT;                           // _chat_t: 0, so the first frame refreshes it
-        string chatShown = "";                  // _chat_shown: the ticker's text ...
+        string chatShown;                       // _chat_shown: the ticker's text (null: nothing yet) ...
+        string chatTagged = "";                 // ... the word before it ...
         long chatBadge = -1;                    // ... and the badge's count it was drawn with
         readonly Vector2[] chatTail = new Vector2[3];
 
@@ -37,11 +44,12 @@ namespace WolfArena.UI
 
         /// <summary>
         /// _build_chat_strip: "The chat strip above the bottom bar (the reference's chat icons and one-line ticker): a
-        /// speech bubble button (ChatButton) and the newest friend message as "[FRIEND] NAME: text" (ChatTicker,
-        /// "[FRIENDS] TAP TO CHAT WITH A FRIEND" when there is none); a tap opens the chat panel with that friend, or
-        /// FRIENDS when there is nobody to chat with yet." ChatStrip: bottom left, 12 px in, a full TOUCH_MIN touch target
+        /// speech bubble button (ChatButton) and the newest friend message [...] (ChatTicker [...]); a tap opens the chat panel
+        /// with that friend [...]." ChatStrip: bottom left, 12 px in, a full TOUCH_MIN touch target
         /// 8 px over the bottom bar, CHAT_W wide (chat_strip_width); the ticker semi 17 in TEXT with a 3 px outline,
-        /// cut with "..." at its end, from x 62 to 4 px short of the strip's end, centred down it.
+        /// cut with "..." at its end, from x 62 to 4 px short of the strip's end, centred down it. Not as Godot's, whose line is
+        /// "[FRIEND] NAME: text": whose chat it is stands before it as a small word in teal (ROOM in marigold: ChatTag), and a
+        /// new line comes in from the right (SlideTheLine; not with the phone's animations off).
         /// </summary>
         void BuildChatStrip(VisualElement root)
         {
@@ -49,12 +57,32 @@ namespace WolfArena.UI
             float bottom = -LobbyChatRules.LEFT - UiKit.TOUCH_MIN - LobbyChatRules.BAR_GAP;
             UiKit.Anchor(chatButton, 0f, 1f, 0f, 1f, LobbyChatRules.LEFT, bottom - UiKit.TOUCH_MIN,
                 LobbyChatRules.LEFT + LobbyChatRules.CHAT_W, bottom);
+            chatClip = new VisualElement { name = "ChatLine", pickingMode = PickingMode.Ignore };
+            Place(chatClip, LobbyChatRules.TICKER_X, 0f, LobbyChatRules.CHAT_W - LobbyChatRules.TICKER_TRIM, UiKit.TOUCH_MIN);
+            chatClip.style.overflow = Overflow.Hidden;
+            chatRow = new VisualElement { name = "ChatRow", pickingMode = PickingMode.Ignore };
+            UiKit.FullRect(chatRow);
+            chatRow.style.flexDirection = FlexDirection.Row;
+            chatRow.style.paddingLeft = 2f;         // (the outline's left edge)
+            chatClip.Add(chatRow);
+            ChatTag = UiKit.Ellipsis(UiKit.Label("", LobbyChatRules.TAG_SIZE, UiKit.ACCENT_LINE, "heavy"));
+            ChatTag.name = "ChatTag";
+            ChatTag.style.flexShrink = 0f;
+            ChatTag.style.maxWidth = LobbyChatRules.TAG_MAX;
+            ChatTag.style.marginRight = LobbyChatRules.TAG_GAP;
             var ticker = UiKit.Ellipsis(UiKit.Label("", 17, UiKit.TEXT, "semi"));
             ticker.name = "ChatTicker";
-            UiKit.Outlined(ticker, 3, new Color(0f, 0f, 0f, 0.6f));
-            Place(ticker, LobbyChatRules.TICKER_X, 0f, LobbyChatRules.CHAT_W - LobbyChatRules.TICKER_TRIM, UiKit.TOUCH_MIN);
-            ticker.style.unityTextAlign = TextAnchor.MiddleLeft;
-            chatButton.Add(ticker);
+            ticker.style.flexGrow = 1f;
+            ticker.style.flexBasis = 0f;
+            foreach (Label l in new[] { ChatTag, ticker })
+            {
+                UiKit.Outlined(l, 3, new Color(0f, 0f, 0f, 0.6f));
+                l.style.unityTextAlign = TextAnchor.MiddleLeft;
+                l.style.height = UiKit.TOUCH_MIN;
+                l.pickingMode = PickingMode.Ignore;
+                chatRow.Add(l);
+            }
+            chatButton.Add(chatClip);
             chatButton.Pressed += OnChatStrip;
             root.Add(chatButton);
             ChatStrip = chatButton;
@@ -87,7 +115,7 @@ namespace WolfArena.UI
             long n = ChatUnread();
             if (n > 0)
             {
-                ci.DrawCircle(r.position + new Vector2(48f, 4f), 9f, UiKit.BAD);
+                ci.DrawCircle(r.position + new Vector2(48f, 4f), 9f, UiKit.DANGER_FILL);
                 // str(mini(n, 9)): an int's text ("3"; GStr.Num would write a float's "3.0")
                 ci.DrawString("bold", r.position + new Vector2(39f, 9f), GStr.Format("%d", LobbyChatRules.Badge(n)),
                     HAlign.Center, 18f, 13, Color.white);
@@ -102,7 +130,8 @@ namespace WolfArena.UI
         }
 
         /// <summary>The strip's tap: ui_click, then "in a team (or a room): its chat first, as the reference's"
-        /// (LobbyNet.open_group), else FRIENDS with nobody to chat with yet, else the chat with chat_ticker_friend().</summary>
+        /// (LobbyNet.open_group), else, with nobody to chat with yet, what ADD does (not as Godot's: its FRIENDS page is empty
+        /// then), else the chat with chat_ticker_friend().</summary>
         void OnChatStrip()
         {
             UiKit.Play("ui_click", -4.0);
@@ -111,7 +140,7 @@ namespace WolfArena.UI
             if (link != null && link.InGroup())
                 SocialHooks.OpenGroupChat();
             else if (who.Length == 0)
-                OpenFriends("friends");
+                BringAFriend();
             else
                 SocialHooks.OpenChat(who, FriendName(SocialHooks.Current?.Game ?? Game, who), "");
         }
@@ -138,9 +167,9 @@ namespace WolfArena.UI
 
         /// <summary>
         /// _refresh_chat_strip: "The ticker follows the newest friend message (checked twice a second from _process), the
-        /// strip's width follows chat_strip_width()." The newest message of chat_ticker_friend() ("[FRIEND] NAME: text",
-        /// NAME this player's own for a message he sent); in a team or a custom room its newest line or how to start one
-        /// ("[TEAM] TAP TO CHAT WITH YOUR TEAM"); the strip redrawn when the text or the unread count changed.
+        /// strip's width follows chat_strip_width()." The newest message of chat_ticker_friend() (his name before it, "YOU:" in
+        /// one this player sent); in a team or a custom room its newest line or how to start one; BRING A FRIEND with no friend
+        /// yet; the strip redrawn when the unread count changed.
         /// </summary>
         public void RefreshChatStrip()
         {
@@ -151,37 +180,56 @@ namespace WolfArena.UI
             {
                 chatW = w;
                 chatButton.style.width = w;
-                ChatTicker.style.width = w - LobbyChatRules.TICKER_TRIM;
+                chatClip.style.width = w - LobbyChatRules.TICKER_TRIM;
             }
             SocialLobby s = SocialHooks.Current;
             ISocialLink link = s?.Link;
             GameState game = s?.Game ?? Game;
-            string text = LobbyChatRules.NO_FRIEND;
+            string text = LobbyChatRules.NO_FRIEND, tag = "";
             string who = SocialHooks.ChatTickerFriend();
             if (who.Length != 0 && link != null && game != null)
             {
+                tag = LobbyChatRules.FRIENDS;
+                text = LobbyChatRules.FIRST_LINE;
                 List<object> msgs = link.Messages(who);
                 if (msgs.Count > 0 && msgs[msgs.Count - 1] is List<object> m && m.Count > 2)
-                    text = LobbyChatRules.FriendLine(GV.Truthy(m[1]) ? GV.Str(game.Profile.Get("name", "")) : FriendName(game, who),
-                        NetChat.FirstWords(GV.Str(m[2]), LobbyChatRules.FIRST_WORDS));
+                {
+                    tag = FriendName(game, who);
+                    text = LobbyChatRules.FriendLine(GV.Truthy(m[1]), NetChat.FirstWords(SocialChat.InOneLine(GV.Str(m[2])), LobbyChatRules.FIRST_WORDS));
+                }
             }
             if (link != null && link.InGroup())
             {
                 // In a team (or a custom room): its newest line, or how to start one.
                 List<object> gm = link.GroupMessages(GV.Str(link.Group.Get("gid", "")));
-                string tag = s.Chat.GroupTitle();
+                tag = s.Chat.GroupTitle();
                 text = LobbyChatRules.GroupInvite(tag);
                 if (gm.Count > 0 && gm[gm.Count - 1] is List<object> g && g.Count > 3)
-                    text = LobbyChatRules.GroupLine(tag, GV.Str(g[2]), NetChat.FirstWords(GV.Str(g[3]), LobbyChatRules.FIRST_WORDS));
+                    text = LobbyChatRules.GroupLine(GV.Str(g[2]), NetChat.FirstWords(GV.Str(g[3]), LobbyChatRules.FIRST_WORDS));
             }
             long n = ChatUnread();
-            if (string.Equals(text, chatShown, StringComparison.Ordinal) && n == chatBadge)
+            bool same = string.Equals(text, chatShown, StringComparison.Ordinal) && string.Equals(tag, chatTagged, StringComparison.Ordinal);
+            if (same && n == chatBadge)
                 return;
-            chatShown = text;
             chatBadge = n;
-            ChatTicker.text = text;
             RedrawOf(chatButton);
+            if (same)
+                return;
+            if (chatShown != null && !CalmMotion.Calm)
+            {
+                chatSlide = 0.0;                    // (not the first one: the lobby comes with it)
+                SlideTheLine();
+            }
+            chatShown = text;
+            chatTagged = tag;
+            ChatTicker.text = text;
+            ChatTag.text = tag;
+            ChatTag.style.color = string.Equals(tag, "ROOM", StringComparison.Ordinal) ? UiKit.GOLD : UiKit.ACCENT_LINE;
+            UiLayout.SetVisible(ChatTag, tag.Length != 0);
         }
+
+        void SlideTheLine() =>
+            chatRow.style.translate = new Translate(LobbyChatRules.SlideX(chatSlide, chatW - LobbyChatRules.TICKER_TRIM), 0f);
 
         /// <summary>NetChat.unread_total() + _group_unread(): "The TEAM / ROOM chat's unread lines (0 out of a group)" (0
         /// without the social screens).</summary>
@@ -206,6 +254,14 @@ namespace WolfArena.UI
         /// </summary>
         void BuildAddButton(VisualElement root)
         {
+            dock = new UiPanel { name = "FriendDock", pickingMode = PickingMode.Ignore };
+            dock.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiColor.WithAlpha(UiKit.INK, 0.78f), 8, 1, UiColor.WithAlpha(UiKit.TEXT, 0.22f), 0f,
+                new[] { "tl", "bl" }));
+            root.Add(dock);
+            dockLine = new UiColorRect { name = "FriendDockLine", Color = UiColor.WithAlpha(UiKit.TEXT, 0.14f), pickingMode = PickingMode.Ignore };
+            root.Add(dockLine);
+            UiKit.Anchor(dockLine, 1f, 0.5f, 1f, 0.5f, 10f - LobbyChatRules.DOCK_W, LobbyChatRules.ADD_BOTTOM - 0.5f, -10f, LobbyChatRules.ADD_BOTTOM + 0.5f);
+            FitDock(true, false);
             AddButton = DrawnButton("AddFriendButton", DrawAddButton);
             UiKit.Anchor(AddButton, 1f, 0.5f, 1f, 0.5f, LobbyChatRules.ADD_LEFT, LobbyChatRules.ADD_TOP, LobbyChatRules.ADD_RIGHT,
                 LobbyChatRules.ADD_BOTTOM);
@@ -213,8 +269,26 @@ namespace WolfArena.UI
             root.Add(AddButton);
         }
 
-        /// <summary>ADD's draw: the v_friend_add glyph (36 px, 22 down the middle) over "ADD" (heavy 18, a 4 px outline),
-        /// white, the accent while held.</summary>
+        // the plate behind ADD and the social panel's arrow (not in Godot): as high as what stands on it, and on to the screen's edge
+        // beside a camera cutout
+        const float DOCK_ON = 120f;
+        UiPanel dock;
+        UiColorRect dockLine;
+        int dockHalves = -1;
+
+        void FitDock(bool add, bool arrow)
+        {
+            int now = (add ? 1 : 0) + (arrow ? 2 : 0);
+            if (now == dockHalves)
+                return;
+            dockHalves = now;
+            UiLayout.SetVisible(dock, now != 0);
+            UiLayout.SetVisible(dockLine, now == 3);
+            UiKit.Anchor(dock, 1f, 0.5f, 1f, 0.5f, -LobbyChatRules.DOCK_W, add ? LobbyChatRules.DOCK_TOP : LobbyChatRules.ADD_BOTTOM, DOCK_ON,
+                LobbyChatRules.ADD_BOTTOM + (arrow ? LobbyChatRules.DOCK_HALF : 0f));
+        }
+
+        /// <summary>ADD's draw: the v_friend_add glyph over "ADD", white, the accent while held.</summary>
         void DrawAddButton(ICanvas2D ci, UiButton b)
         {
             Color col = b.IsPressed() ? UiKit.ACCENT : UiKit.TEXT;
@@ -239,6 +313,11 @@ namespace WolfArena.UI
         void OnAdd()
         {
             UiKit.Play("ui_click", -4.0);
+            BringAFriend();
+        }
+
+        void BringAFriend()
+        {
             switch (AddRoute())
             {
                 case LobbyChatRules.ROUTE_INVITE:
@@ -278,6 +357,13 @@ namespace WolfArena.UI
         /// </summary>
         public void ProcessChat(double delta)
         {
+            if (chatSlide >= 0.0)
+            {
+                chatSlide += Math.Min(delta, 0.05);         // (a long frame is not the whole way)
+                SlideTheLine();
+                if (chatSlide >= LobbyChatRules.SLIDE_S)
+                    chatSlide = -1.0;
+            }
             chatT -= delta;
             if (chatT <= 0.0)
             {
@@ -294,6 +380,9 @@ namespace WolfArena.UI
             bool shown = LobbyChatRules.AddShown(Dialogs.SizeBox != null, grouped, room, players, link != null ? link.GroupMax : 0);
             if (UiLayout.IsVisible(AddButton) != shown)
                 UiLayout.SetVisible(AddButton, shown);
+            if (s != null)
+                s.Panel.Covered = Dialogs.SizeBox != null;
+            FitDock(shown, s?.Panel.Arrow != null && UiLayout.IsVisible(s.Panel.Arrow));
         }
     }
 }

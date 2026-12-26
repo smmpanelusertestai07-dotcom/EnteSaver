@@ -6,6 +6,9 @@
 // distance from the camera to the fighter's box, the view's width, the body's bias on LOW and MEDIUM), for the shadow too,
 // as Godot. A body has its GLB's levels; an outfit of character.glb is one mesh of all its pieces, so it has a mesh per
 // step (FarDetail.OutfitSteps), each piece at the coarsest level that is no further off.
+// On LOW each point of a far fighter follows two bones, not four, which is less work for the processor; near him that would
+// tear coats and shirts open (FarDetail.TwoBones). The level itself allows four (ProjectSetup): a level's number is a limit no
+// renderer can go over.
 // Only another fighter's model: the player's own is a few metres from the camera, and the lobby's, the line-up's, the
 // wardrobe's and the warm-up's are looked at closely; they always draw the full mesh. The hit zones follow the bones, the
 // soles are the full mesh's: neither sees a level.
@@ -13,6 +16,7 @@ using System;
 using System.Collections.Generic;
 using Unity.Collections;
 using UnityEngine;
+using WolfArena.Core;
 using UnityEngine.Rendering;
 using WolfArena.Core.Rules.Character;
 using WolfArena.Game.Online;
@@ -29,6 +33,9 @@ namespace WolfArena.Game
 
         /// <summary>What the model draws: 0 the full mesh of its look, 1 and up its simpler ones, finest first.</summary>
         public int Detail { get; private set; }
+
+        /// <summary>His points follow two bones now instead of four: another fighter far off, on LOW (FarDetail.TwoBones).</summary>
+        public bool TwoBones { get; private set; }
 
         /// <summary>How many simpler meshes the look worn has (made with the first other fighter that wears it).</summary>
         public int DetailLevels => look?.Far != null ? look.Far.Length : 0;
@@ -85,6 +92,7 @@ namespace WolfArena.Game
             eyeFrame = frame;
             Camera cam = DetailCamera != null ? DetailCamera : Camera.main;
             eyeOpen = cam != null;
+            OpenLine(cam);                              // (the line round an enemy: CharacterModel.Line.cs)
             if (!eyeOpen)
                 return false;
             eyeAt = cam.transform.position;
@@ -102,14 +110,22 @@ namespace WolfArena.Game
         {
             if (look == null)
                 return;
+            UpdateLine();
             int level = 0;
+            bool two = false;
             if (DetailEnabled && AnotherFighters() && OpenEye())
             {
                 if (!HasFar(look))
                     MakeFar(look);
                 Vector3 d = transform.InverseTransformPoint(eyeAt);     // (a model's scale is 1)
-                level = FarDetail.Next(look.FarEdges, FarDetail.Allowed(FarDetail.Distance(d.x, d.y, d.z), eyeWidth, eyePixels,
-                    FarDetail.Bias(look.IsBody, eyeGraphics)), Detail);
+                double away = FarDetail.Distance(d.x, d.y, d.z);
+                level = FarDetail.Next(look.FarEdges, FarDetail.Allowed(away, eyeWidth, eyePixels, FarDetail.Bias(look.IsBody, eyeGraphics)), Detail);
+                two = FarDetail.TwoBones(away, eyeWidth, eyePixels, eyeGraphics, TwoBones);
+            }
+            if (two != TwoBones)
+            {
+                TwoBones = two;
+                body.quality = two ? SkinQuality.Bone2 : SkinQuality.Auto;
             }
             if (level == Detail)
                 return;
@@ -152,6 +168,7 @@ namespace WolfArena.Game
         {
             var meshes = new List<Mesh>();
             var edges = new List<float>();
+            FrameMarks.Set(FrameMarks.Asset);
             var detail = Resources.Load<CharacterDetail>(l.IsBody ? l.Path + "_far" : GlbPath + "_far");
             if (detail != null)
             {

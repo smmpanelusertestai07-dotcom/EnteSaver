@@ -1,0 +1,40 @@
+# The game's own small pictures: where they are not the first game's any more. They show working India in the monsoon; no
+# animal, no skull, no words. The first game keeps its own. No line names a file of the first game, so
+# Tools/port_meter.py counts none of it.
+NEW IN UNITY, no Godot source (the game's own look): THE PROFILE PICTURES
+  Resources/Art/UI/avatars/: all eight are drawn anew by Tools/look/make_pictures.py (its test: test_make_pictures.py).
+  The file names are ids in the players' saves and on the server and stay as they are; what they show:
+    night_mask  a man with a dark scarf over nose and mouth, a warm lamp behind him
+    howler      a huge moon behind a water tower and a palm, mirrored in flood water
+    frostbite   a rain hood from the front, half a face and two eyes in its shadow
+    neon_fang   a neon sign on a wet brick wall: the sidearm's outline and a straight arrow
+    feral       a welder's mask before a shower of sparks
+    claw_mark   a steel plate with three bullet holes, one just hit
+    visor       the helmet as before, its visor mirrors the works in the evening
+    toxic       the gas mask as before, green smoke before a tiled wall
+  Tests: Tests/UI/UiArtTests.cs (Differ).
+NEW IN UNITY, no Godot source (the game's own look): FOUR NAME CARDS
+  Resources/Art/UI/banners/: 7, 8, 9 and 12 are drawn anew by Tools/look/make_pictures.py; their numbers are ids in the
+  players' saves and stay. The player's name stands on the left half: it stays dark and calm.
+    banner_7    a night train comes out of blue mist, its lamp throws a cone of light to the left
+    banner_8    the red moon behind chimney, water tower, palms and a sawtooth roof, mirrored in flood water
+    banner_9    storm clouds, power line towers and a palm, one bolt
+    banner_12   the gold cup in its wreath of leaves, on teal rays
+  Tests: Tests/UI/UiArtTests.cs (Differ).
+NEW IN UNITY, no Godot source (the game's own look): THE LIGHT BEHIND HIS SHOULDER
+  Resources/Art/Aura/aura_wolf.png: a wave of light that rises behind his left shoulder, curls over away from him and breaks
+  into spray, where the first game has a glowing head. Drawn by Tools/look/make_pictures.py (wave_of_light); the layer that
+  shows it (its place, size, strength and turn: LobbyAura.LAYERS) is the first game's. Grey, 0.16 of white on average, its
+  edges black, nothing of it before his face.
+  Tests: Tests/Game/World/LobbyAuraTests.cs (TheWaveBreaksAboveHisShoulderAndLeavesHisFaceClear), Tests/UI/UiArtTests.cs (Differ).
+NEW IN UNITY, no Godot source (the game's own look): RUN, JUMP, CROUCH AND LIE DOWN ON THEIR BUTTONS
+  Resources/Art/Hud/stance_sprint.png, stance_jump.png, stance_crouch.png, stance_prone.png: a man in our hooded raincoat who faces
+  right with empty hands, and one mark that tells what he does: two strokes of speed, the arc he leaves the ground from, a small
+  arrow down, the water he lies over (Godot: a man with a rifle who faces left). Names, size (256 x 256) and places are the first
+  game's. Drawn by Tools/look/make_stances.py. Tests: Tests/UI/UiArtTests.cs (Differ), Tests/UI/Canvas/HudDrawTests.cs (OurIcons).
+NEW IN UNITY, no Godot source (the game's own look): THE BADGE OF AN ELIMINATION
+  Resources/Art/Hud/badge_elim.png: a round dark plate with its upper left corner cut, the house's cut, and on it a muzzle
+  flash of six spikes, vermilion with a white hot middle and a bite out of the flank of one; the first game has a tooth in a
+  crosshair on a shield. Drawn by Tools/look/make_pictures.py (badge). Where and how big the HUD draws it (HUD.Bands.cs) is
+  the first game's. Tests: Tests/UI/UiArtTests.cs (Differ; TheImagesTheScreensDrawAreCopied asks it too), and
+  Tools/look/test_make_pictures.py counts the six spikes: with five of them it would be a red star, an order's.

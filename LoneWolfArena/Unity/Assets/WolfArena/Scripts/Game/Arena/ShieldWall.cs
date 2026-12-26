@@ -10,26 +10,29 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Motion;
+using WolfArena.Game.World;
 
 namespace WolfArena.Game
 {
     /// <summary>
-    /// The deployable frozen-foam wall: scripts/shield_wall.gd at the pin 19eeff1 (unity/arena STEP 2a). It blocks bullets,
-    /// movement and line of sight until it breaks or melts away: three box colliders along its curve on Layers.Shield
+    /// The wall a fighter puts down, here a wall of sand bags: scripts/shield_wall.gd at the pin 19eeff1 (unity/arena STEP 2a),
+    /// its rules, its size and its shape; what it is made of is the game's own (Tools/ported_from/own_look.txt). It blocks
+    /// bullets, movement and line of sight until it breaks or its time is up: three box colliders along its curve on Layers.Shield
     /// (Godot's StaticBody3D on LAYER_SHIELD, collision mask 0), which the shots, the sight checks (MASK_SIGHT) and the
     /// camera's pull-in (Layers.CamMask) meet, and the same three boxes in the arena's MotionWorld (ShieldWallBoxes, on
-    /// LayerShield), which the fighters' bodies meet as Godot's CharacterBody3D meets the StaticBody3D. A curved slab of
-    /// pale-blue ice foam (ShieldWallMesh: lumpy faces, rounded ends, a frosty white bloom at grazing angles), concave
-    /// toward whoever put it down, drawn with the ice shader (Resources/ShieldIce.shader; no shadow of its own).
+    /// LayerShield), which the fighters' bodies meet as Godot's CharacterBody3D meets the StaticBody3D. A curved slab
+    /// (ShieldWallMesh: lumpy faces, rounded ends), concave toward whoever put it down, drawn as filled jute bags one on the
+    /// other (Resources/SandBags.shader, the picture Art/Textures/sandbags; solid; no shadow of its own, but the floor it stands
+    /// on is dark round its foot as it is round the map's boxes: ShieldWallMesh.Foot).
     /// Place puts one down as fighter.gd deploy_shield and arena.gd's walls do (add_child, global_position, look_at; the
     /// spot, the fighter's walls and the net's walls come with the fighter, STEP 2c, and the online lanes). It rises
-    /// over FORM_TIME (the mesh's height from 0.04, TRANS_BACK, EASE_OUT), white while it forms; TakeBullet and
-    /// TakeExplosion wear MAX_HP down (a white flash; the damage greys the ice) and at 0 it breaks; after LIFETIME s it
-    /// melts away, fading over its last 1.5 s. Gone (QueueFree: Object.Destroy at the end of the frame, as Godot's
-    /// queue_free), it leaves the physics and the movement's boxes (OnDestroy). The "shield_walls" group is InPlay.
-    /// Its forming foam and its shards are the effects' (Effects.ShieldForm and ShieldBreak, as _announce and _break
-    /// call them: sp-fixnow); the sounds play through Services' IAudio. Numbers are GDScript's doubles; places are the wall's parent's space (Unity's; the
-    /// arena's own: arena.gd's walls are its children).
+    /// over FORM_TIME (the mesh's height from FORM_FROM, TRANS_BACK, EASE_OUT), dusty while it comes up; TakeBullet and
+    /// TakeExplosion wear MAX_HP down (a puff of dust; from half of it on sand runs out of the bags) and at 0 it breaks;
+    /// after LIFETIME s it sinks into itself over its last 1.5 s. Gone (QueueFree: Object.Destroy at the end of the frame, as
+    /// Godot's queue_free), it leaves the physics and the movement's boxes (OnDestroy). The "shield_walls" group is InPlay.
+    /// The water and the dust it throws up and its torn bags are the effects' (Effects.ShieldForm and ShieldBreak, as
+    /// _announce and _break call them: sp-fixnow); the sounds play through Services' IAudio. Numbers are GDScript's doubles;
+    /// places are the wall's parent's space (Unity's; the arena's own: arena.gd's walls are its children).
     /// </summary>
     public sealed class ShieldWall : MonoBehaviour
     {
@@ -45,52 +48,58 @@ namespace WolfArena.Game
         /// <summary>m: the slab's thickness.</summary>
         public const double THICK = ShieldWallBoxes.THICK;
 
-        /// <summary>m: the height of the foam lumps on the faces.</summary>
+        /// <summary>m: the height of the lumps on the faces.</summary>
         public const double LUMP = 0.045;
 
-        /// <summary>s: the foam rises and sets.</summary>
-        public const double FORM_TIME = 0.28;
+        /// <summary>s: the wall comes up and sets. Quicker than the Godot game's 0.28, and it begins at half its height (FORM_FROM; his
+        /// 0.04): who asked for cover sees it at once.</summary>
+        public const double FORM_TIME = 0.12;
 
         /// <summary>Resources names of the wall's shaders (Scripts/Game/Arena/Resources/*.shader) and their own names.</summary>
-        public const string IceShaderResource = "ShieldIce";
-        public const string IceShaderName = "WolfArena/Shield Ice";
+        public const string BagShaderResource = "SandBags";
+        public const string BagShaderName = "WolfArena/Sand Bags";
         public const string GhostShaderResource = "ShieldGhost";
         public const string GhostShaderName = "WolfArena/Shield Ghost";
 
-        /// <summary>The mesh's height when the wall is put down (_ready: _visual.scale = (1, 0.04, 1)).</summary>
-        public const float FORM_FROM = 0.04f;
+        /// <summary>The bags' picture (made by Tools/art/make_pictures.py; ShieldWallMesh lays it on the slab).</summary>
+        public const string BagTexture = "Art/Textures/sandbags";
+
+        /// <summary>The mesh's height when the wall is put down (_ready: _visual.scale = (1, FORM_FROM, 1)).</summary>
+        public const float FORM_FROM = 0.5f;
 
         static readonly int FlashId = Shader.PropertyToID("_Flash");
         static readonly int FadeId = Shader.PropertyToID("_Fade");
         static readonly int DamageId = Shader.PropertyToID("_Damage");
         static readonly List<ShieldWall> Group = new List<ShieldWall>();
 
-        static Shader iceShader;
+        static Shader bagShader;
         static Shader ghostShader;
+        static Texture2D bagTexture;
         static Material ghost;
-        static Material warmUpIce;
+        static Material warmUpBags;
+        static Material foot;
 
         MotionWorld world;
         int[] boxes;                 // the wall's boxes in `world` (null once taken out)
-        Material mat;                // _mat: this wall's own ice material
+        Material mat;                // _mat: this wall's own material
         double formElapsed;          // the form tween's time so far
 
         /// <summary>hp: what is left of MAX_HP.</summary>
         public double Hp { get; private set; } = MAX_HP;
 
-        /// <summary>_life: the seconds left before it melts away.</summary>
+        /// <summary>_life: the seconds left before it sinks and goes.</summary>
         public double Life { get; private set; } = LIFETIME;
 
-        /// <summary>_form: 0 .. 1 through FORM_TIME (the ice is white while it forms).</summary>
+        /// <summary>_form: 0 .. 1 through FORM_TIME (the bags are dusty while they come up).</summary>
         public double Form { get; private set; }
 
-        /// <summary>_flash: a hit's white flash, fading 4 a second.</summary>
+        /// <summary>_flash: a hit's dust on the bags, gone at 4 a second.</summary>
         public double Flash { get; private set; }
 
-        /// <summary>is_queued_for_deletion(): it broke or melted away and goes at the end of this frame.</summary>
+        /// <summary>is_queued_for_deletion(): it broke or its time is up, and it goes at the end of this frame.</summary>
         public bool Queued { get; private set; }
 
-        /// <summary>_mat: the wall's ice material (its flash, fade and damage are this wall's).</summary>
+        /// <summary>_mat: the bags' material (its flash, fade and damage are this wall's).</summary>
         public Material Material => mat;
 
         /// <summary>_visual: the drawn slab (its height is the form tween's).</summary>
@@ -139,11 +148,12 @@ namespace WolfArena.Game
             var wall = go.AddComponent<ShieldWall>();
             wall.Ready(world, at, fwd);
             wall.Announce();
+            FrameMarks.Set(FrameMarks.Wall);
             return wall;
         }
 
         // _ready, with the wall's place known: the group, the three box shapes on LAYER_SHIELD (and the movement's boxes,
-        // where they stand), the mesh with its own ice material, cast no shadow, at 0.04 of its height to rise.
+        // where they stand), the mesh with a material of its own, cast no shadow, at 0.04 of its height to rise.
         void Ready(MotionWorld motionWorld, GVec3 at, GVec3 fwd)
         {
             world = motionWorld;
@@ -168,15 +178,41 @@ namespace WolfArena.Game
             visual.transform.SetParent(transform, false);
             visual.AddComponent<MeshFilter>().sharedMesh = ShieldWallMesh.Shared;
             var renderer = visual.AddComponent<MeshRenderer>();
-            mat = IceMaterial();
+            mat = BagMaterial();
             renderer.sharedMaterial = mat;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             Visual = visual.transform;
             Visual.localScale = new Vector3(1f, FORM_FROM, 1f);
+            if (!OnAFloor())
+                return;
+            // the dark round its foot stays on the floor while the slab rises and sinks
+            var under = new GameObject("Foot") { layer = Layers.World };
+            under.transform.SetParent(transform, false);
+            under.AddComponent<MeshFilter>().sharedMesh = ShieldWallMesh.Foot;
+            var dark = under.AddComponent<MeshRenderer>();
+            dark.sharedMaterial = FootMaterial();
+            dark.shadowCastingMode = ShadowCastingMode.Off;
         }
 
-        // shield_wall.gd _announce: the effects' forming foam (Effects.shield_form(self, global_transform)) and the deploy
-        // sound where the wall stands.
+        // Whether a floor is under the wall, at its middle and at both its ends: it goes down at the height of the thrower's feet
+        // (FighterBase.ShieldSpot), so beyond the edge of a container's roof, or on a ramp, it hangs in the air. Asked once, as it
+        // goes down.
+        bool OnAFloor()
+        {
+            const float near = 0.06f;           // m over and under its own height
+            for (int k = 0; k < Shapes.Length; k++)
+            {
+                // the middle one's middle, and the outer end of those beside it
+                Vector3 at = Shapes[k].transform.TransformPoint(new Vector3((k - 1) * 0.5f * Shapes[k].size.x, 0f, 0f));
+                at.y = transform.position.y + near;
+                if (!Physics.Raycast(at, Vector3.down, near * 2f, 1 << Layers.World, QueryTriggerInteraction.Ignore))
+                    return false;
+            }
+            return true;
+        }
+
+        // shield_wall.gd _announce: the water and the dust it throws up (Effects.shield_form(self, global_transform)) and the
+        // deploy sound where the wall stands.
         void Announce()
         {
             Effects.ShieldForm(this, transform);
@@ -191,8 +227,8 @@ namespace WolfArena.Game
 
         /// <summary>
         /// _process(delta) and the form tween's step (Godot's tween runs in the same frame with the same delta): the life
-        /// runs down, the form up, a hit's flash fades; the ice shows the flash (white while it forms), the fade (its
-        /// last 1.5 s) and the damage; at the end of its life it melts away (queue_free).
+        /// runs down, the form up, a hit's flash fades; the bags show the flash (dust, all over them while they come up), the
+        /// fade (its last 1.5 s: they sink) and the damage (their sand runs out); at the end of its life it goes (queue_free).
         /// </summary>
         public void Process(double delta)
         {
@@ -208,7 +244,7 @@ namespace WolfArena.Game
                 QueueFree();
         }
 
-        /// <summary>take_bullet(damage, from): a shot's damage; a white flash; at 0 HP it breaks (`from` is not used).</summary>
+        /// <summary>take_bullet(damage, from): a shot's damage; a puff of dust; at 0 HP it breaks (`from` is not used).</summary>
         public void TakeBullet(double damage, IFighterView from = null)
         {
             Hp -= damage;
@@ -220,13 +256,13 @@ namespace WolfArena.Game
         /// <summary>take_explosion(damage): a grenade's (grenade.gd: 250 within its radius) wears it as a shot does.</summary>
         public void TakeExplosion(double damage) => TakeBullet(damage);
 
-        // shield_wall.gd _break: once (a wall already going stays quiet): the effects' shards
+        // shield_wall.gd _break: once (a wall already going stays quiet): the effects' torn bags all along it
         // (Effects.shield_break(self, global_position)), the break sound where it stood, and it goes.
         void Break()
         {
             if (Queued)
                 return;
-            Effects.ShieldBreak(this, transform.position);
+            Effects.ShieldBreak(this, transform.position, transform.rotation);
             if (Services.TryGet<IAudio>(out var audio))
                 audio.PlayAt("shield_break", GodotSpace.ToGodot(transform.position), 0.0);
             QueueFree();
@@ -266,12 +302,15 @@ namespace WolfArena.Game
         /// from FORM_FROM by 1 - FORM_FROM, TRANS_BACK, EASE_OUT over FORM_TIME, its weight in the engine's single
         /// precision, the Vector3 lerp in single precision), 1 from FORM_TIME on (the tween's final value).
         /// </summary>
-        public static float FormScaleY(double elapsed)
+        public static float FormScaleY(double elapsed) => FormScaleY(elapsed, FORM_FROM, FORM_TIME);
+
+        /// <summary>The same tween from `from` over `time` s (the tests hold it against the Godot game's own numbers).</summary>
+        public static float FormScaleY(double elapsed, float from, double time)
         {
-            if (elapsed >= FORM_TIME)
+            if (elapsed >= time)
                 return 1f;
-            float w = BackOut((float)Math.Max(elapsed, 0.0), 0f, 1f, (float)FORM_TIME);
-            return FORM_FROM + (1f - FORM_FROM) * w;
+            float w = BackOut((float)Math.Max(elapsed, 0.0), 0f, 1f, (float)time);
+            return from + (1f - from) * w;
         }
 
         // Godot's easing_equations.h Back::out(t, b, c, d) in real_t (single precision).
@@ -284,22 +323,26 @@ namespace WolfArena.Game
 
         // ------------------------------------------------------------------ the materials (shield_wall.gd's statics)
 
-        /// <summary>The ice shader; it throws when the build lost it (the walls would draw nothing).</summary>
-        public static Shader IceShader => iceShader != null ? iceShader : iceShader = LoadShader(IceShaderResource);
+        /// <summary>The bags' shader; it throws when the build lost it (the walls would draw nothing).</summary>
+        public static Shader BagShader => bagShader != null ? bagShader : bagShader = LoadShader(BagShaderResource);
 
         /// <summary>The ghost shader (the see-through preview of a wall in hand).</summary>
         public static Shader GhostShader => ghostShader != null ? ghostShader : ghostShader = LoadShader(GhostShaderResource);
 
         /// <summary>
-        /// ice_material(): pale ice, blue where it is seen face on, frosty white toward the edges and in the foam's folds,
-        /// a faint cold glow; its flash whitens it (forming, hits), its fade lets it melt away, its damage greys it. A
-        /// new material each call (each wall's own), its flash at 1. On a map it is lit and shown as the map's surfaces
-        /// are (its ambient, sun and fill, its fog and tone map: ShieldIce.shader); the greybox's ambient lights it where
-        /// no map's look is on.
+        /// The bags (ice_material() in the Godot game): solid, in the colour of jute; its flash is dust on them, its fade lets
+        /// the wall sink, its damage lets the sand run out from half of the wall's strength on. A new material each call
+        /// (each wall's own), its flash at 1. On a map it is lit and shown as the map's surfaces are (its ambient, sun and
+        /// fill, its fog and tone map: SandBags.shader); the greybox's ambient lights it where no map's look is on.
         /// </summary>
-        public static Material IceMaterial()
+        public static Material BagMaterial()
         {
-            var m = new Material(IceShader) { name = "ShieldWall ice" };
+            if (bagTexture == null)
+                bagTexture = Resources.Load<Texture2D>(BagTexture);
+            if (bagTexture == null)
+                throw new InvalidOperationException("WolfArena: the shield wall's picture Resources/" + BagTexture + " is not in this build");
+            var m = new Material(BagShader) { name = "ShieldWall bags" };
+            m.SetTexture("_BaseMap", bagTexture);
             m.SetFloat(FlashId, 1f);
             m.SetVector("_AmbientSky", Greybox.AmbientAbove);
             m.SetVector("_AmbientGround", Greybox.AmbientBelow);
@@ -314,16 +357,27 @@ namespace WolfArena.Game
             return ghost;
         }
 
+        /// <summary>The dark on the floor round a wall's foot: the material of that round the map's boxes (MapMaterials "decals"); one, shared.</summary>
+        public static Material FootMaterial()
+        {
+            if (foot == null)
+            {
+                MapMaterialDef decals = MapMaterials.Def("decals");
+                foot = MapMaterials.Standard(decals, Resources.Load<Texture2D>(MapKit.TEX + decals.AlbedoTexture), null);
+            }
+            return foot;
+        }
+
         /// <summary>
-        /// warm_up_node(): a wall mesh for the effects' shader warm-up (no collision, no sound): the mesh in the ice
-        /// material, and under it the mesh in the ghost material, under `parent`. The ice material is one kept for the
+        /// warm_up_node(): a wall mesh for the effects' shader warm-up (no collision, no sound): the mesh in the bags'
+        /// material, and under it the mesh in the ghost material, under `parent`. The bags' material is one kept for the
         /// warm-up (its look is not this wall's): the caller destroys only the node.
         /// </summary>
         public static GameObject WarmUpNode(Transform parent)
         {
-            if (warmUpIce == null)
-                warmUpIce = IceMaterial();
-            var mi = NewMeshNode("ShieldWallWarmUp", parent, warmUpIce);
+            if (warmUpBags == null)
+                warmUpBags = BagMaterial();
+            var mi = NewMeshNode("ShieldWallWarmUp", parent, warmUpBags);
             NewMeshNode("Ghost", mi.transform, GhostMaterial());
             return mi;
         }

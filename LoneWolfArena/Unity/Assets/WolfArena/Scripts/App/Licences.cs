@@ -4,8 +4,8 @@
 //   - printed to the system log (logcat on Android) at start, as the Godot game prints them (its Game autoload calls
 //     Licences.publish()): in every build but a release, whose log takes no print line (ReleaseLog).
 // What it says, in this order, is Licences.txt's "THE GAME'S LICENCE NOTICE":
-//   the game's own line, the CHARACTER line (CC0), the FONTS line with Resources/Fonts/LICENSE.txt, the BODIES and
-//   PICTURES lines (this game's own: Godot's notice does not say how the outfits' own bodies were made), "Made with Unity"
+//   the game's own line, the CHARACTER line (CC0), the FONTS line with Resources/Fonts/LICENSE.txt, the BODIES,
+//   THINGS and PICTURES lines (this game's own: Godot's notice does not say how the outfits' own bodies were made), "Made with Unity"
 //   (the engine; Godot's notice names its engine there), then THIRD-PARTY COMPONENTS: every entry Licences.txt marks
 //   NOTICE, in its order (ENTRIES; LicencesNoticeTests holds the two alike), each part with its copyright lines, then
 //   LICENCE TEXTS: Resources/Licences/LicenceTexts.txt (the Apache License 2.0, its LLVM Exceptions, the MIT licence,
@@ -40,10 +40,19 @@ namespace WolfArena.App
         public const string FONTS = "FONTS - Rajdhani, Teko, Bebas Neue: SIL Open Font License 1.1.";
         /// <summary>How the outfits' own bodies and the game's pictures were made, as their entries in Licences.txt say it (not
         /// Godot's lines: its notice counts them all as made with the scripts, which is only half true of the bodies).</summary>
-        public const string BODIES = "BODIES - the bodies of four outfits (NIGHT ALPHA, BLAZE RUNNER, VOID PHANTOM, GOLD STRIKE) were made for "
-            + "this game with Meshy AI (meshy.ai), then fitted onto the character's skeleton and painted over with the scripts in its source.";
-        public const string PICTURES = "PICTURES - the logo, the key art, the outfits' portraits, the profile pictures, the name cards, the icons "
-            + "and the settings' pictures were drawn by the scripts in its source, or rendered from the game's own models and arena.";
+        public const string BODIES = "BODIES - the bodies of eight outfits (NIGHT ALPHA, BLAZE RUNNER, VOID PHANTOM, GOLD STRIKE, JUGNU, KOEL, GARAJ, CHEEL) "
+            + "were made for this game with Meshy AI (meshy.ai), a paid tool, then fitted onto the character's skeleton and painted over with our own scripts. "
+            + "JUGNU, KOEL, GARAJ and CHEEL are made up from our own words: no person of the real world.";
+        public const string THINGS = "THINGS - twenty small things of the big map (boats, stalls, carts, pumps, bricks) were made for this game with "
+            + "the same tool from our own grey blocks and drawings, then cut and coloured anew by our own scripts.";
+        public const string PICTURES = "PICTURES - the logo, the outfits' portraits, the profile pictures, the name cards, the icons and the settings' "
+            + "pictures were drawn by the scripts in its source, or rendered from the game's own models and arena. Painted with an AI image model "
+            + "through Meshy AI (meshy.ai), a paid tool, over our own drawings, then mended by us: the large pictures of the first page, the "
+            + "loading page and the modes, which show the game's own people in its own hall. No person of the real world.";
+        /// <summary>The recordings under the game's sounds, as their entry in Licences.txt says it (CC0: named as thanks).</summary>
+        public const string SOUNDS = "SOUNDS - the gunshots, the steps, the water, the bullet hits, the blast and the punch were made from free recordings, CC0 1.0 "
+            + "(public domain dedication): Still North Media's library of firearm sound effects and the USC Sound Effect Archive. All the other "
+            + "sounds and the music were synthesised for this game.";
         public const string ENGINE = "ENGINE - Made with Unity.";
         public const string COMPONENTS = "THIRD-PARTY COMPONENTS";
         public const string LICENCE_TEXTS = "LICENCE TEXTS";
@@ -171,7 +180,9 @@ namespace WolfArena.App
                 sb.Append(GStr.StripEdges(fontLicence)).Append('\n');
             sb.Append('\n');
             sb.Append(BODIES).Append('\n').Append('\n');
+            sb.Append(THINGS).Append('\n').Append('\n');
             sb.Append(PICTURES).Append('\n').Append('\n');
+            sb.Append(SOUNDS).Append('\n').Append('\n');
             sb.Append(ENGINE).Append('\n').Append('\n');
             sb.Append(COMPONENTS).Append('\n');
             AddParts(sb);
@@ -208,7 +219,7 @@ namespace WolfArena.App
             AddParts(parts);
             var pages = new List<(string title, string text)>
             {
-                ("", string.Join("\n\n", GAME, CHARACTER, BODIES, PICTURES, FONTS, ENGINE)),
+                ("", string.Join("\n\n", GAME, CHARACTER, BODIES, THINGS, PICTURES, SOUNDS, FONTS, ENGINE)),
                 (COMPONENTS, parts.ToString().TrimEnd('\n')),
             };
             if (fontLicence != null)

@@ -404,7 +404,7 @@ describe('the store', () => {
     const lines = readFileSync(new URL('../../../tools/version_codes.txt', import.meta.url), 'utf8').split('\n').filter((l) => /^\d+ /.test(l));
     const newest = Math.max(...lines.map((l) => Number(l.split(' ')[0])));
     assert.ok(lines.length > 5 && newest >= 31, 'the file has its lines');
-    assert.equal(RULES.code_max, newest, `the newest build is ${newest}: write code_max: ${newest} into RULES of server/diag/src/diag.js and deploy wa-diag before that build goes out`);
+    assert.equal(RULES.code_max, newest, `the newest build is ${newest}, NEWEST in server/diag/src/diag.js is ${RULES.code_max}: python3 LoneWolfArena/tools/qa/release_codes.py says which list is behind and what to write; deploy wa-diag before that build goes out`);
     for (const [text, want] of [[undefined, newest], [rules({ code_max: newest + 9 }), newest + 9], [rules({ code_max: newest - 1 }), newest], [rules({ code_max: 1000001 }), newest]]) {
       forgetIsolate();
       await warnings(() => assert.equal(rulesOf({ DIAG_RULES: text }).code_max, want, String(text)));
@@ -531,7 +531,7 @@ describe('README.txt and wrangler.toml', () => {
     assert.deepEqual([r.status, r.body.kept], [200, true]);
   });
 
-  test('every cap the README names is the code default', () => {
-    for (const [k, v] of Object.entries(RULES)) assert.match(README, new RegExp(`^ {4}${k} +${v} {2,}`, 'm'), k);
+  test('every cap the README names is the code default (the newest code by its name in the code: it changes with every release)', () => {
+    for (const [k, v] of Object.entries({ ...RULES, code_max: 'NEWEST' })) assert.match(README, new RegExp(`^ {4}${k} +${v} {2,}`, 'm'), k);
   });
 });

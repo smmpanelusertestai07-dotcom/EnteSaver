@@ -231,6 +231,55 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(m.C.C.SendChat("HELLO", true), Is.EqualTo("NO TEAM"), "CHARLIE has no teammate in the room");
         }
 
+        /// BRAVO mutes ALPHA on his own phone (`v`: its voice): ALPHA's typed and quick lines and his marks stay away from him, the
+        /// mark that stood there already too; ALPHA reads BRAVO as before; and the mute is lifted whenever he likes.
+        [Test]
+        public void AMutedTeammatesLinesAndMarksStayAway()
+        {
+            Match m = Enter();
+            var marks = new List<KeyValuePair<string, GVec3>>();
+            NetVoice.Hub = new NetVoice(m.B.Game, null, m.R.Clock, m.B.Log, null, () => m.B.C);
+            try
+            {
+                Assert.That(m.A.C.SendChat("READY", true), Is.EqualTo(""));
+                m.R.Until(() => m.Chat.Count > 0, 0.016, 120);      // (ALPHA's key has reached BRAVO: a mark does not wait for it)
+                Assert.That(m.Chat, Is.EqualTo(new[] { "B:A:team:READY" }));
+                m.Chat.Clear();
+                Assert.That(m.A.C.SendMarker(new GVec3(1f, 0f, 2f)), Is.EqualTo(""));
+                m.R.Run(0.3);
+                m.B.C.LiveMarkers(marks);
+                Assert.That(marks.Count, Is.EqualTo(1), "BRAVO sees ALPHA's mark");
+                NetVoice.SetMuted(m.A.Id, true);
+                m.B.C.LiveMarkers(marks);
+                Assert.That(marks, Is.Empty, "muted: the mark goes at once");
+                Assert.That(((GDict)((List<object>)m.B.Game.Profile["muted"])[0])["name"], Is.EqualTo("ALPHA"), "kept with the name on his seat");
+
+                m.R.Run(2.1);
+                Assert.That(m.A.C.SendMarker(new GVec3(3f, 0f, 4f)), Is.EqualTo(""));
+                Assert.That(m.A.C.SendChat("PUSH LEFT", true), Is.EqualTo(""));
+                m.R.Run(2.1);
+                Assert.That(m.A.C.SendQuick(1, true), Is.EqualTo(""));
+                m.R.Run(0.3);
+                Assert.That(m.Chat, Is.Empty, "neither his typed nor his quick lines");
+                Assert.That(m.B.C.Markers.Has(m.A.Id), Is.False, "nor his marks");
+                Assert.That(m.B.C.SendChat("HOLD", true), Is.EqualTo(""));
+                m.R.Run(0.3);
+                Assert.That(m.Chat, Is.EqualTo(new[] { "A:B:team:HOLD" }), "ALPHA is not told, and reads BRAVO as before");
+
+                NetVoice.SetMuted(m.A.Id, false);
+                m.R.Run(2.1);
+                Assert.That(m.A.C.SendMarker(new GVec3(5f, 0f, 6f)), Is.EqualTo(""));
+                Assert.That(m.A.C.SendChat("NOW", true), Is.EqualTo(""));
+                m.R.Run(0.3);
+                Assert.That(m.Chat, Is.EqualTo(new[] { "A:B:team:HOLD", "B:A:team:NOW" }), "UNMUTE");
+                Assert.That(m.B.C.LiveMarkers().Get(m.A.Id), Is.EqualTo(new GVec3(5f, 0f, 6f)));
+            }
+            finally
+            {
+                NetVoice.ResetForTests();
+            }
+        }
+
         [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void TalkWithStrangersIsOffUntilTheOwnerAnswers()
         {

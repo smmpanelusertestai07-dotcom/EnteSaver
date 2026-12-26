@@ -5,8 +5,11 @@
 using System;
 using System.Collections.Generic;
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using NUnit.Framework;
 using WolfArena.Core;
@@ -311,8 +314,7 @@ namespace WolfArena.Net.Tests
             Assert.That(OwnLines(bare.Head), Is.Empty, "none given: Godot's request");
         }
 
-        /// <summary>The status a request with lines of its own was refused with. (ClientWebSocket does not say it: the same request
-        /// is asked once more, and only its status read.)</summary>
+        /// <summary>The status a request with lines of its own was refused with, from the one answer to its one request.</summary>
         [TestCase("403 Forbidden", 403)]
         [TestCase("401 Unauthorized", 401)]
         [TestCase("503 Service Unavailable", 503)]
@@ -322,7 +324,7 @@ namespace WolfArena.Net.Tests
             UnityWebSocketPeer ws = Refused(refusal, Lines);
             Assert.That(ws.GetHandshakeStatus(), Is.EqualTo(status));
             string[] asked = server.Requests.ToArray();
-            Assert.That(asked.Length, Is.EqualTo(2), "asked twice, not more");
+            Assert.That(asked.Length, Is.EqualTo(1), "asked once");
             foreach (string head in asked)
             {
                 Assert.That(head, Does.StartWith("GET /mqtt HTTP/1.1\r\nHost: 127.0.0.1:" + server.Port + "\r\n"));
@@ -354,12 +356,12 @@ namespace WolfArena.Net.Tests
                     UnityWebSocketPeer ws = Refused(refusal + "\r\nLocation: " + other.Url().Replace("ws://", scheme), Lines);
                     Assert.That(ws.GetHandshakeStatus(), Is.EqualTo(status));
                 }
-                Assert.That(server.Requests.Count, Is.EqualTo(4), "two tries, each asked twice");
+                Assert.That(server.Requests.Count, Is.EqualTo(2), "two tries, each asked once");
                 Assert.That(other.Requests, Is.Empty);
             }
         }
 
-        /// <summary>A link that brings no lines (the match server's) is asked for once: who refused it does not matter there.</summary>
+        /// <summary>A link that brings no lines (the match server's): who refused it does not matter there.</summary>
         [Test]
         public void ARefusedRequestWithoutLinesIsNotAskedAgain()
         {
@@ -373,6 +375,7 @@ namespace WolfArena.Net.Tests
         public void NoAnswerIsNoStatus()
         {
             Assert.That(Refused("", Lines).GetHandshakeStatus(), Is.EqualTo(0), "closed without a word");
+            Assert.That(server.Requests.Count, Is.EqualTo(1), "and not asked again");
             var ws = new UnityWebSocketPeer { SupportedProtocols = new[] { "mqtt" }, HandshakeHeaders = Lines };
             Assert.That(ws.ConnectToUrl("ws://127.0.0.1:" + ClosedPort() + "/mqtt"), Is.EqualTo(0));
             PollUntil(ws, () => ws.GetReadyState() == WsState.Closed);
@@ -410,7 +413,7 @@ namespace WolfArena.Net.Tests
             Assert.That(Encoding.ASCII.GetString(got.ToArray()), Does.Not.Contain("X-One").And.Not.Contain("GET "));
         }
 
-        /// <summary>A peer that is let go while its request is asked again: nothing is left running, and its next link is its own.</summary>
+        /// <summary>A peer that is let go while its request is answered: nothing is left running, and its next link is its own.</summary>
         [Test]
         public void AClosedPeerWaitsForNoAnswer()
         {
@@ -427,6 +430,320 @@ namespace WolfArena.Net.Tests
             Assert.That(ws.ConnectToUrl(server.Url()), Is.EqualTo(0));
             PollUntil(ws, () => ws.GetReadyState() == WsState.Open);
             Assert.That(ws.GetHandshakeStatus(), Is.EqualTo(0));
+            ws.Close(-1);
+        }
+
+        // ------------------------------------------------------------------ a link opened by hand, as ClientWebSocket opens it
+
+        /// <summary>A peer on a phone where a link cannot be opened by hand: ClientWebSocket opens its links, as it did before.</summary>
+        static UnityWebSocketPeer OldWay() => new UnityWebSocketPeer(at => throw new PlatformNotSupportedException());
+
+        /// <summary>The two ways ask for a link with the same bytes, but for the key each makes.</summary>
+        [Test]
+        public void TheRequestIsTheOneClientWebSocketWrites()
+        {
+            foreach (string[] lines in new[] { new string[0], Lines })
+            {
+                foreach (string[] protocols in new[] { new string[0], new[] { "mqtt" }, new[] { "one", "mqtt" } })
+                {
+                    server = new LocalWsServer();
+                    foreach (UnityWebSocketPeer ws in new[] { new UnityWebSocketPeer(), OldWay() })
+                    {
+                        ws.SupportedProtocols = protocols;
+                        ws.HandshakeHeaders = lines;
+                        Assert.That(ws.ConnectToUrl(server.Url("/v1/match/Room_1-2?a=b%20c")), Is.EqualTo(0));
+                        server.Accept();
+                        ws.Close(-1);
+                    }
+                    string[] asked = Array.ConvertAll(server.Requests.ToArray(), head => Regex.Replace(head, "Sec-WebSocket-Key: [A-Za-z0-9+/]{22}==\r\n", "KEY\r\n"));
+                    Assert.That(asked.Length, Is.EqualTo(2));
+                    Assert.That(asked[0], Does.Contain("\r\nKEY\r\n"));
+                    Assert.That(asked[0], Is.EqualTo(asked[1]));
+                    server.Dispose();
+                }
+            }
+        }
+
+        /// <summary>Where a step by hand is missing, the link opens the old way in the same try, and carries what it carried.</summary>
+        [Test]
+        public void WhereAStepByHandIsMissingTheLinkOpensTheOldWay()
+        {
+            server = new LocalWsServer();
+            UnityWebSocketPeer ws = OldWay();
+            ws.SupportedProtocols = new[] { "mqtt" };
+            ws.HandshakeHeaders = Lines;
+            Assert.That(ws.ConnectToUrl(server.Url()), Is.EqualTo(0));
+            WsConn conn = server.Accept();
+            List<WsState> seen = PollUntil(ws, () => ws.GetReadyState() == WsState.Open);
+            Assert.That(seen, Has.No.Member(WsState.Closed));
+            Assert.That(ws.GetSelectedProtocol(), Is.EqualTo("mqtt"));
+            Assert.That(OwnLines(conn.Head), Is.EqualTo(Lines));
+            Assert.That(ws.Send(new byte[] { 1, 2, 3 }), Is.EqualTo(0));
+            Assert.That(Bytes(conn.NextDataOrClose().Payload), Is.EqualTo("1,2,3"));
+            conn.SendBinary(new byte[] { 4, 5 });
+            PollUntil(ws, () => ws.GetAvailablePacketCount() == 1);
+            Assert.That(Bytes(ws.GetPacket()), Is.EqualTo("4,5"));
+            ws.Close();
+            PollUntil(ws, () => ws.GetReadyState() == WsState.Closed);
+            Assert.That(ws.GetCloseCode(), Is.EqualTo(1000));
+            Assert.That(server.Requests.Count, Is.EqualTo(1));
+
+            // a refusal there: the link failed, and nobody says why (ClientWebSocket does not)
+            server.Refusal = "403 Forbidden";
+            Assert.That(ws.ConnectToUrl(server.Url()), Is.EqualTo(0));
+            PollUntil(ws, () => ws.GetReadyState() == WsState.Closed);
+            Assert.That(ws.GetCloseCode() + " " + ws.GetHandshakeStatus(), Is.EqualTo("-1 0"));
+        }
+
+        /// <summary>A network that fails is no step that is missing: the link failed, and is not tried a second time.</summary>
+        [Test]
+        public void ANetworkThatFailsIsNotTriedTheOldWay()
+        {
+            server = new LocalWsServer();
+            var made = new List<IPAddress>();
+            var ws = new UnityWebSocketPeer(at =>
+            {
+                made.Add(at);
+                throw new SocketException((int)SocketError.NetworkUnreachable);
+            });
+            Assert.That(ws.ConnectToUrl(server.Url()), Is.EqualTo(0));
+            PollUntil(ws, () => ws.GetReadyState() == WsState.Closed);
+            Assert.That(ws.GetCloseCode(), Is.EqualTo(-1));
+            Assert.That(made, Is.EqualTo(new[] { IPAddress.Loopback }));
+            Thread.Sleep(100);
+            Assert.That(server.Requests, Is.Empty);
+        }
+
+        /// <summary>Each of a host's addresses is tried until one takes the connection.</summary>
+        [Test]
+        public void TheNextAddressIsTriedWhereOneFails()
+        {
+            server = new LocalWsServer();
+            var made = new List<IPAddress>();
+            var ws = new UnityWebSocketPeer(at =>
+            {
+                made.Add(at);
+                if (at.AddressFamily == AddressFamily.InterNetworkV6)
+                    throw new SocketException((int)SocketError.AddressFamilyNotSupported);     // (a phone without IPv6)
+                return new Socket(at.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+            });
+            Assert.That(ws.ConnectToUrl("ws://localhost:" + server.Port + "/mqtt"), Is.EqualTo(0));
+            PollUntil(ws, () => ws.GetReadyState() == WsState.Open);
+            Assert.That(made[made.Count - 1], Is.EqualTo(IPAddress.Loopback), string.Join(" ", made));
+            ws.Close(-1);
+        }
+
+        const string Usual = "HTTP/1.1 101 Switching Protocols|Connection: Upgrade|Upgrade: websocket|Sec-WebSocket-Accept: {0}";
+
+        /// <summary>Opens a link that is answered with `answer` ("|": a line's end; "{0}": the key's answer): the peer's last state. (The
+        /// answer is read byte by byte: thousands of them take some seconds on a busy machine.)</summary>
+        WsState AnsweredWith(UnityWebSocketPeer ws, string answer)
+        {
+            server ??= new LocalWsServer();
+            server.Answer = accept => Encoding.ASCII.GetBytes(answer.Replace("{0}", accept).Replace("|", "\r\n") + "\r\n\r\n");
+            ws.SupportedProtocols = new[] { "mqtt", "two" };
+            ws.HandshakeHeaders = Lines;
+            Assert.That(ws.ConnectToUrl(server.Url()), Is.EqualTo(0));
+            PollUntil(ws, () => ws.GetReadyState() == WsState.Closed || ws.GetReadyState() == WsState.Open, 30000);
+            return ws.GetReadyState();
+        }
+
+        /// <summary>What is a link and what is none: both ways say the same of every answer.</summary>
+        [TestCase(Usual + "|Sec-WebSocket-Protocol: mqtt", WsState.Open)]
+        [TestCase(Usual + "|Sec-WebSocket-Protocol: two|Server: x|Date: today", WsState.Open)]
+        [TestCase("HTTP/1.1 101|connection: upgrade|UPGRADE:WebSocket|sec-websocket-accept:   {0}  |sec-websocket-protocol: mqtt", WsState.Open)]
+        [TestCase(Usual, WsState.Closed)]                                                      // (no subprotocol picked: Godot's rule)
+        [TestCase(Usual + "|Sec-WebSocket-Protocol: other", WsState.Closed)]
+        [TestCase(Usual + "|Sec-WebSocket-Protocol: mqtt|Sec-WebSocket-Protocol: mqtt", WsState.Closed)]
+        [TestCase(Usual + "|Sec-WebSocket-Protocol: mqtt|a line of nothing", WsState.Closed)]
+        [TestCase(Usual + "|Sec-WebSocket-Protocol: mqtt|Upgrade: websocket", WsState.Closed)]
+        [TestCase("HTTP/1.1 101 x|Upgrade: websocket|Sec-WebSocket-Accept: {0}|Sec-WebSocket-Protocol: mqtt", WsState.Closed)]
+        [TestCase("HTTP/1.1 101 x|Connection: Upgrade|Sec-WebSocket-Accept: {0}|Sec-WebSocket-Protocol: mqtt", WsState.Closed)]
+        [TestCase("HTTP/1.1 101 x|Connection: Upgrade|Upgrade: websocket|Sec-WebSocket-Protocol: mqtt", WsState.Closed)]
+        [TestCase("HTTP/1.1 101 x|Connection: close|Upgrade: websocket|Sec-WebSocket-Accept: {0}|Sec-WebSocket-Protocol: mqtt", WsState.Closed)]
+        [TestCase("HTTP/1.1 101 x|Connection: Upgrade|Upgrade: h2c|Sec-WebSocket-Accept: {0}|Sec-WebSocket-Protocol: mqtt", WsState.Closed)]
+        [TestCase("HTTP/1.1 101 x|Connection: Upgrade|Upgrade: websocket|Sec-WebSocket-Accept: AAAAAAAAAAAAAAAAAAAAAAAAAAA=|Sec-WebSocket-Protocol: mqtt",
+            WsState.Closed)]
+        [TestCase("HTTP/1.0 101 x|Connection: Upgrade|Upgrade: websocket|Sec-WebSocket-Accept: {0}|Sec-WebSocket-Protocol: mqtt", WsState.Closed)]
+        [TestCase("HTTP/1.1 1010 x|Connection: Upgrade|Upgrade: websocket|Sec-WebSocket-Accept: {0}|Sec-WebSocket-Protocol: mqtt", WsState.Closed)]
+        [TestCase("hello", WsState.Closed)]
+        public void AnAnswerIsALinkForBothWaysOrForNone(string answer, WsState state)
+        {
+            foreach (UnityWebSocketPeer ws in new[] { new UnityWebSocketPeer(), OldWay() })
+            {
+                Assert.That(AnsweredWith(ws, answer), Is.EqualTo(state));
+                Assert.That(ws.GetHandshakeStatus(), Is.EqualTo(0), "no status that refused it");
+                if (state == WsState.Closed)
+                    Assert.That(ws.GetCloseCode(), Is.EqualTo(-1));
+                ws.Close(-1);
+            }
+            Assert.That(server.Requests.Count, Is.EqualTo(2), "one request a try");
+        }
+
+        /// <summary>An answer that goes on and on is none.</summary>
+        [Test]
+        public void AnAnswerWithoutAnEndIsNoLink()
+        {
+            string link = Usual + "|Sec-WebSocket-Protocol: mqtt|X: ";
+            Assert.That(AnsweredWith(new UnityWebSocketPeer(), link + new string('x', 8000)), Is.EqualTo(WsState.Open));
+            Assert.That(AnsweredWith(new UnityWebSocketPeer(), link + new string('x', UnityWebSocketPeer.MOST_ANSWER)), Is.EqualTo(WsState.Closed));
+        }
+
+        /// <summary>A server's first message may come in one piece with its answer: it is the link's, and not lost.</summary>
+        [Test]
+        public void AMessageThatComesWithTheAnswerIsRead()
+        {
+            server = new LocalWsServer();
+            server.Answer = accept =>
+            {
+                var all = new List<byte>(Encoding.ASCII.GetBytes((Usual + "|Sec-WebSocket-Protocol: mqtt||").Replace("{0}", accept).Replace("|", "\r\n")));
+                all.AddRange(WsConn.Frame(2, new byte[] { 7, 8, 9 }));
+                all.AddRange(WsConn.Frame(2, new byte[] { 10 }));
+                return all.ToArray();
+            };
+            var ws = new UnityWebSocketPeer { SupportedProtocols = new[] { "mqtt" } };
+            Assert.That(ws.ConnectToUrl(server.Url()), Is.EqualTo(0));
+            PollUntil(ws, () => ws.GetAvailablePacketCount() == 2);
+            Assert.That(Bytes(ws.GetPacket()) + " " + Bytes(ws.GetPacket()), Is.EqualTo("7,8,9 10"));
+            ws.Close(-1);
+        }
+
+        /// <summary>A line that would not stay a line of the request is never sent: no link, and nobody was asked.</summary>
+        [TestCase("X-One: a\r\nX-Two: b")]
+        [TestCase("X-One: a\nb")]
+        [TestCase("X-One: caf\u00e9")]
+        [TestCase("no colon")]
+        public void ALineThatCannotBeSentOpensNoLink(string line)
+        {
+            server = new LocalWsServer();
+            foreach (UnityWebSocketPeer ws in new[] { new UnityWebSocketPeer(), OldWay() })
+            {
+                ws.HandshakeHeaders = new[] { line };
+                Assert.That(ws.ConnectToUrl(server.Url()), Is.EqualTo(0));
+                PollUntil(ws, () => ws.GetReadyState() == WsState.Closed);
+                Assert.That(ws.GetCloseCode(), Is.EqualTo(-1));
+            }
+            Thread.Sleep(50);
+            Assert.That(server.Requests, Is.Empty);
+        }
+
+        /// <summary>A server that takes the connection and says nothing: the peer that is let go ends it at once.</summary>
+        [Test]
+        public void APeerLetGoWhileItOpensEndsItsConnection()
+        {
+            var silent = new TcpListener(IPAddress.Loopback, 0);
+            silent.Start();
+            try
+            {
+                foreach (string scheme in new[] { "ws://", "wss://" })
+                {
+                    var ws = new UnityWebSocketPeer();
+                    Assert.That(ws.ConnectToUrl(scheme + "127.0.0.1:" + ((IPEndPoint)silent.LocalEndpoint).Port + "/x"), Is.EqualTo(0));
+                    using (TcpClient there = silent.AcceptTcpClient())
+                    {
+                        there.ReceiveTimeout = 5000;
+                        var b = new byte[4096];
+                        Assert.That(there.GetStream().Read(b, 0, b.Length), Is.GreaterThan(0), "asked (or TLS's first words)");
+                        ws.Close(-1);
+                        int more;
+                        try
+                        {
+                            do
+                                more = there.GetStream().Read(b, 0, b.Length);
+                            while (more > 0);
+                        }
+                        catch (System.IO.IOException e) when (!(e.InnerException is SocketException s && s.SocketErrorCode == SocketError.TimedOut))
+                        {
+                            more = 0;                   // (reset: ended too)
+                        }
+                        Assert.That(more, Is.EqualTo(0), scheme + ": the connection ended");
+                    }
+                }
+            }
+            finally
+            {
+                silent.Stop();
+            }
+        }
+
+        /// <summary>A wss:// server has to show a certificate that the system trusts, for the very host the link was asked for (the name
+        /// TLS is given). Nobody vouches for this one's: the link fails, the server reads not a byte of the request, and it is not asked
+        /// a second time. (A client that takes any certificate is heard there: the server does speak TLS.)</summary>
+        [TestCase("localhost")]
+        [TestCase("other.example")]
+        public void AServerWhoseCertificateIsNotTrustedIsNotSpokenTo(string certificate)
+        {
+            using (var there = new LocalTlsServer(certificate))
+            {
+                var ws = new UnityWebSocketPeer { SupportedProtocols = new[] { "mqtt" }, HandshakeHeaders = Lines };
+                Assert.That(ws.ConnectToUrl("wss://localhost:" + there.Port + "/mqtt"), Is.EqualTo(0));
+                List<WsState> seen = PollUntil(ws, () => ws.GetReadyState() == WsState.Closed, 20000);
+                Assert.That(seen, Has.No.Member(WsState.Open));
+                Assert.That(ws.GetCloseCode() + " " + ws.GetHandshakeStatus(), Is.EqualTo("-1 0"), "a link that failed");
+                there.WaitForEnds(1);
+                Thread.Sleep(100);
+                Assert.That("host " + string.Join(",", there.Names) + ", heard [" + string.Join("|", there.Heard) + "]", Is.EqualTo("host localhost, heard []"));
+                using (var anyone = new TcpClient())
+                {
+                    anyone.Connect(IPAddress.Loopback, there.Port);
+                    using (var tls = new SslStream(anyone.GetStream(), false, (from, shown, chain, errors) => true))
+                    {
+                        tls.AuthenticateAsClient("localhost");
+                        tls.Write(Encoding.ASCII.GetBytes("hello"));
+                    }
+                }
+                there.WaitForEnds(2);
+                Assert.That(string.Join("|", there.Heard), Is.EqualTo("hello"));
+            }
+        }
+
+        // ------------------------------------------------------------------ small messages
+
+        /// <summary>What the system itself says of a TCP connection of this process (the kernel's word, whoever made the socket).</summary>
+        static class OwnSocket
+        {
+            const int AF_INET = 2, IPPROTO_TCP = 6, TCP_NODELAY = 1, MOST = 65536;
+
+            [DllImport("libc")]
+            static extern int getsockname(int fd, byte[] address, ref int size);
+
+            [DllImport("libc")]
+            static extern int getpeername(int fd, byte[] address, ref int size);
+
+            [DllImport("libc")]
+            static extern int getsockopt(int fd, int level, int name, ref int value, ref int size);
+
+            static bool IsPort(byte[] address, int port) => address[0] == AF_INET && ((address[2] << 8) | address[3]) == port;
+
+            /// <summary>Whether the connection from `port` to `server` sends small packets at once.</summary>
+            internal static bool SendsAtOnce(int port, int server)
+            {
+                var address = new byte[128];
+                for (int fd = 0; fd < MOST; fd++)
+                {
+                    int size = address.Length;
+                    if (getsockname(fd, address, ref size) != 0 || !IsPort(address, port))
+                        continue;
+                    size = address.Length;
+                    if (getpeername(fd, address, ref size) != 0 || !IsPort(address, server))
+                        continue;
+                    int value = 0, four = 4;
+                    Assert.That(getsockopt(fd, IPPROTO_TCP, TCP_NODELAY, ref value, ref four), Is.EqualTo(0));
+                    return value != 0;
+                }
+                throw new AssertionException("this process has no connection from " + port + " to " + server);
+            }
+        }
+
+        /// <summary>A small message leaves at once, as Godot's (its WebSocketPeer sets TCP_NODELAY as it connects). TCP's own default
+        /// holds one back until the message before it is acknowledged: over a phone network up to a round trip more for each INPUT
+        /// of a match, 30 a second, and for the voice.</summary>
+        [TestCase("mqtt")]                          // (the relay's link)
+        [TestCase("")]                              // (the match server's: no subprotocol)
+        public void ASmallMessageLeavesAtOnce(string protocol)
+        {
+            UnityWebSocketPeer ws = OpenPeer(out WsConn conn, w => w.SupportedProtocols = protocol.Length > 0 ? new[] { protocol } : new string[0]);
+            Assert.That(OwnSocket.SendsAtOnce(conn.ClientPort, server.Port), Is.True, "TCP_NODELAY on this side of the link");
             ws.Close(-1);
         }
 

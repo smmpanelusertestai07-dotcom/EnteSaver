@@ -218,6 +218,11 @@ test('what a Worker may be: its own module, its own database, its own three neig
   }
   for (const b of [gun('strong'), gun(''), { ...gun('deal'), name: 'ROOM_LIMITS' }]) more('match', b);
   for (const part of ['relay', 'front']) more(part, gun('deal'));
+  // the halls a custom room may have: both of them, and nothing but numbers with commas
+  const maps = (text) => ({ type: 'plain_text', name: 'MATCH_MAPS', text });
+  for (const o of [{}, { gun: 'deal' }]) assert.deepEqual(uploadFor('match', o).metadata.bindings.find((b) => b.name === 'MATCH_MAPS'), maps('1,2'));
+  for (const text of ['', '0', '1,', ',2', '1;2', 'two', '1000', '1, 2']) put('match', (m) => (m.bindings.find((b) => b.name === 'MATCH_MAPS').text = text));
+  for (const part of ['relay', 'front']) more(part, maps('1,2'));
   // one part's settings are not another's
   for (const [a, b] of [['api', 'match'], ['match', 'api'], ['relay', 'front'], ['front', 'relay']]) refused(send, 'PUT', at(`/workers/scripts/${nameOf(a)}${NEW}`), uploadFor(b));
 });
@@ -310,7 +315,7 @@ test('up: the database and money off first, the front last, and only the front h
     'POST /d1/database', 'POST /d1/database/ID/query', `PUT ${script('api')}`, `POST ${script('api', '/subdomain')}`, 'POST /d1/database/ID/query', `PUT ${script('match')}`, `POST ${script('match', '/subdomain')}`, 'POST /d1/database/ID/query', `PUT ${script('api')}`,
     'POST /d1/database/ID/query', `PUT ${script('relay')}`, `POST ${script('relay', '/subdomain')}`, 'POST /d1/database/ID/query', `PUT ${script('front')}`, `POST ${script('front', '/subdomain')}`, 'POST /d1/database/ID/query',
   ]);
-  for (const sql of [SQL.moneyOff, SQL.roomPass]) {
+  for (const sql of [SQL.moneyOff, SQL.ownDoors]) {
     const n = d.calls.findIndex((c) => c.body?.sql === sql);
     assert.ok(n > 0 && n < d.calls.findIndex((c) => c.method === 'PUT'), 'money is off, and strangers are kept from the rooms, before anything can answer');
   }
@@ -892,16 +897,23 @@ test('status: the parts, the database and the day', async (t) => {
   assert.equal(r.code, 0, r.text);
   assert.match(r.text, /wolf-world-front {3}commit c0ffee000000, since 2026-12-22 09:00 UTC, has the address/);
   assert.match(r.text, /wolf-world-relay {3}commit c0ffee000000, .*, no address of its own/);
-  assert.match(r.text, /0 test accounts, 0 matches, 0\.1 MB\n {3}nobody has played yet\nOK {10}the world is whole/);
+  assert.match(r.text, /0 test accounts, 0 matches, 0\.1 MB\n {3}nobody has played yet\n {3}TODAY: 2 more matches of 1 v 1 fit, when nothing else is played \(until 00:00 UTC, 05:30 in India\)\nOK {10}the world is whole/);
   wrote(d, { at: Date.UTC(2026, 11, 22, 18, 5) });
   r = await d.tool('status');
   assert.match(r.text, /the day 2026-12-22, as it was at 18:05 UTC: open; 3 matches begun, 1 under way, one of 2 still fits/);
   assert.match(r.text, /requests of Workers {17}1,204 of 40,000\n/);
   assert.match(r.text, /requests of their objects {10}19,090 of 40,000\n/);
   assert.match(r.text, /GB-seconds of the objects {14}44 of 5,200\n/);
+  assert.doesNotMatch(r.text, /turned away/);
+  assert.match(r.text, /TODAY: no match of 1 v 1 fits any more \(/, 'one was played, and the one under way is counted to its end');
+  wrote(d, { ratio: 20, turned: 1204 });
+  assert.match((await d.tool('status')).text, /\n {6}\(besides, 1,204 requests were turned away at the front: [^\n]*They close nothing\)\n {3}TODAY: 36 more matches of 1 v 1 fit, when nothing else is played \(/, 'twenty messages as one');
+  wrote(d, { under: 0, sizes: [], n: nothing() });
+  assert.match((await d.tool('status')).text, /\n {3}TODAY: 2 more matches of 1 v 1 fit, /);
   wrote(d, { over: true, open: false, most: 0, under: 0, sizes: [], ratio: 20 });
   r = await d.tool('status');
   assert.match(r.text, /its part is used up, closed until 00:00 UTC; 3 matches begun, 0 under way\n/);
+  assert.match(r.text, /TODAY: no match of 1 v 1 fits any more \(/);
   assert.match(r.text, /1,040 of 40,000[^]*\(20 messages at a socket counted as one request\)/);
   d.scripts.get('wolf-world-api').address.enabled = true;
   r = await d.tool('status');

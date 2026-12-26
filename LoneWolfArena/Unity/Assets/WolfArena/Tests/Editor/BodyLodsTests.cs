@@ -19,7 +19,9 @@ namespace WolfArena.EditorTools.Tests
     public class BodyLodsTests
     {
         const string Folder = "Assets/WolfArena/Resources/Art/character/";
-        static readonly string[] Glbs = { "meshy/hero_75", "meshy/orange", "meshy/purple", "meshy/yellow", "character" };
+        /// The Godot game's bodies (detail.json has their levels), then those that only this game has.
+        static readonly string[] Godots = { "meshy/hero_75", "meshy/orange", "meshy/purple", "meshy/yellow", "character" }, Ours = { "meshy/jugnu", "meshy/koel", "meshy/garaj", "meshy/cheel" };
+        static readonly string[] Glbs = Godots.Concat(Ours).ToArray();
 
         /// How far a level may be from Godot's: its triangles and its edge length, as a share of Godot's (SHADOW's helmet's
         /// second level has 6 % fewer triangles, every other one is within 3 %).
@@ -73,7 +75,7 @@ namespace WolfArena.EditorTools.Tests
             GDict golden = GoldenMeshes();
             var off = new List<string>();
             int compared = 0;
-            foreach (string glb in Glbs)
+            foreach (string glb in Godots)
             {
                 bool body = glb != "character";
                 CharacterDetail detail = Load(glb);
@@ -105,6 +107,41 @@ namespace WolfArena.EditorTools.Tests
             TestContext.WriteLine(compared + " levels compared, " + off.Count + " off");
             Assert.That(compared, Is.GreaterThan(80));
             Assert.That(off, Is.Empty, string.Join("\n", off));
+        }
+
+        /// A body that only this game has is never dearer than the others, step by step: as many simpler meshes, each with no more
+        /// triangles than the dearest of the Godot game's bodies has in that step, and each begins no further off than the last
+        /// of theirs does.
+        [Test]
+        public void OurOwnBodiesAreAsSimpleFarOffAsTheOthers()
+        {
+            (int triangles, float edge)[][] theirs = Godots.Where(g => g != "character").Select(Steps).ToArray();
+            foreach (string glb in Ours)
+            {
+                (int triangles, float edge)[] has = Steps(glb);
+                Assert.That(has, Has.Length.GreaterThanOrEqualTo(theirs.Min(t => t.Length)), glb + ": its steps");
+                for (int k = 0; k < has.Length && k < theirs.Min(t => t.Length); k++)
+                {
+                    int most = theirs.Max(t => t[k].triangles);
+                    float last = theirs.Max(t => t[k].edge);
+                    string what = glb + ", step " + k + ": " + has[k].triangles + " triangles from " + has[k].edge * 1000f + " mm on, the others at most "
+                        + most + " and by " + last * 1000f + " mm";
+                    TestContext.WriteLine(what);
+                    Assert.That(has[k].triangles, Is.LessThanOrEqualTo(most), what);
+                    Assert.That(has[k].edge, Is.LessThanOrEqualTo(last), what);
+                }
+            }
+        }
+
+        // a body's meshes, the whole one first: their triangles, and how far off (m) a mesh may be where each is drawn
+        static (int triangles, float edge)[] Steps(string glb)
+        {
+            SkinnedMeshRenderer r = AssetDatabase.LoadAssetAtPath<GameObject>(Folder + glb + ".glb").GetComponentInChildren<SkinnedMeshRenderer>(true);
+            Assert.That(r.sharedMesh.subMeshCount, Is.EqualTo(1), glb + ": one surface");
+            var steps = new List<(int, float)> { ((int)r.sharedMesh.GetIndexCount(0) / 3, 0f) };
+            foreach (CharacterDetail.Level level in Load(glb).Of(r.name, 0))
+                steps.Add((level.Indices.Length / 3, level.Edge));
+            return steps.ToArray();
         }
 
         [Test]

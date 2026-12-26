@@ -24,6 +24,7 @@ namespace WolfArena.UI.Tests
         GodotWindow window;
         RoomsScreen page;
         string pasted;
+        int clipboardReads;
 
         [SetUp]
         public void SetUp()
@@ -38,8 +39,9 @@ namespace WolfArena.UI.Tests
             link = new FakeRoomsLink();
             server = new FakeRoomsServer();
             pasted = "";
+            clipboardReads = 0;
             window = new GodotWindow(fonts);
-            page = new RoomsScreen(link, server, new RoomsEnv { Ticks = () => clock, ClipboardGet = () => pasted });
+            page = new RoomsScreen(link, server, new RoomsEnv { Ticks = () => clock, ClipboardGet = () => { clipboardReads++; return pasted; } });
             window.Show(page);
         }
 
@@ -348,6 +350,81 @@ namespace WolfArena.UI.Tests
             Assert.That(page.Flow.Draft.Pin, Is.EqualTo("1234"), "the draft has it");
         }
 
+        /// Not as in the Godot game, whose PASTE put the first six digits of any text into the field and left the password behind: an
+        /// invitation is joined at once, with its password; so is a room's ID alone. The clipboard is read at the tap only.
+        [Test]
+        public void ACopiedInvitationIsJoinedAtOnce()
+        {
+            Open(Room("111111", "h1"));
+            Assert.That(page.Q<UiButton>("RoomsPaste").text, Is.EqualTo("PASTE"));
+            pasted = RoomTexts.InviteText("482913", true, "9044", "https://downloads.example.invalid/v24");
+            Follow();
+            Assert.That(clipboardReads, Is.EqualTo(0));
+            page.Q<UiButton>("RoomsPaste").EmitPressed();
+            Assert.That(link.Calls, Does.Contain("join:482913:9044:-"));
+            Assert.That(clipboardReads, Is.EqualTo(1));
+            link.Calls.Clear();
+            page.Open("rooms");
+            pasted = "482913";
+            page.Q<UiButton>("RoomsPaste").EmitPressed();
+            Assert.That(link.Calls, Does.Contain("join:482913::-"), "an ID alone");
+            link.Calls.Clear();
+            GDict locked = Room("222222", "h2");
+            locked["pw"] = true;
+            link.Listed.Add(locked);
+            page.Open("rooms");
+            pasted = RoomTexts.ShareRoom("222222", true, "1234");
+            page.Q<UiButton>("RoomsPaste").EmitPressed();
+            Assert.That(link.Calls, Does.Contain("join:222222:1234:card"), "a listed room: nobody is asked for the password that came with it");
+            link.Calls.Clear();
+            page.Open("rooms");
+            pasted = RoomTexts.ShareRoom("222222", false, "");
+            page.Q<UiButton>("RoomsPaste").EmitPressed();
+            Assert.That(link.Calls, Has.None.StartsWith("join:"));
+            Assert.That(page.Q<UiLineEdit>("RoomPinAsk"), Is.Not.Null, "none came with it: it is asked for");
+        }
+
+        [Test]
+        public void ALongerNumberIsNoRoomAndIsNotPasted()
+        {
+            Open(Room("111111", "h1"));
+            foreach (string text in new[] { "+00 12345 67890", "1234567890", "4829", "HELLO", "", null })
+            {
+                pasted = text;
+                page.Q<UiButton>("RoomsPaste").EmitPressed();
+                Assert.That(page.Q<Label>("RoomsNote").text, Is.EqualTo(RoomTexts.NOTHING_TO_PASTE), text ?? "null");
+                Assert.That(page.Q<UiLineEdit>("RoomsIdField").Text, Is.EqualTo(""), text ?? "null");
+            }
+            Assert.That(link.Calls, Has.None.StartsWith("join:"));
+            pasted = RoomTexts.ShareRoom("111111", true, "1234");
+            link.Listed[0]["filled"] = 4L;
+            page.Q<UiButton>("RoomsPaste").EmitPressed();
+            Assert.That(page.Q<Label>("RoomsNote").text, Is.EqualTo("ROOM 111111 IS FULL"), "what a typed ID would be told");
+            Assert.That(link.Calls, Has.None.StartsWith("join:"));
+            Assert.That(page.Q<UiLineEdit>("RoomsIdField").Text, Is.EqualTo("111111"), "it stands in the field to try again");
+        }
+
+        /// JOIN is a word, not a magnifier, and teal only when it has a whole ID to join.
+        [Test]
+        public void JoinIsTealOnceAWholeIdStandsInTheField()
+        {
+            Open(Room("111111", "h1"));
+            Color Ground() => ((StyleBoxFlat)page.Q<UiButton>("RoomsJoin").GetThemeStyleboxOverride("normal")).BgColor;
+            var field = page.Q<UiLineEdit>("RoomsIdField");
+            Assert.That(page.Q<UiButton>("RoomsJoin").text, Is.EqualTo("JOIN"));
+            Assert.That(Ground(), Is.Not.EqualTo(UiKit.ACCENT));
+            page.Q<UiButton>("RoomsJoin").EmitPressed();
+            Assert.That(page.Q<Label>("RoomsNote").text, Is.EqualTo(RoomTexts.ENTER_ID), "before that it says what is missing");
+            foreach (var (text, teal) in new[] { ("48291", false), ("482913", true), ("48291", false), ("482913", true) })
+            {
+                field.Text = text;
+                field.EmitTextChanged();
+                Assert.That(Ground() == UiKit.ACCENT, Is.EqualTo(teal), text);
+            }
+            page.Q<UiButton>("RoomsJoin").EmitPressed();
+            Assert.That(link.Calls, Does.Contain("join:482913::-"));
+        }
+
         /// A plate over the list: its word at `x` in `ink`, on `plate`.
         void AssertPlate(string name, string word, float w, float x, Color ink, Color plate, bool on)
         {
@@ -407,7 +484,7 @@ namespace WolfArena.UI.Tests
             Assert.That(row.Q("PublicRoomOpen_111111").childCount, Is.EqualTo(0));
             Assert.That(row.Q("PublicJoin_111111").childCount, Is.EqualTo(0));
             Assert.That(row.Q<UiButton>("PublicJoin_111111").text, Is.EqualTo(""));
-            Assert.That(Words(row), Is.EqualTo(new[] { "CARGO CAGE", "ROOM 111111", "ID:111111", "HOST HOST h1", "LONE WOLF", "FIRST TO 5", "DUO", "1 / 4" }));
+            Assert.That(Words(row), Is.EqualTo(new[] { "CARGO CAGE", "ROOM 111111", "ID:111111", "HOST HOST h1", "LONE WOLF", "FIRST TO 5", "DUO", "1 / 4", "JOIN" }));
         }
     }
 }

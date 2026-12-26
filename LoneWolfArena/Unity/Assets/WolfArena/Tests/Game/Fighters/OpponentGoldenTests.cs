@@ -21,6 +21,15 @@ namespace WolfArena.Game.Tests
     [Category("Golden")]
     public sealed class OpponentGoldenTests
     {
+        // (recorded at the speeds of that day: these runs are played at them; the game's own: FighterSpeedsTests)
+        IDisposable speeds;
+
+        [OneTimeSetUp]
+        public void AtTheSpeedsOfTheRecording() => speeds = FighterMotion.Speeds(4.6, 5.5, 1.6, 0.7, 0.7);
+
+        [OneTimeTearDown]
+        public void BackToTheGamesSpeeds() => speeds.Dispose();
+
         const string Main = "a404eb58";
         const double Same = 2e-5;               // m, rad: float32 places read back from the engine's numbers
 
@@ -247,6 +256,10 @@ namespace WolfArena.Game.Tests
             Physics.SyncTransforms();
             RemoteFighter it = RemoteFighter.Create(parent.transform, world);
             Assert.That(it.Model, Is.Not.Null, "drawn as the character model");
+            // (the clips are driven as Godot's: that his legs' cycles go by the hips, which turn toward the way he runs, and
+            // that a jump takes off more softly, are this app's own rules on top of it; their tests are CharacterWeightTests,
+            // WeightTests and JumpTests)
+            it.Model.Locomotion.Weight.Off = true;
             List<object> start = List(g["start"]), states = List(g["states"]), shots = List(g["shots"]), rows = List(pass["rows"]);
             double t0 = Bits(g["clock"]);
             clockMs = t0;
@@ -261,12 +274,22 @@ namespace WolfArena.Game.Tests
             string row = "";
             int ticks = 0, next = 0, shot = 0;
             bool air = false;
+            double lies = 0.0, godotLies = 0.0, sits = 0.0, godotSits = 0.0;
             for (int k = 0; k < rows.Count && report.Length < 1500; k++)
             {
                 clockMs = Math.Floor(t0 + k * 1000.0 / fps);
                 int due = (int)Math.Floor(k * 60.0 / fps + 1e-9) + 1;
                 for (; ticks < due; ticks++)
+                {
                     it.NetTick(FighterMotion.Dt);
+                    // (he lies down in PRONE_TIME, in step with the view, and crouches in CROUCH_TIME; Godot's took 1 / 2.6 s
+                    // and 1 / 5 s: each its own time, from the same moments on)
+                    double down = it.Motion.Stance == Stance.Prone ? 1.0 : 0.0, low = it.Motion.Stance == Stance.Crouch ? 1.0 : 0.0;
+                    sits = GMath.MoveToward(sits, low, FighterMotion.Dt / CharacterGait.CROUCH_TIME);
+                    godotSits = GMath.MoveToward(godotSits, low, FighterMotion.Dt * 5.0);
+                    lies = GMath.MoveToward(lies, down, FighterMotion.Dt / CharacterGait.PRONE_TIME);
+                    godotLies = GMath.MoveToward(godotLies, down, FighterMotion.Dt * 2.6);
+                }
                 for (; next < states.Count && D(List(states[next])[0]) <= clockMs; next++)
                     it.ApplyState(State(S(List(states[next])[2])), (long)D(List(states[next])[1]));
                 for (; shot < shots.Count && D(List(shots[shot])[0]) <= clockMs; shot++)
@@ -298,7 +321,12 @@ namespace WolfArena.Game.Tests
                 else if (on)
                     Far(worst, 6, AheadOff(ahead, parts[4].Split(' ')));
                 if (parts.Length > 5)
-                    ModelTold(it.Model, parts[5].Split(' '), worst, "frame " + k, report);
+                {
+                    string[] told = parts[5].Split(' ');
+                    ModelTold(it.Model, told, worst, "frame " + k, report);
+                    Far(worst, 8, Math.Max(Math.Abs(it.Model.Locomotion.ProneAmount - lies), Math.Abs(godotLies - F32(told[6]))));
+                    Far(worst, 8, Math.Max(Math.Abs(it.Model.Locomotion.CrouchAmount - sits), Math.Abs(godotSits - F32(told[5]))));
+                }
             }
             var line = new StringBuilder("at " + fps + ": " + ticks + " ticks; off Godot's by at most");
             for (int i = 0; i < worst.Length; i++)
@@ -331,16 +359,15 @@ namespace WolfArena.Game.Tests
             return new Vector4(a.x - sign * b.x, a.y - sign * b.y, a.z - sign * b.z, a.w - sign * b.w).magnitude;
         }
 
-        // what its model was told: sprint, aiming, _speed, _loco x y, _crouch_amt, _prone_amt, _air, _heal_amt, the aim's
-        // pitch, twist and direction
+        // what its model was told: sprint, aiming, _speed, _loco x y, _crouch_amt, _air, _heal_amt, the aim's pitch, twist and
+        // direction (_prone_amt, in his own time here, is held to by the run itself)
         static void ModelTold(CharacterModel m, string[] row, double[] worst, string when, StringBuilder report)
         {
             var l = m.Locomotion;
             if ((l.Sprint ? "1" : "0") != row[0] || (l.Aiming ? "1" : "0") != row[1])
                 report.Append(when + ": its model's sprint " + l.Sprint + ", aiming " + l.Aiming + ", Godot " + row[0] + ", " + row[1] + "\n");
             Far(worst, 7, Math.Max(Math.Abs(l.Speed - F32(row[2])), Math.Max(Math.Abs(l.Tree.LocoPosition.x - F32(row[3])), Math.Abs(l.Tree.LocoPosition.y - F32(row[4])))));
-            Far(worst, 8, Math.Max(Math.Max(Math.Abs(l.CrouchAmount - F32(row[5])), Math.Abs(l.ProneAmount - F32(row[6]))),
-                Math.Max(Math.Abs((double)Air.GetValue(l) - F32(row[7])), Math.Abs(l.HealAmount - F32(row[8])))));
+            Far(worst, 8, Math.Max(Math.Abs((double)Air.GetValue(l) - F32(row[7])), Math.Abs(l.HealAmount - F32(row[8]))));
             var dir = GodotSpace.ToGodot((Vector3)AimDir.GetValue(m));
             Far(worst, 9, Math.Max(Math.Max(Math.Abs(m.AimPitch - F32(row[9])), Math.Abs(m.Twist - F32(row[10]))), dir.DistanceTo(Vec(row, 11))));
         }

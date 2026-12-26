@@ -2,11 +2,12 @@
 // Every third-party part of WolfArena.Core's Godot runtime (GodotNotices.Parts) is in Licences.txt with its
 // licence and every copyright line; every licence and every copyright holder a Scripts/Core or Scripts/Core.Rules
 // header names is one of those parts' (so a file ported with a new licence or a new holder fails here until
-// GodotNotices.cs and Licences.txt have it); the Unicode License v3 text the notice prints is whole; and every folder of
+// GodotNotices.cs and Licences.txt have it); the Unicode License v3 and the Tcl licence the notice prints are whole; and every folder of
 // pictures that ships is in an entry (ours too: it says how they were made).
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
@@ -97,6 +98,9 @@ namespace WolfArena.Core.Tests
             "CC-BY", "OFL", "ISC", "Unlicense", "public domain",
         };
 
+        // Whether `text` has the word, not only its letters inside another one.
+        static bool Names(string text, string word) => Regex.IsMatch(text, @"(?<![A-Za-z])" + Regex.Escape(word) + @"(?![A-Za-z])");
+
         [Test]
         public void EveryGodotRuntimePartIsInLicencesTxt()
         {
@@ -132,8 +136,8 @@ namespace WolfArena.Core.Tests
                 files++;
                 foreach (string word in LicenceWords)
                 {
-                    if (!Regex.IsMatch(header, @"(?<![A-Za-z])" + Regex.Escape(word) + @"(?![A-Za-z])")) continue;
-                    Assert.That(licences.Exists(l => l.Contains(word)), name + "'s header names the licence \"" + word +
+                    if (!Names(header, word)) continue;
+                    Assert.That(licences.Exists(l => Names(l, word)), name + "'s header names the licence \"" + word +
                         "\", which no part in GodotNotices.Parts (and so Licences.txt) has");
                 }
                 foreach (Match m in Regex.Matches(header, @"Copyright"))
@@ -177,6 +181,37 @@ namespace WolfArena.Core.Tests
             }
             Assert.That(pictures, Is.GreaterThan(100));
             Assert.That(missing, Is.Empty, "folders of pictures no entry of Licences.txt begins with: " + string.Join(", ", missing));
+        }
+
+        /// The Tcl licence asks that its notice goes word for word with every copy of Tcl's code (GodotNumbers.cs's strtod): the
+        /// text is Tcl's own file (license.terms of Tcl 8.4.20, blanks at the lines' ends aside), and the part's licence as the
+        /// game's notice prints it under the part's copyright lines ends with it.
+        [Test]
+        public void TheTclLicenceTextIsWholeAndGoesWithItsPart()
+        {
+            string text = GodotNotices.TclLicence;
+            Assert.That(text, Does.StartWith("This software is copyrighted by the Regents of the University of\nCalifornia, Sun Microsystems, Inc., Scriptics Corporation, "
+                + "ActiveState\nCorporation and other parties.  The following terms apply to all files\n"));
+            Assert.That(text, Does.EndWith("\npermission to use and distribute the software in accordance with the\nterms specified in this license."));
+            foreach (char c in text) Assert.That(c == '\n' || (c >= ' ' && c < 127), "the text is plain ASCII");
+            string flat = Flat(text);
+            foreach (string clause in new[]
+            {
+                "provided that existing copyright notices are retained in all copies and that this notice is included verbatim in any distributions.",
+                "IN NO EVENT SHALL THE AUTHORS OR DISTRIBUTORS BE LIABLE TO ANY PARTY",
+                "THE AUTHORS AND DISTRIBUTORS SPECIFICALLY DISCLAIM ANY WARRANTIES",
+                "GOVERNMENT USE: If you are acquiring this software on behalf of the U.S. government",
+            })
+            {
+                Assert.That(flat, Does.Contain(clause));
+            }
+            using (SHA256 sha = SHA256.Create())
+            {
+                string hash = BitConverter.ToString(sha.ComputeHash(Encoding.ASCII.GetBytes(text))).Replace("-", "").ToLowerInvariant();
+                Assert.That(hash, Is.EqualTo("c7e64700d81c68583161445df0a58f6bfc27d26f32364c96f48509ff9b4f6228"), "Tcl's own words, none changed");
+            }
+            GodotNotices.Part tcl = Array.Find(GodotNotices.Parts, p => p.Files == "GodotNumbers.cs");
+            Assert.That(tcl.Licence, Does.StartWith("the Tcl licence (BSD-style)").And.EndsWith("\n\n" + text));
         }
 
         [Test]

@@ -86,7 +86,7 @@ namespace WolfArena.UI.Tests
 
             social.Process(0.016);
             Assert.That(social.Voice, Is.Not.Null);
-            Assert.That(UiLayout.IsVisible(social.Voice), Is.True, "the voice pill shows under the hero");
+            Assert.That(UiLayout.IsVisible(social.Voice), Is.False, "alone: nobody to talk to, no voice pill");
 
             SocialOnLobby.Leave(social);
             Assert.That(SocialHooks.Current, Is.Null, "the screens go with the lobby");
@@ -265,6 +265,33 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void AWindowThatIsOpenAlreadyLiesOverTheArrowTheTeamBarAndTheVoicePill()
+        {
+            // back from a custom room's match: the room's page is there before the social screens are built
+            kit.Env.Env.ShowLobby = null;
+            VisualElement window = view.Dialogs.Host(new VisualElement { name = "RoomPage" });
+            social = SocialOnLobby.Build(view, kit.Game, kit.Link, kit.Env.Env);
+            Assert.That(social.Panel.Arrow.parent, Is.SameAs(social.Panel.Edge), "the arrow stands at the edge, on the lobby's dock");
+            var plates = new VisualElement[] { social.Panel.Edge, social.Team.Bar, social.Voice };
+            foreach (VisualElement plate in plates)
+            {
+                Assert.That(plate.parent, Is.SameAs(view), plate.name);
+                Assert.That(view.IndexOf(plate), Is.LessThan(view.IndexOf(window)), plate.name + " under the open page");
+                Assert.That(view.IndexOf(plate), Is.GreaterThan(view.IndexOf(view.MainUi)), plate.name + " over the lobby");
+            }
+            social.Process(0.016);
+            view.Process(1.0 / 60.0);
+            Assert.That(view.IndexOf(social.Voice), Is.LessThan(view.IndexOf(window)), "and it stays there");
+
+            // the page closed: all three can be pressed again, nothing of the lobby lies over them
+            view.Dialogs.CloseModal();
+            foreach (VisualElement plate in plates)
+                Assert.That(view.IndexOf(plate), Is.GreaterThan(view.IndexOf(view.MainUi)), plate.name);
+            view.Dialogs.Notice("DUEL", "x");
+            Assert.That(view.IndexOf(social.Voice), Is.LessThan(view.IndexOf(view.Dialogs.Modal)), "a later window as always");
+        }
+
+        [Test]
         public void TheLobbysLayersLieInGodotsOrder_WhateverComesWhen()
         {
             // the search tab 2 (ui.layer + 1), the notices 20, the asks 21, START's match card 100 (loading.gd)
@@ -355,7 +382,8 @@ namespace WolfArena.UI.Tests
             UiButton toast = Toast();
             Assert.That(toast, Is.Not.Null, "WELCOME BACK, quietly: a toast");
             Assert.That(toast.Q<Label>("ToastText").text, Is.EqualTo("WELCOME BACK"));
-            Assert.That(toast.Q<Label>("ToastCaption").text, Is.EqualTo("YOUR PROGRESS WAS RESTORED"));
+            Assert.That(toast.Q<Label>("ToastCaption").text, Is.EqualTo("NAME, LOOK AND LEVEL ARE BACK. COINS: TYPE YOUR RECOVERY CODE"), "(Godot's: YOUR PROGRESS WAS RESTORED)");
+            Assert.That(UiKit.StringWidth("semi", "WELCOME BACK", 20) + UiKit.StringWidth("bold", toast.Q<Label>("ToastCaption").text, 14), Is.LessThan(SocialKit.TOAST_W - 38f - 24f - 28f), "both whole in the toast");
             Assert.That(back.Notice, Is.False, "restore.notice = false: once");
             Assert.That(GameMarks.Marked("welcome back"), Is.EqualTo(Guard.MarksLogged()), "Game.mark(\"welcome back\") where marks are logged");
             Assert.That(view.Dialogs.Modal, Is.Null, "no popup to close");
@@ -419,6 +447,39 @@ namespace WolfArena.UI.Tests
             SocialOnLobby.OpenOther(view, "rooms");
             Assert.That(got, Is.Empty, "CUSTOM ROOM is not the LAN page");
             Assert.That(OpenTitle(), Is.EqualTo("CUSTOM ROOM"), "its stand-in page while the rooms' hook is not in");
+        }
+
+        /// <summary>[Unity only] JOIN on an invitation in a friend's chat (SocialChat.Ticket.cs): the CUSTOM ROOM list, then that
+        /// room with the password that came along. Who sits in a room already gets his own room's page, as with CUSTOM ROOM.</summary>
+        [Test]
+        public void JoinOnAnInvitation_GoesToItsRoomWithItsPassword()
+        {
+            var rooms = new FakeRoomsLink();
+            RoomsHooks.Link = rooms;
+            RoomsHooks.Server = new FakeRoomsServer { PaidOn = false };
+            LobbyHooks.OpenRooms = RoomsHost.Open;
+            try
+            {
+                social = SocialOnLobby.Build(view, kit.Game, kit.Link, kit.Env.Env);
+                kit.Env.Env.JoinRoom("482913", "1234");
+                Assert.That(rooms.Calls, Does.Contain("join:482913:1234:-"));
+                rooms.Calls.Clear();
+                kit.Env.Env.JoinRoom("482913", "");
+                Assert.That(rooms.Calls, Does.Contain("join:482913::-"), "no password came along");
+
+                rooms.Calls.Clear();
+                rooms.RoomCode = "111111";
+                rooms.InRoomNow = true;
+                kit.Env.Env.JoinRoom("482913", "1234");
+                Assert.That(RoomsHost.Screen.Page, Is.EqualTo("room"));
+                Assert.That(rooms.Calls, Has.None.StartsWith("join:"), "he sits in a room already");
+            }
+            finally
+            {
+                RoomsHost.ResetForTests();
+                RoomsHooks.ResetForTests();
+                RoomTickets.ResetForTests();
+            }
         }
 
         [Test]

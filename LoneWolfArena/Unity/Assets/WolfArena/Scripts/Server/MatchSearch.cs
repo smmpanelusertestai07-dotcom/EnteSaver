@@ -37,12 +37,17 @@
 //
 // WHOM IT MAY MEET: every ask says the player's block list and, for a quick match, DUEL CHALLENGES FROM (MatchMeeting.cs).
 //
+// THE MAP: every ask says which maps this game has (Maps.Ids, MAPS_KEY), so the match server never seats it on one it
+// has not got; the seat names the room's map (Seat.Map; the room's WELCOME has the last word). A search for one map names
+// that one alone (Quick's `maps`: the big map's, BaySearch), in its own fields, so a way back asks for the same.
+//
 // THE TICKET is a secret for its 120 s (MatchSocket.cs's head): it is kept in Seat only, for MatchSocket's HELLO (and a
 // reconnect), and nothing here logs, prints or writes it (MatchSeat.ToString leaves it out).
 using System;
 using System.Collections.Generic;
 using System.Security.Cryptography;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Map;
 
 namespace WolfArena.Server
 {
@@ -60,13 +65,16 @@ namespace WolfArena.Server
         /// Whom the match card of a quick 1 vs 1, DUO or SQUAD names, as the server says it, not cleaned: a player of the
         /// other side, and a teammate ("": nobody there has a name, every other room's seat, a server from before it).
         public string Vs = "", With = "";
+        /// The map the room plays (Maps' number), as the seat names it: the first arena when it names none.
+        public int Map = Maps.First;
 
         /// The seat without its ticket (for the log).
         public override string ToString()
         {
             return "seat " + Slot.ToString(System.Globalization.CultureInfo.InvariantCulture) + " team "
                 + Team.ToString(System.Globalization.CultureInfo.InvariantCulture) + " mode "
-                + Mode.ToString(System.Globalization.CultureInfo.InvariantCulture) + " in " + Room;
+                + Mode.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + (Map != Maps.First ? " map " + Map.ToString(System.Globalization.CultureInfo.InvariantCulture) : "") + " in " + Room;
         }
     }
 
@@ -109,6 +117,9 @@ namespace WolfArena.Server
         public const string APP = "unity";
         /// [sp-e2e] The refusal of a room of the other game (the server's half: 409 "other_app").
         public const string OTHER_APP_ERR = "other_app";
+        /// THE MAP: the ask's list of the maps this game has, and the seat's map (server/match/src/core/maps.js).
+        public const string MAPS_KEY = "maps";
+        public const string MAP_KEY = "map";
         // a time is up within this (sums of frame times never land on it exactly)
         const double EPS_S = 1e-6;
 
@@ -167,8 +178,9 @@ namespace WolfArena.Server
         // ------------------------------------------------------------------------------------- the search
 
         /// A new quick match search: {q, mode, proto, numbers, group?, outfit?} (TICKETS), the first ask at once.
-        /// `group`: the accounts of the player's group, itself in it (null: none); `outfit`: its outfit id ("" none).
-        public void Quick(int mode, int proto, int numbers, IList<string> group = null, string outfit = "")
+        /// `group`: the accounts of the player's group, itself in it (null: none); `outfit`: its outfit id ("" none);
+        /// `maps`: the only maps it is for (null: all this game has).
+        public void Quick(int mode, int proto, int numbers, IList<string> group = null, string outfit = "", IReadOnlyList<int> maps = null)
         {
             var body = new GDict();
             body["mode"] = (long)mode;
@@ -183,6 +195,8 @@ namespace WolfArena.Server
             }
             if (!string.IsNullOrEmpty(outfit))
                 body["outfit"] = outfit;
+            if (maps != null)
+                body[MAPS_KEY] = MapIds(maps);
             Start(body);
         }
 
@@ -285,16 +299,16 @@ namespace WolfArena.Server
             GDict body = ask.Duplicate();
             body["q"] = Q;
             body[APP_KEY] = APP;                // [sp-e2e] this port's players apart from the Godot game's (APP_KEY)
+            if (!body.Has(MAPS_KEY))
+                body[MAPS_KEY] = MapIds(Maps.Ids);
             // whom this player may meet: its BLOCKED list, DUEL CHALLENGES FROM and, for FRIENDS, its friends, as they are now
             // (MatchMeeting.cs); never in the search's own fields (MatchResume saves those)
             MatchMeeting.Add(body, Services.TryGet(out WolfArena.Save.GameState game) ? game : null);
             // sp-secure: a release build's integrity signals with each ticket ask, for the server to weigh for this match
             // without keeping them, once their switch is on (IntegrityReport.SEND_SIGNALS: off until the owner approves
-            // the Privacy Notice's words for them); none in the Editor, the tests and test builds (Diag/IntegritySignals.cs).
+            // the Privacy Policy's words for them); none in the Editor, the tests and test builds (Diag/IntegritySignals.cs).
             // wa-api's askOfBody reads only the fields it knows.
-            string integrity = IntegrityReport.Text();
-            if (integrity != "")
-                body["integrity"] = integrity;
+            IntegrityReport.AddTo(body);
             int mine = search;
             State = MatchSearchState.Asking;
             Asks++;
@@ -303,6 +317,15 @@ namespace WolfArena.Server
                 if (mine == search && State == MatchSearchState.Asking)
                     Answer(reply);
             });
+        }
+
+        // the maps an ask names (THE MAP)
+        static List<object> MapIds(IReadOnlyList<int> maps)
+        {
+            var ids = new List<object>(maps.Count);
+            for (int i = 0; i < maps.Count; i++)
+                ids.Add((long)maps[i]);
+            return ids;
         }
 
         void Answer(ServerReply reply)
@@ -409,7 +432,7 @@ namespace WolfArena.Server
             return new MatchSeat
             {
                 Room = room, Slot = (int)slot, Team = (int)team, Mode = (int)mode, Url = url, Ticket = ticket, Vs = data.Get("vs") as string ?? "",
-                With = data.Get("with") as string ?? "",
+                With = data.Get("with") as string ?? "", Map = IsInt(data.Get(MAP_KEY), 1, 255, out long map) ? (int)map : Maps.First,
             };
         }
 

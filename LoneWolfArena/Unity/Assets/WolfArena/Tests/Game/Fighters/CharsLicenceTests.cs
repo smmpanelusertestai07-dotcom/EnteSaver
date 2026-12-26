@@ -9,6 +9,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using UnityEngine;
+using WolfArena.Core.Rules.Character;
 
 namespace WolfArena.Game.Tests
 {
@@ -149,14 +150,14 @@ namespace WolfArena.Game.Tests
         }
 
         /// <summary>
-        /// The integration (unity/integrate): the bundle bodies under Resources/Art/character/meshy (the four GLBs, ours)
-        /// are credited with one plain line in their entry among the game's own art: "made with Meshy AI (meshy.ai)".
+        /// The integration (unity/integrate): the bundle bodies under Resources/Art/character/meshy (the GLBs, ours: one for each
+        /// body that the table of the looks names) are credited with one plain line in their entry among the game's own art: "made with Meshy AI (meshy.ai)".
         /// </summary>
         [Test]
         public void TheMeshyBodiesEntryCreditsMeshyAi()
         {
-            string[] bodies = Directory.GetFiles(Path.Combine(WolfArena, "Resources/Art/character/meshy"), "*.glb");
-            Assert.That(bodies.Length, Is.EqualTo(4), "the four bundle bodies");
+            var bodies = Directory.GetFiles(Path.Combine(WolfArena, "Resources/Art/character/meshy"), "*.glb").Select(Path.GetFileNameWithoutExtension);
+            Assert.That(bodies, Is.EquivalentTo(Looks.All.Select(l => l.Body).Where(b => b.Length > 0)), "a body for each look that has one of its own");
             string text = File.ReadAllText(Path.Combine(WolfArena, "Licences.txt")).Replace("\r\n", "\n");
             string entry = text.Split(new[] { "\n\n" }, StringSplitOptions.None)
                 .Single(p => p.StartsWith("Resources/Art/character/meshy/", StringComparison.Ordinal));

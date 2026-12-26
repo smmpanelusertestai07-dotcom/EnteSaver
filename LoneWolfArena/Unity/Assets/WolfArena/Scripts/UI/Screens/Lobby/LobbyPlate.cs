@@ -4,13 +4,15 @@
 // _draw_leave, VoiceButtons.draw_mic) on a Canvas2D, redrawn only when what it shows changed (and every frame while a
 // member's speaking indicator moves: sp-voice's TalkPulse and TalkLook). Unity only (the brief's ask, not Godot's): a
 // tap on a line-up plate away from the leave glyph opens the TEAM panel (SocialHooks.OpenTeam), for the player who looks
-// for the group's controls on the row itself; Godot's plates take no tap but the leave glyph's.
+// for the group's controls on the row itself; Godot's plates take no tap but the leave glyph's. And a member in another app
+// has AWAY where his mic is (Tools/ported_from/gap_away.txt).
 using System;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
 using WolfArena.Core.Rules.Net;
+using WolfArena.Server;
 
 namespace WolfArena.UI
 {
@@ -27,9 +29,12 @@ namespace WolfArena.UI
         /// <summary>The leave glyph's colour and the mic's when quiet: Color(UI.TEXT, 0.92) and Color(UI.TEXT, 0.88).</summary>
         static Color Text(float a) => new Color(UiKit.TEXT.r, UiKit.TEXT.g, UiKit.TEXT.b, a);
 
+        /// <summary>The word AWAY at a member's plate's end, in his mic's place, with the space before it.</summary>
+        const float AWAY_W = 44f;
+
         readonly Canvas2D cv;
         readonly TalkPulse pulse = new TalkPulse();
-        bool lineup;
+        bool lineup, isAway;
         Vector2 size;
         Vector2 at = new Vector2(float.NaN, float.NaN);
         bool speaking, muted, drawnPulse;
@@ -39,11 +44,10 @@ namespace WolfArena.UI
         string cutName = "";
         string levelText = "-";
         // the drawing's points (made once: a speaking member's plate is drawn every frame)
-        readonly Vector2[] box6 = new Vector2[6];
-        readonly Vector2[] edge7 = new Vector2[7];
+        readonly Vector2[] box5 = new Vector2[5];
+        readonly Vector2[] edge6 = new Vector2[6];
         readonly Vector2[] crown7 = new Vector2[7];
         readonly Vector2[] tips3 = new Vector2[3];
-        readonly Vector2[] tick3 = new Vector2[3];
         readonly Vector2[] door4 = new Vector2[4];
         readonly Vector2[] arrow3 = new Vector2[3];
 
@@ -77,6 +81,75 @@ namespace WolfArena.UI
 
         /// <summary>member_id: a member's id in the line-up (its mic: the voice's speaking and muted-here state).</summary>
         public string MemberId { get; set; } = "";
+
+        /// <summary>The member is in another app now (Cloud.GroupMembers' "away"; not in Godot).</summary>
+        public bool Away
+        {
+            get => isAway;
+            set
+            {
+                if (value == isAway)
+                    return;
+                isAway = value;
+                Fit();
+                cv.QueueRedraw();
+            }
+        }
+
+        /// <summary>He is ready to play (not in Godot, whose tick stood at everyone's): a teal tick, else an empty marigold ring.</summary>
+        public bool Ready
+        {
+            get => ready;
+            set
+            {
+                if (value == ready)
+                    return;
+                ready = value;
+                cv.QueueRedraw();
+            }
+        }
+
+        /// <summary>The team waits for him: in the row the bell stands at the end of his plate (not in Godot), BELL_W more of its
+        /// width; a tap on it is Rung.</summary>
+        public bool Waited
+        {
+            get => waited;
+            set
+            {
+                if (value == waited)
+                    return;
+                waited = value;
+                Fit();
+            }
+        }
+
+        /// <summary>The bell's light: 1 it can be rung, less: it rang a moment ago.</summary>
+        public float BellLight
+        {
+            set
+            {
+                if (value == bellLight)
+                    return;
+                bellLight = value;
+                bellDraw?.QueueRedraw();
+            }
+        }
+
+        public const float BELL_W = 62f, BELL_SIDE = 56f;
+        const double SWING_S = 0.6;
+
+        public UiButton Bell { get; private set; }
+        public event Action<LobbyPlate> Rung;
+
+        bool ready = true, waited;
+        Canvas2D bellDraw;
+        float bellLight = 1f;
+        double swing = -1.0;
+
+        bool BellOn => waited && lineup;
+
+        /// <summary>The bell swings: it was rung.</summary>
+        public void Swing() => swing = 0.0;
 
         /// <summary>ring: its platform's ring colour (the line-up's underline).</summary>
         public Color Ring { get; set; } = Color.white;
@@ -146,13 +219,77 @@ namespace WolfArena.UI
         public Vector2 FitSize(bool row)
         {
             GVec2 s = row
-                ? LineupRules.FitRow(Hero, HudDraw.TextWidth(cv, PlayerName, Hero ? 20 : 18, "heavy"), CanLeave, MemberId.Length != 0)
+                ? LineupRules.FitRow(Hero, HudDraw.TextWidth(cv, PlayerName, Hero ? 20 : 18, "heavy") + (isAway ? AWAY_W - LineupRules.MIC_W : 0f),
+                    CanLeave, MemberId.Length != 0)
                 : LineupRules.FitSolo(Leader, HudDraw.TextWidth(cv, PlayerName, 18, "heavy"), CanLeave);
             return new Vector2(s.x, s.y);
         }
 
         /// <summary>_fit: the size of the look it has now.</summary>
-        public void Fit() => SetSize(FitSize(lineup));
+        public void Fit()
+        {
+            Vector2 s = FitSize(lineup);
+            SetSize(BellOn ? s + new Vector2(BELL_W, 0f) : s);
+            FitBell();
+        }
+
+        void FitBell()
+        {
+            if (Bell == null)
+            {
+                if (!BellOn)
+                    return;
+                Bell = new UiButton { name = "PlateBell", focusable = false };
+                foreach (string st in UiButton.STYLE_NAMES)
+                    Bell.AddThemeStyleboxOverride(st, new StyleBoxEmpty());
+                bellDraw = new Canvas2D { name = "PlateBellDraw" };
+                bellDraw.Draw += DrawBell;
+                Bell.Add(bellDraw);
+                Bell.style.position = Position.Absolute;
+                Bell.style.width = Bell.style.height = BELL_SIDE;
+                Bell.Pressed += () => Rung?.Invoke(this);
+                Add(Bell);
+            }
+            UiLayout.SetVisible(Bell, BellOn);
+            Bell.style.left = size.x - BELL_SIDE;
+            Bell.style.top = (size.y - BELL_SIDE) * 0.5f;
+        }
+
+        // a round plate with a bell on it
+        void DrawBell(ICanvas2D ci)
+        {
+            Vector2 c = ci.Size * 0.5f;
+            bool down = Bell.IsPressed();
+            HudDraw.Disk(ci, c, 23.0, UiColor.WithAlpha(UiKit.INK, 0.9f));
+            HudDraw.Ring(ci, c, 23.0, UiColor.WithAlpha(UiKit.GOLD, bellLight), 2.5);
+            Color col = UiColor.WithAlpha(down ? UiKit.ACCENT_LINE : UiKit.TEXT, bellLight);
+            float turn = swing >= 0.0 ? 0.42f * (float)(Math.Sin(swing * 26.0) * (1.0 - swing / SWING_S)) : 0f;
+            ci.DrawSetTransform(c, turn);
+            HudDraw.Disk(ci, new Vector2(0f, -11.5f), 2.0, col);
+            ci.DrawColoredPolygon(BELL_DOME, col);
+            ci.DrawRect(new Rect(-10f, 4f, 20f, 3f), col);
+            HudDraw.Disk(ci, new Vector2(0f, 9.5f), 2.6, col);
+            ci.ResetTransform();
+        }
+
+        static readonly Vector2[] BELL_DOME =
+        {
+            new Vector2(-7.5f, 4f), new Vector2(-7f, -3f), new Vector2(-5f, -8f), new Vector2(-2f, -10.5f),
+            new Vector2(2f, -10.5f), new Vector2(5f, -8f), new Vector2(7f, -3f), new Vector2(7.5f, 4f),
+        };
+
+        static readonly Vector2[] readyTick = new Vector2[3];
+
+        /// <summary>Ready: a tick `s` wide; not: an empty ring.</summary>
+        public static void DrawReady(ICanvas2D ci, Vector2 c, float s, bool on, Color tick, Color ring)
+        {
+            if (!on)
+            {
+                HudDraw.Ring(ci, c, s * 0.36, ring, 2.5);
+                return;
+            }
+            DrawTick(ci, c, s * 0.9f, tick, readyTick);
+        }
 
         void SetSize(Vector2 s)
         {
@@ -183,6 +320,11 @@ namespace WolfArena.UI
                 UiLayout.SetVisible(this, on);
             if (on && lineup && MemberId.Length != 0)
                 FollowMic(dt);
+            if (swing >= 0.0)
+            {
+                swing = swing + dt < SWING_S ? swing + dt : -1.0;
+                bellDraw?.QueueRedraw();
+            }
             return on;
         }
 
@@ -229,8 +371,8 @@ namespace WolfArena.UI
 
         void OnPointerDown(PointerDownEvent e)
         {
-            if (e.button != 0)
-                return;
+            if (e.button != 0 || (Bell != null && e.target is VisualElement on && (on == Bell || Bell.Contains(on))))
+                return;                         // (the bell has its own tap)
             if (Tap(e.localPosition))
                 e.StopPropagation();
         }
@@ -272,21 +414,21 @@ namespace WolfArena.UI
                 return;
             }
             var r = new Rect(Vector2.zero, size);
-            Chamfer(r, 7f);
-            ci.DrawColoredPolygon(box6, new Color(0.03f, 0.03f, 0.035f, 0.78f));
+            UiKit.HeroPoints(r, 7f, box5);
+            ci.DrawColoredPolygon(box5, UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.82f));
             // the level square
             float side = LineupRules.SIZE.y - 6f;
             var sq = new Rect(3f, 3f, side, side);
-            ci.DrawRect(sq, new Color(0.13f, 0.12f, 0.15f));
-            ci.DrawRect(sq, new Color(UiKit.ACCENT.r, UiKit.ACCENT.g, UiKit.ACCENT.b, 0.55f), false, 1f);
-            HudDraw.Text(ci, levelText, sq.center, 14, UiKit.ACCENT, 1, 0, "heavy");
+            ci.DrawRect(sq, UiKit.CARD);
+            ci.DrawRect(sq, UiColor.WithAlpha(UiKit.ACCENT, 0.7f), false, 1f);
+            HudDraw.Text(ci, levelText, sq.center, 14, UiKit.ACCENT_LINE, 1, 0, "heavy");
             float x = sq.xMax + 6f;
             if (Leader)
             {
-                SocialTeam.DrawFlag(ci, new Vector2(x + 8f, LineupRules.SIZE.y * 0.5f), 16f, UiKit.ACCENT);
+                SocialTeam.DrawFlag(ci, new Vector2(x + 8f, LineupRules.SIZE.y * 0.5f), 16f, UiKit.ACCENT_LINE);
                 x += 20f;
             }
-            DrawName(ci, x, size.x - x - (CanLeave ? LineupRules.LEAVE_W : 8f) - 2f, 18, Hero ? UiKit.ACCENT : UiKit.TEXT);
+            DrawName(ci, x, size.x - x - (CanLeave ? LineupRules.LEAVE_W : 8f) - 2f, 18, Hero ? UiKit.ACCENT_LINE : UiKit.TEXT);
             if (CanLeave)
                 DrawLeave(ci, LeaveRect());
         }
@@ -295,50 +437,41 @@ namespace WolfArena.UI
         /// colour's underline".</summary>
         void PaintRow(ICanvas2D ci)
         {
-            var r = new Rect(Vector2.zero, size);
-            Chamfer(r, 8f);
-            ci.DrawColoredPolygon(box6, new Color(0.025f, 0.025f, 0.035f, 0.82f));
-            for (int i = 0; i < 6; i++)
-                edge7[i] = box6[i];
-            edge7[6] = box6[0];
-            ci.DrawPolyline(edge7, new Color(1f, 1f, 1f, 0.16f), 1f, true);
-            ci.DrawLine(new Vector2(10f, size.y - 1.5f), new Vector2(size.x - 10f, size.y - 1.5f),
+            float w = size.x - (BellOn ? BELL_W : 0f);           // (the bell stands beside the plate)
+            var r = new Rect(0f, 0f, w, size.y);
+            UiKit.HeroPoints(r, 8f, box5);
+            ci.DrawColoredPolygon(box5, UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.86f));
+            for (int i = 0; i < 5; i++)
+                edge6[i] = box5[i];
+            edge6[5] = box5[0];
+            ci.DrawPolyline(edge6, new Color(1f, 1f, 1f, 0.16f), 1f, true);
+            ci.DrawLine(new Vector2(10f, size.y - 1.5f), new Vector2(w - 10f, size.y - 1.5f),
                 new Color(Ring.r, Ring.g, Ring.b, 0.95f), 2f);
             var box = new Rect(3f, 3f, size.y - 6f, size.y - 6f);
-            ci.DrawRect(box, new Color(0.1f, 0.095f, 0.12f, 0.95f));
+            ci.DrawRect(box, UiColor.WithAlpha(UiKit.CARD, 0.95f));
             if (Leader)
                 DrawCrown(ci, box.center + new Vector2(0f, 1f), box.width * 0.66f, ToColor(LineupRules.CROWN), crown7, tips3);
             else
-                DrawTick(ci, box.center, box.width * 0.56f, UiKit.TEXT, tick3);
+                DrawReady(ci, box.center, box.width * 0.62f, ready && !isAway, UiKit.ACCENT_LINE, UiKit.GOLD);
             ci.DrawLine(new Vector2(box.xMax + 4f, 7f), new Vector2(box.xMax + 4f, size.y - 7f), new Color(1f, 1f, 1f, 0.28f), 1f);
             float x = box.xMax + 9f;
-            float right = CanLeave ? LineupRules.LEAVE_W : (MemberId.Length != 0 ? LineupRules.MIC_W : 4f);
-            DrawName(ci, x, size.x - x - right - 4f, Hero && lineup ? 20 : 18, Hero ? UiKit.ACCENT : UiKit.TEXT);
+            float right = CanLeave ? LineupRules.LEAVE_W : isAway ? AWAY_W : (MemberId.Length != 0 ? LineupRules.MIC_W : 4f);
+            DrawName(ci, x, w - x - right - 4f, Hero && lineup ? 20 : 18, Hero ? UiKit.ACCENT_LINE : UiKit.TEXT);
             if (CanLeave)
                 DrawLeave(ci, LeaveRect());
+            else if (isAway)
+                HudDraw.Text(ci, RoomTexts.AWAY, new Vector2(w - 10f, size.y * 0.5f), 17, UiKit.ACCENT, 2, 0, "heavy");
             else if (MemberId.Length != 0)
             {
-                var c = new Vector2(size.x - LineupRules.MIC_W * 0.5f - 2f, size.y * 0.5f);
+                var c = new Vector2(w - LineupRules.MIC_W * 0.5f - 2f, size.y * 0.5f);
                 if (!muted && pulse.Active)
-                    TalkLook.Mic(ci, c, 17f, pulse, CalmMotion.Calm, UiKit.ACCENT);     // [sp-voice] the buzz while he talks
+                    TalkLook.Mic(ci, c, 17f, pulse, CalmMotion.Calm, UiKit.ACCENT_LINE);     // [sp-voice] the buzz while he talks
                 else
-                    VoiceButtons.DrawMic(ci, c, 17f, speaking && !muted ? UiKit.ACCENT : Text(0.88f), muted);
+                    VoiceButtons.DrawMic(ci, c, 17f, speaking && !muted ? UiKit.ACCENT_LINE : Text(0.88f), muted);
             }
         }
 
         static Color ToColor(GColor c) => new Color(c.r, c.g, c.b, c.a);
-
-        // UI.chamfer_points(r, cut, ["tl", "br"]) into box6
-        void Chamfer(Rect r, float cut)
-        {
-            Vector2 a = r.position, e = r.max;
-            box6[0] = new Vector2(a.x, a.y + cut);
-            box6[1] = new Vector2(a.x + cut, a.y);
-            box6[2] = new Vector2(e.x, a.y);
-            box6[3] = new Vector2(e.x, e.y - cut);
-            box6[4] = new Vector2(e.x - cut, e.y);
-            box6[5] = new Vector2(a.x, e.y);
-        }
 
         /// <summary>_draw_name: "The name from `x`, cut with an ellipsis to `room` px" (the cut made once per name, room
         /// and size: LineupRules.Ellipsis).</summary>

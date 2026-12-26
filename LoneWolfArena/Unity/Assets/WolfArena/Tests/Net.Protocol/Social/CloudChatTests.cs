@@ -367,6 +367,51 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(me.C.SendGroupChat("go"), Is.EqualTo(""), "a second later the next one");
         }
 
+        /// [Unity only] A muted member's lines leave the TEAM / ROOM chat at once and are not counted, and what comes meanwhile is
+        /// not kept; once the mute is lifted what was said before it is there again. A blocked member's lines go too.
+        [Test]
+        public void AMutedMembersLinesAreNeitherShownNorCounted()
+        {
+            var me = new LobbyPhone(clock, 1, lobby: false);
+            string gid = new string('c', 32), loud = Id("m1"), quiet = Id("m2");
+            me.C.Grp = new GDict { { "gid", gid } };
+            me.C.Group = new GDict
+            {
+                { "members", new List<object> { new GDict { { "id", loud }, { "name", "LOUD" } }, new GDict { { "id", quiet }, { "name", "QUIET" } } } },
+            };
+            NetVoice.Hub = new NetVoice(me.Game, null, clock, null, null, () => me.C);
+            int changed = 0;
+            me.C.GroupChatChanged += () => changed++;
+            string Shown() => string.Join(" ", NetChat.GroupMessages(gid).ConvertAll(l => GV.Str(((List<object>)l)[3])));
+            try
+            {
+                me.C.OnGchat(loud, new GDict { { "x", "one" } });
+                me.C.OnGchat(quiet, new GDict { { "x", "two" } });
+                me.C.OnGchat(loud, new GDict { { "x", "three" } });
+                NetChat.GroupAdd(gid, 1, true, "ME", "MINE", me.Id);
+                Assert.That((Shown(), NetChat.GroupUnread(gid)), Is.EqualTo(("ONE TWO THREE MINE", 3L)));
+                NetVoice.SetMuted(loud, true);
+                Assert.That((Shown(), NetChat.GroupUnread(gid)), Is.EqualTo(("TWO MINE", 1L)), "gone from the chat and its count");
+                Assert.That(((GDict)((List<object>)me.Game.Profile["muted"])[0])["name"], Is.EqualTo("LOUD"), "kept with the member's name");
+                me.C.OnGchat(loud, new GDict { { "x", "four" } });
+                Assert.That(changed, Is.EqualTo(3), "a line while he is muted: nobody is told");
+                me.C.OnGchat(quiet, new GDict { { "x", "five" } });
+                Assert.That((Shown(), NetChat.GroupUnread(gid), changed), Is.EqualTo(("TWO MINE FIVE", 2L, 4)));
+                NetVoice.SetMuted(loud, false);
+                Assert.That((Shown(), NetChat.GroupUnread(gid)), Is.EqualTo(("ONE TWO THREE MINE FIVE", 4L)), "UNMUTE: what he said before is there again");
+                NetVoice.SetMuted(loud, true);
+                NetChat.GroupMarkRead(gid);
+                NetVoice.SetMuted(loud, false);
+                Assert.That(NetChat.GroupUnread(gid), Is.EqualTo(0), "the chat was read meanwhile");
+                link.Blocked.Add(quiet);
+                Assert.That(Shown(), Is.EqualTo("ONE THREE MINE"), "a blocked member's");
+            }
+            finally
+            {
+                NetVoice.ResetForTests();
+            }
+        }
+
         /// _on_gchat's other rules: text only, at most FRIEND_MAX * 4 characters as Godot counts them (code points: an
         /// emoji is one), cleaned to FRIEND_MAX; the sender's name from the group's members ("PLAYER" when it is not one,
         /// or has none); 3 lines at once from a member, then one a second; the wall clock's second; the lobby told.

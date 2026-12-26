@@ -131,12 +131,12 @@ namespace WolfArena.Tour.Tests
                 "the coin pill sits right of the player card, a full touch target");
             VisualElement bar = lobby.Q("BottomBar");
             Button ward = lobby.Q<Button>("BundlesButton");
-            Button profBtn = lobby.Q<Button>("ProfileButton");
+            Button gunsBtn = lobby.Q<Button>("GunsButton");
             // (on purpose: no ONLINE 1 VS 1 there; LONE WOLF's team types are on the mode card and the players online
             // are FRIENDS' PLAYERS tab)
-            Check(bar != null && ward != null && profBtn != null && ward.text == "WARDROBE" && profBtn.text == "PROFILE"
-                && bar.Contains(ward) && bar.Contains(profBtn) && lobby.Q("OnlineButton") == null
-                && bar.Query<Button>().ToList().Count == 2, "the bottom bar: WARDROBE and PROFILE, no ONLINE 1 VS 1");
+            Check(bar != null && ward != null && gunsBtn != null && ward.text == "WARDROBE" && gunsBtn.text == "GUNS"
+                && bar.Contains(ward) && bar.Contains(gunsBtn) && lobby.Q("OnlineButton") == null
+                && bar.Query<Button>().ToList().Count == 2, "the bottom bar: WARDROBE and GUNS, no ONLINE 1 VS 1");
             VisualElement strip = lobby.Q("ChatStrip");
             VisualElement addBtn = lobby.Q("AddFriendButton");
             Vector2 vs0 = Canvas();
@@ -161,7 +161,7 @@ namespace WolfArena.Tour.Tests
                 Check(lum >= MenusRules.CAPTION_LUM, GStr.Format("the bar's captions are drawn bright (WARDROBE max lum %.0f)", lum));
             }
             TouchTarget(ward, "BundlesButton");
-            TouchTarget(profBtn, "ProfileButton");
+            TouchTarget(gunsBtn, "GunsButton");
             TouchTarget(pals, "FriendsButton");
             TouchTarget(gear, "SettingsButton");
             TouchTarget(strip, "ChatStrip");
@@ -349,8 +349,8 @@ namespace WolfArena.Tour.Tests
 
         /// <summary>
         /// The wardrobe (shots_menus.gd run()'s "Wardrobe" part): open with a tap on the bar's WARDROBE, every outfit
-        /// listed (no rarity tabs), a card's tap previews it and the hero wears it at once (its name on the tag, EQUIP
-        /// yellow); LOBBY POSE lists STAND TALL, RANDOM and the poses, and a tile plays one; the X closes it with
+        /// listed (no rarity tabs), a card's tap previews it and the hero wears it at once (its name in the strip, EQUIP
+        /// teal); LOBBY POSE lists STAND TALL, RANDOM and the poses, and a tile plays one; the X closes it with
         /// nothing equipped (the outfit back); EQUIP saves the shown outfit (a grey EQUIPPED); back closes it and keeps
         /// the equipped outfit. lobby.get("wardrobe") is Wardrobe.IsOpenOn, lobby._preview_bundle the wardrobe's
         /// PreviewBundle, lobby.model.bundle the stage's hero's (LobbyStage.HeroBundle).
@@ -376,9 +376,9 @@ namespace WolfArena.Tour.Tests
             Check(listed == CharacterModel.BundleIds.Length && lobby.Q("Tab_epic") == null,
                 GStr.Format("the wardrobe lists all %d outfits, with no rarity tabs", (long)CharacterModel.BundleIds.Length));
             UiButton equipB = lobby.Q<UiButton>("EquipButton");
-            Label tag = lobby.Q<Label>("WardrobeTag");
-            Check(HeroBundle() == "royal" && equipB != null && !equipB.Disabled && tag != null && !string.IsNullOrEmpty(tag.text),
-                "a tapped outfit is worn at once, its name on the tag, EQUIP yellow");
+            Label said = ward?.InfoName;
+            Check(HeroBundle() == "royal" && equipB != null && !equipB.Disabled && said != null && !string.IsNullOrEmpty(said.text),
+                "a tapped outfit is worn at once, its name in the strip, EQUIP teal");
             yield return Settle(0.5);
             yield return Shot("m05_wardrobe");
             // LOBBY POSE: a tile plays its pose on the character

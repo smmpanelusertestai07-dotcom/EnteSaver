@@ -22,6 +22,8 @@ namespace WolfArena.UI
         string OfflineLine { get; }
         /// <summary>cloud.waiting_for(): the player whose answer this phone's challenge or team invite waits for ("": none).</summary>
         string WaitingFor();
+        /// <summary>That player has accepted: the match is being made (Cloud.ChallengeAccepted).</summary>
+        bool ChallengeAccepted();
         string MyId { get; }
 
         /// <summary>The ticks (ms) the live room list started listening (Cloud._rooms_sub_ms): an empty list says LOOKING FOR ROOMS for LOOK_MS after it.</summary>
@@ -67,6 +69,12 @@ namespace WolfArena.UI
         GDict JoinCard();
         bool RoomWaitingHost();
         bool RoomHeld();
+        /// <summary>The room this phone came back to after its paid match is free now, and the player was not told yet (Cloud.RoomWasPaid;
+        /// not in Godot); RoomWasPaidSaid: he was.</summary>
+        bool RoomWasPaid();
+        void RoomWasPaidSaid();
+        /// <summary>The join has heard nothing for a while: its host may be in another app (Cloud.JoinQuiet; not in Godot).</summary>
+        bool JoinQuiet();
         /// <summary>Cloud.room_notice (set to "" once said): why this phone is out of a room (KICK, closed, its host gone).</summary>
         string RoomNotice { get; set; }
         /// <summary>The host closed the room for the match its START began, and this phone's own seat is still to come
@@ -144,8 +152,11 @@ namespace WolfArena.UI
         /// <summary>W03: the paid rooms show (RoomsHooks.PaidShown: the server's paid switch on and this build may make the paid
         /// calls); false: the PAID CUSTOM tab, CREATE PAID, the ENTRY FEE and a room's paid chip are hidden, not greyed.</summary>
         bool PaidShown();
+        /// <summary>The player has to say first that he is 18 or older (ServerApi.AsksAdult; not in Godot).</summary>
+        bool AsksAdult();
         bool UpdateNeeded();
         bool Reachable();
+        /// <summary>The server made no account for this phone (ServerApi.NoAccount), and why (FullText: ServerApi.NoAccountText).</summary>
         bool Full { get; }
         string FullText();
         List<object> OpenList { get; }
@@ -204,6 +215,8 @@ namespace WolfArena.UI
         public Func<SocialLobby> Social = () => SocialHooks.Current;
         /// <summary>The page's X: back to the lobby.</summary>
         public Action Close = () => { };
+        /// <summary>The X and Android back of a page opened from another one (RoomsHost: SELECT MODE): that page again. Null: Close.</summary>
+        public Action GoBack;
         /// <summary>lobby_friends.gd _page_id is this page's: the page is the lobby's page now (not closed with X or back, not
         /// replaced by a popup of the lobby such as the ENTRY FEE question). A screen with no lobby: always.</summary>
         public Func<bool> Shown = () => true;
@@ -224,6 +237,9 @@ namespace WolfArena.UI
         /// <summary>LobbyCoins.closed_notice(lobby, "paid", back): NOT AVAILABLE RIGHT NOW and why in the lobby's frame
         /// (CoinsPage.ClosedNotice). OK, X and back: back.</summary>
         public Action<Action> ClosedNotice = back => { };
+        /// <summary>ARE YOU 18 OR OLDER? in the lobby's frame, in the page's place (the coins lane's CoinsAdult.Ask; not in Godot): YES,
+        /// once the server has it: yes; NO, X and back: no.</summary>
+        public Action<Action, Action> AskAdult = (yes, no) => { };
         /// <summary>lobby.dialogs.notice: a notice with one OK over the lobby, for a page that is not the lobby's page now
         /// (lobby_friends.gd _paid_error: the page that asked is not open).</summary>
         public Action<string, string> Notice = (title, text) => { };

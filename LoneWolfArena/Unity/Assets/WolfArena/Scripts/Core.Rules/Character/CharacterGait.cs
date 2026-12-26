@@ -19,18 +19,44 @@ namespace WolfArena.Core.Rules.Character
         public const double RUNX_AUTHORED = 5.0;        // the long-stride runx_* cycles (the tree's runs when they exist)
         public const double CROUCH_AUTHORED = 1.0;
         public const double PRONE_AUTHORED = 0.30;
+        public const double GAIT_SCALE_MAX = 3.5;       // no cycle plays faster than this many times its own pace;
+        public const double CRAWL_SCALE_MAX = 4.8;      // the crawl's clip creeps, so it may more (3.9 for a rifle's 1.17 m/s, 4.7 for the fists')
         public const double SPRINT_AUTHORED = 5.5;      // sprint_fwd's speed: the sprint's time scale is speed / this
-        public const double READY_HOLD = 2.0;           // s the gun stays up after a shot (then the hip carry)
+        public const double READY_HOLD = 0.25;          // s the gun stays up after a shot (then down across the chest),
+        public const double ROW_GAP = 1.0;              // and between shots no farther apart than this (s)
+        public const double ROW_HOLD = 1.2;             // for so many times as long as it was from one to the next
+        public const double SPRINT_HOLD = 0.2;          // s it stays up after a shot when he sprints on
+        public const double STEP_OFF = 0.62;            // of the legs' cycle: where a run begins out of a stand. The right foot, the one behind,
+                                                        // pushes him off and is far behind him as he dives into it; the left one lands first
+        public const double SPRINT_IN = 8.0;            // 1 / s: the sprint's own legs come in an eighth of a second (4 a second in the Godot game),
+        public const double SPRINT_OUT = 6.0;           // and go in a sixth
+        public const double RAISE_TIME = 0.10;          // s from low to the shoulder for a shot or an aim,
+        public const double READY_TIME = 0.25;          // and with no shot yet (a crouch walk, a jump)
+        public const double LOWER_TIME = 0.18;          // s from the shoulder down
+        public const double SNEAKS = 0.3;               // m/s in a crouch from which the gun is at the shoulder,
+        public const double SNEAKS_NOT = 0.15;          // and under which it goes down again
         public const double JUMP_FALL = 0.55;           // jump_air's fall part: where a walk off an edge starts it
-        public const double LAND_CLIP_MAX_SPEED = 1.5;  // landing slower than this plays jump_land (else the knees dip)
+        public const double CROUCH_TIME = 1.0 / 7.0;    // s down to a crouch, and up from it
         public const double PRONE_UP_MAX_SPEED = 0.8;   // prone_up plays when getting up slower than this
+        public const double PRONE_TIME = 0.40;          // s down to the floor, and up from it in motion
+        public const double PRONE_LOW = 0.6;            // the gun is low until he is so far down
+        public const double HAND_FROM = 0.1, HAND_TO = 0.82;    // his left hand is off the gun, to the floor, from here to there,
+        public const double HAND_UP = 0.55;             // and for so much of his way up again;
+        public const double HAND_TIME = 0.19;           // s it takes from the gun to the floor and back,
+        public const double HAND_NEAR = 0.10;           // from the gun of a man who lies, and back to it for a shot
+        public const double HAND_SHOT = 0.15;
+        public const double PRONE_UP_TIME = 0.5;        // s prone_up is drawn in (the clip has 1.0)
+        public const double PRONE_UP_FROM = 0.9;        // he lies, this much of the way down, when prone_up gets him up
+        public const double KNEEL = 0.8;                // how far the knees bend on the way down and up
+        public const double KNEEL_FADE = 0.12;          // s in which prone_up takes that over, and gives it back when it is cut short
         public const double FULL_BLEND = 0.6;           // share of the stance's speed at which its cycle has full weight
-        public const double LAND_TIME = 0.34;
-        public const double LAND_MIN_AIR = 0.22;
-        public const double LEAN_PER_TURN = 0.045;      // rad of roll per rad/s of turn at a full run
-        public const double LEAN_MAX = 0.12;
-        public const double SPRINT_LEAN = 0.14;         // rad the chest bends forward at a sprint
-        public const double FLINCH_GAP = 0.6;           // s between two hit flinches (automatic fire does not lock the arms)
+        public const double LAND_TIME = 0.15;           // s the knees give after a fall
+        public const double LAND_MIN_AIR = 0.22;        // s: shorter ones do not count
+        public const double LAND_FULL_AIR = 0.7;        // s off the floor (a jump's) from which they give all of it:
+        public const double LAND_STILL = 0.35;          // of the way down to a crouch, standing still,
+        public const double LAND_RUN = 0.27;            // and at LAND_RUN_SPEED (m/s) and faster
+        public const double LAND_RUN_SPEED = 3.0;
+        public const double FLINCH_GAP = 0.35;          // s between two hit flinches (automatic fire does not lock the arms)
 
         /// gait_speeds(): the speed (m/s) a stance's moving cycle was authored at (x), and the speed from which it has
         /// the full blend weight (y). (Godot's Vector2: floats.)
@@ -51,11 +77,14 @@ namespace WolfArena.Core.Rules.Character
             GMath.Clampf(speed / GaitSpeeds(stance, runAuthored).y, 0.0, 1.0);
 
         /// gait_scale(): the moving cycle's time scale. Weight x scale x authored speed = speed, so the feet neither
-        /// slide nor skate; close to standstill it eases back to 1 (the idle's own pace).
-        public static double GaitScale(double speed, Stance stance, double runAuthored)
+        /// slide nor skate; close to standstill it eases back to 1 (the idle's own pace). `lies`: how far he is down on the
+        /// floor (0 to 1): the crawl's legs come to their pace on the way down and lose it on the way up, and only who lies
+        /// there whole crawls faster than GAIT_SCALE_MAX.
+        public static double GaitScale(double speed, Stance stance, double runAuthored, double lies = 1.0)
         {
             GVec2 g = GaitSpeeds(stance, runAuthored);
-            return GMath.Lerp(1.0, GMath.Minf(GMath.Maxf(speed, g.y) / g.x, 3.5), GMath.Clampf(speed / 0.4, 0.0, 1.0));
+            double most = stance != Stance.Prone ? GAIT_SCALE_MAX : lies >= 1.0 ? CRAWL_SCALE_MAX : GMath.Lerp(1.0, GAIT_SCALE_MAX, lies);
+            return GMath.Lerp(1.0, GMath.Minf(GMath.Maxf(speed, g.y) / g.x, most), GMath.Clampf(speed / 0.4, 0.0, 1.0));
         }
 
         /// fighter.gd _physics_process: Basis(Vector3.UP, drawn_yaw()).inverse() * velocity as

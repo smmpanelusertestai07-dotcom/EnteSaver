@@ -18,8 +18,11 @@ Where this port differs, and why:
   THE SIDES' NAMES   the number both phones make them from is Godot's match_seed("sides") of the talk room's keys, which every phone
     makes from the server's room id: the same names on every phone of a DUO and a SQUAD too, whatever each one's numbers say. A
     player's side is its seat's team (Godot read a DUO's from the roster in team_match, which a server's seat does not have), so
-    team 0's side has the first name; a custom room's DUO / SQUAD is BLUE and ORANGE by the same team, its SOLO by the player's
-    place in the room as in Godot. Goldens/UI/results_sides.json: the live game's own functions (make_results_sides.gd).
+    team 0's side has the first name. Goldens/UI/results_sides.json: the live game's own functions (make_results_sides.gd).
+  A ROOM'S SIDES HAVE THE SAME NAMES   Godot calls a custom room's sides BLUE and ORANGE in the results (room_sides). But the player's
+    own side stands first, on the blue bar, on every phone: a player of the room's orange side read ORANGE on blue and BLUE on orange.
+    Here a room's match takes the two names every online match has; the room's own page keeps BLUE and ORANGE. Tests:
+    Tests/UI/ResultsSidesTests.cs (ACustomRoomsMatchHasTheNames...).
   THE REMATCH'S MATCH   the fresh challenge is Godot's own; once it is taken its match is made on the match server, as a
     challenge from the lobby is (LobbyOnline.ChallengeTaken: the room, its code to the other phone, both seats). The results stay
     on the screen for it, as in Godot: RematchLobby.cs stands in for the lobby the search side serves. Its popups are said in
@@ -33,15 +36,17 @@ Where this port differs, and why:
     One who took the other's challenge and leaves before its match is there gives it back (Cloud.RefuseChallengeCode): the other
     reads COULD NOT REACH <NAME> and nobody's lobby is pulled into a match he left. Godot's session came within a second; a room on
     the match server takes a few.
-  THE MATCH CARD     PLAY AGAIN on the match server is a new search (Godot's was the same match again), so its card names nobody:
-    VS PLAYER, not the player of the match before (team_match's "vs" goes); a rematch's card names the opponent. The old match's
-    room is left first, then the card is up for its time, then the match scene.
+  THE MATCH CARD     a rematch's card names the opponent; the old match's room is left first, then the card is up for its time, then
+    the match scene. PLAY AGAIN on the match server is a new search (Godot's was the same match again) and has no card yet: the old
+    match's room is left and the player's lobby comes, whose own START goes by itself for what was played (MATCHING..., the time,
+    the X: Scripts/App/NetarenaHooks.cs NetarenaAgain). The card is that of the match the search finds.
   THE TITLE'S FADE   Godot's shader colours every pixel of VICTORY / DEFEAT / DRAW / INVALID; UI Toolkit colours a letter's four
     corners and blends between them. The corners get the straight ramp nearest to the shader's curve: the picture's letters are
     within 23 of 255 of the live game's formula at their edges, about 10 over a letter.
   PLAY AGAIN         stays where nobody can be asked: a DUO / SQUAD with strangers (Godot: only LOBBY after an all-human match),
-    a 1 vs 1 whose other phone was never heard in the talk room. A group's DUO / SQUAD has PLAY AGAIN TOGETHER (unity/sp-start),
-    now only as team_again_offered has it: everyone stayed, the match did not end by itself.
+    a 1 vs 1 whose other phone was never heard in the talk room; it goes to the lobby, whose search starts by itself. A group's
+    DUO / SQUAD has PLAY AGAIN TOGETHER (unity/sp-start), now only as team_again_offered has it: everyone stayed, the match did
+    not end by itself.
 
 Tests: Net.Protocol CloudMatchRematchTests (two phones in a talk room); UI.Tests ResultsRematchTests (two phones' results, frame by
 frame), ResultsScreenTests, ResultsServerAgainTests, ResultsSidesTests, GradientTextTests, RematchStackTests (two phones, a whole match and

@@ -490,11 +490,11 @@ namespace WolfArena.UI.Tests
                 Assert.That(ci.Ops[1].Width, Is.EqualTo(1f), what + " border width");
                 AssertColor(ci.Ops[1].Color, border, what + " border");
             }
-            Check(new Color(0.16f, 0.15f, 0.17f, 0.95f), new Color(1f, 1f, 1f, 0.3f), "normal");
+            Check(UiColor.WithAlpha(UiKit.CARD, 0.95f), new Color(1f, 1f, 1f, 0.3f), "normal");
             b.SetPointerStatus(true, false, false);
-            Check(new Color(0.22f, 0.21f, 0.23f, 0.95f), new Color(1f, 1f, 1f, 0.3f), "under the pointer");
+            Check(UiColor.WithAlpha(UiColor.Lightened(UiKit.CARD, 0.1f), 0.95f), new Color(1f, 1f, 1f, 0.3f), "under the pointer");
             b.SetPointerStatus(true, true, true);
-            Check(UiColor.WithAlpha(UiKit.ACCENT, 0.35f), UiKit.ACCENT, "held");
+            Check(UiColor.WithAlpha(UiKit.ACCENT, 0.35f), UiKit.ACCENT_LINE, "held");
         }
 
         static void AssertOpPoints(PolyCanvas ci, int op, Vector2[] expected, string what)
@@ -605,6 +605,15 @@ namespace WolfArena.UI.Tests
                 Assert.That(again, Is.Not.Null);
                 b.RemoveFromHierarchy();
                 Assert.That(again.panel, Is.Null, "gone with its button");
+                // the phone's back closes it, and says that there was one
+                Assert.That(UiKit.CloseTooltip(root.panel), Is.False, "none is open");
+                root.Add(b);
+                b.EmitPressed();
+                var third = top.Q<VisualElement>("HelpTip");
+                Assert.That(UiKit.CloseTooltip(root.panel), Is.True);
+                Assert.That(third.panel, Is.Null, "closed");
+                Assert.That(UiKit.CloseTooltip(root.panel), Is.False);
+                Assert.That(UiKit.CloseTooltip(null), Is.False, "a page on no panel");
             }
             finally
             {
@@ -673,6 +682,42 @@ namespace WolfArena.UI.Tests
             UiKit.DragScroll(dsc, content);
             const string CALL = "drag_scroll(sc, content) over [Button, Label, PanelContainer, label(), plate_row(..., Button)]";
             AssertNode(dsc, Kit(CALL), CALL);
+        }
+
+        /// <summary>A page whose rows are built again (SETTINGS: a short page after a long one) shows no bar of the page before, not even in
+        /// its first frame, and its rows have the whole width again; a long one after a short one shows its bar at once.</summary>
+        [Test]
+        public void TheBarComesAndGoesInTheFrameTheRowsChange()
+        {
+            using var window = new GodotWindow(fonts, 1280, 720);
+            var page = window.Show(new VisualElement());
+            var sc = new UiScroll();
+            UiKit.StyleScroll(sc);
+            sc.style.width = 600f;
+            sc.style.height = 300f;
+            page.Add(sc);
+            var rows = new UiBox(true) { Separation = 0 };
+            UiLayout.SetSizeFlagsHorizontal(rows, UiLayout.SIZE_EXPAND_FILL);
+            sc.Add(rows);
+            sc.UpdateScrollbars();
+            UiScrollBar bar = sc.GetVScrollBar();
+            foreach (int n in new[] { 8, 2, 5, 3 })
+            {
+                rows.Clear();
+                for (int i = 0; i < n; i++)
+                {
+                    var row = new VisualElement();
+                    row.style.height = 100f;
+                    rows.AddChild(row);
+                }
+                window.LayOut();
+                bool more = n > 3;
+                Assert.That(bar.resolvedStyle.display, Is.EqualTo(more ? DisplayStyle.Flex : DisplayStyle.None), n + " rows of 100 px in 300");
+                Assert.That(rows.layout.width, Is.EqualTo(more ? 592f : 600f), n + " rows: beside the bar, or as wide as the page");
+                Assert.That(bar.MaxValue, Is.EqualTo(n * 100.0));
+                sc.ScrollVertical = 150f;
+                Assert.That(sc.ScrollVertical, Is.EqualTo(more ? 150f : 0f), "nothing to scroll where all of it is there");
+            }
         }
 
         [Test]
@@ -840,7 +885,7 @@ namespace WolfArena.UI.Tests
             Assert.That(icon.height, Is.EqualTo(29f).Within(1e-4f));
             AssertColor(b.IconColorFor(UiButton.DrawMode.Normal), UiKit.TEXT, "icon normal");
             AssertColor(b.IconColorFor(UiButton.DrawMode.Hover), Color.white, "icon hover");
-            AssertColor(b.IconColorFor(UiButton.DrawMode.Pressed), UiKit.ACCENT, "icon pressed");
+            AssertColor(b.IconColorFor(UiButton.DrawMode.Pressed), UiKit.ACCENT_LINE, "icon pressed");
             AssertColor(b.IconColorFor(UiButton.DrawMode.Disabled), UiButton.DEFAULT_ICON_DISABLED_COLOR, "icon disabled");
         }
 
@@ -851,7 +896,7 @@ namespace WolfArena.UI.Tests
             AssertNode(UiKit.CloseButton(60f), Kit("close_button(60.0)"), "close_button(60.0)");
             var ci = new PolyCanvas();
             UiKit.DrawCloseX(ci, new Vector2(52f, 52f));
-            Assert.That(ci.Ops.Count, Is.EqualTo(3));
+            Assert.That(ci.Ops.Count, Is.EqualTo(2), "the X alone: the plate is the button's own box");
             float r = 52f * 0.22f;
             Assert.That(ci.Ops[0].Kind, Is.EqualTo(PolyCanvas.OpKind.Line));
             AssertOpPoints(ci, 0, new[] { new Vector2(26f - r, 26f - r), new Vector2(26f + r, 26f + r) }, "the X");
@@ -862,9 +907,6 @@ namespace WolfArena.UI.Tests
                 Assert.That(ci.Ops[i].Antialiased, Is.True);
                 AssertColor(ci.Ops[i].Color, UiKit.TEXT, "the X");
             }
-            Assert.That(ci.Ops[2].Kind, Is.EqualTo(PolyCanvas.OpKind.ColoredPolygon));
-            AssertOpPoints(ci, 2, new[] { new Vector2(39.52f, 0f), new Vector2(52f, 0f), new Vector2(52f, 12.48f) }, "the yellow corner");
-            AssertColor(ci.Ops[2].Color, UiKit.ACCENT, "the yellow corner");
         }
 
         // ------------------------------------------------------------------ blur_shade
@@ -910,83 +952,108 @@ namespace WolfArena.UI.Tests
             AssertNode(UiKit.PopupBody(), Kit("popup_body()"), "popup_body()");
         }
 
+        /// <summary>The wave line of `op`: its points, `n` of them, inside `band` (the line's own width with them) and from end
+        /// to end along it.</summary>
+        static void AssertWave(PolyCanvas ci, int op, Rect band, bool upright, Color color, string what)
+        {
+            var o = ci.Ops[op];
+            Assert.That(o.Kind, Is.EqualTo(PolyCanvas.OpKind.Polyline), what);
+            AssertColor(o.Color, color, what);
+            Assert.That(o.Antialiased, Is.True, what);
+            var pts = ci.Points.GetRange(o.Start, o.Count);
+            float half = o.Width * 0.5f, top = float.MaxValue, low = float.MinValue;
+            Vector2 first = pts[0], last = pts[pts.Count - 1];
+            if (upright)
+            {
+                Assert.That(first.y, Is.EqualTo(band.y).Within(1e-3f), what + ": from one end");
+                Assert.That(last.y, Is.EqualTo(band.yMax).Within(1e-3f), what + ": to the other");
+            }
+            else
+            {
+                Assert.That(first.x, Is.EqualTo(band.x).Within(1e-3f), what + ": from one end");
+                Assert.That(last.x, Is.EqualTo(band.xMax).Within(1e-3f), what + ": to the other");
+            }
+            foreach (var p in pts)
+            {
+                float across = upright ? p.x : p.y;
+                top = Mathf.Min(top, across);
+                low = Mathf.Max(low, across);
+            }
+            Assert.That(top - half, Is.GreaterThanOrEqualTo((upright ? band.x : band.y) - 1e-3f), what + ": inside its strip");
+            Assert.That(low + half, Is.LessThanOrEqualTo((upright ? band.xMax : band.yMax) + 1e-3f), what + ": inside its strip");
+            Assert.That(low - top, Is.GreaterThan(1.5f), what + ": it waves");
+        }
+
+        /// <summary>The house sign: where a page asks for ui.gd's striped strip (draw_hazard) it gets a thin wave line.</summary>
         [Test]
-        public void HazardStripesAreCutToTheirRect()
+        public void AStripIsAWaveLineNoStripes()
         {
             var ci = new PolyCanvas();
-            UiKit.DrawHazard(ci, new Rect(10f, 20f, 40f, 8f));
-            // the dark ground, then a stripe every 16 px from x - height: at 2, 18, 34
-            Assert.That(ci.Ops.Count, Is.EqualTo(4));
+            var r = new Rect(10f, 20f, 160f, 8f);
+            UiKit.DrawHazard(ci, r);
+            Assert.That(ci.Ops.Count, Is.EqualTo(2), "the ground and one line");
             Assert.That(ci.Ops[0].Kind, Is.EqualTo(PolyCanvas.OpKind.Rect));
-            AssertColor(ci.Ops[0].Color, new Color(0.05f, 0.05f, 0.05f, 0.9f), "the ground");
-            AssertOpPoints(ci, 0, new[] { new Vector2(10f, 20f), new Vector2(50f, 20f), new Vector2(50f, 28f), new Vector2(10f, 28f) }, "the ground");
-            var expected = new[]
-            {
-                new[] { new Vector2(10f, 20f), new Vector2(18f, 20f), new Vector2(10f, 28f) },
-                new[] { new Vector2(18f, 28f), new Vector2(26f, 20f), new Vector2(34f, 20f), new Vector2(26f, 28f) },
-                new[] { new Vector2(34f, 28f), new Vector2(42f, 20f), new Vector2(50f, 20f), new Vector2(42f, 28f) },
-            };
-            for (int i = 0; i < 3; i++)
-            {
-                var op = ci.Ops[1 + i];
-                Assert.That(op.Kind, Is.EqualTo(PolyCanvas.OpKind.ColoredPolygon), "stripe " + i);
-                AssertColor(op.Color, UiKit.ACCENT, "stripe " + i);
-                var pts = ci.Points.GetRange(op.Start, op.Count);
-                AssertSameRing(pts, expected[i], "stripe " + i);
-            }
+            AssertColor(ci.Ops[0].Color, UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.9f), "the ground");
+            AssertOpPoints(ci, 0, new[] { new Vector2(10f, 20f), new Vector2(170f, 20f), new Vector2(170f, 28f), new Vector2(10f, 28f) }, "the ground");
+            AssertWave(ci, 1, r, false, UiKit.ACCENT_LINE, "a strip");
+            Assert.That(ci.Ops[1].Count, Is.EqualTo(4 * 8 + 1), "160 px: four waves of 40 px, eight points each");
+            // an upright strip, its colour given and no ground
             ci.Clear();
-            UiKit.DrawHazard(ci, new Rect(0f, 0f, 9f, 40f), 4f, UiKit.INK, Color.clear);
-            Assert.That(ci.Ops[0].Kind, Is.EqualTo(PolyCanvas.OpKind.ColoredPolygon), "a clear ground is not drawn");
-        }
-
-        /// <summary>The same polygon, maybe starting at another point (Godot's Clipper starts where it likes).</summary>
-        static void AssertSameRing(IReadOnlyList<Vector2> actual, IReadOnlyList<Vector2> expected, string what)
-        {
-            Assert.That(actual.Count, Is.EqualTo(expected.Count), what + ": points");
-            int n = expected.Count;
-            for (int shift = 0; shift < n; shift++)
-            {
-                bool same = true;
-                for (int i = 0; i < n && same; i++) same = (actual[(i + shift) % n] - expected[i]).magnitude < 1e-4f;
-                if (same) return;
-            }
-            Assert.Fail(what + ": not the same polygon");
+            var up = new Rect(0f, 0f, 9f, 40f);
+            UiKit.DrawHazard(ci, up, 4f, UiKit.INK, Color.clear);
+            Assert.That(ci.Ops.Count, Is.EqualTo(1), "a clear ground is not drawn");
+            AssertWave(ci, 0, up, true, UiKit.INK, "an upright strip");
+            // a page that asks for the accent gets its light tone (the accent itself is too dark for a thin line)
+            ci.Clear();
+            UiKit.DrawHazard(ci, r, 5f, UiKit.ACCENT, Color.clear);
+            AssertWave(ci, 0, r, false, UiKit.ACCENT_LINE, "a strip in the accent");
+            // a plate: rows of lines, 12 px apart or a little more
+            ci.Clear();
+            UiKit.DrawHazard(ci, new Rect(0f, 0f, 96f, 40f), 6f);
+            Assert.That(ci.Ops.Count, Is.EqualTo(1 + 3), "40 px high: three rows");
+            for (int i = 0; i < 3; i++) AssertWave(ci, 1 + i, new Rect(0f, i * 40f / 3f, 96f, 40f / 3f), false, UiKit.ACCENT_LINE, "row " + i);
+            // a strip a mile long does not grow without end
+            ci.Clear();
+            UiKit.DrawHazard(ci, new Rect(0f, 0f, 5000f, 5f), 5f);
+            Assert.That(ci.Ops[1].Count, Is.EqualTo(24 * 8 + 1), "24 waves at most");
         }
 
         [Test]
-        public void ThePopupHeaderIsDrawnAsGodots()
+        public void TheHudsCanvasGetsTheSameWaveLine()
+        {
+            var kit = new PolyCanvas();
+            var hud = new RecordingCanvas { Size = new Vector2(400f, 80f) };
+            var r = new Rect(0f, 40f, 300f, 6f);
+            UiKit.DrawHazard(kit, r, 5f);
+            UiKit.DrawHazard(hud, r, 5f);
+            Assert.That(hud.Calls.Count, Is.EqualTo(kit.Ops.Count));
+        }
+
+        [Test]
+        public void ThePopupHeaderIsACardOverWater()
         {
             var ci = new PolyCanvas();
             var s = new Vector2(400f, 56f);
             UiKit.DrawPopupStrip(ci, s);
-            Assert.That(ci.Ops[0].Kind, Is.EqualTo(PolyCanvas.OpKind.Polygon), "the light ramp");
-            AssertOpPoints(ci, 0, new[] { Vector2.zero, new Vector2(400f, 0f), new Vector2(400f, 56f), new Vector2(0f, 56f) }, "the ramp");
-            AssertColor(ci.PointColors[ci.Ops[0].Start], new Color(0.945f, 0.945f, 0.945f), "the ramp's top");
-            AssertColor(ci.PointColors[ci.Ops[0].Start + 2], new Color(0.82f, 0.82f, 0.82f), "the ramp's foot");
-            Assert.That(ci.Ops[1].Kind, Is.EqualTo(PolyCanvas.OpKind.ColoredPolygon), "the slanted plate");
-            AssertOpPoints(ci, 1, new[] { new Vector2(304f, 0f), new Vector2(400f, 0f), new Vector2(400f, 50f), new Vector2(248f, 50f) }, "the plate");
-            AssertColor(ci.Ops[1].Color, new Color(0.76f, 0.76f, 0.76f, 0.6f), "the plate");
-            Assert.That(ci.Ops[2].Kind, Is.EqualTo(PolyCanvas.OpKind.Line), "the thin line");
-            AssertOpPoints(ci, 2, new[] { new Vector2(346f, 3f), new Vector2(386f, 47f) }, "the line");
-            Assert.That(ci.Ops[2].Width, Is.EqualTo(1f));
-            Assert.That(ci.Ops[3].Kind, Is.EqualTo(PolyCanvas.OpKind.Rect), "the hazard line's ground");
-            AssertOpPoints(ci, 3, new[] { new Vector2(0f, 50f), new Vector2(296f, 50f), new Vector2(296f, 56f), new Vector2(0f, 56f) }, "the hazard ground");
-            AssertColor(ci.Ops[3].Color, new Color(0.09f, 0.08f, 0.06f), "the hazard ground");
-            Assert.That(ci.Ops.Count, Is.EqualTo(4 + 31), "31 stripes of 5 px, 10 px apart, from x = -6 to 294 (the line is 296 px)");
+            Assert.That(ci.Ops.Count, Is.EqualTo(3), "the card, the water at its foot, the line between them");
+            Assert.That(ci.Ops[0].Kind, Is.EqualTo(PolyCanvas.OpKind.ColoredPolygon));
+            AssertOpPoints(ci, 0, new[] { new Vector2(0f, 14f), new Vector2(14f, 0f), new Vector2(400f, 0f), new Vector2(400f, 56f), new Vector2(0f, 56f) }, "the card with the house cut");
+            AssertColor(ci.Ops[0].Color, UiKit.CARD, "the card");
+            var water = ci.Ops[1];
+            Assert.That(water.Kind, Is.EqualTo(PolyCanvas.OpKind.ColoredPolygon));
+            AssertColor(water.Color, UiKit.PAGE_TOP, "the body's ink");
+            var pts = ci.Points.GetRange(water.Start, water.Count);
+            Assert.That(pts[pts.Count - 2], Is.EqualTo(new Vector2(400f, 56f)));
+            Assert.That(pts[pts.Count - 1], Is.EqualTo(new Vector2(0f, 56f)));
+            foreach (var p in pts) Assert.That(p.y, Is.InRange(44f, 56.001f), "only at the foot: the title stands clear of it");
+            AssertWave(ci, 2, new Rect(0f, 44f, 400f, 12f), false, UiKit.ACCENT_LINE, "the line on the water");
+            Assert.That(ci.Ops[2].Count, Is.EqualTo(water.Count - 2), "the water's own edge");
             ci.Clear();
             UiKit.DrawPopupClose(ci, new Vector2(60f, 56f));
-            int n = ci.Ops.Count;
-            Assert.That(n, Is.EqualTo(9 + 3), "nine faint stripes (no ground), the yellow edge, the X");
-            for (int i = 0; i < 9; i++) AssertColor(ci.Ops[i].Color, new Color(1f, 1f, 1f, 0.045f), "faint stripe " + i);
-            Assert.That(ci.Ops[9].Kind, Is.EqualTo(PolyCanvas.OpKind.Rect), "the yellow edge");
-            AssertOpPoints(ci, 9, new[] { new Vector2(57f, 0f), new Vector2(60f, 0f), new Vector2(60f, 56f), new Vector2(57f, 56f) }, "the edge");
-            AssertOpPoints(ci, 10, new[] { new Vector2(17.3f, 16.8f), new Vector2(39.7f, 39.2f) }, "the X");
-            AssertOpPoints(ci, 11, new[] { new Vector2(17.3f, 39.2f), new Vector2(39.7f, 16.8f) }, "the X");
-            Assert.That(ci.Ops[10].Width, Is.EqualTo(3f));
-            ci.Clear();
-            UiKit.DrawBodyCorner(ci, new Vector2(300f, 200f));
-            AssertOpPoints(ci, 0, new[] { new Vector2(300f, 182f), new Vector2(300f, 200f), new Vector2(282f, 200f) }, "the body's corner mark");
-            AssertColor(ci.Ops[0].Color, UiKit.ACCENT, "the body's corner mark");
+            Assert.That(ci.Ops.Count, Is.EqualTo(2), "the X alone");
+            AssertOpPoints(ci, 0, new[] { new Vector2(18.8f, 16.8f), new Vector2(41.2f, 39.2f) }, "the X");
+            AssertOpPoints(ci, 1, new[] { new Vector2(18.8f, 39.2f), new Vector2(41.2f, 16.8f) }, "the X");
+            Assert.That(ci.Ops[0].Width, Is.EqualTo(3f));
         }
     }
 }

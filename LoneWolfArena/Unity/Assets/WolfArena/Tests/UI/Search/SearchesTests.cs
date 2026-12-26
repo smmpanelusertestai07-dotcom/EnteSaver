@@ -110,7 +110,7 @@ namespace WolfArena.UI.Tests
             game.Settings["challenges_from"] = GameState.CHALLENGES_NOBODY;
             var q = new QuickSearch(desk.NewSearch());
             Assert.That(q.Start(game), Is.EqualTo(QuickSearch.NOBODY_TEXT));
-            Assert.That(QuickSearch.NOBODY_TEXT, Is.EqualTo("DUEL CHALLENGES FROM IS NOBODY (SETTINGS, ONLINE): NOBODY CAN BE MATCHED WITH YOU."));
+            Assert.That(QuickSearch.NOBODY_TEXT, Is.EqualTo("Duels are off. Turn them on in Settings, Online."));
             Assert.That(q.Searching, Is.False);
             Assert.That(desk.Asks, Is.Empty);
         }
@@ -270,7 +270,7 @@ namespace WolfArena.UI.Tests
             Assert.That(BotFill.Word(2), Is.EqualTo("DUO"));
             Assert.That(BotFill.Word(4), Is.EqualTo("SQUAD"));
             Assert.That(BotFill.NobodyText(4), Is.EqualTo(
-                "DUEL CHALLENGES FROM IS NOBODY (SETTINGS, ONLINE): NOBODY CAN BE MATCHED WITH YOU. TRAINING GROUND PLAYS SQUAD AGAINST BOTS."));
+                "Duels are off. Turn them on in Settings, Online. TRAINING GROUND has SQUAD against bots."));
             Assert.That(Searches.ClockText(0.0), Is.EqualTo("0:00"));
             Assert.That(Searches.ClockText(65.9), Is.EqualTo("1:05"));
             Assert.That(Searches.ClockText(-3.0), Is.EqualTo("0:00"));
@@ -329,7 +329,7 @@ namespace WolfArena.UI.Tests
         [Test]
         public void WithoutASeatTheSceneSearchesTheLastMatchsMode()
         {
-            // (TeamArenaNet with no seat handed, PLAY AGAIN: the team match of the last online match; a 1 vs 1 never DUO)
+            // (TeamArenaNet with no seat handed: the team match of the last online match; a 1 vs 1 never DUO)
             GDict solo = Searches.SeatMatch(new MatchSeat { Mode = (int)MatchMode.Solo });
             Assert.That(Searches.ModeFor(solo), Is.EqualTo((int)MatchMode.Solo), "the 1 vs 1 seat's {size 1}");
             Assert.That(OnlineMatch.ModeFor(solo), Is.EqualTo((int)MatchMode.Duo), "(teams only: why not that one)");
@@ -369,6 +369,45 @@ namespace WolfArena.UI.Tests
                 Assert.That(e.Get("team"), Is.EqualTo(i < 2 ? 0L : 1L));
             }
             Assert.That(GameScenes.ArenaScene(tm), Is.EqualTo(SceneNames.TeamArena));
+        }
+
+        // ------------------------------------------------------------------------------------- new to people
+
+        static GDict Played(string mode, string result)
+        {
+            var r = new GDict { ["mode_id"] = mode, ["won"] = result == "won", ["left"] = result == "left", ["enemy"] = "RAVEN" };
+            return r;
+        }
+
+        [Test]
+        public void APlayerIsNewToPeopleUntilAMatchAgainstThemIsFinished()
+        {
+            GameState game = SearchGame.Make();
+            Assert.That(Searches.NeverMetPeople(game), Is.True, "a new install");
+            Assert.That(Searches.NeverMetPeople(null), Is.False);
+            for (int i = 0; i < 3; i++)
+            {
+                game.CountMatch("training");
+                game.RecordMatch(Played("training", "won"));
+            }
+            Assert.That(Searches.NeverMetPeople(game), Is.True, "matches against bots are none against people");
+            game.CountMatch("lonewolf");
+            game.RecordMatch(Played("lonewolf", "left"));
+            Assert.That(Searches.NeverMetPeople(game), Is.True, "a match left before its end is not a finished one");
+            game.CountMatch("lonewolf");
+            game.RecordMatch(Played("lonewolf", "lost"));
+            Assert.That(Searches.NeverMetPeople(game), Is.False, "a lost match is a finished one");
+        }
+
+        [TestCase("lonewolf")]
+        [TestCase("duo")]
+        [TestCase("squad")]
+        public void EveryModeAgainstPeopleCounts(string mode)
+        {
+            GameState game = SearchGame.Make();
+            game.CountMatch(mode);
+            game.RecordMatch(Played(mode, "won"));
+            Assert.That(Searches.NeverMetPeople(game), Is.False);
         }
     }
 }

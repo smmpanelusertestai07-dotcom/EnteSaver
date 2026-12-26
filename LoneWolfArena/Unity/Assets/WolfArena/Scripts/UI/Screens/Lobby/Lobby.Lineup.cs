@@ -43,6 +43,14 @@ namespace WolfArena.UI
         bool PlatePoints(string id, float r, IPanel panel, out Vector2 lifted, out Vector2 feet, out Vector2 rim);
     }
 
+    /// <summary>Not in Godot: a stage with two empty places behind a hero who stands alone (App's LobbyStage.Places.cs); the lobby
+    /// lays a button over each.</summary>
+    public interface IPlacesStage
+    {
+        /// <summary>Where place `i` (0 left, 1 right) is on `panel`; false while it does not stand.</summary>
+        bool PlaceBox(int i, IPanel panel, out Rect box);
+    }
+
     public sealed partial class Lobby
     {
         /// <summary>The 3D stage the line-up drives (App's LobbyEntry sets it before Ready; null: the 2D lobby alone, no
@@ -167,6 +175,7 @@ namespace WolfArena.UI
                 {
                     // _add_member's plate, under the hero's own (_main_ui.move_child(p2, _hero_plate.get_index()))
                     plate = LobbyPlate.Make(false);
+                    plate.Rung += RingFor;
                     int at = HeroPlate != null && HeroPlate.parent == MainUi ? MainUi.IndexOf(HeroPlate) : MainUi.childCount;
                     MainUi.Insert(at, plate);
                     memberPlates[id] = plate;
@@ -175,9 +184,11 @@ namespace WolfArena.UI
                 plate.MemberId = id;
                 plate.Ring = LineupColor(LineupRules.MEMBER_COLORS[slot]);
                 plate.PlatformR = LineupRules.PLATFORM_R_MEMBER;
+                plate.Away = GV.Truthy(m.Get("away", false));         // (in another app now: gap_away.txt)
                 plate.ShowMember(GV.Str(m.Get("name", "PLAYER")), groupLink != null ? SocialTeam.MemberLevel(m, game, groupLink) : 0,
                     GV.Truthy(m.Get("leader", false)), false);
             }
+            MarkReady(list);
             SyncLineup(true);
             RefreshHeroPlate();
             // the camera frames the row while members stand in it (back on the hero alone when alone again)
@@ -192,8 +203,11 @@ namespace WolfArena.UI
         /// </summary>
         void SyncLineup(bool force)
         {
+            bool was = lineupOn;
             lineupOn = Lineup != null && Lineup.MemberCount > 0 && !Wardrobe.IsOpenOn(this);
             Lineup?.SyncLineup(lineupOn, force);
+            if (lineupOn != was)
+                PlaceTopTabs();             // (the search tab stands beside the man)
         }
 
         /// <summary>
@@ -233,6 +247,8 @@ namespace WolfArena.UI
             Lineup?.StepLineup(delta, !Wardrobe.IsOpenOn(this));
             SyncLineup(false);
             PlacePlates(delta);
+            LayThePlaces();
+            LayTheEmotes(delta);
             plateT -= delta;
             if (plateT <= 0.0)
             {
@@ -241,10 +257,60 @@ namespace WolfArena.UI
             }
         }
 
+        /// <summary>The buttons over the stage's empty places ("EmptyPlace_0" left, "EmptyPlace_1" right), under everything else of
+        /// the lobby; null without such a stage.</summary>
+        public UiButton[] EmptyPlaces { get; private set; }
+
+        readonly Rect[] placesAt = new Rect[2];
+
+        /// <summary>Not in Godot: each empty place's button where the place is on the screen now; a tap does what ADD does, and as
+        /// ADD it is away while the TEAM box is open. Allocates nothing but the buttons, once.</summary>
+        void LayThePlaces()
+        {
+            if (!(Lineup is IPlacesStage stage) || MainUi == null || panel == null)
+                return;
+            if (EmptyPlaces == null)
+            {
+                EmptyPlaces = new UiButton[placesAt.Length];
+                for (int i = 0; i < EmptyPlaces.Length; i++)
+                {
+                    EmptyPlaces[i] = DrawnButton("EmptyPlace_" + i, DrawEmptyPlace);
+                    EmptyPlaces[i].Pressed += OnAdd;
+                    MainUi.Insert(i, EmptyPlaces[i]);
+                }
+            }
+            Rect ui = MainUi.worldBound;
+            for (int i = 0; i < EmptyPlaces.Length; i++)
+            {
+                UiButton b = EmptyPlaces[i];
+                bool on = stage.PlaceBox(i, panel, out Rect box) && !float.IsNaN(ui.x) && AddButton != null && UiLayout.IsVisible(AddButton);
+                if (UiLayout.IsVisible(b) != on)
+                    UiLayout.SetVisible(b, on);
+                if (!on)
+                    continue;
+                box.position -= ui.position;
+                if (Mathf.Abs(box.x - placesAt[i].x) + Mathf.Abs(box.y - placesAt[i].y) + Mathf.Abs(box.width - placesAt[i].width) < 0.5f)
+                    continue;
+                placesAt[i] = box;
+                b.style.position = Position.Absolute;
+                b.style.left = box.x;
+                b.style.top = box.y;
+                b.style.width = box.width;
+                b.style.height = box.height;
+            }
+        }
+
+        // the place itself is the stage's: under a finger it lights up
+        static void DrawEmptyPlace(ICanvas2D ci, UiButton b)
+        {
+            if (b.IsPressed())
+                ci.DrawCircle(new Vector2(ci.Size.x * 0.5f, ci.Size.y * 0.3f), ci.Size.x * 0.24f, new Color(UiKit.ACCENT.r, UiKit.ACCENT.g, UiKit.ACCENT.b, 0.3f));
+        }
+
         /// <summary>
         /// _place_plates: "The name plates' places this frame: each under its character's feet (LobbyPlate.place; in the
         /// line-up on its platform's front rim), then, nearest the camera first (lowest on screen), a plate that would
-        /// overlap one already placed or the mode card moves up just clear of it. In the line-up the voice pill stands
+        /// overlap one already placed or the foot's joined bar (FootBar) moves up just clear of it. In the line-up the voice pill stands
         /// beside the hero's plate (pill_place), not under it, with TALK beside it under PUSH TO TALK: a member's plate
         /// keeps clear of the two as well." Alone the pill (where it stands) is kept clear of too, and pill_place is the
         /// spot over the chat strip. `delta`: the frame (a member's speaking indicator).
@@ -281,8 +347,8 @@ namespace WolfArena.UI
                 platesShown[j + 1] = x;
             }
             int t = 0;
-            if (ModeCard != null && VisibleInTree(ModeCard))
-                platesTaken[t++] = ToGRect(ModeCard.worldBound).Grow(4f);
+            if (FootBar != null && VisibleInTree(FootBar))
+                platesTaken[t++] = ToGRect(FootBar.worldBound).Grow(4f);
             VoiceButtons pill = SocialHooks.Current?.Voice;
             bool pillOn = pill != null && pill.panel == p && UiLayout.IsVisible(pill);
             if (pillOn && !lineupOn)

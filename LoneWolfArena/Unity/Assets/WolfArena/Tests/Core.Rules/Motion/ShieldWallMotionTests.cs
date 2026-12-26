@@ -21,6 +21,15 @@ namespace WolfArena.Core.Rules.Tests
     [Category("Golden")]
     public sealed class ShieldWallMotionTests
     {
+        // (recorded at the speeds of that day: these runs are played at them; the game's own: FighterSpeedsTests)
+        IDisposable speeds;
+
+        [OneTimeSetUp]
+        public void AtTheSpeedsOfTheRecording() => speeds = FighterMotion.Speeds(4.6, 5.5, 1.6, 0.7, 0.7);
+
+        [OneTimeTearDown]
+        public void BackToTheGamesSpeeds() => speeds.Dispose();
+
         const string File = "shield_wall.json";
 
         static GDict golden;

@@ -1,13 +1,16 @@
 // room-pages lane, tests only: Assets/WolfArena/Tests/UI/RoomListCloudTests.cs (EditMode, WolfArena.UI.Tests).
 // The CUSTOM ROOM list over the REAL link: phones on the relay in memory (RoomPhones), each with its own Cloud. The one list
 // of rooms (NetRooms) hears the cards the hosts say, as in the game: a room another phone opened is on the list, its row
-// stays while its players come, a tap on it joins it, and it goes when the host closes the room.
+// stays while its players come, a tap on it joins it, and it goes when the host closes the room. A PAID CUSTOM room's JOIN
+// (RoomsFlow.JoinPaid) finds its host on the same list.
+using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Net.Protocol;
 using WolfArena.Net.Protocol.Tests.Social;
+using WolfArena.Server;
 
 namespace WolfArena.UI.Tests
 {
@@ -126,6 +129,46 @@ namespace WolfArena.UI.Tests
             Assert.That(b.Find<VisualElement>("RoomPlayers"), Is.Not.Null, "the room's page");
             Assert.That(RoomPhones.PlaceOf(b.Rooms, "LEADA"), Is.EqualTo((0, 0)));
             Assert.That(RoomPhones.PlaceOf(b.Rooms, "JOINB"), Is.EqualTo((1, 0)));
+        }
+
+        /// A paid room's JOIN needs its host's room card, and the real list has it: tapped in the moment the room opens it looks for it,
+        /// asks the ENTRY FEE when it comes, and the fee paid, this phone sits in the room. Once the host closed the room his card is gone
+        /// too: no fee is asked, the page waits for him, and once he opened it again it goes on by itself.
+        [Test]
+        public void APaidRoomsJoinFindsItsHostOnTheListUntilHeClosesTheRoom()
+        {
+            Action pay = null;
+            RoomsScreen s = room.Page(room.B, new RoomsEnv { ConfirmFee = (pc, ok, cancel) => pay = ok });
+            s.Open("rooms");
+            string code = room.A.C.OpenRoom("", new GDict(), "", 1, true);
+            var card = new GDict                    // (the server's card of the room: its host is the account the relay knows him by)
+            {
+                ["tid"] = "t1", ["code"] = code, ["host"] = room.A.Id, ["fee"] = 20L, ["size"] = 1L, ["paid"] = 1L, ["total"] = 2L,
+                ["name"] = "PAID ROOM", ["pw"] = false, ["rules"] = "",
+            };
+            s.Flow.JoinPaid(card);
+            Assert.That(s.NoteText, Is.EqualTo(RoomTexts.LookingAt(code)), "his card is on its way");
+            Assert.That(pay, Is.Null);
+            Cards(1.0);
+            Assert.That(pay, Is.Not.Null, "it came: the ENTRY FEE");
+            pay();
+            Assert.That(room.Server.Calls, Does.Contain("pay:t1"));
+            room.Until(() => room.B.C.JoinState == "in" && room.B.C.InRoom() && RoomPhones.Count(room.A.C) == 2, "B in the paid room");
+
+            room.B.C.LeaveJoin();
+            room.A.C.CloseRoom();
+            Cards(1.0);
+            pay = null;
+            s.Open("rooms");
+            s.Flow.JoinPaid(card);
+            Cards(1.0);
+            Cards(1.0);
+            Assert.That(s.Q("HostWait"), Is.Not.Null, "the popup that waits for him");
+            Assert.That(pay, Is.Null, "no fee for a room that is gone");
+            Assert.That(room.A.C.OpenRoom("", new GDict(), code, 1, true), Is.EqualTo(code));
+            Cards(2.0);
+            Assert.That(s.Q("HostWait"), Is.Null);
+            Assert.That(pay, Is.Not.Null, "he is back: the ENTRY FEE");
         }
     }
 }

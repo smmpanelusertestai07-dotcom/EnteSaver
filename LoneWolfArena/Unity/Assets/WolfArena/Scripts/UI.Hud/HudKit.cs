@@ -141,7 +141,7 @@ namespace WolfArena.UI.Hud
         /// MAGAZINE (the bare gun's rounds, then the kit's).
         public static string MagazineText(string id) => Weapons.MagazineText(id);
 
-        /// Weapons.attach_effect(attachment, id): an attachment's one-line effect on gun `id` ("LESS RECOIL", "5 -> 7
+        /// Weapons.attach_effect(attachment, id): an attachment's one-line effect on gun `id` ("STEADIER LONG BURSTS", "5 -> 7
         /// ROUNDS"); "" for one it does not know.
         public static string AttachEffect(string attachment, string id) => Weapons.AttachEffect(attachment, id);
     }

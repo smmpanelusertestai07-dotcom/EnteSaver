@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Reflection;
 using System.Security.Cryptography;
 using NUnit.Framework;
 using UnityEditor;
@@ -33,8 +34,8 @@ namespace WolfArena.UI.Tests
             // GLYPHS
             "v_fire", "v_scope", "stance_jump", "stance_crouch", "stance_prone", "stance_sprint", "v_medkit", "v_wall",
             "item_grenade", "v_settings", "v_eye", "v_mag", "v_fist", "v_change_gun",
-            // GLYPH_FALLBACK
-            "v_prone", "v_sprint", "v_chevron",
+            // GLYPH_FALLBACK (but PRONE's and RUN's: their own signs are always there, and every match kept the spare ones in its memory)
+            "v_chevron",
             // EXTRA_ICONS (v_fist and v_mag are above; OUT_ICONS' v_zone, v_skull and item_grenade too)
             "v_headshot", "v_helmet", "v_vest", "v_zone", "badge_elim", "v_tick", "v_scope_on", "v_skull", "v_splat",
             // Weapons.icons(), in weapons.gd's order
@@ -56,7 +57,8 @@ namespace WolfArena.UI.Tests
         public void Load()
         {
             fonts = new UiFonts();
-            calls = (Dictionary<string, object>)CanvasGolden.Load("Hud", "hud_draw_calls.json");
+            // (with the colours that are ours in both what a helper is given and what it draws: OurLook.Hud)
+            calls = OurLook.OfHud((Dictionary<string, object>)CanvasGolden.Load("Hud", "hud_draw_calls.json"));
             helpers = (Dictionary<string, object>)CanvasGolden.Load("Hud", "hud_draw_helpers.json");
         }
 
@@ -143,6 +145,9 @@ namespace WolfArena.UI.Tests
 
         static string GoldenTexture(object v) => v == null ? null : (string)((Dictionary<string, object>)v)["texture"];
 
+        /// The first game's own button disc: a golden case that names no fill was drawn with it, and ours is darker (OurLook.Hud).
+        static readonly Color HisDisc = OurLook.Hud["BTN_BG"].his;
+
         /// One golden case on `ci`: the helper given exactly the arguments Godot's case gave it (the rest are the
         /// port's defaults, which must be Godot's); what it returned (null for none).
         static object Run(ICanvas2D ci, string fn, List<object> a)
@@ -154,26 +159,26 @@ namespace WolfArena.UI.Tests
                 case "ring/6": HudDraw.Ring(ci, V(a[0]), D(a[1]), C(a[2]), D(a[3]), D(a[4]), D(a[5])); return null;
                 case "disk/3": HudDraw.Disk(ci, V(a[0]), D(a[1]), C(a[2])); return null;
                 case "two_tone/3": HudDraw.TwoTone(ci, V(a[0]), D(a[1]), C(a[2])); return null;
-                case "button/4": HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3])); return null;
-                case "button/5": HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4])); return null;
-                case "button/6": HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4]), B(a[5])); return null;
-                case "button/7": HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4]), B(a[5]), B(a[6])); return null;
-                case "button/8": HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4]), B(a[5]), B(a[6]), D(a[7])); return null;
+                case "button/4": HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), fill: HisDisc); return null;
+                case "button/5": HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4]), fill: HisDisc); return null;
+                case "button/6": HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4]), B(a[5]), fill: HisDisc); return null;
+                case "button/7": HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4]), B(a[5]), B(a[6]), fill: HisDisc); return null;
+                case "button/8": HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4]), B(a[5]), B(a[6]), D(a[7]), fill: HisDisc); return null;
                 case "button/9":
-                    HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4]), B(a[5]), B(a[6]), D(a[7]), V(a[8]));
+                    HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4]), B(a[5]), B(a[6]), D(a[7]), V(a[8]), HisDisc);
                     return null;
                 case "button/10":
                     HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4]), B(a[5]), B(a[6]), D(a[7]), V(a[8]), C(a[9]));
                     return null;
-                case "small_disc/3": HudDraw.SmallDisc(ci, V(a[0]), D(a[1]), D(a[2])); return null;
-                case "small_disc/4": HudDraw.SmallDisc(ci, V(a[0]), D(a[1]), D(a[2]), B(a[3])); return null;
+                case "small_disc/3":
+                case "small_disc/4": HudDraw.SmallDisc(ci, V(a[0]), D(a[1]), D(a[2])); return null;
                 case "glyph_button/4": HudDraw.GlyphButton(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3])); return null;
                 case "glyph_button/5": HudDraw.GlyphButton(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4])); return null;
                 case "glyph_button/6": HudDraw.GlyphButton(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4]), D(a[5])); return null;
                 case "glyph_button/7": HudDraw.GlyphButton(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4]), D(a[5]), B(a[6])); return null;
-                case "item_arc/3": HudDraw.ItemArc(ci, V(a[0]), D(a[1]), D(a[2])); return null;
-                case "item_arc/4": HudDraw.ItemArc(ci, V(a[0]), D(a[1]), D(a[2]), B(a[3])); return null;
-                case "item_arc/5": HudDraw.ItemArc(ci, V(a[0]), D(a[1]), D(a[2]), B(a[3]), B(a[4])); return null;
+                case "item_arc/3":
+                case "item_arc/4":
+                case "item_arc/5": HudDraw.ItemArc(ci, V(a[0]), D(a[1]), D(a[2])); return null;      // (one look, whatever the item does)
                 case "fire_frame/3": HudDraw.FireFrame(ci, V(a[0]), D(a[1]), D(a[2])); return null;
                 case "fire_frame/4": HudDraw.FireFrame(ci, V(a[0]), D(a[1]), D(a[2]), D(a[3])); return null;
                 case "slot_rect/3": HudDraw.SlotRect(ci, R(a[0]), D(a[1]), C(a[2])); return null;
@@ -200,6 +205,87 @@ namespace WolfArena.UI.Tests
                 case "text_parts/7": return HudDraw.TextParts(ci, Parts(a[0]), V(a[1]), I(a[2]), I(a[3]), I(a[4]), S(a[5]), D(a[6]));
             }
             throw new ArgumentException("no case of HudDraw for " + fn + " with " + N(a.Count) + " arguments");
+        }
+
+        static List<object> Paint(Color c, double alpha) => new List<object> { (double)c.r, (double)c.g, (double)c.b, alpha };
+
+        /// What FIRE's frame is of Godot's calls (Tools/ported_from/look.txt, THE MATCH SCREEN): the band as dark as his in linear light;
+        /// the ring finer, and thicker in the lower right and the upper left quarter; the ticks as long as his from the finer ring on.
+        static List<Dictionary<string, object>> OurFire(List<Dictionary<string, object>> godot)
+        {
+            var ours = new List<Dictionary<string, object>>();
+            double thin = 0.0;
+            List<object> ticks = null;
+            foreach (var c in godot)
+            {
+                var d = new Dictionary<string, object>(c);
+                ours.Add(d);
+                var col = (List<object>)c["color"];
+                if ((string)c["op"] == "draw_arc" && D(col[0]) < 0.5)
+                    d["color"] = Paint(Color.black, D(col[3]) * 0.43 / 0.16);
+                else if ((string)c["op"] == "draw_arc")
+                {
+                    double edge = D(c["radius"]) + D(c["width"]) * 0.5, thick = Math.Max(2.5, edge * 0.045);
+                    thin = Math.Max(1.5, edge * 0.02);
+                    d["width"] = thin;
+                    d["radius"] = edge - thin * 0.5;
+                    for (int k = 0; k < 2; k++)
+                        ours.Add(new Dictionary<string, object>(c)
+                        {
+                            ["width"] = thick, ["radius"] = edge - thick * 0.5, ["start_angle"] = Math.PI * k, ["end_angle"] = Math.PI * (k + 0.5),
+                            ["point_count"] = 24.0,
+                        });
+                    Vector2 at = V(c["center"]);
+                    ticks = new List<object>();
+                    for (int k = 0; k < 4; k++)
+                    {
+                        var dir = new Vector2((float)Math.Cos(Math.PI * k * 0.5), (float)Math.Sin(Math.PI * k * 0.5));
+                        foreach (double far in new[] { edge * 0.91, edge - thin * 0.5 })
+                        {
+                            Vector2 p = at + dir * (float)far;
+                            ticks.Add(new List<object> { (double)p.x, (double)p.y });
+                        }
+                    }
+                }
+                else if (ticks != null)
+                {
+                    d["points"] = ticks;
+                    d["width"] = thin * 1.15;
+                    ticks = null;
+                }
+            }
+            return ours;
+        }
+
+        static bool Pressed(string fn, List<object> a) => (fn == "button" || fn == "glyph_button") && a.Count > 4 && B(a[4]);
+
+        /// What a round button is of Godot's calls: one flat disc in place of his grey ones, the same dark hairline, and his glyph; pressed
+        /// it is as large as at rest (his is drawn at 0.92 of it) and yellow, on the same disc.
+        static List<Dictionary<string, object>> OurButton(List<Dictionary<string, object>> godot, string fn, List<object> a)
+        {
+            double opacity = D(a[fn == "small_disc" ? 2 : 3]);
+            Color fill = fn != "button" ? HudDraw.SMALL_BG : a.Count > 9 ? C(a[9]) : HisDisc;
+            var ours = new List<Dictionary<string, object>>();
+            foreach (var c in godot)
+            {
+                if ((string)c["op"] == "draw_circle")
+                {
+                    if (ours.Count == 0)
+                        ours.Add(new Dictionary<string, object>(c) { ["color"] = Paint(fill, fill.a * opacity) });
+                }
+                else if ((string)c["op"] == "draw_texture_rect" && Pressed(fn, a))
+                {
+                    Rect r = R(c["rect"]);
+                    Vector2 full = r.size / 0.92f, p = r.center - full * 0.5f;
+                    ours.Add(new Dictionary<string, object>(c)
+                    {
+                        ["rect"] = new List<object> { (double)p.x, (double)p.y, (double)full.x, (double)full.y }, ["modulate"] = Paint(HudDraw.ON_INK, opacity),
+                    });
+                }
+                else
+                    ours.Add(c);
+            }
+            return ours;
         }
 
         // ------------------------------------------------------------------------------------- next to Godot
@@ -234,6 +320,12 @@ namespace WolfArena.UI.Tests
                 }
                 run.Add(fn);
                 var want = CanvasGolden.Calls(c);
+                if (fn == "item_arc")
+                    continue;                      // (ours: AnItemHasAFaintRingAndABrightQuarter of HudButtonsTests)
+                if (fn == "fire_frame")
+                    want = OurFire(want);
+                else if (fn == "button" || fn == "small_disc" || fn == "glyph_button")
+                    want = OurButton(want, fn, args);
                 if (rec.Calls.Count != want.Count)
                     failures.Add(at + N(rec.Calls.Count) + " calls, Godot made " + N(want.Count) + ": " + string.Join("; ", rec.Calls));
                 else
@@ -392,7 +484,7 @@ namespace WolfArena.UI.Tests
             var ours = new Dictionary<string, object>(StringComparer.Ordinal)
             {
                 { "ICON_DIR", HudDraw.ICON_DIR }, { "BTN_BG", HudDraw.BTN_BG }, { "FIRE_BG", HudDraw.FIRE_BG },
-                { "BTN_BG_PRESSED", HudDraw.BTN_BG_PRESSED }, { "DISC_INNER", HudDraw.DISC_INNER }, { "DISC_BAND", HudDraw.DISC_BAND },
+                { "DISC_INNER", HudDraw.DISC_INNER }, { "DISC_BAND", HudDraw.DISC_BAND },
                 { "BTN_EDGE", HudDraw.BTN_EDGE }, { "BTN_RIM", HudDraw.BTN_RIM }, { "SMALL_BG", HudDraw.SMALL_BG },
                 { "INK", HudDraw.INK }, { "GLYPH", HudDraw.GLYPH }, { "GOLD", HudDraw.GOLD }, { "ON_INK", HudDraw.ON_INK },
                 { "YELLOW", HudDraw.YELLOW }, { "BLUE", HudDraw.BLUE }, { "ORANGE", HudDraw.ORANGE }, { "RED", HudDraw.RED },
@@ -402,11 +494,18 @@ namespace WolfArena.UI.Tests
                 { "SHADOW", HudDraw.SHADOW }, { "SLOT_BG", HudDraw.SLOT_BG }, { "LIGHT_FONT", HudDraw.LIGHT_FONT },
                 { "LIGHT_EMBOLDEN", HudDraw.LIGHT_EMBOLDEN }, { "FIRE_HALO", HudDraw.FIRE_HALO }, { "FIRE_BAND", HudDraw.FIRE_BAND },
             };
+            Assert.That(godot.Remove("BTN_BG_PRESSED"), Is.True, "the disc of a pressed button: ours stays as it is");
             Assert.That(ours.Keys, Is.EquivalentTo(godot.Keys), "hud_draw.gd's constants" + Regenerate);
+            Assert.That(OurLook.Hud.Keys, Is.SubsetOf(godot.Keys), "the ones that are ours");
             foreach (var kv in godot)
             {
                 switch (ours[kv.Key])
                 {
+                    case Color c when OurLook.Hud.TryGetValue(kv.Key, out var pair):
+                        Assert.That(C(kv.Value), Is.EqualTo(pair.his), kv.Key + ": Godot's");
+                        Assert.That(new[] { c.r, c.g, c.b, c.a }, Is.EqualTo(new[] { pair.ours.r, pair.ours.g, pair.ours.b, pair.ours.a }).Within(0.003f),
+                            kv.Key + ": ours");
+                        break;
                     case Color c:
                         var g = (List<object>)kv.Value;
                         Assert.That(new[] { c.r, c.g, c.b, c.a }, Is.EqualTo(new[] { (float)D(g[0]), (float)D(g[1]), (float)D(g[2]), (float)D(g[3]) }),
@@ -423,11 +522,169 @@ namespace WolfArena.UI.Tests
             Assert.That(HudDraw.LIGHT_FONT, Does.EndWith("/" + HudFonts.LIGHT_FILE + ".ttf"), "HudFonts loads LIGHT_FONT's file");
         }
 
+        // ----------------------------------------------------------------------------------------------- FIRE
+
+        /// The sign on it is a rifle round that points to the upper left, in three pieces, and a pale spark on each side of its foot
+        /// (ours: Tools/look/make_look.py, fire).
+        [Test]
+        public void TheFireSignIsARoundWithTwoPaleSparks()
+        {
+            var t = new Texture2D(2, 2);
+            try
+            {
+                Assert.That(t.LoadImage(File.ReadAllBytes(IconsFolder + "v_fire.png")), Is.True);
+                Assert.That((t.width, t.height), Is.EqualTo((192, 192)));
+                int pieces = 0;
+                float was = 0f;
+                for (int i = 0; i < 192; i++)                       // from its tip, the upper left corner, to its foot
+                {
+                    float a = t.GetPixel(i, 191 - i).a;
+                    if (a > 0.5f && was <= 0.5f)
+                        pieces++;
+                    was = a;
+                }
+                Assert.That(pieces, Is.EqualTo(3), "the bullet, its case and the case's rim");
+                int solid = 0, pale = 0, above = 0;
+                for (int y = 0; y < 192; y++)
+                    for (int x = 0; x < 192; x++)
+                    {
+                        Color p = t.GetPixel(x, 191 - y);
+                        Assert.That((p.r, p.g, p.b), Is.EqualTo((1f, 1f, 1f)), "white, tinted by the HUD");
+                        solid += p.a > 0.95f ? 1 : 0;
+                        bool spark = p.a > 0.53f && p.a < 0.57f;
+                        pale += spark ? 1 : 0;
+                        above += spark && x > y ? 1 : 0;
+                    }
+                Assert.That(solid, Is.InRange(5000, 8000));
+                Assert.That(pale, Is.InRange(500, 1600));
+                Assert.That(above, Is.InRange(pale * 0.5f, pale * 0.8f), "the larger one at its right");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(t);
+            }
+        }
+
+        // ----------------------------------------------------------------------------------------------- the marks
+
+        /// What is on, chosen or counts is yellow in a match, and reads on the grounds it stands on.
+        [Test]
+        public void TheMatchScreensMarksAreYellowAndRead()
+        {
+            foreach (Color c in new[] { HudDraw.ON_INK, HudDraw.YELLOW, HudDraw.GOLD })
+            {
+                Color.RGBToHSV(c, out float hue, out float sat, out float val);
+                Assert.That(hue * 360f, Is.EqualTo(46f).Within(3f), c.ToString());
+                Assert.That((sat > 0.45f, val > 0.99f), Is.EqualTo((true, true)), c.ToString());
+            }
+            foreach (Color picture in new[] { Color.white, Color.black })
+            {
+                Color panel = PaletteTests.Over(HudDraw.PANEL_BG, picture), card = PaletteTests.Over(HudDraw.CARD_BG, panel);
+                Color chosen = PaletteTests.Over(UiColor.WithAlpha(UiKit.ACCENT, 0.22f), card);
+                foreach (Color ground in new[] { panel, card, chosen })
+                {
+                    Assert.That(PaletteTests.Contrast(HudDraw.YELLOW, ground), Is.GreaterThanOrEqualTo(4.5), "a mark on " + ground);
+                    Assert.That(PaletteTests.Contrast(new Color(0.72f, 0.76f, 0.82f), ground), Is.GreaterThanOrEqualTo(4.5), "small words on " + ground);
+                }
+                Assert.That(PaletteTests.Contrast(HudDraw.RED, PaletteTests.Over(new Color(0f, 0f, 0f, 0.5f), panel)), Is.GreaterThanOrEqualTo(4.5),
+                    "the last seconds of a countdown");
+            }
+            var hall = new Color(0.45f, 0.45f, 0.45f);
+            foreach (Color disc in new[] { HudDraw.BTN_BG, HudDraw.SMALL_BG })
+                Assert.That(PaletteTests.Contrast(HudDraw.ON_INK, PaletteTests.Over(disc, hall)), Is.GreaterThanOrEqualTo(4.5), "a glyph that is on, on its disc");
+        }
+
+        static double Lin(double v) => v <= 0.04045 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
+
+        /// How bright `c` is on a ground of the brightness `under`, mixed in linear light as the match draws it.
+        static double LinearOver(Color c, double alpha, double under) =>
+            (0.2126 * Lin(c.r) + 0.7152 * Lin(c.g) + 0.0722 * Lin(c.b)) * alpha + under * (1.0 - alpha);
+
+        /// A round button's white glyph reads on its disc over the hall's palest floor, at the opacity the buttons have by
+        /// default, and the ground still shows through the disc.
+        [Test]
+        public void ARoundButtonReadsOnThePalestFloor()
+        {
+            double floor = LinearOver(new Color(155f / 255f, 146f / 255f, 131f / 255f), 1.0, 0.0);
+            double disc = LinearOver(HudDraw.BTN_BG, HudDraw.BTN_BG.a * 0.85, floor);
+            double glyph = LinearOver(HudDraw.GLYPH, HudDraw.GLYPH.a * 0.85, disc);
+            Assert.That((glyph + 0.05) / (disc + 0.05), Is.GreaterThanOrEqualTo(4.5), "white on the disc");
+            Assert.That(disc / floor, Is.InRange(0.35, 0.6), "what is under the button is still seen");
+        }
+
+        // ----------------------------------------------------------------------------------------------- the drop
+
+        static CanvasCall[] Drop(double level)
+        {
+            var ci = new RecordingCanvas();
+            HudDraw.Drop(ci, new Vector2(100f, 50f), 40.0, level, HudDraw.BLUE, Color.white, 2.0);
+            return ci.Calls.ToArray();
+        }
+
+        /// The water drop (ours: no Godot call draws it): its tip up in the middle, a round belly at its foot, convex, as wide as
+        /// DROP_W says; the water stands level from its foot up.
+        [Test]
+        public void ADropStandsOnItsBellyAndItsWaterStandsLevel()
+        {
+            CanvasCall[] full = Drop(1.0);
+            Assert.That(full.Length, Is.EqualTo(2), "the water and the edge");
+            Assert.That(full[0].Op, Is.EqualTo("draw_colored_polygon"));
+            Assert.That(full[1].Op, Is.EqualTo("draw_polyline"));
+            var line = (Vector2[])full[1]["points"];
+            Assert.That(line[0], Is.EqualTo(new Vector2(100f, 30f)), "the tip");
+            Assert.That(line[line.Length - 1], Is.EqualTo(line[0]), "closed");
+            Assert.That((bool)full[1]["antialiased"], Is.True, "a smooth edge");
+            float left = float.MaxValue, right = float.MinValue, foot = float.MinValue;
+            foreach (Vector2 p in line)
+            {
+                left = Math.Min(left, p.x);
+                right = Math.Max(right, p.x);
+                foot = Math.Max(foot, p.y);
+            }
+            Assert.That(foot, Is.EqualTo(70f).Within(0.01f));
+            Assert.That(right - left, Is.EqualTo(40.0 * HudDraw.DROP_W).Within(0.4));
+            Assert.That((left + right) * 0.5f, Is.EqualTo(100f).Within(0.01f), "even on both sides");
+            for (int i = 0; i + 2 < line.Length; i++)
+            {
+                Vector2 a = line[i + 1] - line[i], b = line[i + 2] - line[i + 1];
+                Assert.That(a.x * b.y - a.y * b.x, Is.GreaterThan(-1e-3f), "convex at point " + (i + 1));
+            }
+            Assert.That(Drop(0.0).Length, Is.EqualTo(1), "an empty one is its edge alone");
+            foreach (double level in new[] { 0.1, 0.35, 0.6, 0.8, 0.95 })
+            {
+                var water = (Vector2[])Drop(level)[0]["points"];
+                float top = float.MaxValue;
+                foreach (Vector2 p in water)
+                    top = Math.Min(top, p.y);
+                Assert.That(70f - top, Is.EqualTo(40.0 * level).Within(0.01), "water to " + level);
+                int atTop = 0;
+                foreach (Vector2 p in water)
+                    if (Math.Abs(p.y - top) < 1e-3f)
+                        atTop++;
+                Assert.That(atTop, Is.EqualTo(2), "a level surface at " + level);
+            }
+        }
+
         // ----------------------------------------------------------------------------------------------- art
 
-        /// Resources/Art/Hud holds the HUD's icons, each Godot's file byte for byte (hud_draw_helpers.json's SHA-256)
-        /// at Godot's size, imported as its Godot .import says (HudImport: lossless, mipmapped, sampled between
-        /// mipmaps, clamped, never shrunk) and loaded by HudDraw.Tex.
+        /// The icons that are ours (Tools/look/make_look.py, and the kill badge: Tools/look/make_pictures.py; what the body does:
+        /// Tools/look/make_stances.py).
+        static readonly string[] OurIcons = { "v_fire", "badge_elim", "v_zone", "stance_sprint", "stance_jump", "stance_crouch", "stance_prone" };
+
+        /// The pictures of the emotes on their wheel: only this game has them (tools/character/emotes_look.py), OWN_SIZE wide and high.
+        static readonly string[] EmoteIcons =
+        {
+            "emote_wave", "emote_come", "emote_clap", "emote_laugh", "emote_salute", "emote_dhol", "emote_rain", "emote_champion",
+            "emote_sixer", "emote_kick", "emote_thok", "emote_swag",
+        };
+        /// Our own glyph of a page, made as the emotes' pictures are (tools/guns/make_icon.py): the lobby's way to GUNS, GLYPH_SIZE
+        /// wide and high: it is drawn at a third of that.
+        static readonly string[] OwnGlyphs = { "v_guns" };
+        const float OWN_SIZE = 192f, GLYPH_SIZE = 96f;
+
+        /// Resources/Art/Hud holds the HUD's icons, each Godot's file byte for byte (hud_draw_helpers.json's SHA-256; but
+        /// OurIcons) at Godot's size, imported as its Godot .import says (HudImport: lossless, mipmapped, sampled between
+        /// mipmaps, clamped, never shrunk) and loaded by HudDraw.Tex. The EmoteIcons beside them are imported in the same way.
         [Test]
         public void TheIconsAreGodotsFilesImportedAsGodotImportsThem()
         {
@@ -436,13 +693,27 @@ namespace WolfArena.UI.Tests
             var copied = new List<string>();
             foreach (var path in Directory.GetFiles(IconsFolder, "*.png"))
                 copied.Add(Path.GetFileNameWithoutExtension(path));
-            Assert.That(copied, Is.EquivalentTo(HudIcons), "Resources/Art/Hud holds the HUD's icons and nothing else");
+            var all = new List<string>(HudIcons);
+            all.AddRange(EmoteIcons);
+            all.AddRange(OwnGlyphs);
+            Assert.That(copied, Is.EquivalentTo(all), "Resources/Art/Hud holds the HUD's icons, the emotes', our glyphs and nothing else");
+            var emotes = new List<string>();
+            for (int e = 0; e < WolfArena.Core.Rules.Character.Emotes.Count; e++)
+                emotes.Add("emote_" + WolfArena.Core.Rules.Character.Emotes.Id(e));
+            Assert.That(EmoteIcons, Is.EqualTo(emotes), "one picture for each emote");
             using var hash = SHA256.Create();
-            foreach (var name in HudIcons)
+            foreach (var name in all)
             {
                 string path = IconsFolder + name + ".png";
-                Assert.That(sha.ContainsKey(name), name + ": one of Godot's icons (assets/ui/icons)");
-                Assert.That(Hex(hash.ComputeHash(File.ReadAllBytes(path))), Is.EqualTo((string)sha[name]), path + ": Godot's file" + Regenerate);
+                bool own = Array.IndexOf(EmoteIcons, name) >= 0 || Array.IndexOf(OwnGlyphs, name) >= 0;
+                Assert.That(sha.ContainsKey(name), Is.EqualTo(!own), name + ": one of Godot's icons (assets/ui/icons), or an emote's");
+                string file = Hex(hash.ComputeHash(File.ReadAllBytes(path)));
+                if (own)
+                    Assert.That(sha.ContainsValue(file), Is.False, path + ": none of Godot's files under another name");
+                else if (Array.IndexOf(OurIcons, name) >= 0 || name == "v_wall")        // (the shield wall is sand bags here: make_look.py, part "bags")
+                    Assert.That(file, Is.Not.EqualTo((string)sha[name]), path + ": our own file");
+                else
+                    Assert.That(file, Is.EqualTo((string)sha[name]), path + ": Godot's file" + Regenerate);
                 var ti = AssetImporter.GetAtPath(path) as TextureImporter;
                 Assert.That(ti, Is.Not.Null, path + ": imported as a texture");
                 string at = path + ": ";
@@ -461,14 +732,18 @@ namespace WolfArena.UI.Tests
                 Assert.That(ti.alphaIsTransparency, Is.True, at + "process/fix_alpha_border=true");
                 Assert.That(ti.npotScale, Is.EqualTo(TextureImporterNPOTScale.None), at + "process/size_limit=0: its own size");
                 Assert.That(ti.isReadable, Is.False, at + "GPU only");
-                Assert.That(ti.GetPlatformTextureSettings("Android").overridden, Is.False, at + "the phone takes these settings");
-                Assert.That(ti.GetAutomaticFormat("Android"), Is.EqualTo(TextureImporterFormat.RGBA32), at + "lossless on the phone too");
+                bool packed = name.StartsWith("weapon_", StringComparison.Ordinal) || name == "badge_elim";   // (HudPacked: UiArtTests.TheGunsPicturesArePackedAndLookTheSame)
+                Assert.That(ti.GetPlatformTextureSettings("Android").overridden, Is.EqualTo(packed), at + "the phone takes these settings");
+                if (!packed)
+                    Assert.That(ti.GetAutomaticFormat("Android"), Is.EqualTo(TextureImporterFormat.RGBA32), at + "lossless on the phone too");
                 var t = Resources.Load<Texture2D>(HudDraw.ICON_RESOURCES + name);
                 Assert.That(t, Is.Not.Null, at + "loads by name");
-                var size = (List<object>)sizes[name];
-                Assert.That(new Vector2(t.width, t.height), Is.EqualTo(new Vector2((float)D(size[0]), (float)D(size[1]))), at + "Godot's size");
+                double side = Array.IndexOf(OwnGlyphs, name) >= 0 ? GLYPH_SIZE : OWN_SIZE;
+                var size = own ? new List<object> { side, side } : (List<object>)sizes[name];
+                Assert.That(new Vector2(t.width, t.height), Is.EqualTo(new Vector2((float)D(size[0]), (float)D(size[1]))), at + (own ? "the emotes' size" : "Godot's size"));
                 Assert.That(t.mipmapCount, Is.GreaterThan(1), at + "mipmapped");
-                Assert.That(t.format, Is.EqualTo(TextureFormat.RGBA32), at + "the PNG's own texels");
+                if (!packed)
+                    Assert.That(t.format, Is.EqualTo(TextureFormat.RGBA32), at + "the PNG's own texels");
                 Assert.That(HudDraw.Tex(name), Is.SameAs(t), at + "HudDraw.Tex");
             }
         }
@@ -534,9 +809,11 @@ namespace WolfArena.UI.Tests
             HudDraw.FireFrame(ci, c, 61.2, 0.9, 1.15);
             HudDraw.FireFrame(ci, c, 61.2, 0.9);
             HudDraw.Button(ci, new Vector2(900f, 500f), 40.0, medkit, 0.85, false, true);
-            HudDraw.ItemArc(ci, new Vector2(900f, 500f), 40.0, 0.85, true);
+            HudDraw.ItemArc(ci, new Vector2(900f, 500f), 40.0, 0.85);
             HudDraw.CountBadge(ci, new Vector2(900f, 500f), 40.0, 2, 0.85);
             HudDraw.CountBadge(ci, new Vector2(900f, 500f), 40.0, 0, 0.85);
+            HudDraw.Ground(ci, new Vector2(800f, 500f), 40.0, HudDraw.FIRE_BG, 0.85);
+            HudDraw.TwoDiscs(ci, new Vector2(800f, 500f), 40.0, 0.85);
             HudDraw.SmallDisc(ci, new Vector2(1200f, 60f), 20.0, 0.9);
             HudDraw.GlyphButton(ci, new Vector2(1200f, 60f), 20.0, gear, 0.9, false, 0.56, true);
             HudDraw.Ring(ci, c, 50.0, Color.white, 3.0, 0.25);
@@ -550,6 +827,10 @@ namespace WolfArena.UI.Tests
             HudDraw.Band(ci, new Rect(10f, 20f, 300f, 30f), Color.clear, HudDraw.SHADOW);
             HudDraw.Vband(ci, new Rect(10f, 60f, 300f, 30f), HudDraw.PANEL_BG, Color.clear);
             HudDraw.CloseButton(ci, new Vector2(1240f, 40f), 28.0);
+            HudDraw.CutPlate(ci, new Rect(480f, 8f, 320f, 43f), 10.0, HudDraw.PANEL_BG);
+            HudDraw.Drop(ci, new Vector2(560f, 28f), 21.0, 1.0, HudDraw.BLUE, HudDraw.BLUE, 1.5);
+            HudDraw.Drop(ci, new Vector2(540f, 28f), 21.0, 0.4, HudDraw.BLUE, Color.white, 1.5);
+            HudDraw.Drop(ci, new Vector2(520f, 28f), 21.0, 0.0, HudDraw.BLUE, Color.white, 1.5);
             HudDraw.Text(ci, HudDraw.TimeText(125.4), new Vector2(640f, 30f), 30, Color.white, 1, 0, "light");
             HudDraw.Text(ci, "999 ms", new Vector2(100.5f, 50.25f), 15, Color.white, 1, 2);
             HudDraw.Text(ci, "x2", new Vector2(640f, 300f), 24, HudDraw.YELLOW, 1, 2, "heavy", HudDraw.SHADOW);
@@ -569,7 +850,7 @@ namespace WolfArena.UI.Tests
             c.Rebuild();
             int commands = c.Geometry.Commands.Count, texts = c.Geometry.Texts.Count;
             Assert.That(c.Errors, Is.EqualTo(0));
-            Assert.That(texts, Is.EqualTo(2 * 2 + 1 + 2 + 2 + 2 + 3 * 2), "every text drawn, its outline first");
+            Assert.That(texts, Is.EqualTo(3 * 2 + 1 + 2 + 2 + 2 + 3 * 2), "every text drawn, its outline first");
             QuietFrame.AllocatesNothing(c.Rebuild, "a frame of the HUD");
             Assert.That(c.Geometry.Commands.Count, Is.EqualTo(commands));
             Assert.That(c.Geometry.Texts.Count, Is.EqualTo(texts));

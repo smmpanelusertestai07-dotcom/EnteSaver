@@ -22,28 +22,43 @@ namespace WolfArena.UI.Hud
         public const string WEAPONS_MAIN = "weapons:main";
         static readonly string[] WEAPON_SLOTS = { "weapons:0", "weapons:1", "weapons:2" };
         const int NoFinger = int.MinValue;     // _joy_touch -1: no finger on the stick (any int is a finger here)
-        const double PRESS_T = 0.16;           // _pressed[id]: a press's highlight
+        /// A press is seen at once (its sign turns yellow) and for this long at least, and as long as a finger stays on FIRE's left one
+        /// or on a button of the chat (Godot: 0.16 s).
+        internal const double PRESS_T = 0.1;
 
         int joyTouch = NoFinger;
         GVec2 joyCenter;
         GVec2 joyVec;                          // the finger from the base in ring radii (can exceed 1)
         double joyOutT;
         bool sprintLock;                       // run mode drag / mixed: pushed past the ring
+        bool keepRun;                          // ... and the thumb is where letting go keeps him running (RunStays)
+        GVec2 joyStart, joyFinger;             // where the stick's finger came down, and where it is
+        /// How near RUN's centre a lift counts as on it, how far above where the thumb came down it counts too, and how far a thumb
+        /// slides off a button before it turns the view (pixels of 960 a screen's height).
+        const double RUN_NEAR = 63.0, RUN_UP = 230.0, SLIDE = 18.0;
         bool autoSprint;                       // run mode tap / mixed: the sprint button
         bool sprintWanted;
         bool heldFireR, heldFireL;             // _held: the fire buttons held down
 
-        // _pressed: widget id -> seconds of press highlight (a few at a time)
-        string[] pressedIds = new string[8];
-        double[] pressedT = new double[8];
-        int pressedCount;
+        // _pressed: the presses that are still seen (a few at a time): the button, what is left of PRESS_T
+        struct SeenPress
+        {
+            public string Id;
+            public double T;
+        }
+
+        SeenPress[] presses = new SeenPress[8];
+        int pressCount;
 
         /// One frame's fingers (hud.gd's _input for each of them), in `space`: the frame's input phase calls it with the
         /// screen's, the tests with theirs.
         public void PollTouches(in CanvasSpace space)
         {
+            pxPerUnit = space.Scale;
             router?.Update(space);
         }
+
+        float pxPerUnit = 1f;                  // screen pixels per canvas unit, of the last PollTouches (OnDrag's look drags)
 
         bool inputOn = true;                   // set_process_input: off while HudNet's chat panel, bubble or MIC MODE is open
         bool repickRefused;                    // the arena said CHANGE GUN is not supported (Arena.Repick threw)
@@ -105,7 +120,8 @@ namespace WolfArena.UI.Hud
                 return;
             if (ScoreRectG().HasPoint(pos))
             {
-                ToggleScoreboard();
+                if (!SettingOn("scoreboard_hold", false) || !panels.BoardOpen)
+                    ToggleScoreboard();
                 claim.Id = "score";
                 return;
             }
@@ -136,8 +152,8 @@ namespace WolfArena.UI.Hud
             if (pos.DistanceTo(HudLayout.Center(gear, vs)) <= HudLayout.TouchRadius(gear, vs) * 1.15)
                 return "settings";
             string best = NearestButton(pos, vs, out _);
-            if (best.Length != 0)
-                return best;
+            if (best.Length != 0 || Lies)
+                return best;                  // (knocked down he has no gun's panel: a finger there turns the view)
             GDict panel = W("weapons");
             if (HudLayout.WeaponMain(panel, vs).Grow(4f).HasPoint(pos))
                 return WEAPONS_MAIN;
@@ -169,8 +185,16 @@ namespace WolfArena.UI.Hud
                     bestD = d;
                 }
             }
+            double call = CallDistance(pos, vs);
+            if (call <= 1.15 && call < bestD)
+            {
+                best = CALL;
+                bestD = call;
+            }
             return best;
         }
+
+        bool ItemInHand => !editorMode && player != null && player.ReadyItem != "" && !Down();
 
         /// How near `pos` is to the centre of the HUD button a tap there would press, in that button's touch radii
         /// (infinity: no button there, or the controls are hidden). The network layer asks before it takes a tap for
@@ -183,7 +207,11 @@ namespace WolfArena.UI.Hud
             return (float)d;
         }
 
-        internal bool ButtonVisible(string id)
+        /// Whether a button is there to be pressed now.
+        public bool ButtonVisible(string id) => ButtonThere(id) && !(Lies && AwayWhileDown(id));
+
+        // ... as the settings, the gun and the item in hand have it, whatever happens to the player
+        bool ButtonThere(string id)
         {
             if (editorMode)
                 return true;
@@ -195,6 +223,9 @@ namespace WolfArena.UI.Hud
             {
                 case "sprint":
                     return SettingInt("run_mode", 2) != 1;
+                case "scope":
+                    // (nothing to look through with the fists out or an item in hand: Player.ToggleAds refuses then)
+                    return player == null || (!ItemInHand && !HudKit.IsMelee(player.CurrentId));
                 case "fire_l":
                     // setting Left fire button: always, or only while aiming down a sight
                     return SettingInt("left_fire", 0) == 0 || (player != null && player.Ads);
@@ -231,11 +262,15 @@ namespace WolfArena.UI.Hud
         // hud.gd _press
         void Press(string id, ref TouchClaim claim)
         {
-            SetPressed(id);
+            if (Works(id))
+                ShowPress(id);
             claim.Kind = KIND_UI;
             claim.Id = id;
             switch (id)
             {
+                case CALL:
+                    PressCall();
+                    break;
                 case "fire_r":
                 case "fire_l":
                     claim.Kind = KIND_FIRE;
@@ -253,18 +288,22 @@ namespace WolfArena.UI.Hud
                 case "crouch":
                     CancelAutoSprint();
                     if (!player.ToggleCrouch())
-                        NoRoom();
+                        NoRoom(id);
                     break;
                 case "prone":
                     CancelAutoSprint();
                     if (!player.ToggleProne())
-                        NoRoom();
+                        NoRoom(id);
                     break;
                 case "sprint":
                     ToggleAutoSprint();
                     break;
                 case "medkit":
                     CancelAutoSprint();
+                    if (HealthIsFull())
+                        ShortWord(HEALTH_FULL, id);
+                    else if (KitStaysDry())
+                        ShortWord(NO_KIT_HERE, id);
                     player.UseMedkit();
                     break;
                 case "wall":
@@ -282,14 +321,16 @@ namespace WolfArena.UI.Hud
                         player.DoReload();
                     break;
                 case "swap":
-                    player.SelectWeapon(player.NextWeapon());     // gun -> sidearm -> fists -> gun
+                    player.SelectWeapon(player.NextWeapon());     // gun -> sidearm -> gun
                     break;
                 case "settings":
                     ReleaseAll();
                     PausePressed?.Invoke();
                     break;
                 case WEAPONS_MAIN:
-                    if (!HudKit.IsMelee(player.CurrentId))
+                    if (ItemInHand)
+                        player.PutAwayItem();                     // (a wall or a frag: back to the gun)
+                    else if (!HudKit.IsMelee(player.CurrentId))
                         player.DoReload();
                     else
                         player.SelectWeapon(HudKit.GUN);
@@ -315,13 +356,18 @@ namespace WolfArena.UI.Hud
             }
         }
 
-        // hud.gd _on_drag (the claim's Position is the finger's place already: FIRE's "pos")
+        // hud.gd _on_drag (the claim's Position is the finger's place already: FIRE's "pos"). `rel` comes in canvas units
+        // (the canvas is 720 high on every phone); the player's look takes screen pixels and holds them against
+        // Screen.height (IPlayerControls.AddLook), so the three look drags are turned into pixels here. In Godot both were
+        // canvas units. Handed over as they are, a drag turned the view by 720 / Screen.height of what it should: two
+        // thirds on a 1080 high phone, half on a 1440 high one, and the slow first stretch of a stroke lasted as much longer.
         void OnDrag(GVec2 pos, Vector2 rel, ref TouchClaim claim)
         {
             switch (claim.Kind)
             {
                 case KIND_JOY:
                     double jr = JoyRadius(Vs);
+                    joyFinger = pos;
                     joyVec = (pos - joyCenter) / (float)jr;
                     // Floating stick: the base follows a finger that runs far past the ring.
                     if (SettingOn("dynamic_joystick", false) && joyVec.Length() > 1.6)
@@ -330,17 +376,48 @@ namespace WolfArena.UI.Hud
                         joyVec = (pos - joyCenter) / (float)jr;
                     }
                     break;
+                case KIND_UI:
+                    // A thumb that slides off a button it has pressed turns the view, from here on, instead of sticking to it.
+                    if (SlidesToLook(claim.Id) && pos.DistanceTo(G(claim.Start)) > SLIDE * HudLayout.Unit(Vs) / 960.0 && !OtherFingerLooks())
+                    {
+                        claim.Kind = KIND_LOOK;
+                        player.LookBegin();
+                    }
+                    break;
                 case KIND_LOOK:
-                    player.AddLook(rel, false);
+                    player.AddLook(rel * pxPerUnit, false);
                     break;
                 case KIND_FREE:
-                    player.AddFreeLook(rel);
+                    player.AddFreeLook(rel * pxPerUnit);
                     break;
                 case KIND_FIRE:
                     if (claim.Id == "fire_r")
-                        player.AddLook(rel, true);
+                        player.AddLook(rel * pxPerUnit, true);
                     break;
             }
+        }
+
+        static bool SlidesToLook(string id) =>
+            id == "jump" || id == "crouch" || id == "prone" || id == "scope" || id == "reload" || id == "swap" || id == CALL;
+
+        /// A finger turns the view already: one that looks, or FIRE (it turns the view as it is dragged).
+        bool OtherFingerLooks()
+        {
+            for (int i = 0; i < router.ClaimCount; i++)
+            {
+                TouchClaim t = router.ClaimAt(i);
+                if (ReferenceEquals(t.Owner, this) && (t.Kind == KIND_LOOK || t.Kind == KIND_FIRE))
+                    return true;
+            }
+            return false;
+        }
+
+        /// The thumb that holds the sprint is on RUN's sign, or far above where it came down: let go here, he runs on by himself.
+        bool RunStays()
+        {
+            double px = HudLayout.Unit(Vs) / 960.0;
+            return joyStart.y - joyFinger.y >= RUN_UP * px
+                || (ButtonVisible("sprint") && joyFinger.DistanceTo(HudLayout.Center(W("sprint"), Vs)) <= RUN_NEAR * px);
         }
 
         /// A held FIRE button moves with the finger like a joystick knob: in the drag's direction, at most FIRE_TRAVEL x
@@ -371,9 +448,17 @@ namespace WolfArena.UI.Hud
                     joyVec = GVec2.ZERO;
                     joyOutT = 0.0;
                     sprintLock = false;
+                    if (keepRun && !canceled)
+                        autoSprint = true;       // (let go on the sign: he runs on, until one of autoSprint's own ends)
+                    keepRun = false;
                     break;
                 case KIND_FREE:
                     player.EndFreeLook();
+                    break;
+                case KIND_UI:
+                    // SCOREBOARD HOLD: it stands while the score is held
+                    if (t.Id == "score" && SettingOn("scoreboard_hold", false) && panels.BoardOpen)
+                        panels.CloseBoard();
                     break;
                 case KIND_LOOK:
                     player.LookEnd();
@@ -398,6 +483,9 @@ namespace WolfArena.UI.Hud
             }
         }
 
+        /// A finger at `pos` plays: one of the HUD's controls, or the stick's place.
+        public bool Plays(Vector2 pos) => WidgetAt(pos).Length != 0 || InJoyZone(G(pos), Vs);
+
         bool InJoyZone(GVec2 pos, GVec2 vs)
         {
             GDict w = W("joystick");
@@ -419,6 +507,8 @@ namespace WolfArena.UI.Hud
                 joyCenter = HudLayout.Center(W("joystick"), vs);
             joyVec = (pos - joyCenter) / (float)r;
             joyOutT = 0.0;
+            joyStart = joyFinger = pos;
+            keepRun = false;
             claim.Kind = KIND_JOY;
             claim.Id = "joystick";
             if (autoSprint && -joyVec.y < 0.3)
@@ -441,7 +531,7 @@ namespace WolfArena.UI.Hud
                 up = player.ToggleProne();
             if (!up)
             {
-                NoRoom();                       // (no head room to get up: no sprint)
+                NoRoom("sprint");               // (no head room to get up: no sprint)
                 return;
             }
             if (player.Ads)
@@ -449,12 +539,19 @@ namespace WolfArena.UI.Hud
             autoSprint = true;
         }
 
+        const string NO_ROOM = "NO ROOM", HEALTH_FULL = "HEALTH IS FULL", NO_KIT_HERE = "NO MED KIT IN THE WATER";
+
         /// hud.gd _no_room(): a stance button, or JUMP from prone or a crouch, the body has no room for (Fighter.set_stance:
-        /// a ceiling, a wall, a fighter in the way): a short word in the middle of the screen.
-        public void NoRoom()
-        {
-            ShowCenter("NO ROOM", 0.9f, new Color(1f, 0.82f, 0.22f), 48);
-        }
+        /// a ceiling, a wall, a fighter in the way), or a wall with no place for it: a short word. Not as Godot's it stands over the
+        /// button `id` and not in the middle of the screen, where the man is who is aimed at (HUD.Plates.cs).
+        public void NoRoom(string id) => ShortWord(NO_ROOM, id);
+
+        /// MEDKIT with nothing to heal: the kit stays in the bag (FighterBase.StartHeal, the match host's useMedkit), and the
+        /// word over the button says why nothing happens. Knocked down no button of the fight works: nothing is said.
+        bool HealthIsFull() => player.Alive && !Down() && player.Medkits > 0 && !player.Healing && player.Hp >= player.HpMax;
+
+        /// And in the water, where none is begun: the word says why.
+        bool KitStaysDry() => player.Alive && !Down() && player.Medkits > 0 && !player.Healing && player.InFlood;
 
         void CancelAutoSprint()
         {
@@ -493,18 +590,23 @@ namespace WolfArena.UI.Hud
         /// reset, FIRE let go without a shot (player.cancel_input).
         public void ReleaseAll()
         {
-            tipsTime = 0.0;
             router?.Release(this);
+            for (int i = pressCount - 1; i >= 0; i--)
+                if (Held(presses[i].Id))
+                    DropPress(i);               // (no finger holds it any more: at rest at once)
             heldFireR = false;
             heldFireL = false;
             joyTouch = NoFinger;
             joyVec = GVec2.ZERO;
             joyOutT = 0.0;
             sprintLock = false;
+            keepRun = false;
             autoSprint = false;
             if (player != null)
             {
                 player.CancelInput();
+                player.LookEnd();
+                player.EndFreeLook();
                 player.MoveDir = Vector2.zero;
                 if (sprintWanted)
                     player.SetSprint(false);
@@ -520,6 +622,7 @@ namespace WolfArena.UI.Hud
                 player.MoveDir = Vector2.zero;
                 autoSprint = false;
                 sprintLock = false;
+                keepRun = false;
                 ApplySprint(false);
                 return;
             }
@@ -546,6 +649,7 @@ namespace WolfArena.UI.Hud
                 sprintLock = false;
                 joyOutT = 0.0;
             }
+            keepRun = sprintLock && RunStays();
             if (autoSprint)
             {
                 if (player.Ads || player.Healing || player.Firing || player.Stance != HudPlayer.STAND)
@@ -574,6 +678,7 @@ namespace WolfArena.UI.Hud
         public Vector2 StickVec => V(joyVec);
         public bool SprintLocked => sprintLock;
         public bool AutoSprint => autoSprint;
+        public bool RunKept => keepRun;
 
         void SetHeld(string id, bool on)
         {
@@ -585,46 +690,54 @@ namespace WolfArena.UI.Hud
 
         bool Held(string id) => id == "fire_r" ? heldFireR : id == "fire_l" && heldFireL;
 
-        void SetPressed(string id)
+        /// A press of `id` is seen from now on (one that did something). The chat's and the voice's buttons and the emotes' ask for it too.
+        internal void ShowPress(string id)
         {
-            for (int i = 0; i < pressedCount; i++)
+            int i = PressAt(id);
+            if (i < 0)
             {
-                if (pressedIds[i] == id)
-                {
-                    pressedT[i] = PRESS_T;
-                    return;
-                }
+                if (pressCount == presses.Length)
+                    Array.Resize(ref presses, pressCount * 2);
+                i = pressCount++;
             }
-            if (pressedCount == pressedIds.Length)
-            {
-                Array.Resize(ref pressedIds, pressedCount * 2);
-                Array.Resize(ref pressedT, pressedCount * 2);
-            }
-            pressedIds[pressedCount] = id;
-            pressedT[pressedCount] = PRESS_T;
-            pressedCount++;
+            presses[i] = new SeenPress { Id = id, T = PRESS_T };
         }
 
-        bool IsPressed(string id)
+        int PressAt(string id)
         {
-            for (int i = 0; i < pressedCount; i++)
-                if (pressedIds[i] == id)
-                    return true;
-            return false;
+            for (int i = 0; i < pressCount; i++)
+                if (presses[i].Id == id)
+                    return i;
+            return -1;
+        }
+
+        /// Whether a press of `id` is seen now.
+        internal bool IsPressed(string id) => PressAt(id) >= 0;
+
+        /// A finger stays on the button (TALK is on meanwhile, and looks so).
+        bool FingerOn(string id)
+        {
+            if (id == HudEmotes.KIND)
+                return emotes != null && emotes.Down;
+            return Held(id) || (id != "talk" && netLayer != null && netLayer.Held(id));
         }
 
         void TickPressed(double real)
         {
-            for (int i = pressedCount - 1; i >= 0; i--)
+            for (int i = pressCount - 1; i >= 0; i--)
             {
-                pressedT[i] -= real;
-                if (pressedT[i] > 0.0)
-                    continue;
-                pressedCount--;
-                pressedIds[i] = pressedIds[pressedCount];
-                pressedT[i] = pressedT[pressedCount];
-                pressedIds[pressedCount] = null;
+                string id = presses[i].Id;
+                double left = presses[i].T - real;
+                presses[i].T = left;
+                if (left <= 0.0 && !FingerOn(id))
+                    DropPress(i);
             }
+        }
+
+        void DropPress(int i)
+        {
+            presses[i] = presses[--pressCount];
+            presses[pressCount] = default;
         }
     }
 }

@@ -30,6 +30,8 @@ namespace WolfArena.Core.Rules
     ///   gun_id  the gun of "fixed"                       zone  the safe zone closes (false: never)
     ///   aim     aim assist allowed (false: manual aim for everyone, whatever their setting)
     ///   name    the room's name (shown in the room's lobby)
+    ///   map     not Godot's: the number of the hall its host picked (Core.Rules.Map.Maps), only when it is another than the
+    ///           first; the last word of the rules' line of text, which an older build leaves out
     /// Older builds (1.8.0) read only rounds / ammo / walls / frags (Cloud.rules_from) and play a DUO / SQUAD room
     /// by today's rules whatever the room's: a SOLO room whose other rules are not the defaults (`NeedsNew()`), and
     /// a team room whose rules are not CLASSIC (`IsClassic(r, true)`), do not let such a phone in
@@ -54,6 +56,9 @@ namespace WolfArena.Core.Rules
         public static readonly ReadOnlyCollection<long> SPEED = Array.AsReadOnly(new[] { 100L, 50L, 75L, 125L, 150L });
         public static readonly ReadOnlyCollection<long> JUMP = Array.AsReadOnly(new[] { 100L, 150L, 200L });
         public static readonly ReadOnlyCollection<string> GUNS = Array.AsReadOnly(new[] { "pick", "fixed", "random" });
+        /// The one more way of `gun`, which the Godot game has not: GUN COUNTER, guns and armour bought before every round
+        /// (Core.Rules/Shop), in a room of four against four. An older build reads it as "pick".
+        public const string COUNTER = "counter";
         public const long TEXT_V = 1;                  // the first field of Text(): its layout
         public const long NAME_MAX = 24;
         /// The keys an older build does not know: any of them off its default needs this build.
@@ -69,6 +74,8 @@ namespace WolfArena.Core.Rules
         /// Text()'s fields after TEXT_V, and Parse()'s keys for them, in that order.
         static readonly string[] TextKeys = {
             "rounds", "ammo", "walls", "frags", "throw", "hp", "speed", "jump", "gun", "gun_id", "zone", "aim", "name" };
+        /// The hall's key in a room's rules (none: the first).
+        public const string MAP = Map.Maps.MATCH_KEY;
         /// Sanitize: the switches that are on only when true, and those that are on unless false.
         static readonly string[] Unlimited = { "ammo", "walls", "frags" };
         static readonly string[] OnUnlessOff = { "throw", "zone", "aim" };
@@ -132,9 +139,12 @@ namespace WolfArena.Core.Rules
             output["hp"] = Choice(d.Get("hp"), HP, 200);
             output["speed"] = Choice(d.Get("speed"), SPEED, 100);
             output["jump"] = Choice(d.Get("jump"), JUMP, 100);
-            output["gun"] = d.Get("gun") is string gun && GUNS.Contains(gun) ? gun : "pick";
+            output["gun"] = d.Get("gun") is string gun && (GUNS.Contains(gun) || gun == COUNTER) ? gun : "pick";
             output["gun_id"] = d.Get("gun_id") is string id && SaveTables.PICKABLE.Contains(id) ? id : SaveTables.DEFAULT_PICK;
             output["name"] = d.Get("name") is string name ? CleanName(name) : "";
+            object map = d.Get(MAP);
+            if (GV.IsNum(map) && GV.Int(map) > 1 && GV.Int(map) <= 255 && GV.Float(map) == (double)GV.Int(map))
+                output[MAP] = GV.Int(map);
             return output;
         }
 
@@ -176,6 +186,8 @@ namespace WolfArena.Core.Rules
             var fields = new List<object>(TextKeys.Length + 1) { TEXT_V };
             foreach (string k in TextKeys)
                 fields.Add(s[k]);
+            if (s.Has(MAP))
+                fields.Add(s[MAP]);
             return GodotJson.Stringify(fields);
         }
 
@@ -189,6 +201,8 @@ namespace WolfArena.Core.Rules
             var d = new GDict();
             for (int i = 0; i < TextKeys.Length; i++)
                 d[TextKeys[i]] = a[i + 1];
+            if (a.Count > TextKeys.Length + 1)
+                d[MAP] = a[TextKeys.Length + 1];
             return Sanitize(d);
         }
 
@@ -265,7 +279,7 @@ namespace WolfArena.Core.Rules
         }
 
         /// Whether a pick round gives a gun without the pick panel (ONE GUN or RANDOM).
-        public bool GunForced() => Custom && Read("gun", "gun_forced", "202", out object v) && GV.Str(v) != "pick";
+        public bool GunForced() => Custom && Read("gun", "gun_forced", "202", out object v) && GV.Str(v) != "pick" && GV.Str(v) != COUNTER;
 
         /// The gun the round's pick gives without the pick panel: "fixed" its gun, "random" one drawn from `draw`
         /// (the same on every phone), "" = the pick panel as today.
@@ -335,6 +349,9 @@ namespace WolfArena.Core.Rules
                 case "random":
                     gun = "RANDOM";
                     break;
+                case COUNTER:
+                    gun = "COUNTER";
+                    break;
             }
             bool thrown = GV.Truthy(s["throw"]);
             bool walls = GV.Truthy(s["walls"]), frags = GV.Truthy(s["frags"]), ammo = GV.Truthy(s["ammo"]);
@@ -353,7 +370,7 @@ namespace WolfArena.Core.Rules
                 new TableRow("frags", "FRAGS", thrown ? (frags ? "UNLIMITED" : "NORMAL") : "NONE",
                     frags != GV.Truthy(c["frags"]) || thrown != classicThrown),
                 new TableRow("ammo", "AMMO", ammo ? "UNLIMITED" : "NORMAL", ammo != GV.Truthy(c["ammo"])),
-                new TableRow("zone", "SAFE ZONE", zone ? "CLOSES" : "NEVER", zone != GV.Truthy(c["zone"])),
+                new TableRow("zone", "FLOOD", zone ? "COMES" : "NEVER", zone != GV.Truthy(c["zone"])),
                 new TableRow("aim", "AIM ASSIST", aim ? "ALLOWED" : "OFF", aim != GV.Truthy(c["aim"])),
             };
         }
@@ -407,6 +424,9 @@ namespace WolfArena.Core.Rules
                 case "random":
                     output.Add("RANDOM GUNS");
                     break;
+                case COUNTER:
+                    output.Add("GUN COUNTER");
+                    break;
             }
             if (!GV.Truthy(s["throw"]))
             {
@@ -422,7 +442,7 @@ namespace WolfArena.Core.Rules
             if (GV.Truthy(s["ammo"]))
                 output.Add("UNLIMITED AMMO");
             if (!GV.Truthy(s["zone"]))
-                output.Add("NO ZONE");
+                output.Add("NO FLOOD");
             if (!GV.Truthy(s["aim"]))
                 output.Add("NO AIM ASSIST");
             return output;

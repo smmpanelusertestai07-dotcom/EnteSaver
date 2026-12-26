@@ -252,7 +252,7 @@ namespace WolfArena.UI.Tests
             Func<bool> other = () => false;
             RoomsHooks.BackInLobby(api, other, BuildInfo.UnityVersionCode);
             Assert.That(api.LocalMatch, Is.SameAs(lanCheck), "a check set before is kept");
-            Assert.That(api.InstalledCode, Is.EqualTo(ServerApi.VERSION_CODE), "a test build stands for the release it was made from");
+            Assert.That(api.InstalledCode, Is.EqualTo(BuildInfo.HighestRelease().Code), "a test build stands for the newest release it knows");
         }
 
         /// <summary>The match server's paid match that ends with no results screen is still known when the lobby's notice asks for it: the

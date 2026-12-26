@@ -37,9 +37,47 @@ namespace WolfArena.UI
         /// Settings > ONLINE's "Paid challenge invites" row show only while the paid rooms do: CoinsPage.PaidCustomShown,
         /// which App/RoomsIntegration.cs sets to RoomsHooks.PaidShown of the game's server (its paid switch on and this
         /// build may make the paid calls: a player build's live server gets none while ServerConfig.LiveWrites is off).
-        /// Unset: hidden. Asked when a page is built; every frame through PaidInvitesNow.
+        /// Unset: hidden. Asked when a page is built (and RowWhilePaid follows it); every frame through PaidInvitesNow.
         /// </summary>
         public static bool PaidInvitesShown() => CoinsPage.PaidCustomShown != null && CoinsPage.PaidCustomShown();
+
+        /// <summary>A row of an open settings page that shows only while the paid rooms do (PaidInvitesShown): `build` makes it, right
+        /// under the row `above`, now or as soon as the server's settings switch them on; switched off, it goes. It is followed
+        /// while `above` is on the page.</summary>
+        public static void RowWhilePaid(VisualElement above, Func<VisualElement> build)
+        {
+            VisualElement row = null;
+            void Look()
+            {
+                VisualElement page = above.parent;
+                bool on = page != null && PaidInvitesShown();
+                if (on == (row != null))
+                    return;
+                if (!on)
+                {
+                    row.RemoveFromHierarchy();
+                    row = null;
+                    return;
+                }
+                row = build();
+                page.Insert(page.IndexOf(above) + 1, row);
+                (page as UiBox)?.Sort();
+                if (above.GetFirstAncestorOfType<UiScroll>() is UiScroll scroll)
+                    UiKit.DragScroll(scroll, page);             // (a finger drag that starts on it scrolls the page, as on every row)
+            }
+            Look();
+            ServerApi api = Api;
+            if (api == null)
+                return;
+            api.ConfigChanged += Look;
+            above.RegisterCallback<DetachFromPanelEvent>(_ => api.ConfigChanged -= Look);
+            above.RegisterCallback<AttachToPanelEvent>(_ =>
+            {
+                api.ConfigChanged -= Look;
+                api.ConfigChanged += Look;
+                Look();
+            });
+        }
 
         /// <summary>PaidInvitesShown for a check made every frame (the lobby's invites: SearchLobby.Bare): the switch is
         /// asked again at most every PAID_RECHECK_MS of UiTime (a clock that went back, or another switch set in
@@ -228,26 +266,39 @@ namespace WolfArena.UI
         /// open over it: lobby_bare) says, one at a time, with this phone free (`busy`: busy_for_invites, in a room, a
         /// group, a search or a match): COINS RESTORED that its popup could not say (gone before the answer came, or a
         /// restore whose answer never came: the ledger showed it), then the WELCOME BONUS (once; never while a
-        /// restore's outcome is not known: it may give that bonus back). The lobby calls it every frame while it is
+        /// restore's outcome is not known: it may give that bonus back); before them, once a run, why no account is made for this
+        /// phone on this network (ServerApi.Crowded: FullNotice), and after them the recovery code once coins were bought (CodeWaits:
+        /// CoinsCode; neither in Godot). The lobby calls it every frame while it is
         /// bare; nothing while the coins' frame has a page or popup open (lobby_bare: the lobby's frame's modal), so
         /// neither replaces an open COINS, PAY WITH UPI or WITHDRAW page. It allocates nothing when there is nothing
         /// to say.</summary>
         public static void BareLobby(VisualElement host, bool busy)
         {
             ServerApi api = Api;
-            if (api == null || (api.Restored.IsEmpty() && api.BonusDue.IsEmpty()))
+            bool refused = api != null && api.Crowded && !FullTold;
+            if (api == null || (!refused && api.Restored.IsEmpty() && api.BonusDue.IsEmpty() && !api.CodeWaits()))
                 return;
             IPopupFrame frame = CoinsFrame.For(host);
             if (frame.Modal != null)
                 return;                              // (not bare: later, once it closed)
+            if (refused)
+            {
+                if (!busy)
+                    FullNotice(host);
+                return;
+            }
             if (!api.Restored.IsEmpty())
             {
                 if (!busy)
                     CoinsAccount.ShowRestored(frame);
                 return;
             }
-            if (!api.RestorePending() && !busy)
+            if (api.RestorePending() || busy)
+                return;
+            if (!api.BonusDue.IsEmpty())
                 ShowBonus(frame);
+            else
+                CoinsCode.AfterPurchase(frame, frame.CloseModal);
         }
 
         static GradientTexture2D bonusGlow;
@@ -281,11 +332,11 @@ namespace WolfArena.UI
             };
             art.Add(canvas);
             v.AddChild(art);
-            Label amt = UiKit.Label(CoinsTexts.BonusAmount(n), 46, UiKit.ACCENT, "heavy");
+            Label amt = UiKit.Label(CoinsTexts.BonusAmount(n), 46, UiKit.GOLD, "heavy");
             amt.name = "BonusAmount";
             amt.style.unityTextAlign = TextAnchor.UpperCenter;
             v.AddChild(amt);
-            Label t = UiKit.Label(CoinsTexts.BONUS_TEXT, 19, UiKit.TEXT, "semi");
+            Label t = UiKit.Label(CoinsTexts.BonusText(RoomsHooks.PaidShown(api)), 19, UiKit.TEXT, "semi");
             t.name = "BonusText";
             t.style.unityTextAlign = TextAnchor.UpperCenter;
             t.style.whiteSpace = WhiteSpace.Normal;
@@ -305,20 +356,20 @@ namespace WolfArena.UI
             row.AddChild(ok);
         }
 
-        /// <summary>PillFx._on_full: SERVER IS FULL (FULL_TITLE, CoinsTexts.FullNote), once a run, when the server
-        /// refused this phone's account (ServerApi.Full), over the bare lobby only: not while the coins' frame has a
+        /// <summary>PillFx._on_full: SERVER IS FULL (CoinsTexts.NoAccountTitle, NoAccountNote), once a run, when the server
+        /// made no account for this phone (ServerApi.NoAccount), over the bare lobby only: not while the coins' frame has a
         /// page or popup open (lobby_bare; then not counted as said). The lobby calls it while it is bare (nothing open
         /// over it), at its start and on ServerApi.FullChanged. Whether it was shown.</summary>
         public static bool FullNotice(VisualElement host)
         {
             ServerApi api = Api;
-            if (api == null || !api.Full || FullTold)
+            if (api == null || !api.NoAccount || FullTold)
                 return false;
             IPopupFrame frame = CoinsFrame.For(host);
             if (frame.Modal != null)
                 return false;
             FullTold = true;
-            frame.Notice(CoinsTexts.FULL_TITLE, CoinsTexts.FullNote(api));
+            frame.Notice(CoinsTexts.NoAccountTitle(api), CoinsTexts.NoAccountNote(api));
             return true;
         }
     }

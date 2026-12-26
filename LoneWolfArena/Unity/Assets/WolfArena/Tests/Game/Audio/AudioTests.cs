@@ -23,16 +23,26 @@ namespace WolfArena.Game.Tests
     /// </summary>
     public class AudioTests
     {
-        /// <summary>assets/audio at pin 19eeff1 (copied to Resources/Audio): every sound the game plays by name.</summary>
+        /// <summary>Resources/Audio: every sound the game plays by name. The names of assets/audio at pin 19eeff1, and the guns'
+        /// own shots, takes and reloads (Tools/ported_from/unity_only.txt), which are there instead of reload_mag, reload_shell and pump.</summary>
         static readonly string[] GodotSounds =
         {
-            "ar_shot", "bullet_whiz", "countdown_beep", "countdown_go", "defeat_sting", "dry_click", "explosion",
-            "footstep_1", "footstep_2", "footstep_3", "footstep_4", "grenade_throw", "grunt_1", "grunt_2", "grunt_3",
-            "heal", "heal_done", "hit_body", "hit_head", "hurt", "impact_concrete", "impact_metal", "impact_wood",
-            "intro_sting", "jump", "kill_confirm", "land", "lobby_music", "match_ambience", "match_found",
-            "pistol_shot", "pump", "punch_hit", "punch_swish", "reload_mag", "reload_shell", "sg_shot",
-            "shield_break", "shield_deploy", "smg_shot", "sniper_shot", "ui_back", "ui_click", "ui_invite", "ui_msg",
-            "ui_select", "victory_sting", "weapon_draw",
+            "ak_shot", "ak_shot_2", "ak_shot_3", "ar_shot", "ar_shot_2", "ar_shot_3", "bizon_shot", "bizon_shot_2",
+            "bizon_shot_3", "bullet_whiz", "countdown_beep", "countdown_go", "defeat_sting", "down_self", "dry_click",
+            "explosion", "flood_tick", "footstep_1", "footstep_2", "footstep_3", "footstep_4", "grenade_throw", "groza_shot",
+            "groza_shot_2", "groza_shot_3", "grunt_1", "grunt_2", "grunt_3", "heal", "heal_done", "hit_body",
+            "hit_head", "hurt", "impact_concrete", "impact_concrete_2", "impact_concrete_3", "impact_metal",
+            "impact_metal_2", "impact_metal_3", "impact_wood", "impact_wood_2", "impact_wood_3", "intro_sting",
+            "jump", "kar98k_shot", "kar98k_shot_2", "kar98k_shot_3", "kill_2", "kill_3", "kill_confirm", "knock",
+            "land", "lever_shot", "lever_shot_2", "lever_shot_3", "lobby_music", "m1917_shot", "m1917_shot_2", "m1917_shot_3",
+            "match_ambience", "match_found", "match_point", "mate_down", "pistol_shot", "pistol_shot_2", "pistol_shot_3", "punch_hit",
+            "punch_swish", "reload_ak", "reload_ar", "reload_bizon", "reload_groza", "reload_kar98k", "reload_lever",
+            "reload_m1917", "reload_pistol", "reload_sg", "reload_sidearm", "reload_sks", "reload_smg",
+            "reload_sniper", "revived", "round_lost", "round_won", "sg_shot", "sg_shot_2", "sg_shot_3", "shield_break", "shield_deploy", "shop_buy", "shop_no",
+            "sidearm_shot",
+            "sidearm_shot_2", "sidearm_shot_3", "sks_shot", "sks_shot_2", "sks_shot_3", "smg_shot", "smg_shot_2",
+            "smg_shot_3", "sniper_shot", "sniper_shot_2", "sniper_shot_3", "ui_back", "ui_click", "ui_invite",
+            "ui_msg", "ui_select", "victory_sting", "weapon_draw",
         };
 
         /// <summary>
@@ -71,6 +81,7 @@ namespace WolfArena.Game.Tests
         {
             playing.Clear();
             Audio.IsPlaying = s => s != null && playing.Contains(s);
+            Audio.NextTake = (last, count) => 0;        // (each sound by its own name)
             audio = Audio.CreateForTests();
         }
 
@@ -88,6 +99,7 @@ namespace WolfArena.Game.Tests
                     b.enabled = true;
             switchedOff.Clear();
             Audio.IsPlaying = Audio.DefaultIsPlaying;
+            Audio.NextTake = Audio.DefaultNextTake;
         }
 
         Transform Ears(Vector3 position, Quaternion rotation)
@@ -367,7 +379,7 @@ namespace WolfArena.Game.Tests
         [Test]
         public void ALoud3DSoundPlaysItsStereoCopyAtGodotsLevelInEachChannel()
         {
-            // The player's own reload (fighter.gd: "reload_mag", -4 dB, max_distance 90) heard from player.gd's camera:
+            // The end of the player's own heal (fighter.gd: "heal_done", -4 dB, max_distance 90) heard from player.gd's camera:
             // 3.25 m behind, 1.82 m above and 0.55 m to the right of the player's feet (3.77 m), the effects at game.gd's
             // default 90%. Godot's gain is 1.156, more than a mono source's 1.0 (the review of STEP 2e: 1.26 dB lost).
             audio.SetBus(Audio.SFX, 90);
@@ -378,13 +390,13 @@ namespace WolfArena.Game.Tests
             double gain = Audio.Gain3D(distance, -4.0, 90.0) * 0.9;
             Assert.That(gain, Is.EqualTo(1.156).Within(0.0005));
             Audio.Pan3D(sin, out double left, out double right);
-            var reload = audio.SourceOf(audio.PlayAt("reload_mag", feet, -4.0));
+            var reload = audio.SourceOf(audio.PlayAt("heal_done", feet, -4.0));
             Assert.That(reload.clip.channels, Is.EqualTo(2), "the stereo copy");
-            Assert.That(reload.clip.samples, Is.EqualTo(audio.Stream("reload_mag").samples));
+            Assert.That(reload.clip.samples, Is.EqualTo(audio.Stream("heal_done").samples));
             Assert.That(BalanceLeft(reload.volume, reload.panStereo), Is.EqualTo(gain * left).Within(1e-5), "Godot's left");
             Assert.That(BalanceRight(reload.volume, reload.panStereo), Is.EqualTo(gain * right).Within(1e-5), "Godot's right");
             // One copy per sound, for 2D and 3D alike.
-            audio.Play("reload_mag", 0.0);
+            audio.Play("heal_done", 0.0);
             Assert.That(TheOnlyBusyPlayer().clip, Is.SameAs(reload.clip));
 
             // A quiet one at the same place (a jump, -9 dB: 0.65) keeps its mono clip and Unity's mono law.
@@ -438,7 +450,7 @@ namespace WolfArena.Game.Tests
             Dictionary<string, double> list = MatchSounds();
             foreach (string name in list.Keys)
                 Assert.That(GodotSounds, Does.Contain(name));
-            var onTheScreen = new Regex("\\bPlay\\(\"(\\w+)\", (-?\\d+(?:\\.\\d+)?)");
+            var onTheScreen = new Regex("\\b(?:Play|Later)\\(\"(\\w+)\", (-?\\d+(?:\\.\\d+)?)");
             var inTheWorld = new Regex("\\bPlayAt\\(\"(\\w+)\"");
             int plays = 0, places = 0;
             foreach (string code in TheFightsCode())
@@ -472,7 +484,61 @@ namespace WolfArena.Game.Tests
             Assert.That(places, Is.GreaterThan(20));
             foreach (KeyValuePair<string, WeaponDef> gun in Weapons.DEFS)
                 if (!gun.Value.Melee)
+                {
                     Assert.That(list[gun.Value.Sound], Is.EqualTo(Audio.IN_WORLD), gun.Key + ": another's shot plays where it is fired");
+                    Assert.That(Audio.THREE_TAKES, Does.Contain(gun.Value.Sound), gun.Key + ": three takes of its shot");
+                    Assert.That(list[gun.Value.ReloadSound], Is.EqualTo(Audio.IN_WORLD), gun.Key + ": its own reload");
+                }
+            foreach (string name in Audio.THREE_TAKES)
+                for (int take = 2; take <= 3; take++)
+                    Assert.That(list[name + "_" + take], Is.EqualTo(list[name]), name + ": take " + take);
+        }
+
+        [Test]
+        public void AShotTakesOneOfItsThreeTakesNeverTheOneBefore()
+        {
+            Audio.NextTake = Audio.DefaultNextTake;
+            var heard = new HashSet<string>();
+            string before = null;
+            for (int i = 0; i < 60; i++)
+            {
+                Sound3D shot = audio.PlayAt("ar_shot", new GVec3(0f, 0f, -30f), -20.0);     // (quiet: its mono clip, by its name)
+                string name = audio.SourceOf(shot).clip.name;
+                Assert.That(name, Is.Not.EqualTo(before), "shot " + i);
+                Assert.That(name, Is.EqualTo("ar_shot").Or.EqualTo("ar_shot_2").Or.EqualTo("ar_shot_3"));
+                heard.Add(before = name);
+                shot.QueueFree();
+            }
+            Assert.That(heard, Has.Count.EqualTo(3));
+            Sound3D land = audio.PlayAt("land", new GVec3(0f, 0f, -30f), -20.0);
+            Assert.That(audio.SourceOf(land).clip.name, Is.EqualTo("land"), "one recording: itself");
+        }
+
+        [Test]
+        public void AReloadKeepsItsMonoClipAndGoesWithTheRunner()
+        {
+            audio.SetBus(Audio.SFX, 100);
+            Ears(Vector3.zero, Quaternion.identity);
+            Sound3D reload = audio.PlayAt("reload_ar", new GVec3(0f, 0f, -2f), -4.0);
+            AudioSource source = audio.SourceOf(reload);
+            Assert.That(source.clip, Is.SameAs(audio.Stream("reload_ar")), "no stereo copy, however near");
+            Assert.That(source.volume, Is.EqualTo(1f).Within(1e-6f), "as loud as a mono clip goes");
+            playing.Add(source);
+            reload.MoveTo(new GVec3(0f, 0f, -20f));
+            audio.Tick(0.016);
+            Assert.That(source.volume, Is.EqualTo(Audio.Gain3D(20.0, -4.0, 90.0)).Within(1e-5), "heard from where it is now");
+            reload.QueueFree();
+            reload.MoveTo(new GVec3(0f, 0f, -2f));      // (over: nothing to move)
+            Assert.That(reload.Valid, Is.False);
+        }
+
+        [Test]
+        public void EachGunsReloadIsHeardAsLongAsItTakes()
+        {
+            foreach (WeaponDef gun in Weapons.DEFS.Values)
+                if (!gun.Melee)
+                    Assert.That((double)audio.Stream(gun.ReloadSound).length, Is.InRange(gun.Reload - 0.15, gun.Reload + 0.02),
+                        gun.Id + ": a reload time that changes needs a sound of its new length");
         }
 
         /// <summary>A sound of a match as loud as the fight plays it: at a place half a metre from the camera, or on the screen.</summary>
@@ -504,7 +570,7 @@ namespace WolfArena.Game.Tests
             foreach ((string name, double loudestDb) in Audio.MATCH_SOUNDS)
             {
                 AudioSource s = Loudest(name, loudestDb);
-                bool loud = loudestDb == Audio.IN_WORLD || Audio.DbToLinear(loudestDb) * 0.9 > Audio.UNITY_MONO_CENTRE;
+                bool loud = !Audio.StaysMono(name) && (loudestDb == Audio.IN_WORLD || Audio.DbToLinear(loudestDb) * 0.9 > Audio.UNITY_MONO_CENTRE);
                 Assert.That(s.clip.channels, Is.EqualTo(loud ? 2 : 1), name + (loud ? ": louder than its mono clip goes" : ": never that loud"));
                 Assert.That(s.clip.loadState, Is.EqualTo(AudioDataLoadState.Loaded), name + ": its data is there");
                 bytes += Profiler.GetRuntimeMemorySizeLong(s.clip);
@@ -565,6 +631,24 @@ namespace WolfArena.Game.Tests
             Assert.That(audio.StereoCopies, Is.EqualTo(0));
             foreach ((string name, double _) in Audio.MATCH_SOUNDS)
                 Assert.That(audio.Stream(name).loadState, Is.EqualTo(AudioDataLoadState.Loaded), name + ": its data is there");
+        }
+
+        [Test]
+        public void WhenMemoryRunsShortAMatchKeepsTheFloodsSoundsAndTheLobbyGivesThemUp()
+        {
+            var names = new List<string>(WolfArena.Game.World.WaterSounds.STEPS) { WolfArena.Game.World.WaterSounds.HORN };
+            audio.EnterScene(SceneNames.TeamArena);
+            AudioClip music = audio.Stream("lobby_music");
+            var water = names.ConvertAll(name => audio.Stream(name));
+            Assert.That(water, Has.All.Not.Null);
+            audio.LetGo();
+            Assert.That(music.loadState, Is.EqualTo(AudioDataLoadState.Unloaded), "the lobby's music goes in a match");
+            for (int i = 0; i < names.Count; i++)
+                Assert.That(water[i].loadState, Is.EqualTo(AudioDataLoadState.Loaded), names[i] + " is there for the next step in the water");
+            audio.EnterScene(SceneNames.Lobby);
+            audio.LetGo();
+            for (int i = 0; i < names.Count; i++)
+                Assert.That(water[i].loadState, Is.EqualTo(AudioDataLoadState.Unloaded), names[i] + " is of no use in the lobby");
         }
 
         [Test]
@@ -701,6 +785,40 @@ namespace WolfArena.Game.Tests
             Assert.That(next.Valid, Is.True);
             Assert.That(default(Sound3D).Valid, Is.False);
             default(Sound3D).QueueFree();
+        }
+
+        /// A reload that is done before its sound: no click, and no bolt that nobody pulls.
+        [Test]
+        public void A3DSoundThatIsToEndGoesQuietEvenlyAndIsFreed()
+        {
+            Ears(Vector3.zero, Quaternion.identity);
+            var reload = audio.PlayAt("reload_ar", new GVec3(0f, 0f, -12f));
+            var other = audio.PlayAt("heal", new GVec3(0f, 0f, -12f));
+            AudioSource source = audio.SourceOf(reload);
+            playing.Add(source);
+            audio.Tick(0.016);
+            float loud = source.volume, others = audio.SourceOf(other).volume;
+            Assert.That(loud, Is.InRange(0.1f, 0.95f), "(nearer it is as loud as a source goes, and its first step would not be heard)");
+            reload.FadeOut(0.05);
+            audio.Tick(0.02);
+            Assert.That(source.volume, Is.EqualTo(loud * 0.6f).Within(1e-4f));
+            reload.FadeOut(0.05);      // (again: it goes on as it was going)
+            audio.Tick(0.02);
+            Assert.That(source.volume, Is.EqualTo(loud * 0.2f).Within(1e-4f));
+            Assert.That(reload.Valid, Is.True);
+            audio.Tick(0.02);
+            Assert.That(reload.Valid, Is.False, "over: freed");
+            Assert.That(audio.SourceOf(other).volume, Is.EqualTo(others), "the others stay as loud");
+            reload.FadeOut(0.05);      // (nothing)
+            default(Sound3D).FadeOut(0.05);
+
+            // the voice is used again at its full loudness; no time to fade: at once
+            var next = audio.PlayAt("reload_ar", new GVec3(0f, 0f, -12f));
+            playing.Add(audio.SourceOf(next));
+            audio.Tick(0.016);
+            Assert.That(audio.SourceOf(next).volume, Is.EqualTo(loud).Within(1e-4f));
+            next.FadeOut(0.0);
+            Assert.That(next.Valid, Is.False);
         }
 
         [Test]

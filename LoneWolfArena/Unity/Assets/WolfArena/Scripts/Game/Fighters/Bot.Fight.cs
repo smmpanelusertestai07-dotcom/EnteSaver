@@ -46,9 +46,18 @@ namespace WolfArena.Game
         /// </summary>
         partial void Engage(double delta)
         {
+            if (FightsFromCover(delta))
+                return;
+            if (!SeeTarget)
+            {
+                motion.MoveDir = GVec2.ZERO;        // (it has just left its cover: the next tick decides where to)
+                return;
+            }
             GVec3 to = Pos(Target) - motion.Position;
             to.y = 0f;
             double dist = to.Length();
+            if (GoesToCover(delta, dist) && FightsFromCover(delta))
+                return;
             // One gun per round (Lone Wolf): keep the range that suits it; the sidearm when the gun runs empty up close,
             // the fists only when both are dry.
             ChooseArm(dist);
@@ -168,11 +177,12 @@ namespace WolfArena.Game
 
         /// <summary>
         /// _maybe_grenade(): with a grenade, out of sight of a target last seen 0.8 to 5 s ago 7 to 22 m away, every 2.5 s
-        /// at most: the level's chance of a frag thrown where it was seen (the aim snapped up toward it first).
+        /// at most: the level's chance of a frag thrown where it was seen, once it has turned there (TurnToThrow; the Godot game
+        /// snaps the aim round in one tick).
         /// </summary>
         partial void MaybeGrenade()
         {
-            if (Grenades <= 0 || grenadeTimer > 0.0 || SeeTarget || !HasInfo || motion.Healing || Target == null)
+            if (Grenades <= 0 || grenadeTimer > 0.0 || SeeTarget || Peek.On || !HasInfo || motion.Healing || Target == null)
                 return;
             double since = Now() - LastSeenTime;
             if (since < 0.8 || since > 5.0)
@@ -181,8 +191,8 @@ namespace WolfArena.Game
             double d = motion.Position.DistanceTo(LastSeenPos);
             if (d < 7.0 || d > 22.0 || rng.Randf() >= P.Grenade)
                 return;
-            FacePoint(LastSeenPos + GVec3.UP * 1.0f, 1.0, 100.0);
-            ThrowGrenade(W(LastSeenPos));
+            throwAt = LastSeenPos;
+            throwLeft = BotHunt.THROW_TURN_S;
         }
 
         // reset_for_round: burst_left = 0, burst_pause = 0.0 (aim_err, the timers and the strafe's carry on, as Godot's)

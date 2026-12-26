@@ -117,7 +117,7 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
 
         byte[] From(Lan who, GDict d) => who.Cloud.RoomPacket(d);
 
-        static GDict Join() => new GDict { ["k"] = "join", ["wv"] = 2L };
+        static GDict Join() => new GDict { ["k"] = "join", ["wv"] = 4L };
 
         /// The host in its session: the guest's "join" taken.
         void InSession()
@@ -166,13 +166,13 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(started, Is.EqualTo(new[] { true }), "session_started(is_host)");
             List<GDict> said = Said(hTcp);
             Assert.That(Kinds(said), Is.EqualTo(new[] { "joined" }), "a \"join\" is answered");
-            Assert.That(said[0].Get("wv"), Is.EqualTo(2.0), "with this build's gun numbers (Weapons.NUMBERS_V)");
+            Assert.That(said[0].Get("wv"), Is.EqualTo(4.0), "with this build's gun numbers (Weapons.NUMBERS_V)");
             Assert.That(said[0].Get("f"), Is.EqualTo(h.Cloud.MyId));
             Assert.That(said[0].Get("n"), Is.EqualTo(1.0), "the host's first room message");
             // The guest takes the "joined": its session starts too, and it does not answer that.
             var gStarted = new List<bool>();
             g.Cloud.SessionStarted += gStarted.Add;
-            g.Cloud.OnRoom(From(h, new GDict { ["k"] = "joined", ["wv"] = 2L }));
+            g.Cloud.OnRoom(From(h, new GDict { ["k"] = "joined", ["wv"] = 4L }));
             Assert.That(g.Cloud.InSession, Is.True);
             Assert.That(gStarted, Is.EqualTo(new[] { false }));
             Assert.That(Said(gTcp), Is.Empty);

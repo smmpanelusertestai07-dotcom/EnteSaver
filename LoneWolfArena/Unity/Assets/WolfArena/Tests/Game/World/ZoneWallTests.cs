@@ -1,11 +1,10 @@
-// World lane (lanes/world.txt STEP 3, "the zone wall and barrier shaders"): ZoneWall (scripts/arena.gd _build_zone and
-// _update_zone_mesh) and the spawn barriers' shader maths (MapMaterials.BarrierColor, scripts/map_kit.gd _barrier_shader)
-// against Godot: Goldens/World/zone_dump.json, made by Goldens/World/make_zone_dump.gd with the game's own code at the pin
-// and a frame of its renderer (its header says what each part holds). The wall's mesh within 1e-5 m (positions) and 1e-4
-// (normals: Godot hands back the packed normals it stores), its UVs within 1e-6 and its triangles exactly; the node and the
-// placing as arena.gd makes them; the two shaders' C# twins (ZoneWall.Fragment, MapMaterials.BarrierColor: WorldZone.shader's
-// and WorldBarrier.shader's maths) within 1 byte of every sample of Godot's frame, each blended as that frame blends it (in
-// the 8-bit screen, over black or white, the shader's colour written out with the renderer's linear_to_srgb).
+// The closing zone as the game draws it (ZoneWall: the flood round the zone's circle) and the spawn barriers' shader maths
+// (MapMaterials.BarrierColor, scripts/map_kit.gd _barrier_shader). The circle is Godot's: where scripts/arena.gd
+// _update_zone_mesh put its wall of light (Goldens/World/zone_dump.json, made by Goldens/World/make_zone_dump.gd with the game's own
+// code at the pin and a frame of its renderer; that wall's own mesh and colours are in it too and nothing reads them: the flood is
+// ours, Tools/ported_from/flood_ring.txt). The barriers' C# twin (WorldBarrier.shader's maths) within 1 byte of every sample of
+// Godot's frame, each blended as that frame blends it (in the 8-bit screen, over black or white, the shader's colour written out
+// with the renderer's linear_to_srgb).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -20,8 +19,7 @@ namespace WolfArena.Game.Tests.World
     public class ZoneWallTests
     {
         /// The SHA-256 of the Godot shader code the port follows (at the pin 19eeff1): a golden made from changed code fails
-        /// here until WorldZone.shader / WorldBarrier.shader and their twins follow it.
-        const string ZONE_SHADER_SHA256 = "74ba8b07e1f533a71e2946f3db443d4a95f94d1a2007d44841c544af09439b5e";
+        /// here until WorldBarrier.shader and its twin follow it.
         const string BARRIER_SHADER_SHA256 = "4a664fe30eebafefadb47b3053949464555890c8b29a4ba860befc387da45075";
         const string BARRIER_FLOOR_SHADER_SHA256 = "4370bc194f4466b773e6cad8c27d910087e0f27646c491d0e927afdc76b0a9c5";
 
@@ -59,11 +57,6 @@ namespace WolfArena.Game.Tests.World
         {
             Assert.That(Str(Obj(Golden["meta"])["pin"]), Is.EqualTo("19eeff1"));
             Assert.That(Str(Obj(Golden["meta"])["renderer"]), Does.StartWith("gl_compatibility"), "the game's renderer");
-            var zm = Obj(Zone["material"]);
-            Assert.That(Str(zm["class"]), Is.EqualTo("ShaderMaterial"));
-            Assert.That(Str(zm["render_mode"]), Is.EqualTo(
-                "render_mode unshaded, cull_disabled, depth_draw_never, blend_mix, shadows_disabled;"), "the zone's render mode");
-            Assert.That(Str(zm["shader_sha256"]), Is.EqualTo(ZONE_SHADER_SHA256), "the zone's shader code (_build_zone)");
             var barrier = Obj(Golden["barrier"]);
             foreach ((string key, string sha) in new[] { ("barrier", BARRIER_SHADER_SHA256), ("barrier_floor", BARRIER_FLOOR_SHADER_SHA256) })
             {
@@ -74,171 +67,173 @@ namespace WolfArena.Game.Tests.World
             }
         }
 
-        // ---------------------------------------------------------------- the wall
+        // ---------------------------------------------------------------- the flood
 
-        [Test]
-        public void Values_AreBuildZones()
+        GameObject parent;
+        MapBuilder map;
+        ZoneWall flood;
+
+        /// A hall with its flood, as the arena makes them; the first pictures, which make the shaders' programs, are over.
+        ZoneWall Flood()
         {
-            var mesh = Obj(Zone["mesh"]);
-            Assert.That(Str(mesh["class"]), Is.EqualTo("CylinderMesh"));
-            Assert.That(Num(mesh["top_radius"]), Is.EqualTo(ZoneWall.RADIUS), "top_radius");
-            Assert.That(Num(mesh["bottom_radius"]), Is.EqualTo(ZoneWall.RADIUS), "bottom_radius");
-            Assert.That(Num(mesh["height"]), Is.EqualTo(ZoneWall.HEIGHT), "height");
-            Assert.That(Num(mesh["radial_segments"]), Is.EqualTo(ZoneWall.RADIAL_SEGMENTS), "radial_segments");
-            Assert.That(Num(mesh["rings"]), Is.EqualTo(ZoneWall.RINGS), "rings");
-            Assert.That(Bool(mesh["cap_top"]), Is.EqualTo(ZoneWall.CAPS), "cap_top");
-            Assert.That(Bool(mesh["cap_bottom"]), Is.EqualTo(ZoneWall.CAPS), "cap_bottom");
-            double[] tint = Nums(Obj(Zone["material"])["tint"]);
-            for (int k = 0; k < 4; k++)
-                Assert.That(ZoneWall.TINT[k], Is.EqualTo(tint[k]).Within(1e-6), "tint[" + S(k) + "]");
+            parent = new GameObject("Arena");
+            map = new MapBuilder();
+            map.Build(parent.transform);
+            flood = ZoneWall.Build(parent.transform, map);
+            return flood;
         }
 
-        /// Godot's CylinderMesh of _build_zone, vertex for vertex in Godot's order (positions and normals back through
-        /// GodotSpace, V back from Unity's 1 - V), and its triangles index for index.
-        [Test]
-        public void Mesh_IsBuildZonesCylinderMesh()
+        [TearDown]
+        public void TearDown()
         {
-            Mesh m = ZoneWall.MakeMesh();
-            try
-            {
-                var arrays = Obj(Zone["arrays"]);
-                List<object> verts = Arr(arrays["vertices"]);
-                Assert.AreEqual(verts.Count, m.vertexCount, "vertices");
-                Vector3[] pos = m.vertices;
-                Vector3[] nrm = m.normals;
-                Vector2[] uv = m.uv;
-                var problems = new List<string>();
-                double worstPos = 0, worstNrm = 0, worstUv = 0;
-                for (int i = 0; i < verts.Count; i++)
-                {
-                    double[] g = Nums(verts[i]);
-                    Vector3 p = GodotVec.ToGodot(pos[i]);
-                    Vector3 n = GodotVec.ToGodot(nrm[i]);
-                    double dp = Math.Max(Math.Abs(p.x - g[0]), Math.Max(Math.Abs(p.y - g[1]), Math.Abs(p.z - g[2])));
-                    double dn = Math.Max(Math.Abs(n.x - g[3]), Math.Max(Math.Abs(n.y - g[4]), Math.Abs(n.z - g[5])));
-                    double du = Math.Max(Math.Abs(uv[i].x - g[6]), Math.Abs(1.0 - uv[i].y - g[7]));
-                    worstPos = Math.Max(worstPos, dp);
-                    worstNrm = Math.Max(worstNrm, dn);
-                    worstUv = Math.Max(worstUv, du);
-                    if (dp > 1e-5 || dn > 1e-4 || du > 1e-6)
-                        problems.Add("vertex " + S(i) + ": " + S(p) + " n " + S(n) + " uv (" + S(uv[i].x) + ", "
-                            + S(1.0 - uv[i].y) + "), Godot " + string.Join(", ", Array.ConvertAll(g, S)));
-                }
-                List<object> idx = Arr(arrays["indices"]);
-                int[] tris = m.triangles;
-                if (tris.Length != idx.Count)
-                    problems.Add("indices: " + S(tris.Length) + ", Godot " + S(idx.Count));
-                else
-                    for (int i = 0; i < tris.Length; i++)
-                        if (tris[i] != (int)Num(idx[i]))
-                        {
-                            problems.Add("index " + S(i) + ": " + S(tris[i]) + ", Godot " + S((int)Num(idx[i])));
-                            break;
-                        }
-                None(problems);
-                TestContext.WriteLine("zone wall mesh: " + S(verts.Count) + " vertices, " + S(idx.Count / 3)
-                    + " triangles; worst position " + S(worstPos) + " m, normal " + S(worstNrm) + ", UV " + S(worstUv));
-            }
-            finally
-            {
-                UnityEngine.Object.DestroyImmediate(m);
-            }
+            flood?.Dispose();
+            map?.Dispose();
+            UnityEngine.Object.DestroyImmediate(parent);
+            flood = null;
+            map = null;
         }
 
-        /// _build_zone's node: hidden, no shadow, on the actors' layer (Godot visual layer 4, CharacterModel.LAYER_ACTORS:
-        /// Layers.Actors), the zone's shader with Godot's tint, drawn with the transparent surfaces.
+        static void Pictures(ZoneWall w, int n = ZoneWall.WARM_FRAMES)
+        {
+            for (int i = 0; i < n; i++)
+                w.Frame(1f / 60f);
+        }
+
+        static Vector4 Circle(ZoneWall w) => w.Water.Surface.sharedMaterial.GetVector(WaterSurface.PlaceId);
+
+        /// _build_zone's node: hidden, under the arena, on the actors' layer (Godot visual layer 4, CharacterModel.LAYER_ACTORS:
+        /// Layers.Actors), without a shadow.
         [Test]
         public void Build_IsBuildZonesNode()
         {
-            var parent = new GameObject("Arena");
-            ZoneWall w = ZoneWall.Build(parent.transform);
-            try
+            ZoneWall w = Flood();
+            var node = Obj(Zone["node"]);
+            Assert.That(w.Root.name, Is.EqualTo("ZoneWall"));
+            Assert.That(w.Root.transform.parent, Is.SameAs(parent.transform), "under the arena");
+            Assert.That((int)Num(node["layers"]), Is.EqualTo(4), "Godot's visual layer: LAYER_ACTORS");
+            Assert.That((int)Num(node["cast_shadow"]), Is.EqualTo(0), "Godot: SHADOW_CASTING_SETTING_OFF");
+            Assert.That(Bool(node["visible"]), Is.EqualTo(w.Visible), "visible");
+            foreach (Renderer r in w.Root.GetComponentsInChildren<Renderer>(true))
             {
-                var node = Obj(Zone["node"]);
-                GameObject g = w.Root;
-                Assert.That(g.name, Is.EqualTo("ZoneWall"));
-                Assert.That(g.transform.parent, Is.SameAs(parent.transform), "under the arena");
-                Assert.That((int)Num(node["layers"]), Is.EqualTo(4), "Godot's visual layer: LAYER_ACTORS");
-                Assert.That(g.layer, Is.EqualTo(Layers.Actors), "layer");
-                Assert.That(g.activeSelf, Is.EqualTo(Bool(node["visible"])), "visible");
-                Assert.That(w.Visible, Is.False, "Visible");
-                MeshRenderer r = g.GetComponent<MeshRenderer>();
-                Assert.That(r, Is.SameAs(w.Renderer));
-                Assert.That((int)Num(node["cast_shadow"]), Is.EqualTo(0), "Godot: SHADOW_CASTING_SETTING_OFF");
+                Assert.That(r.gameObject.layer, Is.EqualTo(Layers.Actors), "layer");
                 Assert.That(r.shadowCastingMode, Is.EqualTo(ShadowCastingMode.Off), "shadows");
-                Assert.That(r.receiveShadows, Is.False, "receives shadows");
-                Material mat = r.sharedMaterial;
-                Assert.That(mat.shader.name, Is.EqualTo("WolfArena/World Zone"));
-                Assert.That(mat.renderQueue, Is.EqualTo((int)RenderQueue.Transparent), "render queue");
-                Assert.That(mat.GetVector(ZoneWall.TintId), Is.EqualTo(ZoneWall.TINT), "_Tint, sRGB as the shader code sees it");
-                Assert.That(g.GetComponent<MeshFilter>().sharedMesh.vertexCount, Is.EqualTo(Arr(Obj(Zone["arrays"])["vertices"]).Count));
-                w.Visible = true;
-                Assert.That(g.activeSelf && w.Visible, Is.True, "shown");
-                w.Visible = false;
-                Assert.That(g.activeSelf || w.Visible, Is.False, "hidden again");
             }
-            finally
-            {
-                w.Dispose();
-                UnityEngine.Object.DestroyImmediate(parent);
-            }
+            w.Visible = true;
+            Assert.That(w.Visible, Is.True, "shown");
+            w.Visible = false;
+            Assert.That(w.Visible || w.Water.Drawn, Is.False, "hidden again");
         }
 
-        /// _update_zone_mesh: the wall scaled to the zone's radius across and standing 6 m over its centre, as Godot placed
-        /// it for each zone of the golden.
+        /// _update_zone_mesh: the water begins on the zone's own circle, round the middle and at the radius of each zone of the golden.
         [Test]
         public void Place_IsUpdateZoneMesh()
         {
-            var parent = new GameObject("Arena");
-            ZoneWall w = ZoneWall.Build(parent.transform);
+            ZoneWall w = Flood();
+            w.Visible = true;
+            int wet = 0;
+            foreach (object e in Arr(Zone["update"]))
+            {
+                var u = Obj(e);
+                Vector3 center = GodotVec.ToUnity(V3(u["zone_center"]));
+                float radius = (float)Num(u["zone_radius"]);
+                w.Place(center, radius);
+                Pictures(w);
+                Assert.That((w.Center, w.Radius), Is.EqualTo((center, radius)));
+                if (!w.AnyWater)
+                    continue;
+                wet++;
+                Assert.That(w.Water.Drawn, Is.True);
+                Assert.That(Circle(w), Is.EqualTo(new Vector4(center.x, center.z, radius, center.y)), "radius " + S(radius));
+            }
+            Assert.That(wet, Is.GreaterThan(1), "zones that leave some of the hall in the water");
+        }
+
+        /// The rule's first seconds, the target dummy (a zone of 999 m, not shown) and a room whose zone never closes: no water, and
+        /// nothing drawn. A circle that shrinks into the hall brings it, one that is wide again takes it away.
+        [Test]
+        public void WhileTheCircleHoldsTheWholeHall_NothingIsDrawn()
+        {
+            ZoneWall w = Flood();
+            Assert.That(w.Water.Drawn, Is.False);
+            for (int i = 0; i < ZoneWall.WARM_FRAMES; i++)
+            {
+                w.Frame(1f / 60f);
+                Assert.That(w.Water.Drawn, Is.True, "drawn once at the load, so that the phone has made its programs before the fight");
+                Assert.That(Circle(w).z, Is.GreaterThan(500f), "and nowhere near the hall");
+            }
+            w.Visible = true;
+            w.Place(Vector3.zero, map.ZoneStartRadius);
+            Pictures(w);
+            Assert.That(w.AnyWater || w.Water.Drawn, Is.False, "the first circle");
+            w.Place(Vector3.zero, 24f);
+            Pictures(w, 1);
+            Assert.That(w.AnyWater && w.Water.Drawn, Is.True, "it comes in from the hall's ends");
+            w.Place(Vector3.zero, map.ZoneStartRadius);
+            Pictures(w, 1);
+            Assert.That(w.Water.Drawn, Is.False, "the next round");
+            w.Visible = false;
+            w.Place(Vector3.zero, 5f);
+            Pictures(w, 1);
+            Assert.That(w.AnyWater || w.Water.Drawn, Is.False, "not shown: none");
+        }
+
+        /// Another graphics level: the phone makes the water's programs for it at once, and it keeps its colour: the hall's sun is
+        /// another one on LOW, the water is not.
+        [Test]
+        public void AnotherGraphicsLevel_TheSameWaterAndItsPrograms()
+        {
+            ZoneWall w = Flood();
             try
             {
-                var problems = new List<string>();
-                foreach (object e in Arr(Zone["update"]))
-                {
-                    var u = Obj(e);
-                    w.Place(GodotVec.ToUnity(V3(u["zone_center"])), (float)Num(u["zone_radius"]));
-                    Vector3 scale = w.Root.transform.localScale;
-                    Vector3 at = GodotVec.ToGodot(w.Root.transform.position);
-                    if (scale != V3(u["scale"]))
-                        problems.Add("zone " + S(V3(u["zone_center"])) + " r " + S(Num(u["zone_radius"])) + ": scale " + S(scale)
-                            + ", Godot " + S(V3(u["scale"])));
-                    if ((at - V3(u["position"])).magnitude > 1e-6f)
-                        problems.Add("zone " + S(V3(u["zone_center"])) + " r " + S(Num(u["zone_radius"])) + ": at " + S(at)
-                            + ", Godot " + S(V3(u["position"])));
-                }
-                None(problems);
+                map.ApplyQuality(2);
+                Pictures(w, 6);
+                Vector4 high = w.Water.Surface.sharedMaterial.GetVector("_Mud");
+                float sun = map.Sun.intensity;
+                Assert.That(w.Water.Drawn, Is.False);
+                map.ApplyQuality(0);
+                Assert.That(map.Sun.intensity, Is.GreaterThan(sun * 1.5f), "the hall's own sun on LOW");
+                w.Frame(0f);
+                Assert.That(w.Water.Drawn, Is.True, "drawn once, nowhere near the hall");
+                Vector4 low = w.Water.Surface.sharedMaterial.GetVector("_Mud");
+                Assert.That((high - low).magnitude, Is.LessThan(1e-4f), "one colour for everybody");
+                Assert.That(high.x, Is.InRange(0.1f, 0.4f));
             }
             finally
             {
-                w.Dispose();
-                UnityEngine.Object.DestroyImmediate(parent);
+                map.ApplyQuality(2);
             }
         }
 
         [Test]
-        public void Dispose_FreesTheWallItsMeshAndMaterial()
+        public void AFrameAllocatesNothing()
         {
-            var parent = new GameObject("Arena");
-            try
+            ZoneWall w = Flood();
+            w.Visible = true;
+            float radius = 20f;
+            void OnePicture()
             {
-                ZoneWall w = ZoneWall.Build(parent.transform);
-                GameObject g = w.Root;
-                Mesh mesh = g.GetComponent<MeshFilter>().sharedMesh;
-                Material mat = g.GetComponent<MeshRenderer>().sharedMaterial;
-                w.Dispose();
-                Assert.That(g == null, "the wall is destroyed");
-                Assert.That(mesh == null, "its mesh is destroyed");
-                Assert.That(mat == null, "its material is destroyed");
-                Assert.That(w.Root, Is.Null);
-                Assert.That(w.Visible, Is.False);
-                w.Visible = true;            // (nothing to show: no throw)
-                w.Dispose();                 // (twice: no throw)
+                w.Place(Vector3.zero, radius -= 0.01f);
+                w.Frame(1f / 60f);
             }
-            finally
-            {
-                UnityEngine.Object.DestroyImmediate(parent);
-            }
+            OnePicture();
+            QuietFrame.AllocatesNothing(OnePicture, "a picture of the flood that closes in");
+        }
+
+        [Test]
+        public void Dispose_FreesTheFlood()
+        {
+            ZoneWall w = Flood();
+            GameObject g = w.Root;
+            Mesh mesh = w.Water.Foam.GetComponent<MeshFilter>().sharedMesh;
+            Material mat = w.Water.Foam.sharedMaterial;
+            w.Dispose();
+            Assert.That(g == null && mesh == null && mat == null, Is.True, "it, its meshes and its materials are destroyed");
+            Assert.That(w.Root, Is.Null);
+            Assert.That(w.Visible, Is.False);
+            w.Visible = true;            // (nothing to show: no throw)
+            w.Place(Vector3.zero, 3f);
+            w.Frame(0.1f);
+            w.Dispose();                 // (twice: no throw)
         }
 
         // ---------------------------------------------------------------- the shaders against Godot's frame
@@ -293,27 +288,19 @@ namespace WolfArena.Game.Tests.World
             None(problems);
         }
 
-        /// _build_zone's shader (ZoneWall.Fragment, WorldZone.shader's twin) over black and over white: its colour and its
-        /// alpha, the stripes, their fade and the time they move with.
-        [Test]
-        public void ZoneShader_IsGodotsFrame()
-        {
-            AgainstFrame(new[] { "zone_black", "zone_white" },
-                (string patch, Vector2 uv, float time, out Vector3 color, out float alpha) =>
-                    ZoneWall.Fragment(uv, time, out color, out alpha));
-        }
-
         /// map_kit.gd _barrier_shader's two shaders (MapMaterials.BarrierColor, WorldBarrier.shader's twin), added over
-        /// black: the wall's bands, grid and base glow, the floor strip's edge and pulse.
+        /// black: the wall's bands, grid and base glow, the floor strip's edge and pulse, in Godot's colours and strengths (its
+        /// row: the game's own are MapStyle's).
         [Test]
         public void BarrierShaders_AreGodotsFrame()
         {
-            AgainstFrame(new[] { "barrier_wall", "barrier_floor" },
-                (string patch, Vector2 uv, float time, out Vector3 color, out float alpha) =>
-                {
-                    color = MapMaterials.BarrierColor(patch == "barrier_floor", uv, time);
-                    alpha = 1f;
-                });
+            using (GodotRow.Use())
+                AgainstFrame(new[] { "barrier_wall", "barrier_floor" },
+                    (string patch, Vector2 uv, float time, out Vector3 color, out float alpha) =>
+                    {
+                        color = MapMaterials.BarrierColor(patch == "barrier_floor", uv, time);
+                        alpha = 1f;
+                    });
         }
     }
 }

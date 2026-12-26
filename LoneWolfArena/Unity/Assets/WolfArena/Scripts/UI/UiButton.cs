@@ -15,7 +15,8 @@ namespace WolfArena.UI
     /// the `pressed` and `draw` signals, `disabled` and custom_minimum_size. It draws the draw mode's StyleBox
     /// under its text (its padding is that box's content margins), then what the `draw` signal adds (a hero
     /// button's slab), then its children. The focus box is not drawn (ui.gd's buttons take no focus). Ported from
-    /// the Godot Engine (MIT): its notice ships as Licences.txt's Godot Engine entry.
+    /// the Godot Engine (MIT): its notice ships as Licences.txt's Godot Engine entry. The dip of a held button is the
+    /// game's own (PRESS_SCALE: Tools/ported_from/look.txt, THE FORMS OF THE KIT).
     /// </summary>
     public class UiButton : Button
     {
@@ -280,6 +281,7 @@ namespace WolfArena.UI
                 disabled = value;
                 SetEnabled(!value);
                 if (value) EndPress();
+                UiKit.HeroCaptionColor(this);
                 Refresh();
             }
         }
@@ -319,7 +321,109 @@ namespace WolfArena.UI
             hovering = hovered;
             pressAttempt = held;
             pressingInside = held && heldInside;
+            seenUntil = 0L;
             Refresh();
+        }
+
+        // ------------------------------------------------------------------ the dip under the thumb
+
+        /// <summary>How big a held button is drawn. One wider than PRESS_WIDE (canvas px) moves less, since its edges would go
+        /// too far, and one wider than PRESS_STILL (a row across a page, the unseen button round a popup) stands still.</summary>
+        public const float PRESS_SCALE = 0.96f, PRESS_SCALE_WIDE = 0.98f, PRESS_WIDE = 300f, PRESS_STILL = 640f;
+
+        /// <summary>How long it takes to go in and to come back, how long the shortest tap shows, and how long a button in a
+        /// scrolling list waits with its dip (ms): the list may want the finger.</summary>
+        public const long PRESS_IN_MS = 50, PRESS_OUT_MS = 120, PRESS_SEEN_MS = 80, PRESS_LIST_MS = 60;
+
+        float dip, drawnScale = 1f;                 // 0 at rest, 1 all the way in
+        long dipAt, dipFrom, seenUntil;             // UiTime.TicksMs: the last step; when it may go in; a tap that is over shows until then
+        bool ownPress;                              // the finger is on this button, not on a smaller one that stands in it
+        IVisualElementScheduledItem dipping;
+
+        /// <summary>How big it is drawn while it is held: 0, as its width says; 1, it does not move (a row of a list).</summary>
+        public float PressScale { get; set; }
+
+        /// <summary>How big it is drawn now (1 at rest).</summary>
+        public float DrawnScale => drawnScale;
+
+        /// <summary>Whether it is drawn held: while its finger is on it, and after a tap that was shorter than PRESS_SEEN_MS until
+        /// that time is over.</summary>
+        public bool LooksHeld => pressAttempt ? pressingInside : seenUntil != 0L && !disabled;
+
+        float HeldScale()
+        {
+            if (PressScale > 0f) return PressScale;
+            float w = layout.width;
+            return w > PRESS_STILL ? 1f : w > PRESS_WIDE ? PRESS_SCALE_WIDE : PRESS_SCALE;
+        }
+
+        void BeginDip(IEventHandler target)
+        {
+            ownPress = true;
+            bool list = false;
+            for (var e = target as VisualElement; e != null && e != this; e = e.hierarchy.parent)
+                if (e is UiButton) ownPress = false;
+            for (var e = hierarchy.parent; e != null && !list; e = e.hierarchy.parent)
+                list = e is UiScroll;
+            seenUntil = 0L;
+            dipAt = UiTime.TicksMs;
+            dipFrom = dipAt + (list ? PRESS_LIST_MS : 0L);
+            if (dipping == null) dipping = schedule.Execute(StepDip).Every(0);
+            else dipping.Resume();
+        }
+
+        /// <summary>The finger came up on the button: a tap. One that was over before the eye saw it is shown a moment longer.</summary>
+        void ShowTap()
+        {
+            long now = UiTime.TicksMs, until = dipFrom + PRESS_SEEN_MS;
+            dipFrom = Math.Min(dipFrom, now);
+            seenUntil = until > now ? until : 0L;
+        }
+
+        /// <summary>A frame of the dip: the button goes in while it looks held and comes back after (the panel calls it from the
+        /// press until the button is back; it allocates nothing).</summary>
+        public void StepDip()
+        {
+            long now = UiTime.TicksMs, ms = now - dipAt;
+            dipAt = now;
+            if (seenUntil != 0L && now >= seenUntil)
+            {
+                seenUntil = 0L;
+                Refresh();
+            }
+            bool goesIn = LooksHeld && ownPress && now >= dipFrom;
+            dip = goesIn ? Math.Min(1f, dip + ms / (float)PRESS_IN_MS) : Math.Max(0f, dip - ms / (float)PRESS_OUT_MS);
+            DrawDip();
+            if (dip <= 0f && !pressAttempt && seenUntil == 0L) dipping?.Pause();
+        }
+
+        void DrawDip()
+        {
+            float s = dip > 0f ? 1f - (1f - HeldScale()) * dip : 1f;
+            if (s == drawnScale) return;
+            drawnScale = s;
+            if (s == 1f) style.scale = StyleKeyword.Null;
+            else style.scale = new Scale(new Vector3(s, s, 1f));
+        }
+
+        void EndDip()
+        {
+            dip = 0f;
+            seenUntil = 0L;
+            DrawDip();
+            dipping?.Pause();
+        }
+
+        /// <summary>The place the button takes: all of it, also while it is drawn smaller under the finger (a finger that stands
+        /// still on its edge stays on it).</summary>
+        public override bool ContainsPoint(Vector2 localPoint)
+        {
+            if (drawnScale != 1f)
+            {
+                var middle = layout.size * 0.5f;
+                localPoint = middle + (localPoint - middle) * drawnScale;
+            }
+            return base.ContainsPoint(localPoint);
         }
 
         // ------------------------------------------------------------------ theme overrides (Control's API)
@@ -500,6 +604,7 @@ namespace WolfArena.UI
             pressAttempt = true;
             pressingInside = true;
             pressPointer = e.pointerId;
+            BeginDip(e.target);
             Refresh();
         }
 
@@ -517,6 +622,7 @@ namespace WolfArena.UI
             if (e.pointerId == pressPointer)
             {
                 releasedInside = pressAttempt && pressingInside && InSight() && !TouchesTaken();
+                if (releasedInside) ShowTap();
                 EndPress();
             }
             else if (Held) e.StopImmediatePropagation();   // another finger's end is not the press's
@@ -548,6 +654,7 @@ namespace WolfArena.UI
         void LeavePage()
         {
             click.Drop();
+            EndDip();
             if (!pressAttempt && !hovering) return;
             hovering = false;
             pressAttempt = false;
@@ -567,10 +674,13 @@ namespace WolfArena.UI
 
         // ------------------------------------------------------------------ drawing
 
+        /// <summary>The draw mode it is drawn in: GetDrawMode, and the held one as long as a tap still shows (LooksHeld).</summary>
+        DrawMode ShownMode() => !pressAttempt && LooksHeld ? DrawMode.Pressed : GetDrawMode();
+
         /// <summary>The draw mode's text colour and padding, and a repaint (Godot's queue_redraw on a status change).</summary>
         void Refresh()
         {
-            var mode = GetDrawMode();
+            var mode = ShownMode();
             style.color = FontColorFor(mode);
             ApplyPadding(StyleBoxFor(mode));
             MarkDirtyRepaint();
@@ -602,7 +712,7 @@ namespace WolfArena.UI
 
         void PaintStyleBox(MeshGenerationContext mgc)
         {
-            var mode = GetDrawMode();
+            var mode = ShownMode();
             var box = DrawnStyleBox(mode);
             var size = layout.size;
             if (!(size.x > 0f) || !(size.y > 0f)) return;

@@ -1083,6 +1083,19 @@ class LiveTestSwitch(unittest.TestCase):
         ]), found)
         self.assertIn("never in the project", found[0])
 
+    def test_the_grievance_officers_name_is_never_in_the_project(self):
+        self.assertEqual(cp.officers_name_problems(cp.ROOT), [])
+        self.assertEqual(cp.officers_name_problems(self.root), [])
+        self.write("Assets/WolfArena/Resources/LegalOfficer.txt", "Asha Example\n")
+        self.write("Assets/WolfArena/Resources/LegalOfficer.txt.meta", "fileFormatVersion: 2\n")
+        self.write("Assets/WolfArena/Resources/LegalOfficers.txt", "a name that only starts with it\n")
+        found = cp.officers_name_problems(self.root)
+        self.assertEqual([line.split(": ")[0] for line in found], [
+            os.path.join("Assets", "WolfArena", "Resources", "LegalOfficer.txt"),
+            os.path.join("Assets", "WolfArena", "Resources", "LegalOfficer.txt.meta"),
+        ])
+        self.assertNotIn("Asha", "".join(found))
+
     def test_the_live_test_builds_own_tests_are_needed(self):
         os.remove(os.path.join(self.root, cp.LIVE_TEST_TESTS))
         found = self.found()
@@ -1229,6 +1242,64 @@ class TestWorldSwitch(unittest.TestCase):
                                         "</DefineConstants></PropertyGroup></Project>\n")
         for problems, define in ((cp.release_switch_problems, "WA_LIVE_WRITES"), (cp.live_test_switch_problems, "WA_LIVE_TEST")):
             self.assertTrue(any("WolfArena.TestWorldBuild.Tests.csproj: sets " + define in line for line in problems(self.root)), define)
+
+
+class TestMoneySwitch(TestWorldSwitch):
+    """THE TEST-WORLD BUILD WITH MONEY: ServerConfig.TestWorldMoney is its define's; nothing in the project sets the define but
+    that build's own dotnet tests, which alone set both; and TestWorldBuild.cs does not compile with it alone."""
+
+    MONEY = TestWorldSwitch.SWITCH.replace("WA_TEST_WORLD", "WA_TEST_WORLD_MONEY").replace("TestWorld =", "TestWorldMoney =")
+    CONFIG = TestWorldSwitch.CONFIG.replace("        public static bool MayOpenPage", MONEY + "        public static bool MayOpenPage")
+    INFO = TestWorldSwitch.INFO.replace("    }\n}\n", '        public const string TestWorldMoneyDefine = "WA_TEST_WORLD_MONEY";\n    }\n}\n')
+    RULES = "#if WA_TEST_WORLD_MONEY && !WA_TEST_WORLD\n#error never alone\n#endif\nnamespace WolfArena.Server { class T { } }\n"
+    PROJECT = "<Project><PropertyGroup><DefineConstants>%s</DefineConstants></PropertyGroup></Project>\n"
+
+    def setUp(self):
+        super().setUp()
+        self.write(cp.TEST_WORLD_RULES, self.RULES)
+        self.write(cp.TEST_MONEY_TESTS, self.PROJECT % "UNITY_5_3_OR_NEWER;WA_TEST_WORLD;WA_TEST_WORLD_MONEY")
+
+    # (the inherited tests run with the second kind's files beside the first's: its rules stay what they were)
+    def money(self):
+        return cp.test_money_switch_problems(self.root)
+
+    def test_the_money_switch_as_it_should_be_passes(self):
+        self.assertEqual(self.money(), [])
+        self.assertEqual(cp.test_money_switch_problems(cp.ROOT), [])
+
+    def test_a_money_switch_that_is_not_the_defines_fails(self):
+        for text in (self.CONFIG.replace("#if WA_TEST_WORLD_MONEY", "#if WA_TEST_WORLD"),
+                     self.CONFIG.replace("TestWorldMoney = false;", "TestWorldMoney = true;"),
+                     self.CONFIG.replace(self.MONEY, "")):
+            self.write(cp.SERVER_CONFIG, text)
+            found = self.money()
+            self.assertEqual(len(found), 1, (text, found))
+            self.assertIn("ServerConfig.TestWorldMoney must be exactly", found[0])
+
+    def test_the_money_define_is_set_nowhere_else(self):
+        self.write("ProjectSettings/ProjectSettings.asset",
+                   self.SETTINGS.replace("scriptingDefineSymbols: {}", "scriptingDefineSymbols:\n    Android: A;WA_TEST_WORLD_MONEY"))
+        self.write("Assets/csc.rsp", "-define:WA_TEST_WORLD_MONEY\n")
+        self.write("Assets/WolfArena/Scripts/Editor/Sneak.cs", 'class S { string d = "WA_TEST_WORLD_MONEY"; }\n')
+        self.write(cp.TEST_WORLD_TESTS, self.PROJECT % "WA_TEST_WORLD;WA_TEST_WORLD_MONEY")
+        self.write(cp.LIVE_WRITES_TESTS, self.PROJECT % "WA_LIVE_WRITES;WA_TEST_WORLD_MONEY")
+        found = self.money()
+        self.assertEqual(len(found), 5, found)
+        self.assertTrue(all("WA_TEST_WORLD_MONEY" in line for line in found), found)
+        self.assertEqual(self.found(), [], "and none of them holds the first kind's define by another's name")
+
+    def test_the_money_define_never_stands_alone(self):
+        for text in ("", self.RULES.replace("&& !WA_TEST_WORLD", ""), self.RULES.replace("#error never alone\n", ""), "// " + self.RULES):
+            self.write(cp.TEST_WORLD_RULES, text)
+            found = self.money()
+            self.assertEqual(len(found), 1, (text, found))
+            self.assertIn("never stands alone", found[0])
+
+    def test_the_money_builds_own_tests_are_needed(self):
+        os.remove(os.path.join(self.root, cp.TEST_MONEY_TESTS))
+        found = self.money()
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("WolfArena.TestWorldMoneyBuild.Tests.csproj is missing", found[0])
 
 
 if __name__ == "__main__":

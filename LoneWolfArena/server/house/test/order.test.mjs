@@ -279,6 +279,7 @@ test('limits: only this machine can open them, only in their form, and none of t
   // and each of them is handed to the match server: without a word, it is as when nobody has set it
   const overlays = ['world/many.yaml', 'house/house.yaml'].map((f) => readFileSync(join(SERVER, f), 'utf8')).join('');
   for (const name of ['MATCH_FULL_AT', 'ROOM_LIMITS', 'DUEL_GUN']) assert.ok(overlays.includes(` ${name}: "\${${name}:-}"`), name);
+  assert.ok(overlays.includes(' MATCH_MAPS: "1,2"'), 'both halls are open');
 });
 
 test('the keys leave the box after a day or by an order, and come back by another', () => {

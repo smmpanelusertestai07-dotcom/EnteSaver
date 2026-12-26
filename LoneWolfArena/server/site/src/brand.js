@@ -16,7 +16,7 @@ export const STATES = ['soon', 'live', 'paused'];
 
 export const PLACEHOLDERS = [
   'NAME', 'STUDIO', 'DOMAIN', 'TELEGRAM', 'YOUTUBE', 'INSTAGRAM', 'WHATSAPP', 'HOUR', 'OFFICER',
-  'PACKAGE', 'VERSION', 'SHA256', 'CERTIFICATE',
+  'PACKAGE', 'VERSION', 'SHA256', 'CERTIFICATE', 'MATCH_HOST',
 ];
 const PLACEHOLDER_RE = new RegExp(String.raw`(?<![A-Za-z0-9])(?:${PLACEHOLDERS.join('|')})(?![A-Za-z0-9])`);
 export const isPlaceholder = (v) => typeof v === 'string' && PLACEHOLDER_RE.test(v);

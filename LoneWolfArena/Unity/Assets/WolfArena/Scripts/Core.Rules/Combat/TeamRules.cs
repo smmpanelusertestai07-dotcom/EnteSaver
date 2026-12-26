@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Character;
 using WolfArena.Core.Rules.Motion;
 
 namespace WolfArena.Core.Rules.Combat
@@ -63,9 +64,10 @@ namespace WolfArena.Core.Rules.Combat
 
         /// <summary>
         /// The outfits of a linked match's bots (link_match), in their order: both phones pick from this list with the
-        /// same seed, so the bots look the same on both.
+        /// same seed, so the bots look the same on both. The looks for bots that are pieces of character.glb (Looks): a new
+        /// look has a body of its own, so an older game's list stays the same as this one's.
         /// </summary>
-        public static readonly IReadOnlyList<string> BOT_OUTFITS = Array.AsReadOnly(new[] { "desert", "neon", "shadow", "royal", "default" });
+        public static readonly IReadOnlyList<string> BOT_OUTFITS = Array.AsReadOnly(Looks.ForBots(false));
 
         /// <summary>
         /// fighter.gd _physics_process's bleed: a knocked fighter nobody revives (and not frozen) loses KNOCK_HP over

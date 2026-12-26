@@ -161,11 +161,11 @@ namespace WolfArena.EditorTools.Tests
                     var camera = roots.First(r => r.name == "Main Camera");
                     Assert.That(camera.CompareTag("MainCamera") && camera.GetComponent<Camera>() != null, Is.True, name);
                     Assert.That(roots.First(r => r.name == "SceneEntry").GetComponent<SceneEntry>(), Is.Not.Null, name);
-                    // What Godot shows where a scene draws nothing: its default clear colour, not the boot splash's.
+                    // What stands behind a page that is coming: the start's own ground (Godot's default_clear_color is a near-black).
                     var lens = camera.GetComponent<Camera>();
                     Assert.That(lens.clearFlags, Is.EqualTo(CameraClearFlags.SolidColor), name);
-                    Assert.That(lens.backgroundColor == GodotClearColor, Is.True, name + " clears to " + lens.backgroundColor);
-                    Assert.That(ProjectSetup.SceneClearColor(name) == GodotClearColor, Is.True, name);
+                    Assert.That(lens.backgroundColor == Ground, Is.True, name + " clears to " + lens.backgroundColor);
+                    Assert.That(ProjectSetup.SceneClearColor(name) == Ground, Is.True, name);
                 }
                 finally
                 {
@@ -174,9 +174,32 @@ namespace WolfArena.EditorTools.Tests
             }
         }
 
-        // project.godot environment/defaults/default_clear_color and boot_splash/bg_color.
+        // The pages' own ink, from the tap on the icon to the first page (Godot has two near-blacks: project.godot boot_splash/bg_color and
+        // environment/defaults/default_clear_color).
+        static readonly Color Ground = new Color(14f / 255f, 35f / 255f, 41f / 255f, 1f);
         static readonly Color GodotClearColor = new Color(0.02f, 0.02f, 0.03f, 1f);
-        static readonly Color GodotBootColor = new Color(0.05f, 0.05f, 0.07f, 1f);
+
+        /// The phone's own first picture, the start's picture up to its edges and every scene behind its page have one colour: nothing
+        /// flashes up, and no square is seen round the sign.
+        [Test]
+        public void TheStartHasOneColourFromItsFirstPictureOn()
+        {
+            Assert.That(PlayerSettings.SplashScreen.backgroundColor == Ground, Is.True, "the phone's own picture: " + PlayerSettings.SplashScreen.backgroundColor);
+            var picture = new Texture2D(2, 2);
+            try
+            {
+                Assert.That(picture.LoadImage(System.IO.File.ReadAllBytes(Application.dataPath + "/WolfArena/Resources/Boot/boot_splash.png")), Is.True);
+                Assert.That((picture.width, picture.height), Is.EqualTo((512, 512)));
+                Color32 ink = Ground;
+                for (int i = 0; i < 512; i++)
+                    foreach (Color32 at in new Color32[] { picture.GetPixel(i, 0), picture.GetPixel(i, 511), picture.GetPixel(0, i), picture.GetPixel(511, i) })
+                        Assert.That((at.r, at.g, at.b), Is.EqualTo((ink.r, ink.g, ink.b)), "the picture's edge at " + i);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(picture);
+            }
+        }
 
         [Test]
         public void TheBootstrapClearsToTheBootSplashColour()
@@ -186,8 +209,8 @@ namespace WolfArena.EditorTools.Tests
             {
                 var lens = scene.GetRootGameObjects().First(r => r.name == "Main Camera").GetComponent<Camera>();
                 Assert.That(lens.clearFlags, Is.EqualTo(CameraClearFlags.SolidColor));
-                Assert.That(lens.backgroundColor == GodotBootColor, Is.True, "clears to " + lens.backgroundColor);
-                Assert.That(ProjectSetup.SceneClearColor(SceneNames.Bootstrap) == GodotBootColor, Is.True);
+                Assert.That(lens.backgroundColor == Ground, Is.True, "clears to " + lens.backgroundColor);
+                Assert.That(ProjectSetup.SceneClearColor(SceneNames.Bootstrap) == Ground, Is.True);
             }
             finally
             {
@@ -215,11 +238,41 @@ namespace WolfArena.EditorTools.Tests
         }
 
         // A field of a graphics level's URP asset, as the asset holds it (this assembly does not know URP).
-        static SerializedProperty Field(int level, string name)
+        static SerializedProperty Field(int level, string name) => Field(QualitySettings.GetRenderPipelineAssetAt(level), name);
+
+        static SerializedProperty Field(UnityEngine.Object asset, string name)
         {
-            var property = new SerializedObject(QualitySettings.GetRenderPipelineAssetAt(level)).FindProperty(name);
+            var property = new SerializedObject(asset).FindProperty(name);
             Assert.That(property, Is.Not.Null, name);
             return property;
+        }
+
+        /// <summary>The levels' one renderer copies the whole picture only where something needs it in a texture (the glow, a 3D
+        /// picture smaller than the screen: both ask for it themselves), and stretches a smaller one smoothly at every size.</summary>
+        [Test]
+        public void TheRendererMakesNoCopyThatNothingNeeds()
+        {
+            var renderer = AssetDatabase.LoadMainAssetAtPath(ProjectSetup.RendererPath);
+            Assert.That(renderer, Is.Not.Null);
+            for (int g = 0; g < 4; g++)
+            {
+                Assert.That(Field(g, "m_RendererDataList").arraySize, Is.EqualTo(1), QualitySettings.names[g]);
+                Assert.That(Field(g, "m_RendererDataList").GetArrayElementAtIndex(0).objectReferenceValue, Is.SameAs(renderer), QualitySettings.names[g]);
+                Assert.That(Field(g, "m_UpscalingFilter").intValue, Is.EqualTo(1), QualitySettings.names[g] + ": bilinear");
+            }
+            Assert.That(Field(renderer, "m_IntermediateTextureMode").intValue, Is.EqualTo(0), "Auto");
+            var mode = Field(renderer, "m_IntermediateTextureMode");
+            try
+            {
+                mode.intValue = 1;
+                mode.serializedObject.ApplyModifiedPropertiesWithoutUndo();
+                Assert.That(ProjectSetup.Check().Single(), Does.StartWith("the renderer").And.Contain("m_IntermediateTextureMode must be 0"));
+            }
+            finally
+            {
+                mode.intValue = 0;
+                mode.serializedObject.ApplyModifiedPropertiesWithoutUndo();
+            }
         }
 
         [Test]
@@ -229,26 +282,29 @@ namespace WolfArena.EditorTools.Tests
             {
                 string what = QualitySettings.names[g] + ": ";
                 bool shadows = g >= 1;
-                // arena.gd apply_graphics: sun.shadow_enabled = g >= 1; the atlas 4096 if g >= 3 else 2048
+                // arena.gd apply_graphics: sun.shadow_enabled = g >= 1; the atlas 4096 if g >= 3 else 2048 (Unity's own: the
+                // asset holds what every phone can take, and a match gives a strong phone EXTREME's: GraphicsLevels.SunShadowMap)
                 Assert.That(ArenaLookRules.SunShadow(g), Is.EqualTo(shadows));
                 Assert.That(Field(g, "m_MainLightShadowsSupported").boolValue, Is.EqualTo(shadows), what + "the sun's shadow");
-                Assert.That(Field(g, "m_MainLightShadowmapResolution").intValue, Is.EqualTo(ArenaLookRules.ShadowAtlas(g)), what + "its map");
+                Assert.That(Field(g, "m_MainLightShadowmapResolution").intValue, Is.EqualTo(ArenaLookRules.SunShadowMap(g, false)), what + "its map");
                 // map_builder.gd: two splits over 48 m, the first to 0.22 of them, fading from 0.8 (Godot's default) on
                 Assert.That(Field(g, "m_ShadowDistance").floatValue, Is.EqualTo(48f), what + "its reach");
                 Assert.That(Field(g, "m_ShadowCascadeCount").intValue, Is.EqualTo(2), what + "its splits");
                 Assert.That(Field(g, "m_Cascade2Split").floatValue, Is.EqualTo(0.22f), what + "the first split");
                 Assert.That(Field(g, "m_CascadeBorder").floatValue, Is.EqualTo(0.2f).Within(1e-6f), what + "its fading end");
-                // apply_quality: soft on every level that has it, the finer filter (URP's Medium, 2) on EXTREME
+                // apply_quality: soft on every level that has it (the finer filter goes with EXTREME's big map: SunShadow)
                 Assert.That(Field(g, "m_SoftShadowsSupported").boolValue, Is.EqualTo(shadows), what + "soft");
                 Assert.That(Field(g, "m_SoftShadowQuality").intValue,
-                    Is.EqualTo(ArenaLookRules.SunSoftFilter(g) == ArenaLookRules.SoftFilter.SoftMedium ? 2 : 1), what + "the filter");
+                    Is.EqualTo(ArenaLookRules.SunShadowFilter(g, false) == ArenaLookRules.SoftFilter.SoftMedium ? 2 : 1), what + "the filter");
                 // lobby.gd _apply_quality: key_light.shadow_enabled = g >= 1
                 Assert.That(LobbyLookRules.KeyShadow(g), Is.EqualTo(shadows));
                 Assert.That(Field(g, "m_AdditionalLightShadowsSupported").boolValue, Is.EqualTo(shadows), what + "the lobby's key light");
                 Assert.That(Field(g, "m_AdditionalLightsShadowmapResolution").intValue,
                     Is.EqualTo(Field(g, "m_AdditionalLightsShadowResolutionTierHigh").intValue), what + "its one shadow fits its map");
-                // the lobby's hero stands in five lights besides the sun (key, two rims, fill, face), on LOW too
-                Assert.That(Field(g, "m_AdditionalLightsPerObjectLimit").intValue, Is.GreaterThanOrEqualTo(5), what + "lights an object takes");
+                // a match's lamps (Unity's own; the lobby's hero stands in five besides the sun, on LOW too, and the lobby asks for
+                // them while it is open: LobbySceneTests); each worked out for every pixel, a cheaper kind is not built
+                Assert.That(Field(g, "m_AdditionalLightsPerObjectLimit").intValue, Is.EqualTo(ArenaLookRules.Lamps(g)), what + "lights an object takes");
+                Assert.That(Field(g, "m_AdditionalLightsRenderingMode").intValue, Is.EqualTo(1), what + "a light for each pixel");
             }
         }
 

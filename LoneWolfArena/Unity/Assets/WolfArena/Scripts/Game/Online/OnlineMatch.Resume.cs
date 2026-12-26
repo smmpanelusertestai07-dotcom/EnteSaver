@@ -2,12 +2,13 @@
 // WolfArena.Game.Online). The way back to a match after the app itself was closed (design/MATCH_SERVER.txt RECONNECT;
 // scripts/cloud.gd _save_resume, note_match, try_resume, clear_resume, match_recorded as the relay's session kept it):
 // the seat goes on disk as it comes (Server/MatchResume.cs: the room, url, q and the search's fields, this build's gun
-// numbers and the match's note; never the ticket), its time is kept while the match is on (every TOUCH_S, and as the app
-// goes to the background: Android may close a paused app), the match's view notes the match into it (NoteSeat: counted,
-// the score, the opponent: cloud.gd note_match), and the file goes once the match is over for good (its RESULT, the
-// player left or quit, an end that is not a lost line, the way back given up: cloud.gd end_session's clear_resume) or
-// its result is in the profile (MatchRecorded: arena.gd record_left and _record_decided through the match's view, as
-// cloud.gd match_recorded), and is never written again for this match.
+// numbers and the match's note; never the ticket), its time is kept while the match is on (every TOUCH_S, beside the
+// picture: Server/FileJobs.cs; and as the app goes to the background, written before it is paused: Android may close a
+// paused app), the match's view notes the match into it (NoteSeat: counted, the score, the opponent: cloud.gd
+// note_match), and the file goes once the match is over for good (its RESULT, the player left or quit, an end that is
+// not a lost line, the way back given up: cloud.gd end_session's clear_resume) or its result is in the profile
+// (MatchRecorded: arena.gd record_left and _record_decided through the match's view, as cloud.gd match_recorded), and is
+// never written again for this match.
 // At the next start the lobby goes back at once (App's NetarenaRejoin over Server's MatchRejoin: cloud.gd try_resume and
 // lobby_friends.gd _show_rejoin, REJOINING MATCH... with LEAVE MATCH): the search asks again with the saved fields and q,
 // which wa-api answers with the same seat and a fresh ticket; that search is handed to the scene with the saved seat
@@ -194,11 +195,14 @@ namespace WolfArena.Game.Online
             MatchResume.Clear(Files);
         }
 
-        // the app goes to the background (Android may close it there): the file's time now
+        // the app goes to the background (Android may close it there): the file's time now, written when this ends
         void OnApplicationPause(bool paused)
         {
             if (paused && !seatCleared && (State == OnlineMatchState.Joining || State == OnlineMatchState.Playing))
+            {
                 MatchResume.Touch(Files, NowMs);
+                FileJobs.Wait();
+            }
         }
     }
 }

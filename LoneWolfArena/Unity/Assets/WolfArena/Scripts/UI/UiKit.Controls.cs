@@ -31,9 +31,9 @@ namespace WolfArena.UI
         // ------------------------------------------------------------------ segmented
 
         /// <summary>
-        /// ui.gd segmented: segmented choice (reference settings look): a dark strip with a thin border; the
-        /// selected option is a light slab with dark text. Toggle buttons in one ButtonGroup (one is always
-        /// pressed); a tap plays "ui_select" and calls `onChange` with the option's index.
+        /// ui.gd segmented: segmented choice: a dark strip with a thin border, one plate (its first option has the
+        /// house cut); the selected option is a cream slab with ink text. Toggle buttons in one ButtonGroup (one is
+        /// always pressed); a tap plays "ui_select" and calls `onChange` with the option's index.
         /// </summary>
         public static UiBox Segmented(IReadOnlyList<string> options, int selected, Action<int> onChange, int size = 18, float minW = 92f)
         {
@@ -52,8 +52,7 @@ namespace WolfArena.UI
                 b.ClipText = true;
                 b.AddThemeFontOverride("bold");
                 b.AddThemeFontSizeOverride(size);
-                bool first = i == 0, last = i == options.Count - 1;
-                var corners = first && last ? new[] { "tl", "br" } : first ? new[] { "tl" } : last ? new[] { "br" } : new string[0];
+                var corners = i == 0 ? HOUSE_CUT : new string[0];
                 var normal = Chamfer(new Color(0f, 0f, 0f, 0.35f), 6, 1, new Color(1f, 1f, 1f, 0.22f), 8f, corners);
                 var hover = (StyleBoxFlat)normal.Duplicate();
                 hover.BgColor = new Color(1f, 1f, 1f, 0.08f);
@@ -80,7 +79,7 @@ namespace WolfArena.UI
 
         // ------------------------------------------------------------------ slider, styled_slider, stepper
 
-        /// <summary>ui.gd slider: a styled slider (280 x 44) and its whole value in yellow digits on the right;
+        /// <summary>ui.gd slider: a styled slider (280 x 44) and its whole value in light teal digits on the right;
         /// `onChange` gets each new value.</summary>
         public static UiBox Slider(double value, double minV, double maxV, Action<double> onChange)
         {
@@ -88,7 +87,7 @@ namespace WolfArena.UI
             h.Separation = 12;
             var s = StyledSlider(value, minV, maxV);
             s.CustomMinimumSize = new Vector2(280f, 44f);
-            var v = Label(IntText(value), 22, ACCENT, "number");
+            var v = Label(IntText(value), 22, ACCENT_LINE, "number");
             UiLayout.SetCustomMinimumSize(v, new Vector2(54f, 0f));
             v.style.unityTextAlign = TextAnchor.MiddleRight;   // horizontal RIGHT, vertical CENTER
             s.ValueChanged += val =>
@@ -101,7 +100,7 @@ namespace WolfArena.UI
             return h;
         }
 
-        /// <summary>ui.gd styled_slider: HSlider in the kit's look: dark track, yellow fill, white grip (whole
+        /// <summary>ui.gd styled_slider: HSlider in the kit's look: dark track, teal fill, white grip (whole
         /// steps; it takes the row's room and sits in its middle).</summary>
         public static UiSlider StyledSlider(double value, double minV, double maxV)
         {
@@ -155,7 +154,7 @@ namespace WolfArena.UI
             return h;
         }
 
-        /// <summary>ui.gd _step_button: a light square [-] / [+] (yellow while held) that plays "ui_click".</summary>
+        /// <summary>ui.gd _step_button: a cream square [-] / [+] (teal while held) that plays "ui_click".</summary>
         static UiButton StepButton(string t)
         {
             var b = new UiButton();
@@ -164,7 +163,7 @@ namespace WolfArena.UI
             b.CustomMinimumSize = new Vector2(TOUCH_MIN, TOUCH_MIN);
             b.AddThemeFontOverride("bold");
             b.AddThemeFontSizeOverride(26);
-            b.AddThemeStyleboxOverride("normal", Box(new Color(0.88f, 0.88f, 0.87f), 2, 0, Color.clear, 0f));
+            b.AddThemeStyleboxOverride("normal", Box(LIGHT, 2, 0, Color.clear, 0f));
             b.AddThemeStyleboxOverride("hover", Box(new Color(1f, 1f, 1f), 2, 0, Color.clear, 0f));
             b.AddThemeStyleboxOverride("pressed", Box(ACCENT, 2, 0, Color.clear, 0f));
             b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
@@ -276,7 +275,7 @@ namespace WolfArena.UI
         public static UiPanel PlateRow(string title, VisualElement control, string note = "", float titleW = 300f)
         {
             var p = new UiPanel();
-            var st = Chamfer(ROW, 6, 0, Color.clear, 14f, new[] { "br" });
+            var st = Chamfer(ROW, 6, 0, Color.clear, 14f);
             st.ContentMarginTop = 6f;
             st.ContentMarginBottom = 6f;
             p.AddThemeStyleboxOverride("panel", st);
@@ -292,7 +291,7 @@ namespace WolfArena.UI
             v.AddChild(Label(title, 21, TEXT, "bold"));
             if (!string.IsNullOrEmpty(note))
             {
-                var n = Label(note, 15, TEXT_DIM, "semi");
+                var n = Label(note, 18, TEXT_DIM, "semi");
                 n.style.whiteSpace = WhiteSpace.Normal;          // autowrap_mode WORD_SMART
                 UiLayout.SetCustomMinimumSize(n, new Vector2(titleW, 0f));
                 n.style.width = titleW;                          // a wrapped Label is as wide as its minimum
@@ -305,7 +304,7 @@ namespace WolfArena.UI
             return p;
         }
 
-        /// <summary>ui.gd section: section header: a thin yellow bar, then the title in white bold caps.</summary>
+        /// <summary>ui.gd section: section header: a thin teal bar, then the title in cream bold caps.</summary>
         public static UiBox Section(string title, int size = 20)
         {
             var h = new UiBox(false);
@@ -326,7 +325,7 @@ namespace WolfArena.UI
 
         /// <summary>
         /// ui.gd help_button: a small "?" square beside a section title (node "Help"): a tap shows `text` in a
-        /// tooltip (a dark box with a thin yellow border) under it; a tap anywhere closes it. The touch area is
+        /// tooltip (a dark box with a thin teal border) under it; a tap anywhere closes it. The touch area is
         /// TOUCH_MIN square, the square drawn `size`; the "?" (HudDraw.text in Godot) is a child Label "Glyph",
         /// heavy, 0.6 of the square, in its middle.
         /// </summary>
@@ -358,21 +357,21 @@ namespace WolfArena.UI
             return b;
         }
 
-        /// <summary>help_button's draw: the square (yellow-tinted while held, lighter under the pointer) and its
-        /// 1 px border (yellow while held).</summary>
+        /// <summary>help_button's draw: the square (teal while held, lighter under the pointer) and its 1 px border
+        /// (light teal while held).</summary>
         public static void DrawHelp(UiButton b, PolyCanvas ci, Vector2 buttonSize, float size)
         {
             var r = new Rect((buttonSize - new Vector2(size, size)) * 0.5f, new Vector2(size, size));
             bool on = b.IsPressed();
-            ci.DrawRect(r, on ? UiColor.WithAlpha(ACCENT, 0.35f) : b.IsHovered() ? new Color(0.22f, 0.21f, 0.23f, 0.95f) : new Color(0.16f, 0.15f, 0.17f, 0.95f));
-            ci.DrawRect(r, on ? ACCENT : new Color(1f, 1f, 1f, 0.3f), false, 1f);
+            ci.DrawRect(r, on ? UiColor.WithAlpha(ACCENT, 0.35f) : UiColor.WithAlpha(b.IsHovered() ? UiColor.Lightened(CARD, 0.1f) : CARD, 0.95f));
+            ci.DrawRect(r, on ? ACCENT_LINE : new Color(1f, 1f, 1f, 0.3f), false, 1f);
         }
 
         /// <summary>
         /// ui.gd show_tooltip: the tooltip of a "?" (help_button) under `at`, on its own layer over everything
         /// (node "HelpTip", on the panel's root after every scene's UI); a tap anywhere closes it, and it goes
         /// when `at` leaves the screen. The text ("HelpTipText", semi 17 px) wraps at 420 px in a dark box with a
-        /// yellow border, placed by TooltipPosition once its size is known.
+        /// teal border, placed by TooltipPosition once its size is known.
         /// </summary>
         public static VisualElement ShowTooltip(VisualElement at, string text)
         {
@@ -388,7 +387,7 @@ namespace WolfArena.UI
             });
             layer.Add(catcher);
             var tip = new UiPanel();
-            tip.AddThemeStyleboxOverride("panel", Box(new Color(0.05f, 0.045f, 0.055f, 0.96f), 0, 1, ACCENT, 14f));
+            tip.AddThemeStyleboxOverride("panel", Box(UiColor.WithAlpha(PAGE_BOTTOM, 0.96f), 0, 1, ACCENT, 14f));
             tip.pickingMode = PickingMode.Ignore;
             tip.style.position = Position.Absolute;
             tip.style.visibility = Visibility.Hidden;   // shown once placed
@@ -409,6 +408,21 @@ namespace WolfArena.UI
             };
             at.RegisterCallback(gone);
             return layer;
+        }
+
+        /// <summary>Android back while a "?"'s tooltip is open: it closes, as with a tap (true: there was one, and nothing under it
+        /// is asked).</summary>
+        public static bool CloseTooltip(IPanel panel)
+        {
+            var top = panel?.visualTree;
+            for (int i = top == null ? -1 : top.childCount - 1; i >= 0; i--)
+            {
+                if (!string.Equals(top[i].name, "HelpTip", StringComparison.Ordinal))
+                    continue;
+                top[i].RemoveFromHierarchy();
+                return true;
+            }
+            return false;
         }
 
         static void PlaceTooltip(VisualElement at, UiPanel tip)
@@ -434,7 +448,7 @@ namespace WolfArena.UI
 
         // ------------------------------------------------------------------ style_scroll, drag_scroll
 
-        /// <summary>ui.gd style_scroll: thin scrollbar in the kit's look (dark track, light grip that turns yellow
+        /// <summary>ui.gd style_scroll: thin scrollbar in the kit's look (dark track, light grip that turns teal
         /// when dragged), 8 px wide.</summary>
         public static void StyleScroll(UiScroll sc)
         {
@@ -492,7 +506,8 @@ namespace WolfArena.UI
         }
 
         /// <summary>ui.gd glyph_button: a small square glyph button (top-bar settings, close): dark translucent
-        /// tile, white glyph (yellow while held); falls back to `fallbackText` when the icon file is missing.</summary>
+        /// tile, cream glyph (light teal while held); falls back to `fallbackText` when the icon file is
+        /// missing.</summary>
         public static UiButton GlyphButton(string iconName, float size = 48f, string fallbackText = "")
         {
             var b = new UiButton();
@@ -512,28 +527,27 @@ namespace WolfArena.UI
                 b.AddThemeFontOverride("bold");
                 b.AddThemeFontSizeOverride((int)(size * 0.42));
             }
-            var br = new[] { "br" };
-            b.AddThemeStyleboxOverride("normal", Chamfer(new Color(0f, 0f, 0f, 0.45f), 6, 1, new Color(1f, 1f, 1f, 0.16f), 6f, br));
-            b.AddThemeStyleboxOverride("hover", Chamfer(new Color(1f, 1f, 1f, 0.12f), 6, 1, new Color(1f, 1f, 1f, 0.3f), 6f, br));
-            b.AddThemeStyleboxOverride("pressed", Chamfer(UiColor.WithAlpha(ACCENT, 0.35f), 6, 1, ACCENT, 6f, br));
+            b.AddThemeStyleboxOverride("normal", Chamfer(new Color(0f, 0f, 0f, 0.45f), 6, 1, new Color(1f, 1f, 1f, 0.16f), 6f));
+            b.AddThemeStyleboxOverride("hover", Chamfer(new Color(1f, 1f, 1f, 0.12f), 6, 1, new Color(1f, 1f, 1f, 0.3f), 6f));
+            b.AddThemeStyleboxOverride("pressed", Chamfer(UiColor.WithAlpha(ACCENT, 0.35f), 6, 1, ACCENT, 6f));
             b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
             b.AddThemeColorOverride("icon_normal_color", TEXT);
             b.AddThemeColorOverride("icon_hover_color", Color.white);
-            b.AddThemeColorOverride("icon_pressed_color", ACCENT);
+            b.AddThemeColorOverride("icon_pressed_color", ACCENT_LINE);
             b.Pressed += () => Play("ui_click", -4.0);
             return b;
         }
 
-        /// <summary>ui.gd close_button: close button: a square tile with a drawn X and a yellow corner (the caller
+        /// <summary>ui.gd close_button: close button: a square dark plate with the house cut and a drawn X (the caller
         /// names it "Close"); a tap plays "ui_back".</summary>
         public static UiButton CloseButton(float size = 52f)
         {
             var b = new UiButton();
             b.CustomMinimumSize = new Vector2(size, size);
             b.focusable = false;
-            b.AddThemeStyleboxOverride("normal", Box(new Color(0.05f, 0.04f, 0.055f, 0.82f), 0, 1, new Color(1f, 1f, 1f, 0.2f), 0f));
-            b.AddThemeStyleboxOverride("hover", Box(new Color(0.16f, 0.15f, 0.17f, 0.9f), 0, 1, new Color(1f, 1f, 1f, 0.35f), 0f));
-            b.AddThemeStyleboxOverride("pressed", Box(UiColor.WithAlpha(ACCENT, 0.4f), 0, 1, ACCENT, 0f));
+            b.AddThemeStyleboxOverride("normal", Chamfer(UiColor.WithAlpha(PAGE_BOTTOM, 0.82f), 10, 1, new Color(1f, 1f, 1f, 0.2f), 0f));
+            b.AddThemeStyleboxOverride("hover", Chamfer(UiColor.WithAlpha(CARD, 0.9f), 10, 1, new Color(1f, 1f, 1f, 0.35f), 0f));
+            b.AddThemeStyleboxOverride("pressed", Chamfer(UiColor.WithAlpha(ACCENT, 0.4f), 10, 1, ACCENT, 0f));
             b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
             b.Draw += mgc =>
             {
@@ -544,22 +558,14 @@ namespace WolfArena.UI
             return b;
         }
 
-        static readonly Vector2[] tri = new Vector2[3];
-        static readonly Vector2[] quad = new Vector2[4];
-
         /// <summary>close_button's draw for a button of `s`: the X (2.5 px lines, 0.22 of the width from the
-        /// middle) and the yellow diagonal accent across the top-right corner.</summary>
+        /// middle).</summary>
         public static void DrawCloseX(PolyCanvas ci, Vector2 s)
         {
             var c = s * 0.5f;
             float r = s.x * 0.22f;
             ci.DrawLine(c - new Vector2(r, r), c + new Vector2(r, r), TEXT, 2.5f, true);
             ci.DrawLine(c + new Vector2(-r, r), c + new Vector2(r, -r), TEXT, 2.5f, true);
-            float k = s.x * 0.24f;
-            tri[0] = new Vector2(s.x - k, 0f);
-            tri[1] = new Vector2(s.x, 0f);
-            tri[2] = new Vector2(s.x, k);
-            ci.DrawColoredPolygon(tri, ACCENT);
         }
 
         // ------------------------------------------------------------------ blur_shade
@@ -592,13 +598,10 @@ namespace WolfArena.UI
             return shade;
         }
 
-        // ------------------------------------------------------------------ draw_hazard
+        // ------------------------------------------------------------------ draw_tick_corner, draw_hazard
 
-        static readonly Vector2[] hazardRect = new Vector2[4], hazardStripe = new Vector2[4];
-        static readonly List<Vector2> hazardClipped = new List<Vector2>(8), hazardScratch = new List<Vector2>(8);
-
-        /// <summary>ui.gd draw_tick_corner: "Yellow corner triangle with a black tick (selected / equipped marker) for
-        /// a card of `card_size`, placed in its bottom-right corner."</summary>
+        /// <summary>ui.gd draw_tick_corner: a teal corner triangle with an ink tick (selected / equipped marker) for a
+        /// card of `card_size`, placed in its bottom-right corner.</summary>
         public static void DrawTickCorner(PolyCanvas ci, Vector2 cardSize, float s = 30f)
         {
             var e = cardSize;
@@ -615,42 +618,59 @@ namespace WolfArena.UI
 
         static readonly Vector2[] tick3 = new Vector2[3];   // (the canvas copies the points: reused)
 
-        /// <summary>ui.gd draw_hazard: hazard stripes filling `r`, slanted like the rest of the kit: `col` stripes
-        /// (`stripe` px wide, as far apart) over `bg` (dark by default; a clear bg puts the stripes straight onto
-        /// what is below), each stripe cut to the rect (Geometry2D.intersect_polygons).</summary>
+        /// <summary>
+        /// The house sign wherever a page ported ui.gd's draw_hazard: thin wave lines in `col` over `bg` (light teal over
+        /// deep ink when not given; a clear bg puts them straight onto what is below), a wave five times `stripe` long. A
+        /// strip gets one line along it, an upright one an upright line, a larger rect rows of them. A page that asks for
+        /// the accent gets its light tone: the accent itself is too dark for a thin line.
+        /// </summary>
         public static void DrawHazard(PolyCanvas ci, Rect r, float stripe = 8f, Color? col = null, Color? bg = null)
         {
-            var c = col ?? ACCENT;
-            var b = bg ?? new Color(0.05f, 0.05f, 0.05f, 0.9f);
+            Color c = WaveColor(col), b = bg ?? UiColor.WithAlpha(PAGE_BOTTOM, 0.9f);
             if (b.a > 0f) ci.DrawRect(r, b);
-            hazardRect[0] = r.position;
-            hazardRect[1] = new Vector2(r.xMax, r.y);
-            hazardRect[2] = r.max;
-            hazardRect[3] = new Vector2(r.x, r.yMax);
-            double x = r.x - r.height;
-            while (x < r.xMax)
+            for (int i = 0, rows = WaveRows(r); i < rows; i++)
             {
-                hazardStripe[0] = new Vector2((float)x, r.yMax);
-                hazardStripe[1] = new Vector2((float)(x + r.height), r.y);
-                hazardStripe[2] = new Vector2((float)(x + r.height + stripe), r.y);
-                hazardStripe[3] = new Vector2((float)(x + stripe), r.yMax);
-                UiMesh.ClipConvex(hazardStripe, hazardRect, hazardClipped, hazardScratch);
-                if (hazardClipped.Count >= 3) ci.DrawColoredPolygon(hazardClipped, c);
-                x += stripe * 2.0;
+                WaveRow(r, i, rows, stripe);
+                ci.DrawPolyline(wave, c, WAVE_WIDTH, true);
             }
+        }
+
+        /// <summary>The same on the HUD's canvas.</summary>
+        public static void DrawHazard(ICanvas2D ci, Rect r, float stripe = 8f, Color? col = null, Color? bg = null)
+        {
+            Color c = WaveColor(col), b = bg ?? UiColor.WithAlpha(PAGE_BOTTOM, 0.9f);
+            if (b.a > 0f) ci.DrawRect(r, b);
+            for (int i = 0, rows = WaveRows(r); i < rows; i++)
+            {
+                WaveRow(r, i, rows, stripe);
+                ci.DrawPolyline(wave, c, WAVE_WIDTH, true);
+            }
+        }
+
+        static Color WaveColor(Color? asked) => asked is Color c && c != ACCENT ? c : ACCENT_LINE;
+
+        /// <summary>How thick the house sign's line is, and how far apart its rows are in a larger rect.</summary>
+        const float WAVE_WIDTH = 1.5f, WAVE_ROW = 12f;
+
+        static int WaveRows(Rect r) => Mathf.Max(1, (int)(Mathf.Min(r.width, r.height) / WAVE_ROW));
+
+        /// <summary>The wave line number `row` of `rows` in `r`, into `wave`.</summary>
+        static void WaveRow(Rect r, int row, int rows, float stripe)
+        {
+            bool upright = r.height > r.width;
+            double from = upright ? r.y : r.x, to = upright ? r.yMax : r.xMax;
+            double band = (upright ? r.width : r.height) / (double)rows, middle = (upright ? r.x : r.y) + band * (row + 0.5);
+            WavePoints(wave, from, to, middle, Math.Min(Math.Max(0.0, (band - WAVE_WIDTH) * 0.5), 3.0), stripe * 5.0);
+            if (!upright) return;
+            for (int i = 0; i < wave.Count; i++) wave[i] = new Vector2(wave[i].y, wave[i].x);
         }
 
         // ------------------------------------------------------------------ popup_header, popup_body
 
-        static readonly Color[] stripColors =
-        {
-            new Color(0.945f, 0.945f, 0.945f), new Color(0.945f, 0.945f, 0.945f), new Color(0.82f, 0.82f, 0.82f), new Color(0.82f, 0.82f, 0.82f),
-        };
-
         /// <summary>
-        /// ui.gd popup_header: light popup header (reference popups): a light-grey strip ("Strip") with the title
-        /// in dark caps ("Title"), a darker slanted plate toward the right, a hazard line along its bottom edge and
-        /// the close X on a dark tile at the right end (the tile is a Button named "Close": connect its Pressed).
+        /// ui.gd popup_header: a popup's header: a dark card strip ("Strip") with the house cut and the title in cream
+        /// caps ("Title"), standing in the body's ink with a light wave line between them, and the close X on a deeper
+        /// tile at the right end (the tile is a Button named "Close": connect its Pressed).
         /// </summary>
         public static UiBox PopupHeader(string title, int size = 26, float height = 56f)
         {
@@ -666,7 +686,7 @@ namespace WolfArena.UI
                 drawCanvas.Paint(mgc);
             };
             h.AddChild(strip);
-            var t = Label(GStr.ToUpper(title), size, new Color(0.17f, 0.17f, 0.17f), "bold");
+            var t = Label(GStr.ToUpper(title), size, TEXT, "bold");
             t.name = "Title";
             FullRect(t);
             t.style.left = 26f;      // offset_left = 26
@@ -676,8 +696,8 @@ namespace WolfArena.UI
             var close = new UiButton { name = "Close" };
             close.CustomMinimumSize = new Vector2(height + 4f, height);
             close.focusable = false;
-            close.AddThemeStyleboxOverride("normal", Box(new Color(0.09f, 0.08f, 0.1f), 0, 0, Color.clear, 0f));
-            close.AddThemeStyleboxOverride("hover", Box(new Color(0.18f, 0.17f, 0.16f), 0, 0, Color.clear, 0f));
+            close.AddThemeStyleboxOverride("normal", Box(PAGE_BOTTOM, 0, 0, Color.clear, 0f));
+            close.AddThemeStyleboxOverride("hover", Box(UiColor.Lightened(CARD, 0.08f), 0, 0, Color.clear, 0f));
             close.AddThemeStyleboxOverride("pressed", Box(UiColor.WithAlpha(ACCENT, 0.45f), 0, 0, Color.clear, 0f));
             close.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
             close.Draw += mgc =>
@@ -690,43 +710,41 @@ namespace WolfArena.UI
             return h;
         }
 
-        /// <summary>popup_header's strip, `s` its size: the light ramp, the slanted plate, a thin line and the hazard
-        /// line along the bottom.</summary>
+        /// <summary>The popup header's cut, and how much of its foot stands in the body's ink.</summary>
+        const float STRIP_CUT = 14f, STRIP_WATER = 7f;
+        static readonly Vector2[] stripPlate = new Vector2[5];
+        static readonly List<Vector2> stripWater = new List<Vector2>(WAVE_STEPS * WAVES_MAX + 3);
+
+        /// <summary>popup_header's strip, `s` its size: the card with its cut, the body's ink at its foot, the wave line on
+        /// it.</summary>
         public static void DrawPopupStrip(PolyCanvas ci, Vector2 s)
         {
-            quad[0] = Vector2.zero;
-            quad[1] = new Vector2(s.x, 0f);
-            quad[2] = new Vector2(s.x, s.y);
-            quad[3] = new Vector2(0f, s.y);
-            ci.DrawPolygon(quad, stripColors);
-            float x0 = s.x * 0.62f;
-            quad[0] = new Vector2(x0 + s.y, 0f);
-            quad[1] = new Vector2(s.x, 0f);
-            quad[2] = new Vector2(s.x, s.y - 6f);
-            quad[3] = new Vector2(x0, s.y - 6f);
-            ci.DrawColoredPolygon(quad, new Color(0.76f, 0.76f, 0.76f, 0.6f));
-            ci.DrawLine(new Vector2(s.x - 54f, 3f), new Vector2(s.x - 14f, s.y - 9f), new Color(0.55f, 0.55f, 0.54f), 1f, true);
-            DrawHazard(ci, new Rect(0f, s.y - 6f, s.x * 0.74f, 6f), 5f, ACCENT, new Color(0.09f, 0.08f, 0.06f));
+            HeroPoints(new Rect(Vector2.zero, s), STRIP_CUT, stripPlate);
+            ci.DrawColoredPolygon(stripPlate, CARD);
+            WavePoints(wave, 0.0, s.x, s.y - STRIP_WATER, 2.5, 48.0);
+            stripWater.Clear();
+            stripWater.AddRange(wave);
+            stripWater.Add(s);
+            stripWater.Add(new Vector2(0f, s.y));
+            ci.DrawColoredPolygon(stripWater, PAGE_TOP);
+            ci.DrawPolyline(wave, ACCENT_LINE, 2f, true);
         }
 
-        /// <summary>popup_header's close tile, `s` its size: faint hazard stripes, the yellow edge on the right and
-        /// the X.</summary>
+        /// <summary>popup_header's close tile, `s` its size: the X.</summary>
         public static void DrawPopupClose(PolyCanvas ci, Vector2 s)
         {
-            DrawHazard(ci, new Rect(0f, 0f, s.x - 3f, s.y), 7f, new Color(1f, 1f, 1f, 0.045f), Color.clear);
-            ci.DrawRect(new Rect(s.x - 3f, 0f, 3f, s.y), ACCENT);
-            var c = new Vector2((s.x - 3f) * 0.5f, s.y * 0.5f);
+            var c = s * 0.5f;
             float r = s.y * 0.2f;
             ci.DrawLine(c - new Vector2(r, r), c + new Vector2(r, r), TEXT, 3f, true);
             ci.DrawLine(c + new Vector2(-r, r), c + new Vector2(r, -r), TEXT, 3f, true);
         }
 
-        /// <summary>ui.gd popup_body: the near-black body under a popup_header, flush with it: a faint border on
-        /// three sides and the accent corner mark bottom-right. Add the content to the returned panel.</summary>
+        /// <summary>ui.gd popup_body: the ink body under a popup_header, flush with it: a faint border on three sides.
+        /// Add the content to the returned panel.</summary>
         public static UiPanel PopupBody()
         {
             var body = new UiPanel();
-            var st = Box(new Color(0.094f, 0.082f, 0.11f, 0.97f), 0, 0, Color.clear, 26f);
+            var st = Box(UiColor.WithAlpha(PAGE_TOP, 0.97f), 0, 0, Color.clear, 26f);
             st.BorderWidthLeft = 1;
             st.BorderWidthRight = 1;
             st.BorderWidthBottom = 1;
@@ -734,21 +752,7 @@ namespace WolfArena.UI
             st.ContentMarginTop = 18f;
             st.ContentMarginBottom = 22f;
             body.AddThemeStyleboxOverride("panel", st);
-            body.Draw += mgc =>
-            {
-                DrawBodyCorner(drawCanvas, body.Size);
-                drawCanvas.Paint(mgc);
-            };
             return body;
-        }
-
-        /// <summary>popup_body's draw, `s` its size: the yellow corner mark bottom-right.</summary>
-        public static void DrawBodyCorner(PolyCanvas ci, Vector2 s)
-        {
-            tri[0] = new Vector2(s.x, s.y - 18f);
-            tri[1] = new Vector2(s.x, s.y);
-            tri[2] = new Vector2(s.x - 18f, s.y);
-            ci.DrawColoredPolygon(tri, ACCENT);
         }
     }
 }

@@ -27,13 +27,61 @@ namespace WolfArena.UI.Tests
         {
             if (golden == null)
             {
-                golden = (Dictionary<string, object>)CanvasGolden.Load("UI", "smallui_help.json");
+                golden = Switch(OurLook.Coins(OurLook.OfHud(OurLook.Of((Dictionary<string, object>)CanvasGolden.Load("UI", "smallui_help.json")))));
                 Assert.That((string)golden["pin"], Is.EqualTo(PIN), "smallui_help.json is main " + PIN + "'s" + REGENERATE);
             }
             return golden;
         }
 
         public static Dictionary<string, object> Part(string key) => Golden.Obj(G()[key]);
+
+        /// <summary>
+        /// What the help says of SWITCH is the game's own (Tools/ported_from/own_look.txt: the two guns change places, Godot's went on
+        /// to the fists): its two sentences, and in the kit's picture no arrow from the sidearm to the fists and the way back from
+        /// the sidearm.
+        /// </summary>
+        static Dictionary<string, object> Switch(Dictionary<string, object> golden)
+        {
+            foreach (object o in Golden.List(Golden.Obj(golden["mode_help"])["picture_draw"]))
+            {
+                Dictionary<string, object> c = Golden.Obj(o);
+                if ((string)c["kind"] != "kit")
+                    continue;
+                List<object> calls = Golden.List(c["calls"]);
+                double slot = CanvasGolden.V(c["size"]).y * 0.34 + 40.0;       // (a slot and the gap after it)
+                int way = calls.FindIndex(x => (string)Golden.Obj(x)["op"] == "draw_polyline");
+                foreach (int i in new[] { 0, 1 })
+                {
+                    List<object> p = Golden.List(Golden.List(Golden.Obj(calls[way])["points"])[i]);
+                    p[0] = Convert.ToDouble(p[0], CultureInfo.InvariantCulture) - slot;
+                }
+                int arrow = calls.FindLastIndex(way, x => (string)Golden.Obj(x)["op"] == "draw_line");
+                Assert.That((string)Golden.Obj(calls[arrow + 1])["op"], Is.EqualTo("draw_colored_polygon"), "the second arrow's head");
+                calls.RemoveRange(arrow, 2);
+            }
+            return (Dictionary<string, object>)Said(golden);
+        }
+
+        static object Said(object o)
+        {
+            switch (o)
+            {
+                case string s:
+                    return s.Replace("SWITCH goes gun, WREN 9 sidearm, fists and round again (", "SWITCH goes from gun to WREN 9 sidearm and back (")
+                        .Replace("SWITCH beside RELOAD goes gun, sidearm, fists;", "SWITCH beside RELOAD goes from gun to sidearm and back;");
+                case Dictionary<string, object> d:
+                {
+                    var said = new Dictionary<string, object>();
+                    foreach (KeyValuePair<string, object> kv in d)
+                        said[(string)Said(kv.Key)] = Said(kv.Value);
+                    return said;
+                }
+                case List<object> l:
+                    return l.ConvertAll(Said);
+                default:
+                    return o;
+            }
+        }
 
         public static string N(int n) => n.ToString(CultureInfo.InvariantCulture);
 
@@ -42,6 +90,9 @@ namespace WolfArena.UI.Tests
         public sealed class GodotMetrics : ITextMetrics
         {
             readonly Dictionary<string, object> byKind = Golden.Obj(G()["text_metrics"]);
+
+            /// <summary>Whether Godot drew a text of that kind and size.</summary>
+            public bool Drew(string kind, int size) => byKind.TryGetValue(kind, out var sizes) && Golden.Obj(sizes).ContainsKey(N(size));
 
             Dictionary<string, object> At(string kind, int size)
             {
@@ -66,16 +117,21 @@ namespace WolfArena.UI.Tests
         /// <summary>A canvas that records the calls, measuring text as Godot did.</summary>
         public static RecordingCanvas Canvas(Vector2 size) => new RecordingCanvas(new GodotMetrics()) { Size = size };
 
-        /// <summary>The recorded calls are Godot's, one by one (Godot's parameter names; numbers within TOLERANCE). A
-        /// filled polygon may start at another of its points (ui.gd draw_hazard's stripes come from Geometry2D's
-        /// clipper, the port's from UiMesh.ClipConvex).</summary>
+        /// <summary>The recorded calls are Godot's, one by one (Godot's parameter names; numbers within TOLERANCE), in our
+        /// own colours; a striped strip is our wave line (OurLook). A filled polygon may start at another of its
+        /// points.</summary>
         public static void AssertCalls(IReadOnlyList<CanvasCall> mine, object godot, string what)
         {
-            var g = Golden.List(godot);
+            var g = OurLook.Waves(Golden.List(godot));
             for (int i = 0; i < Math.Min(mine.Count, g.Count); i++)
             {
                 var gc = Golden.Obj(g[i]);
                 string at = what + ": call " + N(i) + " (" + (string)gc["op"] + ")";
+                if ((string)gc["op"] == "wave")
+                {
+                    Assert.That(OurLook.WaveMismatch(mine[i], gc), Is.Null, at);
+                    continue;
+                }
                 if ((string)gc["op"] == "draw_colored_polygon" && mine[i].Op == "draw_colored_polygon")
                 {
                     UiKitDrawTests.AssertSamePolygon((Vector2[])mine[i]["points"], CanvasGolden.Vs(gc["points"]), at);

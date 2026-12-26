@@ -27,6 +27,7 @@ namespace WolfArena.Core.Rules.Motion
         public bool Sprinting;          // sprinting
         public bool WantJump;           // want_jump: do_jump() sets it, every tick clears it
         public double StanceLock;       // stance_lock: s until the stance change finishes
+        public double Eye;              // how high it looks and shoots from, on the way to its stance's height (EaseEye)
 
         // what the movement reads from the rest of the fighter
         public bool Alive;              // alive
@@ -91,19 +92,23 @@ namespace WolfArena.Core.Rules.Motion
 
         public const double GRAVITY = 22.0;            // CATCH-UP guns
         public const double JUMP_V = 7.6;              // CATCH-UP guns: apex ~1.3 m, a 1.2 m crate can be jumped onto
-        public const double RUN_SPEED = 4.6;           // CATCH-UP guns: base speeds (m/s) with a rifle in hand
-        public const double SPRINT_SPEED = 5.5;        // CATCH-UP guns
-        public const double WALK_SPEED = 1.85;         // CATCH-UP guns
-        public const double CROUCH_SPEED = 1.6;        // CATCH-UP guns
-        public const double PRONE_SPEED = 0.7;         // CATCH-UP guns
+        // fighter.gd's base speeds (m/s) with a rifle in hand, and what an open sight leaves of them. No constants, because the
+        // recorded runs (Goldens/) are played at the speeds they were recorded with: a test sets those with Speeds() and gives
+        // them back. Nothing in the game sets them.
+        public static double RUN_SPEED { get; private set; } = 4.05;
+        public static double SPRINT_SPEED { get; private set; } = 5.65;
+        public const double WALK_SPEED = 1.85;
+        public static double CROUCH_SPEED { get; private set; } = 2.35;
+        public static double PRONE_SPEED { get; private set; } = 1.17;
         public const double KNOCK_SPEED = 0.8;         // CATCH-UP guns
-        public const double ADS_MULT = 0.7;            // CATCH-UP guns
+        public static double ADS_MULT { get; private set; } = 0.4;
         public const double HEAL_MULT = 0.6;           // CATCH-UP guns
         public const double FALL_SAFE = 4.0;           // CATCH-UP guns
         public const double FALL_DMG_PER_M = 12.0;     // CATCH-UP guns
         public const double EYE_HEIGHT = 1.6;          // CATCH-UP guns
         public const double CROUCH_EYE = 1.12;         // CATCH-UP guns
         public const double PRONE_EYE = 0.40;          // CATCH-UP guns
+        public const double CROUCH_LOW = 0.15;         // m a crouching man's hips are lower than in his clip, his hit zones with them
         public const double STAND_HEIGHT = 1.8;        // CATCH-UP guns
         public const double CROUCH_HEIGHT = 1.25;      // CATCH-UP guns
         public const double PRONE_HEIGHT = 0.7;        // CATCH-UP guns
@@ -116,14 +121,50 @@ namespace WolfArena.Core.Rules.Motion
         public const double ACCEL_AIR = 9.0;           // CATCH-UP guns: and in the air
         public const double STICK_DEAD = 0.08;         // CATCH-UP guns: a stick under this stands still
         public const double SPRINT_STICK = 0.3;        // CATCH-UP guns: sprint needs the stick this far, and forward
-        public const double WALK_DEFLECT = 0.45;       // CATCH-UP guns: a lighter push walks
+        public static double WALK_DEFLECT { get; private set; } = 0.22;     // a lighter push walks
+
+        /// <summary>For the tests of recorded runs alone: a fighter moves at these speeds until the answer is disposed.</summary>
+        /// `walkTo`: the push of the stick under which he walked then.
+        internal static IDisposable Speeds(double run, double sprint, double crouch, double prone, double ads, double walkTo = 0.45)
+        {
+            var back = new SpeedsBefore(RUN_SPEED, SPRINT_SPEED, CROUCH_SPEED, PRONE_SPEED, ADS_MULT, WALK_DEFLECT);
+            SetSpeeds(run, sprint, crouch, prone, ads, walkTo);
+            return back;
+        }
+
+        static void SetSpeeds(double run, double sprint, double crouch, double prone, double ads, double walkTo)
+        {
+            RUN_SPEED = run;
+            SPRINT_SPEED = sprint;
+            CROUCH_SPEED = crouch;
+            PRONE_SPEED = prone;
+            ADS_MULT = ads;
+            WALK_DEFLECT = walkTo;
+        }
+
+        sealed class SpeedsBefore : IDisposable
+        {
+            readonly double run, sprint, crouch, prone, ads, walkTo;
+
+            internal SpeedsBefore(double run, double sprint, double crouch, double prone, double ads, double walkTo)
+            {
+                this.run = run;
+                this.sprint = sprint;
+                this.crouch = crouch;
+                this.prone = prone;
+                this.ads = ads;
+                this.walkTo = walkTo;
+            }
+
+            public void Dispose() => SetSpeeds(run, sprint, crouch, prone, ads, walkTo);
+        }
 
         /// <summary>STANCE_TIME: s a change to the stance takes (stance_lock).</summary>
         public static double StanceTime(Stance s)
         {
             switch (s)
             {
-                case Stance.Crouch: return 0.2;        // CATCH-UP guns
+                case Stance.Crouch: return 0.0;        // (0.2 until numbers 4: a crouch holds up no shot)
                 case Stance.Prone: return 0.45;        // CATCH-UP guns
                 default: return 0.0;                   // CATCH-UP guns
             }
@@ -154,6 +195,18 @@ namespace WolfArena.Core.Rules.Motion
             }
         }
 
+        /// <summary>EYE_RATE: 1/s, how fast the eye comes to its stance's height (90 % of the way in 0.1 s).</summary>
+        public const double EYE_RATE = 22.0;
+
+        static readonly double EyeStep = 1.0 - Math.Exp(-EYE_RATE * Dt);
+
+        /// <summary>
+        /// The eye one tick on its way to its stance's height: once a tick, before the tick's shot (the match server's
+        /// motion.js easeEye). An online match's camera hangs on it and its shots leave along that camera's line, so that
+        /// the two stay one through a change of the stance; the offline camera eases the same way with its own frames.
+        /// </summary>
+        public static void EaseEye(ref FighterMotionState s) => s.Eye += (EyeHeight(s.Stance) - s.Eye) * EyeStep;
+
         /// <summary>_land(): the fall damage of a landing after a drop of `drop` m (0 within FALL_SAFE).</summary>
         public static double FallDamage(double drop) => drop > FALL_SAFE ? (drop - FALL_SAFE) * FALL_DMG_PER_M : 0.0;
 
@@ -182,8 +235,8 @@ namespace WolfArena.Core.Rules.Motion
         /// <summary>
         /// reset_for_round(pos, yaw)'s movement part: alive, not knocked, healing or reviving, no ADS or sprint, the
         /// stick at rest, no jump waiting, still, at `position` facing `yaw`, lying (when it lies down) that way and
-        /// level, the drawn body on it, standing at once wherever it fits (set_stance(STAND, true, true)). The body's
-        /// floor state carries on, as Godot's does.
+        /// level, the drawn body on it, standing at once wherever it fits (set_stance(STAND, true, true)). A fall of the
+        /// round before is over; the body's floor state carries on, as Godot's does.
         /// </summary>
         public static void ResetForRound(ref FighterMotionState s, GVec3 position, double yaw, MotionWorld world)
         {
@@ -210,8 +263,11 @@ namespace WolfArena.Core.Rules.Motion
             s.WantJump = false; // CATCH-UP guns
             s.Velocity = new GVec3(0f, 0f, 0f); // CATCH-UP guns
             s.Position = position; // CATCH-UP guns
+            s.WasAir = false;       // (no fall of the round before goes on)
+            s.PeakY = position.y;
             s.AimYaw = yaw; // CATCH-UP guns
             SetStance(ref s, Stance.Stand, world, true, true);
+            s.Eye = EYE_HEIGHT;
             world.Bodies.Publish(s);
         }
 
@@ -498,6 +554,8 @@ namespace WolfArena.Core.Rules.Motion
             // fighter.gd's collision_mask: LAYER_WORLD | LAYER_BODY | LAYER_SHIELD; a dead body's LAYER_WORLD alone
             // (die(): "nothing collides with it any more"), so a corpse is never shoved by a fighter or a wall
             body.Mask = solid ? MotionWorld.BodyMask : MotionWorld.LayerWorld;
+            if (s.Stance != Stance.Prone)
+                body.Mask |= MotionWorld.LayerStep;     // (the pallets' low steps: MapSteps)
             // fighter.gd's move_and_slide meets the other fighters' capsules too (LAYER_BODY in its collision_mask), where
             // the engine has them (BodyRoster.EngineAt: where the last physics step left them, turned as it left them);
             // without bodies_on it is the match server's motion.js step, the capsule's against the map alone

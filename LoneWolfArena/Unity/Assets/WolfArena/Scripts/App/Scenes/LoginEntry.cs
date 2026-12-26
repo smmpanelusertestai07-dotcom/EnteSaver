@@ -1,6 +1,8 @@
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Net;
+using WolfArena.Net.Protocol;
 using WolfArena.UI;
 
 namespace WolfArena.App
@@ -34,11 +36,16 @@ namespace WolfArena.App
                 camera.backgroundColor = Palette.ClearColor;
             }
             Document = UiRoot.Create(this);
-            View = new Login();
+            View = new Login { CloudService = CloudService };
             Document.rootVisualElement.Add(View);
             View.Ready(UiRoot.CanvasSize(new Vector2(Screen.width, Screen.height)));
             FirstMoment.OnPage(this);
         }
+
+        /// <summary>Game.cloud_service() for the page: on a first start the login is the first thing that needs the game's
+        /// Cloud (the player ID, and what this phone had before a reinstall). None without the app's network step
+        /// (RegisterNet: a test's scene).</summary>
+        static Cloud CloudService() => Services.TryGet(out INetFactory _) ? NetHost.CloudService() : null;
 
         // Android back first (KeyCode.Escape: Godot's NOTIFICATION_WM_GO_BACK_REQUEST), then the frame (Godot's
         // process delta: the frame's real time; the scene flow sets the time scale back to 1 on its way here).

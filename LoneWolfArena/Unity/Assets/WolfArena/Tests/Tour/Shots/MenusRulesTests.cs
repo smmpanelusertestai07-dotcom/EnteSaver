@@ -189,10 +189,10 @@ namespace WolfArena.Tour.Tests
         public void TheHonourCasesAreTheGodotToursFive()
         {
             var cases = MenusRules.HonourCases();
-            Assert.That(cases.Select(c => c.honour), Is.EqualTo(new[] { "SHARPSHOOTER", "UNTOUCHABLE", "CLUTCH", "FIGHTER", "FIGHTER" }));
+            Assert.That(cases.Select(c => c.honour), Is.EqualTo(new[] { "SHARPSHOOTER", "UNTOUCHABLE", "CLUTCH", "", "" }));
             Assert.That(cases.Select(c => c.what), Is.EqualTo(new[]
             {
-                "honour SHARPSHOOTER", "honour UNTOUCHABLE", "honour CLUTCH", "no CLUTCH without a win", "honour FIGHTER",
+                "honour SHARPSHOOTER", "honour UNTOUCHABLE", "honour CLUTCH", "no CLUTCH without a win", "no honour for nothing",
             }));
             Assert.That(cases[2].result.Get("won"), Is.EqualTo(true));
             Assert.That(cases[3].result.Get("won"), Is.EqualTo(false));

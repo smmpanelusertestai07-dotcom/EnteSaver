@@ -30,7 +30,7 @@ const VIEWS = { waiting: 'open', answered: 'answered', closed: 'closed' };
 export const READY = Object.freeze([
   {
     key: 'coins_wait', title: 'COINS NOT THERE YET', topics: ['payment'],
-    text: 'Thank you for writing. A UPI payment sometimes needs a while before we hear of it. The game checks your order by itself for 24 hours: once the payment is found, your coins are added, and TRANSACTIONS on the COINS page shows it.\n\nPlease do not pay again for the same coins. If the money has left your bank and the coins are still not there after 24 hours, write here with the UTR number your UPI app shows for the payment.',
+    text: 'Thank you for writing. A UPI payment sometimes needs a while before we hear of it. The game checks your order by itself for 24 hours: once the payment is found, your coins are added, and TRANSACTIONS on the COINS page shows it.\n\nPlease do not pay again for the same coins. If the money has left your bank, send us here the UTR number your UPI app shows for the payment: you get the coins or your money back within 7 days.',
   },
   {
     key: 'order_paid', title: 'ORDER FOUND, COINS ADDED', topics: ['payment'],
@@ -39,7 +39,7 @@ export const READY = Object.freeze([
   },
   {
     key: 'wd_way', title: 'WITHDRAWAL ON ITS WAY', topics: ['withdraw'],
-    text: 'Your withdrawal is on its way. We check each request and pay it by hand to the UPI ID you gave, so it can take up to 3 days. TRANSACTIONS on the COINS page shows PAID once it is sent. If we cannot pay it, your diamonds come back to your account.',
+    text: 'Your withdrawal is on its way. We check each request and pay it by hand to the UPI ID you gave, so it can take up to 7 days. TRANSACTIONS on the COINS page shows PAID once it is sent. If we cannot pay it, your diamonds come back to your account.',
   },
   {
     key: 'wd_upi', title: 'WRONG UPI ID OR NAME', topics: ['withdraw'],
@@ -53,7 +53,7 @@ export const READY = Object.freeze([
   },
   {
     key: 'recovery', title: 'HOW TO USE THE RECOVERY CODE', topics: ['account'],
-    text: 'To bring your coins and diamonds to a new phone: open COINS on the new phone and tap RESTORE COINS. Type the recovery code you wrote down: 12 letters, like ABCD-EFGH-JKLM. Your coins and diamonds then move to the new phone, and the account on the old phone closes.\n\nNo code written down? As long as you have the old phone, open COINS there and tap GET A NEW CODE.\n\nNever send your code to anyone, not even to us: whoever has it can take your coins. We never ask for it.',
+    text: 'To bring your coins and diamonds to a new phone: open COINS on the new phone and tap RESTORE COINS. Type the recovery code you wrote down: 12 letters, like ABCD-EFGH-JKLM. Your coins and diamonds then move to the new phone, and the account on the old phone closes.\n\nNo code written down? As long as you have the old phone, open COINS there and tap GET A NEW CODE.\n\nNever send your code to anyone, not even to us: whoever has it can take your coins. Type it only into RESTORE COINS.',
   },
   {
     key: 'update', title: 'UPDATE THE GAME', topics: ['bug', 'other'],
@@ -65,8 +65,8 @@ export const READY = Object.freeze([
   },
   {
     key: 'delete', title: 'ACCOUNT DELETION', topics: ['privacy', 'account'],
-    text: 'As you asked, we delete your account. Your coins and diamonds, your recovery code and these messages are gone then, and nobody can bring them back. The records of payments, coins and paid rooms stay in our books.\n\nWe do it one day after this answer. If you have changed your mind, write here before that. If you open the game again later, it starts as new.',
-    note: 'Send it first, and press DELETE on the PLAYER page a day later: a deleted account takes its tickets along, so the player could not read it any more.',
+    text: 'As you asked, we delete your account. Do you still have diamonds? Withdraw them first: we delete it only after they are paid. Then your coins, your recovery code and these messages are gone, and nobody can bring them back. The records of payments, coins, rooms, matches, bans and reports stay, for fairness and our books.\n\nWe do it one day after this answer. If you have changed your mind, write here before that. After that tap DELETE MY DATA in SETTINGS, ACCOUNT: it clears your phone.',
+    note: 'Send it first, and press DELETE on the PLAYER page a day later: a deleted account takes its tickets along, so the player could not read it any more. Pay a waiting withdrawal first: DELETE rejects it and writes its diamonds off.',
   },
   {
     key: 'one_ticket', title: 'PLEASE USE ONE TICKET', topics: [],
@@ -122,9 +122,9 @@ export async function support(cx) {
 }
 
 // The bans of his that hold now (?2: unix s), as the page REPORT reads them (reports.js): the end of
-// the newest automatic one and of the owner's longest (0: for good; null: none).
+// the longest automatic one and of the owner's longest (0: for good; null: none).
 const BANS = `(SELECT until FROM match_actions WHERE account = a.id AND level > 0 AND lifted = 0 AND (until = 0 OR until > ?2)
-    ORDER BY id DESC LIMIT 1) AS auto_ban,
+    ORDER BY until = 0 DESC, until DESC LIMIT 1) AS auto_ban,
   (SELECT until FROM player_bans WHERE account = a.id AND lifted = 0 AND (until = 0 OR until > ?2)
     ORDER BY until = 0 DESC, until DESC LIMIT 1) AS owner_ban`;
 
@@ -144,6 +144,24 @@ const whyOf = (t) => {
 // {kind: room, state, name, code, fee, size, created, ended, why (it ended without a winner), and his
 // entry: st, prize ('' and 0 when it is not found)}, each with its ref; {kind, ref, gone: true} when it
 // is not there any more; null without a ref.
+// A cup (its id looks like a room's), and how he did in it; null: there is none (or no table of the cups yet).
+async function cupAbout(db, ref, pid) {
+  try {
+    const c = await db
+      .prepare(`SELECT c.name, c.kind, c.state, c.why, c.entry, c.start, c.ended, p.st, p.why AS his, p.place, p.prize FROM cups c LEFT JOIN cup_players p
+        ON p.cid = c.cid AND (p.pid = ?2 OR (SELECT moved_to FROM accounts WHERE id = p.pid) = ?2) WHERE c.cid = ?1`)
+      .bind(ref, pid)
+      .first();
+    return c && {
+      kind: 'cup', ref, name: c.name, cup: c.kind, state: c.state, why: c.why, entry: c.entry, start: c.start, ended: c.ended,
+      st: c.st ?? '', his: c.his ?? '', place: c.place ?? 0, prize: c.prize ?? 0,
+    };
+  } catch (e) {
+    if (/no such table/i.test(String(e && e.message))) return null;
+    throw e;
+  }
+}
+
 async function aboutOf(cx, { ref, pid }) {
   const db = cx.env.DB;
   if (OID_RE.test(ref)) {
@@ -167,7 +185,7 @@ async function aboutOf(cx, { ref, pid }) {
         ON e.tid = c.tid AND (e.pid = ?2 OR (SELECT moved_to FROM accounts WHERE id = e.pid) = ?2) WHERE c.tid = ?1`)
       .bind(ref, pid)
       .first();
-    if (!c) return { kind: 'room', ref, gone: true };
+    if (!c) return (await cupAbout(db, ref, pid)) ?? { kind: 'room', ref, gone: true };
     return {
       kind: 'room', ref, state: c.state === 'started' ? 'running' : c.state, name: c.name, code: c.code, fee: c.fee, size: c.size,
       created: c.created, ended: c.ended, why: whyOf(c.outcome), st: c.st ?? '', prize: c.prize ?? 0,

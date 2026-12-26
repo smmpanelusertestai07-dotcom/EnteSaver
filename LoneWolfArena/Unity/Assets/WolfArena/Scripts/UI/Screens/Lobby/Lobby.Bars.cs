@@ -16,15 +16,15 @@ namespace WolfArena.UI
         public UiButton EditName { get; private set; }
         public VisualElement WalletBar { get; private set; }
         public UiButton NoticeLine { get; private set; }
-        public UiTextureRect Logo { get; private set; }
 
-        /// <summary>The logo's centre: this share of the width (its anchor); logoW its width (48 px tall).</summary>
-        const float LOGO_X = 0.755f;
-        float logoW;
+        /// <summary>The envelope of the INBOX and SUPPORT, left of FRIENDS (new in Unity: InboxButton).</summary>
+        public InboxButton Letters { get; private set; }
 
         public UiButton FriendsButton { get; private set; }
         public UiButton SettingsButton { get; private set; }
         public UiPanel BottomBar { get; private set; }
+
+        const int LEVEL_SIZE = 19;          // "LV n" on the player card
 
         static readonly Vector2[] cardPts =
         {
@@ -36,8 +36,8 @@ namespace WolfArena.UI
         /// _build_top_bar: "Player card: profile picture with level badge, name + EDIT, level and a thin XP line. The
         /// whole card is a button that opens PROFILE (a big touch target); the pencil opens the name editor." Then the
         /// two wallets right of the card (LobbyWallets: COINS and DIAMONDS; a tap: the COINS page) over the server's
-        /// one-line notice, the logo centred at about 0.75 of the width, and FRIENDS, the gear and the ping chip
-        /// (PingChip: the relay's round trip) top right.
+        /// one-line notice, and FRIENDS, the gear and the ping chip (PingChip: the relay's round trip) top right. No logo
+        /// (Tools/ported_from/look.txt: it is on the boot screen, the login and every loading page).
         /// </summary>
         void BuildTopBar(VisualElement root)
         {
@@ -64,10 +64,10 @@ namespace WolfArena.UI
             EditName.Pressed += () => Dialogs.EditName();
             PlayerCard.Add(EditName);
             int level = game != null ? game.Level() : 1;
-            PlayerLevel = UiKit.Label(GStr.Format("LV %d", (long)level), 14, UiKit.ACCENT, "bold");
+            PlayerLevel = UiKit.Label(GStr.Format("LV %d", (long)level), LEVEL_SIZE, UiKit.TEXT, "bold");
             PlayerLevel.name = "PlayerLevel";
             PlayerLevel.style.unityTextAlign = TextAnchor.UpperLeft;
-            Place(PlayerLevel, 72f, 34f, -1f, -1f);
+            Place(PlayerLevel, 72f, 32f, -1f, -1f);
             PlayerCard.Add(PlayerLevel);
             // The two wallets and the notice line under them.
             WalletBar = LobbyWallets.Pill(this);
@@ -76,18 +76,6 @@ namespace WolfArena.UI
             NoticeLine = LobbyWallets.NoticeLine(this);
             Place(NoticeLine, LobbyRules.BAR_X, 60f, LobbyRules.NoticeW(null), UiKit.TOUCH_MIN);
             root.Add(NoticeLine);
-            // Logo wordmark centred at about 0.75 W (the reference's place), 48 px tall.
-            var lg = UiKit.Texture("logo.png");
-            if (lg != null)
-            {
-                Logo = new UiTextureRect { name = "Logo", pickingMode = PickingMode.Ignore };
-                Logo.Texture = lg;
-                Logo.StretchMode = UiTextureRect.STRETCH_KEEP_ASPECT_CENTERED;
-                float lw = 48f * lg.width / lg.height;
-                logoW = lw;
-                UiKit.Anchor(Logo, LOGO_X, 0f, LOGO_X, 0f, -lw * 0.5f, 6f, lw * 0.5f, 54f);
-                root.Add(Logo);
-            }
             var topRight = new UiBox(false) { name = "TopRight", pickingMode = PickingMode.Ignore };
             topRight.Alignment = UiBox.AlignmentMode.End;
             topRight.Separation = 8;
@@ -104,13 +92,26 @@ namespace WolfArena.UI
             topRight.AddChild(SettingsButton);
             Ping = new PingChip();      // the round trip to the relay, rightmost (net_ping.gd lobby_chip)
             topRight.AddChild(Ping);
+            Letters = new InboxButton(() => LobbyHooks.OpenInbox?.Invoke(this, ""));
+            root.Add(Letters);
+            if (LobbyHooks.Today)
+                root.Add(new LobbyToday(this));
+            // (one place under TODAY: the two doors, of which CUPS says the next cup too, or that cup's own line)
+            if (LobbyHooks.Doors)
+                root.Add(Doors = new LobbyDoors(this));
+            else if (LobbyHooks.Today)
+                root.Add(new LobbyTonight(this));
         }
+
+        /// <summary>CUPS and ROOMS under the TODAY card (LobbyDoors); null without the app.</summary>
+        public LobbyDoors Doors { get; private set; }
 
         /// <summary>The relay's round trip at the right end of the top bar (NetPing.lobby_chip).</summary>
         public PingChip Ping { get; private set; }
 
         /// <summary>The player card's draw: the dark plate cut at its lower right with the yellow line under it, the
-        /// profile picture in its yellow frame with the level badge, and the XP line after "LV n".</summary>
+        /// profile picture in its yellow frame (its level badge is not here: "LV n" beside it says the same), and the XP line after
+        /// "LV n".</summary>
         void DrawPlayerCard(ICanvas2D ci, UiButton card)
         {
             var game = Game;
@@ -122,19 +123,16 @@ namespace WolfArena.UI
             ci.DrawPolygon(cardPts, cardCols);
             ci.DrawRect(new Rect(0f, 60f, 286f, 2f), UiColor.WithAlpha(UiKit.ACCENT, 0.9f));
             // the picture's panel: (8, 5), 52 px, a 2 px yellow border; the picture inside it (3 px in)
+            // (a level's own frame stands where the border does, its opening on the picture)
             ci.DrawRect(new Rect(8f, 5f, 52f, 52f), new Color(0.1f, 0.1f, 0.12f));
             DrawAvatar(ci, game != null ? GV.Str(game.Profile.Get("avatar", "")) : "", new Rect(11f, 8f, 46f, 46f));
-            ci.DrawRect(new Rect(9f, 6f, 50f, 50f), UiKit.ACCENT, false, 2f);
-            // the level badge: the level in ink on a small yellow box at (42, 40), at least 22 x 18 (a PanelContainer
-            // with UI.box(ACCENT, 0, 0, TRANSPARENT, 3.0): margins 3 beside and 1.8 over and under the 14 px label)
-            string lv = UiKit.IntText(game != null ? game.Level() : 1);
-            float lw = Mathf.Max(22f, ci.StringWidth("heavy", lv, 14) + 6f);
-            float lh = Mathf.Max(18f, ci.FontAscent("heavy", 14) + ci.FontDescent("heavy", 14) + 3.6f);
-            ci.DrawRect(new Rect(42f, 40f, lw, lh), UiKit.ACCENT);
-            HudDraw.Text(ci, lv, new Vector2(42f + lw * 0.5f, 40f + lh * 0.5f), 14, UiKit.INK, 1, 0, "heavy");
+            if (game != null && LevelFrame.Has(game.Level()))
+                LevelFrame.Draw(ci, game.Level(), new Rect(3.4f, 0.4f, 61.2f, 61.2f));
+            else
+                ci.DrawRect(new Rect(9f, 6f, 50f, 50f), UiKit.ACCENT, false, 2f);
             // the XP line starts after the measured "LV n" label (LV 100 is wider than LV 1)
-            float lvW = ci.StringWidth("bold", GStr.Format("LV %d", (long)(game != null ? game.Level() : 1)), 14);
-            float xpX = Mathf.Max(110f, 72f + lvW + 8f);
+            float lvW = ci.StringWidth("bold", GStr.Format("LV %d", (long)(game != null ? game.Level() : 1)), LEVEL_SIZE);
+            float xpX = Mathf.Max(118f, 72f + lvW + 8f);
             var xp = new Rect(xpX, 42f, 234f - xpX, 4f);
             ci.DrawRect(xp, new Color(1f, 1f, 1f, 0.15f));
             float k = game != null ? (float)game.LevelProgress() : 0f;
@@ -145,11 +143,7 @@ namespace WolfArena.UI
         /// stretched over `r`.</summary>
         public static void DrawAvatar(ICanvas2D ci, string avatar, Rect r)
         {
-            var game = Game;
-            string id = avatar;
-            if (game == null || string.IsNullOrEmpty(id) || !game.AvatarIds().Contains(id))
-                id = GV.Str(GameState.DEFAULT_PROFILE["avatar"]);
-            var sprite = Login.AvatarTexture(id);
+            var sprite = Login.AvatarTexture(GameState.ShownAvatar(Game != null ? avatar : null));
             if (sprite == null || sprite.texture == null)
                 return;
             var part = sprite.rect;     // pixels from the texture's bottom-left corner; Godot's region from its top-left
@@ -225,12 +219,13 @@ namespace WolfArena.UI
         /// <summary>
         /// _build_bottom_bar: "The bar of main buttons bottom-left, as the reference lobby's: WARDROBE and PROFILE, a
         /// glyph and a caption each with a thin divider between, on a dark translucent strip." (BottomBar: 12 px from
-        /// the left and the bottom, as big as its buttons.)
+        /// the left and the bottom, as big as its buttons.) Unity's own: GUNS stands where Godot has PROFILE, whose door is
+        /// the player's own card at the top left.
         /// </summary>
         void BuildBottomBar(VisualElement root)
         {
             BottomBar = new UiPanel { name = "BottomBar" };
-            var st = UiKit.Chamfer(new Color(0.02f, 0.02f, 0.025f, 0.62f), 12, 1, new Color(1f, 1f, 1f, 0.14f), 0f, new[] { "tr" });
+            var st = UiKit.Chamfer(UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.7f), 12, 1, new Color(1f, 1f, 1f, 0.14f), 0f, new[] { "tr" });
             st.ContentMarginLeft = 6f;
             st.ContentMarginRight = 16f;
             BottomBar.AddThemeStyleboxOverride("panel", st);
@@ -247,7 +242,7 @@ namespace WolfArena.UI
             UiLayout.SetCustomMinimumSize(line, new Vector2(1f, 26f));
             UiLayout.SetSizeFlagsVertical(line, UiLayout.SIZE_SHRINK_CENTER);
             row.AddChild(line);
-            row.AddChild(BarButton("PROFILE", "v_profile", "ProfileButton", OpenProfile));
+            row.AddChild(BarButton(GunsPage.TITLE, GunsPage.ICON, "GunsButton", OpenGuns));
         }
 
         /// <summary>_bar_button: a flat button of the bottom bar: its glyph (28 px at most) and caption (bold 22, an

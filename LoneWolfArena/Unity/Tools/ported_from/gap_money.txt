@@ -6,8 +6,8 @@ scripts/lobby_friends.gd 3ee736e7 c3824e5   _on_config_changed and _paid_form_op
 Where this port differs, and why:
   EVERY ANSWER HAS ITS WORDS   Godot says SERVER NOT REACHABLE for every code its ERR_TEXT does not have. Here
     (Scripts/Server/ServerApi.Answers.cs; ERR_TEXT stays Godot's, held by ServerConstsTests) "banned" (until when, or for
-    good: the words of a match search refused for the same ban), "kicked", "match_off", "adult", "update", "name" and
-    "clock" have words of their own (MORE_ERR_TEXT); an answer's fields are read where they say more than its code
+    good: the words of a match search refused for the same ban), "kicked", "match_off", "adult", "update", "name",
+    "clock" and "integrity" have words of their own (MORE_ERR_TEXT); an answer's fields are read where they say more than its code
     (AnswerText: 403 "off" for a team size, or for this account alone after RESTORE COINS until a time; 429 "slow" for the
     day's most paid rooms, or the day's spending limit); a code this build does not know says the server's own `msg`, else
     the old line. SaysClosed: only an answer about the part itself opens NOT AVAILABLE RIGHT NOW and switches the part off
@@ -15,6 +15,11 @@ Where this port differs, and why:
     CODE DID NOT WORK only for an answer with no words at all (CoinsTexts.RestoreError). BUY COINS' line wraps
     (CoinsBuy.Start). Tests: Tests/Server/ServerAnswersTests.cs, Tests/UI/RoomsFlowTests.cs, Tests/UI/Coins/CoinsPagesTests.cs
     TheAnswersOwnReasonIsShownWhole, Tests/UI/Search/SearchesTests.cs TheTextsOfASearchThatEnded.
+  SERVER IS FULL   Godot's words for a new account the server has no room for (403 "server_full") call the game a private
+    test. Here they say how many players the server takes (its max_accounts) and that the game asks again at its next start:
+    "SERVER IS FULL (100 PLAYERS MAX). .." (ServerApi.SERVER_FULL_FMT, SERVER_FULL_TEXT) and the lobby's notice "The server has
+    room for 100 players, and every spot is taken. .." (CoinsTexts.FullNote). Tests: ServerConstsTests NOT_AS_GODOT,
+    ServerTextTests WhyTextsAreGodotsInEverySettingsState, CoinsTextsTests ServerFullSaysWhenItAsksAgain.
   A PHONE WHOSE DATE IS AHEAD   the server refuses a call signed with a time half a day or more past its own (409 "clock").
     Godot's run is refused from then on, its date set right or not. Here the time refused is forgotten, and that call and the
     later ones of the run are signed with the server's time (ServerApi.HeadersFor: the phone's clock and ServerOffset); a
@@ -22,15 +27,30 @@ Where this port differs, and why:
     hello was refused for it, or for the player's name (ServerApi.HelloWhy, CoinsTexts.OfflineNote). Tests:
     ServerAnswersTests AWrongDateIsSignedWithTheServersTimeOnceMore, ASecondWrongDateIsTheAnswer,
     ARefusedHelloSaysWhyOnTheCoinsPage.
+  THE PRIZE OF UNEVEN SIDES   the server shares a pot among the players of the side that won. Godot's prize banner divides it by
+    half the roster, which is that number for even sides alone. Here the match's banner says what this phone's player gets when
+    his side wins: the pot divided by the players on it (ServerApi.PaidMates: from the room's seats, at START from the roster),
+    "PRIZE 15 EACH" for two against one, "PRIZE 30" for the one (PrizeBannerRules.Numbers; PrizeBanner.Follow). Even sides and a
+    1 vs 1 read as in Godot. Tests: Tests/Server/RoomPrizeTests.cs Numbers_UnevenSides_AreWhatThisPlayersWinPays,
+    ServerUnitTests ThePlayersOfThisPhonesSideAreCounted, ServerSeatTests, Tests/UI/RoomPrizeUiTests.cs
+    Banner_Of_Uneven_Sides_Says_What_This_Players_Win_Pays.
   THE TEAM SIZES OF THE PAID ROOMS   the server's setting paid_sizes (some of 1, 2, 4; one that does not say it: all) is kept
     by ServerApi.CleanCfg under that key only when the server says it (DefaultCfg's keys stay Godot's, held by the goldens) and
     read with PaidSizes; a PAID room's create page shows these sizes alone, and follows new ones as it follows new fees (below).
     Tests: Tests/Server/ServerOffersTests.cs, Tests/UI/RoomCreatePageTests.cs ThePaidFormFollowsWhatTheServerOffers.
+  THE MINIMUM BEFORE A WITHDRAWAL   the server pays diamonds out only to an account that bought coins for at least its setting
+    withdraw_min_bought (rupees; 0: no such rule), and refuses another one's request (402 "buy"). Godot says it only then. Here
+    WITHDRAW says it before: the minimum in how it works (CoinsTexts.WithdrawHow; without the number until the server said
+    it), and, when this account's own total ("bought" of /v1/me, /v1/lobby and the others: ServerApi.Bought) is below it, what is
+    still to be bought, in the refusal's words, over a greyed WITHDRAW (CoinsTexts.BuyFirstLine). ServerApi.CleanCfg keeps the
+    key only when the server says it, as paid_sizes (ServerApi.WithdrawMinBought). Tests: Tests/Server/ServerOffersTests.cs,
+    ServerUnitTests TheRupeesBoughtFollowTheServer, CoinsTextsTests, Tests/UI/Coins/CoinsPagesTests.cs
+    WithdrawSaysWhatMustBeBoughtBeforeARequest.
   UPDATE NEEDED   min_version_code is compared with the versionCode the app is installed with (ServerApi.InstalledCode, given by
     RoomsHooks.BackInLobby: the phone's PackageManager, the same read as App/Platform's FileStore.InstalledVersionCode), not with
     VERSION_CODE as in Godot, whose release carries that very number; a release of this game has its own above it. A test build
-    (codes above BuildInfo.TestCodeBase) is compared as VERSION_CODE. Test: ServerOffersTests
-    TheMinimumVersionIsComparedWithTheInstalledOne.
+    (codes above BuildInfo.TestCodeBase) is compared as the newest release it knows (BuildInfo.HighestRelease). Tests:
+    ServerOffersTests TheMinimumVersionIsComparedWithTheInstalledOne, ServerVersionRulesTests.
   THE SEAT OF A STARTED PAID MATCH   in Godot a paid match is phone to phone and begins with its room's START; here the match
     server keeps a seat for every player of the START's roster for a minute, and a player's fee is in the match from the START
     on. So the challenge stays the phone's for ServerApi.SEAT_S (60 s) after its START whatever its room shows (its host closed
@@ -48,6 +68,27 @@ Where this port differs, and why:
     the match by then).
     Tests: Tests/Server/ServerSeatTests.cs, Tests/UI/Search/PaidSeatTests.cs (whole phones: PaidPhones.cs),
     Tests/UI/RoomsFlowTests.cs Start_*, Tests/UI/RoomPageCloudTests.cs APlayersPageKeepsTheRoomWhileItsOwnSeatIsStillToCome.
+  A PAID ROOM WHOSE HOST IS NOT THERE   Godot's JOIN takes the fee, then asks the host for JOIN_TIMEOUT_S (15 s), says NO ROOM ...
+    FOUND and gets the fee back once the server closed the room. A paid room is always PUBLIC, so a host who can let a player
+    in has his room card on the relay's list. Here JOIN (a PAID CUSTOM card's, an invite's, a typed ID's) wants that card
+    first: without it the page says LOOKING AT ROOM ... for RoomsFlow.HOST_WAIT_MS (1.5 s, and never before the list has
+    listened for RoomTexts.LOOK_MS, from anew when it begins again), or, on a phone that is offline itself, what it waits for, for as
+    long as it does. Then a popup with CANCEL waits for him, WAITING FOR THE HOST TO COME BACK: he sends the room's ID in another app,
+    and his card is off the list while he is there. JOIN goes on by itself once it is back; after RoomsFlow.HOST_BACK_MS (3 minutes in
+    all, without the time this phone's own game stood still) the page says THE HOST MAY BE IN ANOTHER APP: ASK THEM TO OPEN THE GAME,
+    THEN TAP JOIN AGAIN. Until his card is there no ENTRY FEE is asked, none is paid and nothing is joined. It is asked once more when the player says yes to the fee. A fee paid already goes on as in Godot
+    (RoomTexts.JoinPaid, NoHost; RoomsFlow.AwaitHost, PayAndJoin, Follow). Tests: Tests/Server/RoomTextsTests.cs
+    Join_Paid_Order_Of_Answers, Tests/UI/RoomsFlowTests.cs Join_Paid_*, A_Host_Who_Went_While_The_Fee_Was_Asked_Gets_No_Fee and
+    the two after Join_Paid_Right_After_The_List_Began_To_Listen_Waits_For_It, Tests/UI/RoomsHostTests.cs
+    APaidRoomWhoseHostIsNotThereIsSaidOnThePageAndAsksNoFee and the one after it, Tests/UI/RoomListCloudTests.cs APaidRooms*
+    (two whole phones, the relay's real list), Tests/App/RoomsIntegrationTests.cs.
+  WHAT A PAID ROOM SAYS OF ITS FEE   Before START every way out of it says YOUR ENTRY FEE COMES BACK BY ITSELF: the leave question
+    (a host's fee is not taken before START, so his says EVERY ENTRY FEE), the notice of a room that closed or whose host is gone,
+    and a join that failed after the fee was paid (RoomTexts.LeaveText, RoomsHost.OutOfPaid, RoomsScreen.BuildJoinEnded). The host's
+    ENTRY chip says AT START where Godot's says PAID, and the page shows how long the room stays open, CLOSES IN m:ss, as VIEW DETAILS
+    does (RoomsScreen.FollowLeft). The room that BACK TO ROOM opens after the paid match is a free one: its page says so once on each
+    phone (Cloud.RoomWasPaid, RoomTexts.PAID_OVER_TEXT). Tests: RoomTextsTests.cs, RoomsHostTests.cs, CloudAwayTests.cs,
+    PaidCardArtTests.cs.
   A PAID ROOM THIS PHONE DOES NOT KNOW   /v1/lobby and /v1/me name the paid room this account is in. When this phone has none (the
     answer to its CREATE or JOIN was lost, the app was ended before its /leave went) Godot waits until that room's own time is
     over, every other paid room answering YOU ARE ALREADY IN A PAID CHALLENGE meanwhile. Here the lobby on screen leaves it

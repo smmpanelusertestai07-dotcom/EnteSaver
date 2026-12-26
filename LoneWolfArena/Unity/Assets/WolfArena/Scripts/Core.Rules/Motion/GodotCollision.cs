@@ -348,8 +348,17 @@ namespace WolfArena.Core.Rules.Motion
                     supportsB[i] += bestAxis * margin;
                 }
 
+                V3 side0 = supportsB[0], side1 = countB > 1 ? supportsB[1] : supportsB[0];
                 var callback = new Collector { Sink = sink, Swap = true, Normal = bestAxis };
                 FromSupports(supportsA, countA, typeA, supportsB, countB, typeB, ref callback);
+                if (callback.Made == 0)
+                {
+                    // Unity's own (Godot's makes no contact here, and the body hangs in the corner until the stick lets go): they
+                    // overlap, but the capsule's side line stands just beside the box's face, so nothing of it is left between
+                    // the face's borders: the line's middle against the face's plane
+                    V3 mid = (side0 + side1) * 0.5f;
+                    sink.Add(mid, mid - bestAxis * bestDepth, -bestAxis);
+                }
                 return true;
             }
         }
@@ -542,9 +551,11 @@ namespace WolfArena.Core.Rules.Motion
             public ContactSink Sink;
             public bool Swap;
             public V3 Normal;
+            public int Made;
 
             public void Call(V3 a, V3 b, V3 normal)
             {
+                Made++;
                 if (normal.Dot(b - a) < 0f)
                     normal = -normal;
                 if (Swap)

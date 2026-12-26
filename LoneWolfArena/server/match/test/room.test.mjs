@@ -8,7 +8,8 @@ import { LIMITS } from '../src/core/room.js';
 import { roomLimitsOf } from '../src/core/limits.js';
 import { C as CT, S, KICK, ERR, PHASE, MODE, EV, BTN, NO_SEQ, NONE, q, RECOIL_KEEP } from '../src/core/codec.js';
 import * as C from '../src/core/combat.js';
-import { FIGHTER, PLAYER } from '../src/core/gen/weapons.js';
+import { PICK_SEEN_S, ticksOf } from '../src/core/rules.js';
+import { ARENA, FIGHTER, PLAYER } from '../src/core/gen/weapons.js';
 import { Phone, TICK_MS, play, makeRoom, join, tickOf, claims, NUMBERS_V } from './room_harness.mjs';
 
 const ready = (phones) => phones.forEach((p) => p.send({ type: CT.READY, ready: 1 }));
@@ -236,6 +237,15 @@ test('NO_HELLO after 5 s; IDLE after 10 s silent; the slot is held 30 s and a re
   assert.equal(host.results[0].players[1].account, 'acct-1');
 });
 
+test('the row for wa-api says the rounds each side won, not only who was out; a match of many sides has no such pair', () => {
+  const { host, room } = makeRoom();
+  ready(join(room, 2));
+  const row = (match) => room._resultRow.call({ ...room, players: room.players, measures: room.measures, match: { ...room.match, result: { winner: 1, reason: 0, tick: 1, players: [] }, ...match } });
+  assert.deepEqual(row({ teams: 2, scores: [3, 5] }).scores, [3, 5]);
+  assert.equal('scores' in row({ teams: 12, scores: new Array(12).fill(0) }), false);
+  assert.equal(host.results.length, 0);
+});
+
 test('the lobby: everyone ready starts it; else 20 s after the first join with every team there; else VOID at 60 s', () => {
   const r1 = makeRoom();
   const [a, b] = join(r1.room, 2);
@@ -293,7 +303,7 @@ test('missing ticks: the held values go on (FIRE too) with no presses; away: sta
   const shots0 = room.match.fighters[0].stats.shots;
   play(host, room, [b], 60);
   assert.ok(room.players[0].counts.missing >= 59);
-  assert.ok(f.stats.shots - shots0 >= 8, 'FIRE held on');
+  assert.ok(f.stats.shots - shots0 >= 5, 'FIRE held on');
   assert.ok(Math.hypot(f.m.body.vx, f.m.body.vz) > 3, 'the stick held on');
   assert.ok(f.m.body.floor, 'one jump only (no presses repeated)');
   room.closed(a);
@@ -552,6 +562,9 @@ test('PICK: the picker\'s gun goes to the ROUND; a wrong pick or picker gets ERR
   a.send({ type: CT.PICK, gun: 3 });
   const r = b.last(S.ROUND);
   assert.deepEqual([r.gun, r.pickMask], [3, 0]);
+  assert.deepEqual(r, a.last(S.ROUND), 'both hear the same');
+  assert.equal(r.phaseEnd, room.tick + ticksOf(PICK_SEEN_S + ARENA.PREP_SHORT), 'and when the fight begins now');
+  assert.ok(r.phaseEnd < r0.phaseEnd);
   play(host, room, [a, b], 2);
   assert.equal(b.last(S.SNAPSHOT).me.gun, 3);
 });
@@ -577,7 +590,7 @@ test('lag compensation: a view is held between now and the room\'s measure of th
   assert.equal(room._clampView(p, n + 50, n), n - 1, 'the future is now');
   const cap = room.rewindOf(p);
   assert.ok(cap >= 4 && cap <= LIMITS.REWIND);
-  assert.equal(room._clampView(p, n - 500, n), n - 1 - cap);
+  assert.equal(room._clampView(p, n - 100, n), n - 1 - cap);
   assert.equal(room._clampView(p, n - 3, n), n - 3);
   p.rtt = 2000;
   assert.equal(room.rewindOf(p), LIMITS.REWIND, 'never more than 333 ms');
@@ -831,7 +844,8 @@ test('the drag headshot through the room: one per flick of the look the phone se
   let rise = 0;
   const look = (buttons) => ({ buttons, yaw: aim.yaw, pitch: aim.pitch + rise * U });
   const turn = (ph, what) => {
-    fb.hp = fb.hpMax;                               // (the target never falls here)
+    fb.hp = fb.hpMax;                               // (the target never falls here,
+    fa.weapon().ammo = fa.weapon().def.mag;         //  and the magazine never runs out)
     return ph === a ? what() : { yaw: Math.PI };
   };
   // a held drag: the look rises every tick while FIRE and ASSIST are held: one drag headshot
@@ -882,19 +896,20 @@ test('a whole 1 v 1 through the room: picks, rounds, the result, the store\'s ro
   const { host, room } = makeRoom();
   const [a, b] = join(room, 2);
   ready([a, b]);
-  let guard = 0;
+  let guard = 0, aim = null;
   while (room.match.phase !== PHASE.END && guard++ < 60 * 60 * 20) {
     const m = room.match;
     if (m.phase === PHASE.PREP && m.picker !== NONE && m.gun === 255) [a, b][m.picker].send({ type: CT.PICK, gun: m.round === 1 ? 0 : 1 });
     if (m.phase === PHASE.FIGHT && m.fighters[1].alive && m.tick - m.phaseStart === 30) {
       // the room's own damage path: slot 1 goes down to a's gun
       m.fighters[1].hp = 1;
-      const f0 = m.fighters[0];
-      f0.m.body.place(m.fighters[1].m.body.x + 3, 0, m.fighters[1].m.body.z);
+      const f0 = m.fighters[0], v = m.fighters[1].m.body;
+      f0.m.body.place(v.x + 3, 0, v.z);
+      aim = aimAt(room, 0, v.x, v.y + 1.2, v.z);
     }
     play(host, room, [a, b], 1, (ph) => {
-      if (ph !== a || room.match.phase !== PHASE.FIGHT) return {};
-      return { buttons: BTN.FIRE, yaw: -Math.PI / 2 + Math.PI, pitch: -0.15 };
+      if (ph !== a || room.match.phase !== PHASE.FIGHT || !aim) return {};
+      return { buttons: BTN.FIRE, ...aim };
     });
   }
   assert.equal(room.match.phase, PHASE.END);

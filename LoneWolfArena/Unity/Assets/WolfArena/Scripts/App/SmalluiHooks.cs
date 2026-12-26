@@ -2,8 +2,7 @@
 // no lane's AppRoot step has to know of them. The lobby's HOW TO PLAY page and each mode's "?" (lobby_dialogs.gd:
 // how_to_play adds HowToPlay.page(), mode_help(m) is ModeHelp.new(m) in its popup) take their content from
 // LobbyHooks.HelpContent: HowToPlay.Page() for "", ModeHelp for a mode id.
-// The effects (effects.gd, the world lane's Effects): eliminated()'s "ELIMINATED" tag is the UI assembly's
-// (Effects.EliminatedTag: EliminatedTags.Show), and warm_up() shows the shield wall once (Effects.WarmUpExtra:
+// The effects (effects.gd, the world lane's Effects): warm_up() shows the shield wall once (Effects.WarmUpExtra:
 // ShieldWall.warm_up_node, the arena lane's).
 // The licence notice (licences.gd: the Godot game's Game calls Licences.publish() at start when autotest is ""): it is
 // printed to the system log once the first scene is loaded, in every run but an automated one (PrintsTheNotice).
@@ -35,8 +34,10 @@ namespace WolfArena.App
         public static void Install()
         {
             Effects.WarmUpExtra = WarmUpWall;
-            Effects.EliminatedTag = EliminatedTags.Show;
             LobbyHooks.HelpContent = HelpContent;
+            LobbyHooks.FirstLesson = true;
+            LobbyHooks.Today = LobbyHooks.Doors = true;
+            LobbyHooks.LevelFrames = true;
             // The HUD lane's HUD (hud.gd) in the HUD editor (HUD.new() with editor_mode, and HudNet.attach(hud, true,
             // true): an online match's buttons at their places), and its visibility for the in-match menu.
             HudEditor.NewHud = parent =>

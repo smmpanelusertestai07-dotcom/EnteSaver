@@ -48,7 +48,11 @@ namespace WolfArena.Game
         string ZoneState { get; }                    // "stationary" | "shrinking" | "closed"
         float ZoneRadius { get; }
         Vector3 ZoneCenter { get; }
+        /// [Unity only] The middle of the place that stays dry to this round's end; null: not known, or no flood.
+        Vector3? ZoneGoal => null;
         string ZoneWarning { get; }                  // text or ""
+        /// [Unity only] ZoneWarning is for who stands in the water (the big map's; the halls' HUD sees it by InZone).
+        bool ZoneDanger => false;
         float ZoneNext();
         bool InZone(Vector3 pos);
         bool QuietStageChange();
@@ -56,7 +60,7 @@ namespace WolfArena.Game
         IReadOnlyDictionary<string, int> PickCooldowns();   // gun id -> rounds left (RoundRules.cooldowns)
         string PreselectedPick();
         string LegalPick(string id);
-        GDict EliminatedBy { get; }                  // {} or {"cause", "name", "gun", "gun_id", "damage"}
+        GDict EliminatedBy { get; }                  // {} or {"cause", "name", "gun", "gun_id", "damage"}; in a team's round also "knock", the same of who took him down
         string WatchedPlayerId(IFighterView f);
         IReadOnlyList<IFighterView> Fighters { get; }
         IFighterView Player { get; }
@@ -79,7 +83,7 @@ namespace WolfArena.Game
         IFighterView Fighter { get; }
         Vector2 MoveDir { get; set; }                // move_dir: joystick, length 0..1, y forward
         void SetSprint(bool on);
-        void AddLook(Vector2 relPx, bool fromFireButton = false);
+        void AddLook(Vector2 relPx, bool fromFireButton = false);    // a drag in screen pixels (y down), not in canvas units
         void LookBegin();
         void LookEnd();
         void SetFiring(bool on);
@@ -92,9 +96,10 @@ namespace WolfArena.Game
         void UseMedkit();
         void UseShield();
         void UseGrenade();
+        void PutAwayItem();                          // the item in hand goes back; a FIRE that is held then throws nothing
         void ForgetAimHold();
         void StartFreeLook();
-        void AddFreeLook(Vector2 relPx);
+        void AddFreeLook(Vector2 relPx);             // the eye button's drag, in screen pixels too
         void EndFreeLook();
         bool IsFreeLooking();
         void CancelInput();
@@ -120,9 +125,16 @@ namespace WolfArena.Game
         int Grenades { get; }
         string ReadyItem { get; }                    // "wall" | "grenade" | ""
         bool CrosshairOnTarget { get; }
+        bool CrosshairBlocked { get; }               // cover before the muzzle stops a shot of now ...
+        Vector3 CrosshairBlockedAt { get; }          // ... here (MuzzleCover)
         float CurrentSpread();                       // degrees
         bool Firing { get; }
         bool HoldFire { get; }                       // prep: cannot shoot
+        /// [Unity only] Whether this player has emotes; plays one (Core.Rules' Emotes; false: not now, he does something
+        /// else); the one he makes (Emotes.None: none).
+        bool EmotesOn => false;
+        bool PlayEmote(int emote) => false;
+        int Emote => WolfArena.Core.Rules.Character.Emotes.None;
         Camera Camera { get; }
         /// hit_landed(target, amount, headshot, pos, killed): once for a shot's head part, once for its body part.
         event Action<IFighterView, float, bool, Vector3, bool> HitLanded;
@@ -130,5 +142,7 @@ namespace WolfArena.Game
         event Action<float, Vector3, bool, IFighterView> Damaged;
         /// stance_refused(stance): a jump from a crouch or prone found no room to stand up (the HUD says NO ROOM).
         event Action<int> StanceRefused;
+        /// [Unity only] There is no room for the shield wall that was asked for (the HUD says NO ROOM).
+        event Action WallRefused;
     }
 }

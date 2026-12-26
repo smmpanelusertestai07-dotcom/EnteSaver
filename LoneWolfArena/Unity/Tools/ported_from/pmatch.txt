@@ -1,0 +1,57 @@
+# The online match on the phone (lane pmatch, 23 Dec: faults the reading of the whole match found): "<path> <pin> <the file's
+# last commit at the pin>", then what of it is ported here and where. The pin is main when the lane began. The rest of each file
+# is its own lane's (netarena.txt, matchmake.txt, unet.txt).
+scripts/team_arena_net.gd e54f2ce2 6e8fb98d   what the player sees until the match has begun (Scripts/Game/Online/OnlineCurtain.cs, App's OnlineScreens.Cover, below).
+scripts/results_screen.gd e54f2ce2 c3824e5c   _play_again after a match on the match server (App/NetarenaHooks.cs NetarenaAgain, below).
+engine:modules/websocket e54f2ce2 godot-4.7.2.stable.official.ed1daf0bf   WebSocketPeer sets TCP_NODELAY as it connects (Scripts/Net/Transport/UnityWebSocketPeer.cs, below; the rest: relay.txt).
+scripts/lobby_search.gd e54f2ce2 2550f36e   class SearchTab over the match's scene while that one searches itself (App's OnlineScreens.Cover; the tab is the lobby's own).
+
+Where this port differs, and why:
+  THE JOIN IS COVERED   Godot's match card stayed until the two phones had their session, so its arena opened on a match that was
+    there. Here the match's scene opens first and makes the socket to the match server itself: without a cover that was half a
+    second of an empty gate, then the player's body with spread arms and no gun, and the gun page over it. Now a page
+    with the match card's own picture (blurred, under the same dark: the card itself goes with its scene) and LOADING... is over the scene and its HUD from its first picture on, and goes by itself once the server's first words are
+    read and the player's own body is drawn in his clothes. It waits 1.5 s at the most for the other bodies and the guns' files (not
+    at all in a fight), 3 s for his own, 12 s for a server that says nothing; a line lost, the match's end and Back take it away at
+    once. A gun page of the time behind it opens as it goes, with the seconds that are left. Tests:
+    Tests/Game.Online/OnlineCurtainTests.cs, OnlineArenaViewTests.cs (UnderTheMatchsCover...), Tests/App/NetarenaHooksTests.cs
+    (TheJoinIsUnderADarkCover...).
+  WHO IS WAITED FOR   In Godot both phones were in the match before it opened. Here the faster phone is in the room first, and the
+    room says of the other one that he is not connected: his row and his figure read RECONNECTING, for one who had never been
+    there. Now nobody is away while the room waits for its players before the first round (OnlineFighterView.Away: the round's phase
+    is LOBBY), and the line of the countdown says whom the match waits for (OnlineArenaView.PickNote): WAITING FOR <NAME>..., the
+    name of the room's list, before that the one the lobby knows, else YOUR OPPONENT; a DUO or a SQUAD waits for THE OTHER PLAYERS.
+    Who comes last finds them in and ready and reads nothing; a 1 vs 1's other player who leaves for good reads <NAME> LEFT. A DUO or
+    a SQUAD that begins without a player who takes too long does not call him away either: the room has no name for him before he is in.
+    Tests: Tests/Game.Online/OnlineTeamViewTests.cs, OnlineArenaViewTests.cs (TheFasterPhoneSaysWhomItsMatchWaitsFor...).
+  PLAY AGAIN SEARCHES IN THE LOBBY   Godot's _play_again loaded the match again, or paired two phones again in the lobby. Here it
+    loaded the match's scene, which then searched for players by itself: an empty yard without a word, a clock or a way out, and
+    in no outfit, so every phone drew the player in another one. Now PLAY AGAIN alone goes back to the lobby, whose own START goes by
+    itself for what was just played (the mode card turned to it), with all the lobby's search shows: MATCHING..., the time,
+    PLAYERS n/N, the X, and a notice when it cannot go (the match card with VS PLAYER of gap_rematch.txt is a rematch's alone now,
+    with its player's name). Nothing starts for a player who is in a custom room or a lobby group of
+    two or more by then, nor in a lobby that comes later than 30 s. A match's scene without a seat still searches itself (no way
+    of the game leads there any more), now in the player's outfit, under the cover with MATCHING..., the lobby's search tab and
+    its X; a search that ends without a seat says NO MATCH FOUND and why (new words). Tests: Tests/App/NetarenaAgainTests.cs,
+    NetarenaHooksTests.cs (PlayAgainGoesBack..., TheScenesOwnSearch...), NetarenaEndTests.cs (NoSeat...), TeamArenaNetEndTests.cs.
+  SMALL MESSAGES LEAVE AT ONCE   as Godot's: its WebSocketPeer turns Nagle's algorithm off as it connects (setsockopt TCP_NODELAY, seen with
+    strace). Unity's ClientWebSocket never does and shows its socket to nobody, so every message waited until the one before it was
+    acknowledged. UnityWebSocketPeer now opens each link by hand, with ClientWebSocket's own steps and calls (the look-up, TCP, the
+    TLS call with the system's roots and the host's name, the request byte for byte, the checks of the answer) and the same
+    WebSocket at the end, on a socket that sends at once; ClientWebSocket stays for a phone where a step of that is missing.
+    Measured with this class on the phones' own class library (unityaot-linux) over a line with a delay: 30 messages of 74 bytes a
+    second, 30 back; the way of one, middle / nine of ten / longest, in ms, before -> now: round trip 10: 5/10/14 -> 5/6/10;
+    30: 44/48/81 -> 15/16/18; 60: 66/89/96 -> 30/31/35 (the same with TLS); 100: 115/156/185 -> 50/51/55; 150: 168/234/247 ->
+    75/78/81; 200: 222/306/333 -> 100/101/105. Tests: Tests/Net/Transport/UnityWebSocketPeerTests.cs (ASmallMessageLeavesAtOnce,
+    TheRequestIsTheOneClientWebSocketWrites, AnAnswerIsALinkForBothWaysOrForNone, WhereAStepByHandIsMissingTheLinkOpensTheOldWay,
+    AServerWhoseCertificateIsNotTrustedIsNotSpokenTo).
+  REPORT ON EACH PLAYER'S ROW   (REPORT A PLAYER is new in Unity: no Godot source.) After a DUO or SQUAD the results had one REPORT, on
+    the head of the other team's table, for the one player the result names as the enemy: no teammate and none of the others could be
+    reported there, and no report from the results said which match it was about. Now every other player's own row has it at its end,
+    for exactly his account (the ids the match's talk room heard on the seats: OnlineArenaView.KnownIdOf; the own row, a bot's and one
+    whose id was never heard have none) and for the match by its room on the match server (the result's "match_room"), where the
+    accounts server has each account with its seat. The button is 68 x 44 with words 14 high, in a place 72 wide that every row of
+    both tables and their headings have then, so the numbers stay under them; those rows are 56 high for a finger (Godot's 44, a
+    SQUAD's 36) and the two tables up to 1264 wide together where the screen has the room (Godot's 1120; screen - 80 as before). Without
+    such a row everything is as it was, and a 1 vs 1's REPORT stays on the head of the other player's table, for its match now too.
+    Tests: Tests/UI/ResultsReportTests.cs, NetarenaHooksTests.cs (EveryOtherPlayerOfATeamMatch...), OnlineTeamViewTests.cs (TheSeatsIds...).

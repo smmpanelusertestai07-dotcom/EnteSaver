@@ -81,7 +81,9 @@
 // Zero allocations per tick and per snapshot: numbers, and arrays made once.
 using System;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Bay;
 using WolfArena.Core.Rules.Combat;
+using WolfArena.Core.Rules.Map;
 using WolfArena.Core.Rules.Motion;
 
 namespace WolfArena.Net.Protocol.Match
@@ -94,6 +96,7 @@ namespace WolfArena.Net.Protocol.Match
         public double Equip;        // s before it may fire once drawn
         public double Interval;     // s between shots
         public double Reload;       // s
+        public double ReloadShort;  // s, with rounds left in the magazine
         public int Mag;             // -1: no magazine (the fists)
         public bool Melee;          // no sight
         public double RecoilV;      // recoil_v: degrees a shot kicks up
@@ -106,6 +109,7 @@ namespace WolfArena.Net.Protocol.Match
             Equip = d.Equip,
             Interval = d.Interval,
             Reload = d.Reload,
+            ReloadShort = d.ReloadShort,
             Mag = d.Mag,
             Melee = d.Melee,
             RecoilV = d.RecoilV,
@@ -117,6 +121,7 @@ namespace WolfArena.Net.Protocol.Match
     public struct MatchShotLine
     {
         public GVec3 At;                                // the feet
+        public double Eye;                              // how high over them it looked and shot from
         public double Yaw, Pitch;                       // the aim, radians
         public double RecoilPitchDeg, RecoilYawDeg;     // the room's part of the recoil on it
         public byte Weapon;                             // the weapon it was fired with (MatchProtocol.WeaponIds)
@@ -154,15 +159,16 @@ namespace WolfArena.Net.Protocol.Match
         // YOUR STATE's "long ago" (65535 ms) in ticks, as predict.test.mjs counts it: round(65535 x 60 / 1000)
         const int SinceLongAgo = 3932;
 
-        readonly MotionWorld world;
-        readonly bool cargo;        // the world is MapWorld's (its spawn barriers stand until the fight)
+        MotionWorld world;
+        readonly bool ofAMap;       // the world is MapWorld's: the map WELCOME names (its spawn barriers stand until the fight)
+        readonly MatchBayGround bay;    // the world is the big map's (OnBay), whose water and second gun every tick asks
         bool barriersOn;
-        bool onMap = true;          // the room plays the map the world is (WELCOME's map: CARGO CAGE's for MapWorld's)
+        bool onMap = true;          // the room plays the map the world is
 
         // the shield walls standing: each one's boxes in the world, by its id (-1: none)
         readonly int[] wallBoxes = new int[256 * ShieldWallBoxes.SHAPES];
 
-        readonly MatchBodies bodies;    // the room's body rules around the step (THE BODY RULES)
+        MatchBodies bodies;             // the room's body rules around the step (THE BODY RULES)
 
         // the ticks sent, at seq % Kept, and what the step made of each
         readonly MatchInputTick[] tickAt = new MatchInputTick[Kept];
@@ -170,6 +176,7 @@ namespace WolfArena.Net.Protocol.Match
         readonly bool[] sentAt = new bool[Kept];
         readonly bool[] madeAt = new bool[Kept];
         readonly double[] lockAt = new double[Kept];
+        readonly double[] eyeAt = new double[Kept];
         readonly double[] coolAt = new double[Kept];
         readonly double[] reloadAt = new double[Kept];
         readonly bool[] reloadingAt = new bool[Kept];
@@ -227,15 +234,16 @@ namespace WolfArena.Net.Protocol.Match
         int quiet;                                  // the weapon in hand's
         // the room's part of the recoil after tick `at` and before it, degrees; the shots of the burst
         double recoilPitch, recoilYaw, recoilPitchBefore, recoilYawBefore;
+        double eyeBefore;                           // the eye's height before tick `at` (after it: m.Eye)
         int burst;
 
-        /// A prediction on `world`: the match's map (OnMap: `cargoCage`, MapWorld.Build's, whose spawn barriers stand
-        /// until the fight), or a world of a test's own (no barriers).
-        public MatchPrediction(MotionWorld world, bool cargoCage = false)
+        /// A prediction on `world`: a map of the game (OnMap: `ofAMap`, MapWorld.Build's, whose spawn barriers stand until
+        /// the fight; it becomes the map the room's WELCOME names), or a world of a test's own (no barriers).
+        public MatchPrediction(MotionWorld world, bool ofAMap = false)
         {
             this.world = world ?? throw new ArgumentNullException(nameof(world));
-            cargo = cargoCage;
-            barriersOn = cargo && MapWorld.BarriersOn(world);
+            this.ofAMap = ofAMap;
+            barriersOn = ofAMap && MapWorld.BarriersOn(world);
             bodies = new MatchBodies(world);
             for (int i = 0; i < numbers.Length; i++) numbers[i] = MatchGunNumbers.Of(Weapons.Def(MatchProtocol.WeaponIds[i]));
             BodyRulesOff(ref m);
@@ -249,8 +257,22 @@ namespace WolfArena.Net.Protocol.Match
         /// A room of other numbers: weapon `index` steps by `n` from now on.
         public void SetNumbers(int index, in MatchGunNumbers n) => numbers[index] = n;
 
-        /// A prediction on CARGO CAGE (WELCOME's map 1, the only one: MapWorld.Build, the boxes the room steps against).
+        /// A prediction on the room's map (MapWorld.Build, the boxes the room steps against): the first arena until a WELCOME
+        /// names another (OnWelcome).
         public static MatchPrediction OnMap() => new MatchPrediction(MapWorld.Build(), true);
+
+        /// A prediction on the big map (Core.Rules.Bay): its boxes, its water and the gun in the second hand as `ground` keeps
+        /// them (MatchBayGround). In a room on another map the fighter is where YOUR STATE says.
+        public static MatchPrediction OnBay(MatchBayGround ground) => new MatchPrediction(ground);
+
+        MatchPrediction(MatchBayGround ground) : this(ground.World)
+        {
+            bay = ground;
+            bay.Bodies = bodies;
+        }
+
+        /// The big map's ground (OnBay); null in the halls.
+        public MatchBayGround Bay => bay;
 
         /// THE BODY RULES run around the step, as in the room. Off (tests): the capsule's step alone (motion.js), the lying body
         /// turning unblocked.
@@ -277,6 +299,9 @@ namespace WolfArena.Net.Protocol.Match
         public double RecoilYawDeg => recoilYaw;
         public double RecoilPitchBeforeDeg => recoilPitchBefore;
         public double RecoilYawBeforeDeg => recoilYawBefore;
+        /// How high the fighter looks and shoots from after input tick Seq, and before it (FighterMotion.EaseEye).
+        public double Eye => m.Eye;
+        public double EyeBefore => eyeBefore;
         /// The shots of the burst going on (0: none).
         public int Burst => burst;
 
@@ -345,15 +370,16 @@ namespace WolfArena.Net.Protocol.Match
         }
 
         /// A WELCOME (a socket's first message): the room's speed and jump rules (rules.js: speed / 100, sqrt(jump /
-        /// 100)), its health and its map (MapWorld's world predicts CARGO CAGE only: on another map the fighter is where
-        /// YOUR STATE says); the ticks of a socket before are forgotten (stepped already, or given again from the
+        /// 100)), its health and its map (OnMap's world becomes that map's; on a map this game has not got the fighter is
+        /// where YOUR STATE says); the ticks of a socket before are forgotten (stepped already, or given again from the
         /// WELCOME's next_seq).
         public void OnWelcome(in MatchWelcome w)
         {
             ruleSpeed = w.Speed / 100.0;
             ruleJump = Math.Sqrt(w.Jump / 100.0);
             hpMax = w.Hp;
-            onMap = !cargo || w.Map == MatchProtocol.MapCargoCage;
+            onMap = bay != null ? w.Map == BayOnline.MAP : !ofAMap || PlayOn(w.Map);
+            bay?.Forget();
             bodies.Salt = w.You * 1999 + 7;     // bodies.js initBody
             Forget();
         }
@@ -364,6 +390,25 @@ namespace WolfArena.Net.Protocol.Match
 
         /// The room plays the map this prediction's world is (WELCOME's map).
         public bool OnTheMap => onMap;
+
+        /// The map this prediction's world is (Maps' number; 0: a world of a test's own).
+        public int Map => world.Map;
+
+        // The room plays map `id`: the world is its boxes from now on (its barriers down and no shield wall standing: the
+        // room's ROUND and WALLs come after its WELCOME). False, and nothing changed: this game has not got that map.
+        bool PlayOn(int id)
+        {
+            if (world.Map == id)
+                return true;
+            MapData map = Maps.Of(id);
+            if (map == null)
+                return false;
+            world = MapWorld.Build(map);
+            barriersOn = false;
+            bodies = new MatchBodies(world);
+            Array.Fill(wallBoxes, -1);
+            return true;
+        }
 
         /// A shield wall stands at (x, y, z), facing along `yaw` (the room's WALL): the next steps meet it.
         public void WallUp(byte id, double x, double y, double z, double yaw)
@@ -579,6 +624,7 @@ namespace WolfArena.Net.Protocol.Match
             before = m.Position;
             recoilPitchBefore = recoilPitch;
             recoilYawBefore = recoilYaw;
+            eyeBefore = m.Eye;
         }
 
         // the ticks of a weapon's since_shot, the shot's own first, until it is over `s`
@@ -621,6 +667,9 @@ namespace WolfArena.Net.Protocol.Match
             medkits = me.Medkits;
             // the timers come in whole ms: the phone keeps its own exact ones when they agree with them
             m.StanceLock = own && Ms(lockAt[i]) == Ms(me.StanceLockS) ? lockAt[i] : me.StanceLockS;
+            bool sameEye = made && Math.Abs(eyeAt[i] - me.EyeUp) < 0.00051;       // (whole mm)
+            m.Eye = sameEye ? eyeAt[i] : me.EyeUp;
+            if (!sameEye) eyeBefore = m.Eye;
             gun = me.Gun;
             magOf[(int)MatchKit.Gun] = me.GunMag;
             magOf[(int)MatchKit.Side] = me.SideMag;
@@ -699,9 +748,34 @@ namespace WolfArena.Net.Protocol.Match
             s.BasisSz = 0f;
         }
 
+        // the tick on the big map: its water, its second gun and the fight's first tick (MatchBayGround), then the step as everywhere
+        void Step(in MatchInputTick t, uint seq)
+        {
+            if (bay == null)
+            {
+                StepOn(in t, seq);
+                return;
+            }
+            MatchInputTick u = t;
+            long tick = baseMe.Tick + (long)unchecked(seq - baseAck);
+            if (bay.Fights(tick))
+            {
+                frozen = holdFire = false;
+                m.RuleSpeed = bay.Pace(tick, in m.Position, out bool sprint);
+                if (!sprint)
+                {
+                    u.Buttons &= unchecked((ushort)~MatchButtons.Sprint);
+                    m.Sprinting = false;
+                }
+            }
+            else bay.Stand();
+            if (u.Hand == (byte)MatchKit.Side && bay.Side == MatchProtocol.None) u.Hand = wantHand;
+            StepOn(in u, seq);
+        }
+
         // rules.js _fighterStep for a living fighter with this tick's input (predict.test.mjs Prediction.step), then
         // what it made of the tick kept for the next snapshot
-        void Step(in MatchInputTick t, uint seq)
+        void StepOn(in MatchInputTick t, uint seq)
         {
             Steps++;
             const double dt = FighterMotion.Dt;
@@ -718,6 +792,7 @@ namespace WolfArena.Net.Protocol.Match
             // 2. the stance change's lock (combat.js beginStep: FighterMotion.Step counts it down the same way), the
             // trigger (combat.js tryFire's gates), the weapon's timers
             double lockNow = Math.Max(m.StanceLock - dt, 0.0);
+            FighterMotion.EaseEye(ref m);
             bool fired = false;
             MatchShotLine line = default;
             since++;
@@ -735,6 +810,7 @@ namespace WolfArena.Net.Protocol.Match
                             m.Sprinting = false;
                             fired = true;
                             line.At = m.Position;
+                            line.Eye = m.Eye;
                             line.Yaw = m.AimYaw;
                             line.Pitch = MatchQuant.PitchOf16(t.Pitch);
                             line.RecoilPitchDeg = recoilPitch;
@@ -780,6 +856,7 @@ namespace WolfArena.Net.Protocol.Match
             {
                 madeAt[i] = true;
                 lockAt[i] = m.StanceLock;
+                eyeAt[i] = m.Eye;
                 coolAt[i] = cooldown;
                 reloadAt[i] = reloadLeft;
                 reloadingAt[i] = reloading;
@@ -892,7 +969,7 @@ namespace WolfArena.Net.Protocol.Match
         {
             hand = index;
             int id = index == (byte)MatchKit.Gun ? gun
-                : index == (byte)MatchKit.Fists ? MatchProtocol.WeaponFists : MatchProtocol.WeaponSidearm;
+                : index == (byte)MatchKit.Fists ? MatchProtocol.WeaponFists : bay != null ? bay.Side : MatchProtocol.WeaponSidearm;
             if (id >= numbers.Length) id = MatchProtocol.WeaponFists;
             weapon = (byte)id;
             def = numbers[id];
@@ -928,7 +1005,7 @@ namespace WolfArena.Net.Protocol.Match
             int reserve = reserveOf[hand];
             if (Infinite || reloading || magOf[hand] >= def.Mag || reserve == 0) return;
             reloading = true;
-            reloadLeft = def.Reload;
+            reloadLeft = magOf[hand] > 0 ? def.ReloadShort : def.Reload;
         }
 
         void OnFire()
@@ -981,7 +1058,7 @@ namespace WolfArena.Net.Protocol.Match
 
         void SetBarriers(bool on)
         {
-            if (!cargo || on == barriersOn) return;
+            if (!ofAMap || on == barriersOn) return;
             MapWorld.SetBarriers(world, on);
             barriersOn = on;
             bodies.MapChanged();

@@ -295,6 +295,14 @@ namespace WolfArena.Core
         void Hello();
     }
 
+    /// Why the game's server made no account for this phone, in the player's words, when IServerLink.Full is not SERVER IS FULL
+    /// ("" then, and while nothing was refused). Not in Godot (gap_doors.txt NO ACCOUNT FOR THIS PHONE). Implemented by ServerApi; an
+    /// interface of its own (as IRestoreNotice), so a stand-in without it needs no change: Cloud asks `server as INoAccountWhy`.
+    public interface INoAccountWhy
+    {
+        string NoAccountLine();
+    }
+
     /// What SecureNum (Core.Rules, scripts/secure_num.gd) uses of the Guard autoload (autoload/guard.gd), so the
     /// masked numbers never reference the Save layer. Implemented by WolfArena.Save.Guard (data lane), which the App
     /// registers as this service too (RegisterData): SecureNum's own constructor takes it from Services, as

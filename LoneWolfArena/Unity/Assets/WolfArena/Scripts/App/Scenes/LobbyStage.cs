@@ -6,15 +6,16 @@ using WolfArena.Core;
 using WolfArena.Core.Rules;
 using WolfArena.Game;
 using WolfArena.Game.World;
+using WolfArena.UI;
 
 namespace WolfArena.App
 {
     /// <summary>
-    /// scripts/lobby.gd (main) _build_stage, the lobby's 3D half as the launch build has it: the dusk sky (its
-    /// ProceduralSkyMaterial on WorldSky) and the environment's ambient colour, the polished concrete floor, the low sun
-    /// behind the yard, the hexagonal podium (_build_podium: the diamond plate, its glowing amber edge, the light pool on
+    /// scripts/lobby.gd (main) _build_stage, the lobby's 3D half as the launch build has it: the sky (its
+    /// ProceduralSkyMaterial on WorldSky) and the environment's ambient colour, the concrete floor, the low sun
+    /// behind the yard, the hexagonal podium (_build_podium: the diamond plate, its edge, the light pool on
     /// the floor), the yard behind (_build_backdrop: the container stacks in their paint, our emblem on the long one, the
-    /// skyline card on the horizon, the floodlight masts), the dust motes (_build_motes), the hero on the podium
+    /// skyline card on the horizon, the lamp), the dust motes (_build_motes), the hero on the podium
     /// (CharacterModel: setup with the profile's outfit, no weapon, play_lobby) and his lights (the warm key, the cool and
     /// the warm rim, the soft fill, the face light), seen by the camera of _main_view (CAM_DIST, CAM_Y, CAM_LOOK_Y,
     /// CAM_FOV). The hero is an ICharacterModel: LobbyStage.NewHero (the chars lane's model) or a capsule stand-in.
@@ -26,6 +27,10 @@ namespace WolfArena.App
     /// of its own: LobbyLook (the world shaders draw them, as a map's look), on while the stage is built; the key light's
     /// shadow follows the graphics level (SetQuality). The glow from MEDIUM up is Game/World/GlowPass.cs (by the look's
     /// level). The stage's MSAA steps are LobbyEntry's (ApplyQuality).
+    /// Its colours are the game's own and not lobby.gd's (Tools/ported_from/look.txt, THE LOBBY'S YARD): a yard on a clear
+    /// evening of the monsoon, a deep blue sky with lit clouds over one warm band, the ground wet and dark with the sky's blue
+    /// in it, the stacks in strong paint with their shadow under them, one lamp, the works with their lit windows behind, and
+    /// near him an open container with its lamp on (LobbyStage.Near.cs).
     /// </summary>
     public sealed partial class LobbyStage
     {
@@ -38,25 +43,37 @@ namespace WolfArena.App
         /// <summary>MODEL_YAW: "nearly square to the camera, as in the concept" (Godot radians).</summary>
         public const float MODEL_YAW = Mathf.PI - 0.12f;
 
-        public static readonly Color PODIUM_EDGE = new Color(1f, 0.68f, 0.05f);
-        public static readonly Color PODIUM_POOL = new Color(1f, 0.55f, 0.25f, 0.55f);
-        public static readonly Color FLOOR = new Color(0.30f, 0.28f, 0.29f);
-        public static readonly Color PLATE = new Color(0.42f, 0.42f, 0.44f);
-        public static readonly Color SUN_COLOR = new Color(1f, 0.62f, 0.38f);
+        /// <summary>The podium's edge: worn slate. Teal is what goes (PLAY), not the ground.</summary>
+        public static readonly Color PODIUM_EDGE = new Color(0x6E / 255f, 0x78 / 255f, 0x7C / 255f);
+        /// <summary>The edge is a thin line just under the plate's top (m): the hero and PLAY shout, not the ground.</summary>
+        public const float PODIUM_EDGE_H = 0.016f;
+        /// <summary>How far the podium's soft shadow reaches past its foot (m).</summary>
+        public const float PODIUM_SHADOW = 0.8f;
+        public static readonly Color PODIUM_POOL = new Color(0.93f, 0.84f, 0.68f, 0.24f);
+        /// <summary>The wet ground: dark, with the evening sky's blue in it.</summary>
+        public static readonly Color FLOOR = new Color(0.17f, 0.24f, 0.27f);
+        /// <summary>The wet ground's roughness: it gives the sky's band back, broken by the concrete's own grain.</summary>
+        public const float FLOOR_ROUGHNESS = 0.3f;
+        /// <summary>The podium's steel, worn and dull, a little lighter than the wet ground round it: dark trousers and shoes and the
+        /// shade under them (LobbyStage.Feet.cs) stand out on it.</summary>
+        public static readonly Color PLATE = new Color(0.27f, 0.32f, 0.33f);
+        public const float PLATE_ROUGHNESS = 0.5f, PLATE_METALLIC = 0.35f;
+        public static readonly Color SUN_COLOR = new Color(1f, 0.74f, 0.48f);
         public const float SUN_ENERGY = 1.1f;
         public const float SUN_ANGLE_MAX = 30f, SUN_CURVE = 0.1f;     // its glow in the sky (sun_angle_max, sun_curve)
         /// <summary>sun.look_at(Vector3(-0.85, -0.17, 1.0)): "low sun behind the yard, to the right: backlight".</summary>
         public static readonly Vector3 SUN_TOWARD_GODOT = new Vector3(-0.85f, -0.17f, 1f);
-        // the sky: "a warm purple dusk over an orange-pink horizon"
-        public static readonly Color SKY_TOP = new Color(0.12f, 0.04f, 0.32f);
-        public static readonly Color SKY_HORIZON = new Color(1f, 0.46f, 0.32f);
-        public const float SKY_CURVE = 0.11f;
-        public static readonly Color GROUND_HORIZON = new Color(0.40f, 0.24f, 0.24f);
-        public static readonly Color GROUND_BOTTOM = new Color(0.05f, 0.04f, 0.05f);
+        // the sky: a deep blue, one warm band over the horizon
+        public static readonly Color SKY_TOP = new Color(0.25f, 0.37f, 0.45f);
+        public static readonly Color SKY_HORIZON = new Color(1f, 0.72f, 0.42f);
+        public const float SKY_CURVE = 0.06f;
+        public static readonly Color GROUND_HORIZON = new Color(0.33f, 0.35f, 0.34f);
+        public static readonly Color GROUND_BOTTOM = new Color(0.05f, 0.07f, 0.075f);
         public const float GROUND_CURVE = 0.02f;           // (ProceduralSkyMaterial's default)
-        // ambient_light_source COLOR: (0.58, 0.5, 0.62) at energy 0.34, "low, so white fabric keeps its folds and shading"
-        public static readonly Color AMBIENT = new Color(0.58f, 0.5f, 0.62f);
-        public const float AMBIENT_ENERGY = 0.34f;
+        // ambient_light_source COLOR, "low, so white fabric keeps its folds and shading": the shade is cool. (Godot's energy is
+        // 0.34: with it the shaded sides of the stacks were nearly black before the new sky)
+        public static readonly Color AMBIENT = new Color(0.54f, 0.62f, 0.64f);
+        public const float AMBIENT_ENERGY = 0.44f;
 
         // the floor: "polished concrete", a 240 m plane, its texture 42 times across ("about 5.7 m per tile")
         public const float FLOOR_SIZE = 240f;
@@ -65,61 +82,66 @@ namespace WolfArena.App
         public const float PLATE_UV = 1.3f;
         public const float POOL_SIZE = 5.5f;
 
-        /// <summary>_build_backdrop's stacks: [prop, position (Godot), yaw (degrees), colour], "two-high stacks either
-        /// side, singles further out, a long one far behind carrying our emblem".</summary>
+        /// <summary>_build_backdrop's stacks: [prop, position (Godot), yaw (degrees), colour]: one either side, singles further out,
+        /// a long one far behind (its door opens). Low, so that the sky is over the hero, and painted: the yard has its colours in
+        /// the rain too.</summary>
         public static readonly (string file, Vector3 position, float yaw, Color color)[] STACKS =
         {
-            ("container", new Vector3(-9.6f, 0f, -17f), 10f, new Color(0.10f, 0.34f, 0.62f)),
-            ("container", new Vector3(-9.6f, 2.59f, -17f), 6f, new Color(0.72f, 0.18f, 0.12f)),
-            ("container", new Vector3(-16.5f, 0f, -24f), -4f, new Color(0.85f, 0.50f, 0.10f)),
-            ("container", new Vector3(10.6f, 0f, -18f), -8f, new Color(0.88f, 0.48f, 0.10f)),
-            ("container", new Vector3(10.6f, 2.59f, -18f), -12f, new Color(0.10f, 0.45f, 0.50f)),
-            ("container", new Vector3(17f, 0f, -26f), 4f, new Color(0.60f, 0.14f, 0.12f)),
-            ("container_40", new Vector3(2f, 0f, -33f), 0f, new Color(0.86f, 0.80f, 0.68f)),
+            ("container", new Vector3(-9.6f, 0f, -17f), 10f, new Color(0.22f, 0.70f, 0.52f)),          // river green
+            ("container", new Vector3(-16.5f, 0f, -24f), -4f, new Color(1f, 0.72f, 0.30f)),            // turmeric
+            ("container", new Vector3(10.6f, 0f, -18f), -8f, new Color(1f, 0.44f, 0.29f)),             // brick
+            ("container", new Vector3(17f, 0f, -26f), 4f, new Color(0.36f, 0.56f, 0.46f)),             // bottle green
+            ("container_40", new Vector3(2f, 0f, -33f), 0f, new Color(0.86f, 0.80f, 0.66f)),           // cream
         };
         /// <summary>A stack's box when its prop is missing (BoxMesh 6.06 x 2.59 x 2.44, its foot on the floor).</summary>
         public static readonly Vector3 STACK_FALLBACK = new Vector3(6.06f, 2.59f, 2.44f);
-        /// <summary>YardEmblem: a Sprite3D of emblem.png (256 px at pixel_size 2.4 / 256), unshaded, modulated.</summary>
-        public const string EMBLEM = "Art/UI/emblem";
-        public static readonly Vector3 EMBLEM_POS = new Vector3(2f, 1.32f, -31.76f);
-        public const float EMBLEM_SIZE = 2.4f;
-        public static readonly Color EMBLEM_MODULATE = new Color(1f, 0.92f, 0.85f, 0.95f);
-        /// <summary>SKYLINE: "the painted card (port cranes, warehouses with lit windows, the city)", SKYLINE_W wide at
-        /// SKYLINE_XZ, its lower 8 % under the floor.</summary>
+        /// <summary>The long one's length (container_40).</summary>
+        public const float STACK_LONG = 12.19f;
+        /// <summary>The soft shadow under every stack that stands on the ground: how far it reaches past the stack's foot (m), and its
+        /// colour under the stack.</summary>
+        public const float STACK_SHADOW = 1.1f;
+        public static readonly Color STACK_SHADOW_COLOR = new Color(0.02f, 0.035f, 0.04f, 0.82f);
+        /// <summary>SKYLINE: the painted card (the works with their lit windows, brick stacks, trees and palms under a clear evening
+        /// sky with lit clouds: Tools/look/monsoon_hall.py, view yard, and yard_card.py), SKYLINE_W wide at SKYLINE_XZ, its lower 8 %
+        /// under the floor.</summary>
         public const string SKYLINE = "Art/UI/lobby_skyline";
-        public const float SKYLINE_W = 280f;
+        public const float SKYLINE_W = 215f;
         public static readonly Vector2 SKYLINE_XZ = new Vector2(14f, -96f);
         /// <summary>"Plain blocks only if the card is missing": [centre, size] (Godot).</summary>
         public static readonly (Vector3 centre, Vector3 size)[] SKYLINE_FALLBACK =
         {
-            (new Vector3(8f, 12f, -66f), new Vector3(1.6f, 24f, 1.6f)), (new Vector3(44f, 12f, -66f), new Vector3(1.6f, 24f, 1.6f)),
-            (new Vector3(26f, 24.6f, -66f), new Vector3(46f, 2.2f, 2.4f)), (new Vector3(-46f, 4f, -80f), new Vector3(34f, 8f, 12f)),
+            (new Vector3(-22f, 9f, -84f), new Vector3(2.4f, 18f, 2.4f)), (new Vector3(-46f, 4f, -80f), new Vector3(34f, 8f, 12f)),
             (new Vector3(34f, 5f, -82f), new Vector3(30f, 10f, 12f)),
         };
-        // "floodlight masts with bright lamp heads (the glow does the rest)"
-        public static readonly Color DARK = new Color(0.10f, 0.07f, 0.11f);
-        public static readonly Vector3 MAST_SIZE = new Vector3(0.3f, 8.6f, 0.3f);
-        public const float MAST_X = 13.5f;
-        public static readonly Vector3 HEAD_SIZE = new Vector3(0.9f, 0.55f, 0.25f);
-        public static readonly Color HEAD = new Color(1f * 3.2f, 0.93f * 3.2f, 0.78f * 3.2f);
+        // one lamp by the left stack: its post and arm, a warm head, the glow round it and its light on the wet ground, a long
+        // streak from its foot toward the camera (the glow's picture, stretched)
+        public static readonly Color DARK = new Color(0.15f, 0.19f, 0.19f);
+        public static readonly Vector3 LAMP_POS = new Vector3(-5.6f, 0f, -14.5f);
+        public const float LAMP_H = 5f, LAMP_POST = 0.12f, LAMP_ARM = 0.9f;
+        public static readonly Vector3 HEAD_SIZE = new Vector3(0.55f, 0.13f, 0.24f);
+        public static readonly Color HEAD = new Color(1f * 2.4f, 0.80f * 2.4f, 0.52f * 2.4f);
+        public const float LAMP_GLOW = 2.4f;
+        public static readonly Color LAMP_GLOW_COLOR = new Color(1f, 0.76f, 0.46f, 0.5f);
+        public static readonly Vector2 LAMP_STREAK = new Vector2(1.5f, 13f);
+        public static readonly Color LAMP_STREAK_COLOR = new Color(1f, 0.74f, 0.44f, 0.34f);
 
         // the hero's lights (_build_stage: "warm key from the side with the only shadow, cool + warm rims, soft fill";
         // face_light())
         public static readonly Vector3 KEY_POS = new Vector3(3.1f, 4f, 2.7f);
         public static readonly Vector3 KEY_AT = new Vector3(0f, 1f, 0f);
-        public const float KEY_ENERGY = 2.5f, KEY_RANGE = 12f, KEY_ANGLE = 28f;     // (its attenuation: StageLight)
+        public const float KEY_ENERGY = 2.75f, KEY_RANGE = 12f, KEY_ANGLE = 28f;     // (its attenuation: StageLight)
         public static readonly Color KEY_COLOR = new Color(1f, 0.9f, 0.8f);
         public static readonly Vector3 RIM_POS = new Vector3(-2.6f, 3f, -2.6f);
         public static readonly Vector3 RIM_AT = new Vector3(0f, 1.25f, 0f);
         public const float RIM_ENERGY = 6f, RIM_RANGE = 10f, RIM_ANGLE = 30f;
-        public static readonly Color RIM_COLOR = new Color(0.3f, 0.72f, 1f);
+        public static readonly Color RIM_COLOR = new Color(0.55f, 0.80f, 0.86f);
         public static readonly Vector3 RIM2_POS = new Vector3(2.8f, 2.6f, -2.4f);
         public static readonly Vector3 RIM2_AT = new Vector3(0f, 1.2f, 0f);
         public const float RIM2_ENERGY = 5f, RIM2_RANGE = 10f, RIM2_ANGLE = 30f;
-        public static readonly Color RIM2_COLOR = new Color(1f, 0.55f, 0.25f);
+        public static readonly Color RIM2_COLOR = new Color(1f, 0.70f, 0.42f);
         public static readonly Vector3 FILL_POS = new Vector3(-1.6f, 1.5f, 2.6f);
-        public const float FILL_ENERGY = 0.42f, FILL_RANGE = 6f;
-        public static readonly Color FILL_COLOR = new Color(0.75f, 0.8f, 1f);
+        public const float FILL_ENERGY = 0.65f, FILL_RANGE = 6f;
+        public static readonly Color FILL_COLOR = new Color(0.76f, 0.88f, 0.90f);
         public static readonly Vector3 FACE_LIGHT_POS = new Vector3(0.45f, 2.25f, 2.7f);
         public static readonly Vector3 FACE_LIGHT_AT = new Vector3(0f, PODIUM_TOP + 1.63f, 0f);
         public const float FACE_LIGHT_ENERGY = 0.9f, FACE_LIGHT_RANGE = 5f, FACE_LIGHT_ANGLE = 9f;
@@ -144,7 +166,7 @@ namespace WolfArena.App
         public Material Sky { get; private set; }
         /// <summary>KeyLight, RimLight, RimLight2, FillLight and FaceLight, in that order.</summary>
         public Light[] Lights { get; private set; }
-        /// <summary>The yard behind the hero: the stacks, the emblem, the skyline, the masts.</summary>
+        /// <summary>The yard behind the hero: the stacks and their shadows, the skyline, the lamp.</summary>
         public GameObject Backdrop { get; private set; }
         /// <summary>The dust motes (from MEDIUM up, with VISUAL EFFECTS on: SetQuality).</summary>
         public ParticleSystem Motes { get; private set; }
@@ -165,9 +187,14 @@ namespace WolfArena.App
             s.BuildSun();
             s.BuildPodium();
             s.BuildLineup();            // (lobby.gd _build_lineup: the line-up's round platforms, hidden)
+            s.BuildPlaces();            // (not in Godot: LobbyStage.Places.cs)
             s.BuildBackdrop();
+            s.BuildNear();              // (not in Godot: LobbyStage.Near.cs)
+            s.BuildDoor();              // (not in Godot: LobbyStage.Door.cs)
             s.BuildMotes();
+            s.BuildRain();              // (not in Godot: LobbyStage.Rain.cs)
             s.BuildHero(bundle);
+            s.BuildShoes();             // (not in Godot: LobbyStage.Feet.cs)
             s.BuildGroupView();         // (group_view and _build_member_lights)
             s.BuildLights();
             s.PlaceCamera(camera);
@@ -193,6 +220,7 @@ namespace WolfArena.App
                 LobbyLook.SetLevel(graphics);
             if (Lights != null && Lights.Length > 0 && Lights[0] != null)
                 Lights[0].shadows = LobbyLookRules.KeyShadow(graphics) ? LightShadows.Soft : LightShadows.None;
+            SetRain(graphics, effects);
             if (Motes == null)
                 return;
             bool on = LobbyLookRules.Motes(graphics, effects);
@@ -217,6 +245,18 @@ namespace WolfArena.App
             RenderSettings.ambientProbe = probe;
             if (camera != null)
                 camera.clearFlags = CameraClearFlags.Skybox;
+        }
+
+        /// <summary>The yard's look, its sky and its air again, when something out of sight has put its own on while the yard is on the
+        /// screen (the hall of the start's shader warm-up: StartWatch). Not in Godot, where each viewport has a world of its own.</summary>
+        public void TakeTheLook()
+        {
+            if (!lookOn || Root == null)
+                return;
+            LobbyLook.Apply(LobbyLook.Level, LobbyLook.KeyLight, LobbyLook.Ambient);       // (the last one that comes on draws)
+            LobbyLook.Clear();
+            RenderSettings.skybox = Sky;
+            RenderSettings.fog = false;
         }
 
         /// <summary>The ambient light, linear: Godot's ambient_light_color made linear, times its energy.</summary>
@@ -278,6 +318,8 @@ namespace WolfArena.App
         Material Unshaded(string name, Color c, bool additive = false, Texture2D texture = null)
         {
             var d = new MapMaterialDef { Key = name, Albedo = c, ShadingMode = 0 };
+            if (c.a < 1f)
+                d.Transparency = 1;         // (a colour one sees through)
             if (additive)
             {
                 d.Transparency = 1;
@@ -332,13 +374,13 @@ namespace WolfArena.App
             return mesh;
         }
 
-        /// <summary>"Ground: polished concrete": a 240 m plane, floor_concrete.png 42 times across with its normal map at
+        /// <summary>"Ground: polished concrete", wet: a 240 m plane, floor_concrete.png 42 times across with its normal map at
         /// 0.35 ("polished concrete, not rippled sand"). The key light's shadow never lies on it: Godot looks a lamp's
         /// shadow up from a surface's corners, lifted off it by a share of their distance to the lamp, and this plane's
         /// corners are 170 m away (1.6 m up on a computer, 3.3 m on a phone, over all that casts one).</summary>
         void BuildFloor()
         {
-            var floor = Std("LobbyFloor", FLOOR, 0.62f, 0.15f, Tex("floor_concrete"), Tex("floor_concrete_n"), 0.35f, FLOOR_UV);
+            var floor = Std("LobbyFloor", FLOOR, FLOOR_ROUGHNESS, 0.15f, Tex("floor_concrete"), Tex("floor_concrete_n"), 0.35f, FLOOR_UV);
             floor.SetFloat("_ReceiveShadows", 0f);
             Part("Floor", Root.transform, Quad("FloorMesh", new Vector2(FLOOR_SIZE, FLOOR_SIZE), true), floor,
                 Vector3.zero, Vector3.one);
@@ -347,15 +389,19 @@ namespace WolfArena.App
         /// <summary>The ProceduralSkyMaterial with the stage's sun in it, for WorldSky.shader and for the reflection the
         /// stage's surfaces have of it (Editor/Import/StageSkyBake.cs, to be run again when a value here changes: its test
         /// says so).</summary>
-        public static Material SkyMaterial()
+        public static Material SkyMaterial() =>
+            SkyMaterial(SKY_TOP, SKY_HORIZON, SKY_CURVE, GROUND_HORIZON, GROUND_BOTTOM, SUN_COLOR);
+
+        /// <summary>The same sky in these colours.</summary>
+        public static Material SkyMaterial(Color top, Color horizon, float curve, Color groundHorizon, Color groundBottom, Color sun)
         {
             var sky = new Material(MapMaterials.LoadShader(MapMaterials.SkyShader)) { name = "LobbySky" };
-            sky.SetVector("_SkyTop", Vec(SKY_TOP));
-            sky.SetVector("_SkyHorizon", Vec(SKY_HORIZON));
-            sky.SetVector("_GroundHorizon", Vec(GROUND_HORIZON));
-            sky.SetVector("_GroundBottom", Vec(GROUND_BOTTOM));
-            sky.SetVector("_Curves", new Vector4(0.6f / SKY_CURVE, 0.6f / GROUND_CURVE, 1f, 0f));
-            sky.SetVector("_SunColor", new Vector4(SUN_COLOR.r * SUN_ENERGY, SUN_COLOR.g * SUN_ENERGY, SUN_COLOR.b * SUN_ENERGY, 1f));
+            sky.SetVector("_SkyTop", Vec(top));
+            sky.SetVector("_SkyHorizon", Vec(horizon));
+            sky.SetVector("_GroundHorizon", Vec(groundHorizon));
+            sky.SetVector("_GroundBottom", Vec(groundBottom));
+            sky.SetVector("_Curves", new Vector4(0.6f / curve, 0.6f / GROUND_CURVE, 1f, 0f));
+            sky.SetVector("_SunColor", new Vector4(sun.r * SUN_ENERGY, sun.g * SUN_ENERGY, sun.b * SUN_ENERGY, 1f));
             sky.SetVector("_SunToward", -GodotVec.ToUnity(SUN_TOWARD_GODOT).normalized);
             sky.SetVector("_SunShape", new Vector4(Mathf.Cos(SUN_ANGLE_MAX * Mathf.Deg2Rad), 1.6f / Mathf.Pow(SUN_CURVE, 1.4f), 0f, 0f));
             return sky;
@@ -375,27 +421,59 @@ namespace WolfArena.App
         }
 
         /// <summary>_build_podium: the hex (HexPodium, PODIUM_BACK behind the hero): its plate (a six-sided
-        /// CylinderMesh, top radius 1.0, bottom 1.1, PODIUM_TOP high, turned PI / 6) of diamond plate (metallic 0.75,
-        /// roughness 0.38, the plate's texture and normal map PLATE_UV times a metre: HexMesh), the glowing edge
-        /// just under its top (radius 1.035, 0.04 high, unshaded PODIUM_EDGE) and the light pool on the floor round it
-        /// (PodiumPool: a 5.5 m plane of glow.png in PODIUM_POOL, added to the floor).</summary>
+        /// CylinderMesh, top radius 1.0, bottom 1.1, PODIUM_TOP high, turned PI / 6) of diamond plate (PLATE_METALLIC,
+        /// PLATE_ROUGHNESS, the plate's texture and normal map PLATE_UV times a metre: HexMesh), the edge
+        /// just under its top (radius 1.02, PODIUM_EDGE_H high, unshaded PODIUM_EDGE), its soft shadow
+        /// and the light pool on the floor round it (PodiumPool: a 5.5 m plane of glow.png in PODIUM_POOL, added to the
+        /// floor).</summary>
         void BuildPodium()
         {
             var hex = new GameObject("HexPodium");
             hex.transform.SetParent(Root.transform, false);
             hex.transform.localPosition = GodotSpace.ToUnity(new GVec3(0f, 0f, -PODIUM_BACK));
             var plate = HexMesh("PodiumMesh", 1f, 1.1f, PODIUM_TOP, true);
-            var metal = Std("PodiumPlate", PLATE, 0.38f, 0.75f, Tex("diamond_plate"), Tex("diamond_plate_n"));
+            var metal = Std("PodiumPlate", PLATE, PLATE_ROUGHNESS, PLATE_METALLIC, Tex("diamond_plate"), Tex("diamond_plate_n"));
             plateMat = metal;               // (_plate_mat: "Its metal also tops the line-up's round platforms")
             // (it casts no shadow, though Godot's does: the key light's could lie on the floor alone, where none is seen)
             Part("Podium", hex.transform, plate, metal, new Vector3(0f, PODIUM_TOP * 0.5f, 0f), Vector3.one);
-            var edge = HexMesh("PodiumEdgeMesh", 1.035f, 1.035f, 0.04f, false);
-            Part("PodiumEdge", hex.transform, edge, Unshaded("PodiumEdge", PODIUM_EDGE), new Vector3(0f, PODIUM_TOP - 0.03f, 0f),
+            var edge = HexMesh("PodiumEdgeMesh", 1.02f, 1.02f, PODIUM_EDGE_H, false);
+            Part("PodiumEdge", hex.transform, edge, Unshaded("PodiumEdge", PODIUM_EDGE), new Vector3(0f, PODIUM_TOP - PODIUM_EDGE_H, 0f),
                 Vector3.one);
+            Part("PodiumShadow", hex.transform, HexShadow(1.1f), ShadowMaterial(), Vector3.zero, Vector3.one);
             var glow = Tex("glow");
             if (glow != null)
                 Part("PodiumPool", hex.transform, Quad("PodiumPoolMesh", new Vector2(POOL_SIZE, POOL_SIZE), true),
                     Unshaded("PodiumPool", PODIUM_POOL, true, glow), new Vector3(0f, 0.01f, 0f), Vector3.one);
+        }
+
+        /// <summary>The soft shadow round a six-sided foot of radius `foot` (its corners as HexMesh's): dark at the foot,
+        /// nothing PODIUM_SHADOW past it.</summary>
+        Mesh HexShadow(float foot)
+        {
+            var v = new List<Vector3>();
+            var n = new List<Vector3>();
+            var uv = new List<Vector2>();
+            var c = new List<Color>();
+            var t = new List<int>();
+            for (int i = 0; i < 6; i++)
+            {
+                float a = (30f + 60f * i) * Mathf.Deg2Rad;
+                var way = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
+                for (int ring = 0; ring < 2; ring++)
+                {
+                    v.Add(way * (ring == 0 ? foot * 0.98f : foot + PODIUM_SHADOW) + new Vector3(0f, 0.014f, 0f));
+                    n.Add(Vector3.up);
+                    uv.Add(Vector2.zero);
+                    c.Add(ring == 0 ? STACK_SHADOW_COLOR : WithAlpha(STACK_SHADOW_COLOR, 0f));
+                }
+            }
+            for (int i = 0; i < 6; i++)
+            {
+                int k = i * 2, next = (i + 1) % 6 * 2;
+                AddTri(t, v, k, k + 1, next + 1, Vector3.up);
+                AddTri(t, v, k, next + 1, next, Vector3.up);
+            }
+            return FlatMesh("PodiumShadow", v, n, uv, c, t);
         }
 
         /// <summary>A six-sided CylinderMesh turned PI / 6 (a flat side to the camera): `top` and `bottom` radii,
@@ -496,8 +574,8 @@ namespace WolfArena.App
         /// <summary>_build_backdrop: the stacks (STACKS: the prop GLBs; each surface whose GLB material has "paint" in its
         /// name repainted: the stack's colour on container_paint.png, roughness 0.78, metallic 0.2, corrugated_n.png at
         /// 0.55, "rougher, softer ribs than in the match: far away, sharp rib highlights turn into sparkling lines"; the
-        /// other surfaces keep the GLB's own materials: Own), our emblem on the long one (YardEmblem), the skyline card (or its
-        /// plain blocks) and the two floodlight masts with their lamp heads.</summary>
+        /// other surfaces keep the GLB's own materials: Own), their shadow on the ground (no emblem on the long one: it lay behind
+        /// the hero's hand), the skyline card (or its plain blocks) and the lamp.</summary>
         void BuildBackdrop()
         {
             Backdrop = new GameObject("Backdrop");
@@ -535,22 +613,105 @@ namespace WolfArena.App
                 var go = Part(s.file, node.transform, prop.mesh, mats[0], Vector3.zero, Vector3.one);
                 go.GetComponent<MeshRenderer>().sharedMaterials = mats;
             }
-            BuildEmblem();
+            BuildStackShadows();
             if (!BuildSkyline())
             {
                 var dark = Std("SkylineBlocks", DARK, 0.9f, 0f);
                 foreach (var b in SKYLINE_FALLBACK)
                     Box("SkylineBlock", Backdrop.transform, dark, b.centre, b.size);
             }
-            var mast = Std("Mast", DARK, 0.9f, 0f);
-            var head = Unshaded("LampHead", HEAD);
-            for (int side = -1; side <= 1; side += 2)
+            BuildLamp();
+        }
+
+        /// <summary>The soft shadow under every stack that stands on the ground (STACK_SHADOW past its foot, dark under it, nothing at
+        /// its edge), so that the boxes stand and do not float: one flat mesh for all, lit by nothing.</summary>
+        void BuildStackShadows()
+        {
+            var v = new List<Vector3>();
+            var n = new List<Vector3>();
+            var uv = new List<Vector2>();
+            var c = new List<Color>();
+            var t = new List<int>();
+            Color dark = STACK_SHADOW_COLOR, none = WithAlpha(dark, 0f);
+            foreach (var s in STACKS)
             {
-                Box("Mast", Backdrop.transform, mast, new Vector3(side * MAST_X, 4.3f, -21f), MAST_SIZE);
-                for (int k = 0; k < 2; k++)
-                    Box("LampHead", Backdrop.transform, head, new Vector3(side * MAST_X + (k - 0.5f) * 1.05f, 8.7f, -20.8f),
-                        HEAD_SIZE);
+                if (s.position.y > 0.01f)
+                    continue;
+                float x = (s.file == "container_40" ? STACK_LONG : STACK_FALLBACK.x) * 0.5f, z = STACK_FALLBACK.z * 0.5f;
+                Quaternion turn = Quaternion.Euler(0f, GodotSpace.YawToUnityDeg(s.yaw * Mathf.Deg2Rad), 0f);
+                Vector3 at = GodotVec.ToUnity(s.position) + new Vector3(0f, 0.014f, 0f);
+                int k = v.Count;
+                for (int ring = 0; ring < 2; ring++)
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float past = ring * STACK_SHADOW, sx = i == 1 || i == 2 ? 1f : -1f, sz = i >= 2 ? 1f : -1f;
+                        v.Add(at + turn * new Vector3(sx * (x + past), 0f, sz * (z + past)));
+                        n.Add(Vector3.up);
+                        uv.Add(Vector2.zero);
+                        c.Add(ring == 0 ? dark : none);
+                    }
+                AddTri(t, v, k, k + 1, k + 2, Vector3.up);
+                AddTri(t, v, k, k + 2, k + 3, Vector3.up);
+                for (int i = 0; i < 4; i++)
+                {
+                    int i1 = (i + 1) % 4;
+                    AddTri(t, v, k + i, k + i1, k + 4 + i1, Vector3.up);
+                    AddTri(t, v, k + i, k + 4 + i1, k + 4 + i, Vector3.up);
+                }
             }
+            Part("StackShadows", Backdrop.transform, FlatMesh("StackShadows", v, n, uv, c, t), ShadowMaterial(), Vector3.zero, Vector3.one);
+        }
+
+        /// <summary>A shadow's mesh with its own colours.</summary>
+        Mesh FlatMesh(string name, List<Vector3> v, List<Vector3> n, List<Vector2> uv, List<Color> c, List<int> t)
+        {
+            var mesh = new Mesh { name = name };
+            mesh.SetVertices(v);
+            mesh.SetNormals(n);
+            mesh.SetUVs(0, uv);
+            mesh.SetColors(c);
+            mesh.SetTriangles(t, 0);
+            mesh.RecalculateBounds();
+            made.Add(mesh);
+            return mesh;
+        }
+
+        /// <summary>The one material of all soft shadows on the ground: the mesh's own colours, lit by nothing.</summary>
+        Material ShadowMaterial()
+        {
+            if (shadowMat == null)
+            {
+                shadowMat = MapMaterials.Standard(new MapMaterialDef { Key = "Shadows", ShadingMode = 0, Transparency = 1, VertexColorAsAlbedo = true },
+                    null, null);
+                made.Add(shadowMat);
+            }
+            return shadowMat;
+        }
+
+        Material shadowMat;
+
+        /// <summary>The yard's lamp (LAMP_POS): a thin post with an arm to the right, a warm head under it, the glow round the head and
+        /// its light on the wet ground, which runs from under it toward the camera.</summary>
+        void BuildLamp()
+        {
+            var lamp = new GameObject("Lamp");
+            lamp.transform.SetParent(Backdrop.transform, false);
+            var post = Std("LampPost", DARK, 0.6f, 0.2f);
+            Vector3 head = LAMP_POS + new Vector3(LAMP_ARM, LAMP_H - 0.1f, 0f);
+            Box("Post", lamp.transform, post, LAMP_POS + new Vector3(0f, LAMP_H * 0.5f, 0f), new Vector3(LAMP_POST, LAMP_H, LAMP_POST));
+            Box("Arm", lamp.transform, post, LAMP_POS + new Vector3(LAMP_ARM * 0.5f, LAMP_H, 0f), new Vector3(LAMP_ARM + LAMP_POST, LAMP_POST * 0.8f, LAMP_POST * 0.8f));
+            Box("LampHead", lamp.transform, Unshaded("LampHead", HEAD), head, HEAD_SIZE);
+            Texture2D glow = Tex("glow");
+            if (glow == null)
+                return;
+            Part("LampGlow", lamp.transform, Quad("LampGlowMesh", new Vector2(LAMP_GLOW, LAMP_GLOW), false),
+                Unshaded("LampGlow", LAMP_GLOW_COLOR, true, glow), GodotVec.ToUnity(head + new Vector3(0f, 0f, 0.2f)), Vector3.one);
+            // (toward the camera's own foot: a wet ground gives a lamp back in that line)
+            Vector3 foot = GodotVec.ToUnity(new Vector3(head.x, 0f, head.z)), eye = GodotVec.ToUnity(new Vector3(0f, 0f, CAM_DIST));
+            Vector3 way = (eye - foot).normalized;
+            GameObject streak = Part("LampStreak", lamp.transform, Quad("LampStreakMesh", LAMP_STREAK, true),
+                Unshaded("LampStreak", LAMP_STREAK_COLOR, true, glow), foot + way * (LAMP_STREAK.y * 0.46f) + new Vector3(0f, 0.018f, 0f), Vector3.one);
+            streak.transform.localRotation = Quaternion.LookRotation(way);
         }
 
         /// <summary>A prop GLB (MapKit.PropParts: Resources Art/props/<file> read into Godot space) as one Unity mesh in the
@@ -601,23 +762,10 @@ namespace WolfArena.App
             return (mesh, names.ToArray(), own.ToArray());
         }
 
-        /// <summary>"Our emblem painted on the long container behind" (YardEmblem, a Sprite3D: emblem.png EMBLEM_SIZE
-        /// square, unshaded, modulated EMBLEM_MODULATE, alpha-blended, two-sided).</summary>
-        void BuildEmblem()
-        {
-            var emblem = Resources.Load<Texture2D>(EMBLEM);
-            if (emblem == null)
-                return;
-            var d = new MapMaterialDef { Key = "YardEmblem", Albedo = EMBLEM_MODULATE, ShadingMode = 0, Transparency = 1, CullMode = 2 };
-            var m = MapMaterials.Standard(d, emblem, null);
-            made.Add(m);
-            Part("YardEmblem", Backdrop.transform, Quad("YardEmblemMesh", new Vector2(EMBLEM_SIZE, EMBLEM_SIZE), false), m,
-                GodotVec.ToUnity(EMBLEM_POS), Vector3.one);
-        }
-
         /// <summary>_build_skyline: "one big unshaded quad far behind the yard (one draw call), its texture painted with
-        /// transparency above the silhouettes, so the procedural sunset sky shows through. Its lower edge sits under the
-        /// floor." SKYLINE_W wide, as tall as the texture's shape makes it; false when the card is missing.</summary>
+        /// transparency above the silhouettes, so the procedural [...] sky shows through. Its lower edge sits under the
+        /// floor." SKYLINE_W wide, as tall as the texture's shape makes it (its clouds are painted too: they fade into the
+        /// sky at its upper edge); false when the card is missing.</summary>
         bool BuildSkyline()
         {
             var tex = Resources.Load<Texture2D>(SKYLINE);
@@ -684,12 +832,12 @@ namespace WolfArena.App
             ramp.SetKeys(
                 new[]
                 {
-                    new GradientColorKey(new Color(1f, 0.72f, 0.42f), 0f), new GradientColorKey(new Color(1f, 0.74f, 0.45f), 0.25f),
-                    new GradientColorKey(new Color(1f, 0.66f, 0.38f), 0.75f), new GradientColorKey(new Color(1f, 0.66f, 0.38f), 1f),
+                    new GradientColorKey(new Color(0.96f, 0.88f, 0.74f), 0f), new GradientColorKey(new Color(0.96f, 0.88f, 0.74f), 0.25f),
+                    new GradientColorKey(new Color(0.90f, 0.86f, 0.76f), 0.75f), new GradientColorKey(new Color(0.90f, 0.86f, 0.76f), 1f),
                 },
                 new[]
                 {
-                    new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.85f, 0.25f), new GradientAlphaKey(0.6f, 0.75f),
+                    new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.5f, 0.25f), new GradientAlphaKey(0.35f, 0.75f),
                     new GradientAlphaKey(0f, 1f),
                 });
             colour.color = ramp;
@@ -722,6 +870,8 @@ namespace WolfArena.App
                 Std("HeroStandIn", new Color(0.86f, 0.86f, 0.9f), 0.7f, 0f), Std("HeroVisor", new Color(0.1f, 0.1f, 0.12f), 0.4f, 0f));
             TurnHero(HeroYaw);
             Hero.Setup(bundle ?? "", false);
+            if (Hero is CharacterModel man)
+                man.PoseChoice = PoseIn(man.PoseChoice, man.Bundle);
             Hero.PlayLobby(true);
         }
 

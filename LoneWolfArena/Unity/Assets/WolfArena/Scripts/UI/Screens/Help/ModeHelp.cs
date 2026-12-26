@@ -7,6 +7,7 @@ using System.Globalization;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Save;
 
 namespace WolfArena.UI
 {
@@ -44,15 +45,15 @@ namespace WolfArena.UI
                 {
                     new HelpPage("duel", "ONE ON ONE", "You against another player on CARGO CAGE. Knock them out and the round is yours; whoever takes 5 rounds first wins the match."),
                     new HelpPage("pick", "ONE GUN FOR BOTH", "Every 2 rounds one of you picks the gun you both fight with, taking turns: the ROUNDS strip shows whose pick it is. A gun picked rests for the next 4 rounds."),
-                    new HelpPage("clock", "TWO STAGES, ONE ZONE", "A round runs 20 s, then 90 s more (2 minutes in SQUAD) while the safe zone closes in. Outside it you lose HP, faster the longer you stay; at time-out the higher HP wins."),
-                    new HelpPage("types", "SOLO, DUEL, DUO, SQUAD", "SOLO: a random player. DUEL: 1 VS 1 with the friend in your group. DUO and SQUAD: your group against real players. Pick one on the mode card's team icon."),
+                    new HelpPage("clock", "TWO STAGES, ONE FLOOD", "A round runs 20 s, then 90 s more (2 minutes in SQUAD) while the flood closes in. Stay on dry ground: in the water you lose HP, faster the longer you stay; at time-out the higher HP wins."),
+                    new HelpPage("types", "SOLO, DUEL, DUO, SQUAD", "SOLO: a random player. DUEL: 1 VS 1 with the friend in your team. DUO and SQUAD: your team against real players. Pick one on the mode card's team icon."),
                 }),
                 ["training"] = Array.AsReadOnly(new[]
                 {
                     new HelpPage("bot", "PRACTISE YOUR WAY", "Fight a bot at EASY, NORMAL or HARD, round by round as online; DUO and SQUAD put bot teammates beside you. TRAINING on the mode page: the dummy, nothing counted."),
                     new HelpPage("pick", "ONE GUN FOR BOTH", "Every 2 rounds one side picks the gun both fight with, taking turns: the ROUNDS strip shows whose pick it is. A gun picked rests for the next 4 rounds."),
-                    new HelpPage("clock", "TWO STAGES, ONE ZONE", "A round runs 20 s, then 90 s more (2 minutes in SQUAD) while the safe zone closes in. Outside it you lose HP, faster the longer you stay; at time-out the higher HP wins."),
-                    new HelpPage("kit", "YOUR KIT", "Every round: the gun picked, the WREN 9 sidearm and your fists. SWITCH beside RELOAD goes gun, sidearm, fists; a tap on a slot of the weapon panel draws that one."),
+                    new HelpPage("clock", "TWO STAGES, ONE FLOOD", "A round runs 20 s, then 90 s more (2 minutes in SQUAD) while the flood closes in. Stay on dry ground: in the water you lose HP, faster the longer you stay; at time-out the higher HP wins."),
+                    new HelpPage("kit", "YOUR KIT", "Every round: the gun picked, the WREN 9 sidearm and your fists. SWITCH beside RELOAD goes from gun to sidearm and back; a tap on a slot of the weapon panel draws that one."),
                 }),
             });
 
@@ -319,15 +320,9 @@ namespace WolfArena.UI
             }
         }
 
-        /// <summary>mode_help.gd _score_box: "A score plate: a box in the side's colour with the rounds won."</summary>
-        static void ScoreBox(ICanvas2D ci, Vector2 c, int n, Color col, double sz = 46.0)
-        {
-            Vector2 box = V(sz, sz * 0.8);
-            ci.DrawRect(new Rect(c - box * 0.5f, box), col);
-            HudDraw.Text(ci, NUMBERS[n], c, (int)(sz * 0.6), Color.white, 1, 2, "number");
-        }
+        static readonly string FIRST_TO = GStr.Format("FIRST TO %d", (long)GameState.ROUNDS_TO_WIN);
 
-        // mode_help.gd _pic_duel
+        // mode_help.gd _pic_duel, with the match's own score strip in place of his two boxes (Tools/ported_from/look.txt)
         static void PicDuel(ICanvas2D ci, Vector2 s)
         {
             double sx = s.x, sy = s.y;
@@ -335,18 +330,9 @@ namespace WolfArena.UI
             Fighter(ci, V(sx * 0.3, g), sy * 0.56, HudDraw.BLUE, 1);
             Fighter(ci, V(sx * 0.7, g), sy * 0.56, HudDraw.ORANGE, -1);
             HudDraw.Text(ci, "VS", V(sx * 0.5, g - sy * 0.3), (int)(sy * 0.14), UiKit.ACCENT, 1, 4, "heavy");
-            // The score bar: 3 : 4, first to 5.
-            double cy = sy * 0.14;
-            ScoreBox(ci, V(sx * 0.42, cy), 3, HudDraw.BLUE);
-            ScoreBox(ci, V(sx * 0.58, cy), 4, HudDraw.ORANGE);
-            HudDraw.Text(ci, "OBJECTIVE: 5", V(sx * 0.5, cy), 15, Color.white, 1, 2, "bold");
-            for (int i = 0; i < 5; i++)
-            {
-                bool onL = i < 3;
-                bool onR = i < 4;
-                ci.DrawCircle(V(sx * 0.42 - 44 - i * 16, cy), 5f, onL ? HudDraw.BLUE : new Color(1f, 1f, 1f, 0.2f), true, -1f, true);
-                ci.DrawCircle(V(sx * 0.58 + 44 + i * 16, cy), 5f, onR ? HudDraw.ORANGE : new Color(1f, 1f, 1f, 0.2f), true, -1f, true);
-            }
+            // The score strip: 3 rounds to 4, first to 5.
+            HudDraw.StripPicture(ci, new Rect(V(sx * 0.5 - 180.0, sy * 0.05), new Vector2(360f, 52f)), "1:05", 3, 4, GameState.ROUNDS_TO_WIN);
+            HudDraw.Text(ci, FIRST_TO, V(sx * 0.5, sy * 0.05 + 70.0), 16, UiKit.TEXT, 1, 2, "bold");
             HudDraw.Text(ci, "YOU", V(sx * 0.3, g + 0.0 - sy * 0.62), 16, UiColor.Lightened(HudDraw.BLUE, 0.3f), 1, 2, "heavy");
             HudDraw.Text(ci, "THEM", V(sx * 0.7, g - sy * 0.62), 16, UiColor.Lightened(HudDraw.ORANGE, 0.2f), 1, 2, "heavy");
         }
@@ -367,7 +353,7 @@ namespace WolfArena.UI
                 HudDraw.Text(ci, NUMBERS[i + 1], c, 15, Color.white, 1, 0, "number");
             }
             ci.DrawRect(new Rect(V(sx * 0.22 + 4 * 46.0 - 21, sy * 0.14 - 21), new Vector2(46f + 42f, 42f)), UiKit.ACCENT, false, 2.5f);
-            // Four gun cards: one picked (yellow), one resting with the clock and its rounds.
+            // Four gun cards: one picked (teal), one resting with the clock and its rounds.
             double cw = sx * 0.15;
             double ch = sy * 0.36;
             for (int i = 0; i < 4; i++)
@@ -531,14 +517,14 @@ namespace WolfArena.UI
             HudDraw.Text(ci, "OR", V(sx * 0.64, sy * 0.5), 20, UiKit.TEXT_DIM, 1, 2, "heavy");
         }
 
-        /// <summary>_pic_kit's slots: [icon, caption, rounds] in SWITCH's order.</summary>
+        /// <summary>_pic_kit's slots: [icon, caption, rounds] in the panel's order.</summary>
         static readonly string[,] SLOTS = { { "weapon_ar", "GUN", "30" }, { "weapon_sidearm", "WREN 9", "12" }, { "v_fist", "FISTS", "" } };
 
         // mode_help.gd _pic_kit
         static void PicKit(ICanvas2D ci, Vector2 s)
         {
             double sx = s.x, sy = s.y;
-            // The weapon panel's three slots in SWITCH's order, the one in hand lit.
+            // The weapon panel's three slots, the one in hand lit; the arrows are SWITCH's way: from the gun to the sidearm and back.
             double sw = sy * 0.34;
             double y = sy * 0.2;
             for (int i = 0; i < 3; i++)
@@ -550,7 +536,7 @@ namespace WolfArena.UI
                 HudDraw.Text(ci, SLOTS[i, 1], r.center + V(0, sw * 0.62), 15, Color.white, 1, 2, "bold");
                 if (SLOTS[i, 2].Length > 0)
                     HudDraw.Text(ci, SLOTS[i, 2], r.center + V(0, sw * 0.36), 14, HudDraw.YELLOW, 1, 2, "number");
-                if (i < 2)
+                if (i < 1)
                 {
                     Vector2 a = V(r.xMax + 6.0, r.center.y);
                     ci.DrawLine(a, a + new Vector2(26f, 0f), UiColor.WithAlpha(UiKit.ACCENT, 0.8f), 3f);
@@ -562,7 +548,7 @@ namespace WolfArena.UI
             }
             // Back to the gun, and the SWITCH button with its cycle.
             Vector2 l = V(sx * 0.1 + sw * 0.5, y + sw + 44);
-            Vector2 rr = V(sx * 0.1 + 2 * (sw + 40) + sw * 0.5, y + sw + 44);
+            Vector2 rr = V(sx * 0.1 + sw + 40 + sw * 0.5, y + sw + 44);
             poly4[0] = rr + new Vector2(0f, -6f);
             poly4[1] = rr + new Vector2(0f, 14f);
             poly4[2] = l + new Vector2(0f, 14f);

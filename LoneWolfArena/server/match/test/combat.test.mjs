@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { World } from '../src/core/world.js';
 import { Mover, stepMove, setStance, CROUCH, PRONE } from '../src/core/motion.js';
 import * as C from '../src/core/combat.js';
-import { WEAPON_IDS, WEAPONS, FIGHTER, GRENADE, PLAYER, SHIELD } from '../src/core/gen/weapons.js';
+import { WEAPON_IDS, WEAPONS, ARMOUR, FIGHTER, GRENADE, PLAYER, SHIELD } from '../src/core/gen/weapons.js';
 import { q, RECOIL_KEEP } from '../src/core/codec.js';
 import { meOf } from '../src/core/snapshot.js';
 import { MatchRoom } from '../src/core/room.js';
@@ -90,16 +90,16 @@ test('weapon state: the magazine, the fire interval, the reload and the reserve 
   w.onFire();
   assert.equal(w.ammo, 29);
   assert.ok(!w.canFire(), 'the interval holds the next shot');
-  // held FIRE for 10 s: never faster than the interval (Godot's own float steps make it every 7th tick)
+  // held FIRE for 10 s: never faster than the interval (Godot's own float steps make it every 10th tick)
   let shots = 1;
   for (let i = 0; i < 600; i++) {
     w.tick(DT);
     if (w.canFire()) { w.onFire(); shots++; }
     if (w.ammo === 0) { w.ammo = 30; }
   }
-  assert.ok(shots <= 101, `${shots} shots in 10 s`);
-  assert.ok(shots >= 85, `${shots} shots in 10 s`);
-  // an empty magazine: no shot, a reload of 2.5 s takes 30 from the reserve
+  assert.ok(shots <= 61, `${shots} shots in 10 s`);
+  assert.ok(shots >= 59, `${shots} shots in 10 s`);
+  // an empty magazine: no shot, a reload of 1.6 s takes 30 from the reserve
   const r = new C.WeaponState(id('ar'));
   r.ammo = 0;
   assert.ok(!r.canFire());
@@ -107,7 +107,7 @@ test('weapon state: the magazine, the fire interval, the reload and the reserve 
   assert.ok(!r.startReload(), 'one reload at a time');
   let done = -1;
   for (let i = 1; i <= 200 && done < 0; i++) if (r.tick(DT)) done = i;
-  assert.ok(done >= 150 && done <= 151, `reload took ${done} ticks`);
+  assert.ok(done >= 96 && done <= 97, `reload took ${done} ticks`);
   assert.equal(r.ammo, 30);
   assert.equal(r.reserve, 90);
   // the reserve runs out: no more reloads, no more shots
@@ -122,6 +122,29 @@ test('weapon state: the magazine, the fire interval, the reload and the reserve 
   assert.ok(!fists.startReload());
 });
 
+test('a reload with rounds left is over once the new magazine is in: 0.76 of it, for guns with one', () => {
+  // (the others are loaded shell by shell, with a clip or by the bolt: the same time always)
+  const SHORT = { ar: 1.216, smg: 1.216, groza: 1.216, ak: 1.368, bizon: 1.368, pistol: 1.0868, sniper: 2.052, sidearm: 0.874 };
+  for (const def of WEAPONS) {
+    if (def.id === 'fists') continue;
+    for (const left of [0, 1, def.mag - 1]) {
+      const w = new C.WeaponState(id(def.id));
+      w.ammo = left;
+      const takes = left > 0 ? SHORT[def.id] ?? def.reload : def.reload;
+      assert.equal(w.reloadTakes(), takes, `${def.id} with ${left}`);
+      assert.ok(w.startReload());
+      let done = -1;
+      for (let i = 1; i <= 300 && done < 0; i++) {
+        assert.ok(!w.canFire(), `${def.id} with ${left}: no shot before it is over`);
+        if (w.tick(DT)) done = i;
+      }
+      assert.ok(done >= takes * 60 - 1e-6 && done <= takes * 60 + 1.001, `${def.id} with ${left}: ${done} ticks`);
+      assert.equal(w.ammo, def.mag);
+      assert.equal(w.reserve, def.reserve - (def.mag - left));
+    }
+  }
+});
+
 test('YOUR STATE: a reload says 0 only once it is over (one with under 0.5 ms left ends on the next tick)', () => {
   const match = makeMatch();
   const a = addFighter(match, 0, 0, 0, 0, 'sidearm');
@@ -130,7 +153,7 @@ test('YOUR STATE: a reload says 0 only once it is over (one with under 0.5 ms le
   assert.equal(w.def.id, 'sidearm');
   w.ammo = 0;
   assert.ok(w.startReload());
-  // the sidearm's 1.8 s in steps of 1/60 s: the 108th leaves a rounding's worth, the 109th ends it
+  // the sidearm's 1.15 s in steps of 1/60 s: the 69th ends it
   let ticks = 0;
   while (w.reloading && ticks < 200) {
     const left = meOf(match, a, false).reload;
@@ -153,22 +176,42 @@ test('damage: falloff, zones, the pen through the armour, whole points', () => {
     const d = W(name);
     return C.hitPoints(C.damageAt(d, d.damage, dist) * C.zoneMult(d, zone, dist) * C.penMult(d, zone), zone);
   };
-  // AR: 54 a bullet, pen 0.08: the vest lets 54 % through, the helmet 58.6 %; limbs count as the body
-  assert.equal(shot('ar', C.ZONE.BODY, 10), 29);     // 29.16
-  assert.equal(shot('ar', C.ZONE.HEAD, 10), 82);     // x 2.6: 82.27
-  assert.equal(shot('ar', C.ZONE.LIMB, 10), 29);     // limb_mult 1.0
-  assert.equal(shot('ar', C.ZONE.BODY, 79), 23);     // half way down the falloff: 43.2 -> 23.33
-  assert.equal(shot('ar', C.ZONE.BODY, 200), 17);    // past the range: min_damage 32.4 -> 17.5
-  // the fists: 39 a punch, half through the vest (19.5 -> 20), x 1.5 on the head
+  // AR: 36 a bullet, pen 0.08: the vest lets 68 % through, the helmet 58.6 %; limbs count as the body
+  assert.equal(shot('ar', C.ZONE.BODY, 10), 24);     // 24.41
+  assert.equal(shot('ar', C.ZONE.HEAD, 10), 76);     // x 3.6: 75.96
+  assert.equal(shot('ar', C.ZONE.LIMB, 10), 24);     // limb_mult 1.0
+  assert.equal(shot('ar', C.ZONE.BODY, 79), 20);     // half way down the falloff: 28.8 -> 19.53
+  assert.equal(shot('ar', C.ZONE.BODY, 200), 15);    // past the range: min_damage 21.6 -> 14.64
+  // the fists: 31 a punch, 65 % through the vest (20.15 -> 20), x 1.9 on the head
   assert.equal(shot('fists', C.ZONE.BODY, 1), 20);
   assert.equal(shot('fists', C.ZONE.HEAD, 1), 32);
   // a shotgun pellet: 21.3 near, 6.39 at its range, the head bonus fading to 0.8 of it
-  assert.equal(shot('sg', C.ZONE.BODY, 3), 11);
-  assert.equal(shot('sg', C.ZONE.BODY, 20), 3);
+  assert.equal(shot('sg', C.ZONE.BODY, 3), 14);
+  assert.equal(shot('sg', C.ZONE.BODY, 20), 4);
   assert.equal(shot('sg', C.ZONE.HEAD, 14.3), 6);
   // the zone's and the fall's damage are not armoured and stay fractional
   assert.equal(C.hitPoints(5 / 60, C.ZONE.STORM), 5 / 60);
   assert.equal(C.hitPoints(12.5, C.ZONE.FALL), 12.5);
+});
+
+test('how far each kind of gun carries: hits on the vest, and the seconds they take, at 10, 11, 20 and 25 m', () => {
+  // [damage of one shot on the body, the shots a full fighter takes, the seconds from the first to the last]
+  const AT = [10, 11, 20, 25];
+  const WANT = {
+    lever: [[104, 2, 0.33], [96, 3, 2.03], [40, 5, 4.06], [40, 5, 4.06]],        // two barrels are enough up to 10 m
+    smg: [[16, 13, 0.79], [16, 13, 0.79], [11, 19, 1.19], [8, 25, 1.58]],        // 28 rounds: one magazine is enough at 25 m
+    ar: [[24, 9, 1.33], [24, 9, 1.33], [24, 9, 1.33], [24, 9, 1.33]],
+    sidearm: [[15, 14, 2.59], [15, 14, 2.59], [13, 16, 2.99], [12, 17, 3.18]],   // and so is the sidearm's
+  };
+  for (const [name, rows] of Object.entries(WANT)) {
+    const d = WEAPONS[id(name)];
+    AT.forEach((m, i) => {
+      const one = d.pellets * C.hitPoints(C.damageAt(d, d.damage, m) * C.penMult(d, C.ZONE.BODY), C.ZONE.BODY);
+      const shots = Math.ceil(FIGHTER.MAX_HP / one), reloads = Math.floor((shots - 1) / d.mag);
+      const takes = (shots - 1 - reloads) * d.interval + reloads * d.reload;
+      assert.deepEqual([one, shots, Math.round(takes * 100) / 100], rows[i], `${name} at ${m} m`);
+    });
+  }
 });
 
 test('hit shapes: head, body and legs where the pose has them, turned with the yaw', () => {
@@ -189,8 +232,9 @@ test('hit shapes: head, body and legs where the pose has them, turned with the y
   assert.equal(out.zone, C.ZONE.HEAD);
   // crouched and prone the head is lower: a standing head's height misses
   assert.ok(!C.rayFighter(1, 0, 0, 0, 0, 0.055, 1.607, -5, 0, 0, 1, 99, out));
-  assert.ok(C.rayFighter(1, 0, 0, 0, 0, 0.059, 1.185, -5, 0, 0, 1, 99, out));
+  assert.ok(C.rayFighter(1, 0, 0, 0, 0, 0.059, 1.035, -5, 0, 0, 1, 99, out));
   assert.equal(out.zone, C.ZONE.HEAD);
+  assert.ok(!C.rayFighter(1, 0, 0, 0, 0, 0.059, 1.185, -5, 0, 0, 1, 99, out), 'over a crouching man: his head is lower since numbers 4');
   assert.ok(C.rayFighter(2, 0, 0, 0, 0, 0.176, 0.385, -5, 0, 0, 1, 99, out));
   assert.equal(out.zone, C.ZONE.HEAD);
 });
@@ -203,41 +247,81 @@ test('a shot: the room traces the camera\'s ray and takes the damage itself', ()
   aimAt(match, a, point(b, 'chest'));
   assert.ok(C.tryFire(match, a, -1, false));
   assert.equal(match.hits.length, 1);
-  assert.deepEqual(match.hits[0], { by: 0, victim: 1, zone: C.ZONE.BODY, dmg: 29, flags: 0 });
-  assert.equal(b.hp, 171);
+  assert.deepEqual(match.hits[0], { by: 0, victim: 1, zone: C.ZONE.BODY, dmg: 24, flags: 0 });
+  assert.equal(b.hp, 176);
   assert.equal(match.shots[0].what, C.WHAT.FIGHTER);
   assert.equal(a.weapon().ammo, 29);
   assert.equal(a.stats.hits, 1);
-  assert.equal(a.stats.damage, 29);
+  assert.equal(a.stats.damage, 24);
   assert.ok(!C.tryFire(match, a, -1, false), 'no second shot within the interval');
-  ticks(match, 7, a);
+  ticks(match, 10, a);
   aimAt(match, a, point(b, 'chest'));
   assert.ok(C.tryFire(match, a, -1, false));
-  assert.equal(b.hp, 142);
-  // seven body hits (29 each) take the 200 HP; the last says OUT
+  assert.equal(b.hp, 152);
+  // nine body hits (24 each) take the 200 HP; the last says OUT
   for (let i = 0; i < 20 && b.alive; i++) {
-    ticks(match, 7, a);
+    ticks(match, 10, a);
     aimAt(match, a, point(b, 'chest'));
     C.tryFire(match, a, -1, false);
   }
   assert.ok(!b.alive);
-  assert.equal(match.hits.length, 7);
+  assert.equal(match.hits.length, 9);
   assert.equal(match.hits.at(-1).flags, C.HIT_FLAG.OUT);
   assert.equal(match.downs.length, 1);
   assert.equal(b.hp, 0);
   assert.equal(match.hits.reduce((s, h) => s + h.dmg, 0), 200, 'never more than the HP left');
 });
 
-test('a headshot: 82 through the helmet (AR at 10 m), counted as a headshot of its own', () => {
+test('a headshot: 76 through the helmet (AR at 10 m), counted as a headshot of its own', () => {
   const match = makeMatch();
   const a = addFighter(match, 0, 0, 0, 0);
   const b = addFighter(match, 1, 0, -10, Math.PI);
   a.ads = true;
   aimAt(match, a, point(b, 'head'));
   assert.ok(C.tryFire(match, a, -1, false));
-  assert.deepEqual(match.hits[0], { by: 0, victim: 1, zone: C.ZONE.HEAD, dmg: 82, flags: 0 });
+  assert.deepEqual(match.hits[0], { by: 0, victim: 1, zone: C.ZONE.HEAD, dmg: 76, flags: 0 });
   assert.equal(a.stats.headshots, 1);
   assert.equal(a.stats.headFree, 1);
+});
+
+test('each fighter\'s own vest and helmet: with none he takes the whole of every hit', () => {
+  const match = makeMatch();
+  const a = addFighter(match, 0, 0, 0, 0);
+  const b = addFighter(match, 1, 0, -10, Math.PI);
+  a.ads = true;
+  assert.deepEqual([b.vest, b.helmet], [ARMOUR.VEST_REDUCTION, ARMOUR.HELMET_REDUCTION], 'he comes with both');
+  const hit = (gun, zone, vest, helmet) => {
+    b.vest = vest; b.helmet = helmet; b.hp = 1000;
+    b.m.body.place(0, 0, gun === C.FISTS ? -1 : -10);
+    a.current = gun;
+    a.holdFire = false;
+    ticks(match, 60, a);
+    const key = zone === C.ZONE.HEAD ? 'head' : 'chest';
+    if (gun === C.FISTS) { a.m.yaw = 0; a.pitch = Math.atan2(point(b, key).y - (a.m.body.y + C.POSES[0].eye), 1); } else aimAt(match, a, point(b, key));
+    assert.ok(C.tryFire(match, a, -1, false));
+    const got = match.hits.at(-1);
+    assert.equal(got.zone, zone);
+    assert.equal(1000 - b.hp, got.dmg);
+    return got.dmg;
+  };
+  const vest = ARMOUR.VEST_REDUCTION, helmet = ARMOUR.HELMET_REDUCTION, { BODY, HEAD } = C.ZONE;
+  // AR at 10 m: 36 a bullet, x 3.6 on the head (129.6)
+  assert.deepEqual([hit(C.GUN, BODY, 0, 0), hit(C.GUN, HEAD, 0, 0)], [36, 130]);
+  assert.deepEqual([hit(C.GUN, BODY, vest, 0), hit(C.GUN, HEAD, 0, helmet)], [24, 76], 'each guards its own part');
+  assert.deepEqual([hit(C.GUN, BODY, 0, helmet), hit(C.GUN, HEAD, vest, 0)], [36, 130]);
+  // the fists: 31 a punch, x 1.9 on the head (58.9)
+  assert.deepEqual([hit(C.FISTS, BODY, 0, 0), hit(C.FISTS, HEAD, 0, 0)], [31, 59]);
+  // a frag 1 m from the chest: 116, a quarter of it kept off by the vest
+  const c = point(b, 'chest'), g = new C.Frag();
+  g.thrower = a.slot; g.x = c.x + 1; g.y = c.y - 0.25; g.z = c.z;
+  for (const [own, whole] of [[0, 116], [vest, 87]]) {
+    b.vest = own; b.hp = 1000;
+    C.explodeFrag(match, g);
+    assert.equal(1000 - b.hp, whole);
+  }
+  // the water and a fall ask for no armour
+  b.vest = b.helmet = 0; b.hp = 1000;
+  assert.equal(C.takeDamage(match, b, 12.5, C.ZONE.FALL, null, C.CAUSE.FALL), 12.5);
 });
 
 test('no hit through a wall: the shot stops at the box between', () => {
@@ -305,6 +389,53 @@ test('the camera sees over a low wall, the gun does not: the cover check from th
   assert.equal(match.shots[0].what, C.WHAT.MAP);
 });
 
+/** Moves o along x at depth z until the gun's own line to the point under a's crosshair touches it and the crosshair's does not. */
+function besideTheSight(match, a, o, z) {
+  const sight = { what: 0, t: 0, box: -1, wall: -1, victim: -1, zone: -1 }, gun = { ...sight };
+  const rig = C.aimRig(match.world, a, C.newRig()), m = C.muzzle(a, { x: 0, y: 0, z: 0 });
+  for (let x = -1.2; x <= 1.2; x += 0.01) {
+    o.m.body.place(x, o.m.body.y, z);
+    C.traceShot(match, a, rig.ox, rig.oy, rig.oz, rig.dx, rig.dy, rig.dz, 50, -1, sight);
+    if (sight.victim === o.slot) continue;
+    const tx = rig.ox + rig.dx * sight.t - m.x, ty = rig.oy + rig.dy * sight.t - m.y, tz = rig.oz + rig.dz * sight.t - m.z;
+    const l = Math.hypot(tx, ty, tz);
+    C.traceShot(match, a, m.x, m.y, m.z, tx / l, ty / l, tz / l, l - 0.12, -1, gun);
+    if (gun.victim === o.slot) return sight;
+  }
+  return null;
+}
+
+test('a bullet hits who is under the crosshair: a man beside it is not hit for standing in the gun\'s own line', () => {
+  const match = makeMatch([box(0, 2, -12, 8, 2, 0.1)]);          // a wall behind him
+  const a = addFighter(match, 0, 0, 0, 0, 'sniper');             // (with its sight up it has no spread)
+  const b = addFighter(match, 1, 0, -4, Math.PI);
+  a.ads = true;
+  aimAt(match, a, { x: 0, y: 1.2, z: -11.9 });
+  const seen = besideTheSight(match, a, b, -4);
+  assert.ok(seen, 'he stands in the gun\'s line, beside the crosshair');
+  assert.equal(seen.what, C.WHAT.MAP);
+  assert.ok(C.tryFire(match, a, -1, false));
+  assert.equal(match.hits.length, 0);
+  assert.equal(b.hp, 200);
+  assert.equal(match.shots[0].what, C.WHAT.MAP);
+});
+
+test('two men in line: the one under the crosshair is hit, not the one the gun\'s own line touches first', () => {
+  const match = makeMatch();
+  const a = addFighter(match, 0, 0, 0, 0, 'sniper');
+  const b = addFighter(match, 1, 0, -4, Math.PI);
+  const c = addFighter(match, 1, 0, -12, Math.PI);
+  b.m.body.place(6, b.m.body.y, -4);                             // (out of the way while the crosshair goes onto c)
+  a.ads = true;
+  aimAt(match, a, point(c, 'chest'));
+  const seen = besideTheSight(match, a, b, -4);
+  assert.ok(seen, 'he stands in the gun\'s line, beside the crosshair');
+  assert.equal(seen.victim, c.slot);
+  assert.ok(C.tryFire(match, a, -1, false));
+  assert.deepEqual(match.hits.map((h) => h.victim), [c.slot]);
+  assert.equal(b.hp, 200);
+});
+
 test('lag compensation: the shot meets the target where the shooter saw it', () => {
   const match = makeMatch();
   const a = addFighter(match, 0, 0, 0, 0);
@@ -321,11 +452,11 @@ test('lag compensation: the shot meets the target where the shooter saw it', () 
   aimAt(match, a, then);
   assert.ok(C.tryFire(match, a, 104, false));
   assert.equal(match.hits.length, 1, 'hit where it was seen');
-  ticks(match, 7, a);
+  ticks(match, 10, a);
   aimAt(match, a, then);
   assert.ok(C.tryFire(match, a, -1, false));
   assert.equal(match.hits.length, 1, 'now it is 0.8 m on: a miss');
-  ticks(match, 7, a);
+  ticks(match, 10, a);
   then.x = 0.45;                         // between two kept ticks
   aimAt(match, a, then);
   assert.ok(C.tryFire(match, a, 104.5, false));
@@ -481,8 +612,27 @@ test('friendly fire is off; a fighter\'s own frag still hurts it', () => {
   const mate = addFighter(match, 0, 2, 0, 0);
   assert.equal(C.takeDamage(match, mate, 50, C.ZONE.BODY, a, C.CAUSE.GUN), 0);
   assert.equal(mate.hp, 200);
-  assert.equal(C.takeDamage(match, a, 50, C.ZONE.BODY, a, C.CAUSE.FRAG), 25);
-  assert.equal(a.hp, 175);
+  assert.equal(C.takeDamage(match, a, 50, C.ZONE.BODY, a, C.CAUSE.FRAG), 33);
+  assert.equal(a.hp, 167);
+});
+
+test('a gun shoots when its change is over, by its kind: a pistol after 0.3 s, a rifle 0.45, the longest 0.6', () => {
+  const TAKES = { PISTOL: 0.3, SMG: 0.38, SG: 0.45, AR: 0.45, DMR: 0.5, SNIPER: 0.6 };
+  for (const def of WEAPONS) {
+    if (def.id === 'fists') continue;
+    assert.equal(def.equip, TAKES[def.class], `${def.id} (${def.class})`);
+    const match = makeMatch();
+    const a = addFighter(match, 0, 0, 0, 0, def.id === 'sidearm' ? 'ar' : def.id);
+    assert.ok(C.switchWeapon(a, C.FISTS));
+    ticks(match, 60, a);
+    assert.ok(C.switchWeapon(a, def.id === 'sidearm' ? C.SIDE : C.GUN));
+    let n = 0;
+    while (!C.tryFire(match, a, -1, false)) {
+      ticks(match, 1, a);
+      assert.ok(++n < 60, def.id);
+    }
+    assert.ok(n >= def.equip * 60 - 1e-6 && n <= def.equip * 60 + 1.001, `${def.id}: ${n} ticks`);
+  }
 });
 
 test('the fists reach 2 m from the eye along the aim, and no farther', () => {
@@ -522,15 +672,15 @@ test('the frag: thrown along the aim, it flies, lands and goes off with grenade.
   assert.ok(n >= 179 && n <= 181, `${n} ticks`);
   assert.ok(g.y > -0.01 && g.y < 0.3, `rests on the floor at ${g.y}`);
   assert.ok(g.z < -8, `went ${-g.z} m`);
-  // grenade.gd blast_at: 130 at the centre .. 60 from 5 m to RADIUS 6 m, x 1.5 (the vest stops only
-  // a quarter of a blast, weapons.gd blast_mult), then half through the vest as a body hit
-  assert.equal(C.BLAST_MULT, 1.5);
-  assert.equal(C.blastAt(0), 195);
-  assert.equal(C.blastAt(5), 90);
-  assert.equal(C.blastAt(GRENADE.RADIUS), 90);
+  // grenade.gd blast_at: 130 at the centre .. 60 from 5 m to RADIUS 6 m, x BLAST_MULT (the vest stops only
+  // a quarter of a blast, weapons.gd blast_mult), then through the vest as a body hit
+  assert.equal(C.BLAST_MULT, 0.75 / (1 - 0.35));
+  assert.equal(C.blastAt(0), 130 * C.BLAST_MULT);
+  assert.equal(C.blastAt(5), 60 * C.BLAST_MULT);
+  assert.equal(C.blastAt(GRENADE.RADIUS), 60 * C.BLAST_MULT);
   assert.equal(C.blastAt(GRENADE.RADIUS + 0.01), 0);
   assert.equal(C.hitPoints(C.blastAt(0), C.ZONE.BODY), 98, '97.5 through the vest at the centre, in whole points');
-  // 1 m from a chest: 116 x 1.5 = 174, half through the vest: 87
+  // 1 m from a chest: 116, three quarters through the vest: 87
   const b = addFighter(match, 1, 10, 0, 0);
   const c = point(b, 'chest');
   g.x = c.x + 1; g.y = c.y - 0.25; g.z = c.z;
@@ -538,7 +688,7 @@ test('the frag: thrown along the aim, it flies, lands and goes off with grenade.
   assert.equal(b.hp, 200 - 87);
   assert.deepEqual(match.hits.at(-1), { by: 0, victim: 1, zone: C.ZONE.BODY, dmg: 87, flags: 0 });
   assert.deepEqual(match.blasts.at(-1), { x: g.x, y: g.y + 0.25, z: g.z, r: GRENADE.RADIUS, dmg: C.WALL_BLAST });
-  // 5.5 m: 60 x 1.5 = 90 (no fade-out to the edge any more), half through the vest: 45; past 6 m nothing
+  // 5.5 m: 60 (no fade-out to the edge any more), three quarters through the vest: 45; past 6 m nothing
   g.x = c.x + 5.5;
   C.explodeFrag(match, g);
   assert.equal(b.hp, 113 - 45);
@@ -595,15 +745,27 @@ test('the med kit: a second\'s wind-up, then 25 HP a second up to 75; a hit stop
   // 25 a second on every tick from the wind-up's end to HEAL_TIME, as fighter.gd's own float steps
   // count them: a hair over 75
   assert.ok(a.hp >= 175 && a.hp < 176, `${a.hp}`);
-  // stopped by a hit (not by the zone)
-  assert.ok(C.useMedkit(a));
-  for (let i = 0; i < 70; i++) C.updateHeal(a, DT);
-  C.takeDamage(match, a, 1, C.ZONE.STORM, null, C.CAUSE.ZONE);
+  // stopped by a hit, and by the flood outside the zone
+  for (const [amount, zone, cause] of [[10, C.ZONE.BODY, C.CAUSE.FALL], [0.1, C.ZONE.STORM, C.CAUSE.ZONE]]) {
+    a.medkits = 1;
+    assert.ok(C.useMedkit(a));
+    for (let i = 0; i < 70; i++) C.updateHeal(a, DT);
+    a.inFlood = zone === C.ZONE.STORM;
+    C.takeDamage(match, a, amount, zone, null, cause);
+    a.inFlood = false;
+    assert.ok(!a.healing, `stopped by ${amount} HP of cause ${cause}`);
+    assert.equal(a.medkits, 0, 'the wind-up was over: that kit is used');
+    assert.ok(!C.useMedkit(a), 'none left');
+  }
+  // none is begun in the flood; on dry ground again it is, and other water (the big map's) leaves it on
+  a.medkits = 1;
+  a.inFlood = true;
+  assert.ok(!C.useMedkit(a) && !a.healing, 'not in the flood');
+  a.inFlood = false;
+  assert.ok(C.useMedkit(a) && a.healing);
+  C.takeDamage(match, a, 0.1, C.ZONE.STORM, null, C.CAUSE.ZONE);
   assert.ok(a.healing);
-  C.takeDamage(match, a, 10, C.ZONE.BODY, null, C.CAUSE.FALL);
-  assert.ok(!a.healing);
-  assert.equal(a.medkits, 0, 'the wind-up was over: that kit is used');
-  assert.ok(!C.useMedkit(a), 'none left');
+  C.cancelHeal(a);
   // a second press stops it too
   a.hp = 50;
   a.medkits = 1;
@@ -614,14 +776,14 @@ test('the med kit: a second\'s wind-up, then 25 HP a second up to 75; a hit stop
 
 test('recoil: the room keeps 80 % of the kick, then lets it settle', () => {
   const match = makeMatch();
-  const a = addFighter(match, 0, 0, 0, 0);
+  const a = addFighter(match, 0, 0, 0, 0, 'groza');
   const b = addFighter(match, 1, 0, -10, Math.PI);
   aimAt(match, a, point(b, 'chest'));
   assert.ok(C.tryFire(match, a, -1, false));
-  // AR 0.55 degrees x (1 + 0.03 x 1) at the hip, 1 - RECOIL_KEEP (the online phone's 0.2) of it
+  // GROZA 0.6 degrees at the hip, 1 - RECOIL_KEEP (the online phone's 0.2) of it
   assert.equal(RECOIL_KEEP, 0.2);
-  assert.ok(Math.abs(a.recoilPitch - 0.55 * 1.03 * (1 - RECOIL_KEEP)) < 1e-12);
-  assert.ok(Math.abs(a.recoilYaw) <= 0.1);
+  assert.ok(Math.abs(a.recoilPitch - 0.6 * (1 - RECOIL_KEEP)) < 1e-12);
+  assert.ok(Math.abs(a.recoilYaw) < 1e-12);
   ticks(match, 60, a);
   assert.ok(a.recoilPitch < 0.002, `${a.recoilPitch}`);
 });
@@ -754,7 +916,7 @@ test('team play: a fighter at 0 is knocked, and the next hits finish it', () => 
   assert.ok(!C.tryFire(match, b, -1, false), 'no gun while knocked');
   let left = b.knockHp;
   for (let i = 0; i < 20 && b.alive; i++) {
-    ticks(match, 7, a);
+    ticks(match, 10, a);
     aimAt(match, a, point(b, 'chest'));
     left = b.knockHp;
     C.tryFire(match, a, -1, false);
@@ -766,12 +928,15 @@ test('team play: a fighter at 0 is knocked, and the next hits finish it', () => 
   assert.ok(match.downs[1].knocked);
 });
 
-test('a stance change holds fire for its time; a knocked or healing fighter cannot fire', () => {
+test('a crouch fires at once, lying down holds fire for its time; a knocked or healing fighter cannot fire', () => {
   const match = makeMatch();
   const a = addFighter(match, 0, 0, 0, 0);
   assert.ok(setStance(match.mover, a.m, C.N, CROUCH));
+  assert.ok(C.tryFire(match, a, -1, false));
+  ticks(match, 12, a);
+  assert.ok(setStance(match.mover, a.m, C.N, PRONE));
   assert.ok(!C.tryFire(match, a, -1, false));
-  ticks(match, Math.ceil(FIGHTER.STANCE_TIME[CROUCH] * 60) + 1, a);
+  ticks(match, Math.ceil(FIGHTER.STANCE_TIME[PRONE] * 60) + 1, a);
   assert.ok(C.tryFire(match, a, -1, false));
   ticks(match, 10, a);
   a.hp = 100;
@@ -780,6 +945,34 @@ test('a stance change holds fire for its time; a knocked or healing fighter cann
   C.cancelHeal(a);
   a.holdFire = true;
   assert.ok(!C.tryFire(match, a, -1, false), 'held (PREP)');
+});
+
+test('FIRE held through a crouch and up again loses no shot, and each leaves from the height the camera has on its way', () => {
+  const match = makeMatch();
+  const a = addFighter(match, 0, 0, 0, 0);
+  const shots = [];
+  match.onShot = (f, weapon, x, y, z, what, line, rig) => shots.push({ tick, eye: rig.ey - f.m.body.y, camera: rig.cy - f.m.body.y });
+  let tick = 0, eye = FIGHTER.EYE_HEIGHT;
+  const heights = [];
+  for (; tick < 90; tick++) {
+    if (tick === 25) assert.ok(setStance(match.mover, a.m, C.N, CROUCH));
+    if (tick === 58) assert.ok(setStance(match.mover, a.m, C.N, 0));
+    match.time += DT;
+    C.beginStep(a, DT);
+    eye += ((tick >= 25 && tick < 58 ? FIGHTER.CROUCH_EYE : FIGHTER.EYE_HEIGHT) - eye) * (1 - Math.exp(-FIGHTER.EYE_RATE / 60));
+    assert.ok(Math.abs(a.m.eye - eye) < 1e-12);
+    heights.push(a.m.eye);
+    a.recoilPitch = a.recoilYaw = 0;
+    C.tryFire(match, a, -1, false);
+    a.weapon().tick(DT);
+  }
+  // the AR's interval is every tenth tick: through both changes too
+  assert.deepEqual(shots.map((s) => s.tick), [0, 10, 20, 30, 40, 50, 60, 70, 80]);
+  for (const s of shots) assert.ok(Math.abs(s.eye - heights[s.tick]) < 1e-12, `the shot of tick ${s.tick} leaves at ${s.eye}`);
+  // 1.6 m to 1.12 m: under 1.46 m in the first tick, within 4 cm after seven
+  assert.ok(heights[25] < 1.46 && heights[25] > 1.44, `${heights[25]}`);
+  assert.ok(heights[31] < FIGHTER.CROUCH_EYE + 0.04, `${heights[31]}`);
+  assert.ok(Math.abs(heights[57] - FIGHTER.CROUCH_EYE) < 1e-4);
 });
 
 test('the room\'s random numbers: seeded, repeatable, the spread inside its cone', () => {

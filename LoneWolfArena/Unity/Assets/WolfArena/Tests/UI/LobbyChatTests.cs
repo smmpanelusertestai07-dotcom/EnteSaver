@@ -134,7 +134,8 @@ namespace WolfArena.UI.Tests
 
         UiButton Strip => (UiButton)view.ChatStrip;
 
-        string Ticker() => view.ChatTicker.text;
+        /// <summary>The strip's words: "the coloured word | the line" (the line alone without one).</summary>
+        string Ticker() => (UiLayout.IsVisible(view.ChatTag) ? view.ChatTag.text + " | " : "") + view.ChatTicker.text;
 
         /// <summary>The badge's number as the strip draws it ("" none).</summary>
         string Badge()
@@ -145,7 +146,7 @@ namespace WolfArena.UI.Tests
             string n = "";
             foreach (CanvasCall c in ci.Calls)
             {
-                if (c.Op == "draw_circle" && (Color)c["color"] == UiKit.BAD)
+                if (c.Op == "draw_circle" && (Color)c["color"] == UiKit.DANGER_FILL)
                     dot = true;
                 if (c.Op == "draw_string")
                     n = (string)c["text"];
@@ -175,16 +176,23 @@ namespace WolfArena.UI.Tests
             Assert.That(strip.style.height.value.value, Is.EqualTo(UiKit.TOUCH_MIN));
             Label ticker = view.ChatTicker;
             Assert.That(ticker.name, Is.EqualTo("ChatTicker"));
-            Assert.That(ticker.parent, Is.SameAs(strip));
-            Assert.That(ticker.style.left.value.value, Is.EqualTo(62f));
-            Assert.That(ticker.style.width.value.value, Is.EqualTo(LobbyChatRules.CHAT_W - 66f));
+            VisualElement line = view.Q("ChatLine");
+            Assert.That(line.parent, Is.SameAs(strip));
+            Assert.That(line.Contains(ticker), Is.True);
+            Assert.That(line.style.left.value.value, Is.EqualTo(62f));
+            Assert.That(line.style.width.value.value, Is.EqualTo(LobbyChatRules.CHAT_W - 66f));
+            Assert.That(line.style.overflow.value, Is.EqualTo(Overflow.Hidden), "a line that comes in is seen inside it alone");
             Assert.That(ticker.style.height.value.value, Is.EqualTo(UiKit.TOUCH_MIN));
+            Assert.That(ticker.parent.IndexOf(view.ChatTag), Is.LessThan(ticker.parent.IndexOf(ticker)), "the coloured word before it");
+            Assert.That(line.pickingMode, Is.EqualTo(PickingMode.Ignore));
+            Assert.That(ticker.parent.pickingMode, Is.EqualTo(PickingMode.Ignore));
+            Assert.That(view.ChatTag.pickingMode, Is.EqualTo(PickingMode.Ignore));
             Assert.That(ticker.style.fontSize.value.value, Is.EqualTo(17f));
             Assert.That(ticker.style.textOverflow.value, Is.EqualTo(TextOverflow.Ellipsis), "UI.ellipsis");
             Assert.That(ticker.style.unityTextAlign.value, Is.EqualTo(TextAnchor.MiddleLeft), "centred down the strip");
             Assert.That(ticker.pickingMode, Is.EqualTo(PickingMode.Ignore), "a tap is the strip's");
-            Assert.That(Ticker(), Is.EqualTo("[FRIENDS] TAP TO CHAT WITH A FRIEND"));
-            // ADD: 70 x 70 from the right edge's middle
+            Assert.That(Ticker(), Is.EqualTo("BRING A FRIEND"));
+            // ADD: the upper half of the dock at the right edge, whose plate is as high as what stands on it
             UiButton add = view.AddButton;
             Assert.That(add, Is.Not.Null);
             Assert.That(add.name, Is.EqualTo("AddFriendButton"));
@@ -192,15 +200,27 @@ namespace WolfArena.UI.Tests
             Assert.That(view.CanvasOf(add), Is.Not.Null);
             Assert.That(add.style.left.value, Is.EqualTo(Length.Percent(100f)));
             Assert.That(add.style.top.value, Is.EqualTo(Length.Percent(50f)));
-            Assert.That(add.style.marginLeft.value.value, Is.EqualTo(-84f));
-            Assert.That(add.style.marginTop.value.value, Is.EqualTo(-10f));
-            Assert.That(add.style.width.value.value, Is.EqualTo(70f));
-            Assert.That(add.style.height.value.value, Is.EqualTo(70f));
+            Assert.That(add.style.marginLeft.value.value, Is.EqualTo(-80f));
+            Assert.That(add.style.marginTop.value.value, Is.EqualTo(-60f));
+            Assert.That(add.style.width.value.value, Is.EqualTo(80f));
+            Assert.That(add.style.height.value.value, Is.EqualTo(90f));
+            VisualElement dock = view.MainUi.Q("FriendDock");
+            Assert.That(dock.style.marginTop.value.value, Is.EqualTo(-60f));
+            Assert.That(dock.style.height.value.value, Is.EqualTo(180f), "ADD, and the social screens' arrow under it");
+            Assert.That(UiLayout.IsVisible(view.MainUi.Q("FriendDockLine")), Is.True, "a line between the two");
+            Assert.That(view.MainUi.IndexOf(dock) < view.MainUi.IndexOf(add), Is.True);
             Assert.That(UiLayout.IsVisible(add), Is.True, "alone ADD shows");
             // _build_ui's order: the bottom bar, the strip, ADD, then the hero's plate over them
             VisualElement ui = view.MainUi;
             int bar = ui.IndexOf(view.Q("BottomBar")), s = ui.IndexOf(strip), a = ui.IndexOf(add), plate = ui.IndexOf(view.HeroPlate);
             Assert.That(bar < s && s < a && a < plate, Is.True, "BottomBar " + bar + ", ChatStrip " + s + ", ADD " + a + ", HeroPlate " + plate);
+            // without the social screens ADD stands on the dock alone
+            SocialOnLobby.Leave(social);
+            social = null;
+            view.Process(FRAME);
+            Assert.That(dock.style.marginTop.value.value, Is.EqualTo(-60f));
+            Assert.That(dock.style.height.value.value, Is.EqualTo(90f));
+            Assert.That(UiLayout.IsVisible(view.MainUi.Q("FriendDockLine")), Is.False);
         }
 
         [Test]
@@ -220,7 +240,7 @@ namespace WolfArena.UI.Tests
                     dots++;
             Assert.That(dots, Is.EqualTo(3), "three dots");
             Assert.That(Badge(), Is.EqualTo(""), "nothing unread: no badge");
-            var ai = new RecordingCanvas { Size = new Vector2(70f, 70f) };
+            var ai = new RecordingCanvas { Size = new Vector2(80f, 90f) };
             view.PaintAddButton(ai);
             CanvasCall outline = ai.Calls.Find(c => c.Op == "draw_string_outline");
             CanvasCall caption = ai.Calls.Find(c => c.Op == "draw_string");
@@ -229,7 +249,7 @@ namespace WolfArena.UI.Tests
             Assert.That((string)caption["text"], Is.EqualTo("ADD"));
             Assert.That((string)caption["font"], Is.EqualTo("heavy"));
             Assert.That((int)caption["font_size"], Is.EqualTo(18));
-            Assert.That((Vector2)caption["pos"], Is.EqualTo(new Vector2(0f, 60f)));
+            Assert.That((Vector2)caption["pos"], Is.EqualTo(new Vector2(0f, 74f)));
             Assert.That((Color)caption["modulate"], Is.EqualTo(UiKit.TEXT), "white until held");
             Assert.That((int)outline["size"], Is.EqualTo(4));
         }
@@ -243,20 +263,20 @@ namespace WolfArena.UI.Tests
             string ann = Id("ann"), bob = Id("bob");
             kit.Game.AddFriend(ann, "ANN");
             kit.Game.AddFriend(bob, "BOB");
-            Assert.That(Ticker(), Is.EqualTo("[FRIENDS] TAP TO CHAT WITH A FRIEND"), "not refreshed yet");
+            Assert.That(Ticker(), Is.EqualTo("BRING A FRIEND"), "not refreshed yet");
             kit.Link.Chats[ann] = new List<object> { Msg(100, false, "see you at nine") };
             kit.Link.Chats[bob] = new List<object> { Msg(150, false, "hello"), Msg(200, true, "on my way") };
             for (int i = 0; i < 24; i++)
                 view.Process(FRAME);            // 0.4 s: not yet
-            Assert.That(Ticker(), Is.EqualTo("[FRIENDS] TAP TO CHAT WITH A FRIEND"));
+            Assert.That(Ticker(), Is.EqualTo("BRING A FRIEND"));
             for (int i = 0; i < 12; i++)
                 view.Process(FRAME);            // past 0.5 s
-            Assert.That(Ticker(), Is.EqualTo("[FRIEND] NEO WOLF 7: on my way"), "the newest message: this player's own, by his name");
+            Assert.That(Ticker(), Is.EqualTo("BOB | YOU: on my way"), "the newest message: this player's own, to BOB");
             Assert.That(Badge(), Is.EqualTo(""));
             // unread first
             kit.Link.UnreadBy[ann] = 2;
             view.RefreshChatStrip();
-            Assert.That(Ticker(), Is.EqualTo("[FRIEND] ANN: see you at nine"));
+            Assert.That(Ticker(), Is.EqualTo("ANN | see you at nine"));
             Assert.That(Badge(), Is.EqualTo("2"), "NetChat.unread_total()");
             kit.Link.UnreadBy[bob] = 40;
             view.RefreshChatStrip();
@@ -266,15 +286,15 @@ namespace WolfArena.UI.Tests
             kit.Link.UnreadBy.Clear();
             kit.Link.Chats[ann].Add(Msg(300, false, longText));
             view.RefreshChatStrip();
-            Assert.That(Ticker(), Is.EqualTo("[FRIEND] ANN: " + NetChat.FirstWords(longText, 40)));
+            Assert.That(Ticker(), Is.EqualTo("ANN | " + NetChat.FirstWords(longText, 40)));
             // offline: what the phone keeps, the same
             kit.Link.Status = "offline";
             view.RefreshChatStrip();
-            Assert.That(Ticker(), Is.EqualTo("[FRIEND] ANN: " + NetChat.FirstWords(longText, 40)));
+            Assert.That(Ticker(), Is.EqualTo("ANN | " + NetChat.FirstWords(longText, 40)));
             // a friend with no messages yet: how to start
             kit.Link.Chats.Clear();
             view.RefreshChatStrip();
-            Assert.That(Ticker(), Is.EqualTo("[FRIENDS] TAP TO CHAT WITH A FRIEND"));
+            Assert.That(Ticker(), Is.EqualTo("FRIENDS | TAP TO CHAT WITH A FRIEND"));
         }
 
         [Test]
@@ -283,24 +303,52 @@ namespace WolfArena.UI.Tests
             Make();
             string ann = Id("ann");
             Group((Me, "NEO WOLF 7"), (ann, "ANN"));
-            Assert.That(Ticker(), Is.EqualTo("[TEAM] TAP TO CHAT WITH YOUR TEAM"), "show_group_members refreshes it");
+            Assert.That(Ticker(), Is.EqualTo("TEAM | TAP TO CHAT WITH YOUR TEAM"), "show_group_members refreshes it");
             kit.Link.GroupChats["g1"] = new List<object> { GroupMsg(300, false, "ANN", "go go go") };
             kit.Link.GroupUnreadBy["g1"] = 1;
             kit.Game.AddFriend(Id("fay"), "FAY");
             kit.Link.UnreadBy[Id("fay")] = 2;
             view.RefreshChatStrip();
-            Assert.That(Ticker(), Is.EqualTo("[TEAM] ANN: go go go"));
+            Assert.That(Ticker(), Is.EqualTo("TEAM | ANN: go go go"));
+            Assert.That(view.ChatTag.style.color.value, Is.EqualTo(UiKit.ACCENT_LINE), "teal");
             Assert.That(Badge(), Is.EqualTo("3"), "a friend's unread and the team's");
             kit.Link.Room = true;
             kit.Link.GroupChats.Clear();
             view.RefreshChatStrip();
-            Assert.That(Ticker(), Is.EqualTo("[ROOM] TAP TO CHAT WITH YOUR ROOM"), "a custom room's chat");
+            Assert.That(Ticker(), Is.EqualTo("ROOM | TAP TO CHAT WITH YOUR ROOM"), "a custom room's chat");
+            Assert.That(view.ChatTag.style.color.value, Is.EqualTo(UiKit.GOLD), "marigold");
             // out of the group: the friends again
             kit.Link.Room = false;
             Group();
             view.RefreshChatStrip();
-            Assert.That(Ticker(), Is.EqualTo("[FRIENDS] TAP TO CHAT WITH A FRIEND"));
+            Assert.That(Ticker(), Is.EqualTo("FRIENDS | TAP TO CHAT WITH A FRIEND"));
             Assert.That(Badge(), Is.EqualTo("2"), "the team's unread goes with it");
+        }
+
+        /// <summary>[Unity only] A player muted here (NetVoice.SetMuted): the ticker shows the newest line of the others, and
+        /// the badge does not count theirs.</summary>
+        [Test]
+        public void AMutedPlayersLinesAreNeitherInTheTickerNorCounted()
+        {
+            Make();
+            NetVoice.ResetForTests();
+            NetChat.ResetForTest();
+            kit.Link.OwnGroupChat = true;
+            string ann = Id("ann"), bob = Id("bob");
+            Group((Me, "NEO WOLF 7"), (ann, "ANN"), (bob, "BOB"));
+            NetChat.GroupAdd("g1", 300, false, "BOB", "READY?", bob);
+            NetChat.GroupAdd("g1", 301, false, "ANN", "NOISE", ann);
+            NetChat.GroupAdd("g1", 302, false, "ANN", "MORE NOISE", ann);
+            view.RefreshChatStrip();
+            Assert.That((Ticker(), Badge()), Is.EqualTo(("TEAM | ANN: MORE NOISE", "3")));
+            NetVoice.SetMuted(ann, true);
+            view.RefreshChatStrip();
+            Assert.That((Ticker(), Badge()), Is.EqualTo(("TEAM | BOB: READY?", "1")));
+            NetVoice.SetMuted(bob, true);
+            view.RefreshChatStrip();
+            Assert.That((Ticker(), Badge()), Is.EqualTo(("TEAM | TAP TO CHAT WITH YOUR TEAM", "")), "nobody left to read");
+            NetVoice.ResetForTests();
+            NetChat.ResetForTest();
         }
 
         // ---------------------------------------------------------------- the taps
@@ -310,7 +358,8 @@ namespace WolfArena.UI.Tests
         {
             Make();
             Strip.EmitPressed();
-            Assert.That(friendsOpened, Is.EqualTo(new[] { "friends" }), "nobody to chat with yet: FRIENDS");
+            view.AddButton.EmitPressed();
+            Assert.That(friendsOpened, Is.EqualTo(new[] { "online", "online" }), "nobody to chat with yet: BRING A FRIEND does what ADD does");
             Assert.That(kit.Audio.Played, Does.Contain(("ui_click", -4.0)));
             string ann = Id("ann");
             kit.Game.AddFriend(ann, "ANN");
@@ -322,7 +371,44 @@ namespace WolfArena.UI.Tests
             Group((Me, "NEO WOLF 7"), (Id("bob"), "BOB"));
             Strip.EmitPressed();
             Assert.That(social.Chat.IsOpen && social.Chat.IsGroup(), Is.True, "in a team: its chat first");
-            Assert.That(friendsOpened, Has.Count.EqualTo(1));
+            Assert.That(friendsOpened, Has.Count.EqualTo(2));
+        }
+
+        /// <summary>[Unity only] A new line comes in from the right in a quarter of a second, quick first; the first one stands
+        /// there with the lobby, and none moves with the phone's animations off.</summary>
+        [Test]
+        public void ANewLineComesInFromTheRight()
+        {
+            Make();
+            VisualElement row = view.ChatTicker.parent;
+            float At() => row.style.translate.keyword == StyleKeyword.Undefined ? row.style.translate.value.x.value : 0f;
+            for (int i = 0; i < 40; i++)
+                view.Process(FRAME);
+            Assert.That(At(), Is.Zero, "the first line stands");
+            string ann = Id("ann");
+            kit.Game.AddFriend(ann, "ANN");
+            kit.Link.Chats[ann] = new List<object> { Msg(100, false, "see you at nine") };
+            view.RefreshChatStrip();
+            const float W = LobbyChatRules.CHAT_W - LobbyChatRules.TICKER_TRIM;
+            Assert.That(At(), Is.EqualTo(W), "from the strip's right end");
+            float last = W;
+            for (int i = 1; i < 15; i++)
+            {
+                view.Process(FRAME);
+                Assert.That(At(), Is.LessThan(last).And.GreaterThan(0f), "frame " + i);
+                last = At();
+            }
+            Assert.That(last, Is.LessThan(1f), "quick first, slow at its end");
+            view.Process(FRAME);
+            view.Process(FRAME);
+            Assert.That(At(), Is.Zero, "there after 0.25 s");
+            kit.Link.UnreadBy[ann] = 1;
+            view.RefreshChatStrip();
+            Assert.That((At(), Badge()), Is.EqualTo((0f, "1")), "the same line: only the number is new");
+            CalmMotion.Forced = true;
+            kit.Link.Chats[ann].Add(Msg(200, false, "or at ten"));
+            view.RefreshChatStrip();
+            Assert.That((At(), Ticker()), Is.EqualTo((0f, "ANN | or at ten")), "animations off");
         }
 
         // ---------------------------------------------------------------- the width, the voice pill
@@ -339,13 +425,13 @@ namespace WolfArena.UI.Tests
             Assert.That(want, Is.LessThan(LobbyChatRules.CHAT_W));
             Assert.That(view.ChatStripW, Is.EqualTo(want), "show_group_members: _refresh_chat_strip");
             Assert.That(view.ChatStrip.style.width.value.value, Is.EqualTo(want));
-            Assert.That(view.ChatTicker.style.width.value.value, Is.EqualTo(want - 66f));
+            Assert.That(view.Q("ChatLine").style.width.value.value, Is.EqualTo(want - 66f));
             UiKit.MarginsForTest = new Vector2(40f, 0f);
             view.RefreshChatStrip();
             Assert.That(view.ChatStripW, Is.EqualTo(Mathf.Max(want - 40f, LobbyChatRules.MIN_W)), "a left camera cutout");
             Group();
             Assert.That(view.ChatStripW, Is.EqualTo(LobbyChatRules.CHAT_W), "alone again: full width");
-            Assert.That(view.ChatTicker.style.width.value.value, Is.EqualTo(LobbyChatRules.CHAT_W - 66f));
+            Assert.That(view.Q("ChatLine").style.width.value.value, Is.EqualTo(LobbyChatRules.CHAT_W - 66f));
         }
 
         [Test]

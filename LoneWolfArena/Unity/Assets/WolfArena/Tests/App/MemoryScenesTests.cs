@@ -1,5 +1,5 @@
 // PlayMode: what the game's own scenes hold in memory, by Unity's count: the lobby as the game starts, a SQUAD match with its
-// HUD, the lobby after it. A phone short of memory (App's PhoneHost: 3 GB or less, or one that got a warning) holds in each
+// HUD, the lobby after it. A phone short of memory (App's PhoneHost: 4 GB or less, or one that got a warning) holds in each
 // what that scene uses and not what the one before it used: no lobby pictures and music in a match, no HUD icons, map pictures,
 // fight sounds and other fighters' outfits in the lobby. The sizes go to the test's output (MEMORY lines).
 using System;
@@ -163,7 +163,7 @@ namespace WolfArena.App.Tests
             yield return Frames(60);
         }
 
-        /// What a phone does once a scene is up: with 3 GB or less by itself, in the scene's first frame (its sounds once they have
+        /// What a phone does once a scene is up: with 4 GB or less by itself, in the scene's first frame (its sounds once they have
         /// rung out); with more as the system warns that its memory runs out.
         static IEnumerator LetGo(PhoneHost host, bool small)
         {
@@ -243,7 +243,8 @@ namespace WolfArena.App.Tests
         static bool NoClick(string sound) => !sound.StartsWith("ui_", StringComparison.Ordinal);
 
         static bool OfThePages(string picture) => picture.StartsWith("banner_", StringComparison.Ordinal) || picture.StartsWith("bundle_", StringComparison.Ordinal)
-            || picture == "logo" || picture == "keyart_clean";
+            || picture == "logo" || picture == "keyart_clean" || picture == "duel" || picture == "squad" || picture == "practice" || picture == "bay"
+            || picture == "counter";
 
         static void Say(int mb, string when, Held held) => TestContext.WriteLine("MEMORY a phone with " + mb + " MB, " + when + ": " + held.Line());
     }

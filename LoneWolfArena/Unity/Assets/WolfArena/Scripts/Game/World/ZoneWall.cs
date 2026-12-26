@@ -1,171 +1,193 @@
-// World lane: scripts/arena.gd _build_zone and _update_zone_mesh at the pin 19eeff1 (lanes/world.txt STEP 3, "the zone wall"):
-// the safe zone's wall, a see-through cylinder of moving stripes that stands on the zone's edge. arena.gd makes it once (a
-// MeshInstance3D with a CylinderMesh and a ShaderMaterial of its own, hidden, on the actors' visual layer, so the minimap's
-// top-down render skips it) and sizes it to the zone as it shrinks. The arena lane's Arena calls ZoneWall.Build where arena.gd
-// calls _build_zone, Place where it calls _update_zone_mesh, and sets Visible where it sets the mesh's visible.
-// The mesh is Godot's CylinderMesh with _build_zone's values (MapKit's GodotCylinder), converted as MapKit converts every
-// Godot mesh (positions and normals by GodotSpace, V to Unity's 1 - V); the material is Shaders/Resources/WorldZone.shader,
-// _build_zone's shader code, and Fragment is that shader's C# twin: Tests/Game/World/ZoneWallTests.cs checks the mesh, the
-// placing and the twin against Godot (Goldens/World/zone_dump.json, made by Goldens/World/make_zone_dump.gd with the game's
-// own code and a frame of its renderer). Keep the twin and the shader the same.
-// What Godot's renderer (the Compatibility renderer, the game's) does with the shader, ported: its ALBEDO is an sRGB colour
-// (the tint uniform as it is, mixed toward white) that the renderer makes linear with its srgb_to_linear; that colour is
-// then fogged and toned as every surface is (WorldLook.hlsl WorldOutput); the alpha is kept.
-// NOT THE SAME: where the wall is blended. Godot blends it over what is behind it in its 3D buffer, which holds sRGB values
-// (the scene shader's linear_to_srgb, before the post pass tones the frame); URP blends linear values after the tone (the
-// world shaders give the toned colour, linear until the screen's sRGB encoding). A pass cannot read what is behind it, so
-// the port blends as URP does. Godot's own frames of the wall's tint at its alpha 0.42 over grey floors
-// (Goldens/World/blend_dump.json, Tests/Game/World/MapBlendTests.cs) show what that costs: over floors of 81/255 and
-// lighter the port is within 5 bytes of Godot, over darker ground it is brighter: 17 bytes over 41/255, 29 over 13/255, 47
-// over black. The exact fix is a post pass (WorldLook.hlsl: blends; the integrator's decision).
+// The closing zone as a player sees it (Tools/ported_from/flood_ring.txt): a flood. The rule is the zone's, to the bit: the same
+// circle, centre, radius and clock (Core.Rules RoundRules; the match server's rules.js), and its ids keep their name in code, in
+// the saves and on the wire. Only the picture is ours: outside the circle the hall lies under muddy water, and rain falls in the
+// line. The Godot game drew a wall of blue light there (scripts/arena.gd _build_zone).
+// The arena makes it once (where arena.gd calls _build_zone), hidden; it calls Place where arena.gd calls _update_zone_mesh and
+// sets Visible where it sets the mesh's visible. The online match's view does the same. What it looks like is WaterSurface's, how it
+// sounds WaterSounds'; here is what a match has to do with it: who stands in the water, when there is any, and the light the hall
+// has just now.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Rendering;
+using WolfArena.Core;
+using WolfArena.Game.Online;
+using WolfArena.Net.Protocol.Match;
 
 namespace WolfArena.Game.World
 {
     public sealed class ZoneWall : IDisposable
     {
-        // ---- _build_zone's CylinderMesh
-        public const float RADIUS = 1f;               // top_radius, bottom_radius: the zone's radius is the node's scale
-        public const float HEIGHT = 12f;
-        public const int RADIAL_SEGMENTS = 64;
-        public const int RINGS = 4;                   // (CylinderMesh's default: _build_zone keeps it)
-        public const bool CAPS = false;               // cap_top, cap_bottom
-        /// _update_zone_mesh: the wall's centre stands this high over the zone's centre (half its height: it stands on
-        /// the floor).
-        public const float LIFT = 6f;
-        /// The shader's `uniform vec4 tint : source_color` (its default: _build_zone sets none), sRGB as the shader code
-        /// sees it: the Compatibility renderer passes a source_color uniform to the shader as it is.
-        public static readonly Vector4 TINT = new Vector4(0.35f, 0.62f, 1.0f, 0.42f);
-        /// Resources name of the wall's shader (Assets/WolfArena/Shaders/Resources/WorldZone.shader: it ships).
-        public const string ShaderName = "WorldZone";
-        public static readonly int TintId = Shader.PropertyToID("_Tint");
+        /// The shader of all of it that can fill the screen (WaterSurface.FOAM_SHADER; it ships): the curtain of rain.
+        public const string ShaderName = WaterSurface.FOAM_SHADER;
 
-        static Shader shader;
-        Mesh mesh;
-        Material material;
+        /// So many pictures it is drawn in as soon as it stands, and again when the graphics level changes, wherever it is: a phone makes
+        /// a shader's program the first time it draws with it, and that is not to be in the middle of a fight.
+        public const int WARM_FRAMES = 3;
 
-        /// The wall (named "ZoneWall"), under the Transform Build was given; null once disposed.
+        const float NOWHERE = 999f;          // m: a dry circle that holds every hall
+
+        /// The frame of a match in play (the tests call Frame themselves).
+        sealed class Frames : MonoBehaviour
+        {
+            public ZoneWall Of;
+
+            void LateUpdate() => Of?.Frame(Time.deltaTime);
+        }
+
+        readonly IArenaView match;
+        readonly IMapBuilder map;
+        readonly WaterGround ground;
+        readonly Rect hall;                  // x and z
+        bool visible, wet;
+        int warm = WARM_FRAMES, level = -1;
+        float sunWas = -1f;
+
+        /// "ZoneWall", under the Transform Build was given; null once disposed.
         public GameObject Root { get; private set; }
 
-        /// The wall's renderer.
-        public MeshRenderer Renderer { get; private set; }
+        /// What it looks like.
+        public WaterSurface Water { get; private set; }
 
-        ZoneWall() { }
+        /// How it sounds; null without a match.
+        public WaterSounds Sounds { get; private set; }
 
-        /// arena.gd _build_zone: the wall under `parent`, hidden until the arena shows it, cast no shadow, on the actors'
-        /// layer (CharacterModel.LAYER_ACTORS: Layers.Actors).
-        public static ZoneWall Build(Transform parent)
+        /// The dry circle: its middle (Unity space, on the floor) and its radius, as Place was told.
+        public Vector3 Center { get; private set; }
+        public float Radius { get; private set; } = NOWHERE;
+
+        ZoneWall(IMapBuilder map, IArenaView match)
         {
-            if (shader == null)
-                shader = MapMaterials.LoadShader(ShaderName);
-            var w = new ZoneWall { mesh = MakeMesh(), material = new Material(shader) { name = "ZoneWall" } };
-            w.material.SetVector(TintId, TINT);                  // as it is: SetColor would make it linear
-            w.Root = new GameObject("ZoneWall") { layer = Layers.Actors };
+            this.map = map;
+            this.match = match;
+            Rect r = map?.MapRect ?? default;                                       // Godot's x and z
+            hall = new Rect(r.x, -r.yMax, r.width, r.height);
+            ground = WaterGround.Of((map as IGameMap)?.Colliders, WaterSurface.LEVEL, hall);
+        }
+
+        /// The flood of this map (already built) under `parent`, hidden until the match shows it. `match`: whose fighters stand in it.
+        public static ZoneWall Build(Transform parent, IMapBuilder map = null, IArenaView match = null)
+        {
+            var w = new ZoneWall(map, match) { Root = new GameObject("ZoneWall") { layer = Layers.Actors } };
             w.Root.transform.SetParent(parent, false);
-            w.Root.AddComponent<MeshFilter>().sharedMesh = w.mesh;
-            MeshRenderer r = w.Root.AddComponent<MeshRenderer>();
-            r.sharedMaterial = w.material;
-            r.shadowCastingMode = ShadowCastingMode.Off;          // cast_shadow SHADOW_CASTING_SETTING_OFF
-            r.receiveShadows = false;                             // (unshaded: nothing lights it)
-            r.lightProbeUsage = LightProbeUsage.Off;
-            r.reflectionProbeUsage = ReflectionProbeUsage.Off;
-            w.Renderer = r;
-            w.Root.SetActive(false);                              // _zone_mesh.visible = false
+            w.Water = WaterSurface.Build(w.Root.transform, w.ground);
+            if (match != null)
+                w.Sounds = new WaterSounds(w.Root.transform);
+            w.Root.AddComponent<Frames>().Of = w;
             return w;
         }
 
-        /// The wall's visibility (arena.gd: hidden at the build, `_zone_mesh.visible = not practice` when the fight starts).
+        /// Whether the match has a zone just now (arena.gd: hidden at the build, `_zone_mesh.visible = not practice` when the fight
+        /// starts). While its circle is wider than the hall there is still nothing to see, and nothing is drawn.
         public bool Visible
         {
-            get => Root != null && Root.activeSelf;
+            get => Root != null && visible;
             set
             {
-                if (Root != null)
-                    Root.SetActive(value);
+                visible = value;
+                if (!value && Water != null)
+                    Water.Drawn = false;
             }
         }
 
-        /// arena.gd _update_zone_mesh: the wall round the zone of centre `zoneCenter` (Unity space, on the floor) and
-        /// radius `zoneRadius`: scaled to the radius across, standing LIFT over the centre. Allocates nothing.
+        /// Whether any of the hall lies in the water.
+        public bool AnyWater => Visible && Radius < ground.Farthest(Center.x, Center.z);
+
+        /// arena.gd _update_zone_mesh: the water round the zone of centre `zoneCenter` (Unity space, on the floor) and radius
+        /// `zoneRadius`, from the next picture on. Allocates nothing.
         public void Place(Vector3 zoneCenter, float zoneRadius)
         {
-            Transform t = Root.transform;
-            t.localScale = new Vector3(zoneRadius, 1f, zoneRadius);
-            t.position = zoneCenter + Vector3.up * LIFT;
+            Center = zoneCenter;
+            Radius = zoneRadius;
         }
 
-        /// Frees the wall, its mesh and its material.
+        /// One picture's: the circle, the light if it has changed, a ring round everybody alive who stands in the water, the splashes at
+        /// his feet and their sound, the lapping at the line. Allocates nothing.
+        public void Frame(float dt)
+        {
+            if (Root == null)
+                return;
+            Light();
+            bool any = AnyWater;
+            if (any || warm > 0 || wet)
+                Water.Place(Center, any ? Radius : NOWHERE);
+            Water.Drawn = any || warm > 0;
+            if (warm > 0)
+                warm--;
+            if (Sounds != null)
+                Hear(any, dt);
+            if (!any)
+            {
+                if (wet)
+                    Water.Still();
+                wet = false;
+                return;
+            }
+            wet = true;
+            for (int i = 0; i < WaterSurface.PEOPLE; i++)
+                if (Alive(i) is IFighterView f)
+                    Water.Stand(i, f.Position, dt);
+                else
+                    Water.Gone(i);
+            Water.Frame(dt);
+        }
+
+        // the match's fighter `i`, null if there is none or he is out
+        IFighterView Alive(int i)
+        {
+            IReadOnlyList<IFighterView> who = match?.Fighters;
+            IFighterView f = who != null && i < who.Count ? who[i] : null;
+            return f != null && f.Alive ? f : null;
+        }
+
+        // the steps in the water, and the line
+        void Hear(bool any, float dt)
+        {
+            MatchClient room = match is OnlineArenaView online && online.Session != null ? online.Session.Client : null;
+            for (int i = 0; i < WaterSurface.PEOPLE; i++)
+            {
+                IFighterView f = Alive(i);
+                if (!Sounds.Falls(i, f, room, dt, out bool quiet) || !any)
+                    continue;
+                Vector3 feet = f.Position;
+                float deep = Water.LevelAt(feet);
+                if (deep > 0f && feet.y < Center.y + deep)
+                    Sounds.Step(feet, f.IsPlayer, quiet);
+            }
+            Transform ears = Services.TryGet(out Audio audio) && audio.Listener != null ? audio.Listener : null;
+            if (ears == null && Sounds.Laps && Camera.main is Camera eye && eye != null)
+                ears = eye.transform;
+            Sounds.Frame(any, Center, Radius, hall, ears, dt);
+        }
+
+        // the hall's sun is brighter where it throws shadows: the water's colours follow the graphics level (MapBuilder.ApplyQuality)
+        void Light()
+        {
+            Light sun = map?.Sun;
+            float shines = sun != null && sun.isActiveAndEnabled ? sun.intensity : 0f;
+            if (level == MapLook.Level && sunWas == shines)
+                return;
+            level = MapLook.Level;
+            sunWas = shines;
+            warm = WARM_FRAMES;
+            Water.SetLight(WaterSurface.LightOf(sun));
+            if (Sounds != null)
+                Sounds.Laps = level > 0;
+        }
+
+        /// Frees the flood, its meshes and its materials.
         public void Dispose()
         {
-            Free(Root);
-            Free(mesh);
-            Free(material);
-            Root = null;
-            Renderer = null;
-            mesh = null;
-            material = null;
-        }
-
-        static void Free(UnityEngine.Object o)
-        {
-            if (o == null)
+            if (Root == null)
                 return;
+            Water.Dispose();
+            Water = null;
+            Sounds?.Dispose();
+            Sounds = null;
             if (Application.isPlaying)
-                UnityEngine.Object.Destroy(o);
+                UnityEngine.Object.Destroy(Root);
             else
-                UnityEngine.Object.DestroyImmediate(o);
-        }
-
-        /// _build_zone's CylinderMesh (radius 1, height 12, open at both ends, 64 segments round, 4 rings: 6 rows of 65
-        /// vertices from the top down) as a Unity mesh: Godot's vertices in Godot's order, positions and normals by
-        /// GodotSpace, UVs to Unity's 1 - V (WorldZone.shader turns them back), Godot's triangles in Godot's order (the
-        /// mirror keeps a triangle's turn on the screen: MapKit says why; the shader draws both faces anyway).
-        public static Mesh MakeMesh()
-        {
-            new GodotCylinder
-            {
-                TopRadius = RADIUS, BottomRadius = RADIUS, Height = HEIGHT, RadialSegments = RADIAL_SEGMENTS, Rings = RINGS,
-                CapTop = CAPS, CapBottom = CAPS,
-            }.Arrays(out List<Vector3> points, out List<Vector3> normals, out List<Vector2> uvs, out List<int> indices);
-            var pos = new Vector3[points.Count];
-            var nrm = new Vector3[points.Count];
-            var uv = new Vector2[points.Count];
-            for (int i = 0; i < points.Count; i++)
-            {
-                pos[i] = GodotVec.ToUnity(points[i]);
-                nrm[i] = GodotVec.ToUnity(normals[i]);
-                uv[i] = new Vector2(uvs[i].x, 1f - uvs[i].y);
-            }
-            var m = new Mesh { name = "ZoneWall" };
-            m.SetVertices(pos);
-            m.SetNormals(nrm);
-            m.SetUVs(0, uv);
-            m.SetTriangles(indices, 0, true);
-            m.RecalculateBounds();
-            m.UploadMeshData(!Application.isEditor);
-            return m;
-        }
-
-        // ---------------------------------------------------------------- the shader's maths (WorldZone.shader's twin)
-
-        /// _build_zone's fragment for Godot's UV at shader time `time`: `color` the linear scene colour the renderer makes
-        /// of its ALBEDO (srgb_to_linear, the Compatibility renderer's approximation: MapLook.SrgbToLinear), before the fog
-        /// and the tone; `alpha` its ALPHA.
-        ///   float stripes = 0.5 + 0.5 * sin((UV.x * 260.0 + UV.y * 30.0) + TIME * 3.0);
-        ///   float fade = smoothstep(1.0, 0.35, UV.y) * smoothstep(0.0, 0.08, UV.y);
-        ///   ALBEDO = mix(tint.rgb, vec3(1.0), 0.25 * stripes);
-        ///   ALPHA = tint.a * (0.4 + 0.6 * stripes) * fade;
-        public static void Fragment(Vector2 uv, float time, out Vector3 color, out float alpha)
-        {
-            float stripes = 0.5f + 0.5f * Mathf.Sin((uv.x * 260f + uv.y * 30f) + time * 3f);
-            float fade = GodotSmoothstep(1f, 0.35f, uv.y) * GodotSmoothstep(0f, 0.08f, uv.y);
-            float k = 0.25f * stripes;
-            var albedo = new Vector3(TINT.x + (1f - TINT.x) * k, TINT.y + (1f - TINT.y) * k, TINT.z + (1f - TINT.z) * k);
-            color = new Vector3(MapLook.SrgbToLinear(albedo.x), MapLook.SrgbToLinear(albedo.y), MapLook.SrgbToLinear(albedo.z));
-            alpha = TINT.w * (0.4f + 0.6f * stripes) * fade;
+                UnityEngine.Object.DestroyImmediate(Root);
+            Root = null;
         }
 
         /// GLSL's smoothstep as the GPU computes it, also with edge0 > edge1 (falling from 1 to 0 between them), which

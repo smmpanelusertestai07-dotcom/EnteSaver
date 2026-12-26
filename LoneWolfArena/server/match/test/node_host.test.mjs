@@ -523,6 +523,8 @@ test('the one command: node src/node/main.js listens, answers, and stops cleanly
   const c = configOf({ MATCH_API_URL: 'https://wa-api.example/', MATCH_TICKET_KEY: TICKET_KEY, MATCH_SERVER_KEY_NODE: SERVER_KEY, MATCH_HOST: '0.0.0.0', PORT: '9000', MATCH_DB: 'x.db' });
   assert.deepEqual(c, { port: 9000, host: '0.0.0.0', db: 'x.db', api: 'https://wa-api.example', ticketKey: TICKET_KEY, serverKey: SERVER_KEY, warnings: [], roomLimits: ROOM_DEFAULTS });
   assert.deepEqual(configOf({ MATCH_TICKET_KEY: 'short' }).warnings.length, 3);
+  assert.deepEqual([configOf({ MATCH_MAPS: '1,2' }).open, 'open' in configOf({}), 'open' in configOf({ MATCH_MAPS: '' })], [[1, 2], false, false]);
+  assert.throws(() => configOf({ MATCH_MAPS: '1,77' }), /MATCH_MAPS/);
   // this host's own key; the shared one only without it (with a word in the log); the Cloudflare host's never
   const other = 'the-shared-key-0123456789abcdefghijkl';
   assert.equal(configOf({ MATCH_SERVER_KEY_NODE: SERVER_KEY, MATCH_SERVER_KEY: other }).serverKey, SERVER_KEY);

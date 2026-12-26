@@ -2,7 +2,7 @@
  "proto": 1,
  "note": "design/MATCH_SERVER.txt protocol v1. messages: hex = the exact bytes of fields (the wire integers; f32 fields are exact floats). bad: bytes the receiver must refuse with that error. quant: [game value, wire integer] for each conversion of the design (codec.js q). constants: the numbers version, the weapon index list (a weapon byte is its place here) and the codes by name.",
  "constants": {
-  "numbers": 2,
+  "numbers": 4,
   "weapons": [
    "ar",
    "smg",
@@ -31,7 +31,9 @@
    "PONG": 4,
    "PICK": 5,
    "READY": 6,
-   "LEAVE": 7
+   "LEAVE": 7,
+   "TAKE": 8,
+   "DROP": 9
   },
   "server_types": {
    "WELCOME": 129,
@@ -42,7 +44,10 @@
    "ROUND": 134,
    "KICK": 135,
    "ERROR": 136,
-   "RESULT": 137
+   "RESULT": 137,
+   "BAY": 138,
+   "THINGS": 139,
+   "SHOP": 140
   },
   "buttons": {
    "FIRE": 1,
@@ -113,11 +118,11 @@
   {
    "name": "hello",
    "dir": "c2s",
-   "hex": "01010200140065794a79496a6f6959574a6a496e302e63326c6e",
+   "hex": "01010400140065794a79496a6f6959574a6a496e302e63326c6e",
    "fields": {
     "type": 1,
     "proto": 1,
-    "numbers": 2,
+    "numbers": 4,
     "ticket": "eyJyIjoiYWJjIn0.c2ln"
    }
   },
@@ -248,13 +253,31 @@
    }
   },
   {
+   "name": "take",
+   "dir": "c2s",
+   "hex": "080502",
+   "fields": {
+    "type": 8,
+    "id": 517
+   }
+  },
+  {
+   "name": "drop",
+   "dir": "c2s",
+   "hex": "0902",
+   "fields": {
+    "type": 9,
+    "what": 2
+   }
+  },
+  {
    "name": "welcome",
    "dir": "s2c",
-   "hex": "81010200010101013c02020258020000000000000538c80064640000",
+   "hex": "81010400010101013c02020258020000000000000538c80064640000",
    "fields": {
     "type": 129,
     "proto": 1,
-    "numbers": 2,
+    "numbers": 4,
     "you": 1,
     "team": 1,
     "mode": 1,
@@ -277,7 +300,7 @@
   {
    "name": "snapshot",
    "dir": "s2c",
-   "hex": "82221c0000af04000002020000bac108cb583a0000c03f3333934000000000000000be0000ff7f00000009000078002b07000000001b78000c180021000000ee02030202010000000000001f00fcff0000ff0001002005000030ff0040101110008c01034000a000c0ff0b01010020055a0033ff030200000203000300800e01010004000100050502030603ff4000a000c0ffe0fd0001b003070200ff1000c00108010000fb0000800000c0580209015e010a010b008002800080fe",
+   "hex": "82221c0000af04000002020000bac108cb583a0000c03f3333934000000000000000be0000ff7f00000009000078002b07000000001b78000c180021000000ee02030202010000000000001f00fcff0000ff00bb0501002005000030ff0040101110008c01034000a000c0ff0b01010020055a0033ff030200000203000300800e01010004000100050502030603ff4000a000c0ffe0fd0001b003070200ff1000c00108010000fb0000800000c0580209015e010a010b008002800080fe",
    "fields": {
     "type": 130,
     "tick": 7202,
@@ -320,7 +343,8 @@
      "recoilYaw": -4,
      "zoneOut": 0,
      "partner": 255,
-     "extra": 0
+     "extra": 0,
+     "eye": 1467
     },
     "others": [
      {
@@ -430,7 +454,7 @@
   {
    "name": "snapshot_empty",
    "dir": "s2c",
-   "hex": "8200000000ffffffff00000000b841000000000000000000000000000000000000000000000000000000c80000ffffd007000001ff0000000c180000000000000000020201000000000000000000000000ff01000000",
+   "hex": "8200000000ffffffff00000000b841000000000000000000000000000000000000000000000000000000c80000ffffd007000001ff0000000c180000000000000000020201000000000000000000000000ff014006000000",
    "fields": {
     "type": 130,
     "tick": 0,
@@ -473,7 +497,8 @@
      "recoilYaw": 0,
      "zoneOut": 0,
      "partner": 255,
-     "extra": 1
+     "extra": 1,
+     "eye": 1600
     },
     "others": [],
     "frags": [],
@@ -552,6 +577,39 @@
    }
   },
   {
+   "name": "shop",
+   "dir": "s2c",
+   "hex": "8c01980890010201540b06ffd00706580245032823ffff000000000000",
+   "fields": {
+    "type": 140,
+    "flags": 1,
+    "gotRound": 2200,
+    "gotKills": 400,
+    "men": [
+     {
+      "slot": 1,
+      "points": 2900,
+      "gun": 6,
+      "gunOld": 255,
+      "gunPaid": 2000,
+      "vest": 6,
+      "vestPaid": 600,
+      "flags": 69
+     },
+     {
+      "slot": 3,
+      "points": 9000,
+      "gun": 255,
+      "gunOld": 255,
+      "gunPaid": 0,
+      "vest": 0,
+      "vestPaid": 0,
+      "flags": 0
+     }
+    ]
+   }
+  },
+  {
    "name": "kick",
    "dir": "s2c",
    "hex": "870b",
@@ -600,19 +658,106 @@
      }
     ]
    }
+  },
+  {
+   "name": "bay",
+   "dir": "s2c",
+   "hex": "8a1100020601020303080500",
+   "fields": {
+    "type": 138,
+    "alive": 17,
+    "place": 0,
+    "kills": 2,
+    "side": 6,
+    "vest": 1,
+    "helmet": 2,
+    "order": [
+     3,
+     8,
+     5
+    ],
+    "places": []
+   }
+  },
+  {
+   "name": "bay_over",
+   "dir": "s2c",
+   "hex": "8a010300ff0000090308050602000704010403010002",
+   "fields": {
+    "type": 138,
+    "alive": 1,
+    "place": 3,
+    "kills": 0,
+    "side": 255,
+    "vest": 0,
+    "helmet": 0,
+    "order": [
+     3,
+     8,
+     5,
+     6,
+     2,
+     0,
+     7,
+     4,
+     1
+    ],
+    "places": [
+     3,
+     1,
+     0,
+     2
+    ]
+   }
+  },
+  {
+   "name": "things",
+   "dir": "s2c",
+   "hex": "8b0205007f02020700000b0580da000260302c0102ff0301000200fdff",
+   "fields": {
+    "type": 139,
+    "gone": [
+     {
+      "id": 5
+     },
+     {
+      "id": 639
+     }
+    ],
+    "here": [
+     {
+      "id": 7,
+      "kind": 0,
+      "gun": 11,
+      "count": 5,
+      "x": -9600,
+      "y": 512,
+      "z": 12384
+     },
+     {
+      "id": 300,
+      "kind": 2,
+      "gun": 255,
+      "count": 3,
+      "x": 1,
+      "y": 2,
+      "z": -3
+     }
+    ]
+   }
   }
  ],
  "bad": [
   {
    "name": "hello_short",
    "dir": "c2s",
-   "hex": "01010200140065794a79496a6f6959574a6a496e302e63326c",
+   "hex": "01010400140065794a79496a6f6959574a6a496e302e63326c",
    "error": "MALFORMED"
   },
   {
    "name": "hello_long",
    "dir": "c2s",
-   "hex": "01010200140065794a79496a6f6959574a6a496e302e63326c6e00",
+   "hex": "01010400140065794a79496a6f6959574a6a496e302e63326c6e00",
    "error": "MALFORMED"
   },
   {
@@ -700,39 +845,63 @@
    "error": "MALFORMED"
   },
   {
+   "name": "take_short",
+   "dir": "c2s",
+   "hex": "0805",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "take_long",
+   "dir": "c2s",
+   "hex": "08050200",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "drop_short",
+   "dir": "c2s",
+   "hex": "09",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "drop_long",
+   "dir": "c2s",
+   "hex": "090200",
+   "error": "MALFORMED"
+  },
+  {
    "name": "welcome_short",
    "dir": "s2c",
-   "hex": "81010200010101013c02020258020000000000000538c800646400",
+   "hex": "81010400010101013c02020258020000000000000538c800646400",
    "error": "MALFORMED"
   },
   {
    "name": "welcome_long",
    "dir": "s2c",
-   "hex": "81010200010101013c02020258020000000000000538c8006464000000",
+   "hex": "81010400010101013c02020258020000000000000538c8006464000000",
    "error": "MALFORMED"
   },
   {
    "name": "snapshot_short",
    "dir": "s2c",
-   "hex": "82221c0000af04000002020000bac108cb583a0000c03f3333934000000000000000be0000ff7f00000009000078002b07000000001b78000c180021000000ee02030202010000000000001f00fcff0000ff0001002005000030ff0040101110008c01034000a000c0ff0b01010020055a0033ff030200000203000300800e01010004000100050502030603ff4000a000c0ffe0fd0001b003070200ff1000c00108010000fb0000800000c0580209015e010a010b008002800080",
+   "hex": "82221c0000af04000002020000bac108cb583a0000c03f3333934000000000000000be0000ff7f00000009000078002b07000000001b78000c180021000000ee02030202010000000000001f00fcff0000ff00bb0501002005000030ff0040101110008c01034000a000c0ff0b01010020055a0033ff030200000203000300800e01010004000100050502030603ff4000a000c0ffe0fd0001b003070200ff1000c00108010000fb0000800000c0580209015e010a010b008002800080",
    "error": "MALFORMED"
   },
   {
    "name": "snapshot_long",
    "dir": "s2c",
-   "hex": "82221c0000af04000002020000bac108cb583a0000c03f3333934000000000000000be0000ff7f00000009000078002b07000000001b78000c180021000000ee02030202010000000000001f00fcff0000ff0001002005000030ff0040101110008c01034000a000c0ff0b01010020055a0033ff030200000203000300800e01010004000100050502030603ff4000a000c0ffe0fd0001b003070200ff1000c00108010000fb0000800000c0580209015e010a010b008002800080fe00",
+   "hex": "82221c0000af04000002020000bac108cb583a0000c03f3333934000000000000000be0000ff7f00000009000078002b07000000001b78000c180021000000ee02030202010000000000001f00fcff0000ff00bb0501002005000030ff0040101110008c01034000a000c0ff0b01010020055a0033ff030200000203000300800e01010004000100050502030603ff4000a000c0ffe0fd0001b003070200ff1000c00108010000fb0000800000c0580209015e010a010b008002800080fe00",
    "error": "MALFORMED"
   },
   {
    "name": "snapshot_empty_short",
    "dir": "s2c",
-   "hex": "8200000000ffffffff00000000b841000000000000000000000000000000000000000000000000000000c80000ffffd007000001ff0000000c180000000000000000020201000000000000000000000000ff010000",
+   "hex": "8200000000ffffffff00000000b841000000000000000000000000000000000000000000000000000000c80000ffffd007000001ff0000000c180000000000000000020201000000000000000000000000ff0140060000",
    "error": "MALFORMED"
   },
   {
    "name": "snapshot_empty_long",
    "dir": "s2c",
-   "hex": "8200000000ffffffff00000000b841000000000000000000000000000000000000000000000000000000c80000ffffd007000001ff0000000c180000000000000000020201000000000000000000000000ff0100000000",
+   "hex": "8200000000ffffffff00000000b841000000000000000000000000000000000000000000000000000000c80000ffffd007000001ff0000000c180000000000000000020201000000000000000000000000ff01400600000000",
    "error": "MALFORMED"
   },
   {
@@ -784,6 +953,18 @@
    "error": "MALFORMED"
   },
   {
+   "name": "shop_short",
+   "dir": "s2c",
+   "hex": "8c01980890010201540b06ffd00706580245032823ffff0000000000",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "shop_long",
+   "dir": "s2c",
+   "hex": "8c01980890010201540b06ffd00706580245032823ffff00000000000000",
+   "error": "MALFORMED"
+  },
+  {
    "name": "kick_short",
    "dir": "s2c",
    "hex": "87",
@@ -820,6 +1001,42 @@
    "error": "MALFORMED"
   },
   {
+   "name": "bay_short",
+   "dir": "s2c",
+   "hex": "8a11000206010203030805",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "bay_long",
+   "dir": "s2c",
+   "hex": "8a110002060102030308050000",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "bay_over_short",
+   "dir": "s2c",
+   "hex": "8a010300ff00000903080506020007040104030100",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "bay_over_long",
+   "dir": "s2c",
+   "hex": "8a010300ff000009030805060200070401040301000200",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "things_short",
+   "dir": "s2c",
+   "hex": "8b0205007f02020700000b0580da000260302c0102ff0301000200fd",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "things_long",
+   "dir": "s2c",
+   "hex": "8b0205007f02020700000b0580da000260302c0102ff0301000200fdff00",
+   "error": "MALFORMED"
+  },
+  {
    "name": "empty",
    "dir": "c2s",
    "hex": "",
@@ -842,6 +1059,12 @@
    "dir": "s2c",
    "hex": "9f00",
    "error": "UNKNOWN_TYPE"
+  },
+  {
+   "name": "bay_ten_places",
+   "dir": "s2c",
+   "hex": "8a090000ff00000a0001020304050607080000",
+   "error": "MALFORMED"
   },
   {
    "name": "hello_proto_2",

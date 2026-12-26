@@ -39,12 +39,15 @@ namespace WolfArena.Core.Rules.Tests
         {
             // The pin's six first, in its order; then the three the Godot game added after the pin (BLAZE RUNNER, VOID
             // PHANTOM, GOLD STRIKE), as Goldens/Save/wardrobe_save.json has all nine (make_wardrobe_save.gd, at the later
-            // commit whose wardrobe the port keeps; Save.Tests' WardrobeSaveTests checks the rest of it).
+            // commit whose wardrobe the port keeps; Save.Tests' WardrobeSaveTests checks the rest of it); then this game's own.
             var pin = (List<object>)Golden["CharacterModel.BUNDLE_INFO.id"];
             Assert.That(new List<string>(SaveTables.BUNDLE_INFO_IDS).GetRange(0, pin.Count), Is.EqualTo(pin), "the pin's");
             var later = (GoldenObject)GoldenJson.Load("Save", "wardrobe_save.json");
-            Assert.That(SaveTables.BUNDLE_INFO_IDS, Is.EqualTo(later["CharacterModel.BUNDLE_INFO.id"]), "at " + later["pin"]);
-            Assert.That(SaveTables.BUNDLE_INFO_IDS.Count, Is.EqualTo(9));
+            var nine = (List<object>)later["CharacterModel.BUNDLE_INFO.id"];
+            Assert.That(nine.Count, Is.EqualTo(9));
+            var ids = new List<string>(SaveTables.BUNDLE_INFO_IDS);
+            Assert.That(ids.GetRange(0, 9), Is.EqualTo(nine), "at " + later["pin"]);
+            Assert.That(ids.GetRange(9, ids.Count - 9), Is.EqualTo(new[] { "w_jugnu", "w_koel", "m_garaj", "m_cheel" }), "then this game's own");
         }
 
         [Test]

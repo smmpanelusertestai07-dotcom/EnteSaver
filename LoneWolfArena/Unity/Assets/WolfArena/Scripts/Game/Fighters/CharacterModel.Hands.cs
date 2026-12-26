@@ -1,16 +1,15 @@
 // Chars lane: character_model.gd's hands, its skeleton modifiers and the clips outside its tree, on the Unity rig.
 // The bones by role (BONE_CANDIDATES, bone_position, head_up); aim_spine_modifier.gd (the chest bends with the aim's pitch
-// and the recoil's kick about the model's right, and turns with the look round about the world's up) and
-// gun_hold_ik.gd (both hands on the gun: the firing hand's knuckles on the pistol grip, the support palm on the gun's
-// LeftHand marker, each arm two bones in closed form) as Godot's skeleton update runs them, in world space: Godot's
-// turns about an axis it names (the model's right, the world's up) turn the other way round in Unity's mirrored space,
-// its turns about an axis it gets from a cross product the same way (the cross product mirrors too). The gun in the
-// hands (equip_weapon: the gun models of Resources/Art/weapons, a gun still being made the AR, its Muzzle and LeftHand
-// markers), placed along the aim at the firing hand's grip or eased onto the hand that carries it (gun_pose,
-// _on_skeleton_updated); the gun on the back (_set_holster, _place_holster); the medkit in the left hand while healing
-// (_build_kit); the actions (on_punch, play_reload, play_heal, play_swap, play_hit, play_throw) and the clips that take
-// the body over (play_death, revive, play_victory, play_lobby). A gun model's frame in Unity is Godot's with Z turned
-// (its GLB under the holder turned by GodotSpace.GlbTurn), a bone's Godot's with X turned (glTFast's mirror).
+// and the recoil's kick about the model's right, and turns with the look round about the world's up) as Godot's skeleton
+// update runs it, in world space: Godot's turns about an axis it names (the model's right, the world's up) turn the other
+// way round in Unity's mirrored space, its turns about an axis it gets from a cross product the same way (the cross product
+// mirrors too). gun_hold_ik.gd's measures of the hands (the firing hand's knuckles on the pistol grip, the support palm on
+// the gun's LeftHand marker); where the gun is and how the arms reach it is the game's own (CharacterModel.Moves.cs). The
+// gun in the hands (equip_weapon: the gun models of Resources/Art/weapons, a gun still being made the AR, its Muzzle and
+// LeftHand markers), placed after the hold; the gun on the back (_set_holster, _place_holster); the medkit in the left hand
+// while healing (_build_kit); the actions (on_punch, play_reload, play_heal, play_swap, play_hit, play_throw) and the clips
+// that take the body over (play_death, revive, play_victory, play_lobby). A gun model's frame in Unity is Godot's with Z
+// turned (its GLB under the holder turned by GodotSpace.GlbTurn), a bone's Godot's with X turned (glTFast's mirror).
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -44,6 +43,8 @@ namespace WolfArena.Game
         /// <summary>A handgun: LeftHand within this of the grip point.</summary>
         public const float HANDGUN_NEAR = 0.06f;
         public static readonly Vector3 HANDGUN_PALM = new Vector3(0.92f, 0.38f, 0f);
+        /// <summary>Where the support hand holds a handgun whose model has the mark elsewhere (the revolver's, on its barrel).</summary>
+        public static readonly Vector3 HANDGUN_MARK = new Vector3(-0.014f, -0.020f, -0.004f);
         public static readonly Vector3 HANDGUN_OUT = new Vector3(-0.022f, 0f, 0f);
         /// <summary>The palm's skin off the hand's middle plane, as a share of the wrist-to-knuckles length.</summary>
         public const float SKIN = 0.11f;
@@ -116,25 +117,24 @@ namespace WolfArena.Game
 
         Transform weapon;                           // weapon_node: the gun's holder (its grip point, along the aim)
         bool weaponShown;
+        bool outOfHand;                             // a handgun at his hip that his hand does not have (HandgunInHand)
         Vector3 muzzleLocal = new Vector3(0f, 0.04f, 0.55f);
         Vector3 supportLocal;
         bool supportOk;
         Vector3 holdPos;                            // hold_xf / hold_fresh
         Quaternion holdRot = Quaternion.identity;
         bool holdFresh;
-        Vector3 handToGunPos;                       // _hand_to_gun / _hand_to_gun_ready
-        Quaternion handToGunRot = Quaternion.identity;
-        bool handToGunReady;
-        Vector3 aimMuzzle;                          // _aim_muzzle / _aim_muzzle_ok
-        bool aimMuzzleOk;
         Transform holster;
         string holsterModel = "";
         bool holsterShown;
+        GunShape holsterShape;
         Transform kit;
         bool kitShown;
+        float kitSize = -1f;
 
         // the hands' measures from the rest pose (hand_frame), in each hand bone's own space
         Vector3 rKnuckles, lKnuckles, lPalm;
+        Quaternion axesR = Quaternion.identity, axesL = Quaternion.identity;
         bool rMeasured, lMeasured;
 
         static readonly Dictionary<string, GameObject> gunGlbs = new Dictionary<string, GameObject>(StringComparer.Ordinal);
@@ -160,7 +160,7 @@ namespace WolfArena.Game
         public Transform Kit => kit;
 
         /// <summary>The gun in the hands, the gun on the back and the kit as shown (the model's own visibility aside).</summary>
-        public bool WeaponShown => weapon != null && weaponShown;
+        public bool WeaponShown => weapon != null && weaponShown && !outOfHand;
         public bool HolsterShown => holster != null && holsterShown;
         public bool KitShown => kit != null && kitShown;
 
@@ -168,9 +168,9 @@ namespace WolfArena.Game
         public Vector3 MuzzleLocal => muzzleLocal;
 
         /// <summary>support_local: the gun's LeftHand marker in its frame (Unity's), or null without one.</summary>
-        public Vector3? SupportLocal => supportOk ? supportLocal : (Vector3?)null;
+        public Vector3? SupportLocal => supportOk && weapon != null ? supportLocal : (Vector3?)null;
 
-        /// <summary>The model's hold on the gun: the gun model's frame from Godot's (Z turned).</summary>
+        // the gun model's frame in Unity from Godot's (Z turned)
         static Vector3 GunFrame(Vector3 godot) => new Vector3(godot.x, godot.y, -godot.z);
 
         // ------------------------------------------------------------------ setup
@@ -204,12 +204,15 @@ namespace WolfArena.Game
         {
             if (roleBone[RHandR] != null && roleBone[RIndexR] != null && roleBone[RPinkyR] != null)
             {
-                rKnuckles = HandFrame(roleBone[RHandR], roleBone[RIndexR], roleBone[RPinkyR], false, out _);
+                rKnuckles = HandFrame(roleBone[RHandR], roleBone[RIndexR], roleBone[RPinkyR], false, out Vector3 palm);
+                axesR = Quaternion.Inverse(Quaternion.LookRotation(rKnuckles, palm));
                 rMeasured = true;
             }
+            SetupArms();
             if (roleBone[RHandL] != null && roleBone[RIndexL] != null && roleBone[RPinkyL] != null)
             {
                 lKnuckles = HandFrame(roleBone[RHandL], roleBone[RIndexL], roleBone[RPinkyL], true, out lPalm);
+                axesL = Quaternion.Inverse(Quaternion.LookRotation(lKnuckles, lPalm));
                 lMeasured = true;
             }
         }
@@ -320,10 +323,14 @@ namespace WolfArena.Game
         {
             double total = aimPitch * Locomotion.PitchScale + Locomotion.AimKick;
             if (Math.Abs(total) >= 0.0001)
-                TurnChain(SpineChain, null, aimAxis, total);
-            if (Math.Abs(Twist) >= 0.0001)
-                TurnChain(TwistChain, TwistWeights, Vector3.up, Twist);
+                TurnChain(SpineChain, null, BendAxis(), total);
+            if (Math.Abs(twisted) >= 0.0001)
+                TurnChain(TwistChain, TwistWeights, Vector3.up, twisted);
+            FlinchSpine();
         }
+
+        // (the drawn man's right: CharacterModel.Weight.cs, ComesRound)
+        Vector3 BendAxis() => behind == 0f ? aimAxis : Quaternion.AngleAxis(behind, Vector3.up) * aimAxis;
 
         // _turn: each bone by angle x its weight about the axis (world), parent first (a child turns with its parent
         // already); an axis Godot names turns the other way round in Unity's mirrored space
@@ -339,44 +346,7 @@ namespace WolfArena.Game
             }
         }
 
-        // ------------------------------------------------------------------ gun_hold_ik.gd
-
-        // _process_modification_with_delta: weight (update_locomotion eases it) puts both hands on the gun
-        void HoldGun()
-        {
-            double weight = Locomotion.HoldWeight;
-            if (weight <= 0.0 || roleBone[RHandR] == null || roleBone[RHandL] == null)
-                return;
-            GunPose(out Vector3 gp, out Quaternion gr);
-            holdPos = gp;
-            holdRot = gr;
-            holdFresh = true;
-            float w = Mathf.Clamp01((float)weight);
-            // 1. The firing hand: its knuckles onto the grip, its turn as the clip has it.
-            Transform ru = roleBone[RUpperR], rl = roleBone[RLowerR], rh = roleBone[RHandR];
-            if (ru != null && rl != null && rMeasured)
-            {
-                rh.GetPositionAndRotation(out Vector3 hp, out Quaternion hq);
-                Vector3 goal = gp + gr * GunFrame(KNUCKLES);
-                Reach(ru, rl, rh, hp + (goal - (hp + hq * rKnuckles)) * w, hq);
-                HoldErrorRight = w >= 1f ? Vector3.Distance(rh.position + rh.rotation * rKnuckles, goal) : 0f;
-            }
-            // 2. The support hand: the palm turned to what it holds, its surface on the mark.
-            Transform lu = roleBone[RUpperL], ll = roleBone[RLowerL], lh = roleBone[RHandL];
-            if (lu == null || ll == null || !supportOk || !lMeasured)
-                return;
-            lh.GetPositionAndRotation(out Vector3 lp, out Quaternion now);
-            Vector3 face = (gr * PalmFace(supportLocal, muzzleLocal)).normalized;
-            Quaternion turned = now;
-            Vector3 nNow = (now * lPalm).normalized;
-            if (Vector3.Dot(nNow, face) > -0.999f)
-                turned = Quaternion.Slerp(now, Quaternion.FromToRotation(nNow, face) * now, w);
-            Vector3 surface = PalmSurface();
-            Vector3 on = gp + gr * PalmGoal(supportLocal, muzzleLocal);
-            Vector3 wrist = on - turned * surface;
-            Reach(lu, ll, lh, Vector3.Lerp(lp, wrist, w), turned);
-            HoldErrorLeft = w >= 1f ? Vector3.Distance(lh.position + lh.rotation * surface, on) : 0f;
-        }
+        // ------------------------------------------------------------------ gun_hold_ik.gd's marks
 
         /// <summary>
         /// palm_face(mark, muzzle): which way the support palm faces in the gun's frame (Unity's) for a LeftHand mark: on
@@ -401,70 +371,7 @@ namespace WolfArena.Game
         // palm_surface(): halfway to the knuckles, on the palm's skin, in the left hand bone's space
         Vector3 PalmSurface() => lKnuckles * 0.5f + lPalm * (lKnuckles.magnitude * SKIN);
 
-        // _reach: the elbow bends so the shoulder-to-wrist distance is the reach to the goal, then the shoulder swings
-        // the wrist onto it; the hand ends turned as `handRot` (world)
-        static void Reach(Transform upper, Transform lower, Transform hand, Vector3 goal, Quaternion handRot)
-        {
-            Vector3 a = upper.position, b = lower.position, c = hand.position;
-            float l1 = Vector3.Distance(a, b);
-            float l2 = Vector3.Distance(b, c);
-            if (l1 < 0.01f || l2 < 0.01f)
-                return;
-            float reach = Mathf.Clamp(Vector3.Distance(a, goal), Mathf.Abs(l1 - l2) + 0.002f, l1 + l2 - 0.002f);
-            Vector3 u = (a - b) / l1;
-            Vector3 v = (c - b) / l2;
-            Vector3 axis = Vector3.Cross(u, v);
-            if (axis.sqrMagnitude < 1e-8f)
-            {
-                // A straight arm: it bends with the elbow going down.
-                axis = Vector3.Cross(u, Vector3.down);
-                if (axis.sqrMagnitude < 1e-8f)
-                    return;
-            }
-            float want = Mathf.Acos(Mathf.Clamp((l1 * l1 + l2 * l2 - reach * reach) / (2f * l1 * l2), -1f, 1f));
-            TurnBone(lower, axis.normalized, want - AngleTo(u, v));
-            Vector3 from = hand.position - a;
-            Vector3 to = goal - a;
-            Vector3 swing = Vector3.Cross(from, to);
-            if (swing.sqrMagnitude > 1e-12f)
-                TurnBone(upper, swing.normalized, AngleTo(from, to));
-            hand.rotation = handRot;
-        }
-
-        // _turn: a bone about an axis (world, from a cross product) through its own origin
-        static void TurnBone(Transform bone, Vector3 axis, float angle)
-        {
-            if (Mathf.Abs(angle) < 0.00001f)
-                return;
-            bone.rotation = Quaternion.AngleAxis(angle * Mathf.Rad2Deg, axis) * bone.rotation;
-        }
-
-        // the angle between two directions (radians), as GDScript's angle_to
-        static float AngleTo(Vector3 a, Vector3 b) => Mathf.Atan2(Vector3.Cross(a, b).magnitude, Vector3.Dot(a, b));
-
         // ------------------------------------------------------------------ the gun's place
-
-        /// <summary>
-        /// gun_pose(): where the gun is for the skeleton's pose now: its grip point in the right hand, along the aim,
-        /// eased onto the hand while it follows it (reload, heal, swap, the flinch, carried low, a sprint).
-        /// </summary>
-        public void GunPose(out Vector3 pos, out Quaternion rot)
-        {
-            Vector3 hand = RolePosOr(RHandR), fore = RolePosOr(RLowerR);
-            Vector3 grip = hand + (hand - fore).normalized * 0.055f;
-            Quaternion aimed = AimRotation();
-            double follow = Locomotion.GunFollow;
-            if (follow < 0.001 || !handToGunReady || roleBone[RHandR] == null)
-            {
-                pos = grip;
-                rot = aimed;
-                return;
-            }
-            Quaternion hr = RoleRot(RHandR);
-            float f = Mathf.Clamp01((float)follow);
-            pos = Vector3.Lerp(grip, hand + hr * handToGunPos, f);
-            rot = Quaternion.Slerp(aimed, hr * handToGunRot, f);
-        }
 
         /// <summary>_aim_basis(): the aim's frame, looking along the aim (the model's forward without one).</summary>
         public Quaternion AimRotation()
@@ -475,60 +382,51 @@ namespace WolfArena.Game
             return Quaternion.LookRotation(dir, Mathf.Abs(dir.y) < 0.97f ? Vector3.up : -transform.forward);
         }
 
-        // _on_skeleton_updated(): the gun where the hands' hold put it (or gun_pose); while the arms are up and the gun
-        // does not follow the hand, how it sits in the hand and (standing) where its muzzle is
+        // _on_skeleton_updated(): the gun where the hands' hold put it (or GunPose)
         void OnSkeletonUpdated()
         {
             if (weapon == null || roleBone[RHandR] == null || roleBone[RLowerR] == null)
                 return;
-            Vector3 p;
-            Quaternion r;
-            if (holdFresh)
+            if (gunFalls)
             {
-                p = holdPos;
-                r = holdRot;
+                PlaceParts();                       // (in one piece, whatever he did to it)
+                return;
             }
-            else
+            if (!holdFresh)
             {
-                GunPose(out p, out r);
+                GunPose(out holdPos, out holdRot);
+                if (kicked)
+                    Kick(ref holdPos, ref holdRot);
             }
             holdFresh = false;
-            weapon.SetPositionAndRotation(p, r);
-            if (Locomotion.GunFollow < 0.001 && Locomotion.ArmsUp())
-            {
-                Quaternion hand = RoleRot(RHandR);
-                Quaternion inv = Quaternion.Inverse(hand);
-                handToGunRot = inv * r;
-                handToGunPos = inv * (p - RolePos(RHandR));
-                handToGunReady = true;
-                if (roleBone[RSpine3] != null && ((Locomotion.CrouchAmount < 0.01 && Locomotion.ProneAmount < 0.01) || !aimMuzzleOk))
-                {
-                    aimMuzzle = Quaternion.Inverse(r) * (p + r * muzzleLocal - RolePos(RSpine3));
-                    aimMuzzleOk = true;
-                }
-            }
+            weapon.SetPositionAndRotation(holdPos, holdRot);
+            PlaceParts();
         }
 
-        /// <summary>place_gun(): the gun up and at the hand along the aim now (a body turned to the crosshair this frame).</summary>
+        /// <summary>
+        /// place_gun(): the gun goes up now (a shot this frame: it leaves from the muzzle at the shoulder, MuzzlePosition;
+        /// the drawn gun is there within GunHold's way up).
+        /// </summary>
         public void PlaceGun()
         {
             RaiseGun();
-            OnSkeletonUpdated();
+            if (roleBone[RHandR] != null)
+                GunPose(out _, out _);
         }
 
-        /// <summary>arms_up(): the arms are in the aim pose (not carried, not pumping in a sprint, not on the way up).</summary>
+        /// <summary>arms_up(): the gun is at the shoulder (not low, not on the way up).</summary>
         public bool ArmsUp() => Locomotion.ArmsUp();
 
         /// <summary>
-        /// muzzle_position(): where shots leave from. While the gun is carried low (or pumps in a sprint) a shot leaves
-        /// from where the muzzle is in the aim pose, not from the hip.
+        /// muzzle_position(): where shots leave from: the muzzle, or, with the gun low or on its way up, where the muzzle is
+        /// with the gun at the shoulder. A shot's kick (CharacterModel.Kick.cs) does not move it.
         /// </summary>
         public Vector3 MuzzlePosition()
         {
-            if (!Locomotion.ArmsUp() && aimMuzzleOk)
-                return RolePosOr(RSpine3) + AimRotation() * aimMuzzle;
+            if (weapon != null && (behind != 0f || wallNear > 0f || EmoteShown || !Locomotion.ArmsUp()) && aimMuzzleOk)      // (behind: he comes round to his aim)
+                return aimMuzzle;
             if (weapon != null)
-                return weapon.position + weapon.rotation * muzzleLocal;
+                return StillMuzzle();
             if (roleBone[RHandR] != null)
                 return RolePos(RHandR) + aimDir * 0.3f;
             return transform.position + Vector3.up * 1.4f;
@@ -561,7 +459,7 @@ namespace WolfArena.Game
 
         /// <summary>
         /// equip_weapon(model): the gun model in the hands ("" = the fists; a model not made yet the AR's), the round's
-        /// gun on the back while another is out. Cancels a swap still on its way.
+        /// gun on the back (a handgun: at the hip) while another is out. Cancels a swap still on its way.
         /// </summary>
         public void EquipWeapon(string modelName)
         {
@@ -571,15 +469,17 @@ namespace WolfArena.Game
                 Kill(weapon.gameObject);
                 weapon = null;
             }
-            supportOk = false;
             if (BackModel.Length > 0)
                 SetHolster(modelName != BackModel ? BackModel : "");
             else
                 SetHolster(modelName.Length == 0 ? Locomotion.WeaponId : "");
             Locomotion.Equip(modelName);
-            // (_hand_to_gun stays valid: every gun model's origin is its grip point)
+            aimMuzzleOk = false;
             if (modelName.Length == 0)
-                return;
+                return;                             // (the hands come back from where the last gun was)
+            shape = GunHold.ShapeOf(modelName);
+            supportOk = false;
+            overR.New = overL.New = true;
             GameObject src = GunGlb(modelName) ?? GunGlb(FallbackGunModel);
             var holder = new GameObject("Weapon") { layer = Layers.Actors };
             holder.transform.SetParent(transform, false);
@@ -596,16 +496,40 @@ namespace WolfArena.Game
                 if (support != null)
                 {
                     supportLocal = weapon.InverseTransformPoint(support.position);
+                    if (!shape.Stock && supportLocal.magnitude >= HANDGUN_NEAR)
+                        supportLocal = GunFrame(HANDGUN_MARK);
                     supportOk = true;
                 }
+                SetParts(inst);
             }
             else
             {
+                SetParts(null);
                 FallbackGun(modelName);
             }
             Prepare(weapon, ShadowCastingMode.On);
             weaponShown = Locomotion.ShowWeapon && !Locomotion.Dead;
+            outOfHand = !shape.Stock && Locomotion.Work.Stow > 0.0;     // (it waits at his hip: until the hand is there)
             ShowAttachments();
+        }
+
+        // He has no holster that would hold a handgun at his hip: it is seen while his hand has it, and never hangs there alone (while
+        // the hand comes over from the gun it put on his back, or works at a heal). So near to its grip the middle of his fist has
+        // it, and so far from it no more (m).
+        const float HANDGUN_TAKEN = 0.07f, HANDGUN_LEFT = 0.12f;
+
+        void HandgunInHand()
+        {
+            Transform hand = roleBone[RHandR];
+            if (falling)
+                return;                             // (one he did not have in his hand does not turn up as he falls)
+            if (weapon == null || hand == null || shape.Stock || !rMeasured || !Locomotion.TreeActive || Locomotion.Work.Stow <= 0.0)
+            {
+                outOfHand = false;
+                return;
+            }
+            float off = Vector3.Distance(hand.position + hand.rotation * rKnuckles, weapon.position + weapon.rotation * GunFrame(KNUCKLES));
+            outOfHand = off > (outOfHand ? HANDGUN_TAKEN : HANDGUN_LEFT);
         }
 
         // _fallback_gun(): a dark box of the gun's length when no gun model loads
@@ -639,6 +563,7 @@ namespace WolfArena.Game
             if (holster != null && modelName == holsterModel)
                 return;
             holsterModel = modelName;
+            holsterShape = GunHold.ShapeOf(modelName);
             if (holster != null)
             {
                 Kill(holster.gameObject);
@@ -660,24 +585,33 @@ namespace WolfArena.Game
             ShowAttachments();
         }
 
-        // _place_holster(): across the back, the muzzle up over a shoulder, the gun's top away from the back
+        // _place_holster(): flat on the back as it is drawn, the muzzle up over the left shoulder; a handgun at the right hip
+        // (CarriedGun)
         void PlaceHolster()
         {
             if (holster == null)
                 return;
-            holsterShown = !Locomotion.Dead && Locomotion.WeaponId != holsterModel && Locomotion.ShowWeapon;
-            Vector3 fwd = transform.forward;
-            Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
-            Vector3 z = -(Vector3.up * 0.75f - right * 0.66f).normalized;     // Godot's basis z (the muzzle along -z)
-            Vector3 x = Vector3.Cross(fwd, z).normalized;
-            Vector3 y = Vector3.Cross(x, z);
-            holster.SetPositionAndRotation(RolePosOr(RSpine3) - fwd * 0.2f - Vector3.up * 0.05f, Quaternion.LookRotation(-z, y));
+            if (!falling)
+                holsterShown = !Locomotion.Dead && Locomotion.WeaponId != holsterModel && Locomotion.ShowWeapon;
+            CarriedAt(holsterShape, out Vector3 at, out Quaternion turned);
+            holster.SetPositionAndRotation(at, turned);
+        }
+
+        // the kit is in the hand once the hand has left the gun
+        void TakeOutKit()
+        {
+            if (kit == null || !kitShown)
+                return;
+            float size = Mathf.Max(0.02f, (float)GunWork.Smooth((Locomotion.HealAmount - 0.35) / 0.5));
+            if (size != kitSize)
+                kit.localScale = Vector3.one * (kitSize = size);
         }
 
         static GameObject GunGlb(string modelName)
         {
             if (!gunGlbs.TryGetValue(modelName, out GameObject g))
             {
+                FrameMarks.Set(FrameMarks.Asset);
                 g = Resources.Load<GameObject>(WeaponsPath + modelName);
                 gunGlbs[modelName] = g;
             }
@@ -732,7 +666,7 @@ namespace WolfArena.Game
 
         void ShowAttachments()
         {
-            Show(weapon, Visible && weaponShown);
+            Show(weapon, Visible && weaponShown && !outOfHand);
             Show(holster, Visible && holsterShown);
             Show(kit, Visible && kitShown);
         }
@@ -746,15 +680,30 @@ namespace WolfArena.Game
         // ------------------------------------------------------------------ the actions (fighter.gd's calls)
 
         /// <summary>on_punch(): a jab, the right and left hand in turn.</summary>
-        public void OnPunch() => Locomotion.OnPunch(Now());
+        public void OnPunch()
+        {
+            EndEmote();
+            Locomotion.OnPunch(Now());
+            TellShot(true);
+        }
 
-        /// <summary>play_reload(seconds): the upper-body reload stretched to the weapon's reload time.</summary>
-        public void PlayReload(float seconds) => Locomotion.PlayReload(seconds, Now());
+        /// <summary>play_reload(seconds): the gun loaded in its own way in the weapon's reload time.</summary>
+        public void PlayReload(float seconds) => PlayReload(seconds, 1f);
 
-        /// <summary>play_heal(on): the heal's loop on the upper body, the kit in the left hand.</summary>
+        /// <summary>The same with rounds left in the magazine: done at `over` of its seconds, the bolt as it is.</summary>
+        public void PlayReload(float seconds, float over)
+        {
+            EndEmote();
+            Locomotion.PlayReload(seconds, Now(), over);
+        }
+
+        /// <summary>A reload is given up with nothing else in the hands (a knock-down): the gun goes on from where it is.</summary>
+        public void StopReload() => Locomotion.StopReload();
+
+        /// <summary>play_heal(on): the heal's loop on the upper body, the kit in the left hand, the gun on the back.</summary>
         public void PlayHeal(bool on)
         {
-            Locomotion.PlayHeal(on);
+            Locomotion.PlayHeal(on, Now());
             if (on && kit == null && Clip("heal") != null)
                 BuildKit();
             if (kit != null)
@@ -771,6 +720,7 @@ namespace WolfArena.Game
             if (!kitLoaded)
             {
                 kitLoaded = true;
+                FrameMarks.Set(FrameMarks.Asset);
                 kitGlb = Resources.Load<GameObject>(KitPath);
             }
             Transform hand = Bone("hand_l");
@@ -789,32 +739,45 @@ namespace WolfArena.Game
         }
 
         /// <summary>
-        /// play_swap(model, seconds): the gun dips and the new model appears at the lowest point of the clip (seconds =
-        /// the weapon's equip time; "" = the fists).
+        /// play_swap(model, seconds): the gun goes to the back and the new one comes from there, a handgun from the hip
+        /// (seconds = the weapon's equip time; "" = the fists).
         /// </summary>
         public void PlaySwap(string modelName, float seconds)
         {
+            EndEmote();
             if (Locomotion.PlaySwap(modelName, seconds, Now()))
                 EquipWeapon(modelName);
         }
 
-        /// <summary>play_hit(): a short upper-body flinch (at most one each FLINCH_GAP s).</summary>
-        public void PlayHit() => Locomotion.PlayHit(Now());
+        /// <summary>play_hit(): a short flinch away from the shot (at most one each FLINCH_GAP s), both hands on the gun.</summary>
+        public void PlayHit()
+        {
+            EndEmote();
+            Vector3 way = ShotAtMe();
+            Locomotion.PlayHit(Now(), way.z, way.x);
+        }
 
-        /// <summary>play_throw(): the throw on the upper body; the gun is hidden for most of it.</summary>
-        public void PlayThrow() => Locomotion.PlayThrow(Now());
+        /// <summary>play_throw(): the throw on the right arm; the left hand keeps the gun before the chest.</summary>
+        public void PlayThrow()
+        {
+            EndEmote();
+            KeepLastThrow();
+            Locomotion.PlayThrow(Now());
+        }
 
         /// <summary>play_death(): the death clip over the body (a cut to its first frame), the gun, holster and kit gone.</summary>
         public void PlayDeath()
         {
             EndLobby();
+            emote.Cut();
+            bool fell = StartFall();
             Locomotion.Die();
-            weaponShown = false;
-            holsterShown = false;          // _holster_off
+            weaponShown = gunFalls;
+            holsterShown &= fell;          // _holster_off
             kitShown = false;
             ShowAttachments();
             aimPitch = 0.0;
-            if (Playback.Has(CharacterClips.Death))
+            if (!fell && Playback.Has(CharacterClips.Death))
                 Playback.Play(CharacterClips.Death, 0.15);
         }
 
@@ -822,6 +785,8 @@ namespace WolfArena.Game
         public void Revive()
         {
             EndLobby();
+            emote.Cut();
+            EndFall();
             Locomotion.Revive(Now());
             Playback.Stop();
         }
@@ -832,6 +797,7 @@ namespace WolfArena.Game
         public void PlayVictory(string clip = "victory")
         {
             EndLobby();
+            EndEmote();
             weaponShown = false;
             Locomotion.ShowWeapon = false;
             holsterShown = false;
@@ -868,6 +834,15 @@ namespace WolfArena.Game
             ShowAttachments();
             Locomotion.StopTree();
             Playback.PlayLobby(cheer, Pcg32.Global);
+        }
+
+        /// <summary>The player's thumb on him in the lobby (not in Godot): his head turns to `there`, a point in the world, at
+        /// once, and then he makes one of his small acts (CharacterClips.Answer). Returns whether an act comes.</summary>
+        public bool AnswerThumb(Vector3 there)
+        {
+            Vector3 way = there - transform.position;
+            way.y = 0f;
+            return Playback.Answer(way.sqrMagnitude < 1e-6f ? 0.0 : -Vector3.SignedAngle(transform.forward, way, Vector3.up) * Mathf.Deg2Rad);
         }
 
         // _end_lobby()

@@ -1,12 +1,15 @@
 // Data lane, tests only: what the platform tests (FileStoreTests, SnapshotTests, ClockAndLogTests) share: a fresh
-// folder for each test, the Godot-made goldens (LoneWolfArena/Unity/Goldens), a log that keeps its lines and a clock
-// that stands still.
+// folder for each test, the Godot-made goldens (LoneWolfArena/Unity/Goldens), a log that keeps its lines, a clock that
+// stands still and a store whose writes take their time.
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Threading;
 using NUnit.Framework;
 using WolfArena.Core;
+using WolfArena.Save;
+using WolfArena.Server;
 
 namespace WolfArena.App.Tests
 {
@@ -25,6 +28,7 @@ namespace WolfArena.App.Tests
         {
             if (string.IsNullOrEmpty(dir) || !Path.GetFileName(dir).StartsWith("wolfarena-platform-", StringComparison.Ordinal))
                 return;
+            FileJobs.Wait();                // (a file still on its way beside the picture)
             if (Directory.Exists(dir))
                 Directory.Delete(dir, true);
         }
@@ -118,6 +122,42 @@ namespace WolfArena.App.Tests
         public void Print(string line) => Lines.Add("print: " + line);
         public void Warn(string line) => Lines.Add("warn: " + line);
         public void Error(string line) => Lines.Add("error: " + line);
+    }
+
+    /// A phone whose storage takes its time: `files` with writeMs before each write.
+    internal sealed class SlowStore : IFileStore, IFileStoreLayer
+    {
+        readonly IFileStore files;
+        readonly int writeMs;
+
+        public SlowStore(IFileStore files, int writeMs)
+        {
+            this.files = files;
+            this.writeMs = writeMs;
+        }
+
+        public IFileStore Inner => files;
+        public string Root => files.Root;
+        public string Abs(string userPath) => files.Abs(userPath);
+        public bool Exists(string userPath) => files.Exists(userPath);
+        public string ReadText(string userPath) => files.ReadText(userPath);
+        public byte[] ReadBytes(string userPath) => files.ReadBytes(userPath);
+
+        public bool WriteText(string userPath, string text)
+        {
+            Thread.Sleep(writeMs);
+            return files.WriteText(userPath, text);
+        }
+
+        public bool WriteBytes(string userPath, byte[] data)
+        {
+            Thread.Sleep(writeMs);
+            return files.WriteBytes(userPath, data);
+        }
+
+        public bool Rename(string fromUserPath, string toUserPath) => files.Rename(fromUserPath, toUserPath);
+        public bool Remove(string userPath) => files.Remove(userPath);
+        public string[] List(string userDirPath) => files.List(userDirPath);
     }
 
     /// A clock that stands where the test puts it.

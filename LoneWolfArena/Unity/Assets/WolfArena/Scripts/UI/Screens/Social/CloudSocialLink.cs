@@ -32,6 +32,9 @@ namespace WolfArena.UI
         public void StartLobby() => cloud.StartLobby();
         public void StartDirectory(string by) => cloud.StartDirectory(by);
         public void StopDirectory(string by) => cloud.StopDirectory(by);
+        public void AskCard(string id) => cloud.AskCard(id);
+        public string CardAsked(string id) => cloud.CardAsked(id);
+        public void CallOffAccepted() => cloud.RefuseChallengeCode();
         public bool PeerInMatch(string id) => cloud.PeerInMatch(id);
         public bool FriendAsked(string id) => cloud.FriendAsked(id);
         public bool RequestFriend(string id) => cloud.RequestFriend(id);
@@ -39,6 +42,7 @@ namespace WolfArena.UI
         public bool RequestsAllowed() => cloud.RequestsAllowed();
         public bool FriendChangesKept() => cloud.FriendChangesKept();
         public string WaitingFor() => cloud.WaitingFor();
+        public bool ChallengeAccepted() => cloud.ChallengeAccepted();
         public bool Invite(string id) => cloud.Invite(id);
         public void CancelInvite() => cloud.CancelInvite();
         public bool HasInvite() => cloud.HasInvite();
@@ -67,6 +71,7 @@ namespace WolfArena.UI
         public List<object> Messages(string id) => NetChat.Messages(id);
 
         public GDict Group => cloud.Group;
+        public GDict RoomRulesNow => cloud.RoomRulesNow();
         public List<object> GroupMembers() => cloud.GroupMembers();
         public long SearchFound => cloud.SearchFound;
         public long SearchNeeded => cloud.SearchNeeded;
@@ -75,6 +80,8 @@ namespace WolfArena.UI
         public void SetCodeJoin(bool on) => cloud.SetCodeJoin(on);
         public string CodeState => cloud.CodeState ?? "";
         public string JoinGroupCode(string code) => cloud.JoinGroupCode(code);
+        public bool CodeQuiet() => cloud.CodeQuiet();
+        public void CancelGroupCode() => cloud.CancelGroupCode();
         public GDict AnswerCodeAsk(string id, bool accept) => cloud.AnswerCodeAsk(id, accept);
         public void KickFromGroup(string id) => cloud.KickFromGroup(id);
         public void LeaveGroup() => cloud.LeaveGroup();
@@ -85,6 +92,13 @@ namespace WolfArena.UI
         public string FriendKey(string id) => cloud.FriendKey(id);
         public string SendFriendChat(string id, string text) => cloud.SendFriendChat(id, text);
         public string SendGroupChat(string text) => cloud.SendGroupChat(text);
+        public string SendGroupEmote(long emote) => cloud.SendGroupEmote(emote);
+        public bool ReadyWord() => cloud.ReadyWord();
+        public void SetReady(bool on) => cloud.SetReady(on);
+        public void PauseReady(bool on) => cloud.PauseReady(on);
+        public double BellIn() => cloud.BellIn();
+        public string RingBell(IReadOnlyList<string> ids) => cloud.RingBell(ids);
+        public event Action<string> BellRung { add => cloud.BellRung += value; remove => cloud.BellRung -= value; }
         public void MarkRead(string id) => NetChat.MarkRead(id);
         public List<object> GroupMessages(string gid) => NetChat.GroupMessages(gid);
         public long GroupUnread(string gid) => NetChat.GroupUnread(gid);
@@ -102,5 +116,6 @@ namespace WolfArena.UI
         public event Action<string> FriendChatChanged { add => cloud.FriendChatChanged += value; remove => cloud.FriendChatChanged -= value; }
         public event Action<string> GroupInvited { add => cloud.GroupInvited += value; remove => cloud.GroupInvited -= value; }
         public event Action GroupChatChanged { add => cloud.GroupChatChanged += value; remove => cloud.GroupChatChanged -= value; }
+        public event Action<int, string> GroupEmoteFrom { add => cloud.GroupEmoteFrom += value; remove => cloud.GroupEmoteFrom -= value; }
     }
 }

@@ -2,6 +2,7 @@ using System;
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Combat;
 using WolfArena.Core.Rules.Motion;
 using Object = UnityEngine.Object;
 
@@ -13,10 +14,12 @@ namespace WolfArena.Game.Tests
     /// camera's near and far; the poses with nothing near the camera (its place, forward and up after 2.5 s still, so
     /// the rig's lerps have settled), standing, crouching, prone, the pitch clamped at both ends and aiming down the
     /// sight (ADS_DIST, ADS_PIVOT, the gun's ads_fov); the spring arm's stop on the floor at cast_motion's step
-    /// (SafeFraction); the own model hidden with the camera at the head (HEAD_CLEAR); the physics tick turning the
+    /// (SafeFraction); the own model hidden in the scope alone (Thinning says the rest); the physics tick turning the
     /// spring arm to the aim of that moment before it sweeps (player.gd _sync_aim_rig), and the player's frame sweeping
     /// it once more when no sweep went along the view it draws (a frame without a tick, a turn after the tick). The
     /// pull-in against walls and the floor in the engine's own frame loop: WolfArena.App.Tests ArenaCameraTests.
+    /// The view is narrower than Godot's and goes sooner to a stance and a sight (lane aim): what the golden says of the
+    /// view's angle and of those two eases is held with Feel.OldView, and the new numbers beside it.
     /// </summary>
     public class PlayerCameraTests
     {
@@ -36,6 +39,7 @@ namespace WolfArena.Game.Tests
         [TearDown]
         public void RemoveTheCamera()
         {
+            Feel.All(false);
             if (cameraObject != null)
                 Object.DestroyImmediate(cameraObject);
         }
@@ -57,9 +61,10 @@ namespace WolfArena.Game.Tests
             Assert.That(PlayerCamera.CAM_RAISE, Is.EqualTo(Golden.F(c["CAM_RAISE"])));
             Assert.That(PlayerCamera.CAM_DIST, Is.EqualTo(Golden.F(c["CAM_DIST"])));
             Assert.That(PlayerCamera.CAM_RADIUS, Is.EqualTo(Golden.F(c["CAM_RADIUS"])));
-            Assert.That(PlayerCamera.HEAD_CLEAR, Is.EqualTo(Golden.F(c["HEAD_CLEAR"])));
+            // (nearer than Godot's 0.45: down to there he is a drawing one looks through, CameraAtWallsTests)
+            Assert.That(Golden.F(c["HEAD_CLEAR"]), Is.EqualTo(0.45f), "(ours: Thinning, never gone but for what is at the lens)");
             Assert.That(PlayerCamera.ADS_DIST, Is.EqualTo(Golden.F(c["ADS_DIST"])));
-            Assert.That(PlayerCamera.FOV_HIP, Is.EqualTo(Golden.F(c["FOV_HIP"])));
+            Assert.That(PlayerCamera.FOV_HIP_OLD, Is.EqualTo(Golden.F(c["FOV_HIP"])));
             Assert.That(PlayerCamera.PITCH_MIN, Is.EqualTo(Golden.F(c["PITCH_MIN"])));
             Assert.That(PlayerCamera.PITCH_MAX, Is.EqualTo(Golden.F(c["PITCH_MAX"])));
             Assert.That(Player.AIR_LOOK_RETURN, Is.EqualTo(Golden.F(c["AIR_LOOK_RETURN"])));
@@ -77,8 +82,9 @@ namespace WolfArena.Game.Tests
         [Test]
         public void TheCameraTakesPlayerGdsLens()
         {
+            Feel.OldView = true;
             var camera = NewRig().Camera;
-            Assert.That(camera.fieldOfView, Is.EqualTo(PlayerCamera.FOV_HIP), "Godot's fov is vertical, as Unity's");
+            Assert.That(camera.fieldOfView, Is.EqualTo(PlayerCamera.FOV_HIP_OLD), "Godot's fov is vertical, as Unity's");
             Assert.That(camera.nearClipPlane, Is.EqualTo(PlayerCamera.NEAR));
             Assert.That(camera.farClipPlane, Is.EqualTo(PlayerCamera.FAR));
         }
@@ -100,13 +106,14 @@ namespace WolfArena.Game.Tests
 
             // 2.5 s still at 60 frames a second from a standing start at the hip, as Godot made the pose: each frame
             // a physics tick (the spring arm's sweep), then the frame's camera
+            Feel.OldView = true;
             var rig = NewRig();
             if (ads)
                 rig.AdsFov = Golden.F(pose["ads_fov"]);
             for (int frame = 0; frame < 150; frame++)
             {
                 rig.ProcessSpring();
-                rig.Follow(feet, head.y - feet.y, yaw, pitch, prone, ads, Dt);
+                rig.Follow(feet, head.y - feet.y, yaw, pitch, prone ? Stance.Prone : Stance.Stand, ads, Dt);
             }
             Assert.That(rig.CamY, Is.EqualTo(head.y - feet.y).Within(1e-5f), name + ": the eye height + 0.02");
             Assert.That(rig.SpringLength, Is.EqualTo(Golden.F(pose["spring_length"])).Within(1e-5f), name);
@@ -171,26 +178,51 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
-        public void TheOwnModelHidesWithTheCameraAtTheHead()
+        public void TheOwnModelIsHiddenInTheScopeAlone()
         {
-            // _update_fade: within HEAD_CLEAR of the head the model is hidden, and shows again 0.05 m further out
             var rig = NewRig();
             var cam = rig.Camera.transform;
             var head = new Vector3(2f, 1.6f, -3f);
-            cam.position = head + new Vector3(0f, 0f, 0.44f);
-            Assert.That(rig.UpdateFade(head, true), Is.True, "within HEAD_CLEAR: hidden");
-            Assert.That(rig.HiddenClose, Is.True);
-            cam.position = head + new Vector3(0f, 0.48f, 0f);
-            Assert.That(rig.UpdateFade(head, true), Is.True, "hidden until 0.05 m past HEAD_CLEAR");
-            cam.position = head + new Vector3(0.51f, 0f, 0f);
-            Assert.That(rig.UpdateFade(head, true), Is.False, "out again");
-            cam.position = head + new Vector3(0f, 0f, -0.48f);
-            Assert.That(rig.UpdateFade(head, true), Is.False, "shown until within HEAD_CLEAR again");
-            cam.position = head + new Vector3(0f, 0f, 0.1f);
-            Assert.That(rig.UpdateFade(head, false), Is.False, "not the own view (eliminated): the model shows");
+            foreach (float d in new[] { 0.05f, 0.34f, 0.41f, 2f })
+            {
+                cam.position = head + new Vector3(0f, 0f, d);
+                Assert.That(rig.UpdateFade(head), Is.False, d + " m from his head: what is near of him is left out, not he");
+            }
             rig.Scoped = true;
             cam.position = head + new Vector3(0f, 0f, -2f);
-            Assert.That(rig.UpdateFade(head, true), Is.True, "in the scope (first person): hidden");
+            Assert.That(rig.UpdateFade(head), Is.True, "in the scope (first person): hidden");
+        }
+
+        /// Through a 2x sight the picture is taken at the gun, with its first frame, and the man is not in it; the line of the aim and its
+        /// length are the same as through every other sight, and after it the camera swings out again.
+        [Test]
+        public void ATwoTimesSightMovesThePictureAndNotTheAim()
+        {
+            var rig = NewRig();
+            Vector3 feet = new Vector3(3f, 0f, 4f), head = feet + Vector3.up * 1.62f;
+            for (int i = 0; i < 60; i++)
+                rig.Follow(feet, 1.82, 0.7, -0.2, Stance.Stand, true, Dt);
+            rig.CameraRay(out Vector3 from, out Vector3 along);
+            float length = rig.HitLength;
+            Assert.That(rig.DrawnLength, Is.EqualTo(length).Within(1e-3f));
+            Assert.That(rig.UpdateFade(head), Is.False);
+            rig.Sighted = true;
+            rig.Follow(feet, 1.82, 0.7, -0.2, Stance.Stand, true, Dt);
+            rig.CameraRay(out Vector3 from2, out Vector3 along2);
+            Assert.That(rig.DrawnLength, Is.EqualTo(PlayerCamera.SCOPE_DIST).Within(1e-3f), "with the first picture");
+            Assert.That(rig.UpdateFade(head), Is.True, "one's own man is not in it");
+            Assert.That(rig.UpdateFade(head + Vector3.back * 5f), Is.True);
+            Assert.That(rig.HitLength, Is.EqualTo(length).Within(1e-3f), "the aim's arm");
+            Assert.That(Vector3.Distance(from2, from), Is.LessThan(1e-3f), "the line of a shot begins where it began");
+            Assert.That(Vector3.Distance(along2, along), Is.LessThan(1e-5f));
+            Vector3 eye = rig.Camera.transform.position;
+            Assert.That(Vector3.Cross(eye - from, along).magnitude, Is.LessThan(1e-3f), "and the picture is taken on it");
+            rig.Sighted = false;
+            rig.Follow(feet, 1.82, 0.7, -0.2, Stance.Stand, true, Dt);
+            Assert.That(rig.DrawnLength, Is.InRange(0.06f, 0.5f), "out again softly");
+            for (int i = 0; i < 30; i++)
+                rig.Follow(feet, 1.82, 0.7, -0.2, Stance.Stand, true, Dt);
+            Assert.That(rig.DrawnLength, Is.EqualTo(length).Within(0.02f));
         }
 
         // A wall 2 m to the left of the origin (its face at x = -2, Unity space), on the world's layer: looking along +Z
@@ -213,17 +245,20 @@ namespace WolfArena.Game.Tests
             try
             {
                 var rig = NewRig();
-                rig.Follow(Vector3.zero, PlayerCamera.CAM_HEIGHT, 0.0, 0.0, false, false, 0f);
+                rig.Follow(Vector3.zero, PlayerCamera.CAM_HEIGHT, 0.0, 0.0, Stance.Stand, false, 0f);
                 Assert.That(rig.NeedsSweep(0.0, 0.0), Is.True, "placed, not yet swept");
                 rig.ProcessSpring();
                 Assert.That(rig.HitLength, Is.EqualTo(PlayerCamera.CAM_DIST), "the wall beside: nothing behind");
                 Assert.That(rig.NeedsSweep(0.0, 0.0), Is.False, "swept along the view");
                 Assert.That(rig.NeedsSweep(TowardTheWall, 0.0), Is.True, "another yaw: not swept along it");
                 Assert.That(rig.NeedsSweep(0.0, 0.1), Is.True, "another pitch");
-                // a sweep along the last frame's view, then the camera drawn along the new one: inside the wall
+                // a sweep along the last frame's view, then the camera drawn along the new one: the aim's arm ends inside the
+                // wall; the picture's own ray keeps the camera out of it
                 rig.ProcessSpring();
-                rig.Follow(Vector3.zero, PlayerCamera.CAM_HEIGHT, TowardTheWall, 0.0, false, false, 0f);
-                Assert.That(rig.Camera.transform.position.x, Is.LessThan(-2f), "the old view's sweep: past the wall's face");
+                rig.Follow(Vector3.zero, PlayerCamera.CAM_HEIGHT, TowardTheWall, 0.0, Stance.Stand, false, 0f);
+                rig.CameraRay(out Vector3 end, out _);
+                Assert.That(end.x, Is.LessThan(-2f), "the old view's sweep: past the wall's face");
+                Assert.That(rig.Camera.transform.position.x, Is.GreaterThan(-2f + PlayerCamera.CAM_RADIUS - 1e-3f), "the picture: not");
                 Assert.That(rig.NeedsSweep(TowardTheWall, 0.0), Is.True, "drawn along a view no sweep went along");
                 // the tick's order: the arm turned to the aim of this moment (SyncAim), then the sweep
                 rig.SyncAim(TowardTheWall, 0.0);
@@ -231,8 +266,8 @@ namespace WolfArena.Game.Tests
                 Assert.That(rig.HitLength, Is.LessThan(2f - PlayerCamera.CAM_RADIUS), "the wall pulls the camera in");
                 Assert.That(rig.HitLength, Is.GreaterThan(2f - PlayerCamera.CAM_RADIUS - PlayerCamera.CAM_DIST / 64f),
                     "at cast_motion's last clear step");
-                rig.Follow(Vector3.zero, PlayerCamera.CAM_HEIGHT, TowardTheWall, 0.0, false, false, 0f);
-                Assert.That(rig.Camera.transform.position.x, Is.GreaterThan(-2f + PlayerCamera.CAM_RADIUS),
+                rig.Follow(Vector3.zero, PlayerCamera.CAM_HEIGHT, TowardTheWall, 0.0, Stance.Stand, false, 0f);
+                Assert.That(rig.Camera.transform.position.x, Is.GreaterThan(-2f + PlayerCamera.CAM_RADIUS - 1e-5f),
                     "the camera's sphere short of the wall's face");
             }
             finally
@@ -297,16 +332,17 @@ namespace WolfArena.Game.Tests
             // player.gd _process: _cam_y = lerpf(_cam_y, target_y, 1.0 - exp(-10.0 * delta)),
             // spring_length = lerpf(spring_length, dist, 1.0 - exp(-12.0 * delta)) (dist 0.9 * CAM_DIST prone) and
             // _fov = lerpf(_fov, ads_fov, 1.0 - exp(-14.0 * delta)) aiming down the sight
+            Feel.OldView = true;
             var rig = NewRig();
             Assert.That(rig.CamY, Is.EqualTo(PlayerCamera.CAM_HEIGHT), "the rig starts at the standing height");
             Assert.That(rig.SpringLength, Is.EqualTo(PlayerCamera.CAM_DIST));
             Assert.That(rig.HitLength, Is.EqualTo(PlayerCamera.CAM_DIST));
-            rig.Follow(Vector3.zero, 0.42f, 0f, 0f, true, false, Dt);
+            rig.Follow(Vector3.zero, 0.42f, 0f, 0f, Stance.Prone, false, Dt);
             Assert.That(rig.CamY, Is.EqualTo(1.62 + (0.42 - 1.62) * (1.0 - Math.Exp(-10.0 / 60.0))).Within(1e-5));
             Assert.That(rig.SpringLength, Is.EqualTo(3.25 + (2.925 - 3.25) * (1.0 - Math.Exp(-12.0 / 60.0))).Within(1e-5));
             double camY = rig.CamY;
             float spring = rig.SpringLength;
-            rig.Follow(Vector3.zero, 0.42f, 0f, 0f, true, false, 0f);
+            rig.Follow(Vector3.zero, 0.42f, 0f, 0f, Stance.Prone, false, 0f);
             Assert.That(rig.CamY, Is.EqualTo(camY), "no time, no easing");
             Assert.That(rig.SpringLength, Is.EqualTo(spring));
             Assert.That(rig.HitLength, Is.EqualTo(PlayerCamera.CAM_DIST), "the camera's length changes at the physics tick");
@@ -314,17 +350,87 @@ namespace WolfArena.Game.Tests
             Assert.That(rig.HitLength, Is.EqualTo(spring), "the tick's sweep: nothing behind, the whole spring");
             // the camera follows the drawn feet at once (the rig's height, the spring and the pivot ease)
             var feet = new Vector3(4f, 1f, -2f);
-            rig.Follow(feet, 0.42f, 0f, 0f, true, false, 0f);
+            rig.Follow(feet, 0.42f, 0f, 0f, Stance.Prone, false, 0f);
             var expected = PlayerCamera.CameraPosition(feet + Vector3.up * (float)camY, PlayerCamera.ViewRotation(0f, 0f), spring);
             Golden.Near(rig.Camera.transform.position, expected, 1e-5f, "the camera over the drawn feet");
             // aiming down the sight: the field of view and the pivot ease in
             rig.AdsFov = 50f;
-            rig.Follow(feet, 0.42f, 0f, 0f, false, true, Dt);
+            rig.Follow(feet, 0.42f, 0f, 0f, Stance.Stand, true, Dt);
             float k = (float)(1.0 - Math.Exp(-12.0 / 60.0));
             Assert.That(rig.Fov, Is.EqualTo(68.0 + (50.0 - 68.0) * (1.0 - Math.Exp(-14.0 / 60.0))).Within(1e-6));
             Assert.That(rig.Camera.fieldOfView, Is.EqualTo((float)rig.Fov));
             Golden.Near(rig.Pivot, Vector3.LerpUnclamped(PlayerCamera.HIP_PIVOT, PlayerCamera.ADS_PIVOT, k), 1e-6f,
                 "the pivot eases to ADS_PIVOT");
+        }
+
+        // ------------------------------------------------------------------ the view as it is now
+
+        [Test]
+        public void TheViewFromTheHipIsSixtyDegreesHighSoAFighterStandsASixthTaller()
+        {
+            Assert.That(PlayerCamera.HipFov, Is.EqualTo(60.0));
+            var rig = NewRig();
+            Assert.That(rig.Camera.fieldOfView, Is.EqualTo(60f), "from the first picture");
+            Assert.That(rig.Fov, Is.EqualTo(60.0));
+            rig.Follow(Vector3.zero, PlayerCamera.CAM_HEIGHT, 0f, 0f, Stance.Stand, false, Dt);
+            Assert.That(rig.Camera.fieldOfView, Is.EqualTo(60f), "and in every one from the hip");
+            // how much of the picture's height a fighter 10 m from the camera fills, against the old view
+            double tall = Math.Tan(34.0 * Math.PI / 180.0) / Math.Tan(30.0 * Math.PI / 180.0);
+            Assert.That(tall, Is.EqualTo(1.169).Within(0.001));
+        }
+
+        // a sight's table (Weapons, OnlineGuns) in degrees, and the view through it
+        [TestCase(68.0, 60.0)]
+        [TestCase(58.0, 50.77)]
+        [TestCase(56.0, 48.94)]
+        [TestCase(50.0, 43.52)]
+        [TestCase(37.27, 32.20)]
+        [TestCase(14.0, 12.00)]
+        public void ASightZoomsAsMuchAgainstTheHipAsItsTableSays(double table, double view)
+        {
+            Assert.That(PlayerCamera.SightFov(table), Is.EqualTo(view).Within(0.01), "the view through the sight");
+            // its zoom against the hip and against every other sight: the same as in the view the tables were made for
+            Assert.That(Half(PlayerCamera.SightFov(table)) / Half(PlayerCamera.HipFov), Is.EqualTo(Half(table) / Half(68.0)).Within(1e-12));
+            foreach (double other in new[] { 68.0, 58.0, 56.0, 50.0, 37.27, 14.0 })
+                Assert.That(Half(PlayerCamera.SightFov(table)) / Half(PlayerCamera.SightFov(other)),
+                    Is.EqualTo(Half(table) / Half(other)).Within(1e-9), table + " against " + other);
+            Feel.OldView = true;
+            Assert.That(PlayerCamera.SightFov(table), Is.EqualTo(table), "the old view: the table itself");
+        }
+
+        static double Half(double degrees) => Math.Tan(degrees * Math.PI / 360.0);
+
+        [Test]
+        public void TheViewIsSoonAtANewStanceAndAtASight()
+        {
+            // both ease at 22 a second (90 % of the way in a tenth of a second); the arm and the pivot as before (12)
+            var rig = NewRig();
+            rig.Follow(Vector3.zero, 0.42f, 0f, 0f, Stance.Prone, false, Dt);
+            Assert.That(rig.CamY, Is.EqualTo(1.62 + (0.42 - 1.62) * (1.0 - Math.Exp(-22.0 / 60.0))).Within(1e-5), "the rig's height");
+            Assert.That(rig.SpringLength, Is.EqualTo(3.25 + (2.925 - 3.25) * (1.0 - Math.Exp(-12.0 / 60.0))).Within(1e-5), "the arm");
+            rig.AdsFov = (float)PlayerCamera.SightFov(50.0);
+            rig.Follow(Vector3.zero, 0.42f, 0f, 0f, Stance.Stand, true, Dt);
+            Assert.That(rig.Fov, Is.EqualTo(60.0 + (43.52 - 60.0) * (1.0 - Math.Exp(-22.0 / 60.0))).Within(0.01), "the zoom");
+            Assert.That(rig.Camera.fieldOfView, Is.EqualTo((float)rig.Fov));
+            Golden.Near(rig.Pivot, Vector3.LerpUnclamped(PlayerCamera.HIP_PIVOT, PlayerCamera.ADS_PIVOT, (float)(1.0 - Math.Exp(-12.0 / 60.0))), 1e-6f,
+                "the pivot");
+        }
+
+        [Test]
+        public void TheEasesTakeTheSameTimeAtEveryRateOfPictures()
+        {
+            // a tenth of a second at 20, 30, 60 and 120 pictures a second
+            foreach (int rate in new[] { 20, 30, 60, 120 })
+            {
+                var rig = NewRig();
+                rig.AdsFov = (float)PlayerCamera.SightFov(50.0);
+                for (int i = 0; i < rate / 10; i++)
+                    rig.Follow(Vector3.zero, 0.42f, 0f, 0f, Stance.Prone, true, 1f / rate);
+                double k = 1.0 - Math.Exp(-2.2);
+                Assert.That(rig.CamY, Is.EqualTo(1.62 + (0.42 - 1.62) * k).Within(1e-4), rate + " pictures a second: the rig's height");
+                Assert.That(rig.Fov, Is.EqualTo(60.0 + (PlayerCamera.SightFov(50.0) - 60.0) * k).Within(1e-3), rate + " pictures a second: the zoom");
+                Object.DestroyImmediate(cameraObject);
+            }
         }
     }
 }

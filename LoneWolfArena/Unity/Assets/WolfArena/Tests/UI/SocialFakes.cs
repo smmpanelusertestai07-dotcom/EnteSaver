@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Net.Protocol;
 using WolfArena.Save;
 
 namespace WolfArena.UI.Tests
@@ -53,6 +54,15 @@ namespace WolfArena.UI.Tests
         public void StartLobby() => Lobbies++;
         public void StartDirectory(string by) => DirectoryCalls.Add("start " + by);
         public void StopDirectory(string by) => DirectoryCalls.Add("stop " + by);
+
+        /// <summary>The players whose card was asked for by the whole ID, in order ("" nobody any more), and what came of the last.</summary>
+        public readonly List<string> CardAsks = new List<string>();
+        public string CardAnswer = "asking";
+        public void AskCard(string id) => CardAsks.Add(id);
+        public int CalledOff;
+        public void CallOffAccepted() => CalledOff++;
+        public string CardAsked(string id) => id != "" && CardAsks.Count > 0 && CardAsks[CardAsks.Count - 1] == id ? CardAnswer : "";
+
         public bool PeerInMatch(string id) => Peers.Get(id) is GDict p && GV.Truthy(p.Get("im", false));
         public bool FriendAsked(string id) => game.Profile["friend_out"] is GDict o && o.Has(id);
 
@@ -83,6 +93,8 @@ namespace WolfArena.UI.Tests
         public bool RequestsAllowed() => Allowed && GV.Truthy(game.Settings.Get("friend_requests", true));
         public bool FriendChangesKept() => Kept;
         public string WaitingFor() => Waiting;
+        public bool Accepted;
+        public bool ChallengeAccepted() => Accepted;
 
         public bool Invite(string id)
         {
@@ -159,6 +171,8 @@ namespace WolfArena.UI.Tests
         public readonly Dictionary<string, string> Keys = new Dictionary<string, string>(StringComparer.Ordinal);
         public readonly Dictionary<string, List<object>> GroupChats = new Dictionary<string, List<object>>(StringComparer.Ordinal);
         public readonly Dictionary<string, long> GroupUnreadBy = new Dictionary<string, long>(StringComparer.Ordinal);
+        /// <summary>The group's chat is the game's own (NetChat's, as CloudSocialLink has it), not GroupChats.</summary>
+        public bool OwnGroupChat;
         public readonly List<string> JoinedCodes = new List<string>();
         public readonly List<bool> CodeJoins = new List<bool>();
         public readonly List<(string id, bool yes)> CodeAnswers = new List<(string, bool)>();
@@ -190,6 +204,7 @@ namespace WolfArena.UI.Tests
         }
 
         public GDict Group => GroupDict;
+        public GDict RoomRulesNow { get; set; } = new GDict();
         public long SearchFound { get; set; }
         public long SearchNeeded { get; set; }
 
@@ -221,6 +236,17 @@ namespace WolfArena.UI.Tests
             if (JoinWhy == "")
                 CodeStateNow = "asking";
             return JoinWhy;
+        }
+
+        public bool CodeQuietNow;
+        public bool CodeQuiet() => CodeQuietNow;
+        public int CodeCancels;
+
+        public void CancelGroupCode()
+        {
+            CodeCancels++;
+            CodeStateNow = "";
+            CodeQuietNow = false;
         }
 
         public GDict AnswerCodeAsk(string id, bool accept)
@@ -287,13 +313,17 @@ namespace WolfArena.UI.Tests
             UnreadBy.Remove(id);
         }
 
-        public List<object> GroupMessages(string gid) => GroupChats.TryGetValue(gid, out var m) ? m : new List<object>();
-        public long GroupUnread(string gid) => GroupUnreadBy.TryGetValue(gid, out long n) ? n : 0;
+        public List<object> GroupMessages(string gid) =>
+            OwnGroupChat ? NetChat.GroupMessages(gid) : GroupChats.TryGetValue(gid, out var m) ? m : new List<object>();
+
+        public long GroupUnread(string gid) => OwnGroupChat ? NetChat.GroupUnread(gid) : GroupUnreadBy.TryGetValue(gid, out long n) ? n : 0;
 
         public void GroupMarkRead(string gid)
         {
             GroupMarked.Add(gid);
             GroupUnreadBy.Remove(gid);
+            if (OwnGroupChat)
+                NetChat.GroupMarkRead(gid);
         }
 
         public event Action<string, string> CodeAsked;
@@ -304,12 +334,43 @@ namespace WolfArena.UI.Tests
         public event Action DirectoryChanged;
         public event Action GroupChanged;
         public event Action InviteCancelled;
+
+        // READY and the bell
+        public bool Ready = true, Paused;
+        public double BellWait;
+        public readonly List<string> Bells = new List<string>();
+        public event Action<string> BellRung;
+        public void FireBell(string id) => BellRung?.Invoke(id);
+        public bool ReadyWord() => Ready;
+        public void SetReady(bool on) => Ready = on;
+        public void PauseReady(bool on) => Paused = on;
+        public double BellIn() => BellWait;
+
+        public string RingBell(IReadOnlyList<string> ids)
+        {
+            if (BellWait > 0.0)
+                return "WAIT";
+            Bells.AddRange(ids);
+            return "";
+        }
+
         public event Action<string> Invited;
         public event Action<string> InviteFailed;
         public event Action<bool, string> InviteAnswered;
         public event Action<string> FriendChatChanged;
         public event Action<string> GroupInvited;
         public event Action GroupChatChanged;
+        public event Action<int, string> GroupEmoteFrom;
+
+        public readonly List<long> SentEmotes = new List<long>();
+
+        public string SendGroupEmote(long emote)
+        {
+            SentEmotes.Add(emote);
+            return SendWhy;
+        }
+
+        public void FireGroupEmote(int emote, string id) => GroupEmoteFrom?.Invoke(emote, id);
 
         public void FirePeers() => PeersChanged?.Invoke();
         public void FireFriends() => FriendsChanged?.Invoke();

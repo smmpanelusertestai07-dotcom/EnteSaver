@@ -172,7 +172,7 @@ namespace WolfArena.UI.Tests
             var texts = Texts(p.Body[n - 3]);
             Assert.That(texts[0], Is.EqualTo("Send crash reports"), "its title");
             Assert.That(texts, Has.Member(SettingsCrash.NOTE), "its note");
-            Assert.That(SettingsCrash.NOTE, Does.Contain("no name, no chat, no account"));
+            Assert.That(SettingsCrash.NOTE, Does.Contain("your phone's model").And.Contain("no name, no chat, no player ID"));
             var seg = Switch(p);
             Assert.That(seg.childCount, Is.EqualTo(2));
             Assert.That(Seg(seg, 0).text, Is.EqualTo("OFF"));

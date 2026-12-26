@@ -55,6 +55,10 @@ const RUN_AUTHORED := 2.0
 const RUNX_AUTHORED := 5.0
 const CROUCH_AUTHORED := 1.0
 const PRONE_AUTHORED := 0.30
+## No cycle plays faster than this many times its own pace; the crawl's clip creeps, so it may more
+## (3.9 for a rifle's 1.17 m/s, 4.7 for the fists').
+const GAIT_SCALE_MAX := 3.5
+const CRAWL_SCALE_MAX := 4.8
 ## sprint_fwd (anims_extra2): long strides, a strong forward lean, the arms pumping with the gun low.
 const SPRINT_AUTHORED := 5.5
 ## The reference's hip carry: standing (idle, walk, run) the gun hangs low in the right hand
@@ -980,7 +984,8 @@ static func gait_weight(speed: float, stance: int, run_authored: float) -> float
 ## slide nor skate at any speed; close to standstill it eases back to 1 (the idle's own pace).
 static func gait_scale(speed: float, stance: int, run_authored: float) -> float:
 	var g := gait_speeds(stance, run_authored)
-	return lerpf(1.0, minf(maxf(speed, g.y) / g.x, 3.5), clampf(speed / 0.4, 0.0, 1.0))
+	var most := CRAWL_SCALE_MAX if stance == Fighter.Stance.PRONE else GAIT_SCALE_MAX
+	return lerpf(1.0, minf(maxf(speed, g.y) / g.x, most), clampf(speed / 0.4, 0.0, 1.0))
 
 
 ## Counts the time off the floor; touching down after a real fall starts the landing dip.

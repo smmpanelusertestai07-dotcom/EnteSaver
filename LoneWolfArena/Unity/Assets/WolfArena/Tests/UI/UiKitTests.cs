@@ -39,9 +39,27 @@ namespace WolfArena.UI.Tests
 
         static Dictionary<string, object> kitGolden;
 
+        /// <summary>The kit's golden in the game's own look: OurLook's table, then the few parts that have another role or form
+        /// there (Tools/ported_from/look.txt).</summary>
+        static Dictionary<string, object> OurKit()
+        {
+            var g = OurLook.Of(Golden.Load("ui_kit.json"));
+            foreach (var pair in Golden.Obj(g["kit"]))
+            {
+                string call = pair.Key;
+                if (call.StartsWith("glyph_button(", StringComparison.Ordinal))
+                    OurLook.Put(pair.Value, "props/theme_override_colors:icon_pressed_color", UiKit.ACCENT_LINE);
+                if (call.StartsWith("plate_row(", StringComparison.Ordinal))                   // the grey line under a row's title: 18, his 15
+                    foreach (object n in Golden.List(Golden.Obj(Golden.List(Golden.Obj(Golden.List(Golden.Obj(pair.Value)["children"])[0])["children"])[0])["children"]))
+                        if (Golden.Obj(Golden.Obj(n)["props"]).TryGetValue("theme_override_font_sizes/font_size", out var size) && Golden.I(size) == 15)
+                            Golden.Obj(Golden.Obj(n)["props"])["theme_override_font_sizes/font_size"] = 18.0;
+            }
+            return g;
+        }
+
         static Dictionary<string, object> Kit(string call)
         {
-            kitGolden ??= Golden.Load("ui_kit.json");
+            kitGolden ??= OurKit();
             var kit = Golden.Obj(kitGolden["kit"]);
             Assert.That(kit.ContainsKey(call), Is.True, "ui_kit.json has no kit call " + call);
             return Golden.Obj(kit[call]);
@@ -49,14 +67,14 @@ namespace WolfArena.UI.Tests
 
         static Dictionary<string, object> Constants()
         {
-            kitGolden ??= Golden.Load("ui_kit.json");
+            kitGolden ??= OurKit();
             return Golden.Obj(kitGolden["constants"]);
         }
 
         /// <summary>Godot's default theme for Button, as a Button in the game's tree gets it.</summary>
         static Dictionary<string, object> ButtonTheme()
         {
-            kitGolden ??= Golden.Load("ui_kit.json");
+            kitGolden ??= OurKit();
             return Golden.Obj(kitGolden["button_theme"]);
         }
 
@@ -573,6 +591,7 @@ namespace WolfArena.UI.Tests
             Assert.That(UiKit.ResourcePathOf("avatars/a3.png"), Is.EqualTo("Art/UI/avatars/a3"));
             Assert.That(UiKit.ResourcePathOf("res://assets/ui/icons/v_settings.png"), Is.EqualTo("Art/UI/icons/v_settings"));
             Assert.That(UiKit.ResourcePathOf("res://assets/textures/glow.png"), Is.EqualTo("Art/Textures/glow"));
+            Assert.That(UiKit.ResourcePathOf(UiKit.LOOK_DIR + "duel.jpg"), Is.EqualTo("Art/Look/duel"), "a picture that only this game has");
             Assert.That(UiKit.ResourcePathOf("res://scripts/ui.gd"), Is.Null, "nothing outside the art folders");
             // the files Godot loaded for texture("logo.png") and icon_texture("v_settings")
             Assert.That((string)Kit("texture(\"logo.png\")")["path"], Is.EqualTo("assets/ui/logo.png"));
@@ -621,7 +640,8 @@ namespace WolfArena.UI.Tests
             b.BorderWidthBottom = 3;
             Assert.That(a.BgColor, Is.EqualTo(UiKit.PANEL));
             Assert.That(a.BorderWidthBottom, Is.EqualTo(1));
-            Assert.That(b.CornerRadiusBottomRight, Is.EqualTo(8));
+            Assert.That(b.CornerRadiusTopLeft, Is.EqualTo(8), "the house cut");
+            Assert.That(b.CornerRadiusBottomRight, Is.EqualTo(0));
         }
 
         [Test]
@@ -767,7 +787,7 @@ namespace WolfArena.UI.Tests
             Assert.That(b.GetDrawMode(), Is.EqualTo(UiButton.DrawMode.Disabled));
             Assert.That(b.enabledSelf, Is.False, "a disabled button takes no tap");
             Assert.That(b.StyleBoxFor(b.GetDrawMode()), Is.SameAs(b.GetThemeStyleboxOverride("disabled")));
-            AssertColor(b.style.color.value, UiColor.WithAlpha(UiKit.INK, 0.45f), "disabled text");
+            AssertColor(b.style.color.value, UiKit.TEXT_DIM, "disabled text");
             b.Disabled = false;
             Assert.That(b.enabledSelf, Is.True);
             AssertColor(b.style.color.value, UiKit.INK, "enabled again");
@@ -964,7 +984,7 @@ namespace WolfArena.UI.Tests
         {
             // ui.gd chamfer as a room's rule tag gets it (slot_panel.gd rules_strip): a cut corner, drawn under the text
             var tag = UiKit.Label("FIRST TO 5", 17, UiKit.INK, "heavy");
-            StyleBoxFlat cut = UiKit.Chamfer(UiKit.ACCENT, 5, 0, Color.clear, 12f, new[] { "br" });
+            StyleBoxFlat cut = UiKit.Chamfer(UiKit.ACCENT, 5, 0, Color.clear, 12f);
             Assert.That(UiKit.IsPlainBox(cut), Is.False);
             Assert.DoesNotThrow(() => UiKit.SetLabelStyle(tag, cut));
             Assert.That(UiKit.LabelStyle(tag), Is.SameAs(cut));

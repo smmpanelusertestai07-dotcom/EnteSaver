@@ -26,9 +26,11 @@ namespace WolfArena.Core.Rules
         public const float ADJUSTMENT_CONTRAST = 1.1f;
         public const float ADJUSTMENT_SATURATION = 1.18f;
 
-        /// <summary>fog_enabled: fog_light_color (0.86, 0.58, 0.5) (sRGB), fog_light_energy (Godot's default 1.0),
-        /// fog_density 0.0045, fog_sky_affect 0 (the sky stays clear), the fog mode Godot's default, exponential.</summary>
-        public const float FOG_R = 0.86f, FOG_G = 0.58f, FOG_B = 0.5f;
+        /// <summary>fog_enabled: fog_light_color (sRGB), fog_light_energy (Godot's default 1.0),
+        /// fog_density 0.0045, fog_sky_affect 0 (the sky stays clear), the fog mode Godot's default, exponential. The colour is
+        /// the game's own: the blue air of a monsoon evening, not lobby.gd's (0.86, 0.58, 0.5) of a dusk
+        /// (Tools/ported_from/look.txt, THE LOBBY'S YARD).</summary>
+        public const float FOG_R = 0.50f, FOG_G = 0.66f, FOG_B = 0.72f;
         public const float FOG_LIGHT_ENERGY = 1f;
         public const float FOG_DENSITY = 0.0045f;
         public const float FOG_SKY_AFFECT = 0f;
@@ -58,9 +60,24 @@ namespace WolfArena.Core.Rules
         /// level gets a bit more than in a match").</summary>
         public static float Scale3D(int g) => SCALE_3D[Level(g)];
 
+        // Unity's own (Tools/ported_from/lobby.txt): the most lines the stage is drawn with, a step more than in a match
+        // (ArenaLookRules.Lines) for the reason the share is: one hero, close by, and little else.
+        static readonly int[] LINES = { 720, 900, 1080, 1080 };
+
+        /// <summary>The most lines (pixels along the screen's short side) of the stage's 3D picture.</summary>
+        public static int Lines(int g) => LINES[Level(g)];
+
+        /// <summary>The stage's 3D scale on a screen whose short side is `shortSide` pixels: its share, never more than its
+        /// Lines (ArenaLookRules.Scale3D).</summary>
+        public static float Scale3D(int g, int shortSide) => PictureSize.Scale(Scale3D(g), Lines(g), shortSide);
+
         /// <summary>STAGE_QUALITY[g][1]: MSAA's samples, 1 for none ("MEDIUM (what AUTO picks on most phones) keeps 2x
         /// MSAA: [...] without it the hero's outline shows jagged steps on a phone"; EXTREME 4x).</summary>
         public static int Msaa(int g) => MSAA[Level(g)];
+
+        /// <summary>The lamps besides its sun that the stage's hero stands in, on every level: key, two rims, fill, face. (Unity's
+        /// URP takes an object's most lamps in one number, a match's levels have fewer: ArenaLookRules.Lamps.)</summary>
+        public const int LAMPS = 5;
 
         /// <summary>"LOW has no MSAA but gets FXAA" (screen_space_aa FXAA if g == 0).</summary>
         public static bool Fxaa(int g) => Level(g) == 0;

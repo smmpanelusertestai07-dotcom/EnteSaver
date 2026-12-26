@@ -44,10 +44,11 @@ namespace WolfArena.UI
         public long PickFee(long fee) => api.PickFee(fee);
         public string ClosedWhy(string what) => api.ClosedWhy(what);
         public bool PaidShown() => RoomsHooks.PaidShown(api);
+        public bool AsksAdult() => api.AsksAdult();
         public bool UpdateNeeded() => api.UpdateNeeded();
         public bool Reachable() => api.Reachable();
-        public bool Full => api.Full;
-        public string FullText() => api.FullText();
+        public bool Full => api.NoAccount;
+        public string FullText() => api.NoAccountText();
         public List<object> OpenList => api.OpenList;
         public long OpenMs => api.OpenMs;
         public long ServerOffset => api.ServerOffset;
@@ -65,7 +66,9 @@ namespace WolfArena.UI
         public GDict Paid => api.Paid;
         public GDict RoomPaid() => api.RoomPaid(api.Cloud);
         public GDict RoomPaidAgain() => api.RoomPaidAgain(api.Cloud);
-        public bool PaidStartKnown() => api.StartKnown();
+        // (.. or its host closed the room for the match its START began, and this phone's seat did not come: Cloud.RoomClosedForMatch)
+        public bool PaidStartKnown() => api.StartKnown()
+            || (api.Cloud is Cloud c && !c.RoomClosedForMatch(GV.Str(api.Paid.Get("code", ""))).IsEmpty());
         public long Coins => api.Coins;
         public long TotalCoins() => api.TotalCoins();
         public long DepositCoins => api.DepositCoins;
@@ -107,6 +110,7 @@ namespace WolfArena.UI
         public bool Online => cloud.Status == "online" && ops != null && ops.OpenRoom != null;
         public string OfflineLine => cloud.OfflineLine();
         public string WaitingFor() => cloud.WaitingFor();
+        public bool ChallengeAccepted() => cloud.ChallengeAccepted();
         public string MyId => cloud.MyId;
         public long RoomsListenMs => cloud.RoomsAskedAt();
         public void StartLobby() => cloud.StartLobby();
@@ -132,6 +136,9 @@ namespace WolfArena.UI
         public GDict JoinCard() => cloud.JoinCard();
         public bool RoomWaitingHost() => cloud.RoomWaitingHost();
         public bool RoomHeld() => cloud.RoomHeld();
+        public bool RoomWasPaid() => cloud.RoomWasPaid();
+        public void RoomWasPaidSaid() => cloud.RoomWasPaidSaid();
+        public bool JoinQuiet() => cloud.JoinQuiet();
         public string RoomNotice { get => cloud.RoomNotice; set => cloud.RoomNotice = value; }
         public bool ClosedForMatch() => cloud.HeldRoomNotice().Length != 0;
 

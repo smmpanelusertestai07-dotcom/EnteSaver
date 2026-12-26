@@ -1,0 +1,7 @@
+{
+    "name": "ZzNight",
+    "rootNamespace": "ZzNight",
+    "references": ["WolfArena.Core", "WolfArena.Core.Rules", "WolfArena.Save", "WolfArena.Game", "WolfArena.UI", "WolfArena.UI.Hud", "WolfArena.Server", "WolfArena.Net.Protocol", "WolfArena.App", "WolfArena.Editor", "Unity.RenderPipelines.Core.Runtime", "Unity.RenderPipelines.Universal.Runtime"],
+    "includePlatforms": ["Editor"],
+    "autoReferenced": false
+}

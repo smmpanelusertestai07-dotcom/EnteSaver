@@ -1,5 +1,6 @@
 // World lane (lanes/world.txt STEP 1d): map_kit.gd's two spawn-barrier shaders (_barrier_shader) as one URP shader:
-// _Strip 0 is the glowing wall across an alcove mouth, _Strip 1 the floor strip in front of it. Godot's render mode
+// _Strip 0 is the curtain across an alcove mouth, _Strip 1 the line on the floor under it. Their colours and strengths are the
+// map's row (MapStyle's Gate...: a thin pale mist and a teal line; Godot's were a red glow). Godot's render mode
 // (unshaded, cull_disabled, shadows_disabled, depth_draw_never, blend_add) and fragment code, with Godot's UV (V = 0 at
 // the floor for the wall; MapKit's meshes hold Unity's 1 - V) and Godot's TIME (here the time since the level loaded).
 // The ALBEDO is sRGB, as every Godot shader's is on the Compatibility renderer (the game's): its scene shader makes it linear
@@ -20,6 +21,9 @@ Shader "WolfArena/World Barrier"
     Properties
     {
         _Strip ("Floor strip (1) or wall (0)", Float) = 0
+        _Tint ("Colour (sRGB)", Vector) = (0.89, 0.94, 0.91, 0)
+        _Amount ("Wall: everywhere, bands, grid, foot; strip: everywhere, middle, how much comes and goes", Vector) = (0.1, 0, 0, 0.42)
+        _Drift ("Wall: how strong it drifts about", Float) = 0.12
     }
 
     SubShader
@@ -38,11 +42,16 @@ Shader "WolfArena/World Barrier"
             #pragma target 3.0
             #pragma vertex Vert
             #pragma fragment Frag
+            // a graphics level's short way out (WorldLook.hlsl)
+            #pragma multi_compile_fragment _ _WORLD_LOW _WORLD_MEDIUM _WORLD_HIGH
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/WolfArena/Shaders/WorldLook.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
+                float4 _Tint;
+                float4 _Amount;
                 float _Strip;
+                float _Drift;
             CBUFFER_END
 
             struct Attributes
@@ -75,8 +84,8 @@ Shader "WolfArena/World Barrier"
                 if (_Strip > 0.5)
                 {
                     float edge = WorldSmoothstep(0.0, 0.35, uv.y) * WorldSmoothstep(1.0, 0.65, uv.y);
-                    float pulse = 0.8 + 0.2 * sin(t * 5.0);
-                    color = float3(1.0, 0.16, 0.08) * (0.6 + 1.6 * edge) * pulse;
+                    float pulse = 1.0 - _Amount.z + _Amount.z * sin(t * 5.0);
+                    color = _Tint.rgb * (_Amount.x + _Amount.y * edge) * pulse;
                 }
                 else
                 {
@@ -84,9 +93,11 @@ Shader "WolfArena/World Barrier"
                     float h = uv.y;
                     float bands = 0.5 + 0.5 * sin(h * 40.0 - t * 3.0);
                     float grid = WorldSmoothstep(0.85, 1.0, sin(uv.x * 120.0) * 0.5 + 0.5) * 0.35;
-                    float baseGlow = exp(-h * 6.0);
-                    float k = (0.12 + 0.16 * bands + grid * 0.5) * WorldSmoothstep(1.0, 0.55, h) + 1.3 * baseGlow;
-                    color = float3(1.0, 0.13, 0.07) * k;
+                    float drift = 0.5 + 0.5 * sin(uv.x * 7.0 + t * 0.6 + 2.0 * sin(h * 4.0 - t * 0.37));
+                    float foot = exp(-h * 6.0);
+                    float k = (_Amount.x + _Amount.y * bands + _Amount.z * grid + _Drift * drift) * WorldSmoothstep(1.0, 0.55, h)
+                        + _Amount.w * foot;
+                    color = _Tint.rgb * k;
                 }
                 // the ALBEDO (sRGB) made linear as Godot's scene shader makes it
                 return float4(WorldOutput(WorldSrgbToLinear(color), input.positionWS), 1.0);

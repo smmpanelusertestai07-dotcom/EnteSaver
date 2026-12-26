@@ -12,10 +12,10 @@ extends RefCounted
 ## - the shots and the time to kill through the round's level 2 armour at 5, 15 and 30 m, every
 ##   pellet on the target, each hit rounded as Fighter.hit_points does (STK, design/WEAPONS.txt);
 ##   limbs as the body; no pistol kills faster than any rifle at 15 m;
-## - the movement: each gun its own, none faster than the fastest gun before (GUN_MOVE_MAX 1.06:
-##   the SMGs, the pistols below them), the fists 1.15;
+## - the movement: each gun its own, none faster than GUN_MOVE_MAX (1.16:
+##   the SMGs, the pistols below them), the fists 1.2;
 ## - the kits: the fixed attachments, each with its line and the numbers it lies in;
-## - the round's kit: level 2 armour (helmet 45 %, vest 50 %, a quarter of an explosion), 2 med kits
+## - the round's kit: level 2 armour (helmet 45 %, vest 35 %, a quarter of an explosion), 2 med kits
 ##   of 75 HP in 4 s, 2 shield walls of 600 HP, 1 frag; a punch does through the vest what it did
 ##   before, the frag at least 60 anywhere in its blast; HOW TO PLAY and the loading tip say so;
 ## - the pick shows the panel: at 1280x720 and 1560x720 the eight stats and the chips fit under the
@@ -54,53 +54,53 @@ const ORDER_GAP := 3
 const AS_ARMORY := {"RELOAD SPEED": 1.0, "ACCURACY": 1.0, "MOVEMENT SPEED": 0.5, "ARMOR PENETRATION": 0.5}
 ## Bars apart from the armoury's on purpose (design/WEAPONS.txt), with the side they are on: aimed,
 ## the scoped bolt rifles have no spread (above); the shotguns keep their pellet cone (below).
-const APART := {"sniper": {"ACCURACY": 1}, "kar98k": {"ACCURACY": 1}, "lever": {"ACCURACY": -1}, "sg": {"ACCURACY": -1}}
+## The M4A1 is the light rifle: a little quicker on its feet than the others (numbers 4).
+const APART := {"sniper": {"ACCURACY": 1}, "kar98k": {"ACCURACY": 1}, "lever": {"ACCURACY": -1}, "sg": {"ACCURACY": -1}, "ar": {"MOVEMENT SPEED": 1}}
+## Two guns the other way round than in the armoury, on purpose, [the one behind, the one before it]: the marksman rifle's bullet
+## does more to a body than its bar says (numbers 3), the light rifle walks with the light shotgun and the sidearm carries across a
+## hall, not a room (numbers 4).
+const TURNED := {"DAMAGE": [["pistol", "sks"]], "MOVEMENT SPEED": [["sg", "ar"]], "RANGE": [["bizon", "sidearm"]]}
 ## Our DAMAGE, RATE OF FIRE and RANGE bars (our own units: damage and falloff are ours).
 ## (changed on purpose in 1.14.0, review, the armoury's order 3 px apart: the BIZON's DAMAGE 54 ->
 ## 53, the FALCON SR's RATE OF FIRE 26.67 -> 25.71 and the KAR98K's 26.67 -> 27.06 (1.13.0's
 ## tempos), the WREN 9's RANGE 29 -> 19)
 const PANEL := {
-	"ar": [54.0, 57.0, 79.0], "ak": [61.5, 54.99, 73.0], "groza": [60.75, 58.01, 77.0], "smg": [48.0, 83.04, 19.0],
-	"bizon": [53.0, 74.96, 20.0], "lever": [92.5, 40.01, 16.5], "sg": [87.6, 38.98, 10.0], "pistol": [82.5, 34.0, 81.0],
-	"sniper": [95.0, 25.71, 97.9], "kar98k": [84.38, 27.06, 84.0], "sks": [77.88, 35.62, 94.3], "m1917": [61.5, 57.0, 18.0],
-	"sidearm": [39.0, 43.99, 19.0],
+	"ar": [39.40, 56.19, 79.00], "ak": [43.37, 52.93, 73.00], "groza": [40.39, 56.19, 77.00], "smg": [26.27, 88.99, 19.00],
+	"bizon": [33.93, 71.96, 22.20], "lever": [92.20, 38.40, 12.00], "sg": [87.10, 35.40, 10.00], "pistol": [66.20, 31.06, 81.00],
+	"sniper": [100.00, 16.80, 97.90], "kar98k": [83.75, 18.25, 84.00], "sks": [67.50, 33.75, 94.30], "m1917": [42.13, 56.19, 18.00],
+	"sidearm": [25.17, 50.32, 27.00],
 }
 
 ## Shots to kill [body, head, limb] at 5, 15 and 30 m through level 2 armour (200 HP), and the time
 ## to kill with body shots there (s: the shots' intervals and the reloads between).
 const STK := {
-	"ar": [[7, 3, 7], [7, 3, 7], [7, 3, 7]],
-	"ak": [[6, 3, 6], [6, 3, 6], [6, 3, 6]],
-	"groza": [[5, 3, 5], [5, 3, 5], [5, 3, 5]],
-	"smg": [[8, 4, 8], [10, 4, 10], [23, 12, 23]],
-	"bizon": [[8, 4, 8], [9, 4, 9], [23, 12, 23]],
-	"lever": [[2, 1, 2], [3, 2, 3], [7, 4, 7]],
-	"sg": [[3, 2, 3], [9, 5, 9], [9, 5, 9]],
-	"pistol": [[3, 1, 3], [3, 1, 3], [3, 1, 3]],
+	"ar": [[9, 3, 9], [9, 3, 9], [9, 3, 9]],
+	"ak": [[7, 3, 7], [7, 3, 7], [7, 3, 7]],
+	"groza": [[7, 3, 7], [7, 3, 7], [7, 3, 7]],
+	"smg": [[13, 4, 13], [15, 5, 15], [29, 12, 29]],
+	"bizon": [[10, 4, 10], [11, 5, 11], [17, 8, 17]],
+	"lever": [[2, 1, 2], [5, 3, 5], [5, 4, 5]],
+	"sg": [[2, 2, 2], [7, 5, 7], [7, 5, 7]],
+	"pistol": [[4, 1, 4], [4, 1, 4], [4, 1, 4]],
 	"sniper": [[2, 1, 2], [2, 1, 2], [2, 1, 2]],
 	"kar98k": [[2, 1, 2], [2, 1, 2], [2, 1, 2]],
-	"sks": [[3, 2, 3], [3, 2, 3], [3, 2, 3]],
-	# (changed on purpose in 1.14.0, review: the M1917's falloff ends at 40 % of its damage, so at 15
-	# m it kills no faster than any rifle and at 30 m slower than the SMGs, as its short RANGE says;
-	# it was 6/3/6 at 15 m and 10/4/10 at 30 m)
-	"m1917": [[5, 2, 5], [7, 3, 7], [13, 5, 13]],
-	# (changed on purpose in 1.14.0, review: the WREN 9's falloff ends at 28 m, its RANGE under the
-	# BIZON's as in the armoury; it was 10/5/10 at 15 m and 15/7/15 at 30 m)
-	"sidearm": [[10, 5, 10], [12, 6, 12], [20, 10, 20]],
+	"sks": [[4, 1, 4], [4, 1, 4], [4, 1, 4]],
+	"m1917": [[7, 3, 7], [9, 3, 9], [14, 5, 14]],
+	"sidearm": [[14, 5, 14], [15, 6, 15], [19, 7, 19]],
 }
 ## (changed on purpose in 1.14.0, review: the FALCON SR 1.35 -> 1.40 s and the KAR98K 1.35 -> 1.30 s,
 ## 1.13.0's tempos in the armoury's order; the WREN 9 at 15 and 30 m was 1.50 and 2.34 s; the M1917
 ## at 15 and 30 m was 0.50 and 0.90 s, under the AK47's and the M4A1's at 15 m and the SMGs' at 30)
 const TTK := {
-	"ar": [0.60, 0.60, 0.60], "ak": [0.53, 0.53, 0.53], "groza": [0.39, 0.39, 0.39],
-	"smg": [0.49, 0.63, 4.05], "bizon": [0.54, 0.62, 1.71], "lever": [0.21, 3.02, 9.06],
-	"sg": [0.45, 4.90, 4.90], "pistol": [0.69, 0.69, 0.69], "sniper": [1.40, 1.40, 1.40],
-	"kar98k": [1.30, 1.30, 1.30], "sks": [0.59, 0.59, 0.59], "m1917": [0.40, 0.60, 4.25],
-	"sidearm": [1.50, 1.84, 4.97],
+	"ar": [1.33, 1.33, 1.33], "ak": [1.10, 1.10, 1.10], "groza": [1.00, 1.00, 1.00],
+	"smg": [0.79, 0.92, 3.45], "bizon": [0.89, 0.99, 1.58], "lever": [0.33, 4.73, 4.73],
+	"sg": [0.40, 4.79, 4.79], "pistol": [1.60, 1.60, 1.60], "sniper": [1.80, 1.80, 1.80],
+	"kar98k": [1.45, 1.45, 1.45], "sks": [1.35, 1.35, 1.35], "m1917": [1.00, 1.33, 4.41],
+	"sidearm": [2.59, 2.79, 4.73],
 }
 const RANGES := [5.0, 15.0, 30.0]
 const KITS := {
-	"ar": ["MUZZLE", "FOREGRIP", "STOCK"], "smg": [], "lever": [], "sg": ["STOCK"], "pistol": [],
+	"ar": ["MUZZLE", "FOREGRIP", "STOCK"], "smg": ["MAGAZINE"], "lever": [], "sg": ["STOCK"], "pistol": [],
 	"sniper": ["SCOPE 8X", "MAGAZINE"], "ak": ["MUZZLE", "FOREGRIP"], "groza": ["MUZZLE", "FOREGRIP", "SCOPE 2X"],
 	"bizon": ["MUZZLE", "STOCK"], "m1917": ["FOREGRIP", "STOCK"], "sks": ["SCOPE 2X", "MUZZLE"],
 	"kar98k": ["SCOPE 8X"], "sidearm": [],
@@ -149,18 +149,20 @@ func _guns() -> Array:
 ## The stat panel by the scales written in Weapons and design/WEAPONS.txt, worked out here again.
 static func _documented(d: Dictionary) -> Array:
 	var pull := float(d.damage) * int(d.pellets)
-	var dmg := pull if pull <= 60.0 else minf(60.0 + (pull - 60.0) * 40.0 / 160.0, 100.0)
+	var dmg := 0.0
+	if pull <= 36.0: dmg = pull * 39.4 / 36.0
+	elif pull <= 90.0: dmg = 39.4 + (pull - 36.0) * 26.8 / 54.0
+	else: dmg = minf(66.2 + (pull - 90.0) * 33.8 / 130.0, 100.0)
 	var rate := 1.0 / float(d.interval)
 	var rof := 0.0
-	if rate <= 0.75:
-		rof = rate * 36.0
-	elif rate <= 10.0:
-		rof = 27.0 + (rate - 0.75) * 30.0 / 9.25
-	else:
-		rof = minf(57.0 + (rate - 10.0) * 28.0 / 4.5, 85.0)
+	if rate <= 0.5: rof = rate * 32.4
+	elif rate <= 2.0: rof = 16.2 + (rate - 0.5) * 10.8
+	elif rate <= 6.0: rof = 32.4 + (rate - 2.0) * 23.7 / 4.0
+	elif rate <= 12.0: rof = 56.1 + (rate - 6.0) * 23.2 / 6.0
+	else: rof = minf(79.3 + (rate - 12.0) * 12.3 / 4.0, 91.6)
 	var cone := float(d.spread_ads) + minf(float(d.spread_per_shot), float(d.spread_max))
-	return [dmg, rof, (float(d.falloff_start) + float(d.range)) * 0.5, 170.4 - 40.0 * float(d.reload), int(d.mag),
-		100.0 * exp(-cone / 0.75), 68.3 + (Weapons.move_mult(d) - 1.0) * 21.8 / 0.06, float(d.pen) * 100.0]
+	return [dmg, rof, (float(d.falloff_start) + float(d.range)) * 0.5, 111.8 / maxf(float(d.reload), 0.1), int(d.mag),
+		100.0 * exp(-cone / 0.75), 68.3 + (Weapons.move_mult(d) - 1.0) * 21.8 / 0.16, float(d.pen) * 100.0]
 
 
 func _bars_from_numbers() -> void:
@@ -180,8 +182,8 @@ func _bars_from_numbers() -> void:
 	var ar: Dictionary = Weapons.DEFS.ar
 	var base := Weapons.stats_of(ar)
 	var better := {"DAMAGE": {"damage": 60.0}, "RATE OF FIRE": {"interval": 0.09}, "RANGE": {"falloff_start": 50.0, "range": 120.0},
-		"RELOAD SPEED": {"reload": 2.0}, "MAGAZINE": {"mag": 40}, "ACCURACY": {"spread_ads": 0.1},
-		"MOVEMENT SPEED": {"move": 1.03}, "ARMOR PENETRATION": {"pen": 0.2}}
+		"RELOAD SPEED": {"reload": 1.4}, "MAGAZINE": {"mag": 40}, "ACCURACY": {"spread_ads": 0.1},
+		"MOVEMENT SPEED": {"move": 1.08}, "ARMOR PENETRATION": {"pen": 0.2}}
 	for key: String in better:
 		var d := ar.duplicate()
 		d.merge(better[key], true)
@@ -191,9 +193,9 @@ func _bars_from_numbers() -> void:
 			if k != key:
 				others_same = others_same and is_equal_approx(float(s[k]), float(base[k]))
 		_check(float(s[key]) > float(base[key]) and others_same, "a better %s number gives a longer %s bar and moves no other" % [key, key])
-	_check(is_equal_approx(Weapons._curve(60.0, Weapons.DAMAGE_CURVE), 60.0) and is_equal_approx(Weapons._curve(220.0, Weapons.DAMAGE_CURVE), 100.0)
-		and is_equal_approx(Weapons._curve(500.0, Weapons.DAMAGE_CURVE), 100.0) and is_equal_approx(Weapons._curve(10.0, Weapons.RATE_CURVE), 57.0),
-		"the scales' fixed points: 60 HP = 60, a 220 HP pull = 100 (and no more), 10 pulls a second (the M4A1's 0.1 s) = 57")
+	_check(is_equal_approx(Weapons._curve(36.0, Weapons.DAMAGE_CURVE), 39.4) and is_equal_approx(Weapons._curve(90.0, Weapons.DAMAGE_CURVE), 66.2) and is_equal_approx(Weapons._curve(220.0, Weapons.DAMAGE_CURVE), 100.0)
+		and is_equal_approx(Weapons._curve(500.0, Weapons.DAMAGE_CURVE), 100.0) and is_equal_approx(Weapons._curve(6.0, Weapons.RATE_CURVE), 56.1),
+		"the scales' fixed points: 36 HP = 39.4, 90 HP = 66.2, a 220 HP pull = 100 (and no more), 6 pulls a second = 56.1")
 	_check(Weapons.stat_bars("no such gun") == Weapons.stat_bars(Weapons.DEFAULT_PICK), "an unknown gun reads as the default pick")
 
 
@@ -216,14 +218,16 @@ func _armory_order() -> void:
 			if panel >= 0 and absf(ours_a - float(PANEL[a][panel])) > 0.01:
 				bad.append("%s %.2f (PANEL %.2f)" % [a, ours_a, float(PANEL[a][panel])])
 			for b: String in guns:
+				if [a, b] in (TURNED.get(key, []) as Array):
+					continue
 				if key != "MAGAZINE" and px_a - float(ARMORY[b][k]) >= ORDER_GAP and not ours_a > _ours(b, k):
 					bad.append("%s %.2f vs %s %.2f (the armoury %d vs %d px)" % [a, ours_a, b, _ours(b, k), int(px_a), int(ARMORY[b][k])])
 		_check(bad.is_empty(), "%s: the armoury's order between every two guns, its bars where they are ours (%s)" % [key, ", ".join(PackedStringArray(bad))])
 	# (review: the order came from an older public list; in the armoury the BIZON is the steadier SMG)
 	var acc := Weapons.STATS.find("ACCURACY")
 	_check(_ours("bizon", acc) > _ours("smg", acc) and _ours("bizon", acc) > _ours("ak", acc)
-		and float(Weapons.DEFS.bizon.recoil_v) < float(Weapons.DEFS.smg.recoil_v) and float(Weapons.DEFS.bizon.recoil_v) < float(Weapons.DEFS.ak.recoil_v),
-		"the BIZON aims steadier than the MP40 and the AK47, with less recoil")
+		and float(Weapons.DEFS.bizon.recoil_v) <= float(Weapons.DEFS.smg.recoil_v) and float(Weapons.DEFS.bizon.recoil_v) <= float(Weapons.DEFS.ak.recoil_v),
+		"the BIZON aims steadier than the MP40 and the AK47, with no more recoil")
 
 
 ## Our value of stat k for gun `id`: its bar, the bare gun's rounds for MAGAZINE.
@@ -237,12 +241,14 @@ func _ours(id: String, k: int) -> float:
 func _magazines() -> void:
 	# (changed on purpose in 1.14.0, the armoury's sizes: the SKS holds 10 since the reference's
 	# April 2026 update, the BRUTE .50 7 and the WREN 9 17; they held 16, 11 and 12)
-	var want := {"ar": 30, "ak": 30, "groza": 30, "smg": 20, "bizon": 25, "lever": 2, "sg": 6, "pistol": 7, "sniper": 7,
+	# (numbers 4: the MP40 comes with a MAGAZINE, 20 -> 28)
+	var want := {"ar": 30, "ak": 30, "groza": 30, "smg": 28, "bizon": 25, "lever": 2, "sg": 6, "pistol": 7, "sniper": 7,
 		"kar98k": 5, "sks": 10, "m1917": 12, "sidearm": 17}
 	for id: String in want:
 		_check(int(Weapons.DEFS[id].mag) == int(want[id]), "%s holds %d rounds (%d)" % [id, want[id], Weapons.DEFS[id].mag])
 		_check(int(Weapons.DEFS[id].reserve) >= int(Weapons.DEFS[id].mag) * 2, "%s carries at least two spare magazines" % id)
 	_check(Weapons.magazine_text("sniper") == "5 -> 7" and int(Weapons.DEFS.sniper.mag_base) == 5, "the FALCON SR's MAGAZINE: 5 -> 7")
+	_check(Weapons.magazine_text("smg") == "20 -> 28" and int(Weapons.DEFS.smg.mag_base) == 20, "the MP40's MAGAZINE: 20 -> 28")
 	_check(Weapons.magazine_text("ar") == "30" and Weapons.magazine_text("lever") == "2", "a gun without the MAGAZINE shows its rounds")
 	_check(int(Weapons.stat_bars("sniper").MAGAZINE) == 7, "the stat panel's MAGAZINE is the rounds the gun holds")
 
@@ -300,13 +306,13 @@ func _movement() -> void:
 		var m := Weapons.move_mult(Weapons.DEFS[id])
 		fastest = maxf(fastest, m)
 		_check(Weapons.DEFS[id].has("move"), "%s has its own movement speed" % id)
-	_check(fastest <= Weapons.GUN_MOVE_MAX and is_equal_approx(Weapons.GUN_MOVE_MAX, 1.06),
-		"no gun moves anyone faster than the fastest gun did before (1.06 x; the fastest now %.3f)" % fastest)
+	_check(fastest <= Weapons.GUN_MOVE_MAX and is_equal_approx(Weapons.GUN_MOVE_MAX, 1.16),
+		"no gun moves anyone faster than 1.16 x (the fastest now %.3f)" % fastest)
 	var quick := (Weapons.DEFS.ar as Dictionary).duplicate()
 	quick.move = 1.4
-	_check(is_equal_approx(Weapons.move_mult(quick), Weapons.GUN_MOVE_MAX), "a gun's movement speed is capped at 1.06 x")
-	_check(is_equal_approx(Weapons.move_mult(Weapons.DEFS.fists), 1.15) and Weapons.move_mult(Weapons.DEFS.fists) > fastest * 1.05,
-		"the fists stay the fastest by far (1.15 x)")
+	_check(is_equal_approx(Weapons.move_mult(quick), Weapons.GUN_MOVE_MAX), "a gun's movement speed is capped at 1.16 x")
+	_check(is_equal_approx(Weapons.move_mult(Weapons.DEFS.fists), 1.2) and Weapons.move_mult(Weapons.DEFS.fists) > fastest * 1.03,
+		"the fists stay the fastest (1.2 x)")
 	# (review: the armoury's fastest guns are the SMGs, the pistols next)
 	var pistols_ok := true
 	for id: String in _guns():
@@ -326,14 +332,14 @@ func _kits() -> void:
 			for field: String in e.get("moves", []):
 				real = real and d.has(field)
 			_check(real, "%s's %s has its line and lies in numbers the gun has" % [id, att])
-	_check(Weapons.attach_effect("MAGAZINE", "sniper") == "5 -> 7 ROUNDS" and Weapons.attach_effect("FOREGRIP", "ar") == "LESS RECOIL",
-		"the chips' lines: MAGAZINE 5 -> 7 ROUNDS, FOREGRIP LESS RECOIL")
-	_check(Weapons.NUMBERS_V == 2, "the 2026 numbers are the hit numbers' version 2 (the online guard)")
+	_check(Weapons.attach_effect("MAGAZINE", "sniper") == "5 -> 7 ROUNDS" and Weapons.attach_effect("FOREGRIP", "ar") == "STEADIER LONG BURSTS",
+		"the chips' lines: MAGAZINE 5 -> 7 ROUNDS, FOREGRIP STEADIER LONG BURSTS")
+	_check(Weapons.NUMBERS_V == 4, "these numbers are the hit numbers' version 4 (the online guard)")
 
 
 func _round_kit() -> void:
-	_check(is_equal_approx(Weapons.HELMET_REDUCTION, 0.45) and is_equal_approx(Weapons.VEST_REDUCTION, 0.5),
-		"level 2 armour as the reference roster's: the helmet stops 45 %, the vest 50 %")
+	_check(is_equal_approx(Weapons.HELMET_REDUCTION, 0.45) and is_equal_approx(Weapons.VEST_REDUCTION, 0.35),
+		"level 2 armour: the helmet stops 45 %, the vest 35 %")
 	_check(Fighter.MAX_HP == 200.0 and Fighter.START_MEDKITS == 2 and Fighter.HEAL_AMOUNT == 75.0 and Fighter.HEAL_TIME == 4.0,
 		"200 HP, 2 med kits of 75 HP in 4 s")
 	_check(Fighter.START_SHIELDS == 2 and ShieldWall.MAX_HP == 600.0 and Fighter.START_GRENADES == 1,
@@ -544,13 +550,13 @@ func _online_guard() -> void:
 	# The local network and the QUICK MATCH search: the older build's never meet this one's.
 	var lan := Lan.new()
 	lan.my_id = "lan-phone"
-	_check(Lan.PROTOCOL == 4 and lan.is_seek(JSON.stringify({"lw": 4, "t": "seek", "n": "0123456789abcdef"}).to_utf8_buffer())
+	_check(Lan.PROTOCOL == 6 and lan.is_seek(JSON.stringify({"lw": 6, "t": "seek", "n": "0123456789abcdef"}).to_utf8_buffer())
 		and not lan.is_seek(JSON.stringify({"lw": 2, "t": "seek", "id": "someone"}).to_utf8_buffer())
-		and not lan.is_seek(JSON.stringify({"lw": 3, "t": "seek", "id": "someone"}).to_utf8_buffer()),
-		"PLAY WITHOUT INTERNET: protocol 4, a protocol 2 or 3 phone (the numbers before, no ACCEPT) is not answered")
+		and not lan.is_seek(JSON.stringify({"lw": 5, "t": "seek", "id": "someone"}).to_utf8_buffer()),
+		"PLAY WITHOUT INTERNET: protocol 6, a protocol 2 or 5 phone (the numbers before) is not answered")
 	lan.free()
-	_check(Cloud.SEEK_KIND == "seek3" and Cloud.GSEEK_KIND == "gseek3",
-		"QUICK MATCH searches under kinds the builds with the numbers before (seek2 / gseek2) do not hear")
+	_check(Cloud.SEEK_KIND == "seek5" and Cloud.GSEEK_KIND == "gseek5",
+		"QUICK MATCH searches under kinds the builds with the numbers before (seek4 / gseek4) do not hear")
 
 
 ## The custom rooms (review, critical: the version was checked only in the match's handshake, after a

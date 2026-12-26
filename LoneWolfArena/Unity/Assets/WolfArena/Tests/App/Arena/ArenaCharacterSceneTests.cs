@@ -28,6 +28,15 @@ namespace WolfArena.App.Tests
     /// </summary>
     public class ArenaCharacterSceneTests
     {
+        // (recorded at the speeds of that day: these runs are played at them; the game's own: FighterSpeedsTests)
+        IDisposable speeds;
+
+        [OneTimeSetUp]
+        public void AtTheSpeedsOfTheRecording() => speeds = FighterMotion.Speeds(4.6, 5.5, 1.6, 0.7, 0.7);
+
+        [OneTimeTearDown]
+        public void BackToTheGamesSpeeds() => speeds.Dispose();
+
         // the open centre bay: a second and more of a run from here at the golden run's yaw stays clear (ArenaSceneTests)
         static readonly Vector3 HallMiddle = Vector3.zero;
         const float Degrees = 0.5f;
@@ -145,14 +154,26 @@ namespace WolfArena.App.Tests
             yield return null;
             Assert.That(tree.ClipTime(T.Idle), Is.EqualTo(GMath.Fposmod(idle + Time.deltaTime, tree.ClipLength(T.Idle)))
                 .Within(1e-5), "the idle runs on, a frame's time");
-            AssertPose(model, "idle", idle, BaseBones);
             AssertPose(model, "fists_idle", fists, ArmBones);
-            Assert.That(model.Locomotion.Lean, Is.EqualTo(0.0).Within(1e-6), "no lean standing");
+            // (the drawn legs stand a little wider than the clip's: CharacterModel.Weight.cs, WeightTests; here the clip's pose)
+            model.EvaluateGraph();
+            AssertPose(model, "idle", tree.ClipTime(T.Idle), BaseBones);
+            CharacterWeight w = model.Locomotion.Weight;
+            Assert.That(Math.Abs(w.LeanForward) + Math.Abs(w.LeanRight) + Math.Abs(w.TiltForward) + Math.Abs(w.TiltRight),
+                Is.EqualTo(0.0).Within(1e-6), "no lean standing");
+        }
+
+        // the AK47: it makes nobody faster or slower, as Godot's recorded runs, which are without a gun
+        void AGunOfNoWeight()
+        {
+            player.SetLoadout("ak");
+            Assert.That(Core.Rules.Combat.Weapons.Def("ak").Move, Is.EqualTo(1.0));
         }
 
         [UnityTest]
         public IEnumerator AFullRunPlaysTheRunWithTheLegsStriding()
         {
+            AGunOfNoWeight();
             player.ResetForRound(HallMiddle, D(Run(Golden, "run")["yaw"]));
             for (int i = 0; i < Settle; i++)
                 yield return null;
@@ -165,8 +186,9 @@ namespace WolfArena.App.Tests
             Assert.That(tree.ClipWeight(T.RunFwd), Is.GreaterThan(0.99f), "runx_fwd has the base");
             Assert.That(tree.LocoScale, Is.EqualTo(FighterMotion.RUN_SPEED / CharacterGait.RUNX_AUTHORED).Within(0.01),
                 "the cycle at the run's pace (4.6 / 5 m/s)");
+            // (the pose of the clips now, before the weight on it: he leans into the run)
             double run = tree.ClipTime(T.RunFwd);
-            yield return null;
+            model.EvaluateGraph();
             AssertPose(model, "runx_fwd", run, new[] { "pelvis", "thigh_l", "calf_l", "thigh_r", "calf_r", "spine_01" }, 1.5f);
             // a whole stride (runx_fwd's 0.6 s at 0.92): the feet pass each other along the way the model faces
             float most = float.MinValue, least = float.MaxValue;
@@ -180,13 +202,17 @@ namespace WolfArena.App.Tests
             }
             Assert.That(most, Is.GreaterThan(0.2f), "the left foot ahead");
             Assert.That(least, Is.LessThan(-0.2f), "the right foot ahead");
-            Assert.That(model.Locomotion.Lean, Is.EqualTo(0.0).Within(1e-3), "no lean running straight");
+            CharacterWeight w = model.Locomotion.Weight;
+            Assert.That(w.LeanForward, Is.InRange(CharacterWeight.RUN_LEAN * CharacterWeight.AIM_LEAN - 0.01, CharacterWeight.RUN_LEAN + 0.01),
+                "forward from the hips (less while the gun is up)");
+            Assert.That(Math.Abs(w.LeanRight) + Math.Abs(w.TiltRight), Is.EqualTo(0.0).Within(2e-3), "no lean to a side running straight");
             player.MoveDir = Vector2.zero;
         }
 
         [UnityTest]
         public IEnumerator ALightPushWalksOnABlendOfTheIdleAndTheRun()
         {
+            AGunOfNoWeight();
             player.ResetForRound(HallMiddle, D(Run(Golden, "run")["yaw"]));
             for (int i = 0; i < Settle; i++)
                 yield return null;

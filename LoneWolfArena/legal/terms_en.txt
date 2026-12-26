@@ -1,0 +1,45 @@
+status: draft
+
+TERMS OF USE
+{NAME}, 27 December 2026. By playing you accept these terms.
+
+WHO CAN PLAY
+You must be 16 or older. Under 18, ask your parents first.
+Buying coins, PAID CUSTOM rooms and withdrawing are only for adults (18+).
+
+PLAY FAIR
+Get the game only from {DOMAIN}. No cheats, changed game files or helper tools. Do not leave matches again and again.
+The server bans cheating by itself: 1 day, then 7 days, then for good. A ban stops online matches, not your coins and diamonds.
+Is your ban wrong? Write to SUPPORT or {CONTACT}; a person looks at it.
+
+NAMES, CHAT AND VOICE
+No insults, threats, lies or spam. Do not pretend to be someone else.
+No sexual talk, hatred or calls to violence. Never ask for or share phone numbers, addresses, private pictures or meeting places.
+Nothing against the law or India's safety, no viruses, nothing that harms children or belongs to others.
+Use MUTE, BLOCK and REPORT. A person decides about talk and names, and can ban a player or close the account at once. Breaking the law can be punished, and some crimes we must report.
+
+COINS AND DIAMONDS
+Playing is free. Only PAID CUSTOM rooms ask an entry fee, in COINS. You buy COINS with UPI. Paid, but no coins? Send SUPPORT the bank's UTR number: coins or money back within 7 days.
+Our server holds the fees (coins first, then diamonds). The winning side shares them all as DIAMONDS; we keep nothing.
+Every fee comes back if the match does not start, one side never comes, nobody wins or our server fails. A side that leaves, is thrown out for cheating or stays offline for 30 seconds loses.
+Coins and diamonds cannot be sold or traded.
+We can take back what a fault or cheating gave you, and say why.
+
+WITHDRAWING
+Only diamonds, not coins: 1 diamond = Rs 1, 100 at a time, up to 3 times a day, and only after you bought coins for at least Rs 10.
+After RESTORE COINS, withdrawing waits 72 hours.
+We check each request and pay by hand to your UPI ID within 7 days. If it is not paid, the diamonds come back, with the reason.
+
+YOUR PROGRESS
+It is on your phone. After a reinstall on the same phone your name, look and level can come back, under a new player ID.
+Coins and diamonds are on our server. Only your recovery code (COINS, ACCOUNT) moves them to a new player ID. Keep it secret: type it only into RESTORE COINS. Without it, they are lost with the phone.
+We may set levels back to zero, never coins and diamonds.
+
+RIGHTS OF OTHERS
+Is something in this game yours? Write to {CONTACT}. We answer within 7 days.
+
+AS IS
+The game comes as it is. Your rights under the law stay.
+
+CHANGES
+These terms and the privacy policy can change; we tell you in the lobby. The version in your game applies.

@@ -10,7 +10,7 @@
 //    text) and MUTE (the feed hides the others' lines) right of them; QUICK CHAT (the quick bubble: phrases, stickers,
 //    TEAM / ALL) and MARKER (DUO / SQUAD with teammates: a map marker where the crosshair points) at their own places;
 //    the players speaking now under the voice buttons;
-//  - the chat feed under the score bar (the last FEED_LINES lines for FEED_S seconds) and the team's map markers.
+//  - the chat's lines right of the score strip (the last FEED_LINES lines for FEED_S seconds) and the team's map markers.
 // It reads the match through IHudNetLink (Game.session with NetVoice.hub(): Scripts/Game/Contracts/HudNetContracts.cs;
 // HudNetRules forwards net_chat.gd's, net_ping.gd's and net_voice.gd's tables). It is asked about a finger before the
 // team layer and the HUD (TouchRouter.AddFirst, claim kind KIND): its buttons take their taps, except where one of the
@@ -41,6 +41,8 @@ namespace WolfArena.UI.Hud
         public const float GAP = 12f;
         public const double FEED_S = 9.0;
         public const int FEED_LINES = 3;
+        /// The rows of one line of the chat at most, its name's own row with them: under them stand the words of the match.
+        const int LINE_ROWS = 4;
         public static readonly string[] IDS = { "speaker", "mic", "talk", "chat", "mute", "quickchat", "marker" };
         /// The speaking list's line height.
         public const float SPEAK_ROW = 22f;
@@ -116,7 +118,7 @@ namespace WolfArena.UI.Hud
         readonly List<ChannelPlayer> players = new List<ChannelPlayer>(4);
         readonly Vector2[] quad = new Vector2[4], quadIn = new Vector2[4], tri = new Vector2[3], tail = new Vector2[3];
         readonly TextWidthFn pingWidth;
-        Canvas2D canvas;
+        Canvas2D canvas, moving, lines;         // DrawButtons', and over it DrawMoving's and DrawLines'
         ICanvas2D measure;
         IUiFonts fonts;
         VisualElement host;
@@ -150,8 +152,9 @@ namespace WolfArena.UI.Hud
         public VisualElement MakeElement(IUiFonts f)
         {
             fonts = f;
-            canvas = new Canvas2D(f) { name = "HudNet" };
-            canvas.Draw += DrawOn;
+            canvas = Canvas2D.ForMatch(f, "HudNet", DrawButtons);
+            canvas.Add(moving = Canvas2D.ForMatch(f, "HudNetMoving", DrawMoving));
+            canvas.Add(lines = Canvas2D.ForMatch(f, "HudNetLines", DrawLines));
             measure = canvas;
             host = canvas;
             return canvas;
@@ -367,7 +370,7 @@ namespace WolfArena.UI.Hud
         }
 
         /// _touch.values().has(id): a finger holds the button.
-        bool Held(string id)
+        internal bool Held(string id)
         {
             TouchRouter router = hud.Router;
             if (router == null)
@@ -389,6 +392,12 @@ namespace WolfArena.UI.Hud
         {
             if (preview || hud.EditorMode)
                 return false;
+            if (bubble != null && hud.Visible && !hud.Panels.Visible && voicePopup == null && BubbleRect().Contains(position))
+            {
+                claim.Kind = KIND;         // (its own buttons press by themselves; nothing of the game lies under them)
+                claim.Id = "";
+                return true;
+            }
             if (!hud.Visible || Covered(position))
                 return false;              // (what lies over the buttons takes the tap: see Covered)
             string id = Takes(position);
@@ -396,7 +405,11 @@ namespace WolfArena.UI.Hud
             {
                 claim.Kind = KIND;
                 claim.Id = id;
-                Press(id);
+                hud.ShowPress(id);
+                if (id == "quickchat")
+                    CallBegins(position);  // (pushed to one side it says a phrase at once; let go it opens the panel)
+                else
+                    Press(id);
                 return true;
             }
             if (panel != null && !PanelRect().Contains(position))
@@ -406,9 +419,9 @@ namespace WolfArena.UI.Hud
                 claim.Id = "";
                 return true;
             }
-            if (bubble != null && !BubbleRect().Contains(position))
+            if (bubble != null && !hud.Plays(position))
             {
-                CloseBubble();
+                CloseBubble();             // (beside it; the stick, FIRE and the other buttons go on under the thumbs)
                 claim.Kind = KIND;
                 claim.Id = "";
                 return true;
@@ -418,6 +431,8 @@ namespace WolfArena.UI.Hud
 
         public void TouchDrag(int index, Vector2 position, Vector2 relative, ref TouchClaim claim)
         {
+            if (claim.Id == "quickchat")
+                CallMoves(position);
         }
 
         // (a release counts even after the HUD was hidden)
@@ -425,15 +440,17 @@ namespace WolfArena.UI.Hud
         {
             if (claim.Id == "talk")
                 SetTalk(false);
+            else if (claim.Id == "quickchat")
+                CallEnds(canceled);
         }
 
         /// The button a tap at `pos` presses: "" where there is none, and where one of the HUD's own buttons is nearer (a
         /// custom layout that put a control under one of these: the nearer centre takes the tap, as among the HUD's own;
-        /// with the chat panel or the bubble open the HUD takes no taps).
+        /// with the chat panel open the HUD takes no taps).
         public string Takes(Vector2 pos)
         {
             string id = ButtonAt(pos);
-            if (id.Length != 0 && panel == null && bubble == null && hud.IsProcessingInput() && CenterOf(id, out Vector2 c)
+            if (id.Length != 0 && panel == null && hud.IsProcessingInput() && CenterOf(id, out Vector2 c)
                 && hud.ButtonDistance(pos) < Vector2.Distance(pos, c) / Math.Max(Reach(id) / 1.15f, 1f))
                 return "";
             return id;
@@ -491,10 +508,7 @@ namespace WolfArena.UI.Hud
                     OpenVoicePopup();
                     break;
                 case "quickchat":
-                    if (bubble != null)
-                        CloseBubble();
-                    else
-                        OpenBubble();
+                    ToggleBubble();
                     break;
                 case "marker":
                     PlaceMarker();
@@ -552,7 +566,13 @@ namespace WolfArena.UI.Hud
         /// and a small ALL tag.
         void OnChatFrom(string text, string fromId, bool teamOnly)
         {
-            if (feedMuted || IsMuted(fromId) || Blocked(fromId))
+            if (IsMuted(fromId) || Blocked(fromId))
+                return;
+            if (text == EnemyHere)
+                foes.Said(fromId, time);       // (with the chat put away too: his mark is an enemy's)
+            else if (text == DownHere)
+                Called(MemberNumber(fromId));
+            if (feedMuted)
                 return;
             string who = "PLAYER";
             int num = 0;
@@ -610,7 +630,8 @@ namespace WolfArena.UI.Hud
                 return true;
             }
             if (panelNote != null)
-                panelNote.text = why == "WAIT" ? WaitNote : why == "EMPTY" ? "TYPE A MESSAGE FIRST" : why == "NO TEAM" ? "NO TEAMMATE TO READ IT"
+                panelNote.text = why == "WAIT" ? WaitNote
+                    : why == "EMPTY" ? string.IsNullOrWhiteSpace(text) ? "TYPE A MESSAGE FIRST" : SocialChat.ONLY_LETTERS : why == "NO TEAM" ? "NO TEAMMATE TO READ IT"
                     : why == "OLD TEAM" ? OLD_TEAM_NOTE : "CHAT IS OFF";
             return false;
         }
@@ -643,11 +664,16 @@ namespace WolfArena.UI.Hud
         }
 
         /// A quick phrase by id from the bubble (TEAM or ALL as the switch says): shown as YOU in the feed.
-        public bool SendQuick(long id)
+        public bool SendQuick(long id) => Quick(id, TeamTabs() && channel == "team");
+
+        bool Quick(long id, bool toTeam)
         {
-            string why = link != null ? link.SendQuick(id, TeamTabs() && channel == "team") : "OFF";
+            string why = link != null ? link.SendQuick(id, toTeam) : "OFF";
             if (why == "")
             {
+                saidT = time;
+                if (id == waits)
+                    waits = -1;              // (he has said it himself: HudNet.Auto.cs)
                 AddLine("YOU", HudNetRules.QuickText(id), true);
                 CloseBubble();
                 return true;
@@ -670,9 +696,16 @@ namespace WolfArena.UI.Hud
             return false;
         }
 
-        /// MARKER: the first ground or wall point under the crosshair within Cloud.MARKER_MAX_M, to the team.
+        /// MARKER: the enemy the crosshair is on (MarkFoe), else the first ground or wall point under it within Cloud.MARKER_MAX_M,
+        /// to the team.
         public void PlaceMarker()
         {
+            IFighterView foe = FoeInSight();
+            if (foe != null)
+            {
+                MarkFoe(foe);
+                return;
+            }
             if (!AimPoint(out Vector3 p))
             {
                 Say("NOTHING TO MARK THERE");
@@ -770,11 +803,12 @@ namespace WolfArena.UI.Hud
         // ------------------------------------------------------------------ the frame
 
         /// _process: the note's and the feed's clock, no hidden talking, the panels closed under the weapon pick, the
-        /// chat's channel to TEAM once every teammate takes TEAM lines; drawn again.
+        /// chat's channel to TEAM once every teammate takes TEAM lines.
         public void Tick(double delta)
         {
             time += delta;
             noteT = Math.Max(noteT - delta, 0.0);
+            ReadMarks();
             if (voice != null && voice.PttHeld && !hud.Visible)
                 voice.PttHeld = false;       // the pause menu or the results came over the HUD: no hidden talking
             if ((panel != null || bubble != null || voicePopup != null) && hud.Panels.Visible)
@@ -786,9 +820,18 @@ namespace WolfArena.UI.Hud
                     SetChannel("team", false);
             }
             KeepTeamChannel();               // [sp-talk] TEAM while ALL is hidden (HudNet.Talk.cs)
-            TickPanels();
             StepTalk(delta);
+            StepAuto();                      // (HudNet.Auto.cs)
+        }
+
+        /// Its canvases and the speaking marks of its open panel ask for a redraw (the HUD, in every frame: HUD.QueueRedraws).
+        public void QueueRedraw()
+        {
             canvas?.QueueRedraw();
+            moving?.QueueRedraw();
+            lines?.QueueRedraw();
+            for (int i = 0; i < marks.Count; i++)
+                marks[i].QueueRedraw();
         }
 
         /// [sp-voice, Unity only] The speaking indicators' frame (Core.Rules' TalkPulse): this phone's (the mic button)
@@ -830,8 +873,16 @@ namespace WolfArena.UI.Hud
 
         // ------------------------------------------------------------------ drawing
 
-        /// hud_net.gd _draw on `ci` (its canvas at each repaint; a test's RecordingCanvas).
+        /// hud_net.gd _draw on `ci` (a test's RecordingCanvas): what its canvases show, one over the other.
         public void DrawOn(ICanvas2D ci)
+        {
+            DrawButtons(ci);
+            DrawMoving(ci);
+            DrawLines(ci);
+        }
+
+        /// The ping and the buttons.
+        void DrawButtons(ICanvas2D ci)
         {
             measure = ci;
             if (hud.Layout.IsEmpty())
@@ -840,17 +891,37 @@ namespace WolfArena.UI.Hud
                 DrawPing(ci);
             ButtonCenters();
             for (int i = 0; i < centers.Count; i++)
-                DrawButton(ci, centers[i].Id, centers[i].C);
-            if (preview)
+                if (centers[i].Id != "marker" || !CallsShow)
+                    DrawButton(ci, centers[i].Id, centers[i].C);
+        }
+
+        /// What moves while it is there: the marks of the players speaking, the team's markers in the world.
+        void DrawMoving(ICanvas2D ci)
+        {
+            measure = ci;
+            if (preview || hud.Layout.IsEmpty())
                 return;
+            ButtonCenters();
             DrawSpeaking(ci);
             DrawMarkers(ci);
+            DrawCalls(ci);
+        }
+
+        /// The chat's lines and the note under the buttons.
+        void DrawLines(ICanvas2D ci)
+        {
+            measure = ci;
+            if (preview || hud.Layout.IsEmpty())
+                return;
             DrawFeed(ci);
+            ButtonCenters();
             if (noteT > 0.0 && centers.Count > 0)
             {
                 Vector2 first = centers[0].C;
-                HudDraw.Text(ci, note, new Vector2(first.x - R, centers.Count > 2 ? first.y + R * 2f + 56f : first.y + R + 30f), noteFont,
-                    A(UiKit.ACCENT, Math.Min(noteT * 2.0, 1.0)), 0, 3);
+                var at = new Vector2(first.x - R, (centers.Count > 2 ? first.y + R * 2f + 60f : first.y + R + 30f) + speakingNames.Count * (SPEAK_ROW + 4f));
+                double fade = Math.Min(noteT * 2.0, 1.0), half = TextW(note, noteFont, "bold") * 0.5, high = noteFont * 1.4;
+                hud.WordPlate(ci, at.x + half, half + 4.0, at.y - high * 0.5, high, 8.0, HUD.PLATE * fade);
+                HudDraw.Text(ci, note, at, noteFont, A(UiKit.ACCENT_LINE, fade), 0, 3);
             }
         }
 
@@ -912,7 +983,8 @@ namespace WolfArena.UI.Hud
         /// One of the HUD's SMALL utility buttons (HudDraw's button language): a dark disc without a rim, a white glyph
         /// that turns HudDraw.ON_INK while the button is on, and no text label; the speaker and the mic are struck
         /// through when off: CHAT a filled bubble with three dots, MUTE an empty bubble (struck through in red while the
-        /// feed is muted), TALK a microphone between sound waves (the MIC mode button is the bare microphone).
+        /// feed is muted), TALK a microphone between sound waves (the MIC mode button is the bare microphone). Under the thumb what
+        /// is drawn on it is yellow too.
         void DrawButton(ICanvas2D ci, string id, Vector2 c)
         {
             if (id == "quickchat" || id == "marker")
@@ -938,12 +1010,12 @@ namespace WolfArena.UI.Hud
             }
             float r = Radius(id);
             float o = Opacity(id);
-            HudDraw.SmallDisc(ci, c, r, o, Held(id));
-            Color ink = on ? A(HudDraw.ON_INK, o) : new Color(1f, 1f, 1f, 0.95f * o);
+            HudDraw.SmallDisc(ci, c, r, o);
+            Color ink = on || hud.IsPressed(id) ? A(HudDraw.ON_INK, o) : new Color(1f, 1f, 1f, 0.95f * o);
             switch (id)
             {
                 case "chat":
-                    DrawBubble(ci, c, r, ink, true);
+                    DrawBubble(ci, c, r, ink, true, Hole(ink.a));
                     break;
                 case "mute":
                     DrawBubble(ci, c, r, ink, false);
@@ -995,9 +1067,11 @@ namespace WolfArena.UI.Hud
             float r = Radius(id);
             float o = Opacity(id);
             bool open = id == "quickchat" && bubble != null;
-            HudDraw.SmallDisc(ci, c, r, o, Held(id));
-            var ink = new Color(1f, 1f, 1f, 0.95f * o);
-            var hole = new Color(0.06f, 0.06f, 0.07f, o);
+            if (id == "marker")
+                HudDraw.TwoDiscs(ci, c, r, o);
+            else
+                HudDraw.SmallDisc(ci, c, r, o);
+            Color ink = HudDraw.Under(new Color(1f, 1f, 1f, 0.95f * o), hud.IsPressed(id)), hole = Hole(o);
             if (open)
             {
                 float k = r * 0.36f;
@@ -1018,7 +1092,7 @@ namespace WolfArena.UI.Hud
             }
             else
             {
-                // The pin: a round head with a dark hole, narrowing to its point below the centre ...
+                // The pin: a round head with a dark hole, narrowing to its point below the centre.
                 float hr = r * 0.26f;
                 Vector2 hc = c + new Vector2(0f, -r * 0.1f);
                 ci.DrawCircle(hc, hr, ink, true, -1f, true);
@@ -1027,24 +1101,14 @@ namespace WolfArena.UI.Hud
                 tri[2] = c + new Vector2(0f, r * 0.42f);
                 ci.DrawColoredPolygon(tri, ink);
                 ci.DrawCircle(hc, hr * 0.42f, hole, true, -1f, true);
-                // ... and four small arrowheads at the disc's edge, pointing out.
-                var arrow = new Color(1f, 1f, 1f, 0.7f * o);
-                for (int k = 0; k < 4; k++)
-                {
-                    float a = k * Mathf.PI * 0.5f;
-                    var d = new Vector2(Mathf.Sin(a), -Mathf.Cos(a));          // Vector2.UP.rotated(a)
-                    Vector2 tip = c + d * r * 0.86f;
-                    Vector2 side = new Vector2(d.y, -d.x) * r * 0.09f;         // d.orthogonal()
-                    tri[0] = tip;
-                    tri[1] = tip - d * r * 0.12f + side;
-                    tri[2] = tip - d * r * 0.12f - side;
-                    ci.DrawColoredPolygon(tri, arrow);
-                }
             }
         }
 
-        /// A speech bubble in a disc of radius `k` (filled with three dots, or an outline).
-        void DrawBubble(ICanvas2D ci, Vector2 c, float k, Color ink, bool filled)
+        /// What is cut out of a filled sign.
+        internal static Color Hole(double alpha) => new Color(0.06f, 0.06f, 0.07f, (float)alpha);
+
+        /// A speech bubble in a disc of radius `k` (filled with three dots in `hole`, or an outline).
+        void DrawBubble(ICanvas2D ci, Vector2 c, float k, Color ink, bool filled, Color hole = default)
         {
             var r = new Rect(c + new Vector2(-k * 0.5f, -k * 0.42f), new Vector2(k, k * 0.68f));
             Vector2 t0 = new Vector2(r.x + k * 0.18f, r.yMax - 1f), t1 = new Vector2(r.x + k * 0.46f, r.yMax - 1f),
@@ -1057,7 +1121,7 @@ namespace WolfArena.UI.Hud
                 tail[2] = t2;
                 ci.DrawColoredPolygon(tail, ink);
                 for (int i = 0; i < 3; i++)
-                    ci.DrawCircle(r.center + new Vector2((i - 1) * k * 0.27f, 0f), k * 0.07f, new Color(0.06f, 0.06f, 0.07f, ink.a), true, -1f, true);
+                    ci.DrawCircle(r.center + new Vector2((i - 1) * k * 0.27f, 0f), k * 0.07f, hole, true, -1f, true);
             }
             else
             {
@@ -1112,7 +1176,7 @@ namespace WolfArena.UI.Hud
             {
                 string who = speakingNames[n];
                 float w = (float)TextW(who, 14, "bold") + 34f;
-                ci.DrawRect(new Rect(low.x - R, y - SPEAK_ROW * 0.5f, w, SPEAK_ROW), new Color(0f, 0f, 0f, 0.45f));
+                ci.DrawRect(new Rect(low.x - R, y - SPEAK_ROW * 0.5f, w, SPEAK_ROW), A(HUD.PLATE_INK, HUD.PLATE));
                 // [sp-voice, Unity only] the row's speaking indicator: its mark and name buzz with the voice, a sound ring
                 // round the mark, the bars as loud as the voice. Calm (Android's animation scale 0): the bars stand at
                 // Godot's lit height whenever the row shows, also while the row is listed before the voice plays (NetVoice
@@ -1148,10 +1212,17 @@ namespace WolfArena.UI.Hud
             if (link == null || cam == null)
                 return;
             Vector2 vs = Size;
-            link.LiveMarkers(markers);
+            ReadMarks();
             for (int i = 0; i < markers.Count; i++)
             {
                 Vector3 w = markers[i].Value;
+                double solid = foes.Solid(markers[i].Key, time);
+                if (solid >= 0.0)
+                {
+                    if (solid > 0.0)
+                        DrawFoeMark(ci, cam, vs, w, pl.Position, Math.Max(MemberNumber(markers[i].Key), 1), (float)solid);
+                    continue;
+                }
                 bool behind = HUD.Behind(cam, w);
                 Vector2 c = HudTeam.EdgePoint(HUD.Project(cam, w, vs.y), behind, vs, 48.0, out _);
                 Color col = HudTeam.SlotColor(Math.Max(MemberNumber(markers[i].Key), 1));
@@ -1169,38 +1240,53 @@ namespace WolfArena.UI.Hud
             }
         }
 
-        /// The feed under the score bar: who (orange: the opponent, blue: you, a teammate's colour) and the line, wrapped
-        /// to the bar's width, fading out at the end.
+        /// The chat's lines right of the score strip, as far as the gun's panel (no other word of the match stands there): who
+        /// (orange: the opponent, blue: you, a teammate's colour) and what, wrapped, under the name where that one leaves too
+        /// little room, fading out at the end. FEED_LINES rows at most, the newest: an older line goes early where long ones
+        /// follow it.
         void DrawFeed(ICanvas2D ci)
         {
-            Rect sr = hud.ScoreRect();
-            float y = sr.yMax + 14f;
-            for (int n = 0; n < feed.Count; n++)
+            Vector2 vs = Size;
+            double u = HudLayout.Unit(G(vs));
+            Rect strip = HUD.ScoreStrip(vs, u);
+            float left = strip.xMax + (float)(0.015 * u), right = vs.x - 16f, y = strip.y + 5f;
+            float gun = RectOf(HudLayout.WeaponMain(hud.Widget("weapons"), G(vs))).x;
+            if (gun > left + 160f)
+                right = Math.Min(right, gun - 8f);
+            float room = right - left - 20f;
+            int first = feed.Count;
+            for (int n = first - 1, rows = 0; n >= 0 && time - feed[n].T <= FEED_S; n--)
+            {
+                rows += Rows(feed[n], room);
+                if (rows > FEED_LINES && first < feed.Count)
+                    break;
+                first = n;
+            }
+            for (int n = first; n < feed.Count; n++)
             {
                 FeedLine e = feed[n];
-                double age = time - e.T;
-                if (age > FEED_S)
-                    continue;
-                float a = (float)GMath.Clampf(FEED_S - age, 0.0, 1.0);
+                float a = (float)GMath.Clampf(FEED_S - (time - e.T), 0.0, 1.0);
                 int num = e.Num;
                 string tag = e.All ? "ALL" : "";
                 // [n] (the teammate's number box) or a small ALL tag, then NAME: and the line
-                float lead = num == 0 && tag.Length == 0 ? 0f : (num > 0 ? 24f : (float)TextW(tag, 11, "bold") + 10f) + 6f;
+                float lead = Lead(e);
                 long stk = e.Stk;
                 float whoW = lead + (float)TextW(e.WhoColon, 16, "bold");
-                List<string> lines = stk >= 0 ? EmptyLine : Wrapped(e, sr.width - 24f - whoW);
-                float h = 24f * lines.Count;
+                bool under = Under(e, room - whoW);
+                float beside = under ? 0f : whoW;
+                List<string> lines = stk >= 0 ? EmptyLine : Wrapped(e, room - beside, under);
+                float h = 24f * (lines.Count + (under && stk < 0 ? 1 : 0));
                 float w = whoW;
                 for (int i = 0; i < lines.Count; i++)
-                    w = Math.Max(w, whoW + (float)TextW(lines[i], 16, "semi"));
-                var box = new Rect(sr.center.x - w * 0.5f - 10f, y - 2f, w + 20f, h + 4f);
-                ci.DrawRect(box, new Color(0f, 0f, 0f, 0.45f * a));
+                    w = Math.Max(w, beside + (float)TextW(lines[i], 16, "semi"));
+                var box = new Rect(left, y - 2f, w + 20f, h + 4f);
+                ci.DrawRect(box, A(HUD.PLATE_INK, HUD.PLATE * a));
                 float x = box.x + 10f;
                 var ink0 = new Color(0.05f, 0.05f, 0.06f, a);
                 if (num > 0)
                 {
                     ci.DrawRect(new Rect(x, y + 1f, 22f, 20f), A(HudTeam.SlotColor(num), a));
-                    HudDraw.Text(ci, NumText(num), new Vector2(x + 11f, y + 11f), 14, ink0, 1, 0, "bold");
+                    HudDraw.Text(ci, NumText(num), new Vector2(x + 11f, y + 11f), 14, A(HudTeam.SLOT_INK, a), 1, 0, "bold");
                 }
                 else if (tag.Length != 0)
                 {
@@ -1208,38 +1294,69 @@ namespace WolfArena.UI.Hud
                     ci.DrawRect(new Rect(x, y + 3f, tw, 16f), A(UiKit.ORANGE, 0.85 * a));
                     HudDraw.Text(ci, tag, new Vector2(x + tw * 0.5f, y + 11f), 11, ink0, 1, 0, "bold");
                 }
-                Color ink = e.Mine ? UiKit.BLUE : num > 0 ? HudTeam.SlotColor(num) : UiKit.ORANGE;
+                Color ink = e.Mine ? HUD.BLUE_TEXT : num > 0 ? HudTeam.SlotWord(num) : HUD.ORANGE_TEXT;
                 HudDraw.Text(ci, e.WhoColon, new Vector2(x + lead, y + 11f), 16, A(ink, a), 0, 2);
                 if (stk >= 0)
                 {
-                    // (a sticker: its icon, 0.06 of the screen's height, after the name)
+                    // (a sticker: its icon, 0.06 of the screen's height, after the name or under it)
                     float ir = Size.y * 0.03f;
                     float bh = Math.Max(box.height, ir * 2f + 4f);
-                    ci.DrawRect(new Rect(box.xMax, box.y, ir * 2f + 8f, bh), new Color(0f, 0f, 0f, 0.45f * a));
-                    DrawSticker(ci, new Vector2(box.xMax + ir + 4f, box.y + bh * 0.5f), ir, stk);
-                    h = Math.Max(h, ir * 2f);
+                    var on = new Rect(under ? box.x : box.xMax, under ? box.yMax : box.y, ir * 2f + 8f, bh);
+                    ci.DrawRect(on, A(HUD.PLATE_INK, HUD.PLATE * a));
+                    DrawSticker(ci, on.center, ir, stk);
+                    h = Math.Max(h, on.yMax - box.y - 4f);
                 }
                 else
                 {
                     for (int i = 0; i < lines.Count; i++)
-                        HudDraw.Text(ci, lines[i], new Vector2(box.x + 10f + whoW, y + 11f + 24f * i), 16, A(UiKit.TEXT, a), 0, 2, "semi");
+                        HudDraw.Text(ci, lines[i], new Vector2(box.x + 10f + beside, y + 11f + 24f * (under ? i + 1 : i)), 16, A(UiKit.TEXT, a), 0, 2, "semi");
                 }
                 y += h + 8f;
             }
         }
 
-        /// The feed line's words wrapped to `maxW` (made again only when the width changes).
-        List<string> Wrapped(FeedLine e, double maxW)
+        /// What stands before a feed line's name: [n] or the ALL tag, with the gap after it.
+        float Lead(FeedLine e) => e.Num > 0 ? 30f : e.All ? (float)TextW("ALL", 11, "bold") + 16f : 0f;
+
+        /// Whether a feed line's words, or its sticker, stand under its name: what is left of the row (`beside`) is too little, or
+        /// they would need three rows and more there.
+        bool Under(FeedLine e, float beside)
+        {
+            if (e.Stk >= 0)
+                return beside < Size.y * 0.06f + 8f;
+            double w = TextW(e.Text, 16, "semi");
+            return w > beside && (beside < 100f || w > 2.6 * beside);
+        }
+
+        int Rows(FeedLine e, float room)
+        {
+            float beside = room - Lead(e) - (float)TextW(e.WhoColon, 16, "bold");
+            bool under = Under(e, beside);
+            return (e.Stk >= 0 ? 2 : Wrapped(e, under ? room : beside, under).Count) + (under ? 1 : 0);
+        }
+
+        /// The feed line's words wrapped to `maxW`, beside its name or `under` it (made again only when the width changes); what
+        /// does not go on LINE_ROWS is left out, "..." says so.
+        List<string> Wrapped(FeedLine e, double maxW, bool under)
         {
             if (!(Math.Abs(e.WrapW - maxW) < 0.01))
             {
                 e.WrapW = maxW;
                 WrapWords(measure, e.Text, 16, maxW, e.Lines);
+                int most = under ? LINE_ROWS - 1 : LINE_ROWS;
+                if (e.Lines.Count > most)
+                {
+                    e.Lines.RemoveRange(most, e.Lines.Count - most);
+                    string last = e.Lines[most - 1] + "...";
+                    while (last.Length > 3 && TextW(last, 16, "semi") > maxW)
+                        last = last.Remove(last.Length - 4, 1);
+                    e.Lines[most - 1] = last;
+                }
             }
             return e.Lines;
         }
 
-        /// wrap_words(text, font_size, max_w): words on lines no wider than max_w (a word longer than a line is cut),
+        /// wrap_words(text, font_size, max_w): words on lines no wider than max_w (a word longer than a line goes on in the next),
         /// measured on `m` (null: half an em a letter), into `into`.
         public static void WrapWords(ICanvas2D m, string text, int fontSize, double maxW, List<string> into)
         {
@@ -1252,12 +1369,17 @@ namespace WolfArena.UI.Hud
                 if (line.Length != 0 && Width(m, next, fontSize, "semi") > maxW)
                 {
                     into.Add(line);
-                    line = words[i];
+                    next = words[i];
                 }
-                else
+                while (next.Length > 1 && Width(m, next, fontSize, "semi") > maxW)
                 {
-                    line = next;
+                    int n = 1;
+                    while (Width(m, next.Substring(0, n + 1), fontSize, "semi") <= maxW)
+                        n++;
+                    into.Add(next.Substring(0, n));
+                    next = next.Substring(n);
                 }
+                line = next;
             }
             if (line.Length != 0 || into.Count == 0)
                 into.Add(line);

@@ -5,9 +5,11 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Combat;
 using WolfArena.Game.Online;
 using WolfArena.Net;
 using WolfArena.Net.Protocol.Match;
+using WolfArena.Save;
 using WolfArena.Server;
 using WolfArena.UI;
 
@@ -15,7 +17,8 @@ namespace WolfArena.App
 {
     /// <summary>
     /// The port's debug overlay (PLAN 2.3; the Godot game has none: its HUD's own "show FPS" setting is the hud
-    /// lane's): the frame rate and the mean frame time ("60 FPS  16.7 ms") and the live server's status
+    /// lane's): the frame rate and the mean frame time ("60 FPS  16.7 ms"), how long a frame keeps the processor and the
+    /// graphics chip with the graphics level ("CPU 11  GPU 24  MEDIUM": PartsText) and the live server's status
     /// (StatusProbe's GET /v1/status, kept short: "server OK 85 ms", "server not reachable", "server error:
     /// HTTP 503"; after it "writes off" in a build that sends the live server nothing else, WritesOff) on one low
     /// line at the bottom right of the safe area, above every scene. Bootstrap makes
@@ -26,7 +29,8 @@ namespace WolfArena.App
     /// each server answer in full and what the game asks of the frame rate and the screen answers (FrameRateLog).
     /// THE PLATE'S PLACE is the one strip no screen of the game uses: the lowest 10 units (of the canvas's 720) right of
     /// the middle, under START and every page's last line (left of it the chat and the login's links go lower;
-    /// Tests/Tour/TestPlateTests.cs walks over the screens). A launch with the boolean extra wa_overlay false (LaunchExtra)
+    /// Tests/Tour/TestPlateTests.cs walks over the screens); where its texts are too long for it, the last one goes (Fit: the
+    /// server's answer, which the log has in full). A launch with the boolean extra wa_overlay false (LaunchExtra)
     /// does not draw it, for side-by-side screenshots against the Godot game; the log goes on.
     /// THE SERVER CALL is this test tool's own, not the Godot game's cadence (server_api.gd asks GET /v1/status
     /// only while the lobby shows): once at start, then StatusRefreshS after an answer (StatusRetryS after
@@ -38,6 +42,8 @@ namespace WolfArena.App
     /// AN ONLINE MATCH'S NETWORK NUMBERS (NetNumbers: the test-world build, for a test with two phones): while a match on
     /// the match server is on, the plate has them (MatchNetMeter: the ping, the server's tick, snapshots a second, lost and
     /// late ones) in the place of the server's answer, and the log gets one line with the whole match's when it is over.
+    /// THE WATCH OVER LONG PICTURES (SlowFrames: the log's SLOWFRAME lines) and THE SPEED TEST (SpeedTest: the row on
+    /// SETTINGS > DISPLAY, the launch extra wa_speedtest) are in the same builds: this object carries them.
     /// OFF in a release build (BuildInfo.ReleasePackage): there Ensure makes nothing.
     /// </summary>
     public sealed class DebugOverlay : MonoBehaviour
@@ -83,12 +89,16 @@ namespace WolfArena.App
         const int ServerSize = 12;
         const float FpsLine = 14.5f;       // the FPS line's height: with its font's own its text would stand higher than the server's
         const float Right = 64f;           // from the right edge of the safe area: clear of a screen's round corner
+        const float Spacing = 10f;         // between two of its texts
+        const int Side = 6;                // left and right of them
         static readonly Color PlateColor = new Color(Palette.Panel.r, Palette.Panel.g, Palette.Panel.b, 0.6f);
 
         readonly FrameMeter meter = new FrameMeter(0.5);            // the plate's: half a second
         readonly FrameMeter logMeter = new FrameMeter(LogEveryS);   // the log line's
         readonly FrameRateLog rate = new FrameRateLog();
         readonly MatchNetMeter net = new MatchNetMeter();
+        double cpuSum, gpuSum;             // the frames' parts told in the plate's half second (FrameTimes), and how many
+        int cpuN, gpuN;
         RectTransform safeArea;
         Rect appliedSafeArea;
         int appliedWidth;
@@ -101,9 +111,11 @@ namespace WolfArena.App
         /// <summary>The overlay of this app, or null (not made yet, or a release build).</summary>
         public static DebugOverlay Instance { get; private set; }
 
-        /// <summary>The overlay's canvas, the FPS line, the server line and an online match's lines (tests read them).</summary>
+        /// <summary>The overlay's canvas, the FPS line, the frame's parts with the level, the server line and an online match's
+        /// lines (tests read them).</summary>
         public Canvas Canvas { get; private set; }
         public Text FpsLabel { get; private set; }
+        public Text PartsLabel { get; private set; }
         public Text ServerLabel { get; private set; }
         public Text NetLabel { get; private set; }
 
@@ -166,6 +178,76 @@ namespace WolfArena.App
         }
 
         /// <summary>
+        /// "CPU 11  GPU 24  MEDIUM": the ms of work of a frame (the longer of the processor's two threads, the graphics chip;
+        /// "-": the phone does not tell) and the graphics level; "" while neither a part nor a level is known.
+        /// </summary>
+        public static string PartsText(double cpuMs, double gpuMs, string level)
+        {
+            bool parts = cpuMs > 0.0 || gpuMs > 0.0;
+            if (!parts && string.IsNullOrEmpty(level))
+                return "";
+            return "CPU " + PartMs(cpuMs) + "  GPU " + PartMs(gpuMs) + (string.IsNullOrEmpty(level) ? "" : "  " + level);
+        }
+
+        static string PartMs(double ms) => ms > 0.0 ? ms.ToString("0", CultureInfo.InvariantCulture) : "-";
+
+        /// <summary>The graphics level the game draws with now ("MEDIUM"); "" before the app has its settings.</summary>
+        static string LevelName()
+        {
+            if (!Services.TryGet(out GameState game))
+                return "";
+            long level = GV.Int(game.Settings.Get("graphics", 1L));
+            return level >= 0 && level < GameState.GRAPHICS_NAMES.Count ? GameState.GRAPHICS_NAMES[(int)level] : "";
+        }
+
+        /// <summary>A frame's parts, told some frames later (FrameTimes), for the plate's half second.</summary>
+        public void TakeParts(in FrameTimes.Parts p)
+        {
+            if (p.Cpu > 0.0)
+            {
+                cpuSum += p.Cpu;
+                cpuN++;
+            }
+            if (p.Gpu > 0.0)
+            {
+                gpuSum += p.Gpu;
+                gpuN++;
+            }
+        }
+
+        void ShowParts()
+        {
+            PartsLabel.text = PartsText(cpuN > 0 ? cpuSum / cpuN : 0.0, gpuN > 0 ? gpuSum / gpuN : 0.0, LevelName());
+            cpuSum = gpuSum = 0.0;
+            cpuN = gpuN = 0;
+            Fit();
+        }
+
+        /// <summary>The room the plate has on a canvas (its safe area) `width` units wide: from the banner of a marked test
+        /// build in the bottom middle (LiveTestBanner) to its own right end.</summary>
+        public static float Room(float width) => Mathf.Max(width, RefWidth) / 2f - LiveTestBanner.WIDTH / 2f - Right;
+
+        void Fit() => Fit(Room(safeArea.rect.width));
+
+        /// <summary>Which of the texts are shown: all that fit in `room`. The server's answer is the first to go; an online
+        /// match's lines stand in its place and stay, there the frame's parts go.</summary>
+        public void Fit(float room)
+        {
+            bool match = NetLabel.text.Length > 0;
+            float last = match ? NetLabel.preferredWidth : ServerLabel.preferredWidth;
+            bool all = 2 * Side + FpsLabel.preferredWidth + PartsLabel.preferredWidth + last + 2 * Spacing < room;
+            SetShown(PartsLabel, PartsLabel.text.Length > 0 && (all || !match));
+            SetShown(NetLabel, match);
+            SetShown(ServerLabel, !match && (all || PartsLabel.text.Length == 0));
+        }
+
+        static void SetShown(Text label, bool on)
+        {
+            if (label.gameObject.activeSelf != on)
+                label.gameObject.SetActive(on);
+        }
+
+        /// <summary>
         /// One frame of `delta` s: the plate's numbers once half a second is full; returns the log's line once
         /// LogEveryS are ("WolfArena: 60 FPS  16.7 ms (worst 18.2 ms)": every frame of them counts, the worst is the
         /// slowest), else null.
@@ -173,7 +255,10 @@ namespace WolfArena.App
         public string Measure(double delta)
         {
             if (meter.Add(delta))
+            {
                 FpsLabel.text = FpsText(meter.Fps, meter.FrameMs);
+                ShowParts();
+            }
             if (!logMeter.Add(delta))
                 return null;
             return "WolfArena: " + FpsText(logMeter.Fps, logMeter.FrameMs) + " (worst "
@@ -189,10 +274,8 @@ namespace WolfArena.App
         {
             if (net.Step(in match, nowMs))
             {
-                bool on = net.Text.Length > 0;
                 NetLabel.text = net.Text;
-                NetLabel.gameObject.SetActive(on);
-                ServerLabel.gameObject.SetActive(!on);
+                Fit();
             }
             return net.TakeSummary();
         }
@@ -277,6 +360,7 @@ namespace WolfArena.App
             nextProbeIn = SecondsToNextProbe(result.Ok);
             ServerLabel.text = PlateLine(result, WritesOff);
             ServerLabel.color = result.Ok ? Palette.TextDim : Palette.Bad;
+            Fit();
             Debug.Log("WolfArena: " + result.Line);
         }
 
@@ -296,12 +380,18 @@ namespace WolfArena.App
             }
             Instance = this;
             BuildUi();
+            gameObject.AddComponent<SlowFrames>();
+            SettingsPanel.SpeedTest = SpeedTest.Begin;       // (its row on SETTINGS > DISPLAY)
             ServerLabel.text = CheckServer ? "server ..." : "";
-            PlateShown = PlateAtLaunch();
+            PlateShown = LaunchSays(LaunchExtra, true);
             if (!PlateShown)
                 Debug.Log("WolfArena: debug overlay not drawn (launch extra " + LaunchExtra + " false); its lines go on in the log");
             if (Application.isPlaying)
             {
+                if (LaunchSays(SpeedTest.LaunchExtra, false))
+                    gameObject.AddComponent<SpeedTestAtLaunch>();
+                if (LaunchSays(Feel.LaunchExtra, false))
+                    Feel.All(true);                          // (this test build plays the old feel until it is stopped)
                 inMatch = IsMatchScene(SceneManager.GetActiveScene().name);
                 SceneManager.activeSceneChanged += OnActiveSceneChanged;
             }
@@ -310,8 +400,10 @@ namespace WolfArena.App
         void OnDestroy()
         {
             SceneManager.activeSceneChanged -= OnActiveSceneChanged;
-            if (Instance == this)
-                Instance = null;
+            if (Instance != this)
+                return;
+            Instance = null;
+            SettingsPanel.SpeedTest = null;
         }
 
         void OnActiveSceneChanged(Scene from, Scene to)
@@ -334,9 +426,15 @@ namespace WolfArena.App
         {
             float dt = Time.unscaledDeltaTime;
             rate.Tick(dt);
+            FrameTimes.Read();
+            for (int i = 0; i < FrameTimes.Count; i++)
+                TakeParts(in FrameTimes.At(i));
             string line = Measure(dt);
             if (line != null)
-                Debug.Log(line);
+            {
+                FrameMarks.Set(FrameMarks.Log);
+                Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null, "{0}", line);    // (a stack trace costs more than the line)
+            }
             if (NetNumbers)
             {
                 string over = MeasureNet(MatchNow(), Time.realtimeSinceStartupAsDouble * 1000.0);
@@ -348,6 +446,7 @@ namespace WolfArena.App
                 nextProbeIn -= dt;
                 if (nextProbeIn <= 0f)
                 {
+                    FrameMarks.Set(FrameMarks.Server);
                     probing = true;
                     StartCoroutine(Probe(ShowStatus));
                 }
@@ -356,25 +455,25 @@ namespace WolfArena.App
         }
 
         /// <summary>
-        /// The launch intent's LaunchExtra (true when it is missing or cannot be read); true off Android and in
-        /// the Editor.
+        /// The launch intent's boolean `extra` (`missing` when it is not there or cannot be read); `missing` off Android and
+        /// in the Editor.
         /// </summary>
-        static bool PlateAtLaunch()
+        static bool LaunchSays(string extra, bool missing)
         {
 #if UNITY_ANDROID && !UNITY_EDITOR
             try
             {
                 var activity = UnityEngine.Android.AndroidApplication.currentActivity;   // Unity's own: not disposed here
                 using (var intent = activity != null ? activity.Call<AndroidJavaObject>("getIntent") : null)
-                    return intent == null || intent.Call<bool>("getBooleanExtra", LaunchExtra, true);
+                    return intent == null ? missing : intent.Call<bool>("getBooleanExtra", extra, missing);
             }
             catch (Exception e)
             {
-                Debug.LogWarning("WolfArena: the launch's " + LaunchExtra + " could not be read (" + e.Message + "): the plate is drawn");
-                return true;
+                Debug.LogWarning("WolfArena: the launch's " + extra + " could not be read (" + e.Message + ")");
+                return missing;
             }
 #else
-            return true;
+            return missing;
 #endif
         }
 
@@ -422,8 +521,8 @@ namespace WolfArena.App
             image.color = PlateColor;
             image.raycastTarget = false;
             var row = plate.GetComponent<HorizontalLayoutGroup>();
-            row.padding = new RectOffset(6, 6, -3, -3);      // (without a line's own room over its capitals and under its letters)
-            row.spacing = 10f;
+            row.padding = new RectOffset(Side, Side, -3, -3);      // (without a line's own room over its capitals and under its letters)
+            row.spacing = Spacing;
             row.childAlignment = TextAnchor.LowerLeft;       // (a text of two lines grows up)
             row.childControlWidth = true;
             row.childControlHeight = true;
@@ -435,6 +534,9 @@ namespace WolfArena.App
 
             FpsLabel = AddLine(plateRect, "Fps", "-- FPS", "Fonts/number", FpsSize, Palette.Text);
             FpsLabel.gameObject.AddComponent<LayoutElement>().preferredHeight = FpsLine;
+            PartsLabel = AddLine(plateRect, "Parts", "", "Fonts/number", FpsSize, Palette.Text);
+            PartsLabel.gameObject.AddComponent<LayoutElement>().preferredHeight = FpsLine;
+            PartsLabel.gameObject.SetActive(false);   // (nothing measured yet)
             ServerLabel = AddLine(plateRect, "Server", "", "Fonts/ui_semibold", ServerSize, Palette.TextDim);
             NetLabel = AddLine(plateRect, "Net", "", "Fonts/ui_semibold", ServerSize, Palette.Text);
             NetLabel.gameObject.SetActive(false);   // (no online match yet)

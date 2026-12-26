@@ -48,6 +48,8 @@ namespace WolfArena.App
         static readonly Action<Cloud, string, string, string> codeHeard = OnCodeHeard;
         static readonly Action<Cloud, string, string> challengeLeft = OnChallengeLeft;
         static readonly Action<Cloud, string, string, string, string> otherVersion = OnOtherVersion;
+        // (a seat that comes behind a warm-up while a scene is on its way waits for it: LobbyOnline.WarmUp.cs)
+        static readonly Func<bool> sceneOnItsWay = () => Services.TryGet<ISceneFlow>(out var flow) && flow is SceneFlow f && f.OnItsWay;
 
         static Lobby waiting;           // a lobby in its Ready (BackInLobby): served once its controls are built
         static Lobby served;            // the lobby served, hearing the Cloud's group_changed
@@ -66,7 +68,7 @@ namespace WolfArena.App
             Pump.Remove(step);
             Leave();
             waiting = null;
-            Online = new LobbyOnline(newSearch);
+            Online = new LobbyOnline(newSearch) { SceneOnItsWay = sceneOnItsWay };
             RoomTickets.Online = Online;
             RoomsHooks.TicketStart = Online.TicketStart;
             LobbyHooks.Online = Online;
@@ -91,8 +93,8 @@ namespace WolfArena.App
 
         /// PLAY AGAIN TOGETHER after `match` (OnlineRematch.Together): its seat came from this phone's lobby group (the
         /// group's DUO / SQUAD search, its DUEL or its own match: LobbyOnline.GroupSeat) and a lobby group still holds
-        /// this phone. A match played with others (a challenge, QUICK MATCH, a solo's search, a room, PLAY AGAIN's own
-        /// search) is PLAY AGAIN alone, whatever group the player is in when the results show.
+        /// this phone. A match played with others (a challenge, QUICK MATCH, a solo's search, also the one PLAY AGAIN starts
+        /// in the lobby, a room) is PLAY AGAIN alone, whatever group the player is in when the results show.
         public static bool GroupsMatch(OnlineMatch match) =>
             match != null && match.Search != null && Online != null && ReferenceEquals(match.Search, Online.GroupSeat) && InLobbyGroup();
 

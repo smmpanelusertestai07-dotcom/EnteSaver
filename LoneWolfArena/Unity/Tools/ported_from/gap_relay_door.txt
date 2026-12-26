@@ -22,10 +22,9 @@ Where this port differs, and why:
     relay can not say now), and no answer at all are a line that failed: 1 s, then twice as long each time.
   WHERE THE STATUS COMES FROM   Godot's WebSocketPeer has handshake_headers (IWebSocketPeer.HandshakeHeaders, the same lines
     "Name: value"), but tells nobody what a refused request was answered with. Nor does .NET's ClientWebSocket on a phone (its
-    HttpStatusCode came with .NET 7): it says only that there was an answer and no line. So UnityWebSocketPeer asks once more
-    by hand, the same request to the same address, and reads the answer's first line alone (StatusAsync, GetHandshakeStatus);
-    only after an answer that was no line, and only for a request that brought lines. No answer to that, or a line this time,
-    is "no status": a line that failed.
+    HttpStatusCode came with .NET 7). UnityWebSocketPeer writes the request and reads its answer itself (pmatch.txt, SMALL MESSAGES
+    LEAVE AT ONCE; until 23 Dec it asked the same request a second time by hand), so the status is in that answer's first line
+    (GetHandshakeStatus), given only for a request that brought lines. No answer is "no status": a line that failed.
   Tests: Tests/Net.Protocol/Relay/CloudConnectionTests.cs (what each try brings and who signs it, each answer's wait),
     Tests/Net.Protocol/Match/MatchSocketTests.cs (the match server's request brings none), Tests/Net/Transport/
     UnityWebSocketPeerTests.cs (the request's own bytes, the status), Tests/Net/Transport/RelayDoorTests.cs (both together:

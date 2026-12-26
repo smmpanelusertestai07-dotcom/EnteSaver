@@ -9,37 +9,43 @@ namespace WolfArena.UI
 {
     /// <summary>
     /// scripts/ui.gd (pin 19eeff1), the shared UI kit, function by function on UI Toolkit (PLAN 2.4; mirror
-    /// naming: font() is Font(), hero_button() is HeroButton()). ui.gd: "Shared UI kit (original art in a
-    /// battle-royale menu language): near-black translucent panels with square corners, a small 45-degree cut at
-    /// the bottom-right of buttons and tabs, a thin yellow bar before section headers, yellow main buttons with
-    /// black heavy condensed text, light-grey secondary buttons, yellow 2 px frames + tick for the selection, boxed
-    /// side tabs (the open one yellow with black hazard stripes), bold condensed caps. Everything is drawn with
-    /// StyleBoxFlat / polygons (no image skins), so it scales to any screen. Textures (icons, key art) are loaded
-    /// once and cached." Sizes are canvas pixels (the 1280 x 720 canvas of UiRoot); a Godot Control is a
-    /// VisualElement, a Label a Label, a Button a UiButton, a PanelContainer a UiPanel.
+    /// naming: font() is Font(), hero_button() is HeroButton()), in the game's own look (design/STYLE_SPEC.txt;
+    /// Tools/ported_from/look.txt lists what differs from ui.gd): straight plates with ONE cut corner, the upper left;
+    /// teal main buttons with ink letters and water at their foot, cream enamel secondary buttons, dark cards; a thin
+    /// wave line as the house sign under a popup's title; the open tab a teal plate, the others quiet words;
+    /// bold condensed caps. Everything is drawn with StyleBoxFlat / polygons (no image skins), so it scales to any
+    /// screen. Textures (icons, key art) are loaded once and cached. Sizes are canvas pixels (the 1280 x 720 canvas of
+    /// UiRoot); a Godot Control is a VisualElement, a Label a Label, a Button a UiButton, a PanelContainer a UiPanel.
     /// </summary>
     public static partial class UiKit
     {
-        // The tokens (design/STYLE_SPEC.txt section 6), through Palette.
-        public static readonly Color ACCENT = Palette.Accent;            // main yellow (#F9BF06)
-        public static readonly Color ACCENT_EDGE = Palette.AccentEdge;   // its darker lower edge (#BC8200)
-        public static readonly Color GOLD = Palette.Gold;                // victory gold
-        public static readonly Color AMBER = Palette.Amber;              // casual mode names
+        // The colours (design/STYLE_SPEC.txt, Palette): ui.gd's names, and the ones it never had.
+        public static readonly Color ACCENT = Palette.Accent;            // teal: the main button, what is chosen (INK on it)
+        public static readonly Color ACCENT_TOP = Palette.AccentTop;     // the same in the light: the big button's upper edge
+        public static readonly Color ACCENT_EDGE = Palette.AccentEdge;   // its darker foot
+        public static readonly Color ACCENT_LINE = Palette.AccentLine;   // light teal: thin lines, small words on a card
+        public static readonly Color GOLD = Palette.Gold;                // marigold: a small mark of a reward
+        public static readonly Color GOLD_EDGE = Palette.GoldEdge;       // the rim of a coin
+        public static readonly Color AMBER = Palette.Amber;              // a mode's name: old cream
         public static readonly Color BLUE = Palette.Blue;                // own side
         public static readonly Color ORANGE = Palette.Orange;            // enemy side
-        public static readonly Color INK = Palette.Ink;                  // text on yellow / light buttons
-        public static readonly Color PANEL = Palette.Panel;              // near-black translucent panels (#110F12)
-        public static readonly Color ROW = Palette.Row;                  // list and setting rows on a page (#21181D, translucent)
-        public static readonly Color LIGHT = Palette.Light;              // secondary buttons (#D8D8D8)
-        public static readonly Color TAB_DARK = Palette.TabDark;         // side tabs and page columns (#0F0810)
-        public static readonly Color PAGE_TOP = Palette.PageTop;         // full pages: a dark purple-brown ramp (#1F1820 ..
-        public static readonly Color PAGE_BOTTOM = Palette.PageBottom;   // .. #33264A)
-        public static readonly Color CHAT_BG = Palette.ChatBg;           // the chat panel (#160E19, opaque as the reference)
-        public static readonly Color BUBBLE = Palette.Bubble;            // a chat message bubble (#141215, thin grey border)
+        public static readonly Color INK = Palette.Ink;                  // words on teal and on cream
+        public static readonly Color CARD = Palette.Card;                // a card, a dark button, the chosen tab
+        public static readonly Color PANEL = Palette.Panel;              // a popup's plate
+        public static readonly Color ROW = Palette.Row;                  // list and setting rows on a page
+        public static readonly Color LIGHT = Palette.Light;              // secondary buttons: cream enamel
+        public static readonly Color OFF = Palette.Off;                  // a button that cannot be pressed (TEXT_DIM on it)
+        public static readonly Color TAB_DARK = Palette.TabDark;         // side tabs and page columns
+        public static readonly Color PAGE_TOP = Palette.PageTop;         // full pages: ink ..
+        public static readonly Color PAGE_BOTTOM = Palette.PageBottom;   // .. a little deeper below
+        public static readonly Color CHAT_BG = Palette.ChatBg;           // the chat panel (opaque: the words must not mix with the lobby)
+        public static readonly Color BUBBLE = Palette.Bubble;            // a chat message
         public static readonly Color STATUS_ON = Palette.StatusOn;       // ONLINE / IN A MATCH in player lists
         public static readonly Color TEXT = Palette.Text;
         public static readonly Color TEXT_DIM = Palette.TextDim;
-        public static readonly Color BAD = Palette.Bad;
+        public static readonly Color BAD = Palette.Bad;                  // words that say what went wrong
+        public static readonly Color DANGER = Palette.Danger;            // danger's marks, bars and lines (no words on it)
+        public static readonly Color DANGER_FILL = Palette.DangerFill;   // the ground of a danger button or badge
 
         /// <summary>ui.gd FONT_FILES: kind -> Godot font file (its stem; IUiFonts loads the same files by name).</summary>
         public static readonly IReadOnlyDictionary<string, string> FONT_FILES = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -61,7 +67,13 @@ namespace WolfArena.UI
         {
             new KeyValuePair<string, string>("res://assets/ui/", "Art/UI/"),               // the ui lane's copies
             new KeyValuePair<string, string>("res://assets/textures/", "Art/Textures/"),   // the world lane's
+            new KeyValuePair<string, string>(LOOK_DIR, "Art/Look/"),                       // the game's own pictures
+            new KeyValuePair<string, string>(MAP_DIR, "Art/map/"),                         // a hall's own picture lies with its models
         };
+
+        /// <summary>The folder of the pictures that only this game has (Tools/look paints them), as texture(path) names it.</summary>
+        public const string LOOK_DIR = "res://look/";
+        public const string MAP_DIR = "res://map/";
 
         /// <summary>ICON_DIR's folder as Unity has it, and the pictures asked for so far, by the path they were asked by.</summary>
         const string ICONS = "Art/UI/icons/";
@@ -83,8 +95,8 @@ namespace WolfArena.UI
         /// <summary>
         /// Font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x of font(kind): the line's width in canvas
         /// pixels, the sum of its glyphs' advances in the kind's file at `size` (FontMetrics) and, for an emboldened
-        /// kind, Godot's embolden * size / 64 px more for each glyph (UiFonts.VARIATIONS): the width UI Toolkit lays
-        /// the text out at (its bold spacing is the embolden: UiFonts). Godot's own width can be a pixel or two off
+        /// kind, the room UI Toolkit puts after each bold glyph (UiFonts.BoldSpacing): the width it lays
+        /// the text out at. Godot's own width can be a pixel or two off
         /// it: at sizes over 20 its text server rounds each glyph's advance to a whole pixel (to a half or a quarter
         /// below), and it kerns (PLAY AS GUEST in heavy 36: 165 px there).
         /// </summary>
@@ -95,13 +107,14 @@ namespace WolfArena.UI
             var fonts = Fonts;
             measure.Fonts = fonts;
             float w = measure.Width(fonts.FontAsset(kind), text, size);
-            if (UiFonts.VARIATIONS.TryGetValue(kind, out var v) && v.Embolden > 0f)
+            float bold = UiFonts.BoldSpacing(kind);
+            if (bold > 0f)
             {
                 int glyphs = 0;
                 for (int i = 0; i < text.Length; i++)
                     if (!char.IsLowSurrogate(text[i]))
                         glyphs++;
-                w += glyphs * v.Embolden * size / 64f;
+                w += glyphs * bold * size / 100f;
             }
             return w;
         }
@@ -162,6 +175,8 @@ namespace WolfArena.UI
 
             internal Picture(string path) => this.path = path;
 
+            internal bool IsLoaded => texture != null;
+
             /// <summary>The picture for the scene that is up now; null when there is none. Allocates nothing once it is loaded.</summary>
             public Texture2D Get()
             {
@@ -169,6 +184,7 @@ namespace WolfArena.UI
                 if (!looked)
                 {
                     looked = true;
+                    FrameMarks.Set(FrameMarks.Picture);
                     texture = Load();
                 }
                 return texture;
@@ -184,6 +200,15 @@ namespace WolfArena.UI
                 return t != null ? t : null;   // Unity's missing object is null here, as Godot's
             }
 
+            /// <summary>Lets go of the picture and frees its memory at once (Unload).</summary>
+            internal bool Free()
+            {
+                Texture2D t = texture;
+                if (!Forget(true)) return false;
+                Resources.UnloadAsset(t);
+                return true;
+            }
+
             /// <summary>Lets go of a picture that the scene that is up has not asked for, or (`its` too) of any; false when there is none.</summary>
             internal bool Forget(bool its)
             {
@@ -193,6 +218,13 @@ namespace WolfArena.UI
                 return true;
             }
         }
+
+        /// <summary>A large picture that is not shown any more leaves memory now, without a sweep over everything; asked for again it is
+        /// loaded again. One that still stands on the screen comes back by itself at its next draw. False: it was not in memory.</summary>
+        public static bool Unload(string path) => path != null && pictures.TryGetValue(path, out var p) && p.Free();
+
+        /// <summary>Whether a picture is in memory (tests).</summary>
+        public static bool Holds(string path) => path != null && pictures.TryGetValue(path, out var p) && p.IsLoaded;
 
         /// <summary>Another scene is up (PhoneHost.EnterScene): a picture is its own once it has asked for it.</summary>
         public static void NewScene() => scenes++;
@@ -251,18 +283,30 @@ namespace WolfArena.UI
             return s;
         }
 
-        /// <summary>The corners chamfer() cuts by default: top-left and bottom-right, like the main buttons.</summary>
-        public static readonly string[] DEFAULT_CORNERS = { "tl", "br" };
+        /// <summary>The house cut: every plate, button and card has ONE cut corner, the upper left.</summary>
+        public static readonly string[] HOUSE_CUT = { "tl" };
 
         /// <summary>
-        /// ui.gd chamfer: chamfered box: straight 45-degree cuts of `cut` px on the given corners ("tl", "tr", "br",
-        /// "bl"; default top-left + bottom-right like the main buttons), optional border and skew (x shift of the
-        /// top edge relative to the bottom, as a fraction of the height).
+        /// The corners that are cut when a page asks for `corners`. Where a plate is cut is the style's, not the page's: the
+        /// pages name the corners that ui.gd cut, "br" for a button or a card and "tl" with "br" for a panel, and both (and no
+        /// list at all) mean the one cut, HOUSE_CUT. A list that says how a plate joins what is beside it stays as it is asked
+        /// for: none, all four, both corners of one side, "tr" or "bl" alone.
+        /// </summary>
+        public static string[] Cut(string[] corners)
+        {
+            if (corners == null) return HOUSE_CUT;
+            bool tl = Array.IndexOf(corners, "tl") >= 0, br = Array.IndexOf(corners, "br") >= 0;
+            return br && corners.Length == (tl ? 2 : 1) ? HOUSE_CUT : corners;
+        }
+
+        /// <summary>
+        /// ui.gd chamfer: a box with straight 45-degree cuts of `cut` px on the corners Cut gives for `corners`, an
+        /// optional border and skew (x shift of the top edge relative to the bottom, as a fraction of the height).
         /// </summary>
         public static StyleBoxFlat Chamfer(Color color, int cut = 10, int border = 0, Color? borderColor = null,
             float margin = 12f, string[] corners = null, float skew = 0f)
         {
-            corners ??= DEFAULT_CORNERS;
+            corners = Cut(corners);
             var s = Box(color, 0, border, borderColor, margin);
             s.CornerDetail = 1;
             s.CornerRadiusTopLeft = Array.IndexOf(corners, "tl") >= 0 ? cut : 0;

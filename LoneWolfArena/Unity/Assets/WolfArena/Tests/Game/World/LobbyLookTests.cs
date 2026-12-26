@@ -26,12 +26,14 @@ namespace WolfArena.Game.Tests.World
         static readonly Color AMBIENT = new Color(0.1f, 0.08f, 0.12f, 1f);
 
         int mapLevelWas;
+        IDisposable row;
 
         [SetUp]
         public void SetUp()
         {
             Assert.That(LobbyLook.IsOn || MapLook.IsOn, Is.False, "no look is on before a test");
             mapLevelWas = MapLook.Level;
+            row = GodotRow.Use();               // the map's values here are the Godot game's
         }
 
         [TearDown]
@@ -42,6 +44,7 @@ namespace WolfArena.Game.Tests.World
             while (MapLook.IsOn)
                 MapLook.Clear();
             MapLook.SetLevel(mapLevelWas);
+            row.Dispose();
         }
 
         static Vector4 Global(int id) => Shader.GetGlobalVector(id);
@@ -71,6 +74,7 @@ namespace WolfArena.Game.Tests.World
             bool own = level >= 1;
             Assert.That(Global(MapLook.PassesId), Is.EqualTo(new Vector4(own ? 1f : 0f, own ? 0f : 1f, 0f, 0f)),
                 what + (own ? ": the key light's pass of its own, no clip" : ": one pass, the 8-bit buffer clips"));
+            Assert.That(Shader.GetGlobalFloat(MapLook.LowId), Is.EqualTo(0f), what + ": the short way is for the map's tone alone");
             Assert.That(Global(LobbyLook.OwnLightId), Is.EqualTo(own ? new Vector4(KEY.x, KEY.y, KEY.z, 1f) : Vector4.zero),
                 what + (own ? ": the key light (its shadow) has its own pass" : ": no light with a pass of its own"));
         }
@@ -82,7 +86,7 @@ namespace WolfArena.Game.Tests.World
             Vector3 fog = MapLook.FogColor;
             Assert.That(Global(MapLook.FogColorId), Is.EqualTo(new Vector4(fog.x, fog.y, fog.z, 0f)), what + ": the map's fog");
             Assert.That(Global(MapLook.FogParamsId), Is.EqualTo(new Vector4(38f, 1f / 37f, 1f, 0.35f)), what + ": its depth fog");
-            Assert.That(Global(MapLook.ToneId), Is.EqualTo(new Vector4(1f, 1f / MapLook.Filmic(6f), 1f, 0f)), what + ": its tone");
+            Assert.That(Global(MapLook.ToneId), Is.EqualTo(new Vector4(1f, 1f / MapLook.Filmic(6f), 1f, MapStyle.Current.Depth)), what + ": its tone");
             Assert.That(Global(MapLook.AdjustId), Is.EqualTo(new Vector4(1.06f, 1.18f, 0f, 0f)), what + ": its adjustment");
             Assert.That((Vector3)Global(MapLook.AmbientBelowId), Is.EqualTo(MapLook.AMBIENT_BELOW_1), what + ": the sky's ambient");
             Assert.That(Shader.GetGlobalFloat(MapLook.FillSpecularId), Is.EqualTo(0.2f), what + ": its fill's specular");
@@ -90,6 +94,7 @@ namespace WolfArena.Game.Tests.World
             Assert.That(Shader.IsKeywordEnabled(StageLight.KEYWORD), Is.False, what + ": a match has none of the stage's light");
             bool own = level >= 1;
             Assert.That(Global(MapLook.PassesId), Is.EqualTo(new Vector4(own ? 1f : 0f, own ? 0f : 1f, 0f, 0f)), what + ": its passes");
+            Assert.That(Shader.GetGlobalFloat(MapLook.LowId), Is.EqualTo(own ? 0f : 1f), what + ": the short way through the tone on LOW");
             Assert.That(Global(LobbyLook.OwnLightId), Is.EqualTo(Vector4.zero), what + ": only the sun has a pass of its own");
         }
 
@@ -211,8 +216,8 @@ namespace WolfArena.Game.Tests.World
             const float E = 2e-5f;
             Assert.That(1f / MapLook.Filmic(LobbyLookRules.TONEMAP_WHITE), Is.EqualTo(1.2011038f).Within(E), "1 / filmic(white 4)");
             Vector3 fog = LobbyLook.FogColor;
-            Assert.That(new[] { fog.x, fog.y, fog.z }, Is.EqualTo(new[] { 0.7105665f, 0.2956998f, 0.2140411f }).Within(E),
-                "fog_light_color (0.86, 0.58, 0.5) made linear");
+            Assert.That(new[] { fog.x, fog.y, fog.z }, Is.EqualTo(new[] { 0.3185468f, 0.4064483f, 0.4064483f }).Within(E),
+                "the haze (0.60, 0.67, 0.67) made linear");
             Vector3 zero = Vector3.zero;
             Vector3 Grey(float v) => new Vector3(v, v, v);
             void Same(Vector3 got, Vector3 want, string what) =>
@@ -232,10 +237,10 @@ namespace WolfArena.Game.Tests.World
             Same(LobbyLook.Buffer(Grey(3f), zero, 0f, 0), Grey(1f), "LOW: clipped");
             Same(LobbyLook.Display(Grey(3f), zero, 0f, 0), Grey(0.8865526f), "LOW shown");
             Same(LobbyLook.Display(Grey(3f), zero, 0f, 1), Grey(1f), "MEDIUM shown: white");
-            // the exponential fog: 8.6 % at 20 m, toward its warm colour; the key light's pass fades with it
+            // the exponential fog: 8.6 % at 20 m, toward its cool colour; the key light's pass fades with it
             Assert.That(LobbyLookRules.FogAmount(20f), Is.EqualTo(0.0860688f).Within(1e-6f));
-            Same(LobbyLook.Display(Grey(0.2f), zero, 20f, 1), new Vector3(0.5660122f, 0.5204240f, 0.5105989f), "a 0.2 grey 20 m away");
-            Same(LobbyLook.Display(Grey(0.15f), Grey(0.4f), 20f, 1), new Vector3(0.9233330f, 0.9062525f, 0.9024508f),
+            Same(LobbyLook.Display(Grey(0.2f), zero, 20f, 1), new Vector3(0.5234933f, 0.5336476f, 0.5336476f), "a 0.2 grey 20 m away");
+            Same(LobbyLook.Display(Grey(0.15f), Grey(0.4f), 20f, 1), new Vector3(0.9074110f, 0.9112797f, 0.9112797f),
                 "0.15 lit and a 0.4 key, 20 m away");
         }
 

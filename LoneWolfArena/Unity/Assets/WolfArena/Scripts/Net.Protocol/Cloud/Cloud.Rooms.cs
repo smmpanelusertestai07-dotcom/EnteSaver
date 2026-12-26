@@ -257,6 +257,7 @@ namespace WolfArena.Net.Protocol
             RoomPublic = false;
             RoomGuest = new GDict();
             RoomTid = "";                    // (a paid room's challenge is called off by ServerApi.follow_paid)
+            away.WasPaid = false;
             if (wasRoom)
             {
                 GroupClose(true);                // "gend": every player in the room hears it is closed
@@ -377,8 +378,10 @@ namespace WolfArena.Net.Protocol
         {
             GDict was = RoomAgain;
             RoomAgain = new GDict();
+            away.KeptPaid = false;
             if (RoomCode != "" && InRoom() && GV.Str(Group.Get("leader", "")) == MyId)
             {
+                away.KeptPaid = RoomTid != "";
                 var ids = new GDict();           // (the room's players now: the ones its asks are answered for first, _on_room_ask_away)
                 foreach (object o in GroupList())
                 {
@@ -411,6 +414,7 @@ namespace WolfArena.Net.Protocol
             }
             if (ok && !j.IsEmpty())
             {
+                away.KeptPaid = !GV.Truthy(j.Get("again")) && FeePaid(GV.Str(j.Get("code", "")));    // (joined again after its match: free)
                 RoomAgain = new GDict
                 {
                     { "host", false }, { "code", GV.Str(j.Get("code", "")) }, { "key", j.Get("key") }, { "hid", GV.Str(j.Get("host", "")) },
@@ -419,8 +423,8 @@ namespace WolfArena.Net.Protocol
             }
         }
 
-        /// cloud.gd _room_team: this phone's team in its room now (0 BLUE, 1 ORANGE; -1 none): the results of the
-        /// room's match name the sides as the room's page did (ResultsScreen.room_sides).
+        /// cloud.gd _room_team: this phone's team in its room now (0 BLUE, 1 ORANGE; -1 none), kept for after the room's match
+        /// (Godot's results named the sides by it, room_sides; these have every online match's names: ported_from/gap_rematch.txt).
         long RoomTeam()
         {
             foreach (object o in GroupList())
@@ -449,6 +453,7 @@ namespace WolfArena.Net.Protocol
                 OpenRoomNow(GV.Str(r.Get("pin", "")), r.Get("rules") as GDict ?? new GDict(), GV.Str(r.Get("code", "")),
                     GV.Int(r.Get("size", 1L)), GV.Truthy(r.Get("public")));
                 RoomKicked = (r.Get("kicked") as GDict ?? new GDict()).Duplicate();     // (KICKed before the match: still not let in)
+                away.WasPaid = away.KeptPaid;
                 return true;
             }
             Join = new GDict
@@ -459,9 +464,17 @@ namespace WolfArena.Net.Protocol
             };
             JoinState = "asking";
             RoomNotice = "";
+            away.WasPaid = away.KeptPaid;
             RoomChanged?.Invoke();
             return true;
         }
+
+        /// [C#] Whether the room this phone came back to after its match (RoomResume) was a paid one: it is open again with no entry
+        /// fee, and its page says so once (UI/Screens/Rooms/RoomsHost.cs: RoomWasPaidSaid). Out of the room it is false too.
+        public bool RoomWasPaid() => away.WasPaid;
+
+        /// [C#] .. and the player was told.
+        public void RoomWasPaidSaid() => away.WasPaid = false;
 
         /// cloud.gd room_locked: whether the room this phone hosts or sits in has a password (a player: it typed one
         /// to get in).
@@ -557,6 +570,7 @@ namespace WolfArena.Net.Protocol
         public void JoinRoom(string code, string pin, GDict host = null)
         {
             host ??= new GDict();
+            away.WasPaid = false;
             if (!IsRoomCode(code))
             {
                 Join = new GDict();              // (no room has that ID: never asked on a topic the relay refuses)
@@ -570,7 +584,7 @@ namespace WolfArena.Net.Protocol
             {
                 { "code", code }, { "key", RoomKey(code, pin) }, { "t", clock.TicksMs }, { "ask_t", 0.0 }, { "pw", pin != "" },
                 { "an", GStr.HexEncode(GCrypto.GenerateRandomBytes(8)) }, { "host", GV.Str(host.Get("id", "")) },
-                { "pk", GV.Str(host.Get("pk", "")) },
+                { "pk", GV.Str(host.Get("pk", "")) }, { "long", !away.IsShut(code) },
             };
             JoinedPublic = !host.IsEmpty() ? 1 : -1;     // (picked from the list: a listed room)
             JoinState = "asking";
@@ -579,12 +593,22 @@ namespace WolfArena.Net.Protocol
             RoomChanged?.Invoke();
         }
 
+        /// [C#] Whether this phone's join of a room goes on for GroupAway.WAIT_MS without an answer: its host may be in another app. Not
+        /// where nobody lets it in again (GroupAway.Shut), nor in a room with an entry fee (its own waits).
+        bool JoinWaits() => GV.Truthy(Join.Get("long")) && (JoinState == "asking" || InRoom()) && !RoomHasFee();
+
+        /// [C#] Whether that join has heard nothing yet for long enough to say why (GroupAway.QUIET_MS): the room's page.
+        public bool JoinQuiet() =>
+            JoinState == "asking" && Connected && JoinWaits() && !RoomHeld() && !RoomWaitingHost()
+            && clock.TicksMs - GV.Int(Join.Get("t")) > GroupAway.QUIET_MS;
+
         /// cloud.gd leave_join: stops joining; a player in the room's group leaves it ("gleave").
         public void LeaveJoin()
         {
             Join = new GDict();
             JoinState = "";
             HostReopens = false;
+            away.WasPaid = false;
             if (InRoom() && GV.Str(Group.Get("leader", "")) != MyId)
             {
                 GroupClose(true);
@@ -892,9 +916,12 @@ namespace WolfArena.Net.Protocol
             bool forItsMatch = closed && GV.Truthy(Join.Get("started", false));
             if (forItsMatch)
                 KeepForItsMatch();               // [C#: Cloud.MatchCodes.cs]
+            else if (closed || why == KickedFmt())
+                away.Shut(code);
             GroupClose(false);
             Join = new GDict();
             JoinState = "";
+            away.WasPaid = false;
             if (!InSession && !SessionMulti)
             {
                 if (forItsMatch)
@@ -979,6 +1006,8 @@ namespace WolfArena.Net.Protocol
                 RoomAnswer(from, AnswerWv(new GDict { { "t", "rno" }, { "from", MyId }, { "code", RoomCode }, { "full", true } }, saysWv), an);
                 return;
             }
+            if (slots)
+                LetIn(from, pk);
             bool newReader = GV.IsNum(d.Get("hv"));
             if (slots && newReader)
             {
@@ -1000,8 +1029,14 @@ namespace WolfArena.Net.Protocol
                 RoomGuest = new GDict { { "id", from }, { "name", who != "" ? who : "PLAYER" } };   // (the 1 vs 1's other player)
             }
             var msg = new GDict { { "t", "rin" }, { "from", MyId }, { "code", RoomCode } };
-            if (slots && !GroupHas(from))
+            if (slots)
+            {
+                // [C#] Also one who is in the roster still: his game was ended and he joins again. Only what this host signs after
+                // its YES ("hn") counts with him, so the roster, which is the same for the others, is signed anew.
+                if (GroupHas(from))
+                    Grp.Erase("ct");
                 msg = RoomYes(pk, key, newReader);
+            }
             RoomAnswer(from, AnswerWv(msg, true), an);
             if (fresh)
                 RoomChanged?.Invoke();

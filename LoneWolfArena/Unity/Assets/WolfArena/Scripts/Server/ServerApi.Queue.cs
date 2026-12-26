@@ -113,7 +113,7 @@ namespace WolfArena.Server
             if (on && !wasOn)
             {
                 PollT = Math.Min(PollT, 1.0);        // (back to the lobby or to the app: soon, not a whole wait later)
-                helloT = Math.Min(helloT, 1.0);
+                helloT = Math.Min(helloT, HelloSoonS());
             }
             wasOn = on;
             if (AccountBlocked && ShouldPoll(LobbyShown(), focused, cloud != null && cloud.HasIdentity()))
@@ -135,7 +135,7 @@ namespace WolfArena.Server
                 if (helloT <= 0.0 && !HelloWait)
                 {
                     helloT = HELLO_RETRY_S;
-                    Hello();
+                    SayHello();
                 }
             }
             else if (on)
@@ -232,9 +232,9 @@ namespace WolfArena.Server
                 Answer(job, false, new GDict(), ShutErr());       // (the account is closed: nothing is sent)
                 return;
             }
-            if (Full && job.Auth && path != HELLO_PATH)
+            if (NoAccount && job.Auth && path != HELLO_PATH)
             {
-                Answer(job, false, new GDict(), "server_full");   // (no account for this phone: nothing is sent)
+                Answer(job, false, new GDict(), NoAccountErr());  // (no account for this phone: nothing is sent)
                 return;
             }
             if (front)
@@ -319,6 +319,11 @@ namespace WolfArena.Server
                 if (cloud == null || !cloud.HasIdentity())
                 {
                     Answer(job, false, new GDict(), "net");       // (no key yet: nothing to sign with)
+                    return;
+                }
+                if (NoAccount && job.Path != HELLO_PATH)
+                {
+                    Answer(job, false, new GDict(), NoAccountErr());  // (it waited behind the hello that was refused)
                     return;
                 }
             }
@@ -423,7 +428,11 @@ namespace WolfArena.Server
             DayCapped = !(parsed is GDict) && IsDayCapPage(text);    // (Cloudflare's page, not ours: DAY_CAP_ERR below)
             object now = data.Get("now");
             if (IsNum(now))
+            {
                 ServerOffset = GV.Int(now) - clock.UnixMs;
+                if (game != null)
+                    game.ServerClock = ServerOffset / 1000;         // (which day it is: TODAY's task)
+            }
             string err = data.Get("err") is string e ? e : "";
             bool ok = code == 200 && data.Get("ok") is bool yes && yes;
             if (!ok && code == 401 && err == "hello" && !Full && !job.HelloAgain && job.Path != HELLO_PATH)
@@ -457,6 +466,8 @@ namespace WolfArena.Server
                     ClosedNow(true, CleanText(data.Get("msg"), CFG_TEXT_MAX), "");
                 else if (!ok && code == 403 && err == "off")
                     ClosedNow(false, "", SaysClosed(err, data) ? Said(data, "what") : "");   // (a size, or this account alone: nothing switched off)
+                else if (!ok && code == 403 && err == ADULT_ERR)
+                    AdultMissing();
                 else if (!ok && code == 400 && err == "bad" && Has(CFG_BAD_PATHS, job.Path))
                     CfgSoon();                       // (a fee, pack or amount the owner may have taken away)
                 Answer(job, ok, data, ok ? "" : (err != "" ? err : (DayCapped ? DAY_CAP_ERR : "net")), code);
@@ -469,6 +480,8 @@ namespace WolfArena.Server
         /// 403 "blocked", the admin panel's BLOCK (AccountBlocked: asked again every BLOCKED_RETRY_S).
         void Close(bool byAdmin = false)
         {
+            if (!byAdmin)
+                Keep(KEPT_DIAMONDS, false);                     // (not in Godot: they are on the other phone now)
             if (Closed)
             {
                 AccountBlocked = AccountBlocked && byAdmin;     // (blocked, then closed by a recovery: for good)

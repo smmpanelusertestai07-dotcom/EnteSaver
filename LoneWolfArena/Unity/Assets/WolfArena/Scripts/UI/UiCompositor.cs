@@ -3,6 +3,7 @@ using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
 using UnityEngine.UIElements;
+using WolfArena.Game.World;
 
 namespace WolfArena.UI
 {
@@ -15,7 +16,7 @@ namespace WolfArena.UI
     /// Toolkit then keeps colours and textures as their sRGB numbers, and a UNorm target mixes them as Godot does;
     /// Unity applies the flag only to a panel with a targetTexture), and that texture is laid over the camera's
     /// picture by a uGUI overlay under core's debug overlay (UiComposite.shader: each colour back to linear light by
-    /// the exact sRGB curve, premultiplied). Where the UI covers the screen the result is Godot's number; where it
+    /// the sRGB curve, premultiplied). Where the UI covers the screen the result is Godot's number; where it
     /// lets the 3D world through, the mix with the world is still made in linear light (making that one exact too
     /// would need the camera's picture in sRGB numbers under the UI). Only with a graphics device in a player or Play
     /// mode; elsewhere (the Editor's tests, -nographics) the panel draws to the screen as before.
@@ -24,6 +25,9 @@ namespace WolfArena.UI
     {
         /// <summary>The composite shader, a Resources name (Scripts/UI/Resources/UiComposite.shader).</summary>
         public const string SHADER = "UiComposite";
+
+        /// <summary>The composite's keyword for the sRGB curve itself in place of the fraction that stands for it.</summary>
+        public const string EXACT_CURVE = "EXACT_CURVE";
 
         /// <summary>The overlay's sorting order: over every other canvas, under core's DebugOverlay (short.MaxValue).</summary>
         public const int SORTING_ORDER = short.MaxValue - 1;
@@ -68,6 +72,8 @@ namespace WolfArena.UI
             var c = go.AddComponent<UiCompositor>();
             c.panel = ps;
             c.material = new Material(shader) { name = "UiComposite (code)", hideFlags = HideFlags.DontSave };
+            if (!WorldShort.On)
+                c.material.EnableKeyword(EXACT_CURVE);
             c.Canvas = go.AddComponent<Canvas>();
             c.Canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             c.Canvas.sortingOrder = SORTING_ORDER;
@@ -91,7 +97,9 @@ namespace WolfArena.UI
 
         /// <summary>The panel's texture for a screen of w x h: UNorm colour (no sRGB step: the numbers UI Toolkit
         /// writes are the ones it mixes) with a depth-stencil buffer (UI Toolkit's masks), one texel per screen
-        /// pixel (point filtering: the overlay maps them one to one). Null when it cannot be made.</summary>
+        /// pixel (point filtering: the overlay maps them one to one). The depth-stencil buffer lives only while the panel is
+        /// drawn into the texture (cleared before, read by nobody after: memoryless), so a phone's GPU that draws in tiles
+        /// neither writes it to memory nor keeps room for it there. Null when it cannot be made.</summary>
         public static RenderTexture MakeTarget(int w, int h)
         {
             var desc = new RenderTextureDescriptor(w, h, GraphicsFormat.R8G8B8A8_UNorm, GraphicsFormatUtility.GetDepthStencilFormat(24, 8))
@@ -99,6 +107,7 @@ namespace WolfArena.UI
                 useMipMap = false,
                 autoGenerateMips = false,
                 msaaSamples = 1,
+                memoryless = WorldShort.On ? RenderTextureMemoryless.Depth : RenderTextureMemoryless.None,
             };
             var rt = new RenderTexture(desc) { name = "UI panel", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
             if (!rt.Create())
@@ -197,11 +206,13 @@ namespace WolfArena.UI
         {
             if (texel.a <= 0f) return new Color(0f, 0f, 0f, 0f);
             float a = texel.a;
-            return new Color(SrgbToLinear(Mathf.Clamp01(texel.r / a)) * a, SrgbToLinear(Mathf.Clamp01(texel.g / a)) * a,
-                SrgbToLinear(Mathf.Clamp01(texel.b / a)) * a, a);
+            return new Color(ToLinear(Mathf.Clamp01(texel.r / a)) * a, ToLinear(Mathf.Clamp01(texel.g / a)) * a,
+                ToLinear(Mathf.Clamp01(texel.b / a)) * a, a);
         }
 
-        /// <summary>The sRGB curve (IEC 61966-2-1), number to linear light: the shader's.</summary>
+        static float ToLinear(float c) => WorldShort.On ? WorldShort.Linear(c) : SrgbToLinear(c);
+
+        /// <summary>The sRGB curve (IEC 61966-2-1), number to linear light: the shader's with EXACT_CURVE.</summary>
         public static float SrgbToLinear(float c) => c <= 0.04045f ? c / 12.92f : Mathf.Pow((c + 0.055f) / 1.055f, 2.4f);
 
         /// <summary>The screen's step back, linear light to the sRGB number (what an sRGB framebuffer stores).</summary>

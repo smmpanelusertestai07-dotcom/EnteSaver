@@ -14,7 +14,8 @@
 # here. Optional: ROOM_LIMITS (JSON, the rooms' hidden numbers: src/core/limits.js, README.txt THE
 # HIDDEN NUMBERS; without it the code's own values). Optional, no secret, a [vars] entry: DUEL_GUN,
 # "pick" (as without it: a player picks the gun of a quick 1 v 1) or "deal" (the server deals it:
-# src/host/mm.js duelGunOf); with another word no ask is answered.
+# src/host/mm.js duelGunOf); with another word no ask is answered. And MATCH_MAPS, the maps the host of a
+# custom room may pick ("1", as without it, or "1,2": openMapsOf there); a number unknown here: the same.
 # Rooms of up to 8 players only: one object has a soft limit of 1,000 requests a second and a
 # 100-player room gets about 1,650 messages a second (design COST AND THE FREE PLAN); BR rooms go to
 # the Node host until a measured test on the deployed host says otherwise.
@@ -36,6 +37,10 @@ enabled = true
 
 [observability.logs]
 invocation_logs = false
+
+# the halls the host of a custom room may pick (above)
+[vars]
+MATCH_MAPS = "1,2"
 
 [[d1_databases]]
 binding = "DB"

@@ -3,6 +3,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.UIElements;
+using WolfArena.Game.World;
 using Object = UnityEngine.Object;
 
 namespace WolfArena.UI.Tests
@@ -27,6 +28,7 @@ namespace WolfArena.UI.Tests
         [TearDown]
         public void DropIt()
         {
+            WorldShort.On = true;
             if (compositor != null) compositor.Detach();
             Object.DestroyImmediate(ps);
         }
@@ -49,6 +51,8 @@ namespace WolfArena.UI.Tests
             Assert.That(ps.clearColor, Is.True, "cleared before each frame's UI");
             Assert.That(ps.colorClearValue, Is.EqualTo(new Color(0f, 0f, 0f, 0f)), "to transparent: the camera shows where the UI is not");
             Assert.That(ps.clearDepthStencil, Is.True);
+            Assert.That(rt.descriptor.memoryless, Is.EqualTo(RenderTextureMemoryless.Depth),
+                "the masks' buffer is cleared before each frame and read by nobody after it: a phone need not keep it");
             // the canvas is Godot's still (the texture is the screen's size, so the panel's screen is the same)
             Assert.That(ps.scaleMode, Is.EqualTo(PanelScaleMode.ScaleWithScreenSize));
             Assert.That(ps.referenceResolution, Is.EqualTo(new Vector2Int(UiRoot.VIEWPORT_WIDTH, UiRoot.VIEWPORT_HEIGHT)));
@@ -129,13 +133,30 @@ namespace WolfArena.UI.Tests
 
         static int Byte(float srgb) => Mathf.RoundToInt(srgb * 255f);
 
+        /// A colour as the panel's texture keeps it (R8G8B8A8_UNorm).
+        static Color Stored(Color c) => new Color(Byte(c.r) / 255f, Byte(c.g) / 255f, Byte(c.b) / 255f, Byte(c.a) / 255f);
+
+        /// The one switch back to the way it was (WorldShort.On): the sRGB curve itself, and a depth buffer that is kept.
         [Test]
-        public void TheCompositeGivesGodotsNumbers()
+        public void TheLongWayTakesTheExactCurve([Values] bool shortWay)
         {
+            WorldShort.On = shortWay;
+            compositor = UiCompositor.Attach(ps, 1280, 720);
+            Material m = compositor.GetComponentInChildren<UnityEngine.UI.RawImage>().material;
+            Assert.That(m.IsKeywordEnabled(UiCompositor.EXACT_CURVE), Is.EqualTo(!shortWay));
+            Assert.That(m.shader.keywordSpace.FindKeyword(UiCompositor.EXACT_CURVE).isValid, Is.True, "the shader has both");
+            Assert.That(compositor.Target.descriptor.memoryless, Is.EqualTo(shortWay ? RenderTextureMemoryless.Depth : RenderTextureMemoryless.None));
+        }
+
+        [Test]
+        public void TheCompositeGivesGodotsNumbers([Values] bool shortWay)
+        {
+            WorldShort.On = shortWay;
             // ui.gd button("dark")'s base over a white panel: Godot mixes the sRGB numbers, (46, 44, 47)
             var dark = new Color(0.067f, 0.059f, 0.071f, 0.88f);
-            // in the panel's texture: UI Toolkit's blend in sRGB numbers over the opaque white (premultiplied, alpha 1)
-            var texel = new Color(dark.r * dark.a + (1f - dark.a), dark.g * dark.a + (1f - dark.a), dark.b * dark.a + (1f - dark.a), 1f);
+            // in the panel's texture: UI Toolkit's blend in sRGB numbers over the opaque white (premultiplied, alpha 1), which the
+            // texture keeps as whole numbers of 255
+            var texel = Stored(new Color(dark.r * dark.a + (1f - dark.a), dark.g * dark.a + (1f - dark.a), dark.b * dark.a + (1f - dark.a), 1f));
             var screen = UiCompositor.Composite(texel);
             Assert.That(screen.a, Is.EqualTo(1f));
             Assert.That(Byte(UiCompositor.LinearToSrgb(screen.r)), Is.EqualTo(46), "the screen stores Godot's number");
@@ -147,7 +168,7 @@ namespace WolfArena.UI.Tests
             // a texel the UI leaves bare adds nothing (the camera shows); a half-covered one, premultiplied linear
             Assert.That(UiCompositor.Composite(new Color(0f, 0f, 0f, 0f)), Is.EqualTo(new Color(0f, 0f, 0f, 0f)));
             var half = UiCompositor.Composite(new Color(0.5f * 0.5f, 0f, 0f, 0.5f));
-            Assert.That(half.r, Is.EqualTo(UiCompositor.SrgbToLinear(0.5f) * 0.5f).Within(1e-6f));
+            Assert.That(half.r, Is.EqualTo((shortWay ? WorldShort.Linear(0.5f) : UiCompositor.SrgbToLinear(0.5f)) * 0.5f).Within(1e-6f));
             Assert.That(half.a, Is.EqualTo(0.5f));
             // every 8-bit number the UI covers fully comes back the same off the screen
             for (int n = 0; n < 256; n++)
@@ -167,7 +188,8 @@ namespace WolfArena.UI.Tests
             string src = File.ReadAllText("Assets/WolfArena/Scripts/UI/Resources/UiComposite.shader");
             StringAssert.Contains("Blend One OneMinusSrcAlpha", src, "premultiplied over the camera's picture");
             StringAssert.Contains("saturate(texel.rgb / texel.a)", src, "the colour un-premultiplied before the curve");
-            StringAssert.Contains("SrgbToLinear(straight) * texel.a, texel.a", src, "and premultiplied again");
+            StringAssert.Contains("WorldShortLinear(straight) * texel.a, texel.a", src, "and premultiplied again");
+            StringAssert.Contains("SrgbToLinear(straight) * texel.a, texel.a", src, "the long way too");
             foreach (var n in new[] { "c / 12.92", "pow((c + 0.055) / 1.055, 2.4)", "step(c, 0.04045)" })
                 StringAssert.Contains(n, src, "the exact sRGB curve, as UiCompositor.SrgbToLinear");
         }
@@ -180,8 +202,9 @@ namespace WolfArena.UI.Tests
             var pass = UnityEditor.ShaderUtil.GetShaderData(shader).GetSubshader(0).GetPass(0);
             foreach (var platform in new[] { UnityEditor.Rendering.ShaderCompilerPlatform.GLES3x, UnityEditor.Rendering.ShaderCompilerPlatform.Vulkan })
                 foreach (var stage in new[] { UnityEditor.Rendering.ShaderType.Vertex, UnityEditor.Rendering.ShaderType.Fragment })
+                foreach (var keywords in new[] { new string[0], new[] { UiCompositor.EXACT_CURVE } })
                 {
-                    var info = pass.CompileVariant(stage, new string[0], platform, UnityEditor.BuildTarget.Android);
+                    var info = pass.CompileVariant(stage, keywords, platform, UnityEditor.BuildTarget.Android);
                     var messages = new System.Text.StringBuilder();
                     foreach (var m in info.Messages) messages.Append(m.message).Append("; ");
                     Assert.That(info.Success, Is.True, platform + " " + stage + ": " + messages);

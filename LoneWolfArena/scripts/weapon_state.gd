@@ -60,11 +60,16 @@ func can_reload() -> bool:
 	return not infinite() and not reloading and ammo < int(def.mag) and reserve > 0
 
 
+## The seconds a reload takes: with rounds left in the magazine a new one is all it needs, the bolt stays as it is.
+func reload_takes() -> float:
+	return float(def.reload_short if ammo > 0 else def.reload)
+
+
 func start_reload() -> bool:
 	if not can_reload():
 		return false
 	reloading = true
-	reload_left = def.reload
+	reload_left = reload_takes()
 	return true
 
 
@@ -79,7 +84,7 @@ func can_fire() -> bool:
 func reload_progress() -> float:
 	if not reloading:
 		return 0.0
-	return clampf(1.0 - reload_left / float(def.reload), 0.0, 1.0)
+	return clampf(1.0 - reload_left / reload_takes(), 0.0, 1.0)
 
 
 func on_fire() -> void:
@@ -88,4 +93,5 @@ func on_fire() -> void:
 	cooldown = def.interval
 	since_shot = 0.0
 	burst += 1
-	bloom = minf(bloom + def.spread_per_shot, def.spread_max)
+	if burst >= int(def.spread_free):          # the first bullets of a burst stay on the dot
+		bloom = minf(bloom + def.spread_per_shot, def.spread_max)

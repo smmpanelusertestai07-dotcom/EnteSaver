@@ -94,6 +94,7 @@ namespace WolfArena.App.Tests
         /// <summary>pose(m, t): STAND TALL at t seconds (anim.seek(t, true)).</summary>
         public static void Pose(CharacterModel m, float t)
         {
+            m.Playback.EndLobby();      // (Unity only) in the lobby he moves by himself now and then: here he only stands
             m.Playback.Stop();
             m.Playback.Play(CharacterClips.LobbyStance, 0.0);
             m.Animate(0f);              // (the first frame after a play holds its start)
