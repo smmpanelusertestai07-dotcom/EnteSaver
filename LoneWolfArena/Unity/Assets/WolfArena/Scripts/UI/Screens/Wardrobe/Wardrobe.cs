@@ -45,17 +45,13 @@ namespace WolfArena.UI
         /// <summary>A longer frame counts as this long for what he does (s): one that loads a body takes nothing of his show.</summary>
         const double LONGEST_S = 0.1;
 
-        UiButton inMatch;               // "IN A MATCH" with its eye, in the info strip
-        Label inMatchLine;
-        double eye;                     // how long the eye still shows him in the dark (s)
-
         UiBox tabs;
         UiGrid grid;
         UiScroll scroll;
         Label infoName;
         Label infoDesc;
+        UiPanel infoLine;               // the ground of infoDesc: a pose has a line, an outfit its name alone
         UiButton equipButton;
-        Canvas2D wornTick;              // the tick before EQUIPPED
         VisualElement itemInfo;                                 // the info strip (EMOTES has its wheel there)
         readonly WardrobeEmotes emotes;                         // EMOTES, this game's own page
 
@@ -184,13 +180,6 @@ namespace WolfArena.UI
             // The page frame's corner: the X and WARDROBE right-aligned beside it.
             var corner = LobbyDialogs.PageCorner(layer, WardrobeRules.TITLE, Leave);
             corner.close.name = "WardrobeClose";
-            var note = UiKit.Label(WardrobeRules.NOTE, WardrobeRules.NOTE_FONT, UiKit.TEXT_DIM, "bold");
-            note.style.position = Position.Absolute;
-            note.style.left = WardrobeRules.NOTE_AT.x;
-            note.style.top = WardrobeRules.NOTE_AT.y;
-            note.style.minHeight = WardrobeRules.NOTE_H;
-            note.style.unityTextAlign = TextAnchor.MiddleLeft;
-            layer.Add(note);
             // The categories down the left.
             tabs = new UiBox(true) { name = "WardTabs" };
             tabs.style.position = Position.Absolute;
@@ -236,11 +225,9 @@ namespace WolfArena.UI
             ib.AddThemeStyleboxOverride("panel", UiKit.Chamfer(WardrobeRules.INFO_BODY, 8, 0, Color.clear, 14f, BR));
             infoDesc = UiKit.Label("", 17, UiKit.TEXT, "semi");
             infoDesc.style.whiteSpace = WhiteSpace.Normal;      // autowrap_mode WORD_SMART
-            var ibb = new UiBox(true) { Separation = 6 };
-            ibb.AddChild(infoDesc);
-            ibb.AddChild(InMatchRow());
-            ib.AddChild(ibb);
+            ib.AddChild(infoDesc);
             info.AddChild(ib);
+            infoLine = ib;
             // EQUIP under the preview, alone: the X in the corner leaves. His shoes and what he does stay in sight.
             var row = new UiBox(false) { Alignment = UiBox.AlignmentMode.End };
             var ro = WardrobeRules.ROW_OFFSETS;
@@ -251,55 +238,8 @@ namespace WolfArena.UI
             equipButton.name = "EquipButton";
             equipButton.Pressed += Equip;
             row.AddChild(equipButton);
-            wornTick = new Canvas2D { name = "WornTick", pickingMode = PickingMode.Ignore };
-            wornTick.Draw += DrawWornTick;
-            float words = WardrobeRules.WORN_TICK + WardrobeRules.WORN_GAP + UiKit.StringWidth("heavy", WardrobeRules.EQUIPPED, WardrobeRules.EQUIP_FONT);
-            Lobby.Place(wornTick, (WardrobeRules.EQUIP_SIZE.x - words) * 0.5f, (WardrobeRules.EQUIP_SIZE.y - WardrobeRules.WORN_TICK) * 0.5f,
-                WardrobeRules.WORN_TICK, WardrobeRules.WORN_TICK);
-            equipButton.Add(wornTick);
             Fill();
             UiKit.FadeIn(layer, WardrobeRules.FADE_S);
-        }
-
-        /// <summary>"IN A MATCH", an eye before it and what the others see of the outfit after it (WardrobeRules.InMatch); a tap on the
-        /// row shows it.</summary>
-        UiButton InMatchRow()
-        {
-            inMatch = new UiButton { name = "InMatchEye", focusable = false };
-            inMatch.CustomMinimumSize = new Vector2(0f, WardrobeRules.EYE_ROW_H);
-            inMatch.AddThemeStyleboxOverride("normal", UiKit.Chamfer(new Color(1f, 1f, 1f, 0.07f), 8, 0, Color.clear, 10f, BR));
-            inMatch.AddThemeStyleboxOverride("hover", UiKit.Chamfer(new Color(1f, 1f, 1f, 0.12f), 8, 0, Color.clear, 10f, BR));
-            var down = UiKit.Chamfer(UiColor.WithAlpha(UiKit.ACCENT, 0.3f), 8, 0, Color.clear, 10f, BR);
-            inMatch.AddThemeStyleboxOverride("pressed", down);
-            inMatch.AddThemeStyleboxOverride("hover_pressed", down);
-            inMatch.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
-            var row = new UiBox(false) { Separation = 10 };
-            UiKit.Anchor(row, 0f, 0f, 1f, 1f, 10f, 0f, -10f, 0f);
-            row.AddChild(UiKit.Icon("v_eye", 26f, UiKit.ACCENT_LINE));
-            var head = UiKit.Label(WardrobeRules.IN_A_MATCH, 17, UiKit.ACCENT_LINE, "heavy");
-            head.style.unityTextAlign = TextAnchor.MiddleLeft;
-            row.AddChild(head);
-            inMatchLine = UiKit.Label("", 17, UiKit.TEXT, "semi");
-            inMatchLine.name = "InMatchLine";
-            inMatchLine.style.unityTextAlign = TextAnchor.MiddleLeft;
-            UiLayout.SetSizeFlagsHorizontal(inMatchLine, UiLayout.SIZE_EXPAND_FILL);
-            row.AddChild(inMatchLine);
-            row.pickingMode = PickingMode.Ignore;
-            row.Query<VisualElement>().ForEach(n => n.pickingMode = PickingMode.Ignore);       // the touch is the row's
-            inMatch.Add(row);
-            inMatch.Pressed += LookInMatch;
-            return inMatch;
-        }
-
-        /// <summary>The eye: he turns round once in a darker hall.</summary>
-        void LookInMatch()
-        {
-            UiKit.Play("ui_click", -4.0);
-            if (!DragAllowed() || Stage == null)
-                return;
-            Touched();
-            eye = WardrobeRules.EYE_S;
-            Stage.ShowInMatch(true);
         }
 
         /// <summary>show_kind: "Another category: its items, the info strip and EQUIP follow."</summary>
@@ -354,36 +294,9 @@ namespace WolfArena.UI
             UpdateInfo();
             if (changes)
             {
-                tickFor = 0f;
-                GrowTick(0.0);
                 Stage?.Confirm();
             }
             RedrawItems();
-        }
-
-        /// <summary>EQUIP that changed something is seen to be done (not in Godot): the ticks on the card and before EQUIPPED grow to their
-        /// size, from this share of it, in this time (s).</summary>
-        public const float TICK_FROM = 0.4f, TICK_GROWS_S = 0.18f;
-
-        float tickFor = -1f;            // since EQUIP changed something (s), below 0: long ago
-
-        /// <summary>How large the ticks are now, 1: their own size.</summary>
-        public float TickScale { get; private set; } = 1f;
-
-        void GrowTick(double delta)
-        {
-            if (tickFor < 0f)
-                return;
-            tickFor += (float)delta;
-            float t = Mathf.Min(tickFor / TICK_GROWS_S, 1f), back = t - 1f;
-            TickScale = t >= 1f ? 1f : TICK_FROM + (1f - TICK_FROM) * (1f + 2.70158f * back * back * back + 1.70158f * back * back);     // (TRANS_BACK out)
-            if (t >= 1f)
-                tickFor = -1f;
-            if (wornTick != null)
-                wornTick.style.scale = new Scale(new Vector2(TickScale, TickScale));
-            for (int i = 0; i < items.Count; i++)
-                if (items[i].ButtonPressed)
-                    lobby.RedrawOf(items[i]);
         }
 
         /// <summary>leave: "X, BACK and Android back: closes; what was not equipped goes back to the saved
@@ -399,7 +312,6 @@ namespace WolfArena.UI
         {
             if (Layer != null)
             {
-                EndInMatch();
                 var st0 = Stage;
                 var l = Layer;
                 Layer = null;
@@ -407,14 +319,12 @@ namespace WolfArena.UI
                 scroll = null;
                 infoName = null;
                 infoDesc = null;
-                inMatch = null;
-                inMatchLine = null;
+                infoLine = null;
                 equipButton = null;
                 itemInfo = null;
                 emotes.Forget();
                 st0?.PlayEmote(Emotes.None);
                 tabs = null;
-                wornTick = null;
                 items.Clear();
                 lobby.ForgetDrawn(l);                           // (layer.queue_free(): its drawn items with it)
                 l.RemoveFromHierarchy();
@@ -449,17 +359,10 @@ namespace WolfArena.UI
             if (Layer == null || st == null)
                 return;
             delta = Math.Min(delta, LONGEST_S);
-            GrowTick(delta);
             st.Step(delta);
             if (!string.Equals(Kind, "outfit", StringComparison.Ordinal) || lobby.ModalOpen())
             {
                 Touched();
-                return;
-            }
-            if (eye > 0.0)
-            {
-                eye -= delta;                                   // (the stage turns him and ends it by itself)
-                acts.Touch();
                 return;
             }
             switch (acts.Step(delta))
@@ -479,17 +382,8 @@ namespace WolfArena.UI
         /// <summary>A finger on the page or on him (HeroDrag): what he does by himself is cut, he stands.</summary>
         public void Touched()
         {
-            EndInMatch();
             if (acts.Touch())
                 Stage?.Stand(WardrobeActs.CUT_S);
-        }
-
-        void EndInMatch()
-        {
-            if (eye <= 0.0)
-                return;
-            eye = 0.0;
-            Stage?.ShowInMatch(false);
         }
 
         /// <summary>The camera is at his head and chest, or on its way there (this game's own: the Godot game's wardrobe has one view).</summary>
@@ -529,7 +423,7 @@ namespace WolfArena.UI
             {
                 grid.Columns = 3;
                 foreach (var o in WardrobeRules.CARDS)
-                    items.Add(grid.AddChild(Card(o.id, o.name, group)));
+                    items.Add(grid.AddChild(Card(o.id, group)));
             }
             else if (OnEmotes)
             {
@@ -579,7 +473,7 @@ namespace WolfArena.UI
         {
             var info = WardrobeRules.PoseInfo(k, clip);
             var t = lobby.DrawnButton(WardrobeRules.PoseNode(k, clip), (ci, b) =>
-                DrawTile(ci, info.name, info.line, string.Equals(clip, Equipped(k), StringComparison.Ordinal), b.ButtonPressed, TickScale));
+                DrawTile(ci, info.name, info.line, string.Equals(clip, Equipped(k), StringComparison.Ordinal), b.ButtonPressed));
             t.ToggleMode = true;
             t.ButtonGroup = group;
             t.ButtonPressed = string.Equals(clip, Previewed(k), StringComparison.Ordinal);
@@ -598,7 +492,7 @@ namespace WolfArena.UI
 
         /// <summary>A pose tile's drawing on a canvas of its size: the chamfered ground, the name and line; the
         /// equipped one framed yellow with the tick, the shown one white, any other a faint edge.</summary>
-        public static void DrawTile(ICanvas2D ci, string name, string line, bool equipped, bool pressed, float tick = 1f)
+        public static void DrawTile(ICanvas2D ci, string name, string line, bool equipped, bool pressed)
         {
             var sz = ci.Size;
             ci.DrawColoredPolygon(UiKit.ChamferPoints(new Rect(Vector2.zero, sz), 10f, BR), WardrobeRules.ITEM_BG);
@@ -607,7 +501,7 @@ namespace WolfArena.UI
             if (equipped)
             {
                 ci.DrawRect(new Rect(new Vector2(1.5f, 1.5f), sz - new Vector2(3f, 3f)), UiKit.ACCENT, false, 3f);
-                LobbyDialogs.DrawTickCorner(ci, sz, WardrobeRules.TILE_TICK * tick);
+                LobbyDialogs.DrawTickCorner(ci, sz, WardrobeRules.TILE_TICK);
             }
             else if (pressed)
             {
@@ -637,28 +531,24 @@ namespace WolfArena.UI
                 st.PlayClip(clip, 0.3);
         }
 
-        /// <summary>_bundle_card: an outfit's card (Bundle_&lt;id&gt;): its portrait over its own colour's glow, its name
-        /// on a strip with the colour's bar under it; a tap puts it on the hero.</summary>
-        UiButton Card(string id, string name, UiButtonGroup group)
+        /// <summary>_bundle_card: an outfit's card (Bundle_&lt;id&gt;): its portrait over its own colour's glow, the colour's line
+        /// under it; no word on it, its name stands in the strip under the list. A tap puts it on the hero.</summary>
+        UiButton Card(string id, UiButtonGroup group)
         {
             Color rc = WardrobeRules.OutfitColor(id);
             Texture portrait = UiKit.Texture("bundle_" + id + ".png");
             Texture glow = UiKit.RadialGlow(UiColor.WithAlpha(rc, WardrobeRules.GLOW_A)).Texture;
-            bool effect = Looks.Of(id).Effect.Length != 0;
             var card = lobby.DrawnButton(WardrobeRules.CardNode(id), (ci, b) =>
             {
                 bool worn = string.Equals(id, WornCard(), StringComparison.Ordinal);
-                DrawCard(ci, rc, portrait, glow, worn, b.ButtonPressed, b.IsHovered(), TickScale);
-                DrawSigns(ci, effect, !worn && NewLooks.Is(id));
+                DrawCard(ci, rc, portrait, glow, worn, b.ButtonPressed, b.IsHovered());
+                if (!worn && NewLooks.Is(id))
+                    DrawNew(ci);
             });
             card.ToggleMode = true;
             card.ButtonGroup = group;
             card.ButtonPressed = string.Equals(id, PreviewBundle, StringComparison.Ordinal);
             card.CustomMinimumSize = WardrobeRules.CARD_SIZE;
-            var nm = UiKit.Ellipsis(UiKit.Label(name, 18, UiKit.TEXT, "bold"));
-            nm.style.unityTextAlign = TextAnchor.MiddleLeft;
-            Lobby.Place(nm, 9f, WardrobeRules.CARD_SIZE.y - WardrobeRules.STRIP_H, WardrobeRules.CARD_SIZE.x - 18f, WardrobeRules.STRIP_H - WardrobeRules.BAR_H);
-            card.Add(nm);
             card.Toggled += _ => lobby.RedrawOf(card);
             card.Pressed += () =>
             {
@@ -682,10 +572,10 @@ namespace WolfArena.UI
         }
 
         /// <summary>An outfit card's drawing on a canvas of its size: the ground, the outfit's colour as one glow behind the
-        /// chest, the upper half of its picture over the whole card (CARD_PART: the clothes are seen, not a small figure), the name
-        /// strip on its foot and the colour's bar; the equipped one framed in teal with the tick, the shown one white, a hovered
+        /// chest, the upper half of its picture over the whole card (CARD_PART: the clothes are seen, not a small figure) and the
+        /// colour's line at its foot; the equipped one framed in teal with the tick, the shown one white, a hovered
         /// one half white, any other a faint edge.</summary>
-        public static void DrawCard(ICanvas2D ci, Color rc, Texture portrait, Texture glow, bool worn, bool pressed, bool hovered, float tick = 1f)
+        public static void DrawCard(ICanvas2D ci, Color rc, Texture portrait, Texture glow, bool worn, bool pressed, bool hovered)
         {
             var s = ci.Size;
             ci.DrawRect(new Rect(Vector2.zero, s), WardrobeRules.ITEM_BG);
@@ -697,14 +587,12 @@ namespace WolfArena.UI
                 ci.DrawTextureRectRegion(portrait, new Rect(Vector2.zero, s),
                     new Rect(p.x * portrait.width, p.y * portrait.height, p.width * portrait.width, p.height * portrait.height), Color.white);
             }
-            // name strip + the outfit's colour bar
-            ci.DrawRect(new Rect(0f, s.y - WardrobeRules.STRIP_H, s.x, WardrobeRules.STRIP_H), UiColor.WithAlpha(UiKit.PAGE_BOTTOM, WardrobeRules.STRIP_A));
             ci.DrawRect(new Rect(0f, s.y - WardrobeRules.BAR_H, s.x, WardrobeRules.BAR_H), rc);
             // equipped: teal outline + tick; previewed: white outline
             if (worn)
             {
                 ci.DrawRect(new Rect(new Vector2(1.5f, 1.5f), s - new Vector2(3f, 3f)), UiKit.ACCENT, false, 3f);
-                LobbyDialogs.DrawTickCorner(ci, new Vector2(s.x, s.y - WardrobeRules.BAR_H), WardrobeRules.CARD_TICK * tick);
+                LobbyDialogs.DrawTickCorner(ci, new Vector2(s.x, s.y - WardrobeRules.BAR_H), WardrobeRules.CARD_TICK);
             }
             if (pressed && !worn)
                 ci.DrawRect(new Rect(new Vector2(1.5f, 1.5f), s - new Vector2(3f, 3f)), new Color(1f, 1f, 1f, 0.95f), false, 3f);
@@ -714,47 +602,18 @@ namespace WolfArena.UI
                 ci.DrawRect(new Rect(new Vector2(0.5f, 0.5f), s - new Vector2(1f, 1f)), new Color(1f, 1f, 1f, 0.1f), false, 1f);
         }
 
-        static readonly Vector2[] wornMark = { new Vector2(3f, 14f), new Vector2(10.5f, 21.5f), new Vector2(23.5f, 5.5f) };
-
-        static void DrawWornTick(ICanvas2D ci) => ci.DrawPolyline(wornMark, UiKit.ACCENT_LINE, 4f, true);
-
-        // the signs' shapes, for a card CARD_SIZE wide: the corner, its spark (four points), the plate of NEW
-        const float SIGN = 34f, NEW_W = 46f, NEW_H = 22f;
-        static readonly Vector2[] corner =
-        {
-            new Vector2(WardrobeRules.CARD_SIZE.x - SIGN, 0f), new Vector2(WardrobeRules.CARD_SIZE.x, 0f), new Vector2(WardrobeRules.CARD_SIZE.x, SIGN),
-        };
-        static readonly Vector2[] spark = Spark(new Vector2(WardrobeRules.CARD_SIZE.x - SIGN * 0.31f, SIGN * 0.31f), 9f, 2.8f);
+        // the plate of NEW, in a card's upper left corner
+        const float NEW_W = 46f, NEW_H = 22f;
         static readonly Vector2[] plate =
         {
             Vector2.zero, new Vector2(NEW_W, 0f), new Vector2(NEW_W, NEW_H - 7f), new Vector2(NEW_W - 7f, NEW_H), new Vector2(0f, NEW_H),
         };
 
-        static Vector2[] Spark(Vector2 at, float far, float near)
+        /// <summary>NEW on the card of a look that came with this version and was not opened yet (NewLooks).</summary>
+        public static void DrawNew(ICanvas2D ci)
         {
-            var p = new Vector2[8];
-            for (int i = 0; i < p.Length; i++)
-            {
-                float a = Mathf.PI * 0.25f * i, r = i % 2 == 0 ? far : near;
-                p[i] = at + new Vector2(Mathf.Sin(a), -Mathf.Cos(a)) * r;
-            }
-            return p;
-        }
-
-        /// <summary>The signs of an outfit's card (this game's own): a spark in marigold on a dark corner, top right: its outfit has an
-        /// effect; NEW on a cream plate, top left (NewLooks). `ci`: the card's canvas.</summary>
-        public static void DrawSigns(ICanvas2D ci, bool effect, bool isNew)
-        {
-            if (effect)
-            {
-                ci.DrawColoredPolygon(corner, UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.92f));
-                ci.DrawColoredPolygon(spark, UiKit.GOLD);
-            }
-            if (isNew)
-            {
-                ci.DrawColoredPolygon(plate, UiKit.LIGHT);
-                ci.DrawString("heavy", new Vector2(0f, NEW_H - 5.5f), WardrobeRules.NEW, HAlign.Center, NEW_W, 16, UiKit.INK);
-            }
+            ci.DrawColoredPolygon(plate, UiKit.LIGHT);
+            ci.DrawString("heavy", new Vector2(0f, NEW_H - 5.5f), WardrobeRules.NEW, HAlign.Center, NEW_W, 16, UiKit.INK);
         }
 
         /// <summary>_update_ward_info: the info strip and EQUIP follow the shown item: its name and line; "the equipped item: a
@@ -777,23 +636,16 @@ namespace WolfArena.UI
                 (title, desc) = WardrobeRules.PoseInfo(Kind, shown);
             infoName.text = title;
             bool on = string.Equals(shown, outfit ? WornCard() : Equipped(Kind), StringComparison.Ordinal);
-            infoDesc.text = desc;
-            if (inMatch != null)
-            {
-                string line = outfit ? WardrobeRules.InMatch(shown) : "";
-                inMatchLine.text = line;
-                UiLayout.SetVisible(inMatch, line.Length != 0);
-            }
+            infoDesc.text = outfit ? "" : desc;
+            UiLayout.SetVisible(infoLine, infoDesc.text.Length != 0);
             if (equipButton != null)
             {
                 UiKit.SetCaption(equipButton, on ? WardrobeRules.EQUIPPED : WardrobeRules.EQUIP);
                 equipButton.Disabled = on;
                 equipButton.HeroStyle = on ? "worn" : "primary";
-                UiLayout.SetVisible(wornTick, on);
                 if (UiKit.Child(equipButton, "Caption") is Label cap)
                 {
                     cap.style.color = on ? UiKit.TEXT_DIM : UiKit.INK;
-                    cap.style.left = on ? WardrobeRules.WORN_TICK + WardrobeRules.WORN_GAP : 0f;       // (the tick and the word in the middle as one)
                     cap.style.bottom = on ? 0f : (float)(WardrobeRules.EQUIP_SIZE.y * UiKit.HERO_WATER * 0.5);
                 }
                 equipButton.MarkDirtyRepaint();

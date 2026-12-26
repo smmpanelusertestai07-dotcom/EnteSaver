@@ -153,8 +153,8 @@ namespace WolfArena.UI.Tests
             Assert.That(WardrobeRules.PoseNode("victory", ""), Is.EqualTo("Pose_random"), "the game's choice");
             Assert.That(WardrobeRules.PoseNode("lobby", "random"), Is.EqualTo("Pose_random"));
             Assert.That(WardrobeRules.PoseNode("victory", "victory_pose"), Is.EqualTo("Pose_victory_pose"));
-            Assert.That((WardrobeRules.TITLE, WardrobeRules.NOTE, WardrobeRules.EQUIP, WardrobeRules.EQUIPPED),
-                Is.EqualTo(("WARDROBE", "EVERYTHING IS FREE AND UNLOCKED", "EQUIP", "EQUIPPED")));
+            Assert.That((WardrobeRules.TITLE, WardrobeRules.EQUIP, WardrobeRules.EQUIPPED),
+                Is.EqualTo(("WARDROBE", "EQUIP", "EQUIPPED")));
         }
 
         [Test]

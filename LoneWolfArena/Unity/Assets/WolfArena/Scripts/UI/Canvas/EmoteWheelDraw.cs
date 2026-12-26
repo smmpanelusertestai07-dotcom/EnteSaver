@@ -75,7 +75,8 @@ namespace WolfArena.UI
                 Vector2 at = At(c, r, f);
                 Color col = f == chosen ? UiKit.INK : UiKit.TEXT;
                 HudDraw.Icon(ci, Picture(wheel[f]), at - new Vector2(0f, name * 0.62f), new Vector2(side, side), col);
-                HudDraw.Text(ci, Emotes.Name(wheel[f]), at + new Vector2(0f, side * 0.5f + name * 0.12f), name, col);
+                if (name > 0)
+                    HudDraw.Text(ci, Emotes.Name(wheel[f]), at + new Vector2(0f, side * 0.5f + name * 0.12f), name, col);
             }
         }
 

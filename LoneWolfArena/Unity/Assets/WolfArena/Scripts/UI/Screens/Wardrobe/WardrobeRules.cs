@@ -33,9 +33,6 @@ namespace WolfArena.UI
         /// <summary>The layer's fade in: modulate:a from 0 to 1 over 0.2 s.</summary>
         public const float FADE_S = 0.2f;
 
-        /// <summary>The page's line top left.</summary>
-        public const string NOTE = "EVERYTHING IS FREE AND UNLOCKED";
-
         /// <summary>The page frame's title beside its X.</summary>
         public const string TITLE = "WARDROBE";
 
@@ -44,11 +41,6 @@ namespace WolfArena.UI
         public const string EQUIPPED = "EQUIPPED";
 
         // ---------------------------------------------------------------- the layout (open)
-
-        /// <summary>The note's place (position) and height (custom_minimum_size.y).</summary>
-        public static readonly Vector2 NOTE_AT = new Vector2(26f, 22f);
-        public const float NOTE_H = 36f;
-        public const int NOTE_FONT = 15;
 
         /// <summary>WardTabs: down the left from (26, 74), 8 px apart; each tab 150 x 58, its caption 18 px.</summary>
         public static readonly Vector2 TABS_AT = new Vector2(26f, 74f);
@@ -74,23 +66,11 @@ namespace WolfArena.UI
         /// <summary>The word on the card of a look that is new (NewLooks).</summary>
         public const string NEW = "NEW";
 
-        /// <summary>The info strip's line of a look with a light the others see in a match (this game's own), and how long its eye
-        /// shows it (s: once round).</summary>
-        public const string IN_A_MATCH = "IN A MATCH";
-        public const double EYE_S = 3.0;
-        public const float EYE_ROW_H = 38f;
-
-        /// <summary>What the others see of an outfit's light in a match, one true line; "": nothing to say (Looks: InMatch).</summary>
-        public static string InMatch(string id) => id != null ? Looks.Find(id)?.InMatch ?? "" : "";
-
         /// <summary>EQUIP, bottom right: its place from the screen's corner, its size (240 x 64) and its caption's (38 px). No BACK
         /// beside it: the X in the corner and Android's back leave.</summary>
         public static readonly Rect ROW_OFFSETS = Rect.MinMaxRect(-260f, -80f, -20f, -14f);
         public static readonly Vector2 EQUIP_SIZE = new Vector2(240f, 64f);
         public const int EQUIP_FONT = 38;
-
-        /// <summary>The tick before EQUIPPED: its size and the gap to the word (px).</summary>
-        public const float WORN_TICK = 26f, WORN_GAP = 10f;
 
         /// <summary>The shade over the left of the screen (gradient_rect across: dark to 0.66 of the width, clear
         /// beyond), so the items read over the stage.</summary>
@@ -108,11 +88,12 @@ namespace WolfArena.UI
         public static readonly Color ITEM_BG = new Color(0x12 / 255f, 0x30 / 255f, 0x3A / 255f, 0.97f);
 
         /// <summary>A card: the part of the outfit's picture that is over the whole card, from the cap to the belt (shares of it:
-        /// x 25 to 275, y 0 to 232 of 300 x 400), the alpha of the outfit's colour as a glow behind it, the name strip at its foot (how high, how dark) and the colour's
+        /// x 25 to 275, y 0 to 232 of 300 x 400), the alpha of the outfit's colour as a glow behind it (how high, how dark) and the colour's
         /// bar under it.</summary>
         public static readonly Rect CARD_PART = new Rect(25f / 300f, 0f, 250f / 300f, 232f / 400f);
         public const float GLOW_A = 0.62f;
-        public const float STRIP_H = 36f, STRIP_A = 0.72f, BAR_H = 5f;
+        /// <summary>The colour's line at a card's foot.</summary>
+        public const float BAR_H = 3f;
 
         /// <summary>The tick corner's size on a card (34) and on a tile (30).</summary>
         public const float CARD_TICK = 34f;
