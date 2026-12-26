@@ -8,6 +8,7 @@
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Game;
 using WolfArena.Save;
 
 namespace WolfArena.UI.Hud.Tests
@@ -147,6 +148,42 @@ namespace WolfArena.UI.Hud.Tests
             hud.Process(1f);
             Assert.That(Said(), Is.Empty);
             Assert.That(player.Log.FindAll(call => call == "UseMedkit").Count, Is.EqualTo(5), "the player is asked each time, as ever");
+        }
+
+        sealed class Wader : FakeControls, IHudPlayerView
+        {
+            public bool Wet;
+            public bool InFlood => Wet;
+            public IFighterView SpectatingNow() => null;
+            public GDict KitAtDeath { get; } = new GDict();
+            public double LastShotTime => -99.0;
+            public bool CanSee(Vector3 point) => true;
+            public Vector3[] GrenadeArc() => System.Array.Empty<Vector3>();
+            public Vector3 ArcNormal => Vector3.up;
+        }
+
+        /// UNITY ONLY: no med kit is begun in the water (FighterBase.InFlood): the word says why nothing happens. The second tap that
+        /// stops one, and one on dry ground, say nothing.
+        [Test]
+        public void AMedkitInTheWaterSaysWhyNothingHappens()
+        {
+            var wader = new Wader { HpNow = 90f, Wet = true };
+            hud.Bind(wader, arena);
+            Tap(CenterOf("medkit"));
+            Assert.That((Said(), hud.Word.Id), Is.EqualTo(("NO MED KIT IN THE WATER", "medkit")));
+            hud.Process(1f);
+            wader.HealingNow = true;
+            Tap(CenterOf("medkit"));
+            Assert.That(Said(), Is.Empty, "one that goes on is stopped there");
+            wader.HealingNow = false;
+            wader.MedkitsNow = 0;
+            Tap(CenterOf("medkit"));
+            Assert.That(Said(), Is.Empty, "no kit left: the button's 0 says it");
+            wader.MedkitsNow = 1;
+            wader.Wet = false;
+            Tap(CenterOf("medkit"));
+            Assert.That(Said(), Is.Empty, "on dry ground the kit starts");
+            Assert.That(wader.Log.FindAll(call => call == "UseMedkit").Count, Is.EqualTo(4), "the player is asked each time, as ever");
         }
 
         [Test]

@@ -18,6 +18,7 @@ namespace WolfArena.Game
         /// <summary>The bay before each of his ticks: `depth` m of water over his feet, `level` its height.</summary>
         internal void BayWade(double depth, float level, double dt)
         {
+            InFlood = depth > BayWater.HIP;                      // (no med kit where the water bites, and its bite stops one)
             motion.RuleSpeed = BayWater.Wade(depth, out bool sprint);
             if (!sprint)
                 motion.Sprinting = false;
@@ -57,6 +58,7 @@ namespace WolfArena.Game
         internal void BayDry()
         {
             wet = owed = payIn = 0.0;
+            InFlood = false;
             motion.RuleSpeed = 1.0;
         }
     }

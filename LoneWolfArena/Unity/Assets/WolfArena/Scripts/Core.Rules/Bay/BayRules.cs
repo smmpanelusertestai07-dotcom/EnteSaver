@@ -206,6 +206,8 @@ namespace WolfArena.Core.Rules.Bay
         {
             Look(m);
             int region = Water.Region(m.At.x, m.At.z);
+            if (!m.Real)
+                GoesDown(m, region);
             double depth = Math.Max(0.0, Water.Level(region) - m.At.y);
             if (!m.Real)
                 FarWater(m, depth, dt);
@@ -280,6 +282,20 @@ namespace WolfArena.Core.Rules.Bay
             }
             else if (m.Do == BayDo.Walk)
                 m.Do = BayDo.Look;
+        }
+
+        bool Gone(int point) => Ways.Stands[point] != 0 && Water.GoneAt(Ways.Stands[point]) <= Clock;
+
+        // the bank or the bridge under him went (one with a body falls by himself): he lies in the water and swims
+        void GoesDown(BayMan m, int region)
+        {
+            if (m.PathI == 0 || !Gone(m.Path[m.PathI - 1]) || (m.Walking && !Gone(m.Path[m.PathI])))
+                return;
+            m.PathN = m.PathI = 0;
+            m.Thing = -1;
+            m.StandsUntil = 0.0;
+            m.Fleeing = false;
+            m.At = new GVec3(m.At.x, Math.Min(m.At.y, Math.Max(Water.Level(region) - (float)BayWater.SWIM, BayWater.FLOOR)), m.At.z);
         }
 
         bool Deep(int point) => Water.LevelOf(Ways.Region[point], Clock + 1.5) - Map.Ways[point].y > BayWater.HIP;

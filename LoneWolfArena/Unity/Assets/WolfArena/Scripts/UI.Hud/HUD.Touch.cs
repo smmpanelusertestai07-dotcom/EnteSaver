@@ -336,6 +336,8 @@ namespace WolfArena.UI.Hud
                     CancelAutoSprint();
                     if (HealthIsFull())
                         ShortWord(HEALTH_FULL, id);
+                    else if (KitStaysDry())
+                        ShortWord(NO_KIT_HERE, id);
                     player.UseMedkit();
                     break;
                 case "wall":
@@ -569,7 +571,7 @@ namespace WolfArena.UI.Hud
             autoSprint = true;
         }
 
-        const string NO_ROOM = "NO ROOM", HEALTH_FULL = "HEALTH IS FULL";
+        const string NO_ROOM = "NO ROOM", HEALTH_FULL = "HEALTH IS FULL", NO_KIT_HERE = "NO MED KIT IN THE WATER";
 
         /// hud.gd _no_room(): a stance button, or JUMP from prone or a crouch, the body has no room for (Fighter.set_stance:
         /// a ceiling, a wall, a fighter in the way), or a wall with no place for it: a short word. Not as Godot's it stands over the
@@ -579,6 +581,9 @@ namespace WolfArena.UI.Hud
         /// MEDKIT with nothing to heal: the kit stays in the bag (FighterBase.StartHeal, the match host's useMedkit), and the
         /// word over the button says why nothing happens. Knocked down no button of the fight works: nothing is said.
         bool HealthIsFull() => player.Alive && !Down() && player.Medkits > 0 && !player.Healing && player.Hp >= player.HpMax;
+
+        /// And in the water, where none is begun: the word says why.
+        bool KitStaysDry() => player.Alive && !Down() && player.Medkits > 0 && !player.Healing && player.InFlood;
 
         void CancelAutoSprint()
         {
