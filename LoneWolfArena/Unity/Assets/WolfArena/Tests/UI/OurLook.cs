@@ -127,7 +127,7 @@ namespace WolfArena.UI.Tests
         public static readonly Dictionary<string, (Color his, Color ours)> Hud = new Dictionary<string, (Color, Color)>(StringComparer.Ordinal)
         {
             // the round buttons' discs: black, and as dense as they have to be in linear light to look as dark as his
-            { "FIRE_BG", (new Color(0.09f, 0.071f, 0.051f, 0.92f), new Color(0f, 0f, 0f, 0.87f)) },
+            { "FIRE_BG", (new Color(0.09f, 0.071f, 0.051f, 0.92f), new Color(0f, 0f, 0f, 0.83f)) },
             { "BTN_BG", (new Color(0.075f, 0.08f, 0.09f, 0.44f), new Color(0f, 0f, 0f, 0.58f)) },
             { "SMALL_BG", (new Color(0.06f, 0.065f, 0.075f, 0.46f), new Color(0f, 0f, 0f, 0.58f)) },
             // danger and warnings

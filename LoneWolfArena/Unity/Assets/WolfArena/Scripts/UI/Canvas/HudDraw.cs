@@ -55,8 +55,8 @@ namespace WolfArena.UI
         /// the disc by more than 4.5 : 1 on the hall's palest floor. The match is drawn in linear light: a black cover of the
         /// opacity a leaves (1 - a) ^ (1 / 2.2) of what is seen under it.)
         public static readonly Color BTN_BG = new Color(0f, 0f, 0f, 0.58f);
-        /// FIRE's disc: the ground keeps half of its brightness
-        public static readonly Color FIRE_BG = new Color(0f, 0f, 0f, 0.87f);
+        /// FIRE's disc: the ground keeps half of its brightness (with the widget's 90 %)
+        public static readonly Color FIRE_BG = new Color(0f, 0f, 0f, 0.83f);
         /// FIRE's ring and ticks
         public static readonly Color FIRE_LINE = new Color(0.86f, 0.86f, 0.86f, 0.66f);
         /// two_tone: the darker inner disc's share of the radius

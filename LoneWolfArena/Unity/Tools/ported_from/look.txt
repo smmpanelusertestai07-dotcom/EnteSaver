@@ -61,7 +61,7 @@ NEW IN UNITY, no Godot source (the game's own look): THE SCORE STRIP
   Tests: Tests/UI.Hud/HudInfoTests.cs (TheScoreStripIsOneStraightDarkPlateAtTheTop and the seven after it),
   Tests/UI/Canvas/HudDrawTests.cs (ADropStandsOnItsBellyAndItsWaterStandsLevel).
 NEW IN UNITY, no Godot source (the game's own look): THE FIRE SIGN
-  The fire button is a black disc (.87 in linear light: half of the floor's brightness is left) in a dark band out to 1.22 of
+  The fire button is a black disc (.83 in linear light: half of the floor's brightness is left) in a dark band out to 1.22 of
   its radius (alpha .43; Godot .16), a thin pale ring (1.5 of 720, thicker in the upper left and the lower right quarter), its four
   ticks and Godot's dots at 1.42 (HudDraw.FireFrame, FIRE_LINE). The sign on it is a rifle round that points to the upper left with
   a pale spark on each side of its foot (Resources/Art/Hud/v_fire.png, painted by Tools/look/make_look.py, part "fire"), drawn
