@@ -110,10 +110,11 @@ namespace WolfArena.Core.Rules.Tests
 
         // ------------------------------------------------------------------ what is heard
 
-        // the steps heard in `seconds` at `speed`, counted `rate` times a second
+        // the steps heard in the `seconds` at `speed` after he stood, counted `rate` times a second
         static int HeardIn(double seconds, double speed, Stance stance, bool sprints, double rate = 60.0)
         {
             double timer = 0.0;
+            FighterSteps.Heard(ref timer, 1.0 / rate, true, 0.0, stance, false, out _);
             int heard = 0;
             for (int i = (int)Math.Round(seconds * rate); i > 0; i--)
                 if (FighterSteps.Heard(ref timer, 1.0 / rate, true, speed, stance, sprints, out _))
@@ -154,7 +155,7 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(timer, Is.EqualTo(0.36 + Dt - FighterSteps.HEARD_RUN).Within(1e-12), "what is over goes on to the next step");
             timer = 0.36;
             Assert.That(FighterSteps.Heard(ref timer, Dt, true, 1.3999999, Stance.Stand, false, out _), Is.False);
-            Assert.That(timer, Is.EqualTo(0.0), "slower than MIN_SPEED it starts again");
+            Assert.That(timer, Is.EqualTo(FighterSteps.HEARD_FIRST), "slower than MIN_SPEED it starts again");
             // a picture that took a second is one step, not a row of them in the pictures after it
             Assert.That(FighterSteps.Heard(ref timer, 1.0, true, FighterMotion.RUN_SPEED, Stance.Stand, false, out _), Is.True);
             Assert.That(timer, Is.EqualTo(0.0));
@@ -166,6 +167,21 @@ namespace WolfArena.Core.Rules.Tests
                 Assert.That(FighterSteps.Heard(ref timer, Dt, true, speed, stance, false, out quiet), Is.True);
                 Assert.That(quiet, Is.True, speed + " m/s, " + stance);
             }
+        }
+
+        [Test]
+        public void HisFirstStepIsHeardAsHisLeftFootLands()
+        {
+            // his legs begin at STEP_OFF of their cycle (CharacterLocomotion), and the left foot lands at its end
+            double cycle = CharacterAnimTree.DefaultLengths[CharacterAnimTree.RunFwd] / CharacterGait.GaitScale(FighterMotion.RUN_SPEED, Stance.Stand, CharacterGait.RUNX_AUTHORED);
+            double timer = 0.0, at = 0.0;
+            FighterSteps.Heard(ref timer, 0.001, true, 0.0, Stance.Stand, false, out _);
+            do
+                at += 0.001;
+            while (!FighterSteps.Heard(ref timer, 0.001, true, FighterMotion.RUN_SPEED, Stance.Stand, false, out _));
+            Assert.That(at, Is.EqualTo((1.0 - CharacterGait.STEP_OFF) * cycle).Within(0.002), "s after he starts to run");
+            FighterSteps.Heard(ref timer, 0.001, true, 0.0, Stance.Crouch, false, out _);
+            Assert.That(timer, Is.EqualTo(0.0), "crouched as ever");
         }
 
         [Test]

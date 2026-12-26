@@ -195,6 +195,23 @@ namespace WolfArena.Core.Rules.Character
         /// Where the clip is (s), after the last Process().
         public double ClipTime(int clip) => time[clip];
 
+        /// The run's legs, whichever way they go, go on from this share of their cycle (the left foot lands at 0, the right one at 0.5).
+        public void LegsFrom(double share)
+        {
+            for (int clip = RunFwd; clip <= RunRight; clip++)
+                time[clip] = share * length[clip];
+        }
+
+        /// The sprint's legs in step with the run's: the ones that are not seen take the others' place in the cycle, so that the
+        /// first step of a sprint is the run's next one. (In the Godot game each went on from where it was left.)
+        public void KeepStep()
+        {
+            if (weight[Sprint] <= 0f)
+                time[Sprint] = time[RunFwd] / length[RunFwd] * length[Sprint];
+            else if (SprintBlend >= 1.0)
+                LegsFrom(time[Sprint] / length[Sprint]);
+        }
+
         /// The clip's weight in its layer: in the base, its share of the whole pose (the base's sum to 1); in a layer,
         /// its share of the layer.
         public float ClipWeight(int clip) => weight[clip];

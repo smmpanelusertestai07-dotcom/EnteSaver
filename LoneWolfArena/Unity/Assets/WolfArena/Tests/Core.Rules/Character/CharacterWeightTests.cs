@@ -49,7 +49,7 @@ namespace WolfArena.Core.Rules.Tests
                     double k = d <= most ? 1.0 : most / d;
                     E += de * k;
                     N += dn * k;
-                    W.Step(Own(), Yaw, OnFloor, Crouch, Prone, Raised, Sprint, Dt);
+                    W.Step(Own(), Yaw, OnFloor, Crouch, Prone, Raised, Sprint, Dt, Raised);
                     Yaw += TurnRate * Dt;
                     After?.Invoke();
                 }
@@ -111,6 +111,177 @@ namespace WolfArena.Core.Rules.Tests
             m.Tick(0.5);
             Assert.That(m.W.TiltForward, Is.EqualTo(0.0).Within(1e-3));
             Assert.That(m.W.LeanForward, Is.EqualTo(0.0).Within(1e-3), "upright again");
+        }
+
+        // how far he throws himself into a start: the most of it (degrees) and when (s), what is left of it at 0.35 s, how low his
+        // hips go (m)
+        static (double Most, double At, double Left, double Low) Starts(Man m, double right, double ahead, double seconds = 0.5)
+        {
+            double most = 0.0, at = 0.0, left = 0.0, low = 0.0;
+            int i = 0;
+            m.After = () =>
+            {
+                i++;
+                if (m.W.Dive / Degree > most)
+                {
+                    most = m.W.Dive / Degree;
+                    at = i * Dt;
+                }
+                if (i == 21)
+                    left = m.W.Dive / Degree;
+                low = Math.Min(low, m.W.Rise + m.W.Low);
+            };
+            m.Run(right, ahead);
+            m.Tick(seconds);
+            m.After = null;
+            return (most, at, left, low);
+        }
+
+        [Test]
+        public void OutOfAStandHeThrowsHimselfIntoTheRunAndIsUpAgainAtOnce()
+        {
+            var m = new Man();
+            m.Tick(0.5);
+            Assert.That(m.W.Dive, Is.EqualTo(0.0));
+            (double most, double at, double left, double low) = Starts(m, 0.0, FighterMotion.RUN_SPEED);
+            Assert.That(most, Is.InRange(14.0, 16.0), "degrees the trunk dives besides (0.26 rad)");
+            Assert.That(at, Is.InRange(0.12, 0.17), "s from the stick to the most of it");
+            Assert.That(left, Is.LessThan(1.5), "0.35 s after it he is up");
+            Assert.That(m.W.Dive / Degree, Is.EqualTo(0.0).Within(0.1), "and nothing of it is left at half a second");
+
+            // no start of its own after a stop as short as this, and the hips are 4 cm higher without it
+            m.Run(0.0, 0.0);
+            m.Tick(0.3);
+            (double again, _, _, double high) = Starts(m, 0.0, FighterMotion.RUN_SPEED);
+            Assert.That(again, Is.EqualTo(0.0).Within(0.01), "a stop of two tenths of a second");
+            Assert.That(high - low, Is.GreaterThan(0.03), "the hips go down with it");
+
+            // a sprint as a run; a walk has hardly any of it
+            m = new Man();
+            m.Tick(0.5);
+            Assert.That(Starts(m, 0.0, FighterMotion.SPRINT_SPEED).Most, Is.InRange(14.0, 16.0), "a sprint");
+            m = new Man();
+            m.Tick(0.5);
+            Assert.That(Starts(m, 0.0, FighterMotion.WALK_SPEED).Most, Is.LessThan(4.0), "a walk");
+        }
+
+        [Test]
+        public void HeThrowsHimselfIntoNothingButARunAheadWithTheGunLow()
+        {
+            double Start(Action<Man> how, double right, double ahead)
+            {
+                var m = new Man();
+                how(m);
+                m.Tick(0.5);
+                return Starts(m, right, ahead).Most;
+            }
+
+            double run = FighterMotion.RUN_SPEED;
+            Assert.That(Start(m => { }, run, 0.0), Is.EqualTo(0.0), "to the side");
+            Assert.That(Start(m => { }, 0.0, -run), Is.EqualTo(0.0), "backing off");
+            Assert.That(Start(m => m.Raised = 1.0, 0.0, run), Is.EqualTo(0.0), "the gun at the shoulder");
+            Assert.That(Start(m => m.Crouch = 1.0, 0.0, FighterMotion.CROUCH_SPEED), Is.EqualTo(0.0), "in a crouch");
+            Assert.That(Start(m => m.OnFloor = false, 0.0, run), Is.EqualTo(0.0), "off the floor");
+        }
+
+        [Test]
+        public void AShotAJumpOrACrouchEndsItAtOnce([Values("shot", "jump", "crouch")] string how)
+        {
+            var m = new Man();
+            m.Tick(0.5);
+            m.Run(0.0, FighterMotion.RUN_SPEED);
+            m.Tick(8.0 / 60.0);
+            double most = m.W.Dive;
+            Assert.That(most / Degree, Is.GreaterThan(10.0));
+            m.OnFloor = how != "jump";
+            for (int i = 0; i < 5; i++)
+            {
+                // (the gun comes up in a tenth of a second, a crouch in a seventh)
+                m.Raised = how == "shot" ? Math.Min(m.Raised + 1.0 / 6.0, 1.0) : 0.0;
+                m.Crouch = how == "crouch" ? Math.Min(m.Crouch + 7.0 / 60.0, 1.0) : 0.0;
+                m.Tick(Dt);
+            }
+            Assert.That(m.W.Dive, Is.LessThan(most * 0.12), "0.08 s after it");
+            m.Raised = m.Crouch = 0.0;
+            m.OnFloor = true;
+            Assert.That(Starts(m, 0.0, FighterMotion.RUN_SPEED).Most, Is.LessThan(2.0), "and it does not come back in this run");
+        }
+
+        // one whole cycle of his legs in 360 pictures, each of them handed over with where in the cycle it is
+        static void Cycle(Man m, double run, double sprint, Action<double> after)
+        {
+            for (int i = 0; i < 360; i++)
+            {
+                m.W.Swing(run, i / 360.0, sprint, i / 360.0);
+                after(i / 360.0);
+            }
+        }
+
+        [TestCase(1.0, 0.0, W.SWING_CHEST)]
+        [TestCase(0.0, 1.0, W.SWING_SPRINT)]
+        [TestCase(0.5, 0.5, (W.SWING_CHEST + W.SWING_SPRINT) * 0.5)]
+        public void EveryStrideSwingsHisTrunkForwardTwiceAndHisChestAgainstTheLeadingLeg(double run, double sprint, double chest)
+        {
+            var m = new Man();
+            m.Run(0.0, FighterMotion.RUN_SPEED);
+            m.Tick(1.0);
+            double lean = m.W.LeanForward, most = 0.0, least = 0.0, sum = 0.0, right = 0.0, left = 0.0, turns = 0.0, mostAt = 0.0, rightAt = 0.0;
+            Cycle(m, run, sprint, at =>
+            {
+                if (m.W.SwingLean > most + 1e-12)
+                {
+                    most = m.W.SwingLean;
+                    mostAt = at;
+                }
+                if (m.W.SwingChest > right + 1e-12)
+                {
+                    right = m.W.SwingChest;
+                    rightAt = at;
+                }
+                least = Math.Min(least, m.W.SwingLean);
+                left = Math.Min(left, m.W.SwingChest);
+                sum += m.W.SwingLean;
+                turns += m.W.SwingChest;
+                Assert.That(m.W.HipsForward, Is.EqualTo(-W.HEAD_GOES * m.W.SwingLean).Within(1e-12), "his hips go back as his trunk goes forward");
+            });
+            Assert.That((most - least) / Degree, Is.InRange(5.0, 6.0), "degrees from the one end to the other");
+            Assert.That(sum, Is.EqualTo(0.0).Within(1e-9), "his mean lean is what it was");
+            Assert.That(m.W.LeanForward, Is.EqualTo(lean));
+            Assert.That(mostAt, Is.EqualTo(0.125).Within(0.01), "the farthest forward as he is the lowest, on the foot that has landed");
+            Assert.That(right, Is.EqualTo(chest).Within(1e-9));
+            Assert.That(left, Is.EqualTo(-chest).Within(1e-9));
+            Assert.That(turns, Is.EqualTo(0.0).Within(1e-9));
+            Assert.That(rightAt, Is.EqualTo(0.5).Within(0.01), "the chest to his right with the right foot ahead");
+        }
+
+        [Test]
+        public void TheSwingIsGoneATenthOfASecondAfterAShotAndLyingAndStandingThereIsNone()
+        {
+            var m = new Man();
+            m.Run(0.0, FighterMotion.RUN_SPEED);
+            m.Tick(1.0);
+            double Swings()
+            {
+                double most = 0.0;
+                Cycle(m, 1.0, 0.0, at => most = Math.Max(most, Math.Abs(m.W.SwingLean) + Math.Abs(m.W.SwingChest)));
+                return most;
+            }
+
+            Assert.That(Swings(), Is.GreaterThan(0.1));
+            for (int i = 0; i < 6; i++)
+            {
+                m.Raised = Math.Min(m.Raised + 1.0 / 6.0, 1.0);
+                m.Tick(Dt);
+            }
+            Assert.That(Swings(), Is.EqualTo(0.0).Within(1e-9), "0.1 s after it");
+            m.Raised = 0.0;
+            m.Tick(Dt);
+            Assert.That(Swings(), Is.GreaterThan(0.1));
+            m.W.Swing(0.0, 0.3, 0.0, 0.3);
+            Assert.That(Math.Abs(m.W.SwingLean) + Math.Abs(m.W.SwingChest), Is.EqualTo(0.0), "nothing of the run's legs in the picture");
+            m.W.Off = true;
+            m.Tick(Dt);
+            Assert.That(Swings(), Is.EqualTo(0.0), "the clips alone");
         }
 
         [Test]
@@ -192,7 +363,8 @@ namespace WolfArena.Core.Rules.Tests
         {
             var m = new Man();
             var r = new Random(11);
-            double lean = 0.0, right = 0.0, tilt = 0.0, tiltRight = 0.0, hips = 0.0, chest = 0.0, rise = 0.0, wide = 0.0, low = 0.0;
+            double lean = 0.0, right = 0.0, tilt = 0.0, tiltRight = 0.0, hips = 0.0, chest = 0.0, rise = 0.0, wide = 0.0, low = 0.0, dive = 0.0;
+            int dives = 0;
             m.After = () =>
             {
                 void Smooth(ref double was, double now, double most, string what)
@@ -202,6 +374,8 @@ namespace WolfArena.Core.Rules.Tests
                 }
 
                 Smooth(ref lean, m.W.LeanForward, 1.2 * Degree, "the lean");
+                dives += dive < 8.0 * Degree && m.W.Dive >= 8.0 * Degree ? 1 : 0;
+                Smooth(ref dive, m.W.Dive, 5.5 * Degree, "the dive into a run (a shot ends all of it in 0.08 s)");
                 Smooth(ref right, m.W.LeanRight, 1.0 * Degree, "the lean to the side");
                 Smooth(ref tilt, m.W.TiltForward, 2.2 * Degree, "the tilt");
                 Smooth(ref tiltRight, m.W.TiltRight, 2.2 * Degree, "the tilt to the side");
@@ -214,6 +388,7 @@ namespace WolfArena.Core.Rules.Tests
                 Assert.That(Math.Abs(m.W.TiltForward) / Degree, Is.LessThan(13.5));
                 Assert.That(Math.Abs(m.W.TiltRight) / Degree, Is.LessThan(13.5));
                 Assert.That(m.W.Rise + m.W.Low, Is.InRange(-0.09, 0.05));
+                Assert.That(m.W.Dive / Degree, Is.InRange(-0.5, 16.0));
             };
             for (int i = 0; i < 150; i++)
             {
@@ -231,6 +406,22 @@ namespace WolfArena.Core.Rules.Tests
                     m.Tick(Dt);
                 }
             }
+            // out of a stand, straight ahead: a shot, a jump, a crouch or another way ends the dive at any moment of it
+            for (int i = 0; i < 60; i++)
+            {
+                int end = 30 + r.Next(24), how = r.Next(5);
+                m.TurnRate = 0.0;
+                m.OnFloor = true;
+                for (int k = 0; k < 54; k++)
+                {
+                    m.Run(0.0, k < 30 || (k >= end && how == 3) ? 0.0 : k >= end && how == 4 ? -FighterMotion.RUN_SPEED : FighterMotion.SPRINT_SPEED);
+                    m.OnFloor = !(k >= end && how == 1);
+                    m.Raised = GMath.MoveToward(m.Raised, k >= end && how == 0 ? 1.0 : 0.0, 10.0 * Dt);
+                    m.Crouch = GMath.MoveToward(m.Crouch, k >= end && how == 2 ? 1.0 : 0.0, 7.0 * Dt);
+                    m.Tick(Dt);
+                }
+            }
+            Assert.That(dives, Is.GreaterThan(25), "(he did throw himself into a run)");
         }
 
         [Test]
@@ -414,9 +605,9 @@ namespace WolfArena.Core.Rules.Tests
             m.Tick(0.2);
             m.W.Reset();
             Assert.That(Math.Abs(m.W.LeanForward) + Math.Abs(m.W.LeanRight) + Math.Abs(m.W.TiltForward) + Math.Abs(m.W.TiltRight)
-                + Math.Abs(m.W.HipsYaw) + Math.Abs(m.W.ChestYaw) + Math.Abs(m.W.Rise) + m.W.Wide, Is.EqualTo(0.0));
+                + Math.Abs(m.W.HipsYaw) + Math.Abs(m.W.ChestYaw) + Math.Abs(m.W.Rise) + m.W.Wide + Math.Abs(m.W.Dive), Is.EqualTo(0.0));
             // (what he does at the first tick after it is no push)
-            m.W.Step(new GVec2(0f, 4.6f), 0.0, true, 0.0, 0.0, 0.0, 0.0, Dt);
+            m.W.Step(new GVec2(0f, 4.6f), 0.0, true, 0.0, 0.0, 0.0, 0.0, Dt, 0.0);
             Assert.That(m.W.TiltForward, Is.EqualTo(0.0));
         }
 
@@ -442,7 +633,8 @@ namespace WolfArena.Core.Rules.Tests
             long before = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < 200; i++)
             {
-                m.W.Step(new GVec2(3f, 2f), i * 0.01, true, 0.2, 0.0, 0.5, 0.0, Dt);
+                m.W.Step(new GVec2(3f, 2f), i * 0.01, true, 0.2, 0.0, 0.5, 0.0, Dt, 0.5);
+                m.W.Swing(0.6, i * 0.01, 0.4, i * 0.013);
                 m.W.Centre(0.1, 0.0, 0.05, 0.0, Dt);
             }
             Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0L));

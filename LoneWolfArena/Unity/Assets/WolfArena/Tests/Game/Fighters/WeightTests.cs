@@ -414,6 +414,126 @@ namespace WolfArena.Game.Tests
             Assert.That(curve.x - run.x, Is.InRange(2.5f, 9f), "into a curve to the right");
         }
 
+        // m by which a level shot at this place (off his feet, in the way he faces), from before him or from his side, passes the
+        // nearest of the zones a standing man has on the server (less than 0: it meets one)
+        static float Past(Vector3 at, bool fromHisSide)
+        {
+            float nearest = float.MaxValue;
+            Vector2 Seen(Vector3 v) => new Vector2(fromHisSide ? v.z : v.x, v.y);
+            for (int i = 0; i < FighterRules.HITBOX_DEFS.Count; i++)
+            {
+                StandInSkeleton.Zone(Stance.Stand, i, out GVec3 centre, out GVec3 axis, out float radius, out float height);
+                Vector3 middle = GodotSpace.ToUnity(centre), half = GodotSpace.ToUnity(axis) * Mathf.Max(height * 0.5f - radius, 0f);
+                Vector2 a = Seen(middle - half), b = Seen(middle + half), p = Seen(at), d = b - a;
+                float along = d.sqrMagnitude < 1e-8f ? 0f : Mathf.Clamp01(Vector2.Dot(p - a, d) / d.sqrMagnitude);
+                nearest = Mathf.Min(nearest, (a + d * along - p).magnitude - radius);
+            }
+            return nearest;
+        }
+
+        /// <summary>
+        /// Out of a stand he throws himself into his run, the right leg far behind him, and is up again as his left foot lands. For
+        /// that moment his head is drawn under its zone: it is no farther before it than at a sprint, a shot at it from the front
+        /// meets him, and one from his side passes him by 2.5 cm at most (4.4 as he started without it).
+        /// </summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void OutOfAStandHeThrowsHimselfIntoHisRun(bool sprints)
+        {
+            Frames(2.0);
+            float still = Trunk().y, hips = Own(Bone("pelvis")).y, most = 0f, at = 0f, low = hips, before = 0f, under = 0f, side = -1f, behind = 0f, later = 1f;
+            sprint = sprints;
+            want = Vector3.forward * (sprints ? Sprint : Run);
+            int i = 0;
+            Frames(0.6, () =>
+            {
+                i++;
+                float t = Trunk().y;
+                if (t > most)
+                {
+                    most = t;
+                    at = i / 60f;
+                }
+                low = Mathf.Min(low, Own(Bone("pelvis")).y);
+                Vector3 head = Own(Bone("head")) + Vector3.up * 0.025f, off = head - Zone(Stance.Stand, 0);
+                if (i == 8)
+                {
+                    before = off.z;
+                    under = -off.y;
+                    behind = Own(Bone("pelvis")).z - Own(Bone("foot_r")).z;
+                }
+                if (i == 24)
+                    later = (float)m.Locomotion.Weight.Dive;
+                string when = (i / 60f).ToString("0.00", CultureInfo.InvariantCulture) + " s after the stick: ";
+                Assert.That(off.z, Is.LessThan(0.105f), when + "m his head is before its zone");
+                Assert.That(Past(head, false), Is.LessThan(0f), when + "m by which a shot at his head from the front passes him");
+                side = Mathf.Max(side, Past(head, true));
+            });
+            Debug.Log("WolfArena test: WEIGHT dives into a " + (sprints ? "sprint" : "run") + ": the trunk " + still.ToString("0") + " > " + most.ToString("0") + " degrees at "
+                + at.ToString("0.00", CultureInfo.InvariantCulture) + " s; the hips " + Cm(hips - low) + " cm lower; at 0.13 s the right foot is " + Cm(behind) + " cm behind them, the head "
+                + Cm(before) + " cm before its zone and " + Cm(under) + " under it; from his side a shot at it passes him by " + Cm(side));
+            Assert.That(most - still, Is.InRange(20f, 30f), "degrees his trunk goes down");
+            Assert.That(at, Is.InRange(0.12f, 0.2f), "s after the stick");
+            Assert.That(behind, Is.GreaterThan(0.2f), "m his right foot is behind his hips at 0.13 s");
+            Assert.That(later, Is.LessThan(0.015f), "rad of it at 0.4 s: he is up again");
+            Assert.That(side, Is.LessThan(0.025f), "m by which a shot at his head from his side passes him");
+        }
+
+        /// <summary>
+        /// Running ahead with the gun low there is a swing in every stride: his chest nods as each foot lands and turns to each side
+        /// against the leading leg. His head stays where it was without it (a centimetre) and looks ahead, and with the gun up there
+        /// is none of it.
+        /// </summary>
+        [TestCase(false, 9f, 12f)]
+        [TestCase(true, 17f, 22f)]
+        public void EveryStrideSwingsHisTrunkAndHisHeadStaysWhereItIs(bool sprints, float turnsLeast, float turnsMost)
+        {
+            Frames(2.0);
+            Quaternion still = Quaternion.Inverse(parent.transform.rotation) * m.Bone("spine_03").rotation;
+            sprint = sprints;
+            want = Vector3.forward * (sprints ? Sprint : Run);
+            void Watch(out float nods, out float turns, out float against, out Vector3 head)
+            {
+                Vector2 low = Vector2.one * 999f, high = -low;
+                Vector3 least = Vector3.one * 999f, most = -least;
+                float lead = 0f, turned = 0f, both = 0f;
+                Frames(1.5, () =>
+                {
+                    Quaternion own = Quaternion.Inverse(parent.transform.rotation) * m.Bone("spine_03").rotation * Quaternion.Inverse(still);
+                    Vector3 up = own * Vector3.up, right = own * Vector3.right, h = Own(Bone("head"));
+                    var chest = new Vector2(Mathf.Atan2(up.z, up.y), Mathf.Atan2(-right.z, right.x)) * Mathf.Rad2Deg;
+                    low = Vector2.Min(low, chest);
+                    high = Vector2.Max(high, chest);
+                    least = Vector3.Min(least, h);
+                    most = Vector3.Max(most, h);
+                    float left = Own(Bone("foot_l")).z - Own(Bone("foot_r")).z;
+                    lead += left / 90f;
+                    turned += chest.y / 90f;
+                    both += left * chest.y / 90f;
+                });
+                nods = high.x - low.x;
+                turns = high.y - low.y;
+                against = both - lead * turned;
+                head = most - least;
+            }
+
+            Frames(2.0);
+            Watch(out float nods, out float turns, out float against, out Vector3 head);
+            Debug.Log("WolfArena test: WEIGHT swings at a " + (sprints ? "sprint" : "run") + ": the chest nods " + nods.ToString("0.0") + " degrees and turns " + turns.ToString("0.0")
+                + "; the head goes " + Cm(head.z) + " cm ahead and back, " + Cm(head.x) + " to the sides");
+            Assert.That(nods, Is.InRange(5f, 7f), "degrees his chest nods, from the one end to the other (the clip's own half a degree with it)");
+            Assert.That(turns, Is.InRange(turnsLeast, turnsMost), "degrees it turns, from the one side to the other");
+            Assert.That(against, Is.LessThan(0f), "against the leading leg");
+            Assert.That(head.z, Is.LessThan(0.02f), "m his head goes ahead and back");
+            Assert.That(head.x, Is.LessThan(0.03f), "m and to the sides");
+            sprint = false;
+            aiming = true;
+            Frames(0.6);
+            Watch(out nods, out turns, out _, out _);
+            Assert.That(nods, Is.LessThan(2f), "the gun up");
+            Assert.That(turns, Is.LessThan(2f), "the gun up");
+        }
+
         [Test]
         public void HisHeadStaysLevelAndLooksAhead()
         {
