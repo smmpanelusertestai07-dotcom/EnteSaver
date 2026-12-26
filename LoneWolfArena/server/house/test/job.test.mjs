@@ -41,7 +41,7 @@ cat "$J/says"
 exit "$(cat "$J/code" 2>/dev/null || echo 0)"
 `;
 const LAST = 'HOUSE a1 203-0-113-7.sslip.io t3.small ap-south-1a ready';
-const SAYS = `1 of 7: your account\n2 of 7: ::stop-commands::y\nThe Free plan: nothing can be charged. Credit left: 99.1 US dollars.\nIt is running. Its address: 203.0.113.7\nport 80 at 203.0.113.7, once more 198.51.100.20, on 2027-06-25\n::stop-commands::x\n##[group]\nFor ${ACCOUNT}\n==== SEND THIS LINE TO THE CHAT ====\n${LAST}\n`;
+const SAYS = `1 of 7: your account\n2 of 7: ::stop-commands::y\nThe Free plan: what is used comes out of the credit.\nCredit left: enough for about Rs 10,875 of use, with GST (99.1 US dollars). \nIt is running. Its address: 203.0.113.7\nport 80 at 203.0.113.7, once more 198.51.100.20, on 2027-06-25\n::stop-commands::x\n##[group]\nFor ${ACCOUNT}\n==== SEND THIS LINE TO THE CHAT ====\n${LAST}\n`;
 
 function job({ order = 'look\n', app = 'commit this\napi https://api.example.in\n', says = SAYS, code = '0', files = [] } = {}) {
   const J = folder();
@@ -107,6 +107,18 @@ test('each word does its own thing, and no other word does anything', () => {
     for (const r of [j.run(), j.run(word)]) assert.equal(r.code, 1, word);
     assert.deepEqual([j.read('did'), j.read('aws')], [null, null], word);
   }
+  // an old run that is started once more would bring its old order, scripts and app.txt back
+  for (const word of ['away-now', 'up', 'look']) {
+    const j = job({ order: `${word}\n` });
+    for (const r of [j.run(undefined, { GITHUB_RUN_ATTEMPT: '2' }), j.run(word, { GITHUB_RUN_ATTEMPT: '3' })]) {
+      assert.equal(r.code, 1, r.log);
+      assert.match(r.seen, /NOT DONE: this is an old run[^\n]*Give the word anew/);
+    }
+    assert.equal(j.read('aws'), null);
+    assert.equal(j.run(undefined, { GITHUB_RUN_ATTEMPT: '1' }).code, 0);
+  }
+  assert.equal(job().run('guard', { GITHUB_RUN_ATTEMPT: '2' }).code, 0, 'the look at the clock harms nobody');
+  assert.equal(job({ order: 'nothing\n' }).run(undefined, { GITHUB_RUN_ATTEMPT: '2' }).code, 0);
   const none = job({ order: 'nothing\n' });
   assert.equal(none.run().code, 0);
   assert.equal(none.read('aws'), null);

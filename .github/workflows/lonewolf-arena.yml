@@ -402,7 +402,9 @@ jobs:
   # There is no key: id-token lets this job alone ask GitHub for a slip that says which repository and branch it runs for,
   # and AWS gives a login of one hour for it, to main and to nobody else (login.sh). The two secrets are no keys either:
   # the account's number, and the address of another world, if there is one. The log is public, and job.sh hides both.
-  # One at a time, in the order in which they came, and none is thrown away.
+  # One at a time, in the order in which they came, and none is thrown away. That holds for what this repository
+  # runs itself; pull requests from forks run only after somebody's approval, which is a setting and not in this file
+  # (HOUSE.txt, BEFORE THE LINE IS GIVEN). After an order that was cut off all the same: the word look.
   house:
     needs: changes
     if: >-

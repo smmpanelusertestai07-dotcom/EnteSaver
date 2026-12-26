@@ -47,8 +47,12 @@ case $WORD in
   *) no "there is no order $WORD" ;;
 esac
 echo "The order is: $WORD."
+# (a run that is repeated at GitHub has its old commit with it: the old order, the old scripts, the old app.txt)
+if [ "$WORD" != guard ] && [[ ${GITHUB_RUN_ATTEMPT:-1} != 1 ]]; then
+  no 'this is an old run that somebody has started once more, and an old order is not done again. Give the word anew (order.txt, with another number behind it)'
+fi
 
-# (as it was pasted: the number alone, or the whole line READY <number>)
+# (as it was pasted: the number alone, or a line with it)
 if [[ ! ${HOUSE_ACCOUNT:-} =~ (^|[^0-9])([0-9]{12})([^0-9]|$) ]]; then
   if [ "$WORD" = guard ]; then echo 'There is no login at AWS yet (login.sh), so there is no machine either.' && exit 0; fi
   no 'the secret HOUSE_ACCOUNT is not there, or is not the number of an account (login.sh says how it comes to GitHub)'
