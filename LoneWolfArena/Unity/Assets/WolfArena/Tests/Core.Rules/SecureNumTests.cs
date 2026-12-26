@@ -220,15 +220,18 @@ namespace WolfArena.Core.Rules.Tests
         {
             // HP, ammo and item counts are read every frame (AGENTS.txt: per-frame code allocates nothing).
             // Allocations.AssertNone runs the reads and writes twice: the first makes what is made once (the JIT's
-            // work); the second must allocate nothing, under dotnet and in Unity's Editor alike.
+            // work); the second must allocate nothing, under dotnet and in Unity's Editor alike (which may measure again).
             var n = new SecureNum(200.0);
             double sum = 0.0;
+            long runs = 0;
             Allocations.AssertNone("1000 reads and writes", () =>
             {
+                runs++;
                 for (int i = 0; i < 1000; i++)
                     sum += Touch(n);
             });
-            Assert.That(sum, Is.EqualTo(2 * 1000 * 200.0), "every read gave the number back");
+            Assert.That(runs, Is.GreaterThanOrEqualTo(2L));
+            Assert.That(sum, Is.EqualTo(runs * 1000 * 200.0), "every read gave the number back");
             Assert.That(guard.Flags, Is.Empty);
         }
 

@@ -506,7 +506,9 @@ CODE AND TESTS
     (Scripts/Editor/GoldenBuild.cs) are core's. Its own suite and GoldenRunnerTests' sample suites are
     explicit: `uwrun test` counts them as skipped (they run only inside the runner and those tests).
   - Per-frame code allocates nothing (no LINQ, no string building, no new lists each frame): the game
-    runs on low and mid phones at 60 FPS.
+    runs on low and mid phones at 60 FPS. An engine-free test shows it with Allocations.AssertNone
+    (Tests/Core/Allocations.cs), never with the runtime's own counter by hand: that one is wrong by up
+    to 8 KB now and then (the file says when and why).
   - Physics is Godot's (ProjectSetup sets it, Check and ProjectSetupTests hold it; Layers.cs says more):
     60 ticks a second (_physics_process -> FixedUpdate), at most 6 a frame; gravity 9.8 down (Godot's
     default, not Unity's 9.81); queries skip trigger colliders unless asked, as Godot's ray and shape
