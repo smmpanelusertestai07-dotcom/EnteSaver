@@ -201,8 +201,8 @@ namespace WolfArena.UI.Tests
 
         /// results_screen.gd _build_team_tables and _team_cells, page 2 of a DUO and a SQUAD: the two teams 550 px each. Not as Godot
         /// in each line, the columns' names too (six numbers, the name 150): five numbers in larger letters, so the player's name has
-        /// 184, K / D 0.9 parts of the rest, HEADSHOTS 1.2, the others one each: 70. Also after a LEFT mark or the BEST chip, which
-        /// take their room of the name (in Godot the mark stands before it and moves the line's numbers).
+        /// 184, and each column is as wide as its longest word in both tables, with what is left over shared alike. Also after a LEFT
+        /// mark or the BEST chip, which take their room of the name (in Godot the mark stands before it and moves the line's numbers).
         [Test]
         public void TheNumbersOfATeamStandUnderTheirColumnsNames([ValueSource(nameof(SCREENS))] string screen)
         {
@@ -214,6 +214,14 @@ namespace WolfArena.UI.Tests
                 pages++;
                 page = screen + " " + page;
                 AssertShared(page, 20f, new List<Rect> { teams[0].worldBound, teams[1].worldBound }, teams.worldBound);
+                var words = new float[ResultsRules.TEAM_COLUMNS.Length];
+                float all = 0f;
+                for (int i = 0; i < words.Length; i++)
+                {
+                    teams.Query<Label>("Value_" + i).ForEach(l => words[i] = Mathf.Max(words[i], Mathf.Ceil(l.MeasureTextSize(l.text, float.NaN,
+                        VisualElement.MeasureMode.Undefined, float.NaN, VisualElement.MeasureMode.Undefined).x) + ResultsScreen.TEAM_WORDS_APART));
+                    all += words[i];
+                }
                 int lines = 0, left = 0, best = 0;
                 for (int side = 0; side < 2; side++)
                     foreach (VisualElement line in teams[side].Children())
@@ -226,13 +234,13 @@ namespace WolfArena.UI.Tests
                         if (mark) left++;
                         if (chip) best++;
                         if (!mark && !chip) Assert.That(name.x, Is.EqualTo(line.worldBound.x + 4f).Within(1f), what + "the place of the name");
-                        float x = line.worldBound.x + 4f + 184f, part = (line.worldBound.xMax - 4f - x) / 5.1f;
+                        float x = line.worldBound.x + 4f + 184f, over = line.worldBound.xMax - 4f - x - all;
                         Assert.That(name.xMax, Is.EqualTo(x).Within(1f), what + "the end of the name");
-                        Assert.That(part, Is.EqualTo(70f).Within(1f), what + "one part");
+                        Assert.That(over, Is.GreaterThanOrEqualTo(0f), what + "there is room for every word");
                         for (int i = 0; i < ResultsRules.TEAM_COLUMNS.Length; i++)
                         {
                             Rect cell = line.Q("Value_" + i).worldBound;
-                            float wide = i == 0 ? 0.9f * part : i == 4 ? 1.2f * part : part;
+                            float wide = words[i] + over / words.Length;
                             Assert.That(cell.width, Is.EqualTo(wide).Within(1f), what + "the width of " + ResultsRules.TEAM_COLUMNS[i]);
                             Assert.That(cell.x, Is.EqualTo(x).Within(1f), what + "the place of " + ResultsRules.TEAM_COLUMNS[i]);
                             x += wide;
