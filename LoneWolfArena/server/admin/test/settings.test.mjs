@@ -86,6 +86,7 @@ describe('a change', () => {
       ['support', true, true],
       ['cups', true, true],
       ['cups_paid', true, true],
+      ['cups_teams', true, true],
       ['cup_house', 0, 0],
       ['calendar', true, true],
       ['calendar_skip', '2027-01-01 2026-12-31', '2026-12-31, 2027-01-01'],
@@ -290,7 +291,7 @@ test('CUPS is off by default and turns on only once migrations 0026 to 0028 are 
   clock.set(T0);
   const env = adminEnv({ TEST_MODE: 'false' }, {});
   const b = await loggedIn(env);
-  assert.deepEqual([defaults(env).cups, defaults(env).cups_paid, defaults(env).cup_house], [false, false, 10]);
+  assert.deepEqual([defaults(env).cups, defaults(env).cups_paid, defaults(env).cups_teams, defaults(env).cup_house], [false, false, false, 10]);
   assert.equal((await status(env)).cups, false, 'shown in /v1/status');
   env.DB.db.exec('ALTER TABLE cup_book RENAME TO not_yet');
   const r = await set(b, 'cups', true);

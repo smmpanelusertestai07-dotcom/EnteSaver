@@ -2698,7 +2698,7 @@
         ),
       ),
       h('p.lede', { text: 'Sign-up, check-in, matches, places and prizes go by themselves. All times are India time.' }),
-      h('div.btns', null, button('NEW CUP', 'plus', 'btn-primary', () => cupSheet({ name: 'EVENING CUP', kind: 'league', entry: 0, least: 4, most: 24, house: first.house }))),
+      h('div.btns', null, button('NEW CUP', 'plus', 'btn-primary', () => cupSheet({ name: 'EVENING CUP', kind: 'league', entry: 0, least: 4, most: 24, house: first.house, teams: first.teams }))),
       list,
       more,
     ));
@@ -2724,7 +2724,7 @@
     );
   }
 
-  // A new cup, filled with `c` (REPEAT: last week's, a week later).
+  // A new cup, filled with `c` (REPEAT: last week's, a week later, with its sides). c.teams: the owner's switch for cups of 4 against 4.
   function cupSheet(c) {
     const now = Date.now();
     const evening = istOf(dayOf(now), '20:00');
@@ -2738,6 +2738,7 @@
     const house = numInput({ value: String(c.house) });
     const kind = choice('KIND', [['league', 'LEAGUE', 'From the start to its end: four matches each, the table decides'], ['knockout', 'KNOCK-OUT', '4, 8 or 16 places: who loses is out']], c.kind);
     const side = choice('SIDES', [['1', '1 AGAINST 1', 'Everybody plays for himself'], ['4', '4 AGAINST 4', 'Teams of four friends; each of the four pays the entry']], String(c.team || 1));
+    const four = () => (c.teams ? side.value === '4' : c.team > 1);
     const entry = choice('ENTRY', CUP_ENTRY.map(([k, t]) => [k, t]), String(c.entry));
     const award = choice('THE WINNER OF A FREE CUP GETS', CUP_AWARD, CUP_AWARD.some(([k]) => k === c.award) ? c.award : '');
     const f = {
@@ -2745,8 +2746,8 @@
       start: field('DAY', day),
       from: field('START', from, { hint: 'India time. Check-in is from 15 to 5 minutes before.' }),
       ends: field('END', to, { hint: 'No new match begins after it.' }),
-      least: field('LEAST', least, { hint: 'Players, or teams of four. Fewer at the start: the cup is called off, every entry goes back.' }),
-      most: field('PLACES', most, { hint: 'For players, or for teams of four.' }),
+      least: field('LEAST', least, { hint: 'Fewer at the start: the cup is called off, every entry goes back.' }),
+      most: field('PLACES', most, c.teams ? { hint: 'For players, or for teams of four.' } : undefined),
       house: field("THE GAME'S PART", house, { hint: '% of the entries. 0: all of it goes to the players.' }),
     };
     const show = () => {
@@ -2759,7 +2760,7 @@
     changeSheet({
       title: c.start ? 'REPEAT THIS CUP' : 'NEW CUP',
       key: 'cup_make',
-      fields: [f.name, side.el, kind.el, f.start, f.from, f.ends, entry.el, award.el, f.least, f.most, f.house],
+      fields: [f.name, c.teams ? side.el : null, kind.el, f.start, f.from, f.ends, entry.el, award.el, f.least, f.most, f.house],
       submit: 'REVIEW',
       check() {
         const at = istOf(day.value, from.value);
@@ -2777,8 +2778,8 @@
         };
         const p = {
           name: name.value.trim(), kind: kind.value, start: at, ends, entry: Number(entry.value),
-          house: entry.value === '0' ? c.house : whole(house, 0, 30, f.house), team: Number(side.value),
-          least: whole(least, 2, 64, f.least), most: whole(most, 2, side.value === '4' ? 16 : 64, f.most),
+          house: entry.value === '0' ? c.house : whole(house, 0, 30, f.house), team: four() ? 4 : 1,
+          least: whole(least, 2, 64, f.least), most: whole(most, 2, four() ? 16 : 64, f.most),
           award: entry.value === '0' ? award.value : '',
         };
         if (!p.name) throw new Problem('Write the name.', f.name);
@@ -3417,7 +3418,7 @@
     ['PLAYERS AND UPDATES', ['max_accounts', 'min_version_code', 'update_url']],
     ['CHAT', ['chat_keep_h']],
     ['THE RELAY', ['relay_exact_subs', 'relay_replay_check', 'relay_signed_door']],
-    ['CUPS', ['cups', 'cups_paid', 'cup_house', 'calendar', 'calendar_skip']],
+    ['CUPS', ['cups', 'cups_paid', 'cups_teams', 'cup_house', 'calendar', 'calendar_skip']],
     ['SUPPORT', ['support']],
     ['INBOX', ['notes']],
     ['ONLINE MATCHES ON CLOUDFLARE', ['room_pass', 'net_stats', 'paid_rtt_cap_ms']],
@@ -3612,6 +3613,12 @@
       type: 'flag',
       what: 'Also cups with an entry of 10, 20 or 50. Off: only free cups take players.',
       old: 'PAID ROOMS, 18+ and the least version for paid rooms count for these cups too.',
+    },
+    cups_teams: {
+      title: 'CUPS OF 4 AGAINST 4',
+      type: 'flag',
+      what: 'NEW CUP on the page CUPS can also make cups for teams of four friends.',
+      old: 'An app from before these cups shows one as a cup of single players: turn it on once the new app is out.',
     },
     cup_house: {
       title: 'THE GAME\'S PART OF A CUP',

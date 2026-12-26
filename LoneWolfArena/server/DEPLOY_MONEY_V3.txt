@@ -347,6 +347,7 @@ one sees that it is on. The step that is named says how it is done; the order is
     support                  off       SUPPORT IN THE GAME: step 11
     cups                     off       CUPS IN THE GAME: after the first public days (design/CUPS.txt)
     cups_paid                off       CUPS WITH AN ENTRY: later, by itself
+    cups_teams               off       CUPS OF 4 AGAINST 4: once the app that shows them is out
     cup_house                10        THE GAME'S PART OF A CUP, in %: stays
     calendar                 off       A FREE CUP EVERY EVENING: after cups, when the times suit
     calendar_skip            ""        EVENINGS WITHOUT A CUP: dates

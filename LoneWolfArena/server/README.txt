@@ -529,6 +529,8 @@ MONEY V3 STEP 2 (wa-api, wa-admin; migration 0016_money_v3.sql; deployed only on
     cups                      CUPS IN THE GAME (off): the page CUPS and its calls (../design/CUPS.txt).
                               Needs migrations 0026 to 0028: the panel turns it on only once they are there.
     cups_paid                 CUPS WITH AN ENTRY (off): also cups with an entry; paid rooms must be on.
+    cups_teams                CUPS OF 4 AGAINST 4 (off): NEW CUP in the panel can make them. An app from before
+                              them shows one as a cup of single players: on once the new app is out.
     cup_house                 THE GAME'S PART OF A CUP (0 to 30 %; default 10): what a new cup keeps.
     calendar                  A FREE CUP EVERY EVENING (off; not shown in /v1/status): the cron makes them
                               by itself, three days ahead (src/calendar.js). India time: Mon Wed Fri 22:00

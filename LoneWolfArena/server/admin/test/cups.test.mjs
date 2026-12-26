@@ -166,8 +166,12 @@ describe('the pages', () => {
     assert.deepEqual(q(w.env, 'SELECT start, name FROM cups ORDER BY start').map((x) => [x.start - c.start, x.name]), [[0, 'NIGHT CUP'], [7 * 24 * HOUR, 'NIGHT CUP']]);
   });
 
-  test('NEW CUP, 4 against 4: chosen in the form; the list and the page speak of teams, a row says whose team it is', async (t) => {
+  test('NEW CUP, 4 against 4: chosen in the form once the owner has turned such cups on; the list and the page speak of teams, a row says whose team it is', async (t) => {
     const w = await world(t);
+    const off = await openPage(w.env, w.b, '#/cups');
+    await off.press('NEW CUP');
+    assert.ok(!off.text(off.sheet()).includes('SIDES') && !off.text(off.sheet()).includes('team'), 'off: the form knows only 1 against 1');
+    setCfg(w.env, 'cups_teams', true);
     const page = await openPage(w.env, w.b, '#/cups');
     await page.press('NEW CUP');
     page.choose('4');
@@ -256,6 +260,8 @@ test('a cup of teams: the list counts teams, a team goes by its first player, an
   const ps = await players(w.env, 12);
   const by = byId(ps);
   for (const p of ps) give(w.env, p, 10, 0);
+  assert.equal((await w.send('make', form({ team: 4 }))).field, 'team', 'not before the owner turned such cups on');
+  setCfg(w.env, 'cups_teams', true);
   assert.equal((await w.send('make', form({ team: 3 }))).field, 'team');
   assert.equal(w.cup((await w.send('make', form({ team: 4 }))).cid).team, 4);
   const cid = w.make({ entry: 10, team: 4, least: 2, most: 4, start: T0 + 60 * MIN });
