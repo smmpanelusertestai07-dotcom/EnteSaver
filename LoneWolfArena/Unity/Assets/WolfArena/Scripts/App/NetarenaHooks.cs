@@ -129,8 +129,10 @@ namespace WolfArena.App
 
         /// The controls, the match's view, its HUD and the pause menu on the online match `match` that `entry` plays on
         /// `map`, seen through `view`. `stand` is the stand-in controls (OnlineControls): the switch of MatchControls, and
-        /// muted once a HUD drives the player. Returns the match's view (null without a match).
-        public static OnlineArenaView Attach(Component entry, OnlineMatch match, OnlineControls stand, Camera view, IMapBuilder map)
+        /// muted once a HUD drives the player. Returns the match's view (null without a match). `through` (the big map's: BayNetEntry)
+        /// is given the HUD just made (null: none) and the view before they are bound, and gives what the view speaks to in its place.
+        public static OnlineArenaView Attach(Component entry, OnlineMatch match, OnlineControls stand, Camera view, IMapBuilder map,
+            Func<IHud, OnlineArenaView, IHud> through = null)
         {
             if (entry == null || match == null)
                 return null;
@@ -193,7 +195,8 @@ namespace WolfArena.App
             var talk = go.AddComponent<OnlineTalk>();
             talk.Arena = arena;
             talk.Net = Net;
-            talk.ServerRoom = () => SeatRoom(match);
+            if (through == null)
+                talk.ServerRoom = () => SeatRoom(match);     // (on the big map nobody talks: each is alone, and its room would hold twenty)
             arena.PlayerIdOf = talk.IdOf;
             arena.RoomId = () => SeatRoom(match);
             rematch.IdOf = talk.IdOf;
@@ -205,6 +208,8 @@ namespace WolfArena.App
             controls.Tell = talk.SendEmote;
             talk.EmoteSeen += bodies.PlayEmote;
             IHud hud = (NewHud ?? ArenaEntry.NewHud)?.Invoke(entry.transform);
+            if (through != null)
+                hud = through(hud, arena);
             if (hud != null)
             {
                 arena.BindHud(hud);

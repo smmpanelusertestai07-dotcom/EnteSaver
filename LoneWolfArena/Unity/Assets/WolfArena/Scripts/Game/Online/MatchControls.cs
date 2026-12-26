@@ -172,9 +172,13 @@ namespace WolfArena.Game.Online
             {
                 if (!HasMe)
                     return OnlineGuns.Of(OnlineGuns.FistsIndex);      // (a default YOUR STATE's gun 0 is no M4A1)
-                return OnlineGuns.Of(OnlineGuns.IndexOfHand(CurrentHand(), Me.Gun)) ?? OnlineGuns.Of(OnlineGuns.FistsIndex);
+                return OnlineGuns.Of(OnlineGuns.IndexOfHand(CurrentHand(), Me.Gun, OnlineGuns.SideOf(View))) ?? OnlineGuns.Of(OnlineGuns.FistsIndex);
             }
         }
+
+        // On the big map a hand may hold nothing (whatever the room says of its rounds then); in the halls none ever does.
+        bool Empty(int index) => index != OnlineGuns.FISTS && HasMe && OnlineGuns.OnBigMap(View)
+            && (index == OnlineGuns.SIDE ? OnlineGuns.SideOf(View) : Me.Gun) == MatchProtocol.None;
 
         void OnEnable()
         {
@@ -777,8 +781,8 @@ namespace WolfArena.Game.Online
             MatchSelf me = Me;
             if (Medkits <= 0 || me.Hp >= HpMax() || !Alive || Knocked || Reviving)
                 return;
-            if (View != null && !View.InZone(me.X, me.Z, me.Tick))
-                return;                     // (in the water outside the zone the room gives none: combat.js useMedkit)
+            if (View != null && !OnlineGuns.OnBigMap(View) && !View.InZone(me.X, me.Z, me.Tick))
+                return;                     // (in the water outside the zone the room gives none: combat.js useMedkit; the big map has no zone)
             ads = false;
             scopeHold = false;
             SetHeld(ref Session.Wish, MatchButtons.Sprint, false);
@@ -1049,9 +1053,12 @@ namespace WolfArena.Game.Online
 
         public int Current => CurrentHand();
 
-        /// weapons[i].def id: the round's gun ("" before it is given), the fists, the sidearm.
+        /// weapons[i].def id: the round's gun ("" before it is given), the fists, the sidearm; on the big map what each hand holds,
+        /// "fists" for an empty one.
         public string WeaponId(int index)
         {
+            if (Empty(index))
+                return "fists";
             switch (index)
             {
                 case OnlineGuns.GUN:
@@ -1060,7 +1067,7 @@ namespace WolfArena.Game.Online
                 case OnlineGuns.FISTS:
                     return "fists";
                 case OnlineGuns.SIDE:
-                    return "sidearm";
+                    return OnlineGuns.Of(OnlineGuns.SideOf(View)).Id;
             }
             return "";
         }
@@ -1126,6 +1133,8 @@ namespace WolfArena.Game.Online
         /// weapons[i].ammo: the magazine (-1: the fists).
         public int AmmoOf(int index)
         {
+            if (Empty(index))
+                return 0;
             MatchSelf me = Me;
             switch (index)
             {
@@ -1138,6 +1147,8 @@ namespace WolfArena.Game.Online
         /// weapons[i].reserve: -1 the fists; the room's endless reserve (the ammo rule) shows as the arena's 999.
         public int ReserveOf(int index)
         {
+            if (Empty(index))
+                return 0;
             MatchSelf me = Me;
             switch (index)
             {
