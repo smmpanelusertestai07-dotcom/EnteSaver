@@ -21,18 +21,10 @@ namespace WolfArena.UI.Hud
         /// The weapon panel's taps: the main slot, the small slots in SWITCH's order.
         public const string WEAPONS_MAIN = "weapons:main";
         static readonly string[] WEAPON_SLOTS = { "weapons:0", "weapons:1", "weapons:2" };
-        /// With a wall or a grenade in hand two buttons stand in RUN's place: the one at the left throws it (or puts the wall
-        /// down) when it is let go, as FIRE does, and the X beside it, towards the middle of the screen, puts it back into the bag.
-        public const string ITEM_USE = "item:use", ITEM_AWAY = "item:away";
-        /// How far the X stands from the other one (of u).
-        const double ITEM_APART = 140.0 / 960.0;
         const int NoFinger = int.MinValue;     // _joy_touch -1: no finger on the stick (any int is a finger here)
-        /// A press is seen at once and for PRESS_T - PRESS_BACK at least, and as long as a finger stays on FIRE's left one, on an
-        /// item's or on a button of the chat; then the button goes back to rest in PRESS_STEPS steps, so that its canvas is painted
-        /// that often and not in every picture (Godot: 0.16 s, all or nothing).
-        internal const double PRESS_T = 0.22;
-        const double PRESS_BACK = 0.12;
-        const int PRESS_STEPS = 3;
+        /// A press is seen at once (its sign turns yellow) and for this long at least, and as long as a finger stays on FIRE's left one
+        /// or on a button of the chat (Godot: 0.16 s).
+        internal const double PRESS_T = 0.1;
 
         int joyTouch = NoFinger;
         GVec2 joyCenter;
@@ -46,14 +38,13 @@ namespace WolfArena.UI.Hud
         const double RUN_NEAR = 63.0, RUN_UP = 230.0, SLIDE = 18.0;
         bool autoSprint;                       // run mode tap / mixed: the sprint button
         bool sprintWanted;
-        bool heldFireR, heldFireL, heldItem;   // _held: the fire buttons held down (and the left one of an item in hand)
+        bool heldFireR, heldFireL;             // _held: the fire buttons held down
 
-        // _pressed: the presses that are still seen (a few at a time): the button, what is left of PRESS_T, whether it did nothing
+        // _pressed: the presses that are still seen (a few at a time): the button, what is left of PRESS_T
         struct SeenPress
         {
             public string Id;
             public double T;
-            public bool Refused;
         }
 
         SeenPress[] presses = new SeenPress[8];
@@ -194,17 +185,6 @@ namespace WolfArena.UI.Hud
                     bestD = d;
                 }
             }
-            if (ItemInHand)
-                for (int i = 0; i < 2; i++)
-                {
-                    string id = i == 0 ? ITEM_USE : ITEM_AWAY;
-                    double d = pos.DistanceTo(ItemCenter(id, vs)) / Math.Max(HudLayout.TouchRadius(W("sprint"), vs), 1.0);
-                    if (d <= 1.15 && d < bestD)
-                    {
-                        best = id;
-                        bestD = d;
-                    }
-                }
             double call = CallDistance(pos, vs);
             if (call <= 1.15 && call < bestD)
             {
@@ -215,17 +195,6 @@ namespace WolfArena.UI.Hud
         }
 
         bool ItemInHand => !editorMode && player != null && player.ReadyItem != "" && !Down();
-
-        /// The middle of ITEM_USE, where RUN is, and of ITEM_AWAY.
-        GVec2 ItemCenter(string id, GVec2 vs)
-        {
-            GDict run = W("sprint");
-            GVec2 c = HudLayout.Center(run, vs);
-            if (id == ITEM_USE)
-                return c;
-            double apart = Math.Max(ITEM_APART * HudLayout.Unit(vs), HudLayout.Radius(run, vs) * 2.3);
-            return new GVec2((float)(c.x + (c.x < vs.x * 0.5 ? apart : -apart)), c.y);
-        }
 
         /// How near `pos` is to the centre of the HUD button a tap there would press, in that button's touch radii
         /// (infinity: no button there, or the controls are hidden). The network layer asks before it takes a tap for
@@ -253,7 +222,7 @@ namespace WolfArena.UI.Hud
             switch (id)
             {
                 case "sprint":
-                    return SettingInt("run_mode", 2) != 1 && !ItemInHand;
+                    return SettingInt("run_mode", 2) != 1;
                 case "scope":
                     // (nothing to look through with the fists out or an item in hand: Player.ToggleAds refuses then)
                     return player == null || (!ItemInHand && !HudKit.IsMelee(player.CurrentId));
@@ -293,20 +262,17 @@ namespace WolfArena.UI.Hud
         // hud.gd _press
         void Press(string id, ref TouchClaim claim)
         {
-            ShowPress(id, !Works(id));
+            if (Works(id))
+                ShowPress(id);
             claim.Kind = KIND_UI;
             claim.Id = id;
             switch (id)
             {
-                case ITEM_AWAY:
-                    player.PutAwayItem();
-                    break;
                 case CALL:
                     PressCall();
                     break;
                 case "fire_r":
                 case "fire_l":
-                case ITEM_USE:
                     claim.Kind = KIND_FIRE;
                     SetHeld(id, true);
                     CancelAutoSprint();
@@ -360,7 +326,9 @@ namespace WolfArena.UI.Hud
                     PausePressed?.Invoke();
                     break;
                 case WEAPONS_MAIN:
-                    if (!HudKit.IsMelee(player.CurrentId))
+                    if (ItemInHand)
+                        player.PutAwayItem();                     // (a wall or a frag: back to the gun)
+                    else if (!HudKit.IsMelee(player.CurrentId))
                         player.DoReload();
                     else
                         player.SelectWeapon(HudKit.GUN);
@@ -623,7 +591,6 @@ namespace WolfArena.UI.Hud
                     DropPress(i);               // (no finger holds it any more: at rest at once)
             heldFireR = false;
             heldFireL = false;
-            heldItem = false;
             joyTouch = NoFinger;
             joyVec = GVec2.ZERO;
             joyOutT = 0.0;
@@ -714,15 +681,12 @@ namespace WolfArena.UI.Hud
                 heldFireR = on;
             else if (id == "fire_l")
                 heldFireL = on;
-            else if (id == ITEM_USE)
-                heldItem = on;
         }
 
-        bool Held(string id) => id == "fire_r" ? heldFireR : id == "fire_l" ? heldFireL : id == ITEM_USE && heldItem;
+        bool Held(string id) => id == "fire_r" ? heldFireR : id == "fire_l" && heldFireL;
 
-        /// A press of `id` is seen from now on; `refused`: it did nothing (its ring is vermilion). The chat's and the voice's buttons and
-        /// the emotes' ask for it too.
-        internal void ShowPress(string id, bool refused = false)
+        /// A press of `id` is seen from now on (one that did something). The chat's and the voice's buttons and the emotes' ask for it too.
+        internal void ShowPress(string id)
         {
             int i = PressAt(id);
             if (i < 0)
@@ -731,7 +695,7 @@ namespace WolfArena.UI.Hud
                     Array.Resize(ref presses, pressCount * 2);
                 i = pressCount++;
             }
-            presses[i] = new SeenPress { Id = id, T = PRESS_T, Refused = refused };
+            presses[i] = new SeenPress { Id = id, T = PRESS_T };
         }
 
         int PressAt(string id)
@@ -742,24 +706,8 @@ namespace WolfArena.UI.Hud
             return -1;
         }
 
-        bool IsPressed(string id) => PressAt(id) >= 0;
-
-        bool Refused(string id)
-        {
-            int i = PressAt(id);
-            return i >= 0 && presses[i].Refused;
-        }
-
-        /// How much of a press of `id` is seen now: 1 under the thumb, 0 at rest.
-        internal double PressLevel(string id)
-        {
-            int i = PressAt(id);
-            return i < 0 ? 0.0 : PressLook(presses[i].T);
-        }
-
-        /// ... with `left` seconds of its PRESS_T to go.
-        internal static double PressLook(double left) =>
-            left > PRESS_BACK ? 1.0 : Math.Max(Math.Ceiling(left / PRESS_BACK * PRESS_STEPS - 1e-6), 0.0) / (PRESS_STEPS + 1);
+        /// Whether a press of `id` is seen now.
+        internal bool IsPressed(string id) => PressAt(id) >= 0;
 
         /// A finger stays on the button (TALK is on meanwhile, and looks so).
         bool FingerOn(string id)
@@ -775,11 +723,8 @@ namespace WolfArena.UI.Hud
             {
                 string id = presses[i].Id;
                 double left = presses[i].T - real;
-                if (left <= PRESS_BACK && FingerOn(id))
-                    left = PRESS_BACK + 1e-6;
                 presses[i].T = left;
-                presses[i].Refused &= !Held(id) || !Works(id);         // (FIRE held since before the round shoots now)
-                if (left <= 0.0)
+                if (left <= 0.0 && !FingerOn(id))
                     DropPress(i);
             }
         }

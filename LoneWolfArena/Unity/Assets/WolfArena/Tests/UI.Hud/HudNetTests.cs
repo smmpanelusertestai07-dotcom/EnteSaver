@@ -1068,30 +1068,30 @@ namespace WolfArena.UI.Hud.Tests
         /// it shows that.
         [TestCase("marker", true)]
         [TestCase("talk", false)]
-        public void AButtonOfTheChatIsCreamUnderTheThumb(string id, bool stays)
+        public void AButtonOfTheChatIsYellowUnderTheThumb(string id, bool stays)
         {
             Mates();
             game.Settings["push_to_talk"] = true;
             game.Settings["mic_mode"] = (long)HudNetRules.ALL;
             Vector2 at = At(id);
-            bool Cream()
+            bool Yellow()
             {
                 var canvas = new RecordingCanvas(new HalfEm());
                 Net.DrawOn(canvas);
-                return canvas.Calls.Exists(k => k.Op == "draw_circle" && ((Vector2)k["position"] - at).magnitude < 0.5f
-                    && Mathf.Abs(((Color)k["color"]).b - UiKit.TEXT.b) < 0.001f);
+                return canvas.Calls.Exists(k => (k.Op == "draw_circle" && ((Vector2)k["position"] - at).magnitude < Net.Radius(id)
+                    || k.Op == "draw_arc" && ((Vector2)k["center"] - at).magnitude < Net.Radius(id)) && Mathf.Abs(((Color)k["color"]).b - HudDraw.ON_INK.b) < 0.001f);
             }
-            Assert.That(Cream(), Is.False);
+            Assert.That(Yellow(), Is.False);
             Down(3, at);
             Frame();
-            Assert.That(Cream(), Is.True, "at once");
+            Assert.That(Yellow(), Is.True, "at once");
             for (int i = 0; i < 30; i++)
                 Frame();
-            Assert.That(Cream(), Is.EqualTo(stays), "held");
+            Assert.That(Yellow(), Is.EqualTo(stays), "held");
             source.Up(3);
             for (int i = 0; i < 15; i++)
                 Frame();
-            Assert.That(Cream(), Is.False, "let go");
+            Assert.That(Yellow(), Is.False, "let go");
         }
 
         [Test]

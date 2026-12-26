@@ -43,7 +43,7 @@ namespace WolfArena.UI.Hud
         };
         static readonly Dictionary<string, double> GLYPH_SCALE = new Dictionary<string, double>(StringComparer.Ordinal)
         {
-            ["fire_r"] = 0.64, ["fire_l"] = 0.64, ["scope"] = 0.58, ["jump"] = 0.72, ["crouch"] = 0.72, ["prone"] = 0.84,
+            ["fire_r"] = 0.72, ["fire_l"] = 0.72, ["scope"] = 0.58, ["jump"] = 0.72, ["crouch"] = 0.72, ["prone"] = 0.84,
             ["sprint"] = 0.72, ["medkit"] = 0.52, ["wall"] = 0.54, ["grenade"] = 0.62, ["settings"] = 0.56,
             ["freelook"] = 0.56, ["reload"] = 0.4, ["swap"] = 0.5, ["repick"] = 0.78,
         };

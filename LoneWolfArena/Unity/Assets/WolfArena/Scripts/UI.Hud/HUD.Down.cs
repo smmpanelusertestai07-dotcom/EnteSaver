@@ -114,10 +114,7 @@ namespace WolfArena.UI.Hud
         void PressCall()
         {
             if (callPause > 0.0 || callTries > 0)
-            {
-                ShowPress(CALL, true);
                 return;
-            }
             Play("ui_click", -8.0);
             onceMore = false;
             CallOut();
@@ -132,23 +129,22 @@ namespace WolfArena.UI.Hud
             return pos.DistanceTo(HudLayout.Center(fire, vs)) / Math.Max(HudLayout.TouchRadius(fire, vs), 1.0);
         }
 
-        /// CALL, on FIRE's canvas: the raised hand and its word in teal and cream on ink; its rim runs round until the next call.
+        /// CALL, on FIRE's canvas: the raised hand and its word in white on FIRE's disc, yellow under the thumb and paler until he can call
+        /// again; a thin ring runs round meanwhile.
         void DrawCall(ICanvas2D ci)
         {
             GDict fire = W("fire_r");
             Vector2 c = V(HudLayout.Center(fire, Vs));
             double u = HudLayout.Unit(Vs), px = u / 960.0, r = HudLayout.Radius(fire, Vs) * CALL_SIZE, o = Opacity(fire);
             double wait = Math.Ceiling(callPause / CALL_PAUSE_S * CALL_STEPS) / CALL_STEPS;
-            Color teal = A(UiKit.ACCENT, o), pale = A(UiKit.ACCENT, 0.4 * o);
-            double press = PressLevel(CALL);
-            HudDraw.Ground(ci, c, r, HudDraw.FIRE_BG, o, press, Refused(CALL));
-            HudDraw.Ring(ci, c, r - 2.0 * px, wait > 0.0 ? pale : teal, 4.0 * px);
+            Color ink = Ink(IsPressed(CALL), wait <= 0.0);
+            ink.a *= (float)o;
+            HudDraw.Ground(ci, c, r, HudDraw.FIRE_BG, o);
+            HudDraw.Ring(ci, c, r - 1.0 * px, A(HudDraw.FIRE_LINE, HudDraw.FIRE_LINE.a * (wait > 0.0 ? 0.4 : 1.0) * o), 2.0 * px);
             if (wait > 0.0)
-                HudDraw.Ring(ci, c, r - 2.0 * px, teal, 4.0 * px, 1.0 - wait);
-            team.Hand(ci, c - P(0.0, r * 0.14), r * 0.86, HudDraw.Under(wait > 0.0 ? A(UiKit.ACCENT, 0.7 * o) : teal, press),
-                HudDraw.Under(wait > 0.0 ? pale : teal, press));
-            HudDraw.Text(ci, "CALL", c + P(0.0, r * 0.64), (int)(0.025 * u), HudDraw.Under(A(UiKit.TEXT, (wait > 0.0 ? 0.7 : 1.0) * o), press), 1,
-                press < 0.5 ? 2 : 0, "bold");
+                HudDraw.Ring(ci, c, r - 1.5 * px, A(Color.white, o), 3.0 * px, 1.0 - wait);
+            team.Hand(ci, c - P(0.0, r * 0.14), r * 0.86, ink, ink);
+            HudDraw.Text(ci, "CALL", c + P(0.0, r * 0.64), (int)(0.025 * u), ink, 1, 2, "bold");
         }
 
         /// Up again: a teal edge that goes out at once ...

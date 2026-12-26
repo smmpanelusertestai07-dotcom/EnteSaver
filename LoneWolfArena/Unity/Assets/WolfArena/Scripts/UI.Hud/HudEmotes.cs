@@ -167,7 +167,6 @@ namespace WolfArena.UI.Hud
             else
             {
                 noteT = NOTE_S;
-                hud.ShowPress(KIND, true);
             }
             HUD.Play("ui_click", -8.0);
         }
@@ -199,9 +198,8 @@ namespace WolfArena.UI.Hud
             Vector2 c = Center();
             float r = Radius;
             float o = (float)HUD.Opacity(hud.Widget("quickchat"));
-            double press = hud.PressLevel(KIND);
-            HudDraw.SmallDisc(ci, c, r, o, press);
-            EmoteWheelDraw.Face(ci, c, r, HudDraw.Under(new Color(1f, 1f, 1f, 0.95f * o), press), HudNet.Hole(press, o));
+            HudDraw.SmallDisc(ci, c, r, o);
+            EmoteWheelDraw.Face(ci, c, r, HudDraw.Under(new Color(1f, 1f, 1f, 0.95f * o), hud.IsPressed(KIND)), HudNet.Hole(o));
             if (open)
                 EmoteWheelDraw.Wheel(ci, middle, WheelRadius, wheel, field, (int)(0.0185 * HudLayout.Unit(Vs)));
             else if (noteT > 0.0)
