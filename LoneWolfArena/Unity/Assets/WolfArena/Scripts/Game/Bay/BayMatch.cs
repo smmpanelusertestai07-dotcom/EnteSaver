@@ -104,6 +104,7 @@ namespace WolfArena.Game.Bay
             eye = camera != null ? camera.transform : transform;
             Water = BayWater.Fair(World.Map, seed);
             WaterView = new BayWaterView(World, Water, Motion);
+            BaySplashes.Put(World, Water, this, eye);
             yield return 0.67f;
             KnowWays();
             Physics.SyncTransforms();

@@ -54,7 +54,7 @@ using WolfArena.Game.World;
 
 namespace WolfArena.Game
 {
-    public static class Effects
+    public static partial class Effects
     {
         public const int MAX_HOLES = 40;
         public const double HOLE_LIFE_S = 12.0;
@@ -748,32 +748,38 @@ namespace WolfArena.Game
         }
 
         /// What a bullet throws up off a surface, by what it hit (the numbers, speeds and times are the Godot game's; steel gives no
-        /// dust); a blast's pellet a few chips alone, its dust is the blast's one cloud (BlastCloud). In the flood it is the water that
-        /// is hit, where the shot from `from` goes into it.
+        /// dust; earth gives clods and a low cloud: Effects.Ground.cs); a blast's pellet a few chips alone, its dust is the blast's one
+        /// cloud (BlastCloud). Under water it is the water that is hit, where the shot from `from` goes into it.
         public static void ImpactDust(Component ctx, Vector3 pos, Vector3 normal, Vector3 from = default, bool pellet = false)
         {
             EffectsRunner parent = Scene(ctx);
             if (parent == null)
                 return;
-            WaterSurface water = WaterSurface.Now;
-            if (water != null && water.Covers(pos))
+            float level = WaterAt(pos);
+            if (pos.y < level)                             // (never where there is none: NaN)
             {
-                IntoTheWater(parent, water, pos, from);
+                IntoTheWater(parent, level, pos, from);
                 return;
             }
-            string hit = ImpactName(parent, At(pos, normal));
-            bool steel = string.Equals(hit, METAL, StringComparison.Ordinal), wood = string.Equals(hit, WOOD, StringComparison.Ordinal);
+            Ground on = Met(parent, pos, normal, true);
+            if (on == Ground.Earth)
+            {
+                Burst(parent, pos + normal * 0.02f, normal, CLOD, pellet ? PELLET_CHIPS : 5, 3.5f, 0.03f, 0.3, adds: false);
+                if (!pellet)
+                    Burst(parent, pos + normal * 0.06f, normal, EARTH_DUST, 4, 1.0f, 0.12f, 0.5, 0.5f, adds: false, puffs: true);
+                return;
+            }
+            bool steel = on == Ground.Metal, wood = on == Ground.Wood;
             Burst(parent, pos + normal * 0.02f, normal, steel ? SPARK : wood ? SPLINTER : CHIP, pellet ? PELLET_CHIPS : 7, 5.0f, 0.025f, 0.22, adds: steel);
             if (!steel && !pellet)
                 Burst(parent, pos + normal * 0.05f, normal, wood ? SAWDUST : DUST, 4, 1.2f, 0.09f, 0.45, 0.5f, adds: false, puffs: true);
         }
 
-        /// A bullet's hole in the scene's ring of MAX_HOLES; none under the water of the flood.
+        /// A bullet's hole in the scene's ring of MAX_HOLES; none under water, and earth keeps none.
         public static void ImpactHole(Component ctx, Vector3 pos, Vector3 normal)
         {
             EffectsRunner parent = Scene(ctx);
-            WaterSurface water = WaterSurface.Now;
-            if (parent == null || (water != null && water.Covers(pos)))
+            if (parent == null || pos.y < WaterAt(pos) || GroundOf != null && Met(parent, pos, normal) == Ground.Earth)
                 return;
             Vector3 gn = GodotVec.ToGodot(normal), gp = GodotVec.ToGodot(pos);
             Vector3 up = Mathf.Abs(gn.y) < 0.95f ? Vector3.up : Vector3.right;
@@ -791,7 +797,7 @@ namespace WolfArena.Game
         public const float CLOUD_SIZE = 0.22f, CLOUD_SPEED = 0.9f;
         public const double CLOUD_S = 0.8;
         public static readonly Color CLOUD_STONE = new Color(0.812f, 0.769f, 0.671f, 0.45f), CLOUD_WOOD = new Color(0.561f, 0.502f, 0.412f, 0.45f),
-            CLOUD_GREY = new Color(0.62f, 0.64f, 0.64f, 0.4f);
+            CLOUD_GREY = new Color(0.62f, 0.64f, 0.64f, 0.4f), CLOUD_EARTH = new Color(EARTH_DUST.r, EARTH_DUST.g, EARTH_DUST.b, 0.45f);
 
         /// The pellets of one blast that met the map, for its cloud: the first of them and those that met the same side near it (the rest
         /// went past its edge and met something behind).
@@ -823,8 +829,7 @@ namespace WolfArena.Game
         public static void BlastCloud(Component ctx, Vector3 middle, Vector3 normal, Vector3 on)
         {
             EffectsRunner parent = Scene(ctx);
-            WaterSurface water = WaterSurface.Now;
-            if (parent == null || (water != null && water.Covers(on)))
+            if (parent == null || on.y < WaterAt(on))
                 return;
             int free = -1;
             for (int i = 0; i < CLOUDS && free < 0; i++)
@@ -832,10 +837,10 @@ namespace WolfArena.Game
                     free = i;
             if (free < 0)
                 return;
-            string hit = ImpactName(parent, At(on, normal));
-            bool steel = string.Equals(hit, METAL, StringComparison.Ordinal), wood = string.Equals(hit, WOOD, StringComparison.Ordinal);
-            parent.Clouds[free] = Burst(parent, middle + normal * 0.08f, normal, steel ? CLOUD_GREY : wood ? CLOUD_WOOD : CLOUD_STONE,
-                steel ? CLOUD_STEEL : CLOUD_PUFFS, CLOUD_SPEED, CLOUD_SIZE, CLOUD_S, 0.3f, adds: false, puffs: true, thins: true);
+            Ground of = Met(parent, on, normal);
+            bool steel = of == Ground.Metal;
+            parent.Clouds[free] = Burst(parent, middle + normal * 0.08f, normal,
+                steel ? CLOUD_GREY : of == Ground.Wood ? CLOUD_WOOD : of == Ground.Earth ? CLOUD_EARTH : CLOUD_STONE, steel ? CLOUD_STEEL : CLOUD_PUFFS, CLOUD_SPEED, CLOUD_SIZE, CLOUD_S, 0.3f, adds: false, puffs: true, thins: true);
         }
 
         /// A bullet into the flood (the game's own: Tools/ported_from/own_look.txt): a few drops, and at most every so many ms a splash of
@@ -843,29 +848,23 @@ namespace WolfArena.Game
         public const int SPLASH_GAP_MS = 70;
         public const float SHOT_SPLASH = 0.7f;
 
-        static void IntoTheWater(EffectsRunner parent, WaterSurface water, Vector3 pos, Vector3 from)
+        static void IntoTheWater(EffectsRunner parent, float level, Vector3 pos, Vector3 from)
         {
             // (back along the shot to the surface; straight up when nobody knows where it came from, or it came in over dry ground)
-            Vector3 way = from - pos, at = new Vector3(pos.x, water.Height, pos.z);
+            Vector3 way = from - pos, at = new Vector3(pos.x, level, pos.z);
             if (from != default && way.y > 0.01f)
             {
-                Vector3 into = pos + way * Mathf.Clamp01((water.Height - pos.y) / way.y);
-                if (water.LevelAt(into) > 0f)
-                    at = new Vector3(into.x, water.Height, into.z);
+                Vector3 into = pos + way * Mathf.Clamp01((level - pos.y) / way.y);
+                if (WaterAt(into) > level - 0.01f)
+                    at = new Vector3(into.x, level, into.z);
             }
             Burst(parent, at, Vector3.up, WATER, 5, 3.2f, 0.14f, 0.4, adds: false, puffs: true, least: 4);
             long now = TicksMsec();
             if (now >= splashMs && now - splashMs < SPLASH_GAP_MS)
                 return;
             splashMs = now;
-            water.Splash(at, SHOT_SPLASH);
+            WaterSplash?.Invoke(at, SHOT_SPLASH);
         }
-
-        const string METAL = "impact_metal", WOOD = "impact_wood";
-
-        /// The collider a bullet's mark is on: what lies within a few centimetres of it, seen from outside; none: concrete.
-        static Collider At(Vector3 pos, Vector3 normal) => Physics.Raycast(pos + normal * 0.08f, -normal, out RaycastHit hit, 0.16f,
-            1 << Layers.World, QueryTriggerInteraction.Ignore) ? hit.collider : null;
 
         /// impact_kind(): the bullet's impact sound by what it hit (round 8): metal (containers, barrels, the
         /// forklift), wood (crates, pallets) or concrete (walls, floor, anything else): a group "metal" / "wood" on the
@@ -900,7 +899,7 @@ namespace WolfArena.Game
         static readonly string[] WoodWords = { "crate", "pallet", "wood", "box", "plank" };
 
         /// impact_sound(): "impact_<kind>" at the hit, -6 dB (Godot: -8, with other sounds), pitch 0.92 .. 1.08, heard to 40 m; at most one every
-        /// IMPACT_GAP_MS (real time).
+        /// IMPACT_GAP_MS (real time). What ImpactDust found at this place is what is heard: earth a dull, low knock, water a splash.
         public static void ImpactSound(Component ctx, Vector3 pos, UnityEngine.Object col)
         {
             if (ctx == null || !ctx.gameObject.scene.IsValid() || !ctx.gameObject.scene.isLoaded)
@@ -912,7 +911,10 @@ namespace WolfArena.Game
             if (Services.TryGet(out IAudio audio))
             {
                 Vector3 g = GodotVec.ToGodot(pos);
-                audio.PlayAt(ImpactName(Scene(ctx), col), new GVec3(g.x, g.y, g.z), -6.0, 0.92 + 0.16 * Randf(), 40.0);
+                bool wet = pos.y < WaterAt(pos), known = !wet && GroundOf != null && pos == metAt, earth = known && met == Ground.Earth;
+                float dice = Randf();
+                audio.PlayAt(wet ? WaterSounds.STEPS[(int)(dice * 3.99f)] : known ? NameOf(met) : ImpactName(Scene(ctx), col), new GVec3(g.x, g.y, g.z),
+                    earth || wet ? -9.0 : -6.0, (0.92 + 0.16 * dice) * (earth ? 0.62 : wet ? 1.25 : 1.0), 40.0);
             }
         }
 
@@ -1387,12 +1389,12 @@ namespace WolfArena.Game
             if (parent == null)
                 return;
             FrameMarks.Set(FrameMarks.Blast);
-            WaterSurface water = WaterSurface.Now;
-            bool wet = water != null && water.Covers(pos);
+            float level = WaterAt(pos);
+            bool wet = pos.y < level;
             if (wet)
             {
-                pos.y = water.Height;
-                water.Splash(pos, BLAST_SPLASH);
+                pos.y = level;
+                WaterSplash?.Invoke(pos, BLAST_SPLASH);
                 Burst(parent, pos, Vector3.up, WATER, 16, 8f, 0.2f, 0.7, adds: false, puffs: true, over: 3);
                 Lay(parent, EffectsRunner.Kind.BlastLight, pos, Vector3.up, BLAST_LIGHT_M);
             }

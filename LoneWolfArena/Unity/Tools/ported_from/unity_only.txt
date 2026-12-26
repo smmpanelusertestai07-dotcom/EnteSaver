@@ -925,3 +925,35 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 25 Dec): GUNS, the lobby's page of e
   0.896 x 0.1 of the height, the taken gun shown for 0.75 s) where Godot opens the same window read-only.
   Tests: Tests/Core.Rules/Combat/GunFactsTests, Tests/Game/Fighters/GunFactsFightTests, Tests/Game/Arena/ArenaTryGunTests,
   Tests/UI/GunWordsTests, GunsPageTests, Tests/App/GunsSceneTests, Tests/App/Arena/ArenaStartFlowTests.
+
+NEW IN UNITY, no Godot source: MONSOON BAY's land and its light (Core.Rules/Bay/BayMap.cs, BoxCells.cs, Game/Bay/BayWorld.cs, the Bay*
+  shaders, Resources/Art/map/bay; the data and its pictures are made by tools/map/bay/make_bay.py, props/place.py and faces.py)
+  THE LAND   400 x 400 m with a river round it: nine sunk places behind one ring of dykes, each with a hill in its middle and four
+    sides of its own, a canal that turns between them, twenty landings, each with one straight way over the wall. A body asks only the
+    boxes of the cells about it (BoxCells).
+  THE LIGHT   one low sun from the north-west and one sky for all: SkyTop 6A8FAE, Haze BFCACA, CloudLight E4E4DA, CloudDark 71879A; the
+    light from above (0.58, 0.66, 0.76), from the side (0.34, 0.39, 0.47), from below (0.22, 0.21, 0.20), the sun (1.15, 0.99, 0.76).
+    The haze begins at 0.28 of the view's end (120, 180, 260 m by the level) and is whole at 0.96. The houses' and trees' shadows are
+    painted into the ground's picture (0.52, 0.58, 0.65 of its light is left in them); a lamp by daylight adds at most 0.35 there.
+  Tests: Tests/Core.Rules/Bay (BayMapTests, BayWalksTests, BayPropListTests), Tests/App/Bay (BayWorldTests, BayPropsTests).
+
+NEW IN UNITY, no Godot source: what a bullet, a blast and a wading man do to MONSOON BAY (Game/Effects/Effects.Ground.cs,
+  Game/Bay/BayGround.cs, BaySplashes.cs, Game/World/WaterSpots.cs)
+  THE GROUND   each box of the map knows what it is made of. Steel, wood and stone answer as in the halls; earth throws 5 clods 6E5A40
+    (3.5 m/s, 0.03 m, 0.3 s) and 4 low puffs 8F8069 at half (1 m/s, 0.12 m, 0.5 s), keeps no round hole and sounds as stone does at
+    0.62 of its pitch, 3 dB lower.
+  THE WATER   Effects.WaterHeight says how high it stands at a place at that moment (the river, the canals, a flooded place; the
+    halls' flood says it the same way): a shot into it throws up drops and a splash where it goes in, no dust and no hole, with one of
+    the four water steps at 1.25 of its pitch; a blast throws it up high.
+  WHO WADES   within 40 m of the camera he has the flood's ring of foam and a splash with its sound every 1.1 m in 0.05 to 1.2 m of
+    water, and one of 1.6 times the size where he falls in; at most 16 of them in the air, one draw while there is any, else none.
+  A FAR FIGHT   the shots of two who fight far from the player have their flash up to 120 m from the camera (BayBots.cs BayShot).
+  Tests: Tests/App/Bay/BayGroundTests.cs, Tests/Game/World (EffectsTests, WaterSurfaceTests, ZoneWallTests).
+
+NEW IN UNITY, no Godot source: a flat shadow of the sun beside each fighter in MONSOON BAY, from MEDIUM up
+  (Scripts/Game/Fighters/FighterFootShade.Sun.cs, WorldEffect.shader). The land there takes no shadow map; the halls' sun draws its
+  own. One more flat piece for each fighter in the mesh and the draw of the soft places under their feet: from his feet the way the
+  light goes, 1.9 m long, 1.3 m crouched, 0.4 m lying, with legs, trunk and head in its outline and a soft edge of 8 cm; 1E2430, 0.40 of
+  it at the feet and 0.28 at the head. It ends earlier where the ground lies more than 0.3 m off its slope, is half as dark where a wall
+  takes the sun from him, lies on water up to 0.45 m deep and is gone in deeper water, and fades from 34 to 42 m like the soft place.
+  Tests: Tests/Game/Fighters/FighterSunShadeTests.cs.

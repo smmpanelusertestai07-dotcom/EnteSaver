@@ -28,7 +28,8 @@
 // the camera about it as a trail is and coloured as one; every corner stands on its strip's middle line and has that way in TEXCOORD1
 // (EffectBurst.Way), and is moved out by half the strip's width: 1.2 cm, never less than two lines of a picture 960 high.
 // FLAT SHADES (_Billboard 6, the game's own: the dark place under a fighter's feet, FighterFootShade.cs): flat pieces that lie where
-// their corners are, drawn as a puff is: whole in the middle, nothing at the edge, TEXCOORD1.y of it left.
+// their corners are, drawn as a puff is: whole in the middle, nothing at the edge, TEXCOORD1.y of it left. Below 0 it is the sun's
+// shadow of a body (FighterFootShade.Sun.cs): uv.x across, 0.36 m to each side, uv.y from his feet to his head.
 // Ported from the Godot Engine (scene/resources/material.cpp, BaseMaterial3D's billboard code), MIT: Copyright (c)
 // 2014-present Godot Engine contributors (see AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. The
 // notice ships with the game (Assets/WolfArena/Licences.txt, "Godot Engine").
@@ -185,7 +186,18 @@ Shader "WolfArena/World Effect"
                 {
                     float2 p = input.uv * 2.0 - 1.0;
                     float soft = saturate(1.0 - dot(p, p));
-                    albedo.a *= soft * soft * input.left;
+                    UNITY_BRANCH
+                    if (input.left < 0.0)
+                    {
+                        // how far inside legs, trunk or head it lies (m; FighterFootShade.SUN_HALF, SUN_STANDS); 8 cm are the soft edge
+                        float x = abs(p.x) * 0.36, y = input.uv.y, wide = smoothstep(0.0, 0.5, y), legs = 0.065 + 0.04 * wide - abs(x - 0.15 + 0.10 * wide);
+                        float trunk = 0.17 + 0.085 * smoothstep(0.44, 0.66, y) - 0.15 * smoothstep(0.72, 0.86, y) - x;
+                        float inside = max(min(legs, (0.54 - y) * 1.9), min(trunk, (y - 0.42) * 1.9));
+                        inside = max(min(inside, min(y, 0.875 - y) * 1.9), 0.13 - length(float2(x, (y - 0.91) * 1.9)));
+                        albedo = float4(0.118, 0.141, 0.188, saturate(inside * 12.5 + 0.5) * -input.left);
+                    }
+                    else
+                        albedo.a *= soft * soft * input.left;
                 }
                 if (_Billboard > 3.5 && _Billboard < 5.5)
                 {
