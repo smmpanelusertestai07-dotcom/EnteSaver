@@ -16,6 +16,7 @@ REPO=@REPO@
 COMMIT=@COMMIT@
 CORES=@CORES@
 FREE_GB=@FREE_GB@
+HOURS=@HOURS@
 SEAL=@SEAL@
 SIGN=@SIGN@
 ORDERS=@ORDERS@
@@ -24,6 +25,27 @@ CERTS=@CERTS@
 JOINED=no
 END_OF_ENV
 chmod 600 "$W/house.env"
+# A machine for tests has a clock of its own: so many hours after each start it switches itself off, whatever runs on it.
+# It stands before all else: also a machine that never gets well goes off.
+H=$(sed -n 's/^HOURS=//p' "$W/house.env")
+if [ -n "$H" ]; then
+  cat >"${ROOT:-}/etc/systemd/system/house-clock.service" <<'END_OF_CLOCK'
+[Unit]
+Description=The match host: its time is over
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl poweroff -i
+END_OF_CLOCK
+  cat >"${ROOT:-}/etc/systemd/system/house-clock.timer" <<END_OF_TIMER
+[Timer]
+OnBootSec=${H}h
+AccuracySec=1min
+[Install]
+WantedBy=timers.target
+END_OF_TIMER
+  systemctl daemon-reload
+  systemctl enable --now house-clock.timer
+fi
 cat >"$W/begin.sh" <<'END_OF_BEGIN'
 #!/bin/bash
 # The first step of every start of this machine: no SSH, the kit of the commit in house.env, then its setup.sh.

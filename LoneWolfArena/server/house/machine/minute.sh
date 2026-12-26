@@ -39,6 +39,8 @@ facts() {
   echo "step $(cat "$R/run/house.state" 2>/dev/null || echo 'nothing since the start')"
   read -r up _ <"$R/proc/uptime"
   echo "boot $((now - ${up%.*}))"
+  # (a machine for tests: when its own clock switches it off)
+  [ -z "$(val HOURS)" ] || echo "ends $((now - ${up%.*} + $(val HOURS) * 3600))"
   parts
   echo "cores $(nproc) $(cut -d ' ' -f 1-3 "$R/proc/loadavg")"
   awk '{m[$1] = int($2 / 1024)} END {print "memory", m["MemTotal:"], m["MemAvailable:"], m["SwapTotal:"], m["SwapTotal:"] - m["SwapFree:"]}' "$R/proc/meminfo"
@@ -75,6 +77,7 @@ fi
 if [ -e "$W/facts/keys" ] && [ $((now - $(cat "$W/boxed"))) -ge 86400 ]; then rm -f "$W/facts/keys"; fi
 # (who asks whether all is well, asks this file: an old one is no answer. The keeper writes it new all the time)
 if [ -e "$W/box/well" ] && [ "$(age "$(stat -c %Y "$W/box/well")")" -ge 180 ]; then rm -f "$W/box/well"; fi
+if [ -e "$W/box/idle" ] && [ "$(age "$(stat -c %Y "$W/box/idle")")" -ge 60 ]; then rm -f "$W/box/idle"; fi
 # (made while this clock was ahead: until that time comes, no order would count. Once one was done, its number stands)
 if [ ! -e "$W/orders.log" ] && [ "$(cat "$W/number")" -gt "$now" ]; then echo "$now" | take "$W/number" || true; fi
 "${BASH_SOURCE[0]}" facts || echo 'house: it could not write down how it is'

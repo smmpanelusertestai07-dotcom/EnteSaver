@@ -6,15 +6,16 @@
 #                                                         host is not joined /house/mm, for the check (check.mjs)
 #   https://HOST/house/box          GET                   what this machine says, sealed for its operator alone
 #   https://HOST/house/well         GET                   200 when all is well, for a service that rings when it is not
+#   https://HOST/house/idle         GET                   200 while nobody plays here: before somebody switches it off
 #   anything else, port 80 too      404 with an empty body, the same for all
 #
-# The last two are there on port 80 as well: when the certificate is what is missing, the machine can still say so.
+# The last three are there on port 80 as well: when the certificate is what is missing, the machine can still say so.
 import ../world/Caddyfile.common
 
 (box) {
 	@box {
 		method GET
-		path /house/box /house/well
+		path /house/box /house/well /house/idle
 	}
 	handle @box {
 		header Cache-Control no-store

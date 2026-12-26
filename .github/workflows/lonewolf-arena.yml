@@ -17,23 +17,33 @@ on:
         type: choice
         options: ["", "solo", "solo,squad,br", "no"]
         default: ""
+      house:
+        description: "One word for the test machine at AWS, and nothing else runs (LoneWolfArena/server/house/job.sh says what each does). Only from main. Empty: no word"
+        type: choice
+        options: ["", "look", "up", "up-small", "up-tiny", "again", "off", "away", "again-now", "off-now", "away-now", "guard"]
+        default: ""
+  # Once an hour, for the job "house" alone: is the test machine past its clock?
+  schedule:
+    - cron: "17 * * * *"
 
 permissions:
   contents: read
 
 # A newer push to the same branch / PR supersedes the running check. A rehearsal of the match host's kit (below) runs
-# beside it, in a group of its own.
+# beside it, in a group of its own. So does each push to main, each word for the test machine and each look at its clock
+# (the job "house"): none of them ends another, for a machine that is half made costs money and nobody would know.
 concurrency:
-  group: lonewolf-arena-${{ github.ref }}-${{ inputs.rehearsal != '' && 'rehearsal' || 'ci' }}
+  group: lonewolf-arena-${{ github.ref }}-${{ inputs.rehearsal != '' && 'rehearsal' || 'ci' }}-${{ (github.event_name == 'push' || github.event_name == 'schedule' || inputs.house != '') && github.run_id || '' }}
   cancel-in-progress: true
 
 jobs:
   # The Godot game's job below takes 49 minutes and reads nothing of LoneWolfArena/Unity: it does not run for a pull
   # request whose files are all in there. (Its checks read the server's code too, so a change of the server runs it.)
   # The test world's job runs only for a change of server/world, server/house, server/match, server/src or this file.
+  # A push that changes server/house/order.txt is an order for the job "house"; is that all it changes, nothing else runs.
   # (tools/qa/test_workflow.py runs this script with a stand-in for gh.)
   changes:
-    if: github.event_name != 'workflow_dispatch' || inputs.rehearsal == ''
+    if: github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || inputs.rehearsal == '' && inputs.house == '')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -42,6 +52,7 @@ jobs:
     outputs:
       godot: ${{ steps.look.outputs.godot }}
       world: ${{ steps.look.outputs.world }}
+      order: ${{ steps.order.outputs.order }}
     steps:
       - name: What does this change touch?
         id: look
@@ -71,9 +82,31 @@ jobs:
           if [ "$count" -gt 0 ] && [ "$count" -lt "$most" ]; then
             if [ "$EVENT" = pull_request ] && ! grep -qv '^LoneWolfArena/Unity/' <<< "$files"; then godot=false; fi
             grep -Eq '^(LoneWolfArena/server/(world|house|match|src)/|\.github/workflows/lonewolf-arena\.yml$)' <<< "$files" || world=false
+            if [ "$files" = LoneWolfArena/server/house/order.txt ]; then godot=false world=false; fi
           fi
           echo "the Godot game's job runs: $godot; the test world's job runs: $world"
           { echo "godot=$godot"; echo "world=$world"; } >> "$GITHUB_OUTPUT"
+
+      - name: Is it an order for the test machine?
+        id: order
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # "only": the change is an order and nothing else, "yes": an order beside other files, "no". An order counts on
+          # main alone (the job "house"); a list that GitHub does not give is no order.
+          if [ "$EVENT" = push ]; then ask="repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" names='.files[].filename'
+          else ask="repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" names='.[].filename'; fi
+          files="$(gh api "$ask" --jq "$names")" || files=""
+          order=no
+          if [ "$files" = LoneWolfArena/server/house/order.txt ]; then order=only
+          elif grep -qx 'LoneWolfArena/server/house/order\.txt' <<< "$files"; then order=yes; fi
+          echo "an order: $order"
+          echo "order=$order" >> "$GITHUB_OUTPUT"
 
   android:
     needs: changes
@@ -223,7 +256,8 @@ jobs:
   # a lane's machine. Some read the game's own files too (numbers in its scripts, the Unity goldens'
   # motion vectors), so they run on every change of the game, beside the emulator's job.
   server:
-    if: github.event_name != 'workflow_dispatch' || inputs.rehearsal == ''
+    needs: changes
+    if: needs.changes.outputs.order != 'only'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -293,7 +327,8 @@ jobs:
   # rounds some of them to the next float (GVecTests' angle, angle_to and signed_angle_to rows).
   # When the lanes move to a newer Ubuntu, remake the goldens there (make_core.gd) and move this too.
   unity_free:
-    if: github.event_name != 'workflow_dispatch' || inputs.rehearsal == ''
+    needs: changes
+    if: needs.changes.outputs.order != 'only'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -361,3 +396,43 @@ jobs:
         env:
           LOAD: ${{ inputs.rehearsal }}
         run: house/rehearsal.sh "$GITHUB_SHA" "$LOAD"
+
+  # THE TEST MACHINE AT AWS (LoneWolfArena/server/house/HOUSE.txt, AWS): one word by hand, by a commit on main that changes
+  # server/house/order.txt, or once an hour by itself "guard", which switches off a machine that is past its clock.
+  # There is no key: id-token lets this job alone ask GitHub for a slip that says which repository and branch it runs for,
+  # and AWS gives a login of one hour for it, to main and to nobody else (login.sh). The two secrets are no keys either:
+  # the account's number, and the address of another world, if there is one. The log is public, and job.sh hides both.
+  # One at a time, in the order in which they came, and none is thrown away. That holds for what this repository
+  # runs itself; pull requests from forks run only after somebody's approval, which is a setting and not in this file
+  # (HOUSE.txt, BEFORE THE LINE IS GIVEN). After an order that was cut off all the same: the word look.
+  house:
+    needs: changes
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule'
+      || (github.event_name == 'workflow_dispatch' && inputs.house != '')
+      || (github.event_name == 'push' && (needs.changes.outputs.order == 'only' || needs.changes.outputs.order == 'yes')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: lonewolf-arena-house
+      cancel-in-progress: false
+      queue: max
+    defaults:
+      run:
+        shell: bash
+        working-directory: LoneWolfArena/server
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: The word
+        env:
+          WORD: ${{ github.event_name == 'schedule' && 'guard' || inputs.house }}
+          HOUSE_ACCOUNT: ${{ secrets.HOUSE_ACCOUNT }}
+          HOUSE_API: ${{ secrets.HOUSE_API }}
+        run: house/job.sh "$WORD"

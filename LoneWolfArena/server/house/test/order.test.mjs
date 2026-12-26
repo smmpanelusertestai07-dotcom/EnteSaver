@@ -299,11 +299,14 @@ test('once a minute: what has to go goes, and an order is heard, also when the m
   const m = up();
   m.write('box/well', 'well\n');
   utimesSync(m.path('box/well'), now() - 200, now() - 200);
+  m.write('box/idle', 'idle\n');
+  utimesSync(m.path('box/idle'), now() - 90, now() - 90);
   m.write('boxed', `${now() - 86401}\n`);
   m.room(0);
   m.run('minute');
   m.room(null);
   assert.ok(!m.has('box/well'), 'whoever looks from outside hears of a full disk, too');
+  assert.ok(!m.has('box/idle'), 'an old word that nobody plays is no word');
   assert.ok(!m.has('facts/keys'));
   // one of the things that it says of itself cannot be had
   rmSync(m.path('/proc/uptime'));

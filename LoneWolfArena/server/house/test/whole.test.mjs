@@ -32,7 +32,7 @@ async function port() {
 async function front(to, { ask, box }) {
   const s = createServer((req, res) => {
     const none = () => req.resume().on('end', () => res.writeHead(404, { 'content-length': 0 }).end());
-    if (req.method === 'GET' && (req.url === '/house/box' || req.url === '/house/well') && existsSync(join(box, req.url.slice(7)))) return res.end(readFileSync(join(box, req.url.slice(7))));
+    if (req.method === 'GET' && ['/house/box', '/house/well', '/house/idle'].includes(req.url) && existsSync(join(box, req.url.slice(7)))) return res.end(readFileSync(join(box, req.url.slice(7))));
     if (req.method !== 'POST' || req.url !== ask.is) return none();
     if (ask.full > 0) {
       ask.full -= 1;

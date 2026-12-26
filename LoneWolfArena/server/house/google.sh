@@ -245,7 +245,7 @@ else
   own=${own%.git}
   file=LoneWolfArena/server/house/orders/$NAME.txt
   # (start.mjs fills in the same form, and house.mjs text shows it. What leaves a machine at this level costs from the first GB on: 0)
-  sed -e "s|@NAME@|$NAME|g; s|@HOST@|$HOST|; s|@API@|$API|; s|@REPO@|$REPO|; s|@COMMIT@|$COMMIT|; s|@CORES@||; s|@FREE_GB@|0|; s|@CERTS@||" \
+  sed -e "s|@NAME@|$NAME|g; s|@HOST@|$HOST|; s|@API@|$API|; s|@REPO@|$REPO|; s|@COMMIT@|$COMMIT|; s|@CORES@||; s|@FREE_GB@|0|; s|@HOURS@||; s|@CERTS@||" \
     -e "s|@SEAL@|$SEAL|; s|@SIGN@|$SIGN|; s|@ORDERS@|https://raw.githubusercontent.com/$own/main/$file|; s|@RESERVE@|https://api.github.com/repos/$own/contents/$file?ref=main|" "$HERE/start.sh" >"$T/text"
   ! grep -qE '@[A-Z_]+@' "$T/text" || stop 'the start text is not whole' ''
   made='' tried='' fault=''

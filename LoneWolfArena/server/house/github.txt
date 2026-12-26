@@ -1,0 +1,5 @@
+# WHICH REPOSITORY MAY USE THE AGENT'S LOGIN AT AWS (login.sh). Both numbers are public: api.github.com/repos/<owner>/<name>
+# shows them as owner.id and id. A name can change hands, a number cannot. made: on that day GitHub made the repository.
+repository 1343400339
+owner 320075543
+made 2026-08-23
