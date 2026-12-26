@@ -602,8 +602,9 @@ namespace WolfArena.UI.Hud
                         act = player.Stance == HudPlayer.PRONE;
                         break;
                     case "sprint":
-                        // (he runs on by himself, or will when the thumb lets go here; a stick pushed past its ring says so itself)
-                        act = autoSprint || keepRun;
+                        // (he runs on by himself, or will when the thumb lets go here; a stick pushed past its ring says so itself. A crouched
+                        // or lying man does not run: lit when he stands)
+                        act = (autoSprint || keepRun) && player.Stance == HudPlayer.STAND;
                         break;
                     case "medkit":
                         count = player.Medkits;
@@ -683,9 +684,10 @@ namespace WolfArena.UI.Hud
             }
             if (id == "fire_r")
             {
-                // FIRE: held, it grows (HudDraw.FIRE_BAND) instead of lighting up; the colours stay.
+                // FIRE: held, it grows (HudDraw.FIRE_BAND) instead of lighting up; the colours stay. Before the round its sign is as pale as
+                // that of any button with nothing to do.
                 double k = !editorMode ? FireGrowth() : 1.0;
-                Disc(ci, V(c), r * k, glyph, o, false, true, gscale, V(goff), HudDraw.FIRE_BG);
+                Disc(ci, V(c), r * k, glyph, o, false, en, gscale, V(goff), HudDraw.FIRE_BG);
                 HudDraw.FireFrame(ci, V(c), r, o, k);
                 return;
             }
@@ -713,8 +715,9 @@ namespace WolfArena.UI.Hud
             if (id == "swap" || (id == "reload" && !act))
             {
                 // SWITCH: two arrows chasing each other (it trades the hand's slot); RELOAD: one round the magazine
-                // (while it reloads, the progress ring takes its place)
-                Color mark = A(HudDraw.Under(Color.white, press), (en ? 0.85 : OFF_GLYPH) * o);
+                // (while it reloads, the progress ring takes its place). They are the button's ground: under the thumb the sign alone
+                // turns yellow.
+                Color mark = A(Color.white, (en ? 0.85 : OFF_GLYPH) * o);
                 if (id == "swap")
                     DrawCycleArrows(ci, c, r, mark, 2, 80.0);
                 else
