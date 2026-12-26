@@ -6,7 +6,7 @@ Shader "WolfArena/Bay World"
 {
     Properties
     {
-        _Detail ("Grain (seventeen pictures)", 2DArray) = "white" {}
+        _Detail ("Grain (eighteen pictures)", 2DArray) = "white" {}
         _Ground ("The map from above", 2D) = "white" {}
         _Clouds ("Clouds (grey)", 2D) = "grey" {}
     }

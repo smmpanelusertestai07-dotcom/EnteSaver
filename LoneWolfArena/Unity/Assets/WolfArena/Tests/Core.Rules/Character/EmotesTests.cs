@@ -1,8 +1,9 @@
-// The eight emotes, without Unity: the file of their keys is whole and is what the table says; on the characters' skeleton the
+// The twelve emotes, without Unity: the file of their keys is whole and is what the table says; on the characters' skeleton the
 // feet that stand on the floor stay where they stand, none goes under it, and the hands stay out of the trunk and the head; a
 // dance ends where it begins; and how one comes into a body and goes out of it (EmotePlay).
 using System;
 using System.IO;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using NUnit.Framework;
 using WolfArena.Core.Rules.Character;
@@ -77,7 +78,7 @@ namespace WolfArena.Core.Rules.Tests
         }
 
         [Test]
-        public void TheFileHoldsTheEightAsTheTableHasThem()
+        public void TheFileHoldsAllOfThemAsTheTableHasThem()
         {
             Assert.That(Moves, Is.Not.Null, "emotes.bytes reads");
             Assert.That(Moves.Bones.Length, Is.EqualTo(53), "the characters' skeleton");
@@ -91,7 +92,7 @@ namespace WolfArena.Core.Rules.Tests
                 Assert.That(Emotes.Name(e), Is.EqualTo(Emotes.Name(e).ToUpperInvariant()));
                 Assert.That(Emotes.Name(e).Length, Is.InRange(3, 10), "it fits its field on the wheel");
             }
-            Assert.That(new FileInfo(FileOfKeys()).Length, Is.LessThan(300000), "all eight weigh less than one gun's sounds");
+            Assert.That(new FileInfo(FileOfKeys()).Length, Is.LessThan(Emotes.Count * 37500), "one weighs less than a shot's sound");
         }
 
         [TestCase("")]
@@ -99,6 +100,11 @@ namespace WolfArena.Core.Rules.Tests
         [TestCase("Wave")]
         [TestCase("moonwalk")]
         public void AnUnknownIdIsNoEmote(string id) => Assert.That(Emotes.Of(id), Is.EqualTo(Emotes.None));
+
+        [Test]
+        public void TheOnesThatWereThereKeepTheirNumbers() =>          // (they are in saves and on the wire)
+            Assert.That(Enumerable.Range(0, Emotes.Count).Select(Emotes.Id), Is.EqualTo(new[]
+                { "wave", "come", "clap", "laugh", "salute", "dhol", "rain", "champion", "sixer", "kick", "thok", "swag" }));
 
         [Test]
         public void AFileThatIsCutOrNotOneIsNull()

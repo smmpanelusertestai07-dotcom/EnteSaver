@@ -1,7 +1,7 @@
 // search lane (24 Dec): Assets/WolfArena/Scripts/UI/Screens/Search/WarmUpOffer.cs, assembly WolfArena.UI.
 // WARM UP WITH A BOT on the search plate (new in Unity: Tools/ported_from/unity_only.txt): a second, dark plate that hangs
-// from the lobby's SearchTab while LobbyOnline offers the warm-up (OffersWarmUp): one big button and under it, small, what
-// goes on meanwhile. It is the tab's child, under its foot: so it drops and goes with it; but beside the wolf on his podium, whose
+// from the lobby's SearchTab while LobbyOnline offers the warm-up (OffersWarmUp): one big button (cream: the search's plate is the
+// one bright teal one on the screen) and under it, small, what goes on meanwhile. It is the tab's child, under its foot: so it drops and goes with it; but beside the wolf on his podium, whose
 // face stays in sight. Nothing starts by itself.
 using System;
 using UnityEngine;
@@ -42,7 +42,7 @@ namespace WolfArena.UI
             var col = new UiBox(true) { name = "WarmUpColumn", pickingMode = PickingMode.Ignore };
             col.Separation = 4;
             AddChild(col);
-            Button = UiKit.HeroButton(BUTTON_TEXT, 26, new Vector2(SearchTab.TAB_W - 20f, 64f));
+            Button = UiKit.HeroButton(BUTTON_TEXT, 26, new Vector2(SearchTab.TAB_W - 20f, 64f), "light");
             Button.name = "WarmUpWithABot";
             Button.Pressed += () => tap?.Invoke();
             col.AddChild(Button);

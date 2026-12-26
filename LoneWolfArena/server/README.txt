@@ -16,7 +16,7 @@ FILES
   wrangler.toml              Worker "wa-api": D1 binding DB (database "wolf-arena"), [vars] TEST_MODE
                              and MAX_ACCOUNTS, the two crons: the sweep every 5 minutes, and the notes
                              cron at minutes 3, 8, .. 58 (THE INBOX below; src/notify.js NOTES_CRON)
-  migrations/0001..0026      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
+  migrations/0001..0028      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
                              0014_reports.sql the tables of REPORT A PLAYER (REPORTS below),
                              0015_gift_rules.sql the gift rules' column, table and indexes
                              (MONEY SAFETY below), 0016_money_v3.sql the columns of MONEY V3
@@ -36,7 +36,10 @@ FILES
                              many searched for a quick match and what came of it (src/match.js
                              SEARCHES COUNTED), 0025_phones.sql which accounts a phone has had
                              (src/restore.js), 0026_cups.sql the cups, their players, matches and
-                             book (src/cups.js, ../design/CUPS.txt).
+                             book (src/cups.js, ../design/CUPS.txt; src/calendar.js makes the
+                             free ones of each evening), 0027_cup_prizes.sql three later
+                             columns of the cups (a winner's award, the word in the INBOX, the yes to
+                             the prizes), 0028_cup_teams.sql those of a cup of 4 against 4.
                              Each number once, from 0001 with no gap: a
                              lane's new file gets the next free number when it is merged
                              (test/migration_numbers.test.mjs)
@@ -519,10 +522,19 @@ MONEY V3 STEP 2 (wa-api, wa-admin; migration 0016_money_v3.sql; deployed only on
                               friends. Godot 1.14.1 obeys it (cfg.features.direct_strangers); the
                               Unity game plays every online match on the match server, so nothing
                               changes there. It closes no call of the server.
+    bay_open                  MONSOON BAY ONLINE (off; in /v1/status): the game's MONSOON BAY looks for real
+                              players (mode 4, on the Node host only) and offers the match against
+                              bots after 20 s; off, it is the match against bots at once. Turn it on
+                              once the Node host has the map open: MATCH_MAPS with 3 (MATCH SERVER).
     cups                      CUPS IN THE GAME (off): the page CUPS and its calls (../design/CUPS.txt).
-                              Needs migration 0026: the panel turns it on only once it is there.
+                              Needs migrations 0026 to 0028: the panel turns it on only once they are there.
     cups_paid                 CUPS WITH AN ENTRY (off): also cups with an entry; paid rooms must be on.
     cup_house                 THE GAME'S PART OF A CUP (0 to 30 %; default 10): what a new cup keeps.
+    calendar                  A FREE CUP EVERY EVENING (off; not shown in /v1/status): the cron makes them
+                              by itself, three days ahead (src/calendar.js). India time: Mon Wed Fri 22:00
+                              a knock-out of 8, Sat 22:00 of 16, Tue Thu 22:00 a league of one hour, Sun
+                              21:00 one of an hour and a half; at least 4 players. Needs cups on.
+    calendar_skip             EVENINGS WITHOUT A CUP ("" by default; not shown): dates, "2026-12-31, ..".
     paid_min_version          PAID ROOMS NEED VERSION ("" by default: every version): a version name
                               such as 1.14.1. A paid room's create, join, invite and start refuse a
                               game whose last hello gave an older version: 403 "update" {what:
@@ -1246,9 +1258,10 @@ MATCH SERVER (wa-match, match/; the rules: design/MATCH_SERVER.txt)
   accounts of any age count towards ANY_ACCOUNTS.
   NO SECRET IN A WRANGLER.TOML (E3): test/wrangler_secrets.test.mjs reads every Worker's wrangler.toml
   and fails when a [vars] table holds anything but the plain switches and addresses (TEST_MODE,
-  MAX_ACCOUNTS, WITHDRAW_AUTO_RETURN, CREDIT_ON_RETURN, MATCH_CF_URL, MATCH_NODE_URL, DUEL_GUN), when
-  any secret's name has a value there, or when a value looks like a key or a token. Its list of secrets
-  is checked against the names the Workers' code reads. Checked 18 Dec: no wrangler.toml holds one.
+  MAX_ACCOUNTS, WITHDRAW_AUTO_RETURN, CREDIT_ON_RETURN, MATCH_CF_URL, MATCH_NODE_URL, DUEL_GUN,
+  MATCH_MAPS), when any secret's name has a value there, or when a value looks like a key or a token. Its
+  list of secrets is checked against the names the Workers' code reads. Checked 18 Dec: no wrangler.toml
+  holds one.
 
   DEPLOY
     wa-match has its own list, for the owner's yes: DEPLOY_MATCH_CF.txt (the plan and its limits, the
@@ -1260,6 +1273,10 @@ MATCH SERVER (wa-match, match/; the rules: design/MATCH_SERVER.txt)
     WHO SAYS THE GUN of a quick 1 v 1: DUEL_GUN, pick (one of its two players; also without it) or deal
     (the server), no secret: in the [vars] of match/wrangler.toml and in the Node host's environment,
     the same word on both.
+    WHICH HALLS A CUSTOM ROOM MAY PLAY: MATCH_MAPS, the numbers of the maps, no secret, at the same two
+    places; without it the first hall alone. With 3 in the Node host's list ("1,3") it plays MONSOON BAY
+    against real players: BAY_START ("12,6") says with how many people a match begins at once, and with
+    how many after a minute. Then MONSOON BAY ONLINE (bay_open) on, in the panel.
 
 LIMITS TO KEEP IN MIND (free plan)
   - The plan's Worker requests of a day are for the whole game (Cloudflare's dashboard shows how many

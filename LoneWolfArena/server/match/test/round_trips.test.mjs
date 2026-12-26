@@ -41,15 +41,15 @@ function capHost(host, cap, random = true) {
   return host;
 }
 
-/** A 2 v 2 paid room (slots 0 and 2 on team 0, 1 and 3 on team 1) whose host gives the cap `cap`. */
-function teamRoom({ cap = 150 } = {}) {
+/** A 2 v 2 paid room (slots 0 and 2 on team 0, 1 and 3 on team 1) whose host gives the cap `cap`. rules: as wa-api gives them. */
+function teamRoom({ cap = 150, rules = null } = {}) {
   const tickets = {}, players = [];
   for (let s = 0; s < 4; s++) {
     players.push({ slot: s, team: s % 2, account: `acct-${s}` });
     tickets[`t${s}`] = claims(s, { room: PAID, mode: MODE.DUO });
   }
   const host = capHost(new FakeHost({ tickets }), cap);
-  const room = new MatchRoom(host, { id: PAID, mode: MODE.DUO, map: 1, teams: 2, maxPlayers: 4, players });
+  const room = new MatchRoom(host, { id: PAID, mode: MODE.DUO, map: 1, teams: 2, maxPlayers: 4, players, rules });
   room.start();
   return { host, room };
 }
@@ -323,6 +323,22 @@ test('a team paid room with the cap on starts as soon as the seat it refused com
   live(host, ins, 100);
   assert.equal(room.match.phase, PHASE.PREP, 'every seat in: the 20 s start goes on at once');
   assert.ok(room.slots.every((p) => p.joined && p.conn));
+});
+
+test('a cup\'s match of teams (rules.short) starts by the 20 s rule without a seat that has not come, also with the cap on', () => {
+  const { host, room } = teamRoom({ rules: { short: true } });
+  refused(host, room, 't0');
+  const ins = ['t1', 't2', 't3'].map((t) => admitted(host, room, t));
+  live(host, ins, LIMITS.FILL_MS + 500);
+  assert.equal(room.match.phase, PHASE.PREP);
+  assert.deepEqual(room.slots.map((p) => p.joined), [false, true, true, true]);
+  const usual = teamRoom().room.match;
+  assert.deepEqual([room.match.goal, room.match.rules], [usual.goal, usual.rules], 'it is a team match as every other one, not a room with rules of its own');
+  // (a side with nobody there is no side: the lobby waits for it to its end)
+  const alone = teamRoom({ rules: { short: true } });
+  const two = ['t1', 't3'].map((t) => admitted(alone.host, alone.room, t));
+  live(alone.host, two, LIMITS.FILL_MS + 500);
+  assert.equal(alone.room.match.phase, PHASE.LOBBY);
 });
 
 test('with the cap off a team paid room starts by the 20 s rule without a seat that has not come, as before', () => {

@@ -341,9 +341,9 @@ namespace WolfArena.UI
             if (rooms.Count == 0)
                 list.Add(EmptyState(online, offline, all.Count > 0, look));
             if (more > 0)
-                list.Add(UnderRows(RoomTexts.MoreText(more), 16, UiKit.TEXT_DIM, "RoomsMore"));
+                list.Add(UnderRows(RoomTexts.MoreText(more), 17, UiKit.TEXT_DIM, "RoomsMore"));
             if (hidden > 0)
-                list.Add(UnderRows(RoomTexts.ClockText(hidden), 15, UiKit.ACCENT, "RoomsClock"));
+                list.Add(UnderRows(RoomTexts.ClockText(hidden), 17, UiKit.ACCENT, "RoomsClock"));
             list.Sort();
             UiKit.DragScroll(listScroll, list);          // a finger drag on a row scrolls the list
         }

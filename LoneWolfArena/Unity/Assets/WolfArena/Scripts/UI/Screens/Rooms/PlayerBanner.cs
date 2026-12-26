@@ -149,8 +149,7 @@ namespace WolfArena.UI
                 }
                 if (level > 0)
                 {
-                    HudDraw.Text(ci, level.ToString(System.Globalization.CultureInfo.InvariantCulture), new Vector2(sz.x - 34f, sz.y * 0.5f + 6f), 15, UiKit.TEXT, 1, 0, "number");
-                    HudDraw.Text(ci, "LV", new Vector2(sz.x - 34f, sz.y * 0.5f - 10f), 11, new Color(1f, 1f, 1f, 0.7f), 1, 0, "bold");
+                    HudDraw.Text(ci, "LV " + level.ToString(System.Globalization.CultureInfo.InvariantCulture), new Vector2(sz.x - 34f, sz.y * 0.5f), 17, UiKit.TEXT, 1, 0, "bold");
                 }
                 return;
             }
@@ -158,10 +157,10 @@ namespace WolfArena.UI
             {
                 // the level in a small badge on the picture's foot
                 string t = level.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                float tw = (float)HudDraw.TextWidth(ci, t, 13, "number") + 10f;
-                var badge = new Rect(r.x + (r.width - tw) * 0.5f, r.yMax - 15f, tw, 15f);
+                float tw = (float)HudDraw.TextWidth(ci, t, 17, "number") + 10f;
+                var badge = new Rect(r.x + (r.width - tw) * 0.5f, r.yMax - 19f, tw, 19f);
                 ci.DrawRect(badge, new Color(0f, 0f, 0f, 0.8f));
-                HudDraw.Text(ci, t, badge.center + new Vector2(0f, 1f), 13, UiKit.ACCENT, 1, 0, "number");
+                HudDraw.Text(ci, t, badge.center + new Vector2(0f, 1f), 17, UiKit.ACCENT, 1, 0, "number");
             }
             double p = lk.Progress;
             if (p >= 0.0)

@@ -56,6 +56,7 @@ namespace WolfArena.Tour.Tests
                 ResultsScreen rs = results;
                 Scene shown = stage;
                 yield return Wait(ResultsTourRules.INTRO_S);
+                rs?.ShowTheEnd();                 // (a slow machine's pictures: the page's own clock counts no more than 0.1 s for each)
                 Check(rs != null && rs.Page == 1 && Visible(rs.Find("Page1")) && !Visible(rs.Find("Page2")),
                     ResultsTourRules.OnPage1(kind));
                 Check(HasCharacter(rs) && rs.Find("HeroPlate") != null, ResultsTourRules.HeroAndPlate(kind));

@@ -18,6 +18,37 @@ namespace WolfArena.Core.Rules.Tests
         }
 
         [Test]
+        public void AWinsHeroHasThePageAloneFirstAndIsAtHisPlaceWhenTheWordsCome()
+        {
+            Assert.That(ResultsTimes.Grown(0.0), Is.EqualTo(ResultsTimes.GROWN).Within(1e-6f));
+            float last = ResultsTimes.GROWN, way = 1f;
+            for (double t = 0.1; t < ResultsTimes.MOVE_S; t += 0.1)
+            {
+                float now = ResultsTimes.Grown(t);
+                Assert.That(now, Is.InRange(1f, last - 1e-6f), "always nearer to his own size: " + t);
+                Assert.That(last - now, Is.LessThan(way), "slower and slower");
+                way = last - now;
+                last = now;
+            }
+            Assert.That((ResultsTimes.Grown(ResultsTimes.MOVE_S), ResultsTimes.Grown(9.0)), Is.EqualTo((1f, 1f)));
+            Assert.That(ResultsTimes.Grown(ResultsTimes.WIN_LEAD + ResultsTimes.TITLE_AT), Is.EqualTo(1f), "he stands when the word comes");
+            Assert.That(ResultsTimes.MOVE_S, Is.LessThan(ResultsTimes.WIN_LEAD + ResultsTimes.MEDAL_AT), "and has his pose before the medal is there");
+            Assert.That(ResultsTimes.WIN_LEAD + ResultsTimes.END, Is.LessThan(2.4), "all of it");
+        }
+
+        [Test]
+        public void ATileSwellsOnceAndEndsAtItsOwnSize()
+        {
+            Assert.That((ResultsTimes.Popped(-1.0), ResultsTimes.Popped(0.0)), Is.EqualTo((1f, 1f)));
+            Assert.That(ResultsTimes.Popped(ResultsTimes.POP_UP), Is.EqualTo(ResultsTimes.POP).Within(1e-4f));
+            for (double t = 0.0; t < 1.0; t += 0.01)
+                Assert.That(ResultsTimes.Popped(t), Is.InRange(0.96f, ResultsTimes.POP + 1e-4f), "at " + t);
+            Assert.That((ResultsTimes.Popped(ResultsTimes.POP_UP + ResultsTimes.POP_DOWN), ResultsTimes.Popped(60.0)), Is.EqualTo((1f, 1f)));
+            Assert.That(ResultsTimes.MEDAL_AT + ResultsTimes.POP_NEXT + ResultsTimes.POP_UP + ResultsTimes.POP_DOWN, Is.LessThan(ResultsTimes.END), "both before all stands");
+            Assert.That((ResultsTimes.Back(0f), ResultsTimes.Back(1f)), Is.EqualTo((0f, 1f)).Within(1e-5f));
+        }
+
+        [Test]
         public void AMoveIsQuickAtFirstAndSoftAtItsEnd()
         {
             Assert.That(ResultsTimes.Out(0.0, 0.1, 0.2), Is.EqualTo(0f));

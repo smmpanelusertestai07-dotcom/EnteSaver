@@ -460,7 +460,7 @@ namespace WolfArena.UI
             if (CanLeave)
                 DrawLeave(ci, LeaveRect());
             else if (isAway)
-                HudDraw.Text(ci, RoomTexts.AWAY, new Vector2(w - 10f, size.y * 0.5f), 14, UiKit.ACCENT, 2, 0, "heavy");
+                HudDraw.Text(ci, RoomTexts.AWAY, new Vector2(w - 10f, size.y * 0.5f), 17, UiKit.ACCENT, 2, 0, "heavy");
             else if (MemberId.Length != 0)
             {
                 var c = new Vector2(w - LineupRules.MIC_W * 0.5f - 2f, size.y * 0.5f);

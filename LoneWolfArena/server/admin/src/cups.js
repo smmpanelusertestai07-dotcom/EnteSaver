@@ -7,14 +7,13 @@
 import { HttpError, ok } from './http.js';
 import { GATED, ID_RE, NEW_OP, PAGE, TID_RE, bad, change, cursorOf, newTok, opOf, page, stmt, textOf } from './db.js';
 import { Where } from './books.js';
-import { cupTables } from './runtime.js';
-import { callOff, cupOf, holdPrize, loadCup, payPrizes, phaseOf, pushCup, tableOf, takeOut, viewOf } from '../../src/cups.js';
+import { CUP_TABLE_MSG, cupTables } from './runtime.js';
+import { callOff, cupOf, holdPrize, howMany, loadCup, payNow, payPrizes, payable, phaseOf, pushCup, tableOf, takeOut, unitsOf, viewOf } from '../../src/cups.js';
 import { settings } from '../../src/settings.js';
 import { sha256Hex, utf8 } from '../../src/util.js';
 
 const STATES = ['open', 'set', 'run', 'done', 'paid', 'off'];
 const VIEWS = { live: "c.state NOT IN ('paid', 'off')", over: "c.state IN ('paid', 'off')" };
-const NO_TABLE = 'Apply migration 0026 (the CUPS tables) first.';
 
 const cidOf = (v) => {
   if (typeof v !== 'string' || !TID_RE.test(v)) throw bad('cid', 'No such cup.');
@@ -29,13 +28,13 @@ const pidOf = (v) => {
   return v;
 };
 async function tables(db) {
-  if (!(await cupTables(db))) throw new HttpError(409, 'cups_table', { msg: NO_TABLE });
+  if (!(await cupTables(db))) throw new HttpError(409, 'cups_table', { msg: `${CUP_TABLE_MSG}.` });
 }
 
 // GET cups?view=live|over&after= -> {list, next, counts, on, paid_on, house, tables}: live: the next to begin first; over:
 // the newest first. Of each cup the coins that came in, went back, were paid as prizes and stayed with the game, out of its
 // book, and what it holds now. counts.asks: cups whose prizes wait for a person's yes. on, paid_on: the owner's switches;
-// house: the % a new cup starts with; tables: false before 0026.
+// house: the % a new cup starts with; tables: false before 0026 to 0028.
 export async function cups(cx) {
   const s = cx.url.searchParams;
   const view = s.get('view') || 'live';
@@ -51,9 +50,8 @@ export async function cups(cx) {
   if (after) w.add(`(c.start ${more} $1 OR (c.start = $1 AND c.cid ${more} $2))`, after.n, after.key);
   const [l, c] = await db.batch([
     db
-      .prepare(`SELECT c.cid, c.name, c.kind, c.start, c.ends, c.entry, c.house, c.least, c.most, c.award, c.state, c.why, c.ended, c.players,
-          (SELECT COUNT(*) FROM cup_players p WHERE p.cid = c.cid AND p.st = 'in') AS n,
-          (SELECT COUNT(*) FROM cup_players p WHERE p.cid = c.cid AND p.st = 'wait') AS waiting,
+      .prepare(`SELECT c.cid, c.name, c.kind, c.start, c.ends, c.entry, c.house, c.team, c.least, c.most, c.award, c.state, c.why, c.ended, c.players,
+          ${howMany('in')} AS n, ${howMany('wait')} AS waiting,
           (SELECT COALESCE(SUM(p.amt * p.held), 0) FROM cup_players p WHERE p.cid = c.cid) AS held,
           ${['in', 'back', 'prize', 'house'].map((k) => `(SELECT COALESCE(SUM(b.amount), 0) FROM cup_book b WHERE b.cid = c.cid AND b.kind = '${k}') AS m_${k}`).join(', ')},
           (SELECT COUNT(*) FROM cup_players p WHERE p.cid = c.cid AND p.st = 'in' AND p.hold = 1) AS holds
@@ -66,7 +64,9 @@ export async function cups(cx) {
   return ok({ list: p.list.map((x) => ({ ...x, phase: phaseOf(x, cx.now) })), next: p.next, counts: { live: n.live ?? 0, over: n.over ?? 0, asks: n.asks ?? 0 }, tables: true, ...top });
 }
 
-// GET cup?cid= -> {cup, players, games, table | tree, pay, book}. book: in = back + house + prize + held, always.
+// GET cup?cid= -> {cup, players, games, table | tree, pay, book}. book: in = back + house + prize + held, always. A cup of teams (team
+// 4): n, waiting, least, most and players count teams; in the table, the tree and the matches a team goes by its first player, and
+// each player's row says whose team is his.
 export async function cup(cx) {
   const cid = cidOf(cx.url.searchParams.get('cid'));
   const db = cx.env.DB;
@@ -83,27 +83,28 @@ async function pageOf(db, s, now) {
   for (const r of results) book[r.kind] = r.n;
   book.held = players.reduce((n, p) => n + p.amt * p.held, 0);
   book.off = book.in - book.back - book.house - book.prize - book.held;
-  const name = new Map(players.map((p) => [p.pid, p.name]));
+  const units = unitsOf(c, players);
+  const first = new Map(units.map((u) => [u.pid, u.members[0]]));
   const seen = viewOf(s, null, now);
   const { op, ...open } = c;
   return {
     cup: { ...open, n: seen.cup.n, waiting: seen.cup.waiting, phase: seen.cup.phase, check: seen.cup.check, close: seen.cup.close },
     pay: seen.pay ?? null,
     tree: seen.tree ?? null,
-    table: c.kind === 'league' && c.began ? tableOf(players, games) : null,
+    table: c.kind === 'league' && c.began ? tableOf(units, games).map((r) => ({ ...r, pid: first.get(r.pid).pid })) : null,
     players: players.map((p) => ({
       pid: p.pid, name: p.name, st: p.st, why: p.why, joined: p.joined, checked: p.checked, amt: p.amt, win_amt: p.win_amt, held: p.held, hold: p.hold, place: p.place,
-      prize: p.prize, banned: p.banned === 1,
+      prize: p.prize, banned: p.banned === 1, ...(c.team > 1 ? { team: first.get(p.side)?.name ?? '' } : {}),
     })),
     games: games.map((g) => ({
-      gid: g.gid, round: g.round, spot: g.spot, again: g.again, a: g.a, b: g.b, a_name: name.get(g.a) ?? '', b_name: name.get(g.b) ?? '', state: g.state, at: g.at, room: g.room,
+      gid: g.gid, round: g.round, spot: g.spot, again: g.again, a: first.get(g.a)?.pid ?? '', b: first.get(g.b)?.pid ?? '', a_name: first.get(g.a)?.name ?? '', b_name: first.get(g.b)?.name ?? '', state: g.state, at: g.at, room: g.room,
       win: g.win, ra: g.ra, rb: g.rb, why: g.why, ended: g.ended,
     })),
     book,
   };
 }
 
-// POST cups/make {name, kind, start, ends, entry, house, least, most, award?, op} -> {again, cid}. (The cup's id comes from op, so
+// POST cups/make {name, kind, start, ends, entry, house, team?, least, most, award?, op} -> {again, cid}. (The cup's id comes from op, so
 // the same press sent again finds the cup it made.)
 export async function makeCup(cx) {
   const b = cx.body;
@@ -114,20 +115,29 @@ export async function makeCup(cx) {
   const op = opOf(b);
   const cid = (await sha256Hex(utf8(`cup:${op}`))).slice(0, 16);
   const tok = newTok();
-  // ?5 cid, ?6 name, ?7 kind, ?8 start, ?9 ends, ?10 entry, ?11 house, ?12 least, ?13 most, ?14 award
-  const P = [op, tok, cx.now, cx.session.user, cid, c.name, c.kind, c.start, c.ends, c.entry, c.house, c.least, c.most, c.award];
+  // ?5 cid, ?6 name, ?7 kind, ?8 start, ?9 ends, ?10 entry, ?11 house, ?12 least, ?13 most, ?14 award, ?15 team
+  const P = [op, tok, cx.now, cx.session.user, cid, c.name, c.kind, c.start, c.ends, c.entry, c.house, c.least, c.most, c.award, c.team];
   const res = await change(
     db,
     [
       stmt(db, `INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok)
-        SELECT ?3, ?4, 'cup_make', ?5, json_object('cup', ?6, 'kind', ?7, 'start', ?8, 'entry', ?10, 'house', ?11, 'least', ?12, 'most', ?13), '', ?1, ?2
+        SELECT ?3, ?4, 'cup_make', ?5, json_object('cup', ?6, 'kind', ?7, 'start', ?8, 'entry', ?10, 'house', ?11, 'team', ?15, 'least', ?12, 'most', ?13), '', ?1, ?2
         WHERE NOT EXISTS (SELECT 1 FROM cups WHERE cid = ?5) AND ${NEW_OP}`, P),
-      stmt(db, `INSERT INTO cups (cid, name, kind, start, ends, entry, house, least, most, award, made) SELECT ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?3 WHERE ${GATED}`, P),
+      stmt(db, `INSERT INTO cups (cid, name, kind, start, ends, entry, house, team, least, most, award, made) SELECT ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?15, ?12, ?13, ?14, ?3 WHERE ${GATED}`, P),
     ],
     op, tok, 'cup_make', cid,
   );
   if (res.state === 'no') throw new HttpError(409, 'op', { msg: 'Reload the page and try again.' });
   return ok({ again: res.state === 'again', cid });
+}
+
+// Every step of the cup that is due, before or after a change.
+async function steps(cx, cid, when) {
+  try {
+    await pushCup(cx.env, cid, cx.now);
+  } catch (e) {
+    console.error(`wa-admin cups: the steps ${when} a change failed:`, e && e.message ? e.message : String(e));
+  }
 }
 
 // One of the owner's changes of a cup: its audit row, where the cup is as the page showed it and `and` (SQL of c, ?5 cid,
@@ -153,12 +163,7 @@ async function changeCup(cx, { cid, state, action, target, reason, detail, and =
   if (res.state === 'no') {
     throw new HttpError(409, 'state', { state: s.c.state, msg: s.c.state === state ? no : 'The cup has gone on since this page was loaded: look at it, then press once more.' });
   }
-  try {
-    await pushCup(cx.env, cid, cx.now);
-  } catch (e) {
-    // (the change is in; the server's own clock does the rest)
-    console.error('wa-admin cups: the steps after a change failed:', e && e.message ? e.message : String(e));
-  }
+  await steps(cx, cid, 'after');         // (the change is in: when they fail, the server's own clock does the rest)
   return ok({ again: res.state === 'again', ...(await pageOf(db, await loadCup(cx.env, cid, cx.now), cx.now)) });
 }
 
@@ -205,15 +210,21 @@ export const holdCup = (cx) => {
 };
 
 // POST cups/pay {cid, state, rev, op}: the prizes of a cup with an entry, after a person looked at its places. rev: the page's own
-// number of the cup: places that changed meanwhile are not paid by this press. All of it is paid at once, or nothing.
-export const payCup = (cx) => {
+// number of the cup: places that changed meanwhile are not paid by this press. All of it is paid at once, or nothing: the audit
+// row, the yes and the prizes are one batch, so CUP PRIZES PAID stands in the log only when they were.
+export const payCup = async (cx) => {
   const [cid, state, rev] = [cidOf(cx.body.cid), stateOf(cx.body.state), cx.body.rev];
   if (!Number.isInteger(rev) || rev < 0) throw bad('rev', 'Reload the page and try again.');
+  await tables(cx.env.DB);
+  // (what is due first: somebody banned since the page was loaded is taken out here, and the others move up. Those are other
+  // places than the page showed: this press is refused, and the page shows them)
+  await steps(cx, cid, 'before');
+  const cfg = await settings(cx.env, cx.now);
   return changeCup(cx, {
     cid, state, rev, action: 'cup_pay', target: cid, reason: '',
     detail: ", 'prizes', (SELECT SUM(p.prize) FROM cup_players p WHERE p.cid = c.cid), 'players', (SELECT COUNT(*) FROM cup_players p WHERE p.cid = c.cid AND p.prize > 0)",
-    and: ` AND c.state = 'done' AND c.entry > 0 AND c.yes = 0 AND c.rev = ?9 AND NOT EXISTS (SELECT 1 FROM cup_players p WHERE p.cid = c.cid AND p.st = 'in' AND p.hold = 1)`,
-    list: (db, op, tok) => payPrizes(db, cid, state, rev, op, tok, cx.now),
+    and: ` AND c.state = 'done' AND c.entry > 0 AND c.yes = 0 AND c.rev = ?9 AND ${payable('c.cid', '(?3 / 1000)')}`,
+    list: (db, op, tok) => [...payPrizes(db, cid, state, rev, op, tok, cx.now), ...payNow(db, cid, rev, tok, cx.now, cfg)],
     no: 'The places have changed, or a prize is held: look at them, then press once more.',
   });
 };

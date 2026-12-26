@@ -221,6 +221,7 @@ namespace WolfArena.Game.Tests
                 Assert.That(body.ChestPosition, Is.EqualTo(f.ChestPosition()), "chest_position()");
                 Assert.That(body.Healing, Is.False);
                 Assert.That(body.Velocity, Is.EqualTo(Vector3.zero), "standing");
+                Assert.That(body.InAir, Is.EqualTo(!(f == p ? p.Motion.OnFloor : b.Motion.OnFloor)), "his feet");
             }
             Assert.That(((IHudFighterView)b).AimYawGodot, Is.EqualTo((float)(Math.PI * 0.5)), "aim_yaw: facing the player");
             Assert.That(((IHudFighterView)p).AimYawGodot, Is.EqualTo((float)p.AimYaw));
@@ -640,9 +641,9 @@ namespace WolfArena.Game.Tests
             Assert.That(p.ReloadProgress(), Is.Zero);
             for (int i = 0; i < 48; i++)
                 p.Tick();
-            Assert.That(p.ReloadProgress(), Is.EqualTo(0.5f).Within(1e-4f));
+            Assert.That(p.ReloadProgress(), Is.EqualTo((float)(0.8 / 1.216)).Within(1e-4f), "rounds left: 1.216 s");
             Assert.That(p.Ammo, Is.EqualTo(10));
-            for (int i = 0; i < 49; i++)
+            for (int i = 0; i < 25; i++)
                 p.Tick();
             Assert.That(p.Reloading, Is.False);
             Assert.That(p.Ammo, Is.EqualTo(30));
@@ -973,7 +974,15 @@ namespace WolfArena.Game.Tests
 
                 p.UseMedkit();
                 Assert.That(p.HealSoundPlaying, Is.True);
-                p.TakeDamage(500.0, "zone", null, p.transform.position, "zone");    // (the zone's damage keeps a heal on)
+                p.TakeDamage(1.0, "zone", null, p.transform.position, "zone");      // (the big map's water leaves it on)
+                Assert.That(p.Healing && p.HealSoundPlaying, Is.True, "other water");
+                p.InFlood = true;                                                   // (the flood outside the zone ends it, as any hit)
+                p.TakeDamage(1.0, "zone", null, p.transform.position, "zone");
+                Assert.That(p.Healing || p.HealSoundPlaying, Is.False, "the flood");
+                p.InFlood = false;
+                p.UseMedkit();
+                Assert.That(p.HealSoundPlaying, Is.True);
+                p.TakeDamage(500.0, "zone", null, p.transform.position, "zone");
                 Assert.That(p.Alive, Is.False);
                 Assert.That(p.HealSoundPlaying, Is.False, "die");
 

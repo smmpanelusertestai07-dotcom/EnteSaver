@@ -15,23 +15,23 @@ namespace WolfArena.Game.Online.Tests
     public class OnlineGunsTests
     {
         // weapons.gd DEFS on main, field by field: id, name, class, icon, sound, pitch, mag, reserve, reload, pellets,
-        // spread_hip, spread_ads, spread_move, spread_air, recoil_v, recoil_ramp, scope, ads_fov
+        // spread_hip, spread_ads, spread_move, spread_air, recoil_v, recoil_ramp, scope, ads_fov, reload_short
         static readonly object[][] WeaponsGd =
         {
-            new object[] { "ar", "M4A1", "AR", "weapon_ar", "ar_shot", 1.0, 30, 120, 1.6, 1, 0.35, 0.25, 0.35, 0.4, 0.0, 0.0, "reddot", 50.0 },
-            new object[] { "smg", "MP40", "SMG", "weapon_smg", "smg_shot", 1.0, 28, 160, 1.6, 1, 0.7, 0.504, 0.3, 0.4, 0.0, 0.0, "reddot", 56.0 },
-            new object[] { "lever", "M1887", "SG", "weapon_lever", "lever_shot", 1.0, 2, 24, 1.7, 8, 2.8, 2.2, 1.0, 1.4, 2.2, 0.0, "none", 58.0 },
-            new object[] { "sg", "M1014", "SG", "weapon_sg", "sg_shot", 1.0, 6, 30, 2.4, 8, 2.8, 2.2, 0.9, 1.4, 1.8, 0.0, "none", 58.0 },
-            new object[] { "pistol", "BRUTE .50", "PISTOL", "weapon_pistol", "pistol_shot", 1.0, 7, 35, 1.43, 1, 0.5, 0.368, 0.35, 0.4, 0.0, 0.0, "reddot", 58.0 },
-            new object[] { "sniper", "FALCON SR", "SNIPER", "weapon_sniper", "sniper_shot", 1.0, 7, 21, 2.7, 1, 6.0, 0.0, 3.0, 8.0, 3.0, 0.0, "sniper", 14.0 },
-            new object[] { "ak", "AK47", "AR", "weapon_ak", "ak_shot", 1.0, 30, 120, 1.8, 1, 0.4, 0.299, 0.4, 0.5, 0.0, 0.0, "reddot", 50.0 },
-            new object[] { "groza", "GROZA", "AR", "weapon_groza", "groza_shot", 1.0, 30, 120, 1.6, 1, 0.35, 0.08, 0.4, 0.5, 0.6, 0.0, "reddot", 37.27 },
-            new object[] { "bizon", "BIZON", "SMG", "weapon_bizon", "bizon_shot", 1.0, 25, 150, 1.8, 1, 0.6, 0.302, 0.3, 0.4, 0.0, 0.0, "reddot", 56.0 },
-            new object[] { "m1917", "M1917", "PISTOL", "weapon_m1917", "m1917_shot", 1.0, 12, 60, 2.25, 1, 0.55, 0.431, 0.35, 0.4, 0.9, 0.0, "reddot", 58.0 },
-            new object[] { "sks", "SKS", "DMR", "weapon_sks", "sks_shot", 1.0, 10, 40, 2.15, 1, 0.5, 0.014, 0.5, 0.8, 0.0, 0.0, "reddot", 37.27 },
-            new object[] { "kar98k", "KAR98K", "SNIPER", "weapon_kar98k", "kar98k_shot", 1.0, 5, 20, 3.0, 1, 5.5, 0.0, 3.0, 8.0, 2.6, 0.0, "sniper", 14.0 },
-            new object[] { "sidearm", "WREN 9", "PISTOL", "weapon_sidearm", "sidearm_shot", 1.0, 17, 34, 1.15, 1, 0.5, 0.385, 0.3, 0.4, 0.8, 0.0, "reddot", 58.0 },
-            new object[] { "fists", "FISTS", "MELEE", "v_fist", "hit_body", 1.0, -1, -1, 0.0, 1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, "none", 68.0 },
+            new object[] { "ar", "M4A1", "AR", "weapon_ar", "ar_shot", 1.0, 30, 120, 1.6, 1, 0.35, 0.25, 0.35, 0.4, 0.0, 0.0, "reddot", 50.0, 1.216 },
+            new object[] { "smg", "MP40", "SMG", "weapon_smg", "smg_shot", 1.0, 28, 160, 1.6, 1, 0.7, 0.504, 0.3, 0.4, 0.0, 0.0, "reddot", 56.0, 1.216 },
+            new object[] { "lever", "M1887", "SG", "weapon_lever", "lever_shot", 1.0, 2, 24, 1.7, 8, 2.8, 2.2, 1.0, 1.4, 2.2, 0.0, "none", 58.0, 1.7 },
+            new object[] { "sg", "M1014", "SG", "weapon_sg", "sg_shot", 1.0, 6, 30, 2.4, 8, 2.8, 2.2, 0.9, 1.4, 1.8, 0.0, "none", 58.0, 2.4 },
+            new object[] { "pistol", "BRUTE .50", "PISTOL", "weapon_pistol", "pistol_shot", 1.0, 7, 35, 1.43, 1, 0.5, 0.368, 0.35, 0.4, 0.0, 0.0, "reddot", 58.0, 1.0868 },
+            new object[] { "sniper", "FALCON SR", "SNIPER", "weapon_sniper", "sniper_shot", 1.0, 7, 21, 2.7, 1, 6.0, 0.0, 3.0, 8.0, 3.0, 0.0, "sniper", 14.0, 2.052 },
+            new object[] { "ak", "AK47", "AR", "weapon_ak", "ak_shot", 1.0, 30, 120, 1.8, 1, 0.4, 0.299, 0.4, 0.5, 0.0, 0.0, "reddot", 50.0, 1.368 },
+            new object[] { "groza", "GROZA", "AR", "weapon_groza", "groza_shot", 1.0, 30, 120, 1.6, 1, 0.35, 0.08, 0.4, 0.5, 0.6, 0.0, "reddot", 37.27, 1.216 },
+            new object[] { "bizon", "BIZON", "SMG", "weapon_bizon", "bizon_shot", 1.0, 25, 150, 1.8, 1, 0.6, 0.302, 0.3, 0.4, 0.0, 0.0, "reddot", 56.0, 1.368 },
+            new object[] { "m1917", "M1917", "PISTOL", "weapon_m1917", "m1917_shot", 1.0, 12, 60, 2.25, 1, 0.55, 0.431, 0.35, 0.4, 0.9, 0.0, "reddot", 58.0, 2.25 },
+            new object[] { "sks", "SKS", "DMR", "weapon_sks", "sks_shot", 1.0, 10, 40, 2.15, 1, 0.5, 0.014, 0.5, 0.8, 0.0, 0.0, "reddot", 37.27, 2.15 },
+            new object[] { "kar98k", "KAR98K", "SNIPER", "weapon_kar98k", "kar98k_shot", 1.0, 5, 20, 3.0, 1, 5.5, 0.0, 3.0, 8.0, 2.6, 0.0, "sniper", 14.0, 3.0 },
+            new object[] { "sidearm", "WREN 9", "PISTOL", "weapon_sidearm", "sidearm_shot", 1.0, 17, 34, 1.15, 1, 0.5, 0.385, 0.3, 0.4, 0.8, 0.0, "reddot", 58.0, 0.874 },
+            new object[] { "fists", "FISTS", "MELEE", "v_fist", "hit_body", 1.0, -1, -1, 0.0, 1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, "none", 68.0, 0.0 },
         };
 
         [Test]
@@ -64,6 +64,9 @@ namespace WolfArena.Game.Online.Tests
                 Assert.That(g.RecoilRamp, Is.EqualTo((double)w[15]), id + " recoil_ramp");
                 Assert.That(g.Scope, Is.EqualTo((string)w[16]), id + " scope");
                 Assert.That(g.AdsFov, Is.EqualTo((double)w[17]), id + " ads_fov");
+                Assert.That(g.ReloadShort, Is.EqualTo((double)w[18]), id + " reload_short");
+                Assert.That(g.ReloadOver(false), Is.EqualTo(1f), id + ", an empty magazine");
+                Assert.That(g.ReloadOver(true), Is.EqualTo(g.Infinite ? 1f : (float)(g.ReloadShort / g.Reload)), id + ", rounds left");
                 Assert.That(OnlineGuns.IndexOf(id), Is.EqualTo(i));
                 Assert.That(OnlineGuns.Of(id), Is.SameAs(g));
                 Assert.That(g.Melee, Is.EqualTo(id == "fists"), id + " melee");

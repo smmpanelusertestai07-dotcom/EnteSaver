@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using NUnit.Framework;
@@ -41,7 +42,6 @@ namespace WolfArena.UI.Tests
             ["duel.jpg"] = "two of our people aiming at each other in that hall, the picture of the 1 VS 1",
             ["squad.jpg"] = "all four of them running, the picture of a team's match",
             ["practice.jpg"] = "one of them shooting at a target, the picture of TRAINING GROUND",
-            ["practice_shed.jpg"] = "our second hall in the evening, the picture of TRAINING GROUND there",
         };
 
         /// <summary>Godot's icons that nothing here draws, so the app does not carry them, and why.</summary>
@@ -78,6 +78,10 @@ namespace WolfArena.UI.Tests
             ["Resources/Art/character/meshy/yellow.glb"] = "the same line",
             ["Resources/Art/Hud/v_wall.png"] = "the shield wall is a wall of sand bags here (Tools/look/make_look.py)",
             ["Resources/Art/Hud/v_zone.png"] = "the closing zone is a flood here: rain on waves (Tools/look/make_flood.py)",
+            ["Resources/Art/Hud/stance_sprint.png"] = "our own man in his hooded raincoat, with empty hands (Tools/look/make_stances.py)",
+            ["Resources/Art/Hud/stance_jump.png"] = "the same: over the arc he leaves the ground from",
+            ["Resources/Art/Hud/stance_crouch.png"] = "the same: under a small arrow down",
+            ["Resources/Art/Hud/stance_prone.png"] = "the same: flat over the water",
             ["Resources/Art/UI/lobby_skyline.png"] = "the lobby's own yard under a monsoon sky (Tools/look/monsoon_hall.py)",
             ["Resources/Art/UI/keyart_clean.jpg"] = "our four people in our own goods hall in the monsoon (Tools/ported_from/look.txt)",
             ["Resources/Art/UI/mode_lonewolf.jpg"] = "two of them aiming at each other in that hall (duel.jpg, small)",
@@ -129,6 +133,10 @@ namespace WolfArena.UI.Tests
             ["Resources/Art/Hud/emote_dhol.png"] = "the same",
             ["Resources/Art/Hud/emote_rain.png"] = "the same",
             ["Resources/Art/Hud/emote_champion.png"] = "the same",
+            ["Resources/Art/Hud/emote_sixer.png"] = "the same",
+            ["Resources/Art/Hud/emote_kick.png"] = "the same",
+            ["Resources/Art/Hud/emote_thok.png"] = "the same",
+            ["Resources/Art/Hud/emote_swag.png"] = "the same",
             ["Resources/Art/Look/sight_2x.png"] = "the ring of a 2x sight, which one looks through (Tools/look/make_sight.py)",
             ["Resources/Art/Hud/v_guns.png"] = "the lobby's way to GUNS, our own pistol's outline (tools/guns/make_icon.py)",
             ["Resources/Art/guns/pick_ar.png"] = "a gun of ours in colour, from its own model (tools/guns/paint_guns.py)",
@@ -177,15 +185,14 @@ namespace WolfArena.UI.Tests
 
         static Dictionary<string, object> Files() => Obj(Load("ui_art.json", PIN)["files"]);
 
-        /// <summary>Every file of the folder (its path under it, '/'-separated), but the .meta files and the
-        /// README.txt core put there; ordinal order.</summary>
+        /// <summary>Every file of the folder (its path under it, '/'-separated), but the .meta files; ordinal order.</summary>
         static List<string> Copies()
         {
             var list = new List<string>();
             foreach (var file in Directory.GetFiles(FOLDER, "*", SearchOption.AllDirectories))
             {
                 string rel = file.Replace('\\', '/').Substring(FOLDER.Length);
-                if (rel.EndsWith(".meta", StringComparison.Ordinal) || rel == "README.txt") continue;
+                if (rel.EndsWith(".meta", StringComparison.Ordinal)) continue;
                 list.Add(rel);
             }
             list.Sort(StringComparer.Ordinal);
@@ -475,14 +482,14 @@ namespace WolfArena.UI.Tests
             }
         }
 
-        /// <summary>The game's own pictures fill a page: imported as the key art is, packed on the phone, no mipmaps, never made
-        /// smaller.</summary>
+        /// <summary>The game's own pictures fill a page (and the one of the second hall, which lies with its hall): imported as the key art
+        /// is, packed on the phone, no mipmaps, never made smaller.</summary>
         [Test]
         public void TheGamesOwnPicturesAreImportedAsTheKeyArt()
         {
-            foreach (string file in Large.Keys)
+            foreach (string file in Large.Keys.Select(f => LOOK_FOLDER + f).Append("Resources/Art/map/coach_shed/practice.jpg"))
             {
-                string path = "Assets/WolfArena/" + LOOK_FOLDER + file;
+                string path = "Assets/WolfArena/" + file;
                 var ti = AssetImporter.GetAtPath(path) as TextureImporter;
                 Assert.That(ti, Is.Not.Null, file);
                 Assert.That((ti.sRGBTexture, ti.mipmapEnabled, ti.isReadable, ti.ignoreMipmapLimit), Is.EqualTo((true, false, false, true)), file);

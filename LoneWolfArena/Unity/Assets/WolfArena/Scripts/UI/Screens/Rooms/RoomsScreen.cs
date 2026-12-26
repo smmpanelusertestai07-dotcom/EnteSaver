@@ -421,6 +421,23 @@ namespace WolfArena.UI
             v.AddChild(row);
         }
 
+        /// <summary>Not in Godot: the host of the paid room that JOIN was tapped on is not there (RoomsFlow.Follow): the popup that waits for
+        /// him, for as long as it is open. CANCEL, X and back: the wait is over.</summary>
+        public void WaitForHost()
+        {
+            UiBox v = OpenPopup(RoomTexts.HOST_WAIT_TITLE, 720f, null);
+            popup.name = "HostWait";
+            v.AddChild(Wrapped(RoomTexts.HOST_WAIT_TEXT, 20, UiKit.TEXT, "semi", 640f, "HostWaitText"));
+            v.AddChild(UiKit.Spacer(4f));
+            v.AddChild(ButtonRow("CANCEL", Back, null, null, null, 0f, null));
+        }
+
+        public void HostWaitOver()
+        {
+            if (popup != null && popup.name == "HostWait")
+                ClosePopup();
+        }
+
         /// <summary>ROOM PASSWORD: JOIN goes with 4 or more digits (`maybe`: an empty one too). `left`: LEAVE YOUR GROUP? was asked for this
         /// room already (its ID was typed, and the room or its card said later that it has a password), so not a second time.</summary>
         public void AskPin(string code, string roomName, bool maybe, GDict card, GDict pc, bool left = false)
@@ -428,7 +445,7 @@ namespace WolfArena.UI
             UiBox v = OpenPopup("ROOM PASSWORD", 620f, () => Open("rooms"), true);
             v.AddChild(UiKit.Label(RoomTexts.PinHead(roomName, code), 20, UiKit.TEXT, "heavy"));
             if (maybe)
-                v.AddChild(Wrapped(RoomTexts.PIN_MAYBE, 16, UiKit.TEXT_DIM, "semi", 560f, "PinMaybe"));
+                v.AddChild(Wrapped(RoomTexts.PIN_MAYBE, 17, UiKit.TEXT_DIM, "semi", 560f, "PinMaybe"));
             UiLineEdit pin = SocialKit.TextField("PASSWORD", 6, digitsOnly: true);
             pin.name = "RoomPinAsk";
             v.AddChild(pin);
@@ -467,11 +484,13 @@ namespace WolfArena.UI
         public void AskLeaveGroup(bool leads, Action then, Action back) =>
             Ask(RoomTexts.LEAVE_GROUP_TITLE, RoomTexts.LeaveGroupText(leads), "LEAVE TEAM", then, back: back);
 
-        /// <summary>RoomPage.ask_leave: the host CLOSE THIS ROOM?, a player LEAVE THIS ROOM?; leaving closes or leaves the room and goes back to the list.</summary>
+        /// <summary>RoomPage.ask_leave: the host CLOSE THIS ROOM?, a player LEAVE THIS ROOM?; leaving closes or leaves the room and goes back to the list.
+        /// Not in Godot: before the START of a paid room it says what becomes of the entry fees.</summary>
         void AskLeave()
         {
             bool host = link.RoomCode != "";
-            Ask(host ? RoomTexts.LEAVE_HOST_TITLE : RoomTexts.LEAVE_PLAYER_TITLE, host ? RoomTexts.LEAVE_HOST_TEXT : RoomTexts.LEAVE_PLAYER_TEXT, "OK", () =>
+            bool fees = !server.RoomPaid().IsEmpty() && !server.PaidStartKnown();
+            Ask(host ? RoomTexts.LEAVE_HOST_TITLE : RoomTexts.LEAVE_PLAYER_TITLE, RoomTexts.LeaveText(host, fees), "OK", () =>
             {
                 if (host)
                     link.CloseRoom();
@@ -484,7 +503,7 @@ namespace WolfArena.UI
 
         // ---------------------------------------------------------------- small builders
 
-        static Label Dim(string text, int size = 15) => UiKit.Label(text, size, UiKit.TEXT_DIM, "semi");
+        static Label Dim(string text, int size = 17) => UiKit.Label(text, size, UiKit.TEXT_DIM, "semi");
 
         static UiBox HBox(int sep = 10)
         {

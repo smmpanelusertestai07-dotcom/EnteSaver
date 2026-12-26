@@ -12,12 +12,12 @@ namespace WolfArena.UI
 {
     public sealed class LobbyToday : VisualElement
     {
-        public const float X = 11f, Y = 72f, W = 287f, H = 120f;
+        public const float X = 11f, Y = 72f, W = 287f, H = 132f;
         public const string TITLE = "TODAY", DONE = "DONE. NEW ONE TOMORROW";
         /// How often it looks at the profile, and how long the chalk takes for the tick.
         public const int FOLLOW_MS = 500;
         public const float TICK_S = 0.25f;
-        const float PAD = 13f, SQUARE = 21f, GAP = 6f;
+        const float PAD = 13f, SQUARE = 21f, GAP = 4f;
 
         static readonly Color CREAM = new Color32(0xF3, 0xEB, 0xD8, 0xFF);
         static readonly string TaskGives = "+" + N(DayBoard.TASK_XP) + " XP", WeekGives = "+" + N(DayBoard.WEEK_XP) + " XP";
@@ -87,26 +87,26 @@ namespace WolfArena.UI
         {
             HudDraw.CutPlate(ci, new Rect(0f, 0f, W, H), 10.0, A(UiKit.INK, Tile.IsPressed() ? 0.94f : 0.8f));
             HudDraw.CutEdge(ci, new Rect(0f, 0f, W, H), 10.0, A(CREAM, 0.16f), 1.0);
-            HudDraw.Text(ci, TITLE, new Vector2(PAD, 18f), 17, UiKit.GOLD, 0, 0, "heavy");
-            HudDraw.Text(ci, TaskGives, new Vector2(W - PAD, 18f), 15, now.Done ? A(CREAM, 0.55f) : UiKit.ACCENT_LINE, 2, 0, "heavy");
+            HudDraw.Text(ci, TITLE, new Vector2(PAD, 19f), 18, UiKit.GOLD, 0, 0, "heavy");
+            HudDraw.Text(ci, TaskGives, new Vector2(W - PAD, 19f), 18, now.Done ? A(CREAM, 0.55f) : UiKit.ACCENT_LINE, 2, 0, "heavy");
             if (now.Done)
             {
-                Tick(ci, new Vector2(PAD + 9f, 43f), 9f, since / TICK_S, CREAM, 3f);
-                HudDraw.Text(ci, DONE, new Vector2(PAD + 27f, 43f), 16, UiKit.TEXT, 0, 0, "bold");
+                Tick(ci, new Vector2(PAD + 9f, 45f), 9f, since / TICK_S, CREAM, 3f);
+                HudDraw.Text(ci, DONE, new Vector2(PAD + 27f, 45f), 18, UiKit.TEXT, 0, 0, "bold");
             }
             else
             {
-                HudDraw.Text(ci, now.Task.Words, new Vector2(PAD, 43f), 18, UiKit.TEXT, 0, 0, "bold");
-                HudDraw.Text(ci, progress, new Vector2(W - PAD, 43f), 17, UiKit.TEXT, 2, 0, "heavy");
+                HudDraw.Text(ci, now.Task.Words, new Vector2(PAD, 45f), 18, UiKit.TEXT, 0, 0, "bold");
+                HudDraw.Text(ci, progress, new Vector2(W - PAD, 45f), 18, UiKit.TEXT, 2, 0, "heavy");
             }
             float wide = W - 2f * PAD;
-            ci.DrawRect(new Rect(PAD, 59f, wide, 7f), A(CREAM, 0.16f));
+            ci.DrawRect(new Rect(PAD, 62f, wide, 7f), A(CREAM, 0.16f));
             float full = now.Task.Goal > 0 ? Mathf.Clamp01((float)now.Have / now.Task.Goal) : 0f;
             if (full > 0f)
-                ci.DrawRect(new Rect(PAD, 59f, wide * full, 7f), UiKit.ACCENT);
+                ci.DrawRect(new Rect(PAD, 62f, wide * full, 7f), UiKit.ACCENT);
             for (int i = 0; i < DayBoard.WEEK; i++)
             {
-                var r = new Rect(PAD + i * (SQUARE + GAP), 84f, SQUARE, SQUARE);
+                var r = new Rect(PAD + i * (SQUARE + GAP), 92f, SQUARE, SQUARE);
                 bool played = now.Played(i);
                 ci.DrawRect(r, played ? UiKit.ACCENT : A(CREAM, 0.2f));
                 if (played)
@@ -115,12 +115,12 @@ namespace WolfArena.UI
                     ci.DrawRect(new Rect(r.x - 1f, r.y - 1f, r.width + 2f, r.height + 2f), UiKit.GOLD, false, 2f);
             }
             bool week = now.Days >= DayBoard.WEEK_GOAL;
-            HudDraw.Text(ci, days, new Vector2(W - PAD, 86f), 14, week ? UiKit.ACCENT_LINE : UiKit.TEXT, 2, 0, "bold");
-            HudDraw.Text(ci, WeekGives, new Vector2(W - PAD, 104f), 14, week ? A(CREAM, 0.55f) : UiKit.ACCENT_LINE, 2, 0, "bold");
+            HudDraw.Text(ci, days, new Vector2(W - PAD, 90f), 18, week ? UiKit.ACCENT_LINE : UiKit.TEXT, 2, 0, "bold");
+            HudDraw.Text(ci, WeekGives, new Vector2(W - PAD, 113f), 18, week ? A(CREAM, 0.55f) : UiKit.ACCENT_LINE, 2, 0, "bold");
         }
 
         // A tick of half the size `k` round `c`, drawn as far as `part` (0 to 1): the short stroke, then the long one.
-        void Tick(ICanvas2D ci, Vector2 c, float k, float part, Color col, float width)
+        internal static void Tick(ICanvas2D ci, Vector2 c, float k, float part, Color col, float width)
         {
             Vector2 a = c + new Vector2(-k, -0.05f * k), b = c + new Vector2(-0.3f * k, 0.7f * k), e = c + new Vector2(k, -0.75f * k);
             const float FIRST = 0.35f;

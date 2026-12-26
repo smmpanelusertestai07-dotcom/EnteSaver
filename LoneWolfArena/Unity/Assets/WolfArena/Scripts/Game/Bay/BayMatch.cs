@@ -13,18 +13,19 @@ using WolfArena.Save;
 
 namespace WolfArena.Game.Bay
 {
-    /// <summary>The way into the bay: the mode page asks for it, the Arena scene's entry takes it once.</summary>
+    /// <summary>The way into the bay: the lobby's PLAY asks for it, the Arena scene's entry takes it once.</summary>
     public static class BayStart
     {
         public static bool Wanted { get; set; }
+        /// <summary>The next match's seed (0: any), once: the speed test plays always the same one.</summary>
+        public static ulong Seed { get; set; }
 
+        /// <summary>The next match is the bay's. (The loading page goes on to its scene, or who asks does.)</summary>
         public static void Go()
         {
             Wanted = true;
             if (Services.TryGet<GameState>(out var game))
                 game.TeamMatch = new GDict();
-            if (Services.TryGet<ISceneFlow>(out var flow))
-                flow.GotoArena();
         }
 
         public static bool Take()
@@ -33,6 +34,13 @@ namespace WolfArena.Game.Bay
             Wanted = false;
             return was;
         }
+
+        public static ulong TakeSeed()
+        {
+            ulong seed = Seed;
+            Seed = 0;
+            return seed;
+        }
     }
 
     [DefaultExecutionOrder(-5)]                                   // (the water of a tick before the fighters' ticks)
@@ -40,7 +48,7 @@ namespace WolfArena.Game.Bay
     {
         static readonly IReadOnlyDictionary<int, string> NoPicks = new Dictionary<int, string>();
         static readonly IReadOnlyDictionary<string, int> NoCooldowns = new Dictionary<string, int>();
-        static readonly Color Cream = new Color32(0xF3, 0xEB, 0xD8, 255), Teal = new Color32(0x4F, 0xD8, 0xCC, 255), Marigold = new Color32(0xF0, 0xA2, 0x1C, 255);
+        static readonly Color Cream = new Color32(0xF3, 0xEB, 0xD8, 255), Marigold = new Color32(0xF0, 0xA2, 0x1C, 255);
 
         ArenaSetup setup;
         IFighterView[] fighters = Array.Empty<IFighterView>();
@@ -108,7 +116,9 @@ namespace WolfArena.Game.Bay
             MenTick(FighterMotion.Dt);
             WaterTick(FighterMotion.Dt);
             LootTick(FighterMotion.Dt);
+            MarkTick();
             HitTick();
+            CountTick();
             WatchTick();
             OverTick();
             WeaponState w = You.Weapon();
@@ -133,7 +143,7 @@ namespace WolfArena.Game.Bay
                 return;
             place = now;
             if (now != "" && Clock > saidUntil && !InBoats)
-                Hud?.ShowCenter(now, 2.2f, Cream, 56);
+                Hud?.ShowPlace(now, 2.2f);
         }
 
         void OnDestroy()
@@ -169,7 +179,8 @@ namespace WolfArena.Game.Bay
         public string ZoneState => Water.DryFields == 0 ? "closed" : Rising ? "shrinking" : "stationary";
         public float ZoneRadius => World.ZoneStartRadius;
         public Vector3 ZoneCenter => Vector3.zero;
-        public string ZoneWarning => You.Wet > 0.0 && You.IsAlive ? "DEEP WATER: GET TO DRY GROUND!" : "";
+        public string ZoneWarning => ZoneDanger ? "DEEP WATER: GET TO DRY GROUND!" : "";
+        public bool ZoneDanger => You.Wet > 0.0 && You.IsAlive;
         public float ZoneNext() => (float)NextIn;
         public bool InZone(Vector3 pos) => true;
         public bool QuietStageChange() => true;
@@ -187,7 +198,6 @@ namespace WolfArena.Game.Bay
         public Texture MinimapTexture => World.MapPicture;
         public IReadOnlyList<Rect> Obstacles => World.Obstacles;
         public IReadOnlyList<GDict> ScoreboardRows() => Array.Empty<GDict>();
-        public void RecordLeft() { }
         public void Repick() { }
     }
 }

@@ -47,7 +47,7 @@ namespace WolfArena.UI
         /// LobbyFriends._on_net_session loads it (every window on the lobby closed first: close_layers; Game.online).
         void LoadMatch(bool online);
 
-        /// update_start_gate: START, or the MATCHING... plate while a search or a DUEL waits.
+        /// update_start_gate: START, or the MATCHING plate while a search or a DUEL waits.
         void UpdateStartGate();
 
         /// _open_friends(kind) / social.open("friends") ("social": the social panel's friends).
@@ -298,7 +298,7 @@ namespace WolfArena.UI
         /// own team (a DUO group of 4 plays 2 VS 2 among itself).
         public static bool FillNeeded(int size, int groupN) => !(size == 2 && groupN == 4) && groupN < NetGroup.PerTeam(size);
 
-        /// start_duel: the group of two's DUEL (cloud.gd group_duel); the MATCHING... plate while it waits.
+        /// start_duel: the group of two's DUEL (cloud.gd group_duel); the MATCHING plate while it waits.
         string StartDuel()
         {
             var game = Game;
@@ -591,7 +591,7 @@ namespace WolfArena.UI
                 seatWaitS = 0;                          // [sp-e2e]
             int size = (int)(c.SearchNeeded / 2);
             bool wanted = !mateEnded && lobby != null && c.SearchNeeded > 0 && (size == 2 || size == 4) && InGroup(c) && !IsLeader(c)
-                && !c.InSession && !c.SessionMulti && !c.InRoom() && !RoomBusy();
+                && !c.InSession && !c.SessionMulti && !c.InRoom() && !RoomBusy() && !CoinsBuy.Paying(lobby.Dialogs?.Modal);  // (his QR stays open)
             if (wanted && (!following || team.Size != size))
             {
                 if (team == null)

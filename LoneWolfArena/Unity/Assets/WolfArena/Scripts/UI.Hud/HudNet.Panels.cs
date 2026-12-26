@@ -240,8 +240,11 @@ namespace WolfArena.UI.Hud
             }
             if (TeamTabs())
             {
+                foreach (long id in TEAM_FIRST)
+                    QuickRow(rows, id);
                 for (int i = 0; i < HudNetRules.TEAM_QUICK.Count; i++)
-                    QuickRow(rows, HudNetRules.TEAM_BASE + i);
+                    if (Array.IndexOf(TEAM_FIRST, HudNetRules.TEAM_BASE + i) < 0)
+                        QuickRow(rows, HudNetRules.TEAM_BASE + i);
             }
             for (int i = 0; i < HudNetRules.QUICK.Count; i++)
                 QuickRow(rows, i);
@@ -260,9 +263,16 @@ namespace WolfArena.UI.Hud
             tabs.AddChild(b);
         }
 
+        /// The bubble's first rows with team-mates (NetChat.TEAM_QUICK's ids): ENEMY HERE, PUSH NOW, FALL BACK, NEED BACKUP, COVER ME,
+        /// ON MY WAY, HOLD, THANKS. The team's other phrases and everyone's come after them.
+        static readonly long[] TEAM_FIRST = { ENEMY_HERE, 107, 103, NEED_BACKUP, 104, 102, 106, THANKS };
+        /// A phrase's row (pixels of the canvas, 720 high) and its letters.
+        const float ROW_H = 64f;
+        const int ROW_FS = 18;
+
         void QuickRow(UiBox rows, long id)
         {
-            UiButton b = UiKit.Button(HudNetRules.QuickText(id), 15, "dark", new Vector2(0f, 48f));
+            UiButton b = UiKit.Button(HudNetRules.QuickText(id), ROW_FS, "dark", new Vector2(0f, ROW_H));
             b.name = "BubbleQuick_" + id.ToString(System.Globalization.CultureInfo.InvariantCulture);
             b.style.unityTextAlign = TextAnchor.MiddleLeft;     // (alignment LEFT)
             b.Pressed += () => SendQuick(id);
@@ -614,10 +624,10 @@ namespace WolfArena.UI.Hud
             var off = new Color(unlit.r, unlit.g, unlit.b, unlit.a * alpha);
             float dot = Math.Max(h * 0.09f, 1.5f);
             Vector2 c = bas - new Vector2(0f, dot);
-            ci.DrawCircle(c, dot, lit >= 0 ? on : off);
             float lw = Math.Max(h * 0.12f, 1.6f);
             var shade = new Color(0f, 0f, 0f, 0.45f * alpha);       // (readable on a bright sky)
             ci.DrawCircle(c, dot + 1f, shade);
+            ci.DrawCircle(c, dot, lit >= 0 ? on : off);
             for (int i = 0; i < 3; i++)
                 ci.DrawArc(c, h * (0.34f + 0.29f * i), -Mathf.PI * 0.75f, -Mathf.PI * 0.25f, 14, shade, lw + 2f, true);
             for (int i = 0; i < 3; i++)

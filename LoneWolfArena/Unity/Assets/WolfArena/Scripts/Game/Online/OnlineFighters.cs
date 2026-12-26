@@ -25,9 +25,10 @@
 //                   take_damage's play_hit on your HIT
 //   its steps       fighter.gd _footsteps (remote_fighter.gd: its phone sends no steps, they follow its movement here), with
 //                   or without a model, never while out or away: on the floor, a step at the pace of its horizontal speed
-//                   (every 0.3 s of a run's pace standing, 0.5 s lower; none under 1.4 m/s), a run's loud (1 dB, heard to
-//                   48 m) and showing it (on_footstep: OnlineArenaView.Footstep), a walk's or a crouch's only close by
-//                   (-11 dB, to 16 m); a jump of more than 4 m or a move the room made is no step
+//                   (every 0.3 s of a run's pace standing, 0.5 s lower; none under 1.4 m/s), a run's showing it (on_footstep:
+//                   OnlineArenaView.Footstep); what is heard falls with the feet of the drawn legs instead (FighterSteps.Heard:
+//                   0.37 s of a run's pace, 0.43 at a sprint), a run's loud (1 dB, heard to 48 m), a walk's or a crouch's only
+//                   close by (-11 dB, to 16 m); a jump of more than 4 m or a move the room made is no step
 //   the outline     arena.gd apply_outlines on main: every enemy is told so, never a teammate (the line: CharacterModel.Line.cs)
 //                   (team_arena.gd is_enemy: another team; the 1 vs 1's: anyone but the player). TODO(brain): the brain
 //                   lane's ApplyOutlines / IsEnemy is the rule; this follows it until there is one to call.
@@ -70,9 +71,9 @@
 //                   steps (_footsteps: -12 dB heard to 40 m, at a run's pace from YOUR STATE's speed)
 //   out and back    play_death once YOUR STATE says it is out; a new round's revive()
 //   the victory     arena.gd / team_arena.gd _conclude: the match won (OnlineArenaView.VictoryCam), play_victory() once
-//   out of the way  player.gd _update_fade: hidden while the sniper's scope is up and while the camera is at its head (a
-//                   corner behind and beside it): PlayerCamera.UpdateFade's answer, the offline match's own, for the view
-//                   as this frame draws it (OnlineCamera's rig; Fade, in LateUpdate). Out, its fall is always shown
+//   out of the way  player.gd _update_fade: hidden while the sniper's scope is up, and with pixels left out of what is close to
+//                   the camera or on the crosshair's line: PlayerCamera.UpdateFade's answer (Thinning), the offline match's
+//                   own, for the view as this frame draws it (OnlineCamera's rig; Fade, in LateUpdate). Out, its fall is shown
 // never outlined (the player is nobody's enemy on its own phone); its capsule (MatchSession.Me) not drawn under it.
 // THE ORDER: after MatchSession (the client's frame, the capsules) and OnlineArenaView, before the models' own frame
 // (CharacterModel animates at order 100); Fade after the frame's view (OnlineCamera's LateUpdate, order 5). Nothing is
@@ -99,10 +100,6 @@ namespace WolfArena.Game.Online
         public const double TAKE_OFF_M = 0.02;
         /// The landing's sound (apply_state) and a hand switched (switch_weapon, another fighter's), dB.
         public const double LAND_DB = -9.0, DRAW_DB = -10.0;
-        /// fighter.gd RUN_SPEED and WALK_SPEED (m/s): the steps' pace, and a walk's quiet step under WALK_SPEED + 0.3.
-        public const double RUN_SPEED = 4.05, WALK_SPEED = 1.85;
-        /// _footsteps: no step under this horizontal speed (m/s); a step after this much of a run's pace (s), standing or lower.
-        public const double STEP_SPEED = 1.4, STEP_STAND_S = 0.3, STEP_LOW_S = 0.5;
         /// _footsteps for anyone but the player: a run's step (dB, heard to m) and a walk's or a crouch's.
         public const double STEP_LOUD_DB = 1.0, STEP_LOUD_M = 48.0, STEP_QUIET_DB = -11.0, STEP_QUIET_M = 16.0;
 
@@ -224,7 +221,7 @@ namespace WolfArena.Game.Online
             public int Drawn;
             public bool Has;
             public double X, Y, Z;
-            public double Timer;
+            public double Timer, Heard;                 // the count of the game's steps, and of those that are heard
         }
 
         readonly Pace[] paces = new Pace[Ids];
@@ -294,10 +291,11 @@ namespace WolfArena.Game.Online
         void LateUpdate() => Fade();
 
         /// player.gd _update_fade for the player's own model, on the view this frame draws (LateUpdate's; the tests call it):
-        /// hidden in the sniper's scope and with the camera at its head; close to the camera, or on the crosshair's line, a
-        /// chalk drawing one sees through, as offline (Player.Draw); out of the round, the fall is shown.
+        /// hidden in the sniper's scope; close to the camera, or on the crosshair's line, with pixels of it left out, as offline
+        /// (Player.Draw); out of the round, the fall is shown.
         public void Fade()
         {
+            ThinOthers(Arena != null && Arena.Controls != null && Arena.Controls.Eye != null ? Arena.Controls.Eye.Rig : null);
             Puppet p = ownSlot >= 0 ? puppets[ownSlot] : null;
             MatchSession session = Arena != null ? Arena.Session : null;
             MatchClient client = session != null ? session.Client : null;
@@ -310,16 +308,29 @@ namespace WolfArena.Game.Online
             if (rig != null)
             {
                 Vector3 head = HitZone.CentreOnModel(p.Model, HitZone.HeadIndex);
-                gone = rig.UpdateFade(head, alive, rig.ShoulderIn && HitZone.CoversCrosshair(p.Model, rig.Camera.transform, head,
-                    rig.OwnChalk ? 2f * Player.COVER_GAP : Player.COVER_GAP));
+                gone = rig.UpdateFade(head, alive && rig.ShoulderIn && HitZone.CoversCrosshair(p.Model, rig.Camera.transform, head,
+                    rig.Own.OnLine > 0f ? 2f * Player.COVER_GAP : Player.COVER_GAP), p.Model);
             }
             gone &= alive;                      // (fighter.gd die: the sight is down)
-            if (!gone && p.Model is CharacterModel own)
-                own.SetChalk(rig != null && rig.OwnChalk, rig != null ? rig.OwnNear : 0f);
+            if (!gone && rig != null && p.Model is CharacterModel own)
+                own.SetThinned(rig.Own);
             if (gone == p.Hidden)
                 return;
             p.Hidden = gone;
             Visible?.Invoke(p.Model, !gone);
+        }
+
+        bool othersThinned;                         // the last frame's view was one of who watches
+
+        // while the player watches: the men near the lens, as offline (Player.ThinOthers)
+        void ThinOthers(PlayerCamera rig)
+        {
+            if (rig == null || !rig.OutView && !othersThinned)
+                return;
+            othersThinned = rig.OutView;
+            for (int s = 0; s < Ids; s++)
+                if (s != ownSlot && puppets[s] != null && puppets[s].Shown && puppets[s].Model is CharacterModel man)
+                    rig.ThinWatched(man);
         }
 
         /// One frame of `delta` seconds (Update's; the tests call it): every other fighter the room shows now, and the
@@ -582,7 +593,7 @@ namespace WolfArena.Game.Online
             {
                 OnlineGun held = OnlineGuns.Of(w);
                 if (held != null && !held.Infinite)
-                    m.PlayReload((float)held.Reload);
+                    m.PlayReload((float)held.Reload, held.ReloadOver((f.Flags & OtherFlags.RoundsLeft) != 0));
             }
             else if (p.Reload && !reload && f.Knocked)
                 m.StopReload();                 // (knocked down while he loaded: FighterBase.Knock)
@@ -843,7 +854,7 @@ namespace WolfArena.Game.Online
             {
                 OnlineGun held = OnlineGuns.Of(p.Weapon);
                 if (held != null && !held.Infinite)
-                    m.PlayReload((float)held.Reload);
+                    m.PlayReload((float)held.Reload, held.ReloadOver((me.Hand == MatchKit.Side ? me.SideMag : me.GunMag) > 0));
             }
             else if (p.Reload && !reload && me.Knocked)
                 m.StopReload();
@@ -868,7 +879,8 @@ namespace WolfArena.Game.Online
             if (victory && !p.Victory)
             {
                 p.Victory = true;
-                m.PlayVictory();
+                if (Arena.Controls == null || !Arena.Controls.Win(Player.WinEmote()))
+                    m.PlayVictory();            // (with an emote chosen for a win he makes that: MatchControls.Emote.cs)
             }
         }
 
@@ -1053,24 +1065,14 @@ namespace WolfArena.Game.Online
         // fighter.gd _footsteps for the player's own fighter (its speed as drawn): soft, never shown to anyone
         void OwnSteps(MatchOwnFighter me, Vector3 feet, float delta)
         {
-            if (!me.OnFloor)
-                return;
-            double hs = Math.Sqrt(me.Vx * me.Vx + me.Vz * me.Vz);
-            if (hs < STEP_SPEED)
-            {
-                ownStepTimer = 0;
-                return;
-            }
-            ownStepTimer += delta * (hs / RUN_SPEED);
-            if (ownStepTimer < (me.Stance == MatchStance.Stand ? STEP_STAND_S : STEP_LOW_S))
-                return;
-            ownStepTimer = 0;
-            PlayAt(StepSounds[UnityEngine.Random.Range(0, StepSounds.Length)], feet, OWN_STEP_DB, UnityEngine.Random.Range(0.9f, 1.1f),
-                OWN_STEP_M);
+            if (FighterSteps.Heard(ref ownStepTimer, delta, me.OnFloor, Math.Sqrt(me.Vx * me.Vx + me.Vz * me.Vz), (Stance)(int)me.Stance,
+                    me.Sprinting, out _))
+                PlayAt(StepSounds[UnityEngine.Random.Range(0, StepSounds.Length)], feet, OWN_STEP_DB, UnityEngine.Random.Range(0.9f, 1.1f),
+                    OWN_STEP_M);
         }
 
         // fighter.gd _footsteps for another fighter drawn now (see the file's head): not while out or away (remote_fighter.gd
-        // _physics_process returns first); in the air the pace is kept, under STEP_SPEED it starts again
+        // _physics_process returns first)
         void Steps(MatchView view, in MatchShownFighter f, float delta)
         {
             int slot = f.Slot;
@@ -1095,23 +1097,13 @@ namespace WolfArena.Game.Online
             p.X = f.X;
             p.Y = f.Y;
             p.Z = f.Z;
-            if ((f.Flags & OtherFlags.OnFloor) == 0)
-                return;
-            if (hs < STEP_SPEED)
-            {
-                p.Timer = 0;
-                return;
-            }
-            p.Timer += delta * (hs / RUN_SPEED);
-            bool stand = f.Stance == MatchStance.Stand;
-            if (p.Timer < (stand ? STEP_STAND_S : STEP_LOW_S))
-                return;
-            p.Timer = 0;
-            bool quiet = !stand || hs < WALK_SPEED + 0.3;
-            Vector3 feet = GodotSpace.ToUnity(new GVec3((float)f.X, (float)f.Y, (float)f.Z));
-            PlayAt(StepSounds[UnityEngine.Random.Range(0, StepSounds.Length)], feet, quiet ? STEP_QUIET_DB : STEP_LOUD_DB,
-                UnityEngine.Random.Range(0.9f, 1.1f), quiet ? STEP_QUIET_M : STEP_LOUD_M);
-            if (!quiet && who != null)
+            bool onFloor = (f.Flags & OtherFlags.OnFloor) != 0;
+            var stance = (Stance)(int)f.Stance;
+            if (FighterSteps.Heard(ref p.Heard, delta, onFloor, hs, stance, (f.Flags & OtherFlags.Sprinting) != 0, out bool quiet))
+                PlayAt(StepSounds[UnityEngine.Random.Range(0, StepSounds.Length)],
+                    GodotSpace.ToUnity(new GVec3((float)f.X, (float)f.Y, (float)f.Z)), quiet ? STEP_QUIET_DB : STEP_LOUD_DB,
+                    UnityEngine.Random.Range(0.9f, 1.1f), quiet ? STEP_QUIET_M : STEP_LOUD_M);
+            if (FighterSteps.Step(ref p.Timer, delta, onFloor, hs, stance, out quiet) && !quiet && who != null)
                 Arena.Footstep(who);
         }
 

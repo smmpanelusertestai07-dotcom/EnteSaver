@@ -1,4 +1,4 @@
-// The emotes: eight moves a player can make for the others to see (a wave, a clap, a dance ...). All of them are free and all
+// The emotes: twelve moves a player can make for the others to see (a wave, a clap, a dance ...). All of them are free and all
 // of them are the game's own (tools/character/emotes.py writes their keys, EmoteMoves.cs reads them). An emote is a picture
 // and nothing else: the body it is drawn on stands where it stood, no faster, no smaller and no harder to hit. This file is
 // what they are called, how long each goes, and how one comes into a man's body and leaves it again. Engine-free.
@@ -9,8 +9,9 @@ namespace WolfArena.Core.Rules.Character
     public static class Emotes
     {
         public const int None = -1;
-        public const int Wave = 0, ComeOn = 1, Clap = 2, Laugh = 3, Salute = 4, Dhol = 5, RainDance = 6, Champion = 7;
-        public const int Count = 8;
+        public const int Wave = 0, ComeOn = 1, Clap = 2, Laugh = 3, Salute = 4, Dhol = 5, RainDance = 6, Champion = 7,
+            Sixer = 8, KickStart = 9, TaalThok = 10, Swag = 11;
+        public const int Count = 12;
 
         /// A man begins one at most this often (s), so that everybody sees the same ones: also on the wire.
         public const double GAP = 1.5;
@@ -19,11 +20,12 @@ namespace WolfArena.Core.Rules.Character
         public const double WAIT = 0.6;
 
         // (the ids are in saves and on the wire: never changed, never used again for another one)
-        static readonly string[] ids = { "wave", "come", "clap", "laugh", "salute", "dhol", "rain", "champion" };
+        static readonly string[] ids = { "wave", "come", "clap", "laugh", "salute", "dhol", "rain", "champion", "sixer", "kick", "thok", "swag" };
 
-        static readonly string[] names = { "WAVE", "COME ON", "CLAP", "LAUGH", "SALUTE", "DHOL", "RAIN DANCE", "CHAMPION" };
+        static readonly string[] names = { "WAVE", "COME ON", "CLAP", "LAUGH", "SALUTE", "DHOL", "RAIN DANCE", "CHAMPION",
+            "SIXER", "KICK START", "TAAL THOK", "SWAG" };
 
-        static readonly double[] seconds = { 2.4, 2.3, 2.5, 3.7, 2.1, 6.0, 6.0, 3.6 };
+        static readonly double[] seconds = { 2.4, 2.3, 2.5, 3.7, 2.1, 6.0, 6.0, 3.6, 3.4, 3.2, 2.8, 2.6 };
 
         public static bool Known(int emote) => emote >= 0 && emote < Count;
 

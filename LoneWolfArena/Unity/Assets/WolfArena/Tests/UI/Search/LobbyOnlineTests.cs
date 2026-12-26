@@ -97,7 +97,7 @@ namespace WolfArena.UI.Tests
                     desk.Wait(1);
             }
             Assert.That(online.SearchElapsed(), Is.EqualTo(5.0).Within(1e-9), "the tab's time runs (ALONE_S)");
-            Assert.That(online.SearchStatus(), Is.EqualTo(""), "the tab's own ESTIMATED / STILL SEARCHING...");
+            Assert.That(online.SearchStatus(), Is.EqualTo(""), "the tab's own SEARCHING FOR PLAYERS");
             online.SearchPlayers(out int found, out int needed);
             Assert.That(found, Is.EqualTo(0));
             Assert.That(needed, Is.EqualTo(0), "no PLAYERS n/N for the 1 vs 1");
@@ -142,7 +142,7 @@ namespace WolfArena.UI.Tests
                 Assert.That(online.SearchElapsed(), Is.LessThan(0.0), "the tab counts the group search's time itself");
                 Assert.That(desk.Last.Get("mode"), Is.EqualTo((long)MatchMode.Duo));
                 desk.Wait(1);
-                Assert.That(online.SearchStatus(), Is.EqualTo(""), "the tab's ESTIMATED 0:10");
+                Assert.That(online.SearchStatus(), Is.EqualTo(""), "the tab's own line");
                 for (int i = 0; i < 14; i++)        // 3.5 s: longer than the old LW_FILL_S
                 {
                     online.Process(0.25);
@@ -332,6 +332,26 @@ namespace WolfArena.UI.Tests
             lobby.Dialogs.CloseModal();
             online.Process(0.25);
             Assert.That(Notice(), Is.Null, "said once");
+        }
+
+        /// A member who is paying: his leader's START takes no QR away, for his phone joins that search once the page is closed.
+        [Test]
+        public void AMemberWhoPaysFollowsHisLeaderOnceThePageIsClosed()
+        {
+            cloud = NewCloud();
+            Group(cloud, 2, "b");
+            online.Attach(lobby);
+            CoinsBuy.OpenPay(lobby.Dialogs, PayOrder());
+            VisualElement page = lobby.Dialogs.Modal;
+            cloud.SearchNeeded = 4;
+            for (int i = 0; i < 40; i++)
+                online.Process(1.0);
+            Assert.That(desk.Searches, Is.EqualTo(0), "nothing asked");
+            Assert.That(lobby.Dialogs.Modal, Is.SameAs(page), "the PAY page stays");
+            Assert.That(lobby.Loads, Is.Empty);
+            lobby.Dialogs.CloseModal();
+            online.Process(0.25);
+            Assert.That(desk.Searches, Is.EqualTo(1), "the leader still searches: so does this phone now");
         }
 
         /// A DUO / SQUAD search is stopped first: a pack's tap says so and makes no order.

@@ -68,6 +68,10 @@ namespace WolfArena.Core.Rules.Tests
         [TestCase(Emotes.Clap, 3)]
         [TestCase(Emotes.Dhol, 30)]
         [TestCase(Emotes.Salute, 1)]
+        [TestCase(Emotes.Sixer, 2)]
+        [TestCase(Emotes.KickStart, 3)]
+        [TestCase(Emotes.TaalThok, 4)]
+        [TestCase(Emotes.Swag, 3)]
         public void EachSoundComesOnceARound(int e, int sounds)
         {
             Assert.That(EmoteSounds.Count(e), Is.EqualTo(sounds));
@@ -106,7 +110,7 @@ namespace WolfArena.Core.Rules.Tests
                             Is.LessThan(0.6 * Arrives(step, FighterSteps.LOUD_DB, FighterSteps.LOUD_REACH, metres)), b.Sound + " at " + metres);
                 }
             }
-            Assert.That(names.Count, Is.EqualTo(8));
+            Assert.That(names.Count, Is.EqualTo(11));
         }
     }
 }

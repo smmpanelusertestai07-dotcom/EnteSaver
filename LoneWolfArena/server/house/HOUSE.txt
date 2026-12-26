@@ -22,6 +22,7 @@ WHAT IT IS
   house.mjs                THE OPERATOR'S TOOL: keys, text, paste, box, state, order
   check.mjs                THE CHECK FROM OUTSIDE, with a whole 1 v 1
   google.sh                Mumbai: one paste in the provider's browser shell
+  aws.sh                   Mumbai, for tests on AWS's Free plan: one paste in its browser shell (AWS)
   digitalocean.mjs         Bengaluru: one command over the provider's API
   operator.txt             the operator's two public keys (house.mjs keys makes it)
   orders/<machine>.txt     the newest order for each machine
@@ -63,6 +64,7 @@ FROM "THE ACCOUNT IS OPEN" TO "PLAYERS ON IT"
   on where it stopped, and starts a machine that is switched off. In the same words, with look or away in the place of
   up: how it is, and everything taken back; with again: a machine that hangs, switched off and on. It never upgrades an
   account, never changes which bill a project belongs to, and touches no other project.
+  MUMBAI FOR TESTS (aws.sh): the chapter AWS below.
   BENGALURU (digitalocean.mjs). The owner makes an access token with the rights that stand in the head of the
   file, and an end date, and pastes it into the safe form (a network secret for api.digitalocean.com, sent as
   Authorization: Bearer), never into a chat. Then
@@ -78,6 +80,97 @@ FROM "THE ACCOUNT IS OPEN" TO "PLAYERS ON IT"
   <name> may be the address itself, written 203-0-113-7.sslip.io: a public service that gives each address a
   name, enough for a certificate. A name of the game's own is better for the long run, and not the one that the
   Cloudflare host may have: an A record without any proxy in front, then the order host (ORDERS).
+
+AWS (aws.sh: Mumbai, for tests, on an account with the Free plan)
+  THE LINE. The owner opens https://ap-south-1.console.aws.amazon.com/cloudshell/home?region=ap-south-1 , logged in with
+  the mail address that opened the account, waits for the sign $ and pastes, with the commit in both places:
+    cd "$(mktemp -d)" && git init -q && git remote add origin https://github.com/<owner>/<repository>.git && git fetch
+    -q --depth 1 --filter=blob:none origin <commit> && git checkout -q <commit> -- LoneWolfArena/server/house && bash
+    LoneWolfArena/server/house/aws.sh up --api https://<the live wa-api>
+  (all of it in one line). A question about pasting text of several lines: "Paste". It asks nothing itself, says each of
+  its 7 steps, and ends with one line for the chat, as google.sh does:
+    HOUSE a1 203-0-113-7.sslip.io c7i-flex.large ap-south-1a ready
+  WHAT up DOES
+    1 the account   is the login good, is a machine there already, which plan. PAID: it stops before anything is made,
+                    and goes on only with --paid at the end of the line; nor does up or again switch on a machine that is
+                    off without it. AWS does not say which plan? It asks three times when AWS is only busy, says so,
+                    goes on, and the last line has "(the plan is not known)"
+    2 the network   the one that AWS has ready (the default VPC). Is it missing, it says so and lets AWS make it
+    3 the group     in: 80 and 443, nothing else, no SSH; out: all. Has an older group more open, it is said
+    4 the picture   Ubuntu 24.04, by Canonical's public list; is that list refused, by Canonical's own number
+    5 the address   one that stays (Elastic IP)
+    6 the machine   c7i-flex.large (2 threads, 4 GB), else m7i-flex.large (8 GB), else t3.small (2 GB), each in zone a, b
+                    and c. A disk of 10 GB, encrypted, that goes with the machine. No role, no key, IMDSv2 with one hop.
+                    None to be had: it says which it asked for and why not, and gives the address back. Has another window
+                    made one meanwhile (AWS takes the same order once in each zone, not once in all), the older one stays
+    7 it waits      until the box answers, till 15 minutes after the paste at most: after 20 to 30 without a key
+                    AWS closes the shell. The window may be closed
+  The same line again is always safe: it makes no second machine, puts right what is missing, switches on what is off,
+  and makes a new one when the old one was ended by hand. Are there two, the last line says "2 MACHINES".
+  --size small is t3.small, tiny is t3.micro (1 GB: only to see whether the account may have a machine at all).
+  In the same words, with another one in the place of all from "up" on:
+    look     how it is, its address, the plan, the credit, what it costs a month (all of the name counted)
+    again    started anew when it hangs (AWS waits some minutes for it to end by itself, and then cuts it off)
+    away     machine, disk, address and group are taken back. It asks AWS once more, and only then says "nothing is left,
+             nothing costs". A default network that up let AWS make stays: it costs nothing. A machine of another name, or
+             one that somebody put in our group, is not taken: it is named, for it costs
+  All that it makes has the tag wolf-house=<name>, and it changes and takes away nothing else.
+  WHEN AWS SAYS NO. The owner reads one plain sentence and what to do; the last line has AWS's own word as well:
+    PendingVerification, OptInRequired      the account is new, or its card is not accepted: the mail first. Then
+                                            wait 4 hours, the same line again
+    AuthFailure                             the login, the card, or the account is new: the mail, log in again, else wait
+    UnauthorizedOperation                   not the login that opened the account, or the account is new
+      ... "service control policy"          a rule AWS has set for the account (a Region or a service it may not use): no waiting
+    ExpiredToken, NoCredentials             the shell's login is over: load the page anew
+    VcpuLimitExceeded                       too few processors. All kinds here need 2. More: the console, Service Quotas,
+                                            Amazon EC2, "Running On-Demand Standard (A, C, D, H, I, M, R, T, Z) instances"
+    InsufficientInstanceCapacity            no room in Mumbai, all three kinds asked: in an hour again
+    InvalidParameterCombination             "not eligible for Free Tier": the next kind is asked for by itself
+    RequestLimitExceeded, NoAnswer          in 10 minutes again
+    ....NotFound                            a new thing is not seen everywhere yet: asked 6 times, then in 5 minutes again
+    DependencyViolation                     (away) something still uses the group: in 10 minutes again
+    Blocked                                 nothing more is pasted: a case at AWS under "Account and billing"
+    another word                            the line has what AWS wrote. A mail address, the account's number and keys never
+  WHAT IT COSTS (list prices of 25 Dec 2026 in US dollars, before tax; a month has 730 hours)
+    c7i-flex.large 0.08479 an hour = 61.90 a month, m7i-flex.large 0.10075 = 73.55, t3.small 0.0224 = 16.35, t3.micro
+    0.0112 = 8.18; the address 0.005 = 3.65, also without a machine; the disk 0.0912 a GB = 0.91. 100 GB a month leave it
+    without a price, then 0.1093 a GB. t3 kinds may cost more than that when they work hard for hours ("unlimited"):
+    0.05 for each hour of a thread above their part, so up to 58 (small) or 66 (micro) a month more. The screen says it.
+    On the Free plan nothing is charged: it comes out of the credit. 100 dollars hold the first kind for about 45 days.
+    An account whose credit is gone (below 1 dollar) gets no machine from aws.sh: AWS would close it.
+    THEN, OR AFTER SIX MONTHS, AWS CLOSES THE ACCOUNT: 90 days later all in it is deleted. So no player's match belongs
+    there for good, and away is said when a test is over.
+    The plan ends for good, and money can be charged, when the account joins an Organization, sets up Control Tower, and by
+    some contracts. aws.sh touches none of this, no support plan, no bill, no user and no key.
+  THE SECOND WAY, when CloudShell does not open ("pending", "Unable to start the environment"). The same start text goes
+  into the console's own form. The browser is on https://ap-south-1.console.aws.amazon.com/ec2/home?region=ap-south-1 ,
+  and at the top of the page stands Mumbai.
+    0 owner      top right, the account's name > Billing and Cost Management: it says "Free plan"? Else stop here and ask:
+                 this form does not look, and on a PAID plan the machine is charged
+    1 owner      in the left list: Elastic IPs > Allocate Elastic IP address. At the end: Add new tag, key wolf-house,
+                 value a1. Allocate. The address goes to the chat
+    2 operator   house/house.mjs text --name a1 --host <the address with - for .>.sslip.io --api https://<the live wa-api>
+                 --commit <hash> --operator house/operator.txt --free-gb 100       and sends it as a file. Nothing in it is
+                 secret
+    3 owner      in the left list: EC2 Dashboard > Launch instance
+                   Name and tags        "Add additional tags": key wolf-house, value a1, for Instances and Volumes
+                   Application and OS   Quick Start: Ubuntu, Ubuntu Server 24.04 LTS, 64-bit (x86)
+                   Instance type        c7i-flex.large (it must say "Free tier eligible")
+                   Key pair             Proceed without a key pair
+                   Network settings     Edit. Auto-assign public IP: Disable. Create security group. The rule for SSH:
+                                        Remove. Add two rules: HTTP and HTTPS, each from Anywhere (0.0.0.0/0)
+                   Configure storage    10 GiB, gp3. Advanced > the volume > Encrypted: Yes, KMS key: the default
+                                        one, aws/ebs. The machine's own keys lie on this disk
+                   Advanced details     IAM instance profile: none. Metadata version: V2 only. Metadata response hop
+                                        limit: 1. User data, the last field: all of the file, from #!/bin/bash on. No tick
+                                        at "User data has already been base64 encoded"
+                 Launch instance
+    4 owner      Elastic IPs: the address > Actions > Associate Elastic IP address > the machine > Associate
+    5            10 minutes later https://<the name of 2>/house/box shows a text. When CloudShell opens later, the line
+                 finds this machine by its tag: look, again and away work. (away leaves the group that the form made: it
+                 has no tag, and costs nothing)
+    By hand taken back: Instances > Instance state > Terminate; then Elastic IPs > Actions > Release. Both, or the address
+    goes on costing.
 
 JOINING (nobody plays on the machine before)
   1 node house/house.mjs box <host>          opens the box with its two keys into two files that only you can read:
@@ -224,8 +317,9 @@ DEAD AT 21:00 ON A SUNDAY
 
 THROWING EVERYTHING AWAY
   1 LEAVING 1 to 3.
-  2 Mumbai: the same line with away in the place of up. Bengaluru: node house/digitalocean.mjs away --go. Both say what
-    they take away, and end with "nothing of it is left that costs money". In Mumbai the budget stays, it costs nothing.
+  2 Mumbai: the same line with away in the place of up (AWS: in the place of all from up on). Bengaluru:
+    node house/digitalocean.mjs away --go. Each says what it takes away, and ends with "nothing of it is left that costs
+    money" (AWS: "nothing is left, nothing costs"). At Google the budget stays, it costs nothing.
   3 npx wrangler secret delete MATCH_SERVER_KEY_NODE and MATCH_TICKET_KEY_NODE; house-<machine>*.json and
     orders/<machine>.txt deleted; the access token deleted in the provider's panel.
   The machine's keys and results exist nowhere else: gone is gone.
@@ -255,6 +349,15 @@ WHAT IS PROVEN, AND WHAT ONLY A REAL MACHINE CAN PROVE
     under systemd's own checker; the firewall's rules given to the real iptables, in a network space of their own;
   - every different call of google.sh, read by the provider's own command reader (SDK 570.0.0, nothing sent),
     and every call of both houses, its order and its failures against stand-ins (google.test, digitalocean.test).
+  Proven here on 25 Dec 2026, for aws.sh, without any account: every step, every refusal above and what is left after it,
+    against a stand-in (aws.test); every different call of it, read by the provider's own program (AWS CLI 2.44.8, its word
+    --generate-cli-skeleton output, nothing sent); the order for the machine as that program sends it, and its form of a
+    refusal, against a small server on the same computer. (Later than that reading: describe-security-group-rules, the
+    questions for other names and for the time of the start; their forms were checked with jmespath only.) NOT proven:
+    any answer of the real AWS. Whether the Free plan takes c7i-flex.large with an encrypted disk; whether a new
+    account may have a machine and an address; how CloudShell looks and takes the paste on a phone; the form of the
+    second way; whether 10 GB and 2 GB of memory (t3.small) are enough; how long it takes. (To read the calls once
+    more: AWS_CALLS=<file> writes them down while aws.test runs.)
   Proven on 23 Dec 2026 at 20:10 UTC on a real Ubuntu 24.04 with 4 cores (rehearsal.sh, below; Docker 29.10.2, compose
   5.8.1): 36 seconds from the start text to a match server behind its front, Docker's install and the images in it; its
   own 1 v 1 good after 55 seconds; one more through the front, 721 pictures without one missing, ticks of 16.7 ms; SSH
@@ -339,6 +442,21 @@ THE PROVIDERS' PAGES (read on 23 Dec 2026; in brackets the date on the page)
     platform/regional-availability (17 Dec); platform/account/resource-limits (10 Nov) and view-resource-limits (18 Dec)
     products/networking: firewalls limits (4 Aug), reserved-ips limits (13 Nov) and pricing; products/uptime
   docs.aws.amazon.com, EC2 user data: 16 KB at most, the least of all: start.mjs LIMIT is this one (Linode's too)
+  docs.aws.amazon.com for aws.sh (read on 25 Dec 2026)
+    cli/latest/reference: every command that it calls; cli/latest/userguide/cli-usage-error-format: how a refusal looks
+    AWSEC2/latest/APIReference/errors-overview, STS/latest/APIReference/CommonErrors: the words of the refusals
+    AWSEC2/latest/UserGuide: ec2-free-tier-usage (the kinds on the Free plan), troubleshooting-launch, user-data,
+      elastic-ip-addresses-eip, working-with-eips, ec2-launch-instance-wizard, ec2-instance-launch-parameters,
+      ec2-instance-reboot, troubleshoot-unreachable-instance; ec2/latest/devguide/ec2-api-idempotency: the client token
+      (once in each zone), eventual-consistency: what was just made is not seen everywhere
+    ec2/latest/instancetypes: ec2-instance-regions (the kinds in Mumbai), ec2-instance-quotas
+    awsaccountbilling/latest/aboutv2/free-tier-plans: when the plan ends, and what ends it
+    aws-cost-management/latest/APIReference/API_freetier_GetAccountPlanState; general/latest/gr/billing: this service
+      answers in us-east-1 only, so this one question, which changes nothing, is not asked in Mumbai
+    accounts/latest/reference/scps-and-rcps-for-projects: what an account of the new kind is forbidden: none of this
+    cloudshell/latest/userguide: getting-started, limits (20 to 30 minutes without a hand on it), vm-specs, troubleshooting
+    pricing.us-east-1.amazonaws.com, the price files AmazonEC2 and AmazonVPC of ap-south-1: the prices
+    documentation.ubuntu.com/aws, find-ubuntu-images: the public list of pictures, and Canonical's number at AWS
   docs.docker.com: engine/install/ubuntu (its key), engine/network/packet-filtering-firewalls (the chain DOCKER-USER)
   chrony 4.5, client.c: the columns of chronyc -c tracking.  sslip.io (nip.io is the same service): how its names
   work, and that the authority gives them 250,000 certificates and not the usual 50

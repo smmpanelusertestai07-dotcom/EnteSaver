@@ -14,6 +14,7 @@
 #   Tools/build_apk.sh --release --version-code <n> --version-name <x.y.z> <worktree> <out.apk>   the release
 #   Tools/build_apk.sh --live-test --accounts <id>[,<id>...] <worktree> <out-LIVETEST.apk>      the live-test build
 #   Tools/build_apk.sh --test-world <file with the address> <worktree> <out-TESTWORLD.apk>      the test-world build
+#   Tools/build_apk.sh --test-world <file with the address> --test-money <worktree> <out-MONEY-TESTWORLD.apk>   .. with money
 #
 # The APK is built and checked in a temporary folder of its own (mode 700; never inside a git work tree) and
 # lands at <out.apk> only when every check passes (an older file at <out.apk> is removed first, so a failed
@@ -89,6 +90,11 @@
 # is in the one text it reads at its start; an APK of any other kind that has one of these is refused (a text left over in
 # a build slot would give the address away). Whoever has the APK can read the address in it: for our own phones alone,
 # deleted with the world.
+# --test-money after it: THE TEST-WORLD BUILD WITH MONEY, for a world whose money parts are on (server/world/CLOUDFLARE.txt):
+# the same app with one define more, so that it makes the game's money calls to its own world too: test coins, paid rooms,
+# cups with an entry, withdrawals that pay nothing out; only buying takes real rupees, and its pages say so. Its version name
+# ends in -MONEY-TESTWORLD, its banner is TEST WORLD: TEST COINS, <out.apk> must end in -MONEY-TESTWORLD.apk, and no other
+# build's name holds MONEY. uwrun gets WA_TEST_WORLD_WITH_MONEY=1 for that build alone (refused from the environment).
 # Needs env.sh (UW_ENV): UW_LAUNCHER, ANDROID_BUILD_TOOLS (apksigner, aapt, aapt2, zipalign, dexdump), ANDROID_JDK.
 # Tools/test_build_apk.sh tests it with a throwaway key (seconds); Tools/test_release_fence.sh makes a whole
 # release build with stand-in keys and then looks for them everywhere (a long run).
@@ -116,6 +122,7 @@ BUILD_INFO="Assets/WolfArena/Scripts/Core/BuildInfo.cs"   # (the versions the ga
 WORLD_PACKAGE="com.lonewolf.arena.world"
 WORLD_LABEL="WOLF WORLD TEST"
 WORLD_BANNER="TEST WORLD - NOT FOR PLAYERS"
+WORLD_MONEY_BANNER="TEST WORLD: TEST COINS"
 WORLD_TEXT="TestWorldAddress"
 WORLD_RULE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)/Assets/WolfArena/Scripts/Core/TestWorldUrl.cs"
 # Is a save secret the one of the game's releases? (The Godot build asks the same script; the SHA-256 it compares with is
@@ -326,8 +333,16 @@ if not 24 <= len(gate) <= 40:
 }
 
 # The test-world build's marks: its version name ends in -TESTWORLD (BuildInfo.TestWorldSuffix) and the phone shows it as
-# WOLF WORLD TEST, and no other build has one of the two. Nothing (exit 0) when that holds; else why, on stdout.
-test_world_name_problem() {  # <version name> <the app's name on the phone> <1: the test-world build | 0: any other>
+# WOLF WORLD TEST, and no other build has one of the two; the kind with money, and no other, has -MONEY before that end
+# (BuildInfo.TestWorldMoneyMark). Nothing (exit 0) when that holds; else why, on stdout.
+test_world_name_problem() {  # <version name> <the app's name on the phone> <1: the test-world build | 0: any other> [1: with money]
+  case "${4:-0}:$1" in
+    1:*-MONEY-TESTWORLD | 0:*) ;;
+    *) echo "the version name '$1' of the test-world APK with money does not end in -MONEY-TESTWORLD: this machine's build tool made the other kind"; return 1 ;;
+  esac
+  case "${4:-0}:$1" in
+    0:*MONEY*) echo "the APK's version name '$1' holds MONEY, and this is no test-world build with money"; return 1 ;;
+  esac
   if [ "$3" = 1 ]; then
     case "$1" in
       *-TESTWORLD) ;;
@@ -373,14 +388,14 @@ if world and (not address or (texts, right, stray) != (1, 1, 0)):
 }
 
 # The APK is the test-world build as it was asked for (its address on stdin), or has nothing of one.
-check_test_world() {  # <apk> <1: the test-world build | 0: any other>
+check_test_world() {  # <apk> <1: the test-world build | 0: any other> [1: with money]
   local badging name label why
   badging="$("$BT/aapt" dump badging "$1")" || { say "ERROR: aapt could not read the APK"; return 1; }
   name="$(grep -m1 "^package:" <<< "$badging" | sed -n "s/.* versionName='\([^']*\)'.*/\1/p")"
   label="$(grep -m1 "^application-label:" <<< "$badging" | sed -n "s/^application-label:'\(.*\)'\$/\1/p")"
-  why="$(test_world_name_problem "$name" "$label" "$2")" || { say "ERROR: $why"; return 1; }
+  why="$(test_world_name_problem "$name" "$label" "$2" "${3:-0}")" || { say "ERROR: $why"; return 1; }
   check_world_text "$1" "$2" || return 1
-  [ "$2" != 1 ] || say "test-world build: $label, version name $name, its only server https://<host hidden> ($WORLD_BANNER)"
+  [ "$2" != 1 ] || say "test-world build$([ "${3:-0}" != 1 ] || echo " WITH MONEY"): $label, version name $name, its only server https://<host hidden> ($([ "${3:-0}" = 1 ] && echo "$WORLD_MONEY_BANNER" || echo "$WORLD_BANNER"))"
 }
 
 # A release is no debuggable (development) build.
@@ -680,10 +695,10 @@ PY
 # What the app's Java side writes into the phone's log, read from the APK's dex files (dexdump -d):
 #   - the app's first line names the commit it was built from and the APK's own build number (BuildStampSetup; the commit is
 #     uwrun's): a phone's log says which code it ran. A release is built from a commit, with no change beside it.
-#   - in a hardened APK (a release, or WA_HARDEN=1) Google's text input library has no Log.v, Log.d, Log.i or println: with
-#     them what a player types would be in the log (QuietTextInputSetup). A library that is not there under the name the step
-#     looks for is refused too.
-check_java_log() {  # <apk> <scratch folder> <hardened: 1|0> <release: 1|0>
+#   - in a hardened APK (a release, or WA_HARDEN=1) and in the test-world APK with money, Google's text input library has no
+#     Log.v, Log.d, Log.i or println: with them what a player types would be in the log (QuietTextInputSetup). A library that is
+#     not there under the name the step looks for is refused too.
+check_java_log() {  # <apk> <scratch folder> <hardened, or with money: 1|0> <release: 1|0>
   local badging
   badging="$("$BT/aapt" dump badging "$1" | grep '^package:')"
   python3 -I - "$1" "$BT/dexdump" "$2" "$3" "$4" "$badging" <<'PY'
@@ -805,7 +820,7 @@ PY
 
 main() {
   local release=0 worktree out project package licences work cand signer="" keystore pass_file key_alias
-  local secret="" signers_text code="" name="" live=0 accounts="" why world=0 address="" hard=0 certificate="" loose=""
+  local secret="" signers_text code="" name="" live=0 accounts="" why world=0 money=0 address="" hard=0 certificate="" loose=""
   local -a signers=() launch=()
   # THE TEST-WORLD BUILD: --test-world <file with the address> first, and never with --release or --live-test
   if [ "${1:-}" = "--test-world" ]; then
@@ -829,6 +844,11 @@ main() {
     why="$(printf '%s' "$address" | test_world_problem "$WORLD_RULE")" || { say "the file with the test world's address: $why"; exit 2; }
     address="${address%$'\n'}"
     address="${address%$'\r'}"
+    # (its second kind, with money)
+    if [ "${1:-}" = "--test-money" ]; then
+      money=1
+      shift
+    fi
     case "${1:-}" in
       --release)
         say "--test-world is never a release: the test-world build is a test build (an app of its own, Unity's debug key)"
@@ -879,6 +899,11 @@ main() {
       say "  with --release)"
       exit 2
       ;;
+    --test-money)
+      say "--test-money: only a test-world build has a kind with money: \`--test-world <file with the address> --test-money <worktree>"
+      say "  <out-MONEY-TESTWORLD.apk>\`"
+      exit 2
+      ;;
     --test-world)
       say "$1: a test-world build is \`--test-world <file with the address> <worktree> <out-TESTWORLD.apk>\` (options first; never"
       say "  with --release or --live-test)"
@@ -903,6 +928,11 @@ main() {
     1:*) say "a test-world APK's file name ends in -TESTWORLD.apk (it never goes to a player): not '$out'"; exit 2 ;;
     0:*TESTWORLD*) say "only a test-world build (--test-world) makes an APK whose name holds TESTWORLD: not '$out'"; exit 2 ;;
   esac
+  case "$money:${out##*/}" in
+    1:*-MONEY-TESTWORLD.apk) ;;
+    1:*) say "the file name of a test-world APK with money ends in -MONEY-TESTWORLD.apk: not '$out'"; exit 2 ;;
+    0:*MONEY*) say "only a test-world build with money (--test-world <file> --test-money) makes an APK whose name holds MONEY: not '$out'"; exit 2 ;;
+  esac
   [ -n "${UW_ENV:-}" ] && [ -f "$UW_ENV" ] || { say "set UW_ENV to this machine's env.sh"; exit 3; }
   # shellcheck disable=SC1090
   . "$UW_ENV"
@@ -923,6 +953,11 @@ main() {
   if [ -n "${UW_TEST_WORLD_FILE+x}${WA_TEST_WORLD_FILE+x}" ]; then
     say "UW_TEST_WORLD_FILE or WA_TEST_WORLD_FILE is set (environment or $UW_ENV): unset it; a test-world build's address"
     say "  is given as \`--test-world <file with the address>\`"
+    exit 2
+  fi
+  if [ -n "${WA_TEST_WORLD_WITH_MONEY+x}" ]; then
+    say "WA_TEST_WORLD_WITH_MONEY is set (environment or $UW_ENV): unset it; a test-world build with money is asked for with"
+    say "  \`--test-world <file with the address> --test-money\`"
     exit 2
   fi
   case "${WA_FAST:-}" in
@@ -1037,14 +1072,22 @@ main() {
   elif [ "$world" = 1 ]; then
     # (the address to uwrun in a file of the build folder, for this build alone: its Editor's release mode makes it the
     # test-world build. A path, not the address: Unity and Gradle print environment values when a build fails)
-    say "test-world build, its only server https://<host hidden>: $WORLD_BANNER"
+    if [ "$money" = 1 ]; then
+      say "test-world build WITH MONEY (its own world's test coins; nothing is paid out), its only server https://<host hidden>: $WORLD_MONEY_BANNER"
+    else
+      say "test-world build, its only server https://<host hidden>: $WORLD_BANNER"
+    fi
     (umask 077 && printf '%s\n' "$address" > "$work/test-world") || { say "cannot write in the build folder"; exit 3; }
     # (a uwrun that knows this build refuses its variable for every other command; one that does not would build a test APK)
     if UW_TEST_WORLD_FILE="$work/test-world" "${UW_LAUNCHER:-uwrun}" status > /dev/null 2>&1; then
       say "this machine's uwrun knows no test-world build yet: run Tools/install_uwrun.sh of this project first; nothing built"
       exit 3
     fi
-    UW_TEST_WORLD_FILE="$work/test-world" "${launch[@]}"
+    if [ "$money" = 1 ]; then
+      WA_TEST_WORLD_WITH_MONEY=1 UW_TEST_WORLD_FILE="$work/test-world" "${launch[@]}"
+    else
+      UW_TEST_WORLD_FILE="$work/test-world" "${launch[@]}"
+    fi
     rm -f "$work/test-world"
   else
     "${launch[@]}"
@@ -1063,13 +1106,13 @@ main() {
   fi
   check_signature "$cand" "$signer" || exit 1
   check_apk "$cand" "$package" || exit 1
-  check_java_log "$cand" "$work" "$hard" "$release" || exit 1
+  check_java_log "$cand" "$work" "$([ "$hard$money" = 00 ] && echo 0 || echo 1)" "$release" || exit 1
   check_live_test_marker "$cand" "$live" || exit 1   # [sp-release]
-  printf '%s' "$address" | check_test_world "$cand" "$world" || exit 1
+  printf '%s' "$address" | check_test_world "$cand" "$world" "$money" || exit 1
   check_contents "$cand" "$licences" "$work" || exit 1
   mv -f "$cand" "$out"
   ls -la "$out"
-  say "OK ($([ "$release" = 1 ] && echo "release key and keys" || echo "debug key")$([ "$live" = 1 ] && echo ", live-test build: TEST BUILD - NOT FOR PLAYERS, the test phones only, delete it after the test")$([ "$world" = 1 ] && echo ", test-world build: $WORLD_BANNER, our own phones only, delete it with its world"), $(stat -c %s "$out") bytes)"
+  say "OK ($([ "$release" = 1 ] && echo "release key and keys" || echo "debug key")$([ "$live" = 1 ] && echo ", live-test build: TEST BUILD - NOT FOR PLAYERS, the test phones only, delete it after the test")$([ "$world" = 1 ] && echo ", test-world build$([ "$money" != 1 ] || echo " WITH MONEY"): $WORLD_BANNER, our own phones only, delete it with its world"), $(stat -c %s "$out") bytes)"
   [ "$release" != 1 ] || release_next_steps "$code" "$name"
 }
 

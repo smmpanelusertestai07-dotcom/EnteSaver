@@ -1,10 +1,12 @@
 // HUD: the hints of a player's first matches (hud.gd _draw_tips, and ours): what a button does, in a few words on a plate beside
 // it. They wait while a page lies over the match and while the player is out of the round; one goes once its button was used, all
-// of them with the round's end. The match's first round names three controls, a later one two more (Arena: HudTips.Due).
+// of them with the round's end. The match's first round names three controls, a later one two more (Arena: HudTips.Due). The med kit's
+// comes in any round of such a match, when it would help him: it has a time of its own.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Game;
 using WolfArena.Save;
 
 namespace WolfArena.UI.Hud
@@ -12,7 +14,7 @@ namespace WolfArena.UI.Hud
     public sealed partial class HUD
     {
         /// A hint: the control it stands beside, its words on one line or two, the rounds that show it (1: the first; 2: every
-        /// later one), and whether one tap is its button's whole use (the others are held).
+        /// later one; ANY_ROUND: whenever its button would help, for its own HudTips.SECONDS), and whether one tap is its button's whole use (the others are held).
         public readonly struct Tip
         {
             public readonly string Id, Line, Line2;
@@ -33,7 +35,9 @@ namespace WolfArena.UI.Hud
         {
             new Tip("joystick", 1, false, "MOVE"), new Tip("fire_r", 1, false, "HOLD TO FIRE", "DRAG TO AIM"),
             new Tip("wall", 1, true, "TAP: SHIELD WALL"), new Tip("jump", 2, true, "TAP: JUMP"), new Tip("scope", 2, true, "TAP: SCOPE"),
+            new Tip("medkit", ANY_ROUND, true, "TAP: MEDKIT"),
         };
+        public const int ANY_ROUND = 0;
         /// A control held this long (s) is known: its hint goes, in TIP_GO_S.
         public const double TIP_USED_S = 0.5, TIP_GO_S = 0.25;
         /// The letters, a line, the plate's room beside and over them, its cut corner and its gap to the button (of u).
@@ -41,7 +45,7 @@ namespace WolfArena.UI.Hud
         /// The least room between a plate and anything else (of u), and how often a plate looks whether its place is still free (s).
         const double TIP_CLEAR = 0.004, TIP_LOOK_S = 0.5;
 
-        double tipsTime;
+        double tipsTime, kitTime = HudTips.SECONDS;       // what is left of the hints' time, and of the med kit's
         bool tipsAsked;                                  // this match shows hints: what the player uses is counted from now on
         readonly double[] tipUsed = new double[TIPS.Count], tipGone = new double[TIPS.Count];
         readonly Rect[] tipPlates = new Rect[TIPS.Count];
@@ -100,20 +104,26 @@ namespace WolfArena.UI.Hud
                 if (tipUsed[i] >= TIP_USED_S)
                     tipGone[i] = Math.Min(tipGone[i] + real / TIP_GO_S, 1.0);
             }
-            if (!TipsWait)
-                tipsTime = Math.Max(tipsTime - real, 0.0);
+            if (TipsWait)
+                return;
+            tipsTime = Math.Max(tipsTime - real, 0.0);
+            if (KitInvites())
+                kitTime = Math.Max(kitTime - real, 0.0);
         }
 
+        // How long the hint `i` may still stand there (s).
+        double TipLeft(int i) => TIPS[i].Round != ANY_ROUND ? tipsTime : tipsAsked && KitInvites() ? kitTime : 0.0;
+
         // The control is there and the player does not know it yet.
-        bool TipDue(int i, int round) => TIPS[i].Round == round && tipGone[i] < 1.0 && layout.Get(TIPS[i].Id) is GDict
+        bool TipDue(int i, int round) => (TIPS[i].Round == round || TIPS[i].Round == ANY_ROUND) && TipLeft(i) > 0.0 && tipGone[i] < 1.0 && layout.Get(TIPS[i].Id) is GDict
             && (HudLayout.Kind(TIPS[i].Id) != "button" || ButtonVisible(TIPS[i].Id));
 
         void DrawTips(ICanvas2D ci, Vector2 vs, double u)
         {
             DrawLesson(ci, u);                                   // (HUD.Lesson.cs)
-            if (tipsTime <= 0.0 || TipsWait)
+            if ((tipsTime <= 0.0 && !(tipsAsked && kitTime > 0.0 && KitInvites())) || TipsWait)
                 return;
-            double a = GMath.Clampf(tipsTime, 0.0, 1.0), px = u / 960.0;
+            double px = u / 960.0;
             int round = TipRound, fs = (int)(TIP_FS * u);
             PlaceTips(ci, u, round, fs);
             for (int i = 0; i < tipPlates.Length; i++)
@@ -122,7 +132,7 @@ namespace WolfArena.UI.Hud
                 if (r.width <= 0f)
                     continue;
                 Tip t = TIPS[i];
-                double b = a * (1.0 - tipGone[i]);
+                double b = GMath.Clampf(TipLeft(i), 0.0, 1.0) * (1.0 - tipGone[i]);
                 Said(r);
                 HudDraw.CutPlate(ci, r, TIP_CUT * u, A(PLATE_INK, PLATE * b));
                 HudDraw.CutEdge(ci, r, TIP_CUT * u, A(UiKit.GOLD, b), 2.0 * px);

@@ -68,7 +68,7 @@ namespace WolfArena.UI
                 new Item("v_reload", "RELOAD", "Tap RELOAD beside FIRE. It reloads by itself when the magazine is empty."),
                 new Item("v_fist", "SWITCH  ·  SIDEARM  ·  FISTS", "SWITCH goes from gun to WREN 9 sidearm and back. Fists out you run 20 % faster.")),
             new Group("ITEMS",
-                new Item("v_medkit", "MEDKIT  x2", "+75 HP over 4 seconds. You walk slower; firing cancels it."),
+                new Item("v_medkit", "MEDKIT  x2", "+75 HP over 4 seconds. You walk slower; firing cancels it. Not in the water."),
                 new Item("v_wall", "SHIELD WALL  x2", "One tap: a wall of sand bags before you. It takes 600 damage and stands for 45 seconds."),
                 new Item("item_grenade", "FRAG GRENADE  x1", "Tap it, then FIRE to throw. Up to 130 damage (a vest stops a quarter), 3 s fuse.")),
             new Group("THE MATCH",
@@ -148,7 +148,7 @@ namespace WolfArena.UI
         }
 
         /// <summary>What PLAY THE LESSON is, beside its button.</summary>
-        public const string LESSON_LINE = "One round that shows you every button. It ends in a win.";
+        public const string LESSON_LINE = "One short round: move, aim, fire, wall. It ends in a win.";
 
         /// <summary>PLAY THE LESSON over the page `body` where it is open in a lobby: the led first round again (not Godot's). Over a
         /// match, and in no lobby, there is none.</summary>

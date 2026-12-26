@@ -45,7 +45,7 @@ namespace WolfArena.UI
         /// over, which the page itself shows).
         public static Action<string, string> CupEnded;
 
-        public const string CUP_GROUP = "LEAVE YOUR TEAM OR ROOM FIRST: A CUP IS PLAYED ALONE.";
+        public const string CUP_GROUP = "LEAVE YOUR GROUP OR ROOM FIRST: THE CUP BRINGS ITS OWN PLAYERS.";
 
         /// The ticket of a cup's match (CupsPage's PLAY): "" when it goes, else why not. The searches stop (NewRoomTicket), a team
         /// or a room is left first by the player himself.
@@ -84,7 +84,7 @@ namespace WolfArena.UI
         {
             if (t.Kind != RoomTicket.CUP)
                 return false;
-            CupEnded?.Invoke(t.Err, t.Err == "state" ? "" : why);
+            CupEnded?.Invoke(t.Err, t.Err == "state" || t.Err == "late" ? "" : why);
             return true;
         }
     }

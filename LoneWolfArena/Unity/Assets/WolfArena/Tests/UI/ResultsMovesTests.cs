@@ -1,6 +1,6 @@
 // How page 1 after a match comes in (ResultsScreen.Moves.cs, not in the Godot game): the title, the medal, the numbers one after the
 // other, the numbers counted up, one light over a win's medal, a tap that shows the end at once, buttons that work from the start, and
-// a page that stands at once for a player who has his phone's animations off.
+// a page that stands at once for a player who has his phone's animations off. A win has its hero alone first.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -19,6 +19,17 @@ namespace WolfArena.UI.Tests
         FakeClock clock;
         GameState game;
         FakeSceneFlow flow;
+        Hero hero;
+
+        /// Counts what the page asks of a hero.
+        sealed class Hero : IHeroView
+        {
+            public int Shown, Poses;
+            public void Show(VisualElement box, bool victory, string bundle, string victoryClip) => Shown++;
+            public void TakePose() => Poses++;
+            public void SetActive(bool on) { }
+            public void Dispose() { }
+        }
 
         [SetUp]
         public void Fresh()
@@ -46,7 +57,8 @@ namespace WolfArena.UI.Tests
             Services.Register<IPlatform>(new FakePlatform { RefreshRate = 60f });
             Services.Register<ISceneFlow>(flow);
             CalmMotion.Forced = false;
-            ResultsScreen.HeroFactory = () => null;
+            game.Settings["graphics"] = 2L;
+            ResultsScreen.HeroFactory = () => hero = new Hero();
         }
 
         [TearDown]
@@ -59,11 +71,11 @@ namespace WolfArena.UI.Tests
             fonts.Dispose();
         }
 
-        ResultsScreen Open(bool won, bool team = false)
+        ResultsScreen Open(bool won, bool team = false, bool draw = false)
         {
             var r = new GDict
             {
-                { "won", won }, { "kills", 3L }, { "damage", 412L }, { "headshots", 2L }, { "accuracy", 41.6 }, { "time", 187.0 }, { "xp", 250L },
+                { "won", won }, { "draw", draw }, { "kills", 3L }, { "damage", 412L }, { "headshots", 2L }, { "accuracy", 41.6 }, { "time", 187.0 }, { "xp", 250L },
                 { "enemy", "VIPER" }, { "mode", "TRAINING GROUND" }, { "mode_id", "training" }, { "map", "CARGO CAGE" }, { "score_player", 3L },
                 { "score_bot", 1L }, { "hp_left", 120L }, { "taken", 140L }, { "enemy_id", "" }, { "local", false },
             };
@@ -96,13 +108,69 @@ namespace WolfArena.UI.Tests
         static float Light(ResultsScreen s, string node) => s.Q<VisualElement>(node).style.opacity.value;
         static float Aside(ResultsScreen s, string node) => s.Q<VisualElement>(node).style.translate.value.x.value;
         static string Text(ResultsScreen s, string node) => s.Q<Label>(node).text;
+        static float Size(ResultsScreen s, string node) => s.Q<VisualElement>(node).style.scale.keyword == StyleKeyword.Null ? 1f : s.Q<VisualElement>(node).style.scale.value.value.x;
+
+        static readonly string[] ALL = { "Title", "Tagline", "PageScore", "Medal", "HeroPlate", "TeamBest", "XpRow", "HonourSlot" };
+
+        /// For 1.3 seconds a win is he and his hall; he comes from a little nearer to his own size and takes the pose that stays. What can be
+        /// pressed is there from the first moment.
+        [Test]
+        public void AWinBeginsWithItsHeroAlone()
+        {
+            ResultsScreen s = Open(true, true);
+            Assert.That(Size(s, "HeroStage"), Is.EqualTo(ResultsTimes.GROWN).Within(1e-4f));
+            Assert.That((s.PlayAgainButton ?? s.ContinueButton).style.opacity.keyword, Is.EqualTo(StyleKeyword.Null), "a button is never hidden");
+            float before = 2f;
+            for (int i = 0; i < 78; i++)
+            {
+                foreach (string node in ALL.Concat(new[] { "Head", "HeadPlate" }))
+                    Assert.That(Light(s, node), Is.EqualTo(0f), node + " at picture " + i);
+                Assert.That(Size(s, "HeroStage"), Is.LessThan(before), "always nearer to his own size");
+                Assert.That((Size(s, "HeroView"), hero.Poses), Is.EqualTo((1f, 0)));
+                before = Size(s, "HeroStage");
+                Run(s, 1.0 / 60.0);
+            }
+            Assert.That(s.style.opacity.value, Is.EqualTo(1f));
+            Run(s, ResultsTimes.MOVE_S - ResultsTimes.WIN_LEAD + 0.05);
+            Assert.That((Size(s, "HeroStage"), hero.Poses), Is.EqualTo((1f, 1)), "he stands, in the pose that stays");
+            Run(s, 1.2);
+            Assert.That((s.ComesIn, hero.Shown, hero.Poses), Is.EqualTo((false, 1, 1)));
+            Assert.That((Light(s, "Head"), Light(s, "HeadPlate")), Is.EqualTo((1f, 1f)));
+        }
+
+        [Test]
+        public void OnTheLowestLevelOnlyHeHimselfComesNearer()
+        {
+            game.Settings["graphics"] = 0L;
+            ResultsScreen s = Open(true);
+            Assert.That((Size(s, "HeroStage"), Size(s, "HeroView")), Is.EqualTo((1f, ResultsTimes.GROWN)));
+            Run(s, ResultsTimes.MOVE_S + 0.05);
+            Assert.That((Size(s, "HeroStage"), Size(s, "HeroView"), hero.Poses), Is.EqualTo((1f, 1f, 1)));
+        }
+
+        /// A defeat and a draw say what they have to say at once.
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AnyOtherEndIsThereAsSoonAsEver(bool draw)
+        {
+            ResultsScreen s = Open(false, true, draw);
+            Assert.That((Size(s, "HeroStage"), Size(s, "HeroView")), Is.EqualTo((1f, 1f)));
+            Assert.That(s.Q("Head").style.opacity.keyword, Is.EqualTo(StyleKeyword.Null));
+            Run(s, 0.4);
+            Assert.That((Light(s, "Title"), Aside(s, "Title")), Is.EqualTo((1f, 0f)));
+            Run(s, ResultsTimes.END - 0.4 + 0.05);
+            Assert.That((s.ComesIn, hero.Poses), Is.EqualTo((false, 0)));
+            foreach (string node in ALL)
+                if (s.Q(node) != null)
+                    Assert.That(Light(s, node), Is.EqualTo(1f), node);
+        }
 
         [Test]
         public void EachPartComesInItsTurn()
         {
             ResultsScreen s = Open(true, true);
-            string[] all = { "Title", "Tagline", "PageScore", "Medal", "HeroPlate", "TeamBest", "XpRow", "HonourSlot" };
-            foreach (string node in all)
+            Run(s, ResultsTimes.WIN_LEAD);
+            foreach (string node in ALL)
                 Assert.That(Light(s, node), Is.EqualTo(0f), node + ": first the ground and the man");
             Run(s, 0.2);
             Assert.That(s.style.opacity.value, Is.EqualTo(1f), "the page is there");
@@ -122,7 +190,7 @@ namespace WolfArena.UI.Tests
             Assert.That(s.ComesIn, Is.True);
             Run(s, 0.6);
             Assert.That(s.ComesIn, Is.False);
-            foreach (string node in all)
+            foreach (string node in ALL)
                 Assert.That(Light(s, node), Is.EqualTo(1f), node);
             Assert.That((Aside(s, "HeroPlate"), Aside(s, "TeamBest")), Is.EqualTo((0f, 0f)));
         }
@@ -132,7 +200,7 @@ namespace WolfArena.UI.Tests
         {
             ResultsScreen s = Open(true);
             Assert.That((Text(s, "HeroDamage"), Text(s, "XpGain"), Text(s, "HeroKills")), Is.EqualTo(("412", "+250 XP", "3")));
-            Run(s, 0.6);
+            Run(s, ResultsTimes.WIN_LEAD + 0.6);
             Assert.That(int.Parse(Text(s, "HeroDamage")), Is.InRange(1, 411));
             Assert.That(Text(s, "HeroKills"), Is.EqualTo("3"), "a small number is read at once");
             var said = new HashSet<string>();
@@ -158,10 +226,32 @@ namespace WolfArena.UI.Tests
             Run(s, 0.1);
             s.ShowTheEnd();
             Assert.That((Light(s, "Title"), Light(s, "Medal"), Light(s, "HeroPlate"), Aside(s, "HeroPlate")), Is.EqualTo((1f, 1f, 1f, 0f)));
+            Assert.That((Size(s, "HeroStage"), hero.Poses, Light(s, "Head")), Is.EqualTo((1f, 1, 1f)), "he too, in the pose that stays");
             Assert.That((Text(s, "HeroDamage"), Text(s, "XpGain"), Text(s, "LevelLabel")), Is.EqualTo(("412", "+250 XP", "LV 3")));
             Assert.That(s.ComesIn, Is.False);
-            Run(s, 0.5);
-            Assert.That((Text(s, "HeroDamage"), s.MedalLight), Is.EqualTo(("412", 1f)), "nothing starts again");
+            for (int i = 0; i < 120; i++)
+            {
+                Run(s, 1.0 / 60.0);
+                Assert.That((Size(s, "PageTile_0"), Size(s, "PageTile_1"), Size(s, "HeroStage"), hero.Poses), Is.EqualTo((1f, 1f, 1f, 1)), "nothing starts again");
+            }
+            Assert.That((Text(s, "HeroDamage"), s.MedalLight), Is.EqualTo(("412", 1f)));
+        }
+
+        [Test]
+        public void EachRoundsTileSwellsOnceAsItComes()
+        {
+            ResultsScreen s = Open(false);
+            var most = new float[2];
+            for (int i = 0; i < 60; i++)
+            {
+                Run(s, 1.0 / 60.0);
+                for (int k = 0; k < 2; k++)
+                    most[k] = Mathf.Max(most[k], Size(s, "PageTile_" + k));
+                if (i == 10)
+                    Assert.That((most[0], most[1]), Is.EqualTo((1f, 1f)), "not before it is seen");
+            }
+            Assert.That(most, Is.EqualTo(new[] { ResultsTimes.POP, ResultsTimes.POP }).Within(0.05f));
+            Assert.That((Size(s, "PageTile_0"), Size(s, "PageTile_1")), Is.EqualTo((1f, 1f)));
         }
 
         [Test]
@@ -181,6 +271,8 @@ namespace WolfArena.UI.Tests
                 var medal = (DrawnElement)s.Find("Medal");
                 int lit = 0;
                 float before = 0f;
+                if (won)
+                    Run(s, ResultsTimes.WIN_LEAD);
                 for (int i = 0; i < 72; i++)
                 {
                     Run(s, 1.0 / 60.0);
@@ -219,6 +311,7 @@ namespace WolfArena.UI.Tests
             ResultsScreen s = Open(true);
             Assert.That(s.ComesIn, Is.False);
             Assert.That((Light(s, "Title"), Light(s, "HeroPlate"), s.style.opacity.value), Is.EqualTo((1f, 1f, 1f)));
+            Assert.That((Size(s, "HeroStage"), hero.Poses), Is.EqualTo((1f, 1)), "he does not move");
             Assert.That(Text(s, "HeroDamage"), Is.EqualTo("412"));
         }
     }

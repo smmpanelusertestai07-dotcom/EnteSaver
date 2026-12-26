@@ -1,5 +1,5 @@
-// Core lane: how Unity imports the boot splash, Resources/Boot/boot_splash.png (a byte-for-byte copy of the
-// Godot game's assets/ui/boot_splash.png, project.godot application/boot_splash/image). Godot draws its boot
+// Core lane: how Unity imports the boot splash, Resources/Boot/boot_splash.png (the drawing of the Godot game's
+// assets/ui/boot_splash.png, project.godot application/boot_splash/image, on our own ground). Godot draws its boot
 // splash from that PNG unchanged (its .import: compress/mode=0, lossless, mipmaps/generate=false), filtered
 // linearly (boot_splash/use_filter, true by default), at its own size: here it is imported the same way,
 // uncompressed, without mipmaps, clamped. The rule runs on every import, so the file's FIRST import has it

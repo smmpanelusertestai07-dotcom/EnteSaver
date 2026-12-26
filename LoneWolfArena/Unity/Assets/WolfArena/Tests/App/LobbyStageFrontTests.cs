@@ -74,7 +74,7 @@ namespace WolfArena.App.Tests
         /// <summary>His whole dances in the lobby's own view: the camera makes room as his arms go up, all of him stays in the picture,
         /// it does not rock with him, and it is home again when he is done.</summary>
         [Test]
-        public void NoHandHeRaisesIsCutOffByThePicturesEdge([Values(Emotes.RainDance, Emotes.Champion, Emotes.Dhol, Emotes.Wave)] int emote)
+        public void NoHandHeRaisesIsCutOffByThePicturesEdge([Values(Emotes.RainDance, Emotes.Champion, Emotes.Dhol, Emotes.Wave, Emotes.Sixer)] int emote)
         {
             Frames(90);
             Vector3 home = stage.Camera.transform.position;

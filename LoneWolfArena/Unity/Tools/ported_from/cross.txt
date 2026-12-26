@@ -33,8 +33,9 @@ NEW IN UNITY, no Godot source (the game's own look): THE CROSSHAIR
   nothing of it stands at the crosshair, where the next shot is aimed (before: a red disc beside the crosshair for 0.7 s).
   Tests: Tests/UI.Hud/HudCrossTests.cs, HudRedrawTests.cs (TheCrosshairIsPaintedWhileItOpensAndNotOnceMoreWhenItIsThere).
 NEW IN UNITY, no Godot source (the game's own look): THE MARKS OF A HIT
-  Four wedges that point inward, 2.7 outside the crosshair's forms, in place of four ticks (HudCross.DrawMark): a body hit's cream,
-  9.3 by 4.8, for 0.28 s; a headshot's vermilion, 17 by 7.2, for 0.34 s; a kill's as a headshot's for 0.5 s (HudHits.Life). Each
+  Four wedges that point inward, 4 outside the crosshair's forms but no more than 30 from the middle, in place of four ticks
+  (HudCross.DrawMark, MARK_GAP, MARK_MOST): a body hit's cream, 18 by 6.4, for 0.28 s; a headshot's vermilion, 28 by 9.2, for 0.34 s;
+  a kill's as a headshot's for 0.5 s (HudHits.Life). Each
   is whole until the last 35 % of that (MARK_FADE), so that a phone at 30 pictures a second shows it too. A hit no longer turns
   the crosshair red: red means an enemy in it and nothing else. The dot in the sniper's scope keeps to that rule too
   (HUD.DrawScope).
@@ -46,7 +47,8 @@ NEW IN UNITY, no Godot source (the game's own rules): WHAT THE MATCH SAYS, AND W
   the badge's place names who beat the player, once a round (HUD.AddTeamFeed, DrawBeatenBanner); the 1 vs 1 has its card.
   Where nobody beat him it says THE ZONE, A FALL or YOUR OWN FRAG, as that card does (HUD.Cause).
   The red X stands on the fallen man from the picture of the kill on, and where it stands at the crosshair the kill's marks stay
-  away (before the X waited 0.5 s for them: HUD.Info.cs DrawKillX).
+  away (before the X waited 0.5 s for them: HUD.Info.cs DrawKillX). It is no wider than the man: 0.35 m each way as it looks at his
+  distance, 20 to 40 of 960 (before 53 at every distance), and stays 0.45 s, the last 0.2 s of them going (before 0.9: KILL_X_TIME).
   Of two men with one name the red X stands on the one who fell, never on the player himself (HUD.KillBanner).
   A hit on the next man takes the marks of the kill before it away and shows its own at once (HUD.OnHitLanded).
   A knocked player has no crosshair and no item's aim: he fires and throws nothing (HUD.DrawAim). His hits keep their marks.
@@ -56,8 +58,10 @@ NEW IN UNITY, no Godot source (the game's own rules): WHAT THE MATCH SAYS, AND W
   never more than the round left on it (RoundRules.BREAK_S); at the match's end it stands still. The break's own big numbers tick
   as they did (RoundRules.BREAK_TICK_AT).
   The damage numbers: the hits of one kind on one man, each within 0.35 s of the last (FLOAT_RUN), are one number that grows,
-  goes with him, rises once and leaves 0.8 s after the last; a man has three at most (FLOAT_MAN), each in a lane of its own, and a
-  new one takes the oldest's place. Before: a number for every hit, ten on the screen.
+  goes with him, rises once and leaves 1.1 s after the last; a man has three at most (FLOAT_MAN), each in a lane of its own, and a
+  new one takes the oldest's place. Before: a number for every hit, ten on the screen. A number is born over the hit and a little to
+  the right of it, a headshot's higher (HudHits.FLOAT_UP_U, FLOAT_RIGHT_U): clear of the crosshair and of the marks of its own hit;
+  from there it rises 0.045 of the unit (before 0.075, out of the crosshair's middle).
   Taken out: the small warning triangle at the foot of the screen after every shot of one's own; nothing said what it meant.
   Tests: Tests/UI.Hud/HudInfoTests.cs (AShotsPartsAndABurstOnOneManAreOneNumberThatGrows and the two after it,
   TheRoundJustWonFillsItsDropFromTheRoundsEndOn and the six after it), HudTeamTests.cs
@@ -74,10 +78,15 @@ NEW IN UNITY, no Godot source (the game's own look): WHERE THE WORDS STAND, AND 
   0.03 of the unit further down, and the seconds, white, 0.076 under it and 0.13 high. Before: the names over the crosshair, the
   seconds red and 0.2 high. RECONNECTING stands under them, at 0.475. While words from the end of the break still stand in the
   middle (a man LEFT) PREPARE and its seconds are away; the strip's clock counts on.
-  The band ROUND n: from 0.17 of the height down (before 0.3, on the chat's and the marker's buttons), dark between two lines in
-  the sides' colours (before a blue and an orange field, white on it); it and the result's band are 0.97 of the unit wide,
-  between the voice's column and the gun's panel. The last score's band stands 0.27 under VICTORY (0.17), and both score bands
-  are a tenth deeper in colour and nearly solid.
+  The band ROUND n: from 0.17 of the height down (before 0.3, on the chat's and the marker's buttons), blue and orange, 80 %,
+  meeting under our sign (HUD.Bands.cs MiddleSign); ROUND n white with an ink edge 3 of 960 wide, the place or MATCH POINT cream on
+  a small dark plate; it slides in in 0.18 s (0.28). The result's band tells by its colour how it ended (ResultColors): won
+  F0A21C, lost CFC4AB, a draw or the time up 6E787C, with a line of waves for a lower edge (WavyEdge; before dark, a yellow or grey
+  word between two thin lines). Both are 0.97 of the unit wide, between the voice's column and the gun's panel. The last score's
+  band stands 0.27 under VICTORY (0.17), and both score bands are a tenth deeper in colour and nearly solid.
+  The player's own fall in a DUO or a SQUAD is told once: by the card at the lower left, which slides in (40 of 960 in 0.18 s), the
+  row of who did it lit E8452C, 35 %, for 0.6 s; the badge's place says TAKEN DOWN BY only where no card has come 0.3 s after the
+  kill's line, and that line stays 3.5 s as every other (5).
   Outside the zone the words of its warning stand still and its sign blinks, on and off three times in two seconds (before the
   words faded in and out in every picture).
   A kill's badge at 0.17 of the height, 0.225 under the zone's warning; the words in the middle at 0.435, under QUICK CHAT and the
@@ -109,8 +118,28 @@ NEW IN UNITY, no Godot source (the game's own look): WHERE THE WORDS STAND, AND 
   The gun's panel: every tile shows its weapon, the one in hand too, with a teal line at its foot (before that tile was empty;
   its rounds are in the big slot); while the round's gun is being picked the gun's tile shows the chosen one or "--" and the
   sidearm's its picture, both pale. Its ground is as solid as the layout lets it be (before 76 % of that).
-  A button with nothing to do (RELOAD with a full magazine, FIRE before a round) has 62 % of its white (HUD.OFF_GLYPH; 38 %).
-  A KNOCKED man's buttons are all like that and none is lit (25 Dec): he only crawls and looks round, and the free look's eye
-  and the gear stay as they are. MEDKIT with nothing to heal says HEALTH IS FULL for 0.9 s, by NO ROOM's rule: never over
-  another message (HUD.Touch.cs ShortWord; HudNoRoomTests).
-  Tests: Tests/UI.Hud/HudWordsTests.cs, HudInfoTests.cs (TheDeathCardEndsBeforeTheHpIconsOnEveryAspect), HudTouchTests.cs.
+  A button with nothing to do (RELOAD with a full magazine, FIRE before a round) has 42 % of its white (HUD.OFF_GLYPH; 38 %) on a
+  disc of 0.6 of its strength (HudDraw.OFF_DISC): its sign stands out from it less than half as much as one that works. No medkit,
+  wall or frag left: a stroke through the sign, 4 of 960 wide, cream at half its light, the 0 in E8452C, 0.7 of the radius high (0.5,
+  pale red), no arc (HudDraw.NoneLeft).
+  A press is a cream disc of 0.8 with the sign in ink, and a cream ring outside it, 3 of 960 wide and 8 away, where no thumb covers
+  it (before a grey disc of 0.66): seen at once, for 0.1 s at least and while the finger stays, then back in 0.12 s in three steps
+  (0.16 s, all or nothing). A press that did nothing has that ring in E8452C. FIRE stays ink and grows, as before.
+  What he is in or has in hand (a crouch, lying, the scope, a wall, a frag) has its sign in the light teal as before and now a ring of
+  it inside the edge, 4 of 960 wide, on a disc as dark as FIRE's. So has JUMP from the take-off to the landing, not when he steps off
+  an edge (IHudFighterView.InAir). The scope's glow is gone. JUMP, CROUCH, PRONE and RUN have a thin cream rim while they are off.
+  RELOAD's arrow is marigold in the last quarter of the magazine, as the ticks of the gun's panel are.
+  A KNOCKED man only crawls and looks round (25 Dec): the buttons of the fight and the gun's panel go out in 0.15 s, in three steps,
+  and come back when he is helped up (HUD.Down.cs; the Godot game leaves them all, pale); the stick, the eye, the gear, the chat
+  and the voice stay. Where FIRE was he gets CALL, 0.92 of its size, from 0.3 s after the knock: DOWN HERE to his side
+  (NetChat.DOWN_HERE, 112, a phrase of its own; with the chat off the mark at his feet), five seconds from one call to the next; the
+  first goes by itself, and at the mates his sign beats three times in two seconds. Against bots alone there is no CALL: they come
+  by themselves. One red edge while he lies there (E8452C, 0.12 with 0.04 of a beat for a second, then 0.08, 0.10 of the height
+  deep; before two or three of 0.22 to 0.38 over each other), the flood's drops at 0.4 of themselves. Up again: BACK UP over the
+  health line for 1.2 s, a teal edge of 0.25 that is gone in 0.5 s, a buzz of 40 ms (80 at the knock) with VIBRATION's row for damage.
+  On his feet the edge of low health is 0.14 of the height deep and 0.18 with 0.10 of a beat (0.24; 0.26 with 0.12); a hit's stays.
+  MEDKIT with nothing to heal says HEALTH IS FULL for 0.9 s, by NO ROOM's rule: over its own button (HUD.Plates.cs ShortWord;
+  HudNoRoomTests).
+  Tests: Tests/UI.Hud/HudWordsTests.cs, HudInfoTests.cs (TheDeathCardEndsBeforeTheHpIconsOnEveryAspect,
+  TheBandsColourTellsHowItEnded, TheNextRoundsBandHasBothSidesColours), HudTeamTests.cs (MyFallIsToldOnceByItsCard),
+  HudTouchTests.cs, HudDownTests.cs, HudButtonsTests.cs.

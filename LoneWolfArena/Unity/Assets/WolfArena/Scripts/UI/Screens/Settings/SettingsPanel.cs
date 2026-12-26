@@ -102,7 +102,7 @@ namespace WolfArena.UI
             Array.AsReadOnly(new[]
             {
                 "damage_numbers", "dynamic_crosshair", "enemy_outline", "gunshot_alerts", "kill_badges",
-                "team_names", "kill_feed_full", "scoreboard_hold",
+                "team_names", "auto_calls", "kill_feed_full", "scoreboard_hold",
             }),
         });
 
@@ -423,7 +423,7 @@ namespace WolfArena.UI
             who.style.unityTextAlign = TextAnchor.MiddleLeft;     // vertical_alignment CENTER
             Add(who);
             // Header: title + close.
-            var title = UiKit.Label("SETTINGS", 26, UiKit.TEXT, "bold");
+            var title = UiKit.Label("SETTINGS", UiKit.PAGE_TITLE, UiKit.TEXT, UiKit.TAB_FONT);
             UiKit.Anchor(title, 1f, 0f, 1f, 0f, -360f, 8f, -78f, 58f);
             title.style.unityTextAlign = TextAnchor.MiddleRight;
             Add(title);
@@ -438,7 +438,7 @@ namespace WolfArena.UI
             var unreadable = Game.Unreadable;
             if (unreadable.Count > 0)
             {
-                carryOverNote = UiKit.Label(CarryOverText(unreadable), 16, UiKit.BAD, "semi");
+                carryOverNote = UiKit.Label(CarryOverText(unreadable), 17, UiKit.BAD, "semi");
                 carryOverNote.name = "CarryOverNote";
                 UiKit.Anchor(carryOverNote, 0f, 0f, 1f, 0f, MENU_W + 34f, 8f, -372f, 58f);
                 carryOverNote.style.unityTextAlign = TextAnchor.MiddleLeft;
@@ -889,7 +889,7 @@ namespace WolfArena.UI
 
         UiPanel SpeedTestRow()
         {
-            var b = UiKit.Button("SPEED TEST (1 MINUTE)", 18, "light", new Vector2(270f, 52f));
+            var b = UiKit.Button("SPEED TEST (4 MINUTES)", 18, "light", new Vector2(270f, 52f));
             b.name = "SpeedTest";
             var row = Plate("Speed test", b, "Finds what is slow on this phone");
             UiLayout.SetSizeFlagsHorizontal(b, UiLayout.SIZE_SHRINK_END);
@@ -1336,6 +1336,8 @@ namespace WolfArena.UI
             body.AddChild(UiKit.Section("MESSAGES"));
             ChoiceProw("team_names", "Team-mate names", "center", new[] { "HIDE", "SHOW" }, true,
                 "Their names stand over your team-mates in DUO and SQUAD", "No names over team-mates; a knocked one keeps his marker");
+            InfoProw("auto_calls", "Auto calls", "quickchat",
+                "DOWN HERE when you are knocked down, THANKS for a revive and ONE DOWN go to your team by themselves", "Your team hears only what you tap");
             ChoiceProw("kill_feed_full", "Kill messages", "feed", new[] { "FULL", "SHORT" }, false,
                 "Who, how, whom and with which gun", "Only the two names; red for a headshot");
             ChoiceProw("scoreboard_hold", "Scoreboard", "score", new[] { "TAP", "HOLD" }, true,
@@ -1558,7 +1560,7 @@ namespace WolfArena.UI
             meter.RegisterCallback<DetachFromPanelEvent>(_ => StopMicLoop());     // _exit_tree
             micLevel = meter;
             micNote = "";
-            var b = UiKit.Button("START", 16, "dark", new Vector2(104f, 44f));
+            var b = UiKit.Button("START", 17, "dark", new Vector2(104f, 44f));
             b.name = "MicTestButton";
             long held = 0;                    // when START went down (ms); -1: a long press switched the tone
             b.RegisterCallback<PointerDownEvent>(e =>                       // button_down
@@ -1642,9 +1644,9 @@ namespace WolfArena.UI
             float gate = (float)(Clampd(NetVoice.GATE_OPEN / 0.25, 0.0, 1.0) * (size.x - 4.0) + 2.0);
             ci.DrawLine(new Vector2(gate, 0f), new Vector2(gate, size.y), new Color(1f, 1f, 1f, 0.6f), 1.5f);
             if (!string.IsNullOrEmpty(note) && !loop)
-                HudDraw.Text(ci, note, new Vector2(0f, (float)(size.y + 12.0)), 12, UiKit.BAD, 0, 2);
+                HudDraw.Text(ci, note, new Vector2(0f, (float)(size.y + 12.0)), 17, UiKit.BAD, 0, 2);
             else if (loop && hub.NoInput)
-                HudDraw.Text(ci, NetVoice.NO_INPUT_NOTE, new Vector2(0f, (float)(size.y + 12.0)), 12, UiKit.BAD, 0, 2);
+                HudDraw.Text(ci, NetVoice.NO_INPUT_NOTE, new Vector2(0f, (float)(size.y + 12.0)), 17, UiKit.BAD, 0, 2);
         }
 
         // ---------------------------------------------------------------- VIBRATION

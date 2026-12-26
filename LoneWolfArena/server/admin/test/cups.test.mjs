@@ -226,6 +226,34 @@ describe('the pages', () => {
   });
 });
 
+test('a cup of teams: the list counts teams, a team goes by its first player, and one taken out takes his team with him', async (t) => {
+  const w = await world(t);
+  const ps = await players(w.env, 12);
+  const by = byId(ps);
+  for (const p of ps) give(w.env, p, 10, 0);
+  assert.equal((await w.send('make', form({ team: 4 }))).field, 'team', 'not before the game shows teams');
+  const cid = w.make({ entry: 10, team: 4, least: 2, most: 4, start: T0 + 60 * MIN });
+  for (const i of [0, 4, 8]) await w.team(cid, ps.slice(i, i + 4));
+  const [row] = (await w.b.get('cups')).body.list;
+  assert.deepEqual([row.team, row.n, row.waiting, row.m_in, row.held], [4, 3, 0, 120, 120]);
+  clock.set(T0 + 45 * MIN);
+  await w.check(cid, ...ps);
+  clock.set(T0 + 60 * MIN);
+  await w.push(cid, { draw: (n) => n - 1 });
+  let page = await w.one(cid);
+  assert.deepEqual([page.cup.team, page.cup.n, page.cup.players, page.players.map((p) => p.team)], [4, 3, 3, [0, 4, 8].flatMap((i) => Array(4).fill(ps[i].name))]);
+  assert.deepEqual(page.games.map((g) => [g.a, g.a_name, g.b, g.b_name]), [[ps[4].id, ps[4].name, ps[8].id, ps[8].name]]);
+  assert.ok(!w.players(cid).some((p) => JSON.stringify(page).includes(`"${p.side}"`)), 'the codes stay with the teams');
+  assert.equal((await w.send('out', { cid, state: 'run', pid: ps[5].id, reason: 'unfair play' })).status, 200);
+  page = await w.one(cid);
+  assert.deepEqual(page.players.slice(4, 8).map((p) => [p.st, p.why, p.amt * p.held]), [['out', 'team', 10], ['out', 'admin', 10], ['out', 'team', 10], ['out', 'team', 10]]);
+  await w.playAll(cid, by, () => 0);
+  await w.push(cid);
+  assert.deepEqual([w.cup(cid).state, w.book(cid)], ['paid', { in: 120, house: 12, prize: 108 }]);
+  assert.deepEqual(ps.slice(0, 4).map((p) => wallet(w.env, p).coins), [27, 27, 27, 27]);
+  w.sound();
+});
+
 describe('PAY PRIZES', () => {
   test('a cup with an entry waits for a person: one press pays all of it once; places that changed ask again', async (t) => {
     const w = await world(t);
@@ -266,6 +294,103 @@ describe('PAY PRIZES', () => {
     assert.deepEqual([w.cup(cid).state, wallet(w.env, by.get(second.pid)).coins, w.book(cid)], ['paid', 47, { in: 80, house: 8, prize: 72 }]);
     const logs = logRows(w.env, 'cup_pay');
     assert.deepEqual([logs.length, logs[0].target, logs[0].detail.prizes, logs[0].detail.players], [1, cid, 72, 2]);
+    w.sound();
+  });
+
+  test('somebody banned after the page was loaded: that press pays nobody and is in no log, the page shows the new places, the next press pays them', async (t) => {
+    const w = await world(t);
+    w.person = false;
+    const ps = await players(w.env, 8);
+    const by = byId(ps);
+    for (const p of ps) give(w.env, p, 10, 0);
+    const cid = w.make({ entry: 10, least: 4, most: 8, start: T0 + 10 * MIN });
+    await w.join(cid, ...ps);
+    clock.set(T0 + 10 * MIN);
+    await w.push(cid);
+    while (await w.playAll(cid, by, () => 0)) await w.push(cid);
+    const db = w.env.DB.db;
+    const ban = (pid) => db.prepare("INSERT INTO player_bans (account, at, until, reason, admin, op) VALUES (?, ?, 0, 'cheat', 'owner', ?)").run(pid, Date.now(), newOp());
+    const placed = () => [1, 2, 3].map((n) => w.players(cid).find((p) => p.place === n && p.st === 'in').pid);
+    const [first, second, third] = placed();
+    const now = () => [w.cup(cid).state, w.cup(cid).yes > 0, logRows(w.env, 'cup_pay').length, q(w.env, "SELECT pid FROM cup_book WHERE cid = ? AND kind = 'prize'", cid).length];
+    // what comes in just before the batch of the change
+    const before = (what) => {
+      const batch = w.env.DB.batch;
+      w.env.DB.batch = function (list) {
+        const log = list.find((s) => s.sql.includes("'cup_pay'"));
+        if (log) {
+          w.env.DB.batch = batch;
+          what(log.params);
+        }
+        return batch.call(this, list);
+      };
+    };
+    const page = await openPage(w.env, w.b, `#/cup/${cid}`);
+    const ops = () => page.calls.filter((c) => c.name === 'cups/pay').map((c) => c.body.op);
+
+    // banned while he looks at the page. The answer of his press gets lost as well: once more it is the same change, and refused
+    ban(first);
+    let lose = true;
+    page.lose = (name, method) => method === 'POST' && name === 'cups/pay' && lose && !(lose = false);
+    await page.press('PAY PRIZES');
+    await page.press('YES, PAY 72');
+    assert.deepEqual([now(), w.of(cid, by.get(first)).st, placed()[0]], [['done', false, 0, 0], 'out', second]);
+    await page.press('YES, PAY 72');
+    assert.deepEqual([now(), page.toast().startsWith('The places have changed'), page.sheet()], [['done', false, 0, 0], true, null]);
+
+    // banned between what is due and the change: refused too, and with the next press he is out
+    await page.press('PAY PRIZES');
+    assert.ok(page.text(page.sheet()).includes(by.get(second).name) && !page.text(page.sheet()).includes(by.get(first).name), 'the page shows the new places');
+    before(() => ban(second));
+    await page.press('YES, PAY 72');
+    assert.deepEqual([now(), page.toast().startsWith('The places have changed')], [['done', false, 0, 0], true]);
+    await page.press('PAY PRIZES');
+    await page.press('YES, PAY 72');
+    assert.deepEqual([now(), placed()[0]], [['done', false, 0, 0], third]);
+
+    // an answer "done already" of a cup that is not paid does not pass for paid
+    await page.press('PAY PRIZES');
+    before(([op]) => db.prepare("INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok) VALUES (1, 'owner', 'cup_pay', ?, '{}', '', ?, 'x')").run(cid, op));
+    await page.press('YES, PAY 72');
+    assert.deepEqual([w.cup(cid).state, page.toast()], ['done', 'Nobody is paid yet: look at the places, then press once more.']);
+    db.exec("DELETE FROM admin_log WHERE tok = 'x'");
+
+    // and now all of it at once
+    await page.press('PAY PRIZES');
+    await page.press('YES, PAY 72');
+    assert.deepEqual([now(), page.toast(), wallet(w.env, by.get(third)).win_coins], [['paid', true, 1, 2], 'Paid.', 47]);
+    assert.deepEqual([first, second].map((pid) => wallet(w.env, by.get(pid)).coins), [0, 0]);
+    const sent = ops();
+    assert.deepEqual([sent.length, sent[0] === sent[1], sent[2] === sent[3], new Set(sent).size], [6, true, true, 4], 'the same places: the same change; others: another one');
+    w.sound();
+  });
+
+  test('who was taken out is not paid while the step that moves the others up fails: nobody is, until it did', async (t) => {
+    const w = await world(t);
+    w.person = false;
+    const ps = await players(w.env, 4);
+    const by = byId(ps);
+    for (const p of ps) give(w.env, p, 10, 0);
+    const cid = w.make({ entry: 10, least: 4, most: 4, start: T0 + 10 * MIN });
+    await w.join(cid, ...ps);
+    clock.set(T0 + 10 * MIN);
+    await w.push(cid);
+    while (await w.playAll(cid, by, () => 0)) await w.push(cid);
+    const first = w.players(cid).find((p) => p.place === 1).pid;
+    const batch = w.env.DB.batch;
+    w.env.DB.batch = function (list) {
+      if (list.some((s) => s.sql.includes('SET place = (SELECT'))) throw new Error('a step that fails');
+      return batch.call(this, list);
+    };
+    t.mock.method(console, 'error', () => {});
+    assert.equal((await w.send('out', { cid, state: 'done', pid: first, reason: 'unfair play' })).status, 200);
+    const { rev } = w.cup(cid);
+    const r = await w.send('pay', { cid, state: 'done', rev });
+    assert.deepEqual([r.status, r.err, w.cup(cid).state, w.cup(cid).yes, logRows(w.env, 'cup_pay').length], [409, 'state', 'done', 0, 0]);
+    w.env.DB.batch = batch;
+    assert.equal((await w.send('pay', { cid, state: 'done', rev })).status, 409, 'these are other places than he saw');
+    assert.equal((await w.send('pay', { cid, state: 'done', rev: w.cup(cid).rev })).status, 200);
+    assert.deepEqual([w.cup(cid).state, wallet(w.env, by.get(first)).coins, w.book(cid)], ['paid', 0, { in: 40, house: 4, prize: 36 }]);
     w.sound();
   });
 

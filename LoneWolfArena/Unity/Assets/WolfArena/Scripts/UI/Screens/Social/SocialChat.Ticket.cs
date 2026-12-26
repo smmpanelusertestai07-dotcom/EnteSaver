@@ -151,8 +151,8 @@ namespace WolfArena.UI
             HudDraw.Text(ci, TICKET_KIND, new Vector2(20f, 26f), 22, UiKit.INK, 0, 0, "heavy");
             bool named = t.Hall.Length != 0;
             if (named)
-                HudDraw.Text(ci, t.Hall, new Vector2(20f, 50f), 15, small, 0, 0, "bold");
-            HudDraw.Text(ci, "ROOM " + t.Code + (t.In.Length == 0 ? "" : "  ·  " + t.In), new Vector2(20f, named ? 72f : 61f), 15, small, 0, 0, "bold");
+                HudDraw.Text(ci, t.Hall, new Vector2(20f, 50f), 17, small, 0, 0, "bold");
+            HudDraw.Text(ci, "ROOM " + t.Code + (t.In.Length == 0 ? "" : "  ·  " + t.In), new Vector2(20f, named ? 72f : 61f), 17, small, 0, 0, "bold");
             if (t.Says != TICKET_JOIN)
                 HudDraw.Text(ci, t.Says, new Vector2(fold + TICKET_STUB * 0.5f, h * 0.5f), 18, small, 1, 0, "heavy");
         }

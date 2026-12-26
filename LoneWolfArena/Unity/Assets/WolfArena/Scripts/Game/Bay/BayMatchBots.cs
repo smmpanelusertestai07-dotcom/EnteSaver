@@ -172,6 +172,11 @@ namespace WolfArena.Game.Bay
         void MenTick(double dt)
         {
             bodies[0].Read(Me);
+            if (Choosing)
+            {
+                ChoiceTick(dt);
+                return;
+            }
             Town.Step(dt);
             if (InBoats)
             {

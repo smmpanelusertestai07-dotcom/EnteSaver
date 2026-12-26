@@ -869,8 +869,9 @@ DECIDING A CHALLENGE (the "result" rule; settle runs on every result, beat, read
   same D1 batch (one transaction) as the balance change; a challenge settles once (a state guard in
   the same batch), so a repeat can never pay twice.
 
-TABLES (migrations/0001..0025, applied in order; D1 runs each file as one batch; what 0014-0018 add,
-the tables and columns of REPORT A PLAYER, the gift rules, MONEY V3 and THE INBOX, is in server/README.txt)
+TABLES (migrations/0001..0028, applied in order; D1 runs each file as one batch; what 0014-0018 add,
+the tables and columns of REPORT A PLAYER, the gift rules, MONEY V3 and THE INBOX, is in server/README.txt;
+the cups' tables, 0026 to 0028: design/CUPS.txt)
   accounts     id, pk, name, ver, coins, win_coins, paid_coins, last_ts, rate_win, rate_n, created,
                seen, daily_day, rec_hash, closed, closed_at, moved_to, op, blocked (0007),
                bought_paise (0009), rec_old, rec_old_until (0021)

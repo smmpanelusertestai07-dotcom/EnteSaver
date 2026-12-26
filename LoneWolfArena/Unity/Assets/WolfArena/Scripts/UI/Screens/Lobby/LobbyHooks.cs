@@ -35,8 +35,7 @@ namespace WolfArena.UI
         double SearchElapsed();
 
         /// <summary>The search tab's small line (SearchTab.set_status): NetMatch.status_line() for the QUICK MATCH,
-        /// "CONNECTING..." for a group search while the Cloud is not online; "" the tab's own (ESTIMATED 0:10, then
-        /// STILL SEARCHING...).</summary>
+        /// "CONNECTING..." for a group search while the Cloud is not online; "" the tab's own (LobbyRules.SEARCHING).</summary>
         string SearchStatus();
 
         /// <summary>The search tab's PLAYERS n/N (SearchTab.set_players): Cloud.search_found and search_needed for a DUO /
@@ -65,7 +64,7 @@ namespace WolfArena.UI
         /// <summary>lobby.gd in_room_now: this phone hosts a CUSTOM ROOM or sits in one.</summary>
         bool InRoom();
 
-        /// <summary>lobby.gd duel_waiting: the leader's DUEL challenge waits for the member's answer (MATCHING...).</summary>
+        /// <summary>lobby.gd duel_waiting: the leader's DUEL challenge waits for the member's answer (MATCHING).</summary>
         bool DuelWaiting();
 
         /// <summary>Cloud.code_open(): the group's JOIN BY CODE is on (the TEAM box's GroupCodeSwitch).</summary>
@@ -132,6 +131,9 @@ namespace WolfArena.UI
         /// <summary>The TODAY card stands under the player card (LobbyToday; Save/DayBoard.cs counts from then on): the app says so.</summary>
         public static bool Today;
 
+        /// <summary>CUPS and ROOMS stand in one card under it (LobbyDoors): the app says so.</summary>
+        public static bool Doors;
+
         /// <summary>A level's frame stands round a player's picture (LevelFrame): the app says so.</summary>
         public static bool LevelFrames;
 
@@ -177,7 +179,8 @@ namespace WolfArena.UI
             CloseProfile = null;
             HelpContent = null;
             FirstLesson = false;
-            Today = false;
+            Today = Doors = false;
+            LobbyDoors.ResetForTests();
             LevelFrames = false;
             Online = null;
             BareLobby = null;

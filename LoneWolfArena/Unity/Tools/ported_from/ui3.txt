@@ -111,5 +111,68 @@ What six players of a test app saw (25 December):
       the right column touch it.
   Tests: Tests/UI/HowToPlayTests.cs (NothingOfThePageTouchesItsBar).
   HALL  scripts/lobby.gd MODE_ART                     Lobby.SHED_ART: TRAINING GROUND in COACH SHED shows that hall on the mode page and on the lobby's
-      plate (Resources/Art/Look/practice_shed.jpg: a view of the game itself, coloured for the evening). Godot has one hall and one picture.
+      plate (Resources/Art/map/coach_shed/practice.jpg: a view of the game itself, coloured for the evening; it lies with its hall, so a
+      match elsewhere has no part of it in memory). Godot has one hall and one picture.
   Tests: Tests/UI/LobbyTests.cs (TheHallOfTheTrainingGroundIsPickedOnThePage), UiArtTests.cs.
+
+Chosen first, then PLAY (26 December):
+  MODES scripts/lobby.gd MODE_ORDER, _mode_page       ModePage.cs, LobbyRules.PAGE_MODES: SELECT MODE begins with four rows of one kind, LONE WOLF, MONSOON
+      BAY, GUN COUNTER and TRAINING GROUND, 84 high and 8 apart (two of 100), each with its own picture at its right end (ROW_ART 0.55 of the
+      row, ROW_VEIL 0.04 of the row's colour on it, ROW_QUIET 0.85 of its strength in a row that is not chosen) and the word at 32, the line
+      under it at 17. The chosen one has a frame of 2 units round it beside the teal bar. Under the wave: CUPS, CUSTOM ROOM, and TRAINING and
+      HOW TO PLAY side by side. MODE_ORDER itself is Godot's: the online side reads it.
+      A tap on a row only picks; PLAY starts what is picked, on the page and in the lobby, whose card and picture follow it. MONSOON BAY and
+      GUN COUNTER have one team each (SOLO, SQUAD) and the level of the bots, as TRAINING GROUND has. Before, their buttons started them at once.
+  WAY   scripts/game.gd settings                      GameState.Way ("way": "", "bay", "counter"; kept with the settings the Godot game does not know): the pick beside
+      the mode. A mode picked, a group or a room takes it back.
+  ART   Lobby.KeepOneArt, UiKit.Unload                 of the pages' large pictures only the one in sight stays in memory (ART_GOES 3 frames after the pick).
+  Tests: Tests/UI/LobbyRulesTests.cs, LobbyTests.cs, Tests/App/Bay/BayEntryTests.cs, MemoryScenesTests.cs, Tests/Save/SettingsTests.cs.
+  DOORS (no Godot source)                              LobbyDoors.cs: CUPS and ROOMS as one tile of 287 x 60 under the TODAY card (x 11, 10 under its foot: y 202, 72
+      without it), in that card's colours: at the left the cup with the next cup's start or SIGN UP OPEN, at the right the rooms and how many
+      are open. A tap opens what the same ways of the mode page open, and back comes to the lobby. Without the cups ROOMS has the tile alone.
+      The cups' list is asked for as the lobby opens and once a minute (LobbyDoors.ASK_MS). It is not there under a page, the TEAM box or a search, nor in a room.
+  Tests: Tests/UI/LobbyDoorsTests.cs.
+
+One loading page into every match, step A to C (26 December):
+  BAY   (no Godot source)                              Loading.Bay.cs: MONSOON BAY has the page the other matches have: its name, LAST ONE STANDING, SOLO, 20 PLAYERS,
+      9 MINUTES and the bots' level, a drawing of the round (land, find a gun, the water comes) and one of four tips, in turn. Its start is
+      Lobby.LoadMatch like every other; a start again after the round goes through the scene flow too.
+  COVER scripts/loading.gd's cut to the arena          App/Scenes/MatchCover.cs: a match on this phone keeps the page over its scene while the scene is built (Godot
+      cuts to the arena first and builds before the eyes: there and here one long frame with nothing on the screen). The match stands still under
+      it (Time.timeScale 0; an online one never stands), its HUD takes no touch, and the page fades away in 0.2 s (CoverFade.SECONDS) once the
+      match has drawn 2 pictures, or after 1 s at the latest (the big map: 6 s). Android's back takes it away at once.
+      A line in the log says when PLAY was tapped, when the card was there, the scene, the match and its first picture, in seconds (Loading.WayLine).
+  Tests: Tests/UI/LoadingCoverTests.cs, LobbyTests.cs, Tests/App/MatchCoverTests.cs, Bay/BayEntryTests.cs, NetarenaHooksTests.cs.
+  START project.godot boot_splash/bg_color, default_clear_color   the ground of the start picture and of every scene's camera is the pages' ink (0E2329) and no near-black of its
+      own: from the tap on the icon to the first page no other colour shows. scripts/intro_sting.gd's mark is not played after it
+      (Loading.StudioMark false: the start's picture has the same sign at the same place already): the boot page is there at once, and its bar
+      needs 0.8 s at least (VISIBLE_MIN, Godot 1.0). scripts/login.gd _ready's fade: the login page has none after the boot page, which shows
+      the same picture (Loading.TakeBoot); from anywhere else 0.35 s.
+  Tests: Tests/UI/LoadingTests.cs, IntroStingTests.cs, LoginTests.cs, Tests/Editor/ProjectSetupTests.cs, tools/mark/test_mark.py.
+
+A win gives its hero the page first (26 December):
+  LEAD  scripts/results_screen.gd _ready's tweens      Core.Rules/ResultsTimes.cs WIN_LEAD: for 1.3 s after a win there is the player in the hall and nothing else on page 1; he
+      cheers once ("victory") and then stands in the pose the player has chosen for a win (MOVE_S 1.4). Hall, ground, light and he come from
+      1.15 times their size to their own in that time (GROWN; round 50 % and 45 % of the page; on the lowest graphics level he alone, and not
+      where the phone's animations are off). The title, the rounds, the medal and the numbers come after it at their own times. Every button
+      works from the first moment, and a tap anywhere shows the end at once. DEFEAT, DRAW and a match that was called off begin as before.
+  TILES pages.txt THE ROUNDS                           ResultsScreen.TILE_IN: the two rounds' tiles hang at the title's left and right (151 to 214 units from the middle, y 66 to 129),
+      no longer under it over the player's raised hand; each swells once as it comes (ResultsTimes.Popped). The other side's leaving and
+      the line of a match that does not count stand at y 172.
+  TABLE scripts/results_screen.gd's page 2             the table lies on the same hall (HeroView's picture, loaded already) under ink, 0.58 after a win and 0.68 otherwise, and
+      no longer over the match that is over. Both sides' headings are opaque; the losers' is half ink.
+  Tests: Tests/Core.Rules/ResultsTimesTests.cs, Tests/UI/ResultsMovesTests.cs, ResultsScreenFitTests.cs, ResultsTableTests.cs, ResultsScreenTests.cs,
+      Tests/App/Arena/ResultsSceneTests.cs.
+
+The search is quiet, and says when somebody is found (26 December):
+  SLEEP scripts/lobby.gd MatchingPlate                 UiKit.DrawHero "waiting": while a match is looked for PLAY's plate is a deep teal (0B5A55 to 0A4643, its water standing) with
+      MATCHING in 9FB5AC, from the frame of the tap on, and the mode card has 0.55 of its light (LobbyRules.MODE_CARD_WAITS). Godot's plate
+      is the bright one, darkened, with three dots, and its mode card stays as it is. WARM UP WITH A BOT is a cream button: the
+      search's own plate is the one bright teal one.
+  LINE  scripts/lobby_search.gd line_text              LobbyRules.SEARCHING: SEARCHING FOR PLAYERS at 17. Godot says ESTIMATED 0:10 in every mode, and STILL SEARCHING... after 11 s: nobody has
+      told the phone a time.
+  FOUND scripts/lobby_search.gd _on_found              SearchTab.Found: OPPONENT FOUND (a DUO's or SQUAD's: MATCH FOUND) at 26 in the line's place, the clock stands, the X is gone, the
+      plate turns from cream to teal in 0.25 s, and the phone buzzes 120 ms (its lobby switch on). The seat is taken and the match's card
+      begins its time in the same frame; the card's picture comes 0.45 s later (Loading.HoldPicture), so nothing takes longer. Godot plays a sound and shows
+      the card at once.
+  Tests: Tests/UI/LobbyTests.cs, LoadingTests.cs, UiKitDrawTests.cs, PaletteTests.cs, Search/LobbyStartOnlineTests.cs, WarmUpOfferTests.cs.

@@ -611,7 +611,7 @@ namespace WolfArena.UI.Hud
         public void Press(string id)
         {
             if (id == "revive")
-                pressRevive = 0.16;
+                pressRevive = HUD.PRESS_T;
             else
                 pressNext = 0.16;
             HUD.Play("ui_click", -8.0);
@@ -643,6 +643,10 @@ namespace WolfArena.UI.Hud
         /// _process: the clock of its pulses and the press highlights.
         public void Tick(double delta)
         {
+            // (a drawing is asked for more than once in a picture and changes nothing: what the last one needed counts from here on)
+            for (int k = 0; k < signN; k++)
+                holds[signOf[k]].Took(signs[k].Row, time);
+            signN = 0;
             time += delta;
             pressRevive = Math.Max(pressRevive - delta, 0.0);
             pressNext = Math.Max(pressNext - delta, 0.0);
@@ -836,6 +840,8 @@ namespace WolfArena.UI.Hud
         const double EDGE_LOW = 0.82;
         /// A knocked mate's ring, its line, the letters round it (of the unit).
         const double MARK_R = 28.0 / 960.0, MARK_LINE = 5.0 / 960.0, MARK_S_FS = 0.027, MARK_FS = 0.022, MARK_BOX = 0.0215;
+        /// ... while he calls: how much it grows, how far the ring goes out.
+        const double CALL_GROW = 0.2, CALL_WAVE = 34.0 / 960.0;
 
         readonly TeamSign[] signs = new TeamSign[MOST];
         readonly int[] signOf = new int[MOST], metres = { -1, -1, -1, -1, -1, -1, -1, -1 };
@@ -910,8 +916,6 @@ namespace WolfArena.UI.Hud
                 signN++;
             }
             TeamSigns.Settle(signs, signN, TAG_LIFT * u, TAG_GAP * u);
-            for (int k = 0; k < signN; k++)
-                holds[signOf[k]].Took(signs[k].Row, time);
         }
 
         static SignBox BoxOf(Rect r, double grow) => new SignBox(r.x - grow, r.y - grow, r.xMax + grow, r.yMax + grow);
@@ -983,10 +987,17 @@ namespace WolfArena.UI.Hud
             bool helped = rv >= 0.0;
             Color col = helped ? HudDraw.HEAL_GREEN : UiKit.DANGER;
             double life = GMath.Clampf(Math.Ceiling(KnockHp(f)) / TeamRules.KNOCK_HP, 0.0, 1.0);
-            HudDraw.Disk(ci, c, r + line, A(UiKit.INK, 0.75));
-            HudDraw.Ring(ci, c, r, A(UiKit.TEXT, 0.2), line);
-            HudDraw.Ring(ci, c, r, col, line, helped ? GMath.Clampf(rv, 0.0, 1.0) : life);
-            Hand(ci, c, r, UiKit.TEXT, helped ? col : UiKit.ACCENT_LINE);
+            // (he calls: the sign grows at each beat, and a ring goes out from it)
+            double beat = hud.Net != null ? hud.Net.CallBeat(i + 1) : -1.0, big = r;
+            if (beat >= 0.0)
+            {
+                big = r * (1.0 + CALL_GROW * (1.0 - beat));
+                HudDraw.Ring(ci, c, big + line + CALL_WAVE * u * beat, A(UiKit.ACCENT_LINE, 1.0 - beat), line);
+            }
+            HudDraw.Disk(ci, c, big + line, A(UiKit.INK, 0.75));
+            HudDraw.Ring(ci, c, big, A(UiKit.TEXT, 0.2), line);
+            HudDraw.Ring(ci, c, big, col, line, helped ? GMath.Clampf(rv, 0.0, 1.0) : life);
+            Hand(ci, c, big, UiKit.TEXT, helped ? col : UiKit.ACCENT_LINE);
             int left = (int)GMath.Ceili(helped ? (1.0 - rv) * TeamRules.REVIVE_S : life * TeamRules.BLEED_S);
             if (!helped && hud.FloodAt(f.Position))
                 HudDraw.Icon(ci, HudDraw.Tex("v_zone"), P(c.x, c.y - r - 0.022 * u), P(MARK_S_FS * 1.3 * u, MARK_S_FS * 1.3 * u), UiKit.TEXT);
@@ -1027,7 +1038,7 @@ namespace WolfArena.UI.Hud
         }
 
         /// The sign for a man who is down: a raised hand over a line of water, in a ring of radius `r`.
-        void Hand(ICanvas2D ci, Vector2 c, double r, Color col, Color water)
+        internal void Hand(ICanvas2D ci, Vector2 c, double r, Color col, Color water)
         {
             ci.DrawLine(P(c.x, c.y + r * 0.34), P(c.x, c.y), col, (float)(r * 0.26), true);
             ci.DrawRect(Rc(c.x - r * 0.25, c.y - r * 0.2, r * 0.5, r * 0.32), col);
@@ -1049,17 +1060,17 @@ namespace WolfArena.UI.Hud
             IFighterView rv = Reviving();
             bool on = rv != null;
             // (the HUD's button language: a charcoal disc without a bright rim; green while it revives)
-            Color bg = pressRevive > 0.0 ? HudDraw.BTN_BG_PRESSED : HudDraw.BTN_BG;
-            HudDraw.Disk(ci, c, r, A(bg, HUD.PLATE));
-            HudDraw.Ring(ci, c, r - 0.5, HudDraw.BTN_EDGE, 1.2);
+            double press = HUD.PressLook(pressRevive);
+            HudDraw.Ground(ci, c, r, A(HudDraw.BTN_BG, HUD.PLATE), 1.0, press);
             if (on)
                 HudDraw.Ring(ci, c, r - 1.0, A(HudDraw.HEAL_GREEN, 0.95), 2.0);
             double s = r * 0.62;
             double t = s * 0.32;
-            Color ink = !on ? HudDraw.HEAL_GREEN : Color.white;
+            Color ink = HudDraw.Under(!on ? HudDraw.HEAL_GREEN : Color.white, press);
             ci.DrawRect(Rc(c.x - t * 0.5, c.y - s * 0.5 - r * 0.12, t, s), ink);
             ci.DrawRect(Rc(c.x - s * 0.5, c.y - t * 0.5 - r * 0.12, s, t), ink);
-            HudDraw.Text(ci, on ? "STOP" : "REVIVE", c + new Vector2(0f, (float)(r * 0.52)), (int)(0.021 * u), Color.white, 1, 2, "bold");
+            HudDraw.Text(ci, on ? "STOP" : "REVIVE", c + new Vector2(0f, (float)(r * 0.52)), (int)(0.021 * u), HudDraw.Under(Color.white, press), 1,
+                press < 0.5 ? 2 : 0, "bold");
             if (on)
             {
                 HudDraw.Ring(ci, c, r + 4.0, new Color(0f, 0f, 0f, 0.5f), 6.0);
@@ -1122,6 +1133,8 @@ namespace WolfArena.UI.Hud
                 HudDraw.Text(ci, sub, P(c.x, bar.yMax + 0.02 * u), (int)(0.022 * u), new Color(1f, 1f, 1f, 0.9f), 1, 2, "bold");
         }
 
+        const double DOWN_BEAT_S = 1.0;                // the edge beats so long after the knock
+
         /// The player's own KNOCKED overlay: a red edge, BLEEDING OUT (knock HP left, seconds) or BEING REVIVED BY
         /// <NAME> with the revive's progress. In the flood it runs out several times as fast, and faster the longer he lies there: no
         /// seconds then, but why, and where to go.
@@ -1130,8 +1143,9 @@ namespace WolfArena.UI.Hud
             IFighterView p = Player();
             if (p == null || !p.Alive || !Knocked(p))
                 return;
-            double a = 0.22 + 0.08 * Math.Sin(time * 4.0);
-            hud.EdgeGlow(ci, vs, new Color(0.75f, 0.04f, 0.04f, (float)a), vs.y * 0.2);
+            // One soft edge, a tenth of the height deep: it beats once as he goes down, then it stands still and he sees the fight.
+            double t = hud.DownFor, a = t < DOWN_BEAT_S ? 0.12 + 0.04 * Math.Sin(t * 4.0) : 0.08;
+            hud.EdgeGlow(ci, vs, A(UiKit.DANGER, a), vs.y * 0.10);
             double rv = ReviveProgress(p);
             if (rv >= 0.0)
             {

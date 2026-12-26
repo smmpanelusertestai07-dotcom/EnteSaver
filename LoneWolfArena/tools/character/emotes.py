@@ -1,4 +1,4 @@
-"""The eight emotes, for every body of the game: written here as keyframes on the characters' own 53 bones
+"""The twelve emotes, for every body of the game: written here as keyframes on the characters' own 53 bones
 (30 pictures a second, in place) and packed into Unity/Assets/WolfArena/Resources/Art/character/emotes.bytes
 (emotes_pack.py: the turns of the bones, read by Core.Rules/Character/EmoteMoves.cs). Every movement is this
 project's own: no recorded motion, nothing copied from a dance, a film, a sport or a game, so the clips are ours
@@ -12,6 +12,10 @@ project's own: no recorded motion, nothing copied from a dance, a film, a sport 
   emote_dhol      6.0 s   loop: drums in the air, shoulders bounce, one knee up, a turn (120 beats a minute)
   emote_rain      6.0 s   loop: stamps in a puddle, then arms wide and the face to the sky
   emote_champion  3.6 s   a jump, both fists, then he stands with folded arms
+  emote_sixer     3.4 s   a ball hit high with an unseen bat, a hand over the eyes after it, one arm straight up
+  emote_kick      3.2 s   both fists on unseen handle bars, two kicks down on the starter, the throttle opened three times
+  emote_thok      2.8 s   a slap on each thigh as that knee comes up, arms wide, both hands call: come on
+  emote_swag      2.6 s   the shoulder brushed off twice, the collar set, open arms and a shrug
 
 How it is made: a pose function for each clip gives the hips, the chest, the look, the feet (planted, or on a step's
 arc: a planted foot's ball never moves) and the wrists with the palms' directions; the arms and legs are solved exactly
@@ -859,11 +863,311 @@ FOLD = {"l": ((-0.112, -0.217, 1.198), (-1.005, 0.41, -0.093), (0.271, 0.957, 0.
         "r": ((0.094, -0.32, 1.288), (0.999, -0.019, 0.011), (-0.13, 0.97, 0.156), (-0.586, -0.408, -0.385))}
 
 
+# ============================================================================= 9 SIXER
+SHOULDER = (0.228, -0.019, 1.425)   # a shoulder of a man standing straight
+
+
+def fist_on(s, at, along):
+    """A fist round a handle, for a man standing straight: `at` the handle's middle in the fist, `along` the handle from the little
+    finger to the thumb. Returns the wrist, the hand's direction and its palm; the hand goes on where the arm points."""
+    k, h, at = side(s), V(*along).normalized(), V(*at)
+    u = (at - V(k * SHOULDER[0], SHOULDER[1], SHOULDER[2])).normalized()
+    f = (u - h * u.dot(h)).normalized()
+    p = h.cross(f) if s == "r" else f.cross(h)
+    return at - f * 0.090 - p * 0.040, f, p
+
+
+def keyed(t, keys):
+    """An arm's way through keys (time, (wrist, hand, palm, elbow)[, stop]): the four at t."""
+    return [AE.spline([(k[0], V(*k[1][i])) + tuple(k[2:]) for k in keys], t) for i in range(4)]
+
+
+def put(pose, s, way, hand, frame=None):
+    """An arm where keyed says: the wrist, the hand, its palm, the elbow."""
+    w, f, p, e = way
+    arm(pose, s, w, e, f, p, hand, frame=frame)
+
+
+def rest_arm(s):
+    k = side(s)
+    return hang(s), (k * HANG_F[0], HANG_F[1], HANG_F[2]), hang_p(s), (k * HANG_ELBOW[0], HANG_ELBOW[1], HANG_ELBOW[2])
+
+
+def head_frame(pose):
+    """Maps a place given for a man standing straight to where it is on this head."""
+    D = pose.P["head"].to_3x3() @ A.REST["head"].to_3x3().inverted()
+    return AE.mat(D, pose.head("head") - D @ A.REST["head"].translation)
+
+
+SIXER_T = 3.4
+SIXER_HIT = 0.93                    # the bat meets the ball (s): the sound's beat too
+SIXER = None
+# both hands on the bat, for a man standing straight: the wrist, the hand, its palm, the elbow. The palms face each other, the thumbs
+# lie along the handle: before the right thigh, up behind the right shoulder, through the ball, over the left shoulder
+BAT = {
+    "r": [(0.44, ((-0.130, -0.330, 1.060), (0.14, -0.52, -0.84), (0.96, 0.24, 0.02), (-0.55, 0.70, -0.25))),
+          (0.58, ((-0.130, -0.330, 1.035), (0.14, -0.52, -0.84), (0.96, 0.24, 0.02), (-0.55, 0.70, -0.25))),
+          (0.80, ((-0.275, -0.225, 1.330), (0.22, -0.88, 0.42), (0.95, 0.28, 0.08), (-0.70, 0.40, -0.60))),
+          (0.87, ((-0.165, -0.320, 1.190), (0.24, -0.86, -0.22), (0.94, 0.26, 0.10), (-0.68, 0.30, -0.62)), False),
+          (0.93, ((-0.012, -0.385, 1.120), (0.32, -0.72, -0.58), (0.90, 0.32, 0.12), (-0.60, 0.05, -0.80)), False),
+          (0.99, ((0.120, -0.400, 1.255), (0.62, -0.76, -0.08), (0.72, 0.60, 0.05), (-0.45, -0.25, -0.88)), False),
+          (1.06, ((0.170, -0.325, 1.490), (0.74, -0.45, 0.42), (0.60, 0.72, -0.18), (-0.30, -0.50, -0.82)), False),
+          (1.18, ((0.150, -0.260, 1.620), (0.74, -0.12, 0.66), (0.48, 0.74, -0.42), (-0.25, -0.58, -0.78))),
+          (1.28, ((0.145, -0.265, 1.610), (0.74, -0.12, 0.66), (0.48, 0.74, -0.42), (-0.25, -0.58, -0.78)))],
+    "l": [(0.44, ((-0.030, -0.335, 1.130), (-0.36, -0.52, -0.78), (-0.90, 0.36, 0.18), (0.60, 0.40, -0.55))),
+          (0.58, ((-0.030, -0.335, 1.105), (-0.36, -0.52, -0.78), (-0.90, 0.36, 0.18), (0.60, 0.40, -0.55))),
+          (0.80, ((-0.160, -0.310, 1.330), (-0.86, -0.48, 0.10), (-0.46, 0.86, 0.10), (0.20, -0.55, -0.80))),
+          (0.87, ((-0.080, -0.365, 1.215), (-0.66, -0.68, -0.30), (-0.66, 0.72, 0.10), (0.35, -0.35, -0.85)), False),
+          (0.93, ((0.040, -0.425, 1.150), (-0.32, -0.76, -0.56), (-0.90, 0.40, 0.05), (0.55, -0.10, -0.82)), False),
+          (0.99, ((0.170, -0.420, 1.340), (0.02, -0.98, -0.02), (-0.98, 0.02, -0.10), (0.75, -0.05, -0.65)), False),
+          (1.06, ((0.235, -0.340, 1.590), (0.06, -0.78, 0.60), (-0.94, -0.28, -0.16), (0.88, -0.15, -0.45)), False),
+          (1.18, ((0.232, -0.265, 1.715), (0.04, -0.42, 0.90), (-0.84, -0.52, -0.12), (0.92, -0.25, -0.30))),
+          (1.28, ((0.227, -0.270, 1.705), (0.04, -0.42, 0.90), (-0.84, -0.52, -0.12), (0.92, -0.25, -0.30)))],
+}
+
+
+def sixer_pose(t):
+    global SIXER
+    T = SIXER_T
+    yaw = lambda u: K(u, (0, 0), (0.40, -52), (0.80, -60), (0.96, -12, False), (1.12, 24), (1.40, 27), (2.50, 16), (2.80, 8), (T, 0))
+    SIXER = SIXER or {
+        "nod": Follow(lambda u: K(u, (0, 0), (0.42, 9), (0.80, 6), (0.93, 24), (1.02, 14), (1.40, -23), (2.10, -27), (2.52, -14), (2.76, -20), (3.0, -14), (T, 0)), T, hz=3.0, damp=0.7),
+        "gaze": Follow(lambda u: K(u, (0, 0), (0.40, -6), (0.90, -16), (1.25, 30), (1.70, 26), (2.50, 2), (T, 0)), T, hz=2.6, damp=0.75)}
+    pose = A.Pose()
+    y0 = yaw(t)
+    body(pose, (K(t, (0, 0), (0.42, -0.015), (0.80, -0.045), (1.05, 0.035), (1.6, 0.030), (2.6, 0.020), (T, 0)),
+                K(t, (0, 0), (0.42, 0.085), (0.80, 0.110), (0.94, 0.0, False), (1.10, -0.105), (1.65, -0.090), (2.85, -0.080), (T, 0)),
+                STAND_Z + K(t, (0, 0), (0.42, -0.085), (0.56, -0.095), (0.80, -0.060), (0.93, -0.110), (1.14, -0.030), (1.60, -0.020), (2.55, -0.022), (2.72, 0.0), (3.05, -0.030), (T, 0))),
+         (K(t, (0, 0), (0.42, 14), (0.80, 7), (0.93, 10), (1.14, -7), (1.6, -4), (2.6, -4), (T, 0)), K(t, (0, 0), (0.80, -3), (1.14, 5), (1.7, 3), (2.5, 2), (T, 0)), y0),
+         (K(t, (0, 0), (0.42, 17), (0.80, 4), (0.93, 13), (1.14, -9), (1.5, -7), (2.45, -5), (2.7, -8), (T, 0)), K(t, (0, 0), (0.80, -4), (0.95, 7), (1.2, 2), (1.7, -4), (2.5, -3), (T, 0)),
+          K(t, (0, 0), (0.42, -4), (0.80, -20), (0.95, 6, False), (1.14, 24), (1.30, 20), (1.65, -4), (2.5, -3), (T, 0))),
+         (SIXER["nod"](t), K(t, (0, 0), (0.42, 5), (0.9, 7), (1.3, 0), (T, 0)), SIXER["gaze"](t) - y0))
+    out = (STAND_X, STAND_Y, STAND_YAW)
+    # side on, the left foot strides out to the ball, the right one turns on its toes and comes in behind the stroke
+    legs(pose, {"l": Foot("l", steps=[(0.20, 0.40, (0.130, -0.205, -26.0), 0.040), (0.68, 0.90, (0.150, -0.385, 0.0), 0.075), (2.86, 3.08, out, 0.045)]).pose(t),
+                "r": Foot("r", steps=[(0.03, 0.26, (0.165, 0.085, 60.0), 0.050), (1.40, 1.64, (0.205, -0.060, 30.0), 0.060), (3.08, 3.30, out, 0.045)],
+                          heel=lambda u: K(u, (0, 0), (0.84, 0), (1.06, 42), (1.36, 38), (1.40, 34), (1.64, 0), (T, 0))).pose(t)}, knee_out=(0.10, 0.12))
+    C, Hd, Hp = chest(pose), head_frame(pose), hips(pose)
+    # the right hand: the bat, the brow to look after the ball, the sky
+    brow = [Hd @ V(*BROW), Hd.to_3x3() @ V(*BROW_F), Hd.to_3x3() @ V(*BROW_P)]
+    inv = C.inverted()
+    brow = (inv @ brow[0], inv.to_3x3() @ brow[1], inv.to_3x3() @ brow[2], (-0.95, 0.10, -0.25))
+    sky = ((-0.275, -0.095, 1.925), (0.03, -0.12, 1.0), (0.20, -1.0, 0.0), (-0.95, 0.25, 0.0))
+    if t <= 0.44:
+        w = keyed(t, [(0.0, rest_arm("r")), (0.24, ((-0.36, -0.20, 1.02), (0.10, -0.75, -0.65), (0.95, 0.10, -0.1), (-0.75, 0.35, -0.3)), False), BAT["r"][0]])
+    elif t <= 1.28:
+        w = keyed(t, BAT["r"])
+    else:
+        w = keyed(t, [BAT["r"][-1], (1.42, ((-0.20, -0.42, 1.60), (0.55, -0.35, 0.70), (0.45, 0.75, -0.4), (-0.75, -0.45, -0.45)), False), (1.58, brow), (2.46, brow),
+                      (2.58, ((-0.36, -0.36, 1.62), (0.15, -0.45, 0.9), (0.4, -0.8, -0.2), (-0.95, -0.05, -0.3)), False), (2.70, sky), (2.96, sky),
+                      (3.16, ((-0.50, -0.20, 1.30), (-0.15, -0.60, -0.75), (0.9, -0.2, -0.3), (-0.75, 0.55, -0.1)), False), (3.36, rest_arm("r")), (T, rest_arm("r"))])
+    hold = ramp(t, 0.22, 0.42) * (1.0 - ramp(t, 1.26, 1.44))
+    look = ramp(t, 1.40, 1.56) * (1.0 - ramp(t, 2.44, 2.56))
+    show = ramp(t, 2.50, 2.66) * (1.0 - ramp(t, 2.98, 3.2))
+    put(pose, "r", w, hand_mix(hand_mix(hand_mix(RELAX, FIST, hold), FLAT, look), POINT, show))
+    # the left one: the bat, then on his hip
+    W, F3 = inv @ (Hp @ V(*HIP)), inv.to_3x3() @ Hp.to_3x3()
+    on = (W, F3 @ V(*HIP_F), F3 @ V(*HIP_P), (0.85, 0.50, 0.05))
+    if t <= 0.44:
+        w = keyed(t, [(0.0, rest_arm("l")), (0.24, ((0.30, -0.24, 1.02), (-0.25, -0.75, -0.60), (-0.95, 0.10, -0.1), (0.75, 0.35, -0.3)), False), BAT["l"][0]])
+    elif t <= 1.28:
+        w = keyed(t, BAT["l"])
+    else:
+        w = keyed(t, [BAT["l"][-1], (1.46, ((0.46, -0.28, 1.32), (-0.10, -0.75, -0.60), (-0.9, 0.2, -0.3), (0.90, 0.20, 0.0)), False), (1.66, on), (2.92, on),
+                      (3.10, ((0.40, -0.10, 1.02), (0.0, -0.45, -0.90), (-1.0, 0.1, 0.0), (0.70, 0.70, 0.1)), False), (3.32, rest_arm("l")), (T, rest_arm("l"))])
+    put(pose, "l", w, hand_mix(hand_mix(RELAX, FIST, hold), FLAT, ramp(t, 1.44, 1.62) * (1.0 - ramp(t, 2.94, 3.2)) * 0.7))
+    return pose
+
+
+# the left hand on the hip, for a man standing straight
+HIP, HIP_F, HIP_P = (0.262, 0.020, 1.040), (-0.36, -0.90, -0.22), (-0.92, 0.36, 0.0)
+
+
+# ============================================================================= 10 KICK START
+KICK_T = 3.2
+KICK_STAMPS = (0.80, 1.30)          # the foot comes down on the starter (s): the sound's beats too
+KICK_REVS = (1.60, 1.95, 2.30)      # the throttle is turned up
+KICK = None
+
+
+def _kick_foot(t):
+    """How high the right foot is (0..1): up without haste, down hard."""
+    a = ramp(t, 0.36, 0.64) * (1.0 - smooth((t - 0.67) / (KICK_STAMPS[0] - 0.67)))
+    return a + 0.92 * ramp(t, 0.93, 1.15) * (1.0 - smooth((t - 1.17) / (KICK_STAMPS[1] - 1.17)))
+
+
+def kick_pose(t):
+    global KICK
+    T = KICK_T
+    down = lambda u: sum(bump(u, at + 0.03, 0.09, 0.22) for at in KICK_STAMPS)
+    revs = lambda u: sum(ramp(u, at, at + 0.07) * (1.0 - ramp(u, at + 0.15, at + 0.29)) for at in KICK_REVS)
+    KICK = KICK or {
+        "nod": Follow(lambda u: K(u, (0, 0), (0.35, 9), (0.62, 5), (1.38, 7), (2.45, 5), (2.68, -13), (2.92, -10), (T, 0)) + 10 * down(u) - 7 * revs(u), T, hz=3.4, damp=0.55),
+        "lean": Follow(lambda u: K(u, (0, 0), (0.35, 12), (1.40, 13), (2.45, 11), (2.72, 0), (T, 0)) + 9 * down(u) - 4 * revs(u), T, hz=3.0, damp=0.6)}
+    up, dn, rev = _kick_foot(t), down(t), revs(t)
+    on = ramp(t, 1.36, 1.50) * (1.0 - ramp(t, 2.50, 2.66))
+    shake = on * math.sin(TAU * 9.0 * t)
+    pose = A.Pose()
+    wide = ramp(t, 0.05, 0.30) * (1.0 - ramp(t, 2.72, 3.05))
+    body(pose, (K(t, (0, 0), (0.34, 0.010), (1.36, 0.0), (2.6, 0.0), (T, 0)) + 0.060 * up - 0.030 * dn, 0.050 * wide + 0.010 * dn,
+                STAND_Z - 0.050 * wide + 0.030 * up - 0.055 * dn + 0.010 * rev + 0.0015 * shake),
+         (KICK["lean"](t) * 0.50, -4.5 * up + 2.5 * dn, 5.0 * up - 4.0 * dn),
+         (KICK["lean"](t) * 0.75, 3.5 * up - 2.0 * dn + 1.2 * shake, -4.0 * up + 3.0 * dn),
+         (KICK["nod"](t), 1.5 * up + 0.8 * shake, K(t, (0, 0), (0.45, -9), (1.25, -9), (1.45, 0), (T, 0))),
+         up=[3.0 * wide + 2.0 * shake + 5.0 * rev, 3.0 * wide - 2.0 * shake + 6.0 * rev], fore=[7.0 * wide, 7.0 * wide])
+    out, base = (STAND_X, STAND_Y, STAND_YAW), (0.205, STAND_Y, 16.0)
+    left = Foot("l", steps=[(0.03, 0.24, base, 0.035), (2.90, 3.10, out, 0.035)]).pose(t)
+    if 0.34 < t < 1.34:
+        # up beside the machine with the toes hanging, down flat
+        right = AN.foot_at("r", V(-(base[0] + 0.030 * up), base[1] + 0.045 * up, FLOOR + 0.330 * up), -(base[2] + 6 * up), -30.0 * min(1.0, up * 1.6))
+    else:
+        right = Foot("r", steps=[(0.10, 0.31, base, 0.035), (2.70, 2.90, out, 0.035)]).pose(t)
+    legs(pose, {"l": left, "r": right}, knee_out=(0.14, 0.14 + 0.16 * up))
+    # the fists on the bar's ends, which stand still in the room; the right one turns the throttle
+    C = chest(pose)
+    for s in "lr":
+        k = side(s)
+        roll = 35.0 * rev if s == "r" else 0.0
+        w, f, p = fist_on(s, (k * 0.330, -0.560, 1.060), (-k * 1.0, -0.12, 0.10))
+        R = rot(X, -8.0 - roll)
+        at = V(k * 0.330, -0.560, 1.060) + V(0, 0.0015 * shake, 0.002 * shake)
+        w = at + R @ (w - V(k * 0.330, -0.560, 1.060))
+        bar = (w, R @ f, R @ p, V(k * 0.80, 0.25, -0.50 + 0.25 * rev * (s == "r")))
+        r = rest_arm(s)
+        rest = (C @ r[0], C.to_3x3() @ V(*r[1]), C.to_3x3() @ V(*r[2]), C.to_3x3() @ V(*r[3]))
+        off = 2.62 + (0.05 if s == "l" else 0.0)
+        way = keyed(t, [(0.0, rest), (0.18, ((k * 0.37, -0.24, 1.06), (-k * 0.1, -0.85, -0.45), (-k * 0.7, 0.1, -0.65), (k * 0.75, 0.45, -0.3)), False), (0.34, bar), (off, bar),
+                        (off + 0.20, ((k * 0.40, -0.26, 1.05), (k * 0.05, -0.60, -0.80), (-k * 0.9, 0.1, -0.3), (k * 0.70, 0.60, -0.1)), False), (off + 0.42, rest), (T, rest)])
+        put(pose, s, way, hand_mix(RELAX, FIST, ramp(t, 0.18, 0.34) * (1.0 - ramp(t, off, off + 0.22))), frame=False)
+    return pose
+
+
+# ============================================================================= 11 TAAL THOK
+THOK_T = 2.8
+THOK_SLAPS = ((0.60, "r"), (1.10, "l"))     # the palm meets the thigh (s): the sound's beats too
+THOK_STAMPS = (0.80, 1.30)                  # and that foot the floor
+THOK = None
+
+
+def _thok_knee(t, s):
+    at, down = (0.60, 0.80) if s == "r" else (1.10, 1.30)
+    return ramp(t, at - 0.24, at - 0.01) * (1.0 - smooth((t - at - 0.03) / (down - at - 0.03)))
+
+
+def thok_pose(t):
+    global THOK
+    T = THOK_T
+    hit = lambda u: sum(bump(u, at + 0.03, 0.08, 0.20) for at in THOK_STAMPS)
+    THOK = THOK or {
+        "nod": Follow(lambda u: K(u, (0, 0), (0.34, 10), (0.60, 13), (0.86, 6), (1.10, 13), (1.34, 6), (1.60, -11), (1.96, -9), (2.12, 2), (2.35, -4), (T, 0)), T, hz=3.0, damp=0.6),
+        "lean": Follow(lambda u: K(u, (0, 0), (0.34, 14), (0.60, 20), (0.85, 13), (1.10, 20), (1.34, 13), (1.58, -8), (2.05, -5), (2.40, 3), (T, 0)), T, hz=3.2, damp=0.6)}
+    r, l, h = _thok_knee(t, "r"), _thok_knee(t, "l"), hit(t)
+    pose = A.Pose()
+    lean = THOK["lean"](t)
+    body(pose, (0.075 * r - 0.075 * l, K(t, (0, 0), (0.34, 0.060), (1.34, 0.060), (1.6, 0.030), (2.3, 0.030), (T, 0)),
+                STAND_Z + K(t, (0, 0), (0.34, -0.120), (1.34, -0.120), (1.58, -0.135), (2.10, -0.125), (2.70, -0.012), (T, 0)) + 0.045 * (r + l) - 0.045 * h),
+         (lean * 0.45, -5.0 * r + 5.0 * l, 9.0 * r - 9.0 * l), (lean * 0.70, 8.0 * r - 8.0 * l, K(t, (0, 0), (0.60, 9), (0.85, 0), (1.10, -9), (1.35, 0), (T, 0))),
+         (THOK["nod"](t), K(t, (0, 0), (0.60, 4), (0.85, 0), (1.10, -4), (1.4, 0), (2.02, -5), (2.4, 0), (T, 0)), -9.0 * r + 9.0 * l),
+         up=[K(t, (0, 0), (1.34, 0), (1.55, 7), (2.05, 4), (T, 0))] * 2, fore=[K(t, (0, 0), (0.5, 5), (1.34, 3), (1.58, -8), (2.1, -4), (T, 0))] * 2)
+    out, base, feet = (STAND_X, STAND_Y, STAND_YAW), (0.265, STAND_Y, 24.0), {}
+    for s, u, first, last in (("l", l, (0.02, 0.20), (2.46, 2.68)), ("r", r, (0.14, 0.34), (2.26, 2.48))):
+        k = side(s)
+        if u > 0.0:
+            feet[s] = AN.foot_at(s, V(k * (base[0] - 0.030 * u), base[1] - 0.090 * u, FLOOR + 0.360 * u), k * (base[2] - 4 * u), -26.0 * min(1.0, 1.6 * u))
+        else:
+            feet[s] = Foot(s, steps=[first + (base, 0.045), last + (out, 0.045)]).pose(t)
+    legs(pose, feet, knee_out=(0.22, 0.22))
+    C = chest(pose)
+    inv = C.inverted()
+    for s, (at, _) in zip("rl", THOK_SLAPS):
+        k = side(s)
+        # on the thigh, a little over half way to the knee; the palm along it and to the inside
+        a, b = pose.head("thigh_" + s), pose.head("calf_" + s)
+        along = (b - a).normalized()
+        n = V(k * 0.22, -0.15, 1.0)
+        n = (n - along * n.dot(along)).normalized()
+        f = (along * 0.80 + V(-k * 0.45, 0, 0)).normalized()
+        f = (f - n * f.dot(n)).normalized()
+        slap = (inv @ (a.lerp(b, 0.60) + n * 0.150 - f * 0.080), inv.to_3x3() @ f, inv.to_3x3() @ (n * -1.0), (k * 0.80, 0.45, 0.15))
+        high = ((k * 0.500, -0.170, 1.760), (k * 0.10, -0.25, 0.95), (-k * 0.35, -0.95, 0.0), (k * 0.95, 0.20, -0.25))
+        guard = ((k * 0.400, -0.300, 1.150), (-k * 0.10, -0.85, 0.10), (-k * 0.85, 0.10, -0.40), (k * 0.80, 0.45, -0.20))
+        open_ = ((k * 0.690, -0.090, 1.470), (k * 0.90, -0.30, 0.25), (0.0, -0.45, 0.90), (k * 0.10, 0.55, -0.85))
+        swing = ((k * 0.545, -0.360, 1.330), (k * 0.02, -0.98, -0.20), (-k * 0.55, -0.15, -0.80), (k * 0.92, 0.35, 0.10))
+        keys = [(0.0, rest_arm(s)), (0.25, high), (0.34, high)] if s == "r" else [(0.0, rest_arm(s)), (0.34, guard), (0.58, guard), (0.80, high), (0.86, high)]
+        keys += [(at - 0.12, swing, False), (at, slap), (at + 0.05, slap), (at + 0.22 if s == "l" else 0.88, guard)]
+        if s == "r":
+            keys += [(1.30, guard)]
+        keys += [(1.54, open_), (1.72, open_)]
+        if s == "r":
+            # one call: come on then
+            call = ((-0.330, -0.420, 1.330), (0.05, -0.90, 0.35), (0.10, 0.30, 0.95), (-0.55, 0.25, -0.80))
+            keys += [(1.94, call), (2.16, call), (2.34, ((-0.40, -0.26, 1.10), (-0.05, -0.70, -0.65), (0.9, 0.1, 0.1), (-0.65, 0.65, -0.2)), False)]
+        else:
+            keys += [(2.10, open_), (2.38, ((0.55, -0.14, 1.12), (0.25, -0.40, -0.80), (-0.7, -0.4, 0.3), (0.60, 0.75, -0.1)), False)]
+        w = keyed(t, keys + [(2.62 if s == "r" else 2.76, rest_arm(s)), (T, rest_arm(s))])      # (the left leg comes in later)
+        fist = ramp(t, 1.36, 1.54) * (1.0 - ramp(t, 1.72, 1.86) if s == "r" else 1.0 - ramp(t, 2.12, 2.34)) * 0.9
+        flat = ramp(t, 0.16, 0.40) * (1.0 - ramp(t, 1.30, 1.45))
+        hand = hand_mix(hand_mix(RELAX, FLAT, flat), FIST, fist)
+        if s == "r" and 1.72 < t < 2.4:
+            come = ramp(t, 1.74, 1.90) * (1.0 - ramp(t, 2.18, 2.36))
+            hand = hand_mix(hand, hand_mix(OPEN, CALL, bump(t, 2.03, 0.09, 0.12)), come)
+        put(pose, s, w, hand)
+    return pose
+
+
+# ============================================================================= 12 SWAG
+SWAG_T = 2.6
+SWAG_BRUSHES, SWAG_PULL = (0.45, 0.75), 1.30        # the hand goes over the shoulder, the collar is put right (s): the sound's beats too
+SWAG = None
+
+
+def swag_pose(t):
+    global SWAG
+    T = SWAG_T
+    pull = bump(t, SWAG_PULL, 0.09, 0.16)
+    SWAG = SWAG or {
+        "nod": Follow(lambda u: K(u, (0, 0), (0.30, 4), (0.45, 6), (0.75, 5), (1.05, -3), (1.30, -9), (1.62, -10), (2.15, -9), (T, 0)), T, hz=2.8, damp=0.65),
+        "turn": Follow(lambda u: K(u, (0, 0), (0.34, 24), (0.80, 22), (1.10, 0), (1.45, -2), (1.72, 15), (2.18, 14), (T, 0)), T, hz=2.6, damp=0.7)}
+    pose = A.Pose()
+    lead = ramp(t, 0.05, 0.36) * (1.0 - ramp(t, 2.20, 2.55))
+    body(pose, (-0.058 * lead, -0.006 * lead, STAND_Z - 0.012 * lead + 0.012 * pull),
+         (-2.0 * lead, 5.0 * lead, 7.0 * lead), (K(t, (0, 0), (0.4, 1), (1.05, -1), (1.30, -5), (1.65, -7), (2.15, -6), (T, 0)), -6.5 * lead, K(t, (0, 0), (0.40, 6), (0.80, 5), (1.1, -6), (1.7, 2), (2.15, 2), (T, 0))),
+         (SWAG["nod"](t), K(t, (0, 0), (0.4, 5), (0.8, 4), (1.1, 0), (1.72, -4), (2.15, -4), (T, 0)), SWAG["turn"](t)),
+         up=[8.0 * pull + K(t, (0, 0), (1.55, 0), (1.72, 6), (1.95, 1), (T, 0))] * 2, fore=[K(t, (0, 0), (0.5, 3), (1.3, 5), (1.7, -5), (2.15, -4), (T, 0))] * 2)
+    legs(pose, {"l": Foot("l", steps=[(0.08, 0.30, (0.215, STAND_Y - 0.045, 26.0), 0.040), (2.28, 2.50, (STAND_X, STAND_Y, STAND_YAW), 0.040)],
+                          heel=lambda u: K(u, (0, 0), (0.32, 0), (0.50, 9), (2.10, 8), (2.26, 0), (T, 0))).pose(t), "r": Foot("r").pose(t)}, knee_out=(0.20, 0.08))
+    # over the left shoulder twice, outward, the fingers flat; then both hands put the collar right, and open: well?
+    def brush(x, off):
+        n = V(0.10, -0.62, 0.78).normalized()
+        f = V(0.97, 0.16, 0.06)
+        f = (f - n * f.dot(n)).normalized()
+        at = V(x, -0.115, 1.505) + n * off
+        return at - f * 0.105 + n * 0.022, f, n * -1.0, (-0.45, -0.70, -0.55)
+    collar = {s: ((side(s) * 0.128, -0.245, 1.395), (-side(s) * 0.52, 0.20, 0.83), (-side(s) * 0.35, 0.90, -0.42), (side(s) * 0.85, -0.10, -0.50)) for s in "lr"}
+    tug = {s: ((side(s) * 0.140, -0.310, 1.390), (-side(s) * 0.52, 0.12, 0.85), (-side(s) * 0.35, 0.90, -0.35), (side(s) * 0.90, -0.10, -0.40)) for s in "lr"}
+    shrug = {s: ((side(s) * 0.455, -0.150, 1.040), (side(s) * 0.42, -0.45, -0.78), (side(s) * 0.10, -0.86, 0.50), (side(s) * 0.55, 0.80, -0.2)) for s in "lr"}
+    fall = {s: ((side(s) * 0.330, -0.330, 1.200), (side(s) * 0.05, -0.88, 0.10), (-side(s) * 0.15, 0.15, 0.95), (side(s) * 0.75, 0.40, -0.45)) for s in "lr"}
+    a, b = SWAG_BRUSHES
+    w = keyed(t, [(0.0, rest_arm("r")), (0.18, ((-0.20, -0.36, 1.27), (0.55, -0.45, 0.45), (0.45, 0.65, -0.5), (-0.65, -0.35, -0.65)), False), (0.33, brush(0.16, 0.030)),
+                  (a, brush(0.24, 0.0), False), (0.54, brush(0.33, 0.045)), (0.64, brush(0.17, 0.050)), (b, brush(0.24, 0.0), False), (0.85, brush(0.34, 0.050)),
+                  (1.06, collar["r"]), (1.18, collar["r"]), (SWAG_PULL, tug["r"]), (1.42, collar["r"]), (1.60, fall["r"], False), (1.80, shrug["r"]), (2.16, shrug["r"]), (2.50, rest_arm("r")), (T, rest_arm("r"))])
+    grab = ramp(t, 0.96, 1.08) * (1.0 - ramp(t, 1.44, 1.58))
+    wide = ramp(t, 1.52, 1.74) * (1.0 - ramp(t, 2.16, 2.42))
+    put(pose, "r", w, hand_mix(hand_mix(hand_mix(RELAX, FLAT, ramp(t, 0.16, 0.32) * (1.0 - ramp(t, 0.86, 1.0))), STICK, grab), OPEN, wide))
+    w = keyed(t, [(0.0, rest_arm("l")), (0.40, (hang("l", 0.02, 0.02, 0.01), (0.10, -0.10, -1.0), (-1.0, 0.1, 0.0), (0.55, 0.75, 0.1))), (0.78, (hang("l", 0.02, 0.02, 0.01), (0.10, -0.10, -1.0), (-1.0, 0.1, 0.0), (0.55, 0.75, 0.1))),
+                  (0.94, ((0.33, -0.30, 1.17), (-0.25, -0.55, 0.60), (-0.6, 0.6, 0.1), (0.75, 0.15, -0.65)), False), (1.08, collar["l"]), (1.18, collar["l"]), (SWAG_PULL, tug["l"]), (1.42, collar["l"]),
+                  (1.60, fall["l"], False), (1.80, shrug["l"]), (2.16, shrug["l"]), (2.50, rest_arm("l")), (T, rest_arm("l"))])
+    put(pose, "l", w, hand_mix(hand_mix(RELAX, STICK, grab), OPEN, wide))
+    return pose
+
+
 # ============================================================================= build
 ANIMS = [
     ("emote_wave", WAVE_T, False, wave_pose), ("emote_come", COME_T, False, come_pose), ("emote_clap", CLAP_T, False, clap_pose),
     ("emote_laugh", LAUGH_T, False, laugh_pose), ("emote_salute", SALUTE_T, False, salute_pose), ("emote_dhol", DHOL_T, True, dhol_pose),
     ("emote_rain", RAIN_T, True, rain_pose), ("emote_champion", CHAMPION_T, False, champion_pose),
+    ("emote_sixer", SIXER_T, False, sixer_pose), ("emote_kick", KICK_T, False, kick_pose), ("emote_thok", THOK_T, False, thok_pose),
+    ("emote_swag", SWAG_T, False, swag_pose),
 ]
 
 

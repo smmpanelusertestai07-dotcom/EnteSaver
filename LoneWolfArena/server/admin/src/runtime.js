@@ -53,10 +53,12 @@ export const notesTables = (db) => hasTables(db, NOTES_TABLES);
 const SUPPORT_TABLE_MSG = 'Apply migration 0022 (the SUPPORT tables) first: without them every lobby would fail.';
 export const supportTables = (db) => hasTables(db, SUPPORT_TABLES);
 
-// The same for `cups`: the page of the game and the panel read the tables of 0026.
+// The same for `cups`: the page of the game and the panel read the tables of 0026 with the columns of 0027 and 0028 (one of the
+// last file is looked for: a file goes in whole, and after the ones before it).
 export const CUP_TABLES = Object.freeze(['cups', 'cup_players', 'cup_games', 'cup_book']);
-const CUP_TABLE_MSG = 'Apply migration 0026 (the CUPS tables) first: without them the game has no cup to show.';
-export const cupTables = (db) => hasTables(db, CUP_TABLES);
+export const CUP_TABLE_MSG = 'Apply migration 0026 (the CUPS tables) and migrations 0027 and 0028 (their later columns) first';
+export const cupTables = async (db) =>
+  (await hasTables(db, CUP_TABLES)) && (await db.prepare("SELECT INSTR(sql, ' team ') AS at FROM sqlite_master WHERE type = 'table' AND name = 'cups'").first()).at > 0;
 
 // COIN PACKS: a coin costs at least COIN_INR rupees, what one diamond pays out (the owner's rule: 1 coin
 // = 1 diamond = Rs 1). While a pack sells one for less every phone turns its WITHDRAW off by itself
@@ -106,7 +108,7 @@ export async function setSetting(cx) {
   const db = cx.env.DB;
   if (key === 'notes' && r.value === true && !(await notesTables(db))) throw new HttpError(409, 'notes_table', { msg: NOTES_TABLE_MSG });
   if (key === 'support' && r.value === true && !(await supportTables(db))) throw new HttpError(409, 'support_table', { msg: SUPPORT_TABLE_MSG });
-  if (key === 'cups' && r.value === true && !(await cupTables(db))) throw new HttpError(409, 'cups_table', { msg: CUP_TABLE_MSG });
+  if (key === 'cups' && r.value === true && !(await cupTables(db))) throw new HttpError(409, 'cups_table', { msg: `${CUP_TABLE_MSG}: without them the game has no cup to show.` });
   const list = await rows(db);
   const before = fromRows(cx.env, list)[key];
   const tok = newTok();

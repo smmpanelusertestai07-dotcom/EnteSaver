@@ -103,7 +103,7 @@ namespace WolfArena.UI
             foreach (var st in UiButton.STYLE_NAMES) b.AddThemeStyleboxOverride(st, new StyleBoxEmpty());
             b.HeroStyle = style;
             b.T0 = UiTime.TicksMs / 1000.0;
-            var cap = Label(text, size, style != "dark" ? INK : TEXT, "heavy");
+            var cap = Label(text, size, HeroWord(style, false), "heavy");
             cap.name = "Caption";
             cap.style.unityTextAlign = TextAnchor.MiddleCenter;   // horizontal and vertical alignment centre
             FullRect(cap);
@@ -119,12 +119,17 @@ namespace WolfArena.UI
         }
 
         /// <summary>The big button's caption in the colour that reads on its plate: ink on teal and on cream, cream on a dark plate
-        /// and on the darker teal of a disabled one (UiButton.Disabled calls it; no big button, nothing happens).</summary>
+        /// and on the darker teal of a disabled one, a quiet teal on the plate that waits (UiButton.Disabled calls it; no big button,
+        /// nothing happens).</summary>
         internal static void HeroCaptionColor(UiButton b)
         {
             if (b.HeroStyle != null && Child(b, "Caption") is Label cap)
-                cap.style.color = b.HeroStyle == "dark" || (b.Disabled && b.HeroStyle != "light") ? TEXT : INK;
+                cap.style.color = HeroWord(b.HeroStyle, b.Disabled);
         }
+
+        /// <summary>HeroCaptionColor's rule.</summary>
+        internal static Color HeroWord(string style, bool disabled) =>
+            style == "waiting" ? Palette.WaitText : style == "dark" || (disabled && style != "light") ? TEXT : INK;
 
         /// <summary>How much of the big button's height its water takes, and how long the water needs for one wave to pass (s).</summary>
         public const double HERO_WATER = 0.2, HERO_WAVE_S = 6.0;
@@ -142,7 +147,8 @@ namespace WolfArena.UI
         /// The big button's plate for a button of `size`, into `ci`: the plate in one colour (the teal one is lit from above:
         /// ACCENT_TOP at its upper edge, ACCENT where the water stands), the water at its foot (the
         /// plate's darker tone under a wave that wanders slowly to the right), the thin light line of the wave, the outline.
-        /// Pressed it is darker, disabled darker still and its water stands.
+        /// Pressed it is darker, disabled darker still and its water stands. "waiting" (PLAY while a match is looked for) is the same plate
+        /// asleep: deep teal, its water standing.
         /// </summary>
         public static void DrawHero(UiButton b, PolyCanvas ci, Vector2 size)
         {
@@ -152,12 +158,18 @@ namespace WolfArena.UI
                 DrawWorn(ci, size);
                 return;
             }
-            Color plate = style == "light" ? LIGHT : style == "dark" ? UiColor.WithAlpha(CARD, 0.95f) : ACCENT;
-            Color water = style == "light" ? UiColor.Darkened(LIGHT, 0.16f) : style == "dark" ? UiColor.WithAlpha(INK, 0.95f) : ACCENT_EDGE;
-            Color line = style == "light" ? UiColor.WithAlpha(INK, 0.35f) : ACCENT_LINE;
-            bool lit = style == "primary";
-            Color top = lit ? ACCENT_TOP : plate;
-            if (b.Disabled)
+            bool waits = style == "waiting";
+            Color plate = style == "light" ? LIGHT : style == "dark" ? UiColor.WithAlpha(CARD, 0.95f) : waits ? Palette.Wait : ACCENT;
+            Color water = style == "light" ? UiColor.Darkened(LIGHT, 0.16f) : style == "dark" ? UiColor.WithAlpha(INK, 0.95f)
+                : waits ? UiColor.Darkened(Palette.Wait, 0.25f) : ACCENT_EDGE;
+            Color line = style == "light" ? UiColor.WithAlpha(INK, 0.35f) : waits ? UiColor.WithAlpha(ACCENT_LINE, 0.25f) : ACCENT_LINE;
+            bool lit = style == "primary" || waits;
+            Color top = waits ? Palette.WaitTop : lit ? ACCENT_TOP : plate;
+            if (waits)
+            {
+                // (its colours say already that nothing can be pressed)
+            }
+            else if (b.Disabled)
             {
                 plate = UiColor.Darkened(plate, 0.35f);
                 top = UiColor.Darkened(top, 0.35f);
@@ -183,7 +195,7 @@ namespace WolfArena.UI
             {
                 ci.DrawColoredPolygon(heroPts, plate);
             }
-            double t = b.Disabled ? 0.0 : (UiTime.TicksMs / 1000.0 - b.T0) / HERO_WAVE_S;
+            double t = b.Disabled || waits ? 0.0 : (UiTime.TicksMs / 1000.0 - b.T0) / HERO_WAVE_S;
             WavePoints(wave, 0.0, size.x, size.y * (1.0 - HERO_WATER), size.y * 0.035, size.y * 1.6, t);
             heroWater.Clear();
             heroWater.AddRange(wave);
