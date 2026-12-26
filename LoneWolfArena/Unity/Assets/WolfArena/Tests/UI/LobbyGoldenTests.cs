@@ -36,9 +36,9 @@ namespace WolfArena.UI.Tests
             "FACE_LIGHT_POS", "FACE_LIGHT_AT", "FACE_LIGHT_ANGLE", "FACE_LIGHT_ENERGY", "SKYLINE", "STAGE_QUALITY",
         };
 
-        /// <summary>The constants no Unity code keeps yet, and whose they are.</summary>
         const string PLACES = "LobbyPlaces.cs: the page's own places";
 
+        /// <summary>The constants no Unity code keeps yet, and whose they are.</summary>
         static readonly Dictionary<string, string> NOT_HERE = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "LINEUP_TOP", LINEUP }, { "MEMBER_SCALE", LINEUP }, { "MEMBER_SPOTS", LINEUP }, { "MEMBER_YAWS", LINEUP },
