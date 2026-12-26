@@ -484,6 +484,7 @@ namespace WolfArena.App
             if (GroupView != null && GroupView.activeSelf != groupShown)
                 GroupView.SetActive(groupShown);
             ShowPlaces(groupShown && members.Count == 0);       // (not in Godot)
+            ShowNear(groupShown && members.Count == 0);         // (nor this)
             foreach (var kv in members)
             {
                 Member m = kv.Value;

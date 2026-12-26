@@ -204,15 +204,15 @@ namespace WolfArena.Game.Tests.World
             }
         }
 
-        /// The floor is what a fighter is seen on most: it stays light on every level, never glaring, and a shadow on it is
-        /// a shade of it, no hole.
+        /// The floor is what a fighter is seen on most: it stays light on every level, never glaring (a white or a yellow shirt is
+        /// lighter than it), and a shadow on it is a shade of it, no hole.
         [Test]
         public void Floor_StaysLight()
         {
             (float low, float sun, float shade) = Floor(MapStyle.Of(MapStyle.CARGO_CAGE));
-            Assert.That(low, Is.InRange(62f, 71f), "LOW");
-            Assert.That(sun, Is.InRange(62f, 71f), "with the sun's own pass");
-            Assert.That(shade, Is.GreaterThanOrEqualTo(48f), "in a shadow");
+            Assert.That(low, Is.InRange(53f, 66f), "LOW");
+            Assert.That(sun, Is.InRange(60f, 70f), "with the sun's own pass");
+            Assert.That(shade, Is.GreaterThanOrEqualTo(39f), "in a shadow");
         }
 
         /// What a white card on the floor shows (Lab) on LOW and with the sun's own pass, in the sun.
@@ -222,8 +222,8 @@ namespace WolfArena.Game.Tests.World
                 return (Lab(Shown(b.Map, Vector3.one * 0.7f, Vector3.up, 0)), Lab(Shown(b.Map, Vector3.one * 0.7f, Vector3.up, 2)));
         }
 
-        /// COACH SHED has a light of its own: a little darker and clearly warmer than the first hall's, on every way of
-        /// drawing; no other value of its row is another one than the first hall's.
+        /// COACH SHED has a light and an air of its own: a little darker and clearly warmer than the first hall's, on every way of
+        /// drawing; no other value of its row is another one than the first hall's, but for its doors, which are grey.
         [Test]
         public void CoachShed_IsWarmerAndALittleDarkerThanTheFirstHall()
         {
@@ -239,7 +239,7 @@ namespace WolfArena.Game.Tests.World
             Assert.That(b.low.z - a.low.z, Is.InRange(2f, 12f), "warmer on LOW: " + seen);
             Assert.That(b.sun.z - a.sun.z, Is.InRange(2f, 12f), "warmer with the sun's own pass: " + seen);
             var light = new HashSet<string>(StringComparer.Ordinal) { "SunDegrees", "SunColor", "SunEnergy", "FillDegrees", "FillColor", "FillEnergy",
-                "Sky", "Haze", "SkyTop", "SkyHorizon", "GroundHorizon", "GroundBottom" };
+                "Sky", "Haze", "HazeMost", "WindowLight", "Shutter", "SkyTop", "SkyHorizon", "GroundHorizon", "GroundBottom" };
             foreach (System.Reflection.FieldInfo f in typeof(MapStyle).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
                 if (!light.Contains(f.Name))
                     Assert.That(f.GetValue(shed), Is.EqualTo(f.GetValue(first)), f.Name);
@@ -264,7 +264,7 @@ namespace WolfArena.Game.Tests.World
                     float l = Mid(paint, wall);
                     if (box)
                         boxes.Add(l);
-                    if (l < 42f || l > 66f)
+                    if (l < 40f || l > 66f)
                         problems.Add(name + ": L " + S(l));
                 }
                 float mean = boxes.Average();
@@ -297,6 +297,51 @@ namespace WolfArena.Game.Tests.World
         {
             List<string> near = HidingPlaces(MapStyle.Of(MapStyle.CARGO_CAGE), CharacterModel.OUTLINE_COLOR);
             Assert.That(near, Is.Empty, string.Join("\n", near));
+        }
+
+        /// The picture's depth (MapStyle.Depth) makes the dark parts dark and hides nobody: what a fighter wears (white cloth, marigold,
+        /// skin, dark cloth and black, as Character.shader paints it) is as far from the floor, the lower wall and a crate as it was
+        /// without the depth, within a twentieth on LOW and in the sun and within a tenth in a full shadow.
+        [Test]
+        public void Depth_HidesNobody()
+        {
+            MapStyle own = MapStyle.Of(MapStyle.CARGO_CAGE);
+            var flat = new MapStyle();
+            foreach (System.Reflection.FieldInfo f in typeof(MapStyle).GetFields())
+                if (!f.IsStatic && !f.IsLiteral)
+                    f.SetValue(flat, f.GetValue(own));
+            flat.Depth = 0f;
+            flat.Saturation = 1.05f;
+            var said = new StringBuilder();
+            var worse = new List<string>();
+            using (var b = new Built(own))
+                foreach ((string cloth, string hex) in new[] { ("white", "f2f2f2"), ("marigold", "f0a21c"), ("skin", "b98a68"), ("dark cloth", "3a4146"), ("black", "1a1a1a") })
+                {
+                    Assert.That(ColorUtility.TryParseHtmlString("#" + hex, out Color c), Is.True);
+                    Vector3 worn = CharacterModel.Cloth(MapLook.SrgbToLinear(Rgb(c)));
+                    worn = new Vector3(MapLook.LinearToSrgb(worn.x), MapLook.LinearToSrgb(worn.y), MapLook.LinearToSrgb(worn.z));
+                    foreach ((string name, Vector3 paint, Vector3 n, bool wall) in new[]
+                    {
+                        ("the floor", Vector3.Scale(Mean("floor_concrete"), Rgb(own.Floor)), Vector3.up, false),
+                        ("the lower wall", Vector3.Scale(Mean("wall_grime"), Rgb(own.WallLower)), Vector3.back, true),
+                        ("a crate", Vector3.Scale(Mean("crate_wood"), Rgb(own.Crate)), Vector3.back, false),
+                    })
+                        foreach ((int level, bool sun) in new[] { (0, true), (2, true), (2, false) })
+                        {
+                            float Away(MapStyle row)
+                            {
+                                using (GodotRow.Use(row))
+                                    return (Lab(Shown(b.Map, worn, Vector3.back, level, false, sun)) - Lab(Shown(b.Map, paint, n, level, wall, sun))).magnitude;
+                            }
+                            float now = Away(own), before = Away(flat);
+                            string what = cloth + " before " + name + ", level " + level + (sun ? "" : " in a shadow") + ": " + S(before) + " to " + S(now);
+                            said.Append(what).Append('\n');
+                            if (now < before * (sun ? 0.95f : 0.9f))
+                                worse.Add(what);
+                        }
+                }
+            TestContext.WriteLine(said.ToString());
+            Assert.That(worse, Is.Empty, string.Join("\n", worse));
         }
 
         /// The measure itself: the Godot game's paints do shout, and a red box hides a red line.
@@ -763,8 +808,43 @@ namespace WolfArena.Game.Tests.World
             }
         }
 
+        /// The first hall has one cool colour among its clay, green and cream, the river's: its doors and one long container are blue,
+        /// quietly and on every side of them. COACH SHED stands in gold, and its doors are grey.
+        [Test]
+        public void TheFirstHall_HasTheRiversBlue()
+        {
+            MapStyle first = MapStyle.Of(MapStyle.CARGO_CAGE), shed = MapStyle.Of(MapStyle.COACH_SHED);
+            using (var b = new Built(first))
+                foreach ((string name, Vector3 paint) in new[]
+                    { ("the doors", Vector3.Scale(Mean("metal_painted"), Rgb(first.Shutter))), ("the river blue box", Vector3.Scale(Mean("container_paint"), Rgb(first.BoxRiver2))) })
+                    foreach (int level in new[] { 0, 2 })
+                        foreach (Vector3 n in Sides)
+                        {
+                            Vector3 lab = Lab(Shown(b.Map, paint, n, level));
+                            float hue = Mathf.Repeat(Mathf.Atan2(lab.z, lab.y) * Mathf.Rad2Deg, 360f);
+                            string what = name + " on level " + level + ", side " + n + ": chroma " + S(Chroma(lab)) + ", hue " + S(hue);
+                            Assert.That(Chroma(lab), Is.InRange(10f, 25f), what);
+                            Assert.That(hue, Is.InRange(210f, 260f), what);
+                        }
+            using (var b = new Built(shed))
+                foreach (Vector3 n in Sides)
+                    Assert.That(Chroma(Lab(Shown(b.Map, Vector3.Scale(Mean("metal_painted"), Rgb(shed.Shutter)), n, 2))), Is.LessThan(18f), "its doors, side " + n);
+        }
+
+        /// The tyres, the seals of the doors and the small dark things are dark, not holes in the picture: where the light falls, 20 of
+        /// 255 or more, in both halls and on both ways of drawing. (The Godot game's showed nothing at all.)
+        [Test]
+        public void DarkThings_AreNoHoles()
+        {
+            foreach ((MapStyle style, float least, float most) in new[] { (MapStyle.Of(MapStyle.CARGO_CAGE), 20f, 60f), (MapStyle.Of(MapStyle.COACH_SHED), 20f, 60f), (GodotRow.Row, 0f, 19f) })
+                using (var b = new Built(style))
+                    foreach (string key in new[] { "rubber", "black" })
+                        foreach (int level in new[] { 0, 2 })
+                            Assert.That(Sides.Max(n => Bright(Shown(b.Map, Rgb(MapMaterials.Def(key).Albedo), n, level))), Is.InRange(least, most), key + " on level " + level);
+        }
+
         /// The windows show a place, not a white hole: a river, its far bank with palms, rain clouds, by its own daylight. It is the
-        /// lightest thing of the walls and nothing in it glares or shouts; the palms stand out from the sky.
+        /// lightest thing of the walls and nothing in it glares or shouts; the sky is blue and the palms stand out from it.
         [Test]
         public void Windows_ShowTheRiver()
         {
@@ -793,6 +873,7 @@ namespace WolfArena.Game.Tests.World
                 Assert.That(loudest, Is.LessThan(25f), "the strongest colour");
                 float sky = rows.Skip(height * 7 / 10).Average();
                 Assert.That(sky, Is.InRange(60f, 78f), "the sky");
+                Assert.That(px.Skip(width * (height * 7 / 10)).Average(p => p.b - p.r), Is.GreaterThan(30f), "and blue");
                 Assert.That(sky - palm, Is.GreaterThan(12f), "a palm before it");
             }
             using (GodotRow.Use())
@@ -882,6 +963,9 @@ namespace WolfArena.Game.Tests.World
                 Mathf.Lerp(MapLook.SrgbToLinearExact(behind), MapLook.SrgbToLinearExact(inAir), air.a) + MapLook.SrgbToLinearExact(added)));
         }
 
+        /// How far a paint may be from its own colour behind a closed start (CIE76).
+        const float VEIL = 9f;
+
         static List<string> VeiledPaints(MapStyle style)
         {
             var veiled = new List<string>();
@@ -893,20 +977,23 @@ namespace WolfArena.Game.Tests.World
                             Vector3 shown = Shown(b.Map, paint, Vector3.right, level, wall);
                             Vector3 lab = Lab(ThroughTheGate(shown, 0.4f, time));
                             float away = (lab - Lab(shown)).magnitude;
-                            if (away > 15f || Chroma(lab) > LOUD)
+                            if (away > VEIL || Chroma(lab) > LOUD)
                                 veiled.Add(name + " on level " + level + ": " + S(away) + " from its own colour, chroma " + S(Chroma(lab)));
                         }
             return veiled;
         }
 
-        /// Before the fight a player stands in his start and looks at the hall: what closes it is a thin mist, and every paint
-        /// is seen through it nearly as it is. (The Godot game's red glow fails this.)
+        /// Before the fight a player stands in his start and looks at the hall: what closes it is a thin mist, every paint is seen
+        /// through it nearly as it is, and what is dark there is dark, not grey. (The Godot game's red glow fails this.)
         [Test]
         public void ClosedStart_LetsTheHallBeSeen()
         {
             List<string> veiled = VeiledPaints(MapStyle.Of(MapStyle.CARGO_CAGE));
             Assert.That(veiled, Is.Empty, string.Join("\n", veiled));
             Assert.That(VeiledPaints(GodotRow.Row), Is.Not.Empty, "the measure itself");
+            using (var b = new Built(MapStyle.Of(MapStyle.CARGO_CAGE)))
+                foreach (float time in new[] { 0f, 1.3f, 2.9f, 5.1f })
+                    Assert.That(Bright(ThroughTheGate(Vector3.zero, 0.4f, time)), Is.LessThan(40f), "black behind it at " + S(time) + " s");
         }
 
         /// The curtain can be seen all the same: over its foot it lifts even the light floor by 6 steps or more, and the line on

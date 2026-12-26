@@ -12,7 +12,8 @@
 //  - the depth fog: mix(colour, fog colour, pow(smoothstep(begin, end, distance), 1) x most), the row's too (MapStyle.Haze...;
 //    Godot's: 38 m, 75 m, 0.35);
 //  - what Godot's post pass does to a pixel: the Filmic tone map (white 6), the brightness, contrast (1.06) and
-//    saturation adjustment (MapStyle's; 1.18 in Godot), with Godot's own sRGB approximations;
+//    saturation adjustment (MapStyle's; 1.18 in Godot), with Godot's own sRGB approximations; and between the last two a depth
+//    of our own (MapStyle.Depth), without which our halls' dark parts were a grey veil;
 //  - the sky: with its fog on, the Compatibility renderer draws the environment's procedural sky behind everything
 //    instead of background_color (a quirk of that renderer, ported as it shows), so the background is that sky as a
 //    Unity skybox (Shaders/Resources/WorldSky.shader; a camera shows it with clearFlags Skybox).
@@ -66,6 +67,10 @@ namespace WolfArena.Game.World
         public const float TONEMAP_WHITE = 6f;
         public const float ADJUSTMENT_BRIGHTNESS = 1f;
         public const float ADJUSTMENT_CONTRAST = 1.06f;
+        /// How deep the picture's dark parts are (MapStyle.Depth): after the contrast each value is DEPTH_LIGHT x its power of this, so
+        /// the light parts stay and what is dark is dark, not grey. 0: none, as in the Godot game.
+        public static float DEPTH => MapStyle.Current.Depth;
+        public const float DEPTH_LIGHT = 1.06f;
         /// (Godot's 1.18 made every paint louder than it is: MapStyle, one row a map)
         public static float ADJUSTMENT_SATURATION => MapStyle.Current.Saturation;
         public const float GLOW_INTENSITY = 0.55f;      // drawn by GlowPass (above)
@@ -192,7 +197,7 @@ namespace WolfArena.Game.World
         static float Enc(float v) => LinearToSrgb(Mathf.Max(v * TONEMAP_EXPOSURE, 0f));
 
         /// The post pass on a value of the 3D buffer, as sRGB 0..1: srgb_to_linear, the Filmic tone map over the white
-        /// point, the brightness, linear_to_srgb, the contrast, the saturation.
+        /// point, the brightness, linear_to_srgb, the contrast, the depth, the saturation.
         public static Vector3 Post(Vector3 buffer)
         {
             float white = 1f / Filmic(TONEMAP_WHITE);
@@ -207,26 +212,24 @@ namespace WolfArena.Game.World
 
         /// LOW's short way (WorldLook.hlsl WorldOutputLow, its twin): the frame's colour (sRGB 0..1) for a linear scene colour
         /// after its fog, as Post(Buffer) gives it where the buffer clips at 1.0, by one fraction in the light's square root
-        /// for the encoding, the tone map and the encoding again (exposure 1, white 6).
+        /// for the encoding, the tone map, the encoding again, the contrast and the depth (exposure 1, white 6, contrast 1.06 and a
+        /// depth of 1.2: the maps', not the Godot game's).
         public static Vector3 LowDisplay(Vector3 linear)
         {
-            // (the contrast and the saturation in one step: Contrast and Saturate, multiplied out)
-            float saturation = ADJUSTMENT_SATURATION;
             var c = new Vector3(LowTone(linear.x), LowTone(linear.y), LowTone(linear.z));
-            float grey = (c.x + c.y + c.z) * (ADJUSTMENT_CONTRAST * (1f - saturation) / 3f) + (0.5f - 0.5f * ADJUSTMENT_CONTRAST);
-            c = c * (ADJUSTMENT_CONTRAST * saturation) + Vector3.one * grey;
-            return new Vector3(Mathf.Clamp01(c.x), Mathf.Clamp01(c.y), Mathf.Clamp01(c.z));
+            float mean = (c.x + c.y + c.z) * (1f / 3f);
+            return new Vector3(Saturate(mean, c.x), Saturate(mean, c.y), Saturate(mean, c.z));
         }
 
         static float LowTone(float v)
         {
             float s = Mathf.Sqrt(Mathf.Clamp01(v));
-            return Mathf.Max(s * (0.56829f * s + 1.49097f) - 0.07398f, 0f) / (s * (0.94658f * s + 0.43932f) + 1f);
+            return Mathf.Max(s * (4.76172f * s + 0.22171f) - 0.03578f, 0f) / (s * (3.82017f * s + 0.80437f) + 1f);
         }
 
         /// The way back in WorldOutputLow: the linear value the sRGB target makes the display value of again.
         public static float LowLinear(float c) =>
-            c * (c * (c * (c * (c * 0.75071f - 1.77757f) + 1.76922f) + 0.19499f) + 0.06643f);
+            c * (c * (c * (c * (c * 0.39368f - 0.90669f) + 1.12663f) + 0.3318f) + 0.06304f);
 
         /// WorldLook.hlsl WorldTexelSrgb's twin: a texture's sRGB value from the linear one its sampler gives.
         public static float TexelSrgb(float linear)
@@ -263,7 +266,12 @@ namespace WolfArena.Game.World
         /// Godot's srgb_to_linear on three channels (a material's albedo or emission, Godot's Compatibility renderer).
         public static Vector3 SrgbToLinear(Vector3 c) => new Vector3(SrgbToLinear(c.x), SrgbToLinear(c.y), SrgbToLinear(c.z));
 
-        static float Contrast(float c) => 0.5f + (c - 0.5f) * ADJUSTMENT_CONTRAST;
+        static float Contrast(float c)
+        {
+            c = 0.5f + (c - 0.5f) * ADJUSTMENT_CONTRAST;
+            float depth = DEPTH;
+            return depth > 0f ? DEPTH_LIGHT * Mathf.Pow(Mathf.Max(c, 0f), depth) : c;
+        }
 
         static float Saturate(float mean, float c) => Mathf.Clamp01(mean + (c - mean) * ADJUSTMENT_SATURATION);
 
@@ -357,9 +365,9 @@ namespace WolfArena.Game.World
             Shader.SetGlobalVector(FogColorId, new Vector4(fog.x, fog.y, fog.z, 0f));
             Shader.SetGlobalVector(FogParamsId, new Vector4(FOG_DEPTH_BEGIN, 1f / (FOG_DEPTH_END - FOG_DEPTH_BEGIN),
                 FOG_DEPTH_CURVE, FOG_DENSITY));
-            Shader.SetGlobalVector(ToneId, new Vector4(TONEMAP_EXPOSURE, 1f / Filmic(TONEMAP_WHITE), ADJUSTMENT_BRIGHTNESS, 0f));
+            Shader.SetGlobalVector(ToneId, new Vector4(TONEMAP_EXPOSURE, 1f / Filmic(TONEMAP_WHITE), ADJUSTMENT_BRIGHTNESS, DEPTH));
             Shader.SetGlobalVector(AdjustId, new Vector4(ADJUSTMENT_CONTRAST, ADJUSTMENT_SATURATION, 0f, 0f));
-            WorldShort.WriteTone(WorldShort.HALL, WorldShort.HALL_F, ADJUSTMENT_SATURATION);
+            WorldShort.WriteTone(WorldShort.HALL, WorldShort.HALL_F, ADJUSTMENT_SATURATION, WorldShort.HALL_LEAST);
             Shader.SetGlobalFloat(LookOnId, 1f);
             Shader.SetGlobalVector(LobbyLook.OwnLightId, Vector4.zero);
             if (fillSpecular >= 0f)

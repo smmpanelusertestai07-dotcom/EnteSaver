@@ -54,12 +54,13 @@ float4 _WorldPasses;         // x: 1 when the sun has a pass of its own (it cast
 LOOK_NUMBERS _WorldFogColor; // rgb: fog_light_color (linear) x fog_light_energy; w: [sp-lineup] the exponential fog's
                              // density (FOG_MODE_EXPONENTIAL: the lobby's, LobbyLook), 0 for the depth fog (the map's)
 LOOK_NUMBERS _WorldFogParams; // x: fog_depth_begin, y: 1 / (fog_depth_end - fog_depth_begin), z: fog_depth_curve, w: fog_density
-float4 _WorldTone;           // x: tonemap_exposure, y: 1 / filmic(tonemap_white), z: adjustment_brightness, w: unused
+float4 _WorldTone;           // x: tonemap_exposure, y: 1 / filmic(tonemap_white), z: adjustment_brightness, w: how deep the dark
+                             // parts of a map's picture are (MapStyle.Depth, a power; 0: as in the Godot game and in the lobby)
 LOOK_NUMBERS _WorldAdjust;   // x: adjustment_contrast, y: adjustment_saturation
 float _WorldGlow;            // 1 while the camera's target is the 3D buffer (GlowPass sets it for each camera)
 float _WorldLow;             // 1 while a map's look draws on LOW (MapLook.SetLevel): the short way
 half4 _WorldShortA;          // the last step's one curve (WorldShort.cs): its numbers a, b, c, d
-half4 _WorldShortB;          // x: its number f, y: adjustment_saturation
+half4 _WorldShortB;          // x: its number f, y: adjustment_saturation, z: the least it gives before that
 float _WorldSlantMip;        // how many mip levels finer the floor's picture is read (negative; MapLook.SLANT_MIP), 0 where the
                              // graphics level has the slant filter
 
@@ -140,24 +141,27 @@ float3 WorldEncode(float3 color)
 }
 
 // The post pass on a value of the 3D buffer, as sRGB 0..1: srgb_to_linear, the Filmic tone map over the white point,
-// the brightness on linear values, linear_to_srgb, the contrast and saturation on sRGB.
+// the brightness on linear values, linear_to_srgb, the contrast (and a map's depth, which is not Godot's) and saturation on sRGB.
 float3 WorldPost(float3 buffer)
 {
     float3 c = WorldSrgbToLinear(max(buffer, 0.0));
     c = WorldFilmic(c) * _WorldTone.y * _WorldTone.z;
     c = WorldLinearToSrgb(max(c, 0.0));
     c = lerp(0.5, c, _WorldAdjust.x);
+    UNITY_BRANCH
+    if (_WorldTone.w > 0.0)
+        c = 1.06 * PositivePow(max(c, 0.0), _WorldTone.w);
     c = lerp(dot(float3(1.0, 1.0, 1.0), c) * (1.0 / 3.0), c, _WorldAdjust.y);
     return saturate(c);
 }
 
 // The same in one curve, for the last step of the finished picture (Glow.shader's Finish): the way back to linear light, the tone
-// map, linear_to_srgb and the contrast are one fraction of the buffer's value, within half a byte of WorldPost for every grey
-// and a byte (the lobby's most vivid colours: 1.3) for every colour. WorldShort.Tone is the C# twin.
+// map, linear_to_srgb, the contrast and a map's depth are one fraction of the buffer's value, within half a byte of WorldPost for
+// every grey and a byte (the lobby's most vivid colours: 1.3) for every colour. WorldShort.Tone is the C# twin.
 half3 WorldShortTone(half3 e)
 {
-    half3 c = (e * (e * _WorldShortA.x + _WorldShortA.y) + _WorldShortA.z)
-        / (e * (e * _WorldShortA.w + _WorldShortB.x) + half(1.0));
+    half3 c = max((e * (e * _WorldShortA.x + _WorldShortA.y) + _WorldShortA.z)
+        / (e * (e * _WorldShortA.w + _WorldShortB.x) + half(1.0)), _WorldShortB.z);
     half grey = (c.r + c.g + c.b) * half(0.333333);
     return saturate(grey + (c - grey) * _WorldShortB.y);
 }
@@ -194,17 +198,16 @@ float3 WorldWrite(float3 buffer)
 }
 
 // What WorldWrite(WorldBuffer()) returns on LOW for the fogged light of a pixel, the short way: the tone of a buffer that clips
-// at 1.0, the contrast, the saturation, and the display value made linear for the sRGB target. For the map's tone alone (an
-// exposure of 1 and a white of 6: MapLook's, whose twin of this is LowDisplay).
+// at 1.0, the contrast, the depth, the saturation, and the display value made linear for the sRGB target. For the map's tone alone
+// (an exposure of 1, a white of 6, a contrast of 1.06 and a depth of 1.2: MapLook's, whose twin of this is LowDisplay).
 half3 WorldOutputLow(half3 light)
 {
     half3 s = sqrt(saturate(light));
-    half3 c = max(s * (half(0.56829) * s + half(1.49097)) - half(0.07398), half(0.0)) / (s * (half(0.94658) * s + half(0.43932)) + half(1.0));
-    // the contrast, 0.5 + (c - 0.5) x it, and the saturation, away from that colour's grey, in one step
-    half contrast = (half)_WorldAdjust.x, saturation = (half)_WorldAdjust.y;
-    half grey = (c.r + c.g + c.b) * (contrast * (half(1.0) - saturation) * half(0.333333)) + (half(0.5) - half(0.5) * contrast);
-    c = saturate(c * (contrast * saturation) + grey);
-    return c * (c * (c * (c * (c * half(0.75071) - half(1.77757)) + half(1.76922)) + half(0.19499)) + half(0.06643));
+    half3 c = max(s * (half(4.76172) * s + half(0.22171)) - half(0.03578), half(0.0)) / (s * (half(3.82017) * s + half(0.80437)) + half(1.0));
+    // the saturation, away from that colour's grey
+    half saturation = (half)_WorldAdjust.y;
+    c = saturate(c * saturation + (c.r + c.g + c.b) * ((half(1.0) - saturation) * half(0.333333)));
+    return c * (c * (c * (c * (c * half(0.39368) - half(0.90669)) + half(1.12663)) + half(0.3318)) + half(0.06304));
 }
 
 #if defined(WORLD_SHORT)

@@ -21,6 +21,12 @@ namespace WolfArena.UI
         public static readonly Color AccentEdge = Rgb(0x0A, 0x6F, 0x68);
         /// <summary>The same teal in light: thin lines and small words on dark (Accent is too dark for words on a card).</summary>
         public static readonly Color AccentLine = Rgb(0x3F, 0xE0, 0xC5);
+        /// <summary>PLAY alone, the brightest plate of a page: its upper edge, where its water stands, the water at its foot, the wave's
+        /// line. The same teal as Accent with more light in it; its word is Ink.</summary>
+        public static readonly Color PlayTop = Rgb(0x45, 0xF0, 0xDA);
+        public static readonly Color Play = Rgb(0x1F, 0xCD, 0xBB);
+        public static readonly Color PlayFoot = Rgb(0x0C, 0x83, 0x79);
+        public static readonly Color PlayLine = Rgb(0xA8, 0xFF, 0xF0);
         /// <summary>Marigold: a small mark of a reward (coins, a level up, a victory). Never a button, a tab, a frame or a headline.</summary>
         public static readonly Color Gold = Rgb(0xF0, 0xA2, 0x1C);
         /// <summary>Its darker rim: the edge and the mark of a coin.</summary>

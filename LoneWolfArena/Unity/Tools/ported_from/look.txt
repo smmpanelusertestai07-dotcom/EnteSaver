@@ -186,30 +186,39 @@ NEW IN UNITY, no Godot source (the game's own look): THE LOADING PAGE
   Tests: Tests/UI/LoadingTests.cs (WhereWhatAndHowFarStandAtTheLowerLeft, TheProgressIsWaterThatRises,
   TheRisingWaterAllocatesNothing, OurBoot), Tests/UI/MatchCardTests.cs.
 NEW IN UNITY, no Godot source (the game's own look): THE LOBBY'S YARD
-  The lobby's stage is a goods yard on an evening of the monsoon (LobbyStage.cs). Sky .12 .04 .32 -> slate .357 .404
-  .427 over one warm band 1 .72 .42 (SKY_CURVE .11 -> .06), sun 1 .62 .38 -> 1 .74 .48, ambient colour .58 .5 .62 ->
-  .54 .62 .64 at the same strength, haze .86 .58 .5 -> .60 .67 .67 (Core.Rules/LobbyLookRules.cs). The hero's cool edge
+  The lobby's stage is a goods yard on a clear evening of the monsoon (LobbyStage.cs). Sky .12 .04 .32 -> a deep blue
+  .25 .37 .45 over one warm band 1 .72 .42 (SKY_CURVE .11 -> .06), sun 1 .62 .38 -> 1 .74 .48, ambient colour .58 .5 .62 ->
+  .54 .62 .64 (energy .34 -> .44: the shaded side of a stack still shows its paint), haze .86 .58 .5 -> .50 .66 .72
+  (Core.Rules/LobbyLookRules.cs). (The first sky of our own, slate .357 .404 .427 with a grey haze, was the colour of
+  wet concrete: a fifth of the colour a lobby has.) The hero's cool edge
   .3 .72 1 -> .55 .80 .86, his warm one 1 .55 .25 -> 1 .70 .42, the fill .75 .8 1 -> .76 .88 .90; the key light 2.5
   -> 2.75 and the fill .42 -> .65 strong, so that he is seen before the yard and his white shirt keeps its folds; all places and ranges and the face light are as they
-  were. The ground is wet: grey .25 .27 .27, roughness .3. Five containers, none on another (there were seven, two high
-  either side: a grey wall), in worn paints that have a colour in the rain too (river green, turmeric, brick), stand on
+  were. The ground is wet and dark with the sky's blue in it: .17 .24 .27, roughness .3. Five containers, none on another
+  (there were seven, two high either side: a grey wall), in strong paints (river green, turmeric, brick), stand on
   soft shadows of their own; the long one is plain (an emblem lay behind his hand); one lamp on a post with
-  its light on the wet ground replaces two floodlight masts. The podium is worn, dull steel (.42 .42 .44 -> .30 .32 .31,
+  its light on the wet ground replaces two floodlight masts. The podium is worn, dull steel (.42 .42 .44 -> .27 .32 .33,
   metallic .75 -> .35, roughness .38 -> .5) with a soft shadow round its foot; its edge is a thin line (.04 -> .016 m) of
   slate, its light on the ground less than half as strong. A member's platform has one line round its upper edge, one
   thin ring and little light on the ground (LobbyStage.Lineup.cs). Under each shoe of everybody on the stage lies a soft
   shade, 34 x 16 cm, on every level (LobbyStage.Feet.cs).
-  Teal is what goes: PLAY, lit from above (1CC7B8 at its upper edge, 0FA69B at its water: UiKit.DrawHero), on a dark bed
+  Teal is what goes: PLAY, lit from above and brighter than every other button (45F0DA at its upper edge, 1FCDBB at its
+  water, the water 0C8379, its line A8FFF0: Palette.Play..., UiKit.HERO_PLAY), on a dark bed
   over the wet ground, dark from the bar's upper edge on (Lobby.cs DrawFootBed): its plate is three times as bright as
   what lies round it. The pluses over the empty places are cream, the arrow of FRIENDS and RECENT
   is cream. The voice pill is there only with somebody to talk to: in a lobby group or a custom room, or while the note
   that the microphone was refused runs (VoiceButtons.cs Wanted); it comes and goes in .15 s.
-  The far card is a picture of workshops, brick stacks, rain trees and palms under slate clouds
-  (Resources/Art/UI/lobby_skyline.png, rendered by Tools/look/monsoon_hall.py, view "yard"): no cranes. The sky's
-  reflection (Resources/Art/Sky/lobby_sky.bytes) is baked from the new sky.
+  The far card is a picture of workshops with lit windows, brick stacks, a water tank, rain trees and palms before a warm
+  band under a blue sky with lit clouds (Resources/Art/UI/lobby_skyline.png: the clouds are rendered by
+  Tools/look/monsoon_hall.py, view "yard", their colours and the works painted by Tools/look/yard_card.py; its soft edges
+  are as they were): no cranes. The sky's reflection (Resources/Art/Sky/lobby_sky.bytes) is baked from the new sky.
+  Near him (LobbyStage.Near.cs) stand an open container in warm clay with its lamp on, a crate and a drum in it, and a
+  crate with two slate blue drums on the other side. The lamp is none of the engine's: what it gives the walls, the
+  floor and the goods is worked out once, when the stage is built, and added to them as colours. Five draws, under 8,000
+  triangles. It is away with a friend in the row, under WARDROBE and under PROFILE.
   The pictures of the stage's light in the goldens were made in the first game's colours: the tests prove the formulas
   with those (Tests/Editor/StageLightTests.cs) and hold ours to their own rules.
-  Tests: Tests/App/LobbyStageLookTests.cs (TheYardIsAMonsoonsYard, EveryStackOnTheGroundLiesOnItsShadow,
+  Tests: Tests/App/LobbyStageNearTests.cs, Tests/UI/PaletteTests.cs (PlaysWordReadsOnItsOwnBrighterTeal),
+  Tests/App/LobbyStageLookTests.cs (TheYardIsAMonsoonsYard, EveryStackOnTheGroundLiesOnItsShadow,
   ThePodiumIsADullPlateWithAThinLineOnItsShadow, ASoftShadeLiesUnderEveryShoeAndGoesWithTheFoot,
   TheLampsLightRunsTowardTheCameraOnTheWetGround), Tests/UI/LobbyTests.cs (ADarkBedLiesBehindPlay),
   Tests/UI/VoiceButtonsTests.cs (Pill_OnlyWithSomebodyToTalkTo_ComesAndGoesSoftly),

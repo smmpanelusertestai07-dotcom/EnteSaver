@@ -50,7 +50,7 @@ namespace WolfArena.Game.Tests.World
 
         static string S(double v) => v.ToString("0.####", CultureInfo.InvariantCulture);
 
-        static Vector3 Hall(Vector3 buffer) => WorldShort.Tone(buffer, WorldShort.HALL, WorldShort.HALL_F, MapLook.ADJUSTMENT_SATURATION);
+        static Vector3 Hall(Vector3 buffer) => WorldShort.Tone(buffer, WorldShort.HALL, WorldShort.HALL_F, MapLook.ADJUSTMENT_SATURATION, WorldShort.HALL_LEAST);
 
         static Vector3 Lobby(Vector3 buffer) => WorldShort.Tone(buffer, WorldShort.LOBBY, WorldShort.LOBBY_F, LobbyLookRules.ADJUSTMENT_SATURATION);
 
@@ -125,19 +125,20 @@ namespace WolfArena.Game.Tests.World
         [Test]
         public void EachLook_BringsItsNumbers()
         {
-            void Has(Vector4 numbers, float f, float saturation, string what)
+            void Has(Vector4 numbers, float f, float saturation, float least, string what)
             {
                 Assert.That(Shader.GetGlobalVector(WorldShort.ToneAId), Is.EqualTo(numbers), what);
                 Vector4 b = Shader.GetGlobalVector(WorldShort.ToneBId);
                 Assert.That(b.x, Is.EqualTo(f), what);
                 Assert.That(b.y, Is.EqualTo(saturation), what + ": the saturation");
+                Assert.That(b.z, Is.EqualTo(least), what + ": the least");
             }
             MapLook.Apply();
-            Has(WorldShort.HALL, WorldShort.HALL_F, MapLook.ADJUSTMENT_SATURATION, "a map");
+            Has(WorldShort.HALL, WorldShort.HALL_F, MapLook.ADJUSTMENT_SATURATION, WorldShort.HALL_LEAST, "a map");
             LobbyLook.Apply(1, KEY, AMBIENT);
-            Has(WorldShort.LOBBY, WorldShort.LOBBY_F, LobbyLookRules.ADJUSTMENT_SATURATION, "the lobby over it");
+            Has(WorldShort.LOBBY, WorldShort.LOBBY_F, LobbyLookRules.ADJUSTMENT_SATURATION, WorldShort.NO_LEAST, "the lobby over it");
             LobbyLook.Clear();
-            Has(WorldShort.HALL, WorldShort.HALL_F, MapLook.ADJUSTMENT_SATURATION, "the map again");
+            Has(WorldShort.HALL, WorldShort.HALL_F, MapLook.ADJUSTMENT_SATURATION, WorldShort.HALL_LEAST, "the map again");
         }
 
         // ---------------------------------------------------------------- the levels' own programs
@@ -554,13 +555,15 @@ namespace WolfArena.Game.Tests.World
                 light = File.ReadAllText("Assets/WolfArena/Shaders/WorldLighting.hlsl"),
                 container = File.ReadAllText("Assets/WolfArena/Shaders/Resources/WorldContainer.shader");
             Assert.That(curve, Does.Contain("return (c * (c * (c * half(1.88127) + half(0.353982)) + half(0.0602043)) + half(0.000119394)) / (c * half(1.30365) + half(1.0));"));
-            Assert.That(look, Does.Contain("half3 c = (e * (e * _WorldShortA.x + _WorldShortA.y) + _WorldShortA.z)"));
-            Assert.That(look, Does.Contain("/ (e * (e * _WorldShortA.w + _WorldShortB.x) + half(1.0));"));
+            Assert.That(look, Does.Contain("half3 c = max((e * (e * _WorldShortA.x + _WorldShortA.y) + _WorldShortA.z)"));
+            Assert.That(look, Does.Contain("/ (e * (e * _WorldShortA.w + _WorldShortB.x) + half(1.0)), _WorldShortB.z);"));
             Assert.That(look, Does.Contain("return saturate(grey + (c - grey) * _WorldShortB.y);"));
             Assert.That(glow, Does.Contain("c = WorldShortTone(c + light - c * light * (half(1.0) / _GlowValues.w));"));
             Assert.That(glow, Does.Contain("_GlowEncoded > 0.5 ? c : WorldShortLinear(c)"));
             Assert.That(look, Does.Contain("return max((x * half(3.33885) + s * half(1.42982) - half(0.041466)) / (x * half(0.215418) + s * half(3.51005) + half(1.0)), half(0.0));"));
             Assert.That(character, Does.Contain("return e * lerp(e * e, half(0.62) + half(0.38) * e, farther)"));
+            Assert.That(character, Does.Contain("albedo.rgb = max(albedo.rgb, albedo.rgb * half(0.5) + half3(0.018, 0.020, 0.022));"));
+            Assert.That(CharacterModel.DARKEST, Is.EqualTo(new Vector3(0.018f, 0.020f, 0.022f)));
             Assert.That(character, Does.Contain("* (pow(away, half(16.0) - half(16.0) * roughness) * (half(1.0) - metallic) * (_Rim * half(PI)));"));
             Assert.That(character, Does.Contain("sunLight += rim * (_MainLightColor.rgb * ((half(1.0) - cover) * (half(1.0) - WorldHaze)));"),
                 "the haze takes its part of the sun's rim, as WorldBuffer does the long way");

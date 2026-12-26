@@ -40,30 +40,35 @@ namespace WolfArena.Game.World
 
         // ---- the last step: WorldPost (WorldLook.hlsl) without its saturation, as (a e^2 + b e + c) / (d e^2 + f e + 1) of the 3D
         // buffer's value e. One set of numbers for each look: a white point, a contrast and a brightness of its own.
-        /// The map's (white 6, contrast 1.06): xyz a, b, c, w d; and f.
-        public static readonly Vector4 HALL = new Vector4(1.62127f, 0.943646f, -0.0565193f, 1.64247f);
-        public const float HALL_F = 0.294385f;
+        /// The map's (white 6, contrast 1.06, a depth of 1.2: MapStyle.Depth): xyz a, b, c, w d; and f. Never less than nothing, as
+        /// the long way's power has it.
+        public static readonly Vector4 HALL = new Vector4(2.4188f, 0.37443f, -0.029497f, 2.1146f);
+        public const float HALL_F = 0.03933f, HALL_LEAST = 0f;
         /// The lobby's (white 4, contrast 1.1).
         public static readonly Vector4 LOBBY = new Vector4(1.66937f, 0.981466f, -0.0750388f, 1.64437f);
         public const float LOBBY_F = 0.258715f;
 
-        /// The global shader values: _WorldShortA the numbers, _WorldShortB x: f, y: adjustment_saturation.
+        /// The global shader values: _WorldShortA the numbers, _WorldShortB x: f, y: adjustment_saturation, z: the least the fraction
+        /// gives before the saturation (NO_LEAST: the lobby's goes under nothing, as the Godot game's contrast does).
         public static readonly int ToneAId = Shader.PropertyToID("_WorldShortA");
         public static readonly int ToneBId = Shader.PropertyToID("_WorldShortB");
 
+        public const float NO_LEAST = -1f;
+
         /// A look's numbers for the last step, set where its tone is (MapLook, LobbyLook).
-        internal static void WriteTone(Vector4 numbers, float f, float saturation)
+        internal static void WriteTone(Vector4 numbers, float f, float saturation, float least = NO_LEAST)
         {
             Shader.SetGlobalVector(ToneAId, numbers);
-            Shader.SetGlobalVector(ToneBId, new Vector4(f, saturation, 0f, 0f));
+            Shader.SetGlobalVector(ToneBId, new Vector4(f, saturation, least, 0f));
         }
 
         // ---------------------------------------------------------------- the maths (the shaders' twin)
 
         /// WorldLook.hlsl WorldShortTone: what the post pass makes of a value of the 3D buffer, as sRGB 0..1.
-        public static Vector3 Tone(Vector3 buffer, Vector4 numbers, float f, float saturation)
+        public static Vector3 Tone(Vector3 buffer, Vector4 numbers, float f, float saturation, float least = NO_LEAST)
         {
             Vector3 c = new Vector3(Curve(buffer.x, numbers, f), Curve(buffer.y, numbers, f), Curve(buffer.z, numbers, f));
+            c = Vector3.Max(c, Vector3.one * least);
             Vector3 mean = Vector3.one * ((c.x + c.y + c.z) * 0.333333f);
             c = mean + (c - mean) * saturation;
             return new Vector3(Mathf.Clamp01(c.x), Mathf.Clamp01(c.y), Mathf.Clamp01(c.z));

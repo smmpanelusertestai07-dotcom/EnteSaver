@@ -192,6 +192,13 @@ Resources/Art/character/*.glb - the character's base body, skin, hair and clothe
   character.glb with its pictures beside it and the first outfit's shirt laid anew by our own script
   (tools/character/tee_shape.py). Credited in the notice as the Godot game does.
 
+Resources/Art/character/character_shadow_Top.jpg, _shadow_Pants.jpg, _shadow_Helmet.jpg, _shadow_Gloves.jpg, _hair.jpg -
+the dark outfit's cloth and the brown hair
+  Painted by our own script (tools/character/cloth_pictures.py; December 2026) from the clothes' own shapes: ours.
+
+Resources/Art/character/character_default_Top.jpg - the first outfit's shirt: its folds, seams and stripe
+  Painted by our own script (tools/character/cloth_pictures.py; December 2026) from the shirt's own shape: ours.
+
 Resources/Art/character/emotes.bytes - the twelve emotes' keys
   Made for this game with our own script (tools/character/emotes.py; December 2026): every movement is written there as
   numbers, none is recorded from a person or taken from a dance, a film, a sport or another game. Ours, CC0 like the clips.
@@ -403,7 +410,8 @@ Resources/Art/Textures/window_view.png (the river and the palms outside the hall
 Resources/Art/Look/results_place.jpg (the hall behind the results' hero) and, by the same script,
 Resources/Art/UI/lobby_skyline.png
   Made for this game with Tools/look/monsoon_hall.py, December 2026: a place of our own, built by the script and rendered with
-  Blender: ours. No photo, picture or model of others goes in.
+  Blender (the skyline: its clouds; the works before them are painted by Tools/look/yard_card.py): ours. No photo, picture or
+  model of others goes in.
 
 Resources/Art/Look/duel.jpg, squad.jpg and practice.jpg, Resources/Art/UI/keyart_clean.jpg and mode_lonewolf.jpg (the large
 pictures of the modes, of the first page and of the loading page)

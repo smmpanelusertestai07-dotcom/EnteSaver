@@ -190,6 +190,8 @@ Shader "WolfArena/Thinned"
                 clip(albedo.a - _Cutoff);
 #endif
                 albedo.rgb = WorldSrgbToLinear(albedo.rgb);
+                // no cloth is black (CharacterModel.Cloth, its twin; not Godot's): a phone's screen shows no fold in it
+                albedo.rgb = max(albedo.rgb, albedo.rgb * half(0.5) + half3(0.018, 0.020, 0.022));
                 half4 orm = SAMPLE_TEXTURE2D(_OrmMap, sampler_OrmMap, input.uv);
                 half roughness = _Roughness * orm.g;
                 half metallic = _Metallic * orm.b;

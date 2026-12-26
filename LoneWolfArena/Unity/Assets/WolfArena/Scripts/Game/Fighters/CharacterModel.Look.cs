@@ -5,7 +5,7 @@
 // pictures of those pieces (PicturePrefix: loaded when they are first worn), a bundle with a body of its own wears that
 // body's mesh (assets/character/meshy, BundleBody: loaded once, shared, let go with the last model wearing it). The
 // surfaces' materials (Character.shader) are _fix_materials' (rim 0.25 / tint 0.6, a roughness
-// under 0.35 made 0.55, the hair's HAIR_SPECULAR, the ROOKIE tee's TEE_GROW_M; MASK and BLEND made alpha scissor 0.45
+// under 0.35 made 0.55, the hair's HAIR_SPECULAR, the ROOKIE tee's TEE_GROW_M and TEE_CLOTH; MASK and BLEND made alpha scissor 0.45
 // and two-sided) or the body's own (no rim; its ORM, normal and glow maps), one set per look and state (outlined, glow)
 // shared by every model in it. In a match one's own side has an edge light in its colour (Side, EdgeCover: Unity only).
 // Outlined (CharacterModel.Line.cs says when), every surface writes OUTLINE_STENCIL and the skin and outfit
@@ -40,11 +40,22 @@ namespace WolfArena.Game
         public const float RIM_TINT = 0.6f;
         public const float TEE_GROW_M = 0.006f;         // the ROOKIE tee's grow
 
+        /// <summary>The ROOKIE tee's cloth (sRGB), Unity only: an off-white from MEDIUM up, which keeps its folds under the lobby's lamp
+        /// as the GLB's near-white did not, and white on LOW, which shows the same light darker. Its folds, seams and stripe are a
+        /// picture of our own (TEE_PICTURE: tools/character/cloth_pictures.py); the GLB gives it a colour alone.</summary>
+        public static readonly Color TEE_CLOTH = new Color(0xD9 / 255f, 0xD6 / 255f, 0xCC / 255f), TEE_CLOTH_LOW = new Color(1f, 1f, 0.97f);
+        public const string TEE_PICTURE = "default_Top";
+
         // The edge light of a match (Character.shader CharacterEdge), on one's own side alone: its colour (sRGB: teal), how much of
         // a fighter's rim it takes near and far, and from where to where it grows (m).
         public static readonly Color EDGE_OWN = new Color(0x0F / 255f, 0xA6 / 255f, 0x9B / 255f);
-        public const float EDGE_NEAR = 0.25f, EDGE_FAR = 0.6f;
+        public const float EDGE_NEAR = 0.08f, EDGE_FAR = 0.6f;
         public const float EDGE_FROM_M = 5f, EDGE_TO_M = 25f;
+
+        /// <summary>The darkest that anything on a fighter is painted (linear): of a darker paint half its own steps are left above it
+        /// (Character.shader; Unity only).</summary>
+        public static readonly Vector3 DARKEST = new Vector3(0.018f, 0.020f, 0.022f);
+        public static Vector3 Cloth(Vector3 paint) => Vector3.Max(paint, paint * 0.5f + DARKEST);
 
         /// <summary>The light in a look's clothes in a match: this part of what it is in the lobby, and nothing this far off (m).
         /// The same for every look and for both sides, and under the edge light: nobody is easier or harder to see for what he
@@ -103,6 +114,7 @@ namespace WolfArena.Game
             public bool Hull;                           // outlined, the skin and outfit drawn again (an outfit: its last submesh)
             public Material[] Sources;                  // an outfit's surfaces: the GLB's materials
             public int[] Groups;
+            public bool Tee;                            // it shows the ROOKIE tee: another set of materials on LOW (TEE_CLOTH_LOW)
             public readonly Material[][] Sets = new Material[8][];         // by side (FighterSide; 3: an enemy with the line) x 2, glowing + 1
             // a body's material, as Godot imports its GLB
             public Color Color = Color.white;
@@ -252,14 +264,14 @@ namespace WolfArena.Game
         static Material[] MaterialsOf(Look l, FighterSide side, bool outlined, bool glow)
         {
             bool hull = outlined && l.Hull;
-            bool lit = glow && l.GlowMap != null;
+            bool lit = glow && (l.GlowMap != null || l.Tee);
             int k = ((int)side + (outlined ? 1 : 0)) * 2 + (lit ? 1 : 0);
             if (Alive(l.Sets[k]))
                 return l.Sets[k];
             var set = new Material[l.Surfaces + (hull ? 1 : 0)];
             for (int s = 0; s < l.Surfaces; s++)
             {
-                set[s] = l.IsBody ? BodyMaterial(l, side, outlined, lit) : SurfaceMaterial(l.Sources[s], l.Groups[s], outlined);
+                set[s] = l.IsBody ? BodyMaterial(l, side, outlined, lit) : SurfaceMaterial(l.Sources[s], l.Groups[s], outlined, lit);
                 SetEdge(set[s], side);
             }
             if (hull)
@@ -300,8 +312,8 @@ namespace WolfArena.Game
 
         // _fix_materials on a surface of character.glb: the GLB's material as Godot imports it (albedo colour sRGB, its
         // texture, normal map, roughness, metallic, two-sided as the glTF says), MASK and BLEND made alpha scissor 0.45
-        // and two-sided, the rim, a roughness under 0.35 made 0.55, the hair's sheen, the tee's grow
-        static Material SurfaceMaterial(Material src, int group, bool outlined)
+        // and two-sided, the rim, a roughness under 0.35 made 0.55, the hair's sheen, the tee's grow and its cloth (`lit`: MEDIUM and up)
+        static Material SurfaceMaterial(Material src, int group, bool outlined, bool lit)
         {
             Material m = NewSurface((src != null ? src.name : "surface") + (outlined ? " (outlined)" : ""), outlined);
             float roughness = 1f, metallic = 0f, normalScale = 1f;
@@ -326,6 +338,8 @@ namespace WolfArena.Game
                 scissor = Scissored(src);
                 twoSided = TwoSided(src);
             }
+            if (group == GroupTee)
+                color = lit ? TEE_CLOTH : TEE_CLOTH_LOW;
             m.SetVector("_BaseColor", color);
             m.SetFloat("_BumpScale", normal != null ? normalScale : 0f);
             if (normal != null)
@@ -532,6 +546,7 @@ namespace WolfArena.Game
             l.Hull = hull.Count > 0;
             l.Sources = sources.ToArray();
             l.Groups = groups.ToArray();
+            l.Tee = groups.Contains(GroupTee);
             outfitLooks[bundleId] = l;
             return l;
         }
@@ -698,7 +713,7 @@ namespace WolfArena.Game
 
             void AddPicture(string name)
             {
-                if (pictures.Contains(name) && !files.Contains(PicturePrefix + name))
+                if ((pictures.Contains(name) || name == TEE_PICTURE) && !files.Contains(PicturePrefix + name))
                     files.Add(PicturePrefix + name);
             }
 

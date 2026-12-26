@@ -21,7 +21,7 @@ The names and what they are:
                              wheels, see-through inside. Right: the hall's number, a 9, brushed on by hand, 470 pixels high
   floor_way     512 x 256    a length of the ways painted on the floor, 4.6 m along and 1.8 m across: river green with an old cream line
                              along each side, thin where the trolleys roll, chipped at its ends, the bare floor in its holes
-  window_view   1024 x 128   what lies outside the hall's windows: 18 m of the far bank and the river under rain clouds, three wall
+  window_view   1024 x 128   what lies outside the hall's windows: 18 m of the far bank and the river after rain, three wall
                              bays with three windows each; it goes on from its right edge to its left
   muzzle_flash  256 x 256    a shot's fire, 2 x 2 of 128: four single bursts, each of its own fat rays and with one long tongue to the
                              right; nearly white over half their width, marigold round it, vermilion at the edge, a soft light in the
@@ -338,26 +338,26 @@ def palm(d, x, foot, top, lean, crown, colour, rng, scale):
 
 
 def window_view(w=1024, h=128, seed=11):
-    """Rain clouds with the light low behind them, the far bank with its palms, the river. Quiet and pale: it is far away and
-    behind wet glass, and nothing in it is as bright as a lamp."""
+    """An evening after rain: blue between the clouds, their cream edges, the far bank green with its palms, the river. It is far
+    away and behind wet glass: nothing in it is as bright as a lamp, and the blue is the one cool colour on the hall's walls."""
     rng = np.random.default_rng(seed)
     y, x = np.mgrid[0:h, 0:w].astype(float) + 0.5
     up = 1.0 - y / h                                                 # 0 at the sill, 1 at the window's top
     bank = 0.30                                                      # where the sky begins
     sky = np.clip((up - bank) / (1.0 - bank), 0.0, 1.0)
-    top, middle, low = rgb((118, 130, 136)), rgb((158, 165, 163)), rgb((221, 212, 188))
-    colour = low + (middle - low) * smooth(0.0, 0.42, sky)[..., None] + (top - middle) * smooth(0.35, 1.0, sky)[..., None]
+    top, middle, low = rgb((99, 146, 182)), rgb((137, 174, 194)), rgb((236, 222, 190))
+    colour = low + (middle - low) * smooth(0.0, 0.40, sky)[..., None] + (top - middle) * smooth(0.35, 1.0, sky)[..., None]
     clouds = 0.72 * noise(h, w, 1.75, rng, low=2, high=60, stretch=(1.0, 0.30)) + 0.55 * noise(h, w, 1.9, rng, low=5, high=60, stretch=(1.0, 0.8))
-    colour *= (1.0 + 0.060 * clouds * smooth(0.02, 0.5, sky))[..., None]
-    lit = smooth(0.7, 2.0, clouds) * smooth(0.0, 0.25, sky) * (1.0 - 0.7 * sky)
-    colour += (low - colour) * (0.45 * lit)[..., None]
+    colour *= (1.0 + 0.045 * clouds * smooth(0.02, 0.5, sky))[..., None]
+    lit = smooth(0.15, 1.7, clouds) * smooth(0.0, 0.25, sky)
+    colour += (rgb((240, 235, 221)) - colour) * (0.78 * lit)[..., None]
     # rain hangs under the clouds here and there, in slanting veils
     veil = noise(h, w, 1.6, rng, low=2, high=26, stretch=(1.0, 6.0))
     colour *= (1.0 - 0.045 * smooth(0.2, 1.6, np.roll(veil, 3, 1)) * smooth(0.1, 0.5, sky))[..., None]
 
     # the river: the sky again, darker, with the low light lying on it
     water = up < bank * 0.52
-    deep = rgb((118, 131, 124)) + (rgb((190, 187, 168)) - rgb((118, 131, 124))) * smooth(0.0, 1.0, up / (bank * 0.52))[..., None]
+    deep = rgb((118, 152, 156)) + (rgb((186, 202, 190)) - rgb((118, 152, 156))) * smooth(0.0, 1.0, up / (bank * 0.52))[..., None]
     ripple = noise(h, w, 1.2, rng, low=3, high=80, stretch=(1.0, 0.16))
     deep *= (1.0 + 0.050 * ripple)[..., None]
     colour = np.where(water[..., None], deep, colour)
@@ -366,7 +366,7 @@ def window_view(w=1024, h=128, seed=11):
     def ridge(amount, low_, high_):
         r = noise(4, w, 1.5, rng, low=low_, high=high_)[0]
         return amount * r
-    for base, rough, tone in ((bank + 0.035, ridge(0.016, 2, 18), (150, 160, 156)), (bank - 0.02, ridge(0.022, 3, 44), (116, 130, 120))):
+    for base, rough, tone in ((bank + 0.035, ridge(0.016, 2, 18), (133, 163, 168)), (bank - 0.02, ridge(0.022, 3, 44), (95, 130, 114))):
         line = base + rough
         soft = 1.0 / h
         cover = smooth(line + soft, line - soft, up) * (up > bank * 0.52)
@@ -375,8 +375,8 @@ def window_view(w=1024, h=128, seed=11):
 
     # the palms, drawn at four times the size (three turns of the picture, so that they go over its edge)
     k = 4
-    for tone, crown, tops, places in (((132, 145, 138), 11.0, (0.50, 0.62), (70, 205, 238, 392, 520, 662, 700, 850, 985)),
-                                      ((78, 95, 86), 19.0, (0.58, 0.82), (128, 168, 452, 590, 768, 812))):
+    for tone, crown, tops, places in (((112, 145, 136), 11.0, (0.50, 0.62), (70, 205, 238, 392, 520, 662, 700, 850, 985)),
+                                      ((58, 86, 74), 19.0, (0.58, 0.82), (128, 168, 452, 590, 768, 812))):
         mask = Image.new("L", (w * k, h * k), 0)
         d = ImageDraw.Draw(mask)
         for x0 in places:

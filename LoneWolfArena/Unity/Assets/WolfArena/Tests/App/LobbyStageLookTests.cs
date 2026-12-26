@@ -13,6 +13,7 @@ using WolfArena.Core;
 using WolfArena.Core.Rules;
 using WolfArena.Game;
 using WolfArena.Game.World;
+using WolfArena.UI;
 using Object = UnityEngine.Object;
 
 namespace WolfArena.App.Tests
@@ -98,7 +99,7 @@ namespace WolfArena.App.Tests
             Assert.That(Shader.GetGlobalVector(MapLook.ToneId).x, Is.EqualTo(LobbyLookRules.TONEMAP_EXPOSURE), "the tone map");
             Color a = LobbyStage.AmbientLinear;
             Assert.That(Shader.GetGlobalVector(MapLook.AmbientHorizonId), Is.EqualTo(new Vector4(a.r, a.g, a.b, 0f)),
-                "the ambient colour made linear at energy 0.34");
+                "the ambient colour made linear at its energy");
             Assert.That(LobbyLook.KeyLight, Is.EqualTo(Key.transform.position));
             AssertLevel(2, "HIGH");
             stage.SetQuality(0, true);
@@ -223,21 +224,29 @@ namespace WolfArena.App.Tests
 
         // ------------------------------------------------------------------ the game's own yard (Tools/ported_from/look.txt)
 
+        // how well `words` read on `ground` (WCAG's measure, 1 to 21)
+        static float PaletteContrast(Color words, Color ground)
+        {
+            float L(Color c) => 0.2126f * c.linear.r + 0.7152f * c.linear.g + 0.0722f * c.linear.b;
+            return (L(words) + 0.05f) / (L(ground) + 0.05f);
+        }
+
         static (float hue, float strong, float bright) Hsv(Color c)
         {
             Color.RGBToHSV(c, out float h, out float s, out float v);
             return (h * 360f, s, v);
         }
 
-        /// A yard in the monsoon: slate clouds over one warm band, cool shade, the haze cool and light, the sun and its rim warm; the
-        /// ground grey, the stacks painted, each its own colour, so that the yard is not grey in the rain. Nothing on the stage is
-        /// in the menus' teal: that is PLAY's.
+        /// A yard on a clear evening of the monsoon: a deep blue sky over one warm band, cool shade, the air blue and light, the sun and
+        /// its rim warm; the ground wet with the sky's blue in it, the stacks in strong paint, each its own, so that the first picture
+        /// of the game has colour. Nothing on the stage is in the menus' teal: that is PLAY's.
         [Test]
         public void TheYardIsAMonsoonsYard()
         {
             Color top = LobbyStage.SKY_TOP, band = LobbyStage.SKY_HORIZON, shade = LobbyStage.AMBIENT, sun = LobbyStage.SUN_COLOR;
-            Assert.That(Hsv(top).hue, Is.InRange(180f, 220f), "slate clouds");
-            Assert.That(Hsv(top).strong, Is.LessThan(0.25f), "... grey, no evening purple");
+            Assert.That(Hsv(top).hue, Is.InRange(195f, 215f), "a deep blue sky, no evening purple");
+            Assert.That(Hsv(top).strong, Is.InRange(0.35f, 0.55f), "... blue, not grey");
+            Assert.That(PaletteContrast(UiKit.TEXT, top), Is.GreaterThan(4.5f), "... dark enough for the words along the screen's upper edge");
             Assert.That(Hsv(band).hue, Is.InRange(20f, 40f), "a warm band over the horizon");
             Assert.That(band.grayscale, Is.GreaterThan(top.grayscale * 1.5f), "... the brightest part of the sky");
             Assert.That(shade.b > shade.r && shade.g > shade.r, Is.True, "the shade is cool");
@@ -254,7 +263,9 @@ namespace WolfArena.App.Tests
                 painted += Hsv(s.color).strong > 0.5f ? 1 : 0;
             }
             Assert.That(painted, Is.GreaterThanOrEqualTo(3), "three of them have a colour in the rain");
-            Assert.That(Hsv(LobbyStage.FLOOR).strong, Is.LessThan(0.15f), "the ground is grey");
+            Assert.That(Hsv(LobbyStage.FLOOR).hue, Is.InRange(190f, 215f), "the wet ground has the sky's blue in it");
+            Assert.That(Hsv(LobbyStage.FLOOR).strong, Is.LessThan(0.4f), "... and is no water");
+            Assert.That(LobbyStage.AMBIENT_ENERGY, Is.InRange(0.4f, 0.5f), "the shaded side of a stack still shows its paint");
             Assert.That(Hsv(LobbyStage.PODIUM_EDGE).strong, Is.LessThan(0.2f), "the podium's edge is quiet");
             Assert.That(Hsv(LobbyStage.PLUS_COLOR).strong, Is.LessThan(0.2f), "and so is the plus over an empty place");
             Assert.That(LobbyStage.PLUS_COLOR.a, Is.EqualTo(0.85f));
