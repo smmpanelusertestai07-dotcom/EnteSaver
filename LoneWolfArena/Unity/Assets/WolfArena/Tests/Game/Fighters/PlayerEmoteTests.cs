@@ -230,10 +230,10 @@ namespace WolfArena.Game.Tests
             Go(5.0 * Dt);
             Assert.That(player.Emote, Is.EqualTo(Emotes.Dhol));
             Assert.That(begun, Is.EqualTo(Emotes.Dhol));
-            Go(1.2);
+            Go(2.2);
             Assert.That(Round(), Is.InRange(140f, 172f), "before his face");
             Assert.That(player.PlayEmote(Emotes.Wave), Is.False, "the match is over: no other one");
-            Go(4.0);
+            Go(3.0);
             Assert.That(player.Emote, Is.EqualTo(Emotes.Dhol), "as long as he is seen");
             player.EndEmote();
             Go(1.0);
