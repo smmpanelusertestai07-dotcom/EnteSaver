@@ -1216,7 +1216,7 @@ namespace WolfArena.UI.Tests
             Assert.That(((Label)UiKit.Child(view.Dialogs.Modes.Play, "Caption")).style.color.value, Is.EqualTo(Palette.WaitText));
             online.Waiting = false;
             view.UpdateStartGate();
-            Assert.That(view.Dialogs.Modes.Play.HeroStyle, Is.EqualTo("primary"));
+            Assert.That(view.Dialogs.Modes.Play.HeroStyle, Is.EqualTo(UiKit.HERO_PLAY), "awake again, in PLAY's own teal");
             Assert.That(((Label)UiKit.Child(view.Dialogs.Modes.Play, "Caption")).style.color.value, Is.EqualTo(UiKit.INK));
             Assert.That(view.Dialogs.Modes.Play.Disabled, Is.False);
             Assert.That(Caption(view.Dialogs.Modes.Play), Is.EqualTo("PLAY"));
