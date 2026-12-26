@@ -139,7 +139,7 @@ namespace WolfArena.Game.Tests.World
                 ("the forklift", Rgb(s.Forklift), false, false),
             };
             if (s.MarksArePainted)
-                list.Add(("the lower wall at the second start", Vector3.Scale(grime, Rgb(s.BoxBrick)), true, false));
+                list.Add(("the lower wall at the second start", Vector3.Scale(grime, Rgb(s.WallFar)), true, false));
             for (int i = 0; i < s.Barrels.Length; i++)
                 list.Add(("barrel paint " + i.ToString(CultureInfo.InvariantCulture), Rgb(s.Barrels[i]), false, false));
             return list;
@@ -778,7 +778,7 @@ namespace WolfArena.Game.Tests.World
                 for (int i = 0; i < bays.Xforms.Count; i++)
                 {
                     bool second = bays.Xforms[i].Origin.x > MapBuilder.HX - 0.1;
-                    Assert.That(bays.Colors[i], Is.EqualTo(second ? own.BoxBrick : own.WallLower), "the wall at " + bays.Xforms[i].Origin);
+                    Assert.That(bays.Colors[i], Is.EqualTo(second ? own.WallFar : own.WallLower), "the wall at " + bays.Xforms[i].Origin);
                     brick += second ? 1 : 0;
                 }
                 Assert.That(brick, Is.EqualTo(7), "two bays on each side of the mouth, three round the start");
@@ -788,7 +788,7 @@ namespace WolfArena.Game.Tests.World
                 {
                     Vector3 grime = Mean("wall_grime");
                     Vector3 one = Lab(Shown(b.Map, Vector3.Scale(grime, Rgb(own.WallLower)), Vector3.right, level, true)),
-                        other = Lab(Shown(b.Map, Vector3.Scale(grime, Rgb(own.BoxBrick)), Vector3.left, level, true));
+                        other = Lab(Shown(b.Map, Vector3.Scale(grime, Rgb(own.WallFar)), Vector3.left, level, true));
                     Assert.That((one - other).magnitude, Is.GreaterThan(18f), "told apart on level " + level + ": " + one.ToString("F1") + ", " + other.ToString("F1"));
                 }
                 Mesh signs = b.Map.Batches["signs"].GetComponent<MeshFilter>().sharedMesh;

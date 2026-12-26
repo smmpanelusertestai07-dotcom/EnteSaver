@@ -633,7 +633,7 @@ namespace WolfArena.Game.World
         /// says which way one faces.
         void WallRun(Vector3 a, Vector3 b, Vector3 n, bool end = false)
         {
-            Color paint = !Ours ? Color.white : end && side == 1 ? style.BoxBrick : style.WallLower;
+            Color paint = !Ours ? Color.white : end && side == 1 ? style.WallFar : style.WallLower;
             double length = Vector3.Distance(a, b);
             Vector3 along = (b - a) / (float)length;
             Vector3 wa = P(a);
