@@ -719,13 +719,13 @@ namespace WolfArena.Game.Tests
         /// </summary>
         [Test]
         public void CloseToAWallHisGunIsNotInIt([Values("weapon_ar", "weapon_kar98k", "weapon_sniper", "weapon_pistol")] string weapon,
-            [Values(-90f, -40f, 0f, 60f)] float turned, [Values(Stance.Stand, Stance.Crouch)] Stance as_)
+            [Values(-90f, -40f, 0f, 60f)] float turned, [Values(Stance.Stand, Stance.Crouch)] Stance as_, [Values(0.38f, 0.6f)] float far)
         {
             stance = as_;
             m.SetLoadout(weapon);
             Frames(2.0);
             Assert.That(m.WallNear, Is.EqualTo(0f), "no wall");
-            Vector3 to = Quaternion.Euler(0f, turned, 0f) * Vector3.forward, face = parent.transform.position + to * 0.38f;
+            Vector3 to = Quaternion.Euler(0f, turned, 0f) * Vector3.forward, face = parent.transform.position + to * far;
             float before = Vector3.Dot(face - m.Weapon.TransformPoint(m.MuzzleLocal), to);
             var wall = new GameObject("wall") { layer = Layers.World };
             try
@@ -745,7 +745,7 @@ namespace WolfArena.Game.Tests
                 }
                 string said = string.Format(CultureInfo.InvariantCulture, "m before the wall: the muzzle {0:F3} (it was {1:F3}), the grip {2:F3}; the hands off it {3:F3} and {4:F3}",
                     muzzle, before, grip, right, left);
-                Debug.Log("WolfArena test: WALL " + weapon + " " + turned.ToString(CultureInfo.InvariantCulture) + " " + as_ + ": " + said);
+                Debug.Log("WolfArena test: WALL " + weapon + " " + turned.ToString(CultureInfo.InvariantCulture) + " " + as_ + " " + far.ToString(CultureInfo.InvariantCulture) + ": " + said);
                 Assert.That(Mathf.Min(muzzle, grip), Is.GreaterThan(0.01f), said);
                 if (before < 0f)
                     Assert.That(m.WallNear, Is.EqualTo(1f), "it stood in it");
