@@ -665,7 +665,7 @@ namespace WolfArena.UI.Hud
             string id = pickOptions[i];
             Rect r = CardRect(i);
             bool sel = id == pickChoice, rests = pickCooldown.ContainsKey(id);
-            float foot = (float)(NAME_H * u), pad = (float)(0.012 * u);
+            float foot = (float)(NAME_H * u), pad = (float)(0.007 * u);
             HudDraw.CutPlate(ci, r, CARD_CUT * u, A(PICK_CARD, (rests ? 0.45 : PICK_CARD.a) * a));
             var name = new Rect(r.x, r.yMax - foot, r.width, foot);
             if (sel || flashCard == i && flashT > 0.0)

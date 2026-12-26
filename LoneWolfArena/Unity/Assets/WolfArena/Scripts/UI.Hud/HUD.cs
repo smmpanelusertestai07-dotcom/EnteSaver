@@ -656,7 +656,8 @@ namespace WolfArena.UI.Hud
             panels.OpenPick(options, preselect, seconds, onPick, Round(), cooldown, "", LastRound());
         }
 
-        /// The side that does not pick: a strip in the top middle (HudPanels.OpenPick's `watch`) that says `picker` is picking; Process closes it once the arena's PickedWeapon is set or the prep is over.
+        /// The side that does not pick: a strip in the top middle (HudPanels.OpenPick's `watch`) that says `picker` is picking;
+        /// Process closes it once the arena's PickedWeapon is set or the prep is over.
         public void WatchWeaponPick(IReadOnlyList<string> options, float seconds, string picker)
         {
             panels.OpenPick(options, "", seconds, null, Round(), null, string.IsNullOrEmpty(picker) ? "THE OTHER PLAYER" : picker, LastRound());

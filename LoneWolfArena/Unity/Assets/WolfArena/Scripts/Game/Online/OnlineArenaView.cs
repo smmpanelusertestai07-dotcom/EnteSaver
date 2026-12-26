@@ -22,8 +22,8 @@
 //   - a team match: every fighter picks in the PREP ("EVERY FIGHTER PICKS A GUN"), the panel on the player's last_pick,
 //     PREP - 1 s, no cooldowns; a pick (or the panel's time out) keeps last_pick and goes as PICK (picking again before
 //     the fight is the room's rule too);
-//   - the 1 vs 1: the round's picker picks (the panel on preselected_pick(), the guns on cooldown marked, the rounds'
-//     strip); the other one watches ("<NAME> IS PICKING THE WEAPON", then "<NAME> PICKED: <GUN>"); a round that keeps its
+//   - the 1 vs 1: the round's picker picks (the panel on preselected_pick(), the guns on cooldown marked);
+//     the other one watches ("<NAME> IS PICKING THE WEAPON", then "<NAME> PICKED: <GUN>"); a round that keeps its
 //     gun says "WEAPON: <GUN>";
 //   - a room's fixed or drawn gun (GunMode Fixed, Random): no panel, "WEAPON: <GUN>";
 //   - the fight closes a panel still open (the room took the gun the fighter had, or DEFAULT_PICK: a PICK in the fight
