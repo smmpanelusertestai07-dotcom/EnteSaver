@@ -253,6 +253,8 @@ namespace WolfArena.Save
         public const long COUNTER_MAX = 1000000000;
         public const long UNIX_MAX = 4102444800;      // 2100-01-01: the latest time a profile entry may carry
         public const int NAME_MAX = 14;
+        /// [Unity only] The longest name of a map HISTORY keeps.
+        public const int MAP_NAME_MAX = 24;
         public const int SIGNATURE_MAX = 30;
         public const int MAX_FRIENDS = 50;
         public const int MAX_REQUESTS = 50;            // each of friend_in and friend_out
@@ -1133,6 +1135,7 @@ namespace WolfArena.Save
             }
             if (AsText(result.Get("mode_id")) == BAY_MODE)
                 raw.Merge(Dict("place", result.Get("place"), "men", result.Get("men")));
+            raw.Merge(Dict("map", result.Get("map"), "revives", result.Get("revives")));      // [Unity only]
             GDict entry = HistoryEntry(raw);
             List<object> history = Items("history");
             history.Insert(0, entry);
@@ -1763,7 +1766,13 @@ namespace WolfArena.Save
                 entry["size"] = size;
                 entry["bots"] = Count(d.Get("bots"), size * 2 - 1);
                 entry["with"] = d.Get("with") is string mate ? Clean(mate, NAME_MAX) : "";
+                long revives = Count(d.Get("revives"), 99);
+                if (revives > 0)
+                    entry["revives"] = revives;        // [Unity only] the mates he got up
             }
+            string where = d.Get("map") is string map ? Clean(map, MAP_NAME_MAX) : "";
+            if (where != "")
+                entry["map"] = where;                  // [Unity only] where it was played
             if ((string)entry["mode"] == BAY_MODE)     // [Unity only] "#4 OF 20"
             {
                 long men = Math.Max(Count(d.Get("men"), 99), 2);
