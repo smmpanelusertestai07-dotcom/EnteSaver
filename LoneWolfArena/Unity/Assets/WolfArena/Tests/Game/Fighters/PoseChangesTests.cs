@@ -199,6 +199,8 @@ namespace WolfArena.Game.Tests
             Quaternion turnWas = Quaternion.identity;
             Transform gunOf = null;
             double last = 0.0;
+            bool seen = true;
+            int went = 0;
             for (int i = 0; i <= 84; i++)
             {
                 Vector3 at = parent.transform.position;
@@ -220,7 +222,14 @@ namespace WolfArena.Game.Tests
                     last = i * Dt;
                 Transform w = m.Weapon;
                 if (c.Gun && i > 0)
-                    Assert.That(w != null && w.gameObject.activeSelf, Is.True, change + ": the gun is there, " + i + " pictures in");
+                {
+                    // (no holster holds a handgun: it is seen while his hand has it, AHandgunIsSeenOnlyWhileHisHandHasIt)
+                    bool there = w != null && w.gameObject.activeSelf;
+                    Assert.That(there || m.WeaponId == "weapon_pistol" || m.WeaponId == "weapon_sidearm", Is.True, change + ": the gun is there, " + i + " pictures in");
+                    if (seen && !there)
+                        went++;
+                    seen = there;
+                }
                 if (i > 1 && w != null && w == gunOf)
                 {
                     gunMost = Mathf.Max(gunMost, Vector3.Distance(w.position - at, gunWas) * 100f);
@@ -241,6 +250,8 @@ namespace WolfArena.Game.Tests
                 most[0], most[1], most[2], most[3], most[4], most[5], most[6], most[7], gunMost, gunTurn, last * 1000.0, low,
                 Mathf.Max(most[8], most[10]), Mathf.Max(most[9], most[11]));
             Debug.Log("WolfArena test: POSES " + change + " (" + weapon + "): " + said);
+            Assert.That(went, Is.LessThan(2), change + ": a handgun that his hand left is back once, and stays");
+            Assert.That(seen, Is.EqualTo(change != "a heal" || weapon != "weapon_pistol"), change + ": and is there at the end, but for a heal that goes on");
             for (int j = 0; j < Joints.Length; j++)
             {
                 float limit = j < 4 ? c.Hand : j < 6 ? c.Head : j < 8 ? c.Knee : c.Foot;
@@ -723,16 +734,19 @@ namespace WolfArena.Game.Tests
                 wall.AddComponent<BoxCollider>().size = new Vector3(6f, 4f, 0.2f);
                 Physics.SyncTransforms();
                 Frames(1.2);
-                float free = 9f, right = 0f, left = 0f;
+                float muzzle = 9f, grip = 9f, right = 0f, left = 0f;
                 for (int i = 0; i < 40; i++)
                 {
                     Frame();
-                    free = Mathf.Min(free, Vector3.Dot(face - m.Weapon.TransformPoint(m.MuzzleLocal), to));
-                    free = Mathf.Min(free, Vector3.Dot(face - m.Weapon.position, to));
+                    muzzle = Mathf.Min(muzzle, Vector3.Dot(face - m.Weapon.TransformPoint(m.MuzzleLocal), to));
+                    grip = Mathf.Min(grip, Vector3.Dot(face - m.Weapon.position, to));
                     right = Mathf.Max(right, m.HoldErrorRight);
                     left = Mathf.Max(left, m.HoldErrorLeft);
                 }
-                Assert.That(free, Is.GreaterThan(0.01f), "m the grip and the muzzle are before the wall (it was " + before + ")");
+                string said = string.Format(CultureInfo.InvariantCulture, "m before the wall: the muzzle {0:F3} (it was {1:F3}), the grip {2:F3}; the hands off it {3:F3} and {4:F3}",
+                    muzzle, before, grip, right, left);
+                Debug.Log("WolfArena test: WALL " + weapon + " " + turned.ToString(CultureInfo.InvariantCulture) + " " + as_ + ": " + said);
+                Assert.That(Mathf.Min(muzzle, grip), Is.GreaterThan(0.01f), said);
                 if (before < 0f)
                     Assert.That(m.WallNear, Is.EqualTo(1f), "it stood in it");
                 if (before > 0.06f)
