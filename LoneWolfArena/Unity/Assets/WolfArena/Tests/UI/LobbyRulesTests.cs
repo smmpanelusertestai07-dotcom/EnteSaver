@@ -254,9 +254,8 @@ namespace WolfArena.UI.Tests
         [Test]
         public void TheSearchTabsWordsAreLobbySearchGds()
         {
-            Assert.That(LobbyRules.SearchLine(0.0), Is.EqualTo("ESTIMATED 0:10"));
-            Assert.That(LobbyRules.SearchLine(10.9), Is.EqualTo("ESTIMATED 0:10"));
-            Assert.That(LobbyRules.SearchLine(11.0), Is.EqualTo("STILL SEARCHING..."));
+            // (its line is ours: his said ESTIMATED 0:10 for every mode, a time nobody had told the phone)
+            Assert.That(LobbyRules.SEARCHING, Is.EqualTo("SEARCHING FOR PLAYERS"));
             Assert.That(LobbyRules.TimerText(0.0), Is.EqualTo("0:00"));
             Assert.That(LobbyRules.TimerText(75.9), Is.EqualTo("1:15"));
             Assert.That(LobbyRules.TimerText(-3.0), Is.EqualTo("0:00"));

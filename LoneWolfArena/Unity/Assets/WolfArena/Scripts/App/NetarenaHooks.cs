@@ -379,6 +379,8 @@ namespace WolfArena.App
         Action menuClosed;
         ResultsScreen results;
         VisualElement cover;
+        double coverAt;                         // when it came, in s since the app's start
+        readonly CoverFade leaving = new CoverFade();
         Loading coverPage;                      // the join's cover: the match card's page (null while the scene searches itself)
         Label coverWords;                       // the search's (null: the page has its own)
         SearchTab search;                       // on the cover while the scene searches itself
@@ -412,7 +414,8 @@ namespace WolfArena.App
                 if (cover == null)
                     return;
                 EndSearch();
-                cover.RemoveFromHierarchy();
+                leaving.Begin(cover);               // (touches pass through it from now on)
+                Debug.Log(Loading.WayLine(coverAt, -1.0, Time.realtimeSinceStartupAsDouble));
                 cover = null;
                 coverPage = null;
                 coverWords = null;
@@ -447,6 +450,7 @@ namespace WolfArena.App
             else
                 coverPage = Loading.StartCover(c, Canvas());
             cover = c;
+            coverAt = Time.realtimeSinceStartupAsDouble;
             Root().Insert(0, c);
             ShowHud(false);
         }
@@ -590,6 +594,7 @@ namespace WolfArena.App
         /// tab's while the scene searches itself, the percent's while the match is joined.
         public void Process(double delta)
         {
+            leaving.Step(delta);
             if (search != null)
                 StepSearch(delta);
             if (coverPage != null)

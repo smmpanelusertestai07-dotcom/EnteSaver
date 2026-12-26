@@ -95,11 +95,16 @@ namespace WolfArena.UI
             Letters = new InboxButton(() => LobbyHooks.OpenInbox?.Invoke(this, ""));
             root.Add(Letters);
             if (LobbyHooks.Today)
-            {
                 root.Add(new LobbyToday(this));
+            // (one place under TODAY: the two doors, of which CUPS says the next cup too, or that cup's own line)
+            if (LobbyHooks.Doors)
+                root.Add(Doors = new LobbyDoors(this));
+            else if (LobbyHooks.Today)
                 root.Add(new LobbyTonight(this));
-            }
         }
+
+        /// <summary>CUPS and ROOMS under the TODAY card (LobbyDoors); null without the app.</summary>
+        public LobbyDoors Doors { get; private set; }
 
         /// <summary>The relay's round trip at the right end of the top bar (NetPing.lobby_chip).</summary>
         public PingChip Ping { get; private set; }

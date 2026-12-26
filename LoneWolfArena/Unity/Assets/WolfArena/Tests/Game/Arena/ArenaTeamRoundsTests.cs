@@ -464,6 +464,7 @@ namespace WolfArena.Game.Tests
             Player p = a.Player;
             var mate = (Bot)a.SlotFighter(1);
             FighterBase foe = a.SlotFighter(2);
+            audio.Calls.Clear();
             mate.Knock(foe);
             Assert.That(audio.Calls.FindAll(c => c.Contains("down")), Is.EqualTo(new[] { "Play mate_down -5" }), "a mate's call");
             NextToPlayer(a, mate, 1.5f);

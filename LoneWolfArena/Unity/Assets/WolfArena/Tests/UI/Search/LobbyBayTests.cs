@@ -116,7 +116,7 @@ namespace WolfArena.UI.Tests
             Assert.That(BayStart.Wanted, Is.False, "nothing starts by itself");
             Ok.EmitPressed();
             Assert.That(BayStart.Wanted, Is.True, what + ": the match against bots");
-            Assert.That(flow.Calls, Does.Contain("goto_arena"));
+            Assert.That(lobby.Loads, Is.EqualTo(new[] { false }), what + ": the page of a match on this phone comes up");
             Assert.That(online.SearchKind(), Is.EqualTo(""));
         }
 
@@ -230,7 +230,7 @@ namespace WolfArena.UI.Tests
             Assert.That(BayStart.Wanted, Is.False);
             online.PlayWithBots();
             Assert.That(BayStart.Wanted, Is.True);
-            Assert.That(flow.Calls, Is.EqualTo(new[] { "goto_arena" }));
+            Assert.That(lobby.Loads, Is.EqualTo(new[] { false }), "its page comes up");
             Assert.That((desk.Leaves, online.SearchKind()), Is.EqualTo((1, "")), "nobody waits for this phone");
         }
 
@@ -262,7 +262,8 @@ namespace WolfArena.UI.Tests
             Assert.That(BayStart.Wanted, Is.True);
             online.Process(0.1);
             Assert.That(UiLayout.IsVisible(plate), Is.False);
-            // the quick match's own plate says its own words again
+            // the quick match's own plate says its own words again (back from that match)
+            BayStart.Wanted = lobby.StartDisabled = false;
             Assert.That(online.Start(lobby, "quick", 1), Is.EqualTo(""));
             desk.Wait(1, 2000);
             online.Process(0.1);

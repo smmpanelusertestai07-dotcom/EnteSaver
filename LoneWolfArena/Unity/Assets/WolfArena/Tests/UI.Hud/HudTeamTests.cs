@@ -445,7 +445,7 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(Words(hud.KillFeed[0].Parts), Is.EqualTo(line));
         }
 
-        /// The team's lines go after three seconds and a half; what I did myself and who beat me stay for five.
+        /// The team's lines go after three seconds and a half, my own fall's too (its card says who did it); what I did myself stays for five.
         [Test]
         public void MyOwnLinesOfTheFeedStayLonger()
         {
@@ -456,9 +456,9 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(hud.KillFeed[0].Life, Is.EqualTo(5.0), "my kill");
             slots[0].AliveNow = player.AliveNow = false;
             hud.AddTeamFeed("Kite", false, "Asha", true, "AR", "", false, false);
-            Assert.That(hud.KillFeed[0].Life, Is.EqualTo(5.0), "my fall");
+            Assert.That(hud.KillFeed[0].Life, Is.EqualTo(3.5), "my fall");
             hud.Process(3.6f);
-            Assert.That(hud.KillFeed.Count, Is.EqualTo(2), "the mate's line is gone");
+            Assert.That(hud.KillFeed.Count, Is.EqualTo(1), "the mate's line and my fall's are gone");
             hud.Process(1.5f);
             Assert.That(hud.KillFeed.Count, Is.EqualTo(0));
         }
@@ -685,6 +685,7 @@ namespace WolfArena.UI.Hud.Tests
         public void DownOneBoxAtTheFootHasHisLifeAndTheButtonsThatDoNothingAreAway()
         {
             var away = new[] { "fire_r", "jump", "crouch", "prone", "sprint", "medkit", "wall", "grenade", "reload", "swap", "scope" };
+            hud.Game.Settings["freelook_button"] = true;
             foreach (string id in away)
                 Assert.That(hud.ButtonVisible(id), Is.True, id);
             slots[0].KnockedNow = true;

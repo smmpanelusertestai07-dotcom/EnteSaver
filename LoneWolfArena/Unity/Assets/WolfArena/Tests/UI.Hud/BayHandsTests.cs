@@ -61,7 +61,7 @@ namespace WolfArena.UI.Hud.Tests
             List<string> panel = Panel(calls);
             Assert.That(panel, Has.Member("NO GUN"), string.Join(" | ", panel));
             Assert.That(panel.Exists(t => t.StartsWith("Picking")), Is.False, "nobody picks here");
-            Assert.That(panel.Count(t => t == "--"), Is.EqualTo(2), "two hands for guns, both empty: " + string.Join(" | ", panel));
+            Assert.That(panel.Count(t => t == "--"), Is.EqualTo(3), "no rounds, and two hands for guns, both empty: " + string.Join(" | ", panel));
             Assert.That(Sign(calls, "v_helmet").a, Is.LessThan(0.5f), "no helmet: only its shadow");
             Assert.That(Sign(calls, "v_vest").a, Is.LessThan(0.5f), "no vest");
         }

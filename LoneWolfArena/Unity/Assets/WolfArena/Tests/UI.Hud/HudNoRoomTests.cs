@@ -199,7 +199,8 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(hud.Word.T, Is.EqualTo(0.9).Within(2.5 * Frame60), "the next refusal keeps the word up");
         }
 
-        /// Where it stands: a finger's width over its button, not on another one, on every shape of screen and with the buttons moved.
+        /// Where it stands: a finger's width over its button (under JUMP: the scope is right over that one), not on another one, on every
+        /// shape of screen.
         [Test]
         public void TheWordStandsOverItsButton([Values("wall", "crouch", "prone", "jump", "sprint", "medkit")] string id, [Values(1280f, 1600f, 1680f)] float wide)
         {
@@ -213,7 +214,7 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(plate.height, Is.InRange(18f, 40f));
             Assert.That(plate.xMin, Is.GreaterThanOrEqualTo(0f));
             Assert.That(plate.xMax, Is.LessThanOrEqualTo(wide));
-            Assert.That(c.y - r - plate.yMax, Is.EqualTo(gap).Within(1f), "12 of 960 over the button: " + plate);
+            Assert.That(id == "jump" ? plate.yMin - c.y - r : c.y - r - plate.yMax, Is.EqualTo(gap).Within(1f), "12 of 960 from the button: " + plate);
             Assert.That(plate.xMin < c.x && c.x < plate.xMax, "over it, not beside it");
             foreach (string other in new[] { "wall", "crouch", "prone", "jump", "sprint", "medkit", "grenade", "fire_r", "scope", "reload", "swap" })
             {

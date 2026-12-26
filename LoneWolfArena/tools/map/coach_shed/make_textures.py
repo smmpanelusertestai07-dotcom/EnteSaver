@@ -393,10 +393,28 @@ def marks():
     k = noise(1, N, 0.75, 470, 5, 130)[0]
     ln = 0.25 + 0.75 * np.clip(0.5 + 0.35 * noise(1, N, 1.0, 471, 5, 60)[0], 0, 1)
     put("leak", step(0.55, 1.7, k)[None] * step(1.0, 0.05, v / ln[None]) * 0.62, (0.33, 0.28, 0.23))
-    h = 64
-    v = np.arange(h)[:, None] / (h - 1.0)
-    put("splash", np.clip(v - 0.12 + 0.16 * noise(h, N, 1.2, 480, 3, 80), 0, 1) ** 1.5 * 0.62, (0.36, 0.33, 0.27))
-    put("wear", np.sin(math.pi * np.clip(v, 0, 1)) ** 1.6 * np.clip(0.55 + 0.25 * noise(h, N, 1.4, 490, 2), 0, 1), (1, 1, 1))
+    # the lower wall's own face: joints between its boards every metre, each with a light edge on its left, a worn cream strip
+    # at the height of a belt, and the damp and the mud that came up from the floor
+    h = kit.MARK_CELLS["panel"][3]
+    y = kit.PANEL_TOP * (1 - (np.arange(h)[:, None] + 0.5) / h)
+    px = kit.PANEL / N
+    d = ((np.arange(N) + 0.5) * px + 0.5) % 1.0 - 0.5                                          # metres from the next joint
+    c, a = np.ones((h, N, 3)) * 0.2, np.zeros((h, N))
+
+    def over(colour, k):
+        nonlocal c, a
+        k = np.clip(np.broadcast_to(k, (h, N)), 0, 1)
+        t = k + a * (1 - k)
+        c = np.where(t[..., None] > 1e-4, (np.asarray(colour, float) * k[..., None] + c * (a * (1 - k))[..., None]) / np.maximum(t, 1e-4)[..., None], colour)
+        a = t
+
+    m = noise(h, N, 1.3, 480, 2, 90)
+    over(kit.WALL_BLUE * 0.45, 0.40 * step(0.62, 0.16, y) * (1 + 0.12 * m))                      # damp
+    over((0.37, 0.34, 0.27), np.clip(0.42 - y + 0.13 * noise(h, N, 1.2, 481, 3, 80), 0, 1) ** 1.4 * 1.1)      # mud
+    over(kit.WALL_CREAM, 0.80 * step(0.062, 0.046, np.abs(y - 1.15)) * step(-1.5, -0.7, noise(h, N, 1.0, 482, 4, 120) + 0.5 * m))
+    over(kit.WALL_BLUE * 1.22, 0.85 * np.clip((0.006 + px / 2 - np.abs(d + 0.0185)) / px, 0, 1)[None])
+    over(kit.WALL_BLUE * 0.62, 0.95 * np.clip((0.0125 + px / 2 - np.abs(d)) / px, 0, 1)[None])
+    put("panel", a, c)
     return np.dstack([np.clip(rgb, 0, 1), al])
 
 

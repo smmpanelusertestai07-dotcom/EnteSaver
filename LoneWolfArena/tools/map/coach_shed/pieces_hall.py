@@ -4,14 +4,16 @@ import math
 
 import numpy as np
 
-from shedlib import (BRICK_DK, CLAY, CREAM, CREAM_DK, FLOOR, GLOW, GREEN, LIGHT, RIVER, SLATE, STEEL, STEEL_DK,
+from shedlib import (BRICK_DK, CLAY, CREAM, CREAM_DK, FLOOR, GLOW, INK, LIGHT, RIVER, SLATE, STEEL, STEEL_DK, WALL_BLUE, WALL_CREAM,
                      Mesh, mix, rgb, side, unit)
 from pieces_props import DARK, WOOD_DK, shutter
 
 LX, LZ, H = 21.0, 14.0, 9.0         # half the hall's length and width, height of its walls
 OPEN = 4.6                          # from here up the long sides are open
-BAND = 2.2                          # green below, cream above
-CREAM_WALL = CREAM * 0.97
+BAND = 2.2                          # slate blue below, cream above
+CREAM_WALL = WALL_CREAM
+SIGN = (7.65, 6.9, 10.5, 1.9, 0.042)          # the hall's name on the end wall: its middle, its size, how far its face stands off the wall: both starts see it whole
+ROOM_SIGN = (4.80, 2.80, 2.1, 1.0, 0.042)     # the coach's number and the way out, on the start room's wall
 KERB = mix(CREAM, LIGHT, 0.55)
 COLUMNS = (1.8, 8.2, 14.6)          # the roof's girders and the columns under them
 GROUND = np.array([0.61, 0.635, 0.60])
@@ -72,18 +74,18 @@ def platform(low=False):
     kerb((W + K, Y, -Z + K), (W + K, Y, -0.4), (0, 0, 1), None)
     # the wall under the edge, where no coach hides it
     m.push((0, 0, -Z), side("z"))
-    m.sheet((0, 0, -0.04), (1, 0, 0), (0, 1, 0), [4.94, 9.96], [0, 0.96], tint=GREEN, band="plaster", fit=True, cell=1.3)
+    m.sheet((0, 0, -0.04), (1, 0, 0), (0, 1, 0), [4.94, 9.96], [0, 0.96], tint=WALL_BLUE, band="plaster", fit=True, cell=1.3)
     for i in range(5):
-        m.box((5.09 + 1.195 * i, 0.475, -0.015), (0.18, 0.95, 0.05), 0.014, mix(GREEN, CREAM_DK, 0.3), "concrete", skip="zyY", wear=0.3)
+        m.box((5.09 + 1.195 * i, 0.475, -0.015), (0.18, 0.95, 0.05), 0.014, mix(WALL_BLUE, CREAM_DK, 0.3), "concrete", skip="zyY", wear=0.3)
     m.box((7.5, 0.06, -0.01), (5.0, 0.12, 0.05), 0.014, CLAY, "concrete", skip="zy", wear=0.25)
     m.pop()
     m.push((W, 0, 0), side("x"))
-    m.sheet((0, 0, -0.04), (1, 0, 0), (0, 1, 0), [-Z + 0.04, -0.4], [0, 0.96], tint=GREEN, band="plaster", fit=True, cell=1.3)
+    m.sheet((0, 0, -0.04), (1, 0, 0), (0, 1, 0), [-Z + 0.04, -0.4], [0, 0.96], tint=WALL_BLUE, band="plaster", fit=True, cell=1.3)
     m.box((-1.5, 0.06, -0.01), (2.2, 0.12, 0.05), 0.014, CLAY, "concrete", skip="zy", wear=0.25)
     m.pop()
     # the ramp: a rough slab between two light edges
     x0, x1, z0, z1 = -12.6, W, -0.4, Z
-    m.quad((x1, 0, z1), (x1 + 0.06, 0, z1), (x1 + 0.06, Y - 0.01, z1), (x1, Y - 0.01, z1), GREEN, "plaster")        # up to the coach beside it
+    m.quad((x1, 0, z1), (x1 + 0.06, 0, z1), (x1 + 0.06, Y - 0.01, z1), (x1, Y - 0.01, z1), WALL_BLUE, "plaster")        # up to the coach beside it
     ln = math.hypot(x1 - x0, Y)
     up = np.array([x1 - x0, Y, 0]) / ln
     n = np.array([-up[1], up[0], 0])
@@ -108,7 +110,7 @@ def platform(low=False):
         m.quad(*((q0, q1, q1 + lift, q0 + lift) if s > 0 else (q1, q0, q0 + lift, q1 + lift)), mix(KERB, CLAY, 0.4), "concrete", span=0.04)
         outer = a if a == z0 else b
         ring = [np.array([x0, 0, outer]), np.array([x1, 0, outer]), np.array([x1, Y, outer]) + lift, np.array([x0, 0, outer]) + lift]
-        m.fan(ring if s < 0 else ring[::-1], GREEN, "plaster")
+        m.fan(ring if s < 0 else ring[::-1], WALL_BLUE, "plaster")
         m.quad(p[1], p[0], p[0] + lift, p[1] + lift, KERB, "concrete", span=0.03)               # its foot and its head
         m.quad(p[3], p[2], p[2] + lift, p[3] + lift, KERB, "concrete", span=0.03)
     return m
@@ -125,7 +127,7 @@ def wall_panel(m, a, b, holes=(), y0=0.0, y1=OPEN, cell=2.6, back=-0.03):
         ys |= {v for v in (y1 - 0.6,) if all(abs(v - y) > 0.3 for y in ys)}
     xs, ys = sorted(xs), sorted(ys)
     m.sheet((0, 0, back), (1, 0, 0), (0, 1, 0), xs, ys, cell=cell if not m.low else 0, keep=lambda x, y: not any(p < x < q and y < t for p, q, t in holes),
-            paint=lambda x, y: (GREEN if y < BAND else CREAM_WALL, "plaster"))
+            paint=lambda x, y: (WALL_BLUE if y < BAND else CREAM_WALL, "plaster"))
     p = a
     for (h0, h1, _) in sorted(holes) + [(b, b, 0)]:
         if h0 - p > 0.05:
@@ -229,12 +231,21 @@ def walls(low=False):
     door(m, *gate)
     for u in cols:
         column(m, u, 0.0, OPEN - 0.26)
-        column(m, u, OPEN, H, foot=False)
+        if abs(u - SIGN[0]) < SIGN[2] / 2:                              # (the board lies in the column, not before it)
+            column(m, u, OPEN, SIGN[1] - SIGN[3] / 2 + 0.02, foot=False)
+            column(m, u, SIGN[1] + SIGN[3] / 2 - 0.02, H, foot=False)
+        else:
+            column(m, u, OPEN, H, foot=False)
     m.box((3.0, OPEN - 0.13, 0.0), (22.0, 0.26, 0.10), 0.022, mix(CREAM, CLAY, 0.35), "concrete", skip="zxX", wear=0.3, cell=6)
     m.sheet((0, 0, -0.03), (1, 0, 0), (0, 1, 0), [-14.06, -8.0, *cols, 14.06], [OPEN, 6.8, H + 0.1], tint=mix(CREAM_WALL, SLATE, 0.12), band="plaster", cell=0 if low else 3.2)
-    # two round louvres high up
-    for u in (-5.4, 11.2):
+    # two round louvres high up, and the board with the hall's name in its clamps
+    for u in (-5.4, -1.6):
         louvre_round(m, u, 7.25, 0.62)
+    x, y, w, h, d = SIGN
+    m.box((x, y, d - 0.035), (w, h, 0.07), 0.012, INK, "paint", skip="z", wear=0.25)
+    for u in (() if low else (x - w / 2 + 0.9, x - 1.6, x + 1.6, x + w / 2 - 0.9)):
+        for e in (-1, 1):
+            m.box((u, y + e * (h / 2 + 0.02), d - 0.026), (0.16, 0.16, 0.066), 0.01, STEEL, "steel", skip="z")
     # the mouth of the start room: a broad light frame
     m.box((-7.8615, OPEN / 2, -0.0075), (0.283, OPEN, 0.105), 0.022, KERB, "concrete", skip="zy", wear=0.1, turn="Z")
     m.box((-10.82, OPEN + 0.15, 0.08), (6.44, 0.30, 0.24), 0.022, KERB, "concrete", skip="zxy", wear=0.1)
@@ -264,7 +275,7 @@ def room(m):
 
     def faces(letter, at, a, b):
         m.push(at, side(letter))
-        m.sheet((0, 0, 0), (1, 0, 0), (0, 1, 0), [a, b], [0, BAND, OPEN], cell=c, paint=lambda x, y: (GREEN if y < BAND else CREAM_WALL, "plaster"))
+        m.sheet((0, 0, 0), (1, 0, 0), (0, 1, 0), [a, b], [0, BAND, OPEN], cell=c, paint=lambda x, y: (WALL_BLUE if y < BAND else CREAM_WALL, "plaster"))
         m.box(((a + b) / 2, BAND, 0.010), (b - a, 0.07, 0.03), 0, mix(CREAM, WOOD_DK, 0.35), "flat", skip="zxX")
         m.box(((a + b) / 2, 0.09, 0.012), (b - a, 0.18, 0.05), 0.014, mix(CLAY, SLATE, 0.4), "concrete", skip="zyxX", wear=0.2)
         return m
@@ -276,6 +287,8 @@ def room(m):
         m.box((-12.9 + 0.62 * i + 0.20, 1.10, 0.042), (0.04, 0.16, 0.016), 0, STEEL, "steel", skip="z")
     m.pop()
     faces("Z", (0, 0, Z0), X0, X1 - 0.05)
+    x, y, w, h, d = ROOM_SIGN
+    m.box((X0 + x, y, d / 2), (w, h, d), 0.012, INK, "paint", skip="z", wear=0.25)
     m.pop()
     faces("z", (0, 0, Z1), -X1, -X0)
     m.pop()
@@ -430,14 +443,13 @@ def floor(low=False):
 # ------------------------------------------------------------------ outside
 
 def outside(low=False):
-    """What is seen through the open side to the north: coconut palms and far roofs in the haze, no light on them."""
+    """What is seen through the open side to the north, towards evening: coconut palms, a far shed, trees, one lit cloud; no light on them."""
     m = Mesh("outside", low, 55)
     m.mat, m.noshade = GLOW, True
     r = m.rng
-    haze = np.array([0.52, 0.56, 0.53])
+    near, far, trees = rgb("4A6152"), rgb("6F8478"), rgb("7C8F80")
 
-    def palm(x, z, h, tone, lean):
-        t = haze * tone
+    def palm(x, z, h, t, lean):
         top = np.array([x + lean, h, z])
         seg = 2 if low else 4
         pts = [np.array([x + lean * (k / seg) ** 2, h * k / seg, z]) for k in range(seg + 1)]
@@ -473,18 +485,33 @@ def outside(low=False):
                     F.append(t3 if k3 > 0 else t3[::-1])
                 m.add(q, np.tile((0.0, 0, 1), (len(q), 1)), [m.uv("flat", 0.5, 0.5)] * len(q), tt, F)
 
-    for (x, z, h, tone, lean) in ((-17.5, -27, 9.4, 0.70, 0.8), (-12.0, -33, 11.6, 0.84, -0.7), (-4.5, -26, 8.6, 0.68, -0.9), (2.2, -36, 12.2, 0.88, 1.1),
-                                  (8.8, -28, 9.8, 0.72, 0.6), (14.5, -34, 11.4, 0.85, -0.6), (19.6, -26, 8.8, 0.69, -0.8), (-23.5, -34, 11.0, 0.84, 0.5)):
-        palm(x, z, h, tone, lean)
-    # a far shed with the same roof, and a low line of trees
-    t = haze * 1.02
+    for (x, z, h, tone, lean) in ((-17.5, -27, 9.4, 0, 0.8), (-12.0, -33, 11.6, 1, -0.7), (-4.5, -26, 8.6, 0, -0.9), (2.2, -36, 12.2, 1, 1.1),
+                                  (8.8, -28, 9.8, 0, 0.6), (14.5, -34, 11.4, 1, -0.6), (19.6, -26, 8.8, 0, -0.8), (-23.5, -34, 11.0, 1, 0.5)):
+        palm(x, z, h, far if tone else near, lean)
+    # a far shed with the same roof over a pale wall, and a low line of trees
+    roof_red, wall = rgb("96685A"), mix(trees, WALL_CREAM, 0.45)
     for i in range(5):
         x = -30.0 + 5.2 * i
-        m.fan([np.array(p, float) for p in ((x, 0, -52), (x + 5.2, 0, -52), (x + 5.2, 12.9, -52), (x, 10.6, -52))], t * (1 + 0.01 * i), "flat", n=(0, 0, 1))
+        m.quad((x, 0, -52), (x + 5.2, 0, -52), (x + 5.2, 10.4, -52), (x, 8.1, -52), wall * (1 + 0.01 * i), "flat")
+        m.quad((x, 8.1, -52), (x + 5.2, 10.4, -52), (x + 5.2, 12.9, -52), (x, 10.6, -52), roof_red * (1 + 0.02 * (i % 2)), "flat")
     xs = np.linspace(-6, 40, 13 if low else 24)
     hs = [10.0 + 1.3 * math.sin(i * 1.7) + r.uniform(-0.7, 0.7) for i in range(len(xs))]
     for i in range(len(xs) - 1):
-        m.quad((xs[i], 0, -55), (xs[i + 1], 0, -55), (xs[i + 1], hs[i + 1], -55), (xs[i], hs[i], -55), haze * 1.05, "flat")
+        m.quad((xs[i], 0, -55), (xs[i + 1], 0, -55), (xs[i + 1], hs[i + 1], -55), (xs[i], hs[i], -55), trees, "flat")
+    # one long cloud behind them, puff by puff: grey blue, the round tops still in the sun, its foot lost in the haze
+    body, lit, foot = rgb("7F929C"), rgb("F3DDB0"), rgb("B9BCAF")
+    x, dip, k = -62.0, 15.0, 2 if low else 5
+    while x < 62.0:
+        w, dip2 = r.uniform(5.0, 13.0), 14.2 + r.uniform(0.0, 1.5)
+        q = np.linspace(0, 1, k + 1)
+        dome = 2 * np.sqrt(q * (1 - q))
+        px, up = x + w * q, dip + (dip2 - dip) * q + 0.27 * w * dome
+        edge = up - 0.13 * w * dome
+        for i in range(k):
+            for (p0, p1, q1, q0, c0, c1) in ((12.2, 12.2, edge[i + 1], edge[i], foot, body), (edge[i], edge[i + 1], up[i + 1], up[i], body, lit)):
+                P = [np.array(p, float) for p in ((px[i], p0, -60), (px[i + 1], p1, -60), (px[i + 1], q1, -60), (px[i], q0, -60))]
+                m.add(P, np.tile((0.0, 0, 1), (4, 1)), [m.uv("flat", 0.5, 0.5)] * 4, [c0, c0, c1, c1], [(0, 1, 2), (0, 2, 3)])
+        x, dip = x + w, dip2
     return m
 
 

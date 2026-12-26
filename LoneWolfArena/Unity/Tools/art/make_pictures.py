@@ -19,6 +19,8 @@ The names and what they are:
                              arrow (the way out of a start), SAFE; see-through around them
   floor_hatch   1024 x 512   left: the frame painted round a place on the floor, with a mark every sixteenth, worn by feet and
                              wheels, see-through inside. Right: the hall's number, a 9, brushed on by hand, 470 pixels high
+  floor_way     512 x 256    a length of the ways painted on the floor, 4.6 m along and 1.8 m across: river green with an old cream line
+                             along each side, thin where the trolleys roll, chipped at its ends, the bare floor in its holes
   window_view   1024 x 128   what lies outside the hall's windows: 18 m of the far bank and the river under rain clouds, three wall
                              bays with three windows each; it goes on from its right edge to its left
   muzzle_flash  256 x 256    a shot's fire, 2 x 2 of 128: four single bursts, each of its own fat rays and with one long tongue to the
@@ -267,6 +269,27 @@ def floor_hatch(size=512, seed=11):
     return picture(out)
 
 
+def floor_way(w=512, h=256, seed=23):
+    """A length of a painted way: rolled on along it, so its hairs run that way; what the floor shows through is where wheels and
+    feet have been, and both ends are eaten away, so that two lengths with a gap between them are one old way."""
+    rng = np.random.default_rng(seed)
+    y, x = np.mgrid[0:h, 0:w].astype(float) + 0.5
+    across, along = y / h * 1.8, x / w * 4.6                                      # metres
+    side, end = np.minimum(across, 1.8 - across), np.minimum(along, 4.6 - along)
+    big, fine = noise(h, w, 1.45, rng, low=2, high=60), noise(h, w, 0.6, rng, low=30)
+    hairs = noise(h, w, 1.0, rng, low=3, high=150, stretch=(1.0, 0.06))           # long along x: the roller went that way
+    wheels = np.exp(-((np.abs(across - 0.9) - 0.38) / 0.10) ** 2)
+    line = smooth(0.030, 0.040, side) * smooth(0.100, 0.090, side)
+    gone = smooth(1.30, 2.05, big + 0.45 * fine + 0.55 * wheels)
+    much = (0.88 + 0.03 * hairs + 0.04 * fine - 0.10 * wheels) * (1.0 - 0.93 * gone)
+    much *= smooth(0.0, 0.016, side + 0.004 * fine) * smooth(0.0, 0.05, end - 0.09 - 0.045 * big - 0.02 * fine)
+    paint = rgb(RIVER) * (1.0 + 0.035 * hairs + 0.05 * noise(h, w, 1.8, rng, low=1, high=10) + 0.07 * wheels)[..., None]
+    out = np.empty((h, w, 4))
+    out[..., :3] = paint + (rgb(CREAM) * (1.0 + 0.03 * hairs)[..., None] - paint) * line[..., None]
+    out[..., 3] = np.clip(much, 0.0, 0.95)
+    return picture(out)
+
+
 def painted_number(text, size, high=470, seed=9):
     """A number painted on sheet metal with a wide brush: how much paint there is (0..1), and how light it is. In the old cream:
     the wall's own paint colour is the game's (MapStyle.NumberPaint)."""
@@ -419,7 +442,7 @@ def muzzle_flash(cell=128, seed=31, fine=4):
 
 
 PICTURES = {"window_view": window_view, "sandbags": sandbags, "hazard_stripes": hazard_stripes, "signs": signs, "floor_hatch": floor_hatch,
-            "muzzle_flash": muzzle_flash}
+            "floor_way": floor_way, "muzzle_flash": muzzle_flash}
 
 
 def main():

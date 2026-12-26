@@ -237,9 +237,11 @@ namespace WolfArena.UI.Hud.Tests
         public void TheFightsButtonsGoOutInThreeStepsAndComeBackSo()
         {
             Bind(false);
+            hud.Game.Settings["freelook_button"] = true;
             Wait(0.1);
             float up = Solid(Middle("jump")), eye = Solid(Middle("freelook"));
             Assert.That(up, Is.GreaterThan(0.2f));
+            Assert.That(eye, Is.GreaterThan(0.2f));
             foreach (bool down in new[] { true, false })
             {
                 if (down)
@@ -265,6 +267,7 @@ namespace WolfArena.UI.Hud.Tests
         [Test]
         public void DownNoButtonOfTheFightTakesATouch()
         {
+            hud.Game.Settings["freelook_button"] = true;
             Knock();
             Wait(0.5);
             player.Log.Clear();

@@ -2,8 +2,8 @@
 (one draw). Numbers and short plain words only: no railway's name, no crest, no maker's sign."""
 import numpy as np
 
-from pieces_hall import LX, LZ
-from shedlib import CREAM, LIGHT, MARK_CELLS, MARKS, WHITE, Mesh, boxes, mix, rgb, rot, side
+from pieces_hall import LX, LZ, ROOM_SIGN, SIGN
+from shedlib import CREAM, INK, LIGHT, MARIGOLD, MARK_CELLS, MARKS, PANEL, PANEL_TOP, PAPER, WHITE, Mesh, boxes, mix, rgb, rot, side
 
 PAINT = mix(LIGHT, WHITE, 0.20)
 OLD = mix(CREAM, LIGHT, 0.4)
@@ -65,13 +65,12 @@ def half(m, second):
     fields = [(-LX, -14.78), (-14.42, -13.34), (-9.46, -8.38), (-8.02, -1.98), (-1.62, 1.62), (1.98, 8.02), (8.38, 14.42), (18.04, LX)]
     for a, b in fields:
         if b - a > 1.5 or not low:
-            strip(m, "tide", a, b, 0.62, 1.42, -0.024, WHITE, 0.95, 9.0)
-            strip(m, "splash", a, b, 0.0, 0.62, -0.022, WHITE, 0.9, 7.0)
+            strip(m, "panel", a, b, 0.0, PANEL_TOP, -0.024, tile=PANEL)
     if not low:
         for a, b in ((-8.0, -5.2), (2.4, 6.4), (9.2, 13.4)):
             strip(m, "leak", a, b, 2.9, 4.32, -0.022, WHITE, 0.8, 9.0)
     for i, x in enumerate((-5.0, 5.0, 11.4)):                       # (where one is: on every graphics level)
-        m.text("BAY %d" % (i + (4 if second else 1)), (x, 3.12, -0.030), (1, 0, 0), (0, 1, 0), 0.50, DULL, 0.75)
+        m.text("BAY %d" % (i + (4 if second else 1)), (x, 3.12, -0.030), (1, 0, 0), (0, 1, 0), 0.75, INK, 0.9)
     if not low:
         m.text("HIGH WATER", (-5.9, 1.62, -0.030), (1, 0, 0), (0, 1, 0), 0.17, OLD, 0.85)
         m.mark("arrow", (-4.62, 1.60, -0.030), (0, -1, 0), (1, 0, 0), 0.26, 0.13, OLD, 0.85)
@@ -86,9 +85,10 @@ def half(m, second):
     m.push((-LX, 0, 0), side("X"))
     for a, b in ((-7.7, -7.28), (-6.92, -6.42), (-2.18, 1.22), (1.58, 8.02), (8.38, 14.0)):
         if b - a > 1.5 or not low:
-            strip(m, "tide", a, b, 0.62, 1.42, -0.024, WHITE, 0.95, 9.0)
-            strip(m, "splash", a, b, 0.0, 0.62, -0.022, WHITE, 0.9, 7.0)
-    m.text("COACH SHED", (0.986, 6.05, -0.030), (1, 0, 0), (0, 1, 0), 1.35, DULL, 0.88)      # (the column stands between the two words)
+            strip(m, "panel", a, b, 0.0, PANEL_TOP, -0.024, tile=PANEL)
+    x, y, w, _, d = SIGN
+    m.text("COACH SHED", (x, y + 0.10, d), (1, 0, 0), (0, 1, 0), 1.5, PAPER)
+    m.mark((918, 214, 20, 20), (x, y - 0.75, d + 0.006), (1, 0, 0), (0, 1, 0), w - 1.3, 0.12, MARIGOLD, off=0)
     m.text("2" if second else "1", (-4.3, 2.3, -0.022), (1, 0, 0), (0, 1, 0), 1.7, OLD, 0.85)
     if not low:
         for a, b, y in ((-7.0, -1.5, 8.9), (4.0, 13.5, 8.9), (-1.6, 1.2, 4.32)):
@@ -98,13 +98,16 @@ def half(m, second):
 
     # ---- start room: which coach is ours, and the way out
     m.push((-27.0, 0, 8.0), side("Z"))
-    m.text("COACH %s" % "12"[second], (2.35, 3.15, 0.0), (1, 0, 0), (0, 1, 0), 0.62, DULL, 0.85)
-    m.mark("arrow", (4.75, 3.15, 0.006), (1, 0, 0), (0, 1, 0), 1.25, 0.62, DULL, 0.85, off=0)
-    strip(m, "tide", 0.0, 6.0, 0.62, 1.42, 0.006, WHITE, 0.9, 9.0)
+    x, y, _, _, d = ROOM_SIGN
+    m.text("12"[second], (x - 0.62, y, d), (1, 0, 0), (0, 1, 0), 0.9, PAPER)
+    m.mark("arrow", (x + 0.36, y, d + 0.006), (1, 0, 0), (0, 1, 0), 1.10, 0.55, PAPER, off=0)
+    strip(m, "panel", 0.0, 5.95, 0.0, PANEL_TOP, 0.006, tile=PANEL)
     m.pop()
     m.push((-21.0, 0, 14.0), side("z"))
-    strip(m, "tide", 0.0, 6.0, 0.62, 1.42, 0.006, WHITE, 0.9, 9.0)
-    strip(m, "splash", 0.0, 6.0, 0.0, 0.6, 0.007, WHITE, 0.9, 7.0)
+    strip(m, "panel", 0.0, 6.0, 0.0, PANEL_TOP, 0.006, tile=PANEL)
+    m.pop()
+    m.push((-27.0, 0, 14.0), side("X"))
+    strip(m, "panel", 0.0, 6.0, 0.0, PANEL_TOP, 0.006, tile=PANEL)
     m.pop()
 
     # ---- the coach: its number on both long sides and on the closed end

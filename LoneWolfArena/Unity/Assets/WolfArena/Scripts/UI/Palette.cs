@@ -57,6 +57,9 @@ namespace WolfArena.UI
         public static readonly Color Light = Rgb(0xE3, 0xDA, 0xC5);
         /// <summary>A button that cannot be pressed now, of any kind; TextDim on it.</summary>
         public static readonly Color Off = Rgb(0x2B, 0x3A, 0x3F);
+        /// <summary>PLAY while a match is looked for (UiKit.DrawHero's "waiting"): the plate's upper edge, the plate where its water stands,
+        /// and its word. It sleeps: the search's own plate is the one bright teal one then.</summary>
+        public static readonly Color WaitTop = Rgb(0x0B, 0x5A, 0x55), Wait = Rgb(0x0A, 0x46, 0x43), WaitText = Rgb(0x9F, 0xB5, 0xAC);
         /// <summary>Text: cream, not white. TextDim: what is less important.</summary>
         public static readonly Color Text = Rgb(0xF3, 0xEB, 0xD8);
         public static readonly Color TextDim = Rgb(0xA9, 0xB3, 0xAE);
@@ -65,11 +68,10 @@ namespace WolfArena.UI
         /// <summary>ONLINE and IN A MATCH in the lists of players.</summary>
         public static readonly Color StatusOn = AccentLine;
 
-        /// <summary>The boot screen's background (project.godot boot_splash/bg_color).</summary>
-        public static readonly Color BootBackground = new Color(0.05f, 0.05f, 0.07f);
-
-        /// <summary>The clear colour behind everything (project.godot environment/defaults/default_clear_color).</summary>
-        public static readonly Color ClearColor = new Color(0.02f, 0.02f, 0.03f);
+        /// <summary>The ground of the start's picture, and what stands behind everything while a page comes: the pages' own ink, so no
+        /// other colour flashes up from the tap on the icon to the first page. (Godot's: boot_splash/bg_color, a near-black, and
+        /// default_clear_color, darker still.)</summary>
+        public static readonly Color BootBackground = Ink, ClearColor = Ink;
 
         static Color Rgb(int r, int g, int b, float a = 1f) => new Color(r / 255f, g / 255f, b / 255f, a);
     }

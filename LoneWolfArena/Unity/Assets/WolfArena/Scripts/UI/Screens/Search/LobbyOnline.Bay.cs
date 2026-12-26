@@ -107,9 +107,15 @@ namespace WolfArena.UI
                 return;
             string why = Services.TryGet(out ServerApi api) ? api.LocalMatchWhy() : "";
             if (why.Length != 0)
+            {
                 l.Dialogs?.Notice(ServerApi.PAID_MATCH_TITLE, why);
-            else
-                BayStart.Go();
+                return;
+            }
+            var game = Game;
+            if (game != null)
+                game.Practice = false;
+            BayStart.Go();
+            l.LoadMatch(false);
         }
 
         void OfferBots(ISearchLobby l, string why) => l.Dialogs?.Confirm(BayTitle, why, BOTS_NOW, PlayWithBots);

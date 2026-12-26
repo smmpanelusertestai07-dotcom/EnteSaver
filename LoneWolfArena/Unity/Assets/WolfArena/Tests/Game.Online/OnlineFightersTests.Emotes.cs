@@ -174,7 +174,7 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(controls.Emote, Is.EqualTo(Emotes.Dhol));
             Assert.That(Model(0).Calls, Has.No.Member("PlayVictory"), "in place of the cheer");
             Assert.That(told, Is.EqualTo(new[] { Emotes.Dhol }), "once");
-            Go(12);
+            Go(40);
             Assert.That(controls.EmoteMiddle, Is.GreaterThan(0.9f), "the view is round at his face");
             Assert.That(controls.PlayEmote(Emotes.Wave), Is.False, "the match is over: no other one");
             Assert.That(arena.ResultsOpen, Is.False);

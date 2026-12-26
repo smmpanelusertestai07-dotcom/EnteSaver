@@ -57,7 +57,7 @@ namespace WolfArena.UI
         public static readonly Vector2 BANNER_TILE = new Vector2(186f, 62f);   // a name card (3 a row)
 
         /// <summary>_ready's cut in: the near-black Fade over the screen, its color:a tweened from 1 to 0 over 0.35 s.</summary>
-        public static readonly Color FADE_COLOR = new Color(0.02f, 0.02f, 0.03f, 1f);
+        public static readonly Color FADE_COLOR = Palette.ClearColor;
         public const float FADE_S = 0.35f;
 
         /// <summary>_build_guest: the guest step comes in after 0.12 s, its modulate:a from 0 to 1 over 0.3 s.</summary>
@@ -103,7 +103,7 @@ namespace WolfArena.UI
         /// <summary>The key art (null without its picture).</summary>
         public UiTextureRect KeyArt => keyart;
 
-        /// <summary>The near-black cut in over everything ("Fade").</summary>
+        /// <summary>The dark cut in over everything ("Fade"); not seen when the page follows the boot screen.</summary>
         public UiColorRect Fade => fade;
 
         /// <summary>The guest step ("GuestStep").</summary>
@@ -116,8 +116,8 @@ namespace WolfArena.UI
 
         /// <summary>
         /// _ready for a canvas of `viewport` (get_viewport_rect().size: UiRoot.CanvasSize): full screen, taking the
-        /// touches (mouse_filter STOP), the backdrop and the guest step, the near-black Fade over them going clear
-        /// over 0.35 s, and the lobby's music. "login ready" and where PLAY AS GUEST is ("ui guest") are logged on
+        /// touches (mouse_filter STOP), the backdrop and the guest step, the dark Fade over them going clear
+        /// over 0.35 s (none after the boot screen: Loading.TakeBoot), and the lobby's music. "login ready" and where PLAY AS GUEST is ("ui guest") are logged on
         /// the first frame, once it is laid out (Process).
         /// </summary>
         public void Ready(Vector2 viewport)
@@ -135,7 +135,10 @@ namespace WolfArena.UI
             fade.pickingMode = PickingMode.Ignore;
             UiKit.FullRect(fade);
             Add(fade);
-            UiKit.FadeOut(fade, FADE_S);
+            if (Loading.TakeBoot())
+                fade.style.display = DisplayStyle.None;
+            else
+                UiKit.FadeOut(fade, FADE_S);
             if (Services.TryGet<IAudio>(out var audio))
                 audio.PlayMusic(MUSIC, MUSIC_DB);
         }

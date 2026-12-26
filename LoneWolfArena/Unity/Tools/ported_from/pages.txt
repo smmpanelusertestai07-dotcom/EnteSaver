@@ -3,8 +3,9 @@
 NEW IN UNITY, no Godot source: THE RESULTS SAY WHAT HAPPENED
   scripts/results_screen.gd told the rounds on its second page only, gave everybody who had done nothing special the badge
   FIGHTER, and wrote K/D/A though nobody counts assists. Now (Scripts/UI/Screens/Results):
-  THE ROUNDS         stand on page 1 under the title's line (PageScore, two tiles of 63 in the sides' colours), and VICTORY or
-                     DEFEAT over the table of page 2 (TableTitle). The other side's heading is half as strong as the winner's.
+  THE ROUNDS         stand on page 1 at the title's left and right (PageScore, two tiles of 63 in the sides' colours; first under its
+                     line: ui3.txt, TILES), and VICTORY or DEFEAT over the table of page 2 (TableTitle). The other side's heading is
+                     half ink.
   THE LINE           ONE ROUND AWAY, WON ON THE LAST ROUND, NOT ONE ROUND GIVEN where the rounds say so
                      (ResultsRules.TaglineOf); else the Godot game's lines, by the same number.
   THE PLATE          stands beside the hero (0.64 to 0.84 of the width, 296 at least), not over his hips, and has HEADSHOTS as well.

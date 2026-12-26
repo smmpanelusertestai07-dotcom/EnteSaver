@@ -37,7 +37,7 @@ namespace WolfArena.UI.Tests
         sealed class FakeOnline : ILobbyOnline
         {
             public readonly List<string> Starts = new List<string>();
-            public string Why = "";
+            public string Why = "", ThenSearches = "";     // (START's search runs from the tap on)
             public string Searching = "";
             public int Players;
             public bool Member, Room, Waiting, Code;
@@ -52,6 +52,8 @@ namespace WolfArena.UI.Tests
             public string Start(Lobby lobby, string route, int size)
             {
                 Starts.Add(route + " " + size);
+                if (ThenSearches.Length != 0)
+                    Searching = ThenSearches;
                 return Why;
             }
 
@@ -1026,6 +1028,15 @@ namespace WolfArena.UI.Tests
                 Assert.That(WolfArena.Game.Bay.BayStart.Wanted, Is.True, "the lobby's PLAY plays what its foot says");
                 Assert.That(online.Starts, Is.Empty);
                 Assert.That((game.Mode, game.Way), Is.EqualTo(("training", "bay")));
+                Assert.That((view.StartButton.Disabled, Caption(view.StartButton)), Is.EqualTo((true, "LOADING")), "the tap is answered at once");
+                Assert.That((view.Match.Q<Label>("MatchArena").text, view.Match.Q<Label>("MatchMode").text), Is.EqualTo(("MONSOON BAY", Loading.BAY_LINE)));
+                Assert.That(flow.Calls, Is.Empty, "the card first");
+                for (int f = 0; f < 80; f++)
+                    view.Process(1.0 / 60.0);
+                Assert.That(flow.Calls, Is.EqualTo(new[] { "goto_arena" }), "and it goes on to the scene, once");
+                Assert.That(WolfArena.Game.Bay.BayStart.Wanted, Is.True);
+                Make();
+                Assert.That(WolfArena.Game.Bay.BayStart.Wanted, Is.False, "a lobby again: no longer asked for");
             }
             finally
             {
@@ -1201,9 +1212,12 @@ namespace WolfArena.UI.Tests
             var view = Make();
             view.Dialogs.SelectMode();
             Assert.That(view.Dialogs.Modes.Play.Disabled, Is.True, "the friend's answer first");
-            Assert.That(Caption(view.Dialogs.Modes.Play), Is.EqualTo("MATCHING..."));
+            Assert.That((Caption(view.Dialogs.Modes.Play), view.Dialogs.Modes.Play.HeroStyle), Is.EqualTo(("MATCHING", "waiting")), "asleep, as the lobby's");
+            Assert.That(((Label)UiKit.Child(view.Dialogs.Modes.Play, "Caption")).style.color.value, Is.EqualTo(Palette.WaitText));
             online.Waiting = false;
             view.UpdateStartGate();
+            Assert.That(view.Dialogs.Modes.Play.HeroStyle, Is.EqualTo("primary"));
+            Assert.That(((Label)UiKit.Child(view.Dialogs.Modes.Play, "Caption")).style.color.value, Is.EqualTo(UiKit.INK));
             Assert.That(view.Dialogs.Modes.Play.Disabled, Is.False);
             Assert.That(Caption(view.Dialogs.Modes.Play), Is.EqualTo("PLAY"));
             online.Member = true;
@@ -1552,7 +1566,8 @@ namespace WolfArena.UI.Tests
             view.Process(0.016);
             Assert.That(tab.IsShown, Is.True);
             Assert.That(UiLayout.IsVisible(tab), Is.True);
-            Assert.That(tab.Line.text, Is.EqualTo("ESTIMATED 0:10"));
+            Assert.That(tab.Line.text, Is.EqualTo("SEARCHING FOR PLAYERS"), "no time is promised");
+            Assert.That(tab.Line.style.fontSize.value.value, Is.EqualTo(17f));
             Assert.That(tab.Timer.text, Is.EqualTo("0:03"));
             Assert.That(UiLayout.IsVisible(tab.Players), Is.False, "no PLAYERS n/N for the 1 vs 1");
             Assert.That(UiLayout.IsVisible(tab.Cancel), Is.True, "the X");
@@ -1570,7 +1585,7 @@ namespace WolfArena.UI.Tests
             Assert.That(tab.Timer.text, Is.EqualTo("0:12"));
             online.Status = "";
             view.Process(0.016);
-            Assert.That(tab.Line.text, Is.EqualTo("STILL SEARCHING..."));
+            Assert.That(tab.Line.text, Is.EqualTo("SEARCHING FOR PLAYERS"), "however long it takes");
             tab.Cancel.EmitPressed();
             Assert.That(online.Cancels, Is.EqualTo(1), "the X cancels the search");
             view.Process(0.016);
@@ -1604,6 +1619,157 @@ namespace WolfArena.UI.Tests
             Assert.That(audio.Played.Count, Is.EqualTo(1), "not once the tab is gone");
             view.Search.Exit();                     // (the lobby leaves the screen: DetachFromPanelEvent)
             Assert.That(Handlers(cloud), Is.EqualTo(before), "no longer followed");
+        }
+
+        /// <summary>PLAY's tap starts a search: in the same frame the teal plate sleeps, and the mode card steps back a little.</summary>
+        [Test]
+        public void PlaySleepsFromTheFrameOfTheTapWhileAMatchIsLookedFor()
+        {
+            var online = new FakeOnline { ThenSearches = "quick" };
+            LobbyHooks.Online = online;
+            game.Mode = "lonewolf";
+            var view = Make();
+            view.UpdateStartGate();
+            Assert.That((UiLayout.IsVisible(view.MatchingPlate), view.ModeCard.style.opacity.value), Is.EqualTo((false, 1f)));
+            view.StartButton.EmitPressed();
+            Assert.That(online.Starts, Has.Count.EqualTo(1));
+            Assert.That((UiLayout.IsVisible(view.MatchingPlate), UiLayout.IsVisible(view.StartButton)), Is.EqualTo((true, false)), "no frame later");
+            Assert.That((view.MatchingPlate.HeroStyle, Caption(view.MatchingPlate), view.MatchingPlate.Disabled), Is.EqualTo(("waiting", "MATCHING", true)));
+            Assert.That(((Label)UiKit.Child(view.MatchingPlate, "Caption")).style.color.value, Is.EqualTo(Palette.WaitText));
+            Assert.That(view.ModeCard.style.opacity.value, Is.EqualTo(LobbyRules.MODE_CARD_WAITS));
+            online.Searching = "";
+            view.UpdateStartGate();
+            Assert.That((UiLayout.IsVisible(view.MatchingPlate), UiLayout.IsVisible(view.StartButton)), Is.EqualTo((false, true)), "cancelled: PLAY again");
+            Assert.That(view.ModeCard.style.opacity.value, Is.EqualTo(1f));
+            online.Searching = "quick";
+            online.Room = true;
+            view.UpdateStartGate();
+            Assert.That(view.ModeCard.style.opacity.value, Is.EqualTo(LobbyRules.MODE_CARD_DIM), "a room's lobby is as it was");
+        }
+
+        /// <summary>Whether the match card is in sight (Loading.HoldPicture: it is up, and loads, before it is).</summary>
+        static bool InSight(VisualElement card)
+        {
+            foreach (var part in card.Children())
+                if (part.style.visibility.value == Visibility.Hidden)
+                    return false;
+            return true;
+        }
+
+        FakePlatform OnAPhone()
+        {
+            var phone = new FakePlatform { Mobile = true };
+            Services.Register<IPlatform>(phone);
+            return phone;
+        }
+
+        /// <summary>The search's seat loads its match at once; the lobby says OPPONENT FOUND for a moment before the match's page is there.
+        /// From that frame on nothing takes the seat back, and nothing is later than before.</summary>
+        [Test]
+        public void SomebodyIsFoundTheTabSaysSoAndThenTheMatchsPageComes()
+        {
+            var phone = OnAPhone();
+            var online = new FakeOnline { Searching = "quick", Elapsed = 7.2 };
+            LobbyHooks.Online = online;
+            var view = Make();
+            view.Process(0.3);
+            var tab = view.Search;
+            online.Searching = "";                  // (the search side: this search is over, its seat's match loads)
+            view.LoadMatch(true);
+            Assert.That((tab.IsFound, tab.IsShown, tab.Line.text), Is.EqualTo((true, true, "OPPONENT FOUND")));
+            Assert.That(tab.Line.style.fontSize.value.value, Is.EqualTo(26f), "bigger than the line before");
+            Assert.That(tab.Timer.text, Is.EqualTo("0:07"));
+            Assert.That(phone.Buzzes, Is.EqualTo(new[] { 120 }), "the phone in a pocket too");
+            Assert.That(view.Match, Is.Not.Null, "it loads already");
+            Assert.That((view.Match.Held, InSight(view.Match)), Is.EqualTo((true, false)));
+            Assert.That(view.Match.pickingMode, Is.EqualTo(PickingMode.Position), "and the lobby takes no touch any more");
+            // the X is gone and dead, back does nothing
+            Assert.That((UiLayout.IsVisible(tab.Cancel), tab.OnCancel), Is.EqualTo((false, (Action)null)));
+            tab.Cancel.EmitPressed();
+            view.GoBack();
+            view.CancelSearch();
+            Assert.That((online.Cancels, view.Dialogs.Modal), Is.EqualTo((0, (VisualElement)null)), "nothing gives the seat back, nothing asks");
+            // the plate turns from cream to teal again; everything else stays as in the search
+            var flash = tab.Q("SearchFlash");
+            Assert.That((UiLayout.IsVisible(flash), flash.style.opacity.value), Is.EqualTo((true, 1f)));
+            Assert.That(tab.IndexOf(flash), Is.Zero, "under the words");
+            view.Process(0.125);
+            Assert.That(flash.style.opacity.value, Is.EqualTo(0.5f).Within(1e-4f));
+            view.Process(0.125);
+            Assert.That(UiLayout.IsVisible(flash), Is.False);
+            view.UpdateStartGate();
+            Assert.That((UiLayout.IsVisible(view.MatchingPlate), view.ModeCard.style.opacity.value), Is.EqualTo((true, LobbyRules.MODE_CARD_WAITS)));
+            view.Process(0.19);                     // 0.44 s
+            Assert.That((tab.IsShown, tab.Timer.text, view.Match.Held), Is.EqualTo((true, "0:07", true)), "the clock stands");
+            view.Process(0.02);
+            Assert.That((view.Match.Held, InSight(view.Match)), Is.EqualTo((false, true)), "the page is there, the lobby under it");
+            view.Process(0.02);
+            Assert.That((tab.IsFound, tab.IsShown), Is.EqualTo((false, false)));
+            Assert.That(tab.Line.style.fontSize.value.value, Is.EqualTo(17f), "ready for the next search");
+            view.Process(0.7);                      // 1.18 s
+            Assert.That(flow.Calls, Is.Empty);
+            view.Process(0.04);
+            Assert.That(flow.Calls, Is.EqualTo(new[] { "goto_arena" }), "the match's scene is asked for at the time it always was");
+            Assert.That(phone.Buzzes, Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public void ATeamsSearchSaysMatchFoundAndTheSwitchKeepsThePhoneStill()
+        {
+            var phone = OnAPhone();
+            game.Settings["vibration"] = false;
+            var online = new FakeOnline { Searching = "group", Found = 3, Needed = 4, Players = 2, Member = true };
+            LobbyHooks.Online = online;
+            var view = Make();
+            view.Process(0.3);
+            Assert.That(UiLayout.IsVisible(view.Search.Players), Is.True);
+            online.Searching = "";
+            view.LoadMatch(true);
+            Assert.That((view.Search.IsFound, view.Search.Line.text), Is.EqualTo((true, "MATCH FOUND")));
+            Assert.That(UiLayout.IsVisible(view.Search.Players), Is.False, "3/4 was the last count, not the match's");
+            Assert.That(phone.Buzzes, Is.Empty, "SETTINGS: no vibration out of a match");
+        }
+
+        [Test]
+        public void WithTheAnimationsOffThePlateDoesNotFlash()
+        {
+            CalmMotion.Forced = true;
+            try
+            {
+                var online = new FakeOnline { Searching = "quick" };
+                LobbyHooks.Online = online;
+                var view = Make();
+                view.Process(0.3);
+                view.LoadMatch(true);
+                Assert.That(view.Search.IsFound, Is.True);
+                Assert.That(view.Search.Q("SearchFlash"), Is.Null);
+                view.Process(0.1);
+            }
+            finally
+            {
+                CalmMotion.Forced = null;
+            }
+        }
+
+        /// <summary>A match that no search on the screen has found (a room's, a challenge's, a seat under a warm-up's card) loads as
+        /// ever: its page at once.</summary>
+        [Test]
+        public void AMatchWithoutASearchInSightComesAtOnce()
+        {
+            var phone = OnAPhone();
+            LobbyHooks.Online = new FakeOnline();
+            var view = Make();
+            view.Process(0.3);
+            view.LoadMatch(true);
+            Assert.That((view.Search.IsFound, view.Match.Held, InSight(view.Match)), Is.EqualTo((false, false, true)));
+            var online = new FakeOnline { Searching = "quick" };
+            LobbyHooks.Online = online;
+            var warmingUp = Make();
+            warmingUp.Process(0.3);
+            warmingUp.LoadMatch(false);
+            warmingUp.LoadMatch(true);
+            Assert.That((warmingUp.Search.IsFound, warmingUp.Match.Held, InSight(warmingUp.Match)), Is.EqualTo((false, false, true)), "its tab was covered");
+            Assert.That(phone.Buzzes, Is.Empty);
         }
 
         [Test]

@@ -195,7 +195,7 @@ namespace WolfArena.Game.World
             // depth_draw_mode: 0 writes depth for opaque surfaces only, 1 always, 2 never
             bool zwrite = d.DepthDrawMode == 1 || (d.DepthDrawMode == 0 && !blend);
             m.SetFloat("_ZWrite", zwrite ? 1f : 0f);
-            m.renderQueue = blend ? (int)RenderQueue.Transparent : d.Transparency == 2 ? (int)RenderQueue.AlphaTest
+            m.renderQueue = blend ? d.Key == WAY ? UNDER_THE_SHADE_QUEUE : (int)RenderQueue.Transparent : d.Transparency == 2 ? (int)RenderQueue.AlphaTest
                 : d.Key == "void" ? UNDER_THE_FLOOR_QUEUE : (int)RenderQueue.Geometry;
             m.SetOverrideTag("RenderType", blend ? "Transparent" : d.Transparency == 2 ? "TransparentCutout" : "Opaque");
             m.SetShaderPassEnabled("ShadowCaster", !blend);
@@ -206,6 +206,9 @@ namespace WolfArena.Game.World
         /// 6 cm under the floor, and the top-down map alone sees it; drawn before the floor it would be shaded all over the
         /// lower half of the picture and then painted over.
         public const int UNDER_THE_FLOOR_QUEUE = (int)RenderQueue.Geometry + 100;
+
+        /// When the ways on the floor are drawn: after every solid thing and before the dark under a fighter's feet (Effects.ShadeMat).
+        public const int UNDER_THE_SHADE_QUEUE = (int)RenderQueue.Transparent - 20;
 
         /// The shaders' variant that cuts holes (WorldMap, Character: their alpha scissor).
         public const string CUT_OUT = "_ALPHATEST_ON";
@@ -353,7 +356,7 @@ namespace WolfArena.Game.World
                     false, 0.8f, 0f, true),
                 BarrelPaint(),
                 // one bay = 6 x 9 m (bay UVs in metres, centred on the bay, V = 1 - height)
-                Uv(SetTex(Std("wall_lower", s.WallLower, 0.68f, 0.05f), "wall_grime"), 1f / 6f, 1f / 9f, 0.5f, 8f / 9f),
+                WallLower(s),
                 Uv(SetTex(Std("wall_upper", s.WallUpper, 0.68f, 0.05f), "wall_grime"), 1f / 6f, 1f / 9f, 0.5f, 8f / 9f),
                 // flat cladding (lintels, gables): the grime texture carries the baked ribs
                 Uv(SetTex(Std("header", s.Header, 0.68f, 0.05f), "wall_grime"), 1f / 6f, 1f / 9f),
@@ -388,6 +391,7 @@ namespace WolfArena.Game.World
                 // have numbers)
                 Uv(SetTex(Std("hazard_box", new Color(1f, 1f, 1f), 0.6f, 0.05f), "hazard_stripes"), -0.25f, 1f),
                 Hatch(s),
+                Way(),
                 Decals(),
                 Std("pipe_red", s.Pipe, 0.45f, 0.3f),
                 Std("conduit", new Color(0.62f, 0.64f, 0.66f), 0.45f, 0.6f),
@@ -466,6 +470,28 @@ namespace WolfArena.Game.World
             m.VertexColorAsAlbedo = s.MarksArePainted;
             return m;
         }
+
+        /// The lower part of the walls. In our own hall its two ends have two colours, so the paint comes with each bay (its placement's
+        /// colour, as a container's: MapBuilder.WallRun): one material and one draw call for both.
+        static MapMaterialDef WallLower(MapStyle s)
+        {
+            MapMaterialDef m = Uv(SetTex(Std("wall_lower", s.MarksArePainted ? Color.white : s.WallLower, 0.68f, 0.05f), "wall_grime"),
+                1f / 6f, 1f / 9f, 0.5f, 8f / 9f);
+            m.VertexColorAsAlbedo = s.MarksArePainted;
+            return m;
+        }
+
+        /// The ways painted on the floor (MapBuilder.Ways; this game's own). See-through where the paint is worn off, and drawn before
+        /// everything else that is: the dark round the boxes' and the fighters' feet lies on the paint (UNDER_THE_SHADE_QUEUE).
+        static MapMaterialDef Way()
+        {
+            MapMaterialDef m = SetTex(Std(WAY, new Color(1f, 1f, 1f), 0.7f), "floor_way");
+            m.Transparency = 1;
+            m.DepthDrawMode = 2;
+            return m;
+        }
+
+        public const string WAY = "way";
 
         /// "contact shadows, oil stains, grime, tyre marks (floor_decals atlas); vertex alpha = strength. Black stays
         /// black under any light: no specular."

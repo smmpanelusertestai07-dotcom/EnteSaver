@@ -212,9 +212,11 @@ namespace WolfArena.UI.Tests
             field.Text = "10000";
             field.EmitTextChanged();
             Assert.That(screen.Modal.Q<UiButton>("CupAct").Disabled, Is.True);
-            // what the server says meanwhile builds nothing anew under his finger
             Now(Cup("team_two"));
+            Assert.That((screen.Shown("CupCodeField"), screen.Shown("CupCode")), Is.EqualTo((false, false)), "he has a team now: no field any more");
             Now(open);
+            Assert.That((screen.Shown("CupCodeField"), screen.Shown("CupCode")), Is.EqualTo((false, true)), "it does not come back by itself");
+            // what the server says while he types builds nothing anew under his finger
             CupsAnswer more = Cup("team_open");
             more.Data["cup"] = ((GDict)more.Data["cup"]).Duplicate();
             ((GDict)more.Data["cup"])["n"] = 2L;
@@ -507,7 +509,7 @@ namespace WolfArena.UI.Tests
             Assert.That(link.Asked, Does.Contain("list"), "it is asked for again by itself");
             Assert.That(screen.Page.Cid, Is.EqualTo(PAID));
             link.ListSaid = No("off", true);
-            screen.After(31);
+            screen.After(61);
             Assert.That(screen.Words(), Does.Contain(CupsRules.NO_CUPS), "the cups are off: that is said");
         }
 

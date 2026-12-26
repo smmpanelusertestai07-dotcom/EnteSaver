@@ -54,6 +54,10 @@ namespace WolfArena.Game.World
         /// The row of paints this map is built with (MapStyle: one row a map; map_builder.gd kept its own here).
         readonly MapStyle style = MapStyle.Current;
 
+        /// Whether it is a row of our own: then the hall has what the Godot game's has not, the crane, the painted ways and an end in another
+        /// colour.
+        bool Ours => style.MarksArePainted;
+
         /// The safe zone's radius through stage 1 and as stage 2 begins: well outside the hall (about 1.12 x its 42 m
         /// long side; the corners are 25.8 m, the spawn alcoves 27.2 m from the centre), so the evenly closing circle
         /// reaches the spawn ends only in roughly the last 35-45 s of stage 2. A tuning from an estimate of the
@@ -431,7 +435,7 @@ namespace WolfArena.Game.World
                 B("paint", 6.058, 2.591, 0.07, 0, 1.3, 1.18), B("wood_floor", 6.0, 0.12, 2.3, 0, 0.06, 0));
             kit.SetConfig("crate", "crate", O("wooddark", "crate_dark", "wood", "crate"), 1);
             kit.SetFallback("crate", B("crate", CRATE, CRATE, CRATE, 0, CRATE * 0.5, 0));
-            kit.SetConfig("bay", "wall_bay", O("walllower", "wall_lower", "wallupper", "wall_upper", "steel", "steel", "frame", "frame", "glass", "window"), 0, LAYER_WALLS);
+            kit.SetConfig("bay", "wall_bay", O("walllower", "wall_lower", "wallupper", "wall_upper", "steel", "steel", "frame", "frame", "glass", "window"), 0, LAYER_WALLS, Ours);
             kit.SetFallback("bay", B("wall_lower", 6.0, 2.6, 0.25, 0, 1.3, 0), B("wall_upper", 6.0, 6.4, 0.25, 0, 5.8, 0));
             kit.SetConfig("column", "wall_column", O("steel", "steel"), 0, LAYER_WALLS);
             kit.SetFallback("column", B("steel", 0.32, 9.0, 0.32, 0, 4.5, 0));
@@ -624,9 +628,12 @@ namespace WolfArena.Game.World
         // ---------------------------------------------------------------- hall shell (per half)
 
         /// "One wall run along a straight line: bays (MultiMesh), a collider, a white top cap for the minimap. a/b are
-        /// the run ends ON the inner wall line, n = inward normal (all authored coords)."
-        void WallRun(Vector3 a, Vector3 b, Vector3 n)
+        /// the run ends ON the inner wall line, n = inward normal (all authored coords)." end: a wall at the hall's short end or round the
+        /// start there: the lower part of ours is brick at the second one, river green at the first and along the hall, so that one look
+        /// says which way one faces.
+        void WallRun(Vector3 a, Vector3 b, Vector3 n, bool end = false)
         {
+            Color paint = !Ours ? Color.white : end && side == 1 ? style.BoxBrick : style.WallLower;
             double length = Vector3.Distance(a, b);
             Vector3 along = (b - a) / (float)length;
             Vector3 wa = P(a);
@@ -637,7 +644,7 @@ namespace WolfArena.Game.World
             GodotBasis basis = GodotBasis.Yaw(yaw);
             long bays = (long)Math.Round(length / BAY, MidpointRounding.AwayFromZero);
             for (long i = 0; i < bays; i++)
-                kit.Add("bay", new GodotXform(basis, wa + wal * (float)(BAY * (i + 0.5)) - wn * 0.045f));
+                kit.Add("bay", new GodotXform(basis, wa + wal * (float)(BAY * (i + 0.5)) - wn * 0.045f), paint);
             // collider: inner face 0.08 in front of the cladding crests, 0.7 thick
             Vector3 mid = (wa + wb) * 0.5f + wn * (float)(0.08 - 0.35) + V(0, WALL_H * 0.5, 0);
             GodotBasis cb = GodotBasis.Yaw(yaw);
@@ -668,12 +675,12 @@ namespace WolfArena.Game.World
             // wall with its alcove (the copy becomes the east wall + alcove B).
             WallRun(V(-HX, 0, -HZ), V(HX, 0, -HZ), V(0, 0, 1));
             // short wall (west) with the alcove opening in the middle bay
-            WallRun(V(-HX, 0, -HZ), V(-HX, 0, -AL_HW), V(1, 0, 0));
-            WallRun(V(-HX, 0, AL_HW), V(-HX, 0, HZ), V(1, 0, 0));
+            WallRun(V(-HX, 0, -HZ), V(-HX, 0, -AL_HW), V(1, 0, 0), true);
+            WallRun(V(-HX, 0, AL_HW), V(-HX, 0, HZ), V(1, 0, 0), true);
             // spawn alcove: back + two sides
-            WallRun(V(-HX - AL_D, 0, -AL_HW), V(-HX - AL_D, 0, AL_HW), V(1, 0, 0));
-            WallRun(V(-HX - AL_D, 0, -AL_HW), V(-HX, 0, -AL_HW), V(0, 0, 1));
-            WallRun(V(-HX - AL_D, 0, AL_HW), V(-HX, 0, AL_HW), V(0, 0, -1));
+            WallRun(V(-HX - AL_D, 0, -AL_HW), V(-HX - AL_D, 0, AL_HW), V(1, 0, 0), true);
+            WallRun(V(-HX - AL_D, 0, -AL_HW), V(-HX, 0, -AL_HW), V(0, 0, 1), true);
+            WallRun(V(-HX - AL_D, 0, AL_HW), V(-HX, 0, AL_HW), V(0, 0, -1), true);
             // columns at the bay joints (in front of the wall, flanges toward the hall)
             double off = 0.24;
             for (int i = 0; i < 8; i++)
@@ -711,8 +718,8 @@ namespace WolfArena.Game.World
             WallProp("fire_cabinet", V(-12.9, 0, -HZ), V(0, 0, 1));
             Collider(V(0.8, 1.0, 0.3), Xf(V(-12.9, 1.38, -HZ + 0.15)), false);
             WallDetails();
-            // signs: area letter over the alcove, SAFE inside, chevrons toward the exit
-            Sign(side == 0 ? 0 : 1, V(-HX + 0.1, 6.7, 0), V(1, 0, 0), 2.0);
+            // signs: area letter over the alcove (ours is read from the other end of the hall), SAFE inside, chevrons toward the exit
+            Sign(side == 0 ? 0 : 1, V(-HX + 0.1, Ours ? 6.8 : 6.7, 0), V(1, 0, 0), Ours ? 3.2 : 2.0);
             Sign(7, V(-HX - AL_D + 0.08, 3.0, 0), V(1, 0, 0), 1.5);
             Sign(6, V(-HX - 1.6, 1.45, -AL_HW + 0.08), V(0, 0, 1), 0.75);
             Sign(6, V(-HX - 1.6, 1.45, AL_HW - 0.08), V(0, 0, -1), 0.75, true);
@@ -901,6 +908,11 @@ namespace WolfArena.Game.World
             foreach (double x in TRUSS_X)
                 foreach (double z in new[] { -10.5, -4.5, 4.5, 10.5 })
                     kit.Add("lamps", new GodotXform(GodotBasis.Identity, V(x, WALL_H, z)));
+            if (Ours)
+            {
+                kit.BatchConfig(YardCrane.BATCH, LAYER_ROOF, false);
+                YardCrane.Build(kit);
+            }
         }
 
         // ---------------------------------------------------------------- layout (per half)
@@ -1182,6 +1194,39 @@ namespace WolfArena.Game.World
             DashedLine(V(-13.0, 0, -6.4), V(-3.6, 0, -6.4));
             DashedLine(V(-13.0, 0, 6.4), V(-8.0, 0, 6.4));
             DashedLine(V(-19.6, 0, -4.6), V(-19.6, 0, 4.6));
+            if (Ours)
+                Ways();
+        }
+
+        /// How wide a painted way is, and how high over the floor its paint lies, metres.
+        public const double WAY_WIDE = 1.8, WAY_Y = 0.008;
+
+        /// The lengths of paint a way is made of from the end of the hall to its middle, and the worn gap after each, metres.
+        static readonly double[] WAY_RUNS = { 4.9, 4.5, 5.2, 4.85 }, WAY_GAPS = { 0.35, 0.25, 0.45, 0.0 };
+
+        /// The ways painted on the floor, round the containers in the middle: one along each side of the hall and one across before each
+        /// start (floor_way.png: a whole length of it is one picture, turned so that no two in a row look the same).
+        void Ways()
+        {
+            foreach (double z in new[] { -6.4, 6.4 })
+            {
+                double x = -19.6 - WAY_WIDE * 0.5;
+                for (int i = 0; i < WAY_RUNS.Length; i++)
+                {
+                    Way(V(x, WAY_Y, z), V(x + WAY_RUNS[i], WAY_Y, z), i + (z > 0.0 ? 1 : 0));
+                    x += WAY_RUNS[i] + WAY_GAPS[i];
+                }
+            }
+            Way(V(-19.6, WAY_Y, -5.5), V(-19.6, WAY_Y, -0.2), 1);
+            Way(V(-19.6, WAY_Y, 0.2), V(-19.6, WAY_Y, 5.5), 2);
+        }
+
+        void Way(Vector3 a, Vector3 b, int turn)
+        {
+            Vector3 wa = P(a), wb = P(b), across = Vector3.Cross(Vector3.up, wb - wa).normalized * (float)(WAY_WIDE * 0.5);
+            float from = turn & 1, left = (turn >> 1) & 1;
+            kit.Quad("floor", MapMaterials.WAY, new[] { wa - across, wb - across, wb + across, wa + across },
+                new[] { V2(from, left), V2(1f - from, left), V2(1f - from, 1f - left), V2(from, 1f - left) }, Vector3.up);
         }
 
         // ---------------------------------------------------------------- AI helpers

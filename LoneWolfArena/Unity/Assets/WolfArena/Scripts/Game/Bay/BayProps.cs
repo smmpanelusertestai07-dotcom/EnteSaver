@@ -19,7 +19,7 @@ namespace WolfArena.Game.Bay
 {
     public sealed class BayProps : IDisposable
     {
-        const string FOLDER = "Art/map/bay/props/";
+        internal const string FOLDER = "Art/map/bay/props/";
 
         // by level: LOW, MEDIUM, HIGH, EXTREME, in m from the thing's middle (a big thing reaches up to four times as far)
         public static readonly float[] HAND = { 24f, 13f, 19f, 27f };         // the form at hand: on LOW the far one, else the whole one
@@ -124,7 +124,10 @@ namespace WolfArena.Game.Bay
                 Debug.LogWarning("WolfArena: the bay's things were placed for another map, run tools/map/bay/props/place.py");
                 return null;
             }
-            return new BayProps(map, new BayPropList(list.bytes), s);
+            var all = new BayProps(map, new BayPropList(list.bytes), s);
+            Resources.UnloadAsset(list);                                     // (both are read: their files leave the memory)
+            Resources.UnloadAsset(stands);
+            return all;
         }
 
         /// <summary>Whether a finished form is drawn in place of this shape of the map.</summary>
@@ -133,7 +136,14 @@ namespace WolfArena.Game.Bay
         /// <summary>Whether this stand is drawn (a solid thing only when the map holds its body).</summary>
         public bool IsHere(int stand) => here[stand];
 
+        /// <summary>All of them at once.</summary>
         public void Build(Transform parent, Material land)
+        {
+            foreach (float _ in Parts(parent, land)) { }
+        }
+
+        /// <summary>One lot of things after the other: after each how much is done (0..1).</summary>
+        public IEnumerable<float> Parts(Transform parent, Material land)
         {
             root = new GameObject("Things") { layer = Layers.World };
             root.transform.SetParent(parent, false);
@@ -191,13 +201,26 @@ namespace WolfArena.Game.Bay
                     Add(Set.Wide, i, ALL, t.Far);
                 }
             }
-            var corners = new NativeArray<Corner>(0, Allocator.Temp);
-            var numbers = new NativeArray<int>(0, Allocator.Temp);
-            for (int set = 0; set < lots.Length; set++)
-                foreach (var lot in lots[set])
-                    Show((Set)set, lot.Key, lot.Value, ref corners, ref numbers);
-            corners.Dispose();
-            numbers.Dispose();
+            float all = 0f, ready = 0f;
+            foreach (var set in lots)
+                all += set.Count;
+            yield return 0.02f;
+            var corners = new NativeArray<Corner>(0, Allocator.Persistent);  // (they live over several pictures)
+            var numbers = new NativeArray<int>(0, Allocator.Persistent);
+            try
+            {
+                for (int set = 0; set < lots.Length; set++)
+                    foreach (var lot in lots[set])
+                    {
+                        Show((Set)set, lot.Key, lot.Value, ref corners, ref numbers);
+                        yield return 0.02f + 0.96f * ++ready / all;
+                    }
+            }
+            finally
+            {
+                corners.Dispose();
+                numbers.Dispose();
+            }
             for (int i = 0; i < STOCK; i++)
             {
                 stock[i] = Renderer("At hand " + i, handThing);
@@ -260,7 +283,7 @@ namespace WolfArena.Game.Bay
             if (a.Length >= n)
                 return;
             a.Dispose();
-            a = new NativeArray<T>(n + n / 4, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            a = new NativeArray<T>(n + n / 4, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
         }
 
         // one form of one thing into the lists, turned and set where it stands, seen from `at`

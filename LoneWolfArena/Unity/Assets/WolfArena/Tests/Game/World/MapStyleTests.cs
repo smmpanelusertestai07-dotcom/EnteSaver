@@ -138,6 +138,8 @@ namespace WolfArena.Game.Tests.World
                 ("the roof's steel", Rgb(s.Truss), false, false),
                 ("the forklift", Rgb(s.Forklift), false, false),
             };
+            if (s.MarksArePainted)
+                list.Add(("the lower wall at the second start", Vector3.Scale(grime, Rgb(s.BoxBrick)), true, false));
             for (int i = 0; i < s.Barrels.Length; i++)
                 list.Add(("barrel paint " + i.ToString(CultureInfo.InvariantCulture), Rgb(s.Barrels[i]), false, false));
             return list;
@@ -627,6 +629,137 @@ namespace WolfArena.Game.Tests.World
                     Assert.That((Lab(Shown(b.Map, Vector3.Scale(cream, Rgb(own.RampTread.Value)), Vector3.up, level)) - steel).magnitude, Is.GreaterThan(8f),
                         "a bar on level " + level);
                 }
+            }
+        }
+
+        /// Over the middle of our hall hangs a crane: one mesh in one paint, there on LOW too, looks alone, and so high that who stands on one
+        /// container's roof sees who stands on the other's.
+        [Test]
+        public void Crane_HangsOverTheHallAndHidesNobody()
+        {
+            int bodies;
+            using (var b = new Built(GodotRow.Row))
+            {
+                Assert.That(b.Map.Batches.ContainsKey("crane"), Is.False, "ours alone");
+                bodies = b.Map.Root.GetComponentsInChildren<Collider>(true).Length;
+            }
+            using (var b = new Built(MapStyle.Of(MapStyle.CARGO_CAGE)))
+            {
+                Assert.That(b.Map.Root.GetComponentsInChildren<Collider>(true).Length, Is.EqualTo(bodies), "nothing one can walk into or shoot at");
+                b.Map.ApplyQuality(0);
+                MeshRenderer crane = b.Map.Batches["crane"];
+                Assert.That(crane.gameObject.activeInHierarchy, Is.True, "on LOW");
+                Assert.That(crane.sharedMaterials.Length, Is.EqualTo(1), "one draw call");
+                Assert.That(crane.gameObject.layer, Is.EqualTo(Layers.Roof), "the small map does not show it");
+                Assert.That(crane.shadowCastingMode, Is.EqualTo(UnityEngine.Rendering.ShadowCastingMode.Off), "no shadow of its own");
+                Mesh mesh = crane.GetComponent<MeshFilter>().sharedMesh;
+                TestContext.WriteLine(mesh.triangles.Length / 3 + " triangles, " + mesh.bounds.min.ToString("F2") + " to " + mesh.bounds.max.ToString("F2"));
+                Assert.That(mesh.triangles.Length / 3, Is.LessThanOrEqualTo(500));
+                Assert.That(mesh.bounds.min.y, Is.GreaterThan((float)MapBuilder.C_H + 2.2f), "over the head of who stands on a container");
+                Assert.That(mesh.bounds.max.y, Is.LessThan((float)MapBuilder.WALL_H), "under the trusses");
+                Assert.That(Mathf.Max(mesh.bounds.max.z, -mesh.bounds.min.z), Is.LessThan((float)MapBuilder.HZ - 0.45f), "before the columns");
+                Vector3[] at = mesh.vertices;
+                Color[] paint = mesh.colors;
+                Assert.That(paint.Length, Is.EqualTo(at.Length), "its colours are its corners'");
+                Assert.That(at.Where((v, i) => Mathf.Abs(v.x) < 0.3f && v.y > 7.5f).Any(), Is.True, "the beam lies across the middle");
+                foreach (GodotXform lamp in b.Map.Kit.FindSet("lamps").Xforms)
+                {
+                    Vector3 l = GodotVec.ToUnity(lamp.Origin);
+                    Assert.That(at.Any(v => Mathf.Abs(v.x - l.x) < 0.75f && Mathf.Abs(v.z - l.z) < 0.2f && v.y > l.y - 1.3f), Is.False, "not in the lamp at " + l);
+                }
+            }
+        }
+
+        /// Old painted ways lead round the containers of our hall and before both starts, the same for both sides: river green, seen on the
+        /// floor at a glance and quiet, the bare floor in their holes; and the dark round boxes and under feet lies on them.
+        [Test]
+        public void Ways_ArePaintedOnTheFloorUnderTheShade()
+        {
+            using (var b = new Built(GodotRow.Row))
+                Assert.That(b.Map.Batches["floor"].sharedMaterials.Any(m => m.name == MapMaterials.WAY), Is.False, "ours alone");
+            MapStyle own = MapStyle.Of(MapStyle.CARGO_CAGE);
+            using (var b = new Built(own))
+            {
+                MeshRenderer floor = b.Map.Batches["floor"];
+                int way = Array.FindIndex(floor.sharedMaterials, m => m.name == MapMaterials.WAY);
+                Material paint = floor.sharedMaterials[way];
+                Assert.That(paint.renderQueue, Is.GreaterThan((int)UnityEngine.Rendering.RenderQueue.GeometryLast), "after all that is solid");
+                Assert.That(paint.renderQueue, Is.LessThan(floor.sharedMaterials.First(m => m.name == "decals").renderQueue), "under the dark round the boxes");
+                Assert.That(paint.renderQueue, Is.LessThan(Effects.ShadeMat().renderQueue), "under the dark under feet");
+                Assert.That(paint.GetFloat("_ZWrite"), Is.Zero, "nothing that lies on the floor is hidden by it");
+                Mesh mesh = floor.GetComponent<MeshFilter>().sharedMesh;
+                Vector3[] at = mesh.vertices;
+                int[] t = mesh.GetTriangles(way);
+                Assert.That(t.Length / 3, Is.InRange(20, 60));
+                double area = 0.0;
+                for (int i = 0; i < t.Length; i += 3)
+                {
+                    Vector3 up = Vector3.Cross(at[t[i + 1]] - at[t[i]], at[t[i + 2]] - at[t[i]]);
+                    Assert.That(up.y, Is.GreaterThan(0f), "seen from above");
+                    area += up.magnitude * 0.5;
+                }
+                Assert.That(area / MapBuilder.WAY_WIDE, Is.InRange(90.0, 110.0), "metres of way");
+                foreach (Vector3 v in t.Select(k => at[k]))
+                {
+                    Assert.That(v.y, Is.EqualTo((float)MapBuilder.WAY_Y).Within(1e-4f), "on the floor at " + v);
+                    Assert.That(Mathf.Abs(v.x) <= MapBuilder.HX - 0.4 && Mathf.Abs(v.z) <= 7.4f, Is.True, "inside the hall at " + v);
+                    Assert.That(Mathf.Abs(v.x) < 18f && Mathf.Abs(v.z) < 5.4f, Is.False, "round the containers, not under them, at " + v);
+                    Assert.That(t.Any(k => (at[k] + v - Vector3.up * 2f * v.y).magnitude < 1e-3f), Is.True, "the same for both sides: " + v);
+                }
+                Vector3 green = Mean("floor_way"), ground = Vector3.Scale(Mean("floor_concrete"), Rgb(own.Floor));
+                Assert.That((green - Rgb(own.BoxRiver)).magnitude, Is.LessThan(0.1f), "river green " + green);
+                (Color32[] px, int _) = Picture("floor_way");
+                Assert.That(px.Count(p => p.a < 60) / (double)px.Length, Is.InRange(0.04, 0.25), "worn through here and there");
+                foreach (int level in new[] { 0, 2 })
+                {
+                    Vector3 on = Lab(Shown(b.Map, green, Vector3.up, level)), beside = Lab(Shown(b.Map, ground, Vector3.up, level));
+                    TestContext.WriteLine("level " + level + ": way " + on.ToString("F1") + ", floor " + beside.ToString("F1"));
+                    Assert.That((on - beside).magnitude, Is.InRange(8f, 26f), "seen, not shouting, on level " + level);
+                    Assert.That(Chroma(on), Is.LessThan(LOUD), "quiet on level " + level);
+                }
+            }
+        }
+
+        /// The two ends of our hall are two colours: river green at the first start, brick at the second, in the starts as well; and the
+        /// letter over each start's mouth is so big that it is read from the other end.
+        [Test]
+        public void Ends_HaveTwoColoursAndBigLetters()
+        {
+            MapStyle own = MapStyle.Of(MapStyle.CARGO_CAGE);
+            using (var b = new Built(own))
+            {
+                MapKit.PropSet bays = b.Map.Kit.FindSet("bay");
+                int brick = 0;
+                for (int i = 0; i < bays.Xforms.Count; i++)
+                {
+                    bool second = bays.Xforms[i].Origin.x > MapBuilder.HX - 0.1;
+                    Assert.That(bays.Colors[i], Is.EqualTo(second ? own.BoxBrick : own.WallLower), "the wall at " + bays.Xforms[i].Origin);
+                    brick += second ? 1 : 0;
+                }
+                Assert.That(brick, Is.EqualTo(7), "two bays on each side of the mouth, three round the start");
+                MapMaterialDef wall = MapMaterials.Def("wall_lower");
+                Assert.That((wall.VertexColorAsAlbedo, wall.Albedo), Is.EqualTo((true, Color.white)), "its paint is the bay's");
+                foreach (int level in new[] { 0, 2 })
+                {
+                    Vector3 grime = Mean("wall_grime");
+                    Vector3 one = Lab(Shown(b.Map, Vector3.Scale(grime, Rgb(own.WallLower)), Vector3.right, level, true)),
+                        other = Lab(Shown(b.Map, Vector3.Scale(grime, Rgb(own.BoxBrick)), Vector3.left, level, true));
+                    Assert.That((one - other).magnitude, Is.GreaterThan(18f), "told apart on level " + level + ": " + one.ToString("F1") + ", " + other.ToString("F1"));
+                }
+                Mesh signs = b.Map.Batches["signs"].GetComponent<MeshFilter>().sharedMesh;
+                Vector3[] at = signs.vertices;
+                int[] t = signs.triangles;
+                int letters = 0;
+                for (int i = 0; i + 5 < t.Length; i += 6)
+                {
+                    float low = Enumerable.Range(i, 6).Min(k => at[t[k]].y), high = Enumerable.Range(i, 6).Max(k => at[t[k]].y);
+                    if (high - low < 3f)
+                        continue;
+                    letters++;
+                    Assert.That((high + low) * 0.5f, Is.EqualTo(6.8f).Within(0.01f));
+                    Assert.That(low, Is.GreaterThan((float)MapBuilder.AL_H + 0.5f), "over the mouth and its lamps' middle");
+                }
+                Assert.That(letters, Is.EqualTo(2), "one over each mouth");
             }
         }
 

@@ -317,6 +317,9 @@ namespace WolfArena.UI.Hud.Tests
             Look();
         }
 
+        /// The first of a wedge's point is finer than the glass's soft edge: so far out it is seen in its colour.
+        const double POINT_SEEN = 2.2;
+
         [TestCase(false, false, 18.0, 3.2)]
         [TestCase(true, false, 28.0, 4.6)]
         [TestCase(false, true, 28.0, 4.6)]
@@ -329,7 +332,7 @@ namespace WolfArena.UI.Hud.Tests
             {
                 Vector2 way = Way(45.0 + 90.0 * i), side = Way(135.0 + 90.0 * i);
                 Vector2 seen = Seen(way, mark, 6f, 60f);
-                Assert.That(seen.x, Is.EqualTo(r + 4.0).Within(2.0), "its point, " + i);
+                Assert.That(seen.x, Is.EqualTo(r + 4.0 + POINT_SEEN).Within(0.5), "its point, " + i);
                 Assert.That(seen.y, Is.EqualTo(r + 4.0 + length).Within(0.4), "its foot, " + i);
                 Assert.That(Same(At(way * (float)(r + 3.0 + length) + side * (float)(half * 0.6)), mark), "wide outside, " + i);
                 Assert.That(Off(At(way * (r + 6f) + side * (float)(half * 0.75)), mark), Is.GreaterThan(0.2f), "narrow inside, " + i);
@@ -350,7 +353,7 @@ namespace WolfArena.UI.Hud.Tests
             for (int i = 0; i < 4; i++)
             {
                 Vector2 seen = Seen(Way(45.0 + 90.0 * i), head ? HudCross.HOT : HudCross.REST, 6f, 80f);
-                Assert.That(seen.x, Is.EqualTo(30.0).Within(2.0), "its point, " + i);
+                Assert.That(seen.x, Is.EqualTo(30.0 + POINT_SEEN).Within(0.5), "its point, " + i);
                 Assert.That(seen.y, Is.EqualTo(30.0 + (head ? 28.0 : 18.0)).Within(0.4), "its foot, " + i);
             }
         }

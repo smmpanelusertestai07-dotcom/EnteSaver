@@ -41,10 +41,6 @@ namespace WolfArena.UI
                 }) },
             });
 
-        /// <summary>The lesson before a match on the big map: there are no rounds there and no ring, but cover and medkits count the
-        /// same.</summary>
-        public const string BAY_LESSON = "wall";
-
         /// <summary>The longest a tip may be, in signs, and its size (px): one line on the narrowest screen.</summary>
         public const int TIP_MOST = 45, TIP_SIZE = 24;
 
