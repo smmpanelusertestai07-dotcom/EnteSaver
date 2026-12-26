@@ -3615,14 +3615,14 @@
     calendar: {
       title: 'A FREE CUP EVERY EVENING',
       type: 'flag',
-      what: 'The server makes them by itself, three days ahead: at 10 PM, on Sunday at 9 PM. You can call each one off on the page CUPS.',
+      what: 'The server makes them three days ahead: 10 PM, on Sunday 9 PM. Call one off on the page CUPS.',
       old: 'CUPS IN THE GAME must be on too. Off: no new one is made; those that are there stay.',
     },
     calendar_skip: {
       title: 'EVENINGS WITHOUT A CUP',
       type: 'text',
       max: 380,
-      what: 'Dates on which no cup is made by itself, such as 2026-12-31, 2027-01-01. A cup that is there already stays.',
+      what: 'Days on which no cup is made by itself, such as 2026-12-31. A cup already there stays.',
       empty: 'Empty: every evening',
       old: SERVER_SIDE,
     },
