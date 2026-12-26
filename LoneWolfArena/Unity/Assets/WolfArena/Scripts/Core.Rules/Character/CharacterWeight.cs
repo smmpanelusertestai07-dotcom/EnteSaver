@@ -36,6 +36,7 @@ namespace WolfArena.Core.Rules.Character
         public const double HIPS_CROUCH = 1.25;     // in a crouch (which has only its forward steps)
         public const double CHEST_SHARE = 0.3;      // the chest goes this share of the hips' turn along, the gun low
         public const double CHEST_SQUARE = 0.24;    // rad the shoulders turn square to the run with the gun low
+        public const double CHEST_STANDS = 0.12;    // rad his chest is turned farther to his right as he stands with the gun low
         public const double HEAD_AHEAD = 0.6;       // of the shift that keeps him in his hit zones the head's part (the rest: the chest's),
         public const double HEAD_ASIDE = 0.35;      // forward and to the side
         public const double SHIFT_MAX = 0.16;       // m
@@ -179,7 +180,7 @@ namespace WolfArena.Core.Rules.Character
             wide = GMath.MoveToward(wide, still, delta * 5.0);
             // (bladed, his left shoulder leads: it squares up as he runs ahead; the chest goes along to his right)
             square = GMath.MoveToward(square, speed < 1e-3 ? 0.0 : CHEST_SQUARE * run * Math.Max(v.y / speed, 0.0) * (1.0 - crouch) * (1.0 - sprint), delta * 1.2);
-            ChestYaw = (Math.Max(hips, 0.0) * CHEST_SHARE - square) * (1.0 - raised) * upright;
+            ChestYaw = (Math.Max(hips, 0.0) * CHEST_SHARE - square + CHEST_STANDS * wide) * (1.0 - raised) * upright;
         }
 
         /// How far the drawn head and chest are off the hit zones (m, forward and to his right; without the shift): the whole

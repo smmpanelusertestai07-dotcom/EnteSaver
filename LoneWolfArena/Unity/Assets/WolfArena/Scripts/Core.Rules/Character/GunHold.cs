@@ -24,6 +24,8 @@ namespace WolfArena.Core.Rules.Character
         public readonly float BoreY, MuzzleZ;
         /// <summary>The nearest to the grip the support hand may hold it (a long gun on a short arm).</summary>
         public readonly float ForeNear;
+        /// <summary>The nearest it comes when it could reach farther: before the magazine, a hand's half away from it.</summary>
+        public float BeforeMag => MagZ > 0f ? Math.Max(ForeNear, MagZ + 0.05f) : ForeNear;
 
         public GunShape(string model, bool stock, float buttY, float buttHalf, float buttBack, float magY, float magZ,
             float boreY, float muzzleZ, float foreNear)
@@ -96,9 +98,11 @@ namespace WolfArena.Core.Rules.Character
             return ref Shapes[Shapes.Length - 1];
         }
 
-        // A long gun: the butt plate in front of the right shoulder.
-        static readonly GunPlace LongReady = new GunPlace(-0.116f, -0.058f, 0.071f, 67f, 38f, 13f);
-        static readonly GunPlace LongRun = new GunPlace(-0.085f, -0.064f, 0.086f, 61f, 29f, 15f);
+        // A long gun: the butt plate in front of the right shoulder. Standing, his chest is turned 40 degrees to his right
+        // (CharacterWeight.CHEST_STANDS) and the gun lies nearly along his look, low at his right side: whoever looks on from
+        // behind, as the player does, sees its butt and its front beside him. Running, it hangs steeper before his belly.
+        static readonly GunPlace LongReady = new GunPlace(0f, -0.120f, 0.080f, 48f, 29f, 8f);
+        static readonly GunPlace LongRun = new GunPlace(-0.020f, -0.090f, 0.100f, 59f, 40f, 18f);
         static readonly GunPlace LongSprint = new GunPlace(-0.034f, -0.098f, 0.089f, 59f, 20f, 18f);
         static readonly GunPlace LongCrouch = new GunPlace(-0.109f, 0.010f, 0.071f, 65f, 9f, 4f);
         static readonly GunPlace LongAir = new GunPlace(-0.094f, -0.055f, 0.083f, 67f, 20f, 12f);
@@ -127,8 +131,9 @@ namespace WolfArena.Core.Rules.Character
             return p;
         }
 
-        /// <summary>The butt plate off the right shoulder joint in the aim's frame, the gun at the shoulder.</summary>
-        public const float ShoulderX = -0.071f, ShoulderY = 0.0135f, ShoulderZ = 0.136f;
+        /// <summary>The butt plate off the right shoulder joint in the aim's frame, the gun at the shoulder: on his clothes, not before
+        /// them.</summary>
+        public const float ShoulderX = -0.066f, ShoulderY = 0.045f, ShoulderZ = 0.110f;
 
         /// <summary>A handgun's grip off the middle between the shoulders in the aim's frame, both arms out.</summary>
         public const float HandX = 0.035f, HandY = 0.045f, HandZ = 0.430f;
