@@ -187,7 +187,7 @@ namespace WolfArena.UI.Tests
         {
             string Drawn(bool atStart)
             {
-                RecordingCanvas rec = Canvas(new Vector2(300f, 60f));
+                var rec = new RecordingCanvas { Size = new Vector2(300f, 60f) };     // (words Godot never measured)
                 RoomsScreen.DrawPaidChip(rec, rec.Size, 20, 1, true, atStart);
                 return string.Join("|", rec.Calls.FindAll(c => c.Has("text")).ConvertAll(c => (string)c["text"]));
             }

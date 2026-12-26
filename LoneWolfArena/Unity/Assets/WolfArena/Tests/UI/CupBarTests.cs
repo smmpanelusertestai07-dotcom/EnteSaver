@@ -215,6 +215,7 @@ namespace WolfArena.UI.Tests
             screen.Tap("ConfirmOk");
             Assert.That((Asked(), game.Practice), Is.EqualTo(((string)null, true)));
             game.Practice = false;
+            screen.Lobby.StartButton.Disabled = false;      // (the practice loads: PLAY rests until he is back)
             screen.Lobby.StartPractice();
             Assert.That((Asked(), game.Practice), Is.EqualTo(((string)null, true)), "his yes counts for this cup");
             Assert.That(CupsHooks.FirstTap(), Is.Empty, "on the results too");
